@@ -2745,6 +2745,24 @@ Proof
   simp[inl_dynamic_geometry_def] >> metis_tac[FLOOKUP_SUBMAP]
 QED
 
+Theorem inl_ordinary_range_demands:
+  inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y /\
+  ((MEM (w2n x,len) (source_memory_write_ranges inst s) /\ mem_write_ops inst = SOME io) \/
+   (MEM (w2n x,len) (source_memory_read_ranges inst s) /\ mem_read_ops inst = SOME io)) /\
+  io.iao_ofst = op /\ access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  occurrence_env_ok fl B owners H G /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn s t ==>
+  !k. k < len /\ w2n x+k NOTIN mask ==>
+      inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
+Proof
+  strip_tac >> rpt strip_tac >>
+  drule_then assume_tac inl_advance_dynamic_ranges_bound >>
+  irule inl_range_demands >> (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `len` >> (conj_tac >- first_assum ACCEPT_TAC) >>
+  irule inl_access_range >> (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`B`,`G`,`H`,`fl`,`fn`,`inst`,`io`,`op`,`owners`,`s`] >> simp[]
+QED
+
 Theorem inl_fit_ordinary_range_demands:
   inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y /\
   ((MEM (w2n x,len) (source_memory_write_ranges inst s) /\ mem_write_ops inst = SOME io) \/
@@ -2755,14 +2773,13 @@ Theorem inl_fit_ordinary_range_demands:
   !k. k < len /\ w2n x+k NOTIN mask ==>
       inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
 Proof
-  strip_tac >> rpt strip_tac >>
-  drule_then assume_tac inl_advance_dynamic_ranges_bound >>
+  strip_tac >>
   `~in_revert_forward (fn with fn_blocks := []) s` by
     simp[in_revert_forward_def, revert_forward_at_def, lookup_block_def, FIND_def, INDEX_FIND_def] >>
-  irule inl_range_demands >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexists_tac `len` >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  irule inl_access_range >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl_tac [`B`,`G`,`H`,`fl`,`fn with fn_blocks := []`,`inst`,`io`,`op`,`owners`,`s`] >> simp[]
+  rpt strip_tac >> irule inl_ordinary_range_demands >>
+  (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`B`, `G`, `H`, `fl`, `fn with fn_blocks := []`,
+                `inst`, `io`, `len`, `op`, `owners`, `s`, `t`] >> simp[]
 QED
 
 Theorem inl_matched_alloca_cache:

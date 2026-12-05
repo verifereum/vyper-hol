@@ -120,7 +120,6 @@ Theorem inl_fit_observed_request_effect:
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
 Proof
   strip_tac >>
-  `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
    ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
    ~MEM i.inst_opcode [MLOAD;ILOAD;MCOPY;RETURN] /\

@@ -19,7 +19,7 @@ Theorem inl_reach_range_offsets[local]:
   inl_reach_prov sites dyn h g tg /\
   occurrence_param_ok fl B owners h g /\
   ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\
-  (!b z c. FLOOKUP dyn (b,z) = SOME c ==>
+  (!b c z. FLOOKUP dyn (b,z) = SOME c ==>
             b+z < dimword (:256) /\ c+z < dimword (:256)) /\
   (g = NONE ==> w2n x + len <= lo) /\
   (!b z. g = SOME (b,z) ==> b <= w2n x /\ w2n x + len <= b+z) /\
@@ -347,9 +347,7 @@ Proof
     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack)
     (op_prov w.rw_occ ops.iao_ofst) (op_prov s.rc_prov ops.iao_ofst)` by
     metis_tac[occurrence_op_erasure] >>
-  `!b z c. FLOOKUP w.rw_dyn (b,z) = SOME c ==>
-    b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    metis_tac[inl_advance_dynamic_ranges_bound] >>
+  drule_then assume_tac inl_advance_dynamic_ranges_bound >>
   `?f. access_ok lo s.rc_prov f s.rc_inst s.rc_state /\ ~in_revert_forward f s.rc_state` by
     metis_tac[inl_reach_range_guard] >>
   drule_all inl_reach_range_source_bounds >> strip_tac >>

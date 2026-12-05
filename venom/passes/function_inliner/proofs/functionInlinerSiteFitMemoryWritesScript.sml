@@ -131,7 +131,6 @@ Theorem inl_fit_memory_write_effect:
     (OK post) (step_inst_base j t)
 Proof
   strip_tac >>
-  `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
    ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
    ~is_pointer_preserving_op i.inst_opcode` by
