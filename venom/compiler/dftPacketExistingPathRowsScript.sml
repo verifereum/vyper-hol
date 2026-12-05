@@ -1,6 +1,7 @@
 Theory dftPacketExistingPathRows
 Ancestors
   dftPacketTableSplice list rich_list finite_map prim_rec arithmetic pred_set
+  passSharedList[qualified]
 
 Theorem existing_sequence_frame[local]:
   !p L seed tab vals ts.
