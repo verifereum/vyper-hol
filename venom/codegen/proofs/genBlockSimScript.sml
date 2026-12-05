@@ -5672,6 +5672,7 @@ fun ok_case_lemma_tac th =
    - provides PC tracking (as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops))
    These extra preconditions are derivable at block level from
    codegen_ready_fn + MEM inst bb.bb_instructions. *)
+(* The frame simulation lemmas cover JMP and JNZ. inst_shape_ok excludes DJMP. *)
 Theorem gen_inst_ok_sim_reloc:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting

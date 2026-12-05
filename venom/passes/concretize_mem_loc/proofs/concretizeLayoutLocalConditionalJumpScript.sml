@@ -9,18 +9,6 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalOffset
   pointerConfinedDefs memLocDefs frameOriginReachable frameOriginHistory
   ptrDiscipline venomExecSemantics venomState venomWf codegenRel finite_map pred_set list
 
-Theorem conditional_jump_execution:
-  MEM inst.inst_opcode [JNZ; DJMP] /\
-  s.vs_labels = t.vs_labels /\
-  (!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t) /\
-  step_inst_base inst s = OK post ==>
-  ?lbl. post = jump_to lbl s /\ step_inst_base inst t = OK (jump_to lbl t)
-Proof
-  strip_tac >>
-  irule passSharedTransferTheory.step_inst_base_jump_ok_transfer >>
-  fs[MEM] >> metis_tac[]
-QED
-
 Theorem conditional_jump_operands:
   vs0.vs_allocas = FEMPTY /\ ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\

@@ -39,7 +39,9 @@ Proof
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >> drule_all conditional_jump_operands >> simp[]) >>
   `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
-  drule_all conditional_jump_execution >> strip_tac >>
+  `?lbl. post = jump_to lbl s /\ step_inst_base inst t = OK (jump_to lbl t)` by
+    (irule passSharedTransferTheory.step_inst_base_jump_ok_transfer >>
+     fs[MEM] >> metis_tac[]) >>
   `is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     gvs[MEM, venomInstTheory.is_terminator_def] >>
   qexists `jump_to lbl t` >>
