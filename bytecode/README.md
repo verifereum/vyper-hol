@@ -131,6 +131,9 @@ current series contains:
   in reverse dominator post order so dominating blocks provide origins first.
   PHIs in unreachable blocks are left alone. The O1 fixture schedule does
   not run this pass.
+- `5448-cfg-normalization-jump-tables.patch`, vyperlang/vyper#5448:
+  CFG normalization updates jump tables when splitting a DJMP edge and
+  rejects an ambiguous split when multiple DJMPs target the block.
 
 The pin's overlap helpers (`_subscript_read_write_overlap` and the risky-call
 walk in `codegen_venom/expr.py`) serve both rejections. The same check also

@@ -459,7 +459,8 @@ Theorem run_configured_fn_passes_global_reserved[local]:
   unit'.cu_context.ctx_global_reserved = unit.cu_context.ctx_global_reserved
 Proof
   simp[run_configured_fn_passes_def] >> strip_tac >> gvs[AllCaseEqs()] >>
-  drule apply_unit_label_map_global_reserved >> simp[]
+  drule apply_unit_label_map_global_reserved >>
+  simp[apply_unit_data_relabels_context]
 QED
 
 Theorem run_named_fn_schedules_global_reserved[local]:

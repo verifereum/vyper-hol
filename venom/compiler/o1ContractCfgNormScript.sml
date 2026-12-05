@@ -1598,7 +1598,7 @@ QED
 
 Theorem supply_round_semantics:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   supply_norm_inv s' fn' /\ EVERY label_positions_ok (fn_insts fn') /\
   fn_entry_label fn' = fn_entry_label fn /\ fn_bisim fn fn' /\ frame_sim L C C fn fn'
 Proof
@@ -1629,29 +1629,33 @@ Theorem supply_iter_relation:
   (!s fn. supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) ==>
     R fn fn) /\
   (!f g h. R f g /\ R g h ==> R f h) /\
-  (!s fn fn' changed s'.
+  (!s fn fn' changed rels s'.
     supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-    cfg_norm_round_supply s fn = (fn',changed,s') ==> R fn fn') ==>
-  !n s fn fn' s'.
+    cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==> R fn fn') ==>
+  !n s fn fn' rels s'.
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   R fn fn'
 Proof
   strip_tac >> Induct_on `n` >> rpt gen_tac >> strip_tac
   >- (gvs[cfg_norm_iter_supply_def] >> metis_tac[]) >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (mid,changed,s1)` >>
-  `supply_norm_inv s1 mid /\ EVERY label_positions_ok (fn_insts mid)` by
-    metis_tac[supply_round_semantics] >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,round_rels,s1)` >>
   `R fn mid` by metis_tac[] >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def] >>
-  metis_tac[]
+  Cases_on `changed`
+  >- (gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >>
+      `supply_norm_inv s1 mid /\ EVERY label_positions_ok (fn_insts mid)` by
+        metis_tac[supply_round_semantics] >>
+      metis_tac[]) >>
+  gvs[cfg_norm_iter_supply_def]
 QED
 
 Theorem supply_iter_semantics:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   fn_bisim fn fn' /\ frame_sim L C C fn fn'
 Proof
   mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
@@ -1670,7 +1674,7 @@ Theorem cfg_norm_function_supply_fn_bisim:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
   EVERY label_positions_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   fn_bisim fn fn'
 Proof
   simp[cfg_norm_function_supply_def] >> strip_tac >>
@@ -1705,7 +1709,7 @@ QED
 
 Theorem supply_round_fuel[local]:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   (~changed ==> fn' = fn) /\
   (changed ==>
      LENGTH fn'.fn_blocks = SUC (LENGTH fn.fn_blocks) /\
@@ -1726,9 +1730,9 @@ Proof
 QED
 
 Theorem supply_iter_fuel[local]:
-  !k s fn fn' s'.
+  !k s fn fn' s' rels.
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply k s fn = (fn',s') ==>
+  cfg_norm_iter_supply k s fn = SOME (fn',rels,s') ==>
   LENGTH fn.fn_blocks <= LENGTH fn'.fn_blocks /\
   !ctx u n. fn_entry_state fn u /\ terminates (run_blocks n ctx fn u) ==>
     frame_result_rel (run_blocks n ctx fn u)
@@ -1739,12 +1743,14 @@ Proof
   >- (strip_tac >> gvs[cfg_norm_iter_supply_def] >>
       metis_tac[supply_run_blocks_frame_refl]) >>
   strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (mid,changed,s1)` >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,round_rels,s1)` >>
   drule_all supply_round_fuel >> strip_tac >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def]
-  >- suspend "changed" >>
-  metis_tac[supply_run_blocks_frame_refl]
+  Cases_on `changed`
+  >- (gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >> suspend "changed") >>
+  gvs[cfg_norm_iter_supply_def] >> metis_tac[supply_run_blocks_frame_refl]
 QED
 
 Resume supply_iter_fuel[changed]:
@@ -1782,7 +1788,7 @@ Theorem cfg_norm_function_supply_fuel[local]:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
   EVERY label_positions_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  cfg_norm_function_supply s fn = (fn',s') /\ LENGTH fn'.fn_blocks <= b /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') /\ LENGTH fn'.fn_blocks <= b /\
   fn_entry_state fn u /\ terminates (run_blocks n ctx fn u) ==>
   frame_result_rel (run_blocks n ctx fn u) (run_blocks (2 ** b * n) ctx fn' u)
 Proof
@@ -1806,7 +1812,7 @@ Theorem cfg_norm_function_supply_frame_sim:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
   EVERY label_positions_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   frame_sim L C C' fn fn'
 Proof
   simp[cfg_norm_function_supply_def] >> strip_tac >>
@@ -1851,7 +1857,7 @@ QED
 
 Theorem supply_round_frame_sim_rf_observation_under_requests:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C fn fn'
 Proof
   strip_tac >>
@@ -1870,7 +1876,7 @@ QED
 
 Theorem supply_round_frame_sim_rf_observation:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   frame_sim_rf_observation in_static_abort_prefix L C C fn fn'
 Proof
   mp_tac (Q.INST [`P` |-> `\_. T`] supply_round_frame_sim_rf_observation_under_requests) >>
@@ -1880,7 +1886,7 @@ QED
 
 Theorem supply_round_frame_sim_rf:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   frame_sim_rf L C C fn fn'
 Proof
   strip_tac >>
@@ -1898,29 +1904,27 @@ Proof
 QED
 
 Theorem supply_iter_frame_sim_rf_observation_under_requests:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C fn fn'
 Proof
-  Induct_on `n` >> rpt gen_tac
-  >- (strip_tac >> gvs[cfg_norm_iter_supply_def] >>
-      metis_tac[supply_frame_sim_rf_observation_refl_under_requests, supply_norm_inv_projections]) >>
-  strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (mid,changed,s1)` >>
-  `supply_norm_inv s1 mid /\ EVERY label_positions_ok (fn_insts mid) /\
-   fn_entry_label mid = fn_entry_label fn` by metis_tac[supply_round_semantics] >>
-  `frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C fn mid` by
-    metis_tac[supply_round_frame_sim_rf_observation_under_requests] >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def]
-  >- metis_tac[frame_sim_rf_observation_trans] >> metis_tac[]
+  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
+    frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests)
+      L C C f g`] supply_iter_relation) >> BETA_TAC >> impl_tac
+  >- (rpt conj_tac
+      >- metis_tac[supply_frame_sim_rf_observation_refl_under_requests,
+                   supply_norm_inv_projections]
+      >- metis_tac[frame_sim_rf_observation_trans] >>
+      metis_tac[supply_round_semantics,
+                supply_round_frame_sim_rf_observation_under_requests]) >>
+  metis_tac[]
 QED
 
 Theorem supply_iter_frame_sim_rf_observation:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   frame_sim_rf_observation in_static_abort_prefix L C C fn fn'
 Proof
   mp_tac (Q.INST [`P` |-> `\_. T`] supply_iter_frame_sim_rf_observation_under_requests) >>
@@ -1929,22 +1933,18 @@ QED
 
 
 Theorem supply_iter_frame_sim_rf:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   frame_sim_rf L C C fn fn'
 Proof
-  Induct_on `n` >> rpt gen_tac
-  >- (strip_tac >> gvs[cfg_norm_iter_supply_def] >>
-      metis_tac[supply_frame_sim_rf_refl, supply_norm_inv_projections]) >>
-  strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (mid,changed,s1)` >>
-  `supply_norm_inv s1 mid /\ EVERY label_positions_ok (fn_insts mid) /\
-   fn_entry_label mid = fn_entry_label fn` by metis_tac[supply_round_semantics] >>
-  `frame_sim_rf L C C fn mid` by metis_tac[supply_round_frame_sim_rf] >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def]
-  >- metis_tac[frame_sim_rf_trans] >> metis_tac[]
+  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
+    frame_sim_rf L C C f g`] supply_iter_relation) >> BETA_TAC >> impl_tac
+  >- (rpt conj_tac
+      >- metis_tac[supply_frame_sim_rf_refl, supply_norm_inv_projections]
+      >- metis_tac[frame_sim_rf_trans] >>
+      metis_tac[supply_round_semantics, supply_round_frame_sim_rf]) >>
+  metis_tac[]
 QED
 
 Theorem cfg_norm_function_supply_frame_sim_rf_observation_under_requests:
@@ -1952,7 +1952,7 @@ Theorem cfg_norm_function_supply_frame_sim_rf_observation_under_requests:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
   EVERY label_positions_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   frame_sim_rf_observation (\f st. in_static_abort_prefix f st \/ ~P st.vs_requests) L C C' fn fn'
 Proof
   simp[cfg_norm_function_supply_def] >> strip_tac >>
@@ -1971,7 +1971,7 @@ Theorem cfg_norm_function_supply_frame_sim_rf_observation:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
   EVERY label_positions_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   frame_sim_rf_observation in_static_abort_prefix L C C' fn fn'
 Proof
   mp_tac (Q.INST [`P` |-> `\_. T`] cfg_norm_function_supply_frame_sim_rf_observation_under_requests) >>
@@ -1984,7 +1984,7 @@ Theorem cfg_norm_function_supply_frame_sim_rf:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
   EVERY label_positions_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   frame_sim_rf L C C' fn fn'
 Proof
   simp[cfg_norm_function_supply_def] >> strip_tac >>
@@ -1999,7 +1999,7 @@ QED
 (* ===== The stage contract (run 8) ===== *)
 
 Theorem supply_round_entry_identity:
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   fn_entry_label fn' = fn_entry_label fn
 Proof
   strip_tac >> drule cfg_norm_round_supply_cases >> strip_tac
@@ -2009,19 +2009,26 @@ Proof
 QED
 
 Theorem supply_iter_entry_identity:
-  !n s fn fn' s'. cfg_norm_iter_supply n s fn = (fn',s') ==>
+  !n s fn fn' s' rels. cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     fn_entry_label fn' = fn_entry_label fn
 Proof
   Induct >- simp[cfg_norm_iter_supply_def] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-  `fn_entry_label fn1 = fn_entry_label fn` by metis_tac[supply_round_entry_identity] >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def] >> metis_tac[]
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  rename1 `cfg_norm_round_supply s fn = SOME round` >>
+  namedCases_on `round` ["mid changed round_rels s1"] >>
+  drule_then assume_tac supply_round_entry_identity >>
+  reverse (Cases_on `changed`) >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_iter_supply n s1 mid`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  rename1 `cfg_norm_iter_supply n s1 mid = SOME result` >>
+  PairCases_on `result` >> gvs[cfg_norm_iter_supply_def] >>
+  metis_tac[]
 QED
 
 Theorem cfg_norm_function_supply_identity:
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn
 Proof
   strip_tac >> drule cfg_norm_function_supply_metadata >> strip_tac >>
@@ -2029,10 +2036,51 @@ Proof
   gvs[cfg_norm_function_supply_def] >> metis_tac[supply_iter_entry_identity]
 QED
 
+Theorem cfg_norm_round_supply_success_independent[local]:
+  IS_SOME (cfg_norm_round_supply s fn) = IS_SOME (cfg_norm_round_supply t fn)
+Proof
+  simp[cfg_norm_round_supply_def] >>
+  `!bbs. IS_SOME (find_and_split_supply fn s bbs) =
+         IS_SOME (find_and_split_supply fn t bbs)` suffices_by simp[] >>
+  Induct >- simp[find_and_split_supply_def] >>
+  qx_gen_tac `bb` >> simp[find_and_split_supply_def] >>
+  Cases_on `LENGTH (block_preds fn bb.bb_label) <= 1` >> simp[] >>
+  Cases_on `FIND (\p. num_succs p > 1) (block_preds fn bb.bb_label)` >> simp[] >>
+  rename1 `_ = SOME pred` >>
+  IF_CASES_TAC >- simp[] >>
+  Cases_on `insert_split_supply s fn pred bb` >>
+  Cases_on `insert_split_supply t fn pred bb` >> simp[]
+QED
+
+Theorem cfg_norm_iter_supply_success_mod_ids[local]:
+  !n s t fn. supply_eq_mod_ids s t /\ IS_SOME (cfg_norm_iter_supply n s fn) ==>
+    IS_SOME (cfg_norm_iter_supply n t fn)
+Proof
+  Induct >- simp[cfg_norm_iter_supply_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  rename1 `cfg_norm_round_supply s fn = SOME rs` >>
+  namedCases_on `rs` ["mid changed sr ss"] >>
+  `IS_SOME (cfg_norm_round_supply t fn)` by
+    metis_tac[cfg_norm_round_supply_success_independent, optionTheory.IS_SOME_DEF] >>
+  Cases_on `cfg_norm_round_supply t fn` >- gvs[] >>
+  rename1 `cfg_norm_round_supply t fn = SOME rt` >>
+  namedCases_on `rt` ["other d tr tt"] >>
+  drule_all supply_round_cong >> strip_tac >> gvs[] >>
+  reverse (Cases_on `changed`) >- simp[cfg_norm_iter_supply_def] >>
+  `IS_SOME (cfg_norm_iter_supply n ss mid)` by
+    (Cases_on `cfg_norm_iter_supply n ss mid` >> gvs[cfg_norm_iter_supply_def]) >>
+  `IS_SOME (cfg_norm_iter_supply n tt mid)` by metis_tac[] >>
+  Cases_on `cfg_norm_iter_supply n tt mid` >- gvs[] >>
+  rename1 `cfg_norm_iter_supply n tt mid = SOME result` >>
+  PairCases_on `result` >> simp[cfg_norm_iter_supply_def]
+QED
+
 Theorem cfg_norm_pass_step_replay:
   fn_pass_step rpolicy (CFP_Simple VP_CFGNormalization) observed s fn out ==>
-  ?t t'. ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
-    cfg_norm_function_supply t fn = (out.fpo_function,t')
+  ?t rels t'. ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
+    cfg_norm_function_supply t fn = SOME (out.fpo_function,rels,t')
 Proof
   strip_tac >>
   `MEM fn observed.cu_context.ctx_functions` by
@@ -2041,25 +2089,32 @@ Proof
   `ir_supply_covers_fn s fn` by
     (irule fmpStepBridgeTheory.ir_supply_covers_unit_member >>
      qexists `observed` >> gvs[fn_pass_step_def]) >>
-  `cfg_norm_function_supply s fn = (out.fpo_function,out.fpo_supply)` by
-    (gvs[fn_pass_step_def, AllCaseEqs()] >> simp[]) >>
+  Cases_on `cfg_norm_function_supply s fn` >- gvs[fn_pass_step_def] >>
+  rename1 `cfg_norm_function_supply s fn = SOME result` >>
+  namedCases_on `result` ["g sr ss"] >>
+  `out.fpo_function = g` by gvs[fn_pass_step_def] >>
   qabbrev_tac `t = s with irs_used_inst_ids := irSupply$fn_ir_inst_ids fn` >>
   `ir_supply_covers_fn t fn /\ ir_supply_inst_ok t` by
-    (gvs[Abbr `t`, ir_supply_covers_fn_def, irSupplyTheory.ir_supply_inst_ok_def,
-         list_subset_def, listTheory.EVERY_MEM]) >>
+    gvs[Abbr `t`, ir_supply_covers_fn_def, irSupplyTheory.ir_supply_inst_ok_def,
+        list_subset_def, listTheory.EVERY_MEM] >>
   `supply_eq_mod_ids s t` by simp[Abbr `t`, supply_eq_mod_ids_fields] >>
-  namedCases_on `cfg_norm_function_supply t fn` ["g u"] >>
+  `IS_SOME (cfg_norm_function_supply t fn)` by
+    (gvs[cfg_norm_function_supply_def] >>
+     irule cfg_norm_iter_supply_success_mod_ids >> qexists `s` >> simp[]) >>
+  Cases_on `cfg_norm_function_supply t fn` >- gvs[] >>
+  rename1 `cfg_norm_function_supply t fn = SOME replay` >>
+  namedCases_on `replay` ["h tr tt"] >>
   drule_all cfg_norm_function_supply_cong >> strip_tac >>
-  qexistsl_tac [`t`,`u`] >> gvs[]
+  qexistsl_tac [`t`,`tr`,`tt`] >> simp[]
 QED
 
 Theorem cfg_norm_stage_functions:
   ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C C' ==>
   C'.ctx_entry = C.ctx_entry /\
   C'.ctx_global_reserved = C.ctx_global_reserved /\
-  LIST_REL (\fn fn'. ?t t'.
+  LIST_REL (\fn fn'. ?t rels t'.
     ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
-    cfg_norm_function_supply t fn = (fn',t'))
+    cfg_norm_function_supply t fn = SOME (fn',rels,t'))
     C.ctx_functions C'.ctx_functions
 Proof
   simp[ctx_pass_stage_def] >> strip_tac >> simp[] >>

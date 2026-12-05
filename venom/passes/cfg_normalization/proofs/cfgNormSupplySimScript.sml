@@ -7,8 +7,8 @@ Ancestors
   venomWfProps
 
 Theorem find_and_split_supply_cases:
-  !bbs fn s fn' changed s'.
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+  !bbs fn s fn' changed s' rels.
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     (fn' = fn /\ ~changed /\ s' = s) \/
     (?pred target. MEM target bbs /\ MEM pred fn.fn_blocks /\
       MEM target.bb_label (bb_succs pred) /\
@@ -26,6 +26,9 @@ Proof
   >- (simp[] >> strip_tac >> first_x_assum drule >>
       strip_tac >> simp[] >> metis_tac[]) >>
   rename1 `FIND _ _ = SOME pred` >>
+  Cases_on `bb_ends_in_djmp pred /\
+            1 < LENGTH (FILTER bb_ends_in_djmp (block_preds fn h.bb_label))`
+  >- simp[] >>
   Cases_on `insert_split_supply s fn pred h` >>
   simp[] >> rpt strip_tac >>
   drule venomExecPropsTheory.FIND_P >> simp[] >> strip_tac >>
@@ -35,7 +38,7 @@ Proof
 QED
 
 Theorem cfg_norm_round_supply_cases:
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   (fn' = fn /\ ~changed /\ s' = s) \/
   (?pred target. MEM target fn.fn_blocks /\ MEM pred fn.fn_blocks /\
     MEM target.bb_label (bb_succs pred) /\
@@ -2429,7 +2432,7 @@ QED
 
 Theorem find_and_split_supply_norm_inv:
   supply_norm_inv s fn /\ EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-  find_and_split_supply fn s bbs = (fn',changed,s') ==>
+  find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
   supply_norm_inv s' fn'
 Proof
   strip_tac >> drule find_and_split_supply_cases >> strip_tac
@@ -2442,31 +2445,35 @@ Proof
 QED
 
 Theorem cfg_norm_round_supply_norm_inv:
-  supply_norm_inv s fn /\ cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  supply_norm_inv s fn /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   supply_norm_inv s' fn'
 Proof
   simp[cfg_norm_round_supply_def] >> strip_tac >>
-  irule find_and_split_supply_norm_inv >>
-  qexistsl [`fn.fn_blocks`, `changed`, `fn`, `s`] >>
-  simp[listTheory.EVERY_MEM]
+  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
+    simp[listTheory.EVERY_MEM] >>
+  metis_tac[find_and_split_supply_norm_inv]
 QED
 
 Theorem cfg_norm_iter_supply_norm_inv:
-  !n s fn fn' s'.
-    supply_norm_inv s fn /\ cfg_norm_iter_supply n s fn = (fn',s') ==>
+  !n s fn fn' s' rels.
+    supply_norm_inv s fn /\ cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     supply_norm_inv s' fn'
 Proof
   Induct_on `n` >> rpt gen_tac
   >- (strip_tac >> gvs[cfg_norm_iter_supply_def]) >>
   strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (mid,changed,s1)` >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,round_rels,s1)` >>
   `supply_norm_inv s1 mid` by metis_tac[cfg_norm_round_supply_norm_inv] >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def] >> metis_tac[]
+  Cases_on `changed`
+  >- (gvs[cfg_norm_iter_supply_def, AllCaseEqs()] >> metis_tac[]) >>
+  gvs[cfg_norm_iter_supply_def]
 QED
 
 Theorem cfg_norm_function_supply_norm_inv:
-  supply_norm_inv s fn /\ cfg_norm_function_supply s fn = (fn',s') ==>
+  supply_norm_inv s fn /\ cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   supply_norm_inv s' fn'
 Proof
   simp[cfg_norm_function_supply_def] >>
@@ -3210,7 +3217,7 @@ End
 
 Theorem supply_probe_transform:
   cfg_norm_function_supply supply_probe_supply supply_probe_fn =
-  (supply_probe_fn', supply_probe_supply with
+  SOME (supply_probe_fn', [], supply_probe_supply with
     <| irs_next_inst := 5; irs_next_label := 1;
        irs_used_inst_ids := [4;0;1;2;3];
        irs_used_labels := "formal_label_0" :: supply_probe_supply.irs_used_labels |>)
@@ -3271,7 +3278,7 @@ Theorem supply_probe_frozen_contract_counterexample:
   ir_supply_covers_fn supply_probe_supply supply_probe_fn /\
   ir_supply_inst_ok supply_probe_supply /\
   cfg_norm_function_supply supply_probe_supply supply_probe_fn =
-    (supply_probe_fn', supply_probe_supply with
+    SOME (supply_probe_fn', [], supply_probe_supply with
       <| irs_next_inst := 5; irs_next_label := 1;
          irs_used_inst_ids := [4;0;1;2;3];
          irs_used_labels := "formal_label_0" :: supply_probe_supply.irs_used_labels |>) /\
@@ -6106,10 +6113,10 @@ Proof
 QED
 
 Theorem supply_find_split_cong:
-  !bbs fn s t g c s' h d t'.
+  !bbs fn s t g c rels s' h d rels' t'.
     supply_eq_mod_ids s t /\
-    find_and_split_supply fn s bbs = (g,c,s') /\
-    find_and_split_supply fn t bbs = (h,d,t') ==>
+    find_and_split_supply fn s bbs = SOME (g,c,rels,s') /\
+    find_and_split_supply fn t bbs = SOME (h,d,rels',t') ==>
     g = h /\ c = d /\ supply_eq_mod_ids s' t'
 Proof
   Induct >- simp[find_and_split_supply_def] >>
@@ -6124,33 +6131,49 @@ QED
 
 Theorem supply_round_cong:
   supply_eq_mod_ids s t /\
-  cfg_norm_round_supply s fn = (g,c,s') /\
-  cfg_norm_round_supply t fn = (h,d,t') ==>
+  cfg_norm_round_supply s fn = SOME (g,c,rels,s') /\
+  cfg_norm_round_supply t fn = SOME (h,d,rels',t') ==>
   g = h /\ c = d /\ supply_eq_mod_ids s' t'
 Proof
   simp[cfg_norm_round_supply_def] >> metis_tac[supply_find_split_cong]
 QED
 
 Theorem supply_iter_cong:
-  !n s t fn g s' h t'.
+  !n s t fn g rels s' h rels' t'.
     supply_eq_mod_ids s t /\
-    cfg_norm_iter_supply n s fn = (g,s') /\
-    cfg_norm_iter_supply n t fn = (h,t') ==>
+    cfg_norm_iter_supply n s fn = SOME (g,rels,s') /\
+    cfg_norm_iter_supply n t fn = SOME (h,rels',t') ==>
     g = h /\ supply_eq_mod_ids s' t'
 Proof
   Induct >- simp[cfg_norm_iter_supply_def] >>
   rpt gen_tac >> strip_tac >>
-  namedCases_on `cfg_norm_round_supply s fn` ["ff c ss"] >>
-  namedCases_on `cfg_norm_round_supply t fn` ["gg d tt"] >>
-  `ff = gg /\ c = d /\ supply_eq_mod_ids ss tt` by
-    metis_tac[supply_round_cong] >> gvs[] >>
-  Cases_on `c` >> gvs[cfg_norm_iter_supply_def] >> metis_tac[]
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  rename1 `cfg_norm_round_supply s fn = SOME rs` >>
+  namedCases_on `rs` ["ff c srels ss"] >>
+  Cases_on `cfg_norm_round_supply t fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  rename1 `cfg_norm_round_supply t fn = SOME rt` >>
+  namedCases_on `rt` ["gg d trels tt"] >>
+  drule_all supply_round_cong >> strip_tac >> gvs[] >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,_,ss)` >>
+  Cases_on `changed` >> fs[]
+  >- (Cases_on `cfg_norm_iter_supply n ss mid`
+      >- gvs[cfg_norm_iter_supply_def] >>
+      rename1 `cfg_norm_iter_supply n ss mid = SOME rs` >>
+      PairCases_on `rs` >>
+      Cases_on `cfg_norm_iter_supply n tt mid`
+      >- gvs[cfg_norm_iter_supply_def] >>
+      rename1 `cfg_norm_iter_supply n tt mid = SOME rt` >>
+      PairCases_on `rt` >>
+      gvs[cfg_norm_iter_supply_def] >> metis_tac[]) >>
+  gvs[cfg_norm_iter_supply_def]
 QED
 
 Theorem cfg_norm_function_supply_cong:
   supply_eq_mod_ids s t /\
-  cfg_norm_function_supply s fn = (g,s') /\
-  cfg_norm_function_supply t fn = (h,t') ==>
+  cfg_norm_function_supply s fn = SOME (g,rels,s') /\
+  cfg_norm_function_supply t fn = SOME (h,rels',t') ==>
   g = h /\ supply_eq_mod_ids s' t'
 Proof
   simp[cfg_norm_function_supply_def] >> metis_tac[supply_iter_cong]
@@ -6491,7 +6514,7 @@ QED
 
 Theorem cfg_norm_round_supply_gas_events_prefix:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') /\ fn_entry_state fn u ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') /\ fn_entry_state fn u ==>
   ?m extra.
     gas_events_blocks m ctx fn' u = gas_events_blocks n ctx fn u ++ extra /\
     (terminates (run_blocks n ctx fn u) ==>

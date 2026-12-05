@@ -393,11 +393,13 @@ Proof
   strip_tac >> drule ptr_paired_prefix_endpoint >> strip_tac >>
   `at.po_inst = a.po_inst` by
     simp[concretize_positions_terminator, is_terminator_def] >>
-  `?cond ops idx labels. a.po_inst.inst_operands = cond::ops /\
-    eval_operand cond at.po_state = SOME idx /\ extract_labels ops = SOME labels /\
-    w2n idx < LENGTH labels /\ t_jump = jump_to (EL (w2n idx) labels) at.po_state` by
+  `?cond ops addr labels lbl. a.po_inst.inst_operands = cond::ops /\
+    eval_operand cond at.po_state = SOME addr /\ extract_labels ops = SOME labels /\
+    resolve_label_addr at.po_state.vs_labels addr = SOME lbl /\
+    MEM lbl labels /\ t_jump = jump_to lbl at.po_state` by
     (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-     simp[step_inst_def, step_inst_base_def, AllCaseEqs()] >> metis_tac[]) >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+     metis_tac[]) >>
   `ptr_source_ownership vs0 C h a tokens registry births PT TG saved` by
     (drule ptr_paired_prefix_transcript >> strip_tac >>
      drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -416,10 +418,10 @@ Proof
     (Cases_on `eval_operand cond a.po_state` >>
      Cases_on `eval_operand cond at.po_state` >>
      gvs[word_agree_except_bits, fcpTheory.CART_EQ]) >>
-  qabbrev_tac `sj = jump_to (EL (w2n idx) labels) a.po_state` >>
+  qabbrev_tac `sj = jump_to lbl a.po_state` >>
   `step_inst fuel C a.po_inst a.po_state = OK sj` by
-    simp[step_inst_def, step_inst_base_def, Abbr `sj`] >>
-  `sj = jump_to (EL (w2n idx) labels) a.po_state` by simp[Abbr `sj`] >>
+    simp[step_inst_non_invoke, step_inst_base_opcode_eqs, Abbr `sj`] >>
+  `sj = jump_to lbl a.po_state` by simp[Abbr `sj`] >>
   drule_all ptr_paired_selected_jump_entry >> strip_tac >>
   qexists_tac `sj` >> metis_tac[]
 QED

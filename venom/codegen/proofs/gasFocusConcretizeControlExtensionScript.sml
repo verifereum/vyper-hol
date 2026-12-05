@@ -93,8 +93,7 @@ Proof
      simp[ptr_observation_reachable_def] >> strip_tac >>
      drule ptr_frame_context_membership >> simp[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def,
-        EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
+    (fs[EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
   `fn_inst_wf a.po_fn /\ retpc_shape_ok a.po_fn /\ opaque_use_ok a.po_fn /\
    EVERY bb_well_formed a.po_fn.fn_blocks /\
    ALL_DISTINCT (fn_labels a.po_fn) /\ ALL_DISTINCT (fn_labels at.po_fn) /\
@@ -128,26 +127,16 @@ Proof
        gvs[inst_wf_def] >> metis_tac[]) >>
     `MEM a.po_inst.inst_opcode [JNZ; DJMP] /\ MEM cond a.po_inst.inst_operands` by simp[] >>
     drule_all ptr_focus_jump_scalar >> strip_tac >>
-    drule_all ptr_paired_jnz_prefix_normalize >> strip_tac >> suspend "pack")
-  >> suspend "djmp"
-QED
-
-Resume ptr_focus_jump_extension[pack]:
-  markerLib.RESUME_TAC >>
-  qexistsl_tac [`[b] ++ delta`, `ptr_gap_scan bb n b`,
-    `tokens`, `registry`, `B`, `PT`, `TG'`, `saved`, `entries`,
-    `[(tokens,registry,B,PT,TG',saved,entries)] ++ snapshots`, `calls`, `ws`] >>
-  pure_rewrite_tac[APPEND_ASSOC] >>
-  simp[ptr_gap_scan_fields]
-QED
-
-Resume ptr_focus_jump_extension[djmp]:
-  `?cond ops idx labels. a.po_inst.inst_operands = cond::ops /\
-    eval_operand cond at.po_state = SOME idx /\ extract_labels ops = SOME labels /\
-    w2n idx < LENGTH labels /\ s' = jump_to (EL (w2n idx) labels) at.po_state` by
-    (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-     simp[concretize_positions_unchanged, step_inst_non_invoke,
-          step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[]) >>
+    drule_all ptr_paired_jnz_prefix_normalize >> strip_tac >> suspend "pack") >>
+  (* DJMP selects an address; successful execution resolves it to a listed label. *)
+  `?cond ops addr labels lbl. a.po_inst.inst_operands = cond::ops /\
+    eval_operand cond at.po_state = SOME addr /\ extract_labels ops = SOME labels /\
+    resolve_label_addr at.po_state.vs_labels addr = SOME lbl /\
+    MEM lbl labels /\ s' = jump_to lbl at.po_state` by
+    (qpat_x_assum `step_inst fuel C' at.po_inst at.po_state = OK s'` kall_tac >>
+     qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+     metis_tac[]) >>
   `MEM a.po_inst.inst_opcode [JNZ; DJMP] /\ MEM cond a.po_inst.inst_operands` by simp[] >>
   drule_all ptr_focus_jump_scalar >> strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -155,23 +144,23 @@ Resume ptr_focus_jump_extension[djmp]:
     (fs[ptr_paired_sample_def] >> metis_tac[ptr_history_content_labels]) >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
     a.po_state at.po_state` by fs[ptr_paired_sample_def] >>
-  drule_all ptr_mixed_vars_eval >>
-  simp[ptr_lookup_transport_def, ptr_value_transport_def] >> strip_tac >>
-  `eval_operand cond a.po_state = eval_operand cond at.po_state` by
-    (Cases_on `eval_operand cond a.po_state` >>
-     Cases_on `eval_operand cond at.po_state` >>
-     gvs[word_agree_except_bits, fcpTheory.CART_EQ]) >>
-  qabbrev_tac `sj = jump_to (EL (w2n idx) labels) a.po_state` >>
+  `eval_operand cond a.po_state = SOME addr` by
+    (drule_all ptr_mixed_vars_eval >>
+     simp[ptr_lookup_transport_some_right, ptr_value_transport_scalar_empty]) >>
+  qabbrev_tac `sj = jump_to lbl a.po_state` >>
   `step_inst fuel C a.po_inst a.po_state = OK sj` by
-    simp[step_inst_def, step_inst_base_def, Abbr `sj`] >>
-  `sj = jump_to (EL (w2n idx) labels) a.po_state` by simp[Abbr `sj`] >>
+    simp[step_inst_non_invoke, step_inst_base_opcode_eqs, Abbr `sj`] >>
+  `sj = jump_to lbl a.po_state` by simp[Abbr `sj`] >>
   drule_all ptr_paired_selected_jump_entry >>
   disch_then (qx_choose_then `se` (qx_choose_then `b0`
     (qx_choose_then `bb0` strip_assume_tac))) >>
   `MEM a.po_inst.inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
   drule_all ptr_paired_block_prefix_normalize >> strip_tac >>
-  qpat_x_assum `zt = ptr_observe _ _ _ _ _ _ _`
-    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM th])) >>
+  suspend "pack"
+QED
+
+Resume ptr_focus_jump_extension[pack]:
+  markerLib.RESUME_TAC >>
   qexistsl_tac [`[b] ++ delta`, `ptr_gap_scan bb n b`,
     `tokens`, `registry`, `B`, `PT`, `TG'`, `saved`, `entries`,
     `[(tokens,registry,B,PT,TG',saved,entries)] ++ snapshots`, `calls`, `ws`] >>

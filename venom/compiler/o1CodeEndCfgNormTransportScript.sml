@@ -100,7 +100,7 @@ QED
 
 Theorem cfg_round_codecopy_back[local]:
   supply_norm_inv s f /\ EVERY label_positions_ok (fn_insts f) /\
-  cfg_norm_round_supply s f = (g,changed,t) /\ fn_entry_state f s0 /\
+  cfg_norm_round_supply s f = SOME (g,changed,rels,t) /\ fn_entry_state f s0 /\
   frame_reach C g s0 j v /\ j.inst_opcode = CODECOPY /\
   MEM (Var x) j.inst_operands /\ code_end_var g x ==>
   ?u. frame_reach C f s0 j u /\ code_end_var f x /\
@@ -121,8 +121,8 @@ Proof
 QED
 
 Theorem cfg_iter_codecopy_back[local]:
-  !n s f g t. supply_norm_inv s f /\ EVERY label_positions_ok (fn_insts f) /\
-  cfg_norm_iter_supply n s f = (g,t) ==>
+  !n s f g t rels. supply_norm_inv s f /\ EVERY label_positions_ok (fn_insts f) /\
+  cfg_norm_iter_supply n s f = SOME (g,rels,t) ==>
   !s0 C j v x. fn_entry_state f s0 /\
   frame_reach C g s0 j v /\ j.inst_opcode = CODECOPY /\
   MEM (Var x) j.inst_operands /\ code_end_var g x ==>
@@ -157,7 +157,7 @@ QED
 
 Theorem cfg_fn_codecopy_back[local]:
   ctx_bisim C C' /\ supply_norm_inv s f /\ EVERY label_positions_ok (fn_insts f) /\
-  cfg_norm_function_supply s f = (g,t) /\ fn_entry_state f s0 /\
+  cfg_norm_function_supply s f = SOME (g,rels,t) /\ fn_entry_state f s0 /\
   frame_reach C' g s0 j v /\ j.inst_opcode = CODECOPY /\
   MEM (Var x) j.inst_operands /\ code_end_var g x ==>
   ?u. frame_reach C f s0 j u /\ code_end_var f x /\
@@ -177,7 +177,7 @@ Theorem cfg_code_end_stage_pairs[local]:
   LIST_REL (\f g. g.fn_name = f.fn_name /\ fn_entry_label g = fn_entry_label f /\
     frame_sim L C C' f g /\
     EVERY label_positions_ok (fn_insts f) /\
-    ?si sj. supply_norm_inv si f /\ cfg_norm_function_supply si f = (g,sj))
+    ?si rels sj. supply_norm_inv si f /\ cfg_norm_function_supply si f = SOME (g,rels,sj))
     C.ctx_functions C'.ctx_functions
 Proof
   strip_tac >> `ctx_bisim C C'` by metis_tac[cfg_norm_stage_bisim] >>

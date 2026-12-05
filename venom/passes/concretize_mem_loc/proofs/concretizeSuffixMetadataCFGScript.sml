@@ -11,8 +11,8 @@ Proof
 QED
 
 Theorem find_and_split_supply_mems_used[local]:
-  !bbs fn s out changed s'.
-    find_and_split_supply fn s bbs = (out,changed,s') ==>
+  !bbs fn s out changed s' rels.
+    find_and_split_supply fn s bbs = SOME (out,changed,rels,s') ==>
     out.fn_mems_used = fn.fn_mems_used
 Proof
   Induct >> simp[find_and_split_supply_def] >> rpt strip_tac >>
@@ -20,7 +20,7 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_mems_used[local]:
-  !n s fn out s'. cfg_norm_iter_supply n s fn = (out,s') ==>
+  !n s fn out s' rels. cfg_norm_iter_supply n s fn = SOME (out,rels,s') ==>
     out.fn_mems_used = fn.fn_mems_used
 Proof
   Induct >> simp[cfg_norm_iter_supply_def] >> rpt strip_tac >>
@@ -29,7 +29,7 @@ Proof
 QED
 
 Theorem cfg_norm_function_supply_mems_used:
-  cfg_norm_function_supply s fn = (out,s') ==>
+  cfg_norm_function_supply s fn = SOME (out,rels,s') ==>
   out.fn_mems_used = fn.fn_mems_used
 Proof
   simp[cfg_norm_function_supply_def] >>
