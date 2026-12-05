@@ -232,10 +232,15 @@ Theorem pending_frame_setup:
   state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
     (lock_if_nr cx nr view)
 Proof
-  simp[send_call_value_def, lock_if_nr_def] >>
-  Cases_on `cx.txn.value = 0` >> Cases_on `nr` >>
-  simp[pending_frame_primitives, pending_frame_bind, pending_frame_control,
-       pending_frame_transfer_lock, ignore_bind_def] >>
+  conj_tac
+  >- (Cases_on `cx.txn.is_delegate`
+      >- simp[send_call_value_delegate, pending_frame_control] >>
+      Cases_on `cx.txn.value = 0` >>
+      simp[send_call_value_def, pending_frame_primitives, pending_frame_bind,
+           pending_frame_control, pending_frame_transfer_lock, ignore_bind_def]) >>
+  Cases_on `nr` >>
+  simp[lock_if_nr_def, pending_frame_primitives, pending_frame_bind,
+       pending_frame_control, pending_frame_transfer_lock, ignore_bind_def] >>
   Cases_on `cx.nonreentrant_slot` >>
   simp[pending_frame_primitives, pending_frame_bind, pending_frame_control,
        pending_frame_transfer_lock, ignore_bind_def] >>

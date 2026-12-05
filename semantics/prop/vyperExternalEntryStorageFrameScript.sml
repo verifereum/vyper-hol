@@ -18,6 +18,7 @@ Proof
        assert_def, return_def, raise_def] >>
   Cases_on `mut = Payable` >> simp[return_def, raise_def] >>
   strip_tac >> gvs[] >>
+  Cases_on `cx.txn.is_delegate` >> gvs[return_def] >>
   metis_tac[transfer_value_preserves_storage_well_formed_on]
 QED
 

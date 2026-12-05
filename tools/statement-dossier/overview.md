@@ -202,8 +202,9 @@ at an address `p`
 [`call_entry_rel`](#def-e2eDeployed-call_entry_rel)). After a deployment
 `p` is the target. The two differ when the EVM runs one account's code
 for another: a call to an EIP-7702 delegated account, a `CALLCODE`, or a
-`DELEGATECALL` carrying no value. The account at `p` then holds the
-runtime bytecode followed by the encoding of the target's immutables, the
+`DELEGATECALL`. A `DELEGATECALL` frame inherits `msg.value` without a value
+transfer on entry. The entry still checks payability. The account at `p` holds
+the runtime bytecode followed by the encoding of the target's immutables, the
 target's account has code of its own, and storage, balances and the
 source state are the target's. The deployment theorem establishes
 `deployed_mods` only with `p` the new account; for another `p` it is the
@@ -289,13 +290,10 @@ frame, it does not run out of gas.
 - **Reason strings and exact gas.** The revert data of an `assert` or a
   `raise` without a custom error, such as a reason string, isn't compared.
   Gas sufficiency says some amount of gas is enough; it gives no bound.
-- **`DELEGATECALL` carrying value, and deployment by another contract.**
-  A `DELEGATECALL` frame whose inherited `msg.value` is nonzero is outside
-  the call theorems' entry hypotheses, which have the value transferred on
-  entry while the EVM moves none there. Creation frames started by another
+- **Deployment by another contract.** Creation frames started by another
   contract's `CREATE` are outside the deployment theorems'. Calls from
   other contracts to the deployed contract are covered, and so are frames
-  running its code for another account without inherited value (above).
+  running its code for another account when the call entry premises hold.
 
 ## Checking it yourself
 

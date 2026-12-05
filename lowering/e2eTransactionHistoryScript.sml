@@ -36,6 +36,7 @@ Definition entry_txn_def:
          block_hashes := TAKE 256 t.prevHashes; blob_hashes := t.blobHashes;
          blob_base_fee := t.baseFeePerBlobGas; gas_price := t.gasPrice;
          chain_id := t.chainId; is_creation := F; is_static := p.static;
+         is_delegate := F;
          created_in_tx :=
            account_empty (lookup_account p.callee es.originalAccounts);
          coinbase := t.blockCoinBase; gas_limit := t.blockGasLimit;
