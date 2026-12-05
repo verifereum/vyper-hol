@@ -418,13 +418,15 @@ Proof
           frame_probe_two_opcode_encodings, FLOOKUP_UPDATE] >>
      simp[step_inst_def, step_log_def, pop_stack_def, memory_expansion_info_def,
           memory_expansion_cost_def, word_size_def, log_data_cost_def,
-          consume_gas_def, static_gas_def, expand_memory_def, assert_not_static_def,
-          get_static_def, get_callee_def, read_memory_def, push_logs_def,
-          inc_pc_or_jump_def, is_call_def, opcode_def, get_current_context_def,
-          set_current_context_def, bind_def, ignore_bind_def, return_def, assert_def,
-          make_sub_tx_def, Abbr `mem`, vfmBufferTheory.buffer_take_to_list,
+          consume_gas_def, static_gas_def, expand_memory_def, get_current_context_def,
+          set_current_context_def, bind_def, ignore_bind_def, return_def,
+          assert_def, make_sub_tx_def, Abbr `mem`] >>
+     simp[assert_not_static_def, get_static_def, get_callee_def, read_memory_def,
+          push_logs_def, inc_pc_or_jump_def, is_call_def, opcode_def,
+          get_current_context_def, set_current_context_def, bind_def,
+          ignore_bind_def, return_def, assert_def, vfmBufferTheory.buffer_take_to_list,
           Abbr `mid`, Abbr `logged`, Abbr `ev`,
-          vfmContextTheory.initial_context_def, initial_msg_params_def,
+          vfmContextTheory.initial_context_def, initial_msg_params_def, make_sub_tx_def,
           frame_probe_two_opcode_encodings]) >>
   `run_frame mid = SOME (INR NONE,pre)` by
     (irule run_frame_terminal_call >>
@@ -471,6 +473,8 @@ Proof
   conj_tac
   >- simp[frame_outcome_def, empty_return_destination_def] >>
   simp[Abbr `settled`, Abbr `parent'`, Abbr `parent`, Abbr `c`] >>
+  `child.msgParams.outputTo = Memory <|offset := 0; size := 0|>` by
+    simp[empty_return_destination_def] >>
   strip_tac >> drule_all frame_outcome_nested_caller >> simp[]
 QED
 

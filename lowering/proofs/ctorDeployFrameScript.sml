@@ -1,10 +1,4 @@
-(* Creation-frame boundary: a run of the root-shadowed frame related to the
- * deployment unit's result gives the real creation frame's result
- * (shadow_root_run_halt/_exception and deploy_frame_complete).
- * TOP-LEVEL: deploy_venom_frame (a piece of e2e_deploy_correctness; admitted until proved),
- * deploy_frame_gas_sufficient (S7g-d, a piece of e2e_deploy_gas_sufficient), and its
- * program-free end, deploy_frame_gas_tail.
- *)
+(* Replay the selected creation frame and settle its code deposit. *)
 Theory ctorDeployFrame
 Ancestors
   ctorDeployDefs deployFrameReplay codegenCorrectness e2eDeployFrame
@@ -13,119 +7,25 @@ Ancestors
   codegenAsmProgOk frameRunRaises frameStep ctorDeployEntry immutableSectionRel
   unitMemInv ctxLookupAgree stepWriteFootprintBase contextCodegenRel
   o1PassContract venomPipelineDriverProps venomWf venomInst vyperInterpreter
-  relation
-
-(* Single-frame outcomes depend on the start state only through its one
-   context's logs and the transaction parameters. *)
-Theorem frame_outcome_single_transfer_none:
-  es.contexts = [(c0,rb0)] /\ mid.contexts = [(c1,rb1)] /\
-  mid.txParams = es.txParams /\ c1.logs = c0.logs ++ lgs /\
-  frame_outcome mid r es' NONE out [] ==>
-  frame_outcome es r es' NONE out lgs
-Proof
-  rw[frame_outcome_def] >> gvs[]
-QED
-
-Theorem creation_resource_starved_single_transfer:
-  es.contexts = [(c0,rb0)] /\ mid.contexts = [(c1,rb1)] /\
-  mid.txParams = es.txParams /\ creation_resource_starved mid r es' ==>
-  creation_resource_starved es r es'
-Proof
-  rpt strip_tac >> gvs[creation_resource_starved_def, frame_outcome_def] >>
-  metis_tac[]
-QED
-
-Theorem shadow_root_frame_outcome_exc[local]:
-  es.contexts = [(c0,rb0)] /\
-  frame_outcome (shadow_root es) r (shadow_root es') (SOME exc) out lgs ==>
-  frame_outcome es r es' (SOME exc) out lgs'
-Proof
-  rpt strip_tac >>
-  gvs[frame_outcome_def, shadow_root_def, shadow_root_contexts_def] >>
-  Cases_on `es'.contexts` >> gvs[shadow_root_contexts_def] >>
-  PairCases_on `h` >> Cases_on `t` >>
-  gvs[shadow_root_contexts_def, shadow_root_contexts_nil]
-QED
-
-(* An exceptional shadow run is the real run, outcome included. *)
-Theorem deploy_frame_exception:
-  es.contexts = [(c0,rb0)] /\
-  run_call (shadow_root es) = SOME (r,g) /\
-  frame_outcome (shadow_root es) r g (SOME exc) out lgs ==>
-  ?es'. run_call es = SOME (r,es') /\
-        !lgs'. frame_outcome es r es' (SOME exc) out lgs'
-Proof
-  strip_tac >>
-  `LENGTH (shadow_root es).contexts = 1`
-    by simp[shadow_root_def, shadow_root_contexts_def] >>
-  `run (shadow_root es) = SOME (r,g)`
-    by metis_tac[run_call_eq_run_single_context] >>
-  `r = INR (SOME exc)`
-    by gvs[frame_outcome_def, shadow_root_def, shadow_root_contexts_def] >>
-  gvs[] >> drule shadow_root_run_exception >> strip_tac >>
-  qexists_tac `es'` >> simp[run_call_eq_run_single_context] >>
-  gen_tac >> irule shadow_root_frame_outcome_exc >> metis_tac[]
-QED
-
-Theorem deploy_shadow_not_starved:
-  es.contexts = [(ctxt, rb)] /\
-  run_call es = SOME (r, es') /\
-  ~creation_resource_starved es r es' /\
-  run_call (shadow_root es) = SOME (sr, sg) ==>
-  ~frame_resource_starved (shadow_root es) sr sg
-Proof
-  strip_tac >> strip_tac >>
-  gvs[frame_resource_starved_def] >>
-  drule_all deploy_frame_exception >> strip_tac >> gvs[] >>
-  fs[creation_resource_starved_def] >> metis_tac[]
-QED
+  relation vfmExecution vfmExecutionProp vfmContext vfmHandleStep vfmRunFrame
+  vfmStepLength vfmSameFrame vfmStoragePredicates vfmDecreasesGas
+  e2eDefs callTrace linkedDeployGasTail
 
 Theorem deploy_shadow_run_not_starved:
-  es.contexts = [(ctxt, rb)] /\
-  run_call es = SOME (r, es') /\
+  wf_state es /\ es.contexts = (ctxt,rb)::rest /\
+  ctxt.msgParams.outputTo = Code a /\
+  run_call es = SOME (r,es') /\
   ~creation_resource_starved es r es' ==>
-  ?sr sg.
-    run_call (shadow_root es) = SOME (sr, sg) /\
-    ~frame_resource_starved (shadow_root es) sr sg
+  ?sr sg. run_call (shadow_head es) = SOME (sr,sg) /\
+    ~frame_resource_starved (shadow_head es) sr sg
 Proof
   strip_tac >>
-  `LENGTH es.contexts = 1` by simp[] >>
-  `run es = SOME (r, es')` by
-    metis_tac[run_call_eq_run_single_context] >>
-  `es.contexts <> []` by simp[] >>
-  drule_all shadow_root_run_exists >> strip_tac >>
-  `LENGTH (shadow_root es).contexts = 1` by
-    simp[shadow_root_def, shadow_root_contexts_def] >>
-  `run_call (shadow_root es) = SOME (sr, sg)` by
-    metis_tac[run_call_eq_run_single_context] >>
-  metis_tac[deploy_shadow_not_starved]
-QED
-
-(* A halting shadow run is the real run up to the root's halt handler. *)
-Theorem deploy_frame_halt_mid:
-  es.contexts = [(c0,rb0)] /\
-  run_call (shadow_root es) = SOME (r,g) /\
-  frame_outcome (shadow_root es) r g NONE out lgs ==>
-  ?mid ctxt rb.
-    mid.contexts = [(ctxt,rb)] /\ mid.rollback = g.rollback /\
-    ctxt.msgParams.outputTo = c0.msgParams.outputTo /\
-    ctxt.returnData = out /\ ctxt.logs = c0.logs ++ lgs /\
-    mid.txParams = es.txParams /\
-    run_call es = SOME (handle_step NONE mid)
-Proof
-  strip_tac >>
-  `LENGTH (shadow_root es).contexts = 1`
-    by simp[shadow_root_def, shadow_root_contexts_def] >>
-  `run (shadow_root es) = SOME (r,g)`
-    by metis_tac[run_call_eq_run_single_context] >>
-  `r = INR NONE`
-    by gvs[frame_outcome_def, shadow_root_def, shadow_root_contexts_def] >>
-  gvs[] >>
-  `es.contexts <> []` by simp[] >>
-  drule_all shadow_root_run_halt >> strip_tac >>
-  qexistsl [`mid`,`ctxt`,`rb`] >>
-  gvs[root_output_to_def, run_call_eq_run_single_context] >>
-  gvs[frame_outcome_def, shadow_root_def, shadow_root_contexts_def]
+  qspec_then `shadow_head es` (qx_choosel_then [`sr`,`sg`] assume_tac)
+    run_call_total >>
+  qexistsl_tac [`sr`,`sg`] >> simp[] >>
+  strip_tac >> gvs[frame_resource_starved_def] >>
+  drule_all deploy_shadow_exception >> strip_tac >>
+  gvs[creation_resource_starved_def] >> metis_tac[]
 QED
 
 Theorem deploy_venom_frame:
@@ -133,87 +33,64 @@ Theorem deploy_venom_frame:
     deploy_state_rel tops deploy_bc am tx es /\
     runtime_bc <> [] /\ ~(?t. runtime_bc = 0xEFw :: t) /\
     deploy_venom_result_rel H tops runtime_bc tx src res /\
-    (?r g. run_call (shadow_root es) = SOME (r, g) /\
-           (frame_resource_starved (shadow_root es) r g \/
-            venom_frame_rel (shadow_root es) r g res))
+    (?r g. run_call (shadow_head es) = SOME (r,g) /\
+           (frame_resource_starved (shadow_head es) r g \/
+            venom_frame_rel (shadow_head es) r g res))
     ==>
-    ?r es'. run_call es = SOME (r, es') /\
+    ?r es'. run_call es = SOME (r,es') /\
       (creation_resource_starved es r es' \/
        deploy_result_rel H tops runtime_bc tx es r es' src)
 Proof
   rpt strip_tac >>
   `log_entry_corresponds (compiled_event_info tops) (type_env tops) tx.target = $=` by
     simp[FUN_EQ_THM, e2eDefsTheory.log_entry_corresponds_def] >>
-  `wf_state es /\ ?c0 rb0. es.contexts = [(c0,rb0)] /\
-            c0.msgParams.outputTo = Code tx.target`
-    by gvs[deploy_state_rel_def] >>
+  `wf_state es /\ ?entry rb rest. es.contexts = (entry,rb)::rest /\
+      entry.msgParams.outputTo = Code tx.target` by gvs[deploy_state_rel_def] >>
   pop_assum strip_assume_tac >>
-  `call_requests (shadow_root es) = call_requests es` by
+  `call_requests (shadow_head es) = call_requests es` by
     simp[callTraceTheory.call_requests_def, callTraceTheory.call_trace_def,
-         shadow_root_frame_obs] >>
+         shadow_head_frame_obs] >>
   qpat_x_assum `deploy_state_rel _ _ _ _ _` kall_tac
   >- (gvs[frame_resource_starved_def] >>
-      drule_all deploy_frame_exception >> strip_tac >>
+      drule_all deploy_shadow_exception >> strip_tac >>
       first_assum (irule_at (Pos hd)) >>
       simp[creation_resource_starved_def] >> metis_tac[]) >>
-  Cases_on `res` >> gvs[venom_frame_rel_def]
+  namedCases_on `res` ["st","ss","ab st","ret st","msg"] >> gvs[venom_frame_rel_def]
   >~ [`Halt ss`]
-  >- (drule_all deploy_frame_halt_mid >> strip_tac >>
-      Cases_on `src`
-      >- (PairCases_on `x` >>
-          Cases_on `ALOOKUP x0.sources tx.target = NONE`
-          >- (gvs[deploy_venom_result_rel_def, initial_evaluation_context_def,
-                  e2eDefsTheory.logs_correspond_def,
-                  e2eDefsTheory.log_entry_corresponds_def, listTheory.LIST_REL_eq] >>
-              qspecl_then [`mid`,`ctxt`,`rb`,`tx.target`] mp_tac
-                deploy_frame_complete >>
-              impl_tac >- simp[] >>
-              strip_tac >> gvs[]
-              >- (disj1_tac >> irule creation_resource_starved_single_transfer >>
-                  metis_tac[]) >>
-              disj2_tac >> simp[deploy_result_rel_def, e2eDefsTheory.effects_agree_def] >>
-              simp[lookup_account_def, update_account_def,
-                   combinTheory.APPLY_UPDATE_THM] >>
-              conj_tac
-              >- (irule frame_outcome_single_transfer_none >> metis_tac[]) >>
-              `process_deletions ss.vs_pending_deletions
-                 (update_account tx.target
-                    (lookup_account tx.target ss.vs_accounts with code := [])
-                    ss.vs_accounts) =
-               process_deletions ss.vs_pending_deletions ss.vs_accounts` by
-                (irule process_deletions_update_mem >> simp[]) >>
-              fs[update_account_def, lookup_account_def]) >>
-          gvs[deploy_venom_result_rel_def, initial_evaluation_context_def,
-              e2eDefsTheory.logs_correspond_def,
-              e2eDefsTheory.log_entry_corresponds_def, listTheory.LIST_REL_eq] >>
-          qspecl_then [`mid`,`ctxt`,`rb`,`tx.target`] mp_tac
-            deploy_frame_complete >>
-          impl_tac >- (Cases_on `runtime_bc` >> gvs[]) >>
-          strip_tac >> gvs[]
-          >- (disj1_tac >> irule creation_resource_starved_single_transfer >>
-              metis_tac[]) >>
-          disj2_tac >> simp[deploy_result_rel_def] >>
-          gvs[lookup_account_def, update_account_def,
-              combinTheory.APPLY_UPDATE_THM] >>
-          conj_tac
-          >- (rw[installed_code_rel_def] >> qexists_tac `section` >> simp[]) >>
-          irule frame_outcome_single_transfer_none >> metis_tac[]) >>
-      Cases_on `y` >>
-      gvs[deploy_venom_result_rel_def, deploy_result_rel_def,
-          e2eDefsTheory.exception_outcome_rel_def] >>
-      Cases_on `handle_step NONE mid` >> gvs[])
-  >~ [`Abort ab vs'`]
+  >- (`case ss.vs_returndata of [] => T | h::_ => h <> n2w 0xef` by
+        (Cases_on `src` >> gvs[deploy_venom_result_rel_def] >>
+         PairCases_on `x` >> Cases_on `ALOOKUP x0.sources tx.target = NONE` >>
+         Cases_on `runtime_bc` >> gvs[deploy_venom_result_rel_def]) >>
+      drule_all deploy_shadow_halt >> strip_tac >>
+      first_assum (irule_at (Pos hd)) >> simp[] >>
+      Cases_on `src` >> gvs[deploy_venom_result_rel_def] >>
+      PairCases_on `x` >>
+      Cases_on `ALOOKUP x0.sources tx.target = NONE` >>
+      gvs[deploy_venom_result_rel_def, initial_evaluation_context_def,
+          e2eDefsTheory.logs_correspond_def, listTheory.LIST_REL_eq] >>
+      simp[deploy_result_rel_def, e2eDefsTheory.effects_agree_def,
+           lookup_account_def, update_account_def, combinTheory.APPLY_UPDATE_THM]
+      >- (`process_deletions ss.vs_pending_deletions
+             (update_account tx.target
+                (lookup_account tx.target ss.vs_accounts with code := [])
+                ss.vs_accounts) =
+           process_deletions ss.vs_pending_deletions ss.vs_accounts` by
+            (irule process_deletions_update_mem >> simp[]) >>
+          fs[update_account_def, lookup_account_def]) >>
+      gvs[lookup_account_def, update_account_def, combinTheory.APPLY_UPDATE_THM] >>
+      rw[installed_code_rel_def] >> qexists_tac `section` >> simp[])
+  >~ [`Abort ab st`]
   >- (Cases_on `src`
       >- (PairCases_on `x` >> Cases_on `ab` >>
           gvs[deploy_venom_result_rel_def]) >>
       Cases_on `ab` >> gvs[] >>
-      drule_all deploy_frame_exception >> strip_tac >>
+      drule_all deploy_shadow_exception >> strip_tac >>
       first_assum (irule_at (Pos hd)) >>
-      TRY (qpat_assum `!lgs'. frame_outcome es r es' (SOME Reverted) _ lgs'`
-             (qspec_then `[]` assume_tac) >>
-           `LENGTH es.contexts = 1 /\ ~vfmExecution$vfm_abort (SOME Reverted)`
-             by simp[vfmExecutionTheory.vfm_abort_def] >>
-           drule_all run_call_root_frame_outcome_raises >> strip_tac) >>
+      `!out lgs. frame_outcome es r es' (SOME Reverted) out lgs ==>
+         frame_raises es Reverted` by
+        (rpt strip_tac >>
+         `~vfmExecution$vfm_abort (SOME Reverted)` by simp[] >>
+         drule_all_then ACCEPT_TAC run_call_frame_outcome_raises) >>
       Cases_on `y` >>
       gvs[deploy_venom_result_rel_def, deploy_result_rel_def,
           e2eDefsTheory.exception_outcome_rel_def] >>
@@ -221,179 +98,35 @@ Proof
   drule deploy_venom_result_rel_terminates >> simp[terminates_def]
 QED
 
-(* ===== S7g-d helpers ===== *)
-
-Theorem add_frame_gas_single_context[local]:
-  (add_frame_gas g es).contexts = [x] ==> ?c rb. es.contexts = [(c, rb)]
-Proof
-  rw[add_frame_gas_def] >> BasicProvers.every_case_tac >> gvs[]
-QED
-
-Theorem shadow_root_add_frame_gas:
-  es.contexts = [(c, rb)] ==>
-  shadow_root (add_frame_gas g es) = add_frame_gas g (shadow_root es)
-Proof
-  rw[shadow_root_def, add_frame_gas_def, shadow_root_contexts_def,
-     vfmContextTheory.execution_state_component_equality] >>
-  simp[vfmContextTheory.context_component_equality,
-       vfmContextTheory.message_parameters_component_equality]
-QED
-
-(* A halting root-shadowed run that leaves gas for the largest deposit:
-   the real frame's deposit fails with OutOfGas only when oversized. *)
-Theorem deploy_frame_halt_deposit[local]:
-  es.contexts = [(c0, rb0)] /\ c0.msgParams.outputTo = Code target /\
-  run (shadow_root es) = SOME (INR NONE, es1) /\
-  code_deposit_cost * max_code_size <= frame_gas_left es1 /\
-  es1.contexts = [(c1, rb1)]
-  ==>
-  ?r es'. run_call es = SOME (r, es') /\
-          (r = INR (SOME OutOfGas) ==> max_code_size < LENGTH c1.returnData)
-Proof
-  strip_tac >>
-  `es.contexts <> []` by simp[] >>
-  drule_all shadow_root_run_halt >> strip_tac >>
-  `run_call es = run es` by (irule run_call_eq_run_single_context >> simp[]) >>
-  gvs[root_output_to_def, shadow_root_def, shadow_root_contexts_def,
-      frame_gas_left_def] >>
-  Cases_on `handle_step NONE mid` >> simp[] >> strip_tac >>
-  qspecl_then [`mid`, `ctxt`, `rb`, `target`] mp_tac
-    deploy_handle_step_out_of_gas >>
-  `0 < code_deposit_cost * max_code_size` by EVAL_TAC >>
-  simp[]
-QED
-
-(* An exceptional end of the root-shadowed run other than OutOfGas: the
-   real frame ends with the same exception. *)
-Theorem deploy_frame_exc_end[local]:
-  run (shadow_root es) = SOME (INR (SOME exc), ghost) /\ exc <> OutOfGas /\
-  run_call es = run es ==>
-  ?r es'. run_call es = SOME (r, es') /\ (r = INR (SOME OutOfGas) ==> P)
-Proof
-  strip_tac >> drule shadow_root_run_exception >> strip_tac >> gvs[]
-QED
-
-(* The creation frame's end, from its root-shadowed run: given the per-
-   instruction surplus with the largest deposit's gas in reserve, the frame
-   runs out of gas only when the code it deposits is oversized.  Nothing
-   here names the program or the unit, so any codegen that gives the shadowed
-   run's relation to the Venom result (codegen_correct or an optimised twin)
-   can use it. *)
+(* The constructor deposits its runtime code and immutable suffix. *)
 Theorem deploy_frame_gas_tail:
-  !H es ctxt rb tx tops runtime_bc src res r es'.
-    es.contexts = [(ctxt, rb)] /\ ctxt.msgParams.outputTo = Code tx.target /\
+  !H es ctxt rb rest tx tops runtime_bc src res r es'.
+    es.contexts = (ctxt,rb)::rest /\ ctxt.msgParams.outputTo = Code tx.target /\
     wf_state es /\
-    (!s op r s'. frame_inst_at (shadow_root es) s op /\ step_inst op s = (r, s') /\
+    (!s op r s'. frame_inst_at (shadow_head es) s op /\ step_inst op s = (r,s') /\
        LENGTH s'.contexts = LENGTH s.contexts ==>
        r <> INR (SOME OutOfGas) /\
        code_deposit_cost * max_code_size <= frame_gas_left s') /\
-    run_call (shadow_root es) = SOME (r, es') /\
-    (frame_resource_starved (shadow_root es) r es' \/
-     venom_frame_rel (shadow_root es) r es' res) /\
+    run_call (shadow_head es) = SOME (r,es') /\
+    (frame_resource_starved (shadow_head es) r es' \/
+     venom_frame_rel (shadow_head es) r es' res) /\
     ~deploy_source_exempt tops src /\ deploy_venom_result_rel H tops runtime_bc tx src res
     ==>
-    ?r es'. run_call es = SOME (r, es') /\
-      (r = INR (SOME OutOfGas) ==> max_code_size < LENGTH runtime_bc + imm_len tops)
+    ?r es'. run_call es = SOME (r,es') /\
+      (frame_raises es OutOfGas ==> max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
-  rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
-  `wf_state (shadow_root es)` by simp[shadow_root_wf_state] >>
-  qabbrev_tac `sh = shadow_root es` >>
-  `sh.contexts = [(ctxt with msgParams updated_by
-                     (\mp. mp with outputTo := Memory <| offset := 0; size := 0 |>),
-                   rb)]` by
-    simp[Abbr `sh`, shadow_root_def, shadow_root_contexts_def] >>
-  qspecl_then [`sh`, `ctxt with msgParams updated_by
-                     (\mp. mp with outputTo := Memory <| offset := 0; size := 0 |>)`,
-               `rb`, `r`, `es'`] mp_tac run_call_root_ends_at_inst >>
-  impl_tac >- simp[] >> strip_tac >>
-  `r <> INR (SOME OutOfGas)` by
-    (strip_tac >> gvs[frame_inst_raises_def] >>
-     first_x_assum drule >> disch_then drule >> gvs[frame_inst_at_step]) >>
-  `run sh = SOME (r, es')` by
-    (`run_call sh = run sh` by (irule run_call_eq_run_single_context >> simp[]) >>
-     gvs[]) >>
-  `run_call es = run es` by (irule run_call_eq_run_single_context >> simp[]) >>
-  `!exc. r = INR (SOME exc) ==>
-         ?r es'. run_call es = SOME (r, es') /\
-                 (r = INR (SOME OutOfGas) ==>
-                  max_code_size < LENGTH runtime_bc + imm_len tops)` by
-    (rpt strip_tac >> qpat_x_assum `r = _` SUBST_ALL_TAC >>
-     qspecl_then [`es`, `exc`, `es'`,
-                  `max_code_size < LENGTH runtime_bc + imm_len tops`] mp_tac
-       (Q.GENL [`es`, `exc`, `ghost`, `P`] deploy_frame_exc_end) >>
-     impl_tac
-     >- (rpt conj_tac
-         >- (qpat_x_assum `run sh = _` mp_tac >> simp[Abbr `sh`])
-         >- (qpat_x_assum `INR (SOME exc) <> _` mp_tac >> simp[]) >>
-         first_assum ACCEPT_TAC) >>
-     simp[]) >>
-  (* a starved run ends in an exception *)
-  Cases_on `frame_resource_starved sh r es'`
-  >- (`?exc. r = INR (SOME exc)` by gvs[frame_resource_starved_def, frame_outcome_def] >>
-      qpat_x_assum `!exc. r = _ ==> _` (drule_then ACCEPT_TAC)) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!p. res = Halt p ==> LENGTH p.vs_returndata <= LENGTH runtime_bc + imm_len tops` by
+    (rpt strip_tac >> Cases_on `src` >> gvs[deploy_venom_result_rel_def] >>
+     PairCases_on `x` >> gvs[deploy_venom_result_rel_def] >>
+     Cases_on `ALOOKUP x0.sources tx.target = NONE` >> gvs[] >>
+     drule immutables_section_rel_length >> simp[immSectionDeadTheory.imm_len_def]) >>
   drule deploy_venom_result_rel_terminates >> strip_tac >>
-  Cases_on `res` >> gvs[terminates_def]
-  >~ [`Halt ss`]
-  >- (gvs[venom_frame_rel_def, frame_outcome_def] >>
-      Cases_on `src` >> gvs[deploy_source_exempt_def]
-      >- (PairCases_on `x` >> gvs[deploy_venom_result_rel_def] >>
-          rename1 `es'.contexts = [(c1, rb1)]` >>
-          `LENGTH s.contexts = 1` by
-            (qpat_x_assum `frame_inst_at _ s op` mp_tac >>
-             qpat_x_assum `sh.contexts = _` mp_tac >>
-             simp[frame_inst_at_step] >> rpt strip_tac >> gvs[]) >>
-          `code_deposit_cost * max_code_size <= frame_gas_left es'` by
-            (qpat_x_assum `!s op r s'. frame_inst_at sh _ _ /\ _ ==> _`
-               (qspecl_then [`s`, `op`, `INR NONE`, `es'`] mp_tac) >>
-             impl_tac >- fs[] >> simp[]) >>
-          qspecl_then [`es`, `ctxt`, `rb`, `tx.target`, `es'`, `c1`, `rb1`] mp_tac
-            (Q.GENL [`es`, `c0`, `rb0`, `target`, `es1`, `c1`, `rb1`]
-               deploy_frame_halt_deposit) >>
-          impl_tac >- fs[Abbr `sh`] >>
-          (* a halted constructor (selfdestruct) deposits no code *)
-          Cases_on `ALOOKUP x0.sources tx.target = NONE` >> gvs[]
-          >~ [`immutables_section_rel _ _ _`]
-          >- (drule immutables_section_rel_length >> strip_tac >>
-              simp[immSectionDeadTheory.imm_len_def]) >>
-          metis_tac[]) >>
-      Cases_on `y` >> gvs[deploy_venom_result_rel_def])
-  (* an aborted run ends in an exception *)
-  >~ [`Abort ab ss`]
-  >- (`?exc. r = INR (SOME exc)` by
-        (Cases_on `ab` >> gvs[venom_frame_rel_def, frame_outcome_def]) >>
-      qpat_x_assum `!exc. r = _ ==> _` (drule_then ACCEPT_TAC)) >>
-  gvs[venom_frame_rel_def]
-QED
-
-(* An opcode reached in the shadow-root run is reachable in the creation frame. *)
-Theorem shadow_root_frame_inst_at:
-  es.contexts <> [] /\ frame_inst_at (shadow_root es) ghost op ==>
-  ?s. frame_inst_at es s op
-Proof
-  strip_tac >>
-  `LENGTH (shadow_root es).contexts = LENGTH es.contexts` by
-    simp[shadow_root_def, shadow_root_contexts_length] >>
-  fs[frame_inst_at_step] >>
-  `!t. RTC (\a b. LENGTH a.contexts >= LENGTH es.contexts /\
-                  step a = (INL (), b)) (shadow_root es) t ==>
-       ?s. RTC (\a b. LENGTH a.contexts >= LENGTH es.contexts /\
-                      step a = (INL (), b)) es s /\
-           s.contexts <> [] /\ shadow_root s = t` by
-    (ho_match_mp_tac RTC_ALT_RIGHT_INDUCT >> conj_tac
-     >- (qexists_tac `es` >> simp[]) >>
-     qx_genl_tac [`y`, `z`] >> strip_tac >>
-     qpat_x_assum `shadow_root s = y` (SUBST_ALL_TAC o SYM) >>
-     `LENGTH (shadow_root s).contexts = LENGTH s.contexts` by
-       simp[shadow_root_def, shadow_root_contexts_length] >>
-     drule_all shadow_root_step_continue >> strip_tac >>
-     qexists_tac `es'` >> simp[] >>
-     irule (cj 2 (SPEC_ALL RTC_RULES_RIGHT1)) >>
-     qexists_tac `s` >> fs[]) >>
-  qpat_x_assum `!t. RTC _ _ t ==> _` drule >> strip_tac >>
-  qexists_tac `s` >> simp[frame_inst_at_step] >>
-  Cases_on `s.contexts` >> fs[] >>
-  PairCases_on `h` >> Cases_on `t = []` >>
-  gvs[shadow_root_def, shadow_root_contexts_def, shadow_root_contexts_length]
+  `?r ghost exc out lgs. run_call (shadow_head es) = SOME (r,ghost) /\
+     frame_outcome (shadow_head es) r ghost exc out lgs /\
+     (exc = NONE ==> LENGTH out <= LENGTH runtime_bc + imm_len tops)` by
+    (irule venom_frame_bounded_output >> qexists_tac `res` >> metis_tac[]) >>
+  drule_all deploy_frame_gas_tail_bounded_output >> simp[]
 QED
 
 (* Reserve gas for depositing any runtime code within the size limit. *)
@@ -424,7 +157,7 @@ Theorem deploy_frame_gas_sufficient:
       ==>
       ?r es'.
         run_call (add_frame_gas g' es) = SOME (r, es') /\
-        (r = INR (SOME OutOfGas) ==>
+        (frame_raises (add_frame_gas g' es) OutOfGas ==>
          max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -438,25 +171,24 @@ Proof
                `code_deposit_cost * max_code_size`] mp_tac codegen_gas_surplus >>
   impl_tac >- fs[] >> disch_then (qx_choose_then `g` assume_tac) >>
   qexists_tac `g` >> rpt strip_tac >>
-  `?c0 rb0. es.contexts = [(c0, rb0)]` by
-    (fs[deploy_state_rel_def] >> metis_tac[add_frame_gas_single_context]) >>
-  drule shadow_root_add_frame_gas >> disch_then (qspec_then `g'` assume_tac) >>
-  `?ctxt rb. (add_frame_gas g' es).contexts = [(ctxt, rb)] /\
+  `?ctxt rb rest. (add_frame_gas g' es).contexts = (ctxt,rb)::rest /\
              ctxt.msgParams.outputTo = Code tx.target /\
              wf_state (add_frame_gas g' es)` by fs[deploy_state_rel_def] >>
-  `wf_state (shadow_root (add_frame_gas g' es))` by simp[shadow_root_wf_state] >>
-  `g' <= frame_gas_left (shadow_root (add_frame_gas g' es))` by
-    metis_tac[wf_state_frame_gas_left, shadow_root_wf_state] >>
+  `shadow_head (add_frame_gas g' es) = add_frame_gas g' (shadow_head es)` by
+    simp[shadow_head_add_frame_gas] >>
+  `wf_state (shadow_head (add_frame_gas g' es))` by simp[shadow_head_wf_state] >>
+  `g' <= frame_gas_left (shadow_head (add_frame_gas g' es))` by
+    metis_tac[wf_state_frame_gas_left, shadow_head_wf_state] >>
   drule_all deploy_entry_state_ok >> strip_tac >>
   qabbrev_tac `vs = deploy_entry_state prog cplan tops (add_frame_gas g' es)` >>
-  qabbrev_tac `sh = shadow_root (add_frame_gas g' es)` >>
+  qabbrev_tac `sh = shadow_head (add_frame_gas g' es)` >>
   `!s op r s'. frame_inst_at sh s op /\ step_inst op s = (r, s') /\
                LENGTH s'.contexts = LENGTH s.contexts ==>
                r <> INR (SOME OutOfGas) /\
                code_deposit_cost * max_code_size <= frame_gas_left s'` by
     (rpt gen_tac >> strip_tac >>
      qpat_x_assum `!g' Inv vs es s op r s'. _`
-       (qspecl_then [`g'`, `Inv`, `vs`, `shadow_root es`, `s`, `op`, `r`, `s'`]
+       (qspecl_then [`g'`, `Inv`, `vs`, `shadow_head es`, `s`, `op`, `r`, `s'`]
           mp_tac) >>
      qpat_x_assum `sh = add_frame_gas _ _` (assume_tac o GSYM) >>
      impl_tac >- fs[] >> simp[]) >>
@@ -467,8 +199,118 @@ Proof
   disch_then (qx_choosel_then [`r`, `es'`]
                 (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
   qpat_x_assum `sh = add_frame_gas _ _` kall_tac >>
-  qspecl_then [`H`, `add_frame_gas g' es`, `ctxt`, `rb`, `tx`, `tops`, `runtime_bc`,
+  qspecl_then [`H`, `add_frame_gas g' es`, `ctxt`, `rb`, `rest`, `tx`, `tops`, `runtime_bc`,
                `src`, `run_context vfuel dout.po_unit.cu_context vs`,
                `r`, `es'`] mp_tac deploy_frame_gas_tail >>
   impl_tac >- (fs[Abbr `sh`] >> first_assum ACCEPT_TAC) >> simp[]
+QED
+
+Theorem proceed_create_deploy_entry:
+  proceed_create tx.sender tx.target tx.value tx.code gas factory = (INL (),es) /\
+  factory.contexts = (parent,prb)::rest /\
+  tx.sender <> tx.target /\ tx.value <> 0 /\
+  tx.value <= (lookup_account tx.sender factory.rollback.accounts).balance /\
+  (lookup_account tx.target factory.rollback.accounts).balance + tx.value < 2 ** 256 /\
+  tx.calldata = [] /\ ~tx.is_static /\ ~tx.is_delegate /\ tx.created_in_tx /\
+  tx_block_fields_rel tx factory.txParams /\
+  factory.rollback.tStorage tx.target = empty_storage /\
+  factory.rollback.tStorage tx.sender <> empty_storage ==>
+  ?ctxt rb am.
+    es.contexts = (ctxt,rb)::factory.contexts /\
+    rb = factory.rollback with accounts updated_by (increment_nonce tx.sender) /\
+    ctxt.msgParams.outputTo = Code tx.target /\
+    frame_fresh ctxt /\ frame_tx_rel tx es ctxt /\
+    am = metadata with <|
+      accounts := increment_nonce tx.target (clear_storage tx.target rb.accounts);
+      tStorage := rb.tStorage; pending_deletions := rb.toDelete; logs := [] |> /\
+    world_rel am tx es /\
+    (lookup_account tx.target am.accounts).storage = empty_storage /\
+    am.tStorage tx.target = empty_storage /\
+    am.tStorage tx.sender <> empty_storage /\
+    depth_replay_rel (LENGTH factory.contexts) (Code tx.target) es
+      (shadow_depth (LENGTH factory.contexts) es)
+Proof
+  strip_tac >>
+  qpat_x_assum `proceed_create _ _ _ _ _ _ = _` mp_tac >>
+  simp[proceed_create_def, get_rollback_def, get_original_def, set_original_def,
+       push_context_def, update_accounts_def, bind_def, ignore_bind_def, return_def] >>
+  strip_tac >> gvs[] >>
+  simp[frame_fresh_def, frame_tx_rel_def, world_rel_def,
+       initial_context_def, initial_msg_params_def, accounts_after_transfer_def,
+       value_transfer_ok_def, vfmExecutionTheory.transfer_value_def, account_empty_def,
+       lookup_account_def, update_account_def, increment_nonce_def, clear_storage_def,
+       empty_account_state_def, combinTheory.APPLY_UPDATE_THM,
+       depth_replay_rel_def, depth_output_to_def, context_at_depth_def] >>
+  fs[lookup_account_def, FUN_EQ_THM, combinTheory.APPLY_UPDATE_THM] >>
+  gen_tac >> rename1 `(if tx.target = addr then _ else _) = _` >>
+  Cases_on `tx.sender = addr` >> Cases_on `tx.target = addr` >> gvs[]
+QED
+
+Theorem factory_shadow_deposit:
+  es.contexts = (entry,rb)::parent_entry::entry_rest /\
+  entry.msgParams.outputTo = Code a /\
+  depth = LENGTH (parent_entry::entry_rest) /\ wf_state es /\
+  frame_outcome (shadow_depth depth es) r sg NONE out lgs /\
+  (case out of [] => T | h::_ => h <> n2w 0xef) /\ LENGTH out <= max_code_size ==>
+  ?mid ctxt parent prb rest es' factory'.
+    mid.contexts = (ctxt,rb)::(parent,prb)::rest /\ ctxt.returnData = out /\
+    parent = FST parent_entry /\
+    run_call es = SOME (INL (),es') /\
+    es'.contexts = (factory',prb)::rest /\
+    factory'.pc = SUC parent.pc /\ factory'.returnData = [] /\
+    if ctxt.gasUsed + code_deposit_cost * LENGTH out <= ctxt.msgParams.gasLimit then
+      frame_outcome es (INL ()) es' NONE out lgs /\
+      (lookup_account a es'.rollback.accounts).code = out /\
+      es'.rollback.tStorage = mid.rollback.tStorage /\
+      es'.rollback.toDelete = mid.rollback.toDelete /\
+      factory'.stack = w2w a :: parent.stack
+    else
+      creation_resource_starved es (INL ()) es' /\
+      es'.rollback = rb /\ factory'.stack = 0w :: parent.stack
+Proof
+  strip_tac >> drule_all factory_shadow_halt_mid >> strip_tac >>
+  `(case ctxt.returnData of [] => T | h::_ => h <> n2w 0xef) /\
+   LENGTH ctxt.returnData <= max_code_size` by fs[] >>
+  drule_all factory_deposit_outcome >> strip_tac >>
+  qexistsl_tac [`mid`,`ctxt`,`parent`,`prb`,`rest`,`es'`,`factory'`] >>
+  gvs[]
+QED
+
+Theorem proceed_create_shadow_deposit:
+  proceed_create tx.sender tx.target tx.value tx.code gas factory = (INL (),es) /\
+  factory.contexts = (parent,prb)::rest /\
+  tx.sender <> tx.target /\ tx.value <> 0 /\
+  tx.value <= (lookup_account tx.sender factory.rollback.accounts).balance /\
+  (lookup_account tx.target factory.rollback.accounts).balance + tx.value < 2 ** 256 /\
+  tx.calldata = [] /\ ~tx.is_static /\ ~tx.is_delegate /\ tx.created_in_tx /\
+  tx_block_fields_rel tx factory.txParams /\
+  factory.rollback.tStorage tx.target = empty_storage /\
+  factory.rollback.tStorage tx.sender <> empty_storage /\
+  wf_state es /\ frame_outcome (shadow_depth (LENGTH factory.contexts) es) r sg NONE out lgs /\
+  (case out of [] => T | h::_ => h <> n2w 0xef) /\ LENGTH out <= max_code_size ==>
+  ?am' es' factory' prb' rest'.
+    am' = metadata with <|
+      accounts := increment_nonce tx.target
+        (clear_storage tx.target (increment_nonce tx.sender factory.rollback.accounts));
+      tStorage := factory.rollback.tStorage;
+      pending_deletions := factory.rollback.toDelete; logs := [] |> /\
+    world_rel am' tx es /\
+    run_call es = SOME (INL (),es') /\
+    es'.contexts = (factory',prb')::rest' /\
+    factory'.pc = SUC parent.pc /\ factory'.returnData = [] /\
+    ((frame_outcome es (INL ()) es' NONE out lgs /\
+      (lookup_account tx.target es'.rollback.accounts).code = out /\
+      factory'.stack = w2w tx.target :: parent.stack) \/
+     (creation_resource_starved es (INL ()) es' /\
+      es'.rollback = factory.rollback with accounts updated_by (increment_nonce tx.sender) /\
+      factory'.stack = 0w :: parent.stack))
+Proof
+  strip_tac >>
+  drule_all proceed_create_deploy_entry >>
+  disch_then (qspec_then `metadata` strip_assume_tac) >>
+  `es.contexts = (ctxt,rb)::(parent,prb)::rest /\
+   LENGTH factory.contexts = LENGTH ((parent,prb)::rest)` by simp[] >>
+  drule_all factory_shadow_deposit >> strip_tac >>
+  Cases_on `ctxt'.gasUsed + code_deposit_cost * LENGTH out <= ctxt'.msgParams.gasLimit` >>
+  gvs[] >> metis_tac[]
 QED

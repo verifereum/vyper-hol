@@ -200,10 +200,11 @@ Triviality linked_witness_deploy_state:
 Proof
   rewrite_tac[deploy_state_rel_mods_def, linked_witness_layouts] >>
   qexistsl [`p23_frame linked_witness_deploy_bc [] (Code 2w)`,
-            `p23_dep_rollback`, `[]`] >>
+            `p23_dep_rollback`, `[]`, `[]`] >>
   rewrite_tac[linked_ctor_encoding, linked_deploy_env] >>
   simp ([linked_witness_es_deploy_def, p23_es_dep_def,
          p23_frame_def, p23_dep_rollback_def, linked_witness_initial_machine_def,
+         vfmReturndataBoundTheory.returndata_bounded_def,
          linked_witness_deploy_tx_def, p23_deploy_tx_def,
          vyperContextTheory.empty_call_txn_def,
          vyperInterpreterTheory.initial_machine_state_def,
@@ -584,10 +585,10 @@ Theorem linked_witness_deploy_entry:
 Proof
   strip_assume_tac
     (REWRITE_RULE [deploy_state_rel_mods_def] linked_witness_deploy_state) >>
-  rename1 `linked_witness_es_deploy.contexts = [(ctxt, rb)]` >>
+  rename1 `linked_witness_es_deploy.contexts = (ctxt, rb)::rest` >>
   rename1 `ctxt.msgParams.code = linked_witness_deploy_bc ++ args_bytes` >>
   rewrite_tac[deploy_entry_rel_mods_def] >>
-  qexistsl [`ctxt`, `rb`, `args_bytes`] >>
+  qexistsl [`ctxt`, `rb`, `rest`, `args_bytes`] >>
   simp[e2eDefsTheory.frame_fresh_def, e2eDefsTheory.frame_tx_rel_def,
        e2eDefsTheory.world_rel_def, e2eDefsTheory.evm_state_ok_def,
        e2eDeployEntryTheory.deploy_target_fresh_rel_def] >>
@@ -597,12 +598,11 @@ Proof
          linked_witness_es_deploy_def, p23_es_dep_def, p23_frame_def,
          vfmReturndataBoundTheory.returndata_bounded_def,
          vfmCalldataBoundTheory.calldata_bounded_def,
-         vfmCalldataBoundTheory.frames_paid_def,
-         vfmCalldataBoundTheory.memory_paid_def,
-         vfmCalldataBoundTheory.outputs_fit_def] @ empty_accounts_simps) >>
+         vfmCalldataBoundTheory.memory_paid_def] @ empty_accounts_simps) >>
   qpat_assum `linked_witness_es_deploy.contexts = _`
     (mp_tac o SIMP_RULE (srw_ss()) [linked_witness_es_deploy_def]) >>
-  simp[p23_frame_def]
+  simp[p23_frame_def, vfmCalldataBoundTheory.frames_paid_def,
+       vfmCalldataBoundTheory.outputs_fit_def, vfmCalldataBoundTheory.output_fits_def]
 QED
 
 val linked_deploy_storage_trace = EVAL
