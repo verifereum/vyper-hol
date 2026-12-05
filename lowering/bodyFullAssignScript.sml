@@ -478,7 +478,7 @@ Theorem body_assign_empty_target_rhs_pre_with_support[local]:
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Assign (BaseTarget t) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
-  expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
+  expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
@@ -2039,8 +2039,6 @@ Proof
   reverse conj_tac
   >- (Cases_on `ty` >> gvs[has_length_word_def] >>
       rename1 `ArrayT _ bd` >> Cases_on `bd` >> gvs[has_length_word_def]) >>
-  `well_typed_expr env e` by
-    fs[type_stmt_def, atarget_accepts_def, AllCaseEqs()] >>
   drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre_with_support
 QED
 
@@ -11829,8 +11827,6 @@ Theorem body_assign_value_rhs_pre_with_support[local]:
   expr_body_pre_mods mods cenv cx env e es
 Proof
   strip_tac >>
-  `well_typed_expr env e` by
-    (qpat_x_assum `type_stmt _ _ _ = _` mp_tac >> simp[Once type_stmt_def]) >>
   drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre_with_support
 QED
 
@@ -17878,7 +17874,9 @@ Theorem body_assign_empty_target_rhs_pre:
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
-  ACCEPT_TAC (legacy_assign_support body_assign_empty_target_rhs_pre_with_support)
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then ACCEPT_TAC
+    (legacy_assign_support body_assign_empty_target_rhs_pre_with_support)
 QED
 
 Theorem body_assign_value_rhs_pre:

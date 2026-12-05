@@ -2,7 +2,7 @@
 Theory bodyFullForImmutableElementInput
 Ancestors
   vyperAST vyperState[qualified]
-  vyperTypeValues memoryValueAbiStatic vyperValueOperation vyperTyping compileEnv
+  vyperTypeValues vyperValueOperation vyperTyping compileEnv
   whitelistForIterImmCopy exprSimCopy exprSimBopRestWordLoadSafety allocaSiteResource
   loweringPosts exprLoweringProps loweringStateRelDefs bodyPtrDefs
   ptrDiscipline venomMemDefs venomState valueEncoding valueEncodingProps
@@ -10,7 +10,6 @@ Ancestors
 
 Theorem for_immutable_element_copy_input:
   evaluate_type (get_tenv cx) (ArrayT fty bd) = SOME (ArrayTV tv bd) /\
-  evaluate_type (get_tenv cx) fty = SOME tv /\
   immutable_holds c cx (ArrayT fty bd) (Value (ArrayV av)) bw es s /\
   vs = MAP Value (array_elements (ArrayTV tv bd) av) /\ k < LENGTH vs /\
   bytes = type_memory_size tv /\
@@ -44,6 +43,8 @@ Theorem for_immutable_element_copy_input:
       w2n a + bytes <= LENGTH s.vs_data_section /\ w2n a + bytes < dimword (:256))
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `evaluate_type (get_tenv cx) fty = SOME tv` by
+    (drule evaluate_type_ArrayT_cases >> simp[]) >>
   `value_has_type (ArrayTV tv bd) (ArrayV av) /\
    w2n bw + type_memory_size (ArrayTV tv bd) < dimword (:256)` by
     (qpat_assum `immutable_holds _ _ (ArrayT _ _) _ _ _ _`

@@ -117,7 +117,6 @@ Theorem tuple_assignment_rhs_with_support[local]:
   expr_body_pre_mods mods cenv cx env e es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `well_typed_expr env e` by gvs[type_stmt_assigntuple] >>
   drule_all_then ACCEPT_TAC bodyAssignCallSupportTheory.assign_rhs_pre_at_support
 QED
 

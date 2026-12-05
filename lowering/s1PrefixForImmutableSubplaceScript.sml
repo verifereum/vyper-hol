@@ -209,15 +209,12 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[capture]:
     `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `start = es with gas_obs := gas_explicit marks s0.vs_gas_readings` >>
-  `em with gas_obs := [] = em` by
+  `em.gas_obs = []` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
       (qspec_then `storage_trace_horizon em.storage_trace` mp_tac) >>
-     fs[vyperStorageFootprintTheory.storage_trace_domain_def,for_array_expr_endpoint_def,
-        vyperStateTheory.evaluation_state_component_equality]) >>
+     fs[vyperStorageFootprintTheory.storage_trace_domain_def,for_array_expr_endpoint_def]) >>
   `eval_expr cx e start = (INL rv,em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-       qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-       simp[NoAsms,Abbr `start`,eq])) >>
+    (drule_all_then mp_tac (cj 1 for_array_replay_empty) >> simp[Abbr `start`]) >>
   `expr_body_pre cenv cx env e start` by simp[Abbr `start`] >>
   drule_at_then (Pat `eval_expr cx e start = _`) drule_all
     forNestedArrayCaptureTheory.nested_array_capture_cases >>
