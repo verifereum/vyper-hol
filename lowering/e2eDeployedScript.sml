@@ -130,7 +130,7 @@ Proof
      simp_tac (srw_ss()) [wf_account_state_def, lookup_account_def]) >>
   conj_tac
   >- (qexistsl_tac [`ctxt`, `rb`, `rest`] >> gvs[]) >>
-  gvs[]
+  asm_rewrite_tac[]
 QED
 
 Triviality call_state_rel_entry:

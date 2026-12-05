@@ -4,6 +4,7 @@ Ancestors
   e2eDeployed e2eModsLifecycle e2eModsDefs e2eDeployModsDefs
   e2eModsTopsDraft[qualified,ignore_grammar]
   e2eDefs e2eGasSufficient e2eCorrectness e2eComposition linkedCallStorage compileUnit
+  e2eProducers
   asmOptimizer vyperInterpreter vyperContext vyperStorageFootprint
   vyperTypeContractSoundness vyperTypeInitialState vyperTypeInvariants
   vyperTypeContractModes[qualified] vyperCallFiniteStorage
@@ -43,16 +44,6 @@ Theorem call_ready_deployed_mods:
     deployed_mods H mods exps runtime_bc am a a
 Proof
   simp[call_ready_mods_def, deployed_mods_def] >> metis_tac[]
-QED
-
-Theorem call_state_rel_mods_to_entry:
-  source_typing_ok_mods mods exps am tx /\ call_state_rel_mods mods exps runtime_bc am tx es /\
-  (lookup_account p es.rollback.accounts).code = (FST (HD es.contexts)).msgParams.code ==>
-  call_tx_well_typed tx /\ call_entry_rel p am tx es
-Proof
-  simp[call_state_rel_mods_def, call_entry_rel_def, source_typing_ok_mods_def] >>
-  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`ctxt`, `rb`, `rest`] >> fs[]
 QED
 
 Theorem call_premises_deployed_mods:
