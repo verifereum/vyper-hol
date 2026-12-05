@@ -45,6 +45,9 @@ QED
 Theorem send_call_value_scopes:
   send_call_value mut cx s = (r,t) ==> t.scopes = s.scopes
 Proof
+  Cases_on `cx.txn.is_delegate`
+  >- (Cases_on `cx.txn.value = 0 \/ mut = Payable` >>
+      rw[send_call_value_delegate, check_def, assert_def]) >>
   Cases_on `cx.txn.value = 0` >> Cases_on `mut = Payable` >>
   simp[send_call_value_def, ignore_bind_def, bind_def, check_def,
        assert_def, return_def, AllCaseEqs()] >>
