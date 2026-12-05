@@ -262,8 +262,10 @@ deletions are empty, and `es.rollback.toDelete` equals the pending deletions.
 The exact singleton main source must already be installed at `tx.target`, with
 no exports and declared layout slots. Runtime typing readiness likewise requires
 installed sources and ready immutables; it is not readiness for an uninstalled
-source target. The live target account's code must equal the executing frame's
-code. In the 2026-10-09 statement, `valid_vyper_call` selected
+source target. The live account at `tx.target` must have nonempty code. For
+the deployed call headlines, `call_entry_rel` equates the executing frame's
+code with the live code at its provider address, which may be `tx.target`.
+In the 2026-10-09 statement, `valid_vyper_call` selected
 the exact External declaration, nonreentrant flag F, no defaults, no
 `__default__`, exact argument count, successful bounded binding and encoded
 calldata for the declared argument types, and `ret` was the looked-up return type;
