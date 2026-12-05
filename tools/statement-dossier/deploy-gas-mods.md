@@ -22,11 +22,12 @@ valid for them. The source machine and transaction are well typed.
 
 The EVM starts in a fresh creation frame at the target, with the deployment
 bytecode and the main module's encoded constructor arguments. The frame matches
-the source transaction and its post-transfer state. The entry state has bounded
-balances, calldata and returndata. The initial creation frame's gas limit,
-before adding gas for the larger-budget runs, is less than 2⁶⁴. The target's
-persistent and transient storage are empty. The storage layout recorded for
-the target agrees with the modules' declarations.
+the source transaction and its post-transfer state. The entry state bounds
+balances and returndata. Before the gas increase, every frame on the stack has
+calldata length and gas limit below 2⁶⁴. Allocated memory and caller output
+ranges satisfy `calldata_bounded`. The target's persistent and transient
+storage are empty. The storage layout recorded for the target agrees with the
+modules' declarations.
 
 ## horizon_ok
 

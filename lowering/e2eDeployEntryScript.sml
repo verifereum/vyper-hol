@@ -74,13 +74,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem deploy_state_rel_evm_state_ok:
-  deploy_state_rel tops deploy_bc am tx es ==>
-  (evm_state_ok es <=> calldata_bounded es)
-Proof
-  rw[deploy_state_rel_def, evm_state_ok_def] >> fs[]
-QED
-
 Theorem deploy_state_rel_single_frame_evm_state_ok:
   deploy_state_rel tops deploy_bc am tx es /\ LENGTH es.contexts = 1 ==>
   (evm_state_ok es <=> (FST (HD es.contexts)).msgParams.gasLimit < 2 ** 64)

@@ -279,50 +279,7 @@ Proof
      account_immutables_def] >> metis_tac[]
 QED
 
-(* TOP-LEVEL: constructor correctness and readiness of a surviving contract. *)
 Theorem e2e_deploy_correctness_deployed_guarded:
-  !fin policy tops deploy_bc runtime_bc am tx es.
-    fin IN accepted_finalizers /\
-    compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
-    deploy_typing_ok tops am tx /\
-    deploy_state_rel tops deploy_bc am tx es /\
-    LENGTH (call_trace es) < 2 ** 64
-    ==>
-    ?r es'.
-      run_call es = SOME (r, es') /\
-      (creation_resource_starved es r es' \/
-       gas_readings_rel (gas_readings es)
-         (\gs. deploy_storage_ok tops am tx (MAP SND (call_trace es)) gs ==>
-               deploy_result_rel_at gs tops runtime_bc am tx es r es' /\
-               (~MEM tx.target es'.rollback.toDelete ==>
-                !am' rqs.
-                  load_contract (SOME (MAP SND (call_trace es))) gs am tx
-                    [(NONE, tops)] [] = INL (am', rqs) ==>
-                  call_ready tops runtime_bc (next_source_machine am' es')
-                    tx.target)))
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all e2eDeployCorrectnessTheory.e2e_deploy_correctness >>
-  disch_then (qx_choose_then `r` (qx_choose_then `es'` strip_assume_tac)) >>
-  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >> DISJ2_TAC >>
-  `balance_bounded (2 ** 256 - 1) es` by fs[deploy_state_rel_def] >>
-  qpat_x_assum `deploy_call_result_rel _ _ _ _ _ _ _`
-    (assume_tac o SIMP_RULE (srw_ss()) [deploy_call_result_rel_def, LET_THM]) >>
-  irule gas_readings_rel_mono >> goal_assum (drule_at Any) >>
-  qx_gen_tac `gs` >> BETA_TAC >> strip_tac >> strip_tac >> conj_tac
-  >- fs[deploy_result_rel_at_def] >>
-  strip_tac >> qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
-  irule (INST_TYPE [alpha |-> “:256”] deploy_establishes_call_ready) >>
-  rpt (conj_tac >- simp[]) >>
-  qexistsl_tac [`storage_trace_horizon
-                  (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
-                         [(NONE, tops)] []))`,
-                `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`,
-                `r`, `rqs`] >>
-  gvs[]
-QED
-
-Theorem e2e_deploy_correctness_deployed_guarded_live:
   !fin policy tops deploy_bc runtime_bc am tx es.
     fin IN accepted_finalizers /\
     compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
@@ -348,14 +305,27 @@ Theorem e2e_deploy_correctness_deployed_guarded_live:
                     source_deployment_rel tops (world_after_call am' r es') tx')))
 Proof
   rpt gen_tac >> strip_tac >>
-  drule_all e2e_deploy_correctness_deployed_guarded >>
+  drule_all e2eDeployCorrectnessTheory.e2e_deploy_correctness >>
   disch_then (qx_choosel_then [`r`, `es'`] strip_assume_tac) >>
   qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >> DISJ2_TAC >>
   `wf_state es /\ balance_bounded (2 ** 256 - 1) es` by fs[deploy_state_rel_def] >>
   `accounts_well_typed es'.rollback.accounts` by
     (irule run_call_accounts_well_typed >> goal_assum (drule_at Any) >> simp[]) >>
-  drule gas_readings_rel_mono >> disch_then irule >>
-  qx_gen_tac `gs` >> BETA_TAC >> rpt strip_tac >> gvs[] >>
+  qpat_x_assum `deploy_call_result_rel _ _ _ _ _ _ _`
+    (assume_tac o SIMP_RULE (srw_ss()) [deploy_call_result_rel_def, LET_THM]) >>
+  irule gas_readings_rel_mono >> goal_assum (drule_at Any) >>
+  qx_gen_tac `gs` >> BETA_TAC >> strip_tac >> strip_tac >> conj_tac
+  >- fs[deploy_result_rel_at_def] >>
+  strip_tac >> qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
+  `call_ready tops runtime_bc (next_source_machine am' es') tx.target` by
+    (irule (INST_TYPE [alpha |-> “:256”] deploy_establishes_call_ready) >>
+     rpt (conj_tac >- simp[]) >>
+     qexistsl_tac [`storage_trace_horizon
+          (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx
+                 [(NONE, tops)] []))`,
+         `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`,
+         `r`, `rqs`] >>
+     gvs[]) >>
   `?out lgs. frame_outcome es r es' NONE out lgs` by
     (qpat_x_assum `deploy_result_rel_at _ _ _ _ _ _ _ _` mp_tac >>
      simp[deploy_result_rel_at_def, deploy_result_rel_def] >>
@@ -578,7 +548,7 @@ Proof
     metis_tac[deploy_entry_rel_state] >>
   `!gs. deploy_storage_ok tops am tx (MAP SND (call_trace es)) gs` by
     (irule deploy_storage_ok_from_within >> metis_tac[]) >>
-  drule_all e2e_deploy_correctness_deployed_guarded_live >>
+  drule_all e2e_deploy_correctness_deployed_guarded >>
   disch_then (qx_choose_then `r` (qx_choose_then `es'` strip_assume_tac)) >>
   qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[]
   >- (DISJ1_TAC >>

@@ -275,11 +275,14 @@ calldata for the declared argument types, and `ret` was the looked-up return typ
 the current theorem has no such premise and cases on `calldata_dispatch` instead.
 
 `frame_outcome` describes both single-frame and nested completion. In the nested
-case our frame is popped, the parent receives the success flag/return data,
-advances its PC and gets the actual short-write output-memory splice. Success
-appends our logs; failure rolls back to the saved snapshot without appending
-failed-frame logs. This defined boundary and selected witnesses are not a proof
-of S7 or of environmental satisfiability.
+case `handle_exception` pops the selected frame and advances the caller's PC.
+For `Memory r`, it pushes the success flag, sets returndata and copies up to
+`r.size` bytes to the caller's output memory. For `Code a`, `handle_create`
+first attempts code deposit. On success `handle_exception` pushes the created
+address `a` and clears the caller's returndata. On failure it pushes zero and
+sets the caller's returndata to the failure payload. Successful settlement
+appends the frame's logs to the caller. Failed settlement restores the saved
+rollback state and discards the frame's logs.
 
 ### Outcome oracle and source gas observations
 
