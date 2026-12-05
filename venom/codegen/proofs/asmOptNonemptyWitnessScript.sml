@@ -7,7 +7,7 @@ Theorem terminal_encode_nonempty:
   asm_terminal_op t ==> encode_inst offsets t <> []
 Proof
   rw[asm_terminal_op_def] >>
-  simp[encode_inst_def, evm_opcode_byte_def, evm_opcode_table_def]
+  simp[encode_inst_def] >> EVAL_TAC
 QED
 
 Theorem terminal_witness_assemble_nonempty:
@@ -80,7 +80,7 @@ Proof
     metis_tac[peep_swap_pair_filter, peep_swap_comm_filter, peep_dup_swap_filter] >>
   `l3 <> []` by metis_tac[peep_dup_swap_length] >>
   Cases_on `l3` >> gvs[] >> PairCases_on `z` >> gvs[] >>
-  Cases_on `P a` >> Cases_on `P b` >> Cases_on `P c` >> gvs[]
+  csimp[]
 QED
 
 Theorem terminal_witness_filter:
