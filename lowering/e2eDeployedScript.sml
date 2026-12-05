@@ -327,8 +327,9 @@ Proof
          `r`, `rqs`] >>
      gvs[]) >>
   `?out lgs. frame_outcome es r es' NONE out lgs` by
-    (qpat_x_assum `deploy_result_rel_at _ _ _ _ _ _ _ _` mp_tac >>
-     simp[deploy_result_rel_at_def, deploy_result_rel_def] >>
+    (qpat_x_assum `deploy_storage_ok _ _ _ _ _ ==> deploy_result_rel _ _ _ _ _ _ _ _`
+       mp_tac >>
+     simp[deploy_result_rel_def] >>
      Cases_on `ALOOKUP am'.sources tx.target = NONE` >> simp[] >> metis_tac[]) >>
   drule_all deploy_call_ready_live >> simp[]
 QED
