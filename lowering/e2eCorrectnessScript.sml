@@ -2276,24 +2276,27 @@ Theorem o1_pipeline_reverts_empty_any_static:
 Proof
   rpt strip_tac >>
   qspecl_then [`out.po_unit.cu_context`, `vs`, `fuel`, `s`]
-    irule revert_empty_from_nonstatic >>
-  asm_rewrite_tac[] >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `start = vs \/ start = static_shadow vs`
-    (DISJ_CASES_THEN SUBST_ALL_TAC)
-  >- (qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx`, `vs`, `fuel`, `post`]
-        mp_tac o1_pipeline_reverts_empty >> asm_rewrite_tac[]) >>
-  `source_typing_ok tops am (tx with is_static := F)` by
-    (qpat_assum `source_typing_ok tops am tx`
-       (strip_assume_tac o REWRITE_RULE [source_typing_ok_def]) >>
-     simp[source_typing_ok_def] >>
-     fs[vyperTypeContractSoundnessTheory.call_tx_well_typed_def]) >>
-  `source_deployment_rel tops am (tx with is_static := F)` by
-    fs[source_deployment_rel_def, layouts_agree_def] >>
-  drule_then assume_tac static_shadow_initial_venom_state_rel >>
-  qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx with is_static := F`,
-               `static_shadow vs`, `fuel`, `post`] mp_tac o1_pipeline_reverts_empty >>
-  fs[static_shadow_def]
+    mp_tac revert_empty_from_nonstatic >>
+  impl_tac
+  >- (asm_rewrite_tac[] >>
+      map_every qx_gen_tac [`start`, `post`] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      qpat_x_assum `start = vs \/ start = static_shadow vs`
+        (DISJ_CASES_THEN SUBST_ALL_TAC)
+      >- (qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx`, `vs`, `fuel`, `post`]
+            mp_tac o1_pipeline_reverts_empty >> asm_rewrite_tac[]) >>
+      `source_typing_ok tops am (tx with is_static := F)` by
+        (qpat_assum `source_typing_ok tops am tx`
+           (strip_assume_tac o REWRITE_RULE [source_typing_ok_def]) >>
+         simp[source_typing_ok_def] >>
+         fs[vyperTypeContractSoundnessTheory.call_tx_well_typed_def]) >>
+      `source_deployment_rel tops am (tx with is_static := F)` by
+        fs[source_deployment_rel_def, layouts_agree_def] >>
+      drule_then assume_tac static_shadow_initial_venom_state_rel >>
+      qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx with is_static := F`,
+                   `static_shadow vs`, `fuel`, `post`] mp_tac o1_pipeline_reverts_empty >>
+      fs[static_shadow_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* Both accepted finalizers. *)
@@ -2328,6 +2331,12 @@ Proof
   drule_all lower_vyper_runtime_unit_checked_source_shape >> strip_tac >>
   drule_all lower_vyper_runtime_unit_defs_reach_uses >> strip_tac >>
   drule_all run_venom_pipeline_output_shape >> strip_tac >>
+  `assemble prog' <> []` by
+    (qspecl_then [`fin`, `rpolicy`, `out.po_unit`, `prog`, `prog'`]
+       mp_tac finalized_assembly_nonempty >> asm_rewrite_tac[]) >>
+  qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
+    mp_tac opt_entry_asm_rels_own >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   qspecl_then [`fin`, `tops`, `rpolicy`, `prog`, `prog'`,
                `am`, `tx`, `es`, `cplan`, `out.po_unit`]
     mp_tac opt_entry_code_layout_valid_own >>
@@ -2337,9 +2346,10 @@ Proof
     (strip_tac >>
      `prog' = prog` by fs[] >>
      qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
-     simp[Abbr `vs`, opt_entry_state_own_identity] >>
-     drule_all_then (qspec_then `cplan` ACCEPT_TAC)
-       entry_venom_state_initial_ctx_rel) >>
+     simp_tac std_ss [Abbr `vs`, opt_entry_state_own_identity] >>
+     qspecl_then [`tops`, `prog`, `am`, `tx`, `es`, `out.po_unit`, `cplan`]
+       mp_tac entry_venom_state_initial_ctx_rel >>
+     asm_rewrite_tac[]) >>
   `o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
    vs.vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     simp[Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def,
@@ -2439,18 +2449,6 @@ Proof
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
   drule_all gasFocusOptLabelFlowTheory.focus_opt_label_flow_own >> strip_tac >>
   drule_all o1_pipeline_sym_unit_static_ok >> strip_tac >>
-  `fin = asm_opt_finalizer ==>
-      vs.vs_code = assemble prog' ++ vs.vs_data_section /\
-      codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
-        (entry_asm_state vs es) /\
-      asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es` by
-    (strip_tac >>
-     `assemble prog' <> []` by
-       (qspecl_then [`fin`, `rpolicy`, `out.po_unit`, `prog`, `prog'`]
-          mp_tac finalized_assembly_nonempty >> asm_rewrite_tac[]) >>
-     qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
-       mp_tac opt_entry_asm_rels_own >>
-     simp[Abbr `vs`]) >>
   qspecl_then [`fuel'`, `fin`, `rpolicy`, `out.po_unit`, `cplan`, `prog`,
                `prog'`, `raw_reachable vs`, `vs`, `es`] mp_tac codegen_correct_fin >>
   impl_tac >- simp[] >>

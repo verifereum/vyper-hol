@@ -604,8 +604,10 @@ Proof
      qpat_assum `frame_tx_rel tx es ctxt`
        (strip_assume_tac o PURE_REWRITE_RULE [frame_tx_rel_def]) >>
      qspecl_then [`prog`, `es`, `runtime_out.po_unit`, `cplan`, `ctxt`, `rb`,
-                  `rest`, `mr`] mp_tac entry_venom_state_initial_ctx_rel_frame >>
-     asm_rewrite_tac[opt_entry_state_own_identity]) >>
+                  `rest`, `mr`]
+       (mp_tac o PURE_REWRITE_RULE [GSYM opt_entry_state_own_identity])
+       entry_venom_state_initial_ctx_rel_frame >>
+     simp[]) >>
   qspec_then `es` (qx_choosel_then [`r`, `es'`] assume_tac) run_call_total >>
   qexistsl [`r`, `es'`] >> simp[] >>
   Cases_on `frame_resource_starved es r es'` >> simp[] >>
@@ -778,24 +780,27 @@ Proof
         simp[dead_result_rel_def]) >>
      `post.vs_returndata = []` by
        (qspecl_then [`runtime_out.po_unit.cu_context`, `vs`, `n`, `post`]
-          irule e2eCorrectnessTheory.revert_empty_from_nonstatic >>
-        asm_rewrite_tac[] >> rpt gen_tac >> strip_tac >>
-        `start.vs_initial_fmp = vs.vs_initial_fmp` by
-          (qpat_assum `start = vs \/ start = static_shadow vs`
-             (DISJ_CASES_THEN SUBST1_TAC) >> simp[static_shadow_def]) >>
-        qspecl_then [`rpolicy`, `runtime_unit`, `runtime_out`, `start`,
-                     `fmp`, `n`, `s`]
-          mp_tac e2eCorrectnessTheory.o1_pipeline_reverts_empty_from_raw >>
+          mp_tac e2eCorrectnessTheory.revert_empty_from_nonstatic >>
         impl_tac
         >- (asm_rewrite_tac[] >>
-            qpat_assum `start.vs_initial_fmp = vs.vs_initial_fmp` SUBST1_TAC >>
-            asm_rewrite_tac[] >>
-            rpt gen_tac >> strip_tac >>
-            qpat_assum `!start vi. _ ==> raw_unit_memory_ok _ _ /\ _`
-              (qspecl_then [`start`, `vi`] mp_tac) >>
-            asm_rewrite_tac[] >>
+            map_every qx_gen_tac [`start`, `revert_post`] >>
             disch_then (map_every assume_tac o CONJUNCTS) >>
-            asm_rewrite_tac[]) >>
+            `start.vs_initial_fmp = vs.vs_initial_fmp` by
+              (qpat_assum `start = vs \/ start = static_shadow vs`
+                 (DISJ_CASES_THEN SUBST1_TAC) >> simp[static_shadow_def]) >>
+            qspecl_then [`rpolicy`, `runtime_unit`, `runtime_out`, `start`,
+                         `fmp`, `n`, `revert_post`]
+              mp_tac e2eCorrectnessTheory.o1_pipeline_reverts_empty_from_raw >>
+            impl_tac
+            >- (qpat_assum `start.vs_initial_fmp = vs.vs_initial_fmp` SUBST1_TAC >>
+                rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                qx_gen_tac `vi` >> strip_tac >>
+                qpat_assum `!start vi. (start = _ \/ _) /\ raw_variant _ vi start ==> _`
+                  (qspecl_then [`start`, `vi`] mp_tac) >>
+                impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+                disch_then (map_every assume_tac o CONJUNCTS) >>
+                asm_rewrite_tac[]) >>
+            disch_then ACCEPT_TAC) >>
         disch_then ACCEPT_TAC) >>
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
      drule_all o1_pipeline_codegen_obligations >> strip_tac >>
@@ -1293,9 +1298,10 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_result_static_abort]:
      qspecl_then [`n`, `fin`, `rpolicy`, `runtime_out.po_unit`, `cplan`,
                   `prog`, `prog'`, `raw_reachable vs`, `vs`, `es`, `a`, `u`]
        mp_tac e2eCorrectnessTheory.codegen_correct_static_abort_fin >>
-     impl_tac >- (BETA_TAC >> simp[Abbr `vs`]) >>
+     impl_tac
+     >- (qpat_x_assum `prog = _` kall_tac >>
+         BETA_TAC >> simp[Abbr `vs`] >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
-  mp_tac (Q.INST [`tx` |-> `selected`, `ctx` |-> `runtime_unit.cu_context`,
   mp_tac (Q.INST [`tx` |-> `selected`, `ctx` |-> `runtime_unit.cu_context`,
       `ctx'` |-> `runtime_out.po_unit.cu_context`, `vs` |-> `vi`, `vs'` |-> `vs`,
       `fuel` |-> `raw_fuel`, `ret` |-> `external_return_type_mods mods exps selected.function_name`]
