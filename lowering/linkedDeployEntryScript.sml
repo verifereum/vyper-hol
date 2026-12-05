@@ -14,7 +14,7 @@ Theorem deploy_entry_state_initial_ctx_rel_mods:
   deploy_state_rel_mods mods exps (assemble prog) am tx es /\
   unit_shape_ok u ==>
   initial_ctx_rel cplan prog u.cu_context
-    (entry_venom_state prog cplan es with vs_alloca_next := n) (shadow_root es)
+    (entry_venom_state prog cplan es with vs_alloca_next := n) (shadow_head es)
 Proof
   rpt strip_tac >>
   qpat_assum `deploy_state_rel_mods _ _ _ _ _ _`
@@ -23,10 +23,17 @@ Proof
   `es.txParams.blockNumber < dimword (:256)` by
     (fs[tx_block_fields_rel_def, tx_env_ok_def] >>
      irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
-  `call_trace (shadow_root es) = call_trace es` by
-    simp[call_trace_def, shadow_root_frame_obs] >>
-  `gas_readings (shadow_root es) = gas_readings es` by
-    simp[gas_readings_def, shadow_root_frame_obs] >>
+  `frame_obs (shadow_head es) = frame_obs es` by
+    (irule shadow_head_frame_obs >> simp[]) >>
+  `call_trace (shadow_head es) = call_trace es /\
+   gas_readings (shadow_head es) = gas_readings es` by
+    simp[call_trace_def, gas_readings_def] >>
+  `wf_state (shadow_head es)` by simp[shadow_head_wf_state] >>
+  `(shadow_head es).rollback = es.rollback /\
+   (shadow_head es).originalAccounts = es.originalAccounts /\
+   (shadow_head es).txParams = es.txParams /\
+   (shadow_head es).msdomain = es.msdomain` by
+    simp[shadow_head_def, shadow_depth_def] >>
   `?fn fns. u.cu_context.ctx_functions = fn::fns /\
             get_params (HD fn.fn_blocks).bb_instructions = []` by
     (qpat_assum `unit_shape_ok _`
@@ -41,48 +48,30 @@ Proof
      simp[NoAsms]) >>
   qabbrev_tac `c = ctxt with msgParams updated_by
                        (\mp. mp with outputTo := Memory <|offset := 0; size := 0|>)` >>
-  `(shadow_root es).contexts = [(c,rb)]` by
-    simp[Abbr `c`, shadow_root_def, shadow_root_contexts_def] >>
+  `(shadow_head es).contexts = (c,rb)::rest` by
+    (drule shadow_head_contexts >> simp[Abbr `c`]) >>
   `msg_ctx_rel vs.vs_call_ctx c.msgParams /\
-   tx_ctx_rel vs.vs_tx_ctx (shadow_root es).txParams /\
-   block_ctx_rel vs.vs_block_ctx (shadow_root es).txParams /\
-   blockhash_rel vs (shadow_root es).txParams` by
-    (qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     qspecl_then [`es`,`ctxt`,`rb`,`[]`,`prog`,`cplan`] mp_tac
-       entry_venom_state_evm_environment >>
-     impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-     simp[NoAsms, Abbr `c`, shadow_root_def, msg_ctx_rel_def, blockhash_rel_def]) >>
-  `vs.vs_params = []` by
-    (qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
-  `initial_state_rel cplan prog 0 fn vs (shadow_root es)` by
-    (PURE_REWRITE_TAC [initial_state_rel_def] >>
-     qpat_assum `(shadow_root es).contexts = [(c,rb)]` (fn th =>
-       simp_tac (srw_ss()) [th, stack_params_rel_def]) >>
-     asm_rewrite_tac[] >>
-     qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     simp[entry_venom_state_fresh, entry_venom_state_frame_fields,
-          entry_venom_state_created_in_tx, asm_pc_to_offset_zero,
-          context_memory_rel_def, Abbr `c`, shadow_root_def,
-          rich_listTheory.DROP_LENGTH_APPEND]) >>
-  PURE_REWRITE_TAC [initial_ctx_rel_def] >>
-  qexistsl [`fn`, `fns`, `c`, `rb`, `[]`] >>
-  `(shadow_root es).msdomain = es.msdomain` by simp[shadow_root_def] >>
-  `c.msgParams.code = assemble prog ++ vs.vs_data_section` by
-    (qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     simp[Abbr `c`, entry_venom_state_frame_fields, rich_listTheory.DROP_LENGTH_APPEND]) >>
+   tx_ctx_rel vs.vs_tx_ctx es.txParams /\
+   block_ctx_rel vs.vs_block_ctx es.txParams /\
+   blockhash_rel vs es.txParams` by
+    (drule_all entry_venom_state_evm_environment >>
+     disch_then (qspecl_then [`prog`, `cplan`] mp_tac) >>
+     simp[Abbr `vs`, Abbr `c`, msg_ctx_rel_def, blockhash_rel_def]) >>
+  `vs.vs_params = [] /\ initial_codegen_state_rel cplan vs` by
+    simp[Abbr `vs`, initial_codegen_state_rel_def,
+         entry_venom_state_def, init_venom_state_def] >>
+  `initial_state_rel cplan prog 0 fn vs (shadow_head es)` by
+    (simp[initial_state_rel_def, stack_params_rel_def] >>
+     simp[Abbr `vs`, Abbr `c`, entry_venom_state_fresh,
+          entry_venom_state_frame_fields, entry_venom_state_created_in_tx,
+          asm_pc_to_offset_zero, context_memory_rel_def]) >>
   `vs.vs_call_ctx.cc_created_in_tx` by
-    (qpat_assum `Abbrev (vs = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     simp[entry_venom_state_created_in_tx]) >>
-  `c.msgParams.parsed = parse_code 0 FEMPTY c.msgParams.code /\ c.logs = []` by
-    (simp[NoAsms, Abbr `c`] >> conj_tac
-     >- (qpat_assum `ctxt.msgParams.code = assemble prog ++ args_bytes`
-           (fn th => REWRITE_TAC [th]) >> FIRST_ASSUM ACCEPT_TAC) >>
-     FIRST_ASSUM ACCEPT_TAC) >>
-  simp[shadow_root_wf_state] >>
-  qunabbrev_tac `vs` >>
-  simp[entry_venom_state_fresh, entry_venom_state_frame_fields] >>
-  simp[initial_codegen_state_rel_def, entry_venom_state_def, init_venom_state_def]
+    simp[Abbr `vs`, entry_venom_state_created_in_tx] >>
+  PURE_REWRITE_TAC[initial_ctx_rel_def] >>
+  qexistsl [`fn`, `fns`, `c`, `rb`, `rest`] >>
+  simp[] >>
+  simp[Abbr `vs`, Abbr `c`, entry_venom_state_fresh,
+       entry_venom_state_frame_fields, DROP_LENGTH_APPEND]
 QED
 
 Theorem deploy_own_txp_identity_mods:
@@ -132,30 +121,40 @@ Theorem opt_deploy_asm_rels_own_mods:
     vs = (opt_entry_state_own prog prog' cplan es with vs_alloca_next := imm_len_mods mods) ==>
     vs.vs_code = assemble prog' ++ vs.vs_data_section /\
     codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
-      (entry_asm_state vs (shadow_root es)) /\
-    asm_frame_rel prog' vs.vs_data_section (shadow_root es)
-      (entry_asm_state vs (shadow_root es)) (shadow_root es)
+      (entry_asm_state vs (shadow_head es)) /\
+    asm_frame_rel prog' vs.vs_data_section (shadow_head es)
+      (entry_asm_state vs (shadow_head es)) (shadow_head es)
 Proof
   rpt gen_tac >> strip_tac >> gvs[] >>
-  `wf_state (shadow_root es)` by fs[deploy_state_rel_mods_def, shadow_root_wf_state] >>
   fs[deploy_state_rel_mods_def] >>
-  `frame_obs (shadow_root es) = frame_obs es` by
-    (irule shadow_root_frame_obs >> simp[]) >>
-  `call_trace (shadow_root es) = call_trace es /\
-   gas_readings (shadow_root es) = gas_readings es` by
+  conj_tac >-
+    simp[opt_entry_state_own_def, entry_venom_state_frame_fields,
+         DROP_LENGTH_APPEND] >>
+  qabbrev_tac `c = ctxt with msgParams updated_by
+                  (\mp. mp with outputTo := Memory <|offset := 0; size := 0|>)` >>
+  `(shadow_head es).contexts = (c,rb)::rest` by
+    simp[Abbr `c`, shadow_head_contexts] >>
+  conj_tac >-
+    (simp[codegen_asm_entry_rel_reloc_def, shared_state_rel_def,
+          venom_asm_terminal_rel_def] >>
+     simp[entry_asm_state_def, opt_entry_state_own_def, FLOOKUP_o_f] >>
+     simp[entry_venom_state_fresh, context_memory_rel_def, Abbr `c`] >>
+     simp[entry_venom_state_def] >> simp[init_venom_state_def] >>
+     gen_tac >> Cases_on `FLOOKUP (lo_reloc prog prog') l` >> simp[]) >>
+  `wf_state (shadow_head es)` by simp[shadow_head_wf_state] >>
+  `frame_obs (shadow_head es) = frame_obs es` by
+    (irule shadow_head_frame_obs >> simp[]) >>
+  `call_trace (shadow_head es) = call_trace es /\
+   gas_readings (shadow_head es) = gas_readings es` by
     simp[call_trace_def, gas_readings_def] >>
   `es.txParams.blockNumber < dimword (:256)` by
     (fs[tx_block_fields_rel_def, tx_env_ok_def] >>
      irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
-  simp[codegen_asm_entry_rel_reloc_def, asm_frame_rel_def, asm_evm_rel_def,
-       entry_asm_state_def, shared_state_rel_def, venom_asm_terminal_rel_def,
+  simp[asm_frame_rel_def, asm_evm_rel_def, entry_asm_state_def,
        opt_entry_state_own_def, data_suffix_assemble, asm_pc_to_offset_zero,
-       entry_venom_state_frame_fields, FLOOKUP_o_f,
-       shadow_root_def, shadow_root_contexts_def] >>
-  simp[entry_venom_state_def] >>
-  simp[init_venom_state_def, w2n_n2w, DROP_APPEND] >>
-  fs[context_memory_rel_def, CONJ_ASSOC] >>
-  gen_tac >> Cases_on `FLOOKUP (lo_reloc prog prog') l` >> simp[]
+       entry_venom_state_frame_fields, DROP_LENGTH_APPEND] >>
+  simp[entry_venom_state_def, init_venom_state_def] >>
+  simp[Abbr `c`, shadow_head_def, shadow_depth_def, w2n_n2w, CONJ_ASSOC]
 QED
 
 Theorem constructor_args_size_bounded_mods:

@@ -1,11 +1,4 @@
-(* PLAN 5.11 / D28: single-frame creation boundary, NOT a deployment proof.
- * TOP-LEVEL: constructor_args_encode, constructor_call_free, deploy_typing_ok,
- * deploy_storage_ok, deploy_state_rel, deploy_result_rel, deploy_call_result_rel.
- * Helpers: constructor_call_root, deploy_evaluation_context.
- * DAG: e2eDefs + syntax traversal + source entry readiness -> e2eDeployDefs;
- * e2eDeployDefs -> clean e2eDeployChecks and e2eCorrectness's planned admission.
- * No dependency on e2eCorrectness or an admitted deployment theory.
- *)
+(* Constructor entry, state and result relations shared by deployment proofs. *)
 Theory e2eDeployDefs
 Ancestors
   e2eDefs supportedStmtTraverse vyperTypeEntryReadiness
@@ -140,13 +133,13 @@ Definition deploy_storage_ok_def:
       storage_trace_backends_well_formed cx regions obs
 End
 
-(* ===== Fresh single creation frame, live entry-transfer accounts ===== *)
+(* ===== Fresh creation frame, live entry-transfer accounts ===== *)
 
 Definition deploy_state_rel_def:
   deploy_state_rel tops deploy_bc am tx es <=>
-    ?ctxt rb args_bytes.
-      es.contexts = [(ctxt, rb)] /\
-      wf_state es /\ balance_bounded (2 ** 256 - 1) es /\
+    ?ctxt rb rest args_bytes.
+      es.contexts = (ctxt, rb) :: rest /\
+      wf_state es /\ returndata_bounded es /\ balance_bounded (2 ** 256 - 1) es /\
       (?d. es.msdomain = Collect d) /\
       account_empty (lookup_account tx.target es.originalAccounts) /\
       ctxt.jumpDest = NONE /\ ~ctxt.msgParams.static /\
@@ -170,9 +163,42 @@ Definition deploy_state_rel_def:
       ALOOKUP am.sources tx.target = NONE /\ layouts_agree tops am tx
 End
 
-(* The constructor frame starts with empty return data, so returndata_bounded
-   holds of es without a premise; with the balance bound, the callee outcome
-   bounds follow as for the call relation. *)
+Theorem deploy_state_rel_single_frame:
+  (?ctxt rb args_bytes.
+      es.contexts = [(ctxt, rb)] /\
+      wf_state es /\ balance_bounded (2 ** 256 - 1) es /\
+      (?d. es.msdomain = Collect d) /\
+      account_empty (lookup_account tx.target es.originalAccounts) /\
+      ctxt.jumpDest = NONE /\ ~ctxt.msgParams.static /\
+      ctxt.msgParams.outputTo = Code tx.target /\
+      ctxt.msgParams.code = deploy_bc ++ args_bytes /\
+      tx.code = ctxt.msgParams.code /\
+      ctxt.msgParams.parsed = parse_code 0 FEMPTY (deploy_bc ++ args_bytes) /\
+      buffer_to_list ctxt.msgParams.data = [] /\
+      tx.calldata = [] /\
+      constructor_args_encode tops tx args_bytes /\
+      ctxt.pc = 0 /\ ctxt.stack = [] /\ ctxt.logs = [] /\
+      ctxt.returnData = [] /\ buffer_to_list ctxt.memory = [] /\
+      value_transfer_ok tx am.accounts /\
+      es.rollback.accounts = accounts_after_transfer tx am.accounts /\
+      es.rollback.tStorage = am.tStorage /\ am.logs = [] /\
+      es.rollback.toDelete = am.pending_deletions /\
+      ctxt.msgParams.caller = tx.sender /\ ctxt.msgParams.callee = tx.target /\
+      ctxt.msgParams.value = tx.value /\
+      tx_block_fields_rel tx es.txParams /\
+      tx.function_name = "__init__" /\ ~tx.is_static /\ tx.created_in_tx /\
+      ALOOKUP am.sources tx.target = NONE /\ layouts_agree tops am tx) ==>
+  deploy_state_rel tops deploy_bc am tx es /\ LENGTH es.contexts = 1
+Proof
+  strip_tac >> conj_tac
+  >- (PURE_REWRITE_TAC[deploy_state_rel_def] >>
+      qexistsl_tac [`ctxt`, `rb`, `[]`, `args_bytes`] >>
+      simp[vfmReturndataBoundTheory.returndata_bounded_def]) >>
+  simp[]
+QED
+
+(* The constructor starts with empty return data. The entry relation also
+   bounds returndata in any suspended frames and bounds account balances. *)
 Theorem deploy_state_rel_call_outcomes_ok:
   deploy_state_rel tops deploy_bc am tx es ==>
   call_outcomes_ok am tx (MAP SND (call_trace es))
@@ -184,7 +210,7 @@ Proof
       vfmReturndataBoundTheory.returndata_bounded_def]
 QED
 
-(* ===== Creation result cases (no nested creation frame_outcome) ===== *)
+(* ===== Creation result cases ===== *)
 
 (* Source installation is not EVM bytecode installation. On success the
  * deposited code is read before the pending deletions (a constructor's

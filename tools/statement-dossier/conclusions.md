@@ -31,9 +31,11 @@ The source constructor succeeds, giving the source machine `am'`.
 
 ## deployed_mods
 
-The contract is then deployed at its address in the next source machine,
-storage condition for `H` included: the `deployed_mods H` the call
-theorems assume, with the new account holding both the code and the state.
+The contract is deployed at its address in `world_after_call am' r es'`.
+This gives the `deployed_mods H` condition used by the call theorems,
+including storage validity for `H`. A nested creation hands on the live
+world after the factory resumes. A root creation hands on the next
+transaction's source world.
 
 # vyper_call_correct_deployed_mods
 
@@ -97,9 +99,9 @@ does not stop with one of the listed errors for any gas filling,
 
 and the run's call trace has fewer than 2⁶⁴ entries,
 
-## r
+## frame_raises
 
-then if the run still ran out of gas,
+then if the creation frame still raises `OutOfGas`,
 
 ## max_code_size
 

@@ -19,8 +19,8 @@ End
 (* The grouped entry relation used by the deployment headline. *)
 Definition deploy_entry_rel_def:
   deploy_entry_rel tops deploy_bc am tx es <=>
-    ?ctxt rb args_bytes.
-      es.contexts = [(ctxt, rb)] /\
+    ?ctxt rb rest args_bytes.
+      es.contexts = (ctxt, rb) :: rest /\
       evm_state_ok es /\
       (?d. es.msdomain = Collect d) /\
       frame_fresh ctxt /\ ctxt.msgParams.outputTo = Code tx.target /\
@@ -30,6 +30,26 @@ Definition deploy_entry_rel_def:
       tx.function_name = "__init__" /\ ~tx.is_static /\ tx.created_in_tx /\
       layouts_agree tops am tx /\ deploy_target_fresh_rel am tx
 End
+
+Theorem deploy_entry_rel_single_frame:
+  (?ctxt rb args_bytes.
+      es.contexts = [(ctxt, rb)] /\
+      evm_state_ok es /\
+      (?d. es.msdomain = Collect d) /\
+      frame_fresh ctxt /\ ctxt.msgParams.outputTo = Code tx.target /\
+      frame_tx_rel tx es ctxt /\ world_rel am tx es /\
+      ctxt.msgParams.code = deploy_bc ++ args_bytes /\
+      constructor_args_encode tops tx args_bytes /\ tx.calldata = [] /\
+      tx.function_name = "__init__" /\ ~tx.is_static /\ tx.created_in_tx /\
+      layouts_agree tops am tx /\ deploy_target_fresh_rel am tx) ==>
+  deploy_entry_rel tops deploy_bc am tx es /\ LENGTH es.contexts = 1
+Proof
+  strip_tac >> conj_tac
+  >- (PURE_REWRITE_TAC[deploy_entry_rel_def] >>
+      qexistsl_tac [`ctxt`, `rb`, `[]`, `args_bytes`] >>
+      simp[]) >>
+  simp[]
+QED
 
 (* The lower proof takes the original entry relation. The headline also
    requires bounded calldata and returndata and empty target storage. *)
@@ -45,23 +65,21 @@ Proof
   eq_tac >> strip_tac
   >- (`ctxt.msgParams.parsed = parse_code 0 FEMPTY (deploy_bc ++ args_bytes)`
         by (qpat_assum `wf_state es` (mp_tac o cj 3 o REWRITE_RULE [wf_state_def]) >>
-            qpat_assum `es.contexts = [(ctxt,rb)]` (fn contexts =>
-              qpat_assum `ctxt.msgParams.code = deploy_bc ++ args_bytes` (fn code =>
-                simp[NoAsms, wf_context_def, contexts, code]))) >>
+            simp[wf_context_def]) >>
       conj_tac
-      >- (qexistsl_tac [`ctxt`, `rb`, `args_bytes`] >>
-          metis_tac[])
+      >- (qexistsl_tac [`ctxt`, `rb`, `rest`, `args_bytes`] >>
+          simp[] >> metis_tac[])
       >> simp[]) >>
-  qexistsl_tac [`ctxt`, `rb`, `args_bytes`] >>
-  metis_tac[]
+  qexistsl_tac [`ctxt`, `rb`, `rest`, `args_bytes`] >>
+  simp[] >> metis_tac[]
 QED
 
-Theorem deploy_state_rel_evm_state_ok:
-  deploy_state_rel tops deploy_bc am tx es ==>
+Theorem deploy_state_rel_single_frame_evm_state_ok:
+  deploy_state_rel tops deploy_bc am tx es /\ LENGTH es.contexts = 1 ==>
   (evm_state_ok es <=> (FST (HD es.contexts)).msgParams.gasLimit < 2 ** 64)
 Proof
   rw[deploy_state_rel_def, evm_state_ok_def] >>
-  eq_tac >> strip_tac
+  gvs[] >> eq_tac >> strip_tac
   >- gvs[vfmCalldataBoundTheory.calldata_bounded_def]
   >- (gvs[vfmReturndataBoundTheory.returndata_bounded_def,
          vfmCalldataBoundTheory.calldata_bounded_def,

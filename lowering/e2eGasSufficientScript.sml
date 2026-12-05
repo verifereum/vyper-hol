@@ -144,13 +144,18 @@ Theorem deploy_state_rel_add_frame_gas:
     deploy_state_rel tops bc am tx es ==>
     deploy_state_rel tops bc am tx (add_frame_gas g es)
 Proof
-  rw[deploy_state_rel_def] >>
+  rpt gen_tac >> rewrite_tac[deploy_state_rel_def] >> strip_tac >>
   drule add_frame_gas_contexts >> disch_then (qspec_then `g` assume_tac) >>
-  qexistsl_tac [`ctxt with msgParams updated_by (\p. p with gasLimit updated_by $+ g)`,
-                `rb`, `args_bytes`] >>
   `(add_frame_gas g es).originalAccounts = es.originalAccounts` by
-    (simp[add_frame_gas_def] >> CASE_TAC >> simp[] >> CASE_TAC >> simp[]) >>
-  fs[add_frame_gas_wf_state, add_frame_gas_fields, add_frame_gas_bounded]
+    simp[add_frame_gas_def] >>
+  qexistsl_tac [
+    `ctxt with msgParams updated_by (\p. p with gasLimit updated_by $+ g)`,
+    `rb`,
+    `MAP (\x. (FST x with <| gasUsed updated_by $+ g;
+                msgParams updated_by (\p. p with gasLimit updated_by $+ g) |>,
+              SND x)) rest`,
+    `args_bytes`] >>
+  simp[add_frame_gas_wf_state, add_frame_gas_fields, add_frame_gas_bounded]
 QED
 
 (* ===== The gas theorems' exemptions ===== *)
@@ -1482,7 +1487,7 @@ Theorem e2e_deploy_gas_sufficient_identity:
       ==>
       ?r es'.
         run_call (add_frame_gas g' es) = SOME (r, es') /\
-        (r = INR (SOME OutOfGas) ==>
+        (frame_raises (add_frame_gas g' es) OutOfGas ==>
          max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
   rpt strip_tac >>
