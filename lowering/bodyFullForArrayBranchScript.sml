@@ -169,9 +169,7 @@ Resume compile_for_nonslot_array_frag_full[read]:
     (qx_choosel_then [`av`,`xs`] (map_every assume_tac o CONJUNCTS))) >>
   qabbrev_tac `vs = MAP Value xs` >>
   `array_iterator_results cx (expr_type e) rv em = (INL vs,em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-       qpat_assum `!tail. array_iterator_results _ _ _ _ = _`
-         (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
+    (drule_all_then mp_tac (cj 2 for_array_replay_empty) >> simp[Abbr `vs`]) >>
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
     simp[Abbr `vs`,compatible_bound_def,check_def,FUN_EQ_THM,vyperStateTheory.assert_def,
          return_def] >>
@@ -198,8 +196,9 @@ Resume compile_for_nonslot_array_frag_full[length]:
     (qpat_assum `!D. gas_origin_ptr_path _ (u,Gu,tu) [] (OK tL,GL,tnL)`
        (qspec_then `DF (storage_trace_horizon em.storage_trace)` assume_tac) >>
      rpt strip_tac >> drule_all_then ACCEPT_TAC gas_origin_ptr_path_dalloca_fmp_headroom) >>
-  qpat_assum `read_result cx rv em = _` (fn eq =>
-    qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?v. _`
+  qpat_assum `read_result cx rv em = (INL (ArrayV av),em)` (fn eq =>
+    qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?v.
+        _ /\ !rt w. (_ /\ eval_operand _ tL = SOME w) ==> _`
       (assume_tac o SIMP_RULE (srw_ss()) [eq])) >>
   `vs = MAP Value xs` by simp[Abbr `vs`] >>
   Q.SUBGOAL_THEN `?obs. !tail. eval_expr cx e (es with gas_obs := obs ++ tail) =

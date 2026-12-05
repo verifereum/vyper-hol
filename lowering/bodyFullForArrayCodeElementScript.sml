@@ -67,7 +67,8 @@ Proof
          op_taint tn region = {} /\ op_prov G region = NONE) /\
      (~c.ce_is_ctor ==>
        w2n a + stride <= LENGTH s.vs_data_section /\ w2n a + stride < dimword (:256))`
-    >- (mp_tac (for_immutable_element_copy_input |>
+    >- (qpat_x_assum `evaluate_type (get_tenv cx) fty = SOME dtv` kall_tac >>
+        mp_tac (for_immutable_element_copy_input |>
         INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``] |>
         Q.INST [`tv` |-> `dtv`, `bytes` |-> `stride`, `dst` |-> `dw`,
            `header` |-> `case bd of Fixed _ => 0 | Dynamic _ => 32`,

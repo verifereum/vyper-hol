@@ -478,7 +478,7 @@ Theorem body_assign_empty_target_rhs_pre_with_support[local]:
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Assign (BaseTarget t) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
-  expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
+  expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
   stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
@@ -531,7 +531,7 @@ Theorem body_assign_local_word_full:
       (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ty` by
+  `type_widens_to env.type_defs (expr_type e) ty` by
     (Cases_on `type_place_target env (NameTarget id)`
      >- fs[type_stmt_def,atarget_accepts_def] >>
      rename1 `type_place_target env (NameTarget id) = SOME vt` >>
@@ -901,7 +901,7 @@ Theorem body_assign_local_widened_full:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `supported_expr (if project then main_module mods else tops) e` by fs[Once supported_stmt_def, supported_assignment_def] >>
-  `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ty` by
+  `type_widens_to env.type_defs (expr_type e) ty` by
     (gvs[type_stmt_def, atarget_accepts_def, well_typed_expr_def, AllCaseEqs()] >>
      Cases_on `FLOOKUP env.var_assignable id` >> gvs[] >>
      rename1 `FLOOKUP env.var_assignable id = SOME asg` >> Cases_on `asg` >> gvs[]) >>
@@ -2039,8 +2039,6 @@ Proof
   reverse conj_tac
   >- (Cases_on `ty` >> gvs[has_length_word_def] >>
       rename1 `ArrayT _ bd` >> Cases_on `bd` >> gvs[has_length_word_def]) >>
-  `well_typed_expr env e` by
-    fs[type_stmt_def, atarget_accepts_def, AllCaseEqs()] >>
   drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre_with_support
 QED
 
@@ -2303,7 +2301,7 @@ Proof
   rpt gen_tac >> strip_tac >> PairCases_on `nsid` >> gvs[] >>
   rename1 `get_module_code cx src = SOME ts` >>
   rename1 `find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id)` >>
-  `well_typed_expr env e /\ expr_type e = fty` by
+  `expr_type e = fty` by
     (gvs[type_stmt_def, atarget_accepts_def] >> metis_tac[type_widens_to_word]) >>
   `expr_body_pre_mods mods cenv cx env e es` by
     drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre_with_support >>
@@ -2831,7 +2829,7 @@ Theorem body_assign_attr_local_rhs_pre_with_support[local]:
   expr_type e = fty /\ expr_body_pre_mods mods cenv cx env e es
 Proof
   strip_tac >>
-  `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) fty` by
+  `type_widens_to env.type_defs (expr_type e) fty` by
     (qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
      simp[Once type_stmt_def, atarget_accepts_def] >>
      Cases_on `type_place_target env (AttributeTarget (NameTarget id) fld)` >> simp[] >>
@@ -11813,27 +11811,6 @@ Proof
   Cases_on `FST (SND z)` >> gvs[]
 QED
 
-Theorem body_assign_value_rhs_pre_with_support[local]:
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-  supported_stmt (if project then main_module mods else tops) bindings (Assign (BaseTarget t) e) /\
-  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-    (Assign (BaseTarget t) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
-  body_const_cells_agree mods cx env es /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  type_stmt env ret_ty (Assign (BaseTarget t) e) = SOME env' /\
-  stmt_exprs_ok cenv (Assign (BaseTarget t) e) /\
-  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-    (Assign (BaseTarget t) e) /\
-  call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) ==>
-  expr_body_pre_mods mods cenv cx env e es
-Proof
-  strip_tac >>
-  `well_typed_expr env e` by
-    (qpat_x_assum `type_stmt _ _ _ = _` mp_tac >> simp[Once type_stmt_def]) >>
-  drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre_with_support
-QED
-
 Theorem body_assign_value_rhs_exit[local]:
   expr_exit (res : eval_result + exception) r /\ halt_exit H cx ee res r /\
   (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z) ==>
@@ -12054,7 +12031,7 @@ Theorem body_assign_other_value_rhs_bind[local]:
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then assume_tac body_assign_value_rhs_pre_with_support >>
+  drule_all_then assume_tac body_assign_empty_target_rhs_pre_with_support >>
   `cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
   `expr_vv_sim_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e) e es` by
@@ -17878,7 +17855,9 @@ Theorem body_assign_empty_target_rhs_pre:
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
-  ACCEPT_TAC (legacy_assign_support body_assign_empty_target_rhs_pre_with_support)
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then ACCEPT_TAC
+    (legacy_assign_support body_assign_empty_target_rhs_pre_with_support)
 QED
 
 Theorem body_assign_value_rhs_pre:
@@ -17896,7 +17875,7 @@ Theorem body_assign_value_rhs_pre:
   call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) ==>
   expr_body_pre_mods mods cenv cx env e es
 Proof
-  ACCEPT_TAC (legacy_assign_support body_assign_value_rhs_pre_with_support)
+  ACCEPT_TAC (legacy_assign_support body_assign_empty_target_rhs_pre_with_support)
 QED
 
 Theorem body_assign_attr_local_rhs_pre:

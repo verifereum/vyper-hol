@@ -22,6 +22,7 @@ Ancestors
   contextStaticAbortRel o1PipelineMemoryLoweredAbort asmOptimizer
   unitMemInv ctxLookupAgree stepWriteFootprint o1SymStaticPipeline
   o1SymStaticData codegenSymRel
+  codegenEntryRel codegenRel vfmExecutionProp vfmContext
 
 Theorem gas_variant_code_layout_valid:
   gas_variant si so /\ code_layout_valid so ==> code_layout_valid si
@@ -82,9 +83,27 @@ Proof
   rpt strip_tac >> gvs[] >> goal_assum $ drule_at Any >> simp[]
 QED
 
-(* L1: witnesses are tied to the successful compiler's policy, raw runtime
-   unit, exact O1 output and generated plan, not just an existential bytecode
-   equality. The finalizer is the identity profile K SOME. *)
+Theorem finalize_codegen_success_plan:
+  finalize_codegen fin rpolicy unit = SOME bc ==>
+  ?prog prog' cplan.
+    codegen_assembly rpolicy unit = SOME prog /\
+    generate_context_plan unit.cu_context = SOME cplan /\
+    assembly_target_safe rpolicy.rpol_target prog /\
+    asm_symbols_ok prog /\
+    prog = execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ++
+           data_segment_asm unit.cu_data_segment ++ [AsmDataHeader "code_end"] /\
+    fin rpolicy prog = SOME prog' /\
+    assembly_target_safe rpolicy.rpol_target prog' /\
+    bc = assemble prog'
+Proof
+  simp[finalize_codegen_def, AllCaseEqs()] >> strip_tac >>
+  drule codegen_assembly_success_shape >>
+  disch_then (qx_choose_then `plan` strip_assume_tac) >>
+  qexistsl [`finalized_asm`,`plan`] >> gvs[]
+QED
+
+(* L1: the successful compiler's policy, raw unit, exact O1 output,
+   and generated plan for the identity finalizer. *)
 Theorem compile_vyper_runtime_phases:
   compile_vyper (K SOME) policy tops = SOME (deploy_bc, runtime_bc) ==>
   ?rpolicy unit out prog cp.
@@ -259,6 +278,36 @@ Proof
   simp[entry_venom_state_fresh]
 QED
 
+Theorem entry_venom_state_initial_ctx_rel_frame:
+  !prog es u cplan ctxt rb rest mr.
+    unit_shape_ok u /\ es.contexts = (ctxt, rb)::rest /\
+    evm_state_ok es /\ (?d. es.msdomain = Collect d) /\
+    frame_fresh ctxt /\ ctxt.msgParams.outputTo = Memory mr /\
+    es.txParams.blockNumber < dimword (:256) /\
+    (entry_venom_state prog cplan es).vs_code =
+      assemble prog ++ (entry_venom_state prog cplan es).vs_data_section /\
+    (lookup_account ctxt.msgParams.callee es.rollback.accounts).code <> [] ==>
+    initial_ctx_rel cplan prog u.cu_context (entry_venom_state prog cplan es) es
+Proof
+  rpt gen_tac >> strip_tac >>
+  qspecl_then [`es`, `ctxt`, `rb`, `rest`, `prog`, `cplan`]
+    mp_tac entry_venom_state_evm_environment >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  `initial_state_rel cplan prog 0 (HD u.cu_context.ctx_functions)
+     (entry_venom_state prog cplan es) es` by
+    gvs[unit_shape_ok_def, frame_fresh_def, initial_state_rel_def,
+        stack_params_rel_def, entry_venom_state_fresh,
+        entry_venom_state_frame_fields, entry_venom_state_created_in_tx,
+        asm_pc_to_offset_zero, context_memory_rel_def] >>
+  `ctxt.msgParams.parsed = parse_code 0 FEMPTY ctxt.msgParams.code` by
+    gvs[evm_state_ok_def, wf_state_def, wf_context_def] >>
+  `(entry_venom_state prog cplan es).vs_params = []` by
+    simp[entry_venom_state_def, venomStateTheory.init_venom_state_def] >>
+  gvs[unit_shape_ok_def, entry_fn_first_def, frame_fresh_def, evm_state_ok_def,
+      initial_ctx_rel_def, entry_venom_state_fresh, entry_venom_state_frame_fields,
+      vfmExecutionTheory.account_already_created_def, listTheory.NULL_EQ]
+QED
+
 (* L8: final fresh-frame and unit-shape boundary; the entry function is the
    first function, with no stack parameters. Labels are concrete offsets. *)
 Theorem entry_venom_state_initial_ctx_rel:
@@ -266,26 +315,13 @@ Theorem entry_venom_state_initial_ctx_rel:
   call_state_rel tops (assemble prog) am tx es /\ unit_shape_ok u ==>
   initial_ctx_rel cp prog u.cu_context (entry_venom_state prog cp es) es
 Proof
-  rpt strip_tac >> rename1 `entry_venom_state prog cplan es` >>
-  drule call_state_rel_parsed >> strip_tac >>
-  `((FST (HD es.contexts)).msgParams.code <> [] ==>
-    account_already_created
-      (lookup_account (FST (HD es.contexts)).msgParams.callee
-        es.rollback.accounts))` by
-    gvs[call_state_rel_def, frame_fresh_def, frame_tx_rel_def, world_rel_def,
-        vfmExecutionTheory.account_already_created_def,
-        listTheory.NULL_EQ] >>
-  drule entry_venom_state_installed_section >> strip_tac >>
-  `initial_state_rel cplan prog 0 (HD u.cu_context.ctx_functions)
-     (entry_venom_state prog cplan es) es` by
-    (drule entry_venom_state_first_frame >> disch_then irule >>
-     gvs[unit_shape_ok_def]) >>
-  `(entry_venom_state prog cplan es).vs_params = []` by
-    simp[entry_venom_state_def, venomStateTheory.init_venom_state_def] >>
-  gvs[unit_shape_ok_def, entry_fn_first_def, call_state_rel_def,
-      frame_fresh_def, frame_tx_rel_def, world_rel_def, evm_state_ok_def,
-      initial_ctx_rel_def, entry_venom_state_fresh,
-      entry_venom_state_frame_fields]
+  rpt gen_tac >> rename1 `entry_venom_state prog cplan es` >> strip_tac >>
+  drule_then (qspec_then `cplan` strip_assume_tac) entry_venom_state_installed_section >>
+  drule_then assume_tac call_state_rel_block_number_bound >>
+  fs[call_state_rel_def, frame_tx_rel_def] >>
+  qspecl_then [`prog`, `es`, `u`, `cplan`, `ctxt`, `rb`, `rest`, `mr`]
+    mp_tac entry_venom_state_initial_ctx_rel_frame >>
+  simp[] >> metis_tac[]
 QED
 
 (* L12: the main module's singleton type environment is exactly type_env. *)
