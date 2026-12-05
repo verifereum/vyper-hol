@@ -214,14 +214,11 @@ Proof
   qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
   `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
     fs[storage_trace_domain_def] >>
-  `em with gas_obs := [] = em` by
+  `em.gas_obs = []` by
     (qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
-       (drule_then (mp_tac o REWRITE_RULE [for_array_expr_endpoint_def])) >>
-     simp[evaluation_state_component_equality]) >>
+       (drule_then (ACCEPT_TAC o cj 2 o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   `eval_expr cx e (es with gas_obs := obs) = (INL rv,em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-       qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-       simp[NoAsms,Abbr `obs`,eq])) >>
+    (drule_all_then mp_tac (cj 1 for_array_replay_empty) >> simp[Abbr `obs`]) >>
   `expr_body_pre cenv cx env e (es with gas_obs := obs)` by simp[] >>
   drule_at_then (Pat `eval_expr _ _ _ = _`) drule_all
     forNestedArrayCaptureTheory.nested_array_capture_cases >>

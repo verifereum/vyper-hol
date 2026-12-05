@@ -719,14 +719,15 @@ Proof
   mp_tac (LIST_CONJ
     [p23_delegated_call_step, p23_delegated_evm_entry, p23_delegated_call_return,
      p23_delegated_within, p23_delegated_trace,
-     p23_delegated_headline, p23_delegated_deployment, p23_compile]) >>
+     p23_delegated_headline, p23_compile]) >>
+  strip_tac >> asm_rewrite_tac[] >>
+  qpat_x_assum `deployed _ _ _ (world_after_call _ _ _) _ _` mp_tac >>
+  mp_tac p23_delegated_deployment >>
   simp[asmOptimizerTheory.accepted_finalizers_def,
        p23_call_tx_def, vyperContextTheory.empty_call_txn_def, p23_delegation_bytes,
        p23_runtime_length_eval, vfmExecutionPropTheory.LENGTH_make_delegation,
        vfmProgTheory.lookup_account_update_account_same, account_immutables_def,
        p23_am_dep_post_def, p23_deploy_tx_def, vyperStateTheory.get_source_immutables_def] >>
-  strip_tac >> asm_rewrite_tac[] >>
-  qpat_x_assum `deployed _ _ _ (world_after_call _ _ _) _ _` mp_tac >>
   SIMP_TAC bool_ss [world_after_call_def, sumTheory.sum_case_def]
 QED
 end

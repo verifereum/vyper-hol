@@ -95,7 +95,7 @@ Theorem body_assign_toplevel_word_full_setup:
     is_word_type (expr_type e)
 Proof
   Cases_on `nsid` >> rename1 `(src,id)` >> strip_tac >>
-  `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) dty` by
+  `type_widens_to env.type_defs (expr_type e) dty` by
     gvs[type_stmt_def, atarget_accepts_def, AllCaseEqs()] >>
   conj_tac
   >- (drule_all_then ACCEPT_TAC

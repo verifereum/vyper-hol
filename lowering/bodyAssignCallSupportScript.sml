@@ -35,7 +35,7 @@ Theorem assign_rhs_pre_at_support:
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
      (Assign tgt e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
   body_const_cells_agree mods cx env es /\
-  expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
+  expr_sim_inv_mods mods cenv cx env es /\
   type_stmt env ret_ty (Assign tgt e) = SOME env' /\
   stmt_exprs_ok cenv (Assign tgt e) /\
   ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env) (Assign tgt e) /\
@@ -43,6 +43,10 @@ Theorem assign_rhs_pre_at_support:
   expr_body_pre_mods mods cenv cx env e es
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `well_typed_expr env e` by
+    (qpat_x_assum `type_stmt _ _ (Assign _ e) = SOME _` mp_tac >>
+     Cases_on `well_typed_expr env e` >>
+     simp[Once vyperTypeSystemTheory.type_stmt_def]) >>
   `supported_expr stops e` by
     fs[Once supported_stmt_def, supported_assignment_def] >>
   drule_then assume_tac supported_expr_no_evm_run >>

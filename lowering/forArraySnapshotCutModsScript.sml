@@ -4,13 +4,11 @@ Ancestors
   forArraySnapshotLengthMods bodyFullForNonslotReachedLength
   bodyFullForExprCut bodyFullForArrayRound
   bodyFullIfExpReach bodyFullPreds
-  exprSimHypsDefs exprBodyPreProps exprSimOperands
-  vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState vyperAST
-  bodyPtrDefs bodyInvSplit fragGasOriginPtr stmtSimProps
+  exprSimHypsDefs exprBodyPreProps
+  vyperStorageFootprint vyperInterpreter vyperState vyperAST
+  bodyPtrDefs bodyInvSplit fragGasOriginPtr
   exprLoweringProps compileEnv context venomState list arithmetic
   vyperValue vyperValueOperation loweringPosts stmtSimDefs bodySimFull ptrDiscipline
-  exprSimProps
-Libs monadsyntax
 
 Theorem for_array_snapshot_length_setup_mods:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
@@ -120,9 +118,7 @@ Proof
   qabbrev_tac `start = es with gas_obs := obs` >>
   `em with gas_obs := [] = em` by simp[vyperStateTheory.evaluation_state_component_equality] >>
   `eval_expr cx e start = (INL rv,em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-      qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-      simp[NoAsms, Abbr `start`,eq])) >>
+    (drule_all_then mp_tac (cj 1 for_array_replay_empty) >> simp[Abbr `start`]) >>
   `expr_body_pre_mods mods c cx env e start` by
     (qpat_assum `expr_body_pre_mods mods c cx env e es` mp_tac >>
      simp[NoAsms, Abbr `start`,expr_body_pre_mods_def,expr_sim_inv_mods_gas_obs]) >>
@@ -143,33 +139,17 @@ Resume for_array_snapshot_length_setup_mods[length]:
   `!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
      (INL vs,em with gas_obs := tail)` by simp[Abbr `vs`] >>
   `array_iterator_results cx (expr_type e) rv em = (INL vs,em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-      qpat_assum `!tail. array_iterator_results _ _ _ _ = (INL vs,_)`
-        (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
+    drule_all_then ACCEPT_TAC (cj 2 for_array_replay_empty) >>
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
     (simp[FUN_EQ_THM,compatible_bound_def,check_def,assert_def,return_def,Abbr `vs`] >> decide_tac) >>
   mp_tac (Q.INST [`saL` |-> `sl`, `G` |-> `Gu`, `tn` |-> `tu`]
     nonslot_length_frame) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
-  `c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-    !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
-      eval_operand (vv_operand vv) tL = SOME w ==>
-      w2n w + type_memory_size rt <= lo /\
-      (!mem. mem_agree_outside tnL.t_mem tL.vs_memory mem ==>
-          val_in_memory rt (ArrayV av) (w2n w) mem)` by
-    (disch_tac >>
-     qpat_assum `c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-       ?v. read_result cx rv em = (INL v,em) /\
-           !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
-             eval_operand (vv_operand vv) tL = SOME w ==>
-             w2n w + type_memory_size rt <= lo /\
-             (!mem. mem_agree_outside tnL.t_mem tL.vs_memory mem ==>
-                val_in_memory rt v (w2n w) mem)` mp_tac >>
-     impl_tac >- first_assum ACCEPT_TAC >>
-     disch_then (qx_choose_then `cv` strip_assume_tac) >>
-     `cv = ArrayV av` by metis_tac[sumTheory.INL_11,pairTheory.PAIR_EQ] >>
-     pop_assum SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
+  qpat_assum `read_result cx rv em = (INL (ArrayV av),em)` (fn eq =>
+    qpat_assum `c.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?v.
+        _ /\ !rt w. (_ /\ eval_operand _ tL = SOME w) ==> _`
+      (assume_tac o SIMP_RULE (srw_ss()) [eq])) >>
   suspend "round_frame"
 QED
 
