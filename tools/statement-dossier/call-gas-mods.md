@@ -34,6 +34,6 @@ or `tx.args`.
 
 ## call_entry_rel
 
-The EVM starts in a fresh frame for this transaction, with the entry value
-transfer reflected in the state. The frame runs the code held at `p`, and the
+The EVM starts in a fresh frame for this transaction, with any value transfer
+on entry reflected in the state. The frame runs the code held at `p`, and the
 target's account has code.
