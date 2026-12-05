@@ -2644,37 +2644,6 @@ Proof
   metis_tac[cfg_supply_extends_trans,cfg_supply_extends_members]
 QED
 
-Theorem cfg_norm_functions_supply_contract:
-  !fns s fns' s' rels.
-    ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
-    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
-    EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns /\
-    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
-    cfg_functions_supply_contract s fns' s' /\
-    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns' /\
-    EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns'
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all_then strip_assume_tac cfg_norm_functions_supply_contract_with_relabels >> simp[]
-QED
-
-
-Theorem cfg_norm_context_supply_contract:
-  ir_supply_inst_ok s /\
-  cfg_supply_covers_functions s ctx.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) ctx.ctx_functions /\
-  cfg_norm_context_supply s ctx = SOME (ctx',rels,s') ==>
-  cfg_functions_supply_contract s ctx'.ctx_functions s' /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx'.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) ctx'.ctx_functions
-Proof
-  disch_tac >>
-  Cases_on `cfg_norm_functions_supply s ctx.ctx_functions`
-  >- gvs[cfg_norm_context_supply_def] >>
-  PairCases_on `x` >> gvs[cfg_norm_context_supply_def] >>
-  drule_all_then ACCEPT_TAC cfg_norm_functions_supply_contract
-QED
 
 
 Theorem cfg_supply_covers_unit_functions:
@@ -2823,17 +2792,6 @@ Proof
   >- gvs[cfg_norm_context_supply_def] >>
   PairCases_on `x` >> gvs[cfg_norm_context_supply_def] >>
   drule_all_then ACCEPT_TAC cfg_norm_functions_supply_inst_ids_delta
-QED
-
-Theorem cfg_norm_context_supply_inst_ids_all_distinct:
-  ir_supply_inst_ok s /\
-  cfg_supply_covers_functions s ctx.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
-  ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) /\
-  cfg_norm_context_supply s ctx = SOME (ctx',rels,s') ==>
-  ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx'.ctx_functions))
-Proof
-  metis_tac[cfg_norm_context_supply_inst_ids_delta]
 QED
 
 Theorem cfg_norm_unit_supply_contract:

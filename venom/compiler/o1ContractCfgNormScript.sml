@@ -1874,15 +1874,6 @@ Proof
   irule insert_split_supply_frame_sim_rf_observation_under_requests >> metis_tac[]
 QED
 
-Theorem supply_round_frame_sim_rf_observation:
-  supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
-  frame_sim_rf_observation in_static_abort_prefix L C C fn fn'
-Proof
-  mp_tac (Q.INST [`P` |-> `\_. T`] supply_round_frame_sim_rf_observation_under_requests) >>
-  simp[frame_sim_rf_observation_def]
-QED
-
 
 Theorem supply_round_frame_sim_rf:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
@@ -1921,16 +1912,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem supply_iter_frame_sim_rf_observation:
-  !n s fn fn' s' rels.
-  supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
-  frame_sim_rf_observation in_static_abort_prefix L C C fn fn'
-Proof
-  mp_tac (Q.INST [`P` |-> `\_. T`] supply_iter_frame_sim_rf_observation_under_requests) >>
-  simp[frame_sim_rf_observation_def]
-QED
-
 
 Theorem supply_iter_frame_sim_rf:
   !n s fn fn' s' rels.
@@ -1964,18 +1945,6 @@ Proof
   `frame_reach C fn' s0 inst' observed` by
     (drule supply_frame_reach_ctx_back >> simp[]) >>
   gvs[frame_sim_rf_observation_def] >> metis_tac[]
-QED
-
-Theorem cfg_norm_function_supply_frame_sim_rf_observation:
-  ctx_bisim C C' /\
-  wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
-  frame_sim_rf_observation in_static_abort_prefix L C C' fn fn'
-Proof
-  mp_tac (Q.INST [`P` |-> `\_. T`] cfg_norm_function_supply_frame_sim_rf_observation_under_requests) >>
-  simp[frame_sim_rf_observation_def]
 QED
 
 
