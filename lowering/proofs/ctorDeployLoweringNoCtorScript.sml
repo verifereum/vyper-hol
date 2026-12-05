@@ -2,6 +2,9 @@
    ADMITTED until proved. *)
 Theory ctorDeployLoweringNoCtor
 Ancestors
+  venomCompilerWf[qualified,ignore_grammar]
+  venomPassDispatcher[qualified,ignore_grammar]
+  venomPassSchedule[qualified,ignore_grammar]
   fnPlanPlaceRevertPostamble
   immSectionDead vfmProg
   structFieldsProps accountsRelProps ctorDeployLoweringDefs ctorDeployImmBudget o1PassContract gasSummary
@@ -114,96 +117,21 @@ Proof
   drule no_ctor_lowering_data >> simp[]
 QED
 
-Theorem no_ctor_resolved_data[local]:
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  (apply_resolved_unit_label_map lm unit).cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
+Theorem no_ctor_singleton_schedule:
+  unit.cu_context.ctx_functions = [fn] /\ fn.fn_name = name /\
+  run_configured_fn_passes runner rpolicy passes name unit s = SOME (unit',s') ==>
+  ?fn' labels rels mapped.
+    run_configured_fn_pass_fold runner rpolicy passes unit s fn [] [] =
+      SOME (fn',labels,rels,s') /\
+    apply_unit_label_map labels
+      (unit with cu_context := unit.cu_context with ctx_functions := [fn']) =
+      SOME mapped /\
+    unit' = apply_unit_data_relabels rels mapped
 Proof
-  simp[apply_resolved_unit_label_map_def]
-QED
-
-Theorem no_ctor_label_map_data[local]:
-  apply_unit_label_map lm unit = SOME unit' /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  simp[apply_unit_label_map_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[] >> irule no_ctor_resolved_data >> simp[]
-QED
-
-Theorem no_ctor_configured_data[local]:
-  run_configured_fn_passes runner rpolicy passes name unit supply =
-    SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  simp[run_configured_fn_passes_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[] >> drule no_ctor_label_map_data >> simp[]
-QED
-
-Theorem no_ctor_named_data[local]:
-  !names unit supply unit' supply'.
-  run_named_fn_schedules runner rpolicy passes names unit supply =
-    SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  Induct >> simp[run_named_fn_schedules_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule no_ctor_configured_data >> disch_then drule >> strip_tac >>
-  first_x_assum irule >> metis_tac[]
-QED
-
-Theorem no_ctor_mapped_data[local]:
-  run_mapped_functions rpolicy pass unit supply = SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  simp[run_mapped_functions_def] >> metis_tac[no_ctor_named_data]
-QED
-
-Theorem no_ctor_callee_data[local]:
-  run_callee_first rpolicy passes names unit supply = SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  simp[run_callee_first_def] >> metis_tac[no_ctor_named_data]
-QED
-
-Theorem no_ctor_stage_data[local]:
-  run_pipeline_stage rpolicy stage unit supply = SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  Cases_on `stage` >> simp[run_pipeline_stage_def] >>
-  metis_tac[no_ctor_mapped_data]
-QED
-
-Theorem no_ctor_stages_data[local]:
-  !stages unit supply unit' supply'.
-  run_pipeline_stages rpolicy stages unit supply = SOME (unit',supply') /\
-  unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>] ==>
-  unit'.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]
-Proof
-  Induct >> simp[run_pipeline_stages_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule no_ctor_stage_data >> disch_then drule >> strip_tac >>
-  first_x_assum irule >> metis_tac[]
+  strip_tac >>
+  drule o1FnScheduleDecompHelpersTheory.run_configured_fn_passes_success >>
+  simp[lookup_unique_function_def, replace_unique_function_def, AllCaseEqs()] >>
+  metis_tac[]
 QED
 
 Theorem no_ctor_pipeline_data:
@@ -213,18 +141,7 @@ Theorem no_ctor_pipeline_data:
   out.po_unit.cu_data_segment =
     [<| ds_label := label; ds_items := [DataBytes bytes] |>]
 Proof
-  simp[run_venom_pipeline_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  `pre_unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]` by
-    metis_tac[no_ctor_stages_data] >>
-  qpat_x_assum `run_callee_first _ _ _ _ _ = _` mp_tac >>
-  qmatch_goalsub_abbrev_tac `run_callee_first _ _ _ walk_unit _` >>
-  `walk_unit.cu_data_segment =
-    [<| ds_label := label; ds_items := [DataBytes bytes] |>]` by
-    (simp[Abbr `walk_unit`] >> Cases_on `spec.ps_prune_unreachable` >>
-     simp[prune_unit_fcg_unreachable_fields]) >>
-  strip_tac >> drule no_ctor_callee_data >> disch_then drule >> strip_tac >>
-  drule_all no_ctor_stages_data >> simp[]
+  strip_tac >> drule o1SymStaticDataTheory.run_venom_pipeline_bytes_only >> simp[]
 QED
 
 Theorem no_ctor_optimized_data:
@@ -485,7 +402,7 @@ QED
 Theorem no_ctor_identity_pass:
   unit.cu_context.ctx_functions = [fn] /\
   execute_configured_fn_pass rpolicy pass unit s fn =
-    SOME <| fpo_function := fn; fpo_label_map := []; fpo_supply := s |> /\
+    SOME <| fpo_function := fn; fpo_label_map := []; fpo_data_relabels := []; fpo_supply := s |> /\
   run_configured_fn_passes execute_configured_fn_pass rpolicy [pass]
     fn.fn_name unit s = SOME (unit',s') ==>
   unit' = unit /\ s' = s
@@ -499,13 +416,21 @@ Proof
       run_configured_fn_pass_fold_def, replace_unique_function_def,
       no_ctor_empty_label_map, AllCaseEqs(),
       venomCompilerTypesTheory.compilation_unit_component_equality,
-      venomInstTheory.venom_context_component_equality]
+      venomInstTheory.venom_context_component_equality] >>
+  bossLib.gvs[venomCompilerWfTheory.unit_global_inst_ids_distinct_def,
+              unitLabelMapTheory.apply_unit_data_relabels_def,
+              venomPassDispatcherTheory.fn_pass_effects_hold_def,
+              venomPassDispatcherTheory.introduces_no_invoke_edges_def,
+              venomFnScheduleRunnerTheory.ir_supply_extends_def,
+              venomFnScheduleRunnerTheory.unit_invoke_targets_def,
+              venomFnScheduleRunnerTheory.unit_with_current_fn_def,
+              venomPassScheduleTheory.fn_pass_tag_def]
 QED
 
 Theorem no_ctor_identity_mapped:
   unit.cu_context.ctx_functions = [fn] /\
   execute_configured_fn_pass rpolicy pass unit s fn =
-    SOME <| fpo_function := fn; fpo_label_map := []; fpo_supply := s |> /\
+    SOME <| fpo_function := fn; fpo_label_map := []; fpo_data_relabels := []; fpo_supply := s |> /\
   run_mapped_functions rpolicy pass unit s = SOME (unit',s') ==>
   unit' = unit /\ s' = s
 Proof
@@ -530,10 +455,12 @@ Theorem no_ctor_prewalk:
 Proof
   strip_tac >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_SimplifyCFG) unit s fn =
-    SOME <| fpo_function := fn; fpo_label_map := []; fpo_supply := s |>` by
+    SOME <| fpo_function := fn; fpo_label_map := [];
+            fpo_data_relabels := []; fpo_supply := s |>` by
     simp[no_ctor_simplify_cfg] >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_DretDesugar) unit s fn =
-    SOME <| fpo_function := fn; fpo_label_map := []; fpo_supply := s |>` by
+    SOME <| fpo_function := fn; fpo_label_map := [];
+            fpo_data_relabels := []; fpo_supply := s |>` by
     simp[no_ctor_dret_desugar] >>
   gvs[run_pipeline_stages_def, run_pipeline_stage_def, AllCaseEqs(),
       Excl "execute_configured_fn_pass_simplify_cfg",
@@ -573,10 +500,11 @@ Theorem no_ctor_fold_step:
   unit_with_current_fn unit fn = SOME observed /\
   execute_configured_fn_pass rpolicy pass observed s fn = SOME out /\
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-    (pass::passes) unit s fn labels = SOME result ==>
+    (pass::passes) unit s fn labels rels = SOME result ==>
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
     passes unit out.fpo_supply out.fpo_function
-    (labels ++ out.fpo_label_map) = SOME result
+    (labels ++ out.fpo_label_map)
+    (rels ++ out.fpo_data_relabels) = SOME result
 Proof
   simp[Once run_configured_fn_pass_fold_def] >> strip_tac >>
   gvs[AllCaseEqs()]
@@ -588,6 +516,43 @@ Theorem no_ctor_observed_function:
     (unit with cu_context := unit.cu_context with ctx_functions := [replacement])
 Proof
   simp[unit_with_current_fn_def, replace_unique_function_def]
+QED
+
+Theorem no_ctor_fold_append:
+  !passes rest s fn labels rels.
+  run_configured_fn_pass_fold runner rpolicy (passes ++ rest) unit s fn labels rels =
+  case run_configured_fn_pass_fold runner rpolicy passes unit s fn labels rels of
+    NONE => NONE
+  | SOME (fn1, labels1, rels1, s1) =>
+      run_configured_fn_pass_fold runner rpolicy rest unit s1 fn1 labels1 rels1
+Proof
+  Induct_on `passes` >- simp[run_configured_fn_pass_fold_def] >>
+  simp[run_configured_fn_pass_fold_def] >> rpt gen_tac >>
+  rpt (CASE_TAC ORELSE IF_CASES_TAC) >> gvs[]
+QED
+
+Theorem no_ctor_o1_split:
+  run_configured_fn_pass_fold runner rpolicy o1_fn_passes unit s raw [] [] =
+    SOME result ==>
+  ?early labels rels s1.
+    run_configured_fn_pass_fold runner rpolicy
+      [CFP_Simple VP_MakeSSA; CFP_Simple VP_LowerDload;
+       CFP_Simple VP_ConcretizeMemLoc; CFP_Simple VP_FmpLowering]
+      unit s raw [] [] = SOME (early,labels,rels,s1) /\
+    run_configured_fn_pass_fold runner rpolicy
+      [CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
+       CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
+       CFP_Simple VP_CFGNormalization]
+      unit s1 early labels rels = SOME result
+Proof
+  `o1_fn_passes =
+     [CFP_Simple VP_MakeSSA; CFP_Simple VP_LowerDload;
+      CFP_Simple VP_ConcretizeMemLoc; CFP_Simple VP_FmpLowering] ++
+     [CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
+      CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
+      CFP_Simple VP_CFGNormalization]` by simp[venomPassScheduleTheory.o1_fn_passes_def] >>
+  pure_once_asm_rewrite_tac[] >> pure_once_rewrite_tac[no_ctor_fold_append] >>
+  simp[AllCaseEqs()] >> metis_tac[]
 QED
 
 Theorem no_ctor_early_fold:
@@ -608,14 +573,14 @@ Theorem no_ctor_early_fold:
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
     [CFP_Simple VP_MakeSSA; CFP_Simple VP_LowerDload;
      CFP_Simple VP_ConcretizeMemLoc; CFP_Simple VP_FmpLowering]
-    unit s raw [] = SOME (fn',labels,s') ==>
+    unit s raw [] [] = SOME (fn',labels,rels,s') ==>
   fn' = fixed with fn_fmp_signature := SOME
     <| fms_has_fmp_param := F; fms_publishes := F |> /\
-  labels = [] /\
+  labels = [] /\ rels = [] /\
   s' = (if MEM "code_end" s.irs_used_labels then s
         else s with irs_used_labels := "code_end"::s.irs_used_labels)
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `unit.cu_context.ctx_functions = [raw]` by
     simp[venomInstTheory.mk_venom_context_def] >>
   `unit_with_current_fn unit raw = SOME unit` by
@@ -623,41 +588,42 @@ Proof
          venomCompilerTypesTheory.compilation_unit_component_equality,
          venomInstTheory.venom_context_component_equality] >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_MakeSSA) unit s raw =
-    SOME <| fpo_function := raw; fpo_label_map := []; fpo_supply := s |>` by
-    simp[no_ctor_make_ssa] >>
+    SOME <| fpo_function := raw; fpo_label_map := [];
+            fpo_data_relabels := []; fpo_supply := s |>` by simp[no_ctor_make_ssa] >>
   drule_all no_ctor_fold_step >> simp[NoAsms] >> disch_tac >>
-  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_MakeSSA::_) _ _ _ _ = _` kall_tac >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_MakeSSA::_) _ _ _ _ _ = _` kall_tac >>
   qabbrev_tac `s1 = if MEM "code_end" s.irs_used_labels then s
     else s with irs_used_labels := "code_end"::s.irs_used_labels` >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_LowerDload) unit s raw =
-    SOME <| fpo_function := raw; fpo_label_map := []; fpo_supply := s1 |>` by
+    SOME <| fpo_function := raw; fpo_label_map := [];
+            fpo_data_relabels := []; fpo_supply := s1 |>` by
     simp[no_ctor_lower_dload, Abbr `s1`] >>
   drule_all no_ctor_fold_step >> simp[NoAsms] >> disch_tac >>
-  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_LowerDload::_) _ _ _ _ = _` kall_tac >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_LowerDload::_) _ _ _ _ _ = _` kall_tac >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_ConcretizeMemLoc) unit s1 raw =
-    SOME <| fpo_function := fixed; fpo_label_map := []; fpo_supply := s1 |>` by
-    (Cases_on `m = 0` >>
-     simp[no_ctor_concretize_zero, no_ctor_concretize_reserved,
-          venomInstTheory.mk_venom_context_def]) >>
+    SOME <| fpo_function := fixed; fpo_label_map := [];
+            fpo_data_relabels := []; fpo_supply := s1 |>` by
+    (Cases_on `m = 0` >- simp[no_ctor_concretize_zero] >>
+     `0 < m /\ 0 < w2n n /\ m + w2n n < dimword(:256)` by decide_tac >>
+     simp[no_ctor_concretize_reserved]) >>
   drule_all no_ctor_fold_step >> simp[NoAsms] >> disch_tac >>
-  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_ConcretizeMemLoc::_) _ _ _ _ = _` kall_tac >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_ConcretizeMemLoc::_) _ _ _ _ _ = _` kall_tac >>
   qabbrev_tac `observed = unit with cu_context :=
     unit.cu_context with ctx_functions := [fixed]` >>
   `unit_with_current_fn unit fixed = SOME observed` by
-    (simp[unit_with_current_fn_def, replace_unique_function_def,
-          venomInstTheory.mk_raw_function_def, Abbr `observed`]) >>
+    (simp[NoAsms, Abbr `observed`] >> irule no_ctor_observed_function >>
+     qexists `raw` >> simp[venomInstTheory.mk_raw_function_def]) >>
   `observed.cu_context = (mk_venom_context [fixed] (SOME "__deploy")) with
      ctx_global_reserved := (if m = 0 then [] else [(0,m)])` by
     simp[Abbr `observed`, venomInstTheory.mk_venom_context_def] >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_FmpLowering) observed s1 fixed =
     SOME <| fpo_function := fixed with fn_fmp_signature := SOME
       <| fms_has_fmp_param := F; fms_publishes := F |>;
-      fpo_label_map := []; fpo_supply := s1 |>` by
+      fpo_label_map := []; fpo_data_relabels := []; fpo_supply := s1 |>` by
     (drule no_ctor_fmp_lower >>
-     disch_then (qspecl_then [`s1`, `if m = 0 then [] else [(0,m)]`] mp_tac) >>
-     simp[Excl "execute_configured_fn_pass_make_ssa"]) >>
+     disch_then (qspecl_then [`s1`, `if m = 0 then [] else [(0,m)]`] mp_tac) >> simp[]) >>
   drule_all no_ctor_fold_step >>
-  simp[NoAsms, run_configured_fn_pass_fold_def] >> strip_tac >> simp[]
+  simp[NoAsms, run_configured_fn_pass_fold_def, Abbr `s1`]
 QED
 
 Theorem no_ctor_late_make_ssa:
@@ -782,7 +748,7 @@ Theorem no_ctor_late_cfg_norm:
     <| fn_eom := SOME e; fn_mems_used := mems;
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
-  cfgNormDefs$cfg_norm_function_supply s fn = (fn,s)
+  cfgNormDefs$cfg_norm_function_supply s fn = SOME (fn,[],s)
 Proof
   strip_tac >> gvs[] >> EVAL_TAC
 QED
@@ -1546,21 +1512,6 @@ Proof
   rpt strip_tac >> gvs[run_named_fn_schedules_def, AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem no_ctor_singleton_schedule:
-  unit.cu_context.ctx_functions = [fn] /\ fn.fn_name = name /\
-  run_configured_fn_passes runner rpolicy passes name unit s = SOME (unit',s') ==>
-  ?fn' labels.
-    run_configured_fn_pass_fold runner rpolicy passes unit s fn [] =
-      SOME (fn',labels,s') /\
-    apply_unit_label_map labels
-      (unit with cu_context := unit.cu_context with ctx_functions := [fn']) =
-      SOME unit'
-Proof
-  simp[run_configured_fn_passes_def, lookup_unique_function_def,
-       replace_unique_function_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >> metis_tac[]
-QED
-
 Theorem no_ctor_actual_schedule:
   deploy_phases policy tops (deploy_bc, runtime_bc)
     (rpolicy, dunit, dout, prog, cplan) /\
@@ -1572,12 +1523,13 @@ Theorem no_ctor_actual_schedule:
                           Lit (n2w (LENGTH runtime_bc + imm_len tops))] [];
        mk_inst 2 RETURN [Var "%0";
                          Lit (n2w (LENGTH runtime_bc + imm_len tops))] []] |>] ==>
-  ?fn' labels s'.
+  ?fn' labels rels s' mapped.
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy o1_fn_passes
-      dunit (init_ir_supply dunit) raw [] = SOME (fn',labels,s') /\
+      dunit (init_ir_supply dunit) raw [] [] = SOME (fn',labels,rels,s') /\
     apply_unit_label_map labels
       (dunit with cu_context := dunit.cu_context with ctx_functions := [fn']) =
-      SOME dout.po_unit
+      SOME mapped /\
+    dout.po_unit = apply_unit_data_relabels rels mapped
 Proof
   strip_tac >>
   drule_all no_ctor_deploy_context_shape >> disch_tac >>
@@ -1610,21 +1562,6 @@ Proof
     gvs[deploy_phases_def, o1PipelineCorrectTheory.o1_pipeline_def] >>
   drule_all no_ctor_pipeline_singleton_walk >> strip_tac >>
   drule_all no_ctor_singleton_schedule >> metis_tac[]
-QED
-
-Theorem no_ctor_fold_append:
-  !passes rest s fn labels.
-  run_configured_fn_pass_fold runner rpolicy (passes ++ rest) unit s fn labels =
-  case run_configured_fn_pass_fold runner rpolicy passes unit s fn labels of
-    NONE => NONE
-  | SOME (fn1, labels1, s1) =>
-      run_configured_fn_pass_fold runner rpolicy rest unit s1 fn1 labels1
-Proof
-  Induct_on `passes` >>
-  simp[Once run_configured_fn_pass_fold_def] >>
-  rpt gen_tac >>
-  simp[Once run_configured_fn_pass_fold_def] >>
-  rpt CASE_TAC >> simp[]
 QED
 
 Theorem no_ctor_initial_supply:
@@ -1702,83 +1639,60 @@ QED
 Theorem no_ctor_fold_context_free_step:
   (!observed. execute_configured_fn_pass rpolicy pass observed s fn = SOME out) /\
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-    (pass::passes) unit s fn labels = SOME result ==>
+    (pass::passes) unit s fn labels rels = SOME result ==>
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
     passes unit out.fpo_supply out.fpo_function
-    (labels ++ out.fpo_label_map) = SOME result
+    (labels ++ out.fpo_label_map)
+    (rels ++ out.fpo_data_relabels) = SOME result
 Proof
-  simp[Once run_configured_fn_pass_fold_def] >>
-  strip_tac >> gvs[AllCaseEqs()]
+  strip_tac >>
+  Cases_on `unit_with_current_fn unit fn`
+  >- fs[Once run_configured_fn_pass_fold_def] >>
+  metis_tac[no_ctor_fold_step]
 QED
 
-Theorem no_ctor_late_fold:
+Theorem no_ctor_late_fold_with_relabels[local]:
   makeSsaDefs$make_ssa_current_fn s fn = (fn,s) /\
   simplifyCfgDefs$simplify_cfg_fn_with_labels fn = (fn,[]) /\
   singleUseExpansionDefs$sue_expand_function_supply s fn = (expanded,t) /\
   dftDefs$dft_fn expanded = ordered /\
-  cfgNormDefs$cfg_norm_function_supply t ordered = (ordered,t) /\
+  cfgNormDefs$cfg_norm_function_supply t ordered = SOME (ordered,relabels,t) /\
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
     [CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
      CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
-     CFP_Simple VP_CFGNormalization] unit s fn [] = SOME (last,labels,final) ==>
-  last = ordered /\ labels = [] /\ final = t
+     CFP_Simple VP_CFGNormalization] unit s fn [] [] = SOME (last,labels,rels,final) ==>
+  last = ordered /\ labels = [] /\ rels = relabels /\ final = t
 Proof
   strip_tac >>
   `!observed. execute_configured_fn_pass rpolicy (CFP_Simple VP_MakeSSA)
      observed s fn = SOME <| fpo_function := fn; fpo_label_map := [];
-                            fpo_supply := s |>` by simp[] >>
+                            fpo_data_relabels := []; fpo_supply := s |>` by simp[] >>
   drule_all no_ctor_fold_context_free_step >> simp[NoAsms] >> disch_tac >>
-  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_MakeSSA::_) _ _ _ _ = _` kall_tac >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_MakeSSA::_) _ _ _ _ _ = _` kall_tac >>
   `!observed. execute_configured_fn_pass rpolicy (CFP_Simple VP_SimplifyCFG)
      observed s fn = SOME <| fpo_function := fn; fpo_label_map := [];
-                            fpo_supply := s |>` by simp[] >>
+                            fpo_data_relabels := []; fpo_supply := s |>` by simp[] >>
   drule_all no_ctor_fold_context_free_step >> simp[NoAsms] >> disch_tac >>
-  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_SimplifyCFG::_) _ _ _ _ = _` kall_tac >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_SimplifyCFG::_) _ _ _ _ _ = _` kall_tac >>
   `!observed. execute_configured_fn_pass rpolicy (CFP_Simple VP_SingleUseExpansion)
      observed s fn = SOME <| fpo_function := expanded; fpo_label_map := [];
-                            fpo_supply := t |>` by simp[] >>
+                            fpo_data_relabels := []; fpo_supply := t |>` by simp[] >>
   drule_all no_ctor_fold_context_free_step >> simp[NoAsms] >> disch_tac >>
-  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_SingleUseExpansion::_) _ _ _ _ = _` kall_tac >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_SingleUseExpansion::_) _ _ _ _ _ = _` kall_tac >>
   `!observed. execute_configured_fn_pass rpolicy (CFP_Simple VP_DFT)
      observed t expanded = SOME <| fpo_function := ordered; fpo_label_map := [];
-                                  fpo_supply := t |>` by
+                                  fpo_data_relabels := []; fpo_supply := t |>` by
     simp[venomPassDispatcherTheory.execute_configured_fn_pass_def] >>
   drule_all no_ctor_fold_context_free_step >> simp[NoAsms] >> disch_tac >>
-  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_DFT::_) _ _ _ _ = _` kall_tac >>
+  qpat_x_assum `run_configured_fn_pass_fold _ _ (CFP_Simple VP_DFT::_) _ _ _ _ _ = _` kall_tac >>
   `!observed. execute_configured_fn_pass rpolicy (CFP_Simple VP_CFGNormalization)
      observed t ordered = SOME <| fpo_function := ordered; fpo_label_map := [];
-                                 fpo_supply := t |>` by
-    simp[venomPassDispatcherTheory.execute_configured_fn_pass_def] >>
+                                 fpo_data_relabels := relabels; fpo_supply := t |>` by simp[] >>
   drule_all no_ctor_fold_context_free_step >>
   simp[NoAsms, run_configured_fn_pass_fold_def] >> metis_tac[]
 QED
 
-Theorem no_ctor_o1_split:
-  run_configured_fn_pass_fold runner rpolicy o1_fn_passes unit s raw [] =
-    SOME result ==>
-  ?early labels s1.
-    run_configured_fn_pass_fold runner rpolicy
-      [CFP_Simple VP_MakeSSA; CFP_Simple VP_LowerDload;
-       CFP_Simple VP_ConcretizeMemLoc; CFP_Simple VP_FmpLowering]
-      unit s raw [] = SOME (early,labels,s1) /\
-    run_configured_fn_pass_fold runner rpolicy
-      [CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
-       CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
-       CFP_Simple VP_CFGNormalization]
-      unit s1 early labels = SOME result
-Proof
-  qspec_then `[CFP_Simple VP_MakeSSA; CFP_Simple VP_LowerDload;
-       CFP_Simple VP_ConcretizeMemLoc; CFP_Simple VP_FmpLowering]`
-    mp_tac no_ctor_fold_append >>
-  disch_then (qspec_then `[CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
-       CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
-       CFP_Simple VP_CFGNormalization]` mp_tac) >>
-  disch_then (qspecl_then [`s`, `raw`, `[]`] mp_tac) >>
-  simp[venomPassScheduleTheory.o1_fn_passes_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >> metis_tac[]
-QED
-
-Theorem no_ctor_fixed_late_result:
+Theorem no_ctor_fixed_late_result_with_relabels[local]:
   fn = (mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 0 ASSIGN [Lit p] ["%0"];
@@ -1805,8 +1719,8 @@ Theorem no_ctor_fixed_late_result:
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
     [CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
      CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
-     CFP_Simple VP_CFGNormalization] unit s fn [] = SOME (last,labels,final) ==>
-  last = ordered /\ labels = []
+     CFP_Simple VP_CFGNormalization] unit s fn [] [] = SOME (last,labels,rels,final) ==>
+  last = ordered /\ labels = [] /\ rels = []
 Proof
   strip_tac >>
   drule_all no_ctor_late_sue_concrete >> strip_tac >>
@@ -1817,9 +1731,9 @@ Proof
     (irule EQ_TRANS >> irule_at Any no_ctor_late_dft >>
      simp[Abbr `expanded`, venomInstTheory.mk_raw_function_def] >>
      metis_tac[]) >>
-  `cfg_norm_function_supply t ordered = (ordered,t)` by
+  `cfg_norm_function_supply t ordered = SOME (ordered,[],t)` by
     metis_tac[no_ctor_late_cfg_norm] >>
-  drule_all no_ctor_late_fold >> simp[]
+  drule_all no_ctor_late_fold_with_relabels >> simp[]
 QED
 
 Theorem no_ctor_optimized_context_shape:
@@ -1854,15 +1768,18 @@ Proof
   `dunit.cu_context = install_immutable_reservation m
      (mk_venom_context [raw] (SOME "__deploy"))` by
     simp[Abbr `raw`, Abbr `n`, Abbr `m`] >>
-  `?last labels final.
+  `?last labels rels final mapped.
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy o1_fn_passes
-      dunit (init_ir_supply dunit) raw [] = SOME (last,labels,final) /\
+      dunit (init_ir_supply dunit) raw [] [] = SOME (last,labels,rels,final) /\
     apply_unit_label_map labels
       (dunit with cu_context := dunit.cu_context with ctx_functions := [last]) =
-      SOME dout.po_unit` by
+      SOME mapped /\
+    dout.po_unit = apply_unit_data_relabels rels mapped` by
     (irule no_ctor_actual_schedule >> simp[Abbr `raw`, Abbr `n`, Abbr `m`] >>
      metis_tac[]) >>
-  drule_all no_ctor_o1_split >> strip_tac >>
+  drule no_ctor_o1_split >>
+  disch_then (qx_choosel_then [`early`, `early_labels`, `early_rels`, `s1`]
+    strip_assume_tac) >>
   qabbrev_tac `fixed = (mk_raw_function "__deploy"
     [<| bb_label := "__deploy"; bb_instructions :=
       [mk_inst 0 ASSIGN [Lit (n2w m)] ["%0"];
@@ -1878,7 +1795,7 @@ Proof
      decide_tac) >>
   `early = fixed with fn_fmp_signature := SOME
       <| fms_has_fmp_param := F; fms_publishes := F |> /\
-   labels' = [] /\
+   early_labels = [] /\ early_rels = [] /\
    s1 = (if MEM "code_end" (init_ir_supply dunit).irs_used_labels then
       init_ir_supply dunit else (init_ir_supply dunit) with irs_used_labels :=
       "code_end" :: (init_ir_supply dunit).irs_used_labels)` by
@@ -1903,7 +1820,8 @@ Proof
   `s1.irs_next_inst = 3 /\ s1.irs_next_var = 0 /\
    s1.irs_used_vars = ["%0"; "%0"; "%0"]` by
     (Cases_on `MEM "code_end" (init_ir_supply dunit).irs_used_labels` >> simp[]) >>
-  qpat_x_assum `labels' = []` SUBST_ALL_TAC >>
+  qpat_x_assum `early_labels = []` SUBST_ALL_TAC >>
+  qpat_x_assum `early_rels = []` SUBST_ALL_TAC >>
   qabbrev_tac `ordered = (mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 3 ASSIGN [Lit n] ["formal_var_0"];
@@ -1917,16 +1835,16 @@ Proof
     <| fn_eom := SOME (m + w2n n); fn_mems_used := [(Allocation 0,m,w2n n)];
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |>` >>
-  `last = ordered /\ labels = []` by
-    (irule no_ctor_fixed_late_result >>
-     goal_assum (drule_at (Pat `run_configured_fn_pass_fold _ _ _ _ _ _ _ = _`)) >>
+  `last = ordered /\ labels = [] /\ rels = []` by
+    (irule no_ctor_fixed_late_result_with_relabels >>
+     goal_assum (drule_at (Pat `run_configured_fn_pass_fold _ _
+       (_::CFP_Simple VP_SimplifyCFG::_) _ _ _ [] [] = _`)) >>
      qexistsl_tac [`m + w2n n`, `[(Allocation 0,m,w2n n)]`, `n`, `n2w m`] >>
      simp[Abbr `ordered`, Abbr `fixed`]) >>
   qpat_x_assum `apply_unit_label_map _ _ = _` mp_tac >>
-  simp[no_ctor_empty_label_map] >> disch_tac >>
+  simp[no_ctor_empty_label_map] >> disch_then (SUBST_ALL_TAC o SYM) >>
   qexistsl_tac [`n2w m`, `m + w2n n`, `[(Allocation 0,m,w2n n)]`] >>
-  qpat_x_assum `_ = dout.po_unit` (SUBST_ALL_TAC o SYM) >>
-  simp[Abbr `ordered`]
+  simp[Abbr `ordered`, apply_unit_data_relabels_def]
 QED
 
 Theorem no_ctor_actual_prefix:

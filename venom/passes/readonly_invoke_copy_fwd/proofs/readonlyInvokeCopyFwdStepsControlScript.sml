@@ -110,12 +110,24 @@ Theorem ricf_cert_djmp:
   ricf_control_result D ids stk PG fn sites maps targets G0 tn0 cur curs
     (step_inst_base inst s) (step_inst_base inst t)
 Proof
-  strip_tac >> simp[step_inst_base_opcode_eqs] >>
-  namedCases_on `inst.inst_operands` ["", "a ops"] >>
-  gvs[ricf_control_result_def, MEM] >>
-  Cases_on `eval_operand a t` >> gvs[ricf_control_result_def] >>
-  Cases_on `extract_labels ops` >> gvs[ricf_control_result_def] >>
-  IF_CASES_TAC >> simp[ricf_control_result_def] >> metis_tac[ricf_cert_jump_to]
+  strip_tac >>
+  `s.vs_labels = t.vs_labels` by
+    (drule ricf_cert_core_live >> simp[ricf_live_boundary_core_def] >>
+     strip_tac >> drule ricf_frame_agree_normalized >>
+     disch_then (mp_tac o MATCH_MP taint_agree_labels) >> simp[]) >>
+  simp[step_inst_base_opcode_eqs] >>
+  namedCases_on `inst.inst_operands` ["", "a ops"]
+  >- simp[ricf_control_result_def] >>
+  gvs[MEM] >>
+  namedCases_on `eval_operand a t` ["", "addr"]
+  >- simp[ricf_control_result_def] >>
+  namedCases_on `extract_labels ops` ["", "labels"]
+  >- simp[ricf_control_result_def] >>
+  namedCases_on `resolve_label_addr t.vs_labels addr` ["", "lbl"]
+  >- simp[ricf_control_result_def] >>
+  Cases_on `MEM lbl labels`
+  >- (simp[] >> metis_tac[ricf_cert_control_jump]) >>
+  simp[ricf_control_result_def]
 QED
 
 Theorem ricf_cert_jnz:

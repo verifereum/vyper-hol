@@ -1,6 +1,6 @@
 Theory concretizePtrImportOrigins
 Ancestors
-  concretizePtrMetadataTransport staticLayoutAllocatorProofs
+  concretizeAnalysisMetadataSchedule staticLayoutAllocatorProofs
   concretizeMemLocDefs o1ScheduleDecomp o1PassContract venomPassDispatcher
   venomFnScheduleRunner venomWf venomInst fcgDefs fcgBridge list finite_map
   mem2varProofs fmpAnalysisProps
@@ -122,7 +122,9 @@ Proof
   `?g'. lookup_function name C'.ctx_functions = SOME g'` by
     (Cases_on `lookup_function name C'.ctx_functions` >> simp[] >>
      metis_tac[lookup_function_not_mem, ctx_fn_names_def]) >>
-  drule_all ptr_o1_walk_callee_mems >> strip_tac >>
+  qpat_assum `o1_walk_view rpolicy 2 C' fn observed`
+    (assume_tac o SIMP_RULE (srw_ss ()) [o1PassContractTheory.o1_walk_view_def]) >>
+  drule_all concretize_walk_view_mems_used >> strip_tac >>
   gvs[] >> goal_assum drule >> simp[]
 QED
 

@@ -37,14 +37,16 @@ QED
 
 Theorem branch_step_transport[local]:
   MEM i.inst_opcode [JMP; JNZ; DJMP] /\
+  s.vs_labels = t.vs_labels /\
   (!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t) /\
   step_inst fuel Ct i t = OK t1 ==>
   ?lbl. t1 = jump_to lbl t /\ step_inst fuel Cs i s = OK (jump_to lbl s)
 Proof
-  strip_tac >> gvs[MEM] >>
-  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  strip_tac >> gvs[] >> metis_tac[MEM]
+  strip_tac >>
+  `i.inst_opcode <> INVOKE` by gvs[MEM] >>
+  fs[step_inst_non_invoke] >>
+  irule passSharedTransferTheory.step_inst_base_jump_ok_transfer >>
+  simp[MEM] >> metis_tac[]
 QED
 
 Theorem dload_boundary_core_branch_tracked:

@@ -39,7 +39,7 @@ Theorem vyper_deploy_then_call_mods:
     ?gs am rqs.
       load_contract (SOME (MAP SND (call_trace s0))) gs
         (deploy_world lay s0) (deploy_txn args s0) mods exps = INL (am, rqs) /\
-      deployed_mods H mods exps runtime_bc (source_world am accs1) a /\
+      deployed_mods H mods exps runtime_bc (source_world am accs1) a a /\
       !accs2 dom' chainId' ph' blk' ctx acc s p.
         history H mods exps am a accs1 accs2 /\
         ctx.to = SOME a /\
@@ -78,7 +78,7 @@ Proof
     (drule run_transaction_total_balance >> strip_tac >> decide_tac) >>
   `source_world (next_source_machine am' after) accs1 = source_world am' accs1` by
     simp[source_world_def, e2eDefsTheory.next_source_machine_def] >>
-  `deployed_mods H mods exps runtime_bc (source_world am' accs1) a` by
+  `deployed_mods H mods exps runtime_bc (source_world am' accs1) a a` by
     (qpat_assum `source_world (next_source_machine _ _) _ = _`
        (fn eq => PURE_ONCE_REWRITE_TAC [GSYM eq]) >>
      irule deployed_mods_source_world >>
@@ -114,7 +114,7 @@ Theorem vyper_deploy_then_call:
       load_contract (SOME (MAP SND (call_trace s0))) gs
         (deploy_world lay s0) (deploy_txn args s0) [(NONE, tops)] [] =
         INL (am, rqs) /\
-      deployed H tops runtime_bc (source_world am accs1) a /\
+      deployed H tops runtime_bc (source_world am accs1) a a /\
       !accs2 dom' chainId' ph' blk' ctx acc s p.
         history H [(NONE, tops)] [] am a accs1 accs2 /\
         ctx.to = SOME a /\

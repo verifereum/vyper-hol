@@ -34,9 +34,10 @@ Theorem dse_jump_local_step:
        s1.vs_allocas = s.vs_allocas /\ t1.vs_allocas = t.vs_allocas
 Proof
   strip_tac >>
+  `dse_safety_agrees s t` by fs[dse_local_agrees_def] >>
   `!op. eval_operand op s = eval_operand op t` by
-    (fs[dse_local_agrees_def] >>
-     metis_tac[dse_safety_agrees_eval_operand]) >>
+    metis_tac[dse_safety_agrees_eval_operand] >>
+  `s.vs_labels = t.vs_labels` by fs[dse_safety_agrees_def] >>
   fs[] >>
   gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
   simp[dse_local_agrees_jump_to, jump_to_def]
@@ -57,7 +58,10 @@ Proof
       Cases_on `third` >> simp[] >> Cases_on `tailops` >> simp[] >>
       Cases_on `eval_operand operand s` >> simp[] >> IF_CASES_TAC >> simp[]) >>
   Cases_on `eval_operand operand s` >> simp[] >>
-  Cases_on `extract_labels operands` >> simp[] >> IF_CASES_TAC >> simp[]
+  Cases_on `extract_labels operands` >> simp[] >>
+  rename1 `eval_operand operand s = SOME addr` >>
+  Cases_on `resolve_label_addr s.vs_labels addr` >> simp[] >>
+  IF_CASES_TAC >> simp[]
 QED
 
 Theorem dse_jump_step_successor:
@@ -72,10 +76,10 @@ Proof
   >- (IF_CASES_TAC >> simp[])
   >- (IF_CASES_TAC >> simp[]) >>
   drule venomExecProofsTheory.extract_labels_all_labels >> strip_tac >>
-  drule_all extract_labels_eq_map >> strip_tac >>
-  `MEM (EL (w2n idx) labels) labels` by simp[EL_MEM] >>
-  gvs[MEM_MAP, MEM_FILTER, EVERY_MEM] >>
-  IF_CASES_TAC >> simp[MEM_FILTER, MEM_MAP] >> metis_tac[]
+  drule_all venomExecProofsTheory.extract_labels_eq_map >> strip_tac >>
+  `FILTER IS_SOME (MAP get_label label_ops) = MAP get_label label_ops` by
+    simp[FILTER_EQ_ID, EVERY_MAP] >>
+  Cases_on `IS_SOME (get_label selector_op)` >> simp[MAP_MAP_o]
 QED
 
 Theorem dse_jump_final_position:

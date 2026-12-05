@@ -143,9 +143,18 @@ Proof
   strip_tac >> simp[step_inst_base_opcode_eqs] >>
   namedCases_on `inst.inst_operands` ["", "a ops"] >>
   gvs[ricf_effect_result_def, MEM] >>
-  Cases_on `eval_operand a t` >> gvs[ricf_effect_result_def] >>
-  Cases_on `extract_labels ops` >> gvs[ricf_effect_result_def] >>
-  IF_CASES_TAC >> simp[ricf_effect_result_def, ricf_effect_jump_to]
+  namedCases_on `eval_operand a t` ["", "addr"] >>
+  gvs[ricf_effect_result_def] >>
+  namedCases_on `extract_labels ops` ["", "labels"] >>
+  gvs[ricf_effect_result_def] >>
+  `s.vs_labels = t.vs_labels` by
+    (qpat_assum `ricf_effect_agree _ _ _ _ _`
+       (mp_tac o REWRITE_RULE[ricf_effect_agree_def]) >>
+     disch_then (mp_tac o MATCH_MP taint_agree_labels) >> simp[]) >>
+  pop_assum (pure_rewrite_tac o single) >>
+  namedCases_on `resolve_label_addr t.vs_labels addr` ["", "lbl"] >>
+  simp[ricf_effect_result_def] >>
+  Cases_on `MEM lbl labels` >> simp[ricf_effect_result_def, ricf_effect_jump_to]
 QED
 
 Theorem ricf_effect_jnz:

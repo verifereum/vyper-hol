@@ -2,7 +2,7 @@
 Theory venomPipelineData
 Ancestors
   venomPipelineDriver venomPipelineRunner venomFnScheduleRunner unitLabelMap
-  fcgPruning venomCompilerTypes asmIR list finite_map
+  venomFnScheduleRunnerProps fcgPruning venomCompilerTypes asmIR list finite_map
 
 Theorem map_unit_data_section_data_bytes[simp]:
   map_unit_data_section lm
@@ -33,6 +33,16 @@ Proof
   gvs[] >> irule apply_resolved_unit_label_map_data_bytes_section >> simp[]
 QED
 
+Theorem MEM_apply_unit_data_relabels_fixed_section[local]:
+  !relabels unit section.
+    EVERY (\entry. map_unit_data_section [entry] section = section) relabels /\
+    MEM section unit.cu_data_segment ==>
+    MEM section (apply_unit_data_relabels relabels unit).cu_data_segment
+Proof
+  rpt strip_tac >> simp[apply_unit_data_relabels_segment, MEM_MAP] >>
+  qexists `section` >> simp[fold_data_relabels_fixed_section]
+QED
+
 Theorem run_configured_fn_passes_data_bytes_section:
   run_configured_fn_passes runner rpolicy passes name unit supply =
     SOME (unit',supply') /\
@@ -42,7 +52,10 @@ Theorem run_configured_fn_passes_data_bytes_section:
     unit'.cu_data_segment
 Proof
   simp[run_configured_fn_passes_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[] >> drule apply_unit_label_map_data_bytes_section >> simp[]
+  gvs[] >> irule MEM_apply_unit_data_relabels_fixed_section >>
+  simp[EVERY_MEM] >>
+  drule apply_unit_label_map_data_bytes_section >> simp[] >>
+  disch_then irule >> simp[]
 QED
 
 Theorem run_named_fn_schedules_data_bytes_section:

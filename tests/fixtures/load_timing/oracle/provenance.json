@@ -115,6 +115,10 @@
     {
       "path": "bytecode/patches/5420-phi-origins.patch",
       "sha256": "e69553c6dc4e31e469935163482635f4ad591b111dab5fc4a2817bea48965eed"
+    },
+    {
+      "path": "bytecode/patches/5448-cfg-normalization-jump-tables.patch",
+      "sha256": "7d4f9f9f11d61050abffab0aefac58d242f36aa6e4b197060467aa90af91bc75"
     }
   ],
   "dependencies": {

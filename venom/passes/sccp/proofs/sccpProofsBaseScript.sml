@@ -1098,7 +1098,9 @@ val term_succ_jnz_tac =
 val term_succ_djmp_tac =
   fs[sccp_transfer_inst_def, step_inst_base_def, AllCaseEqs()] >>
   gvs[jump_to_def, is_terminator_def] >>
-  DISJ1_TAC >> irule extract_labels_el_in_foldr >> metis_tac[];
+  DISJ1_TAC >>
+  fs[listTheory.MEM_EL] >>
+  metis_tac[extract_labels_el_in_foldr];
 
 Triviality sccp_transfer_term_succ_in_targets[local]:
   !inst fn lat s s'.

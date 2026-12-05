@@ -1,25 +1,11 @@
 (* Handoff of the linked call's storage horizon to the live world. *)
 Theory linkedCallWorldStorage
 Ancestors
-  e2eModsDefs e2eDeployed e2eCorrectness e2eDefs e2eLifecycle
+  e2eComposition e2eModsDefs e2eDeployed e2eCorrectness e2eDefs e2eLifecycle
   vyperStorageFootprint vyperCallFiniteStorageSupport vyperInterpreter
   vyperStorageBackend vyperLookupStorage vyperStorage vyperContext
   guardStorageTransport guardTerminalBackend frameOutcome vfmProg vfmState
   loweringStateRelDefs
-
-Theorem gas_readings_rel_exists:
-  gas_readings_rel readings P ==> ?gs. P gs
-Proof
-  rw[gas_readings_rel_def] >>
-  `!xs : 'a option list. ?gs. LIST_REL (\x w. x = NONE \/ x = SOME w) xs gs` by
-    (Induct >- (qexists_tac `[]` >> simp[]) >>
-     pop_assum strip_assume_tac >> Cases_on `h`
-     >- (qexists_tac `ARB::gs` >> simp[]) >>
-     qexists_tac `x::gs` >> simp[]) >>
-  qpat_x_assum `!xs. ?gs. _` (qspec_then `slots` strip_assume_tac) >>
-  qexists_tac `gs` >>
-  qpat_x_assum `!gobs tail. _` (qspecl_then [`gs`, `[]`] mp_tac) >> simp[]
-QED
 
 Theorem linked_call_at_effects:
   call_result_rel_at_mods gs mods exps am tx es r es' /\

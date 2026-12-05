@@ -2,7 +2,8 @@
 Theory deployRuntimeSuffix
 Ancestors
   venomPipelineData venomPipelineDriver venomPipelineRunner venomFnScheduleRunner
-  unitLabelMap fcgPruning ctorDeployInitcodeAsm codegenEncodingWf
+  venomFnScheduleRunnerProps unitLabelMap fcgPruning ctorDeployInitcodeAsm
+  codegenEncodingWf
   asmWf asmIR symbolResolve
   finite_map list rich_list
 
@@ -28,7 +29,17 @@ Theorem deploy_fn_pass_runtime_suffix[local]:
 Proof
   simp[run_configured_fn_passes_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
-  drule deploy_label_map_runtime_suffix >> simp[]
+  rename1 `(apply_unit_data_relabels relabels mapped).cu_data_segment` >>
+  `?p. mapped.cu_data_segment = p ++
+    [<|ds_label := "runtime_begin"; ds_items := [DataBytes bytes]|>]` by
+    (drule deploy_label_map_runtime_suffix >> simp[] >> metis_tac[]) >>
+  qmatch_goalsub_abbrev_tac `[section]` >>
+  `FOLDL (\ds entry. map_unit_data_section [entry] ds) section relabels =
+   section` by
+    (irule fold_data_relabels_fixed_section >>
+     simp[Abbr `section`, EVERY_MEM, map_unit_data_section_def,
+          map_unit_data_item_def]) >>
+  simp[apply_unit_data_relabels_segment, MAP_APPEND]
 QED
 
 Theorem deploy_named_pass_runtime_suffix[local]:

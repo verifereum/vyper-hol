@@ -24,9 +24,9 @@ Definition cfg_norm_joint_cursors_def:
   MAP FST schedules = C8.ctx_functions /\
   MAP (FST o SND) schedules = C9.ctx_functions /\
   EVERY (\(sf,tf,rs).
-    ?s t meta.
+    ?s t rels meta.
       supply_norm_inv s sf /\ EVERY label_positions_ok (fn_insts sf) /\
-      cfg_norm_function_supply s sf = (tf,t) /\
+      cfg_norm_function_supply s sf = SOME (tf,rels,t) /\
       sf.fn_name = tf.fn_name /\ fn_entry_label sf = fn_entry_label tf /\
       rs <> [] /\ HD rs = (s,sf,meta) /\ LAST rs = (t,tf,NONE) /\
       LENGTH rs <= SUC (2 * LENGTH sf.fn_blocks) /\
@@ -54,14 +54,14 @@ End
 
 Theorem cfg_norm_schedule_list[local]:
   !fs gs.
-  LIST_REL (\sf tf. ?s t.
+  LIST_REL (\sf tf. ?s t rels.
     supply_norm_inv s sf /\ EVERY label_positions_ok (fn_insts sf) /\
-    cfg_norm_function_supply s sf = (tf,t)) fs gs ==>
+    cfg_norm_function_supply s sf = SOME (tf,rels,t)) fs gs ==>
   ?schedules.
     MAP FST schedules = fs /\ MAP (FST o SND) schedules = gs /\
-    EVERY (\(sf,tf,rs). ?s t meta.
+    EVERY (\(sf,tf,rs). ?s t rels meta.
       supply_norm_inv s sf /\ EVERY label_positions_ok (fn_insts sf) /\
-      cfg_norm_function_supply s sf = (tf,t) /\
+      cfg_norm_function_supply s sf = SOME (tf,rels,t) /\
       sf.fn_name = tf.fn_name /\ fn_entry_label sf = fn_entry_label tf /\
       rs <> [] /\ HD rs = (s,sf,meta) /\ LAST rs = (t,tf,NONE) /\
       LENGTH rs <= SUC (2 * LENGTH sf.fn_blocks) /\
@@ -72,7 +72,7 @@ Theorem cfg_norm_schedule_list[local]:
           enters_block sf cs a) schedules
 Proof
   Induct >> Cases_on `gs` >> simp[] >> rpt strip_tac >>
-  rename1 `cfg_norm_function_supply s sf = (tf,t')` >>
+  rename1 `cfg_norm_function_supply s sf = SOME (tf,rels,t')` >>
   first_x_assum drule >> strip_tac >>
   drule_all cfg_norm_function_supply_cursors >> strip_tac >>
   drule cfg_norm_function_supply_identity >> strip_tac >>
@@ -93,16 +93,16 @@ Theorem cfg_norm_joint_cursors_initial:
       ?current. cfg_norm_joint_cursors C8 C9 (schedules,current,[]) q8 q9
 Proof
   rpt strip_tac >> drule cfg_norm_stage_functions >> strip_tac >>
-  `LIST_REL (\sf tf. ?s t.
+  `LIST_REL (\sf tf. ?s t rels.
      supply_norm_inv s sf /\ EVERY label_positions_ok (fn_insts sf) /\
-     cfg_norm_function_supply s sf = (tf,t))
+     cfg_norm_function_supply s sf = SOME (tf,rels,t))
      C8.ctx_functions C9.ctx_functions` by
-    (irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
-     simp[] >> rpt strip_tac >> PairCases_on `x` >> gvs[] >>
-     `MEM x0 C8.ctx_functions` by
-       (drule LIST_REL_LENGTH >> strip_tac >>
-        gvs[MEM_ZIP] >> metis_tac[MEM_EL]) >>
+    (qpat_assum `LIST_REL _ C8.ctx_functions C9.ctx_functions`
+       (mp_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+     simp[LIST_REL_EL_EQN] >> strip_tac >> rpt strip_tac >>
+     `MEM (EL n C8.ctx_functions) C8.ctx_functions` by simp[EL_MEM] >>
      drule_all cfg_norm_stage_fn_ok >> strip_tac >>
+     first_x_assum (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
      simp[supply_norm_inv_def] >> metis_tac[]) >>
   drule cfg_norm_schedule_list >> strip_tac >>
   qexists_tac `schedules` >> rpt strip_tac >>

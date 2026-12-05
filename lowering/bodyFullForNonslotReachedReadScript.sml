@@ -72,11 +72,7 @@ Theorem nonslot_reached_array_read:
             evaluate_subscripts ent.type ent.value path = INL (ArrayV av))
 Proof
   strip_tac >> fs[for_array_expr_endpoint_def] >>
-  `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
-  `eval_expr cx e (es with gas_obs := obs) = (INL rv,em)` by
-    (qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
-     qpat_assum `em with gas_obs := [] = em`
-       (fn th => simp[NoAsms, listTheory.APPEND_NIL, th])) >>
+  drule_all_then assume_tac (cj 1 for_array_replay_empty) >>
   drule_all assign_attr_rhs_typed_mods >> simp[] >>
   disch_then (CONJUNCTS_THEN2 kall_tac (qx_choose_then `tv` strip_assume_tac)) >>
   `tv = ArrayTV tyv bd` by (drule evaluate_type_ArrayT_cases >> simp[]) >>

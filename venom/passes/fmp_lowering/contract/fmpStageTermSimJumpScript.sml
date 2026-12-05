@@ -40,12 +40,13 @@ Proof
   `inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >>
   simp[MEM] >> strip_tac >>
-  gvs[fmp_value_rel_def, ld_value_agree_scalar] >>
-  metis_tac[word_agree_except_empty]
+  gvs[fmp_value_rel_def] >>
+  metis_tac[ld_value_agree_clean]
 QED
 
 Theorem jump_success_transport[local]:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
+  s.vs_labels = t.vs_labels /\
   ~s.vs_halted /\ ~t.vs_halted /\
   (!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
           eval_operand op t = SOME x) /\
@@ -53,11 +54,17 @@ Theorem jump_success_transport[local]:
   ?lbl. r = OK (jump_to lbl s) /\
         !k'. step_inst k' C' inst t = OK (jump_to lbl t)
 Proof
-  strip_tac >> fs[MEM] >>
-  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  strip_tac >> gvs[terminates_def] >>
-  metis_tac[MEM]
+  strip_tac >>
+  `inst.inst_opcode <> INVOKE` by gvs[MEM] >>
+  fs[step_inst_non_invoke] >>
+  `?post. r = OK post` by
+    (Cases_on `r` >> gvs[terminates_def]
+     >- (drule opcodeClassTheory.step_inst_base_halt_opcodes >> gvs[MEM])
+     >- (drule opcodeClassTheory.step_inst_base_abort_opcodes >> gvs[MEM]) >>
+     drule opcodeClassTheory.step_inst_base_intret_opcodes >> gvs[MEM]) >>
+  fs[] >>
+  irule passSharedTransferTheory.step_inst_base_jump_ok_transfer >>
+  simp[MEM]
 QED
 
 Theorem fmp_stage_jump_result:
@@ -71,7 +78,8 @@ Theorem fmp_stage_jump_result:
         !k'. step_inst k' C' inst t = OK (jump_to lbl t)
 Proof
   strip_tac >>
-  `~t.vs_halted` by gvs[fmp_stage_rel_def] >>
+  `~t.vs_halted /\ s.vs_labels = t.vs_labels` by
+    gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   irule jump_success_transport >> simp[] >>
   conj_tac
   >- (rpt strip_tac >> irule jump_operand_transport >> metis_tac[]) >>

@@ -105,6 +105,21 @@ Definition for_array_expr_endpoint_def:
     ghost_kept_at lo c es sa G0 tn0 s0 G tn
 End
 
+Theorem for_array_replay_empty:
+  ((!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
+     (INL rv,em with gas_obs := tail)) /\ em.gas_obs = [] ==>
+   eval_expr cx e (es with gas_obs := obs) = (INL rv,em)) /\
+  ((!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
+     (INL vs,em with gas_obs := tail)) /\ em.gas_obs = [] ==>
+   array_iterator_results cx (expr_type e) rv em = (INL vs,em))
+Proof
+  conj_tac >> strip_tac >>
+  `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
+  pop_assum (fn eq =>
+    qpat_assum `!tail. _ = _`
+      (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL,eq])))
+QED
+
 Theorem for_array_expr_compile_code[local]:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
   compile_expr c (expr_type e) e sa = (vv,se) /\ fn_has_code sa sb func ==>

@@ -433,17 +433,6 @@ Proof
   simp[]
 QED
 
-Triviality guard_gas_readings_witness:
-  gas_readings_rel readings P ==> ?gs. P gs
-Proof
-  rw[gas_readings_rel_def] >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) slots (MAP THE slots)` by
-    (simp[LIST_REL_EL_EQN, EL_MAP] >> rpt strip_tac >>
-     Cases_on `EL n slots` >> simp[]) >>
-  qpat_x_assum `!gobs tail. _` (qspecl_then [`MAP THE slots`, `[]`] mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-
 Triviality guard_nested_storage_from_readings:
   vyper_closed_world fin policy tops runtime_bc am tx H e /\
   2 <= LENGTH e.contexts /\
@@ -470,7 +459,7 @@ Proof
   strip_tac
   >- (fs[frame_resource_starved_def] >>
       metis_tac[guard_nested_frame_outcome, optionTheory.NOT_SOME_NONE]) >>
-  drule guard_gas_readings_witness >>
+  drule gas_readings_rel_exists >>
   disch_then (qx_choose_then `gs` (strip_assume_tac o BETA_RULE)) >>
   drule_all guard_nested_result_storage >> simp[]
 QED

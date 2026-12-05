@@ -14,7 +14,7 @@ Theorem cfg_norm_pass_correct:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ first_block_no_preds fn /\
   EVERY label_positions_ok (fn_insts fn) /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   fn_bisim fn fn' /\ wf_ssa fn' /\ wf_function fn'
 Proof
   strip_tac >>

@@ -16,6 +16,7 @@ Datatype:
   fn_pass_output = <|
     fpo_function : ir_function;
     fpo_label_map : (string # string) list;
+    fpo_data_relabels : (string # string) list;
     fpo_supply : ir_supply
   |>
 End
@@ -170,27 +171,34 @@ Definition execute_configured_fn_pass_def:
            NONE => NONE
          | SOME fn' => SOME <| fpo_function := fn';
                               fpo_label_map := [];
+                              fpo_data_relabels := [];
                               fpo_supply := s |>)
     | VP_CFGNormalization =>
         (case cfg_norm_function_supply s fn of
-           (fn',s') => SOME <| fpo_function := fn';
-                              fpo_label_map := [];
-                              fpo_supply := s' |>)
+           NONE => NONE
+         | SOME (fn',relabels,s') =>
+             SOME <| fpo_function := fn';
+                     fpo_label_map := [];
+                     fpo_data_relabels := relabels;
+                     fpo_supply := s' |>)
     | VP_DFT =>
         SOME <| fpo_function := dft_fn fn;
                 fpo_label_map := [];
+                fpo_data_relabels := [];
                 fpo_supply := s |>
     | VP_DretDesugar =>
         (case dret_desugar_function rpolicy.rpol_target s fn of
            NONE => NONE
          | SOME (fn',s') => SOME <| fpo_function := fn';
                                   fpo_label_map := [];
+                                  fpo_data_relabels := [];
                                   fpo_supply := s' |>)
     | VP_FmpLowering =>
         (case fmp_lower_function unit.cu_context s fn of
            NONE => NONE
          | SOME (fn',s') => SOME <| fpo_function := fn';
                                   fpo_label_map := [];
+                                  fpo_data_relabels := [];
                                   fpo_supply := s' |>)
     | VP_LowerDload =>
         (case lower_dload_function_supply s fn of
@@ -205,21 +213,25 @@ Definition execute_configured_fn_pass_def:
              in
                SOME <| fpo_function := fn';
                        fpo_label_map := [];
+                       fpo_data_relabels := [];
                        fpo_supply := s'' |>)
     | VP_MakeSSA =>
         (case make_ssa_current_fn s fn of
            (fn',s') => SOME <| fpo_function := fn';
                               fpo_label_map := [];
+                              fpo_data_relabels := [];
                               fpo_supply := s' |>)
     | VP_SimplifyCFG =>
         (case simplify_cfg_fn_with_labels fn of
            (fn',labels) => SOME <| fpo_function := fn';
                                   fpo_label_map := labels;
+                                  fpo_data_relabels := [];
                                   fpo_supply := s |>)
     | VP_SingleUseExpansion =>
         (case sue_expand_function_supply s fn of
            (fn',s') => SOME <| fpo_function := fn';
                               fpo_label_map := [];
+                              fpo_data_relabels := [];
                               fpo_supply := s' |>)
 End
 
@@ -230,6 +242,7 @@ Theorem execute_configured_fn_pass_concretize[simp]:
          unit.cu_context unit.cu_context.ctx_global_reserved fn of
     NONE => NONE
   | SOME fn' => SOME <| fpo_function := fn'; fpo_label_map := [];
+                        fpo_data_relabels := [];
                         fpo_supply := s |>
 Proof
   simp[execute_configured_fn_pass_def]
@@ -239,8 +252,10 @@ Theorem execute_configured_fn_pass_cfg_normalization[simp]:
   execute_configured_fn_pass rpolicy
     (CFP_Simple VP_CFGNormalization) unit s fn =
   case cfg_norm_function_supply s fn of
-    (fn',s') => SOME <| fpo_function := fn'; fpo_label_map := [];
-                       fpo_supply := s' |>
+    NONE => NONE
+  | SOME (fn',relabels,s') =>
+      SOME <| fpo_function := fn'; fpo_label_map := [];
+              fpo_data_relabels := relabels; fpo_supply := s' |>
 Proof
   simp[execute_configured_fn_pass_def]
 QED
@@ -248,6 +263,7 @@ QED
 Theorem execute_configured_fn_pass_dft[simp]:
   execute_configured_fn_pass rpolicy (CFP_Simple VP_DFT) unit s fn =
   SOME <| fpo_function := dft_fn fn; fpo_label_map := [];
+          fpo_data_relabels := [];
           fpo_supply := s |>
 Proof
   simp[execute_configured_fn_pass_def]
@@ -259,6 +275,7 @@ Theorem execute_configured_fn_pass_dret[simp]:
   case dret_desugar_function rpolicy.rpol_target s fn of
     NONE => NONE
   | SOME (fn',s') => SOME <| fpo_function := fn'; fpo_label_map := [];
+                             fpo_data_relabels := [];
                              fpo_supply := s' |>
 Proof
   simp[execute_configured_fn_pass_def]
@@ -270,6 +287,7 @@ Theorem execute_configured_fn_pass_fmp[simp]:
   case fmp_lower_function unit.cu_context s fn of
     NONE => NONE
   | SOME (fn',s') => SOME <| fpo_function := fn'; fpo_label_map := [];
+                             fpo_data_relabels := [];
                              fpo_supply := s' |>
 Proof
   simp[execute_configured_fn_pass_def]
@@ -280,12 +298,11 @@ Theorem execute_configured_fn_pass_lower_dload[simp]:
     (CFP_Simple VP_LowerDload) unit s fn =
   case lower_dload_function_supply s fn of
     (fn',s') =>
-      let s'' =
-        if MEM "code_end" s'.irs_used_labels then s'
-        else s' with irs_used_labels := "code_end" :: s'.irs_used_labels
-      in
-        SOME <| fpo_function := fn'; fpo_label_map := [];
-                fpo_supply := s'' |>
+      SOME <| fpo_function := fn'; fpo_label_map := [];
+              fpo_data_relabels := [];
+              fpo_supply :=
+                (if MEM "code_end" s'.irs_used_labels then s'
+                 else s' with irs_used_labels := "code_end" :: s'.irs_used_labels) |>
 Proof
   simp[execute_configured_fn_pass_def]
 QED
@@ -295,6 +312,7 @@ Theorem execute_configured_fn_pass_make_ssa[simp]:
     (CFP_Simple VP_MakeSSA) unit s fn =
   case make_ssa_current_fn s fn of
     (fn',s') => SOME <| fpo_function := fn'; fpo_label_map := [];
+                       fpo_data_relabels := [];
                        fpo_supply := s' |>
 Proof
   simp[execute_configured_fn_pass_def]
@@ -305,6 +323,7 @@ Theorem execute_configured_fn_pass_simplify_cfg[simp]:
     (CFP_Simple VP_SimplifyCFG) unit s fn =
   case simplify_cfg_fn_with_labels fn of
     (fn',labels) => SOME <| fpo_function := fn'; fpo_label_map := labels;
+                           fpo_data_relabels := [];
                            fpo_supply := s |>
 Proof
   simp[execute_configured_fn_pass_def]
@@ -315,6 +334,7 @@ Theorem execute_configured_fn_pass_sue[simp]:
     (CFP_Simple VP_SingleUseExpansion) unit s fn =
   case sue_expand_function_supply s fn of
     (fn',s') => SOME <| fpo_function := fn'; fpo_label_map := [];
+                       fpo_data_relabels := [];
                        fpo_supply := s' |>
 Proof
   simp[execute_configured_fn_pass_def]

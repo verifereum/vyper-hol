@@ -3,12 +3,12 @@
 Theory e2eWitness
 Ancestors
   e2eWitnessCompute e2eDefs e2eDeployDefs
-  e2eDeployed e2eDeployEntry e2eDeployHandoff
+  e2eDeployed e2eDeployEntry e2eDeployHandoff e2eComposition
   immutableSectionRel alist integer_word option vyperStorageFootprint
   compileVyper e2eProducers e2eCorrectness callTrace frameOutcome
   vyperCalldata vyperInterpreter
 Libs
-  finite_mapLib computeLib wordsLib
+  finite_mapLib computeLib wordsLib cv_transLib
 
 val () = computeLib.upd_compset finite_mapLib.add_finite_map_compset
 val () = computeLib.upd_compset (computeLib.add_thms
@@ -122,6 +122,30 @@ QED
 
 val p23_call_machine_eval = EVAL ``p23_am_call``;
 
+val p23_runtime_art = optionSyntax.dest_some (rhs (concl p23_check_run));
+
+Triviality p23_deployed_immutables_typed:
+  global_cells_typed p23_tops (^p23_runtime_art).cta_bare_globals
+    (account_immutables p23_am_dep_post p23_deploy_tx.target) /\
+  imms_well_typed (account_immutables p23_am_dep_post p23_deploy_tx.target)
+Proof
+  simp[account_immutables_def, p23_am_dep_post_def, p23_deploy_tx_def,
+       vyperContextTheory.empty_call_txn_def, p23_tops_def] >>
+  conj_tac >-
+   (rw[global_cells_typed_def, vyperStateTheory.get_source_immutables_def,
+       finite_mapTheory.FLOOKUP_UPDATE] >> gvs[] >> EVAL_TAC) >>
+  simp[vyperTypeInvariantsTheory.imms_well_typed_def,
+       finite_mapTheory.FLOOKUP_UPDATE] >>
+  rpt gen_tac >> Cases_on `id = "X"` >> simp[] >>
+  rpt strip_tac >>
+  gvs[vyperTypingTheory.value_has_type_def, vyperTypingTheory.well_formed_type_value_def]
+QED
+
+val p23_deployed_immutables_typed_eval =
+  SIMP_RULE (srw_ss()) [account_immutables_def, p23_am_dep_post_def,
+    p23_deploy_tx_def, vyperContextTheory.empty_call_txn_def, p23_tops_def]
+    p23_deployed_immutables_typed;
+
 Theorem p23_source_typing:
   source_typing_ok p23_tops p23_am_call p23_call_tx
 Proof
@@ -131,21 +155,14 @@ Proof
        vyperTypeInitialStateTheory.machine_well_typed_def] >>
   simp[p23_tops_def, vyperTypeContractTheory.constants_fold_module_def,
        vyperTypeContractSoundnessTheory.call_tx_well_typed_def,
-       p23_runtime_length_eval,
-       p23_get_calldata_def] >>
-  conj_tac >-
-   (rw[global_cells_typed_def, vyperStateTheory.get_source_immutables_def,
-       finite_mapTheory.FLOOKUP_UPDATE] >> gvs[] >> EVAL_TAC) >>
-  conj_tac >- (rw[vyperTypeInvariantsTheory.accounts_well_typed_def] >>
-    Cases_on `addr = 2w` >>
-    simp[vyperTypeInvariantsTheory.account_well_typed_def,
-         vfmStateTheory.lookup_account_def, combinTheory.APPLY_UPDATE_THM]) >>
-  simp[vyperTypeInvariantsTheory.imms_well_typed_def,
-       finite_mapTheory.FLOOKUP_UPDATE] >>
-  rpt gen_tac >> Cases_on `id = "X"` >> simp[] >>
-  rpt strip_tac >> gvs[vyperTypingTheory.value_has_type_def,
-                       vyperTypingTheory.well_formed_type_value_def]
+       p23_runtime_length_eval, p23_get_calldata_def,
+       p23_deployed_immutables_typed_eval] >>
+  rw[vyperTypeInvariantsTheory.accounts_well_typed_def] >>
+  Cases_on `addr = 2w` >>
+  simp[vyperTypeInvariantsTheory.account_well_typed_def,
+       vfmStateTheory.lookup_account_def, combinTheory.APPLY_UPDATE_THM]
 QED
+
 Theorem p23_immutables_section:
   immutables_section_rel p23_tops
     (account_immutables p23_am_dep_post p23_deploy_tx.target)
@@ -250,10 +267,12 @@ Proof
            vfmExecutionPropTheory.wf_account_state_def] >>
       qx_gen_tac `address` >> EVAL_TAC >>
       Cases_on `2w = address` >> simp[] >> EVAL_TAC) >>
-  rewrite_tac[immutableSectionRelTheory.installed_code_rel_def] >>
   conj_tac
   >- (simp[vfmStateTheory.account_empty_def, EQT_ELIM p23_committed_code_eval] >>
       EVAL_TAC) >>
+  reverse conj_tac >-
+    (strip_tac >> mp_tac p23_runtime_length_eval >> simp[]) >>
+  rewrite_tac[immutableSectionRelTheory.installed_code_rel_def] >>
   qexists_tac `word_to_bytes (42w : bytes32) T` >>
   simp[] >>
   mp_tac p23_immutables_section >>
@@ -380,6 +399,339 @@ Proof
   simp[p23_call_tx_def, vyperContextTheory.empty_call_txn_def]
 QED
 
+Triviality p23_delegation_bytes:
+  get_delegate (make_delegation 0x202w) = SOME 0x202w /\
+  LENGTH (p23_runtime_bc ++ word_to_bytes (42w : bytes32) T) = 114
+Proof
+  simp[vfmContextTheory.make_delegation_def, vfmContextTheory.get_delegate_def,
+       vfmContextTheory.is_delegation_def, vfmContextTheory.delegation_prefix_def,
+       byteTheory.word_of_bytes_word_to_bytes, dividesTheory.compute_divides,
+       p23_runtime_length_eval]
+QED
+
+local
+  val payload = ``p23_runtime_bc ++ word_to_bytes (42w : bytes32) T``
+  val target_account = ``empty_account_state with code := make_delegation 0x202w``
+  val accounts = ``update_account 0x200w ^target_account
+    (update_account 0x202w (empty_account_state with code := ^payload)
+      empty_accounts)``
+  val tx = ``p23_call_tx with <|target := 0x200w; sender := 0x201w|>``
+  val imms = ``account_immutables p23_am_dep_post p23_deploy_tx.target``
+  val am = ``initial_machine_state with
+    <|accounts := ^accounts; sources := [(0x200w, [(NONE, p23_tops)])];
+      immutables := [(0x200w, ^imms)]|>``
+  val delegated_check_run = EVAL ``check_contract F [] (0x200w : address) [(NONE,p23_tops)]``
+  val rb = ``p23_dep_rollback with accounts := ^accounts``
+  val domain = ``Collect empty_domain``
+  val mem = ``buffer_of_list (p23_get_calldata ++ REPLICATE 28 0w)``
+  val stack = ``[1000000w; 0x200w; 0w; 0w; 4w; 0w; 32w] : bytes32 list``
+  val no_output = ``Memory <|offset := 0; size := 0|>``
+  val output = ``Memory <|offset := 0; size := 32|>``
+  val parent_base = ``p23_frame [0xf1w; 0w] [] ^no_output``
+  val params = ``(^parent_base).msgParams with <|callee := 0x201w; gasLimit := 2000000|>``
+  val parent = ``^parent_base with <|msgParams := ^params; stack := ^stack;
+    gasUsed := 3; memory := ^mem|>``
+  val caller = ``<|contexts := [(^parent, ^rb)]; txParams := p23_tx_params;
+    rollback := ^rb; originalAccounts := ^accounts; msdomain := ^domain|>``
+  val call_rb = ``vfmProg$accesses_add 0x202w (vfmProg$accesses_add 0x200w ^rb)``
+  val call_domain = ``vfmProg$msdomain_add 0x202w (vfmProg$msdomain_add 0x200w ^domain)``
+  val parent_waiting = ``^parent with <|stack := []; gasUsed := 1005203|>``
+  val waiting = ``^caller with <|rollback := ^call_rb; msdomain := ^call_domain;
+    contexts := [(^parent_waiting, ^rb)]|>``
+  val child_base = ``p23_frame ^payload p23_get_calldata ^output``
+  val child = ``^child_base with msgParams :=
+    (^child_base).msgParams with <|caller := 0x201w; callee := 0x200w|>``
+  val entry = ``^waiting with contexts := [(^child, ^call_rb); (^parent_waiting, ^rb)]``
+  val normalize_entry = SIMP_CONV (srw_ss())
+    [vfmProgTheory.accesses_add_def, vfmProgTheory.msdomain_add_def,
+     vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
+     p23_dep_rollback_def, vfmContextTheory.empty_domain_def, combinTheory.o_THM]
+  val observed_run =
+    (normalize_entry THENC cv_eval_pat (cvSome (cvTuple [cvEval EVAL, cvEval EVAL, cvRaw])))
+    ``case run_call ^entry of
+      | SOME (r, s) => SOME (r, (case s.contexts of
+          | [(c, _)] => SOME (c.stack, s.rollback.toDelete)
+          | _ => NONE), s)
+      | NONE => NONE``
+  val (_, observed_post) = pairSyntax.dest_pair (optionSyntax.dest_some (rhs (concl observed_run)))
+  val (_, post) = pairSyntax.dest_pair observed_post
+  val quiet = (normalize_entry THENC cv_eval)
+    ``frame_quiet_tr 2 ^entry (step ^entry)``
+  val dispatched_tx = ``^tx with <|function_name := "get"; args := []|>``
+  val delegated_src_call =
+    SIMP_RULE (srw_ss()) [] (EVAL ``call_external (SOME []) gs ^am ^tx``)
+  val delegated_abi_return =
+    SIMP_RULE (srw_ss()) [] (EVAL ``tx_return_bytes p23_tops ^tx (IntV 42) out``)
+  val delegated_storage_trace =
+    SIMP_RULE (srw_ss()) [] (EVAL ``source_storage_trace ^am ^dispatched_tx [] gobs``)
+  val prepared = Q.INST
+    [`op` |-> `Call`, `s` |-> `^caller`, `caller` |-> `^parent`,
+     `cb` |-> `^rb`, `cs` |-> `[]`, `rb` |-> `^rb`, `d` |-> `^domain`,
+     `ss` |-> `^stack`, `p` |-> `^params`, `m` |-> `^mem`, `g` |-> `3`,
+     `vOff` |-> `1`, `gas` |-> `1000000`, `addr` |-> `0x200w`, `value` |-> `0`,
+     `argsOffset` |-> `0`, `argsSize` |-> `4`, `retOffset` |-> `0`, `retSize` |-> `32`,
+     `offset` |-> `0`, `sz` |-> `32`, `em` |-> `^mem`,
+     `toAccount` |-> `^target_account`, `vCost` |-> `0`, `cCost` |-> `0`,
+     `dCost` |-> `2600`, `newRb` |-> `^call_rb`, `newDom` |-> `^call_domain`,
+     `calleeCode` |-> `^payload`, `mCost` |-> `0`, `dynamicGas` |-> `1005200`,
+     `stipend` |-> `1000000`, `gasCost` |-> `1005200`]
+    vfmProgTheory.step_call_prepared
+in
+Triviality p23_call_at_zero:
+  FLOOKUP (parse_code 0 FEMPTY [0xf1w; 0w]) 0 = SOME Call
+Proof
+  simp[Once vfmContextTheory.parse_code_def,
+       vfmOperationTheory.parse_opcode_cond_thm, vfmOperationTheory.opcode_def] >>
+  simp[Once vfmContextTheory.parse_code_def,
+       vfmOperationTheory.parse_opcode_cond_thm, vfmOperationTheory.opcode_def] >>
+  simp[Once vfmContextTheory.parse_code_def, finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
+Triviality p23_delegated_call_prepared:
+  step_call Call ^caller =
+    proceed_call Call 0x201w 0x200w 0 0 4 ^payload 1000000 ^output ^waiting
+Proof
+  mp_tac prepared >>
+  simp[p23_frame_def, p23_dep_rollback_def, p23_get_calldata_def,
+       vfmExecutionTheory.call_has_value_def, vfmExecutionTheory.max_expansion_range_def,
+       vfmProgTheory.expanded_memory_def, vfmProgTheory.memory_expand_by_def,
+       vfmProgTheory.memory_cost_def, vfmExecutionTheory.memory_expansion_cost_def,
+       vfmConstantsTheory.word_size_def, vfmBufferTheory.buffer_length_of_list,
+       vfmProgTheory.lookup_account_update_account_same,
+       vfmProgTheory.lookup_account_update_account_other,
+       vfmProgTheory.delegate_check_def, p23_delegation_bytes,
+       vfmProgTheory.access_check_def, vfmProgTheory.msdomain_add_def,
+       vfmProgTheory.access_cost_def, vfmProgTheory.accesses_add_def,
+       vfmConstantsTheory.cold_access_cost_def, vfmExecutionTheory.call_gas_def,
+       wordsTheory.w2w_n2w, arithmeticTheory.MAX_DEF, arithmeticTheory.MIN_DEF]
+QED
+
+Triviality p23_delegated_call_step:
+  next_opcode (FST (HD (^caller).contexts)) = SOME Call /\
+  step ^caller = (INL (), ^entry)
+Proof
+  conj_tac >- simp[next_opcode_def, p23_frame_def, p23_call_at_zero] >>
+  `~fIN (0x200w : address) precompile_addresses` by
+    (simp[vfmContextTheory.precompile_addresses_def, finite_setTheory.fIN_fset_ABS] >>
+     EVAL_TAC) >>
+  `buffer_take 0 4 ^mem = p23_get_calldata` by
+    simp[vfmBufferTheory.buffer_take_to_list, p23_get_calldata_def] >>
+  simp[vfmExecutionTheory.step_def, vfmExecutionTheory.get_current_context_def,
+       vfmExecutionTheory.handle_def, vfmExecutionTheory.bind_def,
+       vfmExecutionTheory.ignore_bind_def, vfmExecutionTheory.return_def,
+       vfmExecutionTheory.inc_pc_or_jump_def, vfmExecutionTheory.is_call_def,
+       vfmExecutionTheory.step_inst_def, p23_frame_def, p23_call_at_zero,
+       SIMP_RULE (srw_ss()) [p23_frame_def] p23_delegated_call_prepared] >>
+  simp[vfmExecutionTheory.proceed_call_def, vfmExecutionTheory.get_rollback_def,
+       vfmExecutionTheory.read_memory_def, vfmExecutionTheory.get_caller_def,
+       vfmExecutionTheory.get_value_def, vfmExecutionTheory.get_static_def,
+       vfmExecutionTheory.push_context_def, vfmExecutionTheory.get_current_context_def,
+       vfmExecutionTheory.bind_def, vfmExecutionTheory.ignore_bind_def,
+       vfmExecutionTheory.return_def, vfmContextTheory.initial_context_def,
+       vfmContextTheory.initial_msg_params_def, p23_frame_def]
+QED
+
+Triviality p23_delegated_call_return:
+  run_call ^entry = SOME (INL (), ^post) /\
+  (FST (HD (^post).contexts)).stack = [1w] /\
+  (^post).rollback.toDelete = []
+Proof
+  mp_tac observed_run >>
+  Cases_on `run_call ^entry` >> simp[] >>
+  PairCases_on `x` >> simp[] >> strip_tac >> gvs[] >>
+  Cases_on `(^post).contexts` >> fs[] >>
+  PairCases_on `h` >> Cases_on `t` >> fs[]
+QED
+
+Triviality p23_delegated_accounts:
+  wf_accounts ^accounts /\
+  vfmTotalBalance$total_balance ^accounts = 0 /\
+  accounts_well_typed ^accounts
+Proof
+  simp[vfmExecutionPropTheory.wf_accounts_def,
+       vfmExecutionPropTheory.wf_account_state_def,
+       vfmTotalBalanceTheory.total_balance_def, pred_setTheory.SUM_IMAGE_ZERO,
+       vyperTypeInvariantsTheory.accounts_well_typed_def,
+       vyperTypeInvariantsTheory.account_well_typed_def,
+       vfmStateTheory.lookup_account_def, vfmStateTheory.update_account_def,
+       combinTheory.APPLY_UPDATE_THM, vfmStateTheory.empty_accounts_def,
+       vfmStateTheory.empty_account_state_def, p23_delegation_bytes] >>
+  rpt strip_tac >>
+  rpt (IF_CASES_TAC >> simp[p23_delegation_bytes])
+QED
+
+Triviality p23_delegated_evm_entry:
+  call_tx_well_typed ^tx /\ call_entry_rel 0x202w ^am ^tx ^entry /\
+  LENGTH (^entry).contexts = 2 /\ frame_entered_at ^am ^entry
+Proof
+  simp[call_entry_rel_def, evm_state_ok_def, frame_fresh_def,
+       frame_tx_rel_def, world_rel_def, frame_entered_at_def,
+       p23_frame_def, p23_call_tx_def, vyperContextTheory.empty_call_txn_def,
+       p23_dep_rollback_def, vfmProgTheory.accesses_add_def,
+       vfmProgTheory.msdomain_add_def, vyperInterpreterTheory.initial_machine_state_def,
+       value_transfer_ok_def, accounts_after_transfer_def,
+       vfmStateTheory.account_empty_def, vfmStateTheory.empty_account_state_def,
+       vfmProgTheory.lookup_account_update_account_same,
+       vfmProgTheory.lookup_account_update_account_other,
+       vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
+       tx_block_fields_rel_def, p23_tx_params_def, loweringStateRelDefsTheory.tx_env_ok_def,
+       vyperTypeContractSoundnessTheory.call_tx_well_typed_def,
+       p23_get_calldata_def, p23_delegation_bytes] >>
+  simp[vfmExecutionPropTheory.wf_state_def, vfmExecutionPropTheory.wf_context_def,
+       vfmExecutionPropTheory.all_accounts_def, vfmExecutionPropTheory.stack_room_ok_def,
+       vfmExecutionPropTheory.gas_stack_ok_def, vfmExecutionPropTheory.unused_gas_def,
+       vfmExecutionPropTheory.outputTo_consistent_stack_def,
+       vfmExecutionPropTheory.outputTo_consistent_ctx_def,
+       vfmCalldataBoundTheory.calldata_bounded_def, vfmCalldataBoundTheory.memory_paid_def,
+       vfmCalldataBoundTheory.frames_paid_def, vfmCalldataBoundTheory.outputs_fit_def,
+       vfmCalldataBoundTheory.output_fits_def, vfmExecutionTheory.memory_cost_def,
+       vfmConstantsTheory.word_size_def, vfmConstantsTheory.memory_cost_per_word_def,
+       vfmReturndataBoundTheory.returndata_bounded_def,
+       vfmTotalBalanceTheory.balance_bounded_def, vfmConstantsTheory.stack_limit_def,
+       vfmConstantsTheory.context_limit_def,
+       DECIDE ``!i:num. SUC i < 2 <=> i = 0``,
+       SIMP_RULE (srw_ss()) [vfmStateTheory.empty_account_state_def,
+         vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def]
+         p23_delegated_accounts]
+QED
+
+Triviality p23_delegated_deployment:
+  deployed ([], []) p23_tops p23_runtime_bc ^am 0x202w 0x200w
+Proof
+  simp[deployed_def, account_immutables_def,
+       vfmProgTheory.lookup_account_update_account_same,
+       vfmProgTheory.lookup_account_update_account_other,
+       vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
+       immutableSectionRelTheory.installed_code_rel_def] >>
+  conj_tac >- simp[SIMP_RULE (srw_ss()) [account_immutables_def] p23_immutables_section] >>
+  rw[] >>
+  simp[storage_ok_def, horizon_ok_def, regions_consistent_def,
+       storage_locks_separated_def, storage_well_formed_on_def,
+       source_deployment_rel_def, layouts_agree_def,
+       vyperInterpreterTheory.initial_machine_state_def, p23_tops_def] >>
+  simp[source_typing_ok_def, account_immutables_def,
+       SIMP_RULE (srw_ss()) [p23_tops_def] delegated_check_run,
+       vyperTypeInitialStateTheory.machine_well_typed_def,
+       SIMP_RULE (srw_ss()) [vfmContextTheory.make_delegation_def,
+         vfmContextTheory.delegation_prefix_def] p23_delegated_accounts] >>
+  simp[p23_am_dep_post_def, account_immutables_def, p23_deploy_tx_def,
+       vyperContextTheory.empty_call_txn_def, p23_tops_def,
+       vyperTypeContractTheory.constants_fold_module_def,
+       p23_deployed_immutables_typed_eval]
+QED
+
+Triviality p23_delegated_trace:
+  gas_readings ^entry = [] /\ call_trace ^entry = []
+Proof
+  irule frame_quiet_obs >>
+  mp_tac (EQT_ELIM quiet) >>
+  simp[]
+QED
+
+Triviality p23_delegated_dispatch:
+  calldata_dispatch p23_tops (^tx).calldata = SOME ("get", []) /\
+  ^tx with <|function_name := "get"; args := []|> = ^tx
+Proof
+  simp[p23_call_tx_def, vyperContextTheory.empty_call_txn_def,
+       SIMP_RULE (srw_ss()) [p23_call_tx_def, vyperContextTheory.empty_call_txn_def]
+         p23_dispatch_eval]
+QED
+
+Triviality p23_delegated_within:
+  call_within ([], []) p23_tops ^am ^tx ^entry
+Proof
+  simp[call_within_def, p23_delegated_dispatch, p23_delegated_trace,
+       delegated_storage_trace, storage_observations_ok_def,
+       storage_trace_regions_def, storage_trace_locks_def,
+       storage_roots_fit_def, storage_trace_backends_well_formed_def]
+QED
+
+Triviality p23_delegated_caller_success:
+  ~frame_outcome ^entry (INL ()) ^post (SOME exc) out lgs
+Proof
+  strip_tac >>
+  `(^entry).contexts = (^child, ^call_rb)::(^parent_waiting, ^rb)::[]` by simp[] >>
+  drule_all frameOutcomeTheory.frame_outcome_nested_caller >> strip_tac >>
+  `(FST (HD (^post).contexts)).stack = [0w]` by simp[p23_frame_def] >>
+  fs[p23_delegated_call_return]
+QED
+
+Triviality p23_delegated_headline:
+  frame_outcome ^entry (INL ()) ^post NONE (word_to_bytes (42w : bytes32) T) [] /\
+  calldata_result_rel ([], []) p23_tops ^am ^tx ^entry (INL ()) ^post /\
+  deployed ([], []) p23_tops p23_runtime_bc
+     (world_after_call ^am (INL () : unit + vfmExecution$exception option) ^post) 0x202w (^tx).target
+Proof
+  mp_tac (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `p23_tops`,
+    `p23_deploy_bc`, `p23_runtime_bc`, `^am`, `^tx`, `^entry`, `([],[])`, `0x202w`]
+    vyper_call_correct_deployed) >>
+  impl_tac >-
+    (mp_tac p23_delegated_deployment >>
+     simp[p23_delegated_evm_entry, p23_delegated_within,
+          p23_delegated_trace, p23_compile, asmOptimizerTheory.accepted_finalizers_def]) >>
+  disch_then (qx_choosel_then [`r`, `post'`] strip_assume_tac) >>
+  reverse (gvs[p23_delegated_call_return,
+               p23_delegated_evm_entry])
+  >- (qpat_x_assum `frame_starved _ _ _`
+        (strip_assume_tac o REWRITE_RULE [frame_starved_def]) >>
+      fs[SIMP_RULE (srw_ss()) [] p23_delegated_caller_success]) >>
+  asm_rewrite_tac[] >>
+  qpat_x_assum `calldata_result_rel _ _ _ _ _ _ _` mp_tac >>
+  simp[calldata_result_rel_def, SIMP_RULE (srw_ss()) [] p23_delegated_dispatch,
+       call_result_rel_def, p23_delegated_trace] >>
+  disch_then (qx_choose_then `gs` (mp_tac o CONJUNCT1) o
+    BETA_RULE o MATCH_MP gas_readings_rel_exists) >>
+  simp[call_result_rel_at_def, SIMP_RULE (srw_ss()) [] p23_delegated_trace,
+       delegated_src_call, delegated_abi_return, LET_THM] >>
+  strip_tac >> fs[]
+QED
+
+Theorem p23_eip7702_call:
+  ?am tx caller_state es es'.
+    tx.target = 0x200w /\
+    tx.function_name = "get" /\
+    get_delegate (lookup_account tx.target am.accounts).code = SOME 0x202w /\
+    LENGTH (lookup_account tx.target am.accounts).code = 23 /\
+    LENGTH p23_runtime_bc <> 23 /\
+    LENGTH (lookup_account tx.target am.accounts).code <> LENGTH tx.code /\
+    tx.code = p23_runtime_bc ++ word_to_bytes (42w : bytes32) T /\
+    get_source_immutables NONE (account_immutables am tx.target) =
+      FEMPTY |+ ("X", (BaseTV (UintT 256), IntV 42)) /\
+    account_immutables am 0x202w = empty_immutables /\
+    next_opcode (FST (HD caller_state.contexts)) = SOME Call /\
+    step caller_state = (INL (), es) /\ LENGTH es.contexts = 2 /\
+    K SOME IN accepted_finalizers /\
+    compile_vyper (K SOME) (o1_policy all_capabilities) p23_tops =
+      SOME (p23_deploy_bc, p23_runtime_bc) /\
+    deployed ([], []) p23_tops p23_runtime_bc am 0x202w tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel 0x202w am tx es /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    call_within ([], []) p23_tops am tx es /\
+    frame_entered_at am es /\
+    ~MEM tx.target es'.rollback.toDelete /\ ~MEM 0x202w es'.rollback.toDelete /\
+    run_call es = SOME (INL (), es') /\
+    frame_outcome es (INL ()) es' NONE (word_to_bytes (42w : bytes32) T) [] /\
+    calldata_result_rel ([], []) p23_tops am tx es (INL ()) es' /\
+    deployed ([], []) p23_tops p23_runtime_bc
+      (world_after_call am (INL ()) es') 0x202w tx.target
+Proof
+  MAP_EVERY exists_tac [am, tx, caller, entry, post] >>
+  mp_tac (LIST_CONJ
+    [p23_delegated_call_step, p23_delegated_evm_entry, p23_delegated_call_return,
+     p23_delegated_within, p23_delegated_trace,
+     p23_delegated_headline, p23_compile]) >>
+  strip_tac >> asm_rewrite_tac[] >>
+  qpat_x_assum `deployed _ _ _ (world_after_call _ _ _) _ _` mp_tac >>
+  mp_tac p23_delegated_deployment >>
+  simp[asmOptimizerTheory.accepted_finalizers_def,
+       p23_call_tx_def, vyperContextTheory.empty_call_txn_def, p23_delegation_bytes,
+       p23_runtime_length_eval, vfmExecutionPropTheory.LENGTH_make_delegation,
+       vfmProgTheory.lookup_account_update_account_same, account_immutables_def,
+       p23_am_dep_post_def, p23_deploy_tx_def, vyperStateTheory.get_source_immutables_def] >>
+  SIMP_TAC bool_ss [world_after_call_def, sumTheory.sum_case_def]
+QED
+end
+
 Theorem p23_storage_ok[local]:
   storage_ok ([], []) p23_am_call p23_call_tx
 Proof
@@ -407,9 +759,13 @@ local
     simp[p23_dep_trace])
   val call_bound = prove (``LENGTH (call_trace p23_es_call) < 2 ** 64``,
     simp[p23_call_trace])
-  val call_entry_premises = CONJUNCTS (CONJUNCT2
-    (REWRITE_RULE [call_premises_deployed]
-      (LIST_CONJ [p23_source_typing, p23_call_state, p23_storage_ok])))
+  val provider_code = EQT_ELIM (SIMP_CONV (srw_ss())
+    [p23_call_tx_def, vyperContextTheory.empty_call_txn_def,
+     p23_es_call_from_post, p23_es_call_of_def, LET_THM, p23_frame_def]
+    ``(lookup_account p23_call_tx.target p23_es_call.rollback.accounts).code =
+      (FST (HD p23_es_call.contexts)).msgParams.code``)
+  val call_entry_premises = CONJUNCTS (MATCH_MP call_state_rel_to_entry
+    (LIST_CONJ [p23_source_typing, p23_call_state, provider_code]))
   val dep_horizon = prove
     (``horizon_ok ([], [])``,
      simp[horizon_ok_def, regions_consistent_def, storage_locks_separated_def])
@@ -452,7 +808,8 @@ in
                 p23_deploy_within, p23_dep_run, dep_survives])
   val dep_result = MATCH_MP dep_thm dep_prem
   val handoff = prove
-    (``deployed ([], []) p23_tops p23_runtime_bc p23_am_call p23_call_tx.target``,
+    (``deployed ([], []) p23_tops p23_runtime_bc p23_am_call
+         p23_call_tx.target p23_call_tx.target``,
      mp_tac dep_result >>
      simp[p23_dep_trace, p23_load, pairTheory.PAIR_EQ, p23_am_call_def,
           call_target] >>
@@ -460,7 +817,8 @@ in
   val call_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `p23_tops`,
       `p23_deploy_bc`, `p23_runtime_bc`, `p23_am_call`, `p23_call_tx`,
-      `p23_es_call`, `([], [])`] vyper_call_correct_deployed)
+      `p23_es_call`, `([], [])`, `p23_call_tx.target`]
+      vyper_call_correct_deployed)
     (LIST_CONJ ([accepted, p23_compile, handoff] @ call_entry_premises @
                 [call_bound, p23_call_within]))
   val call_guard = prove
@@ -473,7 +831,8 @@ in
      CONJUNCTS call_guard) call_result)
   val _ = Lib.assert (aconv
     ``deployed ([], []) p23_tops p23_runtime_bc
-        (next_source_machine p23_am_call p23_es_call_post) p23_call_tx.target``)
+        (next_source_machine p23_am_call p23_es_call_post)
+        p23_call_tx.target p23_call_tx.target``)
     (concl call_handoff)
 end
 

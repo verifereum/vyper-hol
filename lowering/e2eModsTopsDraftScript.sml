@@ -32,6 +32,7 @@ Ancestors
   vyperTypeContractSoundness e2eDeployFrame accountsRelProps vfmState
   linkedEmptyDeploySource linkedEmptyDeployTarget o1SafeUpto[qualified]
   linkedEmptyDeployMemory linkedEmptyDeployCode vyperCompiler linkedStructFields
+  linkedStorageLocationOrigin[qualified]
   o1OpcodeAbsence[qualified] venomCompilerWf[qualified] vyperTypeContractStaticMaps
   linkedDeployConstructorSource linkedDeployConstructorRun linkedDeployConstructorCode compileVyper
   linkedNonpayableDeploySource bodyFullShadowInternalRun internalBlockPackagingProps
@@ -167,8 +168,7 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
   (world_rel am tx es) ⇒
   (installed_code_rel_mods mods runtime_bc
          (account_immutables am tx.target) ctxt.msgParams.code) ⇒
-  ((lookup_account tx.target es.rollback.accounts).code =
-       ctxt.msgParams.code) ⇒
+  ((lookup_account tx.target es.rollback.accounts).code <> []) ⇒
   (source_deployment_rel_mods mods exps am tx) ⇒
   (check_contract F am.layouts tx.target mods = SOME art) ⇒
   (checked_contract_runtime_ready art mods am tx) ⇒
@@ -558,12 +558,9 @@ Proof
   qpat_assum `finalize_codegen _ _ _.po_unit = SOME runtime_bc`
     (strip_assume_tac o MATCH_MP finalize_codegen_success_plan) >>
   `assemble prog' <> []` by
-    (Cases_on `fin = K SOME`
-     >- (drule codegen_assembly_nonempty >> gvs[]) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     irule codegen_assembly_finalizer_nonempty >>
-     qexistsl [`prog`,`rpolicy`,`runtime_out.po_unit`] >> simp[]) >>
+    (qspecl_then [`fin`, `rpolicy`, `runtime_out.po_unit`, `prog`, `prog'`]
+       mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
+     asm_rewrite_tac[]) >>
   `cplan.cp_initial_fmp < 2 ** 254` by
     (fs[generate_context_plan_def] >>
      drule generate_context_plan_with_headroom >> simp[]) >>
@@ -596,6 +593,21 @@ Proof
   qspecl_then [`mods`, `exps`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
     mp_tac opt_entry_asm_rels_own_mods >> impl_tac >- asm_rewrite_tac[] >>
   strip_tac >>
+  `fin = K SOME ==> initial_ctx_rel cplan prog runtime_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) es` by
+    (strip_tac >>
+     `prog' = prog` by fs[] >>
+     qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
+     `es.txParams.blockNumber < dimword (:256)` by
+       (fs[frame_tx_rel_def, tx_block_fields_rel_def, tx_env_ok_def] >>
+        irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
+     qpat_assum `frame_tx_rel tx es ctxt`
+       (strip_assume_tac o PURE_REWRITE_RULE [frame_tx_rel_def]) >>
+     qspecl_then [`prog`, `es`, `runtime_out.po_unit`, `cplan`, `ctxt`, `rb`,
+                  `rest`, `mr`]
+       (mp_tac o PURE_REWRITE_RULE [GSYM opt_entry_state_own_identity])
+       entry_venom_state_initial_ctx_rel_frame >>
+     simp[]) >>
   qspec_then `es` (qx_choosel_then [`r`, `es'`] assume_tac) run_call_total >>
   qexistsl [`r`, `es'`] >> simp[] >>
   Cases_on `frame_resource_starved es r es'` >> simp[] >>
@@ -766,157 +778,37 @@ Proof
        (qpat_x_assum `dead_result_rel D _ _` mp_tac >>
         Cases_on `run_context n runtime_out.po_unit.cu_context vs` >>
         simp[dead_result_rel_def]) >>
-     `!start n s. (start = vs \/ start = static_shadow vs) /\
-        start.vs_initial_fmp = vs.vs_initial_fmp /\ o1_run_state_ok start /\
-        run_context n runtime_out.po_unit.cu_context start = Abort Revert_abort s ==>
-        s.vs_returndata = []` by
-       (map_every qx_gen_tac [`start`, `revert_n`, `revert_post`] >>
-        disch_then (map_every assume_tac o CONJUNCTS) >>
-        `run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec runtime_unit =
-            SOME runtime_out` by fs[o1PipelineCorrectTheory.o1_pipeline_def] >>
-        drule_all o1_pipeline_sim_revert_empty >> strip_tac >>
-        qpat_x_assum `!d raw z. _ ==> ?vi. raw_variant raw vi z /\ _`
-          (qspecl_then [`D`, `fmp`, `start`] mp_tac) >>
-        impl_tac >- asm_rewrite_tac[] >>
-        disch_then (qx_choose_then `vi` strip_assume_tac) >>
-        qpat_assum `!start vi. _ ==> raw_unit_memory_ok _ _ /\ _`
-          (qspecl_then [`start`, `vi`] mp_tac) >>
-        impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-        rename1 `run_context raw_n runtime_unit.cu_context vi = Abort Revert_abort raw_s` >>
-        `mem_inv raw_mem_ok runtime_unit.cu_context vi` by
-          (PURE_REWRITE_TAC [mem_inv_def, raw_mem_ok_def] >>
-           qpat_assum `raw_unit_memory_ok _ vi`
-             (ACCEPT_TAC o PURE_REWRITE_RULE [raw_unit_memory_ok_def])) >>
-        `fmp_free_ctx runtime_unit.cu_context` by
-          (irule source_fmp_free >> asm_rewrite_tac[]) >>
-        `o1_src_inv D runtime_unit.cu_context vi` by
-          (simp[o1_src_inv_def, Abbr `D`, taint_within_def] >>
-           qexists_tac `0` >> asm_rewrite_tac[]) >>
-        `o1_pre_walk_inv D runtime_unit.cu_context vi` by
-          (irule o1_source_pre_walk_inv >> asm_rewrite_tac[]) >>
-        `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context start` by
-          (PURE_REWRITE_TAC [fmp_variant_room_def] >>
-           qpat_assum `start.vs_initial_fmp = vs.vs_initial_fmp` SUBST1_TAC >>
-           conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-        qpat_x_assum `_ ==> ctx_sim_fuel _ D _ _ vi start /\ _` mp_tac >>
-        impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-        qpat_x_assum `!raw_n raw_s. _ ==> ?s. _`
-          (qspecl_then [`raw_n`, `raw_s`] mp_tac) >>
-        impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-        `run_context (MAX revert_n (cfg_norm_fuel runtime_out.po_unit.cu_context raw_n))
-           runtime_out.po_unit.cu_context start =
-           run_context revert_n runtime_out.po_unit.cu_context start` by
-          (irule run_context_terminates_mono >> simp[terminates_def]) >>
-        `run_context (MAX revert_n (cfg_norm_fuel runtime_out.po_unit.cu_context raw_n))
-           runtime_out.po_unit.cu_context start =
-           run_context (cfg_norm_fuel runtime_out.po_unit.cu_context raw_n)
-             runtime_out.po_unit.cu_context start` by
-          (irule run_context_terminates_mono >> simp[terminates_def]) >>
-        gvs[]) >>
      `post.vs_returndata = []` by
-       (Cases_on `vs.vs_call_ctx.cc_static`
-        >- (mp_tac (Q.INST [`s` |-> `vs`, `sh` |-> `static_shadow vs`,
-                              `C` |-> `runtime_out.po_unit.cu_context`,
-                              `fuel` |-> `n`, `v` |-> `post`]
-                     static_shadow_run_context_revert) >>
-            impl_tac >- simp[static_shadow_rel_initial] >>
-            disch_then (qx_choose_then `shadow_post` strip_assume_tac) >>
-            `o1_run_state_ok (static_shadow vs)` by
-              (irule static_shadow_o1_run_state_ok >> asm_rewrite_tac[]) >>
-            qpat_assum `!start n s. _ ==> s.vs_returndata = []`
-              (qspecl_then [`static_shadow vs`, `n`, `shadow_post`] mp_tac) >>
-            impl_tac >- simp[static_shadow_def] >>
-            strip_tac >>
-            qpat_assum `static_shadow_rel post shadow_post`
-              (mp_tac o AP_TERM ``\s:venom_state. s.vs_returndata`` o
-               PURE_REWRITE_RULE [static_shadow_rel_def]) >>
-            simp[static_shadow_def]) >>
-        qpat_assum `!start n s. _ ==> s.vs_returndata = []`
-          (qspecl_then [`vs`, `n`, `post`] mp_tac) >>
-        simp[o1_run_state_ok_def]) >>
+       (qspecl_then [`runtime_out.po_unit.cu_context`, `vs`, `n`, `post`]
+          mp_tac e2eCorrectnessTheory.revert_empty_from_nonstatic >>
+        impl_tac
+        >- (asm_rewrite_tac[] >>
+            map_every qx_gen_tac [`start`, `revert_post`] >>
+            disch_then (map_every assume_tac o CONJUNCTS) >>
+            `start.vs_initial_fmp = vs.vs_initial_fmp` by
+              (qpat_assum `start = vs \/ start = static_shadow vs`
+                 (DISJ_CASES_THEN SUBST1_TAC) >> simp[static_shadow_def]) >>
+            qspecl_then [`rpolicy`, `runtime_unit`, `runtime_out`, `start`,
+                         `fmp`, `n`, `revert_post`]
+              mp_tac e2eCorrectnessTheory.o1_pipeline_reverts_empty_from_raw >>
+            impl_tac
+            >- (qpat_assum `start.vs_initial_fmp = vs.vs_initial_fmp` SUBST1_TAC >>
+                rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                qx_gen_tac `vi` >> strip_tac >>
+                qpat_assum `!start vi. (start = _ \/ _) /\ raw_variant _ vi start ==> _`
+                  (qspecl_then [`start`, `vi`] mp_tac) >>
+                impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+                disch_then (map_every assume_tac o CONJUNCTS) >>
+                asm_rewrite_tac[]) >>
+            disch_then ACCEPT_TAC) >>
+        disch_then ACCEPT_TAC) >>
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
      drule_all o1_pipeline_codegen_obligations >> strip_tac >>
      `venom_frame_rel es r es' (Abort Revert_abort post)` by
-       (Cases_on `fin = K SOME`
-        >- (`prog' = prog` by fs[] >>
-            qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
-            `vs = entry_venom_state prog cplan es` by
-              simp[Abbr `vs`, opt_entry_state_own_identity] >>
-            `?fn fns. runtime_out.po_unit.cu_context.ctx_functions = fn::fns /\
-                get_params (HD fn.fn_blocks).bb_instructions = []` by
-              (qpat_assum `unit_shape_ok _`
-                 (mp_tac o PURE_REWRITE_RULE [unit_shape_ok_def, entry_fn_first_def]) >>
-               disch_then (CONJUNCTS_THEN2
-                 (qx_choosel_then [`entry_name`, `entry_fn`, `other_fns`] strip_assume_tac)
-                 strip_assume_tac) >>
-               qexistsl [`entry_fn`, `other_fns`] >> conj_tac
-               >- FIRST_ASSUM ACCEPT_TAC >>
-               qpat_assum `get_params (HD (HD _).fn_blocks).bb_instructions = []` mp_tac >>
-               qpat_assum `runtime_out.po_unit.cu_context.ctx_functions = entry_fn::other_fns`
-                 SUBST1_TAC >>
-               simp[NoAsms]) >>
-            `es.txParams.blockNumber < dimword (:256)` by
-              (fs[frame_tx_rel_def, tx_block_fields_rel_def, tx_env_ok_def] >>
-               irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
-            drule_all entry_venom_state_evm_environment >> strip_tac >>
-            `initial_state_rel cplan prog 0 fn vs es` by
-              (qpat_assum `vs = entry_venom_state _ _ _` SUBST1_TAC >>
-               gvs[initial_state_rel_def, stack_params_rel_def, frame_fresh_def,
-                   entry_venom_state_fresh, entry_venom_state_frame_fields,
-                   entry_venom_state_created_in_tx, asm_pc_to_offset_zero,
-                   context_memory_rel_def]) >>
-            `ctxt.msgParams.parsed = parse_code 0 FEMPTY ctxt.msgParams.code` by
-              (qpat_assum `es.contexts = (ctxt,rb)::rest` (fn h =>
-                 qpat_assum `evm_state_ok es` (mp_tac o SIMP_RULE (srw_ss())
-                    [h, evm_state_ok_def, wf_state_def, wf_context_def])) >>
-               strip_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-            `ctxt.msgParams.code = assemble prog ++ vs.vs_data_section` by
-              (`vs.vs_code = ctxt.msgParams.code` by
-                 (qpat_assum `vs = entry_venom_state _ _ _` SUBST1_TAC >>
-                  qpat_assum `es.contexts = (ctxt,rb)::rest`
-                    (fn th => simp_tac (srw_ss()) [th, entry_venom_state_frame_fields])) >>
-               qpat_assum `vs.vs_code = ctxt.msgParams.code`
-                 (fn th => REWRITE_TAC [GSYM th]) >>
-               FIRST_ASSUM ACCEPT_TAC) >>
-            `ctxt.msgParams.code <> [] ==>
-                account_already_created (lookup_account ctxt.msgParams.callee es.rollback.accounts)` by
-              (qpat_assum `frame_tx_rel tx es ctxt`
-                 (strip_assume_tac o PURE_REWRITE_RULE [frame_tx_rel_def]) >>
-               qpat_assum `ctxt.msgParams.callee = tx.target` (fn th => REWRITE_TAC [th]) >>
-               qpat_assum `(lookup_account tx.target es.rollback.accounts).code = ctxt.msgParams.code`
-                 (fn th => simp_tac (srw_ss()) [account_already_created_def, NULL_EQ, th])) >>
-            `initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es` by
-              (qpat_assum `frame_fresh ctxt`
-                 (strip_assume_tac o PURE_REWRITE_RULE [frame_fresh_def]) >>
-               qpat_assum `evm_state_ok es`
-                 (strip_assume_tac o PURE_REWRITE_RULE [evm_state_ok_def]) >>
-               qpat_assum `vs = entry_venom_state _ _ _` (fn th =>
-                 let val entry = Q.SPECL [`prog`, `cplan`, `es`]
-                 in map_every (strip_assume_tac o SUBS [GSYM th] o entry)
-                      [entry_venom_state_fresh, entry_venom_state_frame_fields]
-                 end) >>
-               `vs.vs_params = []` by
-                 (qpat_assum `vs = entry_venom_state _ _ _` SUBST1_TAC >>
-                  simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
-               PURE_REWRITE_TAC [initial_ctx_rel_def] >>
-               qexistsl [`fn`, `fns`, `ctxt`, `rb`, `rest`] >>
-               ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
-               conj_tac >- (qexists_tac `d` >> first_assum ACCEPT_TAC) >>
-               conj_tac >- first_assum ACCEPT_TAC >>
-               conj_tac
-               >- (strip_tac >>
-                   qpat_assum `ctxt.msgParams.code <> [] ==> _` irule >>
-                   first_assum ACCEPT_TAC) >>
-               rpt conj_tac >> first_assum ACCEPT_TAC) >>
-            qspecl_then [`n`, `rpolicy`, `runtime_out.po_unit`, `cplan`, `prog`,
-                         `raw_reachable vs`, `vs`, `es`] mp_tac codegen_correct >>
-            impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-            simp[]) >>
-        `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-        qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-        qspecl_then [`n`, `rpolicy`, `runtime_out.po_unit`, `cplan`, `prog`, `prog'`,
-                     `raw_reachable vs`, `vs`, `es`] mp_tac codegen_correct_asm_opt_own >>
-        impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+       (qspecl_then [`n`, `fin`, `rpolicy`, `runtime_out.po_unit`, `cplan`,
+                     `prog`, `prog'`, `raw_reachable vs`, `vs`, `es`]
+          mp_tac e2eCorrectnessTheory.codegen_correct_fin >>
+        impl_tac >- simp[Abbr `vs`] >>
         simp[]) >>
      qpat_assum `venom_frame_rel es r es' (Abort Revert_abort post)`
        (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_frame_rel_def]) >>
@@ -1214,8 +1106,10 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_replay_result]:
     simp[NoAsms, Abbr `gs`, Abbr `vi`] >>
   qpat_assum `gs = _` (PURE_REWRITE_TAC o single o GSYM) >>
   Cases_on `source_exempt_mods mods (call_external (SOME vi.vs_outcomes) gs am selected)`
-  >- (qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ (!fuel fuel' post tpost. _) /\ _` kall_tac >>
-      rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
+  >- (mp_tac (Q.INST_TYPE [`:'a` |-> `:256`, `:'b` |-> `:256`]
+        vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
+      rpt (impl_tac >- first_assum ACCEPT_TAC) >>
+      DISCH_THEN ACCEPT_TAC) >>
   qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ ctx_abort_rq _ _ _ _ _ /\ _` kall_tac >>
   `initial_venom_state_rel_mods mods am selected vi` by
     (qpat_assum `initial_venom_state_rel_mods mods am selected vs` mp_tac >>
@@ -1323,8 +1217,6 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_replay_result]:
 QED
 
 Resume vyper_call_correct_guarded_mods[linked_runtime_result_codegen]:
-  `fin = K SOME ==> initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es` by
-    suspend "linked_runtime_identity_entry" >>
   `obs = source_storage_trace am selected (MAP SND (call_trace es)) gs` by
     simp[Abbr `obs`] >>
   `external_call_result_rel_mods (storage_trace_horizon obs) mods exps
@@ -1358,15 +1250,12 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_result_normal]:
   `!n. ?r' es''. run_call es = SOME (r',es'') /\
       (frame_resource_starved es r' es'' \/
        venom_frame_rel es r' es'' (run_context n runtime_out.po_unit.cu_context vs))` by
-    (gen_tac >> Cases_on `fin = K SOME`
-     >- (qspecl_then [`n`,`rpolicy`,`runtime_out.po_unit`,`cplan`,`prog`,
-                      `raw_reachable vs`,`vs`,`es`] mp_tac codegen_correct >>
-         simp[]) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     qspecl_then [`n`,`rpolicy`,`runtime_out.po_unit`,`cplan`,`prog`,`prog'`,
-                  `raw_reachable vs`,`vs`,`es`] mp_tac codegen_correct_asm_opt_own >>
-     simp[]) >>
+    (gen_tac >>
+     qspecl_then [`n`, `fin`, `rpolicy`, `runtime_out.po_unit`, `cplan`,
+                  `prog`, `prog'`, `raw_reachable vs`, `vs`, `es`]
+       mp_tac e2eCorrectnessTheory.codegen_correct_fin >>
+     impl_tac >- simp[Abbr `vs`] >>
+     disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST [`tx` |-> `selected`, `ctx` |-> `runtime_unit.cu_context`,
       `ctx'` |-> `runtime_out.po_unit.cu_context`, `vs` |-> `vi`, `vs'` |-> `vs`,
       `fuel` |-> `raw_fuel`, `ret` |-> `external_return_type_mods mods exps selected.function_name`]
@@ -1400,40 +1289,19 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_result_static_abort]:
     mp_tac o1_pipeline_context_obligations_lowered_abort >>
   impl_tac >- simp[lowered_mem_fact_def] >>
   disch_then (qx_choose_then `Inv` (map_every assume_tac o CONJUNCTS)) >>
-  `!fn inst s. raw_reachable vs runtime_out.po_unit.cu_context fn inst s ==>
-      Inv runtime_out.po_unit.cu_context fn inst s` by
-    (rpt gen_tac >> strip_tac >> irule raw_reachable_least >>
-     qexists_tac `vs` >> conj_tac >> first_assum ACCEPT_TAC) >>
-  `codegen_context_obligations_abort (raw_reachable vs) runtime_out.po_unit.cu_context cplan` by
-    (qpat_assum `!fn inst s. raw_reachable vs _ fn inst s ==> Inv _ fn inst s` mp_tac >>
-     qpat_assum `codegen_context_obligations_abort Inv _ _` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     PURE_REWRITE_TAC [codegen_context_obligations_abort_def, codegen_memory_obligations_abort_def] >>
-     metis_tac[]) >>
-  `codegen_reachability_package (raw_reachable vs) runtime_out.po_unit.cu_context vs` by
-    (qpat_assum `codegen_reachability_package Inv _ _` mp_tac >>
-     rpt (pop_assum kall_tac) >>
-     PURE_REWRITE_TAC [raw_reachable_package_iff, codegen_reachability_package_def] >>
-     metis_tac[]) >>
+  drule_all e2eCorrectnessTheory.abort_context_obligations_raw >> strip_tac >>
   `!n a u. run_context n runtime_out.po_unit.cu_context vs = Abort a u ==>
      ?r' es''. run_call es = SOME (r',es'') /\
        (frame_resource_starved es r' es'' \/
         ?exc output lgs. frame_outcome es r' es'' (SOME exc) output lgs)` by
-    (rpt gen_tac >> strip_tac >> Cases_on `fin = K SOME`
-     >- (qspecl_then [`n`,`rpolicy`,`runtime_out.po_unit`,`cplan`,`prog`,
-         `raw_reachable vs`,`vs`,`es`,`a`,`u`] mp_tac codegen_correct_static_abort >>
-         impl_tac >- (qpat_x_assum `prog = _` kall_tac >> BETA_TAC >>
-             simp[] >> first_assum ACCEPT_TAC) >>
-         disch_then (ACCEPT_TAC o CONJUNCT1)) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     qspecl_then [`n`,`rpolicy`,`runtime_out.po_unit`,`cplan`,`prog`,`prog'`,
-       `raw_reachable vs`,`vs`,`es`,`a`,`u`] mp_tac codegen_correct_static_abort_asm_opt_own >>
-     impl_tac >- (qpat_x_assum `prog = _` kall_tac >> BETA_TAC >>
-        qpat_assum `asm_opt_finalizer = asm_opt_finalizer ==> code_end_offset_ok _ _`
-          (assume_tac o (fn offset => MATCH_MP offset (REFL ``asm_opt_finalizer``))) >>
-        simp[] >> first_assum ACCEPT_TAC) >>
-     disch_then (ACCEPT_TAC o CONJUNCT1)) >>
+    (rpt gen_tac >> strip_tac >>
+     qspecl_then [`n`, `fin`, `rpolicy`, `runtime_out.po_unit`, `cplan`,
+                  `prog`, `prog'`, `raw_reachable vs`, `vs`, `es`, `a`, `u`]
+       mp_tac e2eCorrectnessTheory.codegen_correct_static_abort_fin >>
+     impl_tac
+     >- (qpat_x_assum `prog = _` kall_tac >>
+         BETA_TAC >> simp[Abbr `vs`] >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST [`tx` |-> `selected`, `ctx` |-> `runtime_unit.cu_context`,
       `ctx'` |-> `runtime_out.po_unit.cu_context`, `vs` |-> `vi`, `vs'` |-> `vs`,
       `fuel` |-> `raw_fuel`, `ret` |-> `external_return_type_mods mods exps selected.function_name`]
@@ -1446,87 +1314,6 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_result_static_abort]:
   disch_then ACCEPT_TAC
 QED
 
-Resume vyper_call_correct_guarded_mods[linked_runtime_identity_entry]:
-  strip_tac >>
-  `prog' = prog` by fs[] >>
-  qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
-  `vs = entry_venom_state prog cplan es` by
-    simp[Abbr `vs`, opt_entry_state_own_identity] >>
-  `?fn fns. runtime_out.po_unit.cu_context.ctx_functions = fn::fns /\
-      get_params (HD fn.fn_blocks).bb_instructions = []` by
-    (qpat_assum `unit_shape_ok _`
-       (mp_tac o PURE_REWRITE_RULE [unit_shape_ok_def, entry_fn_first_def]) >>
-     disch_then (CONJUNCTS_THEN2
-       (qx_choosel_then [`entry_name`, `entry_fn`, `other_fns`] strip_assume_tac)
-       strip_assume_tac) >>
-     qexistsl [`entry_fn`, `other_fns`] >> conj_tac
-     >- FIRST_ASSUM ACCEPT_TAC >>
-     qpat_assum `get_params (HD (HD _).fn_blocks).bb_instructions = []` mp_tac >>
-     qpat_assum `runtime_out.po_unit.cu_context.ctx_functions = entry_fn::other_fns`
-       SUBST1_TAC >>
-     simp[NoAsms]) >>
-  `es.txParams.blockNumber < dimword (:256)` by
-    (fs[frame_tx_rel_def, tx_block_fields_rel_def, tx_env_ok_def] >>
-     irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
-  drule_all entry_venom_state_evm_environment >> strip_tac >>
-  `initial_state_rel cplan prog 0 fn vs es` by
-    (qpat_assum `vs = entry_venom_state _ _ _` SUBST1_TAC >>
-     qpat_assum `es.contexts = (ctxt,rb)::rest` (fn contexts =>
-       qpat_assum `frame_fresh ctxt` (fn fresh =>
-         qpat_assum `get_params (HD fn.fn_blocks).bb_instructions = []` (fn params =>
-           qpat_assum `ctxt.msgParams.outputTo = Memory mr` (fn output =>
-             qpat_assum `!prog cp'. msg_ctx_rel _ _ /\ _`
-               (fn env => simp[NoAsms, contexts, params, output,
-                 PURE_REWRITE_RULE [frame_fresh_def] fresh,
-                 Q.SPECL [`prog`,`cplan`] env, initial_state_rel_def,
-                 stack_params_rel_def, entry_venom_state_fresh,
-                 entry_venom_state_frame_fields, entry_venom_state_created_in_tx,
-                 asm_pc_to_offset_zero, context_memory_rel_def])))))) >>
-  `ctxt.msgParams.parsed = parse_code 0 FEMPTY ctxt.msgParams.code` by
-    (qpat_assum `es.contexts = (ctxt,rb)::rest` (fn h =>
-       qpat_assum `evm_state_ok es` (mp_tac o SIMP_RULE (srw_ss())
-          [h, evm_state_ok_def, wf_state_def, wf_context_def])) >>
-     strip_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-  `ctxt.msgParams.code = assemble prog ++ vs.vs_data_section` by
-    (`vs.vs_code = ctxt.msgParams.code` by
-       (qpat_assum `vs = entry_venom_state _ _ _` SUBST1_TAC >>
-        qpat_assum `es.contexts = (ctxt,rb)::rest`
-          (fn th => simp_tac (srw_ss()) [th, entry_venom_state_frame_fields])) >>
-     qpat_assum `vs.vs_code = ctxt.msgParams.code`
-       (fn th => REWRITE_TAC [GSYM th]) >>
-     FIRST_ASSUM ACCEPT_TAC) >>
-  `ctxt.msgParams.code <> [] ==>
-      account_already_created (lookup_account ctxt.msgParams.callee es.rollback.accounts)` by
-    (qpat_assum `frame_tx_rel tx es ctxt`
-       (strip_assume_tac o PURE_REWRITE_RULE [frame_tx_rel_def]) >>
-     qpat_assum `ctxt.msgParams.callee = tx.target` (fn th => REWRITE_TAC [th]) >>
-     qpat_assum `(lookup_account tx.target es.rollback.accounts).code = ctxt.msgParams.code`
-       (fn th => simp_tac (srw_ss()) [account_already_created_def, NULL_EQ, th])) >>
-  `initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es` by
-    (qpat_assum `frame_fresh ctxt`
-       (strip_assume_tac o PURE_REWRITE_RULE [frame_fresh_def]) >>
-     qpat_assum `evm_state_ok es`
-       (strip_assume_tac o PURE_REWRITE_RULE [evm_state_ok_def]) >>
-     qpat_assum `vs = entry_venom_state _ _ _` (fn th =>
-       let val entry = Q.SPECL [`prog`, `cplan`, `es`]
-       in map_every (strip_assume_tac o SUBS [GSYM th] o entry)
-            [entry_venom_state_fresh, entry_venom_state_frame_fields]
-       end) >>
-     `vs.vs_params = []` by
-       (qpat_assum `vs = entry_venom_state _ _ _` SUBST1_TAC >>
-        simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
-     PURE_REWRITE_TAC [initial_ctx_rel_def] >>
-     qexistsl [`fn`, `fns`, `ctxt`, `rb`, `rest`] >>
-     ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
-     conj_tac >- (qexists_tac `d` >> first_assum ACCEPT_TAC) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac
-     >- (strip_tac >>
-         qpat_assum `ctxt.msgParams.code <> [] ==> _` irule >>
-         first_assum ACCEPT_TAC) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  first_assum ACCEPT_TAC
-QED
 
 Finalise vyper_call_correct_guarded_mods
 
@@ -1576,7 +1363,9 @@ val linked_deploy_constructor_source_tac =
   `?tops. ALOOKUP mods NONE = SOME tops` by
     (qpat_assum `deploy_state_rel_mods mods exps (assemble prog') am tx _`
        (strip_assume_tac o PURE_REWRITE_RULE [deploy_state_rel_mods_def]) >>
-     Cases_on `ALOOKUP mods NONE` >> fs[]) >>
+     qpat_assum `ALOOKUP mods NONE <> NONE`
+       (ACCEPT_TAC o PURE_REWRITE_RULE
+          [GSYM optionTheory.IS_SOME_EQ_NOT_NONE, optionTheory.IS_SOME_EXISTS])) >>
   drule_all linked_deploy_constructor_source >>
   disch_then (qx_choosel_then [`mut`,`src_args`,`raw_body`] strip_assume_tac);
 
@@ -2784,6 +2573,28 @@ Proof
   suspend "registered_body"
 QED
 
+fun linked_deploy_identity_entry_tac frame =
+  strip_tac >>
+  `prog' = prog` by
+    (qpat_assum `fin rpolicy prog = SOME prog'` mp_tac >>
+     qpat_assum `fin = K SOME` (fn th => simp[NoAsms, th])) >>
+  qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
+  qpat_assum `Abbrev (vs = _)` (fn th => PURE_REWRITE_TAC
+    [REWRITE_RULE [markerTheory.Abbrev_def] th, opt_entry_state_own_identity]) >>
+  qpat_assum `deploy_state_rel_mods mods exps (assemble prog) am tx ^frame`
+    (fn rel => qpat_assum `unit_shape_ok deploy_out.po_unit` (fn shape =>
+      MATCH_ACCEPT_TAC
+        (MATCH_MP deploy_entry_state_initial_ctx_rel_mods (CONJ rel shape))));
+
+fun linked_deploy_codegen_tac fuel frame =
+  qspecl_then [fuel, `fin`, `rpolicy`, `deploy_out.po_unit`, `cplan`,
+               `prog`, `prog'`, `raw_reachable vs`, `vs`, `shadow_root ^frame`]
+    mp_tac e2eCorrectnessTheory.codegen_correct_fin >>
+  impl_tac
+  >- (ntac 7 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+      conj_tac >- (FIRST_ASSUM ACCEPT_TAC ORELSE linked_deploy_identity_entry_tac frame) >>
+      strip_tac >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC);
+
 Theorem e2e_deploy_correctness_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es.
     fin IN accepted_finalizers /\
@@ -2842,13 +2653,7 @@ Proof
   `runtime_bc <> []` by
     (qpat_assum `finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc`
        (strip_assume_tac o MATCH_MP finalize_codegen_success_plan) >>
-     Cases_on `fin = K SOME`
-     >- (drule codegen_assembly_nonempty >> gvs[]) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     qpat_x_assum `runtime_bc = assemble prog'` SUBST1_TAC >>
-     irule codegen_assembly_finalizer_nonempty >>
-     qexistsl [`prog`,`rpolicy`,`runtime_out.po_unit`] >> simp[]) >>
+     drule_all e2eCorrectnessTheory.finalized_assembly_nonempty >> simp[]) >>
   `~(?t. runtime_bc = 0xEFw :: t)` by metis_tac[finalize_codegen_not_ef] >>
   qspec_then `es` (qx_choosel_then [`r`, `es'`] assume_tac) run_call_total >>
   qexistsl [`r`, `es'`] >> simp[] >>
@@ -2875,12 +2680,9 @@ Proof
     (fs[generate_context_plan_def] >>
      drule generate_context_plan_with_headroom >> simp[]) >>
   `assemble prog' <> []` by
-    (Cases_on `fin = K SOME`
-     >- (drule codegen_assembly_nonempty >> gvs[]) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     irule codegen_assembly_finalizer_nonempty >>
-     qexistsl [`prog`,`rpolicy`,`deploy_out.po_unit`] >> simp[]) >>
+    (qspecl_then [`fin`, `rpolicy`, `deploy_out.po_unit`, `prog`, `prog'`]
+       mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
+     asm_rewrite_tac[]) >>
   qabbrev_tac `vs = opt_entry_state_own prog prog' cplan es with
                      vs_alloca_next := imm_len_mods mods` >>
   `deploy_state_rel_mods mods exps (assemble prog') am tx es` by fs[] >>
@@ -2929,73 +2731,7 @@ Proof
     (qspecl_then [`deploy_out.po_unit.cu_context`, `cplan`, `vs`]
       mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
   `fin = K SOME ==> initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
-        (shadow_root es)` by
-    (strip_tac >>
-     `prog' = prog` by fs[] >>
-     qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
-     `vs = entry_venom_state prog cplan es with vs_alloca_next := imm_len_mods mods` by
-       simp[Abbr `vs`, opt_entry_state_own_identity] >>
-     `es.txParams.blockNumber < dimword (:256)` by
-       (fs[tx_block_fields_rel_def, tx_env_ok_def] >>
-        irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
-     `call_trace (shadow_root es) = call_trace es` by
-       simp[call_trace_def, shadow_root_frame_obs] >>
-     `?fn fns. deploy_out.po_unit.cu_context.ctx_functions = fn::fns /\
-               get_params (HD fn.fn_blocks).bb_instructions = []` by
-       (qpat_assum `unit_shape_ok _`
-          (mp_tac o PURE_REWRITE_RULE [unit_shape_ok_def, entry_fn_first_def]) >>
-        disch_then (CONJUNCTS_THEN2
-          (qx_choosel_then [`entry_name`, `entry_fn`, `other_fns`] strip_assume_tac)
-          strip_assume_tac) >>
-        qexistsl [`entry_fn`, `other_fns`] >> conj_tac
-        >- FIRST_ASSUM ACCEPT_TAC >>
-        qpat_assum `get_params (HD (HD _).fn_blocks).bb_instructions = []` mp_tac >>
-        qpat_assum `deploy_out.po_unit.cu_context.ctx_functions = entry_fn::other_fns` SUBST1_TAC >>
-        simp[NoAsms]) >>
-     qabbrev_tac `c = ctxt with msgParams updated_by
-                          (\mp. mp with outputTo := Memory <|offset := 0; size := 0|>)` >>
-     `(shadow_root es).contexts = [(c,rb)]` by
-       simp[Abbr `c`, shadow_root_def, shadow_root_contexts_def] >>
-     `msg_ctx_rel vs.vs_call_ctx c.msgParams /\
-      tx_ctx_rel vs.vs_tx_ctx (shadow_root es).txParams /\
-      block_ctx_rel vs.vs_block_ctx (shadow_root es).txParams /\
-      blockhash_rel vs (shadow_root es).txParams` by
-       (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        qspecl_then [`es`,`ctxt`,`rb`,`[]`,`prog`,`cplan`] mp_tac
-          entry_venom_state_evm_environment >>
-        impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-        simp[NoAsms, Abbr `c`, shadow_root_def, msg_ctx_rel_def, blockhash_rel_def]) >>
-     `vs.vs_params = []` by
-       (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
-     `initial_state_rel cplan prog 0 fn vs (shadow_root es)` by
-       (PURE_REWRITE_TAC [initial_state_rel_def] >>
-        qpat_assum `(shadow_root es).contexts = [(c,rb)]` (fn th =>
-          simp_tac (srw_ss()) [th, stack_params_rel_def]) >>
-        asm_rewrite_tac[] >>
-        qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        simp[entry_venom_state_fresh, entry_venom_state_frame_fields,
-             entry_venom_state_created_in_tx, asm_pc_to_offset_zero,
-             context_memory_rel_def, Abbr `c`, shadow_root_def,
-             rich_listTheory.DROP_LENGTH_APPEND]) >>
-     PURE_REWRITE_TAC [initial_ctx_rel_def] >>
-     qexistsl [`fn`, `fns`, `c`, `rb`, `[]`] >>
-     `(shadow_root es).msdomain = es.msdomain` by simp[shadow_root_def] >>
-     `c.msgParams.code = assemble prog ++ vs.vs_data_section` by
-       (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        simp[Abbr `c`, entry_venom_state_frame_fields, rich_listTheory.DROP_LENGTH_APPEND]) >>
-     `vs.vs_call_ctx.cc_created_in_tx` by
-       (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        simp[entry_venom_state_created_in_tx]) >>
-     `c.msgParams.parsed = parse_code 0 FEMPTY c.msgParams.code /\ c.logs = []` by
-       (simp[NoAsms, Abbr `c`] >> conj_tac
-        >- (qpat_assum `ctxt.msgParams.code = assemble prog ++ args_bytes`
-              (fn th => REWRITE_TAC [th]) >> FIRST_ASSUM ACCEPT_TAC) >>
-        FIRST_ASSUM ACCEPT_TAC) >>
-     simp[shadow_root_wf_state] >>
-     qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-     simp[entry_venom_state_fresh, entry_venom_state_frame_fields] >>
-     simp[initial_codegen_state_rel_def, entry_venom_state_def, init_venom_state_def]) >>
+        (shadow_root es)` by linked_deploy_identity_entry_tac ``es:execution_state`` >>
   `!fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
           code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context ==>
           venom_frame_rel (shadow_root es) sr sg
@@ -3003,18 +2739,7 @@ Proof
     (gen_tac >> strip_tac >>
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
      drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-     Cases_on `fin = K SOME`
-     >- (qpat_assum `fin = K SOME ==> _` (drule_then assume_tac) >>
-         qspecl_then [`fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,
-                      `raw_reachable vs`,`vs`,`shadow_root es`] mp_tac codegen_correct >>
-         impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-         simp[]) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     qspecl_then [`fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,`prog'`,
-                  `raw_reachable vs`,`vs`,`shadow_root es`]
-       mp_tac codegen_correct_asm_opt_own >>
-     impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >> simp[]) >>
+     linked_deploy_codegen_tac `fuel` ``es:execution_state`` >> simp[]) >>
   qabbrev_tac `os = MAP SND (call_trace es)` >>
   qabbrev_tac `deploy_post = \gs res.
     case (load_contract (SOME os) gs am tx mods exps,res) of
@@ -4657,94 +4382,22 @@ val linked_ctor_bare_endpoint_proof_tac =
   `loc_n = type_memory_size loc_tv` by metis_tac[optionTheory.SOME_11] >>
   metis_tac[arithmeticTheory.LESS_EQ_LESS_TRANS];
 
-(* The base map only assigns locations to storage, transient or hashmap keys. *)
-val linked_ctor_bare_slot_source_tac =
-  `!ts owner base src id loc.
-     FLOOKUP (add_module_var_locations_src owner ts base) (src,id) = SOME loc ==>
-     FLOOKUP base (src,id) = SOME loc \/
-     (src = owner /\ find_var_decl_by_name id ts <> NONE)` by
-    (POP_ASSUM_LIST (K ALL_TAC) >>
-     Induct >> simp[add_module_var_locations_src_def] >>
-     Cases >> simp[add_module_var_locations_src_def, vyperStateTheory.find_var_decl_by_name_def] >>
-     rpt gen_tac >> rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-     strip_tac >> first_x_assum drule >>
-     simp[finite_mapTheory.FLOOKUP_UPDATE] >> rpt strip_tac >> gvs[AllCaseEqs()]) >>
-  `!ms base src id loc.
-     ALL_DISTINCT (MAP FST ms) /\
-     FLOOKUP (add_module_var_locations_mods ms base) (src,id) = SOME loc ==>
-     FLOOKUP base (src,id) = SOME loc \/
-     ?ts. ALOOKUP ms src = SOME ts /\ find_var_decl_by_name id ts <> NONE` by
-    (qpat_assum `!ts owner base src id loc. FLOOKUP (add_module_var_locations_src _ _ _) _ = _ ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     Induct >> simp[add_module_var_locations_mods_def] >>
-     PairCases >> simp[add_module_var_locations_mods_def] >>
-     rename1 `MEM owner (MAP FST rest)` >>
-     rpt strip_tac >> first_x_assum (drule_all_then strip_assume_tac)
-     >- (qpat_assum `!ts owner base src id loc. FLOOKUP (add_module_var_locations_src _ _ _) _ = _ ==> _`
-           (drule_then strip_assume_tac) >> simp[]) >>
-     Cases_on `owner = src` >> gvs[] >>
-     `ALOOKUP rest owner = NONE` by simp[alistTheory.ALOOKUP_NONE] >> gvs[]);
-
-(* Adding immutable regions cannot create a non-immutable location. *)
-val linked_ctor_bare_slot_frame_tac =
-  `!ts src base key loc. (!off. loc <> ImmutableLoc off) /\
-     FLOOKUP (add_annotated_immutables_src src ts base) key = SOME loc ==>
-     FLOOKUP base key = SOME loc` by
-    (POP_ASSUM_LIST (K ALL_TAC) >>
-     Induct >> simp[add_annotated_immutables_src_def] >>
-     Cases >> simp[add_annotated_immutables_src_def] >>
-     rpt gen_tac >> rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-     strip_tac >> first_x_assum drule_all >>
-     simp[finite_mapTheory.FLOOKUP_UPDATE, AllCaseEqs()] >> metis_tac[]) >>
-  `!ms base key loc. (!off. loc <> ImmutableLoc off) /\
-     FLOOKUP (add_annotated_immutables_mods ms base) key = SOME loc ==>
-     FLOOKUP base key = SOME loc` by
-    (qpat_assum `!ts src base key loc. _ /\ FLOOKUP (add_annotated_immutables_src _ _ _) _ = _ ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     Induct >> simp[add_annotated_immutables_mods_def] >>
-     PairCases >> simp[add_annotated_immutables_mods_def] >>
-     rpt strip_tac >> first_x_assum (drule_all_then assume_tac) >>
-     qpat_assum `!ts src base key loc. _ /\ FLOOKUP (add_annotated_immutables_src _ _ _) _ = _ ==> _`
-       (drule_all_then ACCEPT_TAC)) >>
-  `!ms sft base key loc. FLOOKUP (add_immutable_locations_unit sft ms base) key = SOME loc /\
-     (!off. loc <> ImmutableLoc off) ==> FLOOKUP base key = SOME loc` by
-    (qpat_assum `!ms base key loc. _ /\ FLOOKUP (add_annotated_immutables_mods _ _) _ = _ ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     rpt gen_tac >> Cases_on `ms`
-     >- simp[add_immutable_locations_unit_def, add_annotated_immutables_mods_def] >>
-     rename1 `FLOOKUP (add_immutable_locations_unit _ (entry::rest) _) _ = _` >>
-     Cases_on `rest` >> PairCases_on `entry` >>
-     rename1 `FLOOKUP (add_immutable_locations_unit _ ((owner,_)::_) _) _ = _` >>
-     Cases_on `owner` >> simp[add_immutable_locations_unit_def] >>
-     rpt strip_tac >> metis_tac[add_immutable_locations_FLOOKUP]);
-
 val linked_ctor_bare_classify_tac =
   SUBGOAL_THEN ``!src id ty loc. FLOOKUP env.bare_globals (src,id) = SOME ty /\
       FLOOKUP ctor_ce.ce_module_vars (src,id) = SOME loc ==>
       ?off. loc = ImmutableLoc off`` assume_tac;
 
 val linked_ctor_bare_classify_prefix_tac =
-     qpat_assum `!ms sft base key loc. FLOOKUP (add_immutable_locations_unit _ _ _) _ = _ /\ _ ==> _` mp_tac >>
-     qpat_assum `!ms base src id loc. ALL_DISTINCT _ /\ FLOOKUP (add_module_var_locations_mods _ _) _ = _ ==> _` mp_tac >>
-     qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx` mp_tac >>
-     qpat_assum `env.bare_globals = deploy_art.cta_bare_globals` mp_tac >>
-     qpat_assum `check_contract T am.layouts tx.target mods = SOME deploy_art` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> ntac 2 disch_tac >>
-     pure_rewrite_tac [contract_inv_def, cenv_module_pins_mods_def] >>
-     disch_then (map_every assume_tac o CONJUNCTS) >> ntac 2 disch_tac >>
-     map_every qx_gen_tac [`loc_src`,`loc_id`,`loc_ty`,`bare_loc`] >>
-     disch_then (map_every assume_tac o CONJUNCTS) >>
-     CCONTR_TAC >>
-     `!a. bare_loc <> ImmutableLoc a` by (rpt strip_tac >> metis_tac[]) >>
-     `FLOOKUP (add_module_var_locations_mods mods FEMPTY) (loc_src,loc_id) = SOME bare_loc` by
-       (qpat_assum `ctor_ce.ce_module_vars = _`
-          (fn eq => qpat_assum `FLOOKUP ctor_ce.ce_module_vars _ = _`
-             (assume_tac o REWRITE_RULE [eq])) >>
-        qpat_assum `!ms sft base key loc. FLOOKUP (add_immutable_locations_unit _ _ _) _ = _ /\ _ ==> _`
-          (drule_all_then ACCEPT_TAC)) >>
-     qpat_assum `!ms base src id loc. ALL_DISTINCT _ /\ FLOOKUP (add_module_var_locations_mods _ _) _ = _ ==> _`
-       (drule_all_then (mp_tac o SIMP_RULE (srw_ss()) [finite_mapTheory.FLOOKUP_EMPTY])) >>
-     disch_then (qx_choose_then `slot_tops` strip_assume_tac);
+  qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx` mp_tac >>
+  qpat_assum `env.bare_globals = deploy_art.cta_bare_globals` mp_tac >>
+  qpat_assum `check_contract T am.layouts tx.target mods = SOME deploy_art` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 disch_tac >>
+  map_every qx_gen_tac [`loc_src`,`loc_id`,`loc_ty`,`bare_loc`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  CCONTR_TAC >>
+  `!a. bare_loc <> ImmutableLoc a` by (rpt strip_tac >> metis_tac[]) >>
+  drule_all_then (qx_choose_then `slot_tops` strip_assume_tac)
+    linkedStorageLocationOriginTheory.contract_inv_nonimmutable_module_location;
 
 val linked_ctor_bare_classify_checker_tac =
   `FLOOKUP deploy_art.cta_bare_globals (loc_src,loc_id) = SOME loc_ty` by
@@ -4752,7 +4405,8 @@ val linked_ctor_bare_classify_checker_tac =
        (PURE_REWRITE_TAC o single o SYM) >> FIRST_ASSUM ACCEPT_TAC) >>
   `find_var_decl_by_name loc_id slot_tops = NONE` by
     (qpat_assum `check_contract T am.layouts tx.target mods = SOME deploy_art` mp_tac >>
-     qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME mods` mp_tac >>
+     qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx`
+       (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [contract_inv_def]) >>
      qpat_assum `ALOOKUP mods loc_src = SOME slot_tops` mp_tac >>
      qpat_assum `FLOOKUP deploy_art.cta_bare_globals (loc_src,loc_id) = SOME loc_ty` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
@@ -4790,13 +4444,6 @@ val linked_ctor_bare_placement_tac =
      rpt strip_tac >> first_x_assum (drule_all_then ACCEPT_TAC)) >>
   qpat_x_assum `(!src id off n. immutable_region_mods mods src id off n ==> _) ==> !src id ty off tv. _` kall_tac >>
   qpat_x_assum `!src id ty loc. FLOOKUP env.bare_globals _ = _ /\ FLOOKUP ctor_ce.ce_module_vars _ = _ ==> _` kall_tac;
-
-val linked_ctor_bare_slot_cleanup_tac =
-  qpat_x_assum `!ts owner base src id loc. FLOOKUP (add_module_var_locations_src _ _ _) _ = _ ==> _` kall_tac >>
-  qpat_x_assum `!ms base src id loc. ALL_DISTINCT _ /\ FLOOKUP (add_module_var_locations_mods _ _) _ = _ ==> _` kall_tac >>
-  qpat_x_assum `!ts src base key loc. _ /\ FLOOKUP (add_annotated_immutables_src _ _ _) _ = _ ==> _` kall_tac >>
-  qpat_x_assum `!ms base key loc. _ /\ FLOOKUP (add_annotated_immutables_mods _ _) _ = _ ==> _` kall_tac >>
-  qpat_x_assum `!ms sft base key loc. FLOOKUP (add_immutable_locations_unit _ _ _) _ = _ /\ _ ==> _` kall_tac;
 
 (* Each region records the declaration used by both the checker and
    the compiler's immutable layout. *)
@@ -5481,42 +5128,51 @@ fun linked_entry_machine_world_tac frame =
             entry_venom_state_fresh, vyperInterpreterTheory.initial_state_def, contexts]))) >>
   pop_assum strip_assume_tac;
 
-fun linked_entry_machine_call_fields_tac frame =
-  qpat_assum `actual.vs_call_ctx = vi.vs_call_ctx` SUBST1_TAC >>
-  qpat_assum `actual.vs_tx_ctx = vi.vs_tx_ctx` SUBST1_TAC >>
-  qpat_assum `actual.vs_block_ctx = vi.vs_block_ctx` SUBST1_TAC >>
-  qpat_assum `vi.vs_call_ctx = vs.vs_call_ctx` SUBST1_TAC >>
-  qpat_assum `vi.vs_tx_ctx = vs.vs_tx_ctx` SUBST1_TAC >>
-  qpat_assum `vi.vs_block_ctx = vs.vs_block_ctx` SUBST1_TAC >>
-  qpat_assum `cx.txn = tx` SUBST1_TAC >>
-  qpat_assum `tx_block_fields_rel tx ^frame.txParams`
+Triviality linked_deploy_entry_call_context:
+  deploy_state_rel_mods mods exps (assemble prog') am tx es ==>
+  call_ctx_rel tx
+    (opt_entry_state_own prog prog' cplan es).vs_call_ctx
+    (opt_entry_state_own prog prog' cplan es).vs_tx_ctx
+    (opt_entry_state_own prog prog' cplan es).vs_block_ctx
+Proof
+  pure_rewrite_tac[deploy_state_rel_mods_def] >>
+  disch_then (qx_choosel_then [`ctxt`,`rb`,`args`] strip_assume_tac) >>
+  qpat_assum `tx_block_fields_rel tx es.txParams`
     (strip_assume_tac o PURE_REWRITE_RULE [tx_block_fields_rel_def]) >>
-  simp[Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def, call_ctx_rel_def];
-
-fun linked_entry_machine_call_hashes_tac frame =
+  simp[opt_entry_state_own_def, entry_venom_state_def, call_ctx_rel_def] >>
   qx_gen_tac `n` >>
   Cases_on `n < tx.block_number /\ tx.block_number - 256 <= n` >> simp[] >>
   `tx.block_number - n - 1 < 256` by decide_tac >>
   simp[listTheory.EL_TAKE, listTheory.LENGTH_TAKE_EQ] >>
-  Cases_on `256 <= LENGTH (^frame).txParams.prevHashes` >>
-  simp[listTheory.LENGTH_TAKE_EQ] >> decide_tac;
-
-fun linked_entry_machine_call_tac frame =
-  linked_entry_machine_call_fields_tac frame >> linked_entry_machine_call_hashes_tac frame;
+  Cases_on `256 <= LENGTH es.txParams.prevHashes` >>
+  simp[listTheory.LENGTH_TAKE_EQ] >> decide_tac
+QED
 
 val linked_entry_machine_address_tac =
   qpat_assum `call_ctx_rel cx.txn actual.vs_call_ctx _ _` mp_tac >>
   simp[NoAsms, call_ctx_rel_def];
 
-val linked_entry_machine_conjuncts_tac =
-  FIRST [irule exprLoweringPropsTheory.local_ptrs_rel_cenv_cong >>
-         qexists_tac `ce1` >>
-         qpat_assum `ctor_ce = _` SUBST1_TAC >> simp[Abbr `entry_src`],
-         simp[storage_rel_def, transient_rel_def, contract_storage_def,
-              contract_transient_def, accounts_rel_def, accounts_agree_def,
-              transient_agree_def, logs_rel_def] >> NO_TAC,
-         linked_entry_machine_alloca_tac,
-         linked_entry_machine_base_tac];
+val linked_entry_machine_relations_tac =
+  (conj_tac >-
+    (irule exprLoweringPropsTheory.local_ptrs_rel_cenv_cong >>
+     qexists_tac `ce1` >>
+     qpat_assum `ctor_ce = _` SUBST1_TAC >> simp[Abbr `entry_src`])) >>
+  (conj_tac >- simp[storage_rel_def, contract_storage_def]) >>
+  (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  (conj_tac >- simp[transient_rel_def, contract_transient_def]) >>
+  (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  (conj_tac >- simp[accounts_rel_def, accounts_agree_def, transient_agree_def]) >>
+  (conj_tac >- simp[logs_rel_def]);
+
+val linked_entry_machine_resources_tac =
+  ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  (conj_tac >- simp[]) >>
+  ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  (conj_tac >- linked_entry_machine_alloca_tac) >>
+  (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
+  (conj_tac >- linked_entry_machine_base_tac) >>
+  FIRST_ASSUM ACCEPT_TAC;
+
 (* Relate the registered low-memory prefix to the evaluated linked cells. *)
 fun linked_entry_immutable_goal_tac frame =
   Q.SUBGOAL_THEN `!vi actual gs. raw_variant fmp vi vs /\
@@ -8277,26 +7933,6 @@ val linked_epilogue_ptr_halt_tac =
           ptrSafeRunTheory.ptr_safe_step_def, ptrSafeRunTheory.ptr_inst_ok_def,
           venomExecSemanticsTheory.step_inst_non_invoke]);
 
-(* The positive tail is checked at the very PC and fuel of its padded run. *)
-val linked_positive_epilogue_goal =
-  sg `!D ctx fn body_ce ctor_ce cx ee (H : (bool # bytes32 # type_value) list # num list)
-       G tn rt cap imm epi se s fuel final codepos.
-     0 < cap /\ rt + cap < dimword (:256) /\
-     compile_constructor_epilogue rt cap imm epi = ((),se) /\
-     fn_has_code epi se fn /\ ~block_is_terminated epi /\
-     s.vs_current_bb = epi.cs_current_bb /\ s.vs_inst_idx = LENGTH epi.cs_current_insts /\
-     stmt_state_rel H ctx fn body_ce cx ee s /\ ghost_inv_at_mods D cap NONE body_ce cx ee G tn s /\
-     same_frame ctor_ce body_ce /\ ctor_ce.ce_imm_alloca = SOME imm /\
-     (!x. imm = Var x ==> not_fresh_at epi x) /\
-     D.d_imm = K UNIV /\
-     D.d_ret = (\r. {i | rt <= i /\ imm_section_dead_mods ctor_ce (DROP rt r) (i - rt)}) /\
-     FLOOKUP s.vs_labels "runtime_begin" = SOME codepos /\
-     run_from fuel ctx fn s = Halt final /\
-     final.vs_returndata =
-       TAKE rt (DROP (w2n codepos) s.vs_code ++ REPLICATE rt 0w) ++
-       TAKE cap (s.vs_memory ++ REPLICATE cap 0w) ==>
-     ptr_safe_run D cap fuel ctx fn [] G tn s`;
-
 val linked_positive_epilogue_setup_tac =
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then (qx_choose_then `bb` (map_every assume_tac o CONJUNCTS))
@@ -8755,12 +8391,6 @@ val linked_positive_epilogue_walk_entry_tac =
   linked_positive_epilogue_open_alloc_tac >> linked_positive_epilogue_alloc_ghost_tac >>
   (linked_positive_epilogue_after_alloc_goal >- linked_positive_epilogue_after_alloc_proof);
 
-val linked_positive_epilogue_walk_copy_tac =
-  linked_positive_epilogue_after_alloc_tac >> linked_positive_epilogue_add_tac >>
-  linked_positive_epilogue_after_add_tac >> linked_positive_epilogue_mcopy_tac >>
-  linked_positive_epilogue_after_mcopy_tac >> linked_positive_epilogue_codecopy_join_tac >>
-  linked_positive_epilogue_after_codecopy_tac >> linked_positive_epilogue_run_halt_tac >> linked_positive_epilogue_identify_halt_tac;
-
 val linked_positive_epilogue_walk_finish_tac =
   linked_positive_epilogue_return_check_tac >> linked_positive_epilogue_scalar_checks_tac >>
   linked_positive_epilogue_begin_block_tac >>
@@ -8773,6 +8403,42 @@ val linked_positive_epilogue_walk_finish_tac =
   linked_positive_epilogue_next (`G2`,`tn3`,`s3`,`i3`,`u3`) `Abbrev (s4 = _)`
     [`step_prov [] G2 i3 u3 = G2`,`step_taint i3 s3 u3 tn3 = tn4`] >>
   linked_positive_epilogue_finish_block_tac;
+
+(* The positive tail is checked at the very PC and fuel of its padded run. *)
+Triviality linked_positive_epilogue:
+  !D ctx fn body_ce ctor_ce cx ee (H : (bool # bytes32 # type_value) list # num list)
+       G tn rt cap imm epi se s fuel final codepos.
+     0 < cap /\ rt + cap < dimword (:256) /\
+     compile_constructor_epilogue rt cap imm epi = ((),se) /\
+     fn_has_code epi se fn /\ ~block_is_terminated epi /\
+     s.vs_current_bb = epi.cs_current_bb /\ s.vs_inst_idx = LENGTH epi.cs_current_insts /\
+     stmt_state_rel H ctx fn body_ce cx ee s /\ ghost_inv_at_mods D cap NONE body_ce cx ee G tn s /\
+     same_frame ctor_ce body_ce /\ ctor_ce.ce_imm_alloca = SOME imm /\
+     (!x. imm = Var x ==> not_fresh_at epi x) /\
+     D.d_imm = K UNIV /\
+     D.d_ret = (\r. {i | rt <= i /\ imm_section_dead_mods ctor_ce (DROP rt r) (i - rt)}) /\
+     FLOOKUP s.vs_labels "runtime_begin" = SOME codepos /\
+     run_from fuel ctx fn s = Halt final /\
+     final.vs_returndata =
+       TAKE rt (DROP (w2n codepos) s.vs_code ++ REPLICATE rt 0w) ++
+       TAKE cap (s.vs_memory ++ REPLICATE cap 0w) ==>
+     ptr_safe_run D cap fuel ctx fn [] G tn s
+Proof
+  linked_positive_epilogue_alloc_producers_tac >>
+  linked_positive_epilogue_copy_producers_tac >>
+  linked_positive_epilogue_run_producers_tac >>
+  linked_positive_epilogue_walk_entry_tac >>
+  linked_positive_epilogue_after_alloc_tac >>
+  linked_positive_epilogue_add_tac >>
+  linked_positive_epilogue_after_add_tac >>
+  linked_positive_epilogue_mcopy_tac >>
+  linked_positive_epilogue_after_mcopy_tac >>
+  linked_positive_epilogue_codecopy_join_tac >>
+  linked_positive_epilogue_after_codecopy_tac >>
+  linked_positive_epilogue_run_halt_tac >>
+  linked_positive_epilogue_identify_halt_tac >>
+  linked_positive_epilogue_walk_finish_tac
+QED
 
 val linked_ctor_support_unconditional_tac =
   `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==>
@@ -10811,29 +10477,37 @@ val linked_ctor_return_replay_tac =
                     linked_ctor_return_append_tac)) >>
       linked_ctor_return_post_tac);
 
-val linked_ctor_marked_tail_tac =
+val linked_ctor_constants_and_errors_tac =
   linked_ctor_constant_guards_tac >>
   linked_ctor_constant_cells_tac >>
   linked_ctor_constant_folds_tac >>
   linked_ctor_error_annotation_tac >>
   linked_ctor_error_resolution_tac >>
-  linked_ctor_custom_errors_tac >>
-  (linked_ctor_zero_epilogue_ptr_goal >-
-   (linked_ctor_zero_epilogue_setup_tac >> linked_ctor_zero_epilogue_alloc_tac >>
-    linked_ctor_zero_epilogue_alloc_step_tac >> linked_ctor_zero_epilogue_alloc_exec_tac >>
-    linked_ctor_zero_epilogue_alloc_fmp_tac >>
-    linked_ctor_zero_epilogue_alloc_frame_tac >>
-    linked_ctor_zero_epilogue_copy_tac >> linked_ctor_zero_epilogue_return_tac)) >>
+  linked_ctor_custom_errors_tac;
+
+val linked_ctor_zero_epilogue_tac =
+  linked_ctor_zero_epilogue_setup_tac >>
+  linked_ctor_zero_epilogue_alloc_tac >>
+  linked_ctor_zero_epilogue_alloc_step_tac >>
+  linked_ctor_zero_epilogue_alloc_exec_tac >>
+  linked_ctor_zero_epilogue_alloc_fmp_tac >>
+  linked_ctor_zero_epilogue_alloc_frame_tac >>
+  linked_ctor_zero_epilogue_copy_tac >>
+  linked_ctor_zero_epilogue_return_tac;
+
+val linked_ctor_marked_tail_tac =
   linked_ctor_uniform_marked_tail_tac >>
   linked_ctor_epilogue_run_tac >>
   pop_assum (mk_asm "linked_epilogue_raw");
 
-val linked_ctor_source_entry_tac =
+val linked_ctor_constant_access_tac =
   linked_ctor_replacement_no_risky_tac >>
   linked_ctor_replacement_access_tac >>
   linked_ctor_constant_replacement_tac >>
   linked_ctor_constant_roots_tac >>
-  linked_ctor_constant_entry_tac >>
+  linked_ctor_constant_entry_tac;
+
+val linked_ctor_source_entry_tac =
   linked_ctor_checked_entry_env_tac >>
   linked_ctor_immutable_guards_tac >>
   linked_ctor_source_well_typed_tac >>
@@ -10861,14 +10535,14 @@ val linked_ctor_registration_tac =
   linked_ctor_formal_pointers_tac >>
   linked_ctor_formal_types_tac;
 
-val linked_ctor_expression_support_tac =
-  linked_ctor_expr_metadata_tac >>
-  linked_ctor_struct_fields_tac >>
+val linked_ctor_flag_tables_tac =
   linked_ctor_flags_tac >>
   linked_ctor_flag_fold_tac >>
   linked_ctor_flag_index_helpers_tac >>
   linked_ctor_flag_namespace_tac >>
-  linked_ctor_flag_member_tac >>
+  linked_ctor_flag_member_tac;
+
+val linked_ctor_expr_roots_tac =
   (linked_ctor_const_name_free_tac >- (linked_ctor_const_name_free_body_tac >>
     (linked_ctor_const_key_tac >- linked_ctor_const_key_member_tac) >>
     linked_ctor_access_free_root_tac >> linked_ctor_subst_expr_roots_tac >>
@@ -10885,18 +10559,19 @@ val linked_ctor_checked_return_tac =
   (linked_ctor_return_mods_goal >- linked_ctor_return_mods_tac) >>
   linked_ctor_return_types_tac;
 
-val linked_ctor_checked_layout_tac =
+val linked_ctor_bare_slot_tac =
   (linked_ctor_bare_endpoint_tac >- linked_ctor_bare_endpoint_proof_tac) >>
-  linked_ctor_bare_slot_source_tac >>
-  linked_ctor_bare_slot_frame_tac >>
   (linked_ctor_bare_classify_tac >-
    (linked_ctor_bare_classify_prefix_tac >> linked_ctor_bare_classify_checker_tac)) >>
-  linked_ctor_bare_slot_cleanup_tac >>
-  linked_ctor_bare_placement_tac >>
+  linked_ctor_bare_placement_tac;
+
+val linked_ctor_immutable_layout_tac =
   (linked_ctor_immutable_region_type_goal_tac >-
    (linked_ctor_immutable_region_type_tac >>
     (linked_ctor_immutable_region_open_tac >- linked_ctor_immutable_region_lookup_tac) >>
-    linked_ctor_immutable_region_size_tac)) >>
+    linked_ctor_immutable_region_size_tac));
+
+val linked_ctor_checked_tables_tac =
   linked_ctor_checked_storage_tables_tac >>
   linked_ctor_checked_map_projections_tac >>
   linked_ctor_checked_place_tables_tac >>
@@ -10959,38 +10634,48 @@ fun linked_ctor_joined_body_tac frame =
   linked_ctor_paired_env_tac >>
   linked_ctor_body_dead_low_tac;
 
-fun linked_entry_machine_tac frame =
-  linked_entry_machine_slots_tac >>
-  (linked_entry_machine_parts_goal_tac frame >-
-   (map_every qx_gen_tac [`vi`,`actual`,`gs`,`H`] >>
-    disch_then (map_every assume_tac o CONJUNCTS) >>
-    qabbrev_tac `entry_src = es0 with <|gas_obs := gs;
-      outcomes := SOME (MAP SND (call_trace ^frame))|>` >>
-    linked_entry_machine_variant_tac >>
-    linked_entry_machine_frame_tac frame >>
-    linked_entry_machine_world_tac frame >>
-    `call_ctx_rel cx.txn actual.vs_call_ctx actual.vs_tx_ctx actual.vs_block_ctx` by
-      linked_entry_machine_call_tac frame >>
-    `actual.vs_call_ctx.cc_address = cx.txn.target` by linked_entry_machine_address_tac >>
-    rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE linked_entry_machine_conjuncts_tac)));
+fun linked_entry_machine_setup_tac frame =
+  map_every qx_gen_tac [`vi`,`actual`,`gs`,`H`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `entry_src = es0 with <|gas_obs := gs;
+    outcomes := SOME (MAP SND (call_trace ^frame))|>` >>
+  linked_entry_machine_variant_tac >>
+  linked_entry_machine_frame_tac frame;
 
-fun linked_ctor_checked_entry_tac frame =
-  linked_entry_immutable_tac frame >>
-  (linked_checked_ctor_entry_goal >-
-   (linked_checked_ctor_root_tac >> linked_checked_ctor_root_empty_tac >>
-    linked_checked_ctor_root_bound_tac >>
-    (linked_checked_ctor_prepare_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-    linked_checked_ctor_open_prepared_tac >> linked_checked_ctor_prepared_tac >>
-    linked_checked_ctor_suffix_inputs_tac >>
-    (linked_checked_ctor_suffix_tac >- linked_checked_ctor_suffix_premises_tac) >>
-    linked_checked_ctor_suffix_open_tac >>
-    (linked_checked_ctor_join_origin_goal >- linked_checked_ctor_join_origin_tac) >>
-    linked_checked_ctor_join_mem_tac >>
-    linked_checked_ctor_cursor_tac >> linked_checked_ctor_end_fmp_tac >>
-    linked_checked_ctor_low_tac >> linked_checked_ctor_bytes_tac >>
-    (linked_checked_ctor_formal_regions_goal >- linked_checked_ctor_formal_regions_tac) >>
-    linked_checked_ctor_region_tac >> linked_checked_ctor_imm_tac >>
-    linked_checked_ctor_finish_tac));
+val linked_entry_machine_call_context_tac =
+  `call_ctx_rel cx.txn actual.vs_call_ctx actual.vs_tx_ctx actual.vs_block_ctx` by
+    (qpat_assum `actual.vs_call_ctx = vi.vs_call_ctx` SUBST1_TAC >>
+     qpat_assum `actual.vs_tx_ctx = vi.vs_tx_ctx` SUBST1_TAC >>
+     qpat_assum `actual.vs_block_ctx = vi.vs_block_ctx` SUBST1_TAC >>
+     qpat_assum `vi.vs_call_ctx = vs.vs_call_ctx` SUBST1_TAC >>
+     qpat_assum `vi.vs_tx_ctx = vs.vs_tx_ctx` SUBST1_TAC >>
+     qpat_assum `vi.vs_block_ctx = vs.vs_block_ctx` SUBST1_TAC >>
+     qpat_assum `cx.txn = tx` SUBST1_TAC >>
+     qpat_assum `Abbrev (vs = _)`
+       (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[NoAsms] >>
+     drule_then MATCH_ACCEPT_TAC linked_deploy_entry_call_context) >>
+  `actual.vs_call_ctx.cc_address = cx.txn.target` by linked_entry_machine_address_tac;
+
+val linked_checked_ctor_preparation_tac =
+  linked_checked_ctor_root_tac >> linked_checked_ctor_root_empty_tac >>
+  linked_checked_ctor_root_bound_tac >>
+  (linked_checked_ctor_prepare_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+  linked_checked_ctor_open_prepared_tac >> linked_checked_ctor_prepared_tac;
+
+val linked_checked_ctor_suffix_replay_tac =
+  linked_checked_ctor_suffix_inputs_tac >>
+  (linked_checked_ctor_suffix_tac >- linked_checked_ctor_suffix_premises_tac) >>
+  linked_checked_ctor_suffix_open_tac >>
+  (linked_checked_ctor_join_origin_goal >- linked_checked_ctor_join_origin_tac) >>
+  linked_checked_ctor_join_mem_tac >>
+  linked_checked_ctor_cursor_tac >> linked_checked_ctor_end_fmp_tac;
+
+val linked_checked_ctor_suffix_layout_tac =
+  linked_checked_ctor_low_tac >> linked_checked_ctor_bytes_tac >>
+  (linked_checked_ctor_formal_regions_goal >- linked_checked_ctor_formal_regions_tac) >>
+  linked_checked_ctor_region_tac >> linked_checked_ctor_imm_tac >>
+  linked_checked_ctor_finish_tac;
 
 fun linked_ctor_registered_source_tac frame =
   linked_ctor_paid_fields_tac >>
@@ -11097,16 +10782,13 @@ fun linked_registered_terminal_replay_tac retain_eval frame =
 
 Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lifted[registered_body]:
   rpt disch_tac >>
-  (linked_positive_epilogue_goal >-
-   (linked_positive_epilogue_alloc_producers_tac >>
-    linked_positive_epilogue_copy_producers_tac >>
-    linked_positive_epilogue_run_producers_tac >>
-    linked_positive_epilogue_walk_entry_tac >>
-    linked_positive_epilogue_walk_copy_tac >>
-    linked_positive_epilogue_walk_finish_tac)) >>
+  assume_tac linked_positive_epilogue >>
   linked_ctor_checked_body_tac >>
   linked_ctor_return_replay_tac >>
+  linked_ctor_constants_and_errors_tac >>
+  (linked_ctor_zero_epilogue_ptr_goal >- linked_ctor_zero_epilogue_tac) >>
   linked_ctor_marked_tail_tac >>
+  linked_ctor_constant_access_tac >>
   linked_ctor_source_entry_tac >>
   linked_ctor_registration_tac >>
   (* The dead-result relation transports the abort tag, but only the replay
@@ -11139,11 +10821,16 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
        linked_correctness_halt_live_bytes_tac) >>
       disch_then ACCEPT_TAC)) >>
     map_every qexists_tac [`sec`, `sec'`] >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-  linked_ctor_expression_support_tac >>
+  linked_ctor_expr_metadata_tac >>
+  linked_ctor_struct_fields_tac >>
+  linked_ctor_flag_tables_tac >>
+  linked_ctor_expr_roots_tac >>
   linked_ctor_source_observation_tac ``es:execution_state`` >>
   linked_ctor_observed_env_tac ``es:execution_state`` >>
   linked_ctor_checked_return_tac >>
-  linked_ctor_checked_layout_tac >>
+  linked_ctor_bare_slot_tac >>
+  linked_ctor_immutable_layout_tac >>
+  linked_ctor_checked_tables_tac >>
   linked_ctor_deploy_registration_tac >>
   linked_ctor_builder_tac >>
   linked_ctor_registered_headroom_tac ``es:execution_state`` >>
@@ -11158,8 +10845,18 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     (linked_correctness_section_frame_tac >- linked_correctness_section_memory_tac) >>
     linked_correctness_section_mask_tac >> linked_correctness_section_slice_tac >>
     linked_correctness_section_support_tac)) >>
-  linked_entry_machine_tac ``es:execution_state`` >>
-  linked_ctor_checked_entry_tac ``es:execution_state`` >>
+  linked_entry_machine_slots_tac >>
+  (linked_entry_machine_parts_goal_tac ``es:execution_state`` >-
+   (linked_entry_machine_setup_tac ``es:execution_state`` >>
+    linked_entry_machine_world_tac ``es:execution_state`` >>
+    linked_entry_machine_call_context_tac >>
+    linked_entry_machine_relations_tac >>
+    linked_entry_machine_resources_tac)) >>
+  linked_entry_immutable_tac ``es:execution_state`` >>
+  (linked_checked_ctor_entry_goal >-
+   (linked_checked_ctor_preparation_tac >>
+    linked_checked_ctor_suffix_replay_tac >>
+    linked_checked_ctor_suffix_layout_tac)) >>
   linked_ctor_registered_source_tac ``es:execution_state`` >>
   (linked_correctness_installed_type_goal >-
    (linked_correctness_installed_type_run_tac >>
@@ -12256,12 +11953,9 @@ Proof
     (fs[generate_context_plan_def] >>
      drule generate_context_plan_with_headroom >> simp[]) >>
   `assemble prog' <> []` by
-    (Cases_on `fin = K SOME`
-     >- (drule codegen_assembly_nonempty >> gvs[]) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     irule codegen_assembly_finalizer_nonempty >>
-     qexistsl [`prog`,`rpolicy`,`deploy_out.po_unit`] >> simp[]) >>
+    (qspecl_then [`fin`, `rpolicy`, `deploy_out.po_unit`, `prog`, `prog'`]
+       mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
+     asm_rewrite_tac[]) >>
   `?fmp:bytes32.
     w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
     w2n fmp < 2 ** 254 /\
@@ -12492,100 +12186,6 @@ val linked_rejected_gas_memory_tac =
      qexistsl [`opt_fuel`, `post`] >> FIRST_ASSUM ACCEPT_TAC) >>
   asm_rewrite_tac[];
 
-(* The shadow frame retains the deployed program and its argument bytes.
-   For the identity finalizer, recover the unrelocated entry relation. *)
-val linked_rejected_gas_frame_tac =
-  `prog' = prog` by
-    (qpat_assum `fin rpolicy prog = SOME prog'` mp_tac >>
-     qpat_assum `fin = K SOME` (fn th => simp[NoAsms, th])) >>
-  qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
-  qpat_assum `deploy_state_rel_mods mods exps (assemble prog) am tx eg`
-    (qx_choosel_then [`frame`,`saved`,`args_bytes`] strip_assume_tac o
-     PURE_REWRITE_RULE [deploy_state_rel_mods_def]) >>
-  `frame = ctxt /\ saved = rb` by
-    (qpat_assum `eg.contexts = [(frame,saved)]` (fn right =>
-       qpat_assum `eg.contexts = [(ctxt,rb)]` (mp_tac o TRANS (SYM right))) >>
-     simp[NoAsms]) >>
-  qpat_x_assum `frame = ctxt` SUBST_ALL_TAC >>
-  qpat_x_assum `saved = rb` SUBST_ALL_TAC >>
-  `vs = entry_venom_state prog cplan eg with vs_alloca_next := imm_len_mods mods` by
-    simp[Abbr `vs`, opt_entry_state_own_identity] >>
-  `eg.txParams.blockNumber < dimword (:256)` by
-    (qpat_assum `tx_block_fields_rel tx eg.txParams` mp_tac >>
-     simp[NoAsms, tx_block_fields_rel_def, tx_env_ok_def] >> strip_tac >>
-     irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
-  `frame_obs (shadow_root eg) = frame_obs eg` by
-    (irule shadow_root_frame_obs >>
-     qpat_assum `eg.contexts = [(ctxt,rb)]` (fn th => simp[NoAsms, th])) >>
-  `call_trace (shadow_root eg) = call_trace eg /\
-   gas_readings (shadow_root eg) = gas_readings eg` by
-    (qpat_assum `frame_obs (shadow_root eg) = frame_obs eg` (fn th =>
-       simp[NoAsms, call_trace_def, gas_readings_def, th])) >>
-  qabbrev_tac `c = ctxt with msgParams updated_by
-                (\mp. mp with outputTo := Memory <|offset := 0; size := 0|>)` >>
-  `(shadow_root eg).contexts = [(c,rb)]` by
-    (qpat_assum `eg.contexts = [(ctxt,rb)]` (fn contexts =>
-       simp[NoAsms, contexts, Abbr `c`, shadow_root_def, shadow_root_contexts_def]));
-
-val linked_rejected_gas_state_tac =
-  `?opt_entry opt_fns. deploy_out.po_unit.cu_context.ctx_functions = opt_entry::opt_fns /\
-             get_params (HD opt_entry.fn_blocks).bb_instructions = []` by
-    (qpat_assum `unit_shape_ok _`
-       (mp_tac o PURE_REWRITE_RULE [unit_shape_ok_def, entry_fn_first_def]) >>
-     disch_then (CONJUNCTS_THEN2
-       (qx_choosel_then [`entry_name`,`entry_fn`,`other_fns`] strip_assume_tac)
-       strip_assume_tac) >>
-     qexistsl [`entry_fn`,`other_fns`] >> conj_tac
-     >- FIRST_ASSUM ACCEPT_TAC >>
-     qpat_assum `get_params (HD (HD _).fn_blocks).bb_instructions = []` mp_tac >>
-     qpat_assum `deploy_out.po_unit.cu_context.ctx_functions = entry_fn::other_fns`
-       SUBST1_TAC >> simp[NoAsms]) >>
-  `msg_ctx_rel vs.vs_call_ctx c.msgParams /\
-   tx_ctx_rel vs.vs_tx_ctx (shadow_root eg).txParams /\
-   block_ctx_rel vs.vs_block_ctx (shadow_root eg).txParams /\
-   blockhash_rel vs (shadow_root eg).txParams` by
-    (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-     qspecl_then [`eg`,`ctxt`,`rb`,`[]`,`prog`,`cplan`] mp_tac
-       entry_venom_state_evm_environment >>
-     impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-     simp[NoAsms, Abbr `c`, shadow_root_def, msg_ctx_rel_def, blockhash_rel_def]) >>
-  `vs.vs_params = []` by
-    (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-     simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
-  `initial_state_rel cplan prog 0 opt_entry vs (shadow_root eg)` by
-    (qpat_x_assum `shadow_root eg = _` kall_tac >>
-     qpat_x_assum `Abbrev (eg = _)` kall_tac >>
-     PURE_REWRITE_TAC [initial_state_rel_def] >>
-     qpat_assum `(shadow_root eg).contexts = [(c,rb)]` (fn th =>
-       simp_tac (srw_ss()) [th, stack_params_rel_def]) >>
-     asm_rewrite_tac[] >>
-     qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-     simp[entry_venom_state_fresh, entry_venom_state_frame_fields,
-          entry_venom_state_created_in_tx, asm_pc_to_offset_zero,
-          context_memory_rel_def, Abbr `c`, shadow_root_def,
-          rich_listTheory.DROP_LENGTH_APPEND]);
-
-val linked_rejected_gas_context_tac =
-  PURE_REWRITE_TAC [initial_ctx_rel_def] >>
-  qexistsl [`opt_entry`,`opt_fns`,`c`,`rb`,`[]`] >>
-  `(shadow_root eg).msdomain = eg.msdomain` by simp[NoAsms, shadow_root_def] >>
-  `vs.vs_data_section = args_bytes` by
-    (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-     simp[entry_venom_state_frame_fields, rich_listTheory.DROP_LENGTH_APPEND]) >>
-  `c.msgParams.code = assemble prog ++ vs.vs_data_section` by simp[Abbr `c`] >>
-  `vs.vs_call_ctx.cc_created_in_tx` by
-    (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-     simp[entry_venom_state_created_in_tx]) >>
-  `c.msgParams.parsed = parse_code 0 FEMPTY c.msgParams.code /\ c.logs = []` by
-    (simp[NoAsms, Abbr `c`] >> conj_tac
-     >- (qpat_assum `ctxt.msgParams.code = assemble prog ++ args_bytes`
-           (PURE_REWRITE_TAC o single) >> FIRST_ASSUM ACCEPT_TAC) >>
-     FIRST_ASSUM ACCEPT_TAC) >>
-  simp[] >>
-  qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-  simp[entry_venom_state_fresh, entry_venom_state_frame_fields] >>
-  simp[initial_codegen_state_rel_def, entry_venom_state_def, init_venom_state_def];
-
 val linked_rejected_gas_codegen_obligations_tac =
   qspecl_then [`deploy_out`,`cplan`,`vs`] mp_tac o1_pipeline_memory_obligations_raw >>
   impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
@@ -12598,22 +12198,7 @@ val linked_rejected_gas_codegen_tac =
   `?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
     (frame_resource_starved (shadow_root eg) sr ghost \/
      venom_frame_rel (shadow_root eg) sr ghost (Abort Revert_abort post))` by
-    (Cases_on `fin = K SOME`
-     >- (`initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs (shadow_root eg)` by
-           (linked_rejected_gas_frame_tac >> linked_rejected_gas_state_tac >>
-            linked_rejected_gas_context_tac) >>
-         qspecl_then [`opt_fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,
-                      `raw_reachable vs`,`vs`,`shadow_root eg`] mp_tac codegen_correct >>
-         impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-         asm_rewrite_tac[]) >>
-     `fin = asm_opt_finalizer` by
-       (qpat_assum `fin IN accepted_finalizers` mp_tac >>
-        qpat_assum `fin <> K SOME` (fn th => simp[NoAsms, accepted_finalizers_def, th])) >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     qspecl_then [`opt_fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,`prog'`,
-                  `raw_reachable vs`,`vs`,`shadow_root eg`]
-       mp_tac codegen_correct_asm_opt_own >>
-     impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >> asm_rewrite_tac[]);
+    (linked_deploy_codegen_tac `opt_fuel` ``eg:execution_state`` >> asm_rewrite_tac[]);
 
 (* Both codegen outcomes provide a nonempty exception in the singleton
    shadow root. The cap on successful output therefore holds vacuously. *)
@@ -12753,26 +12338,6 @@ val linked_accepted_gas_frame_bound_tac =
       (strip_assume_tac o SIMP_RULE (srw_ss()) [terminates_def])
   end;
 
-(* Apply finalized codegen at the supplied optimized execution, then
-   project the bounded return data from that same shadow call. *)
-val linked_accepted_gas_codegen_run_tac =
-  Cases_on `fin = K SOME`
-  >- (`initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs (shadow_root eg)` by
-        (linked_rejected_gas_frame_tac >> linked_rejected_gas_state_tac >>
-         linked_rejected_gas_context_tac) >>
-      qspecl_then [`cg_fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,
-                   `raw_reachable vs`,`vs`,`shadow_root eg`] mp_tac codegen_correct >>
-      impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-      asm_rewrite_tac[]) >>
-  `fin = asm_opt_finalizer` by
-    (qpat_assum `fin IN accepted_finalizers` mp_tac >>
-     qpat_assum `fin <> K SOME` (fn th => simp[NoAsms, accepted_finalizers_def, th])) >>
-  qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-  qspecl_then [`cg_fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,`prog'`,
-               `raw_reachable vs`,`vs`,`shadow_root eg`]
-    mp_tac codegen_correct_asm_opt_own >>
-  impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >> asm_rewrite_tac[];
-
 val linked_accepted_gas_codegen_context_tac =
   let
     fun keep [] facts = POP_ASSUM_LIST (K ALL_TAC) >> map_every assume_tac facts
@@ -12793,9 +12358,7 @@ val linked_accepted_gas_codegen_context_tac =
              (entry_asm_state vs (shadow_root eg)) (shadow_root eg)`,
           `Abbrev (vs = opt_entry_state_own prog prog' cplan eg with
              vs_alloca_next := imm_len_mods mods)`,
-          `Abbrev (eg = add_frame_gas g' es)`, `shadow_root eg = _`,
           `deploy_state_rel_mods mods exps (assemble prog') am tx eg`,
-          `eg.contexts = [(ctxt,rb)]`, `wf_state (shadow_root eg)`,
           `!u. terminates u /\ _ ==> _`] []
   end;
 
@@ -13163,25 +12726,27 @@ val linked_accepted_gas_selected_mem_tac =
 
 Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_body_lifted[linked_accepted_value_gas_replay]:
   rpt (disch_then assume_tac) >>
-  (linked_positive_epilogue_goal >-
-   (linked_positive_epilogue_alloc_producers_tac >>
-    linked_positive_epilogue_copy_producers_tac >>
-    linked_positive_epilogue_run_producers_tac >>
-    linked_positive_epilogue_walk_entry_tac >>
-    linked_positive_epilogue_walk_copy_tac >>
-    linked_positive_epilogue_walk_finish_tac)) >>
+  assume_tac linked_positive_epilogue >>
   linked_epilogue_ptr_next_tac >>
   linked_epilogue_ptr_halt_tac >>
   linked_ctor_checked_body_tac >>
   linked_ctor_return_replay_tac >>
+  linked_ctor_constants_and_errors_tac >>
+  (linked_ctor_zero_epilogue_ptr_goal >- linked_ctor_zero_epilogue_tac) >>
   linked_ctor_marked_tail_tac >>
+  linked_ctor_constant_access_tac >>
   linked_ctor_source_entry_tac >>
   linked_ctor_registration_tac >>
-  linked_ctor_expression_support_tac >>
+  linked_ctor_expr_metadata_tac >>
+  linked_ctor_struct_fields_tac >>
+  linked_ctor_flag_tables_tac >>
+  linked_ctor_expr_roots_tac >>
   linked_ctor_source_observation_tac ``eg:execution_state`` >>
   linked_ctor_observed_env_tac ``eg:execution_state`` >>
   linked_ctor_checked_return_tac >>
-  linked_ctor_checked_layout_tac >>
+  linked_ctor_bare_slot_tac >>
+  linked_ctor_immutable_layout_tac >>
+  linked_ctor_checked_tables_tac >>
   linked_ctor_deploy_registration_tac >>
   `!u. terminates u /\
        (!p. u = Halt p ==> LENGTH p.vs_returndata <= LENGTH runtime_bc + imm_len_mods mods) /\
@@ -13210,7 +12775,7 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
         qpat_assum `!u. terminates u /\ _ ==> _` (qspec_then `u` mp_tac) >>
         impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
         disch_then ACCEPT_TAC) >>
-     linked_accepted_gas_codegen_run_tac) >>
+     linked_deploy_codegen_tac `cg_fuel` ``eg:execution_state`` >> asm_rewrite_tac[]) >>
   (linked_accepted_gas_shadow_goal >-
     (disch_tac >> conj_tac
      >- (irule make_struct_fields_map_mods_consistent >> qexists_tac `F` >>
@@ -13227,8 +12792,18 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
   linked_ctor_registered_headroom_tac ``eg:execution_state`` >>
   linked_ctor_install_epilogue_tac >>
   linked_ctor_joined_body_tac ``eg:execution_state`` >>
-  linked_entry_machine_tac ``eg:execution_state`` >>
-  linked_ctor_checked_entry_tac ``eg:execution_state`` >>
+  linked_entry_machine_slots_tac >>
+  (linked_entry_machine_parts_goal_tac ``eg:execution_state`` >-
+   (linked_entry_machine_setup_tac ``eg:execution_state`` >>
+    linked_entry_machine_world_tac ``eg:execution_state`` >>
+    linked_entry_machine_call_context_tac >>
+    linked_entry_machine_relations_tac >>
+    linked_entry_machine_resources_tac)) >>
+  linked_entry_immutable_tac ``eg:execution_state`` >>
+  (linked_checked_ctor_entry_goal >-
+   (linked_checked_ctor_preparation_tac >>
+    linked_checked_ctor_suffix_replay_tac >>
+    linked_checked_ctor_suffix_layout_tac)) >>
   linked_ctor_registered_source_tac ``eg:execution_state`` >>
   linked_ctor_replay_prefix_tac false ``eg:execution_state`` >>
   linked_ctor_exit_tac >>
@@ -13469,102 +13044,11 @@ Resume e2e_deploy_gas_sufficient_mods[linked_empty_deploy_gas_shadow]:
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
   `fin = K SOME ==> initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
-        (shadow_root eg)` by
-    (strip_tac >>
-     `prog' = prog` by fs[] >>
-     qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
-     `vs = entry_venom_state prog cplan eg with vs_alloca_next := imm_len_mods mods` by
-       simp[Abbr `vs`, opt_entry_state_own_identity] >>
-     `eg.txParams.blockNumber < dimword (:256)` by
-       (fs[tx_block_fields_rel_def, tx_env_ok_def] >>
-        irule lt_dimword_256 >> qexists_tac `255` >> simp[]) >>
-     `call_trace (shadow_root eg) = call_trace eg` by
-       simp[call_trace_def, shadow_root_frame_obs] >>
-     `gas_readings (shadow_root eg) = gas_readings eg` by
-       (qpat_x_assum `shadow_root eg = _` kall_tac >>
-        qpat_x_assum `Abbrev (eg = _)` kall_tac >>
-        simp[gas_readings_def, shadow_root_frame_obs]) >>
-     `?fn fns. deploy_out.po_unit.cu_context.ctx_functions = fn::fns /\
-               get_params (HD fn.fn_blocks).bb_instructions = []` by
-       (qpat_assum `unit_shape_ok _`
-          (mp_tac o PURE_REWRITE_RULE [unit_shape_ok_def, entry_fn_first_def]) >>
-        disch_then (CONJUNCTS_THEN2
-          (qx_choosel_then [`entry_name`, `entry_fn`, `other_fns`] strip_assume_tac)
-          strip_assume_tac) >>
-        qexistsl [`entry_fn`, `other_fns`] >> conj_tac
-        >- FIRST_ASSUM ACCEPT_TAC >>
-        qpat_assum `get_params (HD (HD _).fn_blocks).bb_instructions = []` mp_tac >>
-        qpat_assum `deploy_out.po_unit.cu_context.ctx_functions = entry_fn::other_fns` SUBST1_TAC >>
-        simp[NoAsms]) >>
-     qabbrev_tac `c = ctxt with msgParams updated_by
-                          (\mp. mp with outputTo := Memory <|offset := 0; size := 0|>)` >>
-     `(shadow_root eg).contexts = [(c,rb)]` by
-       (qpat_assum `eg.contexts = [(ctxt,rb)]` (fn contexts =>
-          simp_tac (srw_ss()) [contexts, Abbr `c`, shadow_root_def,
-            shadow_root_contexts_def])) >>
-     `msg_ctx_rel vs.vs_call_ctx c.msgParams /\
-      tx_ctx_rel vs.vs_tx_ctx (shadow_root eg).txParams /\
-      block_ctx_rel vs.vs_block_ctx (shadow_root eg).txParams /\
-      blockhash_rel vs (shadow_root eg).txParams` by
-       (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        qspecl_then [`eg`,`ctxt`,`rb`,`[]`,`prog`,`cplan`] mp_tac
-          entry_venom_state_evm_environment >>
-        impl_tac >- (conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-        simp[NoAsms, Abbr `c`, shadow_root_def, msg_ctx_rel_def, blockhash_rel_def]) >>
-     `vs.vs_params = []` by
-       (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        simp[NoAsms, entry_venom_state_def, init_venom_state_def]) >>
-     `ctxt' = ctxt /\ rb' = rb` by
-       (qpat_assum `eg.contexts = [(ctxt',rb')]` (fn right =>
-          qpat_assum `eg.contexts = [(ctxt,rb)]` (mp_tac o TRANS (SYM right))) >>
-        simp_tac (srw_ss()) []) >>
-     qpat_x_assum `ctxt' = ctxt` SUBST_ALL_TAC >>
-     qpat_x_assum `rb' = rb` SUBST_ALL_TAC >>
-     `initial_state_rel cplan prog 0 fn vs (shadow_root eg)` by
-       (qpat_x_assum `shadow_root eg = _` kall_tac >>
-        qpat_x_assum `Abbrev (eg = _)` kall_tac >>
-        PURE_REWRITE_TAC [initial_state_rel_def] >>
-        qpat_assum `(shadow_root eg).contexts = [(c,rb)]` (fn th =>
-          simp_tac (srw_ss()) [th, stack_params_rel_def]) >>
-        asm_rewrite_tac[] >>
-        qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        simp[entry_venom_state_fresh, entry_venom_state_frame_fields,
-             entry_venom_state_created_in_tx, asm_pc_to_offset_zero,
-             context_memory_rel_def, Abbr `c`, shadow_root_def,
-             rich_listTheory.DROP_LENGTH_APPEND]) >>
-     PURE_REWRITE_TAC [initial_ctx_rel_def] >>
-     qexistsl [`fn`, `fns`, `c`, `rb`, `[]`] >>
-     `(shadow_root eg).msdomain = eg.msdomain` by simp[NoAsms, shadow_root_def] >>
-     `c.msgParams.code = assemble prog ++ vs.vs_data_section` by
-       (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        simp[Abbr `c`, entry_venom_state_frame_fields, rich_listTheory.DROP_LENGTH_APPEND]) >>
-     `vs.vs_call_ctx.cc_created_in_tx` by
-       (qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-        simp[entry_venom_state_created_in_tx]) >>
-     `c.msgParams.parsed = parse_code 0 FEMPTY c.msgParams.code /\ c.logs = []` by
-       (simp[NoAsms, Abbr `c`] >> conj_tac
-        >- (qpat_assum `ctxt.msgParams.code = assemble prog ++ args_bytes`
-              (fn th => REWRITE_TAC [th]) >> FIRST_ASSUM ACCEPT_TAC) >>
-        FIRST_ASSUM ACCEPT_TAC) >>
-     simp[shadow_root_wf_state] >>
-     qpat_assum `vs = _ with vs_alloca_next := _` SUBST1_TAC >>
-     simp[entry_venom_state_fresh, entry_venom_state_frame_fields] >>
-     simp[initial_codegen_state_rel_def, entry_venom_state_def, init_venom_state_def]) >>
+        (shadow_root eg)` by linked_deploy_identity_entry_tac ``eg:execution_state`` >>
   `?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
     (frame_resource_starved (shadow_root eg) sr ghost \/
      venom_frame_rel (shadow_root eg) sr ghost (Halt post'))` by
-    (Cases_on `fin = K SOME`
-     >- (qspecl_then [`opt_fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,
-                       `raw_reachable vs`,`vs`,`shadow_root eg`]
-          mp_tac codegen_correct >>
-         impl_tac >- (rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE fs[])) >>
-         simp[]) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     qspecl_then [`opt_fuel`,`rpolicy`,`deploy_out.po_unit`,`cplan`,`prog`,`prog'`,
-                   `raw_reachable vs`,`vs`,`shadow_root eg`]
-       mp_tac codegen_correct_asm_opt_own >>
-     impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >> simp[]) >>
+    (linked_deploy_codegen_tac `opt_fuel` ``eg:execution_state`` >> asm_rewrite_tac[]) >>
   `?c rb'. (shadow_root eg).contexts = [(c,rb')]` by
     (qpat_assum `eg.contexts = [(ctxt,rb)]` (fn contexts =>
        simp[NoAsms, shadow_root_def, shadow_root_contexts_def, contexts])) >>
@@ -13720,12 +13204,9 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`fuel'`, `M`] assume_tac) >>
   `assemble prog' <> []` by
-    (Cases_on `fin = K SOME`
-     >- (drule codegen_assembly_nonempty >> gvs[]) >>
-     `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-     qpat_x_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-     irule codegen_assembly_finalizer_nonempty >>
-     qexistsl [`prog`,`rpolicy`,`runtime_out.po_unit`] >> simp[]) >>
+    (qspecl_then [`fin`, `rpolicy`, `runtime_out.po_unit`, `prog`, `prog'`]
+       mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
+     asm_rewrite_tac[]) >>
   qspecl_then [`mods`, `exps`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
     mp_tac opt_entry_asm_rels_own_mods >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>

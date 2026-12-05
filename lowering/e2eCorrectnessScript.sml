@@ -43,7 +43,7 @@ Ancestors
   o1SymStaticData o1SymStaticPipeline venomPipelineDriverProps
   venomCompilerWf venomWf o1LabelFlowCompose gasFocusOptLabelFlow[qualified,ignore_grammar]
   contextStaticAbortRel
-  list callRawVariant ctorDeployRunBounded rawReachableFmp ctxLookupAgreeHelpers
+  list callRawVariant rawReachableFmp ctxLookupAgreeHelpers
   guardSourceAlignment vyperCallFiniteStorageSupport
   fragGasOriginEvents fragGasOriginPtrSafeUpto o1SafeUpto acceptedContextPhi
   venomState venomLayout gasMaskProjection gasEvents gasExplicitSites
@@ -939,7 +939,7 @@ QED
    the S4 simulation facts at every trace horizon, and S1's selected-run
    certificate at marks; the result relation holds at every filling past the
    marked readings where the storage guards hold. *)
-Theorem abort_context_obligations_raw[local]:
+Theorem abort_context_obligations_raw:
   !Inv ctx cp vs.
   codegen_context_obligations_abort Inv ctx cp /\
   codegen_reachability_package Inv ctx vs ==>
@@ -953,6 +953,91 @@ Proof
   >- (fs[codegen_context_obligations_abort_def,
          codegen_memory_obligations_abort_def] >> metis_tac[]) >>
   fs[raw_reachable_package_iff, codegen_reachability_package_def] >> metis_tac[]
+QED
+
+Theorem finalized_assembly_nonempty:
+  !fin rpolicy unit prog prog'.
+  fin IN accepted_finalizers /\ codegen_assembly rpolicy unit = SOME prog /\
+  fin rpolicy prog = SOME prog' ==> assemble prog' <> []
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
+  simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
+  >- (drule codegenAsmProgOkTheory.codegen_assembly_nonempty >> gvs[]) >>
+  drule_all codegen_assembly_finalizer_nonempty >> simp[]
+QED
+
+Theorem codegen_correct_fin:
+  !fuel fin rpolicy unit cplan prog prog' Inv vs es.
+    fin IN accepted_finalizers /\
+    generate_context_plan unit.cu_context = SOME cplan /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    fin rpolicy prog = SOME prog' /\
+    unit_shape_ok unit /\
+    codegen_context_obligations Inv unit.cu_context cplan /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    (fin = K SOME ==> initial_ctx_rel cplan prog unit.cu_context vs es) /\
+    (fin = asm_opt_finalizer ==>
+      label_flow_own_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
+      sym_unit_static_ok unit /\
+      vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+      codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+        (entry_asm_state vs es) /\
+      asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es)
+    ==>
+    ?r es'. run_call es = SOME (r, es') /\
+            (frame_resource_starved es r es' \/
+             venom_frame_rel es r es' (run_context fuel unit.cu_context vs))
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
+  simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
+  >- (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`, `es`]
+        mp_tac codegen_correct >> simp[]) >>
+  qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `prog'`, `Inv`, `vs`, `es`]
+    mp_tac codegen_correct_asm_opt_own >>
+  simp[]
+QED
+
+Theorem codegen_correct_static_abort_fin:
+  !fuel fin rpolicy unit cplan prog prog' Inv vs es a post.
+    fin IN accepted_finalizers /\
+    generate_context_plan unit.cu_context = SOME cplan /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    fin rpolicy prog = SOME prog' /\
+    unit_shape_ok unit /\
+    codegen_context_obligations_abort Inv unit.cu_context cplan /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    (!fn inst l.
+      MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+      inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
+      IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
+    (fin = K SOME ==> initial_ctx_rel cplan prog unit.cu_context vs es) /\
+    (fin = asm_opt_finalizer ==>
+      label_flow_own_ok unit.cu_context /\
+      code_end_offset_ok (\ctx fn inst s. Inv ctx fn inst s /\
+        ~in_static_abort_prefix fn s) unit.cu_context /\
+      sym_unit_static_ok unit /\
+      vs.vs_code = assemble prog' ++ vs.vs_data_section /\
+      codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
+        (entry_asm_state vs es) /\
+      asm_frame_rel prog' vs.vs_data_section es (entry_asm_state vs es) es) /\
+    run_context fuel unit.cu_context vs = Abort a post ==>
+    ?r es'. run_call es = SOME (r,es') /\
+      (frame_resource_starved es r es' \/
+       ?exc out lgs. frame_outcome es r es' (SOME exc) out lgs)
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
+  simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
+  >- (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`, `es`, `a`, `post`]
+        mp_tac codegen_correct_static_abort >>
+      impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+      disch_then (ACCEPT_TAC o CONJUNCT1)) >>
+  qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `prog'`, `Inv`, `vs`, `es`, `a`, `post`]
+    mp_tac codegen_correct_static_abort_asm_opt_own >>
+  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 Theorem vyper_call_correct_at_marks_own:
@@ -1129,71 +1214,22 @@ Proof
     (Q.INST [`mem_ok` |-> `K T`, `calling_ok` |-> `K T`, `post_ok` |-> `K T`]
       runtime_codegen_compute_labels_bound) >>
   impl_tac >- gvs[] >> disch_tac >>
-  Cases_on `fin = K SOME`
-  >- (`prog' = prog` by fs[] >>
-      qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
-      `opt_entry_state_own prog prog cplan es = entry_venom_state prog cplan es` by
-        (simp[opt_entry_state_own_identity]) >>
-      pop_assum SUBST_ALL_TAC >>
-      `tx with code := (entry_venom_state prog cplan es).vs_code = tx` by
-        metis_tac[opt_entry_own_txp_identity, opt_entry_state_own_identity] >>
-      qpat_x_assum `txp = tx` SUBST_ALL_TAC >>
-      `initial_ctx_rel cplan prog out.po_unit.cu_context vs0 es` by
-        metis_tac[entry_venom_state_initial_ctx_rel] >>
-      qpat_x_assum `(o1_lowered_inv _ _ /\ _) \/ _`
-        (DISJ_CASES_THEN STRIP_ASSUME_TAC)
-      >- (qspecl_then [`out`, `cplan`, `vs0`]
-            mp_tac o1_pipeline_memory_obligations_raw >>
-          impl_tac >- gvs[] >> strip_tac >>
-          drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-          `!n. ?r' es''. run_call es = SOME (r',es'') /\
-             (frame_resource_starved es r' es'' \/
-              venom_frame_rel es r' es'' (run_context n out.po_unit.cu_context vs0))` by
-            (qx_gen_tac `n` >>
-             qspecl_then [`n`, `rpolicy`, `out.po_unit`, `cplan`, `prog`,
-                          `raw_reachable vs0`, `vs0`, `es`] mp_tac codegen_correct >>
-             impl_tac >- gvs[] >> disch_then ACCEPT_TAC) >>
-          mp_tac (Q.INST
-            [`ctx` |-> `unit.cu_context`, `ctx'` |-> `out.po_unit.cu_context`,
-             `vs'` |-> `vs0`,
-             `gs` |-> `gas_explicit marks vs.vs_gas_readings ++ tail`]
-            call_at_horizon_composition) >>
-          impl_tac
-          >- (gvs[Abbr `D`, cx_dead_def, external_call_dead_def,
-                  initial_evaluation_context_def] >> metis_tac[]) >> gvs[]) >>
-      fs[] >>
-      qspecl_then [`rpolicy`, `unit`, `out`, `cplan`, `vs0`]
-        mp_tac o1_pipeline_context_obligations_lowered_abort >>
-      impl_tac >- (gvs[] >> metis_tac[]) >> strip_tac >>
-      drule_all abort_context_obligations_raw >> strip_tac >>
-      `!n a u. run_context n out.po_unit.cu_context vs0 = Abort a u ==>
-         ?r' es''. run_call es = SOME (r',es'') /\
-           (frame_resource_starved es r' es'' \/
-            ?exc out lgs. frame_outcome es r' es'' (SOME exc) out lgs)` by
-        (rpt gen_tac >> strip_tac >>
-         qspecl_then [`n`, `rpolicy`, `out.po_unit`, `cplan`, `prog`,
-                      `raw_reachable vs0`, `vs0`, `es`, `a`, `u`]
-           mp_tac codegen_correct_static_abort >>
-         impl_tac >- (gvs[] >> metis_tac[]) >> metis_tac[]) >>
-      mp_tac (Q.INST
-        [`ctx` |-> `unit.cu_context`, `ctx'` |-> `out.po_unit.cu_context`,
-         `vs'` |-> `vs0`,
-         `gs` |-> `gas_explicit marks vs.vs_gas_readings ++ tail`]
-        call_at_horizon_static_abort_composition) >>
-      impl_tac
-      >- (gvs[Abbr `D`, cx_dead_def, external_call_dead_def,
-              initial_evaluation_context_def] >> metis_tac[]) >> gvs[]) >>
-  `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-  pop_assum SUBST_ALL_TAC >>
-  `assemble prog' <> []` by
-    (irule codegen_assembly_finalizer_nonempty >> metis_tac[]) >>
-  `sym_unit_static_ok out.po_unit /\
-   label_flow_own_ok out.po_unit.cu_context /\
-   vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
-   codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs0
-     (entry_asm_state vs0 es) /\
-   asm_frame_rel prog' vs0.vs_data_section es (entry_asm_state vs0 es) es` by
-    (drule_all lower_vyper_runtime_unit_sym_src_ok_own >> strip_tac >>
+  `fin = K SOME ==> initial_ctx_rel cplan prog out.po_unit.cu_context vs0 es` by
+    (strip_tac >>
+     `prog' = prog` by fs[] >>
+     `vs0 = entry_venom_state prog cplan es` by fs[opt_entry_state_own_identity] >>
+     metis_tac[entry_venom_state_initial_ctx_rel]) >>
+  `fin = asm_opt_finalizer ==>
+     sym_unit_static_ok out.po_unit /\
+     label_flow_own_ok out.po_unit.cu_context /\
+     vs0.vs_code = assemble prog' ++ vs0.vs_data_section /\
+     codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs0
+       (entry_asm_state vs0 es) /\
+     asm_frame_rel prog' vs0.vs_data_section es (entry_asm_state vs0 es) es` by
+    (strip_tac >>
+     `assemble prog' <> []` by
+       (irule codegen_assembly_finalizer_nonempty >> metis_tac[]) >>
+     drule_all lower_vyper_runtime_unit_sym_src_ok_own >> strip_tac >>
      drule_all o1_pipeline_sym_unit_static_ok >> strip_tac >>
      drule_all gasFocusOptLabelFlowTheory.focus_opt_label_flow_own >> strip_tac >>
      qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
@@ -1209,8 +1245,8 @@ Proof
          (frame_resource_starved es r' es'' \/
           venom_frame_rel es r' es'' (run_context n out.po_unit.cu_context vs0))` by
         (qx_gen_tac `n` >>
-         qspecl_then [`n`, `rpolicy`, `out.po_unit`, `cplan`, `prog`, `prog'`,
-                      `raw_reachable vs0`, `vs0`, `es`] mp_tac codegen_correct_asm_opt_own >>
+         qspecl_then [`n`, `fin`, `rpolicy`, `out.po_unit`, `cplan`, `prog`, `prog'`,
+                      `raw_reachable vs0`, `vs0`, `es`] mp_tac codegen_correct_fin >>
          impl_tac >- gvs[] >>
          disch_then ACCEPT_TAC) >>
       mp_tac (Q.INST
@@ -1221,7 +1257,6 @@ Proof
       impl_tac
       >- (gvs[Abbr `D`, cx_dead_def, external_call_dead_def,
               initial_evaluation_context_def] >> metis_tac[]) >> gvs[]) >>
-  fs[] >>
   qspecl_then [`rpolicy`, `unit`, `out`, `cplan`, `vs0`]
     mp_tac o1_pipeline_context_obligations_lowered_abort >>
   impl_tac >- (gvs[] >> metis_tac[]) >> strip_tac >>
@@ -1231,11 +1266,17 @@ Proof
        (frame_resource_starved es r' es'' \/
         ?exc out lgs. frame_outcome es r' es'' (SOME exc) out lgs)` by
     (rpt gen_tac >> strip_tac >>
-     qspecl_then [`n`, `rpolicy`, `out.po_unit`, `cplan`, `prog`, `prog'`,
-                  `raw_reachable vs0`, `vs0`, `es`, `a`, `u`]
-       mp_tac codegen_correct_static_abort_asm_opt_own >>
-     impl_tac >- (BETA_TAC >> asm_rewrite_tac[]) >>
-     disch_then (ACCEPT_TAC o CONJUNCT1)) >>
+     qspecl_then [`n`, `fin`, `rpolicy`, `out.po_unit`, `cplan`, `prog`,
+                  `prog'`, `raw_reachable vs0`, `vs0`, `es`, `a`, `u`]
+       mp_tac codegen_correct_static_abort_fin >>
+     impl_tac
+     >- (BETA_TAC >> simp[] >> rpt conj_tac >>
+         FIRST [first_assum ACCEPT_TAC,
+                strip_tac >>
+                qpat_assum `fin = asm_opt_finalizer ==> sym_unit_static_ok _ /\ _`
+                  (strip_assume_tac o UNDISCH) >>
+                simp[] >> first_assum ACCEPT_TAC]) >>
+     disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST
     [`ctx` |-> `unit.cu_context`, `ctx'` |-> `out.po_unit.cu_context`,
      `vs'` |-> `vs0`, `tx` |-> `txp`,
@@ -1573,10 +1614,7 @@ Proof
   rename1 `lookup_function "__entry" unit.cu_context.ctx_functions = SOME func` >>
   rename1 `generate_context_plan out.po_unit.cu_context = SOME cplan` >>
   `assemble prog' <> []` by
-    (qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
-     simp[accepted_finalizers_def] >> strip_tac >> gvs[] >>
-     metis_tac[codegenAsmProgOkTheory.codegen_assembly_nonempty,
-               codegen_assembly_finalizer_nonempty]) >>
+    (drule_all finalized_assembly_nonempty >> simp[]) >>
   qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
     mp_tac opt_entry_asm_rels_own >>
   simp[asm_frame_rel_tail_nil] >> strip_tac >>
@@ -2079,6 +2117,57 @@ Proof
   metis_tac[]
 QED
 
+Theorem o1_pipeline_reverts_empty_from_raw:
+  !rpolicy unit out vs fmp fuel post.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+    unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\ o1_run_state_ok vs /\
+    reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+    EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+    fixed_region_reserved 0 unit.cu_context /\
+    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
+           eom <= w2n vs.vs_initial_fmp) /\
+    w2n vs.vs_initial_fmp <= w2n fmp /\
+    (!vi. raw_variant fmp vi vs ==>
+      raw_unit_memory_ok unit.cu_context vi /\
+      ptr_discipline 0 unit.cu_context vi /\
+      mem_inv dload_offset_ok unit.cu_context vi /\
+      mem_inv dload_headroom_ok unit.cu_context vi /\
+      ?n s. run_context n unit.cu_context vi = Abort Revert_abort s /\
+            s.vs_returndata = []) /\
+    run_context fuel out.po_unit.cu_context vs = Abort Revert_abort post ==>
+    post.vs_returndata = []
+Proof
+  rpt gen_tac >> strip_tac >>
+  `run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit =
+      SOME out` by fs[o1PipelineCorrectTheory.o1_pipeline_def] >>
+  drule_all o1_pipeline_sim_revert_empty >> strip_tac >>
+  qabbrev_tac `D = <|d_stor := K (K UNIV); d_trans := K (K UNIV);
+                    d_imm := K UNIV; d_ret := K UNIV|>` >>
+  `dead_wf D` by simp[Abbr `D`, dead_wf_def] >>
+  qpat_x_assum `!D fmp vs_out. _` (qspecl_then [`D`, `fmp`, `vs`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qx_choose_then `vi` strip_assume_tac) >>
+  qpat_assum `!vi. raw_variant fmp vi vs ==> _` (drule_then strip_assume_tac) >>
+  rename1 `run_context raw_fuel unit.cu_context vi = Abort Revert_abort raw_post` >>
+  `mem_inv raw_mem_ok unit.cu_context vi` by
+    (PURE_REWRITE_TAC [mem_inv_def, raw_mem_ok_def] >>
+     qpat_assum `raw_unit_memory_ok _ vi`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [raw_unit_memory_ok_def])) >>
+  `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> asm_rewrite_tac[]) >>
+  `o1_src_inv D unit.cu_context vi` by
+    (simp[o1_src_inv_def, Abbr `D`, taint_within_def] >>
+     qexists_tac `0` >> asm_rewrite_tac[]) >>
+  `o1_pre_walk_inv D unit.cu_context vi` by
+    (irule o1_source_pre_walk_inv >> asm_rewrite_tac[]) >>
+  qpat_x_assum `_ ==> ctx_sim_fuel _ D _ _ vi vs /\ _` mp_tac >>
+  impl_tac >- asm_rewrite_tac[fmp_variant_room_def] >> strip_tac >>
+  qpat_x_assum `!raw_fuel raw_post. _ ==> ?tpost. _`
+    (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  metis_tac[o1PassLiftTheory.run_context_revert_unique]
+QED
+
 (* Keep the source unit's empty revert through the pipeline, with enough
    room for the generated frame's static layout. *)
 Theorem o1_pipeline_reverts_empty:
@@ -2112,43 +2201,21 @@ Proof
      simp[fixed_region_reserved_def]) >>
   drule callDynamicMemoryTheory.call_source_raw_fmp >>
   disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
-  qabbrev_tac `D0 = <|d_stor := K (K UNIV); d_trans := K (K UNIV);
-                      d_imm := K UNIV; d_ret := K UNIV|>` >>
-  `dead_wf D0` by simp[Abbr `D0`, dead_wf_def] >>
-  `run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit = SOME out` by
-    fs[o1PipelineCorrectTheory.o1_pipeline_def] >>
-  drule_all o1_pipeline_sim_revert_empty >> strip_tac >>
-  qpat_x_assum `!D fmp vs_out. _`
-    (qspecl_then [`D0`, `fmp`, `vs`] mp_tac) >>
-  impl_tac >- simp[] >>
-  disch_then (qx_choose_then `vi` strip_assume_tac) >>
-  qspecl_then [`tops`, `rpolicy`, `unit`, `am`, `tx`, `vs`, `vi`, `fmp`]
-    mp_tac raw_variant_revert_facts_fmp >>
-  impl_tac >- fs[o1_run_state_ok_def] >> strip_tac >>
-  rename1 `run_context sf unit.cu_context vi = Abort Revert_abort ss` >>
-  `taint_within D0 unit.cu_context vi` by
-    simp[Abbr `D0`, taint_within_def] >>
-  `fmp_free_ctx unit.cu_context` by metis_tac[source_fmp_free] >>
-  `mem_inv raw_mem_ok unit.cu_context vi` by
-    (qpat_x_assum `raw_unit_memory_ok _ _` mp_tac >>
-     simp[raw_unit_memory_ok_def, mem_inv_def, raw_mem_ok_def]) >>
-  `o1_src_inv D0 unit.cu_context vi` by
-    (fs[o1_src_inv_def] >> metis_tac[]) >>
-  `o1_pre_walk_inv D0 unit.cu_context vi` by
-    (irule o1_source_pre_walk_inv >> simp[]) >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs` by
-    simp[fmp_variant_room_def] >>
-  `?t. run_context (cfg_norm_fuel out.po_unit.cu_context sf)
-         out.po_unit.cu_context vs = Abort Revert_abort t /\ t.vs_returndata = []` by
-    metis_tac[] >>
-  `run_context (MAX fuel (cfg_norm_fuel out.po_unit.cu_context sf))
-     out.po_unit.cu_context vs = run_context fuel out.po_unit.cu_context vs` by
-    (irule run_context_terminates_mono >> simp[terminates_def]) >>
-  `run_context (MAX fuel (cfg_norm_fuel out.po_unit.cu_context sf))
-     out.po_unit.cu_context vs =
-   run_context (cfg_norm_fuel out.po_unit.cu_context sf) out.po_unit.cu_context vs` by
-    (irule run_context_terminates_mono >> simp[terminates_def]) >>
-  gvs[]
+  qspecl_then [`rpolicy`, `unit`, `out`, `vs`, `fmp`, `fuel`, `s`]
+    mp_tac o1_pipeline_reverts_empty_from_raw >>
+  impl_tac
+  >- (ntac 11 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (gen_tac >> strip_tac >>
+          qspecl_then [`tops`, `rpolicy`, `unit`, `am`, `tx`, `vs`, `vi`, `fmp`]
+            mp_tac raw_variant_revert_facts_fmp >>
+          impl_tac >- fs[o1_run_state_ok_def] >>
+          strip_tac >>
+          rename1 `run_context raw_fuel unit.cu_context vi = Abort Revert_abort raw_post` >>
+          ntac 4 (conj_tac >- first_assum ACCEPT_TAC) >>
+          qexistsl [`raw_fuel`, `raw_post`] >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem static_shadow_initial_venom_state_rel[local]:
@@ -2160,6 +2227,35 @@ Proof
        loweringStateRelDefsTheory.tx_env_ok_def,
        value_transfer_ok_def, accounts_after_transfer_def] >>
   strip_tac >> fs[]
+QED
+
+Theorem revert_empty_from_nonstatic:
+  !ctx vs fuel post.
+    o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+    code_layout_valid vs /\
+    run_context fuel ctx vs = Abort Revert_abort post /\
+    (!start s. (start = vs \/ start = static_shadow vs) /\
+      o1_run_state_ok start /\ run_context fuel ctx start = Abort Revert_abort s ==>
+      s.vs_returndata = []) ==>
+    post.vs_returndata = []
+Proof
+  rpt gen_tac >> strip_tac >> Cases_on `vs.vs_call_ctx.cc_static`
+  >- (mp_tac (Q.INST [`s` |-> `vs`, `sh` |-> `static_shadow vs`, `C` |-> `ctx`,
+                     `fuel` |-> `fuel`, `v` |-> `post`]
+                    static_shadow_run_context_revert) >>
+      impl_tac >- simp[static_shadow_rel_initial] >>
+      disch_then (qx_choose_then `shadow_post` strip_assume_tac) >>
+      drule_all_then assume_tac static_shadow_o1_run_state_ok >>
+      qpat_assum `!start s. _ ==> s.vs_returndata = []`
+        (qspecl_then [`static_shadow vs`, `shadow_post`] mp_tac) >>
+      asm_rewrite_tac[] >>
+      qpat_assum `static_shadow_rel post shadow_post`
+        (mp_tac o AP_TERM ``\s:venom_state. s.vs_returndata`` o
+         PURE_REWRITE_RULE [static_shadow_rel_def]) >>
+      simp[static_shadow_def]) >>
+  qpat_assum `!start s. _ ==> s.vs_returndata = []`
+    (qspecl_then [`vs`, `post`] mp_tac) >>
+  simp[o1_run_state_ok_def]
 QED
 
 Theorem o1_pipeline_reverts_empty_any_static:
@@ -2180,12 +2276,17 @@ Theorem o1_pipeline_reverts_empty_any_static:
     ==>
     s.vs_returndata = []
 Proof
-  rpt strip_tac >> Cases_on `vs.vs_call_ctx.cc_static`
-  >- (mp_tac (Q.INST [`s` |-> `vs`, `sh` |-> `static_shadow vs`,
-                     `C` |-> `out.po_unit.cu_context`, `v` |-> `s`]
-                    static_shadow_run_context_revert) >>
-      impl_tac >- simp[static_shadow_rel_initial] >>
-      disch_then (qx_choose_then `sh` strip_assume_tac) >>
+  rpt strip_tac >>
+  qspecl_then [`out.po_unit.cu_context`, `vs`, `fuel`, `s`]
+    mp_tac revert_empty_from_nonstatic >>
+  impl_tac
+  >- (asm_rewrite_tac[] >>
+      map_every qx_gen_tac [`start`, `post`] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      qpat_x_assum `start = vs \/ start = static_shadow vs`
+        (DISJ_CASES_THEN SUBST_ALL_TAC)
+      >- (qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx`, `vs`, `fuel`, `post`]
+            mp_tac o1_pipeline_reverts_empty >> asm_rewrite_tac[]) >>
       `source_typing_ok tops am (tx with is_static := F)` by
         (qpat_assum `source_typing_ok tops am tx`
            (strip_assume_tac o REWRITE_RULE [source_typing_ok_def]) >>
@@ -2193,26 +2294,18 @@ Proof
          fs[vyperTypeContractSoundnessTheory.call_tx_well_typed_def]) >>
       `source_deployment_rel tops am (tx with is_static := F)` by
         fs[source_deployment_rel_def, layouts_agree_def] >>
-      `initial_venom_state_rel tops am (tx with is_static := F) (static_shadow vs)` by
-        metis_tac[static_shadow_initial_venom_state_rel] >>
-      `o1_run_state_ok (static_shadow vs)` by
-        metis_tac[static_shadow_o1_run_state_ok] >>
+      drule_then assume_tac static_shadow_initial_venom_state_rel >>
       qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx with is_static := F`,
-                   `static_shadow vs`, `fuel`, `sh`] mp_tac o1_pipeline_reverts_empty >>
-      impl_tac >- (fs[static_shadow_def]) >>
-      gvs[static_shadow_rel_def, static_shadow_def,
-          venomStateTheory.venom_state_component_equality]) >>
-  qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx`, `vs`, `fuel`, `s`]
-    mp_tac o1_pipeline_reverts_empty >>
-  impl_tac >- (fs[o1_run_state_ok_def]) >> simp[]
+                   `static_shadow vs`, `fuel`, `post`] mp_tac o1_pipeline_reverts_empty >>
+      fs[static_shadow_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
-(* Calldata that dispatches to nothing (no fallback, a short head, or
-   arguments the decoder rejects) makes the compiled contract revert with
-   empty returndata, or run out of resources: the identity finalizer. *)
-Theorem vyper_call_reverts_identity:
-  !policy tops deploy_bc runtime_bc am tx es.
-    compile_vyper (K SOME) policy tops = SOME (deploy_bc, runtime_bc) /\
+(* Both accepted finalizers. *)
+Theorem vyper_call_reverts:
+  !fin policy tops deploy_bc runtime_bc am tx es.
+    fin IN accepted_finalizers /\
+    compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
     supported_program tops /\
     source_typing_ok tops am tx /\
     call_state_rel tops runtime_bc am tx es /\
@@ -2224,112 +2317,16 @@ Theorem vyper_call_reverts_identity:
       (frame_resource_starved es r es' \/
        frame_raises es Reverted /\ ?lgs. frame_outcome es r es' (SOME Reverted) [] lgs)
 Proof
-  rpt strip_tac >>
-  drule compile_vyper_runtime_phases >> strip_tac >>
-  rename1 `generate_context_plan out.po_unit.cu_context = SOME cplan` >>
-  qpat_x_assum `runtime_bc = assemble _` SUBST_ALL_TAC >>
-  `?art. check_contract F am.layouts tx.target [(NONE, tops)] = SOME art` by
-    metis_tac[source_typing_ok_def] >>
-  drule_all lower_vyper_runtime_unit_checked_source_shape >> strip_tac >>
-  drule_all lower_vyper_runtime_unit_defs_reach_uses >> strip_tac >>
-  drule_all run_venom_pipeline_output_shape >> strip_tac >>
-  drule_all entry_venom_state_initial_venom_state_rel >>
-  disch_then (qspec_then `cplan` assume_tac) >>
-  drule_all entry_venom_state_initial_ctx_rel >>
-  disch_then (qspec_then `cplan` assume_tac) >>
-  drule_all generated_entry_code_layout_shape >>
-  disch_then (qspec_then `cplan` assume_tac) >>
-  qabbrev_tac `vs = entry_venom_state prog cplan es` >>
-  `o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-   vs.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
-   vs.vs_call_ctx.cc_calldata =
-     buffer_to_list (FST (HD es.contexts)).msgParams.data` by
-    simp[Abbr `vs`, entry_venom_state_def, entry_venom_state_fresh] >>
-  `source_deployment_rel tops am tx` by fs[call_state_rel_def, frame_fresh_def,
-                                           frame_tx_rel_def, world_rel_def] >>
-  `EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-   fixed_region_reserved 0 unit.cu_context` by
-    (drule lower_vyper_runtime_unit_raw_defaults >>
-     simp[fixed_region_reserved_def]) >>
-  `reserved_intervals_wf unit.cu_context.ctx_global_reserved` by
-    (drule lower_vyper_runtime_unit_global_reserved >>
-     simp[staticLayoutDefsTheory.reserved_intervals_wf_def]) >>
-  qabbrev_tac `D0 = <| d_stor := K (K UNIV); d_trans := K (K UNIV);
-                       d_imm := K UNIV; d_ret := K UNIV |>` >>
-  `dead_wf D0` by simp[Abbr `D0`, dead_wf_def] >>
-  `cplan.cp_initial_fmp < 2 ** 254` by
-    (fs[stackPlanGenTheory.generate_context_plan_def] >>
-     drule stackPlanGenTheory.generate_context_plan_with_headroom >> simp[]) >>
-  `w2n vs.vs_initial_fmp < 2 ** 254` by
-    (fs[wordsTheory.w2n_n2w, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
-     decide_tac) >>
-  drule callDynamicMemoryTheory.call_source_raw_fmp >>
-  disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n vs.vs_initial_fmp` by
-    (qspecl_then [`out.po_unit.cu_context`, `cplan`, `vs`]
-       mp_tac generate_context_plan_eom_room >> simp[]) >>
-  `!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-     ~MEM (Label "runtime_begin") inst.inst_operands` by
-    metis_tac[lower_vyper_runtime_unit_no_runtime_begin] >>
-  qspecl_then [`D0`, `0`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
-    mp_tac run_venom_pipeline_correct_static_abort >>
-  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choose_then `vs_in` strip_assume_tac) >>
-  qspecl_then [`tops`, `rpolicy`, `unit`, `am`, `tx`, `vs`, `vs_in`, `fmp`]
-    mp_tac raw_variant_revert_facts_fmp >>
-  impl_tac >- simp[] >> strip_tac >>
-  rename1 `run_context fuel unit.cu_context vs_in = Abort Revert_abort s` >>
-  `taint_within D0 unit.cu_context vs_in` by
-    simp[Abbr `D0`, taint_within_def] >>
-  qpat_x_assum `raw_unit_memory_ok _ vs_in /\ _ ==> _` mp_tac >>
-  impl_tac >- metis_tac[] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
-  `terminates (run_context fuel unit.cu_context vs_in)` by
-    simp[terminates_def] >>
-  `o1_lowered_inv out.po_unit.cu_context vs` by
-    (qpat_x_assum `o1_lowered_inv _ _ \/ _` strip_assume_tac >> simp[] >>
-     first_x_assum (qspec_then `fuel` mp_tac) >> simp[]) >>
-  qpat_x_assum `ctx_sim _ _ _ _ _` mp_tac >>
-  simp[ctx_sim_def] >> disch_then drule >> strip_tac >>
-  rename1 `dead_result_rel D0 _ (run_context fuel' _ vs)` >>
-  `?s'. run_context fuel' out.po_unit.cu_context vs = Abort Revert_abort s'` by
-    (qpat_x_assum `dead_result_rel _ _ _` mp_tac >>
-     Cases_on `run_context fuel' out.po_unit.cu_context vs` >>
-     simp[dead_result_rel_def]) >>
-  `s'.vs_returndata = []` by
-    (qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx`, `vs`,
-                  `fuel'`, `s'`] mp_tac o1_pipeline_reverts_empty_any_static >>
-     impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >> simp[]) >>
-  drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
-  drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-  qspecl_then [`fuel'`, `rpolicy`, `out.po_unit`, `cplan`, `prog`,
-               `raw_reachable vs`, `vs`, `es`] mp_tac codegen_correct >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  strip_tac >> qexistsl_tac [`r`, `es'`] >> gvs[venom_frame_rel_def] >>
-  metis_tac[SRULE [vfm_abort_def] (Q.INST [`exc` |-> `Reverted`]
-    frameGasTheory.frame_inst_raises_frame_raises)]
-QED
-
-(* The same under the final assembly optimizer. *)
-Theorem vyper_call_reverts_asm_opt:
-  !policy tops deploy_bc runtime_bc am tx es.
-    compile_vyper asm_opt_finalizer policy tops = SOME (deploy_bc, runtime_bc) /\
-    supported_program tops /\
-    source_typing_ok tops am tx /\
-    call_state_rel tops runtime_bc am tx es /\
-    calldata_dispatch tops
-      (buffer_to_list (FST (HD es.contexts)).msgParams.data) = NONE
-    ==>
-    ?r es'.
-      run_call es = SOME (r, es') /\
-      (frame_resource_starved es r es' \/
-       frame_raises es Reverted /\ ?lgs. frame_outcome es r es' (SOME Reverted) [] lgs)
-Proof
-  rpt strip_tac >>
-  drule compile_vyper_runtime_phases_asm_opt >> strip_tac >>
-  rename1 `generate_context_plan out.po_unit.cu_context = SOME cplan` >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `compile_vyper fin policy tops = _`
+    (strip_assume_tac o MATCH_MP compilePhasesPropsTheory.compile_vyper_with_success_phases o
+     REWRITE_RULE [compile_vyper_def]) >>
+  rename1 `lower_vyper_runtime_unit tops rpolicy = SOME unit` >>
+  rename1 `finalize_codegen fin rpolicy out.po_unit = SOME runtime_bc` >>
+  `o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out` by
+    fs[o1PipelineCorrectTheory.o1_pipeline_def] >>
+  qpat_assum `finalize_codegen fin rpolicy out.po_unit = _`
+    (strip_assume_tac o MATCH_MP finalize_codegen_success_plan) >>
   qpat_x_assum `runtime_bc = assemble _` SUBST_ALL_TAC >>
   `?art. check_contract F am.layouts tx.target [(NONE, tops)] = SOME art` by
     metis_tac[source_typing_ok_def] >>
@@ -2337,15 +2334,24 @@ Proof
   drule_all lower_vyper_runtime_unit_defs_reach_uses >> strip_tac >>
   drule_all run_venom_pipeline_output_shape >> strip_tac >>
   `assemble prog' <> []` by
-    (irule codegen_assembly_finalizer_nonempty >> metis_tac[]) >>
+    (qspecl_then [`fin`, `rpolicy`, `out.po_unit`, `prog`, `prog'`]
+       mp_tac finalized_assembly_nonempty >> asm_rewrite_tac[]) >>
   qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
     mp_tac opt_entry_asm_rels_own >>
-  impl_tac >- simp[] >> strip_tac >>
-  qspecl_then [`asm_opt_finalizer`, `tops`, `rpolicy`, `prog`, `prog'`,
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qspecl_then [`fin`, `tops`, `rpolicy`, `prog`, `prog'`,
                `am`, `tx`, `es`, `cplan`, `out.po_unit`]
     mp_tac opt_entry_code_layout_valid_own >>
-  impl_tac >- simp[accepted_finalizers_def] >> strip_tac >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   qabbrev_tac `vs = opt_entry_state_own prog prog' cplan es` >>
+  `fin = K SOME ==> initial_ctx_rel cplan prog out.po_unit.cu_context vs es` by
+    (strip_tac >>
+     `prog' = prog` by fs[] >>
+     qpat_x_assum `prog' = prog` SUBST_ALL_TAC >>
+     simp_tac std_ss [Abbr `vs`, opt_entry_state_own_identity] >>
+     qspecl_then [`tops`, `prog`, `am`, `tx`, `es`, `out.po_unit`, `cplan`]
+       mp_tac entry_venom_state_initial_ctx_rel >>
+     asm_rewrite_tac[]) >>
   `o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
    vs.vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     simp[Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def,
@@ -2445,19 +2451,20 @@ Proof
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
   drule_all gasFocusOptLabelFlowTheory.focus_opt_label_flow_own >> strip_tac >>
   drule_all o1_pipeline_sym_unit_static_ok >> strip_tac >>
-  qspecl_then [`fuel'`, `rpolicy`, `out.po_unit`, `cplan`, `prog`, `prog'`,
-               `raw_reachable vs`, `vs`, `es`] mp_tac codegen_correct_asm_opt_own >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qspecl_then [`fuel'`, `fin`, `rpolicy`, `out.po_unit`, `cplan`, `prog`,
+               `prog'`, `raw_reachable vs`, `vs`, `es`] mp_tac codegen_correct_fin >>
+  impl_tac >- simp[] >>
   strip_tac >> qexistsl_tac [`r`, `es'`] >> gvs[venom_frame_rel_def] >>
   metis_tac[SRULE [vfm_abort_def] (Q.INST [`exc` |-> `Reverted`]
     frameGasTheory.frame_inst_raises_frame_raises)]
 QED
 
-(* Both accepted finalizers. *)
-Theorem vyper_call_reverts:
-  !fin policy tops deploy_bc runtime_bc am tx es.
-    fin IN accepted_finalizers /\
-    compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
+(* Calldata that dispatches to nothing (no fallback, a short head, or
+   arguments the decoder rejects) makes the compiled contract revert with
+   empty returndata, or run out of resources: the identity finalizer. *)
+Theorem vyper_call_reverts_identity:
+  !policy tops deploy_bc runtime_bc am tx es.
+    compile_vyper (K SOME) policy tops = SOME (deploy_bc, runtime_bc) /\
     supported_program tops /\
     source_typing_ok tops am tx /\
     call_state_rel tops runtime_bc am tx es /\
@@ -2470,11 +2477,30 @@ Theorem vyper_call_reverts:
        frame_raises es Reverted /\ ?lgs. frame_outcome es r es' (SOME Reverted) [] lgs)
 Proof
   rpt gen_tac >> strip_tac >>
-  `fin = K SOME \/ fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-  pop_assum strip_assume_tac >> pop_assum SUBST_ALL_TAC
-  >- (drule_all vyper_call_reverts_identity >> simp[])
-  >>
-  drule_all vyper_call_reverts_asm_opt >> simp[]
+  qspecl_then [`K SOME`, `policy`, `tops`, `deploy_bc`, `runtime_bc`,
+               `am`, `tx`, `es`] mp_tac vyper_call_reverts >>
+  simp[accepted_finalizers_def]
+QED
+
+(* The same under the final assembly optimizer. *)
+Theorem vyper_call_reverts_asm_opt:
+  !policy tops deploy_bc runtime_bc am tx es.
+    compile_vyper asm_opt_finalizer policy tops = SOME (deploy_bc, runtime_bc) /\
+    supported_program tops /\
+    source_typing_ok tops am tx /\
+    call_state_rel tops runtime_bc am tx es /\
+    calldata_dispatch tops
+      (buffer_to_list (FST (HD es.contexts)).msgParams.data) = NONE
+    ==>
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (frame_resource_starved es r es' \/
+       frame_raises es Reverted /\ ?lgs. frame_outcome es r es' (SOME Reverted) [] lgs)
+Proof
+  rpt gen_tac >> strip_tac >>
+  qspecl_then [`asm_opt_finalizer`, `policy`, `tops`, `deploy_bc`, `runtime_bc`,
+               `am`, `tx`, `es`] mp_tac vyper_call_reverts >>
+  simp[accepted_finalizers_def]
 QED
 
 (* What the call does for the calldata tx carries: revert with empty

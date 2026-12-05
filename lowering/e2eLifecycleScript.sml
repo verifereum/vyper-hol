@@ -244,6 +244,8 @@ Theorem call_frame_preserves_call_ready:
          source_typing_ok tops am tx2 /\ source_deployment_rel tops am tx2) /\
   call_tx_well_typed tx /\
   runtime_bc <> [] /\
+  installed_code_rel tops runtime_bc (account_immutables am tx.target)
+    (lookup_account tx.target am.accounts).code /\
   call_state_rel tops runtime_bc am tx es /\ LENGTH es.contexts = 1 /\
   balance_bounded (2 ** 256 - 1) es /\
   run_call es = SOME (r, es') /\ ~MEM tx.target es'.rollback.toDelete /\
@@ -258,21 +260,20 @@ Proof
     (irule call_external_runtime_preserves_immutables >>
      fs[source_typing_ok_def, source_deployment_rel_def] >> metis_tac[]) >>
   drule call_external_static_fields >> strip_tac >>
-  `?ctxt rb rest mr.
-     es.contexts = (ctxt, rb) :: rest /\ wf_state es /\
-     ctxt.msgParams.outputTo = Memory mr /\
-     installed_code_rel tops runtime_bc (account_immutables am tx.target)
-       ctxt.msgParams.code /\
-     (lookup_account tx.target es.rollback.accounts).code =
-       ctxt.msgParams.code` by
-    (fs[call_state_rel_def, evm_state_ok_def] >> metis_tac[]) >>
+  `wf_state es /\ world_rel am tx es /\
+   (lookup_account tx.target es.rollback.accounts).code <> [] /\
+   (FST (HD es.contexts)).msgParams.outputTo <> Code tx.target` by
+    fs[call_state_rel_def, evm_state_ok_def] >>
   `accounts_well_typed es'.rollback.accounts` by
     (irule run_call_accounts_well_typed >>
      goal_assum $ drule_at Any >> simp[]) >>
   `(lookup_account tx.target es'.rollback.accounts).code =
    (lookup_account tx.target es.rollback.accounts).code` by
     (irule run_call_preserves_installed_code >>
-     gvs[installed_code_rel_def] >> metis_tac[]) >>
+     goal_assum $ drule_at Any >> simp[]) >>
+  `(lookup_account tx.target es.rollback.accounts).code =
+   (lookup_account tx.target am.accounts).code` by
+    fs[world_rel_def, accounts_after_transfer_code] >>
   simp[call_ready_def] >> conj_tac
   >- (gvs[lookup_account_process_deletions] >> fs[account_immutables_def]) >>
   qx_gen_tac `tx2` >> strip_tac >>

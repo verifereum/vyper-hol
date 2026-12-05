@@ -13,7 +13,7 @@ Theorem call_ready_mods_entry:
   !mods exps runtime_bc am tx es.
     call_ready_mods mods exps runtime_bc
       (am with pending_deletions := []) tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es ==>
+    call_tx_well_typed tx /\ call_entry_rel tx.target am tx es ==>
     source_typing_ok_mods mods exps am tx /\
     call_state_rel_mods mods exps runtime_bc am tx es
 Proof
@@ -22,12 +22,13 @@ Proof
     simp[e2eCorrectnessTheory.storage_ok_def, e2eCorrectnessTheory.horizon_ok_def,
          regions_consistent_def, storage_locks_separated_def,
          storage_well_formed_on_def] >>
-  `deployed_mods ([],[]) mods exps runtime_bc am tx.target` by
+  `deployed_mods ([],[]) mods exps runtime_bc am tx.target tx.target` by
     (fs[call_ready_mods_def, deployed_mods_def, account_immutables_def,
         source_typing_ok_mods_def, source_deployment_rel_mods_def,
         layouts_agree_mods_def, machine_well_typed_def] >>
      first_assum ACCEPT_TAC) >>
-  mp_tac (Q.INST [`H` |-> `([],[])`] call_premises_deployed_mods) >> simp[]
+  drule_all (iffRL (Q.INST [`H` |-> `([],[])`, `p` |-> `tx.target`]
+    call_premises_deployed_mods)) >> simp[]
 QED
 
 Definition entry_preserves_guarded_mods_def:

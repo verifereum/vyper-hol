@@ -221,6 +221,32 @@ val output_vars_finish_tac =
   res_tac >> gvs (update_var_def :: lookup_var_def ::
                   finite_mapTheory.FLOOKUP_UPDATE :: state_fn_defs);
 
+Theorem step_inst_base_jump_ok_transfer:
+  MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
+  s.vs_labels = t.vs_labels /\
+  (!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
+          eval_operand op t = SOME x) /\
+  step_inst_base inst s = OK post ==>
+  ?lbl. post = jump_to lbl s /\ step_inst_base inst t = OK (jump_to lbl t)
+Proof
+  strip_tac >> fs[MEM] >>
+  qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
+  simp[step_inst_base_opcode_eqs]
+  >- (simp[AllCaseEqs()] >> strip_tac >> gvs[] >> metis_tac[])
+  >- (disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
+      gvs[] >>
+      qpat_x_assum `!op x. _` (qspec_then `cond_op` mp_tac) >>
+      simp[] >> strip_tac >> simp[] >> metis_tac[]) >>
+  namedCases_on `inst.inst_operands` ["", "selector label_ops"] >> simp[] >>
+  namedCases_on `eval_operand selector s` ["", "addr"] >> simp[] >>
+  namedCases_on `extract_labels label_ops` ["", "labels"] >> simp[] >>
+  namedCases_on `resolve_label_addr s.vs_labels addr` ["", "lbl"] >> simp[] >>
+  Cases_on `MEM lbl labels` >> simp[] >> strip_tac >> gvs[] >>
+  `eval_operand selector t = SOME addr` by
+    (qpat_x_assum `!op x. _` (qspec_then `selector` mp_tac) >> simp[]) >>
+  qexists `lbl` >> simp[]
+QED
+
 (* OK transfer: if step_inst_base returns OK on s, it also returns OK on s'
    when operands agree and the conditional context fields match
    (PHI → vs_prev_bb, PARAM/FMP_PARAM → vs_params,
