@@ -319,7 +319,7 @@ Theorem e2e_deploy_gas_sufficient_asm_opt:
       ==>
       ?r es'.
         run_call (add_frame_gas g' es) = SOME (r, es') /\
-        (r = INR (SOME OutOfGas) ==>
+        (frame_raises (add_frame_gas g' es) OutOfGas ==>
          max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
   rpt strip_tac >>
@@ -355,21 +355,20 @@ Proof
     codegen_gas_surplus_asm_opt_own >>
   impl_tac >- simp[] >> disch_then (qx_choose_then `g` assume_tac) >>
   qexists_tac `g` >> rpt strip_tac >>
-  `?c0 rb0. es.contexts = [(c0, rb0)] /\ wf_state es` by
-    fs[deploy_state_rel_def] >>
+  `wf_state es` by fs[deploy_state_rel_def] >>
   qabbrev_tac `eg = add_frame_gas g' es` >>
   `deploy_state_rel tops (assemble prog') am tx eg` by
     (simp[Abbr`eg`] >> irule deploy_state_rel_add_frame_gas >> simp[]) >>
   qpat_x_assum `deploy_state_rel _ _ _ _ es` kall_tac >>
-  `?ctxt rb. eg.contexts = [(ctxt, rb)] /\
+  `?ctxt rb rest. eg.contexts = (ctxt,rb)::rest /\
              ctxt.msgParams.outputTo = Code tx.target /\ wf_state eg` by
     fs[deploy_state_rel_def] >>
-  `shadow_root eg = add_frame_gas g' (shadow_root es)` by
-    (simp[Abbr`eg`] >> irule shadow_root_add_frame_gas >> fs[]) >>
-  `wf_state (shadow_root eg)` by simp[shadow_root_wf_state] >>
-  `g' <= frame_gas_left (shadow_root eg)` by
-    (qpat_x_assum `shadow_root eg = _` SUBST1_TAC >>
-     irule wf_state_frame_gas_left >> simp[shadow_root_wf_state]) >>
+  `shadow_head eg = add_frame_gas g' (shadow_head es)` by
+    simp[Abbr`eg`, shadow_head_add_frame_gas] >>
+  `wf_state (shadow_head eg)` by simp[shadow_head_wf_state] >>
+  `g' <= frame_gas_left (shadow_head eg)` by
+    (qpat_x_assum `shadow_head eg = _` SUBST1_TAC >>
+     irule wf_state_frame_gas_left >> simp[shadow_head_wf_state]) >>
   qabbrev_tac `vs = opt_deploy_entry_state_own prog prog' cplan tops eg` >>
   qabbrev_tac `txp = tx with code := vs.vs_code` >>
   `txp = tx` by
@@ -485,14 +484,14 @@ Proof
      metis_tac[dftGasInvOracleFrameTheory.raw_reachable_call_ctx]) >>
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-  qabbrev_tac `sh = shadow_root eg` >>
+  qabbrev_tac `sh = shadow_head eg` >>
   `!s op r s'. frame_inst_at sh s op /\ step_inst op s = (r, s') /\
                LENGTH s'.contexts = LENGTH s.contexts ==>
                r <> INR (SOME OutOfGas) /\
                code_deposit_cost * max_code_size <= frame_gas_left s'` by
     (rpt gen_tac >> strip_tac >>
      qpat_x_assum `!g' Inv vs es s op r s'. _`
-       (qspecl_then [`g'`, `raw_reachable vs`, `vs`, `shadow_root es`,
+       (qspecl_then [`g'`, `raw_reachable vs`, `vs`, `shadow_head es`,
                      `s`, `op`, `r`, `s'`] mp_tac) >>
      qpat_assum `sh = add_frame_gas _ _`
        (fn th => PURE_REWRITE_TAC [GSYM th]) >>
@@ -502,12 +501,12 @@ Proof
   impl_tac >- fs[Abbr`vs`, Abbr`sh`] >>
   disch_then (qx_choosel_then [`r`, `es'`]
      (fn th => map_every assume_tac (CONJUNCTS th))) >>
-  qspecl_then [`H`, `eg`, `ctxt`, `rb`, `txp`, `tops`, `runtime_bc`,
+  qspecl_then [`H`, `eg`, `ctxt`, `rb`, `rest`, `txp`, `tops`, `runtime_bc`,
                `load_contract (SOME vs.vs_outcomes) obs am txp [(NONE,tops)] []`,
                `run_context vfuel dout.po_unit.cu_context vs`,
                `r`, `es'`] mp_tac deploy_frame_gas_tail >>
   impl_tac
-  >- (qpat_assum `Abbrev (sh = shadow_root eg)`
+  >- (qpat_assum `Abbrev (sh = shadow_head eg)`
         (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
       simp[] >> gvs[]) >>
   simp[]
@@ -594,7 +593,7 @@ Theorem e2e_deploy_gas_sufficient_guarded:
             (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
                obs am tx [(NONE, tops)] [])) /\
          LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
-         r = INR (SOME OutOfGas) ==>
+         frame_raises (add_frame_gas g' es) OutOfGas ==>
          max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -613,7 +612,7 @@ Proof
      ==>
      ?r es'.
        run_call (add_frame_gas g' es) = SOME (r, es') /\
-       (r = INR (SOME OutOfGas) ==>
+       (frame_raises (add_frame_gas g' es) OutOfGas ==>
         max_code_size < LENGTH runtime_bc + imm_len tops)` by
     (`fin = K SOME \/ fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
      pop_assum strip_assume_tac >> pop_assum SUBST_ALL_TAC
@@ -647,7 +646,7 @@ Theorem e2e_deploy_gas_sufficient:
             (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
                obs am tx [(NONE, tops)] [])) /\
          LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
-         r = INR (SOME OutOfGas) ==>
+         frame_raises (add_frame_gas g' es) OutOfGas ==>
          max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -659,5 +658,40 @@ Proof
   qexistsl_tac [`r`, `es'`] >> simp[] >> strip_tac >>
   first_x_assum irule >>
   simp[] >> irule deploy_storage_ok_from_within >>
+  metis_tac[]
+QED
+
+Theorem e2e_deploy_gas_sufficient_single_frame:
+  !fin policy tops deploy_bc runtime_bc am tx es H.
+    fin IN accepted_finalizers /\
+    compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
+    deploy_typing_ok tops am tx /\
+    deploy_entry_rel tops deploy_bc am tx es /\
+    LENGTH es.contexts = 1 /\
+    horizon_ok H
+    ==>
+    ?g. !g'.
+      g <= g' ==>
+      ?r es'.
+        run_call (add_frame_gas g' es) = SOME (r, es') /\
+        (deploy_within H tops am tx (add_frame_gas g' es) /\
+         (!obs. ~deploy_gas_source_exempt tops
+            (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
+               obs am tx [(NONE, tops)] [])) /\
+         LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
+         r = INR (SOME OutOfGas) ==>
+         max_code_size < LENGTH runtime_bc + imm_len tops)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `wf_state es` by fs[deploy_entry_rel_def, evm_state_ok_def] >>
+  drule_all e2e_deploy_gas_sufficient >>
+  disch_then (qx_choose_then `g` assume_tac) >>
+  qexists_tac `g` >> rpt strip_tac >>
+  first_x_assum (drule_then (qx_choosel_then [`r`, `es'`] strip_assume_tac)) >>
+  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >>
+  rpt strip_tac >> first_x_assum irule >> asm_rewrite_tac[] >>
+  irule frameRunRaisesTheory.run_call_root_exception_raises >>
+  simp[add_frame_gas_wf_state, frameRunRaisesTheory.add_frame_gas_length,
+       vfmExecutionTheory.vfm_abort_def] >>
   metis_tac[]
 QED

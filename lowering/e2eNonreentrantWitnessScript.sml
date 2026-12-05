@@ -98,7 +98,8 @@ local
   val dep_env = EVAL ``tx_block_fields_rel ^tx_dep p23_tx_params``
 
   val deploy_witnesses = [``p23_frame ^deploy_bc [] (Code 2w)``,
-                          ``p23_dep_rollback``, ``[] : word8 list``]
+                          ``p23_dep_rollback``, ``[] : (context # rollback_state) list``,
+                          ``[] : word8 list``]
   val account_simps = [
     vfmStateTheory.lookup_account_def, vfmStateTheory.empty_accounts_def,
     vfmStateTheory.empty_account_state_def, combinTheory.APPLY_UPDATE_THM]
@@ -140,7 +141,8 @@ Proof
          layouts_agree_def, init_am, vfmStateTheory.account_empty_def,
          value_transfer_ok_def, accounts_after_transfer_def,
          vfmExecutionPropTheory.all_accounts_def,
-         vfmTotalBalanceTheory.balance_bounded_def, vfmTotalBalanceTheory.total_balance_def] @
+         vfmTotalBalanceTheory.balance_bounded_def, vfmTotalBalanceTheory.total_balance_def,
+         vfmReturndataBoundTheory.returndata_bounded_def] @
         account_simps) >>
   simp [vfmTotalBalanceTheory.total_balance_def, pred_setTheory.SUM_IMAGE_ZERO,
         vyperInterpreterTheory.bind_arguments_def, listTheory.REV_DEF,
@@ -312,10 +314,13 @@ QED
   fun dep_horizon horizon = prove
     (``horizon_ok ^horizon``,
      simp[horizon_ok_def, regions_consistent_def, storage_locks_separated_def])
+  val dep_single = EQT_ELIM (SIMP_CONV (srw_ss()) []
+      ``LENGTH (^es_dep).contexts = 1``)
   val dep_evm_state = prove
     (``evm_state_ok ^es_dep``,
      irule (iffRL
-              (MATCH_MP deploy_state_rel_evm_state_ok optimized_getters_deploy_state)) >>
+              (MATCH_MP deploy_state_rel_single_frame_evm_state_ok
+                 (CONJ optimized_getters_deploy_state dep_single))) >>
      simp[p23_frame_def])
   val dep_h_storage = prove
     (``(lookup_account (^tx_dep).target (^am_dep).accounts).storage = empty_storage``,
@@ -355,9 +360,9 @@ QED
   fun deploy_handoff (horizon, tx) =
     let
       val dep_result = MATCH_MP
-        (SPECL (deploy_args @ [horizon]) e2e_deploy_correctness_deployed)
+        (SPECL (deploy_args @ [horizon]) e2e_deploy_correctness_deployed_single_frame)
         (LIST_CONJ (common_premises @ [optimized_getters_deploy_typing,
-          dep_entry, dep_bound, dep_horizon horizon, dep_within horizon]))
+          dep_entry, dep_single, dep_bound, dep_horizon horizon, dep_within horizon]))
       val call_target = EVAL ``(^tx).target``
     in
       prove
@@ -374,9 +379,9 @@ QED
 
   val deploy_gas = MATCH_MP
     (SPECL (deploy_args @ [locked_horizon])
-       e2eGasSufficientTopTheory.e2e_deploy_gas_sufficient)
+       e2eGasSufficientTopTheory.e2e_deploy_gas_sufficient_single_frame)
     (LIST_CONJ (common_premises @ [optimized_getters_deploy_typing,
-                                   dep_entry, dep_horizon locked_horizon]))
+                                   dep_entry, dep_single, dep_horizon locked_horizon]))
 
   fun check_call (horizon, tx, es, run, entry_facts, bound, within) =
     let

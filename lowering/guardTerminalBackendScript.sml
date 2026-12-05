@@ -13,6 +13,38 @@ Proof
   fs[frame_outcome_def] >> Cases_on `rest` >> gvs[]
 QED
 
+Theorem guard_agree_backend_well_formed:
+  regions_consistent (FST H) /\
+  EVERY (\region. MEM region (FST H)) (FST h) /\
+  storage_well_formed_on cx (initial_state am' []) (FST H) /\
+  accounts_agree h cx.txn.target am'.accounts accounts /\
+  transient_agree h cx.txn.target am'.tStorage e'.rollback.tStorage /\
+  (lookup_account cx.txn.target accounts).storage =
+    (lookup_account cx.txn.target e'.rollback.accounts).storage ==>
+  storage_well_formed_on cx
+    (empty_state with <|accounts := e'.rollback.accounts;
+                       tStorage := e'.rollback.tStorage|>) (FST H)
+Proof
+  strip_tac >>
+  `storage_well_formed_on cx
+    (empty_state with <|accounts := accounts;
+                       tStorage := e'.rollback.tStorage|>) (FST H)` by
+    (mp_tac (guard_storage_well_formed_transport |> Q.INST
+      [`H` |-> `H`, `h` |-> `h`, `cx` |-> `cx`,
+       `st` |-> `initial_state am' []`,
+       `st'` |-> `empty_state with
+         <|accounts := accounts; tStorage := e'.rollback.tStorage|>`]) >>
+     fs[initial_state_def] >> metis_tac[]) >>
+  `!b. get_storage cx
+    (empty_state with <|accounts := e'.rollback.accounts;
+                       tStorage := e'.rollback.tStorage|>) b =
+    get_storage cx
+    (empty_state with <|accounts := accounts;
+                       tStorage := e'.rollback.tStorage|>) b` by
+    (gen_tac >> Cases_on `b` >> simp[get_storage_def, GSYM lookup_account_def]) >>
+  fs[storage_well_formed_on_def]
+QED
+
 Theorem guard_processed_backend_well_formed[local]:
   cx.txn.target = tx.target /\ regions_consistent (FST H) /\
   EVERY (\region. MEM region (FST H)) (FST h) /\
@@ -25,34 +57,11 @@ Theorem guard_processed_backend_well_formed[local]:
     (empty_state with <|accounts := e'.rollback.accounts;
                        tStorage := e'.rollback.tStorage|>) (FST H)
 Proof
-  rpt strip_tac >> fs[] >>
-  `storage_well_formed_on cx
-    (empty_state with <|accounts := process_deletions e'.rollback.toDelete
-                           e'.rollback.accounts;
-                       tStorage := e'.rollback.tStorage|>) (FST H)` by
-    (mp_tac (guard_storage_well_formed_transport |> Q.INST
-      [`H` |-> `H`, `h` |-> `h`, `cx` |-> `cx`,
-       `st` |-> `initial_state am' []`,
-       `st'` |-> `empty_state with
-         <|accounts := process_deletions e'.rollback.toDelete e'.rollback.accounts;
-           tStorage := e'.rollback.tStorage|>`]) >>
-     fs[initial_state_def] >> metis_tac[]) >>
-  `process_deletions e'.rollback.toDelete e'.rollback.accounts tx.target =
-    e'.rollback.accounts tx.target` by
-    (mp_tac (lookup_account_process_deletions_other |> Q.INST
-      [`addr` |-> `tx.target`, `toDelete` |-> `e'.rollback.toDelete`,
-       `acc` |-> `e'.rollback.accounts`]) >> simp[lookup_account_def]) >>
-  `!b. get_storage cx
-    (empty_state with <|accounts := e'.rollback.accounts;
-                       tStorage := e'.rollback.tStorage|>) b =
-    get_storage cx
-    (empty_state with <|accounts := process_deletions e'.rollback.toDelete
-                           e'.rollback.accounts;
-                       tStorage := e'.rollback.tStorage|>) b` by
-    (gen_tac >> Cases_on `b` >> simp[get_storage_def] >>
-     qpat_assum `process_deletions _ _ _ = _`
-       (mp_tac o AP_TERM ``\a:account_state. a.storage``) >> simp[]) >>
-  fs[storage_well_formed_on_def]
+  strip_tac >>
+  irule guard_agree_backend_well_formed >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`process_deletions e'.rollback.toDelete e'.rollback.accounts`, `am'`, `h`] >>
+  simp[GSYM lookup_account_def, lookup_account_process_deletions_other]
 QED
 
 Theorem guard_terminal_backend_well_formed:
