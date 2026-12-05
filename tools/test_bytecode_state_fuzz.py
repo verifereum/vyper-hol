@@ -49,6 +49,30 @@ class StateDriverIntegrationTests(unittest.TestCase):
             "--vyper", os.environ["VYPER_STATE_VYPER"], "--runner", str(self.binary),
         ]
 
+    def test_parallel_campaign_matches_serial_artifacts_and_progress(self) -> None:
+        command = self.command + ["--seed", "20261202", "--count", "6"]
+        parallel = self.directory / "parallel"
+        serial_run = subprocess.run(
+            command + ["--out", str(self.output)], capture_output=True, text=True, timeout=120
+        )
+        parallel_run = subprocess.run(
+            command + ["--out", str(parallel), "--jobs", "2"],
+            capture_output=True, text=True, timeout=120,
+        )
+        self.assertIn(serial_run.returncode, (0, 1), serial_run.stdout + serial_run.stderr)
+        self.assertEqual(parallel_run.returncode, serial_run.returncode,
+                         parallel_run.stdout + parallel_run.stderr)
+        self.assertEqual(parallel_run.stdout.splitlines()[:-1], serial_run.stdout.splitlines()[:-1])
+        serial_summary = json.loads(serial_run.stdout.splitlines()[-1])
+        parallel_summary = json.loads(parallel_run.stdout.splitlines()[-1])
+        self.assertEqual(parallel_summary["summary"], serial_summary["summary"])
+        self.assertEqual(
+            {path.relative_to(parallel): path.read_bytes()
+             for path in parallel.rglob("*") if path.is_file()},
+            {path.relative_to(self.output): path.read_bytes()
+             for path in self.output.rglob("*") if path.is_file()},
+        )
+
     def test_full_state_and_reverts_replay_and_corrupted_storage_fails(self):
         command = self.command + ["--smoke", "--out", str(self.output)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=120)

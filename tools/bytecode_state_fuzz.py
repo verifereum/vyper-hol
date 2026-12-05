@@ -16,10 +16,15 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing
+from dataclasses import asdict, dataclass
 import hashlib
 import json
 import os
 from pathlib import Path
+from queue import SimpleQueue
 import selectors
 import subprocess
 import sys
@@ -244,7 +249,66 @@ def run_case(directory: Path, config: dict, args, binary_digest: str, *,
     return report
 
 
-def main(argv=None) -> int:
+@dataclass(frozen=True)
+class CaseResult:
+    case: str
+    status: str
+    checkpoints: int
+
+
+@dataclass(frozen=True)
+class CaseCampaign:
+    count: int
+    jobs: int
+    run_case: Callable[[int, ReferenceClient], CaseResult]
+
+    def run(self, out: Path) -> int:
+        counts = Counter()
+        checkpoints = 0
+        with closing(self._results()) as results:
+            for result in results:
+                counts[result.status] += 1
+                checkpoints += result.checkpoints
+                print(json.dumps(asdict(result)), flush=True)
+        compared = counts["passed"] + counts["mismatch"]
+        operational = set(counts) - {"passed", "mismatch", "compiler-rejected"}
+        exitcode = 2 if operational or not compared else 1 if counts["mismatch"] else 0
+        summary = {"schema_version": 1, "counts": dict(counts), "compared": compared,
+                   "checkpoints": checkpoints, "exitcode": exitcode}
+        write_json(out / "report.json", summary)
+        print(json.dumps({"summary": summary, "out": str(out)}))
+        return exitcode
+
+    def _results(self) -> Iterator[CaseResult]:
+        indices = range(self.count)
+        jobs = min(self.jobs, self.count)
+        with ExitStack() as stack:
+            if jobs == 1:
+                client = ReferenceClient()
+                stack.callback(client.close)
+                for index in indices:
+                    yield self.run_case(index, client)
+                return
+
+            clients: SimpleQueue[ReferenceClient] = SimpleQueue()
+            for _ in range(jobs):
+                client = ReferenceClient()
+                stack.callback(client.close)
+                clients.put(client)
+
+            def execute(index: int) -> CaseResult:
+                client = clients.get_nowait()
+                try:
+                    return self.run_case(index, client)
+                finally:
+                    clients.put(client)
+
+            pool = ThreadPoolExecutor(max_workers=jobs)
+            stack.callback(pool.shutdown, cancel_futures=True)
+            yield from pool.map(execute, indices)
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--_reference-worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--vyper", type=Path,
@@ -252,6 +316,8 @@ def main(argv=None) -> int:
     parser.add_argument("--runner", type=Path, default=RUNNER)
     parser.add_argument("--out", type=Path, help="new output directory (never overwrites a run)")
     parser.add_argument("--count", type=int, default=100)
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="run up to N cases in parallel (default: 1)", metavar="N")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--calls-per-case", type=int, default=15,
                         help="truncate the planned prefix, then fill with ABI calls (default: 15)")
@@ -270,7 +336,7 @@ def main(argv=None) -> int:
         return ReferenceWorker().serve()
     if args.out is None:
         parser.error("--out is required")
-    if args.count < 1 or args.calls_per_case < 1 or args.timeout <= 0 or args.reference_timeout <= 0:
+    if min(args.count, args.calls_per_case, args.jobs, args.timeout, args.reference_timeout) <= 0:
         parser.error("counts and timeouts must be positive")
     if bool(args.source) != bool(args.calls):
         parser.error("--source and --calls must be supplied together")
@@ -294,54 +360,41 @@ def main(argv=None) -> int:
         args.out.mkdir(parents=True, exist_ok=False)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
-    counts = Counter()
-    checkpoints = 0
-    count = 1 if args.source or args.smoke or args.replay_case else args.count
-    client = ReferenceClient()
-    try:
-        for index in range(count):
-            seed = f"{args.seed}:{index}"
-            name = f"state_{index:06d}"
-            directory = args.out / name
-            directory.mkdir()
-            (directory / "source.vy").write_text(
-                source if source is not None else generated_source(seed)
-            )
+
+    def execute_case(index: int, client: ReferenceClient) -> CaseResult:
+        seed = f"{args.seed}:{index}"
+        name = f"state_{index:06d}"
+        directory = args.out / name
+        directory.mkdir()
+        (directory / "source.vy").write_text(
+            source if source is not None else generated_source(seed)
+        )
+        config = {
+            "name": name, "seed": seed, "vyper": str(args.vyper),
+            "source_dir": str(args.source.resolve().parent if args.source else ROOT),
+            "optimize": args.optimize, "experimental_codegen": args.codegen == "venom",
+            "calls_per_case": args.calls_per_case,
+            "generated": source is None,
+            "calls": scenario.get("calls", SMOKE_CALLS if args.smoke else None),
+            **(generated_deployment(seed) if source is None else {
+                "constructor_args": scenario.get("constructor_args", []),
+                "deployment_value": scenario.get("deployment_value", 0),
+            }),
+        }
+        if saved is not None:
             config = {
-                "name": name, "seed": seed, "vyper": str(args.vyper),
-                "source_dir": str(args.source.resolve().parent if args.source else ROOT),
-                "optimize": args.optimize, "experimental_codegen": args.codegen == "venom",
-                "calls_per_case": args.calls_per_case,
-                "generated": source is None,
-                "calls": scenario.get("calls", SMOKE_CALLS if args.smoke else None),
-                **(generated_deployment(seed) if source is None else {
-                    "constructor_args": scenario.get("constructor_args", []),
-                    "deployment_value": scenario.get("deployment_value", 0),
-                }),
+                **saved, "vyper": str(args.vyper),
+                "calls": scenario["calls"],
+                "constructor_args": scenario.get("constructor_args", saved.get("constructor_args", [])),
+                "deployment_value": scenario.get("deployment_value", saved.get("deployment_value", 0)),
+                "python_hash_seed": saved.get("python_hash_seed", "0"),
             }
-            if saved is not None:
-                config = {
-                    **saved, "vyper": str(args.vyper),
-                    "calls": scenario["calls"],
-                    "constructor_args": scenario.get("constructor_args", saved.get("constructor_args", [])),
-                    "deployment_value": scenario.get("deployment_value", saved.get("deployment_value", 0)),
-                    "python_hash_seed": saved.get("python_hash_seed", "0"),
-                }
-            report = run_case(directory, config, args, binary_digest, client=client)
-            counts[report["status"]] += 1
-            checkpoints += report["checkpoints"]
-            print(json.dumps({"case": name, "status": report["status"],
-                              "checkpoints": report["checkpoints"]}), flush=True)
-    finally:
-        client.close()
-    compared = counts["passed"] + counts["mismatch"]
-    operational = set(counts) - {"passed", "mismatch", "compiler-rejected"}
-    exitcode = 2 if operational or not compared else 1 if counts["mismatch"] else 0
-    summary = {"schema_version": 1, "counts": dict(counts), "compared": compared,
-               "checkpoints": checkpoints, "exitcode": exitcode}
-    write_json(args.out / "report.json", summary)
-    print(json.dumps({"summary": summary, "out": str(args.out)}))
-    return exitcode
+        report = run_case(directory, config, args, binary_digest, client=client)
+        return CaseResult(name, report["status"], report["checkpoints"])
+
+    count = 1 if args.source or args.smoke or args.replay_case else args.count
+    campaign = CaseCampaign(count, args.jobs, execute_case)
+    return campaign.run(args.out)
 
 
 if __name__ == "__main__":
