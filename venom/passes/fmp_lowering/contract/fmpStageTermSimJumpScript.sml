@@ -54,30 +54,17 @@ Theorem jump_success_transport[local]:
   ?lbl. r = OK (jump_to lbl s) /\
         !k'. step_inst k' C' inst t = OK (jump_to lbl t)
 Proof
-  strip_tac >> fs[MEM] >>
-  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
-  >- (disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
-      gvs[terminates_def] >> qexists `lbl` >> simp[])
-  >- (disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) [AllCaseEqs()]) >>
-      gvs[terminates_def] >>
-      qpat_x_assum `!op x. _` (qspec_then `cond_op` mp_tac) >>
-      simp[] >> strip_tac >> simp[] >- (qexists `if_nonzero` >> simp[]) >>
-      qexists `if_zero` >> simp[]) >>
-  (* Invert the source DJMP only; the resolver and target-list test replay. *)
-  namedCases_on `inst.inst_operands` ["", "selector label_ops"] >> simp[]
-  >- (strip_tac >> gvs[terminates_def]) >>
-  namedCases_on `eval_operand selector s` ["", "addr"] >> simp[]
-  >- (strip_tac >> gvs[terminates_def]) >>
-  namedCases_on `extract_labels label_ops` ["", "labels"] >> simp[]
-  >- (strip_tac >> gvs[terminates_def]) >>
-  namedCases_on `resolve_label_addr s.vs_labels addr` ["", "lbl"] >> simp[]
-  >- (strip_tac >> gvs[terminates_def]) >>
-  Cases_on `MEM lbl labels` >> simp[] >> strip_tac >> gvs[terminates_def] >>
-  `eval_operand selector t = SOME addr` by
-    (qpat_x_assum `!op x. _` (qspec_then `selector` mp_tac) >> simp[]) >>
-  `resolve_label_addr t.vs_labels addr = SOME lbl` by metis_tac[] >>
-  qexists `lbl` >> simp[]
+  strip_tac >>
+  `inst.inst_opcode <> INVOKE` by gvs[MEM] >>
+  fs[step_inst_non_invoke] >>
+  `?post. r = OK post` by
+    (Cases_on `r` >> gvs[terminates_def]
+     >- (drule opcodeClassTheory.step_inst_base_halt_opcodes >> gvs[MEM])
+     >- (drule opcodeClassTheory.step_inst_base_abort_opcodes >> gvs[MEM]) >>
+     drule opcodeClassTheory.step_inst_base_intret_opcodes >> gvs[MEM]) >>
+  fs[] >>
+  irule passSharedTransferTheory.step_inst_base_jump_ok_transfer >>
+  simp[MEM]
 QED
 
 Theorem fmp_stage_jump_result:

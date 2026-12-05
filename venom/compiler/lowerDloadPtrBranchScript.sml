@@ -42,21 +42,11 @@ Theorem branch_step_transport[local]:
   step_inst fuel Ct i t = OK t1 ==>
   ?lbl. t1 = jump_to lbl t /\ step_inst fuel Cs i s = OK (jump_to lbl s)
 Proof
-  strip_tac >> reverse (gvs[MEM]) >>
-  qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
-  >- ((* DJMP: the operand and label equalities align both lookups. *)
-      Cases_on `i.inst_operands` >> gvs[] >>
-      rename1 `i.inst_operands = selector :: label_ops` >>
-      Cases_on `eval_operand selector t` >> gvs[] >>
-      rename1 `eval_operand selector t = SOME addr` >>
-      Cases_on `extract_labels label_ops` >> gvs[] >>
-      rename1 `extract_labels label_ops = SOME labels` >>
-      Cases_on `resolve_label_addr t.vs_labels addr` >> gvs[] >>
-      rename1 `resolve_label_addr t.vs_labels addr = SOME lbl` >>
-      Cases_on `MEM lbl labels` >> gvs[] >>
-      disch_tac >> qexists `lbl` >> simp[]) >>
-  simp[AllCaseEqs()] >> strip_tac >> gvs[] >> metis_tac[MEM]
+  strip_tac >>
+  `i.inst_opcode <> INVOKE` by gvs[MEM] >>
+  fs[step_inst_non_invoke] >>
+  irule passSharedTransferTheory.step_inst_base_jump_ok_transfer >>
+  simp[MEM] >> metis_tac[]
 QED
 
 Theorem dload_boundary_core_branch_tracked:
