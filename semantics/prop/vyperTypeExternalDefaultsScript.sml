@@ -180,13 +180,12 @@ QED
 Theorem external_entry_send_no_control:
   send_call_value mut cx st = (INR exc,rt) ==> no_control_exc exc
 Proof
+  Cases_on `cx.txn.value = 0` >> Cases_on `mut = Payable` >>
+  Cases_on `cx.txn.is_delegate` >>
   rw[send_call_value_def, bind_def, ignore_bind_def, check_def,
      assert_def, return_def, raise_def] >>
-  gvs[AllCaseEqs(), return_def, raise_def]
-  >- (irule transfer_value_no_control >>
-      qexistsl [`cx.txn.value`, `cx.txn.sender`, `st`, `rt`, `cx.txn.target`] >>
-      simp[]) >>
-  simp[no_control_exc_def]
+  gvs[return_def, raise_def, no_control_exc_Error] >>
+  drule transfer_value_no_control >> simp[]
 QED
 
 Theorem external_entry_success_phases:

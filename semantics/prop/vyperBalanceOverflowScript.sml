@@ -862,6 +862,7 @@ Proof
   `^balance_place_unit (send_call_value mut cx)` by
     (BETA_TAC >> rpt gen_tac >> strip_tac >>
      Cases_on `cx.txn.value = 0` >> Cases_on `mut = Payable` >>
+     Cases_on `cx.txn.is_delegate` >>
      gvs[send_call_value_def, ignore_bind_def, bind_def, check_def,
          assert_def, return_def, raise_def, balance_place_ok] >>
      conj_tac
