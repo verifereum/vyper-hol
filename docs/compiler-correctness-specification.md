@@ -283,6 +283,7 @@ address `a` and clears the caller's returndata. On failure it pushes zero and
 sets the caller's returndata to the failure payload. Successful settlement
 appends the frame's logs to the caller. Failed settlement restores the saved
 rollback state and discards the frame's logs.
+This defined boundary and the selected witnesses are not a proof of environmental satisfiability.
 
 ### Outcome oracle and source gas observations
 
