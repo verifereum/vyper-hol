@@ -167,8 +167,7 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
   (world_rel am tx es) ⇒
   (installed_code_rel_mods mods runtime_bc
          (account_immutables am tx.target) ctxt.msgParams.code) ⇒
-  ((lookup_account tx.target es.rollback.accounts).code =
-       ctxt.msgParams.code) ⇒
+  ((lookup_account tx.target es.rollback.accounts).code <> []) ⇒
   (source_deployment_rel_mods mods exps am tx) ⇒
   (check_contract F am.layouts tx.target mods = SOME art) ⇒
   (checked_contract_runtime_ready art mods am tx) ⇒
@@ -883,8 +882,8 @@ Proof
               (qpat_assum `frame_tx_rel tx es ctxt`
                  (strip_assume_tac o PURE_REWRITE_RULE [frame_tx_rel_def]) >>
                qpat_assum `ctxt.msgParams.callee = tx.target` (fn th => REWRITE_TAC [th]) >>
-               qpat_assum `(lookup_account tx.target es.rollback.accounts).code = ctxt.msgParams.code`
-                 (fn th => simp_tac (srw_ss()) [account_already_created_def, NULL_EQ, th])) >>
+               qpat_assum `(lookup_account tx.target es.rollback.accounts).code <> []`
+                 (fn th => simp[NoAsms, account_already_created_def, NULL_EQ, th])) >>
             `initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es` by
               (qpat_assum `frame_fresh ctxt`
                  (strip_assume_tac o PURE_REWRITE_RULE [frame_fresh_def]) >>
@@ -1214,8 +1213,10 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_replay_result]:
     simp[NoAsms, Abbr `gs`, Abbr `vi`] >>
   qpat_assum `gs = _` (PURE_REWRITE_TAC o single o GSYM) >>
   Cases_on `source_exempt_mods mods (call_external (SOME vi.vs_outcomes) gs am selected)`
-  >- (qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ (!fuel fuel' post tpost. _) /\ _` kall_tac >>
-      rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
+  >- (mp_tac (Q.INST_TYPE [`:'a` |-> `:256`, `:'b` |-> `:256`]
+        vyper_call_correct_mods_linked_runtime_replay_result_lifted) >>
+      rpt (impl_tac >- first_assum ACCEPT_TAC) >>
+      DISCH_THEN ACCEPT_TAC) >>
   qpat_x_assum `!D. (?fr. terminates _) /\ _ ==> _ /\ ctx_abort_rq _ _ _ _ _ /\ _` kall_tac >>
   `initial_venom_state_rel_mods mods am selected vi` by
     (qpat_assum `initial_venom_state_rel_mods mods am selected vs` mp_tac >>
@@ -1500,8 +1501,8 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_identity_entry]:
     (qpat_assum `frame_tx_rel tx es ctxt`
        (strip_assume_tac o PURE_REWRITE_RULE [frame_tx_rel_def]) >>
      qpat_assum `ctxt.msgParams.callee = tx.target` (fn th => REWRITE_TAC [th]) >>
-     qpat_assum `(lookup_account tx.target es.rollback.accounts).code = ctxt.msgParams.code`
-       (fn th => simp_tac (srw_ss()) [account_already_created_def, NULL_EQ, th])) >>
+     qpat_assum `(lookup_account tx.target es.rollback.accounts).code <> []`
+       (fn th => simp[NoAsms, account_already_created_def, NULL_EQ, th])) >>
   `initial_ctx_rel cplan prog runtime_out.po_unit.cu_context vs es` by
     (qpat_assum `frame_fresh ctxt`
        (strip_assume_tac o PURE_REWRITE_RULE [frame_fresh_def]) >>

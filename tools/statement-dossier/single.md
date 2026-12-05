@@ -10,14 +10,18 @@ The compiler produces deployment bytecode and runtime bytecode for the module.
 
 ## deployed
 
-Deployment establishes the installed code at the target. For every well-typed
-transaction to that address, `deployed H` supplies source typing, source
+The contract is deployed with its code held at address `p` and its state at
+the target: the account at `p` holds the runtime bytecode followed by the
+encoding of the target's immutables, and when `p` is not the target, the
+target's account has code of its own. The deployment theorem gives this with
+`p` the target itself. For every well-typed
+transaction to the target, `deployed H` supplies source typing, source
 deployment and `storage_ok H`. The regions in `H` fit, are pairwise identical
 or disjoint within each storage kind. The starting storage decodes on those
 regions. The transient regions are disjoint from the transient lock slots.
-The theorem gives back `deployed H` in `world_after_call`, the world the caller
-or the next transaction continues in, when the target is absent from the
-deletion queue and `frame_entered_at am es` holds. For a nested frame,
+The theorem gives back `deployed H`, with the same `p`, in `world_after_call`,
+the world the caller or the next transaction continues in, when the target
+and `p` are absent from the deletion queue and `frame_entered_at am es` holds. For a nested frame,
 `frame_entered_at` means the caller's saved snapshot holds the starting
 accounts and transient storage. It holds for a root frame without a snapshot
 condition.
@@ -29,7 +33,9 @@ or `tx.args`.
 
 ## call_entry_rel
 
-The EVM starts in a fresh frame for this transaction, with the entry value transfer reflected in the state.
+The EVM starts in a fresh frame for this transaction, with the entry value
+transfer reflected in the state. The frame runs the code held at `p`, and the
+target's account has code.
 
 ## LENGTH
 

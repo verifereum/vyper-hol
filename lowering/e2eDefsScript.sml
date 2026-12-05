@@ -294,6 +294,15 @@ Definition accounts_after_transfer_def:
         accounts
 End
 
+Theorem accounts_after_transfer_code:
+  (lookup_account a (accounts_after_transfer tx accounts)).code =
+  (lookup_account a accounts).code
+Proof
+  rw[accounts_after_transfer_def, lookup_account_def, update_account_def,
+     combinTheory.APPLY_UPDATE_THM] >>
+  rw[] >> gvs[]
+QED
+
 (* ===== Fresh frame: LIVE post-transfer accounts ===== *)
 
 Definition evm_state_ok_def:
@@ -331,7 +340,7 @@ Definition world_rel_def:
     am.logs = []
 End
 
-(* es is a fresh frame running the installed code, started from am by tx *)
+(* es is a fresh frame for runtime_bc, started from am by tx *)
 Definition call_state_rel_def:
   call_state_rel tops runtime_bc am tx es <=>
     ?ctxt rb rest.
@@ -342,8 +351,8 @@ Definition call_state_rel_def:
       world_rel am tx es /\
       installed_code_rel tops runtime_bc (account_immutables am tx.target)
         ctxt.msgParams.code /\
-      (lookup_account tx.target es.rollback.accounts).code =
-        ctxt.msgParams.code /\
+      (lookup_account tx.target es.rollback.accounts).code <> [] /\
+      LENGTH ctxt.msgParams.code <= 24576 /\
       source_deployment_rel tops am tx
 End
 
@@ -361,15 +370,7 @@ Theorem call_state_rel_code_length:
   call_state_rel tops runtime_bc am tx es ==>
   LENGTH (FST (HD es.contexts)).msgParams.code <= 24576
 Proof
-  strip_tac >>
-  `wf_state es /\
-   (lookup_account tx.target es.rollback.accounts).code =
-     (FST (HD es.contexts)).msgParams.code` by
-    gvs[call_state_rel_def, frame_fresh_def, frame_tx_rel_def, world_rel_def,
-        evm_state_ok_def] >>
-  `wf_accounts es.rollback.accounts` by fs[wf_state_def, all_accounts_def] >>
-  fs[wf_accounts_def, wf_account_state_def, lookup_account_def] >>
-  first_x_assum (qspec_then `tx.target` mp_tac) >> simp[]
+  strip_tac >> gvs[call_state_rel_def]
 QED
 
 (* ===== Outcome bounds of the real run ===== *)

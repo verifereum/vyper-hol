@@ -29,18 +29,24 @@ val deploy_handoff = MATCH_MP (SPEC_ALL e2e_deploy_handoff_mods)
    same source machine and requests for every filling. *)
 Theorem linked_witness_deployed_for_call:
   deployed_mods ^horizon linked_witness_mods linked_witness_exports
-    linked_witness_runtime_bc linked_witness_am_call linked_witness_call_tx.target
+    linked_witness_runtime_bc linked_witness_am_call
+    linked_witness_call_tx.target linked_witness_call_tx.target
 Proof
   mp_tac deploy_handoff >>
   simp[deploy_trace, source_load, pairTheory.PAIR_EQ, target_eq, call_machine] >>
   strip_tac >> first_assum ACCEPT_TAC
 QED
 
-val [_, _, source_typed, call_state, call_bound, call_storage, _] =
+val [_, _, source_typed, call_state, call_bound, _, _] =
   CONJUNCTS linked_witness_call_premises
-val call_entry = CONJUNCTS (CONJUNCT2
-  (REWRITE_RULE [call_premises_deployed_mods]
-    (LIST_CONJ [source_typed, call_state, call_storage])))
+val provider_code = prove
+  (``(lookup_account linked_witness_call_tx.target linked_witness_es_call.rollback.accounts).code =
+     (FST (HD linked_witness_es_call.contexts)).msgParams.code``,
+   simp[linked_witness_es_call_def, e2eWitnessComputeTheory.p23_es_call_of_def,
+        LET_THM, e2eWitnessComputeTheory.p23_frame_def, linked_witness_call_tx_def,
+        e2eWitnessComputeTheory.p23_call_tx_def, vyperContextTheory.empty_call_txn_def])
+val call_entry = CONJUNCTS (MATCH_MP call_state_rel_mods_to_entry
+  (LIST_CONJ [source_typed, call_state, provider_code]))
 val call_hypotheses =
   [accepted, compiled, linked_witness_deployed_for_call] @ call_entry
 

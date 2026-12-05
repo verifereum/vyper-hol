@@ -52,7 +52,7 @@ Theorem vyper_deploy_then_call_blocks_mods:
     ?gs am rqs.
       load_contract (SOME (MAP SND (call_trace s0))) gs
         (deploy_world lay s0) (deploy_txn args s0) mods exps = INL (am, rqs) /\
-      deployed_mods H mods exps runtime_bc (source_world am accs1) a /\
+      deployed_mods H mods exps runtime_bc (source_world am accs1) a a /\
       !j k h2 accs2 d2 ctx acc s p.
         (i < j \/ i = j /\ m < k) /\
         j < LENGTH bs /\ k < LENGTH (EL j bs).transactions /\
@@ -138,7 +138,7 @@ Theorem vyper_deploy_then_call_blocks_receipt_mods:
     ?gs am rqs.
       load_contract (SOME (MAP SND (call_trace s0))) gs
         (deploy_world lay s0) (deploy_txn args s0) mods exps = INL (am, rqs) /\
-      deployed_mods H mods exps runtime_bc (source_world am accs1) a /\
+      deployed_mods H mods exps runtime_bc (source_world am accs1) a a /\
       !j k h2 accs2 d2 ctx acc s p.
         (i < j \/ i = j /\ m < k) /\
         j < LENGTH bs /\ k < LENGTH (EL j bs).transactions /\
@@ -211,7 +211,7 @@ Theorem vyper_deploy_then_call_blocks:
       load_contract (SOME (MAP SND (call_trace s0))) gs
         (deploy_world lay s0) (deploy_txn args s0) [(NONE, tops)] [] =
         INL (am, rqs) /\
-      deployed H tops runtime_bc (source_world am accs1) a /\
+      deployed H tops runtime_bc (source_world am accs1) a a /\
       !j k h2 accs2 d2 ctx acc s p.
         (i < j \/ i = j /\ m < k) /\
         j < LENGTH bs /\ k < LENGTH (EL j bs).transactions /\
