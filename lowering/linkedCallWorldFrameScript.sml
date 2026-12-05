@@ -1,4 +1,4 @@
-(* The code and source metadata surviving a linked call. *)
+(* Source metadata preserved by a linked call. *)
 Theory linkedCallWorldFrame
 Ancestors
   e2eDeployed

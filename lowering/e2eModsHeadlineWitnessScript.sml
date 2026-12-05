@@ -3,7 +3,7 @@ Theory e2eModsHeadlineWitness
 Ancestors
   e2eModsWitness e2eModsDeployed e2eModsTopsDraft[qualified,ignore_grammar]
   e2eDeployHandoff e2eWitnessTrace e2eModsDefs e2eDeployModsDefs
-  e2eDefs callTrace frameGas immSectionDead vfmConstants
+  e2eDefs e2eDeployed callTrace frameGas immSectionDead vfmConstants
 Libs
   computeLib cv_transLib finite_mapLib
 
@@ -45,10 +45,23 @@ val provider_code = prove
    simp[linked_witness_es_call_def, e2eWitnessComputeTheory.p23_es_call_of_def,
         LET_THM, e2eWitnessComputeTheory.p23_frame_def, linked_witness_call_tx_def,
         e2eWitnessComputeTheory.p23_call_tx_def, vyperContextTheory.empty_call_txn_def])
-val call_entry = CONJUNCTS (MATCH_MP call_state_rel_mods_to_entry
-  (LIST_CONJ [source_typed, call_state, provider_code]))
+
+Triviality linked_witness_call_entry:
+  call_tx_well_typed linked_witness_call_tx /\
+  call_entry_rel linked_witness_call_tx.target linked_witness_am_call
+    linked_witness_call_tx linked_witness_es_call
+Proof
+  mp_tac (LIST_CONJ [source_typed, call_state, provider_code]) >>
+  simp[call_state_rel_mods_def, call_entry_rel_def, source_typing_ok_mods_def] >>
+  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`ctxt`, `rb`, `rest`] >> fs[] >>
+  qpat_assum `(ctxt,rb)::rest = linked_witness_es_call.contexts`
+    (fn th => simp[NoAsms, GSYM th]) >>
+  qexists_tac `d` >> first_assum ACCEPT_TAC
+QED
+
 val call_hypotheses =
-  [accepted, compiled, linked_witness_deployed_for_call] @ call_entry
+  [accepted, compiled, linked_witness_deployed_for_call] @ CONJUNCTS linked_witness_call_entry
 
 val _ = MATCH_MP (SPEC_ALL vyper_call_correct_deployed_mods)
   (LIST_CONJ (call_hypotheses @ [call_bound, call_within]))

@@ -1,13 +1,13 @@
 (* Shared concrete entry state (PLAN 5.10).
- * Helpers expose field GROUPS: fresh machine, concrete frame environment,
- * source transaction environment, and selected first-function frame.
+ * Helpers expose the fresh machine, concrete frame environment and
+ * source transaction environment.
  * Imported stage owners supply definitions only, never S1-S7 proof facts.
  *)
 Theory e2eEntry
 Ancestors
   e2eDefs vyperLoweringCorrect codegenCorrectness
   venomState unitTransformDefs unitShapeDefs contextPlanLayoutProps
-  contextCodegenRel compileEnv loweringStateRelDefs symbolResolve finite_map words vyperArith
+  compileEnv loweringStateRelDefs symbolResolve finite_map words vyperArith
   immutableSectionRel fnPlanPlaceRevertPostamble
 
 Definition entry_venom_state_def:
@@ -150,26 +150,6 @@ Theorem entry_venom_state_created_in_tx:
       (lookup_account (FST (HD es.contexts)).msgParams.callee es.originalAccounts)
 Proof
   simp[entry_venom_state_def]
-QED
-
-(* Exact initial_state_rel sub-contract. No memory obligation is inferred:
-   both fresh memories are empty and the byte relation is reflexive. *)
-Theorem entry_venom_state_first_frame:
-  !tops prog am tx es fn cp.
-  call_state_rel tops (assemble prog) am tx es /\
-  get_params (HD fn.fn_blocks).bb_instructions = [] ==>
-  initial_state_rel cp prog 0 fn (entry_venom_state prog cp es) es
-Proof
-  rpt strip_tac >>
-  drule call_state_rel_block_number_bound >> strip_tac >>
-  qpat_x_assum `call_state_rel _ _ _ _ _` mp_tac >>
-  simp[call_state_rel_def, frame_fresh_def, frame_tx_rel_def,
-       world_rel_def] >> strip_tac >>
-  drule_all entry_venom_state_evm_environment >> strip_tac >>
-  gvs[initial_state_rel_def, stack_params_rel_def,
-      entry_venom_state_fresh, entry_venom_state_frame_fields,
-      entry_venom_state_created_in_tx,
-      asm_pc_to_offset_zero, context_memory_rel_def]
 QED
 
 (* es's entry state with prog's code and labels: prog's code followed by
