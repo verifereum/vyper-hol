@@ -1,9 +1,9 @@
 Theory o1ContractCfgNormCursors
 Ancestors
-  o1ContractCfgNorm o1PassLift cfgNormSupplySim cfgNormDefs
+  o1ContractCfgNorm o1ContractCfgNormStep o1PassLift cfgNormSupplySim cfgNormSupplyProofs cfgNormDefs
   venomExecSemantics venomExecProofs venomStepProps venomInst venomState
   venomWf venomWfProps unitShapeDefs stateFrame stateEquiv contextCodegenRel
-  list rich_list arithmetic pair option ctxLookupAgreeHelpers
+  list rich_list arithmetic pair option ctxLookupAgreeHelpers cfgNormSupplyCritical relation
 
 (* Static rounds are fixed before execution. A split keeps its source
    terminator and exact deferred result until its JMP exits. *)
@@ -14,12 +14,12 @@ Inductive cfg_norm_cursors:
     active_inst fn inst a /\ supply_prefix_defined fn a /\ ~a.vs_halted ==>
     cfg_norm_cursors C [(s,fn,NONE)] [((inst,a),NONE)])
 [~body:]
-  (!C s fn pred target split repls s1 next_fn rels meta rounds
+  (!C s fn pred target split repls s1 next_fn meta rounds
       inst a next v pending cursors bb.
     cfg_norm_cursors C ((s1,next_fn,meta)::rounds) (((next,v),pending)::cursors) /\
     supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
     active_inst fn inst a /\ supply_prefix_defined fn a /\ ~a.vs_halted /\
-    cfg_norm_round_supply s fn = SOME (next_fn,T,rels,s1) /\
+    fn_cfg_edge fn pred.bb_label target.bb_label /\
     MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
     build_split_block_supply s pred target = (split,repls,s1) /\
     insert_split_supply s fn pred target = (next_fn,s1) /\
@@ -36,12 +36,12 @@ Inductive cfg_norm_cursors:
       ((s,fn,SOME(pred,target,split,repls))::(s1,next_fn,meta)::rounds)
       (((inst,a),NONE)::((next,v),pending)::cursors))
 [~split:]
-  (!C s fn pred target split repls s1 next_fn rels meta rounds
+  (!C s fn pred target split repls s1 next_fn meta rounds
       inst a next v pending cursors u k.
     cfg_norm_cursors C ((s1,next_fn,meta)::rounds) (((next,v),pending)::cursors) /\
     supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
     active_inst fn inst a /\ supply_prefix_defined fn a /\ ~a.vs_halted /\
-    cfg_norm_round_supply s fn = SOME (next_fn,T,rels,s1) /\
+    fn_cfg_edge fn pred.bb_label target.bb_label /\
     MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
     build_split_block_supply s pred target = (split,repls,s1) /\
     insert_split_supply s fn pred target = (next_fn,s1) /\
@@ -125,7 +125,7 @@ QED
 Theorem cfg_norm_cursors_ready_body:
   cfg_norm_cursors C ((s1,next_fn,meta)::rounds) (((next,z),pending)::cursors) /\
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = SOME (next_fn,T,rels,s1) /\
+  fn_cfg_edge fn pred.bb_label target.bb_label /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s1) /\
   insert_split_supply s fn pred target = (next_fn,s1) /\
@@ -153,7 +153,7 @@ QED
 Theorem cfg_norm_cursors_entry_body:
   cfg_norm_cursors C ((s1,next_fn,meta)::rounds) (((next,v),pending)::cursors) /\
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_round_supply s fn = SOME (next_fn,T,rels,s1) /\
+  fn_cfg_edge fn pred.bb_label target.bb_label /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
   build_split_block_supply s pred target = (split,repls,s1) /\
   insert_split_supply s fn pred target = (next_fn,s1) /\
@@ -167,50 +167,38 @@ Proof
   metis_tac[supply_ready_entry]
 QED
 
-Theorem cfg_norm_iter_supply_cursors:
-  !n s fn fn' s' rels.
-  supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
-  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
-  ?rounds meta. rounds <> [] /\ HD rounds = (s,fn,meta) /\
-    LAST rounds = (s',fn',NONE) /\ LENGTH rounds <= SUC n /\
-    !C cs v inst. fn_entry_state fn cs /\ enters_block fn' cs v /\
-      active_inst fn' inst v ==>
+Theorem cfg_norm_split_steps_cursors[local]:
+  !x y. RTC cfg_norm_split_step x y ==>
+    supply_norm_inv (FST x) (SND x) /\ EVERY label_positions_ok (fn_insts (SND x)) ==>
+    LENGTH (SND x).fn_blocks <= LENGTH (SND y).fn_blocks /\
+  ?rounds meta. rounds <> [] /\ HD rounds = (FST x,SND x,meta) /\
+    LAST rounds = (FST y,SND y,NONE) /\ LENGTH rounds = SUC (LENGTH (SND y).fn_blocks - LENGTH (SND x).fn_blocks) /\
+    !C cs v inst. fn_entry_state (SND x) cs /\ enters_block (SND y) cs v /\
+      active_inst (SND y) inst v ==>
       ?cursors first a. cfg_norm_cursors C rounds cursors /\
         LAST cursors = ((inst,v),NONE) /\ HD cursors = ((first,a),NONE) /\
-        enters_block fn cs a
+        enters_block (SND x) cs a
 Proof
-  Induct_on `n` >> rpt gen_tac
-  >- (strip_tac >> gvs[cfg_norm_iter_supply_def] >>
-      qexistsl [`[(s,fn,NONE)]`, `NONE`] >> simp[] >> rpt strip_tac >>
+  ho_match_mp_tac relationTheory.RTC_INDUCT >> conj_tac
+  >- (Cases >> simp[] >> rpt strip_tac >>
+      qexistsl [`[(q,r,NONE)]`, `NONE`] >> simp[] >> rpt strip_tac >>
       qexistsl [`[((inst,v),NONE)]`, `inst`, `v`] >>
       simp[] >> irule cfg_norm_cursors_entry_final >> simp[] >> metis_tac[]) >>
-  strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn`
-  >- gvs[cfg_norm_iter_supply_def] >>
-  rename1 `cfg_norm_round_supply s fn = SOME round` >>
-  namedCases_on `round` ["mid changed round_rels s1"] >>
-  reverse (Cases_on `changed`)
-  >- (drule cfg_norm_round_supply_cases >> simp[] >> strip_tac >>
-      gvs[cfg_norm_iter_supply_def] >>
-      qexistsl [`[(s,fn,NONE)]`, `NONE`] >> simp[] >> rpt strip_tac >>
-      qexistsl [`[((inst,v),NONE)]`, `inst`, `v`] >> simp[] >>
-      irule cfg_norm_cursors_entry_final >> simp[] >> metis_tac[]) >>
-  Cases_on `cfg_norm_iter_supply n s1 mid`
-  >- gvs[cfg_norm_iter_supply_def] >>
-  rename1 `cfg_norm_iter_supply n s1 mid = SOME result` >>
-  namedCases_on `result` ["out rest_rels s2"] >>
-  gvs[cfg_norm_iter_supply_def] >>
-  `supply_norm_inv s1 mid /\ EVERY label_positions_ok (fn_insts mid) /\
-   fn_entry_label mid = fn_entry_label fn` by metis_tac[supply_round_semantics] >>
-  first_x_assum drule_all >>
-  disch_then (qx_choose_then `tail` (qx_choose_then `md` strip_assume_tac)) >>
-  Cases_on `tail` >> gvs[] >>
+  Cases >> Cases >> Cases >> simp[cfg_norm_split_step_def] >> rpt strip_tac >>
+  rename1 `insert_split_supply s fn pred target = (mid,s1)` >>
+  `supply_norm_inv s1 mid` by metis_tac[insert_split_supply_norm_inv] >>
+  `EVERY label_positions_ok (fn_insts mid)` by
+    metis_tac[supply_norm_inv_projections, insert_split_supply_label_positions_ok] >>
+  `fn_entry_label mid = fn_entry_label fn` by
+    (`fn.fn_blocks <> []` by (Cases_on `fn.fn_blocks` >> gvs[]) >>
+     metis_tac[insert_split_supply_entry]) >>
+  drule insert_split_supply_block_count >> strip_tac >>
+  qpat_x_assum `supply_norm_inv s1 mid /\ _ ==> _` mp_tac >> simp[] >>
+  disch_then strip_assume_tac >>
+  Cases_on `rounds` >> gvs[] >>
   rename1 `LAST ((s1,mid,md)::rs) = _` >>
-  drule cfg_norm_round_supply_cases >> simp[] >> strip_tac >>
-  Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
-  rename1 `build_split_block_supply s pred target = (split,repls,rest)` >>
-  `rest = s1` by gvs[insert_split_supply_def] >>
-  qpat_x_assum `rest = s1` SUBST_ALL_TAC >>
+  drule insert_split_supply_labels >> strip_tac >>
+  rename1 `build_split_block_supply s pred target = (split,repls,s1)` >>
   qexistsl [`(s,fn,SOME(pred,target,split,repls))::(s1,mid,md)::rs`,
             `SOME(pred,target,split,repls)`] >>
   simp[] >> rpt gen_tac >> strip_tac >>
@@ -227,6 +215,23 @@ Proof
   qexistsl [`((head,b),NONE)::((first,a),NONE)::ks`, `head`, `b`] >> simp[]
 QED
 
+
+Theorem cfg_norm_iter_supply_cursors:
+  !n s fn fn' s' rels.
+  supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+  ?rounds meta. rounds <> [] /\ HD rounds = (s,fn,meta) /\
+    LAST rounds = (s',fn',NONE) /\ LENGTH rounds = SUC (LENGTH fn'.fn_blocks - LENGTH fn.fn_blocks) /\
+    !C cs v inst. fn_entry_state fn cs /\ enters_block fn' cs v /\
+      active_inst fn' inst v ==>
+      ?cursors first a. cfg_norm_cursors C rounds cursors /\
+        LAST cursors = ((inst,v),NONE) /\ HD cursors = ((first,a),NONE) /\
+        enters_block fn cs a
+Proof
+  rpt strip_tac >> drule_all cfg_norm_iter_supply_steps >> strip_tac >>
+  mp_tac (Q.SPECL [`(s,fn)`, `(s',fn')`] cfg_norm_split_steps_cursors) >> simp[]
+QED
+
 Theorem cfg_norm_function_supply_cursors:
   supply_norm_inv s fn /\ EVERY label_positions_ok (fn_insts fn) /\
   cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
@@ -238,8 +243,13 @@ Theorem cfg_norm_function_supply_cursors:
         LAST cursors = ((inst,v),NONE) /\ HD cursors = ((first,a),NONE) /\
         enters_block fn cs a
 Proof
-  simp[cfg_norm_function_supply_def] >>
-  MATCH_ACCEPT_TAC cfg_norm_iter_supply_cursors
+  simp[cfg_norm_function_supply_def] >> strip_tac >>
+  drule_all cfg_norm_iter_supply_steps >> strip_tac >>
+  drule_all cfg_norm_split_steps_critical_count >> strip_tac >>
+  `CARD (cfg_critical_edges fn) <= 2 * LENGTH fn.fn_blocks` by
+    metis_tac[supply_norm_inv_projections, cfg_critical_edges_bound] >>
+  drule_all cfg_norm_iter_supply_cursors >> strip_tac >>
+  qexistsl_tac [`rounds`, `meta`] >> simp[] >> decide_tac
 QED
 
 Theorem cfg_norm_cursors_replace_tail:
