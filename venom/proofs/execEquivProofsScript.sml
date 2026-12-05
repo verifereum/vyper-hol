@@ -980,14 +980,6 @@ QED
    so make_venom_call_state/make_venom_create_state produce identical EVM states,
    and extract_venom_result produces state_equiv states. *)
 
-Triviality exec_result_case_tail_error[simp]:
-  !xs ok msg.
-    xs <> [] ==>
-    ((case xs of [] => ok | _ :: _ => Error msg) = Error msg)
-Proof
-  Cases >> simp[]
-QED
-
 (* exec_ext_call preserves equiv when states and operands match *)
 Triviality exec_ext_call_equiv:
   !vars inst s1 s2 gas addr value ao as_ ro rs is_static.

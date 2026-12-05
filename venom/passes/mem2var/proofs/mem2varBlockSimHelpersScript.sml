@@ -2369,12 +2369,6 @@ Proof
 QED
 
 
-Triviality eval_operand_idx[simp]:
-  eval_operand op (s with vs_inst_idx := n) = eval_operand op s
-Proof simp[instIdxIndepTheory.eval_op_inst_idx]
-QED
-
-
 (* Element of TAKE sz (DROP off mem ++ REPLICATE sz 0w) = mem_byte *)
 Triviality el_take_drop_replicate:
   !x off sz (mem : word8 list).
