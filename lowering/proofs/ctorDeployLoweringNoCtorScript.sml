@@ -555,7 +555,7 @@ Proof
   simp[AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem no_ctor_early_fold_empty_relabels[local]:
+Theorem no_ctor_early_fold:
   raw = mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 0 ALLOCA [Lit n] ["%0"];
@@ -1805,7 +1805,7 @@ Proof
        (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      qpat_assum `Abbrev (fixed = _)`
        (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     irule no_ctor_early_fold_empty_relabels >> qexistsl_tac [`m`, `n`] >>
+     irule no_ctor_early_fold >> qexistsl_tac [`m`, `n`] >>
      goal_assum (drule_at Any) >>
      simp[IgnAsm `raw = _`, IgnAsm `fixed = _`,
           IgnAsm `Abbrev (raw = _)`, IgnAsm `Abbrev (fixed = _)`] >>

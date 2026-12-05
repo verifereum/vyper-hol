@@ -336,15 +336,6 @@ Proof
   impl_tac >- gvs[] >> gvs[]
 QED
 
-(* bind_outputs preserves vs_prev_bb *)
-Triviality foldl_update_var_prev_bb:
-  !kvs s.
-    (FOLDL (\s' (k,v). update_var k v s') s kvs).vs_prev_bb =
-    s.vs_prev_bb
-Proof
-  Induct >> simp[] >> Cases >> simp[update_var_def]
-QED
-
 (* step_inst_base returns Error for INVOKE *)
 Theorem step_inst_base_OK_not_INVOKE:
   step_inst_base inst s = OK s' ==> inst.inst_opcode <> INVOKE

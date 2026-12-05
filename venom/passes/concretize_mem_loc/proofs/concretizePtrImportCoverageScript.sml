@@ -1,6 +1,7 @@
 Theory concretizePtrImportCoverage
 Ancestors
   concretizePtrImportOrigins concretizeAnalysisMetadataSchedule
+  concretizePtrMetadataTransport
   concretizePtrOrdering concretizeAnalysisLivenessTransfer
   concretizeMemLocDefs venomFnScheduleRunner venomInst fcgDefs fcgBridge mem2varProofs list pair
 
