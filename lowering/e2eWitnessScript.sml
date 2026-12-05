@@ -537,7 +537,6 @@ Triviality p23_delegated_call_return:
   (^post).rollback.toDelete = []
 Proof
   mp_tac observed_run >>
-  PURE_REWRITE_TAC [GSYM (normalize_entry ``run_call ^entry``)] >>
   Cases_on `run_call ^entry` >> simp[] >>
   PairCases_on `x` >> simp[] >> strip_tac >> gvs[] >>
   Cases_on `(^post).contexts` >> fs[] >>
