@@ -11,15 +11,21 @@ Theorem cfg_norm_round_supply_label_flow_invariants:
   wf_function fn' /\ ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s' /\
   label_flow_ok (ctx with ctx_functions := [fn'])
 Proof
-  strip_tac >> drule cfg_norm_round_supply_cases >> strip_tac
-  >- gvs[] >>
-  `wf_function fn'` by metis_tac[insert_split_supply_wf_function] >>
-  `ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s'` by
-    metis_tac[insert_split_supply_ir_covered] >>
-  simp[] >>
-  drule insert_split_supply_labels >> strip_tac >>
-  `MEM fn (ctx with ctx_functions := [fn]).ctx_functions` by simp[] >>
-  drule_all cfg_split_label_flow_ok >> simp[]
+  strip_tac >>
+  `RTC cfg_norm_split_step (s,fn) (s',fn')` by metis_tac[cfg_norm_round_supply_cases] >>
+  mp_tac (Q.INST [`P` |-> `\s f. wf_function f /\ ir_supply_covers_fn s f /\
+    ir_supply_inst_ok s /\ label_flow_ok (ctx with ctx_functions := [f])`]
+    cfg_norm_split_steps_invariant) >>
+  BETA_TAC >> impl_tac
+  >- (rpt gen_tac >> strip_tac >>
+      rename1 `insert_split_supply initial f pred target = (g,t)` >>
+      `wf_function g` by metis_tac[insert_split_supply_wf_function] >>
+      drule_all insert_split_supply_ir_covered >> strip_tac >> simp[] >>
+      drule insert_split_supply_labels >> strip_tac >>
+      `label_flow_ok ((ctx with ctx_functions := [f]) with ctx_functions := [g])` by
+        (irule cfg_split_label_flow_ok >> simp[] >> metis_tac[]) >>
+      fs[]) >>
+  disch_then (qspecl_then [`s`,`fn`,`s'`,`fn'`] mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_iter_supply_label_flow_invariants:

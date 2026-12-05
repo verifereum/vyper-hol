@@ -108,16 +108,31 @@ Theorem cfg_round_codecopy_back[local]:
     execution_frame u = execution_frame v /\
     (in_static_abort_prefix f u ==> in_static_abort_prefix g v)
 Proof
-  strip_tac >> drule cfg_norm_round_supply_cases >> strip_tac
-  >- (qexists_tac `v` >> gvs[]) >>
-  rename1 `insert_split_supply s f pred target = (g,t)` >>
-  Cases_on `build_split_block_supply s pred target` >>
-  rename1 `build_split_block_supply s pred target = (split,split_tail)` >>
-  PairCases_on `split_tail` >>
-  rename1 `build_split_block_supply s pred target = (split,repls,rest)` >>
-  `rest = t` by gvs[insert_split_supply_def] >> gvs[] >>
-  fs[supply_norm_inv_def] >>
-  drule_all cfg_split_codecopy_back >> simp[]
+  mp_tac (Q.INST [`R` |-> `\f g. fn_entry_label g = fn_entry_label f /\
+    (fn_entry_state f s0 ==> !j x v. frame_reach C g s0 j v /\ j.inst_opcode = CODECOPY /\
+      MEM (Var x) j.inst_operands /\ code_end_var g x ==>
+      ?u. frame_reach C f s0 j u /\ code_end_var f x /\
+        eval_operand (Var x) u = eval_operand (Var x) v /\
+        execution_frame u = execution_frame v /\
+        (in_static_abort_prefix f u ==> in_static_abort_prefix g v))`]
+    supply_round_relation) >>
+  BETA_TAC >> impl_tac
+  >- (rpt conj_tac
+      >- (simp[] >> rpt strip_tac >> qexists_tac `v` >> simp[])
+      >- (rpt gen_tac >> strip_tac >> conj_tac >- metis_tac[] >>
+          rpt strip_tac >> rename1 `fn_entry_label g = fn_entry_label f` >>
+          rename1 `fn_entry_label h = fn_entry_label g` >>
+          `fn_entry_state g s0` by gvs[fn_entry_state_def] >>
+          metis_tac[]) >>
+      rpt gen_tac >> strip_tac >>
+      rename1 `insert_split_supply initial f pred target = (g,t)` >>
+      `f.fn_blocks <> []` by (Cases_on `f.fn_blocks` >> gvs[]) >>
+      `fn_entry_label g = fn_entry_label f` by metis_tac[insert_split_supply_entry] >>
+      conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
+      drule supply_norm_inv_projections >> strip_tac >>
+      irule cfg_split_codecopy_back >> metis_tac[]) >>
+  disch_then (qspecl_then [`s`,`f`,`t`,`g`,`changed`,`rels`] mp_tac) >>
+  metis_tac[]
 QED
 
 Theorem cfg_iter_codecopy_back[local]:
