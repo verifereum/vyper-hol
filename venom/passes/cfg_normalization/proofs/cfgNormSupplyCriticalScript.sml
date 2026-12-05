@@ -302,7 +302,7 @@ Proof
   qpat_assum `supply_norm_inv s f`
     (strip_assume_tac o MATCH_MP supply_norm_inv_projections) >>
   `cfg_critical_edges mid = cfg_critical_edges f DELETE (source.bb_label,h.bb_label)` by
-    metis_tac[insert_split_supply_critical_edges] >>
+    (drule_all insert_split_supply_critical_edges >> simp[]) >>
   `!bb p. MEM bb bbs /\ 1 < num_preds snapshot bb.bb_label /\
     FIND (\src. num_succs src > 1) (block_preds snapshot bb.bb_label) = SOME p ==>
     (p.bb_label,bb.bb_label) IN cfg_critical_edges mid` by
