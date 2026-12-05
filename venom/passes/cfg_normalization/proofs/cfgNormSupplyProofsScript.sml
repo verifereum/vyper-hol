@@ -1,7 +1,7 @@
 Theory cfgNormSupplyProofs
 Ancestors list[qualified,ignore_grammar] option[qualified,ignore_grammar]
   venomFnScheduleRunnerProps[qualified,ignore_grammar]
-  cfgNormDefs irSupply cfgTransform cfgTransformProps fcgDefs
+  cfgNormDefs cfgNormSupplyScan irSupply cfgTransform cfgTransformProps fcgDefs
 
 Definition cfg_supply_extends_def:
   cfg_supply_extends s s' <=>
@@ -291,59 +291,6 @@ Proof
   PairCases_on `r` >>
   simp[insert_split_supply_def,venomInstTheory.fn_labels_def] >>
   strip_tac >> gvs[]
-QED
-
-Theorem find_and_split_supply_success_cases[local]:
-  !bbs fn s fn' changed s' rels.
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
-    (fn' = fn /\ ~changed /\ rels = [] /\ s' = s) \/
-    (?pred target.
-       changed /\ MEM pred fn.fn_blocks /\ MEM target bbs /\
-       insert_split_supply s fn pred target = (fn',s') /\
-       EVERY (\p. MEM (SND p) (fn_labels fn')) rels)
-Proof
-  Induct_on `bbs`
-  >- simp[find_and_split_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (simp[find_and_split_supply_def] >> disch_tac >>
-      first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
-      metis_tac[]) >>
-  Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (simp[find_and_split_supply_def] >> disch_tac >>
-      first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
-      metis_tac[]) >>
-  Cases_on `bb_ends_in_djmp x /\
-            1 < LENGTH (FILTER bb_ends_in_djmp (block_preds fn h.bb_label))`
-  >- simp[find_and_split_supply_def] >>
-  `MEM x fn.fn_blocks` by
-    (drule FIND_SOME_MEM >> simp[block_preds_def,listTheory.MEM_FILTER]) >>
-  Cases_on `insert_split_supply s fn x h` >>
-  Cases_on `bb_ends_in_djmp x` >>
-  strip_tac >> gvs[find_and_split_supply_def] >>
-  qexistsl [`x`,`h`] >> simp[] >>
-  drule_then ACCEPT_TAC insert_split_supply_last_label
-QED
-
-Theorem find_and_split_supply_contract:
-  !bbs fn s fn' changed s' rels.
-    ir_supply_inst_ok s /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
-    cfg_fn_supply_contract s fn' s'
-Proof
-  rpt strip_tac >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- gvs[cfg_fn_supply_contract_def,cfg_supply_extends_refl] >>
-  metis_tac[insert_split_supply_contract]
-QED
-
-Theorem cfg_norm_round_supply_contract:
-  ir_supply_inst_ok s /\
-  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
-  cfg_fn_supply_contract s fn' s'
-Proof
-  simp[cfg_norm_round_supply_def] >>
-  metis_tac[find_and_split_supply_contract]
 QED
 
 
@@ -959,19 +906,25 @@ QED
 
 
 Theorem find_and_split_supply_covered:
-  !bbs fn s fn' changed s' rels.
+  !bbs snapshot fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
-    EVERY (cfg_supply_covers_block s) bbs /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     cfg_supply_covers_fn s' fn'
 Proof
-  rpt strip_tac >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- gvs[] >>
-  `EVERY (cfg_supply_covers_block s) fn.fn_blocks` by
-    metis_tac[cfg_supply_covers_fn_blocks] >>
-  metis_tac[insert_split_supply_covered,listTheory.EVERY_MEM]
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _.
+      ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn ==> cfg_supply_covers_fn t g`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      `ir_supply_inst_ok t` by
+        metis_tac[insert_split_supply_contract, cfg_fn_supply_contract_def,
+                  cfg_supply_extends_def] >>
+      `cfg_supply_covers_fn t mid` by
+        metis_tac[insert_split_supply_covered, cfg_supply_covers_fn_blocks,
+                  listTheory.EVERY_MEM] >>
+      fs[]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_covered:
@@ -980,8 +933,7 @@ Theorem cfg_norm_round_supply_covered:
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_supply_covers_fn s' fn'
 Proof
-  simp[cfg_norm_round_supply_def] >> rpt strip_tac >>
-  metis_tac[find_and_split_supply_covered,cfg_supply_covers_fn_blocks]
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_covered]
 QED
 
 
@@ -1311,6 +1263,22 @@ Proof
   gvs[listTheory.ALL_DISTINCT_APPEND]
 QED
 
+Theorem insert_split_supply_label_invariants[local]:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  insert_split_supply s fn pred target = (mid,t) ==>
+  ir_supply_inst_ok t /\ cfg_supply_covers_fn t mid /\
+  ALL_DISTINCT (fn_labels mid)
+Proof
+  strip_tac >>
+  drule_all insert_split_supply_contract >> strip_tac >>
+  conj_tac >- fs[cfg_fn_supply_contract_def, cfg_supply_extends_def] >>
+  conj_tac >- metis_tac[insert_split_supply_covered, cfg_supply_covers_fn_blocks,
+                        listTheory.EVERY_MEM] >>
+  metis_tac[insert_split_supply_labels_distinct]
+QED
+
 Theorem insert_split_supply_distinct:
   ir_supply_inst_ok s /\
   cfg_supply_covers_fn s fn /\
@@ -1334,21 +1302,23 @@ QED
 
 
 Theorem find_and_split_supply_distinct:
-  !bbs fn s fn' changed s' rels.
+  !bbs snapshot fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
-    EVERY (cfg_supply_covers_block s) bbs /\
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
     ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     ALL_DISTINCT (fn_labels fn') /\ ALL_DISTINCT (fn_ir_inst_ids fn')
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- gvs[] >>
-  `MEM target fn.fn_blocks` by gvs[listTheory.EVERY_MEM] >>
-  drule_all insert_split_supply_distinct >> simp[]
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _. ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+      ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_ir_inst_ids fn) ==>
+      ALL_DISTINCT (fn_labels g) /\ ALL_DISTINCT (fn_ir_inst_ids g)`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      drule_all insert_split_supply_label_invariants >> strip_tac >>
+      drule_all insert_split_supply_distinct >> strip_tac >> fs[]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Definition cfg_supply_covers_unit_def:
@@ -1397,28 +1367,24 @@ Theorem cfg_norm_round_supply_distinct:
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   ALL_DISTINCT (fn_labels fn') /\ ALL_DISTINCT (fn_ir_inst_ids fn')
 Proof
-  simp[cfg_norm_round_supply_def] >> strip_tac >>
-  `EVERY (cfg_supply_covers_block s) fn.fn_blocks` by
-    metis_tac[cfg_supply_covers_fn_blocks] >>
-  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
-    simp[listTheory.EVERY_MEM] >>
-  drule_all find_and_split_supply_distinct >> simp[]
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_distinct]
 QED
 
 
 Theorem find_and_split_supply_labels_distinct:
-  !bbs fn s fn' changed s' rels.
+  !bbs snapshot fn s fn' changed s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     ALL_DISTINCT (fn_labels fn')
 Proof
-  rpt strip_tac >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- gvs[] >>
-  `MEM target fn.fn_blocks` by gvs[listTheory.EVERY_MEM] >>
-  drule_all insert_split_supply_labels_distinct >> simp[]
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _. ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+      ALL_DISTINCT (fn_labels fn) ==> ALL_DISTINCT (fn_labels g)`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      drule_all insert_split_supply_label_invariants >> simp[]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_labels_distinct:
@@ -1427,31 +1393,44 @@ Theorem cfg_norm_round_supply_labels_distinct:
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   ALL_DISTINCT (fn_labels fn')
 Proof
-  simp[cfg_norm_round_supply_def] >> rpt strip_tac >>
-  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
-    simp[listTheory.EVERY_MEM] >>
-  metis_tac[find_and_split_supply_labels_distinct]
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_labels_distinct]
 QED
 
 Theorem find_and_split_supply_inst_ids_delta:
-  !bbs fn s fn' changed s' rels.
+  !bbs snapshot fn s fn' changed s' rels.
     ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    EVERY (cfg_supply_covers_block s) bbs /\
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     ?new_ids.
       fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
       ALL_DISTINCT new_ids /\
       EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
 Proof
-  rpt strip_tac >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- (gvs[] >> qexists `[]` >> simp[]) >>
-  `MEM target fn.fn_blocks` by gvs[listTheory.EVERY_MEM] >>
-  drule_all insert_split_supply_inst_ids >> strip_tac >>
-  qexists `block_ir_inst_ids split_bb` >> simp[] >>
-  metis_tac[build_split_block_supply_ids_fresh]
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _. ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+      ALL_DISTINCT (fn_labels fn) ==>
+      ?ids. fn_ir_inst_ids g = fn_ir_inst_ids fn ++ ids /\
+        ALL_DISTINCT ids /\ EVERY (\id. ~MEM id s.irs_used_inst_ids) ids`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac >- (rpt strip_tac >> qexists_tac `[]` >> simp[]) >>
+      rpt gen_tac >> strip_tac >> simp[] >> strip_tac >>
+      drule_all insert_split_supply_label_invariants >> strip_tac >>
+      drule_all insert_split_supply_inst_ids >> strip_tac >>
+      `?ids. fn_ir_inst_ids out = fn_ir_inst_ids mid ++ ids /\
+        ALL_DISTINCT ids /\ EVERY (\id. ~MEM id t.irs_used_inst_ids) ids` by fs[] >>
+      pop_assum strip_assume_tac >>
+      `ALL_DISTINCT (block_ir_inst_ids split_bb) /\
+       EVERY (\id. ~MEM id s.irs_used_inst_ids) (block_ir_inst_ids split_bb)` by
+        metis_tac[build_split_block_supply_ids_fresh] >>
+      `EVERY (\id. MEM id t.irs_used_inst_ids) (block_ir_inst_ids split_bb)` by
+        fs[cfg_supply_covers_fn_def, listTheory.EVERY_APPEND] >>
+      drule_all insert_split_supply_contract >> strip_tac >>
+      `cfg_supply_extends s t` by fs[cfg_fn_supply_contract_def] >>
+      drule_then strip_assume_tac cfg_supply_extends_members >>
+      qexists_tac `block_ir_inst_ids split_bb ++ ids` >>
+      fs[listTheory.APPEND_ASSOC,listTheory.ALL_DISTINCT_APPEND,listTheory.EVERY_MEM] >>
+      metis_tac[]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_inst_ids_delta:
@@ -1463,12 +1442,7 @@ Theorem cfg_norm_round_supply_inst_ids_delta:
     ALL_DISTINCT new_ids /\
     EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
 Proof
-  simp[cfg_norm_round_supply_def] >> rpt strip_tac >>
-  `EVERY (cfg_supply_covers_block s) fn.fn_blocks` by
-    metis_tac[cfg_supply_covers_fn_blocks] >>
-  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
-    simp[listTheory.EVERY_MEM] >>
-  metis_tac[find_and_split_supply_inst_ids_delta]
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_inst_ids_delta]
 QED
 
 
@@ -1670,22 +1644,27 @@ QED
 
 
 Theorem find_and_split_supply_declared_preserved:
-  !bbs fn s fn' changed s' rels.
+  !bbs snapshot fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
-    EVERY (cfg_supply_covers_block s) bbs /\
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn' id) /\
     (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
     (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- gvs[] >>
-  `MEM target fn.fn_blocks` by gvs[listTheory.EVERY_MEM] >>
-  drule_all insert_split_supply_declared_preserved >> simp[]
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _. ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+      ALL_DISTINCT (fn_labels fn) ==>
+      (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared g id) /\
+      (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared g v) /\
+      (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared g l)`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      drule_all insert_split_supply_label_invariants >> strip_tac >>
+      drule_all insert_split_supply_declared_preserved >> strip_tac >>
+      metis_tac[]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_declared_preserved:
@@ -1697,12 +1676,43 @@ Theorem cfg_norm_round_supply_declared_preserved:
   (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
   (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
 Proof
-  simp[cfg_norm_round_supply_def] >> strip_tac >>
-  `EVERY (cfg_supply_covers_block s) fn.fn_blocks` by
-    metis_tac[cfg_supply_covers_fn_blocks] >>
-  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
-    simp[listTheory.EVERY_MEM] >>
-  drule_all find_and_split_supply_declared_preserved >> simp[]
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_declared_preserved]
+QED
+
+Theorem find_and_split_supply_contract:
+  !bbs snapshot fn s fn' changed s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+    ALL_DISTINCT (fn_labels fn) /\
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
+    cfg_fn_supply_contract s fn' s'
+Proof
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`P` |-> `\u f v g _ _.
+      ir_supply_inst_ok u /\ cfg_supply_covers_fn u f /\
+      ALL_DISTINCT (fn_labels f) /\ cfg_fn_supply_contract s f u ==>
+      cfg_fn_supply_contract s g v`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      rename1 `insert_split_supply initial f pred target = (mid,t)` >>
+      drule_all insert_split_supply_label_invariants >> strip_tac >>
+      drule_all insert_split_supply_declared_preserved >> strip_tac >>
+      drule_all insert_split_supply_contract >> strip_tac >>
+      `cfg_fn_supply_contract s mid t` suffices_by fs[] >>
+      fs[cfg_fn_supply_contract_def] >>
+      rpt conj_tac >- metis_tac[cfg_supply_extends_trans] >>
+      rpt strip_tac >> metis_tac[]) >>
+  disch_then (drule_then mp_tac) >>
+  simp[cfg_fn_supply_contract_def, cfg_supply_extends_refl]
+QED
+
+Theorem cfg_norm_round_supply_contract:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  cfg_fn_supply_contract s fn' s'
+Proof
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_contract]
 QED
 
 (* ===== Structural preservation for the configured CFG adapter ===== *)
@@ -1723,17 +1733,25 @@ Proof
 QED
 
 Theorem find_and_split_supply_metadata:
-  !bbs fn s fn' changed s' rels.
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+  !bbs snapshot fn s fn' changed s' rels.
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     fn_identity_metadata_eq fn' fn /\
     fn_static_input_eq fn' fn /\
     fn_static_layout_eq fn' fn /\
     fn_fmp_convention_eq fn' fn
 Proof
-  rpt gen_tac >> disch_tac >>
-  drule_then strip_assume_tac find_and_split_supply_success_cases
-  >- gvs[venomInstTheory.fn_metadata_eq_refl] >>
-  drule_then ACCEPT_TAC insert_split_supply_metadata
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _. fn_identity_metadata_eq g fn /\
+      fn_static_input_eq g fn /\ fn_static_layout_eq g fn /\
+      fn_fmp_convention_eq g fn`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[venomInstTheory.fn_metadata_eq_refl] >> rpt strip_tac >>
+      drule_then strip_assume_tac insert_split_supply_metadata >>
+      gvs[venomInstTheory.fn_identity_metadata_eq_def,
+          venomInstTheory.fn_static_input_eq_def,
+          venomInstTheory.fn_static_layout_eq_def,
+          venomInstTheory.fn_fmp_convention_eq_def]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_metadata:
@@ -2047,31 +2065,37 @@ Proof
 QED
 
 Theorem find_and_split_supply_invoke_labels_subset:
-  !bbs fn s fn' changed s' rels.
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+  !bbs snapshot fn s fn' changed s' rels.
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
           (MAP FST (fcg_scan_function fn'))
 Proof
-  rpt strip_tac >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- gvs[listTheory.EVERY_MEM] >>
-  `MEM target fn.fn_blocks` by fs[listTheory.EVERY_MEM] >>
-  drule_all insert_split_supply_invoke_labels_subset >> simp[]
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _. EVERY (\l. MEM l (MAP FST (fcg_scan_function fn)))
+      (MAP FST (fcg_scan_function g))`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+      drule_all insert_split_supply_invoke_labels_subset >>
+      simp[listTheory.EVERY_MEM]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem find_and_split_supply_invoke_labels:
-  !bbs fn s fn' changed s' rels.
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
+  !bbs snapshot fn s fn' changed s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
 Proof
-  rpt strip_tac >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- gvs[] >>
-  `MEM target fn.fn_blocks` by fs[listTheory.EVERY_MEM] >>
-  drule_all insert_split_supply_invoke_labels >> simp[]
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _. ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+      ALL_DISTINCT (fn_labels fn) ==>
+      MAP FST (fcg_scan_function g) = MAP FST (fcg_scan_function fn)`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      drule_all insert_split_supply_label_invariants >> strip_tac >>
+      drule_all insert_split_supply_invoke_labels >> fs[]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_invoke_labels_subset:
@@ -2079,19 +2103,16 @@ Theorem cfg_norm_round_supply_invoke_labels_subset:
   EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
         (MAP FST (fcg_scan_function fn'))
 Proof
-  simp[cfg_norm_round_supply_def] >> strip_tac >>
-  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by simp[listTheory.EVERY_MEM] >>
-  drule_all find_and_split_supply_invoke_labels_subset >> simp[]
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_invoke_labels_subset]
 QED
 
 Theorem cfg_norm_round_supply_invoke_labels:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
 Proof
-  simp[cfg_norm_round_supply_def] >> strip_tac >>
-  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by simp[listTheory.EVERY_MEM] >>
-  drule_all find_and_split_supply_invoke_labels >> simp[]
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_invoke_labels]
 QED
 
 Theorem cfg_norm_iter_supply_invoke_labels_subset:
@@ -2263,27 +2284,25 @@ Proof
 QED
 
 Theorem find_and_split_supply_no_raw[local]:
-  !bbs fn s fn' changed s' rels.
+  !bbs snapshot fn s fn' changed s' rels.
     cfg_blocks_no_raw fn.fn_blocks /\
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
     cfg_blocks_no_raw fn'.fn_blocks
 Proof
-  rpt strip_tac >>
-  drule_then strip_assume_tac find_and_split_supply_success_cases
-  >- gvs[] >>
-  `!bb. MEM bb fn.fn_blocks ==>
-        EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) bb.bb_instructions` by
-    (qpat_x_assum `cfg_blocks_no_raw _` mp_tac >>
-     simp[cfg_blocks_no_raw_def,listTheory.EVERY_MEM]) >>
-  `MEM target fn.fn_blocks` by
-    (qpat_x_assum `EVERY _ bbs` mp_tac >>
-     simp[listTheory.EVERY_MEM] >> disch_then irule >> simp[]) >>
-  `EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) pred.bb_instructions` by
-    (first_x_assum irule >> simp[]) >>
-  `EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) target.bb_instructions` by
-    (first_x_assum irule >> simp[]) >>
-  drule_all insert_split_supply_no_raw >> simp[]
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ _. cfg_blocks_no_raw fn.fn_blocks ==> cfg_blocks_no_raw g.fn_blocks`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      qpat_assum `cfg_blocks_no_raw fn.fn_blocks`
+        (assume_tac o ONCE_REWRITE_RULE [listTheory.EVERY_MEM] o
+         REWRITE_RULE [cfg_blocks_no_raw_def]) >>
+      first_x_assum (fn th =>
+        assume_tac (MATCH_MP (Q.SPEC `pred` th)
+          (ASSUME ``MEM pred fn.fn_blocks``)) >>
+        assume_tac (MATCH_MP (Q.SPEC `target` th)
+          (ASSUME ``MEM target fn.fn_blocks``))) >>
+      fs[] >> drule_all insert_split_supply_no_raw >> simp[]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_no_raw[local]:
@@ -2291,10 +2310,7 @@ Theorem cfg_norm_round_supply_no_raw[local]:
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_blocks_no_raw fn'.fn_blocks
 Proof
-  simp[cfg_norm_round_supply_def] >> rpt strip_tac >>
-  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
-    simp[listTheory.EVERY_MEM] >>
-  drule_all find_and_split_supply_no_raw >> simp[]
+  simp[cfg_norm_round_supply_def] >> metis_tac[find_and_split_supply_no_raw]
 QED
 
 Theorem cfg_norm_iter_supply_no_raw[local]:
@@ -2330,15 +2346,32 @@ Proof
   rpt strip_tac >> drule_all cfg_norm_iter_supply_no_raw >> simp[]
 QED
 
+Theorem find_and_split_supply_relabel_targets[local]:
+  !bbs snapshot fn s out changed rels t.
+    find_and_split_supply snapshot fn s bbs = SOME (out,changed,rels,t) ==>
+    EVERY (\p. MEM (SND p) (fn_labels out)) rels /\
+    (!l. MEM l (fn_labels fn) ==> MEM l (fn_labels out))
+Proof
+  mp_tac (Q.INST [`P` |-> `\s fn t g _ rels. EVERY (\p. MEM (SND p) (fn_labels g)) rels /\
+      (!l. MEM l (fn_labels fn) ==> MEM l (fn_labels g))`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      drule_then assume_tac insert_split_supply_last_label >>
+      `MEM (LAST mid.fn_blocks).bb_label (fn_labels out)` by metis_tac[] >>
+      drule_then strip_assume_tac insert_split_supply_labels >>
+      fs[] >> metis_tac[]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
+QED
+
 Theorem cfg_norm_round_supply_relabel_targets_covered[local]:
   cfg_supply_covers_fn s' fn' /\
   cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   EVERY (\p. MEM (SND p) s'.irs_used_labels) rels
 Proof
-  strip_tac >> fs[cfg_norm_round_supply_def] >>
-  drule find_and_split_supply_success_cases >> strip_tac
-  >- gvs[] >>
-  gvs[cfg_supply_covers_fn_def,listTheory.EVERY_MEM] >>
+  simp[cfg_norm_round_supply_def] >> strip_tac >>
+  drule_then strip_assume_tac find_and_split_supply_relabel_targets >>
+  fs[cfg_supply_covers_fn_def, listTheory.EVERY_MEM] >>
   metis_tac[MEM_fn_labels_fn_ir_labels]
 QED
 
