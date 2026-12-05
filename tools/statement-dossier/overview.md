@@ -117,10 +117,10 @@ plain-language note on each. In groups:
   theorem's user runs on their contract, by evaluation in HOL.
 - **The EVM starts where the source starts.** A fresh frame (for deployment,
   a fresh creation frame) whose caller, callee, value, calldata and block
-  fields match the source transaction, after the value transfer, and an
-  EVM state with in-range balances and buffers. For a call, the frame runs
-  the code held at an address `p`, the target itself or another account,
-  and the target's account has code.
+  fields match the source transaction, after any value transfer on entry,
+  and an EVM state with in-range balances and buffers. For a call, the frame
+  runs the code held at an address `p`, the target itself or another
+  account, and the target's account has code.
 - **Bounded call trace.** Fewer than 2⁶⁴ external calls are observed.
 - **A fixed set of storage regions, `H`.** Vyper places `HashMap` entries at
   keccak-derived slots. Rather than assume keccak never collides, the
@@ -179,12 +179,13 @@ when the hypotheses below hold, the EVM run of the call frame finishes,
 and either the frame is starved, or
 ([`calldata_result_rel_mods`](#def-e2eModsDefs-calldata_result_rel_mods)):
 
-- if the calldata selects no function (calldata is dispatched over the
+- if the calldata is dispatched to no function (dispatch runs over the
   main module's external functions and the exported ones;
   [`calldata_dispatch_mods`](#def-e2eModsDefs-calldata_dispatch_mods)
   returns nothing), the frame reverts with empty return data;
-- otherwise the result matches the source semantics' run of the selected
-  function ([`call_result_rel_at_mods`](#def-e2eModsDefs-call_result_rel_at_mods)):
+- otherwise the result matches the source semantics' run of the function it
+  is dispatched to
+  ([`call_result_rel_at_mods`](#def-e2eModsDefs-call_result_rel_at_mods)):
   - a normal return gives the ABI encoding of the returned value as return
     data (for a `@raw_return` function, the returned bytes themselves),
     with the same balances, storage, transient storage, logs and
@@ -230,8 +231,8 @@ call, whose other hypotheses still have to hold.
   next transaction's world; for a failed root frame, the starting world.
 - The nested case needs the caller's saved snapshot (the state the EVM
   restores if the frame fails) to hold the accounts and transient storage
-  of the world the call started from, before its value transfer. Every
-  real call satisfies this; at a root frame the condition is vacuous.
+  of the world the call started from, before any value transfer on entry.
+  Every real call satisfies this; at a root frame the condition is vacuous.
 - A nested frame that fails restores that snapshot, so the contract is
   back in its starting world, still deployed. The frame's result does not
   say whether a nested frame succeeded, and the definition does not need
@@ -254,10 +255,10 @@ that, under conditions, starvation by running out of gas is avoidable:
 there is an amount of gas `g` such that, with `g` or more added to the
 frame, it does not run out of gas.
 
-- For a call whose calldata selects no function, this needs no condition
-  on the larger-gas run.
+- For a call whose calldata is dispatched to no function, this needs no
+  condition on the larger-gas run.
   Otherwise it holds when, given the calls' outcomes in the larger-gas
-  run, the source run of the selected function stays inside the storage
+  run, the source run of that function stays inside the storage
   regions `H` (below) for every gas filling, the larger-gas run's call
   trace is bounded, and, for every gas filling, that source run does not
   stop with one of the errors listed in
@@ -293,7 +294,8 @@ frame, it does not run out of gas.
 - **Deployment by another contract.** Creation frames started by another
   contract's `CREATE` are outside the deployment theorems'. Calls from
   other contracts to the deployed contract are covered, and so are frames
-  running its code for another account when the call entry premises hold.
+  running its code for another account when the call theorems' hypotheses
+  hold.
 
 ## Checking it yourself
 
