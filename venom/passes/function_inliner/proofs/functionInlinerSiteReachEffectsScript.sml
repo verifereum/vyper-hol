@@ -369,8 +369,8 @@ Proof
   `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> INVOKE /\
    ~is_terminator a.ia_inst.inst_opcode` by fs[MEM, is_terminator_def] >>
   drule_all inl_reach_ordinary_control >> strip_tac >> qexists_tac `ni` >>
-  `~is_terminator s.rc_inst.inst_opcode /\ s.rc_inst.inst_opcode <> ALLOCA /\
-   s.rc_inst.inst_opcode <> DALLOCA /\ s.rc_inst.inst_opcode <> ADD /\
+  `s.rc_inst.inst_opcode <> ALLOCA /\ s.rc_inst.inst_opcode <> DALLOCA /\
+   s.rc_inst.inst_opcode <> ADD /\
    s.rc_inst.inst_opcode <> SUB` by fs[MEM, is_terminator_def] >>
   `inliner_allocation_fits vs C s.rc_inst s.rc_state` by
     simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>

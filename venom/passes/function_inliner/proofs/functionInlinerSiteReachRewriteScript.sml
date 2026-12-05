@@ -495,7 +495,10 @@ Theorem rewrite_param_operands[local]:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `inliner_site_fresh C ist /\ EVERY wf_function C.ctx_functions /\ vs.vs_vars = FEMPTY` by
-    fs[inliner_guarded_site_inv_def, inliner_shape_ok_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
+    (conj_tac >- fs[inliner_guarded_site_inv_def] >>
+     conj_tac >- metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions,
+                            inliner_guarded_shape_ptr] >>
+     fs[o1_run_state_ok_def, o1_initial_state_ok_def]) >>
   `INJ w.rw_frame.if_var UNIV UNIV /\
    (!g u v. MEM g w.rw_coframes /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> w.rw_frame.if_var v)` by
     (fs[inl_reach_aligned_def] >> drule_all inl_fit_distinct_local_names >> simp[]) >>

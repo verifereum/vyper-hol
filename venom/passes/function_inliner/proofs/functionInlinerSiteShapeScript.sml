@@ -129,8 +129,7 @@ Proof
   strip_tac >> drule inline_one_site_cases >>
   disch_then (REPEAT_TCL CHOOSE_THEN (assume_tac o CONJUNCT1)) >>
   drule find_invoke_site_indices >> simp[] >> strip_tac >>
-  irule inline_one_site_retains_spliced_nonphi >> simp[] >>
-  qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
+  drule inline_one_site_retains_spliced_nonphi >> disch_then drule >>
   simp[inline_call_site_retains_noninvoke]
 QED
 
@@ -4910,7 +4909,8 @@ Proof
     `<|bb_label := r; bb_instructions := DROP (SUC i) bb.bb_instructions|>`] >>
   conj_tac
   >- (`wf_function caller /\ wf_function callee` by
-        (fs[inliner_shape_ok_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
+        (drule_then strip_assume_tac inliner_shape_context_functions >>
+         fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
       drule_all inline_cfg_find_site_fresh >> simp[LET_THM, GSYM markerTheory.Abbrev_def]) >>
   reverse conj_tac
   >- (rpt strip_tac >> simp[Abbr `raw`] >> irule inline_call_site_retains_noninvoke >>

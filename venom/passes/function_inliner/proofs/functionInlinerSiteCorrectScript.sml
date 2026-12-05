@@ -74,11 +74,7 @@ Proof
   `?lo. ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs` by
     (fs[inliner_site_inv_def] >> qexists_tac `lo` >> simp[]) >>
   `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
-  drule_then assume_tac inliner_site_inv_wf >>
-  `inliner_guarded_access lo C vs` by
-    (fs[ptr_discipline_def, inliner_uncut_rfp_checked_def] >>
-     simp[inliner_guarded_access_def] >> rpt gen_tac >> strip_tac >>
-     drule_then assume_tac guarded_frame_reachable_plain >> metis_tac[]) >>
+  `inliner_guarded_access lo C vs` by metis_tac[inliner_guarded_access_from_discipline] >>
   drule_then assume_tac inliner_site_inv_guarded >>
   drule_all inl_context_result_cases >> disch_tac >>
   drule_all inl_terminating_context_path >>

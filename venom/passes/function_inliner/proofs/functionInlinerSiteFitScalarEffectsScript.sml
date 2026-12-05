@@ -90,7 +90,7 @@ Proof
   (impl_tac >- fs[]) >> strip_tac >>
   Cases_on `MEM i.inst_opcode [SHL;SHR;SAR;MUL]`
   >- (irule inl_fit_masked_binary_effect >> simp[] >> gen_tac >> disch_tac >>
-      drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
+      drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
       (impl_tac >- (simp[] >> qexists_tac `P` >> simp[])) >> simp[]) >>
   `~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     (qpat_x_assum `~MEM i.inst_opcode [SHL;SHR;SAR;MUL]` mp_tac >>

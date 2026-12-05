@@ -52,7 +52,7 @@ Proof
   conj_tac >- simp[] >>
   conj_tac >- fs[inl_effect_outputs_def] >>
   `access_ok lo G (fn with fn_blocks := []) i s /\ taint_ok fn tn i s` by
-    (irule inl_fit_ordinary_access >> simp[] >>
+    (irule inl_guarded_ordinary_access >> simp[] >>
      qexistsl_tac [`C`,`PG`,`stk`,`vs`] >> simp[]) >>
   qhdtm_x_assum `inl_site_boundary`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
@@ -234,7 +234,7 @@ Proof
   `fmp_free_ctx C /\ inliner_site_fresh C ist` by fs[inliner_guarded_site_inv_def] >>
   drule inliner_guarded_shape_ptr >> strip_tac >>
   `raw_reachable vs C fn i s` by
-    (`EVERY wf_function C.ctx_functions` by fs[functionInlinerContractTheory.inliner_shape_ok_def, LET_THM] >>
+    (`EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
      qhdtm_assum `inl_site_boundary`
        (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
      metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw]) >>
@@ -298,12 +298,5 @@ Proof
   qpat_x_assum `?n owner U B HP H f fs a suspended sites dyn. _` strip_assume_tac >>
   rename1 `inl_fit_history vs C C' lo D site a fs suspended stk U sites dyn` >>
   drule_all inl_fit_ordinary_next_at >> strip_tac >>
-  qhdtm_x_assum `joint_transition`
-    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
-  qpat_x_assum `q' = _` SUBST_ALL_TAC >>
-  pure_rewrite_tac[inl_fit_live_history_def] >>
-  qexistsl_tac [`n`,`owner`,`U`,`B`,`HP`,`occurrence_step owner HP H i post`,
-                `f'`,`fs`,`a'`,`suspended`,`sites`,`dyn`] >>
-  asm_rewrite_tac[] >> irule inl_fit_history_advance >>
-  qexistsl_tac [`a`,`dyn`,`sites`] >> simp[SUBMAP_REFL]
+  metis_tac[inl_fit_live_history_advance, SUBMAP_REFL]
 QED

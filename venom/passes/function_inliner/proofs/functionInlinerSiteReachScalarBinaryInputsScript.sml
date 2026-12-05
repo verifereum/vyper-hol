@@ -12,63 +12,6 @@ Ancestors
   unitTransformDefs memLocDefs venomWf venomInst venomState
   words finite_map pred_set arithmetic list option
 
-Theorem scalar_active_source[local]:
-  inliner_shape_ok C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C stk PG G tn fn i st ==>
-  opaque_use_ok fn /\ fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_reach_source_shape >> strip_tac >>
-  drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`) frame_reachable_prov_support >>
-  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-  fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem scalar_affine_nonpointer[local]:
-  fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\ active_inst fn i st /\
-  inl_scalar_affine i.inst_opcode /\ i.inst_operands = [a;b] ==>
-  op_prov G b = NONE \/ i.inst_opcode = ADD /\ op_prov G a = NONE
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `?bb. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by
-    (fs[active_inst_def] >> metis_tac[EL_MEM]) >>
-  `(!u v. a = Var u /\ b = Var v /\ u IN fn_pv P fn ==> v NOTIN fn_pv P fn) /\
-   (i.inst_opcode = SUB ==> !v. b = Var v ==> v NOTIN fn_pv P fn)` by
-    (fs[inl_scalar_affine_def, fn_ptr_ok_def, affine_pointer_ops_def, fn_pv_def, LET_THM] >>
-     metis_tac[]) >>
-  Cases_on `b` >> simp[op_prov_def, FLOOKUP_DEF] >>
-  Cases_on `a` >> fs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, inl_scalar_affine_def] >>
-  metis_tac[]
-QED
-
-Theorem scalar_compare_source[local]:
-  ptr_use_ok P pv i /\ FDOM G SUBSET pv /\ access_ok lo G fn i st /\
-  inl_scalar_compare i.inst_opcode /\ i.inst_operands = [a;b] /\
-  eval_operand a st = SOME x /\ eval_operand b st = SOME z ==>
-  (op_prov G a = NONE /\ op_prov G b = NONE) \/
-  ?base size. op_prov G a = SOME (base,size) /\ op_prov G b = SOME (base,size) /\
-    0 < size /\ base <= w2n x /\ w2n x <= base + size /\
-    base <= w2n z /\ w2n z <= base + size
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  Cases_on `op_prov G a = NONE /\ op_prov G b = NONE` >> simp[] >>
-  `?v. MEM (Var v) i.inst_operands /\ v IN FDOM G` by
-    (Cases_on `a` >> Cases_on `b` >> fs[op_prov_def, FLOOKUP_DEF] >> metis_tac[]) >>
-  `v IN pv` by fs[SUBSET_DEF] >>
-  `mem_read_ops i = NONE /\ mem_write_ops i = NONE /\
-   i.inst_opcode <> INVOKE /\ ~is_pointer_preserving_op i.inst_opcode` by
-    (gvs[inl_scalar_compare_def] >>
-     simp[mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def]) >>
-  `?u w. i.inst_operands = [Var u; Var w]` by
-    (qpat_assum `ptr_use_ok _ _ _` (mp_tac o REWRITE_RULE[ptr_use_ok_def]) >>
-     simp[] >> disch_then (qspec_then `v` mp_tac) >>
-     qpat_x_assum `MEM (Var v) _` mp_tac >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `access_ok _ _ _ _ _` (mp_tac o CONJUNCT2 o REWRITE_RULE[access_ok_def]) >>
-  disch_then (qspecl_then [`u`, `w`] mp_tac) >>
-  qpat_x_assum `MEM (Var v) _` mp_tac >>
-  gvs[inl_scalar_compare_def, op_prov_def] >> metis_tac[]
-QED
-
 Theorem inl_reach_aligned_scalar_binary_inputs:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
@@ -96,7 +39,8 @@ Proof
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     metis_tac[inliner_guarded_access_def] >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all scalar_active_source >> strip_tac >>
+  `opaque_use_ok s.rc_fn /\ MEM s.rc_inst (fn_insts s.rc_fn)` by
+    metis_tac[inl_reach_source_shape] >>
   `!v. ~retpc_use_ok s.rc_inst v` by
     fs[retpc_use_ok_def, inl_scalar_affine_def, inl_scalar_compare_def, inl_scalar_masked_def] >>
   `!op v. MEM op s.rc_inst.inst_operands /\ op = Var v ==> ~retpc_var s.rc_fn v` by
@@ -144,17 +88,26 @@ QED
 Resume inl_reach_aligned_scalar_binary_inputs[affine]:
   strip_tac >>
   `op_taint s.rc_taint a = {} /\ op_taint s.rc_taint b = {}` by metis_tac[] >>
-  drule_all scalar_affine_nonpointer >>
+  `MEM s.rc_inst.inst_opcode [ADD;SUB]` by fs[inl_scalar_affine_def, MEM] >>
+  drule_all inl_fit_affine_prov >>
   simp[] >> metis_tac[]
 QED
 
 Resume inl_reach_aligned_scalar_binary_inputs[compare]:
   strip_tac >>
   `op_taint s.rc_taint a = {} /\ op_taint s.rc_taint b = {}` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P s.rc_fn) s.rc_inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[active_inst_mem_fn_insts]) >>
-  drule_all scalar_compare_source >> strip_tac
+  sg `(op_prov s.rc_prov a = NONE /\ op_prov s.rc_prov b = NONE) \/
+    ?base size. op_prov s.rc_prov a = SOME (base,size) /\
+      op_prov s.rc_prov b = SOME (base,size) /\ 0 < size /\
+      base <= w2n x /\ w2n x <= base + size /\
+      base <= w2n z /\ w2n z <= base + size`
+  >- (`MEM s.rc_inst.inst_opcode [EQ;LT;GT]` by fs[inl_scalar_compare_def, MEM] >>
+     drule_all inl_fit_comparison_provenance >> strip_tac >>
+     metis_tac[optionTheory.SOME_11]) >>
+  pop_assum strip_assume_tac
   >- (gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]) >>
+  qpat_assum `!op. occurrence_param_ok _ _ _ _ _` (fn th =>
+    MAP_EVERY (fn tm => assume_tac (Q.SPEC tm th)) [`a`,`b`]) >>
   qmatch_asmsub_rename_tac `SOME (pb0:num,extent0:num)` >>
   irule inl_fit_compare_same_prov >>
   qexistsl_tac [`w.rw_births`, `C`, `pb0`, `w.rw_dyn`,
@@ -176,7 +129,7 @@ Resume inl_reach_aligned_scalar_binary_inputs[masked]:
      simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
   `!op. MEM op s.rc_inst.inst_operands ==> op_prov s.rc_prov op = NONE /\
                                            op_prov w.rw_occ op = NONE` by
-    (gen_tac >> strip_tac >> irule inl_scalar_operand_provenance >>
+    (gen_tac >> strip_tac >> irule inl_annotated_scalar_operand_provenance >>
      qexistsl_tac [`w.rw_births`, `C`, `w.rw_occ_params`, `s.rc_params`,
        `w.rw_occ_stack`, `w.rw_owner`, `s.rc_fn`, `s.rc_inst`, `w.rw_next`,
        `s.rc_state`, `s.rc_stack`, `s.rc_taint`, `vs`] >>
