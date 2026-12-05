@@ -949,26 +949,6 @@ Proof
   strip_tac >> first_x_assum ho_match_mp_tac >> simp[]
 QED
 
-Theorem insert_split_supply_ir_covered:
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
-  insert_split_supply s fn pred target = (fn',s') ==>
-  ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s'
-Proof
-  strip_tac >> drule_all insert_split_supply_contract >> strip_tac >>
-  `ir_supply_inst_ok s'` by
-    gvs[cfg_fn_supply_contract_def, cfg_supply_extends_def] >>
-  `cfg_supply_covers_fn s fn` by
-    gvs[cfg_supply_covers_fn_def, ir_supply_covers_fn_def,
-        list_subset_def, listTheory.EVERY_MEM] >>
-  `cfg_supply_covers_block s pred /\ cfg_supply_covers_block s target` by
-    (gvs[cfg_supply_covers_fn_blocks, listTheory.EVERY_MEM] >> metis_tac[]) >>
-  drule_all insert_split_supply_covered >> strip_tac >>
-  gvs[cfg_supply_covers_fn_def, ir_supply_covers_fn_def,
-      list_subset_def, irSupplyTheory.ir_supply_inst_ok_def, listTheory.EVERY_MEM] >>
-  metis_tac[]
-QED
-
 Definition supply_o1_inv_def:
   supply_o1_inv ctx s fn <=>
     o1_fn_shape ctx fn /\ o1_fn_row 8 fn /\
