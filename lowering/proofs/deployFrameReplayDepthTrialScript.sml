@@ -2179,7 +2179,7 @@ Proof
   simp[depth_replay_get_return_data, get_return_data_context_length]
 QED
 
-Theorem depth_replay_bind_through[local]:
+Theorem depth_replay_bind_through:
   depth_replay_judgement depth d P (\x s y t. x = y /\ Pnext s t) f f /\
   (!x. depth_replay_judgement depth d Pnext Q (k x) (k x)) ==>
   depth_replay_judgement depth d P Q (bind f k) (bind f k)

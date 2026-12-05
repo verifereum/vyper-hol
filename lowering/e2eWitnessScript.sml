@@ -652,6 +652,8 @@ Triviality p23_delegated_caller_success:
 Proof
   strip_tac >>
   `(^entry).contexts = (^child, ^call_rb)::(^parent_waiting, ^rb)::[]` by simp[] >>
+  `(^child).msgParams.outputTo = Memory <|offset := 0; size := 32|>` by
+    simp[p23_frame_def] >>
   drule_all frameOutcomeTheory.frame_outcome_nested_caller >> strip_tac >>
   `(FST (HD (^post).contexts)).stack = [0w]` by simp[p23_frame_def] >>
   fs[p23_delegated_call_return]

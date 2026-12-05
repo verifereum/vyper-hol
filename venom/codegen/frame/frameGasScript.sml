@@ -273,7 +273,7 @@ Proof
   qexistsl_tac [`s`,`err`,`raw`] >> simp[]
 QED
 
-Theorem run_frame_end[local]:
+Theorem run_frame_end:
   wf_state es /\ run_frame es = SOME (INR e,pre) /\ ~vfm_abort e ==>
   ?s err raw.
     RTC (\a b. LENGTH a.contexts >= LENGTH es.contexts /\ step a = (INL (),b)) es s /\

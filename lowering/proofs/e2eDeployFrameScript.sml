@@ -31,20 +31,22 @@ Proof
       reraise_def, creation_resource_starved_def, frame_outcome_def]
 QED
 
-Theorem deploy_create[local]:
-  s.contexts = [(c,rb)] /\
+Theorem deploy_create:
+  s.contexts = (c,rb)::rest /\
   c.msgParams.outputTo = Code target /\
   (case c.returnData of h::_ => h <> n2w 0xef | [] => T) ==>
-  let g = code_deposit_cost * LENGTH c.returnData;
-      sg = s with contexts := [(c with gasUsed := c.gasUsed + g,rb)];
-      sa = sg with rollback := (s.rollback with accounts :=
-        update_account target
-          (lookup_account target s.rollback.accounts with code := c.returnData)
-          s.rollback.accounts)
-  in handle_create NONE s =
-    if c.gasUsed + g <= c.msgParams.gasLimit then
-      if LENGTH c.returnData <= max_code_size then ((INR NONE : unit + exception option),sa)
-      else (INR (SOME OutOfGas),sg)
+  handle_create NONE s =
+    if c.gasUsed + code_deposit_cost * LENGTH c.returnData <= c.msgParams.gasLimit then
+      if LENGTH c.returnData <= max_code_size then
+        ((INR NONE : unit + exception option),
+         s with <|
+           contexts := (c with gasUsed := c.gasUsed + code_deposit_cost * LENGTH c.returnData,rb)::rest;
+           rollback := s.rollback with accounts := update_account target
+             (lookup_account target s.rollback.accounts with code := c.returnData)
+             s.rollback.accounts |>)
+      else
+        (INR (SOME OutOfGas),
+         s with contexts := (c with gasUsed := c.gasUsed + code_deposit_cost * LENGTH c.returnData,rb)::rest)
     else (INR (SOME OutOfGas),s)
 Proof
   strip_tac >>
