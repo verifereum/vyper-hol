@@ -4,6 +4,7 @@ Ancestors
   compileUnit
   vyperSubscriptOverlap[qualified]
   exprBodyPreProps forArraySnapshotCutMods forCapturedArraySnapshotAssemble
+  bodyFullForNonslotReachedLength[qualified]
   bodyFullForArrayComposeMods
   bodyAugGuardedPrefixMods gasOutcomeFullBindMods gasOutcomeFullCompose gasExemptCertMods
   bodyFullForExprCut bodyFullForArray bodyFullForArrayRound bodyFullIfExpReach
@@ -62,50 +63,6 @@ Proof
     fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
   drule_all forArraySnapshotLengthModsTheory.snapshot_location_mods >>
   simp[]
-QED
-
-Theorem snapshot_length:
-  expr_body_pre c cx env e start /\ eval_expr cx e start = (INL rv,em) /\
-  expr_type e = ArrayT typ bd /\ evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd) /\
-  (!tr slot etv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV etv b))) /\
-  array_iterator_results cx (expr_type e) rv em = (INL vs,em) /\
-  vv_post H ctx func c cx e start sa se s0 em rv vv u /\
-  ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
-  ghost_inv_at D0 lo d c cx em Gu tu u /\
-  (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-    ?v. read_result cx rv em = (INL v,em) /\
-       !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
-         eval_operand (vv_operand vv) u = SOME w ==>
-         w2n w + type_memory_size rt <= lo /\
-         (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
-           val_in_memory rt v (w2n w) mem)) /\
-  loc = (case vv_location vv of NONE => LocMemory | SOME l => l) /\
-  (loc = LocMemory \/ loc = LocCode) /\
-  (case bd of Fixed cnt => comp_return (Lit (n2w cnt))
-       | Dynamic _ => compile_ptr_load c.ce_is_ctor c.ce_imm_alloca loc
-                        (vv_operand vv)) se = (len_op,sl) /\
-  fn_has_code se sl func /\ ~u.vs_halted /\ u.vs_current_bb = se.cs_current_bb /\
-  u.vs_inst_idx = LENGTH se.cs_current_insts /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp u) ==>
-  ?t G' tn'.
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK t,G',tn')) /\
-    eval_operand len_op t = SOME (n2w (LENGTH vs)) /\
-    op_taint tn' len_op = {} /\ op_prov G' len_op = NONE /\
-    ~t.vs_halted /\ t.vs_current_bb = sl.cs_current_bb /\
-    t.vs_inst_idx = LENGTH sl.cs_current_insts /\
-    array_length_frame se u Gu tu t G' tn' /\
-    ci_mono se sl /\ sl.cs_current_bb = se.cs_current_bb /\
-    sl.cs_current_insts = se.cs_current_insts ++ emitted_insts se sl /\
-    EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts se sl)
-Proof
-  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e start` by
-    (qpat_assum `expr_body_pre _ _ _ _ _`
-       (strip_assume_tac o PURE_REWRITE_RULE
-         [exprSimHypsDefsTheory.expr_body_pre_split_def]) >>
-     first_assum ACCEPT_TAC) >>
-  drule_then drule_all forArraySnapshotLengthModsTheory.snapshot_length_mods >>
-  disch_then (qspecl_then [`explicit`, `PG`] ACCEPT_TAC)
 QED
 
 Theorem for_array_snapshot_length_setup:
@@ -259,113 +216,31 @@ Resume for_array_snapshot_length_setup[length]:
         (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
     (simp[FUN_EQ_THM,compatible_bound_def,check_def,assert_def,return_def,Abbr `vs`] >> decide_tac) >>
-  `vv_post H0 ctx func c cx e start sa se s0 em rv vv u` by
-    simp[Abbr `start`,vv_post_initial_gas] >>
-  drule_at_then (Pat `eval_expr _ _ _ = (INL _,_)`) drule_all snapshot_length >>
-  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
-    (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS))) >>
-  `!H. valid_horizon cx st0 H em.storage_trace ==> valid_horizon cx st0 H es.storage_trace` by
-    (rpt strip_tac >>
-     `valid_horizon cx st0 H start.storage_trace` suffices_by simp[Abbr `start`] >>
-     irule (Q.ISPEC `eval_expr cx e` (Q.GEN `f` valid_horizon_frame)) >>
-     qexistsl [`e`,`INL rv`,`em`] >> simp[cj 5 evaluate_storage_trace_frame]) >>
-  `local_ptrs_reserved c se` by
-    (irule local_ptrs_reserved_next_var >> qexists `sa` >> fs[ci_mono_def]) >>
-  `!x. not_fresh_at sa x ==> not_fresh_at se x` by
-    (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >> qexists `sa` >> fs[ci_mono_def]) >>
-  `!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
-    (qpat_assum `return_buf_frame d c sa s0` (fn th => POP_ASSUM_LIST (K (mp_tac th))) >>
-     Cases_on `d` >> simp[return_buf_frame_def, pairTheory.FORALL_PROD, pairTheory.EXISTS_PROD] >>
-     PairCases_on `x` >> rw[return_buf_frame_def] >> gvs[]) >>
-  `!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x` by metis_tac[] >>
-  `!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x` by
-    metis_tac[ret_pc_ok_def] >>
-  drule_all_then (assume_tac o REWRITE_RULE [copy_old_operand_def])
-    reasonEndpointResourcesPtrTheory.compile_expr_old_operand >> suspend "transport"
-QED
-
-Resume for_array_snapshot_length_setup[transport]:
-  `!H. valid_horizon cx st0 H em.storage_trace ==>
-    stmt_state_rel H ctx func c cx em tL /\ storage_well_formed_on cx em (FST H) /\
-    ghost_inv_at (DF H) lo d c cx em GL tnL tL /\
-    alloca_history func tL /\ (ctx_has_dalloca ctx ==> allocas_below_fmp tL) /\
-    allocas_from lo tL /\ s0.vs_alloca_next <= tL.vs_alloca_next /\
-    alloca_frame c es sa s0 c em tL /\
-    (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP tL.vs_allocas aid = SOME b) /\
-    (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x tL = SOME w) /\
-    ghost_kept_at lo c es sa G0 tn0 s0 GL tnL /\
-    vv_post H ctx func c cx e es sa se s0 em rv vv tL /\
-    vv_store_bound cx (post_value_type c e) (lowered_value_type c e) em rv vv tL /\
-    ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
-    (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
-      ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
-    (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-      !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
-        eval_operand (vv_operand vv) tL = SOME w ==>
-        w2n w + type_memory_size rt <= lo /\
-        (!mem. mem_agree_outside tnL.t_mem tL.vs_memory mem ==>
-            val_in_memory rt (ArrayV av) (w2n w) mem)) /\
-    (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
-      ptr_buf_ok c e op GL tL) /\
-    (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
-      ptr_buf_ok c e p.ptr_operand GL tL) /\
-    eval_operand (vv_operand vv) tL = eval_operand (vv_operand vv) u` by
-    suspend "transport_at_horizon" >>
-  qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> stmt_state_rel H ctx func c cx em tL /\ _`
-    (qspec_then `H0` (drule_then (map_every assume_tac o CONJUNCTS))) >>
-  `!H. valid_horizon cx st0 H em.storage_trace ==> stmt_state_rel H ctx func c cx em tL /\
-       storage_well_formed_on cx em (FST H) /\ ghost_inv_at (DF H) lo d c cx em GL tnL tL` by
-    (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  suspend "round_frame"
-QED
-
-Resume for_array_snapshot_length_setup[transport_at_horizon]:
-  gen_tac >> disch_tac >>
-  `valid_horizon cx st0 H es.storage_trace` by simp[] >>
-  qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
-    (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS o
-      REWRITE_RULE [for_array_expr_endpoint_def]))) >>
-  `stmt_state_rel H ctx func c cx es s0` by simp[] >>
-  drule_at_then (Pat `array_length_frame _ _ _ _ _ _ _`)
-    (drule_at_then (Pat `stmt_state_rel _ _ _ _ _ _ _`)
-      (drule_at_then (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`) drule_all))
-    for_nonslot_array_length_frame_transport >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
+  `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e es` by
+    fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,cx_tops cx)]`, `saL` |-> `sl`,
+    `G` |-> `Gu`, `tn` |-> `tu`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    bodyFullForNonslotReachedLengthTheory.nonslot_length_frame) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
+  `c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+    !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
+      eval_operand (vv_operand vv) tL = SOME w ==>
+      w2n w + type_memory_size rt <= lo /\
+      (!mem. mem_agree_outside tnL.t_mem tL.vs_memory mem ==>
+          val_in_memory rt (ArrayV av) (w2n w) mem)` by
     (disch_tac >>
      qpat_assum `c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
        ?v. read_result cx rv em = (INL v,em) /\
            !rt w. (_ /\ eval_operand (vv_operand vv) tL = SOME w) ==> _` mp_tac >>
      impl_tac >- first_assum ACCEPT_TAC >>
-     disch_then (qx_choose_then `cv` (map_every assume_tac o CONJUNCTS)) >>
+     disch_then (qx_choose_then `cv` strip_assume_tac) >>
      `cv = ArrayV av` by metis_tac[sumTheory.INL_11,pairTheory.PAIR_EQ] >>
      pop_assum SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  suspend "round_frame"
 QED
 
 Resume for_array_snapshot_length_setup[round_frame]:
-  qpat_assum `array_length_frame _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [array_length_frame_def]) >>
-  `tL = u with <|vs_vars := tL.vs_vars; vs_inst_idx := tL.vs_inst_idx|>` by
-    (qpat_assum `_ with vs_vars := _ = u` (SUBST1_TAC o SYM) >>
-     simp[venom_state_component_equality]) >>
-  `tL.vs_allocas = u.vs_allocas /\ tL.vs_data_section = u.vs_data_section` by
-    (pop_assum (fn th => conj_tac >> simp[Once th])) >>
-  `return_buf_sep d c em tL` by
-    (irule return_buf_sep_transport >>
-     conj_tac >-
-       (map_every qx_gen_tac [`bw`,`cap`] >> disch_then SUBST_ALL_TAC >>
-        qpat_assum `return_buf_sep (SOME (bw,cap)) c em u`
-          (mp_tac o CONJUNCT1 o REWRITE_RULE [return_buf_sep_def]) >>
-        simp[allocas_from_def]) >>
-     qexistsl [`c`,`em`,`u`] >>
-     reverse conj_tac >- first_assum ACCEPT_TAC >>
-     `!x. not_fresh_at se x ==> lookup_var x tL = lookup_var x u` by simp[] >>
-     drule_all_then (fn th => simp[th])
-       (Q.SPECL [`c`,`se`,`u`,`tL`] copy_buffer_local_region_frame)) >>
   `!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t` by
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[body_inv_no_phi] >>
@@ -391,9 +266,7 @@ Resume for_array_snapshot_length_setup[package]:
   `!name path. rv = PlaceR (MemoryPlace name path) ==>
     ?ent. lookup_scopes name em.scopes = SOME ent /\ evaluate_subscripts ent.type ent.value path = INL (ArrayV av)` by
     (qpat_assum `rv = Value _ \/ _` strip_assume_tac >> simp[]) >>
-  `vv_post (storage_trace_horizon em.storage_trace) ctx func c cx e es sa se s0 em rv vv tL` by
-    (qpat_assum `vv_post H0 _ _ _ _ _ es sa se s0 em rv vv tL` mp_tac >>
-     simp[Abbr `H0`]) >>
+  `vv_post H0 ctx func c cx e es sa se s0 em rv vv tL` by simp[Abbr `H0`] >>
   qpat_assum `for_nonslot_layout _ _ _ _ _ _ _` (irule_at Any) >>
   qexistsl [`xs`,`vs`,`tnL`,`tL`,`av`,`GL`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
