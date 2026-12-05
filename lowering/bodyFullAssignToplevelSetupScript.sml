@@ -10,7 +10,7 @@ Ancestors
   vyperTypeSystem vyperTypeContractStaticMaps compileEnv compileVyper
   vyperContext vyperState vyperAST finite_map list
   exprSimSource vyperTypeCallGraph gasContext allocLimits
-  bodyActiveStmtCallsMods
+  bodyActiveStmtCallsMods bodyAssignCallSupport[qualified,ignore_grammar]
 
 Theorem body_assign_toplevel_word_full_setup_mods:
   contract_inv mods exps ctx cenv cx /\
@@ -95,63 +95,12 @@ Theorem body_assign_toplevel_word_full_setup:
     is_word_type (expr_type e)
 Proof
   Cases_on `nsid` >> rename1 `(src,id)` >> strip_tac >>
-  `supported_expr tops e` by
-    gvs[supported_stmt_def, supported_assignment_def] >>
-  drule_then assume_tac supported_expr_no_evm_run >>
   `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) dty` by
     gvs[type_stmt_def, atarget_accepts_def, AllCaseEqs()] >>
-  `EVERY (source_body_call_supported cx)
-      (int_calls_expr e)` by
-    (drule_all_then assume_tac active_stmt_calls_resolve_mods >>
-     last_x_assum
-       (CONJUNCTS_THEN2
-         (qspecl_then [`bindings`, `Assign (BaseTarget (TopLevelNameTarget (src,id))) e`,
-                       `ret_ty`, `env'`] assume_tac)
-         (K all_tac)) >>
-     fs[int_calls_stmt_def, int_calls_atarget_def, int_calls_expr_def,
-        EVERY_APPEND] >>
-     metis_tac[]) >>
-  `!target. supported_expr_exists (expr_abi_decode_target_root target) e ==>
-      EXISTS (occurs_abi_decode_target target o SND) mods` by
-    (qpat_x_assum `!target. supported_stmt_expr_exists _ _ ==> _` mp_tac >>
-     simp[supported_stmt_expr_exists_def, supported_assignment_exists_def]) >>
-  drule_then assume_tac contract_inv_type_env >>
-  `!target. is_dynamic (vyper_to_abi_type (get_tenv cx) target) ==>
-      is_dynamic (vyper_to_abi_type (type_env_all_modules mods) target)` by
-    simp[] >>
-  `alloc_limits_expr cenv e` by
-    fs[stmt_exprs_ok_def, alloc_limits_stmt_def] >>
-  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
-  `~supported_expr_exists (unallocated_bare_global_root cenv env) e` by
-    (qpat_x_assum `~supported_stmt_expr_exists _ _` mp_tac >>
-     simp[supported_stmt_expr_exists_def, supported_assignment_exists_def]) >>
-  `call_evaluation_safe cx (int_calls_expr e)` by
-    (qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
-     simp[int_calls_stmt_def, int_calls_atarget_def] >>
-     metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_right]) >>
-  `~supported_expr_exists (const_name_root_mods mods) e` by
-    (drule_then assume_tac contract_inv_cenv_modules >>
-     drule stmt_exprs_ok_module_const_name_free >>
-     simp[supported_stmt_expr_exists_def, supported_assignment_exists_def] >>
-     metis_tac[]) >>
-  `~supported_expr_exists
-     (\e. ~is_extcode e /\
-           ~(byte_widths_expr e /\
-               (array_slot_base cenv e \/ alloc_limits_expr cenv e))) e` by
-    (fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-        supported_assignment_exists_def, alloc_limits_stmt_def] >>
-     CCONTR_TAC >> fs[] >>
-     qpat_x_assum `~supported_expr_exists (\e. ~is_extcode e /\ _) _` mp_tac >>
-     simp[] >> irule supported_expr_exists_root >>
-     metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode]) >>
-  `expr_body_pre_mods mods cenv cx env e es` by
-    (irule stmt_expr_body_pre_mods >>
-     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-     TRY (qexists_tac `[]` >> simp[]) >>
-     fs[stmt_exprs_ok_def, supported_stmt_expr_exists_def,
-        supported_assignment_exists_def, int_calls_stmt_def,
-        int_calls_atarget_def, int_calls_expr_def]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (drule_all_then ACCEPT_TAC
+        (REWRITE_RULE [] (Q.INST [`stops` |-> `tops`]
+          bodyAssignCallSupportTheory.assign_rhs_pre_at_support))) >>
   drule_then assume_tac expr_sim_inv_mods_env >>
   drule_all compileEnvTheory.type_widens_to_word >> strip_tac >>
   gvs[type_place_target_TopLevelNameTarget] >>

@@ -8,7 +8,7 @@
  *)
 Theory bodyFullAssignTuple
 Ancestors exprSimAbiDecodeBodySuccess[qualified,ignore_grammar] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
-  bodyAssignCallSupport[qualified,ignore_grammar]
+  bodyAssignCallSupport[qualified,ignore_grammar] bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
   bodyLinkedCallResolution[qualified] supportedDecls[qualified]
   whitelistCheckerDecls[qualified]
   immutableWordStorePath[qualified,ignore_grammar]
@@ -118,23 +118,7 @@ Theorem tuple_assignment_rhs_with_support[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `well_typed_expr env e` by gvs[type_stmt_assigntuple] >>
-  `supported_expr stops e` by
-    fs[Once supported_stmt_def, supported_assignment_def] >>
-  drule_then assume_tac supportedExprTraverseTheory.supported_expr_no_evm_run >>
-  `EVERY (source_body_call_supported cx) (int_calls_expr e)` by
-    (drule_all bodyAssignCallSupportTheory.assign_stmt_calls_at_support >>
-     simp[int_calls_stmt_def, EVERY_APPEND]) >>
-  `call_evaluation_safe cx (int_calls_expr e)` by
-    (qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
-     simp[int_calls_stmt_def] >>
-     metis_tac[vyperTypeCallStackSoundnessTheory.call_evaluation_safe_append_right]) >>
-  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-  `alloc_limits_expr cenv e` by
-    fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def] >>
-  `~is_extcode e` by metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode] >>
-  qspecl_then [`mods`,`cenv`,`cx`,`env`,`e`,`es`,`[]`] mp_tac stmt_expr_body_pre_mods >>
-  fs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def, supported_assignment_exists_def]
+  drule_all_then ACCEPT_TAC bodyAssignCallSupportTheory.assign_rhs_pre_at_support
 QED
 
 Theorem tuple_assignment_rhs_pre:
@@ -6271,21 +6255,6 @@ Proof
   metis_tac[]
 QED
 
-(* Any other target list. *)
-Theorem tuple_assign_target_widths[local]:
-  !t. alloc_limits_target cenv t /\
-      ~supported_target_exists (\e. ~is_extcode e /\ ~byte_widths_expr e) t ==>
-      byte_widths_target t
-Proof
-  recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-  simp[byte_widths_expr_def, allocLimitsTheory.alloc_limits_expr_def,
-       supportedExprTraverseTheory.supported_expr_exists_def] >>
-  rpt strip_tac >> CCONTR_TAC >>
-  qpat_x_assum `~supported_expr_exists _ e` mp_tac >> simp[] >>
-  irule supportedExprTraverseTheory.supported_expr_exists_root >>
-  metis_tac[allocLimitsPropsTheory.alloc_limits_expr_not_extcode]
-QED
-
 (* A computed immutable store changes only the constructor section.
    The tuple loop retains the byte window and provenance above it. *)
 Triviality tuple_immutable_path_window:
@@ -9961,6 +9930,96 @@ Proof
     conj_tac >- simp[venomStateTheory.halt_state_def, venomStateTheory.set_returndata_def] >>
     simp[Abbr `suffixR`,stmt_exit_ptr_def,halt_exit_def,expr_exit_def])
 QED
+Theorem tuple_assign_target_calls_safe[local]:
+  call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) ==>
+  call_evaluation_safe cx (int_calls_atargets gs)
+Proof
+  simp[int_calls_stmt_def, int_calls_atarget_def] >>
+  metis_tac[call_evaluation_safe_append_left]
+QED
+
+Theorem tuple_assign_head_static[local]:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env src /\
+  body_const_cells_agree mods cx env src /\
+  (stops <> tops ==> stops = main_module mods) /\
+  EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt
+                      | TupleTarget ts => F) gs /\
+  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
+     (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
+  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
+    (Assign (TupleTarget gs) e) /\
+  call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
+  LIST_REL (\g ty. well_typed_atarget env g ty) gs dtys /\ i < LENGTH gs ==>
+  ?head. EL i gs = BaseTarget head /\ supported_target stops bindings head /\
+    well_typed_target env head (EL i dtys) /\
+    call_evaluation_safe cx (int_calls_target head) /\
+    target_indices_pre_mods mods cenv cx env head
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!ats p g. MEM g ats /\ supported_assignment_exists p g ==>
+      supported_assignments_exists p ats` by
+    (Induct >> simp[NoAsms,supported_assignment_exists_def] >> metis_tac[]) >>
+  `!ats g. alloc_limits_assignments cenv ats /\ MEM g ats ==>
+      alloc_limits_assignment cenv g` by
+    (Induct >> simp[NoAsms,allocLimitsTheory.alloc_limits_assignment_def] >> metis_tac[]) >>
+  `!ats g. call_evaluation_safe cx (int_calls_atargets ats) /\ MEM g ats ==>
+      call_evaluation_safe cx (int_calls_atarget g)` by
+    (Induct >> simp[NoAsms,int_calls_atarget_def] >>
+     metis_tac[call_evaluation_safe_append_left,call_evaluation_safe_append_right]) >>
+  `MEM (EL i gs) gs` by simp[listTheory.EL_MEM] >>
+  `?head. EL i gs = BaseTarget head /\ supported_target stops bindings head` by
+    (qpat_assum `EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt | TupleTarget ts => F) gs`
+       (qspec_then `EL i gs` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     BETA_TAC >> impl_tac >- first_assum ACCEPT_TAC >>
+     Cases_on `EL i gs` >> simp[]) >>
+  `type_place_target env head = SOME (Type (EL i dtys))` by
+    (qpat_assum `LIST_REL (\g ty. well_typed_atarget env g ty) _ _`
+      (mp_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
+     strip_tac >> first_x_assum (qspec_then `i` mp_tac) >>
+     simp[tuple_target_base_type]) >>
+  `MEM (BaseTarget head) gs` by metis_tac[] >>
+  `call_evaluation_safe cx (int_calls_target head)` by
+    (drule_then assume_tac tuple_assign_target_calls_safe >>
+     qpat_assum `!ats g. call_evaluation_safe _ _ /\ MEM _ _ ==> _`
+       (qspecl_then [`gs`,`BaseTarget head`] mp_tac) >>
+     simp[int_calls_atarget_def]) >>
+  `!p. supported_target_exists p head ==>
+      supported_stmt_expr_exists p (Assign (TupleTarget gs) e)` by
+    (gen_tac >> strip_tac >>
+     simp[NoAsms,supported_stmt_expr_exists_def,supported_assignment_exists_def] >>
+     disj1_tac >> first_assum irule >>
+     qexists_tac `BaseTarget head` >> simp[supported_assignment_exists_def]) >>
+  `alloc_limits_target cenv head` by
+    (`alloc_limits_assignments cenv gs` by
+       (qpat_assum `stmt_exprs_ok cenv (Assign (TupleTarget gs) e)` mp_tac >>
+        simp[NoAsms,stmt_exprs_ok_def,allocLimitsTheory.alloc_limits_stmt_def,
+             allocLimitsTheory.alloc_limits_assignment_def]) >>
+     qpat_assum `!ats g. alloc_limits_assignments _ _ /\ MEM _ _ ==> _`
+       (qspecl_then [`gs`,`BaseTarget head`] mp_tac) >>
+     simp[allocLimitsTheory.alloc_limits_assignment_def]) >>
+  qexists_tac `head` >> asm_simp_tac bool_ss [well_typed_target_def] >>
+  `IS_SOME (type_place_target env head)` by simp[] >>
+  drule_all_then strip_assume_tac bodyAssignCallSupportTheory.assign_target_calls_at_support >>
+  `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  `~supported_target_exists (const_name_root_mods mods) head` by
+    (drule stmt_exprs_ok_module_const_name_free >> metis_tac[]) >>
+  `~supported_target_exists (unallocated_bare_global_root cenv env) head` by metis_tac[] >>
+  `!target. supported_target_exists (expr_abi_decode_target_root target) head ==>
+      EXISTS (occurs_abi_decode_target target o SND) mods` by metis_tac[] >>
+  `~supported_target_exists (\x. ~is_extcode x /\ ~byte_widths_expr x) head` by
+    (qpat_assum `stmt_exprs_ok _ _`
+       (strip_assume_tac o REWRITE_RULE [stmt_exprs_ok_def]) >>
+     metis_tac[]) >>
+  irule bodyFlatTargetIndexPreModsTheory.target_indices_pre_mods_from_flat_checks >>
+  simp[] >> strip_tac >>
+  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  qspecl_then [`head`,`Type (EL i dtys)`,`mods`,`cenv`,`cx`,`env`] MATCH_MP_TAC
+    popTargetPreTheory.target_indices_pre_of_body_mods >>
+  simp[]
+QED
+
 (* The successful RHS only. Staging and loads take no explicit gas marks. *)
 Theorem tuple_assign_exact_store_entry_with_support[local]:
   (contract_inv mods exps ctx cenv cx /\
@@ -10145,99 +10204,14 @@ Proof
        qpat_assum `assignable_type env.type_defs (TupleT tys)`
          (ACCEPT_TAC o cj 3 o PURE_REWRITE_RULE [types,Once assignable_type_def])))) >>>
   HEADGOAL (
-  `!ats g. alloc_limits_assignments cenv ats /\ MEM g ats ==>
-      alloc_limits_assignment cenv g` by
-    (Induct >> simp[NoAsms,allocLimitsTheory.alloc_limits_assignment_def] >> metis_tac[]) ) >>>
-  HEADGOAL (
-  `!ats g. call_evaluation_safe cx (int_calls_atargets ats) /\ MEM g ats ==>
-      call_evaluation_safe cx (int_calls_atarget g)` by
-    (Induct >> simp[NoAsms,int_calls_atarget_def] >>
-     metis_tac[call_evaluation_safe_append_left,call_evaluation_safe_append_right]) ) >>>
-  HEADGOAL (
-    sg `!i. i < LENGTH gs ==> ?head.
+    `!i. i < LENGTH gs ==> ?head.
       EL i gs = BaseTarget head /\ supported_target stops bindings head /\
       well_typed_target env head (EL i tys) /\
       call_evaluation_safe cx (int_calls_target head) /\
-      target_indices_pre_mods mods cenv cx env head`) >>>
-  HEADGOAL (qx_gen_tac `i` >> strip_tac >>
-     `MEM (EL i gs) gs` by simp[listTheory.EL_MEM] >>
-     `?head. EL i gs = BaseTarget head /\ supported_target stops bindings head` by
-       (qpat_assum `EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt | TupleTarget ts => F) gs`
-          (qspec_then `EL i gs` mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
-        BETA_TAC >> impl_tac >- first_assum ACCEPT_TAC >>
-        Cases_on `EL i gs` >> simp[])) >>>
-  HEADGOAL (
-     `type_place_target env head = SOME (Type (EL i tys))` by
-       (qpat_assum `LIST_REL (\g ty. well_typed_atarget env g ty) _ _`
-         (mp_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
-        strip_tac >> first_x_assum (qspec_then `i` mp_tac) >>
-        simp[tuple_target_base_type]) ) >>>
-  HEADGOAL (
-
-     `MEM (BaseTarget head) gs` by metis_tac[] >>
-     `call_evaluation_safe cx (int_calls_target head)` by
-       (`call_evaluation_safe cx (int_calls_atargets gs)` by
-          (qpat_assum `call_evaluation_safe cx (int_calls_stmt _)` mp_tac >>
-           simp[NoAsms,int_calls_stmt_def,int_calls_atarget_def] >>
-           metis_tac[call_evaluation_safe_append_left]) >>
-        qpat_assum `!ats g. call_evaluation_safe _ _ /\ MEM _ _ ==> _`
-          (qspecl_then [`gs`,`BaseTarget head`] mp_tac) >>
-        simp[int_calls_atarget_def]) ) >>>
-  HEADGOAL (
-     `!ats p g. MEM g ats /\ supported_assignment_exists p g ==>
-       supported_assignments_exists p ats` by
-       (POP_ASSUM_LIST (K all_tac) >> Induct >>
-        simp[NoAsms,supported_assignment_exists_def] >> metis_tac[])) >>>
-  HEADGOAL (
-     `!p. supported_target_exists p head ==>
-       supported_stmt_expr_exists p (Assign (TupleTarget gs) e)` by
-       (gen_tac >> strip_tac >>
-        simp[NoAsms,supported_stmt_expr_exists_def,supported_assignment_exists_def] >>
-        disj1_tac >>
-        qpat_assum `!ats p g. MEM g ats /\ supported_assignment_exists p g ==> _`
-          (qspecl_then [`gs`,`p`,`BaseTarget head`] match_mp_tac) >>
-        simp[supported_assignment_exists_def])) >>>
-  HEADGOAL (
-
-     `alloc_limits_target cenv head` by
-       (`alloc_limits_assignments cenv gs` by
-          (qpat_assum `stmt_exprs_ok cenv (Assign (TupleTarget gs) e)` mp_tac >>
-           simp[NoAsms,stmt_exprs_ok_def,allocLimitsTheory.alloc_limits_stmt_def,
-                allocLimitsTheory.alloc_limits_assignment_def]) >>
-        qpat_assum `!ats g. alloc_limits_assignments _ _ /\ MEM _ _ ==> _`
-          (qspecl_then [`gs`,`BaseTarget head`] mp_tac) >>
-        simp[allocLimitsTheory.alloc_limits_assignment_def]) ) >>>
-  HEADGOAL (
-    qexists_tac `head` >> asm_simp_tac bool_ss [well_typed_target_def] >>
-    `~supported_target_exists (const_name_root_mods mods) head` by
-      (drule stmt_exprs_ok_module_const_name_free >> metis_tac[]) >>
-    `~supported_target_exists (unallocated_bare_global_root cenv env) head` by metis_tac[] >>
-    `!target. supported_target_exists (expr_abi_decode_target_root target) head ==>
-      EXISTS (occurs_abi_decode_target target o SND) mods` by metis_tac[]) >>>
-  HEADGOAL (
-     `~supported_target_exists (\x. ~is_extcode x /\ ~byte_widths_expr x) head` by
-       (qpat_assum `stmt_exprs_ok _ _` (strip_assume_tac o REWRITE_RULE [stmt_exprs_ok_def]) >>
-        metis_tac[])) >>>
-  HEADGOAL (
-    `IS_SOME (type_place_target env head)` by simp[] >>
-    drule_all_then strip_assume_tac
-      bodyAssignCallSupportTheory.assign_target_calls_at_support) >>>
-  HEADGOAL (sg `byte_widths_target head`) >>>
-  HEADGOAL (irule tuple_assign_target_widths >>
-    conj_tac >- first_assum ACCEPT_TAC >>
-    qexists_tac `cenv` >> first_assum ACCEPT_TAC) >>>
-  HEADGOAL (
-    `!ix st. MEM ix (target_indices head) /\ expr_sim_inv_mods mods cenv cx env st ==>
-       expr_body_pre_mods mods cenv cx env ix st` by
-      (drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-       qspecl_then [`head`,`Type (EL i tys)`,`mods`,`cenv`,`cx`,`env`] MATCH_MP_TAC
-         popTargetPreTheory.target_indices_pre_of_body_mods >> simp[]) >>
-    qpat_assum `alloc_limits_target cenv head` mp_tac >>
-    qpat_assum `!ix st. MEM ix (target_indices head) /\ _ ==> _` mp_tac >>
-    POP_ASSUM_LIST kall_tac >> qid_spec_tac `head` >>
-    recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-    simp[target_indices_pre_mods_def, supportedExprsTheory.target_indices_def,
-         allocLimitsTheory.alloc_limits_expr_def] >> metis_tac[]) >>>
+      target_indices_pre_mods mods cenv cx env head` by
+      (rpt strip_tac >>
+       `expr_sim_inv_mods mods cenv cx env (ee with gas_obs := [])` by simp[] >>
+       drule_all_then ACCEPT_TAC tuple_assign_head_static)) >>>
   HEADGOAL (
     `EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt /\
             target_indices_pre_mods mods cenv cx env bt | TupleTarget ts => F) gs` by
@@ -10245,11 +10219,7 @@ Proof
        qpat_assum `!i. i < LENGTH gs ==> ?head. _`
          (qspec_then `i` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
        disch_then (qx_choose_then `head` strip_assume_tac) >> simp[])) >>>
-  HEADGOAL (
-    `call_evaluation_safe cx (int_calls_atargets gs)` by
-      (qpat_assum `call_evaluation_safe cx (int_calls_stmt _)` mp_tac >>
-       simp[NoAsms,int_calls_stmt_def,int_calls_atarget_def] >>
-       metis_tac[call_evaluation_safe_append_left])) >>>
+  HEADGOAL (drule_then assume_tac tuple_assign_target_calls_safe) >>>
   HEADGOAL (
     `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
       (drule bodyFullIfExpReachTheory.body_inv_no_phi_mods >>
@@ -12809,80 +12779,10 @@ Theorem tuple_widened_head_static_with_support[local]:
     target_indices_pre_mods mods cenv cx env head
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!ats p g. MEM g ats /\ supported_assignment_exists p g ==>
-      supported_assignments_exists p ats` by
-    (Induct >> simp[NoAsms,supported_assignment_exists_def] >> metis_tac[]) >>
-  `!ats g. alloc_limits_assignments cenv ats /\ MEM g ats ==>
-      alloc_limits_assignment cenv g` by
-    (Induct >> simp[NoAsms,allocLimitsTheory.alloc_limits_assignment_def] >> metis_tac[]) >>
-  `!ats g. call_evaluation_safe cx (int_calls_atargets ats) /\ MEM g ats ==>
-      call_evaluation_safe cx (int_calls_atarget g)` by
-    (Induct >> simp[NoAsms,int_calls_atarget_def] >>
-     metis_tac[call_evaluation_safe_append_left,call_evaluation_safe_append_right]) >>
-  `MEM (EL i gs) gs` by simp[listTheory.EL_MEM] >>
-  `?head. EL i gs = BaseTarget head /\ supported_target stops bindings head` by
-    (qpat_assum `supported_stmt _ _ (Assign _ e)` mp_tac >>
-     simp[NoAsms,supported_stmt_assigntuple,supported_assignment_def,listTheory.EVERY_MEM] >>
-     strip_tac >> first_x_assum (drule_then mp_tac) >>
-     Cases_on `EL i gs` >> simp[]) >>
-  `type_place_target env head = SOME (Type (EL i dtys))` by
-    (qpat_assum `LIST_REL (\g ty. well_typed_atarget env g ty) _ _`
-      (mp_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
-     strip_tac >> first_x_assum (qspec_then `i` mp_tac) >>
-     simp[tuple_target_base_type]) >>
-  `MEM (BaseTarget head) gs` by metis_tac[] >>
-  `call_evaluation_safe cx (int_calls_target head)` by
-    (`call_evaluation_safe cx (int_calls_atargets gs)` by
-       (qpat_assum `call_evaluation_safe cx (int_calls_stmt _)` mp_tac >>
-        simp[NoAsms,int_calls_stmt_def,int_calls_atarget_def] >>
-        metis_tac[call_evaluation_safe_append_left]) >>
-     qpat_assum `!ats g. call_evaluation_safe _ _ /\ MEM _ _ ==> _`
-       (qspecl_then [`gs`,`BaseTarget head`] mp_tac) >>
-     simp[int_calls_atarget_def]) >>
-  `!p. supported_target_exists p head ==>
-      supported_stmt_expr_exists p (Assign (TupleTarget gs) e)` by
-    (gen_tac >> strip_tac >>
-     simp[NoAsms,supported_stmt_expr_exists_def,supported_assignment_exists_def] >>
-     disj1_tac >> first_assum irule >>
-     qexists_tac `BaseTarget head` >> simp[supported_assignment_exists_def]) >>
-  `alloc_limits_target cenv head` by
-    (`alloc_limits_assignments cenv gs` by
-       (qpat_assum `stmt_exprs_ok cenv (Assign (TupleTarget gs) e)` mp_tac >>
-        simp[NoAsms,stmt_exprs_ok_def,allocLimitsTheory.alloc_limits_stmt_def,
-             allocLimitsTheory.alloc_limits_assignment_def]) >>
-     qpat_assum `!ats g. alloc_limits_assignments _ _ /\ MEM _ _ ==> _`
-       (qspecl_then [`gs`,`BaseTarget head`] mp_tac) >>
-     simp[allocLimitsTheory.alloc_limits_assignment_def]) >>
-  qexists_tac `head` >> asm_simp_tac bool_ss [well_typed_target_def] >>
-  `IS_SOME (type_place_target env head)` by simp[] >>
-  drule_all_then strip_assume_tac bodyAssignCallSupportTheory.assign_target_calls_at_support >>
-  `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
-  `~supported_target_exists (const_name_root_mods mods) head` by
-    (drule stmt_exprs_ok_module_const_name_free >> metis_tac[]) >>
-  `~supported_target_exists (unallocated_bare_global_root cenv env) head` by metis_tac[] >>
-  `!target. supported_target_exists (expr_abi_decode_target_root target) head ==>
-      EXISTS (occurs_abi_decode_target target o SND) mods` by metis_tac[] >>
-  `~supported_target_exists (\x. ~is_extcode x /\ ~byte_widths_expr x) head` by
-    (qpat_assum `stmt_exprs_ok _ _`
-       (strip_assume_tac o REWRITE_RULE [stmt_exprs_ok_def]) >>
-     metis_tac[]) >>
-  `byte_widths_target head` by
-    (irule tuple_assign_target_widths >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexists_tac `cenv` >> first_assum ACCEPT_TAC) >>
-  `!ix st. MEM ix (target_indices head) /\ expr_sim_inv_mods mods cenv cx env st ==>
-       expr_body_pre_mods mods cenv cx env ix st` by
-    (drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
-     qspecl_then [`head`,`Type (EL i dtys)`,`mods`,`cenv`,`cx`,`env`] MATCH_MP_TAC
-       popTargetPreTheory.target_indices_pre_of_body_mods >>
-     simp[]) >>
-  qpat_assum `alloc_limits_target cenv head` mp_tac >>
-  qpat_assum `!ix st. MEM ix (target_indices head) /\ _ ==> _` mp_tac >>
-  POP_ASSUM_LIST kall_tac >>
-  qid_spec_tac `head` >>
-  recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-  simp[target_indices_pre_mods_def, supportedExprsTheory.target_indices_def,
-       allocLimitsTheory.alloc_limits_expr_def] >>
-  metis_tac[]
+  `EVERY (\g. case g of BaseTarget bt => supported_target stops bindings bt
+                       | TupleTarget ts => F) gs` by
+    fs[supported_stmt_assigntuple, supported_assignment_def] >>
+  drule_all_then ACCEPT_TAC tuple_assign_head_static
 QED
 
 Theorem tuple_widened_head_source:

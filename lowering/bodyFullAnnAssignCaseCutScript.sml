@@ -2,8 +2,8 @@
 Theory bodyFullAnnAssignCaseCut
 Ancestors
   bodyFullAnnAssign bodyFullPredsMods bodyFullShadowBodyInv bodyFullPostsMods
-  bodyExprPreFacts bodyInvSplit bodySimFull exprSimHypsDefs exprBodyPreProps
-  internalReturnMemoryMem valueEncodingProps supportedStmts supportedStmtTraverse
+  bodyExprPreFacts bodyInvSplit bodySimFull exprSimHypsDefs
+  bodyFullAssignLocalLayout[qualified] supportedStmts supportedStmtTraverse
   compileUnit allocLimits exprLowering gasShadow vyperTypeSystem vyperTypeCallGraph
   vyperInterpreter vyperContext vyperValue
 
@@ -53,19 +53,9 @@ Proof
       >- (`lowered_value_type cenv e = typ \/ is_bytestring_type typ \/
            has_length_word typ /\ is_empty_value_expr e` by metis_tac[] >>
           `0 < type_memory_bytes cenv typ` by
-            (`env.type_defs = get_tenv cx` by
-               (drule expr_sim_inv_mods_env >>
-                simp[vyperTypeInvariantsTheory.env_consistent_def,
-                     vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-             `assignable_type (get_tenv cx) typ` by
-               gvs[type_stmt_annassign, AllCaseEqs()] >>
-             `?tv. evaluate_type (get_tenv cx) typ = SOME tv` by
-               metis_tac[assignable_type_well_formed, well_formed_type_def,
-                         optionTheory.IS_SOME_EXISTS] >>
-             `type_memory_bytes cenv typ = type_memory_size tv` by
-               (drule expr_sim_inv_mods_memory_layout >> simp[]) >>
-             simp[] >> irule (cj 1 type_memory_size_pos) >>
-             metis_tac[assignable_type_slot_size_pos]) >>
+            (`assignable_type env.type_defs typ` by gvs[type_stmt_annassign, AllCaseEqs()] >>
+             drule_all_then ACCEPT_TAC
+               bodyFullAssignLocalLayoutTheory.expr_sim_inv_mods_memory_bytes_pos) >>
           irule body_annassign_memory_full >>
           asm_rewrite_tac[] >> qexistsl_tac [`env`,`env'`,`exps`,`mods`,`tops`] >>
           asm_rewrite_tac[]) >>

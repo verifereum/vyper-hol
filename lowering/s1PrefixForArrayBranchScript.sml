@@ -1,8 +1,9 @@
 (* Request-prefix companion to bodyFullForArrayBranch. *)
 Theory s1PrefixForArrayBranch
 Ancestors
+  bodyFullForNonslotIteratorSource
   bodySingletonStmtGuards[qualified] stmtExprAllocationPreProps[qualified]
-  s1PrefixPreds bodyFullForArrayBranch s1PrefixDefs
+  s1PrefixPreds s1PrefixDefs
   s1PrefixForArrayRound s1PrefixForRounds s1PrefixCompose s1PrefixOfVV
   bodyTypedTargetScope[qualified,ignore_grammar] bodyInvCodeProps
   bodyFullForArrayRound bodyFullForFacts bodyFullForArray bodyFullShared
@@ -106,7 +107,8 @@ QED
 Resume compile_for_nonslot_array_frag_prefix[iterator_pre_mods]:
   mp_tac (Q.INST [`c` |-> `cenv`, `loop_body` |-> `loop_body`, `mods` |-> `[(NONE,tops)]`,
                    `exps` |-> `[]`, `ctx` |-> `ctx`, `id` |-> `id`, `n` |-> `n`,
-                   `typ` |-> `typ`, `bd` |-> `bd`] nonslot_iterator_expr_pre) >>
+                   `typ` |-> `typ`, `bd` |-> `bd`, `support_tops` |-> `tops`]
+      nonslot_iterator_expr_pre_with_support) >>
   simp[alistTheory.ALOOKUP_def]
 QED
 
