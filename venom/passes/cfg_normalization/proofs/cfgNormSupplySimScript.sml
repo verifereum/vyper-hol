@@ -4,50 +4,16 @@ Ancestors
   finite_map venomFnScheduleRunner unitShapeDefs stateFrame
   analysisSimProofsBase analysisSimDefs cfgNormSim execEquivParamProps passSharedDefs
   prevBbIndep o1PassLift simplifyCfgPhiRepair simplifyCfgWfssa gasEvents gasEventsFuel
-  venomWfProps
+  venomWfProps cfgNormSupplyScan relation simplifyCfgSimTools
 
-Theorem find_and_split_supply_cases:
-  !bbs fn s fn' changed s' rels.
-    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
-    (fn' = fn /\ ~changed /\ s' = s) \/
-    (?pred target. MEM target bbs /\ MEM pred fn.fn_blocks /\
-      MEM target.bb_label (bb_succs pred) /\
-      1 < LENGTH (block_preds fn target.bb_label) /\
-      1 < num_succs pred /\ changed /\
-      insert_split_supply s fn pred target = (fn',s'))
+Theorem cfg_norm_round_supply_unchanged:
+  cfg_norm_round_supply s fn = SOME (fn',F,rels,s') ==>
+  fn' = fn /\ s' = s /\ rels = []
 Proof
-  Induct_on `bbs` >- simp[find_and_split_supply_def] >>
-  rpt gen_tac >> simp[Once find_and_split_supply_def] >>
-  Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (simp[] >> strip_tac >> first_x_assum drule >>
-      strip_tac >> simp[] >> metis_tac[]) >>
-  simp[] >> Cases_on `FIND (\p. num_succs p > 1)
-                           (block_preds fn h.bb_label)`
-  >- (simp[] >> strip_tac >> first_x_assum drule >>
-      strip_tac >> simp[] >> metis_tac[]) >>
-  rename1 `FIND _ _ = SOME pred` >>
-  Cases_on `bb_ends_in_djmp pred /\
-            1 < LENGTH (FILTER bb_ends_in_djmp (block_preds fn h.bb_label))`
-  >- simp[] >>
-  Cases_on `insert_split_supply s fn pred h` >>
-  simp[] >> rpt strip_tac >>
-  drule venomExecPropsTheory.FIND_P >> simp[] >> strip_tac >>
-  drule venomExecPropsTheory.FIND_MEM >> strip_tac >>
-  gvs[block_preds_def, listTheory.MEM_FILTER] >>
-  qexistsl [`pred`,`h`] >> simp[]
-QED
-
-Theorem cfg_norm_round_supply_cases:
-  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
-  (fn' = fn /\ ~changed /\ s' = s) \/
-  (?pred target. MEM target fn.fn_blocks /\ MEM pred fn.fn_blocks /\
-    MEM target.bb_label (bb_succs pred) /\
-    1 < LENGTH (block_preds fn target.bb_label) /\
-    1 < num_succs pred /\ changed /\
-    insert_split_supply s fn pred target = (fn',s'))
-Proof
-  simp[cfg_norm_round_supply_def] >>
-  MATCH_ACCEPT_TAC find_and_split_supply_cases
+  simp[cfg_norm_round_supply_def] >> strip_tac >>
+  mp_tac (Q.INST [`P` |-> `\s f t g c rs. ~c ==> g = f /\ t = s /\ rs = []`]
+    find_and_split_supply_induct) >> simp[] >>
+  disch_then (drule_then assume_tac) >> simp[]
 QED
 
 Theorem lookup_block_snoc_other:
@@ -1823,6 +1789,242 @@ Proof
   Cases_on `a = pred.bb_label` >> simp[] >> metis_tac[]
 QED
 
+Theorem bb_succs_subst_fresh[local]:
+  ~MEM new (bb_succs bb) ==>
+  bb_succs (subst_label_terminator old new bb) =
+  MAP (\l. if l = old then new else l) (bb_succs bb)
+Proof
+  Cases_on `bb.bb_instructions` using listTheory.SNOC_CASES
+  >- simp[subst_label_terminator_def, bb_succs_instructions] >>
+  simp[subst_label_terminator_def, bb_succs_instructions,
+       listTheory.MAP_SNOC, listTheory.MEM_nub] >>
+  Cases_on `is_terminator x.inst_opcode`
+  >- (simp[get_successors_subst_label_inst_supply] >> strip_tac >>
+      `INJ (\l. if l = old then new else l) (set (get_successors x)) UNIV` by
+        (simp[pred_setTheory.INJ_DEF] >> metis_tac[]) >>
+      simp[listTheory.nub_MAP_INJ, listTheory.MAP_REVERSE]) >>
+  simp[get_successors_def, listTheory.nub_def]
+QED
+
+Theorem insert_split_supply_old_outdegree:
+  wf_function f /\ ir_supply_covers_fn s f /\ ir_supply_inst_ok s /\
+  MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\ MEM old f.fn_blocks /\
+  insert_split_supply s f pred target = (g,t) ==>
+  ?live. lookup_block old.bb_label g.fn_blocks = SOME live /\
+    num_succs live = num_succs old
+Proof
+  strip_tac >> drule insert_split_supply_labels >> strip_tac >>
+  drule_all supply_split_label_not_old >> strip_tac >>
+  drule_all supply_fresh_label_no_edges >> strip_tac >>
+  `~MEM split_bb.bb_label (bb_succs pred)` by
+    (qpat_x_assum `!a. ~fn_cfg_edge _ a _` (qspec_then `pred.bb_label` mp_tac) >>
+     simp[fn_cfg_edge_def] >> metis_tac[]) >>
+  `old.bb_label <> split_bb.bb_label /\ split_bb.bb_label <> old.bb_label` by
+    (fs[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
+  `ALL_DISTINCT (fn_labels f)` by fs[wf_function_def] >>
+  `lookup_block old.bb_label f.fn_blocks = SOME old` by
+    metis_tac[venomExecProofsTheory.wf_lookup_block] >>
+  Cases_on `old.bb_label = target.bb_label`
+  >- (`old = target` by (fs[fn_labels_def] >> metis_tac[all_distinct_map_mem_inj_cfg]) >>
+      qpat_x_assum `old = target` SUBST_ALL_TAC >>
+      drule_all insert_split_supply_target_lookup >> strip_tac >>
+      Cases_on `pred.bb_label = target.bb_label`
+      >- (`target = pred` by (fs[fn_labels_def] >> metis_tac[all_distinct_map_mem_inj_cfg]) >>
+          qpat_x_assum `target = pred` SUBST_ALL_TAC >>
+          simp[num_succs_def, bb_succs_update_phis_for_split, bb_succs_subst_fresh]) >>
+      simp[num_succs_def, bb_succs_update_phis_for_split]) >>
+  Cases_on `old.bb_label = pred.bb_label`
+  >- (`old = pred` by (fs[fn_labels_def] >> metis_tac[all_distinct_map_mem_inj_cfg]) >>
+      qpat_x_assum `old = pred` SUBST_ALL_TAC >>
+      drule_all insert_split_supply_pred_lookup >>
+      simp[num_succs_def, bb_succs_subst_fresh]) >>
+  drule_all insert_split_supply_other_lookup >> simp[]
+QED
+
+Theorem insert_split_supply_ir_covered:
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  insert_split_supply s fn pred target = (fn',s') ==>
+  ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s'
+Proof
+  strip_tac >> drule_all insert_split_supply_contract >> strip_tac >>
+  `ir_supply_inst_ok s'` by
+    gvs[cfg_fn_supply_contract_def, cfg_supply_extends_def] >>
+  `cfg_supply_covers_fn s fn` by
+    gvs[cfg_supply_covers_fn_def, ir_supply_covers_fn_def,
+        list_subset_def, listTheory.EVERY_MEM] >>
+  `cfg_supply_covers_block s pred /\ cfg_supply_covers_block s target` by
+    (gvs[cfg_supply_covers_fn_blocks, listTheory.EVERY_MEM] >> metis_tac[]) >>
+  drule_all insert_split_supply_covered >> strip_tac >>
+  gvs[cfg_supply_covers_fn_def, ir_supply_covers_fn_def,
+      list_subset_def, irSupplyTheory.ir_supply_inst_ok_def, listTheory.EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem num_preds_card:
+  ALL_DISTINCT (fn_labels f) ==> num_preds f l = CARD (set (pred_labels f l))
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (pred_labels f l)` by
+    (simp[pred_labels_def, block_preds_def] >> irule listTheory.ALL_DISTINCT_MAP_INJ >>
+     fs[fn_labels_def, listTheory.MEM_FILTER] >>
+     metis_tac[all_distinct_map_mem_inj_cfg, listTheory.ALL_DISTINCT_MAP,
+               listTheory.FILTER_ALL_DISTINCT]) >>
+  drule listTheory.ALL_DISTINCT_CARD_LIST_TO_SET >>
+  simp[num_preds_def, pred_labels_def]
+QED
+
+Theorem insert_split_supply_num_preds:
+  wf_function f /\ ir_supply_covers_fn s f /\ ir_supply_inst_ok s /\
+  MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
+  fn_cfg_edge f pred.bb_label target.bb_label /\
+  build_split_block_supply s pred target = (split,repls,t) /\
+  insert_split_supply s f pred target = (g,t) ==>
+  (!l. MEM l (fn_labels f) ==> num_preds g l = num_preds f l) /\
+  num_preds g split.bb_label = 1
+Proof
+  strip_tac >>
+  `wf_function g` by metis_tac[insert_split_supply_wf_function] >>
+  `ALL_DISTINCT (fn_labels f) /\ ALL_DISTINCT (fn_labels g)` by fs[wf_function_def] >>
+  `~MEM split.bb_label (fn_labels f)` by metis_tac[supply_split_label_not_old] >>
+  `(!a. ~fn_cfg_edge f a split.bb_label) /\ (!b. ~fn_cfg_edge f split.bb_label b)` by
+    metis_tac[supply_fresh_label_no_edges] >>
+  `MEM target.bb_label (fn_labels f)` by
+    (simp[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
+  `split.bb_label <> target.bb_label` by metis_tac[] >>
+  simp[num_preds_card] >> conj_tac
+  >- (rpt strip_tac >>
+      `?b. MEM b f.fn_blocks /\ b.bb_label = l` by
+        (qpat_assum `MEM l (fn_labels f)` mp_tac >>
+         simp[NoAsms, fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
+      `!a. fn_cfg_edge g a b.bb_label <=>
+        if b.bb_label = target.bb_label then
+          a = split.bb_label \/ (a <> pred.bb_label /\ fn_cfg_edge f a b.bb_label)
+        else fn_cfg_edge f a b.bb_label` by
+        (gen_tac >> irule insert_split_supply_incoming_edges >> metis_tac[]) >>
+      Cases_on `l = target.bb_label`
+      >- (`set (pred_labels g l) = split.bb_label INSERT
+           (set (pred_labels f l) DELETE pred.bb_label)` by
+            (simp[pred_setTheory.EXTENSION, pred_labels_edge] >> metis_tac[]) >>
+          `MEM pred.bb_label (pred_labels f l) /\ ~MEM split.bb_label (pred_labels f l)` by
+            metis_tac[pred_labels_edge] >>
+          `0 < CARD (set (pred_labels f l))` by
+            (simp[GSYM arithmeticTheory.NOT_ZERO_LT_ZERO, pred_setTheory.CARD_EQ_0] >>
+             Cases_on `pred_labels f l` >> gvs[]) >>
+          gvs[pred_setTheory.CARD_DELETE] >> decide_tac) >>
+      `set (pred_labels g l) = set (pred_labels f l)` by
+        (simp[pred_setTheory.EXTENSION, pred_labels_edge] >> metis_tac[]) >> simp[]) >>
+  `set (pred_labels g split.bb_label) = {pred.bb_label}` suffices_by simp[] >>
+  simp[pred_setTheory.EXTENSION, pred_labels_edge] >> gen_tac >>
+  drule_all insert_split_supply_cfg_edges >>
+  disch_then (qspecl_then [`split.bb_label`,`x`] mp_tac) >>
+  simp[] >> metis_tac[fn_cfg_edge_member_label]
+QED
+
+Definition cfg_norm_split_step_def:
+  cfg_norm_split_step (s,f) (t,g) <=>
+    ?pred target. MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
+      1 < num_succs pred /\ 1 < num_preds f target.bb_label /\
+      fn_cfg_edge f pred.bb_label target.bb_label /\
+      insert_split_supply s f pred target = (g,t)
+End
+
+Theorem find_and_split_supply_cases:
+  !bbs snapshot fn s fn' changed s' rels.
+    wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+    ALL_DISTINCT (MAP (\bb. bb.bb_label) bbs) /\
+    (!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels fn) /\
+      num_preds fn bb.bb_label = num_preds snapshot bb.bb_label) /\
+    (!bb pred. MEM bb bbs /\ MEM pred (block_preds snapshot bb.bb_label) /\
+      1 < num_succs pred ==>
+      ?live. lookup_block pred.bb_label fn.fn_blocks = SOME live /\
+        MEM bb.bb_label (bb_succs live) /\ 1 < num_succs live) /\
+    find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
+    RTC cfg_norm_split_step (s,fn) (s',fn')
+Proof
+  Induct >- simp[find_and_split_supply_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `find_and_split_supply _ _ _ (_::_) = _` mp_tac >>
+  simp[Once find_and_split_supply_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[listTheory.MEM_MAP]
+  >- (first_x_assum irule >> metis_tac[])
+  >- (first_x_assum irule >> metis_tac[]) >>
+  rename1 `FIND _ (block_preds snapshot head.bb_label) = SOME p` >>
+  rename1 `lookup_block p.bb_label fn.fn_blocks = SOME pred` >>
+  rename1 `lookup_block head.bb_label fn.fn_blocks = SOME target` >>
+  rename1 `insert_split_supply s fn pred target = (mid,t)` >>
+  `MEM p (block_preds snapshot head.bb_label) /\ 1 < num_succs p` by
+    (qpat_assum `FIND _ _ = SOME p` (fn th =>
+       mp_tac (MATCH_MP venomExecPropsTheory.FIND_MEM th) >>
+       mp_tac (MATCH_MP venomExecPropsTheory.FIND_P th)) >> simp[]) >>
+  `1 < num_succs pred /\ MEM head.bb_label (bb_succs pred)` by
+    (qpat_assum `!bb p. _ ==> ?live. _` (qspecl_then [`head`,`p`] mp_tac) >>
+     impl_tac >- simp[] >>
+     disch_then strip_assume_tac >> gvs[]) >>
+  `MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ target.bb_label = head.bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `fn_cfg_edge fn pred.bb_label target.bb_label` by
+    (simp[fn_cfg_edge_def] >> metis_tac[]) >>
+  `1 < num_preds fn target.bb_label` by
+    (`num_preds fn head.bb_label = num_preds snapshot head.bb_label` by metis_tac[] >>
+     fs[num_preds_def]) >>
+  `cfg_norm_split_step (s,fn) (t,mid)` by
+    (simp[cfg_norm_split_step_def] >> metis_tac[]) >>
+  `wf_function mid /\ ir_supply_covers_fn t mid /\ ir_supply_inst_ok t` by
+    metis_tac[insert_split_supply_wf_function, insert_split_supply_ir_covered] >>
+  drule insert_split_supply_labels >> strip_tac >>
+  drule_all insert_split_supply_num_preds >> strip_tac >>
+  `!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels mid) /\
+    num_preds mid bb.bb_label = num_preds snapshot bb.bb_label` by
+    (simp[] >> metis_tac[]) >>
+  `ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels mid)` by
+    fs[wf_function_def] >>
+  `!bb p. MEM bb bbs /\ MEM p (block_preds snapshot bb.bb_label) /\
+    1 < num_succs p ==> ?live. lookup_block p.bb_label mid.fn_blocks = SOME live /\
+      MEM bb.bb_label (bb_succs live) /\ 1 < num_succs live` by
+    (rpt strip_tac >> rename1 `MEM source (block_preds snapshot bb.bb_label)` >>
+     `?old. lookup_block source.bb_label fn.fn_blocks = SOME old /\
+       MEM bb.bb_label (bb_succs old) /\ 1 < num_succs old` by metis_tac[] >>
+     `?b. lookup_block bb.bb_label fn.fn_blocks = SOME b` by
+       (Cases_on `lookup_block bb.bb_label fn.fn_blocks` >>
+        gvs[lookup_block_NONE, GSYM fn_labels_def]) >>
+     imp_res_tac lookup_block_MEM >> imp_res_tac lookup_block_label >>
+     `?live. lookup_block old.bb_label mid.fn_blocks = SOME live /\
+       num_succs live = num_succs old` by metis_tac[insert_split_supply_old_outdegree] >>
+     qexists_tac `live` >> gvs[] >>
+     `fn_cfg_edge fn old.bb_label b.bb_label` by
+       metis_tac[fn_cfg_edge_member_label] >>
+     `b.bb_label <> target.bb_label` by metis_tac[] >>
+     `fn_cfg_edge mid old.bb_label b.bb_label <=>
+       if b.bb_label = target.bb_label then
+         old.bb_label = split_bb.bb_label \/
+         (old.bb_label <> pred.bb_label /\ fn_cfg_edge fn old.bb_label b.bb_label)
+       else fn_cfg_edge fn old.bb_label b.bb_label` by
+       (irule insert_split_supply_incoming_edges >> metis_tac[]) >>
+     `MEM live mid.fn_blocks /\ live.bb_label = source.bb_label` by
+       metis_tac[lookup_block_label, lookup_block_MEM] >>
+     `fn_cfg_edge mid live.bb_label bb.bb_label <=> MEM bb.bb_label (bb_succs live)` by
+       (irule fn_cfg_edge_member_label >> simp[]) >>
+     gvs[]) >>
+  irule (CONJUNCT2 (SPEC_ALL relationTheory.RTC_RULES)) >>
+  qexists_tac `(t,mid)` >> simp[] >>
+  first_x_assum irule >> metis_tac[]
+QED
+
+Theorem cfg_norm_round_supply_cases:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  RTC cfg_norm_split_step (s,fn) (s',fn')
+Proof
+  strip_tac >> fs[cfg_norm_round_supply_def] >>
+  irule find_and_split_supply_cases >>
+  goal_assum (drule_at Any) >>
+  simp[GSYM fn_labels_def] >>
+  fs[wf_function_def, fn_labels_def, block_preds_def, listTheory.MEM_FILTER] >>
+  simp[listTheory.MEM_MAP] >>
+  metis_tac[venomExecProofsTheory.MEM_lookup_block]
+QED
+
 Theorem insert_split_supply_phi_edge_target:
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
@@ -2430,28 +2632,33 @@ Proof
       list_subset_def, irSupplyTheory.ir_supply_inst_ok_def, listTheory.EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem find_and_split_supply_norm_inv:
-  supply_norm_inv s fn /\ EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-  find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+Theorem cfg_norm_split_steps_invariant:
+  (!s f t g pred target. P s f /\ MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
+    1 < num_succs pred /\ fn_cfg_edge f pred.bb_label target.bb_label /\
+    insert_split_supply s f pred target = (g,t) ==> P t g) ==>
+  !s f t g. P s f /\ RTC cfg_norm_split_step (s,f) (t,g) ==> P t g
+Proof
+  strip_tac >>
+  `!x y. (\(s,f). P s f) x /\ RTC cfg_norm_split_step x y ==> (\(s,f). P s f) y`
+    suffices_by simp[pairTheory.FORALL_PROD] >>
+  ho_match_mp_tac relationTheory.RTC_lifts_invariants >>
+  Cases >> Cases >> simp[cfg_norm_split_step_def] >> metis_tac[]
+QED
+
+Theorem cfg_norm_split_steps_norm_inv:
+  supply_norm_inv s fn /\ RTC cfg_norm_split_step (s,fn) (s',fn') ==>
   supply_norm_inv s' fn'
 Proof
-  strip_tac >> drule find_and_split_supply_cases >> strip_tac
-  >- gvs[] >>
-  `MEM target fn.fn_blocks` by
-    (gvs[listTheory.EVERY_MEM] >> first_x_assum irule >> simp[]) >>
-  `fn_cfg_edge fn pred.bb_label target.bb_label` by
-    (simp[fn_cfg_edge_def] >> qexists `pred` >> simp[]) >>
-  irule insert_split_supply_norm_inv >> metis_tac[]
+  mp_tac (Q.INST [`P` |-> `supply_norm_inv`] cfg_norm_split_steps_invariant) >>
+  metis_tac[insert_split_supply_norm_inv]
 QED
 
 Theorem cfg_norm_round_supply_norm_inv:
   supply_norm_inv s fn /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   supply_norm_inv s' fn'
 Proof
-  simp[cfg_norm_round_supply_def] >> strip_tac >>
-  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
-    simp[listTheory.EVERY_MEM] >>
-  metis_tac[find_and_split_supply_norm_inv]
+  strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
+  metis_tac[cfg_norm_round_supply_cases, cfg_norm_split_steps_norm_inv]
 QED
 
 Theorem cfg_norm_iter_supply_norm_inv:
@@ -4352,6 +4559,26 @@ Proof
   Cases_on `bb.bb_instructions` >> gvs[]
 QED
 
+Theorem no_djmp_num_succs:
+  EVERY inst_wf bb.bb_instructions /\ EVERY label_positions_ok bb.bb_instructions ==>
+  num_succs bb <= 2
+Proof
+  strip_tac >> CCONTR_TAC >>
+  `1 < num_succs bb` by decide_tac >>
+  `bb.bb_instructions <> []` by (Cases_on `bb.bb_instructions` >> gvs[num_succs_def, bb_succs_def]) >>
+  `inst_wf (LAST bb.bb_instructions) /\ label_positions_ok (LAST bb.bb_instructions)` by
+    metis_tac[rich_listTheory.LAST_MEM, listTheory.EVERY_MEM] >>
+  drule_all supply_multi_successor_jump >> strip_tac
+  >- (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def] >> rpt strip_tac >>
+      gvs[num_succs_def, bb_succs_instructions, get_successors_def, is_terminator_def,
+          venomStateTheory.get_label_def, listTheory.nub_def]) >>
+  drule_all supply_label_safe_JNZ_shape >> strip_tac >>
+  Cases_on `c` >>
+  gvs[num_succs_def, bb_succs_instructions, get_successors_def, is_terminator_def,
+      venomStateTheory.get_label_def, stackPlanTypesTheory.is_label_operand_def, listTheory.nub_def] >>
+  BasicProvers.every_case_tac >> gvs[]
+QED
+
 Theorem supply_run_block_entry_control:
   wf_function fn /\ fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
   bb.bb_label = u.vs_current_bb /\ run_block_entry fuel ctx bb u = OK out ==>
@@ -6113,20 +6340,19 @@ Proof
 QED
 
 Theorem supply_find_split_cong:
-  !bbs fn s t g c rels s' h d rels' t'.
+  !bbs snapshot fn s t g c rels s' h d rels' t'.
     supply_eq_mod_ids s t /\
-    find_and_split_supply fn s bbs = SOME (g,c,rels,s') /\
-    find_and_split_supply fn t bbs = SOME (h,d,rels',t') ==>
+    find_and_split_supply snapshot fn s bbs = SOME (g,c,rels,s') /\
+    find_and_split_supply snapshot fn t bbs = SOME (h,d,rels',t') ==>
     g = h /\ c = d /\ supply_eq_mod_ids s' t'
 Proof
-  Induct >- simp[find_and_split_supply_def] >>
+  Induct >> simp[find_and_split_supply_def] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[]) >>
-  Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[]) >>
-  gvs[find_and_split_supply_def, AllCaseEqs()] >>
-  metis_tac[supply_insert_split_cong]
+  gvs[Once find_and_split_supply_def, AllCaseEqs()]
+  >- first_x_assum (drule_all_then ACCEPT_TAC)
+  >- first_x_assum (drule_all_then ACCEPT_TAC) >>
+  drule_all supply_insert_split_cong >> strip_tac >> gvs[] >>
+  first_x_assum (drule_all_then strip_assume_tac) >> simp[]
 QED
 
 Theorem supply_round_cong:
@@ -6520,14 +6746,36 @@ Theorem cfg_norm_round_supply_gas_events_prefix:
     (terminates (run_blocks n ctx fn u) ==>
       extra = [] /\ frame_result_rel (run_blocks n ctx fn u) (run_blocks m ctx fn' u))
 Proof
-  strip_tac >> drule cfg_norm_round_supply_cases >> strip_tac
-  >- (gvs[] >> qexistsl_tac [`n`, `[]`] >>
-      simp[o1PassLiftTheory.frame_result_rel_def] >>
-      Cases_on `run_blocks n ctx fn u` >>
-      gvs[o1PassLiftTheory.frame_result_rel_def, o1PassLiftTheory.run_blocks_not_OK,
-          passSimulationDefsTheory.terminates_def]) >>
-  Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
-  rename1 `build_split_block_supply s pred target = (split,repls,rest)` >>
-  `rest = s'` by gvs[insert_split_supply_def] >> gvs[] >>
-  irule insert_split_supply_gas_events_prefix >> metis_tac[]
+  `!x y. RTC cfg_norm_split_step x y ==>
+    supply_norm_inv (FST x) (SND x) /\ EVERY label_positions_ok (fn_insts (SND x)) /\
+    fn_entry_state (SND x) u ==>
+    !fuel. ?m extra.
+      gas_events_blocks m ctx (SND y) u = gas_events_blocks fuel ctx (SND x) u ++ extra /\
+      (terminates (run_blocks fuel ctx (SND x) u) ==>
+       extra = [] /\ frame_result_rel (run_blocks fuel ctx (SND x) u)
+         (run_blocks m ctx (SND y) u))` suffices_by
+    (simp[pairTheory.FORALL_PROD] >> metis_tac[cfg_norm_round_supply_cases,
+      supply_norm_inv_projections]) >>
+  ho_match_mp_tac relationTheory.RTC_INDUCT >> conj_tac
+  >- (rpt strip_tac >> qexistsl_tac [`fuel`, `[]`] >>
+      simp[run_blocks_frame_result_refl]) >>
+  Cases >> Cases >> Cases >>
+  simp[cfg_norm_split_step_def] >> rpt strip_tac >>
+  rename1 `insert_split_supply initial f pred target = (mid, next)` >>
+  `supply_norm_inv next mid` by metis_tac[insert_split_supply_norm_inv] >>
+  `EVERY label_positions_ok (fn_insts mid)` by
+    metis_tac[supply_norm_inv_projections, insert_split_supply_label_positions_ok] >>
+  `fn_entry_state mid u` by
+    (`f.fn_blocks <> []` by (Cases_on `f.fn_blocks` >> gvs[]) >>
+     drule_all insert_split_supply_entry >> fs[fn_entry_state_def]) >>
+  drule insert_split_supply_labels >> strip_tac >>
+  `?m extra. gas_events_blocks m ctx mid u = gas_events_blocks fuel ctx f u ++ extra /\
+    (terminates (run_blocks fuel ctx f u) ==> extra = [] /\
+     frame_result_rel (run_blocks fuel ctx f u) (run_blocks m ctx mid u))` by
+    (irule insert_split_supply_gas_events_prefix >> metis_tac[]) >>
+  qpat_x_assum `supply_norm_inv next mid /\ _ ==> !fuel. _` mp_tac >>
+  simp[] >> disch_then (qspec_then `m` strip_assume_tac) >>
+  rename1 `gas_events_blocks k ctx _ u = gas_events_blocks m ctx mid u ++ suffix` >>
+  qexistsl_tac [`k`, `extra ++ suffix`] >> simp[listTheory.APPEND_ASSOC] >>
+  metis_tac[frame_result_rel_trans, frame_result_rel_terminates]
 QED

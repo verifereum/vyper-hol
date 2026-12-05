@@ -7,18 +7,6 @@ Ancestors
   asmWf asmIR symbolResolve
   finite_map list rich_list
 
-Theorem deploy_label_map_runtime_suffix[local]:
-  apply_unit_label_map lm unit = SOME unit' /\
-  unit.cu_data_segment = pre ++
-    [<|ds_label := "runtime_begin"; ds_items := [DataBytes bytes]|>] ==>
-  ?pre'. unit'.cu_data_segment = pre' ++
-    [<|ds_label := "runtime_begin"; ds_items := [DataBytes bytes]|>]
-Proof
-  simp[apply_unit_label_map_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[apply_resolved_unit_label_map_def] >>
-  simp[MAP_APPEND] >> metis_tac[]
-QED
-
 Theorem deploy_fn_pass_runtime_suffix[local]:
   run_configured_fn_passes runner rpolicy passes name unit supply =
     SOME (unit',supply') /\
@@ -29,10 +17,7 @@ Theorem deploy_fn_pass_runtime_suffix[local]:
 Proof
   simp[run_configured_fn_passes_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
-  rename1 `(apply_unit_data_relabels relabels mapped).cu_data_segment` >>
-  `?p. mapped.cu_data_segment = p ++
-    [<|ds_label := "runtime_begin"; ds_items := [DataBytes bytes]|>]` by
-    (drule deploy_label_map_runtime_suffix >> simp[] >> metis_tac[]) >>
+  rename1 `(apply_unit_data_relabels relabels _).cu_data_segment` >>
   qmatch_goalsub_abbrev_tac `[section]` >>
   `FOLDL (\ds entry. map_unit_data_section [entry] ds) section relabels =
    section` by
