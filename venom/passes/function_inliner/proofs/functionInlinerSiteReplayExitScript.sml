@@ -80,9 +80,9 @@ Triviality inl_replay_source_facts:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule occ_frame_reachable_projection >> strip_tac >>
+  drule_then strip_assume_tac functionInlinerSiteShapeTheory.inliner_shape_context_functions >>
   `raw_reachable vs C fn inst s` by
-    (irule frameRawProjectionTheory.frame_reachable_raw >>
-     metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions]) >>
+    (irule frameRawProjectionTheory.frame_reachable_raw >> metis_tac[]) >>
   drule raw_reachable_active >> strip_tac >>
   `~s.vs_call_ctx.cc_static` by
     (drule dftGasInvOracleFrameTheory.raw_reachable_call_ctx >> fs[o1_run_state_ok_def]) >>
@@ -92,8 +92,7 @@ Proof
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
     metis_tac[inl_occurrence_env_of_reachable] >>
   `MEM fn (reachable_ctx C).ctx_functions` by
-    (irule frame_reachable_inliner_ctx >>
-     fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
+    (irule frame_reachable_inliner_ctx >> metis_tac[]) >>
   `o1_fn_shape (reachable_ctx C) fn` by
     fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
   fs[o1_fn_shape_def, fn_shape_ok_def, ptr_discipline_def, EVERY_MEM] >>
