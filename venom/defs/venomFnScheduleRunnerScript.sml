@@ -87,10 +87,14 @@ Definition run_configured_fn_pass_fold_def:
                ir_supply_extends s out.fpo_supply /\
                ir_supply_covers_fn out.fpo_supply out.fpo_function /\
                ir_supply_covers_unit out.fpo_supply observed
-            then run_configured_fn_pass_fold runner rpolicy passes unit
-                   out.fpo_supply out.fpo_function
-                   (label_map ++ out.fpo_label_map)
-                   (data_relabels ++ out.fpo_data_relabels)
+            then
+              case resolve_label_map out.fpo_label_map of
+                NONE => NONE
+              | SOME resolved =>
+                  run_configured_fn_pass_fold runner rpolicy passes unit
+                    out.fpo_supply out.fpo_function
+                    (label_map ++ out.fpo_label_map)
+                    (data_relabels ++ resolved ++ out.fpo_data_relabels)
             else NONE
 End
 
@@ -115,7 +119,8 @@ Definition run_configured_fn_passes_def:
                     case apply_unit_label_map label_map candidate of
                       NONE => NONE
                     | SOME unit1 =>
-                        let unit' = apply_unit_data_relabels data_relabels unit1 in
+                        let unit' = apply_unit_data_relabels data_relabels
+                          (unit1 with cu_data_segment := unit.cu_data_segment) in
                         if unit_labels_wf unit' /\
                            list_subset (unit_invoke_targets unit')
                              (unit_invoke_targets unit) /\

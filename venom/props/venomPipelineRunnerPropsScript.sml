@@ -247,13 +247,15 @@ End
 Theorem run_configured_fn_pass_fold_first_step[local]:
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
     (pass::passes) unit s fn labels data_relabels = SOME result ==>
-  ?observed out.
+  ?observed out resolved.
     unit_with_current_fn unit fn = SOME observed /\
     execute_configured_fn_pass rpolicy pass observed s fn = SOME out /\
     fn_pass_effects_hold (fn_pass_tag pass) fn out /\
+    resolve_label_map out.fpo_label_map = SOME resolved /\
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
       passes unit out.fpo_supply out.fpo_function
-      (labels ++ out.fpo_label_map) (data_relabels ++ out.fpo_data_relabels) = SOME result
+      (labels ++ out.fpo_label_map)
+      (data_relabels ++ resolved ++ out.fpo_data_relabels) = SOME result
 Proof
   simp[venomFnScheduleRunnerTheory.run_configured_fn_pass_fold_def,
        AllCaseEqs()] >> metis_tac[]

@@ -23,6 +23,7 @@ Ancestors
   o1CreateSizeTransport
   mem2varWitness functionInlinerReturnPcWitness phiElimNonVacuity
   assertCombinerNonVacuity
+  cfgNormJumpTableChecks
   (* the function inliner's target statement, its checkers and witnesses *)
   functionInlinerShapeCheck functionInlinerReviewWitness
   functionInlinerPtrWitness functionInlinerIdWitness functionInlinerSiteWitness
