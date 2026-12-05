@@ -2,7 +2,7 @@ Theory functionInlinerSiteReachAllocate
 Ancestors
   functionInlinerSiteFitAllocNext
   functionInlinerSiteReachOrdinaryPost functionInlinerSiteReplayAdvanceCode
-  lowerDloadPtrDalloca
+  lowerDloadPtrDalloca lowerDloadPtrAllocTransport[qualified,ignore_grammar]
   functionInlinerSiteReachSync functionInlinerSiteReachOperands
   functionInlinerSiteFitStatic functionInlinerSiteFitDynamic functionInlinerSiteFitVarSupport
   functionInlinerSiteRun functionInlinerSiteStep functionInlinerSiteGuard

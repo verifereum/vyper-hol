@@ -8,7 +8,7 @@ Ancestors
   frameExecutionPrefix frameJointTransition frameRawProjection contextRawReachable
   allocaCacheProps ctxLookupAgree ctxLookupAgreeHelpers o1PassContract
   lowerDloadPtrRawReachable venomExecProofs contextCodegenRelProps contextCodegenRel
-  lowerDloadPtrDalloca[qualified,ignore_grammar] lowerDloadPtrJointAlloc[qualified,ignore_grammar]
+  lowerDloadPtrDalloca[qualified,ignore_grammar]
   ptrDiscipline venomInstProofs venomInstProofs1 venomWf venomExecSemantics
   venomLayout venomInst venomState string finite_map pred_set words list
 

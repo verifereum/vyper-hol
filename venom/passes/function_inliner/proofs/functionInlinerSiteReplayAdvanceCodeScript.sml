@@ -79,7 +79,6 @@ Theorem inl_advance_next_fetch:
 Proof
   strip_tac >> drule_all fnFrameRequestPrefixTheory.active_inst_next_nonterminator >>
   disch_then (qx_choose_then `ni` assume_tac) >> qexists_tac `ni` >> simp[] >>
-  metis_tac[lowerDloadPtrRawReachableTheory.inl_after_nonphi,
-            step_preserves_control_flow,
+  metis_tac[inl_after_nonphi, step_preserves_control_flow,
             simplifyCfgMergeSegmentTheory.scfg_step_OK_nonphi]
 QED
