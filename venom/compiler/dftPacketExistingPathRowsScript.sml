@@ -158,10 +158,7 @@ Proof
     metis_tac[TAKE_DROP_SUC,FLAT_APPEND,FLAT,APPEND_NIL] >>
   `LUPDATE (left ++ ins ++ right) q rows =
     TAKE q rows ++ [left ++ ins ++ right] ++ DROP (SUC q) rows` by
-    (qsuff_tac `!(rs:'v list list) n x. n < LENGTH rs ==>
-       LUPDATE x n rs = TAKE n rs ++ [x] ++ DROP (SUC n) rs`
-     >- metis_tac[] >>
-     Induct >- simp[] >> rpt gen_tac >> Cases_on `n` >> simp[LUPDATE_def]) >>
+    simp[passSharedListTheory.lupdate_take_drop] >>
   qexistsl [`FLAT (MAP (\f. FLAT (THE (FLOOKUP tab (a,f)))) ds) ++
       FLAT (TAKE q rows) ++ left`,
     `right ++ FLAT (DROP (SUC q) rows) ++

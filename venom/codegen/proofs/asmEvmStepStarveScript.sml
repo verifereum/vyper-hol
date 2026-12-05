@@ -14,7 +14,7 @@
 
 Theory asmEvmStepStarve
 Ancestors
-  passSharedList evmStepSim asmDataSuffixProps codegenRel asmSem asmWf symbolResolve
+  evmStepSim asmDataSuffixProps codegenRel asmSem asmWf symbolResolve
   asmToBytecodeProofs asmEncodeParse vfmExecution vfmExecutionProp rich_list
   arithmetic pair vfmOperation asmParseProofs spillSim list
 Libs
@@ -2176,14 +2176,6 @@ Proof
   simp[] >> disj1_tac >> irule starve_handle_resource >> simp[]
 QED
 
-Theorem starve_swap_stack[local]:
-  !n stk. SUC n < LENGTH stk ==>
-    LUPDATE (HD stk) (SUC n) (LUPDATE (EL (SUC n) stk) 0 stk) =
-      EL n (TL stk) :: TAKE n (TL stk) ++ [HD stk] ++ DROP (SUC n) (TL stk)
-Proof
-  Cases_on `stk` >> simp[LUPDATE_def, passSharedListTheory.lupdate_take_drop]
-QED
-
 Theorem starve_swap:
   !prog as es n.
     asm_encoding_wf prog /\ asm_evm_rel prog as es /\
@@ -2217,7 +2209,7 @@ Proof
            set_current_context_def, is_call_def] >>
       qpat_x_assum `asm_evm_rel _ _ _` mp_tac >>
       simp[asm_evm_rel_def] >> strip_tac >>
-      simp[asm_evm_rel_def, asm_next_def, starve_swap_stack] >>
+      simp[asm_evm_rel_def, asm_next_def, swap_lupdate_eq] >>
       once_rewrite_tac[GSYM ADD1] >> simp[asm_pc_to_offset_suc] >>
       irule ewi_length >>
       fs[asm_encoding_wf_def, LET_THM, encoding_wf_inst_def, UNCURRY] >>
