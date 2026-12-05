@@ -257,19 +257,16 @@ QED
 Resume inl_fit_observed_request_effect[call]:
   `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
   qpat_x_assum `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` mp_tac >>
-  (let
-     val call_args =
-       `?g addr v a l dst z out. i.inst_operands = [g;addr;v;a;l;dst;z] /\
-         i.inst_outputs = [out]` by observed_syntax >>
-       observed_scalars [`g`,`addr`,`v`,`l`,`z`]
-     val other_call_args =
-       `?g addr a l dst z out. i.inst_operands = [g;addr;a;l;dst;z] /\
-         i.inst_outputs = [out]` by observed_syntax >>
-       observed_scalars [`g`,`addr`,`l`,`z`]
-   in
-     (pure_rewrite_tac[MEM] >> strip_tac)
-       THENL [call_args, other_call_args, other_call_args]
-   end) >>
+  ((pure_rewrite_tac[MEM] >> strip_tac) >>>
+   SPLIT_LT 1
+     (ALLGOALS
+        (`?g addr v a l dst z out. i.inst_operands = [g;addr;v;a;l;dst;z] /\
+          i.inst_outputs = [out]` by observed_syntax >>
+         observed_scalars [`g`,`addr`,`v`,`l`,`z`]),
+      ALLGOALS
+        (`?g addr a l dst z out. i.inst_operands = [g;addr;a;l;dst;z] /\
+          i.inst_outputs = [out]` by observed_syntax >>
+         observed_scalars [`g`,`addr`,`l`,`z`]))) >>
   observed_address `a` `q` >> observed_address `dst` `e` >>
   `read_memory (w2n (w a)) (w2n (w l)) f.if_state =
    read_memory (w2n q) (w2n (w l)) t` by observed_read `a` `w l` `q` [] >>

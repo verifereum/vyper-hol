@@ -189,8 +189,15 @@ Proof
   >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
       `op_prov s.rc_prov a = NONE /\ op_prov w.rw_occ a = NONE` by
         (qpat_x_assum `MEM s.rc_inst.inst_opcode [ILOAD;ISTORE] \/ _` strip_assume_tac
-         >- (drule inl_fit_storage_operand_prov >> disch_then (qspec_then `a` mp_tac) >>
-             fs[occurrence_annotation_ok_def, MEM] >> metis_tac[]) >>
+         >- (qhdtm_assum `occurrence_annotation_ok`
+               (strip_assume_tac o REWRITE_RULE[occurrence_annotation_ok_def]) >>
+             `MEM s.rc_inst.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE]` by
+               fs[MEM] >>
+             drule inl_fit_storage_operand_prov >> disch_then (qspec_then `a` mp_tac) >>
+             impl_tac
+             >- (conj_tac >- (qexists_tac `P` >> first_assum ACCEPT_TAC) >>
+                 rpt conj_tac >> first_assum ACCEPT_TAC) >>
+             disch_then ACCEPT_TAC) >>
          drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `a` mp_tac) >>
          simp[] >> metis_tac[]) >>
       first_x_assum drule >> simp[inl_value_agree_def]) >>

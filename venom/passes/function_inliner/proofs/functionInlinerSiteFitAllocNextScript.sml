@@ -628,7 +628,7 @@ Proof
          unabbrev_all_tac >> asm_rewrite_tac[SUBMAP_FUPDATE_FLOOKUP]) >>
      drule_all inl_fit_alloca_hit_sites >> strip_tac >>
      `new_sites = sites` by fs[Abbr `new_sites`,FLOOKUP_DEF,FUPDATE_ELIM] >>
-     asm_simp_tac (srw_ss()) []) >>
+     asm_rewrite_tac[SUBMAP_REFL]) >>
   `ld_joint_erasure new_sites (occurrence_sites_step owner B i sp)` by
     (unabbrev_all_tac >> irule inl_fit_alloca_site_erasure >> asm_rewrite_tac[]) >>
   `inl_dynamic_geometry (dyn_floor C vs) dyn sp tp` by
