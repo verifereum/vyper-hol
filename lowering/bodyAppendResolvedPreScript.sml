@@ -2,7 +2,7 @@
 Theory bodyAppendResolvedPre
 Ancestors
   bodyInvExecutionProps bodyInvCodeProps bodyAppendStorageAdapter
-  bodySingletonCallSupport
+  bodySingletonCallSupport bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
   stmtExprAllocationPreProps compileUnit alist
   bodyAugPlaceTarget bodySimAugPlaceLoad bodyAppendStorageFacts bodyExprPreFacts bodyStorageCases
   bodySim exprSimHypsDefs targetPlaceSim targetPlaceLive gasContext
@@ -24,13 +24,6 @@ Proof
   rpt strip_tac >> spose_not_then assume_tac >>
   `supported_expr_exists (\e. ~pure_expr e) e` by
     (irule supported_expr_exists_root >> simp[]) >> gvs[]
-QED
-
-Theorem target_widths_indices[local]:
-  !bt. byte_widths_target bt <=> EVERY byte_widths_expr (target_indices bt)
-Proof
-  recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
-  simp[byte_widths_expr_def, target_indices_def]
 QED
 
 Theorem append_typed_root_not_immutable[local]:
@@ -94,15 +87,10 @@ Resume body_append_typed_pre[target]:
   simp[target_pre_def] >>
   conj_tac >- metis_tac[append_typed_root_not_immutable] >>
   `byte_widths_target bt` by
-    (drule_then assume_tac alloc_limits_target_indices_not_extcode >>
-     simp[target_widths_indices, EVERY_MEM] >> rpt strip_tac >>
-     rename1 `MEM key (target_indices bt)` >>
-     `~is_extcode key` by fs[EVERY_MEM] >>
-     CCONTR_TAC >>
-     `supported_expr_exists (\e. ~is_extcode e /\ ~byte_widths_expr e) key` by
-       (irule supported_expr_exists_root >> simp[]) >>
-     fs[stmt_exprs_ok_def, supported_stmt_expr_exists_def,
-        supported_target_exists_indices, EXISTS_MEM] >> metis_tac[]) >>
+    (irule bodyFlatTargetIndexPreModsTheory.target_widths_from_flat_checks >>
+     conj_tac
+     >- fs[stmt_exprs_ok_def, supported_stmt_expr_exists_def] >>
+     goal_assum (drule_at Any)) >>
   qpat_assum `body_stmt_safe _ _` (strip_assume_tac o
     SIMP_RULE std_ss [body_stmt_safe_def, supported_stmt_expr_exists_def,
       int_calls_stmt_def, EVERY_APPEND, DE_MORGAN_THM]) >>
