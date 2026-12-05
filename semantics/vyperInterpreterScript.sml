@@ -2233,7 +2233,8 @@ Definition send_call_value_def:
   let n = cx.txn.value in
   if n = 0 then return () else do
     check (mut = Payable) "not Payable";
-    transfer_value cx.txn.sender cx.txn.target n
+    if cx.txn.is_delegate then return ()
+    else transfer_value cx.txn.sender cx.txn.target n
   od
 End
 
