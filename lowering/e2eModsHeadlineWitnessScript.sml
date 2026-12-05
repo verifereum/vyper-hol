@@ -54,7 +54,10 @@ Proof
   mp_tac (LIST_CONJ [source_typed, call_state, provider_code]) >>
   simp[call_state_rel_mods_def, call_entry_rel_def, source_typing_ok_mods_def] >>
   strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl_tac [`ctxt`, `rb`, `rest`] >> fs[]
+  qexistsl_tac [`ctxt`, `rb`, `rest`] >> fs[] >>
+  qpat_assum `(ctxt,rb)::rest = linked_witness_es_call.contexts`
+    (fn th => simp[NoAsms, GSYM th]) >>
+  qexists_tac `d` >> first_assum ACCEPT_TAC
 QED
 
 val call_hypotheses =

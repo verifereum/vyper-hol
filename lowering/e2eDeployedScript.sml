@@ -130,7 +130,10 @@ Proof
      simp_tac (srw_ss()) [wf_account_state_def, lookup_account_def]) >>
   conj_tac
   >- (qexistsl_tac [`ctxt`, `rb`, `rest`] >> gvs[]) >>
-  asm_rewrite_tac[]
+  qpat_assum `(lookup_account p es.rollback.accounts).code = (lookup_account p am.accounts).code`
+    (SUBST1_TAC o SYM) >>
+  qpat_assum `(lookup_account p es.rollback.accounts).code = ctxt.msgParams.code` SUBST1_TAC >>
+  first_assum ACCEPT_TAC
 QED
 
 Triviality call_state_rel_entry:
