@@ -4706,9 +4706,8 @@ Theorem assign_inst_ok_sim:
     MEM inst (fn_insts fn) /\
     (* Jumps are simulated against the frame invariant (genFrameSim), whose
        statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+       jump needs and land at the target block's pc. DJMP resolves the
+       selector as a code address and checks the label against its targets. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -5258,9 +5257,8 @@ Theorem log_inst_ok_sim:
     MEM inst (fn_insts fn) /\
     (* Jumps are simulated against the frame invariant (genFrameSim), whose
        statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+       jump needs and land at the target block's pc. DJMP resolves the
+       selector as a code address and checks the label against its targets. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -5398,9 +5396,8 @@ Theorem assert_inst_ok_sim:
     MEM inst (fn_insts fn) /\
     (* Jumps are simulated against the frame invariant (genFrameSim), whose
        statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+       jump needs and land at the target block's pc. DJMP resolves the
+       selector as a code address and checks the label against its targets. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -5533,9 +5530,8 @@ Theorem assert_unreachable_inst_ok_sim:
     MEM inst (fn_insts fn) /\
     (* Jumps are simulated against the frame invariant (genFrameSim), whose
        statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+       jump needs and land at the target block's pc. DJMP resolves the
+       selector as a code address and checks the label against its targets. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -5700,9 +5696,8 @@ Theorem gen_inst_ok_sim_reloc:
     MEM inst (fn_insts fn) /\
     (* Jumps are simulated against the frame invariant (genFrameSim), whose
        statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+       jump needs and land at the target block's pc. DJMP resolves the
+       selector as a code address and checks the label against its targets. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -7673,9 +7668,8 @@ Theorem gen_inst_ok_sim:
     MEM inst (fn_insts fn) /\
     (* Jumps are simulated against the frame invariant (genFrameSim), whose
        statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+       jump needs and land at the target block's pc. DJMP resolves the
+       selector as a code address and checks the label against its targets. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
