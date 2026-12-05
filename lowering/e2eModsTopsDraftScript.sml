@@ -32,6 +32,7 @@ Ancestors
   vyperTypeContractSoundness e2eDeployFrame accountsRelProps vfmState
   linkedEmptyDeploySource linkedEmptyDeployTarget o1SafeUpto[qualified]
   linkedEmptyDeployMemory linkedEmptyDeployCode vyperCompiler linkedStructFields
+  linkedStorageLocationOrigin[qualified]
   o1OpcodeAbsence[qualified] venomCompilerWf[qualified] vyperTypeContractStaticMaps
   linkedDeployConstructorSource linkedDeployConstructorRun linkedDeployConstructorCode compileVyper
   linkedNonpayableDeploySource bodyFullShadowInternalRun internalBlockPackagingProps
@@ -1577,7 +1578,9 @@ val linked_deploy_constructor_source_tac =
   `?tops. ALOOKUP mods NONE = SOME tops` by
     (qpat_assum `deploy_state_rel_mods mods exps (assemble prog') am tx _`
        (strip_assume_tac o PURE_REWRITE_RULE [deploy_state_rel_mods_def]) >>
-     Cases_on `ALOOKUP mods NONE` >> fs[]) >>
+     qpat_assum `ALOOKUP mods NONE <> NONE`
+       (ACCEPT_TAC o PURE_REWRITE_RULE
+          [GSYM optionTheory.IS_SOME_EQ_NOT_NONE, optionTheory.IS_SOME_EXISTS])) >>
   drule_all linked_deploy_constructor_source >>
   disch_then (qx_choosel_then [`mut`,`src_args`,`raw_body`] strip_assume_tac);
 
@@ -4603,94 +4606,22 @@ val linked_ctor_bare_endpoint_proof_tac =
   `loc_n = type_memory_size loc_tv` by metis_tac[optionTheory.SOME_11] >>
   metis_tac[arithmeticTheory.LESS_EQ_LESS_TRANS];
 
-(* The base map only assigns locations to storage, transient or hashmap keys. *)
-val linked_ctor_bare_slot_source_tac =
-  `!ts owner base src id loc.
-     FLOOKUP (add_module_var_locations_src owner ts base) (src,id) = SOME loc ==>
-     FLOOKUP base (src,id) = SOME loc \/
-     (src = owner /\ find_var_decl_by_name id ts <> NONE)` by
-    (POP_ASSUM_LIST (K ALL_TAC) >>
-     Induct >> simp[add_module_var_locations_src_def] >>
-     Cases >> simp[add_module_var_locations_src_def, vyperStateTheory.find_var_decl_by_name_def] >>
-     rpt gen_tac >> rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-     strip_tac >> first_x_assum drule >>
-     simp[finite_mapTheory.FLOOKUP_UPDATE] >> rpt strip_tac >> gvs[AllCaseEqs()]) >>
-  `!ms base src id loc.
-     ALL_DISTINCT (MAP FST ms) /\
-     FLOOKUP (add_module_var_locations_mods ms base) (src,id) = SOME loc ==>
-     FLOOKUP base (src,id) = SOME loc \/
-     ?ts. ALOOKUP ms src = SOME ts /\ find_var_decl_by_name id ts <> NONE` by
-    (qpat_assum `!ts owner base src id loc. FLOOKUP (add_module_var_locations_src _ _ _) _ = _ ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     Induct >> simp[add_module_var_locations_mods_def] >>
-     PairCases >> simp[add_module_var_locations_mods_def] >>
-     rename1 `MEM owner (MAP FST rest)` >>
-     rpt strip_tac >> first_x_assum (drule_all_then strip_assume_tac)
-     >- (qpat_assum `!ts owner base src id loc. FLOOKUP (add_module_var_locations_src _ _ _) _ = _ ==> _`
-           (drule_then strip_assume_tac) >> simp[]) >>
-     Cases_on `owner = src` >> gvs[] >>
-     `ALOOKUP rest owner = NONE` by simp[alistTheory.ALOOKUP_NONE] >> gvs[]);
-
-(* Adding immutable regions cannot create a non-immutable location. *)
-val linked_ctor_bare_slot_frame_tac =
-  `!ts src base key loc. (!off. loc <> ImmutableLoc off) /\
-     FLOOKUP (add_annotated_immutables_src src ts base) key = SOME loc ==>
-     FLOOKUP base key = SOME loc` by
-    (POP_ASSUM_LIST (K ALL_TAC) >>
-     Induct >> simp[add_annotated_immutables_src_def] >>
-     Cases >> simp[add_annotated_immutables_src_def] >>
-     rpt gen_tac >> rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-     strip_tac >> first_x_assum drule_all >>
-     simp[finite_mapTheory.FLOOKUP_UPDATE, AllCaseEqs()] >> metis_tac[]) >>
-  `!ms base key loc. (!off. loc <> ImmutableLoc off) /\
-     FLOOKUP (add_annotated_immutables_mods ms base) key = SOME loc ==>
-     FLOOKUP base key = SOME loc` by
-    (qpat_assum `!ts src base key loc. _ /\ FLOOKUP (add_annotated_immutables_src _ _ _) _ = _ ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     Induct >> simp[add_annotated_immutables_mods_def] >>
-     PairCases >> simp[add_annotated_immutables_mods_def] >>
-     rpt strip_tac >> first_x_assum (drule_all_then assume_tac) >>
-     qpat_assum `!ts src base key loc. _ /\ FLOOKUP (add_annotated_immutables_src _ _ _) _ = _ ==> _`
-       (drule_all_then ACCEPT_TAC)) >>
-  `!ms sft base key loc. FLOOKUP (add_immutable_locations_unit sft ms base) key = SOME loc /\
-     (!off. loc <> ImmutableLoc off) ==> FLOOKUP base key = SOME loc` by
-    (qpat_assum `!ms base key loc. _ /\ FLOOKUP (add_annotated_immutables_mods _ _) _ = _ ==> _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> disch_tac >>
-     rpt gen_tac >> Cases_on `ms`
-     >- simp[add_immutable_locations_unit_def, add_annotated_immutables_mods_def] >>
-     rename1 `FLOOKUP (add_immutable_locations_unit _ (entry::rest) _) _ = _` >>
-     Cases_on `rest` >> PairCases_on `entry` >>
-     rename1 `FLOOKUP (add_immutable_locations_unit _ ((owner,_)::_) _) _ = _` >>
-     Cases_on `owner` >> simp[add_immutable_locations_unit_def] >>
-     rpt strip_tac >> metis_tac[add_immutable_locations_FLOOKUP]);
-
 val linked_ctor_bare_classify_tac =
   SUBGOAL_THEN ``!src id ty loc. FLOOKUP env.bare_globals (src,id) = SOME ty /\
       FLOOKUP ctor_ce.ce_module_vars (src,id) = SOME loc ==>
       ?off. loc = ImmutableLoc off`` assume_tac;
 
 val linked_ctor_bare_classify_prefix_tac =
-     qpat_assum `!ms sft base key loc. FLOOKUP (add_immutable_locations_unit _ _ _) _ = _ /\ _ ==> _` mp_tac >>
-     qpat_assum `!ms base src id loc. ALL_DISTINCT _ /\ FLOOKUP (add_module_var_locations_mods _ _) _ = _ ==> _` mp_tac >>
-     qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx` mp_tac >>
-     qpat_assum `env.bare_globals = deploy_art.cta_bare_globals` mp_tac >>
-     qpat_assum `check_contract T am.layouts tx.target mods = SOME deploy_art` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> ntac 2 disch_tac >>
-     pure_rewrite_tac [contract_inv_def, cenv_module_pins_mods_def] >>
-     disch_then (map_every assume_tac o CONJUNCTS) >> ntac 2 disch_tac >>
-     map_every qx_gen_tac [`loc_src`,`loc_id`,`loc_ty`,`bare_loc`] >>
-     disch_then (map_every assume_tac o CONJUNCTS) >>
-     CCONTR_TAC >>
-     `!a. bare_loc <> ImmutableLoc a` by (rpt strip_tac >> metis_tac[]) >>
-     `FLOOKUP (add_module_var_locations_mods mods FEMPTY) (loc_src,loc_id) = SOME bare_loc` by
-       (qpat_assum `ctor_ce.ce_module_vars = _`
-          (fn eq => qpat_assum `FLOOKUP ctor_ce.ce_module_vars _ = _`
-             (assume_tac o REWRITE_RULE [eq])) >>
-        qpat_assum `!ms sft base key loc. FLOOKUP (add_immutable_locations_unit _ _ _) _ = _ /\ _ ==> _`
-          (drule_all_then ACCEPT_TAC)) >>
-     qpat_assum `!ms base src id loc. ALL_DISTINCT _ /\ FLOOKUP (add_module_var_locations_mods _ _) _ = _ ==> _`
-       (drule_all_then (mp_tac o SIMP_RULE (srw_ss()) [finite_mapTheory.FLOOKUP_EMPTY])) >>
-     disch_then (qx_choose_then `slot_tops` strip_assume_tac);
+  qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx` mp_tac >>
+  qpat_assum `env.bare_globals = deploy_art.cta_bare_globals` mp_tac >>
+  qpat_assum `check_contract T am.layouts tx.target mods = SOME deploy_art` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 disch_tac >>
+  map_every qx_gen_tac [`loc_src`,`loc_id`,`loc_ty`,`bare_loc`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  CCONTR_TAC >>
+  `!a. bare_loc <> ImmutableLoc a` by (rpt strip_tac >> metis_tac[]) >>
+  drule_all_then (qx_choose_then `slot_tops` strip_assume_tac)
+    linkedStorageLocationOriginTheory.contract_inv_nonimmutable_module_location;
 
 val linked_ctor_bare_classify_checker_tac =
   `FLOOKUP deploy_art.cta_bare_globals (loc_src,loc_id) = SOME loc_ty` by
@@ -4698,7 +4629,8 @@ val linked_ctor_bare_classify_checker_tac =
        (PURE_REWRITE_TAC o single o SYM) >> FIRST_ASSUM ACCEPT_TAC) >>
   `find_var_decl_by_name loc_id slot_tops = NONE` by
     (qpat_assum `check_contract T am.layouts tx.target mods = SOME deploy_art` mp_tac >>
-     qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME mods` mp_tac >>
+     qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx`
+       (mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [contract_inv_def]) >>
      qpat_assum `ALOOKUP mods loc_src = SOME slot_tops` mp_tac >>
      qpat_assum `FLOOKUP deploy_art.cta_bare_globals (loc_src,loc_id) = SOME loc_ty` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
@@ -4736,13 +4668,6 @@ val linked_ctor_bare_placement_tac =
      rpt strip_tac >> first_x_assum (drule_all_then ACCEPT_TAC)) >>
   qpat_x_assum `(!src id off n. immutable_region_mods mods src id off n ==> _) ==> !src id ty off tv. _` kall_tac >>
   qpat_x_assum `!src id ty loc. FLOOKUP env.bare_globals _ = _ /\ FLOOKUP ctor_ce.ce_module_vars _ = _ ==> _` kall_tac;
-
-val linked_ctor_bare_slot_cleanup_tac =
-  qpat_x_assum `!ts owner base src id loc. FLOOKUP (add_module_var_locations_src _ _ _) _ = _ ==> _` kall_tac >>
-  qpat_x_assum `!ms base src id loc. ALL_DISTINCT _ /\ FLOOKUP (add_module_var_locations_mods _ _) _ = _ ==> _` kall_tac >>
-  qpat_x_assum `!ts src base key loc. _ /\ FLOOKUP (add_annotated_immutables_src _ _ _) _ = _ ==> _` kall_tac >>
-  qpat_x_assum `!ms base key loc. _ /\ FLOOKUP (add_annotated_immutables_mods _ _) _ = _ ==> _` kall_tac >>
-  qpat_x_assum `!ms sft base key loc. FLOOKUP (add_immutable_locations_unit _ _ _) _ = _ /\ _ ==> _` kall_tac;
 
 (* Each region records the declaration used by both the checker and
    the compiler's immutable layout. *)
@@ -5427,34 +5352,31 @@ fun linked_entry_machine_world_tac frame =
             entry_venom_state_fresh, vyperInterpreterTheory.initial_state_def, contexts]))) >>
   pop_assum strip_assume_tac;
 
-fun linked_entry_machine_call_fields_tac frame =
-  qpat_assum `actual.vs_call_ctx = vi.vs_call_ctx` SUBST1_TAC >>
-  qpat_assum `actual.vs_tx_ctx = vi.vs_tx_ctx` SUBST1_TAC >>
-  qpat_assum `actual.vs_block_ctx = vi.vs_block_ctx` SUBST1_TAC >>
-  qpat_assum `vi.vs_call_ctx = vs.vs_call_ctx` SUBST1_TAC >>
-  qpat_assum `vi.vs_tx_ctx = vs.vs_tx_ctx` SUBST1_TAC >>
-  qpat_assum `vi.vs_block_ctx = vs.vs_block_ctx` SUBST1_TAC >>
-  qpat_assum `cx.txn = tx` SUBST1_TAC >>
-  qpat_assum `tx_block_fields_rel tx ^frame.txParams`
+Triviality linked_deploy_entry_call_context:
+  deploy_state_rel_mods mods exps (assemble prog') am tx es ==>
+  call_ctx_rel tx
+    (opt_entry_state_own prog prog' cplan es).vs_call_ctx
+    (opt_entry_state_own prog prog' cplan es).vs_tx_ctx
+    (opt_entry_state_own prog prog' cplan es).vs_block_ctx
+Proof
+  pure_rewrite_tac[deploy_state_rel_mods_def] >>
+  disch_then (qx_choosel_then [`ctxt`,`rb`,`args`] strip_assume_tac) >>
+  qpat_assum `tx_block_fields_rel tx es.txParams`
     (strip_assume_tac o PURE_REWRITE_RULE [tx_block_fields_rel_def]) >>
-  simp[Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def, call_ctx_rel_def];
-
-fun linked_entry_machine_call_hashes_tac frame =
+  simp[opt_entry_state_own_def, entry_venom_state_def, call_ctx_rel_def] >>
   qx_gen_tac `n` >>
   Cases_on `n < tx.block_number /\ tx.block_number - 256 <= n` >> simp[] >>
   `tx.block_number - n - 1 < 256` by decide_tac >>
   simp[listTheory.EL_TAKE, listTheory.LENGTH_TAKE_EQ] >>
-  Cases_on `256 <= LENGTH (^frame).txParams.prevHashes` >>
-  simp[listTheory.LENGTH_TAKE_EQ] >> decide_tac;
-
-fun linked_entry_machine_call_tac frame =
-  linked_entry_machine_call_fields_tac frame >> linked_entry_machine_call_hashes_tac frame;
+  Cases_on `256 <= LENGTH es.txParams.prevHashes` >>
+  simp[listTheory.LENGTH_TAKE_EQ] >> decide_tac
+QED
 
 val linked_entry_machine_address_tac =
   qpat_assum `call_ctx_rel cx.txn actual.vs_call_ctx _ _` mp_tac >>
   simp[NoAsms, call_ctx_rel_def];
 
-val linked_entry_machine_conjuncts_tac =
+val linked_entry_machine_relations_tac =
   (conj_tac >-
     (irule exprLoweringPropsTheory.local_ptrs_rel_cenv_cong >>
      qexists_tac `ce1` >>
@@ -5464,7 +5386,9 @@ val linked_entry_machine_conjuncts_tac =
   (conj_tac >- simp[transient_rel_def, contract_transient_def]) >>
   (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   (conj_tac >- simp[accounts_rel_def, accounts_agree_def, transient_agree_def]) >>
-  (conj_tac >- simp[logs_rel_def]) >>
+  (conj_tac >- simp[logs_rel_def]);
+
+val linked_entry_machine_resources_tac =
   ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
   (conj_tac >- simp[]) >>
   ntac 2 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
@@ -8691,12 +8615,6 @@ val linked_positive_epilogue_walk_entry_tac =
   linked_positive_epilogue_open_alloc_tac >> linked_positive_epilogue_alloc_ghost_tac >>
   (linked_positive_epilogue_after_alloc_goal >- linked_positive_epilogue_after_alloc_proof);
 
-val linked_positive_epilogue_walk_copy_tac =
-  linked_positive_epilogue_after_alloc_tac >> linked_positive_epilogue_add_tac >>
-  linked_positive_epilogue_after_add_tac >> linked_positive_epilogue_mcopy_tac >>
-  linked_positive_epilogue_after_mcopy_tac >> linked_positive_epilogue_codecopy_join_tac >>
-  linked_positive_epilogue_after_codecopy_tac >> linked_positive_epilogue_run_halt_tac >> linked_positive_epilogue_identify_halt_tac;
-
 val linked_positive_epilogue_walk_finish_tac =
   linked_positive_epilogue_return_check_tac >> linked_positive_epilogue_scalar_checks_tac >>
   linked_positive_epilogue_begin_block_tac >>
@@ -8734,7 +8652,15 @@ Proof
   linked_positive_epilogue_copy_producers_tac >>
   linked_positive_epilogue_run_producers_tac >>
   linked_positive_epilogue_walk_entry_tac >>
-  linked_positive_epilogue_walk_copy_tac >>
+  linked_positive_epilogue_after_alloc_tac >>
+  linked_positive_epilogue_add_tac >>
+  linked_positive_epilogue_after_add_tac >>
+  linked_positive_epilogue_mcopy_tac >>
+  linked_positive_epilogue_after_mcopy_tac >>
+  linked_positive_epilogue_codecopy_join_tac >>
+  linked_positive_epilogue_after_codecopy_tac >>
+  linked_positive_epilogue_run_halt_tac >>
+  linked_positive_epilogue_identify_halt_tac >>
   linked_positive_epilogue_walk_finish_tac
 QED
 
@@ -10775,29 +10701,37 @@ val linked_ctor_return_replay_tac =
                     linked_ctor_return_append_tac)) >>
       linked_ctor_return_post_tac);
 
-val linked_ctor_marked_tail_tac =
+val linked_ctor_constants_and_errors_tac =
   linked_ctor_constant_guards_tac >>
   linked_ctor_constant_cells_tac >>
   linked_ctor_constant_folds_tac >>
   linked_ctor_error_annotation_tac >>
   linked_ctor_error_resolution_tac >>
-  linked_ctor_custom_errors_tac >>
-  (linked_ctor_zero_epilogue_ptr_goal >-
-   (linked_ctor_zero_epilogue_setup_tac >> linked_ctor_zero_epilogue_alloc_tac >>
-    linked_ctor_zero_epilogue_alloc_step_tac >> linked_ctor_zero_epilogue_alloc_exec_tac >>
-    linked_ctor_zero_epilogue_alloc_fmp_tac >>
-    linked_ctor_zero_epilogue_alloc_frame_tac >>
-    linked_ctor_zero_epilogue_copy_tac >> linked_ctor_zero_epilogue_return_tac)) >>
+  linked_ctor_custom_errors_tac;
+
+val linked_ctor_zero_epilogue_tac =
+  linked_ctor_zero_epilogue_setup_tac >>
+  linked_ctor_zero_epilogue_alloc_tac >>
+  linked_ctor_zero_epilogue_alloc_step_tac >>
+  linked_ctor_zero_epilogue_alloc_exec_tac >>
+  linked_ctor_zero_epilogue_alloc_fmp_tac >>
+  linked_ctor_zero_epilogue_alloc_frame_tac >>
+  linked_ctor_zero_epilogue_copy_tac >>
+  linked_ctor_zero_epilogue_return_tac;
+
+val linked_ctor_marked_tail_tac =
   linked_ctor_uniform_marked_tail_tac >>
   linked_ctor_epilogue_run_tac >>
   pop_assum (mk_asm "linked_epilogue_raw");
 
-val linked_ctor_source_entry_tac =
+val linked_ctor_constant_access_tac =
   linked_ctor_replacement_no_risky_tac >>
   linked_ctor_replacement_access_tac >>
   linked_ctor_constant_replacement_tac >>
   linked_ctor_constant_roots_tac >>
-  linked_ctor_constant_entry_tac >>
+  linked_ctor_constant_entry_tac;
+
+val linked_ctor_source_entry_tac =
   linked_ctor_checked_entry_env_tac >>
   linked_ctor_immutable_guards_tac >>
   linked_ctor_source_well_typed_tac >>
@@ -10825,14 +10759,14 @@ val linked_ctor_registration_tac =
   linked_ctor_formal_pointers_tac >>
   linked_ctor_formal_types_tac;
 
-val linked_ctor_expression_support_tac =
-  linked_ctor_expr_metadata_tac >>
-  linked_ctor_struct_fields_tac >>
+val linked_ctor_flag_tables_tac =
   linked_ctor_flags_tac >>
   linked_ctor_flag_fold_tac >>
   linked_ctor_flag_index_helpers_tac >>
   linked_ctor_flag_namespace_tac >>
-  linked_ctor_flag_member_tac >>
+  linked_ctor_flag_member_tac;
+
+val linked_ctor_expr_roots_tac =
   (linked_ctor_const_name_free_tac >- (linked_ctor_const_name_free_body_tac >>
     (linked_ctor_const_key_tac >- linked_ctor_const_key_member_tac) >>
     linked_ctor_access_free_root_tac >> linked_ctor_subst_expr_roots_tac >>
@@ -10849,18 +10783,19 @@ val linked_ctor_checked_return_tac =
   (linked_ctor_return_mods_goal >- linked_ctor_return_mods_tac) >>
   linked_ctor_return_types_tac;
 
-val linked_ctor_checked_layout_tac =
+val linked_ctor_bare_slot_tac =
   (linked_ctor_bare_endpoint_tac >- linked_ctor_bare_endpoint_proof_tac) >>
-  linked_ctor_bare_slot_source_tac >>
-  linked_ctor_bare_slot_frame_tac >>
   (linked_ctor_bare_classify_tac >-
    (linked_ctor_bare_classify_prefix_tac >> linked_ctor_bare_classify_checker_tac)) >>
-  linked_ctor_bare_slot_cleanup_tac >>
-  linked_ctor_bare_placement_tac >>
+  linked_ctor_bare_placement_tac;
+
+val linked_ctor_immutable_layout_tac =
   (linked_ctor_immutable_region_type_goal_tac >-
    (linked_ctor_immutable_region_type_tac >>
     (linked_ctor_immutable_region_open_tac >- linked_ctor_immutable_region_lookup_tac) >>
-    linked_ctor_immutable_region_size_tac)) >>
+    linked_ctor_immutable_region_size_tac));
+
+val linked_ctor_checked_tables_tac =
   linked_ctor_checked_storage_tables_tac >>
   linked_ctor_checked_map_projections_tac >>
   linked_ctor_checked_place_tables_tac >>
@@ -10923,38 +10858,48 @@ fun linked_ctor_joined_body_tac frame =
   linked_ctor_paired_env_tac >>
   linked_ctor_body_dead_low_tac;
 
-fun linked_entry_machine_tac frame =
-  linked_entry_machine_slots_tac >>
-  (linked_entry_machine_parts_goal_tac frame >-
-   (map_every qx_gen_tac [`vi`,`actual`,`gs`,`H`] >>
-    disch_then (map_every assume_tac o CONJUNCTS) >>
-    qabbrev_tac `entry_src = es0 with <|gas_obs := gs;
-      outcomes := SOME (MAP SND (call_trace ^frame))|>` >>
-    linked_entry_machine_variant_tac >>
-    linked_entry_machine_frame_tac frame >>
-    linked_entry_machine_world_tac frame >>
-    `call_ctx_rel cx.txn actual.vs_call_ctx actual.vs_tx_ctx actual.vs_block_ctx` by
-      linked_entry_machine_call_tac frame >>
-    `actual.vs_call_ctx.cc_address = cx.txn.target` by linked_entry_machine_address_tac >>
-    linked_entry_machine_conjuncts_tac));
+fun linked_entry_machine_setup_tac frame =
+  map_every qx_gen_tac [`vi`,`actual`,`gs`,`H`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `entry_src = es0 with <|gas_obs := gs;
+    outcomes := SOME (MAP SND (call_trace ^frame))|>` >>
+  linked_entry_machine_variant_tac >>
+  linked_entry_machine_frame_tac frame;
 
-fun linked_ctor_checked_entry_tac frame =
-  linked_entry_immutable_tac frame >>
-  (linked_checked_ctor_entry_goal >-
-   (linked_checked_ctor_root_tac >> linked_checked_ctor_root_empty_tac >>
-    linked_checked_ctor_root_bound_tac >>
-    (linked_checked_ctor_prepare_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-    linked_checked_ctor_open_prepared_tac >> linked_checked_ctor_prepared_tac >>
-    linked_checked_ctor_suffix_inputs_tac >>
-    (linked_checked_ctor_suffix_tac >- linked_checked_ctor_suffix_premises_tac) >>
-    linked_checked_ctor_suffix_open_tac >>
-    (linked_checked_ctor_join_origin_goal >- linked_checked_ctor_join_origin_tac) >>
-    linked_checked_ctor_join_mem_tac >>
-    linked_checked_ctor_cursor_tac >> linked_checked_ctor_end_fmp_tac >>
-    linked_checked_ctor_low_tac >> linked_checked_ctor_bytes_tac >>
-    (linked_checked_ctor_formal_regions_goal >- linked_checked_ctor_formal_regions_tac) >>
-    linked_checked_ctor_region_tac >> linked_checked_ctor_imm_tac >>
-    linked_checked_ctor_finish_tac));
+val linked_entry_machine_call_context_tac =
+  `call_ctx_rel cx.txn actual.vs_call_ctx actual.vs_tx_ctx actual.vs_block_ctx` by
+    (qpat_assum `actual.vs_call_ctx = vi.vs_call_ctx` SUBST1_TAC >>
+     qpat_assum `actual.vs_tx_ctx = vi.vs_tx_ctx` SUBST1_TAC >>
+     qpat_assum `actual.vs_block_ctx = vi.vs_block_ctx` SUBST1_TAC >>
+     qpat_assum `vi.vs_call_ctx = vs.vs_call_ctx` SUBST1_TAC >>
+     qpat_assum `vi.vs_tx_ctx = vs.vs_tx_ctx` SUBST1_TAC >>
+     qpat_assum `vi.vs_block_ctx = vs.vs_block_ctx` SUBST1_TAC >>
+     qpat_assum `cx.txn = tx` SUBST1_TAC >>
+     qpat_assum `Abbrev (vs = _)`
+       (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     simp[NoAsms] >>
+     drule_then MATCH_ACCEPT_TAC linked_deploy_entry_call_context) >>
+  `actual.vs_call_ctx.cc_address = cx.txn.target` by linked_entry_machine_address_tac;
+
+val linked_checked_ctor_preparation_tac =
+  linked_checked_ctor_root_tac >> linked_checked_ctor_root_empty_tac >>
+  linked_checked_ctor_root_bound_tac >>
+  (linked_checked_ctor_prepare_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
+  linked_checked_ctor_open_prepared_tac >> linked_checked_ctor_prepared_tac;
+
+val linked_checked_ctor_suffix_replay_tac =
+  linked_checked_ctor_suffix_inputs_tac >>
+  (linked_checked_ctor_suffix_tac >- linked_checked_ctor_suffix_premises_tac) >>
+  linked_checked_ctor_suffix_open_tac >>
+  (linked_checked_ctor_join_origin_goal >- linked_checked_ctor_join_origin_tac) >>
+  linked_checked_ctor_join_mem_tac >>
+  linked_checked_ctor_cursor_tac >> linked_checked_ctor_end_fmp_tac;
+
+val linked_checked_ctor_suffix_layout_tac =
+  linked_checked_ctor_low_tac >> linked_checked_ctor_bytes_tac >>
+  (linked_checked_ctor_formal_regions_goal >- linked_checked_ctor_formal_regions_tac) >>
+  linked_checked_ctor_region_tac >> linked_checked_ctor_imm_tac >>
+  linked_checked_ctor_finish_tac;
 
 fun linked_ctor_registered_source_tac frame =
   linked_ctor_paid_fields_tac >>
@@ -11064,7 +11009,10 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
   assume_tac linked_positive_epilogue >>
   linked_ctor_checked_body_tac >>
   linked_ctor_return_replay_tac >>
+  linked_ctor_constants_and_errors_tac >>
+  (linked_ctor_zero_epilogue_ptr_goal >- linked_ctor_zero_epilogue_tac) >>
   linked_ctor_marked_tail_tac >>
+  linked_ctor_constant_access_tac >>
   linked_ctor_source_entry_tac >>
   linked_ctor_registration_tac >>
   (* The dead-result relation transports the abort tag, but only the replay
@@ -11097,11 +11045,16 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
        linked_correctness_halt_live_bytes_tac) >>
       disch_then ACCEPT_TAC)) >>
     map_every qexists_tac [`sec`, `sec'`] >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC)) >>
-  linked_ctor_expression_support_tac >>
+  linked_ctor_expr_metadata_tac >>
+  linked_ctor_struct_fields_tac >>
+  linked_ctor_flag_tables_tac >>
+  linked_ctor_expr_roots_tac >>
   linked_ctor_source_observation_tac ``es:execution_state`` >>
   linked_ctor_observed_env_tac ``es:execution_state`` >>
   linked_ctor_checked_return_tac >>
-  linked_ctor_checked_layout_tac >>
+  linked_ctor_bare_slot_tac >>
+  linked_ctor_immutable_layout_tac >>
+  linked_ctor_checked_tables_tac >>
   linked_ctor_deploy_registration_tac >>
   linked_ctor_builder_tac >>
   linked_ctor_registered_headroom_tac ``es:execution_state`` >>
@@ -11116,8 +11069,18 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     (linked_correctness_section_frame_tac >- linked_correctness_section_memory_tac) >>
     linked_correctness_section_mask_tac >> linked_correctness_section_slice_tac >>
     linked_correctness_section_support_tac)) >>
-  linked_entry_machine_tac ``es:execution_state`` >>
-  linked_ctor_checked_entry_tac ``es:execution_state`` >>
+  linked_entry_machine_slots_tac >>
+  (linked_entry_machine_parts_goal_tac ``es:execution_state`` >-
+   (linked_entry_machine_setup_tac ``es:execution_state`` >>
+    linked_entry_machine_world_tac ``es:execution_state`` >>
+    linked_entry_machine_call_context_tac >>
+    linked_entry_machine_relations_tac >>
+    linked_entry_machine_resources_tac)) >>
+  linked_entry_immutable_tac ``es:execution_state`` >>
+  (linked_checked_ctor_entry_goal >-
+   (linked_checked_ctor_preparation_tac >>
+    linked_checked_ctor_suffix_replay_tac >>
+    linked_checked_ctor_suffix_layout_tac)) >>
   linked_ctor_registered_source_tac ``es:execution_state`` >>
   (linked_correctness_installed_type_goal >-
    (linked_correctness_installed_type_run_tac >>
@@ -12995,14 +12958,22 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
   linked_epilogue_ptr_halt_tac >>
   linked_ctor_checked_body_tac >>
   linked_ctor_return_replay_tac >>
+  linked_ctor_constants_and_errors_tac >>
+  (linked_ctor_zero_epilogue_ptr_goal >- linked_ctor_zero_epilogue_tac) >>
   linked_ctor_marked_tail_tac >>
+  linked_ctor_constant_access_tac >>
   linked_ctor_source_entry_tac >>
   linked_ctor_registration_tac >>
-  linked_ctor_expression_support_tac >>
+  linked_ctor_expr_metadata_tac >>
+  linked_ctor_struct_fields_tac >>
+  linked_ctor_flag_tables_tac >>
+  linked_ctor_expr_roots_tac >>
   linked_ctor_source_observation_tac ``eg:execution_state`` >>
   linked_ctor_observed_env_tac ``eg:execution_state`` >>
   linked_ctor_checked_return_tac >>
-  linked_ctor_checked_layout_tac >>
+  linked_ctor_bare_slot_tac >>
+  linked_ctor_immutable_layout_tac >>
+  linked_ctor_checked_tables_tac >>
   linked_ctor_deploy_registration_tac >>
   `!u. terminates u /\
        (!p. u = Halt p ==> LENGTH p.vs_returndata <= LENGTH runtime_bc + imm_len_mods mods) /\
@@ -13048,8 +13019,18 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
   linked_ctor_registered_headroom_tac ``eg:execution_state`` >>
   linked_ctor_install_epilogue_tac >>
   linked_ctor_joined_body_tac ``eg:execution_state`` >>
-  linked_entry_machine_tac ``eg:execution_state`` >>
-  linked_ctor_checked_entry_tac ``eg:execution_state`` >>
+  linked_entry_machine_slots_tac >>
+  (linked_entry_machine_parts_goal_tac ``eg:execution_state`` >-
+   (linked_entry_machine_setup_tac ``eg:execution_state`` >>
+    linked_entry_machine_world_tac ``eg:execution_state`` >>
+    linked_entry_machine_call_context_tac >>
+    linked_entry_machine_relations_tac >>
+    linked_entry_machine_resources_tac)) >>
+  linked_entry_immutable_tac ``eg:execution_state`` >>
+  (linked_checked_ctor_entry_goal >-
+   (linked_checked_ctor_preparation_tac >>
+    linked_checked_ctor_suffix_replay_tac >>
+    linked_checked_ctor_suffix_layout_tac)) >>
   linked_ctor_registered_source_tac ``eg:execution_state`` >>
   linked_ctor_replay_prefix_tac false ``eg:execution_state`` >>
   linked_ctor_exit_tac >>
