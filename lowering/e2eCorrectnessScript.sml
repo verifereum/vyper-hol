@@ -2156,14 +2156,7 @@ Proof
   qpat_x_assum `!raw_fuel raw_post. _ ==> ?tpost. _`
     (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
-  `run_context (MAX fuel (cfg_norm_fuel out.po_unit.cu_context raw_fuel))
-     out.po_unit.cu_context vs = run_context fuel out.po_unit.cu_context vs` by
-    (irule ctorDeployRunBoundedTheory.run_context_terminates_mono >> simp[terminates_def]) >>
-  `run_context (MAX fuel (cfg_norm_fuel out.po_unit.cu_context raw_fuel))
-     out.po_unit.cu_context vs =
-       run_context (cfg_norm_fuel out.po_unit.cu_context raw_fuel) out.po_unit.cu_context vs` by
-    (irule ctorDeployRunBoundedTheory.run_context_terminates_mono >> simp[terminates_def]) >>
-  gvs[]
+  metis_tac[o1PassLiftTheory.run_context_revert_unique]
 QED
 
 (* Keep the source unit's empty revert through the pipeline, with enough
