@@ -28,7 +28,7 @@ Proof
     (rpt strip_tac >> fs[frame_outcome_def] >>
      rename1 `es.contexts = (_, _) :: frames` >> Cases_on `frames` >> fs[]) >>
   drule_all e2e_deploy_correctness_deployed_mods >>
-  simp[pairTheory.PAIR_EQ] >> strip_tac
+  simp[pairTheory.PAIR_EQ, world_after_call_def] >> strip_tac
   >- (fs[frame_starved_def] >> metis_tac[]) >>
   qpat_x_assum `gas_readings_rel _ _`
     (qx_choose_then `gs` strip_assume_tac o BETA_RULE o MATCH_MP gas_readings_rel_exists) >>

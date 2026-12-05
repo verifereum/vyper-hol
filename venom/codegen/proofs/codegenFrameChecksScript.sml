@@ -471,6 +471,8 @@ Proof
   conj_tac
   >- simp[frame_outcome_def, empty_return_destination_def] >>
   simp[Abbr `settled`, Abbr `parent'`, Abbr `parent`, Abbr `c`] >>
+  `child.msgParams.outputTo = Memory <|offset := 0; size := 0|>` by
+    simp[empty_return_destination_def] >>
   strip_tac >> drule_all frame_outcome_nested_caller >> simp[]
 QED
 

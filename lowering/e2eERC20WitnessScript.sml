@@ -338,7 +338,7 @@ Proof
   rewrite_tac[deploy_state_rel_def, erc20_constructor_encoding,
               erc20_deploy_env] >>
   qexistsl [`p23_frame erc20_deploy_bc [] (Code 2w)`,
-            `p23_dep_rollback`, `[]`] >>
+            `p23_dep_rollback`, `[]`, `[]`] >>
   rewrite_tac[erc20_constructor_encoding, erc20_deploy_env] >>
   simp[erc20_es_dep_def, p23_frame_def, p23_dep_rollback_def] >>
   simp[vfmExecutionPropTheory.wf_state_def,
@@ -647,7 +647,8 @@ local
      simp[storage_ok_def])
   val dep_evm_state = prove
     (``evm_state_ok erc20_es_dep``,
-     irule (iffRL (MATCH_MP deploy_state_rel_evm_state_ok erc20_deploy_state)) >>
+     irule (iffRL (MATCH_MP deploy_state_rel_single_frame_evm_state_ok
+       (CONJ erc20_deploy_state (EQT_ELIM (EVAL ``LENGTH erc20_es_dep.contexts = 1``))))) >>
      simp[erc20_es_dep_def, p23_frame_def])
   val dep_h_storage = prove
     (``(lookup_account erc20_deploy_tx.target
@@ -685,7 +686,7 @@ in
          erc20_transfer_tx.target erc20_transfer_tx.target``,
      mp_tac dep_result >>
      simp[erc20_dep_run, erc20_dep_trace, dep_not_starved, dep_survives,
-          pairTheory.PAIR_EQ] >>
+          pairTheory.PAIR_EQ, world_after_call_def] >>
      disch_then
        (qx_choose_then `gs` (qspecl_then [`erc20_am_dep_post`, `[]`] mp_tac o CONJUNCT2) o
         BETA_RULE o MATCH_MP gas_readings_rel_exists) >>

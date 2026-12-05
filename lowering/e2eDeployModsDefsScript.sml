@@ -82,9 +82,9 @@ QED
 
 Definition deploy_state_rel_mods_def:
   deploy_state_rel_mods mods exps deploy_bc am tx es <=>
-    ?ctxt rb args_bytes.
-      es.contexts = [(ctxt, rb)] /\
-      wf_state es /\ balance_bounded (2 ** 256 - 1) es /\
+    ?ctxt rb rest args_bytes.
+      es.contexts = (ctxt, rb) :: rest /\
+      wf_state es /\ returndata_bounded es /\ balance_bounded (2 ** 256 - 1) es /\
       (?d. es.msdomain = Collect d) /\
       account_empty (lookup_account tx.target es.originalAccounts) /\
       ctxt.jumpDest = NONE /\ ~ctxt.msgParams.static /\
@@ -108,6 +108,41 @@ Definition deploy_state_rel_mods_def:
       ALOOKUP am.sources tx.target = NONE /\ ALOOKUP mods NONE <> NONE /\
       layouts_agree_mods mods exps am tx
 End
+
+Theorem deploy_state_rel_mods_single_frame:
+  (?ctxt rb args_bytes.
+      es.contexts = [(ctxt, rb)] /\
+      wf_state es /\ balance_bounded (2 ** 256 - 1) es /\
+      (?d. es.msdomain = Collect d) /\
+      account_empty (lookup_account tx.target es.originalAccounts) /\
+      ctxt.jumpDest = NONE /\ ~ctxt.msgParams.static /\
+      ctxt.msgParams.outputTo = Code tx.target /\
+      ctxt.msgParams.code = deploy_bc ++ args_bytes /\
+      tx.code = ctxt.msgParams.code /\
+      ctxt.msgParams.parsed = parse_code 0 FEMPTY (deploy_bc ++ args_bytes) /\
+      buffer_to_list ctxt.msgParams.data = [] /\
+      tx.calldata = [] /\
+      constructor_args_encode_mods mods tx args_bytes /\
+      ctxt.pc = 0 /\ ctxt.stack = [] /\ ctxt.logs = [] /\
+      ctxt.returnData = [] /\ buffer_to_list ctxt.memory = [] /\
+      value_transfer_ok tx am.accounts /\
+      es.rollback.accounts = accounts_after_transfer tx am.accounts /\
+      es.rollback.tStorage = am.tStorage /\ am.logs = [] /\
+      es.rollback.toDelete = am.pending_deletions /\
+      ctxt.msgParams.caller = tx.sender /\ ctxt.msgParams.callee = tx.target /\
+      ctxt.msgParams.value = tx.value /\
+      tx_block_fields_rel tx es.txParams /\
+      tx.function_name = "__init__" /\ ~tx.is_static /\ tx.created_in_tx /\
+      ALOOKUP am.sources tx.target = NONE /\ ALOOKUP mods NONE <> NONE /\
+      layouts_agree_mods mods exps am tx) ==>
+  deploy_state_rel_mods mods exps deploy_bc am tx es /\ LENGTH es.contexts = 1
+Proof
+  strip_tac >> conj_tac
+  >- (PURE_REWRITE_TAC[deploy_state_rel_mods_def] >>
+      qexistsl_tac [`ctxt`, `rb`, `[]`, `args_bytes`] >>
+      simp[vfmReturndataBoundTheory.returndata_bounded_def]) >>
+  simp[]
+QED
 
 Theorem deploy_state_rel_mods_singleton:
   deploy_state_rel_mods [(NONE, tops)] [] deploy_bc am tx es <=>
@@ -198,8 +233,8 @@ End
 (* The fresh creation frame and empty target storage for a linked unit. *)
 Definition deploy_entry_rel_mods_def:
   deploy_entry_rel_mods mods exps deploy_bc am tx es <=>
-    ?ctxt rb args_bytes.
-      es.contexts = [(ctxt, rb)] /\
+    ?ctxt rb rest args_bytes.
+      es.contexts = (ctxt, rb) :: rest /\
       evm_state_ok es /\
       (?d. es.msdomain = Collect d) /\
       frame_fresh ctxt /\ ctxt.msgParams.outputTo = Code tx.target /\
@@ -210,6 +245,27 @@ Definition deploy_entry_rel_mods_def:
       layouts_agree_mods mods exps am tx /\
       e2eDeployEntry$deploy_target_fresh_rel am tx
 End
+
+Theorem deploy_entry_rel_mods_single_frame:
+  (?ctxt rb args_bytes.
+      es.contexts = [(ctxt, rb)] /\
+      evm_state_ok es /\
+      (?d. es.msdomain = Collect d) /\
+      frame_fresh ctxt /\ ctxt.msgParams.outputTo = Code tx.target /\
+      frame_tx_rel tx es ctxt /\ world_rel am tx es /\
+      ctxt.msgParams.code = deploy_bc ++ args_bytes /\
+      constructor_args_encode_mods mods tx args_bytes /\ tx.calldata = [] /\
+      tx.function_name = "__init__" /\ ~tx.is_static /\ tx.created_in_tx /\
+      layouts_agree_mods mods exps am tx /\
+      e2eDeployEntry$deploy_target_fresh_rel am tx) ==>
+  deploy_entry_rel_mods mods exps deploy_bc am tx es /\ LENGTH es.contexts = 1
+Proof
+  strip_tac >> conj_tac
+  >- (PURE_REWRITE_TAC[deploy_entry_rel_mods_def] >>
+      qexistsl_tac [`ctxt`, `rb`, `[]`, `args_bytes`] >>
+      simp[]) >>
+  simp[]
+QED
 
 Theorem deploy_entry_rel_mods_singleton:
   deploy_entry_rel_mods [(NONE, tops)] [] deploy_bc am tx es <=>

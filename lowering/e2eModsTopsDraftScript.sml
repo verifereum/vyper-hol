@@ -1528,235 +1528,12 @@ val linked_deploy_ctor_before_registration_tac =
         0 (OK t)` by
     suspend "linked_deploy_ctor_raw_prefix";
 
-Theorem e2e_deploy_correctness_mods_exempt_case_lifted[local]:
-  (fin ∈ accepted_finalizers) ⇒
-  (compile_vyper_mods fin policy mods exps = SOME (deploy_bc,runtime_bc)) ⇒
-  (deploy_typing_ok_mods mods exps am tx) ⇒
-  (deploy_state_rel_mods mods exps deploy_bc am tx es) ⇒
-  (LENGTH (call_trace es) < 2 ** 64) ⇒
-  (resolve_o1_policy policy = SOME rpolicy) ⇒
-  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
-  ((λrpolicy unit.
-          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
-         rpolicy runtime_unit = SOME runtime_out) ⇒
-  (runtime_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
-  (finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc) ⇒
-  (lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc =
-       SOME deploy_unit) ⇒
-  ((λrpolicy unit.
-          run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit)
-         rpolicy deploy_unit = SOME deploy_out) ⇒
-  (deploy_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
-  (finalize_codegen fin rpolicy deploy_out.po_unit = SOME deploy_bc) ⇒
-  (check_contract T am.layouts tx.target mods = SOME deploy_art) ⇒
-  (exports_ok am.layouts tx.target mods exps) ⇒
-  (machine_well_typed am) ⇒
-  (call_tx_well_typed tx) ⇒
-  (check_contract F am.layouts tx.target mods = SOME runtime_art) ⇒
-  (o1_source_unit_ok deploy_unit) ⇒
-  (unit_entry_no_params deploy_unit) ⇒
-  (lowering_context_ok deploy_unit.cu_context) ⇒
-  (unit_defs_reach_uses deploy_unit) ⇒
-  (EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions) ⇒
-  (unit_fmp_unsealed deploy_unit) ⇒
-  (deploy_unit.cu_context.ctx_global_reserved =
-       if imm_len_mods mods = 0 then [] else [(0,imm_len_mods mods)]) ⇒
-  (o1_pipeline rpolicy deploy_unit = SOME deploy_out) ⇒
-  (unit_shape_ok deploy_out.po_unit) ⇒
-  (deploy_unit.cu_data_segment =
-       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
-  (deploy_out.po_unit.cu_data_segment =
-       pre ⧺
-       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
-  (∀fn inst.
-         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
-         source_inst_ok ({"code_end"},T) inst) ⇒
-  (label_flow_own_ok deploy_unit.cu_context) ⇒
-  (∀fn inst.
-         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
-         ¬MEM (Label "code_end") inst.inst_operands) ⇒
-  (label_flow_own_ok deploy_out.po_unit.cu_context) ⇒
-  (sym_unit_static_ok deploy_out.po_unit) ⇒
-  (codegen_ready deploy_out.po_unit.cu_context) ⇒
-  (runtime_bc ≠ []) ⇒
-  (¬∃t. runtime_bc = 239w::t) ⇒
-  (run_call es = SOME (r,es')) ⇒
-  (¬creation_resource_starved es r es') ⇒
-  (codegen_assembly rpolicy deploy_out.po_unit = SOME prog) ⇒
-  (generate_context_plan deploy_out.po_unit.cu_context = SOME cplan) ⇒
-  (assembly_target_safe rpolicy.rpol_target prog) ⇒
-  (asm_symbols_ok prog) ⇒
-  (prog =
-       execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ⧺
-       data_segment_asm deploy_out.po_unit.cu_data_segment ⧺
-       [AsmDataHeader "code_end"]) ⇒
-  (fin rpolicy prog = SOME prog') ⇒
-  (assembly_target_safe rpolicy.rpol_target prog') ⇒
-  (deploy_bc = assemble prog') ⇒
-  (asm_static_wf prog) ⇒
-  (FLOOKUP (lo_reloc prog prog') "code_end" =
-       SOME (LENGTH (assemble prog'))) ⇒
-  (LENGTH (assemble prog') < 65536) ⇒
-  (prog =
-       pre' ⧺
-       [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
-        AsmDataHeader "code_end"]) ⇒
-  (FLOOKUP (lo_reloc prog prog') "runtime_begin" = SOME off) ⇒
-  (DROP off (assemble prog') = runtime_bc) ⇒
-  (off ≤ LENGTH (assemble prog')) ⇒
-  (off < dimword (:256)) ⇒
-  (cplan.cp_initial_fmp < 2 ** 254) ⇒
-  (assemble prog' ≠ []) ⇒
-  (Abbrev
-         (vs =
-          opt_entry_state_own prog prog' cplan es with
-          vs_alloca_next := imm_len_mods mods)) ⇒
-  (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
-  (tx with code := vs.vs_code = tx) ⇒
-  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
-  (w2n fmp < 2 ** 254) ⇒
-  (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
-       32 * ctx_dload_count deploy_unit.cu_context ≤ w2n fmp) ⇒
-  (imm_len_mods mods < dimword (:256)) ⇒
-  (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
-  (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
-  (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
-  (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
-         (entry_asm_state vs (shadow_root es))) ⇒
-  (asm_frame_rel prog' vs.vs_data_section (shadow_root es)
-         (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
-  (es.contexts = [(ctxt,rb)]) ⇒
-  (wf_state es) ⇒
-  (balance_bounded (tops 2 256) es) ⇒
-  (es.msdomain = Collect d) ⇒
-  (account_empty (lookup_account tx.target es.originalAccounts)) ⇒
-  (ctxt.jumpDest = NONE) ⇒
-  (¬ctxt.msgParams.static) ⇒
-  (ctxt.msgParams.outputTo = Code tx.target) ⇒
-  (ctxt.msgParams.code = assemble prog' ⧺ args_bytes) ⇒
-  (tx.code = ctxt.msgParams.code) ⇒
-  (ctxt.msgParams.parsed =
-       parse_code 0 FEMPTY (assemble prog' ⧺ args_bytes)) ⇒
-  (buffer_to_list ctxt.msgParams.data = []) ⇒
-  (tx.calldata = []) ⇒
-  (constructor_args_encode_mods mods tx args_bytes) ⇒
-  (ctxt.pc = 0) ⇒
-  (ctxt.stack = []) ⇒
-  (ctxt.logs = []) ⇒
-  (ctxt.returnData = []) ⇒
-  (buffer_to_list ctxt.memory = []) ⇒
-  (value_transfer_ok tx am.accounts) ⇒
-  (es.rollback.accounts = accounts_after_transfer tx am.accounts) ⇒
-  (es.rollback.tStorage = am.tStorage) ⇒
-  (am.logs = []) ⇒
-  (es.rollback.toDelete = am.pending_deletions) ⇒
-  (ctxt.msgParams.caller = tx.sender) ⇒
-  (ctxt.msgParams.callee = tx.target) ⇒
-  (ctxt.msgParams.value = tx.value) ⇒
-  (tx_block_fields_rel tx es.txParams) ⇒
-  (tx.function_name = "__init__") ⇒
-  (¬tx.is_static) ⇒
-  (tx.created_in_tx) ⇒
-  (ALOOKUP am.sources tx.target = NONE) ⇒
-  (ALOOKUP mods NONE ≠ NONE) ⇒
-  (layouts_agree_mods mods exps am tx) ⇒
-  (run_call (shadow_root es) = SOME (sr,sg)) ⇒
-  (¬frame_resource_starved (shadow_root es) sr sg) ⇒
-  (asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_root es)
-          (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
-  (gas_readings (shadow_root es) = gas_readings es) ⇒
-  (o1_initial_state_ok vs) ⇒
-  (¬vs.vs_call_ctx.cc_static) ⇒
-  (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
-  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
-  (vs.vs_alloca_next = imm_len_mods mods) ⇒
-  (vs.vs_outcomes = os) ⇒
-  (vs.vs_gas_readings = gas_readings es) ⇒
-  (∀eom.
-          max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
-          eom ≤ w2n vs.vs_initial_fmp) ⇒
-  (fin = K SOME ⇒
-        initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
-          (shadow_root es)) ⇒
-  (∀fuel.
-          o1_lowered_inv deploy_out.po_unit.cu_context vs ∧
-          code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context ⇒
-          venom_frame_rel (shadow_root es) sr sg
-            (run_context fuel deploy_out.po_unit.cu_context vs)) ⇒
-  (Abbrev (os = MAP SND (call_trace es))) ⇒
-  (Abbrev
-          (deploy_post =
-           (λgs res.
-              case (load_contract (SOME os) gs am tx mods exps,res) of
-                (INL v6,OK v15) => F
-              | (INL (installed,rqs),Halt post) =>
-                accounts_agree
-                  (storage_trace_horizon
-                     (SND (load_contract_trace (SOME os) gs am tx mods exps)))
-                  tx.target installed.accounts
-                  (process_deletions post.vs_pending_deletions
-                     (if ALOOKUP installed.sources tx.target = NONE then
-                        post.vs_accounts
-                      else
-                        update_account tx.target
-                          (lookup_account tx.target post.vs_accounts with
-                           code :=
-                             (lookup_account tx.target installed.accounts).code)
-                          post.vs_accounts)) ∧
-                transient_agree
-                  (storage_trace_horizon
-                     (SND (load_contract_trace (SOME os) gs am tx mods exps)))
-                  tx.target installed.tStorage post.vs_transient ∧
-                installed.logs = post.vs_logs ∧
-                LIST_REL
-                  (request_agree
-                     (storage_trace_horizon
-                        (SND (load_contract_trace (SOME os) gs am tx mods exps)))
-                     tx.target) rqs post.vs_requests ∧
-                if ALOOKUP installed.sources tx.target = NONE then
-                  post.vs_returndata = [] ∧
-                  MEM tx.target post.vs_pending_deletions
-                else
-                  ∃section.
-                    post.vs_returndata = runtime_bc ⧺ section ∧
-                    immutables_section_rel_mods mods
-                      (account_immutables installed tx.target) section
-              | (INL v6,Abort v17 v18) => F
-              | (INL v6,IntRet v19 v20) => F
-              | (INL v6,Error v21) => F
-              | (INR v7,OK v33) => F
-              | (INR v7,Halt v34) => F
-              | (INR (Error e),Abort a v36) =>
-                ∀d. e = RevertData d ⇒ a = Revert_abort ∧ v36.vs_returndata = d
-              | (INR (AssertException msg),Abort Revert_abort v36) => T
-              | (INR (AssertException msg),Abort ExHalt_abort v36) =>
-                msg = "UNREACHABLE"
-              | (INR BreakException,Abort a v36) => F
-              | (INR ContinueException,Abort a v36) => F
-              | (INR (ReturnException v45),Abort a v36) => F
-              | (INR HaltException,Abort a v36) => F
-              | (INR v7,IntRet v37 v38) => F
-              | (INR v7,Error v39) => F))) ⇒
-  (gas_readings_rel (gas_readings es)
-          (λgs.
-             deploy_storage_ok_mods mods exps am tx os gs ⇒
-             deploy_source_exempt_mods mods
-               (load_contract (SOME os) gs am tx mods exps) ∨
-             ∃fuel.
-               o1_lowered_inv deploy_out.po_unit.cu_context vs ∧
-               code_end_offset_ok (raw_reachable vs)
-                 deploy_out.po_unit.cu_context ∧
-               deploy_post gs
-                 (run_context fuel deploy_out.po_unit.cu_context vs))) ⇒
-  (deploy_storage_ok_mods mods exps am tx os gs) ⇒
-  (deploy_source_exempt_mods mods
-          (load_contract (SOME os) gs am tx mods exps)) ⇒
-  (deploy_result_rel_mods
-         (storage_trace_horizon
-            (SND (load_contract_trace (SOME os) gs am tx mods exps))) mods
-         runtime_bc tx es r es' (load_contract (SOME os) gs am tx mods exps))
+Theorem deploy_source_exempt_mods_impossible[local]:
+  deploy_state_rel_mods mods exps deploy_bc am tx es /\
+  Abbrev (os = MAP SND (call_trace es)) /\
+  deploy_source_exempt_mods mods (load_contract (SOME os) gs am tx mods exps) ==> F
 Proof
-  rpt disch_tac >>
+  strip_tac >>
   (* Entry and replay outcomes are balance-bounded, excluding the only
      exempt source error (recipient overflow). *)
   `source_result_ok (load_contract (SOME os) gs am tx mods exps)` by
@@ -1776,261 +1553,6 @@ Proof
 QED
 
 Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
-  (fin ∈ accepted_finalizers) ⇒
-  (compile_vyper_mods fin policy mods exps =
-       SOME (assemble prog',runtime_bc)) ⇒
-  (deploy_typing_ok_mods mods exps am tx) ⇒
-  (T) ⇒
-  (LENGTH (call_trace es) < 18446744073709551616) ⇒
-  (resolve_o1_policy policy = SOME rpolicy) ⇒
-  (lower_vyper_runtime_unit_mods mods exps rpolicy = SOME runtime_unit) ⇒
-  (run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec
-         runtime_unit = SOME runtime_out) ⇒
-  (runtime_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
-  (finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc) ⇒
-  (lower_vyper_deploy_unit_mods mods exps rpolicy runtime_bc =
-       SOME deploy_unit) ⇒
-  (run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec
-         deploy_unit = SOME deploy_out) ⇒
-  (deploy_out.po_final_assembly = rpolicy.rpol_final_assembly) ⇒
-  (finalize_codegen fin rpolicy deploy_out.po_unit = SOME (assemble prog')) ⇒
-  (check_contract T am.layouts tx.target mods = SOME deploy_art) ⇒
-  (exports_ok am.layouts tx.target mods exps) ⇒
-  (machine_well_typed am) ⇒
-  (call_tx_well_typed tx) ⇒
-  (check_contract F am.layouts tx.target mods = SOME runtime_art) ⇒
-  (o1_source_unit_ok deploy_unit) ⇒
-  (unit_entry_no_params deploy_unit) ⇒
-  (lowering_context_ok deploy_unit.cu_context) ⇒
-  (unit_defs_reach_uses deploy_unit) ⇒
-  (EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions) ⇒
-  (unit_fmp_unsealed deploy_unit) ⇒
-  (deploy_unit.cu_context.ctx_global_reserved =
-       if imm_len_mods mods = 0 then [] else [(0,imm_len_mods mods)]) ⇒
-  (o1_pipeline rpolicy deploy_unit = SOME deploy_out) ⇒
-  (unit_shape_ok deploy_out.po_unit) ⇒
-  (deploy_unit.cu_data_segment =
-       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
-  (deploy_out.po_unit.cu_data_segment =
-       pre ⧺
-       [<|ds_label := "runtime_begin"; ds_items := [DataBytes runtime_bc]|>]) ⇒
-  (∀fn inst.
-         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
-         source_inst_ok ({"code_end"},T) inst) ⇒
-  (label_flow_own_ok deploy_unit.cu_context) ⇒
-  (∀fn inst.
-         MEM fn deploy_unit.cu_context.ctx_functions ∧ MEM inst (fn_insts fn) ⇒
-         ¬MEM (Label "code_end") inst.inst_operands) ⇒
-  (label_flow_own_ok deploy_out.po_unit.cu_context) ⇒
-  (sym_unit_static_ok deploy_out.po_unit) ⇒
-  (codegen_ready deploy_out.po_unit.cu_context) ⇒
-  (runtime_bc ≠ []) ⇒
-  (∀t. runtime_bc ≠ 239w::t) ⇒
-  (T) ⇒
-  (¬creation_resource_starved es r es') ⇒
-  (codegen_assembly rpolicy deploy_out.po_unit =
-       SOME
-         (pre' ⧺
-          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
-           AsmDataHeader "code_end"])) ⇒
-  (generate_context_plan deploy_out.po_unit.cu_context = SOME cplan) ⇒
-  (assembly_target_safe rpolicy.rpol_target
-         (pre' ⧺
-          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
-           AsmDataHeader "code_end"])) ⇒
-  (asm_symbols_ok
-         (pre' ⧺
-          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
-           AsmDataHeader "code_end"])) ⇒
-  (pre' ⧺ [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc] =
-       execute_plan cplan.cp_initial_fmp (context_plan_ops cplan) ⧺
-       data_segment_asm deploy_out.po_unit.cu_data_segment) ⇒
-  (fin rpolicy
-         (pre' ⧺
-          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
-           AsmDataHeader "code_end"]) = SOME prog') ⇒
-  (assembly_target_safe rpolicy.rpol_target prog') ⇒
-  (deploy_bc = assemble prog') ⇒
-  (asm_static_wf
-         (pre' ⧺
-          [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
-           AsmDataHeader "code_end"])) ⇒
-  (FLOOKUP
-         (lo_reloc
-            (pre' ⧺
-             [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
-              AsmDataHeader "code_end"]) prog') "code_end" =
-       SOME (LENGTH (assemble prog'))) ⇒
-  (LENGTH (assemble prog') < 65536) ⇒
-  (prog =
-       pre' ⧺
-       [AsmDataHeader "runtime_begin"; AsmDataItem runtime_bc;
-        AsmDataHeader "code_end"]) ⇒
-  (FLOOKUP (lo_reloc prog prog') "runtime_begin" = SOME off) ⇒
-  (DROP off (assemble prog') = runtime_bc) ⇒
-  (off ≤ LENGTH (assemble prog')) ⇒
-  (off < dimword (:256)) ⇒
-  (cplan.cp_initial_fmp <
-       28948022309329048855892746252171976963317496166410141009864396001978282409984) ⇒
-  (assemble prog' ≠ []) ⇒
-  (Abbrev
-         (vs =
-          opt_entry_state_own prog prog' cplan es with
-          vs_alloca_next := imm_len_mods mods)) ⇒
-  (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
-  (tx with code := assemble prog' ⧺ vs.vs_data_section = tx) ⇒
-  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
-  (w2n fmp <
-       28948022309329048855892746252171976963317496166410141009864396001978282409984) ⇒
-  (32 * ctx_dload_count deploy_unit.cu_context +
-       (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context) ≤
-       w2n fmp) ⇒
-  (imm_len_mods mods < dimword (:256)) ⇒
-  (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
-  (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
-  (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
-  (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
-         (entry_asm_state vs (shadow_root es))) ⇒
-  (asm_frame_rel prog' vs.vs_data_section (shadow_root es)
-         (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
-  (es.contexts = [(ctxt,rb)]) ⇒
-  (wf_state es) ⇒
-  (balance_bounded
-         115792089237316195423570985008687907853269984665640564039457584007913129639935
-         es) ⇒
-  (es.msdomain = Collect d) ⇒
-  (account_empty (lookup_account tx.target es.originalAccounts)) ⇒
-  (ctxt.jumpDest = NONE) ⇒
-  (¬ctxt.msgParams.static) ⇒
-  (ctxt.msgParams.outputTo = Code tx.target) ⇒
-  (ctxt.msgParams.code = assemble prog' ⧺ args_bytes) ⇒
-  (tx.code = ctxt.msgParams.code) ⇒
-  (ctxt.msgParams.parsed =
-       parse_code 0 FEMPTY (assemble prog' ⧺ args_bytes)) ⇒
-  (buffer_to_list ctxt.msgParams.data = []) ⇒
-  (tx.calldata = []) ⇒
-  (constructor_args_encode_mods mods tx args_bytes) ⇒
-  (ctxt.pc = 0) ⇒
-  (ctxt.stack = []) ⇒
-  (ctxt.logs = []) ⇒
-  (ctxt.returnData = []) ⇒
-  (buffer_to_list ctxt.memory = []) ⇒
-  (value_transfer_ok tx am.accounts) ⇒
-  (es.rollback.accounts = accounts_after_transfer tx am.accounts) ⇒
-  (es.rollback.tStorage = am.tStorage) ⇒
-  (am.logs = []) ⇒
-  (es.rollback.toDelete = am.pending_deletions) ⇒
-  (ctxt.msgParams.caller = tx.sender) ⇒
-  (ctxt.msgParams.callee = tx.target) ⇒
-  (ctxt.msgParams.value = tx.value) ⇒
-  (tx_block_fields_rel tx es.txParams) ⇒
-  (tx.function_name = "__init__") ⇒
-  (¬tx.is_static) ⇒
-  (tx.created_in_tx) ⇒
-  (ALOOKUP am.sources tx.target = NONE) ⇒
-  (ALOOKUP mods NONE ≠ NONE) ⇒
-  (layouts_agree_mods mods exps am tx) ⇒
-  (run_call (shadow_root es) = SOME (sr,sg)) ⇒
-  (¬frame_resource_starved (shadow_root es) sr sg) ⇒
-  (asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_root es)
-          (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
-  (gas_readings (shadow_root es) = gas_readings es) ⇒
-  (o1_initial_state_ok vs) ⇒
-  (¬vs.vs_call_ctx.cc_static) ⇒
-  (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
-  (vs.vs_fmp = vs.vs_initial_fmp) ⇒
-  (vs.vs_alloca_next = imm_len_mods mods) ⇒
-  (vs.vs_outcomes = os) ⇒
-  (vs.vs_gas_readings = gas_readings es) ⇒
-  (∀eom.
-          max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
-          eom ≤ w2n vs.vs_initial_fmp) ⇒
-  (fin = K SOME ⇒
-        initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
-          (shadow_root es)) ⇒
-  (∀fuel'.
-          venom_frame_rel (shadow_root es) sr sg
-            (run_context fuel' deploy_out.po_unit.cu_context vs)) ⇒
-  (Abbrev (os = MAP SND (call_trace es))) ⇒
-  (gas_readings_rel (gas_readings es)
-          (λgs'.
-             deploy_storage_ok_mods mods exps am tx os gs' ⇒
-             deploy_source_exempt_mods mods
-               (load_contract (SOME os) gs' am tx mods exps) ∨
-             ∃fuel'.
-               case load_contract (SOME os) gs' am tx mods exps of
-                 INL v6 =>
-                   (case run_context fuel' deploy_out.po_unit.cu_context vs of
-                      OK v15 => F
-                    | Halt post =>
-                      (case v6 of
-                         (installed,rqs) =>
-                           accounts_agree
-                             (storage_trace_horizon
-                                (SND
-                                   (load_contract_trace (SOME os) gs' am tx
-                                      mods exps))) tx.target installed.accounts
-                             (process_deletions post.vs_pending_deletions
-                                (if
-                                   ALOOKUP installed.sources tx.target = NONE
-                                 then
-                                   post.vs_accounts
-                                 else
-                                   update_account tx.target
-                                     (lookup_account tx.target post.vs_accounts with
-                                      code :=
-                                        (lookup_account tx.target
-                                           installed.accounts).code)
-                                     post.vs_accounts)) ∧
-                           transient_agree
-                             (storage_trace_horizon
-                                (SND
-                                   (load_contract_trace (SOME os) gs' am tx
-                                      mods exps))) tx.target installed.tStorage
-                             post.vs_transient ∧
-                           installed.logs = post.vs_logs ∧
-                           LIST_REL
-                             (request_agree
-                                (storage_trace_horizon
-                                   (SND
-                                      (load_contract_trace (SOME os) gs' am tx
-                                         mods exps))) tx.target) rqs
-                             post.vs_requests ∧
-                           if ALOOKUP installed.sources tx.target = NONE then
-                             post.vs_returndata = [] ∧
-                             MEM tx.target post.vs_pending_deletions
-                           else
-                             ∃section.
-                               post.vs_returndata = runtime_bc ⧺ section ∧
-                               immutables_section_rel_mods mods
-                                 (account_immutables installed tx.target)
-                                 section)
-                    | Abort v17 v18 => F
-                    | IntRet v19 v20 => F
-                    | Error v21 => F)
-               | INR v7 =>
-                 case run_context fuel' deploy_out.po_unit.cu_context vs of
-                   OK v33 => F
-                 | Halt v34 => F
-                 | Abort a v36 =>
-                   (case v7 of
-                      Error e => ∀d. e = RevertData d ⇒ a = Revert_abort ∧ v36.vs_returndata = d
-                    | AssertException msg =>
-                      (case a of
-                         Revert_abort => T
-                       | ExHalt_abort => msg = "UNREACHABLE")
-                    | BreakException => F
-                    | ContinueException => F
-                    | ReturnException v45 => F
-                    | HaltException => F)
-                 | IntRet v37 v38 => F
-                 | Error v39 => F)) ⇒
-  (deploy_storage_ok_mods mods exps am tx os gs) ⇒
-  (o1_lowered_inv deploy_out.po_unit.cu_context vs) ⇒
-  (code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context) ⇒
-  (load_contract (SOME os) gs am tx mods exps =
-        INL (installed_result0,installed_result1)) ⇒
-  (run_context fuel deploy_out.po_unit.cu_context vs = Halt post) ⇒
   (accounts_agree
           (storage_trace_horizon
              (SND (load_contract_trace (SOME os) gs am tx mods exps)))
@@ -2041,45 +1563,11 @@ Theorem e2e_deploy_correctness_mods_installed_code_lifted[local]:
                  code :=
                    (lookup_account tx.target installed_result0.accounts).code)
                 post.vs_accounts))) ⇒
-  (transient_agree
-          (storage_trace_horizon
-             (SND (load_contract_trace (SOME os) gs am tx mods exps)))
-          tx.target installed_result0.tStorage post.vs_transient) ⇒
   (installed_result0.logs = post.vs_logs) ⇒
-  (LIST_REL
-          (request_agree
-             (storage_trace_horizon
-                (SND (load_contract_trace (SOME os) gs am tx mods exps)))
-             tx.target) installed_result1 (call_requests es)) ⇒
   (post.vs_returndata = runtime_bc ⧺ section) ⇒
   (immutables_section_rel_mods mods
           (account_immutables installed_result0 tx.target) section) ⇒
-  (call_requests (shadow_root es) = call_requests es) ⇒
-  (frame_outcome (shadow_root es) sr sg NONE post.vs_returndata
-          post.vs_logs) ⇒
-  (sg.rollback.accounts = post.vs_accounts) ⇒
-  (sg.rollback.toDelete = post.vs_pending_deletions) ⇒
-  (sg.rollback.tStorage = post.vs_transient) ⇒
-  (post.vs_requests = call_requests (shadow_root es)) ⇒
-  (mid.contexts = [(created,saved)]) ⇒
-  (mid.rollback = sg.rollback) ⇒
-  (created.msgParams.outputTo = ctxt.msgParams.outputTo) ⇒
-  (created.returnData = post.vs_returndata) ⇒
-  (created.logs = ctxt.logs ⧺ post.vs_logs) ⇒
-  (mid.txParams = es.txParams) ⇒
-  (run_call es = SOME (r,es')) ⇒
-  (case created.returnData of [] => T | h::v1 => h ≠ 239w) ⇒
-  (handle_step NONE mid = (r,es')) ⇒
-  (frame_outcome mid r es' NONE created.returnData []) ⇒
-  (es'.rollback.accounts =
-        update_account tx.target
-          (lookup_account tx.target mid.rollback.accounts with
-           code := created.returnData) mid.rollback.accounts) ⇒
-  (es'.rollback.tStorage = mid.rollback.tStorage) ⇒
-  (es'.rollback.toDelete = mid.rollback.toDelete) ⇒
-  (cr = r) ⇒
   (frame_outcome es r es' NONE post.vs_returndata installed_result0.logs) ⇒
-  (ALOOKUP installed_result0.sources tx.target ≠ NONE) ⇒
   (installed_code_rel_mods mods runtime_bc
          (account_immutables installed_result0 tx.target)
          (lookup_account tx.target
@@ -2216,11 +1704,12 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
   (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
   (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
   (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
-         (entry_asm_state vs (shadow_root es))) ⇒
-  (asm_frame_rel prog' vs.vs_data_section (shadow_root es)
-         (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
-  (es.contexts = [(ctxt,rb)]) ⇒
+         (entry_asm_state vs (shadow_head es))) ⇒
+  (asm_frame_rel prog' vs.vs_data_section (shadow_head es)
+         (entry_asm_state vs (shadow_head es)) (shadow_head es)) ⇒
+  (es.contexts = (ctxt,rb)::rest) ⇒
   (wf_state es) ⇒
+  (returndata_bounded es) ⇒
   (balance_bounded (tops 2 256) es) ⇒
   (es.msdomain = Collect d) ⇒
   (account_empty (lookup_account tx.target es.originalAccounts)) ⇒
@@ -2254,11 +1743,11 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
   (ALOOKUP am.sources tx.target = NONE) ⇒
   (ALOOKUP mods NONE ≠ NONE) ⇒
   (layouts_agree_mods mods exps am tx) ⇒
-  (run_call (shadow_root es) = SOME (sr,sg)) ⇒
-  (¬frame_resource_starved (shadow_root es) sr sg) ⇒
-  (asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_root es)
-          (entry_asm_state vs (shadow_root es)) (shadow_root es)) ⇒
-  (gas_readings (shadow_root es) = gas_readings es) ⇒
+  (run_call (shadow_head es) = SOME (sr,sg)) ⇒
+  (¬frame_resource_starved (shadow_head es) sr sg) ⇒
+  (asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_head es)
+          (entry_asm_state vs (shadow_head es)) (shadow_head es)) ⇒
+  (gas_readings (shadow_head es) = gas_readings es) ⇒
   (o1_initial_state_ok vs) ⇒
   (¬vs.vs_call_ctx.cc_static) ⇒
   (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
@@ -2271,11 +1760,11 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
           eom ≤ w2n vs.vs_initial_fmp) ⇒
   (fin = K SOME ⇒
         initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
-          (shadow_root es)) ⇒
+          (shadow_head es)) ⇒
   (∀fuel.
           o1_lowered_inv deploy_out.po_unit.cu_context vs ∧
           code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context ⇒
-          venom_frame_rel (shadow_root es) sr sg
+          venom_frame_rel (shadow_head es) sr sg
             (run_context fuel deploy_out.po_unit.cu_context vs)) ⇒
   (Abbrev (os = MAP SND (call_trace es))) ⇒
   (Abbrev
@@ -2417,7 +1906,7 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
   (ctor_ce.ce_is_ctor) ⇒
   (shadow_body_inv_mods mods exps deploy_unit.cu_context
           shadow_unit.cu_context) ⇒
-  (es.contexts = [(ctxt',rb')]) ⇒
+  (es.contexts = (ctxt',rb')::rest') ⇒
   (es.msdomain = Collect d') ⇒
   (ctxt'.jumpDest = NONE) ⇒
   (¬ctxt'.msgParams.static) ⇒
@@ -2588,7 +2077,7 @@ fun linked_deploy_identity_entry_tac frame =
 
 fun linked_deploy_codegen_tac fuel frame =
   qspecl_then [fuel, `fin`, `rpolicy`, `deploy_out.po_unit`, `cplan`,
-               `prog`, `prog'`, `raw_reachable vs`, `vs`, `shadow_root ^frame`]
+               `prog`, `prog'`, `raw_reachable vs`, `vs`, `shadow_head ^frame`]
     mp_tac e2eCorrectnessTheory.codegen_correct_fin >>
   impl_tac
   >- (ntac 7 (conj_tac >- FIRST_ASSUM ACCEPT_TAC) >>
@@ -2715,11 +2204,11 @@ Proof
   qpat_assum `deploy_state_rel_mods mods exps (assemble prog') am tx es`
     (strip_assume_tac o PURE_REWRITE_RULE [deploy_state_rel_mods_def]) >>
   drule_all deploy_shadow_run_not_starved >> strip_tac >>
-  `asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_root es)
-    (entry_asm_state vs (shadow_root es)) (shadow_root es)` by
+  `asm_frame_rel_tail [] prog' vs.vs_data_section (shadow_head es)
+    (entry_asm_state vs (shadow_head es)) (shadow_head es)` by
     simp[asm_frame_rel_tail_nil] >>
-  `gas_readings (shadow_root es) = gas_readings es` by
-    simp[gas_readings_def, shadow_root_frame_obs] >>
+  `gas_readings (shadow_head es) = gas_readings es` by
+    simp[gas_readings_def, shadow_head_frame_obs] >>
   `o1_initial_state_ok vs /\ ~vs.vs_call_ctx.cc_static /\
    vs.vs_initial_fmp = n2w cplan.cp_initial_fmp /\
    vs.vs_fmp = vs.vs_initial_fmp /\ vs.vs_alloca_next = imm_len_mods mods /\
@@ -2731,10 +2220,10 @@ Proof
     (qspecl_then [`deploy_out.po_unit.cu_context`, `cplan`, `vs`]
       mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
   `fin = K SOME ==> initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
-        (shadow_root es)` by linked_deploy_identity_entry_tac ``es:execution_state`` >>
+        (shadow_head es)` by linked_deploy_identity_entry_tac ``es:execution_state`` >>
   `!fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
           code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context ==>
-          venom_frame_rel (shadow_root es) sr sg
+          venom_frame_rel (shadow_head es) sr sg
             (run_context fuel deploy_out.po_unit.cu_context vs)` by
     (gen_tac >> strip_tac >>
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
@@ -2790,10 +2279,10 @@ Proof
        gen_tac >> BETA_TAC >> strip_tac >> strip_tac >>
        qpat_x_assum `deploy_storage_ok_mods mods exps am tx os _ ==> _` drule >>
        disch_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `fuel` strip_assume_tac))
-       >- (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_exempt_case_lifted) >>
-       `venom_frame_rel (shadow_root es) sr sg
+       >- (drule_all deploy_source_exempt_mods_impossible >> simp[]) >>
+       `venom_frame_rel (shadow_head es) sr sg
           (run_context fuel deploy_out.po_unit.cu_context vs)` by
-         (qpat_assum `!fuel. _ ==> venom_frame_rel (shadow_root es) sr sg (run_context fuel _ vs)`
+         (qpat_assum `!fuel. _ ==> venom_frame_rel (shadow_head es) sr sg (run_context fuel _ vs)`
             (MATCH_MP_TAC o SPEC_ALL) >>
           conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
        qpat_x_assum `deploy_post _ _` mp_tac >>
@@ -2805,15 +2294,12 @@ Proof
        >- (PairCases_on `installed_result` >>
            namedCases_on `res` ["st","post","a st","ir st","msg"] >> simp[] >>
            disch_then (map_every assume_tac o CONJUNCTS) >>
-           `call_requests (shadow_root es) = call_requests es` by
-             simp[call_requests_def, call_trace_def, shadow_root_frame_obs] >>
-           qpat_x_assum `venom_frame_rel (shadow_root es) sr sg (Halt post)`
+           `call_requests (shadow_head es) = call_requests es` by
+             simp[call_requests_def, call_trace_def, shadow_head_frame_obs] >>
+           qpat_x_assum `venom_frame_rel (shadow_head es) sr sg (Halt post)`
              (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_frame_rel_def]) >>
-           drule_all deploy_frame_halt_mid >>
-           disch_then (qx_choosel_then [`mid`,`created`,`saved`] strip_assume_tac) >>
-           `case created.returnData of h::_ => h <> n2w 0xef | [] => T` by
-             (qpat_assum `created.returnData = _` SUBST1_TAC >>
-              qpat_x_assum `if ALOOKUP installed_result0.sources tx.target = NONE then _ else _`
+           `case post.vs_returndata of h::_ => h <> n2w 0xef | [] => T` by
+             (qpat_x_assum `if ALOOKUP installed_result0.sources tx.target = NONE then _ else _`
                 mp_tac >>
               Cases_on `ALOOKUP installed_result0.sources tx.target = NONE` >>
               asm_rewrite_tac[]
@@ -2822,20 +2308,19 @@ Proof
               qpat_assum `runtime_bc <> []` mp_tac >>
               qpat_assum `~(?t. runtime_bc = _ :: t)` mp_tac >>
               Cases_on `runtime_bc` >> simp[NoAsms]) >>
-           qspecl_then [`mid`,`created`,`saved`,`tx.target`] mp_tac
-             deploy_frame_complete >>
-           impl_tac >- simp[] >>
-           disch_then (qx_choosel_then [`cr`,`created_state`] strip_assume_tac) >>
-           `cr = r /\ created_state = es'` by fs[] >>
-           pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS)
-           >- (drule_all creation_resource_starved_single_transfer >> simp[]) >>
+           drule_all deploy_shadow_halt >>
+           disch_then (qx_choosel_then [`cr`,`created_state`]
+             (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
+           `cr = r /\ created_state = es'` by
+             (qpat_assum `run_call es = SOME (cr,created_state)` mp_tac >>
+              qpat_assum `run_call es = SOME (r,es')`
+                (fn run => simp[NoAsms, run])) >>
+           qpat_x_assum `cr = r` SUBST_ALL_TAC >>
+           qpat_x_assum `created_state = es'` SUBST_ALL_TAC >>
+           qpat_x_assum `creation_resource_starved es r es' \/ _`
+             STRIP_ASSUME_TAC >>
            `frame_outcome es r es' NONE post.vs_returndata installed_result0.logs` by
-             (irule frame_outcome_single_transfer_none >>
-              qexistsl_tac [`ctxt`,`created`,`mid`,`rb`,`saved`] >>
-              simp[] >>
-              qpat_assum `cr = r` (SUBST1_TAC o SYM) >>
-              qpat_assum `created.returnData = _` (SUBST1_TAC o SYM) >>
-              FIRST_ASSUM ACCEPT_TAC) >>
+             fs[] >>
            Cases_on `ALOOKUP installed_result0.sources tx.target = NONE` >>
            fs[deploy_result_rel_mods_def, effects_agree_def]
            >- (simp[lookup_account_def, update_account_def,
@@ -2849,43 +2334,42 @@ Proof
                fs[update_account_def, lookup_account_def] >>
                qpat_x_assum `frame_outcome es r es' NONE post.vs_returndata installed_result0.logs` mp_tac >>
                simp[]) >>
-           (rpt (pop_assum mp_tac) >> MATCH_ACCEPT_TAC e2e_deploy_correctness_mods_installed_code_lifted)) >>
+           (irule (REWRITE_RULE [GSYM AND_IMP_INTRO]
+                    e2e_deploy_correctness_mods_installed_code_lifted) >>
+            rpt conj_tac >> first_assum ACCEPT_TAC)) >>
        Cases_on `exc` >>
        namedCases_on `res` ["st","st","a st","ir st","msg"] >> simp[] >>
        Cases_on `a` >>
-       qpat_x_assum `venom_frame_rel (shadow_root es) sr sg _`
+       qpat_x_assum `venom_frame_rel (shadow_head es) sr sg _`
          (strip_assume_tac o SRULE [venom_frame_rel_def]) >>
        simp[NoAsms, deploy_result_rel_mods_def, exception_outcome_rel_def] >>
        rpt strip_tac >>
-       drule_all deploy_frame_exception >>
+       drule_all deploy_shadow_exception >>
        disch_then (qx_choose_then `out_state` strip_assume_tac) >>
        `sr = r /\ out_state = es'` by
          (qpat_assum `run_call es = SOME (sr,out_state)` mp_tac >>
           qpat_assum `run_call es = SOME (r,es')`
             (fn run => simp[NoAsms,run]) >> simp[NoAsms]) >>
-       pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS) >>
-       `!out. frame_outcome es r es' (SOME Reverted) out [] ==>
+       qpat_x_assum `sr = r` SUBST_ALL_TAC >>
+       qpat_x_assum `out_state = es'` SUBST_ALL_TAC >>
+       `!out lgs. frame_outcome es r es' (SOME Reverted) out lgs ==>
               frame_raises es Reverted` by
-         (gen_tac >> strip_tac >>
-          `LENGTH es.contexts = 1 /\ ~vfmExecution$vfm_abort (SOME Reverted)` by
-            simp[vfmExecutionTheory.vfm_abort_def] >>
-          drule_all_then ACCEPT_TAC run_call_root_frame_outcome_raises) >>
-       qpat_assum `sr = r` (fn eq =>
-         qpat_assum `!logs. frame_outcome es sr es' _ _ logs`
-           (qspec_then `[]` (assume_tac o REWRITE_RULE [eq])))
+         (rpt strip_tac >>
+          `~vfmExecution$vfm_abort (SOME Reverted)` by simp[] >>
+          drule_all_then ACCEPT_TAC run_call_frame_outcome_raises)
        (* The REVERT witness carries the optimized state's return data;
           deploy_post equates it with the source bytes for RevertData. *)
-       >- (qpat_assum `!bs. frame_outcome es r es' (SOME Reverted) bs [] ==> _`
+       >- (qpat_assum `!bs logs. frame_outcome es r es' (SOME Reverted) bs logs ==> _`
              (drule_then assume_tac) >>
-           qpat_assum `frame_outcome es r es' (SOME Reverted) _ []`
+           qpat_assum `frame_outcome es r es' (SOME Reverted) _ _`
              (irule_at Any) >> simp[])
        (* The exceptional-halt post excludes RevertData. *)
-       >- (qpat_assum `frame_outcome es r es' _ _ []` (irule_at Any) >> simp[])
-       >- (qpat_assum `!bs. frame_outcome es r es' (SOME Reverted) bs [] ==> _`
+       >- (qpat_assum `frame_outcome es _ es' _ _ _` (irule_at Any) >> simp[])
+       >- (qpat_assum `!bs logs. frame_outcome es r es' (SOME Reverted) bs logs ==> _`
              (drule_then assume_tac) >>
-           qpat_assum `frame_outcome es r es' (SOME Reverted) _ []`
+           qpat_assum `frame_outcome es r es' (SOME Reverted) _ _`
              (irule_at Any) >> simp[]) >>
-       qpat_assum `frame_outcome es r es' _ _ []` (irule_at Any) >> simp[]) >>
+       qpat_assum `frame_outcome es _ es' _ _ _` (irule_at Any) >> simp[]) >>
   suspend "linked_deploy_certificate"
 QED
 
@@ -3377,10 +2861,6 @@ val linked_ctor_immutable_guards_tac =
            |> CONJUNCT2)));  (* trial (mechanical): live-member case of the redo's weakened premise *)
 
 fun linked_ctor_source_observation_tac frame =
-  `returndata_bounded ^frame` by
-    (qpat_assum `^frame.contexts = [(_,_)]` (fn contexts =>
-       qpat_assum `_.returnData = []` (fn data =>
-         simp[NoAsms, vfmReturndataBoundTheory.returndata_bounded_def, contexts, data]))) >>
   `outcomes_accounts_typed (SOME (MAP SND (call_trace ^frame)))` by
     (drule_all call_trace_outcomes_bounded >>
      simp[outcomes_accounts_typed_def, EVERY_MEM]);
@@ -5077,7 +4557,7 @@ val linked_entry_machine_slots_tac =
 fun linked_entry_machine_frame_tac frame =
   qpat_assum `deploy_state_rel_mods mods exps (assemble prog') am tx ^frame`
     (mp_tac o PURE_REWRITE_RULE [deploy_state_rel_mods_def]) >>
-  disch_then (qx_choosel_then [`entry_ctxt`,`entry_rb`,`entry_args`]
+  disch_then (qx_choosel_then [`entry_ctxt`,`entry_rb`,`entry_rest`,`entry_args`]
     (map_every assume_tac o CONJUNCTS)) >>
   `cx.txn = tx` by
     (qpat_assum `cx = _` SUBST1_TAC >>
@@ -5116,7 +4596,7 @@ fun linked_entry_machine_world_tac frame =
    entry_src.outcomes = SOME actual.vs_outcomes /\
    entry_src.pending_deletions = actual.vs_pending_deletions` >-
     (qpat_assum `cx.txn = tx` SUBST1_TAC >>
-     qpat_assum `^frame.contexts = [(entry_ctxt,entry_rb)]` (fn contexts =>
+     qpat_assum `^frame.contexts = (entry_ctxt,entry_rb)::_` (fn contexts =>
        simp[Abbr `entry_src`, Abbr `vs`, Abbr `unpaid`, opt_entry_state_own_def,
             entry_venom_state_frame_fields,
             entry_venom_state_fresh, vyperInterpreterTheory.initial_state_def, contexts]))) >>
@@ -5130,7 +4610,7 @@ Triviality linked_deploy_entry_call_context:
     (opt_entry_state_own prog prog' cplan es).vs_block_ctx
 Proof
   pure_rewrite_tac[deploy_state_rel_mods_def] >>
-  disch_then (qx_choosel_then [`ctxt`,`rb`,`args`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`ctxt`,`rb`,`rest`,`args`] strip_assume_tac) >>
   qpat_assum `tx_block_fields_rel tx es.txParams`
     (strip_assume_tac o PURE_REWRITE_RULE [tx_block_fields_rel_def]) >>
   simp[opt_entry_state_own_def, entry_venom_state_def, call_ctx_rel_def] >>
@@ -10923,14 +10403,14 @@ Resume e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_lif
     32 * ctx_dload_count deploy_unit.cu_context <= w2n fmp` by
     (qpat_assum `imm_len_mods mods + _ + _ <= w2n fmp` mp_tac >> decide_tac) >>
   (linked_correctness_slot_packet_goal >-
-   (qpat_assum `gas_readings (shadow_root es) = gas_readings es`
+   (qpat_assum `gas_readings (shadow_head es) = gas_readings es`
       (PURE_REWRITE_TAC o single o SYM) >>
     qpat_assum `Abbrev (raw_entry = _)`
       (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
     BETA_TAC >> disch_then (mk_asm "slot_input") >>
     mp_tac (BETA_RULE (Q.INST
       [`unit` |-> `deploy_unit`, `out` |-> `deploy_out`, `cpl` |-> `cplan`,
-       `vs0` |-> `vs`, `es0` |-> `shadow_root es`, `result` |-> `sr`, `final` |-> `sg`,
+       `vs0` |-> `vs`, `es0` |-> `shadow_head es`, `result` |-> `sr`, `final` |-> `sg`,
        `nm` |-> `"__deploy"`, `lbl` |-> `"__deploy"`, `entryfn` |-> `fn`,
        `lo` |-> `imm_len_mods mods`,
        `project` |-> `\key. key IN gas_explicit_sites deploy_unit.cu_context shadow_unit.cu_context`]
@@ -11369,12 +10849,12 @@ Proof
        evm_state_ok_def, frame_fresh_def, frame_tx_rel_def, world_rel_def]) >>
   `ctxt.msgParams.parsed = parse_code 0 FEMPTY (deploy_bc ++ args_bytes)` by
     (qpat_assum `wf_state es` (mp_tac o cj 3 o REWRITE_RULE [wf_state_def]) >>
-     qpat_assum `es.contexts = [(ctxt,rb)]` (fn contexts =>
+     qpat_assum `es.contexts = (ctxt,rb)::rest` (fn contexts =>
        qpat_assum `ctxt.msgParams.code = deploy_bc ++ args_bytes` (fn code =>
          simp[NoAsms, wf_context_def, contexts, code]))) >>
   simp[NoAsms, deploy_state_rel_mods_def] >>
   conj_tac
-  >- (qexistsl_tac [`ctxt`, `rb`, `args_bytes`] >> asm_rewrite_tac[] >>
+  >- (qexistsl_tac [`ctxt`, `rb`, `rest`, `args_bytes`] >> asm_rewrite_tac[] >>
       fs[optionTheory.IS_SOME_EXISTS]) >>
   asm_rewrite_tac[]
 QED
@@ -11524,13 +11004,12 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
             terminates (run_context fuel deploy_unit.cu_context vs_in)) ⇒
          venom_run_bounded fuel' M deploy_out.po_unit.cu_context vs) ⇒
   (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
-  (es.contexts = [(c0,rb0)]) ⇒
   (wf_state es) ⇒
   (∀g. deploy_state_rel_mods mods exps (assemble prog') am tx
              (add_frame_gas g es)) ⇒
-  (∀g. shadow_root (add_frame_gas g es) = add_frame_gas g (shadow_root es)) ⇒
-  (∀g. wf_state (shadow_root (add_frame_gas g es)) ∧
-           g ≤ frame_gas_left (shadow_root (add_frame_gas g es))) ⇒
+  (∀g. shadow_head (add_frame_gas g es) = add_frame_gas g (shadow_head es)) ⇒
+  (∀g. wf_state (shadow_head (add_frame_gas g es)) ∧
+           g ≤ frame_gas_left (shadow_head (add_frame_gas g es))) ⇒
   (∀g' Inv vs es s op r s'.
          g ≤ g' ∧ wf_state (add_frame_gas g' es) ∧
          g' ≤ frame_gas_left (add_frame_gas g' es) ∧
@@ -11558,7 +11037,7 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
          ¬deploy_gas_source_exempt_mods mods
            (load_contract (SOME (MAP SND (call_trace eg))) obs am tx mods exps)) ⇒
   (LENGTH (call_trace eg) < 2 ** 64) ⇒
-  (r = INR (SOME OutOfGas)) ⇒
+  (frame_raises eg OutOfGas) ⇒
   (∀gs. deploy_storage_ok_mods mods exps am tx (MAP SND (call_trace eg)) gs) ⇒
   (deploy_state_rel_mods mods exps (assemble prog') am tx eg) ⇒
   (Abbrev
@@ -11567,16 +11046,16 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
           vs_alloca_next := imm_len_mods mods)) ⇒
   (vs.vs_code = assemble prog' ⧺ vs.vs_data_section) ⇒
   (codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
-         (entry_asm_state vs (shadow_root eg))) ⇒
-  (asm_frame_rel prog' vs.vs_data_section (shadow_root eg)
-         (entry_asm_state vs (shadow_root eg)) (shadow_root eg)) ⇒
-  (eg.contexts = [(ctxt,rb)]) ⇒
+         (entry_asm_state vs (shadow_head eg))) ⇒
+  (asm_frame_rel prog' vs.vs_data_section (shadow_head eg)
+         (entry_asm_state vs (shadow_head eg)) (shadow_head eg)) ⇒
+  (eg.contexts = (ctxt,rb)::rest) ⇒
   (ctxt.msgParams.outputTo = Code tx.target) ⇒
   (¬ctxt.msgParams.static) ⇒
   (wf_state eg) ⇒
-  (shadow_root eg = add_frame_gas g' (shadow_root es)) ⇒
-  (wf_state (shadow_root eg)) ⇒
-  (g' ≤ frame_gas_left (shadow_root eg)) ⇒
+  (shadow_head eg = add_frame_gas g' (shadow_head es)) ⇒
+  (wf_state (shadow_head eg)) ⇒
+  (g' ≤ frame_gas_left (shadow_head eg)) ⇒
   (tx with code := vs.vs_code = tx) ⇒
   (o1_initial_state_ok vs) ⇒
   (¬vs.vs_call_ctx.cc_static) ⇒
@@ -11682,7 +11161,8 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
   (ctor_ce.ce_is_ctor) ⇒
   (shadow_body_inv_mods mods exps deploy_unit.cu_context
           shadow_unit.cu_context) ⇒
-  (eg.contexts = [(ctxt',rb')]) ⇒
+  (eg.contexts = (ctxt',rb')::rest') ⇒
+  (returndata_bounded eg) ⇒
   (balance_bounded (tops 2 256) eg) ⇒
   (eg.msdomain = Collect d) ⇒
   (account_empty (lookup_account tx.target eg.originalAccounts)) ⇒
@@ -11852,11 +11332,10 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
                inst_dload_in_section inst s ∧ s.vs_code = vi.vs_code ∧
                s.vs_data_section = vi.vs_data_section) deploy_unit.cu_context
             vi ∧ terminates (run_context fuel deploy_unit.cu_context vi)) ∧
-       ∃ret ghost.
-         run_call (shadow_root eg) = SOME (INR ret,ghost) ∧
-         ∀c rb.
-           ret = NONE ∧ ghost.contexts = [(c,rb)] ⇒
-           LENGTH c.returnData ≤ LENGTH runtime_bc + imm_len_mods mods)
+       ∃sr ghost exc out lgs.
+         run_call (shadow_head eg) = SOME (sr,ghost) ∧
+         frame_outcome (shadow_head eg) sr ghost exc out lgs ∧
+         (exc = NONE ⇒ LENGTH out ≤ LENGTH runtime_bc + imm_len_mods mods))
 Proof
   suspend "linked_accepted_value_gas_replay"
 QED
@@ -11878,7 +11357,7 @@ Theorem e2e_deploy_gas_sufficient_mods:
             (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
                obs am tx mods exps)) /\
          LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
-         r = INR (SOME OutOfGas) ==>
+         frame_raises (add_frame_gas g' es) OutOfGas ==>
          max_code_size < LENGTH runtime_bc + imm_len_mods mods)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -11975,15 +11454,15 @@ Proof
   impl_tac >- asm_rewrite_tac[] >>
   disch_then (qx_choosel_then [`fuel'`, `M`] assume_tac) >>
   `deploy_state_rel_mods mods exps (assemble prog') am tx es` by fs[] >>
-  `?c0 rb0. es.contexts = [(c0, rb0)] /\ wf_state es` by
+  `wf_state es` by
     fs[deploy_state_rel_mods_def] >>
   `!g. deploy_state_rel_mods mods exps (assemble prog') am tx (add_frame_gas g es)` by
     simp[deploy_state_rel_add_frame_gas_mods] >>
-  `!g. shadow_root (add_frame_gas g es) = add_frame_gas g (shadow_root es)` by
-    simp[shadow_root_add_frame_gas] >>
-  `!g. wf_state (shadow_root (add_frame_gas g es)) /\
-       g <= frame_gas_left (shadow_root (add_frame_gas g es))` by
-    simp[add_frame_gas_wf_state, shadow_root_wf_state, wf_state_frame_gas_left] >>
+  `!g. shadow_head (add_frame_gas g es) = add_frame_gas g (shadow_head es)` by
+    simp[shadow_head_add_frame_gas] >>
+  `!g. wf_state (shadow_head (add_frame_gas g es)) /\
+       g <= frame_gas_left (shadow_head (add_frame_gas g es))` by
+    simp[add_frame_gas_wf_state, shadow_head_wf_state, wf_state_frame_gas_left] >>
   qspecl_then [`fin`, `rpolicy`, `deploy_out.po_unit`, `cplan`,
     `prog`, `prog'`, `fuel'`, `M`, `code_deposit_cost * max_code_size`]
     mp_tac codegen_gas_surplus_finalized_own >>
@@ -12010,13 +11489,13 @@ Proof
   impl_tac >- (qpat_assum `Abbrev (vs = _)` (fn abbrev =>
     asm_rewrite_tac[REWRITE_RULE [markerTheory.Abbrev_def] abbrev])) >>
   strip_tac >>
-  `?ctxt rb. eg.contexts = [(ctxt, rb)] /\
+  `?ctxt rb rest. eg.contexts = (ctxt,rb)::rest /\
              ctxt.msgParams.outputTo = Code tx.target /\
              ~ctxt.msgParams.static /\ wf_state eg` by
     fs[deploy_state_rel_mods_def] >>
-  `shadow_root eg = add_frame_gas g' (shadow_root es)` by
-    simp[Abbr `eg`, shadow_root_add_frame_gas] >>
-  `wf_state (shadow_root eg) /\ g' <= frame_gas_left (shadow_root eg)` by
+  `shadow_head eg = add_frame_gas g' (shadow_head es)` by
+    simp[Abbr `eg`, shadow_head_add_frame_gas] >>
+  `wf_state (shadow_head eg) /\ g' <= frame_gas_left (shadow_head eg)` by
     simp[Abbr `eg`] >>
   `tx with code := vs.vs_code = tx` by
     (qspecl_then [`mods`, `exps`, `assemble prog'`, `am`, `tx`, `prog`,
@@ -12043,21 +11522,21 @@ Proof
     venom_run_bounded fuel' M deploy_out.po_unit.cu_context vs /\
     mem_inv (\ctx fn inst s. inst_create_size_ok inst s)
       deploy_out.po_unit.cu_context vs /\
-    (?ret ghost. run_call (shadow_root eg) = SOME (INR ret, ghost) /\
-      (!c rb. ret = NONE /\ ghost.contexts = [(c, rb)] ==>
-         LENGTH c.returnData <= LENGTH runtime_bc + imm_len_mods mods))` suffices_by
+    (?sr ghost exc out lgs. run_call (shadow_head eg) = SOME (sr,ghost) /\
+      frame_outcome (shadow_head eg) sr ghost exc out lgs /\
+      (exc = NONE ==> LENGTH out <= LENGTH runtime_bc + imm_len_mods mods))` suffices_by
     (strip_tac >>
      drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
      drule_all o1_pipeline_codegen_obligations >> strip_tac >>
-     `!s op res s'. frame_inst_at (shadow_root eg) s op /\
+     `!s op res s'. frame_inst_at (shadow_head eg) s op /\
         step_inst op s = (res, s') /\ LENGTH s'.contexts = LENGTH s.contexts ==>
         res <> INR (SOME OutOfGas) /\
         code_deposit_cost * max_code_size <= frame_gas_left s'` by
        (rpt gen_tac >> strip_tac >>
         qpat_assum `!g' Inv vs es s op res s'. _`
-          (qspecl_then [`g'`, `raw_reachable vs`, `vs`, `shadow_root es`,
+          (qspecl_then [`g'`, `raw_reachable vs`, `vs`, `shadow_head es`,
                         `s`, `op`, `res`, `s'`] mp_tac) >>
-        qpat_assum `shadow_root eg = _` (PURE_REWRITE_TAC o single o GSYM) >>
+        qpat_assum `shadow_head eg = _` (PURE_REWRITE_TAC o single o GSYM) >>
         simp[]) >>
      drule_all deploy_frame_gas_tail_bounded_output >> strip_tac >> gvs[]) >>
   qabbrev_tac `D = <|d_stor := K (K UNIV); d_trans := K (K UNIV);
@@ -12076,9 +11555,9 @@ Proof
                                s.vs_data_section = vi.vs_data_section)
         deploy_unit.cu_context vi /\
       terminates (run_context fuel deploy_unit.cu_context vi)) /\
-    (?ret ghost. run_call (shadow_root eg) = SOME (INR ret, ghost) /\
-      (!c rb. ret = NONE /\ ghost.contexts = [(c, rb)] ==>
-         LENGTH c.returnData <= LENGTH runtime_bc + imm_len_mods mods))` suffices_by
+    (?sr ghost exc out lgs. run_call (shadow_head eg) = SOME (sr,ghost) /\
+      frame_outcome (shadow_head eg) sr ghost exc out lgs /\
+      (exc = NONE ==> LENGTH out <= LENGTH runtime_bc + imm_len_mods mods))` suffices_by
     (strip_tac >>
      `!bs. constructor_args_encode_mods mods tx bs ==> LENGTH bs < 2 ** 128` by
        (gen_tac >> strip_tac >>
@@ -12189,35 +11668,25 @@ val linked_rejected_gas_codegen_obligations_tac =
   impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >> strip_tac;
 
 val linked_rejected_gas_codegen_tac =
-  `?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
-    (frame_resource_starved (shadow_root eg) sr ghost \/
-     venom_frame_rel (shadow_root eg) sr ghost (Abort Revert_abort post))` by
+  `?sr ghost. run_call (shadow_head eg) = SOME (sr,ghost) /\
+    (frame_resource_starved (shadow_head eg) sr ghost \/
+     venom_frame_rel (shadow_head eg) sr ghost (Abort Revert_abort post))` by
     (linked_deploy_codegen_tac `opt_fuel` ``eg:execution_state`` >> asm_rewrite_tac[]);
 
-(* Both codegen outcomes provide a nonempty exception in the singleton
-   shadow root. The cap on successful output therefore holds vacuously. *)
 val linked_rejected_gas_shadow_tac =
-  `?c rb'. (shadow_root eg).contexts = [(c,rb')]` by
-    (qpat_assum `eg.contexts = [(ctxt,rb)]` (fn contexts =>
-       simp[NoAsms, shadow_root_def, shadow_root_contexts_def, contexts])) >>
-  `sr = INR (SOME exc)` by
-    (qpat_assum `(shadow_root eg).contexts = [(_,_)]` (fn context =>
-       qpat_assum `frame_outcome (shadow_root eg) sr ghost _ _ _`
-         (mp_tac o SIMP_RULE (srw_ss()) [frame_outcome_def, context])) >>
-     simp[NoAsms]) >>
-  qexistsl [`SOME exc`,`ghost`] >>
-  qpat_assum `shadow_root eg = _` (PURE_REWRITE_TAC o single o SYM) >>
+  qexistsl_tac [`sr`,`ghost`,`SOME exc`,`out`,`lgs`] >>
+  qpat_assum `shadow_head eg = _` (PURE_REWRITE_TAC o single o SYM) >>
   simp[];
 
 val linked_rejected_gas_starved_tac =
-  qpat_assum `frame_resource_starved (shadow_root eg) sr ghost`
+  qpat_assum `frame_resource_starved (shadow_head eg) sr ghost`
     (qx_choosel_then [`exc`,`out`,`lgs`]
       (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 assume_tac (K ALL_TAC))) o
      REWRITE_RULE [frame_resource_starved_def]) >>
   linked_rejected_gas_shadow_tac;
 
 val linked_rejected_gas_revert_tac =
-  qpat_assum `venom_frame_rel (shadow_root eg) sr ghost (Abort Revert_abort post)`
+  qpat_assum `venom_frame_rel (shadow_head eg) sr ghost (Abort Revert_abort post)`
     (qx_choosel_then [`exc`,`out`,`lgs`] assume_tac o MATCH_MP venom_frame_rel_abort_failure) >>
   linked_rejected_gas_shadow_tac;
 
@@ -12289,49 +11758,6 @@ Resume e2e_deploy_gas_sufficient_mods[linked_present_deploy_gas_accepted_value]:
   suspend "linked_present_deploy_gas_accepted_value_body"
 QED
 
-(* Read the result tag and return data at the singleton shadow frame. *)
-val linked_accepted_gas_frame_bound_tac =
-  let
-    fun outcome ret =
-      qpat_assum `(shadow_root eg).contexts = [(_,_)]` (fn contexts =>
-        qpat_assum `frame_outcome (shadow_root eg) sr ghost _ _ _`
-          (strip_assume_tac o SIMP_RULE (srw_ss()) [frame_outcome_def, contexts])) >>
-      qexistsl_tac [ret, `ghost`] >> conj_tac
-      >- (qpat_assum `sr = INR _` (SUBST1_TAC o SYM) >> FIRST_ASSUM ACCEPT_TAC)
-    val failure = outcome `SOME exc` >> simp[NoAsms]
-    val relation = qpat_assum `venom_frame_rel (shadow_root eg) sr ghost _`
-  in
-    `?c rb'. (shadow_root eg).contexts = [(c,rb')]` by
-      (qpat_assum `eg.contexts = [(_,_)]` (fn contexts =>
-        simp[NoAsms, shadow_root_def, shadow_root_contexts_def, contexts])) >>
-    pop_assum (fn contexts => POP_ASSUM_LIST (K ALL_TAC) >> assume_tac contexts) >>
-    qx_gen_tac `u` >>
-    disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-      (qx_choosel_then [`sr`,`ghost`] (CONJUNCTS_THEN2 assume_tac DISJ_CASES_TAC))))
-    >- (qpat_assum `frame_resource_starved (shadow_root eg) sr ghost`
-          (qx_choosel_then [`exc`,`out`,`lgs`]
-            (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 assume_tac (K ALL_TAC))) o
-            REWRITE_RULE [frame_resource_starved_def]) >> failure) >>
-    Cases_on `u`
-    >- relation (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_frame_rel_def])
-    >- (rename1 `venom_frame_rel _ _ _ (Halt post)` >>
-        relation (CONJUNCTS_THEN2 assume_tac (K ALL_TAC) o
-                  SIMP_RULE (srw_ss()) [venom_frame_rel_def]) >>
-        outcome `NONE` >>
-        qpat_assum `!p. Halt post = Halt p ==> _`
-          (qspec_then `post` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
-        qpat_assum `ghost.contexts = _` (fn contexts =>
-          qpat_assum `_.returnData = post.vs_returndata` (fn output =>
-            qpat_assum `LENGTH post.vs_returndata <= _` (fn bound =>
-              simp[NoAsms, contexts] >> rpt strip_tac >>
-              gvs[NoAsms, output, bound]))))
-    >- (relation (qx_choosel_then [`exc`,`out`,`lgs`] assume_tac o
-                  MATCH_MP venom_frame_rel_abort_failure) >> failure)
-    >- relation (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_frame_rel_def]) >>
-    qpat_assum `terminates (Error _)`
-      (strip_assume_tac o SIMP_RULE (srw_ss()) [terminates_def])
-  end;
-
 val linked_accepted_gas_codegen_context_tac =
   let
     fun keep [] facts = POP_ASSUM_LIST (K ALL_TAC) >> map_every assume_tac facts
@@ -12347,9 +11773,9 @@ val linked_accepted_gas_codegen_context_tac =
           `vs.vs_initial_fmp = n2w cplan.cp_initial_fmp`,
           `vs.vs_code = assemble prog' ++ vs.vs_data_section`,
           `codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog vs
-             (entry_asm_state vs (shadow_root eg))`,
-          `asm_frame_rel prog' vs.vs_data_section (shadow_root eg)
-             (entry_asm_state vs (shadow_root eg)) (shadow_root eg)`,
+             (entry_asm_state vs (shadow_head eg))`,
+          `asm_frame_rel prog' vs.vs_data_section (shadow_head eg)
+             (entry_asm_state vs (shadow_head eg)) (shadow_head eg)`,
           `Abbrev (vs = opt_entry_state_own prog prog' cplan eg with
              vs_alloca_next := imm_len_mods mods)`,
           `deploy_state_rel_mods mods exps (assemble prog') am tx eg`,
@@ -12370,9 +11796,9 @@ val linked_accepted_gas_shadow_goal =
       (!p. run_context fuel deploy_unit.cu_context vi = Halt p ==>
            LENGTH p.vs_returndata <= LENGTH runtime_bc + imm_len_mods mods)) ==>
     sfields_tenv_consistent (make_struct_fields_map_mods mods) (type_env_all_modules mods) /\
-    (?ret ghost. run_call (shadow_root eg) = SOME (INR ret,ghost) /\
-       (!c rb. ret = NONE /\ ghost.contexts = [(c,rb)] ==>
-           LENGTH c.returnData <= LENGTH runtime_bc + imm_len_mods mods))`;
+    (?sr ghost exc out lgs. run_call (shadow_head eg) = SOME (sr,ghost) /\
+       frame_outcome (shadow_head eg) sr ghost exc out lgs /\
+       (exc = NONE ==> LENGTH out <= LENGTH runtime_bc + imm_len_mods mods))`;
 
 val linked_accepted_gas_shadow_layout_tac =
   `!bs. constructor_args_encode_mods mods tx bs ==> LENGTH bs < 2 ** 128` by
@@ -12744,27 +12170,27 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
   linked_ctor_deploy_registration_tac >>
   `!u. terminates u /\
        (!p. u = Halt p ==> LENGTH p.vs_returndata <= LENGTH runtime_bc + imm_len_mods mods) /\
-       (?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
-         (frame_resource_starved (shadow_root eg) sr ghost \/
-          venom_frame_rel (shadow_root eg) sr ghost u)) ==>
-       ?ret ghost. run_call (shadow_root eg) = SOME (INR ret,ghost) /\
-         (!c rb. ret = NONE /\ ghost.contexts = [(c,rb)] ==>
-            LENGTH c.returnData <= LENGTH runtime_bc + imm_len_mods mods)` by
-    linked_accepted_gas_frame_bound_tac >>
+       (?sr ghost. run_call (shadow_head eg) = SOME (sr,ghost) /\
+         (frame_resource_starved (shadow_head eg) sr ghost \/
+          venom_frame_rel (shadow_head eg) sr ghost u)) ==>
+       ?sr ghost exc out lgs. run_call (shadow_head eg) = SOME (sr,ghost) /\
+         frame_outcome (shadow_head eg) sr ghost exc out lgs /\
+         (exc = NONE ==> LENGTH out <= LENGTH runtime_bc + imm_len_mods mods)` by
+    (gen_tac >> MATCH_ACCEPT_TAC venom_frame_bounded_output) >>
   `!cg_fuel u. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
        code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context /\
        run_context cg_fuel deploy_out.po_unit.cu_context vs = u /\
        terminates u /\
        (!p. u = Halt p ==> LENGTH p.vs_returndata <= LENGTH runtime_bc + imm_len_mods mods) ==>
-       ?ret ghost. run_call (shadow_root eg) = SOME (INR ret,ghost) /\
-         (!c rb. ret = NONE /\ ghost.contexts = [(c,rb)] ==>
-            LENGTH c.returnData <= LENGTH runtime_bc + imm_len_mods mods)` by
+       ?sr ghost exc out lgs. run_call (shadow_head eg) = SOME (sr,ghost) /\
+         frame_outcome (shadow_head eg) sr ghost exc out lgs /\
+         (exc = NONE ==> LENGTH out <= LENGTH runtime_bc + imm_len_mods mods)` by
     (linked_accepted_gas_codegen_context_tac >>
      map_every qx_gen_tac [`cg_fuel`,`u`] >> strip_tac >>
      linked_rejected_gas_codegen_obligations_tac >>
-     `?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
-       (frame_resource_starved (shadow_root eg) sr ghost \/
-        venom_frame_rel (shadow_root eg) sr ghost u)` suffices_by
+     `?sr ghost. run_call (shadow_head eg) = SOME (sr,ghost) /\
+       (frame_resource_starved (shadow_head eg) sr ghost \/
+        venom_frame_rel (shadow_head eg) sr ghost u)` suffices_by
        (disch_tac >>
         qpat_assum `!u. terminates u /\ _ ==> _` (qspec_then `u` mp_tac) >>
         impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
@@ -13038,27 +12464,16 @@ Resume e2e_deploy_gas_sufficient_mods[linked_empty_deploy_gas_shadow]:
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
   `fin = K SOME ==> initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
-        (shadow_root eg)` by linked_deploy_identity_entry_tac ``eg:execution_state`` >>
-  `?sr ghost. run_call (shadow_root eg) = SOME (sr,ghost) /\
-    (frame_resource_starved (shadow_root eg) sr ghost \/
-     venom_frame_rel (shadow_root eg) sr ghost (Halt post'))` by
+        (shadow_head eg)` by linked_deploy_identity_entry_tac ``eg:execution_state`` >>
+  `?sr ghost. run_call (shadow_head eg) = SOME (sr,ghost) /\
+    (frame_resource_starved (shadow_head eg) sr ghost \/
+     venom_frame_rel (shadow_head eg) sr ghost (Halt post'))` by
     (linked_deploy_codegen_tac `opt_fuel` ``eg:execution_state`` >> asm_rewrite_tac[]) >>
-  `?c rb'. (shadow_root eg).contexts = [(c,rb')]` by
-    (qpat_assum `eg.contexts = [(ctxt,rb)]` (fn contexts =>
-       simp[NoAsms, shadow_root_def, shadow_root_contexts_def, contexts])) >>
-  FIRST [
-    qpat_x_assum `frame_resource_starved (shadow_root eg) sr ghost`
-        (qx_choosel_then [`exc`,`out`,`lgs`] (map_every assume_tac o CONJUNCTS) o
-         REWRITE_RULE [frame_resource_starved_def]) >>
-    qexistsl_tac [`SOME exc`,`ghost`],
-    qpat_x_assum `venom_frame_rel (shadow_root eg) sr ghost (Halt post')`
-      (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_frame_rel_def]) >>
-    qexistsl_tac [`NONE`,`ghost`]] >>
-  qpat_assum `(shadow_root eg).contexts = [(_,_)]` (fn context =>
-    qpat_x_assum `frame_outcome (shadow_root eg) sr ghost _ _ _`
-      (strip_assume_tac o SIMP_RULE (srw_ss()) [frame_outcome_def, context])) >>
-  qpat_assum `shadow_root eg = _` (PURE_REWRITE_TAC o single o SYM) >>
-  simp[] >> rpt strip_tac >> gvs[]
+  irule venom_frame_bounded_output >>
+  qexists_tac `Halt post'` >>
+  simp[terminates_def] >>
+  qpat_assum `shadow_head eg = _` (PURE_REWRITE_TAC o single o SYM) >>
+  qexistsl_tac [`sr`,`ghost`] >> asm_rewrite_tac[]
 QED
 
 Resume e2e_deploy_gas_sufficient_mods[linked_deploy_ctor_raw_prefix]:
@@ -13957,6 +13372,41 @@ Proof
   simp[compile_vyper_mods_singleton,
        source_typing_ok_mods_singleton, call_state_rel_mods_singleton,
        call_within_mods_singleton, calldata_result_rel_mods_singleton]
+QED
+
+Theorem e2e_deploy_gas_sufficient_mods_single_frame:
+  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+    fin IN accepted_finalizers /\
+    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
+    deploy_typing_ok_mods mods exps am tx /\
+    deploy_entry_rel_mods mods exps deploy_bc am tx es /\
+    LENGTH es.contexts = 1 /\
+    e2eCorrectness$horizon_ok H
+    ==>
+    ?g. !g'.
+      g <= g' ==>
+      ?r es'.
+        run_call (add_frame_gas g' es) = SOME (r, es') /\
+        (deploy_within_mods H mods exps am tx (add_frame_gas g' es) /\
+         (!obs. ~deploy_gas_source_exempt_mods mods
+            (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
+               obs am tx mods exps)) /\
+         LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
+         r = INR (SOME OutOfGas) ==>
+         max_code_size < LENGTH runtime_bc + imm_len_mods mods)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `wf_state es` by fs[deploy_entry_rel_mods_def, evm_state_ok_def] >>
+  drule_all e2e_deploy_gas_sufficient_mods >>
+  disch_then (qx_choose_then `g` assume_tac) >>
+  qexists_tac `g` >> rpt strip_tac >>
+  first_x_assum (drule_then (qx_choosel_then [`r`, `es'`] strip_assume_tac)) >>
+  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >>
+  rpt strip_tac >> first_x_assum irule >> asm_rewrite_tac[] >>
+  irule frameRunRaisesTheory.run_call_root_exception_raises >>
+  simp[add_frame_gas_wf_state, frameRunRaisesTheory.add_frame_gas_length,
+       vfmExecutionTheory.vfm_abort_def] >>
+  metis_tac[]
 QED
 
 Theorem e2e_deploy_gas_sufficient_mods_singleton:

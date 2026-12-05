@@ -98,7 +98,8 @@ local
   val dep_env = EVAL ``tx_block_fields_rel ^tx_dep p23_tx_params``
 
   val deploy_witnesses = [``p23_frame ^deploy_bc [] (Code 2w)``,
-                          ``p23_dep_rollback``, ``[] : word8 list``]
+                          ``p23_dep_rollback``, ``[] : (context # rollback_state) list``,
+                          ``[] : word8 list``]
   val account_simps = [
     vfmStateTheory.lookup_account_def, vfmStateTheory.empty_accounts_def,
     vfmStateTheory.empty_account_state_def, combinTheory.APPLY_UPDATE_THM]
@@ -140,7 +141,8 @@ Proof
          layouts_agree_def, init_am, vfmStateTheory.account_empty_def,
          value_transfer_ok_def, accounts_after_transfer_def,
          vfmExecutionPropTheory.all_accounts_def,
-         vfmTotalBalanceTheory.balance_bounded_def, vfmTotalBalanceTheory.total_balance_def] @
+         vfmTotalBalanceTheory.balance_bounded_def, vfmTotalBalanceTheory.total_balance_def,
+         vfmReturndataBoundTheory.returndata_bounded_def] @
         account_simps) >>
   simp [vfmTotalBalanceTheory.total_balance_def, pred_setTheory.SUM_IMAGE_ZERO,
         vyperInterpreterTheory.bind_arguments_def, listTheory.REV_DEF,
@@ -312,10 +314,12 @@ QED
   fun dep_horizon horizon = prove
     (``horizon_ok ^horizon``,
      simp[horizon_ok_def, regions_consistent_def, storage_locks_separated_def])
+  val dep_single = EQT_ELIM (EVAL ``LENGTH (^es_dep).contexts = 1``)
   val dep_evm_state = prove
     (``evm_state_ok ^es_dep``,
      irule (iffRL
-              (MATCH_MP deploy_state_rel_evm_state_ok optimized_getters_deploy_state)) >>
+              (MATCH_MP deploy_state_rel_single_frame_evm_state_ok
+                 (CONJ optimized_getters_deploy_state dep_single))) >>
      simp[p23_frame_def])
   val dep_h_storage = prove
     (``(lookup_account (^tx_dep).target (^am_dep).accounts).storage = empty_storage``,
@@ -365,7 +369,7 @@ QED
          mp_tac dep_result >>
          (* Keep the evaluated records in the form used by the run and load facts. *)
          SIMP_TAC bool_ss [dep_run, dep_trace, dep_not_starved, dep_survives,
-                           optionTheory.SOME_11, pairTheory.PAIR_EQ, listTheory.MAP] >>
+                           optionTheory.SOME_11, pairTheory.PAIR_EQ, listTheory.MAP, world_after_call_def] >>
          disch_then
            (qx_choose_then `gs` (qspecl_then [`^am_dep_post`, `[]`] mp_tac o CONJUNCT2) o
             BETA_RULE o MATCH_MP gas_readings_rel_exists) >>
@@ -374,9 +378,9 @@ QED
 
   val deploy_gas = MATCH_MP
     (SPECL (deploy_args @ [locked_horizon])
-       e2eGasSufficientTopTheory.e2e_deploy_gas_sufficient)
+       e2eGasSufficientTopTheory.e2e_deploy_gas_sufficient_single_frame)
     (LIST_CONJ (common_premises @ [optimized_getters_deploy_typing,
-                                   dep_entry, dep_horizon locked_horizon]))
+                                   dep_entry, dep_single, dep_horizon locked_horizon]))
 
   fun check_call (horizon, tx, es, run, entry_facts, bound, within) =
     let

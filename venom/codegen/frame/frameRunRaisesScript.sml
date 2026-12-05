@@ -55,12 +55,19 @@ Proof
   gvs[frame_raises_def]
 QED
 
-Theorem run_call_root_frame_outcome_raises:
-  wf_state es /\ LENGTH es.contexts = 1 /\ ~vfm_abort (SOME exc) /\
+Theorem run_call_frame_outcome_raises:
+  wf_state es /\ ~vfm_abort (SOME exc) /\
   run_call es = SOME (r,es') /\ frame_outcome es r es' (SOME exc) out lgs ==>
   frame_raises es exc
 Proof
-  strip_tac >>
-  `r = INR (SOME exc)` by gvs[frame_outcome_def] >>
-  metis_tac[run_call_root_exception_raises]
+  rw[frame_outcome_def] >> Cases_on `rest` >> gvs[frame_raises_def] >>
+  `LENGTH es.contexts = 1` by simp[] >>
+  drule_all run_call_root_exception_raises >> simp[frame_raises_def]
+QED
+
+Theorem add_frame_gas_length:
+  LENGTH (add_frame_gas g es).contexts = LENGTH es.contexts
+Proof
+  Cases_on `es.contexts` >> simp[add_frame_gas_def] >>
+  Cases_on `h` >> simp[add_frame_gas_def]
 QED

@@ -6,7 +6,9 @@ Ancestors
   e2eDeployed e2eDeployEntry e2eDeployHandoff e2eComposition
   immutableSectionRel alist integer_word option vyperStorageFootprint
   compileVyper e2eProducers e2eCorrectness callTrace frameOutcome
-  vyperCalldata vyperInterpreter
+  vyperCalldata vyperInterpreter vfmCalldataBound vfmReturndataBound
+  vfmExecutionProp vfmTotalBalance vfmProg vfmBuffer
+  vfmExecution vfmContext vfmState vfmConstants
 Libs
   finite_mapLib computeLib wordsLib cv_transLib
 
@@ -94,7 +96,7 @@ Proof
   rewrite_tac[deploy_state_rel_def, p23_constructor_encoding_eval,
               p23_deploy_env_eval] >>
   qexistsl [`p23_frame p23_deploy_bc [] (Code 2w)`,
-            `p23_dep_rollback`, `[]`] >>
+            `p23_dep_rollback`, `[]`, `[]`] >>
   rewrite_tac[p23_constructor_encoding_eval, p23_deploy_env_eval] >>
   simp[p23_es_dep_def, p23_frame_def, p23_dep_rollback_def] >>
   simp[vfmExecutionPropTheory.wf_state_def,
@@ -651,6 +653,8 @@ Triviality p23_delegated_caller_success:
 Proof
   strip_tac >>
   `(^entry).contexts = (^child, ^call_rb)::(^parent_waiting, ^rb)::[]` by simp[] >>
+  `(^child).msgParams.outputTo = Memory <|offset := 0; size := 32|>` by
+    simp[p23_frame_def] >>
   drule_all frameOutcomeTheory.frame_outcome_nested_caller >> strip_tac >>
   `(FST (HD (^post).contexts)).stack = [0w]` by simp[p23_frame_def] >>
   fs[p23_delegated_call_return]
@@ -771,7 +775,8 @@ local
      simp[horizon_ok_def, regions_consistent_def, storage_locks_separated_def])
   val dep_evm_state = prove
     (``evm_state_ok p23_es_dep``,
-     irule (iffRL (MATCH_MP deploy_state_rel_evm_state_ok p23_deploy_state)) >>
+     irule (iffRL (MATCH_MP deploy_state_rel_single_frame_evm_state_ok
+       (CONJ p23_deploy_state (EQT_ELIM (EVAL ``LENGTH p23_es_dep.contexts = 1``))))) >>
      simp[p23_es_dep_def, p23_frame_def])
   val dep_h_storage = prove
     (``(lookup_account p23_deploy_tx.target
@@ -944,4 +949,129 @@ Proof
   EVAL_TAC >>
   simp[integerTheory.INT_LE, vfmExecutionTheory.process_deletions_def]
 QED
+end
+
+local
+  val parent_base = ``p23_frame [0xf0w; 0w] [] (Memory <|offset := 0; size := 0|>)``;
+  val parent = ``^parent_base with <|gasUsed := 1000000;
+    msgParams := (^parent_base).msgParams with <|callee := 1w; gasLimit := 2000000|> |>``;
+  val owner = ``empty_account_state with <|balance := 1; code := [0xf0w; 0w]|>``;
+  val factory_accounts = ``update_account 1w ^owner empty_accounts``;
+  val start_rb = ``p23_dep_rollback with <|accounts := ^factory_accounts; tStorage := ts|>``;
+  val saved_accounts = ``increment_nonce 1w ^factory_accounts``;
+  val saved_rb = ``^start_rb with accounts := ^saved_accounts``;
+  val unendowed = ``increment_nonce 2w (clear_storage 2w ^saved_accounts)``;
+  val am = ``initial_machine_state with <|accounts := ^unendowed; tStorage := ts|>``;
+  val tx = ``p23_deploy_tx with value := 1``;
+  val funded = ``vfmExecution$transfer_value 1w 2w 1 ^unendowed``;
+  val factory = ``p23_es_dep with <|contexts := [(^parent,^start_rb)];
+    rollback := ^start_rb; originalAccounts := ^factory_accounts|>``;
+  val child_tx = ``<|from := 1w; to := SOME 2w; value := 1; gasLimit := 1000000;
+    data := []; nonce := 0; gasPrice := 0; accessList := []; blobVersionedHashes := [];
+    maxFeePerGas := NONE; maxFeePerBlobGas := NONE; authorizationList := []|>``;
+  val child = ``initial_context 2w p23_deploy_bc F (Code 2w) ^child_tx``;
+  val entered = ``^factory with <|contexts := (^child,^saved_rb)::(^factory).contexts;
+    rollback := ^start_rb with accounts := ^funded;
+    originalAccounts := update_account 2w empty_account_state ^factory_accounts|>``;
+  val args_eval = EVAL ``constructor_args_encode p23_tops ^tx []``;
+in
+
+Triviality factory_proceed_create:
+  proceed_create 1w 2w 1 p23_deploy_bc 1000000 ^factory = (INL (),^entered)
+Proof
+  simp[proceed_create_def, ignore_bind_def, bind_def, update_accounts_def,
+       get_rollback_def, get_original_def, set_original_def, p23_es_dep_def,
+       push_context_def, return_def]
+QED
+
+Triviality factory_proceed_create_value:
+  (lookup_account 2w (^entered).rollback.accounts).balance = 1 /\
+  (lookup_account 1w (^entered).rollback.accounts).balance = 0 /\
+  (lookup_account 1w (SND (HD (^entered).contexts)).accounts).nonce = 1
+Proof
+  simp[] >>
+  simp[vfmExecutionTheory.transfer_value_def, increment_nonce_def, clear_storage_def,
+       lookup_account_def, update_account_def, combinTheory.APPLY_UPDATE_THM,
+       empty_accounts_def, empty_account_state_def]
+QED
+
+Triviality factory_proceed_create_balance:
+  total_balance ^funded = 1 /\
+  total_balance ^factory_accounts = 1
+Proof
+  `total_balance empty_accounts = 0` by
+    simp[total_balance_def, pred_setTheory.SUM_IMAGE_ZERO, lookup_account_def,
+         empty_accounts_def, empty_account_state_def] >>
+  `total_balance ^factory_accounts = 1` by
+    (mp_tac (Q.INST [`x` |-> `1w`, `v` |-> `^owner`, `a` |-> `empty_accounts`]
+       total_balance_update_account) >>
+     simp[lookup_account_def, empty_accounts_def, empty_account_state_def]) >>
+  `1 <= (lookup_account 1w ^unendowed).balance` by
+    simp[increment_nonce_def, clear_storage_def, lookup_account_def,
+         update_account_def, combinTheory.APPLY_UPDATE_THM] >>
+  simp[total_balance_transfer_value]
+QED
+
+Triviality factory_proceed_create_state_ok:
+  evm_state_ok ^entered
+Proof
+  mp_tac factory_proceed_create_balance >>
+  simp[evm_state_ok_def, balance_bounded_def, all_accounts_def,
+       returndata_bounded_def, initial_context_def, initial_msg_params_def,
+       p23_es_dep_def, p23_frame_def] >>
+  simp[wf_state_def, wf_context_def, all_accounts_def, stack_room_ok_def,
+       gas_stack_ok_def, unused_gas_def, outputTo_consistent_stack_def,
+       outputTo_consistent_ctx_def, context_limit_def, stack_limit_def,
+       DECIDE ``!i:num. SUC i < 2 <=> i = 0``] >>
+  simp[calldata_bounded_def, memory_paid_def, frames_paid_def,
+       outputs_fit_def, output_fits_def, memory_cost_def, word_size_def] >>
+  simp[wf_accounts_def, wf_account_state_def, vfmExecutionTheory.transfer_value_def,
+       increment_nonce_def, clear_storage_def, lookup_account_def, update_account_def,
+       combinTheory.APPLY_UPDATE_THM, empty_accounts_def, empty_account_state_def] >>
+  rpt strip_tac >> Cases_on `x = 2w` >> Cases_on `x = 1w` >> gvs[]
+QED
+
+Triviality factory_proceed_create_entry:
+  ts (2w:address) = empty_storage ==>
+  deploy_entry_rel p23_tops p23_deploy_bc ^am ^tx ^entered
+Proof
+  strip_tac >>
+  PURE_REWRITE_TAC [deploy_entry_rel_def] >>
+  qexistsl_tac [`^child`, `^saved_rb`, `(^factory).contexts`, `[]`] >>
+  simp[factory_proceed_create_state_ok, args_eval, p23_es_dep_def] >>
+  simp[frame_fresh_def, frame_tx_rel_def, world_rel_def,
+       deploy_target_fresh_rel_def, initial_machine_state_def, initial_context_def,
+       initial_msg_params_def, p23_deploy_tx_def, empty_call_txn_def] >>
+  simp[tx_block_fields_rel_def, p23_tx_params_def, loweringStateRelDefsTheory.tx_env_ok_def,
+       account_empty_def, value_transfer_ok_def, accounts_after_transfer_def,
+       vfmExecutionTheory.transfer_value_def, increment_nonce_def, clear_storage_def, lookup_account_def,
+       update_account_def, combinTheory.APPLY_UPDATE_THM, empty_accounts_def,
+       empty_account_state_def, layouts_agree_def, p23_tops_def,
+       p23_dep_rollback_def, bind_arguments_def, listTheory.REV_DEF,
+       FUN_EQ_THM] >>
+  rw[combinTheory.APPLY_UPDATE_THM] >> gvs[]
+QED
+
+Theorem factory_create_nonvacuity:
+  ts (2w:address) = empty_storage /\ ts 1w <> empty_storage ==>
+  ?factory es am.
+    proceed_create 1w 2w 1 p23_deploy_bc 1000000 factory = (INL (),es) /\
+    deploy_entry_rel p23_tops p23_deploy_bc am ^tx es /\
+    LENGTH factory.contexts = 1 /\ LENGTH es.contexts = 2 /\
+    (FST (HD factory.contexts)).msgParams.callee = 1w /\
+    (FST (HD es.contexts)).msgParams.outputTo = Code 2w /\
+    es.rollback.tStorage = factory.rollback.tStorage /\
+    es.rollback.tStorage 2w = empty_storage /\
+    es.rollback.tStorage 1w <> empty_storage /\
+    (lookup_account 2w es.rollback.accounts).balance = 1 /\
+    (lookup_account 1w es.rollback.accounts).balance = 0 /\
+    (lookup_account 1w (SND (HD es.contexts)).accounts).nonce = 1
+Proof
+  strip_tac >>
+  qexistsl_tac [`^factory`, `^entered`, `^am`] >>
+  simp[factory_proceed_create, factory_proceed_create_entry,
+       factory_proceed_create_value,
+       initial_context_def, initial_msg_params_def, p23_es_dep_def, p23_frame_def]
+QED
+
 end
