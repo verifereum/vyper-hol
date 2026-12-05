@@ -18,7 +18,7 @@ Theory bodyFullCtrlCases
 Ancestors
   bodyInvExecutionProps bodyActiveStmtCallsMods bodyBareAssertMods bodyFullPostsMods[qualified]
   bodyFullPreds bodyFullExitActions bodyFullIf bodyFullStmtsCons
-  bodyFullIfExpReach
+  bodyFullIfExpReach bodyFullAssertReasonSource
   bodySimFull bodyExprPreFacts exprOpenMain exprSimSource
   gasShadowCompileStmt gasShadowCompileStmtHelpers gasShadowCompileStmtBase
   gasShadowStmtEnv
@@ -104,21 +104,17 @@ Proof
   rpt gen_tac >> strip_tac >>
   `well_typed_expr env e /\ expr_type e = BaseT BoolT` by
     (Cases_on `ak` >> gvs[Once type_stmt_def]) >>
-  `supported_expr (main_module mods) e` by
-    fs[Once supported_stmt_def, supported_expr_def] >>
-  drule_all_then strip_assume_tac supported_expr_body_calls_mods >>
-  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
-  drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
+  `EVERY (source_body_call_supported cx) (int_calls_stmt (Assert e ak))` by
+    (drule_all_then (mp_tac o cj 1) supported_stmts_main_calls_mods >>
+     disch_then (qspecl_then [`bindings`, `Assert e ak`, `ret_ty`, `env'`] mp_tac) >>
+     simp[]) >>
+  `supported_pure_expr (main_module mods) e /\
+   ~supported_expr_exists (unallocated_bare_global_root cenv env) e` by
+    fs[Once supported_stmt_def, supported_stmt_expr_exists_def] >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (qspecl_then [`mods`,`cenv`,`cx`,`env`,`e`,`es`,`[]`]
-       mp_tac stmt_expr_body_pre_mods >>
-     `alloc_limits_expr cenv e` by
-       fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def] >>
-     drule_then assume_tac allocLimitsPropsTheory.alloc_limits_expr_not_extcode >>
-     Cases_on `ak` >>
-     gvs[stmt_exprs_ok_flat, supported_stmt_expr_exists_def,
-         supported_assert_exists_def, int_calls_stmt_def,
-         int_calls_assert_reason_def]) >>
+    (match_mp_tac (Q.INST [`reason` |-> `ak`, `support_tops` |-> `main_module mods`]
+       assert_condition_source_pre_mods) >>
+     simp[]) >>
   irule compile_assert_frag_full_mods >> simp[] >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE
