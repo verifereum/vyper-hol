@@ -23,7 +23,6 @@ Ancestors
   unitMemInv ctxLookupAgree stepWriteFootprint o1SymStaticPipeline
   o1SymStaticData codegenSymRel
   codegenEntryRel codegenRel vfmExecutionProp vfmContext
-  asmOptNonemptyFinalizer codegenAsmProgOk
 
 Theorem gas_variant_code_layout_valid:
   gas_variant si so /\ code_layout_valid so ==> code_layout_valid si
@@ -101,18 +100,6 @@ Proof
   drule codegen_assembly_success_shape >>
   disch_then (qx_choose_then `plan` strip_assume_tac) >>
   qexistsl [`finalized_asm`,`plan`] >> gvs[]
-QED
-
-Theorem finalized_assembly_nonempty:
-  !fin rpolicy unit prog prog'.
-  fin IN accepted_finalizers /\ codegen_assembly rpolicy unit = SOME prog /\
-  fin rpolicy prog = SOME prog' ==> assemble prog' <> []
-Proof
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
-  simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
-  >- (drule codegen_assembly_nonempty >> gvs[]) >>
-  drule_all codegen_assembly_finalizer_nonempty >> simp[]
 QED
 
 (* L1: the successful compiler's policy, raw unit, exact O1 output,

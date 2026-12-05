@@ -955,6 +955,18 @@ Proof
   fs[raw_reachable_package_iff, codegen_reachability_package_def] >> metis_tac[]
 QED
 
+Theorem finalized_assembly_nonempty:
+  !fin rpolicy unit prog prog'.
+  fin IN accepted_finalizers /\ codegen_assembly rpolicy unit = SOME prog /\
+  fin rpolicy prog = SOME prog' ==> assemble prog' <> []
+Proof
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
+  simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
+  >- (drule codegenAsmProgOkTheory.codegen_assembly_nonempty >> gvs[]) >>
+  drule_all codegen_assembly_finalizer_nonempty >> simp[]
+QED
+
 Theorem codegen_correct_fin:
   !fuel fin rpolicy unit cplan prog prog' Inv vs es.
     fin IN accepted_finalizers /\
@@ -1602,10 +1614,7 @@ Proof
   rename1 `lookup_function "__entry" unit.cu_context.ctx_functions = SOME func` >>
   rename1 `generate_context_plan out.po_unit.cu_context = SOME cplan` >>
   `assemble prog' <> []` by
-    (qpat_x_assum `fin IN accepted_finalizers` mp_tac >>
-     simp[accepted_finalizers_def] >> strip_tac >> gvs[] >>
-     metis_tac[codegenAsmProgOkTheory.codegen_assembly_nonempty,
-               codegen_assembly_finalizer_nonempty]) >>
+    (drule_all finalized_assembly_nonempty >> simp[]) >>
   qspecl_then [`tops`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
     mp_tac opt_entry_asm_rels_own >>
   simp[asm_frame_rel_tail_nil] >> strip_tac >>

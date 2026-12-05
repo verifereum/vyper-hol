@@ -11,7 +11,7 @@ Ancestors
   vyperCallFiniteStorageSupport vyperStorageBackend vfmState vfmRunCall vfmExecutionProp
   vfmConstants frameOutcome frameGas frameRunRaises stackBoundDefs
   stackBoundSoundness callTrace guardSourceAlignment
-  e2eTransactionWorld linkedCompilePhases codegenAsmProgOk asmOptNonemptyFinalizer
+  e2eTransactionWorld linkedCompilePhases
   linkedCallPremises e2eLifecycle loweringStateRelDefs linkedDeployHorizon linkedCallWorldFrame linkedCallWorldStorage
 Libs
   e2eSingletonLib

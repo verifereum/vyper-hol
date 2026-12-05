@@ -559,7 +559,7 @@ Proof
     (strip_assume_tac o MATCH_MP finalize_codegen_success_plan) >>
   `assemble prog' <> []` by
     (qspecl_then [`fin`, `rpolicy`, `runtime_out.po_unit`, `prog`, `prog'`]
-       mp_tac finalized_assembly_nonempty >>
+       mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
      asm_rewrite_tac[]) >>
   `cplan.cp_initial_fmp < 2 ** 254` by
     (fs[generate_context_plan_def] >>
@@ -2653,7 +2653,7 @@ Proof
   `runtime_bc <> []` by
     (qpat_assum `finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc`
        (strip_assume_tac o MATCH_MP finalize_codegen_success_plan) >>
-     drule_all finalized_assembly_nonempty >> simp[]) >>
+     drule_all e2eCorrectnessTheory.finalized_assembly_nonempty >> simp[]) >>
   `~(?t. runtime_bc = 0xEFw :: t)` by metis_tac[finalize_codegen_not_ef] >>
   qspec_then `es` (qx_choosel_then [`r`, `es'`] assume_tac) run_call_total >>
   qexistsl [`r`, `es'`] >> simp[] >>
@@ -2681,7 +2681,7 @@ Proof
      drule generate_context_plan_with_headroom >> simp[]) >>
   `assemble prog' <> []` by
     (qspecl_then [`fin`, `rpolicy`, `deploy_out.po_unit`, `prog`, `prog'`]
-       mp_tac finalized_assembly_nonempty >>
+       mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
      asm_rewrite_tac[]) >>
   qabbrev_tac `vs = opt_entry_state_own prog prog' cplan es with
                      vs_alloca_next := imm_len_mods mods` >>
@@ -11954,7 +11954,7 @@ Proof
      drule generate_context_plan_with_headroom >> simp[]) >>
   `assemble prog' <> []` by
     (qspecl_then [`fin`, `rpolicy`, `deploy_out.po_unit`, `prog`, `prog'`]
-       mp_tac finalized_assembly_nonempty >>
+       mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
      asm_rewrite_tac[]) >>
   `?fmp:bytes32.
     w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
@@ -13205,7 +13205,7 @@ Proof
   disch_then (qx_choosel_then [`fuel'`, `M`] assume_tac) >>
   `assemble prog' <> []` by
     (qspecl_then [`fin`, `rpolicy`, `runtime_out.po_unit`, `prog`, `prog'`]
-       mp_tac finalized_assembly_nonempty >>
+       mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
      asm_rewrite_tac[]) >>
   qspecl_then [`mods`, `exps`, `prog`, `prog'`, `am`, `tx`, `es`, `cplan`]
     mp_tac opt_entry_asm_rels_own_mods >>
