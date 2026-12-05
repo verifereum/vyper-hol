@@ -1,5 +1,5 @@
 Theory bodyFullIntCallCallee
-Ancestors bodyFullShadowBodyInv sourceUnitExecution[qualified,ignore_grammar] loweringStateRelDefs[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_grammar] ptrDiscipline[qualified,ignore_grammar] finite_map[qualified,ignore_grammar] pair[qualified,ignore_grammar]
+Ancestors venomInstProps bodyFullShadowBodyInv sourceUnitExecution[qualified,ignore_grammar] loweringStateRelDefs[qualified,ignore_grammar] bodyPtrDefs[qualified,ignore_grammar] ptrDiscipline[qualified,ignore_grammar] finite_map[qualified,ignore_grammar] pair[qualified,ignore_grammar]
   transientLockProps[qualified,ignore_grammar] ptrSafeRun[qualified,ignore_grammar]
   runtimeSymSrcClassifiedSource[qualified,ignore_grammar]
   bodySimEntry[qualified,ignore_grammar] nonreentrantEntry[qualified,ignore_grammar]
@@ -223,7 +223,7 @@ Proof
   rename1 `internal_fn_matches_descriptor desc callee` >> PairCases_on `desc` >>
   gvs[vyperCompilerTheory.internal_fn_matches_descriptor_def] >>
   drule_all package_internal_blocks_mem >> strip_tac >>
-  drule_all lookup_function_distinct_mem >>
+  drule_all lookup_function_self >>
   gvs[vyperCompilerTheory.mk_internal_function_metadata] >>
   disch_then (mp_tac o Q.AP_TERM `\f. f.fn_blocks`) >>
   simp[vyperCompilerTheory.mk_internal_function_metadata] >> strip_tac >>

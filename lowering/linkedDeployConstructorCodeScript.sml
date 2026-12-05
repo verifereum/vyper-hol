@@ -1,6 +1,7 @@
 (* Code intervals in the packaged linked constructor entry. *)
 Theory linkedDeployConstructorCode
 Ancestors
+  venomInstProps
   ctorDeployBodyShadow ctorDeployLoweringCode ctorDeployLoweringCodeShape
   ctorDeployEntryLabels ctorDeployMemoryRunMemEntryLabel
   compileUnitPackageShape bodyFullShadowInternalRun bodyFullShadowInternalCode
@@ -97,8 +98,7 @@ Proof
   `ALL_DISTINCT (MAP (\f. f.fn_name) unit.cu_context.ctx_functions)` by
     fs[lowering_context_ok_def, ctx_fn_names_def, install_immutable_reservation_def] >>
   `venomInst$lookup_function "__deploy" unit.cu_context.ctx_functions = SOME fn` by
-    (mp_tac (Q.SPECL [`unit.cu_context.ctx_functions`,`fn`]
-       lookup_function_distinct_mem) >>
+    (mp_tac (Q.INST [`fns` |-> `unit.cu_context.ctx_functions`] lookup_function_self) >>
      simp[install_immutable_reservation_def]) >>
   `~MEM "__deploy" (MAP FST (internal_fn_descriptors ifns))` by
     (`~internal_label_ok "__deploy"` by EVAL_TAC >>

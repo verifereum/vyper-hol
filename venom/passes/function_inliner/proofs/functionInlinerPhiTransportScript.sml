@@ -3,7 +3,7 @@ Theory functionInlinerPhiTransport
 Ancestors
   functionInlinerDefs functionInlinerSiteLayout simplifyCfgMergeEntry simplifyCfgControl
   instIdxIndep venomExecProofs venomExecSemantics venomWf
-  cfgTransform cfgNormSim venomInst venomState passSimulationProps indexedLists list rich_list arithmetic
+  cfgTransform venomExecBlockLookup venomInst venomState passSimulationProps indexedLists list rich_list arithmetic
 
 Theorem inline_eval_one_phi_repair:
   phi_well_formed inst.inst_operands /\

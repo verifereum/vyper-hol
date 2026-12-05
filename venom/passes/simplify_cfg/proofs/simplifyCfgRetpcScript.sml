@@ -945,7 +945,7 @@ Proof
   BETA_TAC >> Cases_on `bb.bb_label = a.bb_label` >>
   Cases_on `t = a.bb_label` >> Cases_on `bb.bb_label = t` >>
   Cases_on `is_terminator i.inst_opcode` >>
-  simp[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_shape]
+  simp[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_fields]
 QED
 
 Theorem retpc_bypass_seed_iff:
@@ -1051,7 +1051,7 @@ Proof
      gvs[update_phi_bypass_shape] >>
      qmatch_asmsub_abbrev_tac `(canon_jnz_inst k).inst_opcode` >>
      qspec_then `k` mp_tac scfg_canon_opcode >>
-     simp[Abbr `k`, subst_label_inst_shape]) >>
+     simp[Abbr `k`, subst_label_inst_fields]) >>
   `MEM i (fn_insts f)` by
     (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
   `EVERY (\op. ~is_label_operand op) i.inst_operands` by
@@ -1095,7 +1095,7 @@ Proof
     (Cases_on `bb.bb_label = a.bb_label` >>
      Cases_on `t = a.bb_label` >> Cases_on `bb.bb_label = t` >>
      Cases_on `is_terminator i.inst_opcode` >>
-     gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_shape]) >>
+     gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_fields]) >>
   `~is_terminator i.inst_opcode` by
     metis_tac[venomExecProofsTheory.terminator_no_outputs, is_terminator_def] >>
   `a.bb_label <> b.bb_label` by metis_tac[can_bypass_jump_source_distinct] >>

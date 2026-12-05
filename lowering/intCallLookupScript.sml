@@ -30,6 +30,7 @@
 
 Theory intCallLookup
 Ancestors
+  venomInstProps
   list rich_list vyperCompiler compileVyper compileEnv loweringShapeProps
   supportedProgram supportedNames venomInst
 
@@ -82,15 +83,6 @@ Proof
   rw[internal_fn_matches_descriptor_def] >> gvs[internal_fn_matches_descriptor_def]
 QED
 
-Theorem lookup_function_distinct_mem:
-  !fns f.
-    ALL_DISTINCT (MAP (\f. f.fn_name) fns) /\ MEM f fns ==>
-    lookup_function f.fn_name fns = SOME f
-Proof
-  Induct >> rw[lookup_function_def, FIND_thm] >>
-  gvs[MEM_MAP, GSYM lookup_function_def] >> metis_tac[]
-QED
-
 (* A lowered unit resolves an internal function's label to the function
    package_internal_blocks made for it. *)
 Theorem run_lowering_internal_lookup:
@@ -116,10 +108,9 @@ Proof
     gvs[] >>
   drule_all package_internal_blocks_mem >> strip_tac >>
   qexists_tac `fbs` >> simp[] >>
-  qspecl_then
-    [`mk_raw_function entry_label entry_blocks :: functions`,
-     `mk_internal_function name fbs has_ret_buf ret_count`]
-    mp_tac lookup_function_distinct_mem >>
+  mp_tac (Q.INST [`fns` |-> `mk_raw_function entry_label entry_blocks :: functions`,
+                  `fn` |-> `mk_internal_function name fbs has_ret_buf ret_count`]
+            lookup_function_self) >>
   simp[mk_internal_function_metadata]
 QED
 
@@ -146,10 +137,9 @@ Proof
     gvs[] >>
   drule_all package_internal_blocks_mem >> strip_tac >>
   qexists_tac `fbs` >> simp[] >>
-  qspecl_then
-    [`mk_raw_function entry_label entry_blocks :: functions`,
-     `mk_internal_function name fbs has_ret_buf ret_count`]
-    mp_tac lookup_function_distinct_mem >>
+  mp_tac (Q.INST [`fns` |-> `mk_raw_function entry_label entry_blocks :: functions`,
+                  `fn` |-> `mk_internal_function name fbs has_ret_buf ret_count`]
+            lookup_function_self) >>
   simp[mk_internal_function_metadata]
 QED
 
@@ -286,7 +276,7 @@ Proof
     (simp[Abbr `fns`, Abbr `f`, MEM_EL] >> disj2_tac >>
      qexists_tac `i` >> simp[EL_MAP2]) >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) fns)` by simp[Abbr `fns`] >>
-  qspecl_then [`fns`, `f`] mp_tac lookup_function_distinct_mem >>
+  mp_tac (Q.INST [`fn` |-> `f`] lookup_function_self) >>
   simp[Abbr `f`, mk_internal_function_metadata]
 QED
 

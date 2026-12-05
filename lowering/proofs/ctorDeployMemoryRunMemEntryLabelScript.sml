@@ -1,5 +1,6 @@
 Theory ctorDeployMemoryRunMemEntryLabel
 Ancestors
+  venomInstProps
   ctorDeployMemoryRunMemEntryBoundary ctorGeneratorShape vyperCompiler
   loweringShapeProps loweringShapeDefs venomInst list
   loweringShapeSource supportedProgram supportedNames compileVyper
@@ -77,7 +78,7 @@ Proof
   drule run_deploy_lowering_context_ok >> strip_tac >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) u.cu_context.ctx_functions)` by
     fs[lowering_context_ok_def, ctx_fn_names_def] >>
-  drule_all lookup_function_distinct_mem >> strip_tac >>
+  drule_all lookup_function_self >> strip_tac >>
   Cases_on `fn.fn_name = "__deploy"`
   >- (asm_rewrite_tac[] >> irule ctor_checked_run_entry_label >>
       goal_assum (drule_at Any) >> simp[] >>
@@ -96,7 +97,7 @@ Proof
   PairCases_on `desc` >> drule_all package_internal_blocks_mem >>
   strip_tac >> fs[internal_fn_matches_descriptor_def] >>
   `mk_internal_function desc0 fbs desc1 desc2 = fn` by
-    (drule_at (Pat `ALL_DISTINCT _`) lookup_function_distinct_mem >>
+    (drule_at (Pat `ALL_DISTINCT _`) lookup_function_self >>
      disch_then (qspec_then `mk_internal_function desc0 fbs desc1 desc2` mp_tac) >>
      gvs[mk_internal_function_metadata, lookup_function_def, FIND_thm]) >>
   qpat_x_assum `mk_internal_function _ _ _ _ = fn` (SUBST_ALL_TAC o SYM) >>

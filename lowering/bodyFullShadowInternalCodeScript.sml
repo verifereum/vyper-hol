@@ -1,6 +1,7 @@
 (* A selected package's compile interval in the extracted context. *)
 Theory bodyFullShadowInternalCode
 Ancestors
+  venomInstProps
   moduleLowering compileEnv fragExec loweringShapeProps loweringShapeDefs
   vyperCompiler venomExecProps venomInst list intCallLookup ctorUnitShape
   gasShadowInternal gasShadowState gasShadowModuleDefs gasShadowUnit
@@ -211,7 +212,7 @@ Proof
     (simp[Abbr `fns`, Abbr `f`, MEM_EL] >> disj2_tac >>
      qexists_tac `i` >> simp[EL_MAP2]) >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) fns)` by simp[Abbr `fns`] >>
-  drule_all lookup_function_distinct_mem >>
+  drule_all lookup_function_self >>
   simp[Abbr `f`, mk_internal_function_metadata]
 QED
 

@@ -1,5 +1,6 @@
 Theory algebraicOptMainBlockProofs
 Ancestors
+  venomInstructionLookup
   list rich_list algebraicOptMainStepProofs algebraicOptMainLayoutProofs
   algebraicOptMainEntryProofs algebraicOptCmpBlockProofs
   algebraicOptTraceProofs algebraicOptReachabilityProofs
@@ -101,7 +102,7 @@ Resume ao_main_block_suffix[terminator]:
   >- (disj1_tac >> once_rewrite_tac[exec_block_def] >> simp[]) >>
   `get_instruction (bb with bb_instructions := outs) r.vs_inst_idx =
     SOME (ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn) h)` by
-    (irule (cj 1 ao_cmp_get_instruction_drop) >> simp[] >> metis_tac[]) >>
+    (irule (cj 1 get_instruction_drop) >> simp[] >> metis_tac[]) >>
   once_rewrite_tac[exec_block_def] >> simp[ao_resolve_iszero_inst_fields] >>
   Cases_on `step_inst k ctx h s` >>
   Cases_on `step_inst k ctx (ao_resolve_iszero_inst (ao_compute_fn_iszero_targets fn) h) r` >>

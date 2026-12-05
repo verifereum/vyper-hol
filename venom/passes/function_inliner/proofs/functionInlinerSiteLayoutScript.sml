@@ -2,7 +2,7 @@
 Theory functionInlinerSiteLayout
 Ancestors
   functionInlinerDefs functionInlinerWf
-  cfgTransformProps cfgTransform cfgNormSim passSimulationProps
+  cfgTransformProps cfgTransform venomExecBlockLookup passSimulationProps
   venomInst venomExecProofs venomWfProps list rich_list indexedLists arithmetic pred_set
 
 Theorem rewrite_inline_insts_mem[local]:

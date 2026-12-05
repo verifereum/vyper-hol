@@ -1,5 +1,6 @@
 Theory bodyFullShadowInternalRun
 Ancestors
+  venomInstProps
   bodyFullShadowInternalCode compileVyper vyperCompiler compileEnv moduleLowering
   loweringShapeProps loweringShapeDefs ctorDeployEntryLabels supportedProgram
   venomInst list rich_list bodyInvSplit bodyInvModuleProps
@@ -140,7 +141,7 @@ Proof
      qexists_tac `i` >>
      simp[EL_MAP2, EL_MAP, arithmeticTheory.MIN_DEF]) >>
   `selected = func` by
-    (drule_all lookup_function_distinct_mem >>
+    (drule_all lookup_function_self >>
      simp[Abbr `selected`, mk_internal_function_metadata]) >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks)` by
     fs[EVERY_MEM] >>
