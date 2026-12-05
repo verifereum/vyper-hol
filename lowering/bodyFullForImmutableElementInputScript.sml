@@ -1,24 +1,19 @@
 (* Input domain for the positioned LocCode element copy of a For loop. *)
 Theory bodyFullForImmutableElementInput
 Ancestors
-  compileUnit exprSimHypsDefs typedMemoryCopy
-  bodyFullForFacts supportedStmts vyperAST
-  vyperTypeValues memoryValueAbiStatic vyperValueOperation vyperTyping exprSimHyps compileEnv
+  vyperAST vyperState[qualified]
+  vyperTypeValues memoryValueAbiStatic vyperValueOperation vyperTyping compileEnv
   whitelistForIterImmCopy exprSimCopy exprSimBopRestWordLoadSafety allocaSiteResource
   loweringPosts exprLoweringProps loweringStateRelDefs bodyPtrDefs
   ptrDiscipline venomMemDefs venomState valueEncoding valueEncodingProps
   valueEncodingTyping abiDecodeStaticProps arithmetic words list finite_map
 
-Theorem for_immutable_element_copy_input_mods:
-  supported_stmt (main_module mods) bindings (For id fty (Array e) n loop_body) /\
-  expr_sim_inv_mods mods c cx env es /\ post_value_type c e = expr_type e /\
-  arr_ty = expr_type e /\
-  arr_elem_ty = (case arr_ty of ArrayT et _ => et | _ => fty) /\
-  evaluate_type (get_tenv cx) arr_ty = SOME (ArrayTV tv bd) /\
-  immutable_holds c cx (post_value_type c e) rv bw es s /\
-  read_result cx rv es = (INL (ArrayV av),es) /\
+Theorem for_immutable_element_copy_input:
+  evaluate_type (get_tenv cx) (ArrayT fty bd) = SOME (ArrayTV tv bd) /\
+  evaluate_type (get_tenv cx) fty = SOME tv /\
+  immutable_holds c cx (ArrayT fty bd) (Value (ArrayV av)) bw es s /\
   vs = MAP Value (array_elements (ArrayTV tv bd) av) /\ k < LENGTH vs /\
-  bytes = elem_size_in_location c LocCode arr_elem_ty /\
+  bytes = type_memory_size tv /\
   header = (case bd of Fixed _ => 0 | Dynamic _ => 32) /\
   lookup_var out s = SOME (bw + n2w (header + k * bytes)) /\
   not_fresh_at sa out /\
@@ -29,9 +24,7 @@ Theorem for_immutable_element_copy_input_mods:
   (!region x. c.ce_imm_alloca = SOME region /\ region = Var x ==>
     not_fresh_at sa x) /\
   op_taint tn (Var out) = {} /\ op_prov G (Var out) = NONE ==>
-  arr_ty = ArrayT fty bd /\ arr_elem_ty = fty /\
-  evaluate_type (get_tenv cx) fty = SOME tv /\
-  bytes = type_memory_size tv /\ (bytes = 32 \/ ?q. bytes = 32*q /\ 32 < bytes) /\
+  (bytes = 32 \/ ?q. bytes = 32*q /\ 32 < bytes) /\
   w2n dst + capacity < dimword (:256) /\
   ?v a. EL k vs = Value v /\ value_has_type tv v /\ val_wf tv v /\
     immutable_holds c cx fty (Value v) a es s /\
@@ -51,24 +44,11 @@ Theorem for_immutable_element_copy_input_mods:
       w2n a + bytes <= LENGTH s.vs_data_section /\ w2n a + bytes < dimword (:256))
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule supported_stmt_for_projection >> simp[] >> strip_tac >>
-  drule evaluate_type_ArrayTV_result >>
-  disch_then (qx_choose_then `et` strip_assume_tac) >>
-  `expr_type e = ArrayT et bd` by fs[] >>
-  `et = fty` by
-    (qpat_assum `supported_iterator _ _ (Array _) _` mp_tac >>
-     Cases_on `e` >> fs[supported_iterator_def, expr_type_def] >>
-     Cases_on `bd` >> gvs[]) >>
-  `immutable_holds c cx (ArrayT fty bd) rv bw es s` by
-    (qpat_assum `immutable_holds _ _ (post_value_type _ _) _ _ _ _` mp_tac >>
-     qpat_assum `post_value_type c e = expr_type e` (fn post =>
-       qpat_assum `expr_type e = ArrayT et bd` (fn ty =>
-         qpat_assum `et = fty` (fn elem => simp[post,ty,elem,NoAsms])))) >>
   `value_has_type (ArrayTV tv bd) (ArrayV av) /\
    w2n bw + type_memory_size (ArrayTV tv bd) < dimword (:256)` by
     (qpat_assum `immutable_holds _ _ (ArrayT _ _) _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [immutable_holds_def]) >>
-     gvs[] >>
+     gvs[vyperStateTheory.read_result_def,vyperStateTheory.return_def] >>
      rename1 `sub_layout itv iv delta (ArrayTV tv bd) (ArrayV av)` >>
      rename1 `root + type_memory_size itv < dimword (:256)` >>
      `delta + type_memory_size (ArrayTV tv bd) <= type_memory_size itv` by
@@ -80,18 +60,14 @@ Proof
   qpat_x_assum `vs = MAP _ _` SUBST_ALL_TAC >>
   qpat_x_assum `k < LENGTH (MAP _ _)`
     (assume_tac o REWRITE_RULE [LENGTH_MAP]) >>
-  `type_memory_bytes c fty = type_memory_size tv` by
-    (irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
-     fs[expr_sim_inv_mods_def] >> metis_tac[]) >>
-  `bytes = type_memory_size tv` by
-    simp[elem_size_in_location_def, is_slot_addressed_def] >>
   `immutable_holds c cx fty (Value (EL k (array_elements (ArrayTV tv bd) av)))
      (bw + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
                   k * type_memory_size tv)) es s /\
    value_has_type tv (EL k (array_elements (ArrayTV tv bd) av)) /\
    0 < type_memory_size tv` by
-    ((irule immutable_iter_element_ready >> goal_assum (drule_at Any) >> simp[] >> (metis_tac[immutable_iter_element_ready]))) >>
-  qpat_x_assum `bytes = elem_size_in_location _ _ _` kall_tac >>
+    (irule immutable_iter_element_ready >> simp[] >>
+     qexistsl [`av`,`Value (ArrayV av)`] >>
+     simp[vyperStateTheory.read_result_def,vyperStateTheory.return_def]) >>
   `header + k * bytes + bytes <= type_memory_size (ArrayTV tv bd)` by
     (Cases_on `bd` >> rename1 `ArrayTV tv (_ cap)` >>
      `k < cap` by
@@ -108,7 +84,7 @@ Proof
   suspend "copy_domain"
 QED
 
-Resume for_immutable_element_copy_input_mods[copy_domain]:
+Resume for_immutable_element_copy_input[copy_domain]:
   `w2n bw + type_memory_size (ArrayTV tv bd) <=
     (if c.ce_is_ctor then s.vs_alloca_next else LENGTH s.vs_data_section)` by
     (irule rest_word_immutable_region_bound >> metis_tac[]) >>
@@ -165,11 +141,9 @@ Resume for_immutable_element_copy_input_mods[copy_domain]:
           (mp_tac o PURE_REWRITE_RULE [type_memory_size_slots]) >>
         simp[]) >>
      decide_tac) >>
-  qpat_x_assum `et = fty` SUBST_ALL_TAC >>
-  `arr_elem_ty = fty` by fs[] >>
-  simp[elem_size_in_location_def, is_slot_addressed_def] >>
+  simp[] >>
   qexistsl_tac [`EL k (array_elements (ArrayTV tv bd) av)`, `a`] >>
   fs[EL_MAP, eval_operand_def, copy_old_operand_def, value_has_type_val_wf]
 QED
 
-Finalise for_immutable_element_copy_input_mods
+Finalise for_immutable_element_copy_input
