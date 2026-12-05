@@ -548,6 +548,10 @@ QED
 Theorem send_call_value_logs[local]:
   send_call_value mut cx st = (res,st') ==> st'.logs = st.logs
 Proof
+  Cases_on `cx.txn.is_delegate`
+  >- (Cases_on `cx.txn.value = 0 \/ mut = Payable` >>
+      rw[vyperInterpreterTheory.send_call_value_delegate,
+         vyperStateTheory.check_def, vyperStateTheory.assert_def]) >>
   rpt strip_tac >>
   qpat_x_assum `send_call_value _ _ _ = _` mp_tac >>
   simp[vyperInterpreterTheory.send_call_value_def, vyperStateTheory.bind_def,

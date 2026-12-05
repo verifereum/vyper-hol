@@ -58,7 +58,8 @@ Triviality value_transfer_ok_from_balance:
 Proof
   simp[e2eDefsTheory.value_transfer_ok_def] >>
   Cases_on `tx.value = 0` >> simp[] >>
-  Cases_on `tx.sender = tx.target` >> simp[] >> strip_tac >>
+  Cases_on `tx.sender = tx.target` >> simp[] >>
+  Cases_on `tx.is_delegate` >> simp[] >> strip_tac >>
   `(lookup_account tx.target
       (transfer_value tx.sender tx.target tx.value accs)).balance =
     (lookup_account tx.target accs).balance + tx.value` by

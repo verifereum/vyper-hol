@@ -20,7 +20,11 @@ Theorem ctor_prefix_send_value_success:
     (initial_state am_c [env] with <| outcomes := NONE; requests := [] |>) =
     (INL (),s)
 Proof
-  strip_tac >> drule evaluate_all_constants_preserves_accounts >> strip_tac >>
+  strip_tac >>
+  Cases_on `tx.is_delegate`
+  >- simp[send_call_value_delegate, deploy_evaluation_context_def,
+          initial_evaluation_context_def, check_def, vyperStateTheory.assert_def] >>
+  drule evaluate_all_constants_preserves_accounts >> strip_tac >>
   gvs[send_call_value_def, deploy_evaluation_context_def,
       initial_evaluation_context_def, value_transfer_ok_def,
       transfer_value_def, initial_state_def, get_accounts_def,

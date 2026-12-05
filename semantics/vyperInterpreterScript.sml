@@ -2239,6 +2239,16 @@ Definition send_call_value_def:
 End
 
 
+Theorem send_call_value_delegate:
+  cx.txn.is_delegate ==>
+  send_call_value mut cx = check (cx.txn.value = 0 \/ mut = Payable) "not Payable"
+Proof
+  strip_tac >>
+  Cases_on `cx.txn.value = 0` >> Cases_on `mut = Payable` >>
+  simp[send_call_value_def, FUN_EQ_THM, check_def, assert_def,
+       ignore_bind_def, bind_def, return_def]
+QED
+
 (* External defaults run after value transfer, before formal argument binding.
    Like internal-call defaults, they share one empty local scope, thread every
    state effect and propagate the original exception.  Restore only the caller's

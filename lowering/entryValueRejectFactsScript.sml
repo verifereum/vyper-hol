@@ -16,7 +16,11 @@ Proof
   qabbrev_tac `s = initial_state am [env] with
     <| outcomes := SOME outs; requests := [] |>` >>
   `value_transfer_ok tx s.accounts` by simp[Abbr `s`, initial_state_def] >>
-  drule entry_transfer_source_effect >> strip_tac >>
+  `~tx.is_delegate ==>
+    vyperInterpreter$transfer_value tx.sender tx.target tx.value s =
+      (INL (), s with accounts := accounts_after_transfer tx s.accounts)` by
+    simp[entry_transfer_source_effect] >>
+  Cases_on `tx.is_delegate` >>
   gvs[send_call_value_def, initial_evaluation_context_def] >>
   Cases_on `tx.value = 0` >- gvs[return_def] >>
   Cases_on `mut = Payable` >>
