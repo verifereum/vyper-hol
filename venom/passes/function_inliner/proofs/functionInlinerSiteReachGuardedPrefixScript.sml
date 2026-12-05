@@ -47,7 +47,7 @@ Theorem inl_reach_prefix_covered:
          rc_fn := fn; rc_inst := i; rc_state := st|>
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_guarded_site_inv_def,inliner_shape_ok_def,LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions, inliner_guarded_shape_ptr] >>
   `!vs0 ctx stk PG G tn fn i st. guarded_frame_reachable vs0 ctx stk PG G tn fn i st ==>
       vs0 = vs /\ ctx = C' ==>
       inl_reach_prefix vs C C' lo D site

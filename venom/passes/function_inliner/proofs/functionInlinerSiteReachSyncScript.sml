@@ -38,7 +38,8 @@ Proof
   strip_tac >> drule_all inl_reach_source_shape >> strip_tac >>
   `?r. fn_entry_state fn r /\ frame_reach C fn r i s` by
     (irule scfg_frame_reachable_entry_root >>
-     fs[inliner_shape_ok_def, o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
+     drule_then strip_assume_tac inliner_shape_context_functions >>
+     fs[o1_run_state_ok_def, o1_initial_state_ok_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM]) >>
   conj_tac
   >- (drule_all scfg_frame_reach_decompose >> strip_tac >>
@@ -447,10 +448,8 @@ Theorem inl_reach_range_guard:
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) ==>
   ?f. access_ok lo G f i s /\ ~in_revert_forward f s
 Proof
-  strip_tac >> fs[inliner_guarded_access_def] >>
-  `access_ok lo G fn i s /\
-    (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s)` by metis_tac[]
-  >- metis_tac[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_guarded_ordinary_access >> strip_tac >>
   qexists_tac `fn with fn_blocks := []` >>
   simp[in_revert_forward_def, lookup_block_def, FIND_thm]
 QED

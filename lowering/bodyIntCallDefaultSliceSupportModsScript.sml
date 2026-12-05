@@ -8,7 +8,7 @@ Ancestors
   whitelistLinkedBodyTypes whitelistLinkedBodyData supportedProgram supportedDecls
   vyperState vyperTypeExternalDefaults bodyFullPreds bodyInvExecutionProps
   vyperTypeSystem constSubstCorrect bodyIntCallCheckedBareGlobals
-  bodyIntCallSupportedSlots[qualified] bodyCheckedLinkedSupportMods[qualified]
+  bodyIntCallSupportedSlots[qualified]
 
 Triviality slice_raw_support:
   supported_pure_exprs tops dflts ==>
@@ -88,13 +88,9 @@ Proof
      simp[Abbr `env`, artifact_env_def, linked_body_env_def,
           linked_body_data_env_def, linked_body_calls_env_def] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `src = NONE ==> !name. ~MEM (StructDecl name []) tops` by
-    (disch_then SUBST_ALL_TAC >>
-     drule_all_then ACCEPT_TAC
-       bodyCheckedLinkedSupportModsTheory.linked_main_structs_nonempty) >>
-  simp[supported_pure_exprs_every] >> drule linked_well_typed_expr_supported >>
-  disch_then (qspec_then `type_env_all_modules mods` (mp_tac o cj 4)) >>
-  disch_then (qspecl_then [`env`,`es`] mp_tac) >> simp[]
+  simp[supported_pure_exprs_every] >>
+  irule (INST_TYPE [alpha |-> numSyntax.num] (cj 4 linked_well_typed_expr_supported)) >>
+  qexistsl_tac [`env`, `src`, `type_env_all_modules mods`] >> simp[]
 QED
 
 Triviality slice_checked_support:

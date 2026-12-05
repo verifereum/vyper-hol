@@ -133,9 +133,6 @@ Proof
   `MEM s.rc_inst (fn_insts s.rc_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     metis_tac[inliner_guarded_access_def] >>
-  `occurrence_env_ok (dyn_floor C vs) w.rw_births
-    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-    fs[occurrence_annotation_ok_def] >>
   `(inl_scalar_ident s.rc_inst.inst_opcode \/ inl_scalar_read1 s.rc_inst.inst_opcode \/
      ~(inl_scalar_affine s.rc_inst.inst_opcode \/ inl_scalar_compare s.rc_inst.inst_opcode \/
        inl_scalar_masked s.rc_inst.inst_opcode \/ is_read0_opcode s.rc_inst.inst_opcode \/
@@ -148,7 +145,7 @@ Proof
      drule_all scalar_clean_conditions >> strip_tac >>
      rpt gen_tac >> disch_tac >>
      `op_prov s.rc_prov a = NONE /\ op_prov w.rw_occ a = NONE` by
-       (drule inl_scalar_operand_provenance >> disch_then (qspec_then `a` mp_tac) >>
+       (drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `a` mp_tac) >>
         simp[] >> metis_tac[]) >>
      `op_taint s.rc_taint a = {}` by
        (qpat_assum `!fn tn st op. _ ==> op_taint tn op = {}` irule >> simp[] >>

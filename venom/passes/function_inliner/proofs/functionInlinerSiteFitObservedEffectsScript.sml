@@ -120,7 +120,6 @@ Theorem inl_fit_observed_request_effect:
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
 Proof
   strip_tac >>
-  `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
    ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
    ~MEM i.inst_opcode [MLOAD;ILOAD;MCOPY;RETURN] /\
@@ -150,7 +149,7 @@ Proof
      `?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
          inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
            (op_taint tn op) (w op) y` by
-       (irule inl_fit_mapped_regular_operand >> simp[] >>
+       (irule inl_mapped_regular_operand >> simp[] >>
         (conj_tac >- (qexists_tac `i` >> fs[MEM])) >> metis_tac[]) >>
      `op_taint tn op = {}` by metis_tac[ld_taint_operand_clean] >> metis_tac[]) >>
   `!op. MEM op i.inst_operands /\
@@ -258,19 +257,16 @@ QED
 Resume inl_fit_observed_request_effect[call]:
   `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
   qpat_x_assum `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` mp_tac >>
-  (let
-     val call_args =
-       `?g addr v a l dst z out. i.inst_operands = [g;addr;v;a;l;dst;z] /\
-         i.inst_outputs = [out]` by observed_syntax >>
-       observed_scalars [`g`,`addr`,`v`,`l`,`z`]
-     val other_call_args =
-       `?g addr a l dst z out. i.inst_operands = [g;addr;a;l;dst;z] /\
-         i.inst_outputs = [out]` by observed_syntax >>
-       observed_scalars [`g`,`addr`,`l`,`z`]
-   in
-     (pure_rewrite_tac[MEM] >> strip_tac)
-       THENL [call_args, other_call_args, other_call_args]
-   end) >>
+  ((pure_rewrite_tac[MEM] >> strip_tac) >>>
+   HEADGOAL
+     (`?g addr v a l dst z out. i.inst_operands = [g;addr;v;a;l;dst;z] /\
+       i.inst_outputs = [out]` by observed_syntax) >>>
+   SPLIT_LT 1
+     (ALL_LT, ALLGOALS
+       (`?g addr a l dst z out. i.inst_operands = [g;addr;a;l;dst;z] /\
+         i.inst_outputs = [out]` by observed_syntax)) >>>
+   HEADGOAL (observed_scalars [`g`,`addr`,`v`,`l`,`z`]) >>>
+   SPLIT_LT 1 (ALL_LT, ALLGOALS (observed_scalars [`g`,`addr`,`l`,`z`]))) >>
   observed_address `a` `q` >> observed_address `dst` `e` >>
   `read_memory (w2n (w a)) (w2n (w l)) f.if_state =
    read_memory (w2n q) (w2n (w l)) t` by observed_read `a` `w l` `q` [] >>

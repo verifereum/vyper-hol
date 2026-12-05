@@ -7,7 +7,6 @@ Ancestors
 
 Theorem linked_typed_leaf_supported:
   ((src:num option) = NONE ==> ALOOKUP mods NONE = SOME tops) /\
-  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) /\
   linked_body_env tops src tenv env /\
   (src = NONE \/ imported_stmt_refs_ok s) /\
   FDOM env.var_types SUBSET set (MAP FST bindings) /\
@@ -16,8 +15,8 @@ Theorem linked_typed_leaf_supported:
   supported_stmt tops bindings s
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule linked_well_typed_expr_supported >>
-  disch_then (qspec_then `tenv` (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  map_every assume_tac (CONJUNCTS (Q.INST [`tops` |-> `tops`, `tenv` |-> `tenv`]
+    (Q.ISPEC `(src:num option)` (Q.GEN `src` linked_well_typed_expr_supported)))) >>
   irule linked_stmt_leaf_supported_on_main >> simp[] >>
   qexistsl_tac [`env`, `out`, `mods`, `ret`, `src`, `tenv`] >>
   simp[] >> rpt conj_tac
@@ -36,7 +35,6 @@ QED
 Theorem checked_linked_typed_body_supported_on_main:
   check_contract mode layouts addr mods = SOME art /\
   ((src:num option) = NONE ==> ALOOKUP mods NONE = SOME tops) /\
-  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) /\
   linked_body_env tops src (type_env_all_modules mods) env /\
   (src = NONE \/ imported_stmts_refs_ok ss) /\
   FDOM env.var_types = set (MAP FST args) /\ ALL_DISTINCT (MAP FST args) /\
@@ -51,11 +49,10 @@ Proof
   qexistsl_tac [`env`, `mods`, `out`, `ret`, `src`, `type_env_all_modules mods`] >>
   simp[] >> rpt conj_tac
   >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-      drule linked_well_typed_expr_supported >>
-      disch_then (qspec_then `type_env_all_modules mods`
-        (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-      qpat_assum `!env e. well_typed_expr env e ==> _`
-        (qspecl_then [`env'`,`e`] mp_tac) >> simp[])
+      mp_tac (Q.INST [`tops` |-> `tops`, `tenv` |-> `type_env_all_modules mods`]
+        (Q.ISPEC `(src:num option)` (Q.GEN `src`
+          (Q.SPECL [`env'`, `e`] (cj 1 linked_well_typed_expr_supported))))) >>
+      simp[])
   >- (rpt gen_tac >>
       rewrite_tac[subst_consts_stmt_mods_def, subst_consts_iter_mods_def] >>
       disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -69,7 +66,6 @@ QED
 Theorem checked_linked_typed_body_supported:
   check_contract mode layouts addr mods = SOME art /\
   ALOOKUP mods src = SOME tops /\
-  (src = NONE ==> !name. ~MEM (StructDecl name []) tops) /\
   linked_body_env tops src (type_env_all_modules mods) env /\
   (src = NONE \/ imported_stmts_refs_ok ss) /\
   FDOM env.var_types = set (MAP FST args) /\ ALL_DISTINCT (MAP FST args) /\

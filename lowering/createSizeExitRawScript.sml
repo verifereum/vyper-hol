@@ -11,6 +11,7 @@ Ancestors
   dallocaBlueprintArgs createSizeRawPairedCode createSizeRawExtent createOperandSizeReject
   createExprSizeExitDefs createSizePrefixCuts createSizeRawReplay createSizeRawDataEntry
   createSizeRawObserved createSizeRawPayloadReplay createSizeOperandPre
+  linkedMainConstructorCalls[qualified]
 
 Theorem raw_itinerary_index[local]:
   !cuts sa sc. create_itinerary_code sa cuts sc ==>
@@ -353,10 +354,8 @@ Resume create_size_exit_raw[raw_calls]:
   drule_all_then assume_tac bodySingletonCallSupportTheory.body_inv_expr_pre_calls >>
   simp[EVERY_MEM] >> qx_gen_tac `call` >> disch_tac >>
   `MEM call (int_calls_expr (Call ann (CreateTarget RawCreate hs rof ks) (be::av::rest) df))` by
-    (`!ys zs. int_calls_exprs (ys ++ zs) = int_calls_exprs ys ++ int_calls_exprs zs` by
-       (POP_ASSUM_LIST (K ALL_TAC) >> Induct >> simp[int_calls_expr_def]) >>
-     qpat_assum `xs ++ _ = rest` (SUBST1_TAC o SYM) >>
-     simp[int_calls_expr_def]) >>
+    (qpat_assum `xs ++ _ = rest` (SUBST1_TAC o SYM) >>
+     simp[int_calls_expr_def, linkedMainConstructorCallsTheory.int_calls_exprs_append]) >>
   qpat_assum `EVERY _ (int_calls_expr (Call _ _ _ _))`
     (qspec_then `call` mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
   simp[]

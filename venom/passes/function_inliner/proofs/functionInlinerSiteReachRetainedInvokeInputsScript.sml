@@ -86,7 +86,7 @@ Proof
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_reach_aligned_def, inl_reach_active_def]) >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   drule_all inl_fit_distinct_local_names >> strip_tac >>
   qhdtm_x_assum `inl_site_boundary`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>

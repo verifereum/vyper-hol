@@ -58,16 +58,14 @@ Proof
   qabbrev_tac `r = return_block_label p ist.is_label_counter` >>
   qabbrev_tac `raw = SND (inline_call_site p r ist.is_next_inst_id caller callee b i)` >>
   `oEL b caller.fn_blocks = SOME (EL b caller.fn_blocks)` by simp[oEL_THM] >>
+  drule inline_one_site_retains_spliced_nonphi >> disch_then (drule_then assume_tac) >>
   rpt strip_tac
   >- (`inst <> EL i (EL b caller.fn_blocks).bb_instructions` by
         (strip_tac >> gvs[]) >>
       `MEM inst (fn_insts raw)` by
         (simp[Abbr `raw`] >>
          irule splice_retains_unselected >> metis_tac[]) >>
-      qexists_tac `inst` >> simp[] >>
-      irule inline_one_site_retains_spliced_nonphi >> simp[] >>
-      qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
-      fs[Abbr `raw`, Abbr `r`, Abbr `p`]) >>
+      qexists_tac `inst` >> fs[Abbr `raw`, Abbr `r`, Abbr `p`]) >>
   drule_all inliner_reachable_clone_call_signature >> strip_tac >>
   `?j. MEM j (fn_insts raw) /\
        inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)` by
@@ -75,10 +73,7 @@ Proof
      irule splice_contains_cloned_invoke >> metis_tac[]) >>
   qpat_x_assum `inline_inst_fields j = _` mp_tac >>
   simp[inline_inst_fields_def] >> strip_tac >>
-  qexists_tac `j` >> simp[] >>
-  irule inline_one_site_retains_spliced_nonphi >> simp[] >>
-  qexistsl [`b`, `callee`, `caller`, `i`, `ist`, `ist'`, `site`] >>
-  fs[Abbr `raw`, Abbr `r`, Abbr `p`]
+  qexists_tac `j` >> fs[Abbr `raw`, Abbr `r`, Abbr `p`]
 QED
 
 (* All edges survive except possibly caller -> callee. Every old successor

@@ -174,9 +174,6 @@ Proof
                                      inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all_then strip_assume_tac inl_reach_nonphi_source >>
-  `occurrence_env_ok (dyn_floor C vs) w.rw_births
-    (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-    fs[occurrence_annotation_ok_def] >>
   `!a y. MEM a s.rc_inst.inst_operands /\
     eval_operand (inl_map_operand w.rw_frame.if_var a) t.rc_state = SOME y ==>
     ?x. eval_operand a s.rc_state = SOME x /\
@@ -190,14 +187,19 @@ Proof
   conj_tac >- (rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[] >> metis_tac[]) >>
   conj_tac
   >- (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-      `op_prov s.rc_prov a = NONE` by
+      `op_prov s.rc_prov a = NONE /\ op_prov w.rw_occ a = NONE` by
         (qpat_x_assum `MEM s.rc_inst.inst_opcode [ILOAD;ISTORE] \/ _` strip_assume_tac
-         >- (drule inl_fit_immutable_operand_prov >> metis_tac[]) >>
-         drule inl_scalar_operand_provenance >> disch_then (qspec_then `a` mp_tac) >>
-         (impl_tac >- metis_tac[]) >> disch_then (ACCEPT_TAC o CONJUNCT1)) >>
-      `op_prov w.rw_occ a = NONE` by
-        (drule occurrence_op_erasure >> disch_then (qspec_then `a` mp_tac) >>
-         simp[occurrence_param_ok_def]) >>
+         >- (qhdtm_assum `occurrence_annotation_ok`
+               (strip_assume_tac o REWRITE_RULE[occurrence_annotation_ok_def]) >>
+             `MEM s.rc_inst.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE]` by
+               fs[MEM] >>
+             drule inl_fit_storage_operand_prov >> disch_then (qspec_then `a` mp_tac) >>
+             impl_tac
+             >- (conj_tac >- (qexists_tac `P` >> first_assum ACCEPT_TAC) >>
+                 rpt conj_tac >> first_assum ACCEPT_TAC) >>
+             disch_then ACCEPT_TAC) >>
+         drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `a` mp_tac) >>
+         simp[] >> metis_tac[]) >>
       first_x_assum drule >> simp[inl_value_agree_def]) >>
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `MEM io.iao_ofst s.rc_inst.inst_operands` by

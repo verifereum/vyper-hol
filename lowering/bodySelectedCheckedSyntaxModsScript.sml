@@ -4,7 +4,7 @@ Ancestors
   linkedTypedBodySupport linkedConstantSubstitutionIdempotence linkedConstAnnotations
   constSubstModsCorrect vyperImportRefsProps compileUnit supportedProgram
   supportedStmtTraverse vyperTypeContract vyperTypeContractStaticMaps vyperTypeSystem
-  finite_map alist option bodyCheckedLinkedSupportMods[qualified]
+  finite_map alist option
 
 Theorem selected_checked_substituted_stmts_supported:
   check_contract mode layouts addr mods = SOME art /\
@@ -22,9 +22,6 @@ Proof
   `ALOOKUP mods NONE = SOME (main_module mods)` by
     (drule check_contract_main_module_present >>
      Cases_on `ALOOKUP mods NONE` >> simp[main_module_def]) >>
-  `src = NONE ==> !name. ~MEM (StructDecl name []) (main_module mods)` by
-    (disch_then SUBST_ALL_TAC >>
-     drule_all_then ACCEPT_TAC bodyCheckedLinkedSupportModsTheory.linked_main_structs_nonempty) >>
   Q.SUBGOAL_THEN `src = NONE \/ imported_stmts_refs_ok b` assume_tac
   >-
     (Cases_on `src` >> simp[] >>

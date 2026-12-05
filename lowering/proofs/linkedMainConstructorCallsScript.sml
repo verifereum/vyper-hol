@@ -30,16 +30,20 @@ Proof
        imported_expr_main_constructor_calls]
 QED
 
+Theorem int_calls_exprs_append:
+  !xs ys. int_calls_exprs (xs ++ ys) = int_calls_exprs xs ++ int_calls_exprs ys
+Proof
+  Induct >> simp[int_calls_expr_def]
+QED
+
 Triviality imported_custom_error_main_constructor_calls:
   !error. imported_error_refs_ok error ==>
     ~MEM (NONE,"__init__") (int_calls_exprs (custom_error_exprs error))
 Proof
-  `!xs ys. int_calls_exprs (xs ++ ys) = int_calls_exprs xs ++ int_calls_exprs ys` by
-    (Induct >> simp[int_calls_expr_def]) >>
   `!kes. imported_field_refs_ok kes ==> imported_exprs_refs_ok (MAP SND kes)` by
     (Induct >> simp[imported_expr_refs_ok_def] >> Cases >> simp[imported_expr_refs_ok_def]) >>
   Cases >> simp[imported_error_refs_ok_def, custom_error_exprs_def,
-                imported_expr_main_constructor_calls]
+                int_calls_exprs_append, imported_expr_main_constructor_calls]
 QED
 
 Theorem imported_stmt_main_constructor_calls:
