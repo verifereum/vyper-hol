@@ -100,26 +100,6 @@ Proof
   simp_tac bool_ss [Once supported_stmt_def]
 QED
 
-Theorem tuple_assignment_rhs_with_support[local]:
-  (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\
-  (stops <> tops ==> stops = main_module mods) /\
-  supported_stmt stops bindings (Assign (TupleTarget gs) e) /\
-  (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-     (Assign (TupleTarget gs) e) ==> EXISTS (occurs_abi_decode_target target o SND) mods) /\
-  body_const_cells_agree mods cx env es /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
-  stmt_exprs_ok cenv (Assign (TupleTarget gs) e) /\
-  ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-    (Assign (TupleTarget gs) e) /\
-  call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) ==>
-  expr_body_pre_mods mods cenv cx env e es
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then ACCEPT_TAC bodyAssignCallSupportTheory.assign_rhs_pre_at_support
-QED
-
 Theorem tuple_assignment_rhs_pre:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -137,7 +117,8 @@ Theorem tuple_assignment_rhs_pre:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then ACCEPT_TAC
-    (REWRITE_RULE [] (Q.INST [`stops` |-> `tops`] tuple_assignment_rhs_with_support))
+    (REWRITE_RULE [] (Q.INST [`stops` |-> `tops`]
+      bodyAssignCallSupportTheory.assign_rhs_pre_at_support))
 QED
 
 (* A local copy preserves the disjoint snapshot used by later tuple targets. *)
@@ -2364,7 +2345,7 @@ Proof
   drule_then assume_tac bodyLoweringTargetPropsTheory.body_inv_mcopy_mods >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (drule_all tuple_assignment_rhs_with_support >> simp[]) >>
+    (drule_all bodyAssignCallSupportTheory.assign_rhs_pre_at_support >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx (TupleT tys) e es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
@@ -11828,7 +11809,7 @@ Proof
   drule_then assume_tac bodyLoweringTargetPropsTheory.body_inv_mcopy_mods >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (drule_all tuple_assignment_rhs_with_support >> simp[]) >>
+    (drule_all bodyAssignCallSupportTheory.assign_rhs_pre_at_support >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx (TupleT tys) e es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
@@ -13465,7 +13446,7 @@ Proof
   `mods = cenv.ce_modules` by
     metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   `expr_body_pre_mods mods cenv cx env e es` by
-    (drule_all tuple_assignment_rhs_with_support >> simp[]) >>
+    (drule_all bodyAssignCallSupportTheory.assign_rhs_pre_at_support >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cenv cx (expr_type e) e es` by
     (rewrite_tac[GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
