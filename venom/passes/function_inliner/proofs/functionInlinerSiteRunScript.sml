@@ -1074,8 +1074,8 @@ Proof
   `joint_initial vs C q` by
     (simp[Abbr`q`] >> metis_tac[joint_initial_entry]) >>
   `ALL_DISTINCT (fn_labels fn) /\ EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions`
-    by (fs[inliner_shape_ok_def, EVERY_MEM, wf_function_def] >>
-        metis_tac[lookup_function_MEM]) >>
+    by (drule_then strip_assume_tac inliner_shape_context_functions >>
+        fs[EVERY_MEM, wf_function_def] >> metis_tac[lookup_function_MEM]) >>
   qpat_assum `finite_run C fn s0 r`
     (mp_tac o MATCH_MP (cj 3 finite_decoration_complete)) >>
   disch_then (qspecl_then [`q`, `0`, `s1`] mp_tac) >>

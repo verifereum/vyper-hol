@@ -17,7 +17,9 @@ Theorem inline_site_access_target_shape:
 Proof
   strip_tac >> fs[inliner_guarded_site_inv_def] >>
   drule_all inline_at_site_inv_static >> strip_tac >>
-  simp[] >> fs[inliner_shape_ok_def, LET_THM]
+  qpat_assum `inliner_shape_ok (C with ctx_functions := fns)`
+    (strip_assume_tac o MATCH_MP inliner_shape_context_functions) >>
+  fs[]
 QED
 
 Theorem source_memory_read_ranges_nonreader[local]:
