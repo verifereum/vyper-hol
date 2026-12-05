@@ -30,13 +30,13 @@ Theorem opt_deploy_asm_rels_own:
     codegen_asm_entry_rel_reloc (lo_reloc prog prog') cplan prog
       (opt_deploy_entry_state_own prog prog' cplan tops es)
       (entry_asm_state (opt_deploy_entry_state_own prog prog' cplan tops es)
-        (shadow_root es)) /\
+        (shadow_head es)) /\
     asm_frame_rel prog'
       (opt_deploy_entry_state_own prog prog' cplan tops es).vs_data_section
-      (shadow_root es)
+      (shadow_head es)
       (entry_asm_state (opt_deploy_entry_state_own prog prog' cplan tops es)
-        (shadow_root es))
-      (shadow_root es)
+        (shadow_head es))
+      (shadow_head es)
 Proof
   rpt gen_tac >>
   qspecl_then [`[(NONE,tops)]`, `[]`, `prog`, `prog'`, `am`, `tx`, `es`,

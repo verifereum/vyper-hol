@@ -50,14 +50,14 @@ relations.
 - **Root transactions.** The ordinary transaction-level
   theorems require the code installed at the target to be the executing code.
   Root transactions to EIP-7702 delegated accounts are outside their scope.
-- **Deployment is a single creation frame.** `deploy_state_rel`
-  (`lowering/e2eDeployDefsScript.sml`) requires `es.contexts = [(ctxt, rb)]`. A
-  creation frame running under a caller (CREATE or CREATE2 from a factory) is not
-  an instance of `e2e_deploy_correctness`. The source models such a creation on
-  the caller's side, through `eval_create` and the call-outcome oracle, and
-  `vyper_call_correct` covers that caller: with no whitelist premise (next
-  item), a calling body may create contracts or make a delegate `raw_call`, and
-  the theorem takes the result of either from the call-outcome oracle.
+- **Deployment covers fresh root and nested creation frames.** The deployment
+  correctness and gas-sufficiency headlines cover transaction creation and
+  frames started by another contract's `CREATE` or `CREATE2`. The creation
+  frame is the head of `es.contexts` and its output is directed to the new
+  account. The target starts with empty persistent and transient storage.
+  The factory's own transient storage may be nonempty. Transaction-level
+  composition of a factory deployment with a subsequent call is outside
+  these frame theorems.
 - **No whitelist premise.** None of the four top theorems assumes
   `supported_program` or `supported_program_deploy`. Each derives them from
   the checker acceptance in `source_typing_ok` or `deploy_typing_ok` and the
@@ -170,11 +170,13 @@ absent from the deletion queue and `frame_entered_at am es` holds. For a nested
 frame, `frame_entered_at` requires
 the caller's saved snapshot to hold the entry world's accounts and transient
 storage. It holds for a root frame without a snapshot condition.
-For a nested call, that world uses the live accounts, transient storage
-and deletion queue after the frame settles. A successful root call gives the next
-transaction's world, and a failed root call gives the entry world.
-`e2e_deploy_correctness_deployed` establishes the same predicate on
-successful deployment at a surviving target, which serves as both the
+For a nested frame, that world uses the live accounts, transient storage
+and deletion queue after the frame settles. The resumed caller holds the
+logs from a successful frame. The next frame starts with empty logs.
+A successful root call gives the next transaction's world, and a failed
+root call gives the entry world. `e2e_deploy_correctness_deployed`
+establishes the same deployment predicate in `world_after_call` on
+successful creation at a surviving target. The target serves as both the
 execution address and the code provider.
 
 The underlying theorem `vyper_call_correct` quantifies over a fixed
@@ -254,10 +256,11 @@ not (`ctxt.msgParams.static = tx.is_static`): wf_state/Collect mode, memory outp
 `parse_code 0 FEMPTY` map, size <=24576, jumpDest NONE, PC0 and empty stack,
 memory, logs and return data. Message caller/callee/value and transaction/block
 fields agree with the source. Block number is nonzero and <2**255 and the hash
-window obeys MIN256 <= length <=256. Entry value transfer succeeds and **live**
-`es.rollback.accounts` are the post-transfer source accounts (not the saved
-head rollback snapshot); transient storage agrees, source input logs and pending
-deletions are empty, and `es.rollback.toDelete` equals the pending deletions.
+window obeys MIN256 <= length <=256. Entry satisfies `value_transfer_ok`.
+The live `es.rollback.accounts` are `accounts_after_transfer` of the source
+accounts. This operation moves no value for a delegate frame. Transient
+storage agrees, source input logs and pending deletions are empty, and
+`es.rollback.toDelete` equals the pending deletions.
 
 The exact singleton main source must already be installed at `tx.target`, with
 no exports and declared layout slots. Runtime typing readiness likewise requires
@@ -272,11 +275,15 @@ calldata for the declared argument types, and `ret` was the looked-up return typ
 the current theorem has no such premise and cases on `calldata_dispatch` instead.
 
 `frame_outcome` describes both single-frame and nested completion. In the nested
-case our frame is popped, the parent receives the success flag/return data,
-advances its PC and gets the actual short-write output-memory splice. Success
-appends our logs; failure rolls back to the saved snapshot without appending
-failed-frame logs. This defined boundary and selected witnesses are not a proof
-of S7 or of environmental satisfiability.
+case `handle_exception` pops the selected frame and advances the caller's PC.
+For `Memory r`, it pushes the success flag, sets returndata and copies up to
+`r.size` bytes to the caller's output memory. For `Code a`, `handle_create`
+first attempts code deposit. On success `handle_exception` pushes the created
+address `a` and clears the caller's returndata. On failure it pushes zero and
+sets the caller's returndata to the failure payload. Successful settlement
+appends the frame's logs to the caller. Failed settlement restores the saved
+rollback state and discards the frame's logs.
+This defined boundary and the selected witnesses are not a proof of environmental satisfiability.
 
 ### Outcome oracle and source gas observations
 
@@ -388,10 +395,10 @@ The result relation ties source gas observations to the frame's EVM gas readings
   enough added gas, and under
   `deploy_entry_rel` and `horizon_ok H` at entry, plus `deploy_within H`, no
   exempt source observation and fewer than 2⁶⁴ trace entries on the raised-gas
-  run, OutOfGas implies that the code to deposit exceeds the runtime code-size
-  limit. Both finalizers' gas bounds cover
-  `RETURNDATACOPY` and the execution that follows it. These bounds use the
-  EVM model's unbounded natural-number gas budget.
+  run, `frame_raises` for `OutOfGas` in the creation frame implies that the
+  code to deposit exceeds the runtime code-size limit. The gas bounds for both
+  finalizers cover `RETURNDATACOPY` and the execution that follows it. These
+  bounds use the EVM model's unbounded natural-number gas budget.
 - msg.gas beyond `gas_readings_rel`, `gas=` beyond its forwarded operand and
   arbitrary unsupported programs are outside this runtime contract. Static entry
   (`ctxt.msgParams.static = tx.is_static`), runtime immutables (`installed_code_rel`
@@ -400,10 +407,10 @@ The result relation ties source gas observations to the frame's EVM gas readings
   transaction entry/storage and callee-outcome producers remain Milestone 7
   obligations; selected boundary regressions do not discharge them.
 
-`e2e_deploy_correctness` covers fresh single-frame creation with
-canonical constructor arguments, deployment typing, an uninstalled source
-target and an empty target account in `es.originalAccounts`. It requires fewer
-than 2⁶⁴ entries in the creation frame's call trace. Source reads of `self.code`
+`e2e_deploy_correctness_deployed` covers fresh root and nested creation
+frames with canonical constructor arguments, deployment typing, an uninstalled
+source target and an empty target account in `es.originalAccounts`. It requires
+fewer than 2⁶⁴ entries in the creation frame's call trace. Source reads of `self.code`
 use the creation frame's code, including in the assembly-optimizer case. With
 the finite storage guard, the result relation uses the constructor's call outcomes and
 compares accounts and transient storage at the run's storage horizon,
@@ -453,8 +460,9 @@ The final statements will need explicit assumptions concerning at least:
 
 Phase 2 must distinguish genuine environment assumptions from compiler invariants that earlier stages are responsible for proving.
 
-The limits of the current theorems include root transactions to delegated
-accounts, nested creation frames and non-canonical initcode. See
+The limits of the current theorems include root transactions to EIP-7702
+delegated accounts, non-canonical initcode and transaction-level factory
+deployment followed by a call. See
 [Executions outside the current theorems](#executions-outside-the-current-theorems).
 
 ## Planned theorem family

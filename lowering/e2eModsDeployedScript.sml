@@ -338,11 +338,10 @@ Proof
   strip_tac >>
   qpat_x_assum `creation_resource_starved _ _ _`
     (strip_assume_tac o REWRITE_RULE [creation_resource_starved_def]) >>
-  `wf_state es /\ LENGTH es.contexts = 1` by
-    fs[deploy_entry_rel_mods_def, evm_state_ok_def] >>
+  `wf_state es` by fs[deploy_entry_rel_mods_def, evm_state_ok_def] >>
   `~vfmExecution$vfm_abort (SOME exc)` by
     (Cases_on `exc` >> gvs[vfmExecutionTheory.vfm_abort_def]) >>
-  `frame_raises es exc` by (drule_all run_call_root_frame_outcome_raises >> simp[]) >>
+  `frame_raises es exc` by (drule_all run_call_frame_outcome_raises >> simp[]) >>
   `!fuel. bytecode_stack_check fuel stack_limit
            (FST (HD es.contexts)).msgParams.code ==>
          ~frame_raises es StackOverflow` by
@@ -375,6 +374,25 @@ Proof
        deploy_result_rel_mods_singleton]
 QED
 
+Theorem deploy_call_ready_live_mods:
+  call_ready_mods mods exps runtime_bc (next_source_machine am' es') a /\
+  ~MEM a es'.rollback.toDelete /\ accounts_well_typed es'.rollback.accounts /\
+  frame_outcome es r es' NONE out lgs ==>
+  installed_code_rel_mods mods runtime_bc
+    (account_immutables (world_after_call am' r es') a)
+    (lookup_account a (world_after_call am' r es').accounts).code /\
+  !tx. tx.target = a /\ call_tx_well_typed tx ==>
+    source_typing_ok_mods mods exps (world_after_call am' r es') tx /\
+    source_deployment_rel_mods mods exps (world_after_call am' r es') tx
+Proof
+  strip_tac >> drule_all world_after_call_deploy_fields >> strip_tac >>
+  fs[call_ready_mods_def, account_immutables_def] >>
+  rpt strip_tac >>
+  qpat_x_assum `!tx. _ ==> _` (drule_all_then strip_assume_tac) >>
+  fs[source_typing_ok_mods_def, source_deployment_rel_mods_def,
+     layouts_agree_mods_def, account_immutables_def] >> metis_tac[]
+QED
+
 (* TOP-LEVEL: linked constructor correctness over a fixed storage horizon. *)
 Theorem e2e_deploy_correctness_deployed_mods:
   !fin policy mods exps deploy_bc runtime_bc am tx es H.
@@ -395,7 +413,7 @@ Theorem e2e_deploy_correctness_deployed_mods:
                   ~MEM tx.target es'.rollback.toDelete /\
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     mods exps = INL (am', rqs) ==>
-                  deployed_mods H mods exps runtime_bc (next_source_machine am' es')
+                  deployed_mods H mods exps runtime_bc (world_after_call am' r es')
                     tx.target tx.target)))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -430,9 +448,57 @@ Proof
           (SND (load_contract_trace (SOME (MAP SND (call_trace es))) gs am tx mods exps))`,
         `am`, `deploy_bc`, `es`, `gs`, `SOME (MAP SND (call_trace es))`, `r`, `rqs`] >>
      simp[]) >>
-  `!tx'. tx'.target = tx.target ==> storage_ok H (next_source_machine am' es') tx'` by
-    (rpt strip_tac >> drule_all linked_deploy_installed_storage_ok >> simp[]) >>
-  metis_tac[call_ready_deployed_mods]
+  `!tx'. tx'.target = tx.target ==> storage_ok H (world_after_call am' r es') tx'` by
+    (rpt strip_tac >> drule_all linked_deploy_world_storage_ok >> simp[]) >>
+  `?out lgs. frame_outcome es r es' NONE out lgs` by
+    (qpat_x_assum `deploy_result_rel_mods _ _ _ _ _ _ _ _` mp_tac >>
+     simp[deploy_result_rel_mods_def] >>
+     Cases_on `ALOOKUP am'.sources tx.target = NONE` >> simp[] >> metis_tac[]) >>
+  `wf_state es` by fs[deploy_state_rel_mods_def] >>
+  `accounts_well_typed es'.rollback.accounts` by
+    (irule run_call_accounts_well_typed >> goal_assum (drule_at Any) >> simp[]) >>
+  drule_all deploy_call_ready_live_mods >>
+  simp[deployed_mods_def] >> metis_tac[]
+QED
+
+Theorem e2e_deploy_correctness_deployed_mods_single_frame:
+  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+    fin IN accepted_finalizers /\
+    compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
+    deploy_typing_ok_mods mods exps am tx /\
+    deploy_entry_rel_mods mods exps deploy_bc am tx es /\
+    LENGTH es.contexts = 1 /\
+    LENGTH (call_trace es) < 2 ** 64 /\
+    horizon_ok H /\
+    deploy_within_mods H mods exps am tx es
+    ==>
+    ?r es'.
+      run_call es = SOME (r, es') /\
+      (frame_starved es r es' \/
+       gas_readings_rel (gas_readings es)
+         (\gs. deploy_result_rel_at_mods gs mods exps runtime_bc am tx es r es' /\
+               (!am' rqs.
+                  ~MEM tx.target es'.rollback.toDelete /\
+                  load_contract (SOME (MAP SND (call_trace es))) gs am tx
+                    mods exps = INL (am', rqs) ==>
+                  deployed_mods H mods exps runtime_bc (next_source_machine am' es')
+                    tx.target tx.target)))
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all e2e_deploy_correctness_deployed_mods >>
+  disch_then (qx_choosel_then [`r`, `es'`] strip_assume_tac) >>
+  qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >> DISJ2_TAC >>
+  drule gas_readings_rel_mono >> disch_then irule >>
+  qx_gen_tac `gs` >> BETA_TAC >> strip_tac >> conj_tac
+  >- first_assum ACCEPT_TAC >>
+  qx_genl_tac [`am'`, `rqs`] >> strip_tac >>
+  `r = INR NONE` by
+    (qpat_x_assum `deploy_result_rel_at_mods _ _ _ _ _ _ _ _ _`
+       mp_tac >>
+     simp[deploy_result_rel_at_mods_def, deploy_result_rel_mods_def] >>
+     Cases_on `ALOOKUP am'.sources tx.target = NONE` >> simp[] >>
+     strip_tac >> drule_all_then ACCEPT_TAC frame_outcome_root_result) >>
+  gvs[world_after_call_def]
 QED
 
 Theorem e2e_deploy_correctness_deployed_mods_singleton:

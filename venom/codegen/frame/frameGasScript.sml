@@ -273,7 +273,7 @@ Proof
   qexistsl_tac [`s`,`err`,`raw`] >> simp[]
 QED
 
-Theorem run_frame_end[local]:
+Theorem run_frame_end:
   wf_state es /\ run_frame es = SOME (INR e,pre) /\ ~vfm_abort e ==>
   ?s err raw.
     RTC (\a b. LENGTH a.contexts >= LENGTH es.contexts /\ step a = (INL (),b)) es s /\
@@ -558,4 +558,41 @@ Proof
       drule_all frame_inst_at_prefix >> simp[]) >>
   strip_tac >> irule frame_inst_raises_frame_raises >>
   conj_tac >- gvs[vfm_abort_def] >> metis_tac[]
+QED
+
+Theorem run_frame_halt_at_inst:
+  wf_state es /\ (!a. (FST (HD es.contexts)).msgParams.outputTo <> Code a) /\
+  run_frame es = SOME (INR NONE,pre) ==>
+  ?s op. frame_inst_at es s op /\ step_inst op s = (INR NONE,pre) /\
+         LENGTH pre.contexts = LENGTH s.contexts
+Proof
+  strip_tac >>
+  `~vfm_abort NONE` by simp[] >>
+  drule_all run_frame_end >> strip_tac >>
+  `s.contexts <> [] /\ raw.contexts <> []` by
+    (Cases_on `s.contexts` >> Cases_on `raw.contexts` >> gvs[wf_state_def]) >>
+  `err = NONE` by
+    (Cases_on `err` >> simp[] >>
+     `handle_create (SOME x) raw = (INR (SOME x) : unit + exception option,raw)` by
+       (irule (REWRITE_RULE [reraise_def]
+          (INST_TYPE [alpha |-> ``:unit``] handle_create_reraises_when_some)) >>
+        Cases_on `raw.contexts` >> gvs[]) >>
+     gvs[]) >>
+  `same_frame_rel s raw` by
+    (irule (INST_TYPE [alpha |-> ``:unit``] same_frame_or_grow_eq_length) >>
+     simp[] >> qexistsl_tac [`step_inner`,`INR NONE`] >> simp[]) >>
+  drule_all frame_prefix_msg_params >> strip_tac >>
+  `!a. (FST (HD raw.contexts)).msgParams.outputTo <> Code a` by
+    gvs[same_frame_rel_def] >>
+  `handle_create NONE raw = (INR NONE : unit + exception option,raw)` by
+    (irule (REWRITE_RULE [reraise_def]
+       (INST_TYPE [alpha |-> ``:unit``]
+         vfmStaticCallsTheory.handle_create_reraises)) >> simp[]) >>
+  `pre = raw` by fs[] >> gvs[] >>
+  `?c rb rest. s.contexts = (c,rb)::rest` by
+    (Cases_on `s.contexts` >> gvs[] >> Cases_on `h` >> simp[]) >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`e` |-> `NONE`] step_inner_terminal_inst)) >> strip_tac >>
+  qexistsl_tac [`s`,`op`] >> simp[] >>
+  drule_all frame_inst_at_prefix >> simp[]
 QED
