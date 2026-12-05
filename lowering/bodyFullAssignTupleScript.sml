@@ -84,15 +84,6 @@ fun tuple_path_no_wrap pat reach =
         ACCEPT_TAC (MATCH_MP bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom
           (LIST_CONJ [path,phi,nowrap])))));
 
-Theorem type_stmt_assigntuple[local]:
-  type_stmt env ret_ty (Assign (TupleTarget gs) e) =
-    (if atarget_accepts env (TupleTarget gs) (expr_type e) /\
-        well_typed_expr env e /\ assignable_type env.type_defs (expr_type e)
-     then SOME env else NONE)
-Proof
-  simp_tac bool_ss [Once type_stmt_def]
-QED
-
 Theorem supported_stmt_assigntuple[local]:
   supported_stmt tops bindings (Assign (TupleTarget gs) e) =
     supported_assignment tops bindings (TupleTarget gs) e

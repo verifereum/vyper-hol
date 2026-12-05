@@ -2829,7 +2829,7 @@ Theorem body_assign_attr_local_rhs_pre_with_support[local]:
   expr_type e = fty /\ expr_body_pre_mods mods cenv cx env e es
 Proof
   strip_tac >>
-  `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) fty` by
+  `type_widens_to env.type_defs (expr_type e) fty` by
     (qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
      simp[Once type_stmt_def, atarget_accepts_def] >>
      Cases_on `type_place_target env (AttributeTarget (NameTarget id) fld)` >> simp[] >>
