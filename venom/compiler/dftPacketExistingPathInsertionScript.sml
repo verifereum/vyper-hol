@@ -1,6 +1,6 @@
 Theory dftPacketExistingPathInsertion
 Ancestors
-  list rich_list finite_map arithmetic
+  list rich_list finite_map arithmetic passSharedList[qualified]
 
 Theorem insertion_flat_lengths:
   !xs ys. LIST_REL (\x y. LENGTH x = LENGTH y) xs ys ==>
@@ -72,11 +72,7 @@ Proof
   `rows = TAKE q rows ++ [EL q rows] ++ DROP (SUC q) rows` by
     metis_tac[TAKE_DROP_SUC] >>
   `LUPDATE v q rows = TAKE q rows ++ [v] ++ DROP (SUC q) rows` by
-    (qpat_x_assum `rows = _` (fn th =>
-       CONV_TAC (LHS_CONV (RAND_CONV (REWR_CONV th)))) >>
-     `q = LENGTH (TAKE q rows)` by simp[] >>
-     pop_assum (fn th => CONV_TAC (LHS_CONV (RATOR_CONV (RAND_CONV (REWR_CONV th))))) >>
-     rewrite_tac[lupdate_append2]) >>
+    simp[passSharedListTheory.lupdate_take_drop] >>
   `MAP (\f. FLAT (THE (FLOOKUP out (a,f)))) ds =
     MAP (\f. FLAT (THE (FLOOKUP tab (a,f)))) ds` by
     (irule MAP_CONG >> simp[]) >>

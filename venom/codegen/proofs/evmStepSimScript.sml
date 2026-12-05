@@ -3274,7 +3274,7 @@ Proof
 QED
 
 (* Helper: double-LUPDATE swap = TAKE/DROP swap (using TL form for EL 0 = HD simp) *)
-Theorem swap_lupdate_eq[local]:
+Theorem swap_lupdate_eq:
   !n stk. 0 < n /\ n < LENGTH stk ==>
     (LUPDATE (HD stk) n (LUPDATE (EL n stk) 0 stk) =
      EL (n - 1) (TL stk) :: TAKE (n - 1) (TL stk) ++ [HD stk] ++ DROP n (TL stk))

@@ -2,7 +2,7 @@
 Theory entryCreateExit
 Ancestors
   createSizeExit entryCreateReject stepWriteFootprintBase
-  lowerDloadPtrRawReachable fragExec gasFocusReplayExit[qualified,ignore_grammar]
+  lowerDloadPtrRawReachable fragExec dftGasInvOracleFrame[qualified,ignore_grammar]
   contextRawReachable contextCodegenRel venomRunBounded venomWf venomState
   venomInst arithmetic words list ctorDeployRunBounded actualDecoderPackaging
   venomCompilerWf o1PipelineCorrect passSimulationDefs
