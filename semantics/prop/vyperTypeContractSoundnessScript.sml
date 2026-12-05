@@ -1266,6 +1266,9 @@ QED
 Theorem send_call_value_no_control_c53:
   send_call_value mut cx st = (INR exc,st') ==> no_control_exc exc
 Proof
+  Cases_on `cx.txn.is_delegate`
+  >- (Cases_on `cx.txn.value = 0 \/ mut = Payable` >>
+      rw[send_call_value_delegate, check_def, assert_def, no_control_exc_def]) >>
   rw[send_call_value_def, bind_def, ignore_bind_def, check_def,
      assert_def, return_def, raise_def] >>
   gvs[AllCaseEqs(), return_def, raise_def]

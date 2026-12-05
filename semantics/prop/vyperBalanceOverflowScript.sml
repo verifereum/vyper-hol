@@ -860,7 +860,12 @@ Proof
   `source_balance_bounded (2 ** 256 - 1) s0` by
     (simp[Abbr `s0`, initial_state_def, source_balance_bounded_def] >> (gvs[])) >>
   `^balance_place_unit (send_call_value mut cx)` by
-    (BETA_TAC >> rpt gen_tac >> strip_tac >>
+    (POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `cx.txn.is_delegate`
+     >- (Cases_on `cx.txn.value = 0 \/ mut = Payable` >>
+         rw[send_call_value_delegate, check_def, assert_def, balance_place_ok] >>
+         gvs[]) >>
+     BETA_TAC >> rpt gen_tac >> strip_tac >>
      Cases_on `cx.txn.value = 0` >> Cases_on `mut = Payable` >>
      gvs[send_call_value_def, ignore_bind_def, bind_def, check_def,
          assert_def, return_def, raise_def, balance_place_ok] >>

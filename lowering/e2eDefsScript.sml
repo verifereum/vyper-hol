@@ -278,14 +278,14 @@ End
 
 Definition value_transfer_ok_def:
   value_transfer_ok tx accounts <=>
-    tx.value = 0 \/ tx.sender = tx.target \/
+    tx.value = 0 \/ tx.sender = tx.target \/ tx.is_delegate \/
     (tx.value <= (lookup_account tx.sender accounts).balance /\
      (lookup_account tx.target accounts).balance + tx.value < 2 ** 256)
 End
 
 Definition accounts_after_transfer_def:
   accounts_after_transfer tx accounts =
-    if tx.value = 0 \/ tx.sender = tx.target then accounts
+    if tx.value = 0 \/ tx.sender = tx.target \/ tx.is_delegate then accounts
     else
       let sender = lookup_account tx.sender accounts in
       let recipient = lookup_account tx.target accounts in

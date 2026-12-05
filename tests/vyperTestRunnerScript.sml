@@ -367,6 +367,7 @@ Definition run_deployment_def:
           ; chain_id := dt.chainId
           ; is_creation := T
           ; is_static := F
+          ; is_delegate := F
           ; created_in_tx := T
           ; coinbase := 0w
           ; gas_limit := 0
@@ -400,6 +401,7 @@ Definition call_trace_txn_def:
      ; chain_id := ct.chainId
      ; is_creation := F
      ; is_static := ct.static
+     ; is_delegate := F
      ; created_in_tx := F
      ; coinbase := 0w
      ; gas_limit := ct.gasLimit
@@ -604,6 +606,7 @@ Definition run_call_def:
           ; chain_id := ct.chainId
           ; is_creation := F
           ; is_static := ct.static
+          ; is_delegate := F
           ; created_in_tx := F
           ; coinbase := 0w
           ; gas_limit := ct.gasLimit
