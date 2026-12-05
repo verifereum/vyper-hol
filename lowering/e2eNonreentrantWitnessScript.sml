@@ -360,9 +360,9 @@ QED
   fun deploy_handoff (horizon, tx) =
     let
       val dep_result = MATCH_MP
-        (SPECL (deploy_args @ [horizon]) e2e_deploy_correctness_deployed)
+        (SPECL (deploy_args @ [horizon]) e2e_deploy_correctness_deployed_single_frame)
         (LIST_CONJ (common_premises @ [optimized_getters_deploy_typing,
-          dep_entry, dep_bound, dep_horizon horizon, dep_within horizon]))
+          dep_entry, dep_single, dep_bound, dep_horizon horizon, dep_within horizon]))
       val call_target = EVAL ``(^tx).target``
     in
       prove
@@ -370,7 +370,7 @@ QED
          mp_tac dep_result >>
          (* Keep the evaluated records in the form used by the run and load facts. *)
          SIMP_TAC bool_ss [dep_run, dep_trace, dep_not_starved, dep_survives,
-                           optionTheory.SOME_11, pairTheory.PAIR_EQ, listTheory.MAP, world_after_call_def] >>
+                           optionTheory.SOME_11, pairTheory.PAIR_EQ, listTheory.MAP] >>
          disch_then
            (qx_choose_then `gs` (qspecl_then [`^am_dep_post`, `[]`] mp_tac o CONJUNCT2) o
             BETA_RULE o MATCH_MP gas_readings_rel_exists) >>

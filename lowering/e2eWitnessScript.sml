@@ -1042,7 +1042,7 @@ Proof
   simp[factory_proceed_create_state_ok, args_eval, p23_es_dep_def] >>
   simp[frame_fresh_def, frame_tx_rel_def, world_rel_def,
        deploy_target_fresh_rel_def, initial_machine_state_def, initial_context_def,
-       initial_msg_params_def, p23_deploy_tx_def, empty_call_txn_def] >>
+       initial_msg_params_def, p23_deploy_tx_def, vyperContextTheory.empty_call_txn_def] >>
   simp[tx_block_fields_rel_def, p23_tx_params_def, loweringStateRelDefsTheory.tx_env_ok_def,
        account_empty_def, value_transfer_ok_def, accounts_after_transfer_def,
        vfmExecutionTheory.transfer_value_def, increment_nonce_def, clear_storage_def, lookup_account_def,

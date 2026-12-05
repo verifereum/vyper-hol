@@ -645,11 +645,12 @@ local
     (``horizon_ok ^erc20_horizon``,
      mp_tac (SPEC ``erc20_am_call`` erc20_storage_ok) >>
      simp[storage_ok_def])
+  val dep_single = EQT_ELIM (SIMP_CONV (srw_ss()) [erc20_es_dep_def]
+    ``LENGTH erc20_es_dep.contexts = 1``)
   val dep_evm_state = prove
     (``evm_state_ok erc20_es_dep``,
      irule (iffRL (MATCH_MP deploy_state_rel_single_frame_evm_state_ok
-       (CONJ erc20_deploy_state (EQT_ELIM (SIMP_CONV (srw_ss()) [erc20_es_dep_def]
-         ``LENGTH erc20_es_dep.contexts = 1``))))) >>
+       (CONJ erc20_deploy_state dep_single))) >>
      simp[erc20_es_dep_def, p23_frame_def])
   val dep_h_storage = prove
     (``(lookup_account erc20_deploy_tx.target
@@ -673,7 +674,7 @@ in
   val dep_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `erc20_tops`,
       `erc20_deploy_bc`, `erc20_runtime_bc`, `erc20_initial_machine`,
-      `erc20_deploy_tx`, `erc20_es_dep`, `^erc20_horizon`] e2e_deploy_correctness_deployed)
+      `erc20_deploy_tx`, `erc20_es_dep`, `^erc20_horizon`] e2e_deploy_correctness_deployed_single_frame)
     (LIST_CONJ [accepted, erc20_compile, erc20_deploy_typing,
                 (prove
                   (``deploy_entry_rel erc20_tops erc20_deploy_bc
@@ -681,13 +682,13 @@ in
                    rewrite_tac[deploy_entry_rel_state] >>
                    metis_tac[erc20_deploy_state, dep_evm_state, dep_h_storage,
                              dep_h_transient])),
-                dep_bound, dep_horizon, erc20_deploy_within])
+                dep_single, dep_bound, dep_horizon, erc20_deploy_within])
   val handoff = prove
     (``deployed ^erc20_horizon erc20_tops erc20_runtime_bc erc20_am_call
          erc20_transfer_tx.target erc20_transfer_tx.target``,
      mp_tac dep_result >>
      simp[erc20_dep_run, erc20_dep_trace, dep_not_starved, dep_survives,
-          pairTheory.PAIR_EQ, world_after_call_def] >>
+          pairTheory.PAIR_EQ] >>
      disch_then
        (qx_choose_then `gs` (qspecl_then [`erc20_am_dep_post`, `[]`] mp_tac o CONJUNCT2) o
         BETA_RULE o MATCH_MP gas_readings_rel_exists) >>
