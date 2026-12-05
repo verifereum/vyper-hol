@@ -41,13 +41,13 @@ relations.
   with the provider's code and requires nonempty code at the execution address.
   Storage, source typing and immutables are indexed by the execution address.
   This covers frames entered by a call to an EIP-7702 delegated account, by
-  CALLCODE, or by DELEGATECALL with zero value, when the other entry premises
-  hold. `self.codesize` uses the executing code including its immutable
-  section. Account code reads still use the addressed account.
-- **DELEGATECALL with inherited nonzero value is outside this coverage.**
-  `frame_tx_rel` matches `msg.value` and `world_rel` models a value transfer
-  from the sender to the execution address. DELEGATECALL inherits the caller
-  and value without making that transfer. The ordinary transaction-level
+  CALLCODE, or by DELEGATECALL with any inherited value, when the other entry
+  premises hold. `frame_tx_rel` matches `msg.value`. When `is_delegate` is set,
+  the source checks payability for that value and `world_rel` relates the
+  accounts without an entry transfer. `self.codesize` uses the executing code
+  including its immutable section. Account code reads still use the addressed
+  account.
+- **Root transactions.** The ordinary transaction-level
   theorems require the code installed at the target to be the executing code.
   Root transactions to EIP-7702 delegated accounts are outside their scope.
 - **Deployment is a single creation frame.** `deploy_state_rel`
@@ -453,9 +453,8 @@ The final statements will need explicit assumptions concerning at least:
 
 Phase 2 must distinguish genuine environment assumptions from compiler invariants that earlier stages are responsible for proving.
 
-The limits of the current theorems include inherited nonzero value in
-DELEGATECALL, root transactions to delegated accounts, nested creation frames
-and non-canonical initcode. See
+The limits of the current theorems include root transactions to delegated
+accounts, nested creation frames and non-canonical initcode. See
 [Executions outside the current theorems](#executions-outside-the-current-theorems).
 
 ## Planned theorem family
