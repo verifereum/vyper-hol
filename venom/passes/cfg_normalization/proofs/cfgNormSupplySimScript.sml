@@ -1861,10 +1861,71 @@ Proof
   metis_tac[]
 QED
 
+Theorem num_preds_card:
+  ALL_DISTINCT (fn_labels f) ==> num_preds f l = CARD (set (pred_labels f l))
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (pred_labels f l)` by
+    (simp[pred_labels_def, block_preds_def] >> irule listTheory.ALL_DISTINCT_MAP_INJ >>
+     fs[fn_labels_def, listTheory.MEM_FILTER] >>
+     metis_tac[all_distinct_map_mem_inj_cfg, listTheory.ALL_DISTINCT_MAP,
+               listTheory.FILTER_ALL_DISTINCT]) >>
+  drule listTheory.ALL_DISTINCT_CARD_LIST_TO_SET >>
+  simp[num_preds_def, pred_labels_def]
+QED
+
+Theorem insert_split_supply_num_preds:
+  wf_function f /\ ir_supply_covers_fn s f /\ ir_supply_inst_ok s /\
+  MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
+  fn_cfg_edge f pred.bb_label target.bb_label /\
+  build_split_block_supply s pred target = (split,repls,t) /\
+  insert_split_supply s f pred target = (g,t) ==>
+  (!l. MEM l (fn_labels f) ==> num_preds g l = num_preds f l) /\
+  num_preds g split.bb_label = 1
+Proof
+  strip_tac >>
+  `wf_function g` by metis_tac[insert_split_supply_wf_function] >>
+  `ALL_DISTINCT (fn_labels f) /\ ALL_DISTINCT (fn_labels g)` by fs[wf_function_def] >>
+  `~MEM split.bb_label (fn_labels f)` by metis_tac[supply_split_label_not_old] >>
+  `(!a. ~fn_cfg_edge f a split.bb_label) /\ (!b. ~fn_cfg_edge f split.bb_label b)` by
+    metis_tac[supply_fresh_label_no_edges] >>
+  `MEM target.bb_label (fn_labels f)` by
+    (simp[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
+  `split.bb_label <> target.bb_label` by metis_tac[] >>
+  simp[num_preds_card] >> conj_tac
+  >- (rpt strip_tac >>
+      `?b. MEM b f.fn_blocks /\ b.bb_label = l` by
+        (qpat_assum `MEM l (fn_labels f)` mp_tac >>
+         simp[NoAsms, fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
+      `!a. fn_cfg_edge g a b.bb_label <=>
+        if b.bb_label = target.bb_label then
+          a = split.bb_label \/ (a <> pred.bb_label /\ fn_cfg_edge f a b.bb_label)
+        else fn_cfg_edge f a b.bb_label` by
+        (gen_tac >> irule insert_split_supply_incoming_edges >> metis_tac[]) >>
+      Cases_on `l = target.bb_label`
+      >- (`set (pred_labels g l) = split.bb_label INSERT
+           (set (pred_labels f l) DELETE pred.bb_label)` by
+            (simp[pred_setTheory.EXTENSION, pred_labels_edge] >> metis_tac[]) >>
+          `MEM pred.bb_label (pred_labels f l) /\ ~MEM split.bb_label (pred_labels f l)` by
+            metis_tac[pred_labels_edge] >>
+          `0 < CARD (set (pred_labels f l))` by
+            (simp[GSYM arithmeticTheory.NOT_ZERO_LT_ZERO, pred_setTheory.CARD_EQ_0] >>
+             Cases_on `pred_labels f l` >> gvs[]) >>
+          gvs[pred_setTheory.CARD_DELETE] >> decide_tac) >>
+      `set (pred_labels g l) = set (pred_labels f l)` by
+        (simp[pred_setTheory.EXTENSION, pred_labels_edge] >> metis_tac[]) >> simp[]) >>
+  `set (pred_labels g split.bb_label) = {pred.bb_label}` suffices_by simp[] >>
+  simp[pred_setTheory.EXTENSION, pred_labels_edge] >> gen_tac >>
+  drule_all insert_split_supply_cfg_edges >>
+  disch_then (qspecl_then [`split.bb_label`,`x`] mp_tac) >>
+  simp[] >> metis_tac[fn_cfg_edge_member_label]
+QED
+
 Definition cfg_norm_split_step_def:
   cfg_norm_split_step (s,f) (t,g) <=>
     ?pred target. MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
-      1 < num_succs pred /\ fn_cfg_edge f pred.bb_label target.bb_label /\
+      1 < num_succs pred /\ 1 < num_preds f target.bb_label /\
+      fn_cfg_edge f pred.bb_label target.bb_label /\
       insert_split_supply s f pred target = (g,t)
 End
 
@@ -1872,7 +1933,8 @@ Theorem find_and_split_supply_cases:
   !bbs snapshot fn s fn' changed s' rels.
     wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
     ALL_DISTINCT (MAP (\bb. bb.bb_label) bbs) /\
-    (!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels fn)) /\
+    (!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels fn) /\
+      num_preds fn bb.bb_label = num_preds snapshot bb.bb_label) /\
     (!bb pred. MEM bb bbs /\ MEM pred (block_preds snapshot bb.bb_label) /\
       1 < num_succs pred ==>
       ?live. lookup_block pred.bb_label fn.fn_blocks = SOME live /\
@@ -1903,12 +1965,18 @@ Proof
     metis_tac[lookup_block_MEM, lookup_block_label] >>
   `fn_cfg_edge fn pred.bb_label target.bb_label` by
     (simp[fn_cfg_edge_def] >> metis_tac[]) >>
+  `1 < num_preds fn target.bb_label` by
+    (`num_preds fn head.bb_label = num_preds snapshot head.bb_label` by metis_tac[] >>
+     fs[num_preds_def]) >>
   `cfg_norm_split_step (s,fn) (t,mid)` by
     (simp[cfg_norm_split_step_def] >> metis_tac[]) >>
   `wf_function mid /\ ir_supply_covers_fn t mid /\ ir_supply_inst_ok t` by
     metis_tac[insert_split_supply_wf_function, insert_split_supply_ir_covered] >>
   drule insert_split_supply_labels >> strip_tac >>
-  `!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels mid)` by simp[] >>
+  drule_all insert_split_supply_num_preds >> strip_tac >>
+  `!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels mid) /\
+    num_preds mid bb.bb_label = num_preds snapshot bb.bb_label` by
+    (simp[] >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels mid)` by
     fs[wf_function_def] >>
   `!bb p. MEM bb bbs /\ MEM p (block_preds snapshot bb.bb_label) /\
