@@ -880,3 +880,68 @@ Proof
        creation_resource_starved_def, frame_outcome_def, p23_es_dep_def] >>
   simp[p23_call_tx_def, vyperContextTheory.empty_call_txn_def]
 QED
+
+local
+  val proxy = ``[0xf4w; 0w] : word8 list``
+  val payload = ``[0x34w; 0x5fw; 0x52w; 0x60w; 0x20w; 0x5fw; 0xf3w] : word8 list``
+  val accounts = ``update_account 0x200w (empty_account_state with code := ^proxy)
+    (update_account 0x202w (empty_account_state with code := ^payload) empty_accounts)``
+  val tops = ``[
+    FunctionDecl External Payable F F "amount" [] [] (BaseT (UintT 256))
+      [Return (SOME (Builtin (BaseT (UintT 256)) (Env ValueSent) []))];
+    FunctionDecl External Nonpayable F F "reject" [] [] NoneT []]``
+  val am = ``initial_machine_state with
+    <|accounts := ^accounts; sources := [(0x200w, [(NONE, ^tops)])]|>``
+  val tx = ``p23_call_tx with
+    <|sender := 0x201w; target := 0x200w; value := 1; is_delegate := T;
+      function_name := "amount"; calldata := []; code := ^payload|>``
+  val rb = ``p23_dep_rollback with accounts := ^accounts``
+  val out = ``Memory <|offset := 0; size := 0|>``
+  val parent_base = ``p23_frame ^proxy [] ^out``
+  val child_base = ``p23_frame ^payload [] ^out``
+  val parent = ``^parent_base with msgParams := (^parent_base).msgParams with
+    <|caller := 0x201w; callee := 0x200w; value := 1; gasLimit := 2000000|>``
+  val child = ``^child_base with msgParams := (^child_base).msgParams with
+    <|caller := 0x201w; callee := 0x200w; value := 1|>``
+  val caller = ``<|contexts := [(^parent, ^rb)]; txParams := p23_tx_params;
+    rollback := ^rb; originalAccounts := ^accounts; msdomain := Collect empty_domain|>``
+  val entry = ``^caller with contexts := [(^child, ^rb); (^parent, ^rb)]``
+in
+Theorem payable_delegatecall_nonvacuity:
+  vfmExecution$proceed_call DelegateCall 0x200w 0x202w 0 0 0
+    ^payload 1000000 ^out ^caller = (INL (), ^entry) /\
+  world_rel ^am ^tx ^entry /\ frame_entered_at ^am ^entry /\
+  LENGTH (^entry).contexts = 2 /\
+  (^tx).is_delegate /\ (^tx).sender <> (^tx).target /\
+  0x202w <> (^tx).sender /\ 0x202w <> (^tx).target /\
+  (^tx).value = 1 /\
+  (FST (HD (^entry).contexts)).msgParams.value = (^tx).value /\
+  (lookup_account 0x202w (^am).accounts).code = (^tx).code /\
+  (^entry).rollback.accounts = (^am).accounts /\
+  (lookup_account (^tx).sender (^am).accounts).balance = 0 /\
+  (lookup_account (^tx).target (^am).accounts).balance = 0 /\
+  call_external (SOME []) [] ^am ^tx = (INL (IntV 1), ^am, []) /\
+  call_external (SOME []) [] ^am (^tx with function_name := "reject") =
+    (INR (Error (RuntimeError "not Payable")), ^am, [])
+Proof
+  conj_tac
+  >- (simp[vfmExecutionTheory.proceed_call_def, vfmExecutionTheory.get_rollback_def,
+           vfmExecutionTheory.read_memory_def, vfmExecutionTheory.get_caller_def,
+           vfmExecutionTheory.get_value_def, vfmExecutionTheory.get_static_def,
+           vfmExecutionTheory.push_context_def, vfmExecutionTheory.get_current_context_def,
+           vfmExecutionTheory.bind_def, vfmExecutionTheory.ignore_bind_def,
+           vfmExecutionTheory.return_def, vfmContextTheory.initial_context_def,
+           vfmContextTheory.initial_msg_params_def, p23_frame_def,
+           vfmContextTheory.precompile_addresses_def, finite_setTheory.fIN_fset_ABS] >>
+      EVAL_TAC) >>
+  simp[world_rel_def, frame_entered_at_def, value_transfer_ok_def,
+       accounts_after_transfer_def, p23_frame_def, p23_dep_rollback_def,
+       initial_machine_state_def,
+       p23_call_tx_def, vyperContextTheory.empty_call_txn_def,
+       vfmStateTheory.empty_account_state_def, vfmStateTheory.lookup_account_def,
+       vfmStateTheory.update_account_def, vfmStateTheory.empty_accounts_def,
+       combinTheory.APPLY_UPDATE_THM] >>
+  EVAL_TAC >>
+  simp[integerTheory.INT_LE, vfmExecutionTheory.process_deletions_def]
+QED
+end

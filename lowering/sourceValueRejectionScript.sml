@@ -7,6 +7,9 @@ Theorem send_call_value_reject_iff:
   ((?e s'. send_call_value mut cx s = (INR e,s')) <=>
    cx.txn.value <> 0 /\ mut <> Payable)
 Proof
+  Cases_on `cx.txn.is_delegate`
+  >- (Cases_on `cx.txn.value = 0` >> Cases_on `mut = Payable` >>
+      simp[value_transfer_ok_def, send_call_value_delegate, check_def, assert_def]) >>
   Cases_on `cx.txn.value = 0` >>
   Cases_on `mut = Payable` >>
   Cases_on `cx.txn.sender = cx.txn.target` >>

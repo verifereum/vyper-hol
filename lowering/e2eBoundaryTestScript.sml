@@ -15,7 +15,7 @@ val _ = Parse.hide "body";
 
 (* ===== Entry transfer is the actual source operation ===== *)
 Theorem entry_transfer_source_effect:
-  value_transfer_ok tx st.accounts ==>
+  ~tx.is_delegate /\ value_transfer_ok tx st.accounts ==>
   vyperInterpreter$transfer_value tx.sender tx.target tx.value st =
     (INL (), st with accounts := accounts_after_transfer tx st.accounts)
 Proof
@@ -29,14 +29,14 @@ Proof
 QED
 
 Theorem entry_transfer_degenerate:
-  (tx.value = 0 \/ tx.sender = tx.target) ==>
+  (tx.value = 0 \/ tx.sender = tx.target \/ tx.is_delegate) ==>
   value_transfer_ok tx accounts /\ accounts_after_transfer tx accounts = accounts
 Proof
   simp[value_transfer_ok_def, accounts_after_transfer_def] >> metis_tac[]
 QED
 
 Theorem entry_transfer_balance_bounds:
-  tx.value <> 0 /\ tx.sender <> tx.target ==>
+  tx.value <> 0 /\ tx.sender <> tx.target /\ ~tx.is_delegate ==>
   (value_transfer_ok tx accounts <=>
     tx.value <= (lookup_account tx.sender accounts).balance /\
     (lookup_account tx.target accounts).balance + tx.value < 2 ** 256)

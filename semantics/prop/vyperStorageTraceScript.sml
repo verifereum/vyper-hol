@@ -356,7 +356,9 @@ Proof
   simp[send_call_value_def] >> IF_CASES_TAC >>
   simp[storage_trace_frame_return] >>
   irule storage_trace_frame_ignore_bind >>
-  simp[storage_trace_frame_checks, storage_trace_frame_transfer_value]
+  simp[storage_trace_frame_checks] >>
+  irule storage_trace_frame_cond >>
+  simp[storage_trace_frame_return, storage_trace_frame_transfer_value]
 QED
 
 Theorem storage_trace_frame_acquire_lock:
