@@ -588,7 +588,8 @@ Proof
        simp[GSYM EVERY_MEM] >> metis_tac[]) >>
     drule_all focus_cut_ghost_runtime_next >>
     disch_then (map_every assume_tac o CONJUNCTS) >>
-    simp[ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
+    simp[NoAsms, ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
+    asm_rewrite_tac[] >>
     conj_tac
     >- (qpat_assum `EL q done = i` (fn th => rule_assum_tac (REWRITE_RULE [th])) >>
         simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>
