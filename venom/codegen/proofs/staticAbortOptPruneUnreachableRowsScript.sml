@@ -151,7 +151,9 @@ Theorem prune_one_covered_rows_mode:
      (!v. v IN V ==> ?u. Shape q cc req (r o pc) height need tagQ boolean v u))
 Proof
   ntac 7 gen_tac >>
-  ntac 7 (disch_then (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def] o rows_unwind)) >>
+  ntac 5 (disch_then (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def] o rows_unwind)) >>
+  (* Keep Check's row-local binders until the worker interface is aligned. *)
+  ntac 2 (disch_then (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def])) >>
   rpt gen_tac >>
   ntac 7 (disch_then (assume_tac o ONCE_REWRITE_RULE [GSYM markerTheory.Abbrev_def])) >>
   strip_tac >>
@@ -167,14 +169,13 @@ Proof
     (rpt gen_tac >> strip_tac >>
      `a IN V` by (qpat_assum `!a b. edge a b ==> _` (drule_then strip_assume_tac) >> simp[]) >>
      qpat_assum `!a. a IN V ==> pc a < LENGTH p /\ _` (drule_then strip_assume_tac) >>
-     spose_not_then mp_tac >> simp[asm_terminal_op_def] >> strip_tac >>
+     spose_not_then (strip_assume_tac o SIMP_RULE (srw_ss()) [asm_terminal_op_def]) >>
      qpat_assum `Abbrev (Check = _)` (fn def =>
        qpat_x_assum `Check p cc pc height tag edge a`
-         (mp_tac o BETA_RULE o REWRITE_RULE [markerTheory.Abbrev_def |> (fn th => REWRITE_RULE [th] def)])) >>
-     simp_tac (srw_ss()) [LET_THM, dup_table_def, swap_table_def, static_abort_straight_def,
-       SimpLHS] >>
-     rpt strip_tac >> gvs[] >>
-     qpat_x_assum `!y. ~edge a y` (qspec_then `b` mp_tac) >> simp[]) >>
+         (mp_tac o rows_unwind o BETA_RULE o REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] def])) >>
+     asm_rewrite_tac [] >>
+     simp[dup_table_def, swap_table_def, static_abort_straight_def] >>
+     rpt disj2_tac >> qexists `b` >> first_assum ACCEPT_TAC) >>
   `!a b. edge a b <=> fall a b \/ ?l. taken a l b` by
     (rpt gen_tac >> eq_tac >- (
        strip_tac >>
@@ -252,15 +253,17 @@ Resume prune_one_covered_rows_mode[pack]:
        (rows_unwind prune_one_relocated_legal)) >>
   `!v. v IN V ==> (r o pc) v < LENGTH q /\ Check q cc (r o pc) height tagQ edge v` by
     (qpat_x_assum `Abbrev (Check = _)`
-       (assume_tac o CONV_RULE (RAND_CONV (RAND_CONV
+       (assume_tac o BETA_RULE o CONV_RULE (RAND_CONV (RAND_CONV
          (QCHANGED_CONV (ONCE_DEPTH_CONV
            (HO_REWR_CONV (GSYM check_case_presentation))))))) >>
-     qspecl_then [`pre`,`t`,`x`,`tail`,`V`,`cc`,`pc`,`height`,`tag`,`edge`]
-       mp_tac (rows_unwind prune_one_relocated_check) >>
-     unabbrev_all_tac >> rule_assum_tac (CONV_RULE rows_normalize) >>
-     CONV_TAC rows_normalize >>
-     (impl_tac >- (rpt conj_tac >>
-       (first_assum ACCEPT_TAC ORELSE FAIL_TAC "unmatched aligned Check premise"))) >>
+     (* Pass the definitions as equations instead of unwinding and thereby
+        duplicating the compiled literal opcode patterns in the row predicates. *)
+     qspecl_then [`pre`,`t`,`x`,`tail`,`V`,`cc`,`pc`,`height`,`tag`,`edge`,
+                  `p`,`q`,`d`,`r`,`tagQ`,`Hit`,`Target`,`fall`,`taken`,`Check`]
+       mp_tac prune_one_relocated_check >>
+     ntac 10 (impl_tac >- first_assum
+       (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def])) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC) >>
   `!v. v IN V ==>
     (need v ==> cc.cc_static) /\

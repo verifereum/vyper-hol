@@ -17,6 +17,7 @@ Proof
   `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >> irule ld_owned_operand_clean >>
      goal_assum (drule_at Any) >> metis_tac[]) >>
+  `s.vs_labels = t.vs_labels` by fs[ld_owned_vars_def] >>
   qpat_x_assum `step_inst fuelT CT i t = OK t'` mp_tac >>
   qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
   simp[MEM] >> strip_tac >>

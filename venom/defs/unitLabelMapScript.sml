@@ -72,6 +72,17 @@ Definition map_unit_data_section_def:
     section with ds_items := MAP (map_unit_data_item label_map) section.ds_items
 End
 
+Definition apply_unit_data_relabel_def:
+  apply_unit_data_relabel unit (old_label,new_label) =
+    unit with cu_data_segment :=
+      MAP (map_unit_data_section [(old_label,new_label)]) unit.cu_data_segment
+End
+
+Definition apply_unit_data_relabels_def:
+  apply_unit_data_relabels relabels unit =
+    FOLDL apply_unit_data_relabel unit relabels
+End
+
 Definition resolved_label_endpoints_valid_def:
   resolved_label_endpoints_valid unit resolved <=>
     EVERY (\entry. MEM (SND entry) (unit_label_namespace unit)) resolved

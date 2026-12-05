@@ -1,9 +1,10 @@
 (* Route a nested storage-root iterator by its actual evaluated result. *)
 Theory s1PrefixForStorageSubplace
 Ancestors
+  bodyFullForNonslotIteratorSource
   bodySingletonStmtGuards[qualified] stmtExprAllocationPreProps[qualified]
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld bodyFullForFacts
-  bodyFullForArray bodyFullForArrayRound bodyFullForExprCut bodyFullForArrayBranch
+  bodyFullForArray bodyFullForArrayRound bodyFullForExprCut
   forNestedArrayCapture[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar]
   vyperTypeSystem vyperState vyperInterpreter vyperStorageFootprint vyperAST
@@ -203,27 +204,21 @@ Proof
       simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
            supportedStmtTraverseTheory.supported_iterator_exists_def] >>
       disch_then irule >> strip_tac >>
-      drule_then assume_tac body_inv_module >>
-      drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_module_locations >>
-      irule nonslot_iterator_expr_pre >>
-      simp[] >>
-      rpt conj_tac
-      >- (qexistsl [`ctx`,`[]`] >> simp[])
-      >- (qexistsl [`id`,`loop_body`,`n`,`tops`] >> simp[])) >>
+      mp_tac (Q.INST [`c` |-> `cenv`, `mods` |-> `[(NONE,tops)]`,
+                       `exps` |-> `[]`, `support_tops` |-> `tops`,
+                       `loop_body` |-> `loop_body`] nonslot_iterator_expr_pre_with_support) >>
+      simp[]) >>
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
     `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
   `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
     fs[storage_trace_domain_def] >>
-  `em with gas_obs := [] = em` by
+  `em.gas_obs = []` by
     (qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
-       (drule_then (mp_tac o REWRITE_RULE [for_array_expr_endpoint_def])) >>
-     simp[evaluation_state_component_equality]) >>
+       (drule_then (ACCEPT_TAC o cj 2 o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   `eval_expr cx e (es with gas_obs := obs) = (INL rv,em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-       qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-       simp[NoAsms,Abbr `obs`,eq])) >>
+    (drule_all_then mp_tac (cj 1 for_array_replay_empty) >> simp[Abbr `obs`]) >>
   `expr_body_pre cenv cx env e (es with gas_obs := obs)` by simp[] >>
   drule_at_then (Pat `eval_expr _ _ _ = _`) drule_all
     forNestedArrayCaptureTheory.nested_array_capture_cases >>

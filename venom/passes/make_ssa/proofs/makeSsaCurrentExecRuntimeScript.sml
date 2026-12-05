@@ -169,7 +169,7 @@ Proof
   strip_tac >> drule_all inst_pair_ops >>
   simp[ops_pair_def] >> strip_tac >>
   `inst'.inst_opcode = BUMP` by fs[inst_pair_def] >>
-  fs[Once step_inst_base_def, AllCaseEqs()] >>
+  stepInstBaseLib.with_opcode_clause fs >> gvs[AllCaseEqs()] >>
   Cases_on `inst.inst_operands` >> gvs[] >>
   `LENGTH inst.inst_outputs = 2` by fs[current_last_output_slots_def] >>
   Cases_on `inst.inst_outputs` >> gvs[] >>
@@ -181,7 +181,7 @@ Proof
     SOME (update_var out2' (word_add bv szv) (update_var out1' bv st'))` by
     simp[bind_outputs_def] >>
   drule_all current_runtime_bind_last_slots >>
-  simp[bind_outputs_def, Once step_inst_base_def] >> metis_tac[]
+  simp[bind_outputs_def] >> metis_tac[]
 QED
 
 
@@ -659,8 +659,16 @@ Proof
   qpat_x_assum `inst'.inst_opcode = inst.inst_opcode` mp_tac >> simp[] >>
   strip_tac >> stepInstBaseLib.with_opcode_clause fs >>
   gvs[AllCaseEqs(), op_rename_label] >>
-  metis_tac[current_exec_empty_last_slots, current_exec_jump_state_rel,
-            current_exec_extract_labels_pair, ops_pair_rename, ops_pair_def]
+  `state_rel sg1 st st'` by metis_tac[current_exec_empty_last_slots] >>
+  simp[current_exec_jump_state_rel] >>
+  qpat_x_assum `SOME _ = eval_operand _ st` (assume_tac o SYM) >>
+  simp[current_exec_jump_state_rel] >>
+  `st.vs_labels = st'.vs_labels` by
+    metis_tac[state_rel_def, execution_frame_fields] >>
+  `ops_pair sg st st' xs label_ops` by simp[ops_pair_def] >>
+  drule ops_pair_rename >>
+  disch_then (assume_tac o SYM o MATCH_MP current_exec_extract_labels_pair) >>
+  simp[current_exec_jump_state_rel]
 QED
 
 Theorem current_exec_assertions_pair:

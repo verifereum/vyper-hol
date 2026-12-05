@@ -519,7 +519,7 @@ Proof
   irule step_inst_jnz_equiv >> simp[]
 QED
 
-(* DJMP: dynamic jump uses selector to index into label list *)
+(* DJMP: resolve the selector as a code address and check the listed targets. *)
 Triviality step_inst_djmp_equiv:
   !vars inst s1 s2.
     state_equiv vars s1 s2 /\
@@ -527,18 +527,19 @@ Triviality step_inst_djmp_equiv:
     inst.inst_opcode = DJMP ==>
     result_equiv vars (step_inst_base inst s1) (step_inst_base inst s2)
 Proof
-  rpt gen_tac >> strip_tac >>
-  step_inst_base_opcode_tac >> simp[] >>
+  rpt gen_tac >> strip_tac >> step_inst_base_opcode_tac >>
   Cases_on `inst.inst_operands` >> simp[result_equiv_def] >>
   rename1 `(selector_op : operand) :: label_ops` >>
+  `MEM selector_op inst.inst_operands` by simp[] >>
   `eval_operand selector_op s1 = eval_operand selector_op s2` by
-    (Cases_on `selector_op` >>
-     fs[eval_operand_def, state_equiv_def, execution_equiv_def, lookup_var_def]) >>
+    metis_tac[eval_operand_mem_equiv] >>
+  `s1.vs_labels = s2.vs_labels` by fs[state_equiv_def, execution_equiv_def] >>
   asm_rewrite_tac[] >>
   Cases_on `eval_operand selector_op s2` >> simp[result_equiv_def] >>
+  rename1 `eval_operand selector_op s2 = SOME addr` >>
   Cases_on `extract_labels label_ops` >> simp[result_equiv_def] >>
-  IF_CASES_TAC >> simp[result_equiv_def] >>
-  irule jump_to_preserves >> simp[]
+  Cases_on `resolve_label_addr s2.vs_labels addr` >> simp[result_equiv_def] >>
+  IF_CASES_TAC >> simp[result_equiv_def, jump_to_preserves]
 QED
 
 (* SSA: PHI, ASSIGN, NOP *)
@@ -978,14 +979,6 @@ QED
    Key: execution_equiv gives equal accounts, memory, call_ctx, tx_params,
    so make_venom_call_state/make_venom_create_state produce identical EVM states,
    and extract_venom_result produces state_equiv states. *)
-
-Triviality exec_result_case_tail_error[simp]:
-  !xs ok msg.
-    xs <> [] ==>
-    ((case xs of [] => ok | _ :: _ => Error msg) = Error msg)
-Proof
-  Cases >> simp[]
-QED
 
 (* exec_ext_call preserves equiv when states and operands match *)
 Triviality exec_ext_call_equiv:
@@ -1825,22 +1818,6 @@ Proof
       eval_phis_state_equiv >> simp[state_equiv_sym] >> strip_tac >> gvs[]
   )
   >- simp[result_equiv_def]
-QED
-Triviality run_block_current_bb_in_succs:
-  !fuel ctx bb s v.
-    run_block fuel ctx bb s = OK v /\
-    bb_well_formed bb /\ EVERY inst_wf bb.bb_instructions /\
-    bb.bb_instructions <> [] /\
-    (!i. i < LENGTH bb.bb_instructions - 1 ==>
-         ~is_terminator (EL i bb.bb_instructions).inst_opcode) ==>
-    MEM v.vs_current_bb (bb_succs bb)
-Proof
-  rw[run_block_def] >>
-  qspecl_then [`s`,`bb.bb_instructions`] mp_tac eval_phis_ok_or_error_defs >>
-  strip_tac >>
-  Cases_on `eval_phis s bb.bb_instructions` >> gvs[exec_result_distinct] >>
-  irule exec_block_current_bb_in_succs >> simp[phi_prefix_length_le] >>
-  qexistsl_tac [`ctx`, `fuel`, `s' with vs_inst_idx := phi_prefix_length bb.bb_instructions`] >> simp[phi_prefix_length_le]
 QED
 
 (* ==========================================================================

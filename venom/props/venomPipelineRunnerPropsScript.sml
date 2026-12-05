@@ -71,7 +71,7 @@ Proof
   gvs[AllCaseEqs()] >>
   drule replace_unique_function_name_order >> strip_tac >>
   drule apply_unit_label_map_function_names >> strip_tac >>
-  gvs[venomInstTheory.ctx_fn_names_def]
+  gvs[venomInstTheory.ctx_fn_names_def, apply_unit_data_relabels_context]
 QED
 
 Theorem run_named_fn_schedules_cons_success:
@@ -246,14 +246,14 @@ End
 
 Theorem run_configured_fn_pass_fold_first_step[local]:
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-    (pass::passes) unit s fn labels = SOME result ==>
+    (pass::passes) unit s fn labels data_relabels = SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
     execute_configured_fn_pass rpolicy pass observed s fn = SOME out /\
     fn_pass_effects_hold (fn_pass_tag pass) fn out /\
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
       passes unit out.fpo_supply out.fpo_function
-      (labels ++ out.fpo_label_map) = SOME result
+      (labels ++ out.fpo_label_map) (data_relabels ++ out.fpo_data_relabels) = SOME result
 Proof
   simp[venomFnScheduleRunnerTheory.run_configured_fn_pass_fold_def,
        AllCaseEqs()] >> metis_tac[]
@@ -355,13 +355,13 @@ QED
 
 Theorem run_o1_fn_pass_fold_structural[local]:
   run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-    o1_fn_passes unit s fn labels = SOME result ==>
+    o1_fn_passes unit s fn labels data_relabels = SOME result ==>
   o1_fn_structural_output (FST result)
 Proof
   strip_tac >>
   qpat_x_assum
     `run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-       o1_fn_passes unit s fn labels = SOME result`
+       o1_fn_passes unit s fn labels data_relabels = SOME result`
     (fn th => mp_tac (REWRITE_RULE [o1_fn_passes_def] th)) >>
   strip_tac >>
   dxrule run_configured_fn_pass_fold_first_step >> strip_tac >>
@@ -495,6 +495,7 @@ Proof
    o1_fn_structural_output fn` by simp[] >>
   drule apply_unit_label_map_o1_lookup >>
   disch_then drule >> (impl_tac >- simp[]) >> strip_tac >>
+  simp[apply_unit_data_relabels_context] >>
   goal_assum $ drule_at Any >> first_assum ACCEPT_TAC
 QED
 
@@ -541,19 +542,14 @@ Proof
   `lookup_unique_function name fns = SOME fn'` by
     (drule replace_unique_function_exactly_one >>
      simp[venomFnScheduleRunnerTheory.lookup_unique_function_def]) >>
-  `apply_unit_label_map label_map
-      (unit with cu_context := unit.cu_context with ctx_functions := fns) =
-        SOME unit' /\
-   lookup_unique_function name fns = SOME fn' /\
-   o1_fn_structural_output fn'` by simp[] >>
   `lookup_unique_function name
       (unit with cu_context := unit.cu_context with ctx_functions := fns).
         cu_context.ctx_functions = SOME fn' /\
    o1_fn_structural_output fn'` by simp[] >>
   drule apply_unit_label_map_o1_lookup >>
   disch_then drule >> (impl_tac >- simp[]) >> strip_tac >>
-  goal_assum $ drule_at Any >>
-  gvs[o1_fn_structural_output_def]
+  simp[apply_unit_data_relabels_context] >>
+  fs[o1_fn_structural_output_def]
 QED
 
 Theorem run_configured_fn_passes_o1_lookup[local]:

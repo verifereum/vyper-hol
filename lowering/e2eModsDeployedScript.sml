@@ -4,13 +4,14 @@ Ancestors
   e2eDeployed e2eModsLifecycle e2eModsDefs e2eDeployModsDefs
   e2eModsTopsDraft[qualified,ignore_grammar]
   e2eDefs e2eGasSufficient e2eCorrectness e2eComposition linkedCallStorage compileUnit
+  e2eProducers
   asmOptimizer vyperInterpreter vyperContext vyperStorageFootprint
   vyperTypeContractSoundness vyperTypeInitialState vyperTypeInvariants
   vyperTypeContractModes[qualified] vyperCallFiniteStorage
   vyperCallFiniteStorageSupport vyperStorageBackend vfmState vfmRunCall vfmExecutionProp
   vfmConstants frameOutcome frameGas frameRunRaises stackBoundDefs
   stackBoundSoundness callTrace guardSourceAlignment
-  e2eTransactionWorld linkedCompilePhases codegenAsmProgOk asmOptNonemptyFinalizer
+  e2eTransactionWorld linkedCompilePhases
   linkedCallPremises e2eLifecycle loweringStateRelDefs linkedDeployHorizon linkedCallWorldFrame linkedCallWorldStorage
 Libs
   e2eSingletonLib
@@ -18,9 +19,10 @@ Libs
 (* Deployment couples installed code with typing, deployment and storage
    facts for every well-typed transaction to the address. *)
 Definition deployed_mods_def:
-  deployed_mods H mods exps runtime_bc am a <=>
+  deployed_mods H mods exps runtime_bc am p a <=>
+    (p <> a ==> (lookup_account a am.accounts).code <> []) /\
     installed_code_rel_mods mods runtime_bc (account_immutables am a)
-      (lookup_account a am.accounts).code /\
+      (lookup_account p am.accounts).code /\
     !tx. tx.target = a /\ call_tx_well_typed tx ==>
          source_typing_ok_mods mods exps am tx /\
          source_deployment_rel_mods mods exps am tx /\
@@ -39,7 +41,7 @@ Theorem call_ready_deployed_mods:
   (call_ready_mods mods exps runtime_bc am a /\
    (!tx. tx.target = a /\ call_tx_well_typed tx ==> storage_ok H am tx)) <=>
     am.logs = [] /\ am.pending_deletions = [] /\
-    deployed_mods H mods exps runtime_bc am a
+    deployed_mods H mods exps runtime_bc am a a
 Proof
   simp[call_ready_mods_def, deployed_mods_def] >> metis_tac[]
 QED
@@ -47,34 +49,34 @@ QED
 Theorem call_premises_deployed_mods:
   source_typing_ok_mods mods exps am tx /\
   call_state_rel_mods mods exps runtime_bc am tx es /\
-  storage_ok H am tx <=>
-    deployed_mods H mods exps runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
+  storage_ok H am tx /\ (lookup_account p am.accounts).code = tx.code <=>
+    deployed_mods H mods exps runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es
 Proof
-  `call_state_rel_mods mods exps runtime_bc am tx es <=>
-     call_entry_rel am tx es /\
+  `call_state_rel_mods mods exps runtime_bc am tx es /\
+   (lookup_account p am.accounts).code = tx.code <=>
+     call_entry_rel p am tx es /\
      installed_code_rel_mods mods runtime_bc (account_immutables am tx.target)
-       (lookup_account tx.target am.accounts).code /\
+       (lookup_account p am.accounts).code /\
      source_deployment_rel_mods mods exps am tx` by
-    (simp[call_state_rel_mods_def, call_entry_rel_def] >>
-     eq_tac >> strip_tac >>
-     rename1 `es.contexts = (ctxt, rb) :: rest` >>
-     `ctxt.msgParams.code = (lookup_account tx.target am.accounts).code` by
-       gvs[world_rel_def, accounts_after_transfer_code]
-     >- (conj_tac >- (qexistsl [`ctxt`, `rb`, `rest`] >> simp[]) >>
-         gvs[]) >>
-     qexistsl [`ctxt`, `rb`, `rest`] >> gvs[]) >>
-  simp[deployed_mods_def] >>
+    (PURE_REWRITE_TAC [call_state_rel_mods_def] >>
+     MATCH_ACCEPT_TAC call_entry_rel_frame_iff) >>
   eq_tac >> strip_tac
-  >- (`call_tx_well_typed tx` by fs[source_typing_ok_mods_def] >>
-      simp[] >> rpt strip_tac
+  >- (first_assum (drule_all_then strip_assume_tac o iffLR) >>
+      `call_tx_well_typed tx` by fs[source_typing_ok_mods_def] >>
+      simp[deployed_mods_def] >> conj_tac
+      >- (drule call_entry_rel_target_code_nonempty >> simp[]) >>
+      qx_gen_tac `tx'` >> strip_tac >> rpt conj_tac
       >- (qpat_x_assum `source_typing_ok_mods _ _ _ tx` mp_tac >>
           simp[source_typing_ok_mods_def])
       >- (qpat_x_assum `source_deployment_rel_mods _ _ _ tx` mp_tac >>
           pure_rewrite_tac[source_deployment_rel_mods_def, layouts_agree_mods_def] >>
           qpat_assum `tx'.target = tx.target` (fn th => rewrite_tac[th])) >>
-      metis_tac[storage_ok_target]) >>
-  qpat_assum `!tx'. _ ==> _` (qspec_then `tx` mp_tac) >> simp[]
+      irule storage_ok_target >> goal_assum (drule_at Any) >> simp[]) >>
+  fs[deployed_mods_def] >>
+  qpat_assum `!t. t.target = _ /\ _ ==> _` (qspec_then `tx` mp_tac) >>
+  simp[] >> strip_tac >>
+  first_assum (drule_all_then strip_assume_tac o iffRL) >> simp[]
 QED
 
 Theorem compile_vyper_mods_runtime_nonempty:
@@ -88,29 +90,23 @@ Proof
      REWRITE_RULE [compile_vyper_mods_def]) >>
   qpat_assum `finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc`
     (strip_assume_tac o MATCH_MP finalize_codegen_success_plan) >>
-  Cases_on `fin = K SOME`
-  >- (drule codegen_assembly_nonempty >> gvs[]) >>
-  `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-  qpat_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-  qpat_x_assum `runtime_bc = assemble prog'` SUBST1_TAC >>
-  irule codegen_assembly_finalizer_nonempty >>
-  qexistsl [`prog`, `rpolicy`, `runtime_out.po_unit`] >> simp[]
+  drule_all finalized_assembly_nonempty >> simp[]
 QED
 
 Theorem call_preserves_deployed_mods:
-  deployed_mods H mods exps runtime_bc am tx.target /\ call_tx_well_typed tx /\
-  runtime_bc <> [] /\ call_entry_rel am tx es /\ LENGTH es.contexts = 1 /\
+  deployed_mods H mods exps runtime_bc am tx.target tx.target /\ call_tx_well_typed tx /\
+  runtime_bc <> [] /\ call_entry_rel tx.target am tx es /\ LENGTH es.contexts = 1 /\
   run_call es = SOME (r, es') /\ ~MEM tx.target es'.rollback.toDelete /\
   call_external orc gobs am tx = (res, am', rqs) /\
   (!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
          storage_ok H (next_source_machine am' es') tx') ==>
-  deployed_mods H mods exps runtime_bc (next_source_machine am' es') tx.target
+  deployed_mods H mods exps runtime_bc (next_source_machine am' es') tx.target tx.target
 Proof
   strip_tac >>
   `source_typing_ok_mods mods exps am tx /\
    call_state_rel_mods mods exps runtime_bc am tx es /\
    storage_ok H am tx` by
-    simp[call_premises_deployed_mods] >>
+    (drule_all (iffRL call_premises_deployed_mods) >> simp[]) >>
   `balance_bounded (2 ** 256 - 1) es` by fs[call_entry_rel_def, evm_state_ok_def] >>
   `!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
          source_typing_ok_mods mods exps am tx' /\
@@ -222,11 +218,11 @@ QED
 
 (* TOP-LEVEL: linked call correctness and preservation of a surviving deployment. *)
 Theorem vyper_call_correct_deployed_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+  !fin policy mods exps deploy_bc runtime_bc am tx es H p.
     fin IN accepted_finalizers /\
     compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    deployed_mods H mods exps runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es /\
+    deployed_mods H mods exps runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es /\
     LENGTH (call_trace es) < 2 ** 64 /\
     call_within_mods H mods exps am tx es
     ==>
@@ -234,14 +230,15 @@ Theorem vyper_call_correct_deployed_mods:
       run_call es = SOME (r, es') /\
       (frame_starved es r es' \/
        calldata_result_rel_mods H mods exps am tx es r es') /\
-      (~MEM tx.target es'.rollback.toDelete /\ frame_entered_at am es ==>
-       deployed_mods H mods exps runtime_bc (world_after_call am r es') tx.target)
+      (~MEM tx.target es'.rollback.toDelete /\ ~MEM p es'.rollback.toDelete /\
+       frame_entered_at am es ==>
+       deployed_mods H mods exps runtime_bc (world_after_call am r es') p tx.target)
 Proof
   rpt gen_tac >> strip_tac >>
   `runtime_bc <> []` by (drule_all compile_vyper_mods_runtime_nonempty >> simp[]) >>
   `source_typing_ok_mods mods exps am tx /\
    call_state_rel_mods mods exps runtime_bc am tx es /\ storage_ok H am tx` by
-    simp[call_premises_deployed_mods] >>
+    (drule_all (iffRL call_premises_deployed_mods) >> simp[]) >>
   drule_all e2eModsTopsDraftTheory.vyper_call_correct_mods >>
   disch_then (qx_choosel_then [`r`, `es'`]
     (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
@@ -253,33 +250,45 @@ Proof
     (qpat_x_assum `frame_resource_starved _ _ _ \/ _` strip_assume_tac
      >- (fs[frame_resource_starved_def] >> drule_all failed_call_world_storage_ok >> simp[]) >>
      drule_all linked_calldata_world_storage_ok >> simp[]) >>
-  qpat_x_assum `deployed_mods H mods exps runtime_bc am tx.target`
+  qpat_x_assum `deployed_mods H mods exps runtime_bc am p tx.target`
     (strip_assume_tac o REWRITE_RULE [deployed_mods_def]) >>
   `machine_well_typed am` by fs[source_typing_ok_mods_def] >>
-  `(lookup_account tx.target am.accounts).code <> []` by fs[installed_code_rel_mods_def] >>
+  `(lookup_account tx.target am.accounts).code <> []` by
+    (drule call_entry_rel_target_code_nonempty >> simp[]) >>
+  `(lookup_account p am.accounts).code <> []` by fs[installed_code_rel_mods_def] >>
   `(2 <= LENGTH es.contexts ==> (SND (HD es.contexts)).accounts = am.accounts)` by
     metis_tac[] >>
-  drule_all call_world_typed_code >> strip_tac >>
+  `machine_well_typed (world_after_call am r es') /\
+   (lookup_account p (world_after_call am r es').accounts).code =
+   (lookup_account p am.accounts).code` by
+    (irule call_world_typed_code >> qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >> simp[]) >>
+  `(lookup_account tx.target (world_after_call am r es').accounts).code =
+   (lookup_account tx.target am.accounts).code` by
+    (irule lookup_account_world_after_call_code >> simp[] >>
+     irule call_entry_preserves_installed_code >>
+     qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >>
+     goal_assum (drule_at Any) >> simp[]) >>
   simp[deployed_mods_def] >> conj_tac
   >- fs[call_world_static_fields, account_immutables_def] >>
   qx_gen_tac `tx'` >> strip_tac >>
-  qpat_x_assum `!tx'. _ /\ call_tx_well_typed tx' ==> _` drule_all >> strip_tac >>
+  qpat_x_assum `!t. t.target = _ /\ call_tx_well_typed t ==> _`
+    (qspec_then `tx'` mp_tac) >> simp[] >> strip_tac >>
   rpt conj_tac
   >- fs[source_typing_ok_mods_def, call_world_static_fields, account_immutables_def]
   >- (qpat_x_assum `source_deployment_rel_mods _ _ am tx'` mp_tac >>
       pure_rewrite_tac[source_deployment_rel_mods_def, layouts_agree_mods_def,
                        call_world_static_fields] >>
       disch_then ACCEPT_TAC) >>
-  drule_all storage_ok_target >> simp[]
+  irule storage_ok_target >> goal_assum (drule_at Any) >> simp[]
 QED
 
 (* TOP-LEVEL: sufficient gas for a deployed linked call. *)
 Theorem vyper_call_gas_sufficient_deployed_mods:
-  !fin policy mods exps deploy_bc runtime_bc am tx es H.
+  !fin policy mods exps deploy_bc runtime_bc am tx es H p.
     fin IN accepted_finalizers /\
     compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-    deployed_mods H mods exps runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
+    deployed_mods H mods exps runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es
     ==>
     ?g. !g'.
       g <= g' ==>
@@ -298,7 +307,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `source_typing_ok_mods mods exps am tx /\
    call_state_rel_mods mods exps runtime_bc am tx es /\
-   storage_ok H am tx` by simp[call_premises_deployed_mods] >>
+   storage_ok H am tx` by (drule_all (iffRL call_premises_deployed_mods) >> simp[]) >>
   pop_assum strip_assume_tac >>
   drule_all e2eModsTopsDraftTheory.vyper_call_gas_sufficient_mods >>
   disch_then (qx_choose_then `g` assume_tac) >>
@@ -387,7 +396,7 @@ Theorem e2e_deploy_correctness_deployed_mods:
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     mods exps = INL (am', rqs) ==>
                   deployed_mods H mods exps runtime_bc (next_source_machine am' es')
-                    tx.target)))
+                    tx.target tx.target)))
 Proof
   rpt gen_tac >> strip_tac >>
   `deploy_state_rel_mods mods exps deploy_bc am tx es /\

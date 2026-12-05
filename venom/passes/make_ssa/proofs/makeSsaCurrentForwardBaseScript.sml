@@ -244,8 +244,14 @@ Proof
   qpat_x_assum `inst'.inst_opcode = inst.inst_opcode` mp_tac >> simp[] >>
   strip_tac >> stepInstBaseLib.with_opcode_clause gvs >>
   gvs[AllCaseEqs(), current_op_rename_label_src] >>
-  metis_tac[current_exec_empty_last_slots, current_exec_jump_state_rel,
-            current_exec_extract_labels_pair, ops_pair_rename, ops_pair_def]
+  `state_rel sg1 st st'` by metis_tac[current_exec_empty_last_slots] >>
+  simp[current_exec_jump_state_rel] >>
+  `st'.vs_labels = st.vs_labels` by
+    metis_tac[state_rel_def, execution_frame_fields] >>
+  `ops_pair sg st st' label_ops ys` by simp[ops_pair_def] >>
+  drule ops_pair_rename >>
+  disch_then (assume_tac o MATCH_MP current_exec_extract_labels_pair) >>
+  simp[current_exec_jump_state_rel]
 QED
 
 Theorem current_exec_assertions_pair_forward:

@@ -1,9 +1,8 @@
 (* Positive physical sizes of the typed locals in a tuple assignment. *)
 Theory bodyFullTupleLocalLayout
 Ancestors
-  exprBodyPreProps internalReturnMemoryMem[qualified] exprSimHypsDefs
-  vyperTypeSystem vyperTypeEnv vyperTypeInvariants[qualified]
-  valueEncodingProps list finite_map
+  bodyFullAssignLocalLayout[qualified] exprSimHypsDefs
+  vyperTypeSystem vyperTypeEnv list finite_map
 
 Theorem assign_tuple_locals_bytes_pos_mods:
   expr_sim_inv_mods mods cenv cx env es /\
@@ -19,11 +18,7 @@ Proof
     (qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
      simp[Once type_stmt_def, atarget_accepts_def, well_typed_atarget_def,
           AllCaseEqs()] >> metis_tac[]) >>
-  `env.type_defs = get_tenv cx` by
-    (drule expr_sim_inv_mods_env >>
-     simp[vyperTypeInvariantsTheory.env_consistent_def,
-          vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-  `EVERY (assignable_type (get_tenv cx)) tys` by fs[assignable_type_def] >>
+  `EVERY (assignable_type env.type_defs) tys` by fs[assignable_type_def] >>
   rw[EVERY_EL] >>
   `n < LENGTH tys /\
    well_typed_atarget env (BaseTarget (NameTarget (EL n ids))) (EL n tys)` by
@@ -31,12 +26,6 @@ Proof
      strip_tac >> first_x_assum (qspec_then `n` mp_tac) >> simp[EL_MAP]) >>
   `ty = EL n tys` by
     fs[well_typed_atarget_def, well_typed_target_def, type_place_target_NameTarget] >>
-  `assignable_type (get_tenv cx) ty` by metis_tac[EVERY_EL] >>
-  `?tv. evaluate_type (get_tenv cx) ty = SOME tv` by
-    metis_tac[assignable_type_well_formed, well_formed_type_def,
-              optionTheory.IS_SOME_EXISTS] >>
-  `type_memory_bytes cenv ty = type_memory_size tv` by
-    (drule internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >> simp[]) >>
-  simp[] >> irule (cj 1 type_memory_size_pos) >>
-  metis_tac[assignable_type_slot_size_pos]
+  `assignable_type env.type_defs ty` by metis_tac[EVERY_EL] >>
+  drule_all_then ACCEPT_TAC bodyFullAssignLocalLayoutTheory.expr_sim_inv_mods_memory_bytes_pos
 QED

@@ -72,9 +72,9 @@ Definition unit_with_current_fn_def:
 End
 
 Definition run_configured_fn_pass_fold_def:
-  run_configured_fn_pass_fold runner rpolicy [] unit s current_fn label_map =
-    SOME (current_fn,label_map,s) /\
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s current_fn label_map =
+  run_configured_fn_pass_fold runner rpolicy [] unit s current_fn label_map data_relabels =
+    SOME (current_fn,label_map,data_relabels,s) /\
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s current_fn label_map data_relabels =
     case unit_with_current_fn unit current_fn of
       NONE => NONE
     | SOME observed =>
@@ -90,6 +90,7 @@ Definition run_configured_fn_pass_fold_def:
             then run_configured_fn_pass_fold runner rpolicy passes unit
                    out.fpo_supply out.fpo_function
                    (label_map ++ out.fpo_label_map)
+                   (data_relabels ++ out.fpo_data_relabels)
             else NONE
 End
 
@@ -100,9 +101,9 @@ Definition run_configured_fn_passes_def:
       case lookup_unique_function name unit.cu_context.ctx_functions of
         NONE => NONE
       | SOME fn =>
-          case run_configured_fn_pass_fold runner rpolicy passes unit supply fn [] of
+          case run_configured_fn_pass_fold runner rpolicy passes unit supply fn [] [] of
             NONE => NONE
-          | SOME (fn',label_map,s') =>
+          | SOME (fn',label_map,data_relabels,s') =>
               case replace_unique_function name fn'
                      unit.cu_context.ctx_functions of
                 NONE => NONE
@@ -113,7 +114,8 @@ Definition run_configured_fn_passes_def:
                   in
                     case apply_unit_label_map label_map candidate of
                       NONE => NONE
-                    | SOME unit' =>
+                    | SOME unit1 =>
+                        let unit' = apply_unit_data_relabels data_relabels unit1 in
                         if unit_labels_wf unit' /\
                            list_subset (unit_invoke_targets unit')
                              (unit_invoke_targets unit) /\

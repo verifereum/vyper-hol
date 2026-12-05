@@ -9,7 +9,7 @@ Ancestors
   compileEnv context venomState list arithmetic vyperValue vyperValueOperation
   loweringPosts ptrDiscipline gasContext
 
-Theorem nonslot_reached_length_frame:
+Theorem nonslot_length_frame:
   expr_body_pre_mods mods c cx env e es /\
   compile_expr c (expr_type e) e sa = (vv,se) /\ ci_mono sa se /\
   local_ptrs_reserved c sa /\ ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\
@@ -31,7 +31,7 @@ Theorem nonslot_reached_length_frame:
                         (vv_operand vv)) se = (len_op,saL) /\
   fn_has_code se saL func ==>
   ?tL GL tnL.
-    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (u,G,tn) [] (OK tL,GL,tnL)) /\
     eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\
     op_taint tnL len_op = {} /\ op_prov GL len_op = NONE /\
@@ -64,19 +64,17 @@ Theorem nonslot_reached_length_frame:
     (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
       ptr_buf_ok c e op GL tL) /\
     (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
-      ptr_buf_ok c e p.ptr_operand GL tL)
+      ptr_buf_ok c e p.ptr_operand GL tL) /\
+    eval_operand (vv_operand vv) tL = eval_operand (vv_operand vv) u
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
   `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
-  `eval_expr cx e (es with gas_obs := obs) = (INL rv,em)` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
-       (qspec_then `H0` (drule_then (strip_assume_tac o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
-     `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
-     pop_assum (fn eq => qpat_assum `!tail. eval_expr cx e _ = _`
-       (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL,eq])))) >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
+    (qspec_then `H0` (drule_then (assume_tac o cj 2 o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
+  drule_all_then assume_tac (cj 1 for_array_replay_empty) >>
   `?tL GL tnL.
-     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
          (u,G,tn) [] (OK tL,GL,tnL)) /\
      eval_operand len_op tL = SOME (n2w (LENGTH vs)) /\
      op_taint tnL len_op = {} /\ op_prov GL len_op = NONE /\
@@ -102,19 +100,19 @@ Proof
   suspend "resources"
 QED
 
-Resume nonslot_reached_length_frame[execute]:
+Resume nonslot_length_frame[execute]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
     (qspec_then `H0` (drule_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   `expr_body_pre_mods mods c cx env e (es with gas_obs := obs)` by
     fs[expr_body_pre_mods_def,expr_sim_inv_mods_gas_obs] >>
   `vv_post H0 ctx func c cx e (es with gas_obs := obs) sa se s0 em rv vv u` by simp[vv_post_initial_gas] >>
   drule_at_then (Pat `eval_expr _ _ _ = (INL _,_)`) drule_all snapshot_length_mods >>
-  disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`]
+  disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS))) >>
   qexistsl [`tL`,`GL`,`tnL`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume nonslot_reached_length_frame[separation]:
+Resume nonslot_length_frame[separation]:
   qpat_assum `array_length_frame _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [array_length_frame_def]) >>
   `tL = u with <|vs_vars := tL.vs_vars; vs_inst_idx := tL.vs_inst_idx|>` by
@@ -132,7 +130,7 @@ Resume nonslot_reached_length_frame[separation]:
   drule_all_then (fn th => simp[th]) (Q.SPECL [`c`,`se`,`u`,`tL`] copy_buffer_local_region_frame)
 QED
 
-Resume nonslot_reached_length_frame[resources]:
+Resume nonslot_length_frame[resources]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
     stmt_state_rel H ctx func c cx em tL /\ storage_well_formed_on cx em (FST H) /\
     ghost_inv_at (DF H) lo d c cx em GL tnL tL /\
@@ -158,7 +156,8 @@ Resume nonslot_reached_length_frame[resources]:
     (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
       ptr_buf_ok c e op GL tL) /\
     (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
-      ptr_buf_ok c e p.ptr_operand GL tL)` by suspend "at_horizon" >>
+      ptr_buf_ok c e p.ptr_operand GL tL) /\
+    eval_operand (vv_operand vv) tL = eval_operand (vv_operand vv) u` by suspend "at_horizon" >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ em tL /\ _`
     (qspec_then `H0` (drule_then (map_every assume_tac o CONJUNCTS))) >>
   conj_tac >-
@@ -168,7 +167,7 @@ Resume nonslot_reached_length_frame[resources]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume nonslot_reached_length_frame[at_horizon]:
+Resume nonslot_length_frame[at_horizon]:
   gen_tac >> disch_tac >>
   `valid_horizon cx st0 H es.storage_trace` by
     (`valid_horizon cx st0 H (es with gas_obs := obs).storage_trace` suffices_by simp[] >>
@@ -185,4 +184,4 @@ Resume nonslot_reached_length_frame[at_horizon]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise nonslot_reached_length_frame
+Finalise nonslot_length_frame

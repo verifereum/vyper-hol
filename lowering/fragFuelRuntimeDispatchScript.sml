@@ -54,14 +54,16 @@ Proof
   drule_all emit_frag_inst >> strip_tac >>
   qexists_tac `1` >> simp[] >>
   Cases_on `eval_operand sel s` >- djmp_err_tac >>
-  rename1 `eval_operand sel s = SOME w` >>
+  rename1 `eval_operand sel s = SOME addr` >>
   Cases_on `extract_labels ops` >- djmp_err_tac >>
   rename1 `extract_labels ops = SOME ls` >>
-  reverse (Cases_on `w2n w < LENGTH ls`) >- djmp_err_tac >>
-  `EL (w2n w) ls IN E` by metis_tac[extract_labels_MEM, MEM_EL] >>
+  Cases_on `resolve_label_addr s.vs_labels addr` >- djmp_err_tac >>
+  rename1 `resolve_label_addr s.vs_labels addr = SOME lbl` >>
+  reverse (Cases_on `MEM lbl ls`) >- djmp_err_tac >>
+  `lbl IN E` by metis_tac[extract_labels_MEM] >>
   irule fuel_outcome_jump >>
   simp[is_terminator_def, step_inst_base_opcode_eqs] >>
-  qexists_tac `EL (w2n w) ls` >>
+  qexists_tac `lbl` >>
   simp[jump_to_def, vars_kept_def, lookup_var_def]
 QED
 

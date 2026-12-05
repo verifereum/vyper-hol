@@ -613,10 +613,12 @@ Theorem ao_main_djmp_base:
     t.vs_inst_idx = 0 /\ u.vs_inst_idx = 0
 Proof
   strip_tac >> gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  `eval_operand (ao_resolve_iszero_op targets DJMP selector_op) r = SOME idx`
-    by metis_tac[] >>
+  `eval_operand (ao_resolve_iszero_op targets DJMP selector_op) r = SOME addr`
+    by (first_x_assum irule >> simp[]) >>
   drule ao_extract_labels_resolved >>
   disch_then (qspecl_then [`targets`, `DJMP`] assume_tac) >>
+  `r.vs_labels = s.vs_labels` by gvs[venom_state_component_equality] >>
+  qexists_tac `jump_to lbl r` >>
   simp[ao_resolve_iszero_inst_def, step_inst_base_opcode_eqs] >>
   conj_tac
   >- simp[ao_main_control_observations] >>

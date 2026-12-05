@@ -26,20 +26,24 @@ Proof
   `layout_ordinary_trace vs0 C q0 es qs q a s /\
    layout_ordinary_state D lo C' q0 es qs a s t` by
     fs[layout_ordinary_entry_def] >>
-  gvs[layout_ordinary_trace_def, layout_ordinary_state_def] >>
+  qpat_x_assum `layout_ordinary_state _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[layout_ordinary_state_def, layout_phase_normalize_def] >> strip_tac >>
+  qpat_x_assum `layout_ordinary_trace _ _ _ _ _ _ _ _` mp_tac >>
+  simp[layout_ordinary_trace_def] >> strip_tac >>
   `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (drule joint_trace_prefix_reachable >> rewrite_tac[EVERY_EL] >> strip_tac >>
-     qpat_x_assum `!n. _` (qspec_then `a.lop_cursor` mp_tac) >>
+    (drule joint_trace_prefix_reachable >> rewrite_tac[EVERY_EL] >>
+     disch_then (qspec_then `a.lop_cursor` mp_tac) >>
      simp[joint_config_reachable_def] >> strip_tac >>
      drule joint_origin_history_erasure >> strip_tac >>
      drule origin_frame_erasure >> simp[]) >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
-    metis_tac[conditional_jump_operands, MEM] >>
-  `?lbl. post = jump_to lbl s /\ step_inst_base inst t = OK (jump_to lbl t)` by
-    metis_tac[conditional_jump_execution, MEM] >>
+    (rpt strip_tac >> drule_all conditional_jump_operands >> simp[]) >>
+  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
+  drule_all conditional_jump_execution >> strip_tac >>
+  `is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
+    gvs[MEM, venomInstTheory.is_terminator_def] >>
   qexists `jump_to lbl t` >>
-  simp[layout_completed_jump_def] >>
-  gvs[MEM, venomInstTheory.is_terminator_def, jump_to_def] >>
+  simp[layout_completed_jump_def, jump_to_def] >>
   qexists `lbl` >> simp[]
 QED
 
