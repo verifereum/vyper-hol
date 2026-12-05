@@ -45,6 +45,16 @@ Proof
   simp[call_ready_mods_def, deployed_mods_def] >> metis_tac[]
 QED
 
+Theorem call_state_rel_mods_to_entry:
+  source_typing_ok_mods mods exps am tx /\ call_state_rel_mods mods exps runtime_bc am tx es /\
+  (lookup_account p es.rollback.accounts).code = (FST (HD es.contexts)).msgParams.code ==>
+  call_tx_well_typed tx /\ call_entry_rel p am tx es
+Proof
+  simp[call_state_rel_mods_def, call_entry_rel_def, source_typing_ok_mods_def] >>
+  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`ctxt`, `rb`, `rest`] >> fs[]
+QED
+
 Theorem call_premises_deployed_mods:
   source_typing_ok_mods mods exps am tx /\
   call_state_rel_mods mods exps runtime_bc am tx es /\
@@ -58,41 +68,13 @@ Proof
      installed_code_rel_mods mods runtime_bc (account_immutables am tx.target)
        (lookup_account p am.accounts).code /\
      source_deployment_rel_mods mods exps am tx` by
-    (simp[call_state_rel_mods_def, call_entry_rel_def] >>
-     eq_tac >> strip_tac >>
-     rename1 `es.contexts = (ctxt, rb) :: rest` >>
-     `(lookup_account p es.rollback.accounts).code =
-      (lookup_account p am.accounts).code` by
-       (qpat_assum `world_rel _ _ _`
-          (strip_assume_tac o REWRITE_RULE [world_rel_def]) >>
-        qpat_assum `es.rollback.accounts = _`
-          (fn h => PURE_REWRITE_TAC [h, accounts_after_transfer_code]) >>
-        REFL_TAC) >>
-     `ctxt.msgParams.code = tx.code` by
-       (qpat_assum `frame_tx_rel _ _ _`
-          (strip_assume_tac o REWRITE_RULE [frame_tx_rel_def]) >>
-        first_assum ACCEPT_TAC)
-     >- (conj_tac
-         >- (qexistsl_tac [`ctxt`, `rb`, `rest`] >> simp[]) >>
-         fs[]) >>
-     `wf_accounts es.rollback.accounts` by
-       fs[evm_state_ok_def, wf_state_def, all_accounts_def] >>
-     `LENGTH (lookup_account p es.rollback.accounts).code <= 24576` by
-       (qpat_x_assum `wf_accounts _`
-          (qspec_then `p` mp_tac o REWRITE_RULE [wf_accounts_def]) >>
-        simp_tac (srw_ss()) [wf_account_state_def, lookup_account_def]) >>
-     conj_tac
-     >- (qexistsl_tac [`ctxt`, `rb`, `rest`] >> gvs[]) >>
-     metis_tac[]) >>
+    (PURE_REWRITE_TAC [call_state_rel_mods_def] >>
+     MATCH_ACCEPT_TAC call_entry_rel_frame_iff) >>
   eq_tac >> strip_tac
   >- (first_assum (drule_all_then strip_assume_tac o iffLR) >>
       `call_tx_well_typed tx` by fs[source_typing_ok_mods_def] >>
       simp[deployed_mods_def] >> conj_tac
-      >- (strip_tac >>
-          qpat_assum `call_entry_rel _ _ _ _`
-            (strip_assume_tac o REWRITE_RULE [call_entry_rel_def, world_rel_def]) >>
-          qpat_x_assum `(lookup_account tx.target es.rollback.accounts).code <> []`
-            mp_tac >> simp[accounts_after_transfer_code]) >>
+      >- (drule call_entry_rel_target_code_nonempty >> simp[]) >>
       qx_gen_tac `tx'` >> strip_tac >> rpt conj_tac
       >- (qpat_x_assum `source_typing_ok_mods _ _ _ tx` mp_tac >>
           simp[source_typing_ok_mods_def])
@@ -287,22 +269,20 @@ Proof
     (strip_assume_tac o REWRITE_RULE [deployed_mods_def]) >>
   `machine_well_typed am` by fs[source_typing_ok_mods_def] >>
   `(lookup_account tx.target am.accounts).code <> []` by
-    (qpat_assum `call_entry_rel _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [call_entry_rel_def, world_rel_def]) >>
-     qpat_x_assum `(lookup_account tx.target es.rollback.accounts).code <> []`
-       mp_tac >> simp[accounts_after_transfer_code]) >>
+    (drule call_entry_rel_target_code_nonempty >> simp[]) >>
   `(lookup_account p am.accounts).code <> []` by fs[installed_code_rel_mods_def] >>
   `(2 <= LENGTH es.contexts ==> (SND (HD es.contexts)).accounts = am.accounts)` by
     metis_tac[] >>
-  (* The same frame preserves code at the execution address and the provider. *)
-  `machine_well_typed (world_after_call am r es') /\
-   (lookup_account tx.target (world_after_call am r es').accounts).code =
-   (lookup_account tx.target am.accounts).code` by
-    (irule call_world_typed_code >> qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >> simp[]) >>
   `machine_well_typed (world_after_call am r es') /\
    (lookup_account p (world_after_call am r es').accounts).code =
    (lookup_account p am.accounts).code` by
     (irule call_world_typed_code >> qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >> simp[]) >>
+  `(lookup_account tx.target (world_after_call am r es').accounts).code =
+   (lookup_account tx.target am.accounts).code` by
+    (irule lookup_account_world_after_call_code >> simp[] >>
+     irule call_entry_preserves_installed_code >>
+     qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >>
+     goal_assum (drule_at Any) >> simp[]) >>
   simp[deployed_mods_def] >> conj_tac
   >- fs[call_world_static_fields, account_immutables_def] >>
   qx_gen_tac `tx'` >> strip_tac >>

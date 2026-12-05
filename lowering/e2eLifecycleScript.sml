@@ -271,12 +271,9 @@ Proof
    (lookup_account tx.target es.rollback.accounts).code` by
     (irule run_call_preserves_installed_code >>
      goal_assum $ drule_at Any >> simp[]) >>
-  (* The entry transfer changes balances, not the target's installed code. *)
   `(lookup_account tx.target es.rollback.accounts).code =
    (lookup_account tx.target am.accounts).code` by
-    (fs[world_rel_def] >>
-     rw[accounts_after_transfer_def, lookup_account_def, update_account_def,
-        combinTheory.APPLY_UPDATE_THM] >> gvs[]) >>
+    fs[world_rel_def, accounts_after_transfer_code] >>
   simp[call_ready_def] >> conj_tac
   >- (gvs[lookup_account_process_deletions] >> fs[account_immutables_def]) >>
   qx_gen_tac `tx2` >> strip_tac >>

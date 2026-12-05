@@ -3,7 +3,7 @@
 Theory e2eWitness
 Ancestors
   e2eWitnessCompute e2eDefs e2eDeployDefs
-  e2eDeployed e2eDeployEntry e2eDeployHandoff
+  e2eDeployed e2eDeployEntry e2eDeployHandoff e2eComposition
   immutableSectionRel alist integer_word option vyperStorageFootprint
   compileVyper e2eProducers e2eCorrectness callTrace frameOutcome
   vyperCalldata vyperInterpreter
@@ -122,6 +122,30 @@ QED
 
 val p23_call_machine_eval = EVAL ``p23_am_call``;
 
+val p23_runtime_art = optionSyntax.dest_some (rhs (concl p23_check_run));
+
+Triviality p23_deployed_immutables_typed:
+  global_cells_typed p23_tops (^p23_runtime_art).cta_bare_globals
+    (account_immutables p23_am_dep_post p23_deploy_tx.target) /\
+  imms_well_typed (account_immutables p23_am_dep_post p23_deploy_tx.target)
+Proof
+  simp[account_immutables_def, p23_am_dep_post_def, p23_deploy_tx_def,
+       vyperContextTheory.empty_call_txn_def, p23_tops_def] >>
+  conj_tac >-
+   (rw[global_cells_typed_def, vyperStateTheory.get_source_immutables_def,
+       finite_mapTheory.FLOOKUP_UPDATE] >> gvs[] >> EVAL_TAC) >>
+  simp[vyperTypeInvariantsTheory.imms_well_typed_def,
+       finite_mapTheory.FLOOKUP_UPDATE] >>
+  rpt gen_tac >> Cases_on `id = "X"` >> simp[] >>
+  rpt strip_tac >>
+  gvs[vyperTypingTheory.value_has_type_def, vyperTypingTheory.well_formed_type_value_def]
+QED
+
+val p23_deployed_immutables_typed_eval =
+  SIMP_RULE (srw_ss()) [account_immutables_def, p23_am_dep_post_def,
+    p23_deploy_tx_def, vyperContextTheory.empty_call_txn_def, p23_tops_def]
+    p23_deployed_immutables_typed;
+
 Theorem p23_source_typing:
   source_typing_ok p23_tops p23_am_call p23_call_tx
 Proof
@@ -131,21 +155,14 @@ Proof
        vyperTypeInitialStateTheory.machine_well_typed_def] >>
   simp[p23_tops_def, vyperTypeContractTheory.constants_fold_module_def,
        vyperTypeContractSoundnessTheory.call_tx_well_typed_def,
-       p23_runtime_length_eval,
-       p23_get_calldata_def] >>
-  conj_tac >-
-   (rw[global_cells_typed_def, vyperStateTheory.get_source_immutables_def,
-       finite_mapTheory.FLOOKUP_UPDATE] >> gvs[] >> EVAL_TAC) >>
-  conj_tac >- (rw[vyperTypeInvariantsTheory.accounts_well_typed_def] >>
-    Cases_on `addr = 2w` >>
-    simp[vyperTypeInvariantsTheory.account_well_typed_def,
-         vfmStateTheory.lookup_account_def, combinTheory.APPLY_UPDATE_THM]) >>
-  simp[vyperTypeInvariantsTheory.imms_well_typed_def,
-       finite_mapTheory.FLOOKUP_UPDATE] >>
-  rpt gen_tac >> Cases_on `id = "X"` >> simp[] >>
-  rpt strip_tac >> gvs[vyperTypingTheory.value_has_type_def,
-                       vyperTypingTheory.well_formed_type_value_def]
+       p23_runtime_length_eval, p23_get_calldata_def,
+       p23_deployed_immutables_typed_eval] >>
+  rw[vyperTypeInvariantsTheory.accounts_well_typed_def] >>
+  Cases_on `addr = 2w` >>
+  simp[vyperTypeInvariantsTheory.account_well_typed_def,
+       vfmStateTheory.lookup_account_def, combinTheory.APPLY_UPDATE_THM]
 QED
+
 Theorem p23_immutables_section:
   immutables_section_rel p23_tops
     (account_immutables p23_am_dep_post p23_deploy_tx.target)
@@ -253,7 +270,8 @@ Proof
   conj_tac
   >- (simp[vfmStateTheory.account_empty_def, EQT_ELIM p23_committed_code_eval] >>
       EVAL_TAC) >>
-  reverse conj_tac >- EVAL_TAC >>
+  reverse conj_tac >-
+    (strip_tac >> mp_tac p23_runtime_length_eval >> simp[]) >>
   rewrite_tac[immutableSectionRelTheory.installed_code_rel_def] >>
   qexists_tac `word_to_bytes (42w : bytes32) T` >>
   simp[] >>
@@ -383,8 +401,6 @@ QED
 
 Triviality p23_delegation_bytes:
   get_delegate (make_delegation 0x202w) = SOME 0x202w /\
-  LENGTH (make_delegation 0x202w) = 23 /\
-  LENGTH p23_runtime_bc = 82 /\
   LENGTH (p23_runtime_bc ++ word_to_bytes (42w : bytes32) T) = 114
 Proof
   simp[vfmContextTheory.make_delegation_def, vfmContextTheory.get_delegate_def,
@@ -430,23 +446,22 @@ local
     [vfmProgTheory.accesses_add_def, vfmProgTheory.msdomain_add_def,
      vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
      p23_dep_rollback_def, vfmContextTheory.empty_domain_def, combinTheory.o_THM]
-  val run = (normalize_entry THENC cv_eval_pat (cvSome (cvTuple [cvEval EVAL, cvRaw])))
-    ``run_call ^entry``
-  val (_, post) =
-    pairSyntax.dest_pair (optionSyntax.dest_some (rhs (concl run)))
-  val observations = (normalize_entry THENC cv_eval) ``
-    case run_call ^entry of
-    | SOME (_, s) =>
-        (case s.contexts of
-         | [(c, _)] => SOME (c.returnData, c.stack, c.logs, s.rollback.toDelete)
-         | _ => NONE)
-    | NONE => NONE``
-  val return_bytes = cv_eval ``word_to_bytes (42w : bytes32) T``
+  val observed_run =
+    (normalize_entry THENC cv_eval_pat (cvSome (cvTuple [cvEval EVAL, cvEval EVAL, cvRaw])))
+    ``case run_call ^entry of
+      | SOME (r, s) => SOME (r, (case s.contexts of
+          | [(c, _)] => SOME (c.stack, s.rollback.toDelete)
+          | _ => NONE), s)
+      | NONE => NONE``
+  val (_, observed_post) = pairSyntax.dest_pair (optionSyntax.dest_some (rhs (concl observed_run)))
+  val (_, post) = pairSyntax.dest_pair observed_post
   val quiet = (normalize_entry THENC cv_eval)
     ``frame_quiet_tr 2 ^entry (step ^entry)``
   val dispatched_tx = ``^tx with <|function_name := "get"; args := []|>``
   val delegated_src_call =
     SIMP_RULE (srw_ss()) [] (EVAL ``call_external (SOME []) gs ^am ^tx``)
+  val delegated_abi_return =
+    SIMP_RULE (srw_ss()) [] (EVAL ``tx_return_bytes p23_tops ^tx (IntV 42) out``)
   val delegated_storage_trace =
     SIMP_RULE (srw_ss()) [] (EVAL ``source_storage_trace ^am ^dispatched_tx [] gobs``)
   val prepared = Q.INST
@@ -517,21 +532,16 @@ Proof
 QED
 
 Triviality p23_delegated_call_return:
-  run_call ^entry = SOME (INL (), ^post)
-Proof
-  ACCEPT_TAC run
-QED
-
-Triviality p23_delegated_call_observations:
-  (FST (HD (^post).contexts)).returnData = word_to_bytes (42w : bytes32) T /\
+  run_call ^entry = SOME (INL (), ^post) /\
   (FST (HD (^post).contexts)).stack = [1w] /\
-  (FST (HD (^post).contexts)).logs = [] /\
   (^post).rollback.toDelete = []
 Proof
-  mp_tac observations >>
-  PURE_REWRITE_TAC [run] >>
-  Cases_on `(^post).contexts` >> simp[] >>
-  PairCases_on `h` >> Cases_on `t` >> simp[return_bytes]
+  mp_tac observed_run >>
+  PURE_REWRITE_TAC [GSYM (normalize_entry ``run_call ^entry``)] >>
+  Cases_on `run_call ^entry` >> simp[] >>
+  PairCases_on `x` >> simp[] >> strip_tac >> gvs[] >>
+  Cases_on `(^post).contexts` >> fs[] >>
+  PairCases_on `h` >> Cases_on `t` >> fs[]
 QED
 
 Triviality p23_delegated_accounts:
@@ -607,14 +617,8 @@ Proof
          vfmContextTheory.delegation_prefix_def] p23_delegated_accounts] >>
   simp[p23_am_dep_post_def, account_immutables_def, p23_deploy_tx_def,
        vyperContextTheory.empty_call_txn_def, p23_tops_def,
-       vyperTypeContractTheory.constants_fold_module_def] >>
-  conj_tac >-
-   (rw[global_cells_typed_def, vyperStateTheory.get_source_immutables_def,
-       finite_mapTheory.FLOOKUP_UPDATE] >> gvs[] >> EVAL_TAC) >>
-  simp[vyperTypeInvariantsTheory.imms_well_typed_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-  rpt gen_tac >> Cases_on `id = "X"` >> simp[] >>
-  rpt strip_tac >>
-  gvs[vyperTypingTheory.value_has_type_def, vyperTypingTheory.well_formed_type_value_def]
+       vyperTypeContractTheory.constants_fold_module_def,
+       p23_deployed_immutables_typed_eval]
 QED
 
 Triviality p23_delegated_trace:
@@ -643,26 +647,21 @@ Proof
        storage_roots_fit_def, storage_trace_backends_well_formed_def]
 QED
 
-Triviality p23_delegated_caller_outcome:
-  frame_outcome ^entry (INL ()) ^post exc out lgs ==>
-    exc = NONE /\ out = word_to_bytes (42w : bytes32) T /\ lgs = []
+Triviality p23_delegated_caller_success:
+  ~frame_outcome ^entry (INL ()) ^post (SOME exc) out lgs
 Proof
   strip_tac >>
   `(^entry).contexts = (^child, ^call_rb)::(^parent_waiting, ^rb)::[]` by simp[] >>
-  drule_all frameOutcomeTheory.frame_outcome_nested_caller >>
-  strip_tac >>
-  `(FST (HD (^post).contexts)).returnData = out /\
-    (FST (HD (^post).contexts)).stack = [b2w (exc = NONE)] /\
-    (FST (HD (^post).contexts)).logs = (if exc = NONE then lgs else [])` by
-    simp[p23_frame_def] >>
-  Cases_on `exc` >> fs[p23_delegated_call_observations]
+  drule_all frameOutcomeTheory.frame_outcome_nested_caller >> strip_tac >>
+  `(FST (HD (^post).contexts)).stack = [0w]` by simp[p23_frame_def] >>
+  fs[p23_delegated_call_return]
 QED
 
 Triviality p23_delegated_headline:
   frame_outcome ^entry (INL ()) ^post NONE (word_to_bytes (42w : bytes32) T) [] /\
   calldata_result_rel ([], []) p23_tops ^am ^tx ^entry (INL ()) ^post /\
   deployed ([], []) p23_tops p23_runtime_bc
-     (world_after_call ^am (INL ()) ^post) 0x202w (^tx).target
+     (world_after_call ^am (INL () : unit + vfmExecution$exception option) ^post) 0x202w (^tx).target
 Proof
   mp_tac (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `p23_tops`,
     `p23_deploy_bc`, `p23_runtime_bc`, `^am`, `^tx`, `^entry`, `([],[])`, `0x202w`]
@@ -672,26 +671,20 @@ Proof
      simp[p23_delegated_evm_entry, p23_delegated_within,
           p23_delegated_trace, p23_compile, asmOptimizerTheory.accepted_finalizers_def]) >>
   disch_then (qx_choosel_then [`r`, `post'`] strip_assume_tac) >>
-  reverse (gvs[p23_delegated_call_return, p23_delegated_call_observations,
+  reverse (gvs[p23_delegated_call_return,
                p23_delegated_evm_entry])
   >- (qpat_x_assum `frame_starved _ _ _`
         (strip_assume_tac o REWRITE_RULE [frame_starved_def]) >>
-      drule (SIMP_RULE (srw_ss()) [] p23_delegated_caller_outcome) >> simp[]) >>
+      fs[SIMP_RULE (srw_ss()) [] p23_delegated_caller_success]) >>
   asm_rewrite_tac[] >>
   qpat_x_assum `calldata_result_rel _ _ _ _ _ _ _` mp_tac >>
   simp[calldata_result_rel_def, SIMP_RULE (srw_ss()) [] p23_delegated_dispatch,
        call_result_rel_def, p23_delegated_trace] >>
-  PURE_REWRITE_TAC [gas_readings_rel_def] >>
-  disch_then (qx_choosel_then [`slots`, `unused`]
-    (qspecl_then [`MAP THE slots`, `[]`] mp_tac o CONJUNCT2)) >>
-  impl_tac
-  >- (simp[listTheory.LIST_REL_MAP2] >> irule listTheory.EVERY2_refl >> Cases >> simp[]) >>
+  disch_then (qx_choose_then `gs` (mp_tac o CONJUNCT1) o
+    BETA_RULE o MATCH_MP gas_readings_rel_exists) >>
   simp[call_result_rel_at_def, SIMP_RULE (srw_ss()) [] p23_delegated_trace,
-       delegated_src_call, LET_THM] >>
-  strip_tac >> drule (SIMP_RULE (srw_ss()) [] p23_delegated_caller_outcome) >>
-  simp[] >> strip_tac >> fs[] >>
-  qpat_x_assum `deployed _ _ _ (world_after_call _ _ _) _ _` mp_tac >>
-  SIMP_TAC bool_ss [world_after_call_def, sumTheory.sum_case_def]
+       delegated_src_call, delegated_abi_return, LET_THM] >>
+  strip_tac >> fs[]
 QED
 
 Theorem p23_eip7702_call:
@@ -726,10 +719,11 @@ Proof
   MAP_EVERY exists_tac [am, tx, caller, entry, post] >>
   mp_tac (LIST_CONJ
     [p23_delegated_call_step, p23_delegated_evm_entry, p23_delegated_call_return,
-     p23_delegated_call_observations, p23_delegated_within, p23_delegated_trace,
+     p23_delegated_within, p23_delegated_trace,
      p23_delegated_headline, p23_delegated_deployment, p23_compile]) >>
   simp[asmOptimizerTheory.accepted_finalizers_def,
        p23_call_tx_def, vyperContextTheory.empty_call_txn_def, p23_delegation_bytes,
+       p23_runtime_length_eval, vfmExecutionPropTheory.LENGTH_make_delegation,
        vfmProgTheory.lookup_account_update_account_same, account_immutables_def,
        p23_am_dep_post_def, p23_deploy_tx_def, vyperStateTheory.get_source_immutables_def] >>
   strip_tac >> asm_rewrite_tac[] >>
@@ -757,14 +751,6 @@ Proof
        storage_trace_backends_well_formed_def]
 QED
 
-(* For this ordinary call the target also provides the executed code. *)
-Theorem p23_call_provider_code[local]:
-  (lookup_account p23_call_tx.target p23_am_call.accounts).code = p23_call_tx.code
-Proof
-  simp[p23_am_call_def, next_source_machine_def, p23_call_tx_def,
-       vyperContextTheory.empty_call_txn_def, EQT_ELIM p23_committed_code_eval]
-QED
-
 (* Check the live deployment-to-call handoff without storing its instances. *)
 local
   val accepted = prove (``(K SOME) IN accepted_finalizers``,
@@ -773,10 +759,13 @@ local
     simp[p23_dep_trace])
   val call_bound = prove (``LENGTH (call_trace p23_es_call) < 2 ** 64``,
     simp[p23_call_trace])
-  val call_entry_premises = CONJUNCTS (CONJUNCT2
-    (REWRITE_RULE [call_premises_deployed]
-      (LIST_CONJ [p23_source_typing, p23_call_state, p23_storage_ok,
-                  p23_call_provider_code])))
+  val provider_code = EQT_ELIM (SIMP_CONV (srw_ss())
+    [p23_call_tx_def, vyperContextTheory.empty_call_txn_def,
+     p23_es_call_from_post, p23_es_call_of_def, LET_THM, p23_frame_def]
+    ``(lookup_account p23_call_tx.target p23_es_call.rollback.accounts).code =
+      (FST (HD p23_es_call.contexts)).msgParams.code``)
+  val call_entry_premises = CONJUNCTS (MATCH_MP call_state_rel_to_entry
+    (LIST_CONJ [p23_source_typing, p23_call_state, provider_code]))
   val dep_horizon = prove
     (``horizon_ok ([], [])``,
      simp[horizon_ok_def, regions_consistent_def, storage_locks_separated_def])

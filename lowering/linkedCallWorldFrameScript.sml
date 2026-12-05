@@ -1,30 +1,7 @@
 (* The code and source metadata surviving a linked call. *)
 Theory linkedCallWorldFrame
 Ancestors
-  e2eDeployed e2eDefs e2eLifecycle e2eCodeFrame e2eModsDefs
-  vfmProg vfmState stackBoundSoundness stackBoundDefs frameOutcome
-  vyperTypeInitialState vyperTypeExternalCallMachine
-
-Theorem call_entry_resource_starved:
-  call_entry_rel p am tx es /\ frame_resource_starved es r es' ==>
-  frame_starved es r es'
-Proof
-  strip_tac >>
-  qpat_x_assum `frame_resource_starved _ _ _`
-    (strip_assume_tac o REWRITE_RULE [frame_resource_starved_def]) >>
-  pure_rewrite_tac[frame_starved_def] >>
-  qexistsl_tac [`exc`, `out`, `lgs`] >> simp[] >>
-  rpt strip_tac >>
-  qpat_x_assum `call_entry_rel _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE
-       [call_entry_rel_def, evm_state_ok_def, frame_fresh_def]) >>
-  rename1 `es.contexts = (ctxt,rb)::rest` >>
-  `bytecode_stack_check fuel stack_limit ctxt.msgParams.code` by
-    (qpat_x_assum `bytecode_stack_check _ _ _` mp_tac >> simp[]) >>
-  qspecl_then [`fuel`, `stack_limit`, `ctxt.msgParams.code`, `es`]
-    mp_tac bytecode_stack_check_no_overflow >>
-  gvs[]
-QED
+  e2eDeployed
 
 Theorem call_world_static_fields:
   (world_after_call am r es').sources = am.sources /\
@@ -34,31 +11,4 @@ Theorem call_world_static_fields:
 Proof
   Cases_on `r` >- (Cases_on `x` >> simp[world_after_call_def]) >>
   Cases_on `y` >> simp[world_after_call_def]
-QED
-
-Theorem call_world_typed_code:
-  call_entry_rel p am tx es /\ machine_well_typed am /\
-  (lookup_account a am.accounts).code <> [] /\
-  run_call es = SOME (r,es') /\ ~MEM a es'.rollback.toDelete /\
-  (2 <= LENGTH es.contexts ==>
-      (SND (HD es.contexts)).accounts = am.accounts) ==>
-  machine_well_typed (world_after_call am r es') /\
-  (lookup_account a (world_after_call am r es').accounts).code =
-    (lookup_account a am.accounts).code
-Proof
-  strip_tac >>
-  `wf_state es /\ balance_bounded (2 ** 256 - 1) es` by
-    fs[call_entry_rel_def, evm_state_ok_def] >>
-  `accounts_well_typed es'.rollback.accounts` by
-    (drule_all run_call_accounts_well_typed >> simp[]) >>
-  `(lookup_account a es'.rollback.accounts).code =
-   (lookup_account a am.accounts).code` by
-    (irule e2eDeployedTheory.call_entry_preserves_installed_code >>
-     qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >>
-     goal_assum (drule_at Any) >> simp[]) >>
-  Cases_on `r`
-  >- (Cases_on `x` >> fs[world_after_call_def, machine_well_typed_def]) >>
-  Cases_on `y` >>
-  simp[world_after_call_def, e2eLifecycleTheory.lookup_account_process_deletions] >>
-  irule next_source_machine_well_typed >> fs[machine_well_typed_def]
 QED

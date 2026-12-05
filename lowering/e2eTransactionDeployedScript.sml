@@ -3,7 +3,7 @@ Theory e2eTransactionDeployed
 Ancestors
   arithmetic list pair words
   e2eDefs[qualified,ignore_grammar] e2eCorrectness[qualified,ignore_grammar]
-  e2eDeployed e2eLifecycle e2eModsDeployed e2eModsDefs e2eTransactionHistory
+  e2eComposition e2eDeployed e2eLifecycle e2eModsDeployed e2eModsDefs e2eTransactionHistory
   e2eTransactionBoundary e2eTransactionEntry linkedCallWorldFrame linkedCallWorldStorage
   compileUnit linkedCompilePhases codegenAsmProgOk asmCodePrefix asmOptimizer
   vfmState vfmContext vfmExecution vfmExecutionProp vfmAccountDeletion

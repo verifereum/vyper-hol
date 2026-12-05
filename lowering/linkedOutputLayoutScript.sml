@@ -19,7 +19,8 @@ Theorem opt_entry_code_layout_valid_own_mods:
 Proof
   rpt gen_tac >> strip_tac >>
   `LENGTH (FST (HD es.contexts)).msgParams.code <= 24576` by
-    gvs[call_state_rel_mods_def] >>
+    (qpat_assum `call_state_rel_mods _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [call_state_rel_mods_def]) >> simp[]) >>
   `?section. (FST (HD es.contexts)).msgParams.code = assemble prog' ++ section` by
     fs[call_state_rel_mods_def, installed_code_rel_mods_def] >>
   `LENGTH (assemble prog') < 65536` by fs[LENGTH_APPEND] >>

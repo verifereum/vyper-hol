@@ -294,6 +294,15 @@ Definition accounts_after_transfer_def:
         accounts
 End
 
+Theorem accounts_after_transfer_code:
+  (lookup_account a (accounts_after_transfer tx accounts)).code =
+  (lookup_account a accounts).code
+Proof
+  rw[accounts_after_transfer_def, lookup_account_def, update_account_def,
+     combinTheory.APPLY_UPDATE_THM] >>
+  rw[] >> gvs[]
+QED
+
 (* ===== Fresh frame: LIVE post-transfer accounts ===== *)
 
 Definition evm_state_ok_def:

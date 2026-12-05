@@ -1,7 +1,7 @@
 (* A successful creation frame supplies the source world for later calls. *)
 Theory e2eDeployHandoff
 Ancestors
-  e2eDeployed e2eDefs e2eDeployDefs e2eDeployEntry e2eCorrectness
+  e2eComposition e2eDeployed e2eDefs e2eDeployDefs e2eDeployEntry e2eCorrectness
   e2eModsDeployed e2eDeployModsDefs compileUnit
   asmOptimizer compileVyper callTrace frameOutcome vfmRunCall vyperInterpreter
 
@@ -31,13 +31,7 @@ Proof
   simp[pairTheory.PAIR_EQ] >> strip_tac
   >- (fs[frame_starved_def] >> metis_tac[]) >>
   qpat_x_assum `gas_readings_rel _ _`
-    (strip_assume_tac o REWRITE_RULE [gas_readings_rel_def]) >>
-  qabbrev_tac `gs = MAP THE slots` >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) slots gs` by
-    (simp[Abbr `gs`, listTheory.LIST_REL_MAP2] >>
-     irule listTheory.EVERY2_refl >> Cases >> simp[]) >>
-  qpat_x_assum `!gobs tail. _` (qspecl_then [`gs`, `[]`] mp_tac) >>
-  simp[] >> strip_tac >>
+    (qx_choose_then `gs` strip_assume_tac o BETA_RULE o MATCH_MP gas_readings_rel_exists) >>
   qexists_tac `gs` >>
   Cases_on `load_contract (SOME (MAP SND (call_trace es))) gs am tx mods exps`
   >- (rename1 `load_contract _ _ _ _ _ _ = INL result` >>
