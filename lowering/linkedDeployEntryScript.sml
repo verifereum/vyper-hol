@@ -153,8 +153,8 @@ Proof
   simp[asm_frame_rel_def, asm_evm_rel_def, entry_asm_state_def,
        opt_entry_state_own_def, data_suffix_assemble, asm_pc_to_offset_zero,
        entry_venom_state_frame_fields, DROP_LENGTH_APPEND] >>
-  simp[Abbr `c`, shadow_head_def, shadow_depth_def, entry_venom_state_def,
-       init_venom_state_def, w2n_n2w, CONJ_ASSOC]
+  simp[entry_venom_state_def, init_venom_state_def] >>
+  simp[Abbr `c`, shadow_head_def, shadow_depth_def, w2n_n2w, CONJ_ASSOC]
 QED
 
 Theorem constructor_args_size_bounded_mods:
