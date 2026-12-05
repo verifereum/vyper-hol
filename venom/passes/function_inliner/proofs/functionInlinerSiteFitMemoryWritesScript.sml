@@ -131,7 +131,6 @@ Theorem inl_fit_memory_write_effect:
     (OK post) (step_inst_base j t)
 Proof
   strip_tac >>
-  `MEM i (fn_insts f.if_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
    ~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\
    ~is_pointer_preserving_op i.inst_opcode` by
@@ -141,7 +140,7 @@ Proof
     ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
         inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
           (op_taint tn op) x y` by
-    (rpt strip_tac >> irule inl_fit_mapped_regular_operand >> simp[] >>
+    (rpt strip_tac >> irule inl_mapped_regular_operand >> simp[] >>
      conj_tac >- (qexists_tac `i` >> fs[MEM]) >> metis_tac[]) >>
   `!op. MEM op i.inst_operands /\
     (FILTER ($= op) i.inst_operands = [op] ==>

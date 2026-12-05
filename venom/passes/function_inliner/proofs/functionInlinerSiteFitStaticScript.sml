@@ -22,7 +22,7 @@ Theorem inl_fit_boundary_value_inst:
 Proof
   strip_tac >>
   drule inl_site_boundary_frontier >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   qhdtm_x_assum `inl_site_boundary` mp_tac >>
   simp_tac (srw_ss()) [inl_site_boundary_def] >> strip_tac >>
   `raw_reachable vs C fn i s` by

@@ -16,22 +16,6 @@ Proof
   metis_tac[joint_history_cache_separated]
 QED
 
-Theorem inl_reach_alloc_live_cache[local]:
-  inl_R lo D tn sites dyn ids frames t /\ MEM f frames /\
-  FLOOKUP f.if_state.vs_allocas aid = SOME (b,z) /\
-  FLOOKUP sites' (f.if_owner,aid) = SOME (b,c,z) /\ sites SUBMAP sites' ==>
-  FLOOKUP t.vs_allocas (f.if_alloca_id aid) = SOME (c,z) /\
-  f.if_alloca_id aid IN inl_paid_allocas frames
-Proof
-  simp[inl_R_def, LET_THM, EVERY_MEM, inl_paid_allocas_def] >>
-  strip_tac >> conj_tac
-  >- (qpat_assum `!f. MEM f frames ==> _` drule >> strip_tac >>
-      first_x_assum drule >> strip_tac >>
-      fs[SUBMAP_FLOOKUP_EQN] >>
-      `FLOOKUP sites' (f.if_owner,aid) = SOME (b,c',z)` by metis_tac[] >> gvs[]) >>
-  qexistsl_tac [`f`,`aid`] >> fs[FLOOKUP_DEF]
-QED
-
 (* Locate an older site's two cache entries in the actual saved frames,
    including a target frame that represents two source activations. *)
 Theorem inl_reach_alloc_saved_caches[local]:
@@ -53,7 +37,7 @@ Proof
   fs[occurrence_saved_ok_def] >> gvs[inl_saved_frame_def] >>
   fs[occurrence_allocas_ok_def] >>
   rpt (first_x_assum (DISJ_CASES_THEN assume_tac)) >> gvs[] >>
-  metis_tac[inl_reach_alloc_live_cache, MEM]
+  metis_tac[inl_matched_alloca_cache, MEM]
 QED
 
 Theorem inl_reach_alloc_aligned_caches:
@@ -80,7 +64,7 @@ Proof
       `MEM w.rw_frame (w.rw_frame::w.rw_coframes)` by simp[] >>
       `FLOOKUP w.rw_sites (w.rw_frame.if_owner,aid) = SOME (b,c,z)` by metis_tac[] >>
       `w.rw_sites SUBMAP w.rw_sites` by simp[] >>
-      drule_all inl_reach_alloc_live_cache >> fs[] >> metis_tac[]) >>
+      drule_all inl_matched_alloca_cache >> fs[] >> metis_tac[]) >>
   Cases_on `w.rw_coframes` >> fs[]
   >- metis_tac[inl_reach_alloc_saved_caches] >>
   rename1 `w.rw_coframes = g::rest` >>
@@ -92,7 +76,7 @@ Proof
       `FLOOKUP g.if_state.vs_allocas aid = SOME (b,z)` by metis_tac[] >>
       `FLOOKUP w.rw_sites (g.if_owner,aid) = SOME (b,c,z)` by simp[] >>
       `w.rw_sites SUBMAP w.rw_sites` by simp[] >>
-      drule_all inl_reach_alloc_live_cache >> fs[] >> metis_tac[]) >>
+      drule_all inl_matched_alloca_cache >> fs[] >> metis_tac[]) >>
   `MEM owner (MAP (\u. u.of_owner) U')` by
     (qpat_x_assum `MEM owner (MAP _ w.rw_occ_stack)` mp_tac >>
      qpat_assum `w.rw_occ_stack = ofr::U'` (PURE_REWRITE_TAC o single) >>

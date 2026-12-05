@@ -460,17 +460,14 @@ Proof
   `taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
     (fs[inliner_guarded_access_def] >> metis_tac[]) >>
   conj_tac
-  >- (`occurrence_env_ok (dyn_floor C vs) w.rw_births
-         (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
-        fs[occurrence_annotation_ok_def] >>
-      `~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+  >- (`~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
        ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
        (FILTER ($= op) s.rc_inst.inst_operands = [op] ==>
          !mo. mem_read_ops s.rc_inst = SOME mo \/ mem_write_ops s.rc_inst = SOME mo ==>
            mo.iao_ofst <> op)` by
         simp[pointerConfinedDefsTheory.is_pointer_preserving_op_def,
              memLocDefsTheory.mem_read_ops_def, memLocDefsTheory.mem_write_ops_def] >>
-      metis_tac[inl_scalar_operand_provenance]) >>
+      metis_tac[inl_annotated_scalar_operand_provenance]) >>
   conj_tac >- metis_tac[o1LowerDloadGhostTheory.ret_operand_untainted] >>
   gen_tac >> disch_tac >> irule o1LowerDloadOpaqueTheory.ret_front_non_retpc >>
   simp[] >> qexists_tac `s.rc_inst` >> fs[rich_listTheory.FRONT_APPEND, FRONT_DEF]

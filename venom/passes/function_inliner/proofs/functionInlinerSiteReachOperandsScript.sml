@@ -460,19 +460,12 @@ Proof
   `occurrence_env_ok (dyn_floor C vs) w.rw_births
     (w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack) w.rw_occ s.rc_prov` by
     fs[occurrence_annotation_ok_def] >>
-  `!b c z. FLOOKUP w.rw_dyn (b,z) = SOME c ==>
-    b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    (fs[inl_dynamic_geometry_def] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
-  `len = 0 \/ (w2n x = w2n y /\ w2n x + len <= lo) \/
-   (?id b c sz j. FLOOKUP w.rw_sites id = SOME (b,c,sz) /\
-                 j+len <= sz /\ w2n x = b+j /\ w2n y = c+j) \/
-   (?b c sz j. FLOOKUP w.rw_dyn (b,sz) = SOME c /\
-              j+len <= sz /\ w2n x = b+j /\ w2n y = c+j)` suffices_by
-    (disch_tac >> rpt gen_tac >> strip_tac >> irule inl_range_demands >>
-     conj_tac >- simp[] >> qexists_tac `len` >> simp[]) >>
-  irule inl_access_range >> goal_assum (drule_at Any) >> simp[] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  qexistsl_tac [`f`, `s.rc_inst`, `io`, `s.rc_state`] >> simp[] >>
+  rpt gen_tac >> strip_tac >> irule inl_ordinary_range_demands >>
+  (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`w.rw_births`, `s.rc_prov`, `w.rw_occ`, `dyn_floor C vs`,
+                `f`, `s.rc_inst`, `io`, `len`, `a`,
+                `w.rw_owner::MAP (\u. u.of_owner) w.rw_occ_stack`,
+                `s.rc_state`, `t.rc_state`] >>
   Cases_on `writing` >> fs[ld_joint_geometry_def] >>
   conj_tac >> first_assum ACCEPT_TAC
 QED

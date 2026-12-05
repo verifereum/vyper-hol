@@ -63,8 +63,8 @@ Proof
   qhdtm_x_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def, inl_site_boundary_def]) >>
   drule_all inl_fit_ret_source >> strip_tac >> simp[] >>
   `raw_reachable vs C fn i s` by
-    (irule frame_reachable_raw >> fs[inliner_shape_ok_def, LET_THM] >>
-     metis_tac[occ_frame_reachable_projection]) >>
+    (irule frame_reachable_raw >>
+     metis_tac[inliner_shape_context_functions, occ_frame_reachable_projection]) >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
      fs[occurrence_annotation_ok_def] >>

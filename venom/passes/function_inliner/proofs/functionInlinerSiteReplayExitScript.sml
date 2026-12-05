@@ -80,9 +80,9 @@ Triviality inl_replay_source_facts:
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule occ_frame_reachable_projection >> strip_tac >>
+  drule_then strip_assume_tac functionInlinerSiteShapeTheory.inliner_shape_context_functions >>
   `raw_reachable vs C fn inst s` by
-    (irule frameRawProjectionTheory.frame_reachable_raw >>
-     fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
+    (irule frameRawProjectionTheory.frame_reachable_raw >> metis_tac[]) >>
   drule raw_reachable_active >> strip_tac >>
   `~s.vs_call_ctx.cc_static` by
     (drule dftGasInvOracleFrameTheory.raw_reachable_call_ctx >> fs[o1_run_state_ok_def]) >>
@@ -92,8 +92,7 @@ Proof
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
     metis_tac[inl_occurrence_env_of_reachable] >>
   `MEM fn (reachable_ctx C).ctx_functions` by
-    (irule frame_reachable_inliner_ctx >>
-     fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
+    (irule frame_reachable_inliner_ctx >> metis_tac[]) >>
   `o1_fn_shape (reachable_ctx C) fn` by
     fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
   fs[o1_fn_shape_def, fn_shape_ok_def, ptr_discipline_def, EVERY_MEM] >>
@@ -249,27 +248,14 @@ Proof
   >- (qpat_assum `!op x. MEM op _ /\ eval_operand op _ = SOME x ==> _`
         (qspecl_then [`z_op`, `z`] mp_tac) >>
       (impl_tac >- simp[]) >> strip_tac >> gvs[]) >>
-  `!b c z. FLOOKUP dyn (b,z) = SOME c ==>
-     b + z < dimword (:256) /\ c + z < dimword (:256)` by
-    (qpat_assum `inl_dynamic_geometry _ _ _ _`
-       (assume_tac o CONJUNCT1 o REWRITE_RULE[inl_dynamic_geometry_def]) >>
-     rpt gen_tac >> disch_tac >> first_x_assum drule >> strip_tac >>
-     metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
-  `w2n z = 0 \/ (w2n p = w2n q /\ w2n p + w2n z <= lo) \/
-     (?id b c len j. FLOOKUP sites id = SOME (b,c,len) /\ j + w2n z <= len /\
-          w2n p = b+j /\ w2n q = c+j) \/
-     (?b c len j. FLOOKUP dyn (b,len) = SOME c /\ j + w2n z <= len /\
-          w2n p = b+j /\ w2n q = c+j)` by
-    (irule inl_access_range >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl_tac [`B`, `f.if_prov`, `f.if_occ`, `fl`, `access_fn`, `i`,
-       `<|iao_ofst := p_op; iao_size := SOME z_op; iao_max_size := SOME z_op|>`,
-              `p_op`, `owners`, `f.if_state`] >>
-     fs[o1LowerDloadJointRelationTheory.ld_joint_geometry_def, finite_mapTheory.FLOOKUP_EMPTY] >>
-     conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >>
-  ONCE_REWRITE_TAC[ADD_COMM] >> irule inl_range_demands >>
+  rpt gen_tac >> strip_tac >> ONCE_REWRITE_TAC[ADD_COMM] >>
+  irule inl_ordinary_range_demands >>
   (conj_tac >- (ONCE_REWRITE_TAC[ADD_COMM] >> first_assum ACCEPT_TAC)) >>
-  qexists_tac `w2n z` >> (conj_tac >- first_assum ACCEPT_TAC) >> metis_tac[]
+  qexistsl_tac [`B`, `f.if_prov`, `f.if_occ`, `fl`, `access_fn`, `i`,
+                `<|iao_ofst := p_op; iao_size := SOME z_op; iao_max_size := SOME z_op|>`,
+                `w2n z`, `p_op`, `owners`, `f.if_state`, `t`] >>
+  fs[o1LowerDloadJointRelationTheory.ld_joint_geometry_def] >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Definition inl_exit_pair_def:

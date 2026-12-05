@@ -66,7 +66,7 @@ Proof
   qhdtm_x_assum `inl_site_boundary`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_def]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
-  `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[functionInlinerSiteShapeTheory.inliner_shape_context_functions] >>
   drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
   drule raw_reachable_members >> strip_tac >>
   fs[EVERY_MEM, wf_function_def]

@@ -1074,8 +1074,8 @@ Proof
   `joint_initial vs C q` by
     (simp[Abbr`q`] >> metis_tac[joint_initial_entry]) >>
   `ALL_DISTINCT (fn_labels fn) /\ EVERY (\f. ALL_DISTINCT (fn_labels f)) C.ctx_functions`
-    by (fs[inliner_shape_ok_def, EVERY_MEM, wf_function_def] >>
-        metis_tac[lookup_function_MEM]) >>
+    by (drule_then strip_assume_tac inliner_shape_context_functions >>
+        fs[EVERY_MEM, wf_function_def] >> metis_tac[lookup_function_MEM]) >>
   qpat_assum `finite_run C fn s0 r`
     (mp_tac o MATCH_MP (cj 3 finite_decoration_complete)) >>
   disch_then (qspecl_then [`q`, `0`, `s1`] mp_tac) >>
@@ -2050,6 +2050,35 @@ Proof
   drule_all inl_eval_mapped_operand_vars >> simp[]
 QED
 
+Theorem inl_mapped_regular_operand:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  opaque_use_ok f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  ~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\ MEM op i.inst_operands /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) (op_taint tn op) x y
+Proof
+  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def] >>
+  irule inl_eval_mapped_operand >> simp[] >> metis_tac[ld_active_operand_non_retpc]
+QED
+
+Theorem inl_call_argument_value:
+  inl_vars_agree sites dyn g t /\ g.if_var = I /\ ~is_label_operand op /\
+  (!u. op = Var u ==> ~retpc_var g.if_fn u) /\
+  op_taint (entry_taint with t_var := g.if_tvar) op = {} /\
+  eval_operand op g.if_state = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      inl_value_agree sites dyn (op_prov g.if_occ op) (op_prov g.if_prov op) {} x y
+Proof
+  Cases_on `op` >> simp[eval_operand_def, is_label_operand_def, op_prov_def]
+  >- simp[inl_value_agree_def, word_agree_except_def] >>
+  strip_tac >> qpat_x_assum `inl_vars_agree _ _ _ _`
+    (mp_tac o REWRITE_RULE[inl_vars_agree_def]) >>
+  rename1 `lookup_var u g.if_state = SOME x` >>
+  disch_then (qspecl_then [`u`,`x`] mp_tac) >> fs[op_taint_def]
+QED
+
 Definition inl_operands_mapped_def:
   inl_operands_mapped f i j <=>
     j.inst_operands = MAP (inl_map_operand f) i.inst_operands
@@ -2667,6 +2696,15 @@ Definition inl_dynamic_geometry_def:
        (b+z <= d \/ d+w <= b) /\ (c+z <= e \/ e+w <= c))
 End
 
+Theorem inl_advance_dynamic_ranges_bound:
+  inl_dynamic_geometry fl dyn s t ==>
+  !b c z. FLOOKUP dyn (b,z) = SOME c ==> b+z < dimword (:256) /\ c+z < dimword (:256)
+Proof
+  disch_then (assume_tac o CONJUNCT1 o REWRITE_RULE [inl_dynamic_geometry_def]) >>
+  rpt gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >>
+  metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]
+QED
+
 Theorem inl_fit_static_floor:
   ld_joint_geometry sites FEMPTY lo owners ==>
   ld_dyn_floor_ok (MAX lo (dimword (:256))) lo sites FEMPTY
@@ -2705,6 +2743,59 @@ Theorem inl_dynamic_geometry_resume:
   inl_dynamic_geometry fl dyn0 s' t'
 Proof
   simp[inl_dynamic_geometry_def] >> metis_tac[FLOOKUP_SUBMAP]
+QED
+
+Theorem inl_ordinary_range_demands:
+  inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y /\
+  ((MEM (w2n x,len) (source_memory_write_ranges inst s) /\ mem_write_ops inst = SOME io) \/
+   (MEM (w2n x,len) (source_memory_read_ranges inst s) /\ mem_read_ops inst = SOME io)) /\
+  io.iao_ofst = op /\ access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  occurrence_env_ok fl B owners H G /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn s t ==>
+  !k. k < len /\ w2n x+k NOTIN mask ==>
+      inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
+Proof
+  strip_tac >> rpt strip_tac >>
+  drule_then assume_tac inl_advance_dynamic_ranges_bound >>
+  irule inl_range_demands >> (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `len` >> (conj_tac >- first_assum ACCEPT_TAC) >>
+  irule inl_access_range >> (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`B`,`G`,`H`,`fl`,`fn`,`inst`,`io`,`op`,`owners`,`s`] >> simp[]
+QED
+
+Theorem inl_fit_ordinary_range_demands:
+  inl_value_agree sites dyn (op_prov H op) (op_prov G op) {} x y /\
+  ((MEM (w2n x,len) (source_memory_write_ranges inst s) /\ mem_write_ops inst = SOME io) \/
+   (MEM (w2n x,len) (source_memory_read_ranges inst s) /\ mem_read_ops inst = SOME io)) /\
+  io.iao_ofst = op /\ access_ok lo G (fn with fn_blocks := []) inst s /\
+  occurrence_env_ok fl B owners H G /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo owners /\ inl_dynamic_geometry fl dyn s t ==>
+  !k. k < len /\ w2n x+k NOTIN mask ==>
+      inl_memory_demand sites dyn lo mask (w2n x+k) (w2n y+k)
+Proof
+  strip_tac >>
+  `~in_revert_forward (fn with fn_blocks := []) s` by
+    simp[in_revert_forward_def, revert_forward_at_def, lookup_block_def, FIND_def, INDEX_FIND_def] >>
+  rpt strip_tac >> irule inl_ordinary_range_demands >>
+  (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`B`, `G`, `H`, `fl`, `fn with fn_blocks := []`,
+                `inst`, `io`, `len`, `op`, `owners`, `s`, `t`] >> simp[]
+QED
+
+Theorem inl_matched_alloca_cache:
+  inl_R lo D tn sites0 dyn ids fs t /\ sites0 SUBMAP sites /\ MEM f fs /\
+  FLOOKUP f.if_state.vs_allocas aid = SOME (b,z) /\
+  FLOOKUP sites (f.if_owner,aid) = SOME (b,c,z) ==>
+  FLOOKUP t.vs_allocas (f.if_alloca_id aid) = SOME (c,z) /\
+  f.if_alloca_id aid IN inl_paid_allocas fs
+Proof
+  strip_tac >> reverse conj_tac
+  >- (simp[inl_paid_allocas_def] >> qexistsl_tac [`f`,`aid`] >>
+      fs[FLOOKUP_DEF]) >>
+  qhdtm_x_assum `inl_R` (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM, EVERY_MEM]) >>
+  first_x_assum (drule_then strip_assume_tac) >>
+  first_x_assum (drule_then strip_assume_tac) >>
+  fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]
 QED
 
 Theorem inl_joint_erasure_insert:
@@ -2964,6 +3055,21 @@ Proof
     fs[inl_site_layout_def, LET_THM, wf_function_def] >>
   `k = j` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
   metis_tac[]
+QED
+
+Theorem inl_after_nonphi:
+  wf_function fn /\ active_inst fn i s /\
+  active_inst fn j (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+  s'.vs_current_bb = s.vs_current_bb /\ i.inst_opcode <> PHI ==>
+  j.inst_opcode <> PHI
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  imp_res_tac active_inst_block_lookup >> gvs[] >>
+  `bb_well_formed bb` by metis_tac[wf_function_def, lookup_block_MEM] >>
+  fs[bb_well_formed_def, get_instruction_def, AllCaseEqs()] >>
+  first_x_assum (qspecl_then [`s.vs_inst_idx`, `SUC s.vs_inst_idx`] mp_tac) >>
+  simp[]
 QED
 
 Theorem inl_site_position_wf:

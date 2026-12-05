@@ -14,10 +14,8 @@ Theorem inl_reach_prefix_source:
   label_positions_ok s.rc_inst /\ pre_fmp_opcode s.rc_inst.inst_opcode
 Proof
   strip_tac >>
-  `inliner_shape_ok C /\ fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
-  `inl_reach_guarded vs C s /\ inl_reach_active s` by fs[inl_reach_aligned_def] >>
-  fs[inl_reach_guarded_def, inl_reach_active_def] >>
-  drule guarded_frame_reachable_plain >> strip_tac >>
+  drule_all inl_reach_aligned_source >> strip_tac >>
+  `fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
   drule_all inl_reach_source_shape >> strip_tac >> simp[] >>
   fs[reachable_ctx_def, MEM_FILTER, fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
   metis_tac[]
@@ -42,9 +40,6 @@ Theorem inl_reach_prefix_source_nonphi:
   s.rc_inst.inst_opcode <> PHI
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inl_reach_guarded vs C s` by fs[inl_reach_aligned_def] >>
-  fs[inl_reach_guarded_def] >>
-  drule guarded_frame_reachable_plain >> strip_tac >>
-  `inliner_shape_ok C` by metis_tac[inliner_guarded_shape_ptr] >>
+  drule_all inl_reach_aligned_source >> strip_tac >>
   metis_tac[inl_reach_source_cursor]
 QED
