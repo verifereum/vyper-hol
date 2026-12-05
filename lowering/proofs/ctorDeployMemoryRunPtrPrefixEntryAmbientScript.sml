@@ -6,19 +6,6 @@ Ancestors
   ctorDeployDefs e2eDeployDefs e2eDefs e2eEntry o1PassContract
   vyperInterpreter vyperState vyperContext accountsRelProps venomState
 
-Theorem deploy_ptr_entry_source_accounts:
-  !tops am tx mut body am_c es0 args scope.
-  deploy_ctor_start tops am tx (mut,F,body,am_c,es0) /\
-  lookup_function NONE tx.function_name Deploy tops =
-    SOME (mut,F,args,[],NoneT,body) /\
-  bind_arguments (type_env tops) args tx.args = SOME scope ==>
-  es0.accounts = accounts_after_transfer tx am.accounts
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all deploy_ctor_source_start_accounts >>
-  simp[accounts_after_transfer_def]
-QED
-
 Theorem deploy_ptr_entry_actual_state_rel:
   !tops bc am tx es vs prog prog' cp rp runtime unit body ce nr key ut imm exit
     sa sb sj se sp sf func mut source_body am_c es0 args scope actual.
@@ -56,7 +43,7 @@ Proof
      simp[compileVyperTheory.build_compile_env_ce_modules]) >>
   qpat_x_assum `deploy_ctor_code _ _ _ _ _` kall_tac >>
   drule_all deploy_ctor_source_start_fields >> strip_tac >>
-  drule_all deploy_ptr_entry_source_accounts >> strip_tac >>
+  drule_all deploy_ctor_source_start_accounts >> strip_tac >>
   gvs[state_rel_def, storage_rel_def, transient_rel_def, accounts_rel_def,
       logs_rel_def, deploy_evaluation_context_def, initial_evaluation_context_def] >>
   qpat_x_assum `raw_variant _ _ _`
