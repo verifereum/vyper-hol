@@ -1,7 +1,7 @@
 Theory ctorDeployLoweringEntrySourceFrame
 Ancestors
  ctorDeployLoweringDefs ctorDeployLoweringEntryTransport
- vyperInterpreter vyperState e2eDeployDefs finite_map list
+ vyperInterpreter vyperState e2eDefs e2eDeployDefs finite_map list
 
 Theorem deploy_ctor_send_value_frame:
  send_call_value mut cx s = (INL (),t) ==>
@@ -66,16 +66,9 @@ QED
 
 Theorem deploy_ctor_send_value_accounts:
  send_call_value mut cx s = (INL (),t) ==>
- t.accounts =
- (if cx.txn.value = 0 \/ cx.txn.sender = cx.txn.target then s.accounts
-  else update_account cx.txn.sender
-    (lookup_account cx.txn.sender s.accounts with
-       balance updated_by (flip $- cx.txn.value))
-    (update_account cx.txn.target
-      (lookup_account cx.txn.target s.accounts with
-         balance updated_by ($+ cx.txn.value)) s.accounts))
+ t.accounts = accounts_after_transfer cx.txn s.accounts
 Proof
- simp[send_call_value_def, transfer_value_def, COND_RATOR,
+ simp[send_call_value_def, transfer_value_def, accounts_after_transfer_def, COND_RATOR,
       bind_def, ignore_bind_def, return_def, lift_option_def,
       get_accounts_def, update_accounts_def, check_def, assert_def, raise_def] >>
  rpt strip_tac >> gvs[AllCaseEqs(), combinTheory.o_DEF]
@@ -87,17 +80,11 @@ Theorem deploy_ctor_source_start_accounts:
  lookup_function NONE tx.function_name Deploy tops =
    SOME (mut,F,args,[],NoneT,body) /\
  bind_arguments (type_env tops) args tx.args = SOME scope ==>
- es0.accounts =
- (if tx.value = 0 \/ tx.sender = tx.target then am.accounts
-  else update_account tx.sender
-    (lookup_account tx.sender am.accounts with
-       balance updated_by (flip $- tx.value))
-    (update_account tx.target
-      (lookup_account tx.target am.accounts with
-         balance updated_by ($+ tx.value)) am.accounts))
+ es0.accounts = accounts_after_transfer tx am.accounts
 Proof
  rpt gen_tac >> strip_tac >>
  drule_all deploy_ctor_source_start_fields >> strip_tac >>
  drule deploy_ctor_send_value_accounts >>
- simp[initial_state_def, deploy_evaluation_context_def, initial_evaluation_context_def]
+ simp[initial_state_def, deploy_evaluation_context_def, initial_evaluation_context_def,
+      value_transfer_created_in_tx]
 QED

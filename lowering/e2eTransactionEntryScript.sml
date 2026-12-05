@@ -42,6 +42,7 @@ Definition deploy_ok_def:
 End
 
 Triviality accounts_after_transfer_eq:
+  ~tx.is_delegate ==>
   e2eDefs$accounts_after_transfer tx accs =
   transfer_value tx.sender tx.target tx.value accs
 Proof

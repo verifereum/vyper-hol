@@ -55,8 +55,7 @@ Datatype:
   (* The frame is static: entered by STATICCALL, or nested in a static frame.
      Its own writes fail, and every call it makes is static. *)
   ; is_static: bool
-  (* The frame was entered by DELEGATECALL: value is the caller's msg.value,
-     visible to the frame, and entry moves no value. *)
+  (* Entered by DELEGATECALL: value is the caller's msg.value, read only when value <> 0; entry moves no value. *)
   ; is_delegate: bool
   (* EIP-6780: the executing account was created in this transaction. *)
   ; created_in_tx: bool
