@@ -66,6 +66,7 @@ Definition jump_table_order_result_def:
 End
 
 Theorem shared_exit_schedule_panics:
+  jump_table_order_result T = NONE /\
   cfg_norm_function_supply (init_ir_supply (jump_table_order_unit T))
     (jump_table_order_fn T) = NONE
 Proof
@@ -114,7 +115,8 @@ Definition cfg_norm_fanout_result_def:
       (MAP (\split.
          (MAP (\pred. pred.bb_label) (block_preds out split.bb_label), bb_succs split))
          (DROP 8 out.fn_blocks),
-       MAP FST rels))
+       MAP FST rels,
+       MAP SND rels = MAP (\bb. bb.bb_label) (TAKE 7 (DROP 8 out.fn_blocks))))
       (cfg_norm_function_supply cfg_norm_fanout_supply cfg_norm_fanout_fn)
 End
 
@@ -129,7 +131,7 @@ Theorem cfg_norm_splits_each_target_in_round_order:
             (["B6"],["B0"]); (["B6"],["B1"]); (["B1"],["B2"]);
             (["B2"],["B3"]); (["B3"],["B4"]); (["B4"],["B5"]);
             (["B5"],["B6"]) ],
-          ["B0";"B1";"B2";"B3";"B4";"B5";"B6"])
+          ["B0";"B1";"B2";"B3";"B4";"B5";"B6"], T)
 Proof
   EVAL_TAC
 QED

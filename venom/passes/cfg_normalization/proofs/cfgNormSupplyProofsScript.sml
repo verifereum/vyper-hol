@@ -1301,6 +1301,51 @@ Proof
 QED
 
 
+Theorem insert_split_supply_block_count:
+  insert_split_supply s fn pred target = (fn',s') ==>
+  LENGTH fn'.fn_blocks = SUC (LENGTH fn.fn_blocks)
+Proof
+  Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
+  simp[insert_split_supply_def] >> strip_tac >> gvs[] >>
+  simp[cfgTransformProofsTheory.LENGTH_replace_block]
+QED
+
+Theorem find_and_split_supply_success:
+  !bbs snapshot f s.
+    (!l. MEM l (fn_labels snapshot) ==> MEM l (fn_labels f)) /\
+    (!bb. MEM bb bbs ==> MEM bb.bb_label (fn_labels snapshot)) ==>
+    (IS_SOME (find_and_split_supply snapshot f s bbs) <=>
+     EVERY (\bb. LENGTH (block_preds snapshot bb.bb_label) <= 1 \/
+       !pred. FIND (\p. num_succs p > 1) (block_preds snapshot bb.bb_label) = SOME pred ==>
+         ~(bb_ends_in_djmp pred /\
+           1 < LENGTH (FILTER bb_ends_in_djmp (block_preds snapshot bb.bb_label)))) bbs)
+Proof
+  Induct >- simp[find_and_split_supply_def] >>
+  rpt gen_tac >> simp[Once find_and_split_supply_def] >> strip_tac >>
+  IF_CASES_TAC >- (simp[] >> first_x_assum irule >> metis_tac[]) >>
+  Cases_on `FIND (\p. num_succs p > 1) (block_preds snapshot h.bb_label)`
+  >- (simp[] >> first_x_assum irule >> metis_tac[]) >>
+  rename1 `FIND _ _ = SOME candidate` >> simp[] >>
+  IF_CASES_TAC >- simp[] >>
+  `MEM candidate.bb_label (fn_labels snapshot)` by
+    (qpat_assum `FIND _ _ = SOME candidate`
+       (mp_tac o MATCH_MP venomExecPropsTheory.FIND_MEM) >>
+     simp[cfgTransformTheory.block_preds_def, listTheory.MEM_FILTER,
+          venomInstTheory.fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
+  `MEM candidate.bb_label (fn_labels f) /\ MEM h.bb_label (fn_labels f)` by metis_tac[] >>
+  Cases_on `lookup_block candidate.bb_label f.fn_blocks` >>
+  fs[cfgTransformPropsTheory.lookup_block_NONE, GSYM venomInstTheory.fn_labels_def] >>
+  Cases_on `lookup_block h.bb_label f.fn_blocks` >>
+  fs[cfgTransformPropsTheory.lookup_block_NONE, GSYM venomInstTheory.fn_labels_def] >>
+  rename1 `lookup_block candidate.bb_label f.fn_blocks = SOME pred` >>
+  rename1 `lookup_block h.bb_label f.fn_blocks = SOME target` >>
+  namedCases_on `insert_split_supply s f pred target` ["mid t"] >>
+  drule insert_split_supply_labels >> strip_tac >>
+  Cases_on `find_and_split_supply snapshot mid t bbs` >>
+  simp[optionTheory.IS_SOME_EXISTS, pairTheory.pair_CASE_def] >>
+  first_x_assum (qspecl_then [`snapshot`,`mid`,`t`] mp_tac) >> simp[] >> metis_tac[]
+QED
+
 Theorem find_and_split_supply_distinct:
   !bbs snapshot fn s fn' changed s' rels.
     ir_supply_inst_ok s /\

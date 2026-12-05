@@ -197,15 +197,6 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem insert_split_supply_block_count:
-  insert_split_supply s fn pred target = (fn',s') ==>
-  LENGTH fn'.fn_blocks = SUC (LENGTH fn.fn_blocks)
-Proof
-  Cases_on `build_split_block_supply s pred target` >> PairCases_on `r` >>
-  simp[insert_split_supply_def] >> strip_tac >> gvs[] >>
-  simp[cfgTransformProofsTheory.LENGTH_replace_block]
-QED
-
 Theorem supply_split_revert_jump:
   build_split_block_supply s pred target = (split,repls,s') ==>
   split.bb_instructions <> [] /\

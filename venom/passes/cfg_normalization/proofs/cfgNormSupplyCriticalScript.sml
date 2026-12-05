@@ -2,8 +2,7 @@ Theory cfgNormSupplyCritical
 Ancestors
   cfgNormSupplySim cfgNormSupplyProofs cfgNormDefs cfgTransform cfgTransformProps
   venomExecProofs venomInst venomWf pred_set list relation ctxLookupAgreeHelpers
-  rich_list venomState stackPlanTypes o1ContractCfgNorm o1ContractCfgNormStep
-  mem2varBlockSimHelpers option
+  option
 Libs
   BasicProvers
 
@@ -186,26 +185,6 @@ Proof
   gvs[] >> metis_tac[cfg_norm_round_supply_cases, supply_norm_inv_projections]
 QED
 
-Theorem no_djmp_num_succs[local]:
-  EVERY inst_wf bb.bb_instructions /\ EVERY label_positions_ok bb.bb_instructions ==>
-  num_succs bb <= 2
-Proof
-  strip_tac >> CCONTR_TAC >>
-  `1 < num_succs bb` by decide_tac >>
-  `bb.bb_instructions <> []` by (Cases_on `bb.bb_instructions` >> gvs[num_succs_def, bb_succs_def]) >>
-  `inst_wf (LAST bb.bb_instructions) /\ label_positions_ok (LAST bb.bb_instructions)` by
-    metis_tac[rich_listTheory.LAST_MEM, listTheory.EVERY_MEM] >>
-  drule_all supply_multi_successor_jump >> strip_tac
-  >- (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def] >> rpt strip_tac >>
-      gvs[num_succs_def, bb_succs_instructions, get_successors_def, is_terminator_def,
-          venomStateTheory.get_label_def, listTheory.nub_def]) >>
-  drule_all supply_label_safe_JNZ_shape >> strip_tac >>
-  Cases_on `c` >>
-  gvs[num_succs_def, bb_succs_instructions, get_successors_def, is_terminator_def,
-      venomStateTheory.get_label_def, is_label_operand_def, listTheory.nub_def] >>
-  every_case_tac >> gvs[]
-QED
-
 Theorem cfg_edges_length[local]:
   !bbs. EVERY (\bb. num_succs bb <= 2) bbs ==>
   LENGTH (FLAT (MAP (\bb. MAP (\l. (bb.bb_label,l)) (bb_succs bb)) bbs)) <= 2 * LENGTH bbs
@@ -236,22 +215,6 @@ Proof
             arithmeticTheory.LESS_EQ_TRANS]
 QED
 
-Theorem find_and_split_supply_block_count[local]:
-  !bbs snapshot f s g changed rels t.
-    find_and_split_supply snapshot f s bbs = SOME (g,changed,rels,t) ==>
-    LENGTH g.fn_blocks = LENGTH f.fn_blocks +
-      LENGTH (FILTER (\bb. 1 < num_preds snapshot bb.bb_label /\
-        IS_SOME (FIND (\p. num_succs p > 1) (block_preds snapshot bb.bb_label))) bbs) /\
-    (changed <=> LENGTH f.fn_blocks < LENGTH g.fn_blocks)
-Proof
-  Induct >> simp[find_and_split_supply_def] >>
-  rpt gen_tac >> simp[Once find_and_split_supply_def, num_preds_def] >>
-  rpt (COND_CASES_TAC >> simp[]) >>
-  gvs[AllCaseEqs()] >> rpt strip_tac >> gvs[AllCaseEqs()] >>
-  first_x_assum drule >> simp[num_preds_def] >>
-  imp_res_tac insert_split_supply_block_count >> strip_tac >> gvs[] >> decide_tac
-QED
-
 Theorem cfg_norm_round_supply_no_djmp[local]:
   EVERY label_positions_ok (fn_insts f) ==> IS_SOME (cfg_norm_round_supply s f)
 Proof
@@ -267,86 +230,193 @@ Proof
   drule_all supply_multi_successor_jump >> strip_tac >> simp[bb_ends_in_djmp_def]
 QED
 
-Theorem cfg_norm_iter_supply_card_fuel[local]:
+Theorem cfg_critical_choice[local]:
+  wf_function f /\ 1 < num_preds f l /\
+  FIND (\bb. num_succs bb > 1) (block_preds f l) = SOME pred ==>
+  (pred.bb_label,l) IN cfg_critical_edges f
+Proof
+  strip_tac >>
+  imp_res_tac venomExecProofsTheory.FIND_MEM >>
+  imp_res_tac venomExecProofsTheory.FIND_P >>
+  gvs[block_preds_def, listTheory.MEM_FILTER] >>
+  simp[cfg_critical_edges_def, cfg_branching_preds_def, fn_cfg_edge_def] >>
+  metis_tac[wf_lookup_block, arithmeticTheory.GREATER_DEF]
+QED
+
+Theorem cfg_critical_target[local]:
+  wf_function f /\ (p,l) IN cfg_critical_edges f ==>
+  MEM l (fn_labels f) /\ 1 < num_preds f l /\
+  IS_SOME (FIND (\bb. num_succs bb > 1) (block_preds f l))
+Proof
+  simp[cfg_critical_edges_def, cfg_branching_preds_def] >> strip_tac >>
+  conj_tac
+  >- (fs[wf_function_def, fn_succs_closed_def, fn_cfg_edge_def, listTheory.EVERY_MEM] >>
+      metis_tac[]) >>
+  simp[] >>
+  `MEM bb f.fn_blocks /\ bb.bb_label = p` by metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `MEM bb (block_preds f l)` by
+    (simp[block_preds_def, listTheory.MEM_FILTER] >>
+     metis_tac[fn_cfg_edge_member_label, wf_function_def]) >>
+  `!bbs. MEM bb bbs ==> IS_SOME (FIND (\b. num_succs b > 1) bbs)` suffices_by
+    metis_tac[] >>
+  Induct >> simp[listTheory.FIND_thm] >> gen_tac >>
+  Cases_on `num_succs h > 1` >> gvs[arithmeticTheory.GREATER_DEF] >> metis_tac[]
+QED
+
+Theorem find_and_split_supply_critical_targets[local]:
+  !bbs snapshot f s g changed rels t.
+    supply_norm_inv s f /\ ALL_DISTINCT (MAP (\bb. bb.bb_label) bbs) /\
+    (!bb p. MEM bb bbs /\ 1 < num_preds snapshot bb.bb_label /\
+      FIND (\src. num_succs src > 1) (block_preds snapshot bb.bb_label) = SOME p ==>
+      (p.bb_label,bb.bb_label) IN cfg_critical_edges f) /\
+    find_and_split_supply snapshot f s bbs = SOME (g,changed,rels,t) ==>
+    cfg_critical_edges g SUBSET cfg_critical_edges f /\
+    (!bb p. MEM bb bbs /\ 1 < num_preds snapshot bb.bb_label /\
+      FIND (\src. num_succs src > 1) (block_preds snapshot bb.bb_label) = SOME p ==>
+      (p.bb_label,bb.bb_label) NOTIN cfg_critical_edges g) /\
+    (changed ==> ?p l. (p,l) IN cfg_critical_edges f)
+Proof
+  Induct >- simp[find_and_split_supply_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `find_and_split_supply _ _ _ (_::_) = _` mp_tac >>
+  simp[Once find_and_split_supply_def, AllCaseEqs(), GSYM num_preds_def] >>
+  disch_then strip_assume_tac >> gvs[listTheory.MEM_MAP]
+  >- (first_x_assum (qspecl_then [`snapshot`,`f`,`s`,`g`,`changed`,`rels`,`t`] mp_tac) >>
+      impl_tac >- metis_tac[] >> metis_tac[arithmeticTheory.NOT_LESS])
+  >- (first_x_assum (qspecl_then [`snapshot`,`f`,`s`,`g`,`changed`,`rels`,`t`] mp_tac) >>
+      impl_tac >- metis_tac[] >> strip_tac >> simp[] >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  rename1 `FIND _ (block_preds snapshot h.bb_label) = SOME source` >>
+  rename1 `lookup_block source.bb_label f.fn_blocks = SOME pred` >>
+  rename1 `lookup_block h.bb_label f.fn_blocks = SOME target` >>
+  rename1 `insert_split_supply s f pred target = (mid,u)` >>
+  `1 < num_preds snapshot h.bb_label` by decide_tac >>
+  `(source.bb_label,h.bb_label) IN cfg_critical_edges f` by
+    (qpat_assum `!bb p. (bb = h \/ _) /\ _ ==> _`
+       (qspecl_then [`h`,`source`] mp_tac) >> simp[]) >>
+  imp_res_tac lookup_block_MEM >> imp_res_tac lookup_block_label >>
+  `1 < num_succs pred /\ 1 < num_preds f target.bb_label /\
+    fn_cfg_edge f pred.bb_label target.bb_label` by
+    (qpat_assum `(source.bb_label,h.bb_label) IN cfg_critical_edges f` mp_tac >>
+     simp[NoAsms, cfg_critical_edges_def, cfg_branching_preds_def] >> strip_tac >> gvs[]) >>
+  drule_all insert_split_supply_norm_inv >> strip_tac >>
+  qpat_assum `supply_norm_inv s f`
+    (strip_assume_tac o MATCH_MP supply_norm_inv_projections) >>
+  `cfg_critical_edges mid = cfg_critical_edges f DELETE (source.bb_label,h.bb_label)` by
+    metis_tac[insert_split_supply_critical_edges] >>
+  `!bb p. MEM bb bbs /\ 1 < num_preds snapshot bb.bb_label /\
+    FIND (\src. num_succs src > 1) (block_preds snapshot bb.bb_label) = SOME p ==>
+    (p.bb_label,bb.bb_label) IN cfg_critical_edges mid` by
+    (simp[pred_setTheory.IN_DELETE] >> metis_tac[]) >>
+  rename1 `find_and_split_supply snapshot mid u bbs = SOME (g,more,tail,t)` >>
+  qpat_x_assum `!snapshot f s g changed rels t. _ ==> _`
+    (qspecl_then [`snapshot`,`mid`,`u`,`g`,`more`,`tail`,`t`] mp_tac) >>
+  simp[] >> strip_tac >>
+  fs[pred_setTheory.SUBSET_DEF, pred_setTheory.IN_DELETE] >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem cfg_norm_round_critical_targets[local]:
+  supply_norm_inv s f /\ cfg_norm_round_supply s f = SOME (g,changed,rels,t) ==>
+  cfg_critical_edges g SUBSET cfg_critical_edges f /\
+  (!l. (?p. (p,l) IN cfg_critical_edges f) ==>
+    ?p. (p,l) IN cfg_critical_edges f /\ (p,l) NOTIN cfg_critical_edges g) /\
+  (changed ==> ?p l. (p,l) IN cfg_critical_edges f)
+Proof
+  strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) f.fn_blocks)` by
+    fs[GSYM fn_labels_def, wf_function_def] >>
+  `!bb p. MEM bb f.fn_blocks /\ 1 < num_preds f bb.bb_label /\
+    FIND (\src. num_succs src > 1) (block_preds f bb.bb_label) = SOME p ==>
+    (p.bb_label,bb.bb_label) IN cfg_critical_edges f` by metis_tac[cfg_critical_choice] >>
+  mp_tac (Q.SPECL [`f.fn_blocks`,`f`,`f`,`s`,`g`,`changed`,`rels`,`t`]
+    find_and_split_supply_critical_targets) >>
+  simp[GSYM cfg_norm_round_supply_def] >> strip_tac >> simp[] >> rpt strip_tac >>
+  dxrule_all cfg_critical_target >> strip_tac >>
+  `?bb. MEM bb f.fn_blocks /\ bb.bb_label = l` by
+    (fs[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
+  Cases_on `FIND (\src. num_succs src > 1) (block_preds f l)` >> gvs[] >>
+  metis_tac[cfg_critical_choice]
+QED
+
+Theorem cfg_critical_pred_subset[local]:
+  {p | (p,l) IN cfg_critical_edges f} SUBSET set (fn_labels f)
+Proof
+  simp[pred_setTheory.SUBSET_DEF, cfg_critical_edges_def, cfg_branching_preds_def,
+       fn_labels_def, listTheory.MEM_MAP] >>
+  metis_tac[lookup_block_MEM, lookup_block_label]
+QED
+
+Theorem cfg_critical_pred_bound[local]:
+  CARD {p | (p,l) IN cfg_critical_edges f} <= LENGTH f.fn_blocks
+Proof
+  `CARD {p | (p,l) IN cfg_critical_edges f} <= CARD (set (fn_labels f))` by
+    (irule pred_setTheory.CARD_SUBSET >> simp[cfg_critical_pred_subset]) >>
+  `CARD (set (fn_labels f)) <= LENGTH f.fn_blocks` by
+    (mp_tac (Q.ISPEC `fn_labels f` (GEN_ALL listTheory.CARD_LIST_TO_SET)) >> simp[fn_labels_def]) >>
+  decide_tac
+QED
+
+Theorem cfg_norm_round_reduces_critical_preds[local]:
+  supply_norm_inv s f /\ cfg_norm_round_supply s f = SOME (g,changed,rels,t) ==>
+  (!l. (?p. (p,l) IN cfg_critical_edges f) ==>
+    CARD {p | (p,l) IN cfg_critical_edges g} <
+    CARD {p | (p,l) IN cfg_critical_edges f}) /\
+  (!l. (?p. (p,l) IN cfg_critical_edges g) ==> ?p. (p,l) IN cfg_critical_edges f) /\
+  (changed ==> ?p l. (p,l) IN cfg_critical_edges f)
+Proof
+  strip_tac >> drule_all cfg_norm_round_critical_targets >> strip_tac >>
+  fs[pred_setTheory.SUBSET_DEF] >> conj_tac >- (
+    rpt strip_tac >> res_tac >>
+    irule pred_setTheory.CARD_PSUBSET >>
+    conj_tac >- metis_tac[pred_setTheory.SUBSET_FINITE, cfg_critical_pred_subset,
+                           listTheory.FINITE_LIST_TO_SET] >>
+    simp[pred_setTheory.PSUBSET_DEF, pred_setTheory.SUBSET_DEF,
+         pred_setTheory.EXTENSION] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Theorem cfg_norm_iter_supply_pred_fuel[local]:
   !n s f. supply_norm_inv s f /\ EVERY label_positions_ok (fn_insts f) /\
-    CARD (cfg_critical_edges f) < n ==> IS_SOME (cfg_norm_iter_supply n s f)
+    (!l. CARD {p | (p,l) IN cfg_critical_edges f} < n) ==>
+    IS_SOME (cfg_norm_iter_supply n s f)
 Proof
   Induct >> simp[cfg_norm_iter_supply_def] >> rpt strip_tac >>
   `IS_SOME (cfg_norm_round_supply s f)` by metis_tac[cfg_norm_round_supply_no_djmp] >>
   Cases_on `cfg_norm_round_supply s f` >> gvs[] >>
   namedCases_on `x` ["mid changed rels t"] >> Cases_on `changed` >> simp[] >>
   rename1 `cfg_norm_round_supply s f = SOME (mid,T,rels,t)` >>
-  `supply_norm_inv t mid /\ EVERY label_positions_ok (fn_insts mid)` by
-    metis_tac[supply_round_semantics] >>
+  drule_all cfg_norm_round_reduces_critical_preds >> simp[] >> strip_tac >>
+  `!g l. FINITE {p | (p,l) IN cfg_critical_edges g}` by
+    metis_tac[pred_setTheory.SUBSET_FINITE, cfg_critical_pred_subset,
+              listTheory.FINITE_LIST_TO_SET] >>
+  `0 < n` by
+    (rename1 `(p,l) IN cfg_critical_edges f` >>
+     `{p | (p,l) IN cfg_critical_edges f} <> {}` by
+       (simp[pred_setTheory.EXTENSION] >> metis_tac[]) >>
+     `0 < CARD {p | (p,l) IN cfg_critical_edges f}` by
+       simp[GSYM arithmeticTheory.NOT_ZERO_LT_ZERO, pred_setTheory.CARD_EQ_0] >>
+     qpat_assum `!l. CARD _ < SUC n` (qspec_then `l` assume_tac) >> decide_tac) >>
+  `!l. CARD {p | (p,l) IN cfg_critical_edges mid} < n` by
+    (qx_gen_tac `label` >> Cases_on `?p. (p,label) IN cfg_critical_edges f`
+     >- (qpat_assum `!l. (?p. (p,l) IN cfg_critical_edges f) ==> CARD _ < CARD _`
+           (qspec_then `label` (fn th =>
+              qpat_assum `?p. (p,label) IN cfg_critical_edges f`
+                (assume_tac o MATCH_MP th))) >>
+         qpat_assum `!l. CARD _ < SUC n` (qspec_then `label` assume_tac) >> decide_tac) >>
+     `{p | (p,label) IN cfg_critical_edges mid} = {}` by
+       (simp[pred_setTheory.EXTENSION] >> metis_tac[]) >>
+     simp[]) >>
   `RTC cfg_norm_split_step (s,f) (t,mid)` by
     metis_tac[cfg_norm_round_supply_cases, supply_norm_inv_projections] >>
-  drule_all cfg_norm_split_steps_critical_count >> strip_tac >>
-  `LENGTH f.fn_blocks < LENGTH mid.fn_blocks` by
-    metis_tac[find_and_split_supply_block_count, cfg_norm_round_supply_def] >>
-  `CARD (cfg_critical_edges mid) < n` by decide_tac >>
+  `supply_norm_inv t mid /\ EVERY label_positions_ok (fn_insts mid)` by
+    (mp_tac (Q.INST [`P` |-> `\s f. supply_norm_inv s f /\
+        EVERY label_positions_ok (fn_insts f)`] cfg_norm_split_steps_invariant) >>
+     simp[] >> impl_tac
+     >- metis_tac[insert_split_supply_norm_inv, insert_split_supply_label_positions_ok,
+                  supply_norm_inv_projections] >>
+     disch_then (qspecl_then [`s`,`f`,`t`,`mid`] mp_tac) >> simp[]) >>
   `IS_SOME (cfg_norm_iter_supply n t mid)` by metis_tac[] >>
   Cases_on `cfg_norm_iter_supply n t mid` >> gvs[] >> PairCases_on `x` >> simp[]
-QED
-
-Theorem critical_target_in_scan[local]:
-  wf_function f /\ (p,target.bb_label) IN cfg_critical_edges f ==>
-  1 < num_preds f target.bb_label /\
-  IS_SOME (FIND (\bb. num_succs bb > 1) (block_preds f target.bb_label))
-Proof
-  simp[cfg_critical_edges_def, cfg_branching_preds_def] >> strip_tac >>
-  `MEM bb f.fn_blocks /\ bb.bb_label = p` by metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `MEM bb (block_preds f target.bb_label)` by
-    (simp[block_preds_def, listTheory.MEM_FILTER] >>
-     metis_tac[fn_cfg_edge_member_label, wf_function_def]) >>
-  Cases_on `FIND (\bb. num_succs bb > 1) (block_preds f target.bb_label)` >> simp[] >>
-  fs[FIND_NONE_EVERY, listTheory.EVERY_MEM] >> res_tac >> decide_tac
-QED
-
-(* When the edge bound is tight, both successors of a branching block
-   are critical targets, so the first round leaves fuel for the final unchanged round. *)
-Theorem cfg_norm_round_supply_saturated[local]:
-  wf_function f /\ fn_inst_wf f /\ EVERY label_positions_ok (fn_insts f) /\
-  CARD (cfg_critical_edges f) = 2 * LENGTH f.fn_blocks /\
-  cfg_norm_round_supply s f = SOME (g,changed,rels,t) ==>
-  LENGTH f.fn_blocks + 2 <= LENGTH g.fn_blocks
-Proof
-  strip_tac >>
-  `0 < LENGTH f.fn_blocks` by (Cases_on `f.fn_blocks` >> gvs[wf_function_def, fn_has_entry_def]) >>
-  `FINITE {(p,l) | fn_cfg_edge f p l}` by simp[cfg_fn_edges_list] >>
-  drule_all cfg_fn_edges_bound >> strip_tac >>
-  `CARD (cfg_critical_edges f) <= CARD {(p,l) | fn_cfg_edge f p l}` by
-    metis_tac[pred_setTheory.CARD_SUBSET, cfg_critical_edges_subset] >>
-  `cfg_critical_edges f = {(p,l) | fn_cfg_edge f p l}` by
-    (`CARD {(p,l) | fn_cfg_edge f p l} = CARD (cfg_critical_edges f)` by decide_tac >>
-     metis_tac[pred_setTheory.SUBSET_EQ_CARD, cfg_critical_edges_subset, cfg_critical_edges_finite]) >>
-  `?p l. (p,l) IN cfg_critical_edges f` by
-    (`cfg_critical_edges f <> {}` by (strip_tac >> gvs[] >> decide_tac) >>
-     metis_tac[pred_setTheory.MEMBER_NOT_EMPTY, pairTheory.PAIR]) >>
-  `?pred. lookup_block p f.fn_blocks = SOME pred /\ 1 < num_succs pred` by
-    (qpat_x_assum `(p,l) IN cfg_critical_edges f` mp_tac >>
-     simp[NoAsms, cfg_critical_edges_def, cfg_branching_preds_def]) >>
-  `MEM pred f.fn_blocks /\ pred.bb_label = p` by metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `ALL_DISTINCT (bb_succs pred)` by (Cases_on `pred.bb_instructions = []` >> simp[bb_succs_instructions]) >>
-  `?a b. MEM a (bb_succs pred) /\ MEM b (bb_succs pred) /\ a <> b` by
-    (qpat_x_assum `1 < num_succs pred` mp_tac >> simp[NoAsms, num_succs_def] >>
-     qpat_x_assum `ALL_DISTINCT (bb_succs pred)` mp_tac >>
-     Cases_on `bb_succs pred` using listTheory.list_CASES >> simp[] >>
-     rename1 `bb_succs pred = first::rest` >>
-     Cases_on `rest` >> simp[] >> metis_tac[]) >>
-  `?u v. MEM u f.fn_blocks /\ MEM v f.fn_blocks /\ u.bb_label = a /\ v.bb_label = b` by
-    (fs[wf_function_def, fn_succs_closed_def, fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
-  `!b. MEM b (bb_succs pred) ==> (p,b) IN cfg_critical_edges f` by
-    (simp[fn_cfg_edge_def] >> metis_tac[]) >>
-  `1 < LENGTH (FILTER (\bb. 1 < num_preds f bb.bb_label /\
-        IS_SOME (FIND (\p. num_succs p > 1) (block_preds f bb.bb_label))) f.fn_blocks)` by
-    (qmatch_abbrev_tac `1 < LENGTH selected` >>
-     `MEM u selected /\ MEM v selected` by
-       (simp[Abbr `selected`, listTheory.MEM_FILTER] >>
-        metis_tac[critical_target_in_scan]) >>
-     Cases_on `selected` >> gvs[] >>
-     rename1 `1 < SUC (LENGTH rest)` >> Cases_on `rest` >> gvs[]) >>
-  fs[cfg_norm_round_supply_def] >> drule_then strip_assume_tac find_and_split_supply_block_count >>
-  decide_tac
 QED
 
 Theorem cfg_norm_function_supply_no_djmp:
@@ -354,25 +424,12 @@ Theorem cfg_norm_function_supply_no_djmp:
   IS_SOME (cfg_norm_function_supply s f)
 Proof
   strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
-  drule_all cfg_critical_edges_bound >> strip_tac >>
+  `0 < LENGTH f.fn_blocks` by
+    (Cases_on `f.fn_blocks` >> gvs[wf_function_def, fn_has_entry_def]) >>
   simp[cfg_norm_function_supply_def] >>
-  Cases_on `CARD (cfg_critical_edges f) < 2 * LENGTH f.fn_blocks`
-  >- metis_tac[cfg_norm_iter_supply_card_fuel] >>
-  `CARD (cfg_critical_edges f) = 2 * LENGTH f.fn_blocks` by decide_tac >>
-  `?n. 2 * LENGTH f.fn_blocks = SUC n` by
-    (`0 < LENGTH f.fn_blocks` by (Cases_on `f.fn_blocks` >> gvs[wf_function_def, fn_has_entry_def]) >>
-     qexists_tac `2 * LENGTH f.fn_blocks - 1` >> decide_tac) >>
-  `IS_SOME (cfg_norm_round_supply s f)` by metis_tac[cfg_norm_round_supply_no_djmp] >>
-  Cases_on `cfg_norm_round_supply s f` >> gvs[] >>
-  namedCases_on `x` ["mid changed rels t"] >> Cases_on `changed` >>
-  simp[cfg_norm_iter_supply_def] >>
-  `LENGTH f.fn_blocks + 2 <= LENGTH mid.fn_blocks` by
-    metis_tac[cfg_norm_round_supply_saturated] >>
-  `RTC cfg_norm_split_step (s,f) (t,mid)` by metis_tac[cfg_norm_round_supply_cases] >>
-  drule_all cfg_norm_split_steps_critical_count >> strip_tac >>
-  `CARD (cfg_critical_edges mid) < n` by decide_tac >>
-  `supply_norm_inv t mid /\ EVERY label_positions_ok (fn_insts mid)` by
-    metis_tac[supply_round_semantics] >>
-  `IS_SOME (cfg_norm_iter_supply n t mid)` by metis_tac[cfg_norm_iter_supply_card_fuel] >>
-  Cases_on `cfg_norm_iter_supply n t mid` >> gvs[] >> PairCases_on `x` >> simp[]
+  irule cfg_norm_iter_supply_pred_fuel >> simp[] >>
+  gen_tac >>
+  `CARD {p | (p,l) IN cfg_critical_edges f} <= LENGTH f.fn_blocks` by
+    irule cfg_critical_pred_bound >>
+  decide_tac
 QED

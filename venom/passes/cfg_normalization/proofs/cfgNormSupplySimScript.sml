@@ -2645,7 +2645,7 @@ Proof
   Cases >> Cases >> simp[cfg_norm_split_step_def] >> metis_tac[]
 QED
 
-Theorem find_and_split_supply_norm_inv:
+Theorem cfg_norm_split_steps_norm_inv:
   supply_norm_inv s fn /\ RTC cfg_norm_split_step (s,fn) (s',fn') ==>
   supply_norm_inv s' fn'
 Proof
@@ -2658,7 +2658,7 @@ Theorem cfg_norm_round_supply_norm_inv:
   supply_norm_inv s' fn'
 Proof
   strip_tac >> drule supply_norm_inv_projections >> strip_tac >>
-  metis_tac[cfg_norm_round_supply_cases, find_and_split_supply_norm_inv]
+  metis_tac[cfg_norm_round_supply_cases, cfg_norm_split_steps_norm_inv]
 QED
 
 Theorem cfg_norm_iter_supply_norm_inv:
@@ -4557,6 +4557,26 @@ Proof
      simp[get_successors_def, is_terminator_def]) >>
   gvs[num_succs_def, bb_succs_def] >>
   Cases_on `bb.bb_instructions` >> gvs[]
+QED
+
+Theorem no_djmp_num_succs:
+  EVERY inst_wf bb.bb_instructions /\ EVERY label_positions_ok bb.bb_instructions ==>
+  num_succs bb <= 2
+Proof
+  strip_tac >> CCONTR_TAC >>
+  `1 < num_succs bb` by decide_tac >>
+  `bb.bb_instructions <> []` by (Cases_on `bb.bb_instructions` >> gvs[num_succs_def, bb_succs_def]) >>
+  `inst_wf (LAST bb.bb_instructions) /\ label_positions_ok (LAST bb.bb_instructions)` by
+    metis_tac[rich_listTheory.LAST_MEM, listTheory.EVERY_MEM] >>
+  drule_all supply_multi_successor_jump >> strip_tac
+  >- (qpat_x_assum `inst_wf _` mp_tac >> simp[inst_wf_def] >> rpt strip_tac >>
+      gvs[num_succs_def, bb_succs_instructions, get_successors_def, is_terminator_def,
+          venomStateTheory.get_label_def, listTheory.nub_def]) >>
+  drule_all supply_label_safe_JNZ_shape >> strip_tac >>
+  Cases_on `c` >>
+  gvs[num_succs_def, bb_succs_instructions, get_successors_def, is_terminator_def,
+      venomStateTheory.get_label_def, stackPlanTypesTheory.is_label_operand_def, listTheory.nub_def] >>
+  BasicProvers.every_case_tac >> gvs[]
 QED
 
 Theorem supply_run_block_entry_control:

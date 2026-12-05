@@ -1,6 +1,6 @@
 Theory o1ContractCfgNormCursors
 Ancestors
-  o1ContractCfgNorm o1ContractCfgNormStep o1PassLift cfgNormSupplySim cfgNormSupplyProofs cfgNormDefs
+  o1ContractCfgNorm o1PassLift cfgNormSupplySim cfgNormSupplyProofs cfgNormDefs
   venomExecSemantics venomExecProofs venomStepProps venomInst venomState
   venomWf venomWfProps unitShapeDefs stateFrame stateEquiv contextCodegenRel
   list rich_list arithmetic pair option ctxLookupAgreeHelpers cfgNormSupplyCritical relation
