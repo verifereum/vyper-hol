@@ -1,9 +1,10 @@
 (* Route a nested immutable iterator through its selected-array snapshot. *)
 Theory s1PrefixForImmutableSubplace
 Ancestors
+  bodyFullForNonslotIteratorSource
   bodySingletonStmtGuards[qualified] stmtExprAllocationPreProps[qualified]
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld
-  bodyFullForArrayBranch bodyFullForArrayRound bodyFullForExprCut
+  bodyFullForArrayRound bodyFullForExprCut
   bodyFullForFacts contractInvContextProps
   forNestedArrayCapture[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar]
@@ -187,8 +188,6 @@ Proof
   `?bd. expr_type e = ArrayT typ bd` by
     (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >> simp[]) >>
   drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
-  `cenv.ce_module = NONE` by metis_tac[bodyInvCodePropsTheory.body_inv_module_locations] >>
-  drule_then assume_tac bodySimTheory.body_inv_module >>
   `expr_body_pre cenv cx env e es` by
     (mp_tac (Q.INST [`s` |-> `For id typ (Array e) n body`,
                      `tops` |-> `tops`, `ctx` |-> `ctx`]
@@ -196,10 +195,10 @@ Proof
      simp[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
           supportedStmtTraverseTheory.supported_iterator_exists_def] >>
      disch_then irule >> strip_tac >>
-     irule nonslot_iterator_expr_pre >>
-     conj_tac >- (qexistsl [`ctx`,`[]`] >> first_assum ACCEPT_TAC) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexistsl [`bd`,`id`,`body`,`n`,`tops`,`typ`] >> simp[]) >>
+     mp_tac (Q.INST [`c` |-> `cenv`, `mods` |-> `[(NONE,tops)]`,
+                      `exps` |-> `[]`, `support_tops` |-> `tops`,
+                      `loop_body` |-> `body`] nonslot_iterator_expr_pre_with_support) >>
+     simp[]) >>
   asm_x "prepared" irule >> conj_tac
   >- suspend "capture" >>
   rpt conj_tac >> first_assum ACCEPT_TAC

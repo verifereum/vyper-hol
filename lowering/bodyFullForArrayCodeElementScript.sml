@@ -7,7 +7,7 @@ Ancestors
   exprSimHypsDefs bodyInvSplit bodyPtrDefs loweringStateRelDefs loweringPosts
   compileEnv stmtLowering ptrDiscipline words arithmetic
   venomState valueEncoding valueEncodingDefs valueEncodingProps finite_map list
-  supportedStmts vyperAST vyperState vyperValueOperation
+  vyperAST vyperState vyperValueOperation
 
 Theorem for_nonslot_array_code_copy_reached:
   contract_inv mods exps ctx c cx /\ expr_sim_inv_mods mods c cx env es /\
@@ -49,11 +49,8 @@ Proof
     (disch_tac >> drule_all for_nonslot_array_ctor_source_read >> simp[]) >>
   `!x. c.ce_imm_alloca = SOME (Var x) ==> not_fresh_at sa x` by
     metis_tac[local_ptrs_reserved_imm_base] >>
-  (* Only the input lemma's syntactic type-link needs the dummy Name. *)
   Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
-  `ArrayT fty bd = ArrayT fty bd /\ fty = fty /\
-   evaluate_type (get_tenv cx) fty = SOME dtv /\ stride = type_memory_size dtv /\
-   (stride = 32 \/ ?q. stride = 32 * q /\ 32 < stride) /\
+  `(stride = 32 \/ ?q. stride = 32 * q /\ 32 < stride) /\
    w2n dw + capacity < dimword (:256) /\
    ?v a. EL k vs = Value v /\ value_has_type dtv v /\ val_wf dtv v /\
      immutable_holds c cx fty (Value v) a es s /\
@@ -70,19 +67,13 @@ Proof
          op_taint tn region = {} /\ op_prov G region = NONE) /\
      (~c.ce_is_ctor ==>
        w2n a + stride <= LENGTH s.vs_data_section /\ w2n a + stride < dimword (:256))`
-    >- (irule (for_immutable_element_copy_input_mods |>
-       INST_TYPE [alpha |-> ``:256``] |>
-       Q.INST [`e` |-> `Name (ArrayT fty bd) ""`,
-               `n` |-> `bound_length bd`, `loop_body` |-> `[]`]) >>
-     simp[expr_type_def, supported_stmt_def] >>
-     rpt conj_tac
-     >- (qexists_tac `aidItem` >> simp[])
-     >- (qexistsl [`env`,`mods`] >> Cases_on `bd` >>
-         simp[supported_iterator_def])
-     >- (qexistsl [`av`,`Value (ArrayV av)`] >> simp[read_result_def,return_def])
-     >- (qexistsl [`H`,`ctx`,`func`] >> simp[]) >>
-     qexistsl [`DF H`,`d`] >> simp[]) >>
-  qpat_x_assum `ArrayT fty bd = ArrayT fty bd /\ _`
+    >- (mp_tac (for_immutable_element_copy_input |>
+        INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``] |>
+        Q.INST [`tv` |-> `dtv`, `bytes` |-> `stride`, `dst` |-> `dw`,
+           `header` |-> `case bd of Fixed _ => 0 | Dynamic _ => 32`,
+           `aid` |-> `aidItem`, `D` |-> `DF H`]) >>
+        simp[]) >>
+  qpat_x_assum `(stride = 32 \/ _) /\ _`
     (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `?v a. EL k vs = Value v /\ _`
     (qx_choosel_then [`v`,`a`] (map_every assume_tac o CONJUNCTS)) >>
