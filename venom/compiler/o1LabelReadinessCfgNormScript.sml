@@ -1,5 +1,6 @@
 Theory o1LabelReadinessCfgNorm
 Ancestors
+  cfgNormSupplyScan
   o1PassContract cfgNormDefs cfgTransform o1ContractCfgNormStep
   unitShapeDefs irSupply venomInst list rich_list venomPassDispatcher
 
@@ -81,16 +82,16 @@ Proof
 QED
 
 Theorem find_split_label_absent[local]:
-  !bbs fn s fn' changed s' rels.
+  !bbs snapshot fn s fn' changed s' rels.
   cfg_label_absent "runtime_begin" fn /\
-  EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-  find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+  find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
   cfg_label_absent "runtime_begin" fn'
 Proof
-  rpt strip_tac >>
-  drule cfgNormSupplySimTheory.find_and_split_supply_cases >> strip_tac
-  >- gvs[] >>
-  fs[EVERY_MEM] >> metis_tac[insert_split_label_absent]
+  mp_tac (Q.INST [`P` |-> `\s f t g _ _. cfg_label_absent "runtime_begin" f ==> cfg_label_absent "runtime_begin" g`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >> metis_tac[insert_split_label_absent]) >>
+  rpt strip_tac >> first_x_assum (drule_then mp_tac) >> simp[]
 QED
 
 Theorem iter_label_absent[local]:
@@ -106,9 +107,7 @@ Proof
   PairCases_on `x` >>
   rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,round_rels,s1)` >>
   `cfg_label_absent "runtime_begin" fn1` by
-    (fs[cfg_norm_round_supply_def] >>
-     `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by simp[EVERY_MEM] >>
-     drule_all find_split_label_absent >> simp[]) >>
+    (fs[cfg_norm_round_supply_def] >> drule_all find_split_label_absent >> simp[]) >>
   reverse (Cases_on `changed`)
   >- gvs[cfg_norm_iter_supply_def] >>
   Cases_on `cfg_norm_iter_supply n s1 fn1`

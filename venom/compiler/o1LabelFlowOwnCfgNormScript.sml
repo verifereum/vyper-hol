@@ -124,14 +124,21 @@ Theorem cfg_norm_round_code_end_uses:
     (i.inst_opcode = CODECOPY /\ ?dst sz.
       i.inst_operands = [dst; Var x; sz] /\ dst <> Var x /\ sz <> Var x))
 Proof
-  strip_tac >> drule cfg_norm_round_supply_cases >> strip_tac
-  >- gvs[] >>
-  `wf_function fn'` by metis_tac[insert_split_supply_wf_function] >>
-  `ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s'` by
-    metis_tac[insert_split_supply_ir_covered] >>
-  simp[] >> drule insert_split_supply_labels >> strip_tac >>
-  drule_at (Pat `insert_split_supply _ _ _ _ = _`)
-    cfg_split_code_end_uses >> simp[]
+  strip_tac >>
+  `RTC cfg_norm_split_step (s,fn) (s',fn')` by metis_tac[cfg_norm_round_supply_cases] >>
+  mp_tac (Q.INST [`P` |-> `\s f. wf_function f /\ ir_supply_covers_fn s f /\
+    ir_supply_inst_ok s /\
+    (!i x. MEM i (fn_insts f) /\ MEM (Var x) i.inst_operands /\ code_end_var f x ==>
+      (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var x]) \/
+      (i.inst_opcode = CODECOPY /\ ?dst sz.
+        i.inst_operands = [dst; Var x; sz] /\ dst <> Var x /\ sz <> Var x))`]
+    cfg_norm_split_steps_invariant) >>
+  BETA_TAC >> impl_tac
+  >- (rpt gen_tac >> strip_tac >>
+      drule insert_split_supply_labels >> strip_tac >>
+      drule_at (Pat `insert_split_supply _ _ _ _ = _`) cfg_split_code_end_uses >>
+      simp[] >> metis_tac[insert_split_supply_ir_covered, insert_split_supply_wf_function]) >>
+  disch_then (qspecl_then [`s`,`fn`,`s'`,`fn'`] mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_iter_code_end_uses:

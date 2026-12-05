@@ -235,7 +235,7 @@ Proof
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disch_then strip_assume_tac >>
       `wf_function fn /\ wf_function next_fn` by
-        (drule_all_then assume_tac cfg_norm_round_supply_norm_inv >>
+        (drule_all_then assume_tac insert_split_supply_norm_inv >>
          gvs[supply_norm_inv_def]) >>
       `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
         (irule venomExecProofsTheory.wf_lookup_block >> simp[]) >>

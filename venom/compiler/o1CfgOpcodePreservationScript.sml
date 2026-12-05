@@ -1,5 +1,6 @@
 Theory o1CfgOpcodePreservation
 Ancestors
+  cfgNormSupplyScan
   cfgNormDefs cfgNormSupplyProofs cfgNormSupplySim cfgTransform
   cfgTransformProps venomInst ctxLookupAgreeHelpers list
 Libs
@@ -71,18 +72,23 @@ Proof
 QED
 
 Theorem cfg_find_split_opcode_predicate[local]:
-  !bbs fn s fn' changed s' rels.
-  P ASSIGN /\ P JMP /\
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn.fn_blocks /\
-  EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-  find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) fn'.fn_blocks
+  !bbs snapshot fn s fn' changed s' rels.
+  op_ok ASSIGN /\ op_ok JMP /\
+  EVERY (\bb. EVERY (\i. op_ok i.inst_opcode) bb.bb_instructions) fn.fn_blocks /\
+  find_and_split_supply snapshot fn s bbs = SOME (fn',changed,rels,s') ==>
+  EVERY (\bb. EVERY (\i. op_ok i.inst_opcode) bb.bb_instructions) fn'.fn_blocks
 Proof
   rpt gen_tac >> strip_tac >>
-  drule find_and_split_supply_cases >> strip_tac >- gvs[] >>
-  irule cfg_insert_split_opcode_predicate >> simp[] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  gvs[EVERY_MEM] >> metis_tac[]
+  mp_tac (Q.INST [`P` |-> `\s f t g _ _. EVERY (\bb. EVERY (\i. op_ok i.inst_opcode) bb.bb_instructions) f.fn_blocks ==> EVERY (\bb. EVERY (\i. op_ok i.inst_opcode) bb.bb_instructions) g.fn_blocks`]
+    find_and_split_supply_induct) >>
+  BETA_TAC >> impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      rename1 `insert_split_supply initial f pred target = (mid,t)` >>
+      `EVERY (\i. op_ok i.inst_opcode) pred.bb_instructions /\
+       EVERY (\i. op_ok i.inst_opcode) target.bb_instructions` by
+        (fs[EVERY_MEM] >> metis_tac[]) >>
+      drule_all (Q.INST [`P` |-> `op_ok`] cfg_insert_split_opcode_predicate) >> simp[]) >>
+  disch_then (drule_then mp_tac) >> simp[]
 QED
 
 Theorem cfg_round_opcode_predicate[local]:
@@ -93,7 +99,7 @@ Theorem cfg_round_opcode_predicate[local]:
 Proof
   strip_tac >> gvs[cfg_norm_round_supply_def] >>
   irule cfg_find_split_opcode_predicate >> simp[] >>
-  goal_assum (drule_at Any) >> simp[EVERY_MEM]
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem cfg_iter_opcode_predicate[local]:

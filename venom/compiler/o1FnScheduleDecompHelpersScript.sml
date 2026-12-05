@@ -153,8 +153,9 @@ Theorem run_configured_fn_pass_fold_cons_step:
     (unit with cu_context := unit.cu_context with ctx_functions :=
        MAP (\f. if f.fn_name = fn.fn_name then fn else f)
          unit.cu_context.ctx_functions) ==>
-  ?observed out.
+  ?observed out resolved.
     fn_pass_step rpolicy pass observed s fn out /\
+    resolve_label_map out.fpo_label_map = SOME resolved /\
     observed = (unit with cu_context := unit.cu_context with ctx_functions :=
       MAP (\f. if f.fn_name = fn.fn_name then fn else f)
         unit.cu_context.ctx_functions) /\
@@ -164,13 +165,13 @@ Theorem run_configured_fn_pass_fold_cons_step:
            unit.cu_context.ctx_functions) /\
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy passes
       unit out.fpo_supply out.fpo_function (labels ++ out.fpo_label_map)
-      (data_relabels ++ out.fpo_data_relabels) =
+      (data_relabels ++ resolved ++ out.fpo_data_relabels) =
       SOME result
 Proof
   simp[run_configured_fn_pass_fold_def, AllCaseEqs()] >> rpt strip_tac >>
   drule unit_with_current_fn_lookup >> strip_tac >>
   drule unit_with_current_fn_MAP >> strip_tac >>
-  qexists_tac `out` >> gvs[fn_pass_step_def] >>
+  qexistsl_tac [`out`, `resolved`] >> gvs[fn_pass_step_def] >>
   irule covers_unit_replace >> simp[] >>
   qexists_tac `fn` >> simp[]
 QED
@@ -186,7 +187,8 @@ Theorem run_configured_fn_passes_success:
     apply_unit_label_map labels
       (unit with cu_context := unit.cu_context with ctx_functions := fns) =
       SOME mapped /\
-    unit' = apply_unit_data_relabels data_relabels mapped
+    unit' = apply_unit_data_relabels data_relabels
+      (mapped with cu_data_segment := unit.cu_data_segment)
 Proof
   simp[run_configured_fn_passes_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >> metis_tac[]

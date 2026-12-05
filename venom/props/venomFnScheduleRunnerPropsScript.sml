@@ -169,12 +169,13 @@ QED
 Theorem run_configured_fn_pass_fold_threads_current:
   run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
-  ?observed out.
+  ?observed out resolved.
     unit_with_current_fn unit fn = SOME observed /\
     runner rpolicy pass observed s fn = SOME out /\
+    resolve_label_map out.fpo_label_map = SOME resolved /\
     run_configured_fn_pass_fold runner rpolicy passes unit
       out.fpo_supply out.fpo_function (labels ++ out.fpo_label_map)
-      (data_relabels ++ out.fpo_data_relabels) =
+      (data_relabels ++ resolved ++ out.fpo_data_relabels) =
       SOME result
 Proof
   simp[run_configured_fn_pass_fold_def, AllCaseEqs()] >> metis_tac[]
