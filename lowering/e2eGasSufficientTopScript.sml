@@ -647,7 +647,7 @@ Theorem e2e_deploy_gas_sufficient:
             (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
                obs am tx [(NONE, tops)] [])) /\
          LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
-         r = INR (SOME OutOfGas) ==>
+         frame_raises (add_frame_gas g' es) OutOfGas ==>
          max_code_size < LENGTH runtime_bc + imm_len tops)
 Proof
   rpt gen_tac >> strip_tac >>

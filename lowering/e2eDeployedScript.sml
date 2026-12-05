@@ -482,6 +482,20 @@ Definition frame_starved_def:
       frame_outcome es r es' (SOME exc) out lgs /\ frame_raises es exc
 End
 
+(* A nested call returns to the live world. A root call establishes the
+   next transaction's world on success and keeps the entry world on failure. *)
+Definition world_after_call_def:
+  world_after_call am r es' =
+    case r of
+      INL () =>
+        am with <| accounts := es'.rollback.accounts;
+                   tStorage := es'.rollback.tStorage;
+                   logs := [];
+                   pending_deletions := es'.rollback.toDelete |>
+    | INR NONE => next_source_machine am es'
+    | INR (SOME _) => am
+End
+
 (* TOP-LEVEL: constructor correctness over a fixed storage horizon. *)
 Theorem e2e_deploy_correctness_deployed:
   !fin policy tops deploy_bc runtime_bc am tx es H.
@@ -502,7 +516,7 @@ Theorem e2e_deploy_correctness_deployed:
                   ~MEM tx.target es'.rollback.toDelete /\
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     [(NONE, tops)] [] = INL (am', rqs) ==>
-                  deployed H tops runtime_bc (next_source_machine am' es')
+                  deployed H tops runtime_bc (world_after_call am' r es')
                     tx.target tx.target)))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -808,19 +822,6 @@ Proof
   >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC
 QED
-
-(* A nested call returns to the live world. A root call establishes the
-   next transaction's world on success and keeps the entry world on failure. *)
-Definition world_after_call_def:
-  world_after_call am r es' =
-    case r of
-      INL () =>
-        am with <| accounts := es'.rollback.accounts;
-                   tStorage := es'.rollback.tStorage;
-                   pending_deletions := es'.rollback.toDelete |>
-    | INR NONE => next_source_machine am es'
-    | INR (SOME _) => am
-End
 
 Theorem lookup_account_world_after_call_code:
   (lookup_account a es'.rollback.accounts).code = (lookup_account a am.accounts).code /\

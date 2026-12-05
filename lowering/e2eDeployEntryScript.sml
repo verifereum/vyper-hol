@@ -19,8 +19,8 @@ End
 (* The grouped entry relation used by the deployment headline. *)
 Definition deploy_entry_rel_def:
   deploy_entry_rel tops deploy_bc am tx es <=>
-    ?ctxt rb args_bytes.
-      es.contexts = [(ctxt, rb)] /\
+    ?ctxt rb rest args_bytes.
+      es.contexts = (ctxt, rb) :: rest /\
       evm_state_ok es /\
       (?d. es.msdomain = Collect d) /\
       frame_fresh ctxt /\ ctxt.msgParams.outputTo = Code tx.target /\

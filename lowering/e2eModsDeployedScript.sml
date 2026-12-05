@@ -410,7 +410,7 @@ Theorem e2e_deploy_correctness_deployed_mods:
                   ~MEM tx.target es'.rollback.toDelete /\
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     mods exps = INL (am', rqs) ==>
-                  deployed_mods H mods exps runtime_bc (next_source_machine am' es')
+                  deployed_mods H mods exps runtime_bc (world_after_call am' r es')
                     tx.target tx.target)))
 Proof
   rpt gen_tac >> strip_tac >>

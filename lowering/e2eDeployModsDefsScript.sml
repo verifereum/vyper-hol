@@ -82,9 +82,9 @@ QED
 
 Definition deploy_state_rel_mods_def:
   deploy_state_rel_mods mods exps deploy_bc am tx es <=>
-    ?ctxt rb args_bytes.
-      es.contexts = [(ctxt, rb)] /\
-      wf_state es /\ balance_bounded (2 ** 256 - 1) es /\
+    ?ctxt rb rest args_bytes.
+      es.contexts = (ctxt, rb) :: rest /\
+      wf_state es /\ returndata_bounded es /\ balance_bounded (2 ** 256 - 1) es /\
       (?d. es.msdomain = Collect d) /\
       account_empty (lookup_account tx.target es.originalAccounts) /\
       ctxt.jumpDest = NONE /\ ~ctxt.msgParams.static /\
@@ -198,8 +198,8 @@ End
 (* The fresh creation frame and empty target storage for a linked unit. *)
 Definition deploy_entry_rel_mods_def:
   deploy_entry_rel_mods mods exps deploy_bc am tx es <=>
-    ?ctxt rb args_bytes.
-      es.contexts = [(ctxt, rb)] /\
+    ?ctxt rb rest args_bytes.
+      es.contexts = (ctxt, rb) :: rest /\
       evm_state_ok es /\
       (?d. es.msdomain = Collect d) /\
       frame_fresh ctxt /\ ctxt.msgParams.outputTo = Code tx.target /\

@@ -12108,7 +12108,7 @@ Theorem e2e_deploy_gas_sufficient_mods:
             (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
                obs am tx mods exps)) /\
          LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
-         r = INR (SOME OutOfGas) ==>
+         frame_raises (add_frame_gas g' es) OutOfGas ==>
          max_code_size < LENGTH runtime_bc + imm_len_mods mods)
 Proof
   rpt gen_tac >> strip_tac >>
