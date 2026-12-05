@@ -1020,10 +1020,12 @@ Proof
   simp[accepted_finalizers_def] >> disch_then (DISJ_CASES_THEN SUBST_ALL_TAC)
   >- (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`, `es`, `a`, `post`]
         mp_tac codegen_correct_static_abort >>
-      simp[]) >>
+      impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+      disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `prog'`, `Inv`, `vs`, `es`, `a`, `post`]
     mp_tac codegen_correct_static_abort_asm_opt_own >>
-  simp[]
+  impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 Theorem vyper_call_correct_at_marks_own:
@@ -1255,7 +1257,13 @@ Proof
      qspecl_then [`n`, `fin`, `rpolicy`, `out.po_unit`, `cplan`, `prog`,
                   `prog'`, `raw_reachable vs0`, `vs0`, `es`, `a`, `u`]
        mp_tac codegen_correct_static_abort_fin >>
-     impl_tac >- (BETA_TAC >> simp[]) >>
+     impl_tac
+     >- (BETA_TAC >> simp[] >> rpt conj_tac >>
+         FIRST [first_assum ACCEPT_TAC,
+                strip_tac >>
+                qpat_assum `fin = asm_opt_finalizer ==> sym_unit_static_ok _ /\ _`
+                  (strip_assume_tac o UNDISCH) >>
+                simp[] >> first_assum ACCEPT_TAC]) >>
      disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST
     [`ctx` |-> `unit.cu_context`, `ctx'` |-> `out.po_unit.cu_context`,
@@ -2149,13 +2157,12 @@ Proof
     (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `run_context (MAX fuel (cfg_norm_fuel out.po_unit.cu_context raw_fuel))
-     out.po_unit.cu_context vs = Abort Revert_abort post` by
-    (irule run_context_terminates_mono >>
-     simp[terminates_def]) >>
+     out.po_unit.cu_context vs = run_context fuel out.po_unit.cu_context vs` by
+    (irule ctorDeployRunBoundedTheory.run_context_terminates_mono >> simp[terminates_def]) >>
   `run_context (MAX fuel (cfg_norm_fuel out.po_unit.cu_context raw_fuel))
-     out.po_unit.cu_context vs = Abort Revert_abort tpost` by
-    (irule run_context_terminates_mono >>
-     simp[terminates_def]) >>
+     out.po_unit.cu_context vs =
+       run_context (cfg_norm_fuel out.po_unit.cu_context raw_fuel) out.po_unit.cu_context vs` by
+    (irule ctorDeployRunBoundedTheory.run_context_terminates_mono >> simp[terminates_def]) >>
   gvs[]
 QED
 
