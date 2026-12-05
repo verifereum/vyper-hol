@@ -758,11 +758,7 @@ Theorem assign_inst_ok_sim_marked_count:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -1152,11 +1148,7 @@ Theorem log_inst_ok_sim_marked_count:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -1497,11 +1489,7 @@ Theorem assert_inst_ok_sim_marked_count:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -1835,11 +1823,7 @@ Theorem assert_unreachable_inst_ok_sim_marked_count:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -2229,11 +2213,7 @@ Theorem phi_inst_ok_sim_marked_count:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -2678,11 +2658,7 @@ Theorem initial_fmp_inst_ok_sim_marked_count:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -3119,11 +3095,7 @@ Theorem bump_inst_ok_sim_marked_count:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -3621,11 +3593,7 @@ Theorem istore_inst_ok_sim_marked_count:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -4110,11 +4078,7 @@ Theorem gen_inst_ok_sim_marked_reloc:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\
@@ -4568,11 +4532,7 @@ Theorem gen_inst_ok_sim_marked:
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\
-    (* Jumps are simulated against the frame invariant (genFrameSim), whose
-       statements carry the join-reorder and target-resolution premises a
-       jump needs and land at the target block's pc.  DJMP is outside
-       unit_shape_ok, and Venom's DJMP indexes its label list while the
-       generated code jumps to the selector value. *)
+    (* Frame simulation covers JMP and JNZ. inst_shape_ok excludes DJMP. *)
     ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
     inst_wf inst /\

@@ -4677,12 +4677,6 @@ val linked_ctor_rewritten_checked_env_tac =
         (type_env_all_modules mods) checked_env` by
        (rewrite_tac[whitelistLinkedBodyEnvTheory.linked_body_env_def] >>
         rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     `!name. ~MEM (StructDecl name []) tops'` by
-       (qx_gen_tac `empty_struct` >> strip_tac >>
-        drule_all (Q.INST [`mode` |-> `T`, `src` |-> `NONE`,
-          `tl` |-> `StructDecl empty_struct []`]
-            vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked) >>
-        simp[NoAsms, check_toplevel_decl_def]) >>
      `?checked_out. type_stmts checked_env NoneT cpkg6 = SOME checked_out` by
        (qpat_assum `cpkg6 = _` (fn ss =>
          simp[NoAsms, Abbr `checked_env`, ss, GSYM optionTheory.IS_SOME_EXISTS]) >>
