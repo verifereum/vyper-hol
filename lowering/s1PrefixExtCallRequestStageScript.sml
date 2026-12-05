@@ -270,7 +270,12 @@ Proof
   conj_tac
   >- (qpat_assum `!e st. (e = addr \/ MEM e tail) /\ _ ==> expr_body_pre _ _ _ _ _` irule >>
       simp[] >> metis_tac[expr_body_pre_static_facts]) >>
-  conj_tac >- (rpt gen_tac >> disch_tac >> conj_tac >> first_assum (drule_then ACCEPT_TAC)) >>
+  conj_tac
+  >- (rpt gen_tac >> disch_tac >> conj_tac
+      >- qpat_assum `!st target mid. _ ==> body_exprs_full_ok cx _`
+           (drule_then ACCEPT_TAC) >>
+      qpat_assum `!st target mid. _ ==> body_exprs_prefix_ok cx _`
+        (drule_then ACCEPT_TAC)) >>
   conj_tac
   >- (rpt gen_tac >> strip_tac >> simp[Abbr `kw_es`] >> conj_tac >>
       first_assum (fn th =>
