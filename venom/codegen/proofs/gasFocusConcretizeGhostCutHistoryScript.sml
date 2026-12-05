@@ -276,7 +276,7 @@ Proof
                (first_x_assum irule >> decide_tac) >>
              fs[ptr_observation_reachable_def] >>
              drule frame_reachable_functions_member >> simp[]) >>
-         fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
+         metis_tac[active_inst_mem_fn_insts]) >>
       `(EL i h).po_inst.inst_outputs = []` by
         (drule o1_ctx_shape_instructions_wf >>
          simp[EVERY_MEM] >> strip_tac >>

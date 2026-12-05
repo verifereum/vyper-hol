@@ -2578,10 +2578,7 @@ Theorem ircf_intret_result:
     ircf_cross tn (ircf_gam_stk fn_meta rma C stk) s' t'
 Proof
   strip_tac >>
-  `MEM inst (fn_insts fn)` by
-    (fs[contextCodegenRelTheory.active_inst_def, fn_insts_def] >>
-     irule venomInstTheory.fmp_fn_insts_blocks_intro >>
-     metis_tac[MEM_EL]) >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst.inst_opcode <> DRET /\ inst.inst_opcode <> RETFMP` by
     (fs[ptr_discipline_def, EVERY_MEM] >>
      metis_tac[fn_ptr_ok_def]) >>
