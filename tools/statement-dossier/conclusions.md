@@ -49,10 +49,10 @@ Either the frame starved: it stopped with `OutOfGas`, or with
 
 ## calldata_result_rel_mods
 
-Or the run gives the source's result: if the calldata selects no function
-of the deployed interface, the frame reverts with empty return data;
-otherwise the result matches the source run of the selected function on the
-decoded arguments.
+Or the run gives the source's result: if the calldata is dispatched to no
+function of the deployed interface, the frame reverts with empty return data;
+otherwise the result matches the source run of that function on the decoded
+arguments.
 
 ## IN
 
@@ -63,7 +63,7 @@ its code is scheduled for deletion after the run,
 
 and the frame was entered by a call made in world `am`: the caller's saved
 snapshot (what the EVM restores if this frame fails) holds `am`'s accounts
-and transient storage, from before the call's value transfer. A root frame
+and transient storage, from before any value transfer on entry. A root frame
 has no caller, so nothing is asked of it.
 
 ## deployed_mods
@@ -124,7 +124,7 @@ every gas filling,
 
 ## calldata_dispatch_mods
 
-and, when the calldata selects function `f` with arguments `vals`,
+and, when the calldata is dispatched to function `f` with arguments `vals`,
 
 ## gas_source_exempt_mods
 
