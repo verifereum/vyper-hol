@@ -269,32 +269,37 @@ Definition bb_ends_in_djmp_def:
 End
 
 Definition find_and_split_supply_def:
-  find_and_split_supply func s [] = SOME (func,F,[],s) /\
-  find_and_split_supply func s (bb::rest) =
-    let preds = block_preds func bb.bb_label in
-    if LENGTH preds <= 1 then find_and_split_supply func s rest
+  find_and_split_supply snapshot func s [] = SOME (func,F,[],s) /\
+  find_and_split_supply snapshot func s (bb::rest) =
+    let preds = block_preds snapshot bb.bb_label in
+    if LENGTH preds <= 1 then find_and_split_supply snapshot func s rest
     else
       case FIND (\p. num_succs p > 1) preds of
-        NONE => find_and_split_supply func s rest
+        NONE => find_and_split_supply snapshot func s rest
       | SOME pred_bb =>
           let djmp = bb_ends_in_djmp pred_bb in
           if djmp /\ 1 < LENGTH (FILTER bb_ends_in_djmp preds) then NONE
           else
-            case insert_split_supply s func pred_bb bb of (func',s1) =>
-              let relabels =
-                if djmp then [(bb.bb_label,(LAST func'.fn_blocks).bb_label)]
-                else []
-              in
-                SOME (func',T,relabels,s1)
+            case (lookup_block pred_bb.bb_label func.fn_blocks,
+                  lookup_block bb.bb_label func.fn_blocks) of
+              (SOME pred,SOME target) =>
+                (case insert_split_supply s func pred target of (func',s1) =>
+                  case find_and_split_supply snapshot func' s1 rest of
+                    NONE => NONE
+                  | SOME (out,_,later,s2) =>
+                      SOME (out,T,
+                        if djmp then (bb.bb_label,(LAST func'.fn_blocks).bb_label)::later
+                        else later,s2))
+            | _ => NONE
 End
 
 Definition cfg_norm_round_supply_def:
   cfg_norm_round_supply s func =
-    find_and_split_supply func s func.fn_blocks
+    find_and_split_supply func func s func.fn_blocks
 End
 
 Definition cfg_norm_iter_supply_def:
-  cfg_norm_iter_supply 0 s func = SOME (func,[],s) /\
+  cfg_norm_iter_supply 0 s func = NONE /\
   cfg_norm_iter_supply (SUC n) s func =
     case cfg_norm_round_supply s func of
       NONE => NONE
