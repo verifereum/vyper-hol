@@ -1645,11 +1645,13 @@ Theorem no_ctor_fold_context_free_step:
     (labels ++ out.fpo_label_map)
     (rels ++ out.fpo_data_relabels) = SOME result
 Proof
-  simp[Once run_configured_fn_pass_fold_def] >>
-  strip_tac >> gvs[AllCaseEqs()]
+  strip_tac >>
+  Cases_on `unit_with_current_fn unit fn`
+  >- fs[Once run_configured_fn_pass_fold_def] >>
+  metis_tac[no_ctor_fold_step]
 QED
 
-Theorem no_ctor_late_fold:
+Theorem no_ctor_late_fold_with_relabels[local]:
   makeSsaDefs$make_ssa_current_fn s fn = (fn,s) /\
   simplifyCfgDefs$simplify_cfg_fn_with_labels fn = (fn,[]) /\
   singleUseExpansionDefs$sue_expand_function_supply s fn = (expanded,t) /\
@@ -1659,7 +1661,7 @@ Theorem no_ctor_late_fold:
     [CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
      CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
      CFP_Simple VP_CFGNormalization] unit s fn [] [] = SOME (last,labels,rels,final) ==>
-  last = ordered /\ labels = [] /\ final = t
+  last = ordered /\ labels = [] /\ rels = relabels /\ final = t
 Proof
   strip_tac >>
   `!observed. execute_configured_fn_pass rpolicy (CFP_Simple VP_MakeSSA)
@@ -1690,7 +1692,7 @@ Proof
   simp[NoAsms, run_configured_fn_pass_fold_def] >> metis_tac[]
 QED
 
-Theorem no_ctor_fixed_late_result:
+Theorem no_ctor_fixed_late_result_with_relabels[local]:
   fn = (mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 0 ASSIGN [Lit p] ["%0"];
@@ -1718,7 +1720,7 @@ Theorem no_ctor_fixed_late_result:
     [CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
      CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
      CFP_Simple VP_CFGNormalization] unit s fn [] [] = SOME (last,labels,rels,final) ==>
-  last = ordered /\ labels = []
+  last = ordered /\ labels = [] /\ rels = []
 Proof
   strip_tac >>
   drule_all no_ctor_late_sue_concrete >> strip_tac >>
@@ -1731,7 +1733,7 @@ Proof
      metis_tac[]) >>
   `cfg_norm_function_supply t ordered = SOME (ordered,[],t)` by
     metis_tac[no_ctor_late_cfg_norm] >>
-  drule_all no_ctor_late_fold >> simp[]
+  drule_all no_ctor_late_fold_with_relabels >> simp[]
 QED
 
 Theorem no_ctor_optimized_context_shape:
@@ -1833,8 +1835,8 @@ Proof
     <| fn_eom := SOME (m + w2n n); fn_mems_used := [(Allocation 0,m,w2n n)];
        fn_fmp_signature := SOME
          <| fms_has_fmp_param := F; fms_publishes := F |> |>` >>
-  `last = ordered /\ labels = []` by
-    (irule no_ctor_fixed_late_result >>
+  `last = ordered /\ labels = [] /\ rels = []` by
+    (irule no_ctor_fixed_late_result_with_relabels >>
      goal_assum (drule_at (Pat `run_configured_fn_pass_fold _ _
        (_::CFP_Simple VP_SimplifyCFG::_) _ _ _ [] [] = _`)) >>
      qexistsl_tac [`m + w2n n`, `[(Allocation 0,m,w2n n)]`, `n`, `n2w m`] >>
@@ -1842,7 +1844,7 @@ Proof
   qpat_x_assum `apply_unit_label_map _ _ = _` mp_tac >>
   simp[no_ctor_empty_label_map] >> disch_then (SUBST_ALL_TAC o SYM) >>
   qexistsl_tac [`n2w m`, `m + w2n n`, `[(Allocation 0,m,w2n n)]`] >>
-  simp[Abbr `ordered`, venomFnScheduleRunnerPropsTheory.apply_unit_data_relabels_context]
+  simp[Abbr `ordered`, apply_unit_data_relabels_def]
 QED
 
 Theorem no_ctor_actual_prefix:

@@ -16,24 +16,9 @@ Theorem conditional_jump_execution:
   step_inst_base inst s = OK post ==>
   ?lbl. post = jump_to lbl s /\ step_inst_base inst t = OK (jump_to lbl t)
 Proof
-  simp[MEM] >> strip_tac >>
-  qpat_x_assum `step_inst_base inst s = OK post` mp_tac >>
-  simp[step_inst_base_opcode_eqs]
-  >- (disch_then
-        (strip_assume_tac o SIMP_RULE (srw_ss ()) [AllCaseEqs()]) >>
-      gvs[] >> metis_tac[]) >>
   strip_tac >>
-  Cases_on `inst.inst_operands` >> fs[] >>
-  rename1 `inst.inst_operands = selector::label_ops` >>
-  `eval_operand selector t = eval_operand selector s` by metis_tac[] >>
-  Cases_on `eval_operand selector s` >> fs[] >>
-  Cases_on `extract_labels label_ops` >> fs[] >>
-  rename1 `eval_operand selector s = SOME addr` >>
-  Cases_on `resolve_label_addr t.vs_labels addr` >> fs[] >>
-  rename1 `resolve_label_addr t.vs_labels addr = SOME lbl` >>
-  rename1 `extract_labels label_ops = SOME labels` >>
-  Cases_on `MEM lbl labels` >> gvs[] >>
-  qexists_tac `lbl` >> simp[]
+  irule passSharedTransferTheory.step_inst_base_jump_ok_transfer >>
+  fs[MEM] >> metis_tac[]
 QED
 
 Theorem conditional_jump_operands:
