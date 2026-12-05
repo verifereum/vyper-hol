@@ -71,7 +71,7 @@ Proof
   qpat_x_assum `stack_peephole_opts asm = _` mp_tac >>
   simp[Once stack_peephole_opts_def] >>
   simp[AllCaseEqs()] >> strip_tac >> simp[] >>
-  gvs[]
+  rpt BasicProvers.var_eq_tac >> fs[]
   >- (PairCases_on `z` >> gvs[])
   >- (PairCases_on `z` >> gvs[])
   >- (PairCases_on `z` >> gvs[]) >>
