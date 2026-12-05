@@ -143,8 +143,10 @@ QED
 val deploy_code_fits = EQT_ELIM ((REWRITE_CONV [imm_len_mods_def] THENC EVAL) ``
   ~(max_code_size < LENGTH linked_witness_runtime_bc + imm_len_mods linked_witness_mods)``)
 
-val deploy_single = EQT_ELIM (EVAL ``LENGTH linked_witness_es_deploy.contexts = 1``)
-val deploy_gas = MATCH_MP (SPEC_ALL e2e_deploy_gas_sufficient_mods_single_frame)
+val deploy_single = EQT_ELIM (SIMP_CONV (srw_ss()) [linked_witness_es_deploy_def]
+  ``LENGTH linked_witness_es_deploy.contexts = 1``)
+val deploy_gas = MATCH_MP
+  (SPEC_ALL e2eModsTopsDraftTheory.e2e_deploy_gas_sufficient_mods_single_frame)
   (LIST_CONJ (deploy_hypotheses @ [deploy_single, horizon_ok]))
 val call_gas = MATCH_MP (SPEC_ALL vyper_call_gas_sufficient_deployed_mods)
   (LIST_CONJ call_hypotheses)

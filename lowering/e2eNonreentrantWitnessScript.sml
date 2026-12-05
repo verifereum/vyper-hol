@@ -314,7 +314,8 @@ QED
   fun dep_horizon horizon = prove
     (``horizon_ok ^horizon``,
      simp[horizon_ok_def, regions_consistent_def, storage_locks_separated_def])
-  val dep_single = EQT_ELIM (EVAL ``LENGTH (^es_dep).contexts = 1``)
+  val dep_single = EQT_ELIM (SIMP_CONV (srw_ss()) []
+      ``LENGTH (^es_dep).contexts = 1``)
   val dep_evm_state = prove
     (``evm_state_ok ^es_dep``,
      irule (iffRL

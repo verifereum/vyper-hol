@@ -776,7 +776,8 @@ local
   val dep_evm_state = prove
     (``evm_state_ok p23_es_dep``,
      irule (iffRL (MATCH_MP deploy_state_rel_single_frame_evm_state_ok
-       (CONJ p23_deploy_state (EQT_ELIM (EVAL ``LENGTH p23_es_dep.contexts = 1``))))) >>
+       (CONJ p23_deploy_state (EQT_ELIM (SIMP_CONV (srw_ss()) [p23_es_dep_def]
+         ``LENGTH p23_es_dep.contexts = 1``))))) >>
      simp[p23_es_dep_def, p23_frame_def])
   val dep_h_storage = prove
     (``(lookup_account p23_deploy_tx.target
