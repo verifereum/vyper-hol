@@ -435,7 +435,9 @@ Proof
   >- (simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[abi_decode_clean_istore])
   >- (simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[])
   >- (simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[])
-  >- (simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[])
+  >- (`(abi_decode_clean_allocas func s).vs_labels = s.vs_labels` by
+        simp[abi_decode_clean_allocas_def] >>
+      simp[step_inst_base_opcode_eqs, AllCaseEqs()] >> metis_tac[])
   >- simp[step_inst_base_opcode_eqs, AllCaseEqs()]
   >- simp[step_inst_base_opcode_eqs, AllCaseEqs()]
   >- simp[step_inst_base_opcode_eqs, AllCaseEqs()]

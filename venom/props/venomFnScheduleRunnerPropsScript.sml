@@ -132,7 +132,7 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_first_effects:
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels =
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
@@ -143,7 +143,7 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_first_invoke:
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels =
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
@@ -154,7 +154,7 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_first_supply:
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels =
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
@@ -167,13 +167,14 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_threads_current:
-  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels =
+  run_configured_fn_pass_fold runner rpolicy (pass::passes) unit s fn labels data_relabels =
     SOME result ==>
   ?observed out.
     unit_with_current_fn unit fn = SOME observed /\
     runner rpolicy pass observed s fn = SOME out /\
     run_configured_fn_pass_fold runner rpolicy passes unit
-      out.fpo_supply out.fpo_function (labels ++ out.fpo_label_map) =
+      out.fpo_supply out.fpo_function (labels ++ out.fpo_label_map)
+      (data_relabels ++ out.fpo_data_relabels) =
       SOME result
 Proof
   simp[run_configured_fn_pass_fold_def, AllCaseEqs()] >> metis_tac[]
@@ -204,6 +205,33 @@ Proof
   strip_tac >> gvs[unitLabelMapTheory.apply_resolved_unit_label_map_def]
 QED
 
+Theorem apply_unit_data_relabels_context:
+  (apply_unit_data_relabels relabels unit).cu_context = unit.cu_context
+Proof
+  simp[unitLabelMapTheory.apply_unit_data_relabels_def] >>
+  qid_spec_tac `unit` >> Induct_on `relabels` >> simp[] >>
+  Cases_on `h` >> simp[unitLabelMapTheory.apply_unit_data_relabel_def]
+QED
+
+Theorem apply_unit_data_relabels_segment:
+  (apply_unit_data_relabels relabels unit).cu_data_segment =
+    MAP (\section. FOLDL (\ds entry. map_unit_data_section [entry] ds)
+                         section relabels) unit.cu_data_segment
+Proof
+  simp[unitLabelMapTheory.apply_unit_data_relabels_def] >>
+  qid_spec_tac `unit` >> Induct_on `relabels` >> simp[] >>
+  Cases_on `h` >> simp[unitLabelMapTheory.apply_unit_data_relabel_def,
+                       listTheory.MAP_MAP_o, combinTheory.o_DEF]
+QED
+
+Theorem fold_data_relabels_fixed_section:
+  EVERY (\entry. map_unit_data_section [entry] section = section) relabels ==>
+  FOLDL (\ds entry. map_unit_data_section [entry] ds) section relabels =
+    section
+Proof
+  Induct_on `relabels` >> simp[] >> rw[]
+QED
+
 Theorem run_fn_schedule_name_order:
   run_fn_schedule rpolicy passes name unit = SOME (unit',s') ==>
   ctx_fn_names unit'.cu_context = ctx_fn_names unit.cu_context
@@ -212,7 +240,7 @@ Proof
   strip_tac >> gvs[AllCaseEqs()] >>
   drule replace_unique_function_name_order >> strip_tac >>
   drule apply_unit_label_map_function_names >> strip_tac >>
-  gvs[venomInstTheory.ctx_fn_names_def]
+  gvs[apply_unit_data_relabels_context, venomInstTheory.ctx_fn_names_def]
 QED
 
 Theorem run_fn_schedule_unit_labels_wf:
@@ -229,7 +257,8 @@ Theorem run_fn_schedule_global_reserved:
 Proof
   simp[run_fn_schedule_def, run_configured_fn_passes_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
-  drule apply_unit_label_map_global_reserved >> simp[]
+  drule apply_unit_label_map_global_reserved >>
+  simp[apply_unit_data_relabels_context]
 QED
 
 Theorem list_subset_trans:

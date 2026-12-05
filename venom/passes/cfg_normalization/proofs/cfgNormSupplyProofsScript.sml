@@ -1,5 +1,6 @@
 Theory cfgNormSupplyProofs
-Ancestors
+Ancestors list[qualified,ignore_grammar] option[qualified,ignore_grammar]
+  venomFnScheduleRunnerProps[qualified,ignore_grammar]
   cfgNormDefs irSupply cfgTransform cfgTransformProps fcgDefs
 
 Definition cfg_supply_extends_def:
@@ -275,27 +276,70 @@ Proof
 QED
 
 
+Theorem FIND_SOME_MEM:
+  !P xs x. FIND P xs = SOME x ==> MEM x xs
+Proof
+  Induct_on `xs` >> simp[listTheory.FIND_thm] >> rpt strip_tac >>
+  Cases_on `P h` >> gvs[listTheory.FIND_thm] >> metis_tac[]
+QED
+
+Theorem insert_split_supply_last_label[local]:
+  insert_split_supply s fn pred target = (fn',s') ==>
+  MEM (LAST fn'.fn_blocks).bb_label (fn_labels fn')
+Proof
+  Cases_on `build_split_block_supply s pred target` >>
+  PairCases_on `r` >>
+  simp[insert_split_supply_def,venomInstTheory.fn_labels_def] >>
+  strip_tac >> gvs[]
+QED
+
+Theorem find_and_split_supply_success_cases[local]:
+  !bbs fn s fn' changed s' rels.
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    (fn' = fn /\ ~changed /\ rels = [] /\ s' = s) \/
+    (?pred target.
+       changed /\ MEM pred fn.fn_blocks /\ MEM target bbs /\
+       insert_split_supply s fn pred target = (fn',s') /\
+       EVERY (\p. MEM (SND p) (fn_labels fn')) rels)
+Proof
+  Induct_on `bbs`
+  >- simp[find_and_split_supply_def] >>
+  rpt gen_tac >>
+  Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
+  >- (simp[find_and_split_supply_def] >> disch_tac >>
+      first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
+      metis_tac[]) >>
+  Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
+  >- (simp[find_and_split_supply_def] >> disch_tac >>
+      first_x_assum (drule_then strip_assume_tac) >> gvs[] >>
+      metis_tac[]) >>
+  Cases_on `bb_ends_in_djmp x /\
+            1 < LENGTH (FILTER bb_ends_in_djmp (block_preds fn h.bb_label))`
+  >- simp[find_and_split_supply_def] >>
+  `MEM x fn.fn_blocks` by
+    (drule FIND_SOME_MEM >> simp[block_preds_def,listTheory.MEM_FILTER]) >>
+  Cases_on `insert_split_supply s fn x h` >>
+  Cases_on `bb_ends_in_djmp x` >>
+  strip_tac >> gvs[find_and_split_supply_def] >>
+  qexistsl [`x`,`h`] >> simp[] >>
+  drule_then ACCEPT_TAC insert_split_supply_last_label
+QED
+
 Theorem find_and_split_supply_contract:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     cfg_fn_supply_contract s fn' s'
 Proof
-  Induct_on `bbs` >> rpt strip_tac
-  >- gvs[find_and_split_supply_def,cfg_fn_supply_contract_def,
-          cfg_supply_extends_refl]
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     metis_tac[insert_split_supply_contract]
+  rpt strip_tac >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- gvs[cfg_fn_supply_contract_def,cfg_supply_extends_refl] >>
+  metis_tac[insert_split_supply_contract]
 QED
 
 Theorem cfg_norm_round_supply_contract:
   ir_supply_inst_ok s /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_fn_supply_contract s fn' s'
 Proof
   simp[cfg_norm_round_supply_def] >>
@@ -914,50 +958,30 @@ Proof
 QED
 
 
-Theorem FIND_SOME_MEM:
-  !P xs x. FIND P xs = SOME x ==> MEM x xs
-Proof
-  Induct_on `xs` >> simp[listTheory.FIND_thm] >> rpt strip_tac >>
-  Cases_on `P h` >> gvs[listTheory.FIND_thm] >> metis_tac[]
-QED
-
 Theorem find_and_split_supply_covered:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
     EVERY (cfg_supply_covers_block s) bbs /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     cfg_supply_covers_fn s' fn'
 Proof
-  Induct_on `bbs` >> rpt strip_tac
-  >- gvs[find_and_split_supply_def]
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     `MEM x (block_preds fn h.bb_label)` by
-       metis_tac[FIND_SOME_MEM] >>
-     `MEM x fn.fn_blocks` by
-       gvs[block_preds_def,listTheory.MEM_FILTER] >>
-     `cfg_supply_covers_block s x` by
-       (gvs[cfg_supply_covers_fn_blocks,listTheory.EVERY_MEM] >>
-        metis_tac[]) >>
-     irule insert_split_supply_covered >>
-     qexistsl [`fn`,`x`,`s`,`h`] >> simp[]
+  rpt strip_tac >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- gvs[] >>
+  `EVERY (cfg_supply_covers_block s) fn.fn_blocks` by
+    metis_tac[cfg_supply_covers_fn_blocks] >>
+  metis_tac[insert_split_supply_covered,listTheory.EVERY_MEM]
 QED
 
 Theorem cfg_norm_round_supply_covered:
   ir_supply_inst_ok s /\
   cfg_supply_covers_fn s fn /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_supply_covers_fn s' fn'
 Proof
-  rpt strip_tac >>
-  irule find_and_split_supply_covered >>
-  qexistsl [`fn.fn_blocks`,`changed`,`fn`,`s`] >>
-  gvs[cfg_norm_round_supply_def,cfg_supply_covers_fn_blocks]
+  simp[cfg_norm_round_supply_def] >> rpt strip_tac >>
+  metis_tac[find_and_split_supply_covered,cfg_supply_covers_fn_blocks]
 QED
 
 
@@ -1268,14 +1292,12 @@ Proof
   simp[] >> qexists `bb` >> simp[]
 QED
 
-Theorem insert_split_supply_distinct:
-  ir_supply_inst_ok s /\
-  cfg_supply_covers_fn s fn /\
+Theorem insert_split_supply_labels_distinct:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
-  ALL_DISTINCT (fn_ir_inst_ids fn) /\
   MEM pred_bb fn.fn_blocks /\ MEM target_bb fn.fn_blocks /\
   insert_split_supply s fn pred_bb target_bb = (fn',s') ==>
-  ALL_DISTINCT (fn_labels fn') /\ ALL_DISTINCT (fn_ir_inst_ids fn')
+  ALL_DISTINCT (fn_labels fn')
 Proof
   strip_tac >>
   drule insert_split_supply_labels >> strip_tac >>
@@ -1286,13 +1308,21 @@ Proof
      `MEM split_bb.bb_label (fn_ir_labels fn)` by
        metis_tac[MEM_fn_labels_fn_ir_labels] >>
      gvs[cfg_supply_covers_fn_def,listTheory.EVERY_MEM]) >>
-  conj_tac >- gvs[listTheory.ALL_DISTINCT_APPEND] >>
+  gvs[listTheory.ALL_DISTINCT_APPEND]
+QED
+
+Theorem insert_split_supply_distinct:
+  ir_supply_inst_ok s /\
+  cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  ALL_DISTINCT (fn_ir_inst_ids fn) /\
+  MEM pred_bb fn.fn_blocks /\ MEM target_bb fn.fn_blocks /\
+  insert_split_supply s fn pred_bb target_bb = (fn',s') ==>
+  ALL_DISTINCT (fn_labels fn') /\ ALL_DISTINCT (fn_ir_inst_ids fn')
+Proof
+  strip_tac >>
+  conj_tac >- metis_tac[insert_split_supply_labels_distinct] >>
   drule_all insert_split_supply_inst_ids >> strip_tac >>
-  `split_bb' = split_bb /\ repls' = repls` by
-    (qpat_x_assum `build_split_block_supply s pred_bb target_bb =
-                    (split_bb',repls',s')` mp_tac >>
-     simp[]) >>
-  gvs[] >>
   `ALL_DISTINCT (block_ir_inst_ids split_bb) /\
    EVERY (\id. ~MEM id s.irs_used_inst_ids)
      (block_ir_inst_ids split_bb)` by
@@ -1304,30 +1334,59 @@ QED
 
 
 Theorem find_and_split_supply_distinct:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
     EVERY (cfg_supply_covers_block s) bbs /\
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
     ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     ALL_DISTINCT (fn_labels fn') /\ ALL_DISTINCT (fn_ir_inst_ids fn')
 Proof
-  Induct_on `bbs` >> rpt gen_tac >> strip_tac
-  >- gvs[find_and_split_supply_def]
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     `MEM x (block_preds fn h.bb_label)` by
-       metis_tac[FIND_SOME_MEM] >>
-     `MEM x fn.fn_blocks` by
-       gvs[block_preds_def,listTheory.MEM_FILTER] >>
-     irule insert_split_supply_distinct >>
-     qexistsl [`fn`,`x`,`s`,`r`,`h`] >> simp[]
+  rpt gen_tac >> strip_tac >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- gvs[] >>
+  `MEM target fn.fn_blocks` by gvs[listTheory.EVERY_MEM] >>
+  drule_all insert_split_supply_distinct >> simp[]
+QED
+
+Definition cfg_supply_covers_unit_def:
+  cfg_supply_covers_unit s unit <=>
+    EVERY (\id. MEM id s.irs_used_inst_ids) (unit_ir_inst_ids unit) /\
+    EVERY (\v. MEM v s.irs_used_vars) (unit_ir_vars unit) /\
+    EVERY (\l. MEM l s.irs_used_labels) (unit_ir_labels unit)
+End
+
+Theorem cfg_supply_covers_unit_data_relabel[local]:
+  cfg_supply_covers_unit s unit /\ MEM (SND p) s.irs_used_labels ==>
+  cfg_supply_covers_unit s (apply_unit_data_relabel unit p)
+Proof
+  Cases_on `p` >>
+  simp[cfg_supply_covers_unit_def,unit_ir_inst_ids_def,unit_ir_vars_def,
+       unit_ir_labels_def,unitLabelMapTheory.apply_unit_data_relabel_def,
+       unitLabelMapTheory.map_unit_data_section_def,data_section_ir_labels_def,
+       listTheory.EVERY_FLAT,listTheory.EVERY_MAP] >>
+  strip_tac >> gvs[listTheory.EVERY_MEM] >> rpt strip_tac >>
+  rename1 `MEM item section.ds_items` >>
+  first_x_assum (drule_then strip_assume_tac) >>
+  Cases_on `item` >>
+  gvs[data_item_ir_labels_def,alistTheory.ALOOKUP_def] >>
+  rename1 `MEM (DataLabel l) section.ds_items` >>
+  IF_CASES_TAC >> gvs[] >>
+  qpat_x_assum `!item. MEM item section.ds_items ==> _` drule >>
+  simp[data_item_ir_labels_def]
+QED
+
+Theorem cfg_supply_covers_unit_data_relabels[local]:
+  !rels unit s.
+    cfg_supply_covers_unit s unit /\ EVERY (\p. MEM (SND p) s.irs_used_labels) rels ==>
+    cfg_supply_covers_unit s (apply_unit_data_relabels rels unit)
+Proof
+  Induct >> gvs[unitLabelMapTheory.apply_unit_data_relabels_def,
+                listTheory.FOLDL,listTheory.EVERY_DEF] >>
+  rpt strip_tac >> first_x_assum irule >>
+  simp[cfg_supply_covers_unit_data_relabel]
 QED
 
 Theorem cfg_norm_round_supply_distinct:
@@ -1335,57 +1394,83 @@ Theorem cfg_norm_round_supply_distinct:
   cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
   ALL_DISTINCT (fn_ir_inst_ids fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   ALL_DISTINCT (fn_labels fn') /\ ALL_DISTINCT (fn_ir_inst_ids fn')
 Proof
-  strip_tac >>
-  irule find_and_split_supply_distinct >>
-  qexistsl [`fn.fn_blocks`,`changed`,`fn`,`s`] >>
-  gvs[cfg_norm_round_supply_def,cfg_supply_covers_fn_blocks,
-      listTheory.EVERY_MEM]
+  simp[cfg_norm_round_supply_def] >> strip_tac >>
+  `EVERY (cfg_supply_covers_block s) fn.fn_blocks` by
+    metis_tac[cfg_supply_covers_fn_blocks] >>
+  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
+    simp[listTheory.EVERY_MEM] >>
+  drule_all find_and_split_supply_distinct >> simp[]
 QED
 
 
-Theorem cfg_norm_iter_supply_invariants:
-  !n s fn fn' s'.
-    ir_supply_inst_ok s /\
-    cfg_supply_covers_fn s fn /\
+Theorem find_and_split_supply_labels_distinct:
+  !bbs fn s fn' changed s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
-    cfg_supply_extends s s' /\
-    cfg_supply_covers_fn s' fn' /\
-    ALL_DISTINCT (fn_labels fn') /\
-    ALL_DISTINCT (fn_ir_inst_ids fn')
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    ALL_DISTINCT (fn_labels fn')
 Proof
-  Induct_on `n` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_iter_supply_def,cfg_supply_extends_refl]
-  >> Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-     rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-     Cases_on `changed`
-  >- (gvs[cfg_norm_iter_supply_def] >>
-      `cfg_fn_supply_contract s fn1 s1` by
-        metis_tac[cfg_norm_round_supply_contract] >>
-      `cfg_supply_extends s s1` by
-        gvs[cfg_fn_supply_contract_def] >>
-      `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-      `cfg_supply_covers_fn s1 fn1` by
-        metis_tac[cfg_norm_round_supply_covered] >>
-      `ALL_DISTINCT (fn_labels fn1) /\
-       ALL_DISTINCT (fn_ir_inst_ids fn1)` by
-        metis_tac[cfg_norm_round_supply_distinct] >>
-      `cfg_supply_extends s1 s' /\
-       cfg_supply_covers_fn s' fn' /\
-       ALL_DISTINCT (fn_labels fn') /\
-       ALL_DISTINCT (fn_ir_inst_ids fn')` by metis_tac[] >>
-      metis_tac[cfg_supply_extends_trans])
-  >> gvs[cfg_norm_iter_supply_def] >>
-     `cfg_fn_supply_contract s fn' s'` by
-       metis_tac[cfg_norm_round_supply_contract] >>
-     `cfg_supply_extends s s'` by gvs[cfg_fn_supply_contract_def] >>
-     metis_tac[cfg_norm_round_supply_covered,
-               cfg_norm_round_supply_distinct]
+  rpt strip_tac >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- gvs[] >>
+  `MEM target fn.fn_blocks` by gvs[listTheory.EVERY_MEM] >>
+  drule_all insert_split_supply_labels_distinct >> simp[]
 QED
+
+Theorem cfg_norm_round_supply_labels_distinct:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  ALL_DISTINCT (fn_labels fn')
+Proof
+  simp[cfg_norm_round_supply_def] >> rpt strip_tac >>
+  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
+    simp[listTheory.EVERY_MEM] >>
+  metis_tac[find_and_split_supply_labels_distinct]
+QED
+
+Theorem find_and_split_supply_inst_ids_delta:
+  !bbs fn s fn' changed s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+    EVERY (cfg_supply_covers_block s) bbs /\
+    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
+    ALL_DISTINCT (fn_labels fn) /\
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
+    ?new_ids.
+      fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
+      ALL_DISTINCT new_ids /\
+      EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
+Proof
+  rpt strip_tac >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- (gvs[] >> qexists `[]` >> simp[]) >>
+  `MEM target fn.fn_blocks` by gvs[listTheory.EVERY_MEM] >>
+  drule_all insert_split_supply_inst_ids >> strip_tac >>
+  qexists `block_ir_inst_ids split_bb` >> simp[] >>
+  metis_tac[build_split_block_supply_ids_fresh]
+QED
+
+Theorem cfg_norm_round_supply_inst_ids_delta:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  ?new_ids.
+    fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
+    ALL_DISTINCT new_ids /\
+    EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
+Proof
+  simp[cfg_norm_round_supply_def] >> rpt strip_tac >>
+  `EVERY (cfg_supply_covers_block s) fn.fn_blocks` by
+    metis_tac[cfg_supply_covers_fn_blocks] >>
+  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
+    simp[listTheory.EVERY_MEM] >>
+  metis_tac[find_and_split_supply_inst_ids_delta]
+QED
+
 
 Theorem cfg_blocks_id_declared_iff:
   !bbs id.
@@ -1585,683 +1670,40 @@ QED
 
 
 Theorem find_and_split_supply_declared_preserved:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     ir_supply_inst_ok s /\
     cfg_supply_covers_fn s fn /\
     EVERY (cfg_supply_covers_block s) bbs /\
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn' id) /\
     (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
     (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
 Proof
-  Induct_on `bbs` >> rpt gen_tac >> strip_tac
-  >- gvs[find_and_split_supply_def]
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     `MEM x (block_preds fn h.bb_label)` by
-       metis_tac[FIND_SOME_MEM] >>
-     `MEM x fn.fn_blocks` by
-       gvs[block_preds_def,listTheory.MEM_FILTER] >>
-     irule insert_split_supply_declared_preserved >>
-     conj_tac >- simp[] >>
-     qexistsl [`x`,`s`,`r`,`h`] >> simp[]
+  rpt gen_tac >> strip_tac >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- gvs[] >>
+  `MEM target fn.fn_blocks` by gvs[listTheory.EVERY_MEM] >>
+  drule_all insert_split_supply_declared_preserved >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_declared_preserved:
   ir_supply_inst_ok s /\
   cfg_supply_covers_fn s fn /\
   ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn' id) /\
   (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
   (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
 Proof
-  strip_tac >> irule find_and_split_supply_declared_preserved >>
-  conj_tac >- simp[] >>
-  qexistsl [`fn.fn_blocks`,`changed`,`s`,`s'`] >>
-  gvs[cfg_norm_round_supply_def,cfg_supply_covers_fn_blocks,
-      listTheory.EVERY_MEM]
+  simp[cfg_norm_round_supply_def] >> strip_tac >>
+  `EVERY (cfg_supply_covers_block s) fn.fn_blocks` by
+    metis_tac[cfg_supply_covers_fn_blocks] >>
+  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
+    simp[listTheory.EVERY_MEM] >>
+  drule_all find_and_split_supply_declared_preserved >> simp[]
 QED
-
-Theorem cfg_norm_iter_supply_declared_preserved:
-  !n s fn fn' s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    ALL_DISTINCT (fn_labels fn) /\
-    ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
-    (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn' id) /\
-    (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
-    (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
-Proof
-  Induct_on `n` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_iter_supply_def]
-  >> Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-     rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-     Cases_on `changed`
-  >- (gvs[cfg_norm_iter_supply_def] >>
-      `cfg_fn_supply_contract s fn1 s1` by
-        metis_tac[cfg_norm_round_supply_contract] >>
-      `cfg_supply_extends s s1` by gvs[cfg_fn_supply_contract_def] >>
-      `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-      `cfg_supply_covers_fn s1 fn1` by
-        metis_tac[cfg_norm_round_supply_covered] >>
-      `ALL_DISTINCT (fn_labels fn1) /\
-       ALL_DISTINCT (fn_ir_inst_ids fn1)` by
-        metis_tac[cfg_norm_round_supply_distinct] >>
-      `(!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn1 id) /\
-       (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn1 v) /\
-       (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn1 l)` by
-        metis_tac[cfg_norm_round_supply_declared_preserved] >>
-      metis_tac[])
-  >> gvs[cfg_norm_iter_supply_def] >>
-     metis_tac[cfg_norm_round_supply_declared_preserved]
-QED
-
-Theorem cfg_norm_iter_supply_contract:
-  !n s fn fn' s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    ALL_DISTINCT (fn_labels fn) /\
-    ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
-    cfg_fn_supply_contract s fn' s'
-Proof
-  Induct_on `n` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_iter_supply_def,cfg_fn_supply_contract_def,
-          cfg_supply_extends_refl]
-  >> Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-     rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-     Cases_on `changed`
-  >- (gvs[cfg_norm_iter_supply_def] >>
-      `cfg_fn_supply_contract s fn1 s1` by
-        metis_tac[cfg_norm_round_supply_contract] >>
-      `cfg_supply_extends s s1` by gvs[cfg_fn_supply_contract_def] >>
-      `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-      `cfg_supply_covers_fn s1 fn1` by
-        metis_tac[cfg_norm_round_supply_covered] >>
-      `ALL_DISTINCT (fn_labels fn1) /\
-       ALL_DISTINCT (fn_ir_inst_ids fn1)` by
-        metis_tac[cfg_norm_round_supply_distinct] >>
-      `cfg_fn_supply_contract s1 fn' s'` by metis_tac[] >>
-      `(!id. cfg_fn_id_declared fn1 id ==> cfg_fn_id_declared fn' id) /\
-       (!v. cfg_fn_var_declared fn1 v ==> cfg_fn_var_declared fn' v) /\
-       (!l. cfg_fn_label_declared fn1 l ==> cfg_fn_label_declared fn' l)` by
-        metis_tac[cfg_norm_iter_supply_declared_preserved] >>
-      `(!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn1 id) /\
-       (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn1 v) /\
-       (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn1 l)` by
-        metis_tac[cfg_norm_round_supply_declared_preserved] >>
-      gvs[cfg_fn_supply_contract_def] >>
-      metis_tac[cfg_supply_extends_trans,cfg_supply_extends_members])
-  >> gvs[cfg_norm_iter_supply_def] >>
-     metis_tac[cfg_norm_round_supply_contract]
-QED
-
-
-Theorem cfg_norm_function_supply_contract:
-  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-  ALL_DISTINCT (fn_labels fn) /\
-  ALL_DISTINCT (fn_ir_inst_ids fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
-  cfg_fn_supply_contract s fn' s'
-Proof
-  simp[cfg_norm_function_supply_def] >>
-  metis_tac[cfg_norm_iter_supply_contract]
-QED
-
-Theorem cfg_norm_function_supply_invariants:
-  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-  ALL_DISTINCT (fn_labels fn) /\
-  ALL_DISTINCT (fn_ir_inst_ids fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
-  cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
-  ALL_DISTINCT (fn_labels fn') /\
-  ALL_DISTINCT (fn_ir_inst_ids fn')
-Proof
-  simp[cfg_norm_function_supply_def] >>
-  metis_tac[cfg_norm_iter_supply_invariants]
-QED
-
-Definition cfg_supply_covers_functions_def:
-  cfg_supply_covers_functions s fns <=> EVERY (cfg_supply_covers_fn s) fns
-End
-
-Definition cfg_functions_id_declared_def:
-  cfg_functions_id_declared fns id <=> EXISTS (\fn. cfg_fn_id_declared fn id) fns
-End
-
-Definition cfg_functions_var_declared_def:
-  cfg_functions_var_declared fns v <=> EXISTS (\fn. cfg_fn_var_declared fn v) fns
-End
-
-Definition cfg_functions_label_declared_def:
-  cfg_functions_label_declared fns l <=> EXISTS (\fn. cfg_fn_label_declared fn l) fns
-End
-
-Definition cfg_functions_supply_contract_def:
-  cfg_functions_supply_contract s fns s' <=>
-    cfg_supply_extends s s' /\ cfg_supply_covers_functions s' fns /\
-    (!id. MEM id s'.irs_used_inst_ids /\ ~MEM id s.irs_used_inst_ids ==>
-          cfg_functions_id_declared fns id) /\
-    (!v. MEM v s'.irs_used_vars /\ ~MEM v s.irs_used_vars ==>
-         cfg_functions_var_declared fns v) /\
-    (!l. MEM l s'.irs_used_labels /\ ~MEM l s.irs_used_labels ==>
-         cfg_functions_label_declared fns l)
-End
-
-
-Theorem cfg_supply_covers_functions_mono:
-  cfg_supply_covers_functions s fns /\ cfg_supply_extends s s' ==>
-  cfg_supply_covers_functions s' fns
-Proof
-  simp[cfg_supply_covers_functions_def,listTheory.EVERY_MEM] >>
-  metis_tac[cfg_supply_covers_fn_mono]
-QED
-
-Theorem cfg_norm_functions_supply_contract:
-  !fns s fns' s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
-    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
-    EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns /\
-    cfg_norm_functions_supply s fns = (fns',s') ==>
-    cfg_functions_supply_contract s fns' s' /\
-    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns' /\
-    EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns'
-Proof
-  Induct_on `fns` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_functions_supply_def,cfg_functions_supply_contract_def,
-          cfg_supply_covers_functions_def,cfg_supply_extends_refl,
-          cfg_functions_id_declared_def,cfg_functions_var_declared_def,
-          cfg_functions_label_declared_def]
-  >> Cases_on `cfg_norm_function_supply s h` >>
-     rename1 `cfg_norm_function_supply s h = (h',s1)` >>
-     Cases_on `cfg_norm_functions_supply s1 fns` >>
-     rename1 `cfg_norm_functions_supply s1 fns = (rest,s2)` >>
-     gvs[cfg_norm_functions_supply_def,cfg_supply_covers_functions_def] >>
-     `cfg_fn_supply_contract s h' s1` by
-       metis_tac[cfg_norm_function_supply_contract] >>
-     `cfg_supply_extends s s1` by gvs[cfg_fn_supply_contract_def] >>
-     `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-     `cfg_supply_covers_fn s1 h' /\
-      ALL_DISTINCT (fn_labels h') /\
-      ALL_DISTINCT (fn_ir_inst_ids h')` by
-       metis_tac[cfg_norm_function_supply_invariants] >>
-     `cfg_supply_covers_functions s1 fns` by
-       (gvs[cfg_supply_covers_functions_def,listTheory.EVERY_MEM] >>
-        metis_tac[cfg_supply_covers_fn_mono]) >>
-     `cfg_functions_supply_contract s1 rest s' /\
-      EVERY (\fn. ALL_DISTINCT (fn_labels fn)) rest /\
-      EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) rest` by
-       (first_x_assum (qspecl_then [`s1`,`rest`,`s'`] mp_tac) >>
-        disch_then irule >>
-        gvs[cfg_supply_covers_functions_def]) >>
-     `cfg_supply_extends s1 s'` by
-       gvs[cfg_functions_supply_contract_def] >>
-     `cfg_supply_covers_fn s' h'` by
-       metis_tac[cfg_supply_covers_fn_mono] >>
-     gvs[cfg_functions_supply_contract_def,
-         cfg_supply_covers_functions_def,
-         cfg_functions_id_declared_def,cfg_functions_var_declared_def,
-         cfg_functions_label_declared_def,cfg_fn_supply_contract_def] >>
-     metis_tac[cfg_supply_extends_trans,cfg_supply_extends_members]
-QED
-
-
-Definition cfg_supply_covers_unit_def:
-  cfg_supply_covers_unit s unit <=>
-    EVERY (\id. MEM id s.irs_used_inst_ids) (unit_ir_inst_ids unit) /\
-    EVERY (\v. MEM v s.irs_used_vars) (unit_ir_vars unit) /\
-    EVERY (\l. MEM l s.irs_used_labels) (unit_ir_labels unit)
-End
-
-Theorem MEM_FLAT_MAP_component:
-  MEM e es /\ MEM x (C e) ==> MEM x (FLAT (MAP C es))
-Proof
-  simp[listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
-  rpt strip_tac >> qexists `C e` >> simp[] >>
-  qexists `e` >> simp[]
-QED
-
-Theorem cfg_supply_covers_unit_functions:
-  cfg_supply_covers_unit s unit ==>
-  cfg_supply_covers_functions s unit.cu_context.ctx_functions
-Proof
-  strip_tac >>
-  gvs[cfg_supply_covers_unit_def,cfg_supply_covers_functions_def,
-      cfg_supply_covers_fn_def,unit_ir_inst_ids_def,unit_ir_vars_def,
-      unit_ir_labels_def,listTheory.EVERY_FLAT,listTheory.EVERY_MAP,
-      listTheory.EVERY_MEM] >>
-  metis_tac[MEM_FLAT_MAP_component]
-QED
-
-Theorem cfg_supply_covers_unit_update_functions:
-  cfg_supply_covers_unit s unit /\ cfg_supply_extends s s' /\
-  cfg_supply_covers_functions s' fns ==>
-  cfg_supply_covers_unit s'
-    (unit with cu_context := unit.cu_context with ctx_functions := fns)
-Proof
-  rpt strip_tac >>
-  gvs[cfg_supply_covers_unit_def,cfg_supply_covers_functions_def,
-      cfg_supply_covers_fn_def,cfg_supply_extends_def,
-      unit_ir_inst_ids_def,unit_ir_vars_def,unit_ir_labels_def,
-      listTheory.EVERY_FLAT,listTheory.EVERY_MAP,listTheory.EVERY_MEM] >>
-  conj_tac
-  >- (rpt strip_tac >>
-      gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[])
-  >> conj_tac
-  >- (rpt strip_tac >>
-      gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[])
-  >> rpt strip_tac >>
-     gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP,AllCaseEqs()] >>
-     metis_tac[]
-QED
-
-Definition cfg_unit_supply_contract_def:
-  cfg_unit_supply_contract s unit s' <=>
-    cfg_supply_extends s s' /\ cfg_supply_covers_unit s' unit /\
-    (!id. MEM id s'.irs_used_inst_ids /\ ~MEM id s.irs_used_inst_ids ==>
-          cfg_id_declared unit id) /\
-    (!v. MEM v s'.irs_used_vars /\ ~MEM v s.irs_used_vars ==>
-         cfg_var_declared unit v) /\
-    (!l. MEM l s'.irs_used_labels /\ ~MEM l s.irs_used_labels ==>
-         cfg_block_label_declared unit l)
-End
-
-Theorem cfg_functions_id_declared_unit_update[simp]:
-  cfg_id_declared
-    (unit with cu_context := unit.cu_context with ctx_functions := fns) id <=>
-  cfg_functions_id_declared fns id
-Proof
-  simp[cfg_id_declared_def,cfg_functions_id_declared_def,
-       cfg_fn_id_declared_iff,unit_ir_inst_ids_def,
-       listTheory.EXISTS_MEM,listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
-  metis_tac[]
-QED
-
-Theorem cfg_functions_var_declared_unit_update[simp]:
-  cfg_var_declared
-    (unit with cu_context := unit.cu_context with ctx_functions := fns) v <=>
-  cfg_functions_var_declared fns v
-Proof
-  simp[cfg_var_declared_def,cfg_functions_var_declared_def,
-       cfg_fn_var_declared_def,cfg_insts_var_declared_def]
-QED
-
-Theorem cfg_functions_label_declared_unit_update[simp]:
-  cfg_block_label_declared
-    (unit with cu_context := unit.cu_context with ctx_functions := fns) l <=>
-  cfg_functions_label_declared fns l
-Proof
-  simp[cfg_block_label_declared_def,cfg_functions_label_declared_def,
-       cfg_fn_label_declared_def]
-QED
-
-Theorem cfg_norm_unit_supply_contract:
-  ir_supply_inst_ok s /\ cfg_supply_covers_unit s unit /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-    unit.cu_context.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
-    unit.cu_context.ctx_functions /\
-  cfg_norm_unit_supply s unit = (unit',s') ==>
-  cfg_unit_supply_contract s unit' s' /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-    unit'.cu_context.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
-    unit'.cu_context.ctx_functions
-Proof
-  rpt strip_tac >>
-  Cases_on `cfg_norm_context_supply s unit.cu_context` >>
-  rename1 `cfg_norm_context_supply s unit.cu_context = (ctx',s1)` >>
-  Cases_on `cfg_norm_functions_supply s unit.cu_context.ctx_functions` >>
-  rename1 `cfg_norm_functions_supply s unit.cu_context.ctx_functions =
-           (fns',s2)` >>
-  gvs[cfg_norm_unit_supply_def,cfg_norm_context_supply_def] >>
-  `cfg_supply_covers_functions s unit.cu_context.ctx_functions` by
-    metis_tac[cfg_supply_covers_unit_functions] >>
-  `cfg_functions_supply_contract s fns' s' /\
-   EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns' /\
-   EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns'` by
-    metis_tac[cfg_norm_functions_supply_contract] >>
-  `cfg_supply_extends s s'` by gvs[cfg_functions_supply_contract_def] >>
-  `cfg_supply_covers_unit s'
-     (unit with cu_context := unit.cu_context with ctx_functions := fns')` by
-    (irule cfg_supply_covers_unit_update_functions >>
-     conj_tac
-     >- gvs[cfg_functions_supply_contract_def]
-     >> qexists `s` >> simp[]) >>
-  gvs[cfg_unit_supply_contract_def,cfg_functions_supply_contract_def,
-      cfg_functions_id_declared_def,cfg_functions_var_declared_def,
-      cfg_functions_label_declared_def,cfg_id_declared_def,
-      cfg_var_declared_def,cfg_block_label_declared_def,
-      cfg_fn_id_declared_def,cfg_fn_var_declared_def,
-      cfg_fn_label_declared_def] >>
-  metis_tac[]
-QED
-
-
-Theorem cfg_norm_context_supply_contract:
-  ir_supply_inst_ok s /\
-  cfg_supply_covers_functions s ctx.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) ctx.ctx_functions /\
-  cfg_norm_context_supply s ctx = (ctx',s') ==>
-  cfg_functions_supply_contract s ctx'.ctx_functions s' /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx'.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) ctx'.ctx_functions
-Proof
-  rpt strip_tac >>
-  Cases_on `cfg_norm_functions_supply s ctx.ctx_functions` >>
-  rename1 `cfg_norm_functions_supply s ctx.ctx_functions = (fns',s1)` >>
-  gvs[cfg_norm_context_supply_def] >>
-  metis_tac[cfg_norm_functions_supply_contract]
-QED
-
-
-Theorem find_and_split_supply_inst_ids_delta:
-  !bbs fn s fn' changed s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    EVERY (cfg_supply_covers_block s) bbs /\
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-    ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
-    ?new_ids.
-      fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
-      ALL_DISTINCT new_ids /\
-      EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
-Proof
-  Induct_on `bbs` >> rpt gen_tac >> strip_tac
-  >- (gvs[find_and_split_supply_def] >> qexists `[]` >> simp[])
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> qexists `[]` >> simp[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> qexists `[]` >> simp[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     `MEM x (block_preds fn h.bb_label)` by metis_tac[FIND_SOME_MEM] >>
-     `MEM x fn.fn_blocks` by
-       gvs[block_preds_def,listTheory.MEM_FILTER] >>
-     drule_all insert_split_supply_inst_ids >> strip_tac >>
-     qexists `block_ir_inst_ids split_bb` >> simp[] >>
-     metis_tac[build_split_block_supply_ids_fresh]
-QED
-
-Theorem cfg_norm_round_supply_inst_ids_delta:
-  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-  ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
-  ?new_ids.
-    fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
-    ALL_DISTINCT new_ids /\
-    EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
-Proof
-  strip_tac >> irule find_and_split_supply_inst_ids_delta >>
-  simp[] >> qexistsl [`fn.fn_blocks`,`changed`,`s'`] >>
-  gvs[cfg_norm_round_supply_def,cfg_supply_covers_fn_blocks,
-      listTheory.EVERY_MEM]
-QED
-
-
-Theorem cfg_norm_iter_supply_inst_ids_delta:
-  !n s fn fn' s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    ALL_DISTINCT (fn_labels fn) /\
-    ALL_DISTINCT (fn_ir_inst_ids fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
-    ?new_ids.
-      fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
-      ALL_DISTINCT new_ids /\
-      EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
-Proof
-  Induct_on `n` >> rpt gen_tac >> strip_tac
-  >- (gvs[cfg_norm_iter_supply_def] >> qexists `[]` >> simp[])
-  >> Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-     rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-     Cases_on `changed`
-  >- (gvs[cfg_norm_iter_supply_def] >>
-      `cfg_fn_supply_contract s fn1 s1` by
-        metis_tac[cfg_norm_round_supply_contract] >>
-      `cfg_supply_extends s s1` by gvs[cfg_fn_supply_contract_def] >>
-      `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-      `cfg_supply_covers_fn s1 fn1` by
-        metis_tac[cfg_norm_round_supply_covered] >>
-      `ALL_DISTINCT (fn_labels fn1) /\
-       ALL_DISTINCT (fn_ir_inst_ids fn1)` by
-        metis_tac[cfg_norm_round_supply_distinct] >>
-      `?new1. fn_ir_inst_ids fn1 = fn_ir_inst_ids fn ++ new1 /\
-              ALL_DISTINCT new1 /\
-              EVERY (\id. ~MEM id s.irs_used_inst_ids) new1` by
-        metis_tac[cfg_norm_round_supply_inst_ids_delta] >>
-      `?new2. fn_ir_inst_ids fn' = fn_ir_inst_ids fn1 ++ new2 /\
-              ALL_DISTINCT new2 /\
-              EVERY (\id. ~MEM id s1.irs_used_inst_ids) new2` by
-        metis_tac[] >>
-      qexists `new1 ++ new2` >>
-      simp[listTheory.APPEND_ASSOC,listTheory.ALL_DISTINCT_APPEND,
-           listTheory.EVERY_MEM] >>
-      rpt strip_tac
-      >- (gvs[cfg_supply_covers_fn_def,listTheory.EVERY_MEM] >>
-          metis_tac[])
-      >> `MEM id s1.irs_used_inst_ids` by
-           (drule cfg_supply_extends_members >> strip_tac >> metis_tac[]) >>
-         gvs[listTheory.EVERY_MEM])
-  >> gvs[cfg_norm_iter_supply_def] >>
-     metis_tac[cfg_norm_round_supply_inst_ids_delta]
-QED
-
-Theorem cfg_norm_function_supply_inst_ids_delta:
-  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-  ALL_DISTINCT (fn_labels fn) /\
-  ALL_DISTINCT (fn_ir_inst_ids fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
-  ?new_ids.
-    fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
-    ALL_DISTINCT new_ids /\
-    EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
-Proof
-  simp[cfg_norm_function_supply_def] >>
-  metis_tac[cfg_norm_iter_supply_inst_ids_delta]
-QED
-
-
-Theorem cfg_norm_functions_supply_inst_ids_delta:
-  !fns s fns' s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
-    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
-    ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids fns)) /\
-    cfg_norm_functions_supply s fns = (fns',s') ==>
-    ?new_ids.
-      ALL_DISTINCT new_ids /\
-      EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
-      (!id. MEM id (FLAT (MAP fn_ir_inst_ids fns')) <=>
-            MEM id (FLAT (MAP fn_ir_inst_ids fns)) \/ MEM id new_ids) /\
-      ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids fns'))
-Proof
-  Induct_on `fns` >> rpt gen_tac >> strip_tac
-  >- (gvs[cfg_norm_functions_supply_def] >> qexists `[]` >> simp[])
-  >> Cases_on `cfg_norm_function_supply s h` >>
-     rename1 `cfg_norm_function_supply s h = (h',s1)` >>
-     Cases_on `cfg_norm_functions_supply s1 fns` >>
-     rename1 `cfg_norm_functions_supply s1 fns = (rest,s2)` >>
-     gvs[cfg_norm_functions_supply_def,cfg_supply_covers_functions_def,
-         listTheory.ALL_DISTINCT_APPEND] >>
-     `cfg_fn_supply_contract s h' s1` by
-       metis_tac[cfg_norm_function_supply_contract] >>
-     `cfg_supply_extends s s1` by gvs[cfg_fn_supply_contract_def] >>
-     `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-     `cfg_supply_covers_fn s1 h' /\
-      ALL_DISTINCT (fn_labels h') /\
-      ALL_DISTINCT (fn_ir_inst_ids h')` by
-       metis_tac[cfg_norm_function_supply_invariants] >>
-     `cfg_supply_covers_functions s1 fns` by
-       (gvs[cfg_supply_covers_functions_def,listTheory.EVERY_MEM] >>
-        metis_tac[cfg_supply_covers_fn_mono]) >>
-     `?new1.
-        fn_ir_inst_ids h' = fn_ir_inst_ids h ++ new1 /\
-        ALL_DISTINCT new1 /\
-        EVERY (\id. ~MEM id s.irs_used_inst_ids) new1` by
-       metis_tac[cfg_norm_function_supply_inst_ids_delta] >>
-     `?new2.
-        ALL_DISTINCT new2 /\
-        EVERY (\id. ~MEM id s1.irs_used_inst_ids) new2 /\
-        (!id. MEM id (FLAT (MAP fn_ir_inst_ids rest)) <=>
-              MEM id (FLAT (MAP fn_ir_inst_ids fns)) \/ MEM id new2) /\
-        ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids rest))` by
-       (first_x_assum (qspecl_then [`s1`,`rest`,`s'`] mp_tac) >>
-        disch_then irule >> gvs[cfg_supply_covers_functions_def]) >>
-     qexists `new1 ++ new2` >>
-     simp[listTheory.ALL_DISTINCT_APPEND,listTheory.EVERY_MEM] >>
-     rpt strip_tac
-     >- (gvs[cfg_supply_covers_fn_def,listTheory.EVERY_MEM] >> metis_tac[])
-     >- (drule cfg_supply_extends_members >> strip_tac >>
-         gvs[listTheory.EVERY_MEM] >> metis_tac[])
-     >- metis_tac[]
-     >> gvs[cfg_supply_covers_fn_def,cfg_supply_covers_functions_def,
-            listTheory.EVERY_MEM,listTheory.ALL_DISTINCT_APPEND]
-     >- (`MEM e s.irs_used_inst_ids` by metis_tac[] >>
-         `MEM e s1.irs_used_inst_ids` by
-           (drule cfg_supply_extends_members >> strip_tac >> metis_tac[]) >>
-         metis_tac[])
-     >- (`MEM e s.irs_used_inst_ids` by
-           (gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]) >>
-         metis_tac[])
-     >> `MEM e s1.irs_used_inst_ids` by metis_tac[] >>
-        metis_tac[]
-QED
-
-
-Theorem cfg_norm_context_supply_inst_ids_delta:
-  ir_supply_inst_ok s /\
-  cfg_supply_covers_functions s ctx.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
-  ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) /\
-  cfg_norm_context_supply s ctx = (ctx',s') ==>
-  ?new_ids.
-    ALL_DISTINCT new_ids /\
-    EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
-    (!id. MEM id (FLAT (MAP fn_ir_inst_ids ctx'.ctx_functions)) <=>
-          MEM id (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) \/
-          MEM id new_ids) /\
-    ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx'.ctx_functions))
-Proof
-  rpt strip_tac >>
-  Cases_on `cfg_norm_functions_supply s ctx.ctx_functions` >>
-  rename1 `cfg_norm_functions_supply s ctx.ctx_functions = (fns',s1)` >>
-  gvs[cfg_norm_context_supply_def] >>
-  metis_tac[cfg_norm_functions_supply_inst_ids_delta]
-QED
-
-Theorem cfg_norm_unit_supply_inst_ids_delta:
-  ir_supply_inst_ok s /\ cfg_supply_covers_unit s unit /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-    unit.cu_context.ctx_functions /\
-  ALL_DISTINCT (unit_ir_inst_ids unit) /\
-  cfg_norm_unit_supply s unit = (unit',s') ==>
-  ?new_ids.
-    ALL_DISTINCT new_ids /\
-    EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
-    (!id. MEM id (unit_ir_inst_ids unit') <=>
-          MEM id (unit_ir_inst_ids unit) \/ MEM id new_ids) /\
-    ALL_DISTINCT (unit_ir_inst_ids unit')
-Proof
-  rpt strip_tac >>
-  Cases_on `cfg_norm_context_supply s unit.cu_context` >>
-  rename1 `cfg_norm_context_supply s unit.cu_context = (ctx',s1)` >>
-  gvs[cfg_norm_unit_supply_def,unit_ir_inst_ids_def] >>
-  irule cfg_norm_context_supply_inst_ids_delta >>
-  gvs[unit_ir_inst_ids_def] >>
-  metis_tac[cfg_supply_covers_unit_functions]
-QED
-
-
-Theorem cfg_norm_context_supply_inst_ids_all_distinct:
-  ir_supply_inst_ok s /\
-  cfg_supply_covers_functions s ctx.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
-  ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) /\
-  cfg_norm_context_supply s ctx = (ctx',s') ==>
-  ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx'.ctx_functions))
-Proof
-  metis_tac[cfg_norm_context_supply_inst_ids_delta]
-QED
-
-Theorem cfg_norm_unit_supply_inst_ids_all_distinct:
-  ir_supply_inst_ok s /\ cfg_supply_covers_unit s unit /\
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-    unit.cu_context.ctx_functions /\
-  ALL_DISTINCT (unit_ir_inst_ids unit) /\
-  cfg_norm_unit_supply s unit = (unit',s') ==>
-  ALL_DISTINCT (unit_ir_inst_ids unit')
-Proof
-  metis_tac[cfg_norm_unit_supply_inst_ids_delta]
-QED
-
-
-Theorem init_ir_supply_cfg_supply_covers_unit:
-  cfg_supply_covers_unit (init_ir_supply unit) unit
-Proof
-  simp[cfg_supply_covers_unit_def,init_ir_supply_fields,
-       listTheory.EVERY_MEM]
-QED
-
-Theorem cfg_norm_configured_with_supply_contract:
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-    unit.cu_context.ctx_functions /\
-  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
-    unit.cu_context.ctx_functions /\
-  cfg_norm_configured_with_supply unit = (unit',s') ==>
-  ?new_ids new_vars new_labels.
-    s'.irs_used_inst_ids = new_ids ++ unit_ir_inst_ids unit /\
-    ALL_DISTINCT new_ids /\
-    EVERY (\id. ~MEM id (unit_ir_inst_ids unit)) new_ids /\
-    s'.irs_used_vars = new_vars ++ unit_ir_vars unit /\
-    ALL_DISTINCT new_vars /\
-    EVERY (\v. ~MEM v (unit_ir_vars unit)) new_vars /\
-    s'.irs_used_labels = new_labels ++ unit_ir_labels unit /\
-    ALL_DISTINCT new_labels /\
-    EVERY (\l. ~MEM l (unit_ir_labels unit)) new_labels /\
-    EVERY (\id. MEM id s'.irs_used_inst_ids) (unit_ir_inst_ids unit') /\
-    EVERY (\v. MEM v s'.irs_used_vars) (unit_ir_vars unit') /\
-    EVERY (\l. MEM l s'.irs_used_labels) (unit_ir_labels unit') /\
-    EVERY (cfg_id_declared unit') new_ids /\
-    EVERY (cfg_var_declared unit') new_vars /\
-    EVERY (cfg_block_label_declared unit') new_labels
-Proof
-  rpt strip_tac >>
-  `cfg_unit_supply_contract (init_ir_supply unit) unit' s' /\
-   EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-     unit'.cu_context.ctx_functions /\
-   EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
-     unit'.cu_context.ctx_functions` by
-    (`cfg_norm_unit_supply (init_ir_supply unit) unit = (unit',s')` by
-       gvs[cfg_norm_configured_with_supply_def] >>
-     metis_tac[cfg_norm_unit_supply_contract,init_ir_supply_inst_ok,
-               init_ir_supply_cfg_supply_covers_unit]) >>
-  gvs[cfg_unit_supply_contract_def,cfg_supply_extends_def,
-      cfg_supply_covers_unit_def,init_ir_supply_fields,
-      listTheory.EVERY_MEM] >>
-  metis_tac[]
-QED
-
-
-Theorem cfg_norm_configured_inst_ids_all_distinct:
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-    unit.cu_context.ctx_functions /\
-  ALL_DISTINCT (unit_ir_inst_ids unit) /\
-  cfg_norm_configured_with_supply unit = (unit',s') ==>
-  ALL_DISTINCT (unit_ir_inst_ids unit')
-Proof
-  rpt strip_tac >>
-  `cfg_norm_unit_supply (init_ir_supply unit) unit = (unit',s')` by
-    gvs[cfg_norm_configured_with_supply_def] >>
-  metis_tac[cfg_norm_unit_supply_inst_ids_all_distinct,
-            init_ir_supply_inst_ok,init_ir_supply_cfg_supply_covers_unit]
-QED
-
 
 (* ===== Structural preservation for the configured CFG adapter ===== *)
 
@@ -2281,28 +1723,21 @@ Proof
 QED
 
 Theorem find_and_split_supply_metadata:
-  !bbs fn s fn' changed s'.
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+  !bbs fn s fn' changed s' rels.
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     fn_identity_metadata_eq fn' fn /\
     fn_static_input_eq fn' fn /\
     fn_static_layout_eq fn' fn /\
     fn_fmp_convention_eq fn' fn
 Proof
-  Induct_on `bbs` >> rpt gen_tac >> strip_tac
-  >- gvs[find_and_split_supply_def,venomInstTheory.fn_identity_metadata_eq_def,
-          venomInstTheory.fn_static_input_eq_def,venomInstTheory.fn_static_layout_eq_def,
-          venomInstTheory.fn_fmp_convention_eq_def]
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     metis_tac[insert_split_supply_metadata]
+  rpt gen_tac >> disch_tac >>
+  drule_then strip_assume_tac find_and_split_supply_success_cases
+  >- gvs[venomInstTheory.fn_metadata_eq_refl] >>
+  drule_then ACCEPT_TAC insert_split_supply_metadata
 QED
 
 Theorem cfg_norm_round_supply_metadata:
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   fn_identity_metadata_eq fn' fn /\
   fn_static_input_eq fn' fn /\
   fn_static_layout_eq fn' fn /\
@@ -2313,38 +1748,35 @@ Proof
 QED
 
 Theorem cfg_norm_iter_supply_metadata:
-  !n s fn fn' s'.
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+  !n s fn fn' s' rels.
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     fn_identity_metadata_eq fn' fn /\
     fn_static_input_eq fn' fn /\
     fn_static_layout_eq fn' fn /\
     fn_fmp_convention_eq fn' fn
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_iter_supply_def,venomInstTheory.fn_identity_metadata_eq_def,
-          venomInstTheory.fn_static_input_eq_def,venomInstTheory.fn_static_layout_eq_def,
-          venomInstTheory.fn_fmp_convention_eq_def]
-  >> Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-     rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-     Cases_on `changed`
+  >- gvs[cfg_norm_iter_supply_def,venomInstTheory.fn_metadata_eq_refl] >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,rels1,s1)` >>
+  reverse (Cases_on `changed`)
   >- (gvs[cfg_norm_iter_supply_def] >>
-      `fn_identity_metadata_eq fn1 fn /\
-       fn_static_input_eq fn1 fn /\
-       fn_static_layout_eq fn1 fn /\
-       fn_fmp_convention_eq fn1 fn` by
-        metis_tac[cfg_norm_round_supply_metadata] >>
-      `fn_identity_metadata_eq fn' fn1 /\
-       fn_static_input_eq fn' fn1 /\
-       fn_static_layout_eq fn' fn1 /\
-       fn_fmp_convention_eq fn' fn1` by metis_tac[] >>
-      gvs[venomInstTheory.fn_identity_metadata_eq_def,venomInstTheory.fn_static_input_eq_def,
-          venomInstTheory.fn_static_layout_eq_def,venomInstTheory.fn_fmp_convention_eq_def])
-  >> gvs[cfg_norm_iter_supply_def] >>
-     metis_tac[cfg_norm_round_supply_metadata]
+      drule_then ACCEPT_TAC cfg_norm_round_supply_metadata) >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_iter_supply_def] >>
+  first_x_assum (drule_then strip_assume_tac) >>
+  drule_then strip_assume_tac cfg_norm_round_supply_metadata >>
+  gvs[venomInstTheory.fn_identity_metadata_eq_def,
+      venomInstTheory.fn_static_input_eq_def,
+      venomInstTheory.fn_static_layout_eq_def,
+      venomInstTheory.fn_fmp_convention_eq_def]
 QED
 
 Theorem cfg_norm_function_supply_metadata:
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   fn_identity_metadata_eq fn' fn /\
   fn_static_input_eq fn' fn /\
   fn_static_layout_eq fn' fn /\
@@ -2355,8 +1787,8 @@ Proof
 QED
 
 Theorem cfg_norm_functions_supply_metadata:
-  !s fns fns' s'.
-    cfg_norm_functions_supply s fns = (fns',s') ==>
+  !s fns fns' s' rels.
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
     LIST_REL
       (\fn' fn.
          fn_identity_metadata_eq fn' fn /\
@@ -2365,17 +1797,19 @@ Theorem cfg_norm_functions_supply_metadata:
          fn_fmp_convention_eq fn' fn) fns' fns
 Proof
   Induct_on `fns` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_functions_supply_def]
-  >> Cases_on `cfg_norm_function_supply s h` >>
-     rename1 `cfg_norm_function_supply s h = (h',s1)` >>
-     Cases_on `cfg_norm_functions_supply s1 fns` >>
-     rename1 `cfg_norm_functions_supply s1 fns = (rest,s2)` >>
-     gvs[cfg_norm_functions_supply_def] >>
-     metis_tac[cfg_norm_function_supply_metadata]
+  >- gvs[cfg_norm_functions_supply_def] >>
+  Cases_on `cfg_norm_function_supply s h`
+  >- gvs[cfg_norm_functions_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_function_supply s h = SOME (h',rels1,s1)` >>
+  Cases_on `cfg_norm_functions_supply s1 fns`
+  >- gvs[cfg_norm_functions_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_functions_supply_def] >>
+  metis_tac[cfg_norm_function_supply_metadata]
 QED
 
 Theorem cfg_norm_configured_metadata:
-  cfg_norm_configured_with_supply unit = (unit',s') ==>
+  cfg_norm_configured_with_supply unit = SOME (unit',s') ==>
   LIST_REL
     (\fn' fn.
        fn_identity_metadata_eq fn' fn /\
@@ -2386,12 +1820,23 @@ Theorem cfg_norm_configured_metadata:
 Proof
   rpt strip_tac >>
   Cases_on `cfg_norm_functions_supply (init_ir_supply unit)
-              unit.cu_context.ctx_functions` >>
+              unit.cu_context.ctx_functions`
+  >- gvs[cfg_norm_configured_with_supply_def,cfg_norm_unit_supply_def,
+         cfg_norm_context_supply_def] >>
+  PairCases_on `x` >>
   gvs[cfg_norm_configured_with_supply_def,cfg_norm_unit_supply_def,
-      cfg_norm_context_supply_def] >>
-  metis_tac[cfg_norm_functions_supply_metadata]
+      cfg_norm_context_supply_def,
+      venomFnScheduleRunnerPropsTheory.apply_unit_data_relabels_context] >>
+  drule_then ACCEPT_TAC cfg_norm_functions_supply_metadata
 QED
 
+Theorem MEM_FLAT_MAP_component:
+  MEM e es /\ MEM x (C e) ==> MEM x (FLAT (MAP C es))
+Proof
+  simp[listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
+  rpt strip_tac >> qexists `C e` >> simp[] >>
+  qexists `e` >> simp[]
+QED
 
 (* ===== INVOKE-target collector boundaries ===== *)
 
@@ -2507,8 +1952,6 @@ Proof
   metis_tac[build_forwarding_assigns_supply_no_invoke]
 QED
 
-
-
 Theorem insert_split_supply_invoke_labels_subset:
   MEM pred_bb fn.fn_blocks /\ MEM target_bb fn.fn_blocks /\
   insert_split_supply s fn pred_bb target_bb = (fn',s') ==>
@@ -2538,6 +1981,7 @@ Proof
        listTheory.MEM_APPEND] >>
   metis_tac[MEM_FLAT_MAP_replace_block_subset,MEM_FLAT_MAP_component]
 QED
+
 Theorem insert_split_supply_invoke_labels:
   ALL_DISTINCT (fn_labels fn) /\
   MEM pred_bb fn.fn_blocks /\ MEM target_bb fn.fn_blocks /\
@@ -2602,297 +2046,83 @@ Proof
      gvs[cfg_fcg_scan_function_invoke_labels,Abbr `pred'`,Abbr `target'`]
 QED
 
-
 Theorem find_and_split_supply_invoke_labels_subset:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
           (MAP FST (fcg_scan_function fn'))
 Proof
-  Induct_on `bbs` >> rpt gen_tac >> strip_tac
-  >- gvs[find_and_split_supply_def,listTheory.EVERY_MEM]
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     `MEM x (block_preds fn h.bb_label)` by metis_tac[FIND_SOME_MEM] >>
-     `MEM x fn.fn_blocks` by gvs[block_preds_def,listTheory.MEM_FILTER] >>
-     metis_tac[insert_split_supply_invoke_labels_subset]
+  rpt strip_tac >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- gvs[listTheory.EVERY_MEM] >>
+  `MEM target fn.fn_blocks` by fs[listTheory.EVERY_MEM] >>
+  drule_all insert_split_supply_invoke_labels_subset >> simp[]
 QED
 
 Theorem find_and_split_supply_invoke_labels:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
     ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
 Proof
-  Induct_on `bbs` >> rpt gen_tac >> strip_tac
-  >- gvs[find_and_split_supply_def]
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     `MEM x (block_preds fn h.bb_label)` by metis_tac[FIND_SOME_MEM] >>
-     `MEM x fn.fn_blocks` by gvs[block_preds_def,listTheory.MEM_FILTER] >>
-     metis_tac[insert_split_supply_invoke_labels]
+  rpt strip_tac >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- gvs[] >>
+  `MEM target fn.fn_blocks` by fs[listTheory.EVERY_MEM] >>
+  drule_all insert_split_supply_invoke_labels >> simp[]
 QED
 
-
 Theorem cfg_norm_round_supply_invoke_labels_subset:
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
         (MAP FST (fcg_scan_function fn'))
 Proof
-  rpt strip_tac >>
-  irule find_and_split_supply_invoke_labels_subset >>
-  qexistsl [`fn.fn_blocks`,`changed`,`s`,`s'`] >>
-  gvs[cfg_norm_round_supply_def,listTheory.EVERY_MEM]
+  simp[cfg_norm_round_supply_def] >> strip_tac >>
+  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by simp[listTheory.EVERY_MEM] >>
+  drule_all find_and_split_supply_invoke_labels_subset >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_invoke_labels:
   ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
 Proof
-  rpt strip_tac >>
-  irule find_and_split_supply_invoke_labels >>
-  conj_tac >- simp[] >>
-  qexistsl [`fn.fn_blocks`,`changed`,`s`,`s'`] >>
-  gvs[cfg_norm_round_supply_def,listTheory.EVERY_MEM]
+  simp[cfg_norm_round_supply_def] >> strip_tac >>
+  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by simp[listTheory.EVERY_MEM] >>
+  drule_all find_and_split_supply_invoke_labels >> simp[]
 QED
-
-
-Theorem insert_split_supply_labels_distinct:
-  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-  ALL_DISTINCT (fn_labels fn) /\
-  MEM pred_bb fn.fn_blocks /\ MEM target_bb fn.fn_blocks /\
-  insert_split_supply s fn pred_bb target_bb = (fn',s') ==>
-  ALL_DISTINCT (fn_labels fn')
-Proof
-  strip_tac >>
-  drule insert_split_supply_labels >> strip_tac >>
-  `~MEM split_bb.bb_label s.irs_used_labels` by
-    metis_tac[build_split_block_supply_label_fresh] >>
-  `~MEM split_bb.bb_label (fn_labels fn)` by
-    (CCONTR_TAC >> gvs[] >>
-     `MEM split_bb.bb_label (fn_ir_labels fn)` by
-       metis_tac[MEM_fn_labels_fn_ir_labels] >>
-     gvs[cfg_supply_covers_fn_def,listTheory.EVERY_MEM]) >>
-  gvs[listTheory.ALL_DISTINCT_APPEND]
-QED
-
-Theorem find_and_split_supply_labels_distinct:
-  !bbs fn s fn' changed s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-    ALL_DISTINCT (fn_labels fn) /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
-    ALL_DISTINCT (fn_labels fn')
-Proof
-  Induct_on `bbs` >> rpt gen_tac >> strip_tac
-  >- gvs[find_and_split_supply_def]
-  >> Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[])
-  >> Cases_on `insert_split_supply s fn x h` >>
-     gvs[find_and_split_supply_def] >>
-     `MEM x (block_preds fn h.bb_label)` by metis_tac[FIND_SOME_MEM] >>
-     `MEM x fn.fn_blocks` by gvs[block_preds_def,listTheory.MEM_FILTER] >>
-     metis_tac[insert_split_supply_labels_distinct]
-QED
-
-Theorem cfg_norm_round_supply_labels_distinct:
-  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-  ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
-  ALL_DISTINCT (fn_labels fn')
-Proof
-  rpt strip_tac >>
-  irule find_and_split_supply_labels_distinct >>
-  qexistsl [`fn.fn_blocks`,`changed`,`fn`,`s`,`s'`] >>
-  gvs[cfg_norm_round_supply_def,listTheory.EVERY_MEM]
-QED
-
-
 
 Theorem cfg_norm_iter_supply_invoke_labels_subset:
-  !n s fn fn' s'.
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+  !n s fn fn' s' rels.
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
           (MAP FST (fcg_scan_function fn'))
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_iter_supply_def,listTheory.EVERY_MEM]
-  >> Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-     rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-     Cases_on `changed`
-  >- (gvs[cfg_norm_iter_supply_def] >>
-      `EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
-             (MAP FST (fcg_scan_function fn1))` by
-        metis_tac[cfg_norm_round_supply_invoke_labels_subset] >>
-      `EVERY (\t. MEM t (MAP FST (fcg_scan_function fn1)))
-             (MAP FST (fcg_scan_function fn'))` by metis_tac[] >>
-      gvs[listTheory.EVERY_MEM] >> metis_tac[])
-  >> gvs[cfg_norm_iter_supply_def] >>
-     metis_tac[cfg_norm_round_supply_invoke_labels_subset]
+  >- gvs[cfg_norm_iter_supply_def,listTheory.EVERY_MEM] >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,rels1,s1)` >>
+  drule_then assume_tac cfg_norm_round_supply_invoke_labels_subset >>
+  reverse (Cases_on `changed`)
+  >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_iter_supply_def] >>
+  first_x_assum (drule_then assume_tac) >>
+  gvs[listTheory.EVERY_MEM] >> metis_tac[]
 QED
-
-Theorem cfg_norm_iter_supply_invoke_labels:
-  !n s fn fn' s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    ALL_DISTINCT (fn_labels fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
-    MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
-Proof
-  Induct_on `n` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_iter_supply_def]
-  >> Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-     rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-     Cases_on `changed`
-  >- (gvs[cfg_norm_iter_supply_def] >>
-      `cfg_fn_supply_contract s fn1 s1` by
-        metis_tac[cfg_norm_round_supply_contract] >>
-      `cfg_supply_extends s s1` by gvs[cfg_fn_supply_contract_def] >>
-      `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-      `cfg_supply_covers_fn s1 fn1` by
-        metis_tac[cfg_norm_round_supply_covered] >>
-      `ALL_DISTINCT (fn_labels fn1)` by
-        metis_tac[cfg_norm_round_supply_labels_distinct] >>
-      `MAP FST (fcg_scan_function fn1) =
-       MAP FST (fcg_scan_function fn)` by
-        metis_tac[cfg_norm_round_supply_invoke_labels] >>
-      `MAP FST (fcg_scan_function fn') =
-       MAP FST (fcg_scan_function fn1)` by metis_tac[] >>
-      metis_tac[])
-  >> gvs[cfg_norm_iter_supply_def] >>
-     metis_tac[cfg_norm_round_supply_invoke_labels]
-QED
-
 
 Theorem cfg_norm_function_supply_invoke_labels_subset:
-  cfg_norm_function_supply s fn = (fn',s') ==>
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
   EVERY (\t. MEM t (MAP FST (fcg_scan_function fn)))
         (MAP FST (fcg_scan_function fn'))
 Proof
   simp[cfg_norm_function_supply_def] >>
   metis_tac[cfg_norm_iter_supply_invoke_labels_subset]
-QED
-
-Theorem cfg_norm_function_supply_invoke_labels:
-  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-  ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
-  MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
-Proof
-  simp[cfg_norm_function_supply_def] >>
-  metis_tac[cfg_norm_iter_supply_invoke_labels]
-QED
-
-
-Theorem cfg_norm_iter_supply_label_invariants:
-  !n s fn fn' s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-    ALL_DISTINCT (fn_labels fn) /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
-    cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
-    ALL_DISTINCT (fn_labels fn')
-Proof
-  Induct_on `n` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_iter_supply_def,cfg_supply_extends_refl]
-  >> Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-     rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-     Cases_on `changed`
-  >- (gvs[cfg_norm_iter_supply_def] >>
-      `cfg_fn_supply_contract s fn1 s1` by
-        metis_tac[cfg_norm_round_supply_contract] >>
-      `cfg_supply_extends s s1` by gvs[cfg_fn_supply_contract_def] >>
-      `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-      `cfg_supply_covers_fn s1 fn1` by
-        metis_tac[cfg_norm_round_supply_covered] >>
-      `ALL_DISTINCT (fn_labels fn1)` by
-        metis_tac[cfg_norm_round_supply_labels_distinct] >>
-      `cfg_supply_extends s1 s' /\ cfg_supply_covers_fn s' fn' /\
-       ALL_DISTINCT (fn_labels fn')` by metis_tac[] >>
-      metis_tac[cfg_supply_extends_trans])
-  >> gvs[cfg_norm_iter_supply_def] >>
-     `cfg_fn_supply_contract s fn' s'` by
-       metis_tac[cfg_norm_round_supply_contract] >>
-     `cfg_supply_extends s s'` by gvs[cfg_fn_supply_contract_def] >>
-     metis_tac[cfg_norm_round_supply_covered,
-               cfg_norm_round_supply_labels_distinct]
-QED
-
-Theorem cfg_norm_function_supply_label_invariants:
-  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
-  ALL_DISTINCT (fn_labels fn) /\
-  cfg_norm_function_supply s fn = (fn',s') ==>
-  cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
-  ALL_DISTINCT (fn_labels fn')
-Proof
-  simp[cfg_norm_function_supply_def] >>
-  metis_tac[cfg_norm_iter_supply_label_invariants]
-QED
-
-
-Theorem cfg_norm_functions_supply_invoke_labels:
-  !s fns fns' s'.
-    ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
-    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
-    cfg_norm_functions_supply s fns = (fns',s') ==>
-    MAP (\fn. MAP FST (fcg_scan_function fn)) fns' =
-    MAP (\fn. MAP FST (fcg_scan_function fn)) fns
-Proof
-  Induct_on `fns` >> rpt gen_tac >> strip_tac
-  >- gvs[cfg_norm_functions_supply_def]
-  >> Cases_on `cfg_norm_function_supply s h` >>
-     rename1 `cfg_norm_function_supply s h = (h',s1)` >>
-     Cases_on `cfg_norm_functions_supply s1 fns` >>
-     rename1 `cfg_norm_functions_supply s1 fns = (rest,s2)` >>
-     gvs[cfg_norm_functions_supply_def,cfg_supply_covers_functions_def] >>
-     `MAP FST (fcg_scan_function h') =
-      MAP FST (fcg_scan_function h)` by
-       metis_tac[cfg_norm_function_supply_invoke_labels] >>
-     `cfg_supply_extends s s1` by
-       metis_tac[cfg_norm_function_supply_label_invariants] >>
-     `ir_supply_inst_ok s1` by gvs[cfg_supply_extends_def] >>
-     `cfg_supply_covers_functions s1 fns` by
-       (gvs[cfg_supply_covers_functions_def,listTheory.EVERY_MEM] >>
-        metis_tac[cfg_supply_covers_fn_mono]) >>
-     conj_tac >- simp[] >>
-     first_x_assum irule >>
-     qexistsl [`s1`,`s'`] >>
-     gvs[cfg_supply_covers_functions_def]
-QED
-
-Theorem cfg_norm_configured_invoke_labels:
-  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
-    unit.cu_context.ctx_functions /\
-  cfg_norm_configured_with_supply unit = (unit',s') ==>
-  MAP (\fn. MAP FST (fcg_scan_function fn))
-      unit'.cu_context.ctx_functions =
-  MAP (\fn. MAP FST (fcg_scan_function fn))
-      unit.cu_context.ctx_functions
-Proof
-  rpt strip_tac >>
-  Cases_on `cfg_norm_functions_supply (init_ir_supply unit)
-              unit.cu_context.ctx_functions` >>
-  rename1 `cfg_norm_functions_supply (init_ir_supply unit)
-             unit.cu_context.ctx_functions = (fns',s1)` >>
-  gvs[cfg_norm_configured_with_supply_def,cfg_norm_unit_supply_def,
-      cfg_norm_context_supply_def] >>
-  irule cfg_norm_functions_supply_invoke_labels >>
-  conj_tac >- simp[] >>
-  qexistsl [`init_ir_supply unit`,`s'`] >>
-  simp[init_ir_supply_inst_ok] >>
-  metis_tac[init_ir_supply_cfg_supply_covers_unit,
-            cfg_supply_covers_unit_functions]
 QED
 
 (* ===== Raw FMP opcode preservation ===== *)
@@ -3033,61 +2263,806 @@ Proof
 QED
 
 Theorem find_and_split_supply_no_raw[local]:
-  !bbs fn s fn' changed s'.
+  !bbs fn s fn' changed s' rels.
     cfg_blocks_no_raw fn.fn_blocks /\
     EVERY (\bb. MEM bb fn.fn_blocks) bbs /\
-    find_and_split_supply fn s bbs = (fn',changed,s') ==>
+    find_and_split_supply fn s bbs = SOME (fn',changed,rels,s') ==>
     cfg_blocks_no_raw fn'.fn_blocks
 Proof
-  Induct_on `bbs` >> rpt gen_tac >> strip_tac
-  >- gvs[find_and_split_supply_def] >>
-  Cases_on `LENGTH (block_preds fn h.bb_label) <= 1`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[]) >>
-  Cases_on `FIND (\p. num_succs p > 1) (block_preds fn h.bb_label)`
-  >- (gvs[find_and_split_supply_def] >> metis_tac[]) >>
-  Cases_on `insert_split_supply s fn x h` >>
-  gvs[find_and_split_supply_def] >>
-  `EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) h.bb_instructions` by
-    (gvs[cfg_blocks_no_raw_def,listTheory.EVERY_MEM] >> metis_tac[]) >>
-  `MEM x fn.fn_blocks` by
-    (imp_res_tac FIND_SOME_MEM >>
-     gvs[block_preds_def,listTheory.MEM_FILTER]) >>
-  `EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) x.bb_instructions` by
-    (gvs[cfg_blocks_no_raw_def,listTheory.EVERY_MEM] >> metis_tac[]) >>
-  metis_tac[insert_split_supply_no_raw]
+  rpt strip_tac >>
+  drule_then strip_assume_tac find_and_split_supply_success_cases
+  >- gvs[] >>
+  `!bb. MEM bb fn.fn_blocks ==>
+        EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) bb.bb_instructions` by
+    (qpat_x_assum `cfg_blocks_no_raw _` mp_tac >>
+     simp[cfg_blocks_no_raw_def,listTheory.EVERY_MEM]) >>
+  `MEM target fn.fn_blocks` by
+    (qpat_x_assum `EVERY _ bbs` mp_tac >>
+     simp[listTheory.EVERY_MEM] >> disch_then irule >> simp[]) >>
+  `EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) pred.bb_instructions` by
+    (first_x_assum irule >> simp[]) >>
+  `EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) target.bb_instructions` by
+    (first_x_assum irule >> simp[]) >>
+  drule_all insert_split_supply_no_raw >> simp[]
 QED
 
 Theorem cfg_norm_round_supply_no_raw[local]:
   cfg_blocks_no_raw fn.fn_blocks /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   cfg_blocks_no_raw fn'.fn_blocks
 Proof
-  rpt strip_tac >>
-  irule find_and_split_supply_no_raw >>
-  qexistsl [`fn.fn_blocks`,`changed`,`fn`,`s`,`s'`] >>
-  gvs[cfg_norm_round_supply_def,listTheory.EVERY_MEM]
+  simp[cfg_norm_round_supply_def] >> rpt strip_tac >>
+  `EVERY (\bb. MEM bb fn.fn_blocks) fn.fn_blocks` by
+    simp[listTheory.EVERY_MEM] >>
+  drule_all find_and_split_supply_no_raw >> simp[]
 QED
 
 Theorem cfg_norm_iter_supply_no_raw[local]:
-  !n s fn fn' s'.
+  !n s fn fn' s' rels.
     cfg_blocks_no_raw fn.fn_blocks /\
-    cfg_norm_iter_supply n s fn = (fn',s') ==>
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
     cfg_blocks_no_raw fn'.fn_blocks
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
   >- gvs[cfg_norm_iter_supply_def] >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
-  Cases_on `changed` >> gvs[cfg_norm_iter_supply_def] >>
-  metis_tac[cfg_norm_round_supply_no_raw]
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,rels1,s1)` >>
+  reverse (Cases_on `changed`)
+  >- (gvs[cfg_norm_iter_supply_def] >>
+      drule_all cfg_norm_round_supply_no_raw >> simp[]) >>
+  `cfg_blocks_no_raw fn1.fn_blocks` by
+    (drule_all cfg_norm_round_supply_no_raw >> simp[]) >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_iter_supply_def] >>
+  first_x_assum (drule_all_then ACCEPT_TAC)
 QED
 
 Theorem cfg_norm_function_supply_no_raw_fmp_ops:
-  no_raw_fmp_ops fn ==>
-  no_raw_fmp_ops (FST (cfg_norm_function_supply s fn))
+  no_raw_fmp_ops fn /\
+  cfg_norm_function_supply s fn = SOME (out,rels,s') ==>
+  no_raw_fmp_ops out
 Proof
   simp[venomInstTheory.no_raw_fmp_ops_def,venomInstTheory.fn_insts_def,
        GSYM cfg_blocks_no_raw_fn_insts,cfg_norm_function_supply_def] >>
-  Cases_on `cfg_norm_iter_supply (2 * LENGTH fn.fn_blocks) s fn` >>
-  simp[] >> metis_tac[cfg_norm_iter_supply_no_raw]
+  rpt strip_tac >> drule_all cfg_norm_iter_supply_no_raw >> simp[]
+QED
+
+Theorem cfg_norm_round_supply_relabel_targets_covered[local]:
+  cfg_supply_covers_fn s' fn' /\
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
+  EVERY (\p. MEM (SND p) s'.irs_used_labels) rels
+Proof
+  strip_tac >> fs[cfg_norm_round_supply_def] >>
+  drule find_and_split_supply_success_cases >> strip_tac
+  >- gvs[] >>
+  gvs[cfg_supply_covers_fn_def,listTheory.EVERY_MEM] >>
+  metis_tac[MEM_fn_labels_fn_ir_labels]
+QED
+
+Theorem cfg_supply_relabel_targets_covered_mono[local]:
+  cfg_supply_extends s s' /\
+  EVERY (\p. MEM (SND p) s.irs_used_labels) rels ==>
+  EVERY (\p. MEM (SND p) s'.irs_used_labels) rels
+Proof
+  simp[listTheory.EVERY_MEM] >> metis_tac[cfg_supply_extends_members]
+QED
+
+(* ID distinctness is conditional: label-only callers need not assume it. *)
+Theorem cfg_norm_iter_supply_invariants_with_relabels[local]:
+  !n s fn fn' s' rels.
+    ir_supply_inst_ok s /\
+    cfg_supply_covers_fn s fn /\
+    ALL_DISTINCT (fn_labels fn) /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+    cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
+    ALL_DISTINCT (fn_labels fn') /\
+    (ALL_DISTINCT (fn_ir_inst_ids fn) ==> ALL_DISTINCT (fn_ir_inst_ids fn')) /\
+    EVERY (\p. MEM (SND p) s'.irs_used_labels) rels
+Proof
+  Induct_on `n` >> rpt gen_tac >> strip_tac
+  >- gvs[cfg_norm_iter_supply_def,cfg_supply_extends_refl] >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,rels1,s1)` >>
+  `cfg_supply_extends s s1` by
+    (drule_all cfg_norm_round_supply_contract >> simp[cfg_fn_supply_contract_def]) >>
+  `ir_supply_inst_ok s1` by fs[cfg_supply_extends_def] >>
+  drule_all_then assume_tac cfg_norm_round_supply_covered >>
+  drule_all_then assume_tac cfg_norm_round_supply_labels_distinct >>
+  drule_all_then assume_tac cfg_norm_round_supply_relabel_targets_covered >>
+  `(ALL_DISTINCT (fn_ir_inst_ids fn) ==> ALL_DISTINCT (fn_ir_inst_ids fn1))` by
+    (strip_tac >> drule_all_then strip_assume_tac cfg_norm_round_supply_distinct >> simp[]) >>
+  reverse (Cases_on `changed`)
+  >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_iter_supply_def] >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  `EVERY (\p. MEM (SND p) s'.irs_used_labels) rels1` by
+    (irule cfg_supply_relabel_targets_covered_mono >> qexists `s1` >> simp[]) >>
+  simp[] >> metis_tac[cfg_supply_extends_trans]
+QED
+
+Theorem cfg_norm_iter_supply_invariants:
+  !n s fn fn' s' rels.
+    ir_supply_inst_ok s /\
+    cfg_supply_covers_fn s fn /\
+    ALL_DISTINCT (fn_labels fn) /\
+    ALL_DISTINCT (fn_ir_inst_ids fn) /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+    cfg_supply_extends s s' /\
+    cfg_supply_covers_fn s' fn' /\
+    ALL_DISTINCT (fn_labels fn') /\
+    ALL_DISTINCT (fn_ir_inst_ids fn')
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac cfg_norm_iter_supply_invariants_with_relabels >> simp[]
+QED
+
+Theorem cfg_norm_function_supply_invariants:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  ALL_DISTINCT (fn_ir_inst_ids fn) /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
+  ALL_DISTINCT (fn_labels fn') /\
+  ALL_DISTINCT (fn_ir_inst_ids fn')
+Proof
+  simp[cfg_norm_function_supply_def] >>
+  metis_tac[cfg_norm_iter_supply_invariants]
+QED
+
+Theorem cfg_norm_iter_supply_label_invariants:
+  !n s fn fn' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+    ALL_DISTINCT (fn_labels fn) /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+    cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
+    ALL_DISTINCT (fn_labels fn')
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac cfg_norm_iter_supply_invariants_with_relabels >> simp[]
+QED
+
+Theorem cfg_norm_function_supply_label_invariants:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  cfg_supply_extends s s' /\ cfg_supply_covers_fn s' fn' /\
+  ALL_DISTINCT (fn_labels fn')
+Proof
+  simp[cfg_norm_function_supply_def] >>
+  metis_tac[cfg_norm_iter_supply_label_invariants]
+QED
+
+Theorem cfg_norm_iter_supply_declared_preserved:
+  !n s fn fn' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+    ALL_DISTINCT (fn_labels fn) /\
+    ALL_DISTINCT (fn_ir_inst_ids fn) /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+    (!id. cfg_fn_id_declared fn id ==> cfg_fn_id_declared fn' id) /\
+    (!v. cfg_fn_var_declared fn v ==> cfg_fn_var_declared fn' v) /\
+    (!l. cfg_fn_label_declared fn l ==> cfg_fn_label_declared fn' l)
+Proof
+  Induct_on `n` >> rpt gen_tac >> strip_tac
+  >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,rels1,s1)` >>
+  drule_all_then strip_assume_tac cfg_norm_round_supply_declared_preserved >>
+  reverse (Cases_on `changed`)
+  >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_iter_supply_def] >>
+  `ir_supply_inst_ok s1` by
+    (drule_all cfg_norm_round_supply_contract >>
+     simp[cfg_fn_supply_contract_def,cfg_supply_extends_def] >>
+     strip_tac >> simp[]) >>
+  drule_all_then assume_tac cfg_norm_round_supply_covered >>
+  drule_all_then strip_assume_tac cfg_norm_round_supply_distinct >>
+  first_x_assum (drule_all_then strip_assume_tac) >> metis_tac[]
+QED
+
+Theorem cfg_norm_iter_supply_contract:
+  !n s fn fn' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+    ALL_DISTINCT (fn_labels fn) /\
+    ALL_DISTINCT (fn_ir_inst_ids fn) /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+    cfg_fn_supply_contract s fn' s'
+Proof
+  Induct_on `n` >> rpt gen_tac >> strip_tac
+  >- gvs[cfg_norm_iter_supply_def,cfg_fn_supply_contract_def,
+         cfg_supply_extends_refl] >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,rels1,s1)` >>
+  drule_all_then assume_tac cfg_norm_round_supply_contract >>
+  reverse (Cases_on `changed`)
+  >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_iter_supply_def] >>
+  `ir_supply_inst_ok s1` by fs[cfg_fn_supply_contract_def,cfg_supply_extends_def] >>
+  drule_all_then assume_tac cfg_norm_round_supply_covered >>
+  drule_all_then strip_assume_tac cfg_norm_round_supply_distinct >>
+  first_x_assum (drule_all_then assume_tac) >>
+  drule_all_then strip_assume_tac cfg_norm_iter_supply_declared_preserved >>
+  fs[cfg_fn_supply_contract_def] >>
+  rpt conj_tac >> metis_tac[cfg_supply_extends_trans]
+QED
+
+
+Theorem cfg_norm_function_supply_contract:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  ALL_DISTINCT (fn_ir_inst_ids fn) /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  cfg_fn_supply_contract s fn' s'
+Proof
+  simp[cfg_norm_function_supply_def] >>
+  metis_tac[cfg_norm_iter_supply_contract]
+QED
+
+Theorem cfg_norm_iter_supply_inst_ids_delta:
+  !n s fn fn' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+    ALL_DISTINCT (fn_labels fn) /\
+    ALL_DISTINCT (fn_ir_inst_ids fn) /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+    ?new_ids.
+      fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
+      ALL_DISTINCT new_ids /\
+      EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
+Proof
+  Induct_on `n` >> rpt gen_tac >> strip_tac
+  >- (gvs[cfg_norm_iter_supply_def] >> qexists `[]` >> simp[]) >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,rels1,s1)` >>
+  reverse (Cases_on `changed`)
+  >- (gvs[cfg_norm_iter_supply_def] >>
+      drule_all_then ACCEPT_TAC cfg_norm_round_supply_inst_ids_delta) >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_iter_supply_def] >>
+  `cfg_supply_extends s s1` by
+    (drule_all cfg_norm_round_supply_contract >> simp[cfg_fn_supply_contract_def]) >>
+  `ir_supply_inst_ok s1` by fs[cfg_supply_extends_def] >>
+  drule_all_then assume_tac cfg_norm_round_supply_covered >>
+  drule_all_then strip_assume_tac cfg_norm_round_supply_distinct >>
+  first_x_assum (drule_all_then (qx_choose_then `new2` strip_assume_tac)) >>
+  drule_all_then (qx_choose_then `new1` strip_assume_tac)
+    cfg_norm_round_supply_inst_ids_delta >>
+  `EVERY (\id. MEM id s1.irs_used_inst_ids) new1` by
+    fs[cfg_supply_covers_fn_def,listTheory.EVERY_APPEND] >>
+  drule cfg_supply_extends_members >> strip_tac >>
+  qexists `new1 ++ new2` >>
+  fs[listTheory.APPEND_ASSOC,listTheory.ALL_DISTINCT_APPEND,listTheory.EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem cfg_norm_function_supply_inst_ids_delta:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  ALL_DISTINCT (fn_ir_inst_ids fn) /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  ?new_ids.
+    fn_ir_inst_ids fn' = fn_ir_inst_ids fn ++ new_ids /\
+    ALL_DISTINCT new_ids /\
+    EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids
+Proof
+  simp[cfg_norm_function_supply_def] >>
+  metis_tac[cfg_norm_iter_supply_inst_ids_delta]
+QED
+
+Definition cfg_supply_covers_functions_def:
+  cfg_supply_covers_functions s fns <=> EVERY (cfg_supply_covers_fn s) fns
+End
+
+Definition cfg_functions_id_declared_def:
+  cfg_functions_id_declared fns id <=> EXISTS (\fn. cfg_fn_id_declared fn id) fns
+End
+
+Definition cfg_functions_var_declared_def:
+  cfg_functions_var_declared fns v <=> EXISTS (\fn. cfg_fn_var_declared fn v) fns
+End
+
+Definition cfg_functions_label_declared_def:
+  cfg_functions_label_declared fns l <=> EXISTS (\fn. cfg_fn_label_declared fn l) fns
+End
+
+Definition cfg_functions_supply_contract_def:
+  cfg_functions_supply_contract s fns s' <=>
+    cfg_supply_extends s s' /\ cfg_supply_covers_functions s' fns /\
+    (!id. MEM id s'.irs_used_inst_ids /\ ~MEM id s.irs_used_inst_ids ==>
+          cfg_functions_id_declared fns id) /\
+    (!v. MEM v s'.irs_used_vars /\ ~MEM v s.irs_used_vars ==>
+         cfg_functions_var_declared fns v) /\
+    (!l. MEM l s'.irs_used_labels /\ ~MEM l s.irs_used_labels ==>
+         cfg_functions_label_declared fns l)
+End
+
+
+Theorem cfg_supply_covers_functions_mono:
+  cfg_supply_covers_functions s fns /\ cfg_supply_extends s s' ==>
+  cfg_supply_covers_functions s' fns
+Proof
+  simp[cfg_supply_covers_functions_def,listTheory.EVERY_MEM] >>
+  metis_tac[cfg_supply_covers_fn_mono]
+QED
+
+Theorem cfg_norm_functions_supply_contract_with_relabels[local]:
+  !fns s fns' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
+    EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns /\
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
+    cfg_functions_supply_contract s fns' s' /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns' /\
+    EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns' /\
+    EVERY (\p. MEM (SND p) s'.irs_used_labels) rels
+Proof
+  Induct_on `fns` >> rpt gen_tac >> strip_tac
+  >- gvs[cfg_norm_functions_supply_def,cfg_functions_supply_contract_def,
+          cfg_supply_covers_functions_def,cfg_supply_extends_refl,
+          cfg_functions_id_declared_def,cfg_functions_var_declared_def,
+          cfg_functions_label_declared_def] >>
+  Cases_on `cfg_norm_function_supply s h`
+  >- gvs[cfg_norm_functions_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_function_supply s h = SOME (h',rels1,s1)` >>
+  Cases_on `cfg_norm_functions_supply s1 fns`
+  >- gvs[cfg_norm_functions_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_functions_supply_def] >>
+  `cfg_supply_covers_fn s h /\ cfg_supply_covers_functions s fns` by
+    fs[cfg_supply_covers_functions_def] >>
+  drule_all_then assume_tac cfg_norm_function_supply_contract >>
+  qpat_assum `cfg_norm_function_supply s h = SOME _`
+    (assume_tac o REWRITE_RULE[cfg_norm_function_supply_def]) >>
+  drule_all_then strip_assume_tac cfg_norm_iter_supply_invariants_with_relabels >>
+  `ir_supply_inst_ok s1` by fs[cfg_supply_extends_def] >>
+  drule_all_then assume_tac cfg_supply_covers_functions_mono >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  `cfg_supply_extends s1 s'` by fs[cfg_functions_supply_contract_def] >>
+  `cfg_supply_covers_fn s' h'` by
+    (irule cfg_supply_covers_fn_mono >> qexists `s1` >> simp[]) >>
+  `EVERY (\p. MEM (SND p) s'.irs_used_labels) rels1` by
+    (irule cfg_supply_relabel_targets_covered_mono >> qexists `s1` >> simp[]) >>
+  gvs[cfg_functions_supply_contract_def,cfg_supply_covers_functions_def,
+      cfg_functions_id_declared_def,cfg_functions_var_declared_def,
+      cfg_functions_label_declared_def,cfg_fn_supply_contract_def] >>
+  metis_tac[cfg_supply_extends_trans,cfg_supply_extends_members]
+QED
+
+Theorem cfg_norm_functions_supply_contract:
+  !fns s fns' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
+    EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns /\
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
+    cfg_functions_supply_contract s fns' s' /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns' /\
+    EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) fns'
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac cfg_norm_functions_supply_contract_with_relabels >> simp[]
+QED
+
+
+Theorem cfg_norm_context_supply_contract:
+  ir_supply_inst_ok s /\
+  cfg_supply_covers_functions s ctx.ctx_functions /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
+  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) ctx.ctx_functions /\
+  cfg_norm_context_supply s ctx = SOME (ctx',rels,s') ==>
+  cfg_functions_supply_contract s ctx'.ctx_functions s' /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx'.ctx_functions /\
+  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn)) ctx'.ctx_functions
+Proof
+  disch_tac >>
+  Cases_on `cfg_norm_functions_supply s ctx.ctx_functions`
+  >- gvs[cfg_norm_context_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_context_supply_def] >>
+  drule_all_then ACCEPT_TAC cfg_norm_functions_supply_contract
+QED
+
+
+Theorem cfg_supply_covers_unit_functions:
+  cfg_supply_covers_unit s unit ==>
+  cfg_supply_covers_functions s unit.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  gvs[cfg_supply_covers_unit_def,cfg_supply_covers_functions_def,
+      cfg_supply_covers_fn_def,unit_ir_inst_ids_def,unit_ir_vars_def,
+      unit_ir_labels_def,listTheory.EVERY_FLAT,listTheory.EVERY_MAP,
+      listTheory.EVERY_MEM] >>
+  metis_tac[MEM_FLAT_MAP_component]
+QED
+
+Theorem cfg_supply_covers_unit_update_functions:
+  cfg_supply_covers_unit s unit /\ cfg_supply_extends s s' /\
+  cfg_supply_covers_functions s' fns ==>
+  cfg_supply_covers_unit s'
+    (unit with cu_context := unit.cu_context with ctx_functions := fns)
+Proof
+  rpt strip_tac >>
+  gvs[cfg_supply_covers_unit_def,cfg_supply_covers_functions_def,
+      cfg_supply_covers_fn_def,cfg_supply_extends_def,
+      unit_ir_inst_ids_def,unit_ir_vars_def,unit_ir_labels_def,
+      listTheory.EVERY_FLAT,listTheory.EVERY_MAP,listTheory.EVERY_MEM] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[])
+  >> conj_tac
+  >- (rpt strip_tac >>
+      gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[])
+  >> rpt strip_tac >>
+     gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP,AllCaseEqs()] >>
+     metis_tac[]
+QED
+
+Definition cfg_unit_supply_contract_def:
+  cfg_unit_supply_contract s unit s' <=>
+    cfg_supply_extends s s' /\ cfg_supply_covers_unit s' unit /\
+    (!id. MEM id s'.irs_used_inst_ids /\ ~MEM id s.irs_used_inst_ids ==>
+          cfg_id_declared unit id) /\
+    (!v. MEM v s'.irs_used_vars /\ ~MEM v s.irs_used_vars ==>
+         cfg_var_declared unit v) /\
+    (!l. MEM l s'.irs_used_labels /\ ~MEM l s.irs_used_labels ==>
+         cfg_block_label_declared unit l)
+End
+
+Theorem cfg_functions_id_declared_unit_update[simp]:
+  cfg_id_declared
+    (unit with cu_context := unit.cu_context with ctx_functions := fns) id <=>
+  cfg_functions_id_declared fns id
+Proof
+  simp[cfg_id_declared_def,cfg_functions_id_declared_def,
+       cfg_fn_id_declared_iff,unit_ir_inst_ids_def,
+       listTheory.EXISTS_MEM,listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
+  metis_tac[]
+QED
+
+Theorem cfg_functions_var_declared_unit_update[simp]:
+  cfg_var_declared
+    (unit with cu_context := unit.cu_context with ctx_functions := fns) v <=>
+  cfg_functions_var_declared fns v
+Proof
+  simp[cfg_var_declared_def,cfg_functions_var_declared_def,
+       cfg_fn_var_declared_def,cfg_insts_var_declared_def]
+QED
+
+Theorem cfg_functions_label_declared_unit_update[simp]:
+  cfg_block_label_declared
+    (unit with cu_context := unit.cu_context with ctx_functions := fns) l <=>
+  cfg_functions_label_declared fns l
+Proof
+  simp[cfg_block_label_declared_def,cfg_functions_label_declared_def,
+       cfg_fn_label_declared_def]
+QED
+
+Theorem cfg_supply_covers_functions_inst_ids[local]:
+  cfg_supply_covers_functions s fns ==>
+  EVERY (\id. MEM id s.irs_used_inst_ids) (FLAT (MAP fn_ir_inst_ids fns))
+Proof
+  Induct_on `fns` >>
+  simp[cfg_supply_covers_functions_def,cfg_supply_covers_fn_def]
+QED
+
+Theorem cfg_norm_functions_supply_inst_ids_delta:
+  !fns s fns' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
+    ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids fns)) /\
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
+    ?new_ids.
+      ALL_DISTINCT new_ids /\
+      EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
+      (!id. MEM id (FLAT (MAP fn_ir_inst_ids fns')) <=>
+            MEM id (FLAT (MAP fn_ir_inst_ids fns)) \/ MEM id new_ids) /\
+      ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids fns'))
+Proof
+  Induct_on `fns` >> rpt gen_tac >> strip_tac
+  >- (gvs[cfg_norm_functions_supply_def] >> qexists `[]` >> simp[]) >>
+  Cases_on `cfg_norm_function_supply s h`
+  >- gvs[cfg_norm_functions_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_function_supply s h = SOME (h',rels1,s1)` >>
+  Cases_on `cfg_norm_functions_supply s1 fns`
+  >- gvs[cfg_norm_functions_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_functions_supply s1 fns = SOME (rest,rels2,s2)` >>
+  gvs[cfg_norm_functions_supply_def,listTheory.ALL_DISTINCT_APPEND] >>
+  `cfg_supply_covers_fn s h /\ cfg_supply_covers_functions s fns` by
+    fs[cfg_supply_covers_functions_def] >>
+  drule_all_then strip_assume_tac cfg_norm_function_supply_invariants >>
+  `ir_supply_inst_ok s1` by fs[cfg_supply_extends_def] >>
+  `cfg_supply_covers_functions s1 fns` by
+    (drule_all_then ACCEPT_TAC cfg_supply_covers_functions_mono) >>
+  first_x_assum (drule_all_then strip_assume_tac) >>
+  drule_all_then strip_assume_tac cfg_norm_function_supply_inst_ids_delta >>
+  rename1 `fn_ir_inst_ids h' = fn_ir_inst_ids h ++ new1` >>
+  rename1 `EVERY (\id. ~MEM id s1.irs_used_inst_ids) new2` >>
+  `EVERY (\id. MEM id s.irs_used_inst_ids) (FLAT (MAP fn_ir_inst_ids fns))` by
+    (irule cfg_supply_covers_functions_inst_ids >> simp[]) >>
+  `EVERY (\id. MEM id s1.irs_used_inst_ids) (fn_ir_inst_ids h')` by
+    fs[cfg_supply_covers_fn_def] >>
+  drule_then strip_assume_tac cfg_supply_extends_members >>
+  qexists `new1 ++ new2` >>
+  fs[listTheory.EVERY_MEM] >>
+  simp[listTheory.ALL_DISTINCT_APPEND,listTheory.EVERY_MEM] >>
+  rpt strip_tac >> metis_tac[listTheory.MEM_APPEND]
+QED
+
+Theorem cfg_norm_context_supply_inst_ids_delta:
+  ir_supply_inst_ok s /\
+  cfg_supply_covers_functions s ctx.ctx_functions /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
+  ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) /\
+  cfg_norm_context_supply s ctx = SOME (ctx',rels,s') ==>
+  ?new_ids.
+    ALL_DISTINCT new_ids /\
+    EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
+    (!id. MEM id (FLAT (MAP fn_ir_inst_ids ctx'.ctx_functions)) <=>
+          MEM id (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) \/
+          MEM id new_ids) /\
+    ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx'.ctx_functions))
+Proof
+  strip_tac >>
+  Cases_on `cfg_norm_functions_supply s ctx.ctx_functions`
+  >- gvs[cfg_norm_context_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_context_supply_def] >>
+  drule_all_then ACCEPT_TAC cfg_norm_functions_supply_inst_ids_delta
+QED
+
+Theorem cfg_norm_context_supply_inst_ids_all_distinct:
+  ir_supply_inst_ok s /\
+  cfg_supply_covers_functions s ctx.ctx_functions /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
+  ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx.ctx_functions)) /\
+  cfg_norm_context_supply s ctx = SOME (ctx',rels,s') ==>
+  ALL_DISTINCT (FLAT (MAP fn_ir_inst_ids ctx'.ctx_functions))
+Proof
+  metis_tac[cfg_norm_context_supply_inst_ids_delta]
+QED
+
+Theorem cfg_norm_unit_supply_contract:
+  ir_supply_inst_ok s /\ cfg_supply_covers_unit s unit /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
+    unit.cu_context.ctx_functions /\
+  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
+    unit.cu_context.ctx_functions /\
+  cfg_norm_unit_supply s unit = SOME (unit',s') ==>
+  cfg_unit_supply_contract s unit' s' /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
+    unit'.cu_context.ctx_functions /\
+  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
+    unit'.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  Cases_on `cfg_norm_functions_supply s unit.cu_context.ctx_functions`
+  >- gvs[cfg_norm_unit_supply_def,cfg_norm_context_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_unit_supply_def,cfg_norm_context_supply_def] >>
+  rename1 `cfg_norm_functions_supply s unit.cu_context.ctx_functions =
+           SOME (fns',rels,s')` >>
+  drule_then assume_tac cfg_supply_covers_unit_functions >>
+  drule_all_then strip_assume_tac cfg_norm_functions_supply_contract_with_relabels >>
+  qabbrev_tac `updated = unit with cu_context :=
+                             unit.cu_context with ctx_functions := fns'` >>
+  `cfg_supply_covers_unit s' updated` by
+    (qunabbrev_tac `updated` >> irule cfg_supply_covers_unit_update_functions >>
+     metis_tac[cfg_functions_supply_contract_def]) >>
+  `cfg_supply_covers_unit s' (apply_unit_data_relabels rels updated)` by
+    simp[cfg_supply_covers_unit_data_relabels] >>
+  conj_tac
+  >- (simp[cfg_unit_supply_contract_def] >>
+      `(!id. cfg_id_declared (apply_unit_data_relabels rels updated) id =
+             cfg_id_declared updated id) /\
+       (!v. cfg_var_declared (apply_unit_data_relabels rels updated) v =
+            cfg_var_declared updated v) /\
+       (!l. cfg_block_label_declared (apply_unit_data_relabels rels updated) l =
+            cfg_block_label_declared updated l)` by
+        simp[cfg_id_declared_def,unit_ir_inst_ids_def,cfg_var_declared_def,
+             cfg_block_label_declared_def,
+             venomFnScheduleRunnerPropsTheory.apply_unit_data_relabels_context] >>
+      fs[cfg_functions_supply_contract_def,Abbr `updated`]) >>
+  simp[venomFnScheduleRunnerPropsTheory.apply_unit_data_relabels_context,
+       Abbr `updated`]
+QED
+
+
+Theorem init_ir_supply_cfg_supply_covers_unit:
+  cfg_supply_covers_unit (init_ir_supply unit) unit
+Proof
+  simp[cfg_supply_covers_unit_def,init_ir_supply_fields,
+       listTheory.EVERY_MEM]
+QED
+
+Theorem cfg_norm_configured_with_supply_contract:
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
+    unit.cu_context.ctx_functions /\
+  EVERY (\fn. ALL_DISTINCT (fn_ir_inst_ids fn))
+    unit.cu_context.ctx_functions /\
+  cfg_norm_configured_with_supply unit = SOME (unit',s') ==>
+  ?new_ids new_vars new_labels.
+    s'.irs_used_inst_ids = new_ids ++ unit_ir_inst_ids unit /\
+    ALL_DISTINCT new_ids /\
+    EVERY (\id. ~MEM id (unit_ir_inst_ids unit)) new_ids /\
+    s'.irs_used_vars = new_vars ++ unit_ir_vars unit /\
+    ALL_DISTINCT new_vars /\
+    EVERY (\v. ~MEM v (unit_ir_vars unit)) new_vars /\
+    s'.irs_used_labels = new_labels ++ unit_ir_labels unit /\
+    ALL_DISTINCT new_labels /\
+    EVERY (\l. ~MEM l (unit_ir_labels unit)) new_labels /\
+    EVERY (\id. MEM id s'.irs_used_inst_ids) (unit_ir_inst_ids unit') /\
+    EVERY (\v. MEM v s'.irs_used_vars) (unit_ir_vars unit') /\
+    EVERY (\l. MEM l s'.irs_used_labels) (unit_ir_labels unit') /\
+    EVERY (cfg_id_declared unit') new_ids /\
+    EVERY (cfg_var_declared unit') new_vars /\
+    EVERY (cfg_block_label_declared unit') new_labels
+Proof
+  rw[cfg_norm_configured_with_supply_def] >>
+  `ir_supply_inst_ok (init_ir_supply unit) /\
+   cfg_supply_covers_unit (init_ir_supply unit) unit` by
+    simp[init_ir_supply_inst_ok,init_ir_supply_cfg_supply_covers_unit] >>
+  drule_all_then (mp_tac o CONJUNCT1) cfg_norm_unit_supply_contract >>
+  simp[cfg_unit_supply_contract_def,cfg_supply_extends_def,
+       init_ir_supply_fields] >>
+  rpt strip_tac >>
+  qexistsl [`new_ids`, `new_vars`, `new_labels`] >>
+  fs[cfg_supply_covers_unit_def,listTheory.EVERY_MEM] >>
+  metis_tac[]
+QED
+
+
+Theorem cfg_norm_unit_supply_inst_ids_delta:
+  ir_supply_inst_ok s /\ cfg_supply_covers_unit s unit /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
+    unit.cu_context.ctx_functions /\
+  ALL_DISTINCT (unit_ir_inst_ids unit) /\
+  cfg_norm_unit_supply s unit = SOME (unit',s') ==>
+  ?new_ids.
+    ALL_DISTINCT new_ids /\
+    EVERY (\id. ~MEM id s.irs_used_inst_ids) new_ids /\
+    (!id. MEM id (unit_ir_inst_ids unit') <=>
+          MEM id (unit_ir_inst_ids unit) \/ MEM id new_ids) /\
+    ALL_DISTINCT (unit_ir_inst_ids unit')
+Proof
+  strip_tac >>
+  Cases_on `cfg_norm_context_supply s unit.cu_context`
+  >- gvs[cfg_norm_unit_supply_def] >>
+  PairCases_on `x` >>
+  gvs[cfg_norm_unit_supply_def,unit_ir_inst_ids_def,
+      venomFnScheduleRunnerPropsTheory.apply_unit_data_relabels_context] >>
+  drule_then assume_tac cfg_supply_covers_unit_functions >>
+  drule_all_then ACCEPT_TAC cfg_norm_context_supply_inst_ids_delta
+QED
+
+
+Theorem cfg_norm_unit_supply_inst_ids_all_distinct:
+  ir_supply_inst_ok s /\ cfg_supply_covers_unit s unit /\
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
+    unit.cu_context.ctx_functions /\
+  ALL_DISTINCT (unit_ir_inst_ids unit) /\
+  cfg_norm_unit_supply s unit = SOME (unit',s') ==>
+  ALL_DISTINCT (unit_ir_inst_ids unit')
+Proof
+  metis_tac[cfg_norm_unit_supply_inst_ids_delta]
+QED
+
+
+Theorem cfg_norm_configured_inst_ids_all_distinct:
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
+    unit.cu_context.ctx_functions /\
+  ALL_DISTINCT (unit_ir_inst_ids unit) /\
+  cfg_norm_configured_with_supply unit = SOME (unit',s') ==>
+  ALL_DISTINCT (unit_ir_inst_ids unit')
+Proof
+  rw[cfg_norm_configured_with_supply_def] >>
+  `ir_supply_inst_ok (init_ir_supply unit) /\
+   cfg_supply_covers_unit (init_ir_supply unit) unit` by
+    simp[init_ir_supply_inst_ok,init_ir_supply_cfg_supply_covers_unit] >>
+  drule_all_then ACCEPT_TAC cfg_norm_unit_supply_inst_ids_all_distinct
+QED
+
+
+Theorem cfg_norm_iter_supply_invoke_labels:
+  !n s fn fn' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+    ALL_DISTINCT (fn_labels fn) /\
+    cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
+    MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
+Proof
+  Induct_on `n` >> rpt gen_tac >> strip_tac
+  >- gvs[cfg_norm_iter_supply_def] >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (fn1,changed,rels1,s1)` >>
+  drule_all_then assume_tac cfg_norm_round_supply_invoke_labels >>
+  reverse (Cases_on `changed`)
+  >- gvs[cfg_norm_iter_supply_def] >>
+  `cfg_supply_extends s s1` by
+    (drule_all cfg_norm_round_supply_contract >> simp[cfg_fn_supply_contract_def]) >>
+  `ir_supply_inst_ok s1` by fs[cfg_supply_extends_def] >>
+  drule_all_then assume_tac cfg_norm_round_supply_covered >>
+  drule_all_then assume_tac cfg_norm_round_supply_labels_distinct >>
+  Cases_on `cfg_norm_iter_supply n s1 fn1`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_iter_supply_def] >>
+  first_x_assum (drule_all_then mp_tac) >> simp[]
+QED
+
+
+Theorem cfg_norm_function_supply_invoke_labels:
+  ir_supply_inst_ok s /\ cfg_supply_covers_fn s fn /\
+  ALL_DISTINCT (fn_labels fn) /\
+  cfg_norm_function_supply s fn = SOME (fn',rels,s') ==>
+  MAP FST (fcg_scan_function fn') = MAP FST (fcg_scan_function fn)
+Proof
+  simp[cfg_norm_function_supply_def] >>
+  metis_tac[cfg_norm_iter_supply_invoke_labels]
+QED
+
+
+Theorem cfg_norm_functions_supply_invoke_labels:
+  !s fns fns' s' rels.
+    ir_supply_inst_ok s /\ cfg_supply_covers_functions s fns /\
+    EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns /\
+    cfg_norm_functions_supply s fns = SOME (fns',rels,s') ==>
+    MAP (\fn. MAP FST (fcg_scan_function fn)) fns' =
+    MAP (\fn. MAP FST (fcg_scan_function fn)) fns
+Proof
+  Induct_on `fns` >> rpt gen_tac >> strip_tac
+  >- gvs[cfg_norm_functions_supply_def] >>
+  Cases_on `cfg_norm_function_supply s h`
+  >- gvs[cfg_norm_functions_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_function_supply s h = SOME (h',rels1,s1)` >>
+  `cfg_supply_covers_fn s h /\ cfg_supply_covers_functions s fns` by
+    fs[cfg_supply_covers_functions_def] >>
+  `ALL_DISTINCT (fn_labels h) /\ EVERY (\fn. ALL_DISTINCT (fn_labels fn)) fns` by fs[] >>
+  drule_all_then assume_tac cfg_norm_function_supply_invoke_labels >>
+  drule_all_then strip_assume_tac cfg_norm_function_supply_label_invariants >>
+  `ir_supply_inst_ok s1` by fs[cfg_supply_extends_def] >>
+  `cfg_supply_covers_functions s1 fns` by
+    (drule_all_then ACCEPT_TAC cfg_supply_covers_functions_mono) >>
+  Cases_on `cfg_norm_functions_supply s1 fns`
+  >- gvs[cfg_norm_functions_supply_def] >>
+  PairCases_on `x` >> gvs[cfg_norm_functions_supply_def] >>
+  first_x_assum (drule_all_then ACCEPT_TAC)
+QED
+
+Theorem cfg_norm_configured_invoke_labels:
+  EVERY (\fn. ALL_DISTINCT (fn_labels fn))
+    unit.cu_context.ctx_functions /\
+  cfg_norm_configured_with_supply unit = SOME (unit',s') ==>
+  MAP (\fn. MAP FST (fcg_scan_function fn))
+      unit'.cu_context.ctx_functions =
+  MAP (\fn. MAP FST (fcg_scan_function fn))
+      unit.cu_context.ctx_functions
+Proof
+  strip_tac >>
+  Cases_on `cfg_norm_functions_supply (init_ir_supply unit)
+              unit.cu_context.ctx_functions`
+  >- gvs[cfg_norm_configured_with_supply_def,cfg_norm_unit_supply_def,
+         cfg_norm_context_supply_def] >>
+  PairCases_on `x` >>
+  gvs[cfg_norm_configured_with_supply_def,cfg_norm_unit_supply_def,
+      cfg_norm_context_supply_def,
+      venomFnScheduleRunnerPropsTheory.apply_unit_data_relabels_context] >>
+  `ir_supply_inst_ok (init_ir_supply unit)` by simp[init_ir_supply_inst_ok] >>
+  `cfg_supply_covers_functions (init_ir_supply unit) unit.cu_context.ctx_functions` by
+    simp[cfg_supply_covers_unit_functions,init_ir_supply_cfg_supply_covers_unit] >>
+  drule_all_then ACCEPT_TAC cfg_norm_functions_supply_invoke_labels
 QED

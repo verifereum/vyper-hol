@@ -1,6 +1,7 @@
 Theory concretizePtrImportCoverage
 Ancestors
-  concretizePtrImportOrigins concretizePtrMetadataTransport
+  concretizePtrImportOrigins concretizeAnalysisMetadataSchedule
+  concretizePtrMetadataTransport
   concretizePtrOrdering concretizeAnalysisLivenessTransfer
   concretizeMemLocDefs venomFnScheduleRunner venomInst fcgDefs fcgBridge mem2varProofs list pair
 
@@ -70,7 +71,9 @@ Proof
   `MEM nm (fn_invoke_targets fn)` by
     (simp[fn_invoke_targets_def, fcg_scan_function_def, mem_get_invoke_targets] >>
      metis_tac[]) >>
-  drule_all ptr_o1_walk_callee_mems >> strip_tac >>
+  qpat_assum `o1_walk_view rpolicy 2 C' fn observed`
+    (assume_tac o SIMP_RULE (srw_ss ()) [o1PassContractTheory.o1_walk_view_def]) >>
+  drule_all concretize_walk_view_mems_used >> strip_tac >>
   `!xs. set (incr_ssort alloc_to xs) = set xs` by
     metis_tac[enumeralTheory.set_OWL_thm, enumeralTheory.OWL] >>
   simp[ml_callee_gen_def, callee_mems_used_def] >>
@@ -126,7 +129,9 @@ Proof
   `MEM nm (fn_invoke_targets fn)` by
     (simp[fn_invoke_targets_def, fcg_scan_function_def, mem_get_invoke_targets] >>
      metis_tac[]) >>
-  drule_all ptr_o1_walk_callee_mems >> strip_tac >>
+  qpat_assum `o1_walk_view rpolicy 2 C' fn observed`
+    (assume_tac o SIMP_RULE (srw_ss ()) [o1PassContractTheory.o1_walk_view_def]) >>
+  drule_all concretize_walk_view_mems_used >> strip_tac >>
   irule ptr_import_callee_coherent >> reverse conj_tac
   >- (qexistsl_tac [`i`,`nm`,`ops`] >> simp[callee_mems_used_def]) >>
   rpt strip_tac >>

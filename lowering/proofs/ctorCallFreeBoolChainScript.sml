@@ -26,11 +26,13 @@ Proof
   disch_then (qspecl_then
     [`Lit 0w`, `StackValue (BaseT BoolT) (Lit 0w)`,
      `ArrayT (BaseT BoolT) (Fixed 1)`, `T`, `initial_compile_state ""`] mp_tac) >>
-  simp[compile_var_array_membership_def, compile_array_membership_loop_def,
-       vv_operand_def, vv_location_def, compile_ptr_load_def,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def, initial_compile_state_def,
-       fresh_var_def, fresh_label_def, fresh_id_def, new_block_def, emit_def,
-       emit_inst_def, emit_op_def, state_insts_def, all_blocks_def, mk_inst_def]
+  simp[outcomes_free_state_insts, initial_compile_state_def,
+       compile_var_array_membership_def, vv_operand_def, vv_location_def,
+       comp_bind_def, comp_return_def] >>
+  simp[compile_array_membership_loop_def, compile_ptr_load_def,
+       emit_inst_def, emit_op_def, comp_ignore_bind_def] >>
+  simp[comp_bind_def, comp_return_def, fresh_var_def, fresh_label_def,
+       fresh_id_def, new_block_def, emit_def, mk_inst_def]
 QED
 
 Theorem opcode_every_bool_chain_ops:

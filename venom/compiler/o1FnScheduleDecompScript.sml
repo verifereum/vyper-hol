@@ -188,11 +188,11 @@ Proof
 QED
 
 Theorem run_configured_fn_pass_fold_chain:
-  !passes k s fn label_map fn' label_map' s' s0 fn0.
+  !passes k s fn label_map rels fn' label_map' rels' s' s0 fn0.
     rows_step_contracts_from R rpolicy k passes /\ R k fn /\
     EVERY (\g. ?j. R j g) unit.cu_context.ctx_functions /\
     run_configured_fn_pass_fold execute_configured_fn_pass rpolicy passes
-      unit s fn label_map = SOME (fn', label_map', s') /\
+      unit s fn label_map rels = SOME (fn', label_map', rels', s') /\
     o1_ctx_shape unit.cu_context /\
     MEM fn.fn_name (ctx_fn_names unit.cu_context) /\
     o1_fn_shape unit.cu_context fn /\ fn.fn_name = fn0.fn_name /\
@@ -233,6 +233,7 @@ Proof
       qpat_x_assum `ir_supply_covers_unit _ _` mp_tac >>
       simp[unit_with_fns_def, replace_fn_def] >> strip_tac >>
       drule covers_unit_replacement_inst_ids >> simp[]) >>
+  pop_assum $ mk_asm "ih" >>
   rpt gen_tac >> pure_rewrite_tac[rows_step_contracts_from_def] >> strip_tac >>
   drule run_configured_fn_pass_fold_cons_step >>
   impl_tac >- gvs[unit_with_fns_def, replace_fn_def] >>
@@ -262,13 +263,14 @@ Proof
   `!h id. MEM h unit.cu_context.ctx_functions /\
      h.fn_name <> out.fpo_function.fn_name /\
      MEM id (fn_ir_inst_ids out.fpo_function) ==> ~MEM id (fn_ir_inst_ids h)`
-    by (qpat_x_assum `!s fn label_map fn' label_map' s' s0 fn0. _` kall_tac >>
-        drule fresh_inst_ids_separate >>
+    by (drule fresh_inst_ids_separate >>
         disch_then (qspec_then `unit` mp_tac) >>
         fs[unit_with_fns_def, replace_fn_def] >> metis_tac[]) >>
-  first_x_assum drule_all >> strip_tac >>
-  drule_at (Pat `run_configured_fn_pass_fold _ _ _ _ _ _ _ = _`)
-    contracted_fold_invariant >>
+  (* Match the tail equation, fixing both accumulators and the final tuple. *)
+  asm_x "ih" (drule_at (Pos (el 4))) >>
+  disch_then (qspecl_then [`SUC k`, `s0`, `fn0`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  drule_at (Pos (el 4)) contracted_fold_invariant >>
   disch_then (qspecl_then [`R`, `SUC k`, `fn0.fn_name`] mp_tac) >>
   impl_tac >- gvs[unit_with_fns_def, replace_fn_def] >> strip_tac >>
   `label_map_dead s0 fn0 fn' out.fpo_label_map`
@@ -367,8 +369,7 @@ Proof
   `MEM fn.fn_name (ctx_fn_names unit.cu_context)`
     by (simp[ctx_fn_names_def, MEM_MAP] >> metis_tac[]) >>
   `R 0 fn` by metis_tac[] >>
-  drule_at (Pat `run_configured_fn_pass_fold _ _ _ _ _ _ _ = _`)
-    run_configured_fn_pass_fold_chain >>
+  drule_at (Pos (el 4)) run_configured_fn_pass_fold_chain >>
   disch_then (qspecl_then [`R`,`0`,`s`,`fn`] mp_tac) >>
   simp[list_subset_def, EVERY_MEM, replace_fn_unique_id] >>
   (impl_tac >- (rpt strip_tac >>
@@ -388,11 +389,12 @@ Proof
           by simp[] >>
         `fn'.fn_name = fn.fn_name` by metis_tac[] >>
         drule_all label_map_dead_no_refs >> simp[]) >>
-  `unit'.cu_context = unit.cu_context with ctx_functions :=
+  `mapped.cu_context = unit.cu_context with ctx_functions :=
       replace_fn name fn' unit.cu_context.ctx_functions`
     by (drule apply_unit_label_map_context >>
         simp[replace_fn_def] >> metis_tac[replace_fn_def]) >>
-  qexistsl_tac [`fs`,`obs`] >> simp[] >>
-  conj_tac >> first_assum ACCEPT_TAC
+  qexistsl_tac [`fs`,`obs`] >>
+  simp[list_subset_def, EVERY_MEM, apply_unit_data_relabels_context] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 

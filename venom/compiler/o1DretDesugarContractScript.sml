@@ -47,9 +47,13 @@ QED
 Theorem dret_desugar_step_identity[local]:
   fn_pass_step rpolicy (CFP_Simple VP_DretDesugar) observed s fn out /\
   no_dret fn ==>
-  out = <| fpo_function := fn; fpo_label_map := []; fpo_supply := s |>
+  out = <| fpo_function := fn; fpo_label_map := [];
+           fpo_data_relabels := []; fpo_supply := s |>
 Proof
-  rw[fn_pass_step_def] >> gvs[dret_desugar_function_identity]
+  pure_rewrite_tac[fn_pass_step_def] >> rpt strip_tac >>
+  qpat_x_assum `execute_configured_fn_pass _ _ _ _ _ = SOME _` mp_tac >>
+  simp[venomPassDispatcherTheory.execute_configured_fn_pass_dret,
+       dret_desugar_function_identity]
 QED
 
 Theorem LIST_REL_identity[local]:

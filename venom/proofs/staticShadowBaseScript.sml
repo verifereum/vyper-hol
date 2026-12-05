@@ -69,9 +69,12 @@ Proof
   strip_tac >>
   `!op. eval_operand op sh = eval_operand op s` by
     metis_tac[static_shadow_rel_eval_operand] >>
+  `sh.vs_labels = s.vs_labels` by
+    gvs[static_shadow_rel_def, static_shadow_def, venom_state_component_equality] >>
   fs[] >> with_opcode_clause simp >>
-  BasicProvers.EVERY_CASE_TAC >> simp[static_shadow_result_rel_def] >>
-  simp[static_shadow_rel_controls, jump_to_def]
+  BasicProvers.EVERY_CASE_TAC >>
+  simp[static_shadow_result_rel_def, static_shadow_rel_controls] >>
+  simp[jump_to_def]
 QED
 
 Theorem static_shadow_frame_ops[local]:

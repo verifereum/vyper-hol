@@ -116,7 +116,7 @@ Theorem cfg_norm_round_code_end_uses:
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var x]) \/
     (i.inst_opcode = CODECOPY /\ ?dst sz.
       i.inst_operands = [dst; Var x; sz] /\ dst <> Var x /\ sz <> Var x)) /\
-  cfg_norm_round_supply s fn = (fn',changed,s') ==>
+  cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   wf_function fn' /\ ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s' /\
   (!i x. MEM i (fn_insts fn') /\ MEM (Var x) i.inst_operands /\
     code_end_var fn' x ==>
@@ -135,14 +135,14 @@ Proof
 QED
 
 Theorem cfg_norm_iter_code_end_uses:
-  !n s fn fn' s'.
+  !n s fn fn' rels s'.
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   (!i x. MEM i (fn_insts fn) /\ MEM (Var x) i.inst_operands /\
     code_end_var fn x ==>
     (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var x]) \/
     (i.inst_opcode = CODECOPY /\ ?dst sz.
       i.inst_operands = [dst; Var x; sz] /\ dst <> Var x /\ sz <> Var x)) /\
-  cfg_norm_iter_supply n s fn = (fn',s') ==>
+  cfg_norm_iter_supply n s fn = SOME (fn',rels,s') ==>
   wf_function fn' /\ ir_supply_covers_fn s' fn' /\ ir_supply_inst_ok s' /\
   (!i x. MEM i (fn_insts fn') /\ MEM (Var x) i.inst_operands /\
     code_end_var fn' x ==>
@@ -152,14 +152,19 @@ Theorem cfg_norm_iter_code_end_uses:
 Proof
   Induct >- simp[cfg_norm_iter_supply_def] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `cfg_norm_round_supply s fn` >> PairCases_on `r` >>
-  rename1 `cfg_norm_round_supply s fn = (fn1,changed,s1)` >>
+  Cases_on `cfg_norm_round_supply s fn`
+  >- gvs[cfg_norm_iter_supply_def] >>
+  PairCases_on `x` >>
+  rename1 `cfg_norm_round_supply s fn = SOME (mid,changed,round_rels,s1)` >>
   drule_all cfg_norm_round_code_end_uses >> strip_tac >>
   qpat_x_assum `cfg_norm_iter_supply (SUC n) s fn = _` mp_tac >>
   simp[Once cfg_norm_iter_supply_def] >>
-  Cases_on `changed` >> simp[] >> strip_tac
-  >- ((first_x_assum irule >> simp[] >> (metis_tac[]))) >>
-  gvs[]
+  Cases_on `changed`
+  >- (simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+      qpat_x_assum `!s fn fn' rels s'. _ ==> _`
+        (drule_at (Pat `cfg_norm_iter_supply _ _ _ = _`)) >>
+      simp[]) >>
+  simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem cfg_norm_row_code_end_uses:
