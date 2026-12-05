@@ -292,10 +292,10 @@ frame, it does not run out of gas.
   `raise` without a custom error, such as a reason string, isn't compared.
   Gas sufficiency says some amount of gas is enough; it gives no bound.
 - **Deployment by another contract.** Creation frames started by another
-  contract's `CREATE` are outside the deployment theorems'. Calls from
-  other contracts to the deployed contract are covered, and so are frames
-  running its code for another account when the call theorems' hypotheses
-  hold.
+  contract's `CREATE` or `CREATE2` are outside the deployment theorems'
+  entry hypotheses. Calls from other contracts to the deployed contract
+  are covered, and so are frames running its code for another account
+  when the call theorems' hypotheses hold.
 
 ## Checking it yourself
 
