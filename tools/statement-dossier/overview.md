@@ -18,8 +18,8 @@ module and no exports:
   a later call to that contract, with any calldata, either gives the
   result the source semantics gives or stops by starvation (below), when
   the call's own hypotheses hold; and, whether the frame is nested or the
-  whole transaction, when both the contract and the account holding its code
-  survive the deletion queue and the frame was entered by a call made in the
+  whole transaction, when neither the contract nor the account holding its code
+  is scheduled for deletion and the frame was entered by a call made in the
   world it started from
   (below), the contract is still deployed for the next call, storage
   condition included. The code may be held by another account than the
