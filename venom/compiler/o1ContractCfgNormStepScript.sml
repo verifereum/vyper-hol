@@ -980,15 +980,21 @@ Proof
   gvs[o1_fn_shape_def] >> metis_tac[]
 QED
 
+Theorem supply_o1_inv_projections[local]:
+  supply_o1_inv ctx s f ==> wf_function f /\ ir_supply_covers_fn s f /\ ir_supply_inst_ok s
+Proof
+  simp[supply_o1_inv_def, o1_fn_shape_def]
+QED
+
 Theorem cfg_norm_round_supply_o1_inv:
   supply_o1_inv ctx s fn /\ cfg_norm_round_supply s fn = SOME (fn',changed,rels,s') ==>
   supply_o1_inv ctx s' fn'
 Proof
-  strip_tac >> drule cfg_norm_round_supply_cases >> strip_tac
-  >- gvs[] >>
-  `fn_cfg_edge fn pred.bb_label target.bb_label` by
-    (simp[fn_cfg_edge_def] >> qexists `pred` >> simp[]) >>
-  irule insert_split_supply_o1_inv >> metis_tac[]
+  strip_tac >>
+  `RTC cfg_norm_split_step (s,fn) (s',fn')` by
+    metis_tac[cfg_norm_round_supply_cases, supply_o1_inv_projections] >>
+  mp_tac (Q.INST [`P` |-> `supply_o1_inv ctx`] cfg_norm_split_steps_invariant) >>
+  metis_tac[insert_split_supply_o1_inv]
 QED
 
 Theorem cfg_norm_iter_supply_o1_inv:
@@ -1046,13 +1052,22 @@ Theorem cfg_norm_round_supply_fresh_names:
   cfg_supply_extends s s' /\ fresh_names_ok s fn fn'
 Proof
   strip_tac >>
-  `ir_supply_inst_ok s /\ wf_function fn` by
-    gvs[supply_o1_inv_def, o1_fn_shape_def] >>
-  `cfg_supply_extends s s'` by
-    metis_tac[cfg_norm_round_supply_contract, cfg_fn_supply_contract_def] >>
-  simp[] >> drule cfg_norm_round_supply_cases >> strip_tac
-  >- gvs[fresh_names_ok_def] >>
-  metis_tac[insert_split_supply_fresh_names]
+  `RTC cfg_norm_split_step (s,fn) (s',fn')` by
+    metis_tac[cfg_norm_round_supply_cases, supply_o1_inv_projections] >>
+  mp_tac (Q.INST [`P` |-> `\t g. supply_o1_inv ctx t g /\
+    cfg_supply_extends s t /\ fresh_names_ok s fn g`] cfg_norm_split_steps_invariant) >>
+  BETA_TAC >> impl_tac
+  >- (rpt strip_tac >>
+      rename1 `insert_split_supply initial f pred target = (g,t)` >>
+      `wf_function f /\ ir_supply_inst_ok initial` by metis_tac[supply_o1_inv_projections] >>
+      drule_all insert_split_supply_o1_inv >> strip_tac >> simp[] >>
+      drule_all insert_split_supply_contract >> strip_tac >>
+      fs[cfg_fn_supply_contract_def] >>
+      metis_tac[insert_split_supply_fresh_names, cfg_supply_extends_trans,
+                supply_fresh_names_trans]) >>
+  disch_then (qspecl_then [`s`,`fn`,`s'`,`fn'`] mp_tac) >>
+  `cfg_supply_extends s s` by metis_tac[cfg_supply_extends_refl, supply_o1_inv_projections] >>
+  simp[fresh_names_ok_def]
 QED
 
 Theorem cfg_norm_iter_supply_fresh_names:
@@ -1089,9 +1104,16 @@ Theorem cfg_norm_round_supply_entry_opcodes[local]:
   MAP (\i. i.inst_opcode) (fn_entry_insts fn)
 Proof
   strip_tac >>
-  `wf_function fn` by gvs[supply_o1_inv_def, o1_fn_shape_def] >>
-  drule cfg_norm_round_supply_cases >> strip_tac >- gvs[] >>
-  metis_tac[insert_split_supply_entry_opcodes]
+  `RTC cfg_norm_split_step (s,fn) (s',fn')` by
+    metis_tac[cfg_norm_round_supply_cases, supply_o1_inv_projections] >>
+  mp_tac (Q.INST [`P` |-> `\t g. supply_o1_inv ctx t g /\
+    MAP (\i. i.inst_opcode) (fn_entry_insts g) =
+    MAP (\i. i.inst_opcode) (fn_entry_insts fn)`] cfg_norm_split_steps_invariant) >>
+  BETA_TAC >> impl_tac
+  >- (rpt strip_tac >>
+      drule_all insert_split_supply_o1_inv >>
+      metis_tac[insert_split_supply_entry_opcodes, supply_o1_inv_projections]) >>
+  disch_then (qspecl_then [`s`,`fn`,`s'`,`fn'`] mp_tac) >> simp[]
 QED
 
 Theorem cfg_norm_iter_supply_entry_opcodes[local]:

@@ -2564,14 +2564,24 @@ Proof
       list_subset_def, irSupplyTheory.ir_supply_inst_ok_def, listTheory.EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem cfg_norm_split_steps_invariant:
+  (!s f t g pred target. P s f /\ MEM pred f.fn_blocks /\ MEM target f.fn_blocks /\
+    1 < num_succs pred /\ fn_cfg_edge f pred.bb_label target.bb_label /\
+    insert_split_supply s f pred target = (g,t) ==> P t g) ==>
+  !s f t g. P s f /\ RTC cfg_norm_split_step (s,f) (t,g) ==> P t g
+Proof
+  strip_tac >>
+  `!x y. (\(s,f). P s f) x /\ RTC cfg_norm_split_step x y ==> (\(s,f). P s f) y`
+    suffices_by simp[pairTheory.FORALL_PROD] >>
+  ho_match_mp_tac relationTheory.RTC_lifts_invariants >>
+  Cases >> Cases >> simp[cfg_norm_split_step_def] >> metis_tac[]
+QED
+
 Theorem find_and_split_supply_norm_inv:
   supply_norm_inv s fn /\ RTC cfg_norm_split_step (s,fn) (s',fn') ==>
   supply_norm_inv s' fn'
 Proof
-  `!x y. (\(s,f). supply_norm_inv s f) x /\ RTC cfg_norm_split_step x y ==>
-         (\(s,f). supply_norm_inv s f) y` suffices_by (simp[pairTheory.FORALL_PROD] >> metis_tac[]) >>
-  ho_match_mp_tac relationTheory.RTC_lifts_invariants >>
-  Cases >> Cases >> simp[cfg_norm_split_step_def] >>
+  mp_tac (Q.INST [`P` |-> `supply_norm_inv`] cfg_norm_split_steps_invariant) >>
   metis_tac[insert_split_supply_norm_inv]
 QED
 
@@ -5545,7 +5555,7 @@ Resume insert_split_supply_copy_phi_forward[phi]:
   qpat_x_assum `supply_inst_image _ _ _ _ _ _` mp_tac >>
   simp[supply_inst_image_def] >> strip_tac
   >- (gvs[] >> irule copy_phi_var_phi >>
-      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[])
+      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) 
   >- (gvs[] >> drule supply_update_phi_ops_var_forward >>
       disch_then (qspecl_then [`pred.bb_label`, `split.bb_label`, `repls`] mp_tac) >>
       strip_tac
