@@ -531,7 +531,7 @@ Theorem body_assign_local_word_full:
       (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
 Proof
   rpt gen_tac >> strip_tac >>
-  `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ty` by
+  `type_widens_to env.type_defs (expr_type e) ty` by
     (Cases_on `type_place_target env (NameTarget id)`
      >- fs[type_stmt_def,atarget_accepts_def] >>
      rename1 `type_place_target env (NameTarget id) = SOME vt` >>
@@ -901,7 +901,7 @@ Theorem body_assign_local_widened_full:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `supported_expr (if project then main_module mods else tops) e` by fs[Once supported_stmt_def, supported_assignment_def] >>
-  `well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ty` by
+  `type_widens_to env.type_defs (expr_type e) ty` by
     (gvs[type_stmt_def, atarget_accepts_def, well_typed_expr_def, AllCaseEqs()] >>
      Cases_on `FLOOKUP env.var_assignable id` >> gvs[] >>
      rename1 `FLOOKUP env.var_assignable id = SOME asg` >> Cases_on `asg` >> gvs[]) >>
@@ -2301,7 +2301,7 @@ Proof
   rpt gen_tac >> strip_tac >> PairCases_on `nsid` >> gvs[] >>
   rename1 `get_module_code cx src = SOME ts` >>
   rename1 `find_var_decl_by_name id ts = SOME (StorageVarDecl tr (StructT sid),id)` >>
-  `well_typed_expr env e /\ expr_type e = fty` by
+  `expr_type e = fty` by
     (gvs[type_stmt_def, atarget_accepts_def] >> metis_tac[type_widens_to_word]) >>
   `expr_body_pre_mods mods cenv cx env e es` by
     drule_all_then ACCEPT_TAC body_assign_empty_target_rhs_pre_with_support >>

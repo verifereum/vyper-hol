@@ -6,10 +6,9 @@ Ancestors
   bodyFullIfExpReach bodyFullPreds
   exprSimHypsDefs exprBodyPreProps
   vyperStorageFootprint vyperInterpreter vyperState vyperAST
-  bodyPtrDefs bodyInvSplit fragGasOriginPtr stmtSimProps
+  bodyPtrDefs bodyInvSplit fragGasOriginPtr
   exprLoweringProps compileEnv context venomState list arithmetic
   vyperValue vyperValueOperation loweringPosts stmtSimDefs bodySimFull ptrDiscipline
-Libs monadsyntax
 
 Theorem for_array_snapshot_length_setup_mods:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
