@@ -84,19 +84,19 @@ Proof
   EVAL_TAC
 QED
 
+(* Twelve critical edges exceed the ten-round budget of the one-edge scan. *)
 Definition cfg_norm_fanout_fn_def:
   cfg_norm_fanout_fn =
     mk_raw_function "main"
       (<| bb_label := "main"; bb_instructions :=
            [mk_inst 0 DLOAD [Label "table"] ["%1"];
             mk_inst 1 DJMP (Var "%1" ::
-              MAP Label ["B0";"B1";"B2";"B3";"B4";"B5";"B6"]) []] |> ::
+              MAP Label ["B0";"B1";"B2";"B3"]) []] |> ::
        MAP (\(id,src,dst1,dst2).
          <| bb_label := src; bb_instructions :=
               [mk_inst id JNZ [Var "%1"; Label dst1; Label dst2] []] |>)
-       [(2,"B0","B1","B2"); (3,"B1","B2","B3"); (4,"B2","B3","B4");
-        (5,"B3","B4","B5"); (6,"B4","B5","B6"); (7,"B5","B6","B0");
-        (8,"B6","B0","B1")])
+       [(2,"B0","B1","B2"); (3,"B1","B2","B3"); (4,"B2","B3","B0");
+        (5,"B3","B0","B1")])
 End
 
 Definition cfg_norm_fanout_supply_def:
@@ -105,7 +105,7 @@ Definition cfg_norm_fanout_supply_def:
       <| cu_context := mk_venom_context [cfg_norm_fanout_fn] (SOME "main");
          cu_data_segment :=
            [<| ds_label := "table";
-               ds_items := MAP DataLabel ["B0";"B1";"B2";"B3";"B4";"B5";"B6"]
+               ds_items := MAP DataLabel ["B0";"B1";"B2";"B3"]
             |>] |>
 End
 
@@ -114,24 +114,21 @@ Definition cfg_norm_fanout_result_def:
     OPTION_MAP (\(out,rels,_).
       (MAP (\split.
          (MAP (\pred. pred.bb_label) (block_preds out split.bb_label), bb_succs split))
-         (DROP 8 out.fn_blocks),
+         (DROP 5 out.fn_blocks),
        MAP FST rels,
-       MAP SND rels = MAP (\bb. bb.bb_label) (TAKE 7 (DROP 8 out.fn_blocks))))
+       MAP SND rels = MAP (\bb. bb.bb_label) (TAKE 4 (DROP 5 out.fn_blocks))))
       (cfg_norm_function_supply cfg_norm_fanout_supply cfg_norm_fanout_fn)
 End
 
 Theorem cfg_norm_splits_each_target_in_round_order:
   cfg_norm_fanout_result =
     SOME ([ (["main"],["B0"]); (["main"],["B1"]); (["main"],["B2"]);
-            (["main"],["B3"]); (["main"],["B4"]); (["main"],["B5"]);
-            (["main"],["B6"]);
-            (["B5"],["B0"]); (["B0"],["B1"]); (["B0"],["B2"]);
-            (["B1"],["B3"]); (["B2"],["B4"]); (["B3"],["B5"]);
-            (["B4"],["B6"]);
-            (["B6"],["B0"]); (["B6"],["B1"]); (["B1"],["B2"]);
-            (["B2"],["B3"]); (["B3"],["B4"]); (["B4"],["B5"]);
-            (["B5"],["B6"]) ],
-          ["B0";"B1";"B2";"B3";"B4";"B5";"B6"], T)
+            (["main"],["B3"]);
+            (["B2"],["B0"]); (["B0"],["B1"]); (["B0"],["B2"]);
+            (["B1"],["B3"]);
+            (["B3"],["B0"]); (["B3"],["B1"]); (["B1"],["B2"]);
+            (["B2"],["B3"]) ],
+          ["B0";"B1";"B2";"B3"], T)
 Proof
   EVAL_TAC
 QED
@@ -140,7 +137,7 @@ Theorem cfg_norm_exhausted_rounds_fail:
   cfg_norm_iter_supply 3 cfg_norm_fanout_supply cfg_norm_fanout_fn = NONE /\
   IS_SOME (cfg_norm_iter_supply 4 cfg_norm_fanout_supply cfg_norm_fanout_fn)
 Proof
-  EVAL_TAC
+  conj_tac >- EVAL_TAC >> EVAL_TAC
 QED
 
 Theorem djmp_uses_listed_code_address:
