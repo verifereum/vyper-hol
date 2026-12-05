@@ -2,7 +2,7 @@
 Theory e2eERC20Witness
 Ancestors
   e2eWitnessCompute e2eWitness e2eDefs e2eDeployDefs e2eCorrectness e2eLifecycle
-  e2eDeployed e2eDeployEntry
+  e2eComposition e2eDeployed e2eDeployEntry
   e2eERC20Compile alist integer_word vyperStorageFootprint
   vyperInterpreter vyperHashMapStorage vfmCompute
   callTrace frameOutcome asmOptimizer accountsRelProps
@@ -501,12 +501,17 @@ Proof
   EVAL_TAC
 QED
 
+Theorem erc20_deployed_code[local]:
+  (lookup_account 2w erc20_deployed_accounts).code = erc20_runtime_bc
+Proof
+  simp[erc20_deployed_accounts_def, vfmProgTheory.lookup_account_update_account_same]
+QED
+
 Theorem erc20_call_state:
   call_state_rel erc20_tops erc20_runtime_bc erc20_am_call
     erc20_transfer_tx erc20_es_transfer
 Proof
-  `(lookup_account 2w erc20_deployed_accounts).code = erc20_runtime_bc` by
-    simp[erc20_deployed_accounts_def, vfmProgTheory.lookup_account_update_account_same] >>
+  assume_tac erc20_deployed_code >>
   `wf_accounts erc20_deployed_accounts` by
     (rw[erc20_deployed_accounts_def] >>
      irule vfmExecutionPropTheory.wf_accounts_update_account >>
@@ -542,6 +547,7 @@ Proof
        erc20_transfer_tx_def, p23_frame_def] >>
   simp[source_deployment_rel_def, layouts_agree_def,
        erc20_call_machine, erc20_am_dep_post_def, erc20_tops_def]
+  >> simp[GSYM listTheory.NULL_EQ, erc20_runtime_code_length]
 QED
 
 val erc20_dep_target = EVAL ``erc20_deploy_tx.target``;
@@ -629,10 +635,12 @@ local
     simp[erc20_dep_trace])
   val call_bound = prove (``LENGTH (call_trace erc20_es_transfer) < 2 ** 64``,
     simp[erc20_transfer_trace])
-  val call_entry_premises = CONJUNCTS (CONJUNCT2
-    (REWRITE_RULE [call_premises_deployed]
-      (LIST_CONJ [erc20_source_typing, erc20_call_state,
-                  SPEC ``erc20_am_call`` erc20_storage_ok])))
+  val provider_code = EQT_ELIM (SIMP_CONV (srw_ss())
+    [erc20_transfer_target, erc20_es_transfer_def, LET_THM, p23_frame_def]
+    ``(lookup_account erc20_transfer_tx.target erc20_es_transfer.rollback.accounts).code =
+      (FST (HD erc20_es_transfer.contexts)).msgParams.code``)
+  val call_entry_premises = CONJUNCTS (MATCH_MP call_state_rel_to_entry
+    (LIST_CONJ [erc20_source_typing, erc20_call_state, provider_code]))
   val dep_horizon = prove
     (``horizon_ok ^erc20_horizon``,
      mp_tac (SPEC ``erc20_am_call`` erc20_storage_ok) >>
@@ -674,24 +682,19 @@ in
                 dep_bound, dep_horizon, erc20_deploy_within])
   val handoff = prove
     (``deployed ^erc20_horizon erc20_tops erc20_runtime_bc erc20_am_call
-         erc20_transfer_tx.target``,
+         erc20_transfer_tx.target erc20_transfer_tx.target``,
      mp_tac dep_result >>
      simp[erc20_dep_run, erc20_dep_trace, dep_not_starved, dep_survives,
           pairTheory.PAIR_EQ] >>
-     disch_then (mp_tac o REWRITE_RULE [gas_readings_rel_def]) >>
-     (* Fill the observed slots with their values and use an empty tail. *)
-     disch_then (qx_choosel_then [`slots`, `unused`]
-       (qspecl_then [`MAP THE slots`, `[]`] mp_tac o CONJUNCT2)) >>
-     impl_tac
-     >- (simp[listTheory.LIST_REL_MAP2] >> irule listTheory.EVERY2_refl >>
-         Cases >> simp[]) >>
-     simp[] >>
-     disch_then (qspecl_then [`erc20_am_dep_post`, `[]`] mp_tac o CONJUNCT2) >>
+     disch_then
+       (qx_choose_then `gs` (qspecl_then [`erc20_am_dep_post`, `[]`] mp_tac o CONJUNCT2) o
+        BETA_RULE o MATCH_MP gas_readings_rel_exists) >>
      simp[erc20_load, erc20_am_call_def, erc20_transfer_target, erc20_dep_target])
   val call_result = MATCH_MP
     (Q.SPECL [`K SOME`, `o1_policy all_capabilities`, `erc20_tops`,
       `erc20_deploy_bc`, `erc20_runtime_bc`, `erc20_am_call`,
-      `erc20_transfer_tx`, `erc20_es_transfer`, `^erc20_horizon`] vyper_call_correct_deployed)
+      `erc20_transfer_tx`, `erc20_es_transfer`, `^erc20_horizon`,
+      `erc20_transfer_tx.target`] vyper_call_correct_deployed)
     (LIST_CONJ ([accepted, erc20_compile, handoff] @ call_entry_premises @
                 [call_bound, erc20_call_within]))
   val call_guard = prove
@@ -705,7 +708,7 @@ in
   val _ = Lib.assert (aconv
     ``deployed ^erc20_horizon erc20_tops erc20_runtime_bc
         (next_source_machine erc20_am_call erc20_es_transfer_post)
-        erc20_transfer_tx.target``) (concl call_handoff)
+        erc20_transfer_tx.target erc20_transfer_tx.target``) (concl call_handoff)
 end
 
 Theorem erc20_deploy_transfer_lifecycle:

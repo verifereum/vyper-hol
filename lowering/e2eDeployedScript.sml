@@ -16,9 +16,10 @@ Ancestors
 (* Deployment couples installed code with typing, deployment and storage
    facts for every well-typed transaction to the address. *)
 Definition deployed_def:
-  deployed H tops runtime_bc am a <=>
+  deployed H tops runtime_bc am p a <=>
+    (p <> a ==> (lookup_account a am.accounts).code <> []) /\
     installed_code_rel tops runtime_bc (account_immutables am a)
-      (lookup_account a am.accounts).code /\
+      (lookup_account p am.accounts).code /\
     !tx. tx.target = a /\ call_tx_well_typed tx ==>
          source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
          storage_ok H am tx
@@ -26,50 +27,131 @@ End
 
 (* The fresh EVM frame for this transaction and its entry value transfer. *)
 Definition call_entry_rel_def:
-  call_entry_rel am tx es <=>
+  call_entry_rel p am tx es <=>
     ?ctxt rb rest.
       es.contexts = (ctxt, rb) :: rest /\
       evm_state_ok es /\ (?d. es.msdomain = Collect d) /\
       frame_fresh ctxt /\ (?mr. ctxt.msgParams.outputTo = Memory mr) /\
       frame_tx_rel tx es ctxt /\ world_rel am tx es /\
-      (lookup_account tx.target es.rollback.accounts).code =
-        ctxt.msgParams.code
+      (lookup_account tx.target es.rollback.accounts).code <> [] /\
+      (lookup_account p es.rollback.accounts).code = ctxt.msgParams.code
 End
 
 Theorem call_ready_deployed:
   (call_ready tops runtime_bc am a /\
    (!tx. tx.target = a /\ call_tx_well_typed tx ==> storage_ok H am tx)) <=>
     am.logs = [] /\ am.pending_deletions = [] /\
-    deployed H tops runtime_bc am a
+    deployed H tops runtime_bc am a a
 Proof
   simp[call_ready_def, deployed_def] >> metis_tac[]
 QED
 
-Theorem accounts_after_transfer_code:
-  (lookup_account a (accounts_after_transfer tx accounts)).code =
-  (lookup_account a accounts).code
+(* Code in the rollback world before any end-of-transaction deletions. *)
+Theorem call_entry_preserves_installed_code:
+  call_entry_rel p am tx es /\
+  (lookup_account a am.accounts).code <> [] /\
+  (2 <= LENGTH es.contexts ==>
+     (SND (HD es.contexts)).accounts = am.accounts) /\
+  run_call es = SOME (r, es') ==>
+  (lookup_account a es'.rollback.accounts).code =
+  (lookup_account a am.accounts).code
 Proof
-  rw[accounts_after_transfer_def, lookup_account_def, update_account_def,
-     combinTheory.APPLY_UPDATE_THM] >>
-  rw[] >> gvs[]
+  strip_tac >>
+  `wf_state es /\ (?mr. (FST (HD es.contexts)).msgParams.outputTo = Memory mr) /\
+   es.rollback.accounts = accounts_after_transfer tx am.accounts` by
+    fs[call_entry_rel_def, evm_state_ok_def, world_rel_def] >>
+  `(lookup_account a es.rollback.accounts).code =
+   (lookup_account a am.accounts).code` by simp[accounts_after_transfer_code] >>
+  `(lookup_account a es'.rollback.accounts).code =
+   (lookup_account a es.rollback.accounts).code` by
+    (irule run_call_preserves_installed_code_at_depth >>
+     goal_assum (drule_at Any) >> simp[]) >>
+  simp[]
+QED
+
+Theorem call_entry_rollback_typed_code:
+  call_entry_rel p am tx es /\ run_call es = SOME (r, es') /\
+  (2 <= LENGTH es.contexts ==>
+     (SND (HD es.contexts)).accounts = am.accounts) ==>
+  accounts_well_typed es'.rollback.accounts /\
+   !a. (lookup_account a am.accounts).code <> [] ==>
+       (lookup_account a es'.rollback.accounts).code = (lookup_account a am.accounts).code
+Proof
+  strip_tac >> conj_tac
+  >- (`wf_state es /\ balance_bounded (2 ** 256 - 1) es` by
+       fs[call_entry_rel_def, evm_state_ok_def] >>
+      drule_all run_call_accounts_well_typed >> simp[]) >>
+  rpt strip_tac >> irule call_entry_preserves_installed_code >>
+  qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >>
+  goal_assum (drule_at Any) >> simp[]
+QED
+
+Theorem call_entry_rel_target_code_nonempty:
+  call_entry_rel p am tx es ==> (lookup_account tx.target am.accounts).code <> []
+Proof
+  rw[call_entry_rel_def, world_rel_def] >>
+  gvs[accounts_after_transfer_code]
+QED
+
+Theorem call_entry_rel_frame_iff:
+  ((?ctxt rb rest.
+      es.contexts = (ctxt, rb) :: rest /\
+      evm_state_ok es /\ (?d. es.msdomain = Collect d) /\
+      frame_fresh ctxt /\ (?mr. ctxt.msgParams.outputTo = Memory mr) /\
+      frame_tx_rel tx es ctxt /\ world_rel am tx es /\
+      P ctxt.msgParams.code /\
+      (lookup_account tx.target es.rollback.accounts).code <> [] /\
+      LENGTH ctxt.msgParams.code <= 24576 /\ Q) /\
+   (lookup_account p am.accounts).code = tx.code) <=>
+  call_entry_rel p am tx es /\ P (lookup_account p am.accounts).code /\ Q
+Proof
+  simp[call_entry_rel_def] >>
+  eq_tac >> strip_tac >>
+  rename1 `es.contexts = (ctxt, rb) :: rest` >>
+  `(lookup_account p es.rollback.accounts).code =
+   (lookup_account p am.accounts).code` by
+    (qpat_assum `world_rel _ _ _`
+       (strip_assume_tac o REWRITE_RULE [world_rel_def]) >>
+     qpat_assum `es.rollback.accounts = _`
+       (fn h => PURE_REWRITE_TAC [h, accounts_after_transfer_code]) >>
+     REFL_TAC) >>
+  `ctxt.msgParams.code = tx.code` by
+    (qpat_assum `frame_tx_rel _ _ _`
+       (strip_assume_tac o REWRITE_RULE [frame_tx_rel_def]) >>
+     first_assum ACCEPT_TAC)
+  >- (conj_tac
+      >- (qexistsl_tac [`ctxt`, `rb`, `rest`] >> simp[]) >>
+      fs[]) >>
+  `wf_accounts es.rollback.accounts` by
+    fs[evm_state_ok_def, wf_state_def, all_accounts_def] >>
+  `LENGTH (lookup_account p es.rollback.accounts).code <= 24576` by
+    (qpat_x_assum `wf_accounts _`
+       (qspec_then `p` mp_tac o REWRITE_RULE [wf_accounts_def]) >>
+     simp_tac (srw_ss()) [wf_account_state_def, lookup_account_def]) >>
+  conj_tac
+  >- (qexistsl_tac [`ctxt`, `rb`, `rest`] >> gvs[]) >>
+  gvs[]
 QED
 
 Triviality call_state_rel_entry:
-  call_state_rel tops runtime_bc am tx es <=>
-    call_entry_rel am tx es /\
+  call_state_rel tops runtime_bc am tx es /\
+  (lookup_account p am.accounts).code = tx.code <=>
+    call_entry_rel p am tx es /\
     installed_code_rel tops runtime_bc (account_immutables am tx.target)
-      (lookup_account tx.target am.accounts).code /\
+      (lookup_account p am.accounts).code /\
     source_deployment_rel tops am tx
 Proof
-  simp[call_state_rel_def, call_entry_rel_def] >>
-  eq_tac >> strip_tac >>
-  rename1 `es.contexts = (ctxt, rb) :: rest` >>
-  `ctxt.msgParams.code = (lookup_account tx.target am.accounts).code` by
-    gvs[world_rel_def, accounts_after_transfer_code]
-  >- (conj_tac
-      >- (qexistsl_tac [`ctxt`, `rb`, `rest`] >> simp[]) >>
-      gvs[]) >>
-  qexistsl_tac [`ctxt`, `rb`, `rest`] >> gvs[]
+  PURE_REWRITE_TAC [call_state_rel_def] >> MATCH_ACCEPT_TAC call_entry_rel_frame_iff
+QED
+
+Theorem call_state_rel_to_entry:
+  source_typing_ok tops am tx /\ call_state_rel tops runtime_bc am tx es /\
+  (lookup_account p es.rollback.accounts).code = (FST (HD es.contexts)).msgParams.code ==>
+  call_tx_well_typed tx /\ call_entry_rel p am tx es
+Proof
+  simp[call_state_rel_def, call_entry_rel_def, source_typing_ok_def] >>
+  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`ctxt`, `rb`, `rest`] >> fs[]
 QED
 
 Triviality call_source_premises:
@@ -105,12 +187,22 @@ QED
 
 Theorem call_premises_deployed:
   source_typing_ok tops am tx /\ call_state_rel tops runtime_bc am tx es /\
-  storage_ok H am tx <=>
-    deployed H tops runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
+  storage_ok H am tx /\ (lookup_account p am.accounts).code = tx.code <=>
+    deployed H tops runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es
 Proof
-  simp[call_state_rel_entry, deployed_def] >>
-  metis_tac[call_source_premises, storage_ok_target]
+  eq_tac >> strip_tac
+  >- (drule_all (iffLR call_state_rel_entry) >> strip_tac >>
+      `call_tx_well_typed tx /\
+       !tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
+             source_typing_ok tops am tx' /\ source_deployment_rel tops am tx'` by
+        (irule (iffLR call_source_premises) >> simp[]) >>
+      simp[deployed_def] >> conj_tac
+      >- (drule call_entry_rel_target_code_nonempty >> simp[]) >>
+      rpt strip_tac >> metis_tac[storage_ok_target]) >>
+  fs[deployed_def] >>
+  first_x_assum (qspec_then `tx` mp_tac) >> simp[] >> strip_tac >>
+  drule_all (iffRL call_state_rel_entry) >> simp[]
 QED
 
 (* The constructor result at one filling of the observed gas readings. *)
@@ -411,7 +503,7 @@ Theorem e2e_deploy_correctness_deployed:
                   load_contract (SOME (MAP SND (call_trace es))) gs am tx
                     [(NONE, tops)] [] = INL (am', rqs) ==>
                   deployed H tops runtime_bc (next_source_machine am' es')
-                    tx.target)))
+                    tx.target tx.target)))
 Proof
   rpt gen_tac >> strip_tac >>
   `deploy_state_rel tops deploy_bc am tx es /\
@@ -450,7 +542,7 @@ Proof
 QED
 
 Triviality call_entry_stack_check:
-  call_entry_rel am tx es /\
+  call_entry_rel p am tx es /\
   bytecode_stack_check fuel stack_limit (FST (HD es.contexts)).msgParams.code ==>
   ~frame_raises es StackOverflow
 Proof
@@ -463,25 +555,52 @@ Proof
   simp[]
 QED
 
+Theorem call_entry_resource_starved:
+  call_entry_rel p am tx es /\ frame_resource_starved es r es' ==>
+  frame_starved es r es'
+Proof
+  strip_tac >>
+  qpat_x_assum `frame_resource_starved _ _ _`
+    (strip_assume_tac o REWRITE_RULE [frame_resource_starved_def]) >>
+  PURE_REWRITE_TAC [frame_starved_def] >>
+  qexistsl_tac [`exc`, `out`, `lgs`] >>
+  (conj_tac >- metis_tac[call_entry_stack_check] >> asm_rewrite_tac[])
+QED
+
 Theorem call_preserves_deployed:
-  deployed H tops runtime_bc am tx.target /\ call_tx_well_typed tx /\
-  runtime_bc <> [] /\ call_entry_rel am tx es /\ LENGTH es.contexts = 1 /\
+  deployed H tops runtime_bc am p tx.target /\ call_tx_well_typed tx /\
+  runtime_bc <> [] /\ call_entry_rel p am tx es /\ LENGTH es.contexts = 1 /\
   run_call es = SOME (r, es') /\ ~MEM tx.target es'.rollback.toDelete /\
+  ~MEM p es'.rollback.toDelete /\
   call_external orc gobs am tx = (res, am', rqs) /\
   (!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
          storage_ok H (next_source_machine am' es') tx') ==>
-  deployed H tops runtime_bc (next_source_machine am' es') tx.target
+  deployed H tops runtime_bc (next_source_machine am' es') p tx.target
 Proof
   strip_tac >>
-  `source_typing_ok tops am tx /\ call_state_rel tops runtime_bc am tx es /\
-   storage_ok H am tx` by
-    simp[call_premises_deployed] >>
-  `balance_bounded (2 ** 256 - 1) es` by fs[call_entry_rel_def, evm_state_ok_def] >>
-  `!tx'. tx'.target = tx.target /\ call_tx_well_typed tx' ==>
-         source_typing_ok tops am tx' /\ source_deployment_rel tops am tx'` by
-    fs[deployed_def] >>
-  drule_all call_frame_preserves_call_ready >>
-  metis_tac[call_ready_deployed]
+  qpat_x_assum `deployed _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [deployed_def]) >>
+  `source_typing_ok tops am tx /\ source_deployment_rel tops am tx` by
+    (qpat_assum `!t. t.target = _ /\ _ ==> _` (qspec_then `tx` mp_tac) >> simp[]) >>
+  `next_source_machine am' es' = next_source_machine am es'` by
+    (irule call_external_next_source_machine >> metis_tac[]) >>
+  drule call_entry_rel_target_code_nonempty >> strip_tac >>
+  `(lookup_account p am.accounts).code <> []` by fs[installed_code_rel_def] >>
+  `accounts_well_typed es'.rollback.accounts /\
+   !a. (lookup_account a am.accounts).code <> [] ==>
+       (lookup_account a es'.rollback.accounts).code = (lookup_account a am.accounts).code` by
+    (irule call_entry_rollback_typed_code >>
+     qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >>
+     goal_assum (drule_at Any) >> simp[]) >>
+  `machine_well_typed (next_source_machine am es')` by
+    (irule next_source_machine_well_typed >>
+     fs[source_typing_ok_def, machine_well_typed_def]) >>
+  qpat_assum `next_source_machine am' es' = _` SUBST1_TAC >>
+  simp[deployed_def, lookup_account_process_deletions] >>
+  qx_gen_tac `tx'` >> strip_tac >>
+  qpat_x_assum `!t. t.target = _ /\ _ ==> source_typing_ok _ _ _ /\ _`
+    (qspec_then `tx'` mp_tac) >> simp[] >> strip_tac >>
+  fs[source_typing_ok_def, source_deployment_rel_def, layouts_agree_def]
 QED
 
 Triviality call_next_storage_ok:
@@ -703,6 +822,37 @@ Definition world_after_call_def:
     | INR (SOME _) => am
 End
 
+Theorem lookup_account_world_after_call_code:
+  (lookup_account a es'.rollback.accounts).code = (lookup_account a am.accounts).code /\
+  ~MEM a es'.rollback.toDelete ==>
+  (lookup_account a (world_after_call am r es').accounts).code = (lookup_account a am.accounts).code
+Proof
+  Cases_on `r` >- (Cases_on `x` >> simp[world_after_call_def]) >>
+  Cases_on `y` >> simp[world_after_call_def, lookup_account_process_deletions]
+QED
+
+Theorem call_world_typed_code:
+  call_entry_rel p am tx es /\ machine_well_typed am /\
+  (lookup_account a am.accounts).code <> [] /\
+  run_call es = SOME (r,es') /\ ~MEM a es'.rollback.toDelete /\
+  (2 <= LENGTH es.contexts ==>
+      (SND (HD es.contexts)).accounts = am.accounts) ==>
+  machine_well_typed (world_after_call am r es') /\
+  (lookup_account a (world_after_call am r es').accounts).code =
+    (lookup_account a am.accounts).code
+Proof
+  strip_tac >>
+  `accounts_well_typed es'.rollback.accounts /\
+   !a. (lookup_account a am.accounts).code <> [] ==>
+       (lookup_account a es'.rollback.accounts).code = (lookup_account a am.accounts).code` by
+    (drule_all call_entry_rollback_typed_code >> simp[]) >>
+  conj_tac
+  >- (Cases_on `r` >- (Cases_on `x` >> fs[world_after_call_def, machine_well_typed_def]) >>
+      Cases_on `y` >> simp[world_after_call_def] >>
+      irule next_source_machine_well_typed >> fs[machine_well_typed_def]) >>
+  irule lookup_account_world_after_call_code >> simp[]
+QED
+
 (* es's frame was entered by a call made in world am: the caller's saved
    snapshot holds am's accounts and transient storage. A root frame has no
    caller, so nothing is asked of it. *)
@@ -714,12 +864,12 @@ Definition frame_entered_at_def:
 End
 
 Triviality nested_failed_call_deployed:
-  deployed H tops runtime_bc am a /\
+  deployed H tops runtime_bc am p a /\
   2 <= LENGTH es.contexts /\
   (SND (HD es.contexts)).accounts = am.accounts /\
   (SND (HD es.contexts)).tStorage = am.tStorage /\
   frame_outcome es r es' (SOME exc) out lgs ==>
-  deployed H tops runtime_bc (world_after_call am r es') a
+  deployed H tops runtime_bc (world_after_call am r es') p a
 Proof
   strip_tac >> drule_all guard_nested_frame_outcome >> strip_tac >>
   Cases_on `r` >> gvs[world_after_call_def] >>
@@ -822,47 +972,44 @@ Proof
 QED
 
 Triviality deployed_after_nested_call:
-  runtime_bc <> [] /\ deployed H tops runtime_bc am tx.target /\
-  call_entry_rel am tx es /\ 2 <= LENGTH es.contexts /\
+  runtime_bc <> [] /\ deployed H tops runtime_bc am p tx.target /\
+  call_entry_rel p am tx es /\ 2 <= LENGTH es.contexts /\
   (SND (HD es.contexts)).accounts = am.accounts /\
   run_call es = SOME (INL (),es') /\
   (!tx'. tx'.target = tx.target ==> storage_ok H (world_after_call am (INL () : unit + vfmExecution$exception option) es') tx') ==>
-  deployed H tops runtime_bc (world_after_call am (INL () : unit + vfmExecution$exception option) es') tx.target
+  deployed H tops runtime_bc (world_after_call am (INL () : unit + vfmExecution$exception option) es') p tx.target
 Proof
   strip_tac >>
-  `wf_state es /\ balance_bounded (2 ** 256 - 1) es /\
-   (?mr. (FST (HD es.contexts)).msgParams.outputTo = Memory mr) /\
-   es.rollback.accounts = accounts_after_transfer tx am.accounts` by
-    fs[call_entry_rel_def, evm_state_ok_def, world_rel_def] >>
-  `accounts_well_typed es'.rollback.accounts` by
-    metis_tac[run_call_accounts_well_typed] >>
-  `(lookup_account tx.target es.rollback.accounts).code =
-   (lookup_account tx.target am.accounts).code` by simp[accounts_after_transfer_code] >>
-  `(lookup_account tx.target es.rollback.accounts).code <> []` by
-    fs[deployed_def, installed_code_rel_def] >>
-  `(lookup_account tx.target es'.rollback.accounts).code =
-   (lookup_account tx.target es.rollback.accounts).code` by
-    (irule run_call_preserves_installed_code_at_depth >>
-     goal_assum $ drule_at Any >> simp[]) >>
-  qpat_x_assum `deployed _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [deployed_def]) >>
+  qpat_x_assum `deployed _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [deployed_def]) >>
+  drule call_entry_rel_target_code_nonempty >> strip_tac >>
+  `(lookup_account p am.accounts).code <> []` by fs[installed_code_rel_def] >>
+  `accounts_well_typed es'.rollback.accounts /\
+   !a. (lookup_account a am.accounts).code <> [] ==>
+       (lookup_account a es'.rollback.accounts).code = (lookup_account a am.accounts).code` by
+    (irule call_entry_rollback_typed_code >>
+     qpat_assum `call_entry_rel _ _ _ _` (irule_at Any) >>
+     goal_assum (drule_at Any) >> simp[]) >>
   simp[deployed_def, world_after_call_def] >>
   conj_tac >- fs[account_immutables_def] >>
   qx_gen_tac `tx'` >> strip_tac >>
-  qpat_x_assum `!tx'. tx'.target = tx.target ==> _` drule >>
-  simp[world_after_call_def] >> strip_tac >>
-  qpat_x_assum `!tx. _ /\\ _ ==> _` drule_all >> strip_tac >>
+  qpat_x_assum `!t. t.target = _ ==> storage_ok _ _ _`
+    (qspec_then `tx'` mp_tac) >> simp[world_after_call_def] >> strip_tac >>
+  qpat_x_assum `!t. t.target = _ /\ _ ==> source_typing_ok _ _ _ /\ _`
+    (qspec_then `tx'` mp_tac) >> simp[] >> strip_tac >>
+  qpat_assum `tx'.target = tx.target` (SUBST_ALL_TAC o GSYM) >>
   fs[source_deployment_rel_def, layouts_agree_def, source_typing_ok_def,
      machine_well_typed_def, account_immutables_def] >>
-  metis_tac[]
+  qexistsl_tac [`art`, `cenv`] >> simp[]
 QED
 
 (* TOP-LEVEL: call correctness and preservation of a surviving deployment. *)
 Theorem vyper_call_correct_deployed:
-  !fin policy tops deploy_bc runtime_bc am tx es H.
+  !fin policy tops deploy_bc runtime_bc am tx es H p.
     fin IN accepted_finalizers /\
     compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
-    deployed H tops runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es /\
+    deployed H tops runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es /\
     LENGTH (call_trace es) < 2 ** 64 /\
     call_within H tops am tx es
     ==>
@@ -870,8 +1017,9 @@ Theorem vyper_call_correct_deployed:
       run_call es = SOME (r, es') /\
       (frame_starved es r es' \/
        calldata_result_rel H tops am tx es r es') /\
-      (~MEM tx.target es'.rollback.toDelete /\ frame_entered_at am es ==>
-       deployed H tops runtime_bc (world_after_call am r es') tx.target)
+      (~MEM tx.target es'.rollback.toDelete /\ ~MEM p es'.rollback.toDelete /\
+       frame_entered_at am es ==>
+       deployed H tops runtime_bc (world_after_call am r es') p tx.target)
 Proof
   rpt gen_tac >> strip_tac >>
   `runtime_bc <> []` by
@@ -881,19 +1029,13 @@ Proof
      metis_tac[codegen_assembly_finalizer_nonempty]) >>
   `source_typing_ok tops am tx /\ call_state_rel tops runtime_bc am tx es /\
    storage_ok H am tx` by
-    simp[call_premises_deployed] >>
+    (drule_all (iffRL call_premises_deployed) >> simp[]) >>
   drule_all e2eCorrectnessTheory.vyper_call_correct >>
   disch_then (qx_choosel_then [`r`, `es'`]
     (CONJUNCTS_THEN2 assume_tac assume_tac)) >>
   qexistsl_tac [`r`, `es'`] >> asm_rewrite_tac[] >> conj_tac
   >- (qpat_x_assum `frame_resource_starved _ _ _ \/ _` strip_assume_tac >>
-     asm_rewrite_tac[] >>
-     DISJ1_TAC >>
-     qpat_x_assum `frame_resource_starved _ _ _`
-       (strip_assume_tac o REWRITE_RULE [frame_resource_starved_def]) >>
-     PURE_REWRITE_TAC [frame_starved_def] >>
-     qexistsl_tac [`exc`, `out`, `lgs`] >>
-     (conj_tac >- metis_tac[call_entry_stack_check] >> asm_rewrite_tac[])) >>
+      simp[] >> drule_all call_entry_resource_starved >> simp[]) >>
   PURE_REWRITE_TAC [frame_entered_at_def] >> strip_tac >>
   `wf_state es /\ es.contexts <> []` by
     fs[call_entry_rel_def, evm_state_ok_def] >>
@@ -941,11 +1083,11 @@ QED
 
 (* TOP-LEVEL: the sufficient-gas companion for a deployed call. *)
 Theorem vyper_call_gas_sufficient_deployed:
-  !fin policy tops deploy_bc runtime_bc am tx es H.
+  !fin policy tops deploy_bc runtime_bc am tx es H p.
     fin IN accepted_finalizers /\
     compile_vyper fin policy tops = SOME (deploy_bc, runtime_bc) /\
-    deployed H tops runtime_bc am tx.target /\
-    call_tx_well_typed tx /\ call_entry_rel am tx es
+    deployed H tops runtime_bc am p tx.target /\
+    call_tx_well_typed tx /\ call_entry_rel p am tx es
     ==>
     ?g. !g'.
       g <= g' ==>
@@ -964,7 +1106,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `source_typing_ok tops am tx /\ call_state_rel tops runtime_bc am tx es /\
    storage_ok H am tx` by
-    simp[call_premises_deployed] >>
+    (drule_all (iffRL call_premises_deployed) >> simp[]) >>
   drule_all e2eGasSufficientTopTheory.vyper_call_gas_sufficient >>
   disch_then (qx_choose_then `g` assume_tac) >>
   qexists_tac `g` >> rpt strip_tac >>

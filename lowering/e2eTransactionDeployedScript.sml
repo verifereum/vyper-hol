@@ -3,7 +3,7 @@ Theory e2eTransactionDeployed
 Ancestors
   arithmetic list pair words
   e2eDefs[qualified,ignore_grammar] e2eCorrectness[qualified,ignore_grammar]
-  e2eDeployed e2eLifecycle e2eModsDeployed e2eModsDefs e2eTransactionHistory
+  e2eComposition e2eDeployed e2eLifecycle e2eModsDeployed e2eModsDefs e2eTransactionHistory
   e2eTransactionBoundary e2eTransactionEntry linkedCallWorldFrame linkedCallWorldStorage
   compileUnit linkedCompilePhases codegenAsmProgOk asmCodePrefix asmOptimizer
   vfmState vfmContext vfmExecution vfmExecutionProp vfmAccountDeletion
@@ -24,14 +24,14 @@ End
 (* Code, contract metadata and the two storage backends determine
    deployment readiness once the new account world is well typed. *)
 Theorem deployed_mods_move:
-  deployed_mods H mods exps runtime_bc am a /\
+  deployed_mods H mods exps runtime_bc am a a /\
   am'.sources = am.sources /\ am'.exports = am.exports /\
   am'.layouts = am.layouts /\ am'.immutables = am.immutables /\
   accounts_well_typed am'.accounts /\
   (lookup_account a am'.accounts).code = (lookup_account a am.accounts).code /\
   (lookup_account a am'.accounts).storage = (lookup_account a am.accounts).storage /\
   (am'.tStorage a = am.tStorage a \/ am'.tStorage a = empty_storage) ==>
-  deployed_mods H mods exps runtime_bc am' a
+  deployed_mods H mods exps runtime_bc am' a a
 Proof
   simp[deployed_mods_def, e2eDefsTheory.account_immutables_def] >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
@@ -61,11 +61,11 @@ Proof
 QED
 
 Theorem deployed_mods_source_world:
-  deployed_mods H mods exps runtime_bc am a /\
+  deployed_mods H mods exps runtime_bc am a a /\
   wf_accounts accs /\ total_balance accs < 2 ** 256 /\
   (lookup_account a accs).code = (lookup_account a am.accounts).code /\
   (lookup_account a accs).storage = (lookup_account a am.accounts).storage ==>
-  deployed_mods H mods exps runtime_bc (source_world am accs) a
+  deployed_mods H mods exps runtime_bc (source_world am accs) a a
 Proof
   strip_tac >>
   mp_tac (Q.INST [`am'` |-> `source_world am accs`] deployed_mods_move) >>
@@ -75,7 +75,7 @@ QED
 Triviality deployed_mods_ordinary_code:
   fin IN accepted_finalizers /\
   compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
-  deployed_mods H mods exps runtime_bc am a ==>
+  deployed_mods H mods exps runtime_bc am a a ==>
   (lookup_account a am.accounts).code <> [] /\
   ~is_delegation (lookup_account a am.accounts).code
 Proof
@@ -117,7 +117,7 @@ Triviality run_create_entry_outcome_mods:
   entry_into a s e /\
   (lookup_account a accs).code <> [] /\
   ~is_delegation (lookup_account a accs).code /\
-  deployed_mods H mods exps runtime_bc (entry_world am e) a ==>
+  deployed_mods H mods exps runtime_bc (entry_world am e) a a ==>
   ?res after.
     run_call e = SOME (res, after) /\
     (frame_starved e res after \/
@@ -127,7 +127,7 @@ Triviality run_create_entry_outcome_mods:
     (e <> s ==> res = INL ()) /\
     (~MEM a after.rollback.toDelete ==>
      deployed_mods H mods exps runtime_bc
-       (world_after_call (entry_world am e) res after) a)
+       (world_after_call (entry_world am e) res after) a a)
 Proof
   strip_tac >>
   drule_all deployed_mods_ordinary_code >> strip_tac >>
@@ -141,7 +141,7 @@ Proof
   `call_within_mods H mods exps (entry_world am e) (entry_txn e) e` by
     metis_tac[calls_within_def] >>
   qspecl_then [`fin`, `policy`, `mods`, `exps`, `deploy_bc`, `runtime_bc`,
-    `entry_world am e`, `entry_txn e`, `e`, `H`] mp_tac
+    `entry_world am e`, `entry_txn e`, `e`, `H`, `a`] mp_tac
     vyper_call_correct_deployed_mods >>
   simp[] >> disch_then (qx_choosel_then [`r`, `es'`]
     (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
@@ -156,7 +156,7 @@ Proof
 QED
 
 Triviality deployed_mods_accounts_typed:
-  deployed_mods H mods exps runtime_bc am a ==> accounts_well_typed am.accounts
+  deployed_mods H mods exps runtime_bc am a a ==> accounts_well_typed am.accounts
 Proof
   simp[deployed_mods_def] >> strip_tac >>
   first_x_assum (qspec_then `empty_call_txn with target := a` mp_tac) >>
@@ -168,14 +168,14 @@ Theorem history_deployed_mods:
   fin IN accepted_finalizers /\
   compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
   wf_accounts accs /\ total_balance accs < 2 ** 256 /\
-  deployed_mods H mods exps runtime_bc (source_world am accs) a /\
+  deployed_mods H mods exps runtime_bc (source_world am accs) a a /\
   history H mods exps am a accs accs' ==>
   wf_accounts accs' /\ total_balance accs' < 2 ** 256 /\
-  deployed_mods H mods exps runtime_bc (source_world am accs') a
+  deployed_mods H mods exps runtime_bc (source_world am accs') a a
 Proof
   strip_tac >>
   qabbrev_tac `P = \(account, ts).
-    ?w. deployed_mods H mods exps runtime_bc w a /\
+    ?w. deployed_mods H mods exps runtime_bc w a a /\
         w.sources = am.sources /\ w.exports = am.exports /\
         w.layouts = am.layouts /\ w.immutables = am.immutables /\
         (lookup_account a w.accounts).code = account.code /\
@@ -205,7 +205,7 @@ Proof
       w.layouts = am.layouts /\ w.immutables = am.immutables /\
       w.accounts = accounts /\ w.tStorage a = ts /\
       wf_accounts accounts /\ total_balance accounts < 2 ** 256 ==>
-      deployed_mods H mods exps runtime_bc w a` by
+      deployed_mods H mods exps runtime_bc w a a` by
     (simp[Abbr `P`] >> qx_gen_tac `world` >>
      disch_then (CONJUNCTS_THEN2 (qx_choose_then `witness` strip_assume_tac)
        (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
@@ -231,7 +231,7 @@ Resume history_deployed_mods[entry_preservation]:
     `dom` |-> `dom`, `chainId` |-> `chainId`, `ph` |-> `ph`, `blk` |-> `blk`,
     `tx` |-> `tx`, `s` |-> `s`, `e` |-> `e`, `p` |-> `NONE : address option`]
     run_create_entry_into_invariants) >> simp[] >> strip_tac >>
-  `deployed_mods H mods exps runtime_bc (entry_world am e) a` by
+  `deployed_mods H mods exps runtime_bc (entry_world am e) a a` by
     (first_x_assum irule >> simp[entry_world_def]) >>
   drule_all run_create_entry_outcome_mods >> strip_tac >>
   `(lookup_account a e.rollback.accounts).code <> []` by
@@ -260,11 +260,11 @@ Theorem run_transaction_deployed_mods:
   fin IN accepted_finalizers /\
   compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
   wf_accounts accs /\ total_balance accs < 2 ** 256 /\
-  deployed_mods H mods exps runtime_bc (source_world am accs) a /\
+  deployed_mods H mods exps runtime_bc (source_world am accs) a a /\
   tx_ok H mods exps am a dom chainId ph blk accs tx /\
   run_transaction dom F chainId ph blk accs tx = SOME (tr, accs') ==>
   wf_accounts accs' /\ total_balance accs' < 2 ** 256 /\
-  deployed_mods H mods exps runtime_bc (source_world am accs') a
+  deployed_mods H mods exps runtime_bc (source_world am accs') a a
 Proof
   strip_tac >>
   `history H mods exps am a accs accs'` by metis_tac[history_rules] >>
@@ -275,7 +275,7 @@ Theorem run_create_call_correct_deployed_mods:
   fin IN accepted_finalizers /\
   compile_vyper_mods fin policy mods exps = SOME (deploy_bc, runtime_bc) /\
   wf_accounts accs /\ total_balance accs < 2 ** 256 /\
-  deployed_mods H mods exps runtime_bc (source_world am accs) a /\
+  deployed_mods H mods exps runtime_bc (source_world am accs) a a /\
   ~fIN a precompile_addresses /\ tx.to = SOME a /\
   tx_ok H mods exps am a dom chainId ph blk accs tx /\
   run_create dom F chainId ph blk accs tx = SOME (INR (acc, s, p)) ==>
@@ -299,7 +299,7 @@ Proof
     (drule_all run_create_entry_bounds >> strip_tac >> decide_tac) >>
   `entry_world am s = source_world am acc` by
     simp[entry_world_def, source_world_def, initial_rollback_def] >>
-  `deployed_mods H mods exps runtime_bc (entry_world am s) a` by
+  `deployed_mods H mods exps runtime_bc (entry_world am s) a a` by
     (mp_tac (Q.INST [`am` |-> `source_world am accs`, `am'` |-> `source_world am acc`]
        deployed_mods_move) >>
      fs[source_world_def, transaction_accounts_well_typed]) >>
