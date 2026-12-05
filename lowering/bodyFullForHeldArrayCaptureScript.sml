@@ -31,10 +31,7 @@ Proof
     (qpat_assum `!H. valid_horizon _ _ H _ ==> _`
        (drule_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2 o
         REWRITE_RULE [bodyFullForExprCutTheory.for_array_expr_endpoint_def]))) >>
-  `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
-  qpat_assum `em with gas_obs := [] = em` (fn eq =>
-    qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >>
-    simp[NoAsms,eq,listTheory.APPEND_NIL])
+  drule_all_then ACCEPT_TAC (cj 1 bodyFullForExprCutTheory.for_array_replay_empty)
 QED
 
 (* A held immutable iterator either copied an array or retains a selected

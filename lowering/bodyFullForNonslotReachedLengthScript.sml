@@ -70,12 +70,9 @@ Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
   `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
-  `eval_expr cx e (es with gas_obs := obs) = (INL rv,em)` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
-       (qspec_then `H0` (drule_then (strip_assume_tac o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
-     `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
-     pop_assum (fn eq => qpat_assum `!tail. eval_expr cx e _ = _`
-       (qspec_then `[]` (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL,eq])))) >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ H _ _ _ _ _`
+    (qspec_then `H0` (drule_then (assume_tac o cj 2 o REWRITE_RULE [for_array_expr_endpoint_def]))) >>
+  drule_all_then assume_tac (cj 1 for_array_replay_empty) >>
   `?tL GL tnL.
      (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
          (u,G,tn) [] (OK tL,GL,tnL)) /\

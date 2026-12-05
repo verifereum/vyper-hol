@@ -160,11 +160,8 @@ Proof
     (qspec_then `H0` (drule_then (map_every assume_tac o CONJUNCTS o
        REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   qabbrev_tac `start = es with gas_obs := obs` >>
-  `em with gas_obs := [] = em` by simp[evaluation_state_component_equality] >>
   `eval_expr cx e start = (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em)` by
-    (qpat_assum `em with gas_obs := [] = em` (fn eq =>
-       qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-       simp[NoAsms,Abbr `start`,eq])) >>
+    (drule_all_then mp_tac (cj 1 for_array_replay_empty) >> simp[Abbr `start`]) >>
   `c.ce_modules = mods` by drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `expr_body_pre_mods mods c cx env e start` by
     simp[Abbr `start`,exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
