@@ -438,8 +438,8 @@ Theorem inl_alloca_success_shape:
   ?sz v. i.inst_operands = [Lit sz] /\ i.inst_outputs = [v]
 Proof
   strip_tac >>
-  `step_inst 0 (ARB:venom_context) i s = OK sp` by simp[step_inst_non_invoke] >>
-  drule_all lowerDloadPtrJointAllocTheory.dload_alloca_step_shape >> metis_tac[]
+  qpat_x_assum `step_inst_base _ _ = OK _` mp_tac >>
+  simp[step_inst_base_opcode_eqs, exec_alloca_def, AllCaseEqs()] >> metis_tac[]
 QED
 
 Triviality inl_fit_alloca_replay:

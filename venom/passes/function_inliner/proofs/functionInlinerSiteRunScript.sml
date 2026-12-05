@@ -3057,21 +3057,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_after_nonphi:
-  wf_function fn /\ active_inst fn i s /\
-  active_inst fn j (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
-  s'.vs_current_bb = s.vs_current_bb /\ i.inst_opcode <> PHI ==>
-  j.inst_opcode <> PHI
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  imp_res_tac active_inst_block_lookup >> gvs[] >>
-  `bb_well_formed bb` by metis_tac[wf_function_def, lookup_block_MEM] >>
-  fs[bb_well_formed_def, get_instruction_def, AllCaseEqs()] >>
-  first_x_assum (qspecl_then [`s.vs_inst_idx`, `SUC s.vs_inst_idx`] mp_tac) >>
-  simp[]
-QED
-
 Theorem inl_site_position_wf:
   inl_site_layout C C' id ist ist' site /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn ==>
