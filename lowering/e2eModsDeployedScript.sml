@@ -90,13 +90,7 @@ Proof
      REWRITE_RULE [compile_vyper_mods_def]) >>
   qpat_assum `finalize_codegen fin rpolicy runtime_out.po_unit = SOME runtime_bc`
     (strip_assume_tac o MATCH_MP finalize_codegen_success_plan) >>
-  Cases_on `fin = K SOME`
-  >- (drule codegen_assembly_nonempty >> gvs[]) >>
-  `fin = asm_opt_finalizer` by fs[accepted_finalizers_def] >>
-  qpat_assum `fin = asm_opt_finalizer` SUBST_ALL_TAC >>
-  qpat_x_assum `runtime_bc = assemble prog'` SUBST1_TAC >>
-  irule codegen_assembly_finalizer_nonempty >>
-  qexistsl [`prog`, `rpolicy`, `runtime_out.po_unit`] >> simp[]
+  drule_all finalized_assembly_nonempty >> simp[]
 QED
 
 Theorem call_preserves_deployed_mods:
