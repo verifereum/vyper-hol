@@ -1,6 +1,6 @@
 Theory functionInlinerSiteShape
 Ancestors
-  o1ScheduleDecompHelpers
+  o1ScheduleDecompHelpers contextActiveInstProps
   lowerDloadPtrRawReachable contextCodegenRel venomExecProofs fnBlockBodySteps
   contextRawReachable ctxLookupAgree ctxLookupAgreeHelpers allocaFrontierBound
   functionInlinerSiteInv functionInlinerSiteLayout functionInlinerOrigin

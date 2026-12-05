@@ -1,6 +1,6 @@
 Theory gasFocusConcretizeGhostCutHistory
 Ancestors
-  gasFocusConcretizeGhostCutDemand gasFocusConcretizeGhostCutPoints
+  gasFocusConcretizeGhostCutDemand gasFocusConcretizeGhostCutPoints contextActiveInstProps
   gasFocusConcretizeGhostCutEffect gasFocusConcretizeGhostCutNext
   gasFocusConcretizeGhostCutControl concretizePtrDallocaRuntimeControl
   venomPassDispatcher concretizeStageShape concretizeStepShape concretizeMemLocDefs
@@ -393,7 +393,7 @@ Proof
     (qpat_assum `ptr_chrono_step C (EL i h) _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[Once ptr_chrono_step_cases, ptr_observe_def] >>
-     rpt strip_tac >> gvs[] >> metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts]) >>
+     rpt strip_tac >> gvs[] >> metis_tac[active_inst_mem_fn_insts]) >>
   `inst_wf (EL i h).po_inst` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `~in_revert_forward (EL i h).po_fn (EL i h).po_state` by
     (qpat_assum `EVERY (\j. ~in_revert_forward _ _) done`

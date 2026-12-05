@@ -1,7 +1,7 @@
 Theory functionInlinerSiteAccessShape
 Ancestors
   functionInlinerSiteShape functionInlinerSiteInvStatic functionInlinerSitePtr
-  functionInlinerSiteGuard functionInlinerWf functionInlinerDefs
+  functionInlinerSiteGuard functionInlinerWf functionInlinerDefs contextActiveInstProps
   functionInlinerContract o1PassContract contextRawReachable contextCodegenRel
   codegenRel memLocDefs venomWf venomInst venomState list words
 
@@ -45,7 +45,7 @@ Theorem inline_site_access_range_descriptor:
 Proof
   strip_tac >>
   `ti.inst_opcode <> DRET` by
-    (drule allocaFrontierBoundTheory.active_inst_mem_fn_insts >> strip_tac >>
+    (drule active_inst_mem_fn_insts >> strip_tac >>
      fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
      metis_tac[pre_fmp_opcode_def, MEM]) >>
   Cases_on `writing` >> gvs[]

@@ -1,5 +1,5 @@
 Theory lowerDloadSafetyHashLog
-Ancestors lowerDloadMemoryWritePointEffect[qualified]
+Ancestors lowerDloadMemoryWritePointEffect[qualified] contextActiveInstProps
   lowerDloadOracleCallAssembly lowerDloadSafetyPublicCopy lowerDloadSafetyWriteAssembly
   lowerDloadSafetyUpdates lowerDloadSafetyValues lowerDloadSafetyKernel
   lowerDloadSafetyAmbient lowerDloadSafetyAssemblyPremises lowerDloadSafetyAllocBounds
@@ -191,7 +191,7 @@ Proof
   `fn_shape_ok fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
   `access_ok lo G fn inst s` by metis_tac[ld_sync_access_ok] >>
@@ -310,7 +310,7 @@ Proof
   `fn_inst_wf fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `inst_wf inst` by
     (drule ld_sync_source >> simp[active_inst_def] >> strip_tac >>
      fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[MEM_EL]) >>

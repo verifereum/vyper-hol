@@ -1,6 +1,6 @@
 Theory requestCutLowerDloadCursor
 Ancestors
-  lowerDloadRecursiveInterface lowerDloadNormalData lowerDloadSourceInterface
+  lowerDloadRecursiveInterface lowerDloadNormalData lowerDloadSourceInterface contextActiveInstProps
   lowerDloadCoverageInvariant lowerDloadSharedState lowerDloadPtrForward
   lowerDloadOracleCallAssembly lowerDloadDefs requestCutOracleFrames
   o1PassContract contextCodegenRel unitShapeDefs ptrDiscipline venomState list
@@ -58,7 +58,7 @@ Proof
          POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
          fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, fn_shape_ok_def]) >>
       `!v. MEM (Var v) i'.inst_operands ==> v IN V` by
-        (simp[] >> metis_tac[ld_active_inst_member, ld_original_operand_support]) >>
+        (simp[] >> metis_tac[active_inst_mem_fn_insts, ld_original_operand_support]) >>
       qexistsl_tac [`A`,`AG`,`AP`,`BH`,`BP`,`E`,`H`,`L`,`U`,`V`,
         `astk`,`32 * SUM (MAP CARD (suspended:(num -> bool) list))`,`f`,`fn`,`gstk`,`k`,`keys`,
         `live`,`s`,`suspended`,`tn`] >> fs[]) >>

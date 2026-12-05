@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitVarSupport
 Ancestors
-  functionInlinerSiteStep[qualified,ignore_grammar]
+  functionInlinerSiteStep[qualified,ignore_grammar] contextActiveInstProps
   contextRawReachable contextCodegenRel contextCodegenRelProps
   allocaFrontierBound cfgTransformProofs cfgTransform basePtrProofs
   venomExecProps venomExecProofs venomExecSemantics venomState venomInst

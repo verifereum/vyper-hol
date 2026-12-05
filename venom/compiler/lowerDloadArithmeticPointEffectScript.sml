@@ -3,7 +3,7 @@ Theory lowerDloadArithmeticPointEffect
 Ancestors
   lowerDloadSafetyScalarEffects lowerDloadSafetyAffineEffects lowerDloadSafetyShiftEffects
   lowerDloadOracleCallAssembly lowerDloadSafetyAssemblyPremises lowerDloadSafetyAmbient
-  lowerDloadSafetyRelation lowerDloadSafetyKernel ptrDiscipline
+  lowerDloadSafetyRelation lowerDloadSafetyKernel ptrDiscipline contextActiveInstProps
   venomExecSemantics finite_map pred_set list
 
 Theorem ld_first_prov_range[local]:
@@ -48,7 +48,7 @@ Proof
   `fn_shape_ok fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by

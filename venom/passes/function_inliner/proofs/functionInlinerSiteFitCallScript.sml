@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitCall
 Ancestors
-  functionInlinerSiteFitHistory functionInlinerSiteFitBoundary
+  functionInlinerSiteFitHistory functionInlinerSiteFitBoundary contextActiveInstProps
   functionInlinerSiteFitDynamic functionInlinerSiteFitAllocNext
   functionInlinerSiteRun functionInlinerSiteCall functionInlinerSiteLayout
   functionInlinerSiteShape functionInlinerSiteRel functionInlinerSiteStep

@@ -1,7 +1,7 @@
 (* Backward coverage for memory observations at the actual C4 gas cut. *)
 Theory gasFocusFmpCutFieldMemory
 Ancestors
-  gasFocusFmpCutEntryStatic gasFocusFmpStagePin o1LowerDloadSourceEntry
+  gasFocusFmpCutEntryStatic gasFocusFmpStagePin o1LowerDloadSourceEntry contextActiveInstProps
   fmpStageCoverInv fmpStageCoverMem fmpStageRel fmpLowerDefs fmpStepLayout
   fmpStepStructural fmpAnalysisProps fmpStageFmpStepsEntryLayout
   o1PassContract o1SafeUpto unitMemInv unitTransformDefs ptrDiscipline

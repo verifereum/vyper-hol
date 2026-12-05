@@ -1,6 +1,6 @@
 Theory functionInlinerSiteAccessWindow
 Ancestors
-  functionInlinerSiteReachSync
+  functionInlinerSiteReachSync contextActiveInstProps
   functionInlinerSiteReach functionInlinerSiteGuard functionInlinerSiteInv
   functionInlinerSiteShape
   functionInlinerContract functionInlinerSiteAccessShape
@@ -137,7 +137,7 @@ Proof
       `MEM nm (ctx_fn_names C)` by
         (simp[ctx_fn_names_def] >> metis_tac[venomInstTheory.lookup_function_mem]) >>
       `fcg_is_reachable (fcg_analyze C) nm` by
-        metis_tac[reachable_ctx_call_target, allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+        metis_tac[reachable_ctx_call_target, active_inst_mem_fn_insts] >>
       `lookup_function nm (reachable_ctx C).ctx_functions = SOME callee` by
         metis_tac[inl_reachable_lookup] >>
       irule inl_guarded_chrono_extend >> conj_tac

@@ -1,7 +1,7 @@
 (* Read bounded raw safety from the actual correlated LowerDload point. *)
 Theory gasFocusLowerDloadRawPointSafety
 Ancestors
-  gasFocusLowerDloadOrdinarySafety o1SafeUpto lowerDloadTargetHeadroom
+  gasFocusLowerDloadOrdinarySafety o1SafeUpto lowerDloadTargetHeadroom contextActiveInstProps
   lowerDloadConfiguredOrigins lowerDloadReachability lowerDloadPtrStatic
   lowerDloadReturnAlignment lowerDloadExpansionEndpoint lowerDloadForwardingCoverage
   lowerDloadScratchSafety lowerDloadPublicTrace o1ContractLowerDload
@@ -100,7 +100,7 @@ Proof
   drule o1_fn_shape_components >> strip_tac >>
   `EVERY inst_wf (fn_insts fn)` by
     (fs[fn_inst_wf_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `inst_wf inst` by metis_tac[ld_active_inst_member, EVERY_MEM] >>
+  `inst_wf inst` by metis_tac[active_inst_mem_fn_insts, EVERY_MEM] >>
   `w2n t0.vs_initial_fmp <= w2n t0.vs_fmp` by
     (drule ld_sync_memory >> simp[ld_nonghost_def] >> strip_tac >> fs[raw_mem_ok_def]) >>
   Cases_on `inst.inst_opcode = DLOAD` >-

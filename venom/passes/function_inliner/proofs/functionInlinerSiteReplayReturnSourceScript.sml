@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReplayReturnSource
 Ancestors
-  functionInlinerSiteReplayReturnBind
+  functionInlinerSiteReplayReturnBind contextActiveInstProps
   functionInlinerSiteRun functionInlinerSiteInv functionInlinerSiteFitVarSupport
   functionInlinerWf functionInlinerContract frameRawProjection
   frameReachableAssignAlias allocaFrontierBound cfgTransform list string

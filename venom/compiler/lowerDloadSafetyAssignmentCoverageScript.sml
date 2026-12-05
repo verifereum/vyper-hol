@@ -1,5 +1,5 @@
 Theory lowerDloadSafetyAssignmentCoverage
-Ancestors lowerDloadArithmeticPointEffect[qualified]
+Ancestors lowerDloadArithmeticPointEffect[qualified] contextActiveInstProps
   lowerDloadSafetyAssignSteps lowerDloadSafetyRetpcEffects
   lowerDloadSafetyArithmeticCoverage lowerDloadSafetyOrdinaryCoverage
   lowerDloadOracleCallAssembly lowerDloadSafetyAssemblyPremises
@@ -27,7 +27,7 @@ Theorem ld_sync_assignment_effect:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by
     metis_tac[ld_global_selected, MEM] >>

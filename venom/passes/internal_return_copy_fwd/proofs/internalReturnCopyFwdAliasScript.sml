@@ -2,7 +2,7 @@
 Theory internalReturnCopyFwdAlias
 Ancestors
   internalReturnCopyFwdPlan ptrDiscipline venomWfProps venomInstIdsProps venomInst list finite_map words
-  venomExecSemantics venomState o1LowerDloadPairedAllocation
+  venomExecSemantics venomState o1LowerDloadPairedAllocation contextActiveInstProps
   venomMemProps basePtrProofs o1FrameLockstep ssaAvailablePred venomExecProofs venomWf rangeAnalysisProofs contextCodegenRel
   tailMergeStep venomInstProofs1 ptrDisciplineControl venomInstProps relation
   singleUseExpansionSupplySim occurrenceOrigin unitShapeDefs o1LowerDloadOccurrence occurrenceGeometry
@@ -1475,7 +1475,7 @@ Resume ircf_saved_destination_suffix_absent[call]:
       drule occ_frame_reachable_origin_certificate >> simp[] >>
       strip_tac >> drule occurrence_origin_certificate_current >> strip_tac >>
       irule ircf_planned_dst_call_args_absent >> simp[] >>
-      metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts]) >>
+      metis_tac[active_inst_mem_fn_insts]) >>
   simp[] >> rpt gen_tac >> strip_tac >>
   irule occurrence_suffix_absent_push >> first_x_assum irule >>
   simp[] >> metis_tac[]

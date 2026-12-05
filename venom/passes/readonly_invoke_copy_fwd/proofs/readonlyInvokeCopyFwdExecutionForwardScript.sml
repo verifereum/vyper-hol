@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionForward
 Ancestors
-  readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaqueReturn
+  readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaqueReturn contextActiveInstProps
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdHeterogeneousLedger
   readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdExecutionSteps readonlyInvokeCopyFwdExecutionBoundary

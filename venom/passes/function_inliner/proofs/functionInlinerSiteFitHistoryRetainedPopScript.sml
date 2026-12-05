@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitHistoryRetainedPop
 Ancestors
-  functionInlinerSiteShape
+  functionInlinerSiteShape contextActiveInstProps
   functionInlinerSiteFitHistory functionInlinerSiteFitHistoryMaps
   functionInlinerSiteFitRet functionInlinerSiteFitVars
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitDynamic

@@ -1,7 +1,7 @@
 (* Resume a successful LowerDload block body after a singleton environment read. *)
 Theory gasFocusLowerDloadEnvironmentNext
 Ancestors
-  o1SafeUpto gasCount lowerDloadSafetyEnvironmentReadEffects
+  o1SafeUpto gasCount lowerDloadSafetyEnvironmentReadEffects contextActiveInstProps
   lowerDloadSafetyAdvance lowerDloadReturnOrdinary lowerDloadReturnAlignment
   lowerDloadSafetyAmbient lowerDloadSafetyLocations lowerDloadSafetyRelation
   lowerDloadSafetyKernel lowerDloadOracleCallAssembly
@@ -54,7 +54,7 @@ Proof
   drule ld_sync_ptr_ok >> strip_tac >>
   drule_all ld_sync_fn_shape >> strip_tac >>
   drule o1_fn_shape_components >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `fs0 = fs /\ ld_global lo A (f::fs)` by fs[] >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
    ~is_alloca_op inst.inst_opcode /\ Eff_MEMORY NOTIN write_effects inst.inst_opcode /\

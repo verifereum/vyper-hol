@@ -1,6 +1,6 @@
 Theory functionInlinerSiteRun
 Ancestors
-  venomInstructionLookup
+  venomInstructionLookup contextActiveInstProps
   pointerConfinedDefs[qualified,ignore_grammar] memLocDefs[qualified,ignore_grammar]
   functionInlinerSiteRel functionInlinerSiteStep functionInlinerSiteCall
   functionInlinerSiteShape venomRetProps

@@ -1,7 +1,7 @@
 (* Resume the actual successful LowerDload body after a dynamic allocation. *)
 Theory gasFocusLowerDloadDallocaNext
 Ancestors
-  o1SafeUpto gasCount lowerDloadOrdinaryEndpoint
+  o1SafeUpto gasCount lowerDloadOrdinaryEndpoint contextActiveInstProps
   lowerDloadSafetyAdvance lowerDloadReturnOrdinary lowerDloadReturnAlignment
   lowerDloadSafetyAmbient
   lowerDloadSafetyLocations lowerDloadSafetyRelation lowerDloadSafetyKernel
@@ -61,7 +61,7 @@ Proof
     (qpat_x_assum `gas_cut n vs q` mp_tac >> simp[Abbr`q`, gas_cut_def] >> decide_tac) >>
   `ctx_has_dalloca C` by
     (drule ld_frame_reachable_certificate >> simp[] >> strip_tac >>
-     simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[ld_active_inst_member]) >>
+     simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
   `taint_ok fn tn inst s /\ allocas_below_fmp s` by
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
   `w2n vs.vs_initial_fmp <= w2n s.vs_fmp` by

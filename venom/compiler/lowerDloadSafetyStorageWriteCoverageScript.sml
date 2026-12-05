@@ -1,5 +1,5 @@
 Theory lowerDloadSafetyStorageWriteCoverage
-Ancestors lowerDloadMemoryWritePointEffect[qualified]
+Ancestors lowerDloadMemoryWritePointEffect[qualified] contextActiveInstProps
   lowerDloadSafetyStorageWriteEffects lowerDloadSafetyOrdinaryCoverage
   lowerDloadOracleCallAssembly lowerDloadSafetyWriteAssembly
   lowerDloadSafetyAssemblyPremises lowerDloadSafetyValues
@@ -95,7 +95,7 @@ Proof
   `fn_shape_ok fn /\ fn_inst_wf fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `inst_wf inst` by
     (fs[fn_inst_wf_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
      metis_tac[]) >>

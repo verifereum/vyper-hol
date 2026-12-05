@@ -1,7 +1,7 @@
 (* Location-independent endpoints of actual generated expansions. *)
 Theory lowerDloadExpansionEndpoint
 Ancestors
-  ptrDisciplineEmptyTaint
+  ptrDisciplineEmptyTaint contextActiveInstProps
   lowerDloadScratchTransport lowerDloadPublicEffect lowerDloadSafetyAdvance
   lowerDloadOracleCallAssembly lowerDloadSafetyAssemblyPremises lowerDloadAllocationOrigins
   lowerDloadFrontier lowerDloadSafetyBoundary lowerDloadSafetyValues lowerDloadSafetyUpdates
@@ -238,7 +238,7 @@ Proof
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t0.vs_labels` by metis_tac[ld_sync_labels] >>
   `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `eval_operand off s = SOME ow` by
     (drule ld_dload_operand_equal >> simp[] >>
      disch_then drule >> simp[] >> disch_then (qspec_then `tn` mp_tac) >> simp[]) >>

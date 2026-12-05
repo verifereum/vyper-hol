@@ -17,7 +17,7 @@
  *)
 Theory loweringMemCorrect
 Ancestors
-  vyperLoweringCorrect vyperCompiler loweringPtrCorrect memSafeRun
+  vyperLoweringCorrect vyperCompiler loweringPtrCorrect memSafeRun contextActiveInstProps
   runtimePeakMemoryBound[ignore_grammar]
   allocaFrontierBound ptrDiscipline lowerDloadDefs contextCodegenRel venomWf
   venomInst unitMemInv unitTransformDefs rawReachableFmp ctxLookupAgree

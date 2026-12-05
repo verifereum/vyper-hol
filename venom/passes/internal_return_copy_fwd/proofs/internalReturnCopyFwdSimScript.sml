@@ -21,7 +21,7 @@
 
 Theory internalReturnCopyFwdSim
 Ancestors
-  internalReturnCopyFwdPlan internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
+  internalReturnCopyFwdPlan internalReturnCopyFwdDefs invokeCopyFwdCommonDefs contextActiveInstProps
   internalReturnCopyFwdAlias reachableFnSim
   taintAgree o1LowerDloadShared o1PassContract ptrDiscipline passSharedDefs
   venomExecSemantics venomInst venomWf venomState finite_map pred_set list
@@ -1215,7 +1215,7 @@ Proof
     (qpat_assum `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      once_rewrite_tac[occ_frame_reachable_cases] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by
-    metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+    metis_tac[active_inst_mem_fn_insts] >>
   `inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> SETFMP /\
    inst.inst_opcode <> DRET` by
     (drule_all o1LowerDloadPtrDisciplineTheory.ptr_discipline_inst_opcode_exclusions >>

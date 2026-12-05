@@ -1,6 +1,6 @@
 Theory gasFocusCutGuards
 Ancestors
-  gasFocusSourceProvider
+  gasFocusSourceProvider contextActiveInstProps
   dftFinitePacket dftGasFromListTraceDefs
   o1ContractCfgNormJointCursors frameJointTrace frameJointTransition
   fnFramePrefixDriver fnFrameSymbolicPrefix codegenEntryRel
@@ -265,7 +265,7 @@ Proof
   `o1_fn_shape C8 fn8` by metis_tac[EVERY_MEM] >>
   `active_inst fn8 inst8 s8` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
   `inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET` by
-    (drule ld_active_inst_member >>
+    (drule active_inst_mem_fn_insts >>
      fs[o1_fn_shape_def, fn_shape_ok_def, no_dret_def, EVERY_MEM]) >>
   `inv_memory_observation inst8.inst_opcode` by
     metis_tac[inv_memory_observation_covers_ranges] >>

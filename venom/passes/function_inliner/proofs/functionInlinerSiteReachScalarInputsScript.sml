@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachScalarInputs
 Ancestors
-  functionInlinerSiteScalarStep functionInlinerSiteReachOperands
+  functionInlinerSiteScalarStep functionInlinerSiteReachOperands contextActiveInstProps
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteGuard
   functionInlinerSiteFitDynamic functionInlinerContract
   frameRawProjection contextRawReachable fcgDefs ctxLookupAgree

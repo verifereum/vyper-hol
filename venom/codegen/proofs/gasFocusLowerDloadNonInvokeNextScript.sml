@@ -1,7 +1,7 @@
 (* Advance a bounded successful LowerDload body at its actual next fetch. *)
 Theory gasFocusLowerDloadNonInvokeNext
 Ancestors
-  gasFocusLowerDloadImageBodyNext gasFocusLowerDloadWriteCopyDispatch
+  gasFocusLowerDloadImageBodyNext gasFocusLowerDloadWriteCopyDispatch contextActiveInstProps
   gasFocusLowerDloadEnvironmentNext gasFocusLowerDloadDallocaNext
   gasFocusLowerDloadFreshAllocaNext gasFocusLowerDloadCachedAllocaNext
   gasFocusLowerDloadArithmeticNext gasFocusLowerDloadClassifiedReadNext
@@ -228,7 +228,7 @@ Resume ld_focus_noninvoke_body_next[residual]:
   gnvs[ld_prefix_zero, Excl "EL"] >> metis_tac[]
 QED
 Resume ld_focus_noninvoke_body_next[complement]:
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   drule ld_sync_ptr_ok >> strip_tac >>
   drule_all ld_fn_ptr_excluded_opcodes >> strip_tac >>
   drule step_inst_ok_imp_not_phi >> strip_tac >>

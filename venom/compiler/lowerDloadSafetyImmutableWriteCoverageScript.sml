@@ -1,6 +1,6 @@
 (* Reachable ISTORE effects; ownership is retained by the ordinary adapter. *)
 Theory lowerDloadSafetyImmutableWriteCoverage
-Ancestors lowerDloadMemoryWritePointEffect[qualified]
+Ancestors lowerDloadMemoryWritePointEffect[qualified] contextActiveInstProps
   lowerDloadSafetyImmutableWriteEffects lowerDloadSafetyWriteAssembly
   lowerDloadOracleCallAssembly
   lowerDloadSafetyAssemblyPremises lowerDloadSafetyTaintWidth
@@ -46,7 +46,7 @@ Theorem ld_sync_istore_effect:
 Proof
   strip_tac >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   drule ld_sync_active >> simp[] >> strip_tac >>
   drule ld_sync_ghosts >> simp[] >> strip_tac >>

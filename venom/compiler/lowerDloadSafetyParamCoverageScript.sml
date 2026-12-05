@@ -1,7 +1,7 @@
 (* PARAM consumes positional ownership retained by coverage witnesses. *)
 Theory lowerDloadSafetyParamCoverage
 Ancestors
-  lowerDloadSafetyParamEffects lowerDloadSafetyOwnedLocations
+  lowerDloadSafetyParamEffects lowerDloadSafetyOwnedLocations contextActiveInstProps
   lowerDloadSafetyOrdinaryCoverage lowerDloadOracleCallAssembly
   lowerDloadSafetyAssemblyPremises lowerDloadSafetyAmbient
   lowerDloadSafetyRelation lowerDloadSafetyKernel ptrDiscipline
@@ -28,7 +28,7 @@ Theorem ld_sync_param_effect:
 Proof
   strip_tac >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by
     metis_tac[ld_global_selected, MEM] >>
   `!a. MEM (SOME a) f.lf_Q ==> a IN FDOM A` by

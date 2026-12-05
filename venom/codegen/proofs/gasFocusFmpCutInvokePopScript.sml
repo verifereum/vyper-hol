@@ -2,7 +2,7 @@
    map at the source caller's saved frontier. *)
 Theory gasFocusFmpCutInvokePop
 Ancestors
-  gasFocusFmpCutSites gasFocusChronologicalCut gasFocusFmpStagePin
+  gasFocusFmpCutSites gasFocusChronologicalCut gasFocusFmpStagePin contextActiveInstProps
   gasFocusFmpRetPoint fmpStageFmpStepsLedgerRestrict
   fmpStageFmpStepsRetSource fmpStageFmpStepsRetCaller
   fmpStageFmpStepsRetInvokeCode gasFocusFmpCutInvokeOutputs
@@ -102,7 +102,7 @@ Proof
   `fn_inst_ids_distinct fn` by
     (fs[o1_ctx_shape_def] >> drule_all allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn >>
      simp[fn_inst_ids_distinct_def, fn_insts_def, fn_insts_blocks_map_id]) >>
-  `MEM inst (fn_insts fn)` by metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `wf_function fn /\ ssa_form fn /\ ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
     gvs[o1_fn_shape_def, wf_function_def, fn_labels_def] >>
   `ALL_DISTINCT inst.inst_outputs` by

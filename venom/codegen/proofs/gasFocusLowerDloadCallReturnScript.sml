@@ -1,7 +1,7 @@
 (* Caller restoration retains the concrete callee's returned shared state. *)
 Theory gasFocusLowerDloadCallReturn
 Ancestors
-  lowerDloadReturnInvokePop lowerDloadSafetyKernel venomExecSemantics
+  lowerDloadReturnInvokePop lowerDloadSafetyKernel venomExecSemantics contextActiveInstProps
   finite_map pred_set list o1LowerDloadJointRestore venomState ptrDiscipline
   lowerDloadSafetyUpdates lowerDloadReturnCallContext lowerDloadOracleCallAssembly
   lowerDloadSafetyAllocation
@@ -150,7 +150,7 @@ Resume ld_focus_invoke_pop_correlated[maps]:
      drule_all ld_call_saved_stack_return >> simp[]) >>
   `set inst.inst_outputs SUBSET set (fn_ir_vars f.lf_fn)` by
     (simp[SUBSET_DEF] >> rpt strip_tac >> irule ld_inst_output_ir >>
-     qexists_tac `inst` >> simp[] >> metis_tac[ld_sync_source, ld_active_inst_member]) >>
+     qexists_tac `inst` >> simp[] >> metis_tac[ld_sync_source, active_inst_mem_fn_insts]) >>
   `ld_vars P B g` by
     (qpat_assum `EVERY (\h. ld_maps B h /\ ld_vars P B h) (f::fs)`
        (strip_assume_tac o SRULE []) >>

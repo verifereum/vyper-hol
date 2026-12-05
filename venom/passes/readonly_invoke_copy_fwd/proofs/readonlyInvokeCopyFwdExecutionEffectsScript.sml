@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionEffects
 Ancestors
-  readonlyInvokeCopyFwdExecutionMemoryScalars
+  readonlyInvokeCopyFwdExecutionMemoryScalars contextActiveInstProps
   allocaFrontierBound
   venomWf
   readonlyInvokeCopyFwdExecutionFields readonlyInvokeCopyFwdExecutionOrdinary

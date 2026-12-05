@@ -22,7 +22,7 @@
  *)
 Theory ctorDeployMemoryFrontier
 Ancestors
-  allocaFrontierRoom allocaFrontierBound allocaBudgetProps contextCodegenRel
+  allocaFrontierRoom allocaFrontierBound allocaBudgetProps contextCodegenRel contextActiveInstProps
   contextCodegenRelProps fcgPostorder fcgCorrectnessProof fcgDefs
   vyperCompiler venomWf venomExecSemantics venomInst venomState
   memSafeRun ptrSafeRun ptrOkCheck ptrDiscipline unitMemInv
