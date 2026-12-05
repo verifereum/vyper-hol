@@ -1,11 +1,4 @@
-(* PLAN 5.11 / D28: single-frame creation boundary, NOT a deployment proof.
- * TOP-LEVEL: constructor_args_encode, constructor_call_free, deploy_typing_ok,
- * deploy_storage_ok, deploy_state_rel, deploy_result_rel, deploy_call_result_rel.
- * Helpers: constructor_call_root, deploy_evaluation_context.
- * DAG: e2eDefs + syntax traversal + source entry readiness -> e2eDeployDefs;
- * e2eDeployDefs -> clean e2eDeployChecks and e2eCorrectness's planned admission.
- * No dependency on e2eCorrectness or an admitted deployment theory.
- *)
+(* Constructor entry, state and result relations shared by deployment proofs. *)
 Theory e2eDeployDefs
 Ancestors
   e2eDefs supportedStmtTraverse vyperTypeEntryReadiness
