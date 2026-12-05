@@ -26,7 +26,7 @@ Ancestors bodyFullShadowBodyInv sourceUnitExecution[qualified,ignore_grammar] lo
   constSubst constSubstStmtsPreserve
   vyperTypeContractFunction bodySimFull[qualified]
   bodyInvSplit bodyCallSupport[qualified,ignore_grammar] bodyInvCodeProps bodyInvExecutionProps bodyInvMetadataProps
-  bodyInvIntCallPinsProps contractInvContextProps
+  bodyInvIntCallPinsProps contractInvContextProps intCallAllocationProps[qualified]
   moduleVariableKeyProps compileUnit bodyFullPostsMods bodyInvariantFrameProps
   bodyQualifiedStmtSupport linkedConstAnnotations constSubstMods
   linkedConstReplay[qualified] constSubstModsCorrect[qualified]
@@ -4073,6 +4073,17 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
+Triviality intcall_callee_materialized_ghost:
+  (!D. D IN {DF H | valid_horizon cx st0 H es.storage_trace} ==>
+       ghost_inv_at D lo ret_dest ce cx es G tn s) ==>
+  !H. valid_horizon cx st0 H es.storage_trace ==>
+      ghost_inv_at (DF H) lo ret_dest ce cx es G tn (s with vs_inst_idx := k)
+Proof
+  rpt strip_tac >> simp[ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
+  first_x_assum irule >> simp[pred_setTheory.GSPECIFICATION, PULL_EXISTS] >>
+  qexists_tac `H` >> simp[]
+QED
+
 Theorem intcall_callee_full_with_prefix:
   ^intcall_callee_full_with_prefix_statement
 Proof
@@ -4654,12 +4665,10 @@ Proof
      conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H es1.storage_trace ==>
         ghost_inv_at (DF H) lo ret_dest entry_info0 cx es1 Gmat tnmat at_mat` by
-    (rpt strip_tac >>
-     simp[NoAsms, Abbr `at_mat`, ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
+    (simp[NoAsms, Abbr `at_mat`] >>
+     match_mp_tac intcall_callee_materialized_ghost >>
      qpat_assum `!D. D IN Ds ==> ghost_inv_at D lo ret_dest entry_info0 cx es1 Gmat tnmat mat_state`
-       irule >>
-     simp[NoAsms, Abbr `Ds`, pred_setTheory.GSPECIFICATION, PULL_EXISTS] >>
-     qexists_tac `H` >> simp[]) >>
+       mp_tac >> simp[NoAsms, Abbr `Ds`]) >>
   qpat_assum `materialize_internal_params ce1 caps reserved = (entry_info0,materialized)`
     (mp_then (Pos hd) mp_tac intcall_callee_materialize_shape) >> strip_tac >>
   `~at_mat.vs_halted /\ at_mat.vs_current_bb = materialized.cs_current_bb /\
@@ -5191,12 +5200,10 @@ Proof
        (ACCEPT_TAC o REWRITE_RULE [lookup_var_def])) >>
   `!H. valid_horizon cx st0 H es1.storage_trace ==>
        ghost_inv_at (DF H) lo ret_dest body_ce cx es1 Gmat tnmat at_mat` by
-    (gen_tac >> disch_tac >>
-     simp[NoAsms, Abbr `at_mat`, ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
+    (simp[NoAsms, Abbr `at_mat`] >>
+     match_mp_tac intcall_callee_materialized_ghost >>
      qpat_assum `!D. D IN Ds ==> ghost_inv_at D lo ret_dest body_ce cx es1 Gmat tnmat mat_state`
-       irule >>
-     simp[NoAsms, Abbr `Ds`, pred_setTheory.GSPECIFICATION, PULL_EXISTS] >>
-     qexists_tac `H` >> simp[]) >>
+       mp_tac >> simp[NoAsms, Abbr `Ds`]) >>
   `local_ptrs_rel callee body_ce es1.scopes at_mat` by
     (irule local_ptrs_rel_cenv_cong >> qexists_tac `entry_info0` >>
      conj_tac >- simp[NoAsms, Abbr `body_ce`] >> first_assum ACCEPT_TAC) >>
@@ -6250,7 +6257,7 @@ Proof
            `ctx` |-> `ctx`, `cx` |-> `cx`, `exps` |-> `exps`,
            `exts` |-> `exts`, `fb` |-> `fb`, `imp_ctors` |-> `imp_ctors`,
            `ints` |-> `ints`, `policy` |-> `rpolicy`, `unit` |-> `unit`]
-           bodySelectedCheckedBodySupportModsTheory.selected_classified_allocs) >>
+           intCallAllocationPropsTheory.selected_classified_allocs) >>
         rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `fn_allocs_ok_unit mods _` mp_tac >>
      simp_tac bool_ss [fn_allocs_ok_unit_def, subst_consts_fn_mods_def, LET_THM] >>

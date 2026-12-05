@@ -46,7 +46,7 @@ Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[
   exprBodyPreProps[qualified] exprBodyPreCallSafetyProps[qualified]
   bodyIntCallOmittedDefaultsMods[qualified] bodyIntCallArgMetadataMods[qualified]
   bodyIntCallSuppliedDefaultsProps[qualified] bodyIntCallSuppliedCodeProps
-  bodyIntCallImportedAllocSelection[qualified] bodyImportedCtorArgAllocMods[qualified]
+  bodyIntCallImportedAllocSelection[qualified]
   bodyIntCallSuppliedEntryProps[qualified]
   compileUnit intCallAllocationProps[qualified]
   bodyFullPredsMods[qualified]
@@ -8583,21 +8583,35 @@ Proof
    type_memory_bytes cenv ret < 2 ** 64` by
     (`fn_allocs_ok_unit mods
         (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss))` by
-       (qpat_assum `vis = Internal \/ _` strip_assume_tac
+       (`?policy unit.
+           if cx.in_deploy then
+             ?rbc. lower_vyper_deploy_unit_mods mods exps policy rbc = SOME unit
+           else lower_vyper_runtime_unit_mods mods exps policy = SOME unit` by
+          (qpat_assum `contract_inv mods exps ctx cenv cx`
+             (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
+           qpat_x_assum `?p u. (if cx.in_deploy then _ else _) /\ _` strip_assume_tac >>
+           rpt (goal_assum (drule_at Any))) >>
+        rename1 `if cx.in_deploy then
+                    ?rbc. lower_vyper_deploy_unit_mods mods exps policy rbc = SOME unit
+                  else lower_vyper_runtime_unit_mods mods exps policy = SOME unit` >>
+        Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+        rename1 `classify_functions_unit mods exps = (exts,ints,fb,ctor,imp_ctors)` >>
+        match_mp_tac (Q.INST [`caller` |-> `cenv`, `ctx` |-> `ctx`,
+            `cx` |-> `cx`, `exps` |-> `exps`, `exts` |-> `exts`,
+            `ints` |-> `ints`, `fb` |-> `fb`, `ctor` |-> `ctor`,
+            `imp_ctors` |-> `imp_ctors`, `policy` |-> `policy`, `unit` |-> `unit`]
+          intCallAllocationPropsTheory.selected_classified_allocs) >>
+        rpt conj_tac >- first_assum ACCEPT_TAC
+        >- first_assum ACCEPT_TAC
+        >- first_assum ACCEPT_TAC >>
+        qpat_assum `vis = Internal \/ _` strip_assume_tac
         >- (qpat_x_assum `vis = Internal` SUBST_ALL_TAC >>
             drule_all bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
-            disch_then (qspec_then `exps` assume_tac) >>
-            drule_all_then ACCEPT_TAC intCallAllocationPropsTheory.contract_inv_internal_allocs) >>
+            disch_then (qspec_then `exps` mp_tac) >> simp[]) >>
         qpat_x_assum `vis = Deploy` SUBST_ALL_TAC >>
-        drule_all_then (qspec_then `exps` assume_tac)
+        drule_all_then (qspec_then `exps` mp_tac)
           bodyIntCallImportedAllocSelectionTheory.checked_imported_ctor_classified >>
-        `?pol rbc unit. lower_vyper_deploy_unit_mods mods exps pol rbc = SOME unit` by
-          (qpat_assum `contract_inv _ _ _ _ _`
-             (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
-           qpat_x_assum `?p u. (if cx.in_deploy then _ else _) /\ _` mp_tac >>
-           simp[] >> strip_tac >> rpt (goal_assum (drule_at Any))) >>
-        Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >> fs[] >>
-        drule_all_then ACCEPT_TAC bodyImportedCtorArgAllocModsTheory.selected_imported_ctor_alloc_mods) >>
+        simp[]) >>
      qpat_assum `fn_allocs_ok_unit mods _`
        (assume_tac o REWRITE_RULE [constSubstModsTheory.subst_consts_fn_mods_def]) >>
      drule_all_then ACCEPT_TAC intcall_args_allocation_bounds_mods) >>

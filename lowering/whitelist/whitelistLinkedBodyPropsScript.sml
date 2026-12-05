@@ -5,7 +5,7 @@ Ancestors
   vyperImportRefs vyperImportRefsProps vyperTypeContractStaticMaps
   whitelistCheckerDecls whitelistLinkedBodyEnv whitelistLinkedBodyCalls
   whitelistLinkedBodyExprs whitelistLinkedBodyData whitelistLinkedBodyTypes
-  linkedTypedBodySupport bodyCheckedLinkedSupportMods[qualified] bodyIntCallCheckedBareGlobals
+  linkedTypedBodySupport bodyIntCallCheckedBareGlobals
 
 Theorem checked_main_lookup:
   check_contract mode layouts addr mods = SOME art ==>
@@ -24,14 +24,6 @@ Proof
   strip_tac >> Cases_on `src = NONE`
   >- (drule_then assume_tac checked_main_lookup >> gvs[]) >>
   fs[linked_body_data_env_def] >> first_assum ACCEPT_TAC
-QED
-
-Theorem checked_main_structs_nonempty:
-  check_contract mode layouts addr mods = SOME art ==>
-  !name. ~MEM (StructDecl name []) (main_module mods)
-Proof
-  strip_tac >> drule_then assume_tac checked_main_lookup >>
-  drule_all_then ACCEPT_TAC bodyCheckedLinkedSupportModsTheory.linked_main_structs_nonempty
 QED
 
 Theorem checked_main_body_type_facts:
@@ -132,8 +124,6 @@ Proof
   `ALL_DISTINCT (MAP FST args)` by fs[params_ok_def] >>
   `src = NONE ==> ALOOKUP mods NONE = SOME (main_module mods)` by
     (drule checked_main_lookup >> simp[]) >>
-  `src = NONE ==> !name. ~MEM (StructDecl name []) (main_module mods)` by
-    (drule checked_main_structs_nonempty >> simp[]) >>
   conj_tac
   >- (qpat_x_assum `IS_SOME (type_stmts env ret ss)`
         (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
@@ -148,12 +138,9 @@ Proof
   `env = entry` by simp[Abbr `env`] >>
   `linked_body_env (main_module mods) src (type_env_all_modules mods) (defaults_env entry)` by
     metis_tac[linked_body_env_defaults] >>
-  drule linked_well_typed_expr_supported >>
-  disch_then (qspec_then `type_env_all_modules mods`
-    (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  `well_typed_exprs (defaults_env entry) dflts` by simp[Abbr `entry`] >>
-  qpat_assum `!env es. well_typed_exprs env es ==> _`
-    (qspecl_then [`defaults_env entry`, `dflts`] mp_tac) >> simp[]
+  irule (INST_TYPE [alpha |-> numSyntax.num] (cj 4 linked_well_typed_expr_supported)) >>
+  qexistsl_tac [`defaults_env entry`, `src`, `type_env_all_modules mods`] >>
+  simp[Abbr `entry`]
 QED
 
 Theorem check_contract_linked_supported_function_body:
