@@ -2023,22 +2023,24 @@ QED
 (* An iteration reads its element before binding the loop variable. *)
 Theorem eval_for_cons_read:
   read_result cx r st = (INL v,st') ==>
-  eval_for cx tyv nm body (r::rs) st =
+  for_index_in_bounds cx cur (LENGTH rs) st = (INL T,st) ==>
+  eval_for cx tyv nm body cur (r::rs) st =
   do
     push_scope_with_var nm tyv v;
     broke <- finally
       (try (do eval_stmts cx body; return F od) handle_loop_exception)
       pop_scope ;
-    if broke then return () else eval_for cx tyv nm body rs
+    if broke then return () else eval_for cx tyv nm body cur rs
   od st
 Proof
-  strip_tac >> imp_res_tac read_result_state >> gvs[] >>
+  rpt strip_tac >> imp_res_tac read_result_state >> gvs[] >>
   simp[Once evaluate_def, bind_def, ignore_bind_def]
 QED
 
 Theorem eval_for_cons_read_error:
   read_result cx r st = (INR e,st') ==>
-  eval_for cx tyv nm body (r::rs) st = (INR e,st')
+  for_index_in_bounds cx cur (LENGTH rs) st = (INL T,st) ==>
+  eval_for cx tyv nm body cur (r::rs) st = (INR e,st')
 Proof
   simp[Once evaluate_def, bind_def]
 QED
