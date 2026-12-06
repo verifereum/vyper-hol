@@ -190,9 +190,15 @@ QED
    relational frame depend on the current horizon. *)
 Theorem for_captured_storage_head_prefix:
   lookup_block cond func.fn_blocks = SOME cb /\
-  cb.bb_instructions =
-    [mk_inst (h - 2) EQ [Var idx;lvo] [dv];
-     mk_inst (h - 1) JNZ [Var dv;Label exit;Label bod] []] /\
+  cb.bb_instructions = (if reread then
+    iter_checked_prefix tr iid name bop idx lvo ++
+      [mk_inst jid JNZ [Var (name 4); Label exit; Label bod] []]
+    else [mk_inst (h - 2) EQ [Var idx;lvo] [dv];
+          mk_inst (h - 1) JNZ [Var dv;Label exit;Label bod] []]) /\
+  (reread ==> (?cap. bd = Dynamic cap) /\
+    ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\
+    for_index_in_bounds cx
+      (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),len)) (LENGTH rs) ei = (INL T,ei)) /\
   lookup_block bod func.fn_blocks = SOME bb /\ saCopy.cs_current_bb = bod /\
   saCopy.cs_current_insts =
     [mk_inst h MUL [Var idx;Lit (n2w (type_slot_size tyv))] [ov]] ++
@@ -204,16 +210,13 @@ Theorem for_captured_storage_head_prefix:
        get_instruction bb j = SOME (fEL saCopy.cs_current_insts j)) /\
   ALL_DISTINCT (if (case bd of Fixed _ => F | Dynamic _ => T)
                 then [dv;ov;tot;ep] else [dv;ov;ep]) /\
-  (!x. MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-              then [dv;ov;tot;ep] else [dv;ov;ep]) ==> ~not_fresh_at sa0 x) /\
-  ~MEM idx (if (case bd of Fixed _ => F | Dynamic _ => T)
-            then [dv;ov;tot;ep] else [dv;ov;ep]) /\
-  ~MEM p (if (case bd of Fixed _ => F | Dynamic _ => T)
-          then [dv;ov;tot;ep] else [dv;ov;ep]) /\
-  (!x. lvo = Var x ==> ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-                               then [dv;ov;tot;ep] else [dv;ov;ep])) /\
-  (!x. bop = Var x ==> ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-                               then [dv;ov;tot;ep] else [dv;ov;ep])) /\
+  outs = (if reread then MAP name [0;1;2;3;4] else [dv]) ++
+    (case bd of Fixed _ => [ov;ep] | Dynamic _ => [ov;tot;ep]) /\
+  (!H. dead_lo_ok H (DF H) lo c0 cx) /\
+  (!x. MEM x outs ==> ~not_fresh_at sa0 x) /\
+  ~MEM idx outs /\ ~MEM p outs /\
+  (!x. lvo = Var x ==> ~MEM x outs) /\
+  (!x. bop = Var x ==> ~MEM x outs) /\
   sbExpr.cs_next_var <= saCopy.cs_next_var /\
   local_ptrs_reserved c0 sa0 /\
   (!x cap. c0.ce_return_buf = SOME (PtrVar (Var x) cap) ==> not_fresh_at sa0 x) /\
@@ -278,8 +281,7 @@ Theorem for_captured_storage_head_prefix:
       tnu.t_mem = tn.t_mem /\
       (!name b sz. local_region c0 ei.scopes u name b sz <=>
                    local_region c0 ei.scopes s name b sz) /\
-      !x. ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-                  then [dv;ov;tot;ep] else [dv;ov;ep]) ==>
+      !x. ~MEM x outs ==>
         lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
         op_taint tnu (Var x) = op_taint tn (Var x)
 Proof
@@ -304,15 +306,74 @@ Proof
      simp[NoAsms, ghost_inv_at_def]) >>
   `len < 2 ** 256` by
     (qpat_assum `len < dimword (:256)` mp_tac >> simp[NoAsms, wordsTheory.dimword_def]) >>
-  drule_all (BETA_RULE (REWRITE_RULE[LET_THM] for_storage_array_head_prefix_at_prov)) >>
-  disch_then (qspec_then `PG`
-    (qx_choose_then `u` (qx_choose_then `Gu` (qx_choose_then `tnu` strip_assume_tac)))) >>
+  `?u Gu tnu.
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+    u = jump_to bod s with <|vs_vars := u.vs_vars; vs_inst_idx := LENGTH saCopy.cs_current_insts|> /\
+    u.vs_current_bb = saCopy.cs_current_bb /\
+    u.vs_inst_idx = LENGTH saCopy.cs_current_insts /\ ~u.vs_halted /\
+    eval_operand (Var ep) u = SOME
+      ((if (case bd of Fixed _ => F | Dynamic _ => T) then slot + 1w else slot) +
+       n2w (k * type_slot_size tyv)) /\ op_taint tnu (Var ep) = {} /\
+    tnu.t_mem = tn.t_mem /\ tnu.t_stor = tn.t_stor /\
+    tnu.t_trans = tn.t_trans /\ tnu.t_imm = tn.t_imm /\
+    (!x. ~MEM x outs ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP Gu x = FLOOKUP G x /\ op_taint tnu (Var x) = op_taint tn (Var x))` by
+    (Cases_on `reread` >- suspend "checked" >> suspend "entry_bound") >>
   qexistsl [`k`,`u`,`Gu`,`tnu`] >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qpat_assum `a = PlaceR _` mp_tac >> Cases_on `bd` >> simp[NoAsms]) >>
   ntac 6 (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- suspend "saved_operand" >>
   suspend "framed"
+QED
+
+Resume for_captured_storage_head_prefix[checked]:
+  qpat_assum `T ==> _` (fn th => strip_assume_tac (MP th TRUTH)) >>
+  rename1 `bd = Dynamic cap` >>
+  qpat_x_assum `bd = Dynamic cap` SUBST_ALL_TAC >>
+  qpat_x_assum `cb.bb_instructions = _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
+  qpat_x_assum `outs = _` (SUBST_ALL_TAC o PURE_REWRITE_RULE[COND_CLAUSES] o
+    BETA_RULE o PURE_REWRITE_RULE[vyperASTTheory.bound_case_def]) >>
+  `ALL_DISTINCT [ov;tot;ep] /\ ~MEM idx [ov;tot;ep] /\
+   (!x. bop = Var x ==> ~MEM x [ov;tot;ep])` by
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`ALL_DISTINCT (if _ then _ else _)`, `~MEM idx (_ ++ _)`,
+        `!x. bop = Var x ==> ~MEM x (_ ++ _)`] >> simp[NoAsms]) >>
+  qpat_x_assum `saCopy.cs_current_insts = _` (assume_tac o SIMP_RULE (srw_ss()) []) >>
+  `!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])` by
+    (qpat_assum `!x. lvo = Var x ==> ~MEM x (_ ++ _)` mp_tac >>
+     qpat_assum `!x. bop = Var x ==> ~MEM x (_ ++ _)` mp_tac >>
+     simp[NoAsms, MEM_APPEND, DISJ_IMP_THM]) >>
+  `dead_lo_ok H0 (DF H0) lo c0 cx` by simp[] >>
+  mp_tac (Q.INST [`H` |-> `H0`, `sa` |-> `saCopy`] for_captured_storage_checked_address) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`u`,`Gu`,`tnu`] strip_assume_tac) >>
+  `u.vs_current_bb = saCopy.cs_current_bb /\
+   u.vs_inst_idx = LENGTH saCopy.cs_current_insts /\ ~u.vs_halted` by
+    (qpat_assum `u = jump_to bod s with <|vs_vars := _; vs_inst_idx := _|>`
+       (once_rewrite_tac o single) >>
+     qpat_assum `saCopy.cs_current_bb = bod` (once_rewrite_tac o single) >>
+     qpat_assum `~s.vs_halted` mp_tac >> simp[NoAsms,jump_to_def]) >>
+  qexistsl [`u`,`Gu`,`tnu`] >>
+  PURE_REWRITE_TAC[vyperASTTheory.bound_case_def] >> BETA_TAC >>
+  PURE_REWRITE_TAC[COND_CLAUSES] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume for_captured_storage_head_prefix[entry_bound]:
+  qpat_x_assum `cb.bb_instructions = _` (assume_tac o PURE_REWRITE_RULE[COND_CLAUSES]) >>
+  `outs = if (case bd of Fixed _ => F | Dynamic _ => T)
+          then [dv;ov;tot;ep] else [dv;ov;ep]` by
+    (qpat_assum `outs = _` (once_rewrite_tac o single) >> Cases_on `bd` >> simp[NoAsms]) >>
+  qpat_x_assum `outs = _` SUBST_ALL_TAC >>
+  drule_all for_storage_array_head_prefix_at_prov >>
+  disch_then (qspec_then `PG` (qx_choosel_then [`u`,`Gu`,`tnu`] strip_assume_tac)) >>
+  `tnu.t_mem = tn.t_mem /\ tnu.t_stor = tn.t_stor /\
+   tnu.t_trans = tn.t_trans /\ tnu.t_imm = tn.t_imm` by
+    (qpat_assum `tnu = _` (once_rewrite_tac o single) >> simp[NoAsms]) >>
+  `u = jump_to bod s with <|vs_vars := u.vs_vars; vs_inst_idx := LENGTH saCopy.cs_current_insts|>` by
+    (qpat_assum `u = _` (once_rewrite_tac o single) >>
+     Cases_on `bd` >> simp[NoAsms,update_var_def,jump_to_def]) >>
+  qexistsl [`u`,`Gu`,`tnu`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume for_captured_storage_head_prefix[saved_operand]:
@@ -326,8 +387,7 @@ Resume for_captured_storage_head_prefix[saved_operand]:
       `not_fresh_at saCopy x` by
         (irule freshWritesTheory.not_fresh_at_mono >> qexists `sbExpr` >>
          conj_tac >> first_assum ACCEPT_TAC) >>
-      `~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-                then [dv;ov;tot;ep] else [dv;ov;ep])` by
+      `~MEM x outs` by
         (qpat_assum `!y. Var x = Var y ==> ~MEM y _`
            (qspec_then `x` mp_tac) >> simp[NoAsms]) >>
       qpat_assum `!y. ~MEM y _ ==> (lookup_var y u = _) /\ _`
@@ -361,14 +421,8 @@ Resume for_captured_storage_head_prefix[framed]:
   qpat_assum `for_captured_storage_live _ _ _ _ _ _ (H,k,_,_,_,_,_)`
     (strip_assume_tac o REWRITE_RULE[for_captured_storage_live_def]) >>
   MATCH_MP_TAC (CONV_RULE (REDEPTH_CONV (FIRST_CONV [REWR_CONV LET_THM,BETA_CONV]))
-    for_storage_array_head_prefix_transport_outside) >>
+    for_storage_array_prefix_frame) >>
   qexistsl [`bod`,`bb`] >>
-  `!x. ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-               then [dv;ov;tot;ep] else [dv;ov;ep]) ==> FLOOKUP Gu x = FLOOKUP G x` by
-    (gen_tac >> disch_tac >>
-     qpat_assum `!y. ~MEM y _ ==> (lookup_var y u = _) /\ _`
-       (qspec_then `x` mp_tac) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms]) >>
   `!j. j < LENGTH saCopy.cs_current_insts ==>
        ?inst. get_instruction bb j = SOME inst /\ inst.inst_opcode <> ALLOCA` by
     (qx_gen_tac `j` >> disch_tac >> qexists `EL j saCopy.cs_current_insts` >>
