@@ -52,6 +52,15 @@ Definition gas_shadow_custom_error_def:
     CustomError name (MAP gas_shadow_expr args) (MAP (I ## gas_shadow_expr) kwargs)
 End
 
+Theorem gas_shadow_custom_error_exprs:
+  custom_error_exprs (gas_shadow_custom_error err) =
+    MAP gas_shadow_expr (custom_error_exprs err)
+Proof
+  Cases_on `err` >>
+  simp[gas_shadow_custom_error_def, custom_error_exprs_def, MAP_MAP_o,
+       combinTheory.o_DEF, pairTheory.PAIR_MAP_THM]
+QED
+
 Definition gas_shadow_assert_reason_def:
   gas_shadow_assert_reason AssertBare = AssertBare /\
   gas_shadow_assert_reason AssertUnreachable = AssertUnreachable /\
