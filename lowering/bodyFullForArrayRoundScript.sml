@@ -11,7 +11,7 @@ Ancestors
   bodyFullForArrayOuterFrame[qualified,ignore_grammar]
   typedMemoryCopy[qualified,ignore_grammar]
   memoryValueAbiStatic[qualified,ignore_grammar]
-  stmtLowering compileEnv context exprLoweringProps emitHelper emitHelperProps
+  stmtLowering compileEnv context exprLoweringProps emitHelper emitHelperProps forIterCondition
   loweringStateRelDefs loweringPosts stmtSimDefs exprSimHyps
   bodySimFull bodyFullPreds bodyPtrDefs exprSimMemDefs ptrDiscipline
   fragExec fragExecMem fragGasMode gasShadowState venomInst venomState venomExecSemantics
@@ -77,11 +77,13 @@ Definition for_nonslot_layout_def:
                [mk_inst (saA.cs_next_id + 2) GT [len_op;Lit (n2w cnt)] [invalid];
                 mk_inst (saA.cs_next_id + 3) ISZERO [Var invalid] [valid];
                 mk_inst (saA.cs_next_id + 4) ASSERT [Var valid] []]) ++
-          [mk_inst (sa.cs_next_id - 3) JMP [Label cond] []]|> /\
+          [mk_inst (sa.cs_next_id - (if array_iter_rereads_length c bd loc loop_body then 7 else 3))
+             JMP [Label cond] []]|> /\
     lookup_block cond func.fn_blocks = SOME
       <|bb_label := cond;
-        bb_instructions := [mk_inst (sa.cs_next_id - 2) EQ [Var idx;len_op] [done_var];
-          mk_inst (sa.cs_next_id - 1) JNZ [Var done_var;Label exit;Label bod] []]|> /\
+        bb_instructions := iter_condition_insts (loc = LocTransient)
+          (array_iter_rereads_length c bd loc loop_body)
+          sa.cs_next_id sa.cs_next_var (vv_operand vv) idx len_op done_var exit bod|> /\
     sa.cs_current_bb = bod /\ sa.cs_current_insts = [] /\
     stride = elem_size_in_location c loc sty /\
     emit_op MUL [Var idx;Lit (n2w stride)] sa = (off_op,sm) /\
@@ -121,7 +123,13 @@ Definition for_nonslot_layout_def:
        | Dynamic _ => EVERY (\p. ~not_fresh_at saL p) [invalid;valid] /\
                       ALL_DISTINCT [xd;idx;invalid;valid;done_var;next_var]) /\
     ALL_DISTINCT [xd;idx;done_var;next_var] /\
-    ALL_DISTINCT [entry;cond;bod;incr;exit]
+    ALL_DISTINCT [entry;cond;bod;incr;exit] /\
+    (array_iter_rereads_length c bd loc loop_body ==>
+      done_var = STRING #"%" (toString (sa.cs_next_var - 5 + 4)) /\
+      ALL_DISTINCT (idx :: MAP (λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))) [0;1;2;3;4]) /\
+      ~MEM xd (MAP (λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))) [0;1;2;3;4]) /\
+      EVERY (λx. not_fresh_at sa x /\ ~not_fresh_at saL x)
+        (MAP (λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))) [0;1;2;3;4]))
 End
 
 (* es has the outer scopes. The machine environment and state view (cc,ee)
@@ -605,8 +613,8 @@ Theorem nonslot_for_compiler_cuts[local]:
                                emit_void ASSERT [valid] od);
         emit_inst JMP [Label cond] [];
         new_block cond;
-        done_op <- emit_op EQ [Var idx;len_op];
-        emit_inst JNZ [done_op;Label exit;Label bod] [];
+        iter_condition c loc (array_iter_rereads_length c bd loc loop_body)
+          (vv_operand vv) idx len_op exit bod;
         new_block bod;
         comp_return (entry,cond,bod,incr,exit,idx)
      od) saA = ((entry,cond,bod,incr,exit,idx),sa) /\
@@ -631,15 +639,26 @@ Proof
   strip_tac >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_stmt_def] >>
-  Cases_on `bd` >> simp[comp_bind_def,comp_ignore_bind_def,comp_return_def] >>
+  Cases_on `bd` >>
+  simp[comp_bind_def,comp_ignore_bind_def,comp_return_def,iter_condition_def,
+       array_iter_rereads_length_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   drule_all stmtSimPropsTheory.declare_local_ptr >> strip_tac >>
   gvs[] >>
   Cases_on `0 < word_scale (case vv_location arr_vv of NONE => LocMemory | SOME l => l)` >>
-  gvs[comp_return_def]
+  gvs[comp_return_def, array_iter_rereads_length_def, iter_condition_def]
 QED
 
 (* Only the control emissions are computed here; the length stays symbolic. *)
+val iter_geometry_emit_tac =
+  CONV_TAC (LAND_CONV (LAND_CONV
+    (RAND_CONV (SIMP_CONV (srw_ss())
+      [emitHelperTheory.emit_inst_def, emitHelperTheory.emit_op_def,
+       emitHelperTheory.emit_void_def, fresh_id_def, emit_def,
+       new_block_def, fresh_var_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       LET_THM, APPEND_ASSOC, GSYM ADD_ASSOC]) THENC
+     (PairedLambda.let_CONV ORELSEC pairLib.PAIRED_BETA_CONV))));
+
 Theorem nonslot_for_control_geometry[local]:
   (do entry <- fresh_label "iter_entry";
       cond <- fresh_label "iter_cond";
@@ -656,8 +675,8 @@ Theorem nonslot_for_control_geometry[local]:
                              emit_void ASSERT [valid] od);
       emit_inst JMP [Label cond] [];
       new_block cond;
-      done_op <- emit_op EQ [Var idx;len_op];
-      emit_inst JNZ [done_op;Label exit;Label bod] [];
+      iter_condition c loc (array_iter_rereads_length c bd loc loop_body)
+        (vv_operand vv) idx len_op exit bod;
       new_block bod;
       comp_return (entry,cond,bod,incr,exit,idx)
    od) saA = ((entry,cond,bod,incr,exit,idx),sa) ==>
@@ -666,13 +685,16 @@ Theorem nonslot_for_control_geometry[local]:
     invalid = STRING #"%" (toString (saA.cs_next_var + 1)) /\
     valid = STRING #"%" (toString (saA.cs_next_var + 2)) /\
     done_var = STRING #"%" (toString (sa.cs_next_var - 1)) /\
-    sa.cs_next_var = saA.cs_next_var + (case bd of Fixed _ => 2 | Dynamic _ => 4) /\
-    sa.cs_next_id = saA.cs_next_id + (case bd of Fixed _ => 5 | Dynamic _ => 8) /\
+    sa.cs_next_var = saA.cs_next_var + (case bd of Fixed _ => 2 | Dynamic _ => 4) +
+      (if array_iter_rereads_length c bd loc loop_body then 4 else 0) /\
+    sa.cs_next_id = saA.cs_next_id + (case bd of Fixed _ => 5 | Dynamic _ => 8) +
+      (if array_iter_rereads_length c bd loc loop_body then 4 else 0) /\
     sa.cs_current_bb = bod /\ sa.cs_current_insts = [] /\
     sa.cs_blocks =
       [<|bb_label := cond;
-         bb_instructions := [mk_inst (sa.cs_next_id - 2) EQ [Var idx;len_op] [done_var];
-             mk_inst (sa.cs_next_id - 1) JNZ [Var done_var;Label exit;Label bod] []]|>;
+         bb_instructions := iter_condition_insts (loc = LocTransient)
+           (array_iter_rereads_length c bd loc loop_body)
+           sa.cs_next_id sa.cs_next_var (vv_operand vv) idx len_op done_var exit bod|>;
        <|bb_label := entry;
          bb_instructions := [mk_inst (saA.cs_next_id + 1) ASSIGN [Lit 0w] [idx]] ++
            (case bd of Fixed _ => []
@@ -680,17 +702,43 @@ Theorem nonslot_for_control_geometry[local]:
                 [mk_inst (saA.cs_next_id + 2) GT [len_op;Lit (n2w cnt)] [invalid];
                  mk_inst (saA.cs_next_id + 3) ISZERO [Var invalid] [valid];
                  mk_inst (saA.cs_next_id + 4) ASSERT [Var valid] []]) ++
-           [mk_inst (sa.cs_next_id - 3) JMP [Label cond] []]|>;
+           [mk_inst (sa.cs_next_id - (if array_iter_rereads_length c bd loc loop_body then 7 else 3))
+              JMP [Label cond] []]|>;
        <|bb_label := saA.cs_current_bb;
          bb_instructions := saA.cs_current_insts ++
            [mk_inst saA.cs_next_id JMP [Label entry] []]|>] ++ saA.cs_blocks /\
     ALL_DISTINCT [entry;cond;bod;incr;exit]
 Proof
-  Cases_on `bd` >>
-  simp[fresh_label_def, emit_inst_def, emit_op_def, emit_void_def, fresh_id_def,
-       emit_def, new_block_def, fresh_var_def, comp_get_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def, LET_THM] >> strip_tac >> gvs[] >>
-  simp[GSYM ADD_ASSOC] >> rpt conj_tac >> strip_tac >>
+  Cases_on `bd` >> simp[array_iter_rereads_length_def] >>
+  TRY (Cases_on `is_slot_addressed loc /\ stmts_contain_writeable_call c.ce_modules loop_body` >>
+       gvs[] >>
+       TRY (qpat_assum `is_slot_addressed loc` assume_tac >>
+            Cases_on `loc` >> gvs[is_slot_addressed_def])) >>
+  CONV_TAC (LAND_CONV (LAND_CONV (SIMP_CONV (srw_ss())
+    [iter_condition_def, compile_ptr_load_def, comp_bind_def, comp_ignore_bind_def,
+     comp_return_def, fresh_label_def, LET_THM]))) >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  TRY iter_geometry_emit_tac >>
+  PURE_REWRITE_TAC [pairTheory.PAIR_EQ] >> strip_tac >>
+  EVERY (map (fn eq => qpat_x_assum eq (SUBST_ALL_TAC o SYM))
+    [`_ = entry`,`_ = cond`,`_ = bod`,`_ = incr`,`_ = exit`,`_ = idx`,`_ = sa`]) >>
+  simp[iter_condition_insts_def, iter_checked_prefix_def, array_iter_rereads_length_def,
+       is_slot_addressed_def, GSYM ADD_ASSOC] >> rpt conj_tac >> strip_tac >>
   drule fresh_label_output_inj >> simp[]
 QED
 
@@ -718,6 +766,33 @@ Proof
   IF_CASES_TAC >> simp[gas_shadow_compiles_return,gas_shadow_compiles_emit_op]
 QED
 
+Theorem nonslot_iter_condition_shadow[local]:
+  gas_shadow_compiles
+    (iter_condition c loc reread arr idx len_op exit bod)
+    (iter_condition c loc reread arr idx len_op exit bod)
+Proof
+  Cases_on `reread` >> simp[iter_condition_def, comp_bind_assoc] >>
+  rpt (FIRST [match_mp_tac gas_shadow_compiles_bind, gen_tac, conj_tac, CHANGED_TAC BETA_TAC]) >>
+  simp[gas_shadow_compiles_emit_op, gas_shadow_compiles_emit_inst, gas_shadow_compiles_return,
+       gasShadowCompileContextTheory.gas_shadow_compiles_ptr_load]
+QED
+
+Theorem nonslot_shadow_iter_guard[local,simp]:
+  array_iter_rereads_length (gas_shadow_env T c) bd loc (MAP gas_shadow_stmt loop_body) =
+  array_iter_rereads_length c bd loc loop_body
+Proof
+  Cases_on `bd` >>
+  simp[array_iter_rereads_length_def, gasShadowCompileBaseTheory.gas_shadow_env_def,
+       gasShadowCompilePureTheory.gas_shadow_stmts_contain_writeable_call]
+QED
+
+Theorem nonslot_shadow_iter_condition[local,simp]:
+  iter_condition (gas_shadow_env T c) loc reread arr idx len_op exit bod =
+  iter_condition c loc reread arr idx len_op exit bod
+Proof
+  simp[iter_condition_def, gasShadowCompileBaseTheory.gas_shadow_env_def]
+QED
+
 Theorem nonslot_control_shadow[local]:
   (\f. gas_shadow_compiles f f)
     (do entry <- fresh_label "iter_entry";
@@ -735,21 +810,18 @@ Theorem nonslot_control_shadow[local]:
                                emit_void ASSERT [valid] od);
         emit_inst JMP [Label cond] [];
         new_block cond;
-        done_op <- emit_op EQ [Var idx;len_op];
-        emit_inst JNZ [done_op;Label exit;Label bod] [];
+        iter_condition c loc (array_iter_rereads_length c bd loc loop_body)
+          (vv_operand vv) idx len_op exit bod;
         new_block bod;
         comp_return (entry,cond,bod,incr,exit,idx)
      od)
 Proof
-  Cases_on `bd` >> simp[comp_ignore_bind_def] >>
-  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
-       >- (rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
-                >- simp[gas_shadow_compiles_emit_op] >> gen_tac) >>
-           simp[gas_shadow_compiles_fresh_label,gas_shadow_compiles_emit_inst,
-                gas_shadow_compiles_fresh_var,gas_shadow_compiles_new_block,
-                gas_shadow_compiles_emit_op,gas_shadow_compiles_emit_void,
-                gas_shadow_compiles_return]) >> gen_tac) >>
-  simp[gas_shadow_compiles_return]
+  Cases_on `bd` >> simp[comp_ignore_bind_def, comp_bind_assoc] >>
+  rpt (FIRST [match_mp_tac gas_shadow_compiles_bind, gen_tac, conj_tac, CHANGED_TAC BETA_TAC]) >>
+  simp[gas_shadow_compiles_fresh_label, gas_shadow_compiles_emit_inst,
+       gas_shadow_compiles_fresh_var, gas_shadow_compiles_new_block,
+       gas_shadow_compiles_emit_op, gas_shadow_compiles_emit_void,
+       gas_shadow_compiles_return, nonslot_iter_condition_shadow]
 QED
 
 (* Both compilers traverse these cuts with the same operands and labels. *)
@@ -900,11 +972,15 @@ Resume for_nonslot_array_layout_full_with_increment[prefix_mono]:
     nonslot_mono_cut `emit_local_alloca _ _ saD' = (_,saA')`
       [stmtLoweringMonoTheory.ci_mono_stmt_helpers] >>
   `ci_mono saA sa` by
-    (simp[ci_mono_def] >> irule stmtSimForArrayPartsTheory.array_prefix_extends >>
-     simp[]) >>
+    (simp[ci_mono_def] >> rpt conj_tac
+     >>~ [`cs_extends _ _`] >- (irule stmtSimForArrayPartsTheory.array_prefix_extends >> simp[]) >>
+     Cases_on `bd` >> simp[array_iter_rereads_length_def] >>
+     IF_CASES_TAC >> simp[]) >>
   `ci_mono saA' sa'` by
-    (simp[ci_mono_def] >> irule stmtSimForArrayPartsTheory.array_prefix_extends >>
-     simp[]) >>
+    (simp[ci_mono_def] >> rpt conj_tac
+     >>~ [`cs_extends _ _`] >- (irule stmtSimForArrayPartsTheory.array_prefix_extends >> simp[]) >>
+     Cases_on `bd` >> simp[array_iter_rereads_length_def] >>
+     IF_CASES_TAC >> simp[]) >>
   suspend "body_mono"
 QED
 
@@ -1085,8 +1161,8 @@ Resume for_nonslot_array_layout_full_with_increment[geometry]:
   qpat_assum `sj.cs_next_var = sbBody.cs_next_var` mp_tac >>
   qpat_assum `saA.cs_next_var = _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >>
-  Cases_on `bd` >> simp[not_fresh_at_def, ASCIInumbersTheory.toString_11] >>
-  decide_tac
+  Cases_on `bd` >> Cases_on `array_iter_rereads_length c bd loc loop_body` >>
+  simp[not_fresh_at_def, ASCIInumbersTheory.toString_11] >> decide_tac
 QED
 
 Finalise for_nonslot_array_layout_full_with_increment
@@ -1170,7 +1246,7 @@ Theorem for_nonslot_array_nil_separated[local]:
         for_nonslot_live exps (DF H,lo,d,ctx,func,cx,c,id,env,body)
           (es0,sa0,s0,G0,tn0) captured (len_op,idx,bw) item
           (H,k,[],es,c,es,G,tn,s)) /\
-    gas_admissible (eval_for cx tyv id body []) ok es ==>
+    gas_admissible (eval_for cx tyv id body NONE []) ok es ==>
     ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
       stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\ ~block_is_terminated sb /\
@@ -1558,6 +1634,7 @@ Proof
 QED
 
 Resume for_nonslot_array_entry_full[entry_control]:
+  rename1 `stmt_exprs_ok c (For id fty (Array e) n loop_body)` >>
   `saA.cs_current_bb = saL.cs_current_bb` by
     (drule loweringHaltTheory.compile_alloc_buffer_insts >> simp[]) >>
   qabbrev_tac `dyn = ?cap. bd = Dynamic cap` >>
@@ -1612,8 +1689,9 @@ Resume for_nonslot_array_entry_full[entry_control]:
                         [mk_inst saA.cs_next_id JMP [Label entry] []]|>`, `saA.cs_next_id`] >>
         simp[get_instruction_def,EL_LENGTH_APPEND_0]) >>
      reverse conj_tac >- asm_rewrite_tac[] >>
-     qrefinel [`bound_length bd`, `_`, `saA.cs_next_id + 1`, `sa.cs_next_id - 3`,
-               `len_op`, `LENGTH vs`] >>
+     qrefinel [`bound_length bd`, `_`, `saA.cs_next_id + 1`,
+       `sa.cs_next_id - (if array_iter_rereads_length c bd loc loop_body then 7 else 3)`,
+       `len_op`, `LENGTH vs`] >>
      qpat_assum `lookup_block entry func.fn_blocks = SOME _` (irule_at Any) >>
      simp[Abbr `writes`] >>
      Cases_on `bd` >> simp[Abbr `dyn`,bound_length_def,ADD_ASSOC]) >>
@@ -1844,7 +1922,9 @@ Resume for_nonslot_array_entry_full[item_separation]:
     (`?bb inst. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
        get_instruction bb s.vs_inst_idx = SOME inst /\ inst.inst_opcode <> PHI` by
        (qpat_assum `lookup_block cond func.fn_blocks = SOME _`
-          (fn th => simp[th,get_instruction_def,mk_inst_def])) >>
+          (fn th => Cases_on `array_iter_rereads_length c bd loc loop_body` >>
+             simp[th,get_instruction_def,mk_inst_def,iter_condition_insts_def,
+                  iter_checked_prefix_def])) >>
      `!i. active_inst func i s ==> frag_reachable ctx func u func i s` by
        (qpat_assum `gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK s,G,tn)`
           (strip_assume_tac o MATCH_MP fragGasOriginPtrTheory.gas_origin_ptr_path_projections) >>
@@ -1994,6 +2074,11 @@ Proof
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_live_def]) >>
   qpat_x_assum `for_nonslot_layout _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
+  `~array_iter_rereads_length c bd loc loop_body` by
+    (irule array_iter_rereads_length_nonslot >> fs[is_slot_addressed_def]) >>
+  qpat_assum `~array_iter_rereads_length c bd loc loop_body` (fn guard =>
+    qpat_x_assum `lookup_block cond func.fn_blocks = SOME _`
+      (assume_tac o SIMP_RULE (srw_ss()) [guard, iter_condition_insts_def])) >>
   `c.ce_modules = mods` by
     (drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
   `LENGTH vs < dimword (:256)` by
@@ -4293,7 +4378,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body (a::rs)) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
       gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
@@ -4312,7 +4397,7 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
     (!es z J tz.
       ~z.vs_halted /\ storage_trace_domain cx st0 es.storage_trace /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body []) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\
@@ -4465,6 +4550,11 @@ Resume for_nonslot_array_round_contracts_at_with_prefix[nil]:
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
   `sa0.cs_next_var <= sb.cs_next_var /\ ~not_fresh_at sa0 done_var` by
     (fs[ci_mono_def] >> metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
+  `~array_iter_rereads_length c bd loc loop_body` by
+    (irule array_iter_rereads_length_nonslot >> fs[is_slot_addressed_def]) >>
+  qpat_assum `~array_iter_rereads_length c bd loc loop_body` (fn guard =>
+    qpat_x_assum `lookup_block cond func.fn_blocks = SOME _`
+      (assume_tac o SIMP_RULE (srw_ss()) [guard, iter_condition_insts_def])) >>
   drule_all for_nonslot_array_nil_separated >>
   disch_then (qspecl_then [`lctx`,`gas_explicit_sites ctx shadow_ctx`,`PG`] strip_assume_tac) >>
   rename1 `gas_origin_ptr_path _ _ _ (OK t,G1,tn1) /\ _` >>
@@ -4550,6 +4640,8 @@ Resume for_nonslot_array_round_contracts_at_with_prefix[cons_admissible]:
     (`!res. stmt_res_ok lctx res ==> stmt_res_ok lctx res` by simp[] >>
      `es with <|scopes := sc :: es.scopes; gas_obs := []|> = eb with gas_obs := []` by
        (qpat_assum `eb = _` SUBST1_TAC >> simp[evaluation_state_component_equality]) >>
+     `!gs. for_index_in_bounds cx NONE (LENGTH rs) (es with gas_obs := gs) =
+          (INL T,es with gas_obs := gs)` by simp[for_index_in_bounds_def,return_def] >>
      qunabbrev_tac `sc` >>
      drule_all forConsBodyGasTheory.captured_storage_body_admissible >>
      disch_then (qspecl_then [`incr`,`exit`] mp_tac) >>
@@ -4708,7 +4800,9 @@ Resume for_nonslot_array_round_contracts_at_with_prefix[cons_increment]:
   `?bb inst. lookup_block cond func.fn_blocks = SOME bb /\
       get_instruction bb 0 = SOME inst /\ inst.inst_opcode <> PHI` by
     (qpat_assum `lookup_block cond func.fn_blocks = _`
-      (fn th => simp[NoAsms,th,get_instruction_def,mk_inst_def])) >>
+      (fn th => Cases_on `array_iter_rereads_length c bd loc loop_body` >>
+         simp[th,get_instruction_def,mk_inst_def,iter_condition_insts_def,
+              iter_checked_prefix_def])) >>
   conj_asm1_tac >-
     (qpat_assum `for_nonslot_live _ _ _ _ _ _ (H,k,a::rs,ef,_,_,_,_,iz)`
       (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_live_def]) >>
@@ -4928,7 +5022,7 @@ Theorem for_nonslot_array_round_contracts_at:
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body (a::rs)) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
       gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
@@ -4946,7 +5040,7 @@ Theorem for_nonslot_array_round_contracts_at:
     (!es z J tz.
       ~z.vs_halted /\ storage_trace_domain cx st0 es.storage_trace /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body []) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\
@@ -5144,7 +5238,7 @@ Theorem for_nonslot_array_round_contracts:
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body (a::rs)) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
       gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         c.ce_modules cx st0
         (do v <- read_result cx a;
@@ -5162,7 +5256,7 @@ Theorem for_nonslot_array_round_contracts:
     (!es z J tz.
       ~z.vs_halted /\ storage_trace_domain cx st0 es.storage_trace /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body []) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\
