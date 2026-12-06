@@ -1609,21 +1609,23 @@ Proof
       \\ Cases_on `b` \\ gvs[]
       \\ first_x_assum irule \\ goal_assum drule ) )
   \\ conj_tac >- ( (* For id typ it n body *)
-    rw[eval_stmt_cps_def, evaluate_def, ignore_bind_def, bind_def,
-       lift_option_type_def, return_def, raise_def]
-    \\ CASE_TAC \\ gvs[cont_def] \\ reverse CASE_TAC
-    \\ gvs[return_def, raise_def]
-    \\ CASE_TAC \\ reverse CASE_TAC
-    >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
-    >> rw[Once OWHILE_THM, stepk_def, apply_results_def, ignore_bind_def, bind_def]
-    \\ CASE_TAC \\ reverse CASE_TAC
-    >- (
-      rw[Once OWHILE_THM, stepk_def, apply_exc_def, SimpRHS]
-      \\ gvs[apply_exc_def]
-      \\ rw[Once OWHILE_THM, stepk_def, apply_exc_def] )
-    \\ gvs[return_def]
-    \\ first_x_assum $ drule_then drule
-    \\ rw[] )
+    rpt gen_tac >> strip_tac >> rpt gen_tac
+    >> Cases_on `for_rereads_length cx body`
+    >> (simp[eval_stmt_cps_def, evaluate_def, ignore_bind_def, bind_def,
+             lift_option_type_def, return_def, raise_def]
+        \\ CASE_TAC \\ gvs[cont_def] \\ reverse CASE_TAC
+        \\ gvs[return_def, raise_def]
+        \\ reverse CASE_TAC
+        >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
+        >> rename1 `INL av`
+        >> PairCases_on `av` >> gvs[UNCURRY]
+        >> simp[Once OWHILE_THM, stepk_def, apply_results_def, ignore_bind_def, bind_def]
+        \\ CASE_TAC \\ reverse CASE_TAC
+        >- (rw[Once OWHILE_THM, stepk_def, apply_exc_def, SimpRHS]
+            \\ gvs[apply_exc_def]
+            \\ rw[Once OWHILE_THM, stepk_def, apply_exc_def])
+        \\ gvs[return_def]
+        \\ first_x_assum drule_all \\ rw[]))
   \\ conj_tac >- ( (* Expr e *)
     rw[eval_stmt_cps_def, evaluate_def, bind_def]
     \\ CASE_TAC \\ gvs[cont_def] \\ reverse CASE_TAC
@@ -1650,7 +1652,8 @@ Proof
     rw[eval_iterator_cps_def, evaluate_def, bind_def]
     \\ CASE_TAC \\ gvs[cont_def] \\ reverse CASE_TAC
     >- rw[Once OWHILE_THM, stepk_def, apply_exc_def]
-    \\ rw[Once OWHILE_THM, stepk_def, apply_tv_def, liftk1] )
+    \\ rw[Once OWHILE_THM, stepk_def, apply_tv_def, liftk1, bind_def]
+    \\ CASE_TAC \\ CASE_TAC \\ gvs[UNCURRY, return_def] )
   \\ conj_tac >- ( (* eval_iterator (Range e1 e2) *)
     rw[eval_iterator_cps_def, evaluate_def, bind_def]
     \\ CASE_TAC \\ gvs[cont_def] \\ reverse CASE_TAC
@@ -1673,21 +1676,23 @@ Proof
       rw[Once OWHILE_THM, stepk_def, apply_exc_def, SimpRHS]
       \\ gvs[apply_exc_def]
       \\ rw[Once OWHILE_THM, stepk_def, apply_exc_def] )
-    \\ CASE_TAC \\ reverse CASE_TAC
-    >- (
-      rw[Once OWHILE_THM, stepk_def, apply_exc_def, SimpRHS]
-      \\ gvs[apply_exc_def]
-      \\ rw[Once OWHILE_THM, stepk_def, apply_exc_def] ))
+    \\ gvs[return_def, UNCURRY])
   \\ conj_tac >- rw[eval_for_cps_def, evaluate_def, return_def] (* eval_for [] *)
   \\ conj_tac >- ( (* eval_for (r::rs) *)
     rw[eval_for_cps_def, evaluate_def, ignore_bind_def, bind_def]
-    \\ Cases_on `read_result cx r st` \\ Cases_on `q` \\ gvs[cont_def]
-    \\ rename1 `read_result cx r st = (INL v, st1)`
-    \\ `st1 = st` by metis_tac[read_result_state] \\ gvs[]
-    \\ qpat_x_assum `read_result cx r st = (INL v,st)` (fn rd =>
-         rpt (last_x_assum (fn ih => assume_tac (REWRITE_RULE [rd]
-           (SPECL [``st:evaluation_state``, ``v:value``, ``st:evaluation_state``] ih))))
-         \\ assume_tac rd)
+    \\ Cases_on `for_index_in_bounds cx cur (LENGTH vs) st`
+    \\ Cases_on `q` \\ gvs[raise_def]
+    \\ Cases_on `x` \\ gvs[return_def]
+    \\ rename1 `for_index_in_bounds cx cur (LENGTH vs) st = (INL T, st0)`
+    \\ Cases_on `read_result cx r st0` \\ Cases_on `q` \\ gvs[bind_def, cont_def]
+    \\ rename1 `read_result cx r st0 = (INL v, st1)`
+    \\ `st1 = st0` by metis_tac[read_result_state] \\ gvs[]
+    \\ qpat_x_assum `for_index_in_bounds cx cur (LENGTH vs) st = (INL T,st0)` (fn guard =>
+         qpat_x_assum `read_result cx r st0 = (INL v,st0)` (fn rd =>
+           rpt (last_x_assum (fn ih => assume_tac (REWRITE_RULE [guard, rd]
+             (SPECL [``st:evaluation_state``, ``st0:evaluation_state``,
+                     ``st0:evaluation_state``, ``v:value``, ``st0:evaluation_state``] ih))))
+           \\ assume_tac rd))
     \\ pure_rewrite_tac[GSYM cont_def]
     \\ CASE_TAC \\ gvs[cont_def] \\ reverse CASE_TAC \\ gvs[]
     \\ first_assum drule \\ simp_tac std_ss [] \\ disch_then kall_tac
@@ -2305,6 +2310,8 @@ Theorem eval_cps_eq:
       | (INR ex,st1) => AK cx (ApplyExc ex) st1) k))
 Proof
   simp[eval_cps_aux, GSYM liftk1, combinTheory.K_DEF]
+  >> rpt gen_tac >> Cases_on `eval_iterator cx it st` >> Cases_on `q`
+  >> simp[liftk1] >> PairCases_on `x` >> simp[UNCURRY]
 QED
 
 Definition fromk_def[simp]:
