@@ -40,7 +40,7 @@ pinned compiler with and without that backport.
 | `f60_for_storage_dynarray_extcall` | External call | 500 → 506 |
 | `f61_for_transient_dynarray_raw_call` | Non-static `raw_call` | 387 → 394 |
 | `f62_for_storage_dynarray_send_internal` | Internal function that calls `send` | 403 → 409 |
-| `f63_for_storage_dynarray_staticcall` | Static calls | 552 → 552 |
+| `f63_for_storage_dynarray_staticcall` | Static `raw_call` | 407 → 407 |
 | `f64_for_storage_fixed_extcall` | External call with a fixed array | 300 → 300 |
 
 `oracle/` holds the annotated AST/layout JSON and deployment/runtime
