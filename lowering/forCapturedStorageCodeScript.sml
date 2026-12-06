@@ -1,7 +1,7 @@
 (* Static code facts at the already chosen storage iterator expression cut. *)
 Theory forCapturedStorageCode
 Ancestors
-  bodyFullForArrayRound copyExecution exprPtrUnwrapRuntimeFrame
+  bodyFullForArrayRound forIterCondition copyExecution exprPtrUnwrapRuntimeFrame
   exprSafeOperand exprSafeOperandBuiltins exprLowering emitHelperProps
   exprLoweringProps loweringPosts stmtLowering targetPlaceSim
   vyperTypeContract[qualified,ignore_grammar] loweringStateRelDefs
@@ -91,8 +91,8 @@ Theorem for_captured_storage_code:
       addr = Var ep /\
       lookup_block cond func.fn_blocks = SOME cb /\
       cb.bb_instructions =
-        [mk_inst (sa.cs_next_id - 2) EQ [Var idx;len_op] [done_var];
-         mk_inst (sa.cs_next_id - 1) JNZ [Var done_var;Label exit;Label bod] []] /\
+        iter_condition_insts tr (array_iter_rereads_length c bd (slot_loc tr) loop_body)
+          sa.cs_next_id sa.cs_next_var (vv_operand vv) idx len_op done_var exit bod /\
       lookup_block bod func.fn_blocks = SOME bb /\ saCopy.cs_current_bb = bod /\
       saCopy.cs_current_insts =
         [mk_inst sa.cs_next_id MUL [Var idx; Lit (n2w stride)] [ov]] ++
@@ -143,6 +143,7 @@ Proof
   drule captured_storage_copy >> strip_tac >>
   qpat_assum `not_fresh_at saCopy ep`
     (mp_then Any assume_tac slot_copy_not_fresh_external) >>
+  `(slot_loc tr = LocTransient) <=> tr` by (Cases_on `tr` >> simp[slot_loc_def]) >>
   qexistsl [`ov`,`tot`,`ep`] >> simp[] >>
   `ci_mono saL sa` by (irule ci_mono_trans >> qexists `saA` >> simp[]) >>
   `sa0.cs_next_var <= saL.cs_next_var /\ saL.cs_next_var <= sa.cs_next_var` by
