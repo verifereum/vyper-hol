@@ -1415,8 +1415,44 @@ End
 val () = export_rewrites ["lock_if_nr_def", "unlock_if_nr_def"];
 
 (* A storage or transient array is iterated in place, as the compiler does:
-   its length is read once at loop entry, and each element is a location
-   read at the start of its own iteration. Other iterables are copied. *)
+   its length is read at loop entry, and each element is a location read at
+   the start of its own iteration. Other iterables are copied.  A DynArray
+   whose loop body can reach a state-changing call has its length re-read
+   before each iteration too (for_index_in_bounds). *)
+(* The storage or transient DynArray a For iterates in place, whose length
+   the loop may re-read. *)
+Definition storage_dynarray_source_def:
+  storage_dynarray_source res =
+    case res of
+    | PlaceR (StoragePlace _ _ (ArrayTV _ (Dynamic _))) => SOME res
+    | _ => NONE
+End
+
+(* Whether a For re-reads its storage or transient DynArray's length before
+   each iteration: its body can reach a state-changing call, which may
+   re-enter and shrink the array.
+   Mirrors Python: codegen_venom/stmt.py _lower_iter_loop (GH 3185,
+   vyperlang/vyper#5346) *)
+Definition for_rereads_length_def:
+  for_rereads_length cx body =
+    stmts_contain_writeable_call
+      (case ALOOKUP cx.sources cx.txn.target of NONE => [] | SOME mods => mods)
+      body
+End
+
+(* Whether the next iteration may run: with SOME (arr, len), arr's current
+   length exceeds the index len - SUC rest of the next element (rest elements
+   follow it).  The end of the list is the entry length.
+   Mirrors Python: _lower_iter_loop's cond block,
+   or(eq(i, len), iszero(lt(i, cur_len))) *)
+Definition for_index_in_bounds_def:
+  for_index_in_bounds cx NONE rest = return T ∧
+  for_index_in_bounds cx (SOME (arr, len)) rest = do
+    cur <- result_array_length cx arr;
+    return (len - SUC rest < cur)
+  od
+End
+
 Definition array_iterator_results_def:
   array_iterator_results cx arr_typ res =
     case res of
@@ -1623,9 +1659,11 @@ Definition evaluate_def:
   eval_stmt cx (For id typ it n body) = do
     tenv <<- get_tenv cx;
     tyv <- lift_option_type (evaluate_type tenv typ) "For evaluate_type";
-    vs <- eval_iterator cx it;
+    (arr, vs) <- eval_iterator cx it;
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long";
-    eval_for cx tyv id body vs
+    eval_for cx tyv id body
+      (if for_rereads_length cx body then OPTION_MAP (λa. (a, LENGTH vs)) arr
+       else NONE) vs
   od ∧
   eval_stmt cx (Expr e) = do
     tv <- eval_expr cx e;
@@ -1637,7 +1675,8 @@ Definition evaluate_def:
   od ∧
   eval_iterator cx (Array e) = do
     tv <- eval_expr cx e;
-    array_iterator_results cx (expr_type e) tv
+    vs <- array_iterator_results cx (expr_type e) tv;
+    return (storage_dynarray_source tv, vs)
   od ∧
   eval_iterator cx (Range e1 e2) = do
     tv1 <- eval_expr cx e1;
@@ -1646,16 +1685,19 @@ Definition evaluate_def:
     v2 <- read_result cx tv2;
     rl <- lift_sum $ get_range_limits v1 v2;
     n1 <<- FST rl; n2 <<- SND rl;
-    return $ GENLIST (λn. Value (IntV (n1 + &n))) n2
+    return (NONE, GENLIST (λn. Value (IntV (n1 + &n))) n2)
   od ∧
-  eval_for cx tyv nm body [] = return () ∧
-  eval_for cx tyv nm body (r::rs) = do
-    v <- read_result cx r;
-    push_scope_with_var nm tyv v;
-    broke <- finally
-      (try (do eval_stmts cx body; return F od) handle_loop_exception)
-      pop_scope ;
-    if broke then return () else eval_for cx tyv nm body rs
+  eval_for cx tyv nm body cur [] = return () ∧
+  eval_for cx tyv nm body cur (r::rs) = do
+    more <- for_index_in_bounds cx cur (LENGTH rs);
+    if ¬more then return () else do
+      v <- read_result cx r;
+      push_scope_with_var nm tyv v;
+      broke <- finally
+        (try (do eval_stmts cx body; return F od) handle_loop_exception)
+        pop_scope ;
+      if broke then return () else eval_for cx tyv nm body cur rs
+    od
   od ∧
   eval_expr cx (Name _ id) = do
     sc <- get_scopes;
@@ -1901,7 +1943,7 @@ Termination
     INL (cx,s) => 4 * stmt_bound (remcode cx) s
   | INR (INL (cx,ss)) => 4 * stmts_bound (remcode cx) ss
   | INR (INR (INL (cx,it))) => 4 * iterator_bound (remcode cx) it
-  | INR (INR (INR (INL (cx,tyv,nm,body,vs)))) =>
+  | INR (INR (INR (INL (cx,tyv,nm,body,cur,vs)))) =>
       4 * (1 + LENGTH vs + LENGTH vs * stmts_bound (remcode cx) body)
   | INR (INR (INR (INR (INL (cx,e))))) => 4 * expr_bound (remcode cx) e
   | INR (INR (INR (INR (INR (INL (cx,es)))))) => 4 * exprs_bound (remcode cx) es

@@ -41,7 +41,8 @@ Datatype:
   | IfK1 eval_result (stmt list) (stmt list) eval_continuation
   | IfK2 eval_continuation
   | ForK identifier type_value num (stmt list) eval_continuation
-  | ForK1 type_value identifier (stmt list) (eval_result list) eval_continuation
+  | ForK1 type_value identifier (stmt list) ((eval_result # num) option)
+          (eval_result list) eval_continuation
   | ExprK eval_continuation
   | StmtsK (stmt list) eval_continuation
   | ArrayK type eval_continuation
@@ -84,7 +85,7 @@ Datatype:
   | ApplyTv eval_result
   | ApplyVal value
   | ApplyVals (value list)
-  | ApplyResults (eval_result list)
+  | ApplyResults (eval_result option) (eval_result list)
   | ApplyPlace place
 End
 
@@ -320,14 +321,19 @@ End
 
 
 Definition eval_for_cps_def:
-  eval_for_cps cx tyv nm body [] st k = AK cx Apply st k ∧
-  eval_for_cps cx tyv nm body (r::rs) st k =
-  (case read_result cx r st of
+  eval_for_cps cx tyv nm body cur [] st k = AK cx Apply st k ∧
+  eval_for_cps cx tyv nm body cur (r::rs) st k =
+  (case for_index_in_bounds cx cur (LENGTH rs) st of
      (INR ex, st) => AK cx (ApplyExc ex) st k
-   | (INL v, st) =>
-     (case push_scope_with_var nm tyv v st of
+   | (INL more, st) =>
+     if ¬more then AK cx Apply st k else
+     (case read_result cx r st of
         (INR ex, st) => AK cx (ApplyExc ex) st k
-      | (INL (), st) => eval_stmts_cps cx body st (ForK1 tyv nm body rs k)))
+      | (INL v, st) =>
+        (case push_scope_with_var nm tyv v st of
+           (INR ex, st) => AK cx (ApplyExc ex) st k
+         | (INL (), st) =>
+             eval_stmts_cps cx body st (ForK1 tyv nm body cur rs k))))
 End
 
 
@@ -336,10 +342,10 @@ Definition apply_def:
     assign_tuple_target_list_cps cx gs vs st k /\
   apply cx st (StmtsK ss k) =
     eval_stmts_cps cx ss st k ∧
-  apply cx st (ForK1 tyv nm body vs k) =
+  apply cx st (ForK1 tyv nm body cur vs k) =
     (case pop_scope st
      of (INR ex, st) => AK cx (ApplyExc ex) st k
-      | (INL (), st) => eval_for_cps cx tyv nm body vs st k) ∧
+      | (INL (), st) => eval_for_cps cx tyv nm body cur vs st k) ∧
   apply cx st (IfK2 k) =
     (case pop_scope st
      of (INR ex, st) => AK cx (ApplyExc ex) st k
@@ -388,12 +394,12 @@ Definition apply_exc_def:
      of (INR ex, st) => AK cx (ApplyExc ex) st k
       | (INL (), st) => AK cx (ApplyExc ex) st k) ∧
   apply_exc cx ex st (ForK _ _ _ _ k) = AK cx (ApplyExc ex) st k ∧
-  apply_exc cx ex st (ForK1 tyv nm body vs k) =
+  apply_exc cx ex st (ForK1 tyv nm body cur vs k) =
     (case finally (handle_loop_exception ex) pop_scope st
      of (INR ex, st) => AK cx (ApplyExc ex) st k
       | (INL broke, st) =>
           if broke then AK cx Apply st k
-          else eval_for_cps cx tyv nm body vs st k) ∧
+          else eval_for_cps cx tyv nm body cur vs st k) ∧
   apply_exc cx ex st (ExprK k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (StmtsK _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (ArrayK _ k) = AK cx (ApplyExc ex) st k ∧
@@ -497,7 +503,8 @@ Definition apply_tv_def:
     liftk cx ApplyVal (read_result cx tv st) (AppendK1 btv k) ∧
 
   apply_tv cx tv st (ArrayK arr_typ k) =
-    liftk cx ApplyResults (array_iterator_results cx arr_typ tv st) k ∧
+    liftk cx (ApplyResults (storage_dynarray_source tv))
+      (array_iterator_results cx arr_typ tv st) k ∧
   apply_tv cx tv st (ExprsK es k) =
     liftk cx ApplyVal (read_result cx tv st) (ExprsK es k) ∧
   apply_tv cx tv st DoneK = AK cx (ApplyTv tv) st DoneK ∧
@@ -515,7 +522,7 @@ Definition apply_val_range2_def:
              return $ GENLIST (λn. Value (IntV (n1 + &n))) n2
      od st
        of (INR ex, st) => apply_exc cx ex st k
-        | (INL rs, st) => AK cx (ApplyResults rs) st k)
+        | (INL rs, st) => AK cx (ApplyResults NONE rs) st k)
 End
 Definition apply_val_subscript_def:
   apply_val_subscript cx arr_typ tv1 v2 st k =
@@ -753,13 +760,18 @@ End
 
 (* Captured arguments keep their locations until the caller stages values. *)
 Definition apply_results_def:
-  apply_results cx results st (ForK id tyv n body k) =
+  apply_results cx arr results st (ForK id tyv n body k) =
     (case do check (compatible_bound (Dynamic n) (LENGTH results)) "For too long";
              return results od st
      of (INR ex, st) => apply_exc cx ex st k
-      | (INL rs, st) => eval_for_cps cx tyv id body rs st k) ∧
-  apply_results cx results st DoneK = AK cx (ApplyResults results) st DoneK ∧
-  apply_results cx results st _ =
+      | (INL rs, st) =>
+          eval_for_cps cx tyv id body
+            (if for_rereads_length cx body
+             then OPTION_MAP (λa. (a, LENGTH rs)) arr else NONE)
+            rs st k) ∧
+  apply_results cx arr results st DoneK =
+    AK cx (ApplyResults arr results) st DoneK ∧
+  apply_results cx arr results st _ =
     AK cx (ApplyExc (Error (TypeError "apply_results k"))) st DoneK
 End
 
@@ -772,7 +784,7 @@ Definition stepk_def:
      | ApplyTv tv => apply_tv cx tv st k
      | ApplyVal v => apply_val cx v st k
      | ApplyVals vs => apply_vals cx vs st k
-     | ApplyResults results => apply_results cx results st k
+     | ApplyResults arr results => apply_results cx arr results st k
      | ApplyPlace p => apply_place cx p st k
 End
 
@@ -1342,9 +1354,9 @@ Theorem eval_cps_aux:
  (∀cx ss st k. cont (eval_stmts_cps cx ss st k) =
    cont (liftk cx (K Apply) (eval_stmts cx ss st) k)) /\
  (∀cx it st k. cont (eval_iterator_cps cx it st k) =
-   cont (liftk cx ApplyResults (eval_iterator cx it st) k)) /\
- (∀cx tyv nm body vs st k. cont (eval_for_cps cx tyv nm body vs st k) =
-   cont (liftk cx (K Apply) (eval_for cx tyv nm body vs st) k)) /\
+   cont (liftk cx (UNCURRY ApplyResults) (eval_iterator cx it st) k)) /\
+ (∀cx tyv nm body cur vs st k. cont (eval_for_cps cx tyv nm body cur vs st k) =
+   cont (liftk cx (K Apply) (eval_for cx tyv nm body cur vs st) k)) /\
  (∀cx e st k. cont (eval_expr_cps cx e st k) =
    cont (liftk cx ApplyTv (eval_expr cx e st) k)) /\
  (∀cx es st.
@@ -2252,9 +2264,9 @@ Theorem eval_cps_mutual:
  (∀cx ss st k. cont (eval_stmts_cps cx ss st k) =
    cont (liftk cx (K Apply) (eval_stmts cx ss st) k)) /\
  (∀cx it st k. cont (eval_iterator_cps cx it st k) =
-   cont (liftk cx ApplyResults (eval_iterator cx it st) k)) /\
- (∀cx tyv nm body vs st k. cont (eval_for_cps cx tyv nm body vs st k) =
-   cont (liftk cx (K Apply) (eval_for cx tyv nm body vs st) k)) /\
+   cont (liftk cx (UNCURRY ApplyResults) (eval_iterator cx it st) k)) /\
+ (∀cx tyv nm body cur vs st k. cont (eval_for_cps cx tyv nm body cur vs st k) =
+   cont (liftk cx (K Apply) (eval_for cx tyv nm body cur vs st) k)) /\
  (∀cx e st k. cont (eval_expr_cps cx e st k) =
    cont (liftk cx ApplyTv (eval_expr cx e st) k)) /\
  (∀cx es st k. cont (eval_exprs_cps cx es st k) =
@@ -2279,10 +2291,11 @@ Theorem eval_cps_eq:
     cont ((case eval_stmts cx ss st of (INL (),st1) => AK cx Apply st1
       | (INR ex,st1) => AK cx (ApplyExc ex) st1) k)) /\
   (!cx it st k. cont (eval_iterator_cps cx it st k) =
-    cont ((case eval_iterator cx it st of (INL vs,st1) => AK cx (ApplyResults vs) st1
-      | (INR ex,st1) => AK cx (ApplyExc ex) st1) k)) /\
-  (!cx tyv nm body vs st k. cont (eval_for_cps cx tyv nm body vs st k) =
-    cont ((case eval_for cx tyv nm body vs st of (INL (),st1) => AK cx Apply st1
+    cont ((case eval_iterator cx it st of
+             (INL (arr,vs),st1) => AK cx (ApplyResults arr vs) st1
+           | (INR ex,st1) => AK cx (ApplyExc ex) st1) k)) /\
+  (!cx tyv nm body cur vs st k. cont (eval_for_cps cx tyv nm body cur vs st k) =
+    cont ((case eval_for cx tyv nm body cur vs st of (INL (),st1) => AK cx Apply st1
       | (INR ex,st1) => AK cx (ApplyExc ex) st1) k)) /\
   (!cx e st k. cont (eval_expr_cps cx e st k) =
     cont ((case eval_expr cx e st of (INL tv,st1) => AK cx (ApplyTv tv) st1

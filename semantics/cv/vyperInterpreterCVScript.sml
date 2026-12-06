@@ -159,6 +159,14 @@ val () = array_iterator_results_def
             bound_CASE_rator]
   |> cv_auto_trans;
 
+val () = cv_auto_trans storage_dynarray_source_def;
+
+val () = cv_auto_trans for_rereads_length_def;
+
+val () = for_index_in_bounds_def
+  |> SRULE [FUN_EQ_THM, bind_def]
+  |> cv_auto_trans;
+
 val () = cv_auto_trans initial_immutables_module_def;
 
 val () = cv_auto_trans initial_immutables_def;
