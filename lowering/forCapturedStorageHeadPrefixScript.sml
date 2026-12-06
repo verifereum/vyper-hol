@@ -2,7 +2,7 @@ Theory forCapturedStorageHeadPrefix
 Ancestors
   forCapturedStorageLive bodyFullForStorageCapture bodyFullForStorage
   forIterCondition forStorageHeadFrame bodyFullShared
-  vyperInterpreter vyperState loweringPosts
+  vyperInterpreter vyperState loweringPosts fragGasOriginPtrLoop
   exprPtrUnwrapRuntimeFrame slotCopyExecution freshWrites
   bodyPtrDefs stmtSimDefs compileEnv emitHelper venomState venomExecSemantics ptrDiscipline
   venomInst vyperStorageFootprint vyperStoragePlaceObserved vyperTypeValues
@@ -83,6 +83,107 @@ Proof
      simp[NoAsms, for_storage_iterator_index_guard, Abbr `live`]) >>
   qpat_assum `(k = len \/ live <= k) <=> _` (PURE_REWRITE_TAC o single o SYM) >>
   drule_all_then (qspec_then `PG` ACCEPT_TAC) for_storage_checked_condition
+QED
+
+Theorem for_captured_storage_checked_address:
+  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
+    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,Dynamic cap,vs,len)
+    (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ei,G,tn,s) /\
+  valid_horizon cx st0 H ei.storage_trace /\ dead_lo_ok H (DF H) lo c0 cx /\
+  for_index_in_bounds cx
+    (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv (Dynamic cap))),len))
+    (LENGTH rs) ei = (INL T,ei) /\
+  lookup_block cond func.fn_blocks = SOME cb /\
+  cb.bb_instructions = iter_checked_prefix tr iid name bop idx lvo ++
+    [mk_inst jid JNZ [Var (name 4); Label exit; Label bod] []] /\
+  ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\
+  (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) /\
+  lookup_block bod func.fn_blocks = SOME bb /\ sa.cs_current_bb = bod /\
+  sa.cs_current_insts =
+    [mk_inst h MUL [Var idx; Lit (n2w (type_slot_size tyv))] [ov];
+     mk_inst (h+1) ADD [Lit 1w; Var ov] [tot];
+     mk_inst (h+2) ADD [bop; Var tot] [ep]] /\
+  (!j. j < LENGTH sa.cs_current_insts ==>
+       get_instruction bb j = SOME (fEL sa.cs_current_insts j)) /\
+  ALL_DISTINCT [ov;tot;ep] /\ ~MEM idx [ov;tot;ep] /\
+  (!x. bop = Var x ==> ~MEM x [ov;tot;ep]) ==>
+  ?u Gu tnu.
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
+    u = jump_to bod s with <|vs_vars := u.vs_vars; vs_inst_idx := LENGTH sa.cs_current_insts|> /\
+    eval_operand (Var ep) u = SOME (slot + 1w + n2w (k * type_slot_size tyv)) /\
+    op_taint tnu (Var ep) = {} /\
+    tnu.t_mem = tn.t_mem /\ tnu.t_stor = tn.t_stor /\
+    tnu.t_trans = tn.t_trans /\ tnu.t_imm = tn.t_imm /\
+    (!x. ~MEM x (MAP name [0;1;2;3;4] ++ [ov;tot;ep]) ==>
+      lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
+      op_taint tnu (Var x) = op_taint tn (Var x))
+Proof
+  strip_tac >>
+  `ALL_DISTINCT [idx;name 0;name 1;name 2;name 3;name 4]` by
+    (qpat_assum `ALL_DISTINCT (idx :: MAP name _)` mp_tac >> simp[NoAsms]) >>
+  drule_all for_captured_storage_checked_condition >>
+  disch_then (qspec_then `PG` (qx_choosel_then [`r`,`Gr`,`tnr`] strip_assume_tac)) >>
+  `r = jump_to bod s with vs_vars := r.vs_vars` by
+    (qpat_assum `r with vs_vars := s.vs_vars = _`
+       (mp_tac o AP_TERM ``λst:venom_state. st with vs_vars := r.vs_vars``) >>
+     qpat_assum `for_index_in_bounds _ _ _ _ = _` (fn th => simp[NoAsms, th])) >>
+  qpat_assum `for_captured_storage_live _ _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o REWRITE_RULE[for_captured_storage_live_def]) >>
+  `allocas_from lo s` by
+    (qpat_assum `ghost_inv_at (DF H) _ _ _ _ _ _ _ _` mp_tac >>
+     simp[NoAsms,ghost_inv_at_def]) >>
+  `r.vs_current_bb = bod /\ r.vs_inst_idx = 0 /\ ~r.vs_halted /\
+   allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)` by
+    (qpat_assum `r = jump_to bod s with vs_vars := r.vs_vars` (once_rewrite_tac o single) >>
+     map_every (fn q => qpat_assum q mp_tac)
+       [`~s.vs_halted`, `allocas_from lo s`, `ctx_has_dalloca ctx ==> allocas_below_fmp s`] >>
+     simp[NoAsms,jump_to_def,allocas_from_def,allocas_below_fmp_def] >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+  `lookup_var idx r = SOME (n2w k) /\ FLOOKUP Gr idx = NONE /\ op_taint tnr (Var idx) = {}` by
+    (`~MEM idx (MAP name [0;1;2;3;4])` by
+       (qpat_assum `ALL_DISTINCT (idx :: MAP name _)` mp_tac >> simp[NoAsms]) >>
+     qpat_assum `!x. ~MEM x (MAP name _) ==> _` (drule_then strip_assume_tac) >> simp[]) >>
+  `eval_operand bop r = SOME slot /\ op_taint tnr bop = {}` by
+    (Cases_on `bop`
+     >- (qpat_assum `eval_operand (Lit _) s = _` mp_tac >>
+         simp[NoAsms,eval_operand_def,op_taint_def])
+     >- (rename1 `eval_operand (Var saved) r = _ /\ _` >>
+         `~MEM saved (MAP name [0;1;2;3;4])` by
+           (qpat_assum `!x. _ \/ Var saved = Var x ==> _` (qspec_then `saved` mp_tac) >> simp[NoAsms]) >>
+         qpat_assum `!x. ~MEM x (MAP name _) ==> _` (drule_then strip_assume_tac) >>
+         fs[eval_operand_def]) >>
+     qpat_assum `!lbl. Label _ <> Label lbl` mp_tac >> simp[NoAsms]) >>
+  `?u Gu tnu.
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (r,Gr,tnr) [] (OK u,Gu,tnu)) /\
+    u = update_var ep (slot + 1w + n2w (k * type_slot_size tyv))
+          (update_var tot (1w + n2w (k * type_slot_size tyv))
+            (update_var ov (n2w (k * type_slot_size tyv)) r)) with
+          vs_inst_idx := LENGTH sa.cs_current_insts /\
+    eval_operand (Var ep) u = SOME (slot + 1w + n2w (k * type_slot_size tyv)) /\
+    op_taint tnu (Var ep) = {} /\
+    tnu.t_mem = tnr.t_mem /\ tnu.t_stor = tnr.t_stor /\
+    tnu.t_trans = tnr.t_trans /\ tnu.t_imm = tnr.t_imm /\
+    (!x. ~MEM x [ov;tot;ep] ==>
+       lookup_var x u = lookup_var x r /\ FLOOKUP Gu x = FLOOKUP Gr x /\
+       op_taint tnu (Var x) = op_taint tnr (Var x))` by
+    (mp_tac (Q.INST [`bd` |-> `Dynamic cap`, `sa` |-> `sa`, `n` |-> `type_slot_size tyv`,
+      `s` |-> `r`, `G` |-> `Gr`, `tn` |-> `tnr`, `base_op` |-> `bop`]
+      for_storage_array_head_address) >>
+     PURE_REWRITE_TAC[vyperASTTheory.bound_case_def] >> BETA_TAC >>
+     PURE_REWRITE_TAC[COND_CLAUSES, APPEND] >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then (qx_choosel_then [`u`,`Gu`,`tnu`] strip_assume_tac) >>
+     qexistsl [`u`,`Gu`,`tnu`] >>
+     qpat_assum `tnu = _` (fn th => simp[th])) >>
+  qexistsl [`u`,`Gu`,`tnu`] >>
+  conj_tac >- (rpt gen_tac >> irule gas_origin_ptr_path_trans >>
+     qexistsl [`Gr`,`r`,`tnr`] >> simp[]) >>
+  conj_tac >-
+    (qpat_assum `u = _` (once_rewrite_tac o single) >>
+     qpat_assum `r = jump_to bod s with vs_vars := r.vs_vars` (once_rewrite_tac o single) >>
+     simp[NoAsms,update_var_def]) >>
+  simp[] >> rpt strip_tac >>
+  first_x_assum (drule_then strip_assume_tac) >> simp[]
 QED
 
 (* Choose the scalar execution once. Only the child observation and its
