@@ -14,8 +14,9 @@ and their export list.
 The contract is deployed with its code held at address `p` and its state at
 the target: the account at `p` holds the runtime bytecode followed by the
 encoding of the target's immutables, and when `p` is not the target, the
-target's account has code of its own. The deployment theorem gives this with
-`p` the target itself. For every well-typed
+target's account has code of its own. Where the deployment theorem gives this, under its
+conditions, it is with `p` the target itself, in the world the creation frame
+hands over. For every well-typed
 transaction to the target, `deployed_mods H` supplies source typing, source
 deployment and `storage_ok H`: the source machine holds the modules and the
 export list for the target, with a main module, and the checker accepts them.
