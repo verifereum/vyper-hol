@@ -399,6 +399,15 @@ Proof
   NC_DEF [result_array_length_def]
 QED
 
+Theorem for_index_in_bounds_no_control:
+  for_index_in_bounds cx cur rest st = (INR exc,st') ==> no_control_exc exc
+Proof
+  Cases_on `cur` >> simp[for_index_in_bounds_def, return_def] >>
+  PairCases_on `x` >> simp[for_index_in_bounds_def, bind_def, return_def] >>
+  Cases_on `result_array_length cx x0 st` >> Cases_on `q` >> simp[] >>
+  metis_tac[result_array_length_no_control]
+QED
+
 Theorem place_type_value_no_control:
   place_type_value cx p st = (INR exc,st') ==> no_control_exc exc
 Proof

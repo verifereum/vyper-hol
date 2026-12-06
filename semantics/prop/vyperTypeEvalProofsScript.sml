@@ -567,6 +567,35 @@ Definition iterator_result_typed_def:
     | _ => F
 End
 
+Theorem eval_iterator_dynarray_source:
+  eval_iterator cx it st = (INL (SOME arr,vs),st') ==>
+  ?tr slot tv n. arr = PlaceR (StoragePlace tr slot (ArrayTV tv (Dynamic n)))
+Proof
+  Cases_on `it` >>
+  rw[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
+  rename1 `storage_dynarray_source res = SOME arr` >>
+  Cases_on `res` >> gvs[storage_dynarray_source_def, AllCaseEqs()]
+QED
+
+Theorem for_index_in_bounds_typed:
+  (!arr len. cur = SOME (arr,len) ==>
+    ?tr slot tv n. arr = PlaceR (StoragePlace tr slot (ArrayTV tv (Dynamic n)))) ==>
+  ?more. for_index_in_bounds cx cur rest st = (INL more,st)
+Proof
+  Cases_on `cur` >> simp[for_index_in_bounds_def, return_def] >>
+  PairCases_on `x` >> simp[] >> strip_tac >> gvs[] >>
+  Cases_on `tr` >> simp[for_index_in_bounds_def, result_array_length_def,
+      get_storage_backend_def, get_accounts_def, get_transient_storage_def,
+      bind_def, return_def]
+QED
+
+Theorem eval_for_guard_false:
+  for_index_in_bounds cx cur (LENGTH vs) st = (INL F,st) ==>
+  eval_for cx tyv id stmts cur (r::vs) st = (INL (),st)
+Proof
+  simp[Once evaluate_def, bind_def, return_def]
+QED
+
 Theorem iterator_result_read_typed:
   iterator_result_typed tyv r /\ read_result cx r st = (res,st') ==>
   st' = st /\ no_type_error_result res /\
@@ -1011,15 +1040,16 @@ QED
 
 Theorem eval_for_no_loop_control[local]:
   !vs cx tyv nm body st exn st'.
-    eval_for cx tyv nm body vs st = (INR exn,st') ==>
+    eval_for cx tyv nm body cur vs st = (INR exn,st') ==>
     exn <> BreakException /\ exn <> ContinueException
 Proof
   Induct >>
   rw[Once evaluate_def, bind_def, ignore_bind_def, try_def, finally_def,
      push_scope_with_var_def, pop_scope_def, handle_loop_exception_def,
-     return_def, raise_def, AllCaseEqs()] >>
+     return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
   gvs[return_def] >>
   TRY (Cases_on `e` >> gvs[handle_loop_exception_def, return_def, raise_def]) >>
+  imp_res_tac for_index_in_bounds_no_control >> gvs[no_control_exc_def] >>
   imp_res_tac read_result_no_control >> gvs[no_control_exc_def] >>
   res_tac >>
   gvs[]
