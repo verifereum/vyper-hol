@@ -6604,6 +6604,21 @@ Resume body_append_storage_aggregate_frag_full[after_root]:
   suspend "rhs_code"
 QED
 
+fun append_copy_ci_mono_tac alloc store append =
+  let
+    fun from_eq mono eq =
+      REWRITE_RULE [eq, pairTheory.SND]
+        (PART_MATCH (rand o rand) mono (lhs (concl eq)))
+    fun compose a b = MATCH_MP ci_mono_trans (CONJ a b)
+  in
+    qpat_assum alloc (fn alloc_eq =>
+      qpat_assum store (fn store_eq =>
+        qpat_assum append (fn append_eq =>
+          ACCEPT_TAC (compose (from_eq ci_mono_compile_alloc_buffer alloc_eq)
+            (compose (from_eq ci_mono_compile_store_memory store_eq)
+                     (from_eq ci_mono_compile_dynarray_append append_eq))))))
+  end
+
 Resume body_append_storage_aggregate_frag_full[rhs_code]:
   qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
   qpat_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _`
@@ -6620,18 +6635,12 @@ Resume body_append_storage_aggregate_frag_full[rhs_code]:
              `lower_value _ _ _ (gas_shadow_expr e) shadow_sa = (raw_shadow,shadow_sm)`] >>
      qexistsl_tac [`vop`,`raw_shadow`,`sm`,`shadow_sm`] >> simp[] >>
      conj_tac
-     >- (qpat_assum `compile_alloc_buffer _ sm = _` mp_tac >>
-         qpat_assum `compile_store_memory _ _ _ _ _ sc = _` mp_tac >>
-         qpat_assum `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ sd = _` mp_tac >>
-         POP_ASSUM_LIST (K all_tac) >>
-         metis_tac[ci_mono_compile_dynarray_append,ci_mono_compile_alloc_buffer,
-           ci_mono_compile_store_memory,exprLoweringPropsTheory.ci_mono_trans,pairTheory.SND]) >>
-     qpat_assum `compile_alloc_buffer _ shadow_sm = _` mp_tac >>
-     qpat_assum `compile_store_memory _ _ _ _ _ sc' = _` mp_tac >>
-     qpat_assum `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ sd' = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     metis_tac[ci_mono_compile_dynarray_append,ci_mono_compile_alloc_buffer,
-       ci_mono_compile_store_memory,exprLoweringPropsTheory.ci_mono_trans,pairTheory.SND]) >>
+     >- append_copy_ci_mono_tac `compile_alloc_buffer _ sm = _`
+          `compile_store_memory _ _ _ _ _ sc = _`
+          `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ sd = _` >>
+     append_copy_ci_mono_tac `compile_alloc_buffer _ shadow_sm = _`
+       `compile_store_memory _ _ _ _ _ sc' = _`
+       `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ sd' = _`) >>
   `raw_shadow = vop /\ gas_shadow_state sm shadow_sm` by
     (irule bodyFullSharedTheory.gas_shadow_step >>
      qpat_assum `lower_value _ _ _ e sa = _` (irule_at Any) >>
