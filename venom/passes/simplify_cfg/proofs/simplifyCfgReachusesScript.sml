@@ -209,9 +209,7 @@ Proof
   simp[basic_block_component_equality, MAP_MAP_o, combinTheory.o_DEF] >>
   irule MAP_CONG >> simp[] >> rpt strip_tac >>
   rename1 `MEM i bb.bb_instructions` >> Cases_on `i.inst_opcode = PHI` >>
-  `(subst_label_inst old new i).inst_opcode = i.inst_opcode` by
-    simp[subst_label_inst_def] >>
-  simp[subst_label_inst_idempotent]
+  simp[subst_label_inst_fields, subst_label_inst_idempotent]
 QED
 
 Theorem chain_merge_base_phi_source:
@@ -430,7 +428,7 @@ Proof
   Cases_on `bb.bb_label = a.bb_label` >>
   Cases_on `target = a.bb_label` >> Cases_on `bb.bb_label = target` >>
   Cases_on `is_terminator inst.inst_opcode` >>
-  gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_shape,
+  gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_fields,
       combinTheory.I_DEF, is_terminator_def]
 QED
 
@@ -487,7 +485,7 @@ Resume chain_merge_reachable_inst_origin[updated]:
     (irule chain_merge_reachable_input >> goal_assum (drule_at Any) >>
      simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
   qexistsl [`bb`, `inst`] >> simp[] >>
-  Cases_on `inst.inst_opcode = PHI` >> gvs[subst_label_inst_shape]
+  Cases_on `inst.inst_opcode = PHI` >> gvs[subst_label_inst_fields]
 QED
 
 Resume chain_merge_reachable_inst_origin[unchanged]:
@@ -1030,7 +1028,7 @@ Proof
   `orig.inst_opcode = PHI` by
     (Cases_on `src.bb_label = a.bb_label` >> Cases_on `target = a.bb_label` >>
      Cases_on `src.bb_label = target` >> Cases_on `is_terminator orig.inst_opcode` >>
-     gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_shape,
+     gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_fields,
          combinTheory.I_DEF, is_terminator_def]) >>
   `phi = (if src.bb_label = target then update_phi_bypass a.bb_label b.bb_label orig
           else orig)` by

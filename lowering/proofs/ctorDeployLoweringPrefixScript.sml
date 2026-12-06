@@ -1,6 +1,7 @@
 (* Constructor deployment failure before entry to the source body. *)
 Theory ctorDeployLoweringPrefix
 Ancestors
+  venomInstProps
   ctorDeployLoweringDefs o1PassContract vyperTypeContractSoundness
   vyperContext e2eDefs vyperInterpreter ctorDeployLoweringCode ctorDeployInitcode deployUnitProducers ctorDeployMemoryRunMemEntryLabel
 
@@ -340,21 +341,6 @@ Proof
   gvs[rich_listTheory.IS_PREFIX_APPEND] >> metis_tac[]
 QED
 
-Theorem deploy_prefix_member_lookup[local]:
-  !fns fn.
-    ALL_DISTINCT (MAP (\f. f.fn_name) fns) /\ MEM fn fns ==>
-    venomInst$lookup_function fn.fn_name fns = SOME fn
-Proof
-  Induct_on `fns` >> simp[venomInstTheory.lookup_function_def, listTheory.FIND_thm] >>
-  rpt strip_tac >> gvs[] >>
-  Cases_on `fn.fn_name = h.fn_name`
-  >- (gvs[listTheory.MEM_MAP] >>
-      first_x_assum (qspec_then `fn` mp_tac) >> simp[]) >>
-  gvs[] >>
-  qpat_x_assum `!x. MEM x fns ==> _` (qspec_then `fn` mp_tac) >>
-  simp[venomInstTheory.lookup_function_def]
-QED
-
 Theorem deploy_prefix_selected_guard:
   !tops rp runtime unit src ce nr key ut imm lbl sa sb sj se sp sf fn mut args body.
   deploy_ctor_code tops rp runtime unit
@@ -377,7 +363,7 @@ Proof
   drule deployUnitProducersTheory.lower_vyper_deploy_unit_context_ok >>
   simp[vyperCompilerTheory.lowering_context_ok_def, venomInstTheory.ctx_fn_names_def] >>
   strip_tac >>
-  drule_all deploy_prefix_member_lookup >> simp[] >> metis_tac[]
+  drule_all lookup_function_self >> simp[] >> metis_tac[]
 QED
 
 Theorem deploy_prefix_member_entry_label:

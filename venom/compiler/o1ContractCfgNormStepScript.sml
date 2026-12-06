@@ -217,15 +217,6 @@ Proof
   gvs[build_split_block_supply_def]
 QED
 
-Theorem supply_first_block_no_preds_iff:
-  fn.fn_blocks <> [] ==>
-  (first_block_no_preds fn <=>
-    ~?a. fn_cfg_edge fn a (HD fn.fn_blocks).bb_label)
-Proof
-  simp[unitShapeDefsTheory.first_block_no_preds_def, listTheory.EVERY_MEM, fn_cfg_edge_def] >>
-  metis_tac[]
-QED
-
 (* The new label must not already label an incoming edge of a PHI, or the
    renamed PHI would list it twice. *)
 Theorem supply_update_phis_inst_shape:

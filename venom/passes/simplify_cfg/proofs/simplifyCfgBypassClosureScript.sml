@@ -1,6 +1,7 @@
 (* Static closure for the guarded bypass performed by try_bypass. *)
 Theory simplifyCfgBypassClosure
 Ancestors
+  cfgTransformProps
   simplifyCfgShapeCore
   simplifyCfgBypassPaths simplifyCfgBypassStatic simplifyCfgMergePaths
   simplifyCfgStaticInterface simplifyCfgBypassPhi simplifyCfgMergeAvailability
@@ -244,7 +245,7 @@ Theorem scfg_bypass_term_fields[simp]:
   (scfg_bypass_term B target i).inst_outputs = i.inst_outputs
 Proof
   simp[scfg_bypass_term_def] >> IF_CASES_TAC >>
-  simp[canon_jnz_inst_shape, subst_label_inst_shape]
+  simp[canon_jnz_inst_shape, subst_label_inst_fields]
 QED
 
 Theorem scfg_bypass_image_fields[simp]:
@@ -266,7 +267,7 @@ Theorem scfg_bypass_term_classes[simp]:
   ((scfg_bypass_term B target i).inst_opcode = PHI <=> i.inst_opcode = PHI)
 Proof
   simp[scfg_bypass_term_def] >> IF_CASES_TAC >>
-  simp[canon_jnz_inst_shape, subst_label_inst_shape]
+  simp[canon_jnz_inst_shape, subst_label_inst_fields]
 QED
 
 Theorem scfg_bypass_image_classes[simp]:

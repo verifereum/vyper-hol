@@ -1,23 +1,12 @@
 Theory algebraicOptCmpBlockProofs
 Ancestors
+  venomInstructionLookup
   algebraicOptCmpChunkProofs algebraicOptCmpLayoutProofs
   venomExecSemantics venomInst venomState list rich_list
   algebraicOptCmpSimulationProofs stateEquiv stateFrame
   algebraicOptCmpCoherenceProofs algebraicOptCmpStepProofs
   algebraicOptCmpScanProofs algebraicOptDefs dfgDefs venomFnScheduleRunner
   irSupply pred_set alist
-
-Theorem ao_cmp_get_instruction_drop:
-  DROP n bb.bb_instructions = inst::rest ==>
-  get_instruction bb n = SOME inst /\
-  DROP (SUC n) bb.bb_instructions = rest
-Proof
-  strip_tac >>
-  `n < LENGTH bb.bb_instructions` by
-    (Cases_on `n < LENGTH bb.bb_instructions` >> simp[] >>
-     gvs[DROP_LENGTH_TOO_LONG]) >>
-  gvs[DROP_CONS_EL, get_instruction_def]
-QED
 
 Theorem ao_cmp_exec_block_chunk:
   !chunk bb s rest fuel ctx.
@@ -33,7 +22,7 @@ Theorem ao_cmp_exec_block_chunk:
 Proof
   Induct >> simp[ao_cmp_exec_chunk_def] >>
   rpt gen_tac >> strip_tac >>
-  drule ao_cmp_get_instruction_drop >> strip_tac >>
+  drule get_instruction_drop >> strip_tac >>
   CONV_TAC (LHS_CONV (REWR_CONV (cj 2 run_defs))) >> simp[] >>
   Cases_on `step_inst fuel ctx h s` >>
   simp[ao_cmp_exec_chunk_def] >>
@@ -87,7 +76,7 @@ Proof
       simp[]) >>
   `get_instruction bb s.vs_inst_idx = SOME h /\
    DROP (SUC s.vs_inst_idx) bb.bb_instructions = xs` by
-    metis_tac[ao_cmp_get_instruction_drop] >>
+    metis_tac[get_instruction_drop] >>
   `(?e. step_inst fuel ctx h s = Error e) \/
     lift_result
       (\a b. ao_cmp_state_rel ignored flipped a b /\
@@ -107,7 +96,7 @@ QED
 Resume ao_cmp_exec_block_suffix[terminator]:
   `C h = [h]` by metis_tac[MEM] >>
   `get_instruction bb' t.vs_inst_idx = SOME h` by
-    (irule (cj 1 ao_cmp_get_instruction_drop) >> simp[]) >>
+    (irule (cj 1 get_instruction_drop) >> simp[]) >>
   qpat_x_assum `lift_result _ _ _ _ _` mp_tac >>
   simp[] >> disch_tac >>
   CONV_TAC (LAND_CONV (BINDER_CONV (LAND_CONV (REWR_CONV (cj 2 run_defs))))) >>
