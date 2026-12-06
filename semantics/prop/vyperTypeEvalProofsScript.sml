@@ -567,23 +567,30 @@ Definition iterator_result_typed_def:
     | _ => F
 End
 
+Theorem storage_dynarray_source_some[local]:
+  storage_dynarray_source res = SOME arr ==>
+  arr = res /\
+  ?tr slot tv n. arr = PlaceR (StoragePlace tr slot (ArrayTV tv (Dynamic n)))
+Proof
+  Cases_on `res` >> rw[storage_dynarray_source_def, AllCaseEqs()] >> metis_tac[]
+QED
+
 Theorem eval_iterator_dynarray_source:
   eval_iterator cx it st = (INL (SOME arr,vs),st') ==>
-  ?tr slot tv n. arr = PlaceR (StoragePlace tr slot (ArrayTV tv (Dynamic n)))
+  storage_dynarray_source arr = SOME arr
 Proof
   Cases_on `it` >>
   rw[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-  rename1 `storage_dynarray_source res = SOME arr` >>
-  Cases_on `res` >> gvs[storage_dynarray_source_def, AllCaseEqs()]
+  drule storage_dynarray_source_some >> simp[]
 QED
 
 Theorem for_index_in_bounds_typed:
-  (!arr len. cur = SOME (arr,len) ==>
-    ?tr slot tv n. arr = PlaceR (StoragePlace tr slot (ArrayTV tv (Dynamic n)))) ==>
+  OPTION_ALL (λa. storage_dynarray_source (FST a) = SOME (FST a)) cur ==>
   ?more. for_index_in_bounds cx cur rest st = (INL more,st)
 Proof
   Cases_on `cur` >> simp[for_index_in_bounds_def, return_def] >>
-  PairCases_on `x` >> simp[] >> strip_tac >> gvs[] >>
+  PairCases_on `x` >> simp[OPTION_ALL_def] >>
+  strip_tac >> drule storage_dynarray_source_some >> strip_tac >> gvs[] >>
   Cases_on `tr` >> simp[for_index_in_bounds_def, result_array_length_def,
       get_storage_backend_def, get_accounts_def, get_transient_storage_def,
       bind_def, return_def]
