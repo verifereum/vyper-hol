@@ -103,11 +103,42 @@ val () = List.app (register_primitive false o head_of)
 val () = List.app (fn name => register_primitive true
   (prim_mk_const {Thy = "cv", Name = name})) ["Num","Pair"];
 val () = List.app (register_primitive false o cv_prim) word_ops;
+local
+  open HOLPP
+  fun token (PrettyString s) = s
+    | token (PrettyStringWithWidth (s,_)) = s
+    | token _ = ""
+in
+  (* Match EmitML's numeral block before it is laid out as SML text. *)
+  fun typed_numerals (PrettyBlock (indent,consistent,context,parts)) =
+    let
+      fun descend () =
+        PrettyBlock (indent,consistent,context,map typed_numerals parts)
+    in
+      case parts of
+        [left,call,PrettyBreak (0,0),payload,right] =>
+          let val s = token payload in
+            if token left = "(" andalso token right = ")" andalso
+               (token call = "fromString " orelse token call = "numML.fromString ") andalso
+               size s > 2 andalso String.isPrefix "\"" s andalso String.isSuffix "\"" s
+            then
+              let val digits = String.substring (s,1,size s - 2) in
+                if CharVector.all Char.isDigit digits
+                then add_string ("(" ^ digits ^ " : num)")
+                else descend ()
+              end
+            else descend ()
+          end
+      | _ => descend ()
+    end
+    | typed_numerals pretty = pretty
+end;
+
 fun print_equations equations = let
   val chunks = ref []
   val th = !EmitML.reshape_thm_hook (LIST_CONJ (map normalize equations))
   val () = PP.prettyPrint (fn s => chunks := s :: !chunks,75)
-    (EmitML.pp_defn_as_ML ["RunTest","num"] (concl th))
+    (typed_numerals (EmitML.pp_defn_as_ML ["RunTest","num"] (concl th)))
 in String.concat (List.rev (!chunks)) end;
 val cv_runtime = let
   val source = TextIO.openIn "emit/cvRuntime.sml"
@@ -160,7 +191,7 @@ in (cvs,expr) end;
 fun encoder (vars,expr) = (
   put ("fn [" ^ String.concatWith "," (map (fst o dest_var) vars) ^ "] => ");
   PP.prettyPrint (fn s => put s,100)
-    (EmitML.pp_term_as_ML ["RunTest"] RIGHT expr);
+    (typed_numerals (EmitML.pp_term_as_ML ["RunTest"] RIGHT expr));
   put " | _ => raise Fail \"constructor argument count\"");
 val constructors = List.filter TypeBase.is_constructor
   (List.concat (map constants

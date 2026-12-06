@@ -4,10 +4,6 @@ structure numML = struct
   val ZERO : num = 0
   val ONE : num = 1
   val TWO : num = 2
-  fun fromString s =
-    case IntInf.fromString s of
-      SOME n => if n >= 0 then n else raise Fail "negative natural number"
-    | NONE => raise Fail "invalid natural number"
   fun add (m : num) n = m + n
   fun sub (m : num) n = IntInf.max (0, m - n)
   fun mul (m : num) n = m * n
