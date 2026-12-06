@@ -62,7 +62,8 @@ Theorem walk_outer_mutual_mods[local]:
   (!(cx:evaluation_context) (ss:stmt list). T) /\
   (!(cx:evaluation_context) (it:iterator). T) /\
   (!(cx:evaluation_context) (tv:type_value) (id:string)
-    (body:stmt list) (vs:eval_result list). T) /\
+    (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
   (!cx e cenv admissible.
     (!ty src name actuals fallback.
       admissible (src,name) /\
@@ -357,7 +358,8 @@ Theorem walk_outer_mutual[local]:
   (!(cx:evaluation_context) (ss:stmt list). T) /\
   (!(cx:evaluation_context) (it:iterator). T) /\
   (!(cx:evaluation_context) (tv:type_value) (id:string)
-    (body:stmt list) (vs:eval_result list). T) /\
+    (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
   (!cx e cenv.
     (!ty name actuals fallback.
       supported_program (cx_tops cx) /\

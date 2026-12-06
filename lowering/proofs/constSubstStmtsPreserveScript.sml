@@ -103,15 +103,6 @@ Proof
   metis_tac[subst_consts_expr_abi_decode_target]
 QED
 
-Theorem subst_consts_error_exprs[local]:
-  custom_error_exprs (subst_consts_error env err) =
-  MAP (subst_consts_expr env) (custom_error_exprs err)
-Proof
-  Cases_on `err` >>
-  simp[subst_consts_error_def, custom_error_exprs_def, subst_consts_fields_maps,
-       subst_consts_exprs_map]
-QED
-
 Theorem subst_consts_stmt_abi_decode_target:
   (!env s.
     (!id r. ALOOKUP env id = SOME r ==>
@@ -145,82 +136,6 @@ Proof
       metis_tac[subst_consts_expr_abi_decode_target])
   >> metis_tac[subst_consts_expr_abi_decode_target,
                subst_consts_target_abi_decode_target]
-QED
-
-(* ===== Internal calls ===== *)
-
-Theorem subst_consts_expr_int_calls:
-  (!env e.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_expr (subst_consts_expr env e) = int_calls_expr e) /\
-  (!env t.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_target (subst_consts_btarget env t) = int_calls_target t) /\
-  (!env es.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_exprs (subst_consts_exprs env es) = int_calls_exprs es) /\
-  (!env opt.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_opt (subst_consts_opt env opt) = int_calls_opt opt) /\
-  (!env fs.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_named_exprs (subst_consts_fields env fs) =
-    int_calls_named_exprs fs)
-Proof
-  ho_match_mp_tac subst_consts_expr_ind >>
-  rpt strip_tac >> res_tac >>
-  gvs[subst_consts_expr_def, int_calls_expr_def]
-  >~ [`Call`] >- (Cases_on `ct` >> gvs[int_calls_expr_def])
-  >> rpt CASE_TAC >> gvs[int_calls_expr_def] >> res_tac
-QED
-
-Theorem subst_consts_int_calls_all[local]:
-  (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-  (!e. int_calls_expr (subst_consts_expr env e) = int_calls_expr e) /\
-  (!t. int_calls_target (subst_consts_btarget env t) = int_calls_target t) /\
-  (!es. int_calls_exprs (subst_consts_exprs env es) = int_calls_exprs es) /\
-  (!opt. int_calls_opt (subst_consts_opt env opt) = int_calls_opt opt)
-Proof
-  metis_tac[subst_consts_expr_int_calls]
-QED
-
-Theorem subst_consts_target_int_calls:
-  (!env t.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_atarget (subst_consts_target env t) = int_calls_atarget t) /\
-  (!env ts.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_atargets (subst_consts_targets env ts) = int_calls_atargets ts)
-Proof
-  ho_match_mp_tac subst_consts_target_ind >>
-  rpt strip_tac >> res_tac >>
-  drule_then strip_assume_tac subst_consts_int_calls_all >>
-  gvs[subst_consts_target_def, int_calls_atarget_def]
-QED
-
-Theorem subst_consts_stmt_int_calls:
-  (!env s.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_stmt (subst_consts_stmt env s) = int_calls_stmt s) /\
-  (!env ss.
-    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
-    int_calls_stmts (subst_consts_stmts env ss) = int_calls_stmts ss)
-Proof
-  ho_match_mp_tac subst_consts_stmt_ind >>
-  rpt strip_tac >> res_tac >>
-  drule_then strip_assume_tac subst_consts_int_calls_all >>
-  drule_then assume_tac (cj 1 subst_consts_target_int_calls) >>
-  gvs[subst_consts_stmt_def, int_calls_stmt_def]
-  >~ [`subst_consts_iter`]
-  >- (Cases_on `it` >> gvs[subst_consts_iter_def, int_calls_iterator_def])
-  >~ [`subst_consts_areason`]
-  >- (Cases_on `r` >>
-      gvs[subst_consts_areason_def, int_calls_assert_reason_def,
-          subst_consts_error_exprs, GSYM subst_consts_exprs_map])
-  >~ [`subst_consts_rreason`]
-  >- (Cases_on `r` >>
-      gvs[subst_consts_rreason_def, int_calls_raise_reason_def,
-          subst_consts_error_exprs, GSYM subst_consts_exprs_map])
 QED
 
 (* ===== Substitution leaves a body with no substituted name unchanged ===== *)
@@ -491,16 +406,6 @@ Proof
      ~supported_expr_exists (expr_abi_decode_target_root tgt) r` by
     (fs[const_acc_agrees_def] >> metis_tac[constant_expr_no_abi_decode]) >>
   metis_tac[CONJUNCT2 subst_consts_stmt_abi_decode_target]
-QED
-
-Theorem constant_expr_no_internal_calls:
-  (!e. constant_expr mods e ==> int_calls_expr e = []) /\
-  (!es. EVERY (constant_expr mods) es ==> int_calls_exprs es = []) /\
-  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> int_calls_named_exprs fs = [])
-Proof
-  ho_match_mp_tac const_local_refs_ind >>
-  simp[constant_expr_def, int_calls_expr_def, SF ETA_ss] >>
-  rpt strip_tac >> gvs[SF ETA_ss]
 QED
 
 Theorem checked_const_substitution_int_calls:

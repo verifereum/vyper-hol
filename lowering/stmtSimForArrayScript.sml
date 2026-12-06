@@ -50,11 +50,11 @@ Theorem eval_iterator_fixed_name:
     evaluate_type (get_tenv cx) (ArrayT ty (Fixed n)) =
       SOME (ArrayTV elem_tv (Fixed n)) ==>
     eval_iterator cx (Array (Name (ArrayT ty (Fixed n)) name)) es =
-      (INL (MAP Value (array_elements (ArrayTV elem_tv (Fixed n)) av)), es)
+      (INL (NONE,MAP Value (array_elements (ArrayTV elem_tv (Fixed n)) av)), es)
 Proof
   rpt strip_tac >>
   simp[Once evaluate_def] >> simp[Once evaluate_def] >>
-  simp[array_iterator_results_def, read_result_def, read_place_def,
+  simp[storage_dynarray_source_def, array_iterator_results_def, read_result_def, read_place_def,
        read_memory_path_def, evaluate_subscripts_def, get_scopes_def,
        type_check_def, vyperStateTheory.assert_def, lift_option_type_def, lift_sum_def,
        ignore_bind_def, vyperStateTheory.bind_def, vyperStateTheory.return_def,

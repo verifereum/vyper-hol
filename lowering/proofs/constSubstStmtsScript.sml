@@ -8,7 +8,7 @@ Ancestors
   vyperInterpreter vyperTypeSystem vyperTypeEnvExtension
   vyperTypeContract vyperCallOutcomeFrame vyperLookupStorage
   vyperTypeContractStaticMaps vyperTypeConstantFold vyperTypeContractContext
-  finite_map alist list
+  finite_map alist list vyperSubscriptOverlap vyperTypeCallGraph vyperStatePreservation
 
 (* ===== Typing environments ===== *)
 
@@ -233,6 +233,14 @@ Proof
   gvs[const_result_at_def] >> simp[bind_def]
 QED
 
+Theorem const_results_related_iterator_source[local]:
+  const_results_related roots cx ty p q ==>
+  storage_dynarray_source p = storage_dynarray_source q
+Proof
+  simp[const_results_related_def, const_result_at_def] >>
+  strip_tac >> gvs[storage_dynarray_source_def]
+QED
+
 Theorem const_subst_finally_eq[local]:
   m s = m' s ==> finally m g s = finally m' g s
 Proof
@@ -382,6 +390,199 @@ Proof
   metis_tac[const_subst_context_tuple_frame]
 QED
 
+Theorem subst_consts_error_exprs:
+  custom_error_exprs (subst_consts_error env err) =
+  MAP (subst_consts_expr env) (custom_error_exprs err)
+Proof
+  Cases_on `err` >>
+  simp[subst_consts_error_def, custom_error_exprs_def, subst_consts_fields_maps,
+       subst_consts_exprs_map]
+QED
+
+(* ===== Internal calls ===== *)
+
+Theorem subst_consts_expr_int_calls:
+  (!env e.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_expr (subst_consts_expr env e) = int_calls_expr e) /\
+  (!env t.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_target (subst_consts_btarget env t) = int_calls_target t) /\
+  (!env es.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_exprs (subst_consts_exprs env es) = int_calls_exprs es) /\
+  (!env opt.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_opt (subst_consts_opt env opt) = int_calls_opt opt) /\
+  (!env fs.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_named_exprs (subst_consts_fields env fs) =
+    int_calls_named_exprs fs)
+Proof
+  ho_match_mp_tac subst_consts_expr_ind >>
+  rpt strip_tac >> res_tac >>
+  gvs[subst_consts_expr_def, int_calls_expr_def]
+  >~ [`Call`] >- (Cases_on `ct` >> gvs[int_calls_expr_def])
+  >> rpt CASE_TAC >> gvs[int_calls_expr_def] >> res_tac
+QED
+
+Theorem subst_consts_int_calls_all[local]:
+  (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+  (!e. int_calls_expr (subst_consts_expr env e) = int_calls_expr e) /\
+  (!t. int_calls_target (subst_consts_btarget env t) = int_calls_target t) /\
+  (!es. int_calls_exprs (subst_consts_exprs env es) = int_calls_exprs es) /\
+  (!opt. int_calls_opt (subst_consts_opt env opt) = int_calls_opt opt)
+Proof
+  metis_tac[subst_consts_expr_int_calls]
+QED
+
+Theorem subst_consts_target_int_calls:
+  (!env t.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_atarget (subst_consts_target env t) = int_calls_atarget t) /\
+  (!env ts.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_atargets (subst_consts_targets env ts) = int_calls_atargets ts)
+Proof
+  ho_match_mp_tac subst_consts_target_ind >>
+  rpt strip_tac >> res_tac >>
+  drule_then strip_assume_tac subst_consts_int_calls_all >>
+  gvs[subst_consts_target_def, int_calls_atarget_def]
+QED
+
+Theorem subst_consts_stmt_int_calls:
+  (!env s.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_stmt (subst_consts_stmt env s) = int_calls_stmt s) /\
+  (!env ss.
+    (!id r. ALOOKUP env id = SOME r ==> int_calls_expr r = []) ==>
+    int_calls_stmts (subst_consts_stmts env ss) = int_calls_stmts ss)
+Proof
+  ho_match_mp_tac subst_consts_stmt_ind >>
+  rpt strip_tac >> res_tac >>
+  drule_then strip_assume_tac subst_consts_int_calls_all >>
+  drule_then assume_tac (cj 1 subst_consts_target_int_calls) >>
+  gvs[subst_consts_stmt_def, int_calls_stmt_def]
+  >~ [`subst_consts_iter`]
+  >- (Cases_on `it` >> gvs[subst_consts_iter_def, int_calls_iterator_def])
+  >~ [`subst_consts_areason`]
+  >- (Cases_on `r` >>
+      gvs[subst_consts_areason_def, int_calls_assert_reason_def,
+          subst_consts_error_exprs, GSYM subst_consts_exprs_map])
+  >~ [`subst_consts_rreason`]
+  >- (Cases_on `r` >>
+      gvs[subst_consts_rreason_def, int_calls_raise_reason_def,
+          subst_consts_error_exprs, GSYM subst_consts_exprs_map])
+QED
+
+Theorem constant_expr_no_internal_calls:
+  (!e. constant_expr mods e ==> int_calls_expr e = []) /\
+  (!es. EVERY (constant_expr mods) es ==> int_calls_exprs es = []) /\
+  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> int_calls_named_exprs fs = [])
+Proof
+  ho_match_mp_tac const_local_refs_ind >>
+  simp[constant_expr_def, int_calls_expr_def, SF ETA_ss] >>
+  rpt strip_tac >> gvs[SF ETA_ss]
+QED
+
+Theorem subst_consts_expr_writeable_calls[local]:
+  (!env e.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_call (subst_consts_expr env e) = emits_writeable_call e) /\
+  (!env t.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_call_target (subst_consts_btarget env t) = emits_writeable_call_target t) /\
+  (!env es.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_calls (subst_consts_exprs env es) = emits_writeable_calls es) /\
+  (!env opt.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_call_opt (subst_consts_opt env opt) = emits_writeable_call_opt opt) /\
+  (!env fs.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_call_named (subst_consts_fields env fs) =
+    emits_writeable_call_named fs)
+Proof
+  ho_match_mp_tac subst_consts_expr_ind >>
+  rpt strip_tac >> res_tac >>
+  gvs[subst_consts_expr_def, emits_writeable_call_def]
+  >> rpt CASE_TAC >> gvs[emits_writeable_call_def] >> res_tac
+QED
+
+Theorem subst_consts_writeable_calls_all[local]:
+  (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+  (!e. emits_writeable_call (subst_consts_expr env e) = emits_writeable_call e) /\
+  (!t. emits_writeable_call_target (subst_consts_btarget env t) = emits_writeable_call_target t) /\
+  (!es. emits_writeable_calls (subst_consts_exprs env es) = emits_writeable_calls es) /\
+  (!opt. emits_writeable_call_opt (subst_consts_opt env opt) = emits_writeable_call_opt opt)
+Proof
+  metis_tac[subst_consts_expr_writeable_calls]
+QED
+
+Theorem subst_consts_target_writeable_calls[local]:
+  (!env t.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    atarget_emits_writeable_call (subst_consts_target env t) = atarget_emits_writeable_call t) /\
+  (!env ts.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    atargets_emit_writeable_call (subst_consts_targets env ts) = atargets_emit_writeable_call ts)
+Proof
+  ho_match_mp_tac subst_consts_target_ind >>
+  rpt strip_tac >> res_tac >>
+  drule_then strip_assume_tac subst_consts_writeable_calls_all >>
+  gvs[subst_consts_target_def, atarget_emits_writeable_call_def]
+QED
+
+Theorem subst_consts_stmt_writeable_calls[local]:
+  (!env s.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    stmt_emits_writeable_call (subst_consts_stmt env s) = stmt_emits_writeable_call s) /\
+  (!env ss.
+    (!id r. ALOOKUP env id = SOME r ==> ~emits_writeable_call r) ==>
+    stmts_emit_writeable_call (subst_consts_stmts env ss) = stmts_emit_writeable_call ss)
+Proof
+  ho_match_mp_tac subst_consts_stmt_ind >>
+  rpt strip_tac >> res_tac >>
+  drule_then strip_assume_tac subst_consts_writeable_calls_all >>
+  drule_then assume_tac (cj 1 subst_consts_target_writeable_calls) >>
+  gvs[subst_consts_stmt_def, stmt_emits_writeable_call_def]
+  >~ [`subst_consts_iter`]
+  >- (Cases_on `it` >> gvs[subst_consts_iter_def, iterator_emits_writeable_call_def])
+  >~ [`subst_consts_areason`]
+  >- (Cases_on `r` >>
+      gvs[subst_consts_areason_def, assert_reason_emits_writeable_call_def,
+          subst_consts_error_exprs, GSYM subst_consts_exprs_map])
+  >~ [`subst_consts_rreason`]
+  >- (Cases_on `r` >>
+      gvs[subst_consts_rreason_def, raise_reason_emits_writeable_call_def,
+          subst_consts_error_exprs, GSYM subst_consts_exprs_map])
+QED
+
+Theorem constant_expr_no_writeable_calls[local]:
+  (!e. constant_expr mods e ==> ~emits_writeable_call e) /\
+  (!es. EVERY (constant_expr mods) es ==> ~emits_writeable_calls es) /\
+  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> ~emits_writeable_call_named fs)
+Proof
+  ho_match_mp_tac const_local_refs_ind >>
+  simp[constant_expr_def, emits_writeable_call_def, SF ETA_ss] >>
+  rpt strip_tac >> gvs[SF ETA_ss]
+QED
+
+Theorem subst_consts_stmts_contain_writeable_call[local]:
+  const_subst_context roots cx env E mods art ==>
+  stmts_contain_writeable_call ms (subst_consts_stmts E ss) =
+  stmts_contain_writeable_call ms ss
+Proof
+  simp[const_subst_context_def] >> strip_tac >>
+  `!id r. ALOOKUP E id = SOME r ==> int_calls_expr r = []` by
+    metis_tac[constant_expr_no_internal_calls] >>
+  `!id r. ALOOKUP E id = SOME r ==> ~emits_writeable_call r` by
+    metis_tac[constant_expr_no_writeable_calls] >>
+  rewrite_tac[stmts_contain_writeable_call_def] >>
+  drule_then (fn eq => rewrite_tac[eq]) (cj 2 subst_consts_stmt_int_calls) >>
+  drule_then (fn eq => rewrite_tac[eq]) (cj 2 subst_consts_stmt_writeable_calls)
+QED
+
 (* ===== Iterators and loops ===== *)
 
 Theorem const_subst_eval_iterator:
@@ -397,7 +598,9 @@ Proof
         metis_tac[const_subst_typed_annotation] >>
       simp[] >> drule_then irule const_subst_expr_then >> simp[] >>
       rpt strip_tac >> simp[const_computations_related_eq] >>
-      metis_tac[const_results_related_array_iterator]) >>
+      drule_then (fn eq => rewrite_tac[eq]) const_results_related_iterator_source >>
+      drule_all const_results_related_array_iterator >>
+      simp[bind_def]) >>
   drule_then irule const_subst_expr_then >> simp[] >>
   rpt strip_tac >> drule_then (drule_then irule) const_subst_read_then >>
   simp[] >> gen_tac >> drule_then irule const_subst_expr_then >>
@@ -413,11 +616,17 @@ Theorem const_subst_eval_for[local]:
     (!s res s'. const_cells_agree roots s /\ eval_stmts cx lbody s = (res,s') ==>
        const_cells_agree roots s') /\
     const_cells_agree roots s ==>
-    eval_for cx tyv nm lbody' vs s = eval_for cx tyv nm lbody vs s
+    eval_for cx tyv nm lbody' cur vs s = eval_for cx tyv nm lbody cur vs s
 Proof
   Induct >- simp[evaluate_def] >>
   rpt strip_tac >>
   simp[evaluate_def, bind_def] >>
+  Cases_on `for_index_in_bounds cx cur (LENGTH vs) s` >>
+  rename1 `for_index_in_bounds cx cur (LENGTH vs) s = (test,mid)` >>
+  `mid = s` by metis_tac[for_index_in_bounds_state] >>
+  qpat_x_assum `mid = s` SUBST_ALL_TAC >>
+  Cases_on `test` >> simp[] >> rename1 `INL go` >>
+  Cases_on `go` >> simp[bind_def] >>
   Cases_on `read_result cx h s` >> drule read_result_state >> strip_tac >>
   gvs[] >> Cases_on `q` >> simp[] >>
   simp[ignore_bind_def, bind_def, push_scope_with_var_def, return_def,
@@ -569,19 +778,26 @@ Proof
       >- (simp[const_computations_related_eq] >>
           metis_tac[const_subst_eval_iterator]) >>
       rpt strip_tac >>
-      qmatch_asmsub_rename_tac `eval_iterator cx it _ = (_, s1)` >>
+      rename1 `eval_iterator cx it _ = (INL iv,s1)` >>
       `const_cells_agree roots s1` by
         (drule_all const_subst_context_iterator_frame >> simp[]) >>
-      simp[const_computations_related_eq, ignore_bind_def, bind_def,
-           check_def, assert_def] >>
-      rw[return_def, raise_def] >>
+      `for_rereads_length cx (subst_consts_stmts E lbody) =
+       for_rereads_length cx lbody` by
+        (simp[for_rereads_length_def] >> irule subst_consts_stmts_contain_writeable_call >>
+         metis_tac[]) >>
       `const_subst_context roots cx (extend_local env nm ty F) E mods art` by
         metis_tac[const_subst_context_extend_local] >>
+      `!s. const_cells_agree roots s ==>
+         eval_stmts cx (subst_consts_stmts E lbody) s = eval_stmts cx lbody s` by
+        metis_tac[const_computations_related_eq] >>
+      `!s res s'. const_cells_agree roots s /\ eval_stmts cx lbody s = (res,s') ==>
+         const_cells_agree roots s'` by metis_tac[const_subst_context_stmts_frame] >>
+      Cases_on `iv` >>
+      simp[pairTheory.UNCURRY, const_computations_related_eq, ignore_bind_def, bind_def,
+           check_def, assert_def] >>
+      rw[return_def, raise_def] >>
       CONV_TAC SYM_CONV >> irule const_subst_eval_for >> qexists `roots` >>
-      simp[] >>
-      conj_tac >- metis_tac[const_subst_context_stmts_frame] >>
-      rpt strip_tac >> first_x_assum drule_all >>
-      simp[const_computations_related_eq])
+      asm_simp_tac bool_ss [] >> first_assum ACCEPT_TAC)
   >~ [`eval_stmts cx []`]
   >- simp[subst_consts_stmt_def, const_computations_related_refl]
   >~ [`eval_stmts cx (s::ss)`]
