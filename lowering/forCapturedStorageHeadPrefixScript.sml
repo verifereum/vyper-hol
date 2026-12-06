@@ -1,6 +1,8 @@
 Theory forCapturedStorageHeadPrefix
 Ancestors
-  forCapturedStorageLive bodyFullForStorage forStorageHeadFrame bodyFullShared
+  forCapturedStorageLive bodyFullForStorageCapture bodyFullForStorage
+  forIterCondition forStorageHeadFrame bodyFullShared
+  vyperInterpreter vyperState loweringPosts
   exprPtrUnwrapRuntimeFrame slotCopyExecution freshWrites
   bodyPtrDefs stmtSimDefs compileEnv emitHelper venomState venomExecSemantics ptrDiscipline
   venomInst vyperStorageFootprint vyperStoragePlaceObserved vyperTypeValues
@@ -18,6 +20,69 @@ Proof
   map_every (fn q => qpat_assum q mp_tac)
     [`LENGTH rs = LENGTH vs - k`,`k <= len`,`len = LENGTH vs`] >>
   POP_ASSUM_LIST (K decide_tac)
+QED
+
+Theorem captured_tail_guard[local]:
+  k + LENGTH rs = len ==>
+  !live. (k = len \/ live <= k) <=>
+    rs = [] \/ ~(len - SUC (PRE (LENGTH rs)) < live)
+Proof
+  Cases_on `rs` >> simp[] >> decide_tac
+QED
+
+Theorem for_captured_storage_checked_condition:
+  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
+    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,Dynamic cap,vs,len)
+    (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,ei,G,tn,s) /\
+  valid_horizon cx st0 H ei.storage_trace /\ dead_lo_ok H (DF H) lo c0 cx /\
+  lookup_block cond func.fn_blocks = SOME bb /\
+  bb.bb_instructions = iter_checked_prefix tr iid name bop idx lvo ++
+    [mk_inst jid JNZ [Var (name 4); Label exit; Label bod] []] /\
+  ALL_DISTINCT [idx;name 0;name 1;name 2;name 3;name 4] /\
+  (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) ==>
+  ?r Gr tnr.
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+       (OK r,Gr,tnr)) /\
+    (r with vs_vars := s.vs_vars) =
+      jump_to (if rs = [] \/
+        FST (for_index_in_bounds cx
+          (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv (Dynamic cap))),len))
+          (PRE (LENGTH rs)) ei) = INL F then exit else bod) s /\
+    tnr.t_mem = tn.t_mem /\ tnr.t_stor = tn.t_stor /\
+    tnr.t_trans = tn.t_trans /\ tnr.t_imm = tn.t_imm /\
+    (!x. ~MEM x (MAP name [0;1;2;3;4]) ==>
+         lookup_var x r = lookup_var x s /\ FLOOKUP Gr x = FLOOKUP G x /\
+         op_taint tnr (Var x) = op_taint tn (Var x))
+Proof
+  strip_tac >>
+  drule_then assume_tac captured_live_index >>
+  drule_all_then assume_tac for_captured_storage_live_observed >>
+  qpat_assum `for_captured_storage_live _ _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o REWRITE_RULE[for_captured_storage_live_def]) >>
+  drule_all for_storage_iterator_current_length >> strip_tac >>
+  `op_prov G (Var idx) = NONE` by simp[op_prov_def] >>
+  `allocas_from lo s` by
+    (qpat_assum `ghost_inv_at (DF H) _ _ _ _ _ _ _ _` mp_tac >>
+     simp[NoAsms, ghost_inv_at_def]) >>
+  `k < dimword (:256)` by decide_tac >>
+  qabbrev_tac `live = w2n (lookup_storage slot (get_storage cx ei tr))` >>
+  `live < dimword (:256) /\ (n2w live:256 word) = lookup_storage slot (get_storage cx ei tr)` by
+    simp[Abbr `live`, wordsTheory.w2n_lt] >>
+  `(if tr then tload slot s else sload slot s) = n2w live` by simp[] >>
+  `k + LENGTH rs = len` by
+    (`LENGTH rs = LENGTH vs - k` by
+       (qpat_assum `rs = DROP k vs` (fn th => simp[NoAsms,th,LENGTH_DROP])) >>
+     map_every (fn q => qpat_assum q mp_tac)
+       [`LENGTH rs = LENGTH vs - k`, `k <= len`, `len = LENGTH vs`] >>
+     POP_ASSUM_LIST (K decide_tac)) >>
+  `(k = len \/ live <= k) <=>
+     rs = [] \/ FST (for_index_in_bounds cx
+       (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv (Dynamic cap))),len))
+       (PRE (LENGTH rs)) ei) = INL F` by
+    (drule_then (qspec_then `live` mp_tac) captured_tail_guard >>
+     simp[NoAsms, for_storage_iterator_index_guard, Abbr `live`]) >>
+  qpat_assum `(k = len \/ live <= k) <=> _` (PURE_REWRITE_TAC o single o SYM) >>
+  drule_all_then (qspec_then `PG` ACCEPT_TAC) for_storage_checked_condition
 QED
 
 (* Choose the scalar execution once. Only the child observation and its

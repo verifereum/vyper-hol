@@ -18,11 +18,11 @@ Triviality snapshot_bind:
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
          (u,Gu,tu) [] (OK tL,GL,tnL)) /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
-    (eval_for cx tyv id loop_body vs) (em,tL,GL,tnL) Q R ==>
+    (eval_for cx tyv id loop_body NONE vs) (em,tL,GL,tnL) Q R ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
-                         (eval_for cx tyv id loop_body items)))
+                         (eval_for cx tyv id loop_body NONE items)))
     (em,u,Gu,tu) Q R
 Proof
   strip_tac >> irule gas_outcome_full_mods_bind_all >> BETA_TAC >>
@@ -58,7 +58,7 @@ Theorem for_array_snapshot_outcome_from_rounds:
   (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
           (INL vs,em with gas_obs := tail)) /\
   check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
-  gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em /\
+  gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (u,Gu,tu) [] (OK tL,GL,tnL)) /\
@@ -69,7 +69,7 @@ Theorem for_array_snapshot_outcome_from_rounds:
   (!a rs es' z J tz.
      ~z.vs_halted /\
      (!H. valid_horizon cx st0 H es'.storage_trace ==> Inv H (a::rs) es' J tz z) /\
-     gas_admissible (eval_for cx tyv id loop_body (a::rs)) (stmt_res_ok lctx) es' ==>
+     gas_admissible (eval_for cx tyv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es' ==>
      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        c.ce_modules cx st0
        (do v <- read_result cx a;
@@ -83,7 +83,7 @@ Theorem for_array_snapshot_outcome_from_rounds:
   (!es' z J tz.
      ~z.vs_halted /\ storage_trace_domain cx st0 es'.storage_trace /\
      (!H. valid_horizon cx st0 H es'.storage_trace ==> Inv H [] es' J tz z) /\
-     gas_admissible (eval_for cx tyv id loop_body []) (stmt_res_ok lctx) es' ==>
+     gas_admissible (eval_for cx tyv id loop_body NONE []) (stmt_res_ok lctx) es' ==>
      ?t G1 tn1. !H. valid_horizon cx st0 H es'.storage_trace ==>
        gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
          (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es' with gas_obs := []) G1 tn1 t) /\
@@ -94,7 +94,7 @@ Theorem for_array_snapshot_outcome_from_rounds:
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
-                         (eval_for cx tyv id loop_body items)))
+                         (eval_for cx tyv id loop_body NONE items)))
     (em,u,Gu,tu) (for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb)
     (for_array_loop_exit ctx cx RetQ)
 Proof
@@ -113,7 +113,7 @@ Proof
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   qabbrev_tac `Exit = \H ex ee gt r. for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r` >>
   sg `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-        c.ce_modules cx st0 (eval_for cx tyv id loop_body vs) (em,s,G,tn)
+        c.ce_modules cx st0 (eval_for cx tyv id loop_body NONE vs) (em,s,G,tn)
         (\H res ee G1 tn1 t. res = INL () /\ Done H ee G1 tn1 t)
         (\H res ee gt r. ?ex. res = INR ex /\ Exit H ex ee gt r)` >-
     (irule eval_for_rounds_full_mods >>
