@@ -302,6 +302,15 @@ Proof
   simp[return_def] >> drule result_array_length_state >> simp[]
 QED
 
+Theorem eval_for_stop_state:
+  for_index_in_bounds cx cur (LENGTH vs) st = (test,mid) ∧
+  test ≠ INL T ∧ eval_for cx tyv nm body cur (r::vs) st = (res,st') ==>
+  st' = st
+Proof
+  strip_tac >> imp_res_tac for_index_in_bounds_state >> gvs[] >>
+  Cases_on `test` >> gvs[Once evaluate_def, bind_def, return_def]
+QED
+
 Theorem handle_loop_exception_state:
   handle_loop_exception e s = (r, s') ==> s' = s
 Proof
