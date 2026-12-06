@@ -200,7 +200,9 @@ Theorem for_storage_iterator_length_instruction:
   (if tr then tload slot s else sload slot s) = n2w len ==>
   ?t G1 tn1.
     t = (update_var tmp (n2w len) s with vs_inst_idx := SUC s.vs_inst_idx) /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
+    G1 = DRESTRICT G (COMPL {tmp}) /\
+    tn1 = (tn with t_var := tn.t_var |+ (tmp,{})) /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
     ~t.vs_halted /\ eval_operand (Var tmp) t = SOME (n2w len) /\
     op_taint tn1 (Var tmp) = {} /\ op_prov G1 (Var tmp) = NONE /\
     tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
@@ -219,7 +221,7 @@ Proof
     (Cases_on `tr` >>
      gvs[Abbr `i`, Abbr `u`, step_inst_base_opcode_eqs, exec_read1_def]) >>
   `!D. ptr_inst_ok D lo 0 ctx func G tn i s` by
-    (gen_tac >> simp[Abbr `i`] >> irule ptr_inst_ok_slot_load >> Cases_on `tr` >> fs[]) >>
+    (rpt gen_tac >> simp[Abbr `i`] >> irule ptr_inst_ok_slot_load >> Cases_on `tr` >> fs[]) >>
   `inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
    i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS` by
     (Cases_on `tr` >>
@@ -228,15 +230,17 @@ Proof
           source_memory_write_ranges_def]) >>
   `ctx_has_dalloca ctx ==> dalloca_no_wrap i s` by
     (Cases_on `tr` >> simp[Abbr `i`, mk_inst_def, dalloca_no_wrap_non_dalloca]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
-    (gen_tac >>
+  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+    (rpt gen_tac >>
      qpat_assum `!D. ptr_inst_ok D _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
      drule_all straight_line_origin_ptr_edge >>
+     disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
      simp[Abbr `t`, Abbr `G1`, Abbr `tn1`]) >>
   `~t.vs_halted` by simp[Abbr `t`, Abbr `u`, update_var_def] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
-    (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_edge _ _ _ _` (qspec_then `D` assume_tac) >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+    (rpt gen_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_edge _ _ _ _`
+       (qspecl_then [`D`,`explicit`] assume_tac) >>
      drule (cj 2 gas_origin_ptr_path_rules) >>
      disch_then (qspecl_then [`[]`, `OK t`, `G1`, `tn1`] mp_tac) >>
      simp[cj 1 gas_origin_ptr_path_rules]) >>
@@ -246,11 +250,14 @@ Proof
   `FLOOKUP G1 tmp = NONE` by
     (simp[Abbr `G1`, Abbr `i`] >> irule scalar_load_output_prov >>
      Cases_on `tr` >> simp[]) >>
+  `G1 = DRESTRICT G (COMPL {tmp})` by
+    (simp[fmap_eq_flookup, FLOOKUP_DRESTRICT] >> gen_tac >>
+     Cases_on `x = tmp` >> simp[] >>
+     simp[Abbr `G1`, Abbr `i`, scalar_step_old_prov]) >>
   qexistsl [`t`, `G1`, `tn1`] >>
   simp[Abbr `t`, Abbr `u`, update_var_def, eval_operand_def, lookup_var_def,
        op_taint_def, op_prov_def, FLOOKUP_UPDATE] >>
-  rpt strip_tac >> simp[Abbr `G1`, Abbr `i`, scalar_step_old_prov] >>
-  metis_tac[]
+  simp[FLOOKUP_DRESTRICT]
 QED
 
 (* The dynamic array's header load can follow any expression operand. The
@@ -284,7 +291,8 @@ Proof
   `~not_fresh_at sa tmp` by fs[not_fresh_at_def] >>
   qpat_x_assum `tmp = STRING _ _` kall_tac >>
   drule_all for_storage_iterator_length_instruction >>
-  disch_then (qspecl_then [`explicit`,`PG`,`G`] strip_assume_tac) >>
+  disch_then (qspecl_then [`PG`,`G`] strip_assume_tac) >>
   qexistsl [`tmp`, `t`, `G1`, `tn1`] >>
-  simp[update_var_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE]
+  simp[update_var_def, eval_operand_def, lookup_var_def, op_taint_def, op_prov_def,
+       FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]
 QED
