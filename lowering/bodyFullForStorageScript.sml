@@ -1400,7 +1400,7 @@ Finalise for_storage_array_head_prefix_at_prov
 Theorem for_storage_observed_head_from_prefix:
   !DF lo d ctx func cx RetQ lctx c0 e0 sa0 s0 G0 tn0 tr slot dst tyv typ
    vs len nb id env p idx lvo sd body st0 explicit PG ep exit incr sa st bc
-   sb0 inst bop a rs k addr ei s G tn u Gu tnu.
+   sb0 inst bop cur a rs k addr ei s G tn u Gu tnu.
     0 < type_slot_size tyv /\ body_for_full_ok_mods mods exps cx tyv id body vs /\
     id NOTIN FDOM env.var_types /\
     declare_local c0 id typ sd = (bc,st) /\ c0.ce_alloca_locals /\
@@ -1439,7 +1439,9 @@ Theorem for_storage_observed_head_from_prefix:
     evaluate_type (get_tenv cx) typ = SOME tyv /\ well_formed_type_value tyv /\
     expr_sim_inv_mods mods c0 cx env ei /\ ce_locals_declared c0 env /\ locals_alloc_ok c0 env /\
     lookup_scopes id ei.scopes = NONE /\
-    gas_admissible (eval_for cx tyv id body (a::rs)) (stmt_res_ok lctx) ei /\
+    gas_admissible (eval_for cx tyv id body cur (a::rs)) (stmt_res_ok lctx) ei /\
+    (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
+          (INL T,ei with gas_obs := gs)) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,Gu,tnu)) /\
     (!H. valid_horizon cx st0 H ei.storage_trace ==>
@@ -1647,11 +1649,9 @@ QED
 Resume for_storage_observed_head_from_prefix[body_gas]:
   simp[Abbr `EB`] >>
   irule forConsBodyGasTheory.captured_storage_body_admissible >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`a`, `lctx`, `stmt_res_ok lctx`, `rs`] >>
-  conj_tac >- simp[] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  first_assum ACCEPT_TAC
+  simp[] >>
+  qexistsl [`a`, `cur`, `lctx`, `stmt_res_ok lctx`, `rs`] >>
+  simp[]
 QED
 
 Resume for_storage_observed_head_from_prefix[execute]:
