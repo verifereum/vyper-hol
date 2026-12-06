@@ -16,7 +16,9 @@ Theorem for_captured_storage_cons_from_stages_mods:
     for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,es,G,tn,s)) /\
-  gas_admissible (eval_for cx tyv id stmts (a::rs)) (stmt_res_ok lctx) es /\
+  gas_admissible (eval_for cx tyv id stmts cur (a::rs)) (stmt_res_ok lctx) es /\
+  (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
+        (INL T,es with gas_obs := gs)) /\
   (storage_trace_domain cx st0 es.storage_trace ==>
    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
      (bind (read_result cx a) (push_scope_with_var id tyv)) (es,s,G,tn)
@@ -160,7 +162,9 @@ Resume for_captured_storage_cons_from_stages_mods[entry_inputs]:
   `gas_admissible (eval_stmts cx stmts) (stmt_res_ok (InLoop exit incr)) mid` by
     (qpat_assum `mid = es with <| scopes := _; gas_obs := [] |>` SUBST1_TAC >>
      irule captured_storage_body_admissible >>
-     simp[] >> qexistsl [`a`,`lctx`,`stmt_res_ok lctx`,`rs`] >> simp[]) >>
+     simp[] >>
+     goal_assum (drule_at (Pat `gas_admissible _ _ _`)) >>
+     qexists_tac `lctx` >> simp[]) >>
   qpat_assum `!v eb G1 tn1 z. _ ==> gas_outcome_full_mods _ _ _ _ clean _ _ _`
     (qspecl_then [`v`,`mid`,`G1`,`tn1`,`t`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> disch_then ACCEPT_TAC
