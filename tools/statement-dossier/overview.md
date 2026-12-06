@@ -11,8 +11,8 @@ module and no exports:
   when its hypotheses hold, running the compiled deployment bytecode
   either stops by starvation (below) or gives the constructor's result,
   and then, if the constructor succeeded and the new account isn't
-  scheduled for deletion, it has installed a contract that the call
-  theorems apply to.
+  scheduled for deletion, the contract is deployed, as the call theorems
+  assume, in the world the creation frame hands over.
 - **Call correctness**
   ([`vyper_call_correct_deployed_mods`](#thm-e2eModsDeployed-vyper_call_correct_deployed_mods)):
   a later call to that contract, with any calldata, either gives the
@@ -21,8 +21,8 @@ module and no exports:
   whole transaction, when neither the contract nor the account holding its code
   is scheduled for deletion and the frame was entered by a call made in the
   world it started from
-  (below), the contract is still deployed for the next call, storage
-  condition included. The code may be held by another account than the
+  (below), the contract is still deployed in the world after the call,
+  storage condition included. The code may be held by another account than the
   one it runs for, as with an EIP-7702 delegated account (below).
 - **Gas sufficiency for deployment and for calls**
   ([`e2e_deploy_gas_sufficient_mods`](#thm-e2eModsDeployed-e2e_deploy_gas_sufficient_mods),
@@ -129,8 +129,8 @@ plain-language note on each. In groups:
   regions of the same kind not to overlap, transient regions to avoid the
   lock slots, for a call, the source's initial storage to decode on the
   regions ([`storage_ok`](#def-e2eCorrectness-storage_ok), part of
-  `deployed_mods`; deployment doesn't assume it, and establishes it for later
-  calls), and the
+  `deployed_mods`; deployment doesn't assume it and, under the conditions
+  below, establishes it in the world the creation frame hands over), and the
   source run, for every gas filling, to keep within them: every storage
   region it uses is in `H`, every lock it takes is in the lock list, and
   every storage it takes back from a called contract decodes on the
@@ -163,17 +163,25 @@ storage start empty. The run finishes, and either the frame is
   source state is well typed and deployed, and its storage meets the
   storage condition for `H`.
 
-`deployed_mods H` is the one thing the call theorems assume about the installed
-contract and its state, so the two compose: the call theorems apply to each
-later call whose own hypotheses (below) hold, and the call correctness
-theorem concludes that the same `deployed_mods H` holds for the call after
-it. After a successful nested creation,
-[`world_after_call`](#def-e2eDeployed-world_after_call) uses the EVM's live
-accounts, transient storage and pending deletions. The resumed factory
-already holds the creation frame's logs, so the source world's frame-local
-logs are empty. After a successful root creation the next transaction uses
+Of the call theorems' hypotheses, `deployed_mods H` is the one about the
+installed contract and its state that deployment can supply. Unless the frame starved, after a successful
+deployment whose account isn't scheduled for deletion, the deployment theorem
+gives it in the world the
+creation frame hands over,
+[`world_after_call`](#def-e2eDeployed-world_after_call). After a root
+creation that is the next transaction's world,
 [`next_source_machine`](#def-e2eDefs-next_source_machine), which applies
-deletions and clears transient storage, logs and pending deletions.
+deletions and clears transient storage, logs and pending deletions. After a
+successful nested creation it is the world the factory resumes in, with the
+EVM's live accounts, transient storage and pending deletions. The resumed
+factory already holds the creation frame's logs, so the source world's
+frame-local logs are empty. A call whose own hypotheses (below) hold,
+`deployed_mods H` included, is covered by the call theorems. When neither the
+contract nor the account holding its code is scheduled for deletion and the
+frame was entered by a call made in the world it started from, call
+correctness hands the same `deployed_mods H` on to the world after that call.
+The factory's own code that runs between a nested creation and a later call
+in the same transaction is not covered (below).
 
 <!-- dossier: thm-e2eModsDeployed-e2e_deploy_correctness_deployed_mods -->
 
@@ -212,8 +220,8 @@ for another: a call to an EIP-7702 delegated account, a `CALLCODE`, or a
 transfer on entry. The entry still checks payability. The account at `p` holds
 the runtime bytecode followed by the encoding of the target's immutables, the
 target's account has code of its own, and storage, balances and the
-source state are the target's. The deployment theorem establishes
-`deployed_mods` only with `p` the new account; for another `p` it is the
+source state are the target's. Where the deployment theorem gives
+`deployed_mods`, it is with `p` the new account; for another `p` it is the
 theorem user's to establish. `self.codesize` is the length of the running
 code, immutables included.
 
@@ -224,8 +232,9 @@ it started from (the snapshot condition below), it is still `deployed_mods H`,
 storage condition included,
 in the source world after the call
 ([`world_after_call`](#def-e2eDeployed-world_after_call)), for a nested
-frame as for a root one. So the call theorems apply again to the next
-call, whose other hypotheses still have to hold.
+frame as for a root one. A later call whose own hypotheses hold,
+`deployed_mods H` included, is covered again; after a nested frame the
+caller's own code runs in between (below).
 
 - `run_call` returns `INL ()` when the frame was nested and control went
   back to its caller, `INR NONE` when a root frame succeeded,
@@ -297,10 +306,11 @@ frame, it does not run out of gas.
 - **Reason strings and exact gas.** The revert data of an `assert` or a
   `raise` without a custom error, such as a reason string, isn't compared.
   Gas sufficiency says some amount of gas is enough; it gives no bound.
-- **Transaction-level composition.** A factory deployment followed by
-  a call within one transaction is outside the deployment theorems.
-  Root transactions to EIP-7702 delegated accounts are outside the
-  transaction-level theorems.
+- **Whole transactions.** The four theorems are about one frame. Between a
+  nested creation and a later call in the same transaction the factory's
+  own code runs, and composing it with these theorems is not stated here.
+  The repository's whole-transaction theorems, which this page doesn't
+  show, exclude root transactions to EIP-7702 delegated accounts.
 
 ## Checking it yourself
 

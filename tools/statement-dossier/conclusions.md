@@ -33,8 +33,8 @@ The source constructor succeeds, giving the source machine `am'`.
 
 The contract is deployed at its address in `world_after_call am' r es'`.
 This gives the `deployed_mods H` condition used by the call theorems,
-including storage validity for `H`. A nested creation hands on the live
-world after the factory resumes. A root creation hands on the next
+including storage validity for `H`. After a nested creation that is the
+world the factory resumes in. After a root creation it is the next
 transaction's source world.
 
 # vyper_call_correct_deployed_mods
