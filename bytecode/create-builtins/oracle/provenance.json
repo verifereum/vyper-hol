@@ -48,7 +48,9 @@
     "rcr03_rawcreate_rof.vy": "275f3c770542904c10af7e6ac9f2f9967656b682e51c1e249426d877451184e2",
     "rcr04_rawcreate_storage.vy": "0c1eaa44fdf49ce634d75f5c90d03353adfa681f8c32e296b4bce6f56fc90338",
     "rcr05_rawcreate_args.vy": "f0d2f5a36380dd38250846616a5af0e3f57147ecf73d4bf3af62967a0f873b20",
-    "rcr06_rawcreate_salt.vy": "7d4c439b9c47e33c3ab53c62432b3db0163f655317979ab12d1d77e26c8bf52e"
+    "rcr06_rawcreate_salt.vy": "7d4c439b9c47e33c3ab53c62432b3db0163f655317979ab12d1d77e26c8bf52e",
+    "rcr07_rawcreate_immutable_initcode.vy": "69852bbfaba6665aa314355db4983a2f5b79abd3691f296c7f6303423a98da5d",
+    "rcr08_rawcreate_immutable_runtime.vy": "88afc3b3b09615dc04cc542e3fd6727165e92490a75fd0183eb406b692c5192f"
   },
   "outputs": {
     "cb01_blueprint.hex": "4a835dab8d9df010992c97345d2dfc24af7d2c47ad13225713475c60e775816d",
@@ -112,6 +114,10 @@
     "rcr05_rawcreate_args.hex": "05414cc236b93dea6e56ca9bd9ec2e702ee48a502178cd4b9bf2712d6ea837ff",
     "rcr05_rawcreate_args.json": "1976172969c4cd6c318bdb07af084d68268c5483190e8a02e51dde8aef9100be",
     "rcr06_rawcreate_salt.hex": "847c1305add686ff3234ffad869e048a30f150fec1f80a790da13d8767adbdf6",
-    "rcr06_rawcreate_salt.json": "955f36d539e41ac8d6f777129d719041a4585c91ec2d080d378871ec58caff18"
+    "rcr06_rawcreate_salt.json": "955f36d539e41ac8d6f777129d719041a4585c91ec2d080d378871ec58caff18",
+    "rcr07_rawcreate_immutable_initcode.hex": "be702df05823f0ec16d0b703a365e2d11990960c4c335cbd0ec85c66b386c06f",
+    "rcr07_rawcreate_immutable_initcode.json": "c19b21718cac5eb5a42d9f2dfc8cff209cdd170a20663131ca80eda57b27e535",
+    "rcr08_rawcreate_immutable_runtime.hex": "35c0347e11b805782cce288d5f6ed5cfb779ba57ee6d4cbb3c6decdb33f053d3",
+    "rcr08_rawcreate_immutable_runtime.json": "47d31b0401721ab34d5c708f81c90e420f25793bd805a827856c4f8c1df2a45d"
   }
 }

@@ -77,6 +77,10 @@
       "sha256": "f83fe33ded4fd11a22e31eeb45a5216ed52eef35a7cc2ab50f2e11de67126d37"
     },
     {
+      "path": "bytecode/patches/5339-raw-create-immutable-bytecode.patch",
+      "sha256": "d4574dc465301bb2ab56f9da94478d206963fbca8af4b967ada7a30f7571d667"
+    },
+    {
       "path": "bytecode/patches/5344-uint2str-buffer.patch",
       "sha256": "e9278c082882fa6207c9706a4a3917d2e49bfd29893762f0b999fa8a51b1e2c2"
     },

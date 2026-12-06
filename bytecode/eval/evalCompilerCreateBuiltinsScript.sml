@@ -13,6 +13,8 @@ Ancestors
   evalCompilerCreateBuiltinsRcr06RawcreateSalt
   evalCompilerCreateBuiltinsRcr02RawcreateArgsSalt
   evalCompilerCreateBuiltinsRcr05RawcreateArgs
+  evalCompilerCreateBuiltinsRcr07RawcreateImmutableInitcode
+  evalCompilerCreateBuiltinsRcr08RawcreateImmutableRuntime
 Libs
   evalCompilerBytecodeLib wordsLib
 
@@ -81,6 +83,8 @@ val checked_names = List.concat (map DB.theorems
    "evalCompilerCreateBuiltinsRcr06RawcreateSalt",
    "evalCompilerCreateBuiltinsRcr02RawcreateArgsSalt",
    "evalCompilerCreateBuiltinsRcr05RawcreateArgs",
+   "evalCompilerCreateBuiltinsRcr07RawcreateImmutableInitcode",
+   "evalCompilerCreateBuiltinsRcr08RawcreateImmutableRuntime",
    "evalCompilerCreateBuiltins"])
   |> map #1
   |> List.filter (String.isSuffix suffix)
