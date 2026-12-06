@@ -26,8 +26,9 @@ fixtures. The manifest includes every accepted fixture, including the
 blueprint and raw-create cases restored by the direct encoder and bytecode-type
 buffer sizing from vyperlang/vyper#5127.
 
-With the `VYPER_PIN` compiler on `PATH`, compare an accepted fixture's deploy
-and runtime bytecode with its committed `.hex` file, for example:
+With the `VYPER_PIN` compiler on `PATH` and the `bytecode/patches/` series
+applied, compare an accepted fixture's deploy and runtime bytecode with its
+committed `.hex` file, for example:
 
 ```sh
 vyper --experimental-codegen --evm-version prague -O none \
@@ -58,11 +59,11 @@ The task identifies separate prerequisites for dynamic scratch allocation
 and bytecode/raw-argument domain rules (#571). Keep their diagnostic verdicts
 separate from unconditional creation-lowering failures.
 
-The results below predate the `0.5.0b1` oracles: they compare against
-`0.5.0a4+commit.cd74ce4f`. Observed comparison results on 2026-10-25, after matching Vyper's
+The original 23-witness probe compared against `0.5.0a4+commit.cd74ce4f` on
+2026-10-25, after matching Vyper's
 `ADD`/`NOT`/`AND` DALLOCA alignment, pure-addition `BUMP`, the result-branch
 FMP restore, and pinned Vyper's dead-output rule for multi-output instructions.
-The full 23-witness probe produced these verdicts:
+The final row uses the current patched pin.
 
 | Witnesses | Verdict | Relevant boundary |
 | --- | --- | --- |
@@ -72,13 +73,13 @@ The full 23-witness probe produced these verdicts:
 | `cb01_blueprint` through `cb07_blueprint_args_salt` | MATCH | Scratch restore and dead-output stack planning |
 | `dom06_blueprint_rawargs_b32` | MATCH | 200-byte runtimes agree; the #571 source-domain restriction remains a separate prerequisite |
 | `nest01_create_in_call` | PARITY_DEFECT | Outer raw-call lowering (#554) still emits INVALID |
+| `rcr07_rawcreate_immutable_initcode`, `rcr08_rawcreate_immutable_runtime` | MATCH (patched `0.5.0b1`) | Constructor and runtime `raw_create` each take a three-word (96-byte) snapshot of immutable `Bytes[64]` and pass 33 bytes of initcode to `CREATE` (vyperlang/vyper#5339) |
 
 In that historical run, every witness was accepted by the checked frontend
 and produced `SOME` bytecode.
 Creation remains excluded by `supported_program`, as required until #575.
 The retained manifest now includes `nest01_create_in_call`; its exact parity
-theorem checks the repaired nested `raw_call` path. The table above records the
-older probe's verdicts, not the current manifest's results.
+theorem checks the repaired nested `raw_call` path.
 
 For `cc01_copy`, pinned Vyper's pre-DFT runtime block contains a restore of
 its FMP runner from the allocation pointer immediately before the final

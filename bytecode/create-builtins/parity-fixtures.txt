@@ -28,3 +28,5 @@ rcr03_rawcreate_rof
 rcr04_rawcreate_storage
 rcr05_rawcreate_args
 rcr06_rawcreate_salt
+rcr07_rawcreate_immutable_initcode
+rcr08_rawcreate_immutable_runtime

@@ -95,6 +95,8 @@ current series contains:
   the next function's spill base.
 - `5338-widen-bytestring-convert.patch`, vyperlang/vyper#5338: widening
   bytestring conversions copy the value into a buffer of the result type.
+- `5339-raw-create-immutable-bytecode.patch`, vyperlang/vyper#5339:
+  `raw_create` snapshots immutable initcode into memory before creation.
 - `5344-uint2str-buffer.patch`, vyperlang/vyper#5344: `uint2str` allocates
   `n_digits` bytes beyond its result type's size, since its result starts up
   to `n_digits` bytes into the buffer and consumers copy the full type size.
