@@ -1,8 +1,8 @@
-(* Emit the existing CV translation of run_test, without changing its semantics. *)
+(* Emit the equivalent native replay entry. *)
 Theory vyperTestEmit
 Ancestors
   vyperSmallStepCV
-  vyperTestRunner cv jsonToVyper vyperState vyperValueOperation
+  vyperTestNative cv jsonToVyper vyperState vyperValueOperation
   jsonToVyperCV vfmCompute
 Libs
   EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib
@@ -52,7 +52,7 @@ Definition cv_parse_initial_code_def:
   cv_parse_initial_code code = cv_parse_code (cv$Num 0) (cv$Num 0) code
 End
 
-val entry = prim_mk_const {Thy = "vyperTestRunner", Name = "cv_run_test"};
+val entry = prim_mk_const {Thy = "vyperTestNative", Name = "cv_run_test_native"};
 val frontend = prim_mk_const
   {Thy = "jsonToVyperCV", Name = "cv_translate_annotated_ast"};
 val summary = prim_mk_const
