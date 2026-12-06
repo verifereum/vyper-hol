@@ -11,7 +11,8 @@ Theorem effect_free_source_mutual:
   (!cx:evaluation_context. !s:stmt. T) /\
   (!cx:evaluation_context. !ss:stmt list. T) /\
   (!cx:evaluation_context. !it:iterator. T) /\
-  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list. !vs:eval_result list. T) /\
+  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list.
+    !cur:(eval_result # num) option. !vs:eval_result list. T) /\
   (!cx e. !es result es'.
     ~supported_expr_exists expr_effect_root e /\ eval_expr cx e es = (result,es') ==>
     es' with <|gas_obs := []; outcomes := NONE; requests := []; storage_trace := []|> =
