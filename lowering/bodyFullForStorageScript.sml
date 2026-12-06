@@ -1377,6 +1377,186 @@ Finalise for_storage_checked_condition
 (* The length comparison and scaled offset are scalars. The final ADD
    preserves the base's provenance at ep, regardless of its storage bank.
    The prefix is uniform in the dead policy. *)
+Theorem for_storage_array_head_address:
+  lookup_block bod func.fn_blocks = SOME bb /\ sa.cs_current_bb = bod /\
+  sa.cs_current_insts =
+  [mk_inst h MUL [Var idx; Lit (n2w n)] [ov]] ++
+  (if case bd of Fixed v => F | Dynamic v1 => T then
+     [mk_inst (h + 1) ADD [Lit 1w; Var ov] [tot]]
+   else []) ++
+  [mk_inst (h + if case bd of Fixed v => F | Dynamic v1 => T then 2 else 1) ADD
+     [base_op;
+      Var (if (case bd of Fixed v => F | Dynamic v1 => T) then tot else ov)]
+     [ep]] /\
+  (!j. j < LENGTH sa.cs_current_insts ==>
+       get_instruction bb j = SOME (fEL sa.cs_current_insts j)) /\
+  ALL_DISTINCT
+    (if (case bd of Fixed v => F | Dynamic v1 => T) then [ov; tot; ep]
+     else [ov; ep]) /\
+  ~MEM idx
+    (if (case bd of Fixed v => F | Dynamic v1 => T) then [ov; tot; ep]
+     else [ov; ep]) /\
+  s.vs_current_bb = bod /\ s.vs_inst_idx = 0 /\ ~s.vs_halted /\
+  lookup_var idx s = SOME (n2w k) /\
+  FLOOKUP G idx = NONE /\ op_taint tn (Var idx) = {} /\
+  eval_operand base_op s = SOME slot /\ op_taint tn base_op = {} /\
+  (!x. base_op = Var x ==>
+     ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
+             then [ov; tot; ep] else [ov; ep])) /\
+  allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?u Gu tnu.
+    (!D explicit.
+       gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+         (OK u,Gu,tnu)) /\
+    u =
+    update_var ep
+      ((if case bd of Fixed v => F | Dynamic v1 => T then slot + 1w else slot) +
+       n2w (k * n))
+      (if (case bd of Fixed v => F | Dynamic v1 => T) then
+         update_var tot (1w + n2w (k * n))
+           (update_var ov (n2w (k * n)) s)
+       else update_var ov (n2w (k * n)) s) with
+    vs_inst_idx := LENGTH sa.cs_current_insts /\
+    Gu = set_prov
+      (DRESTRICT G (COMPL (set
+        (if (case bd of Fixed v => F | Dynamic v1 => T) then
+           [ov; tot] else [ov]))))
+      [ep] (op_prov G base_op) /\
+    tnu =
+    tn with
+    t_var :=
+      FOLDL (\m x. fmupdate x {} m) tn.t_var
+        (if (case bd of Fixed v => F | Dynamic v1 => T) then [ov; tot; ep]
+         else [ov; ep]) /\ u.vs_current_bb = sa.cs_current_bb /\
+    u.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~u.vs_halted /\
+    eval_operand (Var ep) u =
+    SOME
+      ((if case bd of Fixed v => F | Dynamic v1 => T then slot + 1w else slot) +
+       n2w (k * n)) /\ FLOOKUP Gu ep = op_prov G base_op /\
+    op_taint tnu (Var ep) = {} /\
+    (!x. ~MEM x
+           (if (case bd of Fixed v => F | Dynamic v1 => T) then
+              [ov; tot; ep]
+            else [ov; ep]) ==>
+         lookup_var x u = lookup_var x s /\ FLOOKUP Gu x = FLOOKUP G x /\
+         op_taint tnu (Var x) = op_taint tn (Var x)) /\ allocas_from lo u /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp u)
+Proof
+  strip_tac >>
+  qabbrev_tac `dyn = (case bd of Dynamic _ => T | Fixed _ => F)` >>
+  qabbrev_tac `s2 = update_var ov (n2w(k*n)) s with vs_inst_idx := 1` >>
+  qabbrev_tac `G2 = DRESTRICT G (COMPL {ov})` >>
+  qabbrev_tac `tn2 = tn with t_var := tn.t_var |+ (ov,{})` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (s,G,tn) [] (OK s2,G2,tn2)` by suspend "mul" >>
+  qabbrev_tac `s3 = if dyn then
+    update_var tot (1w+n2w(k*n)) s2 with vs_inst_idx := 2 else s2` >>
+  qabbrev_tac `G3 = if dyn then DRESTRICT G2 (COMPL {tot}) else G2` >>
+  qabbrev_tac `tn3 = if dyn then tn2 with t_var := tn2.t_var |+ (tot,{}) else tn2` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (s2,G2,tn2) [] (OK s3,G3,tn3)` by suspend "optional" >>
+  qabbrev_tac `u = update_var ep ((if dyn then slot+1w else slot)+n2w(k*n)) s3
+    with vs_inst_idx := LENGTH sa.cs_current_insts` >>
+  qabbrev_tac `Gu = set_prov G3 [ep] (op_prov G base_op)` >>
+  qabbrev_tac `tnu = tn3 with t_var := tn3.t_var |+ (ep,{})` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (s3,G3,tn3) [] (OK u,Gu,tnu)` by suspend "last" >>
+  qexistsl_tac [`u`,`Gu`,`tnu`] >>
+  conj_tac >- metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
+  suspend "endpoint"
+QED
+
+Resume for_storage_array_head_address[mul]:
+  `get_instruction bb s.vs_inst_idx =
+    SOME (mk_inst h MUL [Var idx;Lit (n2w n)] [ov])` by
+    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  rpt gen_tac >>
+  simp[Abbr `s2`, Abbr `G2`, Abbr `tn2`] >>
+  drule_at (Pos (el 3)) for_storage_scalar_step_prov >>
+  disch_then (qspecl_then [`n2w n`,`n2w k`,`n2w(k*n)`] mp_tac) >>
+  simp[wordsTheory.word_mul_n2w, set_prov_def] >>
+  disch_then irule >>
+  Cases_on `dyn` >>
+  gvs[allocas_from_def, allocas_below_fmp_def, op_taint_def,
+    eval_operand_def, lookup_var_def, update_var_def, jump_to_def,
+    op_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
+  metis_tac[]
+QED
+
+Resume for_storage_array_head_address[optional]:
+  Cases_on `dyn`
+  >- (gvs[Abbr `s3`, Abbr `G3`, Abbr `tn3`] >>
+      `get_instruction bb s2.vs_inst_idx =
+        SOME (mk_inst (h+1) ADD [Lit 1w;Var ov] [tot])` by
+        (simp[Abbr `s2`] >>
+         qpat_x_assum `!j. _ ==> get_instruction bb j = _`
+           (qspec_then `1` mp_tac) >> simp[]) >>
+      `s2.vs_inst_idx = 1` by simp[Abbr `s2`] >>
+      rpt gen_tac >>
+      drule_at (Pos (el 3)) for_storage_scalar_step_prov >>
+      disch_then (qspecl_then [`n2w(k*n)`,`1w`,`1w+n2w(k*n)`] mp_tac) >>
+      simp[set_prov_def, op_prov_def] >> disch_then irule >>
+      gvs[Abbr `s2`, Abbr `G2`, Abbr `tn2`,
+        eval_operand_def, lookup_var_def, update_var_def, jump_to_def,
+        op_taint_def, op_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE,
+        allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
+  simp[Abbr `s3`, Abbr `G3`, Abbr `tn3`] >> rpt gen_tac >>
+  irule (cj 1 gas_origin_ptr_path_rules) >>
+  simp[Abbr `s2`, update_var_def, jump_to_def]
+QED
+
+Resume for_storage_array_head_address[last]:
+  rpt (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _` kall_tac) >>
+  `s3.vs_inst_idx = (if dyn then 2 else 1) /\
+   LENGTH sa.cs_current_insts = SUC s3.vs_inst_idx /\
+   get_instruction bb s3.vs_inst_idx = SOME
+     (mk_inst (h+(if dyn then 2 else 1)) ADD
+       [base_op;Var (if dyn then tot else ov)] [ep])` by
+    (Cases_on `dyn` >>
+     simp[Abbr `s3`, Abbr `s2`] >>
+     qpat_x_assum `!j. _ ==> get_instruction bb j = _`
+       (qspec_then `if dyn then 2 else 1` mp_tac) >> gvs[]) >>
+  `op_prov G3 base_op = op_prov G base_op` by
+    (Cases_on `dyn` >> Cases_on `base_op` >>
+     gvs[Abbr `G3`, Abbr `G2`, op_prov_def, FLOOKUP_DRESTRICT] >>
+     rw[] >> metis_tac[]) >>
+  rpt gen_tac >>
+  simp[Abbr `u`, Abbr `Gu`, Abbr `tnu`] >>
+  qpat_x_assum `op_prov G3 base_op = op_prov G base_op` (SUBST1_TAC o SYM) >>
+  drule_at (Pos (el 3)) for_storage_scalar_step_prov >>
+  disch_then (qspecl_then
+    [`(if dyn then 1w else 0w)+n2w(k*n)`,`slot`,
+     `(if dyn then slot+1w else slot)+n2w(k*n)`] mp_tac) >>
+  Cases_on `dyn` >> simp[wordsTheory.WORD_ADD_ASSOC, wordsTheory.WORD_ADD_0] >>
+  disch_then irule >>
+  Cases_on `base_op` >>
+  gvs[Abbr `s3`, Abbr `s2`,
+    Abbr `G3`, Abbr `G2`, Abbr `tn3`, Abbr `tn2`,
+    eval_operand_def, lookup_var_def, update_var_def, jump_to_def,
+    op_taint_def, op_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE,
+    allocas_from_def, allocas_below_fmp_def] >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Resume for_storage_array_head_address[endpoint]:
+  rpt (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _` kall_tac) >>
+  `G3 = DRESTRICT G (COMPL (set (if dyn then [ov;tot] else [ov])))` by
+    (Cases_on `dyn` >>
+     simp[Abbr `G3`, Abbr `G2`, fmap_eq_flookup, FLOOKUP_DRESTRICT] >>
+     metis_tac[]) >>
+  Cases_on `dyn` >> Cases_on `op_prov G base_op` >>
+  gvs[Abbr `u`, Abbr `Gu`, Abbr `tnu`, Abbr `s3`, Abbr `s2`,
+    Abbr `tn3`, Abbr `tn2`,
+    update_var_def, jump_to_def, eval_operand_def, lookup_var_def,
+    op_taint_def, set_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE,
+    allocas_from_def, allocas_below_fmp_def] >>
+  rpt strip_tac >> gvs[Abbr `G2`, FLOOKUP_DRESTRICT] >>
+  metis_tac[]
+QED
+
+Finalise for_storage_array_head_address
+
 Theorem for_storage_array_head_prefix_at_prov:
   lookup_block cond func.fn_blocks = SOME cb /\
   cb.bb_instructions =
@@ -1502,117 +1682,42 @@ Resume for_storage_array_head_prefix_at_prov[branch]:
 QED
 
 Resume for_storage_array_head_prefix_at_prov[address]:
-  qabbrev_tac `dyn = (case bd of Dynamic _ => T | Fixed _ => F)` >>
-  qabbrev_tac `s2 = update_var ov (n2w(k*n)) q with vs_inst_idx := 1` >>
-  qabbrev_tac `G2 = DRESTRICT G1 (COMPL {ov})` >>
-  qabbrev_tac `tn2 = tn1 with t_var := tn1.t_var |+ (ov,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-     (q,G1,tn1) [] (OK s2,G2,tn2)` by suspend "mul" >>
-  qabbrev_tac `s3 = if dyn then
-    update_var tot (1w+n2w(k*n)) s2 with vs_inst_idx := 2 else s2` >>
-  qabbrev_tac `G3 = if dyn then DRESTRICT G2 (COMPL {tot}) else G2` >>
-  qabbrev_tac `tn3 = if dyn then tn2 with t_var := tn2.t_var |+ (tot,{}) else tn2` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-     (s2,G2,tn2) [] (OK s3,G3,tn3)` by suspend "optional" >>
-  qabbrev_tac `u = update_var ep ((if dyn then slot+1w else slot)+n2w(k*n)) s3
-    with vs_inst_idx := LENGTH sa.cs_current_insts` >>
-  qabbrev_tac `Gu = set_prov G3 [ep] (op_prov G base_op)` >>
-  qabbrev_tac `tnu = tn3 with t_var := tn3.t_var |+ (ep,{})` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-     (s3,G3,tn3) [] (OK u,Gu,tnu)` by suspend "last" >>
-  qexistsl_tac [`u`,`Gu`,`tnu`] >>
-  conj_tac >- metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
-  suspend "endpoint"
-QED
-
-Resume for_storage_array_head_prefix_at_prov[mul]:
-  `get_instruction bb q.vs_inst_idx =
-    SOME (mk_inst h MUL [Var idx;Lit (n2w n)] [ov])` by
-    (simp[Abbr `q`, Abbr `s1`, jump_to_def] >>
-     first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `q.vs_inst_idx = 0` by simp[Abbr `q`, jump_to_def] >>
-  rpt gen_tac >>
-  simp[Abbr `s2`, Abbr `G2`, Abbr `tn2`] >>
-  drule_at (Pos (el 3)) for_storage_scalar_step_prov >>
-  disch_then (qspecl_then [`n2w n`,`n2w k`,`n2w(k*n)`] mp_tac) >>
-  simp[wordsTheory.word_mul_n2w, set_prov_def] >>
-  disch_then irule >>
-  Cases_on `dyn` >>
-  gvs[allocas_from_def, allocas_below_fmp_def, op_taint_def,
-    Abbr `q`, Abbr `s1`, Abbr `G1`, Abbr `tn1`,
-    eval_operand_def, lookup_var_def, update_var_def, jump_to_def,
-    op_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
-  metis_tac[]
-QED
-
-Resume for_storage_array_head_prefix_at_prov[optional]:
-  Cases_on `dyn`
-  >- (gvs[Abbr `s3`, Abbr `G3`, Abbr `tn3`] >>
-      `get_instruction bb s2.vs_inst_idx =
-        SOME (mk_inst (h+1) ADD [Lit 1w;Var ov] [tot])` by
-        (simp[Abbr `s2`] >>
-         qpat_x_assum `!j. _ ==> get_instruction bb j = _`
-           (qspec_then `1` mp_tac) >> simp[]) >>
-      `s2.vs_inst_idx = 1` by simp[Abbr `s2`] >>
-      rpt gen_tac >>
-      drule_at (Pos (el 3)) for_storage_scalar_step_prov >>
-      disch_then (qspecl_then [`n2w(k*n)`,`1w`,`1w+n2w(k*n)`] mp_tac) >>
-      simp[set_prov_def, op_prov_def] >> disch_then irule >>
-      gvs[Abbr `s2`, Abbr `q`, Abbr `s1`, Abbr `G2`, Abbr `tn2`,
-        eval_operand_def, lookup_var_def, update_var_def, jump_to_def,
-        op_taint_def, op_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE,
-        allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-  simp[Abbr `s3`, Abbr `G3`, Abbr `tn3`] >> rpt gen_tac >>
-  irule (cj 1 gas_origin_ptr_path_rules) >>
-  simp[Abbr `s2`, Abbr `q`, Abbr `s1`, update_var_def, jump_to_def]
-QED
-
-Resume for_storage_array_head_prefix_at_prov[last]:
-  rpt (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _` kall_tac) >>
-  `s3.vs_inst_idx = (if dyn then 2 else 1) /\
-   LENGTH sa.cs_current_insts = SUC s3.vs_inst_idx /\
-   get_instruction bb s3.vs_inst_idx = SOME
-     (mk_inst (h+(if dyn then 2 else 1)) ADD
-       [base_op;Var (if dyn then tot else ov)] [ep])` by
-    (Cases_on `dyn` >>
-     simp[Abbr `s3`, Abbr `s2`] >>
-     qpat_x_assum `!j. _ ==> get_instruction bb j = _`
-       (qspec_then `if dyn then 2 else 1` mp_tac) >> gvs[]) >>
-  `op_prov G3 base_op = op_prov G base_op` by
-    (Cases_on `dyn` >> Cases_on `base_op` >>
-     gvs[Abbr `G3`, Abbr `G2`, Abbr `G1`, op_prov_def, FLOOKUP_DRESTRICT] >>
-     rw[] >> metis_tac[]) >>
-  rpt gen_tac >>
-  simp[Abbr `u`, Abbr `Gu`, Abbr `tnu`] >>
-  qpat_x_assum `op_prov G3 base_op = op_prov G base_op` (SUBST1_TAC o SYM) >>
-  drule_at (Pos (el 3)) for_storage_scalar_step_prov >>
-  disch_then (qspecl_then
-    [`(if dyn then 1w else 0w)+n2w(k*n)`,`slot`,
-     `(if dyn then slot+1w else slot)+n2w(k*n)`] mp_tac) >>
-  Cases_on `dyn` >> simp[wordsTheory.WORD_ADD_ASSOC, wordsTheory.WORD_ADD_0] >>
-  disch_then irule >>
-  Cases_on `base_op` >>
-  gvs[Abbr `s3`, Abbr `s2`, Abbr `q`, Abbr `s1`,
-    Abbr `G3`, Abbr `G2`, Abbr `G1`, Abbr `tn3`, Abbr `tn2`, Abbr `tn1`,
-    eval_operand_def, lookup_var_def, update_var_def, jump_to_def,
-    op_taint_def, op_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE,
-    allocas_from_def, allocas_below_fmp_def] >>
-  rpt strip_tac >> gvs[] >> metis_tac[]
-QED
-
-Resume for_storage_array_head_prefix_at_prov[endpoint]:
-  rpt (qpat_x_assum `!D explicit. gas_origin_ptr_path _ _ _ _` kall_tac) >>
-  `G3 = DRESTRICT G (COMPL (set (if dyn then [dv;ov;tot] else [dv;ov])))` by
-    (Cases_on `dyn` >>
-     simp[Abbr `G3`, Abbr `G2`, Abbr `G1`, fmap_eq_flookup, FLOOKUP_DRESTRICT] >>
+  `lookup_var idx q = SOME (n2w k) /\ FLOOKUP G1 idx = NONE /\
+   op_taint tn1 (Var idx) = {} /\ eval_operand base_op q = SOME slot /\
+   op_taint tn1 base_op = {} /\ op_prov G1 base_op = op_prov G base_op` by
+    (Cases_on `bd` >> Cases_on `base_op` >>
+     gvs[Abbr `q`, Abbr `s1`, Abbr `G1`, Abbr `tn1`, lookup_var_def,
+         eval_operand_def, update_var_def, jump_to_def, op_prov_def, op_taint_def,
+         FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
      metis_tac[]) >>
-  Cases_on `dyn` >> Cases_on `op_prov G base_op` >>
-  gvs[Abbr `u`, Abbr `Gu`, Abbr `tnu`, Abbr `s3`, Abbr `s2`,
-    Abbr `q`, Abbr `s1`, Abbr `tn3`, Abbr `tn2`, Abbr `tn1`,
-    update_var_def, jump_to_def, eval_operand_def, lookup_var_def,
-    op_taint_def, set_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE,
-    allocas_from_def, allocas_below_fmp_def] >>
-  rpt strip_tac >> gvs[] >> metis_tac[]
+  `q.vs_current_bb = bod /\ q.vs_inst_idx = 0 /\ ~q.vs_halted /\ allocas_from lo q /\
+   (ctx_has_dalloca ctx ==> allocas_below_fmp q)` by
+    (gvs[Abbr `q`, Abbr `s1`, jump_to_def, update_var_def,
+         allocas_from_def, allocas_below_fmp_def] >>
+     metis_tac[]) >>
+  `ALL_DISTINCT (if (case bd of Fixed _ => F | Dynamic _ => T)
+                  then [ov;tot;ep] else [ov;ep]) /\
+   ~MEM idx (if (case bd of Fixed _ => F | Dynamic _ => T)
+             then [ov;tot;ep] else [ov;ep]) /\
+   (!x. base_op = Var x ==> ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
+                                    then [ov;tot;ep] else [ov;ep]))` by
+    (Cases_on `bd` >> fs[] >> metis_tac[]) >>
+  drule_all for_storage_array_head_address >>
+  disch_then (qspec_then `PG` strip_assume_tac) >>
+  qexistsl [`u`,`Gu`,`tnu`] >>
+  conj_tac >- metis_tac[gas_origin_ptr_path_trans] >>
+  suspend "address_post"
+QED
+
+Resume for_storage_array_head_prefix_at_prov[address_post]:
+  Cases_on `bd` >>
+  gvs[Abbr `q`, Abbr `s1`, Abbr `tn1`, Abbr `G1`,
+      GSYM pred_setTheory.COMPL_UNION, FLOOKUP_DRESTRICT,
+      FLOOKUP_UPDATE, eval_operand_def, lookup_var_def, update_var_def,
+      op_taint_def, jump_to_def] >>
+  rpt strip_tac >>
+  gvs[set_prov_def, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE,
+      allocas_from_def, allocas_below_fmp_def, pred_setTheory.INSERT_UNION]
 QED
 
 Finalise for_storage_array_head_prefix_at_prov
