@@ -16,6 +16,7 @@ Ancestors exprSimSubscriptArrayLiveStorageSuffix[qualified,ignore_grammar] exprP
   loweringPosts fragGasOriginPtr
   exprPtrUnwrapStoragePost exprPtrUnwrapCopyPost stmtSimDefs bodyPtrDefs
   fragGasSeqPtr decoderNavigationPtr bodyPtrBopInLiteralSuffix
+  augAssignPtrScalarSafety augAssignPtrScalarCertificate
   stmtAppendStorageRunPtr
   exprSimWordArgs fragExecMem venomExecSemantics venomExecProps
   instMemFrontier gasEvents gasCount ptrSafeRun
@@ -1046,16 +1047,19 @@ QED
 
 (* Pure scalar prefix steps have explicit finite ghost updates. *)
 Theorem for_storage_scalar_step_prov[local]:
-  MEM opc [EQ;MUL;ADD] /\
+  MEM opc [EQ;MUL;ADD;LT;OR] /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst iid opc [a;b] [out]) /\
   eval_operand a s = SOME x /\ eval_operand b s = SOME y /\
   op_taint tn a = {} /\ op_taint tn b = {} /\
-  (opc = EQ ==> op_prov G a = NONE) /\ op_prov G b = NONE /\
+  (opc <> MUL /\ opc <> ADD ==> op_prov G a = NONE) /\ op_prov G b = NONE /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\
   w = (if opc = EQ then bool_to_word (x=y)
-       else if opc = MUL then x*y else x+y) ==>
+       else if opc = MUL then x*y
+       else if opc = ADD then x+y
+       else if opc = LT then bool_to_word (w2n x < w2n y)
+       else word_or x y) ==>
   gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx),
      set_prov G [out] (if opc = ADD then op_prov G a else NONE),
@@ -1065,7 +1069,8 @@ Proof
   `step_inst_base (mk_inst iid opc [a;b] [out]) s =
      OK (update_var out w s)` by
     (gvs[] >> metis_tac[emitHelperPropsTheory.step_EQ,
-      emitHelperPropsTheory.step_MUL, emitHelperPropsTheory.step_ADD]) >>
+      emitHelperPropsTheory.step_MUL, emitHelperPropsTheory.step_ADD,
+      emitHelperPropsTheory.step_LT, emitHelperPropsTheory.step_OR]) >>
   `ptr_inst_ok D lo 0 ctx func G tn (mk_inst iid opc [a;b] [out]) s` by
     suspend "checks" >>
   `step_prov PG G (mk_inst iid opc [a;b] [out]) (update_var out w s) =
@@ -1094,16 +1099,11 @@ Proof
 QED
 
 Resume for_storage_scalar_step_prov[checks]:
-  Cases_on `opc = EQ`
-  >- (gvs[] >>
-      simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, mk_inst_def,
-           source_memory_write_ranges_def, source_memory_read_ranges_def] >>
-      conj_tac
-      >- (rpt strip_tac >> gvs[op_prov_def, FLOOKUP_DEF]) >>
-      conj_tac >- (rpt strip_tac >> gvs[] >> metis_tac[]) >>
-      simp[GSYM mk_inst_def, step_inst_non_invoke] >>
-      simp[update_var_def]) >>
-  irule ptr_inst_ok_copy_arith >> gvs[]
+  Cases_on `opc = MUL \/ opc = ADD`
+  >- (irule ptr_inst_ok_copy_arith >> gvs[]) >>
+  `op_prov G a = NONE` by gvs[] >>
+  irule scalar_ptr_inst_ok_lo >>
+  gvs[scalar_shape_def, scalar_binary_def, mk_inst_def]
 QED
 
 Resume for_storage_scalar_step_prov[ghosts]:
@@ -1122,7 +1122,7 @@ Finalise for_storage_scalar_step_prov[local]
 
 (* The scalar path with no input provenance just clears the output. *)
 Theorem for_storage_scalar_step[local]:
-  MEM opc [EQ;MUL;ADD] /\
+  MEM opc [EQ;MUL;ADD;LT;OR] /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst iid opc [a;b] [out]) /\
   eval_operand a s = SOME x /\ eval_operand b s = SOME y /\
@@ -1131,7 +1131,10 @@ Theorem for_storage_scalar_step[local]:
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\
   w = (if opc = EQ then bool_to_word (x=y)
-       else if opc = MUL then x*y else x+y) ==>
+       else if opc = MUL then x*y
+       else if opc = ADD then x+y
+       else if opc = LT then bool_to_word (w2n x < w2n y)
+       else word_or x y) ==>
   gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
     (OK (update_var out w s with vs_inst_idx := SUC s.vs_inst_idx),
      DRESTRICT G (COMPL {out}), tn with t_var := tn.t_var |+ (out,{}))
