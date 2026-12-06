@@ -142,7 +142,7 @@ plain-language note on each. In groups:
 
 ## Deployment correctness
 
-When the entry hypotheses hold, the EVM runs the deployment bytecode
+When the hypotheses below hold, the EVM runs the deployment bytecode
 followed by the ABI-encoded constructor arguments in a fresh creation
 frame. The frame can start a transaction or be entered by another
 contract's `CREATE` or `CREATE2`. The target's persistent and transient
