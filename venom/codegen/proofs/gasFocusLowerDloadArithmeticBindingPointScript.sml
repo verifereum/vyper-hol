@@ -3,7 +3,7 @@ Theory gasFocusLowerDloadArithmeticBindingPoint
 Ancestors
   o1SafeUpto gasCount lowerDloadArithmeticPointEffect lowerDloadSafetyAssignSteps
   lowerDloadSafetyRetpcEffects lowerDloadSafetyParamCoverage lowerDloadSafetyAdvance
-  lowerDloadReturnOrdinary lowerDloadSafetyAmbient lowerDloadSafetyLocations
+  lowerDloadReturnOrdinary lowerDloadSafetyAmbient lowerDloadSafetyLocations contextActiveInstProps
   lowerDloadSafetyRelation lowerDloadSafetyKernel lowerDloadOracleCallAssembly
   ptrDiscipline o1PassContract codegenRel contextCodegenRel venomEffects
   venomExecProps venomExecSemantics venomInst finite_map list rich_list arithmetic
@@ -50,7 +50,7 @@ Proof
   drule ld_sync_control >> strip_tac >>
   drule ld_sync_ptr_ok >> strip_tac >>
   drule_all ld_sync_fn_shape >> disch_then (strip_assume_tac o MATCH_MP o1_fn_shape_components) >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `fs0 = fs /\ ld_global lo A (f::fs)` by fs[] >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
    ~is_alloca_op inst.inst_opcode /\ Eff_MEMORY NOTIN write_effects inst.inst_opcode /\

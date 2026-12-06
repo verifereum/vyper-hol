@@ -1,6 +1,6 @@
 (* Static ABI and actual callee entry at a restored bounded INVOKE. *)
 Theory gasFocusFmpCutInvokePush
-Ancestors fmpStageCallArity[qualified]
+Ancestors fmpStageCallArity[qualified] contextActiveInstProps
   gasFocusFmpCutInvokeSite fmpStageFmpStepsInvokePosition
   fmpStageFmpStepsCallAbi fmpStageRel fmpLowerDefs fmpAnalysisDefs
   fmpAnalysisProps fcgBridge fcgDefs concretizeStageLookup fmpStepBridge
@@ -246,7 +246,7 @@ Proof
      `!v. op = Var v ==> ~retpc_var fn v` by
        (rpt strip_tac >> spose_not_then assume_tac >>
         `retpc_use_ok ivk v` by
-          metis_tac[opaque_use_ok_retpc_use, allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+          metis_tac[opaque_use_ok_retpc_use, active_inst_mem_fn_insts] >>
         gvs[retpc_use_ok_def]) >>
      drule_all taint_ok_invoke_operand >> strip_tac >>
      drule_all fmp_stage_operand_point >> simp[]) >>
@@ -381,7 +381,7 @@ Proof
   `ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn'` by
     (fs[wf_function_def, o1_ctx_shape_def, fn_inst_ids_distinct_def] >>
      metis_tac[allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn]) >>
-  `MEM ivk (fn_insts fn)` by metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+  `MEM ivk (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `?eb elo. fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t` by
     (fs[fmp_stage_rel_def] >> metis_tac[optionTheory.SOME_11]) >>
   pop_assum strip_assume_tac >>

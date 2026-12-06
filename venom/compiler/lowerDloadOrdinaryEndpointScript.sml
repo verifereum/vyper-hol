@@ -1,7 +1,7 @@
 (* Exhaustive ordinary instruction effects, independent of successor activity. *)
 Theory lowerDloadOrdinaryEndpoint
 Ancestors
-  lowerDloadSafetyAssignmentCoverage lowerDloadSafetyParamCoverage
+  lowerDloadSafetyAssignmentCoverage lowerDloadSafetyParamCoverage contextActiveInstProps
   lowerDloadSafetyArithmeticCoverage lowerDloadSafetyReadCoverage
   lowerDloadSafetyClassifiedReadCoverage lowerDloadSafetyWriteAssembly
   lowerDloadSafetyImmutableWriteCoverage lowerDloadSafetyStorageWriteCoverage
@@ -120,7 +120,7 @@ Proof
   `fn_shape_ok fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   drule ld_sync_source >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ctx_has_dalloca C` by
     (drule ld_frame_reachable_certificate >> simp[] >> strip_tac >>
      simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
@@ -212,7 +212,7 @@ Proof
   strip_tac >> drule ld_sync_source >> strip_tac >>
   `ctx_has_dalloca C` by
     (drule ld_frame_reachable_certificate >> simp[] >> strip_tac >>
-     simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[ld_active_inst_member]) >>
+     simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
   `w2n vs0.vs_initial_fmp <= w2n s.vs_fmp` by
     (drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >>
      strip_tac >>
@@ -273,7 +273,7 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
    inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
    inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM` by

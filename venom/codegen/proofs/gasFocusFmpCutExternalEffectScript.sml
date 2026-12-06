@@ -1,7 +1,7 @@
 (* Effects of the actual external steps at the bounded FMP cursor. *)
 Theory gasFocusFmpCutExternalEffect
 Ancestors
-  gasFocusFmpCutCallExecute gasFocusFmpCutCreateExecute
+  gasFocusFmpCutCallExecute gasFocusFmpCutCreateExecute contextActiveInstProps
   concretizeLayoutCutSafe o1LowerDloadPrecompileEffects
   lowerDloadOracleSelection venomCallOracleProps
   lowerDloadExternalEffects lowerDloadExternalMemory lowerDloadPtrResidualInterfaces
@@ -321,7 +321,7 @@ Theorem cut_external_operands[local]:
 Proof
   strip_tac >>
   `MEM inst (fn_insts fn) /\ inst.inst_opcode <> PHI` by
-    (conj_tac >- metis_tac[lowerDloadOracleCallAssemblyTheory.ld_active_inst_member] >>
+    (conj_tac >- metis_tac[active_inst_mem_fn_insts] >>
      gvs[MEM_APPEND, MEM]) >>
   `!v. op = Var v ==> ~retpc_var fn v` by
     (gen_tac >> disch_tac >> irule frameViewFactsTheory.ordinary_operand_not_retpc >>

@@ -1,7 +1,7 @@
 (* Match the actual successful external effect at a bounded LowerDload fetch. *)
 Theory gasFocusLowerDloadExternalSingletonEffect
 Ancestors
-  gasFocusLowerDloadCutGuards o1SafeUpto gasCount
+  gasFocusLowerDloadCutGuards o1SafeUpto gasCount contextActiveInstProps
   lowerDloadSafetyDelegate lowerDloadSafetyCreate lowerDloadOracleCallAssembly
   lowerDloadSafetyAmbient lowerDloadSafetyRelation lowerDloadSafetyAllocBounds
   lowerDloadSafetyKernel lowerDloadDefs lowerDloadFrontier
@@ -93,7 +93,7 @@ Resume ld_focus_external_singleton_effect[point]:
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs` by metis_tac[] >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
   `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by metis_tac[ld_global_selected, MEM] >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   drule ld_sync_ghosts >> simp[Excl "MEM"] >> strip_tac >>

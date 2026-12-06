@@ -2,7 +2,7 @@
 Theory frameAllocationHistory
 Ancestors
   allocationLookup o1LowerDloadOccurrence allocaFrontierBound contextCodegenRel venomExecProofs
-  venomExecSemantics venomState venomInstProofs1 finite_map list
+  venomExecSemantics venomState venomInstProofs1 finite_map list contextActiveInstProps
 
 Theorem occ_frame_reachable_allocation_syntax:
   !vs C stk PG G tn fn inst s n a U B HP H.

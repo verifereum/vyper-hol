@@ -2,7 +2,7 @@
 Theory lowerDloadSafetyReadCoverage
 Ancestors
   lowerDloadSafetyEnvironmentReadEffects lowerDloadSafetyKeyedEnvironmentReadEffects
-  lowerDloadSafetyAccountReadEffects lowerDloadSafetyStorageReadEffects
+  lowerDloadSafetyAccountReadEffects lowerDloadSafetyStorageReadEffects contextActiveInstProps
   lowerDloadSafetyOrdinaryCoverage lowerDloadOracleCallAssembly
   lowerDloadSafetyAssemblyPremises lowerDloadSafetyAmbient
   lowerDloadSafetyRelation lowerDloadSafetyKernel ptrDiscipline
@@ -35,7 +35,7 @@ Proof
   `fn_shape_ok fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
   `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by

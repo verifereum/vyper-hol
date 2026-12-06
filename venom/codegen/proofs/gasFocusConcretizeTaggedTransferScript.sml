@@ -2,7 +2,7 @@ Theory gasFocusConcretizeTaggedTransfer
 Ancestors
   concretizePtrSourceOwnership concretizePtrParamSupport concretizePtrChronologicalHistory
   runtimeProvenanceSources pointerClosure concretizeAnalysisRoots pointerConfinedDefs
-  ptrDiscipline contextCodegenRel venomWfProps venomInst allocaFrontierBound
+  ptrDiscipline contextCodegenRel venomWfProps venomInst allocaFrontierBound contextActiveInstProps
   finite_map list pred_set
 
 (* Tagged support concerns domains only; no numerical erasure or safety. *)

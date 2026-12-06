@@ -1,7 +1,7 @@
 (* Bounded LowerDload coverage on the actual raw reachability derivation. *)
 Theory gasFocusLowerDloadRawSafety
 Ancestors
-  gasFocusLowerDloadRawPointSafety gasFocusLowerDloadRawCompletedInvoke
+  gasFocusLowerDloadRawPointSafety gasFocusLowerDloadRawCompletedInvoke contextActiveInstProps
   gasFocusLowerDloadRoot gasFocusLowerDloadControlEntryExact gasFocusLowerDloadCallEntry
   gasFocusLowerDloadCutGuards gasFocusLowerDloadEnvironmentPoint
   gasFocusLowerDloadArithmeticBindingPoint gasFocusLowerDloadLogStorePoint
@@ -396,7 +396,7 @@ Resume ld_focus_actual_raw_safety[endpoint]:
       >- (drule_all (BETA_RULE ld_forward_next) >> simp[]) >>
       first_assum ACCEPT_TAC) >>
   `inst_wf inst` by
-    metis_tac[EVERY_MEM, ld_active_inst_member] >>
+    metis_tac[EVERY_MEM, active_inst_mem_fn_insts] >>
   `EVERY (\i. ~is_terminator i.inst_opcode) X` by
     (drule_all ld_envelope_nonterminal >> simp[EVERY_MEM]) >>
   `t.vs_current_bb = s.vs_current_bb` by
@@ -551,7 +551,7 @@ Resume ld_focus_actual_raw_safety[singleton_residual]:
   qpat_x_assum `t = t0` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
   drule ld_sync_active >> simp[HD] >> strip_tac >>
-  `MEM inst (fn_insts source)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts source)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM source C.ctx_functions` by metis_tac[ld_sync_head] >>
   `pre_fmp_ops source` by fs[EVERY_MEM] >>
   `ld_global lo A (f::fs)` by simp[] >>

@@ -1,7 +1,7 @@
 (* The normal LowerDload call at the actual target entry, with both ghosts. *)
 Theory gasFocusLowerDloadFrameCallEntry
 Ancestors
-  gasFocusLowerDloadInvokeSetup gasFocusLowerDloadCutGuards
+  gasFocusLowerDloadInvokeSetup gasFocusLowerDloadCutGuards contextActiveInstProps
   lowerDloadPtrNormalPush lowerDloadPtrPhase lowerDloadPtrRel lowerDloadPtrJointScalar
   lowerDloadSafetyBoundary lowerDloadSafetyRelation lowerDloadSafetyAmbient
   lowerDloadSafetyKernel lowerDloadPtrInvoke lowerDloadPtrStatic o1LowerDloadJointScalar
@@ -259,7 +259,7 @@ Proof
     (`!v. ~retpc_use_ok call v` by simp[retpc_use_ok_def] >>
      `!a. MEM (Var a) ops ==> MEM (Var a) call.inst_operands` by
        gvs[decode_invoke_def, AllCaseEqs()] >>
-     simp[] >> metis_tac[fn_ir_vars_operand, ld_active_inst_member,
+     simp[] >> metis_tac[fn_ir_vars_operand, active_inst_mem_fn_insts,
                           ld_active_operand_non_retpc]) >>
   `?qc'. lower_dload_function_supply f.lf_supply fn = (gn,qc')` by
     fs[dload_control_match_def] >>

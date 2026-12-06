@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionHalt
 Ancestors
-  allocaFrontierBound
+  allocaFrontierBound contextActiveInstProps
   pointerConfinedDefs
   readonlyInvokeCopyFwdExecutionReadClassification readonlyInvokeCopyFwdExecution
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdHeterogeneousLedger

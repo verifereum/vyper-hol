@@ -1,7 +1,7 @@
 (* Couple the final private MLOAD to its operational and indexed successors. *)
 Theory gasFocusLowerDloadPrivateFrameSuccessor
 Ancestors
-  gasFocusLowerDloadScratchNext gasFocusLowerDloadScratchFrame
+  gasFocusLowerDloadScratchNext gasFocusLowerDloadScratchFrame contextActiveInstProps
   lowerDloadCurrentSafety lowerDloadPtrDloadOrigins lowerDloadPtrPhase
   lowerDloadAllocationOrigins lowerDloadPublicTrace lowerDloadSafetyLocations
   o1ContractLowerDload ptrDisciplineEmptyTaint oracleExecProps
@@ -155,7 +155,7 @@ Resume ld_focus_private_frame_successor[offset]:
      qexistsl [`C'`, `X`, `a`, `ld_image f`, `p`, `t`] >> simp[]) >>
   drule_then strip_assume_tac ld_sync_ptr_ok >>
   drule_then strip_assume_tac ld_sync_labels >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `eval_operand off s = SOME ow` by
     (drule ld_dload_operand_equal >> simp[] >>
      disch_then drule >> simp[] >> disch_then (qspec_then `tn` mp_tac) >> simp[]) >>

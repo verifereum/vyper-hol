@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionMemoryScalars
 Ancestors
-  allocaFrontierBound
+  allocaFrontierBound contextActiveInstProps
   readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaque
   readonlyInvokeCopyFwdHeterogeneousLedger readonlyInvokeCopyFwdRel
   readonlyInvokeCopyFwdValues o1LowerDloadOccurrence o1LowerDloadJointScalar

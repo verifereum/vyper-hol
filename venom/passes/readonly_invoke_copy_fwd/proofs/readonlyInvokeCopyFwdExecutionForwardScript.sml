@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionForward
 Ancestors
-  readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaqueReturn
+  readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaqueReturn contextActiveInstProps
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdHeterogeneousLedger
   readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdExecutionSteps readonlyInvokeCopyFwdExecutionBoundary
@@ -63,9 +63,7 @@ Resume ricf_execution_revert_forward[copy]:
     metis_tac[ptr_discipline_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
-  `MEM inst (fn_insts fn)` by
-    (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-     metis_tac[MEM_EL]) >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
     (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>

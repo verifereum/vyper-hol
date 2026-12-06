@@ -1,7 +1,7 @@
 (* Exhaustive endpoint of a nonterminal, non-INVOKE expansion. *)
 Theory lowerDloadFullEndpoint
 Ancestors
-  lowerDloadOrdinaryEndpoint lowerDloadExpansionEndpoint
+  lowerDloadOrdinaryEndpoint lowerDloadExpansionEndpoint contextActiveInstProps
   lowerDloadSafetyUpdates lowerDloadOracleCallAssembly
   lowerDloadSafetyAllocation lowerDloadSafetyLocations lowerDloadSafetyAmbient
   lowerDloadSafetyKernel lowerDloadSafetyRelation lowerDloadConfiguredOrigins
@@ -97,7 +97,7 @@ Resume ld_full_endpoint_static[alloca]:
   `?out. inst.inst_outputs = [out]` by
     (gvs[inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
   `?sz. inst.inst_operands = [Lit sz]` by metis_tac[ld_alloca_step] >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM out (fn_ir_vars fn)` by
     (irule ld_inst_output_ir >> qexists `inst` >> simp[]) >>
   `out IN fn_pv P fn` by

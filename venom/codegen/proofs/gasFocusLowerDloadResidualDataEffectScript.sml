@@ -2,7 +2,7 @@
 Theory gasFocusLowerDloadResidualDataEffect
 Ancestors lowerDloadSafetyIdentityCoverage[qualified] lowerDloadSafetyImmutableWriteCoverage[qualified]
   o1SafeUpto gasCount concretizeLayoutCutSafe lowerDloadFrontier ctxLookupAgree
-  lowerDloadSafetyHashLog lowerDloadSafetyImmutableWriteEffects
+  lowerDloadSafetyHashLog lowerDloadSafetyImmutableWriteEffects contextActiveInstProps
   lowerDloadMemoryWritePointEffect lowerDloadSafetyWriteAssembly
   lowerDloadSafetyTaintWidth lowerDloadOracleCallAssembly
   lowerDloadSafetyAssemblyPremises
@@ -46,7 +46,7 @@ Theorem ld_focus_residual_data_effect:
 Proof
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ld_sync_source >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` by
     (qpat_x_assum `pre_fmp_ops fn` mp_tac >> simp[pre_fmp_ops_def, EVERY_MEM] >>
      disch_then (qspec_then `inst` mp_tac) >>

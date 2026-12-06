@@ -3,7 +3,7 @@ Theory gasFocusFmpCutFieldEvents
 Ancestors concretizeLayoutStageSimulation[qualified] frameDecoratedPrefix frameFinitePrefix frameFiniteJointDecoration
   frameJointTransition frameJointTrace frameJointRevert concretizeLayoutCutSafe o1SafeUpto
   frameSelectedDecoration frameDecoratedEndpoints frameOriginHistory frameOriginReachable
-  o1ContractSimplifyCfgSrcFrame
+  o1ContractSimplifyCfgSrcFrame contextActiveInstProps
   contextCodegenRel gasEvents gasEventsFuel frameGasEvents blockSimHelpers
   gasFocusFmpCutSegments gasFocusFmpRetpcPoint gasFocusFmpCutRestorePrefix
   gasFocusFmpLocalEvents fmpStageBlockSimCode fmpStageRunnerFacts
@@ -486,7 +486,7 @@ Proof
         (mp_then (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)
           (drule_all_then strip_assume_tac) fmp_cut_event_point) >>
       `ie'.inst_opcode = RET` by
-        (`MEM ie' (fn_insts callee)` by metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+        (`MEM ie' (fn_insts callee)` by metis_tac[active_inst_mem_fn_insts] >>
          drule step_inst_intret_opcodes >> fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM]) >>
       qpat_assum `fmp_stage_rel D C4 sme _ _ _ T (_::_) _ Ge tne callee sr le te _`
         (mp_then (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
@@ -629,7 +629,7 @@ Proof
       `active_inst fn i s` by fs[] >>
       drule_all fmp_cut_event_point >> strip_tac >>
       `i.inst_opcode = RET` by
-        (`MEM i (fn_insts fn)` by metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+        (`MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
          drule step_inst_intret_opcodes >> fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM]) >>
       drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`)
         focus_fmp_cut_restore_prefix >>

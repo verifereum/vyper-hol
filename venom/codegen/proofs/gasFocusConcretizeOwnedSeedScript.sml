@@ -1,6 +1,6 @@
 Theory gasFocusConcretizeOwnedSeed
 Ancestors
-  concretizePtrTaggedOrigins concretizePtrTaggedCallOrigins
+  concretizePtrTaggedOrigins concretizePtrTaggedCallOrigins contextActiveInstProps
   concretizePtrSourceOwnership concretizePtrActivationBirths
   concretizePtrActivationChronology concretizePtrChronologicalHistory
   concretizePtrOwnerPath concretizePtrOperationalOpcodes concretizePtrReadOrigin

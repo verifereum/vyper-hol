@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachParamRoute
 Ancestors
-  callLayoutDefs fnPlanLineageDemand fnFrameBoundaryEntryParams
+  callLayoutDefs fnPlanLineageDemand fnFrameBoundaryEntryParams contextActiveInstProps
   contextCodegenRel venomInst venomWf venomExecSemantics venomExecProofs stackPlanGen
   functionInlinerDefs functionInlinerSiteRun functionInlinerSiteGuard
   functionInlinerContract lowerDloadPtrRawReachable fnEntryStep allocaFrontierBound

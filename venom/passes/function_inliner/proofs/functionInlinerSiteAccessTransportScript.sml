@@ -1,6 +1,6 @@
 Theory functionInlinerSiteAccessTransport
 Ancestors
-  functionInlinerSiteReach functionInlinerSiteReachSync
+  functionInlinerSiteReach functionInlinerSiteReachSync contextActiveInstProps
   functionInlinerSiteGuard functionInlinerSiteInv
   functionInlinerSiteAccessShape functionInlinerSiteShape functionInlinerContract
   o1LowerDloadJointScalar o1LowerDloadGhost o1PassContract

@@ -1,7 +1,7 @@
 (* Memory and pointer facts exported from safe linked-unit entry runs. *)
 Theory linkedUnitMemory
 Ancestors
-  compileUnit vyperCompiler vyperLoweringCorrect deployUnitProducers
+  compileUnit vyperCompiler vyperLoweringCorrect deployUnitProducers contextActiveInstProps
   ctorDeployMemoryFrontier sourceUnitExecutionMods bodyInvSplit
   acceptedContextPhi fragGasPathMem fragExecMem fragExec entryDispatchMem
   unitMemInv unitTransformDefs ptrDiscipline ptrSafeRun ptrOkCheck

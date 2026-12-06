@@ -1,7 +1,7 @@
 (* Reconstruction at terminating target instructions. *)
 Theory lowerDloadReturnTerminating
 Ancestors
-  lowerDloadReturnEffects lowerDloadReturnTerminal lowerDloadReturnBranch
+  lowerDloadReturnEffects lowerDloadReturnTerminal lowerDloadReturnBranch contextActiveInstProps
   lowerDloadOracleCallAssembly
   lowerDloadReturnAlignment lowerDloadEnvelopeControl lowerDloadSafetyAmbient
   lowerDloadSafetyLocations lowerDloadSafetyRelation lowerDloadSafetyKernel opcodeClass ptrDiscipline
@@ -40,7 +40,7 @@ Proof
   `MEM fn C.ctx_functions` by
     (drule ld_sync_source >> strip_tac >>
      drule_all ld_frame_reachable_certificate >> simp[]) >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `pre_fmp_opcode inst.inst_opcode` by
     (fs[fmp_free_ctx_def, o1PassContractTheory.pre_fmp_ops_def, EVERY_MEM] >>
      metis_tac[]) >>

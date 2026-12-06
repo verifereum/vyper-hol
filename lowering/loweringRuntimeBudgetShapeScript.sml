@@ -1,6 +1,6 @@
 Theory loweringRuntimeBudgetShape
 Ancestors
-  loweringCallBudgetHistory entryRuntimeContextCode allocaFrontierBound
+  loweringCallBudgetHistory entryRuntimeContextCode allocaFrontierBound contextActiveInstProps
   list rich_list vyperCompiler ptrDiscipline
 
 Theorem budget_context_active_no_dalloca[local]:

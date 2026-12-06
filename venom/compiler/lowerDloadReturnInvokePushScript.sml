@@ -2,7 +2,7 @@
 Theory lowerDloadReturnInvokePush
 Ancestors
   lowerDloadReturnInvokeArguments lowerDloadReturnInvokeStack lowerDloadSafetyArguments
-  lowerDloadSafetyEntry lowerDloadReturnStable lowerDloadReturnAlignment
+  lowerDloadSafetyEntry lowerDloadReturnStable lowerDloadReturnAlignment contextActiveInstProps
   venomExecSemantics venomState venomInst finite_map list pred_set
   ptrDiscipline contextCodegenRel o1ContractLowerDload venomExecProofs
   lowerDloadLiveAllocation
@@ -114,7 +114,7 @@ Proof
     gvs[ld_sync_def] >>
   `MEM inst (fn_insts fn)` by
     metis_tac[ld_sync_source,
-              lowerDloadOracleCallAssemblyTheory.ld_active_inst_member] >>
+              active_inst_mem_fn_insts] >>
   `?callee. lookup_function nm C.ctx_functions = SOME callee /\
     callee.fn_name = nm /\
     calleeT = FST (lower_dload_function_supply (Sigma nm) callee) /\

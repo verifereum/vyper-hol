@@ -1,7 +1,7 @@
 (* Resume a successful LowerDload body after a fresh original ALLOCA. *)
 Theory gasFocusLowerDloadFreshAllocaNext
 Ancestors
-  o1SafeUpto lowerDloadSafetyAllocation lowerDloadSafetyUpdates
+  o1SafeUpto lowerDloadSafetyAllocation lowerDloadSafetyUpdates contextActiveInstProps
   lowerDloadReturnStable lowerDloadReturnAlignment lowerDloadFrontier
   lowerDloadSafetyAdvance lowerDloadSafetyAmbient lowerDloadSafetyLocations
   lowerDloadSafetyRelation lowerDloadSafetyKernel lowerDloadOracleCallAssembly
@@ -61,7 +61,7 @@ Proof
     (drule_all lowerDloadSafetyAmbientTheory.ld_frame_raw_reachable >>
      disch_then (assume_tac o MATCH_MP ld_raw_reachable_frontier) >> decide_tac) >>
   `lo <= t.vs_alloca_next` by (drule ld_sync_frontier >> decide_tac) >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst_wf inst` by metis_tac[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >>
   `?out. inst.inst_outputs = [out]` by
     ((qpat_assum `inst_wf inst` mp_tac >> simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> (gvs[inst_wf_def, LENGTH_EQ_NUM_compute]))) >>

@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachCalls
 Ancestors
-  functionInlinerSiteReplayReturnBind
+  functionInlinerSiteReplayReturnBind contextActiveInstProps
   functionInlinerSiteShape
   functionInlinerSiteReachSync functionInlinerSiteReachOperands
   functionInlinerSiteCall functionInlinerSiteStep functionInlinerSiteRun

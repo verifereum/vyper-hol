@@ -1,6 +1,7 @@
 (* Local provenance boundaries; not a reachable-frame coherence theorem. *)
 Theory o1LowerDloadGhost
 Ancestors
+  contextActiveInstProps
   contextCodegenRel execEquivParamBase venomExecProps o1LowerDloadClosure ptrDiscipline finite_map pointerConfinedDefs venomInst memLocDefs pred_set list
 
 Theorem step_prov_origin:
@@ -129,13 +130,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem active_inst_member[local]:
-  active_inst fn inst s ==> MEM inst (fn_insts fn)
-Proof
-  rw[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-  metis_tac[MEM_EL]
-QED
-
 Theorem frame_reachable_prov_support:
   !vs C stk PG G tn fn inst s.
   frame_reachable vs C stk PG G tn fn inst s ==>
@@ -151,7 +145,7 @@ Proof
   >- (rpt strip_tac >> gvs[] >> metis_tac[venomInstTheory.lookup_function_MEM])
   >- (rpt strip_tac >>
       first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >> gvs[] >>
-      irule step_prov_support >> simp[] >> metis_tac[active_inst_member])
+      irule step_prov_support >> simp[] >> metis_tac[active_inst_mem_fn_insts])
   >- (rpt strip_tac >>
       first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >> gvs[] >>
       metis_tac[entry_prov_support])
@@ -159,7 +153,7 @@ Proof
       first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >> gvs[] >>
       imp_res_tac venomInstTheory.lookup_function_MEM >> gvs[] >>
       `ptr_use_ok P (fn_pv P fn) inst` by
-        (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[active_inst_member]) >>
+        (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[active_inst_mem_fn_insts]) >>
       `fn'.fn_name = nm` by
         (fs[lookup_function_def] >> drule venomExecProofsTheory.FIND_P >> simp[]) >>
       drule invoke_prov_positions >> simp[] >>
@@ -186,7 +180,7 @@ Proof
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   irule ret_operand_no_provenance >> simp[] >>
   gvs[EVERY_MEM, fn_ptr_ok_def] >>
-  metis_tac[frame_reachable_active_inst, active_inst_member]
+  metis_tac[frame_reachable_active_inst, active_inst_mem_fn_insts]
 QED
 
 (* ===== Dynamic ghosts =====

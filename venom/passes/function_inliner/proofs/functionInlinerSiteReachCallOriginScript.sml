@@ -1,7 +1,7 @@
 Theory functionInlinerSiteReachCallOrigin
 Ancestors
   o1LowerDloadOccurrence ptrDiscipline lowerDloadPtrRawReachable contextCodegenRel
-  functionInlinerSiteGuard functionInlinerSiteShape functionInlinerContract
+  functionInlinerSiteGuard functionInlinerSiteShape functionInlinerContract contextActiveInstProps
   allocaFrontierBound unitShapeDefs stackPlanTypes list
   venomExecSemantics venomExecProofs venomInstProofs o1LowerDloadJointRestore venomState
 

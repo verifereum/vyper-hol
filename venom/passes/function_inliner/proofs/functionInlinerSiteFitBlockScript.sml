@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitBlock
 Ancestors
-  functionInlinerSiteReplayReturnFrames
+  functionInlinerSiteReplayReturnFrames contextActiveInstProps
   lowerDloadPtrPhi[qualified,ignore_grammar] venomInstProps[qualified,ignore_grammar]
   functionInlinerSiteFitBoundary functionInlinerSiteFitDynamic functionInlinerSiteFitHistory
   functionInlinerSiteFitAllocNext functionInlinerSiteFitVarSupport
@@ -566,7 +566,7 @@ Proof
   `raw_reachable vs C fn i s` by
     metis_tac[occ_frame_reachable_projection, frameRawProjectionTheory.frame_reachable_raw] >>
   drule_all inl_fit_block_shape >> strip_tac >>
-  `inst_shape_ok i` by (fs[EVERY_MEM] >> metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts]) >>
+  `inst_shape_ok i` by (fs[EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
   drule_all inl_fit_branch_opcode >>
   disch_then (qspec_then `vs` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
   `taint_ok fn tn i s` by
