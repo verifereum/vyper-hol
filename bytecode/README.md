@@ -103,6 +103,9 @@ current series contains:
 - `5345-create-memory-effects.patch`, vyperlang/vyper#5345 (closed): temporary
   CREATE/CREATE2 memory-write effects matching the HOL effects table, retained
   until the compiler proof admits reads scheduled above a faulting creation.
+- `5346-storage-loop-current-length.patch`, vyperlang/vyper#5346: loops over
+  storage and transient DynArrays re-read their length when the body can
+  reach a writeable call, and still stop at the entry length.
 - `5347-sparse-storage-copy.patch`, vyperlang/vyper#5347 (with the storage
   part of #5332): a value stored to storage or transient storage writes only
   the words that hold it. A bytestring writes its length word and the words
