@@ -16,7 +16,8 @@ Ancestors exprSimSubscriptArrayLiveStorageSuffix[qualified,ignore_grammar] exprP
   loweringPosts fragGasOriginPtr
   exprPtrUnwrapStoragePost exprPtrUnwrapCopyPost stmtSimDefs bodyPtrDefs
   fragGasSeqPtr decoderNavigationPtr bodyPtrBopInLiteralSuffix
-  augAssignPtrScalarSafety augAssignPtrScalarCertificate
+  augAssignPtrScalarSafety augAssignPtrScalarCertificate bodyPtrSignedConvertIszero
+  forIterCondition bodyFullForStorageCapture arithmeticProps
   stmtAppendStorageRunPtr
   exprSimWordArgs fragExecMem venomExecSemantics venomExecProps
   instMemFrontier gasEvents gasCount ptrSafeRun
@@ -1152,6 +1153,226 @@ Resume for_storage_scalar_step[specialize]:
 QED
 
 Finalise for_storage_scalar_step[local]
+
+Theorem for_storage_iszero_step[local]:
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME (mk_inst iid ISZERO [a] [out]) /\
+  eval_operand a s = SOME x /\ op_taint tn a = {} /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ~s.vs_halted ==>
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (update_var out (bool_to_word (x = 0w)) s with vs_inst_idx := SUC s.vs_inst_idx),
+     DRESTRICT G (COMPL {out}), tn with t_var := tn.t_var |+ (out,{}))
+Proof
+  strip_tac >>
+  qabbrev_tac `i = mk_inst iid ISZERO [a] [out]` >>
+  qabbrev_tac `u = update_var out (bool_to_word (x = 0w)) s` >>
+  `step_inst_base i s = OK u` by
+    (simp[Abbr `i`, Abbr `u`] >> irule emitHelperPropsTheory.step_ISZERO >> metis_tac[]) >>
+  `ptr_inst_ok D lo 0 ctx func G tn i s` by
+    (gvs[Abbr `i`] >> irule iszero_ptr_inst_ok >> simp[]) >>
+  `step_prov PG G i u = DRESTRICT G (COMPL {out}) /\
+   step_taint i s u tn = (tn with t_var := tn.t_var |+ (out,{}))` by
+    (simp[Abbr `i`] >> irule iszero_ghost_update >> first_assum ACCEPT_TAC) >>
+  `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS /\
+   inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
+   (ctx_has_dalloca ctx ==> dalloca_no_wrap i s)` by
+    simp[Abbr `i`, mk_inst_def, is_terminator_def,
+         unitTransformDefsTheory.inst_mem_below_frontier_def,
+         memSafeRunTheory.inst_dload_in_section_def,
+         source_memory_write_ranges_def, source_memory_read_ranges_def] >>
+  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
+     DRESTRICT G (COMPL {out}), tn with t_var := tn.t_var |+ (out,{}))` by
+    (drule_all straight_line_origin_ptr_edge >>
+     disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >> simp[]) >>
+  `~u.vs_halted` by simp[Abbr `u`, update_var_def] >>
+  qpat_assum `Abbrev (u = _)`
+    (once_rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  drule (cj 2 gas_origin_ptr_path_rules) >>
+  disch_then (qspecl_then [`[]`, `OK (u with vs_inst_idx := SUC s.vs_inst_idx)`,
+                          `DRESTRICT G (COMPL {out})`,
+                          `tn with t_var := tn.t_var |+ (out,{})`] mp_tac) >>
+  simp[cj 1 gas_origin_ptr_path_rules]
+QED
+
+Theorem for_storage_checked_condition:
+  lookup_block cond func.fn_blocks = SOME bb /\
+  bb.bb_instructions = iter_checked_prefix tr iid name bop idx lvo ++
+    [mk_inst jid JNZ [Var (name 4); Label exit; Label bod] []] /\
+  s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\ ~s.vs_halted /\
+  ALL_DISTINCT [idx;name 0;name 1;name 2;name 3;name 4] /\
+  (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) /\
+  lookup_var idx s = SOME (n2w k) /\ eval_operand lvo s = SOME (n2w len) /\
+  op_prov G (Var idx) = NONE /\ op_prov G lvo = NONE /\
+  op_taint tn (Var idx) = {} /\ op_taint tn lvo = {} /\
+  eval_operand bop s = SOME slot /\ op_taint tn bop = {} /\
+  key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
+  (if tr then tload slot s else sload slot s) = n2w live /\
+  k < dimword (:256) /\ len < dimword (:256) /\ live < dimword (:256) /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?r Gr tnr.
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK r,Gr,tnr)) /\
+    (r with vs_vars := s.vs_vars) = jump_to (if k = len \/ live <= k then exit else bod) s /\
+    tnr.t_mem = tn.t_mem /\ tnr.t_stor = tn.t_stor /\
+    tnr.t_trans = tn.t_trans /\ tnr.t_imm = tn.t_imm /\
+    (!x. ~MEM x (MAP name [0;1;2;3;4]) ==>
+         lookup_var x r = lookup_var x s /\ FLOOKUP Gr x = FLOOKUP G x /\
+         op_taint tnr (Var x) = op_taint tn (Var x))
+Proof
+  strip_tac >>
+  `(n2w k:256 word) = n2w len <=> k = len` by
+    (eq_tac >> strip_tac >> simp[] >>
+     qpat_assum `(n2w k:256 word) = n2w len` (mp_tac o AP_TERM ``w2n:256 word -> num``) >>
+     simp[LESS_MOD]) >>
+  `w2n (n2w k:256 word) = k /\ w2n (n2w live:256 word) = live` by simp[LESS_MOD] >>
+  qabbrev_tac `a0 = bool_to_word (k = len)` >>
+  qabbrev_tac `a2 = bool_to_word (k < live)` >>
+  qabbrev_tac `a3 = bool_to_word (live <= k)` >>
+  qabbrev_tac `a4 = bool_to_word (k = len \/ live <= k)` >>
+  qabbrev_tac `s1 = update_var (name 0) a0 s with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `g1 = DRESTRICT G (COMPL {name 0})` >>
+  qabbrev_tac `t1 = tn with t_var := tn.t_var |+ (name 0,{})` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK s1,g1,t1)` by
+    suspend "eq" >>
+  qabbrev_tac `s2 = update_var (name 1) (n2w live) s1 with vs_inst_idx := SUC s1.vs_inst_idx` >>
+  qabbrev_tac `g2 = DRESTRICT g1 (COMPL {name 1})` >>
+  qabbrev_tac `t2 = t1 with t_var := t1.t_var |+ (name 1,{})` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s1,g1,t1) [] (OK s2,g2,t2)` by
+    suspend "read" >>
+  qabbrev_tac `s3 = update_var (name 2) a2 s2 with vs_inst_idx := SUC s2.vs_inst_idx` >>
+  qabbrev_tac `g3 = DRESTRICT g2 (COMPL {name 2})` >>
+  qabbrev_tac `t3 = t2 with t_var := t2.t_var |+ (name 2,{})` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s2,g2,t2) [] (OK s3,g3,t3)` by
+    suspend "lt" >>
+  qabbrev_tac `s4 = update_var (name 3) a3 s3 with vs_inst_idx := SUC s3.vs_inst_idx` >>
+  qabbrev_tac `g4 = DRESTRICT g3 (COMPL {name 3})` >>
+  qabbrev_tac `t4 = t3 with t_var := t3.t_var |+ (name 3,{})` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s3,g3,t3) [] (OK s4,g4,t4)` by
+    suspend "iszero" >>
+  qabbrev_tac `s5 = update_var (name 4) a4 s4 with vs_inst_idx := SUC s4.vs_inst_idx` >>
+  qabbrev_tac `g5 = DRESTRICT g4 (COMPL {name 4})` >>
+  qabbrev_tac `t5 = t4 with t_var := t4.t_var |+ (name 4,{})` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s4,g4,t4) [] (OK s5,g5,t5)` by
+    suspend "or" >>
+  qabbrev_tac `r = jump_to (if k = len \/ live <= k then exit else bod) s5` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s5,g5,t5) [] (OK r,g5,t5)` by
+    suspend "branch" >>
+  qexistsl [`r`,`g5`,`t5`] >>
+  conj_tac >- suspend "compose" >>
+  suspend "frame"
+QED
+
+Resume for_storage_checked_condition[eq]:
+  rpt gen_tac >>
+  simp[NoAsms, Abbr `s1`, Abbr `g1`, Abbr `t1`] >>
+  irule for_storage_scalar_step >>
+  rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+  qexistsl [`Var idx`,`lvo`,`bb`,`iid`,`EQ`,`n2w k`,`n2w len`] >>
+  simp[get_instruction_def, iter_checked_prefix_def, Abbr `a0`, eval_operand_def]
+QED
+
+Resume for_storage_checked_condition[read]:
+  `lookup_block s1.vs_current_bb func.fn_blocks = SOME bb /\
+    get_instruction bb s1.vs_inst_idx =
+      SOME (mk_inst (iid+1) (if tr then TLOAD else SLOAD) [bop] [name 1]) /\
+    ~s1.vs_halted /\ allocas_from lo s1 /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp s1) /\
+    eval_operand bop s1 = SOME slot /\ op_taint t1 bop = {} /\
+    key_taint (if tr then t1.t_trans else t1.t_stor) slot = {} /\
+    (if tr then tload slot s1 else sload slot s1) = n2w live` by
+      suspend "read_ready" >>
+  drule_all for_storage_iterator_length_instruction >>
+  disch_then (qspecl_then [`PG`,`g1`] strip_assume_tac) >>
+  gvs[Abbr `s2`, Abbr `g2`, Abbr `t2`, Abbr `s1`]
+QED
+
+Resume for_storage_checked_condition[read_ready]:
+  Cases_on `bop` >>
+  gvs[Abbr `s1`, Abbr `t1`, update_var_def, get_instruction_def, iter_checked_prefix_def,
+       allocas_from_def, allocas_below_fmp_def, eval_operand_def, lookup_var_def,
+       op_taint_def, FLOOKUP_UPDATE, sload_def, tload_def, contract_storage_def, contract_transient_def] >>
+  metis_tac[]
+QED
+
+Resume for_storage_checked_condition[lt]:
+  rpt gen_tac >>
+  simp[NoAsms, Abbr `s3`, Abbr `g3`, Abbr `t3`] >>
+  irule for_storage_scalar_step >>
+  rpt conj_tac >> TRY (qexistsl [`Var idx`,`Var (name 1)`,`bb`,`iid+2`,`LT`,`n2w k`,`n2w live`]) >>
+  gvs[Abbr `s2`, Abbr `s1`, Abbr `g2`, Abbr `g1`, Abbr `t2`, Abbr `t1`,
+       Abbr `a2`, update_var_def, get_instruction_def, iter_checked_prefix_def,
+       allocas_from_def, allocas_below_fmp_def, eval_operand_def, lookup_var_def,
+       op_prov_def, op_taint_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+  metis_tac[]
+QED
+
+Resume for_storage_checked_condition[iszero]:
+  rpt gen_tac >>
+  `bool_to_word (a2 = 0w) = a3` by
+    simp[Abbr `a2`, Abbr `a3`, arithmeticTheory.NOT_LESS] >>
+  simp[NoAsms, Abbr `s4`, Abbr `g4`, Abbr `t4`] >>
+  qpat_assum `bool_to_word (a2 = 0w) = a3` (SUBST1_TAC o SYM) >>
+  irule for_storage_iszero_step >>
+  rpt conj_tac >>
+  gvs[Abbr `s3`, Abbr `s2`, Abbr `s1`, Abbr `t3`, Abbr `t2`, Abbr `t1`,
+       update_var_def, get_instruction_def, iter_checked_prefix_def, allocas_from_def,
+       allocas_below_fmp_def, eval_operand_def, lookup_var_def, op_taint_def, FLOOKUP_UPDATE]
+  >>~ [`?a iid'. _`] >- (qexistsl [`Var (name 2)`,`iid+3`] >>
+      simp[eval_operand_def, lookup_var_def, FLOOKUP_UPDATE]) >>
+  metis_tac[]
+QED
+
+Resume for_storage_checked_condition[or]:
+  rpt gen_tac >>
+  `word_or a0 a3 = a4` by
+    (simp[Abbr `a0`, Abbr `a3`, Abbr `a4`] >>
+     Cases_on `k = len` >> Cases_on `live <= k` >> simp[WORD_OR_CLAUSES]) >>
+  simp[NoAsms, Abbr `s5`, Abbr `g5`, Abbr `t5`] >>
+  irule for_storage_scalar_step >>
+  rpt conj_tac >> TRY (qexistsl [`Var (name 0)`,`Var (name 3)`,`bb`,`iid+4`,`OR`,`a0`,`a3`]) >>
+  gvs[Abbr `s4`, Abbr `s3`, Abbr `s2`, Abbr `s1`,
+       Abbr `g4`, Abbr `g3`, Abbr `g2`, Abbr `g1`,
+       Abbr `t4`, Abbr `t3`, Abbr `t2`, Abbr `t1`,
+       update_var_def, get_instruction_def, iter_checked_prefix_def, allocas_from_def,
+       allocas_below_fmp_def, eval_operand_def, lookup_var_def, op_prov_def, op_taint_def,
+       FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+  metis_tac[]
+QED
+
+Resume for_storage_checked_condition[branch]:
+  rpt gen_tac >>
+  simp[Abbr `r`] >>
+  `(a4 <> 0w) <=> k = len \/ live <= k` by simp[Abbr `a4`] >>
+  qpat_assum `(a4 <> 0w) <=> _` (once_rewrite_tac o single o SYM) >>
+  irule decoderNavigationPtrTheory.jnz_origin_ptr_path >>
+  rpt conj_tac >> TRY (qexistsl [`bb`,`jid`,`Var (name 4)`]) >>
+  gvs[Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s2`, Abbr `s1`,
+       Abbr `t5`, Abbr `t4`, Abbr `t3`, Abbr `t2`, Abbr `t1`,
+       update_var_def, get_instruction_def, iter_checked_prefix_def, allocas_from_def,
+       allocas_below_fmp_def, eval_operand_def, lookup_var_def, op_taint_def, FLOOKUP_UPDATE] >>
+  metis_tac[]
+QED
+
+Resume for_storage_checked_condition[compose]:
+  rpt gen_tac >>
+  EVERY (map (fn mids =>
+    irule gas_origin_ptr_path_trans >> qexistsl mids >>
+    reverse conj_tac >- first_assum MATCH_ACCEPT_TAC)
+    [[`g5`,`s5`,`t5`], [`g4`,`s4`,`t4`], [`g3`,`s3`,`t3`],
+     [`g2`,`s2`,`t2`], [`g1`,`s1`,`t1`]]) >>
+  first_assum MATCH_ACCEPT_TAC
+QED
+
+Resume for_storage_checked_condition[frame]:
+  simp[Abbr `r`, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s2`, Abbr `s1`,
+       Abbr `g5`, Abbr `g4`, Abbr `g3`, Abbr `g2`, Abbr `g1`,
+       Abbr `t5`, Abbr `t4`, Abbr `t3`, Abbr `t2`, Abbr `t1`,
+       update_var_def, jump_to_def, lookup_var_def, op_taint_def,
+       FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, venom_state_component_equality]
+QED
+
+Finalise for_storage_checked_condition
 
 (* The length comparison and scaled offset are scalars. The final ADD
    preserves the base's provenance at ep, regardless of its storage bank.
