@@ -13,23 +13,28 @@ end
 local
   infix 3 :=
   infix 0 before
-  val cache : (cv * cv) list option ref = ref NONE
-in
-  fun with_keccak_cache run input =
-    (cache := SOME [];
-     run input before (cache := NONE))
-    handle ex => (cache := NONE; raise ex)
+  fun replay_cache () = let
+    val cache : (cv * cv) list option ref = ref NONE
 
-  fun memoize_keccak hash input =
-    case !cache of
-      NONE => hash input
-    | SOME entries =>
-        case List.find (fn (key,_) => key = input) entries of
-          SOME (_,result) => result
-        | NONE => let
-            val result = hash input
-            val () = if Int.< (List.length entries,128)
-                     then cache := SOME ((input,result) :: entries)
-                     else ()
-          in result end
+    fun with_cache (run : cv -> cv) input =
+      (cache := SOME [];
+       run input before (cache := NONE))
+      handle ex => (cache := NONE; raise ex)
+
+    fun memoize compute input =
+      case !cache of
+        NONE => compute input
+      | SOME entries =>
+          case List.find (fn (key,_) => key = input) entries of
+            SOME (_,result) => result
+          | NONE => let
+              val result = compute input
+              val () = if Int.< (List.length entries,128)
+                       then cache := SOME ((input,result) :: entries)
+                       else ()
+            in result end
+  in (with_cache,memoize) end
+in
+  val (with_keccak_cache,memoize_keccak) = replay_cache ()
+  val (with_parsed_code_cache,memoize_parsed_code) = replay_cache ()
 end

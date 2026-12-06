@@ -3,7 +3,7 @@ Theory vyperTestEmit
 Ancestors
   vyperSmallStepCV
   vyperTestRunner cv jsonToVyper vyperState vyperValueOperation
-  jsonToVyperCV
+  jsonToVyperCV vfmCompute
 Libs
   EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib
 
@@ -48,12 +48,20 @@ End
 
 val () = cv_auto_trans test_result_summary_def;
 
+Definition cv_parse_initial_code_def:
+  cv_parse_initial_code code = cv_parse_code (cv$Num 0) (cv$Num 0) code
+End
+
 val entry = prim_mk_const {Thy = "vyperTestRunner", Name = "cv_run_test"};
 val frontend = prim_mk_const
   {Thy = "jsonToVyperCV", Name = "cv_translate_annotated_ast"};
 val summary = prim_mk_const
   {Thy = "vyperTestEmit", Name = "cv_test_result_summary"};
 val keccak = prim_mk_const {Thy = "keccak", Name = "cv_Keccak_256_w64"};
+val parse_code = prim_mk_const {Thy = "vfmCompute", Name = "cv_parse_code"};
+val initial_msg_params =
+  prim_mk_const {Thy = "vfmCompute", Name = "cv_initial_msg_params"};
+val parse_initial_code = lhs (concl (SPEC_ALL cv_parse_initial_code_def)) |> rator;
 val word_ops = ["cv_word_and", "cv_word_or", "cv_word_xor"];
 fun cv_prim name = prim_mk_const {Thy = "cv_prim", Name = name};
 fun head_of th = fst (strip_comb (lhs (concl (SPEC_ALL th))));
@@ -64,8 +72,10 @@ fun add_equation (th,acc) =
   then acc else th :: acc;
 val equations = List.foldl add_equation []
   (cv_eqs_for entry @ cv_eqs_for frontend @ cv_eqs_for summary);
-val (keccak_equations,runner_equations) =
+val (keccak_equations,after_keccak) =
   List.partition (has_head (map head_of (cv_eqs_for keccak))) equations;
+val (parse_equations,runner_equations) =
+  List.partition (has_head (map head_of (cv_eqs_for parse_code))) after_keccak;
 val () = print ("Emitting run_test: " ^ Int.toString (length equations) ^
                 " CV equations\n");
 
@@ -78,6 +88,8 @@ in
   ConstMapML.prim_insert (c, (false, "RunTest", name, type_of c))
 end;
 val () = List.app register (Lib.enumerate 0 equations);
+val () = ConstMapML.prim_insert
+  (parse_initial_code, (false,"RunTest","cv_parse_initial_code",type_of parse_initial_code));
 fun number c name =
   ConstMapML.prim_insert (c, (false, "num", name, type_of c));
 val () = List.app (fn (c,n) => number c n)
@@ -92,6 +104,14 @@ val primitives =
    cv_add_def, cv_sub_def, cv_mul_def, cv_div_def, cv_mod_def,
    cv_eq_def, cv_lt_def];
 val normalize = REWRITE_RULE [cv_if_native, GSYM arithmeticTheory.ONE];
+fun cache_initial_parse th =
+  if has_head [initial_msg_params] th then
+    let val cached = REWRITE_RULE [GSYM cv_parse_initial_code_def] th in
+      if aconv (concl th) (concl cached)
+      then raise Fail "initial_msg_params no longer starts the parser with an empty map at PC zero"
+      else cached
+    end
+  else th;
 (* EmitML's DEFN path builds its nonfix declaration from HOL names, ignoring
    ConstMapML renaming. Print the private equations with its public printer
    instead, so dotted record-accessor names never enter that declaration. *)
@@ -150,9 +170,13 @@ val () = emitML ".emit" ("RunTest",
   [MLSTRUCT cv_runtime,
    MLSTRUCT (print_equations keccak_equations),
    MLSTRUCT "val cv_Keccak_256_w64 = memoize_keccak cv_Keccak_256_w64",
-   MLSTRUCT (print_equations runner_equations),
+   MLSTRUCT (print_equations parse_equations),
+   MLSTRUCT ("val cv_parse_initial_code = memoize_parsed_code (" ^
+             #3 (ConstMapML.apply parse_code) ^ " (Num ZERO) (Num ZERO))"),
+   MLSTRUCT (print_equations (map cache_initial_parse runner_equations)),
    MLSIG "val run_test : cv -> cv",
-   MLSTRUCT ("val run_test = with_keccak_cache " ^ #3 (ConstMapML.apply entry)),
+   MLSTRUCT ("val run_test = with_parsed_code_cache (with_keccak_cache " ^
+             #3 (ConstMapML.apply entry) ^ ")"),
    MLSIG "val translate_annotated_ast : cv -> cv",
    MLSTRUCT ("val translate_annotated_ast = " ^ #3 (ConstMapML.apply frontend)),
    MLSIG "val test_result_summary : cv -> cv",
