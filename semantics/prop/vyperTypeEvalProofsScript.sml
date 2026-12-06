@@ -1935,12 +1935,12 @@ Theorem iterator_range_tail_eval_sound:
     value_has_type tyv (IntV i2) /\
     lift_sum (get_range_limits (IntV i1) (IntV i2)) st = (range_res, st_tail) /\
     (case range_res of
-     | INL rl => return (GENLIST (\n. Value (IntV (FST rl + &n))) (SND rl)) st_tail
+     | INL rl => return (NONE : eval_result option, GENLIST (\n. Value (IntV (FST rl + &n))) (SND rl)) st_tail
      | INR err => raise err st_tail) = (res, st_final) ==>
     st_final = st /\
     no_type_error_result res /\
     (case res of
-     | INL vs => ?tyv'. evaluate_type type_defs expr_ty = SOME tyv' /\ EVERY (iterator_result_typed tyv') vs
+     | INL (_,vs) => ?tyv'. evaluate_type type_defs expr_ty = SOME tyv' /\ EVERY (iterator_result_typed tyv') vs
      | INR _ => T)
 Proof
   rpt gen_tac >> strip_tac >>
