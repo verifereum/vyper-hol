@@ -127,6 +127,7 @@ Theorem outcomes_frame_reads[simp]:
   outcomes_frame (read_storage_slot cx b slot ty) /\
   outcomes_frame (result_array_length cx tv) /\
   outcomes_frame (array_iterator_results cx arr_ty tv) /\
+  outcomes_frame (for_index_in_bounds cx cur rest) /\
   outcomes_frame (lift_option_type x msg) /\
   outcomes_frame (lift_option y msg) /\
   outcomes_frame (lift_sum z) /\ outcomes_frame (lift_sum_runtime zr)
@@ -139,6 +140,7 @@ Proof
     drule_all lookup_global_state, drule_all lookup_flag_mem_state,
     drule_all read_storage_slot_state,
     drule_all result_array_length_state, drule_all array_iterator_results_state,
+    drule_all for_index_in_bounds_state,
     drule_all lift_option_type_state,
     drule_all lift_option_state, drule_all lift_sum_state,
     drule_all lift_sum_runtime_state] >> simp[]
@@ -694,7 +696,7 @@ Theorem eval_outcomes_suffix_mutual:
   (!cx s. outcomes_suffix (eval_stmt cx s)) /\
   (!cx ss. outcomes_suffix (eval_stmts cx ss)) /\
   (!cx it. outcomes_suffix (eval_iterator cx it)) /\
-  (!cx tyv id body vs. outcomes_suffix (eval_for cx tyv id body vs)) /\
+  (!cx tyv id body cur vs. outcomes_suffix (eval_for cx tyv id body cur vs)) /\
   (!cx e. outcomes_suffix (eval_expr cx e)) /\
   (!cx es. outcomes_suffix (eval_exprs cx es)) /\
   (!cx t. outcomes_suffix (eval_base_place cx t)) /\
@@ -768,7 +770,9 @@ Resume eval_outcomes_suffix_mutual[c20]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
 Resume eval_outcomes_suffix_mutual[c21]:
-  OUTCOMES_CONSTRUCTOR_TAC
+  rpt strip_tac >> simp_tac bool_ss [Once evaluate_def] >>
+  OUTCOMES_SUFFIX_TAC >> gvs[] >>
+  evalWalkLib.IH_TAC {stop = K false, normalise = REWRITE_RULE []}
 QED
 Resume eval_outcomes_suffix_mutual[c22]:
   OUTCOMES_CONSTRUCTOR_TAC
@@ -915,7 +919,7 @@ Theorem eval_outcome_suffix_mutual:
   (!cx s st res st'. eval_stmt cx s st = (res,st') ==> outcome_suffix st.outcomes st'.outcomes) /\
   (!cx ss st res st'. eval_stmts cx ss st = (res,st') ==> outcome_suffix st.outcomes st'.outcomes) /\
   (!cx it st res st'. eval_iterator cx it st = (res,st') ==> outcome_suffix st.outcomes st'.outcomes) /\
-  (!cx tyv id body vs st res st'. eval_for cx tyv id body vs st = (res,st') ==> outcome_suffix st.outcomes st'.outcomes) /\
+  (!cx tyv id body cur vs st res st'. eval_for cx tyv id body cur vs st = (res,st') ==> outcome_suffix st.outcomes st'.outcomes) /\
   (!cx e st res st'. eval_expr cx e st = (res,st') ==> outcome_suffix st.outcomes st'.outcomes) /\
   (!cx es st res st'. eval_exprs cx es st = (res,st') ==> outcome_suffix st.outcomes st'.outcomes) /\
   (!cx t st res st'. eval_base_place cx t st = (res,st') ==> outcome_suffix st.outcomes st'.outcomes) /\
@@ -931,7 +935,7 @@ Theorem eval_outcomes_preserved_mutual:
   (!cx s st res st'. st.outcomes = NONE /\ eval_stmt cx s st = (res,st') ==> st'.outcomes = st.outcomes) /\
   (!cx ss st res st'. st.outcomes = NONE /\ eval_stmts cx ss st = (res,st') ==> st'.outcomes = st.outcomes) /\
   (!cx it st res st'. st.outcomes = NONE /\ eval_iterator cx it st = (res,st') ==> st'.outcomes = st.outcomes) /\
-  (!cx tyv id body vs st res st'. st.outcomes = NONE /\ eval_for cx tyv id body vs st = (res,st') ==> st'.outcomes = st.outcomes) /\
+  (!cx tyv id body cur vs st res st'. st.outcomes = NONE /\ eval_for cx tyv id body cur vs st = (res,st') ==> st'.outcomes = st.outcomes) /\
   (!cx e st res st'. st.outcomes = NONE /\ eval_expr cx e st = (res,st') ==> st'.outcomes = st.outcomes) /\
   (!cx es st res st'. st.outcomes = NONE /\ eval_exprs cx es st = (res,st') ==> st'.outcomes = st.outcomes) /\
   (!cx t st res st'. st.outcomes = NONE /\ eval_base_place cx t st = (res,st') ==> st'.outcomes = st.outcomes) /\
@@ -948,7 +952,7 @@ Theorem eval_outcomes_frame_mutual:
   (!cx s. outcomes_NONE_frame (eval_stmt cx s)) /\
   (!cx ss. outcomes_NONE_frame (eval_stmts cx ss)) /\
   (!cx it. outcomes_NONE_frame (eval_iterator cx it)) /\
-  (!cx tyv id body vs. outcomes_NONE_frame (eval_for cx tyv id body vs)) /\
+  (!cx tyv id body cur vs. outcomes_NONE_frame (eval_for cx tyv id body cur vs)) /\
   (!cx e. outcomes_NONE_frame (eval_expr cx e)) /\
   (!cx es. outcomes_NONE_frame (eval_exprs cx es)) /\
   (!cx t. outcomes_NONE_frame (eval_base_place cx t)) /\
