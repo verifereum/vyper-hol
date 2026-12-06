@@ -291,7 +291,7 @@ Proof
   Cases_on `eval_expr cx e st` >>
   rename1 `eval_expr cx e st = (expr_res,expr_st)` >>
   `contract_storage_well_formed cx expr_st` by metis_tac[] >>
-  Cases_on `expr_res` >> simp[] >> strip_tac >>
+  Cases_on `expr_res` >> simp[bind_def, return_def, AllCaseEqs()] >> strip_tac >>
   imp_res_tac array_iterator_results_state >> gvs[]
 QED
 
@@ -422,7 +422,7 @@ QED
 
 Theorem body_eval_for_nil_storage:
   contract_storage_well_formed cx st /\
-  eval_for cx tyv id body_stmts [] st = (res,st') ==>
+  eval_for cx tyv id body_stmts cur [] st = (res,st') ==>
   contract_storage_well_formed cx st'
 Proof
   simp[Once evaluate_def, return_def] >> rpt strip_tac >> gvs[]
@@ -431,9 +431,11 @@ QED
 Theorem body_eval_for_entry_storage:
   contract_storage_well_formed cx st /\
   (!r s. eval_iterator cx it st = (r,s) ==> contract_storage_well_formed cx s) /\
-  (!tyv vs s r s'. evaluate_type (get_tenv cx) ty = SOME tyv /\
-    eval_iterator cx it st = (INL vs,s) /\ compatible_bound (Dynamic n) (LENGTH vs) /\
-    eval_for cx tyv id body_stmts vs s = (r,s') ==> contract_storage_well_formed cx s') /\
+  (!tyv arr vs s r s'. evaluate_type (get_tenv cx) ty = SOME tyv /\
+    eval_iterator cx it st = (INL (arr,vs),s) /\ compatible_bound (Dynamic n) (LENGTH vs) /\
+    eval_for cx tyv id body_stmts
+      (if for_rereads_length cx body_stmts then OPTION_MAP (\a. (a,LENGTH vs)) arr else NONE)
+      vs s = (r,s') ==> contract_storage_well_formed cx s') /\
   eval_stmt cx (For id ty it n body_stmts) st = (res,st') ==>
   contract_storage_well_formed cx st'
 Proof
@@ -448,7 +450,9 @@ Proof
   `contract_storage_well_formed cx st1` by metis_tac[] >>
   reverse (Cases_on `iter_res`)
   >- (simp[raise_def] >> rpt strip_tac >> gvs[]) >>
-  rename1 `eval_iterator cx it st = (INL vs,st1)` >>
+  rename1 `eval_iterator cx it st = (INL result,st1)` >>
+  PairCases_on `result` >> simp[] >>
+  rename1 `eval_iterator cx it st = (INL (arr,vs),st1)` >>
   Cases_on `compatible_bound (Dynamic n) (LENGTH vs)` >>
   simp[check_def, assert_def, ignore_bind_apply, return_def, raise_def] >>
   rpt strip_tac >> gvs[] >> metis_tac[]
