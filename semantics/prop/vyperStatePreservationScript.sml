@@ -293,6 +293,15 @@ Proof
   metis_tac[read_place_state, return_state]
 QED
 
+Theorem for_index_in_bounds_state:
+  for_index_in_bounds cx cur rest st = (res,st') ==> st' = st
+Proof
+  Cases_on `cur` >> simp[for_index_in_bounds_def, return_def] >>
+  PairCases_on `x` >> simp[for_index_in_bounds_def, bind_def] >>
+  Cases_on `result_array_length cx x0 st` >> Cases_on `q` >>
+  simp[return_def] >> drule result_array_length_state >> simp[]
+QED
+
 Theorem handle_loop_exception_state:
   handle_loop_exception e s = (r, s') ==> s' = s
 Proof
