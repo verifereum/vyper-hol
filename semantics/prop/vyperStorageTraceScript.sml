@@ -1018,7 +1018,7 @@ QED
 
 (* Deterministic composition at the frame boundary; recursive guards remain
    assumptions until all preceding successful computations are in context. *)
-Theorem storage_trace_frame_for_index_in_bounds[local]:
+Theorem storage_trace_frame_for_index_in_bounds:
   storage_trace_frame (for_index_in_bounds cx cur rest)
 Proof
   Cases_on `cur` >> simp[for_index_in_bounds_def, storage_trace_frame_return] >>

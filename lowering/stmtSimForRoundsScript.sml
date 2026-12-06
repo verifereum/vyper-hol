@@ -13,30 +13,77 @@
 Theory stmtSimForRounds
 Ancestors
   gasOutcome gasSummary gasSummaryCompose gasExemptCert gasContext
-  fragGasMode fragGasPath vyperInterpreter vyperState list rich_list arithmetic
+  fragGasMode fragGasPath vyperInterpreter vyperState vyperStatePreservation
+  vyperStorageTrace list rich_list arithmetic
 Libs
   monadsyntax
 
+Definition eval_for_round_def:
+  eval_for_round cx tyv nm stmts cur r rs =
+    do more <- for_index_in_bounds cx cur (LENGTH rs);
+       if more then
+         do v <- read_result cx r;
+            push_scope_with_var nm tyv v;
+            finally (try (do eval_stmts cx stmts; return F od)
+                         handle_loop_exception) pop_scope
+         od
+       else return T
+    od
+End
+
+Theorem eval_for_cons_guarded_round:
+  eval_for cx tyv nm stmts cur (r::rs) =
+  bind (eval_for_round cx tyv nm stmts cur r rs)
+       (λb. if b then return () else eval_for cx tyv nm stmts cur rs)
+Proof
+  simp[Once evaluate_def, eval_for_round_def, ignore_bind_def, bind_assoc] >>
+  AP_TERM_TAC >> ABS_TAC >> Cases_on `more` >> simp[bind_return, bind_assoc]
+QED
+
+Theorem eval_for_round_none[simp]:
+  eval_for_round cx tyv nm stmts NONE r rs =
+    (do v <- read_result cx r;
+        push_scope_with_var nm tyv v;
+        finally (try (do eval_stmts cx stmts; return F od)
+                     handle_loop_exception) pop_scope od)
+Proof
+  simp[eval_for_round_def, for_index_in_bounds_def, bind_return]
+QED
+
+Theorem eval_for_round_storage_trace_frame:
+  storage_trace_frame (eval_for_round cx tyv nm stmts cur r rs)
+Proof
+  rewrite_tac[eval_for_round_def] >> irule storage_trace_frame_bind_all >>
+  simp[storage_trace_frame_for_index_in_bounds] >> Cases >>
+  simp[storage_trace_frame_return] >>
+  irule storage_trace_frame_bind_all >>
+  simp[storage_trace_frame_read_result, storage_trace_frame_ignore_bind,
+       storage_trace_frame_state_updates, storage_trace_frame_finally,
+       storage_trace_frame_pop_scope, storage_trace_frame_try,
+       storage_trace_frame_return, storage_trace_frame_loop_handler,
+       evaluate_storage_trace_frame]
+QED
+
 Theorem eval_for_cons_round:
   !cx tyv nm body r rs.
-  eval_for cx tyv nm body (r::rs) =
+  eval_for cx tyv nm body NONE (r::rs) =
   bind (do v <- read_result cx r;
            push_scope_with_var nm tyv v;
            finally (try (do eval_stmts cx body; return F od)
                         handle_loop_exception) pop_scope od)
-       (\b. if b then return () else eval_for cx tyv nm body rs)
+       (\b. if b then return () else eval_for cx tyv nm body NONE rs)
 Proof
-  simp[Once evaluate_def, ignore_bind_def, bind_assoc]
+  simp[eval_for_cons_guarded_round]
 QED
 
 (* A copied element is already a value: its round reads nothing. *)
 Theorem eval_for_cons_value_round:
   !cx tyv nm body v rs.
-  eval_for cx tyv nm body (Value v::rs) =
+  eval_for cx tyv nm body NONE (Value v::rs) =
   bind (do push_scope_with_var nm tyv v;
            finally (try (do eval_stmts cx body; return F od)
                         handle_loop_exception) pop_scope od)
-       (\b. if b then return () else eval_for cx tyv nm body rs)
+       (\b. if b then return () else eval_for cx tyv nm body NONE rs)
 Proof
   rewrite_tac[eval_for_cons_round, read_result_def, bind_return] >> simp[]
 QED
@@ -198,7 +245,7 @@ Theorem eval_for_rounds:
     (!k es s.
        k < LENGTH vs /\
        (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H k es s) /\
-       gas_admissible (eval_for cx tyv nm body (DROP k vs)) ok es ==>
+       gas_admissible (eval_for cx tyv nm body NONE (DROP k vs)) ok es ==>
        gas_outcome memory tops (ctx, func) cx st0
          (do v <- read_result cx (EL k vs);
              push_scope_with_var nm tyv v;
@@ -220,9 +267,9 @@ Theorem eval_for_rounds:
     !k es s.
       k <= LENGTH vs /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H k es s) /\
-      gas_admissible (eval_for cx tyv nm body (DROP k vs)) ok es ==>
+      gas_admissible (eval_for cx tyv nm body NONE (DROP k vs)) ok es ==>
       gas_outcome memory tops (ctx, func) cx st0
-        (eval_for cx tyv nm body (DROP k vs)) (es, s)
+        (eval_for cx tyv nm body NONE (DROP k vs)) (es, s)
         (\H res ee t. res = INL () /\ Done H ee t)
         (\H res ee r. ?ex. res = INR ex /\ R H ex ee r)
 Proof
@@ -267,7 +314,7 @@ Theorem eval_for_value_rounds:
     (!k es s.
        k < LENGTH vs /\
        (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H k es s) /\
-       gas_admissible (eval_for cx tyv nm body (MAP Value (DROP k vs))) ok es ==>
+       gas_admissible (eval_for cx tyv nm body NONE (MAP Value (DROP k vs))) ok es ==>
        gas_outcome memory tops (ctx, func) cx st0
          (do push_scope_with_var nm tyv (EL k vs);
              finally
@@ -288,9 +335,9 @@ Theorem eval_for_value_rounds:
     !k es s.
       k <= LENGTH vs /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H k es s) /\
-      gas_admissible (eval_for cx tyv nm body (MAP Value (DROP k vs))) ok es ==>
+      gas_admissible (eval_for cx tyv nm body NONE (MAP Value (DROP k vs))) ok es ==>
       gas_outcome memory tops (ctx, func) cx st0
-        (eval_for cx tyv nm body (MAP Value (DROP k vs))) (es, s)
+        (eval_for cx tyv nm body NONE (MAP Value (DROP k vs))) (es, s)
         (\H res ee t. res = INL () /\ Done H ee t)
         (\H res ee r. ?ex. res = INR ex /\ R H ex ee r)
 Proof
