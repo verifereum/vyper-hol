@@ -1,7 +1,7 @@
 Theory readonlyInvokeCopyFwdOpaqueReturn
 Ancestors
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdCalls readonlyInvokeCopyFwdValues
-  readonlyInvokeCopyFwdRel
+  readonlyInvokeCopyFwdRel contextActiveInstProps
   o1LowerDloadOpaque o1LowerDloadGhost o1LowerDloadJointScalar
   o1LowerDloadPtrDiscipline o1LowerDloadOccurrence
   o1LowerDloadRelocationKernel o1LowerDloadJointRestore frameViewFacts frameRel

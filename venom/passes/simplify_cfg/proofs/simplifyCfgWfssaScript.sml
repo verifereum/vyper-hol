@@ -1,5 +1,6 @@
 Theory simplifyCfgWfssa
 Ancestors
+  cfgTransformProps
   simplifyCfgPhiRepair simplifyCfgDataflow simplifyCfgStruct simplifyCfgDefs
   simplifyCfgRepairDataflow simplifyCfgChainDataflow simplifyCfgBypassDataflow
   cfgTransform simplifyCfgPhiPreds simplifyCfgShape
@@ -384,9 +385,8 @@ Proof
       x.bb_instructions` by
     (simp[MAP_MAP_o, combinTheory.o_DEF] >> irule MAP_CONG >> simp[] >>
      rpt strip_tac >> rename1 `MEM i x.bb_instructions` >>
-     ` (subst_label_inst old new i).inst_opcode = i.inst_opcode` by
-       simp[subst_label_inst_def] >>
-     Cases_on `i.inst_opcode = PHI` >> simp[subst_label_inst_idempotent]) >> simp[]
+     Cases_on `i.inst_opcode = PHI` >>
+     simp[subst_label_inst_fields, subst_label_inst_idempotent]) >> simp[]
 QED
 
 Theorem update_succ_phi_labels_phi_source_exact:
@@ -955,7 +955,7 @@ Proof
      Cases_on `bb.bb_label = target` >>
      Cases_on `target = a.bb_label` >>
      Cases_on `is_terminator inst.inst_opcode` >>
-     gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_shape,
+     gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_fields,
        combinTheory.I_DEF, is_terminator_def]) >>
   qexistsl [`bb`, `inst`] >> simp[] >>
   Cases_on `bb.bb_label = target` >>

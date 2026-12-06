@@ -1,6 +1,6 @@
 Theory gasFocusConcretizeCutFrameSupport
 Ancestors
-  concretizeStageStatic ptrStaticDiscipline lowerDloadPtrSupport
+  concretizeStageStatic ptrStaticDiscipline lowerDloadPtrSupport contextActiveInstProps
   ctxLookupAgreeHelpers frameAllocationHistory allocaFrontierBound
   o1SafeUpto o1PassContract unitMemInv unitTransformDefs
   lowerDloadPtrRawReachable stepWriteFootprintBase ptrDiscipline

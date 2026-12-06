@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachOperands
 Ancestors
-  words
+  words contextActiveInstProps
   lowerDloadSafetyValues o1LowerDloadJointScalar
   functionInlinerSiteReachSync simplifyCfgAvailability simplifyCfgFramePrefixes
   frameRawProjection o1LowerDloadJointCompare frameRelocationGuardedValues

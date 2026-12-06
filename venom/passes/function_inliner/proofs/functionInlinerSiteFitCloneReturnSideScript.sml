@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitCloneReturnSide
 Ancestors
-  functionInlinerSiteReachFrameFmp
+  functionInlinerSiteReachFrameFmp contextActiveInstProps
   lowerDloadPtrRuntimeSupport functionInlinerSiteShape[qualified,ignore_grammar]
   functionInlinerSiteFitFreshVars
   functionInlinerSiteFitVars functionInlinerSiteGuard functionInlinerSiteRun

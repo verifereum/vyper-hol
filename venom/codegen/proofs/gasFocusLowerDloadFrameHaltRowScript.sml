@@ -1,6 +1,6 @@
 Theory gasFocusLowerDloadFrameHaltRow
 Ancestors
-  o1SafeUpto lowerDloadSafetyRelation lowerDloadTerminalObservation
+  o1SafeUpto lowerDloadSafetyRelation lowerDloadTerminalObservation contextActiveInstProps
   lowerDloadPtrAggregate lowerDloadPtrPhase lowerDloadPtrCopiedSafety
   lowerDloadPtrMemoryRead concretizePtrDallocaHaltSteps
   concretizePtrDallocaObservationTransport concretizeLayoutCutSafe
@@ -39,7 +39,7 @@ Proof
   gvs[ld_prefix_zero, dload_prefix_match_def] >>
   drule ld_sync_source >> strip_tac >>
   `gas_cut n vs s` by fs[gas_cut_def] >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `FDOM G SUBSET fn_pv P fn` by
     (drule frame_reachable_prov_supported >>

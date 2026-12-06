@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitStorageEffects
 Ancestors
-  functionInlinerSiteFitOrdinarySupport functionInlinerSiteStep
+  functionInlinerSiteFitOrdinarySupport functionInlinerSiteStep contextActiveInstProps
   functionInlinerSiteRun functionInlinerSiteRel o1LowerDloadOccurrence
   o1LowerDloadGhost allocaFrontierBound
   lowerDloadReachableDiscipline lowerDloadOwnership

@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionMultiply
 Ancestors
-  allocaFrontierBound
+  allocaFrontierBound contextActiveInstProps
   pointerConfinedDefs
   readonlyInvokeCopyFwdExecutionMemoryScalars readonlyInvokeCopyFwdExecution
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdHeterogeneousLedger

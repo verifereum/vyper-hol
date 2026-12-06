@@ -1,6 +1,6 @@
 Theory gasFocusConcretizeGhostCutHistory
 Ancestors
-  gasFocusConcretizeGhostCutDemand gasFocusConcretizeGhostCutPoints
+  gasFocusConcretizeGhostCutDemand gasFocusConcretizeGhostCutPoints contextActiveInstProps
   gasFocusConcretizeGhostCutEffect gasFocusConcretizeGhostCutNext
   gasFocusConcretizeGhostCutControl concretizePtrDallocaRuntimeControl
   venomPassDispatcher concretizeStageShape concretizeStepShape concretizeMemLocDefs
@@ -276,7 +276,7 @@ Proof
                (first_x_assum irule >> decide_tac) >>
              fs[ptr_observation_reachable_def] >>
              drule frame_reachable_functions_member >> simp[]) >>
-         fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
+         metis_tac[active_inst_mem_fn_insts]) >>
       `(EL i h).po_inst.inst_outputs = []` by
         (drule o1_ctx_shape_instructions_wf >>
          simp[EVERY_MEM] >> strip_tac >>
@@ -393,7 +393,7 @@ Proof
     (qpat_assum `ptr_chrono_step C (EL i h) _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[Once ptr_chrono_step_cases, ptr_observe_def] >>
-     rpt strip_tac >> gvs[] >> metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts]) >>
+     rpt strip_tac >> gvs[] >> metis_tac[active_inst_mem_fn_insts]) >>
   `inst_wf (EL i h).po_inst` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `~in_revert_forward (EL i h).po_fn (EL i h).po_state` by
     (qpat_assum `EVERY (\j. ~in_revert_forward _ _) done`
@@ -588,7 +588,8 @@ Proof
        simp[GSYM EVERY_MEM] >> metis_tac[]) >>
     drule_all focus_cut_ghost_runtime_next >>
     disch_then (map_every assume_tac o CONJUNCTS) >>
-    simp[ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
+    simp[NoAsms, ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
+    asm_rewrite_tac[] >>
     conj_tac
     >- (qpat_assum `EL q done = i` (fn th => rule_assum_tac (REWRITE_RULE [th])) >>
         simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>

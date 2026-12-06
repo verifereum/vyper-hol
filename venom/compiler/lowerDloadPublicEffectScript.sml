@@ -1,7 +1,7 @@
 (* Correlated public-copy byte and ghost effects. *)
 Theory lowerDloadPublicEffect
 Ancestors
-  lowerDloadPublicTrace lowerDloadCodeDataBytes lowerDloadSafetyWriteBytes
+  lowerDloadPublicTrace lowerDloadCodeDataBytes lowerDloadSafetyWriteBytes contextActiveInstProps
   lowerDloadExternalBoundary
   lowerDloadSafetyEmptyCopy lowerDloadExpansionGhost lowerDloadSafetyRelation
   lowerDloadSafetyKernel lowerDloadSafetyAmbient lowerDloadOracleCallAssembly regularCallEmitSim ptrDiscipline venomWf codegenRel unitShapeDefs
@@ -136,7 +136,7 @@ Proof
   `fn_inst_wf fn` by
     (drule_all ld_sync_fn_shape >> strip_tac >>
      drule o1_fn_shape_components >> simp[]) >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_sync_source, ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[ld_sync_source, active_inst_mem_fn_insts] >>
   `inst.inst_outputs = []` by metis_tac[ld_dloadbytes_outputs] >>
   `step_inst_base (EL 1 X) t1 = OK u` by
     (qpat_x_assum `step_inst fuel _ _ _ = OK u` mp_tac >>

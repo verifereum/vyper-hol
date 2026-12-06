@@ -1,7 +1,7 @@
 (* Successful CREATE and CREATE2 at a selected FMP cursor. *)
 Theory gasFocusFmpCutCreateExecute
 Ancestors
-  gasFocusFmpCutCreatePrestate fmpStageOpBase fmpStagePointRanges fmpStageRel
+  gasFocusFmpCutCreatePrestate fmpStageOpBase fmpStagePointRanges fmpStageRel contextActiveInstProps
   o1LowerDloadExternalEffects o1LowerDloadJointRangeRead lowerDloadOracleCallAssembly
   lowerDloadPtrCreateInterfaces
   ptrDiscipline ptrStaticDiscipline pointerConfinedDefs memLocDefs frameViewFacts contextCodegenRel
@@ -97,7 +97,7 @@ Theorem focus_fmp_cut_create_execute:
 Proof
   strip_tac >>
   drule_all focus_fmp_cut_create_prestate >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `!op. MEM op inst.inst_operands ==> !v. op = Var v ==> ~retpc_var fn v` by
     (gen_tac >> disch_tac >> gen_tac >> disch_tac >>
      irule ordinary_operand_not_retpc >> simp[] >> qexists_tac `inst` >> gvs[]) >>

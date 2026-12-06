@@ -1,7 +1,7 @@
 (* Correlated source and actual target-frame indices at a bounded cut. *)
 Theory gasFocusLowerDloadFrameSafety
 Ancestors lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAlloc[qualified] rich_list[qualified,ignore_grammar] pair[qualified,ignore_grammar]
-  gasFocusLowerDloadActualEntry gasFocusLowerDloadActualInterior
+  gasFocusLowerDloadActualEntry gasFocusLowerDloadActualInterior contextActiveInstProps
   gasFocusLowerDloadFrameCallEntry gasFocusLowerDloadIndexedTerminalSafety
   frameReachableAssignAlias
   gasFocusLowerDloadFrameRequestRow gasFocusLowerDloadFrameHaltRow
@@ -226,7 +226,7 @@ Proof
   `o1_fn_shape C fn` by
     (qpat_assum `o1_ctx_shape C`
        (mp_tac o cj 3 o REWRITE_RULE[o1_ctx_shape_def]) >> simp[EVERY_MEM]) >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `opaque_use_ok fn /\ ALL_DISTINCT (fn_labels fn)` by
     (qpat_x_assum `o1_fn_shape C fn` mp_tac >>
      simp[o1_fn_shape_def,unitShapeDefsTheory.fn_shape_ok_def,venomWfTheory.wf_function_def]) >>
@@ -416,7 +416,7 @@ Proof
   `ti = inst /\ t = t0` by fs[ld_prefix_zero] >>
   `MEM fn C.ctx_functions` by
     (drule lowerDloadSafetyAmbientTheory.ld_frame_reachable_certificate >> simp[]) >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `pre_fmp_opcode inst.inst_opcode` by
     (fs[o1_safe_upto_def,o1_ptr_safe_upto_def,fmp_free_ctx_def,
         pre_fmp_ops_def,EVERY_MEM] >> metis_tac[]) >>
@@ -479,7 +479,7 @@ Proof
       (mp_tac o cj 8 o REWRITE_RULE[ld_sync_def]) >> simp[EVERY_MEM]) >>
   drule frame_reachable_prov_supported >> disch_then (qspec_then `P` mp_tac) >>
   simp[] >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
     (`fn_ptr_ok P fn` by simp[] >> fs[fn_ptr_ok_def]) >>
   `opaque_use_ok fn` by
@@ -582,7 +582,7 @@ Proof
   `set c.cf_inst.inst_outputs SUBSET set (fn_ir_vars fc0.lf_fn)` by
     (`active_inst c.cf_fn c.cf_inst c.cf_state` by
        metis_tac[dload_control_match_boundary] >>
-     `MEM c.cf_inst (fn_insts c.cf_fn)` by metis_tac[ld_active_inst_member] >>
+     `MEM c.cf_inst (fn_insts c.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
      simp[SUBSET_DEF] >> metis_tac[lowerDloadSafetyUpdatesTheory.ld_inst_output_ir]) >>
   `ld_envelope fc0.lf_supply c.cf_fn
      (s' with vs_inst_idx := SUC c.cf_state.vs_inst_idx) (SUC c.cf_state.vs_inst_idx)
@@ -1115,7 +1115,7 @@ Resume ld_frame_external_effect[point]:
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs` by metis_tac[] >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
   `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by metis_tac[ld_global_selected, MEM] >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   drule ld_sync_ghosts >> simp[Excl "MEM"] >> strip_tac >>
@@ -3171,7 +3171,7 @@ Resume ld_frame_actual_occurrence[next]:
       >> `MEM fn C.ctx_functions` by
            (drule_then strip_assume_tac frame_reachable_raw_certificate >> simp[])
       >> `ir_supply_covers_fn f.lf_supply fn` by simp[]
-      >> `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member]
+      >> `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts]
       >> `inst_wf inst` by
            (qpat_assum `fn_inst_wf fn` (mp_tac o REWRITE_RULE[fmpStepStructuralTheory.fn_inst_wf_fn_insts,EVERY_MEM]) >>
             disch_then drule >> simp[])
@@ -3500,7 +3500,7 @@ Resume ld_frame_actual_occurrence[singleton_frame]:
   `gas_cut n vs f.lf_src` by
     (qpat_assum `gas_cut n vs f.lf_tgt` mp_tac >> simp[gas_cut_def]) >>
   drule ld_sync_source >> strip_tac >>
-  `MEM inst (fn_insts f.lf_fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts f.lf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   drule_then assume_tac ld_sync_ptr_ok >>
   drule_then assume_tac ld_sync_labels >>
   qpat_assum `o1_safe_upto D lo n C vs`

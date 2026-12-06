@@ -1,6 +1,6 @@
 Theory gasFocusSourceProvider
 Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
-  gasFocusFmpCutFieldMemory[qualified,ignore_grammar]
+  gasFocusFmpCutFieldMemory[qualified,ignore_grammar] contextActiveInstProps
   gasFocusLowerDloadControlEntryExact[qualified,ignore_grammar]
   o1CodeEndFmpTransport[qualified,ignore_grammar]
   o1CodeEndSimplifyCfgTransport[qualified,ignore_grammar]
@@ -927,7 +927,7 @@ Proof
   drule ld_sync_source >> strip_tac >>
   `?out. inst.inst_outputs = [out]` by
     fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-  drule allocaFrontierBoundTheory.active_inst_mem_fn_insts >> strip_tac >>
+  drule active_inst_mem_fn_insts >> strip_tac >>
   `MEM out (fn_ir_vars fn)` by
     (irule lowerDloadSafetyUpdatesTheory.ld_inst_output_ir >> qexists `inst` >> simp[]) >>
   `out IN fn_pv P fn` by
@@ -1188,7 +1188,7 @@ Resume focus_opt_ld_external_effect[bounds]:
      simp[] >> decide_tac) >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> b+sz <= dyn_floor C vs /\ c+sz <= dyn_floor C vs` by metis_tac[] >>
   `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by metis_tac[] >>
-  `MEM inst (fn_insts fn)` by metis_tac[lowerDloadOracleCallAssemblyTheory.ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `fn_ptr_ok P fn` by metis_tac[lowerDloadOracleCallAssemblyTheory.ld_sync_ptr_ok] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   drule ld_sync_memory >> strip_tac >>
@@ -1284,7 +1284,7 @@ Proof
   drule ld_sync_memory >> strip_tac >>
   drule ld_sync_ghosts >> simp[HD, Excl "MEM"] >> strip_tac >>
   drule ld_sync_dyn_agree >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst_wf inst` by metis_tac[fmpStepStructuralTheory.fn_inst_wf_fn_insts, EVERY_MEM] >>
   `tn.t_var = f.lf_tv` by metis_tac[] >>
   `fn_ptr_ok P fn /\ s.vs_labels = t.vs_labels` by metis_tac[ld_sync_ptr_ok, ld_sync_labels] >>
@@ -1634,7 +1634,7 @@ Proof
       qexistsl [`ss`,`H'`] >> simp[]) >>
   `ctx_has_dalloca C` by
     (simp[NoAsms, ctx_has_dalloca_def, EXISTS_MEM] >>
-     metis_tac[lowerDloadOracleCallAssemblyTheory.ld_active_inst_member,
+     metis_tac[active_inst_mem_fn_insts,
                frameAllocationOwnershipTheory.frame_reachable_functions_member]) >>
   `w2n vs.vs_initial_fmp <= w2n s.vs_fmp` by
     (drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
@@ -1735,7 +1735,7 @@ Proof
   `inst_wf inst` by
     (drule_all ld_sync_fn_shape >>
      metis_tac[o1_fn_shape_components, fmpStepStructuralTheory.fn_inst_wf_fn_insts,
-               lowerDloadOracleCallAssemblyTheory.ld_active_inst_member, EVERY_MEM]) >>
+               active_inst_mem_fn_insts, EVERY_MEM]) >>
   `EVERY (\k. k.lf_src.vs_gas_readings = k.lf_tgt.vs_gas_readings /\
     LENGTH s.vs_gas_readings <= LENGTH k.lf_src.vs_gas_readings) fs` by fs[] >>
   `q.vs_inst_idx = p + LENGTH X` by simp[Abbr `q`, ADD1] >>
@@ -2024,7 +2024,7 @@ Resume focus_opt_ld_cut_rows[singleton]:
   `MEM source C.ctx_functions` by
     metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
   `pre_fmp_ops source` by metis_tac[EVERY_MEM] >>
-  `MEM inst (fn_insts source)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts source)` by metis_tac[active_inst_mem_fn_insts] >>
   Cases_on `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
                          SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD] \/
             MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP]`

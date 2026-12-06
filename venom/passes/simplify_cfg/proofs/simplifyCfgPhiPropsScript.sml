@@ -1,6 +1,7 @@
 (* PHI-free and ALLOCA-free preservation boundaries for SimplifyCFG. *)
 Theory simplifyCfgPhiProps
 Ancestors
+  cfgTransformProps
   simplifyCfgDefs simplifyCfgLabelProps cfgTransform venomInst list rich_list
 
 Theorem fix_phi_inst_no_phi:
@@ -22,13 +23,6 @@ Theorem canon_jnz_inst_no_phi:
   (canon_jnz_inst inst).inst_opcode <> PHI
 Proof
   simp[canon_jnz_inst_def] >> rpt CASE_TAC >> simp[]
-QED
-
-Theorem subst_label_inst_no_phi:
-  inst.inst_opcode <> PHI ==>
-  (subst_label_inst a b inst).inst_opcode <> PHI
-Proof
-  simp[subst_label_inst_def]
 QED
 
 Theorem subst_block_labels_inst_no_phi:
@@ -118,7 +112,7 @@ Theorem bypass_source_inst_no_phi:
    else canon_jnz_inst (subst_label_inst old new inst)).inst_opcode <> PHI
 Proof
   strip_tac >> IF_CASES_TAC >> simp[] >>
-  irule canon_jnz_inst_no_phi >> simp[subst_label_inst_no_phi]
+  irule canon_jnz_inst_no_phi >> simp[subst_label_inst_fields]
 QED
 
 Theorem do_merge_jump_no_phi:
@@ -346,13 +340,6 @@ Proof
   simp[canon_jnz_inst_def] >> rpt CASE_TAC >> simp[]
 QED
 
-Theorem subst_label_inst_no_alloca:
-  inst.inst_opcode <> ALLOCA ==>
-  (subst_label_inst a b inst).inst_opcode <> ALLOCA
-Proof
-  simp[subst_label_inst_def]
-QED
-
 Theorem subst_block_labels_inst_no_alloca:
   inst.inst_opcode <> ALLOCA ==>
   (subst_block_labels_inst lm inst).inst_opcode <> ALLOCA
@@ -432,7 +419,7 @@ Proof
   drule lookup_block_member_label >> strip_tac >>
   `no_allocas bb` by metis_tac[EVERY_MEM] >>
   gvs[no_allocas_def, EVERY_MAP, EVERY_MEM, MEM_MAP] >> rw[] >>
-  metis_tac[subst_label_inst_no_alloca]
+  metis_tac[subst_label_inst_fields]
 QED
 
 Theorem bypass_source_inst_no_alloca[local]:
@@ -441,7 +428,7 @@ Theorem bypass_source_inst_no_alloca[local]:
    else canon_jnz_inst (subst_label_inst old new inst)).inst_opcode <> ALLOCA
 Proof
   strip_tac >> IF_CASES_TAC >> simp[] >>
-  irule canon_jnz_inst_no_alloca >> simp[subst_label_inst_no_alloca]
+  irule canon_jnz_inst_no_alloca >> simp[subst_label_inst_fields]
 QED
 
 Theorem do_merge_jump_no_alloca:

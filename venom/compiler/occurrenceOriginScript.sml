@@ -1,7 +1,7 @@
 (* Syntax origin and identity exclusion at occurrence constructors. *)
 Theory occurrenceOrigin
 Ancestors
-  o1LowerDloadOccurrence o1LowerDloadClosure o1FrameLockstep
+  o1LowerDloadOccurrence o1LowerDloadClosure o1FrameLockstep contextActiveInstProps
   ptrDiscipline o1LowerDloadGhost venomInstIdsProps finite_map list pred_set
 
 Theorem occurrence_out_identity_cases:
@@ -269,7 +269,7 @@ QED
 Resume occ_frame_reachable_origin_certificate[next]:
   rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
   irule occurrence_origin_certificate_next >> simp[] >>
-  irule allocaFrontierBoundTheory.active_inst_mem_fn_insts >>
+  irule active_inst_mem_fn_insts >>
   qexists_tac `s` >> simp[]
 QED
 

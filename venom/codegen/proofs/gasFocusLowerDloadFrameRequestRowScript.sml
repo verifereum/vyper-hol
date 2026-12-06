@@ -1,5 +1,5 @@
 Theory gasFocusLowerDloadFrameRequestRow
-Ancestors o1PipelineCompose[qualified]
+Ancestors o1PipelineCompose[qualified] contextActiveInstProps
   lowerDloadRequestObservation lowerDloadSafetyLocations
   lowerDloadPtrCreate lowerDloadPtrCreateInterfaces
   gasFocusLowerDloadCutGuards lowerDloadPtrAggregate lowerDloadPublicTrace
@@ -92,7 +92,7 @@ Proof
 QED
 
 Resume ld_focus_frame_request_row[calls]:
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET] /\
    inst.inst_opcode <> RETURNDATACOPY /\ inst.inst_opcode <> REVERT` by
     (qpat_assum `MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]` mp_tac >>

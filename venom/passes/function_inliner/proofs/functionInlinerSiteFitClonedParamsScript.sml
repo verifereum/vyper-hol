@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitClonedParams
 Ancestors
-  functionInlinerSiteShape
+  functionInlinerSiteShape contextActiveInstProps
   concretizePtrDallocaRuntimeBlock
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitVars
   functionInlinerSiteReachCallOrigin functionInlinerSiteReachParamRoute

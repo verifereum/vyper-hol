@@ -7,7 +7,7 @@ Ancestors
   exprLowering stmtLowering moduleLowering vyperCompiler compileVyper
   abiEncoder supportedProgram supportedNames supportedStmtTraverse
   supportedExprTraverse supportedTargets unitShapeDefs venomInst vyperAST
-  cfgNormSim cfgTransformProps[qualified] exprCallBounds
+  venomExecBlockLookup cfgTransformProps[qualified] exprCallBounds
 Libs
   monadsyntax dep_rewrite wordsLib entryLabelTacticsLib
 

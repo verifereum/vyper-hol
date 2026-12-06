@@ -6,7 +6,7 @@
  *   intcall_args_full
  *)
 Theory bodyFullIntCallArgs
-Ancestors constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[qualified,ignore_grammar] fragGasPath compileVyper[qualified,ignore_grammar] pair[qualified,ignore_grammar] vyperStorageBackend[qualified,ignore_grammar] vyperStorageFootprint[qualified,ignore_grammar] freshWrites[qualified,ignore_grammar] bodyFullAllocaFresh[qualified,ignore_grammar] bodyIntCallSource[qualified,ignore_grammar] bodySim[qualified,ignore_grammar] supportedProgram[qualified,ignore_grammar] supportedNames[qualified,ignore_grammar] ptrDiscipline[qualified,ignore_grammar]
+Ancestors venomInstProps[qualified] constSubstMods bodyCallSupport bodyFullShadowBodyInv vyperCallOutcome[qualified,ignore_grammar] fragGasPath compileVyper[qualified,ignore_grammar] pair[qualified,ignore_grammar] vyperStorageBackend[qualified,ignore_grammar] vyperStorageFootprint[qualified,ignore_grammar] freshWrites[qualified,ignore_grammar] bodyFullAllocaFresh[qualified,ignore_grammar] bodyIntCallSource[qualified,ignore_grammar] bodySim[qualified,ignore_grammar] supportedProgram[qualified,ignore_grammar] supportedNames[qualified,ignore_grammar] ptrDiscipline[qualified,ignore_grammar]
   compileExprAllocaFresh[qualified,ignore_grammar]
   compilerInstructionSuffix[qualified,ignore_grammar]
   abiEncoderProps[qualified,ignore_grammar]
@@ -5703,7 +5703,7 @@ Proof
   `ALL_DISTINCT (MAP FST (internal_fn_descriptors ips))` by simp[] >>
   drule_all intCallLookupTheory.package_internal_blocks_mem >> strip_tac >>
   qpat_assum `MEM (mk_internal_function _ _ _ _) _`
-    (mp_then Any mp_tac intCallLookupTheory.lookup_function_distinct_mem) >>
+    (mp_then Any mp_tac venomInstPropsTheory.lookup_function_self) >>
   gvs[vyperCompilerTheory.mk_internal_function_metadata] >>
   disch_then (fn th => simp[Once th, vyperCompilerTheory.mk_internal_function_metadata])
 QED

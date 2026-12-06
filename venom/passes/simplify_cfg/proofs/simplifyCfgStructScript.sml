@@ -632,14 +632,6 @@ Proof
   simp[update_phi_bypass_def]
 QED
 
-Theorem subst_label_inst_shape:
-  (subst_label_inst old_lbl new_lbl inst).inst_opcode = inst.inst_opcode /\
-  (subst_label_inst old_lbl new_lbl inst).inst_id = inst.inst_id /\
-  (subst_label_inst old_lbl new_lbl inst).inst_outputs = inst.inst_outputs
-Proof
-  simp[subst_label_inst_def]
-QED
-
 Theorem canon_jnz_inst_shape:
   is_terminator (canon_jnz_inst inst).inst_opcode = is_terminator inst.inst_opcode /\
   ((canon_jnz_inst inst).inst_opcode = PHI <=> inst.inst_opcode = PHI) /\
@@ -667,7 +659,7 @@ Theorem bb_well_formed_bypass_source:
         bb.bb_instructions)
 Proof
   strip_tac >> irule bb_well_formed_map_classification >> simp[] >>
-  gen_tac >> IF_CASES_TAC >> simp[canon_jnz_inst_shape, subst_label_inst_shape]
+  gen_tac >> IF_CASES_TAC >> simp[canon_jnz_inst_shape, subst_label_inst_fields]
 QED
 
 Theorem bb_front_no_terminator:
@@ -745,7 +737,7 @@ Theorem bb_well_formed_subst_phi_labels:
                 else subst_label_inst old_lbl new_lbl inst) bb.bb_instructions)
 Proof
   strip_tac >> irule bb_well_formed_map_classification >> simp[] >>
-  gen_tac >> IF_CASES_TAC >> simp[subst_label_inst_shape]
+  gen_tac >> IF_CASES_TAC >> simp[subst_label_inst_fields]
 QED
 
 Theorem EVERY_replace_block:
@@ -1158,7 +1150,7 @@ Proof
   `MAP (\bb. MAP (\inst. inst.inst_id) bb.bb_instructions)
       (update_succ_phi_labels old_lbl new_lbl bbs succs) =
    MAP (\bb. MAP (\inst. inst.inst_id) bb.bb_instructions) bbs` by
-    (irule update_succ_phi_labels_projection >> simp[subst_label_inst_shape]) >>
+    (irule update_succ_phi_labels_projection >> simp[subst_label_inst_fields]) >>
   simp[]
 QED
 
@@ -1171,7 +1163,7 @@ Proof
   `MAP (\bb. MAP (\inst. inst.inst_outputs) bb.bb_instructions)
       (update_succ_phi_labels old_lbl new_lbl bbs succs) =
    MAP (\bb. MAP (\inst. inst.inst_outputs) bb.bb_instructions) bbs` by
-    (irule update_succ_phi_labels_projection >> simp[subst_label_inst_shape]) >>
+    (irule update_succ_phi_labels_projection >> simp[subst_label_inst_fields]) >>
   `MAP FLAT (MAP (\bb. MAP (\inst. inst.inst_outputs) bb.bb_instructions)
       (update_succ_phi_labels old_lbl new_lbl bbs succs)) =
    MAP FLAT (MAP (\bb. MAP (\inst. inst.inst_outputs) bb.bb_instructions) bbs)` by simp[] >>
@@ -1330,7 +1322,7 @@ Proof
       (replace_block a.bb_label (merge_blocks a b)
         (remove_block b.bb_label fn.fn_blocks)) (bb_succs (merge_blocks a b)))` by
     (ho_match_mp_tac chain_merge_every_inst >> simp[] >>
-     simp[subst_label_inst_shape, EVERY_MEM] >> rpt strip_tac >>
+     simp[subst_label_inst_fields, EVERY_MEM] >> rpt strip_tac >>
      first_x_assum irule >> simp[fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
   fs[EVERY_MEM, fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]
 QED
@@ -1390,7 +1382,7 @@ Proof
   >- (IF_CASES_TAC >> simp[bb_well_formed_bypass_source] >>
       rewrite_tac[MAP_MAP_o] >> irule bb_well_formed_map_classification >>
       simp[combinTheory.o_DEF, update_phi_bypass_shape] >>
-      gen_tac >> IF_CASES_TAC >> simp[canon_jnz_inst_shape, subst_label_inst_shape]) >>
+      gen_tac >> IF_CASES_TAC >> simp[canon_jnz_inst_shape, subst_label_inst_fields]) >>
   irule EVERY_replace_block >> simp[bb_well_formed_update_phi_bypass,
     remove_block_def, EVERY_FILTER] >> fs[EVERY_MEM]
 QED
@@ -1473,7 +1465,7 @@ Proof
      (remove_block b.bb_label fn.fn_blocks)` by
     (irule do_merge_jump_projection >>
      fs[wf_function_def, update_phi_bypass_shape, canon_jnz_inst_shape,
-        subst_label_inst_shape] >> metis_tac[]) >>
+        subst_label_inst_fields] >> metis_tac[]) >>
   fs[wf_function_def, fn_inst_ids_distinct_def] >>
   irule sublist_ALL_DISTINCT >> goal_assum (drule_at Any) >>
   simp[remove_block_def, sublist_flat_map_filter]
@@ -1490,7 +1482,7 @@ Proof
      (remove_block b.bb_label fn.fn_blocks)` by
     (irule do_merge_jump_projection >>
      fs[wf_function_def, update_phi_bypass_shape, canon_jnz_inst_shape,
-        subst_label_inst_shape] >> metis_tac[]) >>
+        subst_label_inst_fields] >> metis_tac[]) >>
   `MAP FLAT (MAP (\bb. MAP (\inst. inst.inst_outputs) bb.bb_instructions) fn'.fn_blocks) =
    MAP FLAT (MAP (\bb. MAP (\inst. inst.inst_outputs) bb.bb_instructions)
      (remove_block b.bb_label fn.fn_blocks))` by simp[] >>
@@ -1792,7 +1784,7 @@ Proof
     (irule do_merge_jump_every_inst >> goal_assum (drule_at Any) >>
      simp[update_phi_bypass_phi_operands] >> conj_tac
      >- (rpt gen_tac >> IF_CASES_TAC >> simp[canon_jnz_inst_shape,
-           subst_label_inst_shape, is_terminator_def] >>
+           subst_label_inst_fields, is_terminator_def] >>
          rpt strip_tac >> gvs[is_terminator_def]) >>
      fs[EVERY_MEM, fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]) >>
   fs[EVERY_MEM, fn_insts_def, fn_insts_blocks_mem] >> metis_tac[]

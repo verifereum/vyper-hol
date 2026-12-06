@@ -1,5 +1,6 @@
 Theory simplifyCfgBypassDataflow
 Ancestors
+  cfgTransformProps
   list venomInst venomWf cfgTransform simplifyCfgDefs simplifyCfgLabelProps
   simplifyCfgStruct simplifyCfgPhiRepair simplifyCfgPhiPreds simplifyCfgDataflow
   simplifyCfgChainDataflow venomExecProofs rich_list
@@ -114,10 +115,10 @@ Proof
   qexists `bb` >> simp[] >> gen_tac >> strip_tac >>
   simp[EL_MAP] >>
   rpt IF_CASES_TAC >>
-  simp[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_shape,
+  simp[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_fields,
     combinTheory.I_DEF] >>
   rpt strip_tac >>
-  gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_shape,
+  gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_fields,
     is_terminator_def, update_phi_bypass_non_phi] >>
   metis_tac[canon_jnz_inst_var_subset, subst_label_inst_use_source]
 QED
@@ -144,7 +145,7 @@ Proof
      Cases_on `bb.bb_label = target` >>
      Cases_on `target = a.bb_label` >>
      Cases_on `is_terminator inst.inst_opcode` >>
-     gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_shape,
+     gvs[update_phi_bypass_shape, canon_jnz_inst_shape, subst_label_inst_fields,
        combinTheory.I_DEF, is_terminator_def]) >>
   `phi_well_formed inst.inst_operands` by gvs[inst_wf_def] >>
   qexistsl [`bb`, `inst`] >> simp[] >>

@@ -21,7 +21,7 @@
 
 Theory internalReturnCopyFwdSim
 Ancestors
-  internalReturnCopyFwdPlan internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
+  internalReturnCopyFwdPlan internalReturnCopyFwdDefs invokeCopyFwdCommonDefs contextActiveInstProps
   internalReturnCopyFwdAlias reachableFnSim
   taintAgree o1LowerDloadShared o1PassContract ptrDiscipline passSharedDefs
   venomExecSemantics venomInst venomWf venomState finite_map pred_set list
@@ -1215,7 +1215,7 @@ Proof
     (qpat_assum `occ_frame_reachable _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      once_rewrite_tac[occ_frame_reachable_cases] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by
-    metis_tac[allocaFrontierBoundTheory.active_inst_mem_fn_insts] >>
+    metis_tac[active_inst_mem_fn_insts] >>
   `inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> SETFMP /\
    inst.inst_opcode <> DRET` by
     (drule_all o1LowerDloadPtrDisciplineTheory.ptr_discipline_inst_opcode_exclusions >>
@@ -2578,10 +2578,7 @@ Theorem ircf_intret_result:
     ircf_cross tn (ircf_gam_stk fn_meta rma C stk) s' t'
 Proof
   strip_tac >>
-  `MEM inst (fn_insts fn)` by
-    (fs[contextCodegenRelTheory.active_inst_def, fn_insts_def] >>
-     irule venomInstTheory.fmp_fn_insts_blocks_intro >>
-     metis_tac[MEM_EL]) >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst.inst_opcode <> DRET /\ inst.inst_opcode <> RETFMP` by
     (fs[ptr_discipline_def, EVERY_MEM] >>
      metis_tac[fn_ptr_ok_def]) >>

@@ -1,7 +1,7 @@
 (* Memory at an aligned, actually fetched FmpLowering instruction. *)
 Theory gasFocusFmpCutPointMemory
 Ancestors
-  gasFocusFmpCutKeptRanges gasFocusFmpCutForwardLayout fmpStageCoverInv
+  gasFocusFmpCutKeptRanges gasFocusFmpCutForwardLayout fmpStageCoverInv contextActiveInstProps
   fmpStageCoverMem fmpStageCoverMemAssemble fmpCoverInvokeIndex fmpStageControl
   fmpStageRel lowerDloadPtrRawReachable o1PassContract ptrDiscipline contextCodegenRel
   unitMemInv codegenRel venomExecSemantics venomInst venomWf finite_map list
@@ -92,7 +92,7 @@ Proof
       gvs[get_instruction_def]) >>
   `pre_fmp_opcode inst.inst_opcode` by
     (fs[pre_fmp_ops_def, EVERY_MEM] >>
-     metis_tac[lowerDloadOracleCallAssemblyTheory.ld_active_inst_member]) >>
+     metis_tac[active_inst_mem_fn_insts]) >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by gvs[] >>
       drule_all fmp_stage_invoke_inst >> strip_tac >>

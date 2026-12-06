@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionArithmetic
 Ancestors
-  readonlyInvokeCopyFwdExecutionLocal readonlyInvokeCopyFwdExecution
+  readonlyInvokeCopyFwdExecutionLocal readonlyInvokeCopyFwdExecution contextActiveInstProps
   readonlyInvokeCopyFwdOpaque frameViewFacts frameRel unitShapeDefs
   readonlyInvokeCopyFwdHeterogeneousLedger readonlyInvokeCopyFwdValues
   readonlyInvokeCopyFwdRel readonlyInvokeCopyFwdOperationalSupport

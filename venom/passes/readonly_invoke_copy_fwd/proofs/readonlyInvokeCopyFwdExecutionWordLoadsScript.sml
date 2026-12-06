@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionWordLoads
 Ancestors
-  readonlyInvokeCopyFwdExecutionMemoryScalars
+  readonlyInvokeCopyFwdExecutionMemoryScalars contextActiveInstProps
   readonlyInvokeCopyFwdExecutionReadClassification
   readonlyInvokeCopyFwdExecutionLoads
   pointerConfinedDefs

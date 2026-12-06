@@ -1,6 +1,6 @@
 (* Evaluations recovered from the actual public-copy expansion trace. *)
 Theory lowerDloadPublicTrace
-Ancestors lowerDloadMemoryWritePointEffect[qualified]
+Ancestors lowerDloadMemoryWritePointEffect[qualified] contextActiveInstProps
   lowerDloadExpansionExit lowerDloadSafetyAllocation lowerDloadSafetyKernel lowerDloadSafetyAmbient lowerDloadSafetyValues lowerDloadSafetyUpdates
   lowerDloadSafetyWriteAssembly lowerDloadConfiguredOrigins lowerDloadOracleCallAssembly lowerDloadSafetyAssemblyPremises lowerDloadSafetyAllocBounds o1PassLift memSafeRun venomExecProps venomExecProofs contextRawReachable o1PassContract
   lowerDloadSafetyLocations venomFnScheduleRunner contextCodegenRel passSharedDefs lowerDloadSafetyRelation codegenRel lowerDloadDefs irSupply ptrDiscipline pointerConfinedDefs memLocDefs pred_set unitShapeDefs
@@ -444,7 +444,7 @@ Proof
   drule o1_fn_shape_components >> strip_tac >>
   drule_all ld_dloadbytes_envelope_temporary >> strip_tac >>
   drule_all ld_dloadbytes_trace_operands >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t0.vs_labels` by metis_tac[ld_sync_labels] >>
   `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
@@ -486,7 +486,7 @@ Proof
   drule_all ld_sync_fn_shape >> strip_tac >>
   drule o1_fn_shape_components >> strip_tac >>
   drule ld_sync_source >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
   drule_all ld_sync_access_ok >> strip_tac >>

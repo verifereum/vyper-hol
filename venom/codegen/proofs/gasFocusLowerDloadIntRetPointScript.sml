@@ -1,7 +1,7 @@
 (* Reconstruct an actual successful IntRet at a bounded LowerDload point. *)
 Theory gasFocusLowerDloadIntRetPoint
 Ancestors
-  gasFocusLowerDloadReturn o1SafeUpto lowerDloadEnvelopeControl
+  gasFocusLowerDloadReturn o1SafeUpto lowerDloadEnvelopeControl contextActiveInstProps
   lowerDloadSafetyLocations lowerDloadSafetyAmbient lowerDloadSafetyRelation
   lowerDloadSafetyKernel lowerDloadOracleCallAssembly
   o1ContractLowerDload o1PassContract opcodeClass
@@ -68,7 +68,7 @@ Proof
   qpat_x_assum `inst = EL h X` kall_tac >>
   `MEM fn C.ctx_functions` by
     (drule_all ld_frame_reachable_certificate >> disch_then (ACCEPT_TAC o CONJUNCT1)) >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `pre_fmp_opcode inst.inst_opcode` by
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def,
         pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>

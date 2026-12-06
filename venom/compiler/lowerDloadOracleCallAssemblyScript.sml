@@ -1,5 +1,5 @@
 Theory lowerDloadOracleCallAssembly
-Ancestors lowerDloadMemoryWritePointEffect[qualified]
+Ancestors lowerDloadMemoryWritePointEffect[qualified] contextActiveInstProps
   lowerDloadSafetyAssemblyPremises lowerDloadSafetyAllocBounds venomWf
   lowerDloadExternalCallEffects lowerDloadSafetyWriteAssembly lowerDloadSafetyBytes
   lowerDloadSafetyAmbient lowerDloadSafetyValues lowerDloadSafetyUpdates
@@ -566,13 +566,6 @@ Proof
   simp[ld_sync_def, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem ld_active_inst_member:
-  active_inst fn inst s ==> MEM inst (fn_insts fn)
-Proof
-  simp[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-  metis_tac[MEM_EL]
-QED
-
 Theorem ld_sync_oracle_call_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\
@@ -599,7 +592,7 @@ Proof
   `fn_shape_ok fn /\ fn_inst_wf fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by

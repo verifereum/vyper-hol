@@ -1,7 +1,7 @@
 (* Frame preservation for the supplied source and lowered byte writes. *)
 Theory gasFocusLowerDloadBytesNext
 Ancestors lowerDloadSafetyKernel[qualified,ignore_grammar] venomState[qualified,ignore_grammar]
-  lowerDloadPublicEffect lowerDloadExternalBoundary lowerDloadExpansionGhost
+  lowerDloadPublicEffect lowerDloadExternalBoundary lowerDloadExpansionGhost contextActiveInstProps
   lowerDloadSafetyAdvance lowerDloadSafetyAmbient lowerDloadSafetyAllocBounds
   lowerDloadFrontier lowerDloadSafetyRelation ctxLookupAgree o1SafeUpto
 
@@ -45,7 +45,7 @@ Proof
   `inst.inst_outputs = []` by
     (irule ld_dloadbytes_outputs >> simp[] >> qexists_tac `fn` >>
      metis_tac[ld_sync_fn_shape, o1_fn_shape_components,
-               lowerDloadOracleCallAssemblyTheory.ld_active_inst_member]) >>
+               active_inst_mem_fn_insts]) >>
   `step_prov PG G inst ss = G` by simp[ld_empty_outputs_prov] >>
   `step_taint inst s ss tn = tn with t_mem := tn.t_mem DIFF {w2n dw+j | j < LENGTH bs}` by
     (qpat_assum `LENGTH bs = _` (fn th => rewrite_tac[th]) >>

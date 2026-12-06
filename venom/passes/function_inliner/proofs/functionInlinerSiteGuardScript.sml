@@ -1,6 +1,6 @@
 Theory functionInlinerSiteGuard
 Ancestors
-  taintAgree[qualified,ignore_grammar]
+  taintAgree[qualified,ignore_grammar] contextActiveInstProps
   o1PassContract venomExecProofs venomInstProofs1 allocaFrontierBound
   functionInlinerSiteInv functionInlinerContract ptrDiscipline unitTransformDefs
   o1LowerDloadOccurrence contextRawReachable unitMemInv

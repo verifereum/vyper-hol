@@ -1,7 +1,7 @@
 (* Pointwise correlated call setup at one selected source/target caller. *)
 Theory gasFocusLowerDloadInvokeSetup
 Ancestors
-  lowerDloadReturnInvokePush lowerDloadReturnInvokeArguments
+  lowerDloadReturnInvokePush lowerDloadReturnInvokeArguments contextActiveInstProps
   lowerDloadReturnInvokeStack lowerDloadSafetyArguments lowerDloadSafetyEntry
   lowerDloadReturnStable lowerDloadReturnAlignment lowerDloadLiveAllocation
   venomExecSemantics venomState venomInst finite_map list pred_set
@@ -43,7 +43,7 @@ Proof
   drule ld_sync_active >> simp[] >> strip_tac >>
   `MEM fn C.ctx_functions /\ ld_vars P A f` by gvs[ld_sync_def] >>
   `MEM inst (fn_insts fn)` by
-    metis_tac[ld_sync_source, ld_active_inst_member] >>
+    metis_tac[ld_sync_source, active_inst_mem_fn_insts] >>
   `fn_invoke_ok (ctx_fn_names C) fn` by
     (gvs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >> metis_tac[]) >>
   `MEM nm (ctx_fn_names C)` by

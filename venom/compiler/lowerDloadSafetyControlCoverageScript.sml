@@ -3,7 +3,7 @@ Theory lowerDloadSafetyControlCoverage
 Ancestors
   lowerDloadSafetyControl lowerDloadSafetyEntry lowerDloadSafetyOrdinaryCoverage
   lowerDloadSafetyRelation lowerDloadSafetyKernel lowerDloadSafetyAdvance ptrDiscipline o1PassContract
-  unitShapeDefs venomExecProofs venomState venomInst finite_map list pred_set
+  unitShapeDefs venomExecProofs venomState venomInst finite_map list pred_set contextActiveInstProps
 
 (* A block entry moves the ghosts as it moves their selected erasure. *)
 Theorem ld_ghost_ok_entry_prov[local]:
@@ -56,7 +56,7 @@ Proof
     fs[ld_sync_def] >>
   `fn_shape_ok fn /\ fn_ptr_ok P fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
-  `MEM inst (fn_insts fn)` by metis_tac[lowerDloadOracleCallAssemblyTheory.ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `f.lf_src.vs_labels = f.lf_tgt.vs_labels` by
     fs[lowerDloadSafetyKernelTheory.ld_nonghost_def] >>
   drule ld_control_destination >>

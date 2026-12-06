@@ -1,5 +1,6 @@
 Theory lowerDloadPtrRetpcClean
 Ancestors ptrDiscipline unitShapeDefs execEquivParamBase venomInst o1PassContract contextCodegenRel finite_map list
+  contextActiveInstProps
 
 Theorem dload_retpc_out_taint:
   retpc_shape_ok fn /\ MEM i (fn_insts fn) /\
@@ -87,13 +88,6 @@ Proof
   simp[EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
 QED
 
-Theorem dload_active_member[local]:
-  active_inst fn i s ==> MEM i (fn_insts fn)
-Proof
-  simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-  metis_tac[EL_MEM]
-QED
-
 Theorem dload_frame_retpc_clean:
   !vs0 C stk PG G tn fn inst s.
   frame_reachable vs0 C stk PG G tn fn inst s ==>
@@ -109,7 +103,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >> strip_tac >>
       first_x_assum drule >> strip_tac >>
       `retpc_shape_ok fn` by (gvs[EVERY_MEM, fn_shape_ok_def] >> metis_tac[]) >>
-      `MEM inst (fn_insts fn)` by metis_tac[dload_active_member] >>
+      `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
       simp[] >> conj_tac
       >- metis_tac[dload_step_retpc_clean] >>
       gvs[op_taint_def])

@@ -13,7 +13,7 @@
 Theory allocaFrontierBound
 Ancestors
   venomFnInstsProofs allocaBudgetProps contextCodegenRel fcgPostorder fcgCorrectnessProof
-  fcgDefs vyperCompiler venomWf venomExecSemantics venomExecProofs
+  fcgDefs vyperCompiler venomWf venomExecSemantics venomExecProofs contextActiveInstProps
   venomInstProofs1 venomState venomInst
   finite_map list pred_set relation arithmetic
 
@@ -75,13 +75,6 @@ Proof
 QED
 
 (* ===== Frame accounting across steps ===== *)
-
-Theorem active_inst_mem_fn_insts:
-  active_inst fn inst s ==> MEM inst (fn_insts fn)
-Proof
-  rw[active_inst_def, fn_insts_def] >> irule mem_fn_insts_blocks >>
-  metis_tac[EL_MEM]
-QED
 
 Theorem ctx_inst_ids_distinct_fn:
   ctx_inst_ids_distinct ctx /\ MEM fn ctx.ctx_functions ==>

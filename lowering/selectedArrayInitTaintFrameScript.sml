@@ -2,8 +2,9 @@
    lookup when no instruction in the suffix writes that variable. *)
 Theory selectedArrayInitTaintFrame
 Ancestors
+  venomInstructionLookup
   fragGasPathPtr ptrSafeRun ptrTaintClean ptrDiscipline venomInst venomInstProofs
-  fragExec venomState finite_map list arithmetic rich_list algebraicOptCmpBlockProofs
+  fragExec venomState finite_map list arithmetic rich_list
 
 Theorem gas_path_ptr_suffix_taint_frame:
   !is s G tn m H u t.
@@ -19,7 +20,7 @@ Proof
         (mp_tac o SRULE [Once gas_path_ptr_cases, exit_result_def]) >>
       simp[] >> rpt strip_tac >>
       gvs[gas_path_ptr_edge_def, get_instruction_def]) >>
-  fs[EVERY_DEF] >> drule ao_cmp_get_instruction_drop >> strip_tac >>
+  fs[EVERY_DEF] >> drule get_instruction_drop >> strip_tac >>
   qpat_x_assum `gas_path_ptr D lo ctx fn PG G tn s m H u (OK t)`
     (mp_tac o SRULE [Once gas_path_ptr_cases, exit_result_def]) >>
   simp[] >> rpt strip_tac >> gvs[] >>

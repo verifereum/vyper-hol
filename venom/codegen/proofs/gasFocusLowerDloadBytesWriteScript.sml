@@ -3,7 +3,7 @@ Theory gasFocusLowerDloadBytesWrite
 Ancestors
   gasFocusLowerDloadBytesCompletion lowerDloadPublicTrace lowerDloadCodeDataBytes
   lowerDloadSafetyAmbient lowerDloadSafetyRelation lowerDloadSafetyAssemblyPremises
-  lowerDloadOracleCallAssembly o1SafeUpto
+  lowerDloadOracleCallAssembly o1SafeUpto contextActiveInstProps
 
 Theorem ld_focus_bytes_classified_write:
   ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
@@ -40,7 +40,7 @@ Proof
   drule_all ld_dloadbytes_trace_operands >>
   disch_then (qx_choose_then `ow` (qx_choose_then `basew`
     (qx_choose_then `dw'` (qx_choose_then `nw` strip_assume_tac)))) >>
-  drule ld_active_inst_member >> strip_tac >>
+  drule active_inst_mem_fn_insts >> strip_tac >>
   drule ld_sync_ptr_ok >> strip_tac >>
   drule ld_sync_labels >> strip_tac >>
   drule ld_dloadbytes_source_operands >> simp[] >>

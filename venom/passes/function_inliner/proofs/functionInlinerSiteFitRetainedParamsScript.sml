@@ -1,7 +1,7 @@
 Theory functionInlinerSiteFitRetainedParams
 Ancestors
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteRun functionInlinerSiteStep
-  lowerDloadNormalDispatch lowerDloadPtrParameters o1LowerDloadOccurrence
+  lowerDloadNormalDispatch lowerDloadPtrParameters o1LowerDloadOccurrence contextActiveInstProps
   contextCodegenRel allocaFrontierBound o1PassContract
   venomWf venomInst venomExecSemantics pred_set list
 

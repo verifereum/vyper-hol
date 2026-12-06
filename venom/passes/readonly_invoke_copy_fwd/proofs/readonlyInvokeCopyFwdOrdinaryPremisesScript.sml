@@ -1,7 +1,7 @@
 Theory readonlyInvokeCopyFwdOrdinaryPremises
 Ancestors
   readonlyInvokeCopyFwdStepsDret readonlyInvokeCopyFwdMemory readonlyInvokeCopyFwdRel
-  o1LowerDloadOccurrence allocaFrontierBound ptrDiscipline taintAgree
+  o1LowerDloadOccurrence allocaFrontierBound ptrDiscipline taintAgree contextActiveInstProps
   venomExecSemantics venomState list pred_set finite_map words
 
 (* The raw/effective conversion changes variable taint only.  Observation

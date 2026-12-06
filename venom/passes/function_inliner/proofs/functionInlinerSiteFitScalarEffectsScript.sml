@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitScalarEffects
 Ancestors
-  functionInlinerSiteFitDynamic functionInlinerSiteFitOrdinarySupport
+  functionInlinerSiteFitDynamic functionInlinerSiteFitOrdinarySupport contextActiveInstProps
   functionInlinerSiteRun functionInlinerSiteStep
   frameRelocationScalarSteps frameRelocationCleanValueSteps
   o1LowerDloadOccurrence ptrDiscipline pointerConfinedDefs memLocDefs

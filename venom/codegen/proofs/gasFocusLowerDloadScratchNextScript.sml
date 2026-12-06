@@ -2,7 +2,7 @@
 Theory gasFocusLowerDloadScratchNext
 Ancestors
   lowerDloadExpansionEndpoint lowerDloadScratchTransport lowerDloadPublicTrace
-  lowerDloadSafetyRelation lowerDloadSafetyKernel lowerDloadSafetyAmbient
+  lowerDloadSafetyRelation lowerDloadSafetyKernel lowerDloadSafetyAmbient contextActiveInstProps
   lowerDloadSafetyLocations lowerDloadSafetyBoundary lowerDloadFrontier
   lowerDloadOracleCallAssembly lowerDloadAllocationOrigins lowerDloadSafetyAdvance
   ptrDisciplineEmptyTaint o1SafeUpto o1PassContract unitShapeDefs venomWf
@@ -76,7 +76,7 @@ Resume ld_focus_dload_scratch_next[offset]:
      qexistsl_tac [`C'`,`X`,`a`,`ld_image f`,`p`,`t`] >> simp[]) >>
   drule ld_sync_ptr_ok >> strip_tac >>
   drule ld_sync_labels >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `eval_operand off s = SOME ow` by
     (drule ld_dload_operand_equal >> simp[] >>
      disch_then drule >> simp[] >> disch_then (qspec_then `tn` mp_tac) >> simp[]) >>

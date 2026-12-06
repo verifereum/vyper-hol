@@ -1,7 +1,7 @@
 (* Continue at the actual next instruction after a cached original ALLOCA. *)
 Theory gasFocusLowerDloadCachedAllocaNext
 Ancestors lowerDloadOrdinaryEndpoint[qualified,ignore_grammar] lowerDloadSafetyAdvance[qualified,ignore_grammar] lowerDloadExpansionEndpoint[qualified,ignore_grammar] lowerDloadSafetyOrdinaryCoverage[qualified,ignore_grammar] marker[qualified,ignore_grammar] fcgDefs[qualified,ignore_grammar]
-  o1SafeUpto lowerDloadSafetyAllocation lowerDloadSafetyUpdates
+  o1SafeUpto lowerDloadSafetyAllocation lowerDloadSafetyUpdates contextActiveInstProps
   lowerDloadReturnOrdinary lowerDloadReturnAlignment lowerDloadSafetyAmbient
   lowerDloadSafetyLocations lowerDloadSafetyRelation lowerDloadSafetyKernel
   lowerDloadOracleCallAssembly o1LowerDloadClosure ptrDiscipline pointerConfinedDefs
@@ -49,7 +49,7 @@ Proof
   drule ld_sync_control >> strip_tac >>
   drule_all ld_sync_fn_shape >> strip_tac >>
   drule o1_fn_shape_components >> strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst_wf inst` by
     (qpat_assum `fn_inst_wf fn` mp_tac >>
      qpat_assum `MEM inst (fn_insts fn)` mp_tac >>

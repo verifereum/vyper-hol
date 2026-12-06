@@ -1,6 +1,6 @@
 Theory functionInlinerSiteFitRet
 Ancestors
-  frameRelocationCleanOperands[qualified,ignore_grammar]
+  frameRelocationCleanOperands[qualified,ignore_grammar] contextActiveInstProps
   functionInlinerSiteShape
   functionInlinerSiteFitBoundary functionInlinerSiteCall functionInlinerSiteGuard
   functionInlinerSiteReplayReturnBind functionInlinerSiteReplayAdvanceCode

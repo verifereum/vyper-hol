@@ -6,7 +6,7 @@ Ancestors
   ctxLookupAgree unitTransformDefs o1PassContract vyperCalldata callRawVariant
   runtimePeakMemoryCode runtimePeakMemoryModule runtimePeakMemoryAbi loweringRuntimeOpcodes
   exprSimAbiDecodeFramed exprSimAbiDecodeResource exprSimAbiDecodeResourceMutual
-  exprSimAbiDecodeTraceSafe exprSimAbiDecodeShape abiEncoder sorting pred_set
+  exprSimAbiDecodeTraceSafe exprSimAbiDecodeShape abiEncoder sorting pred_set contextActiveInstProps
   exprSimAbiDecodeCertificate exprSimAbiDecodePrims exprSimAbiDecodeTrace
   exprSimAbiDecodeResourcePrims fragFuel fragFuelConfinement
   fragFuelExpr fragFuelRuntimeBody fragFuelLoopAbiDecDyn fragObserverCodeProps calldataNoneFallbackJoint

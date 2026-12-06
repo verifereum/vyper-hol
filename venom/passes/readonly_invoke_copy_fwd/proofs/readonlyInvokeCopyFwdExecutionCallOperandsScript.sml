@@ -1,6 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionCallOperands
 Ancestors
-  readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaque
+  readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaque contextActiveInstProps
   readonlyInvokeCopyFwdExecutionReadClassification
   readonlyInvokeCopyFwdExecutionWriteClassification
   readonlyInvokeCopyFwdExecutionMemoryScalars

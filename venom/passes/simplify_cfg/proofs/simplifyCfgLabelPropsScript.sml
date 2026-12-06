@@ -2293,13 +2293,6 @@ Proof
 QED
 
 
-Theorem subst_label_inst_no_raw[local]:
-  ~is_raw_fmp_opcode inst.inst_opcode ==>
-  ~is_raw_fmp_opcode (subst_label_inst old_lbl new_lbl inst).inst_opcode
-Proof
-  simp[cfgTransformTheory.subst_label_inst_def]
-QED
-
 Theorem subst_block_labels_inst_no_raw[local]:
   ~is_raw_fmp_opcode inst.inst_opcode ==>
   ~is_raw_fmp_opcode (subst_block_labels_inst label_map inst).inst_opcode
@@ -2369,7 +2362,7 @@ Theorem succ_phi_update_no_raw[local]:
     (if inst.inst_opcode <> PHI then inst
      else subst_label_inst old_lbl new_lbl inst).inst_opcode
 Proof
-  strip_tac >> IF_CASES_TAC >> simp[subst_label_inst_no_raw]
+  strip_tac >> IF_CASES_TAC >> simp[subst_label_inst_fields]
 QED
 
 Theorem remove_block_no_raw[local]:

@@ -1,7 +1,7 @@
 (* Safety at the current target instruction, including failing executions. *)
 Theory lowerDloadCurrentSafety
 Ancestors lowerDloadMemoryWritePointEffect[qualified] lowerDloadDescriptorObservation lowerDloadRangeFrontier
-  lowerDloadOracleCallSafety lowerDloadSafetyAmbient lowerDloadSafetyRelation
+  lowerDloadOracleCallSafety lowerDloadSafetyAmbient lowerDloadSafetyRelation contextActiveInstProps
   lowerDloadSafetyAssemblyPremises lowerDloadSafetyWriteAssembly
   lowerDloadSafetyValues lowerDloadOracleCallAssembly lowerDloadRangeTransport
   unitMemInv unitTransformDefs memLocDefs ptrDiscipline codegenRel contextCodegenRel
@@ -34,7 +34,7 @@ Proof
   `fn_shape_ok fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
@@ -67,7 +67,7 @@ Proof
   `fn_shape_ok fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `inst.inst_opcode <> DRET` by metis_tac[fn_ptr_ok_def] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
@@ -214,7 +214,7 @@ Resume ld_sync_dloadbytes_prefix_raw[copy]:
   rename1 `eval_operand len t0 = SOME nw` >>
   `fn_ptr_ok P fn /\ s.vs_labels = t0.vs_labels /\ taint_ok fn tn inst s` by
     metis_tac[ld_sync_ptr_ok, ld_sync_labels, ld_sync_taint_ok] >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `?dw. eval_operand dest s = SOME dw /\ eval_operand off s = SOME ow /\
         eval_operand len s = SOME nw` by
     (drule ld_sync_active >> simp[] >> strip_tac >>

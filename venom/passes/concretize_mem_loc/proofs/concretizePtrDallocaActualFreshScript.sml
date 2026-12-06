@@ -1,6 +1,6 @@
 Theory concretizePtrDallocaActualFresh
 Ancestors
-  concretizePtrHistoricalWriteExclusion concretizePtrPairedFields
+  concretizePtrHistoricalWriteExclusion concretizePtrPairedFields contextActiveInstProps
   concretizePtrDallocaActualWrites concretizePtrPairedPrefix
   concretizeStepStructure codegenRel o1ContractSimplifyCfgSrcFrame unitShapeDefs
   lowerDloadOracleCallAssembly
@@ -108,7 +108,7 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[ptr_observation_reachable_def] >>
      drule scfg_frame_reachable_active >>
-     metis_tac[ld_active_inst_member]) >>
+     metis_tac[active_inst_mem_fn_insts]) >>
   `inst_wf a.po_inst /\ fn_inst_ids_distinct a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_inst_wf_def,
         fn_shape_ok_def, wf_function_def,

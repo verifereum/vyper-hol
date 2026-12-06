@@ -1,7 +1,7 @@
 (* Synchronize the byte write of one original public-copy instruction. *)
 Theory lowerDloadPublicCopyPointEffect
 Ancestors
-  lowerDloadOracleCallAssembly lowerDloadExternalBoundary
+  lowerDloadOracleCallAssembly lowerDloadExternalBoundary contextActiveInstProps
   lowerDloadSafetyWriteAssembly lowerDloadSafetyReadCoverage
   lowerDloadSafetyAccountReadEffects lowerDloadSafetyAllocBounds
   lowerDloadSafetyAmbient lowerDloadSafetyUpdates lowerDloadSafetyValues
@@ -302,7 +302,7 @@ Proof
   `fn_shape_ok fn /\ fn_inst_wf fn` by
     (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
   `MEM inst (fn_insts fn)` by
-    (drule ld_sync_source >> metis_tac[ld_active_inst_member]) >>
+    (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `inst_wf inst` by
     (drule ld_sync_source >> simp[active_inst_def] >> strip_tac >>
      fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[MEM_EL]) >>

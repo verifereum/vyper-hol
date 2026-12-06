@@ -141,7 +141,7 @@ Theorem bypass_source_data_insts:
 Proof
   Induct >> simp[] >> gen_tac >>
   Cases_on `is_terminator h.inst_opcode` >>
-  simp[canon_jnz_inst_shape, subst_label_inst_shape]
+  simp[canon_jnz_inst_shape, subst_label_inst_fields]
 QED
 
 Theorem update_phi_bypass_no_phi_list:
@@ -489,7 +489,7 @@ Proof
       simp[] >> conj_tac
       >- (rpt strip_tac >> simp[update_phi_bypass_no_phi_identity]) >>
       rpt strip_tac
-      >- metis_tac[subst_label_inst_no_phi, canon_jnz_inst_no_phi]
+      >- metis_tac[subst_label_inst_fields, canon_jnz_inst_no_phi]
       >- metis_tac[bypass_terminator_wf]
       >- metis_tac[bypass_terminator_label_positions] >>
       metis_tac[bypass_terminator_ptr_use_ok]) >>

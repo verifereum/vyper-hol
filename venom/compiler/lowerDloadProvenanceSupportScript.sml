@@ -1,7 +1,7 @@
 Theory lowerDloadProvenanceSupport
 Ancestors
   lowerDloadOwnership irSupply fmpStepSupply pointerConfinedProps ptrDiscipline o1PassContract
-  finite_map pred_set list option pointerConfinedDefs venomInst
+  finite_map pred_set list option pointerConfinedDefs venomInst contextActiveInstProps
   execEquivParamBase venomExecProps contextCodegenRel ctxLookupAgreeHelpers
 
 Theorem ld_ptr_roots_finite[local]:
@@ -134,13 +134,6 @@ Proof
   simp[ptr_use_ok_def] >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem ld_active_inst_member[local]:
-  active_inst fn i s ==> MEM i (fn_insts fn)
-Proof
-  simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-  metis_tac[EL_MEM]
-QED
-
 Theorem ld_annotated_prov_support_all[local]:
   !vs0 ctx astk k L AP AG tn fn inst s.
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn inst s ==>
@@ -168,7 +161,7 @@ Resume ld_annotated_prov_support_all[next]:
   rpt gen_tac >> strip_tac >> strip_tac >>
   first_x_assum (drule_then strip_assume_tac) >>
   simp[] >> irule ld_step_prov_support >> simp[] >>
-  metis_tac[ld_active_inst_member]
+  metis_tac[active_inst_mem_fn_insts]
 QED
 Resume ld_annotated_prov_support_all[block]:
   rpt gen_tac >> strip_tac >> strip_tac >>
@@ -181,7 +174,7 @@ Resume ld_annotated_prov_support_all[call]:
   `fn'.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
   simp[] >> conj_tac >- metis_tac[lookup_function_MEM] >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `MEM inst (fn_insts fn)` by metis_tac[ld_active_inst_member] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   rpt strip_tac >> drule_all ld_invoke_prov_support >> simp[]
 QED
 Resume ld_annotated_prov_support_all[ret]:
