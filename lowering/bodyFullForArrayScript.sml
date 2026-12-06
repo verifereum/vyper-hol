@@ -2043,7 +2043,7 @@ Theorem for_nonslot_array_prefix_full:
     (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0 (eval_iterator cx (Array e)) (es,s,G,tn)
     (\H res ee G' tn' t. ?vs rv av xs et.
-      res = INL vs /\ vs = MAP Value xs /\
+      res = INL (NONE,vs) /\ vs = MAP Value xs /\
       (?obs. !tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
         (INL rv,ee with gas_obs := tail)) /\
       evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV et bd) /\
@@ -2093,7 +2093,8 @@ Proof
   strip_tac >> rewrite_tac[Once evaluate_def] >>
   qpat_assum `expr_type e = _` (ONCE_REWRITE_TAC o single o SYM) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >> BETA_TAC >>
-  conj_tac >- simp[storage_trace_frame_array_iterator_results] >>
+  conj_tac >- (gen_tac >> irule storage_trace_frame_bind_all >>
+    simp[storage_trace_frame_array_iterator_results, storage_trace_frame_return]) >>
   conj_tac >- (rpt gen_tac >> strip_tac >>
     irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_result >>
     goal_assum (drule_at (Pat `gas_marked_exec _ _ _ _ _ _ _ _`)) >>
@@ -2433,8 +2434,16 @@ Resume for_nonslot_array_prefix_full[length]:
       (map_every assume_tac o CONJUNCTS)) o BETA_RULE)) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- (qpat_assum `~u.vs_halted` ACCEPT_TAC) >>
-  qexistsl_tac [`G2`, `mid`, `INL (MAP Value xs)`, `t0`, `tn2`] >>
-  conj_tac >- (qpat_assum `!tail. array_iterator_results _ _ _ _ = _` ACCEPT_TAC) >>
+  qexistsl_tac [`G2`, `mid`, `INL (NONE,MAP Value xs)`, `t0`, `tn2`] >>
+  conj_tac >- (
+    `storage_dynarray_source rv = NONE` by
+      (qpat_assum `!tr slot tv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV tv b))` mp_tac >>
+       POP_ASSUM_LIST (K all_tac) >>
+       Cases_on `rv` >> simp[storage_dynarray_source_def] >>
+       rename1 `PlaceR place` >> Cases_on `place` >> simp[storage_dynarray_source_def] >>
+       rename1 `StoragePlace _ _ tyv` >> Cases_on `tyv` >> simp[]) >>
+    qpat_assum `expr_type e = ArrayT elem bd` SUBST1_TAC >>
+    gen_tac >> simp[vyperStateTheory.bind_def, vyperStateTheory.return_def]) >>
   qx_gen_tac `H` >> disch_tac >>
   conj_tac >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
     (qspec_then `DF H` ACCEPT_TAC)) >>
