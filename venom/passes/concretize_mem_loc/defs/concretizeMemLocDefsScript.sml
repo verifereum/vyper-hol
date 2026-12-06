@@ -465,11 +465,15 @@ Definition first_fit_pos_def:
         else first_fit_pos rest size (rpos + rsz)
 End
 
-(* Get alloca size from function's instructions *)
+Definition find_alloca_inst_def:
+  find_alloca_inst fn (Allocation aid) =
+    FIND (\inst. is_alloca_op inst.inst_opcode /\ inst.inst_id = aid)
+         (fn_insts fn)
+End
+
 Definition get_alloca_size_def:
-  get_alloca_size fn (Allocation aid) =
-    case FIND (\inst. is_alloca_op inst.inst_opcode /\ inst.inst_id = aid)
-              (FLAT (MAP (\bb. bb.bb_instructions) fn.fn_blocks)) of
+  get_alloca_size fn a =
+    case find_alloca_inst fn a of
       SOME inst => (case inst.inst_operands of
                       Lit sz :: _ => w2n sz
                     | _ => 0)
@@ -701,7 +705,7 @@ End
 
 (* Liveness-aware allocation loop.
    already: (alloc, liveset, position, size) — pre-allocated
-   to_alloc: (alloc, liveset, size) — sorted escaped first, then by |liveset| ascending
+   to_alloc: (alloc, liveset, size) in allocation order
    For each: reserve only intersecting, then first-fit. *)
 Definition allocate_with_livesets_def:
   allocate_with_livesets global_reserved already [] result = result /\
@@ -717,12 +721,25 @@ Definition allocate_with_livesets_def:
       rest (result |+ (alloc, pos))
 End
 
-(* Python's allocation order key (alloc not in escaped, len(liveset)):
-   escaped allocations first, as they conflict with everything after their
-   first use, then shorter livesets. *)
+(* Python's O1 order puts escaped allocations first, then sorts by
+   increasing allocation size and lexicographic output name. *)
+Definition o1_alloc_order_key_def:
+  o1_alloc_order_key fn esc a =
+    let name =
+      case OPTION_BIND (find_alloca_inst fn a) inst_output of
+        NONE => ""
+      | SOME v => v in
+    (MEM a esc, get_alloca_size fn a, name)
+End
+
 Definition alloc_liveset_item_le_def:
-  alloc_liveset_item_le esc ((a1:allocation), (l1:inst_addr list)) (a2, l2) <=>
-    if MEM a1 esc = MEM a2 esc then LENGTH l1 <= LENGTH l2 else MEM a1 esc
+  alloc_liveset_item_le (key : allocation -> bool # num # string)
+      ((a1:allocation), (l1:inst_addr list)) (a2, l2) <=>
+    let (esc1, size1, name1) = key a1 in
+    let (esc2, size2, name2) = key a2 in
+    if esc1 <> esc2 then esc1
+    else if size1 <> size2 then size1 < size2
+    else char_list_cmp name1 name2 <> GREATER
 End
 (* Order sidecar for memory liveness. Unlike the canonical sorted sets, these
    lists model OrderedSet insertion: union appends unseen keys; deletion keeps
@@ -845,16 +862,16 @@ End
    contract, so use a small stable insertion sort for the observable
    equal-key tie order. *)
 Definition insert_alloc_liveset_item_def:
-  insert_alloc_liveset_item esc item [] = [item] /\
-  insert_alloc_liveset_item esc item (x::xs) =
-    if alloc_liveset_item_le esc item x then item::x::xs
-    else x::insert_alloc_liveset_item esc item xs
+  insert_alloc_liveset_item key item [] = [item] /\
+  insert_alloc_liveset_item key item (x::xs) =
+    if alloc_liveset_item_le key item x then item::x::xs
+    else x::insert_alloc_liveset_item key item xs
 End
 
 Definition sort_alloc_liveset_items_def:
-  sort_alloc_liveset_items esc [] = [] /\
-  sort_alloc_liveset_items esc (x::xs) =
-    insert_alloc_liveset_item esc x (sort_alloc_liveset_items esc xs)
+  sort_alloc_liveset_items key [] = [] /\
+  sort_alloc_liveset_items key (x::xs) =
+    insert_alloc_liveset_item key x (sort_alloc_liveset_items key xs)
 End
 
 Definition compute_alloc_map_fuel_def:
@@ -871,7 +888,8 @@ Definition compute_alloc_map_fuel_def:
     let pre_allocated_dom = FDOM pre_allocated in
     let already = FILTER (\(alloc, _). alloc IN pre_allocated_dom) items in
     let to_alloc = FILTER (\(alloc, _). alloc NOTIN pre_allocated_dom) items in
-    let sorted = sort_alloc_liveset_items (ml_escaped_allocas bpr fn) to_alloc in
+    let key = o1_alloc_order_key fn (ml_escaped_allocas bpr fn) in
+    let sorted = sort_alloc_liveset_items key to_alloc in
     let already_info = MAP (\(alloc, live).
       let pos = case FLOOKUP pre_allocated alloc of
                   SOME p => p | NONE => 0 in
@@ -960,7 +978,8 @@ Definition compute_alloc_map_fuel_in_context_def:
     let pre_allocated_dom = FDOM pre_allocated in
     let already = FILTER (\(alloc, _). alloc IN pre_allocated_dom) items in
     let to_alloc = FILTER (\(alloc, _). alloc NOTIN pre_allocated_dom) items in
-    let sorted = sort_alloc_liveset_items (ml_escaped_allocas bpr fn) to_alloc in
+    let key = o1_alloc_order_key fn (ml_escaped_allocas bpr fn) in
+    let sorted = sort_alloc_liveset_items key to_alloc in
     let already_info = MAP (\(alloc, live).
       let pos = case FLOOKUP pre_allocated alloc of
                   SOME p => p | NONE => 0 in
