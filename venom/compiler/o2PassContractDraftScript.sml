@@ -996,7 +996,7 @@ End
 (* The one write a readonly parameter's buffer may take: an MSTORE through
    p of a value x that an MLOAD through the same p defined, changing no
    byte (so no other write to that buffer came between: LoadElim deletes
-   exactly these, at 26 and 44). *)
+   exactly these, at 29 and 44). *)
 Definition ro_loadback_def:
   ro_loadback X (g : ir_function) inst s <=>
     ?p x li.
