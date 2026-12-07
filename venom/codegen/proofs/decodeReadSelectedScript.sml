@@ -55,11 +55,8 @@ Proof
   metis_tac[own_decode_read_args_def, own_decode_read_opcode_def]
 QED
 
-Theorem decode_read_selected:
+Theorem decode_read_selected_numeric:
   focus_s7_symbolic_context_own allow_own unit p /\ code_labels_agree p lo /\
-  (!f i l. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
-    i.inst_opcode <> PHI /\ MEM (Label l) (compute_operands i) ==>
-    IS_SOME (FLOOKUP lo l)) /\
   body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
     fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
     ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
@@ -146,8 +143,15 @@ Proof
     (rpt strip_tac >> drule_all asm_sym_steps_mode_sim >> simp[]) >>
   qpat_assum `sym_frame_inv_own _ _ _ _ _ _ _ _ _ _ ps a ss`
     (strip_assume_tac o REWRITE_RULE [sym_frame_inv_own_def]) >>
+  `!op. MEM op (compute_operands i) ==> MEM op i.inst_operands /\ ~is_label_operand op` by
+    (drule_at (Pat `venom_to_evm_name`)
+        (Q.INST [`selected` |-> `compute_operands i`, `inst` |-> `i`]
+           (SPEC_ALL named_numeric_selected_operands)) >>
+     disch_then (qspec_then `fn` mp_tac) >>
+     (impl_tac >- fs[]) >> simp[]) >>
   `!l. MEM (Label l) (compute_operands i) ==> IS_SOME (FLOOKUP lo l)` by
-    (rpt strip_tac >> qpat_assum `!f i l. _` irule >> metis_tac[]) >>
+    (rpt strip_tac >>
+     first_x_assum (qspec_then `Label l` mp_tac) >> simp[stackPlanTypesTheory.is_label_operand_def]) >>
   `ops = iops ++ rops ++ (SOEmit name :: (popops ++ optops))` by simp[APPEND_ASSOC] >>
   `LENGTH (compute_operands i) <= LENGTH prepared.ps_stack` by
     (qpat_assum `LENGTH (compute_operands i) <= LENGTH (SND _).ps_stack` mp_tac >>
@@ -180,7 +184,7 @@ Proof
   suspend "arguments"
 QED
 
-Resume decode_read_selected[arguments]:
+Resume decode_read_selected_numeric[arguments]:
   qabbrev_tac `pre_code = execute_plan cpl.cp_initial_fmp (iops ++ rops)` >>
   qabbrev_tac `post_code = execute_plan cpl.cp_initial_fmp (popops ++ optops)` >>
   `asm_block_at p mid.as_pc (AsmOp name :: post_code)` by
@@ -197,12 +201,6 @@ Resume decode_read_selected[arguments]:
   `smid.sym_base.as_pc = mid.as_pc /\ smid.sym_base.as_requests = s.vs_requests /\
       smid.sym_base.as_call_ctx = s.vs_call_ctx` by
     fs[asm_sym_rel_own_def, venom_asm_rel_def, frame_view_def] >>
-  `!op. MEM op (compute_operands i) ==> MEM op i.inst_operands /\ ~is_label_operand op` by
-    (drule_at (Pat `venom_to_evm_name`)
-        (Q.INST [`selected` |-> `compute_operands i`, `inst` |-> `i`]
-           (SPEC_ALL named_numeric_selected_operands)) >>
-     disch_then (qspec_then `fn` mp_tac) >>
-     (impl_tac >- fs[]) >> simp[]) >>
   qabbrev_tac `argc = LENGTH (compute_operands i)` >>
   `argc <= LENGTH smid.sym_stack /\
     EVERY (\sv. ?w. sv = Val w) (TAKE argc smid.sym_stack)` by
@@ -252,7 +250,7 @@ Resume decode_read_selected[arguments]:
   suspend "postfix"
 QED
 
-Resume decode_read_selected[postfix]:
+Resume decode_read_selected_numeric[postfix]:
   `!w. op_kind_ok fn ret (Var out) (Val w)` by
     (gen_tac >> irule ordinary_output_kind >> conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `i` >> fs[]) >>
@@ -336,4 +334,34 @@ Resume decode_read_selected[postfix]:
   drule_all decode_read_frame_advance >> simp[]
 QED
 
-Finalise decode_read_selected
+Finalise decode_read_selected_numeric
+
+Theorem decode_read_selected:
+  focus_s7_symbolic_context_own allow_own unit p /\ code_labels_agree p lo /\
+  (!f i l. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
+    i.inst_opcode <> PHI /\ MEM (Label l) (compute_operands i) ==>
+    IS_SOME (FLOOKUP lo l)) /\
+  body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
+    fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
+    ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
+    s a ra pc_ret rest mem0 /\
+  sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
+  active_inst fn i s /\ in_decode_abort_prefix fn s /\
+  (i.inst_opcode = MLOAD \/ i.inst_opcode = ILOAD \/ i.inst_opcode = SHA3) ==>
+  ?out n smid off read_size stk.
+    i.inst_outputs = [out] /\
+    sym_steps p env n ss = SymOK smid /\
+    smid.sym_base.as_pc < LENGTH p /\
+    EL smid.sym_base.as_pc p = own_decode_read_opcode read_size /\
+    smid.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
+    smid.sym_base.as_requests = s.vs_requests /\
+    smid.sym_base.as_call_ctx = s.vs_call_ctx /\
+    !w. ?m b bs.
+      sym_steps p env m (own_decode_read_result off read_size w smid) = SymOK bs /\
+      active_frame_symbolic_plan_own lo env own rp unit cpl p fn
+        ((update_var out w s) with vs_inst_idx := SUC s.vs_inst_idx)
+        b ra rest mem0 ret srest labs bs
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all decode_read_selected_numeric >> disch_then ACCEPT_TAC
+QED

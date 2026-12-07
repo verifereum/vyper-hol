@@ -7,11 +7,8 @@ Ancestors
   fnFramePrefix fnBlockBody codegenRel asmSymBridge contextCodegenRel venomExecProofs venomExecSemantics venomState venomInst
   unitShapeDefs stackPlanGen finite_map list arithmetic
 
-Theorem decode_fault_active_exit_mode:
+Theorem decode_fault_active_exit:
   focus_s7_symbolic_context_own allow_own unit prog /\ code_labels_agree prog lo /\
-  (!f i l. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
-    i.inst_opcode <> PHI /\ MEM (Label l) (compute_operands i) ==>
-    IS_SOME (FLOOKUP lo l)) /\
   active_frame_symbolic_plan_own lo env own rp unit cplan prog fn s ast ra rest mem0
     ret srest labs0 ss /\ active_inst fn inst s /\ decode_fault_at inst s ==>
   ?n out. sym_steps_mode allow_own prog env own n ss = SymRevert out /\
@@ -28,12 +25,16 @@ Proof
   drule body_plan_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
   qhdtm_assum `body_plan_inv_reloc`
     (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_def]) >>
-  `!l. MEM (Label l) (compute_operands inst) ==> IS_SOME (FLOOKUP lo l)` by
-    (rpt strip_tac >> qpat_assum `!f i l. _` irule >> metis_tac[]) >>
   `step_inst 0 unit.cu_context inst s =
     Abort Revert_abort (revert_state (set_returndata [] s))` by
     gvs[decode_fault_at_def, venomExecProofsTheory.step_inst_assert] >>
   `inst.inst_opcode = ASSERT` by fs[decode_fault_at_def] >>
+  `!l. MEM (Label l) (compute_operands inst) ==> IS_SOME (FLOOKUP lo l)` by
+    (`?c. inst.inst_operands = [c] /\ compute_operands inst = [c]` by
+       (irule symInstDispatchOwnTheory.assertion_operand_shape >> simp[]) >>
+     pop_assum strip_assume_tac >>
+     qpat_x_assum `inst_shape_ok inst` (mp_tac o REWRITE_RULE [inst_shape_ok_def]) >>
+     Cases_on `c` >> simp[label_positions_ok_def, stackPlanTypesTheory.is_label_operand_def]) >>
   `source_memory_reads_disjoint cplan inst s /\
    context_source_memory_writes_disjoint cplan inst s` by
     simp[source_memory_reads_disjoint_def, source_memory_read_ranges_def,
@@ -73,6 +74,19 @@ Proof
       simp[sym_obs_def, sym_init_def]) >>
   pop_assum (mp_tac o AP_TERM ``asm_state_as_returndata``) >>
   simp[sym_obs_def, sym_init_def]
+QED
+
+Theorem decode_fault_active_exit_mode:
+  focus_s7_symbolic_context_own allow_own unit prog /\ code_labels_agree prog lo /\
+  (!f i l. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
+    i.inst_opcode <> PHI /\ MEM (Label l) (compute_operands i) ==>
+    IS_SOME (FLOOKUP lo l)) /\
+  active_frame_symbolic_plan_own lo env own rp unit cplan prog fn s ast ra rest mem0
+    ret srest labs0 ss /\ active_inst fn inst s /\ decode_fault_at inst s ==>
+  ?n out. sym_steps_mode allow_own prog env own n ss = SymRevert out /\
+          out.sym_base.as_requests = s.vs_requests /\ out.sym_base.as_returndata = []
+Proof
+  strip_tac >> drule_all decode_fault_active_exit >> disch_then ACCEPT_TAC
 QED
 
 Theorem decode_fault_active_own_exit:
