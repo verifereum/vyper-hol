@@ -1149,19 +1149,25 @@ Resume for_nonslot_array_layout_full_with_increment[witnesses]:
 QED
 
 Resume for_nonslot_array_layout_full_with_increment[geometry]:
-  simp[for_nonslot_layout_def, DISJ_IMP_THM, FORALL_AND_THM, listTheory.APPEND_ASSOC] >>
+  simp[NoAsms,for_nonslot_layout_def,DISJ_IMP_THM,FORALL_AND_THM,listTheory.APPEND_ASSOC] >>
+  asm_simp_tac bool_ss [] >>
+  simp[] >>
   conj_tac >-
     (qpat_x_assum `lookup_block saA.cs_current_bb func.fn_blocks = _` mp_tac >>
      simp[listTheory.APPEND_ASSOC]) >>
   conj_tac >-
     (qpat_x_assum `(if _ then _ else _) sm = (sum_op,sn)` mp_tac >>
      IF_CASES_TAC >> simp[comp_return_def]) >>
+  qpat_assum `ALL_DISTINCT [entry;cond;bod;incr;exit]`
+    (fn th => simp[NoAsms,SIMP_RULE (srw_ss()) [] th]) >>
   qpat_assum `sa.cs_next_var = _` mp_tac >>
   qpat_assum `sa.cs_next_var <= sj.cs_next_var` mp_tac >>
   qpat_assum `sj.cs_next_var = sbBody.cs_next_var` mp_tac >>
   qpat_assum `saA.cs_next_var = _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >>
-  Cases_on `bd` >> Cases_on `array_iter_rereads_length c bd loc loop_body` >>
+  Cases_on `array_iter_rereads_length c bd
+    (case vv_location vv of NONE => LocMemory | SOME l => l) loop_body` >>
+  Cases_on `bd` >>
   simp[not_fresh_at_def, ASCIInumbersTheory.toString_11] >> decide_tac
 QED
 
