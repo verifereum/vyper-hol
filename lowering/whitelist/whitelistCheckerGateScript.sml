@@ -37,7 +37,7 @@ Ancestors
   relation vyperTypeContractStaticMaps vyperTypeCallGraph
   vyperTypeCallGraphSoundness vyperTypeEventLookup placeTypingBuildProps
   supportedNameRoot supportedGetterProps compileVyper constSubst constSubstMods
-  constSubstStmtsPreserve loweringShapeSource bodyExprPreFacts
+  constSubstStmts constSubstStmtsPreserve loweringShapeSource bodyExprPreFacts
   constSubstCorrect whitelistCheckerConsts
   vyperTypeExternalDefaults
 

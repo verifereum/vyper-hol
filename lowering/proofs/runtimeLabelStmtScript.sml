@@ -592,6 +592,17 @@ Resume compile_stmts_label_checks[iter_tail]:
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >> BETA_TAC >>
+  reverse conj_tac
+  >- (IF_CASES_TAC >> simp[rb_step_return_for] >>
+      irule rb_bind_ptr_load_for >> rpt conj_tac
+      >- (gen_tac >> strip_tac >> BETA_TAC >>
+          ntac 2 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
+          simp[rb_emit_op_for])
+      >~ [`rb_operand_ok_for _ (vv_operand _)`]
+      >- (irule rb_value_operand_for >> first_assum ACCEPT_TAC) >>
+      gvs[rb_env_ok_for_def, AllCaseEqs()]) >>
+  gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
   irule rb_bind_return_for >> BETA_TAC >>
