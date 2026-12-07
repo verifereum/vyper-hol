@@ -163,6 +163,7 @@ Definition accesses_stmt_def:
   accesses_stmt (Assign tgt e) = accesses_atarget tgt ++ accesses_expr e ∧
   accesses_stmt (AugAssign _ tgt _ e) = accesses_target tgt ++ accesses_expr e ∧
   accesses_stmt (Append tgt e) = accesses_target tgt ++ accesses_expr e ∧
+  accesses_stmt (Extend tgt e) = accesses_target tgt ++ accesses_expr e ∧
   accesses_stmt (AnnAssign _ _ e) = accesses_expr e ∧
 
   accesses_stmts [] = [] ∧
@@ -341,6 +342,8 @@ Definition stmt_emits_writeable_call_def:
   stmt_emits_writeable_call (AugAssign _ tgt _ e) =
     (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
   stmt_emits_writeable_call (Append tgt e) =
+    (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
+  stmt_emits_writeable_call (Extend tgt e) =
     (emits_writeable_call_target tgt \/ emits_writeable_call e) /\
   stmt_emits_writeable_call (AnnAssign _ _ e) = emits_writeable_call e /\
 

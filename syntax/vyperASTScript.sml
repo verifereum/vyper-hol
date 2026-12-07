@@ -362,6 +362,7 @@ Datatype:
   | Assign assignment_target expr
   | AugAssign type base_assignment_target binop expr
   | Append base_assignment_target expr
+  | Extend base_assignment_target expr
   | AnnAssign identifier type expr
 End
 

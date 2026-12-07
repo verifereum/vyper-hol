@@ -1391,6 +1391,45 @@ val () = append_place_def
             place_CASE_rator, type_value_CASE_rator, bound_CASE_rator]
   |> cv_auto_trans;
 
+Definition extend_storage_array_def:
+  extend_storage_array cx tr slot tv [] st = return () st /\
+  extend_storage_array cx tr slot tv (v::vs) st =
+    case write_storage_slot cx tr slot tv v st of
+      (INL (),st') =>
+        extend_storage_array cx tr (slot + n2w (type_slot_size tv)) tv vs st'
+    | (INR ex,st') => (INR ex,st')
+End
+
+val () = cv_auto_trans extend_storage_array_def;
+
+Definition extend_array_place_def:
+  extend_array_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic n)))
+      (ArrayV (DynArrayV vs)) = do
+    storage <- get_storage_backend cx tr;
+    len <<- w2n (lookup_storage slot storage);
+    check (len + LENGTH vs ≤ n) "extend full storage array";
+    extend_storage_array cx tr (slot + n2w (1 + len * type_slot_size tv)) tv vs;
+    write_storage_slot cx tr slot (BaseTV (UintT 256)) (IntV &(len + LENGTH vs))
+  od /\
+  extend_array_place cx p (ArrayV (DynArrayV vs)) = do
+    tv <- place_type_value cx p;
+    old <- read_place cx p;
+    case (tv, old) of
+      (ArrayTV _ (Dynamic n), ArrayV (DynArrayV xs)) => do
+        check (LENGTH xs + LENGTH vs ≤ n) "extend full array";
+        write_place cx p (ArrayV (DynArrayV (xs ++ vs)))
+      od
+    | _ => raise (Error (TypeError "extend target"))
+  od /\
+  extend_array_place cx _ _ = raise (Error (TypeError "extend argument"))
+End
+
+val () = extend_array_place_def
+  |> SRULE [FUN_EQ_THM, bind_def, ignore_bind_def, LET_RATOR, UNCURRY,
+            place_CASE_rator, type_value_CASE_rator, bound_CASE_rator,
+            value_CASE_rator, array_value_CASE_rator]
+  |> cv_auto_trans;
+
 Theorem lookup_global_mapping:
   get_module_code cx src = SOME ts /\
   find_var_decl_by_name n ts = SOME (HashMapVarDecl tr kt vt, id) /\

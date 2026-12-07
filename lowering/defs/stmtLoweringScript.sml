@@ -823,6 +823,73 @@ Definition is_memory_view_def:
   is_memory_view _ = F
 End
 
+Definition stage_extend_source_def:
+  stage_extend_source cenv src src_ty elem_ty =
+    let elem_size = type_memory_bytes cenv elem_ty in
+    do len <- emit_op MLOAD [src];
+       size <- emit_op MUL [len; Lit (n2w elem_size)];
+       total <- emit_op ADD [Lit 32w; size];
+       scratch <- compile_alloc_dynamic total;
+       (if src_ty = elem_ty then
+          compile_copy_memory_dynamic scratch src total
+        else
+          do len' <- emit_op MLOAD [src];
+             emit_void MSTORE [scratch; len'];
+             src_data <- emit_op ADD [src; Lit 32w];
+             dst_data <- emit_op ADD [scratch; Lit 32w];
+             loop <- begin_slot_loop "typed_elem_copy" len';
+             let i = Var (FST loop) in
+             do src_off <- emit_op MUL [i; Lit (n2w (type_memory_bytes cenv src_ty))];
+                dst_off <- emit_op MUL [i; Lit (n2w elem_size)];
+                src_elem <- emit_op ADD [src_data; src_off];
+                dst_elem <- emit_op ADD [dst_data; dst_off];
+                compile_store_memory_typed cenv dst_elem elem_ty src_elem src_ty;
+                end_slot_loop loop
+             od
+          od);
+       return scratch
+    od
+End
+
+Definition compile_extend_array_def:
+  compile_extend_array cenv dst loc elem_ty cap src_e =
+    let ctor = cenv.ce_is_ctor in
+    let imm = cenv.ce_imm_alloca in
+    let elem_size = elem_size_in_location cenv loc elem_ty in
+    let src_ty = case lowered_value_type cenv src_e of
+                   ArrayT elem _ => elem | _ => elem_ty in
+    do src <- lower_value compile_expr cenv (expr_type src_e) src_e;
+       staged <- stage_extend_source cenv src src_ty elem_ty;
+       dst_len <- compile_ptr_load ctor imm loc dst;
+       src_len <- emit_op MLOAD [staged];
+       total <- emit_op ADD [dst_len; src_len];
+       fits <- emit_op LT [total; Lit (n2w (SUC cap))];
+       emit_void ASSERT [fits];
+       src_data <- emit_op ADD [staged; Lit 32w];
+       dst_data <- emit_op ADD [dst; Lit (n2w (word_scale loc))];
+       off <- emit_op MUL [dst_len; Lit (n2w elem_size)];
+       dst_start <- emit_op ADD [dst_data; off];
+       (case loc of
+          LocStorage => compile_copy_elements_to_slots cenv src_data dst_start elem_ty src_len F
+        | LocTransient => compile_copy_elements_to_slots cenv src_data dst_start elem_ty src_len T
+        | LocMemory => do bytes <- emit_op MUL [src_len; Lit (n2w elem_size)];
+                          compile_copy_memory_dynamic dst_start src_data bytes
+                       od
+        | LocCode => do
+            words <- emit_op MUL [src_len; Lit (n2w (elem_size DIV 32))];
+            loop <- begin_slot_loop "m2i_dyn" words;
+            loop_off <- emit_op MUL [Var (FST loop); Lit 32w];
+            src_ptr <- emit_op ADD [src_data; loop_off];
+            dst_ptr <- emit_op ADD [dst_start; loop_off];
+            v <- emit_op MLOAD [src_ptr];
+            compile_ptr_store ctor imm LocCode dst_ptr v;
+            end_slot_loop loop
+          od
+        | LocCalldata => emit_void INVALID []);
+       compile_ptr_store ctor imm loc dst total
+    od
+End
+
 Definition compile_stmt_def:
   (* Pass: no-op *)
   compile_stmt cenv lctx ty (Pass : stmt) = return () ∧
@@ -1184,6 +1251,15 @@ Definition compile_stmt_def:
                                      elem_ty src_elem_ty
                                      capacity is_prim loc
      od od) ∧
+
+  compile_stmt cenv lctx ty (Extend target src_e) =
+    (do result <- compile_get_target_ptr compile_expr cenv target;
+        let (dst, loc, pt) = result in
+        case (loc, pt) of
+          (SOME l, SOME (ValPT (ArrayT elem_ty (Dynamic cap)))) =>
+            compile_extend_array cenv dst l elem_ty cap src_e
+        | _ => emit_void INVALID []
+     od) ∧
 
   (* Assign with TupleTarget: tuple unpacking.
      Mirrors Python: vyper/codegen_venom/stmt.py:_lower_tuple_unpack
