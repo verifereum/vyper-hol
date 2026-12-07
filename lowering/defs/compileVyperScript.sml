@@ -390,12 +390,49 @@ Proof
   simp[RIGHT_AND_OVER_OR, EXISTS_OR_THM] >> metis_tac[]
 QED
 
+Definition getter_literal_layout_def:
+  getter_literal_layout (Literal (BaseT bt) (IntL i)) =
+    (case bt of
+       UintT n => within_int_bound (Unsigned n) i
+     | IntT n => within_int_bound (Signed n) i
+     | _ => F) /\
+  getter_literal_layout (Builtin (TupleT tys) (MakeArray NONE (Fixed n)) es) =
+    (n = LENGTH es /\ MAP expr_type es = tys /\ getter_literal_layouts es) /\
+  getter_literal_layout (Builtin ty (MakeArray (SOME elem) bd) es) =
+    (ty = ArrayT elem bd /\ compatible_bound bd (LENGTH es) /\
+     EVERY (\e. expr_type e = elem) es /\ getter_literal_layouts es) /\
+  getter_literal_layout _ = F /\
+  getter_literal_layouts [] = T /\
+  getter_literal_layouts (e::es) = (getter_literal_layout e /\ getter_literal_layouts es)
+End
+
+Definition fold_getter_projection_def:
+  fold_getter_projection (Subscript ty base idx) =
+    (let base' = fold_getter_projection base in
+     case (base',idx) of
+     | (Builtin aty (MakeArray (SOME (TupleT tys)) (Fixed n)) es,
+        Literal _ (IntL i)) =>
+         if ty = TupleT tys /\ getter_literal_layout base' /\
+            getter_literal_layout idx /\ 0 <= i /\ Num i < n
+         then EL (Num i) es
+         else Subscript ty base' idx
+     | _ => Subscript ty base' idx) /\
+  fold_getter_projection e = e
+End
+
+Definition fold_getter_body_def:
+  fold_getter_body (mut,nr,rr,name,args,dflts,ty,[Return (SOME e)]) =
+    (mut,nr,rr,name,args,dflts,ty,[Return (SOME (fold_getter_projection e))]) /\
+  fold_getter_body f = f
+End
+
 Definition classify_functions_def:
   classify_functions tops =
     let env = module_consts_env tops [] in
     let (exts, ints, fb, ctor) =
       FOLDR classify_function ([], [], NONE, NONE) tops in
-    (MAP (subst_consts_fn env) (exts ++ public_getters tops),
+    (MAP (subst_consts_fn env) exts ++
+       MAP (fold_getter_body o subst_consts_fn env) (public_getters tops),
      MAP (subst_consts_fn env) ints,
      OPTION_MAP (subst_consts_fn env) fb,
      OPTION_MAP (subst_consts_fn env) ctor)

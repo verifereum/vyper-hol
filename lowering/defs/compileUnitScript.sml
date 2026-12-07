@@ -496,8 +496,9 @@ Definition classify_functions_unit_def:
     let sub = (λ(src, f). (src, subst_consts_fn_mods env f)) in
     let main = main_module mods in
     let (exts, ints, fb, ctor) = FOLDR classify_function ([], [], NONE, NONE) main in
-    (MAP sub (exported_fns mods exps ++
-              MAP (λf. (NONE, f)) (exts ++ public_getters main)),
+    (MAP sub (exported_fns mods exps ++ MAP (λf. (NONE, f)) exts) ++
+       MAP (λf. (NONE, fold_getter_body (subst_consts_fn_mods env f)))
+         (public_getters main),
      MAP sub (unit_internal_fns mods),
      OPTION_MAP sub (case fb of
                        SOME f => SOME (NONE, f)
