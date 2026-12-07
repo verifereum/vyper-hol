@@ -2001,6 +2001,15 @@ Proof
 QED
 
 (* Non-slot iterator evaluation and its actual conditional length slice. *)
+Theorem for_array_nonslot_source:
+  (!tr slot tv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV tv b))) ==>
+  storage_dynarray_source rv = NONE
+Proof
+  Cases_on `rv` >> simp[storage_dynarray_source_def] >>
+  rename1 `PlaceR place` >> Cases_on `place` >> simp[storage_dynarray_source_def] >>
+  rename1 `StoragePlace _ _ tyv` >> Cases_on `tyv` >> simp[]
+QED
+
 Theorem for_nonslot_array_prefix_full:
   body_iterator_full_ok_mods mods exps cx (Array e) /\
   body_const_cells_agree mods cx env es /\
@@ -2437,11 +2446,7 @@ Resume for_nonslot_array_prefix_full[length]:
   qexistsl_tac [`G2`, `mid`, `INL (NONE,MAP Value xs)`, `t0`, `tn2`] >>
   conj_tac >- (
     `storage_dynarray_source rv = NONE` by
-      (qpat_assum `!tr slot tv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV tv b))` mp_tac >>
-       POP_ASSUM_LIST (K all_tac) >>
-       Cases_on `rv` >> simp[storage_dynarray_source_def] >>
-       rename1 `PlaceR place` >> Cases_on `place` >> simp[storage_dynarray_source_def] >>
-       rename1 `StoragePlace _ _ tyv` >> Cases_on `tyv` >> simp[]) >>
+      (irule for_array_nonslot_source >> first_assum ACCEPT_TAC) >>
     qpat_assum `expr_type e = ArrayT elem bd` SUBST1_TAC >>
     gen_tac >> simp[vyperStateTheory.bind_def, vyperStateTheory.return_def]) >>
   qx_gen_tac `H` >> disch_tac >>
