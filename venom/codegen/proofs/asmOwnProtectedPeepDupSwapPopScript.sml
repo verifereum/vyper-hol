@@ -17,8 +17,10 @@ Proof
       `~(EL a.sym_base.as_pc (pre ++ [AsmOp "DUP1"; AsmOp "SWAP1"; AsmOp "POP"] ++ post) =
          AsmOp "MLOAD" \/
          EL a.sym_base.as_pc (pre ++ [AsmOp "DUP1"; AsmOp "SWAP1"; AsmOp "POP"] ++ post) =
-         AsmOp "MCOPY")` suffices_by simp[] >>
-      irule (BETA_RULE (Q.INST [`Mark` |-> `\x. x = AsmOp "MLOAD" \/ x = AsmOp "MCOPY"`]
+         AsmOp "MCOPY" \/
+         EL a.sym_base.as_pc (pre ++ [AsmOp "DUP1"; AsmOp "SWAP1"; AsmOp "POP"] ++ post) =
+         AsmOp "SHA3")` suffices_by simp[] >>
+      irule (BETA_RULE (Q.INST [`Mark` |-> `\x. x = AsmOp "MLOAD" \/ x = AsmOp "MCOPY" \/ x = AsmOp "SHA3"`]
         own_straight_prefix_unmarked)) >>
       reverse conj_tac >- (qexistsl_tac [`env`, `i`, `own`, `u`] >> simp[]) >>
       qx_gen_tac `k` >> Cases_on `k` >> simp[] >>

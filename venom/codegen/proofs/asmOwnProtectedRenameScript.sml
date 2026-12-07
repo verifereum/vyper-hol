@@ -11,7 +11,8 @@ Theorem own_rename_adjacent_window[local]:
   t.sym_base.as_pc = LENGTH pre /\ t.sym_base.as_stack = [] ==>
   (!k a. k < 1 /\ sym_steps_own p env own k t = SymOK a ==>
      EL a.sym_base.as_pc p <> AsmOp "MLOAD" /\
-     EL a.sym_base.as_pc p <> AsmOp "MCOPY") /\
+     EL a.sym_base.as_pc p <> AsmOp "MCOPY" /\
+     EL a.sym_base.as_pc p <> AsmOp "SHA3") /\
   sym_steps_own p env own 1 t =
     (case INDEX_OF (AsmLabel y) p of NONE => SymBad "jump target"
       | SOME j => SymOK (sym_with_pc j t))
@@ -38,7 +39,8 @@ Theorem own_rename_trampoline_window[local]:
   t.sym_base.as_pc = LENGTH pre /\ t.sym_base.as_stack = [] ==>
   (!k a. k < 3 /\ sym_steps_own p env own k t = SymOK a ==>
      EL a.sym_base.as_pc p <> AsmOp "MLOAD" /\
-     EL a.sym_base.as_pc p <> AsmOp "MCOPY") /\
+     EL a.sym_base.as_pc p <> AsmOp "MCOPY" /\
+     EL a.sym_base.as_pc p <> AsmOp "SHA3") /\
   sym_steps_own p env own 3 t =
     (case INDEX_OF (AsmLabel y) p of NONE => SymBad "jump target"
       | SOME j => SymOK (sym_with_pc j t))
@@ -69,7 +71,8 @@ Theorem own_rename_redirect_window[local]:
   ?d. 0 < d /\
       (!k a. k < d /\ sym_steps_own p env own k t = SymOK a ==>
          EL a.sym_base.as_pc p <> AsmOp "MLOAD" /\
-         EL a.sym_base.as_pc p <> AsmOp "MCOPY") /\
+         EL a.sym_base.as_pc p <> AsmOp "MCOPY" /\
+         EL a.sym_base.as_pc p <> AsmOp "SHA3") /\
       sym_steps_own p env own d t =
         (case INDEX_OF (AsmLabel y) p of NONE => SymBad "jump target"
           | SOME j => SymOK (sym_with_pc j t))
@@ -97,7 +100,9 @@ QED
 
 Theorem own_rename_fetch[local]:
   rn_rel x y a b /\ a.sym_base.as_pc < LENGTH p /\
-  (EL a.sym_base.as_pc p = AsmOp "MLOAD" \/ EL a.sym_base.as_pc p = AsmOp "MCOPY") ==>
+  (EL a.sym_base.as_pc p = AsmOp "MLOAD" \/
+   EL a.sym_base.as_pc p = AsmOp "MCOPY" \/
+   EL a.sym_base.as_pc p = AsmOp "SHA3") ==>
   b.sym_base.as_pc < LENGTH (MAP (rename_push_label x y) p) /\
   EL b.sym_base.as_pc (MAP (rename_push_label x y) p) = EL a.sym_base.as_pc p
 Proof
@@ -141,7 +146,9 @@ Theorem asm_own_protected_rename_chunks:
     ?d. 0 < d /\
       (!k a. k < d /\ sym_steps_own p env own k u = SymOK a /\
            a.sym_base.as_pc < LENGTH p /\
-           (EL a.sym_base.as_pc p = AsmOp "MLOAD" \/ EL a.sym_base.as_pc p = AsmOp "MCOPY") ==>
+           (EL a.sym_base.as_pc p = AsmOp "MLOAD" \/
+            EL a.sym_base.as_pc p = AsmOp "MCOPY" \/
+            EL a.sym_base.as_pc p = AsmOp "SHA3") ==>
          ?m b. sym_steps_own q env own m v = SymOK b /\
                b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p /\
                rn_rel x y a b) /\
@@ -153,7 +160,9 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >> strip_tac >>
   `MEM (AsmLabel x) p` by simp[] >>
   `!a. sym_steps_own p env own 0 u = SymOK a /\ a.sym_base.as_pc < LENGTH p /\
-         (EL a.sym_base.as_pc p = AsmOp "MLOAD" \/ EL a.sym_base.as_pc p = AsmOp "MCOPY") ==>
+         (EL a.sym_base.as_pc p = AsmOp "MLOAD" \/
+          EL a.sym_base.as_pc p = AsmOp "MCOPY" \/
+          EL a.sym_base.as_pc p = AsmOp "SHA3") ==>
        ?m b. sym_steps_own q env own m v = SymOK b /\ rn_rel x y a b /\
              b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p` by
     (simp_tac (srw_ss()) [sym_steps_own_def] >>

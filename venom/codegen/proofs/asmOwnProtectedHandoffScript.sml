@@ -10,7 +10,8 @@ Theorem asm_own_protected_trace_if_handoffs:
       (!a. sym_steps_own p env own n u = SymOK a /\
            a.sym_base.as_pc < LENGTH p /\
            (EL a.sym_base.as_pc p = AsmOp "MLOAD" \/
-            EL a.sym_base.as_pc p = AsmOp "MCOPY") ==>
+            EL a.sym_base.as_pc p = AsmOp "MCOPY" \/
+            EL a.sym_base.as_pc p = AsmOp "SHA3") ==>
          ?m b. sym_steps_own q env own m v = SymOK b /\
                b.sym_base.as_pc < LENGTH q /\
                EL b.sym_base.as_pc q = EL a.sym_base.as_pc p /\ R a b) /\
@@ -22,10 +23,13 @@ Theorem asm_own_protected_trace_if_handoffs:
                    ?rest. b.sym_stack = Val off :: rest) /\
     (!a b dst src sz stk. R a b /\ a.sym_stack = dst :: Val src :: Val sz :: stk ==>
                          ?dst' rest. b.sym_stack = dst' :: Val src :: Val sz :: rest) /\
-    (!a b off stk. R a b /\ a.sym_stack = Val off :: stk /\
-       a.sym_base.as_pc < LENGTH p /\ EL a.sym_base.as_pc p = AsmOp "MLOAD" /\
-       b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = AsmOp "MLOAD" ==>
-       !w. R (own_decode_read_value off w a) (own_decode_read_value off w b)) ==>
+    (!a b off read_size stk.
+       R a b /\ a.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
+       a.sym_base.as_pc < LENGTH p /\ EL a.sym_base.as_pc p = own_decode_read_opcode read_size /\
+       b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = own_decode_read_opcode read_size ==>
+       ?rest. b.sym_stack = MAP Val (own_decode_read_args off read_size) ++ rest /\
+         !w. R (own_decode_read_result off read_size w a)
+               (own_decode_read_result off read_size w b)) ==>
     !h u v. R u v /\ asm_own_protected_trace p env own rq h u ==>
             asm_own_protected_trace q env own rq h v
 Proof
@@ -81,19 +85,20 @@ QED
 
 Resume asm_own_protected_trace_if_handoffs[read]:
   rename1 `sym_steps_own p env own n u = SymOK a` >>
-  rename1 `a.sym_stack = Val off :: stk` >>
+  rename1 `a.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk` >>
   disj2_tac >>
   qpat_assum `!i s t. R s t ==> _` (qspecl_then [`n`, `u`, `v`] mp_tac) >>
   impl_tac >- (first_assum ACCEPT_TAC) >>
   disch_then (qspec_then `a` mp_tac o CONJUNCT1) >>
-  impl_tac >- simp[] >>
+  impl_tac >- metis_tac[own_decode_read_opcode_cases] >>
   disch_then (qx_choosel_then [`m`, `b`] strip_assume_tac) >>
-  `b.sym_base.as_requests = rq /\ EL b.sym_base.as_pc q = AsmOp "MLOAD"` by metis_tac[] >>
-  qpat_assum `!s t off stk. _ ==> ?rest. _` drule_all >>
-  disch_then (qx_choose_then `rest` assume_tac) >>
-  qexistsl_tac [`m`, `b`, `off`, `rest`] >> simp[] >> qx_gen_tac `loaded_word` >>
-  first_x_assum irule >>
-  qexists_tac `own_decode_read_value off loaded_word a` >> simp[]
+  `b.sym_base.as_requests = rq /\ EL b.sym_base.as_pc q = own_decode_read_opcode read_size`
+    by metis_tac[] >>
+  qpat_assum `!s t off read_size stk. _ ==> ?rest. _` drule_all >>
+  disch_then (qx_choose_then `rest` strip_assume_tac) >>
+  qexistsl_tac [`m`, `b`, `off`, `read_size`, `rest`] >> simp[] >>
+  qx_gen_tac `loaded_word` >> first_x_assum irule >>
+  qexists_tac `own_decode_read_result off read_size loaded_word a` >> simp[]
 QED
 
 Finalise asm_own_protected_trace_if_handoffs

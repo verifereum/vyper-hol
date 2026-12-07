@@ -4,8 +4,9 @@ Ancestors
   asmOwnProtectedSplice asmOwnMarkedChunks asmOwnProtectedHandoff
   asmOwnProtectedPeephole asmOwnProtectedControl asmOwnProtectedDelete
   asmOwnProtectedMergeJumpdests asmOptOwnMergeJumpdests asmOptNonemptyCompose
-  asmOwnProtectedTrace asmOwnProtectedWindow asmSymOwnCode asmSymSem
-  asmSymPc asmSplice asmOptimizer list
+  asmOwnProtectedTrace asmOwnDecodeReadValue asmOwnProtectedWindow asmSymOwnCode asmSymSem
+  asmSymPc asmSplice asmOptimizer asmOptFinalizerWithinOwn asmSpliceWithinOwn
+  asmSymSemWithin asmSpliceOwn asmIR list arithmetic
 
 Definition protected_program_rel_def[local]:
   protected_program_rel p q <=>
@@ -46,10 +47,15 @@ Proof
   qexistsl_tac [`pre ++ pat ++ post`, `sym_init start`] >>
   conj_tac
   >- (match_mp_tac (BETA_RULE (Q.INST
-        [`Mark` |-> `\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY"`]
+        [`Mark` |-> `\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3"`]
         (SPEC_ALL asm_own_marked_prefix_if_chunks))) >>
       rpt strip_tac >> irule asm_own_protected_splice_chunks >> simp[]) >>
-  conj_tac >- (rpt strip_tac >> irule asm_own_protected_splice_read >> simp[]) >>
+  conj_tac >- (rpt strip_tac >> gvs[asm_own_protected_splice_rel_def, sym_with_pc_def]) >>
+  conj_tac >- (rpt strip_tac >>
+      `!w. asm_own_protected_splice_rel pre pat repl post
+         (own_decode_read_result off read_size w a) (own_decode_read_result off read_size w b)` by
+        (irule asm_own_protected_splice_read >> simp[own_decode_read_opcode_cases]) >>
+      gvs[asm_own_protected_splice_rel_def, sym_with_pc_def]) >>
   simp[asm_own_protected_splice_rel_def, sym_with_pc_def, splice_pc_def,
        sym_init_def, sym_state_labels_in_def, MEM_MAP] >>
   Cases_on `pre` >> simp[]
@@ -117,4 +123,48 @@ Proof
      >- (drule optimize_rounds_protected_program_rel >> simp[]) >>
      simp[protected_program_rel_def]) >>
   fs[protected_program_rel_def]
+QED
+
+Triviality sym_steps_own_within_protected_cut:
+  !n ss.
+    ((?out. sym_steps_own p env own n ss = SymRevert out) \/
+     (?at. sym_steps_own p env own n ss = SymOK at /\
+          at.sym_base.as_pc < LENGTH p /\
+          (EL at.sym_base.as_pc p = AsmOp "MLOAD" \/
+         EL at.sym_base.as_pc p = AsmOp "MCOPY" \/
+         EL at.sym_base.as_pc p = AsmOp "SHA3"))) ==>
+    sym_run_within_for (sym_step_own p env own) (\i stk. T)
+      (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3") p (SUC n) ss
+Proof
+  Induct >- simp[sym_steps_own_def, sym_run_within_for_def] >>
+  gen_tac >> simp[Once sym_run_within_for_def, sym_steps_own_def] >>
+  Cases_on `ss.sym_base.as_pc < LENGTH p` >> simp[] >>
+  Cases_on `sym_step_own p env own (EL ss.sym_base.as_pc p) ss` >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem asm_opt_protected_cut_within:
+  asm_opt_finalizer rp p = SOME q /\ asm_static_wf p ==>
+  ?c. !h env own rq start.
+    asm_own_protected_trace p env own rq h (sym_init start) ==>
+    ?k. sym_run_within_for (sym_step_own p env own) (\i stk. T)
+          (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3") p k (sym_init start) /\
+        sym_run_within_for (sym_step_own q env own) (\i stk. T)
+          (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3") q (c * k) (sym_init start)
+Proof
+  strip_tac >> drule asm_opt_finalizer_within_own >> BETA_TAC >> simp[] >>
+  strip_tac >> qexists_tac `c` >> rpt gen_tac >> strip_tac >>
+  `sym_within_ok (\i stk. T) (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3")` by
+    (simp[asm_plain_inst_def, sym_within_ok_def] >> metis_tac[]) >>
+  `?j. (?out. sym_steps_own p env own j (sym_init start) = SymRevert out) \/
+       (?at. sym_steps_own p env own j (sym_init start) = SymOK at /\
+             at.sym_base.as_pc < LENGTH p /\
+             (EL at.sym_base.as_pc p = AsmOp "MLOAD" \/
+         EL at.sym_base.as_pc p = AsmOp "MCOPY" \/
+         EL at.sym_base.as_pc p = AsmOp "SHA3"))` by
+    (Cases_on `h` >> fs[asm_own_protected_trace_def, asm_own_protected_exit_def] >> metis_tac[own_decode_read_opcode_cases]) >>
+  `sym_run_within_for (sym_step_own p env own) (\i stk. T)
+      (\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3") p (SUC j) (sym_init start)` by
+    (irule sym_steps_own_within_protected_cut >> metis_tac[]) >>
+  qexists_tac `SUC j` >> metis_tac[]
 QED

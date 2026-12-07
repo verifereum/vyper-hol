@@ -7,7 +7,7 @@ Ancestors
   symbolResolve arithmetic list
 
 val unmarked_prefix = BETA_RULE (Q.INST
-  [`Mark` |-> `\x. x = AsmOp "MLOAD" \/ x = AsmOp "MCOPY"`]
+  [`Mark` |-> `\x. x = AsmOp "MLOAD" \/ x = AsmOp "MCOPY" \/ x = AsmOp "SHA3"`]
   own_straight_prefix_unmarked);
 
 Theorem iszero_pair_protected_window[local]:
@@ -20,7 +20,7 @@ Proof
     (qx_choose_then `name` SUBST_ALL_TAC)
   >- gvs[asm_returns_zero_or_one_def] >>
   `AsmOp name <> AsmOp "JUMP" /\ AsmOp name <> AsmOp "JUMPI" /\
-   AsmOp name <> AsmOp "MLOAD" /\ AsmOp name <> AsmOp "MCOPY"`
+   name <> "MLOAD" /\ name <> "MCOPY" /\ name <> "SHA3"`
     by gvs[asm_returns_zero_or_one_def] >>
   irule asm_own_protected_window_from_results >>
   simp[asm_splice_ok_def, is_data_inst_def, asm_label_refs_def, asm_inst_size_def] >>

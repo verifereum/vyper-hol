@@ -1,7 +1,7 @@
 (* Replay a bounded protected read tree from a related installed cursor. *)
 Theory asmOwnProtectedReplay
 Ancestors
-  asmOwnProtectedTrace asmOwnInstalledChunk asmOwnDecodeReadReify
+  asmOwnProtectedTrace asmOwnInstalledChunk asmOwnDecodeReadReify asmOwnDecodeReadValue
   asmSymWithin asmRunBounded asmSymSemWithin asmSpliceOwn
   asmSymForwardOwn asmSymBridge asmSymOwnCode asmSymSem asmWf asmSem
   asmIR stackOpSim list words pred_set arithmetic
@@ -86,14 +86,14 @@ Proof
   simp[asm_own_protected_trace_def] >> rpt gen_tac >> strip_tac
   >- metis_tac[asm_own_protected_exit_replay_within] >>
   rename1 `sym_steps_own q env own j ss = SymOK a` >>
-  rename1 `a.sym_stack = Val read_off :: _` >>
+  rename1 `a.sym_stack = MAP Val (own_decode_read_args read_off read_size) ++ _` >>
   `?bound. !w. ?m. m <= bound /\ !b.
     asm_sym_rel_own (SND (compute_label_offsets q)) q env own b
-      (own_decode_read_value read_off w a) ==>
+      (own_decode_read_result read_off read_size w a) ==>
     ?n out. n <= m /\ asm_protected_replay_at q b rq n out` by
     (irule (BETA_RULE (Q.INST [`R` |-> `\w m. !b.
        asm_sym_rel_own (SND (compute_label_offsets q)) q env own b
-         (own_decode_read_value read_off w a) ==>
+         (own_decode_read_result read_off read_size w a) ==>
        ?n out. n <= m /\ asm_protected_replay_at q b rq n out`]
        word_branches_have_uniform_bound)) >> metis_tac[]) >>
   qexists_tac `j + 1 + bound` >> rpt strip_tac >>
@@ -103,13 +103,12 @@ Proof
   `a.sym_base.as_pc = fetch.as_pc` by metis_tac[asm_sym_rel_own_pc] >>
   `LIST_REL (\sv w. sval_conc (SND (compute_label_offsets q)) sv = SOME w)
      a.sym_stack fetch.as_stack` by fs[asm_sym_rel_own_def] >>
-  `?rest. fetch.as_stack = read_off :: rest` by gvs[LIST_REL_CONS1, sval_conc_def] >>
+  `?rest. fetch.as_stack = own_decode_read_args read_off read_size ++ rest` by
+    (Cases_on `read_size` >> gvs[own_decode_read_args_def, LIST_REL_CONS1, sval_conc_def]) >>
   pop_assum strip_assume_tac >>
-  `fetch.as_pc < LENGTH q /\ EL fetch.as_pc q = AsmOp "MLOAD"` by fs[] >>
-  drule_all own_decode_read_value_reify >> simp[] >>
-  disch_then (qx_choose_then `loaded` strip_assume_tac) >>
-  qabbrev_tac `loaded_bits = word_of_bytes T (0w:bytes32)
-    (TAKE 32 (DROP (w2n read_off) (asm_expand_memory (w2n read_off + 32) fetch.as_memory)))` >>
+  `fetch.as_pc < LENGTH q /\ EL fetch.as_pc q = own_decode_read_opcode read_size` by fs[] >>
+  drule_all own_decode_read_result_reify >>
+  disch_then (qx_choosel_then [`loaded_bits`, `loaded`] strip_assume_tac) >>
   qpat_x_assum `!w. ?m:num. _` (qspec_then `loaded_bits` strip_assume_tac) >>
   first_x_assum (qspec_then `loaded` mp_tac) >> simp[] >>
   disch_then (qx_choosel_then [`n`, `out`] strip_assume_tac) >>

@@ -25,14 +25,14 @@ Definition asm_own_protected_trace_def:
     (asm_own_protected_exit p env own rq s) /\
   asm_own_protected_trace p env own rq (SUC h) s =
     (asm_own_protected_exit p env own rq s \/
-     (?n a off stk.
+     (?n a off read_size stk.
        sym_steps_own p env own n s = SymOK a /\
        a.sym_base.as_pc < LENGTH p /\
-       EL a.sym_base.as_pc p = AsmOp "MLOAD" /\
-       a.sym_stack = Val off :: stk /\
+       EL a.sym_base.as_pc p = own_decode_read_opcode read_size /\
+       a.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
        a.sym_base.as_requests = rq /\
        (!w. asm_own_protected_trace p env own rq h
-               (own_decode_read_value off w a))))
+               (own_decode_read_result off read_size w a))))
 End
 
 Triviality asm_own_steps_prepend:
@@ -67,6 +67,6 @@ Proof
   simp[asm_own_protected_trace_def] >> strip_tac >>
   Cases_on `asm_own_protected_exit p env own rq s` >> gvs[] >>
   rename1 `sym_steps_own p env own read_steps s = SymOK read_cursor` >>
-  rename1 `read_cursor.sym_stack = Val read_off :: read_tail` >>
-  qexistsl [`read_steps`, `read_cursor`, `read_off`, `read_tail`] >> simp[]
+  rename1 `read_cursor.sym_stack = MAP Val (own_decode_read_args read_off read_size) ++ read_tail` >>
+  qexistsl [`read_steps`, `read_cursor`, `read_off`, `read_size`, `read_tail`] >> simp[]
 QED

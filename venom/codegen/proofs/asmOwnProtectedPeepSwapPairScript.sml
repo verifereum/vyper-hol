@@ -15,17 +15,19 @@ Proof
   irule asm_own_protected_window_from_results >> simp[] >>
   qexistsl_tac [`2`, `0`] >> simp[] >>
   conj_tac
-  >- (`name <> "MLOAD" /\ name <> "MCOPY" /\
+  >- (`name <> "MLOAD" /\ name <> "MCOPY" /\ name <> "SHA3" /\
        name <> "JUMP" /\ name <> "JUMPI"` by
         (rpt conj_tac >> strip_tac >> gvs[] >>
          qpat_x_assum `isPREFIX "SWAP" _` mp_tac >> EVAL_TAC) >>
       rpt gen_tac >> strip_tac >>
       `~(EL a.sym_base.as_pc (pre ++ [AsmOp name; AsmOp name] ++ post) =
-           AsmOp "MLOAD" \/
+         AsmOp "MLOAD" \/
          EL a.sym_base.as_pc (pre ++ [AsmOp name; AsmOp name] ++ post) =
-           AsmOp "MCOPY")` suffices_by simp[] >>
+         AsmOp "MCOPY" \/
+         EL a.sym_base.as_pc (pre ++ [AsmOp name; AsmOp name] ++ post) =
+         AsmOp "SHA3")` suffices_by simp[] >>
       irule (BETA_RULE (Q.INST
-        [`Mark` |-> `\x. x = AsmOp "MLOAD" \/ x = AsmOp "MCOPY"`]
+        [`Mark` |-> `\x. x = AsmOp "MLOAD" \/ x = AsmOp "MCOPY" \/ x = AsmOp "SHA3"`]
         own_straight_prefix_unmarked)) >>
       reverse conj_tac >- (qexistsl_tac [`env`, `i`, `own`, `u`] >> simp[]) >>
       qx_gen_tac `k` >> Cases_on `k` >> simp[] >>

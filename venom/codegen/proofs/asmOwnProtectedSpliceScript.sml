@@ -27,7 +27,8 @@ Theorem asm_own_protected_splice_head:
         sym_steps_own (pre ++ pat ++ post) env own n u = SymOK a /\
         a.sym_base.as_pc < LENGTH (pre ++ pat ++ post) ==>
         EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "MLOAD" /\
-        EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "MCOPY") /\
+        EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "MCOPY" /\
+        EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "SHA3") /\
       (!a. sym_steps_own (pre ++ pat ++ post) env own d u = SymOK a ==>
         ?e b. sym_steps_own (pre ++ repl ++ post) env own e v = SymOK b /\
           asm_own_protected_splice_rel pre pat repl post a b) /\
@@ -90,8 +91,11 @@ Theorem asm_own_protected_splice_chunks:
     ?d. 0 < d /\
       (!n a. n < d /\ sym_steps_own (pre ++ pat ++ post) env own n u = SymOK a /\
         a.sym_base.as_pc < LENGTH (pre ++ pat ++ post) /\
-        (EL a.sym_base.as_pc (pre ++ pat ++ post) = AsmOp "MLOAD" \/
-         EL a.sym_base.as_pc (pre ++ pat ++ post) = AsmOp "MCOPY") ==>
+        (EL a.sym_base.as_pc (pre ++ pat ++ post) =
+         AsmOp "MLOAD" \/
+         EL a.sym_base.as_pc (pre ++ pat ++ post) =
+         AsmOp "MCOPY" \/
+         EL a.sym_base.as_pc (pre ++ pat ++ post) = AsmOp "SHA3") ==>
         ?m b. sym_steps_own (pre ++ repl ++ post) env own m v = SymOK b /\
           b.sym_base.as_pc < LENGTH (pre ++ repl ++ post) /\
           EL b.sym_base.as_pc (pre ++ repl ++ post) = EL a.sym_base.as_pc (pre ++ pat ++ post) /\
@@ -149,9 +153,10 @@ Theorem asm_own_protected_splice_read:
     asm_own_protected_window pre pat repl post /\
     asm_own_protected_splice_rel pre pat repl post u v /\
     u.sym_base.as_pc < LENGTH (pre ++ pat ++ post) /\
-    EL u.sym_base.as_pc (pre ++ pat ++ post) = AsmOp "MLOAD" ==>
-    !off w. asm_own_protected_splice_rel pre pat repl post
-      (own_decode_read_value off w u) (own_decode_read_value off w v)
+    (EL u.sym_base.as_pc (pre ++ pat ++ post) = AsmOp "MLOAD" \/
+     EL u.sym_base.as_pc (pre ++ pat ++ post) = AsmOp "SHA3") ==>
+    !off read_size w. asm_own_protected_splice_rel pre pat repl post
+      (own_decode_read_result off read_size w u) (own_decode_read_result off read_size w v)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `u.sym_base.as_pc <> LENGTH pre` by
@@ -159,20 +164,22 @@ Proof
      disch_then (qspecl_then [`env`, `own`]
        (qx_choose_then `d` (map_every assume_tac o CONJUNCTS))) >>
      qpat_x_assum `!n a. n < d /\ _ ==> _` (qspecl_then [`0`, `u`] mp_tac) >>
-     asm_rewrite_tac[sym_steps_own_def]) >>
+     asm_rewrite_tac[sym_steps_own_def] >> metis_tac[]) >>
   qpat_x_assum `asm_own_protected_splice_rel _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE[asm_own_protected_splice_rel_def]) >>
   qpat_x_assum `u.sym_base.as_pc = LENGTH pre \/ _` mp_tac >>
   asm_rewrite_tac[] >> disch_then assume_tac >>
   `pat <> []` by fs[asm_own_protected_window_def, asm_splice_ok_def] >>
-  drule_all (SIMP_RULE bool_ss [LET_THM] own_decode_read_value_splice) >>
+  drule_all (SIMP_RULE bool_ss [LET_THM] own_decode_read_result_splice) >>
   disch_then (qspec_then `repl` (map_every assume_tac o CONJUNCTS)) >>
   rpt gen_tac >>
-  `(own_decode_read_value off w u).sym_base.as_pc = SUC u.sym_base.as_pc` by
-    simp[own_decode_read_value_def, asm_next_def, ADD1] >>
+  `(own_decode_read_result off read_size w u).sym_base.as_pc = SUC u.sym_base.as_pc` by
+    (Cases_on `read_size` >> simp[own_decode_read_result_def, own_decode_read_value_def,
+                            asm_next_def, ADD1]) >>
   asm_rewrite_tac[asm_own_protected_splice_rel_def] >>
-  simp[own_decode_read_value_def, asm_next_def, sym_state_labels_in_def] >>
-  conj_tac
-  >- (rpt strip_tac >> fs[sym_state_labels_in_def] >> metis_tac[MEM_TL]) >>
-  fs[sym_state_labels_in_def]
+  Cases_on `read_size` >>
+  simp[own_decode_read_result_def, own_decode_read_value_def, asm_next_def,
+       sym_state_labels_in_def] >>
+  rpt strip_tac >> fs[sym_state_labels_in_def] >>
+  metis_tac[MEM_TL, rich_listTheory.MEM_DROP_IMP]
 QED

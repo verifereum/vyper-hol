@@ -20,7 +20,8 @@ Definition asm_own_protected_window_def:
             (!i a. i < d /\ sym_steps_own p env own i u = SymOK a /\
                    a.sym_base.as_pc < LENGTH p ==>
                    EL a.sym_base.as_pc p <> AsmOp "MLOAD" /\
-                   EL a.sym_base.as_pc p <> AsmOp "MCOPY") /\
+                   EL a.sym_base.as_pc p <> AsmOp "MCOPY" /\
+                   EL a.sym_base.as_pc p <> AsmOp "SHA3") /\
             (!a. sym_steps_own p env own d u = SymOK a ==>
                  (a.sym_base.as_pc <= L \/ L + LENGTH pat <= a.sym_base.as_pc) /\
                  ?e. sym_steps_own q env own e (shift u) = SymOK (shift a)) /\
@@ -40,7 +41,8 @@ Theorem asm_own_protected_window_from_results:
      sym_steps_own (pre ++ pat ++ post) env own i u = SymOK a /\
      a.sym_base.as_pc < LENGTH (pre ++ pat ++ post) ==>
      EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "MLOAD" /\
-     EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "MCOPY") /\
+     EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "MCOPY" /\
+     EL a.sym_base.as_pc (pre ++ pat ++ post) <> AsmOp "SHA3") /\
   (!env own u. u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] /\
      sym_state_labels_in (asm_label_refs (pre ++ pat ++ post)) u ==>
      own_window_results pre pat repl post env own u d e) ==>
