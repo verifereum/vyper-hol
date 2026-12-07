@@ -6,9 +6,9 @@ Ancestors
 
 Definition clamp_suffix_def:
   clamp_suffix ptr hi len lim esz code <=>
-    ?over fits count data finish late ok i0 i1 i2 i3 i4 i5 i6 i7 i8 rest.
-      ALL_DISTINCT [over; fits; count; data; finish; late; ok] /\
-      DISJOINT (set [over; fits; count; data; finish; late; ok])
+    ?over fits count data end_var late ok i0 i1 i2 i3 i4 i5 i6 i7 i8 rest.
+      ALL_DISTINCT [over; fits; count; data; end_var; late; ok] /\
+      DISJOINT (set [over; fits; count; data; end_var; late; ok])
                (set [ptr; hi; len]) /\
       code =
         mk_inst i0 GT [Var len; Lit (n2w lim)] [over] ::
@@ -16,8 +16,8 @@ Definition clamp_suffix_def:
         mk_inst i2 ASSERT [Var fits] [] ::
         mk_inst i3 MUL [Var len; Lit (n2w esz)] [count] ::
         mk_inst i4 ADD [Var ptr; Lit 32w] [data] ::
-        mk_inst i5 ADD [Var data; Var count] [finish] ::
-        mk_inst i6 GT [Var finish; Var hi] [late] ::
+        mk_inst i5 ADD [Var data; Var count] [end_var] ::
+        mk_inst i6 GT [Var end_var; Var hi] [late] ::
         mk_inst i7 ISZERO [Var late] [ok] ::
         mk_inst i8 ASSERT [Var ok] [] :: rest
 End
@@ -309,4 +309,198 @@ Proof
   simp[load_start_def, length_site_def, site_var_def, op_taint_def, lookup_var_def,
        FLOOKUP_UPDATE, entry_taint_def, w2n_n2w, LESS_MOD, mk_inst_def] >>
   trial_clamp_shape
+QED
+
+Theorem comparison_breaks_ptr_state[local]:
+  (inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
+  inst.inst_operands = [Var ptr; Var bound] /\
+  FLOOKUP G ptr = SOME (b,sz) /\ lookup_var ptr st = SOME p /\
+  ~(b <= w2n p /\ w2n p <= b + sz) ==>
+  ~ptr_state_ok lo G tn func inst st
+Proof
+  strip_tac >>
+  `ptr IN FDOM G` by gvs[FLOOKUP_DEF] >>
+  simp[ptr_state_ok_def] >>
+  disj1_tac >>
+  strip_tac >>
+  fs[access_ok_def] >>
+  qpat_x_assum `!u w. _ ==> _` (qspecl_then [`ptr`,`bound`] mp_tac) >>
+  simp[eval_operand_def] >> metis_tac[]
+QED
+
+Theorem shifted_stays_outside[local]:
+  b + sz < dimword (:256) /\ ~(b <= w2n (p:bytes32) /\ w2n p <= b + sz) ==>
+  ~(r <= w2n (p + n2w r - n2w b) /\ w2n (p + n2w r - n2w b) <= r + sz)
+Proof
+  strip_tac >>
+  qabbrev_tac `moved = p + n2w r - n2w b` >>
+  strip_tac >>
+  `moved + n2w b - n2w r = p` by simp[Abbr`moved`, WORD_SUB_ADD, WORD_ADD_SUB] >>
+  `p = n2w (b + (w2n moved - r))` by metis_tac[shifted_word] >>
+  `b + (w2n moved - r) < dimword (:256)` by DECIDE_TAC >>
+  `w2n p = b + (w2n moved - r)` by simp[w2n_n2w, LESS_MOD] >>
+  DECIDE_TAC
+QED
+
+val replay_shape =
+  simp[decode_fault_at_def, decode_prefix_opcode_def, operand_only_opcode_def,
+       is_terminator_def, write_effects_def, empty_effects_def,
+       is_alloca_op_def, is_raw_fmp_opcode_def, is_pseudo_def, mk_inst_def];
+val comparison_steps =
+  map (fn opc =>
+    SIMP_CONV (srw_ss()) [Once step_inst_base_def]
+      ``step_inst_base
+          <|inst_id := iid; inst_opcode := ^opc;
+            inst_operands := operands; inst_outputs := outputs|> st``)
+    [``LT:opcode``, ``GT:opcode``, ``OR:opcode``, ``ISZERO:opcode``];
+val replay_eval =
+  simp(comparison_steps @ [exec_pure1_def, exec_pure2_def,
+       bool_to_word_def, eval_operand_def, lookup_var_def, update_var_def,
+       FLOOKUP_UPDATE, WORD_OR_CLAUSES, WORD_OR_IDEM]);
+
+Definition pointer_suffix_def:
+  pointer_suffix ptr parent hi code <=>
+    ?below above either ok i0 i1 i2 i3 i4 rest.
+      below <> ptr /\ below <> hi /\ above <> below /\
+      code =
+        mk_inst i0 LT [Var ptr; Var parent] [below] ::
+        mk_inst i1 GT [Var ptr; Var hi] [above] ::
+        mk_inst i2 OR [Var below; Var above] [either] ::
+        mk_inst i3 ISZERO [Var either] [ok] ::
+        mk_inst i4 ASSERT [Var ok] [] :: rest
+End
+
+Definition pointer_start_def:
+  pointer_start G tn func st bb inst rest b sz ptr parent hi p a h <=>
+    lookup_block st.vs_current_bb func.fn_blocks = SOME bb /\
+    DROP st.vs_inst_idx bb.bb_instructions = inst::rest /\
+    pointer_suffix ptr parent hi (inst::rest) /\
+    site_var G tn func st b sz ptr p /\
+    site_var G tn func st b sz parent a /\
+    site_var G tn func st b sz hi h /\
+    0 < sz /\ b + sz < 2 ** 254 /\
+    b <= w2n a /\ w2n a <= w2n h /\ w2n h <= b + sz /\
+    ~(b <= w2n p /\ w2n p <= b + sz)
+End
+
+Theorem pointer_suffix_aborts[local]:
+  pointer_suffix ptr parent hi code /\
+  lookup_var ptr st = SOME p /\ lookup_var parent st = SOME a /\
+  lookup_var hi st = SOME h /\
+  (w2n p < w2n a \/ w2n h < w2n p) ==>
+  decode_abort_run code st
+Proof
+  strip_tac >> gvs[pointer_suffix_def, lookup_var_def] >>
+  Cases_on `w2n p < w2n a` >> Cases_on `w2n h < w2n p` >> fs[] >>
+  ONCE_REWRITE_TAC [decode_abort_run_def] >>
+  replay_shape >> replay_eval >>
+  ONCE_REWRITE_TAC [decode_abort_run_def] >> replay_shape >> replay_eval >>
+  ONCE_REWRITE_TAC [decode_abort_run_def] >> replay_shape >> replay_eval >>
+  ONCE_REWRITE_TAC [decode_abort_run_def] >> replay_shape >> replay_eval >>
+  ONCE_REWRITE_TAC [decode_abort_run_def] >> replay_shape >> replay_eval
+QED
+
+Theorem pointer_start_breaks_ptr_state[local]:
+  pointer_start G tn func st bb inst rest b sz ptr parent hi p a h ==>
+  ~ptr_state_ok lo G tn func inst st
+Proof
+  rw[pointer_start_def, pointer_suffix_def, site_var_def] >>
+  irule comparison_breaks_ptr_state >>
+  simp[mk_inst_def] >> metis_tac[]
+QED
+
+Theorem offset_out_of_site_stop:
+  pointer_start G tn func st bb inst rest b sz ptr parent hi p a h ==>
+  ~ptr_state_ok lo G tn func inst st /\
+  in_decode_abort_prefix func st /\ decode_prefix_reloc_ok G tn func st
+Proof
+  strip_tac >>
+  conj_tac >- (drule pointer_start_breaks_ptr_state >> simp[]) >>
+  conj_tac >-
+    (fs[pointer_start_def, site_var_def] >> simp[in_decode_abort_prefix_def] >>
+     `w2n p < w2n a \/ w2n h < w2n p` by DECIDE_TAC >>
+     irule pointer_suffix_aborts >> metis_tac[]) >>
+  fs[pointer_start_def] >> simp[decode_prefix_reloc_ok_def] >> rpt strip_tac >>
+  `b <= w2n h` by DECIDE_TAC >>
+  `lookup_var parent t = SOME (n2w (reloc parent + (w2n a - b)))` by
+    (mp_tac (Q.INST [`v` |-> `parent`, `w` |-> `a`] shifted_site_lookup) >> simp[]) >>
+  `lookup_var hi t = SOME (n2w (reloc hi + (w2n h - b)))` by
+    (mp_tac (Q.INST [`v` |-> `hi`, `w` |-> `h`] shifted_site_lookup) >> simp[]) >>
+  `lookup_var ptr t = SOME (p + n2w (reloc ptr) - n2w b)` by
+    (fs[site_var_def] >>
+     qpat_x_assum `!v. _ ==> lookup_var v t = _` (qspec_then `ptr` mp_tac) >>
+     simp[reloc_var_val_def]) >>
+  `reloc hi = reloc ptr /\ reloc parent = reloc ptr /\
+   reloc ptr + sz < dimword (:256)` by (fs[site_var_def] >> metis_tac[]) >>
+  `b + sz < dimword (:256)` by (mp_tac word_headroom >> fs[] >> DECIDE_TAC) >>
+  qabbrev_tac `moved = p + n2w (reloc ptr) - n2w b` >>
+  `~(reloc ptr <= w2n moved /\ w2n moved <= reloc ptr + sz)` by
+    (qunabbrev_tac `moved` >> irule shifted_stays_outside >> simp[]) >>
+  `reloc ptr + (w2n a - b) < dimword (:256) /\
+   reloc ptr + (w2n h - b) < dimword (:256)` by DECIDE_TAC >>
+  irule pointer_suffix_aborts >>
+  qexistsl_tac [`(n2w (reloc ptr + (w2n a - b))):bytes32`,
+                `(n2w (reloc ptr + (w2n h - b))):bytes32`,
+                `hi`,`moved`,`parent`,`ptr`] >>
+  simp[w2n_n2w, LESS_MOD] >> DECIDE_TAC
+QED
+
+Definition end_suffix_def:
+  end_suffix end_var hi code <=>
+    ?late ok i0 i1 i2 rest.
+      code =
+        mk_inst i0 GT [Var end_var; Var hi] [late] ::
+        mk_inst i1 ISZERO [Var late] [ok] ::
+        mk_inst i2 ASSERT [Var ok] [] :: rest
+End
+
+Definition end_start_def:
+  end_start G tn func st bb inst rest b sz end_var hi e h <=>
+    lookup_block st.vs_current_bb func.fn_blocks = SOME bb /\
+    DROP st.vs_inst_idx bb.bb_instructions = inst::rest /\
+    end_suffix end_var hi (inst::rest) /\
+    site_var G tn func st b sz end_var e /\ site_var G tn func st b sz hi h /\
+    0 < sz /\ b + sz < 2 ** 254 /\
+    b <= w2n h /\ w2n h <= b + sz /\
+    b + sz < w2n e /\ w2n e < b + 2 ** 255
+End
+
+Theorem end_suffix_aborts[local]:
+  end_suffix end_var hi code /\
+  lookup_var end_var st = SOME e /\ lookup_var hi st = SOME h /\
+  w2n h < w2n e ==>
+  decode_abort_run code st
+Proof
+  rw[end_suffix_def, lookup_var_def] >> replay_one >> replay_one >> replay_one
+QED
+
+Theorem end_past_site_stop:
+  end_start G tn func st bb inst rest b sz end_var hi e h ==>
+  ~ptr_state_ok lo G tn func inst st /\
+  in_decode_abort_prefix func st /\ decode_prefix_reloc_ok G tn func st
+Proof
+  strip_tac >>
+  conj_tac >-
+    (gvs[end_start_def, end_suffix_def, site_var_def] >>
+     irule comparison_breaks_ptr_state >>
+     simp[mk_inst_def] >> metis_tac[NOT_LESS_EQUAL]) >>
+  gvs[end_start_def] >>
+  conj_tac >-
+    (simp[in_decode_abort_prefix_def] >> fs[site_var_def] >>
+     `w2n h < w2n e` by DECIDE_TAC >>
+     irule end_suffix_aborts >> metis_tac[]) >>
+  simp[decode_prefix_reloc_ok_def] >> rpt strip_tac >>
+  `b <= w2n e` by DECIDE_TAC >>
+  `lookup_var end_var t = SOME (n2w (reloc end_var + (w2n e - b)))` by
+    (mp_tac (Q.INST [`v` |-> `end_var`, `w` |-> `e`] shifted_site_lookup) >> simp[]) >>
+  `lookup_var hi t = SOME (n2w (reloc hi + (w2n h - b)))` by
+    (mp_tac (Q.INST [`v` |-> `hi`, `w` |-> `h`] shifted_site_lookup) >> simp[]) >>
+  `reloc hi = reloc end_var /\ reloc end_var + sz < 2 ** 254` by fs[site_var_def] >>
+  `reloc end_var + (w2n e - b) < dimword (:256) /\
+   reloc end_var + (w2n h - b) < dimword (:256)` by
+    (mp_tac word_headroom >> fs[] >> DECIDE_TAC) >>
+  irule end_suffix_aborts >>
+  qexistsl_tac [`(n2w (reloc end_var + (w2n e - b))):bytes32`,`end_var`,
+                `(n2w (reloc end_var + (w2n h - b))):bytes32`,`hi`] >>
+  simp[w2n_n2w, LESS_MOD] >> DECIDE_TAC
 QED
