@@ -214,10 +214,10 @@ fun abstract_link_ast main_body imported_body =
 fun assert_translation label expect_some ast = let
   val th = bossLib.EVAL ``translate_annotated_ast ^ast``
   val translated = rhs (concl th)
-  val actual_some = optionSyntax.is_some translated
 in
-  if actual_some = expect_some then ()
-  else raise Fail ("abstract frontend disposition: " ^ label)
+  if (if expect_some then optionSyntax.is_some translated
+      else optionSyntax.is_none translated) then ()
+  else raise Fail ("frontend translation: " ^ label)
 end;
 val valid_abstract_ast =
   abstract_link_ast
@@ -317,6 +317,121 @@ val _ = assert_translation "equal default values with different syntax"
     ``[^import_base; ^initialize_base; ^literal_default_override]``
     ``[^expression_default_abstract]``);
 
+fun default_fn decs aliases (ty, ann, default) =
+  ``JTL_FunctionDef "compute" ^decs ^aliases
+      [JArg "x" ^ty ^ann] [^default]
+      (JFuncType [^ty] (JT_Integer 256 F)) (JTA_Integer 256 F)
+      [JS_Return (SOME (JE_Int 1 (JT_Integer 256 F)))]``;
+fun assert_override_default label expected abstract_default override_default =
+  assert_translation label expected (abstract_link_ast
+    ``[^import_base; ^initialize_base;
+       ^(default_fn ``["override"]`` ``["base"]`` override_default)]``
+    ``[^(default_fn ``["abstract"]`` ``[] : string list`` abstract_default)]``);
+
+val _ = List.app (fn (label, ty, ann, literal, payload, different_payload) =>
+  let fun param bound value =
+    (``^ty ^bound``, ``^ann (JE_Int (&^bound) (JT_Integer 256 F))``,
+     ``^literal ^bound ^value``)
+  in
+    assert_override_default ("widened " ^ label ^ " default") true
+      (param ``10`` payload) (param ``20`` payload);
+    assert_override_default ("unequal " ^ label ^ " defaults") false
+      (param ``10`` payload) (param ``10`` different_payload)
+  end)
+  [("string", ``JT_String``, ``JTA_String``, ``JE_Str``, ``"hi"``, ``"ho"``),
+   ("bytes", ``JT_Bytes``, ``JTA_Bytes``, ``JE_Bytes``, ``"0x6869"``, ``"0x686f"``),
+   ("hex-bytes", ``JT_Bytes``, ``JTA_Bytes``, ``JE_HexBytes``, ``"0xabcd"``, ``"0xabce"``)];
+
+fun decimal_param literal =
+  (``JT_Named NONE "decimal"``, ``JTA_Named "decimal"``, literal);
+val one_decimal = decimal_param ``JE_Decimal "1.0"``;
+val _ = assert_override_default "equal decimal values" true one_decimal
+  (decimal_param ``JE_Decimal "1.00"``);
+val _ = assert_override_default "unequal decimal values" false one_decimal
+  (decimal_param ``JE_Decimal "1.01"``);
+val _ = assert_override_default "decimal and integer defaults differ" false
+  one_decimal (decimal_param ``JE_Int 1 (JT_Integer 256 F)``);
+
+fun flag_default sid =
+  let val empty_flag =
+    ``JE_Call (JE_Name "empty" NONE JMissingSource JT_None)
+        [JE_Name "F" NONE (JExplicitSource ^sid) (JT_Flag (SOME ^sid) "F")] []
+        (JT_Flag (SOME ^sid) "F") JMissingSource``
+  in (``JT_Named NONE "bool"``, ``JTA_Named "bool"``,
+      ``JE_Compare ^empty_flag JBop_Eq ^empty_flag``) end;
+val flag_decl = ``JTL_FlagDef "F" ["A"]``;
+val _ = assert_translation "same-named flags from different modules" false
+  (abstract_link_ast
+    ``[^import_base; ^initialize_base; ^flag_decl;
+       ^(default_fn ``["override"]`` ``["base"]`` (flag_default ``-1 : int``))]``
+    ``[^flag_decl;
+       ^(default_fn ``["abstract"]`` ``[] : string list`` (flag_default ``0 : int``))]``);
+
+val default_immutable =
+  ``JTL_VariableDecl "VALUE" (JT_Integer 256 F) (JTA_Integer 256 F)
+      F T F F NONE``;
+val _ = List.app (fn (label, alias, expected) =>
+  assert_translation label expected (abstract_link_ast
+    ``[^import_base; ^initialize_base; ^default_immutable;
+       ^(default_u256_fn ``["override"]`` ``["base"]``
+           (constant_default (stringSyntax.fromMLstring alias)))]``
+    ``[^default_immutable;
+       ^(default_u256_fn ``["abstract"]`` ``[] : string list`` (constant_default ``"self"``))]``))
+  [("self names different modules", "self", false),
+   ("self and alias name the same module", "base", true)];
+
+val malformed_export = ``JE_Name "Foo" NONE JMissingSource JT_None``;
+fun export_member alias name =
+  ``JE_Attribute (JE_Name ^alias NONE JMissingSource JT_None)
+      ^name NONE NONE NONE JMissingSource JT_None``;
+val _ = List.app (fn (label, annotation) => assert_translation label false
+  (abstract_link_ast ``[^import_base; JTL_ExportsDecl ^annotation]`` ``[] : json_toplevel list``))
+  [("malformed export", malformed_export),
+   ("empty export tuple", ``JE_Tuple [] JT_None``),
+   ("malformed tuple export member", ``JE_Tuple [^malformed_export] JT_None``),
+   ("unresolved export module", export_member ``"missing"`` ``"foo"``),
+   ("unresolved export member", export_member ``"base"`` ``"foo"``),
+   ("empty exported interface", export_member ``"base"`` ``"__interface__"``)];
+val _ = assert_translation "unresolved interface export member" false
+  (abstract_link_ast
+    ``[^import_base; JTL_ExportsDecl ^(export_member ``"base"`` ``"IFoo"``)]``
+    ``[JTL_InterfaceDef "IFoo" [JInterfaceFunc "foo" [] JTA_None ["nonpayable"]]]``);
+
+fun external_fn name =
+  ``JTL_FunctionDef ^name ["external"] [] [] [] (JFuncType [] JT_None)
+      JTA_None [JS_Pass]``;
+val named_interface_exports_ast =
+  ``JAnnotatedAST
+      (JModule (-1) F
+        [JTL_Import [JImportInfo "lib" 2 "lib" "lib.vy"];
+         JTL_ExportsDecl ^(export_member ``"lib"`` ``"IFace"``)])
+      [JImportedModule 0 "first.vy" "first.vy" F [^(external_fn ``"f1"``)];
+       JImportedModule 1 "second.vy" "second.vy" F [^(external_fn ``"f2"``)];
+       JImportedModule 2 "lib.vy" "lib.vy" F
+        [JTL_Import [JImportInfo "first" 0 "first" "first.vy";
+                     JImportInfo "second" 1 "second" "second.vy"];
+         JTL_InterfaceDef "IFace"
+           [JInterfaceFunc "f2" [] JTA_None ["nonpayable"];
+            JInterfaceFunc "f1" [] JTA_None ["nonpayable"]];
+         JTL_ImplementsDecl (JE_Name "IFace" NONE JMissingSource JT_None);
+         JTL_ExportsDecl (JE_Tuple
+           [^(export_member ``"first"`` ``"f1"``);
+            ^(export_member ``"second"`` ``"f2"``)] JT_None)]]``;
+fun translated_exports ast =
+  rhs (concl (bossLib.EVAL
+    ``OPTION_MAP (\(_, exports, _). exports) (translate_annotated_ast ^ast)``));
+fun assert_exports label ast expected = let
+  val actual = translated_exports ast
+in
+  if aconv actual expected then ()
+  else raise Fail ("frontend exports: " ^ label ^ " returned " ^ term_to_string actual)
+end;
+val _ = assert_exports "named interface re-exports" named_interface_exports_ast
+  ``SOME [("f2", 3n); ("f1", 2n)]``;
+
+val _ = assert_translation "malformed export in an imported module" false
+  (abstract_link_ast ``[^import_base]`` ``[JTL_ExportsDecl ^malformed_export]``);
+
 Theorem abstract_override_resolution_is_transitive:
   resolve_override_aux 3
     [((SOME 2,"compute"),(SOME 1,"compute"));
@@ -328,6 +443,22 @@ QED
 
 val address = ``0w : address``;
 val fixture_dir = "../tests/fixtures/check_contract/";
+
+(* Generated at VYPER_PIN with vyper -f annotated_ast,layout from the fixture
+   root, keeping the builtin IERC20 path relative to ethereum/ercs/. *)
+val interface_export_fixtures =
+  [("export_vyi_interface/builtin/main.json",
+    ``SOME [("totalSupply", 3n); ("balanceOf", 3n); ("allowance", 3n);
+            ("transfer", 3n); ("transferFrom", 3n); ("approve", 3n)]``),
+   ("export_vyi_interface/mixed/main.json", ``SOME [("a", 3n); ("b", 3n)]``),
+   (* The JSON ABI body is absent. Its raw ID is 3 in the collision case
+      and 5 in the control, above the old builtin allocations 3 and 4. *)
+   ("export_json_interface/collision/main.json", ``NONE : (string # num) list option``),
+   ("export_json_interface/above/main.json", ``NONE : (string # num) list option``)];
+val _ = List.app (fn (path, expected) =>
+  assert_exports path
+    (JSONDecode.decodeFile jsonASTLib.annotated_ast (fixture_dir ^ path)) expected)
+  interface_export_fixtures;
 
 val empty_layout = ``<| storage := []; transient := []; code := [] |> :
   json_storage_layout``;
