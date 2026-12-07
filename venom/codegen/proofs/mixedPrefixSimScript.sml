@@ -41,7 +41,7 @@ Definition apply_prefix_op_def:
      ps with <| ps_stack := stack_push op ps.ps_stack;
                 ps_spilled := ps.ps_spilled \\ op |>) /\
   apply_prefix_op initial_fmp lo (SOInitialFmp fmp_bound) ps =
-    ps with ps_stack := stack_push (Lit (n2w initial_fmp)) ps.ps_stack /\
+    ps with ps_stack := stack_push (Lit (n2w (initial_fmp_value initial_fmp fmp_bound))) ps.ps_stack /\
   apply_prefix_op initial_fmp lo (SOPush op) ps = apply_simple_op lo (SOPush op) ps /\
   apply_prefix_op initial_fmp lo (SOPop n) ps = apply_simple_op lo (SOPop n) ps /\
   apply_prefix_op initial_fmp lo (SOSwap n) ps = apply_simple_op lo (SOSwap n) ps /\

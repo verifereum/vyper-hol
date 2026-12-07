@@ -1,7 +1,7 @@
 (* Cumulative dynamic allocation over the raw recorder path. *)
 Theory runtimeDynamicPeakMemory
 Ancestors
-  runtimePeakMemoryCode
+  runtimePeakMemoryCode loweringPosts fragExec
   loweringCallBudgetBounds loweringCallBudgetHistory loweringBudgetDallocaWindows
   loweringBudgetRecorderOutcomes loweringRuntimeBudgetShape
   fmpLowerSequenceExec contextCodegenRel venomInst venomLayout venomState
@@ -410,6 +410,48 @@ Theorem inf_return_tail_peak_memory:
   w2n q2.bp_state.vs_initial_fmp <= w2n q2.bp_state.vs_fmp /\
   fmp_frontier_rel cp_fmp (w2n fmp)
     (cp_fmp + (w2n q2.bp_state.vs_fmp - w2n fmp)) q2.bp_state.vs_fmp
+Proof
+  cheat
+QED
+
+Theorem inf_return_reservation_size:
+  root = <| bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+            bp_taint := entry_taint; bp_fn := entry; bp_state := entered |> /\
+  lower_budget_path F (D,lo,explicit,ctx) root h0 marks0 q0 /\
+  is_inf_bytestring_type ret /\
+  ((ret = BaseT BytesInfT /\
+    lowered_value_type ce e = BaseT (BytesT (Dynamic bound))) \/
+   (ret = BaseT StringInfT /\
+    lowered_value_type ce e = BaseT (StringT bound))) /\
+  32 + venomLayout$ceil32 bound < 2 ** 64 /\
+  evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\
+  value_has_type tv v /\
+  expr_val_rel cx (lowered_value_type ce e) v val_op q0.bp_state /\
+  compile_external_inf_return val_op
+    (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [lowered_value_type ce e]))
+    sa = (result,sb) /\
+  fn_has_code sa sb q0.bp_fn /\
+  sa.cs_current_bb = sb.cs_current_bb /\
+  q0.bp_state.vs_current_bb = sa.cs_current_bb /\
+  q0.bp_state.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  chunk = DROP (LENGTH sa.cs_current_insts) sb.cs_current_insts /\
+  inf_return_dalloca_chunk chunk (LENGTH h1) /\
+  lower_budget_path F (D,lo,explicit,ctx) root (h0 ++ h1) marks q /\
+  q.bp_fn = q0.bp_fn /\ q.bp_state.vs_current_bb = q0.bp_state.vs_current_bb /\
+  q.bp_state.vs_inst_idx = q0.bp_state.vs_inst_idx + LENGTH h1 /\
+  active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
+  ?w len n sz_op.
+    eval_operand val_op q0.bp_state = SOME w /\
+    mload (w2n w) q0.bp_state = n2w len /\
+    (lowered_value_type ce e = BaseT (BytesT (Dynamic n)) \/
+     lowered_value_type ce e = BaseT (StringT n)) /\
+    len <= n /\ 32 + venomLayout$ceil32 n < 2 ** 64 /\
+    i.inst_operands = [sz_op] /\
+    eval_operand sz_op q.bp_state = SOME (n2w (64 + venomLayout$ceil32 len)) /\
+    64 + venomLayout$ceil32 len <= 2 ** 64 /\
+    q.bp_state.vs_fmp = q0.bp_state.vs_fmp /\
+    q.bp_state.vs_memory = q0.bp_state.vs_memory /\
+    EVERY (\ev. ~lower_event_allocates ev /\ ~lower_event_consumes ev) h1
 Proof
   cheat
 QED

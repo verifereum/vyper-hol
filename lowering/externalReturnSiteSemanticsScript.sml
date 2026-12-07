@@ -1,6 +1,7 @@
 (* Actual semantic value facts at a successful typed Return read. *)
 Theory externalReturnSiteSemantics
-Ancestors externalReturnSiteProbe valueTypingMemoryProps exprSimHypsDefs
+Ancestors abiEncoderProps allocLimits venomLayout
+  externalReturnSiteProbe valueTypingMemoryProps exprSimHypsDefs
   vyperTypeEvalSoundness vyperTypeArgFits vyperTyping vyperTypeExprSoundness
   vyperTypeSystem vyperTypeInvariants vyperInterpreter vyperState
 
@@ -162,4 +163,34 @@ Proof
   qpat_assum `expr_sim_inv ce cx env es`
     (strip_assume_tac o PURE_REWRITE_RULE [expr_sim_inv_split_def]) >>
   drule_all_then ACCEPT_TAC return_intcall_lowered_widens_mods
+QED
+
+Theorem inf_return_site_source:
+  expr_sim_inv_mods mods ce cx env es ∧
+  IS_SOME (type_stmt env ret (Return (SOME e))) ∧
+  is_inf_bytestring_type ret ∧ alloc_limits_expr ce e ∧
+  call_evaluation_safe cx (int_calls_expr e) ∧
+  (do r <- eval_expr cx e; read_result cx r od) es = (INL v,ee) ⇒
+  ∃n stv.
+    ((ret = BaseT BytesInfT ∧
+      lowered_value_type ce e = BaseT (BytesT (Dynamic n))) ∨
+     (ret = BaseT StringInfT ∧ lowered_value_type ce e = BaseT (StringT n))) ∧
+    32 + venomLayout$ceil32 n < 2 ** 64 ∧
+    evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv ∧
+    value_has_type stv v ∧ val_wf stv v ∧
+    abi_enc_plan (get_tenv cx) (TupleT [lowered_value_type ce e])
+      (type_to_abi_enc_info ce.ce_struct_fields ce
+         (TupleT [lowered_value_type ce e]))
+Proof
+  cheat
+QED
+
+Theorem inf_return_buffer_size:
+  (value_has_type (BaseTV (BytesT (Dynamic n))) v ∨
+   value_has_type (BaseTV (StringT n)) v) ∧
+  32 + venomLayout$ceil32 n < 2 ** 64 ⇒
+  ∃bs. raw_return_bytes v = SOME bs ∧ LENGTH bs ≤ n ∧
+       64 + venomLayout$ceil32 (LENGTH bs) ≤ 2 ** 64
+Proof
+  cheat
 QED

@@ -1480,3 +1480,10 @@ Theorem function_header_nonreentrant_view:
 Proof
   Cases_on `mut` >> simp[function_header_ok_def]
 QED
+
+Theorem type_stmt_inf_return_bounded:
+  type_stmt env ret (Return (SOME e)) = SOME env' ∧ is_inf_bytestring_type ret ⇒
+  ∃n. expr_type e = BaseT (BytesT (Dynamic n)) ∨ expr_type e = BaseT (StringT n)
+Proof
+  cheat
+QED
