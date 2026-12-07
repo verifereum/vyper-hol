@@ -30,10 +30,10 @@ Ancestors
 
 (* ===== Compile State Initialization ===== *)
 
-(* The first variable is %1, as in Vyper's Venom builder. *)
+(* Initial compile state: all counters at 0, no blocks, entry block label. *)
 Definition initial_compile_state_def:
   initial_compile_state (entry_label : string) : compile_state =
-    <| cs_next_var := 1;
+    <| cs_next_var := 0;
        cs_next_label := 0;
        cs_next_id := 0;
        cs_current_bb := entry_label;
