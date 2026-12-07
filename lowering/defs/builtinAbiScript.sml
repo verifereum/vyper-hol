@@ -81,8 +81,6 @@ Definition lower_abi_decode_def:
        data_len <- emit_op MLOAD [data_op];
        (* Data starts after length word *)
        data_ptr <- emit_op ADD [data_op; Lit 32w];
-       (* The decode reads up to the end of the data. *)
-       hi <- emit_op ADD [data_ptr; data_len];
        (* Python specializes an exact-size interval to one equality. *)
        (if abi_min_size = abi_max_size then
           do valid <- emit_op EQ [data_len; Lit (n2w abi_min_size)];
@@ -100,8 +98,10 @@ Definition lower_abi_decode_def:
        (* Allocate output buffer *)
        out_buf_alloc <- compile_alloc_buffer output_size;
        out_buf <- return out_buf_alloc.buf_operand;
-       (* Decode ABI data into output buffer, from data_ptr up to hi. *)
-       compile_abi_decode_to_buf out_buf data_ptr MLOAD (Lit 0w) hi dec_info;
+       (* Decode ABI data into output buffer.  The source is memory, read
+          at positions from data_ptr and bounded by data_len. *)
+       compile_abi_decode_to_buf out_buf (Lit 0w) MLOAD data_ptr data_len
+         dec_info;
        return out_buf
     od
 End

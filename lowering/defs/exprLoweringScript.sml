@@ -1004,10 +1004,9 @@ Definition compile_default_return_path_def:
        (* Decode block: full ABI decode from buf to result.
           Mirrors Python: abi_decode_to_buf(ctx, result_val.operand, src, hi=hi) *)
        new_block decode_lbl;
-       payload_bound <- compile_return_value_decode min_return_size
-                                                 max_return_size;
-       hi_op <- emit_op ADD [buf_op; payload_bound];
-       compile_abi_decode_to_buf result_op buf_op MLOAD (Lit 0w)
+       hi_op <- compile_return_value_decode min_return_size
+                                         max_return_size;
+       compile_abi_decode_to_buf result_op (Lit 0w) MLOAD buf_op
          hi_op ret_dec_info;
        emit_inst JMP [Label exit_lbl] [];
        (* Exit block *)
@@ -1313,10 +1312,9 @@ Definition compile_external_call_kwargs_def:
             do (* Simple decode path *)
                result_op_alloc <- compile_alloc_buffer ret_mem_bytes;
                let result_op = result_op_alloc.buf_operand in
-               do payload_bound <- compile_return_value_decode
-                                     min_return_size return_abi_size;
-                  hi_op <- emit_op ADD [buf_op; payload_bound];
-                  compile_abi_decode_to_buf result_op buf_op MLOAD (Lit 0w)
+               do hi_op <- compile_return_value_decode min_return_size
+                                                    return_abi_size;
+                  compile_abi_decode_to_buf result_op (Lit 0w) MLOAD buf_op
                     hi_op ret_dec_info;
                   return result_op
                od
