@@ -386,12 +386,12 @@ End
 (* public_getter for a variable of module src. *)
 Definition public_getter_src_def:
   public_getter_src src (VariableDecl (Public nr) mut id typ slot) =
-    (let ne = TopLevelName typ (src, id) in
+    (let ne = public_getter_base (src, id) typ mut in
      if ~is_ArrayT typ then
        SOME (View, nr, F, id, [], [], typ, [Return (SOME ne)])
      else
        let (gm, gn, args, dflts, ret, body) =
-         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type typ)) in
+         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type (expr_type ne))) in
        SOME (gm, gn, F, id, args, dflts, ret, body)) /\
   public_getter_src src (HashMapDecl (Public nr) tr id kt vt slot) =
     (let (gm, gn, args, dflts, ret, body) =
