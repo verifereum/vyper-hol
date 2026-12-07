@@ -50,12 +50,12 @@ Theorem compile_for_storage_array_frag_full:
        ALOOKUP mods src = SOME ts /\
        find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT typ bd),name) /\
        lookup_var_slot_from_layout cx tr src name = SOME slot) /\
-    (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+    (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
          (INL tyv,t) /\
        eval_iterator cx (Array (TopLevelName (ArrayT typ bd) (src,name))) s'3' =
-         (INL vs,t') /\
+         (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
          (INL x,t'') ==>
        body_for_full_ok_mods mods exps cx tyv id body vs) /\

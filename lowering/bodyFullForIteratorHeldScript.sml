@@ -15,10 +15,10 @@ Ancestors
 Theorem compile_for_storage_subplace_array_frag_full:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+    (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_full_ok_mods mods exps cx tyv id body vs) /\
@@ -166,10 +166,10 @@ QED
 Theorem compile_for_immutable_subplace_array_frag_full:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-    (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+    (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_full_ok_mods mods exps cx tyv id body vs) /\
@@ -242,6 +242,13 @@ Proof
      drule_then strip_assume_tac type_stmt_for_projection >>
      qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
      gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC selected_array_code_frame) >>
+  `storage_dynarray_source rv = NONE` by
+    (qpat_assum `(?av. rv = Value (ArrayV av)) \/ _` strip_assume_tac >>
+     gvs[vyperInterpreterTheory.storage_dynarray_source_def]) >>
+  qpat_assum `storage_dynarray_source rv = NONE` (fn th =>
+    qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+      (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
+    simp[NoAsms,th]) >>
   irule for_array_snapshot_continue_full >>
   suspend "snapshot"
 QED
