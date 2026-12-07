@@ -170,6 +170,7 @@ Datatype:
     fn_noinline : bool;
     fn_forced_alloc_positions : (num,num) fmap;
     fn_eom : num option;
+    fn_bb_eom : (string,num) fmap;
     fn_mems_used : (allocation # num # num) list;
     fn_fmp_signature : fmp_signature option
   |>
@@ -190,6 +191,7 @@ Definition mk_raw_function_def:
     fn_noinline := F;
     fn_forced_alloc_positions := FEMPTY;
     fn_eom := NONE;
+    fn_bb_eom := FEMPTY;
     fn_mems_used := [];
     fn_fmp_signature := NONE
   |>

@@ -181,7 +181,10 @@ End
 Definition generate_emit_ops_def:
   generate_emit_ops inst log_topic_count ps =
     let opc = inst.inst_opcode in
-    if opc = INITIAL_FMP then ([SOInitialFmp], ps)
+    if opc = INITIAL_FMP then
+      (case inst.inst_operands of
+         [Lit bound] => ([SOInitialFmp (w2n bound)], ps)
+       | _ => ([], ps))
     else if opc = BUMP then (bump_emit_ops, ps)
     else case venom_to_evm_name opc of
       SOME name => ([SOEmit name], ps)
@@ -243,6 +246,8 @@ Definition compute_operands_def:
       get_non_label_operands inst
     else if opc = LOG then
       TL inst.inst_operands
+    else if opc = INITIAL_FMP then
+      []
     else
       (* Venom stores semantic operand order; Python's stack planner consumes
          ordinary EVM operands in stack order. *)
@@ -1481,8 +1486,7 @@ Definition finish_context_plan_def:
     cp_regions := acc.cpa_regions;
     cp_max_static_eom := max_eom;
     cp_peak_spill_end := acc.cpa_peak_spill_end;
-    cp_initial_fmp := ceil32
-      (MAX max_eom acc.cpa_peak_spill_end)
+    cp_initial_fmp := acc.cpa_peak_spill_end
   |>
 End
 
@@ -1501,7 +1505,8 @@ Definition generate_context_plan_with_def:
           NONE => NONE
         | SOME acc =>
             let cp = finish_context_plan max_eom acc in
-            if cp.cp_initial_fmp < 2 ** 254
+            if cp.cp_initial_fmp < 2 ** 254 /\
+               ceil32 max_eom < 2 ** 254
             then SOME cp else NONE
 End
 
