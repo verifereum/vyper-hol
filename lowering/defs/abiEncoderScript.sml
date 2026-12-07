@@ -396,20 +396,21 @@ End
 
 (* ===== Decode positions and bounds ===== *)
 
-(* The decoder reads its source at ADD [base_op; pos], or at pos itself when
-   base_op = Lit 0w.  Every caller passes base_op = Lit 0w: calldata and
-   code positions are addresses, and a memory decode gets the absolute
-   pointer into its buffer, as pinned Vyper does.  hi_op is the end of the
-   readable source (Lit 0w: no bound); for memory it is an absolute pointer
-   too. *)
+(* The decoder reads its source at positions.  For calldata and code
+   (base_op = Lit 0w) a position is the address.  For a memory source a
+   position is an offset from base_op, the buffer holding the encoding, and
+   is read at ADD [base_op; pos].  hi_op bounds the positions (Lit 0w: no
+   bound); for a memory source it is the payload size.  Pinned Vyper
+   computes and bounds-checks memory pointers instead.  Checking positions
+   gives each check the same outcome wherever the buffer lies, and no
+   pointer into the buffer is compared or read before its check. *)
 Definition compile_abi_dec_addr_def:
   compile_abi_dec_addr base_op pos_op =
     if base_op = Lit 0w then return pos_op
     else emit_op ADD [base_op; pos_op]
 End
 
-(* Reject wrapped or out-of-bounds ranges before bounded calldata or code
-   reads. *)
+(* Reject wrapped or out-of-bounds ranges before bounded decoder reads. *)
 Definition compile_abi_decode_range_check_def:
   compile_abi_decode_range_check start_op end_op hi_op =
     do wrapped <- emit_op LT [end_op; start_op];
@@ -417,30 +418,6 @@ Definition compile_abi_decode_range_check_def:
        oob <- emit_op GT [end_op; hi_op];
        in_bounds <- emit_op ISZERO [oob];
        ok <- emit_op AND [no_wrap; in_bounds];
-       emit_void ASSERT [ok]
-    od
-End
-
-(* A bounded memory decode checks only that the item ends within the source:
-   assert end <= hi.  Mirrors Python: abi/abi_decoder.py clamp_bytestring,
-   clamp_dyn_array and _decode_complex for bounded types, which load the
-   length or count word before checking it. *)
-Definition compile_abi_decode_end_check_def:
-  compile_abi_decode_end_check end_op hi_op =
-    do oob <- emit_op GT [end_op; hi_op];
-       in_bounds <- emit_op ISZERO [oob];
-       emit_void ASSERT [in_bounds]
-    od
-End
-
-(* A pointer formed from an ABI offset must lie in parent <= ptr <= hi
-   (Vyper's fix for GHSA-mjxq-g4r3-cvjf). *)
-Definition compile_abi_decode_ptr_bound_def:
-  compile_abi_decode_ptr_bound ptr_op parent_op hi_op =
-    do underflow <- emit_op LT [ptr_op; parent_op];
-       above <- emit_op GT [ptr_op; hi_op];
-       bad <- emit_op OR [underflow; above];
-       ok <- emit_op ISZERO [bad];
        emit_void ASSERT [ok]
     od
 End
@@ -460,7 +437,11 @@ Definition compile_getelemptr_abi_def:
             offset_val <- emit_op load_opc [head_addr];
             actual_ptr <- emit_op ADD [src_op; offset_val];
             (if hi_op = Lit 0w then return ()
-             else compile_abi_decode_ptr_bound actual_ptr src_op hi_op);
+             else
+               do underflow <- emit_op LT [actual_ptr; src_op];
+                  ok <- emit_op ISZERO [underflow];
+                  emit_void ASSERT [ok]
+               od);
             return actual_ptr
          od
     od
@@ -474,17 +455,15 @@ Definition compile_abi_decode_dyn_elem_ptr_def:
        off_val <- emit_op load_opc [elem_addr];
        ptr <- emit_op ADD [src_data; off_val];
        (* Python abi_decoder._decode_dyn_array: NONE means immutable
-          calldata/code. Lit 0w is the compile-time NONE sentinel, not a
-          runtime zero bound.  A memory element's own clamp checks where it
-          ends; a bounded code element also gets a footprint check. *)
+          calldata/code. Both no-wrap and footprint checks are MEMORY-only.
+          Lit 0w is the compile-time NONE sentinel, not a runtime zero bound. *)
        (if hi_op = Lit 0w then return ()
         else
-          do compile_abi_decode_ptr_bound ptr src_data hi_op;
-             if load_opc = MLOAD then return ()
-             else
-               do eend <- emit_op ADD [ptr; Lit (n2w elem_abi_sz)];
-                  compile_abi_decode_range_check ptr eend hi_op
-               od
+          do bad <- emit_op LT [ptr; src_data];
+             ok <- emit_op ISZERO [bad];
+             emit_void ASSERT [ok];
+             eend <- emit_op ADD [ptr; Lit (n2w elem_abi_sz)];
+             compile_abi_decode_range_check ptr eend hi_op
           od);
        return ptr
     od
@@ -503,11 +482,10 @@ Definition compile_abi_decode_to_buf_def:
 
   compile_abi_decode_to_buf dst src_op load_opc base_op hi_op
                             (DecBytestring max_len) =
-    (do (* A bounded code decode checks the head word is in bounds before
-           reading it (extends the vyper#5127 INF guards).  Memory follows
-           pinned Vyper's clamp_bytestring: it loads the length first. *)
+    (do (* A bounded decode checks the head word is in bounds before
+           reading it (extends the vyper#5127 INF guards). *)
         data_start <-
-          (if hi_op = Lit 0w \/ load_opc = MLOAD then return (Lit 0w)
+          (if hi_op = Lit 0w then return (Lit 0w)
            else do head_end <- emit_op ADD [src_op; Lit 32w];
                    compile_abi_decode_range_check src_op head_end hi_op;
                    return head_end
@@ -517,30 +495,14 @@ Definition compile_abi_decode_to_buf_def:
         too_long <- emit_op GT [len_op; Lit (n2w max_len)];
         ok <- emit_op ISZERO [too_long];
         emit_void ASSERT [ok];
+        (* Extend the upstream INF checks to bounded memory: gas-free Venom
+           cannot rely on EVM memory-expansion failure to reject wrapping. *)
         (if hi_op = Lit 0w then return ()
-         else if load_opc = MLOAD then
-           do head_end <- emit_op ADD [src_op; Lit 32w];
-              item_end <- emit_op ADD [head_end; len_op];
-              compile_abi_decode_end_check item_end hi_op
-           od
          else
            do data_end <- emit_op ADD [data_start; len_op];
               compile_abi_decode_range_check data_start data_end hi_op
            od);
-        if load_opc = MLOAD then
-          (* From memory, reload the length and copy only the payload after
-             zeroing the last data word, as vyper#5333 does: the payload can
-             end near the end of the source buffer. *)
-          do len2 <- emit_op MLOAD [src_addr];
-             copy_sz <- emit_op ADD [Lit 32w; len2];
-             mask <- emit_op NOT [Lit 31w];
-             len_up <- emit_op ADD [len2; Lit 31w];
-             data_sz <- emit_op AND [len_up; mask];
-             last_word <- emit_op ADD [dst; data_sz];
-             emit_void MSTORE [last_word; Lit 0w];
-             emit_void MCOPY [dst; src_addr; copy_sz]
-          od
-        else
+        if base_op = Lit 0w then
           (* ABI and Vyper bytestring layouts coincide.  From calldata or
              code, Python copies the complete fixed-size memory buffer,
              including the length word and padded payload. *)
@@ -552,12 +514,24 @@ Definition compile_abi_decode_to_buf_def:
                emit_void DLOADBYTES [dst; src_op; Lit (n2w copy_size)]
            | _ =>
                emit_void MCOPY [dst; src_op; Lit (n2w copy_size)])
+        else
+          (* From memory, copy only the payload after zeroing the last data
+             word, as vyper#5333 does: the payload can end near the end of
+             the source buffer. *)
+          do len_up <- emit_op ADD [len_op; Lit 31w];
+             mask <- emit_op NOT [Lit 31w];
+             data_sz <- emit_op AND [len_up; mask];
+             last_word <- emit_op ADD [dst; data_sz];
+             emit_void MSTORE [last_word; Lit 0w];
+             copy_sz <- emit_op ADD [Lit 32w; len_op];
+             emit_void MCOPY [dst; src_addr; copy_sz]
+          od
      od) ∧
 
   compile_abi_decode_to_buf dst src_op load_opc base_op hi_op
     (DecDynArray elem_info elem_abi_sz elem_mem_sz elem_is_dyn max_count) =
     (do data_start <-
-          (if hi_op = Lit 0w \/ load_opc = MLOAD then return (Lit 0w)
+          (if hi_op = Lit 0w then return (Lit 0w)
            else do head_end <- emit_op ADD [src_op; Lit 32w];
                    compile_abi_decode_range_check src_op head_end hi_op;
                    return head_end
@@ -568,15 +542,8 @@ Definition compile_abi_decode_to_buf_def:
         ok <- emit_op ISZERO [too_many];
         emit_void ASSERT [ok];
         (* Pinned Vyper omits payload-end checks for immutable calldata/code
-           (represented by Lit 0w), but retains them for bounded memory,
-           where clamp_dyn_array checks only the end, after the load. *)
+           (represented by Lit 0w), but retains them for bounded memory. *)
         (if hi_op = Lit 0w then return ()
-         else if load_opc = MLOAD then
-           do payload_sz <- emit_op MUL [clamp_cnt; Lit (n2w elem_abi_sz)];
-              payload_len <- emit_op ADD [payload_sz; Lit 32w];
-              item_end <- emit_op ADD [src_op; payload_len];
-              compile_abi_decode_end_check item_end hi_op
-           od
          else
            do payload_sz <- emit_op MUL [clamp_cnt; Lit (n2w elem_abi_sz)];
               payload_end <- emit_op ADD [data_start; payload_sz];
@@ -621,8 +588,7 @@ Definition compile_abi_decode_to_buf_def:
          elems 0 0
      else
        do item_end <- emit_op ADD [src_op; Lit (n2w static_sz)];
-          (if load_opc = MLOAD then compile_abi_decode_end_check item_end hi_op
-           else compile_abi_decode_range_check src_op item_end hi_op);
+          compile_abi_decode_range_check src_op item_end hi_op;
           compile_abi_decode_complex_elems dst src_op load_opc base_op hi_op
             elems 0 0
        od) ∧
