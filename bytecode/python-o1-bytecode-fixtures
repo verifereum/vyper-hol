@@ -99,7 +99,7 @@ UV_PYTHON_INSTALL_DIR="$stage/python" \
   uv venv --quiet --managed-python --python 3.11.11 "$venv"
 UV_PYTHON_INSTALL_DIR="$stage/python" \
   UV_CONSTRAINT="$constraints" UV_BUILD_CONSTRAINT="$constraints" \
-  SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b1 \
+  SETUPTOOLS_SCM_PRETEND_VERSION_FOR_VYPER=0.5.0b3 \
   uv pip install --quiet --python "$venv/bin/python" "$staged_vyper"
 if [ "$mode" = install ]; then
   echo "installed the ${stock:+un}patched pinned Vyper in $venv"
