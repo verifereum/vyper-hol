@@ -346,6 +346,8 @@ End
 Definition constant_expr_def:
   constant_expr mods (TopLevelName _ (src,id)) = declared_constant mods src id /\
   constant_expr mods (Literal _ _) = T /\
+  constant_expr mods (IfExp _ c x y) =
+    (constant_expr mods c /\ constant_expr mods x /\ constant_expr mods y) /\
   constant_expr mods (StructLit _ _ kes) =
     EVERY (constant_expr mods) (MAP SND kes) /\
   constant_expr mods (Subscript _ e1 e2) =
@@ -399,6 +401,11 @@ Definition constant_value_def:
          if IS_SOME (find_var_decl_by_name id ts) then NONE
          else OPTION_MAP SND (FLOOKUP (get_source_immutables src imms) id)) /\
   constant_value mods imms (Literal _ l) = SOME (evaluate_literal l) /\
+  constant_value mods imms (IfExp _ c x y) =
+    (case (constant_value mods imms c, constant_value mods imms x,
+           constant_value mods imms y) of
+       (SOME (BoolV b), SOME a, SOME z) => SOME (if b then a else z)
+     | _ => NONE) /\
   constant_value mods imms (StructLit _ _ kes) =
     OPTION_MAP (\vs. StructV (ZIP (MAP FST kes, vs)))
       (constant_values mods imms (MAP SND kes)) /\
