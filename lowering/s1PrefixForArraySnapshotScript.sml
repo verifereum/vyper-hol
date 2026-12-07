@@ -49,11 +49,11 @@ Theorem for_array_snapshot_continue_prefix:
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
-    gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
+    gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
-                         (eval_for cx tyv id loop_body items)))
+                         (eval_for cx tyv id loop_body NONE items)))
     (em,u,Gu,tu)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -65,11 +65,11 @@ Proof
   rename1 `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (u,Gu,tu) [] (OK tL,GL,tnL)` >>
   rename1 `vs = MAP Value xs` >>
   `body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
-   gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em` by
+   gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em` by
     (qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _` irule >> simp[return_def]) >>
   pop_assum (map_every assume_tac o CONJUNCTS) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
-     (eval_for cx tyv id loop_body vs) (em,tL,GL,tnL)` by
+     (eval_for cx tyv id loop_body NONE vs) (em,tL,GL,tnL)` by
     (qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
        (mp_then (Pos hd) (mp_tac o SPEC_ALL)
          (Q.INST [`es0` |-> `es`, `dtv` |-> `tyv`, `stv` |-> `tyv`]
@@ -80,18 +80,18 @@ Proof
        rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
-     (eval_for cx tyv id loop_body vs) (em,u,Gu,tu)` by
+     (eval_for cx tyv id loop_body NONE vs) (em,u,Gu,tu)` by
     (irule gas_prefix_full_zero_prefix_guarded >>
      simp[NoAsms,cj 4 evaluate_storage_trace_frame] >>
      conj_tac >- first_assum ACCEPT_TAC >>
      qexistsl [`GL`,`tL`,`tnL`] >> simp[]) >>
   `!tail. bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
-                         (eval_for cx tyv id loop_body items)) (em with gas_obs := tail) =
-     eval_for cx tyv id loop_body vs (em with gas_obs := tail)` by
+                         (eval_for cx tyv id loop_body NONE items)) (em with gas_obs := tail) =
+     eval_for cx tyv id loop_body NONE vs (em with gas_obs := tail)` by
     (qpat_assum `!tail. array_iterator_results _ _ _ _ = _` (fn extract =>
        qpat_assum `check _ "For too long" = return ()` (fn bound =>
          simp[NoAsms,bind_def,ignore_bind_def,return_def,extract,bound]))) >>
-  qpat_assum `gas_prefix_full _ _ _ (eval_for _ _ _ _ _) (em,u,Gu,tu)` mp_tac >>
+  qpat_assum `gas_prefix_full _ _ _ (eval_for _ _ _ _ _ _) (em,u,Gu,tu)` mp_tac >>
   pop_assum (fn replay => simp[NoAsms,gas_prefix_full_def,replay])
 QED

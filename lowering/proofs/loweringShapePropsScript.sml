@@ -13111,11 +13111,13 @@ Resume compile_for_array_shape_mode[index]:
     (ho_match_mp_tac stmt_shape_jmp_mode >> simp[SF ETA_ss]) >>
   stmt_sequence `\u st. idx_live st`
     (ho_match_mp_tac stmt_shape_new_block_mode >> simp[SF ETA_ss]) >>
-  stmt_bind `\v st. plain_operand st v /\ idx_live st` `done_op`
+  stmt_bind `\v st. plain_operand st v /\ idx_live st` `at_end`
     (ho_match_mp_tac stmt_shape_frame_mode >>
      qexists_tac `\st. plain_operand st (Var idx_var) /\ plain_operand st len_op` >>
      simp[Abbr `idx_live`, Abbr `live`, shape_stable_conj_mode,
           cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >> stmt_plain_emit) >>
+  stmt_bind `\v st. plain_operand st v /\ idx_live st` `done_op`
+    (suspend "current_length") >>
   stmt_sequence `\u st. plain_operand st done_op /\ idx_live st`
     (ho_match_mp_tac stmt_shape_jnz_mode >> simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
   stmt_sequence `\u st. plain_operand st done_op /\ idx_live st`
@@ -13136,6 +13138,31 @@ Resume compile_for_array_shape_mode[index]:
      simp[Abbr `idx_live`, Abbr `live`, shape_stable_conj_mode,
           cenv_shape_ok_stable_mode, stmt_shape_stable_plain_mode] >> stmt_plain_emit) >>
   suspend "body"
+QED
+Resume compile_for_array_shape_mode[current_length]:
+  IF_CASES_TAC
+  >- (
+    `loc <> LocCode` by (Cases_on `loc` >> gvs[is_slot_addressed_def]) >>
+    stmt_bind `\v st. plain_operand st v /\ plain_operand st at_end /\ idx_live st` `cur_len`
+      (ho_match_mp_tac stmt_shape_frame_mode >>
+       qexists_tac `\st. plain_operand st (vv_operand arr_vv)` >>
+       simp[Abbr `idx_live`, Abbr `live`, shape_stable_conj_mode, cenv_shape_ok_stable_mode,
+            stmt_shape_stable_plain_mode, compile_ptr_load_shape_mode]) >>
+    stmt_bind `\v st. plain_operand st v /\ plain_operand st at_end /\ idx_live st` `in_bounds`
+      (ho_match_mp_tac stmt_shape_frame_mode >>
+       qexists_tac `\st. plain_operand st (Var idx_var) /\ plain_operand st cur_len` >>
+       simp[Abbr `idx_live`, shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+       stmt_plain_emit) >>
+    stmt_bind `\v st. plain_operand st v /\ plain_operand st at_end /\ idx_live st` `past_end`
+      (ho_match_mp_tac stmt_shape_frame_mode >>
+       qexists_tac `\st. plain_operand st in_bounds` >>
+       simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+       stmt_plain_emit) >>
+    ho_match_mp_tac stmt_shape_frame_mode >>
+    qexists_tac `\st. plain_operand st at_end /\ plain_operand st past_end` >>
+    simp[shape_stable_conj_mode, stmt_shape_stable_plain_mode] >>
+    stmt_plain_emit) >>
+  irule shape_step_return_mode >> simp[]
 QED
 Resume compile_for_array_shape_mode[check]:
   irule shape_step_conseq_mode >>

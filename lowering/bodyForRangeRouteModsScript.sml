@@ -56,14 +56,14 @@ Theorem eval_stmt_range_bind_mods:
      v2 <- bind (eval_expr cx e2) (read_result cx);
      rl <- lift_sum (get_range_limits v1 v2);
      check (compatible_bound (Dynamic bound) (SND rl)) "For too long";
-     eval_for cx tyv id body
+     eval_for cx tyv id body NONE
        (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))
   od
 Proof
   strip_tac >> pure_once_rewrite_tac[Once evaluate_def] >>
   simp[LET_THM, lift_option_type_def] >>
   pure_once_rewrite_tac[Once evaluate_def] >>
-  simp[LET_THM, bind_assoc, bind_return, LENGTH_GENLIST]
+  simp[LET_THM, bind_assoc, bind_return, LENGTH_GENLIST, pairTheory.UNCURRY]
 QED
 
 Theorem range_full_endpoints_mods:
@@ -92,7 +92,7 @@ Theorem range_full_endpoints_mods:
       gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
         (do rl <- lift_sum (get_range_limits v1 v2);
             check (compatible_bound (Dynamic bound) (SND rl)) "For too long";
-            eval_for cx tyv id body
+            eval_for cx tyv id body NONE
               (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)) od)
         (mid2,t2,G2,tn2) Q R)) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0

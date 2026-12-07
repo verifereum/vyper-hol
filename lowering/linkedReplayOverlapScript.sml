@@ -1,6 +1,7 @@
 Theory linkedReplayOverlap
 Ancestors
-  constSubstMods constSubstStmtsPreserve constSubstCorrect vyperInterpreter vyperTypeContract
+  constSubstMods constSubstStmts constSubstStmtsPreserve constSubstCorrect vyperInterpreter vyperTypeContract
+  linkedBodyLoopCalls
   vyperSubscriptOverlap vyperTypeCallGraph targetOverlapAccess alist list pair
 
 Theorem linked_subst_accesses_aux[local]:
@@ -78,4 +79,110 @@ Proof
   simp[subscript_reads_base_def, subscript_overlap_def, expr_accesses_def,
        reached_functions_def, nonconstant_reads_append, any_written_MEM,
        MEM_APPEND]
+QED
+
+Triviality subst_consts_error_mods_lists:
+  MAP SND (subst_consts_fields_mods E fs) = subst_consts_exprs_mods E (MAP SND fs) /\
+  subst_consts_exprs_mods E (es ++ rest) =
+    subst_consts_exprs_mods E es ++ subst_consts_exprs_mods E rest
+Proof
+  conj_tac >- (Induct_on `fs` >> simp[subst_consts_expr_mods_def] >>
+              Cases_on `h` >> simp[subst_consts_expr_mods_def]) >>
+  Induct_on `es` >> simp[subst_consts_expr_mods_def]
+QED
+
+Triviality subst_consts_error_mods_exprs:
+  custom_error_exprs (subst_consts_error_mods E err) =
+    subst_consts_exprs_mods E (custom_error_exprs err)
+Proof
+  Cases_on `err` >>
+  simp[subst_consts_error_mods_def, vyperASTTheory.custom_error_exprs_def, subst_consts_error_mods_lists]
+QED
+
+Theorem subst_consts_expr_writeable_calls_mods[local]:
+  (!env e.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_call (subst_consts_expr_mods env e) = emits_writeable_call e) /\
+  (!env t.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_call_target (subst_consts_btarget_mods env t) = emits_writeable_call_target t) /\
+  (!env es.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_calls (subst_consts_exprs_mods env es) = emits_writeable_calls es) /\
+  (!env opt.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_call_opt (subst_consts_opt_mods env opt) = emits_writeable_call_opt opt) /\
+  (!env fs.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    emits_writeable_call_named (subst_consts_fields_mods env fs) =
+    emits_writeable_call_named fs)
+Proof
+  ho_match_mp_tac subst_consts_expr_mods_ind >>
+  rpt strip_tac >> res_tac >>
+  gvs[subst_consts_expr_mods_def, emits_writeable_call_def] >>
+  Cases_on `ALOOKUP env (ns,id)` >> simp[emits_writeable_call_def] >>
+  first_assum (drule_then ACCEPT_TAC)
+QED
+
+Theorem subst_consts_writeable_calls_all_mods[local]:
+  (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+  (!e. emits_writeable_call (subst_consts_expr_mods env e) = emits_writeable_call e) /\
+  (!t. emits_writeable_call_target (subst_consts_btarget_mods env t) = emits_writeable_call_target t) /\
+  (!es. emits_writeable_calls (subst_consts_exprs_mods env es) = emits_writeable_calls es) /\
+  (!opt. emits_writeable_call_opt (subst_consts_opt_mods env opt) = emits_writeable_call_opt opt)
+Proof
+  metis_tac[subst_consts_expr_writeable_calls_mods]
+QED
+
+Theorem subst_consts_target_writeable_calls_mods[local]:
+  (!env t.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    atarget_emits_writeable_call (subst_consts_target_mods env t) = atarget_emits_writeable_call t) /\
+  (!env ts.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    atargets_emit_writeable_call (subst_consts_targets_mods env ts) = atargets_emit_writeable_call ts)
+Proof
+  ho_match_mp_tac subst_consts_target_mods_ind >>
+  rpt strip_tac >> res_tac >>
+  drule_then strip_assume_tac subst_consts_writeable_calls_all_mods >>
+  gvs[subst_consts_target_mods_def, atarget_emits_writeable_call_def]
+QED
+
+Theorem subst_consts_stmt_writeable_calls_mods[local]:
+  (!env s.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    stmt_emits_writeable_call (subst_consts_stmt_mods env s) = stmt_emits_writeable_call s) /\
+  (!env ss.
+    (!nsid r. ALOOKUP env nsid = SOME r ==> ~emits_writeable_call r) ==>
+    stmts_emit_writeable_call (subst_consts_stmts_mods env ss) = stmts_emit_writeable_call ss)
+Proof
+  ho_match_mp_tac subst_consts_stmt_mods_ind >>
+  rpt strip_tac >> res_tac >>
+  drule_then strip_assume_tac subst_consts_writeable_calls_all_mods >>
+  drule_then assume_tac (cj 1 subst_consts_target_writeable_calls_mods) >>
+  gvs[subst_consts_stmt_mods_def, stmt_emits_writeable_call_def]
+  >~ [`subst_consts_iter_mods`]
+  >- (Cases_on `it` >> gvs[subst_consts_iter_mods_def, iterator_emits_writeable_call_def])
+  >~ [`subst_consts_areason_mods`]
+  >- (Cases_on `r` >>
+      gvs[subst_consts_areason_mods_def, assert_reason_emits_writeable_call_def,
+          subst_consts_error_mods_def, subst_consts_error_mods_exprs])
+  >~ [`subst_consts_rreason_mods`]
+  >- (Cases_on `r` >>
+      gvs[subst_consts_rreason_mods_def, raise_reason_emits_writeable_call_def,
+          subst_consts_error_mods_def, subst_consts_error_mods_exprs])
+QED
+
+Theorem subst_consts_stmts_mods_for_rereads_length:
+  (!id r. ALOOKUP E id = SOME r ==> constant_expr mods r) ==>
+  for_rereads_length cx (subst_consts_stmts_mods E ss) = for_rereads_length cx ss
+Proof
+  strip_tac >>
+  `!id r. ALOOKUP E id = SOME r ==> int_calls_expr r = []` by
+    metis_tac[constant_expr_no_internal_calls] >>
+  `!id r. ALOOKUP E id = SOME r ==> ~emits_writeable_call r` by
+    metis_tac[constant_expr_no_writeable_calls] >>
+  rewrite_tac[for_rereads_length_def, stmts_contain_writeable_call_def] >>
+  drule_then (fn eq => rewrite_tac[eq]) qualified_const_subst_stmts_int_calls >>
+  drule_then (fn eq => rewrite_tac[eq]) (cj 2 subst_consts_stmt_writeable_calls_mods)
 QED

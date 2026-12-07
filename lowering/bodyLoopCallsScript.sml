@@ -1,7 +1,7 @@
 (* Preserve the checker's loop call guard when the compiler inlines constants. *)
 Theory bodyLoopCalls
 Ancestors
-  constSubstStmtsPreserve constSubstCorrect constSubst
+  constSubstStmts constSubstStmtsPreserve constSubstCorrect constSubst
   vyperTypeContract vyperTypeContractGetter vyperTypeContractStaticMaps
   vyperGetter vyperTypeSystem vyperAST alist list
 

@@ -63,7 +63,7 @@ val protected_frame_net =
       machine_frame_next_gas_reading, machine_frame_precompile_call_success,
       machine_frame_handlers, machine_frame_push_function,
       machine_frame_pop_function, machine_frame_unchanged_reads,
-      machine_frame_array_iterator_results]
+      machine_frame_array_iterator_results, machine_frame_for_index_in_bounds]
     fun leaf th = (subst [``machine_frame`` |-> protected_relation] (concl th),
       irule state_rel_frame_machine >> conj_tac
       >- simp[machine_frame_def, lookup_immutable_def] >> MATCH_ACCEPT_TAC th)
@@ -142,14 +142,14 @@ Theorem protected_writes_frame_mutual:
       | Range x y => expr_writes_ok (runtime_write_root R) x /\ expr_writes_ok (runtime_write_root R) y) ==>
     !st res st'. eval_iterator cx it st = (res,st') ==>
       !sid nm. protected sid nm ==> lookup_immutable cx st' sid nm = lookup_immutable cx st sid nm) /\
-  (!cx tyv nm body vs.
+  (!cx tyv nm body cur vs.
     (!sid fn ts mut nr args dflts ret body.
       get_module_code cx sid = SOME ts /\
       lookup_callable_function cx.in_deploy fn ts = SOME (mut,nr,args,dflts,ret,body) ==>
       EVERY (expr_writes_ok (runtime_write_root R)) dflts /\
       stmts_writes_ok (runtime_write_root R) body) /\
     stmts_writes_ok (runtime_write_root R) body ==>
-    !st res st'. eval_for cx tyv nm body vs st = (res,st') ==>
+    !st res st'. eval_for cx tyv nm body cur vs st = (res,st') ==>
       !sid nm. protected sid nm ==> lookup_immutable cx st' sid nm = lookup_immutable cx st sid nm) /\
   (!cx e.
     (!sid fn ts mut nr args dflts ret body.
@@ -281,9 +281,10 @@ Proof
       metis_tac[sortingTheory.PERM_EVERY])
   >~ [`eval_iterator cx (Array _)`] >- (fs[] >> PROTECTED_CASE >> metis_tac[])
   >~ [`eval_iterator cx (Range _ _)`] >- (fs[] >> PROTECTED_CASE >> metis_tac[])
-  >~ [`eval_for cx _ _ _ []`] >- (PROTECTED_CASE >> metis_tac[])
-  >~ [`eval_for cx _ _ _ (_::_)`] >- (PROTECTED_CASE >> metis_tac[])
-  >~ [`eval_stmt cx (For _ _ _ _ _)`] >- (PROTECTED_CASE >> metis_tac[])
+  >~ [`eval_for cx _ _ _ _ []`] >- (PROTECTED_CASE >> metis_tac[])
+  >~ [`eval_for cx _ _ _ _ (_::_)`] >- (PROTECTED_CASE >> metis_tac[])
+  >~ [`eval_stmt cx (For _ _ _ _ _)`]
+  >- (PROTECTED_CASE >> gvs[] >> metis_tac[])
   >~ [`eval_expr cx (StructLit _ _ _)`] >- (PROTECTED_CASE >> metis_tac[])
   >~ [`eval_stmt cx (Assign (TupleTarget _) _)`] >- (PROTECTED_CASE >> metis_tac[])
   >~ [`assign_tuple_targets cx (TupleTarget _) _`] >- (PROTECTED_CASE >> metis_tac[])

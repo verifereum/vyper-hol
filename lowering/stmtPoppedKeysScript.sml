@@ -196,7 +196,8 @@ Proof
   `(!(cx:evaluation_context) (s:stmt). T) /\
    (!(cx:evaluation_context) (ss:stmt list). T) /\
    (!(cx:evaluation_context) (it:iterator). T) /\
-   (!(cx:evaluation_context) (ty:type_value) (nm:string) (body:stmt list) (vs:eval_result list). T) /\
+   (!(cx:evaluation_context) (ty:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
    (!(cx:evaluation_context) (e:expr). T) /\
    (!(cx:evaluation_context) (es:expr list). T) /\
    (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
@@ -467,17 +468,18 @@ Theorem typed_loop_bracket_runtime[local]:
   runtime_consistent env cx after
 Proof
   rpt strip_tac >>
-  `eval_for cx tyv id body' [Value v] st =
+  `eval_for cx tyv id body' NONE [Value v] st =
     ((case r of INL b => INL () | INR ex => INR ex),after)` by
     (fs[ignore_bind_def] >>
-     simp[Once evaluate_def, bind_def, read_result_def, return_def] >>
+     simp[Once evaluate_def, for_index_in_bounds_def, bind_def, read_result_def, return_def] >>
      Cases_on `r` >- (rename1 `INL b` >> Cases_on `b` >>
        simp[Once evaluate_def, return_def, bind_def, ignore_bind_def]) >>
      simp[ignore_bind_def, bind_def]) >>
   fs[runtime_consistent_def] >>
   `EVERY (iterator_result_typed tyv) [Value v]` by
     simp[iterator_result_typed_def] >>
-  drule_all (cj 4 eval_scc_type_sound_mutual) >> simp[]
+  drule_all (SRULE[optionTheory.OPTION_ALL_def] (Q.INST [`cur` |-> `NONE`]
+    (SPEC_ALL (cj 4 eval_scc_type_sound_mutual)))) >> simp[]
 QED
 
 Theorem eval_statement_loop_popped_keys_mutual[local]:
@@ -494,13 +496,14 @@ Theorem eval_statement_loop_popped_keys_mutual[local]:
      eval_stmts cx ss st = (res,st') /\
      popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
   (!(cx:evaluation_context) (it:iterator). T) /\
-  (!cx tyv id body vs env ret_ty ty env_after st res st'.
+  (!cx tyv id body cur vs env ret_ty ty env_after st res st'.
     evaluate_type env.type_defs ty = SOME tyv /\ EVERY (iterator_result_typed tyv) vs /\
     id NOTIN FDOM env.var_types /\
     type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
     runtime_consistent env cx st /\ functions_well_typed cx /\
     call_evaluation_safe cx (int_calls_stmts body) /\
-    eval_for cx tyv id body vs st = (res,st') /\
+    OPTION_ALL (λa. storage_dynarray_source (FST a) = SOME (FST a)) cur /\
+    eval_for cx tyv id body cur vs st = (res,st') /\
     popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
   (!(cx:evaluation_context) (e:expr). T) /\
   (!(cx:evaluation_context) (es:expr list). T) /\
@@ -635,19 +638,43 @@ Resume eval_statement_loop_popped_keys_mutual[for]:
     fs[env_consistent_def, env_context_consistent_def] >>
   gvs[] >>
   Cases_on `type_stmts (extend_local env id typ F) ret_ty body'` >- fs[] >>
-  rename1 `eval_iterator cx it start = (INL vs,middle)` >>
-  qpat_x_assum `!s vs t s' t'. _`
-    (qspecl_then [`start`,`vs`,`middle`,`middle`,`middle`] mp_tac) >>
+  rename1 `eval_iterator cx it start = (INL iv,middle)` >>
+  Cases_on `iv` >> fs[] >>
+  rename1 `eval_iterator cx it start = (INL (arr,vs),middle)` >>
+  `OPTION_ALL (λa. storage_dynarray_source (FST a) = SOME (FST a))
+     (if for_rereads_length cx body' then OPTION_MAP (λa. (a,LENGTH vs)) arr else NONE)` by
+    (Cases_on `arr` >> Cases_on `for_rereads_length cx body'` >>
+     simp[optionTheory.OPTION_ALL_def] >> metis_tac[eval_iterator_dynarray_source]) >>
+  qpat_x_assum `!s arr vs t chk u. _`
+    (qspecl_then [`start`,`arr`,`vs`,`middle`,`middle`,`middle`] mp_tac) >>
   simp[check_def, assert_def, return_def] >> strip_tac >>
-  metis_tac[]
+  qpat_x_assum `bind (assert _ _) _ middle = _` mp_tac >>
+  Cases_on `compatible_bound (Dynamic n) (LENGTH vs)` >>
+  simp[bind_def, assert_def, return_def, raise_def] >> strip_tac
+  >~ [`eval_for _ _ _ _ _ _ _ = _`] >-
+    (qpat_x_assum `compatible_bound _ _ ==> !a b c d e f g. _ ==> _` drule >>
+     disch_then (qspecl_then [`env`,`ret_ty`,`typ`,`x'`,`middle`,`res`,`st'`] mp_tac) >>
+     simp[]) >>
+  fs[]
 QED
 Resume eval_statement_loop_popped_keys_mutual[loop]:
   rpt strip_tac >> fs[EVERY_DEF] >>
+  `?more. for_index_in_bounds cx cur (LENGTH vs) st = (INL more,st)` by
+    (irule for_index_in_bounds_typed >> gvs[runtime_consistent_def]) >>
+  Cases_on `more`
+  >~ [`for_index_in_bounds cx cur (LENGTH vs) st = (INL F,st)`] >-
+    (drule_then (fn stop => fs[stop]) eval_for_guard_false >>
+     BasicProvers.VAR_EQ_TAC >> first_assum ACCEPT_TAC) >>
+  qpat_assum `for_index_in_bounds cx cur (LENGTH vs) st = (INL T,st)` (fn guard =>
+    (qpat_x_assum `!a b c d e f g h i. _`
+       (fn ih => assume_tac (SIMP_RULE bool_ss [guard] (Q.SPECL [`st`,`st`] ih))) >>
+     qpat_x_assum `!a b c d e f g. for_index_in_bounds _ _ _ _ = _ /\ _ ==> _`
+       (fn ih => assume_tac (SIMP_RULE bool_ss [guard] (Q.SPECL [`st`,`st`] ih))))) >>
   rename1 `iterator_result_typed tyv r` >>
   Cases_on `read_result cx r st` >> rename1 `read_result cx r st = (rr,st0)` >>
   drule_all iterator_result_read_typed >> strip_tac >> gvs[] >>
   reverse (Cases_on `rr`) >- (
-    qpat_x_assum `eval_for _ _ _ _ (_::_) _ = _` mp_tac >>
+    qpat_x_assum `eval_for _ _ _ _ _ (_::_) _ = _` mp_tac >>
     simp[Once evaluate_def, bind_def] >> strip_tac >> gvs[]) >>
   gvs[] >> rename1 `read_result cx r st = (INL v,st)` >>
   qpat_x_assum `read_result cx r st = (INL v,st)` (fn rd =>
@@ -658,7 +685,7 @@ Resume eval_statement_loop_popped_keys_mutual[loop]:
     CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))` >>
   `push_scope_with_var id tyv v st = (INL (),pushed)` by
     simp[push_scope_with_var_def, return_def, Abbr `pushed`] >>
-  qpat_x_assum `eval_for _ _ _ _ (_::_) _ = _` mp_tac >>
+  qpat_x_assum `eval_for _ _ _ _ _ (_::_) _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   `runtime_consistent (extend_local env id ty F) cx pushed` by

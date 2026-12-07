@@ -239,6 +239,14 @@ Proof
   READING_WALK reading_base []
 QED
 
+Theorem reading_for_index_in_bounds[local]:
+  for_index_in_bounds cx cur rest st = (INR ^missing_exc,st') ==> st'.gas_obs = []
+Proof
+  Cases_on `cur` >> simp[for_index_in_bounds_def, return_def] >>
+  PairCases_on `x` >>
+  READING_WALK (reading_array_length :: reading_base) [for_index_in_bounds_def]
+QED
+
 Theorem reading_resolve_array[local]:
   !cx tr slot tv path st st'.
     resolve_array_element cx tr slot tv path st = (INR ^missing_exc,st') ==> st'.gas_obs = []
@@ -248,7 +256,8 @@ Proof
   READING_WALK reading_base []
 QED
 
-val reading_base = reading_results :: reading_array_length :: reading_resolve_array :: reading_base;
+val reading_base = reading_results :: reading_array_length :: reading_resolve_array ::
+                   reading_for_index_in_bounds :: reading_base;
 
 Theorem reading_extend_storage_place[local]:
   extend_storage_place cx tr slot tv sb st = (INR ^missing_exc,st') ==> st'.gas_obs = []
@@ -375,7 +384,7 @@ Theorem evaluate_missing_reading_state:
   (!cx s st st'. eval_stmt cx s st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
   (!cx ss st st'. eval_stmts cx ss st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
   (!cx it st st'. eval_iterator cx it st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
-  (!cx tyv id body vs st st'. eval_for cx tyv id body vs st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
+  (!cx tyv id body cur vs st st'. eval_for cx tyv id body cur vs st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
   (!cx e st st'. eval_expr cx e st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
   (!cx es st st'. eval_exprs cx es st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
   (!cx t st st'. eval_base_place cx t st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
@@ -449,7 +458,9 @@ Resume evaluate_missing_reading_state[c20]:
   READING_CONSTRUCTOR_TAC
 QED
 Resume evaluate_missing_reading_state[c21]:
-  READING_CONSTRUCTOR_TAC
+  READING_CONSTRUCTOR_TAC >>
+  rename1 `eval_iterator cx it mid = (INL results,st1)` >>
+  PairCases_on `results` >> gvs[] >> READING_IH
 QED
 Resume evaluate_missing_reading_state[c22]:
   READING_CONSTRUCTOR_TAC

@@ -81,10 +81,10 @@ Theorem compile_for_nonslot_array_frag_full:
         ALOOKUP mods src = SOME ts /\
         find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT typ bd),name) /\
         lookup_var_slot_from_layout cx tr src name = SOME slot) /\
-    (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+    (!tenv s'' tyv t s'3' src vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (src,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_full_ok_mods mods exps cx tyv id body vs) /\
@@ -167,6 +167,7 @@ Resume compile_for_nonslot_array_frag_full[read]:
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choosel_then [`av`,`xs`] (map_every assume_tac o CONJUNCTS))) >>
+  `storage_dynarray_source rv = NONE` by (irule for_array_nonslot_source >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `vs = MAP Value xs` >>
   `array_iterator_results cx (expr_type e) rv em = (INL vs,em)` by
     (drule_all_then mp_tac (cj 2 for_array_replay_empty) >> simp[Abbr `vs`]) >>
@@ -174,9 +175,13 @@ Resume compile_for_nonslot_array_frag_full[read]:
     simp[Abbr `vs`,compatible_bound_def,check_def,FUN_EQ_THM,vyperStateTheory.assert_def,
          return_def] >>
   `body_for_full_ok_mods mods exps cx tyv id body' vs /\
-   gas_admissible (eval_for cx tyv id body' vs) (stmt_res_ok lctx) em` by
+   gas_admissible (eval_for cx tyv id body' NONE vs) (stmt_res_ok lctx) em` by
     (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
-       (qspec_then `vs` mp_tac) >> simp[return_def]) >>
+       (qspec_then `vs` mp_tac) >>
+     impl_tac >-
+       (conj_tac >- (simp[NoAsms,Abbr `vs`] >> first_assum ACCEPT_TAC) >>
+        qpat_assum `check _ _ = return ()` SUBST1_TAC >> simp[return_def]) >>
+     simp[]) >>
   suspend "length"
 QED
 
@@ -233,6 +238,7 @@ Resume compile_for_nonslot_array_frag_full[assemble]:
        (drule_then (map_every assume_tac o CONJUNCTS)) >>
      rewrite_tac[for_array_loop_post_def] >> BETA_TAC >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `storage_dynarray_source rv = NONE` (fn th => simp[NoAsms,th]) >>
   irule for_array_snapshot_outcome_from_rounds >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>

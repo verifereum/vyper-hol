@@ -23,8 +23,8 @@ Theorem target_call_free_evaluate[local]:
      state_rel_frame machine_frame (eval_stmts cx ss)) /\
   (!cx it. !mods. iterator_mutability_ok mods View it /\ int_calls_iterator it = [] ==>
      state_rel_frame machine_frame (eval_iterator cx it)) /\
-  (!cx tyv nm body vs. !mods. stmts_mutability_ok mods View body /\ int_calls_stmts body = [] ==>
-     state_rel_frame machine_frame (eval_for cx tyv nm body vs)) /\
+  (!cx tyv nm body cur vs. !mods. stmts_mutability_ok mods View body /\ int_calls_stmts body = [] ==>
+     state_rel_frame machine_frame (eval_for cx tyv nm body cur vs)) /\
   (!cx e. !mods. expr_mutability_ok mods View e /\ int_calls_expr e = [] ==>
      state_rel_frame machine_frame (eval_expr cx e)) /\
   (!cx es. !mods. EVERY (expr_mutability_ok mods View) es /\ int_calls_exprs es = [] ==>
@@ -164,7 +164,11 @@ QED
 Resume target_call_free_evaluate[for_stmt]:
   strip_calls >> gvs[Once stmt_mutability_ok_def] >>
   irule machine_frame_stmt_for >> conj_tac
-  >- (rpt strip_tac >> Cases_on `x` >> gvs[] >> metis_tac[]) >>
+  >- (
+    rpt strip_tac >> Cases_on `x` >> gvs[] >>
+    qpat_x_assum `!s'' tyv t u arr vs w a b. _`
+      (qspecl_then [`s`, `tyv`, `t`, `u`, `arr`, `vs`, `w`, `a`, `b`] mp_tac) >>
+    simp[] >> disch_then (qspec_then `mods` mp_tac) >> simp[]) >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 Resume target_call_free_evaluate[base_name]:
@@ -275,7 +279,8 @@ QED
 Resume target_call_free_evaluate[iterator_array]:
   strip_calls >> gvs[iterator_mutability_ok_def] >> simp[Once evaluate_def] >>
   irule state_rel_frame_bind_guarded >> simp[machine_frame_def] >> conj_tac
-  >- (rpt strip_tac >> simp[machine_frame_array_iterator_results]) >> metis_tac[]
+  >- (rpt strip_tac >> irule machine_frame_bind >>
+      simp[machine_frame_array_iterator_results, machine_frame_primitives]) >> metis_tac[]
 QED
 Resume target_call_free_evaluate[annassign]:
   strip_calls >> gvs[Once stmt_mutability_ok_def] >> simp[Once evaluate_def] >>

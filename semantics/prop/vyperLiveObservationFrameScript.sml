@@ -73,7 +73,7 @@ val observation_net =
       machine_frame_next_gas_reading, machine_frame_precompile_call_success,
       machine_frame_handlers, machine_frame_push_function,
       machine_frame_pop_function, machine_frame_unchanged_reads,
-      machine_frame_array_iterator_results]
+      machine_frame_array_iterator_results, machine_frame_for_index_in_bounds]
     fun leaf th = (subst [``machine_frame`` |-> observation] (concl th),
       irule state_rel_frame_machine >> conj_tac
       >- simp[machine_frame_def] >> MATCH_ACCEPT_TAC th)
@@ -143,9 +143,9 @@ val mutual_frames = ``
      state_rel_frame ^observation (eval_stmts cx ss)) /\
   (!cx it. ^code cx /\ EVERY P (int_calls_iterator it) /\ ^iterator_writes it ==>
      state_rel_frame ^observation (eval_iterator cx it)) /\
-  (!cx tyv nm bod vs. ^code cx /\ EVERY P (int_calls_stmts bod) /\
+  (!cx tyv nm bod cur vs. ^code cx /\ EVERY P (int_calls_stmts bod) /\
                      stmts_writes_ok G bod ==>
-     state_rel_frame ^observation (eval_for cx tyv nm bod vs)) /\
+     state_rel_frame ^observation (eval_for cx tyv nm bod cur vs)) /\
   (!cx e. ^code cx /\ EVERY P (int_calls_expr e) /\ expr_writes_ok G e ==>
      state_rel_frame ^observation (eval_expr cx e)) /\
   (!cx es. ^code cx /\ EVERY P (int_calls_exprs es) /\ EVERY (expr_writes_ok G) es ==>
@@ -175,6 +175,11 @@ Proof
   >~ [`eval_stmt _ (Assert _ (AssertCustomError _))`] >- LIVE_CUSTOM
   >~ [`eval_expr _ (StructLit _ _ _)`] >- (fs[SF ETA_ss] >> LIVE_SIMPLE)
   >~ [`eval_expr _ (TypeBuiltin _ _ _ _)`] >- (fs[SF ETA_ss] >> LIVE_SIMPLE)
+  >~ [`eval_stmt _ (For _ _ _ _ _)`] >- (LIVE_SIMPLE >> gvs[] >>
+      rewrite_tac[GSYM observation_result] >> first_assum (drule_all_then ACCEPT_TAC))
+  >~ [`eval_for _ _ _ _ _ (_::_)`] >-
+    (LIVE_SIMPLE >> gvs[] >>
+     rewrite_tac[GSYM observation_result] >> first_assum (drule_all_then ACCEPT_TAC))
   >~ [`eval_stmt _ (Log _ _)`] >- (LIVE_CASE >> LIVE_ATOMIC)
   >~ [`eval_expr _ (Call _ (Send _) _ _)`] >- (LIVE_CASE >> LIVE_ATOMIC)
   >~ [`eval_expr _ (Call _ (ExtCall _ _ _ _) _ _)`] >- (LIVE_CASE >> LIVE_EXPR_CHUNK)
@@ -272,9 +277,9 @@ Theorem live_guarded_observation_mutual[local]:
      state_rel_frame ^observation (eval_stmts cx ss)) /\
   (!cx it. ^code cx /\ EVERY P (int_calls_iterator it) /\ ^iterator_writes it ==>
      state_rel_frame ^observation (eval_iterator cx it)) /\
-  (!cx tyv nm bod vs. ^code cx /\ EVERY P (int_calls_stmts bod) /\
+  (!cx tyv nm bod cur vs. ^code cx /\ EVERY P (int_calls_stmts bod) /\
                      stmts_writes_ok G bod ==>
-     state_rel_frame ^observation (eval_for cx tyv nm bod vs)) /\
+     state_rel_frame ^observation (eval_for cx tyv nm bod cur vs)) /\
   (!cx e. ^code cx /\ EVERY P (int_calls_expr e) /\ expr_writes_ok G e ==>
      state_rel_frame ^observation (eval_expr cx e)) /\
   (!cx es. ^code cx /\ EVERY P (int_calls_exprs es) /\ EVERY (expr_writes_ok G) es ==>

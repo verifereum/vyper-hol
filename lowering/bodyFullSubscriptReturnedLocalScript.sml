@@ -107,7 +107,8 @@ Theorem subscript_returned_local_live_from_extension:
   (!cx:evaluation_context. !s:stmt. T) /\
   (!cx:evaluation_context. !ss:stmt list. T) /\
   (!cx:evaluation_context. !it:iterator. T) /\
-  (!cx:evaluation_context. !tyv:type_value. !id:string. !body:stmt list. !vs:eval_result list. T) /\
+  (!cx:evaluation_context. !tyv:type_value. !id:string. !body:stmt list.
+    !cur:(eval_result # num) option. !vs:eval_result list. T) /\
   (!cx e env s t id p.
     (well_typed_expr env e \/ ?vt. type_place_expr env e = SOME vt) /\
     env_consistent env cx s /\ state_well_typed s /\

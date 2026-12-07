@@ -1,6 +1,6 @@
 Theory bodyFullForHeldStorageTurn
 Ancestors
-  compileUnit forCapturedStorageContinue forNestedArrayCapture bodyInvCodeProps
+  compileUnit forIterCondition forCapturedStorageContinue forNestedArrayCapture bodyInvCodeProps
   bodyInvSplit bodyFullForExprCut bodyFullPredsMods bodyFullPostsMods
   bodyFullShadowBodyInv exprSimHypsDefs stmtSimDefs bodySim
   gasOutcomeFullMods gasExplicitSites gasShadowUnit
@@ -55,21 +55,27 @@ Theorem for_held_storage_turn:
   loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget (src,name) /\
   ~(?ty i. e = TopLevelName ty i) /\
   ALOOKUP mods src = SOME ts /\ IS_SOME (find_var_decl_by_name name ts) /\
-  (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
+  (!tr slot vs cur. rv = PlaceR (StoragePlace tr slot (ArrayTV tyv bd)) /\
+    cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
+       SOME (rv,LENGTH vs) else NONE) /\
+    (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
-    gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) /\
+    gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) /\
   expr_body_pre_mods mods c cx env e (es with gas_obs := obs) /\
   eval_expr cx e (es with gas_obs := obs) = (INL rv,em) ==>
   (?av. rv = Value (ArrayV av)) \/
-  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    c.ce_modules cx st0
-    (bind (array_iterator_results cx (expr_type e) rv)
-      (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
-                         (eval_for cx tyv id loop_body items)))
-    (em,u,Gu,tu) (for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb)
-    (for_array_loop_exit ctx cx RetQ)
+  (?tr slot. rv = PlaceR (StoragePlace tr slot (ArrayTV tyv bd)) /\
+    gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      c.ce_modules cx st0
+      (bind (array_iterator_results cx (expr_type e) rv)
+        (λitems. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
+                           (eval_for cx tyv id loop_body
+                             (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
+                                SOME (rv,LENGTH items) else NONE) items)))
+      (em,u,Gu,tu) (for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb)
+      (for_array_loop_exit ctx cx RetQ))
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_at_then (Pat `eval_expr cx e _ = _`) drule_all
@@ -77,8 +83,20 @@ Proof
   disch_then (DISJ_CASES_THEN2 assume_tac
     (qx_choosel_then [`tr`,`loc`] SUBST_ALL_TAC))
   >- (disj1_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >>
+  disj2_tac >> qexistsl [`tr`,`loc`] >> conj_tac >- REFL_TAC >>
   drule_then (fn eq => pure_once_rewrite_tac[eq]) contract_inv_cenv_modules >>
+  `!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
+       SOME (PlaceR (StoragePlace tr loc (ArrayTV tyv bd)),LENGTH vs) else NONE) /\
+    (!tail. array_iterator_results cx (expr_type e)
+      (PlaceR (StoragePlace tr loc (ArrayTV tyv bd))) (em with gas_obs := tail) =
+        (INL vs,em with gas_obs := tail)) /\
+    check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
+    body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
+    gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em` by
+    (rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+     qpat_assum `!tr slot vs cur. _ ==> _` (qspecl_then [`tr`,`loc`,`vs`,`cur`] mp_tac) >>
+     (impl_tac >- (rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC))) >>
+     disch_then ACCEPT_TAC) >>
   irule for_captured_storage_continue_full_mods >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists_tac `obs` >> first_assum ACCEPT_TAC) >>

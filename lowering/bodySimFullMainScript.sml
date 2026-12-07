@@ -13,7 +13,7 @@ Ancestors compileUnit bodySingletonStmtGuards[qualified] bodyFullShadowBodyInv b
   contractInvContextProps bodyFullPredsMods bodyFullPostsMods bodyInvSplit[qualified]
   bodyCallLiveness s1PrefixSyntaxCalls bodyStorageCases[qualified] vyperCreate[qualified]
   vyperTypeEvalProofs[qualified] vyperContext[qualified]
-  bodySimFullMainWidenedFacts
+  bodySimFullMainWidenedFacts forInitialGuard
   bodyExprPreFacts[qualified]
   gasOutcomeExprStmtSourceMods[qualified]
 
@@ -154,7 +154,9 @@ fun linked_body_ind_wide rank_guard =
     `\cx it. ^rank_guard /\ ^linked_body_guard_wide /\
        ^linked_calls_live_wide (int_calls_iterator it) ==>
        body_iterator_full_ok_mods mods exps cx it`,
-    `\cx tyv nm body vs. ^rank_guard /\ ^linked_body_guard_wide /\
+    `\cx tyv nm body cur vs.
+       (vs = [] \/ ?st. FST (for_index_in_bounds cx cur (PRE (LENGTH vs)) st) = INL T) ==>
+       ^rank_guard /\ ^linked_body_guard_wide /\
        ^linked_calls_live_wide (int_calls_stmts body) /\ stmts_loop_calls_ok mods body ==>
        body_for_full_ok_mods mods exps cx tyv nm body vs`,
     `\cx e. ^rank_guard /\ ^linked_body_guard_wide /\
@@ -283,6 +285,8 @@ val from_guard =
   rpt conj_tac >>
   TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY inherited_operand_calls >>
+  TRY (qpat_assum `eval_iterator _ _ _ = (INL _,_)`
+         (MATCH_ACCEPT_TAC o MATCH_MP eval_iterator_initial_guard) >> NO_TAC) >>
   TRY (drule_all_then (fn th => ACCEPT_TAC (CONJUNCT1 th) ORELSE
       ACCEPT_TAC (CONJUNCT2 th)) code_slice_source_calls >> NO_TAC) >>
   TRY (drule_all_then ACCEPT_TAC struct_args_unique_alookup >> NO_TAC) >>
@@ -306,7 +310,9 @@ fun without_smaller_rank_mods tac =
   qpat_x_assum `!m:num. m < rank ==> _` kall_tac >> tac;
 
 Theorem body_sim_full_mutual_ranked_mods_widened:
-  !mods exps rank:num. ^(snd (dest_imp (concl ranked_linked_body_ind_wide)))
+  !mods exps rank:num.
+    ^(rhs (concl (SIMP_CONV bool_ss [forall_initial_guard]
+         (snd (dest_imp (concl ranked_linked_body_ind_wide))))))
 Proof
   gen_tac >> gen_tac >> completeInduct_on `rank` >>
   mp_tac ranked_linked_body_ind_wide >> impl_tac
@@ -341,10 +347,7 @@ Proof
            (rpt strip_tac >> fs[] >> rw[body_iterator_full_ok_mods_def] >>
             metis_tac[int_calls_iterator_def, EVERY_APPEND])
       >- without_smaller_rank_mods (simp[body_for_full_ok_mods_def])
-      >- without_smaller_rank_mods
-           (rpt strip_tac >> fs[] >> rw[body_for_full_ok_mods_def] >>
-            first_x_assum irule >> simp[push_scope_with_var_def, return_def] >>
-            metis_tac[])
+      >- without_smaller_rank_mods (suspend "for_round")
       >- without_smaller_rank_mods (rpt strip_tac >> irule body_expr_full_ok_leaf >> simp[])
       >- without_smaller_rank_mods (rpt strip_tac >> irule body_expr_full_ok_leaf >> simp[])
       >- without_smaller_rank_mods (rpt strip_tac >> irule body_expr_full_ok_leaf >> simp[])
@@ -394,7 +397,16 @@ Proof
             rpt strip_tac >> first_x_assum (drule_then irule) >> asm_rewrite_tac[])
       >- without_smaller_rank_mods (simp[body_tuple_target_full_ok_mods_def])
       >> without_smaller_rank_mods (simp[body_tuple_target_full_ok_mods_def])) >>
-  strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+  disch_then (strip_assume_tac o SIMP_RULE bool_ss [forall_initial_guard]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume body_sim_full_mutual_ranked_mods_widened[for_round]:
+  rpt strip_tac >> fs[] >> rw[body_for_full_ok_mods_def] >>
+  `?mid. for_index_in_bounds cx cur (LENGTH rs) st = (INL T,mid)` by
+    (Cases_on `for_index_in_bounds cx cur (LENGTH rs) st` >> fs[]) >>
+  first_x_assum irule >> simp[push_scope_with_var_def,return_def] >>
+  metis_tac[]
 QED
 
 Resume body_sim_full_mutual_ranked_mods_widened[builtin]:
@@ -461,7 +473,7 @@ Finalise body_sim_full_mutual_ranked_mods_widened
 val unranked_linked_body_ind_wide = linked_body_ind_wide ``T``;
 
 Theorem body_sim_full_mutual_mods_widened:
-  !mods exps. ^(simpLib.SIMP_CONV bool_ss []
+  !mods exps. ^(simpLib.SIMP_CONV bool_ss [forall_initial_guard]
     (snd (dest_imp (concl unranked_linked_body_ind_wide))) |> concl |> rhs)
 Proof
   rpt gen_tac >> rpt conj_tac >> rpt gen_tac >> strip_tac >>

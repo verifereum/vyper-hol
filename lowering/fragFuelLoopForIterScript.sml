@@ -6,7 +6,8 @@
  * block and incremented by one (mod 2^256) in the incr block, and the loop
  * exits when it EQuals len_op: a literal (static array) or the fresh
  * result of compile_ptr_load (dynamic array), computed once before the
- * loop.  The body writes only the pointer variables of its environment's
+ * loop.  A dynamic storage loop can also exit earlier when its current
+ * length shrinks.  The body writes only the pointer variables of its environment's
  * locals (all allocated before the index and len_op: cenv_ptrs_below) and
  * the variables it allocates itself, so neither the index nor len_op
  * changes in the body, and the loop runs at most 2^256 rounds, each
@@ -22,7 +23,8 @@
 Theory fragFuelLoopForIter
 Ancestors
   fragFuel fragFuelContextBase fragFuelContext fragFuelStmtBase
-  stmtLowering exprLowering compileEnv emitHelper context venomInst
+  stmtLowering exprLowering compileEnv emitHelper context venomInst forIterCondition
+  blockPrefixEquiv
 Libs
   fragFuelLib monadsyntax
 
@@ -105,7 +107,15 @@ Proof
   metis_tac[loop_distance_decreases]
 QED
 
-Theorem iter_cond_outcome[local]:
+Theorem iter_condition_fuel[local]:
+  fuel_ok {} {} {ex;bl} (iter_condition ce loc reread arr idx lenop ex bl)
+Proof
+  Cases_on `reread` >> simp[iter_condition_def] >>
+  fuel_auto [fuel_ok_emit_op, fuel_ok_compile_ptr_load, fuel_ok_emit_inst_jnz] >>
+  simp[venomInstTheory.is_terminator_def]
+QED
+
+Theorem iter_cond_entry_length[local]:
   (do d <- emit_op EQ [Var idx; lenop];
       emit_inst JNZ [d; Label ex; Label bl] [] od) a = ((),b) /\
   fn_has_code a b fn /\ no_phi_fn fn /\ callees_stable G ctx fn /\
@@ -168,44 +178,257 @@ Proof
   simp[EQ_SYM_EQ]
 QED
 
+Theorem iter_cond_first_instruction[local]:
+  iter_condition ce loc reread arr idx lenop ex bl a = ((),b) /\
+  (reread ==> is_slot_addressed loc) /\ fn_has_code a b fn ==>
+  ?bb. lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+       get_instruction bb (LENGTH a.cs_current_insts) =
+         SOME (mk_inst a.cs_next_id EQ [Var idx;lenop]
+                 [STRING #"%" (toString a.cs_next_var)])
+Proof
+  Cases_on `reread` >> Cases_on `loc` >>
+  simp[iter_condition_def, is_slot_addressed_def, compile_ptr_load_def,
+       emit_op_def, emit_inst_def, comp_bind_def, comp_return_def,
+       fresh_id_def, fresh_var_def, emit_def, comp_ignore_bind_def] >>
+  rpt strip_tac >> gvs[] >> drule fragExecTheory.fn_has_code_same_block >>
+  simp[GSYM listTheory.APPEND_ASSOC] >> strip_tac >>
+  qexists_tac `bb` >> simp[] >>
+  first_x_assum (qspec_then `0` mp_tac) >> simp[]
+QED
+
 Theorem iter_cond_missing[local]:
-  (do d <- emit_op EQ [Var idx; lenop];
-      emit_inst JNZ [d; Label ex; Label bl] [] od) a = ((),b) /\
-  fn_has_code a b fn /\ at_point a s /\
+  iter_condition ce loc reread arr idx lenop ex bl a = ((),b) /\
+  (reread ==> is_slot_addressed loc) /\ fn_has_code a b fn /\ at_point a s /\
   (lookup_var idx s = NONE \/ eval_operand lenop s = NONE) ==>
   ?j. j <= 1 /\ fuel_outcome G ctx fn s j (\t. F)
 Proof
-  simp[emit_op_def, emit_inst_def, comp_bind_def, comp_return_def,
-       fresh_id_def, fresh_var_def, emit_def, comp_ignore_bind_def] >>
-  rpt strip_tac >> gvs[] >>
-  drule fragExecTheory.fn_has_code_same_block >>
-  simp[GSYM listTheory.APPEND_ASSOC] >> strip_tac >>
-  `get_instruction bb (LENGTH a.cs_current_insts) =
-     SOME (mk_inst a.cs_next_id EQ [Var idx; lenop]
-        [STRING #"%" (toString a.cs_next_var)])` by
-    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  strip_tac >> drule_all iter_cond_first_instruction >> strip_tac >>
   gvs[at_point_def] >>
-  qexists_tac `0` >> simp[fuel_outcome_def] >> rpt strip_tac >>
-  simp[fragExecTheory.run_from_def,
-       Once venomExecSemanticsTheory.exec_block_def,
-       venomExecSemanticsTheory.step_inst_non_invoke,
-       venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+  qexists_tac `0` >> simp[fuel_outcome_def] >>
+  `!f. run_from f ctx fn s = run_from 0 ctx fn s` suffices_by simp[] >>
+  gen_tac >>
+  qspecl_then [`f`, `ctx`, `fn`, `s`, `bb`,
+    `mk_inst a.cs_next_id EQ [Var idx;lenop] [STRING #"%" (toString a.cs_next_var)]`]
+    mp_tac run_from_nonterm >>
+  qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`,
+    `mk_inst a.cs_next_id EQ [Var idx;lenop] [STRING #"%" (toString a.cs_next_var)]`]
+    mp_tac run_from_nonterm >>
+  simp[venomInstTheory.is_terminator_def, venomInstTheory.mk_inst_def] >>
+  simp[GSYM venomInstTheory.mk_inst_def, venomExecSemanticsTheory.step_inst_non_invoke] >>
+  simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
        venomExecSemanticsTheory.exec_pure2_def,
-       venomStateTheory.eval_operand_def, venomInstTheory.mk_inst_def,
-       at_point_def] >>
-  simp[Once venomExecSemanticsTheory.exec_block_def,
-       venomExecSemanticsTheory.step_inst_non_invoke,
-       venomExecSemanticsTheory.step_inst_base_opcode_eqs,
-       venomExecSemanticsTheory.exec_pure2_def,
-       venomStateTheory.eval_operand_def, venomInstTheory.mk_inst_def,
-       AllCaseEqs()] >>
-  once_rewrite_tac[venomExecSemanticsTheory.exec_block_def] >>
-  simp[venomExecSemanticsTheory.step_inst_non_invoke,
-       venomExecSemanticsTheory.step_inst_base_opcode_eqs,
-       venomExecSemanticsTheory.exec_pure2_def,
-       venomStateTheory.eval_operand_def, venomInstTheory.mk_inst_def,
-       AllCaseEqs()] >>
-  Cases_on `lookup_var idx s` >> simp[]
+       venomInstTheory.mk_inst_def, venomStateTheory.eval_operand_def] >>
+  Cases_on `lookup_var idx s` >> gvs[]
+QED
+
+Theorem iter_run_straight_line[local]:
+  !code s.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    (!i. i < LENGTH code ==>
+         get_instruction bb (s.vs_inst_idx + i) = SOME (EL i code)) /\
+    EVERY (\inst. inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode) code ==>
+    case run_inst_seq code s of
+      OK t => !f. run_from f ctx fn s =
+                  run_from f ctx fn (t with vs_inst_idx := s.vs_inst_idx + LENGTH code)
+    | _ => !f g. run_from f ctx fn s = run_from g ctx fn s
+Proof
+  Induct >> simp[exprLoweringPropsTheory.run_inst_seq_def] >>
+  rpt strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME h` by
+    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `!f. run_from f ctx fn s =
+    case step_inst_base h s of
+      OK t => run_from f ctx fn (t with vs_inst_idx := SUC s.vs_inst_idx)
+    | ans => ans` by
+    (gen_tac >>
+     qspecl_then [`f`,`ctx`,`fn`,`s`,`bb`,`h`] mp_tac run_from_nonterm >>
+     simp[venomExecSemanticsTheory.step_inst_non_invoke] >>
+     Cases_on `step_inst_base h s` >> simp[]) >>
+  Cases_on `step_inst_base h s` >> simp[] >>
+  rename1 `step_inst_base h s = OK t` >>
+  `t.vs_current_bb = s.vs_current_bb` by
+    metis_tac[venomInstPropsTheory.step_preserves_control_flow,
+              venomExecSemanticsTheory.step_inst_non_invoke] >>
+  first_x_assum (qspec_then `t with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  simp[] >>
+  impl_tac
+  >- (rpt strip_tac >>
+      `SUC i < SUC (LENGTH code)` by simp[] >>
+      qpat_assum `!i. i < SUC (LENGTH code) ==> _`
+        (drule_then mp_tac) >>
+      simp_tac std_ss [arithmeticTheory.ADD_CLAUSES, listTheory.EL_def, listTheory.TL]) >>
+  `EVERY (\inst. ~is_terminator inst.inst_opcode) code` by
+    fs[listTheory.EVERY_MEM] >>
+  simp[fragExecTheory.run_inst_seq_inst_idx, arithmeticTheory.ADD_CLAUSES] >>
+  Cases_on `run_inst_seq code t` >>
+  simp[instIdxIndepTheory.exec_result_map_def]
+QED
+
+Theorem iter_word_or_bool[local]:
+  word_or (bool_to_word p) (bool_to_word q) = bool_to_word (p \/ q)
+Proof
+  Cases_on `p` >> Cases_on `q` >>
+  simp[venomExecSemanticsTheory.bool_to_word_def, wordsTheory.WORD_OR_CLAUSES]
+QED
+
+Theorem iter_checked_code[local]:
+  iter_condition ce loc T arr idx lenop ex bl a = ((),b) /\
+  is_slot_addressed loc ==>
+  b.cs_current_bb = a.cs_current_bb /\
+  b.cs_current_insts = a.cs_current_insts ++
+    iter_checked_prefix (loc = LocTransient) a.cs_next_id
+      (\n. STRING #"%" (toString (a.cs_next_var + n))) arr idx lenop ++
+    [mk_inst (a.cs_next_id + 5) JNZ
+      [Var (STRING #"%" (toString (a.cs_next_var + 4))); Label ex; Label bl] []]
+Proof
+  Cases_on `loc` >>
+  simp[is_slot_addressed_def, iter_condition_def, compile_ptr_load_def,
+       emit_op_def, emit_inst_def, comp_bind_def, comp_return_def,
+       fresh_id_def, fresh_var_def, emit_def, comp_ignore_bind_def] >>
+  strip_tac >> gvs[iter_checked_prefix_def] >>
+  simp_tac std_ss [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND]
+QED
+
+Theorem iter_checked_prefix_runs[local]:
+  lookup_var idx s = SOME i /\ eval_operand lenop s = SOME l /\
+  var_below M idx /\ M <= n ==>
+  case run_inst_seq
+    (iter_checked_prefix tr id (\k. STRING #"%" (toString (n + k))) arr idx lenop) s of
+    OK t =>
+      vars_kept M {} s t /\ t.vs_current_bb = s.vs_current_bb /\
+      (?exit. (i = l ==> exit) /\
+              lookup_var (STRING #"%" (toString (n + 4))) t =
+                SOME (bool_to_word exit))
+  | _ => T
+Proof
+  strip_tac >>
+  `!v k. var_below M v ==> v <> STRING #"%" (toString (n + k))` by
+    (rpt strip_tac >> gvs[var_below_def] >>
+     first_x_assum (qspec_then `n + k` mp_tac) >> impl_tac >> decide_tac) >>
+  `!k. idx <> STRING #"%" (toString (n + k))` by simp[] >>
+  qabbrev_tac `u = update_var (STRING #"%" (toString n)) (bool_to_word (i = l)) s` >>
+  `step_inst_base (mk_inst id EQ [Var idx;lenop] [STRING #"%" (toString n)]) s =
+     OK u` by
+    simp[Abbr `u`, venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+         venomExecSemanticsTheory.exec_pure2_def, venomInstTheory.mk_inst_def,
+         venomStateTheory.eval_operand_def] >>
+  simp[iter_checked_prefix_def, exprLoweringPropsTheory.run_inst_seq_def] >>
+  Cases_on `eval_operand arr u`
+  >- (Cases_on `tr` >>
+      simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+           venomExecSemanticsTheory.exec_read1_def, venomInstTheory.mk_inst_def]) >>
+  `idx <> STRING #"%" (toString n)` by
+    qpat_assum `var_below M idx` (fn th =>
+      MATCH_ACCEPT_TAC (MATCH_MP (Q.SPEC `n` (REWRITE_RULE [var_below_def] th))
+        (ASSUME ``M <= n:num``))) >>
+  `lookup_var idx u = SOME i` by simp[Abbr `u`, lookup_var_update_var_other] >>
+  `STRING #"%" (toString (n + 1)) <> idx` by
+    (qpat_assum `var_below M idx` (fn th =>
+       mp_tac (Q.SPEC `n + 1` (REWRITE_RULE [var_below_def] th))) >>
+     `M <= n + 1` by decide_tac >> simp[EQ_SYM_EQ]) >>
+  `FLOOKUP s.vs_vars idx = SOME i` by fs[venomStateTheory.lookup_var_def] >>
+  qabbrev_tac `v = if tr then tload x u else sload x u` >>
+  `step_inst_base (mk_inst (id + 1) (if tr then TLOAD else SLOAD) [arr]
+                     [STRING #"%" (toString (n + 1))]) u =
+     OK (update_var (STRING #"%" (toString (n + 1))) v u)` by
+    (Cases_on `tr` >>
+     simp[Abbr `v`, venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+          venomExecSemanticsTheory.exec_read1_def, venomInstTheory.mk_inst_def]) >>
+  Cases_on `tr` >> gvs[] >>
+  simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+       venomExecSemanticsTheory.exec_pure1_def, venomExecSemanticsTheory.exec_pure2_def,
+       venomInstTheory.mk_inst_def, venomStateTheory.eval_operand_def,
+       venomStateTheory.lookup_var_def, venomStateTheory.update_var_def,
+       finite_mapTheory.FLOOKUP_UPDATE, ASCIInumbersTheory.toString_inj,
+       arithmeticPropsTheory.bool_to_word_eq_0w, iter_word_or_bool,
+       vars_kept_def, Abbr `u`, venomStateTheory.update_var_def] >>
+  rpt conj_tac >>
+  FIRST [
+    qexists_tac `i = l \/ ~(w2n i < w2n v)` >> simp[],
+    qx_gen_tac `y` >> strip_tac >>
+    `!k. STRING #"%" (toString (n + k)) <> y` by
+      (gen_tac >> `M <= n + k` by decide_tac >>
+       qpat_assum `var_below M y` (fn th =>
+         mp_tac (Q.SPEC `n + k` (REWRITE_RULE [var_below_def] th))) >>
+       simp[EQ_SYM_EQ]) >>
+    `STRING #"%" (toString n) <> y` by
+      (qpat_assum `!k. STRING _ _ <> y` (qspec_then `0` mp_tac) >>
+       simp_tac std_ss [arithmeticTheory.ADD_CLAUSES]) >>
+    simp[]]
+QED
+
+Theorem iter_cond_outcome[local]:
+  iter_condition ce loc reread arr idx lenop ex bl a = ((),b) /\
+  (reread ==> is_slot_addressed loc) /\
+  fn_has_code a b fn /\ no_phi_fn fn /\ callees_stable G ctx fn /\
+  at_point a s /\ lookup_var idx s = SOME i /\ eval_operand lenop s = SOME l /\
+  var_below N idx /\ N <= a.cs_next_var ==>
+  ?j. j <= 1 /\ fuel_outcome G ctx fn s j
+    (\t. vars_kept N {} s t /\ t.vs_inst_idx = 0 /\
+         (t.vs_current_bb = ex \/ (i <> l /\ t.vs_current_bb = bl)))
+Proof
+  Cases_on `reread`
+  >- (
+    simp[] >> strip_tac >> drule_all iter_checked_code >> strip_tac >>
+    qabbrev_tac `code = iter_checked_prefix (loc = LocTransient) a.cs_next_id
+      (\n. STRING #"%" (toString (a.cs_next_var + n))) arr idx lenop` >>
+    qabbrev_tac `jump = mk_inst (a.cs_next_id + 5) JNZ
+      [Var (STRING #"%" (toString (a.cs_next_var + 4))); Label ex; Label bl] []` >>
+    `b.cs_current_insts = a.cs_current_insts ++ (code ++ [jump])` by
+      simp[Abbr `code`, Abbr `jump`, listTheory.APPEND_ASSOC] >>
+    mp_tac (Q.SPECL [`a`,`b`,`fn`,`code ++ [jump]`]
+      fragExecTheory.fn_has_code_same_block) >>
+    simp[] >> strip_tac >>
+    `LENGTH code = 5` by simp[Abbr `code`, iter_checked_prefix_def] >>
+    `EL 5 (code ++ [jump]) = jump` by simp[listTheory.EL_APPEND_EQN] >>
+    `get_instruction bb (5 + LENGTH a.cs_current_insts) = SOME jump` by
+      (qpat_assum `!n. n < LENGTH code + 1 ==> get_instruction _ _ = _`
+         (qspec_then `5` mp_tac) >> simp[]) >>
+    `get_instruction bb (LENGTH a.cs_current_insts + 5) = SOME jump` by
+      metis_tac[arithmeticTheory.ADD_COMM] >>
+    mp_tac (Q.INST [`tr` |-> `loc = LocTransient`, `id` |-> `a.cs_next_id`,
+      `arr` |-> `arr`, `n` |-> `a.cs_next_var`, `M` |-> `N`]
+      iter_checked_prefix_runs) >>
+    qpat_assum `Abbrev (code = _)`
+      (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+    simp[] >> strip_tac >>
+    `case run_inst_seq code s of
+         OK t => !f. run_from f ctx fn s =
+                      run_from f ctx fn (t with vs_inst_idx := s.vs_inst_idx + 5)
+       | _ => !f g. run_from f ctx fn s = run_from g ctx fn s` by
+      (mp_tac (Q.SPECL [`code`,`s`] iter_run_straight_line) >>
+       impl_tac
+       >- (gvs[at_point_def] >> conj_tac
+           >- (rpt strip_tac >> first_x_assum (qspec_then `i'` mp_tac) >>
+               simp[rich_listTheory.EL_APPEND1]) >>
+           Cases_on `loc = LocTransient` >>
+           simp[Abbr `code`, iter_checked_prefix_def, venomInstTheory.mk_inst_def,
+                venomInstTheory.is_terminator_def]) >>
+       simp[]) >>
+    Cases_on `run_inst_seq code s` >> gvs[] >>
+    TRY (qexists_tac `0` >> simp[fuel_outcome_def] >> NO_TAC) >>
+    rename1 `run_inst_seq code s = OK t` >>
+    qabbrev_tac `u = t with vs_inst_idx := s.vs_inst_idx + 5` >>
+    `fuel_outcome G ctx fn u 1
+      (\v. vars_kept N {} s v /\ v.vs_inst_idx = 0 /\
+           (v.vs_current_bb = ex \/ (i <> l /\ v.vs_current_bb = bl)))`
+    suffices_by (strip_tac >> qexists_tac `1` >> gvs[fuel_outcome_def] >> metis_tac[]) >>
+    irule fuel_outcome_jump >> simp[] >>
+    qexistsl_tac [`bb`, `jump`, `if exit then ex else bl`] >>
+    gvs[Abbr `u`, Abbr `jump`, at_point_def, venomStateTheory.eval_operand_def,
+        venomStateTheory.lookup_var_def, venomStateTheory.jump_to_def,
+        venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def,
+        venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+        arithmeticPropsTheory.bool_to_word_neq_0w, vars_kept_def] >>
+    Cases_on `exit` >> simp[]) >>
+  `iter_condition ce loc F arr idx lenop ex bl =
+    (do d <- emit_op EQ [Var idx;lenop]; emit_inst JNZ [d; Label ex; Label bl] [] od)` by
+    (simp[FUN_EQ_THM, iter_condition_def, comp_bind_def, comp_return_def] >>
+     gen_tac >> Cases_on `emit_op EQ [Var idx;lenop] x` >> simp[]) >>
+  fs[] >> strip_tac >> drule_all iter_cond_entry_length >> strip_tac >>
+  qexists_tac `j` >> simp[] >>
+  irule fuel_outcome_weaken >> goal_assum (drule_at Any) >>
+  Cases_on `i = l` >> simp[]
 QED
 
 Theorem iter_incr_outcome[local]:
@@ -470,17 +693,14 @@ Theorem iter_compile_layout[local]:
   !ce lc ty id fty arr_e bound body s r t.
   compile_stmt ce lc ty (For id fty (Array arr_e) bound body) s = (r,t) ==>
   r = () /\
-  ?bc arr loc lenop idx cl bl il xl p c0 c1 b0 b1 i0 i1.
-    (let arr_ty = expr_type arr_e in
-     let is_dynamic = (case arr_ty of ArrayT _ (Dynamic _) => T | _ => F) in
-     let count = (case arr_ty of ArrayT _ (Dynamic n) => n
-                               | ArrayT _ (Fixed n) => n | _ => 0) in
-     do arr_vv <- compile_expr ce arr_ty arr_e;
+  ?bc arr loc lenop idx cl bl il xl p c0 c1 b0 b1 i0 i1 reread.
+    (do arr_vv <- compile_expr ce (expr_type arr_e) arr_e;
         arr_op <- return (vv_operand arr_vv);
         loc <- return (case vv_location arr_vv of SOME l => l | NONE => LocMemory);
-        len_op <- (if is_dynamic then
+        len_op <- (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
           compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr_op
-          else return (Lit (n2w count)));
+          else return (Lit (n2w (case expr_type arr_e of
+            ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))));
         body_cenv <- declare_local ce id fty;
         emit_local_alloca body_cenv id;
         entry_lbl <- fresh_label "iter_entry";
@@ -492,35 +712,42 @@ Theorem iter_compile_layout[local]:
         new_block entry_lbl;
         idx_var <- fresh_var;
         emit_inst ASSIGN [Lit 0w] [idx_var];
-        (if is_dynamic then
-          do invalid <- emit_op GT [len_op; Lit (n2w count)];
-             valid <- emit_op ISZERO [invalid]; emit_void ASSERT [valid] od
+        (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
+          do invalid <- emit_op GT [len_op; Lit (n2w (case expr_type arr_e of
+               ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))];
+             valid <- emit_op ISZERO [invalid];
+             emit_void ASSERT [valid] od
          else return ());
         return (body_cenv,arr_op,loc,len_op,idx_var,
                 cond_lbl,body_lbl,incr_lbl,exit_lbl)
      od) s = ((bc,arr,loc,lenop,idx,cl,bl,il,xl),p) /\
     (do emit_inst JMP [Label cl] []; new_block cl; return () od) p = ((),c0) /\
-    (do d <- emit_op EQ [Var idx;lenop];
-        emit_inst JNZ [d;Label xl;Label bl] [] od) c0 = ((),c1) /\
+    (reread <=> (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) /\
+                is_slot_addressed loc /\ stmts_contain_writeable_call ce.ce_modules body) /\
+    iter_condition ce loc reread arr idx lenop xl bl c0 = ((),c1) /\
     (do new_block bl; return () od) c1 = ((),b0) /\
-    (let arr_ty = expr_type arr_e in
-     let is_dynamic = (case arr_ty of ArrayT _ (Dynamic _) => T | _ => F) in
-     let arr_elem_ty = (case arr_ty of ArrayT et _ => et | _ => fty) in
-     do offset_base <- return (if is_dynamic then word_scale loc else 0);
+    (do offset_base <- return
+          (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F)
+           then word_scale loc else 0);
         idx_offset <- emit_op MUL [Var idx;
-          Lit (n2w (elem_size_in_location ce loc arr_elem_ty))];
+          Lit (n2w (elem_size_in_location ce loc
+            (case expr_type arr_e of ArrayT et _ => et | _ => fty)))];
         total_offset <- (if offset_base > 0 then
           emit_op ADD [Lit (n2w offset_base);idx_offset] else return idx_offset);
         elem_ptr <- emit_op ADD [arr;total_offset];
         (case FLOOKUP bc.ce_vars id of
            SOME (MemLoc off _) =>
              compile_iter_elem_copy ce elem_ptr (Lit (n2w off))
-               (elem_size_in_location ce loc arr_elem_ty)
-               loc (is_slot_addressed loc) fty arr_elem_ty
+               (elem_size_in_location ce loc
+                 (case expr_type arr_e of ArrayT et _ => et | _ => fty))
+               loc (is_slot_addressed loc) fty
+               (case expr_type arr_e of ArrayT et _ => et | _ => fty)
          | SOME (PtrVar ptr_op _) =>
              compile_iter_elem_copy ce elem_ptr ptr_op
-               (elem_size_in_location ce loc arr_elem_ty)
-               loc (is_slot_addressed loc) fty arr_elem_ty
+               (elem_size_in_location ce loc
+                 (case expr_type arr_e of ArrayT et _ => et | _ => fty))
+               loc (is_slot_addressed loc) fty
+               (case expr_type arr_e of ArrayT et _ => et | _ => fty)
          | _ => emit_void INVALID []);
         compile_stmts bc (InLoop xl il) ty body;
         emit_jmp_if_not_terminated il od) b0 = ((),b1) /\
@@ -531,15 +758,14 @@ Theorem iter_compile_layout[local]:
     (do new_block xl; return () od) i1 = ((),t)
 Proof
   rpt gen_tac >>
-  simp_tac std_ss [Once compile_stmt_def, LET_THM,
+  simp_tac std_ss [Once compile_stmt_def, iter_condition_def, LET_THM,
     comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[])
 QED
 
 Theorem iter_control_contract[local]:
   (do emit_inst JMP [Label cl] []; new_block cl; return () od) p = ((),c0) /\
-  (do d <- emit_op EQ [Var idx;lenop];
-      emit_inst JNZ [d;Label xl;Label bl] [] od) c0 = ((),c1) /\
+  iter_condition ce loc reread arr idx lenop xl bl c0 = ((),c1) /\
   (do new_block bl; return () od) c1 = ((),b0) /\
   (do new_block il; return () od) b1 = ((),i0) /\
   (do d <- emit_op ADD [Var idx;Lit 1w];
@@ -558,11 +784,8 @@ Proof
   `fuel_ok {} {} {cl}
     (do emit_inst JMP [Label cl] []; new_block cl; return () od)` by
     (fuel_auto [fuel_ok_emit_inst_jmp] >> simp[]) >>
-  `fuel_ok {} {} {xl;bl}
-    (do d <- emit_op EQ [Var idx;lenop];
-        emit_inst JNZ [d;Label xl;Label bl] [] od)` by
-    (fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst_jnz] >>
-     simp[venomInstTheory.is_terminator_def]) >>
+  `fuel_ok {} {} {xl;bl} (iter_condition ce loc reread arr idx lenop xl bl)` by
+    irule iter_condition_fuel >>
   `fuel_ok {idx} {} {cl}
     (do d <- emit_op ADD [Var idx;Lit 1w];
         emit_inst ASSIGN [d] [idx]; emit_inst JMP [Label cl] [] od)` by
@@ -677,8 +900,7 @@ QED
 
 Theorem iter_layout_structure[local]:
   (do emit_inst JMP [Label cl] []; new_block cl; return () od) p = ((),c0) /\
-  (do d <- emit_op EQ [Var idx;lenop];
-      emit_inst JNZ [d;Label xl;Label bl] [] od) c0 = ((),c1) /\
+  iter_condition ce loc reread arr idx lenop xl bl c0 = ((),c1) /\
   (do new_block bl; return () od) c1 = ((),b0) /\
   (do new_block il; return () od) b1 = ((),i0) /\
   (do d <- emit_op ADD [Var idx;Lit 1w];
@@ -835,8 +1057,8 @@ QED
 
 
 Theorem iter_round_outcome[local]:
-  (do d <- emit_op EQ [Var idx; lenop];
-      emit_inst JNZ [d; Label xl; Label bl] [] od) c0 = ((),c1) /\
+  iter_condition ce loc reread arr idx lenop xl bl c0 = ((),c1) /\
+  (reread ==> is_slot_addressed loc) /\
   (do d <- emit_op ADD [Var idx; Lit 1w];
       emit_inst ASSIGN [d] [idx]; emit_inst JMP [Label cl] [] od) i0 = ((),i1) /\
   frag_fuel Wb {il} (E UNION {xl}) b0 i0 Kroute /\
@@ -869,7 +1091,7 @@ Proof
     qx_gen_tac `v` >> BETA_TAC >> strip_tac >>
     `vars_kept N Wv u v` by
       (gvs[vars_kept_def, var_below_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
-    Cases_on `i = l`
+    Cases_on `v.vs_current_bb = xl`
     >- (qexists_tac `0` >> simp[] >> irule fuel_outcome_refl >> gvs[]) >>
     `at_point b0 v` by gvs[at_point_def] >>
     `lookup_var idx v = SOME i` by metis_tac[vars_kept_def, pred_setTheory.NOT_IN_EMPTY] >>
@@ -934,7 +1156,7 @@ Proof
   drule iter_compile_layout >> strip_tac >>
   drule_all iter_control_contract >> strip_tac >>
   `p.cs_next_var <= b0.cs_next_var` by decide_tac >>
-  drule_all iter_slice_contract >> strip_tac >>
+  drule_all (SIMP_RULE std_ss [LET_THM] iter_slice_contract) >> strip_tac >>
   drule_all iter_layout_structure >> strip_tac >>
   simp[] >>
   rename1 `frag_fuel Wv {} E st p Kpre` >>
@@ -979,6 +1201,8 @@ Proof
   `!x. var_below N x /\ x IN Wb ==> x IN Wv` by
     (rpt strip_tac >> first_x_assum irule >> simp[] >>
      gvs[var_below_def] >> decide_tac) >>
+  qmatch_asmsub_abbrev_tac `iter_condition _ loc reread _ _ _ _ _ _ = _` >>
+  `reread ==> is_slot_addressed loc` by simp[Abbr `reread`] >>
   `!u i l. at_point c0 u /\ lookup_var idx u = SOME i /\
       eval_operand lenop u = SOME l ==>
     ?j. j <= Kroute + 2 /\ fuel_outcome G ctx fn u j
@@ -987,7 +1211,8 @@ Proof
          (at_point c0 v /\ i <> l /\ lookup_var idx v = SOME (i + 1w) /\
           eval_operand lenop v = SOME l)))` by
     (rpt gen_tac >> strip_tac >> irule iter_round_outcome >> simp[] >>
-     qexistsl_tac [`p.cs_next_var`, `Wb`, `b0`, `c1`, `i0`, `i1`, `il`] >> simp[]) >>
+     qexistsl_tac [`p.cs_next_var`, `Wb`, `arr`, `b0`, `c1`, `cenv`,
+                   `i0`, `i1`, `il`, `loc`, `reread`] >> simp[]) >>
   drule iter_round_cycle >> strip_tac >>
   qpat_x_assum `frag_fuel Wv {} E st c0 _`
     (mp_tac o PURE_REWRITE_RULE [frag_fuel_def]) >>

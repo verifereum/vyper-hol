@@ -1,12 +1,21 @@
 Theory contractInvContextProps
 Ancestors
-  bodyInvSplit compileUnit vyperCompiler alist
+  bodyInvSplit compileUnit compileEnv vyperCompiler vyperInterpreter
+  vyperSubscriptOverlap alist
 
 Theorem contract_inv_singleton_source_modules:
   contract_inv [(NONE,tops)] [] ctx cenv cx ==>
   ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]
 Proof
   simp[contract_inv_def]
+QED
+
+Theorem contract_inv_for_rereads_length:
+  contract_inv mods exps ctx cenv cx ==>
+  for_rereads_length cx stmts =
+    stmts_contain_writeable_call cenv.ce_modules stmts
+Proof
+  simp[contract_inv_def, cenv_module_pins_mods_def, for_rereads_length_def]
 QED
 
 Theorem contract_inv_lowering_context:

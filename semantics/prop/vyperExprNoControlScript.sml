@@ -399,6 +399,15 @@ Proof
   NC_DEF [result_array_length_def]
 QED
 
+Theorem for_index_in_bounds_no_control:
+  for_index_in_bounds cx cur rest st = (INR exc,st') ==> no_control_exc exc
+Proof
+  Cases_on `cur` >> simp[for_index_in_bounds_def, return_def] >>
+  PairCases_on `x` >> simp[for_index_in_bounds_def, bind_def, return_def] >>
+  Cases_on `result_array_length cx x0 st` >> Cases_on `q` >> simp[] >>
+  metis_tac[result_array_length_no_control]
+QED
+
 Theorem place_type_value_no_control:
   place_type_value cx p st = (INR exc,st') ==> no_control_exc exc
 Proof
@@ -518,7 +527,7 @@ val NC_EVAL_CASE =
 
 val canonical_no_control_ind = evaluate_ind
   |> Q.SPECL [`\cx s. T`, `\cx ss. T`, `\cx it. T`,
-              `\cx ty nm body vs. T`,
+              `\cx ty nm body cur vs. T`,
               `\cx e. !s exc st'. eval_expr cx e s = (INR exc,st') ==> no_control_exc exc`,
               `\cx es. !s exc st'. eval_exprs cx es s = (INR exc,st') ==> no_control_exc exc`,
               `\cx t. !s exc st'. eval_base_place cx t s = (INR exc,st') ==> no_control_exc exc`,
@@ -587,7 +596,7 @@ QED
 
 val tuple_no_control_ind = evaluate_ind
   |> Q.SPECL [`\cx s. T`, `\cx ss. T`, `\cx it. T`,
-              `\cx ty nm body vs. T`, `\cx e. T`, `\cx es. T`,
+              `\cx ty nm body cur vs. T`, `\cx e. T`, `\cx es. T`,
               `\cx t. T`, `\cx t. T`,
               `\cx g v. !st exc st'. assign_tuple_targets cx g v st = (INR exc,st') ==> no_control_exc exc`,
               `\cx gs vs. !st exc st'. assign_tuple_target_list cx gs vs st = (INR exc,st') ==> no_control_exc exc`]

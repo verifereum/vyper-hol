@@ -208,8 +208,14 @@ Proof
   RF.array_length_tac (step storage)
 QED
 
+Theorem ordered_for_guard[local]:
+  ordered_record_frame (for_index_in_bounds cx cur rest)
+Proof
+  irule ordered_unchanged >> metis_tac[for_index_in_bounds_state]
+QED
+
 val places = [ordered_storage_locals, ordered_extend_place,
-              ordered_select, ordered_array_length] @ storage
+              ordered_select, ordered_array_length, ordered_for_guard] @ storage
 
 Theorem ordered_append_place[local]:
   !cx place v. ordered_record_frame (append_place cx place v)
@@ -275,7 +281,7 @@ Theorem ordered_eval[local]:
   (!cx s. ordered_record_frame (eval_stmt cx s)) /\
   (!cx ss. ordered_record_frame (eval_stmts cx ss)) /\
   (!cx it. ordered_record_frame (eval_iterator cx it)) /\
-  (!cx tyv nm body vs. ordered_record_frame (eval_for cx tyv nm body vs)) /\
+  (!cx tyv nm body cur vs. ordered_record_frame (eval_for cx tyv nm body cur vs)) /\
   (!cx e. ordered_record_frame (eval_expr cx e)) /\
   (!cx es. ordered_record_frame (eval_exprs cx es)) /\
   (!cx t. ordered_record_frame (eval_base_place cx t)) /\
@@ -283,7 +289,8 @@ Theorem ordered_eval[local]:
   (!cx t v. ordered_record_frame (assign_tuple_targets cx t v)) /\
   (!cx ts vs. ordered_record_frame (assign_tuple_target_list cx ts vs))
 Proof
-  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> ORDERED_EVAL_CASE
+  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> ORDERED_EVAL_CASE >>
+  fs[] >> first_assum (drule_all_then ACCEPT_TAC)
 QED
 
 Theorem prefix_record_entry_frames:

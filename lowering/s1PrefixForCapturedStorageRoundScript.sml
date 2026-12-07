@@ -39,7 +39,9 @@ Theorem for_captured_storage_round_from_head_prefix:
   (storage_trace_domain cx st0 es.storage_trace ==>
     lookup_scopes id es.scopes = NONE) /\
   body_const_cells_agree [(NONE,cx_tops cx)] cx env es /\
-  gas_admissible (eval_for cx tyv id stmts (a::rs)) (stmt_res_ok lctx) es /\
+  gas_admissible (eval_for cx tyv id stmts cur (a::rs)) (stmt_res_ok lctx) es /\
+  (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
+    (INL T,es with gas_obs := gs)) /\
   body_for_prefix_ok cx tyv id stmts (a::rs) /\
   (storage_trace_domain cx st0 es.storage_trace ==>
     gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) (cx_tops cx) cx st0
@@ -123,9 +125,11 @@ Resume for_captured_storage_round_from_head_prefix[body_entry]:
     simp[for_captured_storage_round_scope_def] >>
   `gas_admissible (eval_stmts cx stmts) (stmt_res_ok (InLoop exit incr)) eb` by
     (qpat_assum `eb = ei with scopes := _` SUBST1_TAC >>
-     drule_at (Pat `gas_admissible _ _ _`) forConsBodyGasTheory.captured_storage_body_admissible >>
-     disch_then (qspecl_then [`v`,`lctx`,`incr`,`exit`] mp_tac) >>
-     simp[Abbr `ei`,evaluation_state_fupdfupds]) >>
+     simp[Abbr `ei`,evaluation_state_fupdfupds] >>
+     irule forConsBodyGasTheory.captured_storage_body_admissible >>
+     simp[] >>
+     goal_assum (drule_at (Pat `gas_admissible _ _ _`)) >>
+     qexists_tac `lctx` >> simp[]) >>
   `!H. valid_horizon cx st0 H eb.storage_trace ==>
     stmt_state_rel H ctx func bc cx eb z /\ storage_well_formed_on cx eb (FST H) /\
     ghost_inv_at (DF H) lo d bc cx eb GG tt z` by

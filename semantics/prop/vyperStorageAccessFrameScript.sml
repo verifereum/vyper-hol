@@ -690,14 +690,14 @@ Theorem evaluate_finite_frame:
     call_evaluation_safe cx (int_calls_iterator it) /\ ^callable_closed cx A R /\
     ^safe_accesses A R (accesses_iterator it) (int_calls_iterator it) /\
     eval_iterator cx it st = (res,st') ==> ^frame cx A st st') /\
-  (!cx tyv id body vs. !A R env ret_ty ty env_after st res st'.
+  (!cx tyv id body cur vs. !A R env ret_ty ty env_after st res st'.
     evaluate_type env.type_defs ty = SOME tyv /\ EVERY (iterator_result_typed tyv) vs /\
     id NOTIN FDOM env.var_types /\
     type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
     ^typed_state env cx st /\ call_evaluation_safe cx (int_calls_stmts body) /\
     ^callable_closed cx A R /\
     ^safe_accesses A R (accesses_stmts body) (int_calls_stmts body) /\
-    eval_for cx tyv id body vs st = (res,st') ==> ^frame cx A st st') /\
+    eval_for cx tyv id body cur vs st = (res,st') ==> ^frame cx A st st') /\
   (!cx e. !A R env st res st'.
     (well_typed_expr env e \/ ?vt. type_place_expr env e = SOME vt) /\
     ^typed_state env cx st /\ call_evaluation_safe cx (int_calls_expr e) /\
@@ -823,8 +823,8 @@ Proof
               else if has ``eval_stmts cx (s::ss) st`` then suspend "stmts_cons" g
               else if has ``eval_iterator cx (Array e) st`` then suspend "iterator_array" g
               else if has ``eval_iterator cx (Range e1 e2) st`` then suspend "iterator_range" g
-              else if has ``eval_for cx tyv id bdy [] st`` then suspend "for_nil" g
-              else if has ``eval_for cx tyv id bdy (v::vs) st`` then suspend "for_cons" g
+              else if has ``eval_for cx tyv id bdy cur [] st`` then suspend "for_nil" g
+              else if has ``eval_for cx tyv id bdy cur (v::vs) st`` then suspend "for_cons" g
               else FAIL_TAC "unassigned-evaluate-case" g
             end
         | SOME tm =>
@@ -1472,7 +1472,7 @@ Resume evaluate_finite_frame[stmt_for]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `^callable_closed cx A R` (mk_asm "closure") >>
   qpat_x_assum `!tenv s0 tyv t. _` (mk_asm "iterator_ih") >>
-  qpat_x_assum `!tenv s0 tyv t s1 vs t1 s2 x t2. _` (mk_asm "loop_ih") >>
+  qpat_x_assum `!tenv s0 tyv t s1 arr vs t1 s2 x t2. _` (mk_asm "loop_ih") >>
   gvs[vyperTypeSystemTheory.type_stmt_def, accesses_stmt_def, int_calls_stmt_def] >>
   drule call_evaluation_safe_append_left >> strip_tac >>
   drule call_evaluation_safe_append_right >> strip_tac >>
@@ -1496,7 +1496,9 @@ Resume evaluate_finite_frame[stmt_for]:
   simp[Once evaluate_def, bind_def, lift_option_type_def, return_def] >>
   reverse (Cases_on `r1`) >> simp[]
   >- (strip_tac >> gvs[] >> asm "prefix" (ACCEPT_TAC o BETA_RULE)) >>
-  rename1 `eval_iterator cx it st = (INL vs,s1)` >>
+  rename1 `eval_iterator cx it st = (INL result,s1)` >>
+  PairCases_on `result` >> simp[] >>
+  rename1 `eval_iterator cx it st = (INL (arr,vs),s1)` >>
   Cases_on `compatible_bound (Dynamic n) (LENGTH vs)` >>
   simp[check_def, assert_def, return_def, raise_def, bind_def, ignore_bind_def]
   >- (strip_tac >>
@@ -1639,7 +1641,16 @@ Resume evaluate_finite_frame[for_nil]:
 QED
 Resume evaluate_finite_frame[for_cons]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  rename1 `eval_for _ _ _ _ (r::vs) _ = _` >>
+  rename1 `eval_for cx tyv id _ cur (r::vs) st = _` >>
+  Cases_on `for_index_in_bounds cx cur (LENGTH vs) st` >>
+  rename1 `for_index_in_bounds cx cur (LENGTH vs) st = (test,mid)` >>
+  `mid = st` by metis_tac[for_index_in_bounds_state] >>
+  qpat_x_assum `mid = st` SUBST_ALL_TAC >>
+  reverse (Cases_on `test = INL T`)
+  >- (drule_all eval_for_stop_state >> disch_then SUBST_ALL_TAC >>
+      BETA_TAC >> qexists_tac `[]` >> simp[]) >>
+  qpat_x_assum `test = INL T` SUBST_ALL_TAC >>
+  rule_assum_tac (PURE_REWRITE_RULE [boolTheory.NOT_CLAUSES]) >>
   `iterator_result_typed tyv r /\ EVERY (iterator_result_typed tyv) vs` by fs[] >>
   Cases_on `read_result cx r st` >>
   rename1 `read_result cx r st = (rd_res,st_rd)` >>
@@ -1647,15 +1658,15 @@ Resume evaluate_finite_frame[for_cons]:
   qpat_x_assum `st_rd = st` SUBST_ALL_TAC >>
   Cases_on `rd_res`
   >~ [`read_result cx r st = (INR exn,st)`]
-  >- (qpat_x_assum `eval_for _ _ _ _ (_::_) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def] >> strip_tac >> gvs[] >>
+  >- (drule_all eval_for_cons_read_error >> strip_tac >> gvs[] >>
       qexists_tac `[]` >> simp[]) >>
   rename1 `read_result cx r st = (INL v,st)` >>
   `value_has_type tyv v` by fs[] >>
-  qpat_x_assum `read_result cx r st = (INL v,st)` (fn rd =>
-    rpt (last_x_assum (fn ih => assume_tac (REWRITE_RULE [rd]
-      (SPECL [``st:evaluation_state``, ``v:value``, ``st:evaluation_state``] ih)))) >>
-    assume_tac rd) >>
+  qpat_assum `for_index_in_bounds cx cur (LENGTH vs) st = (INL T,st)` (fn guard =>
+    qpat_assum `read_result cx r st = (INL v,st)` (fn rd =>
+      rpt (last_x_assum (fn ih => assume_tac (REWRITE_RULE [guard,rd]
+        (SPECL [``st:evaluation_state``, ``T``, ``st:evaluation_state``,
+                ``st:evaluation_state``, ``v:value``, ``st:evaluation_state``] ih)))))) >>
   qpat_x_assum `^callable_closed cx A R` (mk_asm "closure") >>
   qpat_x_assum `!s'' x t. push_scope_with_var _ _ _ s'' = _ ==> _`
     (mk_asm "body_ih") >>
@@ -1664,11 +1675,9 @@ Resume evaluate_finite_frame[for_cons]:
   qpat_x_assum `^typed_state env cx st` (strip_assume_tac o BETA_RULE) >>
   `env.type_defs = get_tenv cx` by
     gvs[env_consistent_def, env_context_consistent_def] >>
-  qpat_x_assum `eval_for _ _ _ _ (_::_) _ = _` mp_tac >>
-  simp_tac (srw_ss()) [Once evaluate_def, bind_def, ignore_bind_def,
-                       push_scope_with_var_def, return_def] >>
-  qpat_assum `read_result cx r st = _` (fn th => rewrite_tac[th]) >>
-  simp_tac (srw_ss()) [] >>
+  qpat_x_assum `eval_for _ _ _ _ _ (_::_) _ = _` mp_tac >>
+  drule_all eval_for_cons_read >> disch_then (fn th => rewrite_tac[th]) >>
+  simp[bind_def, ignore_bind_def, push_scope_with_var_def, return_def] >>
   qmatch_goalsub_abbrev_tac `finally loop_body pop_scope stp` >>
   Cases_on `eval_stmts cx loop_stmts stp` >>
   rename1 `eval_stmts cx loop_stmts stp = (rb,sb)` >>

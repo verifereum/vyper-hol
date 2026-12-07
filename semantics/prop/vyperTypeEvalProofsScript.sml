@@ -567,6 +567,42 @@ Definition iterator_result_typed_def:
     | _ => F
 End
 
+Theorem storage_dynarray_source_some[local]:
+  storage_dynarray_source res = SOME arr ==>
+  arr = res /\
+  ?tr slot tv n. arr = PlaceR (StoragePlace tr slot (ArrayTV tv (Dynamic n)))
+Proof
+  Cases_on `res` >> rw[storage_dynarray_source_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem eval_iterator_dynarray_source:
+  eval_iterator cx it st = (INL (SOME arr,vs),st') ==>
+  storage_dynarray_source arr = SOME arr
+Proof
+  Cases_on `it` >>
+  rw[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
+  drule storage_dynarray_source_some >> simp[]
+QED
+
+Theorem for_index_in_bounds_typed:
+  OPTION_ALL (λa. storage_dynarray_source (FST a) = SOME (FST a)) cur ==>
+  ?more. for_index_in_bounds cx cur rest st = (INL more,st)
+Proof
+  Cases_on `cur` >> simp[for_index_in_bounds_def, return_def] >>
+  PairCases_on `x` >> simp[OPTION_ALL_def] >>
+  strip_tac >> drule storage_dynarray_source_some >> strip_tac >> gvs[] >>
+  Cases_on `tr` >> simp[for_index_in_bounds_def, result_array_length_def,
+      get_storage_backend_def, get_accounts_def, get_transient_storage_def,
+      bind_def, return_def]
+QED
+
+Theorem eval_for_guard_false:
+  for_index_in_bounds cx cur (LENGTH vs) st = (INL F,st) ==>
+  eval_for cx tyv id stmts cur (r::vs) st = (INL (),st)
+Proof
+  simp[Once evaluate_def, bind_def, return_def]
+QED
+
 Theorem iterator_result_read_typed:
   iterator_result_typed tyv r /\ read_result cx r st = (res,st') ==>
   st' = st /\ no_type_error_result res /\
@@ -1011,15 +1047,16 @@ QED
 
 Theorem eval_for_no_loop_control[local]:
   !vs cx tyv nm body st exn st'.
-    eval_for cx tyv nm body vs st = (INR exn,st') ==>
+    eval_for cx tyv nm body cur vs st = (INR exn,st') ==>
     exn <> BreakException /\ exn <> ContinueException
 Proof
   Induct >>
   rw[Once evaluate_def, bind_def, ignore_bind_def, try_def, finally_def,
      push_scope_with_var_def, pop_scope_def, handle_loop_exception_def,
-     return_def, raise_def, AllCaseEqs()] >>
+     return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
   gvs[return_def] >>
   TRY (Cases_on `e` >> gvs[handle_loop_exception_def, return_def, raise_def]) >>
+  imp_res_tac for_index_in_bounds_no_control >> gvs[no_control_exc_def] >>
   imp_res_tac read_result_no_control >> gvs[no_control_exc_def] >>
   res_tac >>
   gvs[]
@@ -1898,12 +1935,12 @@ Theorem iterator_range_tail_eval_sound:
     value_has_type tyv (IntV i2) /\
     lift_sum (get_range_limits (IntV i1) (IntV i2)) st = (range_res, st_tail) /\
     (case range_res of
-     | INL rl => return (GENLIST (\n. Value (IntV (FST rl + &n))) (SND rl)) st_tail
+     | INL rl => return (NONE : eval_result option, GENLIST (\n. Value (IntV (FST rl + &n))) (SND rl)) st_tail
      | INR err => raise err st_tail) = (res, st_final) ==>
     st_final = st /\
     no_type_error_result res /\
     (case res of
-     | INL vs => ?tyv'. evaluate_type type_defs expr_ty = SOME tyv' /\ EVERY (iterator_result_typed tyv') vs
+     | INL (_,vs) => ?tyv'. evaluate_type type_defs expr_ty = SOME tyv' /\ EVERY (iterator_result_typed tyv') vs
      | INR _ => T)
 Proof
   rpt gen_tac >> strip_tac >>

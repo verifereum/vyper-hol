@@ -15,20 +15,20 @@ val _ = Parse.hide "body";
 Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-  (( !tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (( !tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
       tenv = get_tenv cx /\
       lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-      eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+      eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
       check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
       body_for_full_ok cx tyv id body vs) /\
    (!tenv s'' tyv t.
       tenv = get_tenv cx /\
       lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) ==>
       body_iterator_full_ok cx (Array e)) /\
-   (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+   (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
       tenv = get_tenv cx /\
       lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-      eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+      eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
       check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
       body_for_prefix_ok cx tyv id body vs) /\
    (!tenv s'' tyv t.
@@ -76,16 +76,25 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
       gas_admissible
         (bind (array_iterator_results cx (expr_type e) rv)
           (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                           (eval_for cx tyv id body vs))) (stmt_res_ok lctx) em /\
+                           (eval_for cx tyv id body
+                     (if for_rereads_length cx body then
+                        OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
+                      else NONE) vs))) (stmt_res_ok lctx) em /\
       (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                       (INL vs,em with gas_obs := tail)) /\
              check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
              body_for_full_ok cx tyv id body vs /\ body_for_prefix_ok cx tyv id body vs /\
-             gas_admissible (eval_for cx tyv id body vs) (stmt_res_ok lctx) em) ==>
+             gas_admissible (eval_for cx tyv id body
+                     (if for_rereads_length cx body then
+                        OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
+                      else NONE) vs) (stmt_res_ok lctx) em) ==>
       gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
         (bind (array_iterator_results cx (expr_type e) rv)
           (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                           (eval_for cx tyv id body vs))) (em,u,G,tn)) ==>
+                           (eval_for cx tyv id body
+                     (if for_rereads_length cx body then
+                        OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
+                      else NONE) vs))) (em,u,G,tn)) ==>
    stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
      (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
@@ -133,27 +142,27 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
                     (INL vs,em with gas_obs := tail)) /\
       check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
       body_for_full_ok cx tyv id body vs /\ body_for_prefix_ok cx tyv id body vs /\
-      gas_admissible (eval_for cx tyv id body vs) (stmt_res_ok lctx) em) ==>
+      gas_admissible (eval_for cx tyv id body NONE vs) (stmt_res_ok lctx) em) ==>
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
       (bind (array_iterator_results cx (expr_type e) rv)
         (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                         (eval_for cx tyv id body vs))) (em,u,G,tn)) ==>
+                         (eval_for cx tyv id body NONE vs))) (em,u,G,tn)) ==>
   ~(?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
              supported_storage_value tops nid (ArrayT typ bd)) /\
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-     eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+     eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
      body_for_full_ok cx tyv id body vs) /\
   (!tenv s'' tyv t.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) ==>
      body_iterator_full_ok cx (Array e)) /\
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-     eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+     eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
      body_for_prefix_ok cx tyv id body vs) /\
   (!tenv s'' tyv t.
@@ -231,6 +240,13 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[capture]:
 QED
 
 Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[apply_snapshot]:
+  `storage_dynarray_source rv = NONE` by
+    (qpat_assum `(?av. rv = Value (ArrayV av)) \/ _` strip_assume_tac >>
+     gvs[vyperInterpreterTheory.storage_dynarray_source_def]) >>
+  qpat_assum `storage_dynarray_source rv = NONE` (fn th =>
+    qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _`
+      (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
+    simp[NoAsms,th]) >>
   asm_x "snapshot" irule >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (qexists `gas_explicit marks s0.vs_gas_readings` >> first_assum ACCEPT_TAC) >>

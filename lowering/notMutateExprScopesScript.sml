@@ -10,7 +10,8 @@ Theorem nonmutating_scopes_mutual[local]:
   (!(cx:evaluation_context) (ss:stmt list). T) /\
   (!(cx:evaluation_context) (it:iterator). T) /\
   (!(cx:evaluation_context) (tv:type_value) (id:string)
-    (body:stmt list) (vs:eval_result list). T) /\
+    (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
   (!cx e cenv s v s'. ~expr_can_mutate cenv e /\
     eval_expr cx e s = (INL v,s') ==> s'.scopes = s.scopes) /\
   (!cx es cenv s v s'. ~exprs_can_mutate cenv es /\

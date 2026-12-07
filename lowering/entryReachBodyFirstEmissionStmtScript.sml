@@ -947,6 +947,8 @@ val fe_array_suffix =
     gen_tac >> BETA_TAC >> IF_CASES_TAC >> simp[cs_appends_return, cs_appends_emit_helpers])
   >>~- ([`cs_appends (compile_stmts _ _ _ _)`],
     rw[cs_appends_def] >> metis_tac[compile_stmt_labels, pairTheory.SND]) >>
+  all_tac >>~- ([`cs_appends (compile_ptr_load _ _ _ _)`],
+    rw[cs_appends_def] >> metis_tac[compile_ptr_load_labels, pairTheory.SND]) >>
   pop_assum kall_tac >> Cases_on `FLOOKUP body_cenv.ce_vars id` >>
   simp[cs_appends_emit_helpers] >> Cases_on `x` >> simp[cs_appends_emit_helpers] >>
   pure_rewrite_tac[compile_iter_elem_copy_def, contextTheory.compile_slot_to_memory_def] >>

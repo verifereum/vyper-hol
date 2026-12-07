@@ -53,15 +53,6 @@ Proof
     gas_shadow_compile_log_save_arg]
 QED
 
-Theorem gas_shadow_custom_error_exprs:
-  custom_error_exprs (gas_shadow_custom_error err) =
-    MAP gas_shadow_expr (custom_error_exprs err)
-Proof
-  Cases_on `err` >>
-  simp[gas_shadow_custom_error_def, custom_error_exprs_def, MAP_MAP_o,
-       combinTheory.o_DEF, pairTheory.PAIR_MAP_THM]
-QED
-
 Theorem gas_shadow_compile_revert_with_custom_error:
   gas_shadow_compiles (compile_revert_with_custom_error cenv err)
     (compile_revert_with_custom_error (gas_shadow_env sd cenv) (gas_shadow_custom_error err))

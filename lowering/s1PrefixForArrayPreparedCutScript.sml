@@ -15,16 +15,16 @@ val _ = Parse.hide "body";
 Theorem for_array_prepared_expr_cut_frag_prefix:
   !cx id typ e n loop_body DF lo d PG tops ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-     eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+     eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
      body_for_full_ok cx tyv id loop_body vs) /\
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-     eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+     eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
      body_for_prefix_ok cx tyv id loop_body vs) /\
   (!tenv s'' tyv t.
@@ -81,7 +81,10 @@ Theorem for_array_prepared_expr_cut_frag_prefix:
      gas_admissible
        (bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                 (eval_for cx tyv id loop_body vs))) (stmt_res_ok lctx) em /\
+                 (eval_for cx tyv id loop_body
+                   (if for_rereads_length cx loop_body then
+                      OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
+                    else NONE) vs))) (stmt_res_ok lctx) em /\
      (!vs. (!tail. array_iterator_results cx (expr_type e) rv
                        (em with gas_obs := tail) =
                      (INL vs,em with gas_obs := tail)) /\
@@ -89,12 +92,18 @@ Theorem for_array_prepared_expr_cut_frag_prefix:
               (INL (),em) ==>
             body_for_full_ok cx tyv id loop_body vs /\
             body_for_prefix_ok cx tyv id loop_body vs /\
-            gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
+            gas_admissible (eval_for cx tyv id loop_body
+                   (if for_rereads_length cx loop_body then
+                      OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
+                    else NONE) vs) (stmt_res_ok lctx) em) ==>
      gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        cx st0
        (bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                 (eval_for cx tyv id loop_body vs)))
+                 (eval_for cx tyv id loop_body
+                   (if for_rereads_length cx loop_body then
+                      OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
+                    else NONE) vs)))
        (em,u,G,tn)) ==>
   stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (stmt_env cenv lctx ret_ty (For id typ (Array e) n loop_body))
@@ -159,8 +168,11 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
      bind (eval_expr cx e)
        (\rv. bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-           (eval_for cx tyv id loop_body vs)))` by
-    (simp[evaluate_def, lift_option_type_def, bind_return, bind_assoc]) >>
+           (eval_for cx tyv id loop_body
+                   (if for_rereads_length cx loop_body then
+                      OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
+                    else NONE) vs)))` by
+    (simp[evaluate_def, LET_THM, lift_option_type_def, bind_return, bind_assoc, pairTheory.UNCURRY]) >>
   pop_assum SUBST_ALL_TAC >>
   qpat_assum `body_inv _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [body_inv_split_def]) >>
@@ -244,7 +256,10 @@ Resume for_array_prepared_expr_cut_frag_prefix[normal]:
   `gas_admissible
      (bind (array_iterator_results cx (expr_type e) rv)
        (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-               (eval_for cx tyv id loop_body vs))) (stmt_res_ok lctx) em` by
+               (eval_for cx tyv id loop_body
+                   (if for_rereads_length cx loop_body then
+                      OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
+                    else NONE) vs))) (stmt_res_ok lctx) em` by
     (drule_all gas_admissible_bind_tail >> simp[]) >>
   qpat_assum `!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv marks rv em G tn u. _` irule >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -259,21 +274,25 @@ QED
 Resume for_array_prepared_expr_cut_frag_prefix[loop_ih]:
   qx_gen_tac `vs` >> strip_tac >>
   `eval_iterator cx (Array e)
-      (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (INL vs,em)` by
-    (simp[Once evaluate_def,bind_def] >>
-     qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
+      (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
+      (INL (storage_dynarray_source rv,vs),em)` by
+    (qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
      qpat_assum `!tail. array_iterator_results _ _ _ _ = _` (qspec_then `[]` mp_tac) >>
-     simp[] >> metis_tac[]) >>
+     simp[NoAsms,Once evaluate_def,bind_def] >>
+     qpat_assum `em with gas_obs := [] = em` (fn th => simp[NoAsms,th]) >>
+     rpt strip_tac >>
+     asm_simp_tac bool_ss
+       [pairTheory.pair_case_def,sumTheory.sum_case_def,return_def]) >>
   `lift_option_type (evaluate_type (get_tenv cx) typ) "For evaluate_type" es = (INL tyv,es)` by
     simp[lift_option_type_def,return_def] >>
   conj_tac >-
-    (qpat_assum `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok _ _ _ _ _`
+    (qpat_assum `!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''. _ ==> body_for_full_ok _ _ _ _ _`
        (qspec_then `get_tenv cx` (drule_all o SRULE [])) >> simp[]) >>
   conj_tac >-
-    (qpat_assum `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_prefix_ok _ _ _ _ _`
+    (qpat_assum `!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''. _ ==> body_for_prefix_ok _ _ _ _ _`
        (qspec_then `get_tenv cx` (drule_all o SRULE [])) >> simp[]) >>
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
-    fs[check_def,assert_def,return_def,raise_def,FUN_EQ_THM] >>
+    fs[check_def,vyperStateTheory.assert_def,return_def,raise_def,FUN_EQ_THM] >>
   drule_all (Q.INST [`xs` |-> `[]`] gas_admissible_bind_tail |> SRULE []) >>
   simp[ignore_bind_def,bind_return]
 QED

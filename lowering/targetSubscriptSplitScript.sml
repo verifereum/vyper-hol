@@ -290,7 +290,8 @@ Theorem target_subscript_nopop_scopes_mutual:
   (!cx:evaluation_context. !s:stmt. T) /\
   (!cx:evaluation_context. !ss:stmt list. T) /\
   (!cx:evaluation_context. !it:iterator. T) /\
-  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list. !vs:eval_result list. T) /\
+  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list.
+    !cur:(eval_result # num) option. !vs:eval_result list. T) /\
   (!cx e st res st'.
     ~supported_expr_exists (\x. ?ty t. x = Pop ty t) e /\
     eval_expr cx e st = (res,st') ==> st'.scopes = st.scopes) /\

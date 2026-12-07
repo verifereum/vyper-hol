@@ -36,7 +36,7 @@ Theorem eval_stmt_for_range_lit_action[local]:
   eval_stmt cx
     (For id fty (Range (Literal a1 (IntL n1)) (Literal a2 (IntL n2)))
        bound stmts) =
-  eval_for cx tyv id stmts
+  eval_for cx tyv id stmts NONE
     (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))
 Proof
   strip_tac >> simp[FUN_EQ_THM] >> gen_tac >>
@@ -326,7 +326,7 @@ Resume compile_for_range_frag[loop]:
      qexistsl_tac [`sa`, `sa with cs_next_var := sa.cs_next_var + 1`] >>
      first_assum ACCEPT_TAC) >>
   `gas_outcome F (cx_tops cx) (ctx,func) cx st0
-     (eval_for cx tyv id stmts (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1))))
+     (eval_for cx tyv id stmts NONE (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1))))
      (es,cc)
      (\H res ee s. res = INL () /\ s.vs_current_bb = exit_lbl /\
        s.vs_inst_idx = 0 /\ ~s.vs_halted /\ stmt_state_rel H ctx func cenv cx ee s /\

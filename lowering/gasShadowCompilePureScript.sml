@@ -220,3 +220,76 @@ Proof
        gas_shadow_accesses_expr, gas_shadow_int_calls_expr,
        gas_shadow_base_through_dynarray]
 QED
+
+Theorem gas_shadow_emits_writeable_call[local]:
+  (!e. emits_writeable_call (gas_shadow_expr e) = emits_writeable_call e) /\
+  (!t. emits_writeable_call_target (gas_shadow_target t) = emits_writeable_call_target t) /\
+  (!es. emits_writeable_calls (MAP gas_shadow_expr es) = emits_writeable_calls es) /\
+  (!opt. emits_writeable_call_opt (OPTION_MAP gas_shadow_expr opt) = emits_writeable_call_opt opt) /\
+  (!kes. emits_writeable_call_named (MAP (I ## gas_shadow_expr) kes) =
+         emits_writeable_call_named kes)
+Proof
+  ho_match_mp_tac emits_writeable_call_ind >>
+  rw[emits_writeable_call_def, gas_shadow_expr_def, pairTheory.PAIR_MAP_THM]
+QED
+
+Theorem gas_shadow_assignment_int_calls[local]:
+  (!t. int_calls_atarget (gas_shadow_assignment t) = int_calls_atarget t) /\
+  (!ts. int_calls_atargets (MAP gas_shadow_assignment ts) = int_calls_atargets ts)
+Proof
+  ho_match_mp_tac int_calls_atarget_ind >>
+  rw[int_calls_atarget_def, gas_shadow_assignment_def, gas_shadow_int_calls_expr]
+QED
+
+Theorem gas_shadow_assignment_writeable_calls[local]:
+  (!t. atarget_emits_writeable_call (gas_shadow_assignment t) = atarget_emits_writeable_call t) /\
+  (!ts. atargets_emit_writeable_call (MAP gas_shadow_assignment ts) =
+        atargets_emit_writeable_call ts)
+Proof
+  ho_match_mp_tac atarget_emits_writeable_call_ind >>
+  rw[atarget_emits_writeable_call_def, gas_shadow_assignment_def, gas_shadow_emits_writeable_call]
+QED
+
+Theorem gas_shadow_for_and_error_calls[local]:
+  (!it. int_calls_iterator (gas_shadow_iterator it) = int_calls_iterator it) /\
+  (!r. int_calls_assert_reason (gas_shadow_assert_reason r) = int_calls_assert_reason r) /\
+  (!r. int_calls_raise_reason (gas_shadow_raise_reason r) = int_calls_raise_reason r) /\
+  (!it. iterator_emits_writeable_call (gas_shadow_iterator it) = iterator_emits_writeable_call it) /\
+  (!r. assert_reason_emits_writeable_call (gas_shadow_assert_reason r) =
+       assert_reason_emits_writeable_call r) /\
+  (!r. raise_reason_emits_writeable_call (gas_shadow_raise_reason r) =
+       raise_reason_emits_writeable_call r)
+Proof
+  rpt conj_tac >> Cases >>
+  simp[gas_shadow_iterator_def, gas_shadow_assert_reason_def, gas_shadow_raise_reason_def,
+       gas_shadow_custom_error_exprs, gas_shadow_int_calls_expr, gas_shadow_emits_writeable_call,
+       int_calls_iterator_def, int_calls_assert_reason_def, int_calls_raise_reason_def,
+       iterator_emits_writeable_call_def, assert_reason_emits_writeable_call_def,
+       raise_reason_emits_writeable_call_def]
+QED
+
+Theorem gas_shadow_int_calls_stmt[local]:
+  (!s. int_calls_stmt (gas_shadow_stmt s) = int_calls_stmt s) /\
+  (!ss. int_calls_stmts (MAP gas_shadow_stmt ss) = int_calls_stmts ss)
+Proof
+  ho_match_mp_tac int_calls_stmt_ind >>
+  rw[int_calls_stmt_def, gas_shadow_stmt_def, gas_shadow_int_calls_expr,
+     gas_shadow_assignment_int_calls, gas_shadow_for_and_error_calls]
+QED
+
+Theorem gas_shadow_stmt_emits_writeable_call[local]:
+  (!s. stmt_emits_writeable_call (gas_shadow_stmt s) = stmt_emits_writeable_call s) /\
+  (!ss. stmts_emit_writeable_call (MAP gas_shadow_stmt ss) = stmts_emit_writeable_call ss)
+Proof
+  ho_match_mp_tac stmt_emits_writeable_call_ind >>
+  rw[stmt_emits_writeable_call_def, gas_shadow_stmt_def, gas_shadow_emits_writeable_call,
+     gas_shadow_assignment_writeable_calls, gas_shadow_for_and_error_calls]
+QED
+
+Theorem gas_shadow_stmts_contain_writeable_call[simp]:
+  stmts_contain_writeable_call mods (MAP gas_shadow_stmt ss) =
+  stmts_contain_writeable_call mods ss
+Proof
+  simp[stmts_contain_writeable_call_def, gas_shadow_int_calls_stmt,
+       gas_shadow_stmt_emits_writeable_call]
+QED

@@ -85,7 +85,7 @@ Theorem bool_chain_loop_rounds_prefix:
   (!a rs es s G tn.
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es G tn s) /\
-    gas_admissible (eval_for cx tyv nm body (a::rs)) ok es ==>
+    gas_admissible (eval_for cx tyv nm body NONE (a::rs)) ok es ==>
     gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
       (do v <- read_result cx a; push_scope_with_var nm tyv v;
           finally (try (do eval_stmts cx body; return F od)
@@ -96,7 +96,7 @@ Theorem bool_chain_loop_rounds_prefix:
   (!a rs es s G tn.
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es G tn s) /\
-    gas_admissible (eval_for cx tyv nm body (a::rs)) ok es /\
+    gas_admissible (eval_for cx tyv nm body NONE (a::rs)) ok es /\
     storage_trace_domain cx st0 es.storage_trace ==>
     gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
       (bind (read_result cx a) (push_scope_with_var nm tyv)) (es,s,G,tn)
@@ -104,7 +104,7 @@ Theorem bool_chain_loop_rounds_prefix:
   (!a rs es s G tn marks eb G1 tn1 t.
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es G tn s) /\
-    gas_admissible (eval_for cx tyv nm body (a::rs)) ok es /\
+    gas_admissible (eval_for cx tyv nm body NONE (a::rs)) ok es /\
     (!tail. bind (read_result cx a) (push_scope_with_var nm tyv)
       (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
       (INL (),eb with gas_obs := tail)) /\
@@ -119,14 +119,14 @@ Theorem bool_chain_loop_rounds_prefix:
   !rs es s G tn.
     ~s.vs_halted /\
     (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H rs es G tn s) /\
-    gas_admissible (eval_for cx tyv nm body rs) ok es ==>
+    gas_admissible (eval_for cx tyv nm body NONE rs) ok es ==>
     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
-      (eval_for cx tyv nm body rs) (es,s,G,tn)
+      (eval_for cx tyv nm body NONE rs) (es,s,G,tn)
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   irule eval_for_rounds_prefix >>
   conj_tac
-  >- (qexists_tac `\rs b. if b then return () else eval_for cx tyv nm body rs` >> simp[]) >>
+  >- (qexists_tac `\rs b. if b then return () else eval_for cx tyv nm body NONE rs` >> simp[]) >>
   simp[] >>
   qexistsl_tac [`Done`,`Inv`,`R`,`ok`,
     `\a. do v <- read_result cx a; push_scope_with_var nm tyv v;
