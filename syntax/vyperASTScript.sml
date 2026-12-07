@@ -579,6 +579,8 @@ Definition base_through_dynarray_def:
     ((case expr_type e of ArrayT _ (Dynamic _) => T | _ => F) ∨
      base_through_dynarray e) ∧
   base_through_dynarray (Attribute _ e _) = base_through_dynarray e ∧
+  base_through_dynarray (IfExp _ _ e1 e2) =
+    (base_through_dynarray e1 ∨ base_through_dynarray e2) ∧
   base_through_dynarray _ = F
 End
 
