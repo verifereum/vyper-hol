@@ -221,6 +221,7 @@ End
 
 Definition custom_error_resolved_def:
   custom_error_resolved mods (CustomError (src,name) positional kwargs) =
+    if ~NULL positional then F else
     case ALOOKUP mods src of
     | NONE => F
     | SOME tops =>
