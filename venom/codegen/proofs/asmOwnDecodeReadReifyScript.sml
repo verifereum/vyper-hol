@@ -52,8 +52,9 @@ Theorem own_decode_sha3_value_reify[local]:
   ?w loaded.
     asm_steps lo (build_offset_to_pc g) g 1 b = AsmOK loaded /\
     loaded.as_call_ctx = b.as_call_ctx /\
-    asm_sym_rel_own lo g env own loaded
-      (own_decode_read_result off (SOME sz) w ss)
+    loaded.as_stack = w :: rest /\
+    (!x. asm_sym_rel_own lo g env own (loaded with as_stack := x :: rest)
+      (own_decode_read_result off (SOME sz) x ss))
 Proof
   strip_tac >>
   qabbrev_tac `mem = if sz = 0w then b.as_memory else
@@ -69,19 +70,38 @@ Proof
            asm_step_extcall_def, asm_step_copy_def, asm_step_context_def,
            asm_sha3_def] >>
       Cases_on `sz = 0w` >> gvs[]) >>
+  simp[Abbr `loaded`, asm_next_def] >> gen_tac >>
   `ss.sym_base.as_pc = b.as_pc` by (drule asm_sym_rel_own_pc >> simp[]) >>
   `LIST_REL (\sv u. sval_conc lo sv = SOME u) (DROP 2 ss.sym_stack) rest` by
     fs[asm_sym_rel_own_def, LIST_REL_CONS2] >>
   Cases_on `sz = 0w`
-  >- (fs[Abbr `loaded`, Abbr `mem`, own_decode_read_result_def, asm_next_def,
+  >- (fs[Abbr `mem`, own_decode_read_result_def, asm_next_def,
          asm_sym_rel_own_def, sval_conc_def, asm_state_component_equality] >>
       metis_tac[]) >>
   drule (Q.SPECL [`lo`, `\code. asm_data_env_lo_ok lo g env own /\ code = own`]
     asm_sym_rel_expand_core |> SIMP_RULE bool_ss [asm_sym_rel_core_own]) >>
   disch_then (qspec_then `w2n (off:bytes32) + w2n (sz:bytes32)` assume_tac) >>
-  fs[Abbr `loaded`, Abbr `mem`, own_decode_read_result_def, asm_next_def,
+  fs[Abbr `mem`, own_decode_read_result_def, asm_next_def,
      asm_sym_rel_own_def, sval_conc_def, asm_state_component_equality] >>
   metis_tac[]
+QED
+
+Theorem own_decode_read_result_reify_arbitrary:
+  asm_sym_rel_own lo g env own b ss /\
+  b.as_pc < LENGTH g /\ EL b.as_pc g = own_decode_read_opcode read_size /\
+  b.as_stack = own_decode_read_args off read_size ++ rest ==>
+  ?w loaded.
+    asm_steps lo (build_offset_to_pc g) g 1 b = AsmOK loaded /\
+    loaded.as_call_ctx = b.as_call_ctx /\ loaded.as_stack = w :: rest /\
+    (!x. asm_sym_rel_own lo g env own (loaded with as_stack := x :: rest)
+      (own_decode_read_result off read_size x ss))
+Proof
+  Cases_on `read_size` >>
+  simp[own_decode_read_opcode_def, own_decode_read_args_def, own_decode_read_result_def]
+  >- (strip_tac >> drule_all own_decode_read_value_reify >>
+      simp[] >> metis_tac[]) >>
+  strip_tac >> drule_all own_decode_sha3_value_reify >>
+  simp[own_decode_read_result_def]
 QED
 
 Theorem own_decode_read_result_reify:
@@ -93,10 +113,10 @@ Theorem own_decode_read_result_reify:
     loaded.as_call_ctx = b.as_call_ctx /\
     asm_sym_rel_own lo g env own loaded (own_decode_read_result off read_size w ss)
 Proof
-  Cases_on `read_size` >>
-  simp[own_decode_read_opcode_def, own_decode_read_args_def, own_decode_read_result_def]
-  >- (strip_tac >> drule_all own_decode_read_value_reify >>
-      simp[] >> metis_tac[]) >>
-  strip_tac >> drule_all own_decode_sha3_value_reify >>
-  simp[own_decode_read_result_def]
+  strip_tac >> drule_all own_decode_read_result_reify_arbitrary >>
+  disch_then (qx_choosel_then [`w`, `loaded`] strip_assume_tac) >>
+  qexistsl_tac [`w`, `loaded`] >> simp[] >>
+  first_x_assum (qspec_then `w` mp_tac) >>
+  qpat_assum `loaded.as_stack = _` (once_rewrite_tac o single o SYM) >>
+  simp[asm_state_component_equality]
 QED
