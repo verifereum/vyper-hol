@@ -374,7 +374,8 @@ Definition fmp_inst_roots_exec_def:
     case inst.inst_opcode of
       INITIAL_FMP =>
         fn_is_context_entry ctx fn /\
-        (?bound. inst.inst_operands = [Lit bound]) /\ inst.inst_outputs = [v]
+        (case inst.inst_operands of [Lit _] => T | _ => F) /\
+        inst.inst_outputs = [v]
     | FMP_PARAM =>
         ~fn_is_context_entry ctx fn /\ sig.fms_has_fmp_param /\
         LENGTH inst.inst_operands = 1 /\ inst.inst_outputs = [v]
