@@ -993,46 +993,137 @@ End
 
 (* ===== Trial 3: RICF restated on the finished callees, split pullback ===== *)
 
-(* The one write a readonly parameter's buffer may take: an MSTORE through
-   p of a value x that an MLOAD through the same p defined, changing no
-   byte (so no other write to that buffer came between: LoadElim deletes
-   exactly these, at 29 and 44). *)
-Definition ro_loadback_def:
-  ro_loadback X (g : ir_function) inst s <=>
-    ?p x li.
-      inst.inst_opcode = MSTORE /\ inst.inst_operands = [Var p; Var x] /\
-      MEM li (fn_insts g) /\ li.inst_opcode = MLOAD /\
-      li.inst_operands = [Var p] /\ li.inst_outputs = [x] /\
-      !fuel s'. step_inst fuel X inst s = OK s' ==>
-        !j. mem_byte s'.vs_memory j = mem_byte s.vs_memory j
+(* PHIs read the map before the block, in parallel, taking only the arm of
+   the edge the run came in on, as phis_prov does for provenance. *)
+Definition phis_map_def:
+  phis_map prev (M0 : (string, 'a) fmap) [] = M0 /\
+  phis_map prev M0 (inst::rest) =
+    if inst.inst_opcode <> PHI then M0
+    else
+      let M = phis_map prev M0 rest in
+      case (inst.inst_outputs, prev) of
+        ([out], SOME lbl) =>
+          (case resolve_phi lbl inst.inst_operands of
+             SOME (Var u) =>
+               (case FLOOKUP M0 u of
+                  SOME a => M |+ (out, a)
+                | NONE => M \\ out)
+           | _ => M \\ out)
+      | _ => DRESTRICT M (COMPL (set inst.inst_outputs))
 End
 
-(* An executed site of parameter i of g, run in X from root vs: a reached
-   memory write, other than a load-back, or a reached INVOKE passing at a
-   position RO does not mark readonly, through a variable v that is rooted
-   at parameter i (param_root, syntactic) and on this run points into the
-   buffer the caller passed as parameter i (run-level provenance, so a PHI
-   arm on a dead edge gives no site unless the caller passed one buffer
-   twice). *)
-Definition exec_site_def:
-  exec_site (RO : string -> num -> bool) M X vs g i <=>
-    ?stk PG G tn inst s v q.
-      frame_reachable vs X stk PG G tn g inst s /\ active_inst g inst s /\
-      param_root M g i v /\ FLOOKUP G v = SOME q /\
-      i < LENGTH PG /\ EL i PG = SOME q /\
+Definition entry_map_def:
+  entry_map fn s (M : (string, 'a) fmap) =
+    case lookup_block s.vs_current_bb fn.fn_blocks of
+      SOME bb => phis_map s.vs_prev_bb M bb.bb_instructions
+    | NONE => M
+End
+
+(* Index provenance: the parameter indices a variable's value is derived
+   from on this run.  PARAM [Lit k] seeds {k}; ASSIGN, ADD and SUB take the
+   union over their operands. *)
+Definition idx_step_def:
+  idx_step (Ix : (string, num set) fmap) inst =
+    case inst.inst_outputs of
+      [out] =>
+        if inst.inst_opcode = PARAM then
+          (case inst.inst_operands of
+             [Lit k] => Ix |+ (out, {w2n k})
+           | _ => Ix \\ out)
+        else if MEM inst.inst_opcode [ASSIGN; ADD; SUB] then
+          let ks = BIGUNION {ks | ?u. MEM (Var u) inst.inst_operands /\
+                                      FLOOKUP Ix u = SOME ks} in
+            if ks = {} then Ix \\ out else Ix |+ (out, ks)
+        else Ix \\ out
+    | outs => DRESTRICT Ix (COMPL (set outs))
+End
+
+(* Load provenance: y |-> w while y holds the word memory has at w.  A step
+   that changes a byte of [w, w + 32) drops it; MLOAD sets it; ASSIGN
+   copies it. *)
+Definition ld_inval_def:
+  ld_inval (L : (string, bytes32) fmap) s s' =
+    DRESTRICT L
+      {y | ?w. FLOOKUP L y = SOME w /\
+               !j. w2n w <= j /\ j < w2n w + 32 ==>
+                   mem_byte s'.vs_memory j = mem_byte s.vs_memory j}
+End
+
+Definition ld_step_def:
+  ld_step L inst s s' =
+    let L1 = ld_inval L s s' in
+    case inst.inst_outputs of
+      [out] =>
+        (case (inst.inst_opcode, inst.inst_operands) of
+           (MLOAD, [a]) =>
+             (case eval_operand a s of
+                SOME w => L1 |+ (out, w)
+              | NONE => L1 \\ out)
+         | (ASSIGN, [Var u]) =>
+             (case FLOOKUP L1 u of
+                SOME w => L1 |+ (out, w)
+              | NONE => L1 \\ out)
+         | _ => L1 \\ out)
+    | outs => DRESTRICT L1 (COMPL (set outs))
+End
+
+(* frame_reach carrying both maps, from the frame's entry state s0. *)
+Inductive frame_track:
+[~start:]
+  (!ctx fn s0 inst s1.
+     enters_block fn s0 s1 /\ active_inst fn inst s1 ==>
+     frame_track ctx fn s0 FEMPTY FEMPTY inst s1)
+[~next:]
+  (!ctx fn s0 Ix L inst inst' s s' fuel.
+     frame_track ctx fn s0 Ix L inst s /\
+     ~is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
+     active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+     frame_track ctx fn s0 (idx_step Ix inst) (ld_step L inst s s') inst'
+       (s' with vs_inst_idx := SUC s.vs_inst_idx))
+[~block:]
+  (!ctx fn s0 Ix L inst inst' s s' s1 fuel.
+     frame_track ctx fn s0 Ix L inst s /\
+     is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
+     ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
+     frame_track ctx fn s0 (entry_map fn s' Ix)
+       (entry_map fn s' (ld_inval L s s')) inst' s1)
+End
+
+(* A site of parameter i in a frame of g entered at s0: a reached memory
+   write through v, or a reached INVOKE passing v at a position RO does not
+   mark readonly, where i is among v's run-level parameter indices.  A
+   load-back, MSTORE [Var v; Var y] with y holding the word at v's address,
+   is no site. *)
+Definition frame_site_def:
+  frame_site (RO : string -> num -> bool) X g s0 i <=>
+    ?Ix L inst s v ks.
+      frame_track X g s0 Ix L inst s /\
+      FLOOKUP Ix v = SOME ks /\ i IN ks /\
       ((?ops. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-              ~ro_loadback X g inst s) \/
+              ~(?y w. inst.inst_opcode = MSTORE /\
+                      inst.inst_operands = [Var v; Var y] /\
+                      eval_operand (Var v) s = SOME w /\
+                      FLOOKUP L y = SOME w)) \/
        (?nm args k. inst.inst_opcode = INVOKE /\
                     decode_invoke inst = SOME (nm,args) /\
                     k < LENGTH args /\ EL k args = Var v /\ ~RO nm k))
 End
 
-(* readonly_origin_contract's clauses 3 and 4 at run level: no position RO
-   marks readonly has an executed site.  Clauses 1 and 2 (the variables
-   derived from a readonly PARAM) become param_root plus provenance. *)
+(* Some readonly-marked parameter has a site in a frame reached from vs. *)
+Definition ro_violated_def:
+  ro_violated RO X vs <=>
+    ?g i s0 stk PG G tn inst1 s1.
+      MEM g X.ctx_functions /\ RO g.fn_name i /\
+      s0.vs_prev_bb = NONE /\ fn_entry_label g = SOME s0.vs_current_bb /\
+      enters_block g s0 s1 /\
+      frame_reachable vs X stk PG G tn g inst1 s1 /\
+      frame_site RO X g s0 i
+End
+
+(* readonly_origin_contract's clauses 3 and 4 at run level; clauses 1 and
+   2 become index provenance. *)
 Definition readonly_origin_run_def:
-  readonly_origin_run RO M X vs <=>
-    !g i. MEM g X.ctx_functions /\ RO g.fn_name i ==> ~exec_site RO M X vs g i
+  readonly_origin_run RO X vs <=> ~ro_violated RO X vs
 End
 
 (* TRIAL 3a, RICF's stage theorem restated: the analysis rma is any whose
@@ -1050,49 +1141,78 @@ Definition ricf_stage_restated_def:
       vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
       ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
       fn_meta = icf_fn_meta_of C /\
-      readonly_origin_run (rma_is_readonly rma) fn_meta C vs ==>
+      readonly_origin_run (rma_is_readonly rma) C vs ==>
       ctx_sim D C (ricf_transform_ctx fn_meta rma C) vs vs
 End
 
-(* TRIAL 3b, the executed half of the split pullback, 24 to 43: an
-   executed site at form p, from a root of row p, gives one at form p+1
-   for the same parameter.  Ctx p g is the context form p g runs in (all at
-   p, or callees at 56 for 38-43); Row p the invariant row there. *)
+(* TRIAL 3b, whole-program half, 24 to 37: a violation at form p from a
+   root of row p gives one at form p+1 from some root of row p+1, not
+   necessarily of the same parameter (RICF 25 and RMCF 28 read RO and may
+   change which frames run after the earliest violation). *)
 Definition exec_pullback_def:
-  exec_pullback (Row : num -> venom_context -> venom_state -> bool) RO
-                (Ctx : num -> string -> venom_context) form names <=>
-    !p g i vs.
-      24 <= p /\ p < 44 /\ MEM g names /\ Row p (Ctx p g) vs /\
-      exec_site RO (icf_fn_meta_of (Ctx p g)) (Ctx p g) vs (form p g) i ==>
-      ?vs1. Row (p + 1) (Ctx (p + 1) g) vs1 /\
-            exec_site RO (icf_fn_meta_of (Ctx (p + 1) g)) (Ctx (p + 1) g) vs1
-              (form (p + 1) g) i
+  exec_pullback (Row : num -> venom_context -> venom_state -> bool) RO C
+                form <=>
+    !p vs.
+      24 <= p /\ p < 37 /\ Row p (all_at C form p) vs /\
+      ro_violated RO (all_at C form p) vs ==>
+      ?vs1. Row (p + 1) (all_at C form (p + 1)) vs1 /\
+            ro_violated RO (all_at C form (p + 1)) vs1
 End
 
-(* TRIAL 3c, the seam at 44: an executed site is a syntactic rooted site,
-   for the finished context's analysis. *)
-Definition exec_to_rooted_44_def:
-  exec_to_rooted_44 Row RO (Ctx : num -> string -> venom_context) C form <=>
-    !g i vs.
-      MEM g (ctx_fn_names C) /\ Row 44 (Ctx 44 g) vs /\
-      exec_site RO (icf_fn_meta_of (Ctx 44 g)) (Ctx 44 g) vs (form 44 g) i ==>
+(* The stretch's frame context: g at form p, callees at 56. *)
+Definition stretch_ctx_def:
+  stretch_ctx C form p g = ctx_with_fn (all_at C form 56) (form p g)
+End
+
+(* TRIAL 3c, the hand-off at 38: a violation at form 37 gives a frame site
+   of g at 38 from an entry FRow 38 admits.  FRow p g is the frame entries
+   the stretch relation admits at p (trial 1's fmp_stretch_entry at 38,
+   trial 2's middle relation after). *)
+Definition exec_seam_38_def:
+  exec_seam_38 Row (FRow : num -> string -> venom_state -> bool) RO C
+               form <=>
+    !vs.
+      Row 37 (all_at C form 37) vs /\ ro_violated RO (all_at C form 37) vs ==>
+      ?g i s0. MEM g (ctx_fn_names C) /\ RO g i /\ FRow 38 g s0 /\
+               frame_site RO (stretch_ctx C form 38 g) (form 38 g) s0 i
+End
+
+(* TRIAL 3d, frame half, 38 to 44: no pass here reads RO. *)
+Definition frame_pullback_def:
+  frame_pullback FRow RO C form <=>
+    !p g i s0.
+      38 <= p /\ p < 44 /\ MEM g (ctx_fn_names C) /\ RO g i /\
+      FRow p g s0 /\
+      frame_site RO (stretch_ctx C form p g) (form p g) s0 i ==>
+      ?t0. FRow (p + 1) g t0 /\
+           frame_site RO (stretch_ctx C form (p + 1) g) (form (p + 1) g) t0 i
+End
+
+(* TRIAL 3e, the seam at 44: a frame site is a syntactic rooted site for
+   the finished context's analysis (index provenance gives param_root
+   under ricf_param_order_ok). *)
+Definition frame_to_rooted_44_def:
+  frame_to_rooted_44 FRow RO C form <=>
+    !g i s0.
+      MEM g (ctx_fn_names C) /\ FRow 44 g s0 /\
+      frame_site RO (stretch_ctx C form 44 g) (form 44 g) s0 i ==>
       ?inst. rooted_site (icf_fn_meta_of (all_at C form 60))
                (readonly_mem_analyze (all_at C form 60)) (all_at C form 60)
                (form 44 g) i inst
 End
 
-(* TRIAL 3d, the composition: with the finished analysis complete, the
-   syntactic half 44-60 and the executed half 24-44, the restated
-   theorem's premise holds at form 24 from every root of row 24. *)
+(* TRIAL 3f, the composition: the restated theorem's premise holds at form
+   24 from every root of row 24. *)
 Definition ricf_premise_composes_def:
-  ricf_premise_composes Row Ctx C form <=>
+  ricf_premise_composes Row FRow C form <=>
     let C60 = all_at C form 60 in
     let RO = rma_is_readonly (readonly_mem_analyze C60) in
+      (!p g. MEM g (ctx_fn_names C) ==> (form p g).fn_name = g) /\
+      (!g. MEM g (ctx_fn_names C) ==>
+           rooted_sub_ok (icf_fn_meta_of C60) (form 47 g)) /\
       rma_root_complete C60 /\ pullback_45_60 C form /\
-      exec_to_rooted_44 Row RO Ctx C form /\
-      exec_pullback Row RO Ctx form (ctx_fn_names C) /\
-      (!g. MEM g (ctx_fn_names C) ==> Ctx 24 g = all_at C form 24) ==>
+      exec_pullback Row RO C form /\ exec_seam_38 Row FRow RO C form /\
+      frame_pullback FRow RO C form /\ frame_to_rooted_44 FRow RO C form ==>
       !vs. Row 24 (all_at C form 24) vs ==>
-           readonly_origin_run RO (icf_fn_meta_of (all_at C form 24))
-             (all_at C form 24) vs
+           readonly_origin_run RO (all_at C form 24) vs
 End
