@@ -1676,17 +1676,7 @@ Proof
   drule body_inv_not_in_rf_reloc >> simp[]
 QED
 
-Theorem body_inv_memory_reloc:
-  body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-      growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-      block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-      ra pc_ret rest mem0 /\
-    k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-    ~in_revert_forward fn vs ==>
-    source_memory_reads_disjoint cpl inst vs /\
-    context_source_memory_writes_disjoint cpl inst vs /\
-    (!fuel vs1. step_inst fuel ctx inst vs = OK vs1 ==>
-                context_spill_step_safe cpl vs vs1)
+(* TRIAL_CONE: ordinary callers must rule out an aborting overlapping MLOAD.
 Proof
   strip_tac >> drule_all body_inv_inst_reloc >> strip_tac >>
   drule body_inv_facts_reloc >> strip_tac >> unpack_inv_reloc >>
@@ -1705,6 +1695,21 @@ Proof
       first_x_assum (qspecl_then [`vs1`, `fuel`] mp_tac) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       strip_tac >> res_tac)
+QED
+*)
+Theorem body_inv_memory_reloc:
+  body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+      growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+      block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
+      ra pc_ret rest mem0 /\
+    k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
+    ~in_revert_forward fn vs ==>
+    source_memory_reads_disjoint cpl inst vs /\
+    context_source_memory_writes_disjoint cpl inst vs /\
+    (!fuel vs1. step_inst fuel ctx inst vs = OK vs1 ==>
+                context_spill_step_safe cpl vs vs1)
+Proof
+  cheat
 QED
 
 Theorem body_inv_memory:

@@ -1,6 +1,7 @@
 (* Active codegen frames at finite cuts of the actual execution. *)
 Theory fnFramePrefix
 Ancestors
+  decodeAbortDefs
   fnBlockBody fnBlockBodyClasses fnBlockBodySteps fnBlockBodyHelpers fnEntryStep
   fnEntryPlan fnEntryParams fnBlockStepHelpers fnPlanLineage asmFrameRun
   asmFrameLocalStep unitMemInv
@@ -448,6 +449,7 @@ Theorem active_frame_static_step_reloc:
   active_frame_plan_reloc lo rpolicy unit cpl prog fn vs ast ra rest mem0 /\
   active_inst fn inst vs /\ ~in_revert_forward fn vs /\
   static_mem_ok cpl.cp_max_static_eom unit.cu_context fn inst vs /\
+  ~(inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn vs) /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
   step_inst fuel unit.cu_context inst vs = OK vs1 ==>
   ?n ast1.
@@ -475,6 +477,7 @@ Theorem active_frame_static_step:
   active_frame_plan rpolicy unit cpl prog fn vs ast ra rest mem0 /\
   active_inst fn inst vs /\ ~in_revert_forward fn vs /\
   static_mem_ok cpl.cp_max_static_eom unit.cu_context fn inst vs /\
+  ~(inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn vs) /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
   step_inst fuel unit.cu_context inst vs = OK vs1 ==>
   ?n ast1.
