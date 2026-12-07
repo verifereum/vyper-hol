@@ -1228,3 +1228,170 @@ Definition ricf_premise_composes_def:
       !vs. Row 24 (all_at C form 24) vs ==>
            readonly_origin_run RO (all_at C form 24) vs
 End
+
+(* ===== Trial 2: the composition 0 -> 37 -> 56 -> 60 ===== *)
+
+(* One stage in O1's gas form with its revert payload: for every output
+   run state vo, an input vi differing by fo's variant; from Inv a of C at
+   vi, the runs are related, Inv b holds of C' at vo, and reverts carry
+   equal bytes. *)
+Definition o2_stage_step_def:
+  o2_stage_step Inv fo f (a : num) (b : num) C C' <=>
+    !vo. o1_run_state_ok vo ==>
+      ?vi. fmp_variant fo vi vo /\
+        !D. dead_wf D ==> Inv D a C vi /\ fmp_variant_room fo C' vo ==>
+          ctx_sim_fuel f D C C' vi vo /\ Inv D b C' vo /\
+          (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+             ?t. run_context (f fuel) C' vo = Abort Revert_abort t /\
+                 t.vs_returndata = s.vs_returndata)
+End
+
+(* The walk's stage steps: 0-36 one position each, the stretch 37 -> 56 as
+   one step, then 56-59. *)
+Definition o2_walk_steps_def:
+  o2_walk_steps = GENLIST I 37 ++ [37; 56; 57; 58; 59]
+End
+
+Definition o2_step_end_def:
+  o2_step_end (k : num) = if k = 37 then 56 else SUC k
+End
+
+Definition o2_fuel_def:
+  o2_fuel (Fu : num -> num -> num) = FOLDL (\f k. Fu k o f) I o2_walk_steps
+End
+
+(* TRIAL 2a, the composition, by statement shape over O1's stage
+   contracts: the stretch is the one step with FmpLowering's variant.
+   Room at 60 reaches every stage from 37 on, since their static layout
+   ends agree (FmpLowering keeps max_live_eom, as trial 1's root states). *)
+Definition o2_walk_compose_def:
+  o2_walk_compose Inv Fu (stage : num -> venom_context) fmp <=>
+    (!k. MEM k o2_walk_steps /\ k <> 37 ==>
+         o2_stage_step Inv NONE (Fu k) k (SUC k) (stage k) (stage (SUC k))) /\
+    o2_stage_step Inv (SOME fmp) (Fu 37) 37 56 (stage 37) (stage 56) /\
+    (!k. MEM k o2_walk_steps /\ 36 <= k ==>
+         max_live_eom (stage (o2_step_end k)) = max_live_eom (stage 60)) ==>
+    !vo. o1_run_state_ok vo ==>
+      ?vi. raw_variant fmp vi vo /\
+        !D. dead_wf D ==>
+          Inv D 0 (stage 0) vi /\ fmp_variant_room (SOME fmp) (stage 60) vo ==>
+          ctx_sim_fuel (o2_fuel Fu) D (stage 0) (stage 60) vi vo /\
+          Inv D 60 (stage 60) vo /\
+          (!fuel s. run_context fuel (stage 0) vi = Abort Revert_abort s ==>
+             ?t. run_context (o2_fuel Fu fuel) (stage 60) vo =
+                   Abort Revert_abort t /\
+                 t.vs_returndata = s.vs_returndata)
+End
+
+(* The middle relation's frame equality: memory byte for byte, and the
+   rest of the frame state exactly (locals and position aside). *)
+Definition mid_frame_eq_def:
+  mid_frame_eq s t <=>
+    (!j. mem_byte t.vs_memory j = mem_byte s.vs_memory j) /\
+    execution_frame (t with vs_memory := s.vs_memory) = execution_frame s
+End
+
+(* Results of the 17 middle passes: exact IntRet, equal frames; aborts by
+   kind, returndata and requests (AssertCombiner 49 moves an abort only
+   past effect-free instructions). *)
+Definition mid_res_def:
+  mid_res r r' <=>
+    case (r, r') of
+      (IntRet ir s, IntRet ir' s') => ir' = ir /\ mid_frame_eq s s'
+    | (Halt s, Halt s') => mid_frame_eq s s'
+    | (Abort a s, Abort a' s') =>
+        a' = a /\ s'.vs_returndata = s.vs_returndata /\
+        s'.vs_requests = s.vs_requests
+    | _ => F
+End
+
+(* The middle relation, fmp_mid_contract: two-way at the frame's exit,
+   for every target entry t; the source's readings gs are chosen per run
+   (RemoveUnused 45, 50, 55 drop dead GAS reads), empty once t's are. *)
+Definition mid_fn_rel_def:
+  mid_fn_rel X X' g g' <=>
+    !s t. fn_entry_state g s /\ fn_entry_state g' t /\
+          mid_frame_eq (s with vs_gas_readings := t.vs_gas_readings) t ==>
+      ?gs. (t.vs_gas_readings = [] ==> gs = []) /\
+           runs_rel mid_res
+             (\fuel. run_blocks fuel X g (s with vs_gas_readings := gs))
+             (\fuel. run_blocks fuel X' g' t)
+End
+
+(* FmpPrune 56: the entries differ in the parameters (prefix and the
+   dropped hidden FMP argument), as fmp_prune_params_rel says; two-way,
+   so fmp_prune_fn_sim's reverse direction is owed. *)
+Definition prune_fn_rel_def:
+  prune_fn_rel X X' g g' <=>
+    !s t. fn_entry_state g s /\ fn_entry_state g' t /\
+          fmp_prune_params_rel g g' s t /\
+          mid_frame_eq (s with <| vs_params := t.vs_params;
+                                   vs_gas_readings := t.vs_gas_readings |>) t ==>
+      ?gs. (t.vs_gas_readings = [] ==> gs = []) /\
+           runs_rel mid_res
+             (\fuel. run_blocks fuel X g (s with vs_gas_readings := gs))
+             (\fuel. run_blocks fuel X' g' t)
+End
+
+(* TRIAL 2b, each middle position p (39-55, form p-1 -> p) proves the
+   middle relation for every g, in its stretch context; instances at 40
+   (PhiElim), 43 (MemMerge), 44 (LoadElim) and 45 (RemoveUnused) are this
+   at p = 40, 43, 44, 45. *)
+Definition mid_position_def:
+  mid_position C form (p : num) <=>
+    !g. MEM g (ctx_fn_names C) ==>
+        mid_fn_rel (stretch_ctx C form (p - 1) g) (stretch_ctx C form p g)
+          (form (p - 1) g) (form p g)
+End
+
+(* TRIAL 2c, the stage derived from 38: the hand-off at 38 (trial 1), the
+   middle positions, FmpPrune at 56, the frame facts the chain needs (entry
+   labels, the hidden parameter's presence and the layout end kept
+   through 38-55), and the stretch's memory row carried alongside, give
+   the stretch's context stage.  LowRow p g is that row at p: the
+   relation says nothing inside a diverging callee, so the row is carried
+   by its own per-position preservation. *)
+Definition stretch_stage_from_parts_def:
+  stretch_stage_from_parts Inv
+      (LowRow : num -> venom_context -> ir_function -> bool) C form fmp f <=>
+    let X = all_at C form 37 in
+      (!D vs' eom g. MEM g (ctx_fn_names C) ==>
+         fmp_handoff D X (stretch_ctx C form 38 g) vs' fmp eom) /\
+      (!p. 39 <= p /\ p <= 55 ==> mid_position C form p) /\
+      (!g. MEM g (ctx_fn_names C) ==>
+         prune_fn_rel (stretch_ctx C form 55 g) (all_at C form 56)
+           (form 55 g) (form 56 g)) /\
+      (!p g. 38 <= p /\ p <= 55 /\ MEM g (ctx_fn_names C) ==>
+         fn_entry_label (form p g) = fn_entry_label (form 38 g) /\
+         (fmp_sig_flag (\sig. sig.fms_has_fmp_param) (form p g) <=>
+          fmp_sig_flag (\sig. sig.fms_has_fmp_param) (form 38 g)) /\
+         max_live_eom (stretch_ctx C form p g) =
+           max_live_eom (all_at C form 56)) /\
+      (!p g. 37 <= p /\ p < 56 /\ MEM g (ctx_fn_names C) /\
+             LowRow p (stretch_ctx C form p g) (form p g) ==>
+             LowRow (SUC p) (stretch_ctx C form (SUC p) g) (form (SUC p) g)) /\
+      (!D vi g. Inv D 37 X vi /\ MEM g (ctx_fn_names C) ==>
+         LowRow 37 (stretch_ctx C form 37 g) (form 37 g)) /\
+      (!D vi vo. Inv D 37 X vi /\ raw_variant fmp vi vo /\
+         fmp_variant_room (SOME fmp) (all_at C form 56) vo /\
+         (!g. MEM g (ctx_fn_names C) ==>
+              LowRow 56 (stretch_ctx C form 56 g) (form 56 g)) ==>
+         Inv D 56 (all_at C form 56) vo) ==>
+      o2_stage_step Inv (SOME fmp) f 37 56 X (all_at C form 56)
+End
+
+(* TRIAL 2d, MemMerge 43 and the per-range side of lowered_mem_ok: a
+   merged range covers touching ranges and may straddle eom (copy_can_merge
+   needs only c2.dst <= c1.dst + c1.length), so a range [eom - 32, eom)
+   merged with [eom, eom + 32) leaves lowered_mem_ok when fmp = eom.  The
+   memory row keeps at 43 given that no fixed (literal) range of the input
+   reaches eom (MemMerge merges loads too, and lowered_mem_ok covers every
+   memory range); no definition on main states that. *)
+Definition fixed_ranges_below_def:
+  fixed_ranges_below eom (fn : ir_function) <=>
+    !inst ops off len.
+      MEM inst (fn_insts fn) /\
+      (mem_write_ops inst = SOME ops \/ mem_read_ops inst = SOME ops) /\
+      ops.iao_ofst = Lit off /\ ops.iao_size = SOME (Lit len) ==>
+      w2n off + w2n len <= eom
+End
