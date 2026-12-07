@@ -7,7 +7,7 @@ Ancestors linkedGetterConstantSubstitution[qualified]
   e2eDefs vyperTypeContractGetter vyperTypeContractContext bodyStorageMetadata
   compileEnv exprLowering vyperGetter vyperInterpreter list pair finite_map
   placeTypingBuildProps bodyStorageCases constSubstCorrect constSubst constSubstMods
-  constSubstStmtsPreserve
+  constSubstStmts constSubstStmtsPreserve
   vyperTypeContractStaticMaps vyperTypeConstantFold vyperTypeSystem vyperAST
   vyperValue vyperContext compileVyper alist vyperTypeContract vyperTypeCallGraph
 

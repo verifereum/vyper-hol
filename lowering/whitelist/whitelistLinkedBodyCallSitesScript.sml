@@ -1,6 +1,6 @@
 Theory whitelistLinkedBodyCallSites
 Ancestors
-  whitelistCheckerDecls constSubstStmtsPreserve constSubstCorrect constSubstMods
+  whitelistCheckerDecls constSubstStmts constSubstStmtsPreserve constSubstCorrect constSubstMods
   linkedMainConstructorCalls
   vyperTypeCallGraphSoundness vyperTypeContractStaticMaps vyperTypeContract
   vyperTypeCallGraph vyperTypeEvalProofs vyperInterpreter vyperAST alist finite_map list pair

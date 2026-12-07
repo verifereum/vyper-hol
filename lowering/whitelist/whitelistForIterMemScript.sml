@@ -761,7 +761,8 @@ Theorem typed_assignment_attribute_mutual[local]:
   (!(cx:evaluation_context) (s:stmt). T) /\
   (!(cx:evaluation_context) (ss:stmt list). T) /\
   (!(cx:evaluation_context) (it:iterator). T) /\
-  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list) (vs:eval_result list). T) /\
+  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
   (!(cx:evaluation_context) (e:expr). T) /\
   (!(cx:evaluation_context) (es:expr list). T) /\
   (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
@@ -1096,21 +1097,27 @@ Proof
 QED
 
 Theorem eval_for_observation_frame[local]:
-  !vs cx tyv id body q es res es'.
+  !vs cx tyv id body cur q es res es'.
     (!s r s'. s.scopes <> [] /\ eval_stmts cx body s = (r,s') ==>
       MAP q s'.scopes = MAP q s.scopes /\ LENGTH s'.scopes = LENGTH s.scopes) /\
-    eval_for cx tyv id body vs es = (res,es') ==>
+    eval_for cx tyv id body cur vs es = (res,es') ==>
     MAP q es'.scopes = MAP q es.scopes /\ LENGTH es'.scopes = LENGTH es.scopes
 Proof
   Induct_on `vs`
   >- simp[Once evaluate_def, return_def] >>
   rpt gen_tac >> strip_tac >>
+  Cases_on `for_index_in_bounds cx cur (LENGTH vs) es` >>
+  rename1 `for_index_in_bounds cx cur (LENGTH vs) es = (test,mid)` >>
+  drule vyperStatePreservationTheory.for_index_in_bounds_state >> disch_then SUBST_ALL_TAC >>
+  reverse (Cases_on `test = INL T`)
+  >- (drule_all vyperStatePreservationTheory.eval_for_stop_state >> disch_then SUBST_ALL_TAC >> simp[]) >>
+  qpat_x_assum `test = INL T` SUBST_ALL_TAC >>
   Cases_on `read_result cx h es` >>
   rename1 `read_result cx h es = (read_out,read_state)` >>
   drule read_result_state >> strip_tac >> gvs[] >>
   reverse (Cases_on `read_out`)
-  >- (drule eval_for_cons_read_error >> disch_then (fn th => gvs[th])) >>
-  drule eval_for_cons_read >> disch_then (fn th => fs[th]) >>
+  >- (drule_all eval_for_cons_read_error >> disch_then (fn th => gvs[th])) >>
+  drule_all eval_for_cons_read >> disch_then (fn th => fs[th]) >>
   qmatch_asmsub_abbrev_tac `finally action pop_scope` >>
   qpat_x_assum `ignore_bind _ _ es = _` mp_tac >>
   pure_rewrite_tac [push_scope_with_var_def, ignore_bind_def, bind_def, return_def] >>
@@ -1121,7 +1128,7 @@ Proof
   drule_at (Pat `finally _ _ _ = _`) balanced_loop_body_observation >>
   disch_then (qspec_then `q` mp_tac) >>
   (impl_tac >- (simp[Abbr `pushed`] >> metis_tac[])) >> strip_tac >>
-  fs[IgnAsm `!cx tyv id body q es res es'. _`, Abbr `pushed`] >>
+  fs[IgnAsm `!cx tyv id body cur q es res es'. _`, Abbr `pushed`] >>
   Cases_on `outcome` >>
   qpat_x_assum `bind _ _ _ = _` mp_tac >>
   pure_asm_rewrite_tac [bind_def, pairTheory.pair_case_thm, sumTheory.sum_case_def] >>
@@ -1129,10 +1136,10 @@ Proof
   qpat_x_assum `finally _ _ _ = _` kall_tac
   >~ [`(if broke then _ else _) _ = _`]
   >- (Cases_on `broke`
-      >- (qpat_x_assum `!cx tyv id body q es res es'. _` kall_tac >>
+      >- (qpat_x_assum `!cx tyv id body cur q es res es'. _` kall_tac >>
           gvs[return_def]) >>
       FULL_SIMP_TAC std_ss [] >> first_x_assum drule_all >> simp[]) >>
-  qpat_x_assum `!cx tyv id body q es res es'. _` kall_tac >> gvs[]
+  qpat_x_assum `!cx tyv id body cur q es res es'. _` kall_tac >> gvs[]
 QED
 
 Theorem balanced_conditional_observation[local]:
@@ -1197,9 +1204,12 @@ Proof
   imp_res_tac vyperStatePreservationTheory.check_state >>
   gvs[IgnAsm `!s r t. _`] >>
   qpat_x_assum `!s r t. eval_iterator _ _ _ = _ ==> _` drule >> strip_tac >>
-  imp_res_tac attribute_projection_length
-  >~ [`eval_for _ _ _ _ _ _ = _`]
-  >- (drule_at (Pat `eval_for _ _ _ _ _ _ = _`) eval_for_observation_frame >>
+  imp_res_tac attribute_projection_length >>
+  rename1 `eval_iterator cx it es = (INL iv,mid)` >>
+  PairCases_on `iv` >> fs[pairTheory.UNCURRY, bind_def, AllCaseEqs()] >>
+  imp_res_tac vyperStatePreservationTheory.check_state >> gvs[]
+  >~ [`eval_for _ _ _ _ _ _ _ = _`]
+  >- (drule_at (Pat `eval_for _ _ _ _ _ _ _ = _`) eval_for_observation_frame >>
       disch_then (qspec_then `q` mp_tac) >>
       (impl_tac >- metis_tac[]) >> simp[]) >>
   gvs[IgnAsm `!s r t. _`]

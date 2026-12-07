@@ -81,7 +81,7 @@ Theorem eval_iterator_range_forced[local]:
     do v1 <- (do raw <- eval_expr cx e1; read_result cx raw od);
        v2 <- (do raw <- eval_expr cx e2; read_result cx raw od);
        rl <- lift_sum (get_range_limits v1 v2);
-       return (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))
+       return (NONE,GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))
     od
 Proof
   rpt gen_tac >> simp[Once evaluate_def, FUN_EQ_THM, bind_def] >>
@@ -105,7 +105,7 @@ Theorem eval_stmt_for_range_forced[local]:
      v2 <- (do raw <- eval_expr cx e2; read_result cx raw od);
      rl <- lift_sum (get_range_limits v1 v2);
      check (compatible_bound (Dynamic bound) (SND rl)) "For too long";
-     eval_for cx tyv id body
+     eval_for cx tyv id body NONE
        (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))
   od
 Proof
@@ -168,11 +168,11 @@ Theorem checked_range_tail[local]:
   !cx tyv id body bound n1 n2.
   (do rl <- lift_sum (get_range_limits (IntV n1) (IntV n2));
       check (compatible_bound (Dynamic bound) (SND rl)) "For too long";
-      eval_for cx tyv id body
+      eval_for cx tyv id body NONE
         (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)) od) =
   if n1 <= n2 then
     if Num (n2 - n1) <= bound then
-      eval_for cx tyv id body
+      eval_for cx tyv id body NONE
         (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))
     else raise (Error (RuntimeError "For too long"))
   else raise (Error (RuntimeError "no range"))
@@ -195,7 +195,7 @@ Definition range_outcome_def:
     (n1 <= n2 /\ bound < Num (n2 - n1) /\
      res = INR (Error (RuntimeError "For too long")) /\ es' = es2) \/
     (n1 <= n2 /\ Num (n2 - n1) <= bound /\
-     eval_for cx tyv id body (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))
+     eval_for cx tyv id body NONE (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))
        es2 = (res, es'))
 End
 
@@ -245,8 +245,9 @@ Proof
   gvs[bind_def, ignore_bind_def, return_def, expr_res_ok_def,
       get_range_limits_def, range_outcome_def] >>
   Cases_on `n1 <= n2` >>
-  gvs[lift_sum_def, raise_def, return_def, check_def, assert_def,
-      compatible_bound_def]
+  gvs[lift_sum_def, raise_def, return_def, check_def,
+      vyperStateTheory.assert_def, vyperStateTheory.bind_def,
+      pairTheory.UNCURRY, compatible_bound_def]
   >- (Cases_on `Num (n2 - n1) <= bound` >>
       gvs[raise_def, return_def] >> rw[] >> intLib.ARITH_TAC) >>
   rw[] >> intLib.ARITH_TAC
@@ -1141,13 +1142,13 @@ Theorem for_range_checked_tail_outcome[local]:
   gas_admissible
     (do rl <- lift_sum (get_range_limits (IntV n1) (IntV n2));
         check (compatible_bound (Dynamic bound) (SND rl)) "For too long";
-        eval_for cx tyv id stmts
+        eval_for cx tyv id stmts NONE
           (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)) od)
     (stmt_res_ok lctx) es ==>
   gas_outcome F (cx_tops cx) (ctx,func) cx st0
     (do rl <- lift_sum (get_range_limits (IntV n1) (IntV n2));
         check (compatible_bound (Dynamic bound) (SND rl)) "For too long";
-        eval_for cx tyv id stmts
+        eval_for cx tyv id stmts NONE
           (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)) od)
     (es,t0)
     (\H. stmt_post H ctx func cx lctx cenv cenv st sf es t0)
@@ -1597,7 +1598,7 @@ Resume compile_for_range_checked_frag_active[endpoints]:
       v2 <- (do raw <- eval_expr cx e2; read_result cx raw od);
       rl <- lift_sum (get_range_limits v1 v2);
       check (compatible_bound (Dynamic bound) (SND rl)) "For too long";
-      eval_for cx tyv id stmts
+      eval_for cx tyv id stmts NONE
         (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)) od` by
     (irule eval_stmt_for_range_forced >> simp[]) >>
   qpat_x_assum `gas_admissible _ _ _` mp_tac >>

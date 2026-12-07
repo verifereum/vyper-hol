@@ -48,6 +48,7 @@ Proof
   disch_then (drule_at (Pat `(if _ then _ else _) _ = _`)) >>
   disch_then (drule_at (Pat `emit_op MUL _ _ = _`)) >>
   disch_then (drule_at (Pat `emit_inst JNZ _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `(if _ then _ else _) _ = _`)) >>
   disch_then (drule_at (Pat `emit_op EQ _ _ = _`)) >>
   disch_then drule_all >> strip_tac >>
   drule_at (Pat `_ _ = (_,_)`) runtime_sym_array_copy >>

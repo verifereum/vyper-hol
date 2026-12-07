@@ -462,7 +462,9 @@ Resume prefix_loop_separated_body_pair[child_inputs]:
    prepared.vs_memory = X0.vs_memory /\
    prepared.vs_allocas = X0.vs_allocas /\
    prepared.vs_alloca_next = X0.vs_alloca_next` by
-    fs[Abbr `prepared`,abi_decoder_address_frame_def,Excl "enc_def"] >>
+    (qpat_assum `abi_decoder_address_frame _ X0 t`
+       (strip_assume_tac o PURE_REWRITE_RULE [abi_decoder_address_frame_def]) >>
+     simp[Abbr `prepared`]) >>
   `prepared.vs_data_section = initial.vs_data_section` by
     (qhdtm_assum `ctor_actual_array_observation`
        (strip_assume_tac o PURE_REWRITE_RULE [ctor_actual_array_observation_def]) >>

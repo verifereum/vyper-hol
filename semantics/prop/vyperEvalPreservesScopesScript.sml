@@ -190,7 +190,8 @@ Proof
   `(!(cx:evaluation_context) (s:stmt). T) /\
    (!(cx:evaluation_context) (ss:stmt list). T) /\
    (!(cx:evaluation_context) (it:iterator). T) /\
-   (!(cx:evaluation_context) (ty:type_value) (nm:string) (body:stmt list) (vs:eval_result list). T) /\
+   (!(cx:evaluation_context) (ty:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
    (!(cx:evaluation_context) (e:expr). T) /\
    (!(cx:evaluation_context) (es:expr list). T) /\
    (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
@@ -408,13 +409,14 @@ QED
 Theorem case_For_dom[local]:
   ∀cx id typ it n body.
     (* IH for eval_for: conditional on lift_option_type, eval_iterator and check succeeding *)
-    (∀tenv s'' tyv t s'³' vs t' s'⁴' x t''.
+    (∀tenv s'' tyv t s'³' arr vs t' s'⁴' x t''.
        tenv = get_tenv cx ∧
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv, t) ∧
-       eval_iterator cx it s'³' = (INL vs, t') ∧
+       eval_iterator cx it s'³' = (INL (arr,vs), t') ∧
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'⁴' = (INL x, t'') ⇒
-       ∀st res st'. eval_for cx tyv id body vs st = (res, st') ⇒
-         preserves_scopes_dom st st') ∧
+       ∀st res st'. eval_for cx tyv id body
+         (if for_rereads_length cx body then OPTION_MAP (λa. (a,LENGTH vs)) arr else NONE)
+         vs st = (res, st') ⇒ preserves_scopes_dom st st') ∧
     (* IH for iterator: guarded by lift_option_type *)
     (∀tenv s'' tyv t.
        tenv = get_tenv cx ∧
@@ -435,13 +437,15 @@ Proof
   imp_res_tac lift_option_type_scopes >> gvs[] >>
   (* Case: eval_iterator failed *)
   TRY (irule map_fdom_eq_preserves_dom >> first_x_assum drule >> simp[] >> NO_TAC) >>
+  rename1 `eval_iterator cx it mid = (INL results,st1)` >>
+  PairCases_on `results` >> gvs[bind_def, AllCaseEqs()] >>
   (* Case: check failed *)
   imp_res_tac check_scopes >> imp_res_tac type_check_scopes >> gvs[] >>
   TRY (irule map_fdom_eq_preserves_dom >> first_x_assum drule >> gvs[] >> NO_TAC) >>
   (* Case: both succeeded, use eval_for IH *)
   first_x_assum drule_all >> strip_tac >>
   gvs[preserves_scopes_dom_def] >>
-  Cases_on `st.scopes` >> Cases_on `s'⁴'.scopes` >> gvs[] >>
+  Cases_on `st.scopes` >> Cases_on `st1.scopes` >> gvs[] >>
   Cases_on `st'.scopes` >> gvs[] >>
   Cases_on `s'³'.scopes` >> gvs[]
 QED
@@ -523,35 +527,49 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
+val FOR_GUARD_CASES_TAC =
+  Cases_on `for_index_in_bounds cx cur (LENGTH vs) st` >>
+  rename1 `for_index_in_bounds cx cur (LENGTH vs) st = (test,mid)` >>
+  `mid = st` by metis_tac[for_index_in_bounds_state] >>
+  qpat_x_assum `mid = st` SUBST_ALL_TAC >>
+  reverse (Cases_on `test = INL T`) >> gvs[];
+
 Theorem case_eval_for_cons_dom[local]:
-  ∀cx nm tyv body r vs.
+  ∀cx nm tyv body cur r vs.
     (* IH for eval_for: conditional on the element read, push_scope_with_var and finally succeeding with broke=F *)
-    (∀s0 v s1 s'' x t s'³' broke t'.
+    (∀sg tg s0 v s1 s'' x t s'³' broke t'.
+       for_index_in_bounds cx cur (LENGTH vs) sg = (INL T,tg) ∧
        read_result cx r s0 = (INL v, s1) ∧
        push_scope_with_var nm tyv v s'' = (INL x, t) ∧
        finally (try (do eval_stmts cx body; return F od) handle_loop_exception) pop_scope s'³' = (INL broke, t') ∧
        ¬broke ⇒
-       ∀st res st'. eval_for cx tyv nm body vs st = (res, st') ⇒ preserves_scopes_dom st st') ∧
+       ∀st res st'. eval_for cx tyv nm body cur vs st = (res, st') ⇒ preserves_scopes_dom st st') ∧
     (* IH for eval_stmts: conditional on the element read and push_scope_with_var succeeding *)
-    (∀s0 v s1 s'' x t. read_result cx r s0 = (INL v, s1) ∧
+    (∀sg tg s0 v s1 s'' x t.
+       for_index_in_bounds cx cur (LENGTH vs) sg = (INL T,tg) ∧
+       read_result cx r s0 = (INL v, s1) ∧
        push_scope_with_var nm tyv v s'' = (INL x, t) ⇒
        ∀st res st'. eval_stmts cx body st = (res, st') ⇒ preserves_scopes_dom st st') ⇒
     ∀st res st'.
-      eval_for cx tyv nm body (r::vs) st = (res, st') ⇒ preserves_scopes_dom st st'
+      eval_for cx tyv nm body cur (r::vs) st = (res, st') ⇒ preserves_scopes_dom st st'
 Proof
   rpt strip_tac >>
-  rename1 `eval_for cx tyv nm loop_body (r::vs) st = (res,st')` >>
+  rename1 `eval_for cx tyv nm loop_body cur (r::vs) st = (res,st')` >>
+  FOR_GUARD_CASES_TAC
+  >- (drule_all eval_for_stop_state >> strip_tac >> gvs[preserves_scopes_dom_def] >>
+      Cases_on `st.scopes` >> simp[]) >>
+  rpt (first_x_assum (drule_then assume_tac)) >>
   Cases_on `read_result cx r st` >> rename1 `read_result cx r st = (rd, s_rd)` >>
   `s_rd = st` by metis_tac[read_result_state] >>
   qpat_x_assum `s_rd = st` SUBST_ALL_TAC >>
   Cases_on `rd`
   >~ [`read_result cx r st = (INR e, st)`]
-  >- (drule eval_for_cons_read_error >> strip_tac >> gvs[] >>
+  >- (drule_all eval_for_cons_read_error >> strip_tac >> gvs[] >>
       Cases_on `st.scopes` >> simp[preserves_scopes_dom_def]) >>
   rename1 `read_result cx r st = (INL v, st)` >>
   rpt (first_x_assum (drule_then assume_tac)) >>
-  qpat_x_assum `eval_for _ _ _ _ (_::_) _ = _` mp_tac >>
-  drule eval_for_cons_read >> disch_then (fn th => rewrite_tac[th]) >>
+  qpat_x_assum `eval_for _ _ _ _ _ (_::_) _ = _` mp_tac >>
+  drule_all eval_for_cons_read >> disch_then (fn th => rewrite_tac[th]) >>
   simp[bind_def, ignore_bind_def, push_scope_with_var_def, return_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   (* Handle error case from finally: unfold and use try_body_preserves_tl_dom *)
@@ -588,28 +606,29 @@ Proof
 QED
 
 Theorem eval_for_map_fdom[local]:
-  ∀cx tyv nm body vs.
+  ∀cx tyv nm body cur vs.
     (∀st res st'. eval_stmts cx body st = (res, st') ⇒
        preserves_scopes_dom st st') ⇒
     ∀st res st'.
-      eval_for cx tyv nm body vs st = (res, st') ⇒
+      eval_for cx tyv nm body cur vs st = (res, st') ⇒
       MAP FDOM st.scopes = MAP FDOM st'.scopes
 Proof
-  gen_tac >> gen_tac >> gen_tac >> gen_tac >>
+  gen_tac >> gen_tac >> gen_tac >> gen_tac >> gen_tac >>
   Induct
   (* [] case *)
   >- (rpt strip_tac >> gvs[evaluate_def, return_def]) >>
   rpt strip_tac >>
   (* r::vs case *)
-  rename1 `eval_for cx tyv nm body (r::vs) st = (res,st')` >>
+  rename1 `eval_for cx tyv nm body cur (r::vs) st = (res,st')` >>
+  FOR_GUARD_CASES_TAC >- (drule_all eval_for_stop_state >> simp[]) >>
   Cases_on `read_result cx r st` >> rename1 `read_result cx r st = (rd, s_rd)` >>
   `s_rd = st` by metis_tac[read_result_state] >>
   qpat_x_assum `s_rd = st` SUBST_ALL_TAC >>
   Cases_on `rd`
   >~ [`read_result cx r st = (INR e, st)`]
-  >- (drule eval_for_cons_read_error >> strip_tac >> gvs[]) >>
-  qpat_x_assum `eval_for _ _ _ _ _ _ = _` mp_tac >>
-  drule eval_for_cons_read >> disch_then (fn th => rewrite_tac[th]) >>
+  >- (drule_all eval_for_cons_read_error >> strip_tac >> gvs[]) >>
+  qpat_x_assum `eval_for _ _ _ _ _ _ _ = _` mp_tac >>
+  drule_all eval_for_cons_read >> disch_then (fn th => rewrite_tac[th]) >>
   simp[bind_def, ignore_bind_def, push_scope_with_var_def,
        return_def, AllCaseEqs()] >>
   strip_tac >> gvs[]
@@ -638,7 +657,7 @@ Proof
   qpat_x_assum `eval_iterator _ _ _ = _` mp_tac >>
   simp[evaluate_def, bind_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
-  imp_res_tac array_iterator_results_state >> first_x_assum drule >> gvs[]
+  imp_res_tac array_iterator_results_state >> first_x_assum drule >> gvs[return_def]
 QED
 
 Theorem case_Range_iterator_dom[local]:
@@ -665,7 +684,7 @@ Theorem scopes_dom_extended[local]:
   (!cx s st res st'. eval_stmt cx s st = (res,st') ==> preserves_scopes_dom st st') /\
   (!cx ss st res st'. eval_stmts cx ss st = (res,st') ==> preserves_scopes_dom st st') /\
   (!cx it st res st'. eval_iterator cx it st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
-  (!cx ty nm body vs st res st'. eval_for cx ty nm body vs st = (res,st') ==> preserves_scopes_dom st st') /\
+  (!cx ty nm body cur vs st res st'. eval_for cx ty nm body cur vs st = (res,st') ==> preserves_scopes_dom st st') /\
   (!cx e st res st'. eval_expr cx e st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
   (!cx es st res st'. eval_exprs cx es st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
   (!cx bt st res st'. eval_base_place cx bt st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
@@ -729,7 +748,7 @@ Proof
   (* Range *) >- (drule case_Range_iterator_dom >> metis_tac[eval_expr_preserves_scopes_dom])
   (* === eval_for cases === *)
   (* [] *) >- gvs[evaluate_def, return_def, preserves_scopes_dom_def]
-  (* v::vs *) >- (drule case_eval_for_cons_dom >> metis_tac[])
+  (* v::vs *) >- (irule case_eval_for_cons_dom >> goal_assum (drule_at Any) >> metis_tac[])
   (* === Expression-level evaluators and assignment targets === *)
   >> FIRST (map (fn th => drule th >> simp[] >> NO_TAC)
        [eval_expr_preserves_scopes_dom, eval_exprs_preserves_scopes_dom,
@@ -826,7 +845,7 @@ Theorem new_in_head_extended[local]:
     !id. id IN FDOM (HD st'.scopes) /\ id NOTIN FDOM (HD st.scopes) ==>
          lookup_scopes id (TL st'.scopes) = NONE) /\
   (!(cx:evaluation_context) (it:iterator). T) /\
-  (!cx tyv nm body vs st res st'. eval_for cx tyv nm body vs st = (res, st') ==>
+  (!cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res, st') ==>
     st.scopes <> [] ==>
     !id. id IN FDOM (HD st'.scopes) /\ id NOTIN FDOM (HD st.scopes) ==>
          lookup_scopes id (TL st'.scopes) = NONE) /\
@@ -995,8 +1014,10 @@ Proof
       imp_res_tac lift_option_type_scopes >>
       imp_res_tac (cj 3 scopes_dom_extended) >> (* eval_iterator *)
       imp_res_tac check_scopes >> imp_res_tac type_check_scopes >> gvs[] >>
-      gvs[ignore_bind_apply, check_def, type_check_def,
-          AllCaseEqs(), assert_def] >>
+      rename1 `eval_iterator cx it mid = (INL results,st1)` >>
+      PairCases_on `results` >>
+      gvs[ignore_bind_apply, check_def, type_check_def, bind_def,
+          AllCaseEqs(), assert_def, return_def, raise_def] >>
       irule eval_for_map_fdom >>
       goal_assum $ drule_at Any >>
       rpt strip_tac >> drule eval_stmts_preserves_scopes_dom >> simp[]) >>
@@ -1464,7 +1485,8 @@ Proof
   `(!(cx:evaluation_context) (s:stmt). T) /\
    (!(cx:evaluation_context) (ss:stmt list). T) /\
    (!(cx:evaluation_context) (it:iterator). T) /\
-   (!(cx:evaluation_context) (ty:type_value) (nm:string) (body:stmt list) (vs:eval_result list). T) /\
+   (!(cx:evaluation_context) (ty:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
    (!(cx:evaluation_context) (e:expr). T) /\
    (!(cx:evaluation_context) (es:expr list). T) /\
    (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
@@ -1492,7 +1514,7 @@ Theorem eval_preserves_tv:
      preserves_tv cx st st') ∧
   (∀cx it st res st'. eval_iterator cx it st = (res, st') ⇒
      preserves_tv cx st st') ∧
-  (∀cx tyv nm body vs st res st'. eval_for cx tyv nm body vs st = (res, st') ⇒
+  (∀cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res, st') ⇒
      preserves_tv cx st st') ∧
   (∀cx e st res st'. eval_expr cx e st = (res, st') ⇒
      preserves_tv cx st st') ∧
@@ -1635,26 +1657,16 @@ Proof
     metis_tac[preserves_tv_trans]) >>
   (* For *)
   conj_tac >- (
-    rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    pop_assum mp_tac >>
-    simp_tac std_ss [evaluate_def, bind_apply, ignore_bind_apply, LET_THM] >>
-    BasicProvers.TOP_CASE_TAC >>
-    imp_res_tac lift_option_type_state >> BasicProvers.VAR_EQ_TAC >>
-    reverse BasicProvers.TOP_CASE_TAC >- (rw[] >> rw[]) >> gvs[] >>
-    first_x_assum drule >> strip_tac >>
-    BasicProvers.TOP_CASE_TAC >>
-    first_x_assum drule >> strip_tac >>
-    reverse BasicProvers.TOP_CASE_TAC >- (rw[] >> rw[]) >>
-    CASE_TAC >>
-    imp_res_tac check_state >>
-    imp_res_tac type_check_state >>
-    gvs[] >>
-    reverse BasicProvers.TOP_CASE_TAC >- (rw[] >> rw[]) >>
-    gvs[] >> strip_tac >>
-    first_x_assum drule_all >>
-    strip_tac >>
+    rpt strip_tac >> qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+    simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
+    rpt strip_tac >> imp_res_tac lift_option_type_state >> gvs[] >>
+    first_x_assum drule_all >> strip_tac >>
+    first_x_assum drule >> strip_tac >> gvs[] >>
+    rename1 `eval_iterator cx it mid = (INL results,st1)` >>
+    PairCases_on `results` >> gvs[bind_def, AllCaseEqs()] >>
+    imp_res_tac check_state >> gvs[] >>
     irule preserves_tv_trans >> goal_assum drule >>
-    simp[]) >>
+    first_x_assum drule_all >> simp[]) >>
   (* Expr *)
   conj_tac >- (
     rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
@@ -1672,7 +1684,7 @@ Proof
   (* Array iterator *)
   conj_tac >- (
     rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    gvs[Once evaluate_def, bind_apply, AllCaseEqs()] >>
+    gvs[Once evaluate_def, bind_apply, AllCaseEqs(), return_def] >>
     imp_res_tac array_iterator_results_state >> gvs[] >>
     first_x_assum drule >> rw[]) >>
   (* Range iterator *)
@@ -1690,14 +1702,16 @@ Proof
   (* eval_for r::vs *)
   conj_tac >- (
     rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    rename1 `eval_for cx tyv nm body (r::vs) st = _` >>
+    rename1 `eval_for cx tyv nm body cur (r::vs) st = _` >>
+    FOR_GUARD_CASES_TAC >- (drule_all eval_for_stop_state >> simp[]) >>
+    rpt (first_x_assum (drule_then assume_tac)) >>
     Cases_on `read_result cx r st` >> rename1 `read_result cx r st = (rd,s_rd)` >>
     `s_rd = st` by metis_tac[read_result_state] >> gvs[] >>
     reverse (Cases_on `rd`)
-    >- (drule eval_for_cons_read_error >> strip_tac >> gvs[]) >>
+    >- (drule_all eval_for_cons_read_error >> strip_tac >> gvs[]) >>
     rpt (first_x_assum (drule_then assume_tac)) >>
-    qpat_x_assum `eval_for _ _ _ _ _ _ = _` mp_tac >>
-    drule eval_for_cons_read >> disch_then (fn th => rewrite_tac[th]) >>
+    qpat_x_assum `eval_for _ _ _ _ _ _ _ = _` mp_tac >>
+    drule_all eval_for_cons_read >> disch_then (fn th => rewrite_tac[th]) >>
     simp_tac std_ss [bind_apply, ignore_bind_apply] >>
     (* push_scope_with_var *)
     BasicProvers.TOP_CASE_TAC >>
@@ -1710,7 +1724,7 @@ Proof
     CASE_TAC >- (
       rename1 `finally _ _ _ = (INL brk,_)` >>
       Cases_on `brk` >> simp[return_def]
-      >~ [`eval_for _ _ _ _ _ _ = _ ==> _`]
+      >~ [`eval_for _ _ _ _ _ _ _ = _ ==> _`]
       >- (
         first_x_assum drule >> rw[] >>
         first_x_assum drule >>
@@ -1730,7 +1744,7 @@ Proof
         imp_res_tac handle_loop_exception_state >> gvs[] >>
         drule eval_stmts_scope_bracket_gen_preserves_tv >> gvs[])) >>
     rw[] >>
-    qpat_x_assum `!s t st res st'. _ /\ eval_for _ _ _ _ _ _ = _ ==> _` kall_tac >>
+    qpat_x_assum `!s t st res st'. _ /\ eval_for _ _ _ _ _ _ _ = _ ==> _` kall_tac >>
     gvs[finally_def, try_def, AllCaseEqs(), ignore_bind_apply,
         return_def, pop_scope_def, raise_def] >>
     imp_res_tac eval_stmts_preserves_scopes_len >>
@@ -1766,7 +1780,7 @@ Proof
 QED
 
 Theorem eval_for_preserves_tv:
-  eval_for cx ty nm body vs st = (res,st') ==> preserves_tv cx st st'
+  eval_for cx ty nm body cur vs st = (res,st') ==> preserves_tv cx st st'
 Proof
   metis_tac[cj 4 eval_preserves_tv]
 QED

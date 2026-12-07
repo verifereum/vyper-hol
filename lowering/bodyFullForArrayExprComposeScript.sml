@@ -28,12 +28,18 @@ Theorem for_array_expr_finish_mods:
     gas_admissible
       (bind (array_iterator_results cx (expr_type e) rv)
         (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                         (eval_for cx tyv id loop_body vs))) (stmt_res_ok lctx) em ==>
+                         (eval_for cx tyv id loop_body
+                           (if for_rereads_length cx loop_body then
+                              OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                            else NONE) vs))) (stmt_res_ok lctx) em ==>
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       mods cx st0
       (bind (array_iterator_results cx (expr_type e) rv)
         (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                         (eval_for cx tyv id loop_body vs)))
+                         (eval_for cx tyv id loop_body
+                           (if for_rereads_length cx loop_body then
+                              OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                            else NONE) vs)))
       (em,u,G,tn) Q (for_array_loop_exit ctx cx RetQ)) ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0 (eval_stmt cx (For id typ (Array e) n loop_body))
@@ -44,9 +50,12 @@ Proof
     bind (eval_expr cx e)
       (\rv. bind (array_iterator_results cx (expr_type e) rv)
         (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                         (eval_for cx tyv id loop_body vs)))` by
+                         (eval_for cx tyv id loop_body
+                           (if for_rereads_length cx loop_body then
+                              OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                            else NONE) vs)))` by
     (simp[Once evaluate_def, lift_option_type_def, bind_return] >>
-     simp[Once evaluate_def, bind_assoc]) >>
+     simp[Once evaluate_def, bind_assoc, bind_return, pairTheory.UNCURRY]) >>
   pop_assum SUBST_ALL_TAC >>
   irule gas_outcome_full_mods_bind_all_path >> BETA_TAC >>
   conj_tac >-

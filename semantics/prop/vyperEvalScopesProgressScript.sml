@@ -127,7 +127,8 @@ Theorem eval_mutual_scopes_progress[local]:
   (!cx:evaluation_context. !s:stmt. T) /\
   (!cx:evaluation_context. !ss:stmt list. T) /\
   (!cx:evaluation_context. !it:iterator. T) /\
-  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list. !vs:eval_result list. T) /\
+  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list.
+    !cur:(eval_result # num) option. !vs:eval_result list. T) /\
   (!cx e st res st'. eval_expr cx e st = (res,st') ==>
     scopes_progress st.scopes st'.scopes) /\
   (!cx es st res st'. eval_exprs cx es st = (res,st') ==>

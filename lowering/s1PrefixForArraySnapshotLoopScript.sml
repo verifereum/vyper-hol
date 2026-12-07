@@ -32,7 +32,7 @@ Theorem for_array_snapshot_loop_prefix:
   (!fn inst t. frag_reachable ctx func tL fn inst t ==> dalloca_fmp_headroom inst t) /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\ body_for_full_ok cx dtv id loop_body vs /\
   body_for_prefix_ok cx dtv id loop_body vs /\
-  gas_admissible (eval_for cx dtv id loop_body vs) (stmt_res_ok lctx) em /\
+  gas_admissible (eval_for cx dtv id loop_body NONE vs) (stmt_res_ok lctx) em /\
   storage_trace_domain cx st0 em.storage_trace /\
   return_buf_sep d c em tL /\
   vs = MAP Value xs /\
@@ -78,7 +78,7 @@ Theorem for_array_snapshot_loop_prefix:
   (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
     ptr_buf_ok c e p.ptr_operand GL tL) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
-    (eval_for cx dtv id loop_body vs) (em,tL,GL,tnL)
+    (eval_for cx dtv id loop_body NONE vs) (em,tL,GL,tnL)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
@@ -99,7 +99,7 @@ Proof
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
   irule eval_for_rounds_prefix >>
   conj_tac >-
-    (qexists_tac `\rs b. if b then return () else eval_for cx dtv id loop_body rs` >> simp[]) >>
+    (qexists_tac `\rs b. if b then return () else eval_for cx dtv id loop_body NONE rs` >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Done`,`Inv`,
     `\H ex ee gt r.

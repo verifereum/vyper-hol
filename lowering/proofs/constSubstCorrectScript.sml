@@ -1398,6 +1398,7 @@ Theorem protected_cell_frame_reads:
   state_rel_frame (protected_cell_frame addr src id) (lookup_flag_mem cx nsid mid) /\
   state_rel_frame (protected_cell_frame addr src id) (read_storage_slot cx b slot ty) /\
   state_rel_frame (protected_cell_frame addr src id) (result_array_length cx pv) /\
+  state_rel_frame (protected_cell_frame addr src id) (for_index_in_bounds cx cur rest) /\
   state_rel_frame (protected_cell_frame addr src id) (lift_sum z) /\
   state_rel_frame (protected_cell_frame addr src id) (get_immutables cx source) /\
   state_rel_frame (protected_cell_frame addr src id) (get_place pv) /\
@@ -1411,6 +1412,7 @@ Proof
     drule_all select_result_state, drule_all conditional_result_state,
     drule_all lookup_global_state, drule_all lookup_flag_mem_state,
     drule_all read_storage_slot_state, drule_all result_array_length_state,
+    drule_all for_index_in_bounds_state,
     drule_all lift_sum_state, drule_all get_immutables_state,
     drule_all get_place_state, drule_all read_place_state,
     drule_all place_type_value_state, drule_all extend_place_state,
@@ -2395,7 +2397,7 @@ Theorem checked_protected_cell_frame_mutual_aux:
   (!cx it st res st'. eval_iterator cx it st = (res,st') ==>
     !mods art src id env addr ty. checked_frame_context cx mods art src id env /\
       well_typed_iterator env ty it ==> protected_cell_frame addr src id st st') /\
-  (!cx tyv nm body vs st res st'. eval_for cx tyv nm body vs st = (res,st') ==>
+  (!cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res,st') ==>
     !mods art src id env addr ret. checked_frame_context cx mods art src id env /\
       IS_SOME (type_stmts env ret body) ==> protected_cell_frame addr src id st st') /\
   (!cx e st res st'. eval_expr cx e st = (res,st') ==>
@@ -2963,23 +2965,26 @@ Proof
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
+      rename1 `eval_iterator cx it _ = (INL iv,_)` >>
+      Cases_on `iv` >> simp_tac bool_ss [pairTheory.UNCURRY, pairTheory.pair_case_thm, pairTheory.FST, pairTheory.SND] >>
       irule protected_cell_frame_bind >> simp[protected_cell_frame_pure_guards] >>
       rpt strip_tac >> simp_tac bool_ss [] >>
-      qpat_x_assum `!a b c d e f g h i. _ /\ _ /\ _ ==> _` drule >>
+      qpat_x_assum `!a b c d e f g h i j. _ /\ _ /\ _ ==> _` drule >>
       disch_then drule >> disch_then drule >> strip_tac >>
       simp[state_rel_frame_result] >> rpt strip_tac >> first_x_assum irule >>
       conj_tac >- metis_tac[] >>
       qexistsl [`art`, `extend_local env nm typ F`, `mods`, `ret`] >> simp[])
-  >~ [`eval_for cx tyv nm body' vs`]
+  >~ [`bind (for_index_in_bounds cx cur (LENGTH vs)) _`]
   >- (rewrite_tac[ignore_bind_def] >>
-      (* Iterator results are read before installing the loop variable. *)
+      irule protected_cell_frame_bind >> simp[protected_cell_frame_reads] >>
+      rpt strip_tac >> BETA_TAC >> Cases_on `v` >>
+      simp[protected_cell_frame_return] >>
       irule protected_cell_frame_bind >> simp[protected_cell_frame_reads] >>
       rpt strip_tac >> simp_tac bool_ss [] >>
       irule protected_cell_frame_bind >> simp[protected_cell_frame_primitives] >>
       rpt strip_tac >> simp_tac bool_ss [] >>
-      (* Previously the body IH was guarded only by push_scope_with_var. *)
-      qpat_x_assum `!a b c d e f. _ /\ push_scope_with_var _ _ _ _ = _ ==> _`
-        drule >> disch_then drule >> strip_tac >>
+      qpat_x_assum `!a b c d e f g h. _ /\ _ /\ push_scope_with_var _ _ _ _ = _ ==> _`
+        drule >> disch_then drule >> disch_then drule >> strip_tac >>
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (irule protected_cell_frame_finally >> simp[protected_cell_frame_primitives] >>
           irule state_rel_frame_try >> conj_tac
@@ -2991,9 +2996,9 @@ Proof
           simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >> Cases_on `v'` >>
       simp[protected_cell_frame_return] >>
-      (* The recursive IH additionally retains the iterator read. *)
-      qpat_x_assum `!a b c d e f g h. _ /\ _ /\ _ ==> _`
+      qpat_x_assum `!a b c d e f g h i j. _ /\ _ /\ _ /\ _ ==> _`
         (mp_tac o REWRITE_RULE [ignore_bind_def]) >>
+      disch_then drule >>
       disch_then drule >> disch_then drule >> disch_then drule >> strip_tac >>
       simp[state_rel_frame_result] >> metis_tac[])
   >~ [`well_typed_expr env (Call ty (ExtCall static skip sig opts) es drv)`]
@@ -3077,15 +3082,9 @@ Proof
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
-      (* Old copy-only tail:
-      irule protected_cell_frame_read_tail >> gen_tac >> simp_tac bool_ss [] >>
-      irule protected_cell_frame_bind >> simp[protected_cell_frame_pure_guards] >>
-      rpt strip_tac >> simp_tac bool_ss [] >>
       irule protected_cell_frame_bind >>
-      simp[protected_cell_frame_pure_guards, protected_cell_frame_return]
-      *)
-      irule protected_cell_frame_eq_op >>
-      metis_tac[array_iterator_results_state])
+      simp[protected_cell_frame_return] >>
+      irule protected_cell_frame_eq_op >> metis_tac[array_iterator_results_state])
   >~ [`IS_SOME (type_place_target env (SubscriptTarget bt e))`]
   >- (drule type_place_target_subscript_child >> strip_tac >>
       irule protected_cell_frame_bind >> reverse conj_tac
@@ -3136,7 +3135,7 @@ Theorem checked_protected_cell_frame_mutual:
   (!cx it st res st'. eval_iterator cx it st = (res,st') ==>
     !mods art src id env addr ty. checked_frame_context cx mods art src id env /\
       well_typed_iterator env ty it ==> protected_cell_frame addr src id st st') /\
-  (!cx tyv nm body vs st res st'. eval_for cx tyv nm body vs st = (res,st') ==>
+  (!cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res,st') ==>
     !mods art src id env addr ret. checked_frame_context cx mods art src id env /\
       IS_SOME (type_stmts env ret body) ==> protected_cell_frame addr src id st st') /\
   (!cx e st res st'. eval_expr cx e st = (res,st') ==>
@@ -3193,7 +3192,7 @@ QED
 
 Theorem checked_eval_for_protected_cell_frame:
   checked_frame_context cx mods art src id env /\ IS_SOME (type_stmts env ret ss) ==>
-  state_rel_frame (protected_cell_frame addr src id) (eval_for cx tyv nm ss vs)
+  state_rel_frame (protected_cell_frame addr src id) (eval_for cx tyv nm ss cur vs)
 Proof
   simp[state_rel_frame_result] >> metis_tac[cj 4 checked_protected_cell_frame_mutual]
 QED

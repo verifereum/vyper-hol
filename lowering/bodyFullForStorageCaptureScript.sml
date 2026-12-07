@@ -6,7 +6,8 @@ Ancestors
   vyperStorageFootprint vyperInterpreter vyperState vyperValue vyperAST vyperTypeValues
   exprSimHypsDefs vyperTypeExprSoundness vyperTypeInvariants
   vyperStoragePlaceObserved loweringPosts bodyPtrDefs bodyPtrBopInLiveStorage
-  accountsRelProps venomExecSemantics context compileEnv venomState
+  accountsRelProps appendStorageGhostPtr stateRelProj stateRelProjStorage loweringStateRelDefs
+  venomExecSemantics context compileEnv venomState
   fragGasOriginPtr fragGasSeqPtr bodyPtrMakeArrayEmission exprPtrUnwrapCopyEdges
   bodyPtrBopInLoadOutput stmtAppendStorageRunPtr ptrDiscipline fragExec
   emitHelper venomInst venomExecProps unitTransformDefs memSafeRun
@@ -25,7 +26,8 @@ Theorem for_storage_iterator_capture:
            w2n (lookup_storage slot (get_storage cx ee tr))) ==>
   compatible_bound bd len /\ len <= bound_length bd /\
   eval_iterator cx (Array e) es =
-    (INL (GENLIST (\i. PlaceR (StoragePlace tr
+    (INL (storage_dynarray_source (PlaceR (StoragePlace tr slot (ArrayTV et bd))),
+      GENLIST (\i. PlaceR (StoragePlace tr
         ((case bd of Fixed _ => slot | Dynamic _ => slot + 1w) +
          n2w (i * type_slot_size et)) et)) len),ee) /\
   ?off root path delta.
@@ -52,6 +54,54 @@ Proof
   gvs[result_array_length_def, get_storage_backend_eq, bind_def,
       ignore_bind_def, check_def, assert_def, return_def, compatible_bound_def] >>
   qexistsl [`offset`, `tv`, `path`, `delta`] >> simp[]
+QED
+
+Theorem for_storage_iterator_index_guard:
+  for_index_in_bounds cx
+    (SOME (PlaceR (StoragePlace tr slot (ArrayTV et (Dynamic cap))),len)) rest es =
+  (INL (len - SUC rest < w2n (lookup_storage slot (get_storage cx es tr))),es)
+Proof
+  simp[for_index_in_bounds_def, result_array_length_def, get_storage_backend_eq,
+       bind_def, return_def]
+QED
+
+Theorem for_storage_iterator_current_length:
+  stmt_state_rel H ctx func c cx es s /\
+  ghost_inv_at D lo d c cx es G tn s /\ dead_lo_ok H D lo c cx /\
+  storage_place_observed H (StoragePlace tr slot (ArrayTV et (Dynamic cap))) ==>
+  key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
+  (if tr then tload slot s else sload slot s) =
+    lookup_storage slot (get_storage cx es tr)
+Proof
+  strip_tac >>
+  `storage_read_live H tr (get_storage cx es tr) slot (ArrayTV et (Dynamic cap))` by
+    (irule storage_place_observed_read_live >> simp[type_slot_size_def]) >>
+  `state_rel H func c cx es s` by metis_tac[stmt_state_rel_state_rel] >>
+  `storage_agree (storage_dead H tr (get_storage cx es tr))
+     (get_storage cx es tr) (if tr then contract_transient s else contract_storage s)` by
+    (Cases_on `tr` >> simp[]
+     >- (drule state_rel_transient_rel >>
+         simp[loweringStateRelDefsTheory.transient_rel_def, get_storage_def]) >>
+     drule state_rel_storage_rel >>
+     simp[loweringStateRelDefsTheory.storage_rel_def, get_storage_def,
+          vfmStateTheory.lookup_account_def]) >>
+  conj_tac
+  >- (
+    irule (INST_TYPE [alpha |-> ``:256``] storage_dead_key_taint_empty) >>
+    qexistsl_tac [`H`, `get_storage cx es tr`,
+                  `tr`, `ArrayTV et (Dynamic cap)`] >>
+    simp[type_slot_size_def] >>
+    drule accountsRelPropsTheory.storage_agree_storage_dead >>
+    disch_then (SUBST1_TAC o SYM) >>
+    `s.vs_call_ctx.cc_address = cx.txn.target` by
+      (drule state_rel_call_ctx_rel >> simp[call_ctx_rel_def]) >>
+    fs[ghost_inv_at_def, stor_taint_ok_at_def, dead_lo_ok_def] >>
+    Cases_on `tr` >>
+    gvs[sourceUnitExecutionTheory.cx_dead_def, contract_storage_def, contract_transient_def,
+        vfmStateTheory.lookup_account_def]) >>
+  `0 < type_slot_size (ArrayTV et (Dynamic cap))` by simp[type_slot_size_def] >>
+  drule_all storage_agree_read_head >>
+  Cases_on `tr` >> simp[tload_def, sload_def]
 QED
 
 Theorem for_storage_iterator_child_observed:
@@ -139,6 +189,77 @@ Proof
   simp[type_slot_size_def] >> Cases_on `tr` >> simp[sload_def, tload_def]
 QED
 
+Theorem for_storage_iterator_length_instruction:
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx =
+    SOME (mk_inst iid (if tr then TLOAD else SLOAD) [bop] [tmp]) /\
+  ~s.vs_halted /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  eval_operand bop s = SOME slot /\ op_taint tn bop = {} /\
+  key_taint (if tr then tn.t_trans else tn.t_stor) slot = {} /\
+  (if tr then tload slot s else sload slot s) = n2w len ==>
+  ?t G1 tn1.
+    t = (update_var tmp (n2w len) s with vs_inst_idx := SUC s.vs_inst_idx) /\
+    G1 = DRESTRICT G (COMPL {tmp}) /\
+    tn1 = (tn with t_var := tn.t_var |+ (tmp,{})) /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)) /\
+    ~t.vs_halted /\ eval_operand (Var tmp) t = SOME (n2w len) /\
+    op_taint tn1 (Var tmp) = {} /\ op_prov G1 (Var tmp) = NONE /\
+    tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
+    tn1.t_trans = tn.t_trans /\ tn1.t_imm = tn.t_imm /\
+    (!x. x <> tmp ==> lookup_var x t = lookup_var x s /\
+      FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x))
+Proof
+  strip_tac >>
+  qabbrev_tac `i = mk_inst iid (if tr then TLOAD else SLOAD) [bop] [tmp]` >>
+  qabbrev_tac `u = update_var tmp (n2w len) s` >>
+  qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
+  qabbrev_tac `G1 = step_prov PG G i u` >>
+  qabbrev_tac `tn1 = step_taint i s u tn` >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by simp[Abbr `i`] >>
+  `step_inst_base i s = OK u` by
+    (Cases_on `tr` >>
+     gvs[Abbr `i`, Abbr `u`, step_inst_base_opcode_eqs, exec_read1_def]) >>
+  `!D. ptr_inst_ok D lo 0 ctx func G tn i s` by
+    (rpt gen_tac >> simp[Abbr `i`] >> irule ptr_inst_ok_slot_load >> Cases_on `tr` >> fs[]) >>
+  `inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
+   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS` by
+    (Cases_on `tr` >>
+     simp[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
+          inst_dload_in_section_def, source_memory_read_ranges_def,
+          source_memory_write_ranges_def]) >>
+  `ctx_has_dalloca ctx ==> dalloca_no_wrap i s` by
+    (Cases_on `tr` >> simp[Abbr `i`, mk_inst_def, dalloca_no_wrap_non_dalloca]) >>
+  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+    (rpt gen_tac >>
+     qpat_assum `!D. ptr_inst_ok D _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
+     drule_all straight_line_origin_ptr_edge >>
+     disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
+     simp[Abbr `t`, Abbr `G1`, Abbr `tn1`]) >>
+  `~t.vs_halted` by simp[Abbr `t`, Abbr `u`, update_var_def] >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
+    (rpt gen_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_edge _ _ _ _`
+       (qspecl_then [`D`,`explicit`] assume_tac) >>
+     drule (cj 2 gas_origin_ptr_path_rules) >>
+     disch_then (qspecl_then [`[]`, `OK t`, `G1`, `tn1`] mp_tac) >>
+     simp[cj 1 gas_origin_ptr_path_rules]) >>
+  `tn1 = tn with t_var := tn.t_var |+ (tmp,{})` by
+    (simp[Abbr `tn1`, Abbr `i`] >> irule scalar_storage_load_taint >>
+     simp[Abbr `u`, update_var_def]) >>
+  `FLOOKUP G1 tmp = NONE` by
+    (simp[Abbr `G1`, Abbr `i`] >> irule scalar_load_output_prov >>
+     Cases_on `tr` >> simp[]) >>
+  `G1 = DRESTRICT G (COMPL {tmp})` by
+    (simp[fmap_eq_flookup, FLOOKUP_DRESTRICT] >> gen_tac >>
+     Cases_on `x = tmp` >> simp[] >>
+     simp[Abbr `G1`, Abbr `i`, scalar_step_old_prov]) >>
+  qexistsl [`t`, `G1`, `tn1`] >>
+  simp[Abbr `t`, Abbr `u`, update_var_def, eval_operand_def, lookup_var_def,
+       op_taint_def, op_prov_def, FLOOKUP_UPDATE] >>
+  simp[FLOOKUP_DRESTRICT]
+QED
+
 (* The dynamic array's header load can follow any expression operand. The
    instruction has no storage effect and preserves all earlier variables. *)
 Theorem for_storage_iterator_dynamic_length_run_uniform:
@@ -167,47 +288,11 @@ Proof
   `emit_op (if tr then TLOAD else SLOAD) [bop] sa = (len_op,sb)` by
     (Cases_on `tr` >> gvs[slot_loc_def, compile_ptr_load_def]) >>
   drule_all emit_op_fetch_boundary >> strip_tac >>
+  `~not_fresh_at sa tmp` by fs[not_fresh_at_def] >>
   qpat_x_assum `tmp = STRING _ _` kall_tac >>
-  qabbrev_tac `i = mk_inst sa.cs_next_id (if tr then TLOAD else SLOAD) [bop] [tmp]` >>
-  qabbrev_tac `u = update_var tmp (n2w len) s` >>
-  qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
-  qabbrev_tac `G1 = step_prov PG G i u` >>
-  qabbrev_tac `tn1 = step_taint i s u tn` >>
-  `get_instruction bb s.vs_inst_idx = SOME i` by simp[Abbr `i`] >>
-  `step_inst_base i s = OK u` by
-    (Cases_on `tr` >>
-     gvs[Abbr `i`, Abbr `u`, step_inst_base_opcode_eqs, exec_read1_def]) >>
-  `!D. ptr_inst_ok D lo 0 ctx func G tn i s` by
-    (gen_tac >> simp[Abbr `i`] >> irule ptr_inst_ok_slot_load >> Cases_on `tr` >> fs[]) >>
-  `inst_mem_below_frontier i s /\ inst_dload_in_section i s /\
-   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS` by
-    (Cases_on `tr` >>
-     simp[Abbr `i`, mk_inst_def, is_terminator_def, inst_mem_below_frontier_def,
-          inst_dload_in_section_def, source_memory_read_ranges_def,
-          source_memory_write_ranges_def]) >>
-  `ctx_has_dalloca ctx ==> dalloca_no_wrap i s` by
-    (Cases_on `tr` >> simp[Abbr `i`, mk_inst_def, dalloca_no_wrap_non_dalloca]) >>
-  `!D. gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
-    (gen_tac >>
-     qpat_assum `!D. ptr_inst_ok D _ _ _ _ _ _ _ _` (qspec_then `D` assume_tac) >>
-     drule_all straight_line_origin_ptr_edge >>
-     simp[Abbr `t`, Abbr `G1`, Abbr `tn1`]) >>
-  `~t.vs_halted` by simp[Abbr `t`, Abbr `u`, update_var_def] >>
-  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
-    (gen_tac >>
-     qpat_assum `!D. gas_origin_ptr_edge _ _ _ _` (qspec_then `D` assume_tac) >>
-     drule (cj 2 gas_origin_ptr_path_rules) >>
-     disch_then (qspecl_then [`[]`, `OK t`, `G1`, `tn1`] mp_tac) >>
-     simp[cj 1 gas_origin_ptr_path_rules]) >>
-  `tn1 = tn with t_var := tn.t_var |+ (tmp,{})` by
-    (simp[Abbr `tn1`, Abbr `i`] >> irule scalar_storage_load_taint >>
-     simp[Abbr `u`, update_var_def]) >>
-  `FLOOKUP G1 tmp = NONE` by
-    (simp[Abbr `G1`, Abbr `i`] >> irule scalar_load_output_prov >>
-     Cases_on `tr` >> simp[]) >>
+  drule_all for_storage_iterator_length_instruction >>
+  disch_then (qspecl_then [`PG`,`G`] strip_assume_tac) >>
   qexistsl [`tmp`, `t`, `G1`, `tn1`] >>
-  simp[Abbr `t`, Abbr `u`, update_var_def, eval_operand_def, lookup_var_def,
-       op_taint_def, op_prov_def, FLOOKUP_UPDATE] >>
-  rpt strip_tac >> simp[Abbr `G1`, Abbr `i`, scalar_step_old_prov] >>
-  metis_tac[]
+  simp[update_var_def, eval_operand_def, lookup_var_def, op_taint_def, op_prov_def,
+       FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]
 QED

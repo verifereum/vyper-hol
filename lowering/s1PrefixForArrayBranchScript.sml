@@ -22,7 +22,7 @@ Theorem compile_for_nonslot_array_frag_prefix:
     (!tenv s'' tyv t s'3' vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (NONE,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_full_ok cx tyv id body vs) /\
@@ -34,7 +34,7 @@ Theorem compile_for_nonslot_array_frag_prefix:
     (!tenv s'' tyv t s'3' vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx (Array e) s'3' = (INL (NONE,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_prefix_ok cx tyv id body vs) /\
@@ -174,16 +174,20 @@ Resume compile_for_nonslot_array_frag_prefix[iterator_outcome]:
   qpat_x_assum `gas_outcome_full _ _ _ _ (eval_iterator _ _) _ (\H res ee g tn t. ?vs. _) _` kall_tac >>
   `eval_stmt cx (For id typ (Array e) n loop_body) =
     bind (eval_iterator cx (Array e))
-      (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-        (eval_for cx tyv id loop_body vs))` by
-    simp[Once evaluate_def, lift_option_type_def, bind_return] >>
+      (\(src,vs). ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
+        (eval_for cx tyv id loop_body
+          (if for_rereads_length cx loop_body then OPTION_MAP (\a. (a,LENGTH vs)) src else NONE)
+          vs))` by
+    simp[Once evaluate_def, LET_THM, lift_option_type_def, bind_return] >>
   pop_assum SUBST_ALL_TAC >>
   qpat_assum `gas_outcome_full _ _ _ _ (eval_iterator _ _) _ _ _`
     (mp_then Any irule gas_prefix_full_bind_replay) >>
   conj_tac >- suspend "rounds" >>
   simp[evaluate_storage_trace_frame, evaluate_requests_outcomes_frame,
        storage_trace_frame_ignore_bind, storage_trace_frame_checks] >>
-  rpt gen_tac >> Cases_on `res` >> simp[]
+  conj_tac >- (rpt gen_tac >> Cases_on `res` >> simp[]) >>
+  gen_tac >> PairCases_on `v` >>
+  simp[evaluate_storage_trace_frame,storage_trace_frame_ignore_bind,storage_trace_frame_checks]
 QED
 
 Resume compile_for_nonslot_array_frag_prefix[toplevel_scope]:
@@ -235,7 +239,7 @@ Resume compile_for_nonslot_array_frag_prefix[iterator_prefix]:
         Cases_on `eval_expr cx e qe` >> rename1 `_ = (res,ee)` >>
         Cases_on `res` >> simp[bind_def] >>
         Cases_on `array_iterator_results cx (ArrayT typ bd) x ee` >>
-        drule array_iterator_results_state >> simp[]) >> simp[]) >>
+        drule array_iterator_results_state >> Cases_on `q` >> simp[return_def]) >> simp[]) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx (expr_type e) e es` by
     (qpat_assum `body_iterator_prefix_ok _ _`
@@ -248,15 +252,16 @@ Resume compile_for_nonslot_array_frag_prefix[iterator_prefix]:
 QED
 
 Resume compile_for_nonslot_array_frag_prefix[rounds]:
-  map_every qx_gen_tac [`marks`,`vs`,`em`,`Gu`,`tu`,`u`] >> BETA_TAC >> strip_tac >>
+  map_every qx_gen_tac [`marks`,`items`,`em`,`Gu`,`tu`,`u`] >> BETA_TAC >> strip_tac >>
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
   `valid_horizon cx st0 H0 em.storage_trace` by fs[Abbr `H0`,storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> gas_origin_ptr_path _ _ marks _ /\ _`
     (qspec_then `H0` (drule_then
       (CONJUNCTS_THEN2 ASSUME_TAC (CONJUNCTS_THEN2
-        (qx_choosel_then [`vals`,`rv`,`av`,`xs`,`et`] (map_every assume_tac o CONJUNCTS))
+        (qx_choosel_then [`vs`,`rv`,`av`,`xs`,`et`] (map_every assume_tac o CONJUNCTS))
         ASSUME_TAC)))) >>
-  qpat_x_assum `INL vs = INL _` (SUBST_ALL_TAC o SYM o SRULE []) >>
+  qpat_x_assum `INL items = INL _` (SUBST_ALL_TAC o SRULE []) >>
+  simp[NoAsms,pairTheory.UNCURRY] >>
   `LENGTH vs <= n` by
     (qpat_assum `vs = MAP Value xs` mp_tac >>
      qpat_assum `bound_length bd = n` mp_tac >>
@@ -267,11 +272,11 @@ Resume compile_for_nonslot_array_frag_prefix[rounds]:
           bound_length_def] >> rw[] >> simp[]) >>
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
     simp[FUN_EQ_THM,compatible_bound_def,check_def,assert_def,return_def] >>
-  `gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em` by
-    (drule_all gas_admissible_bind_tail >> simp[ignore_bind_def,bind_return]) >>
+  `gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em` by
+    (drule_all gas_admissible_bind_tail >> simp[ignore_bind_def,bind_return,pairTheory.UNCURRY]) >>
   `eval_iterator cx (Array e)
       (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ []) =
-      (INL vs,em with gas_obs := [])` by simp[] >>
+      (INL (NONE,vs),em with gas_obs := [])` by simp[] >>
   `body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs` by
     (`lift_option_type (evaluate_type (get_tenv cx) typ) "For evaluate_type" es = (INL tyv,es)` by
        simp[lift_option_type_def,return_def] >>
@@ -301,7 +306,7 @@ Resume compile_for_nonslot_array_frag_prefix[round_resources]:
          (qspec_then `[]` (mp_tac o MATCH_MP eval_expr_preserves_scopes_dom))) >>
      simp[EQ_SYM_EQ]) >>
   `?delta. em.storage_trace = es.storage_trace ++ delta` by
-    (qpat_assum `!tail. eval_iterator cx (Array e) _ = (INL vs,_)`
+    (qpat_assum `!tail. eval_iterator cx (Array e) _ = (INL (NONE,vs),_)`
        (qspec_then `[]` (fn replay =>
          mp_tac (MATCH_MP storage_trace_frame_prefix
            (CONJ (Q.SPECL [`cx`,`Array e`] (cj 3 evaluate_storage_trace_frame)) replay)))) >>
@@ -345,7 +350,7 @@ Resume compile_for_nonslot_array_frag_prefix[round_replay]:
        (qspec_then `H` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
   irule eval_for_rounds_prefix >>
   conj_tac >-
-    (qexists_tac `\rs b. if b then return () else eval_for cx tyv id loop_body rs` >> simp[]) >>
+    (qexists_tac `\rs b. if b then return () else eval_for cx tyv id loop_body NONE rs` >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Done`,`Inv`,
     `\H ex ee gt r.

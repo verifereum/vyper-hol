@@ -1,6 +1,6 @@
 Theory forCapturedStorageHead
 Ancestors
-  forCapturedStorageHeadPrefix bodyFullForStorage bodyFullShared bodySimFull
+  forCapturedStorageHeadPrefix forIterCondition bodyFullForStorage bodyFullShared bodySimFull
   forCapturedStorageLive slotCopyExecution freshWrites bodyFullPreds
   bodyPtrDefs stmtSimDefs compileEnv emitHelper venomState venomExecSemantics
   ptrDiscipline venomInst vyperStorageFootprint vyperStoragePlaceObserved
@@ -41,37 +41,41 @@ Theorem for_captured_storage_head_full:
     SOME <|bb_label := slot_copy_body sa; bb_instructions :=
       slot_copy_body_insts sa (Var ep) (Var p) (if tr then TLOAD else SLOAD)|> /\
   lookup_block cond func.fn_blocks = SOME cb /\
-  cb.bb_instructions =
-    [mk_inst (h - 2) EQ [Var idx;lvo] [dv];
-     mk_inst (h - 1) JNZ [Var dv;Label exit;Label bod] []] /\
+  cb.bb_instructions = (if reread then
+    iter_checked_prefix tr iid name bop idx lvo ++
+      [mk_inst jid JNZ [Var (name 4); Label exit; Label bod] []]
+    else [mk_inst (h - 2) EQ [Var idx;lvo] [dv];
+          mk_inst (h - 1) JNZ [Var dv;Label exit;Label bod] []]) /\
+  (reread ==> (?cap. bd = Dynamic cap) /\
+    ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\
+    for_index_in_bounds cx
+      (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),len)) (LENGTH rs) ei = (INL T,ei)) /\
   lookup_block bod func.fn_blocks = SOME bb /\ sa.cs_current_bb = bod /\
   sa.cs_current_insts =
     [mk_inst h MUL [Var idx;Lit (n2w (type_slot_size tyv))] [ov]] ++
     (if (case bd of Fixed _ => F | Dynamic _ => T)
-       then [mk_inst (h + 1) ADD [Lit 1w;Var ov] [tot]] else []) ++
+     then [mk_inst (h + 1) ADD [Lit 1w;Var ov] [tot]] else []) ++
     [mk_inst (h + if (case bd of Fixed _ => F | Dynamic _ => T) then 2 else 1) ADD
        [bop;Var (if (case bd of Fixed _ => F | Dynamic _ => T) then tot else ov)] [ep]] /\
   (!j. j < LENGTH sa.cs_current_insts ==>
        get_instruction bb j = SOME (fEL sa.cs_current_insts j)) /\
   ALL_DISTINCT (if (case bd of Fixed _ => F | Dynamic _ => T)
-                  then [dv;ov;tot;ep] else [dv;ov;ep]) /\
-  (!x. MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-                then [dv;ov;tot;ep] else [dv;ov;ep]) ==> ~not_fresh_at sa0 x) /\
-  ~MEM idx (if (case bd of Fixed _ => F | Dynamic _ => T)
-              then [dv;ov;tot;ep] else [dv;ov;ep]) /\
-  ~MEM p (if (case bd of Fixed _ => F | Dynamic _ => T)
-            then [dv;ov;tot;ep] else [dv;ov;ep]) /\
-  (!x. lvo = Var x ==> ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-                                then [dv;ov;tot;ep] else [dv;ov;ep])) /\
-  (!x. bop = Var x ==> ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T)
-                                then [dv;ov;tot;ep] else [dv;ov;ep])) /\
+                then [dv;ov;tot;ep] else [dv;ov;ep]) /\
+  outs = (if reread then MAP name [0;1;2;3;4] else [dv]) ++
+    (case bd of Fixed _ => [ov;ep] | Dynamic _ => [ov;tot;ep]) /\
+  (!x. MEM x outs ==> ~not_fresh_at sa0 x) /\
+  ~MEM idx outs /\ ~MEM p outs /\
+  (!x. lvo = Var x ==> ~MEM x outs) /\
+  (!x. bop = Var x ==> ~MEM x outs) /\
   sbExpr.cs_next_var <= sa.cs_next_var /\ local_ptrs_reserved c0 sa0 /\
   storage_trace_domain cx st0 ei.storage_trace /\
   (!H. valid_horizon cx st0 H ei.storage_trace ==>
        ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,body)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
          (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ei,G,tn,s)) /\
-  gas_admissible (eval_for cx tyv id body (a::rs)) (stmt_res_ok lctx) ei ==>
+  (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
+        (INL T,ei with gas_obs := gs)) /\
+  gas_admissible (eval_for cx tyv id body cur (a::rs)) (stmt_res_ok lctx) ei ==>
   (?v. !tail. bind (read_result cx a) (\w. push_scope_with_var id tyv w)
     (ei with gas_obs := tail) =
     (INL (), (ei with scopes :=
@@ -177,7 +181,7 @@ Proof
        (rewrite_tac o single)) >>
   MATCH_MP_TAC for_storage_observed_head_from_prefix >>
   qmatch_asmsub_abbrev_tac `eval_operand (Var ep) u = SOME addr` >>
-  qexistsl [`lctx`,`tr`,`sd`,`ep`,`sa`,`st`,`k`,`addr`,`u`,`Gu`,`tnu`] >>
+  qexistsl [`lctx`,`tr`,`sd`,`ep`,`sa`,`st`,`cur`,`k`,`addr`,`u`,`Gu`,`tnu`] >>
   `k < LENGTH vs` by
     (qpat_assum `len = LENGTH vs` (rewrite_tac o single o SYM) >> first_assum ACCEPT_TAC) >>
   `w2n dst + nb < 2 ** 256` by

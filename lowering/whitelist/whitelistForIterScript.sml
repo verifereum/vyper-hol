@@ -41,11 +41,9 @@
  *    alloca freshness for temporaries, iterator_unmodified for places.
  * 3. Storage/transient (self.arr, self.s.arr, self.m[k]).  The loop copies
  *    one element per iteration from its slots (slot_to_memory).  The source
- *    snapshots the array at loop entry while the compiled code re-reads
- *    storage, so for now that leaf takes the premise that the body has no
- *    internal call and no non-static external call; the premise is
- *    temporary, pending a source-semantics change that reads elements per
- *    iteration from their slots.
+ *    captures the element locations at loop entry and reads each element
+ *    from its slots.  For a DynArray whose body can reach a writeable call,
+ *    it also checks the current length before reading each element.
  * 4. Immutables.  Byte-addressed loads or a code copy per element.  Runtime
  *    immutables are read-only; constructor snapshots use iterator_unmodified.
  *    Calldata-origin arguments are decoded to memory before the body and
@@ -78,7 +76,7 @@ Theorem dynarray_for_source_ready[local]:
   (!tenv s tyv t s3 vs t3 s4 x t4.
     tenv = get_tenv cx /\
     lift_option_type (evaluate_type tenv typ) "For evaluate_type" s = (INL tyv,t) /\
-    eval_iterator cx (Array (Name (ArrayT typ (Dynamic c)) name)) s3 = (INL vs,t3) /\
+    eval_iterator cx (Array (Name (ArrayT typ (Dynamic c)) name)) s3 = (INL (NONE,vs),t3) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s4 = (INL x,t4)
     ==> body_for_ok cx tyv id stmts vs) /\
   c <= n /\
@@ -100,7 +98,7 @@ Theorem dynarray_for_source_ready[local]:
     c < dimword (:256) /\
     FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var dp) sz) /\
     (!gs. eval_iterator cx (Array (Name (ArrayT typ (Dynamic c)) name))
-            (es with gas_obs := gs) = (INL (MAP Value vs), es with gas_obs := gs)) /\
+            (es with gas_obs := gs) = (INL (NONE,MAP Value vs), es with gas_obs := gs)) /\
     body_for_ok cx tv id stmts (MAP Value vs) /\
     FLOOKUP cenv.ce_vars id = NONE /\ lookup_scopes id es.scopes = NONE
 Proof
@@ -110,7 +108,7 @@ Proof
   rename1 `evaluate_type (get_tenv cx) typ = SOME tv` >>
   rename1 `FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var dp) sz)` >>
   `eval_iterator cx (Array (Name (ArrayT typ (Dynamic c)) name)) es =
-     (INL (MAP Value vs), es)` by
+     (INL (NONE,MAP Value vs), es)` by
     (`es = es with gas_obs := es.gas_obs` by
        simp[vyperStateTheory.evaluation_state_component_equality] >>
      pop_assum SUBST1_TAC >>
@@ -136,7 +134,7 @@ Theorem body_for_dynarray_name:
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
        (INL tyv,t) /\
        eval_iterator cx (Array (Name (ArrayT typ (Dynamic c)) name)) s'3' =
-       (INL vs,t') /\
+       (INL (NONE,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_ok cx tyv id stmts vs) /\

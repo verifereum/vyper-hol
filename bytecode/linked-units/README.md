@@ -21,6 +21,12 @@ compiler's bytes.
   `self.pop()` inside the imported module and as `lib.pop()` from the main
   module, which in `pop_main_shadow` has a `pop` of its own; each call goes
   to the imported module's function, not to an array pop.
+- `sources/loop_module_init/`: a constructor iterates over a storage
+  DynArray and calls an imported module's initializer in the loop. The
+  [#5346 backport](https://github.com/vyperlang/vyper/pull/5346) adds the
+  loop's current-length check, moving the deploy bytecode from 317 to 324
+  bytes. `loop_module_init.sha256` records the sources and oracle digests
+  relative to this directory.
 - The other cases are the multi-module programs in
   `tests/fixtures/check_contract/` (`multimodule_storage`,
   `nested_initializes`, `attribute_initializes`, `imported_deploy`,
@@ -45,3 +51,11 @@ PYTHONHASHSEED=0 python -P -s bytecode/linked-units/oracle.py bytecode/linked-un
   bytecode/linked-units/sources/* \
   tests/fixtures/check_contract/{multimodule_storage,nested_initializes,attribute_initializes,imported_deploy,initializes_alias_shadow}
 ```
+
+## Expected byte difference
+
+`known-differences/abstract_loop/` calls an `@abstract` function from a
+storage DynArray loop. Python adds a current-length check even when the
+override is a no-op, taking the pinned runtime bytecode from 243 to 249
+bytes. The HOL lowering classifies the resolved override by its body and
+omits the check. The example sits outside the linked-unit parity corpus.

@@ -215,6 +215,13 @@ Proof
   drule array_iterator_results_state >> simp[]
 QED
 
+Theorem machine_frame_for_index_in_bounds:
+  state_rel_frame machine_frame (for_index_in_bounds cx cur rest)
+Proof
+  simp[state_rel_frame_result] >> rpt strip_tac >>
+  drule for_index_in_bounds_state >> simp[]
+QED
+
 Theorem machine_frame_read_results:
   state_rel_frame machine_frame (read_results cx rs)
 Proof

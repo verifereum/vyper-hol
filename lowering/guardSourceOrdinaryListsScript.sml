@@ -150,7 +150,12 @@ Proof
   simp_tac(srw_ss())[Once evaluate_def, bind_def, return_def] >>
   Cases_on `eval_expr cx e st` >> rename1 `eval_expr cx e st = (er,st1)` >>
   Cases_on `er` >> simp_tac(srw_ss())[] >> strip_tac >>
-  `st' = st1` by metis_tac[array_iterator_results_state] >>
+  `st' = st1` by
+    (first_assum ACCEPT_TAC ORELSE
+     (qpat_assum `(case array_iterator_results _ _ _ _ of _ => _) = _` mp_tac >>
+      Cases_on `array_iterator_results cx (expr_type e) x st1` >>
+      drule_then SUBST_ALL_TAC array_iterator_results_state >>
+      Cases_on `q` >> simp[NoAsms])) >>
   pop_assum SUBST_ALL_TAC >>
   qpat_x_assum `!initial_st selected env st res st0. _`
     (qspecl_then [`initial_st`, `selected`] mp_tac) >>

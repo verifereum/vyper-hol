@@ -140,18 +140,24 @@ Proof
 QED
 
 Theorem machine_frame_for_cons:
-  (!s0 v s1 s x t. read_result cx r s0 = (INL v,s1) /\
+  (!sg tg s0 v s1 s x t.
+     for_index_in_bounds cx cur (LENGTH vs) sg = (INL T,tg) /\
+     read_result cx r s0 = (INL v,s1) /\
      push_scope_with_var nm tyv v s = (INL x,t) ==>
      state_rel_frame machine_frame (eval_stmts cx body)) /\
-  (!s0 v s1 s x t u broke w.
+  (!sg tg s0 v s1 s x t u broke w.
+     for_index_in_bounds cx cur (LENGTH vs) sg = (INL T,tg) /\
      read_result cx r s0 = (INL v,s1) /\
      push_scope_with_var nm tyv v s = (INL x,t) /\
      finally (try (do eval_stmts cx body; return F od)
                    handle_loop_exception) pop_scope u = (INL broke,w) /\
-     ~broke ==> state_rel_frame machine_frame (eval_for cx tyv nm body vs)) ==>
-  state_rel_frame machine_frame (eval_for cx tyv nm body (r::vs))
+     ~broke ==> state_rel_frame machine_frame (eval_for cx tyv nm body cur vs)) ==>
+  state_rel_frame machine_frame (eval_for cx tyv nm body cur (r::vs))
 Proof
   strip_tac >> simp[Once evaluate_def, ignore_bind_def] >>
+  irule state_rel_frame_bind_guarded >>
+  simp[machine_frame_def, machine_frame_for_index_in_bounds] >>
+  rpt strip_tac >> BETA_TAC >> Cases_on `v` >> simp[] >>
   irule state_rel_frame_bind_guarded >>
   simp[machine_frame_def, machine_frame_read_result] >>
   rpt strip_tac >> BETA_TAC >>
@@ -178,12 +184,15 @@ Theorem machine_frame_stmt_for:
   (!tenv s tyv t. tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s = (INL tyv,t) ==>
      state_rel_frame machine_frame (eval_iterator cx it)) /\
-  (!tenv s tyv t u vs w a x b.
+  (!tenv s tyv t u arr vs w a x b.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s = (INL tyv,t) /\
-     eval_iterator cx it u = (INL vs,w) /\
+     eval_iterator cx it u = (INL (arr,vs),w) /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" a = (INL x,b) ==>
-     state_rel_frame machine_frame (eval_for cx tyv id body vs)) ==>
+     state_rel_frame machine_frame
+       (eval_for cx tyv id body
+          (if for_rereads_length cx body then OPTION_MAP (λa. (a,LENGTH vs)) arr
+           else NONE) vs)) ==>
   state_rel_frame machine_frame (eval_stmt cx (For id typ it n body))
 Proof
   strip_tac >> simp[Once evaluate_def, ignore_bind_def] >>
@@ -199,7 +208,10 @@ Resume machine_frame_stmt_for[iterator_continuation]:
 QED
 
 Resume machine_frame_stmt_for[bound_continuation]:
-  rpt strip_tac >> BETA_TAC >> irule state_rel_frame_bind_guarded >>
+  rpt strip_tac >>
+  rename1 `eval_iterator cx it _ = (INL results,_)` >>
+  PairCases_on `results` >> simp[] >>
+  irule state_rel_frame_bind_guarded >>
   simp[machine_frame_def, machine_frame_primitives] >>
   rpt strip_tac >> metis_tac[]
 QED

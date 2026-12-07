@@ -32,7 +32,7 @@ val eval_frame_net =
       machine_frame_next_gas_reading, machine_frame_precompile_call_success,
       machine_frame_handlers, machine_frame_push_function,
       machine_frame_pop_function, machine_frame_unchanged_reads,
-      machine_frame_array_iterator_results]
+      machine_frame_array_iterator_results, machine_frame_for_index_in_bounds]
     fun leaf th = (subst [``machine_frame`` |-> R_tm] (concl th),
       MATCH_MP_TAC state_rel_frame_machine >> conj_tac >-
         first_assum ACCEPT_TAC >> MATCH_ACCEPT_TAC th)
@@ -50,7 +50,8 @@ val EVAL_FRAME_STEP = evalWalkLib.STEP {net = eval_frame_net, at = RAND_CONV,
   intros = [CONV_TAC (HO_REWR_CONV FORALL_PROD), gen_tac, strip_tac, conj_tac,
     CONV_TAC (RAND_CONV ETA_CONV),
     CHANGED_TAC (fn (asl,w) => simp_tac bool_ss
-      (pair_case_thm :: UNCURRY :: List.map ASSUME (List.filter is_eq asl)) (asl,w))],
+      (pair_case_thm :: UNCURRY :: List.map ASSUME (List.filter is_eq asl)) (asl,w)),
+    COND_CASES_TAC],
   fallbacks = [EVAL_FRAME_IH_TAC, evalWalkLib.NORMALISE_IH_TAC EVAL_FRAME_IH_TAC]};
 
 val EVAL_FRAME_CASE = evalWalkLib.EVAL_CASE (rpt strip_tac) EVAL_FRAME_STEP;
@@ -74,7 +75,7 @@ Theorem eval_state_rel_frame:
   (!cx s. state_rel_frame R (eval_stmt cx s)) /\
   (!cx ss. state_rel_frame R (eval_stmts cx ss)) /\
   (!cx it. state_rel_frame R (eval_iterator cx it)) /\
-  (!cx tyv nm body vs. state_rel_frame R (eval_for cx tyv nm body vs)) /\
+  (!cx tyv nm body cur vs. state_rel_frame R (eval_for cx tyv nm body cur vs)) /\
   (!cx e. state_rel_frame R (eval_expr cx e)) /\
   (!cx es. state_rel_frame R (eval_exprs cx es)) /\
   (!cx t. state_rel_frame R (eval_base_place cx t)) /\
@@ -103,7 +104,7 @@ Proof
   >- EVAL_FRAME_CASE
   >- EVAL_FRAME_CASE
   >- EVAL_FRAME_CASE
-  >- EVAL_FRAME_CASE
+  >- (EVAL_FRAME_CASE >> gvs[] >> EVAL_FRAME_IH_TAC)
   >- EVAL_FRAME_CASE
   >- EVAL_FRAME_CASE
   >- EVAL_FRAME_CASE

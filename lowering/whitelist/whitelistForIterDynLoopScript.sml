@@ -1124,12 +1124,12 @@ Theorem dynarray_for_loop_counted:
   k <= LENGTH vs /\
   array_loop_inv ctx func cenv cx st0 P vs id idx saved_base arr_base p dst sz
     ainst cond_lbl st k es cc /\ array_caller_frame caller old cc /\
-  gas_admissible (eval_for cx tv id stmts (MAP Value (DROP k vs))) (stmt_res_ok lctx) es /\
+  gas_admissible (eval_for cx tv id stmts NONE (MAP Value (DROP k vs))) (stmt_res_ok lctx) es /\
   caller.cs_next_id <= sa.cs_next_id /\ caller.cs_next_id <= ainst.inst_id /\
   caller.cs_next_id <= st.cs_next_id /\ caller.cs_next_id <= sb0.cs_next_id /\
   alloca_frame cenv origin_es caller old cenv es cc ==>
   gas_outcome F (cx_tops cx) (ctx,func) cx st0
-    (eval_for cx tv id stmts (MAP Value (DROP k vs))) (es,cc)
+    (eval_for cx tv id stmts NONE (MAP Value (DROP k vs))) (es,cc)
     (\H res ee t. res = INL () /\ t.vs_current_bb = exit_lbl /\ t.vs_inst_idx = 0 /\
       ~t.vs_halted /\ stmt_state_rel H ctx func cenv cx ee t /\
       storage_well_formed_on cx ee (FST H) /\
@@ -1155,7 +1155,7 @@ Proof
     halt_exit H cx ee (INR ex) r` >>
   `(!j ei s. j < LENGTH vs /\
       (!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H j ei s) /\
-      gas_admissible (eval_for cx tv id stmts (MAP Value (DROP j vs))) (stmt_res_ok lctx) ei ==>
+      gas_admissible (eval_for cx tv id stmts NONE (MAP Value (DROP j vs))) (stmt_res_ok lctx) ei ==>
       gas_outcome F (cx_tops cx) (ctx,func) cx st0
         (do push_scope_with_var id tv (EL j vs);
             finally (try (do eval_stmts cx stmts; return F od)

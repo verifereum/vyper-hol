@@ -89,6 +89,10 @@
       "sha256": "9cd14dc145d837020c2abd078b24d1ef4eb75e3d3c18b0304b50d865003afddf"
     },
     {
+      "path": "bytecode/patches/5346-storage-loop-current-length.patch",
+      "sha256": "437826f5aff51709d072eed7d7e5407751a32ba3a2aa867d2d84da6d176c7a96"
+    },
+    {
       "path": "bytecode/patches/5347-sparse-storage-copy.patch",
       "sha256": "3410db047077af1cf6f5f8f8a0cf1bd4d12df0492eab8655944a88e74e2bb0c5"
     },

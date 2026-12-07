@@ -707,12 +707,12 @@ Theorem body_for_range_lit[local]:
     body_stmt_safe tops
       (For id typ
         (Range (Literal a1 (IntL n1)) (Literal a2 (IntL n2))) n stmts) /\
-    (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+    (!tenv s'' tyv t s'3' ar vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
        (INL tyv,t) /\
        eval_iterator cx (Range (Literal a1 (IntL n1)) (Literal a2 (IntL n2)))
-         s'3' = (INL vs,t') /\
+         s'3' = (INL (ar,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_ok cx tyv id stmts vs) /\
@@ -765,7 +765,7 @@ Proof
   `GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)) <> [] ==>
    body_stmts_ok cx stmts` by
     (strip_tac >>
-     first_x_assum (qspecl_then [`get_tenv cx`, `es`, `tyv`, `es`, `es`,
+     first_x_assum (qspecl_then [`get_tenv cx`, `es`, `tyv`, `es`, `es`, `NONE:eval_result option`,
        `GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1))`, `es`, `es`, `()`,
        `es`] mp_tac) >>
      simp[lift_option_type_def, return_def, eval_iterator_range_lit,
@@ -900,11 +900,11 @@ QED
 (* A successful nonempty checked iterator activates the source body IH. *)
 Theorem body_for_range_active[local]:
   !(cx, id, typ, e1, e2, bound, body, tyv) lo hi es0 es1 es2.
-    (!tenv s'' tv t s'3' vs t' s'4' x t''.
+    (!tenv s'' tv t s'3' ar vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
        (INL tv,t) /\
-       eval_iterator cx (Range e1 e2) s'3' = (INL vs,t') /\
+       eval_iterator cx (Range e1 e2) s'3' = (INL (ar,vs),t') /\
        check (compatible_bound (Dynamic bound) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==> body_for_ok cx tv id body vs) /\
     evaluate_type (get_tenv cx) typ = SOME tyv /\
@@ -918,7 +918,7 @@ Proof
   map_every qx_gen_tac [`cx`, `id`, `typ`, `e1`, `e2`, `bound`, `stmts`, `tyv`] >>
   rpt gen_tac >> strip_tac >>
   `eval_iterator cx (Range e1 e2) es0 =
-   (INL (GENLIST (\j. Value (IntV (lo + &j))) (Num (hi - lo))), es2)` by
+   (INL (NONE,GENLIST (\j. Value (IntV (lo + &j))) (Num (hi - lo))), es2)` by
     (gvs[bind_def, AllCaseEqs()] >>
      simp[Once evaluate_def, bind_def, get_range_limits_def,
           lift_sum_def, return_def]) >>
@@ -953,10 +953,10 @@ Theorem body_for_range:
   !cx id typ it n body tops bindings ctx func cenv env env' ret_ty lctx RetQ
    es res es'.
     body_stmt_safe tops (For id typ it n body) /\
-    (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+    (!tenv s'' tyv t s'3' ar vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx it s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx it s'3' = (INL (ar,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_ok cx tyv id body vs) /\
@@ -1173,10 +1173,10 @@ Finalise body_for_range
    otherwise (compile_store_memory_run).  m < 2 ** 256, since evaluate_type
    bounds the array's size. *)
 Theorem array_for_source_ready[local]:
-  (!tenv s tyv t s3 vs t3 s4 x t4.
+  (!tenv s tyv t s3 ar vs t3 s4 x t4.
     tenv = get_tenv cx /\
     lift_option_type (evaluate_type tenv typ) "For evaluate_type" s = (INL tyv,t) /\
-    eval_iterator cx (Array e) s3 = (INL vs,t3) /\
+    eval_iterator cx (Array e) s3 = (INL (ar,vs),t3) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s4 = (INL x,t4)
     ==> body_for_ok cx tyv id stmts vs) /\
   supported_stmt tops bindings (For id typ (Array e) n stmts) /\
@@ -1199,7 +1199,7 @@ Theorem array_for_source_ready[local]:
     0 < n /\ n < dimword (:256) /\ entry.value = ArrayV (SArrayV al) /\
     vs = array_elements (ArrayTV tv (Fixed n)) (SArrayV al) /\ LENGTH vs = n /\
     (!gs. eval_iterator cx (Array (Name (ArrayT typ (Fixed n)) name))
-            (es with gas_obs := gs) = (INL (MAP Value vs), es with gas_obs := gs)) /\
+            (es with gas_obs := gs) = (INL (NONE,MAP Value vs), es with gas_obs := gs)) /\
     body_stmts_ok cx stmts /\
     FLOOKUP cenv.ce_vars id = NONE /\ lookup_scopes id es.scopes = NONE
 Proof
@@ -1217,17 +1217,17 @@ Proof
         env_scopes_consistent_def] >> metis_tac[]) >>
   `!gs. eval_iterator cx (Array (Name (ArrayT typ (Fixed n)) name))
           (es with gas_obs := gs) =
-        (INL (MAP Value (array_elements (ArrayTV tv (Fixed n)) (SArrayV al))),
+        (INL (NONE,MAP Value (array_elements (ArrayTV tv (Fixed n)) (SArrayV al))),
          es with gas_obs := gs)` by
     (gen_tac >> irule eval_iterator_fixed_name >> simp[]) >>
   drule_all eval_iterator_fixed_name >> strip_tac >>
-  qmatch_asmsub_abbrev_tac `INL (MAP Value vs)` >>
+  qmatch_asmsub_abbrev_tac `INL (NONE,MAP Value vs)` >>
   `LENGTH vs = n` by simp[Abbr `vs`, fixed_array_elements_length] >>
   `body_for_ok cx tv id stmts (MAP Value vs)` by
-    (qpat_x_assum `!s tyv t s3 vs t3 s4 t4. _` mp_tac >>
+    (qpat_x_assum `!s tyv t s3 ar vs t3 s4 t4. _` mp_tac >>
      simp[lift_option_type_def, return_def, check_def, assert_def,
           compatible_bound_def] >> disch_then irule >> simp[] >>
-     qexistsl_tac [`es`, `es`] >> simp[]) >>
+     qexistsl_tac [`NONE:eval_result option`, `es`, `es`] >> simp[]) >>
   `body_stmts_ok cx stmts` by
     (fs[body_for_ok_def] >> `vs <> []` by (strip_tac >> gvs[]) >>
      Cases_on `vs` >> gvs[read_result_def, return_def]) >>
@@ -1449,10 +1449,10 @@ Theorem body_for_array:
   !cx id typ it n body tops bindings ctx func cenv env env' ret_ty lctx RetQ
    es res es' e m arr.
     body_stmt_safe tops (For id typ it n body) /\
-    (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+    (!tenv s'' tyv t s'3' ar vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx it s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx it s'3' = (INL (ar,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_ok cx tyv id body vs) /\

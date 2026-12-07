@@ -62,6 +62,22 @@ Definition for_captured_storage_live_def:
       off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)
 End
 
+Theorem for_captured_storage_live_observed:
+  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
+    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
+    (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,ee,G,tn,s) /\
+  valid_horizon cx st0 H ee.storage_trace ==>
+  storage_place_observed H (StoragePlace tr slot (ArrayTV tyv bd))
+Proof
+  rewrite_tac[for_captured_storage_live_def] >> BETA_TAC >> strip_tac >>
+  `MEM (StorageRoot tr off root) ee.storage_trace` by
+    (qpat_assum `ee.storage_trace = _` (rewrite_tac o single) >>
+     rewrite_tac[MEM_APPEND] >> disj1_tac >> first_assum ACCEPT_TAC) >>
+  irule stmtSimAugAssignPlaceStorageTheory.aug_place_storage_rooted_observed >>
+  qexistsl [`cx`,`delta`,`off`,`path`,`st0`,`ee.storage_trace`,`root`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Theorem for_captured_storage_live_child:
   for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
     (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
@@ -75,7 +91,9 @@ Theorem for_captured_storage_live_child:
     ((case bd of Fixed _ => slot | Dynamic _ => slot + 1w) +
      n2w (k * type_slot_size tyv)) tyv)
 Proof
-  rewrite_tac[for_captured_storage_live_def] >> BETA_TAC >> strip_tac >>
+  strip_tac >> drule_all_then assume_tac for_captured_storage_live_observed >>
+  qpat_assum `for_captured_storage_live _ _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o REWRITE_RULE[for_captured_storage_live_def]) >>
   qpat_assum `a::rs = DROP k vs` (strip_assume_tac o MATCH_MP DROP_EQ_CONS o SYM) >>
   `k < len` by
     (qpat_assum `len = LENGTH vs` (rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
@@ -87,10 +105,5 @@ Proof
       qpat_assum `k < len` (fn th => simp[NoAsms, th])) >>
   irule for_storage_iterator_child_observed >>
   conj_tac >- decide_tac >>
-  `MEM (StorageRoot tr off root) ee.storage_trace` by
-    (qpat_assum `ee.storage_trace = _` (rewrite_tac o single) >>
-     rewrite_tac[MEM_APPEND] >> disj1_tac >> first_assum ACCEPT_TAC) >>
-  irule stmtSimAugAssignPlaceStorageTheory.aug_place_storage_rooted_observed >>
-  qexistsl [`cx`,`delta`,`off`,`path`,`st0`,`ee.storage_trace`,`root`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  first_assum ACCEPT_TAC
 QED
