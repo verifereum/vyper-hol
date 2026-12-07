@@ -77,11 +77,13 @@ End
 
 (* Static phase: every access is below the static layout end, inside the
    dynamic region [vs_initial_fmp, vs_fmp) DALLOCA has allocated, or part
-   of a revert forwarding; and the raw phase's two FMP facts. *)
+   of a revert forwarding or a decode-abort load; and the raw phase's two
+   FMP facts. *)
 Definition static_mem_ok_def:
   static_mem_ok eom (ctx:venom_context) (fn:ir_function) inst s <=>
     dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
     (in_revert_forward fn s \/
+     inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s \/
      EVERY (\(off,len). len = 0 \/ off + len <= eom \/
                         (w2n s.vs_initial_fmp <= off /\
                          off + len <= w2n s.vs_fmp))
@@ -89,10 +91,11 @@ Definition static_mem_ok_def:
 End
 
 (* Lowered phase: every access is static or dynamic, never in [eom, fmp),
-   or part of a revert forwarding. *)
+   or part of a revert forwarding or a decode-abort load. *)
 Definition lowered_mem_ok_def:
   lowered_mem_ok eom fmp (ctx:venom_context) (fn:ir_function) inst s <=>
     in_revert_forward fn s \/
+    inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s \/
     EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp <= off)
       (inst_mem_ranges inst s)
 End
