@@ -2160,6 +2160,40 @@ Proof
   qexistsl_tac [`ops`, `ps'`, `rest'`, `n`, `ast1`, `ss1`] >> simp[]
 QED
 
+Theorem active_frame_symbolic_ordinary_own:
+  active_frame_symbolic_plan_own lo env own rp unit cpl p fn s a ra rest mem0
+    ret srest labs ss /\ active_inst fn inst s /\
+  inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
+  ~in_revert_forward fn s /\ step_inst fuel unit.cu_context inst s = OK post /\
+  (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
+  focus_s7_symbolic_context_own allow_own unit p /\
+  focus_s7_symbolic_guard_own lo cpl fn inst s ==>
+  ?n b bs. sym_steps_mode allow_own p env own n ss = SymOK bs /\
+    active_frame_symbolic_plan_own lo env own rp unit cpl p fn
+      (post with vs_inst_idx := SUC s.vs_inst_idx) b ra rest mem0 ret srest labs bs
+Proof
+  strip_tac >>
+  fs[active_frame_symbolic_plan_own_def] >>
+  drule_all body_plan_active_inst_reloc >> strip_tac >>
+  drule_all sym_body_plan_ordinary_ok_own >>
+  disch_then (qx_choosel_then [`ops`,`final`,`remaining`,`n`,`b`,`bs`] strip_assume_tac) >>
+  `s.vs_inst_idx = k` by fs[body_plan_inv_reloc_def] >>
+  `!j. ~revert_forward_pair bb k j` by
+    (fs[in_revert_forward_def, revert_forward_at_def, body_plan_inv_reloc_def] >>
+     metis_tac[]) >>
+  drule_all body_plan_advance_reloc >> strip_tac >>
+  qexistsl_tac [`n`,`b`,`bs`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  pure_rewrite_tac[active_frame_symbolic_plan_own_def] >>
+  rename1 `body_plan_inv_reloc rp unit cpl p _ lo _ fi fn r lv dfg cfg ch growth
+    sb ctr fops end_ps bb ps_l h promised ps_dfs block_ops ps_dfs_after ps_after
+    prefix_ops rest_ops k ps pc0 s a ra pc_ret rest mem0` >>
+  qexistsl_tac [`fi`,`r`,`lv`,`dfg`,`cfg`,`ch`,`growth`,`sb`,`ctr`,`fops`,`end_ps`,
+    `bb`,`ps_l`,`h`,`promised`,`ps_dfs`,`block_ops`,`ps_dfs_after`,`ps_after`,
+    `prefix_ops ++ ops`,`remaining`,`SUC k`,`final`,`pc0`,`pc_ret`] >>
+  asm_rewrite_tac[]
+QED
+
 Theorem sym_body_plan_ordinary_ok:
   body_plan_inv rpolicy unit cpl prog unit.cu_context
     (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
