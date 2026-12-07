@@ -2162,6 +2162,13 @@ Definition compile_target_reference_def:
               slot_op <- compile_mapping_subscript base_op hashed_key;
               return ((slot_op, loc_opt, SOME (value_type_place vt)), ancestors)
            od
+       | SOME (ValPT (TupleT tys)) =>
+           let idx = literal_int_index idx_e in
+           let loc = (case loc_opt of SOME l => l | NONE => LocMemory) in
+           let off = SUM (TAKE idx (MAP (elem_size_in_location cenv loc) tys)) in
+           do ptr <- compile_tuple_subscript base_op off;
+              return ((ptr, loc_opt, OPTION_MAP ValPT (oEL idx tys)), ancestors)
+           od
        | _ =>
            do idx_op <- lower_value cfn cenv (expr_type idx_e) idx_e;
               let loc = (case loc_opt of SOME l => l | NONE => LocMemory) in
