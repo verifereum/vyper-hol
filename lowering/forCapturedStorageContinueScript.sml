@@ -101,6 +101,8 @@ Theorem for_captured_storage_continue_rounds_cut:
     ~s.vs_halted /\ (!f i t. frag_reachable ctx func s f i t ==> dalloca_fmp_headroom i t) /\
     body_const_cells_agree mods cx env ei /\
     gas_admissible (eval_for cx tyv id loop_body cur (a::rs)) (stmt_res_ok lctx) ei /\
+    (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
+      (INL T,ei with gas_obs := gs)) /\
     storage_trace_domain cx st0 ei.storage_trace /\
     lookup_scopes id ei.scopes = NONE /\
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
@@ -774,7 +776,7 @@ Resume for_captured_storage_continue_rounds_cut[extra]:
      first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists `env_b` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists `cur` >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists `cur` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   qexistsl [`bc`,`bc1`,`bop`,`dst`,`exit`,`idx`,`incr`,`ai`,`len`,`lvo`,`nb`,`p`,
             `sbCopy`,`sbBody`,`shadow_sbCopy`,`shadow_sbBody`,`vs`] >>
@@ -957,6 +959,8 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
     ~s.vs_halted /\ (!f i t. frag_reachable ctx func s f i t ==> dalloca_fmp_headroom i t) /\
     body_const_cells_agree [(NONE,tops)] cx env ei /\
     gas_admissible (eval_for cx tyv id loop_body cur (a::rs)) (stmt_res_ok lctx) ei /\
+    (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
+      (INL T,ei with gas_obs := gs)) /\
     storage_trace_domain cx st0 ei.storage_trace /\
     lookup_scopes id ei.scopes = NONE /\
     gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) tops cx st0
@@ -1060,7 +1064,7 @@ QED
 
 Finalise for_captured_storage_continue_rounds_cut_singleton
 
-Theorem captured_round_guard_choice[local]:
+Theorem for_captured_storage_round_guard:
   cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
        SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),len)
      else NONE) ==>
@@ -1175,7 +1179,7 @@ Proof
         conj_tac >- simp[Abbr `Round`,eval_for_round_storage_trace_frame] >>
         conj_tac >- first_assum ACCEPT_TAC >> strip_tac >>
         simp[NoAsms,Abbr `Round`,Abbr `Exit`] >>
-        drule captured_round_guard_choice >>
+        drule for_captured_storage_round_guard >>
         disch_then (qspecl_then [`LENGTH rs`,`es'`,`cx`] strip_assume_tac) >>
         irule for_captured_storage_guarded_round >>
         conj_tac >- first_assum ACCEPT_TAC >>
