@@ -67,5 +67,6 @@ Theorem ld_indexed_reserve_nowrap:
 Proof
   strip_tac >> drule_all ld_indexed_reserve_bound >> strip_tac >>
   drule ld_alloc_account_frontier >>
-  gvs[dload_headroom_ok_def] >> decide_tac
+  gvs[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED

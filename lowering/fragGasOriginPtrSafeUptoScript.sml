@@ -842,7 +842,8 @@ Proof
   `!fn inst s. raw_reachable vs ctx fn inst s ==>
      s.vs_alloca_next < dimword (:256)` by
     (qpat_x_assum `mem_inv _ _ _` mp_tac >>
-     simp[mem_inv_raw_reachable, dload_headroom_ok_def] >>
+     simp[mem_inv_raw_reachable, dload_headroom_ok_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
      rpt strip_tac >> res_tac >> decide_tac) >>
   `!fn inst s. raw_reachable vs ctx fn inst s /\ gas_cut k vs s ==>
      w2n s.vs_initial_fmp <= w2n s.vs_fmp` by

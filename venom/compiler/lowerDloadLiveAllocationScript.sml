@@ -163,5 +163,7 @@ Theorem scratch_charge_headroom:
   t.vs_alloca_next = s.vs_alloca_next + 32 * q ==>
   t.vs_alloca_next + 32 * k < dimword (:256)
 Proof
-  simp[lowerDloadDefsTheory.dload_headroom_ok_def] >> decide_tac
+  simp[lowerDloadDefsTheory.dload_headroom_ok_def,
+       wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED

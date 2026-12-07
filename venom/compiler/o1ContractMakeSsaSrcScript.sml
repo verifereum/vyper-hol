@@ -194,7 +194,7 @@ Proof
      drule_all make_ssa_current_fn_no_dalloca >>
      metis_tac[MEM_EL]) >>
   qabbrev_tac `Q = \ctx:venom_context fn:ir_function inst:instruction s.
-     s.vs_alloca_next + 32 * k < dimword (:256) /\
+     s.vs_alloca_next + 32 * k < 2 ** 254 /\
      (d ==> s.vs_alloca_next + 32 * k <= w2n s.vs_initial_fmp)` >>
   `mem_inv Q C vs` by
     (irule mem_inv_mono >> qexists_tac `dload_headroom_ok` >>

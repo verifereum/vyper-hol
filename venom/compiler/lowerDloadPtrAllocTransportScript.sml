@@ -231,7 +231,8 @@ Proof
     (irule frame_reachable_next >>
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   drule_all o1_src_frame_dload_headroom_ok >>
-  simp[dload_headroom_ok_def]
+  simp[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED
 
 Theorem dload_alloca_fresh_post_bound:
@@ -265,7 +266,8 @@ Proof
   qpat_x_assum `exec_alloca inst s amount = OK s'` mp_tac >>
   qpat_x_assum `exec_alloca inst t amount = OK t'` mp_tac >>
   simp[exec_alloca_def, update_var_def] >> rpt strip_tac >> gvs[] >>
-  gvs[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def] >>
+  gvs[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def,
+      wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
   rw[] >> gvs[] >> decide_tac
 QED
 

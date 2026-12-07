@@ -22,7 +22,7 @@ Theorem ld_annotated_frontier_floor:
 Proof
   strip_tac >> drule_all ld_annotated_headroom >>
   simp[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def] >>
-  rw[] >> fs[]
+  rw[] >> fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
 QED
 
 Theorem ld_observed_site_endpoints:
@@ -43,7 +43,8 @@ Proof
   `t.vs_alloca_next < dimword(:256)` by
     (drule_all ld_charged_frontier_budget >> simp[]) >>
   `s.vs_alloca_next < dimword(:256)` by
-    (fs[dload_headroom_ok_def] >> decide_tac) >>
+    (fs[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+     decide_tac) >>
   rpt strip_tac >>
   `bs+sz <= s.vs_alloca_next /\ bt+sz <= t.vs_alloca_next` by metis_tac[] >>
   decide_tac
