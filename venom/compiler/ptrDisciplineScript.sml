@@ -60,7 +60,7 @@ Theory ptrDiscipline
 Ancestors
   list pred_set finite_map pair words venomInst venomState
   venomExecSemantics codegenRel contextCodegenRel memLocDefs
-  pointerConfinedDefs passSimulationDefs unitShapeDefs decodeAbortDefs
+  pointerConfinedDefs passSimulationDefs unitShapeDefs decodeAbortDefs allocaRemapDefs
 
 (* ===== The syntactic part ===== *)
 
@@ -797,6 +797,35 @@ Definition reloc_var_val_def:
     | SOME (b, sz) => w + n2w (reloc v) - n2w b
 End
 
+Definition word_agree_except_def:
+  word_agree_except m (w1:bytes32) w2 <=>
+    !b. b < 32 /\ b NOTIN m ==>
+        EL b (word_to_bytes w1 T) = EL b (word_to_bytes w2 T)
+End
+
+Definition storage_agree_except_def:
+  storage_agree_except X (st1:storage) st2 <=>
+    !k. word_agree_except (key_taint X k) (st1 k) (st2 k)
+End
+
+Definition storage_agree_except'_def:
+  storage_agree_except' X (a1:evm_accounts) a2 <=>
+    !a. (a1 a with storage := (a2 a).storage) = a2 a /\
+        storage_agree_except X (a1 a).storage (a2 a).storage
+End
+
+Definition transient_agree_except'_def:
+  transient_agree_except' X (t1:transient_storage) t2 <=>
+    !a. storage_agree_except X (t1 a) (t2 a)
+End
+
+Definition imms_agree_except'_def:
+  imms_agree_except' X (i1:num |-> bytes32) i2 <=>
+    FDOM i1 = FDOM i2 /\
+    !k. k IN FDOM i1 ==>
+        word_agree_except {b | (k,b) IN X} (i1 ' k) (i2 ' k)
+End
+
 (* At a decode-abort prefix state s, with G and tn its provenance and
    taint: the prefix still fails from every state t that agrees with s on
    the untainted variables up to moving each site in G to another base
@@ -819,6 +848,16 @@ Definition decode_prefix_reloc_ok_def:
                OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
         (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==>
              IS_SOME (lookup_var v t)) /\
+        (!v b sz i. FLOOKUP G v = SOME (b, sz) /\ b <= i /\ i < b + sz /\
+                    i NOTIN tn.t_mem ==>
+                    mem_byte_at t.vs_memory (reloc v + (i - b)) =
+                    mem_byte_at s.vs_memory i) /\
+        t.vs_gas_readings = s.vs_gas_readings /\
+        storage_agree_except' tn.t_stor t.vs_accounts s.vs_accounts /\
+        transient_agree_except' tn.t_trans t.vs_transient s.vs_transient /\
+        imms_agree_except' tn.t_imm t.vs_immutables s.vs_immutables /\
+        t.vs_tx_ctx = s.vs_tx_ctx /\ t.vs_block_ctx = s.vs_block_ctx /\
+        t.vs_prev_hashes = s.vs_prev_hashes /\ t.vs_params = s.vs_params /\
         t.vs_labels = s.vs_labels /\
         t.vs_call_ctx = s.vs_call_ctx /\
         t.vs_returndata = s.vs_returndata /\
@@ -891,12 +930,6 @@ Datatype:
             d_trans : address -> storage -> (bytes32 # num) set;
             d_imm : (num |-> bytes32) -> (num # num) set;
             d_ret : word8 list -> num set |>
-End
-
-Definition word_agree_except_def:
-  word_agree_except m (w1:bytes32) w2 <=>
-    !b. b < 32 /\ b NOTIN m ==>
-        EL b (word_to_bytes w1 T) = EL b (word_to_bytes w2 T)
 End
 
 Theorem byte_bit_split[local]:
@@ -1007,11 +1040,6 @@ Proof
   conj_tac >- simp[] >> conj_tac >- simp[] >>
   AP_THM_TAC >> AP_TERM_TAC >> decide_tac
 QED
-
-Definition storage_agree_except_def:
-  storage_agree_except X (st1:storage) st2 <=>
-    !k. word_agree_except (key_taint X k) (st1 k) (st2 k)
-End
 
 (* Accounts equal but for their storage, which agrees outside the dead
    bytes of the first. *)

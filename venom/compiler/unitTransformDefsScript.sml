@@ -134,7 +134,7 @@ Definition inst_mem_ok_in_fn_def:
     (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
           revert_forward_at bb s.vs_inst_idx) \/
     (inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
-     inst.inst_opcode = SHA3) /\ in_decode_abort_prefix fn s
+     inst.inst_opcode = SHA3) /\ decode_abort_off (\i. s.vs_alloca_next <= i) fn s
 End
 
 (* A DALLOCA's new free-memory pointer fits a word. *)
