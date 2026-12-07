@@ -951,14 +951,15 @@ End
    The root used the readings p up to the entry; the source's unread
    suffix is re-chosen per run as rs (dead GAS reads the target dropped
    read from it), empty once the target's is, and the result is reachable
-   from the root with p ++ rs. *)
+   from the root with p ++ rs.  rs is chosen before the dead bytes D,
+   as O1's walk chooses its input. *)
 Definition fmp_stretch_fn_rel_def:
-  fmp_stretch_fn_rel D X X' vs' fmp eom g g' <=>
+  fmp_stretch_fn_rel X X' vs' fmp eom g g' <=>
     !gs sm lo stk PG G tn p ei s t.
-      fmp_stretch_root D X X' vs' fmp eom /\
-      fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
-        sm lo stk PG G tn p g g' ei s t ==>
       ?rs. (t.vs_gas_readings = [] ==> rs = []) /\
+        !D. fmp_stretch_root D X X' vs' fmp eom /\
+            fmp_stretch_entry D X (fmp_src_root vs' fmp gs) vs' fmp eom
+              sm lo stk PG G tn p g g' ei s t ==>
            runs_rel
              (fmp_stretch_res D X (fmp_src_root vs' fmp (p ++ rs)) eom sm stk g)
              (\fuel. run_blocks fuel X g (s with vs_gas_readings := rs))
@@ -968,12 +969,12 @@ End
 (* The stage's induction hypothesis at fn: each callee, at 37 in X, is
    related to its form in X', which does not publish. *)
 Definition fmp_stretch_callees_def:
-  fmp_stretch_callees D X X' vs' fmp eom fn <=>
+  fmp_stretch_callees X X' vs' fmp eom fn <=>
     !nm g. MEM nm (fn_invoke_targets fn) /\
            lookup_function nm X.ctx_functions = SOME g ==>
       ?g'. lookup_function nm X'.ctx_functions = SOME g' /\
            ~fmp_sig_flag (\sig. sig.fms_publishes) g' /\
-           fmp_stretch_fn_rel D X X' vs' fmp eom g g'
+           fmp_stretch_fn_rel X X' vs' fmp eom g g'
 End
 
 (* TRIAL 1, the hand-off: FmpLowering lowers fn at 37 against its callees'
@@ -983,13 +984,13 @@ End
    at 56.  Nothing is assumed of fn beyond O1's stage-37 row, which
    fmp_stretch_fn_rel's roots carry. *)
 Definition fmp_handoff_def:
-  fmp_handoff D X X' vs' fmp eom <=>
+  fmp_handoff X X' vs' fmp eom <=>
     !fn fn' infos runner.
       lookup_function fn.fn_name X.ctx_functions = SOME fn /\
       lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
       fmp_stage_lowered infos (ctx_with_fn X' fn) runner fn fn' /\
-      fmp_stretch_callees D X X' vs' fmp eom fn ==>
-      fmp_stretch_fn_rel D X X' vs' fmp eom fn fn'
+      fmp_stretch_callees X X' vs' fmp eom fn ==>
+      fmp_stretch_fn_rel X X' vs' fmp eom fn fn'
 End
 
 (* ===== Trial 3: RICF restated on the finished callees, split pullback ===== *)
@@ -1238,17 +1239,18 @@ Definition o2_run_state_ok_def:
     o1_run_state_ok vo /\ LENGTH vo.vs_call_ctx.cc_calldata < dimword (:256)
 End
 
-(* One stage in O1's gas form (o1_stage_contract_gas: D outside, the input
-   chosen before its invariant) with its revert payload. *)
+(* One stage as O1's walk composes it (gas_stages_compose_revert_payload_
+   all_dead's premise): the input is chosen from the output before the
+   dead bytes D; reverts carry equal bytes. *)
 Definition o2_stage_step_def:
-  o2_stage_step D Inv fo f (a : num) (b : num) C C' <=>
+  o2_stage_step Inv fo f (a : num) (b : num) C C' <=>
     !vo. o2_run_state_ok vo ==>
       ?vi. fmp_variant fo vi vo /\
-        (Inv a C vi /\ fmp_variant_room fo C' vo ==>
-         ctx_sim_fuel f D C C' vi vo /\ Inv b C' vo /\
-         (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
-            ?t. run_context (f fuel) C' vo = Abort Revert_abort t /\
-                t.vs_returndata = s.vs_returndata))
+        !D. dead_wf D ==> Inv D a C vi /\ fmp_variant_room fo C' vo ==>
+          ctx_sim_fuel f D C C' vi vo /\ Inv D b C' vo /\
+          (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+             ?t. run_context (f fuel) C' vo = Abort Revert_abort t /\
+                 t.vs_returndata = s.vs_returndata)
 End
 
 (* The walk's stage steps: 0-36 one position each, the stretch 37 -> 56 as
@@ -1270,23 +1272,23 @@ End
    ConcretizeMemLoc 37 there is no layout end; from 37 on the ends agree,
    so room at 60 is room at every stage. *)
 Definition o2_walk_compose_def:
-  o2_walk_compose D Inv Fu (stage : num -> venom_context) fmp <=>
-    dead_wf D /\
+  o2_walk_compose Inv Fu (stage : num -> venom_context) fmp <=>
     (!k. MEM k o2_walk_steps /\ k <> 37 ==>
-         o2_stage_step D Inv NONE (Fu k) k (SUC k) (stage k) (stage (SUC k))) /\
-    o2_stage_step D Inv (SOME fmp) (Fu 37) 37 56 (stage 37) (stage 56) /\
+         o2_stage_step Inv NONE (Fu k) k (SUC k) (stage k) (stage (SUC k))) /\
+    o2_stage_step Inv (SOME fmp) (Fu 37) 37 56 (stage 37) (stage 56) /\
     (!k. k < 36 ==> max_live_eom (stage (SUC k)) = NONE) /\
     (!k. MEM k o2_walk_steps /\ 36 <= k ==>
          max_live_eom (stage (o2_step_end k)) = max_live_eom (stage 60)) ==>
     !vo. o2_run_state_ok vo ==>
       ?vi. raw_variant fmp vi vo /\
-        (Inv 0 (stage 0) vi /\ fmp_variant_room (SOME fmp) (stage 60) vo ==>
-         ctx_sim_fuel (o2_fuel Fu) D (stage 0) (stage 60) vi vo /\
-         Inv 60 (stage 60) vo /\
-         (!fuel s. run_context fuel (stage 0) vi = Abort Revert_abort s ==>
-            ?t. run_context (o2_fuel Fu fuel) (stage 60) vo =
-                  Abort Revert_abort t /\
-                t.vs_returndata = s.vs_returndata))
+        !D. dead_wf D ==>
+          Inv D 0 (stage 0) vi /\ fmp_variant_room (SOME fmp) (stage 60) vo ==>
+          ctx_sim_fuel (o2_fuel Fu) D (stage 0) (stage 60) vi vo /\
+          Inv D 60 (stage 60) vo /\
+          (!fuel s. run_context fuel (stage 0) vi = Abort Revert_abort s ==>
+             ?t. run_context (o2_fuel Fu fuel) (stage 60) vo =
+                   Abort Revert_abort t /\
+                 t.vs_returndata = s.vs_returndata)
 End
 
 (* The middle relation's frame equality: memory byte for byte, and the
@@ -1389,7 +1391,7 @@ End
    row is carried by its own preservation.  Every pass in the stretch
    keeps the fuel. *)
 Definition stretch_stage_from_parts_def:
-  stretch_stage_from_parts D Inv
+  stretch_stage_from_parts Inv
       (LowRow : num -> venom_state -> venom_context -> ir_function -> bool)
       C form fmp eom <=>
     let X = all_at C form 37 in
@@ -1400,14 +1402,14 @@ Definition stretch_stage_from_parts_def:
       (!p g. MEM g ns ==> (form p g).fn_name = g) /\
       (!p. 37 <= p /\ p <= 56 ==> callee_first ns (MAP (form p) ns)) /\
       (!g. MEM g ns ==> ~fmp_sig_flag (\sig. sig.fms_publishes) (form 56 g)) /\
-      (!vi vo. o2_run_state_ok vo /\ Inv 37 X vi /\ raw_variant fmp vi vo /\
-               fmp_variant_room (SOME fmp) X56 vo ==>
+      (!D vi vo. dead_wf D /\ o2_run_state_ok vo /\ Inv D 37 X vi /\
+               raw_variant fmp vi vo /\ fmp_variant_room (SOME fmp) X56 vo ==>
                fmp_stretch_root D X X56 vo fmp eom) /\
       (!g. MEM g ns ==>
            ?infos runner. fmp_stage_lowered infos (stretch_ctx C form 37 g)
                             runner (form 37 g) (form 38 g)) /\
       (!g vs'. MEM g ns ==>
-         fmp_handoff D X (stretch_ctx C form 38 g) vs' fmp eom) /\
+         fmp_handoff X (stretch_ctx C form 38 g) vs' fmp eom) /\
       (!p. 39 <= p /\ p <= 55 ==> mid_position C form eom p) /\
       (!g. MEM g ns ==>
            prune_fn_rel eom (stretch_ctx C form 55 g) X56
@@ -1421,10 +1423,10 @@ Definition stretch_stage_from_parts_def:
       (!p g. 38 <= p /\ p <= 55 /\ MEM g ns ==>
          (hasf (form p g) <=> hasf (form 38 g))) /\
       (!g. MEM g ns /\ hasf (form 56 g) ==> hasf (form 55 g)) /\
-      (!g vo gs0 sm lo stk PG G tn q ei s t.
+      (!D g vo gs0 sm lo stk PG G tn q ei s t.
          MEM g ns /\ o2_run_state_ok vo /\
          fmp_stretch_root D X (stretch_ctx C form 38 g) vo fmp eom /\
-         fmp_stretch_callees D X (stretch_ctx C form 38 g) vo fmp eom
+         fmp_stretch_callees X (stretch_ctx C form 38 g) vo fmp eom
            (form 37 g) /\
          fmp_stretch_entry D X (fmp_src_root vo fmp gs0) vo fmp eom
            sm lo stk PG G tn q (form 37 g) (form 38 g) ei s t ==>
@@ -1436,9 +1438,9 @@ Definition stretch_stage_from_parts_def:
                  (form (p - 1) g) (s with vs_gas_readings := gs)) ==>
          !gs. frame_entry_ok eom (stretch_ctx C form p g) (form p g)
                 (s with vs_gas_readings := gs)) /\
-      (!g vo. MEM g ns /\ o2_run_state_ok vo /\
+      (!D g vo. MEM g ns /\ o2_run_state_ok vo /\
          fmp_stretch_root D X (stretch_ctx C form 38 g) vo fmp eom /\
-         fmp_stretch_callees D X (stretch_ctx C form 38 g) vo fmp eom
+         fmp_stretch_callees X (stretch_ctx C form 38 g) vo fmp eom
            (form 37 g) /\
          (!c. MEM c ns /\ list_precedes c g ns ==>
               LowRow 56 vo (stretch_ctx C form 56 c) (form 56 c)) ==>
@@ -1446,11 +1448,11 @@ Definition stretch_stage_from_parts_def:
       (!p g vo. 38 <= p /\ p < 56 /\ MEM g ns /\
          LowRow p vo (stretch_ctx C form p g) (form p g) ==>
          LowRow (SUC p) vo (stretch_ctx C form (SUC p) g) (form (SUC p) g)) /\
-      (!vi vo. o2_run_state_ok vo /\ Inv 37 X vi /\ raw_variant fmp vi vo /\
-         fmp_variant_room (SOME fmp) X56 vo /\
+      (!D vi vo. dead_wf D /\ o2_run_state_ok vo /\ Inv D 37 X vi /\
+         raw_variant fmp vi vo /\ fmp_variant_room (SOME fmp) X56 vo /\
          (!g. MEM g ns ==> LowRow 56 vo (stretch_ctx C form 56 g) (form 56 g)) ==>
-         Inv 56 X56 vo) ==>
-      o2_stage_step D Inv (SOME fmp) I 37 56 X X56
+         Inv D 56 X56 vo) ==>
+      o2_stage_step Inv (SOME fmp) I 37 56 X X56
 End
 
 (* ===== Trial 4: controls ===== *)
@@ -1473,19 +1475,6 @@ Definition phi_control_def:
     mid_position C form eom p
 End
 
-(* The stage step as O1's walk composes it (gas_stages_compose_revert_
-   payload_all_dead's premise): the input is chosen before D. *)
-Definition o2_stage_step_all_dead_def:
-  o2_stage_step_all_dead Inv fo f (a : num) (b : num) C C' <=>
-    !vo. o2_run_state_ok vo ==>
-      ?vi. fmp_variant fo vi vo /\
-        !D. dead_wf D ==> Inv D a C vi /\ fmp_variant_room fo C' vo ==>
-          ctx_sim_fuel f D C C' vi vo /\ Inv D b C' vo /\
-          (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
-             ?t. run_context (f fuel) C' vo = Abort Revert_abort t /\
-                 t.vs_returndata = s.vs_returndata)
-End
-
 (* TRIAL 4b, DFT at 59 (walk step 58), outside the stretch: O1's DFT stage
    at schedule index 7 applies to O2's stages 58 and 59 as it stands.  The
    walk tail after DFT is [CFGNormalization] at both levels, so O1's view
@@ -1498,5 +1487,5 @@ Definition dft_control_def:
       ctx_pass_stage rpolicy (EL 7 o1_fn_passes) (o1_walk_view rpolicy 7)
         S58 S59 /\
       o1_pre 7 S58 S59 /\ o1_ctx_shape S58 ==>
-      o2_stage_step_all_dead (\D k. o1_inv D (k - 51)) NONE I 58 59 S58 S59
+      o2_stage_step (\D k. o1_inv D (k - 51)) NONE I 58 59 S58 S59
 End
