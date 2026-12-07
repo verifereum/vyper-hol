@@ -1122,6 +1122,26 @@ Definition concretize_memloc_fuel_def:
     4 * (LENGTH (fn_insts fn) + LENGTH fn.fn_blocks + 1)
 End
 
+Definition concretize_entry_block_ends_def:
+  concretize_entry_block_ends fuel ctx reserved layout fn =
+    let cfg = cfg_analyze fn in
+    let live = context_mem_livesets fuel ctx fn
+                 (bp_analyze_fuel fuel cfg fn) cfg in
+    let imports = imported_mems_used ctx fn in
+    let global_end = THE (global_reserved_end reserved 0) in
+    let items = case static_alloca_items fn of NONE => [] | SOME xs => xs in
+    let allocs =
+      MAP (\(a,sz). (a,THE (FLOOKUP layout.cl_positions a),sz)) items ++ imports in
+    FOLDL (\m bb.
+      let end_of_block = FOLDL (\e (a,p,sz).
+        case FLOOKUP live a of
+          SOME uses =>
+            if EXISTS (\(lbl,k). lbl = bb.bb_label) uses then MAX e (p + sz)
+            else e
+        | NONE => e) global_end allocs in
+      m |+ (bb.bb_label,end_of_block)) FEMPTY fn.fn_blocks
+End
+
 Definition insts_have_multiple_allocas_def:
   insts_have_multiple_allocas ([] : instruction list) = F /\
   insts_have_multiple_allocas (inst::insts) =
@@ -1169,7 +1189,12 @@ Definition concretize_function_fuel_in_context_def:
               compute_function_layout_fuel_in_context fuel ctx reserved fn
             else compute_function_layout_eval reserved fn) of
         NONE => NONE
-      | SOME layout => SOME (apply_context_concretize_layout ctx layout fn)
+      | SOME layout =>
+          let out = apply_context_concretize_layout ctx layout fn in
+          SOME (if ctx.ctx_entry = SOME fn.fn_name then
+                  out with fn_bb_eom :=
+                    concretize_entry_block_ends fuel ctx reserved layout fn
+                else out)
 End
 
 Definition concretize_function_eval_def:

@@ -146,7 +146,7 @@ Definition fmp_inst_roots_def:
   fmp_inst_roots ctx sig fn rooted v inst <=>
     (inst.inst_opcode = INITIAL_FMP /\
      fn_is_context_entry ctx fn /\
-     inst.inst_operands = [] /\ inst.inst_outputs = [v]) \/
+     (?bound. inst.inst_operands = [Lit bound]) /\ inst.inst_outputs = [v]) \/
     (inst.inst_opcode = FMP_PARAM /\
      ~fn_is_context_entry ctx fn /\ sig.fms_has_fmp_param /\
      LENGTH inst.inst_operands = 1 /\ inst.inst_outputs = [v]) \/
@@ -374,7 +374,7 @@ Definition fmp_inst_roots_exec_def:
     case inst.inst_opcode of
       INITIAL_FMP =>
         fn_is_context_entry ctx fn /\
-        inst.inst_operands = [] /\ inst.inst_outputs = [v]
+        (?bound. inst.inst_operands = [Lit bound]) /\ inst.inst_outputs = [v]
     | FMP_PARAM =>
         ~fn_is_context_entry ctx fn /\ sig.fms_has_fmp_param /\
         LENGTH inst.inst_operands = 1 /\ inst.inst_outputs = [v]

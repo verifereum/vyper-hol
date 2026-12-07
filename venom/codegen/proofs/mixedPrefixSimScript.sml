@@ -40,8 +40,9 @@ Definition apply_prefix_op_def:
     (let op = spill_lookup off ps.ps_spilled in
      ps with <| ps_stack := stack_push op ps.ps_stack;
                 ps_spilled := ps.ps_spilled \\ op |>) /\
-  apply_prefix_op initial_fmp lo SOInitialFmp ps =
-    ps with ps_stack := stack_push (Lit (n2w initial_fmp)) ps.ps_stack /\
+  apply_prefix_op initial_fmp lo (SOInitialFmp bound) ps =
+    ps with ps_stack :=
+      stack_push (Lit (n2w (initial_fmp_value initial_fmp bound))) ps.ps_stack /\
   apply_prefix_op initial_fmp lo (SOPush op) ps = apply_simple_op lo (SOPush op) ps /\
   apply_prefix_op initial_fmp lo (SOPop n) ps = apply_simple_op lo (SOPop n) ps /\
   apply_prefix_op initial_fmp lo (SOSwap n) ps = apply_simple_op lo (SOSwap n) ps /\
@@ -124,7 +125,7 @@ Definition spill_op_wf_def:
   spill_op_wf ps (SODup n) = T /\
   spill_op_wf ps (SOPoke n op) = T /\
   spill_op_wf ps (SOEmit name) = T /\
-  spill_op_wf ps SOInitialFmp = T /\
+  spill_op_wf ps (SOInitialFmp bound) = T /\
   spill_op_wf ps (SOLabel lbl) = T /\
   spill_op_wf ps (SOPushLabel lbl) = T /\
   spill_op_wf ps (SOPushOfst lbl off) = T

@@ -59,8 +59,8 @@ Definition exec_stack_op_def:
   exec_stack_op initial_fmp (SORestore off) =
     [AsmPush (encode_num_bytes off); AsmOp "MLOAD"] ∧
   exec_stack_op initial_fmp (SOEmit opc) = [AsmOp opc] ∧
-  exec_stack_op initial_fmp SOInitialFmp =
-    [AsmPush (encode_num_bytes initial_fmp)] ∧
+  exec_stack_op initial_fmp (SOInitialFmp bound) =
+    [AsmPush (encode_num_bytes (initial_fmp_value initial_fmp bound))] ∧
   exec_stack_op initial_fmp (SOLabel lbl) = [AsmLabel lbl] ∧
   exec_stack_op initial_fmp (SOPushLabel lbl) = [AsmPushLabel lbl] ∧
   exec_stack_op initial_fmp (SOPushOfst lbl off) = [AsmPushOfst lbl off]
