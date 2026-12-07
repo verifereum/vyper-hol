@@ -43,6 +43,11 @@ Definition type_mem_bytes_def:
   type_mem_bytes (sft : string -> (string # type # num) list)
     (BaseT (BytesT (Dynamic n))) = 32 + ((n + 31) DIV 32) * 32 ∧
   type_mem_bytes sft (BaseT (StringT n)) = 32 + ((n + 31) DIV 32) * 32 ∧
+  (* PLACEHOLDER: one word for Bytes[INF]/String[INF], which no memory
+     variable holds yet (type_memory_size_slots: 32 * slot size 1).  The
+     INF-locals window rewrites it to Vyper's 64-byte pointer cell. *)
+  type_mem_bytes sft (BaseT StringInfT) = 32 ∧
+  type_mem_bytes sft (BaseT BytesInfT) = 32 ∧
   type_mem_bytes sft (BaseT _) = 32 ∧
   type_mem_bytes sft (FlagT _) = 32 ∧
   type_mem_bytes sft (ArrayT elem_ty (Fixed n)) =
@@ -1023,8 +1028,12 @@ Definition update_cenv_ret_abi_def:
                      type_memory_bytes cenv ret_type,
                      T)]
       else child_enc in
+    (* An INF return has no static return buffer: compile_external_inf_return
+       sizes and allocates its buffer at run time. *)
     let max_ret =
-      if needs_wrap /\ child_dynamic then 32 + child_bound else child_bound in
+      if is_inf_bytestring_type ret_type then 0
+      else if needs_wrap /\ child_dynamic then 32 + child_bound
+      else child_bound in
     cenv with <| ce_ret_enc_info := enc_info;
                  ce_ret_dec_info := child_dec;
                  ce_max_return_size := max_ret |>

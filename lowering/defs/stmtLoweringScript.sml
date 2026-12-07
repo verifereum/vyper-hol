@@ -381,6 +381,25 @@ Definition compile_internal_return_def:
 End
 
 (* ===== External Return ===== *)
+(* Return a Bytes[INF]/String[INF] value: the buffer is sized at run time as
+   the 32-byte tuple head plus the value's padded bytestring, with Python's
+   checked arithmetic, then dynamically allocated.
+   Mirrors Python: vyper/codegen_venom/stmt.py:_emit_external_runtime_sized_return
+   (bytestring_runtime_size, checked_add, dalloca). *)
+Definition compile_external_inf_return_def:
+  compile_external_inf_return val_op (ret_enc_info:abi_enc_info) =
+    do (len, padded) <- compile_bytestring_rounded_len val_op;
+       wrapped <- emit_op LT [padded; len];
+       ok <- emit_op ISZERO [wrapped];
+       emit_void ASSERT [ok];
+       payload <- compile_safe_add padded (Lit 32w) (BaseT (UintT 256));
+       size <- compile_safe_add (Lit 32w) payload (BaseT (UintT 256));
+       buf_op <- compile_alloc_dynamic size;
+       encoded_len <- compile_abi_encode_to_buf buf_op val_op ret_enc_info;
+       emit_inst RETURN [buf_op; encoded_len] []
+    od
+End
+
 (* Lower external function return with ABI encoding.
    Mirrors Python: vyper/codegen_venom/stmt.py:_lower_external_return *)
 Definition compile_external_return_def:
@@ -1169,6 +1188,24 @@ Definition compile_stmt_def:
             compile_internal_return_from_env cenv ty (lowered_value_type cenv e)
               val_op rpc
         | _ =>
+          if is_inf_bytestring_type ty then
+            (* Bytes[INF]/String[INF]: a raw return returns the value in
+               place; otherwise the value is encoded at its bounded source
+               layout into a run-time-sized buffer.  Mirrors Python's
+               _lower_external_return INF cases. *)
+            if cenv.ce_raw_return then
+              let (is_nonreentrant, nkey, use_transient, is_view) =
+                cenv.ce_nonreentrant in
+              compile_external_return (SOME val_op) F T
+                cenv.ce_ret_enc_info cenv.ce_max_return_size
+                is_nonreentrant nkey use_transient is_view
+            else
+              do compile_return_unlock cenv;
+                 compile_external_inf_return val_op
+                   (type_to_abi_enc_info cenv.ce_struct_fields cenv
+                      (TupleT [lowered_value_type cenv e]))
+              od
+          else
             (* Compatible bounded returns can be encoded at their physical
                layout, as in Python's _lower_external_return. *)
             let is_prim = is_word_type ty in

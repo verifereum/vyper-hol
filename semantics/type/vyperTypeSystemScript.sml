@@ -78,7 +78,17 @@ Definition is_bytes_or_string_type_def[simp]:
   is_bytes_or_string_type _ = F
 End
 
+(* Bytes[INF] and String[INF], which the checker admits only as the return
+   type of an external function. *)
+Definition is_inf_bytestring_type_def[simp]:
+  is_inf_bytestring_type (BaseT BytesInfT) = T /\
+  is_inf_bytestring_type (BaseT StringInfT) = T /\
+  is_inf_bytestring_type _ = F
+End
+
 Definition is_comparable_type_def[simp]:
+  is_comparable_type (BaseT BytesInfT) = F /\
+  is_comparable_type (BaseT StringInfT) = F /\
   is_comparable_type (BaseT _) = T /\
   is_comparable_type (FlagT _) = T /\
   is_comparable_type _ = F
@@ -457,7 +467,8 @@ End
 
 Definition assignable_type_def:
   assignable_type tenv (BaseT bt) =
-    (well_formed_type tenv (BaseT bt) /\ bt <> BytesT (Fixed 0)) /\
+    (well_formed_type tenv (BaseT bt) /\ bt <> BytesT (Fixed 0) /\
+     bt <> BytesInfT /\ bt <> StringInfT) /\
   assignable_type tenv (TupleT tys) =
     (tys <> [] /\ well_formed_type tenv (TupleT tys) /\
      EVERY (assignable_type tenv) tys) /\
@@ -599,6 +610,8 @@ Definition subscript_type_ok_def:
          is_int_type idx_ty /\ 0 <= n /\ Num n < LENGTH ts /\
          EL (Num n) ts = result_ty
      | _ => F) /\
+  subscript_type_ok (BaseT BytesInfT) _ _ = F /\
+  subscript_type_ok (BaseT StringInfT) _ _ = F /\
   subscript_type_ok (BaseT _) _ _ = F /\
   subscript_type_ok (StructT _) _ _ = F /\
   subscript_type_ok (FlagT _) _ _ = F /\
@@ -619,6 +632,8 @@ Definition attribute_type_def:
     (case FLOOKUP tenv nsid of
        SOME (StructArgs fields) => ALOOKUP fields field_id
      | _ => NONE) /\
+  attribute_type _ (BaseT BytesInfT) _ = NONE /\
+  attribute_type _ (BaseT StringInfT) _ = NONE /\
   attribute_type _ (BaseT _) _ = NONE /\
   attribute_type _ (TupleT _) _ = NONE /\
   attribute_type _ (ArrayT _ _) _ = NONE /\
@@ -819,6 +834,19 @@ End
 Definition type_widens_to_def:
   type_widens_to tenv t u <=>
     t = u \/ (arg_type_fits t u /\ well_formed_type tenv u)
+End
+
+(* A returned value of type t fits the declared return type u: as
+   type_widens_to, or a bounded Bytes or String widens to its INF type, as
+   Vyper's compare_type allows.  Only a return widens into INF, and only
+   from a bounded source: internal calls, assignments and literals keep
+   type_widens_to. *)
+Definition return_type_widens_to_def:
+  return_type_widens_to tenv t (BaseT BytesInfT) =
+    (?n. t = BaseT (BytesT (Dynamic n))) /\
+  return_type_widens_to tenv t (BaseT StringInfT) =
+    (?n. t = BaseT (StringT n)) /\
+  return_type_widens_to tenv t u = type_widens_to tenv t u
 End
 
 (* Positional type contract for creation builtin operands. *)
@@ -1378,7 +1406,8 @@ Definition type_stmt_def:
   type_stmt env ret_ty (Return NONE) =
     (if ret_ty = NoneT then SOME env else NONE) /\
   type_stmt env ret_ty (Return (SOME e)) =
-    (if well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) ret_ty /\
+    (if well_typed_expr env e /\
+        return_type_widens_to env.type_defs (expr_type e) ret_ty /\
         ret_ty <> NoneT then SOME env else NONE) /\
   type_stmt env ret_ty (Raise RaiseBare) = SOME env /\
   type_stmt env ret_ty (Raise RaiseUnreachable) = SOME env /\

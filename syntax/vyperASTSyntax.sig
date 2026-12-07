@@ -63,6 +63,10 @@ signature vyperASTSyntax = sig
   val mk_BytesT_tm : term -> term
   val dest_BytesT_tm : term -> term
   val is_BytesT : term -> bool
+  val StringInfT_tm : term
+  val is_StringInfT : term -> bool
+  val BytesInfT_tm : term
+  val is_BytesInfT : term -> bool
   val AddressT_tm : term
   val is_AddressT : term -> bool
 

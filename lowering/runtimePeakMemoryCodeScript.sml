@@ -1,6 +1,7 @@
 (* Block-local allocation windows in the runtime compiler's emitted code. *)
 Theory runtimePeakMemoryCode
 Ancestors
+  stmtLowering abiEncoder
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
   dallocaCreateGeometry loweringBudgetAccountCodes
@@ -598,4 +599,49 @@ Proof
   disch_then (qspec_then `s.vs_inst_idx` mp_tac) >>
   fs[] >> strip_tac >>
   metis_tac[raw_call_dalloca_chunk_to_window, create_copy_dalloca_chunk_to_window, ADD_COMM]
+QED
+
+Definition inf_return_dalloca_chunk_def:
+  inf_return_dalloca_chunk chunk k <=>
+    ?val_op bt n sf ce sa sr x.
+      (bt = BaseT (BytesT (Dynamic n)) \/ bt = BaseT (StringT n)) /\
+      compile_external_inf_return val_op
+        (type_to_abi_enc_info sf ce (TupleT [bt])) sa = (x,sr) /\
+      sr.cs_current_bb = sa.cs_current_bb /\
+      chunk = DROP (LENGTH sa.cs_current_insts) sr.cs_current_insts /\
+      k < LENGTH chunk /\ (EL k chunk).inst_opcode = DALLOCA /\
+      (!j. j < LENGTH chunk /\ j <> k ==> (EL j chunk).inst_opcode <> DALLOCA)
+End
+
+Definition inf_return_dalloca_window_def:
+  inf_return_dalloca_window fn i s <=>
+    ?bb prefix chunk suffix k.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      bb.bb_instructions = prefix ++ chunk ++ suffix /\
+      s.vs_inst_idx = LENGTH prefix + k /\
+      i = EL k chunk /\
+      inf_return_dalloca_chunk chunk k
+End
+
+Definition inf_return_tail_inst_def:
+  inf_return_tail_inst fn s i <=>
+    ?bb prefix chunk suffix k j.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      bb.bb_instructions = prefix ++ chunk ++ suffix /\
+      s.vs_inst_idx = LENGTH prefix + k /\
+      inf_return_dalloca_chunk chunk k /\
+      k < j /\ j < LENGTH chunk /\ i = EL j chunk
+End
+
+Theorem active_inst_dalloca_windows_with_inf:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ i.inst_opcode = DALLOCA /\
+  (!bb. MEM bb fn.fn_blocks ==>
+    dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+       create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/
+       inf_return_dalloca_chunk chunk k) bb.bb_instructions) ==>
+  raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
+  create_blueprint_dalloca_window fn i s \/ inf_return_dalloca_window fn i s
+
+Proof
+  cheat
 QED

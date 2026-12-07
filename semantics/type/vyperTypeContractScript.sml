@@ -1068,7 +1068,8 @@ Definition function_header_ok_def:
   function_header_ok vis (mut : function_mutability) (nr : bool) rr
       (name : identifier) (args : argument list)
       (dflts : expr list) ret <=>
-    (rr ==> vis = External /\ (?n. ret = BaseT (BytesT (Dynamic n)))) /\
+    (rr ==> vis = External /\
+            ((?n. ret = BaseT (BytesT (Dynamic n))) \/ ret = BaseT BytesInfT)) /\
     (* Constructor code returns the deployed runtime, not an ABI value. *)
     (vis = Deploy ==> NULL dflts /\ ret = NoneT /\ ~nr) /\
     (* The source treats Pure as a read-only guard, while the compiler's
@@ -1086,6 +1087,8 @@ Definition function_header_ok_def:
 End
 
 Definition event_indexable_type_def:
+  event_indexable_type (BaseT BytesInfT) = F /\
+  event_indexable_type (BaseT StringInfT) = F /\
   event_indexable_type (BaseT _) = T /\
   event_indexable_type (FlagT _) = T /\
   event_indexable_type _ = F
@@ -1192,7 +1195,9 @@ Definition check_toplevel_decl_def:
     | ErrorDecl id args => params_ok tenv args
     | FunctionDecl vis mut nr rr name args dflts ret body =>
         ~MEM "self" (MAP FST args) /\
-        params_ok tenv args /\ (ret = NoneT \/ assignable_type tenv ret) /\
+        params_ok tenv args /\
+        (ret = NoneT \/ assignable_type tenv ret \/
+         (vis = External /\ is_inf_bytestring_type ret)) /\
         function_header_ok vis mut nr rr name args dflts ret /\
         function_mutability_ok mods vis mut nr dflts body /\
         stmts_loop_calls_ok mods body
@@ -1420,7 +1425,8 @@ Theorem check_contract_function_return_type:
   check_contract in_deploy layouts addr mods = SOME art /\
   MEM (src,tls) mods /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret body) tls ==>
-  ret = NoneT \/ assignable_type (type_env_all_modules mods) ret
+  ret = NoneT \/ assignable_type (type_env_all_modules mods) ret \/
+  (vis = External /\ is_inf_bytestring_type ret)
 Proof
   strip_tac >>
   qpat_x_assum `check_contract _ _ _ _ = _` mp_tac >>

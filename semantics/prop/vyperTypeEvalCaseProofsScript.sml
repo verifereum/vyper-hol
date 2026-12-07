@@ -2004,6 +2004,7 @@ Theorem typed_target_place_write_sound:
   accounts_well_typed st.accounts /\
   eval_result_typed (env,cx,st) (PlaceR p) (Type ty) /\
   writable_place_result cx st (PlaceR p) /\ value_runtime_typed env ty v /\
+  (!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf ptv v) /\
   write_place cx p v st = (res,st') ==>
   state_well_typed st' /\ env_consistent env cx st' /\
   accounts_well_typed st'.accounts /\ no_type_error_result res

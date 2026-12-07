@@ -29,6 +29,9 @@ Theorem lower_vyper_runtime_unit_dynamic_peak_memory_bound:
                   (CreateTarget (CreateFromBlueprint raw) salted rof order)
                   es d)
          d0) dflts) /\
+    (!mut nr name args dflts ret body.
+    MEM (FunctionDecl External mut nr F name args dflts ret body) tops ==>
+    ~is_inf_bytestring_type ret) /\
     initial_venom_state_rel tops am tx vs /\
     vs.vs_initial_fmp = n2w cp_fmp /\
     vs.vs_fmp = n2w cp_fmp /\
@@ -93,12 +96,12 @@ Proof
      metis_tac[initial_account_codes_after_transfer]) >>
   mp_tac (Q.INST [`source_tops` |-> `tops`, `policy` |-> `rpolicy`,
     `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-       create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+       create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k`]
     lower_vyper_runtime_unit_dalloca_windows_for) >>
   (impl_tac >- (strip_tac >> metis_tac[])) >> strip_tac >>
   `!fn. MEM fn unit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by
     fs[lowering_context_ok_def, EVERY_MEM] >>
   mp_tac (Q.INST [`ctx` |-> `unit.cu_context`] raw_headroom_from_dalloca_windows) >>
-  impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows_with_blueprint]) >>
+  impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows_with_inf]) >>
   simp[]
 QED

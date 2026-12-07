@@ -1898,6 +1898,10 @@ Definition elaborate_annotation_def:
   (elaborate_annotation nominal_index all_import_maps ctx
       (JTA_Bytes n) =
     BaseT (BytesT (Dynamic (annotation_bound ctx n)))) ∧
+  (elaborate_annotation nominal_index all_import_maps ctx JTA_StringInf =
+    BaseT StringInfT) ∧
+  (elaborate_annotation nominal_index all_import_maps ctx JTA_BytesInf =
+    BaseT BytesInfT) ∧
   (elaborate_annotation nominal_index all_import_maps ctx
       (JTA_StaticArray ty n) =
     ArrayT (elaborate_annotation nominal_index all_import_maps ctx ty)

@@ -108,7 +108,7 @@ QED
    the right type *)
 Theorem write_storage_slot_succeeds:
   ∀cx b slot tv v st.
-    ¬cx.txn.is_static ∧ value_has_type tv v ⇒
+    ¬cx.txn.is_static ∧ value_has_type tv v ∧ value_no_inf tv v ⇒
     write_storage_slot cx b slot tv v st =
     (INL (), SND (write_storage_slot cx b slot tv v st))
 Proof

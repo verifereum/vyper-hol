@@ -9,11 +9,12 @@ Theorem return_site_value_semantics_mods:
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_expr e) /\
   (do r <- eval_expr cx e; read_result cx r od) es = (INL v,ee) ==>
-  type_widens_to (get_tenv cx) (expr_type e) ret /\
+  return_type_widens_to (get_tenv cx) (expr_type e) ret /\
   ?atv dtv. evaluate_type (get_tenv cx) (expr_type e) = SOME atv /\
     evaluate_type (get_tenv cx) ret = SOME dtv /\
     value_has_type atv v /\ value_has_type dtv v /\
-    val_wf dtv v /\ safe_cast dtv v = SOME v
+    (assignable_type (get_tenv cx) ret ==> val_wf dtv v) /\
+    safe_cast dtv v = SOME v
 Proof
   rpt strip_tac >>
   `well_typed_expr env e /\
@@ -35,11 +36,12 @@ Theorem return_site_value_semantics:
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_expr e) /\
   (do r <- eval_expr cx e; read_result cx r od) es = (INL v,ee) ==>
-  type_widens_to (get_tenv cx) (expr_type e) ret /\
+  return_type_widens_to (get_tenv cx) (expr_type e) ret /\
   ?atv dtv. evaluate_type (get_tenv cx) (expr_type e) = SOME atv /\
     evaluate_type (get_tenv cx) ret = SOME dtv /\
     value_has_type atv v /\ value_has_type dtv v /\
-    val_wf dtv v /\ safe_cast dtv v = SOME v
+    (assignable_type (get_tenv cx) ret ==> val_wf dtv v) /\
+    safe_cast dtv v = SOME v
 Proof
   strip_tac >>
   qpat_assum `expr_sim_inv ce cx env es`
@@ -52,6 +54,7 @@ Theorem return_site_destination_wf:
   IS_SOME (type_stmt env ret (Return (SOME e))) /\
   call_evaluation_safe cx (int_calls_expr e) /\
   (do r <- eval_expr cx e; read_result cx r od) es = (INL v,ee) /\
+  assignable_type (get_tenv cx) ret /\
   evaluate_type (get_tenv cx) ret = SOME dtv ==>
   val_wf dtv v
 Proof

@@ -659,16 +659,24 @@ Proof
 QED
 
 (* ===== Store Memory for Bytestrings ===== *)
+(* An in-memory bytes/string value's length and ceil32 of it, by Python's
+   and(add(x, 31), not 31). *)
+Definition compile_bytestring_rounded_len_def:
+  compile_bytestring_rounded_len val_op =
+    do src_len <- emit_op MLOAD [val_op];
+       mask <- emit_op NOT [Lit 31w];
+       padded_len <- emit_op ADD [src_len; Lit 31w];
+       rounded <- emit_op AND [padded_len; mask];
+       return (src_len, rounded)
+    od
+End
+
 (* Compute 32 + ceil32(actual_length), the exact memory range occupied by an
    in-memory bytes/string value.  This boundary is also used by DRET lowering,
    which publishes the same source range without first copying it. *)
 Definition compile_bytestring_copy_len_def:
   compile_bytestring_copy_len val_op =
-    do src_len <- emit_op MLOAD [val_op];
-       (* Python's ceil32: and(add(x, 31), not 31) *)
-       mask <- emit_op NOT [Lit 31w];
-       padded_len <- emit_op ADD [src_len; Lit 31w];
-       rounded <- emit_op AND [padded_len; mask];
+    do (src_len, rounded) <- compile_bytestring_rounded_len val_op;
        emit_op ADD [rounded; Lit 32w]
     od
 End

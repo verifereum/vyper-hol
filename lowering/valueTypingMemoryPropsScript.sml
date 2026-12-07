@@ -22,11 +22,15 @@ Proof
 QED
 
 Theorem typed_memory_wf_mutual[local]:
-  (!tv v. value_has_type tv v ==> val_wf tv v) /\
-  (!tvs vs. values_have_types tvs vs ==> tuple_val_wf vs tvs) /\
-  (!tv n kvs. sparse_has_type tv n kvs ==> kvs_val_wf kvs tv n) /\
-  (!tv vs. all_have_type tv vs ==> elems_val_wf vs tv) /\
-  (!fts fs. struct_has_type fts fs ==> fields_val_wf fs fts)
+  (!tv v. value_has_type tv v /\ value_no_inf tv v ==> val_wf tv v) /\
+  (!tvs vs. values_have_types tvs vs /\ values_inf_leaves_ok (K F) tvs vs ==>
+     tuple_val_wf vs tvs) /\
+  (!tv n kvs. sparse_has_type tv n kvs /\ sparse_inf_leaves_ok (K F) tv kvs ==>
+     kvs_val_wf kvs tv n) /\
+  (!tv vs. all_have_type tv vs /\ all_inf_leaves_ok (K F) tv vs ==>
+     elems_val_wf vs tv) /\
+  (!fts fs. struct_has_type fts fs /\ fields_inf_leaves_ok (K F) fts fs ==>
+     fields_val_wf fs fts)
 Proof
   ho_match_mp_tac value_has_type_ind >>
   simp[value_has_type_def, val_wf_def, type_memory_size_def] >>
@@ -35,7 +39,7 @@ Proof
 QED
 
 Theorem value_has_type_memory_wf:
-  !tv v. value_has_type tv v ==> val_wf tv v
+  !tv v. value_has_type tv v /\ value_no_inf tv v ==> val_wf tv v
 Proof
   metis_tac[typed_memory_wf_mutual]
 QED

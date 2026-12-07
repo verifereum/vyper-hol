@@ -32,6 +32,10 @@ End
 Definition type_slot_size_def:
   type_slot_size (BaseTV (BytesT (Dynamic n))) = 1 + word_size n /\
   type_slot_size (BaseTV (StringT n)) = 1 + word_size n /\
+  (* INF bytestrings are never stored: one slot, as the storage model of
+     2 Dec fixes; encode_value refuses them. *)
+  type_slot_size (BaseTV BytesInfT) = 1 /\
+  type_slot_size (BaseTV StringInfT) = 1 /\
   type_slot_size (BaseTV _) = 1 /\
   type_slot_size (FlagTV _) = 1 /\
   type_slot_size NoneTV = 0 /\
@@ -62,6 +66,8 @@ Definition evaluate_type_def:
        let tv = BaseTV bt in
        if n < dimword(:256) ∧ type_slot_size tv ≤ dimword(:256)
        then SOME tv else NONE
+     | BytesInfT => SOME (BaseTV bt)
+     | StringInfT => SOME (BaseTV bt)
      | _ => SOME (BaseTV bt)) ∧
   evaluate_type tenv (TupleT ts) =
     (case evaluate_types tenv ts [] of
@@ -193,6 +199,8 @@ Definition default_value_def:
   default_value (BaseTV (StringT n)) = StringV "" ∧
   default_value (BaseTV (BytesT (Fixed n))) = BytesV (REPLICATE n 0w) ∧
   default_value (BaseTV (BytesT (Dynamic n))) = BytesV [] ∧
+  default_value (BaseTV StringInfT) = StringV "" ∧
+  default_value (BaseTV BytesInfT) = BytesV [] ∧
   default_value_tuple acc [] = ArrayV $ TupleV $ REVERSE acc ∧
   default_value_tuple acc (t::ts) =
     default_value_tuple (default_value t :: acc) ts ∧
@@ -387,6 +395,8 @@ val () = cv_auto_trans dest_ArrayV_def;
 Definition is_bytestring_tv_def[simp]:
   is_bytestring_tv (BaseTV (StringT _)) = T ∧
   is_bytestring_tv (BaseTV (BytesT _)) = T ∧
+  is_bytestring_tv (BaseTV StringInfT) = T ∧
+  is_bytestring_tv (BaseTV BytesInfT) = T ∧
   is_bytestring_tv _ = F
 End
 

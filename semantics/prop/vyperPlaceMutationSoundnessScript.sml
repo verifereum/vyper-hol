@@ -49,7 +49,8 @@ QED
 
 Theorem write_storage_slot_runtime_sound:
   runtime_consistent env cx st /\ well_formed_type_value tv /\
-  value_has_type tv v /\ write_storage_slot cx tr slot tv v st = (res,st') ==>
+  value_has_type tv v /\ value_no_inf tv v /\
+  write_storage_slot cx tr slot tv v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
   strip_tac >> irule write_place_sound >>
@@ -60,6 +61,7 @@ QED
 Theorem append_storage_place_sound:
   runtime_consistent env cx st /\
   well_formed_type_value (ArrayTV etv (Dynamic n)) /\ value_has_type etv v /\
+  value_no_inf etv v /\
   append_place cx (StoragePlace tr slot (ArrayTV etv (Dynamic n))) v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
@@ -95,6 +97,7 @@ Theorem append_place_sound:
        ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
          memory_eval_path entry.type path /\
          memory_history_region entry fresh old [path]
+   | StoragePlace _ _ _ => value_no_inf etv v
    | _ => T) /\
   value_has_type etv v /\ append_place cx p v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res

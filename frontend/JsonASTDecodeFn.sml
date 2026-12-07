@@ -58,6 +58,8 @@ val JT_String_tm = jastk "JT_String"
 val JT_StringUnbounded_tm = jastk "JT_StringUnbounded"
 val JT_BytesUnbounded_tm = jastk "JT_BytesUnbounded"
 val JT_Bytes_tm = jastk "JT_Bytes"
+val JT_StringInf_tm = jastk "JT_StringInf"
+val JT_BytesInf_tm = jastk "JT_BytesInf"
 val JT_StaticArray_tm = jastk "JT_StaticArray"
 val JT_DynArray_tm = jastk "JT_DynArray"
 val JT_Struct_tm = jastk "JT_Struct"
@@ -89,6 +91,8 @@ val JTA_Integer_tm = jastk "JTA_Integer"
 val JTA_BytesM_tm = jastk "JTA_BytesM"
 val JTA_String_tm = jastk "JTA_String"
 val JTA_Bytes_tm = jastk "JTA_Bytes"
+val JTA_StringInf_tm = jastk "JTA_StringInf"
+val JTA_BytesInf_tm = jastk "JTA_BytesInf"
 val JTA_StaticArray_tm = jastk "JTA_StaticArray"
 val JTA_DynArray_tm = jastk "JTA_DynArray"
 val JTA_Qualified_tm = jastk "JTA_Qualified"
@@ -175,6 +179,12 @@ fun mk_JE_Str (len, v) = list_mk_comb(JE_Str_tm, [len, fromMLstring v])
 fun mk_JE_GenericStr v = mk_comb(JE_GenericStr_tm, fromMLstring v)
 fun mk_JE_Bytes (len, v) = list_mk_comb(JE_Bytes_tm, [len, fromMLstring v])
 fun mk_JE_HexBytes (len, v) = list_mk_comb(JE_HexBytes_tm, [len, fromMLstring v])
+
+(* Bytes in a hex literal's value, as translate_expr reads it:
+   hex_string_to_bytes (FILTER isHexDigit (strip_0x hex)). *)
+fun hex_byte_length v =
+  let val digits = if String.isPrefix "0x" v then String.extract (v, 2, NONE) else v
+  in List.length (List.filter Char.isHexDigit (String.explode digits)) div 2 end
 fun mk_JE_Hex (s, ty) = list_mk_comb(JE_Hex_tm, [fromMLstring s, ty])
 fun mk_JE_Bool b = mk_comb(JE_Bool_tm, mk_bool b)
 fun mk_JE_Name (s, tc_opt, src_id_opt, ty) =
@@ -431,14 +441,18 @@ in achoose "json_type" [
     achoose "invalid String length" [
       JSONDecode.map mk_JT_String (field "length" numtm),
       check (field "length" string) (fn s => s = "...") "not unbounded String" $
-        succeed JT_StringUnbounded_tm
+        succeed JT_StringUnbounded_tm,
+      check (field "length" string) (fn s => s = "INF") "not String[INF]" $
+        succeed JT_StringInf_tm
     ],
 
   check (field "name" string) (fn s => s = "Bytes") "not Bytes" $
     achoose "invalid Bytes length" [
       JSONDecode.map mk_JT_Bytes (field "length" numtm),
       check (field "length" string) (fn s => s = "...") "not unbounded Bytes" $
-        succeed JT_BytesUnbounded_tm
+        succeed JT_BytesUnbounded_tm,
+      check (field "length" string) (fn s => s = "INF") "not Bytes[INF]" $
+        succeed JT_BytesInf_tm
     ],
 
   (* Static array: typeclass = "static_array" or "$SArray" *)
@@ -594,6 +608,14 @@ fun d_json_expr () : term decoder = achoose "expr" [
     JSONDecode.map (fn (len, v) => mk_JE_Str(len, v)) $
     tuple2 (field "type" (field "length" numtm), field "value" string),
 
+  (* A literal returned as String[INF] is typed at its own length, the
+     buffer Vyper allocates for it. *)
+  check_ast_type "Str" $
+    check (field "type" $ field "length" string) (fn s => s = "INF")
+      "not String[INF] literal" $
+    JSONDecode.map (fn v => mk_JE_Str(mk_num_from_int (String.size v), v)) $
+    field "value" string,
+
   (* Bytes/HexBytes literal *)
   check (field "ast_type" string)
         (fn s => s = "Bytes" orelse s = "HexBytes") "not bytes" $
@@ -604,6 +626,17 @@ fun d_json_expr () : term decoder = achoose "expr" [
             field "type" (check (field "name" string) (fn s => s = "Bytes") "not Bytes type" $
                           field "length" numtm),
             field "value" string),
+
+  (* A literal returned as Bytes[INF] is typed at its own length. *)
+  check (field "ast_type" string)
+        (fn s => s = "Bytes" orelse s = "HexBytes") "not bytes" $
+    check (field "type" $ field "length" string) (fn s => s = "INF")
+      "not Bytes[INF] literal" $
+    JSONDecode.map (fn (kind, v) =>
+      let val len = mk_num_from_int (hex_byte_length v)
+      in if kind = "HexBytes" then mk_JE_HexBytes (len, v)
+         else mk_JE_Bytes (len, v) end) $
+    tuple2 (field "ast_type" string, field "value" string),
 
   (* Hex literal: preserve the compiler type, including address. *)
   check_ast_type "Hex" $
@@ -714,8 +747,17 @@ fun d_json_expr () : term decoder = achoose "expr" [
     tuple2 (tuple3 (field "func" (delay d_json_expr),
                     field "args" (array (delay d_json_expr)),
                     fieldD "keywords" (array (delay d_json_keyword)) []),
-            tuple2 ((* type field may be missing or null *)
-                    orElse (field "type" json_type, succeed JT_None_tm),
+            tuple2 ((* type field may be missing or null.  An internal call
+                       returned as Bytes[INF] or String[INF] is typed at its
+                       callee's declared return type, the layout Vyper lowers
+                       it at. *)
+                    orElse (
+                      check (field "type" $ field "length" string)
+                        (fn s => s = "INF") "not an INF-typed call" $
+                      check (field "func" $ field "type" $ field "typeclass" string)
+                        (fn s => s = "contract_function") "not an internal call" $
+                      field "func" $ field "type" $ field "return_type" json_type,
+                      orElse (field "type" json_type, succeed JT_None_tm)),
                     orElse (field "func" $ field "type" $ field "type_decl_node" $ field "source_id" source_ref_tm,
                             succeed JMissingSource_tm))),
 
@@ -843,6 +885,19 @@ fun d_ast_type () : term decoder = achoose "ast_type" [
     check (field "value" (check_ast_type "Name" $ field "id" string))
           (fn s => s = "String" orelse s = "Bytes") "not String or Bytes" $
     field "slice" (check_ast_type "Ellipsis" $ succeed JTA_None_tm),
+
+    (* String[INF], Bytes[INF] *)
+    check (field "value" (check_ast_type "Name" $ field "id" string))
+          (fn s => s = "String") "not String" $
+    field "slice" (check_ast_type "Name" $
+      check (field "id" string) (fn s => s = "INF") "not INF" $
+      succeed JTA_StringInf_tm),
+
+    check (field "value" (check_ast_type "Name" $ field "id" string))
+          (fn s => s = "Bytes") "not Bytes" $
+    field "slice" (check_ast_type "Name" $
+      check (field "id" string) (fn s => s = "INF") "not INF" $
+      succeed JTA_BytesInf_tm),
 
     (* String[N] *)
     check (field "value" (check_ast_type "Name" $ field "id" string))

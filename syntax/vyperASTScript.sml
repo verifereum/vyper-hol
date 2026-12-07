@@ -23,6 +23,8 @@ Datatype:
   | DecimalT
   | StringT num
   | BytesT bound
+  | StringInfT (* String[INF]: no length bound *)
+  | BytesInfT  (* Bytes[INF]: no length bound *)
   | AddressT
 End
 

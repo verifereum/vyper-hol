@@ -16,6 +16,8 @@ Datatype:
   | JT_Bytes num                              (* length *)
   | JT_StringUnbounded                       (* legacy JSON ABI metadata: length="..." *)
   | JT_BytesUnbounded                        (* resolve from callsite before translation *)
+  | JT_StringInf                             (* length="INF": String[INF] *)
+  | JT_BytesInf                              (* length="INF": Bytes[INF] *)
   | JT_StaticArray json_type num              (* value_type, length *)
   | JT_DynArray json_type num                 (* value_type, length *)
   | JT_Struct (int option) string             (* optional declaration source_id, name *)
@@ -111,6 +113,8 @@ Datatype:
   | JTA_BytesM num
   | JTA_String json_expr
   | JTA_Bytes json_expr
+  | JTA_StringInf
+  | JTA_BytesInf
   | JTA_StaticArray json_type_annotation json_expr
   | JTA_DynArray json_type_annotation json_expr
   | JTA_Qualified (string list) string

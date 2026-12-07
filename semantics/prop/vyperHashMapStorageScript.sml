@@ -114,12 +114,10 @@ QED
 
 Theorem hashmap_write_some:
   ∀storage base kt tv kv v.
-    value_has_type tv v ⇒
+    IS_SOME (encode_value tv v) ⇒
     ∃storage'. hashmap_write storage base kt tv kv v = SOME storage'
 Proof
   rw[hashmap_write_def]
-  \\ `IS_SOME (encode_value tv v)` by
-    metis_tac[CONJUNCT1 value_has_type_equiv]
   \\ Cases_on `encode_value tv v` \\ gvs[]
 QED
 
@@ -127,7 +125,7 @@ QED
 
 Theorem hashmap_read_after_write_same:
   ∀storage base kt tv kv v.
-    value_has_type tv v ∧ well_formed_type_value tv ⇒
+    value_has_type tv v ∧ value_no_inf tv v ∧ well_formed_type_value tv ⇒
     ∃storage'.
       hashmap_write storage base kt tv kv v = SOME storage' ∧
       hashmap_read storage' base kt tv kv = SOME v

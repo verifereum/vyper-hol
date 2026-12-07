@@ -132,7 +132,7 @@ Proof
 QED
 
 Theorem write_storage_place_no_type_error:
-  value_has_type tv v /\
+  value_has_type tv v /\ value_no_inf tv v /\
   write_place cx (StoragePlace tr slot tv) v st = (res,st') ==>
   no_type_error_result res
 Proof
@@ -333,6 +333,7 @@ QED
 Theorem write_place_no_type_error:
   state_well_typed st /\ runtime_place_typed cx st p tv /\
   runtime_place_writable cx st p /\ value_has_type tv v /\
+  (!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf tv v) /\
   write_place cx p v st = (res,st') ==>
   no_type_error_result res
 Proof
@@ -346,6 +347,7 @@ QED
 Theorem write_place_sound:
   runtime_consistent env cx st /\ runtime_place_typed cx st p tv /\
   runtime_place_writable cx st p /\ value_has_type tv v /\
+  (!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf tv v) /\
   write_place cx p v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof

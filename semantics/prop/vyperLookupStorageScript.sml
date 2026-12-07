@@ -71,7 +71,7 @@ End
 Definition storable_value_def:
   storable_value cx mid n v ⇔
     ∀tv. storage_type_of cx mid n = SOME tv ⇒
-         value_has_type tv v
+         value_has_type tv v ∧ value_no_inf tv v
 End
 
 Definition well_formed_layout_def:
@@ -139,6 +139,10 @@ Definition slots_in_range_def:
     (w2n (read_slot storage offset) ≤ max) ∧
   slots_in_range storage offset (BaseTV (StringT max)) =
     (w2n (read_slot storage offset) ≤ max) ∧
+  slots_in_range storage offset (BaseTV BytesInfT) =
+    (read_slot storage offset = 0w) ∧
+  slots_in_range storage offset (BaseTV StringInfT) =
+    (read_slot storage offset = 0w) ∧
   slots_in_range storage offset (BaseTV DecimalT) =
     word_slot_canonical (read_slot storage offset) (BaseTV DecimalT) ∧
   slots_in_range storage offset (BaseTV BoolT) =
@@ -1494,6 +1498,7 @@ Theorem storable_value_from_lookup:
   ∀cx st mid n v.
     var_in_storage cx mid n ∧
     storage_var_in_range cx st mid n ∧
+    (∀tv. storage_type_of cx mid n = SOME tv ⇒ value_no_inf tv v) ∧
     lookup_toplevel_name cx st mid n = SOME (Value v) ⇒
     storable_value cx mid n v
 Proof
@@ -1777,7 +1782,7 @@ QED
 Theorem storable_value_transfer:
   ∀cx mid n new_v tv.
     storage_type_of cx mid n = SOME tv ∧
-    value_has_type tv new_v ⇒
+    value_has_type tv new_v ∧ value_no_inf tv new_v ⇒
     storable_value cx mid n new_v
 Proof
   simp[storable_value_def]

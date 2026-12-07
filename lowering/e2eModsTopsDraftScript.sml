@@ -101,11 +101,11 @@ val linked_runtime_correct_rejection_tac = fn tx_quote =>
      `!fn i s. MEM fn runtime_unit.cu_context.ctx_functions /\
        active_inst fn i s /\ i.inst_opcode = DALLOCA ==>
          raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-         create_blueprint_dalloca_window fn i s` by
+         create_blueprint_dalloca_window fn i s \/ inf_return_dalloca_window fn i s` by
        (rpt gen_tac >> strip_tac >>
         rename1 `active_inst fn i active` >>
         mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `s` |-> `active`]
-          active_inst_dalloca_windows_with_blueprint) >>
+          active_inst_dalloca_windows_with_inf) >>
         impl_tac
         >- (conj_tac
             >- (qpat_assum `lowering_context_ok runtime_unit.cu_context`
@@ -116,7 +116,7 @@ val linked_runtime_correct_rejection_tac = fn tx_quote =>
             gen_tac >> strip_tac >>
             mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
               `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-                create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+                create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k`]
               lower_vyper_runtime_unit_dalloca_windows_mods) >>
             impl_tac >- simp[] >>
             disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> simp[]) >>
@@ -943,10 +943,10 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_marked_headroom]:
   `!fn i s. MEM fn runtime_unit.cu_context.ctx_functions /\
     active_inst fn i s /\ i.inst_opcode = DALLOCA ==>
       raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s` by
+      create_blueprint_dalloca_window fn i s \/ inf_return_dalloca_window fn i s` by
     (rpt gen_tac >> strip_tac >>
      mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `s` |-> `s`]
-       active_inst_dalloca_windows_with_blueprint) >>
+       active_inst_dalloca_windows_with_inf) >>
      impl_tac
      >- (conj_tac >- fs[lowering_context_ok_def, EVERY_MEM] >>
          conj_tac >- first_assum ACCEPT_TAC >>
@@ -954,7 +954,7 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_marked_headroom]:
          rpt strip_tac >>
          mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
              `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-               create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+               create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k`]
            lower_vyper_runtime_unit_dalloca_windows_mods) >>
          impl_tac >- simp[] >>
          disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> simp[]) >>
@@ -12989,11 +12989,11 @@ val linked_runtime_gas_rejection_entry_tac =
      `!fn i s. MEM fn runtime_unit.cu_context.ctx_functions /\
        active_inst fn i s /\ i.inst_opcode = DALLOCA ==>
          raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-         create_blueprint_dalloca_window fn i s` by
+         create_blueprint_dalloca_window fn i s \/ inf_return_dalloca_window fn i s` by
        (rpt gen_tac >> strip_tac >>
         rename1 `active_inst fn i active` >>
         mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `s` |-> `active`]
-          active_inst_dalloca_windows_with_blueprint) >>
+          active_inst_dalloca_windows_with_inf) >>
         impl_tac
         >- (conj_tac
             >- (qpat_assum `lowering_context_ok runtime_unit.cu_context`
@@ -13004,7 +13004,7 @@ val linked_runtime_gas_rejection_entry_tac =
             gen_tac >> strip_tac >>
             mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
               `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-                create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+                create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k`]
               lower_vyper_runtime_unit_dalloca_windows_mods) >>
             impl_tac >- simp[] >>
             disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> simp[]) >>
@@ -13140,11 +13140,11 @@ val linked_runtime_gas_dalloca_headroom_tac =
   `!fn i s. MEM fn runtime_unit.cu_context.ctx_functions /\
     active_inst fn i s /\ i.inst_opcode = DALLOCA ==>
       raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s` by
+      create_blueprint_dalloca_window fn i s \/ inf_return_dalloca_window fn i s` by
     (rpt gen_tac >> strip_tac >>
      rename1 `active_inst fn i active` >>
      mp_tac (Q.INST [`fn` |-> `fn`, `i` |-> `i`, `s` |-> `active`]
-       active_inst_dalloca_windows_with_blueprint) >>
+       active_inst_dalloca_windows_with_inf) >>
      impl_tac
      >- (conj_tac
          >- (qpat_assum `lowering_context_ok runtime_unit.cu_context`
@@ -13155,7 +13155,7 @@ val linked_runtime_gas_dalloca_headroom_tac =
          gen_tac >> strip_tac >>
          mp_tac (Q.INST [`unit` |-> `runtime_unit`, `rp` |-> `rpolicy`,
            `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-             create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k`]
+             create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k \/ inf_return_dalloca_chunk chunk k`]
            lower_vyper_runtime_unit_dalloca_windows_mods) >>
          impl_tac >- simp[] >>
          disch_then (qspecl_then [`fn`, `bb`] mp_tac) >> simp[]) >>

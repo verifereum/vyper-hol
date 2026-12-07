@@ -274,7 +274,10 @@ Theorem runtime_raw_shape_cases[local]:
       EXISTS (supported_expr_exists
         (\e. ?ty b s r ks es d.
                e = Call ty (CreateTarget (CreateFromBlueprint b) s r ks) es d))
-        dflts))
+        dflts)) \/
+  (?mut nr name args dflts ret body.
+     MEM (FunctionDecl External mut nr F name args dflts ret body) tops /\
+     is_inf_bytestring_type ret)
 Proof
   pure_rewrite_tac[raw_shape_free_program_def, EVERY_NOT_EXISTS] >>
   BETA_TAC >> pure_rewrite_tac[NOT_CLAUSES] >>

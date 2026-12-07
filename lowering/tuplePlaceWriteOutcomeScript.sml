@@ -29,6 +29,7 @@ Theorem tuple_place_source_write_outcome:
   target_pre cenv cx env bt es /\ well_typed_target env bt ty /\
   call_evaluation_safe cx (int_calls_target bt) /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\
+  (!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf tv v) /\
   ~immutable_root cx bt /\ eval_target_place cx bt es = (INL p,ee) /\
   stmt_state_rel H ctx func cenv cx ee s /\
   write_place cx p v ee = (res,ff) ==>

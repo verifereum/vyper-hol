@@ -735,11 +735,17 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
+(* An INF leaf's ABI tail, its length word and padded content, fits the
+   2^256 that vyper_abi_size_bound gives INF. *)
+Definition abi_inf_leaf_fits_def:
+  abi_inf_leaf_fits len = (32 + ceil32 len <= 2 ** 256)
+End
+
 Theorem vyper_to_abi_base_enc_length_bound[local]:
   !tenv bt v av tv.
     vyper_to_abi_base bt v = SOME av /\
     evaluate_type tenv (BaseT bt) = SOME tv /\
-    value_has_type tv v ==>
+    value_has_type tv v /\ inf_leaves_ok abi_inf_leaf_fits tv v ==>
     LENGTH (enc (vyper_base_to_abi_type bt) av) <=
     vyper_abi_size_bound tenv (BaseT bt)
 Proof
@@ -1116,22 +1122,23 @@ Theorem vyper_to_abi_bound_rel_strong[local]:
   (!tenv typ v av tv.
      vyper_to_abi tenv typ v = SOME av /\
      evaluate_type tenv typ = SOME tv /\
-     value_has_type tv v ==>
+     value_has_type tv v /\ inf_leaves_ok abi_inf_leaf_fits tv v ==>
      abi_av_bound_rel tenv typ tv av) /\
   (!tenv ts vs avs tvs.
      vyper_to_abi_list tenv ts vs = SOME avs /\
      LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ts tvs /\
-     values_have_types tvs vs ==>
+     values_have_types tvs vs /\ values_inf_leaves_ok abi_inf_leaf_fits tvs vs ==>
      abi_av_list_bound_rel tenv ts avs tvs) /\
   (!tenv typ vs avs tv.
      vyper_to_abi_same tenv typ vs = SOME avs /\
      evaluate_type tenv typ = SOME tv /\
-     all_have_type tv vs ==>
+     all_have_type tv vs /\ all_inf_leaves_ok abi_inf_leaf_fits tv vs ==>
      EVERY (abi_av_bound_rel tenv typ tv) avs /\ LENGTH avs = LENGTH vs) /\
   (!tenv typ tv n sparse avs.
      vyper_to_abi_sparse tenv typ tv n sparse = SOME avs /\
      evaluate_type tenv typ = SOME tv /\
-     sparse_values_have_type tv sparse ==>
+     sparse_values_have_type tv sparse /\
+     sparse_inf_leaves_ok abi_inf_leaf_fits tv sparse ==>
      EVERY (abi_av_bound_rel tenv typ tv) avs /\ LENGTH avs = n)
 Proof
   ho_match_mp_tac vyper_to_abi_ind >> rpt conj_tac >> rpt gen_tac >>
@@ -1166,25 +1173,26 @@ Theorem vyper_to_abi_enc_length_bound:
   (!tenv typ v av tv.
     vyper_to_abi tenv typ v = SOME av /\
     evaluate_type tenv typ = SOME tv /\
-    value_has_type tv v ==>
+    value_has_type tv v /\ inf_leaves_ok abi_inf_leaf_fits tv v ==>
     LENGTH (enc (vyper_to_abi_type tenv typ) av) <=
     vyper_abi_size_bound tenv typ) /\
   (!tenv ts vs avs tvs.
     vyper_to_abi_list tenv ts vs = SOME avs /\
     LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ts tvs /\
-    values_have_types tvs vs ==>
+    values_have_types tvs vs /\ values_inf_leaves_ok abi_inf_leaf_fits tvs vs ==>
     LENGTH (enc (Tuple (vyper_to_abi_types tenv ts)) (ListV avs)) <=
     vyper_abi_size_bound_list tenv ts) /\
   (!tenv typ vs avs tv.
     vyper_to_abi_same tenv typ vs = SOME avs /\
     evaluate_type tenv typ = SOME tv /\
-    all_have_type tv vs ==>
+    all_have_type tv vs /\ all_inf_leaves_ok abi_inf_leaf_fits tv vs ==>
     LENGTH (enc (Array NONE (vyper_to_abi_type tenv typ)) (ListV avs)) <=
     32 + LENGTH vs * vyper_abi_embedded_size tenv typ) /\
   (!tenv typ tv n sparse avs.
     vyper_to_abi_sparse tenv typ tv n sparse = SOME avs /\
     evaluate_type tenv typ = SOME tv /\
-    sparse_has_type tv n sparse ==>
+    sparse_has_type tv n sparse /\
+    sparse_inf_leaves_ok abi_inf_leaf_fits tv sparse ==>
     LENGTH (enc (Array (SOME n) (vyper_to_abi_type tenv typ)) (ListV avs)) <=
     n * vyper_abi_embedded_size tenv typ)
 Proof

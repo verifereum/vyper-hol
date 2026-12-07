@@ -483,7 +483,7 @@ QED
 
 
 Theorem write_storage_slot_no_type_error_from_value_has_type:
-  value_has_type tv v ==>
+  value_has_type tv v /\ value_no_inf tv v ==>
   write_storage_slot cx is_transient slot tv v st <>
     (INR (Error (TypeError msg)), st')
 Proof

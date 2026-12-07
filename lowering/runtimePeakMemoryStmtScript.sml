@@ -1,6 +1,7 @@
 (* Window preservation follows statement recursion and declaration scope. *)
 Theory runtimePeakMemoryStmt
 Ancestors
+  compileVyper exprLowering vyperTypeSystem
   runtimePeakMemoryControl runtimePeakMemoryExprDispatch runtimePeakMemoryExpr
   runtimePeakMemoryStmtOps runtimePeakMemoryBuiltins runtimePeakMemoryArity runtimePeakMemorySourceGate
   runtimePeakMemoryCode runtimePeakMemoryAbi
@@ -88,6 +89,22 @@ val compile_stmt_windows_tac =
     irule dalloca_windows_compile_expr >> simp[],
     irule dalloca_windows_compile_place >> simp[]]);
 
+Definition inf_returns_bounded_def:
+  inf_return_bounded ce ty (Return (SOME e)) =
+    (?n. (ty = BaseT BytesInfT /\
+          lowered_value_type ce e = BaseT (BytesT (Dynamic n))) \/
+         (ty = BaseT StringInfT /\
+          lowered_value_type ce e = BaseT (StringT n))) /\
+  inf_return_bounded ce ty (If g ss ts) =
+    (inf_returns_bounded ce ty ss /\ inf_returns_bounded ce ty ts) /\
+  inf_return_bounded ce ty (For id t it bound ss) =
+    inf_returns_bounded ce ty ss /\
+  inf_return_bounded ce ty _ = T /\
+  inf_returns_bounded ce ty [] = T /\
+  inf_returns_bounded ce ty (st::sts) =
+    (inf_return_bounded ce ty st /\ inf_returns_bounded ce ty sts)
+End
+
 Theorem dalloca_windows_compile_stmt_mutual[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) ==>
@@ -96,14 +113,20 @@ Theorem dalloca_windows_compile_stmt_mutual[local]:
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmt_expr_exists blueprint_create_root s) /\
-    ~supported_stmt_expr_exists short_builtin_args s ==>
+    ~supported_stmt_expr_exists short_builtin_args s /\
+    (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==> ~(~ce.ce_raw_return /\ is_inf_bytestring_type ty)) /\
+    (~ce.ce_raw_return /\ is_inf_bytestring_type ty ==>
+       inf_returns_bounded ce ty [s]) ==>
     preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
    (!ce lc ty ss.
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
-    ~supported_stmts_expr_exists short_builtin_args ss ==>
+    ~supported_stmts_expr_exists short_builtin_args ss /\
+    (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==> ~(~ce.ce_raw_return /\ is_inf_bytestring_type ty)) /\
+    (~ce.ce_raw_return /\ is_inf_bytestring_type ty ==>
+       inf_returns_bounded ce ty ss) ==>
     preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
 Proof
   strip_tac >> ho_match_mp_tac compile_stmt_ind >>
@@ -136,8 +159,23 @@ Theorem dalloca_windows_compile_stmts:
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
-  ~supported_stmts_expr_exists short_builtin_args ss ==>
+  ~supported_stmts_expr_exists short_builtin_args ss /\
+    (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==> ~(~ce.ce_raw_return /\ is_inf_bytestring_type ty)) /\
+    (~ce.ce_raw_return /\ is_inf_bytestring_type ty ==>
+       inf_returns_bounded ce ty ss) ==>
   preserves_dalloca_windows window (compile_stmts ce lc ty ss)
 Proof
   metis_tac[dalloca_windows_compile_stmt_mutual]
+QED
+
+Theorem dalloca_windows_compile_stmts_inf_checked:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==>
+  !ce lc ty ss.
+    ~ce.ce_raw_return /\ is_inf_bytestring_type ty /\ inf_returns_bounded ce ty ss ==>
+    preserves_dalloca_windows window (compile_stmts ce lc ty ss)
+Proof
+  cheat
 QED

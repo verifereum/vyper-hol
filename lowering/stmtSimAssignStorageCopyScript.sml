@@ -245,7 +245,7 @@ QED
 (* A typed source value always has a successful storage write. *)
 Theorem typed_storage_copy_write:
   !cx tr slot tvt v es.
-    value_has_type tvt v /\ ~cx.txn.is_static ==>
+    value_has_type tvt v /\ value_no_inf tvt v /\ ~cx.txn.is_static ==>
     ?writes.
       encode_value tvt v = SOME writes /\
       write_storage_slot cx tr slot tvt v es =

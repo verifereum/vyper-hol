@@ -1755,6 +1755,7 @@ Theorem body_assign_toplevel_copy_after_rhs_frame[local]:
   find_var_decl_by_name id tops = SOME (StorageVarDecl tr (expr_type e),id_str) /\
   lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
+  (!v. value_no_inf tv v) /\
   ~is_word_type (expr_type e) /\ ~is_bytestring_type (expr_type e) /\
   0 < type_memory_bytes cenv (expr_type e) /\
   lowered_value_type cenv e = expr_type e /\
@@ -6559,6 +6560,7 @@ Theorem body_assign_other_direct_slots_write_full[local]:
     EVERY (\(fname,fty,sz). !rt. evaluate_type (get_tenv cx) fty = SOME rt ==>
                                  sz = type_memory_size rt) fields) /\
   evaluate_type (get_tenv cx) dty = SOME tv /\ value_has_type tv v /\
+  value_no_inf tv v /\
   0 < type_slot_size tv /\
   compile_store_slots cenv op dst dty tr su = ((),sb) /\
   (!x. op = Var x \/ dst = Var x ==> not_fresh_at su x) /\

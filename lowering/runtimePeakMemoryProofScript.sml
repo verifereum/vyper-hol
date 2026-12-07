@@ -69,7 +69,8 @@ Theorem raw_headroom_from_dalloca_windows:
   (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
     i.inst_opcode = DALLOCA ==>
       raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s) ==>
+      create_blueprint_dalloca_window fn i s \/
+      inf_return_dalloca_window fn i s) ==>
   !fn i s. raw_reachable vi ctx fn i s ==> dalloca_fmp_headroom i s
 Proof
   strip_tac >>

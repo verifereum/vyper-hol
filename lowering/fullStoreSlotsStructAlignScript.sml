@@ -9,6 +9,7 @@ Theorem store_slots_fields_align_full[local]:
   !fields tvs vs.
   OPT_MMAP (evaluate_type tenv) (MAP (FST o SND) fields) = SOME tvs /\
   values_have_types tvs vs /\
+  LIST_REL (\tv v. IS_SOME (encode_value tv v)) tvs vs /\
   EVERY (\(fname,fty,sz). !tv.
     evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields /\
   (!fname ty sz tv v. MEM (fname,ty,sz) fields /\
@@ -35,6 +36,7 @@ Theorem store_slots_struct_align_full:
     EVERY (\(fname,fty,sz). !tv.
       evaluate_type tenv fty = SOME tv ==> sz = type_memory_size tv) fields) /\
   evaluate_type tenv (StructT nsid) = SOME tv /\ value_has_type tv v /\
+  IS_SOME (encode_value tv v) /\
   (!cty ctv cv. type_rank cenv.ce_struct_fields cty <
      type_rank cenv.ce_struct_fields (StructT nsid) /\
      evaluate_type tenv cty = SOME ctv /\ value_has_type ctv cv ==> R cty ctv cv) ==>

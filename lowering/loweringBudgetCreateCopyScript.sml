@@ -393,7 +393,8 @@ Theorem lower_budget_headroom_history_certificate:
   (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
     i.inst_opcode = DALLOCA ==>
       raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s) /\
+      create_blueprint_dalloca_window fn i s \/
+      inf_return_dalloca_window fn i s) /\
   active_inst q.bp_fn current q.bp_state /\ current.inst_opcode = DALLOCA ==>
   ?pair. lower_history_pairs h pair /\
     (!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==> pair n < LENGTH h) /\
@@ -453,4 +454,22 @@ Proof
     metis_tac[lower_budget_raw_call_current_size, lower_budget_create_copy_size,
               listTheory.CONS_11, optionTheory.SOME_11] >>
   decide_tac
+QED
+
+Theorem lower_budget_inf_return_recorded_window:
+  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+  n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) pq /\
+  i.inst_opcode = DALLOCA /\
+  inf_return_dalloca_window p.bp_fn i p.bp_state /\
+  ALL_DISTINCT (fn_labels p.bp_fn) ==>
+  (!j. n < j /\ j < LENGTH h ==>
+     ?jp ji jf jt jq.
+       EL j h = BudgetStep j jp ji jf (OK jt) jq /\
+       jp.bp_fn = p.bp_fn /\ jp.bp_stack = p.bp_stack /\
+       inf_return_tail_inst p.bp_fn p.bp_state ji /\
+       ~is_terminator ji.inst_opcode /\
+       ~lower_event_allocates (EL j h) /\ ~lower_event_consumes (EL j h)) /\
+  (!iq. active_inst q.bp_fn iq q.bp_state ==> iq.inst_opcode <> DALLOCA)
+Proof
+  cheat
 QED

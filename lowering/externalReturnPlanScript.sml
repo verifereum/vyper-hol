@@ -292,7 +292,8 @@ QED
 Theorem return_supported_selected_plan:
   supported_program tops /\ source_typing_ok tops am tx /\
   lookup_function NONE fname External tops = SOME (mut,F,args,[],ret,fbody) /\
-  ret <> NoneT /\ evaluate_type (type_env tops) ret = SOME tv /\
+  ret <> NoneT /\ ~is_inf_bytestring_type ret /\
+  evaluate_type (type_env tops) ret = SOME tv /\
   set_external_package_target target
     (package_external_fn tops ut nkey_map
       (mut,F,rr,fname,args,[],ret,fbody)) =
@@ -339,7 +340,7 @@ QED
 Theorem return_selected_plan:
   supported_program tops /\ source_typing_ok tops am tx /\
   lookup_function NONE fname External tops = SOME (mut,F,args,[],ret,fbody) /\
-  ret <> NoneT /\
+  ret <> NoneT /\ ~is_inf_bytestring_type ret /\
   set_external_package_target target
     (package_external_fn tops ut nkey_map
       (mut,F,rr,fname,args,[],ret,fbody)) =
@@ -361,7 +362,7 @@ QED
 Theorem return_selected_plan_nr:
   supported_program tops /\ source_typing_ok tops am tx /\
   lookup_function NONE fname External tops = SOME (mut,nr,args,dflts,ret,fbody) /\
-  ret <> NoneT /\
+  ret <> NoneT /\ ~is_inf_bytestring_type ret /\
   set_external_package_target target
     (package_external_fn tops ut nkey_map
       (mut,nr,rr,fname,args,dflts,ret,fbody)) =

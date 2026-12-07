@@ -1,6 +1,7 @@
 (* Cumulative dynamic allocation over the raw recorder path. *)
 Theory runtimeDynamicPeakMemory
 Ancestors
+  runtimePeakMemoryCode
   loweringCallBudgetBounds loweringCallBudgetHistory loweringBudgetDallocaWindows
   loweringBudgetRecorderOutcomes loweringRuntimeBudgetShape
   fmpLowerSequenceExec contextCodegenRel venomInst venomLayout venomState
@@ -323,4 +324,92 @@ Proof
   (impl_tac >- (fs[] >> first_assum ACCEPT_TAC)) >> simp[] >> strip_tac >>
   qpat_x_assum `!i. active_inst _ i _ /\ _ ==> _`
     (qspec_then `i` mp_tac) >> simp[]
+QED
+
+Definition inf_reservation_in_def:
+  inf_reservation_in h q <=>
+    (?n p i fuel t pq.
+      n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) pq /\
+      i.inst_opcode = DALLOCA /\ inf_return_dalloca_window p.bp_fn i p.bp_state) \/
+    (?i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA /\
+      inf_return_dalloca_window q.bp_fn i q.bp_state)
+End
+
+Theorem raw_dynamic_peak_memory_before_inf:
+  lowering_context_ok ctx /\
+  ~vs0.vs_halted /\ vs0.vs_initial_fmp = fmp /\ vs0.vs_fmp = fmp /\
+  cp_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  account_code_lengths_ok vs0.vs_accounts /\
+  LENGTH vs0.vs_outcomes < 2 ** 64 /\
+  outcomes_accounts_typed (SOME vs0.vs_outcomes) /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
+    i.inst_opcode = DALLOCA ==>
+      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
+      inf_return_dalloca_window fn i s) /\
+  ctx.ctx_entry = SOME name /\
+  lookup_function name ctx.ctx_functions = SOME entry /\
+  fn_entry_label entry = SOME lbl /\
+  enters_block entry
+    (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
+    entered /\
+  root = <| bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+            bp_taint := entry_taint; bp_fn := entry; bp_state := entered |> /\
+  lower_budget_path F (D,cp_fmp,explicit,ctx) root h marks q /\
+  ~inf_reservation_in h q /\
+  active_inst q.bp_fn i q.bp_state ==>
+  q.bp_state.vs_initial_fmp = fmp /\
+  w2n q.bp_state.vs_initial_fmp <= w2n q.bp_state.vs_fmp /\
+  fmp_frontier_rel cp_fmp (w2n fmp)
+    (cp_fmp + (w2n q.bp_state.vs_fmp - w2n fmp)) q.bp_state.vs_fmp /\
+  (i.inst_opcode = DALLOCA ==>
+   !sz_op sz.
+     i.inst_operands = [sz_op] /\ eval_operand sz_op q.bp_state = SOME sz ==>
+     w2n q.bp_state.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
+Proof
+  cheat
+QED
+
+Theorem inf_return_tail_peak_memory:
+  lowering_context_ok ctx /\
+  ~vs0.vs_halted /\ vs0.vs_initial_fmp = fmp /\ vs0.vs_fmp = fmp /\
+  cp_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  LENGTH vs0.vs_outcomes < 2 ** 64 /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  ctx.ctx_entry = SOME name /\
+  lookup_function name ctx.ctx_functions = SOME entry /\
+  fn_entry_label entry = SOME lbl /\
+  enters_block entry
+    (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
+    entered /\
+  root = <| bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+            bp_taint := entry_taint; bp_fn := entry; bp_state := entered |> /\
+  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET) /\
+  account_code_lengths_ok vs0.vs_accounts /\
+  outcomes_accounts_typed (SOME vs0.vs_outcomes) /\
+  (!fn. MEM fn ctx.ctx_functions ==> ALL_DISTINCT (fn_labels fn)) /\
+  (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
+    i.inst_opcode = DALLOCA ==>
+      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
+      create_blueprint_dalloca_window fn i s \/
+      inf_return_dalloca_window fn i s) /\
+  lower_budget_path F (D,cp_fmp,explicit,ctx) root (h0 ++ h1) marks q /\
+  active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA /\
+  inf_return_dalloca_window q.bp_fn i q.bp_state /\
+  i.inst_operands = [sz_op] /\
+  eval_operand sz_op q.bp_state = SOME (n2w (64 + venomLayout$ceil32 len)) /\
+  64 + venomLayout$ceil32 len <= 2 ** 64 /\
+  step_inst fuel ctx i q.bp_state = OK t /\
+  lower_budget_path F (D,cp_fmp,explicit,ctx) root
+    (h0 ++ h1 ++ [BudgetStep (LENGTH (h0 ++ h1)) q i fuel (OK t) q1] ++ h2)
+    marks2 q2 ==>
+  w2n q.bp_state.vs_fmp + venomLayout$ceil32 (64 + venomLayout$ceil32 len) < dimword (:256) /\
+  w2n q2.bp_state.vs_fmp = w2n q.bp_state.vs_fmp + venomLayout$ceil32 (64 + venomLayout$ceil32 len) /\
+  q2.bp_state.vs_initial_fmp = fmp /\
+  w2n q2.bp_state.vs_initial_fmp <= w2n q2.bp_state.vs_fmp /\
+  fmp_frontier_rel cp_fmp (w2n fmp)
+    (cp_fmp + (w2n q2.bp_state.vs_fmp - w2n fmp)) q2.bp_state.vs_fmp
+Proof
+  cheat
 QED

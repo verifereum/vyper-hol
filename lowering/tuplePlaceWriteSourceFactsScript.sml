@@ -52,6 +52,7 @@ QED
 Theorem tuple_place_linked_write_outcome:
   state_well_typed ee /\ runtime_place_typed cx ee p tv /\
   runtime_place_writable cx ee p /\ value_has_type tv v /\ storage_place_region cx p /\
+  (!tr slot ptv. p = StoragePlace tr slot ptv ==> value_no_inf tv v) /\
   ~immutable_root cx bt /\ eval_target_place cx bt es = (INL p,ee) /\
   write_place cx p v ee = (res,ff) ==>
   res = INL () \/

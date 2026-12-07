@@ -30,7 +30,8 @@ Definition raw_shape_free_program_def:
       MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
       vis <> Deploy ==>
       ~supported_stmts_expr_exists expr_raw_shape_root body /\
-      EVERY (\e. ~supported_expr_exists expr_raw_shape_root e) dflts
+      EVERY (\e. ~supported_expr_exists expr_raw_shape_root e) dflts /\
+      ~(vis = External /\ ~rr /\ is_inf_bytestring_type ret)
 End
 
 Definition raw_shape_free_program_mode_def:
@@ -39,7 +40,8 @@ Definition raw_shape_free_program_mode_def:
       MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
       vis <> Deploy ==>
       ~supported_stmts_expr_exists (expr_raw_shape_root_mode static) body /\
-      EVERY (\e. ~supported_expr_exists (expr_raw_shape_root_mode static) e) dflts
+      EVERY (\e. ~supported_expr_exists (expr_raw_shape_root_mode static) e) dflts /\
+      (static ==> ~(vis = External /\ ~rr /\ is_inf_bytestring_type ret))
 End
 
 Theorem raw_shape_free_program_mode_static:

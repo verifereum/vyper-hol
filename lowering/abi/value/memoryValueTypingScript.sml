@@ -19,11 +19,15 @@ Proof
 QED
 
 Theorem typed_values_val_wf:
-  (!tv v. value_has_type tv v ==> val_wf tv v) /\
-  (!tvs vs. values_have_types tvs vs ==> tuple_val_wf vs tvs) /\
-  (!tv bound sparse. sparse_has_type tv bound sparse ==> kvs_val_wf sparse tv bound) /\
-  (!tv vs. all_have_type tv vs ==> elems_val_wf vs tv) /\
-  (!tvs fields. struct_has_type tvs fields ==> fields_val_wf fields tvs)
+  (!tv v. value_has_type tv v /\ value_no_inf tv v ==> val_wf tv v) /\
+  (!tvs vs. values_have_types tvs vs /\ values_inf_leaves_ok (K F) tvs vs ==>
+     tuple_val_wf vs tvs) /\
+  (!tv bound sparse. sparse_has_type tv bound sparse /\
+     sparse_inf_leaves_ok (K F) tv sparse ==> kvs_val_wf sparse tv bound) /\
+  (!tv vs. all_have_type tv vs /\ all_inf_leaves_ok (K F) tv vs ==>
+     elems_val_wf vs tv) /\
+  (!tvs fields. struct_has_type tvs fields /\ fields_inf_leaves_ok (K F) tvs fields ==>
+     fields_val_wf fields tvs)
 Proof
   ho_match_mp_tac value_has_type_ind >>
   simp[value_has_type_def, val_wf_def, type_memory_size_def, memory_length_fits_capacity] >>

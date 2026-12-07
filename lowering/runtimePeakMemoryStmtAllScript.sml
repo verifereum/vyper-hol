@@ -2,6 +2,7 @@
    assignment places and declaration initializers. *)
 Theory runtimePeakMemoryStmtAll
 Ancestors
+  vyperTypeSystem
   runtimePeakMemoryExprAll runtimePeakMemoryStmt runtimePeakMemoryControl
   runtimePeakMemoryStmtOps runtimePeakMemoryExpr runtimePeakMemoryBuiltins
   runtimePeakMemoryCode runtimePeakMemoryAbi
@@ -41,8 +42,10 @@ Theorem dalloca_windows_compile_stmts_all:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-  ((!ce lc ty s. preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
-   (!ce lc ty ss. preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
+  ((!ce lc ty s. ~(~ce.ce_raw_return /\ is_inf_bytestring_type ty) ==>
+      preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
+   (!ce lc ty ss. ~(~ce.ce_raw_return /\ is_inf_bytestring_type ty) ==>
+      preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
 Proof
   strip_tac >>
   `!ce ty e. preserves_dalloca_windows window (compile_expr ce ty e)` by

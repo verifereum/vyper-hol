@@ -15,7 +15,12 @@ Theorem dalloca_windows_packaged_stmts:
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
     ~supported_stmts_expr_exists blueprint_create_root fbody) /\
   ~supported_stmts_expr_exists short_builtin_args fbody /\
-  env.ce_func_defaults = ce.ce_func_defaults ==>
+  (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==> ~(~ce.ce_raw_return /\ is_inf_bytestring_type rt)) /\
+  (~ce.ce_raw_return /\ is_inf_bytestring_type rt ==> inf_returns_bounded ce rt fbody) /\
+  env.ce_func_defaults = ce.ce_func_defaults /\
+  env.ce_raw_return = ce.ce_raw_return /\
+  env.ce_func_return_type = ce.ce_func_return_type /\
+  env.ce_struct_fields = ce.ce_struct_fields ==>
   preserves_dalloca_windows
     window
     (compile_stmts env lc rt fbody)
@@ -251,7 +256,11 @@ Theorem lower_vyper_runtime_unit_dalloca_windows_for:
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   lower_vyper_runtime_unit source_tops policy = SOME unit /\
   source_typing_ok source_tops am tx /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-    runtime_blueprint_free source_tops) ==>
+    runtime_blueprint_free source_tops) /\
+  (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==>
+    (!mut nr name args dflts ret body.
+    MEM (FunctionDecl External mut nr F name args dflts ret body) source_tops ==>
+    ~is_inf_bytestring_type ret)) ==>
   !fn bb. MEM fn unit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
     dalloca_windows window bb.bb_instructions
 Proof
@@ -290,7 +299,10 @@ QED
 
 Theorem lower_vyper_runtime_unit_dalloca_windows:
   lower_vyper_runtime_unit source_tops policy = SOME unit /\
-  source_typing_ok source_tops am tx /\ runtime_blueprint_free source_tops ==>
+  source_typing_ok source_tops am tx /\ runtime_blueprint_free source_tops /\
+  (!mut nr name args dflts ret body.
+    MEM (FunctionDecl External mut nr F name args dflts ret body) source_tops ==>
+    ~is_inf_bytestring_type ret) ==>
   !fn bb. MEM fn unit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
     dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
                                 create_copy_dalloca_chunk chunk k) bb.bb_instructions
