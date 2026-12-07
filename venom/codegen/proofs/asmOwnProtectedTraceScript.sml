@@ -6,18 +6,9 @@ Ancestors
 
 Definition asm_own_protected_exit_def:
   asm_own_protected_exit p env own rq s <=>
-    ((?n out. sym_steps_own p env own n s = SymRevert out /\
-               out.sym_base.as_requests = rq /\
-               out.sym_base.as_returndata = []) \/
-     (?n a. sym_steps_own p env own n s = SymOK a /\
-      a.sym_base.as_pc < LENGTH p /\
-      a.sym_base.as_requests = rq /\
-      ((EL a.sym_base.as_pc p = AsmOp "MLOAD" /\
-        ?off stk. a.sym_stack = Val off :: stk /\
-                    2 ** 254 <= w2n off) \/
-       (EL a.sym_base.as_pc p = AsmOp "MCOPY" /\
-        ?dst src sz stk. a.sym_stack = dst :: Val src :: Val sz :: stk /\
-                    sz <> 0w /\ 2 ** 254 <= w2n src))))
+    ?n out. sym_steps_own p env own n s = SymRevert out /\
+            out.sym_base.as_requests = rq /\
+            out.sym_base.as_returndata = []
 End
 
 Definition asm_own_protected_trace_def:

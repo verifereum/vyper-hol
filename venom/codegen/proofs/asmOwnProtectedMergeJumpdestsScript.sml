@@ -21,11 +21,8 @@ Proof
         [`Mark` |-> `\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3"`]
         (SPEC_ALL asm_own_marked_prefix_if_chunks))) >>
       match_mp_tac asm_own_protected_rename_chunks >> simp[]) >>
-  conj_tac >- metis_tac[own_decode_read_value_rename] >>
   conj_tac >- (rpt strip_tac >> irule own_decode_read_result_rename >> simp[] >>
                goal_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >> fs[rn_rel_def, LIST_REL_CONS1, sv_rel_val]) >>
   conj_tac >- simp[rn_rel_def] >>
   simp[rn_rel_def, sym_init_def, ml_rel_def, mem_blocks_ok_def]
 QED

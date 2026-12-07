@@ -50,7 +50,6 @@ Proof
         [`Mark` |-> `\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3"`]
         (SPEC_ALL asm_own_marked_prefix_if_chunks))) >>
       rpt strip_tac >> irule asm_own_protected_splice_chunks >> simp[]) >>
-  conj_tac >- (rpt strip_tac >> gvs[asm_own_protected_splice_rel_def, sym_with_pc_def]) >>
   conj_tac >- (rpt strip_tac >>
       `!w. asm_own_protected_splice_rel pre pat repl post
          (own_decode_read_result off read_size w a) (own_decode_read_result off read_size w b)` by

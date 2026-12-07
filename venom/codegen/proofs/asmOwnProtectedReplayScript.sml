@@ -8,16 +8,9 @@ Ancestors
 
 Definition asm_protected_replay_at_def:
   asm_protected_replay_at q b req n out <=>
-    out.as_requests = req /\
-    ((asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b = AsmRevert out /\
-      out.as_returndata = []) \/
-     (asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b = AsmOK out /\
-      out.as_pc < LENGTH q /\
-      ((EL out.as_pc q = AsmOp "MLOAD" /\
-        ?w stk. out.as_stack = w :: stk /\ 2 ** 254 <= w2n w) \/
-       (EL out.as_pc q = AsmOp "MCOPY" /\
-        ?d w z stk. out.as_stack = d :: w :: z :: stk /\
-                    z <> 0w /\ 2 ** 254 <= w2n w))))
+    asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b =
+      AsmRevert out /\
+    out.as_requests = req /\ out.as_returndata = []
 End
 
 Triviality asm_protected_replay_prepend:
@@ -34,23 +27,13 @@ Triviality asm_own_protected_exit_replay:
     asm_sym_rel_own (SND (compute_label_offsets q)) q env own b ss ==>
     ?out. asm_protected_replay_at q b rq n out
 Proof
-  simp[asm_own_protected_exit_def] >> strip_tac
-  >- (rename1 `sym_steps_own q env own n ss = SymRevert _` >>
-      qexists_tac `n` >> rpt strip_tac >>
-      drule_all asm_own_installed_chunk_reify >>
-      disch_then (qspec_then `n` mp_tac) >>
-      simp[] >> disch_then (qx_choose_then `concrete_exit` strip_assume_tac) >>
-      qexists_tac `concrete_exit` >> simp[asm_protected_replay_at_def]) >>
-  rename1 `sym_steps_own q env own n ss = SymOK a` >>
+  simp[asm_own_protected_exit_def] >> strip_tac >>
+  rename1 `sym_steps_own q env own n ss = SymRevert _` >>
   qexists_tac `n` >> rpt strip_tac >>
   drule_all asm_own_installed_chunk_reify >>
   disch_then (qspec_then `n` mp_tac) >>
-  simp[] >> disch_then (qx_choose_then `out` strip_assume_tac) >>
-  drule asm_sym_rel_own_pc >> strip_tac >>
-  `LIST_REL (\sv w. sval_conc (SND (compute_label_offsets q)) sv = SOME w)
-     a.sym_stack out.as_stack` by fs[asm_sym_rel_own_def] >>
-  qexists_tac `out` >>
-  gvs[asm_protected_replay_at_def, LIST_REL_CONS1, sval_conc_def]
+  simp[] >> disch_then (qx_choose_then `concrete_exit` strip_assume_tac) >>
+  qexists_tac `concrete_exit` >> simp[asm_protected_replay_at_def]
 QED
 
 Triviality word_branches_have_uniform_bound:
