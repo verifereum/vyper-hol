@@ -1,9 +1,32 @@
 Theory jsonToVyper
 Ancestors
   integer alist rich_list jsonAST vyperAST jsonToVyperType jsonToVyperTopLevel
-  jsonNominalSources
+  jsonNominalSources jsonToVyperExpr
 Libs
   intLib
+
+(* Extract import infos from a toplevel (returns list since JTL_Import has list) *)
+Definition get_import_infos_def:
+  get_import_infos (JTL_Import infos) = infos ∧
+  get_import_infos _ = []
+End
+
+(* Collect all import infos from toplevels *)
+Definition collect_imports_def:
+  collect_imports [] = [] ∧
+  collect_imports (t::ts) = get_import_infos t ++ collect_imports ts
+End
+
+(* Extract source_ids that a module depends on from its body *)
+Definition get_module_deps_def:
+  get_module_deps body =
+    MAP (λinfo. case info of JImportInfo _ src_id _ _ => src_id) (collect_imports body)
+End
+
+(* JSON ABI imports have a source ID in import metadata but no module AST. *)
+Definition max_import_source_id_def:
+  max_import_source_id body = FOLDL MAX 0 (MAP Num (get_module_deps body))
+End
 
 (* Vyper assigns the shared source ID -2 to builtin modules.  Canonicalize
    colliding source IDs by matching the exact resolved paths emitted on import
@@ -13,8 +36,9 @@ Libs
 Definition max_nonnegative_source_id_def:
   max_nonnegative_source_id [] = 0 ∧
   max_nonnegative_source_id
-      (JImportedModule (src_id : int) _ _ _ _ :: rest) =
-    MAX (Num src_id) (max_nonnegative_source_id rest)
+      (JImportedModule (src_id : int) _ _ _ body :: rest) =
+    MAX (MAX (Num src_id) (max_import_source_id body))
+      (max_nonnegative_source_id rest)
 End
 
 Definition source_id_shared_def:
@@ -37,9 +61,10 @@ Definition build_module_identity_map_aux_def:
 End
 
 Definition build_module_identity_map_def:
-  build_module_identity_map (main_src_id : int) imports =
+  build_module_identity_map (main_src_id : int) body imports =
+    let max_src_id = MAX (Num main_src_id) (max_import_source_id body) in
     build_module_identity_map_aux imports
-      (MAX (Num main_src_id) (max_nonnegative_source_id imports) + 1) imports
+      (MAX max_src_id (max_nonnegative_source_id imports) + 1) imports
 End
 
 Definition lookup_module_identity_def:
@@ -107,7 +132,7 @@ Definition canonicalize_annotated_ast_imports_def:
   canonicalize_annotated_ast_imports
       (JAnnotatedAST (JModule main_src_id nr_default body) raw_imports) =
     let imports = remove_repeated_imports [] raw_imports in
-    let identities = build_module_identity_map main_src_id imports in
+    let identities = build_module_identity_map main_src_id body imports in
     JAnnotatedAST
       (JModule main_src_id nr_default
         (canonicalize_import_toplevels identities body))
@@ -129,27 +154,6 @@ Definition build_import_map_def:
   build_import_map [] = [] ∧
   build_import_map (JImportInfo alias src_id _ _ :: rest) =
     (alias, source_id_to_module_id src_id) :: build_import_map rest
-End
-
-
-(* Extract import infos from a toplevel (returns list since JTL_Import has list) *)
-Definition get_import_infos_def:
-  get_import_infos (JTL_Import infos) = infos ∧
-  get_import_infos _ = []
-End
-
-
-(* Collect all import infos from toplevels *)
-Definition collect_imports_def:
-  collect_imports [] = [] ∧
-  collect_imports (t::ts) = get_import_infos t ++ collect_imports ts
-End
-
-
-(* Extract source_ids that a module depends on from its body *)
-Definition get_module_deps_def:
-  get_module_deps body =
-    MAP (λinfo. case info of JImportInfo _ src_id _ _ => src_id) (collect_imports body)
 End
 
 
@@ -229,16 +233,15 @@ Definition get_public_var_name_def:
   get_public_var_name _ = NONE
 End
 
-(* Get all externally-callable names from a module's toplevels:
-   external functions + public variable/hashmap getters *)
+(* A .vyi function may omit the external decorator. *)
 Definition get_external_fn_names_def:
-  get_external_fn_names [] = [] ∧
-  get_external_fn_names (t::ts) =
-    if is_external_function t then
+  get_external_fn_names is_interface [] = [] ∧
+  get_external_fn_names is_interface (t::ts) =
+    if is_interface ∨ is_external_function t then
       case get_function_name t of
-        SOME name => name :: get_external_fn_names ts
-      | NONE => get_external_fn_names ts
-    else get_external_fn_names ts
+        SOME name => name :: get_external_fn_names is_interface ts
+      | NONE => get_external_fn_names is_interface ts
+    else get_external_fn_names is_interface ts
 End
 
 Definition get_public_getter_names_def:
@@ -254,8 +257,8 @@ End
 (* A module's own exposed functions in the compiler's order: its external
    functions, then its public getters, each in declaration order. *)
 Definition get_external_func_names_def:
-  get_external_func_names ts =
-    get_external_fn_names ts ++ get_public_getter_names ts
+  get_external_func_names is_interface ts =
+    get_external_fn_names is_interface ts ++ get_public_getter_names ts
 End
 
 (* Find module body by raw source_id in imports list *)
@@ -351,12 +354,14 @@ Definition find_interface_functions_def:
         | NONE => NONE
 End
 
-(* An interface member exported through module src_id, paired with the module
-   that defines it: src_id may provide it by re-exporting another module's
-   function (exps is src_id's exports). *)
-Definition export_source_def:
-  export_source src_id exps n =
-    (n, case ALOOKUP exps n of SOME final_src_id => final_src_id | NONE => src_id)
+(* Resolve interface members through the exporting module's re-exports too. *)
+Definition expand_interface_members_def:
+  expand_interface_members exps [] = SOME [] ∧
+  expand_interface_members exps (name::names) =
+    let rest = expand_interface_members exps names in
+    case (ALOOKUP exps name, rest) of
+    | (SOME src_id, SOME more) => SOME ((name, src_id)::more)
+    | _ => NONE
 End
 
 (* Expand a single export expression using only compact indexes.
@@ -368,41 +373,43 @@ Definition expand_single_export_def:
   expand_single_export exports_map all_import_maps all_inline_maps import_map
     (JE_Attribute obj func_name _ _ _ _ _) =
     (case resolve_module_expr all_import_maps import_map obj of
-     | NONE => []
+     | NONE => NONE
      | SOME src_id =>
-         if func_name = "__interface__" then
-           case ALOOKUP exports_map src_id of
-           | SOME exps => exps
-           | NONE => []
-         else
-           case ALOOKUP exports_map src_id of
-           | SOME exps =>
-               (case ALOOKUP exps func_name of
-                | SOME final_src_id => [(func_name, final_src_id)]
-                | NONE =>
-                    case find_interface_functions exports_map all_import_maps src_id func_name of
-                    | SOME iface_fns => MAP (export_source src_id exps) iface_fns
-                    | NONE =>
-                        case lookup_inline_interface all_inline_maps src_id func_name of
-                        | SOME iface_fns => MAP (export_source src_id exps) iface_fns
-                        | NONE => [(func_name, src_id)])
-           | NONE => [(func_name, src_id)]) ∧
-  expand_single_export _ _ _ _ _ = []
+         case ALOOKUP exports_map src_id of
+         | NONE => NONE
+         | SOME exps =>
+             if func_name = "__interface__" then
+               (if NULL exps then NONE else SOME exps)
+             else
+               case ALOOKUP exps func_name of
+               | SOME final_src_id => SOME [(func_name, final_src_id)]
+               | NONE =>
+                   let iface =
+                     case find_interface_functions exports_map all_import_maps src_id func_name of
+                     | NONE => lookup_inline_interface all_inline_maps src_id func_name
+                     | SOME names => SOME names in
+                   case iface of
+                   | SOME (name::names) =>
+                       expand_interface_members exps (name::names)
+                   | _ => NONE) ∧
+  expand_single_export _ _ _ _ _ = NONE
 End
 
 Definition expand_tuple_exports_def:
-  expand_tuple_exports exports_map all_import_maps all_inline_maps import_map [] = [] ∧
+  expand_tuple_exports exports_map all_import_maps all_inline_maps import_map [] = SOME [] ∧
   expand_tuple_exports exports_map all_import_maps all_inline_maps import_map (e::es) =
-    expand_single_export exports_map all_import_maps all_inline_maps import_map e ++
-    expand_tuple_exports exports_map all_import_maps all_inline_maps import_map es
+    let rest = expand_tuple_exports exports_map all_import_maps all_inline_maps import_map es in
+    case (expand_single_export exports_map all_import_maps all_inline_maps import_map e, rest) of
+    | (SOME exps, SOME more) => SOME (exps ++ more)
+    | _ => NONE
 End
 
 Definition expand_export_annotation_def:
-  expand_export_annotation exports_map all_import_maps all_inline_maps import_map (JE_Tuple exprs _) =
-    expand_tuple_exports exports_map all_import_maps all_inline_maps import_map exprs ∧
+  expand_export_annotation exports_map all_import_maps all_inline_maps import_map (JE_Tuple (e::es) _) =
+    expand_tuple_exports exports_map all_import_maps all_inline_maps import_map (e::es) ∧
   expand_export_annotation exports_map all_import_maps all_inline_maps import_map (JE_Attribute obj attr tc btn btc sid ty) =
     expand_single_export exports_map all_import_maps all_inline_maps import_map (JE_Attribute obj attr tc btn btc sid ty) ∧
-  expand_export_annotation _ _ _ _ _ = []
+  expand_export_annotation _ _ _ _ _ = NONE
 End
 
 Definition collect_export_annotations_def:
@@ -412,25 +419,33 @@ Definition collect_export_annotations_def:
 End
 
 Definition expand_export_annotations_def:
-  expand_export_annotations exports_map all_import_maps all_inline_maps import_map [] = [] ∧
+  expand_export_annotations exports_map all_import_maps all_inline_maps import_map [] = SOME [] ∧
   expand_export_annotations exports_map all_import_maps all_inline_maps import_map (ann::anns) =
-    expand_export_annotation exports_map all_import_maps all_inline_maps import_map ann ++
-    expand_export_annotations exports_map all_import_maps all_inline_maps import_map anns
+    let rest = expand_export_annotations exports_map all_import_maps all_inline_maps import_map anns in
+    case (expand_export_annotation exports_map all_import_maps all_inline_maps import_map ann, rest) of
+    | (SOME exps, SOME more) => SOME (exps ++ more)
+    | _ => NONE
 End
 
 Definition module_compact_index_def:
-  module_compact_index nsid body =
+  module_compact_index nsid is_interface body =
     (nsid,
      build_import_map (collect_imports body),
-     get_external_func_names body,
+     get_external_func_names is_interface body,
      collect_inline_interfaces body,
      collect_export_annotations body)
 End
 
+Definition is_interface_path_def:
+  is_interface_path path =
+    (is_prefix (REVERSE ".vyi") (REVERSE path) ∨
+     is_prefix (REVERSE ".json") (REVERSE path))
+End
+
 Definition build_import_compact_indexes_def:
   build_import_compact_indexes [] = [] ∧
-  build_import_compact_indexes (JImportedModule src_id _ _ _ body :: rest) =
-    module_compact_index (source_id_to_module_id src_id) body ::
+  build_import_compact_indexes (JImportedModule src_id path _ _ body :: rest) =
+    module_compact_index (source_id_to_module_id src_id) (is_interface_path path) body ::
     build_import_compact_indexes rest
 End
 
@@ -457,17 +472,19 @@ End
 Definition compute_index_exports_def:
   compute_index_exports exports_map all_import_maps all_inline_maps
     (src_id, import_map, ext_names, inline_map, export_anns) =
-    let ext_funcs = MAP (λn. (n, src_id)) ext_names in
-    let reexports = expand_export_annotations exports_map all_import_maps all_inline_maps import_map export_anns in
-    reexports ++ ext_funcs
+    case expand_export_annotations exports_map all_import_maps all_inline_maps import_map export_anns of
+    | NONE => NONE
+    | SOME reexports => SOME (reexports ++ MAP (λn. (n, src_id)) ext_names)
 End
 
 Definition build_exports_map_from_indexes_def:
-  build_exports_map_from_indexes all_import_maps all_inline_maps acc [] = acc ∧
+  build_exports_map_from_indexes all_import_maps all_inline_maps acc [] = SOME acc ∧
   build_exports_map_from_indexes all_import_maps all_inline_maps acc (idx::rest) =
     let src_id = FST idx in
-    let exps = compute_index_exports acc all_import_maps all_inline_maps idx in
-    build_exports_map_from_indexes all_import_maps all_inline_maps ((src_id, exps) :: acc) rest
+    case compute_index_exports acc all_import_maps all_inline_maps idx of
+    | NONE => NONE
+    | SOME exps =>
+        build_exports_map_from_indexes all_import_maps all_inline_maps ((src_id, exps) :: acc) rest
 End
 
 Definition extract_exports_with_indexes_def:
@@ -497,12 +514,6 @@ Definition collect_imported_nominal_decls_def:
       (JImportedModule src_id _ _ _ body :: rest) =
     collect_nominal_decls (SOME (source_id_to_module_id src_id)) body ++
     collect_imported_nominal_decls rest
-End
-
-Definition is_interface_path_def:
-  is_interface_path path =
-    (is_prefix (REVERSE ".vyi") (REVERSE path) ∨
-     is_prefix (REVERSE ".json") (REVERSE path))
 End
 
 Definition interface_path_name_def:
@@ -994,21 +1005,21 @@ Definition override_function_compatible_def:
   override_function_compatible _ _ = F
 End
 
-(* Defaults are compared as source syntax. Resolve aliases
-   and local constants by module identity; inferred expression metadata is
-   irrelevant to structural equivalence. *)
+(* Defaults are compared as source syntax, with names resolved by declaration. *)
 Definition canonical_default_aux_def:
-  canonical_default_aux 0 imports nsid consts e = e ∧
-  canonical_default_aux (SUC fuel) imports nsid consts e =
-    let recur = canonical_default_aux fuel imports nsid consts in
+  canonical_default_aux 0 imports nsid local_names e = e ∧
+  canonical_default_aux (SUC fuel) imports nsid local_names e =
+    let recur = canonical_default_aux fuel imports nsid local_names in
     case e of
     | JE_Name name tc src ty =>
-        (case ALOOKUP imports name of
+        (if name = "self" then
+           JE_Name "" (SOME "module") (JExplicitSource nsid) JT_None
+         else case ALOOKUP imports name of
          | SOME sid =>
              JE_Name "" (SOME "module") (JExplicitSource (&sid)) JT_None
          | NONE =>
              JE_Name name NONE
-               (if MEM name consts then JExplicitSource nsid
+               (if MEM name local_names then JExplicitSource nsid
                 else JMissingSource) JT_None)
     | JE_Attribute obj name tc btn btc src ty =>
         JE_Attribute (recur obj) name NONE NONE NONE JMissingSource JT_None
@@ -1033,22 +1044,27 @@ Definition canonical_default_aux_def:
         JE_StaticCall name src tys ret (recur target) (MAP recur args)
           (MAP (λkw. case kw of JKeyword k v => JKeyword k (recur v)) kws)
     | JE_Int n _ => JE_Int n JT_None
+    | JE_Decimal s => JE_Decimal (origin_int_string (decimal_string_to_int s) ++ "e-10")
+    | JE_Str _ s => JE_Str 0 s
+    | JE_Bytes _ s => JE_Bytes 0 s
+    | JE_HexBytes _ s => JE_HexBytes 0 s
     | JE_Hex n _ => JE_Hex n JT_None
     | _ => e
 End
 
 Definition canonical_default_def:
-  canonical_default imports nsid consts e =
-    canonical_default_aux (json_expr_size e + 1) imports nsid consts e
+  canonical_default imports nsid local_names e =
+    canonical_default_aux (json_expr_size e + 1) imports nsid local_names e
 End
 
 Definition canonical_override_function_def:
   canonical_override_function nsid body
       (JTL_FunctionDef name decs aliases args defaults ty ann stmts) =
+    (let local_names = collect_consts_and_immutables body ++
+      MAP (λ((_, name), _). name) (collect_nominal_decls (NONE : num option) body) in
     JTL_FunctionDef name decs aliases args
       (MAP (canonical_default
-        (build_import_map (collect_imports body)) nsid
-        (collect_consts_and_immutables body)) defaults) ty ann stmts ∧
+        (build_import_map (collect_imports body)) nsid local_names) defaults) ty ann stmts) ∧
   canonical_override_function _ _ top = top
 End
 
@@ -1467,7 +1483,7 @@ End
    - exports: func_name -> source_id
    - import_map: alias or layout module path -> source_id (for storage layout
      key transformation)
-   Returns NONE if imports are not topologically sorted. *)
+   Returns NONE on invalid imports, exports, declarations, or overrides. *)
 Definition translate_annotated_ast_canonical_def:
   translate_annotated_ast_canonical
       (JAnnotatedAST (JModule main_src_id nr_default toplevels) imports) =
@@ -1476,9 +1492,14 @@ Definition translate_annotated_ast_canonical_def:
     let import_indexes = build_import_compact_indexes imports in
     let all_import_maps = build_import_maps_from_indexes import_indexes in
     let all_inline_maps = build_inline_maps_from_indexes import_indexes in
-    let exports_map = build_exports_map_from_indexes all_import_maps all_inline_maps [] import_indexes in
-    let main_index = module_compact_index 0 toplevels in
+    let main_index = module_compact_index 0 F toplevels in
     let import_map = compact_index_import_map main_index in
+    case build_exports_map_from_indexes all_import_maps all_inline_maps [] import_indexes of
+    | NONE => NONE
+    | SOME exports_map =>
+    case extract_exports_with_indexes all_import_maps all_inline_maps exports_map main_index of
+    | NONE => NONE
+    | SOME exports =>
     let nominal_index = build_nominal_index toplevels imports in
     let override_map = build_override_map toplevels imports in
     let origins = evaluated_origin_constants
@@ -1499,7 +1520,6 @@ Definition translate_annotated_ast_canonical_def:
         override_map constants origins main) ::
       translate_imported_modules nominal_index all_import_maps
         all_toplevel_types override_map constants origins main_src_id imports in
-    let exports = extract_exports_with_indexes all_import_maps all_inline_maps exports_map main_index in
     SOME (sources, exports,
           layout_import_map all_import_maps imports import_map toplevels)
 End
