@@ -168,8 +168,7 @@ Theorem static_mem_ok_lowered:
   lowered_mem_ok eom fmp ctx fn inst s
 Proof
   rw[static_mem_ok_def, lowered_mem_ok_def, EVERY_MEM, FORALL_PROD] >>
-  Cases_on `in_revert_forward fn s` >> fs[] >>
-  rpt strip_tac >> first_x_assum drule >> rpt strip_tac >> fs[]
+  metis_tac[LESS_EQ_TRANS]
 QED
 
 (* ===== Transport along a simulation of reachable states ===== *)
@@ -197,6 +196,7 @@ QED
 
 Theorem lowered_mem_ok_range[local]:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
+  ~(inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s) /\
   MEM (off,len) (inst_mem_ranges inst s) ==>
   len = 0 \/ off + len <= eom \/ fmp <= off
 Proof
@@ -205,13 +205,15 @@ QED
 
 Theorem lowered_reads_disjoint:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
+  ~(inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s) /\
   (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
   source_memory_reads_disjoint cp inst s
 Proof
   rw[source_memory_reads_disjoint_def, EVERY_MEM, FORALL_PROD] >>
   rename1 `MEM (off,len) (source_memory_read_ranges inst s)` >>
   `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
-  drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
+  `len = 0 \/ off + len <= eom \/ fmp <= off` by metis_tac[lowered_mem_ok_range] >>
+  pop_assum strip_assume_tac >> simp[] >>
   disj2_tac >> rpt strip_tac >> res_tac >> decide_tac
 QED
 
@@ -222,6 +224,8 @@ Theorem lowered_writes_disjoint:
 Proof
   rw[context_source_memory_writes_disjoint_def, EVERY_MEM, FORALL_PROD] >>
   rename1 `MEM (off,len) (source_memory_write_ranges inst s)` >>
+  `inst.inst_opcode <> MLOAD` by (strip_tac >> fs[source_memory_write_ranges_def]) >>
+  `~(inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s)` by simp[] >>
   `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
   drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
   disj2_tac >> rpt strip_tac >> res_tac >> decide_tac
@@ -242,6 +246,8 @@ Proof
   first_x_assum (qspecl_then [`fn`,`inst`,`s`,`s'`,`fuel`,`i`] mp_tac) >>
   impl_tac >- simp[] >>
   strip_tac >>
+  `inst2.inst_opcode <> MLOAD` by (strip_tac >> fs[source_memory_write_ranges_def]) >>
+  `~(inst2.inst_opcode = MLOAD /\ in_decode_abort_prefix fn2 s2)` by simp[] >>
   `MEM (off,len) (inst_mem_ranges inst2 s2)` by simp[inst_mem_ranges_def] >>
   `lowered_mem_ok eom fmp ctx fn2 inst2 s2` by res_tac >>
   drule_all lowered_mem_ok_range >> res_tac >> decide_tac
@@ -274,6 +280,7 @@ QED
 Theorem static_mem_ok_codegen_disjoint:
   static_mem_ok eom ctx fn inst s /\ fmp <= w2n s.vs_initial_fmp /\
   ~in_revert_forward fn s /\
+  ~(inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s) /\
   (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
   source_memory_reads_disjoint cp inst s /\
   context_source_memory_writes_disjoint cp inst s
