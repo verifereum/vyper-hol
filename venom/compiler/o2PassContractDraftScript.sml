@@ -13,7 +13,7 @@
  *   o2_call_handoff       — a callee pair's relation gives the INVOKE step
  *   o2_walk_step          — the induction step over callee_first
  *   rma_root_complete     — the analysis marks every true-root write site
- *   pullback_45_60, pullback_37_43, load_elim_nop_keeps, pullback_36_44
+ *   pullback_45_60, prov_step, pullback_36_44, load_elim_nop_keeps
  *                         — the readonly fact pulled back to form 36
  *   form36_rooted_writes  — at form 36 only rooted sites change a buffer
  *   ricf_callee_ok, ricf_need_composes — RICF's premise and its proof
@@ -426,30 +426,24 @@ Definition pullback_45_60_def:
          (form p g) (form (p + 1) g))
 End
 
-(* A site reached in some run from an Inv entry. *)
-Definition reached_site_def:
-  reached_site M R Inv X fn i inst <=>
-    rooted_site M R X fn i inst /\
-    ?s0 s. fn_entry_state fn s0 /\ fn_entry_inv Inv X fn s0 /\
-           frame_reach X fn s0 inst s
-End
 
-(* 37-43: a rooted site reached at form p has a rooted site at p+1.  37
-   rewrites only ALLOCA to a literal ASSIGN; 38 appends the hidden FMP
-   operand behind the user ones; SCCP folds only constant JNZ and ASSERT;
-   SimplifyCFG drops only unreachable blocks; MemMerge never merges across
-   a variable offset.  Taint: O1's pointer discipline at form 36 (taint_ok
-   forbids tainted offsets, INVOKE arguments and branch conditions). *)
-Definition pullback_37_43_def:
-  pullback_37_43 lo vs Inv (C : venom_context) form <=>
-    ptr_discipline lo (all_at C form 36) vs ==>
-    !g p i inst. MEM g (ctx_fn_names C) /\ 36 <= p /\ p < 43 /\
-      reached_site (icf_fn_meta_of (all_at C form 60))
-        (readonly_mem_analyze (all_at C form 60)) Inv
-        (cut_ctx C form g p p) (form p g) i inst ==>
-      ?inst'. rooted_site (icf_fn_meta_of (all_at C form 60))
-                (readonly_mem_analyze (all_at C form 60))
-                (all_at C form 60) (form (p + 1) g) i inst'
+(* A provenance site at form p: from an Inv entry s0 of form p g in its cut
+   context, a reached step at inst changes a byte j that Prov p s0 i j puts
+   in parameter i's buffer, and inst is a site rooted at that same i.  The
+   byte change is run-level, so a PHI arm on a dead edge (rooted at another
+   parameter whose buffer the write cannot reach) gives no site. *)
+Definition prov_site_def:
+  prov_site Prov Inv (C : venom_context) form (p : num) g i inst <=>
+    rooted_site (icf_fn_meta_of (all_at C form 60))
+      (readonly_mem_analyze (all_at C form 60)) (all_at C form 60)
+      (form p g) i inst /\
+    ?s0 s fuel s1 j.
+      fn_entry_state (form p g) s0 /\
+      fn_entry_inv Inv (cut_ctx C form g p p) (form p g) s0 /\
+      Prov p s0 i j /\
+      frame_reach (cut_ctx C form g p p) (form p g) s0 inst s /\
+      step_inst fuel (cut_ctx C form g p p) inst s = OK s1 /\
+      mem_byte s1.vs_memory j <> mem_byte s.vs_memory j
 End
 
 (* 44 is the tag's LoadElim; HOL main's store-NOP branch is the same
@@ -474,38 +468,39 @@ Definition load_elim_nop_keeps_def:
       !j. mem_byte s1.vs_memory j = mem_byte s.vs_memory j
 End
 
-(* 36 to 44 combined: a rooted step at form 36 that changes a byte has a
-   rooted site at form 44.  From pullback_37_43, load_elim_nop_keeps at 43
-   and the back-transport of 44a's redundancy to form 36 (the record source
-   and the window without an aliasing write correspond through 37-43;
-   believed, not checked). *)
+(* 37-44, one step per position, chaining: a provenance site at form p has
+   one at form p+1 (the same parameter i; the entry, Prov p+1 and the byte
+   are chosen again, since 37 and 38 relocate).  37 rewrites only ALLOCA to
+   a literal ASSIGN; 38 appends the hidden FMP operand behind the user
+   ones; SCCP folds only constant JNZ and ASSERT; SimplifyCFG drops only
+   unreachable blocks and their PHI arms; MemMerge never merges across a
+   variable offset; LoadElim NOPs only stores that change no byte
+   (load_elim_nop_keeps).  PDisc p is the pointer discipline at form p
+   (at 36: taint_ok forbids tainted offsets, INVOKE arguments and branch
+   conditions), a property of the context over every run entry it
+   admits. *)
+Definition prov_step_def:
+  prov_step PDisc Prov Inv (C : venom_context) form (p : num) <=>
+    PDisc p (all_at C form p) ==>
+    !g i inst. MEM g (ctx_fn_names C) /\ prov_site Prov Inv C form p g i inst ==>
+               ?inst'. prov_site Prov Inv C form (p + 1) g i inst'
+End
+
 Definition pullback_36_44_def:
-  pullback_36_44 Inv (C : venom_context) form <=>
-    !g s0 inst s fuel s1 i j.
-      MEM g (ctx_fn_names C) /\
-      fn_entry_state (form 36 g) s0 /\
-      fn_entry_inv Inv (cut_ctx C form g 36 36) (form 36 g) s0 /\
-      frame_reach (cut_ctx C form g 36 36) (form 36 g) s0 inst s /\
-      rooted_site (icf_fn_meta_of (all_at C form 60))
-        (readonly_mem_analyze (all_at C form 60)) (all_at C form 60)
-        (form 36 g) i inst /\
-      step_inst fuel (cut_ctx C form g 36 36) inst s = OK s1 /\
-      mem_byte s1.vs_memory j <> mem_byte s.vs_memory j ==>
-      ?inst'. rooted_site (icf_fn_meta_of (all_at C form 60))
-                (readonly_mem_analyze (all_at C form 60))
-                (all_at C form 60) (form 44 g) i inst'
+  pullback_36_44 PDisc Prov Inv (C : venom_context) form <=>
+    !p. 36 <= p /\ p < 44 ==> prov_step PDisc Prov Inv C form p
 End
 
 (* At form 36, on O1's pointer invariant: a step that changes a byte of
-   the buffer parameter i points to (Prov s0 i j: in that buffer, outside
-   the frame's own memory, reachable through no other parameter) is a site
-   rooted at i.  For INVOKE steps the callee's own instance of
+   the buffer parameter i points to (Prov 36 s0 i j: in that buffer,
+   outside the frame's own memory, reachable through no other parameter)
+   is a site rooted at i.  For INVOKE steps the callee's own instance of
    ricf_callee_ok is the induction hypothesis. *)
 Definition form36_rooted_writes_def:
   form36_rooted_writes PDisc Prov (C : venom_context) form g <=>
-    PDisc (all_at C form 36) ==>
+    PDisc 36 (all_at C form 36) ==>
     !s0 inst s fuel s1 i j.
-      fn_entry_state (form 36 g) s0 /\ Prov s0 i j /\
+      fn_entry_state (form 36 g) s0 /\ Prov 36 s0 i j /\
       frame_reach (cut_ctx C form g 36 36) (form 36 g) s0 inst s /\
       step_inst fuel (cut_ctx C form g 36 36) inst s = OK s1 /\
       mem_byte s1.vs_memory j <> mem_byte s.vs_memory j ==>
@@ -523,46 +518,67 @@ Definition frame_changes_def:
       mem_byte s1.vs_memory i <> mem_byte s.vs_memory i
 End
 
+(* The caller-side hypotheses of an INVOKE at a readonly position i into
+   the caller allocation (base, sz), with no mutable sibling carrying that
+   allocation's provenance (Pv s op (base, sz): op's value at s carries it,
+   one-past-the-end and other out-of-range offsets included; instance:
+   op_prov of frame_reachable's ghost map).  The counterexamples: "invoke
+   @g(%a, %a)" with parameter 0 readonly and 1 mutable, and a mutable
+   "%q = add %p, sz" whose callee writes at q - 32. *)
+Definition ricf_call_site_def:
+  ricf_call_site Obs Pv X (fn : ir_function) s0 inst s nm ops i base sz g sg <=>
+    fn_entry_state fn s0 /\ frame_reach X fn s0 inst s /\
+    decode_invoke inst = SOME (nm, ops) /\ i < LENGTH ops /\
+    rma_is_readonly (readonly_mem_analyze Obs) nm i /\
+    (?p id. eval_operand (EL i ops) s = SOME p /\
+            FLOOKUP s.vs_allocas id = SOME (base, sz) /\ base = w2n p) /\
+    (!m. m < LENGTH ops /\ m <> i /\
+         ~rma_is_readonly (readonly_mem_analyze Obs) nm m ==>
+         ~Pv s (EL m ops) (base, sz)) /\
+    lookup_function nm X.ctx_functions = SOME g /\
+    (?args. eval_operands ops s = SOME args /\ setup_callee g args s = SOME sg)
+End
+
 (* RICF's premise, stepwise (the forwarded callee reads the caller's bytes
-   while it runs): no step of the callee frame an INVOKE enters, from an
-   Inv state, changes a byte of the caller allocation passed at a readonly
-   position, provided no mutable sibling argument points into it (the
-   counterexample "invoke @g(%a, %a)", parameter 0 readonly, 1 mutable). *)
+   while it runs): no step of the callee frame changes a byte of the
+   allocation passed at a readonly position, from an Inv caller entry. *)
 Definition ricf_callee_ok_def:
-  ricf_callee_ok Obs Inv X (fn : ir_function) <=>
-    !s0 inst s nm ops i p id base sz g args sg j.
-      fn_entry_state fn s0 /\ fn_entry_inv Inv X fn s0 /\
-      frame_reach X fn s0 inst s /\
-      decode_invoke inst = SOME (nm, ops) /\ i < LENGTH ops /\
-      rma_is_readonly (readonly_mem_analyze Obs) nm i /\
-      eval_operand (EL i ops) s = SOME p /\
-      FLOOKUP s.vs_allocas id = SOME (base, sz) /\ base = w2n p /\
-      (!m q. m < LENGTH ops /\ m <> i /\
-             ~rma_is_readonly (readonly_mem_analyze Obs) nm m /\
-             eval_operand (EL m ops) s = SOME q ==>
-             ~(base <= w2n q /\ w2n q < base + sz)) /\
-      lookup_function nm X.ctx_functions = SOME g /\
-      eval_operands ops s = SOME args /\ setup_callee g args s = SOME sg /\
+  ricf_callee_ok Obs Pv Inv X (fn : ir_function) <=>
+    !s0 inst s nm ops i base sz g sg j.
+      fn_entry_inv Inv X fn s0 /\
+      ricf_call_site Obs Pv X fn s0 inst s nm ops i base sz g sg /\
       base <= j /\ j < base + sz ==>
       ~frame_changes X g sg j
 End
 
 (* R1's composition, by statement: the caller at 24 against callees at 36.
-   callee_first orders the induction; per callee, the form-36 lemma, the
-   two pullbacks and the analysis's completeness at form 60 give that a
-   readonly position's buffer is never changed; Entry carries the caller's
-   INVOKE (readonly position, no mutable sibling) to Prov at the callee's
-   entry. *)
+   Names are kept by every pass and distinct; no pass adds a callee, so
+   callee_first at form 0 orders forms 24 and 36 too; a call site at 24
+   gives its callee entry Inv at 36 (InvCall) and Prov 36 over the passed
+   allocation (EntryProv); AlgebraicOpt's input satisfies rooted_sub_ok. *)
 Definition ricf_need_composes_def:
-  ricf_need_composes lo vs PDisc Prov Entry Inv (C : venom_context) form <=>
+  ricf_need_composes PDisc Prov Pv Inv (C : venom_context) form <=>
+    ALL_DISTINCT (ctx_fn_names C) /\
+    (!p h. MEM h (ctx_fn_names C) ==> (form p h).fn_name = h) /\
+    (!p h. MEM h (ctx_fn_names C) ==>
+           set (fn_invoke_targets (form p h)) SUBSET
+           set (fn_invoke_targets (form 0 h))) /\
     callee_first (ctx_fn_names C) (all_at C form 0).ctx_functions /\
+    (!f s0 inst s nm ops i base sz g sg.
+       MEM f (ctx_fn_names C) /\
+       fn_entry_inv Inv (cut_ctx C form f 24 36) (form 24 f) s0 /\
+       ricf_call_site (all_at C form 60) Pv (cut_ctx C form f 24 36) (form 24 f)
+         s0 inst s nm ops i base sz g sg ==>
+       fn_entry_inv Inv (cut_ctx C form nm 36 36) (form 36 nm) sg /\
+       !j. base <= j /\ j < base + sz ==> Prov 36 sg i j) /\
+    (!h. MEM h (ctx_fn_names C) ==>
+         rooted_sub_ok (icf_fn_meta_of (all_at C form 60)) (form 47 h)) /\
     rma_root_complete (all_at C form 60) /\
-    pullback_45_60 C form /\ pullback_37_43 lo vs Inv C form /\
-    pullback_36_44 Inv C form /\
-    (!g. MEM g (ctx_fn_names C) ==> form36_rooted_writes PDisc Prov C form g) /\
-    PDisc (all_at C form 36) /\ Entry PDisc Prov ==>
+    pullback_45_60 C form /\ pullback_36_44 PDisc Prov Inv C form /\
+    (!h. MEM h (ctx_fn_names C) ==> form36_rooted_writes PDisc Prov C form h) /\
+    (!p. 36 <= p /\ p <= 44 ==> PDisc p (all_at C form p)) ==>
     !f. MEM f (ctx_fn_names C) ==>
-        ricf_callee_ok (all_at C form 60) Inv (cut_ctx C form f 24 36) (form 24 f)
+        ricf_callee_ok (all_at C form 60) Pv Inv (cut_ctx C form f 24 36) (form 24 f)
 End
 
 (* ===== The gas splice across INVOKE ===== *)
@@ -581,21 +597,29 @@ Definition gas_suffix_free_def:
                  (s with vs_gas_readings := gs)
 End
 
-(* The gas instance of the hand-off: an output INVOKE step whose callee
-   pair is gas-variant is matched by an input INVOKE step from the same
-   state with the callee's chosen readings in place of the caller's
-   unread suffix. *)
+(* An output INVOKE step whose callee pair is gas-variant and otherwise
+   exact is matched by an input INVOKE step from the same state with the
+   callee's chosen readings in place of the caller's unread suffix, when
+   the callee entry satisfies Inv for every readings stream. *)
 Definition gas_splice_invoke_def:
   gas_splice_invoke oc Inv X X' <=>
     o2_callee_rel oc Inv X X' /\
-    (!k f f' s t. oc.oc_entry k f f' s t <=> gas_variant t s) ==>
+    (!k f f' s t. oc.oc_entry k f f' s t <=> gas_variant t s) /\
+    oc.oc_res = (\k. frame_result_rel) ==>
     !fuel' inst s t t1.
       inst.inst_opcode = INVOKE /\ gas_variant s t /\
+      (!nm ops g args sg rs.
+         decode_invoke inst = SOME (nm, ops) /\
+         lookup_function nm X.ctx_functions = SOME g /\
+         eval_operands ops s = SOME args /\
+         setup_callee g args (s with vs_gas_readings := rs) = SOME sg ==>
+         fn_entry_inv Inv X g sg) /\
       step_inst fuel' X' inst t = OK t1 ==>
       ?rs fuel s1.
         step_inst fuel X inst (s with vs_gas_readings := rs) = OK s1 /\
         s1 = (t1 with vs_gas_readings := s1.vs_gas_readings)
 End
+
 
 (* ===== Trial R1: instances by statement ===== *)
 
@@ -676,7 +700,7 @@ End
    behind dead_call (a callee that reads a readonly position's bytes only
    and writes none sees the same run) is ricf_callee_ok's consumer. *)
 Definition ricf_instance_def:
-  ricf_instance Arm Inv D <=>
+  ricf_instance Arm Pv Inv D <=>
     o2_pass_contract
       (exact_occ
          (\fn. wf_ssa fn /\ ricf_full_alloca_copies fn /\
@@ -686,7 +710,7 @@ Definition ricf_instance_def:
        with <| oc_res := dead_res D; oc_call := dead_call D |>)
       Inv no_inv
       (\Obs X X' fn fn'. same_callees Obs X X' fn fn' /\
-                         ricf_callee_ok Obs Inv X fn)
+                         ricf_callee_ok Obs Pv Inv X fn)
       Arm
       (\Obs (supply : ir_supply) fn.
          SOME (ricf_transform_function (icf_fn_meta_of Obs)
