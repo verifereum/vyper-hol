@@ -13,7 +13,7 @@ struct
           ["eval_stmt", "eval_stmts", "eval_iterator", "eval_for",
            "eval_expr", "eval_exprs", "eval_base_place",
            "eval_target_place"] andalso
-        length args = (if n = "eval_for" then 6 else 3)) orelse
+        length args = (if n = "eval_for" then 7 else 3)) orelse
        (List.exists (fn s => s = n)
           ["assign_tuple_targets", "assign_tuple_target_list"] andalso
         length args = 4)
@@ -51,7 +51,7 @@ struct
     in if n = "eval_stmt" then stmt arg
        else if n = "eval_stmts" then "Stmts_" ^ shape arg
        else if n = "eval_iterator" then "Iterator_" ^ head arg
-       else if n = "eval_for" then "For_" ^ shape (List.nth (args,4))
+       else if n = "eval_for" then "For_" ^ shape (List.nth (args,5))
        else if n = "eval_expr" then expr arg
        else if n = "eval_exprs" then "Exprs_" ^ shape arg
        else if n = "eval_base_place" then "BasePlaceRoot_" ^ head arg
