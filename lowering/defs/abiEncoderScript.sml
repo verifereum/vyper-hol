@@ -433,6 +433,18 @@ Definition compile_abi_decode_end_check_def:
     od
 End
 
+(* A pointer formed from an ABI offset must lie in parent <= ptr <= hi
+   (Vyper's fix for GHSA-mjxq-g4r3-cvjf). *)
+Definition compile_abi_decode_ptr_bound_def:
+  compile_abi_decode_ptr_bound ptr_op parent_op hi_op =
+    do underflow <- emit_op LT [ptr_op; parent_op];
+       above <- emit_op GT [ptr_op; hi_op];
+       bad <- emit_op OR [underflow; above];
+       ok <- emit_op ISZERO [bad];
+       emit_void ASSERT [ok]
+    od
+End
+
 (* ===== Recursive ABI Decode Dispatcher ===== *)
 
 (* Get ABI element position, following offset indirection for dynamic
@@ -448,13 +460,7 @@ Definition compile_getelemptr_abi_def:
             offset_val <- emit_op load_opc [head_addr];
             actual_ptr <- emit_op ADD [src_op; offset_val];
             (if hi_op = Lit 0w then return ()
-             else
-               do underflow <- emit_op LT [actual_ptr; src_op];
-                  above <- emit_op GT [actual_ptr; hi_op];
-                  bad <- emit_op OR [underflow; above];
-                  ok <- emit_op ISZERO [bad];
-                  emit_void ASSERT [ok]
-               od);
+             else compile_abi_decode_ptr_bound actual_ptr src_op hi_op);
             return actual_ptr
          od
     od
@@ -469,17 +475,11 @@ Definition compile_abi_decode_dyn_elem_ptr_def:
        ptr <- emit_op ADD [src_data; off_val];
        (* Python abi_decoder._decode_dyn_array: NONE means immutable
           calldata/code. Lit 0w is the compile-time NONE sentinel, not a
-          runtime zero bound.  A memory element gets parent <= ptr <= hi
-          (Vyper's fix for GHSA-mjxq-g4r3-cvjf); its own clamp checks where it
-          ends.  A bounded code element also
-          gets a footprint check. *)
+          runtime zero bound.  A memory element's own clamp checks where it
+          ends; a bounded code element also gets a footprint check. *)
        (if hi_op = Lit 0w then return ()
         else
-          do underflow <- emit_op LT [ptr; src_data];
-             above <- emit_op GT [ptr; hi_op];
-             bad <- emit_op OR [underflow; above];
-             ok <- emit_op ISZERO [bad];
-             emit_void ASSERT [ok];
+          do compile_abi_decode_ptr_bound ptr src_data hi_op;
              if load_opc = MLOAD then return ()
              else
                do eend <- emit_op ADD [ptr; Lit (n2w elem_abi_sz)];
