@@ -9,6 +9,9 @@ val _ = Parse.hide "body";
 
 val accept_input = FIRST [first_assum ACCEPT_TAC, ALL_TAC]
 
+val specialize_body_callback =
+  rpt gen_tac >> strip_tac >> first_assum (drule_all_then ACCEPT_TAC);
+
 val prepared_array_cut_tac =
   rpt strip_tac >> irule for_array_prepared_expr_cut_frag_prefix >>
   rpt conj_tac >> accept_input >>
@@ -73,6 +76,7 @@ Resume compile_for_frag_prefix[range]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
+         specialize_body_callback,
          rpt gen_tac >> MATCH_ACCEPT_TAC bodyFullForFrameTheory.for_full_frame_compose,
          rpt gen_tac >> MATCH_ACCEPT_TAC bodyFullForFrameTheory.for_full_frame_pop,
          ACCEPT_TAC bodyFullForHandlersTheory.for_body_cleanup_full,
@@ -96,10 +100,9 @@ Resume compile_for_frag_prefix[array]:
     !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid` by
     metis_tac[] >>
   irule compile_for_nonslot_array_frag_prefix >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qexistsl [`bindings`,`env`,`env'`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  first_assum ACCEPT_TAC
+  rpt conj_tac >> accept_input >>
+  FIRST [specialize_body_callback,
+         qexistsl [`bindings`,`env`,`env'`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC]
 QED
 
 Resume compile_for_frag_prefix[nested]:
