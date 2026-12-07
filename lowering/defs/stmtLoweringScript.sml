@@ -1281,7 +1281,7 @@ Definition compile_stmt_def:
      do src_vv <- compile_expr cenv (expr_type e) e;
         src_op <- unwrap_value cenv src_vv;
         compile_tuple_unpack cenv src_ty
-          (is_memory_view e ∧ vv_location src_vv = SOME LocMemory) targets src_op
+          (vv_location src_vv = SOME LocMemory) targets src_op
      od) ∧
 
   (* If: multi-block control flow *)
