@@ -882,13 +882,9 @@ Definition compile_extend_array_def:
                        od
         | LocCode => do
             words <- emit_op MUL [src_len; Lit (n2w (elem_size DIV 32))];
-            loop <- begin_slot_loop "m2i_dyn" words;
-            loop_off <- emit_op MUL [Var (FST loop); Lit 32w];
-            src_ptr <- emit_op ADD [src_data; loop_off];
-            dst_ptr <- emit_op ADD [dst_start; loop_off];
-            v <- emit_op MLOAD [src_ptr];
-            compile_ptr_store ctor imm LocCode dst_ptr v;
-            end_slot_loop loop
+            compile_word_copy_loop_base src_data dst_start words
+              LocMemory LocCode ctor imm;
+            return ()
           od
         | LocCalldata => emit_void INVALID []);
        compile_ptr_store ctor imm loc dst total
