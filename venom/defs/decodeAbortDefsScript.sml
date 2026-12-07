@@ -11,7 +11,8 @@
  *
  * The admitted opcodes come from the opcode tables: no terminator, no
  * memory write (which also excludes INVOKE and the external calls), no
- * ALLOCA, no raw free-memory-pointer operation and no pseudo instruction.
+ * ALLOCA, no raw free-memory-pointer operation, no pseudo instruction,
+ * no LOG and no MEMTOP.
  *)
 Theory decodeAbortDefs
 Ancestors
@@ -26,7 +27,8 @@ End
 Definition decode_prefix_opcode_def:
   decode_prefix_opcode op <=>
     ~is_terminator op /\ Eff_MEMORY NOTIN write_effects op /\
-    ~is_alloca_op op /\ ~is_raw_fmp_opcode op /\ ~is_pseudo op
+    ~is_alloca_op op /\ ~is_raw_fmp_opcode op /\ ~is_pseudo op /\
+    op <> LOG /\ op <> MEMTOP
 End
 
 (* The opcodes whose step computes its outputs from its operands alone:
