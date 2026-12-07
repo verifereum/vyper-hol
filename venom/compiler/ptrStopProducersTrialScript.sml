@@ -504,3 +504,78 @@ Proof
                 `(n2w (reloc end_var + (w2n h - b))):bytes32`,`hi`] >>
   simp[w2n_n2w, LESS_MOD] >> DECIDE_TAC
 QED
+
+val trial_pointer_code = ``[mk_inst 0 LT [Var "ptr"; Var "parent"] ["below"];
+     mk_inst 1 GT [Var "ptr"; Var "hi"] ["above"];
+     mk_inst 2 OR [Var "below"; Var "above"] ["either"];
+     mk_inst 3 ISZERO [Var "either"] ["ok"];
+     mk_inst 4 ASSERT [Var "ok"] []]``;
+
+Theorem offset_out_of_site_stop_nonvacuity:
+  0 < sz /\ b + sz < 2 ** 254 ==>
+  ?G tn func st bb inst rest ptr parent hi p a h.
+    pointer_start G tn func st bb inst rest b sz ptr parent hi p a h
+Proof
+  strip_tac >> fs[] >>
+  `b < dimword (:256) /\ b + sz < dimword (:256) /\
+   b + sz + 1 < dimword (:256)` by
+    (mp_tac word_headroom >> simp[] >> DECIDE_TAC) >>
+  mp_tac (Q.INST [`code` |-> `^trial_pointer_code`, `bindings` |->
+             `FEMPTY |+ ("ptr",n2w (b + sz + 1)) |+ ("parent",n2w b) |+ ("hi",n2w (b + sz))`]
+           trial_block_with_bindings) >>
+  simp[mk_inst_def] >> strip_tac >>
+  qexistsl_tac [
+    `FEMPTY |+ ("ptr",(b,sz)) |+ ("parent",(b,sz)) |+ ("hi",(b,sz))`,
+    `entry_taint`,`func`,`st`,`bb`,`HD ^trial_pointer_code`,`TL ^trial_pointer_code`,
+    `"ptr"`,`"parent"`,`"hi"`,`n2w (b + sz + 1)`,`n2w b`,`n2w (b + sz)`] >>
+  simp[pointer_start_def, pointer_suffix_def, site_var_def, op_taint_def,
+       lookup_var_def, entry_taint_def, FLOOKUP_UPDATE, w2n_n2w, LESS_MOD,
+       mk_inst_def]
+QED
+
+val trial_end_code = ``[mk_inst 0 GT [Var "end"; Var "hi"] ["late"];
+     mk_inst 1 ISZERO [Var "late"] ["ok"];
+     mk_inst 2 ASSERT [Var "ok"] []]``;
+
+Theorem end_past_site_stop_nonvacuity:
+  0 < sz /\ b + sz < 2 ** 254 ==>
+  ?G tn func st bb inst rest end_var hi e h.
+    end_start G tn func st bb inst rest b sz end_var hi e h
+Proof
+  strip_tac >> fs[] >>
+  `b + sz < dimword (:256) /\ b + sz + 1 < dimword (:256) /\
+   b + sz + 1 < b + 2 ** 255` by
+    (mp_tac word_headroom >> simp[] >> DECIDE_TAC) >>
+  mp_tac (Q.INST [`code` |-> `^trial_end_code`, `bindings` |->
+             `FEMPTY |+ ("end",n2w (b + sz + 1)) |+ ("hi",n2w (b + sz))`]
+           trial_block_with_bindings) >>
+  simp[mk_inst_def] >> strip_tac >>
+  qexistsl_tac [`FEMPTY |+ ("end",(b,sz)) |+ ("hi",(b,sz))`,
+                `entry_taint`,`func`,`st`,`bb`,`HD ^trial_end_code`,`TL ^trial_end_code`,
+                `"end"`,`"hi"`,`n2w (b + sz + 1)`,`n2w (b + sz)`] >>
+  simp[end_start_def, end_suffix_def, site_var_def, op_taint_def, lookup_var_def,
+       entry_taint_def, FLOOKUP_UPDATE, w2n_n2w, LESS_MOD, mk_inst_def]
+QED
+
+Theorem stop_producer_stale_argument_tail:
+  end_start G tn func st bb inst rest b sz end_var hi e h /\
+  step_inst_base (mk_inst iid MLOAD [Var arg] [len]) load_st = OK loaded /\
+  lookup_var arg load_st = SOME off /\
+  mload (w2n off) load_st = mload (w2n off) before_call /\
+  lookup_var len st = lookup_var len loaded /\
+  op_taint tn (Var len) = {} ==>
+  ~ptr_state_ok lo G tn func inst st /\
+  in_decode_abort_prefix func st /\ decode_prefix_reloc_ok G tn func st
+Proof
+  metis_tac[end_past_site_stop]
+QED
+
+Theorem stop_producer_nested_after_sibling:
+  pointer_start G tn func st bb inst rest b sz ptr parent hi p a h /\
+  FLOOKUP before_sibling_prov parent = SOME (b,sz) /\
+  w2n before_sibling.vs_fmp < w2n st.vs_fmp ==>
+  ~ptr_state_ok lo G tn func inst st /\
+  in_decode_abort_prefix func st /\ decode_prefix_reloc_ok G tn func st
+Proof
+  metis_tac[offset_out_of_site_stop]
+QED
