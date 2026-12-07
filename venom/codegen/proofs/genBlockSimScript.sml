@@ -4496,7 +4496,7 @@ Theorem generated_do_swap_initial_fmp_front_transport[local]:
     generated_plan_state_wf base target /\
     do_swap dist target = (ops,target') /\
     dist < LENGTH target.ps_stack /\
-    prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp :: ops)) source ==>
+    prefix_spill_wf initial_fmp lo (FRONT ((SOInitialFmp fmp_bound) :: ops)) source ==>
     prefix_spill_wf initial_fmp lo ops target
 Proof
   rpt strip_tac >>
@@ -6095,7 +6095,7 @@ Theorem initial_fmp_emit_update_var_bridge:
     ~MEM (Var out) ps.ps_stack /\
     Var out NOTIN FDOM ps.ps_spilled /\
     n2w initial_fmp = vs.vs_initial_fmp /\
-    asm_block_at prog as.as_pc (execute_plan initial_fmp [SOInitialFmp]) ==>
+    asm_block_at prog as.as_pc (execute_plan initial_fmp [(SOInitialFmp fmp_bound)]) ==>
     ?as'.
       asm_steps lo o2pc prog 1 as = AsmOK as' /\
       venom_asm_rel lo

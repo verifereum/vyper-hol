@@ -63,9 +63,9 @@ Theorem sym_initial_fmp_generated_cleanup_mode_core:
     R b /\ context_spill_byte cplan b) /\
   B cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc
-    (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts))) ==>
+    (execute_plan initial_fmp ([(SOInitialFmp fmp_bound)] ++ (pops ++ opts))) ==>
   ?final. sym_steps_mode allow_own p env own
-      (LENGTH (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts)))) ss = SymOK final /\
+      (LENGTH (execute_plan initial_fmp ([(SOInitialFmp fmp_bound)] ++ (pops ++ opts)))) ss = SymOK final /\
     sym_kinds_ok cplan fn ret srest qs final /\
     (!b. ~R b ==> FLOOKUP final.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
@@ -129,9 +129,9 @@ Theorem sym_initial_fmp_generated_cleanup_own:
   asm_static_wf p /\ code_labels_agree p lo /\ asm_sym_rel_own lo p env own cs ss /\
   sym_kinds_ok cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc
-    (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts))) ==>
+    (execute_plan initial_fmp ([(SOInitialFmp fmp_bound)] ++ (pops ++ opts))) ==>
   ?final. sym_steps_mode allow_own p env own
-      (LENGTH (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts)))) ss = SymOK final /\
+      (LENGTH (execute_plan initial_fmp ([(SOInitialFmp fmp_bound)] ++ (pops ++ opts)))) ss = SymOK final /\
     sym_kinds_ok cplan fn ret srest qs final /\
     (!b. ~R b ==> FLOOKUP final.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof

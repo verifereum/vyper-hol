@@ -1138,9 +1138,9 @@ Theorem sym_initial_fmp_generated_cleanup:
   asm_static_wf p /\ asm_sym_rel p env cs ss /\
   sym_kinds_ok cplan fn ret srest ps ss /\
   asm_block_at p ss.sym_base.as_pc
-    (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts))) ==>
+    (execute_plan initial_fmp ([(SOInitialFmp fmp_bound)] ++ (pops ++ opts))) ==>
   ?final. sym_steps p env
-      (LENGTH (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts)))) ss = SymOK final /\
+      (LENGTH (execute_plan initial_fmp ([(SOInitialFmp fmp_bound)] ++ (pops ++ opts)))) ss = SymOK final /\
     sym_kinds_ok cplan fn ret srest qs final /\
     (!b. ~R b ==> FLOOKUP final.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof

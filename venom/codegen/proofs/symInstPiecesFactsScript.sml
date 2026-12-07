@@ -248,7 +248,7 @@ Theorem initial_fmp_plan_decompose:
      else popmany_plan (if MEM x nl then [] else [Var x])
        (ps with ps_stack := stack_push (Var x) ps.ps_stack)) = (pops,ps8) /\
     (if MEM x nl then optimistic_swap_plan dfg inst nl term ps8 else ([],ps8)) = (opts,ps9) /\
-    ops = [SOInitialFmp] ++ (pops ++ opts) /\ qs = release_dead_spills nl ps9
+    ops = [(SOInitialFmp fmp_bound)] ++ (pops ++ opts) /\ qs = release_dead_spills nl ps9
 Proof
   strip_tac >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>

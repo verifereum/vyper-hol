@@ -3852,9 +3852,9 @@ QED
 Theorem prefix_spill_wf_front_after_initial_prefix[local]:
   !xs ys source initial_fmp lo.
     ys <> [] /\
-    prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp::(xs ++ ys))) source ==>
+    prefix_spill_wf initial_fmp lo (FRONT ((SOInitialFmp fmp_bound)::(xs ++ ys))) source ==>
     prefix_spill_wf initial_fmp lo xs
-      (apply_prefix_op initial_fmp lo SOInitialFmp source)
+      (apply_prefix_op initial_fmp lo (SOInitialFmp fmp_bound) source)
 Proof
   rpt strip_tac >>
   `FRONT (xs ++ ys) = xs ++ FRONT ys` by
@@ -3874,7 +3874,7 @@ Theorem do_swap_initial_fmp_front_transport:
     spill_alloc_layout_wf target.ps_alloc target.ps_spilled /\
     ALL_DISTINCT target.ps_stack /\
     DISJOINT (set target.ps_stack) (FDOM target.ps_spilled) /\
-    prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp::ops)) source ==>
+    prefix_spill_wf initial_fmp lo (FRONT ((SOInitialFmp fmp_bound)::ops)) source ==>
     prefix_spill_wf initial_fmp lo ops target
 Proof
   rpt gen_tac >> strip_tac >>

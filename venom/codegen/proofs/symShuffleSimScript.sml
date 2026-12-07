@@ -339,10 +339,10 @@ QED
 Theorem sym_prefix_initial_fmp:
   !cp fn ret srest ps ss initial_fmp lo p env.
     sym_kinds_ok cp fn ret srest ps ss /\
-    asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp SOInitialFmp) ==>
+    asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp (SOInitialFmp fmp_bound)) ==>
     ?ss'. sym_steps p env 1 ss = SymOK ss' /\
       sym_kinds_ok cp fn ret srest
-        (apply_prefix_op initial_fmp lo SOInitialFmp ps) ss' /\
+        (apply_prefix_op initial_fmp lo (SOInitialFmp fmp_bound) ps) ss' /\
       ss'.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
       ss'.sym_mem_labels = ss.sym_mem_labels
 Proof
