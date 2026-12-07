@@ -1486,6 +1486,30 @@ End
    - import_map: alias or layout module path -> source_id (for storage layout
      key transformation)
    Returns NONE on invalid imports, exports, declarations, or overrides. *)
+Definition initializable_decl_def:
+  initializable_decl nr_default (JTL_VariableDecl _ _ _ _ _ _ _ value) =
+    IS_NONE value ∧
+  initializable_decl nr_default (JTL_HashMapDecl _ _ _ _ _ _) = T ∧
+  initializable_decl nr_default (JTL_FunctionDef name decs _ _ _ _ _ _) =
+    (name = "__init__" ∨ MEM "abstract" decs ∨
+     MEM "nonreentrant" (effective_decorators nr_default decs)) ∧
+  initializable_decl nr_default (JTL_InitializesDecl _) = T ∧
+  initializable_decl nr_default (JTL_UsesDecl _) = T ∧
+  initializable_decl nr_default _ = F
+End
+
+Definition initializer_declarations_valid_def:
+  initializer_declarations_valid all_import_maps imports import_map body =
+    EVERY (λchain.
+      case resolve_module_chain all_import_maps import_map chain of
+      | NONE => F
+      | SOME nsid =>
+          EXISTS (λm. case m of JImportedModule sid _ _ nr body =>
+            source_id_to_module_id sid = nsid ∧
+            EXISTS (initializable_decl nr) body) imports)
+      (initialized_chains body)
+End
+
 Definition translate_annotated_ast_canonical_def:
   translate_annotated_ast_canonical
       (JAnnotatedAST (JModule main_src_id nr_default toplevels) imports) =
@@ -1513,7 +1537,13 @@ Definition translate_annotated_ast_canonical_def:
         toplevels imports ∨
        ¬abstract_overrides_valid toplevels imports override_map ∨
        ¬module_override_declarations_valid toplevels ∨
-       ¬imported_override_declarations_valid imports
+       ¬imported_override_declarations_valid imports ∨
+       ¬initializer_declarations_valid all_import_maps imports import_map toplevels ∨
+       ¬EVERY (λm. case m of JImportedModule sid _ _ _ body =>
+         case ALOOKUP all_import_maps (source_id_to_module_id sid) of
+         | NONE => NULL (initialized_chains body)
+         | SOME imap => initializer_declarations_valid all_import_maps imports imap body)
+         imports
     then NONE else
     let all_toplevel_types = build_all_toplevel_types nominal_index
       all_import_maps constants origins main_src_id toplevels imports in
