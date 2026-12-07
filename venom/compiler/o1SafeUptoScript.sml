@@ -202,7 +202,8 @@ Theorem ptr_discipline_upto_all:
   ptr_discipline_upto lo (SUC (LENGTH vs.vs_gas_readings)) ctx vs ==>
   ptr_discipline lo ctx vs
 Proof
-  rw[ptr_discipline_def, ptr_discipline_upto_def] >> metis_tac[]
+  rw[ptr_discipline_def, ptr_discipline_upto_def, ptr_state_ok_def] >>
+  metis_tac[frame_reachable_while_projection]
 QED
 
 Theorem taint_within_upto_all:

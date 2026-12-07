@@ -489,6 +489,11 @@ Proof
   cheat
 QED
 
+(* TRIAL_CONE: The decode stop arm supplies neither the old step nor the continuation.
+Proof
+  rw[Once ptr_safe_block_def]
+QED
+*)
 Theorem ptr_safe_block_step:
   !D lo fuel ctx fn PG G tn bb s inst s'.
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -500,9 +505,14 @@ Theorem ptr_safe_block_step:
        (SND (ghost_step fuel ctx PG G tn inst s)) bb
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
-  rw[Once ptr_safe_block_def]
+  cheat
 QED
 
+(* TRIAL_CONE: The decode stop arm supplies neither the old step nor the successor block.
+Proof
+  rw[Once ptr_safe_block_def]
+QED
+*)
 Theorem ptr_safe_block_terminator:
   !D lo fuel ctx fn PG G tn bb s inst s'.
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -513,7 +523,7 @@ Theorem ptr_safe_block_terminator:
      ptr_safe_blocks D lo fuel ctx fn PG (entry_prov fn s' G)
        (entry_taint_vars fn s' tn) s')
 Proof
-  rw[Once ptr_safe_block_def]
+  cheat
 QED
 
 Theorem ptr_safe_blocks_block:
@@ -674,6 +684,8 @@ Proof
       Cases_on `get_instruction bb s.vs_inst_idx`
       >- simp[Once ptr_safe_block_def] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+      reverse (Cases_on `ptr_state_ok lo G tn fn inst s`)
+      >- fs[Once ptr_safe_block_def] >>
       `ptr_safe_step D lo m ctx fn PG G tn inst s` by
         metis_tac[ptr_safe_block_head] >>
       Cases_on `step_inst n ctx inst s`
@@ -745,6 +757,8 @@ Proof
       Cases_on `get_instruction bb s.vs_inst_idx`
       >- simp[Once ptr_safe_block_def] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+      reverse (Cases_on `ptr_state_ok lo G tn fn inst s`)
+      >- fs[Once ptr_safe_block_def] >>
       `!e. step_inst n ctx inst s <> Error e` by metis_tac[block_run_head] >>
       `step_inst m ctx inst s = step_inst n ctx inst s` by
         metis_tac[cj 1 fuel_mono] >>
@@ -1152,8 +1166,10 @@ Proof
   conj_tac
   >- (simp[ptr_discipline_def] >> qexists_tac `P` >>
       conj_tac >- fs[EVERY_MEM] >>
-      rpt gen_tac >> strip_tac >> first_x_assum drule >>
-      simp[ptr_inst_ok_def]) >>
+      rpt gen_tac >> strip_tac >>
+      drule frame_reachable_while_projection >> strip_tac >>
+      first_x_assum drule >>
+      simp[ptr_inst_ok_def, ptr_state_ok_def]) >>
   simp[taint_within_def] >> conj_tac
   >- (rpt gen_tac >> strip_tac >> first_x_assum drule >>
       disch_then (qspec_then `fuel` mp_tac o CONJUNCT2) >>

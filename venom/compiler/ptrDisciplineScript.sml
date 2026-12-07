@@ -634,6 +634,15 @@ Inductive frame_reachable_while:
        f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
 End
 
+Theorem frame_reachable_while_projection:
+  !ok vs ctx stk PG G tn fn inst s.
+    frame_reachable_while ok vs ctx stk PG G tn fn inst s ==>
+    frame_reachable vs ctx stk PG G tn fn inst s
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >>
+  metis_tac[frame_reachable_rules]
+QED
+
 
 (* ===== The per-state part and the stage fact ===== *)
 

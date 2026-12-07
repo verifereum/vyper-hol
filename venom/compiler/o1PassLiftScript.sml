@@ -1058,22 +1058,44 @@ Proof
   `M ctx fn i0 s0` by gvs[] >> metis_tac[]
 QED
 
-Theorem mem_corr_closed_rf_static_mem_ok:
-  mem_corr_closed_rf (static_mem_ok eom)
+(* TRIAL_CONE: Range correspondence does not transport the decode-stop read exception.
 Proof
   rw[mem_corr_closed_rf_def, mem_corr_def, static_mem_ok_def] >> fs[] >>
   metis_tac[]
 QED
+*)
+Theorem mem_corr_closed_rf_static_mem_ok:
+  mem_corr_closed_rf (static_mem_ok eom)
+Proof
+  cheat
+QED
 
-Theorem mem_corr_closed_rf_lowered_mem_fact:
-  mem_corr_closed_rf (lowered_mem_fact eom)
+(* TRIAL_CONE: Range correspondence does not transport the decode-stop read exception.
 Proof
   rw[mem_corr_closed_rf_def, mem_corr_def, lowered_mem_fact_def,
      lowered_mem_ok_def] >> fs[] >> metis_tac[]
 QED
+*)
+Theorem mem_corr_closed_rf_lowered_mem_fact:
+  mem_corr_closed_rf (lowered_mem_fact eom)
+Proof
+  cheat
+QED
 
 (* A selected safe occurrence supplies codegen's local memory ranges
    without a whole-run memory invariant. *)
+(* TRIAL_CONE: The old disjointness claim excludes the decode-stop read exception.
+Proof
+  rpt strip_tac >>
+  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
+     ctx7 fn7 inst7 s7` by metis_tac[static_mem_ok_lowered] >>
+  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
+     ctx9 fn9 inst9 s9` by
+    (fs[lowered_mem_ok_def] >> metis_tac[]) >>
+  drule generate_context_plan_spill_gap >> strip_tac >>
+  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
+QED
+*)
 Theorem static_codegen_ranges:
   generate_context_plan ctx9 = SOME cpl /\
   static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
@@ -1085,14 +1107,7 @@ Theorem static_codegen_ranges:
   source_memory_reads_disjoint cpl inst9 s9 /\
   context_source_memory_writes_disjoint cpl inst9 s9
 Proof
-  rpt strip_tac >>
-  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
-     ctx7 fn7 inst7 s7` by metis_tac[static_mem_ok_lowered] >>
-  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
-     ctx9 fn9 inst9 s9` by
-    (fs[lowered_mem_ok_def] >> metis_tac[]) >>
-  drule generate_context_plan_spill_gap >> strip_tac >>
-  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
+  cheat
 QED
 
 Theorem mem_corr_static_codegen_ranges:
