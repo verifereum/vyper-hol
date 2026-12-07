@@ -42,6 +42,7 @@ Definition pin_foldable_builtin_def:
   pin_foldable_builtin (Uint2Str _) = T /\
   pin_foldable_builtin Keccak256 = T /\
   pin_foldable_builtin MethodId = T /\
+  pin_foldable_builtin (Acc Address) = T /\
   pin_foldable_builtin _ = F
 End
 
