@@ -69,7 +69,8 @@ val () = cv_auto_trans raise_reason_emits_writeable_call_def;
 
 val () = cv_auto_trans stmt_emits_writeable_call_def;
 
-val () = cv_auto_trans function_emits_writeable_call_def;
+val () = cv_auto_trans
+  (INST_TYPE [alpha |-> “:num option”] function_emits_writeable_call_def);
 
 val () = cv_auto_trans stmts_contain_writeable_call_def;
 
