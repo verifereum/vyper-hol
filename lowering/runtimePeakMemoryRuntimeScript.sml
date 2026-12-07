@@ -23,7 +23,7 @@ Theorem dalloca_windows_guarded_body:
      env.ce_func_return_type = ce.ce_func_return_type /\
      env.ce_struct_fields = ce.ce_struct_fields ==>
      preserves_dalloca_windows window
-       (compile_stmts env lc (option_case (BaseT BoolT) I ret) fbody)) ==>
+       (compile_stmts env lc (option_CASE ret (BaseT BoolT) I) fbody)) ==>
   preserves_dalloca_windows window
     (compile_guarded_body ce nr key tr view fbody ret)
 Proof
@@ -36,7 +36,7 @@ Theorem dalloca_windows_external_function_body:
      env.ce_func_return_type = ce.ce_func_return_type /\
      env.ce_struct_fields = ce.ce_struct_fields ==>
      preserves_dalloca_windows window
-       (compile_stmts env lc (option_case (BaseT BoolT) I ret) fbody)) ==>
+       (compile_stmts env lc (option_CASE ret (BaseT BoolT) I) fbody)) ==>
   preserves_dalloca_windows window
     (compile_external_function_body ce args nr key tr view fbody ret)
 Proof
@@ -53,7 +53,7 @@ Theorem dalloca_windows_fallback_body:
      env.ce_func_return_type = ce.ce_func_return_type /\
      env.ce_struct_fields = ce.ce_struct_fields ==>
      preserves_dalloca_windows window
-       (compile_stmts env lc (option_case (BaseT BoolT) I ret) fbody)) ==>
+       (compile_stmts env lc (option_CASE ret (BaseT BoolT) I) fbody)) ==>
   preserves_dalloca_windows window
     (compile_fallback_body ce pay nr key tr view fbody ret)
 Proof
@@ -67,7 +67,7 @@ Theorem dalloca_windows_internal_function:
      env.ce_func_return_type = ce.ce_func_return_type /\
      env.ce_struct_fields = ce.ce_struct_fields ==>
      preserves_dalloca_windows window
-       (compile_stmts env lc (option_case (BaseT BoolT) I ret) fbody)) ==>
+       (compile_stmts env lc (option_CASE ret (BaseT BoolT) I) fbody)) ==>
   preserves_dalloca_windows window
     (compile_internal_function ce params buf nr key tr view ctor imm_size fbody ret)
 Proof
@@ -140,7 +140,7 @@ Theorem dalloca_windows_common_function_body:
      env.ce_func_return_type = ce.ce_func_return_type /\
      env.ce_struct_fields = ce.ce_struct_fields ==>
      preserves_dalloca_windows window
-       (compile_stmts env lc (option_case (BaseT BoolT) I ret) fbody)) ==>
+       (compile_stmts env lc (option_CASE ret (BaseT BoolT) I) fbody)) ==>
   preserves_dalloca_windows window
     (compile_common_function_body ce args kwvars nr key tr view fbody ret)
 Proof
@@ -179,7 +179,7 @@ Definition runtime_external_job_windows_def:
       env.ce_func_return_type = common.ec_env.ce_func_return_type /\
       env.ce_struct_fields = common.ec_env.ce_struct_fields ==>
       preserves_dalloca_windows window
-        (compile_stmts env lc (option_case (BaseT BoolT) I common.ec_return) common.ec_body))
+        (compile_stmts env lc (option_CASE common.ec_return (BaseT BoolT) I) common.ec_body))
 End
 
 Definition runtime_external_group_windows_def:
@@ -191,7 +191,7 @@ Definition runtime_external_group_windows_def:
         env.ce_func_return_type = common.ec_env.ce_func_return_type /\
         env.ce_struct_fields = common.ec_env.ce_struct_fields ==>
         preserves_dalloca_windows window
-          (compile_stmts env lc (option_case (BaseT BoolT) I common.ec_return) common.ec_body)) /\
+          (compile_stmts env lc (option_CASE common.ec_return (BaseT BoolT) I) common.ec_body)) /\
      (!e ct. MEM e (MAP (\(_,_,d). d) specs) ==>
         preserves_dalloca_windows window (compile_expr common.ec_env ct e)))
 End

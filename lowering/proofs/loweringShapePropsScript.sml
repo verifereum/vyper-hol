@@ -339,7 +339,7 @@ Definition external_fn_shape_ok_def:
     isPREFIX "fn_" entry_lbl /\ cenv_static_ok cenv /\
     cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists expr_shape_root body /\
-    ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type)
+    ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type)
 End
 
 Definition external_fn_shape_mode_ok_def:
@@ -349,7 +349,7 @@ Definition external_fn_shape_mode_ok_def:
     isPREFIX "fn_" entry_lbl /\ (cenv_static_mode_ok static) cenv /\
     cenv.ce_return_pc = NONE /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-    (static ==> ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type))
+    (static ==> ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type))
 End
 
 Theorem external_fn_shape_mode_ok_static:
@@ -365,7 +365,7 @@ Definition fallback_shape_ok_def:
            ret_type)) =
     (cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
      ~supported_stmts_expr_exists expr_shape_root body /\
-     ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type))
+     ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type))
 End
 
 Definition fallback_shape_mode_ok_def:
@@ -375,7 +375,7 @@ Definition fallback_shape_mode_ok_def:
            ret_type)) =
     ((cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
      ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-     (static ==> ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type)))
+     (static ==> ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type)))
 End
 
 Theorem fallback_shape_mode_ok_static:
@@ -14090,7 +14090,7 @@ QED
 Theorem compile_guarded_body_env_shape_mode:
   !cenv nr nkey transient view body ret_type.
     cenv.ce_return_pc = NONE /\
-    (static ==> ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type)) /\
+    (static ==> ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type)) /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body ==>
     shape_mode_step static F compiler_label (\st. cenv_shape_mode_ok static st cenv)
       (compile_guarded_body cenv nr nkey transient view body ret_type) (\x st. T)
@@ -14150,7 +14150,7 @@ Finalise compile_guarded_body_env_shape_mode
 Theorem compile_external_function_body_shape_mode:
   !cenv args nr nkey transient view body ret_type.
     (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
-    (static ==> ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type)) /\
+    (static ==> ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type)) /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body ==>
     shape_mode_step static F compiler_label (\st. T)
       (compile_external_function_body cenv args nr nkey transient view body ret_type)
@@ -14215,7 +14215,7 @@ Finalise compile_external_fn_bodies_shape_mode
 Theorem compile_guarded_body_shape_mode:
   !cenv is_nr nkey use_trans is_view body ret_type.
     (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
-    (static ==> ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type)) /\
+    (static ==> ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type)) /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body ==>
     shape_mode_step static F compiler_label (\st. T)
       (compile_guarded_body cenv is_nr nkey use_trans is_view body ret_type)
@@ -15261,7 +15261,7 @@ QED
 Theorem compile_common_function_body_shape_mode:
   !cenv args vars nr nkey trans view body ret.
     cenv.ce_return_pc = NONE /\
-    (static ==> ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret)) /\
+    (static ==> ~(~cenv.ce_raw_return /\ option_CASE ret F is_inf_bytestring_type)) /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) body ==>
     shape_mode_step static F compiler_label
       (\st. cenv_shape_mode_ok static st cenv /\ kwarg_vars_shape_mode static st vars)
@@ -15282,7 +15282,7 @@ QED
 Definition external_common_shape_ok_def:
   external_common_shape_ok common <=>
     cenv_static_ok common.ec_env /\ common.ec_env.ce_return_pc = NONE /\
-    ~(~common.ec_env.ce_raw_return /\ option_case F is_inf_bytestring_type common.ec_return) /\
+    ~(~common.ec_env.ce_raw_return /\ option_CASE common.ec_return F is_inf_bytestring_type) /\
     ~supported_stmts_expr_exists expr_shape_root common.ec_body /\
     jump_label_ok common.ec_common_label
 End
@@ -15290,7 +15290,7 @@ End
 Definition external_common_shape_mode_ok_def:
   external_common_shape_mode_ok static common <=>
     (cenv_static_mode_ok static) common.ec_env /\ common.ec_env.ce_return_pc = NONE /\
-    (static ==> ~(~common.ec_env.ce_raw_return /\ option_case F is_inf_bytestring_type common.ec_return)) /\
+    (static ==> ~(~common.ec_env.ce_raw_return /\ option_CASE common.ec_return F is_inf_bytestring_type)) /\
     ~supported_stmts_expr_exists (expr_shape_root_mode static) common.ec_body /\
     jump_label_ok common.ec_common_label
 End
@@ -17986,7 +17986,7 @@ QED
 Theorem compile_guarded_body_env_shape:
   !cenv nr nkey transient view body ret_type.
     cenv.ce_return_pc = NONE /\
-    ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type) /\
+    ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type) /\
     ~supported_stmts_expr_exists expr_shape_root body ==>
     shape_step F compiler_label (\st. cenv_shape_ok st cenv)
       (compile_guarded_body cenv nr nkey transient view body ret_type) (\x st. T)
@@ -17999,7 +17999,7 @@ QED
 Theorem compile_external_function_body_shape:
   !cenv args nr nkey transient view body ret_type.
     cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
-    ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type) /\
+    ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type) /\
     ~supported_stmts_expr_exists expr_shape_root body ==>
     shape_step F compiler_label (\st. T)
       (compile_external_function_body cenv args nr nkey transient view body ret_type)
@@ -18024,7 +18024,7 @@ QED
 Theorem compile_guarded_body_shape:
   !cenv is_nr nkey use_trans is_view body ret_type.
     cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
-    ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret_type) /\
+    ~(~cenv.ce_raw_return /\ option_CASE ret_type F is_inf_bytestring_type) /\
     ~supported_stmts_expr_exists expr_shape_root body ==>
     shape_step F compiler_label (\st. T)
       (compile_guarded_body cenv is_nr nkey use_trans is_view body ret_type)
@@ -18219,7 +18219,7 @@ QED
 Theorem compile_common_function_body_shape:
   !cenv args vars nr nkey trans view body ret.
     cenv.ce_return_pc = NONE /\
-    ~(~cenv.ce_raw_return /\ option_case F is_inf_bytestring_type ret) /\
+    ~(~cenv.ce_raw_return /\ option_CASE ret F is_inf_bytestring_type) /\
     ~supported_stmts_expr_exists expr_shape_root body ==>
     shape_step F compiler_label
       (\st. cenv_shape_ok st cenv /\ kwarg_vars_shape st vars)
