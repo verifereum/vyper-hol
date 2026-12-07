@@ -972,7 +972,7 @@ End
 
 Definition compile_store_empty_slots_def:
   compile_store_empty_slots cenv slot ty store_op =
-    (if is_bytestring_type ty ∨ (∃e n. ty = ArrayT e (Dynamic n)) then
+    (if is_bytestring_type ty ∨ (case ty of ArrayT _ (Dynamic _) => T | _ => F) then
        emit_void store_op [slot; Lit 0w]
      else if ¬is_abi_dynamic cenv.ce_struct_fields ty then
        let words = type_memory_bytes cenv ty DIV 32 in
