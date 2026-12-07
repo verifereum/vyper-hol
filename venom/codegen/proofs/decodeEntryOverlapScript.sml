@@ -2,10 +2,10 @@
 Theory decodeEntryOverlap
 Ancestors
   contextRawReachableLabels
-  decodeJointNonforward fnFrameSymbolicPrefix codegenSymRel asmSymOwnStep
+  decodeJointNonforward fnFrameSymbolicPrefix fnFrameSymbolicReady codegenSymRel asmSymOwnStep
   asmDataEnv contextCodegenRel contextCodegenRelProps contextRawReachable
   codegenEntrySim codegenLabelDisciplined codegenAsmStaticWf stackPlanGen venomWf fnPlanPlaceRevertPostamble
-  finite_map list
+  asmSem asmSplice blockSimHelpers venomInst finite_map list
 
 Triviality reachable_decode_symbolic_guard:
   codegen_reachability_package Inv C initial /\
@@ -33,16 +33,16 @@ Theorem decode_first_overlap_symbolic_entry:
   sym_unit_static_ok unit /\
   raw_reachable vs unit.cu_context f i t /\ i.inst_opcode = MLOAD /\
   in_decode_abort_prefix f t /\ ~source_memory_reads_disjoint cpl i t ==>
-  ?n ast ss stk PG G tn fn inst s oms om hs h.
+  ?n ast ss fn inst s ra rest mem0 ret srest labs.
     raw_reachable vs unit.cu_context fn inst s /\
     inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s /\
     ~source_memory_reads_disjoint cpl inst s /\
     asm_steps (SND (compute_label_offsets p)) (build_offset_to_pc p)
        p n (entry_asm_state vs es) = AsmOK ast /\
     sym_steps p (asm_data_env p vs.vs_code) n (sym_init (entry_asm_state vs es)) = SymOK ss /\
-    normal_frame_symbolic_plan_own F (SND (compute_label_offsets p))
-      (asm_data_env p vs.vs_code) vs.vs_code rp unit cpl p vs es
-      (JointConfig stk PG G tn fn inst s oms om hs h) ast ss
+    active_frame_symbolic_plan_own (SND (compute_label_offsets p))
+      (asm_data_env p vs.vs_code) vs.vs_code rp unit cpl p fn s ast
+      ra rest mem0 ret srest labs ss
 Proof
   strip_tac >>
   `codegen_ready unit.cu_context /\ codegen_memory_obligations Inv unit.cu_context cpl` by
@@ -72,6 +72,21 @@ Proof
       simp[] >> strip_tac >> irule reachable_decode_symbolic_guard >>
       simp[] >> qexistsl_tac [`unit.cu_context`, `Inv`, `vs`] >> simp[]) >>
   disch_then (qx_choosel_then [`n`, `ast`, `ss`] strip_assume_tac) >>
-  qexistsl_tac [`n`, `ast`, `ss`, `stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `oms`,
-                `om`, `hs`, `h`] >> gvs[sym_steps_mode_def]
+  `active_inst fn inst s /\ ~is_param_opcode inst.inst_opcode /\
+   code_labels_agree p (SND (compute_label_offsets p))` by
+    (simp[is_param_opcode_def] >> metis_tac[raw_reachable_active]) >>
+  gvs[] >> drule normal_frame_symbolic_plan_active_own >>
+  simp[is_param_opcode_def] >>
+  disch_then (qx_choosel_then [`m`, `ready`, `rss`, `ra`, `rest`, `mem0`, `ret`,
+      `srest`, `labs`] strip_assume_tac) >>
+  `asm_steps (SND (compute_label_offsets p)) (build_offset_to_pc p)
+       p (n + m) (entry_asm_state vs es) = AsmOK ready` by
+    (irule asm_steps_compose_ok >> qexists_tac `ast` >> simp[]) >>
+  fs[sym_steps_mode_def] >>
+  `sym_steps p (asm_data_env p vs.vs_code) (n + m)
+     (sym_init (entry_asm_state vs es)) = SymOK rss` by
+    (once_rewrite_tac[sym_steps_add] >> simp[]) >>
+  qexistsl_tac [`n + m`, `ready`, `rss`, `fn`, `inst`, `s`, `ra`, `rest`,
+                `mem0`, `ret`, `srest`, `labs`] >>
+  simp[]
 QED
