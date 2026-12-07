@@ -826,21 +826,42 @@ End
    function at 37) with g' at a form of the stretch (run in X', the
    caller's callees at 56), in the vocabulary of FmpLowering's stage
    relation: a site map sm from source DALLOCA sites to target addresses,
-   entry runner lo, taint tn, ghost parameter provenance PG. *)
+   entry runner lo, the source run from root vs (frame_reachable, which
+   fixes the stack, the provenance and the taint), and the target run from
+   vs'.  Callees are non-publishing: O1's stage-37 row (o1_inv D 3, with
+   fmp_free_ctx) leaves no RETFMP before FmpLowering. *)
 
 Definition fmp_sig_flag_def:
   fmp_sig_flag (P : fmp_signature -> bool) (fn : ir_function) =
     case fn.fn_fmp_signature of SOME sig => P sig | NONE => F
 End
 
-(* The entry: user arguments related through sm, the hidden FMP argument
-   after them when g' takes one (holding the entry runner lo), memory and
-   the shared fields agree, the readings free (the source's are chosen per
-   run). *)
+(* The roots: O1's stage-37 row and FmpLowering's stage premises, as
+   fmp_stage_ctx states them, with X' the mixed context. *)
+Definition fmp_stretch_root_def:
+  fmp_stretch_root D X X' vs vs' fmp eom <=>
+    dead_wf D /\ o1_ctx_shape X /\
+    o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+    code_layout_valid vs' /\
+    vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |> /\
+    o1_inv D 3 X vs /\ fmp_variant_room (SOME fmp) X' vs' /\
+    max_live_eom X = SOME eom
+End
+
+(* The entry of a frame of g: the source state s is reachable from vs at
+   g's first instruction ei with stack stk, parameter provenance PG and
+   taint tn; user arguments are related through sm, the hidden FMP
+   argument after them when g' takes one holds the entry runner lo, memory
+   and the shared fields agree, the readings are free. *)
 Definition fmp_stretch_entry_def:
-  fmp_stretch_entry D sm fmp0 raw0 eom PG tn lo g g' s t <=>
+  fmp_stretch_entry D X vs vs' fmp eom sm lo stk PG G tn g g' ei s t <=>
+    let fmp0 = w2n vs'.vs_initial_fmp in
+    let raw0 = w2n fmp in
     let n = LENGTH (fn_user_param_insts g) in
+      frame_reachable vs X stk PG G tn g ei s /\ active_inst g ei s /\
       fn_entry_state g s /\ fn_entry_state g' t /\
+      w2n t.vs_initial_fmp = fmp0 /\
+      (fn_is_context_entry X g ==> lo = fmp0) /\
       n <= LENGTH s.vs_params /\ n <= LENGTH t.vs_params /\
       (!k. k < n ==>
            fmp_value_rel sm (if k < LENGTH PG then EL k PG else NONE) {}
@@ -859,34 +880,26 @@ Definition fmp_stretch_entry_def:
       s.vs_prev_hashes = t.vs_prev_hashes
 End
 
-(* The result, what the caller's INVOKE consumes.  IntRet: the target
-   returns the source's values, plus the new runner last when g'
-   publishes; a publishing source returns its frontier by RETFMP.  The
-   site map grows only by a publishing callee's sites (a non-publishing
-   one's are reclaimed at its RET), memory and the shared fields agree,
-   and the readings left over are equal, so the caller continues on one
-   stream.  Halt: FmpLowering's stage observation; Abort: the same kind, return
-   data and requests. *)
+(* The result, what the caller's INVOKE consumes: the stretch's one result
+   relation (a publishing callee's arm, with returned-pointer provenance,
+   goes here when unbounded internal returns arrive).  IntRet: the source
+   is at a reachable RET from root vr, whose taint tn1 the memory and
+   shared agreement use; the values are equal, neither side adopts an FMP
+   (non-publishing), and the readings left over are equal, so the caller
+   continues on one stream.  Halt: FmpLowering's stage observation.
+   Abort: the same kind, return data and requests. *)
 Definition fmp_stretch_res_def:
-  fmp_stretch_res D sm fmp0 raw0 eom lo g' (s : venom_state) r r' <=>
+  fmp_stretch_res D X vr eom sm stk g r r' <=>
     case (r, r') of
       (IntRet ir se, IntRet jr te) =>
-        let pub = fmp_sig_flag (\sig. sig.fms_publishes) g' in
-        ?sm1 lo1 tn1.
-          sm SUBMAP sm1 /\ lo <= lo1 /\ (~pub ==> sm1 = sm /\ lo1 = lo) /\
-          jr.iret_adopt_fmp = NONE /\
-          LENGTH jr.iret_values =
-            LENGTH ir.iret_values + (if pub then 1 else 0) /\
-          LIST_REL (fmp_value_rel sm1 NONE {}) ir.iret_values
-            (TAKE (LENGTH ir.iret_values) jr.iret_values) /\
-          (if pub then
-             ?f. ir.iret_adopt_fmp = SOME f /\ LAST jr.iret_values = n2w lo1 /\
-                 fmp_sites_ok sm1 fmp0 raw0 lo1 f /\
-                 fmp_frontier_rel fmp0 raw0 lo1 f
-           else ir.iret_adopt_fmp = NONE) /\
-          ld_memory_agree (fmp_ld_sites sm1) eom tn1.t_mem
+        ?ri PG1 G1 tn1.
+          ri.inst_opcode = RET /\ active_inst g ri se /\
+          frame_reachable vr X stk PG1 G1 tn1 g ri se /\
+          jr.iret_values = ir.iret_values /\
+          ir.iret_adopt_fmp = NONE /\ jr.iret_adopt_fmp = NONE /\
+          ld_memory_agree (fmp_ld_sites sm) eom tn1.t_mem
             se.vs_memory te.vs_memory /\
-          ld_shared_agree D s.vs_call_ctx.cc_address tn1 se te /\
+          ld_shared_agree D se.vs_call_ctx.cc_address tn1 se te /\
           se.vs_returndata = te.vs_returndata
     | (Halt se, Halt te) => dead_result_rel D r r'
     | (Abort ab se, Abort ab' te) =>
@@ -906,14 +919,19 @@ Definition runs_rel_def:
        ?fuel. terminates (run fuel) /\ R (run fuel) (run' fuel'))
 End
 
-(* The stretch's function relation: from related entries, with a source
-   readings stream rs chosen for this run (dead GAS reads the target
-   dropped read from it), the two frame runs are related. *)
+(* The stretch's function relation.  The root's readings are p (used up to
+   the entry) then s's; the source's unread suffix is re-chosen per run as
+   rs (dead GAS reads the target dropped read from it), empty once the
+   target's is, and the result is reachable from the root with p ++ rs. *)
 Definition fmp_stretch_fn_rel_def:
-  fmp_stretch_fn_rel D fmp0 raw0 eom X X' g g' <=>
-    !sm PG tn lo s t.
-      fmp_stretch_entry D sm fmp0 raw0 eom PG tn lo g g' s t ==>
-      ?rs. runs_rel (fmp_stretch_res D sm fmp0 raw0 eom lo g' s)
+  fmp_stretch_fn_rel D X X' vs vs' fmp eom g g' <=>
+    !sm lo stk PG G tn ei s t p.
+      fmp_stretch_root D X X' vs vs' fmp eom /\
+      vs.vs_gas_readings = p ++ s.vs_gas_readings /\
+      fmp_stretch_entry D X vs vs' fmp eom sm lo stk PG G tn g g' ei s t ==>
+      ?rs. (t.vs_gas_readings = [] ==> rs = []) /\
+           runs_rel
+             (fmp_stretch_res D X (vs with vs_gas_readings := p ++ rs) eom sm stk g)
              (\fuel. run_blocks fuel X g (s with vs_gas_readings := rs))
              (\fuel. run_blocks fuel X' g' t)
 End
@@ -921,26 +939,25 @@ End
 (* The stage's induction hypothesis at fn: each callee, at 37 in X, is
    related to its form in X'. *)
 Definition fmp_stretch_callees_def:
-  fmp_stretch_callees D fmp0 raw0 eom X X' fn <=>
+  fmp_stretch_callees D X X' vs vs' fmp eom fn <=>
     !nm g. MEM nm (fn_invoke_targets fn) /\
            lookup_function nm X.ctx_functions = SOME g ==>
       ?g'. lookup_function nm X'.ctx_functions = SOME g' /\
-           fmp_stretch_fn_rel D fmp0 raw0 eom X X' g g'
+           fmp_stretch_fn_rel D X X' vs vs' fmp eom g g'
 End
 
 (* TRIAL 1, the hand-off: FmpLowering lowers fn at 37 against its callees'
    sealed form-56 signatures (fmp_resolve_invoke reads them), giving fn'
    at 38.  With the callees related, fn and fn' are related by the same
    relation.  FmpLowering read ctx_with_fn X' fn: fn still at 37, callees
-   at 56.  Pre is the invariant row stage 37 hands on (its O1 stage
-   contract's output row); nothing else is assumed of fn. *)
+   at 56.  Nothing is assumed of fn beyond O1's stage-37 row, which
+   fmp_stretch_fn_rel's roots carry. *)
 Definition fmp_handoff_def:
-  fmp_handoff Pre D fmp0 raw0 eom X X' <=>
+  fmp_handoff D X X' vs vs' fmp eom <=>
     !fn fn' infos runner.
       lookup_function fn.fn_name X.ctx_functions = SOME fn /\
       lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
       fmp_stage_lowered infos (ctx_with_fn X' fn) runner fn fn' /\
-      o1_fn_shape X fn /\ Pre X fn /\ dead_wf D /\
-      fmp_stretch_callees D fmp0 raw0 eom X X' fn ==>
-      fmp_stretch_fn_rel D fmp0 raw0 eom X X' fn fn'
+      fmp_stretch_callees D X X' vs vs' fmp eom fn ==>
+      fmp_stretch_fn_rel D X X' vs vs' fmp eom fn fn'
 End
