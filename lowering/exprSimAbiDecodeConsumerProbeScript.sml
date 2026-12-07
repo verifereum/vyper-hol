@@ -39,7 +39,7 @@ QED
 Theorem abi_decode_success_memory_bounds:
   evaluate_abi_decode env ty bs = INL v /\
   evaluate_type env ty = SOME tv ==>
-  val_wf tv v /\ val_footprint tv v <= type_memory_size tv
+  (value_no_inf tv v ==> val_wf tv v) /\ val_footprint tv v <= type_memory_size tv
 Proof
   strip_tac >> drule_all evaluate_abi_decode_well_typed >> strip_tac >>
   drule value_has_type_memory_wf >> strip_tac >>

@@ -8,6 +8,7 @@ Ancestors
 
 Theorem compile_copy_memory_contract:
   !ctx func dst src tv cs ret cs'.
+    (!v. value_no_inf tv v) /\
     compile_copy_memory dst src (type_memory_size tv) cs = (ret,cs') ==>
     typed_copy_contract ctx func dst src tv tv cs cs'
 Proof

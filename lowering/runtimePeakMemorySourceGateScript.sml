@@ -5,6 +5,13 @@ Ancestors
   supportedExprTraverse supportedStmtTraverse loweringShapeProps loweringShapeSource
   publicGetterProps compileEnv exprLowering list rich_list alist
 
+Definition runtime_inf_return_free_def:
+  runtime_inf_return_free tops <=>
+    !mut nr name args dflts ret body.
+      MEM (FunctionDecl External mut nr F name args dflts ret body) tops ==>
+      ~is_inf_bytestring_type ret
+End
+
 Definition blueprint_create_root_def:
   blueprint_create_root e <=>
     ?ty raw salted rof order es d.

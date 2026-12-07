@@ -317,7 +317,8 @@ Proof
 QED
 
 Theorem is_comparable_type_inv[local]:
-  !ty. is_comparable_type ty ⇔ (∃b. ty = BaseT b) ∨ (∃fid. ty = FlagT fid)
+  !ty. is_comparable_type ty ⇔ (∃b. ty = BaseT b ∧ b ≠ BytesInfT ∧ b ≠ StringInfT) ∨
+    (∃fid. ty = FlagT fid)
 Proof
   gen_tac >> Cases_on `ty` >- (simp[is_comparable_type_def] >> metis_tac[]) >>
   simp[is_comparable_type_def]

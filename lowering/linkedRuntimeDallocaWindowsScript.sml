@@ -14,6 +14,7 @@ Theorem lower_vyper_runtime_unit_dalloca_windows_mods:
   (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) /\
   check_contract F layouts addr mods = SOME art /\
+  exports_ok layouts addr mods exps /\
   lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
   !fn bb. MEM fn unit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
     dalloca_windows window bb.bb_instructions

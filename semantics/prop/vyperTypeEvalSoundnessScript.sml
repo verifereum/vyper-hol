@@ -281,14 +281,15 @@ Theorem eval_scc_type_sound_results_mutual:
     call_evaluation_safe cx (int_calls_target bt) /\ eval_target_place cx bt st = (res,st') ==>
     case res of INL p => writable_place_result cx st' (PlaceR p) | INR _ => T)) /\
   (!cx g v. !env ty st res st'.
-    well_typed_atarget env g ty /\ value_runtime_typed env ty v /\
+    well_typed_atarget env g ty /\ assignable_type env.type_defs ty /\
+    value_runtime_typed env ty v /\
     env_consistent env cx st /\ state_well_typed st /\
     context_well_typed cx /\ accounts_well_typed st.accounts /\ functions_well_typed cx /\
     call_evaluation_safe cx (int_calls_atarget g) /\ assign_tuple_targets cx g v st = (res,st') ==>
     state_well_typed st' /\ env_consistent env cx st' /\ accounts_well_typed st'.accounts /\
     no_type_error_result res) /\
   (!cx gs vs. !env tys st res st'.
-    LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\
+    LIST_REL (\g ty. well_typed_atarget env g ty /\ assignable_type env.type_defs ty) gs tys /\
     LIST_REL (value_runtime_typed env) tys vs /\
     env_consistent env cx st /\ state_well_typed st /\
     context_well_typed cx /\ accounts_well_typed st.accounts /\ functions_well_typed cx /\

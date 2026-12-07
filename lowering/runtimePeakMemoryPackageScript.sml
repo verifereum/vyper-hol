@@ -83,7 +83,9 @@ Theorem dalloca_windows_packaged_externals[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-    runtime_blueprint_free source_tops) ==>
+    runtime_blueprint_free source_tops) /\
+  (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==>
+    runtime_inf_return_free source_tops) ==>
   EVERY (runtime_external_package_windows window)
     (MAP (set_external_package_target target o package_external_fn source_tops tr keys)
       (FST (classify_functions source_tops)))
@@ -111,7 +113,9 @@ Theorem dalloca_windows_packaged_groups[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-    runtime_blueprint_free source_tops) ==>
+    runtime_blueprint_free source_tops) /\
+  (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==>
+    runtime_inf_return_free source_tops) ==>
   EVERY (runtime_external_group_windows window)
     (MAP (package_external_group source_tops target tr keys) (FST (classify_functions source_tops)))
 Proof
@@ -188,7 +192,9 @@ Theorem dalloca_windows_packaged_fallback[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-    runtime_blueprint_free source_tops) ==>
+    runtime_blueprint_free source_tops) /\
+  (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==>
+    runtime_inf_return_free source_tops) ==>
   (case set_fallback_package_target target
      (package_fallback_fn source_tops tr keys (FST (SND (SND (classify_functions source_tops))))) of
      NONE => T
@@ -258,9 +264,7 @@ Theorem lower_vyper_runtime_unit_dalloca_windows_for:
   source_typing_ok source_tops am tx /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
     runtime_blueprint_free source_tops) /\
   (~(!chunk k. inf_return_dalloca_chunk chunk k ==> window chunk k) ==>
-    (!mut nr name args dflts ret body.
-    MEM (FunctionDecl External mut nr F name args dflts ret body) source_tops ==>
-    ~is_inf_bytestring_type ret)) ==>
+    runtime_inf_return_free source_tops) ==>
   !fn bb. MEM fn unit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
     dalloca_windows window bb.bb_instructions
 Proof
@@ -300,9 +304,7 @@ QED
 Theorem lower_vyper_runtime_unit_dalloca_windows:
   lower_vyper_runtime_unit source_tops policy = SOME unit /\
   source_typing_ok source_tops am tx /\ runtime_blueprint_free source_tops /\
-  (!mut nr name args dflts ret body.
-    MEM (FunctionDecl External mut nr F name args dflts ret body) source_tops ==>
-    ~is_inf_bytestring_type ret) ==>
+  runtime_inf_return_free source_tops ==>
   !fn bb. MEM fn unit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
     dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
                                 create_copy_dalloca_chunk chunk k) bb.bb_instructions

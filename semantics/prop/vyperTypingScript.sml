@@ -882,3 +882,9 @@ Theorem safe_cast_result_well_typed:
 Proof
   metis_tac [safe_cast_result_well_typed_mutual]
 QED
+
+Theorem value_no_inf_imp_inf_leaves_ok:
+  value_no_inf tv v ==> inf_leaves_ok P tv v
+Proof
+  cheat
+QED

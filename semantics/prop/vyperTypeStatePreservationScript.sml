@@ -74,6 +74,7 @@ QED
 
 Theorem decode_base_from_slot_well_typed:
   !slot tv. well_formed_type_value tv /\
+    tv <> BaseTV BytesInfT /\ tv <> BaseTV StringInfT /\
     (!n. tv <> BaseTV (StringT n)) /\
     (!n. tv <> BaseTV (BytesT (Dynamic n))) /\
     (!tvs. tv <> TupleTV tvs) /\

@@ -24,6 +24,7 @@ Theorem compile_copy_dynarray_path:
   !ctx func cenv elem_ty elem_tv src_capacity dst_capacity vs dst src cs ret cs' ss dst_addr src_addr.
     compile_copy_dynarray_typed cenv dst elem_ty dst_capacity src elem_ty cs = (ret,cs') /\
     type_memory_bytes cenv elem_ty = type_memory_size elem_tv /\
+    all_inf_leaves_ok (K F) elem_tv vs /\
     src_capacity <= dst_capacity /\ dst_capacity < dimword(:256) /\
     lowered_value_rel (ArrayT elem_ty (Dynamic src_capacity))
       (ArrayTV elem_tv (Dynamic src_capacity)) (ArrayV (DynArrayV vs)) src ss /\

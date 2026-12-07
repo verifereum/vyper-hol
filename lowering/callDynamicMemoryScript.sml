@@ -36,22 +36,7 @@ Proof
   simp[w2n_n2w] >> gvs[Abbr `raw_headroom`, MAX_DEF] >> decide_tac
 QED
 
-Theorem call_raw_variant_headroom:
-  !tops rp unit am tx vs0 fmp vi.
-    lower_vyper_runtime_unit tops rp = SOME unit /\
-    source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
-    initial_venom_state_rel tops am tx vs0 /\
-    vs0.vs_fmp = vs0.vs_initial_fmp /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
-    unit_alloca_budget unit.cu_context +
-      32 * ctx_dload_count unit.cu_context <= w2n fmp /\
-    raw_variant fmp vi vs0 /\
-    LENGTH vi.vs_outcomes < 2 ** 64 /\
-    outcomes_accounts_typed (SOME vi.vs_outcomes) /\
-    LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64 ==>
-    !fn inst s. raw_reachable vi unit.cu_context fn inst s ==>
-      dalloca_fmp_headroom inst s
-Proof
+(* Original scratch-trial proof:
   rpt gen_tac >> strip_tac >>
   `initial_venom_state_rel tops am tx vi` by
     metis_tac[raw_variant_initial_venom_state_rel] >>
@@ -95,6 +80,33 @@ Proof
   (impl_tac >- (asm_rewrite_tac[] >> metis_tac[])) >>
   disch_then (qspecl_then [`am`, `tx`, `vi`] mp_tac) >>
   (impl_tac >- asm_rewrite_tac[]) >> simp[]
+*)
+Theorem call_raw_variant_headroom:
+  !tops rp unit am tx vs0 fmp vi.
+    lower_vyper_runtime_unit tops rp = SOME unit /\
+    source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
+    initial_venom_state_rel tops am tx vs0 /\
+    vs0.vs_fmp = vs0.vs_initial_fmp /\
+    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    unit_alloca_budget unit.cu_context +
+      32 * ctx_dload_count unit.cu_context <= w2n fmp /\
+    raw_variant fmp vi vs0 /\
+    LENGTH vi.vs_outcomes < 2 ** 64 /\
+    outcomes_accounts_typed (SOME vi.vs_outcomes) /\
+    LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+    !fn inst s. raw_reachable vi unit.cu_context fn inst s ==>
+      dalloca_fmp_headroom inst s
+Proof
+  rpt gen_tac >> strip_tac >>
+  `initial_venom_state_rel tops am tx vi` by
+    metis_tac[raw_variant_initial_venom_state_rel] >>
+  `~vi.vs_halted` by fs[initial_venom_state_rel_def] >>
+  `vi.vs_initial_fmp = fmp /\ vi.vs_fmp = fmp` by
+    (qpat_assum `raw_variant fmp vi vs0`
+       (mp_tac o AP_TERM ``\st:venom_state. (st.vs_initial_fmp, st.vs_fmp)``
+               o REWRITE_RULE [raw_variant_def, gas_variant_def]) >>
+     simp[] >> metis_tac[]) >>
+  metis_tac[lower_vyper_runtime_unit_raw_headroom]
 QED
 
 Theorem call_state_rel_calldata_bound:

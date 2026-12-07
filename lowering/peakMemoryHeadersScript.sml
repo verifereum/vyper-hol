@@ -9,6 +9,7 @@
  *)
 Theory peakMemoryHeaders
 Ancestors
+  runtimePeakMemorySourceGate
   vfmCalldataBound vfmExecution vfmExecutionProp vfmState vfmContext
   vfmConstants vfmBuffer
   fmpLowerSequenceExec venomLayout
@@ -273,9 +274,7 @@ val lower_vyper_runtime_unit_dynamic_peak_memory_bound_quote : term = “
                   (CreateTarget (CreateFromBlueprint raw) salted rof order)
                   es d)
          d0) dflts) /\
-    (!mut nr name args dflts ret body.
-    MEM (FunctionDecl External mut nr F name args dflts ret body) tops ==>
-    ~is_inf_bytestring_type ret) /\
+    runtime_inf_return_free tops /\
     initial_venom_state_rel tops am tx vs /\
     vs.vs_initial_fmp = n2w cp_fmp /\
     vs.vs_fmp = n2w cp_fmp /\

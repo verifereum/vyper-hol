@@ -18,7 +18,7 @@ Definition layout_height_def:
 End
 
 Theorem nonbytes_nonword_local_val_path:
-  ~is_word_type t /\ ~is_bytestring_type t /\
+  ~is_word_type t /\ ~is_bytestring_type t /\ ~is_inf_bytestring_type t /\
   evaluate_type (get_tenv cx) t = SOME tv /\
   local_val_at cenv cx n k tv v ==>
   local_path_at cenv cx n k tv
