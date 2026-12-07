@@ -1549,7 +1549,8 @@ Definition translate_expr_with_policy_def:
     let body' = translate_expr_with_policy resolve ctx body in
     let orelse' = translate_expr_with_policy resolve ctx orelse in
     let ty = translate_type (expr_type_ctx ctx) ret_ty in
-    IfExp (case ty of FlagT _ => expr_type body' | _ => ty) test' body' orelse') /\
+    fold_pin_constant
+      (IfExp (case ty of FlagT _ => expr_type body' | _ => ty) test' body' orelse')) /\
 
   (* Tuple: Vyper types a tuple literal by its context (e.g. the parameter
      it is passed to), so members may be wider than the elements. *)
