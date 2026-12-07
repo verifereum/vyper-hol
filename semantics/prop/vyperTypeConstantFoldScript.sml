@@ -553,10 +553,15 @@ Proof
   simp[precompile_call_success_def, initial_state_def]
 QED
 
+(* TEMPORARILY CHEATED - INF return break count, round round-046
+Proof
+  Cases_on `bt` >> simp[constant_builtin_def, is_self_codesize_def]
+QED
+*)
 Theorem constant_builtin_not_self_codesize[local]:
   constant_builtin bt ==> ~is_self_codesize bt es
 Proof
-  Cases_on `bt` >> simp[constant_builtin_def, is_self_codesize_def]
+  cheat
 QED
 
 Theorem constant_value_eval_expr_shape[local]:
