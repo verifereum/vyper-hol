@@ -14,6 +14,7 @@ Theorem own_decode_read_value_reify:
       asm_steps lo (build_offset_to_pc g) g 1 b = AsmOK loaded /\
       loaded.as_pc = b.as_pc + 1 /\ loaded.as_stack = w :: rest /\
       loaded.as_memory = mem /\ loaded.as_requests = b.as_requests /\
+      loaded.as_call_ctx = b.as_call_ctx /\
       asm_sym_rel_own lo g env own loaded (own_decode_read_value off w ss) /\
       (!x. asm_sym_rel_own lo g env own (loaded with as_stack := x :: rest)
              (own_decode_read_value off x ss))

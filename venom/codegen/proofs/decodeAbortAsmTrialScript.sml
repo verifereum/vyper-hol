@@ -1,7 +1,8 @@
 Theory decodeAbortAsmTrial
 Ancestors
   decodeAbortDefs contextRawReachable contextCodegenRel
-  requestCutNativeAbortVisit dftGasFromListLocator
+  requestCutNativeAbortVisit dftGasFromListLocator dftGasInvOracleFrame
+  asmSymBridge asmSem
   venomExecProps venomInstProps venomExecSemantics venomState venomInst venomEffects
   venomWf finite_map pred_set list rich_list arithmetic
 
@@ -150,4 +151,13 @@ Proof
       (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>) = Abort Revert_abort post` by
     (irule (CONJUNCT2 (CONJUNCT2 fuel_mono)) >> simp[] >> qexists_tac `later` >> simp[]) >>
   gvs[]
+QED
+
+Theorem decode_abort_read_nonstatic:
+  raw_reachable vs C fn i st /\ ~vs.vs_call_ctx.cc_static /\
+  st.vs_call_ctx = fetch.as_call_ctx /\ asm_sym_rel_own lo p env own fetch ss ==>
+  ~st.vs_call_ctx.cc_static /\ ~fetch.as_call_ctx.cc_static /\
+  ~ss.sym_base.as_call_ctx.cc_static
+Proof
+  strip_tac >> drule raw_reachable_call_ctx >> fs[asm_sym_rel_own_def]
 QED
