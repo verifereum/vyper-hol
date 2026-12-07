@@ -1158,6 +1158,7 @@ Definition check_toplevel_decl_def:
     | FlagDecl id members => T
     | InterfaceDecl id funcs =>
         EVERY (\(fn,args,ret,mut).
+          ~MEM "self" (MAP FST args) /\
           params_ok tenv args /\ (ret = NoneT \/ assignable_type tenv ret)) funcs
     | EventDecl id fields =>
         LENGTH (FILTER SND fields) <= 3 /\
@@ -1166,6 +1167,7 @@ Definition check_toplevel_decl_def:
                                   (indexed ==> event_indexable_type ty)) fields
     | ErrorDecl id args => params_ok tenv args
     | FunctionDecl vis mut nr rr name args dflts ret body =>
+        ~MEM "self" (MAP FST args) /\
         params_ok tenv args /\ (ret = NoneT \/ assignable_type tenv ret) /\
         function_header_ok vis mut nr rr name args dflts ret /\
         function_mutability_ok mods vis mut nr dflts body /\

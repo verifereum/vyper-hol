@@ -763,15 +763,17 @@ End
 Definition interface_func_types_valid_def:
   interface_func_types_valid nominal_index all_import_maps ctx
       (JInterfaceFunc _ args ret_ann _) =
-    (EVERY (arg_type_valid nominal_index all_import_maps ctx) args ∧
+    (EVERY (λarg. case arg of JArg name _ _ => name ≠ "self") args ∧
+     EVERY (arg_type_valid nominal_index all_import_maps ctx) args ∧
      annotation_resolved nominal_index all_import_maps ctx ret_ann)
 End
 
 Definition function_arg_types_valid_def:
   function_arg_types_valid nominal_index all_import_maps ctx [] [] = T ∧
   function_arg_types_valid nominal_index all_import_maps ctx
-      (JArg _ inferred ann :: args) (func_inferred :: tys) =
-    (declaration_type_valid nominal_index all_import_maps ctx inferred ann ∧
+      (JArg name inferred ann :: args) (func_inferred :: tys) =
+    (name ≠ "self" ∧
+     declaration_type_valid nominal_index all_import_maps ctx inferred ann ∧
      inferred_type_consistent (expr_type_ctx ctx)
        (canonical_decl_type nominal_index all_import_maps ctx inferred ann)
        func_inferred ∧
