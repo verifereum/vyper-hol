@@ -1025,6 +1025,7 @@ Proof
      decide_tac) >>
   drule callDynamicMemoryTheory.call_source_raw_fmp >>
   disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
+  `w2n fmp < 2 ** 254` by metis_tac[] >>
   `!vi. raw_variant fmp vi vs ==>
         raw_unit_memory_ok unit.cu_context vi /\
         ptr_discipline 0 unit.cu_context vi /\
@@ -1200,7 +1201,7 @@ Theorem deploy_gas_optimized_result:
   fixed_region_reserved (imm_len tops) dunit.cu_context /\
   (!eom. max_live_eom dout.po_unit.cu_context = SOME eom ==>
          eom <= w2n vs.vs_initial_fmp) /\
-  w2n vs.vs_initial_fmp <= w2n fmp /\
+  w2n vs.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
   (!vi. raw_variant fmp vi vs ==>
     ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
       raw_unit_memory_ok dunit.cu_context vi /\

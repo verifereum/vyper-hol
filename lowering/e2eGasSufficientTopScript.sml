@@ -229,6 +229,7 @@ Proof
      decide_tac) >>
   drule callDynamicMemoryTheory.call_source_raw_fmp >>
   disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
+  `w2n fmp < 2 ** 254` by metis_tac[] >>
   `!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
       ptr_discipline 0 unit.cu_context vi /\
