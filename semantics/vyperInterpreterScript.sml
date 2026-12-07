@@ -198,6 +198,9 @@ Definition bound_def:
   stmt_bound ts (Append bt e) =
     1 + base_target_bound ts bt
       + expr_bound ts e ∧
+  stmt_bound ts (Extend bt e) =
+    1 + base_target_bound ts bt
+      + expr_bound ts e ∧
   stmt_bound ts (Assign g e) =
     1 + target_bound ts g
       + expr_bound ts e ∧
@@ -1625,6 +1628,12 @@ Definition evaluate_def:
     tv <- eval_expr cx e;
     v <- read_result cx tv;
     append_place cx p v
+  od ∧
+  eval_stmt cx (Extend t e) = do
+    p <- eval_target_place cx t;
+    tv <- eval_expr cx e;
+    v <- read_result cx tv;
+    extend_array_place cx p v
   od ∧
   eval_stmt cx (Assign (BaseTarget t) e) = do
     pv <- eval_expr cx e;

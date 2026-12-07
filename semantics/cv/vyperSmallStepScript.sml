@@ -24,6 +24,8 @@ Datatype:
   | CustomErrorK identifier (type list) eval_continuation
   | LogK nsid eval_continuation
   | PopK eval_continuation
+  | ExtendK expr eval_continuation
+  | ExtendK1 place eval_continuation
   | AppendK expr eval_continuation
   | AppendK1 place eval_continuation
   | AnnAssignK identifier type_value eval_continuation
@@ -294,6 +296,8 @@ Definition eval_stmt_cps_def:
     (case evaluate_type (get_tenv cx) typ of
        NONE => AK cx (ApplyExc (Error (TypeError "AnnAssign evaluate_type"))) st k
      | SOME tyv => eval_expr_cps cx e st (AnnAssignK id tyv k)) ∧
+  eval_stmt_cps cx (Extend t e) st k =
+    eval_target_place_cps cx t st (ExtendK e k) ∧
   eval_stmt_cps cx (Append t e) st k =
     eval_target_place_cps cx t st (AppendK e k) ∧
   eval_stmt_cps cx (Assign (BaseTarget t) e) st k =
@@ -374,6 +378,8 @@ Definition apply_exc_def:
   apply_exc cx ex st (RaiseK k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (CustomErrorK _ _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (LogK _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (ExtendK _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (ExtendK1 _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (AppendK _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (AppendK1 _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (AnnAssignK _ _ k) = AK cx (ApplyExc ex) st k ∧  (* id, tyv unused *)
@@ -446,6 +452,8 @@ End
 
 
 Definition apply_place_def:
+  apply_place cx p st (ExtendK e k) =
+    eval_expr_cps cx e st (ExtendK1 p k) /\
   apply_place cx p st (AppendK e k) =
     eval_expr_cps cx e st (AppendK1 p k) /\
   apply_place cx p st (PopK k) =
@@ -499,6 +507,8 @@ Definition apply_tv_def:
     liftk cx ApplyVal (read_result cx tv st) (ReturnK k) ∧
   apply_tv cx tv st (AnnAssignK id tyv k) =
     liftk cx ApplyVal (read_result cx tv st) (AnnAssignK id tyv k) ∧
+  apply_tv cx tv st (ExtendK1 p k) =
+    liftk cx ApplyVal (read_result cx tv st) (ExtendK1 p k) ∧
   apply_tv cx tv st (AppendK1 btv k) =
     liftk cx ApplyVal (read_result cx tv st) (AppendK1 btv k) ∧
 
@@ -573,6 +583,8 @@ Definition apply_val_def:
       u <<- (case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0);
       res <- lift_sum (evaluate_binop u ptv bop cur v);
       write_place cx p res od st) k ∧
+  apply_val cx v st (ExtendK1 p k) =
+    liftk cx (K Apply) (extend_array_place cx p v st) k ∧
   apply_val cx v st (AppendK1 p k) =
     liftk cx (K Apply) (append_place cx p v st) k ∧
   apply_val cx v st (RangeK1 e k) = eval_expr_cps cx e st (RangeK2 v k) ∧

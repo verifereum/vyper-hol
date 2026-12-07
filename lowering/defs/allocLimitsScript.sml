@@ -580,6 +580,12 @@ Definition alloc_limits_stmt_def:
         SOME (ValPT (ArrayT t _)) =>
           ¬is_word_type t ⇒ type_memory_bytes cenv t < 2 ** 64
       | _ => T)) ∧
+  alloc_limits_stmt cenv (Extend tgt e) =
+    (alloc_limits_target cenv tgt ∧ alloc_limits_expr cenv e ∧
+     (case target_place_type cenv tgt of
+        SOME (ValPT (ArrayT t _)) =>
+          ¬is_word_type t ⇒ type_memory_bytes cenv t < 2 ** 64
+      | _ => T)) ∧
   alloc_limits_stmt cenv (Log id es) =
     (alloc_limits_exprs cenv es ∧ log_alloc_ok cenv id es) ∧
   alloc_limits_stmt cenv (Assert c reason) =

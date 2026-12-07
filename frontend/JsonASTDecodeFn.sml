@@ -228,6 +228,7 @@ val JS_Assign_tm = jastk "JS_Assign"
 val JS_AnnAssign_tm = jastk "JS_AnnAssign"
 val JS_AugAssign_tm = jastk "JS_AugAssign"
 val JS_Append_tm = jastk "JS_Append"
+val JS_Extend_tm = jastk "JS_Extend"
 
 fun mk_JS_Expr e = mk_comb(JS_Expr_tm, e)
 fun mk_JS_Return eopt = mk_comb(JS_Return_tm, lift_option json_expr_ty I eopt)
@@ -252,6 +253,7 @@ fun mk_JS_AnnAssign (var, ty, ann, v) =
   list_mk_comb(JS_AnnAssign_tm, [fromMLstring var, ty, ann, v])
 fun mk_JS_AugAssign (tgt, op_tm, v) = list_mk_comb(JS_AugAssign_tm, [tgt, op_tm, v])
 fun mk_JS_Append (tgt, v) = list_mk_comb(JS_Append_tm, [tgt, v])
+fun mk_JS_Extend (tgt, v) = list_mk_comb(JS_Extend_tm, [tgt, v])
 
 (* ===== Iterator Constructors ===== *)
 
@@ -976,6 +978,13 @@ fun d_json_stmt () : term decoder = achoose "stmt" [
         check (field "func" $ field "type" $ tuple2 (field "name" string, field "typeclass" string))
               (fn p => p = ("append", "member_function")) "not append" $
         JSONDecode.map (fn (tgt, e) => mk_JS_Append(tgt, e)) $
+        tuple2 (field "func" $ field "value" json_base_target,
+                field "args" $ sub 0 json_expr),
+      (* extend call *)
+      check_ast_type "Call" $
+        check (field "func" $ field "type" $ tuple2 (field "name" string, field "typeclass" string))
+              (fn p => p = ("extend", "member_function")) "not extend" $
+        JSONDecode.map (fn (tgt, e) => mk_JS_Extend(tgt, e)) $
         tuple2 (field "func" $ field "value" json_base_target,
                 field "args" $ sub 0 json_expr),
       (* other expression statement *)

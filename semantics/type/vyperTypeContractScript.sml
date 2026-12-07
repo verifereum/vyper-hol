@@ -258,6 +258,7 @@ Definition custom_errors_stmt_ok_def:
   custom_errors_stmt_ok mods (Assign tgt e) = T ∧
   custom_errors_stmt_ok mods (AugAssign ty tgt bop e) = T ∧
   custom_errors_stmt_ok mods (Append tgt e) = T ∧
+  custom_errors_stmt_ok mods (Extend tgt e) = T ∧
   custom_errors_stmt_ok mods (AnnAssign id ty e) = T ∧
   custom_errors_stmts_ok mods [] = T ∧
   custom_errors_stmts_ok mods (stmt::rest) =
@@ -803,6 +804,8 @@ Definition stmt_mutability_ok_def:
   stmt_mutability_ok mods mut (AugAssign _ tgt _ e) =
     (write_mutability_ok mods mut tgt /\ expr_mutability_ok mods mut e) /\
   stmt_mutability_ok mods mut (Append tgt e) =
+    (write_mutability_ok mods mut tgt /\ expr_mutability_ok mods mut e) /\
+  stmt_mutability_ok mods mut (Extend tgt e) =
     (write_mutability_ok mods mut tgt /\ expr_mutability_ok mods mut e) /\
   stmt_mutability_ok mods mut (AnnAssign _ _ e) = expr_mutability_ok mods mut e /\
   stmts_mutability_ok mods mut [] = T /\

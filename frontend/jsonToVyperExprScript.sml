@@ -2061,6 +2061,8 @@ Definition translate_stmt_def:
       (translate_binop op) val') /\
   (translate_stmt nominal_index all_import_maps ctx (JS_Append tgt val) =
     Append (translate_base_target ctx tgt) (translate_expr ctx val)) /\
+  (translate_stmt nominal_index all_import_maps ctx (JS_Extend tgt val) =
+    Extend (translate_base_target ctx tgt) (translate_expr ctx val)) /\
   (translate_stmts nominal_index all_import_maps ctx [] = []) /\
   (translate_stmts nominal_index all_import_maps ctx (stmt :: rest) =
     let next_ctx =

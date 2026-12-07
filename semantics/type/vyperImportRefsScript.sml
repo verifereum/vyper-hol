@@ -139,6 +139,8 @@ Definition imported_stmt_refs_ok_def:
     (imported_type_refs_ok ty /\ imported_base_target_refs_ok target /\ imported_expr_refs_ok e) /\
   imported_stmt_refs_ok (Append target e) =
     (imported_base_target_refs_ok target /\ imported_expr_refs_ok e) /\
+  imported_stmt_refs_ok (Extend target e) =
+    (imported_base_target_refs_ok target /\ imported_expr_refs_ok e) /\
   imported_stmt_refs_ok (AnnAssign _ ty e) =
     (imported_type_refs_ok ty /\ imported_expr_refs_ok e) /\
   imported_stmts_refs_ok [] = T /\
