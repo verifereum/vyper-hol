@@ -6,7 +6,7 @@ Ancestors
   gasOutcomeIfSuffixMods gasContext gasExemptCertMods bodyFullIfExpReach
   exprSimMemorySource stmtSimForParts stmtSimDefs fragExec fragGasOriginPtr
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState finite_map
-  forConsBodyGas bodyFullPredsMods
+  forConsBodyGas bodyFullPredsMods stmtSimForRounds gasOutcomeFullCompose
 
 Theorem for_captured_storage_cons_from_stages_mods:
   ~s.vs_halted /\
@@ -209,3 +209,33 @@ Resume for_captured_storage_cons_from_stages_mods[increment]:
 QED
 
 Finalise for_captured_storage_cons_from_stages_mods
+
+Theorem for_captured_storage_guarded_round:
+  ~s.vs_halted /\
+  (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
+        (INL more,es with gas_obs := gs)) /\
+  (more ==>
+   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+     (bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id tyv v)
+       (finally (try (ignore_bind (eval_stmts cx stmts) (return F))
+                     handle_loop_exception) pop_scope)))
+     (es,s,G,tn) Q R) /\
+  (~more ==> ?t G' tn'. !H. valid_horizon cx st0 H es.storage_trace ==>
+     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (OK t,G',tn') /\
+     Q H (INL T) (es with gas_obs := []) G' tn' t) ==>
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    (eval_for_round cx tyv id stmts cur a rs) (es,s,G,tn) Q R
+Proof
+  Cases_on `more` >> simp[] >> strip_tac
+  >- (irule gasOutcomeFullTheory.gas_outcome_full_mods_source_cong >>
+      goal_assum (drule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)) >>
+      asm_simp_tac bool_ss
+        [eval_for_round_def,bind_def,pairTheory.pair_case_def,sumTheory.sum_case_def,
+         ignore_bind_def]) >>
+  irule gas_outcome_full_mods_pure >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`G'`,`es`,`INL T`,`t`,`tn'`] >>
+  asm_simp_tac bool_ss
+    [eval_for_round_def,bind_def,pairTheory.pair_case_def,sumTheory.sum_case_def,return_def]
+QED
