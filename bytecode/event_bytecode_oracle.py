@@ -151,7 +151,9 @@ def main():
             if args.update:
                 destination.mkdir(parents=True, exist_ok=True)
             expected = {p.name for p in generated.iterdir()}
-            if destination.exists() and {p.name for p in destination.iterdir()} - expected:
+            companions = {"README.md", "libp.vy", *(f"{stem}.vy" for stem in stems + checker_stems)}
+            allowed = expected | companions if generated == ast_dir else expected
+            if destination.exists() and {p.name for p in destination.iterdir()} - allowed:
                 raise RuntimeError(f"unexpected files in {destination}")
             for source in generated.iterdir():
                 target = destination / source.name
