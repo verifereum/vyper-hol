@@ -1539,10 +1539,8 @@ Definition compile_bytelike_literal_def:
     let alloc_size = 32 + ((max_len + 31) DIV 32) * 32 in
     do buf_alloc <- compile_alloc_buffer alloc_size;
        let buf_op = buf_alloc.buf_operand in
-       do (* Store length at buf_op *)
+       do compile_store_byte_chunks buf_op bytez 32;
           emit_void MSTORE [buf_op; Lit (n2w bytez_length)];
-          (* Python materializes each chunk address directly as buf + 32 + i. *)
-          compile_store_byte_chunks buf_op bytez 32;
           return buf_alloc
        od
     od
