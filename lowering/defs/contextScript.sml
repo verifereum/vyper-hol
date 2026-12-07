@@ -934,6 +934,88 @@ Definition compile_load_memory_def:
       return ptr_op
 End
 
+Definition begin_slot_loop_def:
+  begin_slot_loop prefix count =
+    do cond_lbl <- fresh_label (prefix ++ "_cond");
+       body_lbl <- fresh_label (prefix ++ "_body");
+       exit_lbl <- fresh_label (prefix ++ "_exit");
+       counter <- fresh_var;
+       emit_inst ASSIGN [Lit 0w] [counter];
+       emit_inst JMP [Label cond_lbl] [];
+       new_block cond_lbl;
+       lt_op <- emit_op LT [Var counter; count];
+       done_op <- emit_op ISZERO [lt_op];
+       emit_inst JNZ [done_op; Label exit_lbl; Label body_lbl] [];
+       new_block body_lbl;
+       return (counter, cond_lbl, exit_lbl)
+    od
+End
+
+Definition end_slot_loop_def:
+  end_slot_loop (counter, cond_lbl, exit_lbl) =
+    do next <- emit_op ADD [Var counter; Lit 1w];
+       emit_inst ASSIGN [next] [counter];
+       emit_inst JMP [Label cond_lbl] [];
+       new_block exit_lbl;
+       return ()
+    od
+End
+
+Definition clear_slot_words_def:
+  clear_slot_words store_op slot off 0 = return () ∧
+  clear_slot_words store_op slot off (SUC n) =
+    do dst <- emit_op ADD [slot; Lit (n2w off)];
+       emit_void store_op [dst; Lit 0w];
+       clear_slot_words store_op slot (SUC off) n
+    od
+End
+
+Definition compile_store_empty_slots_def:
+  compile_store_empty_slots cenv slot ty store_op =
+    (if is_bytestring_type ty ∨ (∃e n. ty = ArrayT e (Dynamic n)) then
+       emit_void store_op [slot; Lit 0w]
+     else if ¬is_abi_dynamic cenv.ce_struct_fields ty then
+       let words = type_memory_bytes cenv ty DIV 32 in
+       if words < 6 then clear_slot_words store_op slot 0 words
+       else
+         do loop <- begin_slot_loop "clear_words" (Lit (n2w words));
+            dst <- emit_op ADD [slot; Var (FST loop)];
+            emit_void store_op [dst; Lit 0w];
+            end_slot_loop loop
+         od
+     else if ¬acyclic_struct_metadata cenv.ce_struct_fields then
+       emit_void INVALID []
+     else case ty of
+       ArrayT elem (Fixed n) =>
+         do loop <- begin_slot_loop "clear_elements" (Lit (n2w n));
+            off <- emit_op MUL [Var (FST loop); Lit (n2w (type_memory_bytes cenv elem DIV 32))];
+            dst <- emit_op ADD [slot; off];
+            compile_store_empty_slots cenv dst elem store_op;
+            end_slot_loop loop
+         od
+     | TupleT tys => compile_clear_slot_members cenv slot tys 0 store_op
+     | StructT nsid => compile_clear_slot_members cenv slot
+         (MAP (FST o SND) (get_struct_fields cenv.ce_struct_fields (nsid_to_string nsid)))
+         0 store_op
+     | _ => emit_void INVALID []) ∧
+  compile_clear_slot_members cenv slot [] off store_op = return () ∧
+  compile_clear_slot_members cenv slot (ty::tys) off store_op =
+    (do dst <- emit_op ADD [slot; Lit (n2w off)];
+        compile_store_empty_slots cenv dst ty store_op;
+        compile_clear_slot_members cenv slot tys
+          (off + type_memory_bytes cenv ty DIV 32) store_op
+     od)
+Termination
+   WF_REL_TAC `measure (λx. case x of
+       INL (cenv,slot,ty,store_op) => 3 * type_rank cenv.ce_struct_fields ty
+     | INR (cenv,slot,tys,off,store_op) =>
+         3 * SUM (MAP (type_rank cenv.ce_struct_fields) tys) + 1)` >>
+   rpt strip_tac >> gvs[] >>
+   ASM_SIMP_TAC std_ss [type_rank_struct_equation] >>
+   simp[type_rank_def, MAP_MAP_o, o_DEF, type_rank_positive] >>
+   CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[] >> decide_tac
+End
+
 (* ===== Store to Storage/Transient Slots ===== *)
 (* Copy a value of type ty at memory src to the slots from slot (transient
    storage if transient).  Only the words holding the value are written: a
@@ -1008,27 +1090,15 @@ Definition compile_store_slots_def:
   compile_copy_elements_to_slots cenv src slot elem count_op transient =
     (let elem_mem_size = type_memory_bytes cenv elem in
      let elem_words = elem_mem_size DIV 32 in
-     do cond_lbl <- fresh_label "dyn_cond";
-        body_lbl <- fresh_label "dyn_body";
-        exit_lbl <- fresh_label "dyn_exit";
-        counter <- fresh_var;
-        emit_inst ASSIGN [Lit 0w] [counter];
-        emit_inst JMP [Label cond_lbl] [];
-        new_block cond_lbl;
-        lt_op <- emit_op LT [Var counter; count_op];
-        done_op <- emit_op ISZERO [lt_op];
-        emit_inst JNZ [done_op; Label exit_lbl; Label body_lbl] [];
-        new_block body_lbl;
-        src_off <- emit_op MUL [Var counter; Lit (n2w elem_mem_size)];
-        src_elem <- emit_op ADD [src; src_off];
-        slot_off <- emit_op MUL [Var counter; Lit (n2w elem_words)];
-        slot_elem <- emit_op ADD [slot; slot_off];
-        compile_store_slots cenv src_elem slot_elem elem transient;
-        new_ctr <- emit_op ADD [Var counter; Lit 1w];
-        emit_inst ASSIGN [new_ctr] [counter];
-        emit_inst JMP [Label cond_lbl] [];
-        _ <- new_block exit_lbl;
-        return ()
+     do loop <- begin_slot_loop "dyn" count_op;
+        let counter = Var (FST loop) in
+        do src_off <- emit_op MUL [counter; Lit (n2w elem_mem_size)];
+           src_elem <- emit_op ADD [src; src_off];
+           slot_off <- emit_op MUL [counter; Lit (n2w elem_words)];
+           slot_elem <- emit_op ADD [slot; slot_off];
+           compile_store_slots cenv src_elem slot_elem elem transient;
+           end_slot_loop loop
+        od
      od)
 Termination
    WF_REL_TAC `measure (λx. case x of
