@@ -199,7 +199,7 @@ Proof
   rename1 `lookup_function "__entry" _ = SOME entry_fn` >>
   qspecl_then [`0`, `unit.cu_context`, `"__entry"`, `entry_fn`, `vs`]
     mp_tac lowered_unit_dload_headroom_ok_from >> simp[] >>
-  drule lowering_context_ok_dload_budget >>
+  drule lowering_context_ok_static_headroom >>
   simp[ctx_dload_count_def, FILTER_FLAT, LENGTH_FLAT, MAP_MAP_o,
        combinTheory.o_DEF]
 QED

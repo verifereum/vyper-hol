@@ -186,7 +186,8 @@ Theorem o1_static_stage_fmp_lowering_fixed:
     (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
     (o1_inv D 3 C
        (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-     fmp_variant_room (SOME fmp) C' vs' ==>
+     fmp_variant_room (SOME fmp) C' vs' /\
+     w2n vs'.vs_initial_fmp < 2 ** 254 ==>
      ctx_sim_fuel I D C C'
        (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
      ctx_abort_rq D C C'

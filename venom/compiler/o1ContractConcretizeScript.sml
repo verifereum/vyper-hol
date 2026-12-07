@@ -1,6 +1,5 @@
 (*
- * ConcretizeMemLoc (stage 2), static stage: the output state's headroom
- * (fmp_variant_room NONE) puts the DALLOCA region above the layout end.
+ * ConcretizeMemLoc (stage 2): the layout end is at or below the initial FMP.
  *)
 Theory o1ContractConcretize
 Ancestors
@@ -17,7 +16,8 @@ Theorem o1_static_stage_concretize_mem_loc_headroom:
     o1_pre 2 C C' /\ dead_wf D /\ o1_ctx_shape C /\
     o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
     code_layout_valid vs /\ o1_inv D 2 C vs /\
-    (ctx_has_dalloca C ==> fmp_variant_room NONE C' vs) ==>
+    fmp_variant_room NONE C' vs /\
+    w2n vs.vs_initial_fmp < 2 ** 254 ==>
     ctx_sim_fuel (pass_fuel (EL 2 o1_fn_passes) C') D C C' vs vs /\
     ctx_abort_rq D C C' vs vs /\
     o1_inv D (SUC 2) C' vs
@@ -33,8 +33,7 @@ Proof
   drule_all concretize_stage_shape >> strip_tac >>
   `EVERY ssa_form C'.ctx_functions` by
     (irule concretize_stage_ssa_form >> metis_tac[]) >>
-  `ctx_has_dalloca C ==>
-   ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp` by
+  `eom <= w2n vs.vs_initial_fmp` by
     metis_tac[] >>
   `ctx_sim_fuel (pass_fuel (CFP_Simple VP_ConcretizeMemLoc) C') D C C' vs vs` by
     (simp[pass_fuel_def] >>
