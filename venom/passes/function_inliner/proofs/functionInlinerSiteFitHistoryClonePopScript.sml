@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitHistoryClonePop
 Ancestors
+  contextRawReachableLabels
   functionInlinerSiteFitHistoryMaps functionInlinerSiteFitHistory functionInlinerSiteFitRet
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitAllocNext
   functionInlinerSiteReplayReturnBind functionInlinerSiteStep functionInlinerSiteCall
@@ -373,7 +374,7 @@ Proof
     (strip_assume_tac o MATCH_MP inl_fit_clone_raw_environment) >>
   `g.if_state.vs_initial_fmp = f.if_state.vs_initial_fmp /\ g.if_state.vs_labels = f.if_state.vs_labels` by
     (fs[inl_saved_frame_def] >>
-     metis_tac[ctxLookupAgreeTheory.raw_reachable_initial_fmp,o1PassLiftTheory.raw_reachable_labels]) >>
+     metis_tac[ctxLookupAgreeTheory.raw_reachable_initial_fmp,contextRawReachableLabelsTheory.raw_reachable_labels]) >>
   `g.if_state = cf.cf_state /\ g.if_fn = cf.cf_fn` by fs[inl_saved_frame_def] >>
   `cf.cf_fn = site.site_caller /\ cf.cf_state.vs_current_bb = site.site_block.bb_label /\
    cf.cf_state.vs_inst_idx = site.site_index` by fs[inl_site_frame_position_def] >>

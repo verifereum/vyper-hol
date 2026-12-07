@@ -74,7 +74,7 @@ Theorem decode_first_overlap_trace:
     ~source_memory_reads_disjoint cpl inst s /\ raw_reachable vs C fn inst s /\
     (!k stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0.
       k < j /\ EL k (q0::qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0 ==>
-      ~in_revert_forward fn0 s0 /\
+      raw_reachable vs C fn0 inst0 s0 /\ ~in_revert_forward fn0 s0 /\
       source_memory_reads_disjoint cpl inst0 s0 /\
       context_source_memory_writes_disjoint cpl inst0 s0)
 Proof
@@ -124,6 +124,7 @@ Proof
   `k <= LENGTH evs` by decide_tac >>
   `raw_reachable vs C fn0 inst0 s0 /\ ~in_revert_forward fn0 s0 /\ Inv C fn0 inst0 s0` by
     metis_tac[] >>
+  simp[] >>
   `MEM fn0 C.ctx_functions /\ MEM inst0 (fn_insts fn0)` by metis_tac[raw_reachable_members] >>
   `inst0.inst_opcode = MLOAD ==> source_memory_reads_disjoint cpl inst0 s0` by
     (qpat_assum `EL k (q0::qs) = _` (fn eq =>

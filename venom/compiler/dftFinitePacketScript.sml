@@ -1,5 +1,6 @@
 Theory dftFinitePacket
 Ancestors
+  contextRawReachableLabels
   dftGasInvCrossingProbe dftGasFromListTraceDefs dftRunRel dftGasOracleDefs
   o1PassContract frameJointTransition unitMemInv list rich_list
   dftGasFromListRestore dftGasToListReplay gasEvents finite_map pred_set
@@ -7945,7 +7946,7 @@ Resume dft_focus_packet_step_retained[call]:
         POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
         simp[MEM_EL] >> qexists_tac `j` >> simp[]) >>
      drule_all_then ACCEPT_TAC dft_packet_trace_raw_reachable) >>
-  drule_then assume_tac o1PassLiftTheory.raw_reachable_labels >>
+  drule_then assume_tac contextRawReachableLabelsTheory.raw_reachable_labels >>
   `ctx_labels_bound C7 s.vs_labels /\ ctx_labels_bound C8 s.vs_labels` by simp[] >>
   `!a e. (a,e) IN FDOM blocks ==> a IN FDOM acts` by
     (rpt strip_tac >>

@@ -39,6 +39,7 @@
  *)
 Theory o1PassLift
 Ancestors
+  contextRawReachableLabels
   o1PassContract unitMemInv contextRawReachable contextCodegenRel
   unitTransformDefs passSimulationDefs stateEquiv stateFrame
   venomExecSemantics venomExecProps venomInst venomMemDefs venomState list finite_map
@@ -767,16 +768,6 @@ Definition mem_corr_closed_def:
     !ctx fn inst s ctx' fn' inst' s'.
       M ctx fn inst s /\ mem_corr inst s inst' s' ==> M ctx' fn' inst' s'
 End
-
-Theorem raw_reachable_labels:
-  !vs C fn inst s. raw_reachable vs C fn inst s ==> s.vs_labels = vs.vs_labels
-Proof
-  ho_match_mp_tac raw_reachable_ind >>
-  rw[contextCodegenRelTheory.enters_block_def, setup_callee_def] >>
-  imp_res_tac venomExecPropsTheory.eval_phis_preserves_labels >>
-  imp_res_tac venomExecPropsTheory.step_inst_preserves_labels_always >>
-  gvs[setup_callee_def, AllCaseEqs()]
-QED
 
 Definition frame_origin_def:
   frame_origin vs C C' fn' inst' s' <=>
