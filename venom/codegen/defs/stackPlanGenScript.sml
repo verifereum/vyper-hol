@@ -1486,7 +1486,7 @@ Definition finish_context_plan_def:
     cp_regions := acc.cpa_regions;
     cp_max_static_eom := max_eom;
     cp_peak_spill_end := acc.cpa_peak_spill_end;
-    cp_initial_fmp := acc.cpa_peak_spill_end
+    cp_initial_fmp := ceil32 acc.cpa_peak_spill_end
   |>
 End
 
