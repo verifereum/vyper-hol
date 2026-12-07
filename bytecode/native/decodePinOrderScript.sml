@@ -22,10 +22,7 @@ Ancestors
 Libs
   monadsyntax
 
-(* A bounded memory decode checks only that the item ends within the source:
-   assert end <= hi.  Mirrors Python: abi/abi_decoder.py clamp_bytestring,
-   clamp_dyn_array and _decode_complex for bounded types, which load the
-   length or count word before checking it. *)
+(* The decoder equations in the tag emission order. *)
 Definition pin_order_decode_end_check_def:
   pin_order_decode_end_check end_op hi_op =
     do oob <- emit_op GT [end_op; hi_op];
@@ -34,7 +31,33 @@ Definition pin_order_decode_end_check_def:
     od
 End
 
-(* Offset indirection + bounds check for dynamic elements in decode loop. *)
+Definition pin_order_decode_ptr_bound_def:
+  pin_order_decode_ptr_bound ptr_op parent_op hi_op =
+    do underflow <- emit_op LT [ptr_op; parent_op];
+       above <- emit_op GT [ptr_op; hi_op];
+       bad <- emit_op OR [underflow; above];
+       ok <- emit_op ISZERO [bad];
+       emit_void ASSERT [ok]
+    od
+End
+
+Definition pin_order_getelemptr_abi_def:
+  pin_order_getelemptr_abi src_op is_dyn abi_offset load_opc base_op hi_op =
+    do (* Pinned Vyper emits the pointer ADD even for offset zero. *)
+       head_ptr <- emit_op ADD [src_op; Lit (n2w abi_offset)];
+       if ¬is_dyn then
+         return head_ptr
+       else
+         do head_addr <- compile_abi_dec_addr base_op head_ptr;
+            offset_val <- emit_op load_opc [head_addr];
+            actual_ptr <- emit_op ADD [src_op; offset_val];
+            (if hi_op = Lit 0w then return ()
+             else pin_order_decode_ptr_bound actual_ptr src_op hi_op);
+            return actual_ptr
+         od
+    od
+End
+
 Definition pin_order_decode_dyn_elem_ptr_def:
   pin_order_decode_dyn_elem_ptr load_opc base_op elem_src src_data hi_op
                                   elem_abi_sz =
@@ -43,14 +66,11 @@ Definition pin_order_decode_dyn_elem_ptr_def:
        ptr <- emit_op ADD [src_data; off_val];
        (* Python abi_decoder._decode_dyn_array: NONE means immutable
           calldata/code. Lit 0w is the compile-time NONE sentinel, not a
-          runtime zero bound.  A memory element gets only the no-wrap check;
-          its own clamp checks where it ends.  A bounded code element also
-          gets a footprint check. *)
+          runtime zero bound.  A memory element's own clamp checks where it
+          ends; a bounded code element also gets a footprint check. *)
        (if hi_op = Lit 0w then return ()
         else
-          do bad <- emit_op LT [ptr; src_data];
-             ok <- emit_op ISZERO [bad];
-             emit_void ASSERT [ok];
+          do pin_order_decode_ptr_bound ptr src_data hi_op;
              if load_opc = MLOAD then return ()
              else
                do eend <- emit_op ADD [ptr; Lit (n2w elem_abi_sz)];
@@ -61,8 +81,6 @@ Definition pin_order_decode_dyn_elem_ptr_def:
     od
 End
 
-(* Recursive ABI decode dispatcher + helpers.
-   Mirrors Python: abi/abi_decoder.py *)
 Definition pin_order_decode_to_buf_def:
   pin_order_decode_to_buf (dst:operand) (src_op:operand) (load_opc:opcode)
                             (base_op:operand) (hi_op:operand)
@@ -175,7 +193,7 @@ Definition pin_order_decode_to_buf_def:
           do i_ptr_alloc <- compile_alloc_buffer 32;
              let i_ptr = i_ptr_alloc.buf_operand in
              do emit_void MSTORE [i_ptr; Lit 0w];
-                pin_order_decode_dyn_loop dst src_op load_opc base_op hi_op
+                compile_abi_decode_dyn_loop dst src_op load_opc base_op hi_op
                   elem_info elem_abi_sz elem_mem_sz
                   i_ptr cnt
              od
@@ -188,34 +206,34 @@ Definition pin_order_decode_to_buf_def:
      (* Lit 0w represents Python's NONE bound.  External calldata has already
         been size-checked by the dispatcher, so pinned Vyper omits this guard. *)
      if hi_op = Lit 0w then
-       pin_order_decode_complex_elems dst src_op load_opc base_op hi_op
+       compile_abi_decode_complex_elems dst src_op load_opc base_op hi_op
          elems 0 0
      else
        do item_end <- emit_op ADD [src_op; Lit (n2w static_sz)];
           (if load_opc = MLOAD then pin_order_decode_end_check item_end hi_op
            else compile_abi_decode_range_check src_op item_end hi_op);
-          pin_order_decode_complex_elems dst src_op load_opc base_op hi_op
+          compile_abi_decode_complex_elems dst src_op load_opc base_op hi_op
             elems 0 0
        od) ∧
 
-  pin_order_decode_complex_elems (dst:operand) (src_op:operand)
+  compile_abi_decode_complex_elems (dst:operand) (src_op:operand)
     (load_opc:opcode) (base_op:operand) (hi_op:operand)
     ([] : (abi_dec_info # num # num) list) (_ : num) (_ : num) =
     (return () : unit compiler) ∧
-  pin_order_decode_complex_elems dst src_op load_opc base_op hi_op
+  compile_abi_decode_complex_elems dst src_op load_opc base_op hi_op
     ((ei, abi_sz, mem_sz)::rest) abi_offset vyper_offset =
     (let is_dyn = dec_info_needs_offset ei in
      do elem_src <-
-          compile_getelemptr_abi src_op is_dyn abi_offset load_opc base_op
+          pin_order_getelemptr_abi src_op is_dyn abi_offset load_opc base_op
             hi_op;
         elem_dst <- emit_op ADD [dst; Lit (n2w vyper_offset)];
         pin_order_decode_to_buf elem_dst elem_src
                        load_opc base_op hi_op ei;
-        pin_order_decode_complex_elems dst src_op load_opc base_op hi_op
+        compile_abi_decode_complex_elems dst src_op load_opc base_op hi_op
           rest (abi_offset + abi_sz) (vyper_offset + mem_sz)
      od) ∧
 
-  pin_order_decode_dyn_loop (dst:operand) (src_op:operand)
+  compile_abi_decode_dyn_loop (dst:operand) (src_op:operand)
     (load_opc:opcode) (base_op:operand) (hi_op:operand)
     (elem_info:abi_dec_info) (elem_abi_sz:num) (elem_mem_sz:num)
     (i_ptr:operand) (cnt:operand) =
@@ -279,8 +297,6 @@ Definition pin_order_decode_entry_def:
       od
 End
 
-(* lower_abi_decode with the decode reading from data_ptr up to the end of
-   the data, formed before the size check. *)
 Definition pin_order_lower_abi_decode_def:
   pin_order_lower_abi_decode data_op dec_info abi_min_size abi_max_size output_size =
     do (* Load length from data pointer *)
