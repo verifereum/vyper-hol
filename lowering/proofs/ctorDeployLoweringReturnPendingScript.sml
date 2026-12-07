@@ -47,7 +47,9 @@ Theorem pending_frame_reads:
   state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
     (select_result cx ty pv sb) /\
   state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
-    (array_iterator_results cx ty res)
+    (array_iterator_results cx ty res) /\
+  state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
+    (for_index_in_bounds cx cur rest)
 Proof
   rpt conj_tac
   >- (irule pending_frame_state_preserving >> metis_tac[read_place_state])
@@ -58,9 +60,9 @@ Proof
   >- (irule pending_frame_trace_preserving >> metis_tac[lookup_global_state])
   >- (irule pending_frame_state_preserving >> metis_tac[get_place_state])
   >- (irule pending_frame_trace_preserving >> metis_tac[extend_place_state])
-  >- (irule pending_frame_trace_preserving >> metis_tac[select_result_state]) >>
-  irule pending_frame_state_preserving >>
-  metis_tac[array_iterator_results_state]
+  >- (irule pending_frame_trace_preserving >> metis_tac[select_result_state])
+  >- (irule pending_frame_state_preserving >> metis_tac[array_iterator_results_state]) >>
+  irule pending_frame_state_preserving >> metis_tac[for_index_in_bounds_state]
 QED
 
 Theorem pending_frame_primitives:
@@ -353,7 +355,7 @@ Theorem pending_call_free_expressions:
   (!cx s st res st'. eval_stmt cx s st = (res,st') ==> T) /\
   (!cx ss st res st'. eval_stmts cx ss st = (res,st') ==> T) /\
   (!cx it st res st'. eval_iterator cx it st = (res,st') ==> T) /\
-  (!cx tyv nm body vs st res st'. eval_for cx tyv nm body vs st = (res,st') ==> T) /\
+  (!cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res,st') ==> T) /\
   (!cx e st res st'. ~supported_expr_exists constructor_call_root e /\
     eval_expr cx e st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
   (!cx es st res st'. ~supported_exprs_exists constructor_call_root es /\
@@ -587,8 +589,8 @@ Theorem pending_call_free_statements:
     eval_stmts cx ss st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
   (!cx it st res st'. ~supported_iterator_exists constructor_call_root it /\
     eval_iterator cx it st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx tyv nm body vs st res st'. ~supported_stmts_expr_exists constructor_call_root body /\
-    eval_for cx tyv nm body vs st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx tyv nm body cur vs st res st'. ~supported_stmts_expr_exists constructor_call_root body /\
+    eval_for cx tyv nm body cur vs st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
   (!cx e st res st'. eval_expr cx e st = (res,st') ==> T) /\
   (!cx es st res st'. eval_exprs cx es st = (res,st') ==> T) /\
   (!cx t st res st'. eval_base_place cx t st = (res,st') ==> T) /\
@@ -629,6 +631,11 @@ Proof
   >- (match_mp_tac pending_frame_bind_guarded >> conj_tac
       >- simp[pending_frame_reads] >>
       rpt strip_tac >> BETA_TAC >>
+      rename1 `for_index_in_bounds _ _ _ _ = (INL more,_)` >>
+      Cases_on `more` >> simp[pending_frame_primitives] >>
+      match_mp_tac pending_frame_bind_guarded >> conj_tac
+      >- simp[pending_frame_reads] >>
+      rpt strip_tac >> BETA_TAC >>
       match_mp_tac pending_frame_bind_guarded >> conj_tac
       >- simp[pending_frame_scope_handlers] >>
       rpt strip_tac >> rename1 `push_scope_with_var _ _ _ _ = (INL u,_)` >>
@@ -651,7 +658,8 @@ Proof
       rpt strip_tac >> BETA_TAC >>
       match_mp_tac pending_frame_bind_guarded >> conj_tac
       >- (rewrite_tac[state_rel_frame_result] >> metis_tac[]) >>
-      rpt strip_tac >> BETA_TAC >>
+      rpt strip_tac >> rename1 `eval_iterator _ _ _ = (INL values,_)` >>
+      PairCases_on `values` >> fs[pair_case_thm] >>
       match_mp_tac pending_frame_bind_guarded >> conj_tac
       >- simp[pending_frame_control] >>
       rpt strip_tac >> rename1 `check _ _ _ = (INL u,_)` >> Cases_on `u` >>

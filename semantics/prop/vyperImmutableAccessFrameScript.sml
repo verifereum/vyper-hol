@@ -259,10 +259,10 @@ val im_iterator = ``\cx it. !A R st res st'.
   ^callable_closed cx A R /\
   ^safe_accesses A R (accesses_iterator it) (int_calls_iterator it) /\
   eval_iterator cx it st = (res,st') ==> ^immutable_frame cx A st st'``;
-val im_for = ``\cx tyv id body vs. !A R st res st'.
+val im_for = ``\cx tyv id body cur vs. !A R st res st'.
   ^callable_closed cx A R /\
   ^safe_accesses A R (accesses_stmts body) (int_calls_stmts body) /\
-  eval_for cx tyv id body vs st = (res,st') ==> ^immutable_frame cx A st st'``;
+  eval_for cx tyv id body cur vs st = (res,st') ==> ^immutable_frame cx A st st'``;
 val im_atarget = ``\cx g v. !A R st res st'.
   ^callable_closed cx A R /\
   ^safe_accesses A R (accesses_atarget g) (int_calls_atarget g) /\
@@ -1190,16 +1190,20 @@ Proof
       strip_tac >> gvs[]) >>
   qpat_x_assum `!s tyv t. lift_option_type _ _ _ = _ ==> _` mp_tac >>
   simp[lift_option_type_def, return_def] >> disch_tac >>
-  qpat_x_assum `!s tyv t s1 vs t1 s2 t2. lift_option_type _ _ _ = _ /\ _ ==> _` mp_tac >>
-  simp[lift_option_type_def, return_def, check_def, ignore_bind_def,
-       bind_def, assert_def, raise_def] >> disch_tac >>
+  qpat_x_assum `!s tyv t s1 arr vs t1 s2 t2. lift_option_type _ _ _ = _ /\ _ ==> _` mp_tac >>
+  simp[lift_option_type_def, return_def, check_def, assert_def, raise_def] >> disch_tac >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, lift_option_type_def,
+  simp[Once evaluate_def, bind_def, lift_option_type_def, return_def] >>
+  Cases_on `eval_iterator cx it st` >>
+  rename1 `eval_iterator cx it st = (answer,mid)` >>
+  Cases_on `answer` >> simp[] >>
+  TRY (rename1 `eval_iterator cx it st = (INL iv,mid)` >> PairCases_on `iv`) >>
+  simp[pairTheory.UNCURRY, bind_def,
        check_def, ignore_bind_def, assert_def, return_def, raise_def,
        AllCaseEqs()] >> strip_tac >> gvs[] >>
   qpat_x_assum `!A R st res st'. _` (qspecl_then [`A`,`R`] mp_tac) >>
   simp[] >> disch_then drule_all >> simp[] >> strip_tac >>
-  qpat_x_assum `!s vs t. eval_iterator _ _ _ = _ /\ _ ==> _`
+  qpat_x_assum `!s arr vs t. eval_iterator _ _ _ = _ /\ _ ==> _`
     (drule_at (Pat `eval_iterator _ _ _ = _`)) >>
   simp[check_def, ignore_bind_def, bind_def, assert_def, return_def, raise_def] >>
   disch_then (qspecl_then [`A`,`R`] mp_tac) >> simp[] >>
@@ -1221,11 +1225,22 @@ Theorem evaluate_immutable_for_cons_case[local]:
   ^(List.nth (immutable_stmt_cases "eval_for",1))
 Proof
   BETA_TAC >> rpt strip_tac >>
+  rename1 `eval_for cx tyv nm _ cur (r::rs) st = _` >>
+  Cases_on `for_index_in_bounds cx cur (LENGTH rs) st` >>
+  rename1 `for_index_in_bounds cx cur (LENGTH rs) st = (test,mid)` >>
+  `mid = st` by metis_tac[for_index_in_bounds_state] >>
+  qpat_x_assum `mid = st` SUBST_ALL_TAC >>
+  reverse (Cases_on `test = INL T`)
+  >- (drule_all eval_for_stop_state >> disch_then SUBST_ALL_TAC >> simp[]) >>
+  qpat_x_assum `test = INL T` SUBST_ALL_TAC >>
   Cases_on `read_result cx r st` >> rename1 `read_result cx r st = (rr,rt)` >>
   `rt = st` by metis_tac[read_result_state] >> pop_assum SUBST_ALL_TAC >>
   reverse (Cases_on `rr`)
-  >- (drule eval_for_cons_read_error >> disch_then (fn th => gvs[th])) >>
+  >- (drule_all eval_for_cons_read_error >> disch_then (fn th => gvs[th])) >>
   rename1 `read_result cx r st = (INL v,st)` >>
+  qpat_assum `for_index_in_bounds cx cur (LENGTH rs) st = (INL T,st)` (fn guard =>
+    rpt (last_x_assum (fn ih => assume_tac (REWRITE_RULE [guard]
+      (SPECL [``st:evaluation_state``, ``T``, ``st:evaluation_state``] ih))))) >>
   qpat_assum `read_result _ _ _ = _` (fn rth =>
     qpat_x_assum `!a b c d e f. read_result _ _ _ = _ /\ push_scope_with_var _ _ _ _ = _ ==> _`
       (qspecl_then [`st`,`v`,`st`] (assume_tac o SIMP_RULE bool_ss [rth])) >>
@@ -1251,8 +1266,8 @@ Proof
      rpt strip_tac >> drule_at (Pat `try _ _ _ = _`) (BETA_RULE immutable_try_loop_frame) >>
      disch_then (qspecl_then [`cx`,`A`] mp_tac) >>
      disch_then irule >> rpt strip_tac >> first_x_assum (drule o BETA_RULE) >> simp[]) >>
-  qpat_x_assum `eval_for _ _ _ _ (_::_) _ = _` mp_tac >>
-  drule eval_for_cons_read >> disch_then (fn th => simp[th]) >>
+  qpat_x_assum `eval_for _ _ _ _ _ (_::_) _ = _` mp_tac >>
+  drule_all eval_for_cons_read >> disch_then (fn th => simp[th]) >>
   simp[push_scope_with_var_def, ignore_bind_def, return_def, bind_def] >>
   Cases_on `finally (try (ignore_bind (eval_stmts cx body') (return F)) handle_loop_exception) pop_scope
     (st with scopes updated_by CONS (FEMPTY |+ (nm, <|assignable := F; type := tyv; value := v; popped := []|>)))` >>
@@ -1654,7 +1669,7 @@ Theorem evaluate_immutable_frame_untyped[local]:
   (!cx s. ^im_stmt cx s) /\
   (!cx ss. ^im_stmts cx ss) /\
   (!cx it. ^im_iterator cx it) /\
-  (!cx tyv nm body vs. ^im_for cx tyv nm body vs) /\
+  (!cx tyv nm body cur vs. ^im_for cx tyv nm body cur vs) /\
   (!cx e. ^im_expr cx e) /\
   (!cx es. ^im_exprs cx es) /\
   (!cx t. ^im_base cx t) /\

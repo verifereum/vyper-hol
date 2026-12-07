@@ -9,6 +9,9 @@ val _ = Parse.hide "body";
 
 val accept_input = FIRST [first_assum ACCEPT_TAC, ALL_TAC]
 
+val specialize_body_callback =
+  rpt gen_tac >> strip_tac >> first_assum (drule_all_then ACCEPT_TAC);
+
 val prepared_array_cut_tac =
   rpt strip_tac >> irule for_array_prepared_expr_cut_frag_prefix >>
   rpt conj_tac >> accept_input >>
@@ -17,17 +20,17 @@ val prepared_array_cut_tac =
 Theorem compile_for_frag_prefix:
   !cx id typ it n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx it s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx it s'3' = (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_full_ok cx tyv id body vs) /\
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx it s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx it s'3' = (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_prefix_ok cx tyv id body vs) /\
@@ -73,6 +76,7 @@ Resume compile_for_frag_prefix[range]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
+         specialize_body_callback,
          rpt gen_tac >> MATCH_ACCEPT_TAC bodyFullForFrameTheory.for_full_frame_compose,
          rpt gen_tac >> MATCH_ACCEPT_TAC bodyFullForFrameTheory.for_full_frame_pop,
          ACCEPT_TAC bodyFullForHandlersTheory.for_body_cleanup_full,
@@ -96,10 +100,9 @@ Resume compile_for_frag_prefix[array]:
     !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid` by
     metis_tac[] >>
   irule compile_for_nonslot_array_frag_prefix >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qexistsl [`bindings`,`env`,`env'`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  first_assum ACCEPT_TAC
+  rpt conj_tac >> accept_input >>
+  FIRST [specialize_body_callback,
+         qexistsl [`bindings`,`env`,`env'`,`tops`] >> rpt conj_tac >> first_assum ACCEPT_TAC]
 QED
 
 Resume compile_for_frag_prefix[nested]:

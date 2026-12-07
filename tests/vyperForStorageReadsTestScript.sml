@@ -1,9 +1,6 @@
-(* Iterating a storage or transient array reads element i from its slots at
-   the start of iteration i; the length is read once, at loop entry.  Each loop
-   body makes an external call whose outcome rewrites the array (a re-entrant
-   write), so later iterations see the new elements, and the loop runs to the
-   length read at entry whether the array shrinks or grows.  Copying the array
-   at loop entry would give the unchanged sums. *)
+(* Storage and transient iteration reads elements from their slots.
+   A writeable call can shorten iteration over a dynamic array. Growth
+   remains bounded by the entry length. *)
 Theory vyperForStorageReadsTest
 Ancestors
   vyperSmallStepCV
@@ -85,10 +82,15 @@ Proof
   CONV_TAC cv_eval
 QED
 
-(* The first call sets items[1] := 20 and shrinks the array to length 1.
-   Iteration 1 reads the new items[1]; iteration 2 still runs, reading slot 7. *)
+(* The first call updates items[1], which the next iteration reads. *)
 Theorem for_storage_reads_each_iteration:
-  fsr_acc 3 (REPLICATE 3 (fsr_outcome 1 20w)) = SOME (IntV 24)
+  fsr_acc 3 (REPLICATE 3 (fsr_outcome 3 20w)) = SOME (IntV 24)
+Proof
+  CONV_TAC cv_eval
+QED
+
+Theorem for_storage_shrink_stops_iteration:
+  fsr_acc 3 [fsr_outcome 1 20w] = SOME (IntV 1)
 Proof
   CONV_TAC cv_eval
 QED

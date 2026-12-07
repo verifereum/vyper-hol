@@ -539,7 +539,7 @@ QED
 
 (* A gas-free successful results prefix retains syntactic certificate binds. *)
 Theorem array_values_prefix_outcome:
-  (!gs. source (es with gas_obs := gs) = (INL (vs:eval_result list), es with gas_obs := gs)) /\
+  (!gs. source (es with gas_obs := gs) = (INL vs, es with gas_obs := gs)) /\
   ~s.vs_halted /\
   gas_outcome F tops (ctx,func) cx st0 (next vs) (es with gas_obs := [],s) Q R ==>
   gas_outcome F tops (ctx,func) cx st0 (bind source next) (es,s) Q R
@@ -564,20 +564,20 @@ Proof
   qexists_tac `marks` >> disj2_tac >> disj2_tac >>
   rename1 `gas_exempt_cert _ _ _ _ _ _ (err,ee) (leaf,target)` >>
   qexistsl_tac [`err`, `ee`, `leaf`, `target`] >>
-  rewrite_tac[ignore_bind_def, bind_assoc] >>
-  qpat_x_assum `gas_exempt_cert _ _ _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[ignore_bind_def] >> strip_tac >>
-  drule gas_exempt_cert_bind_results >>
-  disch_then (qspecl_then [`tops`, `\v. bind (next v) (\x. return ())`] mp_tac) >>
-  simp[] >> disch_then drule >> simp[]
+  irule gas_exempt_cert_source_cong >>
+  qexists_tac `ignore_bind (next vs) (return ())` >>
+  conj_tac
+  >- simp[ignore_bind_def, bind_def]
+  >> drule gas_exempt_cert_start_gas_obs >> simp[] >>
+  disch_then (qspec_then `es.gas_obs` mp_tac) >> simp[]
 QED
 
 Theorem array_for_source_prefix:
   (!gs. eval_iterator cx (Array (Name (ArrayT et (Fixed n)) name))
-     (es with gas_obs := gs) = (INL vs, es with gas_obs := gs)) /\
+     (es with gas_obs := gs) = (INL (NONE,vs), es with gas_obs := gs)) /\
   LENGTH vs = n /\ evaluate_type (get_tenv cx) et = SOME tv /\
   ~s.vs_halted /\
-  gas_outcome F tops (ctx,func) cx st0 (eval_for cx tv id stmts vs)
+  gas_outcome F tops (ctx,func) cx st0 (eval_for cx tv id stmts NONE vs)
     (es with gas_obs := [],s) Q R ==>
   gas_outcome F tops (ctx,func) cx st0
     (eval_stmt cx (For id et (Array (Name (ArrayT et (Fixed n)) name)) n stmts))
@@ -590,7 +590,7 @@ Proof
        bind_return] >>
   irule array_values_prefix_outcome >> simp[] >>
   simp[compatible_bound_def, check_def, vyperStateTheory.assert_def,
-    ignore_bind_def, bind_return]
+    ignore_bind_def, bind_return, pairTheory.UNCURRY]
 QED
 
 Theorem gas_outcome_start_gas_obs[local]:
@@ -723,11 +723,11 @@ Theorem array_code_loop_counted[local]:
         P (es2 with scopes := rest) /\ lookup_scopes id rest = NONE)) /\
   array_loop_inv ctx func cenv cx st0 P vs id idx saved_base arr_base p dst sz
     ainst cond st 0 es cc /\ array_caller_frame st s0 cc /\
-  gas_admissible (eval_for cx tv id stmts (MAP Value vs)) (stmt_res_ok lctx) es /\
+  gas_admissible (eval_for cx tv id stmts NONE (MAP Value vs)) (stmt_res_ok lctx) es /\
   st.cs_next_id <= sa.cs_next_id /\ st.cs_next_id <= ainst.inst_id /\
   st.cs_next_id <= sb0.cs_next_id /\ alloca_frame cenv es st s0 cenv es cc ==>
   gas_outcome F (cx_tops cx) (ctx,func) cx st0
-    (eval_for cx tv id stmts (MAP Value vs)) (es,cc)
+    (eval_for cx tv id stmts NONE (MAP Value vs)) (es,cc)
     (\H res ee t. res = INL () /\ t.vs_current_bb = exit /\ t.vs_inst_idx = 0 /\
       ~t.vs_halted /\ stmt_state_rel H ctx func cenv cx ee t /\
       storage_well_formed_on cx ee (FST H) /\
@@ -882,7 +882,7 @@ QED
 Theorem compile_for_array_frag_zero[local]:
   !ctx func cx cenv lctx RetQ ty id et n name arr_ptr arr_sz stmts tv vs es P.
   (!gs. eval_iterator cx (Array (Name (ArrayT et (Fixed n)) name))
-          (es with gas_obs := gs) = (INL (MAP Value vs), es with gas_obs := gs)) /\
+          (es with gas_obs := gs) = (INL (NONE,MAP Value vs), es with gas_obs := gs)) /\
   LENGTH vs = n /\
   n < dimword (:256) /\ evaluate_type (get_tenv cx) et = SOME tv /\
   type_memory_bytes cenv et = type_memory_size tv /\
@@ -947,7 +947,7 @@ Proof
      irule vyperStorageFootprintTheory.storage_well_formed_on_backends >> simp[]) >>
   `lookup_scopes id (es with gas_obs := []).scopes = NONE` by simp[] >>
   drule_all array_public_entry_ready >> strip_tac >>
-  `gas_admissible (eval_for cx tv id stmts (MAP Value vs)) (stmt_res_ok lctx)
+  `gas_admissible (eval_for cx tv id stmts NONE (MAP Value vs)) (stmt_res_ok lctx)
      (es with gas_obs := [])` by
     (qpat_x_assum `gas_admissible _ _ _` mp_tac >>
      simp[gas_admissible_def, Once evaluate_def, lift_option_type_def,
@@ -983,7 +983,7 @@ QED
 Theorem compile_for_array_frag:
   !ctx func cx cenv lctx RetQ ty id et n name arr_ptr arr_sz stmts tv vs es P.
   (!gs. eval_iterator cx (Array (Name (ArrayT et (Fixed n)) name))
-          (es with gas_obs := gs) = (INL (MAP Value vs), es with gas_obs := gs)) /\
+          (es with gas_obs := gs) = (INL (NONE,MAP Value vs), es with gas_obs := gs)) /\
   LENGTH vs = n /\
   n < dimword (:256) /\ evaluate_type (get_tenv cx) et = SOME tv /\
   type_memory_bytes cenv et = type_memory_size tv /\

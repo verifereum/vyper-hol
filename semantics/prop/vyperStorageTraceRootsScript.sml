@@ -480,7 +480,13 @@ Proof
      create_soft_failure_def]
 QED
 
-val evaluator_roots = [roots_places_and_scopes, roots_pop_place, roots_locks,
+Triviality roots_for_index_in_bounds:
+  trace_roots_preserved P (K T) (for_index_in_bounds cx cur rest)
+Proof
+  simp[trace_roots_preserved_def] >> metis_tac[for_index_in_bounds_state]
+QED
+
+val evaluator_roots = [roots_for_index_in_bounds, roots_places_and_scopes, roots_pop_place, roots_locks,
   roots_call_helpers, roots_precompile, roots_external_calls, roots_create,
   roots_misc_primitives];
 
@@ -491,8 +497,8 @@ Theorem evaluate_declared_roots[local]:
      (eval_stmts cx stmts)) /\
   (!cx it. trace_roots_preserved (declared_root_event cx) (K T)
      (eval_iterator cx it)) /\
-  (!cx ty nm bdy vs. trace_roots_preserved (declared_root_event cx) (K T)
-     (eval_for cx ty nm bdy vs)) /\
+  (!cx ty nm bdy cur vs. trace_roots_preserved (declared_root_event cx) (K T)
+     (eval_for cx ty nm bdy cur vs)) /\
   (!cx expr. trace_roots_preserved (declared_root_event cx) (mapping_result cx)
      (eval_expr cx expr)) /\
   (!cx exprs. trace_roots_preserved (declared_root_event cx) (K T)

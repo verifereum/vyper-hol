@@ -1,6 +1,7 @@
 (* Route a nested storage-root iterator by its actual evaluated result. *)
 Theory s1PrefixForStorageSubplace
 Ancestors
+  forStorageGuardAgreement forIterCondition loweringPosts
   bodyFullForNonslotIteratorSource
   bodySingletonStmtGuards[qualified] stmtExprAllocationPreProps[qualified]
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld bodyFullForFacts
@@ -10,23 +11,23 @@ Ancestors
   vyperTypeSystem vyperState vyperInterpreter vyperStorageFootprint vyperAST
   bodyFullShadowBodyInv bodySimFull bodySim
   gasContext gasExplicitSites fragGasOriginPtr ptrDiscipline
-  stmtLowering loweringPosts compileEnv context
+  stmtLowering compileEnv context
 
 Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
   !cx id typ e n loop_body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
   ~(?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
              supported_storage_value tops nid (ArrayT typ bd)) /\
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-     eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+     eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
      body_for_full_ok cx tyv id loop_body vs) /\
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-     eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+     eval_iterator cx (Array e) s'3' = (INL (lsrc,vs),t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
      body_for_prefix_ok cx tyv id loop_body vs) /\
   (!tenv s'' tyv t.
@@ -95,16 +96,25 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
       gas_admissible
         (bind (array_iterator_results cx (expr_type e) rv)
           (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                           (eval_for cx tyv id loop_body vs))) (stmt_res_ok lctx) em /\
+                           (eval_for cx tyv id loop_body
+                             (if for_rereads_length cx loop_body then
+                                OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                              else NONE) vs))) (stmt_res_ok lctx) em /\
       (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                       (INL vs,em with gas_obs := tail)) /\
              check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
              body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
-             gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
+             gas_admissible (eval_for cx tyv id loop_body
+                             (if for_rereads_length cx loop_body then
+                                OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                              else NONE) vs) (stmt_res_ok lctx) em) ==>
       gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
         (bind (array_iterator_results cx (expr_type e) rv)
           (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                           (eval_for cx tyv id loop_body vs))) (em,u,G,tn)) ==>
+                           (eval_for cx tyv id loop_body
+                             (if for_rereads_length cx loop_body then
+                                OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                              else NONE) vs))) (em,u,G,tn)) ==>
    stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
      (stmt_env cenv lctx ret_ty (For id typ (Array e) n loop_body))
      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body)))
@@ -140,11 +150,11 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
                      (INL vs,em with gas_obs := tail)) /\
             check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
             body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
-            gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
+            gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em) ==>
      gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
        (bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                          (eval_for cx tyv id loop_body vs))) (em,u,G,tn)) ==>
+                          (eval_for cx tyv id loop_body NONE vs))) (em,u,G,tn)) ==>
   (* The live-storage cut. *)
   (!st0 sa sb sha shb s0 G0 tn0 vv se bd tyv obs tr slot em G tn u.
      compile_stmt cenv lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
@@ -172,16 +182,21 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
      ((?w. vv_operand vv = Lit w) \/
       (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
                 ~(?ty i. e = TopLevelName ty i))) /\
-     (!vs. (!tail. array_iterator_results cx (expr_type e)
+     (!vs cur. cur = (if array_iter_rereads_length cenv bd (slot_loc tr) loop_body then
+        SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs) else NONE) /\
+       (!tail. array_iterator_results cx (expr_type e)
                      (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
                      (INL vs,em with gas_obs := tail)) /\
             check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
             body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
-            gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
+            gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
      gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
        (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))))
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                          (eval_for cx tyv id loop_body vs))) (em,u,G,tn)) ==>
+                          (eval_for cx tyv id loop_body
+                            (if array_iter_rereads_length cenv bd (slot_loc tr) loop_body then
+                               SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+                             else NONE) vs))) (em,u,G,tn)) ==>
   stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (stmt_env cenv lctx ret_ty (For id typ (Array e) n loop_body))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body)))
@@ -245,6 +260,11 @@ Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[snapshot]:
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
     (drule_then (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_array_expr_endpoint_def])) >>
+  `storage_dynarray_source rv = NONE` by fs[storage_dynarray_source_def] >>
+  qpat_assum `storage_dynarray_source rv = NONE` (fn th =>
+    qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _`
+      (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
+    simp[NoAsms,th]) >>
   asm "snapshot" irule >>
   rpt conj_tac >> asm_rewrite_tac[]
   >- (qexists `obs` >> simp[Abbr `obs`])
@@ -264,9 +284,19 @@ Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[storage]:
      qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2))) >>
   `bound_length bd <= n` by simp[] >>
+  drule_then (fn inv =>
+    let val guard = MATCH_MP for_storage_guard_agrees inv in
+      qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _`
+        (assume_tac o REWRITE_RULE [guard]) >>
+      rewrite_tac[guard]
+    end) body_inv_contract >>
   asm "live" irule >>
   rpt conj_tac >> asm_rewrite_tac[]
-  >- (qexists `obs` >> simp[Abbr `obs`]) >>
+  >- (qexists `obs` >> simp[Abbr `obs`])
+  >-
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _`
+       (qspec_then `vs` mp_tac) >> simp[]) >>
   qexistsl [`G0`,`s0`,`sa`,`sb`,`se`,`sha`,`shb`,`tn0`,`vv`] >>
   fs[]
 QED

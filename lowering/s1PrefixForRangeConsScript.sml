@@ -77,7 +77,7 @@ local
       finally (try (do eval_stmts ^cx ^body; return F od)
                    handle_loop_exception) pop_scope od``) "wrong round source or input"
   val _ = require (List.exists (aconv
-    ``gas_admissible (eval_for ^cx ^tyv ^id ^body (^a :: ^rs))
+    ``gas_admissible (eval_for ^cx ^tyv ^id ^body NONE (^a :: ^rs))
          (stmt_res_ok ^lctx) ^es``) (strip_conj cons_pre)) "wrong round guard"
   val (_, [_,_,_,_,_,_,vs]) =
     strip_comb (select (headed ``body_for_full_ok_mods``) (strip_conj geometry))

@@ -1,7 +1,7 @@
 (* Constant inlining preserves the loop call guard across module namespaces. *)
 Theory linkedBodyLoopCalls
 Ancestors
-  constSubstMods constSubst constSubstCorrect constSubstStmtsPreserve
+  constSubstMods constSubst constSubstCorrect constSubstStmts constSubstStmtsPreserve
   bodyLoopCalls vyperTypeConstantCells vyperTypeContractStaticMaps
   vyperTypeContractContext vyperTypeInitialState vyperInterpreter option
   vyperTypeContract vyperTypeCallGraph vyperTypeSystem vyperContext vyperAST
@@ -210,7 +210,7 @@ Proof
   first_assum (drule_then ACCEPT_TAC)
 QED
 
-Triviality qualified_const_subst_stmts_int_calls:
+Theorem qualified_const_subst_stmts_int_calls:
   (!key r. ALOOKUP E key = SOME r ==> int_calls_expr r = []) ==>
   int_calls_stmts (subst_consts_stmts_mods E ss) = int_calls_stmts ss
 Proof

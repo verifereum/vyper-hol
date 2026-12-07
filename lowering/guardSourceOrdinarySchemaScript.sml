@@ -11,7 +11,7 @@ Libs
 val (horizon, old_body) = dest_forall
   (concl vyperFiniteStoragePreservationTheory.eval_storage_well_formed_on_mutual);
 val old_clauses = strip_conj old_body;
-val structural_arities = [2,2,2,5,2,2,2,2,3,3];
+val structural_arities = [2,2,2,6,2,2,2,2,3,3];
 val finite_prefix_extra = ``
   IS_SOME st.outcomes /\
   valid_horizon cx initial_st H st.storage_trace /\

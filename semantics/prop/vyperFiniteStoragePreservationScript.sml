@@ -8,7 +8,7 @@ Ancestors
   vyperStorageBackend vyperStoragePlaceProvenance words
   vyperPlaceTyping vyperPlaceFrames vyperPlaceStoragePreservation
   vyperTypeCallGraph vyperInterpreter vyperState vyperValue
-  vyperStaticCallFrame vyperReadOnlyCalls
+  vyperStaticCallFrame vyperReadOnlyCalls vyperStatePreservation
   vyperTypeEvalCaseProofs vyperTypeEvalProofs
 Libs
   wordsLib
@@ -888,14 +888,14 @@ Theorem pushed_loop_cleanup:
   ?res_body st_body.
     eval_stmts cx body_stmts stp = (res_body,st_body) /\
     st_after = st_body with scopes := TL st_body.scopes /\
-    eval_for cx tyv id body_stmts [Value v] st =
+    eval_for cx tyv id body_stmts NONE [Value v] st =
       ((case loop_res of INL broke => INL () | INR e => INR e),st_after)
 Proof
   rpt strip_tac >> fs[ignore_bind_def] >>
-  `eval_for cx tyv id body_stmts [Value v] st =
+  `eval_for cx tyv id body_stmts NONE [Value v] st =
     ((case loop_res of INL broke => INL () | INR e => INR e),st_after)` by
     (simp_tac(srw_ss())[Once evaluate_def, bind_def, ignore_bind_def,
-       read_result_def, return_def] >>
+       read_result_def, for_index_in_bounds_def, return_def] >>
      qpat_assum `push_scope_with_var _ _ _ _ = _` (fn th => rewrite_tac[th]) >>
      simp_tac(srw_ss())[] >>
      qpat_assum `finally _ _ _ = _` (fn th => rewrite_tac[th]) >>
@@ -998,7 +998,7 @@ Theorem eval_storage_well_formed_on_mutual:
     storage_observations_ok cx H st'.storage_trace /\
     eval_iterator cx it st = (res,st') ==>
     storage_well_formed_on cx st' (FST H)) /\
-  (!cx tyv id body vs. !env ret_ty ty env_after st res st'.
+  (!cx tyv id body cur vs. !env ret_ty ty env_after st res st'.
     evaluate_type env.type_defs ty = SOME tyv /\
     EVERY (iterator_result_typed tyv) vs /\
     id NOTIN FDOM env.var_types /\
@@ -1010,7 +1010,7 @@ Theorem eval_storage_well_formed_on_mutual:
     functions_well_typed cx /\
     call_evaluation_safe cx (int_calls_stmts body) /\
     storage_observations_ok cx H st'.storage_trace /\
-    eval_for cx tyv id body vs st = (res,st') ==>
+    eval_for cx tyv id body cur vs st = (res,st') ==>
     storage_well_formed_on cx st' (FST H)) /\
   (!cx e. !env st res st'.
     runtime_consistent env cx st /\
@@ -1092,7 +1092,7 @@ Proof
         in (List.exists (fn s => s = n)
               ["eval_stmt", "eval_stmts", "eval_iterator", "eval_for",
                "eval_expr", "eval_exprs", "eval_base_place", "eval_target_place"]
-            andalso length args = (if n = "eval_for" then 6 else 3)) orelse
+            andalso length args = (if n = "eval_for" then 7 else 3)) orelse
            (List.exists (fn s => s = n)
               ["assign_tuple_targets", "assign_tuple_target_list"] andalso length args = 4)
         end handle HOL_ERR _ => false
@@ -1122,7 +1122,7 @@ Proof
         if n = "eval_stmt" then stmt_label arg
         else if n = "eval_stmts" then "Stmts_" ^ shape arg
         else if n = "eval_iterator" then "Iterator_" ^ head arg
-        else if n = "eval_for" then "For_" ^ shape (el 5 args)
+        else if n = "eval_for" then "For_" ^ shape (el 6 args)
         else if n = "eval_expr" then expr_label arg
         else if n = "eval_exprs" then "Exprs_" ^ shape arg
         else if n = "eval_base_place" then "BasePlaceRoot_" ^ head arg
@@ -1338,12 +1338,7 @@ Resume eval_storage_well_formed_on_mutual[Iterator_Array]:
   rename1 `eval_expr cx e st = (er,st1)` >>
   reverse (Cases_on `er`) >> gvs[bind_def, return_def]
   >- (rpt strip_tac >> gvs[] >> first_x_assum drule_all >> simp[]) >>
-  Cases_on `read_result cx x st1` >>
-  rename1 `read_result cx x st1 = (rr,st2)` >>
-  `st2 = st1` by metis_tac[read_result_state] >> gvs[] >>
-  Cases_on `rr` >> gvs[bind_def, return_def] >> rpt strip_tac >>
-  gvs[AllCaseEqs(), return_def, raise_def] >>
-  imp_res_tac vyperStatePreservationTheory.lift_option_type_state >>
+  simp[bind_def, return_def, AllCaseEqs()] >> rpt strip_tac >>
   imp_res_tac array_iterator_results_state >> gvs[] >>
   first_x_assum drule_all >> simp[]
 QED
@@ -2764,25 +2759,28 @@ Resume eval_storage_well_formed_on_mutual[For]:
   qpat_assum `eval_iterator cx it st = _` (fn th => rewrite_tac[th]) >>
   simp_tac(srw_ss())[]
   >- (strip_tac >> BasicProvers.VAR_EQ_TAC >>
-      qpat_x_assum `!a b c d e. _ /\ check _ _ _ = _ ==> _` kall_tac >>
+      qpat_x_assum `!a b c d e f. _ /\ check _ _ _ = _ ==> _` kall_tac >>
       first_x_assum drule_all >> simp[]) >>
-  rename1 `eval_iterator cx it st = (INL vs,st1)` >>
+  rename1 `eval_iterator cx it st = (INL result,st1)` >>
+  PairCases_on `result` >> BETA_TAC >>
+  rename1 `eval_iterator cx it st = (INL (arr,vs),st1)` >>
+  qabbrev_tac `cur = if for_rereads_length cx body' then OPTION_MAP (\a. (a,LENGTH vs)) arr else NONE` >>
   Cases_on `compatible_bound (Dynamic n) (LENGTH vs)` >>
   simp_tac(srw_ss())[check_def, assert_def, bind_def, ignore_bind_def,
                       return_def, raise_def] >> asm_rewrite_tac[]
   >- (strip_tac >>
       `storage_observations_ok cx H st1.storage_trace` by
-        (qpat_x_assum `!a b c d e. _ /\ check _ _ _ = _ ==> _` kall_tac >>
+        (qpat_x_assum `!a b c d e f. _ /\ check _ _ _ = _ ==> _` kall_tac >>
          qpat_x_assum `!a b c d e. _` kall_tac >>
          gvs[] >>
          `?suffix. st'.storage_trace = st1.storage_trace ++ suffix` by
            (irule (INST_TYPE [alpha |-> ``:unit``] storage_trace_frame_prefix) >>
-            qexistsl [`eval_for cx iter_tyv id body' vs`, `res`] >>
+            qexistsl [`eval_for cx iter_tyv id body' cur vs`, `res`] >>
             simp_tac(srw_ss())[cj 4 evaluate_storage_trace_frame] >>
             first_assum ACCEPT_TAC) >>
          metis_tac[storage_observations_ok_prefix]) >>
       `storage_well_formed_on cx st1 (FST H)` by
-        (qpat_x_assum `!a b c d e. _ /\ check _ _ _ = _ ==> _` kall_tac >>
+        (qpat_x_assum `!a b c d e f. _ /\ check _ _ _ = _ ==> _` kall_tac >>
          first_x_assum drule_all >> simp[]) >>
       `runtime_consistent env cx st1` by
         (fs[runtime_consistent_def] >>
@@ -2790,38 +2788,55 @@ Resume eval_storage_well_formed_on_mutual[For]:
       `EVERY (iterator_result_typed iter_tyv) vs` by
         (fs[runtime_consistent_def] >>
          drule_all (cj 3 eval_scc_type_sound_mutual) >> simp[]) >>
-      qpat_x_assum `!a b c d e. _ /\ check _ _ _ = _ ==> _`
-        (qspecl_then [`st`, `vs`, `st1`, `st1`, `st1`] mp_tac) >>
+      qpat_x_assum `!a b c d e f. _ /\ check _ _ _ = _ ==> _`
+        (qspecl_then [`st`, `arr`, `vs`, `st1`, `st1`, `st1`] mp_tac) >>
       asm_rewrite_tac[] >>
-      simp_tac(srw_ss())[check_def, assert_def, return_def] >>
+      simp_tac(srw_ss())[check_def, assert_def, return_def, GSYM markerTheory.Abbrev_def] >>
       strip_tac >> fs[] >>
       first_x_assum (qspec_then `env` mp_tac) >> asm_rewrite_tac[] >>
       strip_tac >> first_x_assum drule_all >> simp[]) >>
   strip_tac >> gvs[] >>
-  qpat_x_assum `!a b c d e. _ /\ check _ _ _ = _ ==> _` kall_tac >>
+  qpat_x_assum `!a b c d e f. _ /\ check _ _ _ = _ ==> _` kall_tac >>
   first_x_assum drule_all >> simp[]
 QED
 
 Resume eval_storage_well_formed_on_mutual[For_cons]:
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `eval_for _ _ _ _ (_::_) _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def, ignore_bind_def,
-    push_scope_with_var_def, return_def] >>
+  rename1 `eval_for cx tyv id body' cur (r::vs) st = _` >>
+  Cases_on `for_index_in_bounds cx cur (LENGTH vs) st` >>
+  rename1 `for_index_in_bounds cx cur (LENGTH vs) st = (test,mid)` >>
+  `mid = st` by metis_tac[for_index_in_bounds_state] >>
+  qpat_x_assum `mid = st` SUBST_ALL_TAC >>
+  reverse (Cases_on `test = INL T`)
+  >- (drule_all eval_for_stop_state >> disch_then SUBST_ALL_TAC >> simp[]) >>
+  qpat_x_assum `test = INL T` SUBST_ALL_TAC >>
+  rule_assum_tac (PURE_REWRITE_RULE [boolTheory.NOT_CLAUSES]) >>
   Cases_on `read_result cx r st` >>
   rename1 `read_result cx r st = (read_res,read_st)` >>
-  drule read_result_state >> strip_tac >> gvs[] >>
+  `read_st = st` by metis_tac[read_result_state] >>
+  qpat_x_assum `read_st = st` SUBST_ALL_TAC >>
   reverse (Cases_on `read_res`)
-  >- (simp_tac(srw_ss())[] >> strip_tac >> gvs[]) >>
+  >- (qpat_x_assum `eval_for _ _ _ _ _ (_::_) _ = _` mp_tac >>
+      qpat_assum `for_index_in_bounds cx cur (LENGTH vs) st = (INL T,st)` (fn guard =>
+        qpat_assum `read_result cx r st = (INR _,st)` (fn rd =>
+          PURE_ONCE_REWRITE_TAC [MATCH_MP (MATCH_MP eval_for_cons_read_error rd) guard])) >>
+      simp_tac (srw_ss()) [] >> strip_tac >>
+      BasicProvers.VAR_EQ_TAC >> first_assum ACCEPT_TAC) >>
   rename1 `read_result cx r st = (INL v,st)` >>
+  qpat_assum `EVERY _ (r::vs)` (strip_assume_tac o PURE_REWRITE_RULE [EVERY_DEF]) >>
   `value_has_type tyv v` by
-    (gvs[] >> drule_all vyperTypeEvalProofsTheory.iterator_result_read_typed >> simp[]) >>
-  qpat_x_assum `!a b c d e f g. _`
-    (qspecl_then [`st`,`v`,`st`] mp_tac) >>
+    (drule_all vyperTypeEvalProofsTheory.iterator_result_read_typed >> simp[]) >>
+  qpat_x_assum `!a b c d e f g h i j k l. _`
+    (qspecl_then [`st`,`T`,`st`,`st`,`v`,`st`] mp_tac) >>
   asm_rewrite_tac[] >> strip_tac >>
-  qpat_x_assum `!a b c d e. read_result _ _ _ = _ /\ _ ==> _`
-    (qspecl_then [`st`,`v`,`st`] mp_tac) >>
+  qpat_x_assum `!a b c d e f g h i. for_index_in_bounds _ _ _ _ = _ /\ _ ==> _`
+    (qspecl_then [`st`,`T`,`st`,`st`,`v`,`st`] mp_tac) >>
   asm_rewrite_tac[] >> strip_tac >>
-  simp_tac(srw_ss())[] >>
+  qpat_x_assum `eval_for _ _ _ _ _ (_::_) _ = _` mp_tac >>
+  qpat_assum `for_index_in_bounds cx cur (LENGTH vs) st = (INL T,st)` (fn guard =>
+    qpat_assum `read_result cx r st = (INL v,st)` (fn rd =>
+      PURE_ONCE_REWRITE_TAC [MATCH_MP (MATCH_MP eval_for_cons_read rd) guard])) >>
+  simp_tac(srw_ss())[bind_def, ignore_bind_def, push_scope_with_var_def, return_def] >>
   qmatch_goalsub_abbrev_tac `finally loop_body pop_scope stp` >>
   Cases_on `finally loop_body pop_scope stp` >>
   rename1 `finally loop_body pop_scope stp = (lr,st_after)` >> strip_tac >>
@@ -2836,38 +2851,38 @@ Resume eval_storage_well_formed_on_mutual[For_cons]:
     (irule (iffRL storage_well_formed_on_backends) >> qexists `st` >>
      simp[Abbr `stp`]) >>
   `storage_observations_ok cx H st_after.storage_trace` by
-    (qpat_x_assum `!a b. push_scope_with_var _ _ _ _ = _ ==> _` kall_tac >>
-     qpat_x_assum `!a b c d. _ /\ finally _ _ _ = _ ==> _` kall_tac >>
+    (qpat_x_assum `!a b c. push_scope_with_var _ _ _ _ = _ ==> _` kall_tac >>
+     qpat_x_assum `!a b c d e f. _ /\ _ /\ ~_ ==> _` kall_tac >>
      qpat_x_assum `st_after = _` kall_tac >>
      Cases_on `lr` >> simp_tac(srw_ss())[] >>
      gvs[return_def, AllCaseEqs()] >>
      Cases_on `x` >> gvs[return_def] >>
      `?suffix. st'.storage_trace = st_after.storage_trace ++ suffix` by
        (irule (INST_TYPE [alpha |-> ``:unit``] storage_trace_frame_prefix) >>
-        qexistsl [`eval_for cx tyv id body' vs`, `res`] >>
+        qexistsl [`eval_for cx tyv id body' cur vs`, `res`] >>
         simp_tac(srw_ss())[cj 4 evaluate_storage_trace_frame] >>
         first_assum ACCEPT_TAC) >>
      metis_tac[storage_observations_ok_prefix]) >>
   `storage_observations_ok cx H st_body.storage_trace` by
     (qpat_assum `st_after = _` (fn th => fs[th])) >>
   `storage_well_formed_on cx st_body (FST H)` by
-    (qpat_x_assum `!a b c d. _ /\ finally _ _ _ = _ ==> _` kall_tac >>
-     qpat_x_assum `!a b. push_scope_with_var _ _ _ _ = _ ==> _`
-       (qspecl_then [`st`, `stp`] mp_tac) >>
+    (qpat_x_assum `!a b c d e f. _ /\ _ /\ ~_ ==> _` kall_tac >>
+     qpat_x_assum `!a b c. push_scope_with_var _ _ _ _ = _ ==> _`
+       (qspecl_then [`st`, `()`, `stp`] mp_tac) >>
      asm_rewrite_tac[] >> strip_tac >> first_x_assum drule_all >> simp[]) >>
   `storage_well_formed_on cx st_after (FST H)` by
     (irule (iffRL storage_well_formed_on_backends) >> qexists `st_body` >>
      qpat_assum `st_after = _` (fn th => simp[th])) >>
-  qpat_x_assum `!a b. push_scope_with_var _ _ _ _ = _ ==> _` kall_tac >>
+  qpat_x_assum `!a b c. push_scope_with_var _ _ _ _ = _ ==> _` kall_tac >>
   Cases_on `lr` >> fs[return_def, AllCaseEqs()]
   >- (Cases_on `x` >> fs[return_def]
       >- gvs[] >>
       `runtime_consistent env cx st_after` by
-        (qpat_x_assum `!a b c d. _` kall_tac >>
+        (qpat_x_assum `!a b c d. _ /\ _ ==> _` kall_tac >>
          fs[runtime_consistent_def] >>
-         qpat_assum `eval_for _ _ _ _ [_] _ = _`
+         qpat_assum `eval_for _ _ _ _ NONE [_] _ = _`
            (mp_then Any mp_tac (cj 4 eval_scc_type_sound_mutual)) >>
-         disch_then (drule_all o SRULE [iterator_result_typed_def]) >> simp[] >> fs[]) >>
+         disch_then (drule_all o SRULE [iterator_result_typed_def, optionTheory.OPTION_ALL_def]) >> simp[] >> fs[]) >>
       qpat_x_assum `!a b c d. _`
         (qspecl_then [`st`, `stp`, `stp`, `st_after`] mp_tac) >>
       asm_rewrite_tac[ignore_bind_def] >> strip_tac >>

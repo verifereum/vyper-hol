@@ -389,20 +389,20 @@ Resume range_frag_prefix_from_cons[literal_apply]:
   disch_then (qx_choose_then `w` assume_tac) >>
   range_abbrev_init_tac >> range_singleton_outcome_tac `init` >>
   `eval_iterator cx (Range e1 e2) =
-     return (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))` by
+     return (NONE,GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))` by
     (qpat_assum `e1 = Literal a1 (IntL n1)` SUBST1_TAC >>
      qpat_assum `e2 = Literal a2 (IntL n2)` SUBST1_TAC >>
      simp[NoAsms, FUN_EQ_THM, return_def] >> gen_tac >>
      irule eval_iterator_range_lit >> first_assum ACCEPT_TAC) >>
   `eval_stmt cx (For id typ (Range e1 e2) n body) =
-     bind init (eval_for cx tyv id body)` by
+     bind init (eval_for cx tyv id body NONE)` by
     (pure_once_rewrite_tac[Once evaluate_def] >>
      qpat_assum `eval_iterator cx (Range e1 e2) = _` (fn iter =>
      qpat_assum `evaluate_type (get_tenv cx) typ = SOME tyv` (fn ty =>
      qpat_assum `n1 <= n2` (fn le =>
        simp[NoAsms, iter, ty, le, LET_THM, lift_option_type_def, bind_return,
          ignore_bind_def, Abbr `init`, get_range_limits_def, lift_sum_def,
-         LENGTH_GENLIST, bind_assoc])))) >>
+         LENGTH_GENLIST, bind_assoc, pairTheory.UNCURRY])))) >>
   pop_assum (fn eq =>
     qpat_assum `gas_admissible (eval_stmt cx (For _ _ _ _ _)) _ es`
       (assume_tac o PURE_REWRITE_RULE [eq]) >> SUBST1_TAC eq) >>
@@ -497,7 +497,7 @@ Resume range_frag_prefix_from_cons[literal_init]:
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> stmt_state_rel _ _ _ _ _ es s0 /\ _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
      simp[GSYM storage_trace_domain_def]) >>
-  `gas_admissible (eval_for cx tyv id body rs) (stmt_res_ok lctx) mid` by
+  `gas_admissible (eval_for cx tyv id body NONE rs) (stmt_res_ok lctx) mid` by
     range_init_admissible_tac >>
   rangeForDriverLib.range_literal_iterator_replay_tac >>
   suspend "literal_rounds"
@@ -563,8 +563,8 @@ Resume range_frag_prefix_from_cons[checked_apply]:
   range_abbrev_init_tac >> range_singleton_outcome_tac `init` >>
   `bind (lift_sum (get_range_limits v1 v2))
      (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
-       (eval_for cx tyv id body (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)))) =
-   bind init (eval_for cx tyv id body)` by
+       (eval_for cx tyv id body NONE (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)))) =
+   bind init (eval_for cx tyv id body NONE)` by
     (qpat_assum `v1 = IntV n1` SUBST1_TAC >> qpat_assum `v2 = IntV n2` SUBST1_TAC >>
      simp[NoAsms, Abbr `init`, ignore_bind_def, bind_assoc, bind_return]) >>
   pop_assum (fn th => mk_asm "init_bind" th >> SUBST1_TAC th) >>
@@ -591,7 +591,7 @@ Resume range_frag_prefix_from_cons[checked_apply]:
   asm "init_bind" (fn eq =>
     qpat_assum `gas_admissible (bind (lift_sum (get_range_limits v1 v2)) _) _ mid2`
       (assume_tac o PURE_REWRITE_RULE [eq])) >>
-  `gas_admissible (eval_for cx tyv id body rs) (stmt_res_ok lctx) mid` by
+  `gas_admissible (eval_for cx tyv id body NONE rs) (stmt_res_ok lctx) mid` by
     range_init_admissible_tac >>
   rangeForDriverLib.range_computed_iterator_replay_tac >>
   suspend "computed_rounds"
@@ -638,7 +638,7 @@ val range_round_cons_tac =
 val range_round_apply_tac =
   irule eval_for_rounds_prefix >>
   conj_tac
-  >- (qexists `\rs b. if b then return () else eval_for cx tyv id body rs` >>
+  >- (qexists `\rs b. if b then return () else eval_for cx tyv id body NONE rs` >>
       simp[NoAsms]) >>
   conj_tac
   >- (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> n1 <= n2 /\ _`

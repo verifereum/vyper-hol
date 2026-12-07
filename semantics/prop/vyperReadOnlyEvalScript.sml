@@ -64,9 +64,9 @@ Theorem evaluate_read_only_calls:
   (!cx it. get_module_code cx = module_code /\ cx.in_deploy = in_deploy /\
      iterator_mutability_ok mods View it /\ EVERY admissible (int_calls_iterator it) ==>
      state_rel_frame machine_frame (eval_iterator cx it)) /\
-  (!cx tyv nm body vs. get_module_code cx = module_code /\ cx.in_deploy = in_deploy /\
+  (!cx tyv nm body cur vs. get_module_code cx = module_code /\ cx.in_deploy = in_deploy /\
      stmts_mutability_ok mods View body /\ EVERY admissible (int_calls_stmts body) ==>
-     state_rel_frame machine_frame (eval_for cx tyv nm body vs)) /\
+     state_rel_frame machine_frame (eval_for cx tyv nm body cur vs)) /\
   (!cx e. get_module_code cx = module_code /\ cx.in_deploy = in_deploy /\
      expr_mutability_ok mods View e /\ EVERY admissible (int_calls_expr e) ==>
      state_rel_frame machine_frame (eval_expr cx e)) /\
@@ -225,7 +225,11 @@ QED
 Resume evaluate_read_only_calls[for_stmt]:
   strip_calls >> gvs[Once stmt_mutability_ok_def] >>
   irule machine_frame_stmt_for >> conj_tac
-  >- (rpt strip_tac >> Cases_on `x` >> gvs[] >> metis_tac[]) >>
+  >- (
+    rpt strip_tac >> Cases_on `x` >> gvs[] >>
+    qpat_x_assum `!s'' tyv t u arr vs w a b. _`
+      (qspecl_then [`s`, `tyv`, `t`, `u`, `arr`, `vs`, `w`, `a`, `b`] mp_tac) >>
+    simp[] >> disch_then (qspec_then `mods` mp_tac) >> simp[]) >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
@@ -360,7 +364,8 @@ Resume evaluate_read_only_calls[iterator_array]:
 QED
 
 Resume evaluate_read_only_calls[iterator_array_value]:
-  rpt strip_tac >> simp[machine_frame_array_iterator_results]
+  rpt strip_tac >> irule machine_frame_bind >>
+  simp[machine_frame_array_iterator_results, machine_frame_primitives]
 QED
 
 Resume evaluate_read_only_calls[annassign]:
@@ -694,8 +699,8 @@ Theorem evaluate_read_only:
      state_rel_frame machine_frame (eval_stmts cx ss)) /\
   (!cx it. !mods. read_only_context mods cx /\ iterator_mutability_ok mods View it ==>
      state_rel_frame machine_frame (eval_iterator cx it)) /\
-  (!cx tyv nm body vs. !mods. read_only_context mods cx /\ stmts_mutability_ok mods View body ==>
-     state_rel_frame machine_frame (eval_for cx tyv nm body vs)) /\
+  (!cx tyv nm body cur vs. !mods. read_only_context mods cx /\ stmts_mutability_ok mods View body ==>
+     state_rel_frame machine_frame (eval_for cx tyv nm body cur vs)) /\
   (!cx e. !mods. read_only_context mods cx /\ expr_mutability_ok mods View e ==>
      state_rel_frame machine_frame (eval_expr cx e)) /\
   (!cx es. !mods. read_only_context mods cx /\ EVERY (expr_mutability_ok mods View) es ==>

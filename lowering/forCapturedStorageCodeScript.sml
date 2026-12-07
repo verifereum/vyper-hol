@@ -1,7 +1,7 @@
 (* Static code facts at the already chosen storage iterator expression cut. *)
 Theory forCapturedStorageCode
 Ancestors
-  bodyFullForArrayRound copyExecution exprPtrUnwrapRuntimeFrame
+  bodyFullForArrayRound forIterCondition copyExecution exprPtrUnwrapRuntimeFrame
   exprSafeOperand exprSafeOperandBuiltins exprLowering emitHelperProps
   exprLoweringProps loweringPosts stmtLowering targetPlaceSim
   vyperTypeContract[qualified,ignore_grammar] loweringStateRelDefs
@@ -91,8 +91,8 @@ Theorem for_captured_storage_code:
       addr = Var ep /\
       lookup_block cond func.fn_blocks = SOME cb /\
       cb.bb_instructions =
-        [mk_inst (sa.cs_next_id - 2) EQ [Var idx;len_op] [done_var];
-         mk_inst (sa.cs_next_id - 1) JNZ [Var done_var;Label exit;Label bod] []] /\
+        iter_condition_insts tr (array_iter_rereads_length c bd (slot_loc tr) loop_body)
+          sa.cs_next_id sa.cs_next_var (vv_operand vv) idx len_op done_var exit bod /\
       lookup_block bod func.fn_blocks = SOME bb /\ saCopy.cs_current_bb = bod /\
       saCopy.cs_current_insts =
         [mk_inst sa.cs_next_id MUL [Var idx; Lit (n2w stride)] [ov]] ++
@@ -143,6 +143,7 @@ Proof
   drule captured_storage_copy >> strip_tac >>
   qpat_assum `not_fresh_at saCopy ep`
     (mp_then Any assume_tac slot_copy_not_fresh_external) >>
+  `(slot_loc tr = LocTransient) <=> tr` by (Cases_on `tr` >> simp[slot_loc_def]) >>
   qexistsl [`ov`,`tot`,`ep`] >> simp[] >>
   `ci_mono saL sa` by (irule ci_mono_trans >> qexists `saA` >> simp[]) >>
   `sa0.cs_next_var <= saL.cs_next_var /\ saL.cs_next_var <= sa.cs_next_var` by
@@ -153,5 +154,57 @@ Proof
      `!x. vv_operand vv = Var x \/ len_op = Var x ==> not_fresh_at saL x`,
      `sa0.cs_next_var <= saL.cs_next_var`, `saL.cs_next_var <= sa.cs_next_var`] >>
   POP_ASSUM_LIST (K all_tac) >> Cases_on `bd` >> simp[] >>
+  metis_tac[freshWritesTheory.not_fresh_at_mono]
+QED
+
+Theorem for_captured_storage_guard_code:
+  for_nonslot_layout (c,id,fty,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
+    (sa0,vv,sbExpr,shadow_sa0,shadow_sbExpr,loc,len_op,saL)
+    (bc,saD,saA,xd,capacity,aidItem)
+    (entry,cond,bod,incr,exit,idx,invalid,valid,done_var,next_var)
+    (sa,stride,off_op,sm,sum_op,sn,addr,saCopy,sbCopy)
+    (sbBody,sj,sb,shadow_sbCopy,shadow_sbBody) /\
+  loc = slot_loc tr /\ array_iter_rereads_length c bd loc loop_body ==>
+  (?cap. bd = Dynamic cap) /\
+  ?cb name.
+    name = (λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))) /\
+    lookup_block cond func.fn_blocks = SOME cb /\
+    cb.bb_instructions = iter_checked_prefix tr (sa.cs_next_id - 6) name
+        (vv_operand vv) idx len_op ++
+      [mk_inst (sa.cs_next_id - 1) JNZ [Var (name 4); Label exit; Label bod] []] /\
+    ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\
+    ~MEM xd (MAP name [0;1;2;3;4]) /\
+    (!x. len_op = Var x \/ vv_operand vv = Var x ==>
+         ~MEM x (MAP name [0;1;2;3;4])) /\
+    (!x. MEM x (MAP name [0;1;2;3;4]) ==>
+         not_fresh_at sa x /\ ~not_fresh_at sa0 x)
+Proof
+  strip_tac >>
+  conj_tac >-
+    (qpat_assum `array_iter_rereads_length c bd loc loop_body` mp_tac >>
+     Cases_on `bd` >> simp[NoAsms, array_iter_rereads_length_def]) >>
+  qpat_x_assum `for_nonslot_layout _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[for_nonslot_layout_def]) >>
+  `(loc = LocTransient) <=> tr` by
+    (qpat_assum `loc = slot_loc tr` (rewrite_tac o single) >>
+     Cases_on `tr` >> simp[NoAsms, slot_loc_def]) >>
+  qpat_assum `lookup_block cond func.fn_blocks = SOME _` (irule_at Any) >>
+  qexists `λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))` >>
+  qpat_assum `array_iter_rereads_length c bd loc loop_body ==> _`
+    (drule_then (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `ci_mono sa0 saL` (strip_assume_tac o REWRITE_RULE[ci_mono_def]) >>
+  BETA_TAC >>
+  qabbrev_tac `outs = MAP (λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))) [0;1;2;3;4]` >>
+  qpat_assum `EVERY _ outs` (assume_tac o BETA_RULE o REWRITE_RULE[EVERY_MEM]) >>
+  simp[iter_condition_insts_def] >>
+  conj_tac >-
+    (rpt strip_tac >>
+     qpat_assum `!x. _ \/ _ ==> not_fresh_at saL x` (qspec_then `x` mp_tac) >>
+     qpat_assum `!x. MEM x outs ==> not_fresh_at sa x /\ _` (qspec_then `x` mp_tac) >>
+     simp[]) >>
+  rpt strip_tac >>
+  qpat_assum `!x. MEM x outs ==> not_fresh_at sa x /\ _` (drule_then strip_assume_tac) >>
+  simp[] >>
+  qpat_assum `~not_fresh_at saL x` mp_tac >>
   metis_tac[freshWritesTheory.not_fresh_at_mono]
 QED

@@ -340,7 +340,15 @@ Proof
   gvs([eval_raw_call_def, AllCaseEqs(), COND_RATOR, raise_def] @ nh_base)
 QED
 
-val nh_ss = nh_base @ [lock_nh, storage_slot_nh, immutables_nh,
+Theorem for_index_in_bounds_nh[local]:
+  for_index_in_bounds cx cur rest st = (INR HaltException,t) ==> F
+Proof
+  Cases_on `cur` >> simp[for_index_in_bounds_def, return_def] >>
+  PairCases_on `x` >>
+  simp[for_index_in_bounds_def, bind_halt, result_array_length_nh, return_def]
+QED
+
+val nh_ss = nh_base @ [lock_nh, storage_slot_nh, immutables_nh, for_index_in_bounds_nh,
   lookup_global_nh, lookup_flag_mem_nh, places_nh, read_result_no_halt,
   read_results_nh, extend_place_nh, select_result_nh, get_place_nh,
   conditional_result_nh, result_array_length_nh, pop_place_nh,
@@ -494,7 +502,8 @@ Theorem eval_halt_pending[local]:
       MEM cx.txn.target t.pending_deletions) /\
   (!cx x s t. cx.txn.created_in_tx /\ eval_iterator cx x s = (INR HaltException,t) ==>
       MEM cx.txn.target t.pending_deletions) /\
-  (!cx ty id xs vs s t. cx.txn.created_in_tx /\ eval_for cx ty id xs vs s = (INR HaltException,t) ==>
+  (!cx ty id xs cur vs s t.
+      cx.txn.created_in_tx /\ eval_for cx ty id xs cur vs s = (INR HaltException,t) ==>
       MEM cx.txn.target t.pending_deletions) /\
   (!cx x s t. cx.txn.created_in_tx /\ eval_expr cx x s = (INR HaltException,t) ==>
       MEM cx.txn.target t.pending_deletions) /\
@@ -520,6 +529,8 @@ Proof
   TRY (qpat_assum `(case err of CustomError _ _ _ => _) _ = _` (K ALL_TAC) >>
        Cases_on `err` >> PairCases_on `p` >> gvs[AllCaseEqs(), option_CASE_rator] >>
        gvs pending_ss >> TRY apply_pending_hyp_tac) >>
+  TRY (qpat_assum `for_index_in_bounds _ _ _ _ = (INL more,_)` (K ALL_TAC) >>
+       Cases_on `more` >> gvs (COND_RATOR :: pending_ss)) >>
   TRY apply_pending_hyp_tac >>
   TRY (qpat_assum `ignore_bind (update_accounts _) _ _ = (INR HaltException,_)`
          (mp_tac) >>

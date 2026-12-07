@@ -59,6 +59,8 @@ Theorem linked_replay_for_case:
        eval_expr cx e s = eval_expr cx (subst_consts_expr_mods E e) s)) /\
   (!s. const_cells_agree roots s ==>
        eval_stmts cx (subst_consts_stmts_mods E lbody) s = eval_stmts cx lbody s) ==>
+  for_rereads_length cx (subst_consts_stmts_mods E lbody) =
+    for_rereads_length cx lbody /\
   IS_SOME (type_stmt env ret (For nm ty it n lbody)) ==>
   !s. const_cells_agree roots s ==>
     eval_stmt cx (subst_consts_stmt_mods E (For nm ty it n lbody)) s =
@@ -75,7 +77,7 @@ Proof
      const_computations_related (const_results_related roots cx (expr_type e))
        (eval_expr cx e) (eval_expr cx (subst_consts_expr_mods E e)) s` by
     (qpat_assum `!e. _ ==> !s. _` mp_tac >> simp[]) >>
-  `!e s (k:eval_result -> evaluation_state -> eval_result list evaluation_result) l.
+  `!e s (k:eval_result -> evaluation_state -> (eval_result option # eval_result list) evaluation_result) l.
      well_typed_expr env e /\ const_cells_agree roots s /\
      (!p q s'. const_results_related roots cx (expr_type e) p q /\
        const_cells_agree roots s' ==> const_computations_related $= (k p) (l q) s') ==>
@@ -86,7 +88,7 @@ Proof
      reverse conj_tac >- simp[] >>
      rpt strip_tac >> drule_all checked_eval_expr_const_cells_agree >>
      simp[]) >>
-  `!p q et s (k:value -> evaluation_state -> eval_result list evaluation_result) l.
+  `!p q et s (k:value -> evaluation_state -> (eval_result option # eval_result list) evaluation_result) l.
      const_results_related roots cx et p q /\ const_cells_agree roots s /\
      (!v. const_computations_related $= (k v) (l v) s) ==>
      const_computations_related $= (bind (read_result cx p) k)
@@ -101,11 +103,8 @@ Proof
      >- (`expr_type (subst_consts_expr_mods E e) = expr_type e` by simp[] >>
          simp[] >> qpat_assum `!e s k l. _` irule >> simp[] >>
          rpt strip_tac >> simp[const_computations_related_eq] >>
-         `read_result cx p s' = read_result cx q s'` by
-           (drule_all const_results_related_read >> simp[]) >>
-         qpat_x_assum `const_results_related _ _ _ _ _` mp_tac >>
-         simp[const_results_related_def] >> rpt strip_tac >> gvs[const_result_at_def] >>
-         fs[array_iterator_results_def, bind_def]) >>
+         drule_then (fn eq => rewrite_tac[eq]) const_results_related_iterator_source >>
+         drule_all const_results_related_array_iterator >> simp[bind_def]) >>
      qpat_assum `!e s k l. _` irule >> simp[] >>
      rpt strip_tac >> qpat_assum `!p q et s k l. _` irule >>
      goal_assum (drule_at Any) >> simp[] >>
@@ -124,31 +123,11 @@ Proof
        (qpat_assum `const_subst_context _ _ (extend_local _ _ _ _) _ _ _` mp_tac >>
         pure_rewrite_tac[const_subst_context_def] >> strip_tac >> first_assum ACCEPT_TAC) >>
      drule_all checked_eval_stmts_const_cells_agree >> simp[]) >>
-  (* Induct over the evaluated iterator results, not the body syntax. *)
-  `!vs ss tyv. const_cells_agree roots ss ==>
-     eval_for cx tyv nm (subst_consts_stmts_mods E lbody) vs ss =
-     eval_for cx tyv nm lbody vs ss` by
-    (Induct >- simp[evaluate_def] >>
-     rpt strip_tac >> simp[evaluate_def, bind_def] >>
-     Cases_on `read_result cx h ss` >> drule read_result_state >> strip_tac >>
-     gvs[] >> Cases_on `q` >> simp[] >>
-     simp[ignore_bind_def, bind_def, push_scope_with_var_def, return_def,
-          finally_def, try_def] >>
-     qmatch_goalsub_abbrev_tac `eval_stmts cx lbody s2` >>
-     `const_cells_agree roots s2` by gvs[Abbr `s2`, const_cells_agree_def] >>
-     simp[] >> Cases_on `eval_stmts cx lbody s2` >>
-     rename1 `eval_stmts cx lbody s2 = (res2,s3)` >>
-     `const_cells_agree roots s3` by
-       (qpat_assum `!s0 res s1. _` drule_all >> simp[]) >>
-     Cases_on `res2` >> simp[return_def]
-     >- (simp[pop_scope_def] >> CASE_TAC >> simp[return_def, raise_def] >>
-         qpat_assum `!ss tyv. _ ==> eval_for _ _ _ _ _ _ = _` irule >>
-         simp[const_cells_agree_scopes]) >>
-     simp[handle_loop_exception_def] >>
-     rw[return_def, raise_def, pop_scope_def] >>
-     CASE_TAC >> simp[return_def, raise_def] >>
-     qpat_assum `!ss tyv. _ ==> eval_for _ _ _ _ _ _ = _` irule >>
-     simp[const_cells_agree_scopes]) >>
+  `!vs ss tyv cur. const_cells_agree roots ss ==>
+     eval_for cx tyv nm (subst_consts_stmts_mods E lbody) cur vs ss =
+     eval_for cx tyv nm lbody cur vs ss` by
+    (rpt strip_tac >> irule const_subst_eval_for >> qexists_tac `roots` >>
+     simp[] >> first_assum ACCEPT_TAC) >>
   simp[subst_consts_stmt_mods_def, evaluate_def] >>
   Cases_on `evaluate_type (get_tenv cx) ty` >>
   simp[lift_option_type_def, return_def, raise_def, bind_def, ignore_bind_def] >>
@@ -156,6 +135,8 @@ Proof
   Cases_on `eval_iterator cx it s` >>
   rename1 `eval_iterator cx it s = (res,s1)` >>
   Cases_on `res` >> simp[] >>
+  rename1 `eval_iterator cx it s = (INL iv,s1)` >>
+  PairCases_on `iv` >> simp[pairTheory.UNCURRY] >>
   `const_cells_agree roots s1` by
     (irule protected_cell_frame_cells_agree >> qexists `s` >> simp[] >>
      rpt strip_tac >>

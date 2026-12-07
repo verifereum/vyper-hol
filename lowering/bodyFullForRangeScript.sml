@@ -245,7 +245,7 @@ Theorem range_cons_source_pre:
     k + LENGTH (a::rs) = N /\
     a::rs = GENLIST (\j. Value (IntV (n1 + &(k+j)))) (LENGTH (a::rs)) /\
     lookup_scopes id es.scopes = NONE /\
-    gas_admissible (eval_for cx tyv id body (a::rs)) (stmt_res_ok lctx) es
+    gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx) es
     ==>
     a = Value (IntV (n1 + &k)) /\ k < N /\
     body_stmts_full_ok_mods mods exps cx body /\
@@ -274,8 +274,8 @@ Proof
   drule_all range_full_body_ih >> strip_tac >>
   gvs[optionTheory.IS_SOME_EXISTS] >>
   irule forConsBodyGasTheory.captured_storage_body_admissible >>
-  simp[] >> qexistsl [`Value (IntV (n1 + &k))`, `lctx`, `stmt_res_ok lctx`, `rs`] >>
-  simp[read_result_def, return_def]
+  simp[] >> qexistsl [`Value (IntV (n1 + &k))`, `NONE`, `lctx`, `stmt_res_ok lctx`, `rs`] >>
+  simp[read_result_def, return_def, for_index_in_bounds_def]
 QED
 
 (* Enriched elimination interfaces for the two actual compiler shapes. The
@@ -1883,7 +1883,7 @@ Theorem range_full_nil:
   !es s G tn.
     ~s.vs_halted /\ storage_trace_domain cx st0 es.storage_trace /\
     (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es G tn s) /\
-    gas_admissible (eval_for cx tyv id body []) ok es ==>
+    gas_admissible (eval_for cx tyv id body NONE []) ok es ==>
     ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
       Done H (es with gas_obs := []) G1 tn1 t
@@ -2470,7 +2470,7 @@ Theorem range_full_body_entry:
              stmt_state_rel H ctx func cenv cx es s /\
              storage_well_formed_on cx es (FST H) /\
              ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
-        gas_admissible (eval_for cx tyv id body (a::rs)) (stmt_res_ok lctx) es ==>
+        gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx) es ==>
         a = Value (IntV (n1 + &k)) /\ k < N /\ body_stmts_full_ok_mods mods exps cx body /\
         bind (read_result cx a) (\v. push_scope_with_var id tyv v)
           (es with gas_obs := []) =
@@ -3161,7 +3161,7 @@ Resume range_full_body_entry[geometry]:
          (MATCH_MP_TAC o NOT_ELIM) >>
        qexistsl_tac [`au`,`mi`,`av`,`mj`] >> simp[]) all_tac)
     all_tac >>
-  IF (qmatch_goalsub_rename_tac `gas_admissible (eval_for _ _ _ _ _) _ _`)
+  IF (qmatch_goalsub_rename_tac `gas_admissible (eval_for _ _ _ _ _ _) _ _`)
     (suspend "entry_runtime")
     (IF (first_assum ACCEPT_TAC) all_tac
        (simp[Abbr `sz`, Abbr `bnv`, cs_extends_refl, ASCIInumbersTheory.toString_inj, mk_inst_def]))
@@ -4816,7 +4816,7 @@ val range_full_round_statement = ``
             (!(H :(bool # 256 word # type_value) list # num list).
                valid_horizon cx st0 H es.storage_trace ==>
                Inv H (a::rs) es G tn s) /\
-            gas_admissible (eval_for cx tyv id body (a::rs)) (stmt_res_ok lctx)
+            gas_admissible (eval_for cx tyv id body NONE (a::rs)) (stmt_res_ok lctx)
               es ==>
             gas_outcome_full_mods
               (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -5865,7 +5865,7 @@ Theorem compile_for_range_frag_full:
   (!tenv s'' tyv t s'3' vs t' s'4' x t''.
     tenv = get_tenv cx /\
     lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-      (INL tyv,t) /\ eval_iterator cx (Range e1 e2) s'3' = (INL vs,t') /\
+      (INL tyv,t) /\ eval_iterator cx (Range e1 e2) s'3' = (INL (NONE,vs),t') /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
       (INL x,t'') ==> body_for_full_ok_mods mods exps cx tyv id body vs) /\
   (!tenv s'' tyv t.

@@ -204,6 +204,9 @@ val suite_fixtures = [
     "f04_for_storage_fixed", "f05_for_literal_list", "f06_for_calldata_fixed",
     "f20_for_list_of_vars", "f23_for_local_fixed", "f24_for_local_dynarray",
     "f38_for_storage_struct_field_arr_set", "f50_for_subscript_row",
+    "f60_for_storage_dynarray_extcall", "f61_for_transient_dynarray_raw_call",
+    "f62_for_storage_dynarray_send_internal",
+    "f63_for_storage_dynarray_staticcall", "f64_for_storage_fixed_extcall",
     "g8_a_iter_struct_elem", "g8_a_iter_transient"]),
   ("immutables", [
     "i01_immut_uint", "i06_multiple_immutables", "i08_immut_read_in_ctor",

@@ -311,12 +311,12 @@ Theorem for_array_snapshot_continue_full:
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
-    gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
+    gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em) ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     c.ce_modules cx st0
     (bind (array_iterator_results cx (expr_type e) rv)
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
-                         (eval_for cx tyv id loop_body items)))
+                         (eval_for cx tyv id loop_body NONE items)))
     (em,u,Gu,tu) (for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb)
     (for_array_loop_exit ctx cx RetQ)
 Proof
@@ -331,7 +331,7 @@ Proof
      `sbBody`,`sj`,`shadow_sbCopy`,`shadow_sbBody`,`av`,`xs`,`vs`,`tL`,`GL`,`tnL`]
     (map_every assume_tac o CONJUNCTS)) >>
   `body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
-   gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em` by
+   gas_admissible (eval_for cx tyv id loop_body NONE vs) (stmt_res_ok lctx) em` by
     (qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _` irule >>
      simp[return_def]) >>
   pop_assum strip_assume_tac >>

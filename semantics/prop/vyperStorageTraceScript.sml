@@ -1018,6 +1018,15 @@ QED
 
 (* Deterministic composition at the frame boundary; recursive guards remain
    assumptions until all preceding successful computations are in context. *)
+Theorem storage_trace_frame_for_index_in_bounds:
+  storage_trace_frame (for_index_in_bounds cx cur rest)
+Proof
+  Cases_on `cur` >> simp[for_index_in_bounds_def, storage_trace_frame_return] >>
+  PairCases_on `x` >> simp[for_index_in_bounds_def] >>
+  irule storage_trace_frame_bind >>
+  simp[storage_trace_frame_array_length, storage_trace_frame_return]
+QED
+
 val trace_frame_atoms = List.concat (map (CONJUNCTS o SPEC_ALL)
   [storage_trace_frame_return, storage_trace_frame_raise,
    storage_trace_frame_checks, storage_trace_frame_check_not_static,
@@ -1035,6 +1044,7 @@ val trace_frame_atoms = List.concat (map (CONJUNCTS o SPEC_ALL)
    storage_trace_frame_set_global, storage_trace_frame_new_variable,
    storage_trace_frame_extend_place, storage_trace_frame_select,
    storage_trace_frame_array_length, storage_trace_frame_array_iterator_results,
+   storage_trace_frame_for_index_in_bounds,
    storage_trace_frame_append_place,
    storage_trace_frame_pop_place, storage_trace_frame_raw_call,
    storage_trace_frame_ext_call, storage_trace_frame_send,
@@ -1053,7 +1063,7 @@ val TRACE_FRAME_STEP = FIRST [
   MATCH_MP_TAC storage_trace_frame_try >> conj_tac,
   MATCH_MP_TAC storage_trace_frame_switch >> conj_tac,
   CONV_TAC (RAND_CONV (REWR_CONV ignore_bind_def)),
-  CHANGED_TAC (simp_tac bool_ss [LET_THM]),
+  CHANGED_TAC (simp_tac bool_ss [LET_THM, pairTheory.pair_case_thm, pairTheory.UNCURRY]),
   strip_tac, conj_tac,
   BasicProvers.TOP_CASE_TAC];
 
@@ -1068,7 +1078,7 @@ Theorem evaluate_storage_trace_frame:
   (!cx s. storage_trace_frame (eval_stmt cx s)) /\
   (!cx ss. storage_trace_frame (eval_stmts cx ss)) /\
   (!cx it. storage_trace_frame (eval_iterator cx it)) /\
-  (!cx tyv nm body vs. storage_trace_frame (eval_for cx tyv nm body vs)) /\
+  (!cx tyv nm body cur vs. storage_trace_frame (eval_for cx tyv nm body cur vs)) /\
   (!cx e. storage_trace_frame (eval_expr cx e)) /\
   (!cx es. storage_trace_frame (eval_exprs cx es)) /\
   (!cx t. storage_trace_frame (eval_base_place cx t)) /\
@@ -1157,7 +1167,9 @@ Resume evaluate_storage_trace_frame[c20]:
   TRACE_FRAME_CONSTRUCTOR_TAC
 QED
 Resume evaluate_storage_trace_frame[c21]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
+  rpt strip_tac >> pure_rewrite_tac[Once evaluate_def] >>
+  rpt TRACE_FRAME_STEP >>
+  gvs[] >> first_x_assum irule >> metis_tac[]
 QED
 Resume evaluate_storage_trace_frame[c22]:
   TRACE_FRAME_CONSTRUCTOR_TAC
@@ -1175,7 +1187,7 @@ Resume evaluate_storage_trace_frame[c27]:
   TRACE_FRAME_CONSTRUCTOR_TAC
 QED
 Resume evaluate_storage_trace_frame[c28]:
-  TRACE_FRAME_CONSTRUCTOR_TAC
+  TRACE_FRAME_CONSTRUCTOR_TAC >> fs[] >> metis_tac[]
 QED
 Resume evaluate_storage_trace_frame[c29]:
   TRACE_FRAME_CONSTRUCTOR_TAC

@@ -1,6 +1,6 @@
 Theory forCapturedStorageEntry
 Ancestors
-  forCapturedStorageLive bodyFullForStorageCapture bodyFullForArrayRound bodyFullAllocaFresh
+  forCapturedStorageLive forIterCondition bodyFullForStorageCapture bodyFullForArrayRound bodyFullAllocaFresh
   bodyFullGhostFrame bodyFullShared bodyMemoryDefs stmtSimProps
   bodyFullHashKeccakFixed exprSimCopy bodyPtrSignedConvertSourceFrame
   augAssignFullLoadFrame exprLoweringProps exprSimOperands loweringPosts loweringStateRelDefs
@@ -162,7 +162,8 @@ Theorem for_captured_storage_initial_full:
   alloca_frame c e0 sa0 s0 c em s /\ ghost_kept_at lo c e0 sa0 G0 tn0 s0 G tn /\
   return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\ return_buf_sep d c em s ==>
   ?vs len dst t G1 tn1.
-    eval_iterator cx (Array e) e0 = (INL vs,em) /\
+    eval_iterator cx (Array e) e0 =
+      (INL (storage_dynarray_source (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),vs),em) /\
     len = LENGTH vs /\ len <= bound_length bd /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
@@ -312,11 +313,11 @@ Resume for_captured_storage_initial_full[run_control]:
          [mk_inst (sc.cs_next_id + 2) GT [lvo; Lit (n2w cnt)] [bad];
           mk_inst (sc.cs_next_id + 3) ISZERO [Var bad] [good];
           mk_inst (sc.cs_next_id + 4) ASSERT [Var good] []]) ++
-       [mk_inst (sa.cs_next_id - 3) JMP [Label cond] []]|>`,
-       `sc.cs_next_id + 1`,`sa.cs_next_id - 3`,`len`,`lvo`,`sd`] >>
-     simp[NoAsms, arithmeticTheory.ADD_ASSOC] >> simp[] >>
+       [mk_inst (sa.cs_next_id - (if array_iter_rereads_length c bd loc loop_body then 7 else 3)) JMP [Label cond] []]|>`,
+       `sc.cs_next_id + 1`,`sa.cs_next_id - (if array_iter_rereads_length c bd loc loop_body then 7 else 3)`,`len`,`lvo`,`sd`] >>
+     qpat_assum `lookup_block entry func.fn_blocks = SOME _` (irule_at Any) >>
      qpat_assum `(case bd of Fixed _ => T | Dynamic _ => ~not_fresh_at sd bad /\ _)` mp_tac >>
-     Cases_on `bd` >> simp[NoAsms, arithmeticTheory.ADD_ASSOC]) >>
+     Cases_on `bd` >> simp[arithmeticTheory.ADD_ASSOC]) >>
   suspend "packet"
 QED
 

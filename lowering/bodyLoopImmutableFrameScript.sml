@@ -156,7 +156,7 @@ val array_net =
       machine_frame_next_gas_reading, machine_frame_precompile_call_success,
       machine_frame_handlers, machine_frame_push_function,
       machine_frame_pop_function, machine_frame_unchanged_reads,
-      machine_frame_array_iterator_results]
+      machine_frame_array_iterator_results, machine_frame_for_index_in_bounds]
     fun leaf th = (subst [``machine_frame`` |-> array_relation] (concl th),
       irule state_rel_frame_machine >> conj_tac
       >- simp[machine_frame_def] >> MATCH_ACCEPT_TAC th)
@@ -275,9 +275,9 @@ Theorem reachable_guarded_immutable_frame[local]:
   (!cx it. ^array_code cx /\ EVERY reached (int_calls_iterator it) /\
            ^array_iterator_writes it ==>
      state_rel_frame ^array_relation (eval_iterator cx it)) /\
-  (!cx tyv nm bod vs. ^array_code cx /\ EVERY reached (int_calls_stmts bod) /\
+  (!cx tyv nm bod cur vs. ^array_code cx /\ EVERY reached (int_calls_stmts bod) /\
                      stmts_writes_ok ^array_guard bod ==>
-     state_rel_frame ^array_relation (eval_for cx tyv nm bod vs)) /\
+     state_rel_frame ^array_relation (eval_for cx tyv nm bod cur vs)) /\
   (!cx e. ^array_code cx /\ EVERY reached (int_calls_expr e) /\
           expr_writes_ok ^array_guard e ==>
      state_rel_frame ^array_relation (eval_expr cx e)) /\
@@ -319,7 +319,30 @@ Proof
   >- (ARRAY_CASE >> ARRAY_ATOMIC_FRAME)
   >~ [`eval_expr _ (Call _ SelfDestructTarget _ _)`]
   >- (ARRAY_CASE >> ARRAY_ATOMIC_FRAME) >>
-  ARRAY_CASE_SIMPLE
+  ARRAY_CASE_SIMPLE >>
+  all_tac >>~- ([`eval_for _ _ _ _ _ _ _`],
+    FIRST [
+      rename1 `lift_option_type (evaluate_type (get_tenv cx) typ) _ st0 = (INL tv,t0)` >>
+      rename1 `eval_iterator cx it st1 = (INL (ar,rs),t1)` >>
+      rename1 `check (compatible_bound _ (LENGTH (SND (ar,rs)))) _ st2 = (INL ok,t2)` >>
+      qpat_assum `!a b c d ar rs f g h. _ ==> _ ==> state_rel_frame _ (eval_for _ _ _ _ _ _)`
+        (qspecl_then [`st0`,`tv`,`t0`,`st1`,`ar`,`rs`,`t1`,`st2`,`t2`] mp_tac) >>
+      Cases_on `ok` >> fs[pairTheory.SND] >> simp[array_frame_result],
+      rename1 `for_index_in_bounds cx cur (LENGTH vs) st0 = (INL ok,t0)` >>
+      rename1 `read_result cx r st1 = (INL v,t1)` >>
+      rename1 `push_scope_with_var nm tyv v st2 = (INL unit_res,t2)` >>
+      rename1 `finally (try (ignore_bind (eval_stmts cx bod) (return F))
+                         handle_loop_exception) pop_scope st3 = (INL F,t3)` >>
+      qpat_assum `!a b c d e f g h i. _ ==> _ ==> state_rel_frame _ (eval_for _ _ _ _ _ _)`
+        (qspecl_then [`st0`,`t0`,`st1`,`v`,`t1`,`st2`,`t2`,`st3`,`t3`] mp_tac) >>
+      Cases_on `ok` >> Cases_on `unit_res` >> fs[] >> simp[array_frame_result]]) >>
+  all_tac >>~- ([`eval_stmts _ _ _`],
+    rename1 `for_index_in_bounds cx cur (LENGTH vs) st0 = (INL ok,t0)` >>
+    rename1 `read_result cx r st1 = (INL v,t1)` >>
+    rename1 `push_scope_with_var nm tyv v st2 = (INL unit_res,t2)` >>
+    qpat_assum `!a b c d e f g. _ ==> _ ==> state_rel_frame _ (eval_stmts _ _)`
+      (qspecl_then [`st0`,`t0`,`st1`,`v`,`t1`,`st2`,`t2`] mp_tac) >>
+    Cases_on `ok` >> Cases_on `unit_res` >> fs[] >> simp[array_frame_result])
 QED
 
 Resume reachable_guarded_immutable_frame[builtin]:

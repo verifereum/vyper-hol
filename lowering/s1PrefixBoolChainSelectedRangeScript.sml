@@ -10,14 +10,14 @@ Theorem bool_chain_selected_range_stmt_prefix:
   (!tenv s'' tyv t s'3' vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx (Range e1 e2) s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx (Range e1 e2) s'3' = (INL (NONE,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_full_ok cx tyv id body vs) /\
   (!tenv s'' tyv t s'3' vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
-       (INL tyv,t) /\ eval_iterator cx (Range e1 e2) s'3' = (INL vs,t') /\
+       (INL tyv,t) /\ eval_iterator cx (Range e1 e2) s'3' = (INL (NONE,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
        (INL x,t'') ==>
        body_for_prefix_ok cx tyv id body vs) /\

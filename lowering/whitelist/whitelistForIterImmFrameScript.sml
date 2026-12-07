@@ -283,7 +283,8 @@ Theorem typed_guarded_assignment_immutable_mutual[local]:
   (!(cx:evaluation_context) (s:stmt). T) /\
   (!(cx:evaluation_context) (ss:stmt list). T) /\
   (!(cx:evaluation_context) (it:iterator). T) /\
-  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list) (vs:eval_result list). T) /\
+  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
   (!(cx:evaluation_context) (e:expr). T) /\
   (!(cx:evaluation_context) (es:expr list). T) /\
   (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
@@ -457,14 +458,20 @@ Proof
 QED
 
 Theorem eval_for_immutable_frame:
-  !vs cx tyv id stmts src name es res es'.
+  !vs cx tyv id stmts cur src name es res es'.
   (!s r t. eval_stmts cx stmts s = (r,t) ==>
     lookup_immutable cx t src name = lookup_immutable cx s src name) /\
-  eval_for cx tyv id stmts vs es = (res,es') ==>
+  eval_for cx tyv id stmts cur vs es = (res,es') ==>
   lookup_immutable cx es' src name = lookup_immutable cx es src name
 Proof
   Induct_on `vs` >> simp[Once evaluate_def, return_def] >>
   rpt gen_tac >> strip_tac >>
+  qpat_x_assum `bind (for_index_in_bounds _ _ _) _ _ = _` mp_tac >>
+  simp[Once bind_def] >>
+  Cases_on `for_index_in_bounds cx cur (LENGTH vs) es` >>
+  imp_res_tac for_index_in_bounds_state >> gvs[] >>
+  Cases_on `q` >> simp[] >> rename1 `INL go` >>
+  Cases_on `go` >> simp[return_def] >> strip_tac >>
   qpat_x_assum `bind (read_result _ _) _ _ = _` mp_tac >>
   simp[Once bind_def] >>
   Cases_on `read_result cx h es` >> rename1 `read_result cx h es = (rr,es0)` >>
@@ -503,10 +510,12 @@ Proof
   strip_tac >> imp_res_tac lift_option_type_state >> imp_res_tac check_state >>
   gvs[IgnAsm `!s r t. _`] >>
   qpat_x_assum `!s r t. eval_iterator _ _ _ = _ ==> _` drule >> strip_tac
-  >~ [`eval_for _ _ _ _ _ _ = _`]
-  >- (drule_at (Pat `eval_for _ _ _ _ _ _ = _`) eval_for_immutable_frame >>
-      disch_then (qspecl_then [`src`,`name`] mp_tac) >>
-      (impl_tac >- simp[]) >> simp[]) >>
+  >>~- ([`UNCURRY`], rename1 `eval_iterator _ _ _ = (INL p,_)` >>
+         PairCases_on `p` >>
+         gvs[pairTheory.UNCURRY, check_def, assert_def, bind_def, return_def,
+             raise_def, AllCaseEqs()] >>
+         drule_at (Pat `eval_for _ _ _ _ _ _ _ = _`) eval_for_immutable_frame >>
+         disch_then (qspecl_then [`src`,`name`] mp_tac) >> simp[]) >>
   gvs[IgnAsm `!s r t. _`]
 QED
 

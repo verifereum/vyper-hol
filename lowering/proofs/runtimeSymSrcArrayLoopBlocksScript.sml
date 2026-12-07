@@ -84,6 +84,31 @@ Proof
   strip_tac >> gvs[]
 QED
 
+Triviality runtime_sym_array_length_guard:
+  runtime_sym_env tops ce /\ ~is_label_operand arr /\ ~is_label_operand at_end /\
+  EVERY runtime_sym_inst (state_insts s) /\
+  (if reread then
+     do cur_len <- compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr;
+        in_bounds <- emit_op LT [Var idx; cur_len];
+        past_end <- emit_op ISZERO [in_bounds];
+        emit_op OR [at_end; past_end] od
+   else return at_end) s = (done_op,s') ==>
+  EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand done_op
+Proof
+  Cases_on `reread` >> simp[comp_bind_def, comp_return_def]
+  >- (rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
+      drule_at (Pat `compile_ptr_load _ _ _ _ _ = _`) runtime_sym_ptr_load >>
+      fs[runtime_sym_env_def] >> strip_tac >>
+      qpat_x_assum `emit_op LT _ _ = _`
+        (mp_then Any mp_tac runtime_sym_emit_op) >>
+      simp[is_label_operand_def] >> strip_tac >>
+      qpat_x_assum `emit_op ISZERO _ _ = _`
+        (mp_then Any mp_tac runtime_sym_emit_op) >> simp[] >> strip_tac >>
+      qpat_x_assum `emit_op OR _ _ = _`
+        (mp_then Any mp_tac runtime_sym_emit_op) >> simp[]) >>
+  strip_tac >> gvs[]
+QED
+
 Theorem runtime_sym_array_address:
   emit_op ADD [arr; total_offset] s6 = (elem_op,s') ==>
   (if 0 < offset then emit_op ADD [Lit (n2w offset); idx_offset]
@@ -91,9 +116,15 @@ Theorem runtime_sym_array_address:
   emit_op MUL [Var idx; Lit (n2w sz)] s4 = (idx_offset,s5) ==>
   new_block body_lbl s3 = (u3,s4) ==>
   emit_inst JNZ [done_op; Label exit; Label body_lbl] [] s2 = (u2,s3) ==>
-  emit_op EQ [Var idx; len] s1 = (done_op,s2) ==>
+  (if reread then
+     do cur_len <- compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr;
+        in_bounds <- emit_op LT [Var idx; cur_len];
+        past_end <- emit_op ISZERO [in_bounds];
+        emit_op OR [at_end; past_end] od
+   else return at_end) sq = (done_op,s2) ==>
+  emit_op EQ [Var idx; len] s1 = (at_end,sq) ==>
   new_block cond s = (u1,s1) ==>
-  runtime_sym_label exit /\ runtime_sym_label body_lbl /\
+  runtime_sym_env tops ce /\ runtime_sym_label exit /\ runtime_sym_label body_lbl /\
   ~is_label_operand len /\ ~is_label_operand arr /\
   EVERY runtime_sym_inst (state_insts s) ==>
   EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand elem_op
@@ -104,6 +135,7 @@ Proof
   qpat_x_assum `emit_op EQ _ _ = _`
     (mp_then Any mp_tac runtime_sym_emit_op) >>
   simp[is_label_operand_def] >> strip_tac >>
+  drule_all runtime_sym_array_length_guard >> strip_tac >>
   drule_all runtime_sym_jnz >> strip_tac >>
   imp_res_tac runtime_sym_new_block_result >> fs[] >>
   qpat_x_assum `emit_op MUL _ _ = _`

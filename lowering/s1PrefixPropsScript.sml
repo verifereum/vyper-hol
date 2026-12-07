@@ -8,6 +8,7 @@ Ancestors
   vyperState vyperCallOutcome vyperCallOutcomeProps vyperCallOutcomeFrame
   vyperMachineFrame vyperStatePreservation vyperInterpreter vyperCreate
   vyperPlaceFrames vyperStorageTrace exprLoweringProps loweringStateRelDefs
+  stmtSimForRounds
   list pair sum rich_list arithmetic option
 Libs monadsyntax s1PrefixRequestFrameLib
 
@@ -689,9 +690,15 @@ Proof
   RF.array_length_tac REQUEST_STORAGE_STEP
 QED
 
+Triviality request_frame_for_guard:
+  requests_outcomes_frame (for_index_in_bounds cx cur rest)
+Proof
+  irule request_frame_state_unchanged >> metis_tac[for_index_in_bounds_state]
+QED
+
 val request_place_frames =
   [request_frame_storage_and_locals, request_frame_extend_place,
-   request_frame_select, request_frame_array_length] @ request_storage_frames;
+   request_frame_select, request_frame_array_length, request_frame_for_guard] @ request_storage_frames;
 val REQUEST_PLACE_STEP = request_step request_place_frames;
 
 Triviality request_frame_append_place:
@@ -759,7 +766,7 @@ Theorem evaluate_requests_outcomes_frame:
   (!cx s. requests_outcomes_frame (eval_stmt cx s)) /\
   (!cx ss. requests_outcomes_frame (eval_stmts cx ss)) /\
   (!cx it. requests_outcomes_frame (eval_iterator cx it)) /\
-  (!cx tyv nm body vs. requests_outcomes_frame (eval_for cx tyv nm body vs)) /\
+  (!cx tyv nm body cur vs. requests_outcomes_frame (eval_for cx tyv nm body cur vs)) /\
   (!cx e. requests_outcomes_frame (eval_expr cx e)) /\
   (!cx es. requests_outcomes_frame (eval_exprs cx es)) /\
   (!cx t. requests_outcomes_frame (eval_base_place cx t)) /\
@@ -767,5 +774,20 @@ Theorem evaluate_requests_outcomes_frame:
   (!cx t v. requests_outcomes_frame (assign_tuple_targets cx t v)) /\
   (!cx ts vs. requests_outcomes_frame (assign_tuple_target_list cx ts vs))
 Proof
-  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> REQUEST_EVAL_CASE
+  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> REQUEST_EVAL_CASE >>
+  fs[] >> first_assum (drule_all_then ACCEPT_TAC)
+QED
+
+Theorem eval_for_round_requests_outcomes_frame:
+  requests_outcomes_frame (eval_for_round cx tyv nm stmts cur r rs)
+Proof
+  rewrite_tac[eval_for_round_def,ignore_bind_def] >> irule requests_outcomes_frame_bind_all >>
+  simp[request_frame_for_guard] >> Cases >> simp[request_frame_primitives] >>
+  irule requests_outcomes_frame_bind_all >> simp[requests_outcomes_frame_read_result] >>
+  gen_tac >> irule requests_outcomes_frame_bind_all >> simp[request_frame_primitives] >>
+  irule request_frame_finally >> simp[request_frame_primitives] >>
+  irule request_frame_try >> reverse conj_tac
+  >- (irule requests_outcomes_frame_bind_all >>
+      simp[evaluate_requests_outcomes_frame, request_frame_primitives]) >>
+  rw[handle_loop_exception_def, request_frame_primitives]
 QED

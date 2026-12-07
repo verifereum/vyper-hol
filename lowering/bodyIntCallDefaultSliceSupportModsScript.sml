@@ -1,7 +1,7 @@
 Theory bodyIntCallDefaultSliceSupportMods
 Ancestors
   alist list rich_list pair finite_map pred_set
-  supportedExprs constSubstMods constSubstStmtsPreserve
+  supportedExprs constSubstMods constSubstStmts constSubstStmtsPreserve
   vyperTypeContract vyperTypeContractContext vyperTypeContractStaticMaps
   vyperTypeCallGraph vyperImportRefs vyperImportRefsProps
   whitelistLinkedBodyEnv whitelistLinkedBodyExprs whitelistCheckerFnSigs

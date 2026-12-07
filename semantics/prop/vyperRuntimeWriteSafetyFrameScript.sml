@@ -25,7 +25,7 @@ val imms_frame_net =
       machine_frame_next_gas_reading, machine_frame_precompile_call_success,
       machine_frame_handlers, machine_frame_push_function,
       machine_frame_pop_function, machine_frame_unchanged_reads,
-      machine_frame_array_iterator_results]
+      machine_frame_array_iterator_results, machine_frame_for_index_in_bounds]
     fun leaf th = (subst [``machine_frame`` |-> imms_relation] (concl th),
       irule state_rel_frame_machine >> conj_tac
       >- simp[machine_frame_def] >> MATCH_ACCEPT_TAC th)
@@ -94,10 +94,10 @@ Theorem runtime_writes_frame_mutual:
      (case it of Array e => expr_writes_ok (runtime_write_root R) e
        | Range x y => expr_writes_ok (runtime_write_root R) x /\ expr_writes_ok (runtime_write_root R) y) ==>
      !st res st'. eval_iterator cx it st = (res,st') ==> st'.immutables = st.immutables) /\
-  (!cx tyv nm body vs. ~cx.in_deploy /\ runtime_write_roots_resolve cx R /\
+  (!cx tyv nm body cur vs. ~cx.in_deploy /\ runtime_write_roots_resolve cx R /\
      runtime_callable_writes_ok (get_module_code cx) R /\
      stmts_writes_ok (runtime_write_root R) body ==>
-     !st res st'. eval_for cx tyv nm body vs st = (res,st') ==> st'.immutables = st.immutables) /\
+     !st res st'. eval_for cx tyv nm body cur vs st = (res,st') ==> st'.immutables = st.immutables) /\
   (!cx e. ~cx.in_deploy /\ runtime_write_roots_resolve cx R /\
      runtime_callable_writes_ok (get_module_code cx) R /\
      expr_writes_ok (runtime_write_root R) e ==>
@@ -222,9 +222,13 @@ Proof
   >~ [`eval_expr cx (StructLit _ _ _)`] >- (IMMS_CASE >> metis_tac[])
   >~ [`eval_exprs cx []`] >- IMMS_CASE
   >~ [`eval_exprs cx (_::_)`] >- IMMS_CASE
-  >~ [`eval_for cx _ _ _ []`] >- IMMS_CASE
-  >~ [`eval_for cx _ _ _ (_::_)`] >- IMMS_CASE
-  >~ [`eval_stmt cx (For _ _ _ _ _)`] >- IMMS_CASE
+  >~ [`eval_for cx _ _ _ _ []`] >- IMMS_CASE
+  >~ [`eval_for cx _ _ _ _ (_::_)`] >- IMMS_CASE
+  >~ [`eval_stmt cx (For _ _ _ _ _)`] >- (IMMS_CASE >>
+      qpat_x_assum `check _ _ _ = _` (assume_tac o PURE_REWRITE_RULE [FST,SND]) >>
+      qpat_x_assum `!a b c d e f g h i j k. _ /\ _ /\ _ /\ _ ==> _`
+        (qspecl_then [`get_tenv cx`,`s`,`v`,`t`,`s'`,`p_1`,`p_2`,`t'`,`s''`,`v'`,`t''`] mp_tac) >>
+      Cases_on `v'` >> simp[])
   >~ [`eval_stmt cx (Assign (TupleTarget _) _)`] >- IMMS_CASE
   >~ [`assign_tuple_targets cx (TupleTarget _) _`] >- (IMMS_CASE >> metis_tac[])
   >~ [`assign_tuple_target_list cx [] []`] >- IMMS_CASE

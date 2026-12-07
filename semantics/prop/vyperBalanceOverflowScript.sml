@@ -543,6 +543,7 @@ Theorem source_balance_place_primitives:
   (!cx ty pv sb. ^(balance_place_as ``:eval_result``) (select_result cx ty pv sb)) /\
   (!cx ty pv. ^(balance_place_as ``:eval_result list``) (array_iterator_results cx ty pv)) /\
   (!cx p v. ^balance_place_unit (append_place cx p v)) /\
+  (!cx cur rest. ^(balance_place_as ``:bool``) (for_index_in_bounds cx cur rest)) /\
   (!cx p. ^(balance_place_as ``:eval_result``) (pop_place cx p))
 Proof
   strip_tac >>
@@ -554,7 +555,9 @@ Proof
   >- BALANCE_PLACE_WALK [balance_place_basic] []
   >- BALANCE_PLACE_WALK [] [oneline select_result_def]
   >- BALANCE_PLACE_WALK [] [array_iterator_results_def]
-  >- BALANCE_PLACE_WALK [balance_place_basic] [oneline append_place_def] >>
+  >- BALANCE_PLACE_WALK [balance_place_basic] [oneline append_place_def]
+  >- (rpt gen_tac >> Cases_on `cur` >- BALANCE_PLACE_WALK [] [for_index_in_bounds_def] >>
+      PairCases_on `x` >> BALANCE_PLACE_WALK [] [for_index_in_bounds_def]) >>
   mp_tac balance_place_pop_update >> (impl_tac >- simp[]) >> strip_tac >>
   map_every qx_gen_tac [`cx`,`p`] >> Cases_on `p`
   >- BALANCE_PLACE_WALK [] [oneline pop_place_def]
@@ -1020,7 +1023,7 @@ local
           else
             let val p = lhand (concl h)
                 val refs = (if is_eq p then [REFL (lhs p), REFL (rhs p)] else []) @
-                  mapfilter (EQT_ELIM o SIMP_CONV bool_ss []) [p]
+                  mapfilter (EQT_ELIM o SIMP_CONV bool_ss [pairTheory.PAIR]) [p]
                 val fixed_vars = FVL [w] (hyp_frees h)
                 fun feed fact = MP (INST_TY_TERM
                   (match_terml [] fixed_vars p (concl fact)) h) fact
@@ -1060,7 +1063,7 @@ in
   val BALANCE_EVAL_WALK = rpt step;
   val BALANCE_EVAL_CASE =
     PURE_REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt intro >>
-    simp_tac bool_ss [Once evaluate_def] >>
+    simp_tac bool_ss [Once evaluate_def, pairTheory.UNCURRY] >>
     RULE_ASSUM_TAC (REWRITE_RULE normalize) >> BALANCE_EVAL_WALK;
 end;
 
@@ -1242,8 +1245,8 @@ Theorem source_balance_bounded_evaluate_mutual_if_wrappers:
   (!cx it st res st'.
      source_balance_bounded (2 ** 256 - 1) st /\ eval_iterator cx it st = (res,st') ==>
      source_balance_bounded (2 ** 256 - 1) st' /\ source_result_ok res) /\
-  (!cx tyv nm body vs st res st'.
-     source_balance_bounded (2 ** 256 - 1) st /\ eval_for cx tyv nm body vs st = (res,st') ==>
+  (!cx tyv nm body cur vs st res st'.
+     source_balance_bounded (2 ** 256 - 1) st /\ eval_for cx tyv nm body cur vs st = (res,st') ==>
      source_balance_bounded (2 ** 256 - 1) st' /\ source_result_ok res) /\
   (!cx e st res st'.
      source_balance_bounded (2 ** 256 - 1) st /\ eval_expr cx e st = (res,st') ==>
@@ -1270,8 +1273,29 @@ Proof
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
+  conj_tac >-
+    (BALANCE_EVAL_CASE >>
+     qmatch_asmsub_rename_tac `eval_iterator cx it mid = (INL items,_)` >>
+     PairCases_on `items` >>
+     PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
+     qpat_x_assum `check _ "For too long" _ = _`
+       (assume_tac o PURE_REWRITE_RULE [pairTheory.SND]) >>
+     qpat_x_assum
+       `!tenv s0 tyv t0 s1 arr vs t1 s2 x t2. _ ==> _ ==> _ ==> _ ==>
+         !st res st'. _ ==> eval_for cx tyv nm body' _ vs st = _ ==> _`
+       (fn ih =>
+          let fun use guard = assume_tac (REWRITE_RULE [guard] ih)
+          in FIRST [qpat_assum `for_rereads_length cx body'` use,
+                    qpat_assum `~for_rereads_length cx body'` use]
+          end) >>
+     BALANCE_EVAL_WALK) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
-  ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
+  conj_tac >- BALANCE_EVAL_CASE >>
+  conj_tac >-
+    (BALANCE_EVAL_CASE >>
+     qpat_x_assum `~ ~more` (assume_tac o REWRITE_RULE [NOT_CLAUSES]) >>
+     BALANCE_EVAL_WALK) >>
+  ntac 2 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
   ntac 5 (conj_tac >- BALANCE_EVAL_CASE) >>
@@ -1291,8 +1315,8 @@ Theorem source_balance_bounded_evaluate_mutual:
   (!cx it st res st'.
      source_balance_bounded (2 ** 256 - 1) st /\ eval_iterator cx it st = (res,st') ==>
      source_balance_bounded (2 ** 256 - 1) st' /\ source_result_ok res) /\
-  (!cx tyv nm body vs st res st'.
-     source_balance_bounded (2 ** 256 - 1) st /\ eval_for cx tyv nm body vs st = (res,st') ==>
+  (!cx tyv nm body cur vs st res st'.
+     source_balance_bounded (2 ** 256 - 1) st /\ eval_for cx tyv nm body cur vs st = (res,st') ==>
      source_balance_bounded (2 ** 256 - 1) st' /\ source_result_ok res) /\
   (!cx e st res st'.
      source_balance_bounded (2 ** 256 - 1) st /\ eval_expr cx e st = (res,st') ==>

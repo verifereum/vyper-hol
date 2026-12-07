@@ -55,6 +55,24 @@ val () = cv_auto_trans reachable_nodes_def;
 
 val () = cv_auto_trans reached_functions_def;
 
+val () = cv_auto_trans writeable_call_target_def;
+
+val () = cv_auto_trans emits_writeable_call_def;
+
+val () = cv_auto_trans atarget_emits_writeable_call_def;
+
+val () = cv_auto_trans iterator_emits_writeable_call_def;
+
+val () = cv_auto_trans assert_reason_emits_writeable_call_def;
+
+val () = cv_auto_trans raise_reason_emits_writeable_call_def;
+
+val () = cv_auto_trans stmt_emits_writeable_call_def;
+
+val () = cv_auto_trans function_emits_writeable_call_def;
+
+val () = cv_auto_trans stmts_contain_writeable_call_def;
+
 val () = cv_auto_trans expr_accesses_def;
 
 val () = cv_auto_trans constant_decl_def;

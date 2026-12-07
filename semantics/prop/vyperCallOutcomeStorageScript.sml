@@ -19,7 +19,7 @@ Theorem eval_oracle_storage_preserved_mutual:
   (!cx s st res st'. oracle_storage_ok cx st /\ eval_stmt cx s st = (res,st') ==> oracle_storage_ok cx st') /\
   (!cx ss st res st'. oracle_storage_ok cx st /\ eval_stmts cx ss st = (res,st') ==> oracle_storage_ok cx st') /\
   (!cx it st res st'. oracle_storage_ok cx st /\ eval_iterator cx it st = (res,st') ==> oracle_storage_ok cx st') /\
-  (!cx tyv id body vs st res st'. oracle_storage_ok cx st /\ eval_for cx tyv id body vs st = (res,st') ==> oracle_storage_ok cx st') /\
+  (!cx tyv id body cur vs st res st'. oracle_storage_ok cx st /\ eval_for cx tyv id body cur vs st = (res,st') ==> oracle_storage_ok cx st') /\
   (!cx e st res st'. oracle_storage_ok cx st /\ eval_expr cx e st = (res,st') ==> oracle_storage_ok cx st') /\
   (!cx es st res st'. oracle_storage_ok cx st /\ eval_exprs cx es st = (res,st') ==> oracle_storage_ok cx st') /\
   (!cx bt st res st'. oracle_storage_ok cx st /\ eval_base_place cx bt st = (res,st') ==> oracle_storage_ok cx st') /\

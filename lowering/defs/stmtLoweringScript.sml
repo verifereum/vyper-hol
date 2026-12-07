@@ -1278,7 +1278,8 @@ Definition compile_stmt_def:
      word_scale: 1 for storage/transient, 32 for memory/code/calldata
      is_slot_addressed: T for storage/transient
      For a storage or transient array the interpreter also reads element i from
-     its slot at the start of iteration i (length fixed at loop entry). For other
+     its slot at the start of iteration i, and re-reads a DynArray's length
+     there when the cond block does (for_rereads_length). For other
      locations it copies the array before iterating, while the lowering reads
      elements from source on each iteration. If the loop body modifies the source
      array, the two disagree. Vyper's type checker forbids mutation of the iterated
@@ -1321,9 +1322,21 @@ Definition compile_stmt_def:
            od
          else return ());
         emit_inst JMP [Label cond_lbl] [];
-        (* Cond: check index == length *)
+        (* Cond: check index == length.  A storage or transient DynArray whose
+           body can reach a state-changing call also stops once the index
+           reaches its current length, since a re-entrant call may shrink it
+           (GH 3185, vyperlang/vyper#5346). *)
         new_block cond_lbl;
-        done_op <- emit_op EQ [Var idx_var; len_op];
+        at_end <- emit_op EQ [Var idx_var; len_op];
+        done_op <-
+          (if is_dynamic ∧ is_slot_addressed loc ∧
+              stmts_contain_writeable_call cenv.ce_modules body then
+             do cur_len <- compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc arr_op;
+                in_bounds <- emit_op LT [Var idx_var; cur_len];
+                past_end <- emit_op ISZERO [in_bounds];
+                emit_op OR [at_end; past_end]
+             od
+           else return at_end);
         emit_inst JNZ [done_op; Label exit_lbl; Label body_lbl] [];
         (* Body: compute element address, copy to loop var, execute body *)
         new_block body_lbl;

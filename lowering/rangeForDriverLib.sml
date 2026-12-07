@@ -593,8 +593,8 @@ fun range_computed_init_tac computed_bound initializer =
           DISJ_IMP_THM,FORALL_AND_THM]) >>
   `bind (lift_sum (get_range_limits v1 v2))
      (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
-       (eval_for cx tyv id body (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)))) =
-   bind init (eval_for cx tyv id body)` by
+       (eval_for cx tyv id body NONE (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)))) =
+   bind init (eval_for cx tyv id body NONE)` by
     (simp[Abbr `init`, ignore_bind_def, bind_assoc, bind_return]) >>
   pop_assum (fn th => mk_asm "init_bind" th >> SUBST1_TAC th);
 
@@ -639,14 +639,14 @@ fun range_literal_init_tac initializer =
   range_init_outcome_tac initializer [`es`,`s0`,`G0`,`tn0`]
     (disj1_tac >> simp[ASCIInumbersTheory.toString_inj,not_fresh_at_def]) >>
   `eval_iterator cx (Range e1 e2) =
-     return (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))` by
+     vyperState$return (NONE,GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2 - n1)))` by
     (qpat_assum `e1 = Literal a1 (IntL n1)` SUBST1_TAC >>
      qpat_assum `e2 = Literal a2 (IntL n2)` SUBST1_TAC >>
      simp[FUN_EQ_THM, eval_iterator_range_lit, return_def]) >>
   `eval_stmt cx (For id typ (Range e1 e2) n body) =
-     bind init (eval_for cx tyv id body)` by
+     bind init (eval_for cx tyv id body NONE)` by
     (pure_once_rewrite_tac[Once evaluate_def] >>
-     simp[LET_THM, lift_option_type_def, bind_return, ignore_bind_def,
+     simp[LET_THM, lift_option_type_def, bind_return, ignore_bind_def, pairTheory.UNCURRY,
           Abbr `init`, get_range_limits_def, lift_sum_def, LENGTH_GENLIST, bind_assoc]) >>
   pop_assum (fn eq =>
     qpat_assum `gas_admissible (eval_stmt cx (For _ _ _ _ _)) _ es`
@@ -696,15 +696,15 @@ val range_computed_eval_tac =
           b <- bind (eval_expr cx e2) (read_result cx);
           rl <- lift_sum (get_range_limits a b);
           check (compatible_bound (Dynamic n) (SND rl)) "For too long";
-          eval_for cx tyv id body (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))
+          eval_for cx tyv id body NONE (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl))
        od` by
     (pure_once_rewrite_tac[Once evaluate_def] >>
      simp[LET_THM, lift_option_type_def] >>
      pure_once_rewrite_tac[Once evaluate_def] >>
-     simp[LET_THM, bind_assoc, bind_return, LENGTH_GENLIST]);
+     simp[LET_THM, bind_assoc, bind_return, LENGTH_GENLIST, pairTheory.UNCURRY]);
 
 val range_computed_admissible_tac =
-  `gas_admissible (eval_for cx tyv id body rs) (stmt_res_ok lctx) mid` by
+  `gas_admissible (eval_for cx tyv id body NONE rs) (stmt_res_ok lctx) mid` by
     (range_computed_eval_tac >>
      pop_assum (fn eq =>
        qpat_assum `gas_admissible (eval_stmt cx (For _ _ _ _ _)) _ es`
@@ -727,16 +727,16 @@ val range_computed_admissible_tac =
      range_init_admissible_tac);
 
 val range_literal_admissible_tac =
-  `gas_admissible (eval_for cx tyv id body rs) (stmt_res_ok lctx) mid` by
+  `gas_admissible (eval_for cx tyv id body NONE rs) (stmt_res_ok lctx) mid` by
     range_init_admissible_tac;
 
 val range_computed_iterator_replay_tac =
-  `?start finish. eval_iterator cx (Range e1 e2) start = (INL rs,finish)` by
+  `?start finish. eval_iterator cx (Range e1 e2) start = (INL (NONE,rs),finish)` by
     ((`eval_iterator cx (Range e1 e2) =
         do a <- bind (eval_expr cx e1) (read_result cx);
            b <- bind (eval_expr cx e2) (read_result cx);
            rl <- lift_sum (get_range_limits a b);
-           return (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)) od` by
+           return (NONE,GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)) od` by
        simp[Once evaluate_def, LET_THM, bind_assoc] >>
      pop_assum SUBST1_TAC >>
      qexistsl [`es with gas_obs := gas_explicit marks1 s0.vs_gas_readings ++ gas_explicit marks2 t1.vs_gas_readings`,
@@ -753,7 +753,7 @@ val range_computed_iterator_replay_tac =
                   lift_sum_def, return_def]))))));
 
 val range_literal_iterator_replay_tac =
-  `?start finish. eval_iterator cx (Range e1 e2) start = (INL rs,finish)` by
+  `?start finish. eval_iterator cx (Range e1 e2) start = (INL (NONE,rs),finish)` by
     (qexistsl [`es`,`es`] >>
      qpat_assum `eval_iterator cx (Range e1 e2) = _` (fn iter =>
        qpat_assum `rs = GENLIST _ _` (fn rs =>
@@ -768,13 +768,14 @@ fun range_join_rounds_source_tac body_ok guard =
     (qpat_assum `rs = GENLIST _ _` (fn rs =>
       qpat_assum `Num (n2 - n1) <= n` (fn length =>
         simp[NoAsms, rs, length, LENGTH_GENLIST, vyperValueTheory.compatible_bound_def,
-             check_def, assert_def, return_def]))) >>
+             check_def, vyperStateTheory.assert_def, vyperStateTheory.return_def]))) >>
   sg body_ok >-
-    (qpat_assum guard irule >>
-     conj_tac >- (qpat_assum `eval_iterator cx (Range e1 e2) _ = (INL rs,_)`
-       (irule_at Any) >> simp[]) >>
-     conj_tac >- (qexistsl [`es`,`es`,`()`] >> first_assum ACCEPT_TAC) >>
-     qexistsl [`es`,`es`,`get_tenv cx`] >> simp[]);
+    (rename1 `eval_iterator cx (Range e1 e2) start = (INL (NONE,rs),finish')` >>
+     qpat_assum guard
+       (qspecl_then [`get_tenv cx`,`es`,`tyv`,`es`,`start`,`rs`,`finish'`,`es`,`()`,`es`] mp_tac) >>
+     impl_tac >-
+       (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC)) >>
+     disch_then ACCEPT_TAC);
 
 fun range_join_rounds_entry_with_tac no_phi =
   qx_gen_tac `H` >> disch_tac >>

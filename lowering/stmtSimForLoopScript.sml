@@ -302,7 +302,7 @@ QED
 
 Theorem for_body_gas_admissible[local]:
   !cx tyv id stmts v vs lctx es exit_lbl incr_lbl.
-    gas_admissible (eval_for cx tyv id stmts (Value v::vs))
+    gas_admissible (eval_for cx tyv id stmts NONE (Value v::vs))
       (stmt_res_ok lctx) es /\ lookup_scopes id es.scopes = NONE ==>
     gas_admissible (eval_stmts cx stmts)
       (stmt_res_ok (InLoop exit_lbl incr_lbl))
@@ -313,7 +313,7 @@ Theorem for_body_gas_admissible[local]:
 Proof
   rpt gen_tac >> strip_tac >>
   drule forConsBodyGasTheory.captured_storage_body_admissible >>
-  simp[read_result_def,return_def] >> metis_tac[]
+  simp[read_result_def,for_index_in_bounds_def,return_def] >> metis_tac[]
 QED
 
 Theorem for_round_preserves[local]:
@@ -841,7 +841,7 @@ Theorem for_round_prepare[local]:
     (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
     (esk with <| scopes := (FEMPTY |+ (id, <| assignable := F; type := tyv;
       value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes; gas_obs := [] |>) /\
-  gas_admissible (eval_for cx tyv id stmts (Value (IntV (n1 + &k)) :: vs))
+  gas_admissible (eval_for cx tyv id stmts NONE (Value (IntV (n1 + &k)) :: vs))
     (stmt_res_ok lctx) esk ==>
   ?s2. gas_marked_exec F (ctx,func)
       (push_scope_with_var id tyv (IntV (n1 + &k))) (esk,cc) [] (INL ())
@@ -1056,7 +1056,7 @@ Theorem for_iteration_alloca[local]:
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
                             value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes;
                    gas_obs := [] |>) /\
-    gas_admissible (eval_for cx tyv id stmts (Value (IntV (n1 + &k)) :: vs))
+    gas_admissible (eval_for cx tyv id stmts NONE (Value (IntV (n1 + &k)) :: vs))
       (stmt_res_ok lctx) esk ==>
     gas_outcome F (cx_tops cx) (ctx, func) cx st0
       (do push_scope_with_var id tyv (IntV (n1 + &k));
@@ -1234,7 +1234,7 @@ Theorem for_iteration:
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
                             value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes;
                    gas_obs := [] |>) /\
-    gas_admissible (eval_for cx tyv id stmts (Value (IntV (n1 + &k)) :: vs))
+    gas_admissible (eval_for cx tyv id stmts NONE (Value (IntV (n1 + &k)) :: vs))
       (stmt_res_ok lctx) esk ==>
     gas_outcome F (cx_tops cx) (ctx, func) cx st0
       (do push_scope_with_var id tyv (IntV (n1 + &k));
@@ -1332,7 +1332,7 @@ Theorem for_loop_alloca:
     n1 <= n2 /\ Num (n2 - n1) < dimword (:256) /\
     (* the loop from iteration k *)
     k + m = Num (n2 - n1) /\
-    gas_admissible (eval_for cx tyv id stmts (GENLIST (\j. Value (IntV (n1 + &(k + j)))) m))
+    gas_admissible (eval_for cx tyv id stmts NONE (GENLIST (\j. Value (IntV (n1 + &(k + j)))) m))
       (stmt_res_ok lctx) esk /\
     P (esk with gas_obs := []) /\
     cc.vs_current_bb = cond_lbl /\ cc.vs_inst_idx = 0 /\ ~cc.vs_halted /\
@@ -1344,7 +1344,7 @@ Theorem for_loop_alloca:
     lookup_var ev cc = SOME (i2w n2) /\ lookup_var p cc = SOME w /\
     FLOOKUP cc.vs_allocas ainst.inst_id = SOME (w2n w, sz) ==>
     gas_outcome F (cx_tops cx) (ctx, func) cx st0
-      (eval_for cx tyv id stmts (GENLIST (\j. Value (IntV (n1 + &(k + j)))) m))
+      (eval_for cx tyv id stmts NONE (GENLIST (\j. Value (IntV (n1 + &(k + j)))) m))
       (esk, cc)
       (\H res ee s. res = INL () /\ s.vs_current_bb = exit_lbl /\
          s.vs_inst_idx = 0 /\ ~s.vs_halted /\
@@ -1392,7 +1392,7 @@ Proof
   `(!j es s.
       j < LENGTH (GENLIST (\j. Value (IntV (n1 + &(k+j)))) m) /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H j es s) /\
-      gas_admissible (eval_for cx tyv id stmts
+      gas_admissible (eval_for cx tyv id stmts NONE
         (DROP j (GENLIST (\j. Value (IntV (n1 + &(k+j)))) m))) (stmt_res_ok lctx) es ==>
       gas_outcome F (cx_tops cx) (ctx,func) cx st0
         (do v <- read_result cx (EL j (GENLIST (\j. Value (IntV (n1 + &(k+j)))) m));
@@ -1439,7 +1439,7 @@ Resume for_loop_alloca[round]:
     Value (IntV (n1 + &(j+k))) :: DROP (SUC j) (GENLIST (\h. Value (IntV (n1 + &(h+k)))) m)` by
     (qspecl_then [`j`, `GENLIST (\h. Value (IntV (n1 + &(h+k)))) m`] mp_tac
        DROP_CONS_EL >> simp[EL_GENLIST]) >>
-  `gas_admissible (eval_for cx tyv id stmts
+  `gas_admissible (eval_for cx tyv id stmts NONE
     (Value (IntV (n1 + &(j+k))) :: DROP (SUC j) (GENLIST (\h. Value (IntV (n1 + &(h+k)))) m)))
     (stmt_res_ok lctx) es` by metis_tac[] >>
   `not_local_ptr bc (FEMPTY :: es.scopes) p` by metis_tac[] >>
@@ -1543,7 +1543,7 @@ Theorem for_loop:
     n1 <= n2 /\ Num (n2 - n1) < dimword (:256) /\
     (* the loop from iteration k *)
     k + m = Num (n2 - n1) /\
-    gas_admissible (eval_for cx tyv id stmts (GENLIST (\j. Value (IntV (n1 + &(k + j)))) m))
+    gas_admissible (eval_for cx tyv id stmts NONE (GENLIST (\j. Value (IntV (n1 + &(k + j)))) m))
       (stmt_res_ok lctx) esk /\
     P (esk with gas_obs := []) /\
     cc.vs_current_bb = cond_lbl /\ cc.vs_inst_idx = 0 /\ ~cc.vs_halted /\
@@ -1556,7 +1556,7 @@ Theorem for_loop:
     FLOOKUP cc.vs_allocas ainst.inst_id = SOME (w2n w, sz) /\
     cap <= w2n w ==>
     gas_outcome F (cx_tops cx) (ctx, func) cx st0
-      (eval_for cx tyv id stmts (GENLIST (\j. Value (IntV (n1 + &(k + j)))) m))
+      (eval_for cx tyv id stmts NONE (GENLIST (\j. Value (IntV (n1 + &(k + j)))) m))
       (esk, cc)
       (\H res ee s. res = INL () /\ s.vs_current_bb = exit_lbl /\
          s.vs_inst_idx = 0 /\ ~s.vs_halted /\

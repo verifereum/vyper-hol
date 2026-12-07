@@ -332,7 +332,11 @@ Proof
          irule linked_replay_for_case >>
          qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>
          qpat_assum `IS_SOME (type_stmt shadow ret _)` (irule_at Any) >>
-         rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE metis_tac[]))
+         rpt conj_tac
+         >~ [`for_rereads_length _ _ = _`]
+         >- (irule subst_consts_stmts_mods_for_rereads_length >>
+             qexists_tac `mods` >> PairCases >> metis_tac[]) >>
+         (first_assum ACCEPT_TAC ORELSE metis_tac[]))
      >~ [`eval_stmt _ _ _ = eval_stmt _ (Expr e) _`]
      >- (once_rewrite_tac[EQ_SYM_EQ] >> rewrite_tac[GSYM const_computations_related_eq] >>
          simp[subst_consts_stmt_mods_def, evaluate_def] >>
