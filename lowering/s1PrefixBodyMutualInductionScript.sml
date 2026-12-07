@@ -9,7 +9,7 @@ Ancestors
   vyperInterpreter vyperState vyperContext vyperAST vyperTypeCallGraph
   vyperTypeContract[qualified,ignore_grammar] constSubst bodyLoopCalls alist list
   gasContext supportedProgram s1PrefixSyntaxCalls bodyCallLiveness rich_list
-  bodyStorageCases[qualified] vyperCreate[qualified]
+  bodyStorageCases[qualified] vyperCreate[qualified] forInitialGuard
 
 val _ = Parse.hide "body";
 
@@ -203,7 +203,9 @@ val prefix_ind = evaluate_ind
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
                    (vyperTypeCallGraph$int_calls_iterator it)) ==>
                body_iterator_prefix_ok cx it`,
-     `\cx tyv nm body vs. LENGTH (remcode cx) <= rank /\
+     `\cx tyv nm body cur vs.
+               (vs = [] \/ ?st. FST (for_index_in_bounds cx cur (PRE (LENGTH vs)) st) = INL T) ==>
+               LENGTH (remcode cx) <= rank /\
                (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  ^source_conditions cx tops /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
@@ -286,7 +288,11 @@ val prefix_child =
   first_assum (fn ih =>
     irule ih >> asm_rewrite_tac[] >> rpt conj_tac >>
     TRY (from_source >> NO_TAC) >>
-    rpt (goal_assum (drule_at Any)) >> fs[] >> NO_TAC);
+    rpt (goal_assum (drule_at Any)) >> fs[] >>
+    FIRST [from_source,
+           qpat_assum `eval_iterator _ _ _ = (INL _,_)`
+             (MATCH_ACCEPT_TAC o MATCH_MP eval_iterator_initial_guard)] >>
+    NO_TAC);
 
 fun apply_prefix_rule th =
   rpt strip_tac >> full_simp_tac bool_ss case_simps >>
@@ -307,7 +313,9 @@ fun conditional i = without_smaller_rank
 fun structural tac = without_smaller_rank (asm_x "case_rules" kall_tac >> tac);
 
 Theorem body_sim_prefix_mutual_ranked[local]:
-  ^outstanding_cases ==> !rank:num. ^(snd (dest_imp (concl prefix_ind)))
+  ^outstanding_cases ==> !rank:num.
+    ^(rhs (concl (SIMP_CONV bool_ss [forall_initial_guard]
+         (snd (dest_imp (concl prefix_ind))))))
 Proof
   disch_then (mk_asm "case_rules") >> completeInduct_on `rank` >>
   mp_tac prefix_ind >> impl_tac
@@ -340,9 +348,7 @@ Proof
       >- structural (rpt strip_tac >> fs[] >> rw[body_iterator_prefix_ok_def] >>
                      metis_tac[int_calls_iterator_def, EVERY_APPEND])
       >- structural (simp[body_for_prefix_ok_def])
-      >- structural (rpt strip_tac >> fs[] >> rw[body_for_prefix_ok_def] >>
-                     first_x_assum irule >> simp[push_scope_with_var_def, return_def] >>
-                     metis_tac[])
+      >- structural (suspend "for_round")
       >- structural (rpt strip_tac >> irule s1PrefixAtomicExprIntroTheory.atomic_expr_prefix_ok >> simp[])
       >- structural (rpt strip_tac >> irule s1PrefixAtomicExprIntroTheory.atomic_expr_prefix_ok >> simp[])
       >- structural (rpt strip_tac >> irule s1PrefixAtomicExprIntroTheory.atomic_expr_prefix_ok >> simp[])
@@ -379,7 +385,16 @@ Proof
       >- structural (simp[body_tuple_target_prefix_ok_def])
       >- structural (simp[body_tuple_target_prefix_ok_def])
       >> structural (simp[body_tuple_target_prefix_ok_def])) >>
-  strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+  disch_then (strip_assume_tac o SIMP_RULE bool_ss [forall_initial_guard]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume body_sim_prefix_mutual_ranked[for_round]:
+  rpt strip_tac >> fs[] >> rw[body_for_prefix_ok_def] >>
+  `?mid. for_index_in_bounds cx cur (LENGTH rs) st = (INL T,mid)` by
+    (Cases_on `for_index_in_bounds cx cur (LENGTH rs) st` >> fs[]) >>
+  first_x_assum irule >> simp[push_scope_with_var_def,return_def] >>
+  metis_tac[]
 QED
 
 Resume body_sim_prefix_mutual_ranked[builtin]:
