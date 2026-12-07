@@ -28,6 +28,7 @@ Ancestors
   o1PassContract o1PassLift contextCodegenRel o1FnScheduleDecomp
   readonlyMemoryArgsProps readonlyInvokeCopyFwdDefs readonlyMemoryArgsDefs
   unitShapeDefs unitMemInv phiTransform mmTransformSupply mmTraceProofs
+  fmpLowerSequenceExec o1LowerDloadShared callLayoutDefs
   removeUnusedDefs fmpPruneSim instIdxIndep stateFrame stateEquiv
   sccpDefs simplifyCfgDefs loadElimDefs fmpStageRel ptrDiscipline memLocDefs
   o1LowerDloadRelocationKernel
@@ -815,4 +816,131 @@ Definition unit_data_layout_def:
     EVERY (data_section_laid_out enc s.vs_labels s.vs_code)
       unit.cu_data_segment /\
     djmp_targets_resolve s.vs_labels unit.cu_context
+End
+
+(* ===== Trial 1: the 37->38 hand-off into the FmpLowering stretch ===== *)
+
+(* Positions 38-56 are one callee-first stage.  The caller goes from form
+   37 to 38 while each callee has already gone from 37 to 56.  The
+   stretch's function relation compares g at form 37 (run in X, every
+   function at 37) with g' at a form of the stretch (run in X', the
+   caller's callees at 56), in the vocabulary of FmpLowering's stage
+   relation: a site map sm from source DALLOCA sites to target addresses,
+   entry runner lo, taint tn, ghost parameter provenance PG. *)
+
+Definition fmp_sig_flag_def:
+  fmp_sig_flag (P : fmp_signature -> bool) (fn : ir_function) =
+    case fn.fn_fmp_signature of SOME sig => P sig | NONE => F
+End
+
+(* The entry: user arguments related through sm, the hidden FMP argument
+   after them when g' takes one (holding the entry runner lo), memory and
+   the shared fields agree, the readings free (the source's are chosen per
+   run). *)
+Definition fmp_stretch_entry_def:
+  fmp_stretch_entry D sm fmp0 raw0 eom PG tn lo g g' s t <=>
+    let n = LENGTH (fn_user_param_insts g) in
+      fn_entry_state g s /\ fn_entry_state g' t /\
+      n <= LENGTH s.vs_params /\ n <= LENGTH t.vs_params /\
+      (!k. k < n ==>
+           fmp_value_rel sm (if k < LENGTH PG then EL k PG else NONE) {}
+             (EL k s.vs_params) (EL k t.vs_params)) /\
+      (fmp_sig_flag (\sig. sig.fms_has_fmp_param) g' ==>
+         n < LENGTH t.vs_params /\ EL n t.vs_params = n2w lo) /\
+      fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
+      fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\
+      ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
+      ld_shared_agree D s.vs_call_ctx.cc_address tn
+        (s with vs_gas_readings := t.vs_gas_readings) t /\
+      s.vs_returndata = t.vs_returndata /\
+      s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
+      s.vs_block_ctx = t.vs_block_ctx /\ s.vs_labels = t.vs_labels /\
+      s.vs_data_section = t.vs_data_section /\ s.vs_code = t.vs_code /\
+      s.vs_prev_hashes = t.vs_prev_hashes
+End
+
+(* The result, what the caller's INVOKE consumes.  IntRet: the target
+   returns the source's values, plus the new runner last when g'
+   publishes; a publishing source returns its frontier by RETFMP.  The
+   site map grows only by a publishing callee's sites (a non-publishing
+   one's are reclaimed at its RET), memory and the shared fields agree,
+   and the readings left over are equal, so the caller continues on one
+   stream.  Halt: FmpLowering's stage observation; Abort: the same kind, return
+   data and requests. *)
+Definition fmp_stretch_res_def:
+  fmp_stretch_res D sm fmp0 raw0 eom lo g' (s : venom_state) r r' <=>
+    case (r, r') of
+      (IntRet ir se, IntRet jr te) =>
+        let pub = fmp_sig_flag (\sig. sig.fms_publishes) g' in
+        ?sm1 lo1 tn1.
+          sm SUBMAP sm1 /\ lo <= lo1 /\ (~pub ==> sm1 = sm /\ lo1 = lo) /\
+          jr.iret_adopt_fmp = NONE /\
+          LENGTH jr.iret_values =
+            LENGTH ir.iret_values + (if pub then 1 else 0) /\
+          LIST_REL (fmp_value_rel sm1 NONE {}) ir.iret_values
+            (TAKE (LENGTH ir.iret_values) jr.iret_values) /\
+          (if pub then
+             ?f. ir.iret_adopt_fmp = SOME f /\ LAST jr.iret_values = n2w lo1 /\
+                 fmp_sites_ok sm1 fmp0 raw0 lo1 f /\
+                 fmp_frontier_rel fmp0 raw0 lo1 f
+           else ir.iret_adopt_fmp = NONE) /\
+          ld_memory_agree (fmp_ld_sites sm1) eom tn1.t_mem
+            se.vs_memory te.vs_memory /\
+          ld_shared_agree D s.vs_call_ctx.cc_address tn1 se te /\
+          se.vs_returndata = te.vs_returndata
+    | (Halt se, Halt te) => dead_result_rel D r r'
+    | (Abort ab se, Abort ab' te) =>
+        ab' = ab /\ se.vs_returndata = te.vs_returndata /\
+        LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+    | _ => F
+End
+
+(* Two frame runs related both ways, fuel chosen each way: a diverging
+   source callee against a returning target one is excluded (neon's
+   INVOKE @g; MSTORE [bad; 1w]). *)
+Definition runs_rel_def:
+  runs_rel R (run : num -> exec_result) (run' : num -> exec_result) <=>
+    (!fuel. terminates (run fuel) ==>
+       ?fuel'. terminates (run' fuel') /\ R (run fuel) (run' fuel')) /\
+    (!fuel'. terminates (run' fuel') ==>
+       ?fuel. terminates (run fuel) /\ R (run fuel) (run' fuel'))
+End
+
+(* The stretch's function relation: from related entries, with a source
+   readings stream rs chosen for this run (dead GAS reads the target
+   dropped read from it), the two frame runs are related. *)
+Definition fmp_stretch_fn_rel_def:
+  fmp_stretch_fn_rel D fmp0 raw0 eom X X' g g' <=>
+    !sm PG tn lo s t.
+      fmp_stretch_entry D sm fmp0 raw0 eom PG tn lo g g' s t ==>
+      ?rs. runs_rel (fmp_stretch_res D sm fmp0 raw0 eom lo g' s)
+             (\fuel. run_blocks fuel X g (s with vs_gas_readings := rs))
+             (\fuel. run_blocks fuel X' g' t)
+End
+
+(* The stage's induction hypothesis at fn: each callee, at 37 in X, is
+   related to its form in X'. *)
+Definition fmp_stretch_callees_def:
+  fmp_stretch_callees D fmp0 raw0 eom X X' fn <=>
+    !nm g. MEM nm (fn_invoke_targets fn) /\
+           lookup_function nm X.ctx_functions = SOME g ==>
+      ?g'. lookup_function nm X'.ctx_functions = SOME g' /\
+           fmp_stretch_fn_rel D fmp0 raw0 eom X X' g g'
+End
+
+(* TRIAL 1, the hand-off: FmpLowering lowers fn at 37 against its callees'
+   sealed form-56 signatures (fmp_resolve_invoke reads them), giving fn'
+   at 38.  With the callees related, fn and fn' are related by the same
+   relation.  FmpLowering read ctx_with_fn X' fn: fn still at 37, callees
+   at 56.  Pre is the invariant row stage 37 hands on (its O1 stage
+   contract's output row); nothing else is assumed of fn. *)
+Definition fmp_handoff_def:
+  fmp_handoff Pre D fmp0 raw0 eom X X' <=>
+    !fn fn' infos runner.
+      lookup_function fn.fn_name X.ctx_functions = SOME fn /\
+      lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
+      fmp_stage_lowered infos (ctx_with_fn X' fn) runner fn fn' /\
+      o1_fn_shape X fn /\ Pre X fn /\ dead_wf D /\
+      fmp_stretch_callees D fmp0 raw0 eom X X' fn ==>
+      fmp_stretch_fn_rel D fmp0 raw0 eom X X' fn fn'
 End
