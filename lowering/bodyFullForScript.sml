@@ -86,7 +86,8 @@ Resume compile_for_frag_full[range]:
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`bindings`,`env`,`env'`,`exps`,`mods`,`tops`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> strip_tac >> first_assum (drule_all_then ACCEPT_TAC)
 QED
 
 Resume compile_for_frag_full[array]:
