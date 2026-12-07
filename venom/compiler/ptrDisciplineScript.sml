@@ -800,7 +800,8 @@ End
 (* At a decode-abort prefix state s, with G and tn its provenance and
    taint: the prefix still fails from every state t that agrees with s on
    the untainted variables up to moving each site in G to another base
-   (one base per nonempty site).  A moved site fits a word, and one that
+   (one base per nonempty site), and binds every variable s binds,
+   tainted ones to any value.  A moved site fits a word, and one that
    ended below 2^254 still does. *)
 Definition decode_prefix_reloc_ok_def:
   decode_prefix_reloc_ok G tn fn s <=>
@@ -816,6 +817,8 @@ Definition decode_prefix_reloc_ok_def:
         (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
              lookup_var v t =
                OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+        (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==>
+             IS_SOME (lookup_var v t)) /\
         t.vs_labels = s.vs_labels /\
         t.vs_call_ctx = s.vs_call_ctx /\
         t.vs_returndata = s.vs_returndata /\
