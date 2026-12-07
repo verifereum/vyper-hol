@@ -2,39 +2,13 @@ Theory decodeAbortAsmTrial
 Ancestors
   decodeAbortDefs contextRawReachable contextCodegenRel
   requestCutNativeAbortVisit dftGasFromListLocator dftGasInvOracleFrame
-  asmSymBridge asmSem
+  decodeEntryOverlap decodeSuffixTrace decodeSuffixOrdinary codegenEntryDecodeOwnProtected
+  asmOptOwnProtectedTrace asmOptDecodeProtectedRead asmOwnProtectedTrace
+  codegenEntryRel codegenAsmStaticWf fnFrameSymbolicPrefix fnPlanPlaceRevertPostamble
+  codegenSymRel stackPlanGen
+  asmOptFinalizerOwn asmSymOwnCode asmSpliceOwn asmDataEnv asmSymBridge asmWf asmSymSem asmSem
   venomExecProps venomInstProps venomExecSemantics venomState venomInst venomEffects
   venomWf finite_map pred_set list rich_list arithmetic
-
-Triviality update_var_same_value:
-  ?prior. update_var out prior (update_var out value st) = update_var out value st
-Proof
-  qexists_tac `value` >> simp[update_var_def, FUPDATE_EQ]
-QED
-
-Triviality decode_read_output:
-  inst_wf inst /\ decode_prefix_opcode inst.inst_opcode /\
-  ~operand_only_opcode inst.inst_opcode /\ inst.inst_outputs = [out] /\
-  step_inst_base inst st = OK next ==>
-  ?value. update_var out value next = next
-Proof
-  Cases_on `inst.inst_opcode` >>
-  simp[operand_only_opcode_def] >>
-  simp[decode_prefix_opcode_def, is_terminator_def, is_alloca_op_def,
-       is_raw_fmp_opcode_def, is_pseudo_def, write_effects_def, all_effects_def,
-       empty_effects_def] >>
-  simp[inst_wf_def, step_inst_base_opcode_eqs] >>
-  simp[exec_read0_def, exec_read1_def, exec_gas_def, AllCaseEqs()] >>
-  strip_tac >> gvs[] >>
-  metis_tac[update_var_same_value]
-QED
-
-Triviality decode_prefix_noninvoke:
-  decode_prefix_opcode op ==> op <> INVOKE /\ ~is_terminator op
-Proof
-  rw[decode_prefix_opcode_def] >> CCONTR_TAC >>
-  gvs[write_effects_def, all_effects_def]
-QED
 
 Triviality decode_abort_cons:
   inst_wf i /\ decode_abort_run (i :: rest) st ==>
@@ -48,9 +22,9 @@ Proof
   simp[decode_abort_run_def] >> strip_tac
   >- (gvs[decode_fault_at_def, step_inst_base_opcode_eqs] >>
       simp[revert_state_def, set_returndata_def]) >>
-  drule decode_prefix_noninvoke >> strip_tac >> disj2_tac >>
+  drule decode_prefix_noncall >> strip_tac >> disj2_tac >>
   Cases_on `i.inst_outputs = [] \/ operand_only_opcode i.inst_opcode` >> gvs[] >>
-  drule_all decode_read_output >> strip_tac >> metis_tac[]
+  drule_all decode_prefix_result_id >> strip_tac >> metis_tac[]
 QED
 
 Triviality decode_abort_cursor:
@@ -160,4 +134,99 @@ Theorem decode_abort_read_nonstatic:
   ~ss.sym_base.as_call_ctx.cc_static
 Proof
   strip_tac >> drule raw_reachable_call_ctx >> fs[asm_sym_rel_own_def]
+QED
+
+Theorem decode_abort_overlap_protected_trace:
+  codegen_assembly rpolicy unit = SOME p /\
+  asm_opt_finalizer rpolicy p = SOME q /\ asm_static_wf p /\
+  start.as_pc = 0 /\ code_labels_agree p lo /\
+  focus_s7_symbolic_context_own T unit p /\
+  (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
+  (!g j l. MEM g unit.cu_context.ctx_functions /\ MEM j (fn_insts g) /\
+     j.inst_opcode <> PHI /\ MEM (Label l) (compute_operands j) ==>
+     IS_SOME (FLOOKUP lo l)) /\
+  decode_entry_own_read_seed lo p env own rpolicy unit cpl start req ==>
+  ?rq h. rq <<= req /\
+    asm_own_protected_trace p env own rq h (sym_init start) /\
+    asm_own_protected_trace q env own rq h (sym_init start)
+Proof
+  strip_tac >>
+  drule_all decode_entry_own_protected_trace >>
+  disch_then (qx_choosel_then [`rq`,`h`] strip_assume_tac) >>
+  drule_all asm_opt_finalizer_own_protected_trace >>
+  disch_then assume_tac >> qexistsl_tac [`rq`,`h`] >> simp[]
+QED
+
+Theorem decode_abort_overlap_empty_revert:
+  !fuel rpolicy unit cplan prog prog' Inv vs vf es fn inst s.
+    generate_context_plan unit.cu_context = SOME cplan /\
+    codegen_assembly rpolicy unit = SOME prog /\
+    asm_opt_finalizer rpolicy prog = SOME prog' /\
+    unit_shape_ok unit /\
+    codegen_context_obligations Inv unit.cu_context cplan /\
+    codegen_reachability_package Inv unit.cu_context vs /\
+    label_flow_ok unit.cu_context /\ code_end_offset_ok Inv unit.cu_context /\
+    sym_unit_static_ok unit /\
+    vs.vs_code = assemble prog ++ vs.vs_data_section /\
+    codegen_asm_entry_rel cplan prog vs (entry_asm_state vs es) /\
+    asm_frame_rel prog' vs.vs_data_section es
+      (entry_asm_state vs es with
+         as_code := assemble prog' ++ vs.vs_data_section) es /\
+    raw_reachable vs unit.cu_context fn inst s /\ ~vs.vs_call_ctx.cc_static /\
+    MEM fn unit.cu_context.ctx_functions /\
+    MEM inst (fn_insts fn) /\
+    inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s /\
+    ~source_memory_reads_disjoint cplan inst s /\
+    run_context fuel unit.cu_context vs = Abort Revert_abort vf ==>
+    vf.vs_returndata = [] /\
+    ?r es'. run_call es = SOME (r, es') /\
+            (frame_resource_starved es r es' \/
+             (?lgs. frame_outcome es r es' (SOME Reverted) [] lgs) /\
+             frame_inst_raises es Reverted Revert)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `codegen_ready unit.cu_context` by fs[codegen_context_obligations_def] >>
+  conj_tac >-
+    (`EVERY wf_function unit.cu_context.ctx_functions /\ fn_inst_wf fn` by
+       (fs[codegen_ready_def, EVERY_MEM, codegen_ready_fn_def] >> metis_tac[]) >>
+     drule_all decode_abort_context_empty_payload >> simp[]) >>
+  drule_all decode_first_overlap_symbolic_entry >>
+  disch_then (qx_choosel_then [`n`,`ast`,`ss`,`reached_fn`,`reached_i`,`reached`,
+    `ra`,`rest`,`mem0`,`ret`,`srest`,`labs`] strip_assume_tac) >>
+  `~reached.vs_call_ctx.cc_static` by metis_tac[raw_reachable_call_ctx] >>
+  `asm_static_wf prog` by metis_tac[codegen_asm_static_wf] >>
+  `asm_static_wf prog' /\ FILTER is_data_inst prog' = FILTER is_data_inst prog` by
+    (drule asm_opt_finalizer_refines_own >> simp[asm_refines_own_def]) >>
+  qabbrev_tac `start = entry_asm_state vs es with as_code := assemble prog' ++ vs.vs_data_section` >>
+  qabbrev_tac `env = asm_data_env prog vs.vs_code` >>
+  `start.as_pc = 0 /\ start.as_code = assemble prog' ++ vs.vs_data_section /\
+    sym_init start = sym_init (entry_asm_state vs es)` by
+    simp[Abbr `start`, entry_asm_state_def, sym_init_def] >>
+  `env = asm_data_env prog' start.as_code` by
+    (qunabbrev_tac `env` >> simp[] >> irule asm_data_env_agree >> simp[]) >>
+  `!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env` by
+    simp[Abbr `env`, asm_data_env_header_fdom] >>
+  `focus_s7_symbolic_context_own F unit prog /\
+    code_labels_agree prog (SND (compute_label_offsets prog))` by
+    simp[focus_s7_symbolic_context_own_def, code_labels_agree_refl] >>
+  pop_assum (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `in_decode_abort_prefix reached_fn reached`
+    (qx_choose_then `bb` strip_assume_tac o REWRITE_RULE [in_decode_abort_prefix_def]) >>
+  `active_frame_symbolic_plan_own (SND (compute_label_offsets prog)) env vs.vs_code
+    rpolicy unit cplan prog reached_fn reached ast ra rest mem0 ret srest labs ss /\
+    sym_steps prog env n (sym_init (entry_asm_state vs es)) = SymOK ss` by
+    simp[Abbr `env`] >>
+  pop_assum (map_every assume_tac o CONJUNCTS) >>
+  drule_all (SIMP_RULE bool_ss [OR_CLAUSES]
+    (Q.INST [`allow_own` |-> `F`, `target_code` |-> `start.as_code`]
+      decode_active_protected_suffix)) >>
+  disch_then (qspec_then `start` assume_tac) >>
+  `sym_steps_own prog env start.as_code n (sym_init start) = SymOK ss` by
+    (qpat_assum `sym_init start = _` (pure_once_rewrite_tac o single) >>
+     irule (SIMP_RULE bool_ss [sym_steps_mode_def]
+       (Q.INST [`allow_own` |-> `T`] sym_steps_mode_ok)) >>
+     first_assum ACCEPT_TAC) >>
+  drule_all asm_own_protected_trace_prepend >> strip_tac >>
+  `asm_frame_rel prog' vs.vs_data_section es start es` by simp[Abbr `start`] >>
+  drule_all asm_opt_protected_trace_empty_revert >> disch_then ACCEPT_TAC
 QED
