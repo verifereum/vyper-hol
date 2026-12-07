@@ -1,6 +1,6 @@
 Theory decodeWindowTrial
 Ancestors
-  decodeAbortDefs dftDefs venomInst venomState venomExecSemantics
+  decodeAbortDefs dftDefs venomInst venomState venomExecSemantics venomEffects
   list rich_list relation finite_map words arithmetic
 
 Definition trial_inst_feeds_def:
@@ -609,6 +609,271 @@ Definition extcall_post_def:
   ]
 End
 
+
+Definition trial_mem_byte_at_def:
+  trial_mem_byte_at (mem : word8 list) i =
+    if i < LENGTH mem then EL i mem else 0w
+End
+
+Definition trial_x_abort_run_def:
+  (trial_x_abort_run [] s <=> F) /\
+  (trial_x_abort_run (inst::rest) s <=>
+     decode_fault_at inst s \/
+     decode_prefix_opcode inst.inst_opcode /\
+     ?s'. step_inst_base inst s = OK s' /\
+          trial_x_abort_run rest (s' with vs_inst_idx := SUC s.vs_inst_idx))
+End
+
+Definition trial_x_abort_off_def:
+  trial_x_abort_off (P : num -> bool) func s <=>
+    ?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+      !m. (!i. ~P i ==> trial_mem_byte_at m i = trial_mem_byte_at s.vs_memory i) ==>
+          trial_x_abort_run (DROP s.vs_inst_idx bb.bb_instructions)
+            (s with vs_memory := m)
+End
+
+Definition trial_x_stop_def:
+  trial_x_stop code idx func bb s <=>
+    lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    bb.bb_instructions = code /\ s.vs_inst_idx = idx
+End
+
+val x_step_eqs =
+  map (fn opc =>
+    SIMP_CONV (srw_ss()) [Once step_inst_base_def]
+      ``step_inst_base
+          <|inst_id := iid; inst_opcode := ^opc;
+            inst_operands := operands; inst_outputs := outputs|> st``)
+    [``LT:opcode``, ``GT:opcode``, ``OR:opcode``, ``ISZERO:opcode``,
+     ``ASSIGN:opcode``, ``ASSERT:opcode``, ``MLOAD:opcode``,
+     ``ADD:opcode``, ``MUL:opcode``];
+
+Theorem trial_x_four_below_word[local]:
+  4 < dimword (:256)
+Proof
+  REWRITE_TAC [dimword_def, venomLayoutTheory.dimindex_256] >> EVAL_TAC
+QED
+
+val x_replay =
+  ONCE_REWRITE_TAC [trial_x_abort_run_def] >>
+  simp (x_step_eqs @
+        [decode_fault_at_def, decode_prefix_opcode_def, is_terminator_def,
+         write_effects_def, empty_effects_def, is_alloca_op_def,
+         is_raw_fmp_opcode_def, is_pseudo_def, mk_inst_def, exec_pure1_def,
+         exec_pure2_def, exec_read1_def, bool_to_word_def, eval_operand_def,
+         lookup_var_def, update_var_def, FLOOKUP_UPDATE, WORD_OR_CLAUSES,
+         WORD_OR_IDEM, WORD_ADD_COMM, WORD_MULT_COMM, GREATER_DEF,
+         LESS_MOD, trial_x_four_below_word]);
+
+Theorem trial_x_append[local]:
+  !prefix s tail. trial_x_abort_run prefix s ==>
+    trial_x_abort_run (prefix ++ tail) s
+Proof
+  Induct >> simp[trial_x_abort_run_def] >> metis_tac[]
+QED
+
+fun x_open count =
+  DISCH_TAC >> pop_assum (MAP_EVERY assume_tac o CONJUNCTS) >>
+  fs[trial_x_stop_def] >>
+  simp[trial_x_abort_off_def] >> rpt strip_tac >>
+  CONV_TAC (RATOR_CONV (RAND_CONV
+    (fn tm => SYM (ISPECL [numSyntax.term_of_int count, tm] TAKE_DROP)))) >>
+  irule trial_x_append >>
+  CONV_TAC (RATOR_CONV (RAND_CONV EVAL)) >>
+  fs[lookup_var_def];
+
+Theorem builtin_pre_x_pointer:
+  trial_x_stop builtin_pre 64 func bb s /\
+  lookup_var "%377" s = SOME ptr /\ lookup_var "%376" s = SOME lo /\
+  lookup_var "%35" s = SOME ptr /\ lookup_var "%23" s = SOME hi /\
+  (w2n ptr < w2n lo \/ w2n hi < w2n ptr) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 7 >>
+  Cases_on `w2n ptr < w2n lo` >> Cases_on `w2n hi < w2n ptr` >> fs[] >>
+  x_replay >> x_replay >> x_replay >> x_replay >> x_replay >> x_replay >> x_replay
+QED
+
+Theorem builtin_post_x_pointer:
+  trial_x_stop builtin_post 66 func bb s /\
+  lookup_var "%377" s = SOME ptr /\ lookup_var "%376" s = SOME lo /\
+  lookup_var "%37" s = SOME (bool_to_word (w2n hi < w2n ptr)) /\
+  (w2n ptr < w2n lo \/ w2n hi < w2n ptr) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 4 >>
+  Cases_on `w2n ptr < w2n lo` >> Cases_on `w2n hi < w2n ptr` >> fs[] >>
+  x_replay >> x_replay >> x_replay >> x_replay
+QED
+
+Theorem extcall_pre_x_pointer:
+  trial_x_stop extcall_pre 33 func bb s /\
+  lookup_var "%392" s = SOME ptr /\ lookup_var "%391" s = SOME lo /\
+  lookup_var "%38" s = SOME ptr /\ lookup_var "%32" s = SOME hi /\
+  (w2n ptr < w2n lo \/ w2n hi < w2n ptr) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 7 >>
+  Cases_on `w2n ptr < w2n lo` >> Cases_on `w2n hi < w2n ptr` >> fs[] >>
+  x_replay >> x_replay >> x_replay >> x_replay >> x_replay >> x_replay >> x_replay
+QED
+
+Theorem extcall_post_x_pointer:
+  trial_x_stop extcall_post 35 func bb s /\
+  lookup_var "%392" s = SOME ptr /\ lookup_var "%391" s = SOME lo /\
+  lookup_var "%40" s = SOME (bool_to_word (w2n hi < w2n ptr)) /\
+  (w2n ptr < w2n lo \/ w2n hi < w2n ptr) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 4 >>
+  Cases_on `w2n ptr < w2n lo` >> Cases_on `w2n hi < w2n ptr` >> fs[] >>
+  x_replay >> x_replay >> x_replay >> x_replay
+QED
+
+Definition trial_x_end_fails_def:
+  trial_x_end_fails (ptr : bytes32) (hi : bytes32) <=>
+    w2n hi < w2n ptr + 32 /\ w2n ptr + 160 < dimword (:256)
+End
+
+Theorem trial_x_end_bound[local]:
+  trial_x_end_fails ptr hi /\ w2n (ln:bytes32) <= 4 ==>
+  w2n hi < w2n (ptr + (32w + ln * 32w))
+Proof
+  rw[trial_x_end_fails_def] >>
+  `ptr + (32w + ln * 32w) = n2w (w2n ptr + (32 + w2n ln * 32))` by
+    simp[GSYM word_add_n2w, GSYM word_mul_n2w] >>
+  `w2n ptr + (32 + w2n ln * 32) < dimword (:256)` by DECIDE_TAC >>
+  simp[w2n_n2w, LESS_MOD] >> DECIDE_TAC
+QED
+
+val x_end_bound =
+  `w2n (ln:bytes32) <= 4` by DECIDE_TAC >>
+  drule_all trial_x_end_bound >> strip_tac;
+
+Definition trial_x_load_site_bytes_def:
+  trial_x_load_site_bytes site (ptr : bytes32) =
+    site INTER {i | w2n ptr <= i /\ i < w2n ptr + 32}
+End
+
+Theorem builtin_pre_x_clamp:
+  trial_x_stop builtin_pre 78 func bb s /\
+  lookup_var "%384" s = SOME ln /\ lookup_var "%383" s = SOME 4w /\
+  lookup_var "%41" s = SOME ln /\
+  lookup_var "%35" s = SOME ptr /\ lookup_var "%23" s = SOME hi /\
+  (4 < w2n ln \/ trial_x_end_fails ptr hi) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 14 >>
+  (Cases_on `4 < w2n (ln:bytes32)` >-
+     (x_replay >> x_replay >> x_replay) >>
+   fs[] >> x_end_bound >>
+   NTAC 3 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 3 x_replay)
+QED
+
+Theorem builtin_pre_x_read:
+  trial_x_stop builtin_pre 75 func bb s /\
+  lookup_var "%382" s = SOME ptr /\ lookup_var "%35" s = SOME ptr /\
+  lookup_var "%23" s = SOME hi /\ trial_x_end_fails ptr hi /\
+  DISJOINT P (trial_x_load_site_bytes site ptr) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 17 >> x_replay >>
+  qabbrev_tac `ln = mload (w2n ptr) (s with vs_memory := m)` >>
+  Cases_on `4 < w2n (ln:bytes32)` >-
+    (NTAC 2 x_replay >> NTAC 3 x_replay) >>
+  x_end_bound >>
+  NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay
+QED
+
+Theorem builtin_post_x_clamp:
+  trial_x_stop builtin_post 74 func bb s /\
+  lookup_var "%384" s = SOME ln /\ lookup_var "%383" s = SOME 4w /\
+  lookup_var "%41" s = SOME ln /\
+  lookup_var "%35" s = SOME ptr /\ lookup_var "%23" s = SOME hi /\
+  (4 < w2n ln \/ trial_x_end_fails ptr hi) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 14 >>
+  (Cases_on `4 < w2n (ln:bytes32)` >-
+     (x_replay >> x_replay >> x_replay) >>
+   fs[] >> x_end_bound >>
+   NTAC 3 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 3 x_replay)
+QED
+
+Theorem builtin_post_x_read:
+  trial_x_stop builtin_post 71 func bb s /\
+  lookup_var "%382" s = SOME ptr /\ lookup_var "%35" s = SOME ptr /\
+  lookup_var "%23" s = SOME hi /\ trial_x_end_fails ptr hi /\
+  DISJOINT P (trial_x_load_site_bytes site ptr) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 17 >> x_replay >>
+  qabbrev_tac `ln = mload (w2n ptr) (s with vs_memory := m)` >>
+  Cases_on `4 < w2n (ln:bytes32)` >-
+    (NTAC 2 x_replay >> NTAC 3 x_replay) >>
+  x_end_bound >>
+  NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay
+QED
+
+Theorem extcall_pre_x_clamp:
+  trial_x_stop extcall_pre 47 func bb s /\
+  lookup_var "%399" s = SOME ln /\ lookup_var "%398" s = SOME 4w /\
+  lookup_var "%44" s = SOME ln /\
+  lookup_var "%38" s = SOME ptr /\ lookup_var "%32" s = SOME hi /\
+  (4 < w2n ln \/ trial_x_end_fails ptr hi) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 14 >>
+  (Cases_on `4 < w2n (ln:bytes32)` >-
+     (x_replay >> x_replay >> x_replay) >>
+   fs[] >> x_end_bound >>
+   NTAC 3 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 3 x_replay)
+QED
+
+Theorem extcall_pre_x_read:
+  trial_x_stop extcall_pre 44 func bb s /\
+  lookup_var "%397" s = SOME ptr /\ lookup_var "%38" s = SOME ptr /\
+  lookup_var "%32" s = SOME hi /\ trial_x_end_fails ptr hi /\
+  DISJOINT P (trial_x_load_site_bytes site ptr) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 17 >> x_replay >>
+  qabbrev_tac `ln = mload (w2n ptr) (s with vs_memory := m)` >>
+  Cases_on `4 < w2n (ln:bytes32)` >-
+    (NTAC 2 x_replay >> NTAC 3 x_replay) >>
+  x_end_bound >>
+  NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay
+QED
+
+Theorem extcall_post_x_clamp:
+  trial_x_stop extcall_post 43 func bb s /\
+  lookup_var "%399" s = SOME ln /\ lookup_var "%398" s = SOME 4w /\
+  lookup_var "%44" s = SOME ln /\
+  lookup_var "%38" s = SOME ptr /\ lookup_var "%32" s = SOME hi /\
+  (4 < w2n ln \/ trial_x_end_fails ptr hi) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 14 >>
+  (Cases_on `4 < w2n (ln:bytes32)` >-
+     (x_replay >> x_replay >> x_replay) >>
+   fs[] >> x_end_bound >>
+   NTAC 3 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 3 x_replay)
+QED
+
+Theorem extcall_post_x_read:
+  trial_x_stop extcall_post 40 func bb s /\
+  lookup_var "%397" s = SOME ptr /\ lookup_var "%38" s = SOME ptr /\
+  lookup_var "%32" s = SOME hi /\ trial_x_end_fails ptr hi /\
+  DISJOINT P (trial_x_load_site_bytes site ptr) ==>
+  trial_x_abort_off P func s
+Proof
+  x_open 17 >> x_replay >>
+  qabbrev_tac `ln = mload (w2n ptr) (s with vs_memory := m)` >>
+  Cases_on `4 < w2n (ln:bytes32)` >-
+    (NTAC 2 x_replay >> NTAC 3 x_replay) >>
+  x_end_bound >>
+  NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay >> NTAC 4 x_replay
+QED
 
 Definition builtin_scheduled_def:
   builtin_scheduled =
