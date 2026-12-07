@@ -800,13 +800,16 @@ End
 (* At a decode-abort prefix state s, with G and tn its provenance and
    taint: the prefix still fails from every state t that agrees with s on
    the untainted variables up to moving each site in G to another base
-   below 2^254 (one base per nonempty site). *)
+   (one base per nonempty site).  A moved site fits a word, and one that
+   ended below 2^254 still does. *)
 Definition decode_prefix_reloc_ok_def:
   decode_prefix_reloc_ok G tn fn s <=>
     ?bb.
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       !reloc t.
-        (!v b sz. FLOOKUP G v = SOME (b, sz) ==> reloc v + sz < 2 ** 254) /\
+        (!v b sz. FLOOKUP G v = SOME (b, sz) ==>
+                  reloc v + sz < dimword (:256) /\
+                  (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
         (!u v b sz.
            FLOOKUP G u = SOME (b, sz) /\ FLOOKUP G v = SOME (b, sz) /\ 0 < sz ==>
            reloc u = reloc v) /\
