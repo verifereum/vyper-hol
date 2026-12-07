@@ -4,6 +4,7 @@ Ancestors
   compileUnit
   vyperSubscriptOverlap[qualified]
   bodyFullForArrayPreparedCut forStorageLiteralPre forStorageLiteralCapture
+  forStorageGuardAgreement
   forCapturedStorageContinue[qualified,ignore_grammar]
   bodyFullForExprCut bodySimFull bodySim bodyMemoryDefs loweringStateRelDefs
   vyperInterpreter vyperState vyperStorageFootprint vyperTypeValues vyperAST
@@ -124,6 +125,10 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
   `bound_length bd <= n` by simp[] >>
+  drule_then (fn guard =>
+    qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+      (assume_tac o REWRITE_RULE [guard]) >>
+    rewrite_tac[guard]) for_storage_guard_agrees >>
   irule forCapturedStorageContinueTheory.for_captured_storage_continue_full_mods >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (qexists_tac `gas_explicit marks s0.vs_gas_readings` >> first_assum ACCEPT_TAC) >>
@@ -136,7 +141,11 @@ Proof
     (qexistsl [`se`,`vv`] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      disj1_tac >> qexists_tac `n2w slot` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `exps` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (qexists_tac `exps` >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+       (qspecl_then [`vs`] mp_tac) >> simp[]) >>
   conj_tac >- (qexists_tac `tops` >> first_assum ACCEPT_TAC) >>
   conj_tac >-
     (qexistsl [`bindings`,`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`,`typ`] >>

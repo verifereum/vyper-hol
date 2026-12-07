@@ -2,7 +2,7 @@ Theory bodyFullForIteratorHeld
 Ancestors
   compileUnit
   vyperSubscriptOverlap[qualified] vyperTypeContract[qualified,ignore_grammar]
-  contractInvContextProps
+  contractInvContextProps forStorageGuardAgreement forIterCondition
   bodyFullForArrayPreparedCut bodyFullForNonslotIteratorSource
   bodyFullForHeldArrayCapture bodyFullForHeldStorageTurn bodyFullForHeldCopyFrame
   forCapturedArraySnapshot bodyFullForFacts bodyFullForArrayRound
@@ -86,13 +86,29 @@ Proof
        (drule_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2))) >>
   mp_tac (Q.INST [`c` |-> `cenv`, `Gu` |-> `G`, `tu` |-> `tn`]
     (SPEC_ALL for_held_storage_turn)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (DISJ_CASES_THEN2 (qx_choose_then `av` assume_tac) ACCEPT_TAC) >>
-  suspend "snapshot"
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
+     drule_then (fn guard =>
+       qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+         (mp_tac o REWRITE_RULE [guard]) >>
+       simp[]) for_storage_guard_agrees) >>
+  disch_then (DISJ_CASES_THEN2 (qx_choose_then `av` assume_tac)
+    (qx_choosel_then [`tr`,`slot`] strip_assume_tac))
+  >- suspend "snapshot" >>
+  qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
+  drule_then (fn guard => rewrite_tac[guard]) for_storage_guard_agrees >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume compile_for_storage_subplace_array_frag_full[snapshot]:
   `post_value_type cenv e = ArrayT typ bd` by (drule iterator_place_post_type >> simp[]) >>
+  `storage_dynarray_source rv = NONE` by fs[vyperInterpreterTheory.storage_dynarray_source_def] >>
+  qpat_assum `storage_dynarray_source rv = NONE` (fn th =>
+    qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
+      (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
+    simp[NoAsms,th]) >>
   irule for_array_snapshot_continue_full >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- (qexists_tac `obs` >> first_assum ACCEPT_TAC) >>
