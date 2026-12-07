@@ -465,15 +465,11 @@ Definition first_fit_pos_def:
         else first_fit_pos rest size (rpos + rsz)
 End
 
-Definition find_alloca_inst_def:
-  find_alloca_inst fn (Allocation aid) =
-    FIND (\inst. is_alloca_op inst.inst_opcode /\ inst.inst_id = aid)
-         (fn_insts fn)
-End
-
+(* Get alloca size from function's instructions *)
 Definition get_alloca_size_def:
-  get_alloca_size fn a =
-    case find_alloca_inst fn a of
+  get_alloca_size fn (Allocation aid) =
+    case FIND (\inst. is_alloca_op inst.inst_opcode /\ inst.inst_id = aid)
+              (FLAT (MAP (\bb. bb.bb_instructions) fn.fn_blocks)) of
       SOME inst => (case inst.inst_operands of
                       Lit sz :: _ => w2n sz
                     | _ => 0)
@@ -721,25 +717,16 @@ Definition allocate_with_livesets_def:
       rest (result |+ (alloc, pos))
 End
 
-(* Python's O1 order puts escaped allocations first, then sorts by
-   increasing allocation size and lexicographic output name. *)
 Definition o1_alloc_order_key_def:
-  o1_alloc_order_key fn esc a =
-    let name =
-      case OPTION_BIND (find_alloca_inst fn a) inst_output of
-        NONE => ""
-      | SOME v => v in
-    (MEM a esc, get_alloca_size fn a, name)
+  o1_alloc_order_key fn esc a = (MEM a esc, get_alloca_size fn a)
 End
 
 Definition alloc_liveset_item_le_def:
-  alloc_liveset_item_le (key : allocation -> bool # num # string)
+  alloc_liveset_item_le (key : allocation -> bool # num)
       ((a1:allocation), (l1:inst_addr list)) (a2, l2) <=>
-    let (esc1, size1, name1) = key a1 in
-    let (esc2, size2, name2) = key a2 in
-    if esc1 <> esc2 then esc1
-    else if size1 <> size2 then size1 < size2
-    else char_list_cmp name1 name2 <> GREATER
+    let (esc1, size1) = key a1 in
+    let (esc2, size2) = key a2 in
+    if esc1 <> esc2 then esc1 else size1 <= size2
 End
 (* Order sidecar for memory liveness. Unlike the canonical sorted sets, these
    lists model OrderedSet insertion: union appends unseen keys; deletion keeps
