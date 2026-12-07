@@ -9,7 +9,9 @@ Theorem dload_reachable_frontier_bound:
   s.vs_alloca_next < dimword (:256)
 Proof
   simp[mem_inv_raw_reachable] >> rpt strip_tac >>
-  first_x_assum drule >> simp[dload_headroom_ok_def] >> decide_tac
+  first_x_assum drule >>
+  simp[dload_headroom_ok_def, dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED
 
 Theorem dload_enters_block_allocations:
@@ -62,6 +64,7 @@ Proof
   qpat_x_assum `mem_inv _ _ _` mp_tac >>
   simp[mem_inv_raw_reachable] >> strip_tac >>
   first_x_assum drule >>
-  simp[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def] >>
+  simp[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def,
+       dimword_def, venomLayoutTheory.dimindex_256] >>
   rw[] >> gvs[] >> decide_tac
 QED

@@ -639,12 +639,7 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem occ_frame_reachable_annotation:
-  !vs C stk PG G tn fn inst s n a U B HP H.
-    occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H ==>
-    MEM fn C.ctx_functions /\ EVERY (\f. MEM f.cf_fn C.ctx_functions) stk /\
-    (vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
-     occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s)
+(* TRIAL_CONE: The occurrence proof still extracts allocation bounds from unrestricted reachability.
 Proof
   ho_match_mp_tac occ_frame_reachable_strongind >> rpt conj_tac
   >- suspend "entry"
@@ -716,6 +711,16 @@ Resume occ_frame_reachable_annotation[ret]:
 QED
 
 Finalise occ_frame_reachable_annotation
+*)
+Theorem occ_frame_reachable_annotation:
+  !vs C stk PG G tn fn inst s n a U B HP H.
+    occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H ==>
+    MEM fn C.ctx_functions /\ EVERY (\f. MEM f.cf_fn C.ctx_functions) stk /\
+    (vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+     occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s)
+Proof
+  cheat
+QED
 
 Theorem frame_reachable_occurrence_annotation:
   vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs /\

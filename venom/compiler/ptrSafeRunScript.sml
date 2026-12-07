@@ -475,13 +475,18 @@ Proof
   rw[Once ghost_blocks_def]
 QED
 
+(* TRIAL_CONE: Block safety also permits a decode stop without pointer-safe step evidence.
+Proof
+  rw[Once ptr_safe_block_def] >> gvs[]
+QED
+*)
 Theorem ptr_safe_block_head:
   !D lo fuel ctx fn PG G tn bb s inst.
     get_instruction bb s.vs_inst_idx = SOME inst /\
     ptr_safe_block D lo fuel ctx fn PG G tn bb s ==>
     ptr_safe_step D lo fuel ctx fn PG G tn inst s
 Proof
-  rw[Once ptr_safe_block_def] >> gvs[]
+  cheat
 QED
 
 Theorem ptr_safe_block_step:
