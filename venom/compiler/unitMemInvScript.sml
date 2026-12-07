@@ -83,7 +83,8 @@ Definition static_mem_ok_def:
   static_mem_ok eom (ctx:venom_context) (fn:ir_function) inst s <=>
     dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
     (in_revert_forward fn s \/
-     inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s \/
+     (inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
+      inst.inst_opcode = SHA3) /\ in_decode_abort_prefix fn s \/
      EVERY (\(off,len). len = 0 \/ off + len <= eom \/
                         (w2n s.vs_initial_fmp <= off /\
                          off + len <= w2n s.vs_fmp))
@@ -95,7 +96,8 @@ End
 Definition lowered_mem_ok_def:
   lowered_mem_ok eom fmp (ctx:venom_context) (fn:ir_function) inst s <=>
     in_revert_forward fn s \/
-    inst.inst_opcode = MLOAD /\ in_decode_abort_prefix fn s \/
+    (inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
+     inst.inst_opcode = SHA3) /\ in_decode_abort_prefix fn s \/
     EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp <= off)
       (inst_mem_ranges inst s)
 End

@@ -827,22 +827,29 @@ Definition decode_prefix_reloc_ok_def:
         decode_abort_run (DROP s.vs_inst_idx bb.bb_instructions) t
 End
 
+(* A state where pointer reachability stops: a decode-abort prefix that
+   fails under every relocation of the sites. *)
+Definition decode_stop_def:
+  decode_stop G tn fn s <=>
+    in_decode_abort_prefix fn s /\ decode_prefix_reloc_ok G tn fn s
+End
+
 (* fn_ptr_ok holds of each function and of its reachable part, which
    passes that drop dead code (SimplifyCFG) keep.  It doesn't follow from
    the function's: dropping dead code can shrink fn_pv, and a comparison
    allowed on pointers may then compare a pointer with a non-pointer.
-   Reachability stops at the first state where access_ok or taint_ok
-   fails; there the rest of the block is a decode-abort prefix that fails
-   under every relocation of the sites. *)
+   Reachability stops at the first decode_stop state, where the rest of
+   the block is a decode-abort prefix that fails under every relocation of
+   the sites; every other reachable state meets access_ok and taint_ok. *)
 Definition ptr_discipline_def:
   ptr_discipline (lo:num) ctx vs <=>
     lo <= vs.vs_alloca_next /\
     ?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
           ctx.ctx_functions /\
         !stk PG G tn fn inst s.
-          frame_reachable_while (ptr_state_ok lo) vs ctx stk PG G tn fn inst s ==>
-          (ptr_state_ok lo G tn fn inst s \/
-           in_decode_abort_prefix fn s /\ decode_prefix_reloc_ok G tn fn s) /\
+          frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+            vs ctx stk PG G tn fn inst s ==>
+          (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
           allocas_from lo s /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 End

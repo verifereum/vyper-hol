@@ -847,11 +847,9 @@ Definition o1_static_inv_def:
     (?eom. max_live_eom C = SOME eom /\ mem_inv (static_mem_ok eom) C vs /\
            ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions /\
                !stk PG G tn fn inst s.
-                 frame_reachable_while (ptr_state_ok eom) vs C stk PG G tn
-                   fn inst s ==>
-                 ptr_state_ok eom G tn fn inst s \/
-                 in_decode_abort_prefix fn s /\
-                 decode_prefix_reloc_ok G tn fn s) /\
+                 frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs C stk PG G tn fn inst s ==>
+                 ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s) /\
     taint_within D C vs /\ fmp_free_ctx C
 End
 
