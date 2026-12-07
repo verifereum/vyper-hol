@@ -125,3 +125,23 @@ Proof
      Cases_on `asm_step lo (build_offset_to_pc q) (AsmOp "MLOAD") fetch` >> simp[]) >>
   simp[Once asm_run_bounded_def, asm_inst_gas_ok_def, asm_mem_ranges_bounded]
 QED
+
+Theorem asm_own_protected_trace_run_bounded:
+  asm_static_wf q /\ asm_own_protected_trace q env own rq h ss ==>
+  ?k. !b.
+    asm_sym_rel_own (SND (compute_label_offsets q)) q env own b ss /\
+    create_safe_prefix (SND (compute_label_offsets q)) (build_offset_to_pc q) q k b ==>
+    asm_run_bounded (SND (compute_label_offsets q)) (build_offset_to_pc q)
+      q (2 * dimword (:256)) (SUC k) b
+Proof
+  strip_tac >> drule_all asm_own_protected_trace_replay_within >>
+  disch_then (qx_choose_then `k` assume_tac) >>
+  qexists_tac `k` >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
+  `create_safe_prefix (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b`
+    by metis_tac[create_safe_prefix_mono] >>
+  `asm_run_bounded (SND (compute_label_offsets q)) (build_offset_to_pc q)
+     q (2 * dimword (:256)) (SUC n) b` by
+    (irule create_safe_prefix_run_bounded >> simp[] >>
+     qexists_tac `out` >> fs[asm_protected_replay_at_def]) >>
+  irule asm_run_bounded_mono >> qexists_tac `SUC n` >> simp[]
+QED
