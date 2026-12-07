@@ -76,8 +76,8 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 sys.path.insert(0, {str(ROOT / "tools")!r})
 import bytecode_state_oracle as oracle
-import bytecode_state_snapshot as snapshot
 oracle.verify_vyper(Path({str(CHECKOUT)!r}), Path({str(ROOT)!r}))
+import bytecode_state_env
 from eth.exceptions import InsufficientFunds, InvalidInstruction, OutOfGas
 from eth.codecs.abi.exceptions import EncodeError
 from tests.evm_backends import base_env
@@ -224,12 +224,12 @@ class ExecutionOutcomeTests(unittest.TestCase):
             assert not run.env.is_execution_failure(error)
             assert len(checkpoints(run)) == count
 
-            class LowGas(snapshot.env_class()):
+            class LowGas(bytecode_state_env.SnapshotPyEvmEnv):
                 def __init__(self, *args, **kwargs):
                     super().__init__(*args, **kwargs)
                     self.gas_limit = 1
 
-            with patch.object(snapshot, "env_class", return_value=LowGas):
+            with patch.object(bytecode_state_env, "SnapshotPyEvmEnv", LowGas):
                 error = expect(EvmError, reference)
             assert type(error) is EvmError and isinstance(error.__cause__, OutOfGas)
         ''')

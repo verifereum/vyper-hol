@@ -188,28 +188,6 @@ def _reset_compiler_state() -> None:
     settings.set_global_settings(None)
 
 
-def _record_checkpoint(env, traces: list[dict], boundary: str, call_index: int) -> None:
-    """Keep original deployment code and complete state from the same observation."""
-    capture = getattr(env, "full_state_snapshot", None)
-    if not callable(capture):
-        raise OracleError("Complete reference state requires the local py-evm adapter")
-    snapshot = capture()
-    if snapshot.pop("schema_version", None) != 1:
-        raise OracleError("Unsupported py-evm complete-state snapshot schema")
-    if boundary == "deployment":
-        deployment = traces[-1]
-        address = deployment["deployed_address"].lower()
-        deployment["runtime_bytecode"] = next(
-            (account["code"] for account in snapshot["accounts"]
-             if account["address"] == address), "")
-    traces.append({
-        "trace_type": "state_checkpoint",
-        "boundary": boundary,
-        "call_index": call_index,
-        **snapshot,
-    })
-
-
 class ReferenceRun:
     """One deterministic deployment followed by explicitly planned messages."""
 
@@ -232,7 +210,7 @@ class ReferenceRun:
             from vyper.compiler.input_bundle import FilesystemInputBundle
             from vyper.compiler.settings import OptimizationLevel, Settings
             from vyper.exceptions import ParserException, VyperException
-            from bytecode_state_snapshot import env_class
+            from bytecode_state_env import SnapshotPyEvmEnv
 
             _reset_compiler_state()
             source_dir = source_dir.resolve()
@@ -249,7 +227,7 @@ class ReferenceRun:
 
             exporter = MemoryExporter()
             self.traces = exporter.item.traces
-            self.env = env_class()(
+            self.env = SnapshotPyEvmEnv(
                 gas_limit=10**10,
                 account_keys=_account_keys(),
                 tracing=False,
@@ -310,7 +288,7 @@ class ReferenceRun:
                 (self.contract.address,) if self.contract is not None else ()
             )
             self._call_index = 0
-            _record_checkpoint(self.env, self.traces, "deployment", 0)
+            self.env.record_checkpoint("deployment", 0)
 
     def call(self, plan: dict) -> None:
         """Checkpoint non-resource EVM failures, never setup or backend errors."""
@@ -337,5 +315,5 @@ class ReferenceRun:
                 if not self.env.is_execution_failure(error):
                     raise
                 # Upstream BaseEnv already exported call_succeeded=False.
-            _record_checkpoint(self.env, self.traces, "call", self._call_index)
+            self.env.record_checkpoint("call", self._call_index)
             self._call_index += 1

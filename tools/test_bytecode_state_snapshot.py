@@ -362,7 +362,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, {tools!r})
 from bytecode_state_oracle import verify_vyper
 verify_vyper(Path({checkout!r}), Path({root!r}))
-from bytecode_state_snapshot import env_class
+from bytecode_state_env import SnapshotPyEvmEnv
 from eth_keys.datatypes import PrivateKey
 from tests.evm_backends.base_env import EvmError, ExecutionReverted
 
@@ -372,7 +372,7 @@ C = "0x" + "33" * 20
 
 def make_env(version="prague"):
     random = Random(b"vyper")
-    return env_class()(
+    return SnapshotPyEvmEnv(
         gas_limit=10**8,
         account_keys=tuple(PrivateKey(random.randbytes(32)) for _ in range(10)),
         tracing=False, block_number=1, evm_version=version, exporter=None,

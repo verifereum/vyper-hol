@@ -3,13 +3,8 @@
 Trie keys are hashes, not enumerable original addresses/slots. Keep write preimages
 from an empty local world, and validate every enumerated trie leaf against them.
 Private DB layouts below are deliberately version-specific and fail closed.
-
-The upstream Vyper fixture is imported only by env_class(), which callers must
-invoke after bytecode_state_oracle.verify_vyper establishes checkout provenance.
 """
 
-from contextlib import contextmanager
-from functools import cached_property
 
 import rlp
 from eth.constants import BLANK_ROOT_HASH, EMPTY_SHA3
@@ -26,10 +21,7 @@ from eth.vm.transient_storage import TransientStorage
 from eth_hash.auto import keccak
 from trie import HexaryTrie
 from trie.iter import NodeIterator
-from unittest.mock import patch
 
-
-_GENESIS_TIMESTAMP = 1_700_000_000 - 12
 
 
 class _ReadDB:
@@ -245,124 +237,3 @@ def capture(state, logs):
             for address, topics, data in logs
         ],
     }
-
-
-def env_class():
-    """Return the pinned fixture with finite-state capture and message finalization.
-
-    Call only after verify_vyper succeeds; no upstream fixture is imported while
-    importing this module or using capture directly on a local py-evm state.
-    """
-    from tests.evm_backends.pyevm_env import PyEvmEnv
-    from eth.exceptions import InsufficientFunds, OutOfGas
-    from eth._utils import headers
-    from tests.evm_backends.base_env import EvmError
-
-    class SnapshotPyEvmEnv(PyEvmEnv):
-        def __init__(self, gas_limit, account_keys, tracing, block_number, evm_version, exporter):
-            self._logs = []
-            self._operation_computation = None
-            self._operation_exception = None
-            self._operation_checkpoint = None
-            # py-evm uses the wall clock when the fixture omits the genesis timestamp.
-            with patch.object(headers, "eth_now", return_value=_GENESIS_TIMESTAMP):
-                super().__init__(gas_limit, account_keys, tracing, block_number, evm_version, exporter)
-
-        @cached_property
-        def _vm(self):
-            # Upstream creates the empty genesis chain in __init__, but builds
-            # this VM's state lazily. Configure its class before even the first
-            # balance, code, storage or fork-initialization write can occur.
-            vm = self._chain.get_vm()
-            state_class = vm.get_state_class().configure(account_db_class=SnapshotAccountDB)
-            vm_class = type(vm).configure(_state_class=state_class)
-            return vm_class(
-                header=vm.get_header(),
-                chaindb=vm.chaindb,
-                chain_context=vm.chain_context,
-                consensus_context=vm.consensus_context,
-            )
-
-        def full_state_snapshot(self):
-            return capture(self._state, self._logs)
-
-        def is_execution_failure(self, error):
-            """Recognize only this operation's non-resource EVM failure.
-
-            last_result intentionally retains the upstream fixture semantics: it
-            can still describe an earlier operation when apply_message rejects
-            insufficient funds before returning any computation.
-            """
-            return (
-                error is self._operation_exception
-                and not isinstance(error.__cause__, OutOfGas)
-            )
-
-        @contextmanager
-        def _execution_operation(self):
-            self._operation_computation = None
-            self._operation_exception = None
-            self._operation_checkpoint = self._state.snapshot()
-            try:
-                yield
-            except BaseException as error:
-                # apply_message/create_message can raise before returning a
-                # computation, leaving their own journal checkpoint open.
-                self._state.revert(self._operation_checkpoint)
-                computation = self._operation_computation
-                if isinstance(error, EvmError) and (
-                    (computation is not None
-                     and computation.is_error
-                     and error.__cause__ is computation.error)
-                    or (computation is None
-                        and isinstance(error.__cause__, InsufficientFunds))
-                ):
-                    self._operation_exception = error
-                raise
-            else:
-                self._state.commit(self._operation_checkpoint)
-            finally:
-                self._operation_checkpoint = None
-
-        def _message_call(self, *args, **kwargs):
-            with self._execution_operation():
-                return super()._message_call(*args, **kwargs)
-
-        def _deploy(self, *args, **kwargs):
-            with self._execution_operation():
-                return super()._deploy(*args, **kwargs)
-
-        def _generate_contract_address(self, sender):
-            address = super()._generate_contract_address(sender)
-            # The fixture consumes this nonce before attempting CREATE. Keep it
-            # on failure, but roll back the new account's nonce and all init writes.
-            if self._operation_checkpoint is not None:
-                self._state.commit(self._operation_checkpoint)
-                self._operation_checkpoint = self._state.snapshot()
-            return address
-
-        def _check_computation(self, computation):
-            self._operation_computation = computation
-            if not computation.is_error:
-                # Direct message helpers commit writes but leave SELFDESTRUCT
-                # deletion to the transaction executor. Apply only that missing
-                # transition, using py-evm's fork-specific deletion list (including
-                # EIP-6780). Do not charge fees or reset transient storage here.
-                for address in computation.get_accounts_for_deletion():
-                    self._state.delete_account(address)
-                self._logs.extend(computation.get_log_entries())
-            # Retain pinned error/revert parsing and last_result. Infrastructure
-            # and ABI/compiler errors must never be converted to EVM reverts.
-            super()._check_computation(computation)
-
-        @contextmanager
-        def anchor(self):
-            length = len(self._logs)
-            try:
-                with super().anchor():
-                    # Branch state and cumulative logs remain visible until exit.
-                    yield
-            finally:
-                del self._logs[length:]
-
-    return SnapshotPyEvmEnv
