@@ -19,6 +19,6 @@ Proof
     (qpat_x_assum `mem_inv _ _ _` mp_tac >> simp[mem_inv_raw_reachable] >>
      metis_tac[]) >>
   fs[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def] >>
-  rw[] >> fs[] >>
+  rw[] >> fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
   TRY (qpat_x_assum `s.vs_initial_fmp = _` SUBST_ALL_TAC) >> decide_tac
 QED

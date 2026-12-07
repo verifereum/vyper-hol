@@ -2127,7 +2127,7 @@ Theorem o1_pipeline_reverts_empty_from_raw:
     fixed_region_reserved 0 unit.cu_context /\
     (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
            eom <= w2n vs.vs_initial_fmp) /\
-    w2n vs.vs_initial_fmp <= w2n fmp /\
+    w2n vs.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
     (!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
       ptr_discipline 0 unit.cu_context vi /\
@@ -2201,10 +2201,11 @@ Proof
      simp[fixed_region_reserved_def]) >>
   drule callDynamicMemoryTheory.call_source_raw_fmp >>
   disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
+  `w2n fmp < 2 ** 254` by metis_tac[] >>
   qspecl_then [`rpolicy`, `unit`, `out`, `vs`, `fmp`, `fuel`, `s`]
     mp_tac o1_pipeline_reverts_empty_from_raw >>
   impl_tac
-  >- (ntac 11 (conj_tac >- first_assum ACCEPT_TAC) >>
+  >- (ntac 12 (conj_tac >- first_assum ACCEPT_TAC) >>
       conj_tac
       >- (gen_tac >> strip_tac >>
           qspecl_then [`tops`, `rpolicy`, `unit`, `am`, `tx`, `vs`, `vi`, `fmp`]
@@ -2381,6 +2382,7 @@ Proof
      decide_tac) >>
   drule callDynamicMemoryTheory.call_source_raw_fmp >>
   disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
+  `w2n fmp < 2 ** 254` by metis_tac[] >>
   `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
           eom <= w2n vs.vs_initial_fmp` by
     (qspecl_then [`out.po_unit.cu_context`, `cplan`, `vs`]

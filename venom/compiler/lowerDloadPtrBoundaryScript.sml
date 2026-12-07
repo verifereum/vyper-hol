@@ -44,7 +44,8 @@ Theorem dload_headroom_one_scratch:
   dload_headroom_ok ctx fn inst s /\ 0 < ctx_dload_count ctx ==>
   s.vs_alloca_next + 32 < dimword (:256)
 Proof
-  simp[dload_headroom_ok_def] >> decide_tac
+  simp[dload_headroom_ok_def, dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED
 
 Theorem positive_site_pair_unique:

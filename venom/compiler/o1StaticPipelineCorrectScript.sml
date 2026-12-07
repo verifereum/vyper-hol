@@ -61,7 +61,8 @@ Theorem o1_walk_sim_static_abort[local]:
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (o1_walk_src_inv D (prune_unit_fcg_unreachable unit fcg).cu_context vs_in /\
-       fmp_variant_room (SOME fmp) unit'.cu_context vs_out ==>
+       fmp_variant_room (SOME fmp) unit'.cu_context vs_out /\
+       w2n fmp < 2 ** 254 ==>
        ctx_sim_fuel (cfg_norm_fuel unit'.cu_context) D
          (prune_unit_fcg_unreachable unit fcg).cu_context unit'.cu_context vs_in vs_out /\
        ctx_abort_rq D (prune_unit_fcg_unreachable unit fcg).cu_context
@@ -98,7 +99,8 @@ Proof
     (qexists_tac `fcg_postorder fcg entry` >> gvs[]) >>
   `?vi. raw_variant fmp vi vs_out /\
     (o1_inv D 0 (stage 0) vi /\
-     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out /\
+     w2n fmp < 2 ** 254 ==>
      ctx_sim_fuel (cfg_norm_fuel (stage (LENGTH o1_fn_passes))) D
        (stage 0) (stage (LENGTH o1_fn_passes)) vi vs_out /\
      ctx_abort_rq D (stage 0) (stage (LENGTH o1_fn_passes)) vi vs_out /\
@@ -179,7 +181,8 @@ Theorem o1_pipeline_pre_dft_source_facts_static_abort_fixed:
     o1_pre_walk_inv D unit.cu_context
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+    w2n fmp < 2 ** 254 ==>
     ctx_sim_fuel I D unit.cu_context (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -270,7 +273,8 @@ Theorem o1_pipeline_pre_dft_sim_static_abort_fixed:
     o1_pre_walk_inv D unit.cu_context
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+    w2n fmp < 2 ** 254 ==>
     ctx_sim_fuel I D unit.cu_context (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -302,7 +306,8 @@ Theorem o1_pipeline_stage_facts_static_abort[local]:
     vs_out.vs_fmp = vs_out.vs_initial_fmp /\ code_layout_valid vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (o1_pre_walk_inv D unit.cu_context vs_in /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+       w2n fmp < 2 ** 254 ==>
        ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
          unit.cu_context out.po_unit.cu_context vs_in vs_out /\
        ctx_abort_rq D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
@@ -388,7 +393,7 @@ Theorem run_venom_pipeline_fuel_static_abort:
     fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
     (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
            eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp ==>
+    w2n vs_out.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
        ptr_discipline lo unit.cu_context vs_in /\
@@ -447,7 +452,7 @@ Theorem run_venom_pipeline_correct_static_abort:
     fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
     (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
            eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp ==>
+    w2n vs_out.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
        ptr_discipline lo unit.cu_context vs_in /\
@@ -484,7 +489,7 @@ Theorem run_venom_pipeline_run_bounded_static_abort:
       EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
       fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
       vs.vs_initial_fmp = n2w cp.cp_initial_fmp /\
-      w2n vs.vs_initial_fmp <= w2n fmp /\
+      w2n vs.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
       (!vs_in. raw_variant fmp vs_in vs ==>
         raw_unit_memory_ok unit.cu_context vs_in /\
         ptr_discipline lo unit.cu_context vs_in /\
@@ -548,6 +553,7 @@ Theorem o1_pipeline_pre_dft_raw_code_end_offset_fixed:
   vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
   o1_pre_walk_inv D unit.cu_context vi /\
   fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+  w2n fmp < 2 ** 254 /\
   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
     s.vs_code = vi.vs_code /\ s.vs_data_section = vi.vs_data_section)
     unit.cu_context vi /\
@@ -614,6 +620,7 @@ Theorem o1_pipeline_code_end_offset_ok_static_abort_fixed:
             (s with vs_gas_readings := vs_out.vs_gas_readings)) /\
   o1_pre_walk_inv D unit.cu_context vi /\
   fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+  w2n fmp < 2 ** 254 /\
   mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
     s.vs_code = vi.vs_code /\ s.vs_data_section = vi.vs_data_section)
     unit.cu_context vi /\
@@ -680,7 +687,7 @@ Theorem o1_pipeline_code_end_offset_ok_static_abort:
     LENGTH vs_out.vs_data_section < dimword (:256) DIV 2 /\
     (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
            eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp ==>
+    w2n vs_out.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
        ptr_discipline lo unit.cu_context vs_in /\

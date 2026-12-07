@@ -75,7 +75,7 @@ Theorem run_venom_pipeline_fuel:
     fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
     (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
            eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp
+    w2n vs_out.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -135,7 +135,7 @@ Theorem run_venom_pipeline_correct:
     fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
     (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
            eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp
+    w2n vs_out.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -164,7 +164,7 @@ Theorem run_venom_pipeline_correct_all_dead_revert_payload:
     fixed_region_reserved lo unit.cu_context /\
     (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
            eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp
+    w2n vs_out.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==> (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -234,7 +234,8 @@ Theorem run_venom_pipeline_mem_inv:
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved lo unit.cu_context /\
     (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp)
+           eom <= w2n vs_out.vs_initial_fmp) /\
+    w2n vs_out.vs_initial_fmp < 2 ** 254
     ==>
     ?vs_in. gas_variant vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -315,7 +316,7 @@ Theorem run_venom_pipeline_run_bounded_raw:
       EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
       fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
       vs.vs_initial_fmp = n2w cp.cp_initial_fmp /\
-      w2n vs.vs_initial_fmp <= w2n fmp /\
+      w2n vs.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
       (!vs_in. raw_variant fmp vs_in vs ==>
          raw_unit_memory_ok unit.cu_context vs_in /\
          ptr_discipline lo unit.cu_context vs_in /\
@@ -428,7 +429,13 @@ Proof
   first_x_assum
     (qspecl_then [`D`, `vs`, `vs.vs_initial_fmp`] mp_tac) >>
   impl_tac
-  >- (fs[] >> metis_tac[raw_variant_gas_variant, o1_run_state_ok_def]) >>
+  >- (`cp.cp_initial_fmp < 2 ** 254` by
+        (fs[generate_context_plan_def] >>
+         drule generate_context_plan_with_headroom >> simp[]) >>
+      `w2n vs.vs_initial_fmp < 2 ** 254` by
+        (fs[w2n_n2w, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+         gvs[arithmeticTheory.LESS_MOD] >> decide_tac) >>
+      fs[] >> metis_tac[raw_variant_gas_variant, o1_run_state_ok_def]) >>
   simp[]
 QED
 

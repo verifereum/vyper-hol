@@ -199,7 +199,7 @@ Proof
   rename1 `lookup_function "__entry" _ = SOME entry_fn` >>
   qspecl_then [`0`, `unit.cu_context`, `"__entry"`, `entry_fn`, `vs`]
     mp_tac lowered_unit_dload_headroom_ok_from >> simp[] >>
-  drule lowering_context_ok_dload_budget >>
+  drule lowering_context_ok_static_headroom >>
   simp[ctx_dload_count_def, FILTER_FLAT, LENGTH_FLAT, MAP_MAP_o,
        combinTheory.o_DEF]
 QED
@@ -234,7 +234,7 @@ Theorem linked_deploy_memory_context[local]:
   lowering_context_ok unit.cu_context /\
   unit.cu_context.ctx_entry = SOME "__deploy" /\
   imm_len_mods mods + unit_alloca_budget unit.cu_context +
-    32 * ctx_dload_count unit.cu_context < dimword (:256)
+    32 * ctx_dload_count unit.cu_context < 2 ** 254
 Proof
   simp[lower_vyper_deploy_unit_mods_def] >>
   pairarg_tac >> simp[] >>
@@ -256,7 +256,7 @@ Theorem checked_deploy_memory_from_no_wrap[local]:
   !k ctx func vs.
   lowering_context_ok ctx /\ ctx.ctx_entry = SOME "__deploy" /\
   vs.vs_alloca_next = k /\
-  k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx < dimword (:256) /\
+  k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx < 2 ** 254 /\
   (ctx_has_dalloca ctx ==>
      k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx <= w2n vs.vs_initial_fmp) /\
   (!f inst s. raw_reachable vs ctx f inst s ==>

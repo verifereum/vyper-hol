@@ -33,7 +33,8 @@ Theorem o1_walk_pre_dft_stage_facts_static_abort_payload[local]:
     o1_inv D 0 (stage 0)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out /\
+    w2n fmp < 2 ** 254 ==>
     ctx_sim_fuel I D (stage 0) (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -105,6 +106,8 @@ Proof
   `fmp_variant_room NONE (stage 3) v3 /\
    fmp_variant_room (SOME fmp) (stage 4) v7` by
     (fs[fmp_variant_room_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  `w2n v3.vs_initial_fmp < 2 ** 254 /\ w2n v7.vs_initial_fmp < 2 ** 254` by
+    (fs[fmp_variant_room_def] >> decide_tac) >>
   `ctx_sim_fuel I D (stage 0) (stage 1) v3 v3 /\
    o1_inv D 1 (stage 1) v3` by
     (mp_tac (Q.SPECL [`stage 0`, `stage 1`, `v3`] o1_static_stage_make_ssa_1) >>
@@ -215,7 +218,8 @@ Theorem o1_walk_pre_dft_stage_facts_static_abort_fixed:
     o1_inv D 0 (stage 0)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out /\
+    w2n fmp < 2 ** 254 ==>
     ctx_sim_fuel I D (stage 0) (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -254,7 +258,8 @@ Theorem o1_walk_pre_dft_sim_static_abort_fixed:
     o1_inv D 0 (stage 0)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+    fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out /\
+    w2n fmp < 2 ** 254 ==>
     ctx_sim_fuel I D (stage 0) (stage 7)
       ((vs_out with vs_gas_readings := rds) with
         <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
@@ -397,7 +402,8 @@ Theorem o1_walk_stages_sim_static_abort:
       l IN FDOM vs_out.vs_labels) ==>
   ?vs_in. raw_variant fmp vs_in vs_out /\
     (o1_inv D 0 (stage 0) vs_in /\
-     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out /\
+     w2n fmp < 2 ** 254 ==>
      ctx_sim_fuel (cfg_norm_fuel (stage (LENGTH o1_fn_passes))) D (stage 0) (stage (LENGTH o1_fn_passes)) vs_in vs_out /\
        ctx_abort_rq D (stage 0) (stage (LENGTH o1_fn_passes)) vs_in vs_out /\
        (o1_lowered_inv (stage (LENGTH o1_fn_passes)) vs_out \/

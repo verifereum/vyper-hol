@@ -9,7 +9,10 @@ Theorem ld_reachable_headroom:
   mem_inv dload_headroom_ok C vs /\ raw_reachable vs C fn inst s ==>
   s.vs_alloca_next + 32 * ctx_dload_count C < dimword (:256)
 Proof
-  simp[mem_inv_raw_reachable, dload_headroom_ok_def] >> metis_tac[]
+  simp[mem_inv_raw_reachable] >> rpt strip_tac >>
+  first_x_assum drule >>
+  simp[dload_headroom_ok_def, dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED
 
 Theorem ld_next_headroom:

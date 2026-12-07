@@ -420,7 +420,7 @@ Proof
 QED
 
 (* Every reachable alloca frontier, plus 32 bytes per DLOAD in the unit,
-   stays below 2^256, so LowerDload's scratch sites do not wrap:
+   stays below 2^254 for LowerDload's scratch placement:
    alloca_frontier_inv bounds the frontier by unit_alloca_budget, and
    lowering_context_ok, which run_lowering checks, leaves 32 bytes per
    DLOAD above that budget.  With a DALLOCA in the unit the scratch sites
@@ -440,7 +440,7 @@ Proof
   drule lowering_context_ok_bridge >> strip_tac >>
   drule lowering_context_ok_integrity >> strip_tac >>
   drule lowering_context_ok_static_integrity >> strip_tac >>
-  drule lowering_context_ok_dload_budget >> strip_tac >>
+  drule lowering_context_ok_static_headroom >> strip_tac >>
   `MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = "__entry"` by
     (imp_res_tac lookup_function_MEM >>
      imp_res_tac lookup_function_result_name >> simp[]) >>

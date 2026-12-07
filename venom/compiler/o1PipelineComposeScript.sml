@@ -215,7 +215,8 @@ Theorem o1_run_contracts_revert_payload_all_dead[local]:
     !D. dead_wf D ==>
       (o1_inv D k C vi /\
        (k = 2 \/ k = 3 ==>
-        fmp_variant_room (if k = 3 then SOME fmp else NONE) C' vo) ==>
+        fmp_variant_room (if k = 3 then SOME fmp else NONE) C' vo /\
+        w2n vo.vs_initial_fmp < 2 ** 254) ==>
        ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) C') D C C' vi vo /\ o1_inv D (SUC k) C' vo /\
        (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
          ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vo = Abort Revert_abort t /\
@@ -254,7 +255,7 @@ Proof
    o1_inv D (SUC k) C' vo` by
     (Cases_on `k = 2`
      >- (gvs[o1_run_state_ok_def] >>
-         `ctx_has_dalloca C ==> fmp_variant_room NONE C' vo` by simp[] >>
+         `fmp_variant_room NONE C' vo /\ w2n vo.vs_initial_fmp < 2 ** 254` by simp[] >>
          drule_all o1ContractConcretizeTheory.o1_static_stage_concretize_mem_loc_headroom >>
          simp[]) >>
      `o1_run_contract rp D k` by
@@ -775,10 +776,10 @@ Theorem o1_gas_walk_revert_payload_all_dead[local]:
   o1_run_state_ok vo ==>
   ?vi. gas_variant vi vo /\
     !D. dead_wf D ==> (o1_inv D m (stage m) vi /\
-      fmp_variant_room NONE (stage 3) vi ==>
+      fmp_variant_room NONE (stage 3) vi /\ w2n vi.vs_initial_fmp < 2 ** 254 ==>
       ctx_sim_fuel (pass_fuel (EL (PRE n) o1_fn_passes) (stage n)) D
         (stage m) (stage n) vi vo /\ o1_inv D n (stage n) vo /\
-      fmp_variant_room NONE (stage 3) vo /\
+      fmp_variant_room NONE (stage 3) vo /\ w2n vo.vs_initial_fmp < 2 ** 254 /\
       (!fuel s. run_context fuel (stage m) vi = Abort Revert_abort s ==>
         ?t. run_context (pass_fuel (EL (PRE n) o1_fn_passes) (stage n) fuel)
               (stage n) vo = Abort Revert_abort t /\
@@ -787,13 +788,15 @@ Proof
   strip_tac >>
   irule (SIMP_RULE (srw_ss()) [GSYM CONJ_ASSOC]
      (Q.INST [`Inv` |-> `\D k C v. o1_inv D k C v /\
-                                    fmp_variant_room NONE (stage 3) v`]
+                                    fmp_variant_room NONE (stage 3) v /\
+                                    w2n v.vs_initial_fmp < 2 ** 254`]
         (Q.SPEC `n` gas_stages_compose_revert_payload_all_dead))) >>
   simp[] >> rpt strip_tac >>
   `k < LENGTH o1_fn_passes /\ k <> 3` by decide_tac >>
   `?vi. gas_variant vi vo' /\
       !D. dead_wf D ==> o1_inv D k (stage k) vi /\
-        (k = 2 ==> fmp_variant_room NONE (stage (SUC k)) vo') ==>
+        (k = 2 ==> fmp_variant_room NONE (stage (SUC k)) vo' /\
+                   w2n vo'.vs_initial_fmp < 2 ** 254) ==>
         ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) (stage (SUC k))) D
           (stage k) (stage (SUC k)) vi vo' /\
         o1_inv D (SUC k) (stage (SUC k)) vo' /\
@@ -807,7 +810,8 @@ Proof
   qexists_tac `vi` >> simp[] >> rpt gen_tac >> strip_tac >> strip_tac >>
   `vo'.vs_initial_fmp = vi.vs_initial_fmp` by metis_tac[gas_variant_initial_fmp] >>
   `fmp_variant_room NONE (stage 3) vo'` by fs[fmp_variant_room_def] >>
-  `k = 2 ==> fmp_variant_room NONE (stage (SUC k)) vo'` by simp[] >>
+  `w2n vo'.vs_initial_fmp < 2 ** 254 /\
+   (k = 2 ==> fmp_variant_room NONE (stage (SUC k)) vo')` by simp[] >>
   simp[] >> metis_tac[]
 QED
 
@@ -821,7 +825,8 @@ Theorem o1_walk_stages_sim_revert_payload_all_dead[local]:
   o1_run_state_ok vs_out ==>
   ?vs_in. raw_variant fmp vs_in vs_out /\
     !D. dead_wf D ==> (o1_inv D 0 (stage 0) vs_in /\
-     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out /\
+     w2n fmp < 2 ** 254 ==>
      ctx_sim_fuel (cfg_norm_fuel (stage (LENGTH o1_fn_passes))) D
        (stage 0) (stage (LENGTH o1_fn_passes)) vs_in vs_out /\
      o1_inv D (LENGTH o1_fn_passes) (stage (LENGTH o1_fn_passes)) vs_out /\
@@ -843,7 +848,8 @@ Proof
   `o1_run_state_ok v4` by metis_tac[gas_variant_run_state_ok] >>
   `?v3. raw_variant fmp v3 v4 /\
      !D. dead_wf D ==> o1_inv D 3 (stage 3) v3 /\
-       fmp_variant_room (SOME fmp) (stage 4) v4 ==>
+       fmp_variant_room (SOME fmp) (stage 4) v4 /\
+       w2n v4.vs_initial_fmp < 2 ** 254 ==>
        ctx_sim_fuel I D (stage 3) (stage 4) v3 v4 /\ o1_inv D 4 (stage 4) v4 /\
        (!fuel s. run_context fuel (stage 3) v3 = Abort Revert_abort s ==>
          ?t. run_context fuel (stage 4) v4 = Abort Revert_abort t /\
@@ -868,6 +874,8 @@ Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
   `v4.vs_initial_fmp = vs_out.vs_initial_fmp /\ vi.vs_initial_fmp = fmp` by
     (fs[raw_variant_def] >> imp_res_tac gas_variant_initial_fmp >> gvs[]) >>
+  `w2n v4.vs_initial_fmp < 2 ** 254` by
+    (fs[fmp_variant_room_def] >> decide_tac) >>
   `fmp_variant_room NONE (stage 3) vi /\ fmp_variant_room NONE (stage 3) v4 /\
    fmp_variant_room (SOME fmp) (stage 4) v4` by
     (fs[fmp_variant_room_def] >> rpt strip_tac >> gvs[] >> decide_tac) >>
@@ -905,7 +913,8 @@ Theorem o1_walk_sim_revert_payload_all_dead[local]:
   !fmp vs_out. o1_run_state_ok vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==> (o1_walk_src_inv D (prune_unit_fcg_unreachable unit fcg).cu_context vs_in /\
-       fmp_variant_room (SOME fmp) unit'.cu_context vs_out ==>
+       fmp_variant_room (SOME fmp) unit'.cu_context vs_out /\
+       w2n fmp < 2 ** 254 ==>
        ctx_sim_fuel (cfg_norm_fuel unit'.cu_context) D
          (prune_unit_fcg_unreachable unit fcg).cu_context
                unit'.cu_context vs_in vs_out /\
@@ -938,7 +947,8 @@ Proof
     simp[o1_inv_def, o1_fn_passes_def] >>
   `?vi. raw_variant fmp vi vs_out /\
     !D. dead_wf D ==> (o1_inv D 0 (stage 0) vi /\
-     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out /\
+     w2n fmp < 2 ** 254 ==>
      ctx_sim_fuel (cfg_norm_fuel (stage (LENGTH o1_fn_passes))) D
        (stage 0) (stage (LENGTH o1_fn_passes)) vi vs_out /\
      o1_inv D (LENGTH o1_fn_passes) (stage (LENGTH o1_fn_passes)) vs_out /\
@@ -982,7 +992,8 @@ Theorem o1_pipeline_sim_revert_payload_all_dead[local]:
   !fmp vs_out. o1_run_state_ok vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==> (o1_pre_walk_inv D unit.cu_context vs_in /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+       w2n fmp < 2 ** 254 ==>
        ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
          unit.cu_context out.po_unit.cu_context vs_in vs_out /\
        o1_lowered_inv out.po_unit.cu_context vs_out /\
@@ -1057,7 +1068,8 @@ Theorem o1_pipeline_stage_facts_all_dead:
   !fmp vs_out. o1_run_state_ok vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==> (o1_pre_walk_inv D unit.cu_context vs_in /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+       w2n fmp < 2 ** 254 ==>
        ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
        o1_lowered_inv out.po_unit.cu_context vs_out /\
        (!fuel post. run_context fuel unit.cu_context vs_in = Abort Revert_abort post ==>
@@ -1088,7 +1100,8 @@ Theorem o1_pipeline_sim_revert_payload:
   !D fmp vs_out. dead_wf D /\ o1_run_state_ok vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (o1_pre_walk_inv D unit.cu_context vs_in /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+       w2n fmp < 2 ** 254 ==>
        ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
          unit.cu_context out.po_unit.cu_context vs_in vs_out /\
        o1_lowered_inv out.po_unit.cu_context vs_out /\
@@ -1115,7 +1128,8 @@ Theorem o1_pipeline_stage_facts:
   !D fmp vs_out. dead_wf D /\ o1_run_state_ok vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (o1_pre_walk_inv D unit.cu_context vs_in /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+       w2n fmp < 2 ** 254 ==>
        ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
        o1_lowered_inv out.po_unit.cu_context vs_out)
 Proof
@@ -1136,7 +1150,8 @@ Theorem o1_pipeline_sim_revert_empty:
   !D fmp vs_out. dead_wf D /\ o1_run_state_ok vs_out ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (o1_pre_walk_inv D unit.cu_context vs_in /\
-       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+       fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out /\
+       w2n fmp < 2 ** 254 ==>
        ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
          unit.cu_context out.po_unit.cu_context vs_in vs_out /\
        o1_lowered_inv out.po_unit.cu_context vs_out /\
