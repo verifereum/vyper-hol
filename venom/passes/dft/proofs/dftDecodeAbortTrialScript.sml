@@ -1,8 +1,8 @@
 Theory dftDecodeAbortTrial
 Ancestors
-  decodeAbortDefs dftDefs dftScheduleOrder dftTopoSort dftWf
-  finite_map list rich_list venomEffects venomExecSemantics venomInst
-  venomState venomWf words
+  decodeAbortDefs dftDefs dftScheduleOrder dftStructural dftTopoSort dftWf
+  finite_map list passSharedDefs rich_list venomEffects venomExecSemantics venomInst
+  sorting venomState venomWf words
 Libs
   stepInstBaseLib
 
@@ -92,4 +92,250 @@ Theorem dft_block_decode_abort_clamp:
 Proof
   simp[sstore_witness_run] >> rpt strip_tac >>
   disj2_tac >> qexists_tac `0w` >> simp[arithmeticTheory.LESS_EQ_0]
+QED
+
+Triviality witness_data_deps:
+  ~is_terminator inst.inst_opcode ==>
+  inst_data_deps bi order inst = inst_data_deps bi [] inst
+Proof
+  simp[inst_data_deps_def]
+QED
+
+Triviality witness_deps:
+  ~is_terminator inst.inst_opcode ==>
+  inst_all_deps bi order eda inst = inst_all_deps bi [] eda inst
+Proof
+  simp[inst_all_deps_def, witness_data_deps]
+QED
+
+Triviality witness_stop_dep_outputs:
+  FLOOKUP eda id = SOME [] /\
+  MEM d (inst_all_deps bi order eda (mk_inst id STOP [] [])) ==>
+  d.inst_outputs <> []
+Proof
+  simp[inst_all_deps_def, mk_inst_def, MEM_nub_first] >>
+  strip_tac >> gvs[] >> metis_tac[inst_data_deps_has_outputs]
+QED
+
+Triviality sstore_stop_no_store_dep:
+  ~MEM 1 (MAP (\d. d.inst_id)
+    (inst_all_deps dft_sstore_witness.bb_instructions order
+      (dft_eda dft_sstore_witness.bb_instructions) (mk_inst 4 STOP [] [])))
+Proof
+  simp[MEM_MAP] >> rpt strip_tac >>
+  qabbrev_tac `bi = dft_sstore_witness.bb_instructions` >>
+  `FLOOKUP (dft_eda bi) 4 = SOME []` by (unabbrev_all_tac >> EVAL_TAC) >>
+  `MEM d bi` by metis_tac[inst_all_deps_mem, dft_eda_wf] >>
+  `d.inst_outputs <> []` by metis_tac[witness_stop_dep_outputs] >>
+  gvs[Abbr`bi`, dft_sstore_witness_def, mk_inst_def]
+QED
+
+Triviality sstore_nonterminal_deps:
+  inst_all_deps dft_sstore_witness.bb_instructions []
+    (dft_eda dft_sstore_witness.bb_instructions)
+    (mk_inst 0 MLOAD [Var "p"] ["x"]) = [] /\
+  inst_all_deps dft_sstore_witness.bb_instructions []
+    (dft_eda dft_sstore_witness.bb_instructions)
+    (mk_inst 1 SSTORE [Lit 0w; Var "x"] []) = [mk_inst 0 MLOAD [Var "p"] ["x"]] /\
+  inst_all_deps dft_sstore_witness.bb_instructions []
+    (dft_eda dft_sstore_witness.bb_instructions)
+    (mk_inst 2 LT [Var "x"; Var "n"] ["ok"]) = [mk_inst 0 MLOAD [Var "p"] ["x"]] /\
+  inst_all_deps dft_sstore_witness.bb_instructions []
+    (dft_eda dft_sstore_witness.bb_instructions)
+    (mk_inst 3 ASSERT [Var "ok"] []) = [mk_inst 2 LT [Var "x"; Var "n"] ["ok"]]
+Proof
+  EVAL_TAC
+QED
+
+Triviality sstore_witness_entries:
+  entry_instructions dft_sstore_witness.bb_instructions order
+    (dft_eda dft_sstore_witness.bb_instructions) =
+    [mk_inst 1 SSTORE [Lit 0w; Var "x"] [];
+     mk_inst 3 ASSERT [Var "ok"] []; mk_inst 4 STOP [] []]
+Proof
+  simp[entry_instructions_def, dft_sstore_witness_def,
+       mk_inst_def, is_pseudo_def, read_effects_def, write_effects_def,
+       witness_deps, is_terminator_def,
+       SIMP_RULE (srw_ss()) [dft_sstore_witness_def, mk_inst_def] sstore_nonterminal_deps] >>
+  simp[GSYM mk_inst_def,
+       SIMP_RULE (srw_ss()) [dft_sstore_witness_def] sstore_stop_no_store_dep]
+QED
+
+Triviality dfs_step_output_prefix:
+  IS_PREFIX (dfs_step bi order eda om T st).ds_output st.ds_output
+Proof
+  Cases_on `st.ds_stack` >> simp[dfs_step_def] >>
+  Cases_on `h` >> simp[dfs_step_def, IS_PREFIX_APPEND3] >>
+  rw[]
+QED
+
+Triviality dfs_output_prefix:
+  !fuel st. IS_PREFIX
+    (FUNPOW (dfs_step bi order eda om T) fuel st).ds_output st.ds_output
+Proof
+  Induct >> simp[arithmeticTheory.FUNPOW_SUC] >>
+  metis_tac[dfs_step_output_prefix, IS_PREFIX_TRANS]
+QED
+
+Triviality sstore_witness_dfs_prefix:
+  (FUNPOW
+    (dfs_step dft_sstore_witness.bb_instructions order
+      (dft_eda dft_sstore_witness.bb_instructions)
+      (build_offspring_map dft_sstore_witness.bb_instructions order) T)
+    9
+    <|ds_stack := MAP DfsProcess
+        (entry_instructions dft_sstore_witness.bb_instructions order
+          (dft_eda dft_sstore_witness.bb_instructions));
+      ds_output := []; ds_visited := []|>).ds_output =
+  TAKE 4 dft_sstore_witness.bb_instructions
+Proof
+  simp[sstore_witness_entries] >> EVAL_TAC
+QED
+
+Triviality gas_nonterminal_deps:
+  inst_all_deps dft_gas_witness.bb_instructions []
+    (dft_eda dft_gas_witness.bb_instructions) (mk_inst 0 GAS [] ["g"]) = [] /\
+  inst_all_deps dft_gas_witness.bb_instructions []
+    (dft_eda dft_gas_witness.bb_instructions)
+    (mk_inst 1 MLOAD [Var "p"] ["x"]) = [] /\
+  inst_all_deps dft_gas_witness.bb_instructions []
+    (dft_eda dft_gas_witness.bb_instructions)
+    (mk_inst 2 LT [Var "x"; Var "g"] ["ok"]) =
+      [mk_inst 0 GAS [] ["g"]; mk_inst 1 MLOAD [Var "p"] ["x"]] /\
+  inst_all_deps dft_gas_witness.bb_instructions []
+    (dft_eda dft_gas_witness.bb_instructions)
+    (mk_inst 3 ASSERT [Var "ok"] []) = [mk_inst 2 LT [Var "x"; Var "g"] ["ok"]]
+Proof
+  EVAL_TAC
+QED
+
+Triviality gas_witness_entries:
+  entry_instructions dft_gas_witness.bb_instructions order
+    (dft_eda dft_gas_witness.bb_instructions) =
+    [mk_inst 3 ASSERT [Var "ok"] []; mk_inst 4 STOP [] []]
+Proof
+  simp[entry_instructions_def, dft_gas_witness_def,
+       mk_inst_def, is_pseudo_def, read_effects_def, write_effects_def,
+       witness_deps, is_terminator_def,
+       SIMP_RULE (srw_ss()) [dft_gas_witness_def, mk_inst_def] gas_nonterminal_deps]
+QED
+
+Triviality gas_witness_dfs_prefix:
+  (FUNPOW
+    (dfs_step dft_gas_witness.bb_instructions order
+      (dft_eda dft_gas_witness.bb_instructions)
+      (build_offspring_map dft_gas_witness.bb_instructions order) T)
+    8
+    <|ds_stack := MAP DfsProcess
+        (entry_instructions dft_gas_witness.bb_instructions order
+          (dft_eda dft_gas_witness.bb_instructions));
+      ds_output := []; ds_visited := []|>).ds_output =
+  TAKE 4 dft_gas_witness.bb_instructions
+Proof
+  simp[gas_witness_entries] >> EVAL_TAC
+QED
+
+Triviality dft_checked_prefix:
+  FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = [] /\
+  (LENGTH bb.bb_instructions + 1) * (LENGTH bb.bb_instructions + 1) = later + now /\
+  (FUNPOW (dfs_step bb.bb_instructions order (dft_eda bb.bb_instructions)
+         (build_offspring_map bb.bb_instructions order) T) now
+    <|ds_stack := MAP DfsProcess
+        (entry_instructions bb.bb_instructions order (dft_eda bb.bb_instructions));
+      ds_output := []; ds_visited := []|>).ds_output = prefix ==>
+  IS_PREFIX (dft_block order bb).bb_instructions prefix
+Proof
+  strip_tac >>
+  simp[dft_block_def, schedule_from_entries_def, arithmeticTheory.FUNPOW_ADD] >>
+  metis_tac[dfs_output_prefix]
+QED
+
+Triviality dft_unfiltered:
+  FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = [] ==>
+  FILTER (\i. ~is_pseudo i.inst_opcode) (dft_block order bb).bb_instructions =
+    (dft_block order bb).bb_instructions /\
+  FILTER (\i. ~is_pseudo i.inst_opcode) bb.bb_instructions = bb.bb_instructions
+Proof
+  strip_tac >>
+  conj_tac
+  >- metis_tac[dft_block_suffix_decomposition, APPEND_NIL] >>
+  qpat_x_assum `FILTER _ _ = []` mp_tac >>
+  simp[FILTER_EQ_NIL, FILTER_EQ_ID, EVERY_MEM]
+QED
+
+Triviality dft_finish_witness:
+  bb_well_formed bb /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  non_pseudo_defs_before_uses bb.bb_instructions /\
+  FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = [] /\
+  bb.bb_instructions = prefix ++ [mk_inst sid STOP [] []] /\
+  IS_PREFIX (dft_block order bb).bb_instructions prefix ==>
+  (dft_block order bb).bb_instructions = bb.bb_instructions
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all dft_block_suffix_structure >>
+  disch_then (qspec_then `order` strip_assume_tac) >>
+  drule dft_unfiltered >> disch_then (qspec_then `order` strip_assume_tac) >>
+  qpat_x_assum `IS_PREFIX _ _` (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+  gvs[PERM_APPEND_IFF, EVERY_MEM, MEM_APPEND] >>
+  irule from_block_nonflippable_identity >> conj_tac >- EVAL_TAC >>
+  conj_tac >- metis_tac[] >>
+  qexists_tac `prefix ++ [mk_inst sid STOP [] []]` >>
+  gvs[mk_inst_def] >> metis_tac[]
+QED
+
+Triviality indices_five:
+  (n:num) < 5 <=> n = 0 \/ n = 1 \/ n = 2 \/ n = 3 \/ n = 4
+Proof
+  decide_tac
+QED
+
+val witness_shape_tac =
+  simp[bb_well_formed_def, non_pseudo_defs_before_uses_def,
+       np_defs_before_uses_def, is_pseudo_def, is_terminator_def, mk_inst_def] >>
+  rpt strip_tac >>
+  gvs[indices_five] >>
+  gvs[is_pseudo_def, is_terminator_def, producing_inst_def] >>
+  FIRST (map (fn idx => qexists_tac idx >> EVAL_TAC >> NO_TAC)
+             [`0`, `1`, `2`, `3`])
+
+Triviality closure_witness_shape:
+  MEM bb [dft_sstore_witness; dft_gas_witness] ==>
+  bb_well_formed bb /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  non_pseudo_defs_before_uses bb.bb_instructions /\
+  FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = []
+Proof
+  simp[] >> strip_tac >> gvs[dft_sstore_witness_def, dft_gas_witness_def] >>
+  witness_shape_tac
+QED
+
+Triviality closure_witness_prefix:
+  MEM bb [dft_sstore_witness; dft_gas_witness] ==>
+  IS_PREFIX (dft_block order bb).bb_instructions (TAKE 4 bb.bb_instructions)
+Proof
+  simp[] >> strip_tac >> gvs[] >> irule dft_checked_prefix >>
+  simp[closure_witness_shape]
+  >- (qexistsl [`27`, `9`] >> simp[sstore_witness_dfs_prefix] >> EVAL_TAC)
+  >- (qexistsl [`28`, `8`] >> simp[gas_witness_dfs_prefix] >> EVAL_TAC)
+QED
+
+Triviality closure_witness_schedule:
+  MEM bb [dft_sstore_witness; dft_gas_witness] ==>
+  (dft_block order bb).bb_instructions = bb.bb_instructions
+Proof
+  strip_tac >> irule dft_finish_witness >>
+  simp[closure_witness_shape] >>
+  qexistsl [`TAKE 4 bb.bb_instructions`, `4`] >>
+  simp[closure_witness_prefix] >>
+  fs[] >> gvs[] >> EVAL_TAC
+QED
+
+Theorem dft_block_decode_abort_witness:
+  (!order s. decode_abort_run dft_sstore_witness.bb_instructions s <=>
+             decode_abort_run (dft_block order dft_sstore_witness).bb_instructions s) /\
+  (!order s. decode_abort_run dft_gas_witness.bb_instructions s <=>
+             decode_abort_run (dft_block order dft_gas_witness).bb_instructions s)
+Proof
+  simp[closure_witness_schedule]
 QED
