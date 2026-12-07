@@ -1232,11 +1232,17 @@ End
 
 (* ===== Trial 2: the composition 0 -> 37 -> 56 -> 60 ===== *)
 
+(* O1's run state, with the calldata length in a word (S1 gives it). *)
+Definition o2_run_state_ok_def:
+  o2_run_state_ok vo <=>
+    o1_run_state_ok vo /\ LENGTH vo.vs_call_ctx.cc_calldata < dimword (:256)
+End
+
 (* One stage in O1's gas form (o1_stage_contract_gas: D outside, the input
    chosen before its invariant) with its revert payload. *)
 Definition o2_stage_step_def:
   o2_stage_step D Inv fo f (a : num) (b : num) C C' <=>
-    !vo. o1_run_state_ok vo ==>
+    !vo. o2_run_state_ok vo ==>
       ?vi. fmp_variant fo vi vo /\
         (Inv a C vi /\ fmp_variant_room fo C' vo ==>
          ctx_sim_fuel f D C C' vi vo /\ Inv b C' vo /\
@@ -1272,7 +1278,7 @@ Definition o2_walk_compose_def:
     (!k. k < 36 ==> max_live_eom (stage (SUC k)) = NONE) /\
     (!k. MEM k o2_walk_steps /\ 36 <= k ==>
          max_live_eom (stage (o2_step_end k)) = max_live_eom (stage 60)) ==>
-    !vo. o1_run_state_ok vo ==>
+    !vo. o2_run_state_ok vo ==>
       ?vi. raw_variant fmp vi vo /\
         (Inv 0 (stage 0) vi /\ fmp_variant_room (SOME fmp) (stage 60) vo ==>
          ctx_sim_fuel (o2_fuel Fu) D (stage 0) (stage 60) vi vo /\
@@ -1377,21 +1383,24 @@ End
 (* TRIAL 2c, the stretch's stage from its parts, by callee-first
    induction: every g's form 37 is related to its form 56 by
    fmp_stretch_fn_rel, from the hand-off at 38 (trial 1), the middle
-   positions and FmpPrune; the target entry t of form 56 gives the one
-   intermediate entry t55 of forms 38-55.  The memory row LowRow is carried
-   by its own per-position preservation, since the relations say nothing
-   inside a diverging callee.  Every pass in the stretch keeps the fuel. *)
+   positions and FmpPrune.  The frame guard and the memory row LowRow are
+   established at 38 inside the induction (callees done), then kept per
+   position; the relations say nothing inside a diverging callee, so the
+   row is carried by its own preservation.  Every pass in the stretch
+   keeps the fuel. *)
 Definition stretch_stage_from_parts_def:
   stretch_stage_from_parts D Inv
-      (LowRow : num -> venom_context -> ir_function -> bool) C form fmp eom <=>
+      (LowRow : num -> venom_state -> venom_context -> ir_function -> bool)
+      C form fmp eom <=>
     let X = all_at C form 37 in
     let X56 = all_at C form 56 in
     let ns = ctx_fn_names C in
+    let hasf = fmp_sig_flag (\sig. sig.fms_has_fmp_param) in
       ALL_DISTINCT ns /\
       (!p g. MEM g ns ==> (form p g).fn_name = g) /\
       (!p. 37 <= p /\ p <= 56 ==> callee_first ns (MAP (form p) ns)) /\
       (!g. MEM g ns ==> ~fmp_sig_flag (\sig. sig.fms_publishes) (form 56 g)) /\
-      (!vi vo. Inv 37 X vi /\ raw_variant fmp vi vo /\
+      (!vi vo. o2_run_state_ok vo /\ Inv 37 X vi /\ raw_variant fmp vi vo /\
                fmp_variant_room (SOME fmp) X56 vo ==>
                fmp_stretch_root D X X56 vo fmp eom) /\
       (!g. MEM g ns ==>
@@ -1407,30 +1416,39 @@ Definition stretch_stage_from_parts_def:
          fn_entry_label (form p g) = fn_entry_label (form 38 g) /\
          LENGTH (fn_user_param_insts (form p g)) =
            LENGTH (fn_user_param_insts (form 37 g)) /\
-         (IS_SOME (fn_hidden_fmp_param (form p g)) <=>
-          fmp_sig_flag (\sig. sig.fms_has_fmp_param) (form p g)) /\
+         (IS_SOME (fn_hidden_fmp_param (form p g)) <=> hasf (form p g)) /\
          max_live_eom (stretch_ctx C form p g) = SOME eom) /\
       (!p g. 38 <= p /\ p <= 55 /\ MEM g ns ==>
-         (fmp_sig_flag (\sig. sig.fms_has_fmp_param) (form p g) <=>
-          fmp_sig_flag (\sig. sig.fms_has_fmp_param) (form 38 g))) /\
-      (!g vo gs0 sm lo stk PG G tn q ei s t t55.
-         MEM g ns /\ fmp_stretch_root D X X56 vo fmp eom /\
+         (hasf (form p g) <=> hasf (form 38 g))) /\
+      (!g. MEM g ns /\ hasf (form 56 g) ==> hasf (form 55 g)) /\
+      (!g vo gs0 sm lo stk PG G tn q ei s t.
+         MEM g ns /\ o2_run_state_ok vo /\
+         fmp_stretch_root D X (stretch_ctx C form 38 g) vo fmp eom /\
+         fmp_stretch_callees D X (stretch_ctx C form 38 g) vo fmp eom
+           (form 37 g) /\
          fmp_stretch_entry D X (fmp_src_root vo fmp gs0) vo fmp eom
-           sm lo stk PG G tn q (form 37 g) (form 56 g) ei s t /\
-         fn_entry_state (form 55 g) t55 /\
-         fmp_prune_params_rel (form 55 g) (form 56 g) t55 t /\
-         mid_frame_eq (t55 with vs_gas_readings := t.vs_gas_readings) t ==>
-         !p gs. 39 <= p /\ p <= 56 ==>
-           frame_entry_ok eom (stretch_ctx C form (p - 1) g) (form (p - 1) g)
-             (t55 with vs_gas_readings := gs)) /\
-      (!p g. 37 <= p /\ p < 56 /\ MEM g ns /\
-             LowRow p (stretch_ctx C form p g) (form p g) ==>
-             LowRow (SUC p) (stretch_ctx C form (SUC p) g) (form (SUC p) g)) /\
-      (!vi g. Inv 37 X vi /\ MEM g ns ==>
-         LowRow 37 (stretch_ctx C form 37 g) (form 37 g)) /\
-      (!vi vo. Inv 37 X vi /\ raw_variant fmp vi vo /\
+           sm lo stk PG G tn q (form 37 g) (form 38 g) ei s t ==>
+         !gs. frame_entry_ok eom (stretch_ctx C form 38 g) (form 38 g)
+                (t with vs_gas_readings := gs)) /\
+      (!p g s. 39 <= p /\ p <= 55 /\ MEM g ns /\
+         fn_entry_state (form (p - 1) g) s /\
+         (!gs. frame_entry_ok eom (stretch_ctx C form (p - 1) g)
+                 (form (p - 1) g) (s with vs_gas_readings := gs)) ==>
+         !gs. frame_entry_ok eom (stretch_ctx C form p g) (form p g)
+                (s with vs_gas_readings := gs)) /\
+      (!g vo. MEM g ns /\ o2_run_state_ok vo /\
+         fmp_stretch_root D X (stretch_ctx C form 38 g) vo fmp eom /\
+         fmp_stretch_callees D X (stretch_ctx C form 38 g) vo fmp eom
+           (form 37 g) /\
+         (!c. MEM c ns /\ list_precedes c g ns ==>
+              LowRow 56 vo (stretch_ctx C form 56 c) (form 56 c)) ==>
+         LowRow 38 vo (stretch_ctx C form 38 g) (form 38 g)) /\
+      (!p g vo. 38 <= p /\ p < 56 /\ MEM g ns /\
+         LowRow p vo (stretch_ctx C form p g) (form p g) ==>
+         LowRow (SUC p) vo (stretch_ctx C form (SUC p) g) (form (SUC p) g)) /\
+      (!vi vo. o2_run_state_ok vo /\ Inv 37 X vi /\ raw_variant fmp vi vo /\
          fmp_variant_room (SOME fmp) X56 vo /\
-         (!g. MEM g ns ==> LowRow 56 (stretch_ctx C form 56 g) (form 56 g)) ==>
+         (!g. MEM g ns ==> LowRow 56 vo (stretch_ctx C form 56 g) (form 56 g)) ==>
          Inv 56 X56 vo) ==>
       o2_stage_step D Inv (SOME fmp) I 37 56 X X56
 End
