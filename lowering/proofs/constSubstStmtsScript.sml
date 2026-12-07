@@ -215,7 +215,7 @@ Proof
   rw[const_results_related_def, const_result_at_def] >> gvs[]
 QED
 
-Theorem const_results_related_array_iterator[local]:
+Theorem const_results_related_array_iterator:
   const_results_related roots cx ty p q /\ const_cells_agree roots s ==>
   array_iterator_results cx t p s = array_iterator_results cx t q s
 Proof
@@ -233,7 +233,7 @@ Proof
   gvs[const_result_at_def] >> simp[bind_def]
 QED
 
-Theorem const_results_related_iterator_source[local]:
+Theorem const_results_related_iterator_source:
   const_results_related roots cx ty p q ==>
   storage_dynarray_source p = storage_dynarray_source q
 Proof
@@ -558,7 +558,7 @@ Proof
           subst_consts_error_exprs, GSYM subst_consts_exprs_map])
 QED
 
-Theorem constant_expr_no_writeable_calls[local]:
+Theorem constant_expr_no_writeable_calls:
   (!e. constant_expr mods e ==> ~emits_writeable_call e) /\
   (!es. EVERY (constant_expr mods) es ==> ~emits_writeable_calls es) /\
   (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> ~emits_writeable_call_named fs)
@@ -609,7 +609,7 @@ Proof
   simp[const_computations_related_refl]
 QED
 
-Theorem const_subst_eval_for[local]:
+Theorem const_subst_eval_for:
   !vs s.
     (!s. const_cells_agree roots s ==>
        eval_stmts cx lbody' s = eval_stmts cx lbody s) /\
