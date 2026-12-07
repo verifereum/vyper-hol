@@ -724,15 +724,16 @@ Definition compile_binop_def:
 End
 
 (* ===== Bytestring Hash ===== *)
-(* Get keccak256 hash for bytestring comparison.
-   StringL and BytesL fold to a compile-time hash.
-   HexBytesL and variables use runtime SHA3.
-   Mirrors Python: expr.py _get_bytestring_hash *)
+(* Mirrors Python's _get_bytestring_hash for folded string and bytes literals. *)
 Definition bytestring_literal_hash_def:
   bytestring_literal_hash (Literal _ (StringL s)) =
     SOME (word_of_bytes_be (Keccak_256_w64 (MAP (n2w o ORD) s)) : bytes32) /\
   bytestring_literal_hash (Literal _ (BytesL bs)) =
     SOME (word_of_bytes_be (Keccak_256_w64 bs) : bytes32) /\
+  bytestring_literal_hash (Literal _ (HexBytesL bs)) =
+    SOME (word_of_bytes_be (Keccak_256_w64 bs) : bytes32) /\
+  bytestring_literal_hash (Builtin _ NamedConst [e]) =
+    bytestring_literal_hash e /\
   bytestring_literal_hash _ = NONE
 End
 
@@ -2098,6 +2099,30 @@ Proof
   rpt strip_tac >> gvs[lower_value_def, comp_bind_def]
 QED
 
+Definition lower_mapping_key_def:
+  lower_mapping_key cfn cenv kt e =
+    if is_bytestring_type kt then
+      case bytestring_literal_hash e of
+        SOME h => return (Lit h)
+      | NONE =>
+          do op <- lower_value cfn cenv (expr_type e) e;
+             compile_bytestring_hash op
+          od
+    else lower_value cfn cenv (expr_type e) e
+End
+
+Theorem lower_mapping_key_cong[defncong]:
+  cenv = cenv' ∧ kt = kt' ∧ e = e' ∧ st = st' ∧
+  (∀a b child s. a = cenv' ∧ b = expr_type e' ∧ child = e' ⇒
+    f a b child s = g a b child s) ⇒
+  lower_mapping_key f cenv kt e st = lower_mapping_key g cenv' kt' e' st'
+Proof
+  rpt strip_tac >> gvs[] >>
+  `lower_value f cenv (expr_type e) e = lower_value g cenv (expr_type e) e` by
+    (simp[FUN_EQ_THM] >> metis_tac[lower_value_cong]) >>
+  simp[lower_mapping_key_def]
+QED
+
 (* ===== Get Target Ptr ===== *)
 (* Full target pointer dispatch for assignments.
    Mirrors Python: vyper/codegen_venom/stmt.py:_get_target_ptr
@@ -2134,10 +2159,7 @@ Definition compile_get_target_ptr_def:
        let base_type_opt = SND (SND result) in
        case base_type_opt of
          SOME (MapPT kt vt) =>
-           do key_op <- lower_value cfn cenv (expr_type idx_e) idx_e;
-              hashed_key <- (if is_bytestring_type kt then
-                               compile_keccak256_key key_op F
-                             else return key_op);
+           do hashed_key <- lower_mapping_key cfn cenv kt idx_e;
               slot_op <- compile_mapping_subscript base_op hashed_key;
               return (slot_op, loc_opt, SOME (value_type_place vt))
            od
@@ -2574,10 +2596,7 @@ Definition compile_subscript_def:
                      SOME l => l | NONE => LocMemory) in
        case place_type cenv base_e of
          MapPT kt vt =>
-           do key_op <- lower_value cfn cenv (expr_type idx_e) idx_e;
-              hashed_key <- (if is_bytestring_type kt
-                             then compile_keccak256_key key_op F
-                             else return key_op);
+           do hashed_key <- lower_mapping_key cfn cenv kt idx_e;
               slot <- compile_mapping_subscript base_op hashed_key;
               return (LocatedValue ret_ty (mk_ptr slot loc))
            od
