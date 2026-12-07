@@ -4,7 +4,8 @@ Ancestors
   vyperSubscriptOverlap[qualified]
   bodyInvSplit[qualified] bodyFullPostsMods[qualified]
   bodyFullPredsMods[qualified]
-  forCapturedStorageLive bodyFullForStorage bodyFullPreds bodyFullForFrame
+  forCapturedStorageLive forCapturedStorageHeadPrefix forStorageHeadFrame forIterCondition
+  bodyFullForStorage bodyFullPreds bodyFullForFrame
   loweringStateRelDefs stmtSimDefs bodyPtrDefs allocaHistory ptrDiscipline
   compileEnv vyperStorageFootprint vyperState fragExec venomState venomInst
   fragGasOriginPtr gasContext words finite_map list arithmetic
@@ -51,6 +52,136 @@ Proof
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   qpat_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> _`
     mp_tac >> simp[NoAsms, AC CONJ_ASSOC CONJ_COMM]
+QED
+
+Theorem for_captured_storage_stop_frame[local]:
+  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
+    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
+    (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,es,G,tn,s) /\
+  local_ptrs_reserved c0 sa0 /\
+  (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  (!x. MEM x outs ==> ~not_fresh_at sa0 x) /\
+  ~MEM idx outs /\ ~MEM p outs /\ (!x. lvo = Var x ==> ~MEM x outs) /\
+  sa0.cs_next_var <= sb.cs_next_var /\ sb.cs_current_insts = [] /\ ~block_is_terminated sb /\
+  lookup_block sb.cs_current_bb func.fn_blocks = SOME bb /\
+  t = jump_to sb.cs_current_bb s with vs_vars := t.vs_vars /\
+  tn1.t_mem = tn.t_mem /\ tn1.t_stor = tn.t_stor /\
+  tn1.t_trans = tn.t_trans /\ tn1.t_imm = tn.t_imm /\
+  (!x. ~MEM x outs ==> lookup_var x t = lookup_var x s /\
+     FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x)) ==>
+  for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
+    sb H (INL ()) (es with gas_obs := []) G1 tn1 t
+Proof
+  strip_tac >>
+  qpat_x_assum `for_captured_storage_live _ _ _ _ _ _ _`
+    (strip_assume_tac o BETA_RULE o REWRITE_RULE[for_captured_storage_live_def]) >>
+  `eval_operand (Var idx) t = SOME (n2w k) /\ op_taint tn1 (Var idx) = {}` by
+    (qpat_assum `!x. ~MEM x outs ==> _` (qspec_then `idx` mp_tac) >>
+     simp[eval_operand_def]) >>
+  `t = jump_to sb.cs_current_bb s with <|vs_vars := t.vs_vars; vs_inst_idx := LENGTH sb.cs_current_insts|>` by
+    (qpat_assum `t = jump_to sb.cs_current_bb s with vs_vars := t.vs_vars` (once_rewrite_tac o single) >>
+     qpat_assum `sb.cs_current_insts = []` (rewrite_tac o single) >>
+     simp[NoAsms,jump_to_def]) >>
+  mp_tac (Q.INST [`D` |-> `DF H`, `ei` |-> `es`, `u` |-> `t`, `Gu` |-> `G1`, `tnu` |-> `tn1`,
+    `sa` |-> `sb`, `bod` |-> `sb.cs_current_bb`, `ep` |-> `idx`, `addr` |-> `n2w k`]
+    (SPEC_ALL (INST_TYPE [alpha |-> ``:256``] for_storage_array_prefix_frame))) >> BETA_TAC >>
+  (impl_tac >- suspend "frame_premises") >> strip_tac >>
+  `return_buf_frame d c0 sb t` by
+    (irule return_buf_frame_frame >>
+     qexistsl [`c0`,`t`,`sa0`] >> simp[]) >>
+  `return_buf_sep d c0 es t` by
+    (irule return_buf_sep_transport >> conj_tac
+     >- (rpt gen_tac >> disch_then SUBST_ALL_TAC >>
+         qpat_assum `return_buf_sep (SOME _) c0 es s`
+           (mp_tac o CONJUNCT1 o REWRITE_RULE[return_buf_sep_def]) >>
+         qpat_assum `t = jump_to sb.cs_current_bb s with vs_vars := t.vs_vars`
+           (once_rewrite_tac o single) >> simp[NoAsms,jump_to_def,allocas_from_def]) >>
+     qexistsl [`c0`,`es`,`s`] >> simp[]) >>
+  `storage_well_formed_on cx (es with gas_obs := []) (FST H)` by
+    (qpat_assum `storage_well_formed_on cx es (FST H)` mp_tac >>
+     simp[NoAsms,storage_well_formed_on_def,stmtSimAppendStorageComposeTheory.get_storage_gas_obs]) >>
+  `ghost_inv_at (DF H) lo d c0 cx (es with gas_obs := []) G1 tn1 t` by
+    (qpat_assum `ghost_inv_at (DF H) lo d c0 cx es G1 tn1 t` mp_tac >>
+     simp[NoAsms,ghost_inv_at_def] >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+  simp[NoAsms,for_array_loop_post_def,exprLoweringPropsTheory.stmt_state_rel_start_gas_obs,
+       return_buf_sep_gas_obs] >>
+  conj_tac >- (simp[stmt_lands_def]) >>
+  rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC,
+    qpat_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> i IN tn0.t_mem`
+      mp_tac >> simp[NoAsms,AC CONJ_ASSOC CONJ_COMM]]
+QED
+
+Resume for_captured_storage_stop_frame[frame_premises]:
+  rpt conj_tac >>
+  FIRST [REFL_TAC, first_assum ACCEPT_TAC,
+    qmatch_goalsub_rename_tac `LENGTH sb.cs_current_insts` >>
+      qpat_assum `sb.cs_current_insts = []` (rewrite_tac o single) >> simp[NoAsms],
+    qpat_assum `!aid off sz i. FLOOKUP s0.vs_allocas aid = _ /\ _ ==> _`
+      mp_tac >> simp[NoAsms,AC CONJ_ASSOC CONJ_COMM]]
+QED
+
+Finalise for_captured_storage_stop_frame[local]
+
+Theorem for_captured_storage_checked_stop:
+  local_ptrs_reserved c0 sa0 /\
+  (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  (!x. MEM x (MAP name [0;1;2;3;4]) ==> ~not_fresh_at sa0 x) /\
+  sa0.cs_next_var <= sb.cs_next_var /\ sb.cs_current_bb = exit /\
+  sb.cs_current_insts = [] /\ ~block_is_terminated sb /\ IS_SOME (lookup_block exit func.fn_blocks) /\
+  lookup_block cond func.fn_blocks = SOME cb /\
+  cb.bb_instructions = iter_checked_prefix tr iid name bop idx lvo ++
+    [mk_inst jid JNZ [Var (name 4); Label exit; Label bod] []] /\
+  ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\ ~MEM p (MAP name [0;1;2;3;4]) /\
+  (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) /\
+  (rs = [] \/ FST (for_index_in_bounds cx
+     (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv (Dynamic cap))),len))
+     (PRE (LENGTH rs)) es) = INL F) /\
+  storage_trace_domain cx st0 es.storage_trace /\
+  (!H. dead_lo_ok H (DF H) lo c0 cx) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,Dynamic cap,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,es,G,tn,s)) ==>
+  ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+    for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
+      sb H (INL ()) (es with gas_obs := []) G1 tn1 t
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `H0 = storage_trace_horizon es.storage_trace` >>
+  `valid_horizon cx st0 H0 es.storage_trace` by simp[Abbr `H0`,GSYM storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> ?k. _`
+    (qspec_then `H0` (drule_then (qx_choose_then `k` assume_tac))) >>
+  `dead_lo_ok H0 (DF H0) lo c0 cx` by simp[] >>
+  `ALL_DISTINCT [idx;name 0;name 1;name 2;name 3;name 4] /\
+   ~MEM idx (MAP name [0;1;2;3;4])` by
+    (qpat_assum `ALL_DISTINCT (idx :: MAP name _)` mp_tac >> simp[NoAsms]) >>
+  drule_all for_captured_storage_checked_condition >>
+  disch_then (qspec_then `PG` (qx_choosel_then [`t`,`G1`,`tn1`] strip_assume_tac)) >>
+  `t = jump_to sb.cs_current_bb s with vs_vars := t.vs_vars` by
+    (qpat_assum `t with vs_vars := s.vs_vars = _`
+       (mp_tac o AP_TERM ``λst:venom_state. st with vs_vars := t.vs_vars``) >>
+     qpat_assum `sb.cs_current_bb = exit` (fn th => simp[NoAsms,th]) >>
+     qpat_assum `rs = [] \/ _` (fn th => simp[NoAsms,th])) >>
+  qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> strip_tac >>
+  conj_tac >- simp[] >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> ?k. _`
+    (qspec_then `H` (drule_then (qx_choose_then `j` assume_tac))) >>
+  `?bb. lookup_block sb.cs_current_bb func.fn_blocks = SOME bb` by
+    (qpat_assum `sb.cs_current_bb = exit` (rewrite_tac o single) >>
+     qpat_assum `IS_SOME (lookup_block exit func.fn_blocks)` mp_tac >>
+     simp[NoAsms,optionTheory.IS_SOME_EXISTS]) >>
+  rename1 `lookup_block sb.cs_current_bb func.fn_blocks = SOME eb` >>
+  `!x. lvo = Var x ==> ~MEM x (MAP name [0;1;2;3;4])` by
+    (qpat_assum `!x. lvo = Var x \/ _ ==> _` mp_tac >> simp[NoAsms,DISJ_IMP_THM]) >>
+  mp_tac (Q.INST [`bd` |-> `Dynamic cap`, `k` |-> `j`, `bb` |-> `eb`,
+    `outs` |-> `MAP name [0;1;2;3;4]`] for_captured_storage_stop_frame) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
 QED
 
 (* The increment has only two output registers. The body has already returned
@@ -296,7 +427,9 @@ Theorem for_captured_storage_round_from_head:
       (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
       (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,es,G,tn,s)) /\
   body_const_cells_agree mods cx env es /\
-  gas_admissible (eval_for cx tyv id stmts (a::rs)) (stmt_res_ok lctx) es /\
+  gas_admissible (eval_for cx tyv id stmts cur (a::rs)) (stmt_res_ok lctx) es /\
+  (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
+        (INL T,es with gas_obs := gs)) /\
   (storage_trace_domain cx st0 es.storage_trace ==>
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
       (bind (read_result cx a) (push_scope_with_var id tyv)) (es,s,G,tn)
@@ -333,6 +466,7 @@ Proof
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all body_inv_no_phi_mods >> simp[]) >>
   ho_match_mp_tac (BETA_RULE (Q.INST [
+    `cur` |-> `cur`,
     `Guard` |-> `body_const_cells_agree mods cx env`,
     `Entry` |-> `\H ei v j z GG tt.
       for_captured_storage_round_entry exps (DF,lo,d,ctx,func)
