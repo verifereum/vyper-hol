@@ -2131,29 +2131,30 @@ QED
    passes its structurally bounded callback, as for compile_subscript).
    The descriptor tracks the current place, consuming one map/array layer
    per subscript rather than inspecting the root target name. *)
-Definition compile_get_target_ptr_def:
-  compile_get_target_ptr cfn cenv (NameTarget id) =
+Definition compile_target_reference_def:
+  compile_target_reference cfn cenv (NameTarget id) =
     (case FLOOKUP cenv.ce_vars id of
        SOME (MemLoc offset _) =>
-         return (Lit (n2w offset), SOME LocMemory, OPTION_MAP ValPT (cenv.ce_var_type id))
+         return ((Lit (n2w offset), SOME LocMemory, OPTION_MAP ValPT (cenv.ce_var_type id)), [])
      | SOME (PtrVar ptr_op _) =>
-         return (ptr_op, SOME LocMemory, OPTION_MAP ValPT (cenv.ce_var_type id))
+         return ((ptr_op, SOME LocMemory, OPTION_MAP ValPT (cenv.ce_var_type id)), [])
      | SOME (ImmutableLoc offset) =>
-         return (Lit (n2w offset), SOME LocCode, OPTION_MAP ValPT (cenv.ce_var_type id))
-     | _ => return (Lit 0w, NONE, NONE)) ∧
-  compile_get_target_ptr cfn cenv (TopLevelNameTarget nsid) =
+         return ((Lit (n2w offset), SOME LocCode, OPTION_MAP ValPT (cenv.ce_var_type id)), [])
+     | _ => return ((Lit 0w, NONE, NONE), [])) ∧
+  compile_target_reference cfn cenv (TopLevelNameTarget nsid) =
     (let pt = (case cenv.ce_hashmap_info nsid of
                   SOME (_, kt, vt) => SOME (MapPT kt vt)
                 | NONE => OPTION_MAP ValPT (cenv.ce_module_var_type nsid)) in
      case FLOOKUP cenv.ce_module_vars nsid of
-       SOME (StorageLoc slot) => return (Lit slot, SOME LocStorage, pt)
-     | SOME (TransientLoc slot) => return (Lit slot, SOME LocTransient, pt)
+       SOME (StorageLoc slot) => return ((Lit slot, SOME LocStorage, pt), [])
+     | SOME (TransientLoc slot) => return ((Lit slot, SOME LocTransient, pt), [])
      | SOME (ImmutableLoc offset) =>
-         return (Lit (n2w offset), SOME LocCode,
-                 OPTION_MAP ValPT (cenv.ce_module_var_type nsid))
-     | _ => return (Lit 0w, NONE, NONE)) ∧
-  compile_get_target_ptr cfn cenv (SubscriptTarget bt idx_e) =
-    do result <- compile_get_target_ptr cfn cenv bt;
+         return ((Lit (n2w offset), SOME LocCode,
+                 OPTION_MAP ValPT (cenv.ce_module_var_type nsid)), [])
+     | _ => return ((Lit 0w, NONE, NONE), [])) ∧
+  compile_target_reference cfn cenv (SubscriptTarget bt idx_e) =
+    do pair <- compile_target_reference cfn cenv bt;
+       let (result, ancestors) = pair in
        let base_op = FST result in
        let loc_opt = FST (SND result) in
        let base_type_opt = SND (SND result) in
@@ -2161,7 +2162,7 @@ Definition compile_get_target_ptr_def:
          SOME (MapPT kt vt) =>
            do hashed_key <- lower_mapping_key cfn cenv kt idx_e;
               slot_op <- compile_mapping_subscript base_op hashed_key;
-              return (slot_op, loc_opt, SOME (value_type_place vt))
+              return ((slot_op, loc_opt, SOME (value_type_place vt)), ancestors)
            od
        | _ =>
            do idx_op <- lower_value cfn cenv (expr_type idx_e) idx_e;
@@ -2182,12 +2183,15 @@ Definition compile_get_target_ptr_def:
               do elem_ptr <-
                    compile_array_subscript base_op idx_op is_dynamic static_count
                                            ws elem_sz is_signed_idx loader;
-                 return (elem_ptr, loc_opt, SOME (ValPT elem_ty))
+                 return ((elem_ptr, loc_opt, SOME (ValPT elem_ty)),
+                         if is_dynamic then ancestors ++ [(base_op, idx_op, loc)]
+                         else ancestors)
               od
            od
     od ∧
-  compile_get_target_ptr cfn cenv (AttributeTarget bt field) =
-    do result <- compile_get_target_ptr cfn cenv bt;
+  compile_target_reference cfn cenv (AttributeTarget bt field) =
+    do pair <- compile_target_reference cfn cenv bt;
+       let (result, ancestors) = pair in
        let base_op = FST result in
        let loc_opt = FST (SND result) in
        let base_type_opt = SND (SND result) in
@@ -2205,8 +2209,23 @@ Definition compile_get_target_ptr_def:
        let field_type = (case ALOOKUP fields field of
                            SOME (fty, _) => SOME (ValPT fty) | NONE => NONE) in
        do ptr <- emit_op ADD [base_op; Lit (n2w field_offset)];
-          return (ptr, loc_opt, field_type)
+          return ((ptr, loc_opt, field_type), ancestors)
        od
+    od
+End
+
+Definition compile_get_target_ptr_def:
+  compile_get_target_ptr cfn cenv bt =
+    do r <- compile_target_reference cfn cenv bt; return (FST r) od
+End
+
+Definition compile_recheck_target_def:
+  compile_recheck_target cenv [] = return () ∧
+  compile_recheck_target cenv ((base, index, loc)::rest) =
+    do len <- compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc base;
+       ok <- emit_op LT [index; len];
+       emit_void ASSERT [ok];
+       compile_recheck_target cenv rest
     od
 End
 

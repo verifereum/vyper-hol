@@ -823,6 +823,13 @@ Definition is_memory_view_def:
   is_memory_view _ = F
 End
 
+Definition target_argument_overlap_def:
+  target_argument_overlap mods target e =
+    let reads = nonconstant_reads mods (expr_accesses mods (target_to_expr target)) in
+    let effects = expr_accesses mods e in
+    reads ≠ [] ∧ (any_written reads effects ∨ MEM RiskyAcc effects)
+End
+
 Definition stage_extend_source_def:
   stage_extend_source cenv src src_ty elem_ty =
     let elem_size = type_memory_bytes cenv elem_ty in
@@ -852,13 +859,11 @@ Definition stage_extend_source_def:
 End
 
 Definition compile_extend_array_def:
-  compile_extend_array cenv dst loc elem_ty cap src_e =
+  compile_extend_array cenv dst loc elem_ty cap src_ty src_vv =
     let ctor = cenv.ce_is_ctor in
     let imm = cenv.ce_imm_alloca in
     let elem_size = elem_size_in_location cenv loc elem_ty in
-    let src_ty = case lowered_value_type cenv src_e of
-                   ArrayT elem _ => elem | _ => elem_ty in
-    do src <- lower_value compile_expr cenv (expr_type src_e) src_e;
+    do src <- unwrap_value cenv src_vv;
        staged <- stage_extend_source cenv src src_ty elem_ty;
        dst_len <- compile_ptr_load ctor imm loc dst;
        src_len <- emit_op MLOAD [staged];
@@ -1222,7 +1227,8 @@ Definition compile_stmt_def:
      Delegates to compile_dynarray_append for correct opcode dispatch.
      Mirrors Python: expr.py _lower_dynarray_append *)
   compile_stmt cenv lctx ty (Append target val_e) =
-    (do result <- compile_get_target_ptr compile_expr cenv target;
+    (do ref <- compile_target_reference compile_expr cenv target;
+     let (result, ancestors) = ref in
      let target_op = FST result in
      let loc = (case FST (SND result) of SOME l => l | NONE => LocMemory) in
      let elem_ty = (case SND (SND result) of
@@ -1233,6 +1239,8 @@ Definition compile_stmt_def:
      let ws = word_scale loc in
      let elem_size = elem_size_in_location cenv loc elem_ty in
      do val_op_raw <- lower_value compile_expr cenv elem_ty val_e;
+        (if target_argument_overlap cenv.ce_modules target val_e then
+           compile_recheck_target cenv ancestors else return ());
         (* Stage complex elements through temp buffer to guard against aliasing
            (e.g., arr.append(arr[0])). MemoryCopyElisionPass elides when safe.
            Mirrors Python: if not elem_typ._is_prim_word: stage through temp_buf *)
@@ -1253,11 +1261,15 @@ Definition compile_stmt_def:
      od od) ∧
 
   compile_stmt cenv lctx ty (Extend target src_e) =
-    (do result <- compile_get_target_ptr compile_expr cenv target;
-        let (dst, loc, pt) = result in
-        case (loc, pt) of
-          (SOME l, SOME (ValPT (ArrayT elem_ty (Dynamic cap)))) =>
-            compile_extend_array cenv dst l elem_ty cap src_e
+    (do ref <- compile_target_reference compile_expr cenv target;
+        let ((dst, loc, pt), ancestors) = ref in
+        case (loc, pt, lowered_value_type cenv src_e) of
+          (SOME l, SOME (ValPT (ArrayT elem_ty (Dynamic cap))), ArrayT src_ty _) =>
+            do src_vv <- compile_expr cenv (expr_type src_e) src_e;
+               (if target_argument_overlap cenv.ce_modules target src_e then
+                  compile_recheck_target cenv ancestors else return ());
+               compile_extend_array cenv dst l elem_ty cap src_ty src_vv
+            od
         | _ => emit_void INVALID []
      od) ∧
 

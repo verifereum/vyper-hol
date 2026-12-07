@@ -1624,15 +1624,19 @@ Definition evaluate_def:
     new_variable id tyv v
   od ∧
   eval_stmt cx (Append t e) = do
-    p <- eval_target_place cx t;
+    (pv, ancestors) <- eval_target_reference cx t;
+    p <- get_place pv;
     tv <- eval_expr cx e;
     v <- read_result cx tv;
+    recheck_target_indices cx ancestors;
     append_place cx p v
   od ∧
   eval_stmt cx (Extend t e) = do
-    p <- eval_target_place cx t;
+    (pv, ancestors) <- eval_target_reference cx t;
+    p <- get_place pv;
     tv <- eval_expr cx e;
     v <- read_result cx tv;
+    recheck_target_indices cx ancestors;
     extend_array_place cx p v
   od ∧
   eval_stmt cx (Assign (BaseTarget t) e) = do
@@ -1946,7 +1950,25 @@ Definition evaluate_def:
     assign_tuple_targets cx g v;
     assign_tuple_target_list cx gs vs
   od ∧
-  assign_tuple_target_list cx gs vs = raise (Error (TypeError "TupleTarget length"))
+  assign_tuple_target_list cx gs vs = raise (Error (TypeError "TupleTarget length")) ∧
+  eval_target_reference cx (AttributeTarget t id) = do
+    (pv, ancestors) <- eval_target_reference cx t;
+    field <- extend_place cx pv (AttrSubscript id);
+    return (field, ancestors)
+  od ∧
+  eval_target_reference cx (SubscriptTarget t e) = do
+    (pv, ancestors) <- eval_target_reference cx t;
+    tv <- eval_expr cx e;
+    v <- read_result cx tv;
+    let sb = ValueSubscript v in
+    do elem <- extend_place cx pv sb;
+       return (elem, ancestors ++ [(pv,sb)])
+    od
+  od ∧
+  eval_target_reference cx t = do
+    pv <- eval_base_place cx t;
+    return (pv, [])
+  od
 Termination
   qexists_tac `measure (λx. case x of
     INL (cx,s) => 4 * stmt_bound (remcode cx) s
@@ -1959,7 +1981,10 @@ Termination
   | INR (INR (INR (INR (INR (INR (INL (cx,t))))))) => 4 * base_target_bound (remcode cx) t
   | INR (INR (INR (INR (INR (INR (INR (INL (cx,t)))))))) => 4 * base_target_bound (remcode cx) t + 1
   | INR (INR (INR (INR (INR (INR (INR (INR (INL (cx,g,v))))))))) => 4 * target_bound (remcode cx) g + 2
-  | INR (INR (INR (INR (INR (INR (INR (INR (INR (cx,gs,vs))))))))) => 4 * targets_bound (remcode cx) gs + 2)`
+  | INR (INR (INR (INR (INR (INR (INR (INR (INR (INL (cx,gs,vs)))))))))) =>
+      4 * targets_bound (remcode cx) gs + 2
+  | INR (INR (INR (INR (INR (INR (INR (INR (INR (INR (cx,t)))))))))) =>
+      4 * base_target_bound (remcode cx) t + 1)`
   \\ conj_tac >- simp[prim_recTheory.WF_measure]
   \\ rpt conj_tac
   \\ simp_tac pure_ss [prim_recTheory.measure_def, relationTheory.inv_image_def,
