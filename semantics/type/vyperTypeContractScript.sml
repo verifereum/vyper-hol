@@ -702,6 +702,18 @@ Definition iterator_mutability_ok_def:
     (expr_mutability_ok mods mut x /\ expr_mutability_ok mods mut y)
 End
 
+Definition target_in_state_storage_def:
+  target_in_state_storage mods (NameTarget _) = F /\
+  target_in_state_storage mods (TopLevelNameTarget (src,id)) =
+    (case ALOOKUP mods src of
+     | NONE => F
+     | SOME ts => IS_SOME (find_var_decl_by_name id ts)) /\
+  target_in_state_storage mods (SubscriptTarget tgt _) =
+    target_in_state_storage mods tgt /\
+  target_in_state_storage mods (AttributeTarget tgt _) =
+    target_in_state_storage mods tgt
+End
+
 (* Vyper lowers revert reasons in a constant context. Check call targets
    independently of the enclosing function's expression mutability. *)
 Definition reason_calls_ok_def:
@@ -718,7 +730,8 @@ Definition reason_calls_ok_def:
   reason_calls_ok mods (Attribute _ x _) = reason_calls_ok mods x /\
   reason_calls_ok mods (Builtin _ _ es) = EVERY (reason_calls_ok mods) es /\
   reason_calls_ok mods (TypeBuiltin _ _ _ es) = EVERY (reason_calls_ok mods) es /\
-  reason_calls_ok mods (Pop _ tgt) = reason_target_calls_ok mods tgt /\
+  reason_calls_ok mods (Pop _ tgt) =
+    (~target_in_state_storage mods tgt /\ reason_target_calls_ok mods tgt) /\
   reason_calls_ok mods (Call _ ct es default) =
     (call_target_mutability_ok mods View ct /\ EVERY (reason_calls_ok mods) es /\
      case default of NONE => T | SOME e => reason_calls_ok mods e) /\
