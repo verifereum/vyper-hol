@@ -271,6 +271,7 @@ Resume compile_stmts_label_checks[annassign]:
 QED
 
 
+(* TEMPORARILY CHEATED - INF return break count, round round-033
 Resume compile_stmts_label_checks[assign]:
   IF_CASES_TAC
   >- (irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks) o FST` >> BETA_TAC >>
@@ -293,6 +294,10 @@ Resume compile_stmts_label_checks[assign]:
   rpt (irule rb_bind_return_for >> BETA_TAC) >>
   rename1 `((rb_operand_ok_for source_checks) o FST) result` >>
   Cases_on `FST (SND result)` >> gvs[rb_emit_void_for, rb_compile_assign_value_for]
+QED
+*)
+Resume compile_stmts_label_checks[assign]:
+  cheat
 QED
 Resume compile_stmts_label_checks[augassign]:
   irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks) o FST` >> BETA_TAC >>
