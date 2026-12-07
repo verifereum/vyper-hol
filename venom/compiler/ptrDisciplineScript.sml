@@ -801,15 +801,15 @@ End
    taint: the prefix still fails from every state t that agrees with s on
    the untainted variables up to moving each site in G to another base
    (one base per nonempty site), and binds every variable s binds,
-   tainted ones to any value.  A moved site fits a word, and one that
-   ended below 2^254 still does. *)
+   tainted ones to any value.  A moved site stays in place or fits a word,
+   and one that ended below 2^254 still does. *)
 Definition decode_prefix_reloc_ok_def:
   decode_prefix_reloc_ok G tn fn s <=>
     ?bb.
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       !reloc t.
         (!v b sz. FLOOKUP G v = SOME (b, sz) ==>
-                  reloc v + sz < dimword (:256) /\
+                  (reloc v = b \/ reloc v + sz < dimword (:256)) /\
                   (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
         (!u v b sz.
            FLOOKUP G u = SOME (b, sz) /\ FLOOKUP G v = SOME (b, sz) /\ 0 < sz ==>
