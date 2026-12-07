@@ -1038,27 +1038,37 @@ Definition idx_step_def:
     | outs => DRESTRICT Ix (COMPL (set outs))
 End
 
-(* Load provenance: y |-> w while y holds the word memory has at w.  A step
-   that changes a byte of [w, w + 32) drops it; MLOAD sets it; ASSIGN
-   copies it. *)
+(* Copy origin: the variable an ASSIGN chain (and a PHI's live arm) starts
+   from; every other output is its own origin. *)
+Definition cp_step_def:
+  cp_step (Cp : (string, string) fmap) inst =
+    case (inst.inst_opcode, inst.inst_operands, inst.inst_outputs) of
+      (ASSIGN, [Var u], [out]) =>
+        Cp |+ (out, case FLOOKUP Cp u of SOME r => r | NONE => u)
+    | _ => FOLDL (\m v. m |+ (v, v)) Cp inst.inst_outputs
+End
+
+(* Load provenance: y |-> (r, w) while y holds the word memory has at w,
+   loaded through an address whose copy origin is r.  A step that changes a
+   byte of [w, w + 32) drops it; MLOAD sets it; ASSIGN copies it. *)
 Definition ld_inval_def:
-  ld_inval (L : (string, bytes32) fmap) s s' =
+  ld_inval (L : (string, string # bytes32) fmap) s s' =
     DRESTRICT L
-      {y | ?w. FLOOKUP L y = SOME w /\
-               !j. w2n w <= j /\ j < w2n w + 32 ==>
-                   mem_byte s'.vs_memory j = mem_byte s.vs_memory j}
+      {y | ?r w. FLOOKUP L y = SOME (r, w) /\
+                 !j. w2n w <= j /\ j < w2n w + 32 ==>
+                     mem_byte s'.vs_memory j = mem_byte s.vs_memory j}
 End
 
 Definition ld_step_def:
-  ld_step L inst s s' =
+  ld_step (Cp : (string, string) fmap) L inst s s' =
     let L1 = ld_inval L s s' in
     case inst.inst_outputs of
       [out] =>
         (case (inst.inst_opcode, inst.inst_operands) of
-           (MLOAD, [a]) =>
-             (case eval_operand a s of
-                SOME w => L1 |+ (out, w)
-              | NONE => L1 \\ out)
+           (MLOAD, [Var a]) =>
+             (case (eval_operand (Var a) s, FLOOKUP Cp a) of
+                (SOME w, SOME r) => L1 |+ (out, (r, w))
+              | _ => L1 \\ out)
          | (ASSIGN, [Var u]) =>
              (case FLOOKUP L1 u of
                 SOME w => L1 |+ (out, w)
@@ -1067,43 +1077,45 @@ Definition ld_step_def:
     | outs => DRESTRICT L1 (COMPL (set outs))
 End
 
-(* frame_reach carrying both maps, from the frame's entry state s0. *)
+(* frame_reach carrying the three maps, from the frame's entry state s0. *)
 Inductive frame_track:
 [~start:]
   (!ctx fn s0 inst s1.
      enters_block fn s0 s1 /\ active_inst fn inst s1 ==>
-     frame_track ctx fn s0 FEMPTY FEMPTY inst s1)
+     frame_track ctx fn s0 FEMPTY FEMPTY FEMPTY inst s1)
 [~next:]
-  (!ctx fn s0 Ix L inst inst' s s' fuel.
-     frame_track ctx fn s0 Ix L inst s /\
+  (!ctx fn s0 Ix Cp L inst inst' s s' fuel.
+     frame_track ctx fn s0 Ix Cp L inst s /\
      ~is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
      active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-     frame_track ctx fn s0 (idx_step Ix inst) (ld_step L inst s s') inst'
+     frame_track ctx fn s0 (idx_step Ix inst) (cp_step Cp inst)
+       (ld_step Cp L inst s s') inst'
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
 [~block:]
-  (!ctx fn s0 Ix L inst inst' s s' s1 fuel.
-     frame_track ctx fn s0 Ix L inst s /\
+  (!ctx fn s0 Ix Cp L inst inst' s s' s1 fuel.
+     frame_track ctx fn s0 Ix Cp L inst s /\
      is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
      ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
-     frame_track ctx fn s0 (entry_map fn s' Ix)
+     frame_track ctx fn s0 (entry_map fn s' Ix) (entry_map fn s' Cp)
        (entry_map fn s' (ld_inval L s s')) inst' s1)
 End
 
 (* A site of parameter i in a frame of g entered at s0: a reached memory
    write through v, or a reached INVOKE passing v at a position RO does not
    mark readonly, where i is among v's run-level parameter indices.  A
-   load-back, MSTORE [Var v; Var y] with y holding the word at v's address,
-   is no site. *)
+   load-back, MSTORE [Var v; Var y] with y holding the word at v's address
+   loaded through an address of v's copy origin, is no site. *)
 Definition frame_site_def:
   frame_site (RO : string -> num -> bool) X g s0 i <=>
-    ?Ix L inst s v ks.
-      frame_track X g s0 Ix L inst s /\
+    ?Ix Cp L inst s v ks.
+      frame_track X g s0 Ix Cp L inst s /\
       FLOOKUP Ix v = SOME ks /\ i IN ks /\
       ((?ops. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-              ~(?y w. inst.inst_opcode = MSTORE /\
-                      inst.inst_operands = [Var v; Var y] /\
-                      eval_operand (Var v) s = SOME w /\
-                      FLOOKUP L y = SOME w)) \/
+              ~(?y r w. inst.inst_opcode = MSTORE /\
+                        inst.inst_operands = [Var v; Var y] /\
+                        FLOOKUP Cp v = SOME r /\
+                        eval_operand (Var v) s = SOME w /\
+                        FLOOKUP L y = SOME (r, w))) \/
        (?nm args k. inst.inst_opcode = INVOKE /\
                     decode_invoke inst = SOME (nm,args) /\
                     k < LENGTH args /\ EL k args = Var v /\ ~RO nm k))
