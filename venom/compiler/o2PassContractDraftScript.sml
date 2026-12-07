@@ -13,6 +13,7 @@
  *   concretize_reflect, fmp_lowering_reflect — the clause where it is
  *                           least obvious, with 37's and 38's address maps
  *   rma_lowered_sound     — syntactic readonly at form 60 gives no change
+ *   ricf_need_composes    — R1's composition for RICF/IRCF, by statement
  *   gas_suffix_free, gas_splice_invoke — the gas splice across INVOKE
  *   o2_cut_stmt           — a cut over a call-closed sub-context
  *   o2_walk_step          — the induction step over callee_first
@@ -40,9 +41,10 @@ Ancestors
    GAS reads, the parameter-prefix relation for FmpPrune), what the
    results are compared after (I, or fmp_prune_normalize), and the
    correspondence of reachable states (mem_corr for passes that move no
-   memory), and, for occurrences at positions 37-60 only, the address map
-   under which the occurrence reflects memory changes (oc_reflect; NONE
-   owes nothing). *)
+   memory), and, for occurrences at positions 37-60 only, the entry
+   relation under which the occurrence reflects memory changes
+   (oc_reflect, indexed by a caller-supplied address map; NONE owes
+   nothing). *)
 Datatype:
   o2_occ = <|
     oc_pre : ir_function -> bool;
@@ -50,7 +52,9 @@ Datatype:
     oc_entry : ir_function -> ir_function -> venom_state -> venom_state -> bool;
     oc_norm : venom_state -> venom_state;
     oc_corr : instruction -> venom_state -> instruction -> venom_state -> bool;
-    oc_reflect : (venom_state -> venom_state -> num -> num -> bool) option
+    oc_reflect :
+      ((num -> num option) -> ir_function -> ir_function ->
+       venom_state -> venom_state -> bool) option
   |>
 End
 
@@ -118,28 +122,44 @@ Definition frame_changes_def:
       mem_byte s1.vs_memory i <> mem_byte s.vs_memory i
 End
 
-(* Input to output, from every reachable input entry: if the input frame
-   changes byte a, some output entry related by E has every image z of a
-   under R changed by the output frame.  Input first, unlike the rest of
-   the contract, because the caller's input run is given and the callee's
-   later form must be found for it. *)
+(* Input to output, from every reachable input entry.  k is a ghost
+   address map the caller supplies (its own bytes to where the output
+   holds them); E k relates entry states consistently with k.  If the
+   input frame changes byte a and some output entry is related under k,
+   then one is whose frame changes k's image of a.  Input first, unlike
+   the rest of the contract, because the caller's input run is given and
+   the callee's later form must be found for it; k is quantified outside
+   the choice of t0, so the choice cannot drop the caller's bytes. *)
 Definition o2_change_reflect_def:
-  o2_change_reflect R E Inv X X' (fn : ir_function) fn' <=>
-    !s0 a. fn_entry_state fn s0 /\ fn_entry_inv Inv X fn s0 /\
-           frame_changes X fn s0 a ==>
-      ?t0. fn_entry_state fn' t0 /\ E fn fn' s0 t0 /\
-           !z. R s0 t0 a z ==> frame_changes X' fn' t0 z
+  o2_change_reflect E Inv X X' (fn : ir_function) fn' <=>
+    !s0 a (k : num -> num option).
+      fn_entry_state fn s0 /\ fn_entry_inv Inv X fn s0 /\
+      frame_changes X fn s0 a /\
+      (?t. fn_entry_state fn' t /\ E k fn fn' s0 t) ==>
+      ?t0. fn_entry_state fn' t0 /\ E k fn fn' s0 t0 /\
+           !z. k a = SOME z ==> frame_changes X' fn' t0 z
 End
 
 Definition reflect_owed_def:
-  (reflect_owed NONE E Inv X X' fn fn' <=> T) /\
-  (reflect_owed (SOME R) E Inv X X' fn fn' <=>
-     o2_change_reflect R E Inv X X' fn fn')
+  (reflect_owed NONE Inv X X' fn fn' <=> T) /\
+  (reflect_owed (SOME E) Inv X X' fn fn' <=>
+     o2_change_reflect E Inv X X' fn fn')
 End
 
-(* Non-relocating occurrences: every byte is its own image. *)
+Definition map_within_def:
+  map_within (k : num -> num option) P <=> !a z. k a = SOME z ==> P a z
+End
+
+(* Non-relocating occurrences: equal entries (or gas-variant ones), every
+   byte its own image. *)
 Definition reflect_id_def:
-  reflect_id (s0 : venom_state) (t0 : venom_state) (a : num) z <=> z = a
+  reflect_id k (f : ir_function) (f' : ir_function) (s : venom_state) t <=>
+    s = t /\ map_within k (\a z. z = a)
+End
+
+Definition reflect_gas_def:
+  reflect_gas k (f : ir_function) (f' : ir_function) (s : venom_state) t <=>
+    gas_variant t s /\ map_within k (\a z. z = a)
 End
 
 (* The contract.  step is the pass on the supply definition, on the unit
@@ -159,7 +179,7 @@ Definition o2_pass_contract_def:
       (!f inst s. Inv X f inst s ==> Need X f inst s) ==>
       oc.oc_post fn' /\ fn'.fn_name = fn.fn_name /\
       fn_entry_label fn' = fn_entry_label fn /\
-      reflect_owed oc.oc_reflect oc.oc_entry Inv X X' fn fn' /\
+      reflect_owed oc.oc_reflect Inv X X' fn fn' /\
       !t0. fn_entry_state fn' t0 ==>
         ?s0. fn_entry_state fn s0 /\ oc.oc_entry fn fn' s0 t0 /\
              (fn_entry_inv Inv X fn s0 ==>
@@ -198,7 +218,7 @@ End
    caller never runs un-lowered against a lowered callee. *)
 Definition o2_cut_stmt_def:
   o2_cut_stmt E N Corr Inv Rf Arm C form name (a : num) (b : num) <=>
-    reflect_owed Rf E Inv (cut_ctx C form name a a) (cut_ctx C form name b b)
+    reflect_owed Rf Inv (cut_ctx C form name a a) (cut_ctx C form name b b)
       (form a name) (form b name) /\
     !t0. fn_entry_state (form b name) t0 ==>
       ?s0. fn_entry_state (form a name) s0 /\
@@ -240,7 +260,7 @@ Definition exact_occ_def:
        oc_norm := I; oc_corr := mem_corr; oc_reflect := NONE |>
 End
 
-(* An exact occurrence that may sit after 36: Rf is SOME reflect_id there,
+(* An exact occurrence that may sit after 36: Rf is SOME reflect_id there (RemoveUnused: reflect_gas),
    NONE before. *)
 Definition late_occ_def:
   late_occ Rf pre post = exact_occ pre post with oc_reflect := Rf
@@ -348,7 +368,9 @@ Definition fmp_prune_instance_def:
          oc_entry := (\f f' s t. fmp_prune_params_rel f f' s t /\
                                  fmp_prune_step_rel f {} s t);
          oc_norm := fmp_prune_normalize; oc_corr := mem_corr;
-         oc_reflect := SOME reflect_id |>
+         oc_reflect := SOME (\k f f' s t. fmp_prune_params_rel f f' s t /\
+                                fmp_prune_step_rel f {} s t /\
+                                map_within k (\a z. z = a)) |>
       no_inv no_inv
       (\Obs X X' fn fn'.
          o1_fn_shape X fn /\
@@ -369,7 +391,7 @@ Definition sccp_reflect_def:
     !X fn fn'.
       venom_wf X /\ MEM fn X.ctx_functions /\ wf_ssa fn /\
       sccp_function fn = SOME fn' ==>
-      o2_change_reflect reflect_id (\f f' s t. s = t) no_inv
+      o2_change_reflect reflect_id no_inv
         X (ctx_with_fn X fn') fn fn'
 End
 
@@ -382,7 +404,7 @@ Definition simplify_cfg_reflect_def:
     !X fn.
       MEM fn X.ctx_functions /\ wf_function fn /\ fn_inst_wf fn /\
       fn_shape_ok fn /\ first_block_no_preds fn /\ simplify_cfg_fn_ok fn ==>
-      o2_change_reflect reflect_id (\f f' s t. s = t) no_inv
+      o2_change_reflect reflect_id no_inv
         X (ctx_with_fn X (simplify_cfg_fn fn)) fn (simplify_cfg_fn fn)
 End
 
@@ -397,7 +419,7 @@ Definition load_elim_reflect_def:
     !X fn.
       MEM fn X.ctx_functions /\ wf_function fn /\ wf_ssa fn /\
       reachability_closed Inv X ==>
-      o2_change_reflect reflect_id (\f f' s t. s = t) Inv
+      o2_change_reflect reflect_id Inv
         X (ctx_with_fn X (load_elim_function fn)) fn (load_elim_function fn)
 End
 
@@ -423,20 +445,22 @@ Definition concretize_entry_rel_def:
       s0.vs_params t0.vs_params
 End
 
-Definition concretize_rmap_def:
-  concretize_rmap lo s0 t0 a z <=>
-    ?cs. concretize_entry_rel lo cs s0 t0 /\
-         ((a < lo /\ z = a) \/
-          ?b sz c. FLOOKUP cs (b,sz) = SOME c /\ b <= a /\ a < b + sz /\
-                   z = c + (a - b))
+Definition concretize_image_def:
+  concretize_image lo (cs : (num # num) |-> num) a z <=>
+    (a < lo /\ z = a) \/
+    ?b sz c. FLOOKUP cs (b,sz) = SOME c /\ b <= a /\ a < b + sz /\
+             z = c + (a - b)
 End
 
-(* The 36-37 cut's clause: entry states related as above, images of the
-   caller's bytes changed in the output. *)
+Definition concretize_reflect_rel_def:
+  concretize_reflect_rel lo k (f : ir_function) (f' : ir_function) s t <=>
+    ?cs. concretize_entry_rel lo cs s t /\ map_within k (concretize_image lo cs)
+End
+
+(* The 36-37 cut's clause. *)
 Definition concretize_reflect_def:
   concretize_reflect lo Inv C form name <=>
-    reflect_owed (SOME (concretize_rmap lo))
-      (\f f' s t. ?cs. concretize_entry_rel lo cs s t) Inv
+    reflect_owed (SOME (concretize_reflect_rel lo)) Inv
       (cut_ctx C form name 36 36) (cut_ctx C form name 37 37)
       (form 36 name) (form 37 name)
 End
@@ -453,39 +477,74 @@ Definition fmp_entry_rel_def:
     ld_memory_agree (fmp_ld_sites sm) eom mask s0.vs_memory t0.vs_memory
 End
 
-Definition fmp_lowering_rmap_def:
-  fmp_lowering_rmap s0 t0 a z <=>
-    ?eom mask sm. fmp_entry_rel eom mask sm s0 t0 /\
-      ((a < eom /\ a NOTIN mask /\ z = a) \/
-       ?b w c id j. FLOOKUP sm (b,w) = SOME (c,id) /\ j < w /\
-                    a = b + j /\ z = c + j)
+Definition fmp_image_def:
+  fmp_image eom (mask : num set) (sm : (num # num) |-> (num # num)) a z <=>
+    (a < eom /\ a NOTIN mask /\ z = a) \/
+    ?b w c id j. FLOOKUP sm (b,w) = SOME (c,id) /\ j < w /\
+                 a = b + j /\ z = c + j
+End
+
+Definition fmp_reflect_rel_def:
+  fmp_reflect_rel k (f : ir_function) (f' : ir_function) s t <=>
+    ?eom mask sm. fmp_entry_rel eom mask sm s t /\
+                  map_within k (fmp_image eom mask sm)
 End
 
 (* FmpLowering's part of the 37-56 cut: f_37 against {g_37} to f_38
    against {g_55}. *)
 Definition fmp_lowering_reflect_def:
   fmp_lowering_reflect Inv C form name <=>
-    reflect_owed (SOME fmp_lowering_rmap)
-      (\f f' s t. ?eom mask sm. fmp_entry_rel eom mask sm s t) Inv
+    reflect_owed (SOME fmp_reflect_rel) Inv
       (cut_ctx C form name 37 37) (cut_ctx C form name 38 55)
       (form 37 name) (form 38 name)
 End
 
 (* ===== The readonly lemma at the finished form ===== *)
 
-(* Syntactic readonly at form 60 gives no change at form 60.  PInv is the
-   lowered-form pointer discipline the lemma needs (not on main: O1 has
-   provenance with concrete addresses only at row 3, o1_static_inv's
-   fn_static_ptr_ok plus access_ok eom G; after FmpLowering only
-   lowered_mem_ok's ranges).  Prov s0 i j: byte j is the buffer passed at
-   parameter i and reachable through no other parameter. *)
+(* Syntactic readonly at form 60 gives no change at form 60.  PDisc is
+   the lowered-form pointer discipline the lemma needs, a property of the
+   code (not on main: O1 has provenance with concrete addresses only at
+   row 3, o1_static_inv's fn_static_ptr_ok plus access_ok eom G; after
+   FmpLowering only lowered_mem_ok's ranges).  Prov s0 i j: at entry,
+   byte j is in the buffer parameter i points to, outside the callee's
+   own memory and reachable through no other parameter. *)
 Definition rma_lowered_sound_def:
-  rma_lowered_sound PInv Prov (C : venom_context) <=>
+  rma_lowered_sound PDisc Prov (C : venom_context) <=>
+    PDisc C ==>
     !nm g i s0 j.
       lookup_function nm C.ctx_functions = SOME g /\
       rma_is_readonly (readonly_mem_analyze C) nm i /\
-      fn_entry_state g s0 /\ PInv C g s0 /\ Prov s0 i j ==>
+      fn_entry_state g s0 /\ Prov s0 i j ==>
       ~frame_changes C g s0 j
+End
+
+Definition all_at_def:
+  all_at (C : venom_context) (form : num -> string -> ir_function) j =
+    C with ctx_functions := MAP (\g. form j g.fn_name) C.ctx_functions
+End
+
+(* R1's composition for RICF and IRCF, by statement: each callee's three
+   late cuts reflect (E37: concretize_reflect_rel, E56: the 37-56 cut's
+   relation, FmpLowering's composed with the 17 middle passes' and
+   FmpPrune's, E60: 57-60's), the readonly lemma holds at form 60, and
+   Transport carries Prov from a form-36 entry along related entries to
+   form 60; then RICF's premise holds for every caller at 24.  Contexts:
+   the caller runs at 24 against callees at 36; a callee's frame never
+   enters its caller (callee_first), so its cut context's caller form
+   does not matter. *)
+Definition ricf_need_composes_def:
+  ricf_need_composes E37 E56 E60 Inv PDisc Prov Transport C form <=>
+    (!g. MEM g (ctx_fn_names C) ==>
+       reflect_owed (SOME E37) Inv (cut_ctx C form g 36 36)
+         (cut_ctx C form g 37 37) (form 36 g) (form 37 g) /\
+       reflect_owed (SOME E56) Inv (cut_ctx C form g 37 37)
+         (cut_ctx C form g 56 56) (form 37 g) (form 56 g) /\
+       reflect_owed (SOME E60) Inv (cut_ctx C form g 56 56)
+         (cut_ctx C form g 60 60) (form 56 g) (form 60 g)) /\
+    rma_lowered_sound PDisc Prov (all_at C form 60) /\
+    PDisc (all_at C form 60) /\ Transport E37 E56 E60 Prov ==>
+    !f. MEM f (ctx_fn_names C) ==>
+        ricf_callee_ok (all_at C form 60) (cut_ctx C form f 24 36) (form 24 f)
 End
 
 (* ===== The gas splice across INVOKE (the fifth 3 December condition) ===== *)
