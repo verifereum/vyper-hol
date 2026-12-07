@@ -1452,3 +1452,51 @@ Definition stretch_stage_from_parts_def:
          Inv 56 X56 vo) ==>
       o2_stage_step D Inv (SOME fmp) I 37 56 X X56
 End
+
+(* ===== Trial 4: controls ===== *)
+
+(* TRIAL 4a, PhiElim at 40 and 51, both inside the stretch at the tag: the
+   middle relation follows from phi_elim_pass_correct (exact, same fuel,
+   any context, from a frame entry) and g's middle relation with itself
+   across the two stretch contexts, which differ only at g. *)
+Definition phi_control_def:
+  phi_control C form eom (p : num) <=>
+    (!g. MEM g (ctx_fn_names C) ==>
+       let f0 = form (p - 1) g in
+         form p g = phiTransform$transform_function f0 /\
+         wf_function f0 /\ fn_inst_wf f0 /\ wf_ssa f0 /\
+         fn_pseudos_prefix f0 /\ first_block_no_preds f0 /\
+         first_block_no_phi f0 /\
+         fn_entry_label (form p g) = fn_entry_label f0 /\
+         mid_fn_rel eom (stretch_ctx C form (p - 1) g)
+           (stretch_ctx C form p g) f0 f0) ==>
+    mid_position C form eom p
+End
+
+(* The stage step as O1's walk composes it (gas_stages_compose_revert_
+   payload_all_dead's premise): the input is chosen before D. *)
+Definition o2_stage_step_all_dead_def:
+  o2_stage_step_all_dead Inv fo f (a : num) (b : num) C C' <=>
+    !vo. o2_run_state_ok vo ==>
+      ?vi. fmp_variant fo vi vo /\
+        !D. dead_wf D ==> Inv D a C vi /\ fmp_variant_room fo C' vo ==>
+          ctx_sim_fuel f D C C' vi vo /\ Inv D b C' vo /\
+          (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+             ?t. run_context (f fuel) C' vo = Abort Revert_abort t /\
+                 t.vs_returndata = s.vs_returndata)
+End
+
+(* TRIAL 4b, DFT at 59 (walk step 58), outside the stretch: O1's DFT stage
+   at schedule index 7 applies to O2's stages 58 and 59 as it stands.  The
+   walk tail after DFT is [CFGNormalization] at both levels, so O1's view
+   o1_walk_view rpolicy 7 is O2's; O2's form 58 owes O1's rows 7 and 8 and
+   o1_ctx_shape.  O1's walk proves its step from exactly these premises. *)
+Definition dft_control_def:
+  dft_control rpolicy C form <=>
+    let S58 = all_at C form 58 in
+    let S59 = all_at C form 59 in
+      ctx_pass_stage rpolicy (EL 7 o1_fn_passes) (o1_walk_view rpolicy 7)
+        S58 S59 /\
+      o1_pre 7 S58 S59 /\ o1_ctx_shape S58 ==>
+      o2_stage_step_all_dead (\D k. o1_inv D (k - 51)) NONE I 58 59 S58 S59
+End
