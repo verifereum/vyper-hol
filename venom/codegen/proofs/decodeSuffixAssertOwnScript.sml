@@ -7,14 +7,15 @@ Ancestors
   fnFramePrefix fnBlockBody codegenRel asmSymBridge contextCodegenRel venomExecProofs venomExecSemantics venomState venomInst
   unitShapeDefs stackPlanGen finite_map list arithmetic
 
-Theorem decode_fault_active_own_exit:
-  focus_s7_symbolic_context_own T unit prog /\ code_labels_agree prog lo /\
+Theorem decode_fault_active_exit_mode:
+  focus_s7_symbolic_context_own allow_own unit prog /\ code_labels_agree prog lo /\
   (!f i l. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
     i.inst_opcode <> PHI /\ MEM (Label l) (compute_operands i) ==>
     IS_SOME (FLOOKUP lo l)) /\
   active_frame_symbolic_plan_own lo env own rp unit cplan prog fn s ast ra rest mem0
     ret srest labs0 ss /\ active_inst fn inst s /\ decode_fault_at inst s ==>
-  asm_own_protected_exit prog env own s.vs_requests ss
+  ?n out. sym_steps_mode allow_own prog env own n ss = SymRevert out /\
+          out.sym_base.as_requests = s.vs_requests /\ out.sym_base.as_returndata = []
 Proof
   strip_tac >>
   fs[active_frame_symbolic_plan_own_def, focus_s7_symbolic_context_own_def] >>
@@ -46,33 +47,44 @@ Proof
     (qexistsl [`roff`, `rpc`] >> simp[]) >>
   drule_at (Pat `generate_inst_plan`)
     (SPEC_ALL sym_abort_frame_sim_deep_own |>
-     Q.INST [`allow_own` |-> `T`, `fuel` |-> `0`] |>
-     SRULE [COND_CLAUSES, sym_steps_mode_def]) >>
+     Q.INST [`fuel` |-> `0`]) >>
   disch_then (drule_at (Pat `sym_frame_inv_own`)) >>
   disch_then (drule_at (Pat `generated_plan_state_wf_marked`)) >>
   disch_then (drule_at (Pat `MEM _ _.cp_regions`)) >>
   disch_then (drule_at (Pat `asm_block_at`)) >>
   disch_then (drule_at (Pat `code_labels_agree`)) >>
   simp[] >> disch_then (drule_at (Pat `fn_frame_inv`)) >>
+  disch_then (qspec_then `allow_own` mp_tac) >>
   simp[] >> (impl_tac >-
     (qpat_assum `dfg = dfg_build_function fn` SUBST_ALL_TAC >>
-     conj_tac >-
-       (rpt strip_tac >> qpat_assum `!op at. _ ==> operand_val _ _ _ = _`
-          (qspecl_then [`op`, `at`] mp_tac) >> simp[]) >>
-     fs[EVERY_MEM])) >>
+     rpt strip_tac >> qpat_assum `!op at. _ ==> operand_val _ _ _ = _`
+       (qspecl_then [`op`, `at`] mp_tac) >> simp[])) >>
   disch_then (qx_choosel_then [`n`, `out`] strip_assume_tac) >>
   `asm_sym_rel_own lo prog env own ast ss` by fs[sym_frame_inv_own_def] >>
-  drule_all installed_symbolic_terminal >>
+  drule_all installed_symbolic_terminal_mode >>
   qpat_assum `asm_steps lo _ prog n ast = _` (fn th => simp[th]) >>
-  Cases_on `sym_steps_own prog env own n ss` >>
+  Cases_on `sym_steps_mode allow_own prog env own n ss` >>
   simp[asm_result_sym_def, sym_result_rel_def] >>
   strip_tac >>
   fs[venom_asm_terminal_rel_def, revert_state_def, set_returndata_def] >>
-  simp[asm_own_protected_exit_def] >>
   qexists_tac `n` >> simp[] >>
   conj_tac
   >- (pop_assum (mp_tac o AP_TERM ``asm_state_as_requests``) >>
       simp[sym_obs_def, sym_init_def]) >>
   pop_assum (mp_tac o AP_TERM ``asm_state_as_returndata``) >>
   simp[sym_obs_def, sym_init_def]
+QED
+
+Theorem decode_fault_active_own_exit:
+  focus_s7_symbolic_context_own T unit prog /\ code_labels_agree prog lo /\
+  (!f i l. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) /\
+    i.inst_opcode <> PHI /\ MEM (Label l) (compute_operands i) ==>
+    IS_SOME (FLOOKUP lo l)) /\
+  active_frame_symbolic_plan_own lo env own rp unit cplan prog fn s ast ra rest mem0
+    ret srest labs0 ss /\ active_inst fn inst s /\ decode_fault_at inst s ==>
+  asm_own_protected_exit prog env own s.vs_requests ss
+Proof
+  simp[asm_own_protected_exit_def] >>
+  MATCH_ACCEPT_TAC (Q.INST [`allow_own` |-> `T`] decode_fault_active_exit_mode
+    |> SIMP_RULE bool_ss [sym_steps_mode_def])
 QED
