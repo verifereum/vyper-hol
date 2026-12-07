@@ -1,132 +1,12 @@
 {
   "compiler_patches": [
     {
-      "path": "bytecode/patches/5181-subscript-modifiability.patch",
-      "sha256": "6b0e0743c886234793cd3761eb27854cf9db08c9b6c6ea1fe92c0d3391a4cd97"
-    },
-    {
-      "path": "bytecode/patches/5236-ternary-arm-widening.patch",
-      "sha256": "3308be91acb86cda5948465db571a6682ecd813707a00cb10d5aa252b323c2b7"
-    },
-    {
-      "path": "bytecode/patches/5239-declared-variable-type.patch",
-      "sha256": "d1091e373ce08a9b814bd6fca18bdf260345d6d277e14b6774a8c14a32b6f3dd"
-    },
-    {
-      "path": "bytecode/patches/5248-memory-allocation-order.patch",
-      "sha256": "1fd364eccc3e6e7c3bd3ab24af98771eac0dc6b7fb666154ada4a95c493281b1"
-    },
-    {
-      "path": "bytecode/patches/5254-inliner-retpc.patch",
-      "sha256": "492183e866961daed3a7df71f3e459770375e29493722c9195a3b89ad84c3690"
-    },
-    {
-      "path": "bytecode/patches/5256-tuple-widening-layout.patch",
-      "sha256": "6a94324bcca7a1bee0f0e59d83d438813ffc54d700914a4be3216f37ccb28992"
-    },
-    {
-      "path": "bytecode/patches/5274-base-ptr-all-uses.patch",
-      "sha256": "87eceb35165fa9db42c7afb9f8e341247364462e0af17353414abd825e3f65d5"
-    },
-    {
-      "path": "bytecode/patches/5280-target-subscript-overlap.patch",
-      "sha256": "d651564fb4f4c80622200381c597798cbbd40a0d53f75f90cd6482e64d6d3a8c"
-    },
-    {
-      "path": "bytecode/patches/5282-assign-rhs-snapshot.patch",
-      "sha256": "1a7c9bf3e9bf4d38f8a44358b9fb784d7009e5be15d9c4166c942475a39683c6"
-    },
-    {
-      "path": "bytecode/patches/5295-concat-buffer-bound.patch",
-      "sha256": "13fbf240506c65720c33d0ff27801ae92e3f10f746f22ffd54757d5c70ccfb6a"
-    },
-    {
-      "path": "bytecode/patches/5297-base-ptr-ret-reads.patch",
-      "sha256": "8d3edad6c45180d0501100b4d6d50a581376de8f565deb285844f36d2a49d53e"
-    },
-    {
-      "path": "bytecode/patches/5298-int-decimal-clamp.patch",
-      "sha256": "e832ce6510a8c564438cdddb603a7ed23310e394ea03101d680fd98ddef99716"
-    },
-    {
-      "path": "bytecode/patches/5322-signed-empty-bytestring.patch",
-      "sha256": "b43ad502b7d3f4429297e11aed6686fa553bb66b78da7165d76fb0759e983056"
-    },
-    {
-      "path": "bytecode/patches/5331-ternary-arm-buffer.patch",
-      "sha256": "44b6fa6137a3ebd95aa3545249f5117ce4bb34a82db6258aaa1d035d852ea585"
-    },
-    {
-      "path": "bytecode/patches/5332-immutable-runtime-length.patch",
-      "sha256": "a4cb5d959ab4495c53c7c7d0f42b736be54958084318d3d7da4dc26140c4c67e"
-    },
-    {
-      "path": "bytecode/patches/5333-memory-bytestring-payload.patch",
-      "sha256": "8daa08fbd5eac251e296374b2a4a65c8fd27199eb3e514ce5ad35e0d6eeb8360"
-    },
-    {
-      "path": "bytecode/patches/5336-dft-abort-order.patch",
-      "sha256": "205d42895611d1b990fe7eca01eabab4ce01abf930acb96095f642f0a159cd1e"
-    },
-    {
-      "path": "bytecode/patches/5337-spill-successor-state.patch",
-      "sha256": "60b5bf4177a6c5e4a91f425ab4eb92ba3bd9e27280b7f3b46f8c90a4e06fde7b"
-    },
-    {
-      "path": "bytecode/patches/5338-widen-bytestring-convert.patch",
-      "sha256": "f83fe33ded4fd11a22e31eeb45a5216ed52eef35a7cc2ab50f2e11de67126d37"
-    },
-    {
-      "path": "bytecode/patches/5339-raw-create-immutable-bytecode.patch",
-      "sha256": "d4574dc465301bb2ab56f9da94478d206963fbca8af4b967ada7a30f7571d667"
-    },
-    {
-      "path": "bytecode/patches/5344-uint2str-buffer.patch",
-      "sha256": "e9278c082882fa6207c9706a4a3917d2e49bfd29893762f0b999fa8a51b1e2c2"
-    },
-    {
       "path": "bytecode/patches/5345-create-memory-effects.patch",
       "sha256": "9cd14dc145d837020c2abd078b24d1ef4eb75e3d3c18b0304b50d865003afddf"
     },
     {
-      "path": "bytecode/patches/5346-storage-loop-current-length.patch",
-      "sha256": "437826f5aff51709d072eed7d7e5407751a32ba3a2aa867d2d84da6d176c7a96"
-    },
-    {
-      "path": "bytecode/patches/5347-sparse-storage-copy.patch",
-      "sha256": "3410db047077af1cf6f5f8f8a0cf1bd4d12df0492eab8655944a88e74e2bb0c5"
-    },
-    {
-      "path": "bytecode/patches/5349-dft-effectless-roots.patch",
-      "sha256": "af4c44342507cea5ba7765f237e9ba253e876a88af7d29f1d25197b60b458dc8"
-    },
-    {
       "path": "bytecode/patches/5350-pop-subscript-overlap.patch",
-      "sha256": "467574e90e3d00e5fbff7fe421702e5c4e8f3ba58f560ace0b1007162a42f210"
-    },
-    {
-      "path": "bytecode/patches/5375-annotation-size-typecheck.patch",
-      "sha256": "f07409a9ca45d4bdbd6aba795960313cebc3b8e66d14121cfedf465f86a373f3"
-    },
-    {
-      "path": "bytecode/patches/5386-complex-compare-reject.patch",
-      "sha256": "f250f2017de5cf9854b471b032aff6a5189973eec3f4f9333ed9552339770cdf"
-    },
-    {
-      "path": "bytecode/patches/5389-abi-encode-standalone-value.patch",
-      "sha256": "4cfa8675a90af4e9b888705d463c13fd1d04bc8f6624fb7db9e7b421bf11ea39"
-    },
-    {
-      "path": "bytecode/patches/5397-bytestring-copy-size.patch",
-      "sha256": "6cf6f52005bf89176e156c8b6647d7cf20c77e43c30ab49ba1549eb8f3db4be6"
-    },
-    {
-      "path": "bytecode/patches/5420-phi-origins.patch",
-      "sha256": "e69553c6dc4e31e469935163482635f4ad591b111dab5fc4a2817bea48965eed"
-    },
-    {
-      "path": "bytecode/patches/5448-cfg-normalization-jump-tables.patch",
-      "sha256": "7d4f9f9f11d61050abffab0aefac58d242f36aa6e4b197060467aa90af91bc75"
+      "sha256": "f5da4c6012c57b7113c68f9f83a0171999a2818a86c18a5a5bf038a0e19db3dd"
     }
   ],
   "dependencies": {
@@ -146,30 +26,30 @@
       "source_sha256": "eaa09b5ff8841cb17d20c4ce68b849a56e96c30aea675717002126a8199b8b45"
     },
     "call_memory_pop": {
-      "deploy_sha256": "cdc9a270b2774030d176a2efad593e7ef9b054f8aa41be6cfee1fdfad93ee524",
+      "deploy_sha256": "f456945681716b15a1ea0b6e93891a3f8a4260067d7c33d9f4ab2a525785346a",
       "frontend_sha256": "3041c43b4c7985212b15f83f09519512d4c67c11ed4c69835b34fee2f8c9b095",
-      "runtime_sha256": "6704e354f93c26112fff9edf44a47668a64c085dcdf5fffd873f969888844b4d",
+      "runtime_sha256": "6363a1951a652b2c9fbf30be53f9ebd4d728a5bb5631858d255751a4b94cc0ab",
       "source": "sources/call_memory_pop.vy",
       "source_sha256": "a61eaaf9dd7ce9b820a8c9a169ea248473a94177dda0e8dfcc83ad032d45cec2"
     },
     "call_storage_read": {
-      "deploy_sha256": "b9c3e88727f6d37ebdaac2b9ad274bb26f9ad24eaf50a89d255aeb92f3a5f7cf",
+      "deploy_sha256": "681714f25ac0f148f8071f657d243ab4d62c85dfd806fd6fd5d8d15caebd88e2",
       "frontend_sha256": "1015b3e33e31464ac8ddfd750656755594ae146ca6e03f8142141e34a17c65fe",
-      "runtime_sha256": "28f103fd38b982cbd625e1f45efe535cb79a828ca0f497bd13675e6149b03e65",
+      "runtime_sha256": "60d61923f78b0514cb99927e501f8c3f73e21536af1575e5b7b97cba20ec231d",
       "source": "sources/call_storage_read.vy",
       "source_sha256": "20612d051cb43abe4e8c42a3a392831f78db413f6e90aa49b537194e5bb43407"
     },
     "conditional_memory_view": {
-      "deploy_sha256": "5eb37010c1b0b232a9dc421506a3a87197853c6475880449bb5004919dcdaaa5",
+      "deploy_sha256": "db4159c3a401e9d644d23344c0e2d0bd9ef100be1c107df938cd365dfa2c39d1",
       "frontend_sha256": "dcea9e6dbc353fe7aaa3df288724e7f323c0e8efe780287971617b2ac468200b",
-      "runtime_sha256": "a8a52c08e934a43ef7ac1bcefdf0dcba89cb70982ac29cad91e8db9885e8f28b",
+      "runtime_sha256": "83ba2a200c70f535910f35b5d41757ffede131f0883a2ede000dbb9c32c95d11",
       "source": "sources/conditional_memory_view.vy",
       "source_sha256": "651ba00cf9e4bc8d82f7734dbe8f37f413fef56cdb8ee215204077c796fd7c7f"
     },
     "conditional_snapshot": {
-      "deploy_sha256": "7c36681a91bae53fb837eea775cfe496dfc26944da41768383dae131aa517dc2",
+      "deploy_sha256": "e5dec7a03b81b619f2a3a1ecce5584618118a41afd36c59eb03f0ee3626505f1",
       "frontend_sha256": "28c09331d2743e8d2103eed66ec54558e870413907eca68ac6cfaf04e6d8b1b7",
-      "runtime_sha256": "3df66bc45e18d5acb4c3f0c9a0758e747e14462408d8367729a5102e0ba49a1d",
+      "runtime_sha256": "7a2d84d7b6ed40ef2542157cf17ea295b657e227c0101e88b4fc6e985f906293",
       "source": "sources/conditional_snapshot.vy",
       "source_sha256": "20ba23272e7bb716a3c4f09421f9a23f238b1c57098e8f5b58c99e76ed17123f"
     },
@@ -181,9 +61,9 @@
       "source_sha256": "54d8d55c0a555b88bb0e87a11353e4a14aa2396e22b3e86d6931910a636ddc57"
     },
     "subscript_base_copy": {
-      "deploy_sha256": "b9d765a09fd06b7131db211aba66d4bcc2a591442616c829828489fdc2375abd",
+      "deploy_sha256": "bf3c73b77f046a40d1392328a30028497c12c4d484bac84c85079bbf2fcbd584",
       "frontend_sha256": "5a380dfc2bdafd9db8d7a1a3f8626ec249f9eb47016d51a6527ab04dba47c16b",
-      "runtime_sha256": "903c9498ba84a7b8702f347d94da21dce9503a796cb937bb08638f057877b013",
+      "runtime_sha256": "b67f62e0e5a4218cd5337e2680250edbc267dc438af6bdb2e4663c5e42bfa38e",
       "source": "sources/subscript_base_copy.vy",
       "source_sha256": "d67d81261609d1daf1a96b310a7acf5ca5ed1dea8ec18d51305a37f499a9db9f"
     },
@@ -213,6 +93,6 @@
     "venom_ir_pipeline": "O1"
   },
   "uv_version": "0.10.11",
-  "vyper_commit": "577d2534356903076bb79b5b15ebd4d772994693",
-  "vyper_version": "0.5.0b1"
+  "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "vyper_version": "0.5.0b3"
 }
