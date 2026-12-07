@@ -91,7 +91,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body (a::rs)) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
       gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0
         (do v <- read_result cx a;
@@ -109,7 +109,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body (a::rs)) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
       gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         cx st0
         (do v <- read_result cx a;
@@ -120,7 +120,7 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
     (!es z J tz.
       ~z.vs_halted /\ storage_trace_domain cx st0 es.storage_trace /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body []) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\
@@ -379,7 +379,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body (a::rs)) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
       gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (cx_tops cx) cx st0
         (do v <- read_result cx a;
@@ -397,7 +397,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
     (!a rs es z J tz.
       ~z.vs_halted /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H (a::rs) es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body (a::rs)) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE (a::rs)) (stmt_res_ok lctx) es ==>
       gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         cx st0
         (do v <- read_result cx a;
@@ -408,7 +408,7 @@ Theorem for_nonslot_array_round_prefix_contracts:
     (!es z J tz.
       ~z.vs_halted /\ storage_trace_domain cx st0 es.storage_trace /\
       (!H. valid_horizon cx st0 H es.storage_trace ==> Inv H [] es J tz z) /\
-      gas_admissible (eval_for cx dtv id loop_body []) (stmt_res_ok lctx) es ==>
+      gas_admissible (eval_for cx dtv id loop_body NONE []) (stmt_res_ok lctx) es ==>
       ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (z,J,tz) [] (OK t,G1,tn1) /\ Done H (es with gas_obs := []) G1 tn1 t) /\

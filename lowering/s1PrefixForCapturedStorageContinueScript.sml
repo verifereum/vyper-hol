@@ -1,12 +1,36 @@
 (* Request-prefix continuation of a captured storage-array For. *)
 Theory s1PrefixForCapturedStorageContinue
 Ancestors
-  forCapturedStorageContinue s1PrefixForCapturedStorageRound s1PrefixForRounds
+  forCapturedStorageContinue forCapturedStorageStagesMods forIterCondition
+  loweringPosts bodyFullForExprCut
+  s1PrefixForCapturedStorageRound s1PrefixForRounds
   s1PrefixForStorage s1PrefixForHandlers s1PrefixPreds s1PrefixCompose
   s1PrefixFrame s1PrefixDefs stmtSimForRounds vyperInterpreter vyperState vyperStorageTrace
   bodyFullForFacts[qualified] bodyInvCodeProps[qualified] exprSimHypsDefs[qualified]
 
 val _ = Parse.hide "body";
+
+Theorem gas_prefix_full_captured_storage_round[local]:
+  ~s.vs_halted /\
+  (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
+    (INL more,es with gas_obs := gs)) /\
+  (more ==>
+    gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
+      (do v <- read_result cx a; push_scope_with_var id tyv v;
+          finally (try (do eval_stmts cx stmts; return F od) handle_loop_exception) pop_scope od)
+      (es,s,G,tn)) ==>
+  gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
+    (eval_for_round cx tyv id stmts cur a rs) (es,s,G,tn)
+Proof
+  Cases_on `more` >> simp[] >> strip_tac
+  >- (qpat_assum `!gs. for_index_in_bounds _ _ _ _ = _` (fn guard =>
+        simp[NoAsms,gas_prefix_full_def,eval_for_round_def,bind_def,ignore_bind_def,guard]) >>
+      qpat_assum `gas_prefix_full _ _ _ _ _` mp_tac >>
+      simp[NoAsms,gas_prefix_full_def,bind_def,ignore_bind_def]) >>
+  irule gas_prefix_full_no_outcome >> simp[eval_for_round_storage_trace_frame] >>
+  qpat_assum `!gs. for_index_in_bounds _ _ _ _ = _` (fn guard =>
+    simp[NoAsms,eval_for_round_def,bind_def,guard,return_def,listTheory.DROP_LENGTH_NIL])
+QED
 
 Theorem for_captured_storage_continue_prefix:
   compile_stmt c lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
@@ -45,17 +69,23 @@ Theorem for_captured_storage_continue_prefix:
   ((?w. vv_operand vv = Lit w) \/
    (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
              ~(?ty i. e = TopLevelName ty i))) /\
-  (!vs. (!tail. array_iterator_results cx (expr_type e)
+  (!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+     else NONE) /\
+    (!tail. array_iterator_results cx (expr_type e)
                   (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
-    gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
+    gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0
     (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))))
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
-                         (eval_for cx tyv id loop_body items)))
+                         (eval_for cx tyv id loop_body
+                           (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
+                              SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH items)
+                            else NONE) items)))
     (em,u,Gu,tu)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
@@ -70,16 +100,17 @@ Proof
   (impl_tac >-
     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
      suspend "round_prefix")) >>
-  disch_then (qx_choosel_then [`vs`,`z`,`G`,`tn`,`Inv`,`Done`]
+  disch_then (qx_choosel_then [`vs`,`cur`,`z`,`G`,`tn`,`Inv`,`Done`]
     (map_every assume_tac o CONJUNCTS)) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
-       (eval_for cx tyv id loop_body vs) (em,u,Gu,tu)` suffices_by
+       (eval_for cx tyv id loop_body cur vs) (em,u,Gu,tu)` suffices_by
     (qpat_assum `!tail. array_iterator_results _ _ _ _ = _` (fn replay =>
        qpat_assum `check _ _ = return ()` (fn checked =>
-         simp[NoAsms,gas_prefix_full_def,bind_def,ignore_bind_def,replay,checked,return_def]))) >>
+       qpat_assum `cur = _` (fn mode =>
+         simp[NoAsms,gas_prefix_full_def,bind_def,ignore_bind_def,replay,checked,return_def,mode])))) >>
   `body_for_prefix_ok cx tyv id loop_body vs` by
-    (qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _`
-       (qspec_then `vs` mp_tac) >> simp[return_def]) >>
+    (qpat_assum `!vs cur. _ ==> body_for_full_ok _ _ _ _ _ /\ _`
+       (qspecl_then [`vs`,`cur`] mp_tac) >> simp[return_def]) >>
   Cases_on `vs` >-
     (simp[Once evaluate_def] >> irule gas_prefix_full_no_outcome >>
      simp[storage_trace_frame_return,return_def]) >>
@@ -87,13 +118,18 @@ Proof
   reverse (Cases_on `body_stmts_prefix_ok cx loop_body`) >-
     (irule gas_prefix_full_no_outcome >>
      simp[cj 4 evaluate_storage_trace_frame] >>
+     drule for_captured_storage_round_guard >>
+     disch_then (qspecl_then [`LENGTH rs`,`em`,`cx`] strip_assume_tac) >>
+     Cases_on `more` >>
+     qpat_assum `!gs. for_index_in_bounds _ _ _ _ = _` (fn guard =>
+       simp[NoAsms,eval_for_cons_guarded_round,eval_for_round_def,bind_def,guard,return_def,
+            listTheory.DROP_LENGTH_NIL]) >>
      rpt gen_tac >>
      Cases_on `read_result cx a (em with gas_obs := gobs)` >>
      rename1 `_ = (rr,er)` >>
      `er = em with gas_obs := gobs` by metis_tac[read_result_state] >>
-     Cases_on `rr` >-
-       (fs[body_for_prefix_ok_def] >> metis_tac[]) >>
-     simp[eval_for_cons_round,bind_def] >> strip_tac >> gvs[]) >>
+     Cases_on `rr` >- (fs[body_for_prefix_ok_def] >> metis_tac[]) >>
+     strip_tac >> gvs[bind_def,return_def]) >>
   irule gas_prefix_full_zero_prefix_guarded >>
   simp[NoAsms,cj 4 evaluate_storage_trace_frame] >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -102,15 +138,14 @@ Proof
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> _ /\ Inv _ _ _ _ _ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  irule eval_for_rounds_prefix >>
+  irule eval_for_rounds_prefix_guarded >>
   conj_tac >-
-    (qexists_tac `\rs b. if b then return () else eval_for cx tyv id loop_body rs` >> simp[]) >>
+    (qexists_tac `\rs b. if b then return () else eval_for cx tyv id loop_body cur rs` >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Done`,`Inv`,
     `\H ex ee gt r. for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r`,
     `stmt_res_ok lctx`,
-    `\a. do v <- read_result cx a; push_scope_with_var id tyv v;
-       finally (try (do eval_stmts cx loop_body; return F od) handle_loop_exception) pop_scope od`,
+    `\a rs. eval_for_round cx tyv id loop_body cur a rs`,
     `cx_tops cx`] >>
   BETA_TAC >>
   conj_tac >- suspend "rounds" >>
@@ -150,29 +185,59 @@ Resume for_captured_storage_continue_prefix[round_prefix]:
   qpat_assum `type_stmts _ _ loop_body = _`
     (irule_at (Pat `type_stmts _ _ _ = _`)) >>
   qpat_assum `fn_has_code sb0 sb1 func` (irule_at (Pat `fn_has_code sb0 _ func`)) >>
-  qpat_assum `gas_admissible (eval_for cx tyv id loop_body (a::rs)) _ ei`
+  qpat_assum `gas_admissible (eval_for cx tyv id loop_body cur (a::rs)) _ ei`
     (irule_at (Pat `gas_admissible _ _ _`)) >>
   qpat_assum `gas_shadow_function func shadow_func` (irule_at (Pat `gas_shadow_function _ _`)) >>
   simp[]
 QED
 
 Resume for_captured_storage_continue_prefix[rounds]:
-  rpt gen_tac >> strip_tac >>
-  rename1 `gas_admissible (eval_for cx tyv id loop_body (x::xs)) _ ei` >>
-  qmatch_goalsub_abbrev_tac `gas_prefix_full _ _ _ round _` >>
-  `storage_trace_frame round` by
-    (simp[NoAsms,Abbr `round`] >> irule storage_trace_frame_bind_all >>
-     simp[NoAsms,storage_trace_frame_read_result,storage_trace_frame_ignore_bind,
-       storage_trace_frame_state_updates,storage_trace_frame_finally,
-       storage_trace_frame_try,storage_trace_frame_return,storage_trace_frame_loop_handler,
-       storage_trace_frame_pop_scope,evaluate_storage_trace_frame]) >>
-  Cases_on `storage_trace_domain cx st0 ei.storage_trace` >-
-    (simp[NoAsms,Abbr `round`] >>
-     qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ _`
-       (drule_all_then strip_assume_tac) >> simp[]) >>
+  map_every qx_gen_tac [`elem`,`rest`,`ei`,`t0`,`G0'`,`tn0'`] >> strip_tac >>
+  reverse (Cases_on `storage_trace_domain cx st0 ei.storage_trace`) >-
+    (conj_tac >-
+       (irule gasOutcomeFullComposeTheory.gas_outcome_full_initial_domain >>
+        simp[eval_for_round_storage_trace_frame]) >>
+     irule s1PrefixInvalidTraceDomainTheory.gas_prefix_full_invalid_trace_domain >>
+     simp[eval_for_round_storage_trace_frame]) >>
+  drule for_captured_storage_round_guard >>
+  disch_then (qspecl_then [`LENGTH rest`,`ei`,`cx`] strip_assume_tac) >>
+  reverse conj_tac
+  >- (irule gas_prefix_full_captured_storage_round >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexists_tac `more` >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      disch_then (SUBST_ALL_TAC o EQT_INTRO) >>
+      qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ _`
+        (qspecl_then [`elem`,`rest`,`ei`,`t0`,`G0'`,`tn0'`] mp_tac) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]) >>
+  rewrite_tac[gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
+  irule for_captured_storage_guarded_round >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `more` >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
-    (irule gasOutcomeFullComposeTheory.gas_outcome_full_initial_domain >> simp[]) >>
-  irule s1PrefixInvalidTraceDomainTheory.gas_prefix_full_invalid_trace_domain >> simp[]
+    (disch_then (SUBST_ALL_TAC o EQT_INTRO) >>
+     qpat_assum `!a rs ei s G tn. _ ==> gas_outcome_full _ _ _ _ _ _ _ _ /\ _`
+       (qspecl_then [`elem`,`rest`,`ei`,`t0`,`G0'`,`tn0'`] mp_tac) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     simp[NoAsms,gasOutcomeFullTheory.gas_outcome_full_singleton_def,ignore_bind_def]) >>
+  disch_then (SUBST_ALL_TAC o EQF_INTRO) >>
+  qpat_assum `!gs. for_index_in_bounds _ _ _ _ = _`
+    (qspec_then `ei.gas_obs` mp_tac) >>
+  simp[NoAsms,evaluation_state_component_equality] >> disch_tac >>
+  Q.SUBGOAL_THEN `elem::rest = [] \/ FST (for_index_in_bounds cx cur
+    (PRE (LENGTH (elem::rest))) ei) = INL F` ASSUME_TAC
+  >- (qpat_assum `for_index_in_bounds cx cur (LENGTH rest) ei = _`
+       (fn th => simp[NoAsms,th])) >>
+  qpat_assum `!rs ei s G tn. _ ==> ?t G1 tn1. _`
+    (qspecl_then [`elem::rest`,`ei`,`t0`,`G0'`,`tn0'`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  strip_tac >> qexistsl [`t`,`G1`,`tn1`] >> gen_tac >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> _ /\ Done H _ _ _ _`
+    (drule_then strip_assume_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `~t.vs_halted` by
+    (qpat_assum `!H ee GG tt t. Done H ee GG tt t ==> _` (drule_then mp_tac) >>
+     simp[NoAsms,for_array_loop_post_def] >> rpt strip_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Finalise for_captured_storage_continue_prefix
