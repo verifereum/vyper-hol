@@ -15,10 +15,10 @@ Ancestors
 Theorem for_array_prepared_expr_cut_frag_full:
   !cx id typ e n loop_body DF lo d PG tops ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-  (!tenv s'' tyv t s'3' vs t' s'4' x t''.
+  (!tenv s'' tyv t s'3' src vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
-     eval_iterator cx (Array e) s'3' = (INL vs,t') /\
+     eval_iterator cx (Array e) s'3' = (INL (src,vs),t') /\
      check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' = (INL x,t'') ==>
      body_for_full_ok_mods mods exps cx tyv id loop_body vs) /\
   (!tenv s'' tyv t.
@@ -67,17 +67,26 @@ Theorem for_array_prepared_expr_cut_frag_full:
      gas_admissible
        (bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                          (eval_for cx tyv id loop_body vs))) (stmt_res_ok lctx) em /\
+                          (eval_for cx tyv id loop_body
+                            (if for_rereads_length cx loop_body then
+                               OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                             else NONE) vs))) (stmt_res_ok lctx) em /\
      (!vs. (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
                      (INL vs,em with gas_obs := tail)) /\
             check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
             body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
-            gas_admissible (eval_for cx tyv id loop_body vs) (stmt_res_ok lctx) em) ==>
+            gas_admissible (eval_for cx tyv id loop_body
+                            (if for_rereads_length cx loop_body then
+                               OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                             else NONE) vs) (stmt_res_ok lctx) em) ==>
      gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        cenv.ce_modules cx st0
        (bind (array_iterator_results cx (expr_type e) rv)
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
-                          (eval_for cx tyv id loop_body vs)))
+                          (eval_for cx tyv id loop_body
+                            (if for_rereads_length cx loop_body then
+                               OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
+                             else NONE) vs)))
        (em,u,G,tn) (for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb)
        (for_array_loop_exit ctx cx RetQ)) ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
@@ -181,13 +190,17 @@ Resume for_array_prepared_expr_cut_frag_full[loop_ih]:
     (gen_tac >> strip_tac >>
      conj_tac >-
        (`eval_iterator cx (Array e)
-           (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (INL vs,em)` by
-          (simp[Once evaluate_def,bind_def] >>
-           qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
-           simp[] >> metis_tac[]) >>
+           (es with gas_obs := gas_explicit marks s0.vs_gas_readings) = (INL (storage_dynarray_source rv,vs),em)` by
+          (qpat_assum `!tail. eval_expr cx e _ = _` (qspec_then `[]` mp_tac) >>
+           qpat_assum `!tail. array_iterator_results _ _ _ _ = _` (qspec_then `[]` mp_tac) >>
+           simp[NoAsms,Once evaluate_def,bind_def] >>
+           qpat_assum `em with gas_obs := [] = em` (fn th => simp[NoAsms,th]) >>
+           rpt strip_tac >>
+           asm_simp_tac bool_ss
+             [pairTheory.pair_case_def,sumTheory.sum_case_def,return_def]) >>
         `lift_option_type (evaluate_type (get_tenv cx) typ) "For evaluate_type" es = (INL tyv,es)` by
           simp[lift_option_type_def,return_def] >>
-        qpat_assum `!tenv s'' tyv t s'3' vs t' s'4' x t''. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _`
+        qpat_assum `!tenv s'' tyv t s'3' src vs t' s'4' x t''. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _`
           (qspec_then `get_tenv cx` (drule_all o SRULE [])) >> simp[]) >>
      `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
        fs[check_def,assert_def,return_def,raise_def,FUN_EQ_THM] >>
