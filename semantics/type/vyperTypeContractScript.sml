@@ -324,6 +324,7 @@ Definition constant_builtin_def:
   constant_builtin MethodId = T /\
   constant_builtin PowMod256 = T /\
   constant_builtin NamedConst = T /\
+  constant_builtin (Acc Address) = T /\
   constant_builtin _ = F
 End
 
