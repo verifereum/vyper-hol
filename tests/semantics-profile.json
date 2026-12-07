@@ -1,6 +1,6 @@
 {
   "python_version": "3.11.17",
-  "vyper_version": "0.5.0b1",
+  "vyper_version": "0.5.0b3",
   "pytest_args": ["--experimental-codegen", "--optimize", "none", "--evm-version", "prague", "--evm-backend", "revm"],
   "harness_defaults": {
     "enable_decimals": true,
