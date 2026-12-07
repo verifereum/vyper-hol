@@ -34,6 +34,16 @@ Proof
   goal_assum drule >> simp[]
 QED
 
+Theorem decode_abort_prefix_not_forwarding:
+  in_decode_abort_prefix fn s ==> ~in_revert_forward fn s
+Proof
+  rw[in_decode_abort_prefix_def, in_revert_forward_def, revert_forward_at_def] >>
+  gvs[] >> strip_tac >>
+  qpat_assum `revert_forward_pair _ _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE[revert_forward_pair_def]) >>
+  metis_tac[decode_abort_run_forwarding_interval, LESS_EQ_REFL, LESS_IMP_LESS_OR_EQ]
+QED
+
 Theorem decode_joint_trace_nonforward:
   joint_trace vs0 C q0 evs qs
     (JointConfig stk PG G tn f i t oms om hs h) /\
