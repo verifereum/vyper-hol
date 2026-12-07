@@ -3,7 +3,7 @@ Theory s1PrefixBoolChainGuardedRankCore
 Ancestors
   s1PrefixPreds s1PrefixCheckedContextFull s1PrefixBoolChainHeadMakeArray
   bodySimFullMain bodyFullPreds bodyCallLiveness vyperTypeCallGraph s1PrefixSyntaxCalls vyperInterpreter vyperState vyperContext
-  vyperAST vyperTypeContract[qualified,ignore_grammar] constSubst alist list
+  vyperAST vyperTypeContract[qualified,ignore_grammar] constSubst alist list forInitialGuard
 
 val _ = Parse.hide "body";
 
@@ -294,11 +294,12 @@ val stmt_ind = evaluate_ind |> Q.SPECL [
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
            (vyperTypeCallGraph$int_calls_iterator it)) ==> body_iterator_prefix_ok cx it`,
-  `\cx ty nm ss vs. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
+  `\cx ty nm ss cur vs. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
                     (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
                           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
                             (vyperTypeCallGraph$int_calls_stmts ss) /\
-                          stmts_loop_calls_ok [(NONE,ts)] ss) ==>
+                          stmts_loop_calls_ok [(NONE,ts)] ss) /\
+                    (vs = [] \/ ?st. FST (for_index_in_bounds cx cur (PRE (LENGTH vs)) st) = INL T) ==>
                     body_for_prefix_ok cx ty nm ss vs`,
   `\(cx:evaluation_context) (e:expr). T`,
   `\(cx:evaluation_context) (es:expr list). T`,
@@ -329,16 +330,52 @@ val syntax_calls =
 val stmt_simps = [push_function_def, return_def, evaluation_context_accfupds,
                   pairTheory.PAIR_EQ, sumTheory.INL_11, loop_calls];
 
-fun stmt_row port =
+fun apply_stmt_row port =
   asm_x "stmt_ports" (fn th =>
     rpt strip_tac >> full_simp_tac bool_ss stmt_simps >>
     irule (SIMP_RULE bool_ss stmt_simps
       (first (fn t => aconv (concl t) port) (CONJUNCTS th)))) >>
-  asm_rewrite_tac[] >> rpt conj_tac >> rpt strip_tac >>
+  asm_rewrite_tac[] >> rpt conj_tac >> rpt strip_tac;
+
+val finish_stmt_row =
   TRY (first_assum ACCEPT_TAC) >>
   TRY (FIRST (map irule (CONJUNCTS body_sim_full_mutual))) >>
   rpt strip_tac >> res_tac >> fs (syntax_calls @ [loop_calls]) >>
   metis_tac[ordered_custom_error_calls];
+
+fun stmt_row port = apply_stmt_row port >> finish_stmt_row;
+
+val for_source_calls =
+  rpt strip_tac >>
+  qpat_x_assum `!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
+    IS_SOME _ /\ _` (drule_then strip_assume_tac) >>
+  qpat_x_assum `!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
+    EVERY _ (int_calls_stmt (For _ _ _ _ _)) /\ _`
+    (drule_then strip_assume_tac) >>
+  fs[int_calls_stmt_def, EVERY_APPEND] >> first_assum (drule_then ACCEPT_TAC);
+
+val child_for_prefix =
+  qmatch_asmsub_rename_tac
+    `lift_option_type (evaluate_type (get_tenv cx) typ) "For evaluate_type" sty = (INL tyv,tty)` >>
+  qmatch_asmsub_rename_tac `eval_iterator cx it siter = (INL (lsrc,vs),titer)` >>
+  qmatch_asmsub_rename_tac
+    `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" scheck = (INL u,tcheck)` >>
+  qpat_assum `!a b c d e f g h i j. _ ==> _ ==> body_for_prefix_ok _ _ _ _ _`
+    (qspecl_then [`sty`,`tyv`,`tty`,`siter`,`lsrc`,`vs`,`titer`,`scheck`,`u`,`tcheck`]
+      (match_mp_tac o REWRITE_RULE [AND_IMP_INTRO])) >>
+  asm_rewrite_tac[] >> rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC,
+         qpat_assum `eval_iterator _ _ _ = (INL _,_)`
+           (MATCH_ACCEPT_TAC o MATCH_MP eval_iterator_initial_guard),
+         for_source_calls];
+
+val child_iterator_prefix =
+  qmatch_asmsub_rename_tac
+    `lift_option_type (evaluate_type (get_tenv cx) typ) "For evaluate_type" sty = (INL tyv,tty)` >>
+  qpat_assum `!a b c. _ ==> _ ==> body_iterator_prefix_ok _ _`
+    (qspecl_then [`sty`,`tyv`,`tty`] (match_mp_tac o REWRITE_RULE [AND_IMP_INTRO])) >>
+  asm_rewrite_tac[] >> rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC, for_source_calls];
 
 Theorem ranked_stmt_step[local]:
   ^(list_mk_conj stmt_ports) ==>
@@ -383,7 +420,12 @@ Proof
       >- stmt_row body_assign_tuple_case_prefix_port
       >- stmt_row body_augassign_case_prefix_port
       >- stmt_row body_if_case_prefix_port
-      >- stmt_row body_for_case_prefix_port
+      >- (apply_stmt_row body_for_case_prefix_port
+          >- finish_stmt_row
+          >- child_for_prefix
+          >- (irule (cj 3 body_sim_full_mutual) >> for_source_calls)
+          >- child_iterator_prefix
+          >> finish_stmt_row)
       >- stmt_row body_expr_stmt_case_prefix_port
       >- stmt_row body_stmts_nil_case_prefix_port
       >- stmt_row body_stmts_cons_case_prefix_port
@@ -391,6 +433,8 @@ Proof
       >- (rpt strip_tac >> fs[] >> rw[body_iterator_prefix_ok_def] >> metis_tac[int_calls_iterator_def, EVERY_APPEND])
       >- simp[body_for_prefix_ok_def]
       >- (rpt strip_tac >> fs[] >> rw[body_for_prefix_ok_def] >>
+          `?mid. for_index_in_bounds cx cur (LENGTH rs) st = (INL T,mid)` by
+            (Cases_on `for_index_in_bounds cx cur (LENGTH rs) st` >> fs[]) >>
           first_x_assum irule >> simp[push_scope_with_var_def, return_def] >> metis_tac[])
       >- simp[body_base_target_prefix_ok_def]
       >- simp[body_base_target_prefix_ok_def]
