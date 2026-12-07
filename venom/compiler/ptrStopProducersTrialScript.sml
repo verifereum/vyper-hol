@@ -561,6 +561,7 @@ Theorem stop_producer_stale_argument_tail:
   end_start G tn func st bb inst rest b sz end_var hi e h /\
   step_inst_base (mk_inst iid MLOAD [Var arg] [len]) load_st = OK loaded /\
   lookup_var arg load_st = SOME off /\
+  mem_word_taint load_tn.t_mem (w2n off) = {} /\
   mload (w2n off) load_st = mload (w2n off) before_call /\
   lookup_var len st = lookup_var len loaded /\
   op_taint tn (Var len) = {} ==>
