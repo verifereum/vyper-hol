@@ -990,3 +990,109 @@ Definition fmp_handoff_def:
       fmp_stretch_callees D X X' vs' fmp eom fn ==>
       fmp_stretch_fn_rel D X X' vs' fmp eom fn fn'
 End
+
+(* ===== Trial 3: RICF restated on the finished callees, split pullback ===== *)
+
+(* The one write a readonly parameter's buffer may take: an MSTORE through
+   p of a value x that an MLOAD through the same p defined, changing no
+   byte (so no other write to that buffer came between: LoadElim deletes
+   exactly these, at 26 and 44). *)
+Definition ro_loadback_def:
+  ro_loadback X (g : ir_function) inst s <=>
+    ?p x li.
+      inst.inst_opcode = MSTORE /\ inst.inst_operands = [Var p; Var x] /\
+      MEM li (fn_insts g) /\ li.inst_opcode = MLOAD /\
+      li.inst_operands = [Var p] /\ li.inst_outputs = [x] /\
+      !fuel s'. step_inst fuel X inst s = OK s' ==>
+        !j. mem_byte s'.vs_memory j = mem_byte s.vs_memory j
+End
+
+(* An executed site of parameter i of g, run in X from root vs: a reached
+   memory write, other than a load-back, or a reached INVOKE passing at a
+   position RO does not mark readonly, through a variable v that is rooted
+   at parameter i (param_root, syntactic) and on this run points into the
+   buffer the caller passed as parameter i (run-level provenance, so a PHI
+   arm on a dead edge gives no site unless the caller passed one buffer
+   twice). *)
+Definition exec_site_def:
+  exec_site (RO : string -> num -> bool) M X vs g i <=>
+    ?stk PG G tn inst s v q.
+      frame_reachable vs X stk PG G tn g inst s /\ active_inst g inst s /\
+      param_root M g i v /\ FLOOKUP G v = SOME q /\
+      i < LENGTH PG /\ EL i PG = SOME q /\
+      ((?ops. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
+              ~ro_loadback X g inst s) \/
+       (?nm args k. inst.inst_opcode = INVOKE /\
+                    decode_invoke inst = SOME (nm,args) /\
+                    k < LENGTH args /\ EL k args = Var v /\ ~RO nm k))
+End
+
+(* readonly_origin_contract's clauses 3 and 4 at run level: no position RO
+   marks readonly has an executed site.  Clauses 1 and 2 (the variables
+   derived from a readonly PARAM) become param_root plus provenance. *)
+Definition readonly_origin_run_def:
+  readonly_origin_run RO M X vs <=>
+    !g i. MEM g X.ctx_functions /\ RO g.fn_name i ==> ~exec_site RO M X vs g i
+End
+
+(* TRIAL 3a, RICF's stage theorem restated: the analysis rma is any whose
+   readonly marks hold at run level (Python's reads the finished callees,
+   form 60); ricf_pass_correct's other premises are kept as they are. *)
+Definition ricf_stage_restated_def:
+  ricf_stage_restated <=>
+    !D lo vs C fn_meta rma.
+      o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+      EVERY ricf_full_alloca_copies C.ctx_functions /\
+      EVERY ricf_no_derived_mutable_sibling C.ctx_functions /\
+      EVERY ricf_src_alloca C.ctx_functions /\
+      EVERY ricf_param_order_ok C.ctx_functions /\
+      ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+      vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+      ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
+      fn_meta = icf_fn_meta_of C /\
+      readonly_origin_run (rma_is_readonly rma) fn_meta C vs ==>
+      ctx_sim D C (ricf_transform_ctx fn_meta rma C) vs vs
+End
+
+(* TRIAL 3b, the executed half of the split pullback, 24 to 43: an
+   executed site at form p, from a root of row p, gives one at form p+1
+   for the same parameter.  Ctx p g is the context form p g runs in (all at
+   p, or callees at 56 for 38-43); Row p the invariant row there. *)
+Definition exec_pullback_def:
+  exec_pullback (Row : num -> venom_context -> venom_state -> bool) RO
+                (Ctx : num -> string -> venom_context) form names <=>
+    !p g i vs.
+      24 <= p /\ p < 44 /\ MEM g names /\ Row p (Ctx p g) vs /\
+      exec_site RO (icf_fn_meta_of (Ctx p g)) (Ctx p g) vs (form p g) i ==>
+      ?vs1. Row (p + 1) (Ctx (p + 1) g) vs1 /\
+            exec_site RO (icf_fn_meta_of (Ctx (p + 1) g)) (Ctx (p + 1) g) vs1
+              (form (p + 1) g) i
+End
+
+(* TRIAL 3c, the seam at 44: an executed site is a syntactic rooted site,
+   for the finished context's analysis. *)
+Definition exec_to_rooted_44_def:
+  exec_to_rooted_44 Row RO (Ctx : num -> string -> venom_context) C form <=>
+    !g i vs.
+      MEM g (ctx_fn_names C) /\ Row 44 (Ctx 44 g) vs /\
+      exec_site RO (icf_fn_meta_of (Ctx 44 g)) (Ctx 44 g) vs (form 44 g) i ==>
+      ?inst. rooted_site (icf_fn_meta_of (all_at C form 60))
+               (readonly_mem_analyze (all_at C form 60)) (all_at C form 60)
+               (form 44 g) i inst
+End
+
+(* TRIAL 3d, the composition: with the finished analysis complete, the
+   syntactic half 44-60 and the executed half 24-44, the restated
+   theorem's premise holds at form 24 from every root of row 24. *)
+Definition ricf_premise_composes_def:
+  ricf_premise_composes Row Ctx C form <=>
+    let C60 = all_at C form 60 in
+    let RO = rma_is_readonly (readonly_mem_analyze C60) in
+      rma_root_complete C60 /\ pullback_45_60 C form /\
+      exec_to_rooted_44 Row RO Ctx C form /\
+      exec_pullback Row RO Ctx form (ctx_fn_names C) /\
+      (!g. MEM g (ctx_fn_names C) ==> Ctx 24 g = all_at C form 24) ==>
+      !vs. Row 24 (all_at C form 24) vs ==>
+           readonly_origin_run RO (icf_fn_meta_of (all_at C form 24))
+             (all_at C form 24) vs
+End
