@@ -1,22 +1,23 @@
 (*
- * DRAFT, never merged: the O2 pass contract, the callee-first walk step,
- * the trial-R1 instances, the O2 instruction shape and the data-label
- * layout relation.  Every statement is a Definition of a proposition, so
- * the theory proves nothing and holds no cheat; building it typechecks
- * the texts.
+ * DRAFT, never merged: the O2 pass contract (round 2), the callee-first
+ * walk step, the readonly pullback lemmas, the trial-R1 instances, the O2
+ * instruction shape and the data-label layout relation.  Every statement
+ * is a Definition of a proposition, so the theory proves nothing and holds
+ * no cheat; building it typechecks the texts.
  *
  * TOP-LEVEL:
- *   o2_pass_contract      — the one shape every O2 pass occurrence proves
- *   o2_change_reflect     — the clause R1 found missing (input to output),
- *                           owed at 37-60 through oc_reflect
- *   sccp_reflect, simplify_cfg_reflect, load_elim_reflect,
- *   concretize_reflect, fmp_lowering_reflect — the clause where it is
- *                           least obvious, with 37's and 38's address maps
- *   rma_lowered_sound     — syntactic readonly at form 60 gives no change
- *   ricf_need_composes    — R1's composition for RICF/IRCF, by statement
- *   gas_suffix_free, gas_splice_invoke — the gas splice across INVOKE
- *   o2_cut_stmt           — a cut over a call-closed sub-context
+ *   o2_pass_contract      — the shape every O2 pass occurrence proves
+ *   o2_kind_at, occ_of_kind — the occurrences whose result or call
+ *                           relation departs from equality, by kind
+ *   o2_run_sim, o2_frame_corr — two-way runs, per-state choice of input
+ *   o2_call_handoff       — a callee pair's relation gives the INVOKE step
  *   o2_walk_step          — the induction step over callee_first
+ *   rma_root_complete     — the analysis marks every true-root write site
+ *   pullback_45_60, pullback_37_43, load_elim_nop_keeps, pullback_36_44
+ *                         — the readonly fact pulled back to form 36
+ *   form36_rooted_writes  — at form 36 only rooted sites change a buffer
+ *   ricf_callee_ok, ricf_need_composes — RICF's premise and its proof
+ *   gas_suffix_free, gas_splice_invoke — the gas splice across INVOKE
  *   phi_elim_instance, remove_unused_instance, mm_instance,
  *   ricf_instance, fmp_prune_instance — trial R1
  *   inst_shape_ok_at      — the instruction shape as a level parameter
@@ -28,71 +29,88 @@ Ancestors
   readonlyMemoryArgsProps readonlyInvokeCopyFwdDefs readonlyMemoryArgsDefs
   unitShapeDefs unitMemInv phiTransform mmTransformSupply mmTraceProofs
   removeUnusedDefs fmpPruneSim instIdxIndep stateFrame stateEquiv
-  sccpDefs simplifyCfgDefs loadElimDefs fmpStageRel
+  sccpDefs simplifyCfgDefs loadElimDefs fmpStageRel ptrDiscipline memLocDefs
   o1LowerDloadRelocationKernel
   passSimulationDefs venomExecSemantics venomState venomInst list
 
 (* ===== The contract ===== *)
 
-(* One pass occurrence: the function rows it needs and owes (wf_ssa is in
-   oc_pre only where the walk has it: not after Mem2Var or FmpLowering
-   until the next MakeSSA), how its input entry state is chosen from the
-   output's (equality for exact passes, gas_variant for passes that drop
-   GAS reads, the parameter-prefix relation for FmpPrune), what the
-   results are compared after (I, or fmp_prune_normalize), and the
-   correspondence of reachable states (mem_corr for passes that move no
-   memory), and, for occurrences at positions 37-60 only, the entry
-   relation under which the occurrence reflects memory changes
-   (oc_reflect, indexed by a caller-supplied address map; NONE owes
-   nothing). *)
+(* One pass occurrence.  k is a ghost address map, input address to output
+   address, that only relocating occurrences read.  oc_entry picks the
+   input entry state for an output one (equality; gas_variant where GAS
+   reads are dropped; the parameter-prefix relation for FmpPrune; the
+   relocation for 27, 37, 38 and RemoveUnused before 37).  oc_res compares
+   IntRet and Halt results (aborts are fixed by o2_result_rel); oc_corr and
+   oc_call compare reachable states and INVOKE sites.  Defaults:
+   frame_result_rel, mem_corr, call_corr. *)
 Datatype:
   o2_occ = <|
     oc_pre : ir_function -> bool;
     oc_post : ir_function -> bool;
-    oc_entry : ir_function -> ir_function -> venom_state -> venom_state -> bool;
-    oc_norm : venom_state -> venom_state;
-    oc_corr : instruction -> venom_state -> instruction -> venom_state -> bool;
-    oc_reflect :
-      ((num -> num option) -> ir_function -> ir_function ->
-       venom_state -> venom_state -> bool) option
+    oc_entry : (num -> num option) -> ir_function -> ir_function ->
+               venom_state -> venom_state -> bool;
+    oc_res : (num -> num option) -> exec_result -> exec_result -> bool;
+    oc_corr : (num -> num option) -> instruction -> venom_state ->
+              instruction -> venom_state -> bool;
+    oc_call : (num -> num option) -> instruction -> venom_state ->
+              instruction -> venom_state -> bool
   |>
 End
 
-(* The result relation, with the revert-payload clause: an abort keeps its
-   kind and its return data, and nothing else of an aborted state is
-   observable, since an abort ends every frame above it. *)
+(* An abort keeps its kind and its return data; nothing else of an aborted
+   state is observable, since an abort ends every frame above it. *)
 Definition o2_result_rel_def:
-  o2_result_rel N r r' <=>
+  o2_result_rel Res r r' <=>
     case (r, r') of
-      (IntRet v s, IntRet v' s') =>
-        v' = v /\ execution_frame (N s') = execution_frame (N s)
-    | (Halt s, Halt s') => execution_frame (N s') = execution_frame (N s)
-    | (Abort a s, Abort a' s') => a' = a /\ s'.vs_returndata = s.vs_returndata
-    | _ => F
+      (Abort a s, Abort a' s') => a' = a /\ s'.vs_returndata = s.vs_returndata
+    | (Abort a s, _) => F
+    | (_, Abort a' s') => F
+    | _ => Res r r'
 End
 
-(* Terminating runs of fn in X from s0 are matched by fn' in X' from t0.
-   The results' frames include the remaining GAS readings, which is what
-   lets a gas-variant callee compose across INVOKE. *)
+Definition o2_entry_ok_def:
+  o2_entry_ok oc Inv X fn fn' k s0 t0 <=>
+    fn_entry_state fn s0 /\ oc.oc_entry k fn fn' s0 t0 /\
+    fn_entry_inv Inv X fn s0
+End
+
+(* Two-way, as O1's fn_bisim, under the entry guard: an output entry with
+   some related input entry satisfying Inv.  Each direction chooses the
+   other side's entry per run, so a gas-variant pass picks the readings
+   the run needs. *)
 Definition o2_run_sim_def:
-  o2_run_sim N X X' fn fn' s0 t0 <=>
-    !fuel. terminates (run_blocks fuel X fn s0) ==>
-      ?fuel'. o2_result_rel N (run_blocks fuel X fn s0)
-                              (run_blocks fuel' X' fn' t0)
+  o2_run_sim oc Inv X X' fn fn' <=>
+    !k. (!t0 fuel'.
+           fn_entry_state fn' t0 /\ (?s. o2_entry_ok oc Inv X fn fn' k s t0) /\
+           terminates (run_blocks fuel' X' fn' t0) ==>
+           ?s0 fuel. o2_entry_ok oc Inv X fn fn' k s0 t0 /\
+                     o2_result_rel (oc.oc_res k) (run_blocks fuel X fn s0)
+                                                 (run_blocks fuel' X' fn' t0)) /\
+        (!s0 fuel.
+           (?t. fn_entry_state fn' t /\ o2_entry_ok oc Inv X fn fn' k s0 t) /\
+           terminates (run_blocks fuel X fn s0) ==>
+           ?t0 fuel'. fn_entry_state fn' t0 /\ o2_entry_ok oc Inv X fn fn' k s0 t0 /\
+                      o2_result_rel (oc.oc_res k) (run_blocks fuel X fn s0)
+                                                  (run_blocks fuel' X' fn' t0))
 End
 
-(* Every reachable state of the output frame has a reachable input state
-   it corresponds to, with the INVOKE match (call_corr) after N, the revert
-   forwarding and the decode-abort arm (Arm: the decoder work's
-   in_decode_abort_prefix, a parameter so that its change reopens nothing
-   here) carried over. *)
+(* Every reachable output state has a reachable input state, from an input
+   entry chosen for that state (the per-state gas choice: the dead-GAS
+   loop "L: %dead = gas(); log0 0w,0w; invoke @noop(); jmp L" with RemoveUnused
+   output readings [1w] needs n dead readings before 1w at the n-th trip,
+   so no one entry serves every state).  Revert forwarding and the
+   decode-abort arm (Arm, a parameter so its change reopens nothing) carry
+   over. *)
 Definition o2_frame_corr_def:
-  o2_frame_corr N Corr Arm X X' fn fn' s0 t0 <=>
-    !inst' t. frame_reach X' fn' t0 inst' t ==>
-      ?inst s. frame_reach X fn s0 inst s /\ Corr inst s inst' t /\
-               call_corr inst (N s) inst' (N t) /\
-               (in_revert_forward fn s <=> in_revert_forward fn' t) /\
-               (Arm fn s ==> Arm fn' t)
+  o2_frame_corr oc Arm Inv X X' fn fn' <=>
+    !k t0 inst' t.
+      fn_entry_state fn' t0 /\ (?s. o2_entry_ok oc Inv X fn fn' k s t0) /\
+      frame_reach X' fn' t0 inst' t ==>
+      ?s0 inst s. o2_entry_ok oc Inv X fn fn' k s0 t0 /\
+                  frame_reach X fn s0 inst s /\
+                  oc.oc_corr k inst s inst' t /\ oc.oc_call k inst s inst' t /\
+                  (in_revert_forward fn s <=> in_revert_forward fn' t) /\
+                  (Arm fn s ==> Arm fn' t)
 End
 
 (* X' is X with fn replaced by fn' (every pass but FmpPrune). *)
@@ -106,69 +124,11 @@ Definition same_callees_def:
     X' = ctx_with_fn X fn'
 End
 
-(* ===== The clause R1 found missing ===== *)
-
-Definition mem_byte_def:
-  mem_byte (m : byte list) i = if i < LENGTH m then EL i m else 0w
-End
-
-(* Some reachable step of fn's frame changes the value of byte i (an INVOKE
-   is one step, so its callees' writes count).  A store of the value
-   already there changes nothing. *)
-Definition frame_changes_def:
-  frame_changes X fn s0 (i : num) <=>
-    ?inst s s1 fuel.
-      frame_reach X fn s0 inst s /\ step_inst fuel X inst s = OK s1 /\
-      mem_byte s1.vs_memory i <> mem_byte s.vs_memory i
-End
-
-(* Input to output, from every reachable input entry.  k is a ghost
-   address map the caller supplies (its own bytes to where the output
-   holds them); E k relates entry states consistently with k.  If the
-   input frame changes byte a and some output entry is related under k,
-   then one is whose frame changes k's image of a.  Input first, unlike
-   the rest of the contract, because the caller's input run is given and
-   the callee's later form must be found for it; k is quantified outside
-   the choice of t0, so the choice cannot drop the caller's bytes. *)
-Definition o2_change_reflect_def:
-  o2_change_reflect E Inv X X' (fn : ir_function) fn' <=>
-    !s0 a (k : num -> num option).
-      fn_entry_state fn s0 /\ fn_entry_inv Inv X fn s0 /\
-      frame_changes X fn s0 a /\
-      (?t. fn_entry_state fn' t /\ E k fn fn' s0 t) ==>
-      ?t0. fn_entry_state fn' t0 /\ E k fn fn' s0 t0 /\
-           !z. k a = SOME z ==> frame_changes X' fn' t0 z
-End
-
-Definition reflect_owed_def:
-  (reflect_owed NONE Inv X X' fn fn' <=> T) /\
-  (reflect_owed (SOME E) Inv X X' fn fn' <=>
-     o2_change_reflect E Inv X X' fn fn')
-End
-
-Definition map_within_def:
-  map_within (k : num -> num option) P <=> !a z. k a = SOME z ==> P a z
-End
-
-(* Non-relocating occurrences: equal entries (or gas-variant ones), every
-   byte its own image. *)
-Definition reflect_id_def:
-  reflect_id k (f : ir_function) (f' : ir_function) (s : venom_state) t <=>
-    s = t /\ map_within k (\a z. z = a)
-End
-
-Definition reflect_gas_def:
-  reflect_gas k (f : ir_function) (f' : ir_function) (s : venom_state) t <=>
-    gas_variant t s /\ map_within k (\a z. z = a)
-End
-
-(* The contract.  step is the pass on the supply definition, on the unit
-   the walk observed (Obs: callees finished, callers raw); X and X' are
-   the contexts the input and output run in.  CtxOk is the premise about
-   finished callees, relating what the pass read (Obs) to what runs (X);
-   Inv is any step-closed invariant of X and Need what the pass uses of
-   it.  The input entry state is chosen from the output's, so one shape
-   covers exact passes (oc_entry: equality) and gas-variant ones. *)
+(* step is the pass on the supply definition, on the unit the walk
+   observed (Obs: callees finished, callers raw); X and X' are the contexts
+   the input and output run in.  CtxOk relates what the pass read (Obs) to
+   what runs (X); Inv is any step-closed invariant of X and Need what the
+   pass uses of it. *)
 Definition o2_pass_contract_def:
   o2_pass_contract (oc : o2_occ) Inv Need CtxOk Arm step <=>
     !(Obs : venom_context) X X' supply fn fn' supply'.
@@ -179,15 +139,130 @@ Definition o2_pass_contract_def:
       (!f inst s. Inv X f inst s ==> Need X f inst s) ==>
       oc.oc_post fn' /\ fn'.fn_name = fn.fn_name /\
       fn_entry_label fn' = fn_entry_label fn /\
-      reflect_owed oc.oc_reflect Inv X X' fn fn' /\
-      !t0. fn_entry_state fn' t0 ==>
-        ?s0. fn_entry_state fn s0 /\ oc.oc_entry fn fn' s0 t0 /\
-             (fn_entry_inv Inv X fn s0 ==>
-                o2_run_sim oc.oc_norm X X' fn fn' s0 t0 /\
-                o2_frame_corr oc.oc_norm oc.oc_corr Arm X X' fn fn' s0 t0)
+      o2_run_sim oc Inv X X' fn fn' /\ o2_frame_corr oc Arm Inv X X' fn fn'
 End
 
-(* ===== Cuts and the walk step ===== *)
+(* ===== Departing occurrences ===== *)
+
+Definition mem_byte_def:
+  mem_byte (m : byte list) i = if i < LENGTH m then EL i m else 0w
+End
+
+(* K1, dead bytes: frames equal but for memory bytes in D s, which no later
+   read sees (Mem2Var 9, LoadElim 17 and 26, IRCF 24, RICF 25, DSE 29). *)
+Definition dead_frame_eq_def:
+  dead_frame_eq (D : venom_state -> num set) s s' <=>
+    execution_frame (s' with vs_memory := []) =
+      execution_frame (s with vs_memory := []) /\
+    !i. i NOTIN D s ==> mem_byte s'.vs_memory i = mem_byte s.vs_memory i
+End
+
+Definition dead_res_def:
+  dead_res D (k : num -> num option) r r' <=>
+    case (r, r') of
+      (IntRet v s, IntRet v' s') => v' = v /\ dead_frame_eq D s s'
+    | (Halt s, Halt s') => dead_frame_eq D s s'
+    | _ => F
+End
+
+(* sz bytes at x in s equal sz bytes at y in s'. *)
+Definition ptr_bytes_eq_def:
+  ptr_bytes_eq sz (s : venom_state) (s' : venom_state) x y <=>
+    !j. j < sz ==>
+        mem_byte s'.vs_memory (w2n y + j) = mem_byte s.vs_memory (w2n x + j)
+End
+
+(* RICF's and IRCF's INVOKE: same callee, frames equal outside D, an
+   argument either equal or swapped from an input alloca (the copy) to an
+   output address holding the same bytes over the alloca's size. *)
+Definition dead_call_def:
+  dead_call D (k : num -> num option) inst s inst' t <=>
+    (inst'.inst_opcode = INVOKE ==>
+       inst.inst_opcode = INVOKE /\ dead_frame_eq D s t /\
+       ?nm ops ops' args args'.
+         decode_invoke inst = SOME (nm,ops) /\
+         decode_invoke inst' = SOME (nm,ops') /\
+         eval_operands ops s = SOME args /\ eval_operands ops' t = SOME args' /\
+         LIST_REL (\x y. y = x \/
+                         ?id sz. FLOOKUP s.vs_allocas id = SOME (w2n x, sz) /\
+                                 ptr_bytes_eq sz s t x y) args args')
+End
+
+(* K2, relocation by k (LowerDload 27, ConcretizeMemLoc 37, FmpLowering 38,
+   RemoveUnused 28/33/36 deleting dead allocas): a byte at a moves to k a,
+   a word is equal or a relocated address, the layout fields are free. *)
+Definition reloc_word_def:
+  reloc_word (k : num -> num option) (x : bytes32) (y : bytes32) <=>
+    y = x \/ k (w2n x) = SOME (w2n y)
+End
+
+Definition layout_free_def:
+  layout_free (s : venom_state) =
+    execution_frame (s with <| vs_memory := []; vs_params := [];
+                               vs_allocas := FEMPTY; vs_alloca_next := 0;
+                               vs_fmp := 0w; vs_call_entry_fmp := 0w;
+                               vs_initial_fmp := 0w |>)
+End
+
+Definition reloc_frame_def:
+  reloc_frame k s s' <=>
+    layout_free s' = layout_free s /\
+    LIST_REL (reloc_word k) s.vs_params s'.vs_params /\
+    !a z. k a = SOME z ==> mem_byte s'.vs_memory z = mem_byte s.vs_memory a
+End
+
+Definition reloc_res_def:
+  reloc_res k r r' <=>
+    case (r, r') of
+      (IntRet v s, IntRet v' s') =>
+        LIST_REL (reloc_word k) v.iret_values v'.iret_values /\
+        reloc_frame k s s'
+    | (Halt s, Halt s') => reloc_frame k s s'
+    | _ => F
+End
+
+Definition reloc_call_def:
+  reloc_call k inst s inst' t <=>
+    (inst'.inst_opcode = INVOKE ==>
+       inst.inst_opcode = INVOKE /\ reloc_frame k s t /\
+       ?nm ops ops' args args'.
+         decode_invoke inst = SOME (nm,ops) /\
+         decode_invoke inst' = SOME (nm,ops') /\
+         eval_operands ops s = SOME args /\ eval_operands ops' t = SOME args' /\
+         LIST_REL (reloc_word k) args args')
+End
+
+(* The occurrences that depart from equality in oc_res or oc_call (K3 is
+   FmpPrune's normalisation at 56).  Gas-variant occurrences (RemoveUnused
+   28 33 36 45 50 55 57, DFT 59) depart in oc_entry only: with the entry
+   chosen per run and per state, the readings left over are equal. *)
+Datatype:
+  o2_kind = KEq | KDead | KReloc | KNorm
+End
+
+Definition o2_kind_at_def:
+  o2_kind_at (p : num) =
+    if MEM p [9n; 17; 24; 25; 26; 29] then KDead
+    else if MEM p [27n; 28; 33; 36; 37; 38] then KReloc
+    else if p = 56 then KNorm
+    else KEq
+End
+
+Definition occ_of_kind_def:
+  (occ_of_kind KEq D N oc <=>
+     oc.oc_res = (\k. frame_result_rel) /\ oc.oc_corr = (\k. mem_corr) /\
+     oc.oc_call = (\k. call_corr)) /\
+  (occ_of_kind KDead D N oc <=>
+     oc.oc_res = dead_res D /\ oc.oc_call = dead_call D) /\
+  (occ_of_kind KReloc D N oc <=>
+     oc.oc_res = reloc_res /\ oc.oc_call = reloc_call) /\
+  (occ_of_kind KNorm D N oc <=>
+     oc.oc_res = (\k r r'. frame_result_rel (exec_result_map N r) (exec_result_map N r')) /\
+     oc.oc_corr = (\k. mem_corr) /\
+     oc.oc_call = (\k i s i' t. call_corr i (N s) i' (N t)))
+End
+
+(* ===== Cuts, the INVOKE hand-off and the walk step ===== *)
 
 (* The cut context of function name at form k, with every other function
    at form j: form m n is function n after the walk's first m passes. *)
@@ -198,52 +273,328 @@ Definition cut_ctx_def:
         C.ctx_functions
 End
 
-(* Callees of X correspond to their namesakes in X' (the hand-off the
-   induction hypothesis gives; FmpPrune's whole-context step reads it
-   instead of fmp_stage_root's joint stack relation). *)
+Definition all_at_def:
+  all_at (C : venom_context) (form : num -> string -> ir_function) j =
+    C with ctx_functions := MAP (\g. form j g.fn_name) C.ctx_functions
+End
+
+(* Callees of X correspond to their namesakes in X', under the callee
+   occurrence's relations and the entry guard. *)
 Definition o2_callee_rel_def:
-  o2_callee_rel E N X X' <=>
+  o2_callee_rel oc Inv X X' <=>
     ctx_fn_names X' = ctx_fn_names X /\
     !name g g'.
       lookup_function name X.ctx_functions = SOME g /\
       lookup_function name X'.ctx_functions = SOME g' ==>
-      !t0. fn_entry_state g' t0 ==>
-        ?s0. fn_entry_state g s0 /\ E g g' s0 t0 /\
-             o2_run_sim N X X' g g' s0 t0
+      o2_run_sim oc Inv X X' g g'
+End
+
+(* The hand-off: an output INVOKE step from a state oc_call relates to an
+   input one is matched by the input INVOKE step, the callee pair being
+   related by occ.  The caller's call relation must put the callee entries
+   in occ's entry relation for some k' and map occ's result relation back
+   to the caller's state relation; this is the premise each kind pair
+   (caller kind, callee kind) discharges once. *)
+Definition o2_call_handoff_def:
+  o2_call_handoff oc occ Inv X X' <=>
+    o2_callee_rel occ Inv X X' ==>
+    !k fuel' inst s inst' t t1.
+      inst'.inst_opcode = INVOKE /\ oc.oc_call k inst s inst' t /\
+      step_inst fuel' X' inst' t = OK t1 ==>
+      ?fuel s1. step_inst fuel X inst s = OK s1 /\
+                oc.oc_corr k inst s1 inst' t1
 End
 
 (* Cut (a,b) for function name: form a against callees at form a, to form
-   b against callees at form b.  The cuts are (0,23), (23,36), (36,37),
-   (37,56) and (56,60); every cut's start is the previous cut's end, so a
-   caller never runs un-lowered against a lowered callee. *)
+   b against callees at form b.  oc is the cut's composed occurrence. *)
 Definition o2_cut_stmt_def:
-  o2_cut_stmt E N Corr Inv Rf Arm C form name (a : num) (b : num) <=>
-    reflect_owed Rf Inv (cut_ctx C form name a a) (cut_ctx C form name b b)
+  o2_cut_stmt oc Inv Arm C form name (a : num) (b : num) <=>
+    o2_run_sim oc Inv (cut_ctx C form name a a) (cut_ctx C form name b b)
       (form a name) (form b name) /\
-    !t0. fn_entry_state (form b name) t0 ==>
-      ?s0. fn_entry_state (form a name) s0 /\
-           E (form a name) (form b name) s0 t0 /\
-           (fn_entry_inv Inv (cut_ctx C form name a a) (form a name) s0 ==>
-              o2_run_sim N (cut_ctx C form name a a) (cut_ctx C form name b b)
-                (form a name) (form b name) s0 t0 /\
-              o2_frame_corr N Corr Arm (cut_ctx C form name a a)
-                (cut_ctx C form name b b) (form a name) (form b name) s0 t0)
+    o2_frame_corr oc Arm Inv (cut_ctx C form name a a)
+      (cut_ctx C form name b b) (form a name) (form b name)
 End
 
 Definition o2_cuts_def:
   o2_cuts = [(0n,23n); (23,36); (36,37); (37,56); (56,60)]
 End
 
-(* The induction step over callee_first: every cut of every callee gives
-   every cut of the caller.  E, N, Corr, Inv and Rf are per cut; Rf is
-   NONE for the cuts ending at or before 36. *)
+(* The induction step over callee_first, for the family: occ a is cut a's
+   composed occurrence and Inv a its invariant.  The hand-off premise is
+   per cut, between the caller's occurrence and the callee's, and Inv
+   chains across cuts (inv_entry_closed: an entry of form b related to an
+   Inv a entry of form a satisfies Inv b). *)
+Definition inv_entry_closed_def:
+  inv_entry_closed oc InvA InvB XA XB (f : ir_function) f' <=>
+    !k s0 t0. fn_entry_state f' t0 /\ o2_entry_ok oc InvA XA f f' k s0 t0 ==>
+              fn_entry_inv InvB XB f' t0
+End
+
 Definition o2_walk_step_def:
-  o2_walk_step E N Corr Inv Rf Arm C form name <=>
+  o2_walk_step occ Inv Arm C form name <=>
+    callee_first (ctx_fn_names C) (all_at C form 0).ctx_functions /\
+    (!a b. MEM (a,b) o2_cuts ==>
+       o2_call_handoff (occ a) (occ a) (Inv a)
+         (cut_ctx C form name a a) (cut_ctx C form name b b) /\
+       !b'. MEM (b,b') o2_cuts ==>
+            inv_entry_closed (occ a) (Inv a) (Inv b)
+              (cut_ctx C form name a a) (cut_ctx C form name b b)
+              (form a name) (form b name)) /\
     (!g. MEM g (fn_invoke_targets (form 0 name)) ==>
-         EVERY (\(a,b). o2_cut_stmt (E a) (N a) (Corr a) (Inv a) (Rf a) Arm C form g a b)
-           o2_cuts) ==>
-    EVERY (\(a,b). o2_cut_stmt (E a) (N a) (Corr a) (Inv a) (Rf a) Arm C form name a b)
-      o2_cuts
+         EVERY (\(a,b). o2_cut_stmt (occ a) (Inv a) Arm C form g a b) o2_cuts) ==>
+    EVERY (\(a,b). o2_cut_stmt (occ a) (Inv a) Arm C form name a b) o2_cuts
+End
+
+(* ===== The readonly fact, pulled back to form 36 ===== *)
+
+(* fn's invoke parameters as the analysis collects them. *)
+Definition rma_params_def:
+  rma_params M fn = (collect_param_info M fn).fpi_invoke_params
+End
+
+(* The true root: least fixpoint through ASSIGN, ADD, SUB and PHI from the
+   i-th invoke parameter.  The analysis's walk gives every parameter on a
+   def cycle; this one does not, so passes that break cycles (PhiElim 51)
+   keep it syntactically. *)
+Inductive param_root:
+[~param:]
+  (!M fn i. i < LENGTH (rma_params M fn) ==>
+            param_root M fn i (EL i (rma_params M fn)))
+[~step:]
+  (!M fn i inst u v.
+     MEM inst (fn_insts fn) /\
+     MEM inst.inst_opcode [ASSIGN; ADD; SUB; PHI] /\
+     MEM (Var u) inst.inst_operands /\ param_root M fn i u /\
+     MEM v inst.inst_outputs ==>
+     param_root M fn i v)
+End
+
+(* A write site rooted at parameter i: a memory write whose offset is
+   rooted there, or an INVOKE passing a rooted value where R does not mark
+   the callee position readonly (an unknown callee counts as writing). *)
+Definition rooted_site_def:
+  rooted_site M (R : (string, bool list) fmap) (C : venom_context) fn i inst <=>
+    MEM inst (fn_insts fn) /\
+    ((inst.inst_opcode <> INVOKE /\
+      ?ops v. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
+              param_root M fn i v) \/
+     (inst.inst_opcode = INVOKE /\
+      ?tgt args j v. inst.inst_operands = tgt :: args /\ j < LENGTH args /\
+                     EL j args = Var v /\ param_root M fn i v /\
+                     ~(?nm. tgt = Label nm /\
+                            EXISTS (\g. g.fn_name = nm) C.ctx_functions /\
+                            callee_arg_readonly R nm j)))
+End
+
+(* The analysis marks every true-root site: a parameter it calls readonly
+   has none.  (OWHILE's NONE gives FEMPTY, readonly nowhere.) *)
+Definition rma_root_complete_def:
+  rma_root_complete (C : venom_context) <=>
+    !fn i inst.
+      MEM fn C.ctx_functions /\
+      rooted_site (icf_fn_meta_of C) (readonly_mem_analyze C) C fn i inst ==>
+      ~rma_is_readonly (readonly_mem_analyze C) fn.fn_name i
+End
+
+(* A pass keeps rooted sites: a site rooted at i in the input has one
+   rooted at i in the output.  M, R and C stay those of the finished
+   context. *)
+Definition sites_kept_def:
+  sites_kept M R C (f : ir_function) f' <=>
+    !i inst. rooted_site M R C f i inst ==> ?inst'. rooted_site M R C f' i inst'
+End
+
+(* AlgebraicOpt 48 drops a root at "sub x, x" (to 0) and "sub -1, x" (to
+   not x).  Both have a rooted subtrahend, which this excludes (the same
+   condition affine_pointer_ops states for pointer-derived variables). *)
+Definition rooted_sub_ok_def:
+  rooted_sub_ok M fn <=>
+    !inst a v i.
+      MEM inst (fn_insts fn) /\ inst.inst_opcode = SUB /\
+      inst.inst_operands = [a; Var v] ==> ~param_root M fn i v
+End
+
+(* 45-60, syntactic: each of the sixteen passes keeps rooted sites
+   (AlgebraicOpt given rooted_sub_ok of its input), so a parameter readonly
+   at form 60 has no rooted site at form 44. *)
+Definition pullback_45_60_def:
+  pullback_45_60 (C : venom_context) form <=>
+    (!g p. MEM g (ctx_fn_names C) /\ 44 <= p /\ p < 60 ==>
+       (p = 47 ==> rooted_sub_ok (icf_fn_meta_of (all_at C form 60)) (form p g)) ==>
+       sites_kept (icf_fn_meta_of (all_at C form 60))
+         (readonly_mem_analyze (all_at C form 60)) (all_at C form 60)
+         (form p g) (form (p + 1) g))
+End
+
+(* A site reached in some run from an Inv entry. *)
+Definition reached_site_def:
+  reached_site M R Inv X fn i inst <=>
+    rooted_site M R X fn i inst /\
+    ?s0 s. fn_entry_state fn s0 /\ fn_entry_inv Inv X fn s0 /\
+           frame_reach X fn s0 inst s
+End
+
+(* 37-43: a rooted site reached at form p has a rooted site at p+1.  37
+   rewrites only ALLOCA to a literal ASSIGN; 38 appends the hidden FMP
+   operand behind the user ones; SCCP folds only constant JNZ and ASSERT;
+   SimplifyCFG drops only unreachable blocks; MemMerge never merges across
+   a variable offset.  Taint: O1's pointer discipline at form 36 (taint_ok
+   forbids tainted offsets, INVOKE arguments and branch conditions). *)
+Definition pullback_37_43_def:
+  pullback_37_43 lo vs Inv (C : venom_context) form <=>
+    ptr_discipline lo (all_at C form 36) vs ==>
+    !g p i inst. MEM g (ctx_fn_names C) /\ 36 <= p /\ p < 43 /\
+      reached_site (icf_fn_meta_of (all_at C form 60))
+        (readonly_mem_analyze (all_at C form 60)) Inv
+        (cut_ctx C form g p p) (form p g) i inst ==>
+      ?inst'. rooted_site (icf_fn_meta_of (all_at C form 60))
+                (readonly_mem_analyze (all_at C form 60))
+                (all_at C form 60) (form (p + 1) g) i inst'
+End
+
+(* 44 is the tag's LoadElim; HOL main's store-NOP branch is the same
+   condition (every value recorded for the key equals the stored operand,
+   INVOKE clears the lattice), and the catch-up (PHI order, join identity,
+   untracked roots) leaves that branch alone.  A store it NOPs writes the
+   bytes already there, at every reachable state. *)
+Definition le_nopped_def:
+  le_nopped fn fn' inst <=>
+    MEM inst (fn_insts fn) /\ inst.inst_opcode <> NOP /\
+    ?inst'. MEM inst' (fn_insts fn') /\ inst'.inst_id = inst.inst_id /\
+            inst'.inst_opcode = NOP
+End
+
+Definition load_elim_nop_keeps_def:
+  load_elim_nop_keeps Inv X fn <=>
+    !s0 inst s fuel s1.
+      fn_entry_state fn s0 /\ fn_entry_inv Inv X fn s0 /\
+      frame_reach X fn s0 inst s /\
+      le_nopped fn (load_elim_function fn) inst /\
+      step_inst fuel X inst s = OK s1 ==>
+      !j. mem_byte s1.vs_memory j = mem_byte s.vs_memory j
+End
+
+(* 36 to 44 combined: a rooted step at form 36 that changes a byte has a
+   rooted site at form 44.  From pullback_37_43, load_elim_nop_keeps at 43
+   and the back-transport of 44a's redundancy to form 36 (the record source
+   and the window without an aliasing write correspond through 37-43;
+   believed, not checked). *)
+Definition pullback_36_44_def:
+  pullback_36_44 Inv (C : venom_context) form <=>
+    !g s0 inst s fuel s1 i j.
+      MEM g (ctx_fn_names C) /\
+      fn_entry_state (form 36 g) s0 /\
+      fn_entry_inv Inv (cut_ctx C form g 36 36) (form 36 g) s0 /\
+      frame_reach (cut_ctx C form g 36 36) (form 36 g) s0 inst s /\
+      rooted_site (icf_fn_meta_of (all_at C form 60))
+        (readonly_mem_analyze (all_at C form 60)) (all_at C form 60)
+        (form 36 g) i inst /\
+      step_inst fuel (cut_ctx C form g 36 36) inst s = OK s1 /\
+      mem_byte s1.vs_memory j <> mem_byte s.vs_memory j ==>
+      ?inst'. rooted_site (icf_fn_meta_of (all_at C form 60))
+                (readonly_mem_analyze (all_at C form 60))
+                (all_at C form 60) (form 44 g) i inst'
+End
+
+(* At form 36, on O1's pointer invariant: a step that changes a byte of
+   the buffer parameter i points to (Prov s0 i j: in that buffer, outside
+   the frame's own memory, reachable through no other parameter) is a site
+   rooted at i.  For INVOKE steps the callee's own instance of
+   ricf_callee_ok is the induction hypothesis. *)
+Definition form36_rooted_writes_def:
+  form36_rooted_writes PDisc Prov (C : venom_context) form g <=>
+    PDisc (all_at C form 36) ==>
+    !s0 inst s fuel s1 i j.
+      fn_entry_state (form 36 g) s0 /\ Prov s0 i j /\
+      frame_reach (cut_ctx C form g 36 36) (form 36 g) s0 inst s /\
+      step_inst fuel (cut_ctx C form g 36 36) inst s = OK s1 /\
+      mem_byte s1.vs_memory j <> mem_byte s.vs_memory j ==>
+      rooted_site (icf_fn_meta_of (all_at C form 60))
+        (readonly_mem_analyze (all_at C form 60)) (all_at C form 60)
+        (form 36 g) i inst
+End
+
+(* Some reachable step of fn's frame changes the value of byte i (an INVOKE
+   is one step, so its callees' writes count). *)
+Definition frame_changes_def:
+  frame_changes X fn s0 (i : num) <=>
+    ?inst s s1 fuel.
+      frame_reach X fn s0 inst s /\ step_inst fuel X inst s = OK s1 /\
+      mem_byte s1.vs_memory i <> mem_byte s.vs_memory i
+End
+
+(* RICF's premise, stepwise (the forwarded callee reads the caller's bytes
+   while it runs): no step of the callee frame an INVOKE enters, from an
+   Inv state, changes a byte of the caller allocation passed at a readonly
+   position, provided no mutable sibling argument points into it (the
+   counterexample "invoke @g(%a, %a)", parameter 0 readonly, 1 mutable). *)
+Definition ricf_callee_ok_def:
+  ricf_callee_ok Obs Inv X (fn : ir_function) <=>
+    !s0 inst s nm ops i p id base sz g args sg j.
+      fn_entry_state fn s0 /\ fn_entry_inv Inv X fn s0 /\
+      frame_reach X fn s0 inst s /\
+      decode_invoke inst = SOME (nm, ops) /\ i < LENGTH ops /\
+      rma_is_readonly (readonly_mem_analyze Obs) nm i /\
+      eval_operand (EL i ops) s = SOME p /\
+      FLOOKUP s.vs_allocas id = SOME (base, sz) /\ base = w2n p /\
+      (!m q. m < LENGTH ops /\ m <> i /\
+             ~rma_is_readonly (readonly_mem_analyze Obs) nm m /\
+             eval_operand (EL m ops) s = SOME q ==>
+             ~(base <= w2n q /\ w2n q < base + sz)) /\
+      lookup_function nm X.ctx_functions = SOME g /\
+      eval_operands ops s = SOME args /\ setup_callee g args s = SOME sg /\
+      base <= j /\ j < base + sz ==>
+      ~frame_changes X g sg j
+End
+
+(* R1's composition, by statement: the caller at 24 against callees at 36.
+   callee_first orders the induction; per callee, the form-36 lemma, the
+   two pullbacks and the analysis's completeness at form 60 give that a
+   readonly position's buffer is never changed; Entry carries the caller's
+   INVOKE (readonly position, no mutable sibling) to Prov at the callee's
+   entry. *)
+Definition ricf_need_composes_def:
+  ricf_need_composes lo vs PDisc Prov Entry Inv (C : venom_context) form <=>
+    callee_first (ctx_fn_names C) (all_at C form 0).ctx_functions /\
+    rma_root_complete (all_at C form 60) /\
+    pullback_45_60 C form /\ pullback_37_43 lo vs Inv C form /\
+    pullback_36_44 Inv C form /\
+    (!g. MEM g (ctx_fn_names C) ==> form36_rooted_writes PDisc Prov C form g) /\
+    PDisc (all_at C form 36) /\ Entry PDisc Prov ==>
+    !f. MEM f (ctx_fn_names C) ==>
+        ricf_callee_ok (all_at C form 60) Inv (cut_ctx C form f 24 36) (form 24 f)
+End
+
+(* ===== The gas splice across INVOKE ===== *)
+
+(* A frame's run up to a point depends only on the readings it has used:
+   the unread suffix may be swapped.  An exhausted read pops nothing and
+   gives 0w, so once the stream is empty the used prefix p may run past
+   the entry stream with zeros. *)
+Definition gas_suffix_free_def:
+  gas_suffix_free X fn <=>
+    !s0 inst s. frame_reach X fn s0 inst s ==>
+      ?p. (s0.vs_gas_readings = p ++ s.vs_gas_readings \/
+           s.vs_gas_readings = [] /\ isPREFIX s0.vs_gas_readings p /\
+           EVERY ($= 0w) (DROP (LENGTH s0.vs_gas_readings) p)) /\
+          !gs. frame_reach X fn (s0 with vs_gas_readings := p ++ gs) inst
+                 (s with vs_gas_readings := gs)
+End
+
+(* The gas instance of the hand-off: an output INVOKE step whose callee
+   pair is gas-variant is matched by an input INVOKE step from the same
+   state with the callee's chosen readings in place of the caller's
+   unread suffix. *)
+Definition gas_splice_invoke_def:
+  gas_splice_invoke oc Inv X X' <=>
+    o2_callee_rel oc Inv X X' /\
+    (!k f f' s t. oc.oc_entry k f f' s t <=> gas_variant t s) ==>
+    !fuel' inst s t t1.
+      inst.inst_opcode = INVOKE /\ gas_variant s t /\
+      step_inst fuel' X' inst t = OK t1 ==>
+      ?rs fuel s1.
+        step_inst fuel X inst (s with vs_gas_readings := rs) = OK s1 /\
+        s1 = (t1 with vs_gas_readings := s1.vs_gas_readings)
 End
 
 (* ===== Trial R1: instances by statement ===== *)
@@ -256,21 +607,21 @@ End
 Definition exact_occ_def:
   exact_occ pre post =
     <| oc_pre := pre; oc_post := post;
-       oc_entry := (\f f' (s : venom_state) t. s = t);
-       oc_norm := I; oc_corr := mem_corr; oc_reflect := NONE |>
+       oc_entry := (\k f f' (s : venom_state) t. s = t);
+       oc_res := (\k. frame_result_rel); oc_corr := (\k. mem_corr);
+       oc_call := (\k. call_corr) |>
 End
 
-(* An exact occurrence that may sit after 36: Rf is SOME reflect_id there (RemoveUnused: reflect_gas),
-   NONE before. *)
-Definition late_occ_def:
-  late_occ Rf pre post = exact_occ pre post with oc_reflect := Rf
+Definition gas_occ_def:
+  gas_occ pre post =
+    exact_occ pre post with oc_entry := (\k f f' s t. gas_variant t s)
 End
 
 (* PhiElimination: exact, any context. *)
 Definition phi_elim_instance_def:
-  phi_elim_instance Rf Arm <=>
+  phi_elim_instance Arm <=>
     o2_pass_contract
-      (late_occ Rf
+      (exact_occ
          (\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
                fn_pseudos_prefix fn /\ first_block_no_preds fn /\
                first_block_no_phi fn)
@@ -279,25 +630,22 @@ Definition phi_elim_instance_def:
       (\Obs (supply : ir_supply) fn. SOME (phiTransform$transform_function fn, supply))
 End
 
-(* RemoveUnused: gas-variant; the input's GAS oracle is chosen from the
-   output's (remove_unused_function_correct_gas). *)
+(* RemoveUnused at 45-57: gas-variant entry only (before 37 it also
+   deletes dead allocas, a KReloc occurrence). *)
 Definition remove_unused_instance_def:
-  remove_unused_instance Rf Arm <=>
+  remove_unused_instance Arm <=>
     o2_pass_contract
-      <| oc_pre := (\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-                         alloca_pointer_confined fn);
-         oc_post := wf_function;
-         oc_entry := (\f f' s t. gas_variant t s);
-         oc_norm := I; oc_corr := mem_corr; oc_reflect := Rf |>
+      (gas_occ (\fn. wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+                     alloca_pointer_confined fn)
+               wf_function)
       no_inv no_inv
       (\Obs X X' fn fn'. same_callees Obs X X' fn fn' /\ venom_wf X)
       Arm (\Obs (supply : ir_supply) fn. SOME (remove_unused_function fn, supply))
 End
 
 (* MemMerge inside the 37-56 cut: its memory premise restated on the
-   lowered shape (lowered_mem_ok at the run's initial fmp), with the
-   decode-abort arm and an explicit no-wrap bound, neither of which
-   lowered_mem_ok gives; mm_static_mem_ok cannot be bridged from it. *)
+   lowered shape, with the decode-abort arm and an explicit no-wrap
+   bound. *)
 Definition mm_lowered_need_def:
   mm_lowered_need eom Arm (X : venom_context) fn inst s <=>
     in_revert_forward fn s \/ Arm fn s \/
@@ -310,271 +658,63 @@ End
 Definition mm_instance_def:
   mm_instance eom Arm Inv <=>
     o2_pass_contract
-      (late_occ (SOME reflect_id)
+      (exact_occ
          (\fn. fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ all_reachable fn)
          (\fn. wf_function fn /\ wf_ssa fn))
       Inv (mm_lowered_need eom Arm) same_callees Arm
       (\Obs (supply : ir_supply) fn. SOME (transform_function_supply supply fn))
 End
 
-(* RICF: the forwarding decision reads the readonly analysis of the
-   observed unit, whose callees are finished (form 60); the run is in the
-   23-36 cut, whose callees are at form 36.  So the premise about finished
-   callees must say of X's callees what the analysis says of Obs's: no
-   step of the callee frame an INVOKE enters changes a byte of the caller
-   allocation passed at a readonly position.  Stepwise, not net over the
-   INVOKE: the forwarded callee reads the caller's bytes while it runs. *)
-Definition ricf_callee_ok_def:
-  ricf_callee_ok Obs X (fn : ir_function) <=>
-    !s0 inst s nm ops i p id base sz g args sg j.
-      fn_entry_state fn s0 /\ frame_reach X fn s0 inst s /\
-      decode_invoke inst = SOME (nm, ops) /\ i < LENGTH ops /\
-      rma_is_readonly (readonly_mem_analyze Obs) nm i /\
-      eval_operand (EL i ops) s = SOME p /\
-      FLOOKUP s.vs_allocas id = SOME (base, sz) /\ base = w2n p /\
-      lookup_function nm X.ctx_functions = SOME g /\
-      eval_operands ops s = SOME args /\ setup_callee g args s = SOME sg /\
-      base <= j /\ j < base + sz ==>
-      ~frame_changes X g sg j
+(* The frame's own bytes: allocated after entry. *)
+Definition frame_own_def:
+  frame_own (s0 : venom_state) (s : venom_state) i <=>
+    s0.vs_alloca_next <= i /\ i < s.vs_alloca_next
 End
 
+(* RICF: KDead.  The copy's bytes are dead once the callee returns; the
+   INVOKE passes the source in place of the copy.  The callee lemma
+   behind dead_call (a callee that reads a readonly position's bytes only
+   and writes none sees the same run) is ricf_callee_ok's consumer. *)
 Definition ricf_instance_def:
-  ricf_instance Arm Inv <=>
+  ricf_instance Arm Inv D <=>
     o2_pass_contract
       (exact_occ
          (\fn. wf_ssa fn /\ ricf_full_alloca_copies fn /\
                ricf_no_derived_mutable_sibling fn /\ ricf_src_alloca fn /\
                ricf_param_order_ok fn)
-         wf_ssa)
+         wf_ssa
+       with <| oc_res := dead_res D; oc_call := dead_call D |>)
       Inv no_inv
       (\Obs X X' fn fn'. same_callees Obs X X' fn fn' /\
-                         ricf_callee_ok Obs X fn)
+                         ricf_callee_ok Obs Inv X fn)
       Arm
       (\Obs (supply : ir_supply) fn.
          SOME (ricf_transform_function (icf_fn_meta_of Obs)
                  Obs.ctx_functions (readonly_mem_analyze Obs) fn, supply))
 End
 
-(* FmpPrune, the last step of the 37-56 cut: the whole context at once,
-   entry states related by parameter prefix and return-PC token (not
-   frame_sim), results compared after fmp_prune_normalize, callees matched
-   by the hypothesis o2_callee_rel rather than fmp_stage_root. *)
+(* FmpPrune, the last step of the 37-56 cut: KNorm, the whole context at
+   once, callees matched by the hypothesis o2_callee_rel. *)
+Definition fmp_prune_occ_def:
+  fmp_prune_occ =
+    <| oc_pre := (\fn. canonical_param_prefix fn /\ wf_ssa fn /\
+                       fn_pseudos_prefix fn);
+       oc_post := (\fn. T);
+       oc_entry := (\k f f' s t. fmp_prune_params_rel f f' s t /\
+                                 fmp_prune_step_rel f {} s t);
+       oc_res := (\k r r'. frame_result_rel (exec_result_map fmp_prune_normalize r)
+                                            (exec_result_map fmp_prune_normalize r'));
+       oc_corr := (\k. mem_corr);
+       oc_call := (\k i s i' t. call_corr i (fmp_prune_normalize s) i'
+                                          (fmp_prune_normalize t)) |>
+End
+
 Definition fmp_prune_instance_def:
   fmp_prune_instance Arm <=>
-    o2_pass_contract
-      <| oc_pre := (\fn. canonical_param_prefix fn /\ wf_ssa fn /\
-                         fn_pseudos_prefix fn);
-         oc_post := (\fn. T);
-         oc_entry := (\f f' s t. fmp_prune_params_rel f f' s t /\
-                                 fmp_prune_step_rel f {} s t);
-         oc_norm := fmp_prune_normalize; oc_corr := mem_corr;
-         oc_reflect := SOME (\k f f' s t. fmp_prune_params_rel f f' s t /\
-                                fmp_prune_step_rel f {} s t /\
-                                map_within k (\a z. z = a)) |>
-      no_inv no_inv
-      (\Obs X X' fn fn'.
-         o1_fn_shape X fn /\
-         o2_callee_rel (\g g' s t. fmp_prune_params_rel g g' s t /\
-                                  fmp_prune_step_rel g {} s t)
-           fmp_prune_normalize X X')
+    o2_pass_contract fmp_prune_occ no_inv no_inv
+      (\Obs X X' fn fn'. o1_fn_shape X fn /\ o2_callee_rel fmp_prune_occ no_inv X X')
       Arm
       (\Obs (supply : ir_supply) fn. OPTION_MAP (\fn'. (fn', supply)) (fmp_prune_function fn))
-End
-
-(* ===== Reflection at the occurrences where it is least obvious ===== *)
-
-(* SCCP at 41: operands get constants equal to their values, JNZ becomes
-   JMP and ASSERT becomes NOP only where the lattice proves the outcome;
-   no memory write is removed.  Lockstep basis: sccp_exec_block_eq. *)
-Definition sccp_reflect_def:
-  sccp_reflect <=>
-    !X fn fn'.
-      venom_wf X /\ MEM fn X.ctx_functions /\ wf_ssa fn /\
-      sccp_function fn = SOME fn' ==>
-      o2_change_reflect reflect_id no_inv
-        X (ctx_with_fn X fn') fn fn'
-End
-
-(* SimplifyCFG at 42: drops blocks unreachable in its input's CFG (the
-   ones SCCP's JNZ-to-JMP at 41 cut off), JMPs and jump-only blocks; every
-   non-terminator of a reachable block stays.  Basis: fn_bisim_fuel's
-   lockstep, made step-level. *)
-Definition simplify_cfg_reflect_def:
-  simplify_cfg_reflect <=>
-    !X fn.
-      MEM fn X.ctx_functions /\ wf_function fn /\ fn_inst_wf fn /\
-      fn_shape_ok fn /\ first_block_no_preds fn /\ simplify_cfg_fn_ok fn ==>
-      o2_change_reflect reflect_id no_inv
-        X (ctx_with_fn X (simplify_cfg_fn fn)) fn (simplify_cfg_fn fn)
-End
-
-(* LoadElim at 26 and 44: a store becomes NOP only when every value the
-   lattice holds for its key equals the stored operand, so it changes no
-   byte's value; INVOKE clears the lattice.  At 26 the clause is not owed
-   (the 23-36 cut's callees are already at 36); at 44 it is.  Basis: the
-   input-to-output lockstep le_coupled_nonterm_step (index offset by the
-   inserted PHIs).  Inv carries load_elim_function_correct's premises. *)
-Definition load_elim_reflect_def:
-  load_elim_reflect Inv <=>
-    !X fn.
-      MEM fn X.ctx_functions /\ wf_function fn /\ wf_ssa fn /\
-      reachability_closed Inv X ==>
-      o2_change_reflect reflect_id Inv
-        X (ctx_with_fn X (load_elim_function fn)) fn (load_elim_function fn)
-End
-
-(* ConcretizeMemLoc at 37, frame level.  cs maps each caller-owned site
-   live at entry, (input base, size), to its output base: the caller arm
-   of relocation_pair (activation_cache below the current frame), with
-   positions = concretize_positions of the output context.  Entry states
-   agree on those bytes at the relocated addresses, on the reserved
-   region below lo, and on parameters up to the same shift. *)
-Definition concretize_entry_rel_def:
-  concretize_entry_rel lo (cs : (num # num) |-> num) (s0 : venom_state) t0 <=>
-    (!b sz c d sz' c'.
-       FLOOKUP cs (b,sz) = SOME c /\ FLOOKUP cs (d,sz') = SOME c' /\
-       (b,sz) <> (d,sz') ==>
-       (b + sz <= d \/ d + sz' <= b) /\ (c + sz <= c' \/ c' + sz' <= c)) /\
-    (!b sz c j. FLOOKUP cs (b,sz) = SOME c /\ j < sz ==>
-       lo <= b /\ mem_byte t0.vs_memory (c + j) = mem_byte s0.vs_memory (b + j)) /\
-    (!i. i < lo ==> mem_byte t0.vs_memory i = mem_byte s0.vs_memory i) /\
-    LIST_REL (\x y. x = y \/
-                    ?b sz c. FLOOKUP cs (b,sz) = SOME c /\
-                             b <= w2n x /\ w2n x < b + sz /\
-                             w2n y = c + (w2n x - b))
-      s0.vs_params t0.vs_params
-End
-
-Definition concretize_image_def:
-  concretize_image lo (cs : (num # num) |-> num) a z <=>
-    (a < lo /\ z = a) \/
-    ?b sz c. FLOOKUP cs (b,sz) = SOME c /\ b <= a /\ a < b + sz /\
-             z = c + (a - b)
-End
-
-Definition concretize_reflect_rel_def:
-  concretize_reflect_rel lo k (f : ir_function) (f' : ir_function) s t <=>
-    ?cs. concretize_entry_rel lo cs s t /\ map_within k (concretize_image lo cs)
-End
-
-(* The 36-37 cut's clause. *)
-Definition concretize_reflect_def:
-  concretize_reflect lo Inv C form name <=>
-    reflect_owed (SOME (concretize_reflect_rel lo)) Inv
-      (cut_ctx C form name 36 36) (cut_ctx C form name 37 37)
-      (form 36 name) (form 37 name)
-End
-
-(* FmpLowering at 38, frame level: the caller's live DALLOCA sites sm,
-   source (base, size) to target (base, root id), placed as fmp_sites_ok
-   says, memory agreeing as ld_memory_agree says below eom outside the
-   taint mask and on the sites at the shifted address.  The shift is per
-   site, not constant (runner reclaim). *)
-Definition fmp_entry_rel_def:
-  fmp_entry_rel eom mask sm (s0 : venom_state) (t0 : venom_state) <=>
-    fmp_sites_ok sm (w2n t0.vs_initial_fmp) (w2n s0.vs_initial_fmp)
-      (w2n t0.vs_fmp) s0.vs_fmp /\
-    ld_memory_agree (fmp_ld_sites sm) eom mask s0.vs_memory t0.vs_memory
-End
-
-Definition fmp_image_def:
-  fmp_image eom (mask : num set) (sm : (num # num) |-> (num # num)) a z <=>
-    (a < eom /\ a NOTIN mask /\ z = a) \/
-    ?b w c id j. FLOOKUP sm (b,w) = SOME (c,id) /\ j < w /\
-                 a = b + j /\ z = c + j
-End
-
-Definition fmp_reflect_rel_def:
-  fmp_reflect_rel k (f : ir_function) (f' : ir_function) s t <=>
-    ?eom mask sm. fmp_entry_rel eom mask sm s t /\
-                  map_within k (fmp_image eom mask sm)
-End
-
-(* FmpLowering's part of the 37-56 cut: f_37 against {g_37} to f_38
-   against {g_55}. *)
-Definition fmp_lowering_reflect_def:
-  fmp_lowering_reflect Inv C form name <=>
-    reflect_owed (SOME fmp_reflect_rel) Inv
-      (cut_ctx C form name 37 37) (cut_ctx C form name 38 55)
-      (form 37 name) (form 38 name)
-End
-
-(* ===== The readonly lemma at the finished form ===== *)
-
-(* Syntactic readonly at form 60 gives no change at form 60.  PDisc is
-   the lowered-form pointer discipline the lemma needs, a property of the
-   code (not on main: O1 has provenance with concrete addresses only at
-   row 3, o1_static_inv's fn_static_ptr_ok plus access_ok eom G; after
-   FmpLowering only lowered_mem_ok's ranges).  Prov s0 i j: at entry,
-   byte j is in the buffer parameter i points to, outside the callee's
-   own memory and reachable through no other parameter. *)
-Definition rma_lowered_sound_def:
-  rma_lowered_sound PDisc Prov (C : venom_context) <=>
-    PDisc C ==>
-    !nm g i s0 j.
-      lookup_function nm C.ctx_functions = SOME g /\
-      rma_is_readonly (readonly_mem_analyze C) nm i /\
-      fn_entry_state g s0 /\ Prov s0 i j ==>
-      ~frame_changes C g s0 j
-End
-
-Definition all_at_def:
-  all_at (C : venom_context) (form : num -> string -> ir_function) j =
-    C with ctx_functions := MAP (\g. form j g.fn_name) C.ctx_functions
-End
-
-(* R1's composition for RICF and IRCF, by statement: each callee's three
-   late cuts reflect (E37: concretize_reflect_rel, E56: the 37-56 cut's
-   relation, FmpLowering's composed with the 17 middle passes' and
-   FmpPrune's, E60: 57-60's), the readonly lemma holds at form 60, and
-   Transport carries Prov from a form-36 entry along related entries to
-   form 60; then RICF's premise holds for every caller at 24.  Contexts:
-   the caller runs at 24 against callees at 36; a callee's frame never
-   enters its caller (callee_first), so its cut context's caller form
-   does not matter. *)
-Definition ricf_need_composes_def:
-  ricf_need_composes E37 E56 E60 Inv PDisc Prov Transport C form <=>
-    (!g. MEM g (ctx_fn_names C) ==>
-       reflect_owed (SOME E37) Inv (cut_ctx C form g 36 36)
-         (cut_ctx C form g 37 37) (form 36 g) (form 37 g) /\
-       reflect_owed (SOME E56) Inv (cut_ctx C form g 37 37)
-         (cut_ctx C form g 56 56) (form 37 g) (form 56 g) /\
-       reflect_owed (SOME E60) Inv (cut_ctx C form g 56 56)
-         (cut_ctx C form g 60 60) (form 56 g) (form 60 g)) /\
-    rma_lowered_sound PDisc Prov (all_at C form 60) /\
-    PDisc (all_at C form 60) /\ Transport E37 E56 E60 Prov ==>
-    !f. MEM f (ctx_fn_names C) ==>
-        ricf_callee_ok (all_at C form 60) (cut_ctx C form f 24 36) (form 24 f)
-End
-
-(* ===== The gas splice across INVOKE (the fifth 3 December condition) ===== *)
-
-(* A frame's run up to a point depends only on the readings it has used:
-   any unread suffix may be swapped.  While readings remain, no exhausted
-   (0w) read has happened. *)
-Definition gas_suffix_free_def:
-  gas_suffix_free X fn <=>
-    !s0 inst s. frame_reach X fn s0 inst s /\ s.vs_gas_readings <> [] ==>
-      ?p. s0.vs_gas_readings = p ++ s.vs_gas_readings /\
-          !gs. frame_reach X fn (s0 with vs_gas_readings := p ++ gs) inst
-                 (s with vs_gas_readings := gs)
-End
-
-(* An output INVOKE step whose callee pair is gas-variant (the callee's
-   input readings chosen from its output's) is matched by an input INVOKE
-   step from the same state with the callee's chosen readings in place of
-   the caller's unread suffix; with gas_suffix_free that is the caller's
-   chosen stream, prefix ++ callee choice. *)
-Definition gas_splice_invoke_def:
-  gas_splice_invoke N X X' <=>
-    (!s. (N s).vs_gas_readings = s.vs_gas_readings) /\
-    o2_callee_rel (\g g' s t. gas_variant s t) N X X' ==>
-    !fuel' inst s t t1.
-      inst.inst_opcode = INVOKE /\ gas_variant s t /\
-      step_inst fuel' X' inst t = OK t1 ==>
-      ?rs fuel s1.
-        step_inst fuel X inst (s with vs_gas_readings := rs) = OK s1 /\
-        state_equiv {} (N s1) (N t1)
 End
 
 (* ===== C2/X4: the instruction shape as a parameter ===== *)
