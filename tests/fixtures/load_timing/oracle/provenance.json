@@ -125,6 +125,10 @@
       "sha256": "e69553c6dc4e31e469935163482635f4ad591b111dab5fc4a2817bea48965eed"
     },
     {
+      "path": "bytecode/patches/5445-bound-abi-offset-pointers.patch",
+      "sha256": "8a262ea0cbafc326eded8e8ac51d6198d3d10a040be1fd1dd866a7a7d0772f6c"
+    },
+    {
       "path": "bytecode/patches/5448-cfg-normalization-jump-tables.patch",
       "sha256": "7d4f9f9f11d61050abffab0aefac58d242f36aa6e4b197060467aa90af91bc75"
     }

@@ -9,8 +9,8 @@
   },
   "fixtures": {
     "abi_dynamic": {
-      "deploy_sha256": "3229acd048ebfc7bc098e2e305846e3e9830e1db57276954f75dea2d858b3401",
-      "runtime_sha256": "4b8c5e8082717d29c0c257159a0997714e13a70051be802f532f5e88c1e45bf2",
+      "deploy_sha256": "200eded868549014749f804405db958f75b9d32dde67e6f6b3e69691fc315cfb",
+      "runtime_sha256": "e00cc48a7389eec9a9d74b0dcef07fb47390a4eabcf57d793ce6a2d331d509a1",
       "source": "python-o1-no-asm-opt-sources/abi_dynamic.vy",
       "source_sha256": "89725c5a088cd659ef40135815703d8125c3023efd4a94c46b980cd7812e8bca"
     },
