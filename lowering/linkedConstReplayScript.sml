@@ -335,8 +335,13 @@ Proof
          rpt conj_tac
          >~ [`for_rereads_length _ _ = _`]
          >- (irule subst_consts_stmts_mods_for_rereads_length >>
-             qexists_tac `mods` >> PairCases >> metis_tac[]) >>
-         (first_assum ACCEPT_TAC ORELSE metis_tac[]))
+             qexists_tac `mods` >> PairCases >> metis_tac[])
+         >~ [`!s. const_cells_agree roots s ==>
+                   eval_stmts cx _ s = eval_stmts cx lbody s`]
+         >- (qpat_assum `!shadow'. ok shadow' /\ IS_SOME (type_stmts shadow' ret lbody) ==> _`
+               (qspec_then `extend_local shadow nm ty F` mp_tac) >>
+             simp[]) >>
+         metis_tac[])
      >~ [`eval_stmt _ _ _ = eval_stmt _ (Expr e) _`]
      >- (once_rewrite_tac[EQ_SYM_EQ] >> rewrite_tac[GSYM const_computations_related_eq] >>
          simp[subst_consts_stmt_mods_def, evaluate_def] >>

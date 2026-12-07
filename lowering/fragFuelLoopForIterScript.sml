@@ -694,16 +694,13 @@ Theorem iter_compile_layout[local]:
   compile_stmt ce lc ty (For id fty (Array arr_e) bound body) s = (r,t) ==>
   r = () /\
   ?bc arr loc lenop idx cl bl il xl p c0 c1 b0 b1 i0 i1 reread.
-    (let arr_ty = expr_type arr_e in
-     let is_dynamic = (case arr_ty of ArrayT _ (Dynamic _) => T | _ => F) in
-     let count = (case arr_ty of ArrayT _ (Dynamic n) => n
-                               | ArrayT _ (Fixed n) => n | _ => 0) in
-     do arr_vv <- compile_expr ce arr_ty arr_e;
+    (do arr_vv <- compile_expr ce (expr_type arr_e) arr_e;
         arr_op <- return (vv_operand arr_vv);
         loc <- return (case vv_location arr_vv of SOME l => l | NONE => LocMemory);
-        len_op <- (if is_dynamic then
+        len_op <- (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
           compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc arr_op
-          else return (Lit (n2w count)));
+          else return (Lit (n2w (case expr_type arr_e of
+            ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))));
         body_cenv <- declare_local ce id fty;
         emit_local_alloca body_cenv id;
         entry_lbl <- fresh_label "iter_entry";
@@ -715,9 +712,11 @@ Theorem iter_compile_layout[local]:
         new_block entry_lbl;
         idx_var <- fresh_var;
         emit_inst ASSIGN [Lit 0w] [idx_var];
-        (if is_dynamic then
-          do invalid <- emit_op GT [len_op; Lit (n2w count)];
-             valid <- emit_op ISZERO [invalid]; emit_void ASSERT [valid] od
+        (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F) then
+          do invalid <- emit_op GT [len_op; Lit (n2w (case expr_type arr_e of
+               ArrayT _ (Dynamic n) => n | ArrayT _ (Fixed n) => n | _ => 0))];
+             valid <- emit_op ISZERO [invalid];
+             emit_void ASSERT [valid] od
          else return ());
         return (body_cenv,arr_op,loc,len_op,idx_var,
                 cond_lbl,body_lbl,incr_lbl,exit_lbl)
@@ -727,24 +726,28 @@ Theorem iter_compile_layout[local]:
                 is_slot_addressed loc /\ stmts_contain_writeable_call ce.ce_modules body) /\
     iter_condition ce loc reread arr idx lenop xl bl c0 = ((),c1) /\
     (do new_block bl; return () od) c1 = ((),b0) /\
-    (let arr_ty = expr_type arr_e in
-     let is_dynamic = (case arr_ty of ArrayT _ (Dynamic _) => T | _ => F) in
-     let arr_elem_ty = (case arr_ty of ArrayT et _ => et | _ => fty) in
-     do offset_base <- return (if is_dynamic then word_scale loc else 0);
+    (do offset_base <- return
+          (if (case expr_type arr_e of ArrayT _ (Dynamic _) => T | _ => F)
+           then word_scale loc else 0);
         idx_offset <- emit_op MUL [Var idx;
-          Lit (n2w (elem_size_in_location ce loc arr_elem_ty))];
+          Lit (n2w (elem_size_in_location ce loc
+            (case expr_type arr_e of ArrayT et _ => et | _ => fty)))];
         total_offset <- (if offset_base > 0 then
           emit_op ADD [Lit (n2w offset_base);idx_offset] else return idx_offset);
         elem_ptr <- emit_op ADD [arr;total_offset];
         (case FLOOKUP bc.ce_vars id of
            SOME (MemLoc off _) =>
              compile_iter_elem_copy ce elem_ptr (Lit (n2w off))
-               (elem_size_in_location ce loc arr_elem_ty)
-               loc (is_slot_addressed loc) fty arr_elem_ty
+               (elem_size_in_location ce loc
+                 (case expr_type arr_e of ArrayT et _ => et | _ => fty))
+               loc (is_slot_addressed loc) fty
+               (case expr_type arr_e of ArrayT et _ => et | _ => fty)
          | SOME (PtrVar ptr_op _) =>
              compile_iter_elem_copy ce elem_ptr ptr_op
-               (elem_size_in_location ce loc arr_elem_ty)
-               loc (is_slot_addressed loc) fty arr_elem_ty
+               (elem_size_in_location ce loc
+                 (case expr_type arr_e of ArrayT et _ => et | _ => fty))
+               loc (is_slot_addressed loc) fty
+               (case expr_type arr_e of ArrayT et _ => et | _ => fty)
          | _ => emit_void INVALID []);
         compile_stmts bc (InLoop xl il) ty body;
         emit_jmp_if_not_terminated il od) b0 = ((),b1) /\
@@ -1153,7 +1156,7 @@ Proof
   drule iter_compile_layout >> strip_tac >>
   drule_all iter_control_contract >> strip_tac >>
   `p.cs_next_var <= b0.cs_next_var` by decide_tac >>
-  drule_all iter_slice_contract >> strip_tac >>
+  drule_all (SIMP_RULE std_ss [LET_THM] iter_slice_contract) >> strip_tac >>
   drule_all iter_layout_structure >> strip_tac >>
   simp[] >>
   rename1 `frag_fuel Wv {} E st p Kpre` >>
