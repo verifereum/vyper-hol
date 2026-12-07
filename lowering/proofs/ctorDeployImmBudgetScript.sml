@@ -47,7 +47,7 @@ Theorem deploy_imm_alloca_budget_ok:
       (rpolicy, dunit, dout, prog, cplan)
     ==>
     imm_len tops + unit_alloca_budget dunit.cu_context +
-      32 * ctx_dload_count dunit.cu_context < dimword (:256)
+      32 * ctx_dload_count dunit.cu_context < 2 ** 254
 Proof
   rpt strip_tac >> drule deploy_imm_budget_ok >> decide_tac
 QED
