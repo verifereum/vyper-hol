@@ -796,6 +796,24 @@ Definition has_length_word_def:
   has_length_word ty = is_bytestring_type ty
 End
 
+Definition target_in_slot_storage_def:
+  target_in_slot_storage cenv (NameTarget _) = F ∧
+  target_in_slot_storage cenv (TopLevelNameTarget nsid) =
+    (case FLOOKUP cenv.ce_module_vars nsid of
+       SOME (StorageLoc _) => T
+     | SOME (TransientLoc _) => T
+     | _ => F) ∧
+  target_in_slot_storage cenv (SubscriptTarget bt _) = target_in_slot_storage cenv bt ∧
+  target_in_slot_storage cenv (AttributeTarget bt _) = target_in_slot_storage cenv bt
+End
+
+Definition is_slot_aggregate_def:
+  is_slot_aggregate (ArrayT _ (Fixed _)) = T ∧
+  is_slot_aggregate (TupleT _) = T ∧
+  is_slot_aggregate (StructT _) = T ∧
+  is_slot_aggregate _ = F
+End
+
 (* Reduced Name/Attribute/Subscript expressions can alias tuple targets. *)
 Definition is_memory_view_def:
   is_memory_view (Name _ _) = T ∧
@@ -862,9 +880,18 @@ Definition compile_stmt_def:
      for subtype assignments (e.g., DynArray[Bytes[540]] → DynArray[Bytes[704]]).
      Mirrors Python: vyper/codegen_venom/stmt.py:lower_Assign with _assign_value *)
   compile_stmt cenv lctx ty (Assign (BaseTarget bt) e) =
-    (if has_length_word (expr_type e) ∧ is_empty_value_expr e then
+    (if is_empty_value_expr e ∧
+        (has_length_word (expr_type e) ∨
+         (is_slot_aggregate (expr_type e) ∧ target_in_slot_storage cenv bt))
+     then
        do tgt_result <- compile_get_target_ptr compile_expr cenv bt;
-          compile_store_at_loc cenv.ce_imm_alloca (FST tgt_result) (Lit 0w) (FST (SND tgt_result))
+          let (dst, loc, pt) = tgt_result in
+          let dst_ty = case pt of SOME (ValPT t) => t | _ => expr_type e in
+          if has_length_word dst_ty then
+            compile_store_at_loc cenv.ce_imm_alloca dst (Lit 0w) loc
+          else
+            compile_store_empty_slots cenv dst dst_ty
+              (if loc = SOME LocTransient then TSTORE else SSTORE)
        od
      else
      let src_ty = lowered_value_type cenv e in
