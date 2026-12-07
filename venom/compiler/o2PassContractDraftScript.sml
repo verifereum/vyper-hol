@@ -854,7 +854,7 @@ Definition fmp_stretch_root_def:
     code_layout_valid vs' /\
     (!gs. o1_inv D 3 X (fmp_src_root vs' fmp gs)) /\
     fmp_variant_room (SOME fmp) X' vs' /\
-    max_live_eom X = SOME eom
+    max_live_eom X = SOME eom /\ max_live_eom X' = SOME eom
 End
 
 (* Two call stacks equal but for the readings saved in their frames. *)
