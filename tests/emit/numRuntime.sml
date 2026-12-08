@@ -14,4 +14,5 @@ structure numML = struct
   val xorb = IntInf.xorb
   fun less (m : num) n = m < n
   fun suc (m : num) = m + 1
+  fun power_two n = IntInf.<< (1, Word.fromInt (IntInf.toInt (IntInf.min (n, 4096))))
 end
