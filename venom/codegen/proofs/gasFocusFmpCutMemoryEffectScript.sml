@@ -344,14 +344,14 @@ QED
 Theorem focus_fmp_cut_read_range[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  ~in_revert_forward fn s /\ access_ok ceiling G fn inst s /\ taint_ok fn tn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
   eval_operand dst s = SOME x /\
   ((MEM inst.inst_opcode [MLOAD;ILOAD] /\ inst.inst_operands = [dst] /\ len = 32) \/
    (inst.inst_opcode = SHA3 /\ inst.inst_operands = [dst;sz] /\
      eval_operand sz s = SOME l /\ len = w2n l)) ==>
   ?y. eval_operand dst t = SOME y /\
-      (len = 0 \/ (w2n x = w2n y /\ w2n x+len <= eom) \/
+      (len = 0 \/ (w2n x = w2n y /\ w2n x+len <= ceiling) \/
        (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
          j+len <= z /\ w2n x = b+j /\ w2n y = c+j))
 Proof
@@ -385,9 +385,10 @@ QED
 Theorem focus_fmp_cut_read_result[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  ~in_revert_forward fn s /\ access_ok ceiling G fn inst s /\ taint_ok fn tn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
   ptr_use_static_ok P pv inst /\ FDOM G SUBSET pv /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
   MEM inst.inst_opcode [MLOAD;ILOAD;SHA3] /\
   terminates (step_inst_base inst s) ==>
   ?out a b. inst.inst_outputs = [out] /\
@@ -396,7 +397,6 @@ Theorem focus_fmp_cut_read_result[local]:
     word_agree_except (out_taint tn inst s) a b
 Proof
   strip_tac >>
-  `ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory` by fs[fmp_stage_rel_def] >>
   Cases_on `inst.inst_opcode = SHA3`
   >- (`?p sz out x l. inst.inst_operands = [p;sz] /\ inst.inst_outputs = [out] /\
          eval_operand p s = SOME x /\ eval_operand sz s = SOME l` by
@@ -415,7 +415,7 @@ Proof
       `op_taint tn sz = {}` by (drule_all taint_ok_observation_operand >> simp[]) >>
       `eval_operand sz t = SOME l` by (drule_all focus_fmp_cut_scalar_value >> simp[]) >>
       (`?y. eval_operand p t = SOME y /\
-         (w2n l = 0 \/ (w2n x = w2n y /\ w2n x+w2n l <= eom) \/
+         (w2n l = 0 \/ (w2n x = w2n y /\ w2n x+w2n l <= ceiling) \/
           (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
             j+w2n l <= z /\ w2n x = b+j /\ w2n y = c+j))` suffices_by
           (disch_then (qx_choose_then `y` (CONJUNCTS_THEN assume_tac)) >>
@@ -433,7 +433,7 @@ Proof
      namedCases_on `inst.inst_outputs` ["", "out outs"] >> simp[terminates_def] >>
      Cases_on `outs` >> simp[terminates_def]) >>
   (`?y. eval_operand p t = SOME y /\
-     (w2n x = w2n y /\ w2n x+32 <= eom \/
+     (w2n x = w2n y /\ w2n x+32 <= ceiling \/
       (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
         j+32 <= z /\ w2n x = b+j /\ w2n y = c+j))` suffices_by
      (disch_then (qx_choose_then `y` (CONJUNCTS_THEN assume_tac)) >>
@@ -449,7 +449,7 @@ QED
 Theorem focus_fmp_cut_write_range[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  ~in_revert_forward fn s /\ access_ok ceiling G fn inst s /\ taint_ok fn tn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
   eval_operand dst s = SOME d /\ eval_operand src s = SOME r /\
   ((MEM inst.inst_opcode [MSTORE;MSTORE8] /\ inst.inst_operands = [dst;src] /\
@@ -459,7 +459,7 @@ Theorem focus_fmp_cut_write_range[local]:
    (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
      eval_operand addr s = SOME a /\ eval_operand sz s = SOME l /\ len = w2n l)) ==>
   ?dt. eval_operand dst t = SOME dt /\
-    (len = 0 \/ (w2n d = w2n dt /\ w2n d+len <= eom) \/
+    (len = 0 \/ (w2n d = w2n dt /\ w2n d+len <= ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len <= z /\ w2n d = b+j /\ w2n dt = c+j))
 Proof
@@ -480,13 +480,13 @@ QED
 Theorem focus_fmp_cut_mcopy_source[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  ~in_revert_forward fn s /\ access_ok ceiling G fn inst s /\ taint_ok fn tn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
   inst.inst_opcode = MCOPY /\ inst.inst_operands = [dst;src;sz] /\
   eval_operand dst s = SOME d /\ eval_operand src s = SOME r /\
   eval_operand sz s = SOME l ==>
   ?rt. eval_operand src t = SOME rt /\
-    (w2n l = 0 \/ (w2n r = w2n rt /\ w2n r+w2n l <= eom) \/
+    (w2n l = 0 \/ (w2n r = w2n rt /\ w2n r+w2n l <= ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+w2n l <= z /\ w2n r = b+j /\ w2n rt = c+j))
 Proof
@@ -536,18 +536,26 @@ QED
 val cut_memory_point = ``
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  ~in_revert_forward fn s /\ access_ok ceiling G fn inst s /\ taint_ok fn tn inst s /\
   (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
   ptr_use_static_ok P pv inst /\ FDOM G SUBSET pv``;
 
+val cut_memory_pre = ``
+  ^cut_memory_point /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory``;
+
+val cut_geometry = ``
+  ld_joint_geometry (fmp_ld_sites sm) (FEMPTY : num # num |-> 256 # num) ceiling
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))``;
+
 val cut_write_result = ``?t1. step_inst_base inst t = OK t1 /\
-  ld_memory_agree (fmp_ld_sites sm) eom (step_taint inst s s1 tn).t_mem
+  ld_memory_agree (fmp_ld_sites sm) ceiling (step_taint inst s s1 tn).t_mem
     s1.vs_memory t1.vs_memory /\
   (s1 with vs_memory := s.vs_memory) = s /\
   (t1 with vs_memory := t.vs_memory) = t``;
 
 Theorem focus_fmp_cut_store_result[local]:
-  ^cut_memory_point /\ eom <= fmp0 /\ fmp0 <= raw0 /\
+  ^cut_memory_pre /\ ^cut_geometry /\
   MEM inst.inst_opcode [MSTORE;MSTORE8] /\
   step_inst_base inst s = r /\ terminates r ==>
   ?s1. r = OK s1 /\ ^cut_write_result
@@ -577,10 +585,9 @@ Proof
      drule_all taint_ok_operand_exclusion >> simp[]) >>
   qabbrev_tac `(len:num) = if inst.inst_opcode = MSTORE then 32 else 1` >>
   `len <> 0` by (simp[Abbr `len`] >> Cases_on `inst.inst_opcode = MSTORE` >> simp[]) >>
-  `ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory` by fs[fmp_stage_rel_def] >>
   `len = (if inst.inst_opcode = MSTORE then 32 else 1)` by simp[Abbr `len`] >>
   (`?dt. eval_operand dst t = SOME dt /\
-    (len = 0 \/ (w2n d = w2n dt /\ w2n d+len <= eom) \/
+    (len = 0 \/ (w2n d = w2n dt /\ w2n d+len <= ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len <= z /\ w2n d = b+j /\ w2n dt = c+j))` suffices_by
      (asm_rewrite_tac[] >>
@@ -589,7 +596,7 @@ Proof
       asm_rewrite_tac[] >> conj_tac
       >- (qexistsl_tac [`len`,`dst`,`v`,`src`,`y`,`d`,`dt`] >> asm_rewrite_tac[]) >>
       qexistsl_tac [`FEMPTY`,`MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm)))`] >>
-      irule fmp_mem_geometry_point >> simp[] >> metis_tac[])) >>
+      asm_rewrite_tac[])) >>
   irule focus_fmp_cut_write_range >>
   goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   goal_assum (drule_at (Pat `active_inst _ _ _`)) >>
@@ -618,7 +625,7 @@ Proof
 QED
 
 Theorem focus_fmp_cut_mcopy_result[local]:
-  ^cut_memory_point /\ eom <= fmp0 /\ fmp0 <= raw0 /\
+  ^cut_memory_pre /\ ^cut_geometry /\
   inst.inst_opcode = MCOPY /\ step_inst_base inst s = rs /\ terminates rs ==>
   ?s1. rs = OK s1 /\ ^cut_write_result
 Proof
@@ -636,14 +643,13 @@ Proof
      goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `ptr_use_static_ok _ _ _`)) >>
      simp[SF SFY_ss]) >>
-  `ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory` by fs[fmp_stage_rel_def] >>
   (`?rt. eval_operand src t = SOME rt /\
-    (w2n l = 0 \/ (w2n r = w2n rt /\ w2n r+w2n l <= eom) \/
+    (w2n l = 0 \/ (w2n r = w2n rt /\ w2n r+w2n l <= ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+w2n l <= z /\ w2n r = b+j /\ w2n rt = c+j))` suffices_by
      (disch_then (qx_choose_then `rt` (CONJUNCTS_THEN assume_tac)) >>
       (`?dt. eval_operand dst t = SOME dt /\
-        (w2n l = 0 \/ (w2n d = w2n dt /\ w2n d+w2n l <= eom) \/
+        (w2n l = 0 \/ (w2n d = w2n dt /\ w2n d+w2n l <= ceiling) \/
          (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
            j+w2n l <= z /\ w2n d = b+j /\ w2n dt = c+j))` suffices_by
          (disch_then (qx_choose_then `dt` (CONJUNCTS_THEN assume_tac)) >>
@@ -651,7 +657,7 @@ Proof
           asm_rewrite_tac[] >> conj_tac
           >- (qexistsl_tac [`d`,`dst`,`dt`,`l`,`r`,`rt`,`src`,`sz`] >> asm_rewrite_tac[]) >>
           qexistsl_tac [`FEMPTY`,`MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm)))`] >>
-          irule fmp_mem_geometry_point >> simp[] >> metis_tac[])) >>
+          asm_rewrite_tac[])) >>
       irule focus_fmp_cut_write_range >>
       goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
       goal_assum (drule_at (Pat `active_inst _ _ _`)) >>
@@ -660,7 +666,7 @@ Proof
 QED
 
 Theorem focus_fmp_cut_payload_point[local]:
-  ^cut_memory_point /\ eom <= fmp0 /\ fmp0 <= raw0 /\
+  ^cut_memory_pre /\ ^cut_geometry /\
   MEM inst.inst_opcode ^cut_payload_ops /\ step_inst_base inst s = rs /\ terminates rs ==>
   (?r'. step_inst_base inst t = r' /\
     (?s1. rs = Abort ExHalt_abort s1) /\ dead_result_rel D rs r') \/
@@ -692,15 +698,10 @@ Proof
        goal_assum (drule_at (Pat `ptr_use_static_ok _ _ _`)) >>
        simp[SF SFY_ss]) >>
   (`?dt. eval_operand dst t = SOME dt /\
-      (w2n l = 0 \/ (w2n d = w2n dt /\ w2n d+w2n l <= eom) \/
+      (w2n l = 0 \/ (w2n d = w2n dt /\ w2n d+w2n l <= ceiling) \/
        (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
          j+w2n l <= z /\ w2n d = b+j /\ w2n dt = c+j))` suffices_by
      (disch_then (qx_choose_then `dt` (CONJUNCTS_THEN assume_tac)) >>
-      `ld_joint_geometry (fmp_ld_sites sm) (FEMPTY : num # num |-> 256 # num) eom
-        (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
-          (irule fmp_mem_geometry_point >> simp[] >> metis_tac[]) >>
-      `ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory` by
-        fs[fmp_stage_rel_def] >>
       drule_all focus_fmp_cut_payload_result >> strip_tac
       >- (`rs = Abort ExHalt_abort (halt_state (set_returndata [] s))` by metis_tac[] >>
           disj1_tac >> simp[dead_result_rel_def]) >>
@@ -723,12 +724,13 @@ val cut_data = ``
      ?y. FLOOKUP t1.vs_vars v = SOME y /\
          (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
            (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-  ld_memory_agree (fmp_ld_sites sm) eom
+  ld_memory_agree (fmp_ld_sites sm) ceiling
     (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
   ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1``;
 
 Theorem focus_fmp_cut_read_data[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
   MEM inst.inst_opcode ^cut_read_ops /\ inst.inst_outputs = [out] /\
   word_agree_except (out_taint tn inst s) x y /\
   s1 = update_var out x s /\ t1 = update_var out y t ==>
@@ -743,7 +745,7 @@ QED
 Theorem focus_fmp_cut_write_data[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode ^cut_write_ops /\ inst_wf inst /\
-  ld_memory_agree (fmp_ld_sites sm) eom (step_taint inst s s1 tn).t_mem
+  ld_memory_agree (fmp_ld_sites sm) ceiling (step_taint inst s s1 tn).t_mem
     s1.vs_memory t1.vs_memory /\
   (s1 with vs_memory := s.vs_memory) = s /\
   (t1 with vs_memory := t.vs_memory) = t ==>
@@ -769,8 +771,8 @@ QED
 
 (* Local execution at the current instruction, before advancing either
    cursor. Only RETURNDATACOPY can abort in this class. *)
-Theorem focus_fmp_cut_memory_effect:
-  ^cut_memory_point /\ inst_wf inst /\ eom <= fmp0 /\ fmp0 <= raw0 /\
+Theorem focus_fmp_cut_memory_effect_at[local]:
+  ^cut_memory_pre /\ inst_wf inst /\ ^cut_geometry /\
   MEM inst.inst_opcode (^cut_read_ops ++ ^cut_write_ops) /\
   step_inst_base inst s = r /\ terminates r ==>
   ?r'. step_inst_base inst t = r' /\
@@ -806,4 +808,39 @@ Proof
   pure_rewrite_tac[TypeBase.case_def_of ``:exec_result``] >> BETA_TAC >>
   qexists_tac `t1` >> conj_tac >- simp[] >>
   irule focus_fmp_cut_write_data >> simp[SF SFY_ss]
+QED
+
+val cut_memory_point_locked = ``
+  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ taint_ok fn tn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
+  ptr_use_static_ok P pv inst /\ FDOM G SUBSET pv``;
+
+Theorem focus_fmp_cut_memory_effect:
+  ^cut_memory_point_locked /\ inst_wf inst /\
+  MEM inst.inst_opcode (^cut_read_ops ++ ^cut_write_ops) /\
+  step_inst_base inst s = r /\ terminates r ==>
+  ?r'. step_inst_base inst t = r' /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\
+        ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          (case floor of NONE => sm = FEMPTY
+           | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+          ^(Term.subst [``ceiling:num`` |-> ``fmp_memory_ceiling eom floor``] cut_data)
+    | Abort ab s1 => dead_result_rel D r r'
+    | _ => F
+Proof
+  strip_tac >> fs[fmp_stage_point_rel_def] >>
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
+  `ld_joint_geometry (fmp_ld_sites sm) (FEMPTY : num # num |-> 256 # num)
+     (fmp_memory_ceiling eom floor)
+     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
+    (irule (INST_TYPE [Type.alpha |-> ``:venom_state``] fmp_mem_geometry_locked) >>
+     qexistsl_tac [`C'`,`fmp0`,`fn`,`lo`,`raw0`,`s`,`stk`,`ts`] >> simp[]) >>
+  mp_tac (Q.INST [`ceiling` |-> `fmp_memory_ceiling eom floor`]
+    focus_fmp_cut_memory_effect_at) >>
+  impl_tac >- simp[] >> strip_tac >>
+  Cases_on `r` >> gvs[] >>
+  qexists_tac `floor` >> simp[]
 QED
