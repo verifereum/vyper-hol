@@ -2,10 +2,24 @@
 Theory fmpStagePointRanges
 Ancestors
   fmpStageOpBase fmpStageRel fmpLowerSequenceExec fmpLowerDefs o1PassContract
-  fmpEntryRootPhase
+  fmpEntryRootPhase o1ComposeSupport venomPassDispatcher venomPassSchedule
   o1LowerDloadAddressArithmetic o1LowerDloadRelocationKernel
   o1LowerDloadJointRelation ptrDiscipline contextCodegenRel venomWf venomInst
   venomState words finite_map pred_set list
+
+Theorem fmp_mem_raw_bounds:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp ==>
+  eom <= raw0 /\ fmp0 <= raw0
+Proof
+  simp[fmp_stage_ctx_def] >> strip_tac >>
+  `max_live_eom C' = max_live_eom C` by
+    (irule ctx_pass_stage_max_live_eom >> goal_assum (drule_at Any) >>
+     simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
+  conj_tac
+  >- metis_tac[fmp_variant_room_raw_eom] >>
+  fs[fmp_variant_room_def]
+QED
 
 Theorem fmp_mem_frontier_bound:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
