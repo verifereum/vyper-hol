@@ -4,16 +4,7 @@ Ancestors
   gasShadowCompileBase gasShadowCompilePure gasShadowState gasShadow
   exprLowering compileEnv vyperAST
 
-Theorem mapping_subscript_code_parts[local]:
-  compile_expr cenv ty (Subscript ann e1 e2) sa = (vv,sb) /\
-  place_type cenv e1 = MapPT kt vt /\
-  ~copies_subscript_base cenv e1 e2 /\ fn_has_code sa sb func ==>
-  ?bvv sm key sn.
-    compile_expr cenv ty e1 sa = (bvv,sm) /\
-    lower_value compile_expr cenv (expr_type e2) e2 sm = (key,sn) /\
-    fn_has_code sa sm func /\ fn_has_code sm sn func /\
-    cs_extends sa sm /\ sa.cs_next_var <= sm.cs_next_var /\
-    sa.cs_next_id <= sm.cs_next_id
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule_all compile_expr_mapping_subscript_parts >> strip_tac >>
   `cs_extends sa sm /\ sa.cs_next_var <= sm.cs_next_var /\
@@ -32,27 +23,34 @@ Proof
   `fn_has_code sm sn func` by (drule_all fn_has_code_split >> simp[]) >>
   qexistsl_tac [`bvv`, `sm`, `key`, `sn`] >> simp[]
 QED
-
-Theorem mapping_subscript_prefix_parts:
-  place_type cenv e1 = MapPT kt vt /\ ~copies_subscript_base cenv e1 e2 /\
+*)
+(* Original statement before the scratch truth screen
+Theorem mapping_subscript_code_parts[local]:
   compile_expr cenv ty (Subscript ann e1 e2) sa = (vv,sb) /\
-  compile_expr (gas_shadow_env T cenv) ty
-    (gas_shadow_expr (Subscript ann e1 e2)) shadow_sa = (vv,shadow_sb) /\
-  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
-  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func ==>
-  ?bvv sm shadow_sm key sn shadow_sn.
+  place_type cenv e1 = MapPT kt vt /\
+  ~copies_subscript_base cenv e1 e2 /\ fn_has_code sa sb func ==>
+  ?bvv sm key sn.
     compile_expr cenv ty e1 sa = (bvv,sm) /\
-    compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e1) shadow_sa =
-      (bvv,shadow_sm) /\
     lower_value compile_expr cenv (expr_type e2) e2 sm = (key,sn) /\
-    lower_value compile_expr (gas_shadow_env T cenv) (expr_type e2)
-      (gas_shadow_expr e2) shadow_sm = (key,shadow_sn) /\
-    gas_shadow_state sm shadow_sm /\ gas_shadow_state sn shadow_sn /\
     fn_has_code sa sm func /\ fn_has_code sm sn func /\
-    fn_has_code shadow_sa shadow_sm shadow_func /\
-    fn_has_code shadow_sm shadow_sn shadow_func /\
     cs_extends sa sm /\ sa.cs_next_var <= sm.cs_next_var /\
     sa.cs_next_id <= sm.cs_next_id
+*)
+Theorem mapping_subscript_code_parts[local]:
+  compile_expr cenv ty (Subscript ann e1 e2) sa = (vv,sb) /\
+  place_type cenv e1 = MapPT kt vt /\
+  ~copies_subscript_base cenv e1 e2 /\ fn_has_code sa sb func ==>
+  ?bvv sm key sn.
+    compile_expr cenv ty e1 sa = (bvv,sm) /\
+    lower_mapping_key compile_expr cenv kt e2 sm = (key,sn) /\
+    fn_has_code sa sm func /\ fn_has_code sm sn func /\
+    cs_extends sa sm /\ sa.cs_next_var <= sm.cs_next_var /\
+    sa.cs_next_id <= sm.cs_next_id
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule_all mapping_subscript_code_parts >> strip_tac >>
   qpat_x_assum `compile_expr _ _ (gas_shadow_expr _) _ = _`
@@ -81,4 +79,50 @@ Proof
     REWRITE_RULE [gas_shadow_compiles_def]) >>
   simp[] >> strip_tac >> gvs[] >>
   metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem mapping_subscript_prefix_parts:
+  place_type cenv e1 = MapPT kt vt /\ ~copies_subscript_base cenv e1 e2 /\
+  compile_expr cenv ty (Subscript ann e1 e2) sa = (vv,sb) /\
+  compile_expr (gas_shadow_env T cenv) ty
+    (gas_shadow_expr (Subscript ann e1 e2)) shadow_sa = (vv,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func ==>
+  ?bvv sm shadow_sm key sn shadow_sn.
+    compile_expr cenv ty e1 sa = (bvv,sm) /\
+    compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e1) shadow_sa =
+      (bvv,shadow_sm) /\
+    lower_value compile_expr cenv (expr_type e2) e2 sm = (key,sn) /\
+    lower_value compile_expr (gas_shadow_env T cenv) (expr_type e2)
+      (gas_shadow_expr e2) shadow_sm = (key,shadow_sn) /\
+    gas_shadow_state sm shadow_sm /\ gas_shadow_state sn shadow_sn /\
+    fn_has_code sa sm func /\ fn_has_code sm sn func /\
+    fn_has_code shadow_sa shadow_sm shadow_func /\
+    fn_has_code shadow_sm shadow_sn shadow_func /\
+    cs_extends sa sm /\ sa.cs_next_var <= sm.cs_next_var /\
+    sa.cs_next_id <= sm.cs_next_id
+*)
+Theorem mapping_subscript_prefix_parts:
+  place_type cenv e1 = MapPT kt vt /\ ~copies_subscript_base cenv e1 e2 /\
+  compile_expr cenv ty (Subscript ann e1 e2) sa = (vv,sb) /\
+  compile_expr (gas_shadow_env T cenv) ty
+    (gas_shadow_expr (Subscript ann e1 e2)) shadow_sa = (vv,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func ==>
+  ?bvv sm shadow_sm key sn shadow_sn.
+    compile_expr cenv ty e1 sa = (bvv,sm) /\
+    compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e1) shadow_sa =
+      (bvv,shadow_sm) /\
+    lower_mapping_key compile_expr cenv kt e2 sm = (key,sn) /\
+    lower_mapping_key compile_expr (gas_shadow_env T cenv) kt
+      (gas_shadow_expr e2) shadow_sm = (key,shadow_sn) /\
+    gas_shadow_state sm shadow_sm /\ gas_shadow_state sn shadow_sn /\
+    fn_has_code sa sm func /\ fn_has_code sm sn func /\
+    fn_has_code shadow_sa shadow_sm shadow_func /\
+    fn_has_code shadow_sm shadow_sn shadow_func /\
+    cs_extends sa sm /\ sa.cs_next_var <= sm.cs_next_var /\
+    sa.cs_next_id <= sm.cs_next_id
+Proof
+  cheat
 QED

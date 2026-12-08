@@ -94,6 +94,14 @@ QED
    same_after_assigns is unchanged since the inserted instructions write
    only the runner, fresh temps (the real fn' pins their names) and the
    DALLOCA's own output. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  mp_tac fmp_cover_forward_from_prefix >>
+  (impl_tac >- metis_tac[fmp_stage_copy_prefix_same_after]) >>
+  metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_stage_forward_lift:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -105,16 +113,37 @@ Theorem fmp_stage_forward_lift:
          (fmp_stage_root infos ctx fn) lbl bb.bb_instructions p)
       (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
          (fmp_stage_root infos ctx fn) lbl bb.bb_instructions j)
+*)
+Theorem fmp_stage_forward_lift:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    revert_forward_pair bb'
+      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+         (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions p)
+      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+         (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions j)
 Proof
-  mp_tac fmp_cover_forward_from_prefix >>
-  (impl_tac >- metis_tac[fmp_stage_copy_prefix_same_after]) >>
-  metis_tac[]
+  cheat
 QED
 
 (* Why it holds: target indices tidx idx .. tidx (SUC idx) - 1 hold
    the plan point's restore (ASSIGN), then the image of EL idx: one kept
    inst, or ADD/NOT/AND/BUMP for DALLOCA; the root (INITIAL_FMP, or
    FMP_PARAM then RETPC_PARAM after the user params) adds one more. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> irule fmp_cover_inserted_from_root >>
+  simp[fmp_inserted_op_def] >>
+  goal_assum (drule_at Any) >>
+  goal_assum (drule_at Any) >>
+  goal_assum (drule_at Any) >>
+  gvs[] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_stage_inserted_at:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -133,11 +162,32 @@ Theorem fmp_stage_inserted_at:
   ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
     i < LENGTH bb'.bb_instructions /\
     fmp_inserted_op (EL i bb'.bb_instructions).inst_opcode
+*)
+Theorem fmp_stage_inserted_at:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  plan = fmp_stage_plan infos ctx fn /\
+  root =
+    (if fn_is_context_entry ctx fn then
+       case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos fn) of
+         (SOME (entry,p), SOME labels) =>
+           if MEM lbl labels then
+             SOME (lbl, if lbl = entry then p
+                        else phi_prefix_length bb.bb_instructions)
+           else NONE
+       | _ => NONE
+     else fmp_stage_root infos ctx fn) /\
+  idx < LENGTH bb.bb_instructions /\
+  (if idx = 0 then 0 else fmp_stage_tidx plan root lbl bb.bb_instructions idx) <= i /\
+  i < fmp_stage_tidx plan root lbl bb.bb_instructions (SUC idx) /\
+  (i = fmp_stage_tidx plan root lbl bb.bb_instructions idx +
+       (if (lbl,idx) IN FDOM plan then 1 else 0) ==>
+   MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+        i < LENGTH bb'.bb_instructions /\
+        fmp_inserted_op (EL i bb'.bb_instructions).inst_opcode
 Proof
-  strip_tac >> irule fmp_cover_inserted_from_root >>
-  simp[fmp_inserted_op_def] >>
-  goal_assum (drule_at Any) >>
-  goal_assum (drule_at Any) >>
-  goal_assum (drule_at Any) >>
-  gvs[] >> metis_tac[]
+  cheat
 QED

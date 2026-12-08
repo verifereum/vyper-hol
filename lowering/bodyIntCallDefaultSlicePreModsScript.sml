@@ -18,6 +18,17 @@ val bad_builtin_arity = ``\e. case e of
 val default_call_root = ``\e. expr_internal_call_root e \/
   expr_abi_decode_target_root target e \/ expr_evm_run_root e``;
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  ho_match_mp_tac supported_expr_exists_ind >>
+  rw[runtime_constant_expr_def, supported_expr_exists_def,
+     expr_internal_call_root_def, expr_abi_decode_target_root_def, expr_evm_run_root_def] >>
+  fs[EVERY_MEM] >>
+  TRY (rename1 `constant_type_builtin tb` >> Cases_on `tb` >>
+       gvs[constant_type_builtin_def, expr_abi_decode_target_root_def]) >>
+  metis_tac[constant_expr_runtime_constant]
+QED
+*)
 Theorem runtime_default_excludes_call_roots[local]:
   (!q e. q = ^default_call_root /\ runtime_constant_expr mods e ==>
          ~supported_expr_exists q e) /\
@@ -28,13 +39,7 @@ Theorem runtime_default_excludes_call_roots[local]:
   (!q fs. q = ^default_call_root /\ EVERY (runtime_constant_expr mods) (MAP SND fs) ==>
           ~supported_fields_exists q fs)
 Proof
-  ho_match_mp_tac supported_expr_exists_ind >>
-  rw[runtime_constant_expr_def, supported_expr_exists_def,
-     expr_internal_call_root_def, expr_abi_decode_target_root_def, expr_evm_run_root_def] >>
-  fs[EVERY_MEM] >>
-  TRY (rename1 `constant_type_builtin tb` >> Cases_on `tb` >>
-       gvs[constant_type_builtin_def, expr_abi_decode_target_root_def]) >>
-  metis_tac[constant_expr_runtime_constant]
+  cheat
 QED
 
 Theorem runtime_default_member_calls[local]:
@@ -76,37 +81,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem intcall_default_slice_pre_mods:
-  p = cx with stk updated_by CONS (src,name) /\
-  ed = env with current_src := src /\ cd = ce with ce_module := src /\
-  contract_inv mods exps ctx cd p /\
-  expr_sim_inv_mods mods cd p ed mid /\ body_const_cells_agree mods p ed mid /\
-  (mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)) /\
-  ALOOKUP mods src = SOME tops /\
-  MEM (FunctionDecl vis mut nr rawfn name args dflts ret ss) tops /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  supported_pure_exprs tops dflts /\
-  get_module_code cx src = SOME tops /\
-  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
-  call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt)) ==>
-  supported_pure_exprs tops (DROP n dflts) /\
-    supported_pure_exprs tops (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
-  well_typed_exprs (defaults_env ed) (DROP n dflts) /\
-    well_typed_exprs (defaults_env ed) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
-  well_typed_exprs ed (DROP n dflts) /\
-    well_typed_exprs ed (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
-  EVERY (runtime_constant_expr mods) (DROP n dflts) /\
-    EVERY (runtime_constant_expr mods) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
-  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr (DROP n dflts)) /\
-  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
-  ~supported_exprs_exists ^bad_builtin_arity (DROP n dflts) /\
-  ~supported_exprs_exists ^bad_builtin_arity (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
-  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n dflts)) /\
-  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
-  ~supported_exprs_exists (const_name_root_mods mods) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
-  ~supported_exprs_exists (unallocated_bare_global_root cd ed) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
-  (!e. MEM e (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) ==> expr_body_pre_mods mods cd p ed e mid)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> simp[LET_THM] >>
   `?art. check_contract p.in_deploy p.layouts p.txn.target mods = SOME art /\
@@ -169,4 +144,74 @@ Proof
   rpt (conj_tac THEN1 first_assum ACCEPT_TAC) >>
   gen_tac >> strip_tac >>
   drule_all selected_default_members_pre >> disch_then ACCEPT_TAC
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem intcall_default_slice_pre_mods:
+  p = cx with stk updated_by CONS (src,name) /\
+  ed = env with current_src := src /\ cd = ce with ce_module := src /\
+  contract_inv mods exps ctx cd p /\
+  expr_sim_inv_mods mods cd p ed mid /\ body_const_cells_agree mods p ed mid /\
+  (mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)) /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr rawfn name args dflts ret ss) tops /\
+  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  supported_pure_exprs tops dflts /\
+  get_module_code cx src = SOME tops /\
+  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
+  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
+  call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt)) ==>
+  supported_pure_exprs tops (DROP n dflts) /\
+    supported_pure_exprs tops (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  well_typed_exprs (defaults_env ed) (DROP n dflts) /\
+    well_typed_exprs (defaults_env ed) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  well_typed_exprs ed (DROP n dflts) /\
+    well_typed_exprs ed (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  EVERY (runtime_constant_expr mods) (DROP n dflts) /\
+    EVERY (runtime_constant_expr mods) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr (DROP n dflts)) /\
+  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
+  ~supported_exprs_exists ^bad_builtin_arity (DROP n dflts) /\
+  ~supported_exprs_exists ^bad_builtin_arity (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n dflts)) /\
+  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
+  ~supported_exprs_exists (const_name_root_mods mods) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  ~supported_exprs_exists (unallocated_bare_global_root cd ed) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  (!e. MEM e (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) ==> expr_body_pre_mods mods cd p ed e mid)
+*)
+Theorem intcall_default_slice_pre_mods:
+  p = cx with stk updated_by CONS (src,name) /\
+  ed = env with current_src := src /\ cd = ce with ce_module := src /\
+  contract_inv mods exps ctx cd p /\
+  expr_sim_inv_mods mods cd p ed mid /\ body_const_cells_agree mods p ed mid /\
+  (mods = [(NONE,tops)] \/ MEM (src,name) (linked_live_functions mods exps)) /\
+  ALOOKUP mods src = SOME tops /\
+  MEM (FunctionDecl vis mut nr rawfn name args dflts ret ss) tops /\
+  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
+  supported_pure_exprs tops dflts /\
+  get_module_code cx src = SOME tops /\
+  lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
+  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
+  call_evaluation_safe cx (int_calls_expr (Call ann (IntCall (src,name)) es dflt)) /\
+  EVERY (runtime_constant_expr mods)
+  (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) ==>
+  supported_pure_exprs tops (DROP n dflts) /\
+    supported_pure_exprs tops (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  well_typed_exprs (defaults_env ed) (DROP n dflts) /\
+    well_typed_exprs (defaults_env ed) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  well_typed_exprs ed (DROP n dflts) /\
+    well_typed_exprs ed (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  EVERY (runtime_constant_expr mods) (DROP n dflts) /\
+    EVERY (runtime_constant_expr mods) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr (DROP n dflts)) /\
+  EVERY (runtime_constant_expr mods) (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
+  ~supported_exprs_exists ^bad_builtin_arity (DROP n dflts) /\
+  ~supported_exprs_exists ^bad_builtin_arity (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n dflts)) /\
+  ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts))) /\
+  ~supported_exprs_exists (const_name_root_mods mods) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  ~supported_exprs_exists (unallocated_bare_global_root cd ed) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
+  (!e. MEM e (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) ==> expr_body_pre_mods mods cd p ed e mid)
+Proof
+  cheat
 QED

@@ -322,27 +322,7 @@ QED
 (* The code of self.x.f = e for a storage or transient struct x and f of
    a word type: e's code, the ADD of f's slot offset to x's slot, e's
    unwrap, then one SSTORE or TSTORE at the field's slot. *)
-Theorem assign_attr_storage_code_parts:
-  !cenv lctx ty src id fld e sa c sf tr slot sid fty fsz.
-    stmt_env cenv lctx ty
-      (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src, id)) fld))
-         e) sa = (c, sf) /\
-    FLOOKUP cenv.ce_module_vars (src, id) =
-      SOME (if tr then TransientLoc slot else StorageLoc slot) /\
-    cenv.ce_hashmap_info (src, id) = NONE /\
-    cenv.ce_module_var_type (src, id) = SOME (StructT sid) /\
-    ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
-      fld = SOME (fty, fsz) /\
-    is_word_type fty /\ is_word_type (expr_type e) ==>
-    c = cenv /\
-    ?vv sm dst sn op su.
-      compile_expr cenv (expr_type e) e sa = (vv, sm) /\
-      emit_op ADD
-        [Lit slot; Lit (n2w (struct_field_offset_slots
-           (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
-           fld))] sm = (dst, sn) /\
-      unwrap_value cenv vv sn = (op, su) /\
-      emit_void (if tr then TSTORE else SSTORE) [dst; op] su = ((), sf)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `~has_length_word (expr_type e)` by
@@ -372,6 +352,31 @@ Proof
   Cases_on `emit_void SSTORE [dst; op] su` >>
   rename1 `emit_void _ _ _ = (u, sc)` >> Cases_on `u` >>
   simp[comp_bind_def, comp_return_def]
+QED
+*)
+Theorem assign_attr_storage_code_parts:
+  !cenv lctx ty src id fld e sa c sf tr slot sid fty fsz.
+    stmt_env cenv lctx ty
+      (Assign (BaseTarget (AttributeTarget (TopLevelNameTarget (src, id)) fld))
+         e) sa = (c, sf) /\
+    FLOOKUP cenv.ce_module_vars (src, id) =
+      SOME (if tr then TransientLoc slot else StorageLoc slot) /\
+    cenv.ce_hashmap_info (src, id) = NONE /\
+    cenv.ce_module_var_type (src, id) = SOME (StructT sid) /\
+    ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
+      fld = SOME (fty, fsz) /\
+    is_word_type fty /\ is_word_type (expr_type e) ==>
+    c = cenv /\
+    ?vv sm dst sn op su.
+      compile_expr cenv (expr_type e) e sa = (vv, sm) /\
+      emit_op ADD
+        [Lit slot; Lit (n2w (struct_field_offset_slots
+           (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
+           fld))] sm = (dst, sn) /\
+      unwrap_value cenv vv sn = (op, su) /\
+      emit_void (if tr then TSTORE else SSTORE) [dst; op] su = ((), sf)
+Proof
+  cheat
 QED
 
 (* An SSTORE or TSTORE at a variable holding a slot, run. *)

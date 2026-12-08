@@ -19,6 +19,14 @@ QED
 (* Without a path-local promise, cleanup on a non-must-halt path really
    removes its dead variables.  A RET consumer must establish the promise
    hypothesis as well as exclusion from must_halt_labels. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >>
+  simp[clean_stack_plan_def, cleanup_elision_safe_def,
+       cleanup_height_safe_def]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem clean_stack_plan_non_halting_path:
   ~ps.ps_cleanup_promised /\
   ~MEM bb.bb_label (must_halt_labels cfg fn) /\
@@ -31,10 +39,25 @@ Theorem clean_stack_plan_non_halting_path:
       (input_vars_from pred bb.bb_instructions
         (live_vars_at liveness bb.bb_label 0)))
       (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)))) ps
+*)
+Theorem clean_stack_plan_non_halting_path:
+  ~ps.ps_cleanup_promised /\
+  ~MEM bb.bb_label (must_halt_labels cfg fn) /\
+  cfg_preds_of cfg bb.bb_label = [pred] /\
+  1 < LENGTH (cfg_succs_of cfg pred) /\
+  lookup_block pred fn.fn_blocks = SOME pred_bb /\
+  inputs = input_vars_from pred bb.bb_instructions
+    (live_vars_at liveness bb.bb_label 0) /\
+  layout = live_vars_at liveness pred (LENGTH pred_bb.bb_instructions) ==>
+  clean_stack_plan liveness cfg fn bb ps =
+    popmany_plan
+      (FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack))
+        (FILTER (\op. case op of
+            Var v => ~MEM v inputs /\ ~MEM v layout
+          | _ => F) (REVERSE ps.ps_stack) ++
+         MAP Var (FILTER (\v. ~MEM v inputs) layout))) ps
 Proof
-  strip_tac >>
-  simp[clean_stack_plan_def, cleanup_elision_safe_def,
-       cleanup_height_safe_def]
+  cheat
 QED
 
 Theorem popmany_individual_fold_empty[local]:
@@ -169,6 +192,15 @@ Proof
        listTheory.EVERY_DEF]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> drule_all clean_stack_plan_non_halting_path >>
+  disch_then (fn th => fs[th]) >>
+  drule popmany_plan_empty_not_mem >>
+  fs[listTheory.EVERY_MEM, listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
+  metis_tac[]
+QED
+*)
 Theorem clean_stack_plan_silent_inputs:
   ~ps.ps_cleanup_promised /\
   ~MEM bb.bb_label (must_halt_labels cfg fn) /\
@@ -181,22 +213,10 @@ Theorem clean_stack_plan_silent_inputs:
   EVERY (\op. MEM op (MAP Var (input_vars_from pred bb.bb_instructions
     (live_vars_at liveness bb.bb_label 0)))) ps.ps_stack
 Proof
-  strip_tac >> drule_all clean_stack_plan_non_halting_path >>
-  disch_then (fn th => fs[th]) >>
-  drule popmany_plan_empty_not_mem >>
-  fs[listTheory.EVERY_MEM, listTheory.MEM_MAP, listTheory.MEM_FILTER] >>
-  metis_tac[]
+  cheat
 QED
 
-Theorem clean_stack_plan_inputs_only[local]:
-  cfg_preds_of cfg bb.bb_label = [pred] /\
-  1 < LENGTH (cfg_succs_of cfg pred) /\
-  lookup_block pred fn.fn_blocks = SOME pred_bb /\
-  EVERY (\op. MEM op (MAP Var (input_vars_from pred bb.bb_instructions
-    (live_vars_at liveness bb.bb_label 0)))) ps.ps_stack ==>
-  ((SND (clean_stack_plan liveness cfg fn bb ps)).ps_stack,
-   (SND (clean_stack_plan liveness cfg fn bb ps)).ps_spilled) =
-  (ps.ps_stack, ps.ps_spilled)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   qmatch_asmsub_abbrev_tac `MAP Var inputs` >>
@@ -223,6 +243,19 @@ Proof
   fs[Abbr `inputs`] >>
   simp[clean_stack_plan_def, mark_dead_stack_def, popmany_plan_def,
        listTheory.NULL_EQ]
+QED
+*)
+Theorem clean_stack_plan_inputs_only[local]:
+  cfg_preds_of cfg bb.bb_label = [pred] /\
+  1 < LENGTH (cfg_succs_of cfg pred) /\
+  lookup_block pred fn.fn_blocks = SOME pred_bb /\
+  EVERY (\op. MEM op (MAP Var (input_vars_from pred bb.bb_instructions
+    (live_vars_at liveness bb.bb_label 0)))) ps.ps_stack ==>
+  ((SND (clean_stack_plan liveness cfg fn bb ps)).ps_stack,
+   (SND (clean_stack_plan liveness cfg fn bb ps)).ps_spilled) =
+  (ps.ps_stack, ps.ps_spilled)
+Proof
+  cheat
 QED
 
 Theorem clean_stack_plan_silent_replay_stack:

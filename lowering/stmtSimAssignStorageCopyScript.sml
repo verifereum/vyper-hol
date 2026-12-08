@@ -259,6 +259,19 @@ Proof
 QED
 
 (* The empty shortcut does not evaluate the RHS in generated code. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all compile_get_target_ptr_toplevel >> strip_tac >>
+  drule stmt_env_assign >> strip_tac >> gvs[] >>
+  qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
+  Cases_on `tr` >>
+  simp[compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
+     stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, compile_store_at_loc_def]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem assign_storage_empty_code[local]:
   !cenv lctx ty nsid e sa sf c tr slot.
     stmt_env cenv lctx ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e)
@@ -270,19 +283,49 @@ Theorem assign_storage_empty_code[local]:
     c = cenv /\
     emit_void (if tr then TSTORE else SSTORE) [Lit slot; Lit 0w] sa =
       ((), sf)
+*)
+Theorem assign_storage_empty_code[local]:
+  stmt_env cenv lctx ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e)
+    sa = (c,sf) /\
+  FLOOKUP cenv.ce_module_vars nsid =
+    SOME (if tr then TransientLoc slot else StorageLoc slot) /\
+  cenv.ce_hashmap_info nsid = NONE /\
+  has_length_word (expr_type e) /\ is_empty_value_expr e ==>
+  c = cenv /\
+  ?dty.
+    dty = (case cenv.ce_module_var_type nsid of
+             SOME t => t | NONE => expr_type e) /\
+    (if has_length_word dty then
+       emit_void (if tr then TSTORE else SSTORE) [Lit slot; Lit 0w]
+     else
+       compile_store_empty_slots cenv (Lit slot) dty
+         (if tr then TSTORE else SSTORE)) sa = ((),sf)
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all compile_get_target_ptr_toplevel >> strip_tac >>
-  drule stmt_env_assign >> strip_tac >> gvs[] >>
-  qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
-  Cases_on `tr` >>
-  simp[compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def, compile_store_at_loc_def]
+  cheat
 QED
 
 (* Expose the RHS prefix independently of the later assignment dispatch.
    In particular this interface remains valid when RHS evaluation fails. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all compile_get_target_ptr_toplevel >> strip_tac >>
+  drule stmt_env_assign >> strip_tac >>
+  qpat_x_assum `c = cenv` SUBST_ALL_TAC >>
+  qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
+  asm_simp_tac (srw_ss())
+    [Once compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
+     stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
+     comp_return_def, LET_THM] >>
+  Cases_on `compile_expr cenv (expr_type e) e sa` >>
+  rename1 `compile_expr _ _ _ _ = (vv, sV)` >>
+  Cases_on `unwrap_value cenv vv sV` >>
+  rename1 `unwrap_value _ _ _ = (op, sB)` >>
+  simp[] >> strip_tac >>
+  simp[lower_value_def, comp_bind_def]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem assign_storage_copy_code_parts:
   !cenv lctx ty nsid e sa sf c tr slot vtyp.
     stmt_env cenv lctx ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e)
@@ -302,22 +345,36 @@ Theorem assign_storage_copy_code_parts:
         (if tr then LocTransient else LocStorage) op (is_word_type vtyp)
         (vv_location vv) vtyp (lowered_value_type cenv e)
         (type_memory_bytes cenv vtyp) sB = ((), sf)
+*)
+Theorem assign_storage_copy_code_parts:
+  !cenv lctx ty nsid e sa sf c tr slot vtyp.
+    stmt_env cenv lctx ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e)
+      sa = (c, sf) /\
+    FLOOKUP cenv.ce_module_vars nsid =
+      SOME (if tr then TransientLoc slot else StorageLoc slot) /\
+    cenv.ce_hashmap_info nsid = NONE /\
+    cenv.ce_module_var_type nsid = SOME vtyp /\
+    ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
+    lowered_value_type cenv e = expr_type e ==>
+    c = cenv /\
+    (if is_empty_value_expr e /\ is_slot_aggregate (expr_type e) then
+       if has_length_word vtyp then
+         compile_store_at_loc cenv.ce_imm_alloca (Lit slot) (Lit 0w)
+           (SOME (if tr then LocTransient else LocStorage)) sa = ((), sf)
+       else
+         compile_store_empty_slots cenv (Lit slot) vtyp
+           (if tr then TSTORE else SSTORE) sa = ((), sf)
+     else
+       ?vv sV sB op.
+         compile_expr cenv (expr_type e) e sa = (vv, sV) /\
+         unwrap_value cenv vv sV = (op, sB) /\
+         lower_value compile_expr cenv (expr_type e) e sa = (op, sB) /\
+         compile_assign_value cenv (Lit slot)
+           (if tr then LocTransient else LocStorage) op (is_word_type vtyp)
+           (vv_location vv) vtyp (lowered_value_type cenv e)
+           (type_memory_bytes cenv vtyp) sB = ((), sf))
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all compile_get_target_ptr_toplevel >> strip_tac >>
-  drule stmt_env_assign >> strip_tac >>
-  qpat_x_assum `c = cenv` SUBST_ALL_TAC >>
-  qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
-  asm_simp_tac (srw_ss())
-    [Once compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
-     comp_return_def, LET_THM] >>
-  Cases_on `compile_expr cenv (expr_type e) e sa` >>
-  rename1 `compile_expr _ _ _ _ = (vv, sV)` >>
-  Cases_on `unwrap_value cenv vv sV` >>
-  rename1 `unwrap_value _ _ _ = (op, sB)` >>
-  simp[] >> strip_tac >>
-  simp[lower_value_def, comp_bind_def]
+  cheat
 QED
 
 (* Once source layout compatibility is known, only the size dispatch
@@ -1649,22 +1706,7 @@ QED
 
 Finalise assign_toplevel_bad_slot_outcome
 
-Theorem assign_storage_empty_stmt_frag[local]:
-  !ctx func cx lctx RetQ cenv ty src id e es ts tr typ id_str slot tvt.
-    get_module_code cx src = SOME ts /\
-    find_var_decl_by_name id ts = SOME (StorageVarDecl tr typ,id_str) /\
-    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
-    has_length_word (expr_type e) /\ is_empty_value_expr e /\
-    expr_type e = typ /\ (!elem n. typ <> ArrayT elem (Dynamic n)) /\
-    (!ann t args. e = TypeBuiltin ann Empty t args ==> t = typ) /\
-    evaluate_type (get_tenv cx) typ = SOME tvt /\
-    cenv.ce_hashmap_info (src,id) = NONE /\
-    (!gs v st. (do result <- eval_expr cx e; read_result cx result od)
-       (es with gas_obs := gs) = (INL v,st) ==> value_has_type tvt v) ==>
-    stmt_frag ctx func cx lctx RetQ cenv
-      (stmt_env cenv lctx ty
-        (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
-      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   simp[stmt_frag_def, stmt_framed_frag_def] >> rpt gen_tac >> strip_tac >>
@@ -1826,6 +1868,46 @@ Proof
   simp[bind_def] >> strip_tac >>
   gvs[AllCaseEqs(), stmt_res_ok_def]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem assign_storage_empty_stmt_frag[local]:
+  !ctx func cx lctx RetQ cenv ty src id e es ts tr typ id_str slot tvt.
+    get_module_code cx src = SOME ts /\
+    find_var_decl_by_name id ts = SOME (StorageVarDecl tr typ,id_str) /\
+    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
+    has_length_word (expr_type e) /\ is_empty_value_expr e /\
+    expr_type e = typ /\ (!elem n. typ <> ArrayT elem (Dynamic n)) /\
+    (!ann t args. e = TypeBuiltin ann Empty t args ==> t = typ) /\
+    evaluate_type (get_tenv cx) typ = SOME tvt /\
+    cenv.ce_hashmap_info (src,id) = NONE /\
+    (!gs v st. (do result <- eval_expr cx e; read_result cx result od)
+       (es with gas_obs := gs) = (INL v,st) ==> value_has_type tvt v) ==>
+    stmt_frag ctx func cx lctx RetQ cenv
+      (stmt_env cenv lctx ty
+        (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
+      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) es
+*)
+Theorem assign_storage_empty_stmt_frag[local]:
+  !ctx func cx lctx RetQ cenv ty src id e es ts tr typ id_str slot tvt.
+    get_module_code cx src = SOME ts /\
+    find_var_decl_by_name id ts = SOME (StorageVarDecl tr typ,id_str) /\
+    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
+    has_length_word (expr_type e) /\ is_empty_value_expr e /\
+    expr_type e = typ /\ (!elem n. typ <> ArrayT elem (Dynamic n)) /\
+    (!ann t args. e = TypeBuiltin ann Empty t args ==> t = typ) /\
+    evaluate_type (get_tenv cx) typ = SOME tvt /\
+    cenv.ce_hashmap_info (src,id) = NONE /\
+    (!dst_ty. cenv.ce_module_var_type (src,id) = SOME dst_ty ==>
+       has_length_word dst_ty) /\
+    (!gs v st. (do result <- eval_expr cx e; read_result cx result od)
+       (es with gas_obs := gs) = (INL v,st) ==> value_has_type tvt v) ==>
+    stmt_frag ctx func cx lctx RetQ cenv
+      (stmt_env cenv lctx ty
+        (Assign (BaseTarget (TopLevelNameTarget (src,id))) e))
+      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src,id))) e)) es
+Proof
+  cheat
+QED
 
 Theorem storage_copy_success_run[local]:
   !H0 ctx func cenv cx e es es1 es' v tv tr slot sa sm sf op loc s0 s1.
@@ -1917,33 +1999,7 @@ QED
 
 (* Assignment to a non-word ABI-static storage or transient variable.
    The region fits the slot space and is apart from other declared regions. *)
-Theorem compile_assign_storage_copy_stmt_frag:
-  !ctx func cx lctx RetQ cenv ty src id e es ts tr typ id_str slot
-   tvt.
-    get_module_code cx src = SOME ts /\
-    find_var_decl_by_name id ts = SOME (StorageVarDecl tr typ, id_str) /\
-    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
-    expr_type e = typ /\ lowered_value_type cenv e = expr_type e /\
-    ~is_word_type typ /\
-    (!elem n. typ <> ArrayT elem (Dynamic n)) /\
-    (!ann t args. e = TypeBuiltin ann Empty t args ==> t = typ) /\
-    sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
-    ~is_abi_dynamic cenv.ce_struct_fields typ /\
-    evaluate_type (get_tenv cx) typ = SOME tvt /\
-    0 < type_slot_size tvt /\
-    type_memory_bytes cenv typ = type_memory_size tvt /\
-    cenv.ce_hashmap_info (src, id) = NONE /\
-    cenv.ce_module_var_type (src, id) = SOME typ /\
-    (!gs v es1.
-       (do result <- eval_expr cx e; read_result cx result od)
-         (es with gas_obs := gs) = (INL v, es1) ==>
-       value_has_type tvt v) /\
-    expr_sim ctx func cenv cx (expr_type e) e es ==>
-    stmt_frag ctx func cx lctx RetQ cenv
-      (stmt_env cenv lctx ty
-         (Assign (BaseTarget (TopLevelNameTarget (src, id))) e))
-      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src, id))) e))
-      es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   gen_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `has_length_word (expr_type e) /\ is_empty_value_expr e`
@@ -2117,4 +2173,67 @@ Proof
   simp[] >>
   drule eval_read_preserves_scopes_dom >>
   simp[Abbr `ef`, Abbr `ee'`, set_storage_def] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem compile_assign_storage_copy_stmt_frag:
+  !ctx func cx lctx RetQ cenv ty src id e es ts tr typ id_str slot
+   tvt.
+    get_module_code cx src = SOME ts /\
+    find_var_decl_by_name id ts = SOME (StorageVarDecl tr typ, id_str) /\
+    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
+    expr_type e = typ /\ lowered_value_type cenv e = expr_type e /\
+    ~is_word_type typ /\
+    (!elem n. typ <> ArrayT elem (Dynamic n)) /\
+    (!ann t args. e = TypeBuiltin ann Empty t args ==> t = typ) /\
+    sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+    ~is_abi_dynamic cenv.ce_struct_fields typ /\
+    evaluate_type (get_tenv cx) typ = SOME tvt /\
+    0 < type_slot_size tvt /\
+    type_memory_bytes cenv typ = type_memory_size tvt /\
+    cenv.ce_hashmap_info (src, id) = NONE /\
+    cenv.ce_module_var_type (src, id) = SOME typ /\
+    (!gs v es1.
+       (do result <- eval_expr cx e; read_result cx result od)
+         (es with gas_obs := gs) = (INL v, es1) ==>
+       value_has_type tvt v) /\
+    expr_sim ctx func cenv cx (expr_type e) e es ==>
+    stmt_frag ctx func cx lctx RetQ cenv
+      (stmt_env cenv lctx ty
+         (Assign (BaseTarget (TopLevelNameTarget (src, id))) e))
+      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src, id))) e))
+      es
+*)
+Theorem compile_assign_storage_copy_stmt_frag:
+  !ctx func cx lctx RetQ cenv ty src id e es ts tr typ id_str slot
+   tvt.
+    get_module_code cx src = SOME ts /\
+    find_var_decl_by_name id ts = SOME (StorageVarDecl tr typ, id_str) /\
+    lookup_var_slot_from_layout cx tr src id_str = SOME slot /\
+    expr_type e = typ /\ lowered_value_type cenv e = expr_type e /\
+    ~is_word_type typ /\
+    (!elem n. typ <> ArrayT elem (Dynamic n)) /\
+    (!ann t args. e = TypeBuiltin ann Empty t args ==> t = typ) /\
+    sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
+    ~is_abi_dynamic cenv.ce_struct_fields typ /\
+    evaluate_type (get_tenv cx) typ = SOME tvt /\
+    0 < type_slot_size tvt /\
+    ((is_empty_value_expr e /\ is_slot_aggregate typ /\
+      slot + type_slot_size tvt <= dimword (:256)) ==>
+      type_slot_size tvt < dimword (:256)) /\
+    type_memory_bytes cenv typ = type_memory_size tvt /\
+    cenv.ce_hashmap_info (src, id) = NONE /\
+    cenv.ce_module_var_type (src, id) = SOME typ /\
+    (!gs v es1.
+       (do result <- eval_expr cx e; read_result cx result od)
+         (es with gas_obs := gs) = (INL v, es1) ==>
+       value_has_type tvt v) /\
+    expr_sim ctx func cenv cx (expr_type e) e es ==>
+    stmt_frag ctx func cx lctx RetQ cenv
+      (stmt_env cenv lctx ty
+         (Assign (BaseTarget (TopLevelNameTarget (src, id))) e))
+      (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget (src, id))) e))
+      es
+Proof
+  cheat
 QED

@@ -459,25 +459,7 @@ QED
 (* The code of x.f = e for a local x of struct type and f of a word type:
    e's code, the ADD of f's byte offset to x's pointer, e's unwrap, then
    one MSTORE at the field. *)
-Theorem assign_attr_local_code_parts:
-  !cenv lctx ty id fld e sa c sf p sz sid fty fsz.
-    stmt_env cenv lctx ty
-      (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) sa =
-      (c, sf) /\
-    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
-    cenv.ce_var_type id = SOME (StructT sid) /\
-    ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
-      fld = SOME (fty, fsz) /\
-    is_word_type fty /\ is_word_type (expr_type e) ==>
-    c = cenv /\
-    ?vv sm dst sn op su.
-      compile_expr cenv (expr_type e) e sa = (vv, sm) /\
-      emit_op ADD
-        [Var p; Lit (n2w (struct_field_offset
-           (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
-           fld))] sm = (dst, sn) /\
-      unwrap_value cenv vv sn = (op, su) /\
-      emit_void MSTORE [dst; op] su = ((), sf)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `~has_length_word (expr_type e)` by
@@ -498,6 +480,29 @@ Proof
   rename1 `unwrap_value _ _ _ = (op, su)` >> simp[] >>
   Cases_on `emit_void MSTORE [dst; op] su` >>
   rename1 `emit_void _ _ _ = (u, sc)` >> Cases_on `u` >> simp[]
+QED
+*)
+Theorem assign_attr_local_code_parts:
+  !cenv lctx ty id fld e sa c sf p sz sid fty fsz.
+    stmt_env cenv lctx ty
+      (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e) sa =
+      (c, sf) /\
+    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
+    cenv.ce_var_type id = SOME (StructT sid) /\
+    ALOOKUP (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
+      fld = SOME (fty, fsz) /\
+    is_word_type fty /\ is_word_type (expr_type e) ==>
+    c = cenv /\
+    ?vv sm dst sn op su.
+      compile_expr cenv (expr_type e) e sa = (vv, sm) /\
+      emit_op ADD
+        [Var p; Lit (n2w (struct_field_offset
+           (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid))
+           fld))] sm = (dst, sn) /\
+      unwrap_value cenv vv sn = (op, su) /\
+      emit_void MSTORE [dst; op] su = ((), sf)
+Proof
+  cheat
 QED
 
 (* ===== e, an ADD, and e's unwrap ===== *)

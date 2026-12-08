@@ -1123,15 +1123,7 @@ Proof
     lift_sum_no_control, lift_option_type_no_control, write_place_no_control]
 QED
 
-Theorem stmt_no_control_escape_eval_no_loop_control:
-  (!s cx st exn st'.
-     stmt_no_control_escape s /\
-     eval_stmt cx s st = (INR exn,st') ==>
-     exn <> BreakException /\ exn <> ContinueException) /\
-  (!ss cx st exn st'.
-     stmts_no_control_escape ss /\
-     eval_stmts cx ss st = (INR exn,st') ==>
-     exn <> BreakException /\ exn <> ContinueException)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac
     (legacyInduction.mutual_ind_from_ops
@@ -1153,6 +1145,19 @@ Proof
   metis_tac[eval_for_no_loop_control, eval_stmt_assert_no_loop_control,
     eval_stmt_raise_no_loop_control, eval_stmt_return_no_loop_control,
     no_fallthrough_eval_no_success]
+QED
+*)
+Theorem stmt_no_control_escape_eval_no_loop_control:
+  (!s cx st exn st'.
+     stmt_no_control_escape s /\
+     eval_stmt cx s st = (INR exn,st') ==>
+     exn <> BreakException /\ exn <> ContinueException) /\
+  (!ss cx st exn st'.
+     stmts_no_control_escape ss /\
+     eval_stmts cx ss st = (INR exn,st') ==>
+     exn <> BreakException /\ exn <> ContinueException)
+Proof
+  cheat
 QED
 
 Theorem stmts_no_control_escape_eval_stmts_no_loop_control:

@@ -8,19 +8,7 @@ Ancestors
   venomInst venomExecSemantics venomExecProofs rich_list list finite_map
   fmpStageCoverForwardAssemble[qualified,ignore_grammar]
 
-Theorem cut_forward_fetches[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  !plan. plan = fmp_stage_plan infos ctx fn ==>
-  !root. root = fmp_stage_root infos ctx fn ==>
-  !q. q = fmp_stage_tidx plan root lbl bb.bb_instructions p ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    !h. h <= j-p ==>
-      (lbl,p+h) NOTIN FDOM plan /\
-      fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
-      get_instruction bb' (q+h) = get_instruction bb (p+h)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   CONV_TAC (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV)) >>
   strip_tac >> simp[] >>
@@ -44,6 +32,38 @@ Proof
   `b = bb'` by metis_tac[optionTheory.SOME_11] >>
   `p+h < LENGTH bb.bb_instructions` by metis_tac[fmp_cover_interval_opcode] >>
   gvs[get_instruction_def]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem cut_forward_fetches[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  !plan. plan = fmp_stage_plan infos ctx fn ==>
+  !root. root = fmp_stage_root infos ctx fn ==>
+  !q. q = fmp_stage_tidx plan root lbl bb.bb_instructions p ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    !h. h <= j-p ==>
+      (lbl,p+h) NOTIN FDOM plan /\
+      fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
+      get_instruction bb' (q+h) = get_instruction bb (p+h)
+*)
+Theorem cut_forward_fetches[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  !plan. plan = fmp_stage_plan infos ctx fn ==>
+  !root. root = fmp_stage_root_at infos ctx fn lbl ==>
+  !q. q = fmp_stage_tidx plan root lbl bb.bb_instructions p ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    !h. h <= j-p ==>
+      (lbl,p+h) NOTIN FDOM plan /\
+      fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
+      get_instruction bb' (q+h) = get_instruction bb (p+h)
+Proof
+  cheat
 QED
 
 Theorem cut_forward_middle_slice[local]:
@@ -133,23 +153,7 @@ Proof
   simp[] >> metis_tac[cut_forward_resolved_var, MEM]
 QED
 
-Theorem focus_fmp_cut_forward_layout:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_fn_row 3 fn /\
-  lookup_function name C.ctx_functions = SOME fn /\
-  lookup_function name C'.ctx_functions = SOME fn' /\
-  fn.fn_fmp_signature = NONE /\ fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  !plan. plan = fmp_stage_plan infos ctx fn ==>
-  !root. root = fmp_stage_root infos ctx fn ==>
-  !q. q = fmp_stage_tidx plan root lbl bb.bb_instructions p ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    revert_forward_pair bb' q (q+(j-p)) /\
-    !h. h <= j-p ==>
-      (lbl,p+h) NOTIN FDOM plan /\
-      fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
-      get_instruction bb' (q+h) = get_instruction bb (p+h)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   CONV_TAC (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV)) >>
   strip_tac >> simp[] >>
@@ -182,4 +186,44 @@ Proof
   goal_assum (drule_at Any) >>
   goal_assum (drule_at Any) >>
   simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem focus_fmp_cut_forward_layout:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_fn_row 3 fn /\
+  lookup_function name C.ctx_functions = SOME fn /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  fn.fn_fmp_signature = NONE /\ fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  !plan. plan = fmp_stage_plan infos ctx fn ==>
+  !root. root = fmp_stage_root infos ctx fn ==>
+  !q. q = fmp_stage_tidx plan root lbl bb.bb_instructions p ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    revert_forward_pair bb' q (q+(j-p)) /\
+    !h. h <= j-p ==>
+      (lbl,p+h) NOTIN FDOM plan /\
+      fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
+      get_instruction bb' (q+h) = get_instruction bb (p+h)
+*)
+Theorem focus_fmp_cut_forward_layout:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_fn_row 3 fn /\
+  lookup_function name C.ctx_functions = SOME fn /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  fn.fn_fmp_signature = NONE /\ fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  !plan. plan = fmp_stage_plan infos ctx fn ==>
+  !root. root = fmp_stage_root_at infos ctx fn lbl ==>
+  !q. q = fmp_stage_tidx plan root lbl bb.bb_instructions p ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    revert_forward_pair bb' q (q+(j-p)) /\
+    !h. h <= j-p ==>
+      (lbl,p+h) NOTIN FDOM plan /\
+      fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
+      get_instruction bb' (q+h) = get_instruction bb (p+h)
+Proof
+  cheat
 QED

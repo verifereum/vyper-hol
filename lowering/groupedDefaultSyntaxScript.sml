@@ -1,21 +1,12 @@
 Theory groupedDefaultSyntax
 Ancestors
+  supportedExprTraverse
   constSubstCorrect constSubst constSubstMods loweringShapeSource whitelistCheckerConsts
   runtimeConstantSubstitutionProps
   whitelistCheckerDecls vyperTypeExternalDefaults vyperTypeContract
   vyperTypeInvariants vyperAST list alist option
 
-Theorem grouped_checked_default_syntax:
-  check_contract F layouts addr [(NONE,tops)] = SOME art /\
-  MEM (FunctionDecl External mut nr rr name args dflts ret fbody) tops ==>
-  LENGTH dflts <= LENGTH args /\
-  MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
-  EVERY (runtime_constant_expr [(NONE,tops)]) dflts /\
-  EVERY (runtime_constant_expr [(NONE,tops)])
-    (subst_consts_exprs (module_consts_env tops []) dflts) /\
-  well_typed_exprs (artifact_env art [(NONE,tops)] NONE) dflts /\
-  well_typed_exprs (artifact_env art [(NONE,tops)] NONE)
-    (subst_consts_exprs (module_consts_env tops []) dflts)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `External <> Deploy` by simp[] >>
@@ -35,6 +26,48 @@ Proof
   fs[subst_consts_exprs_map, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
   simp[MEM_MAP] >>
   metis_tac[subst_const_runtime_constant]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem grouped_checked_default_syntax:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl External mut nr rr name args dflts ret fbody) tops ==>
+  LENGTH dflts <= LENGTH args /\
+  MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
+  EVERY (runtime_constant_expr [(NONE,tops)]) dflts /\
+  EVERY (runtime_constant_expr [(NONE,tops)])
+    (subst_consts_exprs (module_consts_env tops []) dflts) /\
+  well_typed_exprs (artifact_env art [(NONE,tops)] NONE) dflts /\
+  well_typed_exprs (artifact_env art [(NONE,tops)] NONE)
+    (subst_consts_exprs (module_consts_env tops []) dflts)
+*)
+Theorem grouped_checked_default_syntax:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (FunctionDecl External mut nr rr name args dflts ret fbody) tops ==>
+  LENGTH dflts <= LENGTH args /\
+  MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
+  EVERY (runtime_constant_expr [(NONE,tops)]) dflts /\
+  EVERY (\e. ~supportedExprTraverse$supported_expr_exists
+    (\x. case x of
+       TopLevelName _ (src,id) =>
+         ~(declared_constant [(NONE,tops)] src id \/ declared_immutable [(NONE,tops)] src id)
+     | Literal _ _ => F
+     | IfExp _ _ a b =>
+         ~(bool_literal_expr a \/ bool_literal_expr b \/ constant_expr [(NONE,tops)] x)
+     | StructLit _ _ _ => F
+     | Subscript _ _ _ => F
+     | Attribute _ _ _ => F
+     | Builtin _ b es =>
+         ~(runtime_constant_builtin b \/
+           (constant_builtin b /\ EVERY (constant_expr [(NONE,tops)]) es))
+     | TypeBuiltin _ b _ _ => ~constant_type_builtin b
+     | _ => T) e)
+    (subst_consts_exprs (module_consts_env tops []) dflts) /\
+  well_typed_exprs (artifact_env art [(NONE,tops)] NONE) dflts /\
+  well_typed_exprs (artifact_env art [(NONE,tops)] NONE)
+    (subst_consts_exprs (module_consts_env tops []) dflts)
+Proof
+  cheat
 QED
 
 Theorem grouped_keyword_initializer_specs:

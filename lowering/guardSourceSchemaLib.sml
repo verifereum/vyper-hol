@@ -12,7 +12,7 @@ struct
     in (List.exists (fn s => s = n)
           ["eval_stmt", "eval_stmts", "eval_iterator", "eval_for",
            "eval_expr", "eval_exprs", "eval_base_place",
-           "eval_target_place"] andalso
+           "eval_target_place", "eval_target_reference"] andalso
         length args = (if n = "eval_for" then 7 else 3)) orelse
        (List.exists (fn s => s = n)
           ["assign_tuple_targets", "assign_tuple_target_list"] andalso
@@ -56,6 +56,7 @@ struct
        else if n = "eval_exprs" then "Exprs_" ^ shape arg
        else if n = "eval_base_place" then "BasePlaceRoot_" ^ head arg
        else if n = "eval_target_place" then "TargetPlace"
+       else if n = "eval_target_reference" then "TargetRef_" ^ head arg
        else if n = "assign_tuple_targets" then "TupleStore_" ^ head arg
        else if n = "assign_tuple_target_list" then
          "TupleStores_" ^ shape arg ^ "_" ^ shape (List.nth (args,2))
@@ -85,6 +86,6 @@ struct
     else if List.exists (fn p => starts p name)
       ["Assign_", "TupleStore_", "TupleStores_"] orelse
       List.exists (fn n => n = name)
-        ["Append", "Expr_Pop", "AugAssign", "AnnAssign"] then "writes"
+        ["Append", "Extend", "Expr_Pop", "AugAssign", "AnnAssign"] then "writes"
     else "values"
 end

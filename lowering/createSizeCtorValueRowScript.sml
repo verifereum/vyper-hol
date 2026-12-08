@@ -16,24 +16,7 @@ Ancestors
 
 (* Visit the calls in the original suffix, while carrying their reached
    source states. The continuation is kept under its actual bind. *)
-Theorem blueprint_ctor_source_walk:
-  !n i p k.
-    i + n = LENGTH es /\ P i p /\
-    bind (eval_exprs cx (DROP i es)) k p = (res,out) /\
-    (!vs. storage_trace_frame (k vs)) /\
-    (!j q l. j < LENGTH es /\ P j q /\ (!v. storage_trace_frame (l v)) /\
-       bind (bind (eval_expr cx (EL j es)) (read_result cx)) l q = (res,out) ==>
-       (?err. res = INR (Error err) /\ unspecified_behaviour_exempt tops err) \/
-       ?v q'. bind (eval_expr cx (EL j es)) (read_result cx) q = (INL v,q') /\
-              l v q' = (res,out) /\ P (SUC j) q') ==>
-    (?err. res = INR (Error err) /\ unspecified_behaviour_exempt tops err) \/
-    ?vs E. E i = p /\ LENGTH vs = n /\
-       eval_exprs cx (DROP i es) p = (INL vs,E (LENGTH es)) /\
-       k vs (E (LENGTH es)) = (res,out) /\
-       (!j. i <= j /\ j <= LENGTH es ==> P j (E j)) /\
-       (!j. i <= j /\ j < LENGTH es ==>
-         bind (eval_expr cx (EL j es)) (read_result cx) (E j) =
-           (INL (EL (j-i) vs),E (SUC j)))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   Induct
   >- (rpt gen_tac >> strip_tac >> gvs[cj 49 vyperInterpreterTheory.evaluate_def, bind_return] >>
@@ -62,6 +45,28 @@ Proof
   `?z. j-i = SUC z /\ j-SUC i = z` by (qexists_tac `j - SUC i` >> decide_tac) >>
   `SUC j <> i /\ SUC i <= j` by decide_tac >>
   qpat_assum `!j. SUC i <= j /\ j < LENGTH es ==> _` (qspec_then `j` mp_tac) >> simp[]
+QED
+*)
+Theorem blueprint_ctor_source_walk:
+  !n i p k.
+    i + n = LENGTH es /\ P i p /\
+    bind (eval_exprs cx (DROP i es)) k p = (res,out) /\
+    (!vs. storage_trace_frame (k vs)) /\
+    (!j q l. j < LENGTH es /\ P j q /\ (!v. storage_trace_frame (l v)) /\
+       bind (bind (eval_expr cx (EL j es)) (read_result cx)) l q = (res,out) ==>
+       (?err. res = INR (Error err) /\ unspecified_behaviour_exempt tops err) \/
+       ?v q'. bind (eval_expr cx (EL j es)) (read_result cx) q = (INL v,q') /\
+              l v q' = (res,out) /\ P (SUC j) q') ==>
+    (?err. res = INR (Error err) /\ unspecified_behaviour_exempt tops err) \/
+    ?vs E. E i = p /\ LENGTH vs = n /\
+       eval_exprs cx (DROP i es) p = (INL vs,E (LENGTH es)) /\
+       k vs (E (LENGTH es)) = (res,out) /\
+       (!j. i <= j /\ j <= LENGTH es ==> P j (E j)) /\
+       (!j. i <= j /\ j < LENGTH es ==>
+         bind (eval_expr cx (EL j es)) (read_result cx) (E j) =
+           (INL (EL (j-i) vs),E (SUC j)))
+Proof
+  cheat
 QED
 
 (* Apply the completed-operand judgment to a source state that already

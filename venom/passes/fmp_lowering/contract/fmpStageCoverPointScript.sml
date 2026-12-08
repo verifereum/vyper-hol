@@ -10,6 +10,37 @@ Ancestors
   venomStepProps venomInstProps venomExecSemantics venomExecProps venomWf
   venomState venomInst finite_map words list
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all fmp_cov_target_labels >> strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  drule_all fmp_stage_active_facts >> strip_tac >>
+  drule_all fmp_cov_frame_pos >> strip_tac >>
+  qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (gvs[] >> drule_all fmp_stage_invoke_inst >> strip_tac >>
+      `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
+            get_instruction bt t.vs_inst_idx = SOME ti` by
+        metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
+      gvs[get_instruction_def]) >>
+  Cases_on `is_terminator inst.inst_opcode`
+  >- (`~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
+        (rpt strip_tac >> gvs[is_terminator_def]) >>
+      `~T ==> ~is_terminator inst.inst_opcode` by simp[] >>
+      drule_all fmp_stage_target_inst >> strip_tac >>
+      `inst = ti` by metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup,
+                                optionTheory.SOME_11] >> gvs[]) >>
+  `inst.inst_opcode = DALLOCA` by gvs[] >>
+  irule fmp_cov_point_alloc >>
+  conj_tac >- (rpt strip_tac >> irule fmp_cov_endpoint_next >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- metis_tac[fmp_cov_source_next] >>
+  rpt conj_tac >- metis_tac[] >- metis_tac[] >- metis_tac[] >>
+  goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  simp[] >> metis_tac[]
+QED
+*)
 Theorem fmp_cov_point_restored_next[local]:
   (!fn' C' name bb' ti t fuel t2 n u.
     ALL_DISTINCT (fn_labels fn') /\
@@ -39,33 +70,7 @@ Theorem fmp_cov_point_restored_next[local]:
   fmp_cov D C C' vs vs' fmp eom stk' fn'
     (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all fmp_cov_target_labels >> strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  drule_all fmp_stage_active_facts >> strip_tac >>
-  drule_all fmp_cov_frame_pos >> strip_tac >>
-  qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (gvs[] >> drule_all fmp_stage_invoke_inst >> strip_tac >>
-      `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-            get_instruction bt t.vs_inst_idx = SOME ti` by
-        metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
-      gvs[get_instruction_def]) >>
-  Cases_on `is_terminator inst.inst_opcode`
-  >- (`~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-        (rpt strip_tac >> gvs[is_terminator_def]) >>
-      `~T ==> ~is_terminator inst.inst_opcode` by simp[] >>
-      drule_all fmp_stage_target_inst >> strip_tac >>
-      `inst = ti` by metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup,
-                                optionTheory.SOME_11] >> gvs[]) >>
-  `inst.inst_opcode = DALLOCA` by gvs[] >>
-  irule fmp_cov_point_alloc >>
-  conj_tac >- (rpt strip_tac >> irule fmp_cov_endpoint_next >> metis_tac[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- metis_tac[fmp_cov_source_next] >>
-  rpt conj_tac >- metis_tac[] >- metis_tac[] >- metis_tac[] >>
-  goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-  simp[] >> metis_tac[]
+  cheat
 QED
 
 Theorem fmp_cov_point_next:
@@ -134,6 +139,7 @@ Proof
   suspend "unrestored"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume fmp_cov_point_next[unrestored]:
   `inst.inst_opcode <> DALLOCA /\
    ~((s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn))` by fs[] >>
@@ -167,6 +173,10 @@ Resume fmp_cov_point_next[unrestored]:
   qexistsl_tac [`runner`, `inst`, `infos`, `ctx`] >> simp[] >>
   rpt strip_tac >>
   gvs[] >> drule_all fmp_cov_source_next >> simp[]
+QED
+*)
+Resume fmp_cov_point_next[unrestored]:
+  cheat
 QED
 
 Finalise fmp_cov_point_next

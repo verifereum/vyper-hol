@@ -29,7 +29,8 @@ Definition is_prefix_op_def:
   is_prefix_op (SOSpill off) = T /\
   is_prefix_op (SORestore off) = T /\
   is_prefix_op (SOEmit name) = F /\
-  is_prefix_op SOInitialFmp = T /\
+  (* Scratch arity adaptation: is_prefix_op SOInitialFmp = T *)
+  is_prefix_op (SOInitialFmp bound) = T /\
   is_prefix_op (SOLabel lbl) = T /\
   is_prefix_op (SOPushLabel lbl) = T /\
   is_prefix_op (SOPushOfst lbl off) = T

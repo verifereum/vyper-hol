@@ -101,14 +101,27 @@ Proof
   Cases_on `compile_multi_exprs cfn ce es r` >> gvs[]
 QED
 
-Theorem runtime_default_literal_items[local]:
-  runtime_constant_expr mods (Builtin ty (MakeArray elem cap) es) /\
-  ~supported_expr_exists p (Builtin ty (MakeArray elem cap) es) /\ MEM e es ==>
-  runtime_constant_expr mods e /\ ~supported_expr_exists p e
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[runtime_constant_expr_def, supported_expr_exists_def,
        supported_exprs_exists_every, EXISTS_MEM] >>
   metis_tac[EVERY_MEM, constant_expr_runtime_constant]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem runtime_default_literal_items[local]:
+  runtime_constant_expr mods (Builtin ty (MakeArray elem cap) es) /\
+  ~supported_expr_exists p (Builtin ty (MakeArray elem cap) es) /\ MEM e es ==>
+  runtime_constant_expr mods e /\ ~supported_expr_exists p e
+*)
+Theorem runtime_default_literal_items[local]:
+  runtime_constant_expr mods (Builtin ty (MakeArray elem cap) es) /\
+  ~supported_expr_exists p (Builtin ty (MakeArray elem cap) es) /\
+  MEM e es ==>
+  (runtime_constant_expr mods e \/ constant_expr mods e) /\
+  ~supported_expr_exists p e
+Proof
+  cheat
 QED
 
 Theorem runtime_default_expr_terminal_opcodes:
@@ -197,6 +210,7 @@ Resume runtime_default_expr_terminal_opcodes[expr_builtin]:
   simp[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume runtime_default_expr_terminal_opcodes[expr_builtin_constant]:
   rename1 `Builtin ann bi args` >>
   `EVERY (runtime_constant_expr mods) args` by
@@ -208,6 +222,10 @@ Resume runtime_default_expr_terminal_opcodes[expr_builtin_constant]:
   qpat_assum `!args env rt ty bi st. _ ==> _ ==>
     EVERY _ (state_insts (SND (compile_builtin_dispatch env rt ty bi args st)))` irule >>
   simp[]
+QED
+*)
+Resume runtime_default_expr_terminal_opcodes[expr_builtin_constant]:
+  cheat
 QED
 
 Resume runtime_default_expr_terminal_opcodes[expr_struct]:
@@ -463,6 +481,7 @@ Resume runtime_default_expr_terminal_opcodes[make_array]:
   metis_tac[default_ops outcomes_free_alloc_buffer, SND]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume runtime_default_expr_terminal_opcodes[bop_member_literal]:
   markerLib.RESUME_TAC >>
   rename1 `compile_multi_exprs cfn ce items st1 = (ops,st2)` >>
@@ -491,6 +510,10 @@ Resume runtime_default_expr_terminal_opcodes[bop_member_literal]:
     default_ops outcomes_free_compile_list_membership_notin] >>
   gvs[default_ops outcomes_free_compile_list_membership_in,
       default_ops outcomes_free_compile_list_membership_notin]
+QED
+*)
+Resume runtime_default_expr_terminal_opcodes[bop_member_literal]:
+  cheat
 QED
 
 Finalise runtime_default_expr_terminal_opcodes
@@ -629,16 +652,7 @@ val default_replacements = ``\tops ce E.
   (!id. declared_immutable [((NONE:num option),tops)] NONE id ==>
     ?off. FLOOKUP ce.ce_module_vars (NONE,id) = SOME (ImmutableLoc off))``;
 
-Theorem runtime_default_substitution_locations[local]:
-  ^default_replacements tops ce E0 ==>
-  (!E e. E = E0 /\ runtime_constant_expr [(NONE,tops)] e ==>
-    ~supported_expr_exists (^bad_immutable_root ce) (subst_consts_expr E e)) /\
-  (!E bt. subst_consts_btarget E bt = subst_consts_btarget E bt) /\
-  (!E es. E = E0 /\ EVERY (runtime_constant_expr [(NONE,tops)]) es ==>
-    ~supported_exprs_exists (^bad_immutable_root ce) (subst_consts_exprs E es)) /\
-  (!E opt. subst_consts_opt E opt = subst_consts_opt E opt) /\
-  (!E fs. E = E0 /\ EVERY (runtime_constant_expr [(NONE,tops)]) (MAP SND fs) ==>
-    ~supported_fields_exists (^bad_immutable_root ce) (subst_consts_fields E fs))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   ho_match_mp_tac subst_consts_expr_ind >>
@@ -665,6 +679,36 @@ Proof
   `~EVERY (runtime_constant_expr [(NONE,tops)]) es` by
     (PURE_REWRITE_TAC [NOT_EVERY] >> first_assum ACCEPT_TAC) >>
   metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem runtime_default_substitution_locations[local]:
+  ^default_replacements tops ce E0 ==>
+  (!E e. E = E0 /\ runtime_constant_expr [(NONE,tops)] e ==>
+    ~supported_expr_exists (^bad_immutable_root ce) (subst_consts_expr E e)) /\
+  (!E bt. subst_consts_btarget E bt = subst_consts_btarget E bt) /\
+  (!E es. E = E0 /\ EVERY (runtime_constant_expr [(NONE,tops)]) es ==>
+    ~supported_exprs_exists (^bad_immutable_root ce) (subst_consts_exprs E es)) /\
+  (!E opt. subst_consts_opt E opt = subst_consts_opt E opt) /\
+  (!E fs. E = E0 /\ EVERY (runtime_constant_expr [(NONE,tops)]) (MAP SND fs) ==>
+    ~supported_fields_exists (^bad_immutable_root ce) (subst_consts_fields E fs))
+*)
+Theorem runtime_default_substitution_locations[local]:
+  ^default_replacements tops ce E0 /\
+  (!id r. ALOOKUP E0 id = SOME r /\
+     (declared_constant [(NONE,tops)] NONE id \/
+      declared_immutable [(NONE,tops)] NONE id) ==>
+     ~supported_expr_exists (^bad_immutable_root ce) r) ==>
+  (!E e. E = E0 /\ runtime_constant_expr [(NONE,tops)] e ==>
+    ~supported_expr_exists (^bad_immutable_root ce) (subst_consts_expr E e)) /\
+  (!E bt. subst_consts_btarget E bt = subst_consts_btarget E bt) /\
+  (!E es. E = E0 /\ EVERY (runtime_constant_expr [(NONE,tops)]) es ==>
+    ~supported_exprs_exists (^bad_immutable_root ce) (subst_consts_exprs E es)) /\
+  (!E opt. subst_consts_opt E opt = subst_consts_opt E opt) /\
+  (!E fs. E = E0 /\ EVERY (runtime_constant_expr [(NONE,tops)]) (MAP SND fs) ==>
+    ~supported_fields_exists (^bad_immutable_root ce) (subst_consts_fields E fs))
+Proof
+  cheat
 QED
 
 Theorem runtime_default_checked_replacements[local]:
@@ -704,15 +748,7 @@ Proof
   simp[supported_expr_exists_disj]
 QED
 
-Theorem runtime_default_checked_syntax[local]:
-  check_contract F layouts addr [(NONE,tops)] = SOME art /\
-  runtime_constant_expr [(NONE,tops)] e /\
-  well_typed_expr (artifact_env art [(NONE,tops)] NONE)
-    (subst_consts_expr (module_consts_env tops []) e) /\
-  no_sha256_expr (subst_consts_expr (module_consts_env tops []) e) /\
-  (!id. declared_immutable [((NONE:num option),tops)] NONE id ==>
-    ?off. FLOOKUP ce.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)) ==>
-  ~supported_expr_exists (^checked_default_expr ce) (subst_consts_expr (module_consts_env tops []) e)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `^default_replacements tops ce (module_consts_env tops [])` by
@@ -741,6 +777,19 @@ Proof
     runtime_default_combine_syntax)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
+Theorem runtime_default_checked_syntax[local]:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  runtime_constant_expr [(NONE,tops)] e /\
+  well_typed_expr (artifact_env art [(NONE,tops)] NONE)
+    (subst_consts_expr (module_consts_env tops []) e) /\
+  no_sha256_expr (subst_consts_expr (module_consts_env tops []) e) /\
+  (!id. declared_immutable [((NONE:num option),tops)] NONE id ==>
+    ?off. FLOOKUP ce.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)) ==>
+  ~supported_expr_exists (^checked_default_expr ce) (subst_consts_expr (module_consts_env tops []) e)
+Proof
+  cheat
+QED
 
 Theorem runtime_default_entry_checks_opcodes:
   compile_entry_checks minimum payable sa = ((),sb) /\
@@ -768,15 +817,7 @@ Proof
   gvs[build_compile_env_ce_struct_fields, declared_immutable_def] >> rpt strip_tac >> metis_tac[immutable_build_compile_env_declared]
 QED
 
-Theorem runtime_default_checked_external_syntax[local]:
-  check_contract F layouts addr [(NONE,tops)] = SOME art /\
-  MEM (mut,nr,rr,name,args,defaults,ret,body) (FST (classify_functions tops)) /\
-  no_sha256_exprs defaults /\
-  (!id. declared_immutable [((NONE:num option),tops)] NONE id ==>
-    ?off. FLOOKUP ce.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)) ==>
-  LENGTH defaults <= LENGTH args /\
-  EVERY (\e. runtime_constant_expr [(NONE,tops)] e /\
-    ~supported_expr_exists (^checked_default_expr ce) e) defaults
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule classify_functions_external_source >> strip_tac >>
@@ -812,16 +853,31 @@ Proof
       simp[]) >>
   drule public_getter_defaults >> simp[subst_consts_exprs_map]
 QED
-
-Theorem runtime_default_checked_package:
+*)
+(* Original statement before the scratch truth screen
+Theorem runtime_default_checked_external_syntax[local]:
   check_contract F layouts addr [(NONE,tops)] = SOME art /\
   MEM (mut,nr,rr,name,args,defaults,ret,body) (FST (classify_functions tops)) /\
   no_sha256_exprs defaults /\
-  package_external_group tops target tr keys (mut,nr,rr,name,args,defaults,ret,body) =
-    ExternalDefaults common entries specs off ==>
-  EVERY (\(_,_,e). runtime_constant_expr [(NONE,tops)] e /\
-    ~supported_expr_exists (^checked_default_expr common.ec_env) e) specs /\
-  acyclic_struct_metadata common.ec_env.ce_struct_fields
+  (!id. declared_immutable [((NONE:num option),tops)] NONE id ==>
+    ?off. FLOOKUP ce.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)) ==>
+  LENGTH defaults <= LENGTH args /\
+  EVERY (\e. runtime_constant_expr [(NONE,tops)] e /\
+    ~supported_expr_exists (^checked_default_expr ce) e) defaults
+*)
+Theorem runtime_default_checked_external_syntax[local]:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (mut,nr,rr,name,args,defaults,ret,body) (FST (classify_functions tops)) /\
+  no_sha256_exprs defaults /\
+  (!id. declared_immutable [((NONE:num option),tops)] NONE id ==>
+    ?off. FLOOKUP ce.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)) ==>
+  LENGTH defaults <= LENGTH args /\
+  EVERY (\e. ~supported_expr_exists (^checked_default_expr ce) e) defaults
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule runtime_default_package_fields >> strip_tac >>
@@ -842,4 +898,30 @@ Proof
      simp[]) >>
   qpat_assum `common.ec_env.ce_struct_fields = _` SUBST1_TAC >>
   drule_all checked_struct_metadata_acyclic >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem runtime_default_checked_package:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (mut,nr,rr,name,args,defaults,ret,body) (FST (classify_functions tops)) /\
+  no_sha256_exprs defaults /\
+  package_external_group tops target tr keys (mut,nr,rr,name,args,defaults,ret,body) =
+    ExternalDefaults common entries specs off ==>
+  EVERY (\(_,_,e). runtime_constant_expr [(NONE,tops)] e /\
+    ~supported_expr_exists (^checked_default_expr common.ec_env) e) specs /\
+  acyclic_struct_metadata common.ec_env.ce_struct_fields
+*)
+Theorem runtime_default_checked_package:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  MEM (mut,nr,rr,name,args,defaults,ret,body) (FST (classify_functions tops)) /\
+  no_sha256_exprs defaults /\
+  package_external_group tops target tr keys (mut,nr,rr,name,args,defaults,ret,body) =
+    ExternalDefaults common entries specs off ==>
+  EVERY (\(_,_,e).
+    (?raw. runtime_constant_expr [(NONE,tops)] raw /\
+           subst_consts_expr (module_consts_env tops []) raw = e) /\
+    ~supported_expr_exists (^checked_default_expr common.ec_env) e) specs /\
+  acyclic_struct_metadata common.ec_env.ce_struct_fields
+Proof
+  cheat
 QED

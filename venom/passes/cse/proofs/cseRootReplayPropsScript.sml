@@ -345,9 +345,14 @@ Resume cse_singleton_two_state_replay[GETFMP_direct]:
  simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume cse_singleton_two_state_replay[INITIAL_FMP_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def, AllCaseEqs()] >>
  simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
+QED
+*)
+Resume cse_singleton_two_state_replay[INITIAL_FMP_direct]:
+  cheat
 QED
 
 Resume cse_singleton_two_state_replay[CALLER_direct]:

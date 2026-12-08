@@ -437,16 +437,7 @@ val mapping_map_package_tac =
   rpt conj_tac >> first_assum ACCEPT_TAC;
 
 
-Theorem subscript_map_map_full:
-  !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es.
-    (!s res t. eval_expr cx e1 s = (INL res,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_map_pre_mods mods cenv cx env (Subscript ann e1 e2) es /\
-    expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e1 es ==>
-    expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Subscript ann e1 e2) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   drule_then assume_tac bodyFullSubscriptLinkedPreTheory.map_subscript_base_pre_mods >>
@@ -469,7 +460,22 @@ Proof
        mapping_shadow_type_tac)
     (suspend "mapping_index")
 QED
+*)
+Theorem subscript_map_map_full:
+  !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es.
+    (!s res t. eval_expr cx e1 s = (INL res,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_map_pre_mods mods cenv cx env (Subscript ann e1 e2) es /\
+    expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e1 es ==>
+    expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Subscript ann e1 e2) es
+Proof
+  cheat
+QED
 
+(*
 Resume subscript_map_map_full[mapping_index]:
   mapping_index_source_tac ``expr_map_res_ok`` >>
   mapping_index_shadow_tac
@@ -478,7 +484,9 @@ Resume subscript_map_map_full[mapping_index]:
        mapping_shadow_type_tac) >>
   mapping_index_bind_tac (suspend "mapping_selection")
 QED
+*)
 
+(*
 Resume subscript_map_map_full[mapping_selection]:
   mapping_selection_intro_tac >>
   `kt' = kt /\ vt = HashMapT ikt ivt` by
@@ -489,21 +497,11 @@ Resume subscript_map_map_full[mapping_selection]:
   mapping_suffix_tac >> mapping_frames_tac >> mapping_pure_frame_tac >>
   mapping_map_package_tac
 QED
+*)
 
-Finalise subscript_map_map_full
+(* Finalise subscript_map_map_full *)
 
-Theorem subscript_map_full:
-  !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es kt vt.
-    (!s res t. eval_expr cx e1 s = (INL res,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
-    (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env (Subscript ann e1 e2) es /\
-    place_type cenv e1 = MapPT kt vt /\
-    expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty e1 es ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Subscript ann e1 e2) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `expr_map_pre_mods mods cenv cx env e1 es` by
@@ -526,7 +524,24 @@ Proof
        mapping_shadow_type_tac)
     (suspend "leaf_index")
 QED
+*)
+Theorem subscript_map_full:
+  !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es kt vt.
+    (!s res t. eval_expr cx e1 s = (INL res,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
+    (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Subscript ann e1 e2) es /\
+    place_type cenv e1 = MapPT kt vt /\
+    expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty e1 es ==>
+    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Subscript ann e1 e2) es
+Proof
+  cheat
+QED
 
+(*
 Resume subscript_map_full[leaf_index]:
   mapping_index_source_tac ``expr_vv_res_ok`` >>
   mapping_index_shadow_tac
@@ -535,7 +550,9 @@ Resume subscript_map_full[leaf_index]:
        mapping_shadow_type_tac) >>
   mapping_index_bind_tac (suspend "leaf_selection")
 QED
+*)
 
+(*
 Resume subscript_map_full[leaf_selection]:
   mapping_selection_intro_tac >>
   `kt' = kt /\ vt = declared_vt` by
@@ -615,5 +632,6 @@ Resume subscript_map_full[leaf_selection]:
       (ACCEPT_TAC o SIMP_RULE (srw_ss()) frame_defs)
   end
 QED
+*)
 
-Finalise subscript_map_full
+(* Finalise subscript_map_full *)

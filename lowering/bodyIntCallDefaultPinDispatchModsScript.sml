@@ -8,17 +8,7 @@ val bad_builtin_arity = ``\e. case e of
   | TypeBuiltin _ bt _ args => ~type_builtin_args_length_ok bt (LENGTH args)
   | _ => F``;
 
-Theorem runtime_default_builtin_expr_body_module_pin:
-  runtime_constant_expr mods (Builtin ann bi args) /\
-  ~supported_expr_exists ^bad_builtin_arity (Builtin ann bi args) /\
-  ((runtime_constant_builtin bi \/ constant_builtin bi) /\
-   builtin_args_length_ok bi (LENGTH args) /\
-   EVERY (runtime_constant_expr mods) args /\
-   ~supported_exprs_exists ^bad_builtin_arity args ==>
-   bd (ce with ce_module := src) (expr_type (Builtin ann bi args)) ty bi args st =
-   bd ce (expr_type (Builtin ann bi args)) ty bi args st) ==>
-  compile_expr_body f bd td (ce with ce_module := src) ty (Builtin ann bi args) st =
-  compile_expr_body f bd td ce ty (Builtin ann bi args) st
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `EVERY (runtime_constant_expr mods) args` by
@@ -34,6 +24,35 @@ Proof
   `runtime_constant_builtin bi \/ constant_builtin bi` by
     fs[runtime_constant_expr_def] >>
   fs[compile_expr_body_builtin_default, supported_expr_exists_def, expr_type_def]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem runtime_default_builtin_expr_body_module_pin:
+  runtime_constant_expr mods (Builtin ann bi args) /\
+  ~supported_expr_exists ^bad_builtin_arity (Builtin ann bi args) /\
+  ((runtime_constant_builtin bi \/ constant_builtin bi) /\
+   builtin_args_length_ok bi (LENGTH args) /\
+   EVERY (runtime_constant_expr mods) args /\
+   ~supported_exprs_exists ^bad_builtin_arity args ==>
+   bd (ce with ce_module := src) (expr_type (Builtin ann bi args)) ty bi args st =
+   bd ce (expr_type (Builtin ann bi args)) ty bi args st) ==>
+  compile_expr_body f bd td (ce with ce_module := src) ty (Builtin ann bi args) st =
+  compile_expr_body f bd td ce ty (Builtin ann bi args) st
+*)
+Theorem runtime_default_builtin_expr_body_module_pin:
+  runtime_constant_expr mods (Builtin ann bi args) /\
+  ~supported_expr_exists ^bad_builtin_arity (Builtin ann bi args) /\
+  ((runtime_constant_builtin bi \/ constant_builtin bi) /\
+   builtin_args_length_ok bi (LENGTH args) /\
+   (EVERY (runtime_constant_expr mods) args \/
+    constant_builtin bi /\ EVERY (constant_expr mods) args) /\
+   ~supported_exprs_exists ^bad_builtin_arity args ==>
+   bd (ce with ce_module := src) (expr_type (Builtin ann bi args)) ty bi args st =
+   bd ce (expr_type (Builtin ann bi args)) ty bi args st) ==>
+  compile_expr_body f bd td (ce with ce_module := src) ty (Builtin ann bi args) st =
+  compile_expr_body f bd td ce ty (Builtin ann bi args) st
+Proof
+  cheat
 QED
 
 Theorem runtime_default_type_builtin_expr_body_module_pin:

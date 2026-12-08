@@ -11,7 +11,23 @@ Libs
 val (horizon, old_body) = dest_forall
   (concl vyperFiniteStoragePreservationTheory.eval_storage_well_formed_on_mutual);
 val old_clauses = strip_conj old_body;
+(* Original ten-clause schema
 val structural_arities = [2,2,2,6,2,2,2,2,3,3];
+*)
+val structural_arities = [2,2,2,6,2,2,2,2,3,3,2];
+val reference_clause = ``
+  (!cx bt. !env vt st res st'.
+    type_place_target env bt = SOME vt /\
+    runtime_consistent env cx st /\
+    regions_consistent (FST H) /\
+    storage_locks_separated (FST H) (SND H) /\
+    storage_well_formed_on cx st (FST H) /\
+    functions_well_typed cx /\
+    call_evaluation_safe cx (int_calls_target bt) /\
+    storage_observations_ok cx H st'.storage_trace /\
+    eval_target_reference cx bt st = (res,st') ==>
+    storage_well_formed_on cx st' (FST H))``;
+val clauses = old_clauses @ [reference_clause];
 val finite_prefix_extra = ``
   IS_SOME st.outcomes /\
   valid_horizon cx initial_st H st.storage_trace /\
@@ -59,7 +75,7 @@ fun finite_prefix_predicate (arity, clause) =
   end;
 
 val finite_prefix_predicates = ListPair.map finite_prefix_predicate
-  (structural_arities, old_clauses);
+  (structural_arities, clauses);
 val (ind_vars, ind_body) = strip_forall (concl vyperInterpreterTheory.evaluate_ind);
 val finite_prefix_ind_term = rhs (concl (DEPTH_CONV BETA_CONV
   (subst (ListPair.map (fn (v,p) => v |-> p)
@@ -74,7 +90,7 @@ QED
 
 (* Fail loudly if a source-interface change leaves unintended free variables,
  * changes the number of predicates, or changes a branch label. *)
-val _ = if length finite_prefix_predicates = 10 andalso
+val _ = if length finite_prefix_predicates = 11 andalso
            List.all (fn v => aconv v horizon) (free_vars finite_prefix_ind_term)
         then () else raise Fail "Unexpected free variables in prefix schema";
 val finite_prefix_expected = list_mk_conj
@@ -83,7 +99,7 @@ val finite_prefix_expected = list_mk_conj
          val applied = rhs (concl
            (DEPTH_CONV BETA_CONV (list_mk_comb (p,args))))
      in list_mk_forall (args,applied) end)
-   (finite_prefix_predicates,old_clauses));
+   (finite_prefix_predicates,clauses));
 val _ = if aconv (#2 (dest_imp finite_prefix_ind_term)) finite_prefix_expected
         then () else raise Fail "Prefix induction conclusion differs from schema";
 val _ = List.app (fn (name,_) =>
@@ -94,7 +110,7 @@ val finite_prefix_labels =
   ["Pass", "Continue", "Break", "Return_NONE", "Return_SOME",
    "RaiseBare", "RaiseUnreachable", "RaiseReason", "RaiseCustomError",
    "AssertBare", "AssertUnreachable", "AssertReason", "AssertCustomError",
-   "Log", "AnnAssign", "Append", "Assign_Base", "Assign_Tuple", "AugAssign",
+   "Log", "AnnAssign", "Append", "Extend", "Assign_Base", "Assign_Tuple", "AugAssign",
    "If", "For", "Expr", "Stmts_nil", "Stmts_cons", "Iterator_Array",
    "Iterator_Range", "For_nil", "For_cons", "Expr_Name", "Expr_TopLevelName",
    "Expr_FlagMember", "Expr_IfExp", "Expr_Literal", "Expr_StructLit",
@@ -106,7 +122,9 @@ val finite_prefix_labels =
    "BasePlaceRoot_TopLevelNameTarget", "BasePlaceRoot_AttributeTarget",
    "BasePlaceRoot_SubscriptTarget", "TargetPlace", "TupleStore_BaseTarget",
    "TupleStore_TupleTarget", "TupleStores_nil_nil", "TupleStores_cons_cons",
-   "TupleStores_nil_cons", "TupleStores_cons_nil"];
+   "TupleStores_nil_cons", "TupleStores_cons_nil",
+   "TargetRef_AttributeTarget", "TargetRef_SubscriptTarget",
+   "TargetRef_NameTarget", "TargetRef_TopLevelNameTarget"];
 val _ = if map #1 (guardSourceSchemaLib.manifest finite_prefix_evaluate_ind) =
            finite_prefix_labels
         then () else raise Fail "Evaluator branch manifest has changed";

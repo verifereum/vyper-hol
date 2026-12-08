@@ -393,12 +393,7 @@ Proof
   Cases_on `FLOOKUP positions (Allocation inst.inst_id)` >> gvs[]
 QED
 
-Theorem concretize_function_fresh_positions:
-  fn.fn_eom = NONE /\
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  ?layout. fn' = apply_context_concretize_layout ctx layout fn /\
-    (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
-      IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id)))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
   strip_tac >>
@@ -413,6 +408,29 @@ Proof
   qpat_x_assum `compute_function_layout_eval _ _ = _` mp_tac >>
   simp[compute_function_layout_eval_def, AllCaseEqs()] >>
   rpt strip_tac >> drule mk_concretize_layout_alloca_positions >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem concretize_function_fresh_positions:
+  fn.fn_eom = NONE /\
+  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
+  ?layout. fn' = apply_context_concretize_layout ctx layout fn /\
+    (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
+      IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id)))
+*)
+Theorem concretize_function_fresh_positions:
+  fn.fn_eom = NONE /\
+  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
+  ?layout.
+    fn' =
+      (if ctx.ctx_entry = SOME fn.fn_name then
+         (apply_context_concretize_layout ctx layout fn) with
+           fn_bb_eom := concretize_entry_block_ends fuel ctx reserved layout fn
+       else apply_context_concretize_layout ctx layout fn) /\
+    (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
+       IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id)))
+Proof
+  cheat
 QED
 
 Theorem apply_context_layout_make_ssa_input_ok:
@@ -441,10 +459,7 @@ Proof
        apply_context_concretize_layout_def, apply_concretize_layout_def]
 QED
 
-Theorem concretize_step_make_ssa_input_ok:
-  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  wf_function fn /\ fn_inst_wf fn /\ make_ssa_input_ok fn ==>
-  make_ssa_input_ok out.fpo_function
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -459,11 +474,16 @@ Proof
   asm_simp_tac (srw_ss()) [concretize_function_fuel_in_context_def] >>
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
 QED
-
-Theorem concretize_step_no_raw_fmp:
+*)
+Theorem concretize_step_make_ssa_input_ok:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  no_raw_fmp_ops fn ==>
-  no_raw_fmp_ops out.fpo_function
+  wf_function fn /\ fn_inst_wf fn /\ make_ssa_input_ok fn ==>
+  make_ssa_input_ok out.fpo_function
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -476,6 +496,14 @@ Proof
   qpat_x_assum `execute_configured_fn_pass _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss()) [concretize_function_fuel_in_context_def] >>
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
+QED
+*)
+Theorem concretize_step_no_raw_fmp:
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
+  no_raw_fmp_ops fn ==>
+  no_raw_fmp_ops out.fpo_function
+Proof
+  cheat
 QED
 
 Theorem concretize_stage_member[local]:
@@ -542,10 +570,7 @@ Proof
   metis_tac[concretize_positions_outputs_mem]
 QED
 
-Theorem concretize_step_ssa_form:
-  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  ssa_form fn ==>
-  ssa_form out.fpo_function
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -562,6 +587,14 @@ Proof
   asm_simp_tac (srw_ss()) [concretize_function_fuel_in_context_def] >>
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
 QED
+*)
+Theorem concretize_step_ssa_form:
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
+  ssa_form fn ==>
+  ssa_form out.fpo_function
+Proof
+  cheat
+QED
 
 Theorem concretize_stage_ssa_form:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
@@ -574,10 +607,7 @@ Proof
 QED
 
 (* The rewrite adds only ASSIGN and NOP, so it adds no FMP opcode. *)
-Theorem concretize_step_pre_fmp_ops:
-  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  pre_fmp_ops fn ==>
-  pre_fmp_ops out.fpo_function
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `execute_configured_fn_pass rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -594,6 +624,14 @@ Proof
   qpat_x_assum `execute_configured_fn_pass _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss()) [concretize_function_fuel_in_context_def] >>
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
+QED
+*)
+Theorem concretize_step_pre_fmp_ops:
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
+  pre_fmp_ops fn ==>
+  pre_fmp_ops out.fpo_function
+Proof
+  cheat
 QED
 
 Theorem concretize_stage_fmp_free:

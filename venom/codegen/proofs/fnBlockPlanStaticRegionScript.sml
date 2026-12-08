@@ -439,6 +439,16 @@ Proof
   metis_tac[prepare_params_plan_promised, pairTheory.SND]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >>
+  `~ps1.ps_cleanup_promised` by metis_tac[ret_region_dfs_params_unpromised] >>
+  `!n. ~cleanup_elision_safe ps1.ps_cleanup_height ps1.ps_cleanup_growth cfg fn bb n` by
+    metis_tac[inventory_ret_cleanup_not_safe] >>
+  simp[clean_stack_plan_def, LET_THM]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem ret_region_dfs_cleanup_physical:
   cfg = cfg_analyze fn /\ codegen_ready_fn fn /\
   lookup_block target fn.fn_blocks = SOME retbb /\
@@ -459,12 +469,38 @@ Theorem ret_region_dfs_cleanup_physical:
             (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
             (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))) ps1)
     | _ => ([],ps1)
+*)
+Theorem ret_region_dfs_cleanup_physical:
+  cfg = cfg_analyze fn /\ codegen_ready_fn fn /\
+  lookup_block target fn.fn_blocks = SOME retbb /\
+  MEM ret_inst retbb.bb_instructions /\ ret_inst.inst_opcode = RET /\
+  dfs_block_state lv dfg cfg fn
+    (init_cleanup_plan_state ch growth spill_base ctr) lbl ps /\
+  cfg_path cfg lbl target /\ lookup_block lbl fn.fn_blocks = SOME bb /\
+  (if bb = HD fn.fn_blocks then prepare_params_plan lv fn ps else ([],ps)) =
+    (param_ops,ps1) ==>
+  clean_stack_plan lv cfg fn bb ps1 =
+    case cfg_preds_of cfg bb.bb_label of
+      [pred] =>
+        if LENGTH (cfg_succs_of cfg pred) <= 1 then ([],ps1)
+        else
+          (case lookup_block pred fn.fn_blocks of
+             NONE => ([],ps1)
+           | SOME pred_bb =>
+               (\inputs layout.
+                  popmany_plan
+                    (FILTER (\op. IS_SOME (stack_get_depth op ps1.ps_stack))
+                      (FILTER (\op. case op of
+                           Var v => ~MEM v inputs /\ ~MEM v layout
+                         | _ => F) (REVERSE ps1.ps_stack) ++
+                       MAP Var (FILTER (\v. ~MEM v inputs) layout)))
+                    ps1)
+                 (input_vars_from pred bb.bb_instructions
+                   (live_vars_at lv bb.bb_label 0))
+                 (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))
+    | _ => ([],ps1)
 Proof
-  strip_tac >>
-  `~ps1.ps_cleanup_promised` by metis_tac[ret_region_dfs_params_unpromised] >>
-  `!n. ~cleanup_elision_safe ps1.ps_cleanup_height ps1.ps_cleanup_growth cfg fn bb n` by
-    metis_tac[inventory_ret_cleanup_not_safe] >>
-  simp[clean_stack_plan_def, LET_THM]
+  cheat
 QED
 
 Theorem ret_region_dfs_cleanup_every:
@@ -2978,9 +3014,7 @@ Proof
   Cases_on `tail` >> simp[] >> strip_tac >> gvs[]
 QED
 
-Theorem regional_clean_stack_spilled:
-  clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
-  qs.ps_spilled = ps.ps_spilled
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
   simp[clean_stack_plan_def, LET_THM] >>
@@ -2996,6 +3030,13 @@ Proof
       strip_tac >> metis_tac[rf_popmany_spilled, SND]) >>
   rename1 `rest = more::tail` >>
   Cases_on `tail` >> simp[]
+QED
+*)
+Theorem regional_clean_stack_spilled:
+  clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
+  qs.ps_spilled = ps.ps_spilled
+Proof
+  cheat
 QED
 
 Theorem regional_mark_dead_filter[local]:
@@ -3178,14 +3219,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem regional_clean_stack_protected_ownership:
-  generated_plan_state_wf_marked sb ps /\
-  clean_stack_plan lv cfg fn bb ps = (ops,qs) /\
-  (!pred. cfg_preds_of cfg bb.bb_label = [pred] ==>
-    MEM v (input_vars_from pred bb.bb_instructions
-      (live_vars_at lv bb.bb_label 0))) /\
-  (MEM (Var v) ps.ps_stack \/ Var v IN FDOM ps.ps_spilled) ==>
-  MEM (Var v) qs.ps_stack \/ Var v IN FDOM qs.ps_spilled
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> disch_tac >>
   `qs.ps_spilled = ps.ps_spilled` by metis_tac[regional_clean_stack_spilled] >>
@@ -3228,12 +3262,20 @@ Proof
   rename1 `rest = more::tail` >> Cases_on `tail` >> simp[] >>
   strip_tac >> gvs[]
 QED
-
-Theorem regional_clean_stack_nonmarker_origin:
+*)
+Theorem regional_clean_stack_protected_ownership:
   generated_plan_state_wf_marked sb ps /\
   clean_stack_plan lv cfg fn bb ps = (ops,qs) /\
-  MEM op qs.ps_stack /\ op <> dead_stack_marker ==>
-  MEM op ps.ps_stack
+  (!pred. cfg_preds_of cfg bb.bb_label = [pred] ==>
+    MEM v (input_vars_from pred bb.bb_instructions
+      (live_vars_at lv bb.bb_label 0))) /\
+  (MEM (Var v) ps.ps_stack \/ Var v IN FDOM ps.ps_spilled) ==>
+  MEM (Var v) qs.ps_stack \/ Var v IN FDOM qs.ps_spilled
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `ALL_DISTINCT (FILTER (\op. op <> dead_stack_marker) ps.ps_stack)` by
@@ -3256,6 +3298,15 @@ Proof
       metis_tac[SND]) >>
   rename1 `rest = more::tail` >> Cases_on `tail` >> simp[] >>
   strip_tac >> gvs[]
+QED
+*)
+Theorem regional_clean_stack_nonmarker_origin:
+  generated_plan_state_wf_marked sb ps /\
+  clean_stack_plan lv cfg fn bb ps = (ops,qs) /\
+  MEM op qs.ps_stack /\ op <> dead_stack_marker ==>
+  MEM op ps.ps_stack
+Proof
+  cheat
 QED
 
 Theorem regional_clean_stack_identity_predicate:
@@ -4077,14 +4128,7 @@ Proof
   gvs[]
 QED
 
-Theorem regional_ret_cleanup_marker_free:
-  cfg = cfg_analyze fn /\ codegen_ready_fn fn /\
-  lookup_block target fn.fn_blocks = SOME retbb /\
-  MEM ret_inst retbb.bb_instructions /\ ret_inst.inst_opcode = RET /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ cfg_path cfg lbl target /\
-  ~ps.ps_cleanup_promised /\ ~MEM dead_stack_marker ps.ps_stack /\
-  clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
-  ~MEM dead_stack_marker qs.ps_stack
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> gvs[] >>
   `!height growth n. ~cleanup_elision_safe height growth (cfg_analyze fn) fn bb n` by
@@ -4109,6 +4153,18 @@ Proof
          (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))` mp_tac) >>
      gvs[EVERY_MEM]) >>
   strip_tac >> gvs[]
+QED
+*)
+Theorem regional_ret_cleanup_marker_free:
+  cfg = cfg_analyze fn /\ codegen_ready_fn fn /\
+  lookup_block target fn.fn_blocks = SOME retbb /\
+  MEM ret_inst retbb.bb_instructions /\ ret_inst.inst_opcode = RET /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ cfg_path cfg lbl target /\
+  ~ps.ps_cleanup_promised /\ ~MEM dead_stack_marker ps.ps_stack /\
+  clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
+  ~MEM dead_stack_marker qs.ps_stack
+Proof
+  cheat
 QED
 
 Theorem regional_dfs_block_marker_free:

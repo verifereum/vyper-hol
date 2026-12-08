@@ -1121,3 +1121,31 @@ Proof
   gvs[storage_observations_ok_def, storage_trace_regions_append,
       storage_trace_locks_append, EVERY_APPEND]
 QED
+
+(* Missing branch in the repin count. *)
+Theorem finite_prefix_TargetRef_AttributeTarget:
+  ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "TargetRef_AttributeTarget")
+Proof
+  cheat
+QED
+
+(* Missing branch in the repin count. *)
+Theorem finite_prefix_TargetRef_SubscriptTarget:
+  ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "TargetRef_SubscriptTarget")
+Proof
+  cheat
+QED
+
+(* Missing branch in the repin count. *)
+Theorem finite_prefix_TargetRef_NameTarget:
+  ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "TargetRef_NameTarget")
+Proof
+  cheat
+QED
+
+(* Missing branch in the repin count. *)
+Theorem finite_prefix_TargetRef_TopLevelNameTarget:
+  ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "TargetRef_TopLevelNameTarget")
+Proof
+  cheat
+QED

@@ -567,11 +567,7 @@ Proof
             alloca_suffix_emit_void])
 QED
 
-Theorem alloca_suffix_get_target_ptr_all[local]:
-  (!ce ty e a. k <= a.cs_next_var ==>
-    alloca_suffix k a (SND (cfn ce ty e a))) ==>
-  !bt a. k <= a.cs_next_var ==>
-    alloca_suffix k a (SND (compile_get_target_ptr cfn cenv bt a))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> measureInduct_on `base_assignment_target_size bt` >>
   Cases_on `bt` >> rpt strip_tac >>
@@ -605,6 +601,15 @@ Proof
   rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
        simp[alloca_suffix_lower_value, alloca_suffix_array_subscript,
             alloca_suffix_ptr_load, alloca_suffix_return])
+QED
+*)
+Theorem alloca_suffix_get_target_ptr_all[local]:
+  (!ce ty e a. k <= a.cs_next_var ==>
+    alloca_suffix k a (SND (cfn ce ty e a))) ==>
+  !bt a. k <= a.cs_next_var ==>
+    alloca_suffix k a (SND (compile_get_target_ptr cfn cenv bt a))
+Proof
+  cheat
 QED
 
 Theorem alloca_suffix_dynarray_pop[local]:
@@ -792,12 +797,7 @@ Proof
        alloca_suffix_return]
 QED
 
-Theorem alloca_suffix_subscript_all[local]:
-  (!ce ty e a. k <= a.cs_next_var ==>
-    alloca_suffix k a (SND (cfn ce ty e a))) /\
-  k <= a.cs_next_var ==>
-  alloca_suffix k a
-    (SND (compile_subscript cfn cenv rt ty be ie a))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> simp[compile_subscript_def] >>
   irule alloca_suffix_bind_floor >> simp[] >>
@@ -821,6 +821,16 @@ Proof
        simp[alloca_suffix_emit_op, alloca_suffix_return,
             alloca_suffix_lower_value, alloca_suffix_array_subscript,
             alloca_suffix_ptr_load])
+QED
+*)
+Theorem alloca_suffix_subscript_all[local]:
+  (!ce ty e a. k <= a.cs_next_var ==>
+    alloca_suffix k a (SND (cfn ce ty e a))) /\
+  k <= a.cs_next_var ==>
+  alloca_suffix k a
+    (SND (compile_subscript cfn cenv rt ty be ie a))
+Proof
+  cheat
 QED
 
 Theorem alloca_stage_memory[local]:

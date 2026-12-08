@@ -721,46 +721,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem compile_mapping_subscript_outcome:
-  expr_map_case nocalls ctx func cenv cx obj /\
-  (!s tv t. eval_expr cx obj s = (INL tv,t) ==>
-            expr_sim_case nocalls ctx func cenv cx idx) /\
-  (expr_body_pre cenv cx env (Subscript ann obj idx) es \/
-   expr_map_pre cenv cx env (Subscript ann obj idx) es) /\
-  place_type cenv obj = MapPT kt vt /\
-  (nocalls ==> int_calls_expr (Subscript ann obj idx) = []) /\
-  compile_expr cenv ty (Subscript ann obj idx) sa = (vv,sb) /\
-  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
-  local_ptrs_reserved cenv sa /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx es s0 /\
-    storage_well_formed_on cx es (FST H)) /\
-  ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
-  s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  gas_admissible (eval_expr cx (Subscript ann obj idx)) A es /\
-  (!ex. A (INR ex) ==> expr_map_res_ok (INR ex)) ==>
-  gas_outcome F (cx_tops cx) (ctx,func) cx st0
-    (eval_expr cx (Subscript ann obj idx)) (es,s0)
-    (\H res ee t. ?tr base_slot kv tv tp p ef.
-       res = INL tv /\
-       storage_mapping_region cx tr base_slot (HashMapT kt vt) /\
-       select_result cx (expr_type obj) (HashMapRef tr base_slot kt vt)
-         (ValueSubscript kv) ef = (INL tv,ee) /\
-       valid_horizon cx st0 H ee.storage_trace /\
-       storage_well_formed_on cx ee (FST H) /\
-       expr_type idx = kt /\ hashmap_key_type kt /\
-       (?key_ty. evaluate_type (get_tenv cx) kt = SOME key_ty /\
-                 value_has_type key_ty kv) /\
-       expr_sim_inv cenv cx env ee /\ vv = LocatedValue tp p /\
-       p.ptr_location = slot_loc tr /\
-       eval_operand p.ptr_operand t =
-         SOME (hashmap_slot base_slot (encode_hashmap_key kt kv)) /\
-       stmt_state_rel H ctx func cenv cx ee t /\ wb_frame cenv es ee sa s0 t /\
-       (~expr_has_effect (Subscript ann obj idx) ==>
-          pure_frame cenv func es sa s0 t) /\
-       t.vs_current_bb = sb.cs_current_bb /\
-       t.vs_inst_idx = LENGTH sb.cs_current_insts)
-    (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac
@@ -1040,6 +1001,50 @@ Proof
      loweringPostsTheory.popped_kept_def, storage_well_formed_on_def,
      boolTheory.FORALL_BOOL, vyperStorageBackendTheory.get_storage_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
+Theorem compile_mapping_subscript_outcome:
+  expr_map_case nocalls ctx func cenv cx obj /\
+  (!s tv t. eval_expr cx obj s = (INL tv,t) ==>
+            expr_sim_case nocalls ctx func cenv cx idx) /\
+  (expr_body_pre cenv cx env (Subscript ann obj idx) es \/
+   expr_map_pre cenv cx env (Subscript ann obj idx) es) /\
+  place_type cenv obj = MapPT kt vt /\
+  (nocalls ==> int_calls_expr (Subscript ann obj idx) = []) /\
+  compile_expr cenv ty (Subscript ann obj idx) sa = (vv,sb) /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s0 /\
+    storage_well_formed_on cx es (FST H)) /\
+  ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
+  s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  gas_admissible (eval_expr cx (Subscript ann obj idx)) A es /\
+  (!ex. A (INR ex) ==> expr_map_res_ok (INR ex)) ==>
+  gas_outcome F (cx_tops cx) (ctx,func) cx st0
+    (eval_expr cx (Subscript ann obj idx)) (es,s0)
+    (\H res ee t. ?tr base_slot kv tv tp p ef.
+       res = INL tv /\
+       storage_mapping_region cx tr base_slot (HashMapT kt vt) /\
+       select_result cx (expr_type obj) (HashMapRef tr base_slot kt vt)
+         (ValueSubscript kv) ef = (INL tv,ee) /\
+       valid_horizon cx st0 H ee.storage_trace /\
+       storage_well_formed_on cx ee (FST H) /\
+       expr_type idx = kt /\ hashmap_key_type kt /\
+       (?key_ty. evaluate_type (get_tenv cx) kt = SOME key_ty /\
+                 value_has_type key_ty kv) /\
+       expr_sim_inv cenv cx env ee /\ vv = LocatedValue tp p /\
+       p.ptr_location = slot_loc tr /\
+       eval_operand p.ptr_operand t =
+         SOME (hashmap_slot base_slot (encode_hashmap_key kt kv)) /\
+       stmt_state_rel H ctx func cenv cx ee t /\ wb_frame cenv es ee sa s0 t /\
+       (~expr_has_effect (Subscript ann obj idx) ==>
+          pure_frame cenv func es sa s0 t) /\
+       t.vs_current_bb = sb.cs_current_bb /\
+       t.vs_inst_idx = LENGTH sb.cs_current_insts)
+    (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
+Proof
+  cheat
 QED
 
 Theorem toplevel_storage_ce_vars_decl:

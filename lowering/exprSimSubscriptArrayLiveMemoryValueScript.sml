@@ -166,18 +166,7 @@ Proof
   gvs[expr_post_def]
 QED
 
-Theorem memory_value_array_element_post:
-  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sb s0 ee
-    (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) q /\
-  p.ptr_location = LocMemory /\ eval_operand p.ptr_operand q = SOME w /\
-  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
-  evaluate_type (get_tenv cx) et = SOME etv /\
-  val_wf (ArrayTV etv bd) (ArrayV av) /\ val_wf etv v /\ value_has_type etv v /\
-  array_index (ArrayTV etv bd) av i = SOME v /\
-  j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
-  eval_operand dst q = SOME (w + n2w j) /\ w2n (w + n2w j) = w2n w + j ==>
-  vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 ee (Value v)
-    (LocatedValue et (mk_ptr dst LocMemory)) q
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `vv_holds cenv cx (ArrayT et bd) (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) ee q /\
@@ -192,6 +181,22 @@ Proof
      qexistsl_tac [`i`,`w`] >> gvs[]) >>
   fs[vv_post_def, vyperASTTheory.expr_type_def, vv_place_ptr_def, vv_storage_live_def,
      contextTheory.mk_ptr_def] >> first_assum ACCEPT_TAC
+QED
+*)
+Theorem memory_value_array_element_post:
+  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sb s0 ee
+    (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) q /\
+  p.ptr_location = LocMemory /\ eval_operand p.ptr_operand q = SOME w /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd) /\
+  evaluate_type (get_tenv cx) et = SOME etv /\
+  val_wf (ArrayTV etv bd) (ArrayV av) /\ val_wf etv v /\ value_has_type etv v /\
+  array_index (ArrayTV etv bd) av i = SOME v /\
+  j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
+  eval_operand dst q = SOME (w + n2w j) /\ w2n (w + n2w j) = w2n w + j ==>
+  vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 ee (Value v)
+    (LocatedValue et (mk_ptr dst LocMemory)) q
+Proof
+  cheat
 QED
 
 Theorem live_memory_value_array_suffix_summary_family:

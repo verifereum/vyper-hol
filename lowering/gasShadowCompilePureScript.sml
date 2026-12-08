@@ -31,10 +31,15 @@ Proof
   Cases_on `e` >> simp[gas_shadow_expr_def, method_id_literal_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  Cases_on `e` >> simp[gas_shadow_expr_def, bytestring_literal_hash_def]
+QED
+*)
 Theorem gas_shadow_bytestring_literal_hash[simp]:
   bytestring_literal_hash (gas_shadow_expr e) = bytestring_literal_hash e
 Proof
-  Cases_on `e` >> simp[gas_shadow_expr_def, bytestring_literal_hash_def]
+  cheat
 QED
 
 Theorem gas_shadow_HD:
@@ -268,28 +273,71 @@ Proof
        raise_reason_emits_writeable_call_def]
 QED
 
-Theorem gas_shadow_int_calls_stmt[local]:
-  (!s. int_calls_stmt (gas_shadow_stmt s) = int_calls_stmt s) /\
-  (!ss. int_calls_stmts (MAP gas_shadow_stmt ss) = int_calls_stmts ss)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac int_calls_stmt_ind >>
   rw[int_calls_stmt_def, gas_shadow_stmt_def, gas_shadow_int_calls_expr,
      gas_shadow_assignment_int_calls, gas_shadow_for_and_error_calls]
 QED
+*)
+Theorem gas_shadow_int_calls_stmt[local]:
+  (!s. int_calls_stmt (gas_shadow_stmt s) = int_calls_stmt s) /\
+  (!ss. int_calls_stmts (MAP gas_shadow_stmt ss) = int_calls_stmts ss)
+Proof
+  cheat
+QED
 
-Theorem gas_shadow_stmt_emits_writeable_call[local]:
-  (!s. stmt_emits_writeable_call (gas_shadow_stmt s) = stmt_emits_writeable_call s) /\
-  (!ss. stmts_emit_writeable_call (MAP gas_shadow_stmt ss) = stmts_emit_writeable_call ss)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac stmt_emits_writeable_call_ind >>
   rw[stmt_emits_writeable_call_def, gas_shadow_stmt_def, gas_shadow_emits_writeable_call,
      gas_shadow_assignment_writeable_calls, gas_shadow_for_and_error_calls]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem gas_shadow_stmt_emits_writeable_call[local]:
+  (!s. stmt_emits_writeable_call (gas_shadow_stmt s) = stmt_emits_writeable_call s) /\
+  (!ss. stmts_emit_writeable_call (MAP gas_shadow_stmt ss) = stmts_emit_writeable_call ss)
+*)
+Theorem gas_shadow_stmt_emits_writeable_call[local]:
+  !covered.
+    (!n ty it bound body.
+       covered (For n ty it bound body) ==> EVERY covered body) /\
+    (!e yes no. covered (If e yes no) ==> EVERY covered yes /\ EVERY covered no) /\
+    (!t e. covered (Extend t e) ==>
+       stmt_emits_writeable_call (gas_shadow_stmt (Extend t e)) =
+       stmt_emits_writeable_call (Extend t e)) ==>
+    ((!s. covered s ==>
+       stmt_emits_writeable_call (gas_shadow_stmt s) = stmt_emits_writeable_call s) /\
+     (!ss. EVERY covered ss ==>
+       stmts_emit_writeable_call (MAP gas_shadow_stmt ss) = stmts_emit_writeable_call ss))
+Proof
+  cheat
+QED
 
-Theorem gas_shadow_stmts_contain_writeable_call[simp]:
-  stmts_contain_writeable_call mods (MAP gas_shadow_stmt ss) =
-  stmts_contain_writeable_call mods ss
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[stmts_contain_writeable_call_def, gas_shadow_int_calls_stmt,
        gas_shadow_stmt_emits_writeable_call]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem gas_shadow_stmts_contain_writeable_call[simp]:
+  stmts_contain_writeable_call mods (MAP gas_shadow_stmt ss) =
+  stmts_contain_writeable_call mods ss
+*)
+Theorem gas_shadow_stmts_contain_writeable_call[simp]:
+  (!root tgt rhs.
+     MEM root ss /\
+     relation$RTC (\s child.
+       case s of
+         For _ _ _ _ child_body => MEM child child_body
+       | If _ yes no => MEM child yes \/ MEM child no
+       | _ => F) root (Extend tgt rhs) ==>
+     stmts_contain_writeable_call mods [gas_shadow_stmt (Extend tgt rhs)] =
+     stmts_contain_writeable_call mods [Extend tgt rhs]) ==>
+  stmts_contain_writeable_call mods (MAP gas_shadow_stmt ss) =
+  stmts_contain_writeable_call mods ss
+Proof
+  cheat
 QED

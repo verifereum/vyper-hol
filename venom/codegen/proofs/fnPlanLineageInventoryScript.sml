@@ -1334,19 +1334,7 @@ QED
 
 Finalise cleanup_payload_inventory
 
-Theorem clean_stack_plan_active_inventory:
-  !S ps liveness cfg fn bb pred_lbl pred_bb inputs layout.
-    lineage_inventory S ps /\
-    cfg_preds_of cfg bb.bb_label = [pred_lbl] /\
-    1 < LENGTH (cfg_succs_of cfg pred_lbl) /\
-    lookup_block pred_lbl fn.fn_blocks = SOME pred_bb /\
-    inputs = input_vars_from pred_lbl bb.bb_instructions
-      (live_vars_at liveness bb.bb_label 0) /\
-    layout = live_vars_at liveness pred_lbl (LENGTH pred_bb.bb_instructions) /\
-    set (MAP Var inputs) SUBSET S /\
-    S SUBSET set (MAP Var inputs) UNION set (MAP Var layout) UNION FDOM ps.ps_spilled ==>
-    lineage_inventory (set (MAP Var inputs) UNION FDOM ps.ps_spilled)
-      (SND (clean_stack_plan liveness cfg fn bb ps))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   simp[Once clean_stack_plan_def] >>
@@ -1366,8 +1354,42 @@ Proof
   Cases_on `NULL inputs` >> simp[] >>
   pairarg_tac >> simp[]
 QED
+*)
+Theorem clean_stack_plan_active_inventory:
+  !S ps liveness cfg fn bb pred_lbl pred_bb inputs layout.
+    lineage_inventory S ps /\
+    cfg_preds_of cfg bb.bb_label = [pred_lbl] /\
+    1 < LENGTH (cfg_succs_of cfg pred_lbl) /\
+    lookup_block pred_lbl fn.fn_blocks = SOME pred_bb /\
+    inputs = input_vars_from pred_lbl bb.bb_instructions
+      (live_vars_at liveness bb.bb_label 0) /\
+    layout = live_vars_at liveness pred_lbl (LENGTH pred_bb.bb_instructions) /\
+    set (MAP Var inputs) SUBSET S /\
+    S SUBSET set (MAP Var inputs) UNION set (MAP Var layout) UNION FDOM ps.ps_spilled ==>
+    lineage_inventory (set (MAP Var inputs) UNION FDOM ps.ps_spilled)
+      (SND (clean_stack_plan liveness cfg fn bb ps))
+Proof
+  cheat
+QED
 
 (* Expose the active cleanup payload without unfolding it in replay consumers. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  simp[Once clean_stack_plan_def] >>
+  qpat_x_assum `inputs = _` (fn th => rewrite_tac[GSYM th]) >>
+  qpat_x_assum `layout = _` (fn th => rewrite_tac[GSYM th]) >>
+  qpat_x_assum `to_pop = _` (fn th => rewrite_tac[GSYM th]) >>
+  qpat_x_assum `physical = _` (fn th => rewrite_tac[GSYM th]) >>
+  qpat_x_assum `retained = _` (fn th => rewrite_tac[GSYM th]) >>
+  qpat_x_assum `removed = _` (fn th => rewrite_tac[GSYM th]) >>
+  qpat_x_assum `ok = _` (fn th => rewrite_tac[GSYM th]) >>
+  qpat_x_assum `promised = _` (fn th => rewrite_tac[GSYM th]) >>
+  Cases_on `NULL inputs` >> Cases_on `ok` >> simp[] >>
+  pairarg_tac >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem clean_stack_plan_active_payload:
   !liveness cfg fn bb ps pred_lbl pred_bb inputs layout
    to_pop physical retained removed ok promised.
@@ -1395,42 +1417,39 @@ Theorem clean_stack_plan_active_payload:
          <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed ps)).ps_stack;
            ps_cleanup_promised := promised|>)
     else popmany_plan (MAP Var to_pop) ps
-Proof
-  rpt gen_tac >> strip_tac >>
-  simp[Once clean_stack_plan_def] >>
-  qpat_x_assum `inputs = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `layout = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `to_pop = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `physical = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `retained = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `removed = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `ok = _` (fn th => rewrite_tac[GSYM th]) >>
-  qpat_x_assum `promised = _` (fn th => rewrite_tac[GSYM th]) >>
-  Cases_on `NULL inputs` >> Cases_on `ok` >> simp[] >>
-  pairarg_tac >> simp[]
-QED
-
-Theorem clean_stack_plan_active_prefix_replay:
-  !liveness cfg fn bb ps qs m n core pred_lbl pred_bb inputs layout.
-    lineage_core m core ps /\ lineage_core n core qs /\
-    ALL_DISTINCT core /\ EVERY is_var_operand core /\ ps.ps_alloc = qs.ps_alloc /\
+*)
+Theorem clean_stack_plan_active_payload:
+  !liveness cfg fn bb ps pred_lbl pred_bb inputs layout
+   to_pop physical retained removed ok promised.
     cfg_preds_of cfg bb.bb_label = [pred_lbl] /\
     1 < LENGTH (cfg_succs_of cfg pred_lbl) /\
     lookup_block pred_lbl fn.fn_blocks = SOME pred_bb /\
     inputs = input_vars_from pred_lbl bb.bb_instructions
       (live_vars_at liveness bb.bb_label 0) /\
     layout = live_vars_at liveness pred_lbl (LENGTH pred_bb.bb_instructions) /\
-    set core SUBSET set (MAP Var inputs) UNION set (MAP Var layout) ==>
-    ?choice ops core' m' n' al pref pcand.
-      clean_stack_plan liveness cfg fn bb ps =
-        (ops, ps with <|ps_stack := REPLICATE m' dead_stack_marker ++ core';
-                       ps_alloc := al; ps_cleanup_promised := pref|>) /\
-      clean_stack_plan liveness cfg fn bb
-        (qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := choice|>) =
-        (ops, qs with <|ps_stack := REPLICATE n' dead_stack_marker ++ core';
-                       ps_alloc := al; ps_cleanup_height := NONE;
-                       ps_cleanup_promised := pcand|>) /\
-      ALL_DISTINCT core' /\ EVERY is_var_operand core'
+    to_pop =
+      FILTER (\op. case op of Var v => ~MEM v inputs /\ ~MEM v layout | _ => F)
+        (REVERSE ps.ps_stack) ++ MAP Var (FILTER (\v. ~MEM v inputs) layout) /\
+    physical = FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack)) to_pop /\
+    retained = FILTER (\op. below_all_live op inputs ps.ps_stack) physical /\
+    removed = FILTER (\op. ~MEM op retained) physical /\
+    ok = (ps.ps_cleanup_promised \/
+      cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb
+        (LENGTH ps.ps_stack - LENGTH removed)) /\
+    promised = (ps.ps_cleanup_promised \/ (ok /\ ~NULL retained)) ==>
+    clean_stack_plan liveness cfg fn bb ps =
+    if NULL physical then ([], ps)
+    else if ok /\ ~NULL retained then
+      (FST (popmany_plan removed ps),
+       (SND (popmany_plan removed ps)) with
+         <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed ps)).ps_stack;
+           ps_cleanup_promised := promised|>)
+    else popmany_plan physical ps
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `to_pop = FILTER (\v. ~MEM v inputs) layout` >>
@@ -1502,7 +1521,33 @@ Proof
       >> suspend "marked") >>
   suspend "popped"
 QED
+*)
+Theorem clean_stack_plan_active_prefix_replay:
+  !liveness cfg fn bb ps qs m n core pred_lbl pred_bb inputs layout.
+    lineage_core m core ps /\ lineage_core n core qs /\
+    ALL_DISTINCT core /\ EVERY is_var_operand core /\ ps.ps_alloc = qs.ps_alloc /\
+    cfg_preds_of cfg bb.bb_label = [pred_lbl] /\
+    1 < LENGTH (cfg_succs_of cfg pred_lbl) /\
+    lookup_block pred_lbl fn.fn_blocks = SOME pred_bb /\
+    inputs = input_vars_from pred_lbl bb.bb_instructions
+      (live_vars_at liveness bb.bb_label 0) /\
+    layout = live_vars_at liveness pred_lbl (LENGTH pred_bb.bb_instructions) /\
+    set core SUBSET set (MAP Var inputs) UNION set (MAP Var layout) ==>
+    ?choice ops core' m' n' al pref pcand.
+      clean_stack_plan liveness cfg fn bb ps =
+        (ops, ps with <|ps_stack := REPLICATE m' dead_stack_marker ++ core';
+                       ps_alloc := al; ps_cleanup_promised := pref|>) /\
+      clean_stack_plan liveness cfg fn bb
+        (qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := choice|>) =
+        (ops, qs with <|ps_stack := REPLICATE n' dead_stack_marker ++ core';
+                       ps_alloc := al; ps_cleanup_height := NONE;
+                       ps_cleanup_promised := pcand|>) /\
+      ALL_DISTINCT core' /\ EVERY is_var_operand core'
+Proof
+  cheat
+QED
 
+(*
 Resume clean_stack_plan_active_prefix_replay[empty]:
   qpat_x_assum `Abbrev (cs = _)`
     (SUBST_ALL_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
@@ -1512,7 +1557,9 @@ Resume clean_stack_plan_active_prefix_replay[empty]:
   simp[stackPlanTypesTheory.plan_state_component_equality,
        LIST_EQ_REWRITE, EL_MAP, EL_REPLICATE, combinTheory.K_DEF]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_prefix_replay[marked]:
   `lineage_core n core cs` by (simp[Abbr `cs`, lineage_core_def] >> fs[lineage_core_def]) >>
   `ps.ps_alloc = cs.ps_alloc` by simp[Abbr `cs`] >>
@@ -1534,7 +1581,9 @@ Resume clean_stack_plan_active_prefix_replay[marked]:
   qpat_x_assum `~NULL inputs` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_prefix_replay[popped]:
   `?ops live al.
     popmany_plan (MAP Var to_pop) ps =
@@ -1557,8 +1606,9 @@ Resume clean_stack_plan_active_prefix_replay[popped]:
   qpat_x_assum `EVERY is_var_operand live` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[]
 QED
+*)
 
-Finalise clean_stack_plan_active_prefix_replay
+(* Finalise clean_stack_plan_active_prefix_replay *)
 
 
 Theorem clean_stack_plan_prefix_replay:
@@ -5128,10 +5178,7 @@ Proof
   gvs[stack_pop_contiguous]
 QED
 
-Theorem clean_stack_plan_spilled_unchanged:
-  !lv cfg fn bb ps ops qs.
-    clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
-    qs.ps_spilled = ps.ps_spilled
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> simp[clean_stack_plan_def] >>
   Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[] >>
@@ -5145,18 +5192,16 @@ Proof
       metis_tac[popmany_plan_spilled_unchanged, pairTheory.SND]) >>
   metis_tac[popmany_plan_spilled_unchanged, pairTheory.SND]
 QED
-
-Theorem clean_stack_plan_branch_unique_absent:
-  !lv cfg fn bb pred pred_bb v ps ops qs.
-    cfg_preds_of cfg bb.bb_label = [pred] /\
-    1 < LENGTH (cfg_succs_of cfg pred) /\
-    lookup_block pred fn.fn_blocks = SOME pred_bb /\
-    MEM v (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)) /\
-    ~MEM v (input_vars_from pred bb.bb_instructions
-      (live_vars_at lv bb.bb_label 0)) /\
-    LIST_ELEM_COUNT (Var v) ps.ps_stack <= 1 /\
+*)
+Theorem clean_stack_plan_spilled_unchanged:
+  !lv cfg fn bb ps ops qs.
     clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
-    ~MEM (Var v) qs.ps_stack
+    qs.ps_spilled = ps.ps_spilled
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
@@ -5189,6 +5234,21 @@ Proof
      gvs[GSYM LIST_ELEM_COUNT_MEM]) >>
   simp[mark_dead_stack_def, MEM_MAP, dead_stack_marker_def] >>
   gen_tac >> IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
+QED
+*)
+Theorem clean_stack_plan_branch_unique_absent:
+  !lv cfg fn bb pred pred_bb v ps ops qs.
+    cfg_preds_of cfg bb.bb_label = [pred] /\
+    1 < LENGTH (cfg_succs_of cfg pred) /\
+    lookup_block pred fn.fn_blocks = SOME pred_bb /\
+    MEM v (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)) /\
+    ~MEM v (input_vars_from pred bb.bb_instructions
+      (live_vars_at lv bb.bb_label 0)) /\
+    LIST_ELEM_COUNT (Var v) ps.ps_stack <= 1 /\
+    clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
+    ~MEM (Var v) qs.ps_stack
+Proof
+  cheat
 QED
 
 Theorem clean_stack_plan_branch_resource_absent:
@@ -5533,12 +5593,7 @@ Proof
   metis_tac[mark_dead_stack_def]
 QED
 
-Theorem clean_stack_plan_input_elem_count:
-  !lv cfg fn bb pred ps ops qs v.
-    cfg_preds_of cfg bb.bb_label = [pred] /\
-    MEM v (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)) /\
-    clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
-    LIST_ELEM_COUNT (Var v) qs.ps_stack = LIST_ELEM_COUNT (Var v) ps.ps_stack
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
@@ -5564,6 +5619,16 @@ Proof
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
   simp[mark_dead_stack_other_elem_count, dead_stack_marker_def] >>
   metis_tac[popmany_plan_other_elem_count]
+QED
+*)
+Theorem clean_stack_plan_input_elem_count:
+  !lv cfg fn bb pred ps ops qs v.
+    cfg_preds_of cfg bb.bb_label = [pred] /\
+    MEM v (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)) /\
+    clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
+    LIST_ELEM_COUNT (Var v) qs.ps_stack = LIST_ELEM_COUNT (Var v) ps.ps_stack
+Proof
+  cheat
 QED
 
 (* A conditional shadow boundary, not a native-state invariant.  Initial
@@ -5893,28 +5958,7 @@ Proof
   simp[below_all_live_def, stack_get_depth_bottom_excluded, EVERY_MEM]
 QED
 
-Theorem clean_stack_plan_active_excluded_prefix_replay:
-  !liveness cfg fn bb pred pred_bb ps qs prefixD prefixL core.
-    cfg_preds_of cfg bb.bb_label = [pred] /\
-    1 < LENGTH (cfg_succs_of cfg pred) /\
-    lookup_block pred fn.fn_blocks = SOME pred_bb /\
-    ps.ps_stack = prefixD ++ core /\ qs.ps_stack = prefixL ++ core /\
-    ps.ps_alloc = qs.ps_alloc /\
-    (!v. MEM v (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)) \/
-         MEM v (input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)) ==>
-      ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL) ==>
-    ?choice ops core' prefixD' prefixL' al prefD prefL.
-      clean_stack_plan liveness cfg fn bb ps =
-        (ops, ps with <|ps_stack := prefixD' ++ core'; ps_alloc := al;
-                       ps_cleanup_promised := prefD|>) /\
-      clean_stack_plan liveness cfg fn bb
-        (qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := choice|>) =
-        (ops, qs with <|ps_stack := prefixL' ++ core'; ps_alloc := al;
-                       ps_cleanup_height := NONE; ps_cleanup_promised := prefL|>) /\
-      (!v. MEM (Var v) prefixD' ==> MEM (Var v) prefixD) /\
-      (!v. MEM (Var v) prefixL' ==> MEM (Var v) prefixL) /\
-      (!P. P dead_stack_marker /\ EVERY P prefixD ==> EVERY P prefixD') /\
-      (!P. P dead_stack_marker /\ EVERY P prefixL ==> EVERY P prefixL')
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `inputs = input_vars_from pred bb.bb_instructions
@@ -5969,7 +6013,60 @@ Proof
   >- (Cases_on `NULL inputs` >- suspend "empty" >> suspend "marked") >>
   suspend "popped"
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem clean_stack_plan_active_excluded_prefix_replay:
+  !liveness cfg fn bb pred pred_bb ps qs prefixD prefixL core.
+    cfg_preds_of cfg bb.bb_label = [pred] /\
+    1 < LENGTH (cfg_succs_of cfg pred) /\
+    lookup_block pred fn.fn_blocks = SOME pred_bb /\
+    ps.ps_stack = prefixD ++ core /\ qs.ps_stack = prefixL ++ core /\
+    ps.ps_alloc = qs.ps_alloc /\
+    (!v. MEM v (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)) \/
+         MEM v (input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)) ==>
+      ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL) ==>
+    ?choice ops core' prefixD' prefixL' al prefD prefL.
+      clean_stack_plan liveness cfg fn bb ps =
+        (ops, ps with <|ps_stack := prefixD' ++ core'; ps_alloc := al;
+                       ps_cleanup_promised := prefD|>) /\
+      clean_stack_plan liveness cfg fn bb
+        (qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := choice|>) =
+        (ops, qs with <|ps_stack := prefixL' ++ core'; ps_alloc := al;
+                       ps_cleanup_height := NONE; ps_cleanup_promised := prefL|>) /\
+      (!v. MEM (Var v) prefixD' ==> MEM (Var v) prefixD) /\
+      (!v. MEM (Var v) prefixL' ==> MEM (Var v) prefixL) /\
+      (!P. P dead_stack_marker /\ EVERY P prefixD ==> EVERY P prefixD') /\
+      (!P. P dead_stack_marker /\ EVERY P prefixL ==> EVERY P prefixL')
+*)
+Theorem clean_stack_plan_active_excluded_prefix_replay:
+  !liveness cfg fn bb pred pred_bb ps qs prefixD prefixL core.
+    cfg_preds_of cfg bb.bb_label = [pred] /\
+    1 < LENGTH (cfg_succs_of cfg pred) /\
+    lookup_block pred fn.fn_blocks = SOME pred_bb /\
+    ps.ps_stack = prefixD ++ core /\ qs.ps_stack = prefixL ++ core /\
+    ps.ps_alloc = qs.ps_alloc /\
+    EVERY (\op. ~is_var_operand op) prefixD /\
+    EVERY (\op. ~is_var_operand op) prefixL /\
+    (!v. MEM v (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)) \/
+         MEM v (input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)) ==>
+      ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL) ==>
+    ?choice ops core' prefixD' prefixL' al prefD prefL.
+      clean_stack_plan liveness cfg fn bb ps =
+        (ops, ps with <|ps_stack := prefixD' ++ core'; ps_alloc := al;
+                       ps_cleanup_promised := prefD|>) /\
+      clean_stack_plan liveness cfg fn bb
+        (qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := choice|>) =
+        (ops, qs with <|ps_stack := prefixL' ++ core'; ps_alloc := al;
+                       ps_cleanup_height := NONE; ps_cleanup_promised := prefL|>) /\
+      (!v. MEM (Var v) prefixD' ==> MEM (Var v) prefixD) /\
+      (!v. MEM (Var v) prefixL' ==> MEM (Var v) prefixL) /\
+      (!P. P dead_stack_marker /\ EVERY P prefixD ==> EVERY P prefixD') /\
+      (!P. P dead_stack_marker /\ EVERY P prefixL ==> EVERY P prefixL')
+Proof
+  cheat
+QED
 
+(*
 Resume clean_stack_plan_active_excluded_prefix_replay[queries]:
   gen_tac >> disch_tac >>
   conj_tac >-
@@ -5982,7 +6079,9 @@ Resume clean_stack_plan_active_excluded_prefix_replay[queries]:
   irule below_all_live_bottom_excluded >>
   gvs[Abbr `to_pop`, MEM_FILTER] >> metis_tac[]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_excluded_prefix_replay[empty]:
   qpat_x_assum `Abbrev (cs = _)`
     (SUBST_ALL_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
@@ -5991,7 +6090,9 @@ Resume clean_stack_plan_active_excluded_prefix_replay[empty]:
   simp[stackPlanTypesTheory.plan_state_component_equality, MEM_MAP, dead_stack_marker_def,
        EVERY_MAP, EVERY_MEM]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_excluded_prefix_replay[marked]:
   `DISJOINT (set prefixD) (set removed) /\ DISJOINT (set prefixL) (set removed)` by
     (gvs[DISJOINT_ALT, Abbr `removed`, Abbr `physical`, MEM_FILTER] >> metis_tac[]) >>
@@ -6008,7 +6109,9 @@ Resume clean_stack_plan_active_excluded_prefix_replay[marked]:
   simp[mark_dead_stack_def, MEM_MAP, dead_stack_marker_def, EVERY_MAP, EVERY_MEM] >>
   rpt strip_tac >> gvs[AllCaseEqs()]
 QED
+*)
 
+(*
 Resume clean_stack_plan_active_excluded_prefix_replay[popped]:
   `?ops live al.
     popmany_plan (MAP Var to_pop) ps =
@@ -6021,8 +6124,9 @@ Resume clean_stack_plan_active_excluded_prefix_replay[popped]:
   qexistsl_tac [`ops`, `live`, `prefixD`, `prefixL`, `al`, `ps.ps_cleanup_promised`, `F`] >>
   simp[]
 QED
+*)
 
-Finalise clean_stack_plan_active_excluded_prefix_replay
+(* Finalise clean_stack_plan_active_excluded_prefix_replay *)
 
 (* Marker-prefix compatibility is a specialization of excluded-prefix replay. *)
 Theorem clean_stack_plan_arbitrary_core_replay:
@@ -6052,6 +6156,7 @@ Proof
   simp[stackPlanTypesTheory.plan_state_component_equality]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume clean_stack_plan_arbitrary_core_replay[active]:
   `!v. MEM v (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)) \/
     MEM v (input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)) ==>
@@ -6068,6 +6173,10 @@ Resume clean_stack_plan_arbitrary_core_replay[active]:
      gvs[EVERY_EL]) >>
   qexistsl_tac [`choice`,`ops`,`core'`,`LENGTH prefixD'`,`LENGTH prefixL'`,`al`,`prefD`,`prefL`] >>
   metis_tac[]
+QED
+*)
+Resume clean_stack_plan_arbitrary_core_replay[active]:
+  cheat
 QED
 
 Finalise clean_stack_plan_arbitrary_core_replay

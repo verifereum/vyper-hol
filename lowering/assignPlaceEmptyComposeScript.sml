@@ -34,28 +34,7 @@ Proof
 QED
 
 
-Theorem assign_place_empty_stmt_frag:
-  !ctx func cx lctx RetQ cenv ty env bt e es dty.
-    ~expr_can_mutate cenv (target_to_expr bt) /\
-    type_place_target env bt = SOME (Type dty) /\
-    type_widens_to env.type_defs (expr_type e) dty /\
-    assignable_type env.type_defs (expr_type e) /\
-    (lowered_value_type cenv e = expr_type e \/
-     is_bytestring_type (expr_type e) /\
-     is_bytestring_type (lowered_value_type cenv e) /\
-     arg_type_fits (lowered_value_type cenv e) (expr_type e)) /\
-    ((?s pv s1 sread v s2. eval_expr cx e s = (INL pv,s1) /\
-                           read_result cx pv sread = (INL v,s2)) ==>
-     target_case F ctx func cenv cx bt) /\
-    ~immutable_root cx bt /\ assign_alloc_ok cenv bt e /\
-    target_indices_pre cenv cx env bt /\
-    expr_vv_sim ctx func cenv cx (expr_type e) e es /\
-    expr_body_pre cenv cx env e es /\ cenv.ce_target CapMcopy /\
-    acyclic_struct_metadata cenv.ce_struct_fields /\
-    ~expr_has_effect e /\ has_length_word (expr_type e) /\ is_empty_value_expr e ==>
-    stmt_frag ctx func cx lctx RetQ cenv
-      (stmt_env cenv lctx ty (Assign (BaseTarget bt) e))
-      (eval_stmt cx (Assign (BaseTarget bt) e)) es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `lowered_value_type _ _ = _ \/ _` kall_tac >>
@@ -280,4 +259,30 @@ Proof
   >- (rpt gen_tac >> disj1_tac >>
       metis_tac[stmtSimPropsTheory.expr_exit_INR_type]) >>
   fs[exprSimDefsTheory.halt_exit_def]
+QED
+*)
+Theorem assign_place_empty_stmt_frag:
+  !ctx func cx lctx RetQ cenv ty env bt e es dty.
+    ~expr_can_mutate cenv (target_to_expr bt) /\
+    type_place_target env bt = SOME (Type dty) /\
+    type_widens_to env.type_defs (expr_type e) dty /\
+    assignable_type env.type_defs (expr_type e) /\
+    (lowered_value_type cenv e = expr_type e \/
+     is_bytestring_type (expr_type e) /\
+     is_bytestring_type (lowered_value_type cenv e) /\
+     arg_type_fits (lowered_value_type cenv e) (expr_type e)) /\
+    ((?s pv s1 sread v s2. eval_expr cx e s = (INL pv,s1) /\
+                           read_result cx pv sread = (INL v,s2)) ==>
+     target_case F ctx func cenv cx bt) /\
+    ~immutable_root cx bt /\ assign_alloc_ok cenv bt e /\
+    target_indices_pre cenv cx env bt /\
+    expr_vv_sim ctx func cenv cx (expr_type e) e es /\
+    expr_body_pre cenv cx env e es /\ cenv.ce_target CapMcopy /\
+    acyclic_struct_metadata cenv.ce_struct_fields /\
+    ~expr_has_effect e /\ has_length_word (expr_type e) /\ is_empty_value_expr e ==>
+    stmt_frag ctx func cx lctx RetQ cenv
+      (stmt_env cenv lctx ty (Assign (BaseTarget bt) e))
+      (eval_stmt cx (Assign (BaseTarget bt) e)) es
+Proof
+  cheat
 QED

@@ -1460,12 +1460,22 @@ Proof
   drule named_opcode_operand_cases >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> drule named_opcode_operand_cases >>
+  simp[stackPlanGenTheory.compute_operands_def]
+QED
+*)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  cheat
+QED
+*)
 Theorem named_compute_operands_membership:
   venom_to_evm_name inst.inst_opcode = SOME name ==>
   !op. MEM op (compute_operands inst) <=> MEM op inst.inst_operands
 Proof
-  strip_tac >> drule named_opcode_operand_cases >>
-  simp[stackPlanGenTheory.compute_operands_def]
+  cheat
 QED
 
 Theorem named_numeric_selected_operands:

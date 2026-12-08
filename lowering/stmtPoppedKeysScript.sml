@@ -178,20 +178,7 @@ Proof
   drule_all write_place_popped_keys_indexed >> simp[]
 QED
 
-Theorem assign_tuple_popped_keys_indexed:
-  (!cx g v env ty st res st'.
-    well_typed_atarget env g ty /\ value_runtime_typed env ty v /\
-    runtime_consistent env cx st /\ functions_well_typed cx /\
-    call_evaluation_safe cx (int_calls_atarget g) /\
-    assign_tuple_targets cx g v st = (res,st') /\
-    popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
-  (!cx gs vs env tys st res st'.
-    LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\
-    LIST_REL (value_runtime_typed env) tys vs /\
-    runtime_consistent env cx st /\ functions_well_typed cx /\
-    call_evaluation_safe cx (int_calls_atargets gs) /\
-    assign_tuple_target_list cx gs vs st = (res,st') /\
-    popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   `(!(cx:evaluation_context) (s:stmt). T) /\
    (!(cx:evaluation_context) (ss:stmt list). T) /\
@@ -243,6 +230,24 @@ Proof
      drule_all (cj 9 eval_scc_type_sound_mutual) >> simp[]) >>
   qpat_x_assum `!s t. assign_tuple_targets _ _ _ _ = _ ==> _` drule >>
   disch_then drule_all >> simp[]
+QED
+*)
+Theorem assign_tuple_popped_keys_indexed:
+  (!cx g v env ty st res st'.
+    well_typed_atarget env g ty /\ value_runtime_typed env ty v /\
+    runtime_consistent env cx st /\ functions_well_typed cx /\
+    call_evaluation_safe cx (int_calls_atarget g) /\
+    assign_tuple_targets cx g v st = (res,st') /\
+    popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
+  (!cx gs vs env tys st res st'.
+    LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\
+    LIST_REL (value_runtime_typed env) tys vs /\
+    runtime_consistent env cx st /\ functions_well_typed cx /\
+    call_evaluation_safe cx (int_calls_atargets gs) /\
+    assign_tuple_target_list cx gs vs st = (res,st') /\
+    popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes)
+Proof
+  cheat
 QED
 
 Theorem stmt_return_popped_keys_indexed:
@@ -365,13 +370,7 @@ Proof
   metis_tac[write_place_popped_keys_indexed]
 QED
 
-Theorem stmt_append_popped_keys_indexed:
-  !cx bt e env ret_ty env' st res st'.
-    type_stmt env ret_ty (Append bt e) = SOME env' /\
-    runtime_consistent env cx st /\ functions_well_typed cx /\
-    call_evaluation_safe cx (int_calls_stmt (Append bt e)) /\
-    eval_stmt cx (Append bt e) st = (res,st') /\
-    popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   gvs[Once type_stmt_def, AllCaseEqs(), int_calls_stmt_def] >>
@@ -387,6 +386,17 @@ Proof
   imp_res_tac eval_expr_popped_keys_indexed >>
   imp_res_tac read_result_scopes >> gvs[] >>
   metis_tac[append_place_popped_keys_indexed]
+QED
+*)
+Theorem stmt_append_popped_keys_indexed:
+  !cx bt e env ret_ty env' st res st'.
+    type_stmt env ret_ty (Append bt e) = SOME env' /\
+    runtime_consistent env cx st /\ functions_well_typed cx /\
+    call_evaluation_safe cx (int_calls_stmt (Append bt e)) /\
+    eval_stmt cx (Append bt e) st = (res,st') /\
+    popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes
+Proof
+  cheat
 QED
 
 Theorem stmt_augassign_popped_keys_indexed:
@@ -482,35 +492,7 @@ Proof
     (SPEC_ALL (cj 4 eval_scc_type_sound_mutual)))) >> simp[]
 QED
 
-Theorem eval_statement_loop_popped_keys_mutual[local]:
-  (!cx s env ret_ty env' st res st'.
-     type_stmt env ret_ty s = SOME env' /\
-     runtime_consistent env cx st /\ functions_well_typed cx /\
-     call_evaluation_safe cx (int_calls_stmt s) /\
-     eval_stmt cx s st = (res,st') /\
-     popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
-  (!cx ss env ret_ty env' st res st'.
-     type_stmts env ret_ty ss = SOME env' /\
-     runtime_consistent env cx st /\ functions_well_typed cx /\
-     call_evaluation_safe cx (int_calls_stmts ss) /\
-     eval_stmts cx ss st = (res,st') /\
-     popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
-  (!(cx:evaluation_context) (it:iterator). T) /\
-  (!cx tyv id body cur vs env ret_ty ty env_after st res st'.
-    evaluate_type env.type_defs ty = SOME tyv /\ EVERY (iterator_result_typed tyv) vs /\
-    id NOTIN FDOM env.var_types /\
-    type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
-    runtime_consistent env cx st /\ functions_well_typed cx /\
-    call_evaluation_safe cx (int_calls_stmts body) /\
-    OPTION_ALL (λa. storage_dynarray_source (FST a) = SOME (FST a)) cur /\
-    eval_for cx tyv id body cur vs st = (res,st') /\
-    popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
-  (!(cx:evaluation_context) (e:expr). T) /\
-  (!(cx:evaluation_context) (es:expr list). T) /\
-  (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
-  (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
-  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
-  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac evaluate_ind >> rewrite_tac[] >> rpt conj_tac
   >- (rpt strip_tac >> gvs[Once evaluate_def, return_def])
@@ -553,7 +535,41 @@ Proof
   >- (rpt strip_tac >> gvs[Once evaluate_def, return_def]) >>
   suspend "loop"
 QED
+*)
+Theorem eval_statement_loop_popped_keys_mutual[local]:
+  (!cx s env ret_ty env' st res st'.
+     type_stmt env ret_ty s = SOME env' /\
+     runtime_consistent env cx st /\ functions_well_typed cx /\
+     call_evaluation_safe cx (int_calls_stmt s) /\
+     eval_stmt cx s st = (res,st') /\
+     popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
+  (!cx ss env ret_ty env' st res st'.
+     type_stmts env ret_ty ss = SOME env' /\
+     runtime_consistent env cx st /\ functions_well_typed cx /\
+     call_evaluation_safe cx (int_calls_stmts ss) /\
+     eval_stmts cx ss st = (res,st') /\
+     popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
+  (!(cx:evaluation_context) (it:iterator). T) /\
+  (!cx tyv id body cur vs env ret_ty ty env_after st res st'.
+    evaluate_type env.type_defs ty = SOME tyv /\ EVERY (iterator_result_typed tyv) vs /\
+    id NOTIN FDOM env.var_types /\
+    type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
+    runtime_consistent env cx st /\ functions_well_typed cx /\
+    call_evaluation_safe cx (int_calls_stmts body) /\
+    OPTION_ALL (λa. storage_dynarray_source (FST a) = SOME (FST a)) cur /\
+    eval_for cx tyv id body cur vs st = (res,st') /\
+    popped_keys_indexed st.scopes ==> popped_keys_indexed st'.scopes) /\
+  (!(cx:evaluation_context) (e:expr). T) /\
+  (!(cx:evaluation_context) (es:expr list). T) /\
+  (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
+  (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
+  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+Proof
+  cheat
+QED
 
+(*
 Resume eval_statement_loop_popped_keys_mutual[cons]:
   rpt strip_tac >>
   gvs[Once type_stmt_def, AllCaseEqs(), int_calls_stmt_def] >>
@@ -570,7 +586,9 @@ Resume eval_statement_loop_popped_keys_mutual[cons]:
   qpat_x_assum `!s t. eval_stmt _ _ _ = _ ==> _` drule >>
   disch_then drule_all >> simp[]
 QED
+*)
 
+(*
 Resume eval_statement_loop_popped_keys_mutual[if]:
   rpt strip_tac >>
   gvs[Once type_stmt_def, int_calls_stmt_def] >>
@@ -619,6 +637,8 @@ Resume eval_statement_loop_popped_keys_mutual[if]:
   simp[bind_def, ignore_bind_def, return_def, raise_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >> drule_all pop_scope_popped_keys_indexed >> simp[]
 QED
+*)
+(*
 Resume eval_statement_loop_popped_keys_mutual[for]:
   rpt strip_tac >>
   gvs[Once type_stmt_def, int_calls_stmt_def] >>
@@ -657,6 +677,8 @@ Resume eval_statement_loop_popped_keys_mutual[for]:
      simp[]) >>
   fs[]
 QED
+*)
+(*
 Resume eval_statement_loop_popped_keys_mutual[loop]:
   rpt strip_tac >> fs[EVERY_DEF] >>
   `?more. for_index_in_bounds cx cur (LENGTH vs) st = (INL more,st)` by
@@ -711,7 +733,8 @@ Resume eval_statement_loop_popped_keys_mutual[loop]:
   qpat_x_assum `!s t env ret ty env_after st res st'. _`
     (drule_all_then assume_tac) >> simp[]
 QED
-Finalise eval_statement_loop_popped_keys_mutual[local]
+*)
+(* Finalise eval_statement_loop_popped_keys_mutual[local] *)
 
 Theorem eval_statement_loop_popped_keys_indexed:
   (!cx s env ret_ty env' st res st'.

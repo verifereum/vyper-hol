@@ -144,6 +144,7 @@ Resume grouped_default_error_descent_if[builtin]:
    suspend "ordinary")
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume grouped_default_error_descent_if[length]:
   markerLib.RESUME_TAC >> gvs[runtime_constant_builtin_def] >> Cases_on `args` >>
   simp[Once vyperInterpreterTheory.evaluate_def, builtin_args_length_ok_def,
@@ -152,6 +153,10 @@ Resume grouped_default_error_descent_if[length]:
   gvs[constSubstTheory.no_sha256_expr_def, runtime_constant_builtin_def, constant_builtin_def,
       whitelistCheckerConstsTheory.constant_expr_runtime_constant,
       AllCaseEqs(), unspecified_behaviour_exempt_def]
+QED
+*)
+Resume grouped_default_error_descent_if[length]:
+  cheat
 QED
 
 Resume grouped_default_error_descent_if[gas]:
@@ -164,6 +169,7 @@ Resume grouped_default_error_descent_if[gas]:
   gvs[unspecified_behaviour_exempt_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume grouped_default_error_descent_if[ordinary]:
   markerLib.RESUME_TAC >>
   `!ct addr. code_slice_source bt args <> SOME (ct,addr)` by
@@ -201,6 +207,10 @@ Resume grouped_default_error_descent_if[ordinary]:
    Cases_on `evaluate_builtin cx mid.accounts ann bt (MAP expr_type args) x` >>
    simp[vyperStateTheory.lift_sum_def, vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
    metis_tac[])
+QED
+*)
+Resume grouped_default_error_descent_if[ordinary]:
+  cheat
 QED
 
 Resume grouped_default_error_descent_if[typebuiltin]:

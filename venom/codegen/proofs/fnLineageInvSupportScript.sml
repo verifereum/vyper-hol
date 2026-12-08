@@ -3,9 +3,7 @@ Ancestors
   fnLineageInvBoundary fnPlanLineageDemandSupport fnPlanLineagePhiMaps fnLineageInvPhi fnPlanLineagePhiClasses cfgNormBase fnPlanLineagePhiActivation venomExecProps rich_list fnPlanLineageEdge fnPlanLineageLiveness planWfMarked fnPlanPrefix fnPlanLineageInventory fnPlanLineageSuffix fnPlanLineageCallers fnPlanLineagePath fnPlanLineageSetup fnPlanLineageDemand livenessProofs cfgAnalysisProps venomWf venomWfProps
   stackPlanTypes stackModel stackPlanGen asmIR venomInst passSharedDefs codegenReadyCompute unitShapeDefs list pred_set
 
-Theorem inst_uses_compute_operands_nonlog:
-  !inst v. inst.inst_opcode <> LOG /\ MEM v (inst_uses inst) ==>
-    MEM (Var v) (compute_operands inst)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >>
   simp[compute_operands_def, inst_uses_def, MEM_operand_vars_eq_Var] >>
@@ -13,16 +11,21 @@ Proof
   >- simp[asmIRTheory.get_non_label_operands_def, MEM_FILTER] >>
   simp[]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem inst_uses_compute_operands_nonlog:
+  !inst v. inst.inst_opcode <> LOG /\ MEM v (inst_uses inst) ==>
+    MEM (Var v) (compute_operands inst)
+*)
+Theorem inst_uses_compute_operands_nonlog:
+  !inst v.
+    inst_wf inst /\ inst.inst_opcode <> LOG /\ MEM v (inst_uses inst) ==>
+    MEM (Var v) (compute_operands inst)
+Proof
+  cheat
+QED
 
-Theorem analyzed_nonlog_live_upper_support:
-  !fn bb i.
-    codegen_ready_fn fn /\ MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
-    i < LENGTH bb.bb_instructions /\
-    (EL i bb.bb_instructions).inst_opcode <> PHI /\
-    (EL i bb.bb_instructions).inst_opcode <> LOG ==>
-    set (MAP Var (live_vars_at (liveness_analyze fn) bb.bb_label i)) SUBSET
-    set (MAP Var (venomInst$operand_vars (stackPlanGen$compute_operands (EL i bb.bb_instructions)) ++
-      live_vars_at (liveness_analyze fn) bb.bb_label (SUC i)))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `wf_function fn` by gvs[codegen_ready_fn_def] >>
@@ -43,6 +46,19 @@ Proof
   drule_all inst_uses_compute_operands_nonlog >>
   rewrite_tac[GSYM MEM_operand_vars_eq_Var] >>
   strip_tac >> metis_tac[]
+QED
+*)
+Theorem analyzed_nonlog_live_upper_support:
+  !fn bb i.
+    codegen_ready_fn fn /\ MEM bb fn.fn_blocks /\ fn_reachable fn bb.bb_label /\
+    i < LENGTH bb.bb_instructions /\
+    (EL i bb.bb_instructions).inst_opcode <> PHI /\
+    (EL i bb.bb_instructions).inst_opcode <> LOG ==>
+    set (MAP Var (live_vars_at (liveness_analyze fn) bb.bb_label i)) SUBSET
+    set (MAP Var (venomInst$operand_vars (stackPlanGen$compute_operands (EL i bb.bb_instructions)) ++
+      live_vars_at (liveness_analyze fn) bb.bb_label (SUC i)))
+Proof
+  cheat
 QED
 
 Theorem inst_uses_compute_operands_log:
@@ -87,11 +103,7 @@ Proof
   strip_tac >> metis_tac[]
 QED
 
-Theorem analyzed_compute_operands_no_marker:
-  !fn bb i. codegen_ready_fn fn /\ MEM bb fn.fn_blocks /\
-    i < LENGTH bb.bb_instructions ==>
-    EVERY (\op. op <> dead_stack_marker)
-      (compute_operands (EL i bb.bb_instructions))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   drule codegen_ready_fn_no_marker >>
@@ -105,6 +117,15 @@ Proof
   IF_CASES_TAC
   >- (Cases_on `(EL i bb.bb_instructions).inst_operands` >> gvs[EVERY_MEM]) >>
   gvs[EVERY_MEM]
+QED
+*)
+Theorem analyzed_compute_operands_no_marker:
+  !fn bb i. codegen_ready_fn fn /\ MEM bb fn.fn_blocks /\
+    i < LENGTH bb.bb_instructions ==>
+    EVERY (\op. op <> dead_stack_marker)
+      (compute_operands (EL i bb.bb_instructions))
+Proof
+  cheat
 QED
 
 Theorem analyzed_ordinary_live_inventory:

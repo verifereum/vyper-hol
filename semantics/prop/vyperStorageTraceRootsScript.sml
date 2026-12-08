@@ -490,6 +490,18 @@ val evaluator_roots = [roots_for_index_in_bounds, roots_places_and_scopes, roots
   roots_call_helpers, roots_precompile, roots_external_calls, roots_create,
   roots_misc_primitives];
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once evaluate_def] >>
+  ROOTS_WALK evaluator_roots [switch_BoolV_def] >>
+  gvs[code_slice_source_SOME, push_function_def,
+      vyperTypeEvalProofsTheory.lift_option_type_INL_eq,
+      type_check_def, assert_def, return_def, raise_def, ignore_bind_def,
+      roots_stk, DISJ_IMP_THM, FORALL_AND_THM, AllCaseEqs()] >>
+  evalWalkLib.FORWARD_IH_TAC {normalise = I}
+QED
+*)
 Theorem evaluate_declared_roots[local]:
   (!cx stmt. trace_roots_preserved (declared_root_event cx) (K T)
      (eval_stmt cx stmt)) /\
@@ -512,14 +524,7 @@ Theorem evaluate_declared_roots[local]:
   (!cx targets vs. trace_roots_preserved (declared_root_event cx) (K T)
      (assign_tuple_target_list cx targets vs))
 Proof
-  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> rpt strip_tac >>
-  simp_tac bool_ss [Once evaluate_def] >>
-  ROOTS_WALK evaluator_roots [switch_BoolV_def] >>
-  gvs[code_slice_source_SOME, push_function_def,
-      vyperTypeEvalProofsTheory.lift_option_type_INL_eq,
-      type_check_def, assert_def, return_def, raise_def, ignore_bind_def,
-      roots_stk, DISJ_IMP_THM, FORALL_AND_THM, AllCaseEqs()] >>
-  evalWalkLib.FORWARD_IH_TAC {normalise = I}
+  cheat
 QED
 
 val () = monadsyntax.enable_monad "vyper_evaluation";

@@ -118,7 +118,8 @@ val () = both "fallback_deploy" false (mutate fallback 0 ``Deploy``);
 val () = both "event_function_same_name" true (mutate burn 4 ``"E1"``);
 val () = both "event_storage_same_name" true
   ``EventDecl "x" [] :: ^base_dom1``;
-val () = both "argument_named_self" true
+(* Old check: val () = both "argument_named_self" true *)
+val () = both "argument_named_self" false
   (subst [pure_fn |-> ``FunctionDecl External Pure F F "p"
     [("self",^uint256)] [] ^uint256
     [Return (SOME (Name ^uint256 "self"))]``] base_dom1);

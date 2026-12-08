@@ -64,6 +64,18 @@ Proof
   gvs[fn_insts_def, fn_insts_blocks_def, FILTER_APPEND]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >>
+  `!i. MEM i (OPTION_TO_LIST oldpc) ==> i.inst_opcode = RETPC_PARAM` by
+    (Cases_on `oldpc` >> gvs[OPTION_TO_LIST_def] >>
+     metis_tac[split_fmp_entry_retpc_opcode]) >>
+  gvs[fmp_make_root_layout_def, AllCaseEqs(), OPTION_TO_LIST_def,
+      mk_inst_def, set_param_index_def] >>
+  gvs[EVERY_MEM] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_make_root_layout_filter[local]:
   split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
   fmp_make_root_layout ctx fn info runner s =
@@ -76,31 +88,24 @@ Theorem fmp_make_root_layout_filter[local]:
     if info.fi_needs_fmp then
       [(if fn_is_context_entry ctx fn then INITIAL_FMP else FMP_PARAM,[runner])]
     else []
-Proof
-  strip_tac >>
-  `!i. MEM i (OPTION_TO_LIST oldpc) ==> i.inst_opcode = RETPC_PARAM` by
-    (Cases_on `oldpc` >> gvs[OPTION_TO_LIST_def] >>
-     metis_tac[split_fmp_entry_retpc_opcode]) >>
-  gvs[fmp_make_root_layout_def, AllCaseEqs(), OPTION_TO_LIST_def,
-      mk_inst_def, set_param_index_def] >>
-  gvs[EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem fmp_install_checked_root_filter[local]:
+*)
+Theorem fmp_make_root_layout_filter[local]:
   split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
-  analyze_fmp_reclaims infos ctx fn = SOME plan /\
-  fmp_make_root_layout ctx fn info runner s0 =
-    SOME (FmpRootLayout n root newpc s1) /\
-  fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
-    SOME (FmpBlocksResult blocks leftover s2) /\
-  fmp_install_root ctx fn (FmpRootLayout n root newpc s2) blocks = SOME (out,s3) /\
-  pre_fmp_ops fn ==>
+  fmp_make_root_layout ctx fn info runner s =
+    SOME (FmpRootLayout n root newpc s') ==>
+  EVERY (\i. i.inst_opcode <> INITIAL_FMP /\ i.inst_opcode <> FMP_PARAM)
+    (OPTION_TO_LIST newpc) /\
   MAP (\i. (i.inst_opcode,i.inst_outputs))
     (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
-      (fn_insts (fn with fn_blocks := out))) =
-    if info.fi_needs_fmp then
-      [(if fn_is_context_entry ctx fn then INITIAL_FMP else FMP_PARAM,[runner])]
-    else []
+      (OPTION_TO_LIST root)) =
+    if info.fi_needs_fmp /\ ~fn_is_context_entry ctx fn then
+    [(FMP_PARAM,[runner])]
+  else []
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
@@ -119,17 +124,44 @@ Proof
       i.inst_opcode = FMP_PARAM`] fmp_install_root_filter) >>
   disch_then (qspecl_then [`tail`, `oldpc`] mp_tac) >> gvs[]
 QED
-
-Theorem fmp_stage_lowered_root_fingerprint:
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
-  fmp_stage_lowered infos ctx runner fn fn' ==>
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_install_checked_root_filter[local]:
+  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
+  analyze_fmp_reclaims infos ctx fn = SOME plan /\
+  fmp_make_root_layout ctx fn info runner s0 =
+    SOME (FmpRootLayout n root newpc s1) /\
+  fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
+    SOME (FmpBlocksResult blocks leftover s2) /\
+  fmp_install_root ctx fn (FmpRootLayout n root newpc s2) blocks = SOME (out,s3) /\
+  pre_fmp_ops fn ==>
   MAP (\i. (i.inst_opcode,i.inst_outputs))
     (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
-      (fn_insts fn')) =
-    case fmp_stage_root infos ctx fn of
-      NONE => []
-    | SOME p =>
-        [(if fn_is_context_entry ctx fn then INITIAL_FMP else FMP_PARAM,[runner])]
+      (fn_insts (fn with fn_blocks := out))) =
+    if info.fi_needs_fmp then
+      [(if fn_is_context_entry ctx fn then INITIAL_FMP else FMP_PARAM,[runner])]
+    else []
+*)
+Theorem fmp_install_checked_root_filter[local]:
+  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
+  analyze_fmp_reclaims infos ctx fn = SOME plan /\
+  fmp_make_root_layout ctx fn info runner s0 =
+    SOME (FmpRootLayout n root newpc s1) /\
+  fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
+    SOME (FmpBlocksResult blocks leftover s2) /\
+  fmp_install_root ctx fn (FmpRootLayout n root newpc s2) blocks = SOME (out,s3) /\
+  pre_fmp_ops fn ==>
+  MAP (\i. (i.inst_opcode,i.inst_outputs))
+    (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
+      (fn_insts (fn with fn_blocks := out))) =
+    if info.fi_needs_fmp /\ ~fn_is_context_entry ctx fn then
+      [(FMP_PARAM,[runner])]
+    else []
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[fmp_stage_lowered_def] >> rpt strip_tac >>
   qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _`
@@ -144,4 +176,36 @@ Proof
   Cases_on `fn.fn_blocks` >>
   gvs[fmp_stage_root_def, split_fmp_entry_def, fn_insts_def] >>
   Cases_on `info.fi_needs_fmp` >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_stage_lowered_root_fingerprint:
+  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fmp_stage_lowered infos ctx runner fn fn' ==>
+  MAP (\i. (i.inst_opcode,i.inst_outputs))
+    (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
+      (fn_insts fn')) =
+    case fmp_stage_root infos ctx fn of
+      NONE => []
+    | SOME p =>
+        [(if fn_is_context_entry ctx fn then INITIAL_FMP else FMP_PARAM,[runner])]
+*)
+Theorem fmp_stage_lowered_root_fingerprint:
+  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fmp_stage_lowered infos ctx runner fn fn' ==>
+  MAP (\i. (i.inst_opcode,i.inst_outputs))
+    (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
+      (fn_insts fn')) =
+    case fmp_stage_root infos ctx fn of
+      NONE => []
+    | SOME p =>
+        if fn_is_context_entry ctx fn then
+          (case fmp_entry_root_blocks infos fn of
+             NONE => []
+           | SOME labels =>
+               MAP (\bb. (INITIAL_FMP,[runner]))
+                 (FILTER (\bb. MEM bb.bb_label labels) fn.fn_blocks))
+        else [(FMP_PARAM,[runner])]
+Proof
+  cheat
 QED

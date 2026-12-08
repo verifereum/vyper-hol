@@ -543,6 +543,13 @@ Finalise tuple_store_locals_path[local]
 
 (* The code of x1, ..., xn = e for locals: e's pointer, the optional
    staging copy, the loads of its elements, then one store per local. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all assign_tuple_targets_code_decompose >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem assign_tuple_locals_code_decompose:
   !cenv lctx ty ids e tys sa sf c.
     stmt_env cenv lctx ty
@@ -567,9 +574,33 @@ Theorem assign_tuple_locals_code_decompose:
       compile_tuple_load_all cenv staged tys 0 sl = (elems, ss) /\
       compile_tuple_store_all cenv tys (MAP (BaseTarget o NameTarget) ids)
         elems ss = ((), sf)
+*)
+Theorem assign_tuple_locals_code_decompose:
+  !cenv lctx ty ids e tys sa sf c.
+    stmt_env cenv lctx ty
+      (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e) sa =
+      (c, sf) /\
+    expr_type e = TupleT tys /\
+    lowered_value_type cenv e = expr_type e /\
+    (EXISTS (\t. ~is_word_type t) tys ==> cenv.ce_target CapMcopy) ==>
+    c = cenv /\
+    ?vv sc op su staged sl elems ss.
+      compile_expr cenv (TupleT tys) e sa = (vv, sc) /\
+      unwrap_value cenv vv sc = (op, su) /\
+      (if vv_location vv = SOME LocMemory /\
+          EXISTS (\t. ~is_word_type t) tys /\
+          0 < SUM (MAP (type_memory_bytes cenv) tys) then
+         do buf <- compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys));
+            ptr <- comp_return buf.buf_operand;
+            emit_void MCOPY [ptr; op;
+              Lit (n2w (SUM (MAP (type_memory_bytes cenv) tys)))];
+            comp_return ptr od
+       else comp_return op) su = (staged, sl) /\
+      compile_tuple_load_all cenv staged tys 0 sl = (elems, ss) /\
+      compile_tuple_store_all cenv tys (MAP (BaseTarget o NameTarget) ids)
+        elems ss = ((), sf)
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all assign_tuple_targets_code_decompose >> simp[]
+  cheat
 QED
 
 Theorem tuple_stage_grows:

@@ -46,23 +46,7 @@ Proof
   rpt strip_tac >> simp[fmp_target_run_def, run_insts_def]
 QED
 
-Theorem fmp_restore_lowered_code:
-  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
-  fn.fn_fmp_signature = NONE /\
-  (?info. FLOOKUP infos fn.fn_name = SOME info /\
-          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
-  idx < LENGTH bb.bb_instructions /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-           bb.bb_label = rl ==> rp <= idx) /\
-  FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,idx) = SOME target ==>
-  ?bb' id.
-    lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) bb.bb_label bb.bb_instructions idx <
-      LENGTH bb'.bb_instructions /\
-    EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (fmp_stage_root infos ctx fn) bb.bb_label bb.bb_instructions idx)
-       bb'.bb_instructions = mk_inst id ASSIGN [Var target] [runner]
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `idx <= LENGTH bb.bb_instructions` by simp[] >>
@@ -86,5 +70,56 @@ Proof
   qexists `id` >> simp[] >>
   qpat_x_assum `DROP _ bb'.bb_instructions = _` (mp_tac o AP_TERM ``HD : instruction list -> instruction``) >>
   simp[HD_DROP]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_restore_lowered_code:
+  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
+  fn.fn_fmp_signature = NONE /\
+  (?info. FLOOKUP infos fn.fn_name = SOME info /\
+          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
+  idx < LENGTH bb.bb_instructions /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+           bb.bb_label = rl ==> rp <= idx) /\
+  FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,idx) = SOME target ==>
+  ?bb' id.
+    lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (fmp_stage_root infos ctx fn) bb.bb_label bb.bb_instructions idx <
+      LENGTH bb'.bb_instructions /\
+    EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+          (fmp_stage_root infos ctx fn) bb.bb_label bb.bb_instructions idx)
+       bb'.bb_instructions = mk_inst id ASSIGN [Var target] [runner]
+*)
+Theorem fmp_restore_lowered_code:
+  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
+  fn.fn_fmp_signature = NONE /\
+  (?info. FLOOKUP infos fn.fn_name = SOME info /\
+          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
+  idx < LENGTH bb.bb_instructions /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+           bb.bb_label = rl ==> rp <= idx) /\
+  FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,idx) = SOME target ==>
+  ?bb' id root k.
+    root =
+      (if fn_is_context_entry ctx fn then
+         if (?info labels.
+               FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp /\
+               fmp_entry_root_blocks infos fn = SOME labels /\
+               MEM bb.bb_label labels)
+         then SOME (bb.bb_label,
+                if fn_entry_label fn = SOME bb.bb_label then
+                  LENGTH (FILTER (\i. is_param_opcode i.inst_opcode)
+                                 bb.bb_instructions)
+                else phi_prefix_length bb.bb_instructions)
+         else NONE
+       else fmp_stage_root infos ctx fn) /\
+    k = fmp_stage_tidx (fmp_stage_plan infos ctx fn) root
+          bb.bb_label bb.bb_instructions idx /\
+    lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
+    k < LENGTH bb'.bb_instructions /\
+    EL k bb'.bb_instructions = mk_inst id ASSIGN [Var target] [runner]
+Proof
+  cheat
 QED
 

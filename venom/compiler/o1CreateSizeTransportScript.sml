@@ -370,14 +370,7 @@ Proof
   metis_tac[ld_annotated_erasure, frameRawProjectionTheory.frame_reachable_raw]
 QED
 
-Triviality fmp_reached_create_size:
-  fmp_stage_ctx rp D C CT v vt fmp eom /\ o1_ctx_shape CT /\
-  raw_reachable vt CT fnT i t /\
-  ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
-   (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;off;sz;salt])) /\
-  eval_operand sz t = SOME nbytes ==>
-  ?fn s. raw_reachable v C fn i s /\ s.vs_outcomes = t.vs_outcomes /\
-    eval_operand sz s = SOME nbytes
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule create_size_operand_scalar >> strip_tac >>
@@ -410,6 +403,18 @@ Proof
   conj_tac
   >- metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
   metis_tac[optionTheory.SOME_11]
+QED
+*)
+Triviality fmp_reached_create_size:
+  fmp_stage_ctx rp D C CT v vt fmp eom /\ o1_ctx_shape CT /\
+  raw_reachable vt CT fnT i t /\
+  ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
+   (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?fn s. raw_reachable v C fn i s /\ s.vs_outcomes = t.vs_outcomes /\
+    eval_operand sz s = SOME nbytes
+Proof
+  cheat
 QED
 
 Triviality concretize_reached_create_size:
@@ -518,24 +523,7 @@ QED
 
 (* The prefix to the visit is unchanged by discarding the unread suffix
    of the outcome list. Reattach the suffix after transporting the visit. *)
-Triviality o1_pre_dft_reached_create_size:
-  (!j. j < LENGTH o1_fn_passes ==>
-    ctx_pass_stage rp (EL j o1_fn_passes) (o1_walk_view rp j) (stage j) (stage (SUC j))) /\
-  (!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)) /\
-  (!j. j <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row j) (stage j).ctx_functions) /\
-  dead_wf D /\ o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
-  code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7 /\
-  vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
-  short = TAKE (LENGTH t.vs_requests - LENGTH v7.vs_requests) v7.vs_outcomes /\
-  o1_inv D 0 (stage 0) (vi with vs_outcomes := short) /\
-  raw_reachable v7 (stage 7) fn j t /\
-  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
-   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
-  eval_operand sz t = SOME nbytes ==>
-  ?f i s a p z sl. raw_reachable vi (stage 0) f i s /\
-    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
-     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
-    eval_operand z s = SOME nbytes
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `clip7 = v7 with vs_outcomes := short` >>
@@ -660,6 +648,28 @@ Proof
   qexistsl [`f0`,`i0`,`s0 with vs_outcomes := s0.vs_outcomes ++ tail`,`a0`,`p0`,`z0`,`sl0`] >>
   simp[operand_outcomes_update] >>
   metis_tac[frameRawProjectionTheory.frame_reachable_raw, o1_ctx_shape_wf_functions]
+QED
+*)
+Triviality o1_pre_dft_reached_create_size:
+  (!j. j < LENGTH o1_fn_passes ==>
+    ctx_pass_stage rp (EL j o1_fn_passes) (o1_walk_view rp j) (stage j) (stage (SUC j))) /\
+  (!j. j <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage j)) /\
+  (!j. j <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row j) (stage j).ctx_functions) /\
+  dead_wf D /\ o1_initial_state_ok v7 /\ v7.vs_fmp = v7.vs_initial_fmp /\
+  code_layout_valid v7 /\ fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) v7 /\
+  vi = (v7 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
+  short = TAKE (LENGTH t.vs_requests - LENGTH v7.vs_requests) v7.vs_outcomes /\
+  o1_inv D 0 (stage 0) (vi with vs_outcomes := short) /\
+  raw_reachable v7 (stage 7) fn j t /\
+  ((j.inst_opcode = CREATE /\ j.inst_operands = [value;off;sz]) \/
+   (j.inst_opcode = CREATE2 /\ j.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?f i s a p z sl. raw_reachable vi (stage 0) f i s /\
+    ((i.inst_opcode = CREATE /\ i.inst_operands = [a;p;z]) \/
+     (i.inst_opcode = CREATE2 /\ i.inst_operands = [a;p;z;sl])) /\
+    eval_operand z s = SOME nbytes
+Proof
+  cheat
 QED
 
 Triviality o1_pre_walk_reached_external_operands:

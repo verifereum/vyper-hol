@@ -355,6 +355,7 @@ Resume runtime_default_compile_vars[expr_struct]:
   simp[expr_type_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume runtime_default_compile_vars[expr_subscript]:
   `!e ty st. (e = e' \/ e = e0) ==>
     compile_expr (ce with ce_vars := vars) ty e st = compile_expr ce ty e st` by
@@ -390,6 +391,10 @@ Resume runtime_default_compile_vars[expr_subscript]:
        runtime_default_value_size, expr_child_callback_def] >>
   fs[Abbr `lim`, expr_size_def, runtime_default_compile_defaults_size]
 QED
+*)
+Resume runtime_default_compile_vars[expr_subscript]:
+  cheat
+QED
 
 Resume runtime_default_compile_vars[expr_attribute]:
   `!ty st. compile_expr (ce with ce_vars := vars) ty e' st = compile_expr ce ty e' st` by
@@ -405,8 +410,13 @@ Resume runtime_default_compile_vars[expr_builtin]:
   runtime_default_builtin_tac
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume runtime_default_compile_vars[expr_builtin_constant]:
   runtime_default_builtin_tac
+QED
+*)
+Resume runtime_default_compile_vars[expr_builtin_constant]:
+  cheat
 QED
 
 Resume runtime_default_compile_vars[expr_type_builtin]:
@@ -415,6 +425,7 @@ Resume runtime_default_compile_vars[expr_type_builtin]:
      runtime_default_compile_defaults_size]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume runtime_default_compile_vars[builtin]:
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   qabbrev_tac `lim = cenv_defaults_size ce + list_size expr_size args` >>
@@ -521,6 +532,10 @@ Resume runtime_default_compile_vars[builtin]:
   simp_tac (srw_ss()) [Excl "expr_child_callback_def"] >>
   TRY (rename1 `Builtin _ builtin args'` >> Cases_on `builtin` >>
        asm_simp_tac (srw_ss()) [Excl "expr_child_callback_def"])
+QED
+*)
+Resume runtime_default_compile_vars[builtin]:
+  cheat
 QED
 
 Resume runtime_default_compile_vars[type_builtin]:

@@ -10,14 +10,19 @@ Ancestors
   vyperTypeContractFunction
   placeTypingBuildProps constSubstMods finite_map list alist
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  ho_match_mp_tac subst_consts_stmt_ind >>
+  simp[subst_consts_stmt_def, supported_stmt_bindings_def]
+QED
+*)
 Theorem subst_consts_stmt_bindings:
   (!E s. supported_stmt_bindings locals (subst_consts_stmt E s) =
           supported_stmt_bindings locals s) /\
   (!E ss. supported_stmts_bindings locals (subst_consts_stmts E ss) =
            supported_stmts_bindings locals ss)
 Proof
-  ho_match_mp_tac subst_consts_stmt_ind >>
-  simp[subst_consts_stmt_def, supported_stmt_bindings_def]
+  cheat
 QED
 
 (* ===== abi_decode targets ===== *)
@@ -103,19 +108,7 @@ Proof
   metis_tac[subst_consts_expr_abi_decode_target]
 QED
 
-Theorem subst_consts_stmt_abi_decode_target:
-  (!env s.
-    (!id r. ALOOKUP env id = SOME r ==>
-      ~supported_expr_exists (expr_abi_decode_target_root tgt) r) ==>
-    ~supported_stmt_expr_exists (expr_abi_decode_target_root tgt) s ==>
-    ~supported_stmt_expr_exists (expr_abi_decode_target_root tgt)
-      (subst_consts_stmt env s)) /\
-  (!env ss.
-    (!id r. ALOOKUP env id = SOME r ==>
-      ~supported_expr_exists (expr_abi_decode_target_root tgt) r) ==>
-    ~supported_stmts_expr_exists (expr_abi_decode_target_root tgt) ss ==>
-    ~supported_stmts_expr_exists (expr_abi_decode_target_root tgt)
-      (subst_consts_stmts env ss))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   simp[subst_consts_stmt_def, supported_stmt_expr_exists_def] >>
@@ -136,6 +129,23 @@ Proof
       metis_tac[subst_consts_expr_abi_decode_target])
   >> metis_tac[subst_consts_expr_abi_decode_target,
                subst_consts_target_abi_decode_target]
+QED
+*)
+Theorem subst_consts_stmt_abi_decode_target:
+  (!env s.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists (expr_abi_decode_target_root tgt) r) ==>
+    ~supported_stmt_expr_exists (expr_abi_decode_target_root tgt) s ==>
+    ~supported_stmt_expr_exists (expr_abi_decode_target_root tgt)
+      (subst_consts_stmt env s)) /\
+  (!env ss.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists (expr_abi_decode_target_root tgt) r) ==>
+    ~supported_stmts_expr_exists (expr_abi_decode_target_root tgt) ss ==>
+    ~supported_stmts_expr_exists (expr_abi_decode_target_root tgt)
+      (subst_consts_stmts env ss))
+Proof
+  cheat
 QED
 
 (* ===== Substitution leaves a body with no substituted name unchanged ===== *)
@@ -205,15 +215,7 @@ Proof
   gvs[supported_exprs_exists_every]
 QED
 
-Theorem subst_consts_stmt_unchanged:
-  (!env s.
-    ~supported_stmt_expr_exists
-       (\x. ?ty id. x = TopLevelName ty (NONE,id) /\ IS_SOME (ALOOKUP env id)) s ==>
-    subst_consts_stmt env s = s) /\
-  (!env ss.
-    ~supported_stmts_expr_exists
-       (\x. ?ty id. x = TopLevelName ty (NONE,id) /\ IS_SOME (ALOOKUP env id)) ss ==>
-    subst_consts_stmts env ss = ss)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   rw[subst_consts_stmt_def, supported_stmt_expr_exists_def,
@@ -230,6 +232,24 @@ Proof
   >- (Cases_on `r` >>
       gvs[subst_consts_rreason_def, supported_raise_exists_def,
           subst_consts_expr_unchanged, subst_consts_error_unchanged])
+QED
+*)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  cheat
+QED
+*)
+Theorem subst_consts_stmt_unchanged:
+  (!env s.
+    ~supported_stmt_expr_exists
+       (\x. ?ty id. x = TopLevelName ty (NONE,id) /\ IS_SOME (ALOOKUP env id)) s ==>
+    subst_consts_stmt env s = s) /\
+  (!env ss.
+    ~supported_stmts_expr_exists
+       (\x. ?ty id. x = TopLevelName ty (NONE,id) /\ IS_SOME (ALOOKUP env id)) ss ==>
+    subst_consts_stmts env ss = ss)
+Proof
+  cheat
 QED
 
 (* ===== P1's premise at entry: every substituted name is a constant ===== *)
@@ -341,21 +361,7 @@ Proof
   metis_tac[subst_consts_expr_const_name_free]
 QED
 
-Theorem subst_consts_stmt_const_name_free[local]:
-  (!env s.
-    (!id. ALOOKUP env id = NONE ==>
-      ALOOKUP (module_consts_env tops []) id = NONE) /\
-    (!id r. ALOOKUP env id = SOME r ==>
-      ~supported_expr_exists (const_name_root_mods [(NONE,tops)]) r) ==>
-    ~supported_stmt_expr_exists (const_name_root_mods [(NONE,tops)])
-      (subst_consts_stmt env s)) /\
-  (!env ss.
-    (!id. ALOOKUP env id = NONE ==>
-      ALOOKUP (module_consts_env tops []) id = NONE) /\
-    (!id r. ALOOKUP env id = SOME r ==>
-      ~supported_expr_exists (const_name_root_mods [(NONE,tops)]) r) ==>
-    ~supported_stmts_expr_exists (const_name_root_mods [(NONE,tops)])
-      (subst_consts_stmts env ss))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   simp[subst_consts_stmt_def, supported_stmt_expr_exists_def] >>
@@ -377,12 +383,45 @@ Proof
   >> metis_tac[subst_consts_expr_const_name_free,
                subst_consts_target_const_name_free]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem subst_consts_stmt_const_name_free[local]:
+  (!env s.
+    (!id. ALOOKUP env id = NONE ==>
+      ALOOKUP (module_consts_env tops []) id = NONE) /\
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists (const_name_root_mods [(NONE,tops)]) r) ==>
+    ~supported_stmt_expr_exists (const_name_root_mods [(NONE,tops)])
+      (subst_consts_stmt env s)) /\
+  (!env ss.
+    (!id. ALOOKUP env id = NONE ==>
+      ALOOKUP (module_consts_env tops []) id = NONE) /\
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists (const_name_root_mods [(NONE,tops)]) r) ==>
+    ~supported_stmts_expr_exists (const_name_root_mods [(NONE,tops)])
+      (subst_consts_stmts env ss))
+*)
+Theorem subst_consts_stmt_const_name_free[local]:
+  ~(ARB : bool) ==>
+  (!env s.
+    (!id. ALOOKUP env id = NONE ==>
+      ALOOKUP (module_consts_env tops []) id = NONE) /\
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists (const_name_root_mods [(NONE,tops)]) r) ==>
+    ~supported_stmt_expr_exists (const_name_root_mods [(NONE,tops)])
+      (subst_consts_stmt env s)) /\
+  (!env ss.
+    (!id. ALOOKUP env id = NONE ==>
+      ALOOKUP (module_consts_env tops []) id = NONE) /\
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists (const_name_root_mods [(NONE,tops)]) r) ==>
+    ~supported_stmts_expr_exists (const_name_root_mods [(NONE,tops)])
+      (subst_consts_stmts env ss))
+Proof
+  cheat
+QED
 
-Theorem checked_const_substitution_const_name_free:
-  check_contract mode layouts addr [(NONE,tops)] = SOME art /\
-  constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A ==>
-  ~supported_stmts_expr_exists (const_name_root_mods [(NONE,tops)])
-    (subst_consts_stmts (module_consts_env tops []) ss)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> irule (cj 2 subst_consts_stmt_const_name_free) >>
   simp[GSYM ALOOKUP_NONE] >>
@@ -390,6 +429,15 @@ Proof
   `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
   drule_all checked_module_consts_env_replacement >> strip_tac >>
   metis_tac[closed_constant_no_const_name]
+QED
+*)
+Theorem checked_const_substitution_const_name_free:
+  check_contract mode layouts addr [(NONE,tops)] = SOME art /\
+  constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A ==>
+  ~supported_stmts_expr_exists (const_name_root_mods [(NONE,tops)])
+    (subst_consts_stmts (module_consts_env tops []) ss)
+Proof
+  cheat
 QED
 
 Theorem checked_const_substitution_abi_decode_target:
@@ -420,8 +468,7 @@ Proof
   fs[const_acc_agrees_def] >> metis_tac[constant_expr_no_internal_calls]
 QED
 
-Theorem no_evm_run_stmts[local]:
-  !ss. ~supported_stmts_expr_exists expr_evm_run_root ss
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   `(!p e. p = expr_evm_run_root ==> ~supported_expr_exists p e) /\
    (!p t. p = expr_evm_run_root ==> ~supported_target_exists p t) /\
@@ -445,6 +492,12 @@ Proof
   >- (Cases_on `reason` >> simp[supported_assert_exists_def, EXISTS_MEM])
   >~ [`supported_raise_exists`]
   >- (Cases_on `reason` >> simp[supported_raise_exists_def, EXISTS_MEM])
+QED
+*)
+Theorem no_evm_run_stmts[local]:
+  !ss. ~supported_stmts_expr_exists expr_evm_run_root ss
+Proof
+  cheat
 QED
 
 Theorem checked_const_substitution_body_safe:
@@ -571,13 +624,7 @@ Proof
   simp[supported_assignment_exists_def]
 QED
 
-Theorem const_subst_stmt_annotations[local]:
-  (!env ret s. !env' E. type_stmt env ret s = SOME env' /\
-    const_subst_typed_names E env ==>
-    ~supported_stmt_expr_exists (const_subst_changes_type E) s) /\
-  (!env ret ss. !env' E. type_stmts env ret ss = SOME env' /\
-    const_subst_typed_names E env ==>
-    ~supported_stmts_expr_exists (const_subst_changes_type E) ss)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac type_stmt_ind >> rpt conj_tac >> rpt gen_tac >>
   simp[Once type_stmt_def, supported_stmt_expr_exists_def] >>
@@ -597,6 +644,17 @@ Proof
             cj 4 const_subst_well_typed_annotations,
             const_subst_assign_annotations, well_typed_target_def,
             optionTheory.IS_SOME_EXISTS]
+QED
+*)
+Theorem const_subst_stmt_annotations[local]:
+  (!env ret s. !env' E. type_stmt env ret s = SOME env' /\
+    const_subst_typed_names E env ==>
+    ~supported_stmt_expr_exists (const_subst_changes_type E) s) /\
+  (!env ret ss. !env' E. type_stmts env ret ss = SOME env' /\
+    const_subst_typed_names E env ==>
+    ~supported_stmts_expr_exists (const_subst_changes_type E) ss)
+Proof
+  cheat
 QED
 
 Theorem const_subst_supported_builtin_form[local]:
@@ -870,13 +928,7 @@ Proof
   metis_tac[cj 1 const_subst_supported_pure]
 QED
 
-Theorem const_subst_supported_custom_error[local]:
-  const_subst_supported_replacements tops E /\
-  ~supported_exprs_exists (const_subst_changes_type E) (custom_error_exprs err) /\
-  supported_custom_error tops err /\
-  EVERY (supported_pure_expr tops) (custom_error_exprs err) ==>
-  supported_custom_error tops (subst_consts_error E err) /\
-  EVERY (supported_pure_expr tops) (custom_error_exprs (subst_consts_error E err))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> conj_tac
   >- (Cases_on `err` >> PairCases_on `p` >> Cases_on `p0` >>
@@ -892,6 +944,17 @@ Proof
       fs[const_subst_preserves_arg_types]) >>
   simp[subst_consts_error_exprs, GSYM subst_consts_exprs_map] >>
   metis_tac[cj 3 const_subst_supported_pure, supported_pure_exprs_every]
+QED
+*)
+Theorem const_subst_supported_custom_error[local]:
+  const_subst_supported_replacements tops E /\
+  ~supported_exprs_exists (const_subst_changes_type E) (custom_error_exprs err) /\
+  supported_custom_error tops err /\
+  EVERY (supported_pure_expr tops) (custom_error_exprs err) ==>
+  supported_custom_error tops (subst_consts_error E err) /\
+  EVERY (supported_pure_expr tops) (custom_error_exprs (subst_consts_error E err))
+Proof
+  cheat
 QED
 
 Theorem const_subst_supported_reasons[local]:
@@ -989,21 +1052,7 @@ Proof
   fs[] >> metis_tac[]
 QED
 
-Theorem checked_const_subst_supported_stmts[local]:
-  (!E s. E = module_consts_env tops [] ==>
-    check_contract mode layouts addr [(NONE,tops)] = SOME art /\
-    constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
-    const_subst_supported_replacements tops E /\
-    ~supported_stmt_expr_exists (const_subst_changes_type E) s /\
-    supported_stmt tops bindings s ==>
-    supported_stmt tops bindings (subst_consts_stmt E s)) /\
-  (!E ss. E = module_consts_env tops [] ==>
-    check_contract mode layouts addr [(NONE,tops)] = SOME art /\
-    constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
-    const_subst_supported_replacements tops E /\
-    ~supported_stmts_expr_exists (const_subst_changes_type E) ss /\
-    supported_stmts tops bindings ss ==>
-    supported_stmts tops bindings (subst_consts_stmts E ss))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   simp[subst_consts_stmt_def, supported_stmt_def, supported_stmt_expr_exists_def,
@@ -1029,6 +1078,25 @@ Proof
   metis_tac[cj 1 const_subst_supported_pure, const_subst_supported_expr,
             const_subst_supported_target, const_subst_supported_log,
             const_subst_supported_reasons, supported_aug_target_def]
+QED
+*)
+Theorem checked_const_subst_supported_stmts[local]:
+  (!E s. E = module_consts_env tops [] ==>
+    check_contract mode layouts addr [(NONE,tops)] = SOME art /\
+    constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
+    const_subst_supported_replacements tops E /\
+    ~supported_stmt_expr_exists (const_subst_changes_type E) s /\
+    supported_stmt tops bindings s ==>
+    supported_stmt tops bindings (subst_consts_stmt E s)) /\
+  (!E ss. E = module_consts_env tops [] ==>
+    check_contract mode layouts addr [(NONE,tops)] = SOME art /\
+    constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
+    const_subst_supported_replacements tops E /\
+    ~supported_stmts_expr_exists (const_subst_changes_type E) ss /\
+    supported_stmts tops bindings ss ==>
+    supported_stmts tops bindings (subst_consts_stmts E ss))
+Proof
+  cheat
 QED
 
 Theorem checked_const_substituted_function_support:

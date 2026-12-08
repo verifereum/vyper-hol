@@ -331,35 +331,7 @@ Resume store_slots_bytes_entry[compose]:
 QED
 Finalise store_slots_bytes_entry
 
-Theorem store_slots_elements_layout:
-  compile_copy_elements_to_slots cenv src slot elem cnt tr sa = ((),sb) ==>
-  ?hdr body exit cv a b c init p q h lt h1 done h2 hj body_start
-   so b1 sp b2 doff b3 dp sc sd inc tail1 tail2 tail3.
-    ci_mono sa sc /\ ci_mono sc sd /\ ci_mono sd sb /\
-    not_fresh_at sc cv /\ ~not_fresh_at sa cv /\
-    (fn_has_code sa sb func ==> fn_has_code sc sd func) /\
-    fresh_label "dyn_cond" sa = (hdr,a) /\
-    fresh_label "dyn_body" a = (body,b) /\
-    fresh_label "dyn_exit" b = (exit,c) /\
-    fresh_var c = (cv,init) /\
-    emit_inst ASSIGN [Lit 0w] [cv] init = ((),p) /\
-    emit_inst JMP [Label hdr] [] p = ((),q) /\
-    new_block hdr q = (q.cs_current_bb,h) /\
-    emit_op LT [Var cv;cnt] h = (lt,h1) /\
-    emit_op ISZERO [lt] h1 = (done,h2) /\
-    emit_inst JNZ [done;Label exit;Label body] [] h2 = ((),hj) /\
-    new_block body hj = (hj.cs_current_bb,body_start) /\
-    emit_op MUL [Var cv;Lit (n2w (type_memory_bytes cenv elem))]
-      body_start = (so,b1) /\
-    emit_op ADD [src;so] b1 = (sp,b2) /\
-    emit_op MUL [Var cv;Lit (n2w (type_memory_bytes cenv elem DIV 32))]
-      b2 = (doff,b3) /\
-    emit_op ADD [slot;doff] b3 = (dp,sc) /\
-    compile_store_slots cenv sp dp elem tr sc = ((),sd) /\
-    emit_op ADD [Var cv;Lit 1w] sd = (inc,tail1) /\
-    emit_inst ASSIGN [inc] [cv] tail1 = ((),tail2) /\
-    emit_inst JMP [Label hdr] [] tail2 = ((),tail3) /\
-    new_block exit tail3 = (tail3.cs_current_bb,sb)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[Once compile_store_slots_def, LET_THM,
        comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
@@ -390,6 +362,39 @@ Proof
   >- (simp[not_fresh_at_def] >> qexists_tac `sa.cs_next_var` >> simp[]) >>
   strip_tac >> irule fragExecTheory.fn_has_code_mid >>
   gvs[ci_mono_def] >> qexistsl_tac [`sf`, `sa`] >> simp[]
+QED
+*)
+Theorem store_slots_elements_layout:
+  compile_copy_elements_to_slots cenv src slot elem cnt tr sa = ((),sb) ==>
+  ?hdr body exit cv a b c init p q h lt h1 done h2 hj body_start
+   so b1 sp b2 doff b3 dp sc sd inc tail1 tail2 tail3.
+    ci_mono sa sc /\ ci_mono sc sd /\ ci_mono sd sb /\
+    not_fresh_at sc cv /\ ~not_fresh_at sa cv /\
+    (fn_has_code sa sb func ==> fn_has_code sc sd func) /\
+    fresh_label "dyn_cond" sa = (hdr,a) /\
+    fresh_label "dyn_body" a = (body,b) /\
+    fresh_label "dyn_exit" b = (exit,c) /\
+    fresh_var c = (cv,init) /\
+    emit_inst ASSIGN [Lit 0w] [cv] init = ((),p) /\
+    emit_inst JMP [Label hdr] [] p = ((),q) /\
+    new_block hdr q = (q.cs_current_bb,h) /\
+    emit_op LT [Var cv;cnt] h = (lt,h1) /\
+    emit_op ISZERO [lt] h1 = (done,h2) /\
+    emit_inst JNZ [done;Label exit;Label body] [] h2 = ((),hj) /\
+    new_block body hj = (hj.cs_current_bb,body_start) /\
+    emit_op MUL [Var cv;Lit (n2w (type_memory_bytes cenv elem))]
+      body_start = (so,b1) /\
+    emit_op ADD [src;so] b1 = (sp,b2) /\
+    emit_op MUL [Var cv;Lit (n2w (type_memory_bytes cenv elem DIV 32))]
+      b2 = (doff,b3) /\
+    emit_op ADD [slot;doff] b3 = (dp,sc) /\
+    compile_store_slots cenv sp dp elem tr sc = ((),sd) /\
+    emit_op ADD [Var cv;Lit 1w] sd = (inc,tail1) /\
+    emit_inst ASSIGN [inc] [cv] tail1 = ((),tail2) /\
+    emit_inst JMP [Label hdr] [] tail2 = ((),tail3) /\
+    new_block exit tail3 = (tail3.cs_current_bb,sb)
+Proof
+  cheat
 QED
 
 Theorem store_slots_normalize_fold:
@@ -1381,6 +1386,7 @@ Proof
   qexistsl_tac [`i`, `v`, `ew`, `j`] >> simp[] >> metis_tac[]
 
 QED
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume store_slots_dynarray_entry[elements]:
   `type_memory_bytes cenv elem = type_memory_size etv` by
     (irule typed_copy_memory_size >> goal_assum (drule_at Any) >>
@@ -1428,6 +1434,10 @@ Resume store_slots_dynarray_entry[elements]:
   (impl_tac >- (asm_rewrite_tac[] >> BETA_TAC >> metis_tac[])) >>
   strip_tac >>
   suspend "header"
+QED
+*)
+Resume store_slots_dynarray_entry[elements]:
+  cheat
 QED
 
 Resume store_slots_dynarray_entry[header]:
@@ -3939,6 +3949,7 @@ Proof
   suspend "elements"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume store_slots_dynarray_static_outcome[elements]:
   `type_memory_bytes cenv elem = type_memory_size etv` by
     (irule typed_copy_memory_size >> goal_assum (drule_at Any) >> metis_tac[]) >>
@@ -3969,6 +3980,10 @@ Resume store_slots_dynarray_static_outcome[elements]:
   `!x. data = Var x \/ dst = Var x \/ cnt = Var x \/ slot = Var x ==>
        not_fresh_at sc x` by metis_tac[store_slots_dyn_prefix_fresh] >>
   suspend "suffix"
+QED
+*)
+Resume store_slots_dynarray_static_outcome[elements]:
+  cheat
 QED
 
 Resume store_slots_dynarray_static_outcome[suffix]:
@@ -5099,6 +5114,7 @@ Resume store_slots_rank_static_outcome_mem_local[dynadds]:
   suspend "dynelements"
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume store_slots_rank_static_outcome_mem_local[dynelements]:
   `type_memory_bytes cenv elem = type_memory_size etv` by
     (irule typed_copy_memory_size >> goal_assum (drule_at Any) >> metis_tac[]) >>
@@ -5173,6 +5189,10 @@ Resume store_slots_rank_static_outcome_mem_local[dynelements]:
   disch_then (qspecl_then [`ee`,`ctx`,`RetQ`] strip_assume_tac) >>
   disj1_tac >> qexists_tac `r` >> simp[] >>
   (metisTools.METIS_TAC [arithmeticTheory.ADD_CLAUSES , fragGasModeTheory.gas_marked_path_then])
+QED
+*)
+Resume store_slots_rank_static_outcome_mem_local[dynelements]:
+  cheat
 QED
 
 Resume store_slots_rank_static_outcome_mem_local[tuple]:

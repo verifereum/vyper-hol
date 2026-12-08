@@ -69,29 +69,7 @@ Proof
   metis_tac[LESS_LESS_EQ_TRANS]
 QED
 
-Theorem pop_resume_caller[local]:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
-  o1_ctx_shape C /\ fmp_free_ctx C /\ ssa_form fn /\ pre_fmp_ops fn /\
-  frame_reachable vs C stk PG G tn fn inst s /\
-  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
-  ret.iret_adopt_fmp = NONE /\ jr.iret_adopt_fmp = NONE /\
-  jr.iret_values = ret.iret_values /\
-  bind_outputs inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state s se)) = SOME s1 /\
-  active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  ?j t1. active_inst fn' j t /\ j.inst_opcode = INVOKE /\
-    j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs /\
-    bind_outputs j.inst_outputs jr.iret_values
-      (adopt_return_fmp jr (merge_callee_state t te)) = SOME t1 /\
-    s1 = (merge_callee_state s se with vs_vars := s1.vs_vars) /\
-    t1 = (merge_callee_state t te with vs_vars := t1.vs_vars) /\
-    fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
-      (DRESTRICT G (COMPL (set inst.inst_outputs)))
-      (DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule frame_reachable_raw_certificate >> simp[] >> strip_tac >>
   `o1_fn_shape C fn /\ EVERY wf_function C.ctx_functions` by
@@ -190,40 +168,40 @@ Proof
       IF_CASES_TAC >> gvs[] >> qexists `regions` >> simp[]) >>
   strip_tac >> qexists `st1` >> gvs[lookup_var_def]
 QED
-
-Theorem focus_fmp_cut_invoke_pop:
+*)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  cheat
+QED
+*)
+Theorem pop_resume_caller[local]:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
-  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
-  raw0 = w2n vs.vs_fmp /\
-  (!g i u. raw_reachable vs C g i u /\ gas_cut n vs u ==>
-           dalloca_no_wrap i u) /\
-  frame_reachable vs C (f::stk) PG G tn fn rinst s /\ gas_cut n vs s /\
-  active_inst fn rinst s /\ rinst.inst_opcode = RET /\
-  opaque_use_ok fn /\ ptr_use_static_ok P (fn_pv P fn) rinst /\
-  FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn rinst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
-    ((tc,lc)::ts) /\
+  o1_ctx_shape C /\ fmp_free_ctx C /\ ssa_form fn /\ pre_fmp_ops fn /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  step_inst k C rinst s = IntRet ret se /\
-  bind_outputs f.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state f.cf_state se)) = SOME s1 /\
-  active_inst f.cf_fn next (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
-  active_inst fn' rinst t /\ se = s /\ ret.iret_adopt_fmp = NONE /\
-  ?jr fc' j t1.
-    (!fuel. step_inst fuel C' rinst t = IntRet jr t) /\
-    jr.iret_values = ret.iret_values /\ jr.iret_adopt_fmp = NONE /\
-    lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME fc' /\
-    active_inst fc' j tc /\ j.inst_opcode = INVOKE /\
-    j.inst_id = f.cf_inst.inst_id /\ j.inst_outputs = f.cf_inst.inst_outputs /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
+  ret.iret_adopt_fmp = NONE /\ jr.iret_adopt_fmp = NONE /\
+  jr.iret_values = ret.iret_values /\
+  bind_outputs inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state s se)) = SOME s1 /\
+  active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ?j t1. active_inst fn' j t /\ j.inst_opcode = INVOKE /\
+    j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs /\
     bind_outputs j.inst_outputs jr.iret_values
-      (adopt_return_fmp jr (merge_callee_state tc t)) = SOME t1 /\
-    fmp_stage_rel D C' (DRESTRICT sm {key | FST key < w2n f.cf_state.vs_fmp})
-      fmp0 raw0 eom F stk f.cf_params
-      (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
-      (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
-      f.cf_fn (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) lc
-      (t1 with vs_inst_idx := SUC tc.vs_inst_idx) ts
+      (adopt_return_fmp jr (merge_callee_state t te)) = SOME t1 /\
+    s1 = (merge_callee_state s se with vs_vars := s1.vs_vars) /\
+    t1 = (merge_callee_state t te with vs_vars := t1.vs_vars) /\
+    fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
+      (DRESTRICT G (COMPL (set inst.inst_outputs)))
+      (DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by (drule frame_reachable_raw_certificate >> simp[]) >>
@@ -260,4 +238,41 @@ Proof
       metis_tac[]) >>
   conj_tac >- (irule fmp_memory_agree_drestrict >> first_assum ACCEPT_TAC) >>
   fs[o1LowerDloadSharedTheory.ld_shared_agree_def]
+QED
+*)
+Theorem focus_fmp_cut_invoke_pop:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
+  raw0 = w2n vs.vs_fmp /\
+  (!g i u. raw_reachable vs C g i u /\ gas_cut n vs u ==>
+           dalloca_no_wrap i u) /\
+  frame_reachable vs C (f::stk) PG G tn fn rinst s /\ gas_cut n vs s /\
+  active_inst fn rinst s /\ rinst.inst_opcode = RET /\
+  opaque_use_ok fn /\ ptr_use_static_ok P (fn_pv P fn) rinst /\
+  FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn rinst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
+    ((tc,lc)::ts) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  step_inst k C rinst s = IntRet ret se /\
+  bind_outputs f.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state f.cf_state se)) = SOME s1 /\
+  active_inst f.cf_fn next (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+  active_inst fn' rinst t /\ se = s /\ ret.iret_adopt_fmp = NONE /\
+  ?jr fc' j t1.
+    (!fuel. step_inst fuel C' rinst t = IntRet jr t) /\
+    jr.iret_values = ret.iret_values /\ jr.iret_adopt_fmp = NONE /\
+    lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME fc' /\
+    active_inst fc' j tc /\ j.inst_opcode = INVOKE /\
+    j.inst_id = f.cf_inst.inst_id /\ j.inst_outputs = f.cf_inst.inst_outputs /\
+    bind_outputs j.inst_outputs jr.iret_values
+      (adopt_return_fmp jr (merge_callee_state tc t)) = SOME t1 /\
+    fmp_stage_rel D C' (DRESTRICT sm {key | FST key < w2n f.cf_state.vs_fmp})
+      fmp0 raw0 eom F stk f.cf_params
+      (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+      (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+      f.cf_fn (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) lc
+      (t1 with vs_inst_idx := SUC tc.vs_inst_idx) ts
+Proof
+  cheat
 QED

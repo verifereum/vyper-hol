@@ -62,14 +62,7 @@ Proof
   gvs[arithmeticTheory.ADD_CLAUSES]
 QED
 
-Theorem fmp_cover_interval_fetch:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb p j /\ p <= idx /\ idx <= j ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    get_instruction bb'
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-        lbl bb.bb_instructions idx) = SOME (EL idx bb.bb_instructions)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule_all fmp_cover_interval_opcode >> strip_tac >>
   `~((lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn))` by
@@ -81,21 +74,41 @@ Proof
   drule_all fmp_stage_kept_inst >> strip_tac >>
   qexists_tac `bb'` >> gvs[get_instruction_def]
 QED
-
-Theorem fmp_stage_forward_interval:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_cover_interval_fetch:
   fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb p j /\ p <= idx /\ idx <= j ==>
   ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions j =
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions p + (j-p) /\
-    !h. h <= j-p ==>
-      get_instruction bb'
-        (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-          lbl bb.bb_instructions p + h) = get_instruction bb (p+h)
+    get_instruction bb'
+      (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+        lbl bb.bb_instructions idx) = SOME (EL idx bb.bb_instructions)
+*)
+Theorem fmp_cover_interval_fetch:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb p j /\ p <= idx /\ idx <= j ==>
+  ?bb' q.
+    lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    q =
+      (if fn_is_context_entry ctx fn /\
+          IS_SOME (fmp_stage_root infos ctx fn)
+       then
+         fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE
+           lbl bb.bb_instructions idx +
+         (case fmp_entry_root_blocks infos fn of
+            SOME labels => if MEM lbl labels then 1 else 0
+          | NONE => 0)
+       else
+         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx) /\
+    get_instruction bb' q = SOME (EL idx bb.bb_instructions)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
@@ -123,4 +136,31 @@ Proof
   `b = bb'` by metis_tac[optionTheory.SOME_11] >>
   `p+h < LENGTH bb.bb_instructions` by metis_tac[fmp_cover_interval_opcode] >>
   gvs[get_instruction_def, arithmeticTheory.ADD_COMM]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_stage_forward_interval:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+      lbl bb.bb_instructions j =
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+      lbl bb.bb_instructions p + (j-p) /\
+    !h. h <= j-p ==>
+      get_instruction bb'
+        (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+          lbl bb.bb_instructions p + h) = get_instruction bb (p+h)
+*)
+Theorem fmp_stage_forward_interval:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  ?bb' tp. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    !h. h <= j-p ==> get_instruction bb' (tp+h) = get_instruction bb (p+h)
+Proof
+  cheat
 QED

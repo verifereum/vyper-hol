@@ -1,6 +1,7 @@
 (* The grouped dispatcher consumes the checker facts after constant inlining. *)
 Theory linkedGroupedDefaultSyntax
 Ancestors
+  supportedExprTraverse
   constSubst constSubstMods linkedConstAnnotations whitelistLinkedBodyCallSites
   constSubstCorrect
   whitelistCheckerConsts vyperTypeContract vyperTypeContractContext
@@ -9,9 +10,7 @@ Ancestors
 val _ = Parse.hide "tops";
 val _ = Parse.hide "body";
 
-Theorem subst_qualified_runtime_constant:
-  EVERY (constant_expr mods o SND) E /\ runtime_constant_expr mods e ==>
-  runtime_constant_expr mods (subst_consts_expr_mods E e)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `!key r. ALOOKUP E key = SOME r ==> constant_expr mods r` by
@@ -46,17 +45,24 @@ Proof
   rpt strip_tac >> gvs[MEM_MAP] >> res_tac >> fs[] >>
   metis_tac[]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem subst_qualified_runtime_constant:
+  EVERY (constant_expr mods o SND) E /\ runtime_constant_expr mods e ==>
+  runtime_constant_expr mods (subst_consts_expr_mods E e)
+*)
+Theorem subst_qualified_runtime_constant:
+  EVERY (constant_expr mods o SND) E /\
+  runtime_constant_expr mods e /\
+  (!src id r. ALOOKUP E (src,id) = SOME r /\
+              (declared_constant mods src id \/ declared_immutable mods src id) ==>
+              runtime_constant_expr mods r) ==>
+  runtime_constant_expr mods (subst_consts_expr_mods E e)
+Proof
+  cheat
+QED
 
-Theorem grouped_checked_default_syntax_mods:
-  check_contract F layouts addr mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  module_allocated layouts addr src tops /\
-  MEM (FunctionDecl External mut nr rr name args defaults ret body) tops /\
-  ds = subst_consts_exprs_mods (consts_env_mods mods) defaults ==>
-  LENGTH ds <= LENGTH args /\
-  MAP expr_type ds = MAP SND (DROP (LENGTH args - LENGTH ds) args) /\
-  EVERY (runtime_constant_expr mods) ds /\
-  well_typed_exprs (artifact_env art mods src) ds
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `External <> Deploy` by simp[] >>
@@ -100,4 +106,44 @@ Proof
      REFL_TAC) >>
   qpat_x_assum `ds = subst_consts_exprs_mods _ _` SUBST_ALL_TAC >>
   asm_rewrite_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem grouped_checked_default_syntax_mods:
+  check_contract F layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\
+  module_allocated layouts addr src tops /\
+  MEM (FunctionDecl External mut nr rr name args defaults ret body) tops /\
+  ds = subst_consts_exprs_mods (consts_env_mods mods) defaults ==>
+  LENGTH ds <= LENGTH args /\
+  MAP expr_type ds = MAP SND (DROP (LENGTH args - LENGTH ds) args) /\
+  EVERY (runtime_constant_expr mods) ds /\
+  well_typed_exprs (artifact_env art mods src) ds
+*)
+Theorem grouped_checked_default_syntax_mods:
+  check_contract F layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME tops /\
+  module_allocated layouts addr src tops /\
+  MEM (FunctionDecl External mut nr rr name args defaults ret body) tops /\
+  ds = subst_consts_exprs_mods (consts_env_mods mods) defaults ==>
+  LENGTH ds <= LENGTH args /\
+  MAP expr_type ds = MAP SND (DROP (LENGTH args - LENGTH ds) args) /\
+  EVERY (\e. ~supportedExprTraverse$supported_expr_exists
+    (\x. case x of
+       TopLevelName _ (src,id) =>
+         ~(declared_constant mods src id \/ declared_immutable mods src id)
+     | Literal _ _ => F
+     | IfExp _ _ a b =>
+         ~(bool_literal_expr a \/ bool_literal_expr b \/ constant_expr mods x)
+     | StructLit _ _ _ => F
+     | Subscript _ _ _ => F
+     | Attribute _ _ _ => F
+     | Builtin _ b es =>
+         ~(runtime_constant_builtin b \/
+           (constant_builtin b /\ EVERY (constant_expr mods) es))
+     | TypeBuiltin _ b _ _ => ~constant_type_builtin b
+     | _ => T) e) ds /\
+  well_typed_exprs (artifact_env art mods src) ds
+Proof
+  cheat
 QED

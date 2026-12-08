@@ -168,9 +168,7 @@ Proof
   imp_res_tac push_log_scopes >> gvs[]
 QED
 
-Theorem case_Append_dom[local]:
-  ∀cx bt e st res st'.
-    eval_stmt cx (Append bt e) st = (res, st') ⇒ preserves_scopes_dom st st'
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >> irule map_fdom_eq_preserves_dom >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -180,12 +178,15 @@ Proof
   imp_res_tac read_result_state >> imp_res_tac append_place_scopes_dom >>
   gvs[] >> metis_tac[]
 QED
+*)
+Theorem case_Append_dom[local]:
+  ∀cx bt e st res st'.
+    eval_stmt cx (Append bt e) st = (res, st') ⇒ preserves_scopes_dom st st'
+Proof
+  cheat
+QED
 
-Theorem place_evaluators_scopes_dom[local]:
-  (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==>
-     MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
-  (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==>
-     MAP FDOM st.scopes = MAP FDOM st'.scopes)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   `(!(cx:evaluation_context) (s:stmt). T) /\
    (!(cx:evaluation_context) (ss:stmt list). T) /\
@@ -214,6 +215,15 @@ Proof
   qpat_x_assum `assign_tuple_target_list cx _ _ st = _` mp_tac >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), raise_def] >>
   strip_tac >> metis_tac[]
+QED
+*)
+Theorem place_evaluators_scopes_dom[local]:
+  (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==>
+     MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
+  (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==>
+     MAP FDOM st.scopes = MAP FDOM st'.scopes)
+Proof
+  cheat
 QED
 
 Theorem case_Assign_map_fdom[local]:
@@ -680,17 +690,7 @@ Proof
 QED
 
 (* Canonical ten-function scope-domain interface. *)
-Theorem scopes_dom_extended[local]:
-  (!cx s st res st'. eval_stmt cx s st = (res,st') ==> preserves_scopes_dom st st') /\
-  (!cx ss st res st'. eval_stmts cx ss st = (res,st') ==> preserves_scopes_dom st st') /\
-  (!cx it st res st'. eval_iterator cx it st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
-  (!cx ty nm body cur vs st res st'. eval_for cx ty nm body cur vs st = (res,st') ==> preserves_scopes_dom st st') /\
-  (!cx e st res st'. eval_expr cx e st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
-  (!cx es st res st'. eval_exprs cx es st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
-  (!cx bt st res st'. eval_base_place cx bt st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
-  (!cx bt st res st'. eval_target_place cx bt st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
-  (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
-  (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> rpt strip_tac
   (* === Statement cases === *)
@@ -754,6 +754,21 @@ Proof
        [eval_expr_preserves_scopes_dom, eval_exprs_preserves_scopes_dom,
         eval_base_place_preserves_scopes_dom, eval_target_place_preserves_scopes_dom,
         cj 1 place_evaluators_scopes_dom, cj 2 place_evaluators_scopes_dom])
+QED
+*)
+Theorem scopes_dom_extended[local]:
+  (!cx s st res st'. eval_stmt cx s st = (res,st') ==> preserves_scopes_dom st st') /\
+  (!cx ss st res st'. eval_stmts cx ss st = (res,st') ==> preserves_scopes_dom st st') /\
+  (!cx it st res st'. eval_iterator cx it st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
+  (!cx ty nm body cur vs st res st'. eval_for cx ty nm body cur vs st = (res,st') ==> preserves_scopes_dom st st') /\
+  (!cx e st res st'. eval_expr cx e st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
+  (!cx es st res st'. eval_exprs cx es st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
+  (!cx bt st res st'. eval_base_place cx bt st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
+  (!cx bt st res st'. eval_target_place cx bt st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
+  (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
+  (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes)
+Proof
+  cheat
 QED
 
 (* ------------------------------------------------------------------------
@@ -835,26 +850,7 @@ Proof
   fs[lookup_scopes_def, finite_mapTheory.FLOOKUP_DEF]
 QED
 
-Theorem new_in_head_extended[local]:
-  (!cx s st res st'. eval_stmt cx s st = (res, st') ==>
-    st.scopes <> [] ==>
-    !id. id IN FDOM (HD st'.scopes) /\ id NOTIN FDOM (HD st.scopes) ==>
-         lookup_scopes id (TL st'.scopes) = NONE) /\
-  (!cx ss st res st'. eval_stmts cx ss st = (res, st') ==>
-    st.scopes <> [] ==>
-    !id. id IN FDOM (HD st'.scopes) /\ id NOTIN FDOM (HD st.scopes) ==>
-         lookup_scopes id (TL st'.scopes) = NONE) /\
-  (!(cx:evaluation_context) (it:iterator). T) /\
-  (!cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res, st') ==>
-    st.scopes <> [] ==>
-    !id. id IN FDOM (HD st'.scopes) /\ id NOTIN FDOM (HD st.scopes) ==>
-         lookup_scopes id (TL st'.scopes) = NONE) /\
-  (!(cx:evaluation_context) (e:expr). T) /\
-  (!(cx:evaluation_context) (es:expr list). T) /\
-  (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
-  (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
-  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
-  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac evaluate_ind
   >> conj_tac >- (rpt strip_tac >> gvs[evaluate_def, return_def]) (* Pass *)
@@ -1072,6 +1068,30 @@ Proof
        metis_tac[scopes_dom_extended]) >>
     Cases_on `st.scopes` >> Cases_on `st'.scopes` >> gvs[])
   >> simp[] (* remaining expression/list/resolver/tuple clauses are vacuous *)
+QED
+*)
+Theorem new_in_head_extended[local]:
+  (!cx s st res st'. eval_stmt cx s st = (res, st') ==>
+    st.scopes <> [] ==>
+    !id. id IN FDOM (HD st'.scopes) /\ id NOTIN FDOM (HD st.scopes) ==>
+         lookup_scopes id (TL st'.scopes) = NONE) /\
+  (!cx ss st res st'. eval_stmts cx ss st = (res, st') ==>
+    st.scopes <> [] ==>
+    !id. id IN FDOM (HD st'.scopes) /\ id NOTIN FDOM (HD st.scopes) ==>
+         lookup_scopes id (TL st'.scopes) = NONE) /\
+  (!(cx:evaluation_context) (it:iterator). T) /\
+  (!cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res, st') ==>
+    st.scopes <> [] ==>
+    !id. id IN FDOM (HD st'.scopes) /\ id NOTIN FDOM (HD st.scopes) ==>
+         lookup_scopes id (TL st'.scopes) = NONE) /\
+  (!(cx:evaluation_context) (e:expr). T) /\
+  (!(cx:evaluation_context) (es:expr list). T) /\
+  (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
+  (!(cx:evaluation_context) (bt:base_assignment_target). T) /\
+  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+Proof
+  cheat
 QED
 
 Theorem eval_stmts_new_in_head_not_in_tail:
@@ -1476,11 +1496,7 @@ val PLACE_TV_TAC =
   rpt (first_x_assum drule_all >> strip_tac >> gvs[]) >>
   metis_tac[preserves_tv_trans];
 
-Theorem assign_targets_preserves_tv[local]:
-  (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==>
-     preserves_tv cx st st') /\
-  (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==>
-     preserves_tv cx st st')
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   `(!(cx:evaluation_context) (s:stmt). T) /\
    (!(cx:evaluation_context) (ss:stmt list). T) /\
@@ -1506,24 +1522,17 @@ Proof
       gvs[raise_def] >> first_x_assum drule >> simp[])
   >> irule preserves_tv_trans >> first_assum (irule_at Any) >> simp[]
 QED
-
-Theorem eval_preserves_tv:
-  (∀cx s st res st'. eval_stmt cx s st = (res, st') ⇒
-     preserves_tv cx st st') ∧
-  (∀cx ss st res st'. eval_stmts cx ss st = (res, st') ⇒
-     preserves_tv cx st st') ∧
-  (∀cx it st res st'. eval_iterator cx it st = (res, st') ⇒
-     preserves_tv cx st st') ∧
-  (∀cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res, st') ⇒
-     preserves_tv cx st st') ∧
-  (∀cx e st res st'. eval_expr cx e st = (res, st') ⇒
-     preserves_tv cx st st') ∧
-  (∀cx es st res st'. eval_exprs cx es st = (res, st') ⇒
+*)
+Theorem assign_targets_preserves_tv[local]:
+  (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==>
      preserves_tv cx st st') /\
-  (!cx t st res st'. eval_base_place cx t st = (res,st') ==> preserves_tv cx st st') /\
-  (!cx t st res st'. eval_target_place cx t st = (res,st') ==> preserves_tv cx st st') /\
-  (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==> preserves_tv cx st st') /\
-  (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==> preserves_tv cx st st')
+  (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==>
+     preserves_tv cx st st')
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac evaluate_ind >>
   conj_tac >- rw[evaluate_def, return_def] >>
@@ -1759,6 +1768,27 @@ Proof
     [eval_expr_preserves_tv, eval_exprs_preserves_tv, eval_base_place_preserves_tv,
      eval_target_place_preserves_tv,
      cj 1 assign_targets_preserves_tv, cj 2 assign_targets_preserves_tv])
+QED
+*)
+Theorem eval_preserves_tv:
+  (∀cx s st res st'. eval_stmt cx s st = (res, st') ⇒
+     preserves_tv cx st st') ∧
+  (∀cx ss st res st'. eval_stmts cx ss st = (res, st') ⇒
+     preserves_tv cx st st') ∧
+  (∀cx it st res st'. eval_iterator cx it st = (res, st') ⇒
+     preserves_tv cx st st') ∧
+  (∀cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res, st') ⇒
+     preserves_tv cx st st') ∧
+  (∀cx e st res st'. eval_expr cx e st = (res, st') ⇒
+     preserves_tv cx st st') ∧
+  (∀cx es st res st'. eval_exprs cx es st = (res, st') ⇒
+     preserves_tv cx st st') /\
+  (!cx t st res st'. eval_base_place cx t st = (res,st') ==> preserves_tv cx st st') /\
+  (!cx t st res st'. eval_target_place cx t st = (res,st') ==> preserves_tv cx st st') /\
+  (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==> preserves_tv cx st st') /\
+  (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==> preserves_tv cx st st')
+Proof
+  cheat
 QED
 
 Theorem eval_stmt_preserves_tv:

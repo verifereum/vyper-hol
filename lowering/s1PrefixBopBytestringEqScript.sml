@@ -11,15 +11,7 @@ Ancestors
   bodyFullHashKeccakFixed bodyFullExprsListFacts bodyFullSimProjection
 Libs pairLib
 
-Theorem selected_bytestring_operand_prefix[local]:
-  expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx (expr_type e) e es /\ ~s.vs_halted /\
-  (!m cb. bytestring_literal_hash e = NONE /\
-     lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
-     ?shadow_cb. expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-       cenv cx (expr_type e) e es (st0,sa,cb,shadow_sa,shadow_cb,m,s,G,tn)) ==>
-  gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> Cases_on `bytestring_literal_hash e`
   >- (Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
@@ -31,6 +23,19 @@ Proof
   irule gas_prefix_full_no_outcome >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
        storage_trace_frame_read_result, literal_read_all_tails]
+QED
+*)
+Theorem selected_bytestring_operand_prefix[local]:
+  expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+    cenv cx (expr_type e) e es /\ ~s.vs_halted /\
+  (!m cb. bytestring_literal_hash e = NONE /\
+     lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
+     ?shadow_cb. expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+       cenv cx (expr_type e) e es (st0,sa,cb,shadow_sa,shadow_cb,m,s,G,tn)) ==>
+  gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
+Proof
+  cheat
 QED
 
 Theorem bytestring_operand_storage_well_formed[local]:

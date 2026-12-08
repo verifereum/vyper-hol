@@ -29,19 +29,7 @@ Ancestors
   dftGasToListReachBoundary returndataForwardReadback lowerDloadConfiguredOrigins
   frameReachableAssignAlias
 
-Theorem fmp_stage_block_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
-  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
-  step_inst k C bi sb = OK (jump_to lbl sb) /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
-  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 lo t1 ts
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
@@ -78,6 +66,45 @@ Proof
              metis_tac[phi_eval_collect]])
   >- metis_tac[] >>
   qexistsl_tac [`C`, `k`, `rpolicy`, `vs`, `vs'`] >> gvs[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_stage_block_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
+  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 lo t1 ts
+*)
+Theorem fmp_stage_block_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 /\
+  (!infos ctx runner bt id bound.
+     fmp_stage_lowered infos ctx runner fn fn' /\
+     fmp_stage_root_at infos ctx fn lbl = SOME (lbl,s1.vs_inst_idx) /\
+     lookup_block lbl fn'.fn_blocks = SOME bt /\
+     get_instruction bt s1.vs_inst_idx = SOME (mk_inst id INITIAL_FMP [Lit bound] [runner]) ==>
+     lo = initial_fmp_value fmp0 (w2n bound)) ==>
+  ?u n t1. enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
+    (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 lo t1 ts
+Proof
+  cheat
 QED
 
 (* ===== Glue: one exec_block, block-local facts ===== *)

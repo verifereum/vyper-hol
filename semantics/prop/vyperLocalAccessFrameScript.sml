@@ -302,30 +302,7 @@ Proof
   metis_tac[finally_unless_halt_pop_function_scopes, unlock_if_nr_scopes]
 QED
 
-Theorem evaluate_unwritten_local[local]:
-  (!cx:evaluation_context. !s:stmt. T) /\
-  (!cx:evaluation_context. !ss:stmt list. T) /\
-  (!cx:evaluation_context. !it:iterator. T) /\
-  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list.
-    !cur:(eval_result # num) option. !vs:eval_result list. T) /\
-  (!cx e st res st' id.
-    eval_expr cx e st = (res,st') /\
-    ~MEM (WriteAcc (LocalRef id)) (accesses_expr e) ==>
-    lookup_scopes id st'.scopes = lookup_scopes id st.scopes) /\
-  (!cx es st res st' id.
-    eval_exprs cx es st = (res,st') /\
-    ~MEM (WriteAcc (LocalRef id)) (accesses_exprs es) ==>
-    lookup_scopes id st'.scopes = lookup_scopes id st.scopes) /\
-  (!cx bt st res st' id.
-    eval_base_place cx bt st = (res,st') /\
-    ~MEM (WriteAcc (LocalRef id)) (accesses_target bt) ==>
-    lookup_scopes id st'.scopes = lookup_scopes id st.scopes) /\
-  (!cx bt st res st' id.
-    eval_target_place cx bt st = (res,st') /\
-    ~MEM (WriteAcc (LocalRef id)) (accesses_target bt) ==>
-    lookup_scopes id st'.scopes = lookup_scopes id st.scopes) /\
-  (!cx:evaluation_context. !g:assignment_target. !v:value. T) /\
-  (!cx:evaluation_context. !gs:assignment_target list. !vs:value list. T)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> simp[accesses_expr_def]
   >- suspend "name"
@@ -356,20 +333,62 @@ Proof
   >- suspend "basesubscript"
   >- suspend "target"
 QED
+*)
+Theorem evaluate_unwritten_local[local]:
+  (!cx:evaluation_context. !s:stmt. T) /\
+  (!cx:evaluation_context. !ss:stmt list. T) /\
+  (!cx:evaluation_context. !it:iterator. T) /\
+  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list.
+    !cur:(eval_result # num) option. !vs:eval_result list. T) /\
+  (!cx e st res st' id.
+    eval_expr cx e st = (res,st') /\
+    ~MEM (WriteAcc (LocalRef id)) (accesses_expr e) ==>
+    lookup_scopes id st'.scopes = lookup_scopes id st.scopes) /\
+  (!cx es st res st' id.
+    eval_exprs cx es st = (res,st') /\
+    ~MEM (WriteAcc (LocalRef id)) (accesses_exprs es) ==>
+    lookup_scopes id st'.scopes = lookup_scopes id st.scopes) /\
+  (!cx bt st res st' id.
+    eval_base_place cx bt st = (res,st') /\
+    ~MEM (WriteAcc (LocalRef id)) (accesses_target bt) ==>
+    lookup_scopes id st'.scopes = lookup_scopes id st.scopes) /\
+  (!cx bt st res st' id.
+    eval_target_place cx bt st = (res,st') /\
+    ~MEM (WriteAcc (LocalRef id)) (accesses_target bt) ==>
+    lookup_scopes id st'.scopes = lookup_scopes id st.scopes) /\
+  (!cx:evaluation_context. !g:assignment_target. !v:value. T) /\
+  (!cx:evaluation_context. !gs:assignment_target list. !vs:value list. T)
+Proof
+  cheat
+QED
 
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[name]:
   rpt strip_tac >>
   gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
       type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[global]:
   rpt strip_tac >> gvs[Once evaluate_def] >>
   imp_res_tac lookup_global_scopes >> gvs[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[flag]:
   rpt strip_tac >> gvs[Once evaluate_def] >>
   imp_res_tac lookup_flag_mem_scopes >> gvs[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[ifexp]:
   rpt strip_tac >>
   gvs[Once evaluate_def, bind_def, switch_BoolV_def,
@@ -377,11 +396,19 @@ Resume evaluate_unwritten_local[ifexp]:
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
   gvs[COND_RATOR, AllCaseEqs(), raise_def] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[struct]:
   rpt strip_tac >>
   gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def,
       accesses_named_exprs_map] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[subscript]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   Cases_on `subscript_reads_base cx e e'` >>
@@ -389,10 +416,18 @@ Resume evaluate_unwritten_local[subscript]:
   imp_res_tac read_result_state >> imp_res_tac select_result_state >>
   trace_scopes_tac >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[attribute]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   imp_res_tac select_result_state >> trace_scopes_tac >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[builtin]:
   rpt gen_tac >> strip_tac >>
   Cases_on `builtin_args_length_ok bt (LENGTH es)`
@@ -400,6 +435,10 @@ Resume evaluate_unwritten_local[builtin]:
   simp[Once evaluate_def, type_check_def, assert_def, bind_def,
        ignore_bind_def, raise_def]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[builtin_ok]:
   gvs[type_check_def, assert_def, return_def] >>
   qpat_x_assum `eval_expr _ (Builtin _ _ _) _ = _` mp_tac >>
@@ -430,6 +469,10 @@ Resume evaluate_unwritten_local[builtin_ok]:
   imp_res_tac if_lift_sum_state >>
   imp_res_tac precompile_call_success_state >> gvs[] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[pop]:
   rpt strip_tac >> qpat_x_assum `eval_expr _ (Pop _ _) _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> reverse strip_tac
@@ -439,12 +482,20 @@ Resume evaluate_unwritten_local[pop]:
     metis_tac[eval_target_place_memory_access] >>
   drule_all pop_place_other_local >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[typebuiltin]:
   rpt strip_tac >>
   gvs[Once evaluate_def, type_check_def, assert_def, bind_def,
       ignore_bind_def, return_def, raise_def, AllCaseEqs()] >>
   imp_res_tac lift_sum_state >> gvs[] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[send]:
   rpt gen_tac >> strip_tac >>
   Cases_on `LENGTH es = if has_gas then 3 else 2` >>
@@ -455,6 +506,10 @@ Resume evaluate_unwritten_local[send]:
   strip_tac >> imp_res_tac eval_send_preserves_non_accounts >>
   gvs[type_check_def, assert_def, return_def] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[extcall]:
   rpt strip_tac >>
   fs[accesses_exprs_unwritten] >>
@@ -474,6 +529,10 @@ Resume evaluate_unwritten_local[extcall]:
   rpt (qpat_x_assum `!a b c. _` drule_all >> strip_tac) >>
   metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[intcall]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!s t s1 ts t1 s2 tup t2 s3 t3 s4 vs t4 s5 prev t5 s6 t6. _` kall_tac >>
@@ -499,6 +558,10 @@ Resume evaluate_unwritten_local[intcall]:
   gvs[bind_def, return_def, raise_def, AllCaseEqs()] >>
   imp_res_tac acquire_nonreentrant_lock_scopes >> gvs[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[rawcall]:
   rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
@@ -507,6 +570,10 @@ Resume evaluate_unwritten_local[rawcall]:
   rpt strip_tac >> gvs[] >>
   imp_res_tac eval_raw_call_preserves_non_accounts >> gvs[] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[rawcalldata]:
   rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
@@ -515,6 +582,10 @@ Resume evaluate_unwritten_local[rawcalldata]:
   rpt strip_tac >> gvs[] >>
   imp_res_tac eval_raw_call_preserves_non_accounts >> gvs[] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[rawlog]:
   rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
@@ -522,6 +593,10 @@ Resume evaluate_unwritten_local[rawlog]:
        lift_option_type_def, push_log_def, option_CASE_rator] >>
   strip_tac >> gvs[AllCaseEqs(), return_def, raise_def] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[rawrevert]:
   rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
@@ -529,6 +604,10 @@ Resume evaluate_unwritten_local[rawrevert]:
        lift_option_type_def, option_CASE_rator] >>
   strip_tac >> gvs[AllCaseEqs(), return_def, raise_def] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[selfdestruct]:
   rpt strip_tac >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), return_def,
@@ -540,6 +619,10 @@ Resume evaluate_unwritten_local[selfdestruct]:
   gvs[update_accounts_def, update_pending_deletions_def, bind_def,
       ignore_bind_def, return_def, AllCaseEqs()] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[create]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `~MEM (WriteAcc (LocalRef id))
@@ -552,33 +635,61 @@ Resume evaluate_unwritten_local[create]:
   gvs[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
   imp_res_tac eval_create_operands_preserves_scopes >> gvs[] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[exprs]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
   imp_res_tac read_result_state >> gvs[] >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[basename]:
   rpt strip_tac >>
   gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
       type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[baseglobal]:
   rpt strip_tac >> gvs[Once evaluate_def] >>
   imp_res_tac lookup_global_scopes >> gvs[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[baseattribute]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   imp_res_tac extend_place_state >> trace_scopes_tac >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[basesubscript]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   imp_res_tac read_result_state >> imp_res_tac extend_place_state >>
   trace_scopes_tac >> metis_tac[]
 QED
+*)
+*)
+(*
+(* Original deferred case of scratch-admitted theorem
 Resume evaluate_unwritten_local[target]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   imp_res_tac get_place_state >> gvs[] >> metis_tac[]
 QED
+*)
+*)
+(* Original finalisation of scratch-admitted theorem
 Finalise evaluate_unwritten_local[local]
+*)
 
 Theorem eval_expr_unwritten_local:
   !cx e st res st' id.

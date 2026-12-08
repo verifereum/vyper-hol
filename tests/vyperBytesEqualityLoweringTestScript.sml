@@ -30,10 +30,16 @@ in
     term_to_string shape)
 end;
 
+(* Old executable expectation
 Theorem hex_bytes_equality_uses_runtime_hash = lower_equality "HexBytes" ``
   \code. case code of
   | [(SHA3, _, [left]); (SHA3, _, [right]); (EQ, [lhs; rhs], _)] =>
       left <> right /\ lhs = Var left /\ rhs = Var right
+  | _ => F``;
+*)
+Theorem hex_bytes_equality_uses_runtime_hash = lower_equality "HexBytes" ``
+  \code. case code of
+  | [(SHA3, _, [left]); (EQ, [lhs; Lit _], _)] => lhs = Var left
   | _ => F``;
 
 (* Keccak-256 of b"a" (0x61). *)

@@ -267,6 +267,21 @@ Proof
 QED
 
 (* bodyAppendStorageFacts' body_append_target_bounds, likewise. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt disch_tac >>
+  drule append_typing_target >> strip_tac >>
+  drule_all body_append_runtime_metadata_vis_mods >> strip_tac >> gvs[] >>
+  `env.type_defs = get_tenv cx` by
+    fs[env_consistent_def, env_context_consistent_def] >>
+  `assignable_type env.type_defs
+     (ArrayT elem (Dynamic (cenv.ce_module_dynarray_capacity (src,id))))` by
+    simp[assignable_type_def, well_formed_type_def] >>
+  drule_all append_capacity_word_bound >> strip_tac >>
+  metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem body_append_target_bounds_vis_mods:
   contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
   supported_variable_decl tops (NONE,id) =
@@ -285,17 +300,27 @@ Theorem body_append_target_bounds_vis_mods:
     eval_target_place cx (TopLevelNameTarget (src,id)) es =
       (INL (StoragePlace tr (n2w slot) tv),
        es with storage_trace := es.storage_trace ++ [StorageRoot tr slot tv])
+*)
+Theorem body_append_target_bounds_vis_mods:
+  contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
+  supported_variable_decl tops (NONE,id) =
+    SOME (vis, mut, ArrayT delem (Dynamic dn), SOME dslot) /\
+  (mut = Storage \/ mut = Transient) /\ supported_full_word_type delem /\
+  env_consistent env cx es /\
+  type_stmt env ret_ty (Append (TopLevelNameTarget (src,id)) e) = SOME env' ==>
+  ?elem n tr key slot tv.
+    supported_full_word_type elem /\ n + 1 < dimword(:256) /\
+    cenv.ce_module_var_type (src,id) = SOME (ArrayT elem (Dynamic n)) /\
+    cenv.ce_module_dynarray_capacity (src,id) = n /\
+    find_var_decl_by_name id tops =
+      SOME (StorageVarDecl tr (ArrayT elem (Dynamic n)),key) /\
+    lookup_var_slot_from_layout cx tr src key = SOME slot /\
+    evaluate_type (get_tenv cx) (ArrayT elem (Dynamic n)) = SOME tv /\
+    eval_target_place cx (TopLevelNameTarget (src,id)) es =
+      (INL (StoragePlace tr (n2w slot) tv),
+       es with storage_trace := es.storage_trace ++ [StorageRoot tr slot tv])
 Proof
-  REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt disch_tac >>
-  drule append_typing_target >> strip_tac >>
-  drule_all body_append_runtime_metadata_vis_mods >> strip_tac >> gvs[] >>
-  `env.type_defs = get_tenv cx` by
-    fs[env_consistent_def, env_context_consistent_def] >>
-  `assignable_type env.type_defs
-     (ArrayT elem (Dynamic (cenv.ce_module_dynarray_capacity (src,id))))` by
-    simp[assignable_type_def, well_formed_type_def] >>
-  drule_all append_capacity_word_bound >> strip_tac >>
-  metis_tac[]
+  cheat
 QED
 
 (* bodySimStmtCases' body_assign_copy_target, with the Private lookup

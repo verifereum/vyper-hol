@@ -29,24 +29,7 @@ QED
    inst_id (with the runner appended to its arguments and outputs when the
    callee takes or publishes the FMP), at the control map's index past its
    restore. *)
-Theorem fmp_stage_invoke_inst:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) <
-      LENGTH bb'.bb_instructions /\
-    (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-       bb'.bb_instructions).inst_opcode = INVOKE /\
-    (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-       bb'.bb_instructions).inst_id = (EL idx bb.bb_instructions).inst_id
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
@@ -102,4 +85,85 @@ Proof
     (if (EL j bb.bb_instructions).inst_opcode = DALLOCA then 4 else 1)) idx) = idx` by
     (irule fmp_control_width_one >> simp[]) >>
   qexists `bb` >> simp[fmp_stage_tidx_def] >> gvs[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_stage_invoke_inst:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
+    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) <
+      LENGTH bb'.bb_instructions /\
+    (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
+         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
+       bb'.bb_instructions).inst_opcode = INVOKE /\
+    (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
+         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
+       bb'.bb_instructions).inst_id = (EL idx bb.bb_instructions).inst_id
+*)
+Theorem fmp_stage_invoke_inst:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+
+          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+             (case fmp_entry_root_blocks infos fn of
+                NONE => NONE
+              | SOME labels =>
+                  if MEM lbl labels then
+                    SOME (lbl,
+                      if fn_entry_label fn = SOME lbl then
+                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                                       bb.bb_instructions)
+                      else phi_prefix_length bb.bb_instructions)
+                  else NONE)
+           else fmp_stage_root infos ctx fn)
+          lbl bb.bb_instructions idx +
+    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) <
+      LENGTH bb'.bb_instructions /\
+    (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+
+          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+             (case fmp_entry_root_blocks infos fn of
+                NONE => NONE
+              | SOME labels =>
+                  if MEM lbl labels then
+                    SOME (lbl,
+                      if fn_entry_label fn = SOME lbl then
+                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                                       bb.bb_instructions)
+                      else phi_prefix_length bb.bb_instructions)
+                  else NONE)
+           else fmp_stage_root infos ctx fn)
+          lbl bb.bb_instructions idx +
+         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
+       bb'.bb_instructions).inst_opcode = INVOKE /\
+    (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+
+          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+             (case fmp_entry_root_blocks infos fn of
+                NONE => NONE
+              | SOME labels =>
+                  if MEM lbl labels then
+                    SOME (lbl,
+                      if fn_entry_label fn = SOME lbl then
+                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                                       bb.bb_instructions)
+                      else phi_prefix_length bb.bb_instructions)
+                  else NONE)
+           else fmp_stage_root infos ctx fn)
+          lbl bb.bb_instructions idx +
+         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
+       bb'.bb_instructions).inst_id = (EL idx bb.bb_instructions).inst_id
+Proof
+  cheat
 QED

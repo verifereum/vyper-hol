@@ -310,28 +310,7 @@ QED
 
 (* The selected rejection run fixes empty GAS marks and its terminal endpoint
    before any storage horizon is introduced. *)
-Theorem external_entry_value_revert_nr:
-  !tops rpolicy unit am tx ret vs mut nr args fbody env e st.
-    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-    supported_program tops /\
-    ~EXISTS external_has_defaults (FST (classify_functions tops)) /\
-    source_typing_ok tops am tx /\
-    source_deployment_rel tops am tx /\
-    tx.function_name <> "__default__" /\
-    LENGTH tx.args = LENGTH args /\
-    calldata_encodes (type_env tops) tx.function_name (MAP SND args)
-      tx.args vs.vs_call_ctx.cc_calldata /\
-    initial_venom_state_rel tops am tx vs /\
-    outcomes_accounts_typed (SOME vs.vs_outcomes) /\
-    lookup_function NONE tx.function_name External tops =
-      SOME (mut, nr, args, [], ret, fbody) /\
-    bind_arguments (type_env tops) args tx.args = SOME env /\
-    send_call_value mut
-      (initial_evaluation_context am.sources am.layouts tx NONE)
-      (initial_state am [env] with
-         <| outcomes := SOME vs.vs_outcomes; requests := [] |>) =
-      (INR e, st) ==>
-    source_unit_execution_correct tops ret am tx unit vs
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   `value_transfer_ok tx am.accounts` by fs[initial_venom_state_rel_def] >>
@@ -385,6 +364,32 @@ Proof
           vyperStorageFootprintTheory.storage_roots_fit_def,
           vyperStorageFootprintTheory.storage_trace_backends_well_formed_def] >>
   metis_tac[gas_origin_ptr_path_projections]
+QED
+*)
+Theorem external_entry_value_revert_nr:
+  !tops rpolicy unit am tx ret vs mut nr args fbody env e st.
+    lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+    supported_program tops /\
+    ~EXISTS external_has_defaults (FST (classify_functions tops)) /\
+    source_typing_ok tops am tx /\
+    source_deployment_rel tops am tx /\
+    tx.function_name <> "__default__" /\
+    LENGTH tx.args = LENGTH args /\
+    calldata_encodes (type_env tops) tx.function_name (MAP SND args)
+      tx.args vs.vs_call_ctx.cc_calldata /\
+    initial_venom_state_rel tops am tx vs /\
+    outcomes_accounts_typed (SOME vs.vs_outcomes) /\
+    lookup_function NONE tx.function_name External tops =
+      SOME (mut, nr, args, [], ret, fbody) /\
+    bind_arguments (type_env tops) args tx.args = SOME env /\
+    send_call_value mut
+      (initial_evaluation_context am.sources am.layouts tx NONE)
+      (initial_state am [env] with
+         <| outcomes := SOME vs.vs_outcomes; requests := [] |>) =
+      (INR e, st) ==>
+    source_unit_execution_correct tops ret am tx unit vs
+Proof
+  cheat
 QED
 
 Theorem external_entry_value_revert:

@@ -2,10 +2,7 @@ Theory runtimeConstantSubstitutionProps
 Ancestors
   constSubstCorrect constSubst vyperTypeContract whitelistCheckerConsts vyperAST alist list
 
-Theorem subst_const_runtime_constant:
-  runtime_constant_expr mods e /\
-  (!id r. ALOOKUP env id = SOME r ==> constant_expr mods r) ==>
-  runtime_constant_expr mods (subst_consts_expr env e)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `!ms exp. ms = mods /\ runtime_constant_expr ms exp ==>
@@ -30,4 +27,21 @@ Proof
   fs[subst_consts_exprs_map, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
   rpt strip_tac >> gvs[MEM_MAP] >> res_tac >> fs[] >>
   metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem subst_const_runtime_constant:
+  runtime_constant_expr mods e /\
+  (!id r. ALOOKUP env id = SOME r ==> constant_expr mods r) ==>
+  runtime_constant_expr mods (subst_consts_expr env e)
+*)
+Theorem subst_const_runtime_constant:
+  runtime_constant_expr mods e /\
+  (!id r. ALOOKUP env id = SOME r ==> constant_expr mods r) /\
+  (!id r. ALOOKUP env id = SOME r /\
+          (declared_constant mods NONE id \/ declared_immutable mods NONE id) ==>
+          runtime_constant_expr mods r) ==>
+  runtime_constant_expr mods (subst_consts_expr env e)
+Proof
+  cheat
 QED

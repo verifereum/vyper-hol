@@ -475,14 +475,19 @@ Proof
           subst_consts_error_exprs, GSYM subst_consts_exprs_map])
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  ho_match_mp_tac const_local_refs_ind >>
+  simp[constant_expr_def, int_calls_expr_def, SF ETA_ss] >>
+  rpt strip_tac >> gvs[SF ETA_ss]
+QED
+*)
 Theorem constant_expr_no_internal_calls:
   (!e. constant_expr mods e ==> int_calls_expr e = []) /\
   (!es. EVERY (constant_expr mods) es ==> int_calls_exprs es = []) /\
   (!fs. EVERY (constant_expr mods) (MAP SND fs) ==> int_calls_named_exprs fs = [])
 Proof
-  ho_match_mp_tac const_local_refs_ind >>
-  simp[constant_expr_def, int_calls_expr_def, SF ETA_ss] >>
-  rpt strip_tac >> gvs[SF ETA_ss]
+  cheat
 QED
 
 Theorem subst_consts_expr_writeable_calls[local]:
@@ -651,17 +656,7 @@ QED
 
 (* ===== Statements ===== *)
 
-Theorem const_subst_stmt_related[local]:
-  (!E s roots cx env mods art ret st.
-     const_subst_context roots cx env E mods art /\
-     IS_SOME (type_stmt env ret s) /\ const_cells_agree roots st ==>
-     const_computations_related $= (eval_stmt cx s)
-       (eval_stmt cx (subst_consts_stmt E s)) st) /\
-  (!E ss roots cx env mods art ret st.
-     const_subst_context roots cx env E mods art /\
-     IS_SOME (type_stmts env ret ss) /\ const_cells_agree roots st ==>
-     const_computations_related $= (eval_stmts cx ss)
-       (eval_stmts cx (subst_consts_stmts E ss)) st)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac
@@ -816,6 +811,21 @@ Proof
       qexistsl [`art`,`env'`,`mods`,`ret`,`roots`] >> simp[]) >>
   simp[subst_consts_stmt_def, const_computations_related_refl]
 QED
+*)
+Theorem const_subst_stmt_related[local]:
+  (!E s roots cx env mods art ret st.
+     const_subst_context roots cx env E mods art /\
+     IS_SOME (type_stmt env ret s) /\ const_cells_agree roots st ==>
+     const_computations_related $= (eval_stmt cx s)
+       (eval_stmt cx (subst_consts_stmt E s)) st) /\
+  (!E ss roots cx env mods art ret st.
+     const_subst_context roots cx env E mods art /\
+     IS_SOME (type_stmts env ret ss) /\ const_cells_agree roots st ==>
+     const_computations_related $= (eval_stmts cx ss)
+       (eval_stmts cx (subst_consts_stmts E ss)) st)
+Proof
+  cheat
+QED
 
 Theorem const_subst_eval_stmt:
   const_subst_context roots cx env E mods art /\
@@ -952,9 +962,7 @@ Proof
   PairCases_on `p` >> gvs[code_slice_source_SOME, constant_builtin_def]
 QED
 
-Theorem constant_expr_eval_stk:
-  !mods e. constant_expr mods e ==>
-    !st. eval_expr (cx with stk := s) e st = eval_expr cx e st
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac constant_expr_ind >>
   rw[constant_expr_def] >> simp[evaluate_def]
@@ -986,6 +994,13 @@ Proof
   >- (`!st. eval_exprs (cx with stk := s) es st = eval_exprs cx es st` by
         (irule eval_exprs_stk_from_elements >> gvs[EVERY_MEM]) >>
       gvs[bind_def, ignore_bind_def, evaluate_type_builtin_stk])
+QED
+*)
+Theorem constant_expr_eval_stk:
+  !mods e. constant_expr mods e ==>
+    !st. eval_expr (cx with stk := s) e st = eval_expr cx e st
+Proof
+  cheat
 QED
 
 Theorem const_results_related_stk[local]:

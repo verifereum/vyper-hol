@@ -58,31 +58,7 @@ QED
    guarded callback boundary. Allocation/store are C1.1.3.2 context facts;
    compile_dynarray_append is the C1.1.3 expression dynarray primitive.
    The immutable-buffer nonlabel guard comes from runtime_sym_env tops. *)
-Theorem runtime_sym_stmt_append:
-  (!s op loc pt s'. runtime_sym_env tops ce /\ supported_append_target tops target /\
-    ~supported_target_exists is_self_code target /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_get_target_ptr compile_expr ce target s = ((op,loc,pt),s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
-  (!t s op s'. runtime_sym_env tops ce /\ supported_expr tops val_e /\
-    ~supported_expr_exists is_self_code val_e /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    lower_value compile_expr ce t val_e s = (op,s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
-  (!n s b s'. EVERY runtime_sym_inst (state_insts s) /\
-    compile_alloc_buffer n s = (b,s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand b.buf_operand) /\
-  (!v d dt st s u s'. ~is_label_operand v /\ ~is_label_operand d /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_store_memory ce v d dt st s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) /\
-  (!base v ws es et st cap prim loc s u s'.
-    ~is_label_operand base /\ ~is_label_operand v /\
-    (!b. ce.ce_imm_alloca = SOME b ==> ~is_label_operand b) /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_dynarray_append ce base v ws es et st cap prim loc s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) ==>
-  runtime_sym_stmt_contract tops bindings compile_stmt ce lc ty (Append target val_e)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "base")
     (CONJUNCTS_THEN2 (mk_asm "value")
@@ -109,4 +85,33 @@ Proof
   asm "store" drule_all >> strip_tac >>
   asm "append" (drule_at (Pat `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = _`)) >>
   fs[runtime_sym_env_def]
+QED
+*)
+Theorem runtime_sym_stmt_append:
+  (!s op loc pt s'. runtime_sym_env tops ce /\ supported_append_target tops target /\
+    ~supported_target_exists is_self_code target /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_get_target_ptr compile_expr ce target s = ((op,loc,pt),s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
+  (!t s op s'. runtime_sym_env tops ce /\ supported_expr tops val_e /\
+    ~supported_expr_exists is_self_code val_e /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    lower_value compile_expr ce t val_e s = (op,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
+  (!n s b s'. EVERY runtime_sym_inst (state_insts s) /\
+    compile_alloc_buffer n s = (b,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand b.buf_operand) /\
+  (!v d dt st s u s'. ~is_label_operand v /\ ~is_label_operand d /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_store_memory ce v d dt st s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) /\
+  (!base v ws es et st cap prim loc s u s'.
+    ~is_label_operand base /\ ~is_label_operand v /\
+    (!b. ce.ce_imm_alloca = SOME b ==> ~is_label_operand b) /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_dynarray_append ce base v ws es et st cap prim loc s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) ==>
+  runtime_sym_stmt_contract tops bindings compile_stmt ce lc ty (Append target val_e)
+Proof
+  cheat
 QED

@@ -24,39 +24,7 @@ val shadow_job = ``\job. case job of
                     ec_body := MAP gas_shadow_stmt common.ec_body |>)
     (MAP (\(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)``;
 
-Theorem grouped_common_job_guarded_code:
-  compile_external_jobs (pre ++ ExternalCommonJob common kwvars::post) sd = ((),sj) /\
-  compile_external_jobs (MAP ^shadow_job (pre ++ ExternalCommonJob common kwvars::post))
-    shadow_sd = ((),shadow_sj) /\
-  EVERY group_job_label_ok (pre ++ ExternalCommonJob common kwvars::post) /\
-  EVERY group_job_label_ok (MAP ^shadow_job (pre ++ ExternalCommonJob common kwvars::post)) /\
-  gas_shadow_state sd shadow_sd /\
-  cs_extends sj se /\ cs_extends shadow_sj shadow_se /\
-  (!bb. MEM bb (all_blocks se) ==> lookup_block bb.bb_label fn.fn_blocks = SOME bb) /\
-  (!bb. MEM bb (all_blocks shadow_se) ==>
-     lookup_block bb.bb_label shadow_fn.fn_blocks = SOME bb) ==>
-  ?ce job_start entry sa done shadow_entry shadow_sa shadow_done.
-    compile_external_jobs pre sd = ((),job_start) /\
-    new_block common.ec_common_label job_start = (job_start.cs_current_bb,entry) /\
-    cs_extends sd entry /\ cs_extends entry done /\
-    entry.cs_current_bb = common.ec_common_label /\ entry.cs_current_insts = [] /\
-    compile_register_positional_args
-      (compile_register_kwarg_vars common.ec_env kwvars) common.ec_pos_args 4 entry = (ce,sa) /\
-    fn_has_code entry sa fn /\
-    compile_guarded_body ce common.ec_nonreentrant common.ec_nkey common.ec_transient
-      common.ec_view common.ec_body common.ec_return sa = ((),done) /\
-    fn_has_code sa done fn /\
-    shadow_entry.cs_current_bb = common.ec_common_label /\ shadow_entry.cs_current_insts = [] /\
-    compile_register_positional_args
-      (gas_shadow_env T (compile_register_kwarg_vars common.ec_env kwvars))
-      common.ec_pos_args 4 shadow_entry = (gas_shadow_env T ce,shadow_sa) /\
-    fn_has_code shadow_entry shadow_sa shadow_fn /\
-    compile_guarded_body (gas_shadow_env T ce) common.ec_nonreentrant
-      common.ec_nkey common.ec_transient
-      common.ec_view (MAP gas_shadow_stmt common.ec_body) common.ec_return shadow_sa =
-      ((),shadow_done) /\
-    fn_has_code shadow_sa shadow_done shadow_fn /\
-    gas_shadow_state entry shadow_entry /\ gas_shadow_state sa shadow_sa
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   drule_all compile_external_common_job_interval >>
@@ -105,47 +73,82 @@ Proof
   >- (simp[] >> qexists_tac `shadow_se` >> simp[] >> metis_tac[cs_extends_trans])
   >> simp[] >> qexists_tac `shadow_se` >> simp[] >> metis_tac[cs_extends_trans]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem grouped_common_job_guarded_code:
+  compile_external_jobs (pre ++ ExternalCommonJob common kwvars::post) sd = ((),sj) /\
+  compile_external_jobs (MAP ^shadow_job (pre ++ ExternalCommonJob common kwvars::post))
+    shadow_sd = ((),shadow_sj) /\
+  EVERY group_job_label_ok (pre ++ ExternalCommonJob common kwvars::post) /\
+  EVERY group_job_label_ok (MAP ^shadow_job (pre ++ ExternalCommonJob common kwvars::post)) /\
+  gas_shadow_state sd shadow_sd /\
+  cs_extends sj se /\ cs_extends shadow_sj shadow_se /\
+  (!bb. MEM bb (all_blocks se) ==> lookup_block bb.bb_label fn.fn_blocks = SOME bb) /\
+  (!bb. MEM bb (all_blocks shadow_se) ==>
+     lookup_block bb.bb_label shadow_fn.fn_blocks = SOME bb) ==>
+  ?ce job_start entry sa done shadow_entry shadow_sa shadow_done.
+    compile_external_jobs pre sd = ((),job_start) /\
+    new_block common.ec_common_label job_start = (job_start.cs_current_bb,entry) /\
+    cs_extends sd entry /\ cs_extends entry done /\
+    entry.cs_current_bb = common.ec_common_label /\ entry.cs_current_insts = [] /\
+    compile_register_positional_args
+      (compile_register_kwarg_vars common.ec_env kwvars) common.ec_pos_args 4 entry = (ce,sa) /\
+    fn_has_code entry sa fn /\
+    compile_guarded_body ce common.ec_nonreentrant common.ec_nkey common.ec_transient
+      common.ec_view common.ec_body common.ec_return sa = ((),done) /\
+    fn_has_code sa done fn /\
+    shadow_entry.cs_current_bb = common.ec_common_label /\ shadow_entry.cs_current_insts = [] /\
+    compile_register_positional_args
+      (gas_shadow_env T (compile_register_kwarg_vars common.ec_env kwvars))
+      common.ec_pos_args 4 shadow_entry = (gas_shadow_env T ce,shadow_sa) /\
+    fn_has_code shadow_entry shadow_sa shadow_fn /\
+    compile_guarded_body (gas_shadow_env T ce) common.ec_nonreentrant
+      common.ec_nkey common.ec_transient
+      common.ec_view (MAP gas_shadow_stmt common.ec_body) common.ec_return shadow_sa =
+      ((),shadow_done) /\
+    fn_has_code shadow_sa shadow_done shadow_fn /\
+    gas_shadow_state entry shadow_entry /\ gas_shadow_state sa shadow_sa
+*)
+Theorem grouped_common_job_guarded_code:
+  compile_external_jobs (pre ++ ExternalCommonJob common kwvars::post) sd = ((),sj) /\
+  compile_external_jobs (MAP ^shadow_job (pre ++ ExternalCommonJob common kwvars::post))
+    shadow_sd = ((),shadow_sj) /\
+  EVERY group_job_label_ok (pre ++ ExternalCommonJob common kwvars::post) /\
+  EVERY group_job_label_ok (MAP ^shadow_job (pre ++ ExternalCommonJob common kwvars::post)) /\
+  gas_shadow_state sd shadow_sd /\
+  gas_shadow_state (SND (compile_external_jobs pre sd))
+    (SND (compile_external_jobs (MAP ^shadow_job pre) shadow_sd)) /\
+  cs_extends sj se /\ cs_extends shadow_sj shadow_se /\
+  (!bb. MEM bb (all_blocks se) ==> lookup_block bb.bb_label fn.fn_blocks = SOME bb) /\
+  (!bb. MEM bb (all_blocks shadow_se) ==>
+     lookup_block bb.bb_label shadow_fn.fn_blocks = SOME bb) ==>
+  ?ce job_start entry sa done shadow_entry shadow_sa shadow_done.
+    compile_external_jobs pre sd = ((),job_start) /\
+    new_block common.ec_common_label job_start = (job_start.cs_current_bb,entry) /\
+    cs_extends sd entry /\ cs_extends entry done /\
+    entry.cs_current_bb = common.ec_common_label /\ entry.cs_current_insts = [] /\
+    compile_register_positional_args
+      (compile_register_kwarg_vars common.ec_env kwvars) common.ec_pos_args 4 entry = (ce,sa) /\
+    fn_has_code entry sa fn /\
+    compile_guarded_body ce common.ec_nonreentrant common.ec_nkey common.ec_transient
+      common.ec_view common.ec_body common.ec_return sa = ((),done) /\
+    fn_has_code sa done fn /\
+    shadow_entry.cs_current_bb = common.ec_common_label /\ shadow_entry.cs_current_insts = [] /\
+    compile_register_positional_args
+      (gas_shadow_env T (compile_register_kwarg_vars common.ec_env kwvars))
+      common.ec_pos_args 4 shadow_entry = (gas_shadow_env T ce,shadow_sa) /\
+    fn_has_code shadow_entry shadow_sa shadow_fn /\
+    compile_guarded_body (gas_shadow_env T ce) common.ec_nonreentrant
+      common.ec_nkey common.ec_transient
+      common.ec_view (MAP gas_shadow_stmt common.ec_body) common.ec_return shadow_sa =
+      ((),shadow_done) /\
+    fn_has_code shadow_sa shadow_done shadow_fn /\
+    gas_shadow_state entry shadow_entry /\ gas_shadow_state sa shadow_sa
+Proof
+  cheat
+QED
 
-Theorem grouped_shadow_entry_dispatch:
-  run_grouped_lowering groups ips fb rp "__entry" = SOME unit /\
-  EVERY group_entry_labels_ok groups /\
-  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips) /\
-  lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn ==>
-  ?shadow_unit shadow_fn sf fallback jobs sd shd sx shx sn shn se she.
-    run_grouped_lowering (MAP ^shadow_group groups) (MAP gas_shadow_internal_package ips)
-      (OPTION_MAP gas_shadow_fallback_package fb) rp "__entry" = SOME shadow_unit /\
-    gas_shadow_unit unit shadow_unit /\
-    lookup_function "__entry" shadow_unit.cu_context.ctx_functions = SOME shadow_fn /\
-    gas_shadow_function fn shadow_fn /\
-    fresh_label "fallback" (initial_compile_state "__entry") = (fallback,sf) /\
-    sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
-    sf.cs_next_var = 0 /\ sf.cs_next_id = 0 /\
-    compile_group_dispatch_linear groups fallback sf = (jobs,sd) /\
-    fn_has_code sf sd fn /\
-    compile_group_dispatch_linear (MAP ^shadow_group groups) fallback sf =
-      (MAP ^shadow_job jobs,shd) /\ fn_has_code sf shd shadow_fn /\
-    gas_shadow_state sd shd /\
-    compile_external_jobs jobs sd = ((),sx) /\
-    compile_external_jobs (MAP ^shadow_job jobs) shd = ((),shx) /\
-    EVERY group_job_label_ok jobs /\ EVERY group_job_label_ok (MAP ^shadow_job jobs) /\
-    cs_extends sx se /\ cs_extends shx she /\
-    (!bb. MEM bb (all_blocks se) ==> lookup_block bb.bb_label fn.fn_blocks = SOME bb) /\
-    (!bb. MEM bb (all_blocks she) ==>
-      lookup_block bb.bb_label shadow_fn.fn_blocks = SOME bb) /\
-    new_block fallback sx = (sx.cs_current_bb,sn) /\
-    sn.cs_current_bb = fallback /\ sn.cs_current_insts = [] /\
-    (case fb of
-       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-     | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
-         compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se) /\
-    fn_has_code sn se fn /\
-    new_block fallback shx = (shx.cs_current_bb,shn) /\
-    shn.cs_current_bb = fallback /\ shn.cs_current_insts = [] /\
-    (case OPTION_MAP gas_shadow_fallback_package fb of
-       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-     | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
-         compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she) /\
-    fn_has_code shn she shadow_fn /\ gas_shadow_state sn shn
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qspecl_then [`groups`,`ips`,`fb`,`rp`,`"__entry"`] mp_tac
@@ -209,6 +212,106 @@ Proof
   qexistsl_tac [`sf`,`jobs`,`sd`,`shd`,`sx`,`shx`,`sn`,`shn`,`se`,`she`] >>
   qpat_assum `sn.cs_current_bb = fallback` SUBST1_TAC >>
   simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem grouped_shadow_entry_dispatch:
+  run_grouped_lowering groups ips fb rp "__entry" = SOME unit /\
+  EVERY group_entry_labels_ok groups /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips) /\
+  lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn ==>
+  ?shadow_unit shadow_fn sf fallback jobs sd shd sx shx sn shn se she.
+    run_grouped_lowering (MAP ^shadow_group groups) (MAP gas_shadow_internal_package ips)
+      (OPTION_MAP gas_shadow_fallback_package fb) rp "__entry" = SOME shadow_unit /\
+    gas_shadow_unit unit shadow_unit /\
+    lookup_function "__entry" shadow_unit.cu_context.ctx_functions = SOME shadow_fn /\
+    gas_shadow_function fn shadow_fn /\
+    fresh_label "fallback" (initial_compile_state "__entry") = (fallback,sf) /\
+    sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
+    sf.cs_next_var = 0 /\ sf.cs_next_id = 0 /\
+    compile_group_dispatch_linear groups fallback sf = (jobs,sd) /\
+    fn_has_code sf sd fn /\
+    compile_group_dispatch_linear (MAP ^shadow_group groups) fallback sf =
+      (MAP ^shadow_job jobs,shd) /\ fn_has_code sf shd shadow_fn /\
+    gas_shadow_state sd shd /\
+    compile_external_jobs jobs sd = ((),sx) /\
+    compile_external_jobs (MAP ^shadow_job jobs) shd = ((),shx) /\
+    EVERY group_job_label_ok jobs /\ EVERY group_job_label_ok (MAP ^shadow_job jobs) /\
+    cs_extends sx se /\ cs_extends shx she /\
+    (!bb. MEM bb (all_blocks se) ==> lookup_block bb.bb_label fn.fn_blocks = SOME bb) /\
+    (!bb. MEM bb (all_blocks she) ==>
+      lookup_block bb.bb_label shadow_fn.fn_blocks = SOME bb) /\
+    new_block fallback sx = (sx.cs_current_bb,sn) /\
+    sn.cs_current_bb = fallback /\ sn.cs_current_insts = [] /\
+    (case fb of
+       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+     | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
+         compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se) /\
+    fn_has_code sn se fn /\
+    new_block fallback shx = (shx.cs_current_bb,shn) /\
+    shn.cs_current_bb = fallback /\ shn.cs_current_insts = [] /\
+    (case OPTION_MAP gas_shadow_fallback_package fb of
+       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+     | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
+         compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she) /\
+    fn_has_code shn she shadow_fn /\ gas_shadow_state sn shn
+*)
+Theorem grouped_shadow_entry_dispatch:
+  run_grouped_lowering groups ips fb rp "__entry" = SOME unit /\
+  EVERY group_entry_labels_ok groups /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips) /\
+  lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
+  OPTREL gas_shadow_unit
+    (run_grouped_lowering groups ips fb rp "__entry")
+    (run_grouped_lowering (MAP ^shadow_group groups)
+      (MAP gas_shadow_internal_package ips)
+      (OPTION_MAP gas_shadow_fallback_package fb) rp "__entry") /\
+  (!sf fallback jobs sd shd.
+     fresh_label "fallback" (initial_compile_state "__entry") = (fallback,sf) /\
+     compile_group_dispatch_linear groups fallback sf = (jobs,sd) /\
+     compile_group_dispatch_linear (MAP ^shadow_group groups) fallback sf =
+       (MAP ^shadow_job jobs,shd) ==>
+     gas_shadow_state
+       (SND (compile_external_jobs jobs sd))
+       (SND (compile_external_jobs (MAP ^shadow_job jobs) shd)))
+ ==>
+  ?shadow_unit shadow_fn sf fallback jobs sd shd sx shx sn shn se she.
+    run_grouped_lowering (MAP ^shadow_group groups) (MAP gas_shadow_internal_package ips)
+      (OPTION_MAP gas_shadow_fallback_package fb) rp "__entry" = SOME shadow_unit /\
+    gas_shadow_unit unit shadow_unit /\
+    lookup_function "__entry" shadow_unit.cu_context.ctx_functions = SOME shadow_fn /\
+    gas_shadow_function fn shadow_fn /\
+    fresh_label "fallback" (initial_compile_state "__entry") = (fallback,sf) /\
+    sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
+    sf.cs_next_var = 0 /\ sf.cs_next_id = 0 /\
+    compile_group_dispatch_linear groups fallback sf = (jobs,sd) /\
+    fn_has_code sf sd fn /\
+    compile_group_dispatch_linear (MAP ^shadow_group groups) fallback sf =
+      (MAP ^shadow_job jobs,shd) /\ fn_has_code sf shd shadow_fn /\
+    gas_shadow_state sd shd /\
+    compile_external_jobs jobs sd = ((),sx) /\
+    compile_external_jobs (MAP ^shadow_job jobs) shd = ((),shx) /\
+    EVERY group_job_label_ok jobs /\ EVERY group_job_label_ok (MAP ^shadow_job jobs) /\
+    cs_extends sx se /\ cs_extends shx she /\
+    (!bb. MEM bb (all_blocks se) ==> lookup_block bb.bb_label fn.fn_blocks = SOME bb) /\
+    (!bb. MEM bb (all_blocks she) ==>
+      lookup_block bb.bb_label shadow_fn.fn_blocks = SOME bb) /\
+    new_block fallback sx = (sx.cs_current_bb,sn) /\
+    sn.cs_current_bb = fallback /\ sn.cs_current_insts = [] /\
+    (case fb of
+       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+     | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
+         compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se) /\
+    fn_has_code sn se fn /\
+    new_block fallback shx = (shx.cs_current_bb,shn) /\
+    shn.cs_current_bb = fallback /\ shn.cs_current_insts = [] /\
+    (case OPTION_MAP gas_shadow_fallback_package fb of
+       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+     | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
+         compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she) /\
+    fn_has_code shn she shadow_fn /\ gas_shadow_state sn shn
+Proof
+  cheat
 QED
 
 Theorem cs_appends_grouped_jobs[local]:

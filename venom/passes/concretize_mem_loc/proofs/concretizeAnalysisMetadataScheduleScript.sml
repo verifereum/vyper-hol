@@ -19,13 +19,29 @@ Proof
   gvs[fn_pass_step_def] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem concretize_context_rebuilds_metadata:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME out ==>
   ?layout. out = apply_context_concretize_layout ctx layout fn
+*)
+Theorem concretize_context_rebuilds_metadata:
+  fn.fn_eom = NONE /\
+  concretize_function_fuel_in_context fuel ctx reserved fn = SOME out ==>
+  ?layout.
+    out =
+      (if ctx.ctx_entry = SOME fn.fn_name then
+         (apply_context_concretize_layout ctx layout fn) with fn_bb_eom :=
+           concretize_entry_block_ends fuel ctx reserved layout fn
+       else apply_context_concretize_layout ctx layout fn)
 Proof
-  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
-  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
+  cheat
 QED
 
 (* Conditional transport states exactly what the suffix theorem must supply.

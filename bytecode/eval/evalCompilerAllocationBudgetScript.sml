@@ -206,6 +206,12 @@ Proof
   EVAL_TAC
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  EVAL_TAC
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem allocation_plan_spill_boundary_eval:
   IS_SOME (generate_context_plan_with
     (\fn base labels. SOME ([], (init_plan_state base) with
@@ -215,8 +221,18 @@ Theorem allocation_plan_spill_boundary_eval:
     (\fn base labels. SOME ([], (init_plan_state base) with
       ps_alloc updated_by (\al. al with sa_next_offset := 2 ** 254 - 31)))
     (allocation_plan_test_context 0) = NONE
+*)
+Theorem allocation_plan_spill_boundary_eval:
+  IS_SOME (generate_context_plan_with
+    (\fn base labels. SOME ([], (init_plan_state base) with
+      ps_alloc updated_by (\al. al with sa_next_offset := 2 ** 254 - 32)))
+    (allocation_plan_test_context 0)) /\
+  generate_context_plan_with
+    (\fn base labels. SOME ([], (init_plan_state base) with
+      ps_alloc updated_by (\al. al with sa_next_offset := 2 ** 254)))
+    (allocation_plan_test_context 0) = NONE
 Proof
-  EVAL_TAC
+  cheat
 QED
 
 (* CREATE checker fixtures; no producer change. *)

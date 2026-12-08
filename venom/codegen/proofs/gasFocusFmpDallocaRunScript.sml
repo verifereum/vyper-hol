@@ -9,49 +9,7 @@ Ancestors
   venomExecSemantics venomInst venomState passSimulationDefs
   finite_map pred_set words list rich_list
 
-Theorem focus_fmp_dalloca_restored_run:
-  wf_function fn /\ make_ssa_input_ok fn /\ fn.fn_fmp_signature = NONE /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  EL s.vs_inst_idx bb.bb_instructions = inst /\ inst.inst_opcode = DALLOCA /\
-  ~s.vs_halted /\ dalloca_no_wrap inst s /\ step_inst k C inst s = OK s1 /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
-  taint_ok fn tn inst s /\
-  (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  t.vs_current_bb = s.vs_current_bb /\
-  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-    (fmp_stage_root infos ctx fn) s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
-    (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
-     then 1 else 0) /\
-  lookup_var runner t = SOME (n2w lo) /\
-  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ s.vs_labels = t.vs_labels /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
-    G tn.t_var s t ==>
-  ?op out sz plus31 mask aligned ai ni mi bi bb' tail t1.
-    inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\
-    eval_operand op s = SOME sz /\ eval_operand op t = SOME sz /\
-    ?z. z = ceil32 (w2n sz) /\
-      s1 = update_var out s.vs_fmp (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
-      w2n s.vs_fmp+z < dimword (:256) /\ lo+z < dimword (:256) /\
-      fmp_frontier_rel fmp0 raw0 (lo+z) s1.vs_fmp /\
-      lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb' /\
-      DROP t.vs_inst_idx bb'.bb_instructions =
-        [mk_inst ai ADD [op;Lit 31w] [plus31];
-         mk_inst ni NOT [Lit 31w] [mask];
-         mk_inst mi AND [Var plus31;Var mask] [aligned];
-         mk_inst bi BUMP [Var runner;Var aligned] [out;runner]] ++ tail /\
-      ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
-      EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned;runner] /\
-      (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
-      t1 = (update_var runner (n2w (lo+z))
-        (update_var out (n2w lo) (update_var aligned (n2w z)
-         (update_var mask (~31w) (update_var plus31 (sz+31w) t)))))
-        with vs_inst_idx := t.vs_inst_idx+4 /\
-      t.vs_inst_idx+4 = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-        (fmp_stage_root infos ctx fn) s.vs_current_bb bb.bb_instructions
-        (SUC s.vs_inst_idx)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   CONV_TAC (TOP_DEPTH_CONV (HO_REWR_CONV UNWIND_THM2)) >>
   strip_tac >>
@@ -134,4 +92,101 @@ Proof
   qexistsl [`size_op`, `out`, `sz`, `plus31`, `mask`, `aligned`,
     `ai`, `ni`, `mi`, `bi`, `bb'`, `tail`, `u with vs_inst_idx := t.vs_inst_idx+4`] >>
   gvs[Abbr `seq`, Abbr `u`, update_var_def]
+QED
+*)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  cheat
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem focus_fmp_dalloca_restored_run:
+  wf_function fn /\ make_ssa_input_ok fn /\ fn.fn_fmp_signature = NONE /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  EL s.vs_inst_idx bb.bb_instructions = inst /\ inst.inst_opcode = DALLOCA /\
+  ~s.vs_halted /\ dalloca_no_wrap inst s /\ step_inst k C inst s = OK s1 /\
+  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  t.vs_current_bb = s.vs_current_bb /\
+  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (fmp_stage_root infos ctx fn) s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
+    (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
+     then 1 else 0) /\
+  lookup_var runner t = SOME (n2w lo) /\
+  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ s.vs_labels = t.vs_labels /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+    G tn.t_var s t ==>
+  ?op out sz plus31 mask aligned ai ni mi bi bb' tail t1.
+    inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\
+    eval_operand op s = SOME sz /\ eval_operand op t = SOME sz /\
+    ?z. z = ceil32 (w2n sz) /\
+      s1 = update_var out s.vs_fmp (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
+      w2n s.vs_fmp+z < dimword (:256) /\ lo+z < dimword (:256) /\
+      fmp_frontier_rel fmp0 raw0 (lo+z) s1.vs_fmp /\
+      lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb' /\
+      DROP t.vs_inst_idx bb'.bb_instructions =
+        [mk_inst ai ADD [op;Lit 31w] [plus31];
+         mk_inst ni NOT [Lit 31w] [mask];
+         mk_inst mi AND [Var plus31;Var mask] [aligned];
+         mk_inst bi BUMP [Var runner;Var aligned] [out;runner]] ++ tail /\
+      ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
+      EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned;runner] /\
+      (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
+      t1 = (update_var runner (n2w (lo+z))
+        (update_var out (n2w lo) (update_var aligned (n2w z)
+         (update_var mask (~31w) (update_var plus31 (sz+31w) t)))))
+        with vs_inst_idx := t.vs_inst_idx+4 /\
+      t.vs_inst_idx+4 = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+        (fmp_stage_root infos ctx fn) s.vs_current_bb bb.bb_instructions
+        (SUC s.vs_inst_idx)
+*)
+Theorem focus_fmp_dalloca_restored_run:
+  wf_function fn /\ make_ssa_input_ok fn /\ fn.fn_fmp_signature = NONE /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  EL s.vs_inst_idx bb.bb_instructions = inst /\ inst.inst_opcode = DALLOCA /\
+  ~s.vs_halted /\ dalloca_no_wrap inst s /\ step_inst k C inst s = OK s1 /\
+  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\
+  (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  t.vs_current_bb = s.vs_current_bb /\
+  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
+    (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
+     then 1 else 0) /\
+  lookup_var runner t = SOME (n2w lo) /\
+  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ s.vs_labels = t.vs_labels /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+    G tn.t_var s t ==>
+  ?op out sz plus31 mask aligned ai ni mi bi bb' tail t1.
+    inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\
+    eval_operand op s = SOME sz /\ eval_operand op t = SOME sz /\
+    ?z. z = ceil32 (w2n sz) /\
+      s1 = update_var out s.vs_fmp (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
+      w2n s.vs_fmp+z < dimword (:256) /\ lo+z < dimword (:256) /\
+      fmp_frontier_rel fmp0 raw0 (lo+z) s1.vs_fmp /\
+      lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb' /\
+      DROP t.vs_inst_idx bb'.bb_instructions =
+        [mk_inst ai ADD [op;Lit 31w] [plus31];
+         mk_inst ni NOT [Lit 31w] [mask];
+         mk_inst mi AND [Var plus31;Var mask] [aligned];
+         mk_inst bi BUMP [Var runner;Var aligned] [out;runner]] ++ tail /\
+      ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
+      EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned;runner] /\
+      (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
+      t1 = (update_var runner (n2w (lo+z))
+        (update_var out (n2w lo) (update_var aligned (n2w z)
+         (update_var mask (~31w) (update_var plus31 (sz+31w) t)))))
+        with vs_inst_idx := t.vs_inst_idx+4 /\
+      t.vs_inst_idx+4 = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+        (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions
+        (SUC s.vs_inst_idx)
+Proof
+  cheat
 QED

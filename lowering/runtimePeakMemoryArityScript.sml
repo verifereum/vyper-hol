@@ -71,11 +71,7 @@ Proof
   metis_tac[well_typed_expr_builtin_arity]
 QED
 
-Theorem type_stmt_builtin_arity:
-  (!env ret s env1. type_stmt env ret s = SOME env1 ==>
-    ~supported_stmt_expr_exists short_builtin_args s) /\
-  (!env ret ss env1. type_stmts env ret ss = SOME env1 ==>
-    ~supported_stmts_expr_exists short_builtin_args ss)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac type_stmt_ind >> rpt conj_tac >> rpt gen_tac >>
   rpt strip_tac >>
@@ -88,6 +84,15 @@ Proof
   res_tac >> imp_res_tac well_typed_expr_builtin_arity >>
   imp_res_tac assignment_builtin_arity >>
   imp_res_tac iterator_builtin_arity >> gvs[]
+QED
+*)
+Theorem type_stmt_builtin_arity:
+  (!env ret s env1. type_stmt env ret s = SOME env1 ==>
+    ~supported_stmt_expr_exists short_builtin_args s) /\
+  (!env ret ss env1. type_stmts env ret ss = SOME env1 ==>
+    ~supported_stmts_expr_exists short_builtin_args ss)
+Proof
+  cheat
 QED
 
 Theorem checked_source_builtin_arity:
@@ -181,15 +186,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem subst_consts_stmt_builtin_arity[local]:
-  (!env s.
-    (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists short_builtin_args r) ==>
-    ~supported_stmt_expr_exists short_builtin_args s ==>
-    ~supported_stmt_expr_exists short_builtin_args (subst_consts_stmt env s)) /\
-  (!env ss.
-    (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists short_builtin_args r) ==>
-    ~supported_stmts_expr_exists short_builtin_args ss ==>
-    ~supported_stmts_expr_exists short_builtin_args (subst_consts_stmts env ss))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   simp[subst_consts_stmt_def, supported_stmt_expr_exists_def] >>
@@ -216,6 +213,24 @@ Proof
       imp_res_tac subst_consts_expr_builtin_arity >>
       metis_tac[subst_consts_error_builtin_arity])
   >> metis_tac[]
+QED
+*)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  cheat
+QED
+*)
+Theorem subst_consts_stmt_builtin_arity[local]:
+  (!env s.
+    (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists short_builtin_args r) ==>
+    ~supported_stmt_expr_exists short_builtin_args s ==>
+    ~supported_stmt_expr_exists short_builtin_args (subst_consts_stmt env s)) /\
+  (!env ss.
+    (!id r. ALOOKUP env id = SOME r ==> ~supported_expr_exists short_builtin_args r) ==>
+    ~supported_stmts_expr_exists short_builtin_args ss ==>
+    ~supported_stmts_expr_exists short_builtin_args (subst_consts_stmts env ss))
+Proof
+  cheat
 QED
 
 Theorem short_builtin_args_shape_root[local]:

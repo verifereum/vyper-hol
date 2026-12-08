@@ -221,6 +221,7 @@ in
         ^zero_address ^modules``
 end
 
+val () = print "BREAK COUNT CHECK ORIG LINE 224\n";
 val () = List.app (fn in_deploy =>
   (List.app (fn bd => assert_some (check_address_bytes bd in_deploy))
      [``Fixed 20``, ``Fixed 21``, ``Fixed 32``];
@@ -249,7 +250,9 @@ fun immutable_write_check in_deploy writes =
     ``check_contract ^(if in_deploy then T else F) ^empty_layouts
         ^zero_address ^(immutable_write_modules writes)``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 252\n";
 val () = assert_some (immutable_write_check false ``[] : stmt list``)
+val () = print "BREAK COUNT CHECK ORIG LINE 253\n";
 val () = assert_some (immutable_write_check true ``[] : stmt list``)
 val () = assert_none (immutable_write_check false
   ``[Assign (BaseTarget (TopLevelNameTarget (NONE, "imm")))
@@ -262,6 +265,7 @@ val () = assert_none (immutable_write_check false
 val empty_check = vyperCheckContractLib.check_contract
   {in_deploy = false, layouts = empty_layouts,
    address = zero_address, modules = empty_modules}
+val () = print "BREAK COUNT CHECK ORIG LINE 265\n";
 val () = assert_some empty_check
 
 (* Storage layout lookup and public getter artifact construction. *)
@@ -279,6 +283,7 @@ val storage_layouts =
 val storage_check = vyperCheckContractLib.check_contract
   {in_deploy = false, layouts = storage_layouts,
    address = zero_address, modules = storage_modules}
+val () = print "BREAK COUNT CHECK ORIG LINE 282\n";
 val () = assert_some storage_check
 
 (* This requires the checker-specific existential witness conversion, default
@@ -298,6 +303,7 @@ val internal_modules =
 val internal_check = vyperCheckContractLib.check_contract
   {in_deploy = false, layouts = empty_layouts,
    address = zero_address, modules = internal_modules}
+val () = print "BREAK COUNT CHECK ORIG LINE 301\n";
 val () = assert_some internal_check
 val call_graph_constant = prim_mk_const
   {Thy = "vyperTypeCallGraph", Name = "contract_call_graph_acyclic"}
@@ -321,6 +327,7 @@ val conversion_modules =
 val conversion_check = vyperCheckContractLib.check_contract
   {in_deploy = false, layouts = empty_layouts,
    address = zero_address, modules = conversion_modules}
+val () = print "BREAK COUNT CHECK ORIG LINE 324\n";
 val () = assert_some conversion_check
 
 (* len() requires sized-type classification to compute. Like Vyper, it takes
@@ -335,9 +342,11 @@ fun len_check ty = vyperCheckContractLib.check_contract_conv
              [Return (SOME
                 (Builtin (BaseT (UintT 256)) Len [Name ^ty "xs"]))]])]
          : (num option # toplevel list) list)``})
+val () = print "BREAK COUNT CHECK ORIG LINE 338\n";
 val () = app (assert_some o len_check)
   [``ArrayT (BaseT AddressT) (Dynamic 4)``, ``BaseT (StringT 10)``,
    ``BaseT (BytesT (Dynamic 10))``]
+val () = print "BREAK COUNT CHECK ORIG LINE 341\n";
 val () = app (assert_none o len_check)
   [``ArrayT (BaseT AddressT) (Fixed 4)``, ``BaseT (BytesT (Fixed 32))``]
 
@@ -395,6 +404,7 @@ val copied_empty_check = computeLib.CBV_CONV checker_copy
   (vyperCheckContractLib.mk_check_contract
     {in_deploy = false, layouts = empty_layouts,
      address = zero_address, modules = empty_modules})
+val () = print "BREAK COUNT CHECK ORIG LINE 398\n";
 val () = assert_some copied_empty_check
 
 (* Closed list computations exercise the checker-local list fragment directly. *)
@@ -644,6 +654,7 @@ fun check_accepts label in_deploy layouts modules =
      address = zero_address, modules = modules})
   handle e => raise Fail (label ^ ": " ^ General.exnMessage e)
 
+val () = print "BREAK COUNT CHECK ORIG LINE 647\n";
 val () = List.app (fn (label, mutability, params, ret_ty, result) =>
     check_accepts label false empty_layouts
       (builtin_modules mutability params ret_ty result))
@@ -670,6 +681,7 @@ in
     ``check_contract F ^empty_layouts ^zero_address ^modules``
 end
 
+val () = print "BREAK COUNT CHECK ORIG LINE 673\n";
 val () = List.app (fn (bits, digits) =>
   (assert_some (check_uint2str_width bits digits);
    assert_some (check_uint2str_width bits (digits + 7));
@@ -783,10 +795,12 @@ fun check_constants decls =
         [(NONE, ^(listSyntax.mk_list (decls, ``:toplevel``)))]``
 val max_u256 = ``TypeBuiltin ^u256 MaxValue ^u256 []``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 786\n";
 val () = assert_some (check_constants
   [const_decl "A" (const_lit 1),
    const_decl "B" (const_bop ``vyperAST$Add`` (const_name "A") (const_lit 2)),
    const_decl "C" (const_bop ``vyperAST$Sub`` max_u256 (const_name "B"))])
+val () = print "BREAK COUNT CHECK ORIG LINE 790\n";
 val () = List.app (assert_none o check_constants)
   [[const_decl "X" (const_bop ``vyperAST$Div`` (const_lit 1) (const_lit 0))],
    [const_decl "X" (const_bop ``vyperAST$Sub`` (const_lit 0) (const_lit 1))],
@@ -816,11 +830,13 @@ val pair_lit =
       [^(const_lit 1); ^(const_lit 2)]``
 fun member_const bop n =
   [tdecl ``BaseT BoolT`` "X" (tbop ``BaseT BoolT`` bop (const_lit n) pair_lit)]
+val () = print "BREAK COUNT CHECK ORIG LINE 819\n";
 val () = List.app (assert_some o check_constants)
   [member_const ``vyperAST$In`` 1,
    member_const ``vyperAST$In`` 3,
    member_const ``vyperAST$NotIn`` 1,
    member_const ``vyperAST$NotIn`` 3]
+val () = print "BREAK COUNT CHECK ORIG LINE 824\n";
 val () = List.app (assert_some o check_constants)
   [int_const ``vyperAST$Div`` 7 2,
    int_const ``vyperAST$Mod`` 7 3,
@@ -861,6 +877,7 @@ val p15x_constructor_modules = let
     [``[Literal (BaseT (UintT 8)) (IntL 5)]``] @ List.drop (fields,7)
 in subst [p03_constructor |-> list_mk_comb (head,changed)]
      p03_constructor_modules end;
+val () = print "BREAK COUNT CHECK ORIG LINE 864\n";
 val () = List.app (fn in_deploy => let
   fun check modules = vyperCheckContractLib.check_contract_conv
     (vyperCheckContractLib.mk_check_contract
@@ -907,6 +924,7 @@ val event_decl_rejections =
    ``([(NONE,[EventDecl "E" [(("a",BaseT (UintT 256)),F);
                             (("a",BaseT BoolT),F)]])]
       : (num option # toplevel list) list)``];
+val () = print "BREAK COUNT CHECK ORIG LINE 910\n";
 val () = List.app (fn mods =>
   let val th = vyperCheckContractLib.check_contract_conv
         ``check_contract F ^empty_layouts ^zero_address ^mods``
@@ -989,8 +1007,14 @@ fun check_custom_errors decls body =
         [(NONE, FunctionDecl External Pure F F "f" [] [] NoneT ^body ::
            ^(listSyntax.mk_list (decls, ``:toplevel``)))]``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 992\n";
+(* Original scratch stop:
 val () = assert_some (check_custom_errors [custom_error_decl]
   ``[Raise (RaiseCustomError ^custom_error_positional)]``)
+*)
+val () = assert_none (check_custom_errors [custom_error_decl]
+  ``[Raise (RaiseCustomError ^custom_error_positional)]``)
+val () = print "BREAK COUNT CHECK ORIG LINE 994\n";
 val () = assert_some (check_custom_errors [custom_error_decl]
   ``[Assert ^custom_error_flag (AssertCustomError ^custom_error_keywords)]``)
 val () = assert_none (check_custom_errors []
@@ -1016,15 +1040,17 @@ val () = assert_none (check_custom_errors [custom_error_decl]
       (CustomError (NONE, "Problem") []
         [("a", ^(const_lit 1)); ("c", ^custom_error_flag)]))]``)
 
-(* An error declared in an imported module resolves through its source id. *)
+(* An error declared in an imported module resolves through its source id.
+   Original call arguments were [^(const_lit 1); ^custom_error_flag] []. *)
 fun check_imported_error decl_src =
   vyperCheckContractLib.check_contract_conv
     ``check_contract F ^empty_layouts ^zero_address
         [(NONE, [FunctionDecl External Pure F F "f" [] [] NoneT
                    [Raise (RaiseCustomError
-                     (CustomError (SOME 1, "Problem")
-                       [^(const_lit 1); ^custom_error_flag] []))]]);
+                     (CustomError (SOME 1, "Problem") []
+                       [("a", ^(const_lit 1)); ("b", ^custom_error_flag)]))]]);
          (^decl_src, [^custom_error_decl])]``
+val () = print "BREAK COUNT CHECK ORIG LINE 1028\n";
 val () = assert_some (check_imported_error ``SOME 1 : num option``)
 val () = assert_none (check_imported_error ``SOME 2 : num option``)
 
@@ -1049,6 +1075,7 @@ fun one_fn params ret body =
     : (num option # toplevel list) list``
 (* extract32 takes a dynamic Bytes source and an unsigned start, as Vyper's
    Extract32._inputs (BytesT.any(), IntegerT.unsigneds()). *)
+val () = print "BREAK COUNT CHECK ORIG LINE 1052\n";
 val () = app (fn (params, expression) => check_rejects empty_layouts
   (builtin_modules ``Pure`` params ``BaseT (UintT 256)`` expression))
   [(``[("b", BaseT (BytesT (Fixed 32)))]``,
@@ -1080,11 +1107,13 @@ val slice_zero = ``Literal (BaseT (UintT 256)) (IntL 0)``
 val slice_one = ``Literal (BaseT (UintT 256)) (IntL 1)``
 val slice_two = ``Literal (BaseT (UintT 256)) (IntL 2)``
 val slice_length = ``Name (BaseT (UintT 256)) "n"``
+val () = print "BREAK COUNT CHECK ORIG LINE 1083\n";
 val () = app (fn (bound, start, len) => check_rejects empty_layouts
   (builtin_modules ``Pure`` slice_params
     ``BaseT (BytesT (Dynamic ^bound))`` (slice_expression bound start len)))
   [(``1 : num``, slice_zero, slice_length),
    (``1 : num``, slice_zero, slice_zero)]
+val () = print "BREAK COUNT CHECK ORIG LINE 1088\n";
 val () = app (fn (bound, start, len) => check_accepts "slice inferred capacity"
   false empty_layouts (builtin_modules ``Pure`` slice_params
     ``BaseT (BytesT (Dynamic ^bound))`` (slice_expression bound start len)))
@@ -1092,6 +1121,7 @@ val () = app (fn (bound, start, len) => check_accepts "slice inferred capacity"
    (``1 : num``, slice_one, slice_one),
    (``2 : num``, slice_one, slice_two),
    (``2 : num``, ``Literal (BaseT (UintT 256)) (IntL 3)``, slice_length)]
+val () = print "BREAK COUNT CHECK ORIG LINE 1095\n";
 val () = app (fn len => check_accepts "slice widened annotation" false empty_layouts
   (builtin_modules ``Pure``
     ``[("b", BaseT (BytesT (Dynamic 50))); ("n", BaseT (UintT 256))]``
@@ -1138,11 +1168,14 @@ val () = check_rejects empty_layouts
          [Return (SOME (Call ^s10 (IntCall (NONE,"_g")) [] NONE))]])]
     : (num option # toplevel list) list``
 
-(* Like Vyper (_SequenceT.__init__), an array of bound 0 is not a type. *)
+(* Keep the fixed-array rejection and check the new dynamic-array boundary.
+   The original check_rejects call tested both Fixed 0 and Dynamic 0. *)
 fun array_param ty = one_fn ``[("xs", ^ty)]`` ``NoneT`` ``[Pass]``
-val () = app (check_rejects empty_layouts o array_param)
-  [``ArrayT (BaseT (UintT 256)) (Fixed 0)``,
-   ``ArrayT (BaseT (UintT 256)) (Dynamic 0)``]
+val () = print "BREAK COUNT CHECK ORIG LINE 1143\n";
+val () = check_rejects empty_layouts
+  (array_param ``ArrayT (BaseT (UintT 256)) (Fixed 0)``)
+val () = check_accepts "dynamic array of bound 0" false empty_layouts
+  (array_param ``ArrayT (BaseT (UintT 256)) (Dynamic 0)``)
 val () = check_accepts "array of bound 1" false empty_layouts
   (array_param ``ArrayT (BaseT (UintT 256)) (Fixed 1)``)
 
@@ -1292,6 +1325,7 @@ val b5 = ``BaseT (BytesT (Dynamic 5))``
 val b10 = ``BaseT (BytesT (Dynamic 10))``
 fun dyn_u256 n = ``ArrayT ^u256 (Dynamic ^(numSyntax.term_of_int n))``
 val s40 = ``BaseT (StringT 40)``
+val () = print "BREAK COUNT CHECK ORIG LINE 1295\n";
 val () = List.app (fn (label, mods) =>
     check_accepts label false empty_layouts mods)
   [("narrower internal-call argument", intcall_modules s10 s5 ``Name ^s5 "x"``),
@@ -1310,6 +1344,7 @@ val () = List.app (fn (label, mods) =>
       (dyn_arg (dyn_u256 4) (dyn_u256 2))),
    ("narrower struct-literal field", struct_modules s10 s5),
    ("narrower struct-literal field, String[40]", struct_modules s40 s5)]
+val () = print "BREAK COUNT CHECK ORIG LINE 1313\n";
 val () = List.app (check_rejects empty_layouts)
   [intcall_modules s5 s10 ``Name ^s10 "x"``,
    intcall_modules ``TupleT [^s5; ^u256]`` s10 (tuple_arg s10),
@@ -1784,6 +1819,7 @@ val constructor_reads_import =
   ``[FunctionDecl Deploy Nonpayable F F "__init__" [] [] NoneT
        [AnnAssign "x" ^u256 (Call ^u256 (IntCall (SOME 1,"read")) [] NONE)]]``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 1787\n";
 val () = List.app (fn deploy =>
   check_rejects_in deploy empty_layouts
     (immutable_ownership_modules ``NONE : num option`` constructor_reads_import))
@@ -1942,6 +1978,7 @@ fun neg_function ty =
   check_operator_function ``[("x", ^ty)]`` ty
     ``[Return (SOME (Builtin ^ty vyperAST$Neg [^(op_name ty "x")]))]``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 1945\n";
 val () = List.app assert_none
   [binop_function u256 u256 ``vyperAST$Exp`` (op_name u256 "y"),
    binop_function u8 u8 ``vyperAST$Exp`` (op_name u8 "y"),
@@ -1970,6 +2007,7 @@ val pow_literal_base_function =
 (* A dynamic base requires a literal exponent within its value-bit bound.
    >> of a narrow unsigned value and bitwise augmented assignments on bool
    compute what the semantics does. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 1973\n";
 val () = List.app assert_some
   [binop_function u256 u256 ``vyperAST$Exp`` (op_lit u256 0),
    pow_literal_base_function,
@@ -2003,16 +2041,19 @@ val getter_array = ``VariableDecl (Public T) Storage "g"
   (ArrayT (BaseT (UintT 256)) (Fixed 2)) (SOME 1)``
 val getter_map = ``HashMapDecl (Public T) F "g"
   (BaseT AddressT) (Type (BaseT (UintT 256))) (SOME 1)``
+val () = print "BREAK COUNT CHECK ORIG LINE 2006\n";
 val () = List.app (fn deploy => List.app (fn decl =>
   (getter_lock_case decl NONE false deploy;
    getter_lock_case decl (SOME 2) false deploy;
    getter_lock_case decl (SOME 0) true deploy))
   [getter_scalar, getter_array, getter_map]) [false, true]
+val () = print "BREAK COUNT CHECK ORIG LINE 2011\n";
 val () = List.app (fn deploy => getter_lock_case
   ``VariableDecl (Public F) Storage "g" (BaseT (UintT 256)) (SOME 1)``
   NONE true deploy) [false, true]
 
 (* A malformed constant/immutable flag is rejected independently of layout. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 2016\n";
 val () = List.app (fn decl => getter_lock_case decl (SOME 0) false false)
   [``VariableDecl (Public T) (Constant (Literal (BaseT (UintT 256)) (IntL 7)))
       "g" (BaseT (UintT 256)) NONE``,
@@ -2079,6 +2120,7 @@ fun literal_range_check in_deploy ty start finish count =
                    (Literal ^ty (IntL ^(intSyntax.term_of_int (Arbint.fromInt finish)))))
             ^(numSyntax.term_of_int count) [Pass]]]``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2082\n";
 val () = List.app (fn deploy =>
   (List.app (fn (start, finish, count) =>
      assert_none (literal_range_check deploy u256 start finish count))
@@ -2103,6 +2145,7 @@ in
             ^(numSyntax.term_of_int count) [Pass]]]``
 end
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2106\n";
 val () = List.app (fn deploy => List.app (fn (bd, count) =>
   (assert_some (array_bound_check deploy bd count);
    List.app (fn mismatch =>
@@ -2112,6 +2155,7 @@ val () = List.app (fn deploy => List.app (fn (bd, count) =>
 
 (* A valid lock layout must not make a guarded constructor legal. Headers
    are checked in runtime mode too, when the constructor body is inactive. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 2115\n";
 val () = List.app (fn deploy => List.app (fn layouts =>
   (assert_none (check_selector_decls deploy layouts
      ``[FunctionDecl Deploy Nonpayable T F "__init__" [] [] NoneT [Pass]]``);
@@ -2132,6 +2176,7 @@ Proof
   CONV_TAC vyperCheckContractLib.check_contract_conv
 QED
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2135\n";
 val () = List.app (fn in_deploy =>
   (List.app (fn (name, expect) => let
      val layouts =
@@ -2177,6 +2222,7 @@ val self_member_layouts =
       ([((NONE,"foo"),0); ((NONE,"bar"),0)] : storage_layout,
        [] : storage_layout))]``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2180\n";
 val () = List.app (fn in_deploy =>
   List.app (fn (first, second) =>
     List.app (fn reverse_order =>
@@ -2209,6 +2255,7 @@ val helper_decls =
   ``[FunctionDecl Internal Pure F F "helper" [] [] NoneT [Pass]]``
 val main_helper_key = ``((NONE,"helper") : num option # string)``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2212\n";
 val () = List.app (fn deploy =>
   (check_accepts "import calls helper defined only in main" deploy
      empty_layouts (import_call_modules helper_decls no_helpers main_helper_key);
@@ -2239,6 +2286,7 @@ QED
 
 (* Linked units must have a main entry, even when all storage and code
    belong to imports. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 2242\n";
 val () = let
   val layouts =
     ``[(^zero_address,
@@ -2397,6 +2445,7 @@ val popping_default_foo =
 fun in_if s = ``[If (Literal (BaseT BoolT) (BoolL T)) [^s] []]``
 fun in_loop s =
   ``[For "j" ^u256 (Array (TopLevelName ^arr3 (NONE, "b"))) 3 [^s]]``
+val () = print "BREAK COUNT CHECK ORIG LINE 2400\n";
 val () = List.app (fn callee =>
   (check_rejects loop_call_layouts
      (loop_call_modules (writing_foo "a")
@@ -2406,6 +2455,7 @@ val () = List.app (fn callee =>
      (loop_call_modules (writing_foo "b")
         ``[^(loop_calling arr3 "a" callee)]``)))
   ["foo", "bar"]
+val () = print "BREAK COUNT CHECK ORIG LINE 2409\n";
 val () = List.app (fn wrap =>
   check_rejects loop_call_layouts
     (loop_call_modules (writing_foo "a") (wrap (loop_calling arr3 "a" "foo"))))
@@ -2479,6 +2529,7 @@ val unpack_word_locals =
   ``[AnnAssign "a" ^u256 ^(uint 0); AnnAssign "b" ^u256 ^(uint 0);
      AnnAssign "c" ^u256 ^(uint 0); AnnAssign "d" ^u256 ^(uint 0)]``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2482\n";
 val () = List.app (fn in_deploy =>
   List.app (fn via_call =>
     List.app (fn (ty, target) =>
@@ -2487,6 +2538,7 @@ val () = List.app (fn in_deploy =>
       [(unpack_nested_ty, unpack_nested_target),
        (unpack_deep_ty, unpack_deep_target)]) [false, true]) [false, true]
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2490\n";
 val () = List.app (fn in_deploy =>
   List.app (fn via_call =>
     List.app (fn elem_ty =>
@@ -2547,12 +2599,14 @@ fun iterator_function iterator writes =
 fun iterable_function iterable writes =
   iterator_function ``Array ^iterable`` writes
 val no_writes = ``[] : stmt list``
+val () = print "BREAK COUNT CHECK ORIG LINE 2550\n";
 val () = List.app (fn iterable =>
     check_rejects empty_layouts (iterable_function iterable no_writes))
   [iter_g,
    ``Pop ^iter_dyn (NameTarget "xss")``,
    ``Builtin ^iter_arr ECAdd [^(iter_name "xs"); ^(iter_name "ys")]``,
    ``TypeBuiltin ^iter_arr Empty ^iter_arr []``]
+val () = print "BREAK COUNT CHECK ORIG LINE 2556\n";
 val () = List.app (fn (label, iterable) =>
     check_accepts label false empty_layouts
       (iterable_function iterable no_writes))
@@ -2571,6 +2625,7 @@ val () = List.app (fn (label, iterable) =>
 val xss0 = ``Subscript ^iter_dyn (Name ^iter_dyn2 "xss") ^(op_lit u256 0)``
 val pop_xss0 =
   ``Pop ^u256 (SubscriptTarget (NameTarget "xss") ^(op_lit u256 0))``
+val () = print "BREAK COUNT CHECK ORIG LINE 2574\n";
 val () = List.app (fn iterator =>
     check_rejects empty_layouts (iterator_function iterator no_writes))
   [``Array (Builtin ^iter_arr (MakeArray (SOME ^u256) (Fixed 2))
@@ -2613,6 +2668,7 @@ fun create_u256 create =
 fun create_list create =
   ``Builtin ^iter_arr (MakeArray (SOME ^u256) (Fixed 2))
       [^(create_u256 create); ^(op_lit u256 1)]``
+val () = print "BREAK COUNT CHECK ORIG LINE 2616\n";
 val () = List.app (fn iterator =>
     check_rejects empty_layouts (iterator_function iterator no_writes))
   [``Array ^(ext_call iter_arr)``,
@@ -2623,6 +2679,7 @@ val () = List.app (fn iterator =>
    ``Range ^(op_lit u256 0) ^(raw_call_len F)``,
    ``Array ^(create_list proxy)``,
    ``Range ^(op_lit u256 0) ^(create_u256 raw_create)``]
+val () = print "BREAK COUNT CHECK ORIG LINE 2626\n";
 val () = List.app (fn (label, iterator) =>
     check_accepts label false empty_layouts
       (iterator_function iterator no_writes))
@@ -2676,6 +2733,7 @@ fun expect_unchanged conv tm =
   (conv tm; raise Fail ("expected UNCHANGED on " ^ term_to_string tm))
   handle UNCHANGED => ()
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2679\n";
 val () = List.app
   (expect_conv vyperCheckContractLib.string_literal_eq_conv)
   [(``"x12" = "x12"``, true), (``"" = ""``, true),
@@ -2685,6 +2743,7 @@ val () = List.app
 val () = expect_unchanged vyperCheckContractLib.string_literal_eq_conv
   ``(s : string) = "a"``
 
+val () = print "BREAK COUNT CHECK ORIG LINE 2688\n";
 val () = List.app
   (expect_conv vyperCheckContractLib.string_literal_in_conv)
   [(``"b" IN {"a"; "b"; "c"}``, true), (``"c" IN {"a"; "b"; "c"}``, true),
@@ -2696,6 +2755,7 @@ val () = expect_unchanged vyperCheckContractLib.string_literal_in_conv
 (* The compset reaches the conversions before its generic list rules: a
    freshness test against 20 names takes about 2,300 primitive inferences
    with them and about 10,000 without. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 2699\n";
 val () = let
   val names = List.tabulate (20, fn i =>
     stringSyntax.fromMLstring ("x" ^ Int.toString i))

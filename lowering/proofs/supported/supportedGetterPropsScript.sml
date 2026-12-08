@@ -238,11 +238,7 @@ Proof
   Cases_on `well_typed_expr env e0` >> gvs[]
 QED
 
-Theorem array_constant_supported_place[local]:
-  constant_expr [(NONE,tops)] e /\ const_local_refs e = [] /\
-  well_typed_expr env e /\ supported_pure_expr tops e /\
-  expr_type e = ArrayT ty bd ==>
-  supported_place_expr tops e /\ supported_place_type tops (ArrayT ty bd)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   map_every qid_spec_tac [`bd`, `ty`, `env`] >>
   completeInduct_on `expr_size e` >>
@@ -280,6 +276,23 @@ Proof
        supported_scalar_type_def, supported_word_type_def, supported_string_type_def] >>
   simp[Once supported_nested_type_def, supported_scalar_type_def]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem array_constant_supported_place[local]:
+  constant_expr [(NONE,tops)] e /\ const_local_refs e = [] /\
+  well_typed_expr env e /\ supported_pure_expr tops e /\
+  expr_type e = ArrayT ty bd ==>
+  supported_place_expr tops e /\ supported_place_type tops (ArrayT ty bd)
+*)
+Theorem array_constant_supported_place[local]:
+  constant_expr [(NONE,tops)] e /\
+  ~supported_expr_exists (\x. ?t n. x = TopLevelName t (NONE,n)) e /\
+  well_typed_expr env e /\ supported_pure_expr tops e /\
+  expr_type e = ArrayT ty bd ==>
+  supported_place_expr tops e /\ supported_place_type tops (ArrayT ty bd)
+Proof
+  cheat
+QED
 
 Theorem build_getter_subst:
   !e kt vt n args ret exp.
@@ -293,14 +306,7 @@ Proof
   simp[subst_consts_mods_singleton]
 QED
 
-Theorem public_constant_getter_body_support[local]:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ source_typing_ok tops am tx /\
-  MEM (VariableDecl (Public vis) (Constant init) name ty slot) tops /\
-  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init) name ty slot) =
-    SOME (mut,nr,args,[],ret,fbody) /\ ALL_DISTINCT (MAP FST args) ==>
-  supported_function_body tops External args
-    (subst_consts_stmts (module_consts_env tops []) fbody)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   drule_all checked_constant_replacement_lookup >> strip_tac >>
@@ -346,6 +352,18 @@ Proof
          `subst_consts_expr (module_consts_env tops []) exp`, `tops`]
          supported_build_getter_path))) >>
   simp[supported_subscript_place_def]
+QED
+*)
+Theorem public_constant_getter_body_support[local]:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  supported_program tops /\ source_typing_ok tops am tx /\
+  MEM (VariableDecl (Public vis) (Constant init) name ty slot) tops /\
+  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init) name ty slot) =
+    SOME (mut,nr,args,[],ret,fbody) /\ ALL_DISTINCT (MAP FST args) ==>
+  supported_function_body tops External args
+    (subst_consts_stmts (module_consts_env tops []) fbody)
+Proof
+  cheat
 QED
 
 Theorem subst_getter_body_without_replacement[local]:

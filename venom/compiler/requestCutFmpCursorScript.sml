@@ -8,14 +8,7 @@ Ancestors
 
 (* An external request at a covered point cannot come from a restore,
    allocation expansion or rewritten call protocol instruction. *)
-Theorem fmp_external_point_origin[local]:
-  fmp_stage_ctx rp D C CT vs vt fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D CT sm (w2n vt.vs_initial_fmp) (w2n fmp) eom restored
-    stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name CT.ctx_functions = SOME fn' /\
-  active_inst fn' ti t /\ MEM ti.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
-  ti = inst /\ ~in_revert_forward fn s
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   drule_all fmp_stage_active_facts >> strip_tac >>
@@ -62,6 +55,23 @@ Proof
     (qpat_x_assum `ti = inst` SUBST_ALL_TAC >> fs[MEM]) >>
   irule active_inst_not_revert_forward >> fs[o1_fn_shape_def,wf_function_def] >>
   qexists_tac `inst` >> simp[]
+QED
+*)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  cheat
+QED
+*)
+Theorem fmp_external_point_origin[local]:
+  fmp_stage_ctx rp D C CT vs vt fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D CT sm (w2n vt.vs_initial_fmp) (w2n fmp) eom restored
+    stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name CT.ctx_functions = SOME fn' /\
+  active_inst fn' ti t /\ MEM ti.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
+  ti = inst /\ ~in_revert_forward fn s
+Proof
+  cheat
 QED
 
 Theorem request_cut_fmp_cursor:

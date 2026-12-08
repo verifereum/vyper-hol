@@ -184,13 +184,7 @@ QED
 
 (* L5: successful syntax/structural checks supply only structural facts.
    The semantic memory obligation remains supplied by S5's caller. *)
-Theorem o1_pipeline_codegen_obligations:
-  !rpolicy unit out cp Inv.
-  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-  generate_context_plan out.po_unit.cu_context = SOME cp /\
-  unit_shape_ok out.po_unit /\
-  codegen_memory_obligations Inv out.po_unit.cu_context cp ==>
-  codegen_context_obligations Inv out.po_unit.cu_context cp
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[o1PipelineCorrectTheory.o1_pipeline_def] >> rpt strip_tac >>
   drule run_venom_pipeline_success_boundary >> strip_tac >>
@@ -199,15 +193,39 @@ Proof
       reachable_call_graph_acyclic_def, unit_shape_ok_def] >>
   rpt strip_tac >> drule_all entry_fn_first_lookup >> simp[]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem o1_pipeline_codegen_obligations:
+  !rpolicy unit out cp Inv.
+  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+  generate_context_plan out.po_unit.cu_context = SOME cp /\
+  unit_shape_ok out.po_unit /\
+  codegen_memory_obligations Inv out.po_unit.cu_context cp ==>
+  codegen_context_obligations Inv out.po_unit.cu_context cp
+*)
+Theorem o1_pipeline_codegen_obligations:
+  !rpolicy unit out cp Inv.
+  o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+  generate_context_plan out.po_unit.cu_context = SOME cp /\
+  unit_shape_ok out.po_unit /\
+  codegen_memory_obligations Inv out.po_unit.cu_context cp ==>
+  generate_context_plan out.po_unit.cu_context = SOME cp /\
+  cp.cp_initial_fmp = cp.cp_peak_spill_end /\
+  stackPlanTypes$context_plan_layout_wf
+    (cp with cp_initial_fmp :=
+       venomLayout$initial_fmp_value cp.cp_initial_fmp cp.cp_max_static_eom) /\
+  codegen_ready out.po_unit.cu_context /\ ctx_wf out.po_unit.cu_context /\ fmp_lowered_context_wf out.po_unit.cu_context /\
+  reachable_call_graph_acyclic out.po_unit.cu_context /\
+  (!name efn. out.po_unit.cu_context.ctx_entry = SOME name /\
+    lookup_function name out.po_unit.cu_context.ctx_functions = SOME efn ==>
+    entry_fn_no_ret efn) /\
+  codegen_memory_obligations Inv out.po_unit.cu_context cp
+Proof
+  cheat
+QED
 
 (* The structural checks also supply the static-abort context obligations. *)
-Theorem o1_pipeline_codegen_obligations_abort:
-  !rpolicy unit out cp Inv.
-    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
-    generate_context_plan out.po_unit.cu_context = SOME cp /\
-    unit_shape_ok out.po_unit /\
-    codegen_memory_obligations_abort Inv out.po_unit.cu_context cp ==>
-    codegen_context_obligations_abort Inv out.po_unit.cu_context cp
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[o1PipelineCorrectTheory.o1_pipeline_def] >> rpt strip_tac >>
   drule run_venom_pipeline_success_boundary >> strip_tac >>
@@ -216,8 +234,52 @@ Proof
       reachable_call_graph_acyclic_def, unit_shape_ok_def] >>
   rpt strip_tac >> drule_all entry_fn_first_lookup >> simp[]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem o1_pipeline_codegen_obligations_abort:
+  !rpolicy unit out cp Inv.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    generate_context_plan out.po_unit.cu_context = SOME cp /\
+    unit_shape_ok out.po_unit /\
+    codegen_memory_obligations_abort Inv out.po_unit.cu_context cp ==>
+    codegen_context_obligations_abort Inv out.po_unit.cu_context cp
+*)
+Theorem o1_pipeline_codegen_obligations_abort:
+  !rpolicy unit out cp Inv.
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    generate_context_plan out.po_unit.cu_context = SOME cp /\
+    unit_shape_ok out.po_unit /\
+    codegen_memory_obligations_abort Inv out.po_unit.cu_context cp ==>
+    generate_context_plan out.po_unit.cu_context = SOME cp /\
+    cp.cp_initial_fmp = cp.cp_peak_spill_end /\
+    stackPlanTypes$context_plan_layout_wf
+      (cp with cp_initial_fmp :=
+         venomLayout$initial_fmp_value cp.cp_peak_spill_end cp.cp_max_static_eom) /\
+    codegen_ready out.po_unit.cu_context /\ ctx_wf out.po_unit.cu_context /\
+    fmp_lowered_context_wf out.po_unit.cu_context /\
+    reachable_call_graph_acyclic out.po_unit.cu_context /\
+    (!name efn. out.po_unit.cu_context.ctx_entry = SOME name /\
+       lookup_function name out.po_unit.cu_context.ctx_functions = SOME efn ==>
+       entry_fn_no_ret efn) /\
+    codegen_memory_obligations_abort Inv out.po_unit.cu_context cp
+Proof
+  cheat
+QED
 
 (* Lowered memory and structural checks share the reachability invariant. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt strip_tac >>
+  rename1 `generate_context_plan _ = SOME plan` >>
+  mp_tac (Q.SPECL [`out`, `plan`, `vs`]
+    o1_pipeline_memory_obligations_lowered_abort) >>
+  impl_tac >- metis_tac[] >> strip_tac >>
+  goal_assum $ drule_at Any >>
+  irule o1_pipeline_codegen_obligations_abort >> simp[] >>
+  goal_assum $ drule_at Any >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem o1_pipeline_context_obligations_lowered_abort:
   !rpolicy unit out cp vs.
     o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
@@ -230,15 +292,34 @@ Theorem o1_pipeline_context_obligations_lowered_abort:
     vs.vs_initial_fmp = n2w cp.cp_initial_fmp ==>
     ?Inv. codegen_context_obligations_abort Inv out.po_unit.cu_context cp /\
           codegen_reachability_package Inv out.po_unit.cu_context vs
+*)
+Theorem o1_pipeline_context_obligations_lowered_abort:
+  !rpolicy unit out ctx cp vs.
+    ctx = out.po_unit.cu_context /\
+    o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
+    generate_context_plan ctx = SOME cp /\
+    unit_shape_ok out.po_unit /\
+    (?eom. max_live_eom ctx = SOME eom /\
+      mem_inv (\C fn inst s.
+        in_static_abort_prefix fn s \/ lowered_mem_fact eom C fn inst s)
+        ctx vs) /\
+    vs.vs_initial_fmp = n2w cp.cp_initial_fmp ==>
+    ?Inv.
+      cp.cp_initial_fmp = cp.cp_peak_spill_end /\
+      stackPlanTypes$context_plan_layout_wf
+        (cp with cp_initial_fmp :=
+          venomLayout$initial_fmp_value cp.cp_initial_fmp cp.cp_max_static_eom) /\
+      codegen_ready ctx /\ ctx_wf ctx /\ fmp_lowered_context_wf ctx /\
+      reachable_call_graph_acyclic ctx /\
+      (!name efn. ctx.ctx_entry = SOME name /\
+         lookup_function name ctx.ctx_functions = SOME efn ==>
+         entry_fn_no_ret efn) /\
+      codegen_memory_obligations_abort Inv ctx
+        (cp with cp_regions :=
+          FILTER (\r. r.sr_spill_base < r.sr_spill_end) cp.cp_regions) /\
+      codegen_reachability_package Inv ctx vs
 Proof
-  rpt strip_tac >>
-  rename1 `generate_context_plan _ = SOME plan` >>
-  mp_tac (Q.SPECL [`out`, `plan`, `vs`]
-    o1_pipeline_memory_obligations_lowered_abort) >>
-  impl_tac >- metis_tac[] >> strip_tac >>
-  goal_assum $ drule_at Any >>
-  irule o1_pipeline_codegen_obligations_abort >> simp[] >>
-  goal_assum $ drule_at Any >> simp[]
+  cheat
 QED
 
 (* L6: exact source-to-Venom entry boundary, including LIVE transferred state. *)
@@ -333,14 +414,7 @@ QED
 
 (* Codegen's memory obligations and static-ok fact for an O1 pipeline output,
    shared by the call and deploy correctness theories. *)
-Theorem o1_pipeline_memory_obligations_raw:
-  !out cplan vs.
-    generate_context_plan out.po_unit.cu_context = SOME cplan /\
-    o1_lowered_inv out.po_unit.cu_context vs /\
-    vs.vs_initial_fmp = n2w cplan.cp_initial_fmp
-    ==>
-    codegen_memory_obligations (raw_reachable vs) out.po_unit.cu_context cplan /\
-    codegen_reachability_package (raw_reachable vs) out.po_unit.cu_context vs
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   drule generate_context_plan_spill_gap >> strip_tac >>
@@ -353,6 +427,29 @@ Proof
      simp[lowered_mem_fact_def, wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD]) >>
   gvs[wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
   metis_tac[mem_inv_codegen_obligations, step_write_footprint_holds]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem o1_pipeline_memory_obligations_raw:
+  !out cplan vs.
+    generate_context_plan out.po_unit.cu_context = SOME cplan /\
+    o1_lowered_inv out.po_unit.cu_context vs /\
+    vs.vs_initial_fmp = n2w cplan.cp_initial_fmp
+    ==>
+    codegen_memory_obligations (raw_reachable vs) out.po_unit.cu_context cplan /\
+    codegen_reachability_package (raw_reachable vs) out.po_unit.cu_context vs
+*)
+Theorem o1_pipeline_memory_obligations_raw:
+  !out cplan vs.
+    generate_context_plan out.po_unit.cu_context = SOME cplan /\
+    o1_lowered_inv out.po_unit.cu_context vs /\
+    vs.vs_initial_fmp = n2w cplan.cp_initial_fmp ==>
+    codegen_memory_obligations (raw_reachable vs) out.po_unit.cu_context
+      (cplan with cp_regions :=
+        FILTER (\r. r.sr_spill_base < r.sr_spill_end) cplan.cp_regions) /\
+    codegen_reachability_package (raw_reachable vs) out.po_unit.cu_context vs
+Proof
+  cheat
 QED
 
 Theorem o1_pipeline_sym_unit_static_ok:

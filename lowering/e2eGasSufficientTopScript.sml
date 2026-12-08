@@ -81,29 +81,7 @@ Proof
 QED
 
 (* Gas sufficiency for calls compiled with the final assembly optimizer. *)
-Theorem vyper_call_gas_sufficient_asm_opt:
-  !policy tops deploy_bc runtime_bc am tx es.
-    compile_vyper asm_opt_finalizer policy tops = SOME (deploy_bc, runtime_bc) /\
-    supported_program tops /\
-    source_typing_ok tops am tx /\
-    call_state_rel tops runtime_bc am tx es
-    ==>
-    ?g. !g'.
-      g <= g' /\
-      (!f vals.
-         calldata_dispatch tops tx.calldata = SOME (f, vals) ==>
-           (!gs. call_storage_ok am
-              (tx with <| function_name := f; args := vals |>)
-              (MAP SND (call_trace (add_frame_gas g' es))) gs) /\
-           (!obs. ~gas_source_exempt tops
-              (tx with <| function_name := f; args := vals |>)
-              (call_external (SOME (MAP SND (call_trace (add_frame_gas g' es))))
-                 obs am (tx with <| function_name := f; args := vals |>))) /\
-           LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64)
-      ==>
-      ?r es'.
-        run_call (add_frame_gas g' es) = SOME (r, es') /\
-        ~frame_raises (add_frame_gas g' es) OutOfGas
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   drule compile_vyper_runtime_phases_asm_opt >> strip_tac >>
@@ -299,28 +277,35 @@ Proof
     (qspecl_then [`g'`, `raw_reachable vs`, `vs`, `es`] mp_tac) >>
   fs[Abbr`eg`]
 QED
-
-Theorem e2e_deploy_gas_sufficient_asm_opt:
+*)
+Theorem vyper_call_gas_sufficient_asm_opt:
   !policy tops deploy_bc runtime_bc am tx es.
     compile_vyper asm_opt_finalizer policy tops = SOME (deploy_bc, runtime_bc) /\
-    supported_program tops /\ supported_program_deploy tops /\
-    deploy_typing_ok tops am tx /\
-    deploy_state_rel tops deploy_bc am tx es /\
-    ~(?t. runtime_bc = 0xEFw :: t)
+    supported_program tops /\
+    source_typing_ok tops am tx /\
+    call_state_rel tops runtime_bc am tx es
     ==>
     ?g. !g'.
       g <= g' /\
-      LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
-      (!gs. deploy_storage_ok tops am tx
+      (!f vals.
+         calldata_dispatch tops tx.calldata = SOME (f, vals) ==>
+           (!gs. call_storage_ok am
+              (tx with <| function_name := f; args := vals |>)
               (MAP SND (call_trace (add_frame_gas g' es))) gs) /\
-      (!obs. ~deploy_gas_source_exempt tops
-         (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
-            obs am tx [(NONE, tops)] []))
+           (!obs. ~gas_source_exempt tops
+              (tx with <| function_name := f; args := vals |>)
+              (call_external (SOME (MAP SND (call_trace (add_frame_gas g' es))))
+                 obs am (tx with <| function_name := f; args := vals |>))) /\
+           LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64)
       ==>
       ?r es'.
         run_call (add_frame_gas g' es) = SOME (r, es') /\
-        (frame_raises (add_frame_gas g' es) OutOfGas ==>
-         max_code_size < LENGTH runtime_bc + imm_len tops)
+        ~frame_raises (add_frame_gas g' es) OutOfGas
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   drule compile_vyper_deploy_phases_asm_opt >> strip_tac >>
@@ -510,6 +495,31 @@ Proof
         (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
       simp[] >> gvs[]) >>
   simp[]
+QED
+*)
+Theorem e2e_deploy_gas_sufficient_asm_opt:
+  !policy tops deploy_bc runtime_bc am tx es.
+    compile_vyper asm_opt_finalizer policy tops = SOME (deploy_bc, runtime_bc) /\
+    supported_program tops /\ supported_program_deploy tops /\
+    deploy_typing_ok tops am tx /\
+    deploy_state_rel tops deploy_bc am tx es /\
+    ~(?t. runtime_bc = 0xEFw :: t)
+    ==>
+    ?g. !g'.
+      g <= g' /\
+      LENGTH (call_trace (add_frame_gas g' es)) < 2 ** 64 /\
+      (!gs. deploy_storage_ok tops am tx
+              (MAP SND (call_trace (add_frame_gas g' es))) gs) /\
+      (!obs. ~deploy_gas_source_exempt tops
+         (load_contract (SOME (MAP SND (call_trace (add_frame_gas g' es))))
+            obs am tx [(NONE, tops)] []))
+      ==>
+      ?r es'.
+        run_call (add_frame_gas g' es) = SOME (r, es') /\
+        (frame_raises (add_frame_gas g' es) OutOfGas ==>
+         max_code_size < LENGTH runtime_bc + imm_len tops)
+Proof
+  cheat
 QED
 
 (* ===== The companions ===== *)

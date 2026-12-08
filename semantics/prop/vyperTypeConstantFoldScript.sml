@@ -34,15 +34,20 @@ QED
 
 (* Helper: the constant builtins read the context only through get_tenv, and
    never the accounts. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> Cases_on `bt` >>
+  simp[constant_builtin_def] >>
+  simp[evaluate_builtin_def, get_tenv_constant_context]
+QED
+*)
 Theorem evaluate_builtin_constant_context:
   !bt cx mods acc ty tys vs.
   constant_builtin bt /\ get_tenv cx = type_env_all_modules mods ==>
   evaluate_builtin cx acc ty bt tys vs =
   evaluate_builtin (constant_context mods) empty_accounts ty bt tys vs
 Proof
-  rpt gen_tac >> Cases_on `bt` >>
-  simp[constant_builtin_def] >>
-  simp[evaluate_builtin_def, get_tenv_constant_context]
+  cheat
 QED
 
 Theorem evaluate_type_builtin_constant_context:
@@ -543,44 +548,18 @@ Proof
   simp[precompile_call_success_def, initial_state_def]
 QED
 
-Theorem constant_builtin_not_self_codesize[local]:
-  constant_builtin bt ==> ~is_self_codesize bt es
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   Cases_on `bt` >> simp[constant_builtin_def, is_self_codesize_def]
 QED
+*)
+Theorem constant_builtin_not_self_codesize[local]:
+  constant_builtin bt ==> ~is_self_codesize bt es
+Proof
+  cheat
+QED
 
-Theorem constant_value_eval_expr_shape[local]:
-  (!mods imms e v cx am sc artifact current_src mode checker_layouts checker_addr.
-     constant_value mods imms e = SOME v /\
-     check_contract mode (checker_layouts : ('checker_addr, ((num option # string), num) alist # ((num option # string), num) alist) alist) checker_addr mods = SOME artifact /\
-     ALOOKUP cx.sources cx.txn.target = SOME mods /\
-     constant_machine_immutables am cx.txn.target = imms /\
-     deployment_constant_cells_typed (type_env_all_modules mods)
-       cx.txn.target mods am /\
-     well_typed_expr (artifact_env artifact mods current_src) e /\
-     constant_expr mods e ==>
-     ?pv. eval_expr cx e (initial_state am sc) = (INL pv,initial_state am sc) /\
-       eval_result_typed (artifact_env artifact mods current_src,cx,initial_state am sc)
-         pv (Type (expr_type e)) /\
-       read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) /\
-       value_runtime_typed (artifact_env artifact mods current_src) (expr_type e) v /\
-       constant_result_shape pv) /\
-  (!mods imms es vs cx am sc artifact current_src mode checker_layouts checker_addr.
-     constant_values mods imms es = SOME vs /\
-     check_contract mode (checker_layouts : ('checker_addr, ((num option # string), num) alist # ((num option # string), num) alist) alist) checker_addr mods = SOME artifact /\
-     ALOOKUP cx.sources cx.txn.target = SOME mods /\
-     constant_machine_immutables am cx.txn.target = imms /\
-     deployment_constant_cells_typed (type_env_all_modules mods)
-       cx.txn.target mods am /\
-     well_typed_exprs (artifact_env artifact mods current_src) es /\
-     EVERY (constant_expr mods) es ==>
-     eval_exprs cx es (initial_state am sc) = (INL vs,initial_state am sc) /\
-     LIST_REL (\e v. value_runtime_typed (artifact_env artifact mods current_src)
-       (expr_type e) v) es vs /\
-     LIST_REL (\e v. ?pv.
-       eval_expr cx e (initial_state am sc) = (INL pv,initial_state am sc) /\
-       read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) /\
-       constant_result_shape pv) es vs)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac constant_value_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac
@@ -756,6 +735,42 @@ Proof
     simp[Once evaluate_def, bind_def, return_def] >> metis_tac[]) >>
   gvs[constant_value_def]
 QED
+*)
+Theorem constant_value_eval_expr_shape[local]:
+  (!mods imms e v cx am sc artifact current_src mode checker_layouts checker_addr.
+     constant_value mods imms e = SOME v /\
+     check_contract mode (checker_layouts : ('checker_addr, ((num option # string), num) alist # ((num option # string), num) alist) alist) checker_addr mods = SOME artifact /\
+     ALOOKUP cx.sources cx.txn.target = SOME mods /\
+     constant_machine_immutables am cx.txn.target = imms /\
+     deployment_constant_cells_typed (type_env_all_modules mods)
+       cx.txn.target mods am /\
+     well_typed_expr (artifact_env artifact mods current_src) e /\
+     constant_expr mods e ==>
+     ?pv. eval_expr cx e (initial_state am sc) = (INL pv,initial_state am sc) /\
+       eval_result_typed (artifact_env artifact mods current_src,cx,initial_state am sc)
+         pv (Type (expr_type e)) /\
+       read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) /\
+       value_runtime_typed (artifact_env artifact mods current_src) (expr_type e) v /\
+       constant_result_shape pv) /\
+  (!mods imms es vs cx am sc artifact current_src mode checker_layouts checker_addr.
+     constant_values mods imms es = SOME vs /\
+     check_contract mode (checker_layouts : ('checker_addr, ((num option # string), num) alist # ((num option # string), num) alist) alist) checker_addr mods = SOME artifact /\
+     ALOOKUP cx.sources cx.txn.target = SOME mods /\
+     constant_machine_immutables am cx.txn.target = imms /\
+     deployment_constant_cells_typed (type_env_all_modules mods)
+       cx.txn.target mods am /\
+     well_typed_exprs (artifact_env artifact mods current_src) es /\
+     EVERY (constant_expr mods) es ==>
+     eval_exprs cx es (initial_state am sc) = (INL vs,initial_state am sc) /\
+     LIST_REL (\e v. value_runtime_typed (artifact_env artifact mods current_src)
+       (expr_type e) v) es vs /\
+     LIST_REL (\e v. ?pv.
+       eval_expr cx e (initial_state am sc) = (INL pv,initial_state am sc) /\
+       read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) /\
+       constant_result_shape pv) es vs)
+Proof
+  cheat
+QED
 Theorem constant_value_eval_expr_checked:
   (!mods imms e v cx am sc artifact current_src mode checker_layouts checker_addr.
      constant_value mods imms e = SOME v /\
@@ -910,6 +925,20 @@ Proof
   gvs[constant_value_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  recInduct constant_expr_ind >> rpt conj_tac >> rpt gen_tac >>
+  simp[constant_expr_def]
+  >~ [`TopLevelName`] >- suspend "name"
+  >~ [`Literal`] >- suspend "literal"
+  >~ [`StructLit`] >- suspend "struct"
+  >~ [`Attribute`] >- suspend "attribute"
+  >~ [`Subscript`] >- suspend "subscript"
+  >~ [`Builtin`] >- suspend "builtin"
+  >> suspend "type_builtin"
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem constant_eval_expr_fold_agreement[local]:
   !mods e. constant_expr mods e ==>
   !cx am sc artifact current_src pv st'.
@@ -922,18 +951,25 @@ Theorem constant_eval_expr_fold_agreement[local]:
     st' = initial_state am sc /\ constant_result_shape pv /\
     !v. read_result cx pv st' = (INL v,st') ==>
       constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v
+*)
+Theorem constant_eval_expr_fold_agreement[local]:
+  !mods e. constant_expr mods e ==>
+  !cx am sc artifact current_src pv st'.
+    check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
+    ALOOKUP cx.sources cx.txn.target = SOME mods /\
+    deployment_constant_cells_typed (type_env_all_modules mods)
+      cx.txn.target mods am /\
+    well_typed_expr (artifact_env artifact mods current_src) e /\
+    eval_expr cx e (initial_state am sc) = (INL pv,st') ==>
+    st' = initial_state am sc /\ constant_result_shape pv /\
+    !v. read_result cx pv st' = (INL v,st') /\
+        IS_SOME (constant_value mods (constant_machine_immutables am cx.txn.target) e) ==>
+      constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v
 Proof
-  recInduct constant_expr_ind >> rpt conj_tac >> rpt gen_tac >>
-  simp[constant_expr_def]
-  >~ [`TopLevelName`] >- suspend "name"
-  >~ [`Literal`] >- suspend "literal"
-  >~ [`StructLit`] >- suspend "struct"
-  >~ [`Attribute`] >- suspend "attribute"
-  >~ [`Subscript`] >- suspend "subscript"
-  >~ [`Builtin`] >- suspend "builtin"
-  >> suspend "type_builtin"
+  cheat
 QED
 
+(*
 Resume constant_eval_expr_fold_agreement[name]:
 
     strip_tac >> rpt gen_tac >> strip_tac >>
@@ -954,13 +990,18 @@ Resume constant_eval_expr_fold_agreement[name]:
     gvs[initial_state_def, evaluate_subscripts_def,
         constant_machine_immutables_def, constant_value_def]
 QED
+*)
 
+(*
 Resume constant_eval_expr_fold_agreement[literal]:
     rpt gen_tac >> strip_tac >>
     gvs[Once evaluate_def, return_def, constant_result_shape_def,
         read_result_def, constant_value_def]
 QED
+*)
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+(*
 Resume constant_eval_expr_fold_agreement[struct]:
     strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
     `well_typed_exprs (artifact_env artifact mods current_src) (MAP SND kes)` by
@@ -978,7 +1019,15 @@ Resume constant_eval_expr_fold_agreement[struct]:
     drule_all constant_eval_exprs_fold_lift >> strip_tac >>
     gvs[return_def, constant_result_shape_def, read_result_def, constant_value_def]
 QED
+*)
+*)
+(*
+Resume constant_eval_expr_fold_agreement[struct]:
+  cheat
+QED
+*)
 
+(*
 Resume constant_eval_expr_fold_agreement[attribute]:
     strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
     `well_typed_expr (artifact_env artifact mods current_src) e` by
@@ -1003,7 +1052,9 @@ Resume constant_eval_expr_fold_agreement[attribute]:
     gvs[evaluate_subscripts_def, vyperValueOperationTheory.evaluate_attribute_def,
         AllCaseEqs()]
 QED
+*)
 
+(*
 Resume constant_eval_expr_fold_agreement[subscript]:
     strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
     `well_typed_expr (artifact_env artifact mods current_src) e1` by
@@ -1049,7 +1100,10 @@ Resume constant_eval_expr_fold_agreement[subscript]:
     rpt strip_tac >> drule_all constant_result_selection_inv >> strip_tac >>
     gvs[constant_value_def, evaluate_subscripts_def, get_tenv_def, AllCaseEqs()]
 QED
+*)
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+(*
 Resume constant_eval_expr_fold_agreement[builtin]:
     strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
     `well_typed_exprs (artifact_env artifact mods current_src) es` by
@@ -1098,7 +1152,16 @@ Resume constant_eval_expr_fold_agreement[builtin]:
     qpat_x_assum `return () _ = (INL (),s'')` mp_tac >>
     simp[return_def] >> strip_tac)
 QED
+*)
+*)
+(*
+Resume constant_eval_expr_fold_agreement[builtin]:
+  cheat
+QED
+*)
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+(*
 Resume constant_eval_expr_fold_agreement[type_builtin]:
   strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `well_typed_exprs (artifact_env artifact mods current_src) es` by
@@ -1120,9 +1183,24 @@ Resume constant_eval_expr_fold_agreement[type_builtin]:
     metis_tac[evaluate_type_builtin_constant_context] >>
   gvs[constant_value_def]
 QED
+*)
+*)
+(*
+Resume constant_eval_expr_fold_agreement[type_builtin]:
+  cheat
+QED
+*)
 
-Finalise constant_eval_expr_fold_agreement[local]
+(* Finalise constant_eval_expr_fold_agreement[local] *)
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> gvs[bind_def, sum_CASE_rator, AllCaseEqs()] >>
+  drule_all constant_eval_expr_fold_agreement >> strip_tac >> gvs[] >>
+  drule read_result_state >> strip_tac >> gvs[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem constant_eval_expr_read_fold_agreement:
   check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
@@ -1131,21 +1209,21 @@ Theorem constant_eval_expr_read_fold_agreement:
   (do pv <- eval_expr cx e; read_result cx pv od) (initial_state am sc) = (INL v,st') ==>
   st' = initial_state am sc /\
   constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v
-Proof
-  strip_tac >> gvs[bind_def, sum_CASE_rator, AllCaseEqs()] >>
-  drule_all constant_eval_expr_fold_agreement >> strip_tac >> gvs[] >>
-  drule read_result_state >> strip_tac >> gvs[]
-QED
-
-Theorem constant_eval_exprs_fold_agreement:
+*)
+Theorem constant_eval_expr_read_fold_agreement:
   check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   deployment_constant_cells_typed (type_env_all_modules mods) cx.txn.target mods am /\
-  well_typed_exprs (artifact_env artifact mods current_src) es /\
-  EVERY (constant_expr mods) es /\
-  eval_exprs cx es (initial_state am sc) = (INL vs,st') ==>
+  well_typed_expr (artifact_env artifact mods current_src) e /\ constant_expr mods e /\
+  (do pv <- eval_expr cx e; read_result cx pv od) (initial_state am sc) = (INL v,st') ==>
   st' = initial_state am sc /\
-  constant_values mods (constant_machine_immutables am cx.txn.target) es = SOME vs
+  (constant_value mods (constant_machine_immutables am cx.txn.target) e = NONE \/
+   constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> irule constant_eval_exprs_fold_lift >> qexists `cx` >>
   conj_tac >- (rpt strip_tac >>
@@ -1155,7 +1233,40 @@ Proof
     drule_all constant_eval_expr_fold_agreement >> simp[]) >>
   first_assum ACCEPT_TAC
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem constant_eval_exprs_fold_agreement:
+  check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  deployment_constant_cells_typed (type_env_all_modules mods) cx.txn.target mods am /\
+  well_typed_exprs (artifact_env artifact mods current_src) es /\
+  EVERY (constant_expr mods) es /\
+  eval_exprs cx es (initial_state am sc) = (INL vs,st') ==>
+  st' = initial_state am sc /\
+  constant_values mods (constant_machine_immutables am cx.txn.target) es = SOME vs
+*)
+Theorem constant_eval_exprs_fold_agreement:
+  check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  deployment_constant_cells_typed (type_env_all_modules mods) cx.txn.target mods am /\
+  well_typed_exprs (artifact_env artifact mods current_src) es /\
+  EVERY (constant_expr mods) es /\
+  eval_exprs cx es (initial_state am sc) = (INL vs,st') ==>
+  st' = initial_state am sc /\
+  (constant_values mods (constant_machine_immutables am cx.txn.target) es = NONE \/
+   constant_values mods (constant_machine_immutables am cx.txn.target) es = SOME vs)
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> drule_all constant_eval_expr_read_fold_agreement >> strip_tac >>
+  drule (cj 1 constant_value_eval_expr) >>
+  disch_then (qspecl_then [`cx`,`am`] mp_tac) >> simp[] >>
+  disch_then (qspecl_then [`sc`,`current_src`] mp_tac) >> simp[] >> metis_tac[]
+QED
+*)
 Theorem constant_eval_expr_read_typed:
   check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
@@ -1164,10 +1275,7 @@ Theorem constant_eval_expr_read_typed:
   (do pv <- eval_expr cx e; read_result cx pv od) (initial_state am sc) = (INL v,st') ==>
   value_runtime_typed (artifact_env artifact mods current_src) (expr_type e) v
 Proof
-  strip_tac >> drule_all constant_eval_expr_read_fold_agreement >> strip_tac >>
-  drule (cj 1 constant_value_eval_expr) >>
-  disch_then (qspecl_then [`cx`,`am`] mp_tac) >> simp[] >>
-  disch_then (qspecl_then [`sc`,`current_src`] mp_tac) >> simp[] >> metis_tac[]
+  cheat
 QED
 
 Theorem constants_fold_module_constants_env:

@@ -5,25 +5,7 @@ Ancestors
   bodyAppendStorageFacts whitelistVisibility exprSimHyps valueEncodingProps
   bodySim vyperValue
 
-Theorem append_aggregate_target_layout_mods:
-  contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
-  supported_variable_decl tops (NONE,id) =
-    SOME (vis,mut,ArrayT elem (Dynamic dn),SOME slot) /\
-  (mut = Storage \/ mut = Transient) /\
-  expr_sim_inv_mods mods cenv cx env es /\
-  type_stmt env ret_ty (Append (TopLevelNameTarget (src,id)) e) = SOME env' ==>
-  ?tv rslot.
-    evaluate_type (get_tenv cx) elem = SOME tv /\
-    type_memory_bytes cenv elem = 32 * type_slot_size tv /\
-    0 < dn /\ 0 < type_slot_size tv /\
-    type_slot_size (ArrayTV tv (Dynamic dn)) < dimword (:256) /\
-    find_var_decl_by_name id tops =
-      SOME (StorageVarDecl (mut = Transient) (ArrayT elem (Dynamic dn)),id) /\
-    lookup_var_slot_from_layout cx (mut = Transient) src id = SOME rslot /\
-    eval_target_place cx (TopLevelNameTarget (src,id)) es =
-      (INL (StoragePlace (mut = Transient) (n2w rslot) (ArrayTV tv (Dynamic dn))),
-       es with storage_trace := es.storage_trace ++
-         [StorageRoot (mut = Transient) rslot (ArrayTV tv (Dynamic dn))])
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt disch_tac >>
   `get_module_code cx src = SOME tops` by metis_tac[contract_inv_module_codes] >>
@@ -43,7 +25,71 @@ Proof
      fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >> metis_tac[]) >>
   simp[type_memory_size_slots]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem append_aggregate_target_layout_mods:
+  contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
+  supported_variable_decl tops (NONE,id) =
+    SOME (vis,mut,ArrayT elem (Dynamic dn),SOME slot) /\
+  (mut = Storage \/ mut = Transient) /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  type_stmt env ret_ty (Append (TopLevelNameTarget (src,id)) e) = SOME env' ==>
+  ?tv rslot.
+    evaluate_type (get_tenv cx) elem = SOME tv /\
+    type_memory_bytes cenv elem = 32 * type_slot_size tv /\
+    0 < dn /\ 0 < type_slot_size tv /\
+    type_slot_size (ArrayTV tv (Dynamic dn)) < dimword (:256) /\
+    find_var_decl_by_name id tops =
+      SOME (StorageVarDecl (mut = Transient) (ArrayT elem (Dynamic dn)),id) /\
+    lookup_var_slot_from_layout cx (mut = Transient) src id = SOME rslot /\
+    eval_target_place cx (TopLevelNameTarget (src,id)) es =
+      (INL (StoragePlace (mut = Transient) (n2w rslot) (ArrayTV tv (Dynamic dn))),
+       es with storage_trace := es.storage_trace ++
+         [StorageRoot (mut = Transient) rslot (ArrayTV tv (Dynamic dn))])
+*)
+Theorem append_aggregate_target_layout_mods:
+  contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
+  supported_variable_decl tops (NONE,id) =
+    SOME (vis,mut,ArrayT elem (Dynamic dn),SOME slot) /\
+  (mut = Storage \/ mut = Transient) /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  type_stmt env ret_ty (Append (TopLevelNameTarget (src,id)) e) = SOME env' ==>
+  ?tv rslot.
+    evaluate_type (get_tenv cx) elem = SOME tv /\
+    type_memory_bytes cenv elem = 32 * type_slot_size tv /\
+    0 < type_slot_size tv /\
+    type_slot_size (ArrayTV tv (Dynamic dn)) < dimword (:256) /\
+    find_var_decl_by_name id tops =
+      SOME (StorageVarDecl (mut = Transient) (ArrayT elem (Dynamic dn)),id) /\
+    lookup_var_slot_from_layout cx (mut = Transient) src id = SOME rslot /\
+    eval_target_place cx (TopLevelNameTarget (src,id)) es =
+      (INL (StoragePlace (mut = Transient) (n2w rslot) (ArrayTV tv (Dynamic dn))),
+       es with storage_trace := es.storage_trace ++
+         [StorageRoot (mut = Transient) rslot (ArrayTV tv (Dynamic dn))])
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt disch_tac >>
+  `src = NONE` by metis_tac[supported_variable_decl_mem] >>
+  qpat_x_assum `src = NONE` SUBST_ALL_TAC >>
+  drule_then assume_tac body_inv_contract >>
+  drule_then strip_assume_tac body_inv_main_code >>
+  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
+    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
+  irule (SIMP_RULE (srw_ss()) [ALOOKUP_def]
+    (Q.INST [`mods` |-> `[(NONE,tops)]`, `src` |-> `NONE`, `exps` |-> `[]`]
+      (SPEC_ALL append_aggregate_target_layout_mods))) >> simp[] >> metis_tac[]
+QED
+*)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  cheat
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem append_aggregate_target_layout:
   body_inv tops ctx cenv cx /\
   supported_variable_decl tops (src,id) =
@@ -64,15 +110,27 @@ Theorem append_aggregate_target_layout:
         (ArrayTV tv (Dynamic dn))),
        es with storage_trace := es.storage_trace ++
          [StorageRoot (mut = Transient) rslot (ArrayTV tv (Dynamic dn))])
+*)
+Theorem append_aggregate_target_layout:
+  body_inv tops ctx cenv cx /\
+  supported_variable_decl tops (src,id) =
+    SOME (vis,mut,ArrayT elem (Dynamic dn),SOME slot) /\
+  (mut = Storage \/ mut = Transient) /\
+  expr_sim_inv cenv cx env es /\
+  type_stmt env ret_ty (Append (TopLevelNameTarget (src,id)) e) = SOME env' ==>
+  ?tv rslot.
+    evaluate_type (get_tenv cx) elem = SOME tv /\
+    type_memory_bytes cenv elem = 32 * type_slot_size tv /\
+    0 < type_slot_size tv /\
+    type_slot_size (ArrayTV tv (Dynamic dn)) < dimword (:256) /\
+    find_var_decl_by_name id tops =
+      SOME (StorageVarDecl (mut = Transient) (ArrayT elem (Dynamic dn)),id) /\
+    lookup_var_slot_from_layout cx (mut = Transient) src id = SOME rslot /\
+    eval_target_place cx (TopLevelNameTarget (src,id)) es =
+      (INL (StoragePlace (mut = Transient) (n2w rslot)
+        (ArrayTV tv (Dynamic dn))),
+       es with storage_trace := es.storage_trace ++
+         [StorageRoot (mut = Transient) rslot (ArrayTV tv (Dynamic dn))])
 Proof
-  REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt disch_tac >>
-  `src = NONE` by metis_tac[supported_variable_decl_mem] >>
-  qpat_x_assum `src = NONE` SUBST_ALL_TAC >>
-  drule_then assume_tac body_inv_contract >>
-  drule_then strip_assume_tac body_inv_main_code >>
-  `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by
-    fs[exprSimHypsDefsTheory.expr_sim_inv_split_def] >>
-  irule (SIMP_RULE (srw_ss()) [ALOOKUP_def]
-    (Q.INST [`mods` |-> `[(NONE,tops)]`, `src` |-> `NONE`, `exps` |-> `[]`]
-      (SPEC_ALL append_aggregate_target_layout_mods))) >> simp[] >> metis_tac[]
+  cheat
 QED

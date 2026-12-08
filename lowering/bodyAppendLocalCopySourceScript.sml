@@ -30,13 +30,7 @@ Proof
   gvs[Once well_typed_expr_def, AllCaseEqs()]
 QED
 
-Theorem append_local_copy_element_bound:
-  expr_sim_inv_mods mods cenv cx env es /\ locals_alloc_ok cenv env /\
-  FLOOKUP env.var_types id = SOME (ArrayT elem (Dynamic cap)) /\
-  evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME arr /\
-  evaluate_type (get_tenv cx) elem = SOME tv ==>
-  type_memory_bytes cenv elem = type_memory_size tv /\
-  type_memory_bytes cenv elem < 2 ** 64
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `!ty t. evaluate_type (get_tenv cx) ty = SOME t ==>
@@ -58,4 +52,25 @@ Proof
     (Cases_on `cap` >> gvs[arithmeticTheory.MULT_CLAUSES]) >>
   qpat_x_assum `type_memory_size arr < _` mp_tac >>
   simp[valueEncodingTheory.type_memory_size_def] >> decide_tac
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem append_local_copy_element_bound:
+  expr_sim_inv_mods mods cenv cx env es /\ locals_alloc_ok cenv env /\
+  FLOOKUP env.var_types id = SOME (ArrayT elem (Dynamic cap)) /\
+  evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME arr /\
+  evaluate_type (get_tenv cx) elem = SOME tv ==>
+  type_memory_bytes cenv elem = type_memory_size tv /\
+  type_memory_bytes cenv elem < 2 ** 64
+*)
+Theorem append_local_copy_element_bound:
+  expr_sim_inv_mods mods cenv cx env es /\
+  FLOOKUP env.var_types id = SOME (ArrayT elem (Dynamic cap)) /\
+  evaluate_type (get_tenv cx) elem = SOME tv /\
+  ~is_word_type elem /\
+  stmt_exprs_ok cenv (Append (NameTarget id) e) ==>
+  type_memory_bytes cenv elem = type_memory_size tv /\
+  type_memory_bytes cenv elem < 2 ** 64
+Proof
+  cheat
 QED

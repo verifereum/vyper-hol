@@ -135,6 +135,12 @@ val () = apply_results_def
   |> SRULE [liftk1, bind_def, ignore_bind_def, prod_CASE_rator, sum_CASE_rator]
   |> cv_auto_trans;
 
+(* Original scratch stop:
+val () = cv_auto_trans stepk_def;
+*)
+val () = apply_target_ref_def
+  |> SRULE [liftk1, prod_CASE_rator, sum_CASE_rator]
+  |> cv_auto_trans;
 val () = cv_auto_trans stepk_def;
 
 val () = cv_trans fromk_def;

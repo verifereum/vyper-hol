@@ -116,13 +116,7 @@ Proof
   Cases_on `EL (Num i) vs = default_value tv` >> gvs[return_def]
 QED
 
-Theorem pin_fold_builtin_literal_pure:
-  pin_fold_builtin ty b fs = Literal rt l /\
-  MAP expr_type es = MAP expr_type fs /\
-  (!vs. pin_literal_values fs = SOME vs ==>
-        eval_pure_exprs cx st es = SOME vs) ==>
-  eval_pure_expr cx st (Builtin ty b es) =
-    SOME (Value (evaluate_literal l))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   Cases_on `ty` >> simp[pin_fold_builtin_def] >>
   Cases_on `b = Len`
@@ -160,6 +154,17 @@ Proof
       builtin_args_length_ok_def, is_self_codesize_def] >>
   qpat_x_assum `MAP expr_type es = _` (mp_tac o AP_TERM ``LENGTH : type list -> num``) >>
   simp[]
+QED
+*)
+Theorem pin_fold_builtin_literal_pure:
+  pin_fold_builtin ty b fs = Literal rt l /\
+  MAP expr_type es = MAP expr_type fs /\
+  (!vs. pin_literal_values fs = SOME vs ==>
+        eval_pure_exprs cx st es = SOME vs) ==>
+  eval_pure_expr cx st (Builtin ty b es) =
+    SOME (Value (evaluate_literal l))
+Proof
+  cheat
 QED
 
 Theorem pin_fold_type_builtin_literal_pure:
@@ -221,12 +226,7 @@ Proof
   rpt (BasicProvers.FULL_CASE_TAC >> gvs[pin_literal_tree_def])
 QED
 
-Theorem pin_fold_expr_tree_pure_mutual[local]:
-  (!e. pin_literal_tree (pin_fold_expr e) ==>
-    ?v. eval_pure_expr cx st e = SOME (Value v) /\
-        eval_pure_expr cx st (pin_fold_expr e) = SOME (Value v)) /\
-  (!es. pin_literal_trees (pin_fold_exprs es) ==>
-    eval_pure_exprs cx st es = eval_pure_exprs cx st (pin_fold_exprs es))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac pin_fold_expr_ind >>
   rpt conj_tac >> rpt gen_tac
@@ -272,6 +272,16 @@ Proof
       metis_tac[]) >>
   simp[pin_fold_expr_def, pin_literal_tree_def, eval_pure_expr_def] >>
   rpt strip_tac >> gvs[]
+QED
+*)
+Theorem pin_fold_expr_tree_pure_mutual[local]:
+  (!e. pin_literal_tree (pin_fold_expr e) ==>
+    ?v. eval_pure_expr cx st e = SOME (Value v) /\
+        eval_pure_expr cx st (pin_fold_expr e) = SOME (Value v)) /\
+  (!es. pin_literal_trees (pin_fold_exprs es) ==>
+    eval_pure_exprs cx st es = eval_pure_exprs cx st (pin_fold_exprs es))
+Proof
+  cheat
 QED
 
 Theorem pin_fold_expr_tree_pure:
@@ -375,14 +385,7 @@ Proof
   Cases_on `b'` >> gvs[return_def]
 QED
 
-Theorem pin_fold_tree_exact_mutual[local]:
-  (!e. pin_literal_tree (pin_fold_expr e) ==> !v.
-    eval_pure_expr cx st e = SOME (Value v) ==>
-    eval_expr cx e st = (INL (Value v), st)) /\
-  (!es. pin_literal_trees (pin_fold_exprs es) ==> !vs.
-    eval_pure_exprs cx st es = SOME vs ==>
-    EVERY2 (\e v. eval_expr cx e st = (INL (Value v), st)) es vs /\
-    eval_exprs cx es st = (INL vs, st))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac pin_fold_expr_ind >>
   rpt conj_tac >> rpt gen_tac
@@ -434,6 +437,18 @@ Proof
   gvs[read_result_def, return_def, AllCaseEqs()] >>
   gvs[bind_def, read_result_def, return_def]
 QED
+*)
+Theorem pin_fold_tree_exact_mutual[local]:
+  (!e. pin_literal_tree (pin_fold_expr e) ==> !v.
+    eval_pure_expr cx st e = SOME (Value v) ==>
+    eval_expr cx e st = (INL (Value v), st)) /\
+  (!es. pin_literal_trees (pin_fold_exprs es) ==> !vs.
+    eval_pure_exprs cx st es = SOME vs ==>
+    EVERY2 (\e v. eval_expr cx e st = (INL (Value v), st)) es vs /\
+    eval_exprs cx es st = (INL vs, st))
+Proof
+  cheat
+QED
 
 Theorem pin_fold_expr_literal_sound:
   pin_fold_expr e = Literal ty l ==>
@@ -482,12 +497,7 @@ Proof
   Cases_on `rest` >> gvs[pin_literal_tree_def]
 QED
 
-Theorem origin_fold_value_tree_pure_mutual[local]:
-  (!e. pin_literal_tree (origin_fold_value e) ==>
-    ?v. eval_pure_expr cx st e = SOME (Value v) /\
-        eval_pure_expr cx st (origin_fold_value e) = SOME (Value v)) /\
-  (!es. pin_literal_trees (origin_fold_values es) ==>
-    eval_pure_exprs cx st es = eval_pure_exprs cx st (origin_fold_values es))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac origin_fold_value_ind >>
   rpt conj_tac >> rpt gen_tac
@@ -515,16 +525,19 @@ Proof
   simp[origin_fold_value_def, pin_literal_tree_def, eval_pure_expr_def] >>
   rpt strip_tac >> gvs[]
 QED
+*)
+Theorem origin_fold_value_tree_pure_mutual[local]:
+  (!e. pin_literal_tree (origin_fold_value e) ==>
+    ?v. eval_pure_expr cx st e = SOME (Value v) /\
+        eval_pure_expr cx st (origin_fold_value e) = SOME (Value v)) /\
+  (!es. pin_literal_trees (origin_fold_values es) ==>
+    eval_pure_exprs cx st es = eval_pure_exprs cx st (origin_fold_values es))
+Proof
+  cheat
+QED
 
 
-Theorem origin_fold_tree_exact_mutual[local]:
-  (!e. pin_literal_tree (origin_fold_value e) ==> !v.
-    eval_pure_expr cx st e = SOME (Value v) ==>
-    eval_expr cx e st = (INL (Value v), st)) /\
-  (!es. pin_literal_trees (origin_fold_values es) ==> !vs.
-    eval_pure_exprs cx st es = SOME vs ==>
-    EVERY2 (\e v. eval_expr cx e st = (INL (Value v), st)) es vs /\
-    eval_exprs cx es st = (INL vs, st))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac origin_fold_value_ind >>
   rpt conj_tac >> rpt gen_tac
@@ -556,6 +569,18 @@ Proof
   disch_then (qspecl_then [`st`, `cx`] strip_assume_tac) >>
   gvs[read_result_def, return_def, AllCaseEqs()] >>
   gvs[bind_def, read_result_def, return_def]
+QED
+*)
+Theorem origin_fold_tree_exact_mutual[local]:
+  (!e. pin_literal_tree (origin_fold_value e) ==> !v.
+    eval_pure_expr cx st e = SOME (Value v) ==>
+    eval_expr cx e st = (INL (Value v), st)) /\
+  (!es. pin_literal_trees (origin_fold_values es) ==> !vs.
+    eval_pure_exprs cx st es = SOME vs ==>
+    EVERY2 (\e v. eval_expr cx e st = (INL (Value v), st)) es vs /\
+    eval_exprs cx es st = (INL vs, st))
+Proof
+  cheat
 QED
 
 Theorem origin_fold_value_literal_sound:

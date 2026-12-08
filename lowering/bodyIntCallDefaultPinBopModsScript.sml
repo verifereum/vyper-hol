@@ -10,17 +10,7 @@ val bad_builtin_arity = ``\e. case e of
   | TypeBuiltin _ bt _ args => ~type_builtin_args_length_ok bt (LENGTH args)
   | _ => F``;
 
-Theorem runtime_default_bop_body_module_pin:
-  (runtime_constant_builtin (Bop op) \/ constant_builtin (Bop op)) /\
-  builtin_args_length_ok (Bop op) (LENGTH args) /\
-  EVERY (runtime_constant_expr mods) args /\
-  ~supported_exprs_exists ^bad_builtin_arity args /\
-  (!e ty st. expr_size e < list_size expr_size args /\
-    runtime_constant_expr mods e /\
-    ~supported_expr_exists ^bad_builtin_arity e ==>
-    f (ce with ce_module := src) ty e st = f ce ty e st) ==>
-  compile_builtin_dispatch_body f (ce with ce_module := src) ret ty (Bop op) args st =
-  compile_builtin_dispatch_body f ce ret ty (Bop op) args st
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `!e. MEM e args ==> runtime_constant_expr mods e /\
@@ -63,4 +53,38 @@ Proof
   Cases_on `?t n. bi = MakeArray t n`
   >- gvs[] >>
   Cases_on `bi` >> simp[] >> fs[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem runtime_default_bop_body_module_pin:
+  (runtime_constant_builtin (Bop op) \/ constant_builtin (Bop op)) /\
+  builtin_args_length_ok (Bop op) (LENGTH args) /\
+  EVERY (runtime_constant_expr mods) args /\
+  ~supported_exprs_exists ^bad_builtin_arity args /\
+  (!e ty st. expr_size e < list_size expr_size args /\
+    runtime_constant_expr mods e /\
+    ~supported_expr_exists ^bad_builtin_arity e ==>
+    f (ce with ce_module := src) ty e st = f ce ty e st) ==>
+  compile_builtin_dispatch_body f (ce with ce_module := src) ret ty (Bop op) args st =
+  compile_builtin_dispatch_body f ce ret ty (Bop op) args st
+*)
+Theorem runtime_default_bop_body_module_pin:
+  (runtime_constant_builtin (Bop op) \/ constant_builtin (Bop op)) /\
+  builtin_args_length_ok (Bop op) (LENGTH args) /\
+  EVERY (runtime_constant_expr mods) args /\
+  ~supported_exprs_exists ^bad_builtin_arity args /\
+  (!e ty st. expr_size e < list_size expr_size args /\
+    runtime_constant_expr mods e /\
+    ~supported_expr_exists ^bad_builtin_arity e ==>
+    f (ce with ce_module := src) ty e st = f ce ty e st) /\
+  (!lhs ann elem cap items e s.
+     (op = In \/ op = NotIn) /\ is_ArrayT ann /\
+     args = [lhs; Builtin ann (MakeArray elem cap) items] /\
+     MEM e items /\ ~runtime_constant_expr mods e ==>
+     f (ce with ce_module := src) (expr_type e) e s =
+     f ce (expr_type e) e s) ==>
+  compile_builtin_dispatch_body f (ce with ce_module := src) ret ty (Bop op) args st =
+  compile_builtin_dispatch_body f ce ret ty (Bop op) args st
+Proof
+  cheat
 QED

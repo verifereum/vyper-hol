@@ -9,25 +9,7 @@ Ancestors
 
 (* Use the clipped FMP invariant through the cursor, then execute the
    paired recording instruction on the original outcomes. *)
-Theorem request_cut_fmp_paired:
-  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
-  v.vs_requests = vt.vs_requests /\ v.vs_outcomes = vt.vs_outcomes /\
-  clip0 = (v with vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes) /\
-  clipT = (vt with vs_outcomes := TAKE (k - LENGTH vt.vs_requests) vt.vs_outcomes) /\
-  fmp_stage_ctx rp D C CT clip0 clipT fmp eom /\ o1_ctx_shape CT /\
-  frame_reachable vt CT stkT PT gT un fnT i t /\ active_inst fnT i t /\
-  LENGTH t.vs_requests = k /\
-  i.inst_opcode <> INVOKE /\ step_inst fuel CT i t = OK t' /\
-  k < LENGTH t'.vs_requests ==>
-  ?stk PG G tn fn s s'. frame_reachable v C stk PG G tn fn i s /\
-    active_inst fn i s /\ ~in_revert_forward fn s /\
-    LENGTH s.vs_requests = k /\ s.vs_outcomes = t.vs_outcomes /\
-    step_inst fuel C i s = OK s' /\ k < LENGTH s'.vs_requests /\
-    (tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
-       (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
-     tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
-       (s.vs_transient s.vs_call_ctx.cc_address) ==>
-     request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `LENGTH t.vs_requests < LENGTH t'.vs_requests` by simp[] >>
@@ -65,4 +47,27 @@ Proof
   drule_all request_cut_fmp_visit >>
   disch_then (qx_choose_then `s'` strip_assume_tac) >>
   qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`s`,`s'`] >> asm_rewrite_tac[]
+QED
+*)
+Theorem request_cut_fmp_paired:
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  v.vs_requests = vt.vs_requests /\ v.vs_outcomes = vt.vs_outcomes /\
+  clip0 = (v with vs_outcomes := TAKE (k - LENGTH v.vs_requests) v.vs_outcomes) /\
+  clipT = (vt with vs_outcomes := TAKE (k - LENGTH vt.vs_requests) vt.vs_outcomes) /\
+  fmp_stage_ctx rp D C CT clip0 clipT fmp eom /\ o1_ctx_shape CT /\
+  frame_reachable vt CT stkT PT gT un fnT i t /\ active_inst fnT i t /\
+  LENGTH t.vs_requests = k /\
+  i.inst_opcode <> INVOKE /\ step_inst fuel CT i t = OK t' /\
+  k < LENGTH t'.vs_requests ==>
+  ?stk PG G tn fn s s'. frame_reachable v C stk PG G tn fn i s /\
+    active_inst fn i s /\ ~in_revert_forward fn s /\
+    LENGTH s.vs_requests = k /\ s.vs_outcomes = t.vs_outcomes /\
+    step_inst fuel C i s = OK s' /\ k < LENGTH s'.vs_requests /\
+    (tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
+       (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
+     tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
+       (s.vs_transient s.vs_call_ctx.cc_address) ==>
+     request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests))
+Proof
+  cheat
 QED

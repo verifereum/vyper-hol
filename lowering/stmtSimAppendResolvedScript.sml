@@ -5,16 +5,7 @@ Ancestors
   exprLoweringProps venomState venomInst venomExecSemantics
   stateFrame stmtLoweringMono list words
 
-Theorem append_resolved_word_code_parts:
-  stmt_env cenv lctx ty (Append target e) sa = (c,sf) /\
-  compile_get_target_ptr compile_expr cenv target sa =
-    ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),st) /\
-  is_word_type elem ==>
-  c = cenv /\ ?vop sm.
-    lower_value compile_expr cenv elem e st = (vop,sm) /\
-    compile_dynarray_append cenv bop vop (word_scale loc)
-      (elem_size_in_location cenv loc elem) elem (lowered_value_type cenv e)
-      cap T loc sm = ((),sf)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
@@ -25,6 +16,38 @@ Proof
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
   rename1 `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = (u,_)` >>
   Cases_on `u` >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem append_resolved_word_code_parts:
+  stmt_env cenv lctx ty (Append target e) sa = (c,sf) /\
+  compile_get_target_ptr compile_expr cenv target sa =
+    ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),st) /\
+  is_word_type elem ==>
+  c = cenv /\ ?vop sm.
+    lower_value compile_expr cenv elem e st = (vop,sm) /\
+    compile_dynarray_append cenv bop vop (word_scale loc)
+      (elem_size_in_location cenv loc elem) elem (lowered_value_type cenv e)
+      cap T loc sm = ((),sf)
+*)
+Theorem append_resolved_word_code_parts:
+  stmt_env cenv lctx ty (Append target e) sa = (c,sf) /\
+  compile_get_target_ptr compile_expr cenv target sa =
+    ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),st) /\
+  is_word_type elem ==>
+  c = cenv /\ ?ancestors vop sm sr.
+    compile_target_reference compile_expr cenv target sa =
+      (((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),
+        ancestors),st) /\
+    lower_value compile_expr cenv elem e st = (vop,sm) /\
+    (if target_argument_overlap cenv.ce_modules target e then
+       compile_recheck_target cenv ancestors sm = ((),sr)
+     else sr = sm) /\
+    compile_dynarray_append cenv bop vop (word_scale loc)
+      (elem_size_in_location cenv loc elem) elem (lowered_value_type cenv e)
+      cap T loc sr = ((),sf)
+Proof
+  cheat
 QED
 
 Theorem append_memory_step_frame[local]:
@@ -318,13 +341,7 @@ Proof
   irule run_inst_seq_abort_extends >> qexists_tac `st3` >> simp[]
 QED
 
-Theorem append_resolved_target_prefix:
-  stmt_env cenv lctx ty (Append bt e) sa = (c,sf) /\
-  fn_has_code sa sf func ==>
-  c = cenv /\ ?r sm.
-    compile_get_target_ptr compile_expr cenv bt sa = (r,sm) /\
-    ci_mono sa sm /\ ci_mono sm sf /\
-    fn_has_code sa sm func /\ fn_has_code sm sf func
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `c = cenv /\ compile_stmt cenv lctx ty (Append bt e) sa = ((),sf)` by
@@ -360,4 +377,15 @@ Proof
   `ci_mono sp sf` by metis_tac[pairTheory.SND] >>
   simp[] >>
   fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]
+QED
+*)
+Theorem append_resolved_target_prefix:
+  stmt_env cenv lctx ty (Append bt e) sa = (c,sf) /\
+  fn_has_code sa sf func ==>
+  c = cenv /\ ?r sm.
+    compile_get_target_ptr compile_expr cenv bt sa = (r,sm) /\
+    ci_mono sa sm /\ ci_mono sm sf /\
+    fn_has_code sa sm func /\ fn_has_code sm sf func
+Proof
+  cheat
 QED

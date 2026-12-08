@@ -13,7 +13,7 @@ Ancestors
 
 Definition joint_read_exempt_def:
   joint_read_exempt (JointConfig stk PG G tn fn inst s oms om hs h) <=>
-    in_revert_forward fn s
+    mem_check_exempt fn inst s
 End
 
 Definition joint_observed_read_def:

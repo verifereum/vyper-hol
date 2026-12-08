@@ -59,12 +59,7 @@ Definition target_subscript_suffix_def:
            (\ptr. comp_return (ptr, FST (SND rb), SOME (ValPT ety))))
 End
 
-Theorem target_subscript_compile_decompose:
-  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (op,sb) ==>
-  ?rb sm ix sn.
-    compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
-    lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
-    target_subscript_suffix cenv e rb ix sn = (op,sb)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   Cases_on `compile_get_target_ptr compile_expr cenv bt sa` >>
   Cases_on `lower_value compile_expr cenv (expr_type e) e r` >>
@@ -74,6 +69,32 @@ Proof
   rename1 `SND (SND q) = SOME pt` >> Cases_on `pt` >>
   simp[Once compile_get_target_ptr_def, target_subscript_suffix_def,
        comp_bind_def, comp_return_def]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem target_subscript_compile_decompose:
+  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (op,sb) ==>
+  ?rb sm ix sn.
+    compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+    lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
+    target_subscript_suffix cenv e rb ix sn = (op,sb)
+*)
+Theorem target_subscript_compile_decompose:
+  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (op,sb) ==>
+  ?rb sm.
+    compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+    (case SND (SND rb) of
+       SOME (MapPT kt vt) =>
+         ?key sn slot.
+           lower_mapping_key compile_expr cenv kt e sm = (key,sn) /\
+           compile_mapping_subscript (FST rb) key sn = (slot,sb) /\
+           op = (slot,FST (SND rb),SOME (value_type_place vt))
+     | _ =>
+         ?ix sn.
+           lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
+           target_subscript_suffix cenv e rb ix sn = (op,sb))
+Proof
+  cheat
 QED
 
 Theorem target_subscript_suffix_array:

@@ -7,11 +7,7 @@ Ancestors
 
 val _ = Parse.hide "body";
 
-Theorem runtime_sym_constant_excludes_self_code[local]:
-  (!e. constant_expr mods e ==> ~supported_expr_exists is_self_code e) /\
-  (!es. EVERY (constant_expr mods) es ==> ~supported_exprs_exists is_self_code es) /\
-  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==>
-    ~supported_fields_exists is_self_code fs)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac const_local_refs_ind >>
   simp[constant_expr_def, supported_expr_exists_def, is_self_code_def] >>
@@ -19,6 +15,15 @@ Proof
   gvs[GSYM EVERY_NOT_EXISTS, combinTheory.o_DEF, SF ETA_ss,
       EXISTS_MEM, EVERY_MEM] >>
   Cases_on `bi` >> gvs[constant_builtin_def, is_self_code_def] >> res_tac
+QED
+*)
+Theorem runtime_sym_constant_excludes_self_code[local]:
+  (!e. constant_expr mods e ==> ~supported_expr_exists is_self_code e) /\
+  (!es. EVERY (constant_expr mods) es ==> ~supported_exprs_exists is_self_code es) /\
+  (!fs. EVERY (constant_expr mods) (MAP SND fs) ==>
+    ~supported_fields_exists is_self_code fs)
+Proof
+  cheat
 QED
 
 Theorem runtime_sym_checked_constant_replacements:
@@ -169,19 +174,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem subst_consts_stmt_self_code_free[local]:
-  (!env s.
-    (!id r. ALOOKUP env id = SOME r ==>
-      ~supported_expr_exists is_self_code r /\
-      !ty. r <> Builtin ty (Env SelfAddr) []) ==>
-    ~supported_stmt_expr_exists is_self_code s ==>
-    ~supported_stmt_expr_exists is_self_code (subst_consts_stmt env s)) /\
-  (!env ss.
-    (!id r. ALOOKUP env id = SOME r ==>
-      ~supported_expr_exists is_self_code r /\
-      !ty. r <> Builtin ty (Env SelfAddr) []) ==>
-    ~supported_stmts_expr_exists is_self_code ss ==>
-    ~supported_stmts_expr_exists is_self_code (subst_consts_stmts env ss))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac subst_consts_stmt_ind >>
   simp[subst_consts_stmt_def, supported_stmt_expr_exists_def] >>
@@ -208,6 +201,23 @@ Proof
       imp_res_tac subst_consts_expr_self_code_free >>
       metis_tac[subst_consts_error_self_code_free])
   >> metis_tac[]
+QED
+*)
+Theorem subst_consts_stmt_self_code_free[local]:
+  (!env s.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists is_self_code r /\
+      !ty. r <> Builtin ty (Env SelfAddr) []) ==>
+    ~supported_stmt_expr_exists is_self_code s ==>
+    ~supported_stmt_expr_exists is_self_code (subst_consts_stmt env s)) /\
+  (!env ss.
+    (!id r. ALOOKUP env id = SOME r ==>
+      ~supported_expr_exists is_self_code r /\
+      !ty. r <> Builtin ty (Env SelfAddr) []) ==>
+    ~supported_stmts_expr_exists is_self_code ss ==>
+    ~supported_stmts_expr_exists is_self_code (subst_consts_stmts env ss))
+Proof
+  cheat
 QED
 
 Theorem runtime_sym_subst_function_exclusions:

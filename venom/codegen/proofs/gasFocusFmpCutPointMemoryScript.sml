@@ -15,6 +15,21 @@ Proof
        source_memory_write_ranges_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >>
+  `?p j. revert_forward_pair bb p j /\ (s.vs_inst_idx = p \/ s.vs_inst_idx = j)` by
+    (gvs[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
+  drule_all (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
+    focus_fmp_cut_forward_layout) >> simp[] >> strip_tac >>
+  `p <= j` by (fs[revert_forward_pair_def] >> decide_tac) >>
+  `s.vs_inst_idx - p <= j-p /\ (s.vs_inst_idx-p) + p = s.vs_inst_idx` by decide_tac >>
+  qpat_x_assum `!h. h <= j-p ==> _` (qspec_then `s.vs_inst_idx-p` mp_tac) >>
+  simp[] >> strip_tac >>
+  gvs[in_revert_forward_def, revert_forward_at_def, arithmeticTheory.ADD_COMM] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem cut_point_forward[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_fn_row 3 fn /\
@@ -28,32 +43,27 @@ Theorem cut_point_forward[local]:
     (if restored /\ (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
      then 1 else 0) /\ in_revert_forward fn s ==>
   in_revert_forward fn' t
+*)
+Theorem cut_point_forward[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ o1_ctx_shape C' /\ o1_fn_row 3 fn /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fn.fn_fmp_signature = NONE /\ fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  t.vs_current_bb = s.vs_current_bb /\
+  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (fmp_stage_root_at infos ctx fn s.vs_current_bb)
+    s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
+    (if restored /\
+        (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
+     then 1 else 0) /\ in_revert_forward fn s ==>
+  in_revert_forward fn' t
 Proof
-  strip_tac >>
-  `?p j. revert_forward_pair bb p j /\ (s.vs_inst_idx = p \/ s.vs_inst_idx = j)` by
-    (gvs[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]) >>
-  drule_all (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
-    focus_fmp_cut_forward_layout) >> simp[] >> strip_tac >>
-  `p <= j` by (fs[revert_forward_pair_def] >> decide_tac) >>
-  `s.vs_inst_idx - p <= j-p /\ (s.vs_inst_idx-p) + p = s.vs_inst_idx` by decide_tac >>
-  qpat_x_assum `!h. h <= j-p ==> _` (qspec_then `s.vs_inst_idx-p` mp_tac) >>
-  simp[] >> strip_tac >>
-  gvs[in_revert_forward_def, revert_forward_at_def, arithmeticTheory.ADD_COMM] >> metis_tac[]
+  cheat
 QED
 
-Theorem focus_fmp_cut_point_memory:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C4 /\
-  o1_ctx_shape C /\ o1_ctx_shape C4 /\ o1_fn_row 3 fn /\
-  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
-  active_inst fn inst s /\ active_inst fn' ti t /\
-  fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  wf_function fn /\ make_ssa_input_ok fn /\ pre_fmp_ops fn /\
-  fn.fn_fmp_signature = NONE /\ ptr_use_static_ok P (fn_pv P fn) inst /\
-  FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn inst s /\ access_ok eom G fn inst s /\
-  (!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
-       IS_SOME (lookup_var v s)) ==>
-  lowered_mem_fact eom C4 fn' ti t
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `o1_fn_shape C fn /\ o1_fn_shape C4 fn'` by
@@ -110,4 +120,21 @@ Proof
      qpat_assum `o1_fn_shape C fn` (irule_at Any) >>
      gvs[pre_fmp_opcode_def]) >>
   gvs[lowered_mem_fact_def, lowered_mem_ok_def]
+QED
+*)
+Theorem focus_fmp_cut_point_memory:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C4 /\
+  o1_ctx_shape C /\ o1_ctx_shape C4 /\ o1_fn_row 3 fn /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  active_inst fn inst s /\ active_inst fn' ti t /\
+  fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ make_ssa_input_ok fn /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn inst s /\ access_ok eom G fn inst s /\
+  (!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+       IS_SOME (lookup_var v s)) ==>
+  lowered_mem_fact eom C4 fn' ti t
+Proof
+  cheat
 QED

@@ -34,7 +34,10 @@ local
 in
   val expr_state_ind_principle =
     CONV_RULE (DEPTH_CONV BETA_CONV)
-      (SPECL [p0,p1,p2,p3,p4,p5,p6,p7,p8,p9] evaluate_ind)
+      (* Original scratch stop:
+(SPECL [p0,p1,p2,p3,p4,p5,p6,p7,p8,p9] evaluate_ind)
+*)
+(SPECL [p0,p1,p2,p3,p4,p5,p6,p7,p8,p9,p6] evaluate_ind)
 end
 
 Theorem trace_state_trans[local]:

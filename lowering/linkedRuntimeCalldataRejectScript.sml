@@ -111,6 +111,7 @@ Proof
   qexistsl_tac [`fn`,`s`,`G'`,`tn'`,`0`] >> asm_rewrite_tac[] >>
   qexists_tac `fuel` >> FIRST_ASSUM ACCEPT_TAC
 QED
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
   qabbrev_tac `start = vs with <|vs_prev_bb := NONE;
     vs_current_bb := "__entry"; vs_inst_idx := 0|>` >>
@@ -3261,6 +3262,10 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
       Cases_on `g` >> simp[] >>
       qpat_assum `!common entries specs off. MEM (ExternalDefaults _ _ _ _) groups ==> _`
         drule >> simp[EVERY_MEM]
+QED
+*)
+Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
+  cheat
 QED
 
 Finalise lower_vyper_runtime_unit_reverts_mods

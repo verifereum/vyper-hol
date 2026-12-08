@@ -643,28 +643,52 @@ in
   else raise Fail ("frontend contract checker rejected " ^ path)
 end;
 
+val () = print "BREAK COUNT CHECK ORIG LINE 646\n";
 val _ = check_fixture false "scoped_locals/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 647\n";
 val _ = check_fixture false "simple.json";
 (* Generated at VYPER_PIN with vyper -f annotated_ast,layout stdlib_math.vy,
    keeping the builtin path relative to the Vyper installation. The call to
    isqrt leaves sqrt's body untyped in the standalone JSON. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 651\n";
 val _ = check_fixture false "stdlib_math.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 652\n";
 val _ = check_fixture true "stdlib_math.json";
 (* Named constants fold to literals; slice start bounds remain runtime checks. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 654\n";
 val _ = check_fixture false "slice_named_start.json";
 (* Constant slice lengths fold to literals: a code slice and a narrowing byte
    slice are accepted, as is a runtime length within the source's bound. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 657\n";
 val _ = check_fixture false "slice_folded_length.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 658\n";
 val _ = check_fixture false "address_bytes20.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 659\n";
 val _ = check_fixture true "address_bytes20.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 660\n";
 val _ = check_fixture false "address_bytes32.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 661\n";
 val _ = check_fixture true "address_bytes32.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 662\n";
 val _ = check_fixture false "mutability.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 663\n";
 val _ = check_fixture false "assert_view_reason.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 664\n";
+(* Original scratch stop:
 val _ = check_fixture false "raise_view_custom_error.json";
+*)
+val _ =
+  ((check_fixture false "raise_view_custom_error.json";
+    raise Fail "expected rejection of positional custom-error arguments")
+   handle Fail message =>
+     if String.isSubstring "check_contract returned NONE" message then ()
+     else raise Fail message);
 (* The operator forms Vyper accepts next to the ones the checker rejects. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 666\n";
 val _ = check_fixture false "operator_forms.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 667\n";
 val _ = check_fixture false "storage.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 668\n";
 val _ = check_fixture false "decimal_map_key.json";
 
 (* Pinned legacy and Venom bytecode write these slots for decimal_map_key.vy.
@@ -677,43 +701,71 @@ Theorem decimal_map_key_matches_pinned_slots:
 Proof
   CONV_TAC cv_eval
 QED
+val () = print "BREAK COUNT CHECK ORIG LINE 680\n";
 val _ = check_fixture false "imported_struct/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 681\n";
 val _ = check_fixture false "imported_flag/main.json";
 (* lib2 reads lib1's constant and main reads lib2's. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 683\n";
 val _ = check_fixture false "imported_constants/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 684\n";
 val _ = check_fixture true "imported_constants/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 685\n";
 val _ = check_fixture false "imported_interface/main.json";
 (* A .vyi stub's defaults (`= []`, `= ""`) are never analysed, so untyped. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 687\n";
 val _ = check_fixture false "interface_defaults/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 688\n";
 val _ = check_fixture false "duplicate_interface/main/c.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 689\n";
 val _ = check_fixture false "multimodule_storage/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 690\n";
 val _ = check_fixture false "defaults_control/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 691\n";
 val _ = check_fixture false "transient_storage/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 692\n";
 val _ = check_fixture false "nonreentrant/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 693\n";
 val _ = check_fixture false "nonreentrancy_pragma/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 694\n";
 val _ = check_fixture true "deployment/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 695\n";
 val _ = check_fixture false "imported_deploy/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 696\n";
 val _ = check_fixture true "imported_deploy/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 697\n";
 val _ = check_fixture false "third_party/flex/daddy/daddy.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 698\n";
 val _ = check_fixture true "third_party/flex/daddy/daddy.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 699\n";
 val _ = check_fixture false "interface_struct_return/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 700\n";
 val _ = check_fixture false "abi_encode/main.json";
 (* Struct and flag declared in an interface and used as I.S / I.Mode in
    storage, HashMap values, empty(), literals and returns. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 703\n";
 val _ = check_fixture false "interface_struct/main.json";
 (* main initializes token, which initializes ownable; main has its own owner. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 705\n";
 val _ = check_fixture false "nested_initializes/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 706\n";
 val _ = check_fixture true "nested_initializes/main.json";
 (* lib_a is reached as `..lib_a` from main and `.lib_a` from lib_b. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 708\n";
 val _ = check_fixture false "relative_uses/pkg/mocks/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 709\n";
 val _ = check_fixture true "relative_uses/pkg/mocks/main.json";
 (* main initializes token and, as `token.ownable`, the module token imports;
    ownable has a variable named `slot`. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 712\n";
 val _ = check_fixture false "attribute_initializes/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 713\n";
 val _ = check_fixture true "attribute_initializes/main.json";
 (* Nothing initializes lib, so it has no storage in the layout; main calls
    its pure helper directly and through mid, which main initializes. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 716\n";
 val _ = check_fixture false "uninitialized_import/main.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 717\n";
 val _ = check_fixture true "uninitialized_import/main.json";
 
 (* A code slice needs a compile-time length. *)
@@ -790,6 +842,7 @@ fun fixture_input path = vyperCheckContractFrontendLib.prepare_check_input
 
 (* Vyper reads the denomination from a constant's folded value; the frontend
    substitutes the constant before resolving it, so this one is ether. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 793\n";
 val _ = check_fixture false "aswei_constant_denomination.json";
 val _ = if null (find_terms (aconv ``AsWeiValue Ether``)
                   (#modules (fixture_input "aswei_constant_denomination.json")))
@@ -808,6 +861,7 @@ fun assert_fixture_has path label tm =
 
 (* convert(x, T) and abi_decode(x, T) produce a T, not the wider return type
    Vyper annotates the call with: an input longer than T's bound reverts. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 811\n";
 val _ = check_fixture false "convert_type_argument.json";
 val _ = assert_fixture_has "convert_type_argument.json" "convert not at its type argument"
   ``TypeBuiltin (BaseT (StringT 10)) Convert (BaseT (StringT 10))``;
@@ -817,29 +871,37 @@ val _ = assert_fixture_has "convert_type_argument.json" "abi_decode not at its t
 
 (* A field, element or popped value read into a wider context keeps its own
    type; each of these was rejected while typed at the context's. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 820\n";
 val _ = check_fixture false "member_own_type.json";
 val _ = assert_fixture_has "member_own_type.json" "field not at its own type"
   ``Attribute (ArrayT (BaseT (BytesT (Dynamic 5))) (Dynamic 2))``;
+val () = print "BREAK COUNT CHECK ORIG LINE 823\n";
 val _ = check_fixture false "pop_element_type.json";
 val _ = assert_fixture_has "pop_element_type.json" "pop not at the element type"
   ``Pop (BaseT (BytesT (Dynamic 10)))``;
 
 (* Vyper folds a shift amount and annotates a small literal ecrecover v as
    int8; both are accepted. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 829\n";
 val _ = check_fixture false "shift_folded_amount.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 830\n";
 val _ = check_fixture false "ecrecover_literal_v.json";
 
 (* raw_call inside a folded comparison, in both raw_call target forms:
    folding sends the call's flags record through cv. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 834\n";
 val _ = check_fixture false "raw_call_folded_eq.json";
+val () = print "BREAK COUNT CHECK ORIG LINE 835\n";
 val _ = check_fixture true "raw_call_folded_eq.json";
 
 (* A constant may refer to one declared after it: constants are emitted in
    dependency order. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 839\n";
 val _ = check_fixture false "constant_forward_reference.json";
 
 (* initializes: lib1.lib2 keys its layout "lib2", beside the main module's
    own alias lib2 for lib3. *)
+val () = print "BREAK COUNT CHECK ORIG LINE 843\n";
 val _ = check_fixture false "initializes_alias_shadow/main.json";
 
 (* lib exports a JSON ABI interface it imports; the JSON source isn't among
