@@ -12527,11 +12527,11 @@ QED
 Finalise compile_external_return_shape_mode[local]
 
 Theorem compile_external_inf_return_shape_mode[local]:
-  !val_op sf ce bt n.
+  !val_op ce bt n.
     (bt = BaseT (BytesT (Dynamic n)) \/ bt = BaseT (StringT n)) ==>
     shape_mode_step F F compiler_label
       (\st. plain_operand st val_op)
-      (compile_external_inf_return val_op (type_to_abi_enc_info sf ce (TupleT [bt])))
+      (compile_external_inf_return val_op (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])))
       (\u st. T)
 Proof
   cheat

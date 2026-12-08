@@ -603,10 +603,10 @@ QED
 
 Definition inf_return_dalloca_chunk_def:
   inf_return_dalloca_chunk chunk k <=>
-    ?val_op bt n sf ce sa sr x.
+    ?val_op bt n ce sa sr x.
       (bt = BaseT (BytesT (Dynamic n)) \/ bt = BaseT (StringT n)) /\
       compile_external_inf_return val_op
-        (type_to_abi_enc_info sf ce (TupleT [bt])) sa = (x,sr) /\
+        (type_to_abi_enc_info ce.ce_struct_fields ce (TupleT [bt])) sa = (x,sr) /\
       sr.cs_current_bb = sa.cs_current_bb /\
       chunk = DROP (LENGTH sa.cs_current_insts) sr.cs_current_insts /\
       k < LENGTH chunk /\ (EL k chunk).inst_opcode = DALLOCA /\
