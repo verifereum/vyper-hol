@@ -30,6 +30,20 @@ Proof
     simp[cv_if_def, c2n_def]]
 QED
 
+Definition native_power_two_def:
+  native_power_two n = 2 ** MIN n 4096
+End
+
+Theorem cv_exp_native_eq:
+  cv_exp b e =
+    if cv$c2n b = 2 /\ cv$c2n e < 4097 then cv$Num (native_power_two (cv$c2n e))
+    else cv_exp b e
+Proof
+  Cases_on `cv$c2n e < 4096` >>
+  rw[native_power_two_def, cv_exp_def, arithmeticTheory.MIN_DEF] >>
+  `cv$c2n e = 4096` by decide_tac >> simp[]
+QED
+
 Definition test_result_summary_def:
   test_result_summary (res : unit + vyperState$exception) =
     case res of
@@ -76,6 +90,11 @@ val (keccak_equations,after_keccak) =
   List.partition (has_head (map head_of (cv_eqs_for keccak))) equations;
 val (parse_equations,runner_equations) =
   List.partition (has_head (map head_of (cv_eqs_for parse_code))) after_keccak;
+val exponent = prim_mk_const {Thy = "cv", Name = "cv_exp"};
+val () = if List.exists (has_head [exponent]) equations then ()
+         else raise Fail "runner no longer emits cv_exp";
+val exponent_equation =
+  CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV cv_exp_eq))) cv_exp_native_eq;
 val () = print ("Emitting run_test: " ^ Int.toString (length equations) ^
                 " CV equations\n");
 
@@ -98,6 +117,7 @@ val () = List.app (fn (c,n) => number c n)
    (``$* : num -> num -> num``, "mul"),
    (``$DIV``, "divide"), (``$MOD``, "modulo"),
    (``$< : num -> num -> bool``, "less"), (``SUC``, "suc")];
+val () = number ``native_power_two`` "power_two";
 
 val primitives =
   [cv_fst_def, cv_snd_def, cv_ispair_def, c2n_def,
@@ -155,8 +175,9 @@ in
 end;
 
 fun print_equations equations = let
+  fun native_exp th = if has_head [exponent] th then exponent_equation else th
   val chunks = ref []
-  val th = !EmitML.reshape_thm_hook (LIST_CONJ (map normalize equations))
+  val th = !EmitML.reshape_thm_hook (LIST_CONJ (map (normalize o native_exp) equations))
   val () = PP.prettyPrint (fn s => chunks := s :: !chunks,75)
     (typed_numerals (EmitML.pp_defn_as_ML ["RunTest","num"] (concl th)))
 in String.concat (List.rev (!chunks)) end;
