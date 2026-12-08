@@ -4,6 +4,7 @@ Ancestors
   cfgWf cfgHelpers livenessProofs fmpStepRewrite fmpStepRewriteSupply
   fmpStepRewriteOrigin makeSsaCurrentLiveTransport fmpStageFmpStepsInvokePosition
   fmpEntryRootPhase fmpLowerDefs fmpStageReclaimSound fmpStageRel contextCodegenRel
+  fmpStageFmpStepsEntryState fmpLowerSequenceExec venomLayout words relation finite_map
   venomExecSemantics venomState venomInst frameCfgBoundary list
 
 Theorem fmp_entry_jump_successor[local]:
@@ -390,4 +391,57 @@ Proof
   qexistsl_tac [`root.inst_id`, `bound`] >>
   simp[get_instruction_def, LENGTH_TAKE, EL_APPEND_EQN] >>
   metis_tac[arithmeticTheory.LESS_EQ_IFF_LESS_SUC, arithmeticTheory.ADD1]
+QED
+
+Theorem fmp_run_entry_jump_root:
+  fmp_stage_lowered infos ctx runner fn fn' /\ wf_function fn /\
+  fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn = SOME (entry,rp) /\
+  fmp_stage_root_at infos ctx fn lbl = SOME (lbl,s.vs_inst_idx) /\ lbl <> entry /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ s.vs_current_bb = lbl /\
+  t.vs_current_bb = lbl /\ t.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
+  s.vs_inst_idx = t.vs_inst_idx /\ w2n t.vs_initial_fmp = fmp0 /\
+  (!l end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\
+  initial_fmp_value fmp0 eom <= w2n (raw : bytes32) /\
+  w2n raw <= w2n s.vs_fmp ==>
+  ?seed t1 floor.
+    (!k. fmp_target_run k C' fn.fn_name t 1 t1) /\
+    lookup_var runner t1 = SOME (n2w seed) /\ fmp0 <= seed /\ seed <= w2n raw /\
+    fmp_locked_floor C' fmp0 (w2n raw) fn s seed [] [] floor /\
+    (floor = SOME seed <=>
+      fmp_stage_entry_phase infos ctx fn lbl s.vs_inst_idx = FmpAfterUse) /\
+    (!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl l ==>
+       ?end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound /\ end_bound <= seed)
+Proof
+  strip_tac >> drule_all fmp_lowered_entry_jump_root >> strip_tac >>
+  drule_all fmp_entry_seed_bounds >> strip_tac >>
+  qabbrev_tac `seed = initial_fmp_value fmp0 bound` >>
+  `!k. fmp_target_run k C' fn.fn_name t 1
+    ((update_var runner (n2w seed) t) with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (gen_tac >> qpat_x_assum `Abbrev (seed = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+      get_instruction bb' t.vs_inst_idx = SOME (mk_inst id INITIAL_FMP [Lit (n2w bound)] [runner])` by
+       simp[] >>
+     drule_all fmp_target_run_initial_fmp >> simp[]) >>
+  `!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl l ==>
+       ?end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound /\ end_bound <= seed` by
+    metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+  Cases_on `fmp_stage_entry_phase infos ctx fn lbl s.vs_inst_idx`
+  >- (qpat_x_assum `fmp_stage_entry_phase _ _ _ _ _ = FmpBeforeUse` mp_tac >>
+      fs[fmp_stage_entry_phase_def, fmp_entry_phase_def] >> IF_CASES_TAC >> simp[])
+  >- (qexistsl_tac [`seed`,
+        `(update_var runner (n2w seed) t) with vs_inst_idx := SUC t.vs_inst_idx`,
+        `NONE`] >>
+      simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE,
+           fmp_locked_floor_def, fmp_entry_snapshot_def] >>
+      qexistsl_tac [`infos`, `ctx`, `runner`] >> gvs[]) >>
+  qexistsl_tac [`seed`,
+    `(update_var runner (n2w seed) t) with vs_inst_idx := SUC t.vs_inst_idx`,
+    `SOME seed`] >>
+  simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE,
+       fmp_locked_floor_def, fmp_entry_snapshot_def] >>
+  qexistsl_tac [`infos`, `ctx`, `runner`] >>
+  gvs[fmp_frontier_rel_def, fmp_entry_floor_witness_def] >>
+  qexistsl_tac [`id`, `n2w bound`] >>
+  simp[RTC_REFL, Abbr `seed`]
 QED
