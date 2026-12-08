@@ -503,6 +503,40 @@ Definition fmp_memory_ceiling_def:
   (fmp_memory_ceiling eom (SOME floor) = MIN eom floor)
 End
 
+Theorem fmp_entry_lock_successor:
+  fn_is_context_entry ctx fn /\
+  fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse /\
+  MEM next (cfg_succs_of (cfg_analyze fn) lbl) ==>
+  fmp_stage_entry_phase infos ctx fn next next_idx = FmpAfterUse /\
+  fmp_stage_root_at infos ctx fn next = NONE
+Proof
+  strip_tac >>
+  `MEM next (fmp_entry_after_use infos fn)` by
+    (fs[fmp_stage_entry_phase_def, fmp_entry_phase_def, AllCaseEqs(), EXISTS_MEM]
+     >- (irule fmp_entry_after_use_closed >>
+         qexists_tac `lbl` >> simp[RTC_SINGLE])
+     >> metis_tac[fmp_entry_touch_locks]) >>
+  simp[fmp_stage_entry_phase_def, fmp_entry_phase_def, fmp_stage_root_at_def,
+       fmp_stage_roots_def] >>
+  Cases_on `fmp_stage_root infos ctx fn` >> simp[alistTheory.ALOOKUP_def] >>
+  rename1 `SOME p` >> PairCases_on `p` >>
+  Cases_on `fmp_entry_root_blocks infos fn` >>
+  simp[alistTheory.ALOOKUP_def, alistTheory.ALOOKUP_NONE, MAP_MAP_o, combinTheory.o_DEF] >>
+  metis_tac[fmp_entry_roots_before_use]
+QED
+
+Theorem fmp_entry_floor_successor:
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
+  MEM next (cfg_succs_of (cfg_analyze fn) lbl) /\
+  fmp_stage_root_at infos ctx fn next = NONE ==>
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 next seed
+Proof
+  simp[fmp_entry_floor_witness_def] >> strip_tac >>
+  qexistsl_tac [`rl`, `ri`, `bb`, `id`, `bound`] >> simp[] >>
+  irule RTC_TRANS >> qexists_tac `lbl` >> simp[] >>
+  irule RTC_SINGLE >> simp[]
+QED
+
 (* Why: the joint relation at a source point (stk PG G tn fn s, as
    frame_reachable names them) and the target state t with saved frames
    ts: the geometry of sm, the active frame, the saved frames, and the
