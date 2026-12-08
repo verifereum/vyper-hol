@@ -130,8 +130,9 @@ val cut_data = ``
      ?y. FLOOKUP t1.vs_vars v = SOME y /\
          (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
            (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-  ld_memory_agree (fmp_ld_sites sm) eom
-    (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+  (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk (ts : (venom_state # num) list) floor /\
+    ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
   ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1``;
 
 Theorem cut_pure_data[local]:
@@ -152,7 +153,8 @@ Proof
   gvs[update_var_def, ld_shared_agree_def, FLOOKUP_UPDATE, step_prov_def,
       set_var_taint_def, op_taint_def] >>
   Cases_on `out_prov PG G inst (s with vs_vars := s.vs_vars |+ (out,x))` >>
-  gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]
+  gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+  qexists_tac `floor` >> simp[]
 QED
 
 Theorem cut_clean_step[local]:

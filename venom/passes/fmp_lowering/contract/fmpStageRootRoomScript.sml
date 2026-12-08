@@ -46,9 +46,13 @@ Proof
   fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem fmp_stage_installed_root_room:
+Theorem fmp_stage_installed_root_room_by_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
-  o1_ctx_shape C /\ o1_static_inv D C vs /\ fmp_variant_room (SOME fmp) C' vs' ==>
+  o1_ctx_shape C /\ fmp_free_ctx C /\ max_live_eom C = SOME eom /\
+  (!entry src. C.ctx_entry = SOME entry /\
+     lookup_function entry C.ctx_functions = SOME src ==>
+     !lbl bound. FLOOKUP src.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+  fmp_variant_room (SOME fmp) C' vs' ==>
   !g i bound.
     MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
     i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
@@ -58,7 +62,6 @@ Proof
   `max_live_eom C' = max_live_eom C` by
     (irule ctx_pass_stage_max_live_eom >> goal_assum (drule_at Any) >>
      simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
-  qpat_x_assum `o1_static_inv _ _ _` (strip_assume_tac o REWRITE_RULE [o1_static_inv_def]) >>
   `initial_fmp_value (w2n vs'.vs_initial_fmp) eom <= w2n fmp` by
     fs[fmp_variant_room_def] >>
   rpt strip_tac >>
@@ -86,4 +89,17 @@ Proof
   drule fmp_fn_pass_step_result >> strip_tac >>
   drule_all fmp_lower_function_root_room >> simp[EVERY_MEM] >>
   metis_tac[]
+QED
+
+Theorem fmp_stage_installed_root_room:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ o1_static_inv D C vs /\ fmp_variant_room (SOME fmp) C' vs' ==>
+  !g i bound.
+    MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
+    i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+    initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound) <= w2n fmp
+Proof
+  disch_then (strip_assume_tac o REWRITE_RULE [o1_static_inv_def]) >>
+  mp_tac (Q.INST [`eom` |-> `eom`] fmp_stage_installed_root_room_by_end) >>
+  impl_tac >- metis_tac[] >> simp[]
 QED
