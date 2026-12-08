@@ -85,19 +85,24 @@ Definition read_window_anchored_def:
             anchored_before insts k p v
 End
 
+Definition decode_abort_prefix_at_def:
+  decode_abort_prefix_at bb (s:venom_state) <=>
+    if s.vs_inst_idx < LENGTH bb.bb_instructions /\
+       MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+    then
+      ?m s' out.
+        read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+        step_inst_base (EL s.vs_inst_idx bb.bb_instructions) s = OK s' /\
+        (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+        !v. pure_decode_run
+              (TAKE (m - s.vs_inst_idx)
+                 (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+              (update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx)
+    else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s
+End
+
 Definition in_decode_abort_prefix_def:
   in_decode_abort_prefix (fn:ir_function) (s:venom_state) <=>
     ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      if s.vs_inst_idx < LENGTH bb.bb_instructions /\
-         MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
-      then
-        ?m s' out.
-          read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
-          step_inst_base (EL s.vs_inst_idx bb.bb_instructions) s = OK s' /\
-          (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
-          !v. pure_decode_run
-                (TAKE (m - s.vs_inst_idx)
-                   (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
-                (update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx)
-      else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s
+         decode_abort_prefix_at bb s
 End

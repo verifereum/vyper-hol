@@ -110,7 +110,10 @@ Definition mem_safe_defs:
     case get_instruction bb s.vs_inst_idx of
       NONE => T
     | SOME inst =>
-        (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s) /\
+        (revert_forward_at bb s.vs_inst_idx \/
+         MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+         decode_abort_prefix_at bb s \/
+         mem_safe_step fuel ctx inst s) /\
         case step_inst fuel ctx inst s of
           OK s' =>
             if is_terminator inst.inst_opcode then T
