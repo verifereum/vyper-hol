@@ -79,6 +79,16 @@ class NativeInputTests(unittest.TestCase):
                 self.assertEqual(record["name"], name)
                 self.assertEqual(record["status"], "passed")
 
+    def test_dump_input_requires_raw_storage(self) -> None:
+        result = subprocess.run(
+            [str(RUNNER), "--live-storage", "--dump-input"],
+            input='[{"trace_type":"clear_transient_storage"}]',
+            text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("--dump-input requires raw storage comparison", result.stderr)
+
     def test_single_document_and_json_whitespace(self) -> None:
         document = json.dumps([{"trace_type": "clear_transient_storage"}])
         for source in ("stdin", "file"):

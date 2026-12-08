@@ -40,10 +40,10 @@ structure RunTestMain = struct
       | go (Pair (a,b)) rest = "P " :: go a (" " :: go b rest)
   in String.concat (go cv []) end
 
-  fun execute dump (name,traces) = let
+  fun execute live dump (name,traces) = let
     val input = JsonImportCV.encode (JsonImportCV.mk_list
       (traces,JsonImportCV.named_type {Thy="vyperTestRunner",Tyop="trace"}))
-    val result = run_test input
+    val result = run_test live input
     val (passed,message) =
       case test_result_summary result of
         Pair (Num flag,text) =>
@@ -60,19 +60,25 @@ structure RunTestMain = struct
   in passed end
 
   fun main () = let
+    val (live,args) = case CommandLine.arguments () of
+        "--live-storage"::rest => (true,rest)
+      | args => (false,args)
     val (dump,path) =
-      case CommandLine.arguments () of
+      case args of
         ["--dump-input",path] => (true,SOME path)
       | ["--dump-input"] => (true,NONE)
       | [path] => (false,SOME path)
       | [] => (false,NONE)
-      | _ => raise Fail "usage: run-test [--dump-input] [case.json]"
+      | _ => raise Fail "usage: run-test [--live-storage | --dump-input] [case.json]"
+    val () = if live andalso dump
+             then raise Fail "--dump-input requires raw storage comparison"
+             else ()
     val json = case path of
         SOME file => jsonDocumentLib.parse_file file
       | NONE => jsonDocumentLib.parse_document (JSONParser.openStream TextIO.stdIn)
     val cases = Decode.decode_cases json
     val () = if null cases then raise Fail "input contains no test cases" else ()
-    val passed = List.foldl (fn (item,all) => execute dump item andalso all) true cases
+    val passed = List.foldl (fn (item,all) => execute live dump item andalso all) true cases
   in if passed then ()
      else OS.Process.exit OS.Process.failure end
 end
