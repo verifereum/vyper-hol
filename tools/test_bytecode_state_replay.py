@@ -15,7 +15,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from bytecode_state_fuzz import ROOT, RUNNER, replay, run_case
+from bytecode_state_fuzz import ROOT, RUNNER, replay, run_program
 
 
 SEEDED_SOURCE = """stored: public(uint256)
@@ -163,8 +163,10 @@ class StateReplayIntegrationTests(unittest.TestCase):
         # Exercise the same real fresh-worker/native path as the public driver.
         with self.binary.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        report = run_case(case, config, SimpleNamespace(
+        result = run_program(case, config, SimpleNamespace(
             reference_timeout=90, runner=self.binary, timeout=30), digest)
+        self.assertIsNone(result.reference_failure)
+        report = self.load(case, "report.json")
         self.assertEqual(report["status"], "passed", report)
         self.assertEqual(report["checkpoints"], 1)
         self.assertEqual(report["native"]["status"], "passed")

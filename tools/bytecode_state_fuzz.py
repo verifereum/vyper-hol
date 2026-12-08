@@ -20,18 +20,26 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
 from dataclasses import asdict, dataclass
+from functools import cache
 import hashlib
 import json
 import os
 from pathlib import Path
 from queue import SimpleQueue
 import selectors
+from shutil import copyfile
 import subprocess
 import sys
 import traceback
+from typing import TYPE_CHECKING
 import warnings
 
 from bytecode_program import generated_deployment, generated_source, plan_calls
+
+if TYPE_CHECKING:
+    from bytecode_state_oracle import ReferenceProgram
+
+__all__ = ["ROOT", "RUNNER", "ReferenceClient", "main", "native_outcome", "replay", "run_program"]
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tests/.emit/run-test"
@@ -76,32 +84,81 @@ def load_scenario(path: Path) -> dict:
     return scenario
 
 
+@dataclass(frozen=True)
+class _CaptureRequest:
+    program_dir: str
+    sequences: int
+
+    def directory(self, index: int) -> Path:
+        root = Path(self.program_dir)
+        return root / f"sequence_{index:03d}" if index else root
+
+    def config(self, program: dict, index: int) -> dict:
+        if not index:
+            return program
+        return dict(program, name=f"{program['name']}_sequence_{index:03d}",
+                    seed=f"{program['seed']}:calls:{index}")
+
+
 class ReferenceWorker:
     def __init__(self) -> None:
         self.provenance: dict | None = None
 
     def serve(self) -> int:
         # Keep the acknowledgment pipe separate from Python and native output.
-        with os.fdopen(os.dup(1), "wb", buffering=0) as protocol:
+        with (os.fdopen(os.dup(1), "wb", buffering=0) as protocol,
+              os.fdopen(os.dup(2), "wb") as idle):
             for line in sys.stdin:
-                config_path = Path(json.loads(line))
-                directory = config_path.parent
-                with ((directory / "reference.stdout").open("wb") as stdout,
-                      (directory / "reference.stderr").open("wb") as stderr,
-                      warnings.catch_warnings()):
-                    os.dup2(stdout.fileno(), 1)
-                    os.dup2(stderr.fileno(), 2)
-                    code = self.run_case(config_path)
-                protocol.write(b"0" if code == 0 else b"2")
-                if code:
-                    return code
+                request = _CaptureRequest(**json.loads(line))
+                for status in self._capture_program(request, idle.fileno()):
+                    if status == "passed":
+                        protocol.write(b"0")
+                    elif status == "compiler-rejected":
+                        protocol.write(b"1")
+                    else:
+                        protocol.write(b"2")
+                        return 2
         return 0
 
-    def run_case(self, config_path: Path) -> int:
-        from bytecode_state_oracle import CompilerRejected, ReferenceRun, verify_vyper
+    def _capture_program(self, request: _CaptureRequest, idle: int) -> Iterator[str]:
+        from bytecode_state_oracle import ReferenceProgram
 
-        config = json.loads(config_path.read_text())
-        directory = config_path.parent
+        root = request.directory(0)
+        config = json.loads((root / "case.json").read_text())
+
+        @cache
+        def program() -> ReferenceProgram:
+            return ReferenceProgram(
+                (root / "source.vy").read_text(), source_dir=Path(config["source_dir"]),
+                constructor_args=config.get("constructor_args", []),
+                value=config.get("deployment_value", 0), optimize=config["optimize"],
+                experimental_codegen=config["experimental_codegen"],
+            )
+
+        for index in range(request.sequences):
+            directory = request.directory(index)
+            sequence = request.config(config, index)
+            if index:
+                directory.mkdir()
+            with ((directory / "reference.stdout").open("wb") as stdout,
+                  (directory / "reference.stderr").open("wb") as stderr,
+                  warnings.catch_warnings()):
+                os.dup2(stdout.fileno(), 1)
+                os.dup2(stderr.fileno(), 2)
+                if index:
+                    copyfile(root / "source.vy", directory / "source.vy")
+                    write_json(directory / "case.json", sequence)
+                status = self._capture(directory, sequence, config["seed"], program)
+            os.dup2(idle, 1)
+            os.dup2(idle, 2)
+            yield status
+            if status != "passed":
+                return
+
+    def _capture(self, directory: Path, config: dict, program_seed: str,
+                 program: Callable[[], ReferenceProgram]) -> str:
+        from bytecode_state_oracle import CompilerRejected, verify_vyper
+
         response = {"status": "reference-error", "checkpoints": 0}
         run = None
         try:
@@ -109,18 +166,13 @@ class ReferenceWorker:
                 self.provenance = verify_vyper(Path(config["vyper"]), ROOT)
                 self.provenance["python_hash_seed"] = os.environ.get("PYTHONHASHSEED", "random")
             response["provenance"] = self.provenance
-            run = ReferenceRun(
-                (directory / "source.vy").read_text(), name=config["name"],
-                source_dir=Path(config["source_dir"]),
-                constructor_args=config.get("constructor_args", []),
-                value=config.get("deployment_value", 0),
-                optimize=config["optimize"], experimental_codegen=config["experimental_codegen"],
-            )
+            run = program().deploy(config["name"])
             calls = config["calls"]
             if calls is None:
                 calls = ([] if run.contract is None else
-                         plan_calls(run.abi, config["seed"], config["calls_per_case"],
-                                    run.addresses, generated=config.get("generated", False)))
+                         plan_calls(run.abi, program_seed, config["calls_per_case"],
+                                    run.addresses, generated=config.get("generated", False),
+                                    call_seed=config["seed"]))
             write_json(directory / "calls.json", {
                 "constructor_args": config.get("constructor_args", []),
                 "deployment_value": config.get("deployment_value", 0), "calls": calls,
@@ -142,7 +194,7 @@ class ReferenceWorker:
                     trace.get("trace_type") == "state_checkpoint" for trace in run.traces
                 )
             write_json(directory / "reference.json", response)
-        return 0 if response["status"] in ("passed", "compiler-rejected") else 2
+        return response["status"]
 
 
 class ReferenceClient:
@@ -157,7 +209,8 @@ class ReferenceClient:
             self.process = None
             self.key = None
 
-    def run(self, directory: Path, config: dict, timeout: float) -> dict:
+    def capture(self, directory: Path, config: dict, timeout: float, *,
+                sequences: int = 1) -> Iterator[dict]:
         key = (Path(config["vyper"]).resolve(), str(config["python_hash_seed"]))
         if self.process is None or self.process.poll() is not None or self.key != key:
             self.close()
@@ -168,23 +221,26 @@ class ReferenceClient:
             )
             self.key = key
         process = self.process
+        request = _CaptureRequest(str(directory.resolve()), sequences)
         try:
-            request = json.dumps(str((directory / "case.json").resolve())) + "\n"
-            process.stdin.write(request.encode())
+            process.stdin.write((json.dumps(asdict(request)) + "\n").encode())
             with selectors.DefaultSelector() as selector:
                 selector.register(process.stdout, selectors.EVENT_READ)
-                if not selector.select(timeout):
-                    raise subprocess.TimeoutExpired(process.args, timeout)
-                acknowledgment = process.stdout.read(1)
-            if acknowledgment not in (b"0", b"2"):
-                raise OSError("reference worker exited or returned an invalid acknowledgment")
-            response = json.loads((directory / "reference.json").read_text())
+                for index in range(sequences):
+                    if not selector.select(timeout):
+                        raise subprocess.TimeoutExpired(process.args, timeout)
+                    acknowledgment = process.stdout.read(1)
+                    if acknowledgment not in (b"0", b"1", b"2"):
+                        raise OSError("reference worker exited or returned an invalid acknowledgment")
+                    response = json.loads((request.directory(index) / "reference.json").read_text())
+                    if acknowledgment == b"2":
+                        self.close()
+                    yield response
+                    if acknowledgment != b"0":
+                        return
         except (OSError, ValueError, subprocess.TimeoutExpired):
             self.close()
             raise
-        if acknowledgment == b"2":
-            self.close()
-        return response
 
 
 def native_outcome(returncode: int, stdout: str, stderr: str) -> str:
@@ -217,69 +273,104 @@ def replay(binary: Path, traces: Path, timeout: float) -> dict:
     except subprocess.TimeoutExpired as error:
         return {"status": "native-timeout", "returncode": None,
                 "stdout": captured_text(error.stdout), "stderr": captured_text(error.stderr)}
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         return {"status": "native-error", "returncode": None, "stdout": "", "stderr": str(error)}
 
 
-def run_case(directory: Path, config: dict, args, binary_digest: str, *,
-             client: ReferenceClient | None = None) -> dict:
-    config = {**config, "python_hash_seed": config.get("python_hash_seed", "0")}
-    write_json(directory / "case.json", config)
+def _case_report(directory: Path, config: dict, args: argparse.Namespace, binary_digest: str,
+                 response: dict) -> dict:
     report = {"schema_version": 1, "name": config["name"], "seed": config["seed"],
               "settings": {key: config[key] for key in ("optimize", "experimental_codegen")},
               "native_sha256": binary_digest, "status": "reference-error", "checkpoints": 0}
-    own_client = client is None
-    client = client or ReferenceClient()
-    try:
-        response = client.run(directory, config, args.reference_timeout)
-        report.update(response)
-        if response["status"] == "passed":
-            report["native"] = replay(args.runner, directory / "traces.json", args.timeout)
-            report["status"] = report["native"]["status"]
-    except subprocess.TimeoutExpired:
-        report.update(status="reference-timeout", error="reference process exceeded timeout")
-        (directory / "reference.stdout").touch(exist_ok=True)
-        (directory / "reference.stderr").touch(exist_ok=True)
-    except (OSError, ValueError, KeyError) as error:
-        report.update(status="reference-error", error=str(error))
-    finally:
-        if own_client:
-            client.close()
-    write_json(directory / "report.json", report)
+    report.update(response)
+    if response["status"] == "passed":
+        report["native"] = replay(args.runner, directory / "traces.json", args.timeout)
+        report["status"] = report["native"]["status"]
     return report
 
 
 @dataclass(frozen=True)
-class CaseResult:
+class SequenceResult:
     case: str
     status: str
     checkpoints: int
 
 
 @dataclass(frozen=True)
-class CaseCampaign:
+class ProgramResult:
+    program: str
+    sequences: tuple[SequenceResult, ...]
+    reference_failure: SequenceResult | None
+
+
+def run_program(directory: Path, config: dict, args: argparse.Namespace, binary_digest: str, *,
+                sequences: int = 1, client: ReferenceClient | None = None) -> ProgramResult:
+    config = dict(config, python_hash_seed=config.get("python_hash_seed", "0"))
+    write_json(directory / "case.json", config)
+    request = _CaptureRequest(str(directory), sequences)
+    responses: list[dict] = []
+    own_client = client is None
+    client = client or ReferenceClient()
+    try:
+        responses.extend(client.capture(directory, config, args.reference_timeout,
+                                        sequences=sequences))
+    except subprocess.TimeoutExpired:
+        if not responses:
+            (directory / "reference.stdout").touch(exist_ok=True)
+            (directory / "reference.stderr").touch(exist_ok=True)
+        responses.append(dict(status="reference-timeout", error="reference process exceeded timeout"))
+    except (OSError, ValueError, KeyError) as error:
+        responses.append(dict(status="reference-error", error=str(error)))
+    finally:
+        if own_client:
+            client.close()
+    outcomes = []
+    for index, response in enumerate(responses):
+        case_dir = request.directory(index)
+        report = _case_report(case_dir, request.config(config, index), args, binary_digest, response)
+        reference_failed = response["status"] != "passed"
+        report_path = (directory / "reference-failure.json" if index and reference_failed
+                       else case_dir / "report.json")
+        write_json(report_path, report)
+        case = case_dir.relative_to(directory.parent).as_posix()
+        outcome = SequenceResult(case, report["status"], report["checkpoints"])
+        if reference_failed:
+            return ProgramResult(directory.name, tuple(outcomes), outcome)
+        outcomes.append(outcome)
+    return ProgramResult(directory.name, tuple(outcomes), None)
+
+
+@dataclass(frozen=True)
+class Campaign:
     count: int
     jobs: int
-    run_case: Callable[[int, ReferenceClient], CaseResult]
+    run_program: Callable[[int, ReferenceClient], ProgramResult]
 
     def run(self, out: Path) -> int:
         counts = Counter()
+        sequences = 0
         checkpoints = 0
         with closing(self._results()) as results:
             for result in results:
-                counts[result.status] += 1
-                checkpoints += result.checkpoints
+                if result.reference_failure is not None:
+                    outcomes = (result.reference_failure,)
+                else:
+                    outcomes = result.sequences
+                    sequences += len(outcomes)
+                counts.update(outcome.status for outcome in outcomes)
+                checkpoints += sum(outcome.checkpoints for outcome in outcomes)
                 print(json.dumps(asdict(result)), flush=True)
         compared = counts["passed"] + counts["mismatch"]
         operational = set(counts) - {"passed", "mismatch", "compiler-rejected"}
         exitcode = 2 if operational or not compared else 1 if counts["mismatch"] else 0
-        summary = {"schema_version": 1, "counts": dict(counts), "compared": compared,
+        summary = {"schema_version": 1, "programs": self.count, "sequences": sequences,
+                   "counts": dict(counts), "compared": compared,
                    "checkpoints": checkpoints, "exitcode": exitcode}
         write_json(out / "report.json", summary)
         print(json.dumps({"summary": summary, "out": str(out)}))
         return exitcode
 
-    def _results(self) -> Iterator[CaseResult]:
+    def _results(self) -> Iterator[ProgramResult]:
         indices = range(self.count)
         jobs = min(self.jobs, self.count)
         with ExitStack() as stack:
@@ -287,7 +378,7 @@ class CaseCampaign:
                 client = ReferenceClient()
                 stack.callback(client.close)
                 for index in indices:
-                    yield self.run_case(index, client)
+                    yield self.run_program(index, client)
                 return
 
             clients: SimpleQueue[ReferenceClient] = SimpleQueue()
@@ -296,10 +387,10 @@ class CaseCampaign:
                 stack.callback(client.close)
                 clients.put(client)
 
-            def execute(index: int) -> CaseResult:
+            def execute(index: int) -> ProgramResult:
                 client = clients.get_nowait()
                 try:
-                    return self.run_case(index, client)
+                    return self.run_program(index, client)
                 finally:
                     clients.put(client)
 
@@ -317,7 +408,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, help="new output directory (never overwrites a run)")
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--jobs", type=int, default=1,
-                        help="run up to N cases in parallel (default: 1)", metavar="N")
+                        help="run up to N programs in parallel (default: 1)", metavar="N")
+    parser.add_argument("--sequences-per-program", type=int, default=4, metavar="N",
+                        help="run N independent call sequences per generated program (default: 4)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--calls-per-case", type=int, default=15,
                         help="truncate the planned prefix, then fill with ABI calls (default: 15)")
@@ -336,7 +429,8 @@ def main(argv: list[str] | None = None) -> int:
         return ReferenceWorker().serve()
     if args.out is None:
         parser.error("--out is required")
-    if min(args.count, args.calls_per_case, args.jobs, args.timeout, args.reference_timeout) <= 0:
+    if min(args.count, args.calls_per_case, args.sequences_per_program,
+           args.jobs, args.timeout, args.reference_timeout) <= 0:
         parser.error("counts and timeouts must be positive")
     if bool(args.source) != bool(args.calls):
         parser.error("--source and --calls must be supplied together")
@@ -361,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
 
-    def execute_case(index: int, client: ReferenceClient) -> CaseResult:
+    def execute_program(index: int, client: ReferenceClient) -> ProgramResult:
         seed = f"{args.seed}:{index}"
         name = f"state_{index:06d}"
         directory = args.out / name
@@ -389,11 +483,11 @@ def main(argv: list[str] | None = None) -> int:
                 "deployment_value": scenario.get("deployment_value", saved.get("deployment_value", 0)),
                 "python_hash_seed": saved.get("python_hash_seed", "0"),
             }
-        report = run_case(directory, config, args, binary_digest, client=client)
-        return CaseResult(name, report["status"], report["checkpoints"])
+        return run_program(directory, config, args, binary_digest, client=client,
+                           sequences=args.sequences_per_program if source is None else 1)
 
     count = 1 if args.source or args.smoke or args.replay_case else args.count
-    campaign = CaseCampaign(count, args.jobs, execute_case)
+    campaign = Campaign(count, args.jobs, execute_program)
     return campaign.run(args.out)
 
 

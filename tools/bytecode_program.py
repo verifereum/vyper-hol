@@ -306,8 +306,9 @@ def family(seed: str):
 
 
 def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
-               *, generated: bool = False) -> list[dict]:
-    rng = random.Random(seed)
+               *, generated: bool = False, call_seed: str | None = None) -> list[dict]:
+    call_seed = seed if call_seed is None else call_seed
+    rng = random.Random(call_seed)
     functions = [item for item in abi if item.get("type") == "function"]
     if not functions:
         raise ValueError("generated program has no external functions")
@@ -323,7 +324,7 @@ def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
              "args": [rng.choice(addresses[:-1]), rng.randint(1, 16)]},
             {"function": "state_create", "args": [amount], "value": amount},
         ]
-        prefix = (prefix + family(seed).calls(seed))[:count]
+        prefix = (prefix + family(seed).calls(call_seed))[:count]
         functions = [item for item in functions
                      if not item["name"].startswith("state_")]
     rng.shuffle(functions)

@@ -66,12 +66,49 @@ class StateDriverIntegrationTests(unittest.TestCase):
         serial_summary = json.loads(serial_run.stdout.splitlines()[-1])
         parallel_summary = json.loads(parallel_run.stdout.splitlines()[-1])
         self.assertEqual(parallel_summary["summary"], serial_summary["summary"])
+        summary = serial_summary["summary"]
+        rows = [json.loads(line) for line in serial_run.stdout.splitlines()[:-1]]
+        self.assertEqual(summary["programs"], len(rows))
+        accepted = [row for row in rows if row["reference_failure"] is None]
+        self.assertTrue(accepted)
+        self.assertEqual(summary["sequences"], len(accepted) * 4)
+        for row in accepted:
+            with self.subTest(program=row["program"]):
+                cases = [self.output / sequence["case"] for sequence in row["sequences"]]
+                self.assertEqual(len(cases), 4)
+                self.assertEqual(len({(case / "calls.json").read_bytes() for case in cases}), 4)
+                for case, sequence in zip(cases, row["sequences"]):
+                    report = json.loads((case / "report.json").read_text())
+                    self.assertEqual(report["native"]["status"], sequence["status"])
         self.assertEqual(
             {path.relative_to(parallel): path.read_bytes()
              for path in parallel.rglob("*") if path.is_file()},
             {path.relative_to(self.output): path.read_bytes()
              for path in self.output.rglob("*") if path.is_file()},
         )
+
+    def test_bad_native_encoding_only_fails_one_sequence(self) -> None:
+        runner = self.directory / "bad-output-once"
+        runner.write_text(f"#!{sys.executable}\n" + """
+from pathlib import Path
+import sys
+
+first = Path(__file__).with_suffix(".seen")
+if first.exists():
+    print('{"name":"case","status":"passed"}')
+else:
+    first.touch()
+    sys.stdout.buffer.write(bytes([255]))
+""")
+        runner.chmod(0o700)
+        result = subprocess.run(
+            self.command + ["--runner", str(runner), "--seed", "20261202", "--count", "1",
+                            "--out", str(self.output)],
+            capture_output=True, text=True, timeout=120,
+        )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        summary = json.loads((self.output / "report.json").read_bytes())
+        self.assertEqual(summary["counts"], {"native-error": 1, "passed": 3})
 
     def test_full_state_and_reverts_replay_and_corrupted_storage_fails(self):
         command = self.command + ["--smoke", "--out", str(self.output)]
@@ -80,6 +117,7 @@ class StateDriverIntegrationTests(unittest.TestCase):
         report = json.loads((self.output / "report.json").read_text())
         self.assertEqual(report["compared"], 1)
         self.assertEqual(report["counts"], {"passed": 1})
+        self.assertEqual((report["programs"], report["sequences"]), (1, 1))
         case = self.output / "state_000000"
         traces = json.loads((case / "traces.json").read_text())
         deployment = next(trace for trace in traces if trace["trace_type"] == "deployment")

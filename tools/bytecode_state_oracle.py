@@ -6,6 +6,7 @@ only full-world checkpoints and JSON argument decoding are added here.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 import importlib
 import importlib.metadata
 from functools import cache
@@ -16,7 +17,18 @@ import re
 import subprocess
 import sys
 from threading import RLock
+from typing import TYPE_CHECKING, TypeAlias
 from unittest.mock import patch
+
+if TYPE_CHECKING:
+    from tests.evm_backends.abi_contract import ABIContract
+
+    from bytecode_state_env import SnapshotPyEvmEnv
+
+__all__ = ["CompilerRejected", "OracleError", "ReferenceProgram", "ReferenceRun", "verify_vyper"]
+
+JsonArgument: TypeAlias = str | int | float | bool | list["JsonArgument"] | None
+Deploy: TypeAlias = Callable[["SnapshotPyEvmEnv"], "ABIContract"]
 
 
 class OracleError(RuntimeError):
@@ -188,32 +200,38 @@ def _reset_compiler_state() -> None:
     settings.set_global_settings(None)
 
 
-class ReferenceRun:
-    """One deterministic deployment followed by explicitly planned messages."""
+class ReferenceProgram:
+    """Deploy the pinned test compiler's one result into independent worlds."""
 
     def __init__(
         self,
         source: str,
         *,
-        name: str,
         source_dir: Path,
-        constructor_args=(),
-        value=0,
-        optimize="none",
-        experimental_codegen=True,
-    ):
+        constructor_args: Sequence[JsonArgument] = (),
+        value: int = 0,
+        optimize: str = "none",
+        experimental_codegen: bool = True,
+    ) -> None:
+        self._source = source
+        self._source_dir = source_dir.resolve()
+        self._constructor_args = constructor_args
+        self._value = value
+        self._optimize = optimize
+        self._experimental_codegen = experimental_codegen
+        self._deployment: Deploy | None = None
+
+    def deploy(self, name: str) -> ReferenceRun:
         with _LOCK:
             if _CHECKOUT is None:
-                raise OracleError("verify_vyper(checkout, hol_root) must succeed before ReferenceRun")
-            from tests.evm_backends import base_env
+                raise OracleError("verify_vyper(checkout, hol_root) must succeed before deployment")
             from tests.exports import TestExporter, TracedItem
-            from vyper.compiler.input_bundle import FilesystemInputBundle
-            from vyper.compiler.settings import OptimizationLevel, Settings
-            from vyper.exceptions import ParserException, VyperException
+
             from bytecode_state_env import SnapshotPyEvmEnv
 
-            _reset_compiler_state()
-            source_dir = source_dir.resolve()
+            if self._deployment is None:
+                _reset_compiler_state()
+            source_dir = self._source_dir
             checkout = _CHECKOUT
 
             class MemoryExporter(TestExporter):
@@ -225,70 +243,86 @@ class ReferenceRun:
                 def current_item(self):
                     return self.item
 
-            exporter = MemoryExporter()
-            self.traces = exporter.item.traces
-            self.env = SnapshotPyEvmEnv(
+            env = SnapshotPyEvmEnv(
                 gas_limit=10**10,
                 account_keys=_account_keys(),
                 tracing=False,
                 block_number=1,
                 evm_version="prague",
-                exporter=exporter,
+                exporter=MemoryExporter(),
             )
-            self.env.timestamp = 1_700_000_000
-            self.env.blob_hashes = []
-            for account in self.env.accounts:
-                self.env.set_balance(account, 10**30)
-            settings = Settings(
-                optimize=OptimizationLevel.from_string(optimize),
-                experimental_codegen=experimental_codegen,
-                evm_version="prague",
-                enable_decimals=True,
-                debug=False,
-            )
-            formats = dict.fromkeys(("abi", "bytecode", "annotated_ast_dict", "metadata"), True)
-            compile_source = base_env._compile
-            deploy = self.env.deploy
+            env.timestamp = 1_700_000_000
+            env.blob_hashes = []
+            for account in env.accounts:
+                env.set_balance(account, 10**30)
+            return ReferenceRun(env, self._deployment or self._compile_and_deploy)
 
-            def checked_compile(*args, **kwargs):
-                # VyperInternalException (including CompilerPanic) deliberately is
-                # not a VyperException. Limit classification to compilation, not
-                # ABI encoding, deployment, or execution errors.
-                try:
-                    return compile_source(*args, **kwargs)
-                except (VyperException, ParserException) as exc:
-                    raise CompilerRejected(str(exc)) from exc
+    def _compile_and_deploy(self, env: SnapshotPyEvmEnv) -> ABIContract:
+        from tests.evm_backends import base_env
+        from vyper.compiler.input_bundle import FilesystemInputBundle
+        from vyper.compiler.settings import OptimizationLevel, Settings
+        from vyper.exceptions import ParserException, VyperException
 
-            def deploy_with_json_args(abi, bytecode, *args, **kwargs):
-                constructor = next((item for item in abi if item["type"] == "constructor"), None)
-                decoded = _decode_arguments(constructor["inputs"] if constructor else [], args)
-                return deploy(abi, bytecode, *decoded, **kwargs)
+        settings = Settings(
+            optimize=OptimizationLevel.from_string(self._optimize),
+            experimental_codegen=self._experimental_codegen,
+            evm_version="prague",
+            enable_decimals=True,
+            debug=False,
+        )
+        formats = dict.fromkeys(("abi", "bytecode", "annotated_ast_dict", "metadata"), True)
+        compile_source = base_env._compile
+        deploy = type(env).deploy
 
-            # Keep upstream source naming reproducible independently of earlier
-            # cases, and reuse deploy_source's single compilation/export pipeline.
+        def checked_compile(*args, **kwargs):
+            # CompilerPanic is not a VyperException.
             try:
-                with patch.object(base_env, "_path_index", count()), \
-                        patch.object(base_env, "_compile", checked_compile), \
-                        patch.object(self.env, "deploy", deploy_with_json_args):
-                    self.contract = self.env.deploy_source(
-                        source,
-                        formats,
-                        *constructor_args,
-                        value=value,
-                        compiler_settings=settings,
-                        input_bundle=FilesystemInputBundle([source_dir]),
-                    )
-            except base_env.EvmError as error:
-                if not self.env.is_execution_failure(error):
-                    raise
-                self.contract = None
-            self.abi = (self.contract.abi if self.contract is not None
-                        else self.traces[-1]["contract_abi"])
-            self.addresses = tuple(self.env.accounts) + (
-                (self.contract.address,) if self.contract is not None else ()
+                return compile_source(*args, **kwargs)
+            except (VyperException, ParserException) as exc:
+                raise CompilerRejected(str(exc)) from exc
+
+        def deploy_with_json_args(abi: list[dict], bytecode: bytes, *args: JsonArgument,
+                                  export_metadata: dict, value: int) -> ABIContract:
+            constructor = next((item for item in abi if item["type"] == "constructor"), None)
+            decoded = _decode_arguments(constructor["inputs"] if constructor else [], args)
+
+            def deploy_again(fresh_env: SnapshotPyEvmEnv) -> ABIContract:
+                return deploy(fresh_env, abi, bytecode, *decoded, export_metadata=export_metadata,
+                              value=value)
+
+            self._deployment = deploy_again
+            return deploy_again(env)
+
+        with patch.object(base_env, "_path_index", count()), \
+                patch.object(base_env, "_compile", checked_compile), \
+                patch.object(env, "deploy", deploy_with_json_args):
+            return env.deploy_source(
+                self._source, formats, *self._constructor_args, value=self._value,
+                compiler_settings=settings, input_bundle=FilesystemInputBundle([self._source_dir]),
             )
-            self._call_index = 0
-            self.env.record_checkpoint("deployment", 0)
+
+
+class ReferenceRun:
+    """One deterministic deployment followed by explicitly planned messages."""
+
+    def __init__(self, env: SnapshotPyEvmEnv, deploy: Deploy) -> None:
+        from tests.evm_backends.base_env import EvmError
+
+        self.env = env
+        self.traces = env.exporter.current_item.traces
+        try:
+            self.contract = deploy(env)
+        except EvmError as error:
+            if not env.is_execution_failure(error):
+                raise
+            self.contract = None
+        self.abi = (self.contract.abi if self.contract is not None
+                    else self.traces[-1]["contract_abi"])
+        self.addresses = tuple(env.accounts) + (
+            (self.contract.address,) if self.contract is not None else ()
+        )
+        self._call_index = 0
+        env.record_checkpoint("deployment", 0)
 
     def call(self, plan: dict) -> None:
         """Checkpoint non-resource EVM failures, never setup or backend errors."""
