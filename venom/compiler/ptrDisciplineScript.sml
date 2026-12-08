@@ -837,10 +837,13 @@ Definition decode_prefix_reloc_ok_def:
 End
 
 (* A state where pointer reachability stops: a decode-abort prefix that
-   fails under every relocation of the sites. *)
+   fails under every relocation of the sites, in the only block of fn with
+   the current label. *)
 Definition decode_stop_def:
   decode_stop G tn fn s <=>
-    in_decode_abort_prefix fn s /\ decode_prefix_reloc_ok G tn fn s
+    in_decode_abort_prefix fn s /\ decode_prefix_reloc_ok G tn fn s /\
+    !bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+         lookup_block s.vs_current_bb fn.fn_blocks = SOME bb
 End
 
 (* fn_ptr_ok holds of each function and of its reachable part, which
