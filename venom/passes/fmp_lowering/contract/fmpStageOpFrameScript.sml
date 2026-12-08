@@ -131,7 +131,7 @@ Proof
   metis_tac[venomExecProofsTheory.phi_prefix_length_el_phi, DECIDE ``n < SUC n``, MEM]
 QED
 
-Theorem fmp_ordinary_root_boundary[local]:
+Theorem fmp_ordinary_root_boundary:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   MEM fn C.ctx_functions /\ o1_fn_shape C fn /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\

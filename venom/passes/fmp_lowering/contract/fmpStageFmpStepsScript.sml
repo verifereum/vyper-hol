@@ -30,7 +30,7 @@ Ancestors
   fmpStageFmpStepsEntryLayout fmpStageFmpStepsEntryInitialization
   fmpStageFmpStepsRetCaller fmpStageFmpStepsRetExec
   fmpStageFmpStepsLedgerRestrict fmpStageFmpStepsRetSource
-  fmpStageFmpStepsLive
+  fmpStageFmpStepsLive fmpStageOpFrame
   venomInstProofs1
   ptrStaticDiscipline o1PassContract
   ptrDiscipline venomExecSemantics venomState venomInst finite_map words
@@ -633,12 +633,39 @@ Proof
   gvs[venom_state_component_equality, adopt_return_fmp_def,
      merge_callee_state_def] >>
   fs[fmp_stage_rel_def] >>
+  `!b z c id.
+    FLOOKUP sm (b,z) = SOME (c,id) /\ b < w2n f.cf_state.vs_fmp ==>
+    c + z <= lc /\ b + z <= w2n f.cf_state.vs_fmp` by
+    (rpt strip_tac >>
+     qpat_assum `fmp_frame_rel sm _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o
+        SIMP_RULE (srw_ss())
+          [fmp_frame_rel_def, fmp_frame_base_def, fmp_frame_lo_def, LET_THM]) >>
+     qpat_x_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _`
+       drule >>
+     simp[]) >>
+  conj_tac >- metis_tac[fmp_sites_ok_return_restrict] >>
   conj_tac
-  >- (irule fmp_sites_ok_return_restrict >>
-      qpat_x_assum `fmp_frame_rel sm _ _ _ _ _ _ _ _ _ _ _ _ _`
-        mp_tac >>
-      simp[fmp_frame_rel_def, fmp_frame_base_def, fmp_frame_lo_def] >>
-      metis_tac[]) >>
-  conj_tac >- metis_tac[fmp_memory_agree_drestrict] >>
+  >- (qexists_tac `floor` >>
+      conj_tac
+      >- (irule fmp_locked_floor_ordinary_suc >> simp[] >>
+          conj_tac
+          >- (rpt strip_tac >>
+              irule fmp_entry_phase_ordinary_suc >>
+              `MEM f.cf_fn C.ctx_functions /\ o1_fn_shape C f.cf_fn` by
+                (drule_all_then strip_assume_tac
+                   (Q.INST [`fn` |-> `f.cf_fn`, `s` |-> `f.cf_state`,
+                            `inst` |-> `f.cf_inst`] fmp_stage_frame_facts) >>
+                 simp[]) >>
+              `~MEM f.cf_inst.inst_opcode [PHI; RETPC_PARAM]` by simp[] >>
+              metis_tac[fmp_ordinary_root_boundary]) >>
+          PURE_REWRITE_TAC [fmp_locked_floor_def] >>
+          qpat_assum `fmp_locked_floor _ _ _ fn s lo (f::stk) _ floor`
+            (MATCH_ACCEPT_TAC o
+             PURE_REWRITE_RULE [fmp_locked_floor_def, fmp_entry_snapshot_def])) >>
+      conj_tac
+      >- (Cases_on `floor` >> fs[] >>
+          metis_tac[fmp_sites_ok_return_restrict]) >>
+      metis_tac[fmp_memory_agree_drestrict]) >>
   fs[o1LowerDloadSharedTheory.ld_shared_agree_def]
 QED
