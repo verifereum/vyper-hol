@@ -1309,14 +1309,8 @@ val () = select_result_def
   |> SRULE [FUN_EQ_THM, bind_def, LET_RATOR] |> cv_auto_trans;
 
 Definition recheck_target_index_def:
-  recheck_target_index cx (PlaceR (StoragePlace tr slot (ArrayTV tv (Dynamic n)))) sb = do
-    extend_storage_place cx tr slot (ArrayTV tv (Dynamic n)) sb;
-    return ()
-  od /\
-  recheck_target_index cx (PlaceR (MemoryPlace id path)) sb = do
-    sc <- get_scopes;
-    entry <- lift_option_type (lookup_scopes id sc) "recheck local target";
-    lift_sum (evaluate_subscripts entry.type entry.value (path ++ [sb]));
+  recheck_target_index cx (PlaceR p) sb = do
+    extend_place cx (PlaceR p) sb;
     return ()
   od /\
   recheck_target_index cx _ _ = return ()
@@ -1324,8 +1318,7 @@ End
 
 val () = recheck_target_index_def
   |> SRULE [FUN_EQ_THM, bind_def, ignore_bind_def, LET_RATOR,
-            eval_result_CASE_rator, place_CASE_rator, type_value_CASE_rator,
-            bound_CASE_rator]
+            eval_result_CASE_rator]
   |> cv_auto_trans;
 
 Definition recheck_target_indices_def:
