@@ -81,32 +81,23 @@ Proof
 QED
 
 (* A typed zero-width encoding cannot change either storage backend. *)
-(* TEMPORARILY CHEATED - INF return break count, round round-020
-Proof
-  rpt strip_tac >>
-  drule (CONJUNCT1 vyperTypingTheory.value_has_type_equiv) >> strip_tac >>
-  Cases_on `encode_value tv v` >> gvs[] >>
-  `x = []` by
-    (Cases_on `x` >> simp[] >>
-     qpat_x_assum `encode_value _ _ = SOME _` mp_tac >>
-     simp[] >> strip_tac >>
-     drule (CONJUNCT1 vyperEncodeDecodeTheory.encode_writes_bounded) >>
-     simp[] >> metis_tac[]) >>
-  Cases_on `cx.txn.is_static` >>
-  gvs[vyperStorageBackendTheory.write_storage_slot_eq,
-      vyperStorageTheory.apply_writes_def] >>
-  Cases_on `b = b'` >> gvs[]
-  >- simp[vyperStorageBackendTheory.get_storage_after_set] >>
-  simp[vyperStorageBackendTheory.get_storage_after_set_other]
-QED
-*)
 Theorem zero_slot_write_storage_frame:
   value_has_type tv v /\
   type_slot_size tv = 0 /\
   write_storage_slot cx b slot tv v st = (res,st') ==>
   !b'. get_storage cx st' b' = get_storage cx st b'
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `cx.txn.is_static` >>
+  Cases_on `encode_value tv v` >>
+  gvs[vyperStorageBackendTheory.write_storage_slot_eq] >>
+  rename1 `encode_value tv v = SOME writes` >>
+  drule (CONJUNCT1 vyperEncodeDecodeTheory.encode_writes_bounded) >>
+  Cases_on `writes` >> gvs[vyperStorageTheory.apply_writes_def]
+  >- (Cases_on `b = b'` >>
+      simp[vyperStorageBackendTheory.get_storage_after_set,
+           vyperStorageBackendTheory.get_storage_after_set_other]) >>
+  PairCases_on `h` >> simp[] >> metis_tac[]
 QED
 
 Theorem zero_read_slots_in_range_mutual[local]:

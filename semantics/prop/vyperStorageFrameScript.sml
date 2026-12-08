@@ -251,25 +251,6 @@ QED
 
 Finalise write_storage_preserves_read
 
-(* All-num version: write at num offset preserves read at num offset.
-   Composes write_storage_slot_succeeds + write_storage_preserves_read +
-   ranges_disjoint_n2w_w2n. *)
-(* TEMPORARILY CHEATED - INF return break count, round round-013
-Proof
-  rpt gen_tac >>
-  Cases_on `cx.txn.is_static` >- simp[write_storage_slot_eq] >>
-  strip_tac >>
-  irule write_storage_preserves_read >>
-  qexistsl [`b1`, `n2w off1`, `tv1`, `v`] >>
-  simp[Excl "w2n_n2w", write_storage_slot_succeeds] >>
-  strip_tac >>
-  ONCE_REWRITE_TAC [GSYM ranges_disjoint_sym] >>
-  irule ranges_disjoint_n2w_w2n >>
-  ONCE_REWRITE_TAC [GSYM ranges_disjoint_sym] >>
-  irule ranges_disjoint_n2w_w2n >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem write_preserves_read_num:
   ∀cx b1 off1 tv1 v b2 off2 tv2 st.
     value_has_type tv1 v ∧
@@ -279,7 +260,13 @@ Theorem write_preserves_read_num:
            (SND (write_storage_slot cx b1 (n2w off1) tv1 v st))) =
     FST (read_storage_slot cx b2 (n2w off2) tv2 st)
 Proof
-  cheat
+  rpt gen_tac >> disch_tac >>
+  Cases_on `cx.txn.is_static` >> simp[write_storage_slot_eq] >>
+  Cases_on `encode_value tv1 v` >> simp[] >>
+  irule write_storage_preserves_read >>
+  qexistsl [`b1`, `n2w off1`, `tv1`, `v`] >>
+  simp[Excl "w2n_n2w", write_storage_slot_eq] >>
+  metis_tac[ranges_disjoint_n2w_w2n, ranges_disjoint_n2w_w2n_l]
 QED
 
 (* ============================================================
