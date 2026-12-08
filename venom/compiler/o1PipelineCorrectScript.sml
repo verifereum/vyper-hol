@@ -73,9 +73,7 @@ Theorem run_venom_pipeline_fuel:
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -133,9 +131,7 @@ Theorem run_venom_pipeline_correct:
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -162,9 +158,7 @@ Theorem run_venom_pipeline_correct_all_dead_revert_payload:
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved lo unit.cu_context /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp) /\
-    w2n vs_out.vs_initial_fmp <= w2n fmp
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out
     ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       !D. dead_wf D ==> (raw_unit_memory_ok unit.cu_context vs_in /\
@@ -233,8 +227,7 @@ Theorem run_venom_pipeline_mem_inv:
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved lo unit.cu_context /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs_out.vs_initial_fmp)
+    fmp_variant_room (SOME vs_out.vs_initial_fmp) out.po_unit.cu_context vs_out
     ==>
     ?vs_in. gas_variant vs_in vs_out /\
       (raw_unit_memory_ok unit.cu_context vs_in /\
