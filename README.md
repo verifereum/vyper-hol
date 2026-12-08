@@ -261,6 +261,13 @@ Use at least 11 calls to execute every family's full planned prefix; smaller
 and call plans replay unchanged. Generation is seeded, not coverage-guided;
 random code may still be compiler-rejected or revert early.
 
+Each generated program is compiled once and deployed into a fresh chain for each
+of four independently seeded call sequences. Use `--sequences-per-program N` to
+change that count. Sequence 0 uses the program seed and lives directly in its
+`state_NNNNNN` directory. Later sequences have their own `sequence_NNN` child
+directory, including everything needed for `--replay-case`. Smoke, explicit and
+saved-case runs execute one sequence.
+
 Use a Python 3.11.17 virtual environment with pip supporting `--group`, and a
 clean compiler checkout matching `VYPER_PIN`. Install the upstream test/backend
 dependencies using the same constraints as the export setup:
@@ -345,6 +352,13 @@ which cannot recover an originally unrecorded random seed. `--vyper` can overrid
 the recorded checkout with another clean checkout at the same pin. Reference
 execution and native replay retain separate per-case timeouts
 (`--reference-timeout` and `--timeout`).
+
+The campaign summary counts attempted programs and replayed sequences separately.
+A compiler rejection or reference failure is counted once for the program, with
+no sequences counted. Its report still lists any earlier sequence verdicts for
+diagnosis. If reference capture fails after sequence 0, the program directory
+keeps that failure in `reference-failure.json` without changing the earlier
+sequence reports. A native mismatch does not stop the remaining replays.
 
 Exit status is **0** for agreement with at least one executed comparison, **1**
 for semantic mismatches, and **2** for operational errors/timeouts or no executed

@@ -1,6 +1,8 @@
 """Seeded generation and opt-in real pinned-compiler/py-evm state regressions."""
 from __future__ import annotations
 
+from argparse import Namespace
+from hashlib import file_digest
 import json
 import os
 from pathlib import Path
@@ -10,10 +12,12 @@ import tempfile
 import unittest
 
 from bytecode_program import generated_deployment, generated_source, plan_calls
-from bytecode_state_fuzz import ROOT, ReferenceClient
+from bytecode_state_fuzz import ROOT, RUNNER, ReferenceClient, run_program
 
 
 FAMILY_PREFIXES = ("state_sequence_", "state_stress_", "state_shape_")
+HELLO_SOURCE = "@external\ndef hello() -> uint256:\n    return 17\n"
+NATIVE_RUNNER = Path(os.environ.get("VYPER_STATE_RUNNER", str(RUNNER))).resolve()
 
 
 class FamilyRotationTests(unittest.TestCase):
@@ -77,12 +81,12 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
 
     def worker(self, source, **options):
         directory, config = self.make_case(source, **options)
-        response = self.client.run(directory, config, 120)
+        response, = self.client.capture(directory, config, 120)
         self.assertIn(response["status"], ("passed", "compiler-rejected"), response)
         return directory, response
 
     def test_worker_reuses_process_after_compiler_reject_and_restarts_after_failures(self):
-        source = "@external\ndef hello() -> uint256:\n    return 17\n"
+        source = HELLO_SOURCE
         self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
         previous = self.client.process
         self.assertEqual(self.worker("this is not valid Vyper")[1]["status"], "compiler-rejected")
@@ -91,7 +95,7 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         directory, config = self.make_case(source)
         previous.send_signal(signal.SIGSTOP)
         with self.assertRaises(subprocess.TimeoutExpired):
-            self.client.run(directory, config, 0.1)
+            tuple(self.client.capture(directory, config, 0.1))
         self.assertIsNotNone(previous.returncode)
 
         self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
@@ -99,19 +103,45 @@ class GeneratedStateIntegrationTests(unittest.TestCase):
         directory, config = self.make_case(source)
         (directory / "case.json").write_text("{")
         with self.assertRaises(OSError):
-            self.client.run(directory, config, 120)
+            tuple(self.client.capture(directory, config, 120))
         self.assertIsNotNone(previous.returncode)
 
         self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
         previous = self.client.process
         directory, config = self.make_case(source, calls=[{"function": "missing", "args": []}])
-        self.assertEqual(self.client.run(directory, config, 120)["status"], "reference-error")
+        response, = self.client.capture(directory, config, 120)
+        self.assertEqual(response["status"], "reference-error")
         self.assertIsNotNone(previous.returncode)
         self.assertEqual(self.worker(source, calls=[])[1]["status"], "passed")
 
     def generated_case(self, seed, **options):
         return self.worker(generated_source(seed), seed=seed, generated=True,
                            **generated_deployment(seed), **options)
+
+    @unittest.skipUnless(NATIVE_RUNNER.is_file(), "requires the emitted native runner")
+    def test_later_archive_failure_keeps_first_replay_and_replaces_worker(self) -> None:
+        args = Namespace(reference_timeout=120, timeout=30, runner=NATIVE_RUNNER)
+        with NATIVE_RUNNER.open("rb") as stream:
+            digest = file_digest(stream, "sha256").hexdigest()
+        control, config = self.make_case(HELLO_SOURCE, calls=[])
+        baseline = run_program(control, config, args, digest, client=self.client)
+        self.assertIsNone(baseline.reference_failure)
+        previous = self.client.process
+        directory, config = self.make_case(HELLO_SOURCE, calls=[])
+        obstruction = directory / "sequence_001"
+        obstruction.write_text("not a sequence directory")
+        result = run_program(directory, config, args, digest, client=self.client, sequences=4)
+        self.assertIsNotNone(result.reference_failure)
+        self.assertEqual(result.reference_failure.status, "reference-error")
+        self.assertEqual(result.reference_failure.case, f"{directory.name}/sequence_001")
+        self.assertEqual([seq.status for seq in result.sequences], ["passed"])
+        failure = json.loads((directory / "reference-failure.json").read_bytes())
+        self.assertEqual(failure["status"], result.reference_failure.status)
+        self.assertEqual(obstruction.read_text(), "not a sequence directory")
+        for path in control.iterdir():
+            self.assertEqual(path.read_bytes(), (directory / path.name).read_bytes(), path.name)
+        self.assertIsNotNone(previous.returncode)
+        self.assertEqual(self.worker(HELLO_SOURCE, calls=[])[1]["status"], "passed")
 
     @staticmethod
     def execution(directory):

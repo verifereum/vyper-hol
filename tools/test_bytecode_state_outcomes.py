@@ -86,10 +86,11 @@ from tests.evm_backends.base_env import EvmError, ExecutionReverted
 PAYABLE_SOURCE = {PAYABLE_SOURCE!r}
 INVALID_SOURCE = {INVALID_SOURCE!r}
 INVALID_CONSTRUCTOR = {INVALID_CONSTRUCTOR!r}
+ROOT_DIR = Path({str(ROOT)!r})
 
 
 def reference(source=PAYABLE_SOURCE, **kwargs):
-    return oracle.ReferenceRun(source, name="outcome", source_dir=Path({str(ROOT)!r}), **kwargs)
+    return oracle.ReferenceProgram(source, source_dir=ROOT_DIR, **kwargs).deploy("outcome")
 
 
 def expect(kind, action):
@@ -121,6 +122,21 @@ class ExecutionOutcomeTests(unittest.TestCase):
             cwd=ROOT, capture_output=True, text=True, timeout=90,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_program_redeploys_one_compile_in_an_independent_world(self) -> None:
+        self.execute('''
+            program = oracle.ReferenceProgram(PAYABLE_SOURCE, source_dir=ROOT_DIR)
+            compile_and_deploy = base_env.BaseEnv.deploy_source
+            with patch.object(base_env.BaseEnv, "deploy_source", autospec=True,
+                              side_effect=compile_and_deploy) as compile_path:
+                first = program.deploy("first")
+                first.call({"function": "put", "args": [17], "value": 3})
+                second = program.deploy("second")
+                compile_path.assert_called_once()
+            fresh = reference()
+            assert second.traces == fresh.traces == first.traces[:len(second.traces)]
+            assert world(checkpoints(first)[-1]) != world(checkpoints(second)[-1])
+        ''')
 
     def test_invalid_call_exports_failure_and_complete_rollback_checkpoint(self):
         self.execute('''
