@@ -8,7 +8,8 @@
 
 Theory contextCodegenRel
 Ancestors
-  codegenRel venomExecSemantics venomWf fcgDefs fmpWfDefs words list pair
+  codegenRel venomExecSemantics venomWf fcgDefs fmpWfDefs decodeAbortDefs
+  words list pair
 Libs
   BasicProvers
 
@@ -383,14 +384,17 @@ End
 (* A revert forwarding is exempt: it copies the callee's revert data to
    its pointer and reverts with it, reading nothing else (the REVERT's
    operands are loaded onto the stack before the copy writes), and the
-   revert discards memory. *)
+   revert discards memory.  A decode-abort load may read anywhere: the rest
+   of its block fails for every word it reads. *)
 Definition codegen_memory_obligations_def:
   codegen_memory_obligations Inv ctx cp <=>
     !fn inst vs1 vs2 fuel.
       Inv ctx fn inst vs1 /\
       MEM fn ctx.ctx_functions /\
       MEM inst (fn_insts fn) /\ ~in_revert_forward fn vs1 ==>
-      source_memory_reads_disjoint cp inst vs1 /\
+      ((inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
+        inst.inst_opcode = SHA3) /\ in_decode_abort_prefix fn vs1 \/
+       source_memory_reads_disjoint cp inst vs1) /\
       context_source_memory_writes_disjoint cp inst vs1 /\
       (step_inst fuel ctx inst vs1 = OK vs2 ==>
        context_spill_step_safe cp vs1 vs2)

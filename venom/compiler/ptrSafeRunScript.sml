@@ -204,7 +204,8 @@ End
    instruction and, for an INVOKE, the callee's run; ptr_safe_block every
    instruction exec_block runs and, past a terminator that enters a block,
    the run of the blocks after it; ptr_safe_blocks a run from a block's
-   entry.  Where the run stops the check stops too. *)
+   entry.  Where the run stops the check stops too, and so it does at a
+   decode_stop state. *)
 Definition ptr_safe_defs:
   (ptr_safe_step D lo fuel ctx fn PG G tn inst s <=>
     ptr_inst_ok D lo fuel ctx fn G tn inst s /\
@@ -230,6 +231,9 @@ Definition ptr_safe_defs:
     case get_instruction bb s.vs_inst_idx of
       NONE => T
     | SOME inst =>
+        if decode_stop G tn fn s then
+          allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)
+        else
         ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
         case step_inst fuel ctx inst s of
           OK s' =>

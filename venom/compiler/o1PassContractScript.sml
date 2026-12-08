@@ -840,14 +840,16 @@ End
    dynamic allocations, also needs their pointers used only as addresses
    within their site (ptr_discipline's facts at eom, with the syntactic
    part weakened to fn_static_ptr_ok, which survives ALLOCA becoming a
-   literal) and taint reaching only the dead bytes D. *)
+   literal), stopped as ptr_discipline is at a decode-abort prefix, and
+   taint reaching only the dead bytes D. *)
 Definition o1_static_inv_def:
   o1_static_inv D C vs <=>
     (?eom. max_live_eom C = SOME eom /\ mem_inv (static_mem_ok eom) C vs /\
            ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions /\
                !stk PG G tn fn inst s.
-                 frame_reachable vs C stk PG G tn fn inst s ==>
-                 access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
+                 frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs C stk PG G tn fn inst s ==>
+                 ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s) /\
     taint_within D C vs /\ fmp_free_ctx C
 End
 
