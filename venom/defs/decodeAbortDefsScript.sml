@@ -106,3 +106,13 @@ Definition in_decode_abort_prefix_def:
     ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
          decode_abort_prefix_at bb s
 End
+
+(* inst is the memory read at s's position in the block s runs, and that
+   block's decode-abort prefix starts there. *)
+Definition decode_read_at_def:
+  decode_read_at (fn:ir_function) inst (s:venom_state) <=>
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+         get_instruction bb s.vs_inst_idx = SOME inst /\
+         decode_abort_prefix_at bb s
+End

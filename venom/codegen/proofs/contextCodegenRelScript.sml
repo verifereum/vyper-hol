@@ -381,6 +381,13 @@ Definition in_revert_forward_def:
          revert_forward_at bb s.vs_inst_idx
 End
 
+(* No range check covers inst at s: it is part of a revert forwarding or
+   a decode-abort read. *)
+Definition mem_check_exempt_def:
+  mem_check_exempt fn inst s <=>
+    in_revert_forward fn s \/ decode_read_at fn inst s
+End
+
 (* A revert forwarding is exempt: it copies the callee's revert data to
    its pointer and reverts with it, reading nothing else (the REVERT's
    operands are loaded onto the stack before the copy writes), and the
@@ -392,8 +399,7 @@ Definition codegen_memory_obligations_def:
       Inv ctx fn inst vs1 /\
       MEM fn ctx.ctx_functions /\
       MEM inst (fn_insts fn) /\ ~in_revert_forward fn vs1 ==>
-      ((inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
-        inst.inst_opcode = SHA3) /\ in_decode_abort_prefix fn vs1 \/
+      (decode_read_at fn inst vs1 \/
        source_memory_reads_disjoint cp inst vs1) /\
       context_source_memory_writes_disjoint cp inst vs1 /\
       (step_inst fuel ctx inst vs1 = OK vs2 ==>

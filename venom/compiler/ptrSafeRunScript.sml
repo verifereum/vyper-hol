@@ -231,7 +231,9 @@ Definition ptr_safe_defs:
     case get_instruction bb s.vs_inst_idx of
       NONE => T
     | SOME inst =>
-        if decode_stop G tn fn s then
+        if lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+           decode_stop G tn fn s
+        then
           allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)
         else
         ptr_safe_step D lo fuel ctx fn PG G tn inst s /\

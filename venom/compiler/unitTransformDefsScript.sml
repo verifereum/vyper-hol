@@ -133,8 +133,7 @@ Definition inst_mem_ok_in_fn_def:
     inst_mem_below_frontiers inst s \/
     (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
           revert_forward_at bb s.vs_inst_idx) \/
-    (inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
-     inst.inst_opcode = SHA3) /\ in_decode_abort_prefix fn s
+    decode_read_at fn inst s
 End
 
 (* A DALLOCA's new free-memory pointer fits a word. *)
