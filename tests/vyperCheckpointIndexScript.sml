@@ -223,63 +223,64 @@ Proof
 QED
 
 Definition checkpoint_native_first_difference_def:
-  checkpoint_native_first_difference reversed other [] = NONE ∧
-  checkpoint_native_first_difference reversed other ((key,value)::cells) =
-    case checkpoint_index_lookup (checkpoint_key key) other of
-    | SOME v =>
-        if reversed ∨ value = v then
-          checkpoint_native_first_difference reversed other cells
-        else SOME (key,value,v)
-    | NONE =>
-        let v = checkpoint_absent_value key in
-        if value = v then checkpoint_native_first_difference reversed other cells
-        else SOME (key,if reversed then (v,value) else (value,v))
+  checkpoint_native_first_difference mask reversed other [] = NONE ∧
+  checkpoint_native_first_difference mask reversed other ((key,value)::cells) =
+    case checkpoint_value_difference reversed key value
+           (checkpoint_index_lookup (checkpoint_key key) other) of
+    | NONE => checkpoint_native_first_difference mask reversed other cells
+    | SOME diff =>
+        if checkpoint_skip_storage mask key
+        then checkpoint_native_first_difference mask reversed other cells
+        else SOME (key,diff)
 End
 val checkpoint_native_first_difference_pre_def = cv_auto_trans_pre
   "checkpoint_native_first_difference_pre" checkpoint_native_first_difference_def;
 
 Theorem checkpoint_native_first_difference_pre[cv_pre]:
-  ∀reversed other cells. checkpoint_native_first_difference_pre reversed other cells
+  ∀mask reversed other cells. checkpoint_native_first_difference_pre mask reversed other cells
 Proof
   ho_match_mp_tac checkpoint_native_first_difference_ind >> rw[] >>
   rw[Once checkpoint_native_first_difference_pre_def] >> fs[]
 QED
 
 Triviality checkpoint_native_first_difference_eq:
-  ∀cells reversed tree sparse.
+  ∀cells mask reversed tree sparse.
     (∀n. checkpoint_index_lookup n tree = lookup n sparse) ⇒
-    checkpoint_native_first_difference reversed tree cells =
-      checkpoint_first_difference reversed sparse cells
+    checkpoint_native_first_difference mask reversed tree cells =
+      checkpoint_first_difference_with_storage mask reversed sparse cells
 Proof
-  Induct >- simp[checkpoint_native_first_difference_def, checkpoint_first_difference_def] >>
+  Induct >- simp[checkpoint_native_first_difference_def,
+                checkpoint_first_difference_with_storage_def] >>
   Cases_on `h` >>
-  rw[checkpoint_native_first_difference_def, checkpoint_first_difference_def] >>
+  rw[checkpoint_native_first_difference_def, checkpoint_first_difference_with_storage_def] >>
   every_case_tac >> gvs[]
 QED
 
-Definition compare_state_checkpoint_native_def:
-  compare_state_checkpoint_native ignored_code (am:abstract_machine) cp =
+Definition compare_state_checkpoint_native_with_storage_def:
+  compare_state_checkpoint_native_with_storage roots ignored_code (am:abstract_machine) cp =
+    let accounts = checkpoint_accounts am.accounts in
     let expected = checkpoint_cells ignored_code cp.cpAccounts cp.cpTransient cp.cpLogs;
-        actual = checkpoint_cells ignored_code (checkpoint_accounts am.accounts)
-          (checkpoint_transient am.tStorage)
-          (MAP (λe. (e.logger,e.topics,e.data)) am.logs) in
+        actual = checkpoint_cells ignored_code accounts (checkpoint_transient am.tStorage)
+          (MAP (λe. (e.logger,e.topics,e.data)) am.logs);
+        mask = OPTION_MAP (λrs. (rs,cp.cpAccounts,accounts)) roots in
     case (checkpoint_native_index expected IndexEmpty,checkpoint_native_index actual IndexEmpty) of
     | (SOME expected_tree,SOME actual_tree) =>
         OPTION_MAP (checkpoint_message cp)
-          (case checkpoint_native_first_difference F actual_tree expected of
+          (case checkpoint_native_first_difference mask F actual_tree expected of
            | SOME mismatch => SOME mismatch
-           | NONE => checkpoint_native_first_difference T expected_tree actual)
+           | NONE => checkpoint_native_first_difference mask T expected_tree actual)
     | _ => SOME (checkpoint_message cp
         ((0w,CheckDuplicate,NONE),TextValue "unique",TextValue "duplicate"))
 End
-val () = cv_auto_trans compare_state_checkpoint_native_def;
+val () = cv_auto_trans compare_state_checkpoint_native_with_storage_def;
 
-Theorem compare_state_checkpoint_native_eq:
-  compare_state_checkpoint_native = compare_state_checkpoint
+Theorem compare_state_checkpoint_native_with_storage_eq:
+  compare_state_checkpoint_native_with_storage = compare_state_checkpoint_with_storage
 Proof
   rw[FUN_EQ_THM] >>
-  rename1 `compare_state_checkpoint_native ignored_code am cp = _` >>
-  simp[compare_state_checkpoint_native_def, compare_state_checkpoint_def] >>
+  rename1 `compare_state_checkpoint_native_with_storage roots ignored_code am cp = _` >>
+  simp[compare_state_checkpoint_native_with_storage_def,
+       compare_state_checkpoint_with_storage_def] >>
   qabbrev_tac `expected = checkpoint_cells ignored_code cp.cpAccounts cp.cpTransient cp.cpLogs` >>
   qabbrev_tac `actual = checkpoint_cells ignored_code (checkpoint_accounts am.accounts)
     (checkpoint_transient am.tStorage)
@@ -295,4 +296,15 @@ Proof
   Cases_on `checkpoint_index actual LN` >>
   simp[OPTREL_def] >> strip_tac >> strip_tac >>
   imp_res_tac checkpoint_native_first_difference_eq >> simp[]
+QED
+
+Definition compare_state_checkpoint_native_def:
+  compare_state_checkpoint_native = compare_state_checkpoint_native_with_storage NONE
+End
+
+Theorem compare_state_checkpoint_native_eq:
+  compare_state_checkpoint_native = compare_state_checkpoint
+Proof
+  simp[compare_state_checkpoint_native_def, compare_state_checkpoint_def,
+       compare_state_checkpoint_native_with_storage_eq]
 QED

@@ -174,9 +174,9 @@ val () = emitML ".emit" ("RunTest",
    MLSTRUCT ("val cv_parse_initial_code = memoize_parsed_code (" ^
              #3 (ConstMapML.apply parse_code) ^ " (Num ZERO) (Num ZERO))"),
    MLSTRUCT (print_equations (map cache_initial_parse runner_equations)),
-   MLSIG "val run_test : cv -> cv",
-   MLSTRUCT ("val run_test = with_parsed_code_cache (with_keccak_cache " ^
-             #3 (ConstMapML.apply entry) ^ ")"),
+   MLSIG "val run_test : bool -> cv -> cv",
+   MLSTRUCT ("fun run_test live = with_parsed_code_cache (with_keccak_cache (" ^
+             #3 (ConstMapML.apply entry) ^ " (Num (if live then 1 else 0))))"),
    MLSIG "val translate_annotated_ast : cv -> cv",
    MLSTRUCT ("val translate_annotated_ast = " ^ #3 (ConstMapML.apply frontend)),
    MLSIG "val test_result_summary : cv -> cv",

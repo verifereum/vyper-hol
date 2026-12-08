@@ -3,7 +3,7 @@ Ancestors
   vyperSmallStepCV
   contractABI vyperABIDecode vyperABI vyperInterpreter vyperSmallStep jsonAST
   jsonToVyper vfmContext vfmExecution vfmTransaction vfmDecreasesGas
-  vyperStateCheckpoint vyperCalldata
+  vyperStateCheckpoint vyperCheckpointStorage vyperCalldata
 Libs
   cv_transLib wordsLib
 
@@ -349,7 +349,7 @@ Definition run_deployment_def:
     name = find_deploy_function_name ts;
     argTys = find_args_by_name name dt.contractAbi;
     ar = compute_vyper_args all_mods ts Deploy name argTys dt.callData;
-    res = case FST ar of NONE => INR (Error $ RuntimeError calldata_rejected_msg)
+    traced = case FST ar of NONE => (INR (Error $ RuntimeError calldata_rejected_msg), [])
           | SOME args => let
     tx = <| sender := dt.deployer
           ; target := dt.deployedAddress
@@ -374,11 +374,10 @@ Definition run_deployment_def:
           ; base_fee := 0
           ; prev_randao := 0
           ; origin := dt.deployer |>;
-    in case load_contract NONE [] (increment_account_nonce dt.deployedAddress am)
-                          tx all_mods dt.sourceExports of
-         INL (am', _) => INL am'
-       | INR ex => INR ex
-  in (sns, res)
+    in load_contract_trace NONE [] (increment_account_nonce dt.deployedAddress am)
+                           tx all_mods dt.sourceExports;
+    res = case FST traced of INL (am', _) => INL am' | INR ex => INR ex
+  in (sns, res, SND traced)
 End
 
 val () = cv_auto_trans run_deployment_def;
@@ -578,7 +577,7 @@ Definition run_call_def:
       NONE => ((INR (Error $ RuntimeError
                        (if dispatched then dispatch_rejected_msg
                         else calldata_rejected_msg)), am),
-               (NoneT, (tenv, F)))
+               (NoneT, (tenv, F)), [])
     | SOME (name, args) => let
     (* Check exports to find which module the function lives in *)
     src_id_opt = case exps of
@@ -618,9 +617,9 @@ Definition run_call_def:
        its EVM returndata must be read back, is decided by the interpreter
        (call_external_raw_return) from the declaration call_external runs. *)
     is_raw = call_external_raw_return am tx;
-    gobs = if reads_gas then call_gas_readings am ct else []
-  in (let (res, am', _) = call_external NONE gobs am tx in (res, am'),
-      (retType, (tenv, is_raw)))
+    gobs = if reads_gas then call_gas_readings am ct else [];
+    (res, am', _, observations) = call_external_trace NONE gobs am tx
+  in ((res, am'), (retType, (tenv, is_raw)), observations)
 End
 
 val () = cv_auto_trans run_call_def;
@@ -825,8 +824,8 @@ Definition trace_code_addresses_def:
   trace_code_addresses snss = MAP FST snss
 End
 
-Definition run_trace_def:
-  run_trace snss am tr =
+Definition run_trace_step_def:
+  run_trace_step snss (roots:checkpoint_roots option) am tr =
   case tr
   of Deployment dt =>
     if dt.isBlueprint then
@@ -835,12 +834,13 @@ Definition run_trace_def:
             (update_account dt.deployedAddress
               ((lookup_account dt.deployedAddress am.accounts)
                 with <| code := dt.runtimeBytecode; nonce := 1 |>)) in
-      ((dt.deployedAddress,(F,[]))::snss, INL (increment_account_nonce dt.deployer am'))
+      ((dt.deployedAddress,(F,[]))::snss,
+       OPTION_MAP (ADELKEY dt.deployedAddress) roots,
+       INL (increment_account_nonce dt.deployer am'))
     else let
       (s_layout, t_layout) = extract_storage_layout dt.importMap dt.storageLayout;
       am_with_layout = am with layouts updated_by CONS (dt.deployedAddress, (s_layout, t_layout));
-      result = run_deployment am_with_layout dt;
-      sns = FST result; res = SND result;
+      (sns,res,observations) = run_deployment am_with_layout dt;
       res = if dt.deploymentSuccess then
               (* Set the bytecode in accounts after successful deployment *)
               case res of
@@ -863,27 +863,41 @@ Definition run_trace_def:
                   if IS_SOME (ALOOKUP am'.sources dt.deployedAddress)
                   then (dt.deployedAddress,(dt.readsGas,sns))::snss else snss
               | INR _ => snss);
+      roots = if dt.deploymentSuccess then
+        case res of
+        | INL am' => OPTION_MAP (λknown.
+            let addr = dt.deployedAddress;
+                rest = ADELKEY addr known in
+            case ALOOKUP am'.sources addr of
+            | NONE => rest
+            | SOME modules =>
+                (addr,checkpoint_observed_roots observations
+                  (checkpoint_declared_roots modules s_layout))::rest) roots
+        | INR _ => roots
+        else roots
     in
-      (snss, res)
+      (snss, roots, res)
    | RawDeployment dt =>
-     (snss, run_raw_deployment am dt)
-   | StateCheckpoint cp => (snss,
-       case compare_state_checkpoint (trace_code_addresses snss) am cp of
+     let res = run_raw_deployment am dt in
+     (snss, if dt.expectedSuccess ∧ ISL res
+            then OPTION_MAP (ADELKEY dt.expectedAddress) roots else roots, res)
+   | StateCheckpoint cp => (snss, roots,
+       case compare_state_checkpoint_with_storage roots (trace_code_addresses snss) am cp of
        | NONE => INL am
        | SOME message => INR (Error (RuntimeError message)))
-   | ClearTransientStorage => (snss,
+   | ClearTransientStorage => (snss, roots,
        INL (am with tStorage := empty_transient_storage))
-   | SetBalance addr bal => (snss,
+   | SetBalance addr bal => (snss, roots,
        INL (am with accounts updated_by
             (update_account addr
              ((lookup_account addr am.accounts) with balance := bal)))
      )
-   | Call ct => (snss,
+   | Call ct =>
      case ALOOKUP snss ct.target
      of NONE =>
         (* Exported calls are message calls: preserve the sender nonce and
            execute any raw-deployed fallback, even with empty calldata. *)
-        (let rr = raw_call_evm am ct in
+        (snss, roots, let rr = raw_call_evm am ct in
          let res = FST rr; am' = SND rr in
          case res of
          | INR ex =>
@@ -896,10 +910,16 @@ Definition run_trace_def:
                   if out = expected then INL am'
                   else INR (Error $ RuntimeError "output mismatch")))
       | SOME (reads_gas, sns) => let
-        cr = run_call reads_gas sns am ct;
-        call_res = FST cr;
-        am = SND call_res in
-       case FST call_res
+        ((result,am), (retType,(tenv,is_raw)), observations) =
+          run_call reads_gas sns am ct;
+        roots = if ISL result ∨ result = INR HaltException then
+          OPTION_MAP (λknown.
+            let addr = ct.target;
+                previous = case ALOOKUP known addr of NONE => [] | SOME rs => rs;
+                updated = checkpoint_observed_roots observations previous in
+            (addr,updated)::ADELKEY addr known) roots
+          else roots in
+       (snss, roots, case result
        of
         | INR HaltException =>
             if ct.expectedOutput = SOME [] then INL am
@@ -909,31 +929,38 @@ Definition run_trace_def:
        | INL v =>
        case ct.expectedOutput
          of NONE => INR (Error $ RuntimeError "error expected")
-          | SOME out => let
-              ar = SND cr;
-              rawVyRetTy = FST ar; tenv = FST (SND ar);
-              is_raw = SND (SND ar);
-            in
-              if external_returndata_agrees is_raw tenv rawVyRetTy v out
+          | SOME out =>
+              if external_returndata_agrees is_raw tenv retType v out
               then INL am
               else INR (Error $ RuntimeError "output mismatch"))
 End
 
+val () = cv_auto_trans run_trace_step_def;
+
+Definition run_trace_def:
+  run_trace snss am tr =
+    let (snss',_,res) = run_trace_step snss NONE am tr in (snss',res)
+End
 val () = cv_auto_trans run_trace_def;
 
 Definition run_test_loop_def:
-  run_test_loop snss am [] = INL () ∧
-  run_test_loop snss am (tr::trs) =
-  case run_trace snss am tr of
-       (snss, INL am) => run_test_loop snss am trs
-     | (_, INR ex) => INR ex
+  run_test_loop snss roots am [] = INL () ∧
+  run_test_loop snss roots am (tr::trs) =
+  case run_trace_step snss roots am tr of
+       (snss, roots, INL am) => run_test_loop snss roots am trs
+     | (_, _, INR ex) => INR ex
 End
 
 val () = cv_auto_trans run_test_loop_def;
 
-Definition run_test_def:
-  run_test trs = run_test_loop []
+Definition run_test_with_storage_def:
+  run_test_with_storage live trs = run_test_loop [] (if live then SOME [] else NONE)
     initial_machine_state trs
+End
+val () = cv_auto_trans run_test_with_storage_def;
+
+Definition run_test_def:
+  run_test = run_test_with_storage F
 End
 
 val () = cv_auto_trans run_test_def;

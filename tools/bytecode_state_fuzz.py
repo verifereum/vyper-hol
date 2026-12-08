@@ -266,7 +266,7 @@ def captured_text(value) -> str:
 def replay(binary: Path, traces: Path, timeout: float) -> dict:
     try:
         with traces.open() as stream:
-            result = subprocess.run([str(binary)], stdin=stream, capture_output=True,
+            result = subprocess.run([str(binary), "--live-storage"], stdin=stream, capture_output=True,
                                     text=True, timeout=timeout)
         return {"status": native_outcome(result.returncode, result.stdout, result.stderr),
                 "returncode": result.returncode, "stdout": result.stdout, "stderr": result.stderr}

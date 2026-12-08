@@ -2,6 +2,7 @@ Theory vyperStateCheckpoint
 Ancestors
   vyperInterpreter vyperInterpreterCV vyperState vfmState vfmContext vfmCompute vfmTypes sptree
   jsonToVyperExpr jsonToVyperExprCV cv cv_type cv_std ASCIInumbers
+  vyperCheckpointStorage
 Libs
   cv_transLib cv_typeLib wordsLib
 
@@ -219,30 +220,63 @@ Definition checkpoint_absent_value_def:
 End
 val () = cv_auto_trans checkpoint_absent_value_def;
 
-(* The reverse pass only checks extra keys: common values were already checked
-   by the forward pass, so large equal code/topic lists are compared once. *)
-Definition checkpoint_first_difference_def:
-  checkpoint_first_difference reversed other [] = NONE ∧
-  checkpoint_first_difference reversed other ((key,value)::cells) =
-    case lookup (checkpoint_key key) other of
-    | SOME v =>
-        if reversed ∨ value = v then
-          checkpoint_first_difference reversed other cells
-        else SOME (key,value,v)
+Definition checkpoint_account_storage_def:
+  checkpoint_account_storage [] addr = [] ∧
+  checkpoint_account_storage (a::accounts) addr =
+    if a.cpAddress = addr then a.cpStorage else checkpoint_account_storage accounts addr
+End
+val () = cv_auto_trans checkpoint_account_storage_def;
+
+Definition checkpoint_skip_storage_def:
+  checkpoint_skip_storage mask (addr,field,slot) ⇔
+    case (mask,field,slot) of
+    | (SOME (roots:checkpoint_roots,expected,actual),CheckStorage,SOME i) =>
+        (case ALOOKUP roots addr of
+         | NONE => F
+         | SOME regions => checkpoint_dead_storage_word
+            (checkpoint_account_storage expected addr,
+             checkpoint_account_storage actual addr) regions i)
+    | _ => F
+End
+val () = cv_auto_trans checkpoint_skip_storage_def;
+
+(* The reverse pass only checks extra keys. Common values were already
+   compared in the forward pass. *)
+Definition checkpoint_value_difference_def:
+  checkpoint_value_difference reversed key value found =
+    case found of
+    | SOME v => if reversed ∨ value = v then NONE else SOME (value,v)
     | NONE =>
         let v = checkpoint_absent_value key in
-        if value = v then checkpoint_first_difference reversed other cells
-        else SOME (key,if reversed then (v,value) else (value,v))
+        if value = v then NONE else SOME (if reversed then (v,value) else (value,v))
 End
-val checkpoint_first_difference_pre_def =
-  cv_auto_trans_pre "checkpoint_first_difference_pre" checkpoint_first_difference_def;
+val () = cv_auto_trans checkpoint_value_difference_def;
 
-Theorem checkpoint_first_difference_pre[cv_pre]:
-  ∀reversed other cells. checkpoint_first_difference_pre reversed other cells
+Definition checkpoint_first_difference_with_storage_def:
+  checkpoint_first_difference_with_storage mask reversed other [] = NONE ∧
+  checkpoint_first_difference_with_storage mask reversed other ((key,value)::cells) =
+    case checkpoint_value_difference reversed key value (lookup (checkpoint_key key) other) of
+    | NONE => checkpoint_first_difference_with_storage mask reversed other cells
+    | SOME diff =>
+        if checkpoint_skip_storage mask key
+        then checkpoint_first_difference_with_storage mask reversed other cells
+        else SOME (key,diff)
+End
+val checkpoint_first_difference_with_storage_pre_def = cv_auto_trans_pre
+  "checkpoint_first_difference_with_storage_pre" checkpoint_first_difference_with_storage_def;
+
+Theorem checkpoint_first_difference_with_storage_pre[cv_pre]:
+  ∀mask reversed other cells.
+    checkpoint_first_difference_with_storage_pre mask reversed other cells
 Proof
-  ho_match_mp_tac checkpoint_first_difference_ind >> rw[] >>
-  rw[Once checkpoint_first_difference_pre_def] >> fs[]
+  ho_match_mp_tac checkpoint_first_difference_with_storage_ind >> rw[] >>
+  rw[Once checkpoint_first_difference_with_storage_pre_def] >> fs[]
 QED
+
+Definition checkpoint_first_difference_def:
+  checkpoint_first_difference = checkpoint_first_difference_with_storage NONE
+End
+val () = cv_auto_trans checkpoint_first_difference_def;
 
 Definition checkpoint_field_name_def:
   checkpoint_field_name CheckAccount = "account" ∧
@@ -281,19 +315,26 @@ Definition checkpoint_message_def:
 End
 val () = cv_auto_trans checkpoint_message_def;
 
-Definition compare_state_checkpoint_def:
-  compare_state_checkpoint ignored_code (am:abstract_machine) cp =
+Definition compare_state_checkpoint_with_storage_def:
+  compare_state_checkpoint_with_storage roots ignored_code (am:abstract_machine) cp =
+    let accounts = checkpoint_accounts am.accounts in
     let expected = checkpoint_cells ignored_code cp.cpAccounts cp.cpTransient cp.cpLogs;
-        actual = checkpoint_cells ignored_code (checkpoint_accounts am.accounts)
+        actual = checkpoint_cells ignored_code accounts
           (checkpoint_transient am.tStorage)
-          (MAP (λe. (e.logger,e.topics,e.data)) am.logs) in
+          (MAP (λe. (e.logger,e.topics,e.data)) am.logs);
+        mask = OPTION_MAP (λrs. (rs,cp.cpAccounts,accounts)) roots in
     case (checkpoint_index expected LN,checkpoint_index actual LN) of
     | (SOME expected_tree,SOME actual_tree) =>
         OPTION_MAP (checkpoint_message cp)
-          (case checkpoint_first_difference F actual_tree expected of
+          (case checkpoint_first_difference_with_storage mask F actual_tree expected of
            | SOME mismatch => SOME mismatch
-           | NONE => checkpoint_first_difference T expected_tree actual)
+           | NONE => checkpoint_first_difference_with_storage mask T expected_tree actual)
     | _ => SOME (checkpoint_message cp
         ((0w,CheckDuplicate,NONE),TextValue "unique",TextValue "duplicate"))
+End
+val () = cv_auto_trans compare_state_checkpoint_with_storage_def;
+
+Definition compare_state_checkpoint_def:
+  compare_state_checkpoint = compare_state_checkpoint_with_storage NONE
 End
 val () = cv_auto_trans compare_state_checkpoint_def;
