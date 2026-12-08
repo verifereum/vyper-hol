@@ -67,26 +67,6 @@ Proof
   qexists_tac `s.vs_memory` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - INF return break count, round round-192
-Proof
-  ho_match_mp_tac val_wf_ind >> rpt conj_tac >> rpt gen_tac >>
-  simp[val_wf_def, val_in_memory_def, type_memory_size_def]
-  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
-      rename1 `BaseTV bt` >> Cases_on `bt` >> simp[type_memory_size_def] >>
-      rename1 `BytesT sz` >> Cases_on `sz` >> simp[type_memory_size_def])
-  >- (Cases_on `tv` >> simp[type_memory_size_def])
-  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
-      rename1 `ArrayTV et bd` >> Cases_on `bd` >> simp[type_memory_size_def])
-  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
-      rename1 `ArrayTV et bd` >> Cases_on `bd` >> simp[type_memory_size_def] >>
-      rpt strip_tac >> gvs[] >>
-      irule default_memory_zero_bytes >> simp[mem_bytes_at_def])
-  >- (Cases_on `tv` >> simp[type_memory_size_def])
-  >- (Cases_on `tvs` >> simp[type_memory_size_def] >>
-      PairCases_on `h` >> simp[type_memory_size_def] >> metis_tac[])
-  >> Cases_on `tvs` >> simp[type_memory_size_def] >> metis_tac[]
-QED
-*)
 Theorem return_zero_layout_memory_all[local]:
   (!tv v. val_wf tv v ==> type_memory_size tv = 0 ==>
     !off mem. val_in_memory tv v off mem) /\
@@ -100,7 +80,27 @@ Theorem return_zero_layout_memory_all[local]:
   (!vs tvs. tuple_val_wf vs tvs ==> type_memory_size_list tvs = 0 ==>
     !off mem. tuple_in_memory vs tvs off mem)
 Proof
-  cheat
+  ho_match_mp_tac val_wf_ind >> rpt conj_tac >> rpt gen_tac >>
+  simp[val_wf_def, val_in_memory_def, type_memory_size_def]
+  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
+      rename1 `BaseTV bt` >> Cases_on `bt` >> simp[type_memory_size_def] >>
+      rename1 `BytesT sz` >> Cases_on `sz` >> simp[type_memory_size_def])
+  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
+      rename1 `BaseTV bt` >> Cases_on `bt` >> simp[type_memory_size_def])
+  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
+      rename1 `ArrayTV et bd` >> Cases_on `bd` >> simp[type_memory_size_def])
+  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
+      rename1 `ArrayTV et bd` >> Cases_on `bd` >> simp[type_memory_size_def] >>
+      metis_tac[return_zero_default])
+  >- (Cases_on `tv` >> simp[type_memory_size_def] >>
+      rename1 `ArrayTV et bd` >> Cases_on `bd` >> simp[type_memory_size_def] >>
+      rpt strip_tac >> gvs[] >> metis_tac[return_zero_default])
+  >- (Cases_on `tv` >> simp[type_memory_size_def])
+  >- (Cases_on `tvs` >> simp[type_memory_size_def] >>
+      rpt disch_tac >>
+      rename1 `type_memory_size_fields (hd_ty::tl_tys) = 0` >>
+      PairCases_on `hd_ty` >> gvs[type_memory_size_def] >> metis_tac[])
+  >> Cases_on `tvs` >> simp[type_memory_size_def] >> metis_tac[]
 QED
 
 Theorem return_zero_layout_memory_address:
