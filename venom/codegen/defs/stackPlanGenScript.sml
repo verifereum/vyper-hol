@@ -1504,8 +1504,7 @@ Definition generate_context_plan_with_def:
           NONE => NONE
         | SOME acc =>
             let cp = finish_context_plan max_eom acc in
-            if cp.cp_initial_fmp < 2 ** 254 /\
-               ceil32 max_eom < 2 ** 254
+            if initial_fmp_value cp.cp_initial_fmp max_eom < 2 ** 254
             then SOME cp else NONE
 End
 
@@ -1513,7 +1512,12 @@ Theorem generate_context_plan_with_headroom:
   generate_context_plan_with gen ctx = SOME cp ==>
   cp.cp_initial_fmp < 2 ** 254
 Proof
-  simp[generate_context_plan_with_def, AllCaseEqs()] >> strip_tac >> gvs[]
+  simp[generate_context_plan_with_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  qmatch_asmsub_abbrev_tac `initial_fmp_value spill eom < _` >>
+  qspec_then `MAX eom spill` mp_tac venomLayoutTheory.ceil32_ge >>
+  fs[venomLayoutTheory.initial_fmp_value_def, arithmeticTheory.MAX_DEF,
+     Abbr `spill`] >>
+  decide_tac
 QED
 
 Definition generate_context_plan_def:
