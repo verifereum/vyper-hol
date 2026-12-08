@@ -176,8 +176,10 @@ fun linked_body_ind_wide rank_guard =
        body_tuple_target_full_ok_mods mods exps cx g v`,
     `\cx gs vs. ^rank_guard /\ ^linked_body_guard_wide /\
        ^linked_calls_live_wide (int_calls_atargets gs) ==>
-       body_tuple_targets_full_ok_mods mods exps cx gs vs`]
-  |> CONV_RULE (DEPTH_CONV BETA_CONV);
+       body_tuple_targets_full_ok_mods mods exps cx gs vs`,
+    `\(cx:evaluation_context) (t:base_assignment_target). T`]
+  |> CONV_RULE (DEPTH_CONV BETA_CONV)
+  |> REWRITE_RULE [FORALL_SIMP, IMP_CLAUSES, AND_CLAUSES];
 val ranked_linked_body_ind_wide = linked_body_ind_wide ``LENGTH (remcode cx) <= rank``;
 
 Theorem body_raise_custom_case_full_mods:
