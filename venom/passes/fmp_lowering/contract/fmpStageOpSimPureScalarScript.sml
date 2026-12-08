@@ -292,8 +292,9 @@ Theorem fmp_stage_sim_clean:
                (~retpc_var fn v ==>
                 fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
                   (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        ld_memory_agree (fmp_ld_sites sm) eom
-          (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+            (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
         ld_shared_agree D s.vs_call_ctx.cc_address
           (step_taint inst s s1 tn) s1 t1 /\
         s1.vs_returndata = t1.vs_returndata /\
@@ -339,8 +340,9 @@ Proof
     (drule_all fmp_scalar_prov >> simp[]) >>
   qexistsl [`k`,`OK (update_var out y t)`] >> simp_tac (srw_ss()) [] >>
   conj_tac >- simp[] >>
-  irule (REWRITE_RULE [ctxLookupAgreeHelpersTheory.update_var_initial_fmp]
-    fmp_scalar_update_post) >>
-  simp[PULL_EXISTS] >> qexists `m` >>
-  fs[fmp_stage_rel_def] >> gvs[]
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  mp_tac (Q.INST [`eom` |-> `fmp_memory_ceiling eom floor`] fmp_scalar_update_post) >>
+  impl_tac >- (simp[] >> gvs[]) >>
+  strip_tac >> gvs[] >> qexists_tac `floor` >> simp[]
 QED
