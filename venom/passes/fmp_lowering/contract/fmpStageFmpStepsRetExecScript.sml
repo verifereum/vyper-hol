@@ -9,7 +9,7 @@
 Theory fmpStageFmpStepsRetExec
 Ancestors
   fmpStageOpSteps fmpStageRetStep fmpStageRunnerFacts fmpStageOpBase fmpStageControl fmpStageRel ptrDiscipline
-  ptrStaticDiscipline
+  fmpStageOpCode ptrStaticDiscipline
   o1PassContract contextCodegenRel venomExecSemantics venomState venomInst
   venomExecProofs opcodeClass list fmpStepLayout fmpLowerDefs fmpLowerProps
   venomWf
