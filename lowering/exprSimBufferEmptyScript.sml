@@ -36,43 +36,6 @@ Proof
   simp[default_value_def, val_in_memory_def, mem_bytes_at_def]
 QED
 
-(* TEMPORARILY CHEATED - INF return break count, round round-008
-Proof
-  ho_match_mp_tac type_memory_size_ind >>
-  simp[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
-       type_memory_size_def, val_in_memory_def, mem_bytes_at_def,
-       val_to_w256_def, typed_val_to_w256_def, integer_wordTheory.i2w_def,
-       word_of_bytes_be_pad_right, byteTheory.word_of_bytes_be_def,
-       word_of_bytes_replicate_zero] >>
-  rpt conj_tac
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >>
-      simp[] >> EVAL_TAC)
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >- (rpt strip_tac >> first_x_assum irule >> rpt strip_tac >>
-      `i * type_memory_size tv + type_memory_size tv <= n * type_memory_size tv` by
-        (`SUC i * type_memory_size tv <= n * type_memory_size tv` by
-           (irule arithmeticTheory.LESS_MONO_MULT >> simp[]) >>
-         qpat_x_assum `SUC i * _ <= _` mp_tac >>
-         simp_tac pure_ss [arithmeticTheory.MULT] >> decide_tac) >>
-      first_x_assum (qspec_then `i * type_memory_size tv + i'` mp_tac) >>
-      (impl_tac >- decide_tac) >>
-      `i * type_memory_size tv + i' + off = i' + (off + i * type_memory_size tv)`
-        by decide_tac >> asm_rewrite_tac[])
-  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
-  >> rpt strip_tac >> first_x_assum irule >> rpt strip_tac >>
-  first_x_assum (qspec_then `type_memory_size tv + i` mp_tac) >>
-  (impl_tac >- decide_tac) >>
-  `type_memory_size tv + i + off = i + (off + type_memory_size tv)`
-    by decide_tac >> asm_rewrite_tac[]
-QED
-*)
 Theorem default_memory_zero_words:
   (!tv off mem.
     default_inf_leaves_ok (K F) tv /\
@@ -87,7 +50,40 @@ Theorem default_memory_zero_words:
     (!i. i + 32 <= type_memory_size_fields fields ==> mem_word_at (off + i) mem = 0w) ==>
     fields_in_memory (MAP (\(id,t). (id, default_value t)) fields) fields off mem)
 Proof
-  cheat
+  ho_match_mp_tac type_memory_size_ind >>
+  simp[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
+       type_memory_size_def, val_in_memory_def, mem_bytes_at_def,
+       default_inf_leaves_ok_def,
+       val_to_w256_def, typed_val_to_w256_def, integer_wordTheory.i2w_def,
+       word_of_bytes_be_pad_right, byteTheory.word_of_bytes_be_def,
+       word_of_bytes_replicate_zero] >>
+  rpt conj_tac
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >>
+      simp[] >> EVAL_TAC)
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >- (rpt strip_tac >> first_x_assum irule >> simp[] >> rpt strip_tac >>
+      `i * type_memory_size tv + type_memory_size tv <= n * type_memory_size tv` by
+        (`SUC i * type_memory_size tv <= n * type_memory_size tv` by
+           (irule arithmeticTheory.LESS_MONO_MULT >> simp[]) >>
+         qpat_x_assum `SUC i * _ <= _` mp_tac >>
+         simp_tac pure_ss [arithmeticTheory.MULT] >> decide_tac) >>
+      first_x_assum (qspec_then `i * type_memory_size tv + i'` mp_tac) >>
+      (impl_tac >- decide_tac) >>
+      `i * type_memory_size tv + i' + off = i' + (off + i * type_memory_size tv)`
+        by decide_tac >> asm_rewrite_tac[])
+  >- (rpt strip_tac >> first_x_assum (qspec_then `0` mp_tac) >> simp[])
+  >> rpt strip_tac >> first_x_assum irule >> simp[] >> rpt strip_tac >>
+  first_x_assum (qspec_then `type_memory_size tv + i` mp_tac) >>
+  (impl_tac >- decide_tac) >>
+  `type_memory_size tv + i + off = i + (off + type_memory_size tv)`
+    by decide_tac >> asm_rewrite_tac[]
 QED
 
 Theorem mem_word_at_zero_range:
