@@ -13,6 +13,7 @@ Ancestors
   venomInstIdsProps unitShapeDefs
   fmpStageOpBase fmpStageControl fmpStageRel fmpLowerDefs fmpLowerProps fmpStepLayout fcgBridge
   fmpAnalysisDefs fmpAnalysisProps fmpWfDefs o1PassContract contextCodegenRel
+  fmpEntryRootPhase makeSsaCurrentLiveTransport fmpReclaimDefs
   venomInst venomExecSemantics venomWf list rich_list finite_map words arithmetic
 
 Theorem call_collect_member:
@@ -207,10 +208,48 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
+Theorem call_consumes_runner[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+  FLOOKUP infos nm = SOME (fmp_info_of_signature sig) /\ sig.fms_has_fmp_param /\
+  IS_SOME (fmp_stage_root infos ctx fn) ==>
+  fmp_stage_roots infos ctx fn <> [] /\
+  ~fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx
+Proof
+  simp[optionTheory.IS_SOME_EXISTS, active_inst_def] >> strip_tac >>
+  rename1 `fmp_stage_root infos ctx fn = SOME p` >> PairCases_on `p` >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    (irule venomExecProofsTheory.MEM_lookup_block >>
+     fs[wf_function_def, fn_labels_def]) >>
+  Cases_on `fn_is_context_entry ctx fn`
+  >- (`MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
+        (irule current_all_labels_dfs_pre >>
+         simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+      `fmp_callee_info infos inst = SOME (fmp_info_of_signature sig)` by
+        fs[fmp_callee_info_def, fmp_invoke_target_def, decode_invoke_def, AllCaseEqs()] >>
+      `MEM bb (fmp_entry_touch_blocks infos fn)` by
+        (simp[fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM] >>
+         qexists_tac `inst` >> simp[fmp_info_of_signature_def] >>
+         metis_tac[EL_MEM]) >>
+      `fmp_stage_roots infos ctx fn <> [] /\
+       fmp_stage_entry_phase infos ctx fn s.vs_current_bb s.vs_inst_idx =
+       FmpAfterUse` by (irule fmp_stage_entry_touch_locked >> simp[] >> metis_tac[]) >>
+      simp[fmp_stage_before_root_def]) >>
+  Cases_on `p0 = s.vs_current_bb` >>
+  simp[fmp_stage_before_root_def, fmp_stage_root_at_def, fmp_stage_roots_def,
+       alistTheory.ALOOKUP_def] >>
+  `p1 <= s.vs_inst_idx` by
+    (irule fmp_stage_past_root >>
+     qexistsl_tac [`bb`, `ctx`, `fn`, `fn'`, `infos`, `p0`, `runner`] >>
+     gvs[]) >>
+  decide_tac
+QED
+
 Theorem call_match_witnesses[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
-  wf_function fn /\ wf_function fn' /\ fn.fn_fmp_signature = NONE /\
+  wf_function fn /\ all_reachable fn /\ wf_function fn' /\ fn.fn_fmp_signature = NONE /\
   active_inst fn inst s /\ active_inst fn' inst' t /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) /\
@@ -245,7 +284,12 @@ Proof
      qpat_assum `fmp_stage_lowered infos ctx runner _ _`
        (mp_then (Pos hd) (qspecl_then [`ops`,`nm`,`inst'`,`inst`] mp_tac)
           call_witness_decode) >>
-     (impl_tac >- metis_tac[]) >> strip_tac >> metis_tac[]) >>
+     (impl_tac >- metis_tac[]) >> strip_tac >>
+     `sig.fms_has_fmp_param ==> lookup_var runner t = SOME (n2w lo)` by
+       (strip_tac >>
+        `IS_SOME (fmp_stage_root infos ctx fn)` by metis_tac[] >>
+        drule_all call_consumes_runner >> metis_tac[]) >>
+     metis_tac[]) >>
   `(fmp_stage_root infos_a observed.cu_context fn = NONE /\ inst' = inst) \/
    ?sp sp'. fmp_lower_inst infos_a observed.cu_context runner_a sp inst =
      SOME ([inst'],sp')` by
@@ -289,7 +333,7 @@ Theorem fmp_call_match:
        IS_SOME (fmp_stage_root infos_c ctx_c callee)))
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn` by gvs[o1_fn_shape_def] >>
+  `wf_function fn /\ all_reachable fn` by gvs[o1_fn_shape_def, make_ssa_input_ok_def] >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
     (irule venomInstPropsTheory.lookup_function_self >>
      gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,

@@ -52,6 +52,15 @@ Proof
   metis_tac[dfs_pre_walk_sound_thm, dfs_pre_walk_complete]
 QED
 
+Theorem fmp_entry_roots_nonempty:
+  fmp_entry_root_blocks infos fn = SOME roots ==> roots <> []
+Proof
+  Cases_on `fn.fn_blocks` >- simp[fmp_entry_root_blocks_def] >>
+  drule fmp_root_blocks_eq >> disch_then (fn th => PURE_REWRITE_TAC[th]) >>
+  IF_CASES_TAC >> simp[] >> IF_CASES_TAC >> simp[] >>
+  strip_tac >> gvs[]
+QED
+
 Theorem fmp_entry_after_use_closed:
   MEM lbl (fmp_entry_after_use infos fn) /\
   RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl next ==>

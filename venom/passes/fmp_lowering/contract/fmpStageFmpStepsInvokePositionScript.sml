@@ -16,7 +16,7 @@ Theory fmpStageFmpStepsInvokePosition
 Ancestors
   fmpStageControl fmpStageControlWalk fmpStageRel fmpLowerDefs
   fmpLowerIndexedProps fmpWfDefs fmpStepLayout callLayoutDefs venomInst
-  finite_map list rich_list arithmetic
+  fmpEntryRootPhase venomExecProofs finite_map list rich_list arithmetic
 
 Theorem fmp_root_retpc[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -84,6 +84,57 @@ Proof
   Cases_on `fn_is_context_entry ctx fn` >> gvs[] >>
   drule_all fmp_root_retpc >> strip_tac >>
   Cases_on `retpc` >> gvs[OPTION_TO_LIST_def]
+QED
+
+Theorem fmp_stage_entry_roots_defined:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) ==>
+  ?roots. fmp_entry_root_blocks infos fn = SOME roots
+Proof
+  simp[optionTheory.IS_SOME_EXISTS, fmp_stage_root_def, AllCaseEqs()] >>
+  strip_tac >>
+  Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
+  gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def, AllCaseEqs()]
+QED
+
+Theorem fmp_alookup_root[local]:
+  !roots. MEM lbl roots ==>
+  ALOOKUP (MAP (\l. (l, pos l)) roots) lbl = SOME (pos lbl)
+Proof
+  Induct >> simp[alistTheory.ALOOKUP_def] >> metis_tac[]
+QED
+
+Theorem fmp_stage_entry_touch_locked:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn_is_context_entry ctx fn /\
+  fmp_stage_root infos ctx fn = SOME (entry,rp) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ bb.bb_label = lbl /\
+  MEM bb (fmp_entry_touch_blocks infos fn) /\ idx < LENGTH bb.bb_instructions /\
+  ~MEM (EL idx bb.bb_instructions).inst_opcode [PHI; PARAM; RETPC_PARAM; FMP_PARAM] ==>
+  fmp_stage_roots infos ctx fn <> [] /\
+  fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse
+Proof
+  strip_tac >>
+  `IS_SOME (fmp_stage_root infos ctx fn)` by simp[] >>
+  drule_all fmp_stage_entry_roots_defined >> strip_tac >>
+  `MEM lbl (cfg_analyze fn).cfg_dfs_pre` by
+    gvs[fmp_entry_touch_blocks_def, MEM_FILTER] >>
+  `roots <> []` by metis_tac[fmp_entry_roots_nonempty] >>
+  simp[fmp_stage_roots_def, fmp_stage_entry_phase_def, fmp_entry_phase_def] >>
+  Cases_on `MEM lbl (fmp_entry_after_use infos fn)` >> simp[] >>
+  `EXISTS (\b. b.bb_label = lbl) (fmp_entry_touch_blocks infos fn)` by
+    (simp[EXISTS_MEM] >> qexists_tac `bb` >> simp[]) >>
+  `MEM lbl roots` by metis_tac[fmp_entry_root_at_lock] >>
+  `phi_prefix_length bb.bb_instructions <= idx` by
+    (CCONTR_TAC >>
+     `idx < phi_prefix_length bb.bb_instructions` by decide_tac >>
+     drule phi_prefix_length_el_phi >> fs[MEM]) >>
+  `lbl = entry ==> rp <= idx` by
+    (strip_tac >> irule fmp_stage_past_root >>
+     qexistsl_tac [`bb`, `ctx`, `fn`, `fn'`, `infos`, `entry`, `runner`] >>
+     fs[]) >>
+  simp[fmp_stage_root_at_def, fmp_stage_roots_def, fmp_alookup_root] >>
+  Cases_on `lbl = entry` >> gvs[]
 QED
 
 Theorem fmp_lower_invoke_inst:
