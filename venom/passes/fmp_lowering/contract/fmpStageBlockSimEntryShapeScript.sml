@@ -434,7 +434,9 @@ Proof
         `NONE`] >>
       simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE,
            fmp_locked_floor_def, fmp_entry_snapshot_def] >>
-      qexistsl_tac [`infos`, `ctx`, `runner`] >> gvs[]) >>
+      qexistsl_tac [`infos`, `ctx`, `runner`] >>
+      gvs[fmp_frontier_rel_def, fmp_entry_floor_witness_def] >>
+      qexistsl_tac [`id`, `n2w bound`] >> simp[RTC_REFL, Abbr `seed`]) >>
   qexistsl_tac [`seed`,
     `(update_var runner (n2w seed) t) with vs_inst_idx := SUC t.vs_inst_idx`,
     `SOME seed`] >>
@@ -444,4 +446,24 @@ Proof
   gvs[fmp_frontier_rel_def, fmp_entry_floor_witness_def] >>
   qexistsl_tac [`id`, `n2w bound`] >>
   simp[RTC_REFL, Abbr `seed`]
+QED
+
+Theorem fmp_entry_pending_floor_lock:
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 sb.vs_current_bb seed /\
+  fmp_frontier_rel seed raw0 seed sb.vs_fmp /\
+  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
+  MEM lbl (fmp_entry_after_use infos fn) /\ enters_block fn (jump_to lbl sb) s1 ==>
+  fmp_locked_floor C' fmp0 raw0 fn s1 seed [] [] (SOME seed)
+Proof
+  strip_tac >>
+  `s1.vs_current_bb = lbl /\ s1.vs_fmp = sb.vs_fmp` by
+    (drule enters_block_control_labels >>
+     drule fmp_enters_block_frontier >> simp[jump_to_def]) >>
+  drule_all fmp_entry_after_use_has_no_root >>
+  disch_then (qspec_then `s1.vs_inst_idx` strip_assume_tac) >>
+  drule_all fmp_entry_floor_successor >> strip_tac >>
+  simp[fmp_locked_floor_def, fmp_entry_snapshot_def] >>
+  qexistsl_tac [`infos`, `ctx`, `runner`] >> simp[]
 QED

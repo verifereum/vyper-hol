@@ -490,7 +490,10 @@ Definition fmp_locked_floor_def:
       fn_is_context_entry ctx entry /\
       case fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx of
         FmpBeforeUse => floor = NONE
-      | FmpPendingRoot => floor = NONE
+      | FmpPendingRoot => floor = NONE /\
+          fmp_entry_floor_witness infos ctx runner entry entry' fmp0
+            src.vs_current_bb elo /\
+          fmp_frontier_rel elo raw0 elo src.vs_fmp
       | FmpAfterUse =>
           ?seed. floor = SOME seed /\
             fmp_entry_floor_witness infos ctx runner entry entry' fmp0
@@ -503,19 +506,12 @@ Definition fmp_memory_ceiling_def:
   (fmp_memory_ceiling eom (SOME floor) = MIN eom floor)
 End
 
-Theorem fmp_entry_lock_successor:
-  fn_is_context_entry ctx fn /\
+Theorem fmp_entry_after_use_has_no_root:
+  fn_is_context_entry ctx fn /\ MEM lbl (fmp_entry_after_use infos fn) ==>
   fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse /\
-  MEM next (cfg_succs_of (cfg_analyze fn) lbl) ==>
-  fmp_stage_entry_phase infos ctx fn next next_idx = FmpAfterUse /\
-  fmp_stage_root_at infos ctx fn next = NONE
+  fmp_stage_root_at infos ctx fn lbl = NONE
 Proof
   strip_tac >>
-  `MEM next (fmp_entry_after_use infos fn)` by
-    (fs[fmp_stage_entry_phase_def, fmp_entry_phase_def, AllCaseEqs(), EXISTS_MEM]
-     >- (irule fmp_entry_after_use_closed >>
-         qexists_tac `lbl` >> simp[RTC_SINGLE])
-     >> metis_tac[fmp_entry_touch_locks]) >>
   simp[fmp_stage_entry_phase_def, fmp_entry_phase_def, fmp_stage_root_at_def,
        fmp_stage_roots_def] >>
   Cases_on `fmp_stage_root infos ctx fn` >> simp[alistTheory.ALOOKUP_def] >>
@@ -523,6 +519,19 @@ Proof
   Cases_on `fmp_entry_root_blocks infos fn` >>
   simp[alistTheory.ALOOKUP_def, alistTheory.ALOOKUP_NONE, MAP_MAP_o, combinTheory.o_DEF] >>
   metis_tac[fmp_entry_roots_before_use]
+QED
+
+Theorem fmp_entry_lock_successor:
+  fn_is_context_entry ctx fn /\
+  fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse /\
+  MEM next (cfg_succs_of (cfg_analyze fn) lbl) ==>
+  fmp_stage_entry_phase infos ctx fn next next_idx = FmpAfterUse /\
+  fmp_stage_root_at infos ctx fn next = NONE
+Proof
+  strip_tac >> irule fmp_entry_after_use_has_no_root >> simp[] >>
+  fs[fmp_stage_entry_phase_def, fmp_entry_phase_def, AllCaseEqs(), EXISTS_MEM]
+  >- (irule fmp_entry_after_use_closed >> qexists_tac `lbl` >> simp[RTC_SINGLE]) >>
+  metis_tac[fmp_entry_touch_locks]
 QED
 
 Theorem fmp_entry_floor_successor:
