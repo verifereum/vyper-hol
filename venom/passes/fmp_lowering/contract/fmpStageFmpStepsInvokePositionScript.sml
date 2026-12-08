@@ -334,6 +334,43 @@ Proof
   cheat
 QED
 
+Theorem fmp_invoke_root_offset:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
+  fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions idx =
+  fmp_stage_tidx plan
+    (if fn_is_context_entry ctx fn then NONE else fmp_stage_root infos ctx fn)
+    lbl bb.bb_instructions idx +
+  (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
+      (?roots. fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots)
+   then 1 else 0)
+Proof
+  strip_tac >>
+  Cases_on `fmp_stage_root infos ctx fn`
+  >- simp[fmp_stage_tidx_def, fmp_stage_root_at_def, fmp_stage_roots_def,
+          alistTheory.ALOOKUP_def] >>
+  PairCases_on `x` >>
+  Cases_on `~fn_is_context_entry ctx fn`
+  >- (Cases_on `lbl = x0` >>
+      simp[fmp_stage_tidx_def, fmp_stage_root_at_def, fmp_stage_roots_def,
+           alistTheory.ALOOKUP_def]) >>
+  fs[] >>
+  Cases_on `fmp_entry_root_blocks infos fn`
+  >- simp[fmp_stage_tidx_def, fmp_stage_root_at_def, fmp_stage_roots_def,
+          alistTheory.ALOOKUP_def] >>
+  rename1 `fmp_entry_root_blocks infos fn = SOME roots` >>
+  Cases_on `MEM lbl roots`
+  >- (`~MEM (EL idx bb.bb_instructions).inst_opcode [PHI; PARAM; RETPC_PARAM; FMP_PARAM]`
+        by simp[] >>
+      drule_all fmp_stage_entry_root_at_active >> strip_tac >>
+      simp[fmp_stage_tidx_def]) >>
+  `fmp_stage_root_at infos ctx fn lbl = NONE` by
+    (simp[fmp_stage_root_at_def, fmp_stage_roots_def] >>
+     simp[alistTheory.ALOOKUP_NONE, MAP_MAP_o, combinTheory.o_DEF]) >>
+  simp[fmp_stage_tidx_def]
+QED
+
 (* Why: a frame related at a source INVOKE sits at the target's INVOKE
    with the same id, whichever witness of the lowering relates them. *)
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count

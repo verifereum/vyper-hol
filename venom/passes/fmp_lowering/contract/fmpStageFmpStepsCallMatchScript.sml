@@ -44,31 +44,6 @@ Proof
   drule fmp_join_target_info_needs_iff >> strip_tac >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    gvs[wf_function_def, fn_labels_def] >>
-  drule_all fmp_frame_invoke_position >> strip_tac >>
-  `j = inst'` by
-    (imp_res_tac dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >>
-     gvs[]) >>
-  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-     s.vs_inst_idx < LENGTH bb.bb_instructions /\
-     EL s.vs_inst_idx bb.bb_instructions = inst` by
-    (gvs[active_inst_def] >> metis_tac[venomExecProofsTheory.wf_lookup_block]) >>
-  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
-  qexistsl [`infos`,`ctx`,`runner`] >> gvs[] >>
-  Cases_on `fmp_stage_root infos ctx fn` >> gvs[] >>
-  PairCases_on `x` >> gvs[] >>
-  `~(t.vs_current_bb = x0 /\ s.vs_inst_idx < x1)` by
-    (`~MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
-        [PARAM; RETPC_PARAM; FMP_PARAM]` by gvs[] >>
-     metis_tac[fmp_stage_past_root, NOT_LESS]) >>
-  qpat_x_assum `if _ then _ else _` mp_tac >> simp[]
-QED
-*)
 Theorem call_frame_witness[local]:
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
   wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\
@@ -81,7 +56,50 @@ Theorem call_frame_witness[local]:
      ~fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx ==>
       lookup_var runner t = SOME (n2w lo))
 Proof
-  cheat
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     s.vs_inst_idx < LENGTH bb.bb_instructions /\
+     EL s.vs_inst_idx bb.bb_instructions = inst` by
+    (gvs[active_inst_def] >> metis_tac[venomExecProofsTheory.wf_lookup_block]) >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
+  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by simp[] >>
+  `?bb' k. lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     k = t.vs_inst_idx /\ k < LENGTH bb'.bb_instructions /\
+     ((fmp_stage_root infos ctx fn = NONE /\ EL k bb'.bb_instructions = inst) \/
+      ?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([EL k bb'.bb_instructions],sp'))` by
+    (drule_all fmp_stage_invoke_at >> strip_tac >>
+     drule_all fmp_invoke_root_offset >> strip_tac >>
+     `j = t.vs_inst_idx` by
+       (qpat_assum `j = _` (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+        qpat_assum `t.vs_inst_idx = _` (fn th => CONV_TAC (RAND_CONV (REWR_CONV th))) >>
+        qpat_assum `!plan. fmp_stage_tidx plan _ _ _ _ = _`
+          (qspec_then `fmp_stage_plan infos ctx fn` mp_tac) >>
+        qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb`
+          (fn th => simp_tac bool_ss [th, optionTheory.option_case_def]) >>
+        disch_then (fn th => once_rewrite_tac[th]) >> REFL_TAC) >>
+     qexistsl_tac [`bb'`, `j`] >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  `EL k bb'.bb_instructions = inst'` by
+    (qpat_assum `active_inst fn' inst' t`
+       (mp_then Any mp_tac dftGasToListReachBoundaryTheory.active_inst_lookup_distinct) >>
+     disch_then (fn th => qpat_assum `ALL_DISTINCT (fn_labels fn')`
+       (strip_assume_tac o MATCH_MP th)) >>
+     qpat_assum `get_instruction _ t.vs_inst_idx = SOME inst'` mp_tac >>
+     qpat_assum `k = t.vs_inst_idx` (fn th => once_rewrite_tac[GSYM th]) >>
+     qpat_assum `s.vs_current_bb = t.vs_current_bb` (fn th =>
+       qpat_x_assum `lookup_block t.vs_current_bb fn'.fn_blocks = _`
+         (assume_tac o REWRITE_RULE [GSYM th])) >>
+     `bb'' = bb'` by
+       (qpat_assum `lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb'`
+          (fn th => fs[th])) >>
+     qpat_x_assum `bb'' = bb'` SUBST_ALL_TAC >>
+     simp_tac (srw_ss()) [get_instruction_def, ASSUME ``k < LENGTH bb'.bb_instructions``]) >>
+  `inst'.inst_id = inst.inst_id` by
+    (gvs[] >> drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]) >>
+  qexistsl_tac [`infos`, `ctx`, `runner`] >>
+  simp[] >> strip_tac >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[]
 QED
 
 Theorem call_lowered_id[local]:
