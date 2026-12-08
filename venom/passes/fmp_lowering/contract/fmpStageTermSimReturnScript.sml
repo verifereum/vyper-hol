@@ -106,7 +106,10 @@ Proof
   `MEM addr inst.inst_operands` by simp[] >>
   drule_all fmp_return_operand >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
-  `w2n len <> 0 /\ (eom < w2n p+w2n len \/ op_prov G addr <> NONE) ==>
+  drule_all fmp_stage_frame_point_rel >>
+  simp[fmp_stage_point_rel_def] >> strip_tac >>
+  qabbrev_tac `ceiling = fmp_memory_ceiling eom floor` >>
+  `w2n len <> 0 /\ (ceiling < w2n p+w2n len \/ op_prov G addr <> NONE) ==>
    ?v b z. addr = Var v /\ FLOOKUP G v = SOME (b,z) /\
      b <= w2n p /\ w2n p+w2n len <= b+z` by
     (gvs[access_ok_def, mem_read_ops_def, source_memory_read_ranges_def,
@@ -114,11 +117,10 @@ Proof
   `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo <= w2n s.vs_fmp` by
     (fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
      metis_tac[fmp_frontier_rel_le]) >>
-  drule_all fmp_return_value_range >>
-  strip_tac >>
-  qexists_tac `y` >> simp[] >> rpt strip_tac >>
+  drule_all (Q.INST [`eom` |-> `ceiling`] fmp_return_value_range) >>
+  disch_then assume_tac >> rpt strip_tac >>
   irule ld_memory_agree_slice_element >> simp[] >>
-  qexistsl_tac [`eom`,`tn.t_mem`,`fmp_ld_sites sm`] >>
+  qexistsl_tac [`ceiling`,`tn.t_mem`,`fmp_ld_sites sm`] >>
   gvs[ret_taint_def] >> fs[fmp_stage_rel_def] >> metis_tac[]
 QED
 
