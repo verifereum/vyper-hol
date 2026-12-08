@@ -156,7 +156,10 @@ Theorem fmp_mem_istore_step[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\ inst.inst_opcode = ISTORE /\ step_inst k C inst s = OK s1 ==>
   ?t1. step_inst k C' inst t = OK t1 /\
-    ld_memory_agree (fmp_ld_sites sm) eom (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
+    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+        (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory) /\
     ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1
 Proof
   strip_tac >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -168,9 +171,10 @@ Proof
     (irule fmp_mem_effect_clean >> simp[] >> metis_tac[]) >>
   `?w. eval_operand vop t = SOME w /\ word_agree_except (op_taint tn vop) v w` by
     (irule fmp_mem_effect_word >> simp[] >> metis_tac[MEM]) >>
-  `w2n off + 32 <= eom` by
-    (`access_ok eom G fn inst s` by metis_tac[fmp_stage_frame_facts] >>
-     `op_prov G p = NONE` by (irule fmp_mem_effect_scalar_prov >> simp[] >> metis_tac[MEM]) >>
+  drule_all fmp_stage_frame_point_rel >>
+  disch_then (strip_assume_tac o REWRITE_RULE [fmp_stage_point_rel_def]) >>
+  `w2n off + 32 <= fmp_memory_ceiling eom floor` by
+    (`op_prov G p = NONE` by (irule fmp_mem_effect_scalar_prov >> simp[] >> metis_tac[MEM]) >>
      gvs[access_ok_def, mem_write_ops_def, source_memory_write_ranges_def,
          fixed_source_write_range_def, op_prov_def] >>
      Cases_on `p` >> gvs[op_prov_def] >> metis_tac[]) >>
@@ -183,7 +187,7 @@ Proof
              fixed_source_write_range_def, range_bytes_def, FLOOKUP_DEF, EXTENSION,
              istore_def, mstore_def, write_memory_with_expansion_def] >>
         metis_tac[]) >>
-      fs[istore_def] >> irule fmp_mem_mstore_agree >> simp[] >> metis_tac[]) >>
+      qexists_tac `floor` >> fs[istore_def] >> irule fmp_mem_mstore_agree >> simp[] >> metis_tac[]) >>
   fs[fmp_stage_rel_def] >>
   simp[step_taint_def, store_taint_def, adopt_reset_def, imm_taint_def,
        ld_shared_agree_def, istore_def, mstore_def, write_memory_with_expansion_def] >>
@@ -386,8 +390,10 @@ Theorem fmp_mem_effects_sim:
                (~retpc_var fn v ==>
                 fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
                   (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        ld_memory_agree (fmp_ld_sites sm) eom
-          (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+          ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+            (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
         ld_shared_agree D s.vs_call_ctx.cc_address
           (step_taint inst s s1 tn) s1 t1 /\
         s1.vs_returndata = t1.vs_returndata /\
@@ -420,7 +426,8 @@ Proof
           drule_all fmp_mem_storage_load_ghost >> strip_tac >> gvs[] >>
           simp[update_var_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def,
                fmp_value_rel_def, ld_value_agree_scalar] >>
-          fs[fmp_stage_rel_def, ld_shared_agree_def, update_var_def]) >>
+          fs[fmp_stage_rel_def, ld_shared_agree_def, update_var_def] >>
+          qexists_tac `floor` >> simp[]) >>
       `inst.inst_outputs = []` by (irule fmp_mem_effect_outputs >> fs[] >> metis_tac[]) >>
       Cases_on `inst.inst_opcode = LOG`
       >- (drule_all fmp_mem_log_step >> strip_tac >>
@@ -430,6 +437,7 @@ Proof
                adopt_reset_def, mem_taint_def, new_site_bytes_def, written_taint_def,
                step_writes_def, source_memory_write_ranges_def, range_bytes_def] >>
           fs[fmp_stage_rel_def, ld_shared_agree_def, FLOOKUP_DEF, EXTENSION, SF CONJ_ss] >>
+          qexists_tac `floor` >> simp[] >>
           namedCases_on `inst.inst_operands` ["", "a rest"] >> gvs[] >>
           namedCases_on `rest` ["", "b rest2"] >> gvs[] >>
           namedCases_on `rest2` ["", "c rest3"] >> gvs[] >>
@@ -443,7 +451,7 @@ Proof
           ntac 2 strip_tac >> gvs[] >>
           gvs[step_taint_def, set_var_taint_def, adopt_reset_def,
               istore_def, mstore_def, write_memory_with_expansion_def] >>
-          fs[fmp_stage_rel_def]) >>
+          fs[fmp_stage_rel_def] >> metis_tac[]) >>
       `MEM inst.inst_opcode [SSTORE;TSTORE]` by fs[] >>
       drule_all fmp_mem_storage_store_step >> strip_tac >>
       qexistsl_tac [`k`,`OK t1`] >> simp[] >>
@@ -455,7 +463,7 @@ Proof
       gvs[step_taint_def, set_var_taint_def, mem_taint_def, new_site_bytes_def,
           written_taint_def, step_writes_def, source_memory_write_ranges_def,
           range_bytes_def, adopt_reset_def, imm_taint_def, FLOOKUP_DEF,
-          EXTENSION, SF CONJ_ss]) >>
+          EXTENSION, SF CONJ_ss] >> qexists_tac `floor` >> simp[]) >>
   qpat_x_assum `r = Abort _ _` SUBST_ALL_TAC >>
   drule_all fmp_mem_effect_abort >> strip_tac >>
   qexistsl_tac [`k`,`Abort ExHalt_abort (halt_state (set_returndata [] t))`] >>
