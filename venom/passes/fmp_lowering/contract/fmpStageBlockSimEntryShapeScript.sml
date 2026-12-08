@@ -3,7 +3,7 @@ Ancestors
   fmpStageControl fmpStageOpBase venomExecProofs venomWfProps
   cfgWf cfgHelpers livenessProofs fmpStepRewrite fmpStepRewriteSupply
   fmpStepRewriteOrigin makeSsaCurrentLiveTransport fmpStageFmpStepsInvokePosition
-  fmpEntryRootPhase fmpStageReclaimSound fmpStageRel contextCodegenRel
+  fmpEntryRootPhase fmpLowerDefs fmpStageReclaimSound fmpStageRel contextCodegenRel
   venomExecSemantics venomState venomInst frameCfgBoundary list
 
 Theorem fmp_entry_jump_successor[local]:
@@ -303,4 +303,91 @@ Proof
   rename1 `fmp_stage_root_at _ _ _ _ = SOME root` >> PairCases_on `root` >>
   `root0 = lbl` by gvs[fmp_stage_root_at_def, AllCaseEqs()] >> gvs[] >>
   drule_all fmp_entry_nonentry_root_position >> strip_tac >> fs[fmp_stage_tidx_def]
+QED
+
+Theorem fmp_lowered_entry_roots_layout:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn = SOME (entry,rp) ==>
+  ?labels roots s0 s1 blocks.
+    fmp_entry_root_blocks infos fn = SOME labels /\
+    fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom runner s0 labels =
+      SOME (roots,s1) /\
+    MAP (\bb. bb.bb_label) blocks = fn_labels fn /\
+    fn'.fn_blocks = fmp_install_entry_roots entry roots blocks
+Proof
+  strip_tac >>
+  qpat_assum `fmp_stage_root _ _ _ = _`
+    (strip_assume_tac o SRULE [fmp_stage_root_def, AllCaseEqs()]) >>
+  gvs[] >>
+  qpat_x_assum `fmp_stage_lowered _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_lowered_def]) >>
+  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _`
+    (strip_assume_tac o SRULE [fmp_lower_function_with_info_def, AllCaseEqs()]) >>
+  gvs[] >>
+  qpat_x_assum `(case fmp_checked_seal _ _ _ _ of _ => _ | _ => _) = _` mp_tac >>
+  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
+  drule fmpStepLayoutTheory.fmp_install_root_preserves_labels >> strip_tac >>
+  drule fmpStepLayoutTheory.fmp_lower_blocks_preserves_labels >> strip_tac >>
+  fs[fn_labels_def, fn_entry_label_def, entry_block_def] >> metis_tac[]
+QED
+
+Triviality after_phi_prefix_insert:
+  !xs root. root.inst_opcode <> PHI ==>
+    phi_prefix_length (TAKE (phi_prefix_length xs) xs ++
+      [root] ++ DROP (phi_prefix_length xs) xs) = phi_prefix_length xs
+Proof
+  Induct >> simp[phi_prefix_length_def] >>
+  gen_tac >> Cases_on `h.inst_opcode = PHI` >> simp[phi_prefix_length_def]
+QED
+
+Theorem fmp_lowered_entry_jump_root:
+  fmp_stage_lowered infos ctx runner fn fn' /\ wf_function fn /\
+  fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn = SOME (entry,rp) /\
+  fmp_stage_root_at infos ctx fn lbl = SOME (lbl,pos) /\ lbl <> entry /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  (!l end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) ==>
+  ?bb' id bound.
+    lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    get_instruction bb' (phi_prefix_length bb.bb_instructions) =
+      SOME (mk_inst id INITIAL_FMP [Lit (n2w bound)] [runner]) /\
+    bound <= eom /\
+    (!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl l ==>
+      ?end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound /\ end_bound <= bound)
+Proof
+  strip_tac >> drule_all fmp_lowered_entry_roots_layout >> strip_tac >>
+  `MEM lbl labels` by
+    (qpat_x_assum `fmp_stage_root_at _ _ _ _ = _` mp_tac >>
+     simp[fmp_stage_root_at_def, fmp_stage_roots_def, AllCaseEqs()] >>
+     strip_tac >> drule alistTheory.ALOOKUP_MEM >> simp[MEM_MAP] >> metis_tac[]) >>
+  `?root. FLOOKUP roots lbl = SOME root` by
+    (drule fmp_entry_roots_domain >> simp[optionTheory.IS_SOME_EXISTS]) >>
+  `?prior. lookup_block lbl blocks = SOME prior` by
+    (`MEM lbl (fn_labels fn)` by
+       (simp[fn_labels_def, MEM_MAP] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
+     `ALL_DISTINCT (MAP (\b. b.bb_label) blocks)` by
+       fs[venomWfTheory.wf_function_def] >>
+     qpat_assum `MAP _ blocks = fn_labels _` (fn th => fs[GSYM th, MEM_MAP]) >>
+     metis_tac[MEM_lookup_block]) >>
+  drule_all fmp_install_entry_root_lookup >>
+  disch_then (qspec_then `entry` strip_assume_tac) >>
+  `?bound. root.inst_opcode = INITIAL_FMP /\ root.inst_operands = [Lit (n2w bound)] /\
+    root.inst_outputs = [runner] /\ bound <= eom /\
+    (!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl l ==>
+       ?end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound /\ end_bound <= bound)` by
+    (drule_all fmp_make_entry_roots_bound >> simp[EVERY_MEM] >> metis_tac[]) >>
+  `root = mk_inst root.inst_id INITIAL_FMP [Lit (n2w bound)] [runner]` by
+    simp[mk_inst_def, instruction_component_equality] >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ lbl <> (HD fn.fn_blocks).bb_label` by
+    metis_tac[lookup_block_MEM, lookup_block_label, fmp_entry_root_label] >>
+  drule fmp_entry_block_phis >> disch_then (qspec_then `bb` mp_tac) >>
+  simp[] >> strip_tac >> gvs[] >>
+  `phi_prefix_length prior.bb_instructions <= LENGTH prior.bb_instructions` by
+    simp[phi_prefix_length_le] >>
+  qpat_x_assum `phi_prefix_length (_ ++ _) = _` mp_tac >>
+  simp[Q.SPECL [`prior.bb_instructions`, `root`] after_phi_prefix_insert] >>
+  strip_tac >>
+  qexistsl_tac [`root.inst_id`, `bound`] >>
+  simp[get_instruction_def, LENGTH_TAKE, EL_APPEND_EQN] >>
+  metis_tac[arithmeticTheory.LESS_EQ_IFF_LESS_SUC, arithmeticTheory.ADD1]
 QED
