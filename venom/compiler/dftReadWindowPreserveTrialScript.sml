@@ -1,7 +1,7 @@
 Theory dftReadWindowPreserveTrial
 Ancestors dftReadWindowScheduledIntervalTrial dftReadWindowReanchorTrial
   dftReadWindowEndpointsTrial decodeAbortDefs
-  dftSsaPreserve dftScheduleOrder dftStructural dftCorrectness
+  dftShape dftSsaPreserve dftScheduleOrder dftStructural dftCorrectness
   dftDefs dftRunRel venomWf venomInst venomEffects passSharedDefs
   list rich_list arithmetic pred_set sorting
 
@@ -327,4 +327,181 @@ Proof
            read_window_operand_transport) >>
   impl_tac >- (rpt conj_tac >> metis_tac[]) >>
   disch_then (qspecl_then [`r`,`q`,`v`] mp_tac) >> metis_tac[])
+QED
+
+Triviality dft_block_read_assert_pair:
+  bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  non_pseudo_defs_before_uses bb.bb_instructions /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
+  EVERY inst_wf bb.bb_instructions /\
+  MEM read_inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ assert_inst.inst_opcode = ASSERT /\
+  k < LENGTH bb.bb_instructions /\ m < LENGTH bb.bb_instructions /\
+  EL k bb.bb_instructions = read_inst /\ EL m bb.bb_instructions = assert_inst /\
+  (m < k \/ read_window_anchored bb.bb_instructions k m) ==>
+  ?k' m'. k' < LENGTH (dft_block order bb).bb_instructions /\
+          m' < LENGTH (dft_block order bb).bb_instructions /\
+          EL k' (dft_block order bb).bb_instructions = read_inst /\
+          EL m' (dft_block order bb).bb_instructions = assert_inst /\
+          (m' < k' \/ read_window_anchored (dft_block order bb).bb_instructions k' m')
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `src = bb.bb_instructions` >>
+  qabbrev_tac `dst = (dft_block order bb).bb_instructions` >>
+  `dft_block_rel bb (dft_block order bb)` by metis_tac[dft_block_rel_step, markerTheory.Abbrev_def] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) dst)` by
+    metis_tac[dft_block_rel_ids_distinct, markerTheory.Abbrev_def] >>
+  `?f. (!i. i < LENGTH src ==> f i < LENGTH dst /\
+         (EL (f i) dst).inst_id = (EL i src).inst_id /\
+         (EL (f i) dst = EL i src \/
+          is_flippable (EL i src).inst_opcode /\ EL (f i) dst = flip_operands (EL i src))) /\
+      (!i. i < LENGTH dst ==> ?j. j < LENGTH src /\ f j = i)` by
+    (mp_tac (Q.INST [`bb'` |-> `dft_block order bb`] dft_id_mapping) >>
+     simp[Abbr `src`, Abbr `dst`]) >>
+  `f k < LENGTH dst /\ f m < LENGTH dst /\ EL (f k) dst = read_inst /\ EL (f m) dst = assert_inst` by
+    metis_tac[mapped_position_features] >>
+  qexistsl_tac [`f k`, `f m`] >>
+  `f k <> f m` by
+    (strip_tac >> `read_inst = assert_inst` by metis_tac[] >> gvs[]) >>
+  `m < k ==> f m < f k` by
+    (strip_tac >>
+     qabbrev_tac `prefix = FILTER (\i. is_pseudo i.inst_opcode) src` >>
+     qabbrev_tac `suffix = FILTER (\i. ~is_pseudo i.inst_opcode) dst` >>
+     `dst = prefix ++ suffix` by metis_tac[dft_block_suffix_decomposition, markerTheory.Abbrev_def] >>
+     `id_before (MAP (\i. i.inst_id) suffix) assert_inst.inst_id read_inst.inst_id` by
+       (mp_tac (Q.INST [`i` |-> `m:num`] assert_before_read_ids) >>
+        qpat_x_assum `dst = prefix ++ suffix` kall_tac >>
+        simp[Abbr `suffix`, Abbr `src`, Abbr `dst`] >> fs[]) >>
+     metis_tac[suffix_order_position]) >>
+  Cases_on `f m < f k` >> simp[] >>
+  `f k < f m` by decide_tac >>
+  `read_window_anchored src k m` by metis_tac[] >>
+  qspecl_then [`bb`, `order`, `k`, `m`, `f k`, `f m`] mp_tac
+    dft_block_preserves_read_window_anchor >>
+  fs[Abbr `src`, Abbr `dst`]
+QED
+
+Triviality dft_process_one_preserves_block_property:
+  (!bb order. bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+              non_pseudo_defs_before_uses bb.bb_instructions /\
+              ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
+              EVERY inst_wf bb.bb_instructions /\ P bb ==> P (dft_block order bb)) /\
+  dft_inv st.dls_blocks /\ EVERY (\bb. EVERY inst_wf bb.bb_instructions /\ P bb) st.dls_blocks ==>
+  EVERY (\bb. EVERY inst_wf bb.bb_instructions /\ P bb)
+    (FST (dft_process_one cfg lr fn st lbl)).dls_blocks
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  simp[dft_process_one_def, LET_THM] >>
+  Cases_on `lookup_block lbl st.dls_blocks` >> simp[] >>
+  rename1 `SOME bb` >>
+  `MEM bb st.dls_blocks` by metis_tac[lookup_block_def, venomExecPropsTheory.FIND_MEM] >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
+  IF_CASES_TAC >> simp[] >>
+  irule every_map_replace >> simp[] >>
+  `EVERY inst_wf bb.bb_instructions /\ P bb` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  conj_tac >- metis_tac[dft_block_inst_wf] >>
+  qpat_x_assum `!b order. _ ==> P (dft_block order b)` irule >>
+  fs[dft_inv_def, EVERY_MEM] >> metis_tac[]
+QED
+
+Triviality dft_loop_preserves_block_property:
+  !n cfg lr fn trip.
+    (!bb order. bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+                non_pseudo_defs_before_uses bb.bb_instructions /\
+                ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
+                EVERY inst_wf bb.bb_instructions /\ P bb ==> P (dft_block order bb)) /\
+    dft_inv (FST trip).dls_blocks /\
+    EVERY (\bb. EVERY inst_wf bb.bb_instructions /\ P bb) (FST trip).dls_blocks ==>
+    EVERY (\bb. EVERY inst_wf bb.bb_instructions /\ P bb)
+      (FST (FUNPOW (dft_loop_step cfg lr fn) n trip)).dls_blocks
+Proof
+  Induct >> simp[FUNPOW_SUC] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `cur = FUNPOW (dft_loop_step cfg lr fn) n trip` >>
+  `dft_inv (FST cur).dls_blocks` by
+    metis_tac[funpow_dft_loop_preserves_inv, markerTheory.Abbrev_def] >>
+  `EVERY (\bb. EVERY inst_wf bb.bb_instructions /\ P bb) (FST cur).dls_blocks` by
+    (simp[Abbr `cur`] >> first_x_assum irule >> simp[]) >>
+  qpat_x_assum `Abbrev (cur = _)` kall_tac >>
+  PairCases_on `cur` >> fs[] >>
+  simp[dft_loop_step_def, LET_THM] >>
+  IF_CASES_TAC >> simp[] >> Cases_on `cur1` >> simp[] >>
+  `EVERY (\bb. EVERY inst_wf bb.bb_instructions /\ P bb)
+    (FST (dft_process_one cfg lr fn cur0 h)).dls_blocks` by
+    (irule dft_process_one_preserves_block_property >> fs[]) >>
+  pairarg_tac >> gvs[] >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem dft_fn_read_assert_pair:
+  wf_ssa func /\ wf_function func /\ fn_inst_wf func /\
+  lookup_block lbl func.fn_blocks = SOME bb /\
+  lookup_block lbl (dft_fn func).fn_blocks = SOME bb' /\
+  read_window_anchored bb.bb_instructions k m ==>
+  ?i j. i < LENGTH bb'.bb_instructions /\ j < LENGTH bb'.bb_instructions /\
+        EL i bb'.bb_instructions = EL k bb.bb_instructions /\
+        EL j bb'.bb_instructions = EL m bb.bb_instructions /\
+        (j < i \/ read_window_anchored bb'.bb_instructions i j)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `read_inst = EL k bb.bb_instructions` >>
+  qabbrev_tac `assert_inst = EL m bb.bb_instructions` >>
+  `k < LENGTH bb.bb_instructions /\ m < LENGTH bb.bb_instructions /\
+   MEM read_inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ assert_inst.inst_opcode = ASSERT` by
+    (fs[read_window_anchored_def, Abbr `read_inst`, Abbr `assert_inst`] >> decide_tac) >>
+  qabbrev_tac `P = \b. b.bb_label = lbl ==>
+    ?i j. i < LENGTH b.bb_instructions /\ j < LENGTH b.bb_instructions /\
+          EL i b.bb_instructions = read_inst /\ EL j b.bb_instructions = assert_inst /\
+          (j < i \/ read_window_anchored b.bb_instructions i j)` >>
+  `!b order. bb_well_formed b /\ ALL_DISTINCT (MAP (\i. i.inst_id) b.bb_instructions) /\
+     non_pseudo_defs_before_uses b.bb_instructions /\
+     ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) b.bb_instructions)) /\
+     EVERY inst_wf b.bb_instructions /\ P b ==> P (dft_block order b)` by
+    (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     `(dft_block order b).bb_label = b.bb_label` by simp[dft_block_def, LET_THM] >>
+     fs[Abbr `P`] >>
+     strip_tac >>
+     `?i j. i < LENGTH b.bb_instructions /\ j < LENGTH b.bb_instructions /\
+          EL i b.bb_instructions = read_inst /\ EL j b.bb_instructions = assert_inst /\
+          (j < i \/ read_window_anchored b.bb_instructions i j)` by metis_tac[] >>
+     mp_tac (Q.INST [`bb` |-> `b:basic_block`, `k` |-> `i:num`, `m` |-> `j:num`]
+              dft_block_read_assert_pair) >>
+     simp[]) >>
+  `dft_inv func.fn_blocks` by metis_tac[wf_fn_initial_dft_inv] >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) func.fn_blocks)` by fs[wf_function_def, fn_labels_def] >>
+  `EVERY (\b. EVERY inst_wf b.bb_instructions /\ P b) func.fn_blocks` by
+    (simp[EVERY_MEM, Abbr `P`] >> rpt strip_tac
+     >- (fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[]) >>
+     `lookup_block lbl func.fn_blocks = SOME b` by
+       (irule venomExecPropsTheory.MEM_lookup_block >> simp[]) >>
+     `b = bb` by metis_tac[optionTheory.SOME_11] >>
+     qexistsl_tac [`k`, `m`] >> gvs[]) >>
+  `EVERY (\b. EVERY inst_wf b.bb_instructions /\ P b) (dft_fn func).fn_blocks` by
+    (simp[dft_fn_def, LET_THM] >>
+     CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >> simp[] >>
+     irule dft_loop_preserves_block_property >> simp[]) >>
+  `MEM bb' (dft_fn func).fn_blocks /\ bb'.bb_label = lbl` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label] >>
+  `P bb'` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `P bb'` mp_tac >> simp[Abbr `P`, Abbr `read_inst`, Abbr `assert_inst`]
+QED
+
+Theorem dft_fn_preserves_read_window_anchor:
+  wf_ssa func /\ wf_function func /\ fn_inst_wf func /\
+  lookup_block lbl func.fn_blocks = SOME bb /\
+  lookup_block lbl (dft_fn func).fn_blocks = SOME bb' /\
+  read_window_anchored bb.bb_instructions k m /\
+  k' < m' /\ m' < LENGTH bb'.bb_instructions /\
+  EL k' bb'.bb_instructions = EL k bb.bb_instructions /\
+  EL m' bb'.bb_instructions = EL m bb.bb_instructions ==>
+  read_window_anchored bb'.bb_instructions k' m'
+Proof
+  strip_tac >> drule_all dft_fn_read_assert_pair >> strip_tac >>
+  `MEM bb' (dft_fn func).fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  `dft_inv (dft_fn func).fn_blocks` by (irule dft_fn_dft_inv >> simp[]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)` by
+    (qpat_x_assum `dft_inv (dft_fn func).fn_blocks`
+       (qspec_then `bb'` mp_tac o REWRITE_RULE [dft_inv_def, EVERY_MEM]) >> simp[]) >>
+  `i = k' /\ j = m'` by
+    (`k' < LENGTH bb'.bb_instructions` by decide_tac >>
+     metis_tac[id_position_distinct]) >>
+  gvs[]
 QED
