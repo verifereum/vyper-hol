@@ -189,6 +189,8 @@ Theorem focus_fmp_cut_call_execute:
     read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t /\
     source_memory_write_ranges inst s = [(w2n ro,w2n rs)] /\
     (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+       (case floor of NONE => sm = FEMPTY
+        | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
        ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
          tn.t_mem s.vs_memory t.vs_memory /\
        (w2n rs=0 \/ (w2n ro=w2n ro' /\ w2n ro+w2n rs<=fmp_memory_ceiling eom floor) \/
