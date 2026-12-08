@@ -62,8 +62,11 @@ Theorem fmp_stage_op_finish[local]:
                  (~retpc_var fn v ==>
                   fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
                     (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-          ld_memory_agree (fmp_ld_sites sm) eom
-            (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+          (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+             (case floor of NONE => sm = FEMPTY
+              | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+             ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+               (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
           ld_shared_agree D s.vs_call_ctx.cc_address
             (step_taint inst s s1 tn) s1 t1 /\
           s1.vs_returndata = t1.vs_returndata /\
@@ -99,7 +102,7 @@ Theorem fmp_stage_op_finish[local]:
   | _ => F
 Proof
   strip_tac >> Cases_on `r` >> fs[] >> gvs[] >>
-  irule fmp_stage_op_frame >> simp[] >> metis_tac[]
+  irule fmp_stage_op_frame_locked >> simp[] >> metis_tac[]
 QED
 
 (* Why: the target runs the same instruction (fmp_stage_kept_inst, at the
