@@ -127,7 +127,7 @@ Proof
   asm_rewrite_tac[] >> simp[EL_MAP]
 QED
 
-Theorem concretize_stage_tagged_block_end:
+Theorem concretize_stage_owner_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
@@ -135,18 +135,21 @@ Theorem concretize_stage_tagged_block_end:
                      code_layout_valid vs) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
-  ptr_discipline lo C vs /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   ptr_stage_placements C' positions /\
   C.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\
-  FLOOKUP TG v = SOME (tok,aid) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
+  FLOOKUP TG v = SOME (tok,aid) /\
+  d <= LENGTH a.po_stack /\ EL (LENGTH a.po_stack - d) tokens = tok /\
+  owner = (ptr_owner_view d a).cf_fn /\
+  FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) /\
+  FLOOKUP positions (Allocation aid) = SOME (p,sz) /\
   ops.iao_ofst = Var v /\
   (mem_read_ops a.po_inst = SOME ops \/ mem_write_ops a.po_inst = SOME ops) ==>
   ?bound. FLOOKUP output.fn_bb_eom (ptr_owner_view 0 a).cf_state.vs_current_bb = SOME bound /\
-          ?p. FLOOKUP positions (Allocation aid) = SOME (p,sz) /\ p + sz <= bound
+          p + sz <= bound
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all ptr_stage_placements_live_owner_static >> strip_tac >>
   `ptr_observation_reachable vs C a` by
     metis_tac[ptr_source_ownership_caches, ptr_source_birth_caches_activations,
       ptr_source_activations_sound, ptr_chrono_history_reachable] >>
@@ -157,7 +160,7 @@ Proof
   suspend "callee_owned"
 QED
 
-Resume concretize_stage_tagged_block_end[callee_owned]:
+Resume concretize_stage_owner_block_end[callee_owned]:
   qabbrev_tac `n = LENGTH a.po_stack - 1` >>
   qabbrev_tac `k = LENGTH a.po_stack - d` >>
   `n < LENGTH a.po_stack /\ k <= n` by
@@ -172,11 +175,11 @@ Resume concretize_stage_tagged_block_end[callee_owned]:
   qexists_tac `bound` >> simp[] >> metis_tac[]
 QED
 
-Resume concretize_stage_tagged_block_end[entry_owned]:
+Resume concretize_stage_owner_block_end[entry_owned]:
   gvs[] >>
   qabbrev_tac `f = ptr_owner_view 0 a` >>
-  `?P. fn_ptr_ok P f.cf_fn` by
-    (fs[ptr_discipline_def, EVERY_MEM] >>
+  `fn_ptr_ok P f.cf_fn` by
+    (fs[EVERY_MEM] >>
      metis_tac[venomInstTheory.lookup_function_MEM]) >>
   `wf_function f.cf_fn /\ fn_inst_wf f.cf_fn /\
    EVERY inst_wf (fn_insts f.cf_fn) /\ ssa_form f.cf_fn /\ all_reachable f.cf_fn` by
@@ -223,7 +226,34 @@ Resume concretize_stage_tagged_block_end[entry_owned]:
   qexists_tac `bound` >> simp[] >> metis_tac[]
 QED
 
-Finalise concretize_stage_tagged_block_end
+Finalise concretize_stage_owner_block_end
+
+Theorem concretize_stage_tagged_block_end:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+                     code_layout_valid vs) /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  ptr_discipline lo C vs /\
+  ptr_source_ownership vs C h a tokens registry births PT TG saved /\
+  ptr_stage_placements C' positions /\
+  C.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\
+  FLOOKUP TG v = SOME (tok,aid) /\ FLOOKUP a.po_prov v = SOME (b,sz) /\
+  ops.iao_ofst = Var v /\
+  (mem_read_ops a.po_inst = SOME ops \/ mem_write_ops a.po_inst = SOME ops) ==>
+  ?bound. FLOOKUP output.fn_bb_eom (ptr_owner_view 0 a).cf_state.vs_current_bb = SOME bound /\
+          ?p. FLOOKUP positions (Allocation aid) = SOME (p,sz) /\ p + sz <= bound
+Proof
+  strip_tac >>
+  drule_all ptr_stage_placements_live_owner_static >> strip_tac >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
+    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+  mp_tac concretize_stage_owner_block_end >>
+  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[]) >>
+  metis_tac[]
+QED
 
 Theorem concretize_stage_entry_reserved_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
