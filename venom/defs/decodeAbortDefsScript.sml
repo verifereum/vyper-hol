@@ -2,17 +2,9 @@
  * A straight prefix ending at a failing ASSERT, for every value its state
  * reads return.
  *
- * in_decode_abort_prefix fn s: the rest of s's block, run from s with the
- * base step, reaches a failing ASSERT through instructions that write no
- * memory and leave the block's control alone.  An instruction whose
- * output is not computed from its operands alone (a load, a storage or
- * environment read, GAS) may return every word, so a run that reads other
- * memory, storage or environment still reaches the failing ASSERT.
- *
- * The admitted opcodes come from the opcode tables: no terminator, no
- * memory write (which also excludes INVOKE and the external calls), no
- * ALLOCA, no raw free-memory-pointer operation, no pseudo instruction,
- * no LOG and no MEMTOP.
+ * in_decode_abort_prefix uses a pure suffix ending at a failing ASSERT.
+ * At a memory read the suffix must be anchored and fail for every value
+ * substituted for the read's result.
  *)
 Theory decodeAbortDefs
 Ancestors
@@ -55,8 +47,79 @@ Definition decode_abort_run_def:
                            vs_inst_idx := SUC s.vs_inst_idx))
 End
 
+Definition pure_decode_opcode_def:
+  pure_decode_opcode op <=> operand_only_opcode op /\ op <> BUMP
+End
+
+Definition pure_decode_run_def:
+  (pure_decode_run [] s <=> F) /\
+  (pure_decode_run (inst::rest) s <=>
+     decode_fault_at inst s \/
+     (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+     ?s'. step_inst_base inst s = OK s' /\
+          pure_decode_run rest (s' with vs_inst_idx := SUC s.vs_inst_idx))
+End
+
+Definition writes_between_def:
+  writes_between insts v lo hi <=>
+    ?i. lo <= i /\ i < hi /\ i < LENGTH insts /\
+        MEM v (EL i insts).inst_outputs
+End
+
+Definition pure_dda_step_def:
+  pure_dda_step insts i j <=>
+    j < i /\ i < LENGTH insts /\
+    pure_decode_opcode (EL j insts).inst_opcode /\
+    ?v. MEM v (EL j insts).inst_outputs /\
+        MEM (Var v) (EL i insts).inst_operands /\
+        ~writes_between insts v (SUC j) i
+End
+
+Inductive anchored_before:
+[~use:]
+  (!insts k p v u j.
+     u <= j /\ j <= k /\
+     (j = k \/ (EL j insts).inst_opcode = ASSERT) /\
+     RTC (pure_dda_step insts) j u /\
+     MEM (Var v) (EL u insts).inst_operands /\
+     ~writes_between insts v (MIN u p) (MAX u p) ==>
+     anchored_before insts k p v)
+[~pure:]
+  (!insts k p v d.
+     d < MIN k p /\ pure_decode_opcode (EL d insts).inst_opcode /\
+     MEM v (EL d insts).inst_outputs /\
+     ~writes_between insts v (SUC d) p /\
+     (!w. MEM (Var w) (EL d insts).inst_operands ==>
+          anchored_before insts k d w) ==>
+     anchored_before insts k p v)
+End
+
+Definition read_window_anchored_def:
+  read_window_anchored insts k m <=>
+    k < m /\ m < LENGTH insts /\
+    MEM (EL k insts).inst_opcode [MLOAD; ILOAD; SHA3] /\
+    (EL m insts).inst_opcode = ASSERT /\
+    !p. k < p /\ p <= m ==>
+        (pure_decode_opcode (EL p insts).inst_opcode \/
+         (EL p insts).inst_opcode = ASSERT) /\
+        !v. MEM (Var v) (EL p insts).inst_operands ==>
+            (?i. k <= i /\ i < p /\ MEM v (EL i insts).inst_outputs) \/
+            anchored_before insts k p v
+End
+
 Definition in_decode_abort_prefix_def:
   in_decode_abort_prefix (fn:ir_function) (s:venom_state) <=>
     ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-         decode_abort_run (DROP s.vs_inst_idx bb.bb_instructions) s
+      if s.vs_inst_idx < LENGTH bb.bb_instructions /\
+         MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+      then
+        ?m s' out.
+          read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+          step_inst_base (EL s.vs_inst_idx bb.bb_instructions) s = OK s' /\
+          (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+          !v. pure_decode_run
+                (TAKE (m - s.vs_inst_idx)
+                   (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+                (update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx)
+      else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s
 End
