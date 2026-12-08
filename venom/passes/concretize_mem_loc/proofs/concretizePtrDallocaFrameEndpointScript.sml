@@ -4,7 +4,7 @@ Ancestors
   concretizePtrDallocaDisciplineTransport concretizePtrCurrentRangeTransport
   concretizePtrObservationInterface concretizePtrMloadEndpoint concretizePtrReadOrigin
   concretizePtrStagePlacements concretizePtrStageBounds concretizePtrOwnerFloor
-  concretizePtrOwnerPath
+  concretizePtrOwnerPath concretizeBlockAccess
   concretizePtrParamShape concretizePtrParamSupport concretizePtrTaggedSupport
   concretizePtrForwardingTransport concretizePtrPairedPrefix
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -18,8 +18,41 @@ Ancestors
   memSafeRun venomWf venomInst venomState contextCodegenRel codegenRel
   list rich_list arithmetic words finite_map pred_set
 
-(* The runtime frame contract is consumed at the actual final paired sample. *)
-Theorem ptr_dalloca_paired_frame_ptr_static:
+Triviality paired_entry_block:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws ==>
+  (ptr_owner_view 0 a).cf_state.vs_current_bb =
+  (ptr_owner_view 0 at).cf_state.vs_current_bb
+Proof
+  strip_tac >>
+  drule ptr_paired_prefix_endpoint >> strip_tac >>
+  drule ptr_paired_prefix_callers >> strip_tac >>
+  fs[ptr_paired_callers_def] >>
+  Cases_on `a.po_stack = []`
+  >- fs[ptr_owner_view_def, ptr_paired_cursor_def] >>
+  qabbrev_tac `n = LENGTH a.po_stack - 1` >>
+  `n < LENGTH a.po_stack` by
+    (simp[Abbr `n`] >> Cases_on `a.po_stack` >> fs[]) >>
+  `at.po_stack <> [] /\ LENGTH at.po_stack - 1 = n` by
+    (fs[Abbr `n`] >> Cases_on `at.po_stack` >> fs[]) >>
+  `LENGTH a.po_stack - 1 = n` by simp[Abbr `n`] >>
+  simp[ptr_owner_view_def] >>
+  `ptr_paired_call h ht done H (EL n a.po_stack) (EL n at.po_stack)
+     (EL n saved) (EL n calls)` by (first_x_assum irule >> fs[]) >>
+  Cases_on `EL n calls` >> rename1 `EL n calls = (si,ti)` >>
+  fs[ptr_paired_call_def] >>
+  qpat_x_assum `ptr_paired_frame (EL n a.po_stack) _`
+    (strip_assume_tac o REWRITE_RULE[ptr_paired_frame_def]) >>
+  qpat_x_assum `ptr_paired_frame (EL n at.po_stack) _`
+    (strip_assume_tac o REWRITE_RULE[ptr_paired_frame_def]) >>
+  drule ptr_paired_prefix_samples >>
+  disch_then (strip_assume_tac o REWRITE_RULE[ptr_paired_samples_def, ptr_sample_list_def]) >>
+  `ti < LENGTH ht` by decide_tac >>
+  drule_all (Q.INST [`j` |-> `ti`] ptr_paired_prefix_alignment) >>
+  simp[EL_APPEND_EQN, ptr_paired_cursor_def]
+QED
+
+Theorem ptr_dalloca_paired_frame_block_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
@@ -36,7 +69,11 @@ Theorem ptr_dalloca_paired_frame_ptr_static:
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
-  taint_ok at.po_fn at.po_taint at.po_inst at.po_state
+  taint_ok at.po_fn at.po_taint at.po_inst at.po_state /\
+  (!entry output bound. C'.ctx_entry = SOME entry /\
+     lookup_function entry C'.ctx_functions = SOME output /\
+     FLOOKUP output.fn_bb_eom (ptr_owner_view 0 at).cf_state.vs_current_bb = SOME bound ==>
+     access_ok bound at.po_prov at.po_fn at.po_inst at.po_state)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp)` by simp[] >>
@@ -173,7 +210,7 @@ Proof
   suspend "ordinary"
 QED
 
-Resume ptr_dalloca_paired_frame_ptr_static[ordinary]:
+Resume ptr_dalloca_paired_frame_block_static[ordinary]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `ptr_stage_placements C' positions` by fs[ptr_paired_memory_prefix_def] >>
   `vs.vs_allocas = FEMPTY` by
@@ -228,10 +265,20 @@ Resume ptr_dalloca_paired_frame_ptr_static[ordinary]:
      disch_then ACCEPT_TAC) >>
   qpat_assum `at.po_inst = a.po_inst` (fn th => rewrite_tac[th]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `C.ctx_entry = SOME entry /\ C.ctx_global_reserved = C'.ctx_global_reserved` by
+        fs[ctx_pass_stage_def] >>
+      drule ptr_max_live_global_bound >> strip_tac >>
+      drule paired_entry_block >> strip_tac >>
+      `FLOOKUP output.fn_bb_eom (ptr_owner_view 0 a).cf_state.vs_current_bb = SOME bound` by
+        metis_tac[] >>
+      mp_tac (Q.INST [`global_end` |-> `global_end`] concretize_block_access) >>
+      (impl_tac >- (rpt conj_tac >> asm_rewrite_tac[])) >> disch_then ACCEPT_TAC) >>
   suspend "read_byte"
 QED
 
-Resume ptr_dalloca_paired_frame_ptr_static[read_byte]:
+Resume ptr_dalloca_paired_frame_block_static[read_byte]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `!off len i.
      MEM (off,len) (source_memory_read_ranges a.po_inst at.po_state) /\
@@ -337,7 +384,7 @@ Resume ptr_dalloca_paired_frame_ptr_static[read_byte]:
   suspend "read_transport"
 QED
 
-Resume ptr_dalloca_paired_frame_ptr_static[read_transport]:
+Resume ptr_dalloca_paired_frame_block_static[read_transport]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   irule (INST_TYPE [alpha |-> ``:ir_function``] ptr_dalloca_taint_transport) >>
   qexistsl_tac [`a.po_fn`,`a.po_state`,`a.po_taint`] >>
@@ -349,7 +396,7 @@ Resume ptr_dalloca_paired_frame_ptr_static[read_transport]:
   disch_then irule >> first_assum ACCEPT_TAC
 QED
 
-Resume ptr_dalloca_paired_frame_ptr_static[forwarding]:
+Resume ptr_dalloca_paired_frame_block_static[forwarding]:
   markerLib.RESUME_TAC >> rpt disch_tac
   >- (simp[access_ok_def, taint_ok_def, source_memory_read_ranges_def] >>
       qpat_assum `!op. MEM op _ ==> op_taint at.po_taint op = {}` mp_tac >>
@@ -369,7 +416,7 @@ Resume ptr_dalloca_paired_frame_ptr_static[forwarding]:
   suspend "window_history"
 QED
 
-Resume ptr_dalloca_paired_frame_ptr_static[window_history]:
+Resume ptr_dalloca_paired_frame_block_static[window_history]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
   `!vs0 ctx hs y. ptr_chrono_history vs0 ctx hs y ==>
      EVERY wf_function ctx.ctx_functions ==>
@@ -425,7 +472,30 @@ Resume ptr_dalloca_paired_frame_ptr_static[window_history]:
   disch_then (qspec_then `k` mp_tac) >> simp[]
 QED
 
-Finalise ptr_dalloca_paired_frame_ptr_static
+Finalise ptr_dalloca_paired_frame_block_static
+
+Theorem ptr_dalloca_paired_frame_ptr_static:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
+  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  a.po_inst.inst_opcode <> NOP /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
+  access_ok eom at.po_prov at.po_fn at.po_inst at.po_state /\
+  taint_ok at.po_fn at.po_taint at.po_inst at.po_state
+Proof
+  disch_then (strip_assume_tac o MATCH_MP ptr_dalloca_paired_frame_block_static) >>
+  simp[]
+QED
 
 Theorem ptr_dalloca_paired_frame_ptr:
   ptr_paired_prefix R lp positions lo vs C C'
