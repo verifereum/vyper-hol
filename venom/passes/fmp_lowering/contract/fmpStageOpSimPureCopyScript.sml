@@ -252,6 +252,7 @@ QED
 
 val stage_post = post ``?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk
   (ts:(venom_state # num) list) floor /\
+  (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
   ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
     (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory``;
 
