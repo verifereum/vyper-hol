@@ -151,14 +151,14 @@ Proof
   rpt strip_tac >> drule_all fmp_mem_sites_disjoint >> simp[]
 QED
 
-Theorem fmp_mem_geometry_phase:
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-    ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
-      (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+Theorem fmp_mem_geometry_locked:
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+  (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+  lo < dimword (:256) ==>
+  ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
 Proof
-  strip_tac >> drule fmp_mem_frontier_bound >> strip_tac >>
-  fs[fmp_stage_rel_def] >> qexists_tac `floor` >> simp[] >>
+  strip_tac >>
   Cases_on `floor`
   >- gvs[fmp_ld_sites_def, FMAP_MAP2_FEMPTY, ld_joint_geometry_def] >>
   rename1 `fmp_locked_floor _ _ _ _ _ _ _ _ (SOME seed)` >>
@@ -169,6 +169,17 @@ Proof
   irule fmp_mem_geometry_at_floor >>
   qexistsl_tac [`seed`, `lo`, `s.vs_fmp`, `raw0`] >>
   fs[fmp_memory_ceiling_def, arithmeticTheory.MIN_DEF] >> decide_tac
+QED
+
+Theorem fmp_mem_geometry_phase:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
+  ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+    ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
+      (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+Proof
+  strip_tac >> drule fmp_mem_frontier_bound >> strip_tac >>
+  fs[fmp_stage_rel_def] >> qexists_tac `floor` >> simp[] >>
+  metis_tac[fmp_mem_geometry_locked]
 QED
 
 Theorem fmp_mem_geometry_point:

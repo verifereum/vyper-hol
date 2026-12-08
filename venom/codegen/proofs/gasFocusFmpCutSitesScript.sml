@@ -1,12 +1,34 @@
 Theory gasFocusFmpCutSites
 Ancestors frameExecutionHistory[qualified,ignore_grammar] frameOriginReachable[qualified,ignore_grammar] concretizePtrChronologicalHistory[qualified,ignore_grammar] o1LowerDloadOccurrence[qualified,ignore_grammar] frameOriginHistory[qualified,ignore_grammar] frameJointTransition[qualified,ignore_grammar] fmpStageReclaimSound[qualified,ignore_grammar] ptrSafeRun[qualified,ignore_grammar]
-  fmpStageRel fmpStageFmpStepsDallocaExec frameAllocationOwnership
+  fmpStageRel fmpStageOpBase fmpStageFmpStepsDallocaExec frameAllocationOwnership
   concretizeLayoutCutSafe gasOracleReplay lowerDloadPtrRawReachable
   lowerDloadLifetime rawReachableFmp ptrDisciplineEmptyTaint ptrDiscipline
   o1PassContract ctxLookupAgreeHelpers venomExecProofs venomExecSemantics
   venomState venomInst opcodeClass unitTransformDefs contextCodegenRel
   o1SafeUpto passSimulationDefs list finite_map words
   arithmetic pair pred_set
+
+Theorem fmp_cut_stage_point_rel:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  access_ok eom G fn inst s /\
+  (!entry output bound.
+    C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME output /\
+    FLOOKUP output.fn_bb_eom
+      (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
+    bound <= eom /\ access_ok bound G fn inst s) /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts
+Proof
+  strip_tac >> irule fmp_stage_point_from_access >> simp[] >>
+  gen_tac >> strip_tac >>
+  mp_tac (INST_TYPE [alpha |-> ``:venom_state``] fmp_locked_floor_access) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt gen_tac >> strip_tac >>
+     drule fmp_entry_snapshot_source >> strip_tac >>
+     drule frame_reachable_entry_frame >> strip_tac >>
+     Cases_on `stk = []` >> gvs[] >> metis_tac[]) >>
+  simp[]
+QED
 
 Theorem cut_sites_source_point[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\

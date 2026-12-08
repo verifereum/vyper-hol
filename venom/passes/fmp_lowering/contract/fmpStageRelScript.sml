@@ -593,6 +593,52 @@ Definition fmp_stage_rel_def:
     s.vs_returndata = t.vs_returndata /\ s.vs_halted = t.vs_halted
 End
 
+Definition fmp_stage_point_rel_def:
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts <=>
+    fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+       (case floor of
+          NONE => sm = FEMPTY
+        | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+       access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
+       ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+         tn.t_mem s.vs_memory t.vs_memory
+End
+
+Theorem fmp_locked_floor_access:
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+  access_ok eom G fn inst s /\
+  (!entry src elo ending.
+    fmp_entry_snapshot fn s lo stk ts = SOME (entry,src,elo) /\
+    FLOOKUP entry.fn_bb_eom src.vs_current_bb = SOME ending ==>
+    ending <= eom /\ access_ok ending G fn inst s) ==>
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s
+Proof
+  strip_tac >>
+  Cases_on `floor` >- simp[fmp_memory_ceiling_def] >>
+  rename1 `fmp_locked_floor _ _ _ _ _ _ _ _ (SOME seed)` >>
+  qpat_x_assum `fmp_locked_floor _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[fmp_locked_floor_def] >> strip_tac >>
+  Cases_on `fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx` >>
+  gvs[] >>
+  drule fmp_entry_floor_witness_block_end >> strip_tac >>
+  `ending <= eom /\ access_ok ending G fn inst s` by metis_tac[] >>
+  `ending <= MIN eom seed` by simp[arithmeticTheory.MIN_DEF] >>
+  simp[fmp_memory_ceiling_def, access_ok_def] >>
+  fs[access_ok_def] >> rpt strip_tac >>
+  imp_res_tac arithmeticTheory.LESS_EQ_LESS_TRANS >> metis_tac[]
+QED
+
+Theorem fmp_stage_point_from_access:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  (!floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor ==>
+    access_ok (fmp_memory_ceiling eom floor) G fn inst s) ==>
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts
+Proof
+  simp[fmp_stage_point_rel_def] >> strip_tac >>
+  fs[fmp_stage_rel_def] >> metis_tac[]
+QED
+
 (* ===== Shapes of the step statements ===== *)
 
 (* Why: the frozen stage theorems' premises, at the raw source state vs,
