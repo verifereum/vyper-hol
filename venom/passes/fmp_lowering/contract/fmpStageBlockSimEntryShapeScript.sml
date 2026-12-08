@@ -405,6 +405,8 @@ Theorem fmp_run_entry_jump_root:
   initial_fmp_value fmp0 eom <= w2n (raw : bytes32) /\
   w2n raw <= w2n s.vs_fmp ==>
   ?seed t1 floor.
+    t1 = (update_var runner (n2w seed) t) with vs_inst_idx := SUC t.vs_inst_idx /\
+    fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
     (!k. fmp_target_run k C' fn.fn_name t 1 t1) /\
     lookup_var runner t1 = SOME (n2w seed) /\ fmp0 <= seed /\ seed <= w2n raw /\
     fmp_locked_floor C' fmp0 (w2n raw) fn s seed [] [] floor /\
@@ -426,6 +428,10 @@ Proof
   `!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl l ==>
        ?end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound /\ end_bound <= seed` by
     metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+  `fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed` by
+    (simp[fmp_entry_floor_witness_def] >>
+     qexistsl_tac [`id`, `n2w bound`] >>
+     simp[RTC_REFL, Abbr `seed`]) >>
   Cases_on `fmp_stage_entry_phase infos ctx fn lbl s.vs_inst_idx`
   >- (qpat_x_assum `fmp_stage_entry_phase _ _ _ _ _ = FmpBeforeUse` mp_tac >>
       fs[fmp_stage_entry_phase_def, fmp_entry_phase_def] >> IF_CASES_TAC >> simp[])
@@ -435,17 +441,14 @@ Proof
       simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE,
            fmp_locked_floor_def, fmp_entry_snapshot_def] >>
       qexistsl_tac [`infos`, `ctx`, `runner`] >>
-      gvs[fmp_frontier_rel_def, fmp_entry_floor_witness_def] >>
-      qexistsl_tac [`id`, `n2w bound`] >> simp[RTC_REFL, Abbr `seed`]) >>
+      gvs[fmp_frontier_rel_def]) >>
   qexistsl_tac [`seed`,
     `(update_var runner (n2w seed) t) with vs_inst_idx := SUC t.vs_inst_idx`,
     `SOME seed`] >>
   simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE,
        fmp_locked_floor_def, fmp_entry_snapshot_def] >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >>
-  gvs[fmp_frontier_rel_def, fmp_entry_floor_witness_def] >>
-  qexistsl_tac [`id`, `n2w bound`] >>
-  simp[RTC_REFL, Abbr `seed`]
+  gvs[fmp_frontier_rel_def]
 QED
 
 Theorem fmp_entry_pending_floor_lock:

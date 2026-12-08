@@ -1,6 +1,9 @@
 Theory fmpStageBlockSimEntryAssembly
 Ancestors
   fmpStageRel fmpStageBlockSimEntryPhis fmpStageBlockSimEntryLedger
+  fmpStageBlockSimEntryShape words
+  contextCodegenRel venomExecProofs fmpEntryRootPhase fmpStageFmpStepsLive
+  venomLayout fmpLowerSequenceExec
   fmpStageOpBase fmpStageControl fmpStepLayout
   fmpStageReclaimSound fmpLowerDefs fmpLowerReclaimPlan
   o1FrameLockstep livenessProofs venomWfProps
@@ -468,3 +471,84 @@ QED
 *)
 
 (* Finalise fmp_entry_stage_from_geometry *)
+
+Theorem fmp_entry_root_destination_frame:
+  wf_function fn /\ all_reachable fn /\
+  fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ lbl <> (HD fn.fn_blocks).bb_label /\
+  fmp_stage_root_at infos ctx fn lbl = SOME (lbl,phi_prefix_length bb.bb_instructions) /\
+  s = (jump_to lbl sb) with <|vs_vars := s.vs_vars;
+      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
+  u = (jump_to lbl tb) with <|vs_vars := u.vs_vars;
+      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
+  t1 = (update_var runner (n2w seed) u) with vs_inst_idx := SUC u.vs_inst_idx /\
+  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 lo T fn fn' PG G tn.t_var sb tb /\
+  fmp_env_rel FEMPTY fn (live_vars_at (liveness_analyze fn) lbl
+    (phi_prefix_length bb.bb_instructions)) G1 tv1 s u /\
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
+  fmp0 <= seed /\ seed <= raw0 ==>
+  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 seed F fn fn' PG G1 tv1 s t1
+Proof
+  strip_tac >>
+  `s.vs_current_bb = lbl /\ s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
+   s.vs_fmp = sb.vs_fmp` by
+    (qpat_assum `s = _` (fn th => once_rewrite_tac[th]) >> simp[jump_to_def]) >>
+  `fmp_env_rel FEMPTY fn (live_vars_at (liveness_analyze fn) lbl
+      (phi_prefix_length bb.bb_instructions)) G1 tv1 s t1` by
+    (drule fmp_stage_runner_fresh >>
+     drule (Q.INST [`lbl` |-> `lbl`, `idx` |-> `phi_prefix_length bb.bb_instructions`]
+       fmp_stage_runner_not_live) >> strip_tac >> strip_tac >>
+     qpat_x_assum `fmp_env_rel _ _ _ _ _ _ u` mp_tac >>
+     simp[fmp_env_rel_def, update_var_def, FLOOKUP_UPDATE] >>
+     metis_tac[]) >>
+  `~MEM lbl (fmp_entry_after_use infos fn)` by
+    (strip_tac >> drule_all fmp_entry_after_use_has_no_root >>
+     disch_then (qspec_then `0` mp_tac) >> simp[]) >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `fn.fn_fmp_signature = NONE` by
+    (CCONTR_TAC >> fs[fmp_stage_root_at_def, fmp_stage_roots_def,
+                      fmp_stage_root_def, alistTheory.ALOOKUP_def]) >>
+  `?states. fmp_reclaim_states infos fn = SOME states` by
+    metis_tac[fmp_entry_lowered_analysis] >>
+  `?env. fmp_base_analyze (fn_insts fn) = SOME env` by
+    metis_tac[fmpReclaimPropsTheory.fmp_reclaim_states_has_bases] >>
+  `?st. df_at NONE states lbl (phi_prefix_length bb.bb_instructions) = SOME st /\
+         st.frs_stack = []` by
+    (qpat_assum `bb.bb_label = lbl` (fn th => once_rewrite_tac[GSYM th]) >>
+     irule (Q.INST [`fn` |-> `fn`, `infos` |-> `infos`]
+       fmp_reclaim_before_touch_stack) >>
+     simp[phi_prefix_length_le, phi_prefix_length_el_phi] >> metis_tac[]) >>
+  `fmp_stage_roots infos ctx fn <> [] /\
+   MEM (lbl,phi_prefix_length bb.bb_instructions) (fmp_stage_roots infos ctx fn)` by
+    (fs[fmp_stage_root_at_def, AllCaseEqs()] >> metis_tac[alistTheory.ALOOKUP_MEM, MEM]) >>
+  `~fmp_stage_before_root infos ctx fn lbl (phi_prefix_length bb.bb_instructions)` by
+    (simp[fmp_stage_before_root_def, fmp_stage_entry_phase_def, fmp_entry_phase_def] >>
+     IF_CASES_TAC >> simp[]) >>
+  `fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions
+    (phi_prefix_length bb.bb_instructions) = SUC (phi_prefix_length bb.bb_instructions)` by
+    (drule_all fmp_entry_phi_tidx_roots >> simp[arithmeticTheory.ADD1]) >>
+  `?bp inst bound. lookup_block lbl fn'.fn_blocks = SOME bp /\
+    MEM inst bp.bb_instructions /\ inst.inst_opcode = INITIAL_FMP /\
+    inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [runner] /\
+    seed = initial_fmp_value fmp0 (w2n bound)` by
+    (qpat_x_assum `fmp_entry_floor_witness _ _ _ _ _ _ _ _` mp_tac >>
+     simp[fmp_entry_floor_witness_def] >> strip_tac >> gvs[] >>
+     qexistsl_tac [`mk_inst id INITIAL_FMP [Lit bound] [runner]`, `bound`] >>
+     gvs[get_instruction_def, AllCaseEqs(), mk_inst_def] >> metis_tac[EL_MEM]) >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
+  qpat_x_assum `s = (jump_to lbl sb) with <|vs_vars := s.vs_vars; vs_inst_idx := _|>`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_state_component_equality, jump_to_def]) >>
+  qpat_x_assum `u = (jump_to lbl tb) with <|vs_vars := u.vs_vars; vs_inst_idx := _|>`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [venom_state_component_equality, jump_to_def]) >>
+  simp[fmp_frame_rel_def] >> qexistsl_tac [`infos`, `ctx`, `runner`] >>
+  gvs[update_var_def, jump_to_def, fmp_params_rel_def, fmp_frontier_rel_def,
+      FLOOKUP_EMPTY, fmp_frame_covers_def, fmp_ledger_link_def, lookup_var_def,
+      FLOOKUP_UPDATE] >>
+  conj_tac
+  >- (qexistsl_tac [`s.vs_current_bb`, `phi_prefix_length bb.bb_instructions`,
+        `bp`, `inst`, `bound`] >> simp[]) >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> fs[]
+QED
