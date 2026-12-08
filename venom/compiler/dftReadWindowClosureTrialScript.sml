@@ -153,11 +153,11 @@ Proof
   metis_tac[id_before_trans]
 QED
 
-Theorem dft_read_window_cut_closed:
+Theorem dft_read_window_cut_closed_unconditional:
   bb_well_formed bb /\ src = bb.bb_instructions /\
   ALL_DISTINCT (MAP (\i. i.inst_id) src) /\ non_pseudo_defs_before_uses src /\
   ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) src)) /\ EVERY inst_wf src /\
-  read_window_anchored src k m /\ read_after_assert src k /\
+  read_window_anchored src k m /\
   ids = MAP (\i. i.inst_id)
     (FILTER (\i. ~is_pseudo i.inst_opcode) (dft_block order bb).bb_instructions) /\
   (!id. P id <=> ?q. q < LENGTH src /\ (EL q src).inst_id = id /\
@@ -227,10 +227,32 @@ Proof
    `k < p /\ p <= m` by gvs[] >>
    disj2_tac >> disj2_tac >>
    qpat_assum `ids = _` (fn th => PURE_REWRITE_TAC [th]) >>
-   qpat_assum `read_after_assert src k`
-     (assume_tac o REWRITE_RULE [read_after_assert_abort_run]) >>
-   mp_tac (Q.INST [`bi` |-> `src`] read_window_assert_abort_deps_before_read) >>
+   mp_tac (Q.INST [`bi` |-> `src`] read_window_assert_abort_deps_before_read_unconditional) >>
    gvs[] >>
-   disch_then irule >>
-   disj2_tac >> qexists_tac `j` >> simp[])
+   disch_then irule)
+QED
+
+Theorem dft_read_window_cut_closed:
+  bb_well_formed bb /\ src = bb.bb_instructions /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) src) /\ non_pseudo_defs_before_uses src /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) src)) /\ EVERY inst_wf src /\
+  read_window_anchored src k m /\ read_after_assert src k /\
+  ids = MAP (\i. i.inst_id)
+    (FILTER (\i. ~is_pseudo i.inst_opcode) (dft_block order bb).bb_instructions) /\
+  (!id. P id <=> ?q. q < LENGTH src /\ (EL q src).inst_id = id /\
+     (is_pseudo (EL q src).inst_opcode \/
+      q < m /\ (k < q \/
+       q < k /\ pure_decode_opcode (EL q src).inst_opcode /\
+       !w. MEM (Var w) (EL q src).inst_operands ==> anchored_before src k q w))) /\
+  MEM inst src /\ ~is_pseudo inst.inst_opcode /\
+  (P inst.inst_id \/ inst.inst_id = (EL k src).inst_id \/
+   id_before ids inst.inst_id (EL k src).inst_id \/ inst.inst_id = (EL m src).inst_id) /\
+  MEM dep (inst_all_deps src order (dft_eda src) inst) ==>
+  MEM dep src /\
+  (P dep.inst_id \/ dep.inst_id = (EL k src).inst_id \/
+   id_before ids dep.inst_id (EL k src).inst_id)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  irule dft_read_window_cut_closed_unconditional >>
+  metis_tac[]
 QED
