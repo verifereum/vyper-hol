@@ -72,3 +72,46 @@ Proof
      irule abort_deps_at_output_indices >> metis_tac[]) >>
   metis_tac[id_before_trans]
 QED
+
+Theorem dft_nonterminator_dep_cases:
+  ~is_terminator inst.inst_opcode /\ MEM dep (inst_all_deps bi order eda inst) ==>
+  (?v. MEM (Var v) inst.inst_operands /\ MEM v dep.inst_outputs) \/
+  (?ds. FLOOKUP eda inst.inst_id = SOME ds /\ MEM dep ds)
+Proof
+  simp[inst_all_deps_def, inst_data_deps_def, passSharedDefsTheory.MEM_nub_first] >>
+  strip_tac >>
+  gvs[MEM_MAP, MEM_FILTER, optionTheory.IS_SOME_EXISTS]
+  >- (rename1 `operand_producer bi op = SOME dep` >>
+      Cases_on `op` >> gvs[operand_producer_def] >>
+      disj1_tac >> metis_tac[dftIdempotentTheory.producing_inst_mem_outputs]) >>
+  Cases_on `FLOOKUP eda inst.inst_id` >> gvs[]
+QED
+
+Theorem dft_block_suffix_dep_order:
+  bb_well_formed bb /\ bi = bb.bb_instructions /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\
+  non_pseudo_defs_before_uses bi /\
+  ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bi)) /\
+  MEM inst bi /\ ~is_pseudo inst.inst_opcode /\ ~is_terminator inst.inst_opcode /\
+  MEM dep (inst_all_deps bi order (dft_eda bi) inst) /\ ~is_pseudo dep.inst_opcode ==>
+  id_before
+    (MAP (\i. i.inst_id)
+      (FILTER (\i. ~is_pseudo i.inst_opcode) (dft_block order bb).bb_instructions))
+    dep.inst_id inst.inst_id
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM dep bi` by metis_tac[inst_all_deps_mem, dft_eda_wf] >>
+  drule_all dft_nonterminator_dep_cases >> strip_tac
+  >- (irule dft_block_suffix_data_order >>
+      gvs[inst_defs_def, inst_uses_def, pred_setTheory.DISJOINT_DEF,
+          pred_setTheory.EXTENSION, MEM_operand_vars_eq_Var] >>
+      qexists_tac `v` >> simp[]) >>
+  qabbrev_tac `sched = FILTER (\i. ~is_pseudo i.inst_opcode)
+                          (dft_block order bb).bb_instructions` >>
+  `output_eda_before (dft_eda bi) sched` by
+    (simp[Abbr `sched`] >> metis_tac[dft_block_suffix_dft_eda]) >>
+  `?j. j < LENGTH sched /\ (EL j sched).inst_id = inst.inst_id` by
+    metis_tac[dft_block_suffix_representative, flip_operands_inst_id, markerTheory.Abbrev_def] >>
+  qpat_assum `(EL j sched).inst_id = inst.inst_id` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+  irule abort_deps_at_output_indices >> metis_tac[]
+QED
