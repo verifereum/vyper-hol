@@ -265,3 +265,42 @@ Proof
   PairCases_on `p` >> gvs[fmp_locked_floor_def, fmp_entry_snapshot_def] >>
   metis_tac[]
 QED
+
+Theorem fmp_entry_nonentry_root_position:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lbl <> (HD fn.fn_blocks).bb_label /\
+  fmp_stage_root_at infos ctx fn lbl = SOME (lbl,rp) ==>
+  rp = phi_prefix_length bb.bb_instructions
+Proof
+  simp[fmp_stage_root_at_def, AllCaseEqs()] >>
+  strip_tac >> drule alistTheory.ALOOKUP_MEM >>
+  Cases_on `fmp_stage_root infos ctx fn` >> simp[fmp_stage_roots_def] >>
+  rename1 `fmp_stage_root _ _ _ = SOME root` >> PairCases_on `root` >>
+  drule fmp_entry_root_label >> strip_tac >> simp[] >>
+  IF_CASES_TAC >> simp[MEM_MAP] >> rpt strip_tac >> gvs[]
+QED
+
+Theorem fmp_entry_phi_tidx_roots:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lbl <> (HD fn.fn_blocks).bb_label ==>
+  fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions
+    (phi_prefix_length bb.bb_instructions) =
+  phi_prefix_length bb.bb_instructions +
+    if IS_SOME (fmp_stage_root_at infos ctx fn lbl) then 1 else 0
+Proof
+  strip_tac >>
+  `fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions
+      (phi_prefix_length bb.bb_instructions) = phi_prefix_length bb.bb_instructions` by
+    (irule fmp_entry_phi_tidx >> simp[]) >>
+  `fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions
+      (phi_prefix_length bb.bb_instructions) = phi_prefix_length bb.bb_instructions` by
+    (Cases_on `fmp_stage_root infos ctx fn` >> fs[] >>
+     rename1 `fmp_stage_root _ _ _ = SOME root` >> PairCases_on `root` >>
+     drule fmp_entry_root_label >> strip_tac >> gvs[fmp_stage_tidx_def]) >>
+  Cases_on `fmp_stage_root_at infos ctx fn lbl` >> fs[] >>
+  rename1 `fmp_stage_root_at _ _ _ _ = SOME root` >> PairCases_on `root` >>
+  `root0 = lbl` by gvs[fmp_stage_root_at_def, AllCaseEqs()] >> gvs[] >>
+  drule_all fmp_entry_nonentry_root_position >> strip_tac >> fs[fmp_stage_tidx_def]
+QED
