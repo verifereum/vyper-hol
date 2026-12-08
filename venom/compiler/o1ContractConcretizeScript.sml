@@ -7,7 +7,7 @@ Ancestors
   o1PassContract venomPassSchedule venomCompilerTypes ptrDiscipline
   ptrStaticDiscipline concretizeStepContract concretizeStageSim
   concretizeStageStatic concretizeStageFramePtr concretizeStageTaint
-  concretizeStageShape
+  concretizeStageShape concretizeStageBlockEnd
   concretizeStageRequests
 
 Theorem o1_static_stage_concretize_mem_loc_headroom:
@@ -57,5 +57,19 @@ Proof
      (impl_tac >- (simp[] >> metis_tac[])) >> simp[]) >>
   `taint_within D C' vs` by
     (irule concretize_stage_taint_within_static >> simp[] >> metis_tac[]) >>
+  `!entry out.
+     C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME out ==>
+     (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
+     (!stk PG G tn fn inst s bound.
+        frame_reachable vs C' stk PG G tn fn inst s /\
+        FLOOKUP out.fn_bb_eom
+          (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
+          SOME bound ==>
+        access_ok bound G fn inst s)` by
+    (rpt strip_tac
+     >- (irule concretize_stage_block_end_le_max_live >> goal_assum (drule_at Any) >>
+         simp[] >> metis_tac[])
+     >> irule concretize_stage_frame_block_access >> goal_assum (drule_at Any) >>
+     simp[] >> metis_tac[]) >>
   simp[] >> metis_tac[]
 QED
