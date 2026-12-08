@@ -1514,10 +1514,9 @@ Theorem generate_context_plan_with_headroom:
 Proof
   simp[generate_context_plan_with_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `initial_fmp_value spill eom < _` >>
-  qspec_then `MAX eom spill` mp_tac venomLayoutTheory.ceil32_ge >>
-  fs[venomLayoutTheory.initial_fmp_value_def, arithmeticTheory.MAX_DEF,
-     Abbr `spill`] >>
-  decide_tac
+  mp_tac (Q.INST [`n` |-> `MAX eom spill`] venomLayoutTheory.ceil32_ge) >>
+  fs[venomLayoutTheory.initial_fmp_value_def, arithmeticTheory.MAX_DEF] >>
+  IF_CASES_TAC >> fs[] >> decide_tac
 QED
 
 Definition generate_context_plan_def:
