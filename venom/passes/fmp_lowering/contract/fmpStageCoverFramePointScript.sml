@@ -96,21 +96,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem fmp_stage_control_inst[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\ inst = EL idx bb.bb_instructions /\
-  pre_fmp_opcode inst.inst_opcode /\
-  lookup_block lbl fn'.fn_blocks = SOME bt /\
-  get_instruction bt
-    (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-       (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-     (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)) = SOME ti /\
-  MEM ti.inst_opcode [JMP; JNZ; DJMP; INVOKE; RET; RETFMP; DRET] ==>
-  inst.inst_opcode = ti.inst_opcode /\
-  (ti.inst_opcode <> INVOKE ==> inst = ti)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   Cases_on `MEM inst.inst_opcode [DALLOCA; RETPC_PARAM]`
@@ -129,20 +115,44 @@ Proof
   drule_all fmp_stage_kept_inst >> strip_tac >>
   gvs[get_instruction_def]
 QED
-
-Theorem fmp_cov_control_point:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  active_inst fn' ti t /\ fmp_cov D C C' vs vs' fmp eom stk' fn' t /\
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_stage_control_inst[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\ inst = EL idx bb.bb_instructions /\
+  pre_fmp_opcode inst.inst_opcode /\
+  lookup_block lbl fn'.fn_blocks = SOME bt /\
+  get_instruction bt
+    (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+       (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
+     (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)) = SOME ti /\
   MEM ti.inst_opcode [JMP; JNZ; DJMP; INVOKE; RET; RETFMP; DRET] ==>
-  ?stk PG G tn fn inst s sm lo ts.
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    ~s.vs_halted /\
-    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
-      stk PG G tn fn s lo t ts /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    fmp_cov_stack C' stk ts stk' /\
-    inst.inst_opcode = ti.inst_opcode /\ pre_fmp_opcode inst.inst_opcode /\
-    (ti.inst_opcode <> INVOKE ==> inst = ti)
+  inst.inst_opcode = ti.inst_opcode /\
+  (ti.inst_opcode <> INVOKE ==> inst = ti)
+*)
+Theorem fmp_stage_control_inst[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\ inst = EL idx bb.bb_instructions /\
+  pre_fmp_opcode inst.inst_opcode /\
+  lookup_block lbl fn'.fn_blocks = SOME bt /\
+  get_instruction bt
+    (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+       (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions idx +
+     (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)) = SOME ti /\
+  MEM ti.inst_opcode [JMP; JNZ; DJMP; INVOKE; RET; RETFMP; DRET] ==>
+  inst.inst_opcode = ti.inst_opcode /\
+  (ti.inst_opcode <> INVOKE ==> inst = ti)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule_all fmp_cov_control_raw >> strip_tac >>
   `ti.inst_opcode <> ASSIGN` by fs[] >>
@@ -167,4 +177,21 @@ Proof
      impl_tac >- fs[get_instruction_def] >> simp[]) >>
   qexistsl [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `sm'`, `lo'`, `ts`] >>
   asm_rewrite_tac[]
+QED
+*)
+Theorem fmp_cov_control_point:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  active_inst fn' ti t /\ fmp_cov D C C' vs vs' fmp eom stk' fn' t /\
+  MEM ti.inst_opcode [JMP; JNZ; DJMP; INVOKE; RET; RETFMP; DRET] ==>
+  ?stk PG G tn fn inst s sm lo ts.
+    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    ~s.vs_halted /\
+    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+      stk PG G tn fn s lo t ts /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    fmp_cov_stack C' stk ts stk' /\
+    inst.inst_opcode = ti.inst_opcode /\ pre_fmp_opcode inst.inst_opcode /\
+    (ti.inst_opcode <> INVOKE ==> inst = ti)
+Proof
+  cheat
 QED

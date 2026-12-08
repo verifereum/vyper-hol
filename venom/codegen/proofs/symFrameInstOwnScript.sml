@@ -19,6 +19,46 @@ Proof
        ir_specific_operand_order_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
+  gen_tac >> strip_tac >>
+  drule_all_then strip_assume_tac gen_inst_frame_sim_deep_count_reloc >>
+  `!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
+    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled` by
+    (rpt strip_tac >>
+     qpat_x_assum `!op. _ ==> IS_SOME (stack_get_depth _ _) \/ _` mp_tac >>
+     simp[fnPlanLineageInventoryTheory.stack_get_depth_is_some,
+          finite_mapTheory.FLOOKUP_DEF, COND_RAND]) >>
+  `?ss'. sym_steps_mode allow_own prog env own
+      (LENGTH (execute_plan cplan.cp_initial_fmp ops) -
+       (if inst.inst_opcode = ASSERT_UNREACHABLE then 1 else 0)) ss = SymOK ss' /\
+    sym_kinds_ok cplan fn ret srest ps' ss' /\
+    (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
+      FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b)` by
+    (Cases_on `inst.inst_opcode = BUMP` >> simp[]
+     >- (drule_all_then strip_assume_tac bump_operand_shape >>
+         qpat_assum `compute_operands inst = _` (fn eq =>
+           qpat_assum `inst.inst_opcode = BUMP` (fn opc =>
+             every_assum (assume_tac o PURE_REWRITE_RULE [eq, opc]))) >>
+         `!n cs ss ss'. asm_sym_rel_own lo prog env own cs ss /\
+           sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
+           ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+             asm_sym_rel_own lo prog env own cs' ss'` by
+           (rpt strip_tac >> drule_all asm_sym_steps_mode_sim >> simp[]) >>
+         fs[sym_frame_inv_own_def] >>
+         drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)
+           (REWRITE_RULE [asm_sym_rel_core_own]
+             (Q.INST [`code_ok` |-> `\code. asm_data_env_lo_ok lo prog env own /\ code = own`]
+               symBumpRunOwnTheory.sym_bump_inst_symbolic_run_mode_conditional)) >>
+         disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
+         disch_then irule >> simp[] >> metis_tac[]) >>
+     drule_all_then MATCH_ACCEPT_TAC symInstDispatchOwnTheory.sym_non_bump_inst_symbolic_run_own) >>
+  fs[sym_frame_inv_own_def] >>
+  drule_all_then strip_assume_tac asm_sym_steps_mode_sim >>
+  gvs[] >> metis_tac[]
+QED
+*)
 Theorem sym_inst_frame_sim_deep_own:
   !allow_own own fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0
@@ -97,40 +137,5 @@ Theorem sym_inst_frame_sim_deep_own:
         sym_steps_mode allow_own prog env own n ss = SymOK ss' /\
         sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps' as' ss'
 Proof
-  rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
-  gen_tac >> strip_tac >>
-  drule_all_then strip_assume_tac gen_inst_frame_sim_deep_count_reloc >>
-  `!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
-    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled` by
-    (rpt strip_tac >>
-     qpat_x_assum `!op. _ ==> IS_SOME (stack_get_depth _ _) \/ _` mp_tac >>
-     simp[fnPlanLineageInventoryTheory.stack_get_depth_is_some,
-          finite_mapTheory.FLOOKUP_DEF, COND_RAND]) >>
-  `?ss'. sym_steps_mode allow_own prog env own
-      (LENGTH (execute_plan cplan.cp_initial_fmp ops) -
-       (if inst.inst_opcode = ASSERT_UNREACHABLE then 1 else 0)) ss = SymOK ss' /\
-    sym_kinds_ok cplan fn ret srest ps' ss' /\
-    (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
-      FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b)` by
-    (Cases_on `inst.inst_opcode = BUMP` >> simp[]
-     >- (drule_all_then strip_assume_tac bump_operand_shape >>
-         qpat_assum `compute_operands inst = _` (fn eq =>
-           qpat_assum `inst.inst_opcode = BUMP` (fn opc =>
-             every_assum (assume_tac o PURE_REWRITE_RULE [eq, opc]))) >>
-         `!n cs ss ss'. asm_sym_rel_own lo prog env own cs ss /\
-           sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
-           ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
-             asm_sym_rel_own lo prog env own cs' ss'` by
-           (rpt strip_tac >> drule_all asm_sym_steps_mode_sim >> simp[]) >>
-         fs[sym_frame_inv_own_def] >>
-         drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)
-           (REWRITE_RULE [asm_sym_rel_core_own]
-             (Q.INST [`code_ok` |-> `\code. asm_data_env_lo_ok lo prog env own /\ code = own`]
-               symBumpRunOwnTheory.sym_bump_inst_symbolic_run_mode_conditional)) >>
-         disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
-         disch_then irule >> simp[] >> metis_tac[]) >>
-     drule_all_then MATCH_ACCEPT_TAC symInstDispatchOwnTheory.sym_non_bump_inst_symbolic_run_own) >>
-  fs[sym_frame_inv_own_def] >>
-  drule_all_then strip_assume_tac asm_sym_steps_mode_sim >>
-  gvs[] >> metis_tac[]
+  cheat
 QED

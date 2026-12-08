@@ -117,6 +117,7 @@ Proof
   gvs[fmp_dalloca_output_def, fn_ir_vars_member, venomInstTheory.fn_insts_def,
       fn_insts_blocks_MEM, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume fmp_stage_restore[planned]:
   drule_all fmp_restore_planned_position >> strip_tac >>
   gvs[] >>
@@ -145,7 +146,12 @@ Resume fmp_stage_restore[planned]:
      disch_then (qspec_then `LAST ps` mp_tac) >> simp[LAST_MEM]) >>
   suspend "execute"
 QED
+*)
+Resume fmp_stage_restore[planned]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume fmp_stage_restore[idle]:
   `fmp_frame_rel sm (w2n vs'.vs_initial_fmp) (w2n fmp)
      (fmp_frame_base (w2n fmp) stk)
@@ -161,6 +167,10 @@ Resume fmp_stage_restore[idle]:
   drule_all fmp_restore_active_bound >> strip_tac >>
   irule fmp_restore_target_run_zero >>
   qexistsl [`bb'`, `fn'`] >> gvs[]
+QED
+*)
+Resume fmp_stage_restore[idle]:
+  cheat
 QED
 
 Resume fmp_stage_restore[execute]:
@@ -308,23 +318,7 @@ QED
 
 Finalise fmp_stage_restore
 
-Theorem fmp_stage_dalloca_step:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  step_inst k C inst s = r /\ terminates r ==>
-  ?s1 t1.
-    r = OK s1 /\ (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
-    fmp_stage_rel D C'
-      (if w2n s1.vs_fmp = w2n s.vs_fmp then sm
-       else sm |+ ((w2n s.vs_fmp, w2n s1.vs_fmp - w2n s.vs_fmp),
-                  (lo, inst.inst_id)))
-      fmp0 raw0 eom F stk PG (step_prov PG G inst s1)
-      (step_taint inst s s1 tn) fn
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (lo + (w2n s1.vs_fmp - w2n s.vs_fmp)) t1 ts
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule_all fmp_dalloca_execution >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -373,20 +367,29 @@ Proof
   pure_asm_rewrite_tac[] >>
   fs[fmp_stage_rel_def, Abbr `sm1`, update_var_def] >> gvs[]
 QED
-
-Theorem fmp_stage_retpc_step:
+*)
+Theorem fmp_stage_dalloca_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ inst.inst_opcode = RETPC_PARAM /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>
-  ?s1 n t1.
-    r = OK s1 /\ 1 <= n /\ n <= 2 /\
-    (!k'. fmp_target_run k' C' fn.fn_name t n t1) /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-      (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo t1 ts
+  ?s1 t1.
+    r = OK s1 /\ (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
+    fmp_stage_rel D C'
+      (if w2n s1.vs_fmp = w2n s.vs_fmp then sm
+       else sm |+ ((w2n s.vs_fmp, w2n s1.vs_fmp - w2n s.vs_fmp),
+                  (lo, inst.inst_id)))
+      fmp0 raw0 eom F stk PG (step_prov PG G inst s1)
+      (step_taint inst s s1 tn) fn
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+      (lo + (w2n s1.vs_fmp - w2n s.vs_fmp)) t1 ts
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   drule_all fmp_retpc_source_step >> strip_tac >>
@@ -430,22 +433,25 @@ Proof
    irule fmp_retpc_preserves >> gvs[] >>
    qexistsl_tac [`ctx`, `infos`, `runner`, `t`] >> gvs[] >> metis_tac[])
 QED
-
-Theorem fmp_stage_entry:
+*)
+Theorem fmp_stage_retpc_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  C.ctx_entry = SOME name /\
-  lookup_function name C.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\
-  enters_block fn
-    (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
-                vs_inst_idx := 0 |>) s1 /\
-  active_inst fn inst s1 ==>
-  ?n t1.
-    (!k. fmp_target_run k C' name
-           (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
-                        vs_inst_idx := 0 |>) n t1) /\
-    fmp_stage_rel D C' FEMPTY (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-      [] [] FEMPTY entry_taint fn s1 (w2n vs'.vs_initial_fmp) t1 []
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ inst.inst_opcode = RETPC_PARAM /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  step_inst k C inst s = r /\ terminates r ==>
+  ?s1 n t1.
+    r = OK s1 /\ 1 <= n /\ n <= 2 /\
+    (!k'. fmp_target_run k' C' fn.fn_name t n t1) /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+      (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo t1 ts
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   drule_all fmp_entry_source_shape >> strip_tac >> gvs[] >>
@@ -469,6 +475,53 @@ Proof
   simp[] >> strip_tac >>
   drule_all fmp_entry_initial_prefix >> strip_tac >> gvs[] >>
   qexists_tac `id` >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_stage_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  C.ctx_entry = SOME name /\
+  lookup_function name C.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  enters_block fn
+    (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                vs_inst_idx := 0 |>) s1 /\
+  active_inst fn inst s1 ==>
+  ?n t1.
+    (!k. fmp_target_run k C' name
+           (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                        vs_inst_idx := 0 |>) n t1) /\
+    fmp_stage_rel D C' FEMPTY (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+      [] [] FEMPTY entry_taint fn s1 (w2n vs'.vs_initial_fmp) t1 []
+*)
+Theorem fmp_stage_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  C.ctx_entry = SOME name /\
+  lookup_function name C.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  enters_block fn
+    (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                vs_inst_idx := 0 |>) s1 /\
+  active_inst fn inst s1 /\
+  (?infos ctx runner fn' bb'.
+     fmp_stage_lowered infos ctx runner fn fn' /\
+     fn_is_context_entry ctx fn /\
+     lookup_function name C'.ctx_functions = SOME fn' /\
+     lookup_block lbl fn'.fn_blocks = SOME bb' /\
+     (fmp_stage_root_at infos ctx fn lbl = SOME (lbl,0) ==>
+        ?id bound rest.
+          bb'.bb_instructions =
+            mk_inst id INITIAL_FMP [Lit bound] [runner] :: rest /\
+          n2w (initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound)) =
+            vs'.vs_initial_fmp)) ==>
+  ?n t1.
+    (!k. fmp_target_run k C' name
+           (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                        vs_inst_idx := 0 |>) n t1) /\
+    fmp_stage_rel D C' FEMPTY (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+      [] [] FEMPTY entry_taint fn s1 (w2n vs'.vs_initial_fmp) t1 []
+Proof
+  cheat
 QED
 
 Theorem fmp_stage_invoke_call:

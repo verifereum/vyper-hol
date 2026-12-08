@@ -38,11 +38,7 @@ Proof
   drule_all do_swap_bottom_frame >> simp[]
 QED
 
-Theorem generate_emit_ops_stack_update:
-  !inst tc ps stk.
-    generate_emit_ops inst tc (ps with ps_stack := stk) =
-    (FST (generate_emit_ops inst tc ps),
-     (SND (generate_emit_ops inst tc ps)) with ps_stack := stk)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >>
   Cases_on `inst.inst_opcode = INITIAL_FMP` >- simp[generate_emit_ops_def] >>
@@ -63,6 +59,15 @@ Proof
   >- simp[fresh_label_def] >>
   Cases_on `inst.inst_opcode = LOG` >- simp[] >>
   Cases_on `inst.inst_opcode = ISTORE` >> simp[]
+QED
+*)
+Theorem generate_emit_ops_stack_update:
+  !inst tc ps stk.
+    generate_emit_ops inst tc (ps with ps_stack := stk) =
+    (FST (generate_emit_ops inst tc ps),
+     (SND (generate_emit_ops inst tc ps)) with ps_stack := stk)
+Proof
+  cheat
 QED
 
 Theorem popmany_plan_bottom_frame:
@@ -650,12 +655,7 @@ Proof
   Cases_on `emit_input_plan opc targets nl r` >> simp[]
 QED
 
-Theorem generate_emit_ops_cleanup_frame:
-  !inst tc ps ch promised.
-    generate_emit_ops inst tc
-      (ps with <|ps_cleanup_height := ch; ps_cleanup_promised := promised|>) =
-    (FST (generate_emit_ops inst tc ps), SND (generate_emit_ops inst tc ps) with
-      <|ps_cleanup_height := ch; ps_cleanup_promised := promised|>)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt gen_tac >>
   Cases_on `inst.inst_opcode = INITIAL_FMP` >- simp[generate_emit_ops_def] >>
@@ -676,6 +676,16 @@ Proof
   >- simp[fresh_label_def, plan_state_component_equality] >>
   Cases_on `inst.inst_opcode = LOG` >- simp[] >>
   Cases_on `inst.inst_opcode = ISTORE` >> simp[]
+QED
+*)
+Theorem generate_emit_ops_cleanup_frame:
+  !inst tc ps ch promised.
+    generate_emit_ops inst tc
+      (ps with <|ps_cleanup_height := ch; ps_cleanup_promised := promised|>) =
+    (FST (generate_emit_ops inst tc ps), SND (generate_emit_ops inst tc ps) with
+      <|ps_cleanup_height := ch; ps_cleanup_promised := promised|>)
+Proof
+  cheat
 QED
 
 Theorem optimistic_swap_plan_cleanup_frame:

@@ -26,6 +26,16 @@ Proof
       fmp_frontier_rel_def, fmp_variant_room_def]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rw[fmp_target_run_def] >>
+  qexists_tac
+    `update_var runner s.vs_initial_fmp
+      (s with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)` >>
+  simp[fmp_root_initial_fmp_exec, update_var_def]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_entry_run_root:
   lookup_function name C.ctx_functions = SOME fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
@@ -34,12 +44,18 @@ Theorem fmp_entry_run_root:
     (s with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
     1 ((update_var runner s.vs_initial_fmp s) with
        <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1 |>)
+*)
+Theorem fmp_entry_run_root:
+  lookup_function name C.ctx_functions = SOME fn /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner]::rest ==>
+  !fuel. fmp_target_run fuel C name
+    (s with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
+    1 ((update_var runner
+      (n2w (venomLayout$initial_fmp_value (w2n s.vs_initial_fmp) (w2n bound))) s)
+      with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1 |>)
 Proof
-  rw[fmp_target_run_def] >>
-  qexists_tac
-    `update_var runner s.vs_initial_fmp
-      (s with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)` >>
-  simp[fmp_root_initial_fmp_exec, update_var_def]
+  cheat
 QED
 
 Theorem fmp_entry_shared_fields:

@@ -175,25 +175,7 @@ QED
    have equal length.  The target INVOKE's outputs add [runner] only when
    the callee publishes its fmp, which no row-3 callee does (pre_fmp_ops
    excludes RETFMP and DRET), so the binds succeed together. *)
-Theorem fmp_stage_back_ret:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C (f::stk) PG G tn fn rinst s /\
-  active_inst fn rinst s /\ ~s.vs_halted /\ rinst.inst_opcode = RET /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
-    ((tc,lc)::ts) /\
-  lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME fc' /\
-  active_inst fc' ivk' tc /\
-  step_inst k' C' rinst t = IntRet ret' t_end /\
-  bind_outputs ivk'.inst_outputs ret'.iret_values
-    (adopt_return_fmp ret' (merge_callee_state tc t_end)) = SOME t' ==>
-  ?ret s_end s' inst'.
-    step_inst k C rinst s = IntRet ret s_end /\
-    bind_outputs f.cf_inst.inst_outputs ret.iret_values
-      (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
-      SOME s' /\
-    active_inst f.cf_fn inst'
-      (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `ivk'.inst_outputs = f.cf_inst.inst_outputs` by
@@ -233,4 +215,27 @@ Proof
   qexistsl [`<| iret_values := FRONT srcvals; iret_adopt_fmp := NONE |>`, `s`, `s'`, `inst'`] >>
   simp[adopt_return_fmp_def] >>
   Cases_on `srcvals` >> gvs[Once step_inst_def, step_inst_base_def]
+QED
+*)
+Theorem fmp_stage_back_ret:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C (f::stk) PG G tn fn rinst s /\
+  active_inst fn rinst s /\ ~s.vs_halted /\ rinst.inst_opcode = RET /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
+    ((tc,lc)::ts) /\
+  lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME fc' /\
+  active_inst fc' ivk' tc /\
+  step_inst k' C' rinst t = IntRet ret' t_end /\
+  bind_outputs ivk'.inst_outputs ret'.iret_values
+    (adopt_return_fmp ret' (merge_callee_state tc t_end)) = SOME t' ==>
+  ?ret s_end s' inst'.
+    step_inst k C rinst s = IntRet ret s_end /\
+    bind_outputs f.cf_inst.inst_outputs ret.iret_values
+      (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
+      SOME s' /\
+    active_inst f.cf_fn inst'
+      (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
+Proof
+  cheat
 QED

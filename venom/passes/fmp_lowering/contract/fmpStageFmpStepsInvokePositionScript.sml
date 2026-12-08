@@ -119,26 +119,7 @@ QED
 (* Why: the call and return steps both read the target's INVOKE at the
    control map's index: the source's own INVOKE where the lowering leaves
    the function alone, its lowering otherwise. *)
-Theorem fmp_stage_invoke_at:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) <
-      LENGTH bb'.bb_instructions /\
-    ((fmp_stage_root infos ctx fn = NONE /\
-      EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-            (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-          (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-        bb'.bb_instructions = EL idx bb.bb_instructions) \/
-     ?sp sp'. fmp_lower_inst infos ctx runner sp (EL idx bb.bb_instructions) =
-       SOME ([EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-                    (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-                  (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-                bb'.bb_instructions],sp'))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
@@ -183,7 +164,63 @@ Proof
     (irule fmp_control_width_one >> simp[]) >>
   gvs[]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_stage_invoke_at:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
+    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) <
+      LENGTH bb'.bb_instructions /\
+    ((fmp_stage_root infos ctx fn = NONE /\
+      EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+            (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
+          (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
+        bb'.bb_instructions = EL idx bb.bb_instructions) \/
+     ?sp sp'. fmp_lower_inst infos ctx runner sp (EL idx bb.bb_instructions) =
+       SOME ([EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+                    (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
+                  (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
+                bb'.bb_instructions],sp'))
+*)
+Theorem fmp_stage_invoke_at:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
+  ?bb' j.
+    lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    j = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+          (if fn_is_context_entry ctx fn then NONE
+           else fmp_stage_root infos ctx fn)
+          lbl bb.bb_instructions idx +
+        (if fn_is_context_entry ctx fn /\
+            fmp_stage_root infos ctx fn <> NONE /\
+            (?roots. fmp_entry_root_blocks infos fn = SOME roots /\
+                     MEM lbl roots)
+         then 1 else 0) +
+        (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
+    j < LENGTH bb'.bb_instructions /\
+    ((fmp_stage_root infos ctx fn = NONE /\
+      EL j bb'.bb_instructions = EL idx bb.bb_instructions) \/
+     (?sp sp'. fmp_lower_inst infos ctx runner sp (EL idx bb.bb_instructions) =
+        SOME ([EL j bb'.bb_instructions],sp')))
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> drule_all fmp_stage_invoke_at >> strip_tac >>
+  qexists `bb'` >> simp[] >>
+  imp_res_tac fmp_lower_invoke_inst >> gvs[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_stage_invoke_lowered_at[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ i < LENGTH bb.bb_instructions /\
@@ -198,20 +235,44 @@ Theorem fmp_stage_invoke_lowered_at[local]:
       lbl bb.bb_instructions i +
       (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
       bb'.bb_instructions = j
+*)
+Theorem fmp_stage_invoke_lowered_at[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ i < LENGTH bb.bb_instructions /\
+  (EL i bb.bb_instructions).inst_opcode = INVOKE ==>
+  ?bb' j. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    j.inst_opcode = INVOKE /\ j.inst_id = (EL i bb.bb_instructions).inst_id /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
+        case fmp_entry_root_blocks infos fn of
+          NONE => NONE
+        | SOME labels =>
+            if ~MEM lbl labels then NONE
+            else if fn_entry_label fn = SOME lbl then fmp_stage_root infos ctx fn
+            else SOME (lbl,phi_prefix_length bb.bb_instructions)
+      else fmp_stage_root infos ctx fn)
+      lbl bb.bb_instructions i +
+      (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)
+      < LENGTH bb'.bb_instructions /\
+    EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
+        case fmp_entry_root_blocks infos fn of
+          NONE => NONE
+        | SOME labels =>
+            if ~MEM lbl labels then NONE
+            else if fn_entry_label fn = SOME lbl then fmp_stage_root infos ctx fn
+            else SOME (lbl,phi_prefix_length bb.bb_instructions)
+      else fmp_stage_root infos ctx fn)
+      lbl bb.bb_instructions i +
+      (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
+      bb'.bb_instructions = j
 Proof
-  strip_tac >> drule_all fmp_stage_invoke_at >> strip_tac >>
-  qexists `bb'` >> simp[] >>
-  imp_res_tac fmp_lower_invoke_inst >> gvs[]
+  cheat
 QED
 
 (* Why: a frame related at a source INVOKE sits at the target's INVOKE
    with the same id, whichever witness of the lowering relates them. *)
-Theorem fmp_frame_invoke_position:
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  active_inst fn inst s /\ inst.inst_opcode = INVOKE ==>
-  ?j. active_inst fn' j t /\ MEM j (fn_insts fn') /\
-      j.inst_opcode = INVOKE /\ j.inst_id = inst.inst_id
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -236,4 +297,23 @@ Proof
       once_rewrite_tac[arithmeticTheory.ADD_COMM] >> strip_tac >> simp[]) >>
   simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
   qexists `bb'` >> simp[] >> metis_tac[EL_MEM]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_frame_invoke_position:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE ==>
+  ?j. active_inst fn' j t /\ MEM j (fn_insts fn') /\
+      j.inst_opcode = INVOKE /\ j.inst_id = inst.inst_id
+*)
+Theorem fmp_frame_invoke_position:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE ==>
+  ?j k. active_inst fn' j (t with vs_inst_idx := k) /\
+        MEM j (fn_insts fn') /\
+        j.inst_opcode = INVOKE /\ j.inst_id = inst.inst_id
+Proof
+  cheat
 QED

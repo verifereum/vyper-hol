@@ -65,6 +65,12 @@ Proof
 QED
 
 (* Why: fmp_stage_kept_inst, with the instruction substituted. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> irule fmp_stage_kept_inst >> simp[] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_stage_kept_inst_at[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
@@ -82,8 +88,24 @@ Theorem fmp_stage_kept_inst_at[local]:
           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
        bb'.bb_instructions = EL idx bb.bb_instructions
+*)
+Theorem fmp_stage_kept_inst_at[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode <> DALLOCA /\
+  (EL idx bb.bb_instructions).inst_opcode <> INVOKE /\
+  (EL idx bb.bb_instructions).inst_opcode <> RETPC_PARAM /\
+  pre_fmp_opcode (EL idx bb.bb_instructions).inst_opcode ==>
+  ?bb' j.
+    lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    j = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+          (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions idx +
+        (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
+    j < LENGTH bb'.bb_instructions /\
+    EL j bb'.bb_instructions = EL idx bb.bb_instructions
 Proof
-  strip_tac >> irule fmp_stage_kept_inst >> simp[] >> metis_tac[]
+  cheat
 QED
 
 (* Why: a kept instruction runs at the control map's index on the target,

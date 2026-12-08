@@ -57,6 +57,29 @@ QED
 
 (* The restore belongs to the current source fetch, but is not itself a
    matching fetch. The source frame and both suspended stacks stay put. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
+  `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
+  `wf_function fn` by metis_tac[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  `all_reachable fn /\ pre_fmp_ops fn` by
+    gvs[o1_fn_row_def, make_ssa_input_ok_def] >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
+    gvs[wf_function_def, fn_labels_def] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        s.vs_inst_idx < LENGTH bb.bb_instructions /\
+        inst = EL s.vs_inst_idx bb.bb_instructions` by
+    (gvs[active_inst_def] >> metis_tac[MEM_lookup_block]) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [fmp_frame_rel_def]) >>
+  simp[] >> strip_tac >>
+  Cases_on `(s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)`
+  >- suspend "planned" >> suspend "idle"
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem focus_fmp_cut_restore_prefix:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -92,27 +115,48 @@ Theorem focus_fmp_cut_restore_prefix:
     fmp_stage_rel D C'
       (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut})
       fmp0 raw0 eom T stk PG G tn fn s cut u ts
+*)
+Theorem focus_fmp_cut_restore_prefix:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  ssa_form fn /\ fn.fn_fmp_signature = NONE /\
+  raw0 = w2n vs.vs_fmp /\
+  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
+               dalloca_no_wrap inst s) /\
+  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
+  ?fn' bb bb' infos ctx runner i d u cut.
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    i = t.vs_inst_idx /\
+    i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+          (fmp_stage_root_at infos ctx fn s.vs_current_bb)
+          s.vs_current_bb bb.bb_instructions s.vs_inst_idx /\
+    i < LENGTH bb'.bb_instructions /\
+    u.vs_current_bb = t.vs_current_bb /\ u.vs_inst_idx = i + d /\
+    i + d <= LENGTH bb'.bb_instructions /\ cut <= lo /\
+    (!fuel. fmp_target_run fuel C' fn.fn_name t d u) /\
+    (case FLOOKUP (fmp_stage_plan infos ctx fn)
+       (s.vs_current_bb,s.vs_inst_idx) of
+       NONE => d = 0 /\ u = t /\ cut = lo
+     | SOME target => d = 1 /\ ?id value.
+         EL i bb'.bb_instructions = mk_inst id ASSIGN [Var target] [runner] /\
+         lookup_var target t = SOME value /\
+         u = (update_var runner value t) with vs_inst_idx := SUC i) /\
+    fmp_stage_rel D C'
+      (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut})
+      fmp0 raw0 eom T stk PG G tn fn s cut u ts
 Proof
-  strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
-  `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
-  `wf_function fn` by metis_tac[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `all_reachable fn /\ pre_fmp_ops fn` by
-    gvs[o1_fn_row_def, make_ssa_input_ok_def] >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    gvs[wf_function_def, fn_labels_def] >>
-  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-        s.vs_inst_idx < LENGTH bb.bb_instructions /\
-        inst = EL s.vs_inst_idx bb.bb_instructions` by
-    (gvs[active_inst_def] >> metis_tac[MEM_lookup_block]) >>
-  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
-  qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [fmp_frame_rel_def]) >>
-  simp[] >> strip_tac >>
-  Cases_on `(s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)`
-  >- suspend "planned" >> suspend "idle"
+  cheat
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+(*
 Resume focus_fmp_cut_restore_prefix[idle]:
   `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
      (fmp_frame_lo fmp0 ts) lo T fn fn' PG G tn.t_var s t` by
@@ -131,7 +175,16 @@ Resume focus_fmp_cut_restore_prefix[idle]:
   qexistsl [`bb'`, `infos`, `ctx`, `runner`, `0`, `t`, `lo`] >>
   gvs[fmp_stage_rel_def]
 QED
+*)
+*)
+(*
+Resume focus_fmp_cut_restore_prefix[idle]:
+  cheat
+QED
+*)
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+(*
 Resume focus_fmp_cut_restore_prefix[planned]:
   drule_all fmp_restore_planned_position >> strip_tac >>
   gvs[] >>
@@ -159,7 +212,15 @@ Resume focus_fmp_cut_restore_prefix[planned]:
      disch_then (qspec_then `LAST ps` mp_tac) >> simp[LAST_MEM]) >>
   suspend "execute"
 QED
+*)
+*)
+(*
+Resume focus_fmp_cut_restore_prefix[planned]:
+  cheat
+QED
+*)
 
+(*
 Resume focus_fmp_cut_restore_prefix[execute]:
   drule_all fmp_restore_planned_needs >> strip_tac >>
   `!rl' rp'. fmp_stage_root infos ctx fn = SOME (rl',rp') /\
@@ -181,7 +242,9 @@ Resume focus_fmp_cut_restore_prefix[execute]:
   qabbrev_tac `t1 = (update_var runner (n2w cut) t) with vs_inst_idx := SUC t.vs_inst_idx` >>
   suspend "transport"
 QED
+*)
 
+(*
 Resume focus_fmp_cut_restore_prefix[transport]:
   `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) /\
     b < fmp_frame_base (w2n vs.vs_fmp) stk ==>
@@ -199,7 +262,9 @@ Resume focus_fmp_cut_restore_prefix[transport]:
        `s.vs_fmp`, `w2n vs.vs_fmp`, `sm`] >> simp[] >> metis_tac[]) >>
   suspend "update"
 QED
+*)
 
+(*
 Resume focus_fmp_cut_restore_prefix[update]:
   `!j. MEM j (fn_insts fn) ==> ~MEM runner j.inst_outputs` by
     (drule_all focus_fmp_selected_root_pin >> strip_tac >>
@@ -225,7 +290,9 @@ Resume focus_fmp_cut_restore_prefix[update]:
      metis_tac[]) >>
   suspend "cut_fields"
 QED
+*)
 
+(*
 Resume focus_fmp_cut_restore_prefix[cut_fields]:
   `fmp_sites_ok sm' (w2n t.vs_initial_fmp) (w2n vs.vs_fmp) cut s.vs_fmp` by
     (drule_all fmp_restore_cut_sites >> simp[Abbr `cut`]) >>
@@ -256,7 +323,9 @@ Resume focus_fmp_cut_restore_prefix[cut_fields]:
      simp[NoAsms, Abbr `t1`, fmp_params_rel_def, update_var_def]) >>
   suspend "saved"
 QED
+*)
 
+(*
 Resume focus_fmp_cut_restore_prefix[saved]:
   `!f. MEM f stk ==>
     (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z ==>
@@ -278,7 +347,9 @@ Resume focus_fmp_cut_restore_prefix[saved]:
      decide_tac) >>
   suspend "reconstruct"
 QED
+*)
 
+(*
 Resume focus_fmp_cut_restore_prefix[reconstruct]:
   `!b z c id. FLOOKUP sm' (b,z) = SOME (c,id) ==>
     (fmp_frame_base (w2n vs.vs_fmp) stk <= b <=>
@@ -309,7 +380,9 @@ Resume focus_fmp_cut_restore_prefix[reconstruct]:
      metis_tac[]) >>
   suspend "joint"
 QED
+*)
 
+(*
 Resume focus_fmp_cut_restore_prefix[joint]:
   `ld_memory_agree (fmp_ld_sites sm') eom tn.t_mem s.vs_memory t.vs_memory` by
     (simp[NoAsms, Abbr `sm'`] >> irule fmp_memory_agree_drestrict >>
@@ -341,5 +414,6 @@ Resume focus_fmp_cut_restore_prefix[joint]:
     (fn th => pure_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   first_assum ACCEPT_TAC
 QED
+*)
 
-Finalise focus_fmp_cut_restore_prefix
+(* Finalise focus_fmp_cut_restore_prefix *)

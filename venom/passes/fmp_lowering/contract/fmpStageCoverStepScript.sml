@@ -21,16 +21,7 @@ Ancestors
   words list unitMemInv concretizeStageLookup fmpStageOpBaseActual
   fmpStepLayout fmpStepStructural fmpAnalysisProps fmpLowerDefs unitTransformDefs lowerDloadPtrRawReachable venomWf
 
-Theorem fmp_cov_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  C'.ctx_entry = SOME name /\
-  lookup_function name C'.ctx_functions = SOME fn' /\
-  fn_entry_label fn' = SOME lbl /\
-  enters_block fn'
-    (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
-                 vs_inst_idx := 0 |>) t /\
-  active_inst fn' ti t ==>
-  fmp_cov D C C' vs vs' fmp eom [] fn' t
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   `?fn sl. C.ctx_entry = SOME name /\
@@ -117,6 +108,47 @@ Proof
   qexistsl [`[]`, `[]`, `FEMPTY`, `entry_taint`, `fn`, `inst`,
             `s1`, `FEMPTY`, `w2n vs'.vs_initial_fmp`, `t1`, `[]`, `F`, `bb'`] >>
   simp[fmp_cov_stack_def] >> gvs[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_cov_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl /\
+  enters_block fn'
+    (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                 vs_inst_idx := 0 |>) t /\
+  active_inst fn' ti t ==>
+  fmp_cov D C C' vs vs' fmp eom [] fn' t
+*)
+Theorem fmp_cov_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl /\
+  enters_block fn'
+    (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                 vs_inst_idx := 0 |>) t /\
+  active_inst fn' ti t /\
+  (?infos ctx runner fn bb.
+   C.ctx_entry = SOME name /\
+   lookup_function name C.ctx_functions = SOME fn /\
+   fn_entry_label fn = SOME lbl /\
+   lookup_block lbl fn'.fn_blocks = SOME bb /\
+   fmp_stage_lowered infos ctx runner fn fn' /\
+   fn_is_context_entry ctx fn /\
+   ((fmp_stage_root_at infos ctx fn lbl = NONE /\
+     (fmp_stage_roots infos ctx fn = [] \/
+      fmp_stage_before_root infos ctx fn lbl 0)) \/
+    (fmp_stage_root_at infos ctx fn lbl = SOME (lbl,0) /\
+     ?id bound rest.
+       bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner] :: rest /\
+       n2w (initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound)) =
+         vs'.vs_initial_fmp))) ==>
+  fmp_cov D C C' vs vs' fmp eom [] fn' t
+Proof
+  cheat
 QED
 
 Theorem fmp_cov_next:

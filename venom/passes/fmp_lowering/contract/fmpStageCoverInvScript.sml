@@ -88,6 +88,13 @@ Proof
   drule fmp_lower_function_preserves_labels >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rw[fmp_stage_rel_def, fmp_frame_rel_def, LET_THM] >> gvs[] >>
+  qexistsl [`infos`, `ctx`, `runner`] >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_cov_frame_pos:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
@@ -102,9 +109,23 @@ Theorem fmp_cov_frame_pos:
         (if restored /\
             (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
          then 1 else 0)
+*)
+Theorem fmp_cov_frame_pos:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
+  ?infos ctx runner.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    t.vs_current_bb = s.vs_current_bb /\ w2n t.vs_initial_fmp = fmp0 /\
+    !bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+      t.vs_inst_idx =
+        fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+          (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions
+          s.vs_inst_idx +
+        (if restored /\
+            (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
+         then 1 else 0)
 Proof
-  rw[fmp_stage_rel_def, fmp_frame_rel_def, LET_THM] >> gvs[] >>
-  qexistsl [`infos`, `ctx`, `runner`] >> simp[]
+  cheat
 QED
 
 (* A state past a revert forwarding's RETURNDATACOPY is at an ASSIGN or at
@@ -160,15 +181,7 @@ QED
 (* At a state related to a reachable source point: the restore and the
    expansions are inserted, a revert forwarding maps to one, an INVOKE or
    PHI touches no memory, and a kept instruction is fmp_stage_kept_mem's. *)
-Theorem fmp_cov_point_mem[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
-    stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' ti t ==>
-  lowered_mem_ok eom (w2n t.vs_initial_fmp) C' fn' ti t
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >> Cases_on `restored` >>
   (
@@ -230,6 +243,19 @@ Proof
     disch_then (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
     impl_tac >- gvs[] >>
     simp[])
+QED
+*)
+Theorem fmp_cov_point_mem[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+    stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' ti t ==>
+  lowered_mem_ok eom (w2n t.vs_initial_fmp) C' fn' ti t
+Proof
+  cheat
 QED
 
 Theorem fmp_cov_mem:

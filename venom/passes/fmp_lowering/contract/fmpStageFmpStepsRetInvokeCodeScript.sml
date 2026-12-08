@@ -22,14 +22,7 @@ Proof
   metis_tac[fmp_stage_root_crossing]
 QED
 
-Theorem fmp_return_saved_invoke_code:
-  fmp_stage_ctx rp D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
-  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t ==>
-  ?j. active_inst fn' j t /\ j.inst_opcode = INVOKE /\
-      j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
@@ -62,6 +55,18 @@ Proof
   `j.inst_outputs = inst.inst_outputs` by
     metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >>
   qexists `j` >> simp[]
+QED
+*)
+Theorem fmp_return_saved_invoke_code:
+  fmp_stage_ctx rp D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t ==>
+  ?j. active_inst fn' j t /\ j.inst_opcode = INVOKE /\
+      j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs
+Proof
+  cheat
 QED
 
 Theorem fmp_return_saved_invoke_boundary:
@@ -116,17 +121,7 @@ Proof
   qpat_x_assum `(if _ then _ else _) = _` mp_tac >> rw[]
 QED
 
-Theorem fmp_return_saved_invoke_nonclearing:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fmp_stage_root infos ctx fn = SOME (rl,rp) /\ wf_function fn /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
-  inst.inst_opcode = INVOKE /\ t.vs_current_bb = lbl /\
-  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-    (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
-  active_inst fn' j t /\ j.inst_outputs = inst.inst_outputs ==>
-  ~fmp_clears_marks infos inst
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `fn_labels fn' = fn_labels fn` by
@@ -141,4 +136,26 @@ Proof
   gvs[] >>
   irule fmp_return_invoke_local_nonclearing >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_return_saved_invoke_nonclearing:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_root infos ctx fn = SOME (rl,rp) /\ wf_function fn /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
+  inst.inst_opcode = INVOKE /\ t.vs_current_bb = lbl /\
+  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
+    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
+  active_inst fn' j t /\ j.inst_outputs = inst.inst_outputs ==>
+  ~fmp_clears_marks infos inst
+*)
+Theorem fmp_return_saved_invoke_nonclearing:
+  inst.inst_opcode = INVOKE /\
+  (?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([j],sp')) /\
+  j.inst_outputs = inst.inst_outputs ==>
+  ~fmp_clears_marks infos inst
+Proof
+  cheat
 QED

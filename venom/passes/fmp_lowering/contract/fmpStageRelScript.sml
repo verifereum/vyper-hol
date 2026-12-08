@@ -43,7 +43,7 @@ Ancestors
   o1LowerDloadRelocationKernel o1LowerDloadShared ptrDiscipline
   o1PassContract venomPassSchedule venomCompilerTypes unitShapeDefs
   passSimulationDefs contextCodegenRel venomExecSemantics venomState
-  venomInst finite_map words list
+  venomInst cfgDefs alist finite_map words list
 
 (* ===== The site map ===== *)
 
@@ -189,6 +189,40 @@ Definition fmp_stage_root_def:
     else NONE
 End
 
+(* The positions count source indices up to each installed root. *)
+Definition fmp_stage_roots_def:
+  fmp_stage_roots infos ctx fn =
+    case fmp_stage_root infos ctx fn of
+      NONE => []
+    | SOME (entry,rp) =>
+        if fn_is_context_entry ctx fn then
+          MAP (\lbl. (lbl,
+            if lbl = entry then rp
+            else case lookup_block lbl fn.fn_blocks of
+                   SOME bb => phi_prefix_length bb.bb_instructions
+                 | NONE => 0))
+            (case fmp_entry_root_blocks infos fn of
+               SOME labels => labels | NONE => [])
+        else [(entry,rp)]
+End
+
+Definition fmp_stage_root_at_def:
+  fmp_stage_root_at infos ctx fn lbl =
+    OPTION_MAP (\rp. (lbl,rp)) (ALOOKUP (fmp_stage_roots infos ctx fn) lbl)
+End
+
+(* An entry prefix may reach its first root in a later block. *)
+Definition fmp_stage_before_root_def:
+  fmp_stage_before_root infos ctx fn lbl idx <=>
+    case fmp_stage_root_at infos ctx fn lbl of
+      SOME (rl,rp) => idx < rp
+    | NONE =>
+        fn_is_context_entry ctx fn /\
+        ~EXISTS (\(rl,rp).
+          MEM lbl (SND (dfs_pre_walk (cfg_analyze fn).cfg_succs [] rl)))
+          (fmp_stage_roots infos ctx fn)
+End
+
 (* Why: the control map.  Source index idx of block lbl sits at this target
    index, the start of its restores: each earlier point contributes its
    restore (one if the plan has one there) and its expansion (four for
@@ -227,6 +261,7 @@ End
    runner holds lo, the ledger tiles the analysis stack's regions up to lo
    and links them to sm, and the own sites are covered.  Before the root
    the entry runner is where the root reads it. *)
+(* Original frame relation before the scratch truth screen
 Definition fmp_frame_rel_def:
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t <=>
     ?infos ctx runner.
@@ -279,6 +314,128 @@ Definition fmp_frame_rel_def:
                 EVERY (\r. elo <= r.fr_lo) regions /\
                 fmp_ledger_link sm eb lo regions))
 End
+*)
+(* Previous scratch definition before changing the effective frontier
+Definition fmp_frame_rel_def:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t <=>
+    ?infos ctx runner.
+      let lbl = s.vs_current_bb in
+      let idx = s.vs_inst_idx in
+      let insts = (case lookup_block lbl fn.fn_blocks of
+                     SOME bb => bb.bb_instructions | NONE => []) in
+      let plan = fmp_stage_plan infos ctx fn in
+      let roots = fmp_stage_roots infos ctx fn in
+      fmp_stage_lowered infos ctx runner fn fn' /\
+      lbl = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
+      t.vs_inst_idx =
+        fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn lbl) lbl insts idx +
+        (if restored /\ (lbl,idx) IN FDOM plan then 1 else 0) /\
+      fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) lbl idx) G tv s t /\
+      fmp_params_rel sm PG s t /\
+      s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
+      s.vs_block_ctx = t.vs_block_ctx /\
+      s.vs_data_section = t.vs_data_section /\ s.vs_labels = t.vs_labels /\
+      s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
+      w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
+      fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ elo <= lo /\
+      eb <= w2n s.vs_fmp /\
+      (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
+         (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
+      (case roots of
+         [] => lo = elo
+       | _ =>
+         ?env states st stack.
+           fmp_base_analyze (fn_insts fn) = SOME env /\
+           fmp_reclaim_states infos fn = SOME states /\
+           df_at NONE states lbl idx = SOME st /\
+           stack = (if restored
+                    then SND (fmp_pop_at infos fn (liveness_analyze fn) env
+                                (lbl,idx) (EL idx insts) st)
+                    else st.frs_stack) /\
+           fmp_frame_covers sm env eb lo G /\
+           (if fmp_stage_before_root infos ctx fn lbl idx then
+              lo = elo /\ stack = [] /\
+              (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
+              (~fn_is_context_entry ctx fn ==>
+                 LENGTH s.vs_params = LENGTH (fn_user_param_insts fn) /\
+                 LENGTH s.vs_params < LENGTH t.vs_params /\
+                 EL (LENGTH s.vs_params) t.vs_params = n2w elo)
+            else
+              lookup_var runner t = SOME (n2w lo) /\
+              ?regions.
+                fmp_ledger_ok (fn_insts fn) env t lo regions /\
+                MAP (\r. r.fr_mark) regions = stack /\
+                EVERY (\r. elo <= r.fr_lo) regions /\
+                fmp_ledger_link sm eb lo regions))
+End
+*)
+Definition fmp_frame_rel_def:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t <=>
+    ?infos ctx runner.
+      let lbl = s.vs_current_bb in
+      let idx = s.vs_inst_idx in
+      let insts = (case lookup_block lbl fn.fn_blocks of
+                     SOME bb => bb.bb_instructions | NONE => []) in
+      let plan = fmp_stage_plan infos ctx fn in
+      let roots = fmp_stage_roots infos ctx fn in
+      fmp_stage_lowered infos ctx runner fn fn' /\
+      lbl = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
+      t.vs_inst_idx =
+        fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn lbl) lbl insts idx +
+        (if restored /\ (lbl,idx) IN FDOM plan then 1 else 0) /\
+      fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) lbl idx) G tv s t /\
+      fmp_params_rel sm PG s t /\
+      s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
+      s.vs_block_ctx = t.vs_block_ctx /\
+      s.vs_data_section = t.vs_data_section /\ s.vs_labels = t.vs_labels /\
+      s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
+      w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
+      (if ~fn_is_context_entry ctx fn then
+         fmp_frontier_rel elo eb lo s.vs_fmp
+       else if roots = [] \/ fmp_stage_before_root infos ctx fn lbl idx then
+         fmp_frontier_rel fmp0 raw0 lo s.vs_fmp
+       else
+         ?rl ri bb init bound.
+           MEM (rl,ri) roots /\
+           (rl = lbl \/
+            MEM lbl (SND (dfs_pre_walk (cfg_analyze fn).cfg_succs [] rl))) /\
+           lookup_block rl fn'.fn_blocks = SOME bb /\
+           MEM init bb.bb_instructions /\
+           init.inst_opcode = INITIAL_FMP /\
+           init.inst_operands = [Lit bound] /\ init.inst_outputs = [runner] /\
+           fmp_frontier_rel
+             (venomLayout$initial_fmp_value fmp0 (w2n bound)) raw0 lo s.vs_fmp) /\
+      elo <= lo /\
+      eb <= w2n s.vs_fmp /\
+      (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
+         (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
+      (case roots of
+         [] => lo = elo
+       | _ =>
+         ?env states st stack.
+           fmp_base_analyze (fn_insts fn) = SOME env /\
+           fmp_reclaim_states infos fn = SOME states /\
+           df_at NONE states lbl idx = SOME st /\
+           stack = (if restored
+                    then SND (fmp_pop_at infos fn (liveness_analyze fn) env
+                                (lbl,idx) (EL idx insts) st)
+                    else st.frs_stack) /\
+           fmp_frame_covers sm env eb lo G /\
+           (if fmp_stage_before_root infos ctx fn lbl idx then
+              lo = elo /\ stack = [] /\
+              (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
+              (~fn_is_context_entry ctx fn ==>
+                 LENGTH s.vs_params = LENGTH (fn_user_param_insts fn) /\
+                 LENGTH s.vs_params < LENGTH t.vs_params /\
+                 EL (LENGTH s.vs_params) t.vs_params = n2w elo)
+            else
+              lookup_var runner t = SOME (n2w lo) /\
+              ?regions.
+                fmp_ledger_ok (fn_insts fn) env t lo regions /\
+                MAP (\r. r.fr_mark) regions = stack /\
+                EVERY (\r. elo <= r.fr_lo) regions /\
+                fmp_ledger_link sm eb lo regions))
+End
 
 (* Why: the saved caller frames, innermost first, each with its target
    state at the INVOKE and its runner there, which is its callee's entry
@@ -317,6 +474,7 @@ End
 
 (* Why: the frozen stage theorems' premises, at the raw source state vs,
    which every piece of the simulation assumes. *)
+(* Previous scratch definition before changing the effective frontier
 Definition fmp_stage_ctx_def:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom <=>
     ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
@@ -326,6 +484,23 @@ Definition fmp_stage_ctx_def:
     code_layout_valid vs' /\
     vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |> /\
     o1_inv D 3 C vs /\ fmp_variant_room (SOME fmp) C' vs' /\
+    max_live_eom C = SOME eom
+End
+*)
+Definition fmp_stage_ctx_def:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom <=>
+    ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+      (o1_walk_view rpolicy 3) C C' /\
+    o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
+    o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+    code_layout_valid vs' /\
+    vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |> /\
+    o1_inv D 3 C vs /\ fmp_variant_room (SOME fmp) C' vs' /\
+    (!g i bound.
+       MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
+       i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+       venomLayout$initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound)
+         <= w2n fmp) /\
     max_live_eom C = SOME eom
 End
 

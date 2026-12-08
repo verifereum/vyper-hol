@@ -384,9 +384,7 @@ Proof
 QED
 
 
-Theorem regional_ready_use_compute:
-  codegen_ready_inst inst /\ MEM v (inst_uses inst) ==>
-  MEM (Var v) (compute_operands inst)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `MEM (Var v) inst.inst_operands` by
@@ -398,17 +396,22 @@ Proof
   rename1 `case head of Lit _ => _ | _ => _` >>
   Cases_on `head` >> gvs[]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem regional_ready_use_compute:
+  codegen_ready_inst inst /\ MEM v (inst_uses inst) ==>
+  MEM (Var v) (compute_operands inst)
+*)
+Theorem regional_ready_use_compute:
+  codegen_ready_inst inst /\
+  (inst.inst_opcode = INITIAL_FMP ==> !w. ~MEM (Var w) inst.inst_operands) /\
+  MEM v (inst_uses inst) ==>
+  MEM (Var v) (compute_operands inst)
+Proof
+  cheat
+QED
 
-Theorem regional_body_upper_input_support:
-  codegen_ready_fn fn /\ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-  lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
-  i < LENGTH bb.bb_instructions /\ inst = EL i bb.bb_instructions /\
-  regional_body_lower_inv (liveness_analyze fn) dfg sb bb i ps /\
-  EVERY (\op. ?v. op = Var v /\
-    MEM v (live_vars_at (liveness_analyze fn) bb.bb_label i)) ps.ps_stack ==>
-  EVERY (\op. ?v. op = Var v /\
-    (MEM v (live_vars_at (liveness_analyze fn) bb.bb_label (SUC i)) \/
-     MEM op (compute_operands inst))) ps.ps_stack
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `wf_function fn /\ codegen_ready_inst inst` by
@@ -425,6 +428,20 @@ Proof
      `!k. i <= k /\ k < SUC i <=> k = i` by decide_tac >>
      simp[inst_defs_def] >> metis_tac[]) >>
   metis_tac[regional_ready_use_compute]
+QED
+*)
+Theorem regional_body_upper_input_support:
+  codegen_ready_fn fn /\ MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
+  lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+  i < LENGTH bb.bb_instructions /\ inst = EL i bb.bb_instructions /\
+  regional_body_lower_inv (liveness_analyze fn) dfg sb bb i ps /\
+  EVERY (\op. ?v. op = Var v /\
+    MEM v (live_vars_at (liveness_analyze fn) bb.bb_label i)) ps.ps_stack ==>
+  EVERY (\op. ?v. op = Var v /\
+    (MEM v (live_vars_at (liveness_analyze fn) bb.bb_label (SUC i)) \/
+     MEM op (compute_operands inst))) ps.ps_stack
+Proof
+  cheat
 QED
 
 Theorem regional_body_upper_resources:

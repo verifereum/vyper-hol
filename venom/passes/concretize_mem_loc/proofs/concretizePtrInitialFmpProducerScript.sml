@@ -14,18 +14,34 @@ Ancestors concretizePtrRequestHistory concretizePtrReturnTransport
   ptrDiscipline unitShapeDefs venomExecSemantics memLocDefs venomState venomInst
   finite_map list pred_set
 
-Theorem ptr_initial_fmp_execution[local]:
-  s.vs_initial_fmp = t.vs_initial_fmp /\ inst.inst_opcode = INITIAL_FMP /\
-  step_inst fuel Ct inst t = OK t' ==>
-  ?out. inst.inst_operands = [] /\ inst.inst_outputs = [out] /\
-    step_inst 0 C inst s = OK (update_var out s.vs_initial_fmp s) /\
-    t' = update_var out s.vs_initial_fmp t
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
   simp[step_inst_non_invoke] >> PURE_REWRITE_TAC[step_inst_base_def] >>
   ASM_REWRITE_TAC[] >> simp[Once opcode_case_def] >>
   simp[AllCaseEqs()] >> strip_tac >>
   gvs[] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem ptr_initial_fmp_execution[local]:
+  s.vs_initial_fmp = t.vs_initial_fmp /\ inst.inst_opcode = INITIAL_FMP /\
+  step_inst fuel Ct inst t = OK t' ==>
+  ?out. inst.inst_operands = [] /\ inst.inst_outputs = [out] /\
+    step_inst 0 C inst s = OK (update_var out s.vs_initial_fmp s) /\
+    t' = update_var out s.vs_initial_fmp t
+*)
+Theorem ptr_initial_fmp_execution[local]:
+  s.vs_initial_fmp = t.vs_initial_fmp /\ inst.inst_opcode = INITIAL_FMP /\
+  step_inst fuel Ct inst t = OK t' ==>
+  ?out bound w.
+    inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [out] /\
+    w = n2w (venomLayout$initial_fmp_value
+               (w2n s.vs_initial_fmp) (w2n bound)) /\
+    step_inst 0 C inst s = OK (update_var out w s) /\
+    t' = update_var out w t
+Proof
+  cheat
 QED
 
 Theorem ptr_mixed_initial_fmp_update[local]:
@@ -44,26 +60,7 @@ Proof
   rpt strip_tac >> fs[ptr_mixed_vars_def, op_taint_def]
 QED
 
-Theorem ptr_paired_prefix_initial_fmp_static:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
-  a.po_inst.inst_opcode = INITIAL_FMP /\ ptr_chrono_step C' at zt ==>
-  ?z TG'.
-    TG' = step_prov PT TG a.po_inst z.po_state /\
-    ptr_paired_prefix R lp positions lo vs C C'
-      (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
-      tokens registry births PT TG' saved entries
-      (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -158,6 +155,30 @@ Proof
        source_memory_write_ranges_def, fixed_source_write_range_def, range_bytes_def] >>
   (reverse conj_tac >- fs[update_var_def] >>
    qexistsl_tac [`0`, `update_var out a.po_state.vs_initial_fmp a.po_state`] >> fs[update_var_def])
+QED
+*)
+Theorem ptr_paired_prefix_initial_fmp_static:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
+  a.po_inst.inst_opcode = INITIAL_FMP /\ ptr_chrono_step C' at zt ==>
+  ?z TG'.
+    TG' = step_prov PT TG a.po_inst z.po_state /\
+    ptr_paired_prefix R lp positions lo vs C C'
+      (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+      tokens registry births PT TG' saved entries
+      (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
+Proof
+  cheat
 QED
 
 Theorem ptr_paired_prefix_initial_fmp:

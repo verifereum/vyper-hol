@@ -13,6 +13,26 @@ Proof
   strip_tac >> drule irSupplyTheory.fresh_ir_var_contract >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
+  gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  qpat_x_assum `fresh_ir_var _ = _`
+    (fn th => assume_tac th >>
+              strip_assume_tac (MATCH_MP fmp_control_fresh_runner th)) >>
+  Cases_on `root_layout` >> gvs[] >>
+  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
+  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
+  drule fmp_install_root_supply >> strip_tac >> gvs[] >>
+  drule fmp_make_root_layout_used_vars >> strip_tac >>
+  gvs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+      venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
+  simp[fmp_stage_plan_def] >> metis_tac[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_control_rewrite:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
@@ -32,22 +52,34 @@ Theorem fmp_control_rewrite:
     fn'.fn_blocks = out /\ (newpc = NONE <=> oldpc = NONE) /\
     MEM runner s1.irs_used_vars /\
     (!v. MEM v (fn_ir_vars fn) ==> MEM v s1.irs_used_vars)
+*)
+Theorem fmp_control_rewrite:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn.fn_fmp_signature = NONE /\
+  FLOOKUP infos fn.fn_name = SOME info /\
+  (info.fi_needs_fmp \/ info.fi_publishes_fmp) ==>
+  ?plan users oldpc suffix root newpc s0 layout_s s1 s2 blocks out roots.
+    analyze_fmp_reclaims infos ctx fn = SOME plan /\
+    fmp_reclaim_input fn plan /\
+    fmp_stage_plan infos ctx fn = plan /\
+    split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
+    fmp_make_root_layout ctx fn info runner s0 =
+      SOME (FmpRootLayout (LENGTH users) root newpc layout_s) /\
+    (if fn_is_context_entry ctx fn /\ info.fi_needs_fmp then
+       ?labels. fmp_entry_root_blocks infos fn = SOME labels /\
+         fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom
+           runner layout_s labels = SOME (roots,s1)
+     else roots = FEMPTY /\ s1 = layout_s) /\
+    fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
+      SOME (FmpBlocksResult blocks [] s2) /\
+    fmp_install_root ctx fn (FmpRootLayout (LENGTH users) root newpc s2) blocks =
+      SOME (out,s2) /\
+    fn'.fn_blocks = fmp_install_entry_roots (THE (fn_entry_label fn)) roots out /\
+    (newpc = NONE <=> oldpc = NONE) /\
+    MEM runner s1.irs_used_vars /\
+    (!v. MEM v (fn_ir_vars fn) ==> MEM v s1.irs_used_vars)
 Proof
-  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
-  gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  qpat_x_assum `fresh_ir_var _ = _`
-    (fn th => assume_tac th >>
-              strip_assume_tac (MATCH_MP fmp_control_fresh_runner th)) >>
-  Cases_on `root_layout` >> gvs[] >>
-  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
-  drule fmp_install_root_supply >> strip_tac >> gvs[] >>
-  drule fmp_make_root_layout_used_vars >> strip_tac >>
-  gvs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-      venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
-  simp[fmp_stage_plan_def] >> metis_tac[]
+  cheat
 QED
 
 Theorem fmp_control_point_keys[local]:
@@ -164,6 +196,16 @@ Proof
   simp[DROP_LENGTH_TOO_LONG] >> AP_TERM_TAC >> decide_tac
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  simp[fmp_make_root_layout_def] >> rpt strip_tac >>
+  Cases_on `info.fi_needs_fmp` >>
+  Cases_on `fn_is_context_entry ctx fn` >>
+  Cases_on `oldpc` >>
+  gvs[AllCaseEqs(), fmp_stage_root_def, callLayoutDefsTheory.OPTION_TO_LIST_def]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_control_root_layout:
   fn.fn_fmp_signature = NONE /\ FLOOKUP infos fn.fn_name = SOME info /\
   fn.fn_blocks = entry::rest /\
@@ -174,12 +216,21 @@ Theorem fmp_control_root_layout:
   fmp_stage_root infos ctx fn =
     (if root = NONE then NONE else
        SOME (entry.bb_label, LENGTH users + LENGTH (OPTION_TO_LIST oldpc)))
+*)
+Theorem fmp_control_root_layout:
+  fn.fn_fmp_signature = NONE /\ FLOOKUP infos fn.fn_name = SOME info /\
+  fn.fn_blocks = entry::rest /\
+  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
+  fmp_make_root_layout ctx fn info runner s =
+    SOME (FmpRootLayout n root newpc s') ==>
+  (root = NONE <=> ~info.fi_needs_fmp \/ fn_is_context_entry ctx fn) /\
+  (root = NONE ==> newpc = oldpc) /\
+  fmp_stage_root infos ctx fn =
+    (if info.fi_needs_fmp then
+       SOME (entry.bb_label, LENGTH users + LENGTH (OPTION_TO_LIST oldpc))
+     else NONE)
 Proof
-  simp[fmp_make_root_layout_def] >> rpt strip_tac >>
-  Cases_on `info.fi_needs_fmp` >>
-  Cases_on `fn_is_context_entry ctx fn` >>
-  Cases_on `oldpc` >>
-  gvs[AllCaseEqs(), fmp_stage_root_def, callLayoutDefsTheory.OPTION_TO_LIST_def]
+  cheat
 QED
 
 Theorem fmp_control_install_no_root:

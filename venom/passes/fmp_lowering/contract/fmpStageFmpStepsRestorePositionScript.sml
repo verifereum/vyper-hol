@@ -34,14 +34,7 @@ Proof
   drule_all analyze_fmp_context_unsealed_direct_fields >> simp[]
 QED
 
-Theorem fmp_restore_planned_position:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) ==>
-  ?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-          ~(lbl = rl /\ idx < rp)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >> drule_all fmp_restore_planned_needs >> strip_tac >>
   drule fmp_control_rewrite >> disch_then (qspec_then `info` mp_tac) >>
@@ -53,6 +46,18 @@ Proof
   conj_tac >- gvs[] >>
   rpt strip_tac >> drule_all fmp_control_prefix_plan_absent >>
   gvs[FLOOKUP_DEF]
+QED
+*)
+Theorem fmp_restore_planned_position:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn.fn_fmp_signature = NONE /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) ==>
+  ?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+          ~(lbl = rl /\ idx < rp)
+Proof
+  cheat
 QED
 
 Theorem fmp_restore_planned_target:

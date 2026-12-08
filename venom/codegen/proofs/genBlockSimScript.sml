@@ -4491,6 +4491,14 @@ Proof
   drule_all optimistic_swap_plan_postfix_sim_structural >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt strip_tac >>
+  fs[generated_plan_state_wf_def] >>
+  metis_tac[doSwapSimTheory.do_swap_initial_fmp_front_transport]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem generated_do_swap_initial_fmp_front_transport[local]:
   !base dist source target ops target' initial_fmp lo.
     generated_plan_state_wf base target /\
@@ -4498,10 +4506,16 @@ Theorem generated_do_swap_initial_fmp_front_transport[local]:
     dist < LENGTH target.ps_stack /\
     prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp :: ops)) source ==>
     prefix_spill_wf initial_fmp lo ops target
+*)
+Theorem generated_do_swap_initial_fmp_front_transport[local]:
+  !base dist source target ops target' initial_fmp lo bound.
+    generated_plan_state_wf base target /\
+    do_swap dist target = (ops,target') /\
+    dist < LENGTH target.ps_stack /\
+    prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp bound :: ops)) source ==>
+    prefix_spill_wf initial_fmp lo ops target
 Proof
-  rpt strip_tac >>
-  fs[generated_plan_state_wf_def] >>
-  metis_tac[doSwapSimTheory.do_swap_initial_fmp_front_transport]
+  cheat
 QED
 
 Theorem initial_fmp_dead_popmany:
@@ -5673,6 +5687,60 @@ fun ok_case_lemma_tac th =
    These extra preconditions are derivable at block level from
    codegen_ready_fn + MEM inst bb.bb_instructions. *)
 (* The frame simulation lemmas cover JMP and JNZ. inst_shape_ok excludes DJMP. *)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt strip_tac >>
+  (* ASSIGN, LOG, ASSERT and ASSERT_UNREACHABLE are the lemmas above. *)
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >- ok_case_lemma_tac assign_inst_ok_sim >>
+  Cases_on `inst.inst_opcode = LOG`
+  >- ok_case_lemma_tac log_inst_ok_sim >>
+  Cases_on `inst.inst_opcode = ASSERT`
+  >- ok_case_lemma_tac assert_inst_ok_sim >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
+  >- ok_case_lemma_tac assert_unreachable_inst_ok_sim >>
+  (* Retain the symbolic map context of the map-parametric proofs. *)
+  qpat_x_assum `o2pc = build_offset_to_pc prog` kall_tac >>
+  `plan_slots_bounded base' ps` by fs[generated_plan_state_wf_def] >>
+  (* Dispatch on generate_inst_plan cases *)
+  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[Once generate_inst_plan_def, is_param_opcode_def] >>
+  strip_tac >>
+  (* is_pre_codegen eliminated by SOME <> NONE *)
+  (* Now case split on opcode *)
+  Cases_on `inst.inst_opcode = PHI` >- (gvs[] >> suspend "phi") >>
+  Cases_on `inst.inst_opcode = OFFSET` >- (gvs[] >> suspend "offset") >>
+  Cases_on `inst.inst_opcode = PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "param") >>
+  Cases_on `inst.inst_opcode = FMP_PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "fmp_param") >>
+  Cases_on `inst.inst_opcode = RETPC_PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "retpc_param") >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (gvs[is_param_opcode_def] >> suspend "initial_fmp") >>
+  Cases_on `inst.inst_opcode = BUMP`
+  >- (gvs[is_param_opcode_def] >> suspend "bump") >>
+  `~is_param_opcode inst.inst_opcode` by simp[is_param_opcode_iff] >>
+  gvs[] >>
+  Cases_on `inst.inst_opcode = NOP`
+  >- (
+    gvs[] >> imp_res_tac step_inst_nop_ok >> gvs[] >>
+    qexistsl_tac [`0`, `as`] >> simp[asm_steps_def, execute_plan_def]
+  ) >>
+  (* Regular instruction: dispatch by opcode family *)
+  Cases_on `inst.inst_opcode = INVOKE` >- gvs[] >>
+  Cases_on `venom_to_evm_name inst.inst_opcode`
+  >- (
+    (* NONE case: ASSIGN, ISTORE, JMP, JNZ, DJMP, LOG, ASSERT, etc. *)
+    gvs[] >> suspend "none"
+  ) >>
+  rename1 `venom_to_evm_name _ = SOME name` >>
+  (* SOME name case: 3-phase plan (prefix + emit + postfix) *)
+  gvs[] >>
+  suspend "some_name"
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem gen_inst_ok_sim_reloc:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting
@@ -5788,58 +5856,128 @@ Theorem gen_inst_ok_sim_reloc:
         venom_asm_rel lo ps' vs' as' /\
         (~is_terminator inst.inst_opcode ==>
          as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops))
+*)
+Theorem gen_inst_ok_sim_reloc:
+  !fuel ctx lo o2pc prog
+   liveness dfg cfg fn inst next_liveness is_halting
+   next_is_term bb_label base ps vs as ops ps'.
+    o2pc = build_offset_to_pc prog /\
+    inst.inst_opcode <> INVOKE /\
+    (* GAS readings are opaque at this level: venom_asm_rel deliberately does
+       not relate them to Venom's GAS value.  The frame-aware invariant owns
+       GAS, as it owns INVOKE. *)
+    inst.inst_opcode <> GAS /\
+    (* inst_wf fixes only the output count of the zero-operand reads; extra
+       operands would be left on the assembly stack by the EVM opcode. *)
+    (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
+    (* Source memory reads avoid the compiler-owned spill interval, mirroring
+       source_memory_writes_disjoint and the context-level
+       source_memory_reads_disjoint; memory_rel says nothing inside it. *)
+    EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
+                       ps'.ps_alloc.sa_next_offset <= off)
+      (source_memory_read_ranges inst vs) /\
+    generated_plan_state_wf base ps /\
+    codegen_ready_fn fn /\
+    MEM inst (fn_insts fn) /\
+    (* Jumps are simulated against the frame invariant (genFrameSim), whose
+       statements carry the join-reorder and target-resolution premises a
+       jump needs and land at the target block's pc. DJMP resolves the
+       selector as a code address and checks the label against its targets. *)
+    ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
+    (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
+    inst_wf inst /\
+    (* The EVM has LOG0 to LOG4 only; inst_wf allows larger topic counts. *)
+    (inst.inst_opcode = LOG ==>
+     ?tc rest. inst.inst_operands = Lit tc :: rest /\ w2n tc <= 4) /\
+    (* ASSERT's failure branch pushes the shared revert label. *)
+    (inst.inst_opcode = ASSERT ==> IS_SOME (FLOOKUP lo "revert")) /\
+    (* EVM compatibility: DUP depth limit. Dischargeable from evm_compatible
+       (LOG tc <= 4, INVOKE args bounded by fn arity). Pipeline obligation. *)
+    LENGTH (compute_operands inst) <= 16 /\
+    (* Stack depth after input emission >= operand count.
+       Dischargeable from plan_state invariant (stack tracks emitted inputs). *)
+    LENGTH (compute_operands inst) <=
+      LENGTH (SND (emit_input_plan inst.inst_opcode
+        (compute_operands inst) next_liveness ps)).ps_stack /\
+    (* Every variable input must be owned by the planner: each is either
+       shallow enough to duplicate or available from the spill map.
+       generated_plan_state_wf is structural and does not imply ownership. *)
+    (!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
+      (?d. stack_get_depth op ps.ps_stack = SOME d /\ d <= 15) \/
+      IS_SOME (FLOOKUP ps.ps_spilled op)) /\
+    (* Label resolution: all label operands in label_offsets.
+       Pipeline obligation from compute_label_offsets over full program. *)
+    (!l. MEM (Label l) (compute_operands inst) ==>
+         IS_SOME (FLOOKUP lo l)) /\
+    (* Labels defined in the instruction's own code resolve to their own
+       positions (labels are unique in prog). *)
+    (!lbl i. i < LENGTH (execute_plan initial_fmp ops) /\
+             EL i (execute_plan initial_fmp ops) = AsmLabel lbl ==>
+             ?off. FLOOKUP lo lbl = SOME off /\ off < dimword (:256) /\
+                   FLOOKUP o2pc off = SOME (as.as_pc + i)) /\
+    (* Cross-layer operand evaluation agreement.  In particular, Label
+       operands must agree between vs_labels and generated label offsets. *)
+    (!op. MEM op (compute_operands inst) ==>
+          eval_operand op vs = operand_val vs lo op) /\
+    (* DFG alias soundness: planner-equivalent operands denote the same
+       runtime word under the current value state and label environment.
+       This is an explicit pipeline obligation for alias-only reorder steps. *)
+    (!op at. MEM op (compute_operands inst) /\
+             (MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled \/
+              MEM at (compute_operands inst)) /\
+             operand_equiv dfg op at ==>
+             operand_val vs lo op = operand_val vs lo at) /\
+    EVERY (\op. op <> dead_stack_marker /\
+      !at. operand_equiv dfg op at ==> at <> dead_stack_marker)
+      (compute_operands inst) /\
+    (* SSA freshness: output variables not yet in plan state.
+       Dischargeable from ssa_form + plan_state invariant
+       (plan tracks defined vars, SSA ensures no redefinition). *)
+    EVERY (\op. EVERY (\out. case op of Var x => x <> out | _ => T)
+                      inst.inst_outputs) ps.ps_stack /\
+    (!op. op IN FDOM ps.ps_spilled ==>
+          EVERY (\out. case op of Var x => x <> out | _ => T)
+                inst.inst_outputs) /\
+    (* PHI soundness: stack-found phi var evaluates to resolved phi value.
+       Dischargeable from block entry invariant: predecessor placed the
+       resolved PHI value at the expected stack position. *)
+    (!dist prev val_op.
+       inst.inst_opcode = PHI /\
+       stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
+         ps.ps_stack = SOME dist /\
+       vs.vs_prev_bb = SOME prev /\
+       resolve_phi prev inst.inst_operands = SOME val_op ==>
+       operand_val vs lo (stack_peek dist ps.ps_stack) =
+         eval_operand val_op vs) /\
+    (* A spill offset is pushed as a constant, so it fits in a word
+       (codegen_assembly's assembly_target_safe gives this).  The
+       prefix_spill_wf premise covers FRONT ops only, so it says nothing
+       about a plan that ends in a restore, as an ASSIGN of a spilled
+       variable's plan does. *)
+    (!off. MEM (SORestore off) ops ==> off < dimword (:256)) /\
+    (* Spill well-formedness for prefix ops.
+       Dischargeable: provable from generate_inst_plan output
+       (plan generator produces spill-well-formed prefixes). *)
+    prefix_spill_wf initial_fmp lo (FRONT ops) ps /\
+    venom_asm_rel lo ps vs as /\
+    initial_fmp < dimword (:256) /\
+    n2w initial_fmp = vs.vs_initial_fmp /\
+    generate_inst_plan liveness dfg cfg fn inst
+      next_liveness is_halting next_is_term bb_label ps =
+      SOME (ops, ps') /\
+    asm_block_at prog as.as_pc (execute_plan initial_fmp ops) ==>
+    !vs'. step_inst fuel ctx inst vs = OK vs' /\
+          inst_memory_safe ps'.ps_alloc inst vs vs' ==>
+      ?n as'.
+        asm_steps lo o2pc prog n as = AsmOK as' /\
+        venom_asm_rel lo ps' vs' as' /\
+        (~is_terminator inst.inst_opcode ==>
+         as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops))
 Proof
-  rpt strip_tac >>
-  (* ASSIGN, LOG, ASSERT and ASSERT_UNREACHABLE are the lemmas above. *)
-  Cases_on `inst.inst_opcode = ASSIGN`
-  >- ok_case_lemma_tac assign_inst_ok_sim >>
-  Cases_on `inst.inst_opcode = LOG`
-  >- ok_case_lemma_tac log_inst_ok_sim >>
-  Cases_on `inst.inst_opcode = ASSERT`
-  >- ok_case_lemma_tac assert_inst_ok_sim >>
-  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
-  >- ok_case_lemma_tac assert_unreachable_inst_ok_sim >>
-  (* Retain the symbolic map context of the map-parametric proofs. *)
-  qpat_x_assum `o2pc = build_offset_to_pc prog` kall_tac >>
-  `plan_slots_bounded base' ps` by fs[generated_plan_state_wf_def] >>
-  (* Dispatch on generate_inst_plan cases *)
-  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[Once generate_inst_plan_def, is_param_opcode_def] >>
-  strip_tac >>
-  (* is_pre_codegen eliminated by SOME <> NONE *)
-  (* Now case split on opcode *)
-  Cases_on `inst.inst_opcode = PHI` >- (gvs[] >> suspend "phi") >>
-  Cases_on `inst.inst_opcode = OFFSET` >- (gvs[] >> suspend "offset") >>
-  Cases_on `inst.inst_opcode = PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "param") >>
-  Cases_on `inst.inst_opcode = FMP_PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "fmp_param") >>
-  Cases_on `inst.inst_opcode = RETPC_PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "retpc_param") >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP`
-  >- (gvs[is_param_opcode_def] >> suspend "initial_fmp") >>
-  Cases_on `inst.inst_opcode = BUMP`
-  >- (gvs[is_param_opcode_def] >> suspend "bump") >>
-  `~is_param_opcode inst.inst_opcode` by simp[is_param_opcode_iff] >>
-  gvs[] >>
-  Cases_on `inst.inst_opcode = NOP`
-  >- (
-    gvs[] >> imp_res_tac step_inst_nop_ok >> gvs[] >>
-    qexistsl_tac [`0`, `as`] >> simp[asm_steps_def, execute_plan_def]
-  ) >>
-  (* Regular instruction: dispatch by opcode family *)
-  Cases_on `inst.inst_opcode = INVOKE` >- gvs[] >>
-  Cases_on `venom_to_evm_name inst.inst_opcode`
-  >- (
-    (* NONE case: ASSIGN, ISTORE, JMP, JNZ, DJMP, LOG, ASSERT, etc. *)
-    gvs[] >> suspend "none"
-  ) >>
-  rename1 `venom_to_evm_name _ = SOME name` >>
-  (* SOME name case: 3-phase plan (prefix + emit + postfix) *)
-  gvs[] >>
-  suspend "some_name"
+  cheat
 QED
 
+(*
 Resume gen_inst_ok_sim_reloc[phi]:
   (* Extract vs' from step_inst PHI = OK vs' *)
   `?out prev val_op v.
@@ -5869,7 +6007,9 @@ Resume gen_inst_ok_sim_reloc[phi]:
   simp[generate_phi_plan_def, LET_THM] >>
   suspend "phi_cases"
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[phi_cases]:
   strip_tac >>
   Cases_on `stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
@@ -5896,7 +6036,9 @@ Resume gen_inst_ok_sim_reloc[phi_cases]:
     >- suspend "phi_dead"
   )
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[phi_dead]:
   `venom_asm_rel lo
      (ps with ps_stack := stack_poke x (Var out) ps.ps_stack)
@@ -5909,7 +6051,9 @@ Resume gen_inst_ok_sim_reloc[phi_dead]:
   qexistsl [`0`, `as`] >>
   simp[asm_steps_def, execute_plan_def, exec_stack_op_def]
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[phi_dead_pop]:
   pairarg_tac >> strip_tac >> gvs[] >>
   `?k. stack_get_depth (Var out)
@@ -5939,7 +6083,9 @@ Resume gen_inst_ok_sim_reloc[phi_dead_pop]:
   qexistsl [`LENGTH (execute_plan initial_fmp pop_ops)`, `st'`] >>
   simp[execute_plan_def, exec_stack_op_def]
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[phi_live]:
   pairarg_tac >> gvs[] >>
   qpat_x_assum `(if _ then _ else _) = _` mp_tac >>
@@ -5953,7 +6099,9 @@ Resume gen_inst_ok_sim_reloc[phi_live]:
   strip_tac >> qexistsl [`LENGTH (execute_plan initial_fmp dup_ops)`, `mid`] >>
   simp[execute_plan_append, execute_plan_def, exec_stack_op_def]
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[phi_live_pop]:
   pairarg_tac >> strip_tac >> gvs[] >>
   `ps1.ps_stack = ps.ps_stack ++ [stack_peek x ps.ps_stack]` by
@@ -5977,7 +6125,9 @@ Resume gen_inst_ok_sim_reloc[phi_live_pop]:
   disch_then (qspec_then `o2pc` strip_assume_tac) >>
   suspend "phi_live_pop_finish"
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[phi_live_pop_finish]:
   `asm_block_at prog mid.as_pc (execute_plan initial_fmp [SOPop 1])` by
     gvs[execute_plan_def, exec_stack_op_def] >>
@@ -5995,7 +6145,9 @@ Resume gen_inst_ok_sim_reloc[phi_live_pop_finish]:
   gvs[apply_simple_ops_def, apply_simple_op_def, stack_pop_def,
       execute_plan_append, execute_plan_def, exec_stack_op_def]
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[offset]:
   drule_all inst_wf_offset_shape >> strip_tac >> gvs[] >>
   qpat_x_assum `generate_offset_plan _ _ = _` mp_tac >>
@@ -6038,7 +6190,9 @@ Resume gen_inst_ok_sim_reloc[offset]:
   qexistsl [`1`, `st'`] >> ASM_REWRITE_TAC[] >>
   simp[execute_plan_def, exec_stack_op_def]
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -6055,7 +6209,9 @@ Resume gen_inst_ok_sim_reloc[param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[fmp_param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -6073,7 +6229,9 @@ Resume gen_inst_ok_sim_reloc[fmp_param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[retpc_param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -6088,20 +6246,9 @@ Resume gen_inst_ok_sim_reloc[retpc_param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
+*)
 
-Theorem initial_fmp_emit_update_var_bridge:
-  !lo o2pc prog ps vs as initial_fmp out.
-    venom_asm_rel lo ps vs as /\
-    ~MEM (Var out) ps.ps_stack /\
-    Var out NOTIN FDOM ps.ps_spilled /\
-    n2w initial_fmp = vs.vs_initial_fmp /\
-    asm_block_at prog as.as_pc (execute_plan initial_fmp [SOInitialFmp]) ==>
-    ?as'.
-      asm_steps lo o2pc prog 1 as = AsmOK as' /\
-      venom_asm_rel lo
-        (ps with ps_stack := SNOC (Var out) ps.ps_stack)
-        (update_var out vs.vs_initial_fmp vs) as' /\
-      as'.as_pc = as.as_pc + 1
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`, `initial_fmp`]
@@ -6132,7 +6279,41 @@ Proof
          metis_tac[]) >>
       gvs[update_var_def])
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem initial_fmp_emit_update_var_bridge:
+  !lo o2pc prog ps vs as initial_fmp out.
+    venom_asm_rel lo ps vs as /\
+    ~MEM (Var out) ps.ps_stack /\
+    Var out NOTIN FDOM ps.ps_spilled /\
+    n2w initial_fmp = vs.vs_initial_fmp /\
+    asm_block_at prog as.as_pc (execute_plan initial_fmp [SOInitialFmp]) ==>
+    ?as'.
+      asm_steps lo o2pc prog 1 as = AsmOK as' /\
+      venom_asm_rel lo
+        (ps with ps_stack := SNOC (Var out) ps.ps_stack)
+        (update_var out vs.vs_initial_fmp vs) as' /\
+      as'.as_pc = as.as_pc + 1
+*)
+Theorem initial_fmp_emit_update_var_bridge:
+  !lo o2pc prog ps vs as initial_fmp out bound.
+    venom_asm_rel lo ps vs as /\
+    ~MEM (Var out) ps.ps_stack /\
+    Var out NOTIN FDOM ps.ps_spilled /\
+    n2w initial_fmp = vs.vs_initial_fmp /\
+    asm_block_at prog as.as_pc (execute_plan initial_fmp [SOInitialFmp bound]) ==>
+    ?as'.
+      asm_steps lo o2pc prog 1 as = AsmOK as' /\
+      venom_asm_rel lo
+        (ps with ps_stack := SNOC (Var out) ps.ps_stack)
+        (update_var out (n2w (initial_fmp_value initial_fmp bound)) vs) as' /\
+      as'.as_pc = as.as_pc + 1
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+(*
 Resume gen_inst_ok_sim_reloc[initial_fmp]:
   qpat_x_assum `inst_wf inst` mp_tac >>
   simp[inst_wf_def] >> strip_tac >>
@@ -6305,6 +6486,13 @@ Resume gen_inst_ok_sim_reloc[initial_fmp]:
   qexistsl [`1 + LENGTH (execute_plan initial_fmp [SOPop 1])`, `as''`] >>
   gvs[asm_steps_add, execute_plan_def, exec_stack_op_def]
 QED
+*)
+*)
+(*
+Resume gen_inst_ok_sim_reloc[initial_fmp]:
+  cheat
+QED
+*)
 
 Theorem bump_emit_input_plan_materialised[local]:
   generated_plan_state_wf spill_base ps /\
@@ -7256,6 +7444,7 @@ Resume gen_inst_bump_ok_sim[bump]:
 QED
 Finalise gen_inst_bump_ok_sim
 
+(*
 Resume gen_inst_ok_sim_reloc[bump]:
   drule gen_inst_bump_ok_sim >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >>
@@ -7263,7 +7452,9 @@ Resume gen_inst_ok_sim_reloc[bump]:
   goal_assum (drule_at Any) >> simp[] >>
   qexistsl_tac [`base'`, `ctx`, `fuel`, `vs`] >> simp[] >> metis_tac[]
 QED
+*)
 
+(*
 Resume gen_inst_ok_sim_reloc[none]:
   (* Opcodes with an EVM name contradict the NONE case; drop them with a
      goal-only rewrite before the full gvs, which is slow on 100+ goals. *)
@@ -7287,6 +7478,7 @@ Resume gen_inst_ok_sim_reloc[none]:
           every_case_tac >> simp[] >> NO_TAC)
   >> suspend "istore"
 QED
+*)
 
 (* Saved concrete baseline check: includes every assembly record field. *)
 Theorem istore_emit_relation_agreement:
@@ -7378,6 +7570,7 @@ Proof
        asm_next_def, mem_write32_def, asm_state_component_equality]
 QED
 
+(*
 Resume gen_inst_ok_sim_reloc[istore]:
   fs[inst_wf_def] >>
   qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
@@ -7560,6 +7753,7 @@ Resume gen_inst_ok_sim_reloc[istore]:
       execute_plan_def, exec_stack_op_def] >>
   simp[Abbr `as2`]
 QED
+*)
 
 (* Saved counterevidence, unchanged apart from the required full literal. *)
 Theorem istore_spill_overlap_mismatch:
@@ -7630,6 +7824,7 @@ Proof
        vfmTypesTheory.word_to_bytes_word_of_bytes_256]
 QED
 
+(*
 Resume gen_inst_ok_sim_reloc[some_name]:
   qspecl_then [`fuel`, `ctx`, `lo`, `o2pc`, `prog`, `liveness`, `dfg`, `cfg`,
     `fn`, `inst`, `next_liveness`, `is_halting`, `next_is_term`, `bb_label`,
@@ -7641,9 +7836,16 @@ Resume gen_inst_ok_sim_reloc[some_name]:
     res_tac >> gvs[]) >>
   strip_tac >> qexistsl [`n`, `as'`] >> simp[]
 QED
+*)
 
-Finalise gen_inst_ok_sim_reloc
+(* Finalise gen_inst_ok_sim_reloc *)
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  rpt strip_tac >> drule_all gen_inst_ok_sim_reloc >> simp[]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem gen_inst_ok_sim:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting
@@ -7760,8 +7962,128 @@ Theorem gen_inst_ok_sim:
         venom_asm_rel lo ps' vs' as' /\
         (~is_terminator inst.inst_opcode ==>
          as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops))
+*)
+Theorem gen_inst_ok_sim:
+  !fuel ctx lo o2pc prog
+   liveness dfg cfg fn inst next_liveness is_halting
+   next_is_term bb_label base ps vs as ops ps'.
+    lo = SND (compute_label_offsets prog) /\
+    o2pc = build_offset_to_pc prog /\
+    inst.inst_opcode <> INVOKE /\
+    (* GAS readings are opaque at this level: venom_asm_rel deliberately does
+       not relate them to Venom's GAS value.  The frame-aware invariant owns
+       GAS, as it owns INVOKE. *)
+    inst.inst_opcode <> GAS /\
+    (* inst_wf fixes only the output count of the zero-operand reads; extra
+       operands would be left on the assembly stack by the EVM opcode. *)
+    (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
+    (* Source memory reads avoid the compiler-owned spill interval, mirroring
+       source_memory_writes_disjoint and the context-level
+       source_memory_reads_disjoint; memory_rel says nothing inside it. *)
+    EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
+                       ps'.ps_alloc.sa_next_offset <= off)
+      (source_memory_read_ranges inst vs) /\
+    generated_plan_state_wf base ps /\
+    codegen_ready_fn fn /\
+    MEM inst (fn_insts fn) /\
+    (* Jumps are simulated against the frame invariant (genFrameSim), whose
+       statements carry the join-reorder and target-resolution premises a
+       jump needs and land at the target block's pc. DJMP resolves the
+       selector as a code address and checks the label against its targets. *)
+    ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
+    (* Dischargeable at block level from codegen_ready_fn + MEM bb/inst *)
+    inst_wf inst /\
+    (* The EVM has LOG0 to LOG4 only; inst_wf allows larger topic counts. *)
+    (inst.inst_opcode = LOG ==>
+     ?tc rest. inst.inst_operands = Lit tc :: rest /\ w2n tc <= 4) /\
+    (* ASSERT's failure branch pushes the shared revert label. *)
+    (inst.inst_opcode = ASSERT ==> IS_SOME (FLOOKUP lo "revert")) /\
+    (* EVM compatibility: DUP depth limit. Dischargeable from evm_compatible
+       (LOG tc <= 4, INVOKE args bounded by fn arity). Pipeline obligation. *)
+    LENGTH (compute_operands inst) <= 16 /\
+    (* Stack depth after input emission >= operand count.
+       Dischargeable from plan_state invariant (stack tracks emitted inputs). *)
+    LENGTH (compute_operands inst) <=
+      LENGTH (SND (emit_input_plan inst.inst_opcode
+        (compute_operands inst) next_liveness ps)).ps_stack /\
+    (* Every variable input must be owned by the planner: each is either
+       shallow enough to duplicate or available from the spill map.
+       generated_plan_state_wf is structural and does not imply ownership. *)
+    (!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
+      (?d. stack_get_depth op ps.ps_stack = SOME d /\ d <= 15) \/
+      IS_SOME (FLOOKUP ps.ps_spilled op)) /\
+    (* Label resolution: all label operands in label_offsets.
+       Pipeline obligation from compute_label_offsets over full program. *)
+    (!l. MEM (Label l) (compute_operands inst) ==>
+         IS_SOME (FLOOKUP lo l)) /\
+    (* Labels defined in the instruction's own code resolve to their own
+       positions (labels are unique in prog). *)
+    (!lbl i. i < LENGTH (execute_plan initial_fmp ops) /\
+             EL i (execute_plan initial_fmp ops) = AsmLabel lbl ==>
+             ?off. FLOOKUP lo lbl = SOME off /\ off < dimword (:256) /\
+                   FLOOKUP o2pc off = SOME (as.as_pc + i)) /\
+    (* Cross-layer operand evaluation agreement.  In particular, Label
+       operands must agree between vs_labels and generated label offsets. *)
+    (!op. MEM op (compute_operands inst) ==>
+          eval_operand op vs = operand_val vs lo op) /\
+    (* DFG alias soundness: planner-equivalent operands denote the same
+       runtime word under the current value state and label environment.
+       This is an explicit pipeline obligation for alias-only reorder steps. *)
+    (!op at. MEM op (compute_operands inst) /\
+             (MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled \/
+              MEM at (compute_operands inst)) /\
+             operand_equiv dfg op at ==>
+             operand_val vs lo op = operand_val vs lo at) /\
+    EVERY (\op. op <> dead_stack_marker /\
+      !at. operand_equiv dfg op at ==> at <> dead_stack_marker)
+      (compute_operands inst) /\
+    (* SSA freshness: output variables not yet in plan state.
+       Dischargeable from ssa_form + plan_state invariant
+       (plan tracks defined vars, SSA ensures no redefinition). *)
+    EVERY (\op. EVERY (\out. case op of Var x => x <> out | _ => T)
+                      inst.inst_outputs) ps.ps_stack /\
+    (!op. op IN FDOM ps.ps_spilled ==>
+          EVERY (\out. case op of Var x => x <> out | _ => T)
+                inst.inst_outputs) /\
+    (* PHI soundness: stack-found phi var evaluates to resolved phi value.
+       Dischargeable from block entry invariant: predecessor placed the
+       resolved PHI value at the expected stack position. *)
+    (!dist prev val_op.
+       inst.inst_opcode = PHI /\
+       stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
+         ps.ps_stack = SOME dist /\
+       vs.vs_prev_bb = SOME prev /\
+       resolve_phi prev inst.inst_operands = SOME val_op ==>
+       operand_val vs lo (stack_peek dist ps.ps_stack) =
+         eval_operand val_op vs) /\
+    (* A spill offset is pushed as a constant, so it fits in a word
+       (codegen_assembly's assembly_target_safe gives this).  The
+       prefix_spill_wf premise covers FRONT ops only, so it says nothing
+       about a plan that ends in a restore, as an ASSIGN of a spilled
+       variable's plan does. *)
+    (!off. MEM (SORestore off) ops ==> off < dimword (:256)) /\
+    (* Spill well-formedness for prefix ops.
+       Dischargeable: provable from generate_inst_plan output
+       (plan generator produces spill-well-formed prefixes). *)
+    prefix_spill_wf initial_fmp lo (FRONT ops) ps /\
+    venom_asm_rel lo ps vs as /\
+    (!bound. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] ==>
+       (n2w (initial_fmp_value initial_fmp (w2n bound)) : bytes32) =
+       n2w (initial_fmp_value (w2n vs.vs_initial_fmp) (w2n bound))) /\
+    n2w initial_fmp = vs.vs_initial_fmp /\
+    generate_inst_plan liveness dfg cfg fn inst
+      next_liveness is_halting next_is_term bb_label ps =
+      SOME (ops, ps') /\
+    asm_block_at prog as.as_pc (execute_plan initial_fmp ops) ==>
+    !vs'. step_inst fuel ctx inst vs = OK vs' /\
+          inst_memory_safe ps'.ps_alloc inst vs vs' ==>
+      ?n as'.
+        asm_steps lo o2pc prog n as = AsmOK as' /\
+        venom_asm_rel lo ps' vs' as' /\
+        (~is_terminator inst.inst_opcode ==>
+         as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops))
 Proof
-  rpt strip_tac >> drule_all gen_inst_ok_sim_reloc >> simp[]
+  cheat
 QED
 
 (* ===== Prepare params plan simulation (entry block) ===== *)

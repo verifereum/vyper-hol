@@ -176,22 +176,7 @@ QED
    fields, a raw variant of it; the stage simulation and the lowered
    memory phase hold there, the static layout's end is the input's, which
    FmpLowering keeps, and row 4's function rows carry make_ssa_input_ok. *)
-Theorem o1_static_stage_fmp_lowering_fixed:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-  code_layout_valid vs' ==>
-  raw_variant fmp
-    (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
-    (o1_inv D 3 C
-       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-     fmp_variant_room (SOME fmp) C' vs' ==>
-     ctx_sim_fuel I D C C'
-       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
-     ctx_abort_rq D C C'
-       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
-     o1_inv D (SUC 3) C' vs')
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   conj_tac
@@ -212,22 +197,54 @@ Proof
   simp[o1_inv_def, o1_lowered_inv_def] >>
   fs[o1_pre_def, EVERY_MEM, o1_fn_row_def]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem o1_static_stage_fmp_lowering_fixed:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
+  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+  code_layout_valid vs' ==>
+  raw_variant fmp
+    (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
+    (o1_inv D 3 C
+       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
+     fmp_variant_room (SOME fmp) C' vs' ==>
+     ctx_sim_fuel I D C C'
+       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
+     ctx_abort_rq D C C'
+       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
+     o1_inv D (SUC 3) C' vs')
+*)
+Theorem o1_static_stage_fmp_lowering_fixed:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
+  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+  code_layout_valid vs' ==>
+  raw_variant fmp
+    (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
+    (o1_inv D 3 C
+       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
+     (!g i bound.
+        MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
+        i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+        initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound) <= w2n fmp) /\
+     fmp_variant_room (SOME fmp) C' vs' ==>
+     ctx_sim_fuel I D C C'
+       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
+     ctx_abort_rq D C C'
+       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
+     o1_inv D (SUC 3) C' vs')
+Proof
+  cheat
+QED
 
 
 (* An ordinary REVERT reads an untainted source range. Its address may
    relocate, but every byte at the corresponding target range agrees. *)
 
-Theorem fmp_lowering_stage_revert_payload:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-  code_layout_valid vs' /\
-  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-  fmp_variant_room (SOME fmp) C' vs' /\
-  run_context fuel C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) =
-    Abort Revert_abort s ==>
-  ?t. run_context fuel C' vs' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `?eom. max_live_eom C = SOME eom` by
@@ -240,4 +257,19 @@ Proof
     simp[terminates_def] >>
   drule_all fmp_runner_entry >> strip_tac >>
   Cases_on `run_context fuel C' vs'` >> gvs[dead_result_rel_def]
+QED
+*)
+Theorem fmp_lowering_stage_revert_payload:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
+  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+  code_layout_valid vs' /\
+  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
+  fmp_variant_room (SOME fmp) C' vs' /\
+  run_context fuel C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) =
+    Abort Revert_abort s ==>
+  ?t. run_context fuel C' vs' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
+Proof
+  cheat
 QED

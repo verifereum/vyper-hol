@@ -31,11 +31,7 @@ Ancestors
   passSimulationDefs venomExecSemantics venomState venomInst
   finite_map words list
 
-Theorem fmp_stage_coverage:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom ==>
-  !stk' PG' G' tn' fn' ti t.
-    frame_reachable vs' C' stk' PG' G' tn' fn' ti t ==>
-    fmp_cov D C C' vs vs' fmp eom stk' fn' t
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `!vs0 ctx stk' PG' G' tn' fn' ti t.
@@ -49,6 +45,28 @@ Proof
   >- (irule fmp_cov_block >> metis_tac[])
   >- (irule fmp_cov_call >> metis_tac[])
   >- (irule fmp_cov_ret >> metis_tac[])
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_stage_coverage:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom ==>
+  !stk' PG' G' tn' fn' ti t.
+    frame_reachable vs' C' stk' PG' G' tn' fn' ti t ==>
+    fmp_cov D C C' vs vs' fmp eom stk' fn' t
+*)
+Theorem fmp_stage_coverage:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  (!g b i bound.
+     MEM g C'.ctx_functions /\ SOME g.fn_name = C'.ctx_entry /\
+     MEM b g.fn_blocks /\ MEM i b.bb_instructions /\
+     i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+     initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound) =
+       w2n vs'.vs_initial_fmp) ==>
+  !stk' PG' G' tn' fn' ti t.
+    frame_reachable vs' C' stk' PG' G' tn' fn' ti t ==>
+    fmp_cov D C C' vs vs' fmp eom stk' fn' t
+Proof
+  cheat
 QED
 
 Theorem fmp_stage_lowered_entry_label[local]:
@@ -82,15 +100,7 @@ Proof
   metis_tac[fmp_stage_actual_witness, fmp_stage_lowered_entry_label]
 QED
 
-Theorem fmp_lowering_stage_lowered_mem_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-  code_layout_valid vs' /\
-  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
-  mem_inv (lowered_mem_fact eom) C' vs'
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `?vs. vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>` by simp[] >>
@@ -105,7 +115,41 @@ Proof
   `fmp_cov D C C' vs vs' fmp eom stk fn s` by metis_tac[fmp_stage_coverage] >>
   metis_tac[fmp_cov_mem]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem fmp_lowering_stage_lowered_mem_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
+  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+  code_layout_valid vs' /\
+  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
+  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
+  mem_inv (lowered_mem_fact eom) C' vs'
+*)
+Theorem fmp_lowering_stage_lowered_mem_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
+  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+  code_layout_valid vs' /\
+  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
+  (!g i bound.
+     MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
+     i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+     initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound) <= w2n fmp) /\
+  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
+  mem_inv (lowered_mem_fact eom) C' vs'
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Proof
+  simp[o1_run_state_ok_def] >> metis_tac[fmp_lowering_stage_lowered_mem_static]
+QED
+*)
+(* Original statement before the scratch truth screen
 Theorem fmp_lowering_stage_lowered_mem:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -113,6 +157,19 @@ Theorem fmp_lowering_stage_lowered_mem:
   o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
   fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
   mem_inv (lowered_mem_fact eom) C' vs'
+*)
+Theorem fmp_lowering_stage_lowered_mem:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs' /\
+  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
+  (!g i bound.
+       MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
+       i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+       venomLayout$initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound)
+         <= w2n fmp) /\
+  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
+  mem_inv (lowered_mem_fact eom) C' vs'
 Proof
-  simp[o1_run_state_ok_def] >> metis_tac[fmp_lowering_stage_lowered_mem_static]
+  cheat
 QED

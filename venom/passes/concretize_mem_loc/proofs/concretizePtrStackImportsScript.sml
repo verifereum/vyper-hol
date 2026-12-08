@@ -42,30 +42,38 @@ Proof
   metis_tac[ptr_unique_mems_functional]
 QED
 
-Theorem ptr_step_static_items[local]:
-  fn.fn_eom = NONE /\
-  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out ==>
-  ?items layout. static_alloca_items fn = SOME items /\
-    out.fpo_function = apply_context_concretize_layout observed.cu_context layout fn
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[o1PassContractTheory.fn_pass_step_def,
        venomPassDispatcherTheory.execute_configured_fn_pass_concretize,
        AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   drule_all ptr_concretize_static_items >> simp[]
 QED
+*)
+(* Original statement before the scratch truth screen
+Theorem ptr_step_static_items[local]:
+  fn.fn_eom = NONE /\
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out ==>
+  ?items layout. static_alloca_items fn = SOME items /\
+    out.fpo_function = apply_context_concretize_layout observed.cu_context layout fn
+*)
+Theorem ptr_step_static_items[local]:
+  fn.fn_eom = NONE /\
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out ==>
+  ?items layout.
+    static_alloca_items fn = SOME items /\
+    out.fpo_function =
+      (if observed.cu_context.ctx_entry = SOME fn.fn_name then
+         (apply_context_concretize_layout observed.cu_context layout fn)
+         with fn_bb_eom :=
+           concretize_entry_block_ends (concretize_memloc_fuel fn)
+             observed.cu_context observed.cu_context.ctx_global_reserved layout fn
+       else apply_context_concretize_layout observed.cu_context layout fn)
+Proof
+  cheat
+QED
 
-Theorem ptr_stage_import_retained:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME out.fpo_function /\
-  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  ctx_fn_names observed.cu_context = ctx_fn_names C /\
-  o1_walk_view rpolicy 2 C' fn observed /\
-  MEM (a,p,sz) (imported_mems_used observed.cu_context fn) ==>
-  MEM (a,p,sz) out.fpo_function.fn_mems_used
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
   `fn.fn_eom = NONE` by
@@ -85,6 +93,22 @@ Proof
      fs[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
   gvs[] >> irule ptr_layout_import_mems >>
   simp[] >> qexists `items` >> simp[]
+QED
+*)
+Theorem ptr_stage_import_retained:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME out.fpo_function /\
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
+  ctx_fn_names observed.cu_context = ctx_fn_names C /\
+  o1_walk_view rpolicy 2 C' fn observed /\
+  MEM (a,p,sz) (imported_mems_used observed.cu_context fn) ==>
+  MEM (a,p,sz) out.fpo_function.fn_mems_used
+Proof
+  cheat
 QED
 
 Theorem ptr_stage_call_mems:

@@ -181,7 +181,10 @@ End
 Definition generate_emit_ops_def:
   generate_emit_ops inst log_topic_count ps =
     let opc = inst.inst_opcode in
-    if opc = INITIAL_FMP then ([SOInitialFmp], ps)
+    if opc = INITIAL_FMP then
+      (case inst.inst_operands of
+         [Lit bound] => ([SOInitialFmp (w2n bound)], ps)
+       | _ => ([], ps))
     else if opc = BUMP then (bump_emit_ops, ps)
     else case venom_to_evm_name opc of
       SOME name => ([SOEmit name], ps)
@@ -243,6 +246,8 @@ Definition compute_operands_def:
       get_non_label_operands inst
     else if opc = LOG then
       TL inst.inst_operands
+    else if opc = INITIAL_FMP then
+      []
     else
       (* Venom stores semantic operand order; Python's stack planner consumes
          ordinary EVM operands in stack order. *)
@@ -786,10 +791,12 @@ Definition clean_stack_plan_def:
                 (live_vars_at liveness bb.bb_label 0) in
               let layout = live_vars_at liveness pred_lbl
                 (LENGTH pred_bb.bb_instructions) in
-              let to_pop = FILTER (λv. ¬ MEM v inputs) layout in
+              let extras = FILTER (λop. case op of
+                    Var v => ¬MEM v inputs ∧ ¬MEM v layout | _ => F)
+                    (REVERSE ps.ps_stack) in
+              let to_pop = extras ++ MAP Var (FILTER (λv. ¬MEM v inputs) layout) in
               let physical = FILTER (λop.
-                    IS_SOME (stack_get_depth op ps.ps_stack))
-                    (MAP Var to_pop) in
+                    IS_SOME (stack_get_depth op ps.ps_stack)) to_pop in
               let retained = FILTER (λop.
                     below_all_live op inputs ps.ps_stack) physical in
               let to_cleanup = FILTER (λop. ¬MEM op retained) physical in
@@ -799,16 +806,13 @@ Definition clean_stack_plan_def:
               let promised = (ps.ps_cleanup_promised ∨ (ok ∧ ¬NULL retained)) in
               (* A successful elision establishes a path-local promise.  Forget
                  retained identities, not physical stack slots. *)
-              if NULL inputs ∧ ok then
-                ([], ps with <| ps_stack :=
-                  MAP (K dead_stack_marker) ps.ps_stack;
-                  ps_cleanup_promised := promised |>)
-              else if ok then
+              if NULL physical then ([], ps)
+              else if ok ∧ ¬NULL retained then
                 let (ops, ps') = popmany_plan to_cleanup ps in
                 (ops, ps' with <| ps_stack :=
                   mark_dead_stack retained ps'.ps_stack;
                   ps_cleanup_promised := promised |>)
-              else popmany_plan (MAP Var to_pop) ps)
+              else popmany_plan physical ps)
     | _ => ([], ps)
 End
 
@@ -1481,8 +1485,7 @@ Definition finish_context_plan_def:
     cp_regions := acc.cpa_regions;
     cp_max_static_eom := max_eom;
     cp_peak_spill_end := acc.cpa_peak_spill_end;
-    cp_initial_fmp := ceil32
-      (MAX max_eom acc.cpa_peak_spill_end)
+    cp_initial_fmp := acc.cpa_peak_spill_end
   |>
 End
 
@@ -1501,7 +1504,8 @@ Definition generate_context_plan_with_def:
           NONE => NONE
         | SOME acc =>
             let cp = finish_context_plan max_eom acc in
-            if cp.cp_initial_fmp < 2 ** 254
+            if cp.cp_initial_fmp < 2 ** 254 /\
+               ceil32 max_eom < 2 ** 254
             then SOME cp else NONE
 End
 

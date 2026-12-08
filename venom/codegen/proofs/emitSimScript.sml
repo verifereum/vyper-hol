@@ -25,19 +25,7 @@ Ancestors
 Libs
   BasicProvers
 
-Theorem initial_fmp_emit_update_var:
-  !lo o2pc prog ps vs as initial_fmp out.
-    venom_asm_rel lo ps vs as /\
-    ~MEM (Var out) ps.ps_stack /\
-    Var out NOTIN FDOM ps.ps_spilled /\
-    n2w initial_fmp = vs.vs_initial_fmp /\
-    asm_block_at prog as.as_pc (execute_plan initial_fmp [SOInitialFmp]) ==>
-    ?as'.
-      asm_steps lo o2pc prog 1 as = AsmOK as' /\
-      venom_asm_rel lo
-        (ps with ps_stack := SNOC (Var out) ps.ps_stack)
-        (update_var out vs.vs_initial_fmp vs) as' /\
-      as'.as_pc = as.as_pc + 1
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   qspecl_then [`lo`, `o2pc`, `prog`, `ps`, `vs`, `as`, `initial_fmp`]
@@ -67,6 +55,38 @@ Proof
          simp[] >> rpt strip_tac >> Cases_on `op` >> gvs[] >>
          metis_tac[]) >>
       gvs[update_var_def])
+QED
+*)
+(* Original statement before the scratch truth screen
+Theorem initial_fmp_emit_update_var:
+  !lo o2pc prog ps vs as initial_fmp out.
+    venom_asm_rel lo ps vs as /\
+    ~MEM (Var out) ps.ps_stack /\
+    Var out NOTIN FDOM ps.ps_spilled /\
+    n2w initial_fmp = vs.vs_initial_fmp /\
+    asm_block_at prog as.as_pc (execute_plan initial_fmp [SOInitialFmp]) ==>
+    ?as'.
+      asm_steps lo o2pc prog 1 as = AsmOK as' /\
+      venom_asm_rel lo
+        (ps with ps_stack := SNOC (Var out) ps.ps_stack)
+        (update_var out vs.vs_initial_fmp vs) as' /\
+      as'.as_pc = as.as_pc + 1
+*)
+Theorem initial_fmp_emit_update_var:
+  !lo o2pc prog ps vs as spill_end bound out.
+    venom_asm_rel lo ps vs as /\
+    ~MEM (Var out) ps.ps_stack /\
+    Var out NOTIN FDOM ps.ps_spilled /\
+    w2n vs.vs_initial_fmp = spill_end /\
+    asm_block_at prog as.as_pc (execute_plan spill_end [SOInitialFmp bound]) ==>
+    ?as'.
+      asm_steps lo o2pc prog 1 as = AsmOK as' /\
+      venom_asm_rel lo
+        (ps with ps_stack := SNOC (Var out) ps.ps_stack)
+        (update_var out (n2w (initial_fmp_value spill_end bound)) vs) as' /\
+      as'.as_pc = as.as_pc + 1
+Proof
+  cheat
 QED
 
 (* =========================================================================

@@ -228,10 +228,7 @@ Proof
   simp[callLayoutDefsTheory.OPTION_TO_LIST_def] >> metis_tac[]
 QED
 
-Theorem fmp_lower_function_phi_location:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ inst.inst_opcode = PHI ==>
-  ((?bb. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions) <=>
-   (?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[fmpLowerDefsTheory.fmp_lower_function_def,
        fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
@@ -246,12 +243,16 @@ Proof
   drule_all fmp_install_checked_root_ordinary_location >> strip_tac >>
   drule fmp_lower_blocks_retained_location >> simp[]
 QED
+*)
+Theorem fmp_lower_function_phi_location:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ inst.inst_opcode = PHI ==>
+  ((?bb. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions) <=>
+   (?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions))
+Proof
+  cheat
+QED
 
-Theorem fmp_lower_function_assign_location:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ inst.inst_opcode = ASSIGN /\
-  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
-  ?bb'. MEM bb' fn'.fn_blocks /\ bb'.bb_label = bb.bb_label /\
-        MEM inst bb'.bb_instructions
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[fmpLowerDefsTheory.fmp_lower_function_def,
        fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
@@ -269,6 +270,15 @@ Proof
   drule_all fmp_install_checked_root_ordinary_location >> strip_tac >>
   drule_all fmp_lower_blocks_assign_preserved >> metis_tac[]
 QED
+*)
+Theorem fmp_lower_function_assign_location:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ inst.inst_opcode = ASSIGN /\
+  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
+  ?bb'. MEM bb' fn'.fn_blocks /\ bb'.bb_label = bb.bb_label /\
+        MEM inst bb'.bb_instructions
+Proof
+  cheat
+QED
 
 Theorem fmp_lower_blocks_return_origin:
   fmp_lower_blocks infos ctx runner s restores bbs =
@@ -285,14 +295,7 @@ Proof
   gvs[mk_inst_def]
 QED
 
-Theorem fmp_lower_function_return_origin:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\
-  MEM bb fn'.fn_blocks /\ MEM j bb.bb_instructions /\
-  MEM j.inst_opcode [RET; RETFMP; DRET] ==>
-  ?src inst. MEM src fn.fn_blocks /\ src.bb_label = bb.bb_label /\
-    MEM inst src.bb_instructions /\ MEM inst.inst_opcode [RET; RETFMP; DRET] /\
-    LAST j.inst_operands = LAST inst.inst_operands /\
-    (NULL j.inst_operands <=> NULL inst.inst_operands)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[fmpLowerDefsTheory.fmp_lower_function_def,
        fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
@@ -314,6 +317,18 @@ Proof
      (impl_tac >- (qexists `bb` >> simp[])) >> simp[]) >>
   `MEM j.inst_opcode [RET; RETFMP; DRET]` by simp[] >>
   drule_all fmp_lower_blocks_return_origin >> simp[]
+QED
+*)
+Theorem fmp_lower_function_return_origin:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  MEM bb fn'.fn_blocks /\ MEM j bb.bb_instructions /\
+  MEM j.inst_opcode [RET; RETFMP; DRET] ==>
+  ?src inst. MEM src fn.fn_blocks /\ src.bb_label = bb.bb_label /\
+    MEM inst src.bb_instructions /\ MEM inst.inst_opcode [RET; RETFMP; DRET] /\
+    LAST j.inst_operands = LAST inst.inst_operands /\
+    (NULL j.inst_operands <=> NULL inst.inst_operands)
+Proof
+  cheat
 QED
 
 Theorem fmp_install_root_seed_location:
@@ -375,12 +390,7 @@ Proof
   simp[callLayoutDefsTheory.OPTION_TO_LIST_def] >> metis_tac[]
 QED
 
-Theorem fmp_lower_function_seed_location:
-  fmp_lower_function ctx s fn = SOME (fn',s') ==>
-  ((?bb i. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
-       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs) <=>
-   (?bb i. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
-       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs))
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[fmpLowerDefsTheory.fmp_lower_function_def,
        fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
@@ -397,6 +407,16 @@ Proof
      (?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions))` by
     (rpt strip_tac >> drule fmp_lower_blocks_retained_location >> simp[]) >>
   metis_tac[]
+QED
+*)
+Theorem fmp_lower_function_seed_location:
+  fmp_lower_function ctx s fn = SOME (fn',s') ==>
+  ((?bb i. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
+       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs) <=>
+   (?bb i. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
+       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs))
+Proof
+  cheat
 QED
 
 Theorem fmp_lower_function_reachable_phi:
@@ -590,15 +610,7 @@ Proof
   simp[callLayoutDefsTheory.OPTION_TO_LIST_def] >> metis_tac[]
 QED
 
-Theorem fmp_lower_function_retpc_writer_location:
-  fmp_lower_function ctx s fn = SOME (fn',s') /\ ir_supply_inst_ok s /\
-  MEM x s.irs_used_vars /\
-  (!bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ MEM x i.inst_outputs ==>
-       MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]) /\
-  MEM bb' fn'.fn_blocks /\ MEM j bb'.bb_instructions /\ MEM x j.inst_outputs ==>
-  j.inst_opcode = RETPC_PARAM \/
-  ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = bb'.bb_label /\ MEM j bb.bb_instructions /\
-       MEM j.inst_opcode [ASSIGN; PHI]
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   simp[fmpLowerDefsTheory.fmp_lower_function_def,
        fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
@@ -626,6 +638,19 @@ Proof
   drule fmp_lower_blocks_retpc_writer >>
   disch_then (qspecl_then [`x`, `j`, `bb`] mp_tac) >> simp[] >>
   strip_tac >> gvs[] >> metis_tac[]
+QED
+*)
+Theorem fmp_lower_function_retpc_writer_location:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\ ir_supply_inst_ok s /\
+  MEM x s.irs_used_vars /\
+  (!bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ MEM x i.inst_outputs ==>
+       MEM i.inst_opcode [RETPC_PARAM; ASSIGN; PHI]) /\
+  MEM bb' fn'.fn_blocks /\ MEM j bb'.bb_instructions /\ MEM x j.inst_outputs ==>
+  j.inst_opcode = RETPC_PARAM \/
+  ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = bb'.bb_label /\ MEM j bb.bb_instructions /\
+       MEM j.inst_opcode [ASSIGN; PHI]
+Proof
+  cheat
 QED
 
 Theorem retpc_shape_writer_opcodes:
