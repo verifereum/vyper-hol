@@ -16,7 +16,7 @@ QED
 *)
 Theorem array_copy_frame_source:
   !ftv atv v copy_count dst_off src_off before_mem after_mem.
-    value_has_type atv v /\ value_no_inf atv v /\ memory_value_rel atv v src_off before_mem /\
+    value_has_type atv v /\ memory_value_rel atv v src_off before_mem /\
     array_copy_frame ftv copy_count dst_off before_mem after_mem /\
     (src_off + type_memory_size atv <= dst_off \/
       dst_off + copy_count * type_memory_size ftv <= src_off) ==>

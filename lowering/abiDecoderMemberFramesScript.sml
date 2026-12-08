@@ -9,7 +9,7 @@ Ancestors
   vyperTyping venomState words list arithmetic
 
 Theorem abi_decoder_value_frame:
-  val_in_memory tv v d s.vs_memory /\ value_has_type tv v /\ value_no_inf tv v /\
+  val_in_memory tv v d s.vs_memory /\ value_has_type tv v /\
   abi_decode_footprint_frame fp s t /\ abi_footprint_disjoint d (type_memory_size tv) fp ==>
   val_in_memory tv v d t.vs_memory
 Proof

@@ -88,7 +88,7 @@ End
 (* Core predicate: value v of type ty is encoded at memory offset in mem.
    ty parameter resolves BytesV layout: fixed bytes (bytes1-32) use word
    encoding; dynamic bytes (Bytes[N]) use length-prefixed layout.
-   For non-BytesV values, ty is only used in recursive calls. *)
+   INF returns access memory at the bounded source type. *)
 Definition val_in_memory_def:
   (* Primitive word types: 32 bytes big-endian *)
   (val_in_memory ty (BoolV b) offset mem =
@@ -108,20 +108,32 @@ Definition val_in_memory_def:
      AddressT: 20-byte address stored as right-aligned word.
      Dynamic bytes (Bytes[N]): length-prefixed [len:32][data...]. *)
   (val_in_memory ty (BytesV bs) offset mem =
+    let inline =
+      mem_word_at offset mem = n2w (LENGTH bs) ∧
+      mem_bytes_at (offset + 32) (LENGTH bs) mem = bs
+    in
     case ty of
       BaseTV (BytesT (Fixed _)) =>
         (mem_word_at offset mem = typed_val_to_w256 ty (BytesV bs))
     | BaseTV AddressT =>
         (mem_word_at offset mem = typed_val_to_w256 ty (BytesV bs))
-    | _ =>
-        (mem_word_at offset mem = n2w (LENGTH bs) ∧
-         mem_bytes_at (offset + 32) (LENGTH bs) mem = bs)) ∧
+    | BaseTV (BytesT (Dynamic _)) => inline
+    | BaseTV BytesInfT => F
+    | BaseTV StringInfT => F
+    | _ => inline) ∧
 
   (* String: same layout as dynamic bytes *)
   (val_in_memory ty (StringV s) offset mem =
-    (let bs = MAP (n2w o ORD) s in
-     mem_word_at offset mem = n2w (LENGTH bs) ∧
-     mem_bytes_at (offset + 32) (LENGTH bs) mem = bs)) ∧
+    let bs = MAP (n2w o ORD) s in
+    let inline =
+      mem_word_at offset mem = n2w (LENGTH bs) ∧
+      mem_bytes_at (offset + 32) (LENGTH bs) mem = bs
+    in
+    case ty of
+      BaseTV (StringT _) => inline
+    | BaseTV BytesInfT => F
+    | BaseTV StringInfT => F
+    | _ => inline) ∧
 
   (val_in_memory ty NoneV offset mem = T) ∧
 
@@ -238,12 +250,22 @@ Definition val_wf_def:
   (* BytesV: fixed/address → 32-byte word, always fits.
      Dynamic bytes → actual data must fit type capacity. *)
   val_wf ty (BytesV bs) =
-    (case ty of
+    (let fits = LENGTH bs + 32 ≤ type_memory_size ty in
+     case ty of
        BaseTV (BytesT (Fixed _)) => T
      | BaseTV AddressT => T
-     | _ => LENGTH bs + 32 ≤ type_memory_size ty) ∧
+     | BaseTV (BytesT (Dynamic _)) => fits
+     | BaseTV BytesInfT => F
+     | BaseTV StringInfT => F
+     | _ => fits) ∧
   (* StringV: length-prefixed layout, data must fit *)
-  val_wf ty (StringV s) = (LENGTH s + 32 ≤ type_memory_size ty) ∧
+  val_wf ty (StringV s) =
+    (let fits = LENGTH s + 32 ≤ type_memory_size ty in
+     case ty of
+       BaseTV (StringT _) => fits
+     | BaseTV BytesInfT => F
+     | BaseTV StringInfT => F
+     | _ => fits) ∧
   val_wf ty NoneV = T ∧
   (* Compound types: recursive well-formedness on sub-values *)
   val_wf ty (StructV fields) =

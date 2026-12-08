@@ -51,7 +51,6 @@ QED
 Theorem tuple_copy_source_tail:
   !atv atvs v vs src_off ftv ftvs dst_off before_mem after_mem.
     values_have_types (atv::atvs) (v::vs) /\
-    values_inf_leaves_ok (K F) atvs vs /\
     memory_tuple_rel (atv::atvs) (v::vs) src_off before_mem /\
     (src_off + type_memory_size (TupleTV (atv::atvs)) <= dst_off \/
       dst_off + type_memory_size (TupleTV (ftv::ftvs)) <= src_off) /\
@@ -63,7 +62,7 @@ QED
 
 Theorem tuple_copy_target_cons:
   !ftv ftvs v vs dst_off mid_mem after_mem.
-    value_has_type ftv v /\ value_no_inf ftv v /\ memory_value_rel ftv v dst_off mid_mem /\
+    value_has_type ftv v /\ memory_value_rel ftv v dst_off mid_mem /\
     memory_tuple_rel ftvs vs (dst_off + type_memory_size ftv) after_mem /\
     array_copy_frame (TupleTV ftvs) 1 (dst_off + type_memory_size ftv) mid_mem after_mem ==>
     memory_tuple_rel (ftv::ftvs) (v::vs) dst_off after_mem

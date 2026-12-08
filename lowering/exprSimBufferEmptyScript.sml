@@ -18,7 +18,7 @@
 Theory exprSimBufferEmpty
 Ancestors
   valueEncodingProofs valueEncodingProps valueEncoding valueEncodingDefs vyperValue builtinSimple
-  list rich_list
+  vyperTyping list rich_list
 Libs
   wordsLib
 
@@ -75,12 +75,15 @@ QED
 *)
 Theorem default_memory_zero_words:
   (!tv off mem.
+    default_inf_leaves_ok (K F) tv /\
     (!i. i + 32 <= type_memory_size tv ==> mem_word_at (off + i) mem = 0w) ==>
     val_in_memory tv (default_value tv) off mem) /\
   (!tvs off mem.
+    defaults_inf_leaves_ok (K F) tvs /\
     (!i. i + 32 <= type_memory_size_list tvs ==> mem_word_at (off + i) mem = 0w) ==>
     tuple_in_memory (MAP default_value tvs) tvs off mem) /\
   (!fields off mem.
+    default_fields_inf_leaves_ok (K F) fields /\
     (!i. i + 32 <= type_memory_size_fields fields ==> mem_word_at (off + i) mem = 0w) ==>
     fields_in_memory (MAP (\(id,t). (id, default_value t)) fields) fields off mem)
 Proof
@@ -102,11 +105,12 @@ QED
 
 Theorem default_memory_zero_bytes:
   !tv off mem.
+    default_inf_leaves_ok (K F) tv /\
     mem_bytes_at off (type_memory_size tv) mem =
       REPLICATE (type_memory_size tv) 0w ==>
     val_in_memory tv (default_value tv) off mem
 Proof
-  rpt strip_tac >> irule (cj 1 default_memory_zero_words) >>
+  rpt strip_tac >> irule (cj 1 default_memory_zero_words) >> asm_rewrite_tac[] >>
   rpt strip_tac >> irule mem_word_at_zero_range >>
   goal_assum (drule_at Any) >> simp[]
 QED
