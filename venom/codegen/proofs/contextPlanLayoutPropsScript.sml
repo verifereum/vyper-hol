@@ -98,33 +98,20 @@ Proof
   simp[] >> first_x_assum drule >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`n` |-> `MAX max_eom acc.cpa_peak_spill_end`]
-    ceil32_ge) >>
-  fs[context_plan_acc_layout_def, context_plan_layout_wf_def,
-     finish_context_plan_def, ceil32_aligned, MAX_DEF] >> decide_tac
-QED
-*)
-(* Original statement
 Theorem finish_context_plan_layout:
   context_plan_acc_layout max_eom acc ==>
   context_plan_layout_wf (finish_context_plan max_eom acc)
-*)
-Theorem finish_context_plan_layout:
-  context_plan_acc_layout max_eom acc /\
-  cp = finish_context_plan max_eom acc ==>
-  cp.cp_initial_fmp = cp.cp_peak_spill_end /\
-  context_plan_layout_wf
-    (cp with cp_initial_fmp :=
-      venomLayout$initial_fmp_value cp.cp_peak_spill_end cp.cp_max_static_eom)
 Proof
-  cheat
+  simp[context_plan_acc_layout_def, context_plan_layout_wf_def,
+       finish_context_plan_def]
 QED
 
-(* Helper: successful generation also retains the checked final FMP bound. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem generate_context_plan_with_layout:
+  (!fn base labels ops ps.
+    gen fn base labels = SOME (ops, ps) ==>
+    base <= ps.ps_alloc.sa_next_offset) /\
+  generate_context_plan_with gen ctx = SOME cp ==>
+  context_plan_layout_wf cp /\ cp.cp_initial_fmp < dimword (:256)
 Proof
   strip_tac >>
   `cp.cp_initial_fmp < dimword (:256)` by
@@ -142,28 +129,9 @@ Proof
     by simp[context_plan_acc_layout_init] >>
   drule_all generate_context_regions_layout >> simp[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem generate_context_plan_with_layout:
-  (!fn base labels ops ps.
-    gen fn base labels = SOME (ops, ps) ==>
-    base <= ps.ps_alloc.sa_next_offset) /\
-  generate_context_plan_with gen ctx = SOME cp ==>
-  context_plan_layout_wf cp /\ cp.cp_initial_fmp < dimword (:256)
-*)
-Theorem generate_context_plan_with_layout:
-  (!fn base labels ops ps.
-    gen fn base labels = SOME (ops, ps) ==>
-    base <= ps.ps_alloc.sa_next_offset) /\
-  generate_context_plan_with gen ctx = SOME cp ==>
-  context_plan_layout_wf (cp with cp_initial_fmp :=
-    venomLayout$initial_fmp_value cp.cp_initial_fmp cp.cp_max_static_eom) /\
-  cp.cp_initial_fmp < dimword (:256)
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem generate_context_plan_layout_wf:
+  generate_context_plan ctx = SOME cp ==> context_plan_layout_wf cp
 Proof
   simp[generate_context_plan_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `generate_context_plan_with gen ctx` >>
@@ -171,18 +139,6 @@ Proof
   qexistsl_tac [`ctx`, `gen`] >> simp[] >>
   simp[Abbr `gen`] >> rpt strip_tac >>
   drule generate_fn_plan_with_cleanup_alloc_mono >> simp[]
-QED
-*)
-(* Original statement before the scratch truth screen
-Theorem generate_context_plan_layout_wf:
-  generate_context_plan ctx = SOME cp ==> context_plan_layout_wf cp
-*)
-Theorem generate_context_plan_layout_wf:
-  generate_context_plan ctx = SOME cp ==>
-  context_plan_layout_wf (cp with cp_initial_fmp :=
-    venomLayout$initial_fmp_value cp.cp_initial_fmp cp.cp_max_static_eom)
-Proof
-  cheat
 QED
 
 (* ===== Spill regions lie in the gap [max_live_eom, cp_initial_fmp) ===== *)
@@ -216,7 +172,14 @@ QED
 (* TOP-LEVEL: a generated plan's static end is the context's max_live_eom,
    and every spill region lies between it and the initial free-memory
    pointer, which fits a word. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem generate_context_plan_spill_gap:
+  generate_context_plan ctx = SOME cp ==>
+  max_live_eom ctx = SOME cp.cp_max_static_eom /\
+  cp.cp_initial_fmp < dimword (:256) /\
+  !r. MEM r cp.cp_regions ==>
+      cp.cp_max_static_eom <= r.sr_spill_base /\
+      r.sr_spill_end <= MAX cp.cp_max_static_eom cp.cp_initial_fmp /\
+      (r.sr_spill_base < r.sr_spill_end ==> r.sr_spill_end <= cp.cp_initial_fmp)
 Proof
   simp[generate_context_plan_def] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `generate_context_plan_with gen ctx` >>
@@ -236,29 +199,6 @@ Proof
   `init.cpa_next_spill_base <= MAX max_eom init.cpa_peak_spill_end` by
     simp[Abbr `init`] >>
   drule_all generate_context_regions_next_le >> strip_tac >>
-  mp_tac (Q.INST [`n` |-> `MAX max_eom acc.cpa_peak_spill_end`]
-    ceil32_ge) >>
   fs[context_plan_acc_layout_def, EVERY_MEM] >>
   rpt strip_tac >> res_tac >> decide_tac
-QED
-*)
-(* Original statement before the scratch truth screen
-Theorem generate_context_plan_spill_gap:
-  generate_context_plan ctx = SOME cp ==>
-  max_live_eom ctx = SOME cp.cp_max_static_eom /\
-  cp.cp_initial_fmp < dimword (:256) /\
-  !r. MEM r cp.cp_regions ==>
-      cp.cp_max_static_eom <= r.sr_spill_base /\
-      r.sr_spill_end <= cp.cp_initial_fmp
-*)
-Theorem generate_context_plan_spill_gap:
-  generate_context_plan ctx = SOME cp ==>
-  max_live_eom ctx = SOME cp.cp_max_static_eom /\
-  cp.cp_initial_fmp < dimword (:256) /\
-  !r. MEM r cp.cp_regions ==>
-      cp.cp_max_static_eom <= r.sr_spill_base /\
-      r.sr_spill_end <= MAX cp.cp_max_static_eom cp.cp_initial_fmp /\
-      (r.sr_spill_base < r.sr_spill_end ==> r.sr_spill_end <= cp.cp_initial_fmp)
-Proof
-  cheat
 QED
