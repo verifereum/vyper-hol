@@ -195,6 +195,186 @@ Proof
   gvs[decode_invoke_def, fmp_info_of_signature_def]
 QED
 
+Theorem lowered_invoke_touch_count[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  wf_function fn /\ fn.fn_fmp_signature = NONE /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,ops) ==>
+  ?j args. MEM j (fn_insts fn') /\ j.inst_id = inst.inst_id /\
+    decode_invoke j = SOME (nm,args) /\
+    LENGTH args = LENGTH ops + (if
+      (case fmp_callee_info infos inst of SOME c => c.fi_needs_fmp | NONE => F)
+      then 1 else 0)
+Proof
+  strip_tac >>
+  `?bb idx. lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+     idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst` by
+    (qpat_x_assum `MEM inst (fn_insts fn)` mp_tac >>
+     simp[fn_insts_def, fn_insts_blocks_MEM] >> strip_tac >>
+     qpat_x_assum `MEM inst bb.bb_instructions` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+     qexistsl_tac [`bb`, `n`] >> simp[] >>
+     irule venomExecProofsTheory.MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+  `(EL idx bb.bb_instructions).inst_opcode = INVOKE` by simp[] >>
+  drule_all fmp_stage_invoke_at >> strip_tac >>
+  `fmp_stage_root infos ctx fn = NONE /\ EL j bb'.bb_instructions = inst \/
+   ?sp sp'. fmp_lower_inst infos ctx runner sp inst =
+     SOME ([EL j bb'.bb_instructions],sp')` by metis_tac[] >>
+  qpat_assum `fmp_stage_lowered infos ctx runner _ _`
+    (mp_then (Pos hd) (qspecl_then [`ops`,`nm`,`EL j bb'.bb_instructions`,`inst`] mp_tac)
+       call_witness_decode) >>
+  (impl_tac >- metis_tac[]) >> strip_tac >>
+  `(EL j bb'.bb_instructions).inst_id = inst.inst_id` by
+    metis_tac[call_lowered_id] >>
+  `MEM (EL j bb'.bb_instructions) (fn_insts fn')` by
+    (pure_rewrite_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     qexists_tac `bb'` >>
+     imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
+     imp_res_tac EL_MEM >> asm_rewrite_tac[]) >>
+  qexistsl_tac [`EL j bb'.bb_instructions`,
+    `ops ++ if sig.fms_has_fmp_param then [Var runner] else []`] >>
+  simp[] >>
+  fs[fmp_callee_info_def, fmp_invoke_target_def, decode_invoke_def, AllCaseEqs(),
+     fmp_info_of_signature_def] >>
+  Cases_on `sig.fms_has_fmp_param` >> simp[]
+QED
+
+Triviality filter_predicates_agree:
+  !xs. (!x. MEM x xs ==> P x = Q x) ==> FILTER P xs = FILTER Q xs
+Proof
+  Induct >> simp[] >> metis_tac[]
+QED
+
+Triviality runner_argument_count:
+  (!p. ((if p then (1:num) else 0) = 0) <=> ~p) /\
+  (!p q. ((if p then (1:num) else 0) = (if q then (1:num) else 0)) <=> (p <=> q))
+Proof
+  conj_tac >- (Cases >> simp[]) >> Cases >> simp[] >> Cases >> simp[]
+QED
+
+Theorem fmp_stage_touch_agrees:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\
+  wf_function fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE ==>
+  fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn
+Proof
+  strip_tac >> simp[fmp_entry_touch_blocks_def] >>
+  irule filter_predicates_agree >> simp[] >> rpt strip_tac >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  Cases_on `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` >> simp[EXISTS_MEM] >>
+  `!inst. MEM inst bb.bb_instructions ==>
+    (case fmp_callee_info infos inst of SOME c => c.fi_needs_fmp | NONE => F) =
+    (case fmp_callee_info infos2 inst of SOME c => c.fi_needs_fmp | NONE => F)`
+    suffices_by metis_tac[] >>
+  rpt strip_tac >>
+  Cases_on `inst.inst_opcode <> INVOKE`
+  >- simp[fmp_callee_info_def, fmp_invoke_target_def] >>
+  Cases_on `decode_invoke inst`
+  >- (Cases_on `inst.inst_operands` >> fs[decode_invoke_def, fmp_callee_info_def,
+         fmp_invoke_target_def] >> Cases_on `h` >>
+      fs[decode_invoke_def, fmp_callee_info_def, fmp_invoke_target_def]) >>
+  rename1 `decode_invoke inst = SOME p` >> PairCases_on `p` >>
+  `MEM inst (fn_insts fn)` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  fs[] >>
+  qpat_assum `fmp_stage_lowered infos ctx runner fn fn'`
+    (fn th => drule_all (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+     (GEN_ALL lowered_invoke_touch_count)) th)) >> strip_tac >>
+  qpat_assum `fmp_stage_lowered infos2 ctx2 runner2 fn fn'`
+    (fn th => drule_all (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+     (GEN_ALL lowered_invoke_touch_count)) th)) >> strip_tac >>
+  rename1 `MEM j2 (fn_insts fn')` >>
+  `j = j2` by (irule fn_inst_ids_distinct_inj >> metis_tac[]) >>
+  Cases_on `fmp_callee_info infos inst` >>
+  Cases_on `fmp_callee_info infos2 inst` >>
+  gvs[] >> fs[runner_argument_count]
+QED
+
+Triviality collect_invokes_target:
+  !xs targets. fmp_collect_invokes xs = SOME targets ==>
+    (MEM nm targets <=> ?i. MEM i xs /\ fmp_invoke_target i = SOME (SOME nm))
+Proof
+  Induct >> simp[fmp_collect_invokes_def] >>
+  rpt gen_tac >> Cases_on `fmp_invoke_target h` >> simp[] >>
+  Cases_on `fmp_collect_invokes xs` >> simp[] >>
+  rename1 `fmp_invoke_target h = SOME target` >>
+  Cases_on `target` >> simp[] >> strip_tac >>
+  gvs[RIGHT_AND_OVER_OR, EXISTS_OR_THM] >> metis_tac[]
+QED
+
+Triviality scan_insts_needs_fmp:
+  !xs. (fmp_scan_insts xs).fi_needs_fmp <=>
+    ?i. MEM i xs /\ fmp_opcode_needs_fmp i.inst_opcode
+Proof
+  Induct >> simp[fmp_scan_insts_def, fmp_info_bottom_def, fmp_info_join_def] >>
+  metis_tac[]
+QED
+
+Triviality callee_info_needs_iff:
+  (case fmp_callee_info infos i of NONE => F | SOME c => c.fi_needs_fmp) <=>
+  ?nm c. fmp_invoke_target i = SOME (SOME nm) /\
+    FLOOKUP infos nm = SOME c /\ c.fi_needs_fmp
+Proof
+  Cases_on `fmp_invoke_target i` >> simp[fmp_callee_info_def] >>
+  rename1 `fmp_invoke_target i = SOME opt` >> Cases_on `opt` >> simp[] >>
+  Cases_on `FLOOKUP infos x` >> simp[]
+QED
+
+Theorem fmp_stage_root_iff_touch[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE ==>
+  (IS_SOME (fmp_stage_root infos ctx fn) <=> fmp_entry_touch_blocks infos fn <> [])
+Proof
+  strip_tac >>
+  `analyze_fmp_context ctx = SOME infos /\ lookup_function fn.fn_name ctx.ctx_functions = SOME fn` by
+    gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def, fmp_lower_input_def, AllCaseEqs()] >>
+  `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  drule analyze_fmp_context_valid >> simp[fmp_info_valid_def] >> strip_tac >>
+  `?targets info. fmp_function_targets ctx fn = SOME targets /\
+    FLOOKUP infos fn.fn_name = SOME info /\
+    fmp_join_target_info infos targets (fmp_direct_info fn) = SOME info` by metis_tac[] >>
+  `fmp_collect_invokes (fn_insts fn) = SOME targets` by
+    gvs[fmp_function_targets_def, AllCaseEqs()] >>
+  `IS_SOME (fmp_stage_root infos ctx fn) <=> info.fi_needs_fmp` by
+    (reverse eq_tac >- metis_tac[fmp_stage_root_exists, optionTheory.IS_SOME_EXISTS] >>
+     simp[fmp_stage_root_def] >> Cases_on `info.fi_needs_fmp` >> simp[]) >>
+  `!bb. MEM bb fn.fn_blocks ==> MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
+    (rpt strip_tac >> irule current_all_labels_dfs_pre >>
+     simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+  drule fmp_join_target_info_needs_iff >> simp[] >> disch_then (fn th => once_rewrite_tac[th]) >>
+  simp[fmp_direct_info_def, scan_insts_needs_fmp, fmp_entry_touch_blocks_def,
+       FILTER_EQ_NIL, EVERY_MEM, EXISTS_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
+  `!nm. MEM nm targets <=>
+    ?bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\
+           fmp_invoke_target i = SOME (SOME nm)` by
+    (qpat_assum `fmp_collect_invokes _ = _`
+       (mp_then Any mp_tac collect_invokes_target) >>
+     simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  simp[callee_info_needs_iff] >>
+  metis_tac[]
+QED
+
+Theorem fmp_stage_entry_roots_agree:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\ wf_function fn /\
+  all_reachable fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
+  fn_is_context_entry ctx fn /\ fn_is_context_entry ctx2 fn ==>
+  fmp_stage_roots infos ctx fn = fmp_stage_roots infos2 ctx2 fn
+Proof
+  strip_tac >>
+  `fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn` by
+    metis_tac[fmp_stage_touch_agrees] >>
+  `IS_SOME (fmp_stage_root infos ctx fn) = IS_SOME (fmp_stage_root infos2 ctx2 fn)` by
+    metis_tac[fmp_stage_root_iff_touch] >>
+  `fmp_stage_root infos ctx fn = fmp_stage_root infos2 ctx2 fn` by
+    (qpat_x_assum `IS_SOME _ = IS_SOME _` mp_tac >>
+     simp[fmp_stage_root_def] >> rpt (COND_CASES_TAC >> simp[]) >>
+     Cases_on `split_fmp_entry fn` >> Cases_on `fn.fn_blocks` >>
+     simp[] >> rename1 `split_fmp_entry _ = SOME root` >> Cases_on `root` >> simp[]) >>
+  `fmp_entry_root_blocks infos fn = fmp_entry_root_blocks infos2 fn` by
+    metis_tac[fmp_entry_roots_same_touch] >>
+  simp[fmp_stage_roots_def]
+QED
+
 Theorem call_decode_decision[local]:
   decode_invoke inst = SOME (nm,ops ++ if p then [Var x] else []) /\
   decode_invoke inst = SOME (nm,ops ++ if q then [Var y] else []) ==>

@@ -41,6 +41,16 @@ Proof
   simp[fmp_entry_root_blocks_def, fmp_entry_after_use_def, fmp_entry_touch_blocks_def]
 QED
 
+Theorem fmp_entry_roots_same_touch:
+  fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn ==>
+  fmp_entry_root_blocks infos fn = fmp_entry_root_blocks infos2 fn
+Proof
+  Cases_on `fn.fn_blocks` >- simp[fmp_entry_root_blocks_def] >>
+  strip_tac >> drule fmp_root_blocks_eq >>
+  disch_then (fn th => PURE_REWRITE_TAC[th]) >>
+  simp[fmp_entry_after_use_def]
+QED
+
 Triviality fmp_entry_after_use_reach:
   MEM lbl (fmp_entry_after_use infos fn) <=>
   ?bb succ.
