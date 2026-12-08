@@ -123,9 +123,90 @@ Proof
   rw[value_result_typed_def] >> metis_tac[]
 QED
 
+Theorem no_inf_array[local]:
+  (!v. value_no_inf tv v) /\ default_inf_leaves_ok (K F) tv ==>
+  !bd. (!v. value_no_inf (ArrayTV tv bd) v) /\
+       default_inf_leaves_ok (K F) (ArrayTV tv bd)
+Proof
+  strip_tac >>
+  `(!vs. all_inf_leaves_ok (K F) tv vs) /\
+   (!kvs. sparse_inf_leaves_ok (K F) tv kvs)` by
+    (conj_tac >- (Induct >> simp[inf_leaves_ok_def]) >>
+     Induct >> simp[inf_leaves_ok_def] >>
+     Cases >> simp[inf_leaves_ok_def]) >>
+  Cases >> simp[default_inf_leaves_ok_def] >>
+  Cases >> simp[inf_leaves_ok_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >> simp[inf_leaves_ok_def]
+QED
+
+Theorem no_inf_tuple[local]:
+  !tvs. EVERY (\tv. (!v. value_no_inf tv v) /\ default_inf_leaves_ok (K F) tv) tvs ==>
+  (!vs. values_inf_leaves_ok (K F) tvs vs) /\ defaults_inf_leaves_ok (K F) tvs
+Proof
+  Induct >> simp[inf_leaves_ok_def, default_inf_leaves_ok_def] >>
+  rpt strip_tac >> res_tac >> simp[] >>
+  Cases_on `vs` >> simp[inf_leaves_ok_def]
+QED
+
+Theorem no_inf_fields[local]:
+  !names tvs. LENGTH names = LENGTH tvs /\
+  EVERY (\tv. (!v. value_no_inf tv v) /\ default_inf_leaves_ok (K F) tv) tvs ==>
+  (!fields. fields_inf_leaves_ok (K F) (ZIP (names,tvs)) fields) /\
+  default_fields_inf_leaves_ok (K F) (ZIP (names,tvs))
+Proof
+  Induct
+  >- (Cases >> simp[default_inf_leaves_ok_def] >>
+      Cases >> simp[inf_leaves_ok_def]) >>
+  gen_tac >> Cases >> simp[inf_leaves_ok_def, default_inf_leaves_ok_def] >>
+  rpt strip_tac >> res_tac >> simp[] >>
+  Cases_on `fields` >> simp[inf_leaves_ok_def] >>
+  rename1 `fields_inf_leaves_ok _ _ (entry::rest)` >>
+  PairCases_on `entry` >> simp[inf_leaves_ok_def]
+QED
+
+Theorem assignable_type_evaluate_inf_leaves[local]:
+  (!tenv ty tv. evaluate_type tenv ty = SOME tv /\ assignable_type tenv ty ==>
+    (!v. value_no_inf tv v) /\ default_inf_leaves_ok (K F) tv) /\
+  (!tenv tys acc tvs. evaluate_types tenv tys acc = SOME tvs /\
+    EVERY (assignable_type tenv) tys /\
+    EVERY (\tv. (!v. value_no_inf tv v) /\ default_inf_leaves_ok (K F) tv) acc ==>
+    EVERY (\tv. (!v. value_no_inf tv v) /\ default_inf_leaves_ok (K F) tv) tvs)
+Proof
+  ho_match_mp_tac evaluate_type_ind >> rpt conj_tac >> rpt gen_tac
+  >- (Cases_on `bt` >> simp[evaluate_type_def, assignable_type_def, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[default_inf_leaves_ok_def] >>
+      Cases_on `v` >> simp[inf_leaves_ok_def] >>
+      rename1 `BytesT bd` >> Cases_on `bd` >>
+      gvs[evaluate_type_def, inf_leaves_ok_def, default_inf_leaves_ok_def])
+  >- (simp[evaluate_type_def, assignable_type_def, AllCaseEqs(), PULL_EXISTS] >>
+      rpt strip_tac >> gvs[default_inf_leaves_ok_def] >>
+      imp_res_tac no_inf_tuple >> simp[] >>
+      Cases_on `v` >> simp[inf_leaves_ok_def] >>
+      rename1 `ArrayV av` >> Cases_on `av` >> simp[inf_leaves_ok_def])
+  >- (simp[evaluate_type_def, assignable_type_def, AllCaseEqs(), PULL_EXISTS] >>
+      rpt strip_tac >> gvs[] >> metis_tac[no_inf_array])
+  >- (strip_tac >> rpt gen_tac >>
+      simp[evaluate_type_def, assignable_type_def, AllCaseEqs(), PULL_EXISTS] >>
+      rpt strip_tac >> gvs[default_inf_leaves_ok_def] >>
+      `LENGTH (MAP FST args) = LENGTH tvs` by
+        (qpat_x_assum `evaluate_types _ _ _ = SOME _` mp_tac >>
+         rw[evaluate_types_OPT_MMAP, OPTION_MAP_EQ_SOME,
+            OPT_MMAP_SOME_IFF, PULL_EXISTS]) >>
+      `EVERY (\tv. (!v. value_no_inf tv v) /\ default_inf_leaves_ok (K F) tv) tvs` by
+        (first_x_assum irule >> gvs[EVERY_MAP, combinTheory.o_DEF]) >>
+      drule_all_then strip_assume_tac no_inf_fields >> simp[] >>
+      Cases_on `v` >> simp[inf_leaves_ok_def])
+  >- (simp[evaluate_type_def, assignable_type_def, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[default_inf_leaves_ok_def] >>
+      Cases_on `v` >> simp[inf_leaves_ok_def])
+  >- simp[assignable_type_def]
+  >- (rw[evaluate_type_def, EVERY_MEM] >> gvs[MEM_REVERSE]) >>
+  rw[evaluate_type_def, AllCaseEqs()] >> gvs[] >> metis_tac[]
+QED
+
 Theorem assignable_type_evaluate_no_inf:
   assignable_type tenv ty /\ evaluate_type tenv ty = SOME tv ==>
   !v. value_no_inf tv v
 Proof
-  cheat
+  metis_tac[assignable_type_evaluate_inf_leaves]
 QED
