@@ -12,6 +12,58 @@ Proof
   fs[MAX_LE] >> metis_tac[]
 QED
 
+Triviality block_end_fold_upper:
+  !blocks acc.
+    (!l n. FLOOKUP acc l = SOME n ==> n <= (cap:num)) /\
+    (!bb. MEM bb blocks ==> bound bb <= cap) /\
+    FLOOKUP (FOLDL (\m bb. m |+ (bb.bb_label,bound bb)) acc blocks)
+      lbl = SOME n ==> n <= cap
+Proof
+  Induct >- (simp[] >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  first_x_assum (qspec_then `acc |+ (h.bb_label,bound h)` mp_tac) >>
+  fs[FLOOKUP_UPDATE, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality live_end_fold_upper:
+  !entries seed. seed <= (cap:num) /\
+    (!e x. e <= cap /\ MEM x entries ==> combine e x <= cap) ==>
+    FOLDL combine seed entries <= cap
+Proof
+  Induct >> simp[] >> metis_tac[]
+QED
+
+Theorem concretize_entry_block_ends_upper:
+  THE (global_reserved_end reserved 0) <= cap /\
+  (!a sz. MEM (a,sz) (case static_alloca_items fn of NONE => [] | SOME xs => xs) ==>
+          THE (FLOOKUP layout.cl_positions a) + sz <= cap) /\
+  (!a p sz. MEM (a,p,sz) (imported_mems_used ctx fn) ==> p + sz <= cap) /\
+  FLOOKUP (concretize_entry_block_ends fuel ctx reserved layout fn) lbl = SOME bound ==>
+  bound <= cap
+Proof
+  strip_tac >>
+  qpat_x_assum `FLOOKUP (concretize_entry_block_ends _ _ _ _ _) _ = _`
+    (mp_tac o REWRITE_RULE[concretize_entry_block_ends_def]) >>
+  simp[] >> strip_tac >> irule block_end_fold_upper >>
+  qexistsl_tac [`FEMPTY`, `fn.fn_blocks`,
+    `\bb. FOLDL (\e (a,p,sz).
+      case FLOOKUP (context_mem_livesets fuel ctx fn
+        (bp_analyze_fuel fuel (cfg_analyze fn) fn) (cfg_analyze fn)) a of
+        NONE => e
+      | SOME uses =>
+          if EXISTS (\(l,k). l = bb.bb_label) uses then MAX e (p+sz) else e)
+      (THE (global_reserved_end reserved 0))
+      (MAP (\(a,sz). (a,THE (FLOOKUP layout.cl_positions a),sz))
+         (case static_alloca_items fn of NONE => [] | SOME xs => xs) ++
+       imported_mems_used ctx fn)`, `lbl`] >>
+  simp[] >>
+  rpt strip_tac >>
+  irule live_end_fold_upper >>
+  simp[MEM_APPEND, MEM_MAP, EXISTS_PROD, FORALL_PROD] >>
+  rpt strip_tac >> gvs[] >> CASE_TAC >> simp[] >>
+  IF_CASES_TAC >> simp[MAX_LE] >> metis_tac[]
+QED
+
 Triviality block_end_fold_lookup:
   !blocks acc.
     (MEM lbl (MAP (\bb. bb.bb_label) blocks) \/ FLOOKUP acc lbl = SOME (bound lbl)) ==>

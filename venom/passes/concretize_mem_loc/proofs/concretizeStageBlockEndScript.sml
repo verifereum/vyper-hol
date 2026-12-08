@@ -3,6 +3,7 @@ Ancestors
   concretizeLocalBlockEnd concretizeInvokeBlockEnd concretizeBlockEnd
   concretizeStageLookup concretizePtrExecutedCoverage concretizePtrAllocationSize
   concretizePtrStagePlacements concretizePtrOwnerPath concretizePtrHistoryCfg
+  concretizePtrStageBounds concretizePtrImportOrigins
   concretizePtrTaggedCallLiveness concretizePtrActivationChronology concretizePtrActivationBirths
   concretizePtrSourceOwnership concretizePtrChronologicalHistory
   staticLayoutAllocatorProofs staticLayoutFoldProofs o1ScheduleDecompHelpers
@@ -19,6 +20,8 @@ Triviality concretize_entry_stage_layout:
   lookup_function entry C'.ctx_functions = SOME output ==>
   ?observed items layout.
     static_alloca_items fn = SOME items /\
+    o1_walk_view rpolicy 2 C' fn observed /\
+    ctx_fn_names observed.cu_context = ctx_fn_names C /\
     concretize_function_fuel_in_context (concretize_memloc_fuel fn)
       observed.cu_context C.ctx_global_reserved fn = SOME output /\
     output = (apply_context_concretize_layout observed.cu_context layout fn) with
@@ -258,4 +261,40 @@ Proof
   qpat_x_assum `THE (global_reserved_end _ _) <= _` mp_tac >>
   PURE_ASM_REWRITE_TAC[optionTheory.THE_DEF] >>
   qpat_assum `lo <= global_end` mp_tac >> decide_tac
+QED
+
+Theorem concretize_stage_block_end_le_max_live:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  o1_ctx_shape C /\ callee_first names C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\
+  FLOOKUP output.fn_bb_eom lbl = SOME bound ==>
+  bound <= eom
+Proof
+  strip_tac >>
+  `C.ctx_entry = SOME entry /\ C.ctx_global_reserved = C'.ctx_global_reserved` by
+    fs[ctx_pass_stage_def] >>
+  drule_all ptr_stage_lookup_origin >> strip_tac >>
+  drule_all concretize_entry_stage_layout >> strip_tac >>
+  rename1 `output =
+    (apply_context_concretize_layout layout_obs.cu_context layout fn) with fn_bb_eom := _` >>
+  `MEM output C'.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `THE (global_reserved_end C.ctx_global_reserved 0) <= eom` by
+    (drule ptr_max_live_global_bound >> strip_tac >> gvs[]) >>
+  `!a sz. MEM (a,sz) items ==> THE (FLOOKUP layout.cl_positions a) + sz <= eom` by
+    (rpt strip_tac >>
+     drule_all ptr_layout_own_mems >> disch_then (qspecl_then [`layout`, `layout_obs.cu_context`] assume_tac) >>
+     `MEM (a,THE (FLOOKUP layout.cl_positions a),sz) output.fn_mems_used` by gvs[] >>
+     drule_all ptr_stage_mems_endpoint_bound >> simp[]) >>
+  `!a p sz. MEM (a,p,sz) (imported_mems_used layout_obs.cu_context fn) ==> p + sz <= eom` by
+    (rpt strip_tac >> drule_all ptr_stage_import_lookup >> strip_tac >>
+     rename1 `MEM (a,p,sz) callee.fn_mems_used` >>
+     `MEM callee C'.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+     drule_all ptr_stage_mems_endpoint_bound >> simp[]) >>
+  mp_tac (Q.INST [`fuel` |-> `concretize_memloc_fuel fn`, `ctx` |-> `layout_obs.cu_context`,
+    `reserved` |-> `C.ctx_global_reserved`, `cap` |-> `eom`]
+    concretize_entry_block_ends_upper) >>
+  fs[] >> metis_tac[]
 QED
