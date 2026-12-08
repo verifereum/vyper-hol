@@ -1,6 +1,6 @@
 Theory dftReadWindowAbortTrial
 Ancestors dftNonSsa dftDefs dftStructural venomEffects venomInst
-  finite_map list rich_list
+  finite_map list rich_list arithmetic decodeAbortDefs
 
 Triviality abort_lookup_untouched:
   !xs acc runs id.
@@ -227,4 +227,112 @@ Proof
   qpat_x_assum `FLOOKUP (FST (FOLDL _ _ suf)) _ = _` mp_tac >>
   simp[dft_eda_def, add_abort_run_deps_def, LET_THM, FILTER_APPEND, is_pseudo_def,
        Abbr `st`, Abbr `prf`, Abbr `suf`, FOLDL_APPEND]
+QED
+
+Triviality abort_slice_when_compatible:
+  (!i. lo <= i /\ i < hi ==>
+      dft_abort_kind (EL i bi).inst_opcode = NoFail \/
+      dft_abort_kind (EL i bi).inst_opcode = CanRevert) /\
+  lo <= hi /\ hi <= LENGTH bi ==>
+  EVERY (\i. dft_abort_kind i.inst_opcode = NoFail \/
+             dft_abort_kind i.inst_opcode = CanRevert)
+    (TAKE (hi - lo) (DROP lo bi))
+Proof
+  strip_tac >>
+  `hi - lo <= LENGTH (DROP lo bi)` by simp[] >>
+  simp[EVERY_EL, LENGTH_TAKE_EQ] >> rpt strip_tac >>
+  `n + lo < hi /\ lo <= n + lo /\ n + lo < LENGTH bi` by
+    (qpat_x_assum `n < hi - lo` mp_tac >>
+     qpat_x_assum `lo <= hi` mp_tac >>
+     qpat_x_assum `hi <= LENGTH bi` mp_tac >>
+     numLib.DECIDE_TAC) >>
+  simp[EL_TAKE, EL_DROP]
+QED
+
+Triviality abort_slice_split:
+  j < p /\ p < LENGTH bi ==>
+  bi = TAKE j bi ++ [EL j bi] ++
+    TAKE (p - SUC j) (DROP (SUC j) bi) ++ [EL p bi] ++ DROP (SUC p) bi
+Proof
+  strip_tac >>
+  `SUC j <= p /\ j < LENGTH bi` by metis_tac[LESS_TRANS, LESS_EQ] >>
+  `p - SUC j + SUC j = p` by simp[SUB_ADD] >>
+  `p - SUC j < LENGTH (DROP (SUC j) bi)` by
+    (qpat_x_assum `SUC j <= p` mp_tac >>
+     qpat_x_assum `p < LENGTH bi` mp_tac >>
+     simp[LENGTH_DROP] >> numLib.DECIDE_TAC) >>
+  qspecl_then [`p - SUC j`, `DROP (SUC j) bi`] mp_tac TAKE_DROP_SUC >>
+  simp[DROP_DROP_T, EL_DROP, ADD1, ADD_ASSOC] >> strip_tac >>
+  qspecl_then [`j`, `bi`] mp_tac TAKE_DROP_SUC >>
+  pop_assum mp_tac >>
+  asm_simp_tac bool_ss [ADD1, GSYM APPEND_ASSOC] >>
+  disch_then SUBST1_TAC >> simp[]
+QED
+
+Triviality dft_eda_assert_run_at:
+  ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\
+  p < LENGTH bi /\ (EL p bi).inst_opcode = ASSERT /\
+  (!i. i < p ==> dft_abort_kind (EL i bi).inst_opcode = NoFail \/
+                  dft_abort_kind (EL i bi).inst_opcode = CanRevert) ==>
+  FLOOKUP (dft_eda bi) (EL p bi).inst_id = SOME []
+Proof
+  strip_tac >> irule dft_eda_first_assert_run >> simp[] >>
+  qexistsl_tac [`DROP (SUC p) bi`, `TAKE p bi`] >>
+  simp[TAKE_DROP_SUC, EVERY_EL, LENGTH_TAKE_EQ, EL_TAKE]
+QED
+
+Triviality dft_eda_same_assert_run_at:
+  ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\
+  j < p /\ p < LENGTH bi /\
+  (EL j bi).inst_opcode = ASSERT /\ (EL p bi).inst_opcode = ASSERT /\
+  (!i. j < i /\ i < p ==> dft_abort_kind (EL i bi).inst_opcode = NoFail \/
+                           dft_abort_kind (EL i bi).inst_opcode = CanRevert) ==>
+  FLOOKUP (dft_eda bi) (EL p bi).inst_id = FLOOKUP (dft_eda bi) (EL j bi).inst_id
+Proof
+  strip_tac >> irule dft_eda_same_assert_run >> simp[] >>
+  qexistsl_tac [`TAKE (p - SUC j) (DROP (SUC j) bi)`,
+                `DROP (SUC p) bi`, `TAKE j bi`] >>
+  simp[abort_slice_split] >> irule abort_slice_when_compatible >>
+  metis_tac[LESS_EQ, LESS_EQ_LESS_TRANS, LESS_IMP_LESS_OR_EQ]
+QED
+
+Triviality read_window_abort_compatible:
+  read_window_anchored bi k m /\ k <= i /\ i <= m ==>
+  dft_abort_kind (EL i bi).inst_opcode = NoFail \/
+  dft_abort_kind (EL i bi).inst_opcode = CanRevert
+Proof
+  simp[read_window_anchored_def] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `i = k`
+  >- gvs[dft_abort_kind_def] >>
+  `k < i` by metis_tac[LESS_OR_EQ] >>
+  qpat_x_assum `!p. k < p /\ _ ==> _` (qspec_then `i` mp_tac) >>
+  simp[pure_decode_opcode_def, operand_only_opcode_def] >>
+  strip_tac >> gvs[dft_abort_kind_def]
+QED
+
+Theorem read_window_assert_abort_deps:
+  ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\
+  read_window_anchored bi k m /\ k < p /\ p <= m /\
+  (EL p bi).inst_opcode = ASSERT /\
+  ((!i. i < k ==> dft_abort_kind (EL i bi).inst_opcode = NoFail \/
+                  dft_abort_kind (EL i bi).inst_opcode = CanRevert) \/
+   (?j. j < k /\ (EL j bi).inst_opcode = ASSERT /\
+        !i. j < i /\ i < k ==> dft_abort_kind (EL i bi).inst_opcode = NoFail \/
+                               dft_abort_kind (EL i bi).inst_opcode = CanRevert)) ==>
+  FLOOKUP (dft_eda bi) (EL p bi).inst_id = SOME [] \/
+  ?j. j < k /\ (EL j bi).inst_opcode = ASSERT /\
+      FLOOKUP (dft_eda bi) (EL p bi).inst_id = FLOOKUP (dft_eda bi) (EL j bi).inst_id
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `p < LENGTH bi` by metis_tac[read_window_anchored_def, LESS_EQ_LESS_TRANS] >>
+  qpat_x_assum `(!i. i < k ==> _) \/ _` strip_assume_tac
+  >- (disj1_tac >> irule dft_eda_assert_run_at >> simp[] >>
+      gen_tac >> strip_tac >> Cases_on `i < k` >> simp[] >>
+      irule read_window_abort_compatible >>
+      qexistsl_tac [`k`,`m`] >> metis_tac[NOT_LESS, LESS_IMP_LESS_OR_EQ, LESS_EQ_TRANS]) >>
+  disj2_tac >> qexists_tac `j` >> simp[] >>
+  irule dft_eda_same_assert_run_at >> simp[] >>
+  rpt strip_tac >> Cases_on `i < k` >> simp[] >>
+  irule read_window_abort_compatible >>
+  qexistsl_tac [`k`,`m`] >> metis_tac[NOT_LESS, LESS_IMP_LESS_OR_EQ, LESS_EQ_TRANS]
 QED
