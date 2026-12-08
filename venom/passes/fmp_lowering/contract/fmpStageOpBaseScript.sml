@@ -42,7 +42,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem frame_reachable_entry_frame[local]:
+Theorem frame_reachable_entry_frame:
   !vs C stk PG G tn fn inst s.
   frame_reachable vs C stk PG G tn fn inst s ==>
   ?name. C.ctx_entry = SOME name /\

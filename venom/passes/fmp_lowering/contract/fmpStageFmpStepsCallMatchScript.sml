@@ -319,7 +319,7 @@ Proof
   Cases_on `FLOOKUP infos x` >> simp[]
 QED
 
-Theorem fmp_stage_root_iff_touch[local]:
+Theorem fmp_stage_root_iff_touch:
   fmp_stage_lowered infos ctx runner fn fn' /\
   wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE ==>
   (IS_SOME (fmp_stage_root infos ctx fn) <=> fmp_entry_touch_blocks infos fn <> [])
@@ -353,6 +353,15 @@ Proof
   metis_tac[]
 QED
 
+Theorem fmp_stage_has_root_agrees:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\ wf_function fn /\
+  all_reachable fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE ==>
+  IS_SOME (fmp_stage_root infos ctx fn) = IS_SOME (fmp_stage_root infos2 ctx2 fn)
+Proof
+  metis_tac[fmp_stage_touch_agrees, fmp_stage_root_iff_touch]
+QED
+
 Theorem fmp_stage_entry_roots_agree:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\ wf_function fn /\
@@ -364,7 +373,7 @@ Proof
   `fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn` by
     metis_tac[fmp_stage_touch_agrees] >>
   `IS_SOME (fmp_stage_root infos ctx fn) = IS_SOME (fmp_stage_root infos2 ctx2 fn)` by
-    metis_tac[fmp_stage_root_iff_touch] >>
+    metis_tac[fmp_stage_has_root_agrees] >>
   `fmp_stage_root infos ctx fn = fmp_stage_root infos2 ctx2 fn` by
     (qpat_x_assum `IS_SOME _ = IS_SOME _` mp_tac >>
      simp[fmp_stage_root_def] >> rpt (COND_CASES_TAC >> simp[]) >>
@@ -548,4 +557,21 @@ Proof
   `wf_function fn'` by metis_tac[fmp_call_target_wf] >>
   gvs[] >> drule_all call_match_witnesses >> strip_tac >>
   qexistsl [`callee'`,`infos_c`,`ctx_c`,`runner_c`,`extra`] >> simp[]
+QED
+
+Theorem fmp_stage_entry_phase_agrees:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\ wf_function fn /\
+  all_reachable fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
+  fn_is_context_entry ctx fn /\ fn_is_context_entry ctx2 fn ==>
+  fmp_stage_entry_phase infos ctx fn lbl idx =
+  fmp_stage_entry_phase infos2 ctx2 fn lbl idx
+Proof
+  strip_tac >>
+  `fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn` by
+    metis_tac[fmp_stage_touch_agrees] >>
+  `fmp_stage_roots infos ctx fn = fmp_stage_roots infos2 ctx2 fn` by
+    metis_tac[fmp_stage_entry_roots_agree] >>
+  simp[fmp_stage_entry_phase_def, fmp_stage_root_at_def,
+       fmp_entry_phase_def, fmp_entry_after_use_def]
 QED
