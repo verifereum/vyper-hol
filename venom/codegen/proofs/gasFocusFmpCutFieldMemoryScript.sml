@@ -203,39 +203,6 @@ Proof
   drule_all fmp_stage_invoke_arity_static >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all fmp_cov_frame_pos >> strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  `?bs. lookup_block s.vs_current_bb fn.fn_blocks = SOME bs /\
-        get_instruction bs s.vs_inst_idx = SOME inst` by
-    metis_tac[active_inst_block_lookup] >>
-  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-        get_instruction bt t.vs_inst_idx = SOME ti` by
-    metis_tac[active_inst_block_lookup] >>
-  first_x_assum drule >> strip_tac >>
-  qexistsl [`infos`, `ctx`, `runner`, `bs`, `bt`] >> fs[get_instruction_def]
-QED
-*)
-(* Original statement before the scratch truth screen
-Theorem cut_aligned_layout:
-  wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\
-  active_inst fn inst s /\ active_inst fn' ti t /\
-  fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C4.ctx_functions = SOME fn' ==>
-  ?infos ctx runner bs bt.
-    fmp_stage_lowered infos ctx runner fn fn' /\
-    t.vs_current_bb = s.vs_current_bb /\ w2n t.vs_initial_fmp = fmp0 /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bs /\
-    s.vs_inst_idx < LENGTH bs.bb_instructions /\
-    inst = EL s.vs_inst_idx bs.bb_instructions /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-    get_instruction bt t.vs_inst_idx = SOME ti /\
-    t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) s.vs_current_bb bs.bb_instructions s.vs_inst_idx +
-      (if restored /\ (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
-       then 1 else 0)
-*)
 Theorem cut_aligned_layout:
   wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\
   active_inst fn inst s /\ active_inst fn' ti t /\
@@ -254,7 +221,16 @@ Theorem cut_aligned_layout:
       (if restored /\ (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
        then 1 else 0)
 Proof
-  cheat
+  strip_tac >> drule_all fmp_cov_frame_pos >> strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `?bs. lookup_block s.vs_current_bb fn.fn_blocks = SOME bs /\
+        get_instruction bs s.vs_inst_idx = SOME inst` by
+    metis_tac[active_inst_block_lookup] >>
+  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
+        get_instruction bt t.vs_inst_idx = SOME ti` by
+    metis_tac[active_inst_block_lookup] >>
+  first_x_assum drule >> strip_tac >>
+  qexistsl [`infos`, `ctx`, `runner`, `bs`, `bt`] >> fs[get_instruction_def]
 QED
 
 (* The induction stays on the observed C4 history. Each earlier source
