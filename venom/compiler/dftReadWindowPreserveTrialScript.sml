@@ -222,7 +222,7 @@ Proof
   metis_tac[MEM_FLAT, EL_MEM, MEM_MAP]
 QED
 
-Theorem dft_block_preserves_read_window_anchor:
+Theorem dft_block_preserves_read_window:
   !bb order k m k' m'.
     bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
     non_pseudo_defs_before_uses bb.bb_instructions /\
@@ -231,7 +231,11 @@ Theorem dft_block_preserves_read_window_anchor:
     k' < m' /\ m' < LENGTH (dft_block order bb).bb_instructions /\
     (EL k' (dft_block order bb).bb_instructions).inst_id = (EL k bb.bb_instructions).inst_id /\
     (EL m' (dft_block order bb).bb_instructions).inst_id = (EL m bb.bb_instructions).inst_id ==>
-    read_window_anchored (dft_block order bb).bb_instructions k' m'
+    read_window_anchored (dft_block order bb).bb_instructions k' m' /\
+    !p. k' < p /\ p <= m' ==>
+        (?q. k < q /\ q <= m /\
+             EL p (dft_block order bb).bb_instructions = EL q bb.bb_instructions) \/
+        pure_decode_opcode (EL p (dft_block order bb).bb_instructions).inst_opcode
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `src = bb.bb_instructions` >>
@@ -291,42 +295,88 @@ Proof
    k' - LENGTH prefix < LENGTH suffix /\ m' - LENGTH prefix < LENGTH suffix /\
    EL (k' - LENGTH prefix) suffix = EL k' dst /\ EL (m' - LENGTH prefix) suffix = EL m' dst` by
     metis_tac[suffix_pos_from_full] >>
-  PURE_REWRITE_TAC [read_window_anchored_def] >> rpt conj_tac
-  >- first_assum ACCEPT_TAC
-  >- first_assum ACCEPT_TAC
-  >- metis_tac[]
-  >- metis_tac[] >>
-  gen_tac >> strip_tac >>
-  rename1 `k' < r` >>
-  `LENGTH prefix <= r /\ r < LENGTH dst /\
-   k' - LENGTH prefix < m' - LENGTH prefix /\
-   k' - LENGTH prefix < r - LENGTH prefix /\ r - LENGTH prefix <= m' - LENGTH prefix` by decide_tac >>
-  `EL (r - LENGTH prefix) suffix = EL r dst` by
-    (qpat_x_assum `dst = prefix ++ suffix` SUBST_ALL_TAC >> simp[EL_APPEND2]) >>
-  qpat_x_assum `dst = prefix ++ suffix` kall_tac >>
-  `?q. q < LENGTH src /\ (EL q src).inst_id = (EL r dst).inst_id /\
-        ((k < q /\ q <= m) \/
-         (q < k /\ pure_decode_opcode (EL q src).inst_opcode /\
-          !w. MEM (Var w) (EL q src).inst_operands ==> anchored_before src k q w))` by
-    (mp_tac (Q.INST [`a` |-> `k' - LENGTH (prefix:instruction list)`, `b` |-> `m' - LENGTH (prefix:instruction list)`,
-                    `out_suffix` |-> `suffix:instruction list`]
-             dft_block_read_window_interval) >>
-     impl_tac
-     >- (rpt conj_tac >> simp[markerTheory.Abbrev_def] >> metis_tac[]) >>
-     disch_then (qspec_then `r - LENGTH (prefix:instruction list)` mp_tac) >> metis_tac[]) >>
-  `f q = r` by metis_tac[id_position_distinct] >>
-  `pure_decode_opcode (EL q src).inst_opcode \/ (EL q src).inst_opcode = ASSERT` by
-    (fs[read_window_anchored_def] >> metis_tac[]) >>
-  `pure_decode_opcode (EL r dst).inst_opcode \/ (EL r dst).inst_opcode = ASSERT` by
-    metis_tac[] >>
-  simp[] >> gen_tac >> strip_tac >>
-  `MEM (Var v) (EL q src).inst_operands /\ ~is_pseudo (EL q src).inst_opcode` by
-    metis_tac[pure_assert_nonpseudo] >>
-  (mp_tac (Q.INST [`src` |-> `src:instruction list`, `dst` |-> `dst:instruction list`,
-                  `k` |-> `k:num`, `m` |-> `m:num`, `f` |-> `f:num -> num`]
-           read_window_operand_transport) >>
-  impl_tac >- (rpt conj_tac >> metis_tac[]) >>
-  disch_then (qspecl_then [`r`,`q`,`v`] mp_tac) >> metis_tac[])
+  `!r. k' < r /\ r <= m' ==>
+      (pure_decode_opcode (EL r dst).inst_opcode \/ (EL r dst).inst_opcode = ASSERT) /\
+      (!v. MEM (Var v) (EL r dst).inst_operands ==>
+         (?i. k' <= i /\ i < r /\ MEM v (EL i dst).inst_outputs) \/ anchored_before dst k' r v) /\
+      ((?q. k < q /\ q <= m /\ EL r dst = EL q src) \/ pure_decode_opcode (EL r dst).inst_opcode)` by
+  (gen_tac >> strip_tac >>
+    `LENGTH prefix <= r /\ r < LENGTH dst /\
+     k' - LENGTH prefix < m' - LENGTH prefix /\
+     k' - LENGTH prefix < r - LENGTH prefix /\ r - LENGTH prefix <= m' - LENGTH prefix` by decide_tac >>
+    `EL (r - LENGTH prefix) suffix = EL r dst` by
+      (qpat_x_assum `dst = prefix ++ suffix` SUBST_ALL_TAC >> simp[EL_APPEND2]) >>
+    qpat_x_assum `dst = prefix ++ suffix` kall_tac >>
+    `?q. q < LENGTH src /\ (EL q src).inst_id = (EL r dst).inst_id /\
+          ((k < q /\ q <= m) \/
+           (q < k /\ pure_decode_opcode (EL q src).inst_opcode /\
+            !w. MEM (Var w) (EL q src).inst_operands ==> anchored_before src k q w))` by
+      (mp_tac (Q.INST [`a` |-> `k' - LENGTH (prefix:instruction list)`, `b` |-> `m' - LENGTH (prefix:instruction list)`,
+                      `out_suffix` |-> `suffix:instruction list`]
+               dft_block_read_window_interval) >>
+       impl_tac
+       >- (rpt conj_tac >> simp[markerTheory.Abbrev_def] >> metis_tac[]) >>
+       disch_then (qspec_then `r - LENGTH (prefix:instruction list)` mp_tac) >> metis_tac[]) >>
+    `f q = r` by metis_tac[id_position_distinct] >>
+    `pure_decode_opcode (EL q src).inst_opcode \/ (EL q src).inst_opcode = ASSERT` by
+      (fs[read_window_anchored_def] >> metis_tac[]) >>
+    `pure_decode_opcode (EL r dst).inst_opcode \/ (EL r dst).inst_opcode = ASSERT` by
+      metis_tac[] >>
+    `!v. MEM (Var v) (EL r dst).inst_operands ==>
+       (?i. k' <= i /\ i < r /\ MEM v (EL i dst).inst_outputs) \/ anchored_before dst k' r v` by
+      (gen_tac >> strip_tac >>
+       `MEM (Var v) (EL q src).inst_operands /\ ~is_pseudo (EL q src).inst_opcode` by
+         metis_tac[pure_assert_nonpseudo] >>
+       mp_tac (Q.INST [`src` |-> `src:instruction list`, `dst` |-> `dst:instruction list`,
+                      `k` |-> `k:num`, `m` |-> `m:num`, `f` |-> `f:num -> num`]
+               read_window_operand_transport) >>
+       impl_tac >- (rpt conj_tac >> metis_tac[]) >>
+       disch_then (qspecl_then [`r`,`q`,`v`] mp_tac) >> metis_tac[]) >>
+    qpat_assum `q < LENGTH src` (fn bound =>
+      qpat_assum `f q = r` (fn position =>
+      qpat_assum `!i. i < LENGTH src ==> _ /\ _ /\ _ /\ (pure_decode_opcode _ <=> _) /\ _`
+        (strip_assume_tac o PURE_ONCE_REWRITE_RULE [position] o C MATCH_MP bound o Q.SPEC `q`))) >>
+    fs[] >> disj1_tac >> qexists_tac `q` >> simp[]) >>
+  fs[read_window_anchored_def] >>
+  qpat_assum `!r. k' < r /\ r <= m' ==> _` (fn th =>
+    POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])
+QED
+
+Theorem dft_block_preserves_read_window_anchor:
+  !bb order k m k' m'.
+    bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+    non_pseudo_defs_before_uses bb.bb_instructions /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
+    EVERY inst_wf bb.bb_instructions /\ read_window_anchored bb.bb_instructions k m /\
+    k' < m' /\ m' < LENGTH (dft_block order bb).bb_instructions /\
+    (EL k' (dft_block order bb).bb_instructions).inst_id = (EL k bb.bb_instructions).inst_id /\
+    (EL m' (dft_block order bb).bb_instructions).inst_id = (EL m bb.bb_instructions).inst_id ==>
+    read_window_anchored (dft_block order bb).bb_instructions k' m'
+Proof
+  metis_tac[dft_block_preserves_read_window]
+QED
+
+Theorem dft_block_read_window_anchored:
+  !order func bb k m.
+    wf_ssa func /\ wf_function func /\ fn_inst_wf func /\ MEM bb func.fn_blocks /\
+    read_window_anchored bb.bb_instructions k m /\ read_feeds bb.bb_instructions k m ==>
+    ?k' m'.
+      EL k' (dft_block order bb).bb_instructions = EL k bb.bb_instructions /\
+      EL m' (dft_block order bb).bb_instructions = EL m bb.bb_instructions /\
+      read_window_anchored (dft_block order bb).bb_instructions k' m' /\
+      !p. k' < p /\ p <= m' ==>
+          (?q. k < q /\ q <= m /\
+               EL p (dft_block order bb).bb_instructions = EL q bb.bb_instructions) \/
+          pure_decode_opcode (EL p (dft_block order bb).bb_instructions).inst_opcode
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all wf_fn_initial_dft_inv >>
+  disch_then (qspec_then `bb` mp_tac o REWRITE_RULE [dft_inv_def, EVERY_MEM]) >>
+  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `EVERY inst_wf bb.bb_instructions` by metis_tac[fn_inst_wf_def, EVERY_MEM] >>
+  qspecl_then [`order`,`func`,`bb`,`k`,`m`] mp_tac dft_block_read_window_endpoints >>
+  simp[] >> strip_tac >> qexistsl_tac [`k'`,`m'`] >> simp[] >>
+  qspecl_then [`bb`,`order`,`k`,`m`,`k'`,`m'`] mp_tac dft_block_preserves_read_window >> simp[]
 QED
 
 Triviality dft_block_read_assert_pair:
