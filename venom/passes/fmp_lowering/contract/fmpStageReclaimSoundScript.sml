@@ -33,6 +33,7 @@ Ancestors
   pair indexedLists livenessDefs venomFnInstsProofs fnLineageStatic
   fmpLowerReclaimPlan venomWfProps removeUnusedProofs
   fnFrameSinglePred fmpStageReclaimFresh fnFrameStepsPhi
+  fmpEntryRootPhase makeSsaCurrentLiveTransport relation
 
 Theorem fmp_source_memory:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -940,6 +941,104 @@ Proof
   irule fmp_input_at_terminator >>
   goal_assum (drule_at Any) >> simp[] >>
   metis_tac[fmp_ready_nonphi_input]
+QED
+
+Theorem fmp_reclaim_stack_at_dalloca_free_prefix[local]:
+  !n start. wf_function fn /\ fmp_reclaim_states infos fn = SOME states /\
+  fmp_base_analyze (fn_insts fn) = SOME env /\ MEM bb fn.fn_blocks /\
+  n <= LENGTH bb.bb_instructions /\
+  (!j. j < n ==> (EL j bb.bb_instructions).inst_opcode <> DALLOCA) /\
+  df_at NONE states bb.bb_label 0 = SOME start /\ start.frs_stack = [] ==>
+  ?st. df_at NONE states bb.bb_label n = SOME st /\ st.frs_stack = []
+Proof
+  Induct >> rpt strip_tac >- metis_tac[] >>
+  `n <= LENGTH bb.bb_instructions /\ n < LENGTH bb.bb_instructions` by simp[] >>
+  `!j. j < n ==> (EL j bb.bb_instructions).inst_opcode <> DALLOCA` by simp[] >>
+  first_x_assum drule_all >> strip_tac >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
+    fs[wf_function_def, fn_labels_def] >>
+  drule_all fmp_reclaim_states_df_at_suc >> strip_tac >>
+  `(EL n bb.bb_instructions).inst_opcode <> DALLOCA` by simp[] >>
+  gvs[fmp_transfer_def, fmp_reclaim_step_def, fmp_pop_at_def, fmp_pop_prefix_def] >>
+  Cases_on `fmp_clears_marks infos (EL n bb.bb_instructions)` >>
+  simp[fmp_apply_effect_def, fmp_empty_reclaim_state_def]
+QED
+
+Theorem fmp_reclaim_edge_before_touch[local]:
+  wf_function fn /\ all_reachable fn /\
+  fmp_reclaim_states infos fn = SOME states /\
+  fmp_base_analyze (fn_insts fn) = SOME env /\
+  fn_cfg_edge fn a b /\ ~MEM b (fmp_entry_after_use infos fn) /\
+  df_at NONE states a 0 = SOME start /\ start.frs_stack = [] ==>
+  ?st. df_at NONE states b 0 = SOME st /\ st.frs_stack = []
+Proof
+  strip_tac >>
+  `MEM b (cfg_succs_of (cfg_analyze fn) a)` by metis_tac[fn_cfg_edge_succs] >>
+  `?sb. lookup_block b fn.fn_blocks = SOME sb` by metis_tac[fn_cfg_edge_target_block] >>
+  `MEM sb fn.fn_blocks /\ sb.bb_label = b` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  qpat_x_assum `fn_cfg_edge fn a b` mp_tac >>
+  simp[fn_cfg_edge_def] >> strip_tac >>
+  rename1 `MEM pb fn.fn_blocks` >>
+  `MEM pb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
+    (irule current_all_labels_dfs_pre >> simp[fn_labels_def, MEM_MAP] >>
+     metis_tac[]) >>
+  `~MEM pb (fmp_entry_touch_blocks infos fn)` by
+    metis_tac[fmp_entry_touch_locks] >>
+  `!j. j < LENGTH pb.bb_instructions ==>
+       (EL j pb.bb_instructions).inst_opcode <> DALLOCA` by
+    (qpat_x_assum `~MEM pb (fmp_entry_touch_blocks infos fn)` mp_tac >>
+     simp[fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM] >>
+     metis_tac[fmpAnalysisDefsTheory.fmp_opcode_needs_fmp_def, EL_MEM]) >>
+  `?out. df_at NONE states pb.bb_label (LENGTH pb.bb_instructions) = SOME out /\
+         out.frs_stack = []` by
+    (irule (Q.INST [`fn` |-> `fn`, `env` |-> `env`, `infos` |-> `infos`]
+              fmp_reclaim_stack_at_dalloca_free_prefix) >> gvs[] >> metis_tac[]) >>
+  `MEM sb.bb_label (cfg_succs_of (cfg_analyze fn) pb.bb_label)` by simp[] >>
+  drule_all reclaim_fresh_edge >> strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem fmp_reclaim_path_before_touch[local]:
+  wf_function fn /\ all_reachable fn /\
+  fmp_reclaim_states infos fn = SOME states /\
+  fmp_base_analyze (fn_insts fn) = SOME env /\ entry_block fn = SOME ebb ==>
+  !l. RTC (fn_cfg_edge fn) ebb.bb_label l ==>
+    ~MEM l (fmp_entry_after_use infos fn) ==>
+    ?st. df_at NONE states l 0 = SOME st /\ st.frs_stack = []
+Proof
+  strip_tac >>
+  `!a l. RTC (fn_cfg_edge fn) a l ==>
+    a = ebb.bb_label /\ ~MEM l (fmp_entry_after_use infos fn) ==>
+    ?st. df_at NONE states l 0 = SOME st /\ st.frs_stack = []`
+    suffices_by metis_tac[] >>
+  ho_match_mp_tac relationTheory.RTC_INDUCT_RIGHT1 >>
+  conj_tac >- metis_tac[reclaim_fresh_entry] >>
+  rpt strip_tac >>
+  rename1 `fn_cfg_edge fn pred_lbl next_lbl` >>
+  `~MEM pred_lbl (fmp_entry_after_use infos fn)` by
+    (strip_tac >> qpat_x_assum `~MEM next_lbl _` mp_tac >> simp[] >>
+     irule fmp_entry_after_use_closed >> qexists_tac `pred_lbl` >>
+     simp[] >> irule relationTheory.RTC_SINGLE >>
+     metis_tac[fn_cfg_edge_succs]) >>
+  `?start. df_at NONE states pred_lbl 0 = SOME start /\ start.frs_stack = []` by metis_tac[] >>
+  drule_all fmp_reclaim_edge_before_touch >> simp[]
+QED
+
+Theorem fmp_reclaim_before_touch_stack:
+  wf_function fn /\ all_reachable fn /\
+  fmp_reclaim_states infos fn = SOME states /\
+  MEM bb fn.fn_blocks /\ ~MEM bb.bb_label (fmp_entry_after_use infos fn) /\
+  n <= LENGTH bb.bb_instructions /\
+  (!j. j < n ==> (EL j bb.bb_instructions).inst_opcode <> DALLOCA) ==>
+  ?st. df_at NONE states bb.bb_label n = SOME st /\ st.frs_stack = []
+Proof
+  strip_tac >>
+  `?env. fmp_base_analyze (fn_insts fn) = SOME env` by
+    metis_tac[fmpReclaimPropsTheory.fmp_reclaim_states_has_bases] >>
+  `fn_reachable fn bb.bb_label` by metis_tac[all_reachable_def] >>
+  gvs[fn_reachable_def, fn_entry_label_def, AllCaseEqs()] >>
+  drule_all fmp_reclaim_path_before_touch >> strip_tac >>
+  drule_all fmp_reclaim_stack_at_dalloca_free_prefix >> simp[]
 QED
 
 Theorem fresh_transfer[local]:
