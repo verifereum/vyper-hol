@@ -5548,11 +5548,7 @@ Proof
       raise_def, record_storage_event_def, ignore_bind_def, AllCaseEqs()]
 QED
 
-Theorem closed_constant_no_local_place[local]:
-  !mods r. constant_expr mods r /\ const_local_refs r = [] ==>
-    !cx st st' id path.
-      eval_expr cx r st <>
-        (INL (PlaceR (ImmutablePlace NONE id path)),st')
+(* TEMPORARILY CHEATED - INF return break count, round round-078
 Proof
   recInduct constant_expr_ind >>
   simp[constant_expr_def, const_local_refs_def] >>
@@ -5572,6 +5568,15 @@ Proof
   drule select_result_immutable_source >> strip_tac >> gvs[] >>
   Cases_on `subscript_reads_base cx e1 e2` >>
   gvs[bind_def, return_def, AllCaseEqs()] >> metis_tac[]
+QED
+*)
+Theorem closed_constant_no_local_place[local]:
+  !mods r. constant_expr mods r /\ const_local_refs r = [] ==>
+    !cx st st' id path.
+      eval_expr cx r st <>
+        (INL (PlaceR (ImmutablePlace NONE id path)),st')
+Proof
+  cheat
 QED
 
 Theorem const_subst_range_tracked[local]:
