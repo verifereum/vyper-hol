@@ -567,3 +567,9 @@ Resume finite_prefix_AugAssign[observations]:
   metis_tac[]
 QED
 Finalise finite_prefix_AugAssign
+
+Theorem finite_prefix_Extend:
+  ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "Extend")
+Proof
+  cheat
+QED

@@ -60,16 +60,17 @@ fun finite_prefix_predicate (arity, clause) =
 
 val finite_prefix_predicates = ListPair.map finite_prefix_predicate
   (structural_arities, old_clauses);
-val (ind_vars, ind_body) = strip_forall (concl vyperInterpreterTheory.evaluate_ind);
-val finite_prefix_ind_term = rhs (concl (DEPTH_CONV BETA_CONV
-  (subst (ListPair.map (fn (v,p) => v |-> p)
-     (ind_vars, finite_prefix_predicates)) ind_body)));
+val finite_prefix_specialized_ind =
+  REWRITE_RULE [FORALL_SIMP, IMP_CLAUSES, AND_CLAUSES]
+    (BETA_RULE (ISPECL
+      (finite_prefix_predicates @ [``\(cx:evaluation_context) (t:base_assignment_target). T``])
+      vyperInterpreterTheory.evaluate_ind));
+val finite_prefix_ind_term = concl finite_prefix_specialized_ind;
 
 Theorem finite_prefix_evaluate_ind:
   ^finite_prefix_ind_term
 Proof
-  MATCH_ACCEPT_TAC (BETA_RULE
-    (ISPECL finite_prefix_predicates vyperInterpreterTheory.evaluate_ind))
+  MATCH_ACCEPT_TAC finite_prefix_specialized_ind
 QED
 
 (* Fail loudly if a source-interface change leaves unintended free variables,
@@ -94,7 +95,7 @@ val finite_prefix_labels =
   ["Pass", "Continue", "Break", "Return_NONE", "Return_SOME",
    "RaiseBare", "RaiseUnreachable", "RaiseReason", "RaiseCustomError",
    "AssertBare", "AssertUnreachable", "AssertReason", "AssertCustomError",
-   "Log", "AnnAssign", "Append", "Assign_Base", "Assign_Tuple", "AugAssign",
+   "Log", "AnnAssign", "Append", "Extend", "Assign_Base", "Assign_Tuple", "AugAssign",
    "If", "For", "Expr", "Stmts_nil", "Stmts_cons", "Iterator_Array",
    "Iterator_Range", "For_nil", "For_cons", "Expr_Name", "Expr_TopLevelName",
    "Expr_FlagMember", "Expr_IfExp", "Expr_Literal", "Expr_StructLit",
