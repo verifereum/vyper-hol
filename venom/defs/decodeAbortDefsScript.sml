@@ -16,13 +16,6 @@ Definition decode_fault_at_def:
     ?c. inst.inst_operands = [c] /\ eval_operand c s = SOME 0w
 End
 
-Definition decode_prefix_opcode_def:
-  decode_prefix_opcode op <=>
-    ~is_terminator op /\ Eff_MEMORY NOTIN write_effects op /\
-    ~is_alloca_op op /\ ~is_raw_fmp_opcode op /\ ~is_pseudo op /\
-    op <> LOG /\ op <> MEMTOP
-End
-
 (* The opcodes whose step computes its outputs from its operands alone:
    exec_pure1/2/3, ASSIGN, OFFSET and BUMP. *)
 Definition operand_only_opcode_def:
@@ -30,21 +23,6 @@ Definition operand_only_opcode_def:
     MEM op [ADD; SUB; MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD;
             EQ; LT; GT; SLT; SGT; ISZERO; AND; OR; XOR; NOT; SHL; SHR; SAR;
             SIGNEXTEND; BYTE; ASSIGN; OFFSET; BUMP]
-End
-
-Definition decode_abort_run_def:
-  (decode_abort_run [] s <=> F) /\
-  (decode_abort_run (inst::rest) s <=>
-     decode_fault_at inst s \/
-     decode_prefix_opcode inst.inst_opcode /\
-     ?s'. step_inst_base inst s = OK s' /\
-          if inst.inst_outputs = [] \/ operand_only_opcode inst.inst_opcode
-          then decode_abort_run rest (s' with vs_inst_idx := SUC s.vs_inst_idx)
-          else
-            ?out. inst.inst_outputs = [out] /\
-                  !v. decode_abort_run rest
-                        (update_var out v s' with
-                           vs_inst_idx := SUC s.vs_inst_idx))
 End
 
 Definition pure_decode_opcode_def:

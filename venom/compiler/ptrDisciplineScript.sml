@@ -824,7 +824,7 @@ Definition decode_prefix_reloc_ok_def:
         t.vs_returndata = s.vs_returndata /\
         t.vs_code = s.vs_code /\
         t.vs_data_section = s.vs_data_section ==>
-        decode_abort_run (DROP s.vs_inst_idx bb.bb_instructions) t
+        pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
 End
 
 (* A state where pointer reachability stops: a decode-abort prefix that
