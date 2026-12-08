@@ -15,4 +15,6 @@ structure numML = struct
   fun less (m : num) n = m < n
   fun suc (m : num) = m + 1
   fun power_two n = IntInf.<< (1, Word.fromInt (IntInf.toInt (IntInf.min (n, 4096))))
+  fun half n = IntInf.~>> (n, 0w1)
+  fun odd n = IntInf.andb (n, 1) <> 0
 end
