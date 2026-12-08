@@ -598,6 +598,8 @@ Theorem fmp_entry_jump_reinitialize:
     (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T [] PG G tn fn sb lo tb [] ==>
   ?t1 next_lo. (!kf. fmp_target_run kf C' fn.fn_name u 1 t1) /\
+    (?bt. lookup_block lbl fn'.fn_blocks = SOME bt /\
+          u.vs_inst_idx + 1 < LENGTH bt.bb_instructions) /\
     fmp_stage_rel D C' sm fmp0 raw0 eom F [] PG
       (entry_prov fn (jump_to lbl sb) G)
       (entry_taint_vars fn (jump_to lbl sb) tn) fn s next_lo t1 []
@@ -635,7 +637,21 @@ Proof
   qpat_x_assum `fmp0 = _` SUBST_ALL_TAC >>
   qpat_x_assum `sm = FEMPTY` SUBST_ALL_TAC >>
   drule_all fmp_entry_root_destination_frame >> strip_tac >>
-  qexistsl_tac [`t1`, `seed`] >>
+  qexistsl_tac [`t1`, `seed`] >> simp[] >>
+  conj_tac
+  >- (qpat_assum `fmp_entry_floor_witness _ _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [fmp_entry_floor_witness_def]) >>
+      `rl = lbl` by fs[] >>
+      qpat_x_assum `rl = lbl` SUBST_ALL_TAC >>
+      `ri = u.vs_inst_idx` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+      qpat_x_assum `ri = u.vs_inst_idx` SUBST_ALL_TAC >>
+      `bb_well_formed bb'` by
+        metis_tac[venomWfTheory.wf_function_def, lookup_block_MEM] >>
+      qpat_x_assum `get_instruction bb' u.vs_inst_idx = _`
+        (strip_assume_tac o SRULE [get_instruction_def, AllCaseEqs()]) >>
+      qexists_tac `bb'` >> simp[] >>
+      CCONTR_TAC >> `u.vs_inst_idx = PRE (LENGTH bb'.bb_instructions)` by decide_tac >>
+      gvs[venomWfTheory.bb_well_formed_def, LAST_EL, mk_inst_def, is_terminator_def]) >>
   simp[fmp_stage_rel_def, fmp_frame_base_def, fmp_frame_lo_def, fmp_saved_rel_def,
        fmp_sites_ok_def] >>
   reverse conj_tac
@@ -1023,7 +1039,9 @@ Theorem fmp_stage_block_entry:
   step_inst k C bi sb = OK (jump_to lbl sb) /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
-  ?u n t1 next_lo. enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
+  ?u n t1 next_lo bt. enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
+    lookup_block lbl fn'.fn_blocks = SOME bt /\
+    (n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions) /\
     (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
     fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
       (entry_prov fn (jump_to lbl sb) G)
@@ -1105,7 +1123,8 @@ Proof
       (!fl. fmp_locked_floor C' (w2n vs'.vs_initial_fmp) (w2n fmp) fn sb lo stk ts fl ==>
         ?fl'. fmp_locked_floor C' (w2n vs'.vs_initial_fmp) (w2n fmp) fn s1 next_lo stk ts fl' /\
               (fl' = fl \/ fl = NONE)) ==>
-      ?n t1 lo1. n <= 1 /\ (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
+      ?n t1 lo1. n <= 1 /\
+        (n = 0 \/ n + u.vs_inst_idx < LENGTH bb'.bb_instructions) /\ (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
         fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F stk PG
           (entry_prov fn (jump_to bb.bb_label sb) G)
           (entry_taint_vars fn (jump_to bb.bb_label sb) tn) fn s1 lo1 t1 ts` by
@@ -1260,7 +1279,9 @@ Proof
       drule_all (SIMP_RULE bool_ss [] (Q.INST [`s` |-> `s1`, `u` |-> `u`,
          `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`]
          fmp_entry_jump_reinitialize)) >> strip_tac >>
-      qexistsl_tac [`1`, `t1`, `next_lo`] >> simp[]) >>
+      `bt = bb'` by metis_tac[optionTheory.SOME_11] >>
+      qpat_x_assum `bt = bb'` SUBST_ALL_TAC >>
+      qexistsl_tac [`1`, `t1`, `next_lo`] >> simp[arithmeticTheory.ADD_COMM]) >>
   `stk <> []` by
     (DISCH_TAC >> drule frame_reachable_entry_frame >> simp[] >>
      metis_tac[lookup_function_selected_name]) >>

@@ -85,6 +85,13 @@ Proof
   simp[]
 QED
 
+Theorem fmp_target_run_zero:
+  fmp_target_run k C' name t 0 t' ==> t' = t
+Proof
+  rw[fmp_target_run_def, run_insts_def] >>
+  simp[venom_state_component_equality]
+QED
+
 Theorem fmp_target_run_exec_block:
   fmp_target_run fuel C' name t n t1 /\
   lookup_function name C'.ctx_functions = SOME fn' /\

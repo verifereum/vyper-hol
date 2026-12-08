@@ -31,7 +31,7 @@ Ancestors
   frameGasEvents
   concretizeLayoutEntryFlags
   o1PassContract venomPassSchedule venomCompilerTypes fmpStageRel
-  fmpStageRunnerFacts fmpStageFmpSteps fmpStageOpSteps fmpStageBlockSim
+  fmpStageRunnerFacts fmpStageRunnerJump fmpStageFmpSteps fmpStageOpSteps fmpStageBlockSim
   fmpStageBlockSimCode
   fmpStageOpBase o1LowerDloadSourceEntry o1PassLift runInstsProps
   dftGasToListReachBoundary ctxLookupAgreeHelpers ptrDiscipline
@@ -116,73 +116,6 @@ Proof
   qexists_tac `bb` >> rw[] >>
   CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [run_blocks_def])) >>
   simp[] >> CASE_TAC >> simp[]
-QED
-
-(* Why: the OK case of a block run is a jump (fmp_stage_jump_step); its
-   block entry keeps the relation (fmp_stage_block_entry), and the next
-   block run starts there, at a related point after the target's PHIs. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[Once fmp_stage_result_def] >> strip_tac >> gvs[] >>
-  `~vs.vs_halted` by metis_tac[fmp_stage_ctx_live] >>
-  `~sb.vs_halted` by metis_tac[concretizeLayoutEntryFlagsTheory.layout_reachable_frame_flags] >>
-  `terminates (step_inst kb C bi sb)` by simp[terminates_def] >>
-  `MEM bi.inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
-  drule_all (unw fmp_stage_jump_step) >> strip_tac >> gvs[] >>
-  `wf_function fn /\ ALL_DISTINCT (fn_labels fn')` by
-    metis_tac[fmp_target_wf] >>
-  `inst' = bi'` by metis_tac[active_inst_unique] >> gvs[] >>
-  `is_terminator bi.inst_opcode` by simp[is_terminator_def] >>
-  `~(jump_to lbl sb).vs_halted` by simp[jump_to_def] >>
-  drule_all ld_terminating_run_entry >> strip_tac >>
-  `MEM bi.inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
-  drule_all (unw fmp_stage_block_entry) >> strip_tac >>
-  `frame_reachable vs C stk PG (entry_prov fn (jump_to lbl sb) G)
-     (entry_taint_vars fn (jump_to lbl sb) tn) fn i s1` by
-    (irule frame_reachable_block >> metis_tac[]) >>
-  qpat_assum `enters_block fn' _ _`
-    (strip_assume_tac o MATCH_MP fmp_run_blocks_entered) >>
-  metis_tac[]
-QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_runner_jump[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_result D C C' vs (w2n vs'.vs_initial_fmp) (w2n fmp) eom
-    stk PG fn ts (OK se) (OK te) /\
-  terminates (run_blocks k C fn se) ==>
-  ?ns1 ninst nG ntn nsm nlo nt1 nbb.
-    enters_block fn se ns1 /\ active_inst fn ninst ns1 /\
-    frame_reachable vs C stk PG nG ntn fn ninst ns1 /\
-    fmp_stage_rel D C' nsm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-      stk PG nG ntn fn ns1 nlo nt1 ts /\
-    enters_block fn' te nt1 /\
-    lookup_block te.vs_current_bb fn'.fn_blocks = SOME nbb /\
-    nt1.vs_current_bb = te.vs_current_bb
-*)
-Theorem fmp_runner_jump[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_result D C C' vs (w2n vs'.vs_initial_fmp) (w2n fmp) eom
-    stk PG fn ts (OK se) (OK te) /\
-  terminates (run_blocks k C fn se) /\
-  (!tp ri bound. enters_block fn' te tp /\ active_inst fn' ri tp /\
-     ri.inst_opcode = INITIAL_FMP /\ ri.inst_operands = [Lit bound] ==>
-     initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound) =
-       w2n vs'.vs_initial_fmp) ==>
-  ?ns1 ninst nG ntn nsm nlo tp n nt1 nbb.
-    enters_block fn se ns1 /\ active_inst fn ninst ns1 /\
-    frame_reachable vs C stk PG nG ntn fn ninst ns1 /\
-    fmp_stage_rel D C' nsm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-      stk PG nG ntn fn ns1 nlo nt1 ts /\
-    enters_block fn' te tp /\ n <= 1 /\
-    (!m. fmp_target_run m C' fn.fn_name tp n nt1) /\
-    (!m. exec_block m C' nbb tp = exec_block m C' nbb nt1) /\
-    lookup_block te.vs_current_bb fn'.fn_blocks = SOME nbb /\
-    nt1.vs_current_bb = te.vs_current_bb
-Proof
-  cheat
 QED
 
 (* Why: the INVOKE's callee entry is related (fmp_stage_invoke_call); the

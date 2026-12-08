@@ -13,7 +13,7 @@ Ancestors
   fmpReclaimDefs fmpAnalysisDefs fmpLowerDefs analysisSimDefs
   passSimulationDefs venomExecSemantics venomExecProps venomWf venomState
   venomInst finite_map words list rich_list fmpStageControlWalk fmpLowerIndexedProps
-  fmpCoverInvokeIndex
+  fmpCoverInvokeIndex fmpStageBlockSimCode
 
 (* The target's call stack mirrors the source's: each saved target frame
    is the state ts saved at the matching source call, active in the
@@ -155,13 +155,6 @@ Proof
   rpt strip_tac >> drule_all fmp_stage_plan_point >>
   gvs[revert_forward_pair_def, get_instruction_def, fmp_is_reclaim_point_def,
       fmp_callee_info_def, fmp_invoke_target_def]
-QED
-
-Theorem fmp_target_run_zero:
-  fmp_target_run k C' name t 0 t' ==> t' = t
-Proof
-  rw[fmp_target_run_def, run_insts_def] >>
-  simp[venom_state_component_equality]
 QED
 
 Theorem fmp_cov_target_labels:
