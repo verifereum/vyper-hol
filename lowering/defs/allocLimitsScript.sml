@@ -301,7 +301,8 @@ Definition alloc_limits_expr_def:
       | _ => T) /\
      alloc_limits_exprs cenv es) /\
   alloc_limits_expr cenv (Pop t tgt) =
-    (type_alloc_ok cenv t /\ alloc_limits_target cenv tgt) /\
+    (type_alloc_ok cenv t /\ alloc_limits_target cenv tgt /\
+     ~target_in_immutables cenv.ce_module_vars tgt) /\
   alloc_limits_expr cenv (Call t ct es dflt) =
     (type_alloc_ok cenv t /\ ext_call_alloc_ok cenv ct es /\
      alloc_limits_exprs cenv es /\ alloc_limits_opt cenv dflt) /\
@@ -576,6 +577,7 @@ Definition alloc_limits_stmt_def:
      ¬aug_assign_overlap cenv tgt e) ∧
   alloc_limits_stmt cenv (Append tgt e) =
     (alloc_limits_target cenv tgt ∧ alloc_limits_expr cenv e ∧
+     ¬target_in_immutables cenv.ce_module_vars tgt ∧
      (case target_place_type cenv tgt of
         SOME (ValPT (ArrayT t _)) =>
           ¬is_word_type t ⇒ type_memory_bytes cenv t < 2 ** 64
