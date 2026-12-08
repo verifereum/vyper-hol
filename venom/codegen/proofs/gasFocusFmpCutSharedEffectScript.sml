@@ -313,10 +313,10 @@ Proof
 QED
 
 Theorem cut_istore_low[local]:
-  access_ok eom G fn inst s /\ ~in_revert_forward fn s /\
+  access_ok ceiling G fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = ISTORE /\ inst.inst_operands = [op;vop] /\
   op_prov G op = NONE /\ eval_operand op s = SOME x /\ eval_operand vop s = SOME v ==>
-  w2n x + 32 <= eom
+  w2n x + 32 <= ceiling
 Proof
   strip_tac >>
   qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
@@ -329,13 +329,13 @@ QED
 Theorem cut_log_range[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
+  access_ok ceiling G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
   (!v. p = Var v ==> ~retpc_var fn v) /\
   eval_operand p s = SOME x /\ eval_operand sz s = SOME l /\
   MEM (w2n x,w2n l) (source_memory_read_ranges inst s) ==>
   ?y. eval_operand p t = SOME y /\
-    (w2n l = 0 \/ (x = y /\ w2n x + w2n l <= eom) \/
+    (w2n l = 0 \/ (x = y /\ w2n x + w2n l <= ceiling) \/
      ?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
                   j + w2n l <= z /\ w2n x = b+j /\ w2n y = c+j)
 Proof
@@ -354,7 +354,7 @@ val cut_data = ``
      ?y. FLOOKUP t1.vs_vars v = SOME y /\
          (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
            (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-  ld_memory_agree (fmp_ld_sites sm) eom
+  ld_memory_agree (fmp_ld_sites sm) ceiling
     (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
   ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
   s1.vs_returndata = t1.vs_returndata``;
@@ -374,7 +374,7 @@ Theorem cut_storage_load_data[local]:
   MEM inst.inst_opcode [SLOAD; TLOAD] /\ inst.inst_outputs = [out] /\
   s1 = update_var out x s /\ t1 = update_var out y t /\
   word_agree_except (out_taint tn inst s) x y /\
-  ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
   s.vs_returndata = t.vs_returndata ==>
   ^cut_data
@@ -390,12 +390,12 @@ Theorem cut_log_related[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
+  access_ok ceiling G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
   ^related_operands /\ ^point_nonretpc /\
   inst.inst_opcode = LOG /\ inst.inst_outputs = [] /\ step_inst_base inst s = OK s1 /\
   t.vs_call_ctx = s.vs_call_ctx /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
-  ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
   s.vs_returndata = t.vs_returndata ==>
   ?t1. step_inst_base inst t = OK t1 /\ ^cut_data
 Proof
@@ -404,7 +404,7 @@ Proof
      eval_operand p s = SOME x /\ eval_operand sz s = SOME l /\
      MEM (w2n x,w2n l) (source_memory_read_ranges inst s) ==>
      (?y. eval_operand p t = SOME y /\
-       (w2n l = 0 \/ (x = y /\ w2n x + w2n l <= eom) \/
+       (w2n l = 0 \/ (x = y /\ w2n x + w2n l <= ceiling) \/
         ?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
                      j + w2n l <= z /\ w2n x = b+j /\ w2n y = c+j)) /\
      (!op w. MEM op (sz::tops) /\ eval_operand op s = SOME w ==>
@@ -440,16 +440,20 @@ Proof
   metis_tac[MEM]
 QED
 
+val cut_geometry = ``
+  ld_joint_geometry (fmp_ld_sites sm) (FEMPTY : num # num |-> 256 # num) ceiling
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))``;
+
 Theorem cut_storage_ok[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  eom <= fmp0 /\ fmp0 <= raw0 /\
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst_wf inst /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  inst_wf inst /\ access_ok ceiling G fn inst s /\ taint_ok fn tn inst s /\
+  ^cut_geometry /\
   ~in_revert_forward fn s /\ ^related_operands /\
   MEM inst.inst_opcode ^storage_ops /\ step_inst_base inst s = OK s1 /\
   t.vs_call_ctx = s.vs_call_ctx /\
   ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
-  ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
   s.vs_returndata = t.vs_returndata ==>
   ?t1. step_inst_base inst t = OK t1 /\ ^cut_data
 Proof
@@ -476,7 +480,7 @@ Proof
   `inst.inst_opcode = ISTORE` by gvs[MEM] >>
   `!p vop x v. inst.inst_operands = [p;vop] /\
      eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
-     w2n x + 32 <= eom /\
+     w2n x + 32 <= ceiling /\
      ?w. eval_operand p t = SOME x /\ eval_operand vop t = SOME w /\
          word_agree_except (op_taint tn vop) v w` by
     (rpt gen_tac >> strip_tac >> conj_tac
@@ -484,19 +488,18 @@ Proof
          drule_all_then assume_tac cut_storage_prov >>
          drule_all cut_istore_low >> simp[]) >>
      qpat_x_assum `^store_inputs` drule_all >> simp[]) >>
-  drule_all_then assume_tac fmp_mem_geometry_point >>
   drule_all cut_istore >> strip_tac >> qexists `t1` >> simp[]
 QED
 
 (* The retained opcode runs on the actual related target state; this result
    feeds the separate reconstruction of the successor frame. *)
-Theorem focus_fmp_cut_shared_effect:
+Theorem focus_fmp_cut_shared_effect_at[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  eom <= fmp0 /\ fmp0 <= raw0 /\
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst_wf inst /\ opaque_use_ok fn /\ access_ok eom G fn inst s /\
-  taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
+  inst_wf inst /\ opaque_use_ok fn /\ access_ok ceiling G fn inst s /\
+  taint_ok fn tn inst s /\ ~in_revert_forward fn s /\ ^cut_geometry /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
   MEM inst.inst_opcode ^shared_ops /\
   step_inst_base inst s = r /\ passSimulationDefs$terminates r ==>
   ?r'. step_inst_base inst t = r' /\
@@ -517,7 +520,7 @@ Proof
   drule_all cut_shared_result >> strip_tac
   >- (qpat_x_assum `r = OK s1` SUBST_ALL_TAC >>
       `ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
-       ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
+       ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
        s.vs_returndata = t.vs_returndata` by
         fs[fmp_stage_rel_def] >>
       `?t1. step_inst_base inst t = OK t1 /\ ^cut_data` by
@@ -533,4 +536,36 @@ Proof
   drule_all_then assume_tac cut_shared_abort >>
   qexists `Abort ExHalt_abort (halt_state (set_returndata [] t))` >>
   gvs[dead_result_rel_def]
+QED
+
+Theorem focus_fmp_cut_shared_effect:
+  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst_wf inst /\ opaque_use_ok fn /\
+  taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
+  MEM inst.inst_opcode ^shared_ops /\
+  step_inst_base inst s = r /\ passSimulationDefs$terminates r ==>
+  ?r'. step_inst_base inst t = r' /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\
+        ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          (case floor of NONE => sm = FEMPTY
+           | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+          ^(Term.subst [``ceiling:num`` |-> ``fmp_memory_ceiling eom floor``] cut_data)
+    | Abort ab s1 => dead_result_rel D r r'
+    | _ => F
+Proof
+  strip_tac >> fs[fmp_stage_point_rel_def] >>
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
+  `ld_joint_geometry (fmp_ld_sites sm) (FEMPTY : num # num |-> 256 # num)
+     (fmp_memory_ceiling eom floor)
+     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
+    (irule (INST_TYPE [Type.alpha |-> ``:venom_state``] fmp_mem_geometry_locked) >>
+     qexistsl_tac [`C'`,`fmp0`,`fn`,`lo`,`raw0`,`s`,`stk`,`ts`] >> simp[]) >>
+  mp_tac (Q.INST [`ceiling` |-> `fmp_memory_ceiling eom floor`]
+    focus_fmp_cut_shared_effect_at) >>
+  impl_tac >- simp[] >> strip_tac >>
+  Cases_on `r` >> gvs[] >>
+  qexists_tac `floor` >> simp[]
 QED

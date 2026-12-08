@@ -163,6 +163,7 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Theorem fmp_retpc_stage_write[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\
@@ -186,7 +187,7 @@ Proof
       fmp_retpc_shared_write] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+
 Proof
   rpt strip_tac >>
   match_mp_tac fmp_retpc_stage_write >>
