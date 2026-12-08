@@ -44,7 +44,7 @@ Ancestors
   o1LowerDloadRelocationKernel o1LowerDloadShared ptrDiscipline
   o1PassContract venomPassSchedule venomCompilerTypes unitShapeDefs
   passSimulationDefs contextCodegenRel venomExecSemantics venomState
-  venomInst cfgDefs alist finite_map words list
+  venomInst cfgDefs alist finite_map words list relation arithmetic
 
 (* ===== The site map ===== *)
 
@@ -460,6 +460,49 @@ Definition fmp_saved_rel_def:
   (fmp_saved_rel C' sm fmp0 raw0 (_::_) [] <=> F)
 End
 
+Definition fmp_entry_snapshot_def:
+  (fmp_entry_snapshot fn s lo [] [] = SOME (fn,s,lo)) /\
+  (fmp_entry_snapshot fn s lo (f::stk) ((t,n)::ts) =
+     fmp_entry_snapshot f.cf_fn f.cf_state n stk ts) /\
+  (fmp_entry_snapshot fn s lo [] ((t,n)::ts) = NONE) /\
+  (fmp_entry_snapshot fn s lo (f::stk) [] = NONE)
+Termination
+  WF_REL_TAC `measure (\(fn,s,lo,stk,ts). LENGTH stk)` >> simp[]
+End
+
+Definition fmp_entry_floor_witness_def:
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl floor <=>
+    ?rl ri bb id bound.
+      fmp_stage_root_at infos ctx fn rl = SOME (rl,ri) /\
+      RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) rl lbl /\
+      (IS_SOME (fmp_stage_root_at infos ctx fn lbl) ==> rl = lbl) /\
+      lookup_block rl fn'.fn_blocks = SOME bb /\
+      get_instruction bb ri = SOME (mk_inst id INITIAL_FMP [Lit bound] [runner]) /\
+      floor = venomLayout$initial_fmp_value fmp0 (w2n bound)
+End
+
+Definition fmp_locked_floor_def:
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor <=>
+    ?entry src elo entry' infos ctx runner.
+      fmp_entry_snapshot fn s lo stk ts = SOME (entry,src,elo) /\
+      lookup_function entry.fn_name C'.ctx_functions = SOME entry' /\
+      fmp_stage_lowered infos ctx runner entry entry' /\
+      fn_is_context_entry ctx entry /\
+      case fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx of
+        FmpBeforeUse => floor = NONE
+      | FmpPendingRoot => floor = NONE
+      | FmpAfterUse =>
+          ?seed. floor = SOME seed /\
+            fmp_entry_floor_witness infos ctx runner entry entry' fmp0
+              src.vs_current_bb seed /\
+            fmp_frontier_rel seed raw0 elo src.vs_fmp
+End
+
+Definition fmp_memory_ceiling_def:
+  (fmp_memory_ceiling eom NONE = eom) /\
+  (fmp_memory_ceiling eom (SOME floor) = MIN eom floor)
+End
+
 (* Why: the joint relation at a source point (stk PG G tn fn s, as
    frame_reachable names them) and the target state t with saved frames
    ts: the geometry of sm, the active frame, the saved frames, and the
@@ -472,7 +515,12 @@ Definition fmp_stage_rel_def:
        fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
          (fmp_frame_lo fmp0 ts) lo restored fn fn' PG G tn.t_var s t) /\
     fmp_saved_rel C' sm fmp0 raw0 stk ts /\
-    ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory /\
+    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+       (case floor of
+          NONE => sm = FEMPTY
+        | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+       ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+         tn.t_mem s.vs_memory t.vs_memory) /\
     ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
     s.vs_returndata = t.vs_returndata /\ s.vs_halted = t.vs_halted
 End
