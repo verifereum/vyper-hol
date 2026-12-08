@@ -56,6 +56,7 @@ Ancestors
   lowerDloadDefs ptrDiscipline ptrStaticDiscipline staticLayoutDefs venomState stateEquiv
   passSimulationDefs vfmState extCallOracle finite_map cfgWf dretDesugarDefs
   fcgDefs callLayoutDefs list rich_list
+  venomLayout arithmetic
 
 (* ===== Equivalence up to dead bytes ===== *)
 
@@ -735,9 +736,36 @@ Definition fmp_variant_room_def:
   fmp_variant_room NONE (C : venom_context) (s : venom_state) =
     (!eom. max_live_eom C = SOME eom ==> eom <= w2n s.vs_initial_fmp) /\
   fmp_variant_room (SOME fmp) C s =
-    ((!eom. max_live_eom C = SOME eom ==> eom <= w2n s.vs_initial_fmp) /\
-     w2n s.vs_initial_fmp <= w2n (fmp : bytes32))
+    (w2n s.vs_initial_fmp <= w2n (fmp : bytes32) /\
+     !eom. max_live_eom C = SOME eom ==>
+       initial_fmp_value (w2n s.vs_initial_fmp) eom <= w2n fmp)
 End
+
+Theorem fmp_variant_room_raw_eom:
+  fmp_variant_room (SOME fmp) C s /\ max_live_eom C = SOME eom ==>
+  eom <= w2n fmp
+Proof
+  simp[fmp_variant_room_def] >> strip_tac >>
+  `eom <= initial_fmp_value (w2n s.vs_initial_fmp) eom` by
+    (simp[initial_fmp_value_def] >>
+     mp_tac (Q.INST [`n` |-> `MAX eom (w2n s.vs_initial_fmp)`] ceil32_ge) >>
+     simp[MAX_DEF]) >>
+  qpat_x_assum `!n. max_live_eom C = SOME n ==> _` (drule_then assume_tac) >>
+  decide_tac
+QED
+
+Theorem fmp_variant_room_transport:
+  fmp_variant_room (SOME fmp) C target /\
+  max_live_eom C' = max_live_eom C /\
+  target'.vs_initial_fmp = target.vs_initial_fmp /\
+  raw.vs_initial_fmp = fmp ==>
+  fmp_variant_room (SOME fmp) C' target' /\ fmp_variant_room NONE C' raw
+Proof
+  strip_tac >> conj_tac
+  >- fs[fmp_variant_room_def] >>
+  simp[fmp_variant_room_def] >>
+  metis_tac[fmp_variant_room_raw_eom]
+QED
 
 (* Choose the input oracle before testing its invariant. Reachability-based
    memory invariants can depend on GAS values. At the lowering boundary the

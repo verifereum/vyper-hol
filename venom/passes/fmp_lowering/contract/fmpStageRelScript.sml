@@ -39,6 +39,7 @@
 Theory fmpStageRel
 Ancestors
   fmpLowerSequenceExec fmpLowerReclaimPlan fmpLedgerProps fmpLowerDefs
+  fmpEntryRootPhase
   fmpReclaimDefs fmpAliasDefs fmpAnalysisDefs livenessDefs analysisSimDefs
   o1LowerDloadRelocationKernel o1LowerDloadShared ptrDiscipline
   o1PassContract venomPassSchedule venomCompilerTypes unitShapeDefs
@@ -211,16 +212,22 @@ Definition fmp_stage_root_at_def:
     OPTION_MAP (\rp. (lbl,rp)) (ALOOKUP (fmp_stage_roots infos ctx fn) lbl)
 End
 
-(* An entry prefix may reach its first root in a later block. *)
+Definition fmp_stage_entry_phase_def:
+  fmp_stage_entry_phase infos ctx fn lbl idx =
+    fmp_entry_phase infos fn lbl
+      (case fmp_stage_root_at infos ctx fn lbl of
+         SOME (rl,rp) => rp <= idx
+       | NONE => F)
+End
+
 Definition fmp_stage_before_root_def:
   fmp_stage_before_root infos ctx fn lbl idx <=>
-    case fmp_stage_root_at infos ctx fn lbl of
-      SOME (rl,rp) => idx < rp
-    | NONE =>
-        fn_is_context_entry ctx fn /\
-        ~EXISTS (\(rl,rp).
-          MEM lbl (SND (dfs_pre_walk (cfg_analyze fn).cfg_succs [] rl)))
-          (fmp_stage_roots infos ctx fn)
+    if fn_is_context_entry ctx fn then
+      fmp_stage_entry_phase infos ctx fn lbl idx = FmpBeforeUse
+    else
+      case fmp_stage_root_at infos ctx fn lbl of
+        SOME (rl,rp) => idx < rp
+      | NONE => F
 End
 
 (* Why: the control map.  Source index idx of block lbl sits at this target
@@ -474,7 +481,6 @@ End
 
 (* Why: the frozen stage theorems' premises, at the raw source state vs,
    which every piece of the simulation assumes. *)
-(* Previous scratch definition before changing the effective frontier
 Definition fmp_stage_ctx_def:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom <=>
     ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
@@ -484,23 +490,6 @@ Definition fmp_stage_ctx_def:
     code_layout_valid vs' /\
     vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |> /\
     o1_inv D 3 C vs /\ fmp_variant_room (SOME fmp) C' vs' /\
-    max_live_eom C = SOME eom
-End
-*)
-Definition fmp_stage_ctx_def:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom <=>
-    ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-      (o1_walk_view rpolicy 3) C C' /\
-    o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-    o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-    code_layout_valid vs' /\
-    vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |> /\
-    o1_inv D 3 C vs /\ fmp_variant_room (SOME fmp) C' vs' /\
-    (!g i bound.
-       MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
-       i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
-       venomLayout$initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound)
-         <= w2n fmp) /\
     max_live_eom C = SOME eom
 End
 
