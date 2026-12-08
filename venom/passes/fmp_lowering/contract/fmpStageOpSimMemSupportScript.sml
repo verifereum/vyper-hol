@@ -106,6 +106,19 @@ Proof
   gvs[arithmeticTheory.ADD_COMM] >> metis_tac[]
 QED
 
+Theorem fmp_mem_operand_clean:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
+  (!v. op = Var v ==> ~retpc_var fn v) /\
+  op_prov G op = NONE /\ op_taint tn op = {} /\
+  eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
+Proof
+  metis_tac[fmp_stage_operand, fmpStagePointRangesTheory.fmp_mem_value_clean]
+QED
+
 Theorem fmp_mem_geometry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
