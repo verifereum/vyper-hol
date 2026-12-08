@@ -34,17 +34,33 @@ Proof
   qexists_tac `bb` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Triviality cut_target_entry:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
+  first_block_no_phi fn /\ first_block_no_preds fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ o1_ctx_shape C4 /\
+  o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
+  max_live_eom C4 = SOME eom /\ fmp_variant_room (SOME fmp) C4 v /\
+  (!l end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) ==>
+  ?fn' bb p u inst seed.
+    lookup_function name C4.ctx_functions = SOME fn' /\
+    fn_entry_label fn' = SOME lbl /\ first_block_no_phi fn' /\
+    lookup_block lbl fn'.fn_blocks = SOME bb /\
+    ?s. s = (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
+                       vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
+    ?t. t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
+      frame_reachable (v with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
+        C3 [] [] FEMPTY entry_taint fn inst s /\ active_inst fn inst s /\ ~s.vs_halted /\
+      fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
+        [] [] FEMPTY entry_taint fn s seed u [] /\
+      u.vs_current_bb = lbl /\ u.vs_inst_idx = p /\
+      u.vs_gas_readings = v.vs_gas_readings /\
+      (!k. fmp_target_run k C4 name t p u) /\
+      (!i. i < p ==> i < LENGTH bb.bb_instructions /\
+                       fmp_inserted_op (EL i bb.bb_instructions).inst_opcode)
 Proof
-  CONV_TAC (TOP_DEPTH_CONV (HO_REWR_CONV UNWIND_THM2)) >>
-  strip_tac >> drule_all focus_fmp_selected_root_pin >> strip_tac >>
-  `?ctx1 sp sp'. fmp_lower_function ctx1 sp fn = SOME (fn',sp')` by
-    (fs[fmp_stage_lowered_def] >>
-     rename1 `fmp_lower_function_with_info info0 ctx0 supply fn = SOME (fn',supply')` >>
-     qexistsl [`ctx0`, `supply`, `supply'`] >> simp[fmp_lower_function_def]) >>
-  `first_block_no_phi fn'` by metis_tac[fmp_lower_function_first_block_no_phi] >>
-  `?bb. lookup_block lbl fn'.fn_blocks = SOME bb` by
-    metis_tac[fmp_entry_target_block] >>
+  strip_tac >>
   qabbrev_tac `root = v with <|vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
   qabbrev_tac `s = root with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
   `enters_block fn s s` by
@@ -53,83 +69,16 @@ Proof
     (simp[Abbr `s`] >> metis_tac[cut_source_entry]) >>
   `frame_reachable root C3 [] [] FEMPTY entry_taint fn inst s` by
     (irule frame_reachable_entry >> metis_tac[Abbr `s`]) >>
-  mp_tac (Q.INST [`u` |-> `root`, `s` |-> `s`, `v` |-> `v`,
-                   `rpolicy` |-> `rp`, `D` |-> `D`, `eom` |-> `eom`]
+  mp_tac (Q.INST [`u` |-> `root`, `s` |-> `s`, `rpolicy` |-> `rp`]
                  focus_fmp_cut_entry_static) >>
-  impl_tac >- (simp[Abbr `root`] >> metis_tac[Abbr `s`]) >>
-  disch_then (qx_choose_then `f4` (qx_choose_then `p` (qx_choose_then `u4` strip_assume_tac))) >>
-  qexistsl [`f4`, `bb`, `p`, `u4`, `inst`] >>
+  impl_tac >- (simp[Abbr `root`, GSYM markerTheory.Abbrev_def] >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`fn'`, `bb`, `p`, `u`, `seed`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`fn'`, `bb`, `p`, `u`, `inst`, `seed`] >>
   gvs[Abbr `root`, Abbr `s`, o1_initial_state_ok_def, fmp_inserted_op_def,
       update_var_def, mk_inst_def]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem cut_target_entry[local]:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
-  C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
-  first_block_no_phi fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
-  o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
-  w2n v.vs_initial_fmp <= w2n fmp ==>
-  ?fn' bb p u inst.
-    lookup_function name C4.ctx_functions = SOME fn' /\
-    fn_entry_label fn' = SOME lbl /\ first_block_no_phi fn' /\
-    lookup_block lbl fn'.fn_blocks = SOME bb /\
-    ?s. s = (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
-                       vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
-    ?t. t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
-      frame_reachable (v with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
-        C3 [] [] FEMPTY entry_taint fn inst s /\ active_inst fn inst s /\ ~s.vs_halted /\
-      fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
-        [] [] FEMPTY entry_taint fn s (w2n v.vs_initial_fmp) u [] /\
-      u.vs_current_bb = lbl /\ u.vs_inst_idx = p /\
-      u.vs_gas_readings = v.vs_gas_readings /\
-      (!k. fmp_target_run k C4 name t p u) /\
-      (!i. i < p ==> i < LENGTH bb.bb_instructions /\
-                       fmp_inserted_op (EL i bb.bb_instructions).inst_opcode)
-*)
-Theorem cut_target_entry[local]:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
-  C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
-  first_block_no_phi fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
-  o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
-  w2n v.vs_initial_fmp <= w2n fmp /\
-  (?infos ctx runner fn' bb.
-   lookup_function name C4.ctx_functions = SOME fn' /\
-   lookup_block lbl fn'.fn_blocks = SOME bb /\
-   fmp_stage_lowered infos ctx runner fn fn' /\
-   fn_is_context_entry ctx fn /\
-   ((fmp_stage_root_at infos ctx fn lbl = NONE /\
-     (fmp_stage_roots infos ctx fn = [] \/
-      fmp_stage_before_root infos ctx fn lbl 0)) \/
-    (fmp_stage_root_at infos ctx fn lbl = SOME (lbl,0) /\
-     ?id bound rest.
-       bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner] :: rest /\
-       n2w (initial_fmp_value (w2n v.vs_initial_fmp) (w2n bound)) =
-         v.vs_initial_fmp))) ==>
-  ?fn' bb p u inst.
-    lookup_function name C4.ctx_functions = SOME fn' /\
-    fn_entry_label fn' = SOME lbl /\ first_block_no_phi fn' /\
-    lookup_block lbl fn'.fn_blocks = SOME bb /\
-    ?s. s = (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
-                       vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
-    ?t. t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) /\
-      frame_reachable (v with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)
-        C3 [] [] FEMPTY entry_taint fn inst s /\ active_inst fn inst s /\ ~s.vs_halted /\
-      fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
-        [] [] FEMPTY entry_taint fn s (w2n v.vs_initial_fmp) u [] /\
-      u.vs_current_bb = lbl /\ u.vs_inst_idx = p /\
-      u.vs_gas_readings = v.vs_gas_readings /\
-      (!k. fmp_target_run k C4 name t p u) /\
-      (!i. i < p ==> i < LENGTH bb.bb_instructions /\
-                       fmp_inserted_op (EL i bb.bb_instructions).inst_opcode)
-Proof
-  cheat
-QED
 
-(* The first disjunct of the frame induction: the observed state is in
-   an inserted slice leading to a related, cut-reachable source fetch. *)
 val cut_matched = ``
   ?stk PG G tn fn inst s sm lo u ts restored bb.
     frame_reachable root3 C3 stk PG G tn fn inst s /\
@@ -150,59 +99,38 @@ val cut_matched = ``
          i < LENGTH bb.bb_instructions /\
          fmp_inserted_op (EL i bb.bb_instructions).inst_opcode)``;
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Triviality cut_matched_entry:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME src /\
+  fn_entry_label src = SOME src_lbl /\ o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ fmp_free_ctx C3 /\
+  o1_initial_state_ok root4 /\ root4.vs_fmp = root4.vs_initial_fmp /\
+  code_layout_valid root4 /\ max_live_eom C4 = SOME eom /\
+  fmp_variant_room (SOME fmp) C4 root4 /\
+  (!l end_bound. FLOOKUP src.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\
+  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
+  C4.ctx_entry = SOME name' /\ lookup_function name' C4.ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl /\
+  enters_block fn' (root4 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
+  gas_cut n root4 t ==>
+  ^(subst [``stk':call_frame list`` |-> ``[]:call_frame list``] cut_matched)
 Proof
   strip_tac >>
   `name' = name` by fs[ctx_pass_stage_def] >>
   `MEM src C3.ctx_functions /\ src.fn_name = name` by
     metis_tac[lookup_function_MEM, lookup_function_selected_name] >>
-  `wf_function src /\ first_block_no_phi src /\ entry_fn_no_params src /\
-   src.fn_fmp_signature = NONE /\ pre_fmp_ops src` by
+  `wf_function src /\ first_block_no_phi src /\ first_block_no_preds src /\
+    entry_fn_no_params src /\ src.fn_fmp_signature = NONE /\ pre_fmp_ops src` by
     (fs[o1_ctx_shape_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
   drule_all cut_target_entry >>
-  disch_then (qspecl_then [`eom`, `D`] strip_assume_tac) >> gvs[] >>
+  disch_then (qspec_then `D` strip_assume_tac) >> gvs[] >>
   qpat_x_assum `enters_block _ _ _` mp_tac >> simp[dload_no_phi_entry] >>
   disch_then SUBST_ALL_TAC >>
-  qexistsl [`[]`, `FEMPTY`, `entry_taint`, `src`, `inst`,
+  qexistsl_tac [`[]`, `FEMPTY`, `entry_taint`, `src`, `inst`,
     `root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp; vs_prev_bb := NONE;
                   vs_current_bb := u.vs_current_bb; vs_inst_idx := 0|>`,
-    `FEMPTY`, `w2n root4.vs_initial_fmp`, `u`, `[]`, `F`] >>
-  gvs[fmp_cov_stack_def, gas_cut_def]
-QED
-*)
-(* Original statement before the scratch truth screen
-Theorem cut_matched_entry[local]:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
-  C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME src /\
-  fn_entry_label src = SOME src_lbl /\ o1_ctx_shape C3 /\ fmp_free_ctx C3 /\
-  o1_initial_state_ok root4 /\ root4.vs_fmp = root4.vs_initial_fmp /\
-  code_layout_valid root4 /\ w2n root4.vs_initial_fmp <= w2n fmp /\
-  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
-  C4.ctx_entry = SOME name' /\ lookup_function name' C4.ctx_functions = SOME fn' /\
-  fn_entry_label fn' = SOME lbl /\
-  enters_block fn' (root4 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
-  gas_cut n root4 t ==>
-  ^(subst [``stk':call_frame list`` |-> ``[]:call_frame list``] cut_matched)
-*)
-Theorem cut_matched_entry[local]:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
-  C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME src /\
-  fn_entry_label src = SOME src_lbl /\ o1_ctx_shape C3 /\ fmp_free_ctx C3 /\
-  o1_initial_state_ok root4 /\ root4.vs_fmp = root4.vs_initial_fmp /\
-  code_layout_valid root4 /\ w2n root4.vs_initial_fmp <= w2n fmp /\
-  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
-  C4.ctx_entry = SOME name' /\ lookup_function name' C4.ctx_functions = SOME fn' /\
-  fn_entry_label fn' = SOME lbl /\
-  enters_block fn' (root4 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
-  (!bb id bound runner tail.
-     lookup_block lbl fn'.fn_blocks = SOME bb /\
-     bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner] :: tail ==>
-     n2w (initial_fmp_value (w2n root4.vs_initial_fmp) (w2n bound)) =
-       root4.vs_initial_fmp) /\
-  gas_cut n root4 t ==>
-  ^(subst [``stk':call_frame list`` |-> ``[]:call_frame list``] cut_matched)
-Proof
-  cheat
+    `FEMPTY`, `seed`, `u`, `[]`, `F`] >>
+  gvs[fmp_cov_stack_def, gas_cut_def] >>
+  rpt strip_tac >> first_x_assum irule >> decide_tac
 QED
 
 val cut_tail = ``
