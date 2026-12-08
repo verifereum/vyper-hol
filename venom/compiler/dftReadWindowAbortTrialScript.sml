@@ -336,3 +336,23 @@ Proof
   irule read_window_abort_compatible >>
   qexistsl_tac [`k`,`m`] >> metis_tac[NOT_LESS, LESS_IMP_LESS_OR_EQ, LESS_EQ_TRANS]
 QED
+
+Definition read_after_assert_def:
+  read_after_assert insts k <=>
+    ?j. j < k /\ (EL j insts).inst_opcode = ASSERT /\
+        !i. j < i /\ i < k ==>
+            ~MEM (EL i insts).inst_opcode [ASSERT_UNREACHABLE; RETURNDATACOPY; INVOKE]
+End
+
+Theorem read_after_assert_abort_run:
+  read_after_assert insts k <=>
+  ?j. j < k /\ (EL j insts).inst_opcode = ASSERT /\
+      !i. j < i /\ i < k ==>
+          dft_abort_kind (EL i insts).inst_opcode = NoFail \/
+          dft_abort_kind (EL i insts).inst_opcode = CanRevert
+Proof
+  `!op. ~MEM op [ASSERT_UNREACHABLE; RETURNDATACOPY; INVOKE] <=>
+        dft_abort_kind op = NoFail \/ dft_abort_kind op = CanRevert` by
+    (Cases >> simp[dft_abort_kind_def]) >>
+  simp[read_after_assert_def]
+QED
