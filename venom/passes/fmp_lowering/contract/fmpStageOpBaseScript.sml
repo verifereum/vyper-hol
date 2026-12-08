@@ -42,6 +42,44 @@ Proof
   metis_tac[]
 QED
 
+Theorem frame_reachable_entry_frame[local]:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  ?name. C.ctx_entry = SOME name /\
+    lookup_function name C.ctx_functions =
+      SOME (if stk = [] then fn else (LAST stk).cf_fn)
+Proof
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac >> rpt strip_tac >>
+  gvs[] >> Cases_on `stk` >> gvs[LAST_DEF] >> metis_tac[]
+QED
+
+Theorem fmp_stage_frame_access_ceiling:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor ==>
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s
+Proof
+  strip_tac >>
+  Cases_on `floor`
+  >- (simp[fmp_memory_ceiling_def] >>
+      gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
+  rename1 `fmp_locked_floor _ _ _ _ _ _ _ _ (SOME seed)` >>
+  qpat_x_assum `fmp_locked_floor _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[fmp_locked_floor_def] >> strip_tac >>
+  Cases_on `fmp_stage_entry_phase infos ctx entry src.vs_current_bb src.vs_inst_idx` >>
+  gvs[] >>
+  drule fmp_entry_floor_witness_block_end >> strip_tac >>
+  drule fmp_entry_snapshot_source >> strip_tac >>
+  drule frame_reachable_entry_frame >> strip_tac >>
+  `ending <= eom /\ access_ok ending G fn inst s` by
+    (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
+     Cases_on `stk = []` >> gvs[] >> metis_tac[]) >>
+  `ending <= MIN eom seed` by simp[arithmeticTheory.MIN_DEF] >>
+  simp[fmp_memory_ceiling_def, access_ok_def] >>
+  fs[access_ok_def] >> rpt strip_tac >>
+  imp_res_tac arithmeticTheory.LESS_EQ_LESS_TRANS >> metis_tac[]
+QED
+
 Theorem static_invoke_prov_positions[local]:
   ptr_use_static_ok P (fn_pv P fn) inst /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) /\ FDOM G SUBSET fn_pv P fn ==>

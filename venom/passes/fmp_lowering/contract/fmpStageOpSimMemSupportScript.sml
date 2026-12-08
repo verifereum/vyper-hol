@@ -7,17 +7,6 @@ Ancestors
   memLocDefs contextCodegenRel o1LowerDloadRangeTransport unitShapeDefs
   o1LowerDloadJointRelation ptrDiscipline venomState words finite_map pred_set list
 
-Theorem fmp_mem_initial_bounds:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp ==>
-  eom <= fmp0 /\ fmp0 <= raw0
-Proof
-  rw[fmp_stage_ctx_def] >>
-  `max_live_eom C' = max_live_eom C` by
-    (drule ctx_pass_stage_max_live_eom >> EVAL_TAC >> simp[]) >>
-  gvs[fmp_variant_room_def]
-QED
-
 Theorem fmp_mem_operand_range:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -93,7 +82,17 @@ Proof
   `!v. p = Var v ==> ~retpc_var fn v` by
     (fs[o1_fn_shape_def, fn_shape_ok_def] >>
      metis_tac[opaque_use_ok_retpc_use]) >>
-  drule_all fmp_mem_read_operand_range >> strip_tac >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  drule_all fmp_stage_frame_access_ceiling >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  `?y. eval_operand p t = SOME y /\
+    (len = 0 \/ (w2n x = w2n y /\ w2n x + len <= fmp_memory_ceiling eom floor) \/
+     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
+       j + len <= z /\ w2n x = b+j /\ w2n y = c+j))` by
+    (irule fmpStagePointRangesTheory.fmp_mem_read_operand_range_point >>
+     simp[] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
   qexists_tac `y` >> simp[] >>
   irule LIST_EQ >> simp[ld_read_memory_length] >> rpt strip_tac >>
   rename1 `k < len` >>
@@ -103,30 +102,17 @@ Proof
      qpat_x_assum `!off len i. _` (qspecl_then [`w2n x`, `len`, `w2n x+k`] mp_tac) >>
      asm_simp_tac (srw_ss()) [arithmeticTheory.ADD_ASSOC] >> fs[MEM]) >>
   irule ld_memory_agree_slice_element >> simp[] >>
-  qexistsl_tac [`eom`, `tn.t_mem`, `fmp_ld_sites sm`] >>
-  gvs[fmp_stage_rel_def] >> metis_tac[]
+  qexistsl_tac [`fmp_memory_ceiling eom floor`, `tn.t_mem`, `fmp_ld_sites sm`] >>
+  gvs[arithmeticTheory.ADD_COMM] >> metis_tac[]
 QED
 
 Theorem fmp_mem_geometry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  ld_joint_geometry (fmp_ld_sites sm) FEMPTY eom
-    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+  ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+    ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
+      (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
 Proof
-  strip_tac >> drule_all fmp_mem_initial_bounds >> strip_tac >>
-  drule_all fmpStagePointRangesTheory.fmp_mem_geometry_point >> simp[]
-QED
-
-Theorem fmp_mem_operand_clean:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
-  (!v. op = Var v ==> ~retpc_var fn v) /\
-  op_prov G op = NONE /\ op_taint tn op = {} /\
-  eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
-Proof
-  metis_tac[fmp_stage_operand, fmpStagePointRangesTheory.fmp_mem_value_clean]
+  metis_tac[fmpStagePointRangesTheory.fmp_mem_geometry_phase]
 QED

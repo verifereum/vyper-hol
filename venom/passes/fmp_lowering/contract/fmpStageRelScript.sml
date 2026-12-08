@@ -478,7 +478,9 @@ Definition fmp_entry_floor_witness_def:
       (IS_SOME (fmp_stage_root_at infos ctx fn lbl) ==> rl = lbl) /\
       lookup_block rl fn'.fn_blocks = SOME bb /\
       get_instruction bb ri = SOME (mk_inst id INITIAL_FMP [Lit bound] [runner]) /\
-      floor = venomLayout$initial_fmp_value fmp0 (w2n bound)
+      floor = venomLayout$initial_fmp_value fmp0 (w2n bound) /\
+      (!l. RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) rl l ==>
+        ?ending. FLOOKUP fn.fn_bb_eom l = SOME ending /\ ending <= floor)
 End
 
 Definition fmp_locked_floor_def:
@@ -532,6 +534,29 @@ Proof
   fs[fmp_stage_entry_phase_def, fmp_entry_phase_def, AllCaseEqs(), EXISTS_MEM]
   >- (irule fmp_entry_after_use_closed >> qexists_tac `lbl` >> simp[RTC_SINGLE]) >>
   metis_tac[fmp_entry_touch_locks]
+QED
+
+Theorem fmp_entry_floor_witness_block_end:
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed ==>
+  ?ending. FLOOKUP fn.fn_bb_eom lbl = SOME ending /\ ending <= seed
+Proof
+  simp[fmp_entry_floor_witness_def] >> metis_tac[]
+QED
+
+Theorem fmp_entry_snapshot_source:
+  !stk fn s lo ts entry src elo.
+    fmp_entry_snapshot fn s lo stk ts = SOME (entry,src,elo) ==>
+    (entry,src) = if stk = [] then (fn,s)
+                  else ((LAST stk).cf_fn,(LAST stk).cf_state)
+Proof
+  Induct >> rpt gen_tac >> Cases_on `ts`
+  >- simp[fmp_entry_snapshot_def]
+  >- (rename1 `fmp_entry_snapshot _ _ _ [] (p::ps) = _ ==> _` >>
+      PairCases_on `p` >> simp[fmp_entry_snapshot_def])
+  >- simp[fmp_entry_snapshot_def] >>
+  rename1 `fmp_entry_snapshot _ _ _ (_::stk) (p::ps) = _ ==> _` >>
+  PairCases_on `p` >> simp[fmp_entry_snapshot_def] >>
+  Cases_on `stk` >> fs[LAST_DEF] >> metis_tac[]
 QED
 
 Theorem fmp_entry_floor_successor:

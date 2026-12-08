@@ -60,11 +60,11 @@ Theorem fmp_mem_operand_range_point:
   inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
   (!v. op = Var v ==> ~retpc_var fn v) /\
   op_taint tn op = {} /\ eval_operand op s = SOME x /\
-  (len <> 0 /\ (eom < w2n x+len \/ op_prov G op <> NONE) ==>
+  (len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
    ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
      b <= w2n x /\ w2n x+len <= b+z) ==>
   ?y. eval_operand op t = SOME y /\
-    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=eom) \/
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
@@ -73,7 +73,7 @@ Proof
   qexists_tac `y` >> simp[] >> Cases_on `len=0` >> simp[] >>
   Cases_on `op_prov G op`
   >- (`x=y` by metis_tac[fmp_mem_value_clean] >> gvs[] >>
-      Cases_on `eom < w2n x+len` >> gvs[op_prov_def]) >>
+      Cases_on `ceiling < w2n x+len` >> gvs[op_prov_def]) >>
   `?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
      b <= w2n x /\ w2n x+len <= b+z` by metis_tac[optionTheory.NOT_SOME_NONE] >>
   gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer] >>
@@ -89,14 +89,14 @@ QED
 Theorem fmp_mem_write_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  access_ok eom G fn inst s /\
+  access_ok ceiling G fn inst s /\
   inst.inst_opcode <> PHI /\ ~in_revert_forward fn s /\
   mem_write_ops inst = SOME ops /\ ops.iao_ofst = op /\
   MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
   op_taint tn op = {} /\ eval_operand op s = SOME x /\
   MEM (w2n x,len) (source_memory_write_ranges inst s) ==>
   ?y. eval_operand op t = SOME y /\
-    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=eom) \/
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
@@ -108,14 +108,14 @@ QED
 Theorem fmp_mem_read_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  access_ok eom G fn inst s /\
+  access_ok ceiling G fn inst s /\
   inst.inst_opcode <> PHI /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
   MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
   op_taint tn op = {} /\ eval_operand op s = SOME x /\
   MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
   ?y. eval_operand op t = SOME y /\
-    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=eom) \/
+    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
