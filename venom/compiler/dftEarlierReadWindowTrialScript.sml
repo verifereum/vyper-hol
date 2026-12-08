@@ -88,7 +88,7 @@ Proof
   simp[]
 QED
 
-Triviality prepend_read_window_anchored:
+Theorem prepend_read_window_anchored:
   !pre is k m. read_window_anchored is k m ==>
     read_window_anchored (pre ++ is) (LENGTH pre + k) (LENGTH pre + m)
 Proof
