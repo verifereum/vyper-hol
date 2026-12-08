@@ -45,3 +45,14 @@ Proof
   qexists_tac `p` >> simp[] >>
   metis_tac[read_window_anchored_assert_prefix]
 QED
+
+Theorem decode_read_step_ok:
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  (!op. MEM op inst.inst_operands ==> eval_operand op ss = eval_operand op t) /\
+  step_inst_base inst ss = OK ss' ==>
+  ?t'. step_inst_base inst t = OK t'
+Proof
+  simp[] >> strip_tac >>
+  gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >>
+  metis_tac[]
+QED
