@@ -33,13 +33,14 @@ Theorem fmp_mem_store_operands:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [MSTORE;MSTORE8] /\
   inst.inst_operands = [p;vop] /\
   eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
   ?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
     word_agree_except (op_taint tn vop) v w /\
     (inst.inst_opcode = MSTORE8 ==> v = w) /\
-    ((w2n x=w2n y /\ w2n x+(if inst.inst_opcode=MSTORE then 32 else 1)<=eom) \/
+    ((w2n x=w2n y /\ w2n x+(if inst.inst_opcode=MSTORE then 32 else 1)<=fmp_memory_ceiling eom floor) \/
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+(if inst.inst_opcode=MSTORE then 32 else 1)<=z /\
        w2n x=b+j /\ w2n y=c+j))
@@ -74,29 +75,34 @@ Proof
   `(<|iao_ofst := p;
       iao_size := SOME (Lit (if inst.inst_opcode=MSTORE then 32w else 1w));
       iao_max_size := SOME (Lit (if inst.inst_opcode=MSTORE then 32w else 1w))|> : inst_access_ops).iao_ofst = p` by simp[] >>
-  drule_all fmp_mem_write_operand_range >> strip_tac >>
-  gvs[] >> metis_tac[]
+  `wf_function fn /\ make_ssa_input_ok fn` by
+    metis_tac[fmp_stage_frame_facts, o1_fn_shape_def] >>
+  drule_all fmpStagePointRangesTheory.fmp_mem_write_operand_range_point >>
+  Cases_on `inst.inst_opcode = MSTORE` >> simp[]
 QED
 
 Theorem fmp_mem_mstore_agree:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+  (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+  ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) tn.t_mem
+    s.vs_memory t.vs_memory /\
   word_agree_except m v w /\
-  ((a=c /\ a+32<=eom) \/
+  ((a=c /\ a+32<=fmp_memory_ceiling eom floor) \/
    (?id b d z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,d,z) /\
      j+32<=z /\ a=b+j /\ c=d+j)) /\
   mask = ((tn.t_mem DIFF {i | a<=i /\ i<a+32}) UNION {a+k | k IN m}) ==>
-  ld_memory_agree (fmp_ld_sites sm) eom mask
+  ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) mask
     (mstore a v s).vs_memory (mstore c w t).vs_memory
 Proof
   strip_tac >> qpat_x_assum `mask = _` SUBST_ALL_TAC >>
-  `ld_joint_geometry (fmp_ld_sites sm) FEMPTY eom
+  `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
-    metis_tac[fmp_mem_geometry] >>
-  `ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory` by
-    fs[fmp_stage_rel_def] >>
-  `ld_memory_agree (fmp_ld_sites sm) eom
+    (drule fmpStagePointRangesTheory.fmp_mem_frontier_bound >> strip_tac >>
+     metis_tac[fmpStagePointRangesTheory.fmp_mem_geometry_locked]) >>
+  `ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
     ((tn.t_mem DIFF {i | a<=i /\ i<a+32}) UNION {a+k | k<32 /\ k IN m})
     (write_memory_with_expansion a (word_to_bytes v T) s).vs_memory
     (write_memory_with_expansion c (word_to_bytes w T) t).vs_memory` by
@@ -114,20 +120,23 @@ Theorem fmp_mem_mstore8_agree:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ((a=c /\ a+1<=eom) \/
+  fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+  (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+  ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) tn.t_mem
+    s.vs_memory t.vs_memory /\
+  ((a=c /\ a+1<=fmp_memory_ceiling eom floor) \/
    (?id b d z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,d,z) /\
      j+1<=z /\ a=b+j /\ c=d+j)) /\
   mask = (tn.t_mem DIFF {i | a<=i /\ i<a+1}) ==>
-  ld_memory_agree (fmp_ld_sites sm) eom mask
+  ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) mask
     (mstore8 a v s).vs_memory (mstore8 c v t).vs_memory
 Proof
   strip_tac >> qpat_x_assum `mask = _` SUBST_ALL_TAC >>
-  `ld_joint_geometry (fmp_ld_sites sm) FEMPTY eom
+  `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
-    metis_tac[fmp_mem_geometry] >>
-  `ld_memory_agree (fmp_ld_sites sm) eom tn.t_mem s.vs_memory t.vs_memory` by
-    fs[fmp_stage_rel_def] >>
-  `ld_memory_agree (fmp_ld_sites sm) eom
+    (drule fmpStagePointRangesTheory.fmp_mem_frontier_bound >> strip_tac >>
+     metis_tac[fmpStagePointRangesTheory.fmp_mem_geometry_locked]) >>
+  `ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
     (tn.t_mem DIFF {i | a<=i /\ i<a+LENGTH [(w2w v : word8)]})
     (write_memory_with_expansion a [(w2w v : word8)] s).vs_memory
     (write_memory_with_expansion c [(w2w v : word8)] t).vs_memory` by
@@ -144,8 +153,10 @@ Theorem fmp_mem_store_step:
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [MSTORE;MSTORE8] /\
   step_inst k C inst s = OK s1 ==>
   ?t1. step_inst k C' inst t = OK t1 /\
-    ld_memory_agree (fmp_ld_sites sm) eom (mem_taint tn inst s s1)
-      s1.vs_memory t1.vs_memory
+    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+        (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory
 Proof
   strip_tac >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> fs[] >>
@@ -155,6 +166,8 @@ Proof
   rename1 `eval_operand p s = SOME x` >>
   rename1 `eval_operand vop s = SOME v` >>
   `MEM inst.inst_opcode [MSTORE;MSTORE8]` by simp[] >>
+  drule_all fmp_stage_frame_point_rel >>
+  disch_then (strip_assume_tac o REWRITE_RULE [fmp_stage_point_rel_def]) >>
   drule_all fmp_mem_store_operands >> strip_tac >>
   (Cases_on `inst.inst_opcode = MSTORE`
   >- (gvs[] >>
@@ -162,14 +175,14 @@ Proof
         ((tn.t_mem DIFF {i | w2n x<=i /\ i<w2n x+32}) UNION
          {w2n x+k | k IN op_taint tn vop})` by
         (irule ld_mem_taint_mstore >> simp[] >> metis_tac[w2n_lt]) >>
-      gvs[] >> irule fmp_mem_mstore_agree >> simp[] >> metis_tac[]) >>
+      gvs[] >> qexists_tac `floor` >> simp[] >> irule fmp_mem_mstore_agree >> simp[] >> metis_tac[]) >>
   gvs[] >> rename1 `eval_operand vop t = SOME w` >>
   `mem_taint tn inst s (mstore8 (w2n x) w s) =
       tn.t_mem DIFF {i | w2n x<=i /\ i<w2n x+1}` by
     (simp[mem_taint_def, step_writes_def, source_memory_write_ranges_def,
          fixed_source_write_range_def, written_taint_def, new_site_bytes_def,
          mstore8_def, range_bytes_def, FLOOKUP_DEF, EXTENSION] >> metis_tac[]) >>
-  gvs[] >> irule fmp_mem_mstore8_agree >> simp[] >> metis_tac[])
+  gvs[] >> qexists_tac `floor` >> simp[] >> irule fmp_mem_mstore8_agree >> simp[] >> metis_tac[])
 QED
 
 Theorem fmp_mem_store_outputs[local]:
@@ -213,8 +226,10 @@ Theorem fmp_mem_writes_sim:
                (~retpc_var fn v ==>
                 fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
                   (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        ld_memory_agree (fmp_ld_sites sm) eom
-          (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+          ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+            (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
         ld_shared_agree D s.vs_call_ctx.cc_address
           (step_taint inst s s1 tn) s1 t1 /\
         s1.vs_returndata = t1.vs_returndata /\
@@ -255,5 +270,6 @@ Proof
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_write2_def] >>
   simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   gvs[mstore_def, mstore8_def, write_memory_with_expansion_def] >>
-  fs[fmp_stage_rel_def, ld_shared_agree_def]
+  fs[fmp_stage_rel_def, ld_shared_agree_def] >>
+  metis_tac[]
 QED
