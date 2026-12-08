@@ -62,6 +62,7 @@
 
 Theory exprSimAggregates
 Ancestors
+  valueInfMemory vyperTypeValues vyperTypeInvariants vyperTyping
   exprSimAggregatesAllocCounted
   exprSimAbiDecode
   exprSimConvertOther
@@ -939,6 +940,12 @@ Proof
   `type_memory_bytes cenv ann < dimword (:256)` by
     (gvs[expr_sim_pre_def, alloc_limits_expr_def] >>
      simp[wordsTheory.dimword_def] >> decide_tac) >>
+  `assignable_type (get_tenv cx) ann` by
+    (fs[expr_sim_pre_def, well_typed_expr_def, type_builtin_result_ok_def] >>
+     gvs[expr_sim_inv_def, env_consistent_def, env_context_consistent_def]) >>
+  `default_inf_leaves_ok (K F) tv` by
+    (drule_all assignable_type_evaluate_no_inf >> strip_tac >>
+     metis_tac[typed_no_inf_default, default_value_well_typed]) >>
   drule_all empty_type_buffer_size >> strip_tac >>
   `stmt_state_rel H0 ctx func cenv cx es s0` by simp[] >>
   drule_all compile_builtin_empty_complex_run >> strip_tac >>
@@ -964,12 +971,14 @@ Proof
        `LENGTH sb.cs_current_insts`, `[]`] mp_tac) >> simp[NoAsms]) >>
   once_rewrite_tac[GSYM (Q.INST [`gs` |-> `[]`] vv_post_initial_gas)] >>
   drule_all empty_type_default_memory >> strip_tac >>
+  `val_wf tv (default_value tv)` by
+    metis_tac[valueEncodingProofsTheory.val_in_memory_default_val_wf] >>
   `stmt_state_rel H ctx func cenv cx es t` by simp[] >>
   irule (SRULE [vyperASTTheory.expr_type_def]
     (Q.INST [`e` |-> `TypeBuiltin ann Empty ann []`,
              `p` |-> `base_ptr buf`] (SPEC_ALL buffer_memory_vv_post))) >>
   goal_assum (drule_at Any) >>
-  simp[contextTheory.base_ptr_def, valueEncodingProofsTheory.val_wf_default_value_proof] >>
+  simp[contextTheory.base_ptr_def] >>
   conj_tac
   >- (rpt strip_tac >>
       qpat_x_assum `!name b len. local_region _ _ _ _ _ _ ==> _ \/ _` drule >>
@@ -980,7 +989,7 @@ Proof
       simp[loweringStateRelDefsTheory.regions_disjoint_def] >> strip_tac >>
       first_x_assum irule >> decide_tac) >>
   drule_all expr_sim_inv_memory_size >> strip_tac >>
-  simp[val_footprint_le, valueEncodingProofsTheory.val_wf_default_value_proof] >>
+  simp[val_footprint_le] >>
   `storage_well_formed_on cx (es with gas_obs := []) (FST H) <=>
    storage_well_formed_on cx es (FST H)` by
     (irule vyperStorageFootprintTheory.storage_well_formed_on_backends >>

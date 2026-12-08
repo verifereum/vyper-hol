@@ -11,17 +11,8 @@ Ancestors
   placeTypedCopyPath exprLoweringProps compileEnv loweringStateRelDefs stmtSimProps valueEncoding
   stmtLoweringMono stmtLowering context emitHelper venomInst
   immutableDeployAssignFacts stmtSimDefs gasOutcome gasSummary loweringPosts
+  valueCopyBytes vyperValue
 
-(* TEMPORARILY CHEATED - INF return break count, round round-106
-Proof
-  strip_tac >> drule_all memory_length_word_layout >> strip_tac >>
-  `well_formed_type_value tv` by
-    metis_tac[evaluate_type_well_formed_type_value] >>
-  `immutable_value_admissible tv (default_value tv)` by
-    metis_tac[default_immutable_admissible] >>
-  simp[] >> irule immutable_memory_bytes >> simp[]
-QED
-*)
 Theorem immutable_assign_empty_representation:
   has_length_word ty /\ evaluate_type tenv ty = SOME tv /\
   mem_word_at off mem = 0w ==>
@@ -31,7 +22,19 @@ Theorem immutable_assign_empty_representation:
     (mem_bytes_at off (type_memory_size tv) mem) /\
   32 <= type_memory_size tv
 Proof
-  cheat
+  strip_tac >> drule_all memory_length_word_layout >> strip_tac >>
+  `well_formed_type_value tv` by
+    metis_tac[evaluate_type_well_formed_type_value] >>
+  `immutable_value_admissible tv (default_value tv)` by
+    (irule default_immutable_admissible >> simp[] >>
+     `is_bytestring_type ty \/ ?et n. ty = ArrayT et (Dynamic n)` by
+       (Cases_on `ty` >> gvs[has_length_word_def] >>
+        rename1 `ArrayT _ bd` >> Cases_on `bd` >> gvs[has_length_word_def]) >>
+     Cases_on `is_bytestring_type ty`
+     >- (drule_all bytestring_type_value >> strip_tac >>
+         gvs[default_inf_leaves_ok_def]) >>
+     gvs[evaluate_type_def, AllCaseEqs(), default_inf_leaves_ok_def]) >>
+  simp[] >> irule immutable_memory_bytes >> simp[]
 QED
 
 Theorem immutable_assign_empty_read:

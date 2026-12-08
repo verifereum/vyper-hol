@@ -11,7 +11,7 @@ Ancestors
   exprBodyPreProps[qualified] bodyFullBopRestWordSource[qualified]
   bodyEmptyMemoryLayout[qualified] gasOutcomeInitialDomainMods[qualified]
   exprSimSubscriptArrayCompose[qualified]
-  allocLimits vyperTyping
+  allocLimits vyperTyping vyperTypeValues vyperTypeInvariants valueInfMemory
 
 Theorem empty_expr_full_ok:
   !cx v11 typ es.
@@ -85,6 +85,12 @@ Resume empty_expr_full_ok[vv]:
        compileEnvTheory.comp_bind_def] >>
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
   drule exprBodyPrePropsTheory.expr_body_pre_mods_inv >> strip_tac >>
+  `assignable_type (get_tenv cx) typ` by
+    (fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def, env_consistent_def,
+        env_context_consistent_def, well_typed_expr_def, type_builtin_result_ok_def]) >>
+  `default_inf_leaves_ok (K F) rt` by
+    (drule_all assignable_type_evaluate_no_inf >> strip_tac >>
+     metis_tac[typed_no_inf_default, default_value_well_typed]) >>
   drule_all bodyEmptyMemoryLayoutTheory.empty_buffer_layout >> strip_tac >>
   `type_memory_bytes cenv typ < dimword (:256)` by
     (fs[type_alloc_ok_def, wordsTheory.dimword_def] >> decide_tac) >>
@@ -146,8 +152,18 @@ Resume empty_expr_full_ok[post]:
   qexistsl_tac [`sa.cs_next_id`, `w2n alloc_word`, `type_memory_bytes cenv typ`] >>
   simp[] >> conj_tac
   >- (`val_footprint rt (default_value rt) <= type_memory_size rt` by
-        simp[exprSimPropsTheory.val_footprint_le,
-             valueEncodingProofsTheory.val_wf_default_value_proof] >>
+        (irule exprSimPropsTheory.val_footprint_le >>
+         `ptr_mem_ok cx typ (default_value rt) buf.buf_operand Gf tnf t` by
+           (qpat_assum `ptr_vv_ok _ _ _ _ ee _ _ _` mp_tac >>
+            simp[NoAsms, bodyPtrDefsTheory.ptr_vv_ok_def,
+                 contextTheory.base_ptr_def, read_result_def, return_def]) >>
+         qpat_assum `ptr_mem_ok _ _ _ _ _ _ _`
+           (mp_tac o REWRITE_RULE [bodyPtrDefsTheory.ptr_mem_ok_def]) >>
+         disch_then (qspecl_then [`rt`, `alloc_word`] mp_tac) >>
+         simp[] >> strip_tac >>
+         `val_in_memory rt (default_value rt) (w2n alloc_word) t.vs_memory` by
+           simp[bodyPtrDefsTheory.mem_agree_outside_def] >>
+         metis_tac[valueEncodingProofsTheory.val_in_memory_default_val_wf]) >>
       decide_tac) >>
   rpt strip_tac >>
   `local_region cenv ee.scopes s0 n lb lsz` by

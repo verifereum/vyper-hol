@@ -1,16 +1,9 @@
 (* Evaluated type validity and source typing imply immutable admissibility. *)
 Theory immutableDeployAssignAdmissible
 Ancestors
-  immutableEncoding vyperTyping vyperTypeValues list relation sorting
+  immutableEncoding valueEncoding vyperValue vyperTyping vyperTypeValues
+  list relation sorting
 
-(* TEMPORARILY CHEATED - INF return break count, round round-005
-Proof
-  ho_match_mp_tac value_has_type_ind >>
-  rw[value_has_type_def, immutable_value_admissible_def,
-     well_formed_type_value_def] >>
-  gvs[SF ETA_ss] >> metis_tac[SORTED_lt_ALL_DISTINCT]
-QED
-*)
 Theorem typed_immutable_admissible_mutual[local]:
   (!tv v. well_formed_type_value tv /\ value_has_type tv v /\ value_no_inf tv v ==>
     immutable_value_admissible tv v) /\
@@ -25,7 +18,10 @@ Theorem typed_immutable_admissible_mutual[local]:
   (!ftypes fields. EVERY (well_formed_type_value o SND) ftypes /\
     struct_has_type ftypes fields /\ fields_inf_leaves_ok (K F) ftypes fields ==> immutable_fields_admissible ftypes fields)
 Proof
-  cheat
+  ho_match_mp_tac value_has_type_ind >>
+  rw[value_has_type_def, immutable_value_admissible_def,
+     well_formed_type_value_def, inf_leaves_ok_def] >>
+  gvs[SF ETA_ss] >> metis_tac[SORTED_lt_ALL_DISTINCT]
 QED
 
 Theorem typed_immutable_admissible:
@@ -35,16 +31,24 @@ Proof
   metis_tac[typed_immutable_admissible_mutual]
 QED
 
-(* TEMPORARILY CHEATED - INF return break count, round round-006
+Theorem default_value_no_inf_mutual[local]:
+  (!tv. default_inf_leaves_ok (K F) tv ==> value_no_inf tv (default_value tv)) /\
+  (!tvs. defaults_inf_leaves_ok (K F) tvs ==>
+         values_inf_leaves_ok (K F) tvs (MAP default_value tvs)) /\
+  (!fields. default_fields_inf_leaves_ok (K F) fields ==>
+    fields_inf_leaves_ok (K F) fields (MAP (\(id,t). (id,default_value t)) fields))
 Proof
-  metis_tac[typed_immutable_admissible, default_value_well_typed]
+  ho_match_mp_tac type_memory_size_ind >>
+  simp[default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
+       default_inf_leaves_ok_def, inf_leaves_ok_def]
 QED
-*)
+
 Theorem default_immutable_admissible:
   well_formed_type_value tv /\ default_inf_leaves_ok (K F) tv ==>
   immutable_value_admissible tv (default_value tv)
 Proof
-  cheat
+  metis_tac[typed_immutable_admissible, default_value_well_typed,
+            default_value_no_inf_mutual]
 QED
 
 Theorem evaluated_immutable_admissible:

@@ -136,9 +136,29 @@ Proof
   PairCases_on `h` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - INF return break count, round round-025
+Theorem immutable_memory_bytes_mutual:
+  (!tv v off mem.
+    well_formed_type_value tv /\ immutable_value_admissible tv v /\
+    val_in_memory tv v off mem ==>
+    immutable_value_bytes_rel tv v (mem_bytes_at off (type_memory_size tv) mem)) /\
+  (!tvs vs off mem.
+    EVERY well_formed_type_value tvs /\ immutable_tuple_admissible tvs vs /\
+    tuple_in_memory vs tvs off mem ==>
+    EVERY (\(used,(a,e)). used ==> a = e)
+      (ZIP (immutable_tuple_mask tvs vs,
+        ZIP (mem_bytes_at off (type_memory_size_list tvs) mem,
+             encode_immutable_tuple tvs vs)))) /\
+  (!fts vs off mem.
+    EVERY (well_formed_type_value o SND) fts /\ immutable_fields_admissible fts vs /\
+    fields_in_memory vs fts off mem ==>
+    EVERY (\(used,(a,e)). used ==> a = e)
+      (ZIP (immutable_fields_mask fts vs,
+        ZIP (mem_bytes_at off (type_memory_size_fields fts) mem,
+             encode_immutable_fields fts vs))))
 Proof
   ho_match_mp_tac type_memory_size_ind >> rpt conj_tac
+  >- metis_tac[immutable_base_memory_bytes]
+  >- metis_tac[immutable_base_memory_bytes]
   >- metis_tac[immutable_base_memory_bytes]
   >- metis_tac[immutable_base_memory_bytes]
   >- metis_tac[immutable_base_memory_bytes]
@@ -166,31 +186,7 @@ Proof
           type_memory_size_def, mem_bytes_at_def]
   >> suspend "fields_cons"
 QED
-*)
-Theorem immutable_memory_bytes_mutual:
-  (!tv v off mem.
-    well_formed_type_value tv /\ immutable_value_admissible tv v /\
-    val_in_memory tv v off mem ==>
-    immutable_value_bytes_rel tv v (mem_bytes_at off (type_memory_size tv) mem)) /\
-  (!tvs vs off mem.
-    EVERY well_formed_type_value tvs /\ immutable_tuple_admissible tvs vs /\
-    tuple_in_memory vs tvs off mem ==>
-    EVERY (\(used,(a,e)). used ==> a = e)
-      (ZIP (immutable_tuple_mask tvs vs,
-        ZIP (mem_bytes_at off (type_memory_size_list tvs) mem,
-             encode_immutable_tuple tvs vs)))) /\
-  (!fts vs off mem.
-    EVERY (well_formed_type_value o SND) fts /\ immutable_fields_admissible fts vs /\
-    fields_in_memory vs fts off mem ==>
-    EVERY (\(used,(a,e)). used ==> a = e)
-      (ZIP (immutable_fields_mask fts vs,
-        ZIP (mem_bytes_at off (type_memory_size_fields fts) mem,
-             encode_immutable_fields fts vs))))
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - INF return break count, round round-025
 Resume immutable_memory_bytes_mutual[tuple_value]:
   assume_tac tuple_mask_length >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> Cases_on `v` >>
@@ -202,9 +198,7 @@ Resume immutable_memory_bytes_mutual[tuple_value]:
        immutable_mask_fit_def,
        TAKE_APPEND1, TAKE_LENGTH_ID_rwt, SF ETA_ss] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - INF return break count, round round-025
 Resume immutable_memory_bytes_mutual[struct_value]:
   assume_tac fields_mask_length >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> Cases_on `v` >>
@@ -215,9 +209,7 @@ Resume immutable_memory_bytes_mutual[struct_value]:
        immutable_mask_fit_def,
        TAKE_APPEND1, TAKE_LENGTH_ID_rwt, SF ETA_ss] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED - INF return break count, round round-025
 Resume immutable_memory_bytes_mutual[tuple_cons]:
   assume_tac tuple_mask_length >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> Cases_on `vs` >>
@@ -230,8 +222,6 @@ Resume immutable_memory_bytes_mutual[tuple_cons]:
   simp[immutable_tuple_length] >>
   gvs[immutable_value_bytes_rel_def]
 QED
-*)
-(* TEMPORARILY CHEATED - INF return break count, round round-025
 Resume immutable_memory_bytes_mutual[fields_cons]:
   assume_tac fields_mask_length >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> Cases_on `vs` >>
@@ -245,8 +235,6 @@ Resume immutable_memory_bytes_mutual[fields_cons]:
   simp[immutable_fields_length] >>
   gvs[immutable_value_bytes_rel_def]
 QED
-*)
-(* TEMPORARILY CHEATED - INF return break count, round round-025
 Resume immutable_memory_bytes_mutual[fixed]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> Cases_on `v` >>
   simp[immutable_value_admissible_def] >> Cases_on `a` >>
@@ -296,8 +284,6 @@ Resume immutable_memory_bytes_mutual[fixed]:
   first_x_assum (drule_all_then mp_tac) >>
   simp[immutable_value_bytes_rel_def]
 QED
-*)
-(* TEMPORARILY CHEATED - INF return break count, round round-025
 Resume immutable_memory_bytes_mutual[dynamic]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> Cases_on `v` >>
   simp[immutable_value_admissible_def] >> Cases_on `a` >>
@@ -344,10 +330,7 @@ Resume immutable_memory_bytes_mutual[dynamic]:
       gvs[EL_APPEND_EQN, EL_REPLICATE]) >>
   gvs[EL_APPEND_EQN, EL_REPLICATE]
 QED
-*)
-(* TEMPORARILY CHEATED - INF return break count, round round-025
 Finalise immutable_memory_bytes_mutual
-*)
 
 
 Theorem immutable_memory_bytes:

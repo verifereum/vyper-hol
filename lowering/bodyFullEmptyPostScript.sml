@@ -1,7 +1,7 @@
 Theory bodyFullEmptyPost
 Ancestors
   stateRelProj
-  bodyPtrTypeBuiltinsEmptyMemoryPost exprSimBufferEmptyExec exprSimBuffer
+  exprSimBufferEmptyExec exprSimBuffer vyperTyping
   loweringPosts
   exprSimAggregateLayout exprSimMemDefs bodyMemAggregateBounds
   exprSimHyps exprSimProps valueEncodingProofs valueEncoding
@@ -12,6 +12,7 @@ Theorem empty_memory_full_post:
   !cenv cx env es typ rt sa sb buf func ctx s t p w G tn.
     expr_sim_inv_mods mods cenv cx env es /\
     evaluate_type (get_tenv cx) typ = SOME rt /\ ~is_word_type typ /\
+    default_inf_leaves_ok (K F) rt /\
     compile_builtin_empty_complex (type_memory_bytes cenv typ)
       (is_bytestring_type typ \/ (case typ of ArrayT _ (Dynamic _) => T | _ => F))
       sa = (buf,sb) /\
@@ -40,15 +41,17 @@ Proof
   gvs[eval_operand_def] >>
   `!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
      val_in_memory rt (default_value rt) (w2n w) mem` by
-    (rpt strip_tac >> irule empty_default_clean_memory >>
+    (rpt strip_tac >> irule empty_default_clean_memory >> simp[] >>
      qexistsl_tac [`cenv`, `tn.t_mem`, `t.vs_memory`, `get_tenv cx`, `typ`] >> simp[]) >>
   `val_in_memory rt (default_value rt) (w2n w) t.vs_memory` by
     simp[mem_agree_outside_def] >>
+  `val_wf rt (default_value rt)` by
+    metis_tac[val_in_memory_default_val_wf] >>
   conj_asm1_tac
   >- (irule (SRULE [vyperASTTheory.expr_type_def]
         (Q.SPECL [`func`, `cenv`, `cx`, `TypeBuiltin typ Empty typ []`] buffer_memory_vv_post)) >>
       simp[post_value_type_def, lowered_value_type_def, vyperASTTheory.expr_type_def,
-        val_wf_default_value_proof, base_ptr_def, eval_operand_def, val_footprint_le] >>
+        base_ptr_def, eval_operand_def, val_footprint_le] >>
       conj_tac >- metis_tac[] >>
       conj_tac
       >- (rpt strip_tac >>
@@ -73,6 +76,6 @@ Proof
      vyperStateTheory.return_def, lowered_value_type_def, vyperASTTheory.expr_type_def] >>
   rpt strip_tac >> gvs[] >>
   `val_store_size rt (default_value rt) <= type_memory_size rt` by
-    simp[val_store_size_le, val_wf_default_value_proof] >>
+    simp[val_store_size_le] >>
   decide_tac
 QED

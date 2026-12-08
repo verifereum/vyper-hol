@@ -11,6 +11,8 @@ Ancestors
   compileVyper vyperInterpreter e2eDeployDefs moduleLowering
   immutableDeployExecution ctorDeployDefs immSectionDead e2eEntry venomState vyperCompiler
   immutableEncoding immutableEncodingProofs immutableSectionRel immutableValue
+  immutableDeployAssignAdmissible valueInfMemory vyperTypeValues vyperTyping
+  linkedStructMemorySize compileUnit finite_map
   valueEncoding valueEncodingDefs vyperValue vyperTypeInitialState vyperTypeContractStaticMaps
   vyperTypeConstantCells abiCallerBuiltinInput entryStateRel
   venomPipelineData venomPipelineDriver venomPipelineRunner venomFnScheduleRunner
@@ -2123,7 +2125,8 @@ Proof
   >- (qspec_then `tv` mp_tac (cj 1 immutable_default_zero_decodes_mutual) >>
       disch_then (qspecl_then
         [`REPLICATE (compute_immutables_len sf pre) 0w`,
-         `REPLICATE (compute_immutables_len sf post) 0w`] mp_tac) >> simp[]) >>
+         `REPLICATE (compute_immutables_len sf post) 0w`] mp_tac) >>
+      simp[] >> metis_tac[immutable_default_admissible_no_inf]) >>
   simp[mem_bytes_at_def, rich_listTheory.DROP_APPEND,
        rich_listTheory.TAKE_APPEND, GSYM no_ctor_default_encoding] >>
   `type_memory_size tv -
@@ -2265,45 +2268,6 @@ Proof
 QED
 
 
-Theorem no_ctor_address_default_admissible:
-  immutable_value_admissible (BaseTV AddressT)
-     (default_value (BaseTV AddressT))
-Proof
-  simp[default_value_def, immutable_value_admissible_def,
-       no_ctor_zero_address_bytes]
-QED
-
-(* TEMPORARILY CHEATED - INF return break count, round round-141
-Proof
-  ho_match_mp_tac type_memory_size_ind >>
-  rw[vyperTypingTheory.well_formed_type_value_def,
-     default_value_def, default_value_tuple_MAP, default_value_struct_MAP,
-     immutable_value_admissible_def, no_ctor_zero_address_bytes] >>
-  gvs[ETA_THM]
-QED
-*)
-Theorem no_ctor_default_admissible:
-  (!tv. well_formed_type_value tv ==>
-        immutable_value_admissible tv (default_value tv)) /\
-  (!tvs. EVERY well_formed_type_value tvs ==>
-         immutable_tuple_admissible tvs (MAP default_value tvs)) /\
-  (!fts. EVERY (well_formed_type_value o SND) fts ==>
-         immutable_fields_admissible fts
-           (MAP (\(id,t). (id, default_value t)) fts))
-Proof
-  cheat
-QED
-
-Theorem no_ctor_compile_struct_fields[local]:
-  (build_compile_env tops vis mut name args ret (code_stmts:stmt list) trans).ce_struct_fields =
-    make_struct_fields_map tops
-Proof
-  simp[build_compile_env_def] >>
-  pairarg_tac >> simp[] >>
-  pairarg_tac >> simp[] >>
-  pairarg_tac >> simp[]
-QED
-
 Theorem no_ctor_checked_type_size:
   check_contract T layouts addr [(NONE,tops)] = SOME art /\
   MEM (VariableDecl vis Immutable name ty slot) tops /\
@@ -2312,23 +2276,12 @@ Theorem no_ctor_checked_type_size:
     type_mem_bytes (get_struct_fields (make_struct_fields_map tops)) ty
 Proof
   strip_tac >> drule_all no_ctor_checked_decl >> strip_tac >>
-  `abi_decoder_coherent
-    (build_compile_env tops External Payable "" [] NoneT [] F) (type_env tops)
-    (build_compile_env tops External Payable "" [] NoneT [] F).ce_struct_fields
-    ty tv` by
-    (irule abi_caller_coherent >> metis_tac[]) >>
-  drule abiDecoderCoherenceTheory.abi_decoder_coherent_header >>
-  simp[abiDecoderCoherenceTheory.abi_decoder_header_def,
-       GSYM type_mem_bytes_type_memory_bytes] >>
-  simp[no_ctor_compile_struct_fields]
-QED
-
-Theorem no_ctor_evaluated_default_admissible:
-  evaluate_type env ty = SOME tv ==>
-  immutable_value_admissible tv (default_value tv)
-Proof
-  strip_tac >> irule (cj 1 no_ctor_default_admissible) >>
-  metis_tac[vyperTypeValuesTheory.evaluate_type_well_formed_type_value]
+  qabbrev_tac `ce = (ARB:compile_env) with ce_struct_fields := make_struct_fields_map tops` >>
+  `type_memory_bytes ce ty = type_memory_size tv` by
+    (irule make_struct_fields_map_mods_memory_size >>
+     qexistsl_tac [`T`, `type_env tops`, `[(NONE,tops)]`] >>
+     simp[Abbr `ce`, make_struct_fields_map_mods_singleton, no_ctor_singleton_type_env]) >>
+  fs[GSYM type_mem_bytes_type_memory_bytes, Abbr `ce`]
 QED
 
 Theorem no_ctor_constants_preserve_lookup:
@@ -2368,6 +2321,7 @@ Proof
   irule no_ctor_zero_section >> rpt gen_tac >> strip_tac >>
   `MEM (VariableDecl vis Immutable name ty slot) tops` by simp[] >>
   drule_all no_ctor_checked_initial_lookup >> strip_tac >>
+  drule_all no_ctor_checked_decl >> strip_tac >>
   `v = default_value tv` by
     metis_tac[no_ctor_initial_defaults] >>
   gvs[] >>
@@ -2377,7 +2331,11 @@ Proof
       goal_assum (drule_at Any) >> simp[] >>
       goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   conj_tac
-  >- metis_tac[no_ctor_evaluated_default_admissible] >>
+  >- (irule default_immutable_admissible >>
+      conj_tac
+      >- (drule evaluate_type_well_formed_type_value >> simp[]) >>
+      drule_all assignable_type_evaluate_no_inf >> strip_tac >>
+      metis_tac[typed_no_inf_default, default_value_well_typed]) >>
   pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
   drule no_ctor_checked_type_size >>
   disch_then irule >>

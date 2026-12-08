@@ -30,7 +30,7 @@ Ancestors
   structFieldsProps vyperTypeSystem valueEncoding valueEncodingProps compileEnv
   exprSimHyps exprSimBufferEmpty vyperValue list pair finite_map vfmConstants
   exprCallbackContracts exprLowering exprSimWordBuiltins
-  vyperTypeEnv vyperTypeArgFits vyperTypeInvariants
+  vyperTypeEnv vyperTypeArgFits vyperTypeInvariants vyperTyping
 
 (* A variable's type takes memory: it takes a storage slot
    (assignable_type_slot_size_pos), so it takes memory. *)
@@ -182,7 +182,17 @@ Proof
   simp[type_memory_size_aligned]
 QED
 
-(* TEMPORARILY CHEATED - INF return break count, round round-194
+Theorem empty_type_default_memory:
+  !cenv cx env es ty tv off mem.
+    expr_sim_inv cenv cx env es /\
+    evaluate_type (get_tenv cx) ty = SOME tv /\
+    default_inf_leaves_ok (K F) tv /\
+    (if is_bytestring_type ty \/
+        (case ty of ArrayT _ (Dynamic _) => T | _ => F)
+     then mem_word_at off mem = 0w
+     else mem_bytes_at off (type_memory_bytes cenv ty) mem =
+            REPLICATE (type_memory_bytes cenv ty) 0w) ==>
+    val_in_memory tv (default_value tv) off mem
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all expr_sim_inv_memory_size >> strip_tac >>
@@ -202,20 +212,6 @@ Proof
       gvs[is_bytestring_type_def, vyperValueTheory.evaluate_type_def] >>
       simp[default_memory_header]) >>
   gvs[] >> irule default_memory_zero_bytes >> simp[]
-QED
-*)
-Theorem empty_type_default_memory:
-  !cenv cx env es ty tv off mem.
-    expr_sim_inv cenv cx env es /\
-    evaluate_type (get_tenv cx) ty = SOME tv /\
-    (if is_bytestring_type ty \/
-        (case ty of ArrayT _ (Dynamic _) => T | _ => F)
-     then mem_word_at off mem = 0w
-     else mem_bytes_at off (type_memory_bytes cenv ty) mem =
-            REPLICATE (type_memory_bytes cenv ty) 0w) ==>
-    val_in_memory tv (default_value tv) off mem
-Proof
-  cheat
 QED
 
 Theorem struct_child_compile:

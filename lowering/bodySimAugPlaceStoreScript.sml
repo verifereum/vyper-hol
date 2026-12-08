@@ -233,7 +233,7 @@ Proof
       conj_tac >- metis_tac[] >>
       qexistsl_tac [`k`, `mem`] >> gvs[AC ADD_ASSOC ADD_COMM] >> metis_tac[]) >>
   rpt strip_tac >> irule aug_place_cell_preserved >>
-  conj_tac >- simp[cj 1 val_wf_default_value_proof] >>
+  conj_tac >- metis_tac[val_in_memory_default_val_wf] >>
   qexistsl_tac [`k`, `mem`] >> gvs[AC ADD_ASSOC ADD_COMM] >> metis_tac[]
 QED
 
@@ -406,9 +406,10 @@ Proof
 QED
 
 Theorem aug_place_step_wf_project:
-  !tv a sb k ctv old.
+  !tv a sb k ctv old off mem.
     mem_step_offset tv sb = SOME (k,ctv) /\ value_has_type tv a /\
-    val_wf tv a /\ evaluate_subscripts tv a [sb] = INL old ==>
+    val_wf tv a /\ val_in_memory tv a off mem /\
+    evaluate_subscripts tv a [sb] = INL old ==>
     val_wf ctv old
 Proof
   rpt gen_tac >> Cases_on `sb`
@@ -423,7 +424,7 @@ Proof
       >- (Cases_on `b` >> gvs[mem_step_offset_def] >>
           irule aug_place_elems_wf_project >> simp[]) >>
       gvs[mem_step_offset_def]
-      >- simp[cj 1 val_wf_default_value_proof] >>
+      >- (gvs[val_in_memory_def] >> metis_tac[val_in_memory_default_val_wf]) >>
       gvs[aug_place_kvs_wf_all] >> metis_tac[ALOOKUP_MEM]) >>
   Cases_on `tv` >> simp[mem_step_offset_def] >>
   Cases_on `a` >> simp[value_has_type_def, val_wf_def,
@@ -453,7 +454,7 @@ Proof
   `well_formed_type_value etv'` by metis_tac[subscript_type_well_formed] >>
   `subscripts_type tv [h] = SOME etv'` by simp[subscripts_type_def] >>
   `value_has_type etv' child_old` by metis_tac[evaluate_subscripts_type] >>
-  `val_wf etv' child_old` by metis_tac[aug_place_step_wf_project] >>
+  `val_wf etv' child_old` by (drule_all aug_place_step_wf_project >> simp[]) >>
   `val_in_memory etv' child_old (base'+k') s.vs_memory` by
     metis_tac[aug_place_step_project] >>
   drule evaluate_subscripts_cons_typed >>
