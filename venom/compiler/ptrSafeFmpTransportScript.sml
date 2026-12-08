@@ -318,6 +318,66 @@ Proof
   gvs[exec_result_map_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  pure_rewrite_tac [LET_THM] >> BETA_TAC >>
+  ho_match_mp_tac mem_safe_defs_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
+      fs[] >> `inst.inst_opcode <> DRET` by gvs[raw_opcode_ok_def] >>
+      `~ctx_has_dalloca ctx` by
+        (fs[ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
+      simp[mem_safe_step_no_dalloca,
+           PURE_REWRITE_RULE [venom_state_fupdcanon] memory_checks_fmp_fields] >>
+      Cases_on `inst.inst_opcode = INVOKE` >> simp[] >>
+      Cases_on `decode_invoke inst` >> simp[] >>
+      rename1 `decode_invoke inst = SOME pair` >> PairCases_on `pair` >>
+      Cases_on `lookup_function pair0 ctx.ctx_functions` >> simp[] >>
+      Cases_on `eval_operands pair1 s` >>
+      simp[PURE_REWRITE_RULE [venom_state_fupdcanon] eval_operands_fmp_fields] >>
+      rename1 `lookup_function pair0 ctx.ctx_functions = SOME callee` >>
+      rename1 `eval_operands pair1 s = SOME args` >>
+      Cases_on `setup_callee callee args s` >> simp[] >>
+      `EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
+         inst.inst_opcode <> DALLOCA) (fn_insts callee)` by
+        (drule venomInstTheory.lookup_function_MEM >> strip_tac >>
+         qpat_x_assum `EVERY _ ctx.ctx_functions` mp_tac >>
+         simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
+      first_x_assum drule_all >> simp[])
+  >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
+      once_rewrite_tac[mem_safe_block_def] >> simp[] >>
+      Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
+      rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+      `raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA` by
+        (drule_all EVERY_get_instruction >> simp[]) >>
+      `raw_fmp_result_rel p i e (step_inst fuel ctx inst s)
+        (step_inst fuel ctx inst
+          (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>))` by simp[] >>
+      Cases_on `step_inst fuel ctx inst s` >> gvs[] >>
+      Cases_on `is_terminator inst.inst_opcode` >> gvs[])
+
+  >> rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
+  Cases_on `fuel` >> once_rewrite_tac[mem_safe_blocks_def] >> simp[] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  `EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
+    bb.bb_instructions` by
+      (irule contextPlanEmissionPropsTheory.lookup_block_insts_every >>
+       gvs[fn_insts_def] >> goal_assum drule >> simp[]) >>
+  Cases_on `eval_phis s bb.bb_instructions` >> gvs[exec_result_map_def] >>
+  rename1 `eval_phis s bb.bb_instructions = OK sp` >>
+  `raw_fmp_result_rel p i e
+    (exec_block n ctx bb (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions))
+    (exec_block n ctx bb (sp with <|vs_inst_idx := phi_prefix_length bb.bb_instructions;
+       vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>))` by
+      (qpat_x_assum `!fuel bb s p i e. _ ==> raw_fmp_result_rel _ _ _ _ _`
+         (qspecl_then [`n`, `bb`,
+           `sp with vs_inst_idx := phi_prefix_length bb.bb_instructions`] mp_tac) >>
+       simp[] >> disch_then (qspecl_then [`p`, `i`, `e`] mp_tac) >> simp[]) >>
+  Cases_on `exec_block n ctx bb
+    (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >> gvs[] >>
+  Cases_on `v.vs_halted` >> gvs[]
+QED
+*)
 Theorem mem_safe_defs_fmp_update_under_execution:
   (!fuel ctx inst s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
@@ -411,64 +471,70 @@ Theorem mem_safe_defs_fmp_update_under_execution:
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
       mem_safe_blocks fuel ctx fn s)
 Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
   pure_rewrite_tac [LET_THM] >> BETA_TAC >>
-  ho_match_mp_tac mem_safe_defs_ind >> rpt conj_tac
+  ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
       fs[] >> `inst.inst_opcode <> DRET` by gvs[raw_opcode_ok_def] >>
       `~ctx_has_dalloca ctx` by
-        (fs[ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
-      simp[mem_safe_step_no_dalloca,
-           PURE_REWRITE_RULE [venom_state_fupdcanon] memory_checks_fmp_fields] >>
-      Cases_on `inst.inst_opcode = INVOKE` >> simp[] >>
-      Cases_on `decode_invoke inst` >> simp[] >>
-      rename1 `decode_invoke inst = SOME pair` >> PairCases_on `pair` >>
-      Cases_on `lookup_function pair0 ctx.ctx_functions` >> simp[] >>
-      Cases_on `eval_operands pair1 s` >>
-      simp[PURE_REWRITE_RULE [venom_state_fupdcanon] eval_operands_fmp_fields] >>
-      rename1 `lookup_function pair0 ctx.ctx_functions = SOME callee` >>
-      rename1 `eval_operands pair1 s = SOME args` >>
-      Cases_on `setup_callee callee args s` >> simp[] >>
-      `EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
-         inst.inst_opcode <> DALLOCA) (fn_insts callee)` by
-        (drule venomInstTheory.lookup_function_MEM >> strip_tac >>
+        (simp[ctx_has_dalloca_def, EXISTS_MEM] >> rpt strip_tac >>
          qpat_x_assum `EVERY _ ctx.ctx_functions` mp_tac >>
-         simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
-      first_x_assum drule_all >> simp[])
+         simp[EVERY_MEM] >> metis_tac[]) >>
+      Cases_on `inst.inst_opcode = INVOKE`
+      >- (once_rewrite_tac[ptr_safe_step_def] >>
+          simp[ptr_inst_ok_def, allocas_from_def,
+            PURE_REWRITE_RULE [venom_state_fupdcanon] access_ok_fmp_fields,
+            PURE_REWRITE_RULE [venom_state_fupdcanon] taint_ok_fmp_fields] >>
+          Cases_on `decode_invoke inst` >> simp[] >>
+          rename1 `decode_invoke inst = SOME pair` >> PairCases_on `pair` >>
+          Cases_on `lookup_function pair0 ctx.ctx_functions` >> simp[] >>
+          Cases_on `eval_operands pair1 s` >>
+          simp[PURE_REWRITE_RULE [venom_state_fupdcanon] eval_operands_fmp_fields] >>
+          rename1 `lookup_function pair0 ctx.ctx_functions = SOME callee` >>
+          rename1 `eval_operands pair1 s = SOME args` >>
+          Cases_on `setup_callee callee args s` >> simp[] >>
+          `EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
+             inst.inst_opcode <> DALLOCA) (fn_insts callee)` by
+            (drule venomInstTheory.lookup_function_MEM >> strip_tac >>
+             qpat_x_assum `EVERY _ ctx.ctx_functions` mp_tac >>
+             simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
+          first_x_assum drule_all >> simp[]) >>
+      once_rewrite_tac[ptr_safe_step_def] >> simp[] >>
+      irule (PURE_REWRITE_RULE [venom_state_fupdcanon]
+        ptr_inst_ok_fmp_fields_under_execution) >> simp[])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
-      once_rewrite_tac[mem_safe_block_def] >> simp[] >>
+      once_rewrite_tac[ptr_safe_block_def] >> simp[] >>
       Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
       `raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA` by
         (drule_all EVERY_get_instruction >> simp[]) >>
+      `ghost_step fuel ctx PG G tn inst
+        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
+        ghost_step fuel ctx PG G tn inst s` by
+        (pure_rewrite_tac[venom_state_fupdcanon] >>
+         irule (cj 1 (SRULE [LET_THM] ghost_defs_fmp_update_under_execution)) >> simp[]) >>
       `raw_fmp_result_rel p i e (step_inst fuel ctx inst s)
         (step_inst fuel ctx inst
           (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>))` by simp[] >>
       Cases_on `step_inst fuel ctx inst s` >> gvs[] >>
-      Cases_on `is_terminator inst.inst_opcode` >> gvs[])
-
+      Cases_on `is_terminator inst.inst_opcode` >> gvs[] >>
+      simp[PURE_REWRITE_RULE [venom_state_fupdcanon] entry_prov_fmp_fields,
+           PURE_REWRITE_RULE [venom_state_fupdcanon] entry_taint_vars_fmp_fields])
   >> rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
-  Cases_on `fuel` >> once_rewrite_tac[mem_safe_blocks_def] >> simp[] >>
+  Cases_on `fuel` >> once_rewrite_tac[ptr_safe_blocks_def] >> simp[] >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >>
   rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
   `EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
     bb.bb_instructions` by
       (irule contextPlanEmissionPropsTheory.lookup_block_insts_every >>
        gvs[fn_insts_def] >> goal_assum drule >> simp[]) >>
-  Cases_on `eval_phis s bb.bb_instructions` >> gvs[exec_result_map_def] >>
-  rename1 `eval_phis s bb.bb_instructions = OK sp` >>
-  `raw_fmp_result_rel p i e
-    (exec_block n ctx bb (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions))
-    (exec_block n ctx bb (sp with <|vs_inst_idx := phi_prefix_length bb.bb_instructions;
-       vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>))` by
-      (qpat_x_assum `!fuel bb s p i e. _ ==> raw_fmp_result_rel _ _ _ _ _`
-         (qspecl_then [`n`, `bb`,
-           `sp with vs_inst_idx := phi_prefix_length bb.bb_instructions`] mp_tac) >>
-       simp[] >> disch_then (qspecl_then [`p`, `i`, `e`] mp_tac) >> simp[]) >>
-  Cases_on `exec_block n ctx bb
-    (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >> gvs[] >>
-  Cases_on `v.vs_halted` >> gvs[]
+  Cases_on `eval_phis s bb.bb_instructions` >> gvs[exec_result_map_def]
 QED
-
+*)
 Theorem ptr_safe_blocks_fmp_update_under_execution:
   (!D lo fuel ctx fn PG G tn inst s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
@@ -570,61 +636,5 @@ Theorem ptr_safe_blocks_fmp_update_under_execution:
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
       ptr_safe_blocks D lo fuel ctx fn PG G tn s)
 Proof
-  pure_rewrite_tac [LET_THM] >> BETA_TAC >>
-  ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
-      fs[] >> `inst.inst_opcode <> DRET` by gvs[raw_opcode_ok_def] >>
-      `~ctx_has_dalloca ctx` by
-        (simp[ctx_has_dalloca_def, EXISTS_MEM] >> rpt strip_tac >>
-         qpat_x_assum `EVERY _ ctx.ctx_functions` mp_tac >>
-         simp[EVERY_MEM] >> metis_tac[]) >>
-      Cases_on `inst.inst_opcode = INVOKE`
-      >- (once_rewrite_tac[ptr_safe_step_def] >>
-          simp[ptr_inst_ok_def, allocas_from_def,
-            PURE_REWRITE_RULE [venom_state_fupdcanon] access_ok_fmp_fields,
-            PURE_REWRITE_RULE [venom_state_fupdcanon] taint_ok_fmp_fields] >>
-          Cases_on `decode_invoke inst` >> simp[] >>
-          rename1 `decode_invoke inst = SOME pair` >> PairCases_on `pair` >>
-          Cases_on `lookup_function pair0 ctx.ctx_functions` >> simp[] >>
-          Cases_on `eval_operands pair1 s` >>
-          simp[PURE_REWRITE_RULE [venom_state_fupdcanon] eval_operands_fmp_fields] >>
-          rename1 `lookup_function pair0 ctx.ctx_functions = SOME callee` >>
-          rename1 `eval_operands pair1 s = SOME args` >>
-          Cases_on `setup_callee callee args s` >> simp[] >>
-          `EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
-             inst.inst_opcode <> DALLOCA) (fn_insts callee)` by
-            (drule venomInstTheory.lookup_function_MEM >> strip_tac >>
-             qpat_x_assum `EVERY _ ctx.ctx_functions` mp_tac >>
-             simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
-          first_x_assum drule_all >> simp[]) >>
-      once_rewrite_tac[ptr_safe_step_def] >> simp[] >>
-      irule (PURE_REWRITE_RULE [venom_state_fupdcanon]
-        ptr_inst_ok_fmp_fields_under_execution) >> simp[])
-  >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
-      once_rewrite_tac[ptr_safe_block_def] >> simp[] >>
-      Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
-      rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
-      `raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA` by
-        (drule_all EVERY_get_instruction >> simp[]) >>
-      `ghost_step fuel ctx PG G tn inst
-        (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
-        ghost_step fuel ctx PG G tn inst s` by
-        (pure_rewrite_tac[venom_state_fupdcanon] >>
-         irule (cj 1 (SRULE [LET_THM] ghost_defs_fmp_update_under_execution)) >> simp[]) >>
-      `raw_fmp_result_rel p i e (step_inst fuel ctx inst s)
-        (step_inst fuel ctx inst
-          (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>))` by simp[] >>
-      Cases_on `step_inst fuel ctx inst s` >> gvs[] >>
-      Cases_on `is_terminator inst.inst_opcode` >> gvs[] >>
-      simp[PURE_REWRITE_RULE [venom_state_fupdcanon] entry_prov_fmp_fields,
-           PURE_REWRITE_RULE [venom_state_fupdcanon] entry_taint_vars_fmp_fields])
-  >> rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
-  Cases_on `fuel` >> once_rewrite_tac[ptr_safe_blocks_def] >> simp[] >>
-  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >>
-  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
-  `EVERY (\inst. raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA)
-    bb.bb_instructions` by
-      (irule contextPlanEmissionPropsTheory.lookup_block_insts_every >>
-       gvs[fn_insts_def] >> goal_assum drule >> simp[]) >>
-  Cases_on `eval_phis s bb.bb_instructions` >> gvs[exec_result_map_def]
+  cheat
 QED

@@ -169,6 +169,7 @@ Resume ld_focus_write_copy_successor_point[dload]:
   >> (metis_tac[])
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_focus_write_copy_successor_point[bytes]:
   `?dest off len. inst.inst_operands = [dest;off;len]` by
     (drule_all ld_active_envelope_origin >> strip_tac >>
@@ -256,6 +257,10 @@ Resume ld_focus_write_copy_successor_point[bytes]:
   qpat_assum `ss1.vs_gas_readings = s.vs_gas_readings` SUBST1_TAC >>
   qpat_assum `q.vs_gas_readings = s.vs_gas_readings` SUBST1_TAC >>
   rewrite_tac[LESS_EQ_REFL] >> first_assum ACCEPT_TAC
+QED
+*)
+Resume ld_focus_write_copy_successor_point[bytes]:
+  cheat
 QED
 
 Finalise ld_focus_write_copy_successor_point

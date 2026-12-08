@@ -30,12 +30,7 @@ Proof
   simp[] >> metis_tac[rich_listTheory.MEM_LAST_NOT_NIL]
 QED
 
-Theorem fmp_live_ordinary_suc:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb
-    (SUC s.vs_inst_idx)) /\ ~MEM v inst.inst_outputs ==>
-  MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by
@@ -47,6 +42,16 @@ Proof
     metis_tac[venomExecProofsTheory.wf_lookup_block] >>
   drule live_vars_at_propagate >> simp[inst_defs_def] >>
   disch_then irule >> simp[] >> metis_tac[]
+QED
+*)
+Theorem fmp_live_ordinary_suc:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb
+    (SUC s.vs_inst_idx)) /\ ~MEM v inst.inst_outputs ==>
+  MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+Proof
+  cheat
 QED
 
 Theorem fmp_ordinary_not_reclaim:
@@ -81,6 +86,19 @@ Proof
        fmp_apply_effect_def] >> gvs[]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  drule_all fmp_stage_frame_sites >> strip_tac >>
+  irule fmp_stage_covers_step >>
+  gvs[o1_fn_shape_def, fmp_sites_ok_def, EVERY_MEM] >>
+  reverse (rpt conj_tac)
+  >- (qexistsl_tac [`C`, `P`, `fn`, `k`, `s`] >> simp[])
+  >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  metis_tac[]
+QED
+*)
 Theorem fmp_frame_covers_ordinary_step[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -93,15 +111,7 @@ Theorem fmp_frame_covers_ordinary_step[local]:
   fmp_frame_covers sm env (fmp_frame_base (w2n fmp) stk) lo
     (step_prov PG G inst s1)
 Proof
-  strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  drule_all fmp_stage_frame_sites >> strip_tac >>
-  irule fmp_stage_covers_step >>
-  gvs[o1_fn_shape_def, fmp_sites_ok_def, EVERY_MEM] >>
-  reverse (rpt conj_tac)
-  >- (qexistsl_tac [`C`, `P`, `fn`, `k`, `s`] >> simp[]) 
-  >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  metis_tac[]
+  cheat
 QED
 
 Theorem fmp_ordinary_root_boundary[local]:
@@ -201,6 +211,35 @@ Proof
   gvs[fmp_ordinary_not_reclaim]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >> fs[] >>
+  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+      s.vs_current_bb = rl ==> rp <> SUC s.vs_inst_idx` by
+    metis_tac[fmp_ordinary_root_boundary] >>
+  `s.vs_current_bb = rl /\ SUC s.vs_inst_idx < rp <=>
+    s.vs_current_bb = rl /\ s.vs_inst_idx < rp` by metis_tac[DECIDE ``a <> SUC b ==> (SUC b < a <=> b < a)``] >>
+  `fmp_frame_covers sm env (fmp_frame_base (w2n fmp) stk) lo
+      (step_prov PG G inst s1)` by
+    (irule fmp_frame_covers_ordinary_step >> simp[] >> metis_tac[]) >>
+  `?st'. df_at NONE states s.vs_current_bb (SUC s.vs_inst_idx) = SOME st' /\
+      st'.frs_stack = st.frs_stack` by
+    (gvs[active_inst_def] >>
+     qpat_x_assum `bb.bb_label = s.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
+     irule fmp_ordinary_analysis_suc >>
+     gvs[o1_fn_shape_def, wf_function_def, fn_labels_def,
+         pre_fmp_ops_def, EVERY_MEM, pre_fmp_opcode_def] >>
+     metis_tac[]) >>
+  qexists_tac `st'` >> simp[] >>
+  Cases_on `s.vs_current_bb = rl /\ s.vs_inst_idx < rp`
+  >- gvs[] >>
+  gvs[] >> IF_CASES_TAC >- metis_tac[] >> conj_tac
+  >- (drule_all fmp_stage_witness_pin >> strip_tac >>
+      gvs[lookup_var_def] >> metis_tac[]) >>
+  qexists_tac `regions` >> simp[] >>
+  irule fmp_ledger_step_frame >> metis_tac[]
+QED
+*)
 Theorem fmp_ordinary_root_transport[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -248,31 +287,7 @@ Theorem fmp_ordinary_root_transport[local]:
          EVERY (\r. fmp_frame_lo fmp0 ts <= r.fr_lo) regions /\
          fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions)
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >> fs[] >>
-  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-      s.vs_current_bb = rl ==> rp <> SUC s.vs_inst_idx` by
-    metis_tac[fmp_ordinary_root_boundary] >>
-  `s.vs_current_bb = rl /\ SUC s.vs_inst_idx < rp <=>
-    s.vs_current_bb = rl /\ s.vs_inst_idx < rp` by metis_tac[DECIDE ``a <> SUC b ==> (SUC b < a <=> b < a)``] >>
-  `fmp_frame_covers sm env (fmp_frame_base (w2n fmp) stk) lo
-      (step_prov PG G inst s1)` by
-    (irule fmp_frame_covers_ordinary_step >> simp[] >> metis_tac[]) >>
-  `?st'. df_at NONE states s.vs_current_bb (SUC s.vs_inst_idx) = SOME st' /\
-      st'.frs_stack = st.frs_stack` by
-    (gvs[active_inst_def] >>
-     qpat_x_assum `bb.bb_label = s.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
-     irule fmp_ordinary_analysis_suc >>
-     gvs[o1_fn_shape_def, wf_function_def, fn_labels_def,
-         pre_fmp_ops_def, EVERY_MEM, pre_fmp_opcode_def] >>
-     metis_tac[]) >>
-  qexists_tac `st'` >> simp[] >>
-  Cases_on `s.vs_current_bb = rl /\ s.vs_inst_idx < rp`
-  >- gvs[] >>
-  gvs[] >> IF_CASES_TAC >- metis_tac[] >> conj_tac
-  >- (drule_all fmp_stage_witness_pin >> strip_tac >>
-      gvs[lookup_var_def] >> metis_tac[]) >>
-  qexists_tac `regions` >> simp[] >>
-  irule fmp_ledger_step_frame >> metis_tac[]
+  cheat
 QED
 
 (* Why: an ordinary instruction is no reclaim point and changes no

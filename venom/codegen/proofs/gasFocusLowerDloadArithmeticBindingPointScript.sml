@@ -1,6 +1,7 @@
 (* Advance a singleton scalar or binding instruction at the actual successor fetch. *)
 Theory gasFocusLowerDloadArithmeticBindingPoint
 Ancestors
+  decodeReachabilityTrial
   o1SafeUpto gasCount lowerDloadArithmeticPointEffect lowerDloadSafetyAssignSteps
   lowerDloadSafetyRetpcEffects lowerDloadSafetyParamCoverage lowerDloadSafetyAdvance
   lowerDloadReturnOrdinary lowerDloadSafetyAmbient lowerDloadSafetyLocations contextActiveInstProps
@@ -12,7 +13,7 @@ Libs
 
 Theorem ld_focus_arithmetic_binding_point_next:
   !q. q = u with vs_inst_idx := SUC t.vs_inst_idx ==>
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\ ~unique_decode_prefix fn s /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
@@ -87,8 +88,8 @@ Resume ld_focus_arithmetic_binding_point_next[effect]:
          simp[gas_cut_def, Abbr `q`] >> decide_tac) >>
       `taint_ok fn tn inst s` by
         (qpat_x_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
-         simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
-         metis_tac[]) >>
+         simp[o1_safe_upto_def, o1_ptr_safe_upto_def] >> strip_tac >>
+         drule_all ptr_discipline_upto_outside_prefix >> simp[]) >>
       drule_all ld_sync_arithmetic_effect_at >> disch_then ACCEPT_TAC) >>
   `step_inst_base inst t = OK u` by metis_tac[step_inst_non_invoke] >>
   (Cases_on `inst.inst_opcode = PARAM`

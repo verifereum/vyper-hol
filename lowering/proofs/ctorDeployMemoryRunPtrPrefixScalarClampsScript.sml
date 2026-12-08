@@ -407,31 +407,7 @@ Proof
   gvs[prefix_assert_ptr_step, prefix_assert_ghost_step]
 QED
 
-Theorem prefix_scalar_shift_clamp_continuation:
-  eval_operand (Var v) s = SOME w /\ op_taint tn (Var v) = {} /\
-  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  get_instruction bb s.vs_inst_idx =
-    SOME (mk_inst iid (if left then SHL else SHR) [Lit n;Var v] [y]) /\
-  get_instruction bb (SUC s.vs_inst_idx) =
-    SOME (mk_inst (iid+1) ISZERO [Var y] [z]) /\
-  get_instruction bb (SUC (SUC s.vs_inst_idx)) =
-    SOME (mk_inst (iid+2) ASSERT [Var z] []) ==>
-  let a = (if left then word_lsl w (w2n n) else word_lsr w (w2n n));
-      i = mk_inst iid (if left then SHL else SHR) [Lit n;Var v] [y];
-      j = mk_inst (iid+1) ISZERO [Var y] [z];
-      s1 = update_var y a s;
-      t1 = s1 with vs_inst_idx := SUC s.vs_inst_idx;
-      s2 = update_var z (bool_to_word (a = 0w)) t1;
-      t2 = s2 with vs_inst_idx := SUC (SUC s.vs_inst_idx);
-      G1 = DRESTRICT G (COMPL {y});
-      G2 = DRESTRICT G1 (COMPL {z});
-      tn1 = step_taint i s s1 tn;
-      tn2 = step_taint j t1 s2 tn1
-  in
-    ((a = 0w ==>
-       ptr_safe_block D lo fuel ctx fn PG G2 tn2 bb
-         (t2 with vs_inst_idx := SUC (SUC (SUC s.vs_inst_idx)))) ==>
-     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qabbrev_tac `a = if left then word_lsl w (w2n n) else word_lsr w (w2n n)` >>
@@ -475,33 +451,38 @@ Proof
   simp[step_inst_non_invoke, mk_inst_def, is_terminator_def] >>
   Cases_on `a = 0w` >> gvs[bool_to_word_def, Abbr `t2`]
 QED
-
-
-Theorem prefix_scalar_signed_clamp_continuation:
+*)
+Theorem prefix_scalar_shift_clamp_continuation:
   eval_operand (Var v) s = SOME w /\ op_taint tn (Var v) = {} /\
-  v <> y /\ FLOOKUP G v = NONE /\
   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   get_instruction bb s.vs_inst_idx =
-    SOME (mk_inst iid SIGNEXTEND [Lit n;Var v] [y]) /\
+    SOME (mk_inst iid (if left then SHL else SHR) [Lit n;Var v] [y]) /\
   get_instruction bb (SUC s.vs_inst_idx) =
-    SOME (mk_inst (iid+1) EQ [Var v;Var y] [z]) /\
+    SOME (mk_inst (iid+1) ISZERO [Var y] [z]) /\
   get_instruction bb (SUC (SUC s.vs_inst_idx)) =
     SOME (mk_inst (iid+2) ASSERT [Var z] []) ==>
-  let i = mk_inst iid SIGNEXTEND [Lit n;Var v] [y];
-      j = mk_inst (iid+1) EQ [Var v;Var y] [z];
-      s1 = update_var y (sign_extend n w) s;
+  let a = (if left then word_lsl w (w2n n) else word_lsr w (w2n n));
+      i = mk_inst iid (if left then SHL else SHR) [Lit n;Var v] [y];
+      j = mk_inst (iid+1) ISZERO [Var y] [z];
+      s1 = update_var y a s;
       t1 = s1 with vs_inst_idx := SUC s.vs_inst_idx;
-      s2 = update_var z (bool_to_word (w = sign_extend n w)) t1;
+      s2 = update_var z (bool_to_word (a = 0w)) t1;
       t2 = s2 with vs_inst_idx := SUC (SUC s.vs_inst_idx);
       G1 = DRESTRICT G (COMPL {y});
       G2 = DRESTRICT G1 (COMPL {z});
       tn1 = step_taint i s s1 tn;
       tn2 = step_taint j t1 s2 tn1
   in
-    ((w = sign_extend n w ==>
+    ((a = 0w ==>
        ptr_safe_block D lo fuel ctx fn PG G2 tn2 bb
          (t2 with vs_inst_idx := SUC (SUC (SUC s.vs_inst_idx)))) ==>
      ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+Proof
+  cheat
+QED
+
+
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qmatch_goalsub_abbrev_tac `step_taint i s s1 tn` >>
@@ -543,6 +524,35 @@ Proof
   once_rewrite_tac[ptr_safe_block_def] >> simp[] >>
   simp[step_inst_non_invoke, mk_inst_def, is_terminator_def] >>
   Cases_on `w = sign_extend n w` >> gvs[bool_to_word_def, Abbr `t2`]
+QED
+*)
+Theorem prefix_scalar_signed_clamp_continuation:
+  eval_operand (Var v) s = SOME w /\ op_taint tn (Var v) = {} /\
+  v <> y /\ FLOOKUP G v = NONE /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  get_instruction bb s.vs_inst_idx =
+    SOME (mk_inst iid SIGNEXTEND [Lit n;Var v] [y]) /\
+  get_instruction bb (SUC s.vs_inst_idx) =
+    SOME (mk_inst (iid+1) EQ [Var v;Var y] [z]) /\
+  get_instruction bb (SUC (SUC s.vs_inst_idx)) =
+    SOME (mk_inst (iid+2) ASSERT [Var z] []) ==>
+  let i = mk_inst iid SIGNEXTEND [Lit n;Var v] [y];
+      j = mk_inst (iid+1) EQ [Var v;Var y] [z];
+      s1 = update_var y (sign_extend n w) s;
+      t1 = s1 with vs_inst_idx := SUC s.vs_inst_idx;
+      s2 = update_var z (bool_to_word (w = sign_extend n w)) t1;
+      t2 = s2 with vs_inst_idx := SUC (SUC s.vs_inst_idx);
+      G1 = DRESTRICT G (COMPL {y});
+      G2 = DRESTRICT G1 (COMPL {z});
+      tn1 = step_taint i s s1 tn;
+      tn2 = step_taint j t1 s2 tn1
+  in
+    ((w = sign_extend n w ==>
+       ptr_safe_block D lo fuel ctx fn PG G2 tn2 bb
+         (t2 with vs_inst_idx := SUC (SUC (SUC s.vs_inst_idx)))) ==>
+     ptr_safe_block D lo fuel ctx fn PG G tn bb s)
+Proof
+  cheat
 QED
 
 

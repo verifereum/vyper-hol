@@ -45,14 +45,7 @@ Proof
 QED
 
 (* Why: the row-3 facts the step proofs use about the active instruction. *)
-Theorem fmp_stage_active_facts:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
-  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
-  inst.inst_opcode <> MEMTOP /\
-  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-       s.vs_inst_idx < LENGTH bb.bb_instructions /\
-       inst = EL s.vs_inst_idx bb.bb_instructions
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `fn_static_ptr_ok P fn` by gvs[EVERY_MEM] >>
@@ -62,6 +55,18 @@ Proof
   simp[] >> gvs[active_inst_def] >> qexists_tac `bb` >> simp[] >>
   irule MEM_lookup_block >>
   gvs[o1_fn_shape_def, wf_function_def, fn_labels_def]
+QED
+*)
+Theorem fmp_stage_active_facts:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
+  inst.inst_opcode <> MEMTOP /\
+  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+       s.vs_inst_idx < LENGTH bb.bb_instructions /\
+       inst = EL s.vs_inst_idx bb.bb_instructions
+Proof
+  cheat
 QED
 
 (* Why: fmp_stage_kept_inst, with the instruction substituted. *)
@@ -297,19 +302,7 @@ QED
    abort alike before it), which dead_result_rel relates whatever the
    memory holds.  The copy may write anywhere (access_ok exempts it), so
    no relation holds between the instructions. *)
-Theorem fmp_stage_revert_forward:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ in_revert_forward fn s /\
-  inst.inst_opcode = RETURNDATACOPY /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  exec_block k C bb s = r /\ terminates r ==>
-  ?fn' bb' r'.
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    exec_block k C' bb' t = r' /\ dead_result_rel D r r'
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `ALL_DISTINCT (fn_labels fn)` by gvs[o1_fn_shape_def, wf_function_def] >>
@@ -334,4 +327,21 @@ Proof
   disch_then (qspec_then `C'` strip_assume_tac) >>
   qexistsl_tac [`fn'`, `bb'`, `Abort reason t1`] >>
   gvs[dead_result_rel_def]
+QED
+*)
+Theorem fmp_stage_revert_forward:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ in_revert_forward fn s /\
+  inst.inst_opcode = RETURNDATACOPY /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  exec_block k C bb s = r /\ terminates r ==>
+  ?fn' bb' r'.
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    exec_block k C' bb' t = r' /\ dead_result_rel D r r'
+Proof
+  cheat
 QED

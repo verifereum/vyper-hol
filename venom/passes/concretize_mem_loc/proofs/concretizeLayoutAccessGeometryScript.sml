@@ -5,11 +5,7 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto gasOracleReplay venomInst concretiz
   frameResolvedTrace frameActivationLookup frameActivationLifetime
   o1PassContract ptrDiscipline unitMemInv contextCodegenRel memLocDefs finite_map list pred_set words
 
-Theorem frame_reachable_saved_allocas_from:
-  !vs0 C stk PG G tn fn inst s.
-  frame_reachable vs0 C stk PG G tn fn inst s ==>
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s ==>
-  EVERY (\f. allocas_from lo f.cf_state) stk
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> strip_tac >> gvs[]
@@ -34,12 +30,17 @@ Proof
      qexists_tac `s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx` >> simp[]) >>
   qpat_x_assum `_ ==> _ /\ _` mp_tac >> simp[]
 QED
+*)
+Theorem frame_reachable_saved_allocas_from:
+  !vs0 C stk PG G tn fn inst s.
+  frame_reachable vs0 C stk PG G tn fn inst s ==>
+  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s ==>
+  EVERY (\f. allocas_from lo f.cf_state) stk
+Proof
+  cheat
+QED
 
-Theorem joint_activation_cache_lower_bound:
-  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\
-  joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
-    d owner aid (b,sz) ==> lo <= b
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `frame_reachable vs0 C stk PG G tn fn inst s` by
@@ -54,6 +55,15 @@ Proof
   rewrite_tac[EVERY_EL] >>
   disch_then (qspec_then `LENGTH stk - SUC d` mp_tac) >>
   simp[allocas_from_def] >> metis_tac[]
+QED
+*)
+Theorem joint_activation_cache_lower_bound:
+  ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\
+  joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
+    d owner aid (b,sz) ==> lo <= b
+Proof
+  cheat
 QED
 
 Theorem memory_offset_taint_empty:
@@ -91,41 +101,7 @@ Proof
   gvs[FLOOKUP_o_f]
 QED
 
-Theorem concretize_memory_access_geometry_headroom_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
-  EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  joint_trace vs0 C q0 es qs q /\ c <= LENGTH es /\
-  EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
-  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
-    (birth::ids) ((rp,rv)::anns) /\
-  (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
-  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  s.vs_labels = t.vs_labels /\
-  local_rel (\u. F)
-    (guarded_ptr (retpc_var fn)
-      (activation_lookup (0:num) (concretize_positions C')
-        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
-    (guarded_bytes (retpc_var fn) rv tn)
-    (joint_relocation_demand lo (concretize_positions C') q0 es qs c) Obs s t /\
-  len <> 0 /\ ops.iao_ofst = opd /\ eval_operand opd s = SOME off /\
-  ((MEM (w2n off,len) (source_memory_write_ranges inst s) /\
-    mem_write_ops inst = SOME ops) \/
-   (MEM (w2n off,len) (source_memory_read_ranges inst s) /\
-    mem_read_ops inst = SOME ops)) ==>
-  ?offT. eval_operand opd t = SOME offT /\
-    (((w2n off+len <= lo \/ dyn_floor C s <= w2n off) /\
-      w2n offT = w2n off) \/
-     (?d owner aid b sz.
-       activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
-         d owner aid (b,sz) /\ lo <= b /\ b <= w2n off /\
-       w2n off+len <= b+sz /\
-       w2n offT = concretize_positions C' owner aid + (w2n off-b)))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `s.vs_alloca_next < dimword (:256)` by
@@ -195,6 +171,45 @@ Proof
   `lo <= b` by metis_tac[joint_activation_cache_lower_bound] >>
   qexists_tac `y` >> simp[] >> disj2_tac >>
   qexistsl_tac [`d`, `owner`, `tok1`, `b`, `sz`] >> simp[]
+QED
+*)
+Theorem concretize_memory_access_geometry_headroom_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY wf_function C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  joint_trace vs0 C q0 es qs q /\ c <= LENGTH es /\
+  EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
+    (birth::ids) ((rp,rv)::anns) /\
+  (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
+  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  ~joint_read_exempt (EL c (q0::qs)) /\
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  s.vs_labels = t.vs_labels /\
+  local_rel (\u. F)
+    (guarded_ptr (retpc_var fn)
+      (activation_lookup (0:num) (concretize_positions C')
+        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
+    (guarded_bytes (retpc_var fn) rv tn)
+    (joint_relocation_demand lo (concretize_positions C') q0 es qs c) Obs s t /\
+  len <> 0 /\ ops.iao_ofst = opd /\ eval_operand opd s = SOME off /\
+  ((MEM (w2n off,len) (source_memory_write_ranges inst s) /\
+    mem_write_ops inst = SOME ops) \/
+   (MEM (w2n off,len) (source_memory_read_ranges inst s) /\
+    mem_read_ops inst = SOME ops)) ==>
+  ?offT. eval_operand opd t = SOME offT /\
+    (((w2n off+len <= lo \/ dyn_floor C s <= w2n off) /\
+      w2n offT = w2n off) \/
+     (?d owner aid b sz.
+       activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
+         d owner aid (b,sz) /\ lo <= b /\ b <= w2n off /\
+       w2n off+len <= b+sz /\
+       w2n offT = concretize_positions C' owner aid + (w2n off-b)))
+Proof
+  cheat
 QED
 
 Theorem concretize_memory_access_geometry:

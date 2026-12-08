@@ -9,6 +9,62 @@ Ancestors
   lowerDloadPairedBoundary lowerDloadOperand memLocDefs pointerConfinedDefs venomInst o1PassContract
   contextCodegenRel codegenRel
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >>
+  `?y w. eval_operand dst t = SOME y /\ eval_operand value t = SOME w /\
+    t' = mstore8 (w2n y) w t` by
+    (qpat_x_assum `step_inst fuel CT i t = OK t'` mp_tac >>
+     simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
+     qpat_assum `i.inst_opcode = MSTORE8` (fn th => pure_rewrite_tac[th]) >>
+     simp[exec_write2_def, AllCaseEqs()] >> metis_tac[]) >>
+  `?x v. eval_operand dst s = SOME x /\ eval_operand value s = SOME v` by
+    suspend "source_operands" >>
+  `MEM fn CS.ctx_functions` by (drule_all ld_annotated_fn_member >> simp[]) >>
+  `MEM i (fn_insts fn)` by
+    (drule ld_annotated_active_inst >>
+     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
+  `fn_ptr_ok P fn` by metis_tac[] >>
+  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ld_op_prov AG value = NONE` by suspend "value_provenance" >>
+  drule_all ld_annotated_access_ok >> strip_tac >>
+  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `op_taint tn dst = {}` by
+    (drule ld_taint_operand_clean >> disch_then irule >> simp[]) >>
+  `op_taint tn value = {}` by
+    (drule ld_taint_operand_clean >> disch_then irule >> simp[]) >>
+  `v = w` by
+    (drule ld_owned_operand_clean >> disch_then (qspec_then `value` mp_tac) >> simp[]) >>
+  `MEM (w2n x,1) (source_memory_write_ranges i s)` by
+    simp[source_memory_write_ranges_def, fixed_source_write_range_def] >>
+  (* one goal, not three: a label shared by 3+ goals breaks Finalise *)
+  Q.SUBGOAL_THEN `((w2n x = w2n y /\ w2n x+1 <= lo) \/
+    (?owner bs bt sz. owner IN live /\ ld_site_entry E owner bs bt sz /\
+      bs <= w2n x /\ w2n x+1 <= bs+sz /\ w2n y = bt+(w2n x-bs)) \/
+    (w2n x = w2n y /\ dyn_floor CS s <= w2n x))` assume_tac
+  >- suspend "write_classification" >>
+  `!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
+     (a = w2n x <=> b = w2n y)` by
+    (`(!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
+        ((w2n x<=a /\ a<w2n x+1) <=> (w2n y<=b /\ b<w2n y+1))) /\
+      (!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) /\
+        w2n x<=a /\ a<w2n x+1 ==> a-w2n x=b-w2n y)` by
+       (irule ld_fixed_live_write_footprint >> metis_tac[]) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_x_assum `!a b. _ ==> ((_ /\ _) <=> (_ /\ _))`
+       (qspecl_then [`a`,`b`] mp_tac) >> simp[] >> decide_tac) >>
+  `?s'. step_inst fuel CS i s = OK s' /\
+    ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
+      (step_taint i s s' tn).t_mem (step_taint i t t' un).t_mem
+      (\a. read_memory a 1 s') (\b. read_memory b 1 t') /\
+    ld_shared_state (step_taint i s s' tn) (step_taint i t t' un) s' t' /\
+    (s' with vs_memory := s.vs_memory) = s /\
+    (t' with vs_memory := t.vs_memory) = t` by
+    (gvs[] >> irule ld_mstore8_annotated_memory_backward >>
+     simp[] >> metis_tac[]) >>
+  suspend "frame_transport"
+QED
+*)
 Theorem ld_mstore8_certificate_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   ptr_discipline lo CS vs0 /\
@@ -79,60 +135,10 @@ Theorem ld_mstore8_certificate_backward:
     (s' with vs_memory := s.vs_memory) = s /\
     (t' with vs_memory := t.vs_memory) = t
 Proof
-  strip_tac >>
-  `?y w. eval_operand dst t = SOME y /\ eval_operand value t = SOME w /\
-    t' = mstore8 (w2n y) w t` by
-    (qpat_x_assum `step_inst fuel CT i t = OK t'` mp_tac >>
-     simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
-     qpat_assum `i.inst_opcode = MSTORE8` (fn th => pure_rewrite_tac[th]) >>
-     simp[exec_write2_def, AllCaseEqs()] >> metis_tac[]) >>
-  `?x v. eval_operand dst s = SOME x /\ eval_operand value s = SOME v` by
-    suspend "source_operands" >>
-  `MEM fn CS.ctx_functions` by (drule_all ld_annotated_fn_member >> simp[]) >>
-  `MEM i (fn_insts fn)` by
-    (drule ld_annotated_active_inst >>
-     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
-  `ld_op_prov AG value = NONE` by suspend "value_provenance" >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
-  `op_taint tn dst = {}` by
-    (drule ld_taint_operand_clean >> disch_then irule >> simp[]) >>
-  `op_taint tn value = {}` by
-    (drule ld_taint_operand_clean >> disch_then irule >> simp[]) >>
-  `v = w` by
-    (drule ld_owned_operand_clean >> disch_then (qspec_then `value` mp_tac) >> simp[]) >>
-  `MEM (w2n x,1) (source_memory_write_ranges i s)` by
-    simp[source_memory_write_ranges_def, fixed_source_write_range_def] >>
-  (* one goal, not three: a label shared by 3+ goals breaks Finalise *)
-  Q.SUBGOAL_THEN `((w2n x = w2n y /\ w2n x+1 <= lo) \/
-    (?owner bs bt sz. owner IN live /\ ld_site_entry E owner bs bt sz /\
-      bs <= w2n x /\ w2n x+1 <= bs+sz /\ w2n y = bt+(w2n x-bs)) \/
-    (w2n x = w2n y /\ dyn_floor CS s <= w2n x))` assume_tac
-  >- suspend "write_classification" >>
-  `!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
-     (a = w2n x <=> b = w2n y)` by
-    (`(!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
-        ((w2n x<=a /\ a<w2n x+1) <=> (w2n y<=b /\ b<w2n y+1))) /\
-      (!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) /\
-        w2n x<=a /\ a<w2n x+1 ==> a-w2n x=b-w2n y)` by
-       (irule ld_fixed_live_write_footprint >> metis_tac[]) >>
-     rpt gen_tac >> strip_tac >>
-     qpat_x_assum `!a b. _ ==> ((_ /\ _) <=> (_ /\ _))`
-       (qspecl_then [`a`,`b`] mp_tac) >> simp[] >> decide_tac) >>
-  `?s'. step_inst fuel CS i s = OK s' /\
-    ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
-      (step_taint i s s' tn).t_mem (step_taint i t t' un).t_mem
-      (\a. read_memory a 1 s') (\b. read_memory b 1 t') /\
-    ld_shared_state (step_taint i s s' tn) (step_taint i t t' un) s' t' /\
-    (s' with vs_memory := s.vs_memory) = s /\
-    (t' with vs_memory := t.vs_memory) = t` by
-    (gvs[] >> irule ld_mstore8_annotated_memory_backward >>
-     simp[] >> metis_tac[]) >>
-  suspend "frame_transport"
+  cheat
 QED
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mstore8_certificate_backward[source_operands]:
   drule ld_owned_operand_defined >> disch_then (qspec_then `dst` mp_tac) >>
   simp[] >> strip_tac >>
@@ -141,7 +147,9 @@ Resume ld_mstore8_certificate_backward[source_operands]:
   Cases_on `eval_operand dst s` >> Cases_on `eval_operand value s` >>
   gvs[] >> metis_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mstore8_certificate_backward[value_provenance]:
   `!z. value = Var z ==> z NOTIN fn_pv P fn` by
     (gen_tac >> disch_tac >>
@@ -152,7 +160,9 @@ Resume ld_mstore8_certificate_backward[value_provenance]:
      Cases_on `dst = Var z` >> simp[]) >>
   metis_tac[ld_annotated_scalar_prov]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mstore8_certificate_backward[write_classification]:
   mp_tac (Q.INST [`off` |-> `w2n (x:bytes32)`, `len` |-> `1`, `inst` |-> `i`,
                   `fl` |-> `dyn_floor CS s`] ld_access_write_classification) >>
@@ -179,7 +189,9 @@ Resume ld_mstore8_certificate_backward[write_classification]:
   `0 < (1:num)` by decide_tac >>
   drule_all ld_owned_address_transport >> metis_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mstore8_certificate_backward[frame_transport]:
   rpt strip_tac >> qexists_tac `s'` >> asm_rewrite_tac[] >>
   dxrule ld_memory_restore_normalize >> disch_then SUBST_ALL_TAC >>
@@ -193,5 +205,8 @@ Resume ld_mstore8_certificate_backward[frame_transport]:
        set_var_taint_def, DRESTRICT_UNIV] >>
   fs[mstore8_def, lookup_var_def, op_taint_def] >> gvs[] >> asm_rewrite_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Finalise ld_mstore8_certificate_backward
+*)

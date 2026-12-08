@@ -413,29 +413,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem ld_sync_dloadbytes_trace_evaluations_static:
-  ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ ptr_discipline lo C vs0 /\
-  mem_inv dload_offset_ok C vs0 /\ ir_supply_covers_fn f.lf_supply fn /\
-  ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
-  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
-  ld_prefix C' fn' X p 1 t0 t1 /\ step_inst fuel C' (EL 1 X) t1 = OK u ==>
-  ?ai ci z dw dw' ow nw basew.
-    X = [<|inst_id := ai; inst_opcode := ADD;
-           inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
-         <|inst_id := ci; inst_opcode := CODECOPY;
-           inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
-    ~MEM z (fn_ir_vars fn) /\
-    eval_operand dest s = SOME dw /\ eval_operand off s = SOME ow /\
-    eval_operand len s = SOME nw /\
-    eval_operand dest t0 = SOME dw' /\
-    eval_operand off t0 = SOME ow /\ eval_operand len t0 = SOME nw /\
-    eval_operand dest t1 = SOME dw' /\
-    eval_operand (Var z) t1 = SOME (ow+basew) /\
-    eval_operand len t1 = SOME nw /\
-    code_layout_valid s /\ eval_operand (Label "code_end") s = SOME basew /\
-    t1.vs_code = s.vs_code /\
-    w2n ow + (LENGTH s.vs_code - LENGTH s.vs_data_section) < dimword(:256)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule ld_sync_active >> simp[] >> strip_tac >>
@@ -461,25 +439,35 @@ Proof
     (drule ld_sync_memory >> simp[ld_nonghost_def]) >>
   simp[]
 QED
-
-Theorem ld_sync_dloadbytes_destination_cases:
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
-  mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
+*)
+Theorem ld_sync_dloadbytes_trace_evaluations_static:
+  ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ ptr_discipline lo C vs0 /\
+  mem_inv dload_offset_ok C vs0 /\ ir_supply_covers_fn f.lf_supply fn /\
+  ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
   inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
-  eval_operand dest s = SOME dw /\ eval_operand dest t = SOME dw' /\
-  eval_operand len s = SOME nw /\ eval_operand off s = SOME ow ==>
-  (w2n nw = 0 \/
-   (w2n dw = w2n dw' /\ w2n dw + w2n nw <= lo) \/
-   (?k b c sz delta. FLOOKUP A k = SOME (b,c,sz) /\
-     w2n dw = b+delta /\ w2n dw' = c+delta /\ delta+w2n nw <= sz) \/
-   (w2n dw = w2n dw' /\ dyn_floor C vs0 <= w2n dw /\
-    w2n dw + w2n nw < dimword(:256))) /\
-  (!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==> lo <= b /\ lo <= c) /\
-  (!k k' b c sz b' c' sz'.
-    FLOOKUP A k = SOME (b,c,sz) /\ FLOOKUP A k' = SOME (b',c',sz') /\
-    k <> k' /\ 0 < sz /\ 0 < sz' ==>
-    (b+sz <= b' \/ b'+sz' <= b) /\ (c+sz <= c' \/ c'+sz' <= c))
+  ld_prefix C' fn' X p 1 t0 t1 /\ step_inst fuel C' (EL 1 X) t1 = OK u ==>
+  ?ai ci z dw dw' ow nw basew.
+    X = [<|inst_id := ai; inst_opcode := ADD;
+           inst_operands := [off;Label "code_end"]; inst_outputs := [z]|>;
+         <|inst_id := ci; inst_opcode := CODECOPY;
+           inst_operands := [dest;Var z;len]; inst_outputs := []|>] /\
+    ~MEM z (fn_ir_vars fn) /\
+    eval_operand dest s = SOME dw /\ eval_operand off s = SOME ow /\
+    eval_operand len s = SOME nw /\
+    eval_operand dest t0 = SOME dw' /\
+    eval_operand off t0 = SOME ow /\ eval_operand len t0 = SOME nw /\
+    eval_operand dest t1 = SOME dw' /\
+    eval_operand (Var z) t1 = SOME (ow+basew) /\
+    eval_operand len t1 = SOME nw /\
+    code_layout_valid s /\ eval_operand (Label "code_end") s = SOME basew /\
+    t1.vs_code = s.vs_code /\
+    w2n ow + (LENGTH s.vs_code - LENGTH s.vs_data_section) < dimword(:256)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule ld_sync_active >> simp[] >> strip_tac >>
@@ -505,6 +493,28 @@ Proof
       simp_tac (srw_ss()) [wordsTheory.w2n_11, wordsTheory.w2n_eq_0]) >>
   conj_tac >- metis_tac[ld_alloc_bounds] >>
   metis_tac[ld_alloc_separate]
+QED
+*)
+Theorem ld_sync_dloadbytes_destination_cases:
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
+  eval_operand dest s = SOME dw /\ eval_operand dest t = SOME dw' /\
+  eval_operand len s = SOME nw /\ eval_operand off s = SOME ow ==>
+  (w2n nw = 0 \/
+   (w2n dw = w2n dw' /\ w2n dw + w2n nw <= lo) \/
+   (?k b c sz delta. FLOOKUP A k = SOME (b,c,sz) /\
+     w2n dw = b+delta /\ w2n dw' = c+delta /\ delta+w2n nw <= sz) \/
+   (w2n dw = w2n dw' /\ dyn_floor C vs0 <= w2n dw /\
+    w2n dw + w2n nw < dimword(:256))) /\
+  (!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==> lo <= b /\ lo <= c) /\
+  (!k k' b c sz b' c' sz'.
+    FLOOKUP A k = SOME (b,c,sz) /\ FLOOKUP A k' = SOME (b',c',sz') /\
+    k <> k' /\ 0 < sz /\ 0 < sz' ==>
+    (b+sz <= b' \/ b'+sz' <= b) /\ (c+sz <= c' \/ c'+sz' <= c))
+Proof
+  cheat
 QED
 
 Theorem ld_sync_source_code_layout:

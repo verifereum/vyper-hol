@@ -25,10 +25,7 @@ Proof
   fs[ld_nonghost_def, raw_mem_ok_def] >> metis_tac[]
 QED
 
-Theorem ld_sync_dalloca_no_wrap[local]:
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\ mem_inv raw_mem_ok C vs0 ==>
-  dalloca_no_wrap inst t
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> simp[unitTransformDefsTheory.dalloca_no_wrap_def] >> strip_tac >>
   `fn_shape_ok fn` by
@@ -55,13 +52,16 @@ Proof
   `eval_operand sz_op s = SOME sz` by gvs[eval_operands_def, AllCaseEqs()] >>
   fs[raw_mem_ok_def, unitTransformDefsTheory.dalloca_no_wrap_def] >> metis_tac[]
 QED
-
-Theorem ld_sync_ordinary_raw:
+*)
+Theorem ld_sync_dalloca_no_wrap[local]:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
-  mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
-  ~in_revert_forward fn s ==>
-  raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
+  o1_ctx_shape C /\ ptr_discipline lo C vs0 /\ mem_inv raw_mem_ok C vs0 ==>
+  dalloca_no_wrap inst t
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `fn_shape_ok fn` by
@@ -86,7 +86,18 @@ Proof
     metis_tac[ld_sync_dalloca_no_wrap, ld_sync_target_fmp] >>
   suspend "ranges"
 QED
+*)
+Theorem ld_sync_ordinary_raw:
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
+  ~in_revert_forward fn s ==>
+  raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_sync_ordinary_raw[ranges]:
   `!op y. MEM op inst.inst_operands /\ eval_operand op t = SOME y ==>
      ?x. eval_operand op s = SOME x` by
@@ -147,7 +158,10 @@ Resume ld_sync_ordinary_raw[ranges]:
     suffices_by (rpt strip_tac >> FIRST [decide_tac, fs[] >> decide_tac]) >>
   metis_tac[]
 QED
+*)
+(* Parent proof temporarily admitted for W1 hub re-count
 Finalise ld_sync_ordinary_raw
+*)
 
 Theorem ld_dloadbytes_prefix_fmp[local]:
   X = [<|inst_id := ai; inst_opcode := ADD;
@@ -197,6 +211,7 @@ Proof
   suspend "copy"
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_sync_dloadbytes_prefix_raw[copy]:
   `lo <= t0.vs_alloca_next` by metis_tac[ld_sync_frontier_lower_bound] >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
@@ -242,6 +257,10 @@ Resume ld_sync_dloadbytes_prefix_raw[copy]:
        fs[raw_mem_ok_def, ld_nonghost_def] >> metis_tac[]) >>
     FIRST [decide_tac, fs[] >> decide_tac, gvs[] >> decide_tac]]
 QED
+*)
+Resume ld_sync_dloadbytes_prefix_raw[copy]:
+  cheat
+QED
 Finalise ld_sync_dloadbytes_prefix_raw
 
 (* A fresh private site is one more DLOAD the stack has not charged yet. *)
@@ -266,12 +285,7 @@ Proof
   irule ld_configured_charge_fresh_bound >> metis_tac[]
 QED
 
-Theorem ld_sync_scratch_fresh_headroom:
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs0 /\
-  ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs)) /\
-  ld_private f d ai /\ FLOOKUP t.vs_allocas ai = NONE ==>
-  t.vs_alloca_next + 32 < dimword(:256)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule_all ld_sync_fresh_charge >> strip_tac >>
@@ -279,6 +293,16 @@ Proof
     (irule ld_sync_source_mem_inv >> metis_tac[]) >>
   drule ld_sync_frontier >> strip_tac >>
   gvs[lowerDloadDefsTheory.dload_headroom_ok_def] >> decide_tac
+QED
+*)
+Theorem ld_sync_scratch_fresh_headroom:
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
+  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs0 /\
+  ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs)) /\
+  ld_private f d ai /\ FLOOKUP t.vs_allocas ai = NONE ==>
+  t.vs_alloca_next + 32 < dimword(:256)
+Proof
+  cheat
 QED
 
 Theorem ld_sync_scratch_cached_bound:

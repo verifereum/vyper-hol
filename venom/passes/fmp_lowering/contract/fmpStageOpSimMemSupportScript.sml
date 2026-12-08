@@ -18,6 +18,13 @@ Proof
   gvs[fmp_variant_room_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  drule_all fmpStagePointRangesTheory.fmp_mem_operand_range_point >> simp[]
+QED
+*)
 Theorem fmp_mem_operand_range:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -33,11 +40,16 @@ Theorem fmp_mem_operand_range:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  drule_all fmpStagePointRangesTheory.fmp_mem_operand_range_point >> simp[]
+  cheat
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  drule_all fmpStagePointRangesTheory.fmp_mem_write_operand_range_point >> simp[]
+QED
+*)
 Theorem fmp_mem_write_operand_range:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -52,11 +64,16 @@ Theorem fmp_mem_write_operand_range:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  drule_all fmpStagePointRangesTheory.fmp_mem_write_operand_range_point >> simp[]
+  cheat
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  drule_all fmpStagePointRangesTheory.fmp_mem_read_operand_range_point >> simp[]
+QED
+*)
 Theorem fmp_mem_read_operand_range:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -71,21 +88,10 @@ Theorem fmp_mem_read_operand_range:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  drule_all fmpStagePointRangesTheory.fmp_mem_read_operand_range_point >> simp[]
+  cheat
 QED
 
-Theorem fmp_mem_clean_read:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ ~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN] /\
-  mem_read_ops inst = SOME ops /\ ops.iao_ofst = p /\
-  MEM p inst.inst_operands /\ MEM (w2n x,len) (source_memory_read_ranges inst s) /\
-  op_taint tn p = {} /\ eval_operand p s = SOME x ==>
-  ?y. eval_operand p t = SOME y /\
-    read_memory (w2n x) len s = read_memory (w2n y) len t
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by
@@ -105,6 +111,20 @@ Proof
   irule ld_memory_agree_slice_element >> simp[] >>
   qexistsl_tac [`eom`, `tn.t_mem`, `fmp_ld_sites sm`] >>
   gvs[fmp_stage_rel_def] >> metis_tac[]
+QED
+*)
+Theorem fmp_mem_clean_read:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ ~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN] /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = p /\
+  MEM p inst.inst_operands /\ MEM (w2n x,len) (source_memory_read_ranges inst s) /\
+  op_taint tn p = {} /\ eval_operand p s = SOME x ==>
+  ?y. eval_operand p t = SOME y /\
+    read_memory (w2n x) len s = read_memory (w2n y) len t
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_geometry:

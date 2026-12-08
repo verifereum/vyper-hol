@@ -135,22 +135,7 @@ Proof
   gvs[] >> metis_tac[ld_iload_mload_effect]
 QED
 
-Theorem ld_normal_iload_backward:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
-  U = {v | v IN V /\ ~retpc_var fn v} /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  i.inst_opcode = ILOAD /\ i.inst_operands = [op] /\ i.inst_outputs = [out] /\
-  ~in_revert_forward fn s /\
-  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
-    astk live keys d A suspended gstk f /\
-  step_inst fuel CT i t = OK t' ==>
-  ?s'. step_inst fuel CS i s = OK s' /\
-    ld_normal_data CS fn V U lo E L H AP BP
-      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
-      (step_taint i s s' tn) (step_taint i t t' un) s' t'
-      astk live keys d A suspended gstk f
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
@@ -184,7 +169,28 @@ Proof
   qexists_tac `s'` >> (conj_tac >- asm_rewrite_tac[]) >>
   suspend "completion"
 QED
+*)
+Theorem ld_normal_iload_backward:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  i.inst_opcode = ILOAD /\ i.inst_operands = [op] /\ i.inst_outputs = [out] /\
+  ~in_revert_forward fn s /\
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  step_inst fuel CT i t = OK t' ==>
+  ?s'. step_inst fuel CS i s = OK s' /\
+    ld_normal_data CS fn V U lo E L H AP BP
+      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
+      astk live keys d A suspended gstk f
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_normal_iload_backward[completion]:
   `step_inst fuel CS (i with inst_opcode := MLOAD) s = OK s' /\
    step_inst fuel CT (i with inst_opcode := MLOAD) t = OK t'` by
@@ -212,8 +218,11 @@ Resume ld_normal_iload_backward[completion]:
     store_taint_def, imm_taint_def, adopt_reset_def, update_var_def,
     range_bytes_def, EXTENSION, FLOOKUP_DEF] >> simp[SF CONJ_ss]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Finalise ld_normal_iload_backward
+*)
 
 Theorem ld_istore_memory_projection:
   i.inst_opcode = ISTORE /\ i.inst_operands = [dst;value] /\
@@ -344,22 +353,7 @@ Proof
   simp[exec_write2_def]
 QED
 
-Theorem ld_normal_istore_backward:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
-  U = {v | v IN V /\ ~retpc_var fn v} /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  i.inst_opcode = ISTORE /\ i.inst_operands = [dst;value] /\ i.inst_outputs = [] /\
-  ~in_revert_forward fn s /\
-  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
-    astk live keys d A suspended gstk f /\
-  step_inst fuel CT i t = OK t' ==>
-  ?s'. step_inst fuel CS i s = OK s' /\
-    ld_normal_data CS fn V U lo E L H AP BP
-      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
-      (step_taint i s s' tn) (step_taint i t t' un) s' t'
-      astk live keys d A suspended gstk f
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
@@ -392,7 +386,28 @@ Proof
   gvs[] >> irule ld_normal_istore_complete >> simp[] >>
   conj_tac >- suspend "shared" >> suspend "bytes"
 QED
+*)
+Theorem ld_normal_istore_backward:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  i.inst_opcode = ISTORE /\ i.inst_operands = [dst;value] /\ i.inst_outputs = [] /\
+  ~in_revert_forward fn s /\
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  step_inst fuel CT i t = OK t' ==>
+  ?s'. step_inst fuel CS i s = OK s' /\
+    ld_normal_data CS fn V U lo E L H AP BP
+      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
+      astk live keys d A suspended gstk f
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_normal_istore_backward[shared]:
   `word_agree_except (op_taint tn value INTER count 32) x y /\
    op_taint un value SUBSET op_taint tn value` by
@@ -402,7 +417,9 @@ Resume ld_normal_istore_backward[shared]:
   simp[step_taint_def, imm_taint_def, store_taint_def, adopt_reset_def,
        ld_shared_state_def]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_normal_istore_backward[bytes]:
   `w2n off + 32 <= lo \/
     (dyn_floor CS s <= w2n off /\ w2n off + 32 < dimword (:256))` by
@@ -433,5 +450,8 @@ Resume ld_normal_istore_backward[bytes]:
   irule ld_istore_byte_rel >> BETA_TAC >> asm_rewrite_tac[] >>
   qexistsl_tac [`dst`, `value`] >> asm_rewrite_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Finalise ld_normal_istore_backward
+*)

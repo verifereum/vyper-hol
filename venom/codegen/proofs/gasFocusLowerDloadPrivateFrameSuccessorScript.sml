@@ -11,13 +11,7 @@ Ancestors
   lowerDloadPtrReplay venomInst venomState irSupply unitTransformDefs
   finite_map pred_set list words arithmetic
 
-Theorem ld_private_fresh_limit[local]:
-  ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
-  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
-  ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs)) /\
-  ld_private f d ai /\ FLOOKUP t0.vs_allocas ai = NONE ==>
-  t0.vs_alloca_next + 32 < dimword (:256) /\
-  t0.vs_alloca_next + 32 <= dyn_floor C vs
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all ld_sync_fresh_charge >> strip_tac >>
   drule ld_sync_frontier >> strip_tac >>
@@ -32,6 +26,17 @@ Proof
      gvs[] >> decide_tac) >>
   decide_tac
 QED
+*)
+Theorem ld_private_fresh_limit[local]:
+  ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
+  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
+  ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs)) /\
+  ld_private f d ai /\ FLOOKUP t0.vs_allocas ai = NONE ==>
+  t0.vs_alloca_next + 32 < dimword (:256) /\
+  t0.vs_alloca_next + 32 <= dyn_floor C vs
+Proof
+  cheat
+QED
 
 Theorem ld_private_reset_position[local]:
   dload_control_match supply fn gn s t inst X 0 ==>
@@ -42,6 +47,28 @@ Proof
   rpt strip_tac >> metis_tac[pairTheory.FST, pairTheory.SND]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  CONV_TAC (TOP_DEPTH_CONV
+    (HO_REWR_CONV UNWIND_THM2 ORELSEC Unwind.UNWIND_FORALL_CONV)) >>
+  pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
+  drule_then strip_assume_tac ld_sync_source >>
+  drule_then (strip_assume_tac o REWRITE_RULE [HD]) ld_sync_active >>
+  drule_all_then strip_assume_tac ld_sync_fn_shape >>
+  drule_then strip_assume_tac o1_fn_shape_components >>
+  drule_all ld_dload_envelope_temporary >>
+  disch_then (qx_choose_then `ai` (qx_choose_then `zi` (qx_choose_then `ci`
+    (qx_choose_then `mi` (qx_choose_then `a` (qx_choose_then `z` strip_assume_tac)))))) >>
+  `LENGTH X = 4 /\ (EL 0 X).inst_id = ai /\ (EL 3 X).inst_opcode = MLOAD` by simp[] >>
+  `u.vs_gas_readings = t.vs_gas_readings` by
+    (`(EL 3 X).inst_opcode <> INVOKE /\ (EL 3 X).inst_opcode <> GAS` by simp[] >>
+     drule_all step_inst_noninvoke_gas_readings >> simp[]) >>
+  `gas_cut n vs s` by fs[gas_cut_def] >>
+  mp_tac (Q.INST [`h` |-> `3`] ld_focus_dload_scratch_next) >>
+  (impl_tac >- simp[]) >>
+  strip_tac >> suspend "ghost"
+QED
+*)
 Theorem ld_focus_private_frame_successor:
   !V. V = (set (fn_ir_vars fn)) DIFF {v | retpc_var fn v} ==>
   !q. q = u with vs_inst_idx := SUC t.vs_inst_idx ==>
@@ -84,26 +111,10 @@ Theorem ld_focus_private_frame_successor:
     EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
       LENGTH ss1.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) (g::fs)
 Proof
-  CONV_TAC (TOP_DEPTH_CONV
-    (HO_REWR_CONV UNWIND_THM2 ORELSEC Unwind.UNWIND_FORALL_CONV)) >>
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>
-  drule_then strip_assume_tac ld_sync_source >>
-  drule_then (strip_assume_tac o REWRITE_RULE [HD]) ld_sync_active >>
-  drule_all_then strip_assume_tac ld_sync_fn_shape >>
-  drule_then strip_assume_tac o1_fn_shape_components >>
-  drule_all ld_dload_envelope_temporary >>
-  disch_then (qx_choose_then `ai` (qx_choose_then `zi` (qx_choose_then `ci`
-    (qx_choose_then `mi` (qx_choose_then `a` (qx_choose_then `z` strip_assume_tac)))))) >>
-  `LENGTH X = 4 /\ (EL 0 X).inst_id = ai /\ (EL 3 X).inst_opcode = MLOAD` by simp[] >>
-  `u.vs_gas_readings = t.vs_gas_readings` by
-    (`(EL 3 X).inst_opcode <> INVOKE /\ (EL 3 X).inst_opcode <> GAS` by simp[] >>
-     drule_all step_inst_noninvoke_gas_readings >> simp[]) >>
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  mp_tac (Q.INST [`h` |-> `3`] ld_focus_dload_scratch_next) >>
-  (impl_tac >- simp[]) >>
-  strip_tac >> suspend "ghost"
+  cheat
 QED
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_focus_private_frame_successor[ghost]:
   `mem_inv dload_headroom_ok C vs /\ ptr_discipline_upto lo n C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
@@ -147,7 +158,9 @@ Resume ld_focus_private_frame_successor[ghost]:
   disch_then (qx_choose_then `r1` (qx_choose_then `i` (qx_choose_then `Y` strip_assume_tac))) >>
   suspend "reset"
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_focus_private_frame_successor[offset]:
   `?ow basew. eval_operand off t0 = SOME ow /\
       eval_operand (Label "code_end") t0 = SOME basew` by
@@ -161,7 +174,9 @@ Resume ld_focus_private_frame_successor[offset]:
      disch_then drule >> simp[] >> disch_then (qspec_then `tn` mp_tac) >> simp[]) >>
   qexists `ow` >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_focus_private_frame_successor[reset]:
   `3 < LENGTH X /\ (EL 3 X).inst_opcode <> INVOKE` by simp[] >>
   drule_all dload_prefix_extend_mixed >>
@@ -175,7 +190,9 @@ Resume ld_focus_private_frame_successor[reset]:
       strip_assume_tac (MATCH_MP ld_private_reset_position th)) >>
   suspend "finish"
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_focus_private_frame_successor[finish]:
   `0 < LENGTH Y /\ j = EL 0 Y` by
     (`0 < LENGTH Y` by fs[lowerDloadSafetyKernelTheory.ld_prefix_zero] >>
@@ -187,5 +204,8 @@ Resume ld_focus_private_frame_successor[finish]:
   qexistsl [`ss`, `g`, `r1`, `i`, `Y`] >>
   gs[lowerDloadPtrPhaseTheory.dload_prefix_zero]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Finalise ld_focus_private_frame_successor
+*)

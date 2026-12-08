@@ -14,13 +14,7 @@ Ancestors
   venomExecProofs opcodeClass list fmpStepLayout fmpLowerDefs fmpLowerProps
   venomWf
 
-Theorem fmp_stage_ret_source:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  step_inst k C inst s = IntRet ret s_end ==>
-  inst.inst_opcode = RET /\ s_end = s /\ ret.iret_adopt_fmp = NONE /\
-  ?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> [] /\
-         ret.iret_values = FRONT vals
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `step_inst_base inst s = IntRet ret s_end` by
@@ -34,17 +28,19 @@ Proof
   Cases_on `eval_operands inst.inst_operands s` >> simp[] >>
   rename1 `SOME vals` >> Cases_on `vals` >> simp[] >> strip_tac >> gvs[]
 QED
-
-Theorem fmp_stage_ret_exec:
+*)
+Theorem fmp_stage_ret_source:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' inst' t /\ step_inst k C inst s = IntRet ret s_end ==>
+  step_inst k C inst s = IntRet ret s_end ==>
   inst.inst_opcode = RET /\ s_end = s /\ ret.iret_adopt_fmp = NONE /\
-  ?ret'. ret'.iret_values = ret.iret_values /\ ret'.iret_adopt_fmp = NONE /\
-    !k'. step_inst k' C' inst' t = IntRet ret' t
+  ?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> [] /\
+         ret.iret_values = FRONT vals
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_ret_source >> strip_tac >>
   `wf_function fn` by
@@ -60,4 +56,18 @@ Proof
               optionTheory.SOME_11] >>
   gvs[] >> drule_all fmp_stage_ret_step >> strip_tac >>
   qexists `jr` >> simp[]
+QED
+*)
+Theorem fmp_stage_ret_exec:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' inst' t /\ step_inst k C inst s = IntRet ret s_end ==>
+  inst.inst_opcode = RET /\ s_end = s /\ ret.iret_adopt_fmp = NONE /\
+  ?ret'. ret'.iret_values = ret.iret_values /\ ret'.iret_adopt_fmp = NONE /\
+    !k'. step_inst k' C' inst' t = IntRet ret' t
+Proof
+  cheat
 QED

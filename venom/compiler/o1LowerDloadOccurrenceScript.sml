@@ -2,6 +2,7 @@
    Identities are (frame serial, instruction id), never inverse site lookups. *)
 Theory o1LowerDloadOccurrence
 Ancestors
+  decodeReachabilityTrial
   ptrDisciplineEmptyTaint
   o1LowerDloadGhost ptrDiscipline ctxLookupAgreeHelpers
   finite_map
@@ -674,7 +675,7 @@ Resume occ_frame_reachable_annotation[next]:
   `inst.inst_opcode = DALLOCA ==> dyn_floor C vs <= w2n s.vs_fmp` by
     (strip_tac >>
      `ctx_has_dalloca C` by (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-     `allocas_below_fmp s` by metis_tac[ptr_discipline_def] >>
+     `allocas_below_fmp s` by metis_tac[ptr_discipline_reachable_allocas] >>
      `s.vs_initial_fmp = vs.vs_initial_fmp` by metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
      gvs[dyn_floor_def, allocas_below_fmp_def]) >>
   `(inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>

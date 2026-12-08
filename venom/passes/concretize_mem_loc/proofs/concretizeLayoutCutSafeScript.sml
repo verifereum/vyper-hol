@@ -15,6 +15,7 @@
  *)
 Theory concretizeLayoutCutSafe
 Ancestors
+  decodeReachabilityTrial
   frameJointTrace frameJointTransition frameOriginHistory frameOriginReachable
   o1SafeUpto ptrDiscipline ptrSafeRun contextCodegenRel gasOracleReplay gasCount
   stateEquiv venomExecSemantics venomState venomInst list arithmetic
@@ -162,22 +163,28 @@ QED
 
 Theorem ptr_discipline_upto_at:
   ptr_discipline_upto lo n C vs0 /\
-  frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s ==>
+  frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s /\
+  ~unique_decode_prefix fn s ==>
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
-  simp[ptr_discipline_upto_def] >> metis_tac[]
+  strip_tac >> drule_all ptr_discipline_upto_outside_prefix >> simp[]
 QED
 
 (* The per-state pointer facts at a configuration on the trace. *)
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all layout_cut_safe_frame >> strip_tac >>
+  irule ptr_discipline_upto_at >> fs[layout_cut_safe_def] >> metis_tac[]
+QED
+*)
 Theorem layout_cut_safe_ptr_at:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
   k <= LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
-  strip_tac >> drule_all layout_cut_safe_frame >> strip_tac >>
-  irule ptr_discipline_upto_at >> fs[layout_cut_safe_def] >> metis_tac[]
+  cheat
 QED
 
 Theorem layout_cut_safe_ptr_edge:

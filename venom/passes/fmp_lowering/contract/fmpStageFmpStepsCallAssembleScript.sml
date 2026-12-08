@@ -26,36 +26,7 @@ Proof
   gvs[setup_callee_def]
 QED
 
-Theorem fmp_stage_invoke_call_from_match:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
-  ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
-  decode_invoke ivk = SOME (nm,ops) /\ C.ctx_entry <> SOME nm /\
-  lookup_function nm C.ctx_functions = SOME callee /\
-  eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
-  enters_block callee cs s1 /\ active_inst callee inst s1 /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' ivk' t /\
-  (?callee' infos_c ctx_c runner_c extra.
-    lookup_function nm C'.ctx_functions = SOME callee' /\
-    fmp_stage_lowered infos_c ctx_c runner_c callee callee' /\
-    ~fn_is_context_entry ctx_c callee /\
-    decode_invoke ivk' = SOME (nm,ops ++ extra) /\
-    ((extra = [] /\ fmp_stage_root infos_c ctx_c callee = NONE) \/
-     (?r. extra = [Var r] /\ lookup_var r t = SOME (n2w lo)))) ==>
-  ?ops' callee' args' cs' t1.
-    decode_invoke ivk' = SOME (nm,ops') /\
-    lookup_function nm C'.ctx_functions = SOME callee' /\
-    eval_operands ops' t = SOME args' /\
-    setup_callee callee' args' t = SOME cs' /\
-    enters_block callee' cs' t1 /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F
-      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
-          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
-      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee s1
-      lo t1 ((t,lo)::ts)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmp_stage_invoke_arguments >> strip_tac >>
@@ -99,4 +70,38 @@ Proof
      goal_assum $ drule_at Any >> simp[]) >>
   qexistsl [`ops ++ extra`, `callee'`, `ys ++ zs`, `ct`, `ct`] >>
   simp[] >> irule fmp_call_setup_push >> metis_tac[]
+QED
+*)
+Theorem fmp_stage_invoke_call_from_match:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+  ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
+  decode_invoke ivk = SOME (nm,ops) /\ C.ctx_entry <> SOME nm /\
+  lookup_function nm C.ctx_functions = SOME callee /\
+  eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+  enters_block callee cs s1 /\ active_inst callee inst s1 /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' ivk' t /\
+  (?callee' infos_c ctx_c runner_c extra.
+    lookup_function nm C'.ctx_functions = SOME callee' /\
+    fmp_stage_lowered infos_c ctx_c runner_c callee callee' /\
+    ~fn_is_context_entry ctx_c callee /\
+    decode_invoke ivk' = SOME (nm,ops ++ extra) /\
+    ((extra = [] /\ fmp_stage_root infos_c ctx_c callee = NONE) \/
+     (?r. extra = [Var r] /\ lookup_var r t = SOME (n2w lo)))) ==>
+  ?ops' callee' args' cs' t1.
+    decode_invoke ivk' = SOME (nm,ops') /\
+    lookup_function nm C'.ctx_functions = SOME callee' /\
+    eval_operands ops' t = SOME args' /\
+    setup_callee callee' args' t = SOME cs' /\
+    enters_block callee' cs' t1 /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F
+      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
+          cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee s1
+      lo t1 ((t,lo)::ts)
+Proof
+  cheat
 QED

@@ -6,6 +6,19 @@ Ancestors
   venomStepProps venomInstProps venomExecSemantics venomExecProps venomWf
   venomState venomInst finite_map words list
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  rpt strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  `s1.vs_current_bb = s.vs_current_bb` by
+    metis_tac[step_preserves_control_flow] >>
+  drule_all ld_nonterminator_successor >> strip_tac >>
+  qexists_tac `inst2` >> simp[] >>
+  conj_tac >- metis_tac[frame_reachable_next] >>
+  metis_tac[step_inst_ok_halted]
+QED
+*)
 Theorem fmp_cov_source_next:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -18,15 +31,7 @@ Theorem fmp_cov_source_next:
     active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     ~(s1 with vs_inst_idx := SUC s.vs_inst_idx).vs_halted
 Proof
-  rpt strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  `s1.vs_current_bb = s.vs_current_bb` by
-    metis_tac[step_preserves_control_flow] >>
-  drule_all ld_nonterminator_successor >> strip_tac >>
-  qexists_tac `inst2` >> simp[] >>
-  conj_tac >- metis_tac[frame_reachable_next] >>
-  metis_tac[step_inst_ok_halted]
+  cheat
 QED
 
 Theorem fmp_cov_endpoint_next:

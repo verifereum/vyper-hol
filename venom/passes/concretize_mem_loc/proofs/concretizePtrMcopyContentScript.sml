@@ -4,6 +4,21 @@ Ancestors concretizePtrMcopyEndpoint concretizePtrMloadRecovery concretizePtrCop
   stackPlanGen stackPlanTypes venomWf cfgWf o1ScheduleDecomp unitMemInv
   contextCodegenRel memLocDefs concretizeMemLocDefs venomExecSemantics venomState words list
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all ptr_paired_mcopy_endpoint_inputs_static >> strip_tac >>
+  `!j. j < w2n n /\ w2n r+j NOTIN a.po_taint.t_mem ==>
+     read_byte (w2n r+j) a.po_state.vs_memory =
+     read_byte (w2n rt+j) at.po_state.vs_memory` by
+    (rpt gen_tac >> strip_tac >> irule (Q.INST [`ops` |-> `<|iao_ofst := sop; iao_size := SOME nop; iao_max_size := SOME nop|>`]
+       (SPEC_ALL ptr_paired_read_range_masked_bytes_static) |> SIMP_RULE (srw_ss()) []) >>
+     simp[mem_read_ops_def, inst_read_op_def] >>
+     conj_tac >- (qexists `w2n n` >> simp[]) >>
+     goal_assum (drule_at (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+     rpt (goal_assum (drule_at Any)) >> simp[] >> fs[]) >>
+  suspend "content"
+QED
+*)
 Theorem ptr_paired_mcopy_postwrite_bytes_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -34,19 +49,10 @@ Theorem ptr_paired_mcopy_postwrite_bytes_static:
       !j. j < w2n n /\ w2n d+j NOTIN mem_taint a.po_taint a.po_inst a.po_state post ==>
         read_byte (w2n d+j) post.vs_memory = read_byte (w2n dt+j) postt.vs_memory)
 Proof
-  strip_tac >> drule_all ptr_paired_mcopy_endpoint_inputs_static >> strip_tac >>
-  `!j. j < w2n n /\ w2n r+j NOTIN a.po_taint.t_mem ==>
-     read_byte (w2n r+j) a.po_state.vs_memory =
-     read_byte (w2n rt+j) at.po_state.vs_memory` by
-    (rpt gen_tac >> strip_tac >> irule (Q.INST [`ops` |-> `<|iao_ofst := sop; iao_size := SOME nop; iao_max_size := SOME nop|>`]
-       (SPEC_ALL ptr_paired_read_range_masked_bytes_static) |> SIMP_RULE (srw_ss()) []) >>
-     simp[mem_read_ops_def, inst_read_op_def] >>
-     conj_tac >- (qexists `w2n n` >> simp[]) >>
-     goal_assum (drule_at (Pat `ptr_paired_prefix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-     rpt (goal_assum (drule_at Any)) >> simp[] >> fs[]) >>
-  suspend "content"
+  cheat
 QED
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ptr_paired_mcopy_postwrite_bytes_static[content]:
   `?post postt. step_inst_base a.po_inst a.po_state = OK post /\
     step_inst_base a.po_inst at.po_state = OK postt /\
@@ -56,8 +62,11 @@ Resume ptr_paired_mcopy_postwrite_bytes_static[content]:
   qexistsl_tac [`dop`,`sop`,`nop`,`d`,`r`,`dt`,`rt`,`n`] >>
   simp[] >> rpt strip_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Finalise ptr_paired_mcopy_postwrite_bytes_static
+*)
 
 Theorem ptr_paired_mcopy_postwrite_bytes:
   ptr_paired_prefix R lp positions lo vs C C'

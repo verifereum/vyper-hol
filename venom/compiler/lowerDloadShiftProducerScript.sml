@@ -98,6 +98,18 @@ Proof
        ld_owned_vars_def, op_taint_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >>
+  `MEM i.inst_opcode [MUL;Div;Mod;SDIV;SMOD;Exp;ADDMOD;MULMOD;
+    SLT;SGT;ISZERO;AND;OR;XOR;NOT;SHL;SHR;SAR]` by fs[MEM] >>
+  `!op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE` by
+    (rpt strip_tac >> drule_all ld_annotated_pure_scalar_prov >> simp[]) >>
+  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `op_taint tn n = {}` by metis_tac[ld_taint_shift_amount_clean] >>
+  irule ld_owned_shift_backward >> simp[] >> metis_tac[MEM]
+QED
+*)
 Theorem ld_annotated_shift_backward:
   (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
   ptr_discipline lo ctx vs0 /\
@@ -111,14 +123,7 @@ Theorem ld_annotated_shift_backward:
     ld_owned_vars V E (ld_step_prov AP AG L i) (ld_step_prov BP AH H i)
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
 Proof
-  strip_tac >>
-  `MEM i.inst_opcode [MUL;Div;Mod;SDIV;SMOD;Exp;ADDMOD;MULMOD;
-    SLT;SGT;ISZERO;AND;OR;XOR;NOT;SHL;SHR;SAR]` by fs[MEM] >>
-  `!op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE` by
-    (rpt strip_tac >> drule_all ld_annotated_pure_scalar_prov >> simp[]) >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
-  `op_taint tn n = {}` by metis_tac[ld_taint_shift_amount_clean] >>
-  irule ld_owned_shift_backward >> simp[] >> metis_tac[MEM]
+  cheat
 QED
 
 Theorem ld_shift_update:

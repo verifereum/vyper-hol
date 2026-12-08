@@ -1,6 +1,7 @@
 (* Synchronize LOG and storage writes at the actual next target fetch. *)
 Theory gasFocusLowerDloadLogStorePoint
 Ancestors
+  decodeReachabilityTrial
   o1SafeUpto gasCount lowerDloadSafetyHashLog lowerDloadSafetyStorageWriteCoverage
   lowerDloadSafetyAdvance lowerDloadReturnOrdinary lowerDloadSafetyAmbient
   lowerDloadSafetyLocations lowerDloadSafetyRelation lowerDloadSafetyKernel
@@ -10,7 +11,7 @@ Libs
   lowerDloadReturnPackageLib
 
 Theorem ld_focus_log_store_point_next:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\ ~unique_decode_prefix fn s /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
@@ -81,7 +82,8 @@ Proof
      `gas_cut n vs s` by
        (qpat_x_assum `gas_cut n vs q` mp_tac >> simp[Abbr `q`, gas_cut_def] >> decide_tac) >>
      `taint_ok fn tn inst s` by
-       (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+       (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+       drule_all ptr_discipline_upto_outside_prefix >> simp[]) >>
      drule_all ld_sync_storage_write_effect_at >> simp[]) >>
   `step_inst 0 C inst s = OK ss` by metis_tac[step_inst_non_invoke] >>
   drule_all ld_sync_ghost_step >> strip_tac >>

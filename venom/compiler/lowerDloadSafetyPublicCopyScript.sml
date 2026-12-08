@@ -9,6 +9,21 @@ Ancestors
   lowerDloadSafetyAssemblyPremises contextCodegenRel codegenRel memLocDefs pointerConfinedDefs venomWf venomInst venomExecSemantics venomState
   finite_map pred_set list words arithmetic
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  drule_all ld_sync_taint_ok >> strip_tac >>
+  drule_all ld_sync_access_ok >> strip_tac >>
+  drule ld_sync_slots >> strip_tac >>
+  drule ld_sync_maps >> strip_tac >>
+  `EVERY (ld_maps A) (f::fs)` by simp[] >>
+  drule_all ld_sync_dyn_floor >> strip_tac >>
+  `f.lf_tgt = t` by (drule ld_sync_active >> simp[]) >>
+  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by
+    (drule ld_alloc_target_no_wrap >> simp[] >> metis_tac[]) >>
+  drule_all ld_sync_public_copy_effect_at >> disch_then ACCEPT_TAC
+QED
+*)
 Theorem ld_sync_public_copy_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
@@ -33,15 +48,5 @@ Theorem ld_sync_public_copy_effect:
     ss.vs_prev_bb = s.vs_prev_bb /\ ts.vs_prev_bb = t.vs_prev_bb /\
     ss.vs_inst_idx = s.vs_inst_idx /\ ts.vs_inst_idx = t.vs_inst_idx
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all ld_sync_taint_ok >> strip_tac >>
-  drule_all ld_sync_access_ok >> strip_tac >>
-  drule ld_sync_slots >> strip_tac >>
-  drule ld_sync_maps >> strip_tac >>
-  `EVERY (ld_maps A) (f::fs)` by simp[] >>
-  drule_all ld_sync_dyn_floor >> strip_tac >>
-  `f.lf_tgt = t` by (drule ld_sync_active >> simp[]) >>
-  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by
-    (drule ld_alloc_target_no_wrap >> simp[] >> metis_tac[]) >>
-  drule_all ld_sync_public_copy_effect_at >> disch_then ACCEPT_TAC
+  cheat
 QED

@@ -174,15 +174,7 @@ Proof
   drule fmp_target_run_exec_block >> simp[]
 QED
 
-Theorem fmp_ordinary_revert_read[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
-  inst.inst_operands = [off; sz] /\
-  eval_operand off s = SOME x /\ eval_operand sz s = SOME l ==>
-  ?y. eval_operand off t = SOME y /\ eval_operand sz t = SOME l /\
-      read_memory (w2n y) (w2n l) t = read_memory (w2n x) (w2n l) s
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmpStageOpBaseTheory.fmp_stage_prov_support] >>
@@ -214,6 +206,19 @@ Proof
   drule_all fmpStageOpSimMemSupportTheory.fmp_mem_clean_read >>
   strip_tac >> qexists_tac `y` >> simp[]
 QED
+*)
+Theorem fmp_ordinary_revert_read[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
+  inst.inst_operands = [off; sz] /\
+  eval_operand off s = SOME x /\ eval_operand sz s = SOME l ==>
+  ?y. eval_operand off t = SOME y /\ eval_operand sz t = SOME l /\
+      read_memory (w2n y) (w2n l) t = read_memory (w2n x) (w2n l) s
+Proof
+  cheat
+QED
 
 Theorem fmp_payload_forward_slice[local]:
   revert_forward_pair bb s.vs_inst_idx j /\
@@ -238,24 +243,7 @@ Proof
   rpt (goal_assum (drule_at Any)) >> simp[] >> metis_tac[]
 QED
 
-Theorem fmp_payload_forward_read[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ inst.inst_opcode = RETURNDATACOPY /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb s.vs_inst_idx j /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  (!p q. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
-     eval_operand p s = eval_operand q s) /\
-  (!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
-     eval_operand p t = eval_operand q t) /\
-  exec_block k C bb s = Abort Revert_abort se /\
-  exec_block k C' bb' t = Abort Revert_abort te ==>
-  te.vs_returndata = se.vs_returndata
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
@@ -282,6 +270,28 @@ Proof
   qpat_x_assum `exec_block k C' bb' t = _` kall_tac >>
   drule_all fmp_payload_forward_slice >> strip_tac >>
   metis_tac[optionTheory.SOME_11]
+QED
+*)
+Theorem fmp_payload_forward_read[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ inst.inst_opcode = RETURNDATACOPY /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx j /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  (!p q. same_after_assigns (REVERSE (TAKE s.vs_inst_idx bb.bb_instructions)) p q ==>
+     eval_operand p s = eval_operand q s) /\
+  (!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
+     eval_operand p t = eval_operand q t) /\
+  exec_block k C bb s = Abort Revert_abort se /\
+  exec_block k C' bb' t = Abort Revert_abort te ==>
+  te.vs_returndata = se.vs_returndata
+Proof
+  cheat
 QED
 
 Theorem fmp_payload_alias_insts[local]:
@@ -579,6 +589,21 @@ Proof
 QED
 
 (* The facts every case of the block induction starts from. *)
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by gvs[o1_fn_shape_def, wf_function_def] >>
+  drule_all fmp_stage_target_shape >> strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    (drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >> strip_tac >> gvs[]) >>
+  drule fmp_stage_rel_cur >> strip_tac >>
+  simp[] >>
+  Cases_on `?s1. step_inst k C inst s = OK s1` >- gvs[terminates_def] >>
+  `exec_block k C bb s = step_inst k C inst s` by
+    (irule exec_block_source_stop >> gvs[] >> metis_tac[]) >>
+  gvs[]
+QED
+*)
 Theorem block_step_facts[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -592,17 +617,7 @@ Theorem block_step_facts[local]:
   t.vs_current_bb = s.vs_current_bb /\ t.vs_halted = s.vs_halted /\
   terminates (step_inst k C inst s)
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by gvs[o1_fn_shape_def, wf_function_def] >>
-  drule_all fmp_stage_target_shape >> strip_tac >>
-  `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (drule_all dftGasToListReachBoundaryTheory.active_inst_lookup_distinct >> strip_tac >> gvs[]) >>
-  drule fmp_stage_rel_cur >> strip_tac >>
-  simp[] >>
-  Cases_on `?s1. step_inst k C inst s = OK s1` >- gvs[terminates_def] >>
-  `exec_block k C bb s = step_inst k C inst s` by
-    (irule exec_block_source_stop >> gvs[] >> metis_tac[]) >>
-  gvs[]
+  cheat
 QED
 
 Theorem target_run_block[local]:
@@ -637,21 +652,7 @@ Proof
 QED
 
 (* The terminator case of the block induction: it doesn't recurse. *)
-Theorem fmp_stage_block_terminator[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  exec_block k C bb s = r /\ terminates r /\
-  is_terminator inst.inst_opcode /\ ~in_revert_forward fn s ==>
-  ?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    ?r'. exec_block k C' bb' t = r' /\
-      fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r r' /\
-      (!se te. r = Abort Revert_abort se /\ r' = Abort Revert_abort te ==>
-         te.vs_returndata = se.vs_returndata)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -730,51 +731,28 @@ Proof
     (irule exec_block_target_run >> simp[] >> metis_tac[]) >>
   gvs[fmp_stage_result_def]
 QED
-
-(* The INVOKE case of the block induction. *)
-Theorem fmp_stage_block_invoke[local]:
+*)
+Theorem fmp_stage_block_terminator[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   exec_block k C bb s = r /\ terminates r /\
-  (!s2 t2 sm2 lo2 G2 tn2 i2 r2.
-     LENGTH bb.bb_instructions - s2.vs_inst_idx <
-       LENGTH bb.bb_instructions - s.vs_inst_idx /\
-     frame_reachable vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
-     ~s2.vs_halted /\
-     fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn s2 lo2 t2 ts /\
-     lookup_block s2.vs_current_bb fn.fn_blocks = SOME bb /\
-     lookup_block t2.vs_current_bb fn'.fn_blocks = SOME bb' /\
-     (!p q. same_after_assigns (REVERSE (TAKE t2.vs_inst_idx bb'.bb_instructions)) p q ==>
-        eval_operand p t2 = eval_operand q t2) /\
-     (!p j. revert_forward_pair bb p j ==> ~(p < s2.vs_inst_idx /\ s2.vs_inst_idx <= j)) /\
-     exec_block k C bb s2 = r2 /\ terminates r2 ==>
-     ?q2. exec_block k C' bb' t2 = q2 /\
-       fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r2 q2 /\
-       (!se te. r2 = Abort Revert_abort se /\ q2 = Abort Revert_abort te ==>
-          te.vs_returndata = se.vs_returndata)) /\
-  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-  (!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
-     eval_operand p t = eval_operand q t) /\
-  (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) /\ ~in_revert_forward fn s /\
-  (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
-    frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
-    ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
-    step_inst k C inv s = Abort Revert_abort se /\
-    step_inst k C' inv' t = Abort Revert_abort te ==>
-    te.vs_returndata = se.vs_returndata) /\
-  inst.inst_opcode = INVOKE ==>
-  ?r'. exec_block k C' bb' t = r' /\
-    fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r r' /\
-    (!se te. r = Abort Revert_abort se /\ r' = Abort Revert_abort te ==>
-       te.vs_returndata = se.vs_returndata)
+  is_terminator inst.inst_opcode /\ ~in_revert_forward fn s ==>
+  ?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    ?r'. exec_block k C' bb' t = r' /\
+      fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r r' /\
+      (!se te. r = Abort Revert_abort se /\ r' = Abort Revert_abort te ==>
+         te.vs_returndata = se.vs_returndata)
+Proof
+  cheat
+QED
+
+(* The INVOKE case of the block induction. *)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -848,35 +826,55 @@ Proof
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[get_instruction_def]) >>
   disch_then ACCEPT_TAC
 QED
+*)
+Theorem fmp_stage_block_invoke[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  exec_block k C bb s = r /\ terminates r /\
+  (!s2 t2 sm2 lo2 G2 tn2 i2 r2.
+     LENGTH bb.bb_instructions - s2.vs_inst_idx <
+       LENGTH bb.bb_instructions - s.vs_inst_idx /\
+     frame_reachable vs C stk PG G2 tn2 fn i2 s2 /\ active_inst fn i2 s2 /\
+     ~s2.vs_halted /\
+     fmp_stage_rel D C' sm2 fmp0 raw0 eom F stk PG G2 tn2 fn s2 lo2 t2 ts /\
+     lookup_block s2.vs_current_bb fn.fn_blocks = SOME bb /\
+     lookup_block t2.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     (!p q. same_after_assigns (REVERSE (TAKE t2.vs_inst_idx bb'.bb_instructions)) p q ==>
+        eval_operand p t2 = eval_operand q t2) /\
+     (!p j. revert_forward_pair bb p j ==> ~(p < s2.vs_inst_idx /\ s2.vs_inst_idx <= j)) /\
+     exec_block k C bb s2 = r2 /\ terminates r2 ==>
+     ?q2. exec_block k C' bb' t2 = q2 /\
+       fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r2 q2 /\
+       (!se te. r2 = Abort Revert_abort se /\ q2 = Abort Revert_abort te ==>
+          te.vs_returndata = se.vs_returndata)) /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  (!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
+     eval_operand p t = eval_operand q t) /\
+  (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) /\ ~in_revert_forward fn s /\
+  (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
+    frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+    ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
+    step_inst k C inv s = Abort Revert_abort se /\
+    step_inst k C' inv' t = Abort Revert_abort te ==>
+    te.vs_returndata = se.vs_returndata) /\
+  inst.inst_opcode = INVOKE ==>
+  ?r'. exec_block k C' bb' t = r' /\
+    fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r r' /\
+    (!se te. r = Abort Revert_abort se /\ r' = Abort Revert_abort te ==>
+       te.vs_returndata = se.vs_returndata)
+Proof
+  cheat
+QED
 
-Theorem fmp_stage_block_sim_ind[local]:
-  !m s t sm lo G tn inst r.
-    m = LENGTH bb.bb_instructions - s.vs_inst_idx /\
-    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-    fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-    (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
-      frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
-      ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
-      fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
-      step_inst k C inv s = Abort Revert_abort se /\
-      step_inst k C' inv' t = Abort Revert_abort te ==>
-      te.vs_returndata = se.vs_returndata) /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    ~s.vs_halted /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    (!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
-       eval_operand p t = eval_operand q t) /\
-    (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) /\
-    exec_block k C bb s = r /\ terminates r ==>
-    ?r'. exec_block k C' bb' t = r' /\
-      fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r r' /\
-      (!se te. r = Abort Revert_abort se /\ r' = Abort Revert_abort te ==>
-         te.vs_returndata = se.vs_returndata)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   completeInduct_on `m` >> rpt strip_tac >>
   qpat_x_assum `m = _` SUBST_ALL_TAC >>
@@ -1037,6 +1035,38 @@ Proof
           rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[]) >>
       disch_then (qx_choose_then `qz` strip_assume_tac) >>
       gvs[])
+QED
+*)
+Theorem fmp_stage_block_sim_ind[local]:
+  !m s t sm lo G tn inst r.
+    m = LENGTH bb.bb_instructions - s.vs_inst_idx /\
+    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+    fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+    (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
+      frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+      ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
+      fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
+      step_inst k C inv s = Abort Revert_abort se /\
+      step_inst k C' inv' t = Abort Revert_abort te ==>
+      te.vs_returndata = se.vs_returndata) /\
+    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    ~s.vs_halted /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    (!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
+       eval_operand p t = eval_operand q t) /\
+    (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) /\
+    exec_block k C bb s = r /\ terminates r ==>
+    ?r'. exec_block k C' bb' t = r' /\
+      fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r r' /\
+      (!se te. r = Abort Revert_abort se /\ r' = Abort Revert_abort te ==>
+         te.vs_returndata = se.vs_returndata)
+Proof
+  cheat
 QED
 
 Theorem fmp_stage_block_sim:

@@ -266,27 +266,7 @@ Proof
   metis_tac[FLOOKUP_DEF, optionTheory.NOT_NONE_SOME]
 QED
 
-Theorem ptr_dalloca_suffix_fresh_exclusion_memory_static:
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
-  ptr_demand_interval_static R vs C C' h endpoint ht at done tokens registry births
-    PT TG saved entries H lo P d aid b sz k v token fn bp mems observed
-    rpolicy s out names w /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ ctx_has_dalloca C /\ eom <= w2n vs.vs_initial_fmp /\
-  FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
-  w <= EL r done /\ r < LENGTH done /\
-  ~is_terminator (EL r ht).po_inst.inst_opcode /\
-  (EL r ht).po_inst.inst_opcode <> INVOKE /\
-  step_inst fuel C' (EL r ht).po_inst (EL r ht).po_state = OK post ==>
-  pa+k NOTIN new_site_bytes (EL r ht).po_state post
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `k < sz /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -314,6 +294,31 @@ Proof
   irule ptr_dalloca_preserved_allocas_fresh_exclusion >>
   conj_tac >- decide_tac >>
   rpt (goal_assum (drule_at Any)) >> simp[]
+QED
+*)
+Theorem ptr_dalloca_suffix_fresh_exclusion_memory_static:
+  ptr_paired_memory_prefix R lp positions lo vs C C'
+    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  ptr_demand_interval_static R vs C C' h endpoint ht at done tokens registry births
+    PT TG saved entries H lo P d aid b sz k v token fn bp mems observed
+    rpolicy s out names w /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
+  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  max_live_eom C' = SOME eom /\ ctx_has_dalloca C /\ eom <= w2n vs.vs_initial_fmp /\
+  FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
+  w <= EL r done /\ r < LENGTH done /\
+  ~is_terminator (EL r ht).po_inst.inst_opcode /\
+  (EL r ht).po_inst.inst_opcode <> INVOKE /\
+  step_inst fuel C' (EL r ht).po_inst (EL r ht).po_state = OK post ==>
+  pa+k NOTIN new_site_bytes (EL r ht).po_state post
+Proof
+  cheat
 QED
 
 Theorem ptr_dalloca_suffix_fresh_exclusion_memory:

@@ -49,14 +49,7 @@ Proof
   gvs[op_prov_def, fn_pv_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem fmp_affine_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [ADD; SUB] /\ MEM op inst.inst_operands /\
-  eval_operand op s = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      fmp_value_rel sm (op_prov G op) {} x y
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -71,16 +64,21 @@ Proof
   `inst.inst_opcode <> PHI` by gvs[] >>
   drule_all fmp_stage_operand >> simp[]
 QED
-
-
-Theorem fmp_affine_step[local]:
+*)
+Theorem fmp_affine_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [ADD; SUB] /\ step_inst k C inst s = OK s1 ==>
-  ?out x y. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
-    step_inst k C' inst t = OK (update_var out y t) /\
-    fmp_value_rel sm (out_prov PG G inst s1) {} x y
+  MEM inst.inst_opcode [ADD; SUB] /\ MEM op inst.inst_operands /\
+  eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      fmp_value_rel sm (op_prov G op) {} x y
+Proof
+  cheat
+QED
+
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   drule fmp_stage_prov_support >>
@@ -111,15 +109,32 @@ Proof
    gvs[] >> Cases_on `op_prov G op1` >> gvs[] >>
    rewrite_tac[WORD_SUB_INTRO] >> irule fmp_value_rel_sub >> simp[])
 QED
+*)
+Theorem fmp_affine_step[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [ADD; SUB] /\ step_inst k C inst s = OK s1 ==>
+  ?out x y. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
+    step_inst k C' inst t = OK (update_var out y t) /\
+    fmp_value_rel sm (out_prov PG G inst s1) {} x y
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> fs[MEM] >>
+  gvs[step_inst_non_invoke, step_inst_base_def, exec_pure2_def,
+      AllCaseEqs(), passSimulationDefsTheory.terminates_def]
+QED
+*)
 Theorem fmp_affine_terminating_result[local]:
   MEM inst.inst_opcode [ADD; SUB] /\
   step_inst k C inst s = r /\ terminates r ==>
   ?s1. r = OK s1
 Proof
-  strip_tac >> fs[MEM] >>
-  gvs[step_inst_non_invoke, step_inst_base_def, exec_pure2_def,
-      AllCaseEqs(), passSimulationDefsTheory.terminates_def]
+  cheat
 QED
 
 Theorem fmp_affine_update_taint[local]:

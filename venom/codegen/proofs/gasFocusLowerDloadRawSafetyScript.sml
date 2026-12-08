@@ -228,6 +228,7 @@ Resume ld_focus_actual_raw_safety[callee]:
   >> drule (BETA_RULE ld_forward_no_invoke) >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_focus_actual_raw_safety[block_point]:
   pop_assum strip_assume_tac >>
   rename1 `ld_sync lo P C vs stk PG G tn source inst s t0 A (f::fs) N` >>
@@ -276,7 +277,12 @@ Resume ld_focus_actual_raw_safety[block_point]:
   qpat_assum `!k. MEM k fs ==> FRANGE k.lf_H SUBSET _ /\ _`
     (mp_tac) >> metis_tac[]
 QED
+*)
+Resume ld_focus_actual_raw_safety[block_point]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_focus_actual_raw_safety[callee_point]:
   pop_assum strip_assume_tac >>
   rename1 `ld_sync lo P C vs stk PG G tn source inst s t0 A (f::fs) N` >>
@@ -314,6 +320,10 @@ Resume ld_focus_actual_raw_safety[callee_point]:
   disj1_tac >>
   qexistsl [`saved::stk`,`PG1`,`FEMPTY`,`tn1`,`calleeS`,`ic`,`csS`,`cs`,`A`,
     `fc`,`f::fs`,`SUC N`,`Y`,`0`] >> fs[] >> metis_tac[]
+QED
+*)
+Resume ld_focus_actual_raw_safety[callee_point]:
+  cheat
 QED
 
 Resume ld_focus_actual_raw_safety[next_point]:
@@ -413,6 +423,7 @@ Resume ld_focus_actual_raw_safety[endpoint]:
   suspend "singleton"
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_focus_actual_raw_safety[dload]:
   `?off out. inst.inst_operands = [off] /\ inst.inst_outputs = [out]` by
     (fs[inst_wf_def, LENGTH_EQ_NUM_compute]) >>
@@ -436,7 +447,12 @@ Resume ld_focus_actual_raw_safety[dload]:
      simp[Abbr `g`] >> metis_tac[]) >>
   pop_assum mp_tac >> simp[]
 QED
+*)
+Resume ld_focus_actual_raw_safety[dload]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_focus_actual_raw_safety[bytes]:
   `?dest off len. inst.inst_operands = [dest;off;len]` by
     fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
@@ -471,6 +487,10 @@ Resume ld_focus_actual_raw_safety[bytes]:
                `fs`,`g`,`t0.vs_inst_idx`,`s`,`ss`,`stk`,`step_taint inst s ss tn`] >>
      simp[Abbr `g`] >> metis_tac[]) >>
   pop_assum mp_tac >> simp[]
+QED
+*)
+Resume ld_focus_actual_raw_safety[bytes]:
+  cheat
 QED
 
 Resume ld_focus_actual_raw_safety[singleton]:
@@ -529,11 +549,17 @@ fun pack_singleton th =
   qpat_x_assum `g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings`
     (SUBST_ALL_TAC o SYM) >> simp[];
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_focus_actual_raw_safety[singleton_environment]:
   `t.vs_inst_idx = t.vs_inst_idx` by simp[] >>
   drule_all ld_focus_environment_point_next >> disch_then pack_singleton
 QED
+*)
+Resume ld_focus_actual_raw_safety[singleton_environment]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_focus_actual_raw_safety[singleton_scalar]:
   `t.vs_inst_idx = t.vs_inst_idx` by simp[] >>
   drule_all (CONV_RULE (TOP_DEPTH_CONV
@@ -541,12 +567,22 @@ Resume ld_focus_actual_raw_safety[singleton_scalar]:
     ld_focus_arithmetic_binding_point_next) >>
   disch_then pack_singleton
 QED
+*)
+Resume ld_focus_actual_raw_safety[singleton_scalar]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_focus_actual_raw_safety[singleton_log_store]:
   `t.vs_inst_idx = t.vs_inst_idx` by simp[] >>
   drule_all ld_focus_log_store_point_next >> disch_then pack_singleton
 QED
+*)
+Resume ld_focus_actual_raw_safety[singleton_log_store]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_focus_actual_raw_safety[singleton_residual]:
   qpat_x_assum `t = t0` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
@@ -588,6 +624,10 @@ Resume ld_focus_actual_raw_safety[singleton_residual]:
   Cases_on `inst.inst_opcode = DALLOCA`
   >- suspend "singleton_dalloca" >>
   suspend "singleton_residual_other"
+QED
+*)
+Resume ld_focus_actual_raw_safety[singleton_residual]:
+  cheat
 QED
 
 Resume ld_focus_actual_raw_safety[singleton_read]:

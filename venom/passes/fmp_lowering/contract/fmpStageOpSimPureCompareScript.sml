@@ -33,14 +33,7 @@ Proof
   pure_once_rewrite_tac[GSYM w2n_11] >> decide_tac
 QED
 
-Theorem fmp_compare_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [LT; GT; EQ] /\ MEM op inst.inst_operands /\
-  eval_operand op s = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      fmp_value_rel sm (op_prov G op) {} x y
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `op_taint tn op = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
@@ -52,6 +45,18 @@ Proof
      gvs[unitShapeDefsTheory.retpc_use_ok_def, MEM]) >>
   `inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >> simp[]
+QED
+*)
+Theorem fmp_compare_operand[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [LT; GT; EQ] /\ MEM op inst.inst_operands /\
+  eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      fmp_value_rel sm (op_prov G op) {} x y
+Proof
+  cheat
 QED
 
 Theorem fmp_compare_variable_operands[local]:

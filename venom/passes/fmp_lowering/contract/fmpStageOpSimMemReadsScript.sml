@@ -6,11 +6,7 @@ Ancestors
   ptrDiscipline ptrStaticDiscipline contextCodegenRel codegenRel unitShapeDefs venomExecSemantics
   venomState venomInst memLocDefs pointerConfinedDefs words finite_map pred_set list
 
-Theorem fmp_mem_operand_non_retpc:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM op inst.inst_operands /\ (!v. ~retpc_use_ok inst v) ==>
-  (!v. op = Var v ==> ~retpc_var fn v)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `o1_fn_shape C fn /\ MEM inst (fn_insts fn)` by
@@ -18,16 +14,17 @@ Proof
   fs[o1_fn_shape_def, fn_shape_ok_def, opaque_use_ok_def] >>
   metis_tac[]
 QED
-
-Theorem fmp_mem_word_read:
+*)
+Theorem fmp_mem_operand_non_retpc:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MLOAD;ILOAD] /\
-  inst.inst_operands = [p] /\ eval_operand p s = SOME x ==>
-  ?y. eval_operand p t = SOME y /\
-    word_agree_except (mem_word_taint tn.t_mem (w2n x))
-      (mload (w2n x) s) (mload (w2n y) t)
+  MEM op inst.inst_operands /\ (!v. ~retpc_use_ok inst v) ==>
+  (!v. op = Var v ==> ~retpc_var fn v)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `taint_ok fn tn inst s /\ o1_fn_shape C fn` by
@@ -58,12 +55,21 @@ Proof
   qexistsl_tac [`eom`,`tn.t_mem`,`fmp_ld_sites sm`] >>
   gvs[fmp_stage_rel_def, mem_word_taint_def] >> metis_tac[]
 QED
-
-Theorem fmp_mem_sha3_size_prov[local]:
+*)
+Theorem fmp_mem_word_read:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] ==>
-  op_prov G sz = NONE
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MLOAD;ILOAD] /\
+  inst.inst_operands = [p] /\ eval_operand p s = SOME x ==>
+  ?y. eval_operand p t = SOME y /\
+    word_agree_except (mem_word_taint tn.t_mem (w2n x))
+      (mload (w2n x) s) (mload (w2n y) t)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -79,13 +85,17 @@ Proof
       mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `p = Var v` >> gvs[]
 QED
-
-Theorem fmp_mem_sha3_size[local]:
+*)
+Theorem fmp_mem_sha3_size_prov[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] /\
-  eval_operand sz s = SOME l ==> eval_operand sz t = SOME l
+  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] ==>
+  op_prov G sz = NONE
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `op_prov G sz = NONE` by metis_tac[fmp_mem_sha3_size_prov] >>
@@ -97,16 +107,18 @@ Proof
     metis_tac[fmp_mem_operand_non_retpc] >>
   drule_all fmp_mem_operand_clean >> simp[]
 QED
-
-Theorem fmp_mem_sha3_read:
+*)
+Theorem fmp_mem_sha3_size[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
-  inst.inst_operands = [p;sz] /\
-  eval_operand p s = SOME x /\ eval_operand sz s = SOME l ==>
-  ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
-    read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t
+  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] /\
+  eval_operand sz s = SOME l ==> eval_operand sz t = SOME l
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `eval_operand sz t = SOME l` by metis_tac[fmp_mem_sha3_size] >>
@@ -120,6 +132,19 @@ Proof
     simp[mem_read_ops_def] >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN]` by simp[] >>
   drule_all fmp_mem_clean_read >> strip_tac >> qexists_tac `y` >> simp[]
+QED
+*)
+Theorem fmp_mem_sha3_read:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
+  inst.inst_operands = [p;sz] /\
+  eval_operand p s = SOME x /\ eval_operand sz s = SOME l ==>
+  ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
+    read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_word_step:

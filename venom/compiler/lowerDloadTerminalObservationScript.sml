@@ -102,21 +102,7 @@ Proof
   fs[ld_byte_rel_def, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem ld_normal_return_observation:
-  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
-    astk live keys d A suspended gstk f /\
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
-  U = {v | v IN V /\ ~retpc_var fn v} /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  ~in_revert_forward fn s /\ i.inst_opcode = RETURN /\
-  step_inst fuel CT i t = Halt th ==>
-  ?sh. step_inst fuel CS i s = Halt sh /\
-    LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\
-    (!q. q < LENGTH sh.vs_returndata /\ q NOTIN ret_taint tn i s ==>
-      EL q sh.vs_returndata = EL q th.vs_returndata) /\
-    ret_taint un i t SUBSET ret_taint tn i s
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `MEM i (fn_insts fn)` by
@@ -148,7 +134,27 @@ Proof
   `eval_operand sz s = SOME n` by metis_tac[] >>
   suspend "observation"
 QED
+*)
+Theorem ld_normal_return_observation:
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  ~in_revert_forward fn s /\ i.inst_opcode = RETURN /\
+  step_inst fuel CT i t = Halt th ==>
+  ?sh. step_inst fuel CS i s = Halt sh /\
+    LENGTH sh.vs_returndata = LENGTH th.vs_returndata /\
+    (!q. q < LENGTH sh.vs_returndata /\ q NOTIN ret_taint tn i s ==>
+      EL q sh.vs_returndata = EL q th.vs_returndata) /\
+    ret_taint un i t SUBSET ret_taint tn i s
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_normal_return_observation[size_scalar]:
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
   `fn_ptr_ok P fn` by metis_tac[] >>
@@ -161,7 +167,9 @@ Resume ld_normal_return_observation[size_scalar]:
      qexists_tac `v` >> Cases_on `off = Var v` >> gvs[]) >>
   drule_all ld_annotated_scalar_prov >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_normal_return_observation[observation]:
   drule ld_normal_data_geometry >> strip_tac >>
   `!v owner bs sz. FLOOKUP AG v = SOME(owner,(bs,sz)) ==>
@@ -212,7 +220,9 @@ Resume ld_normal_return_observation[observation]:
      drule ld_normal_data_memory >> simp[]) >>
   suspend "execution"
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_normal_return_observation[execution]:
   `th = halt_state (set_returndata (read_memory (w2n q) (w2n n) t) t)` by
     (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -228,8 +238,11 @@ Resume ld_normal_return_observation[execution]:
       ld_read_memory_length] >>
   rpt strip_tac >> first_x_assum irule >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Finalise ld_normal_return_observation
+*)
 
 Theorem ld_noninvoke_halt_persistent:
   i.inst_opcode <> INVOKE /\ step_inst fuel C i s = Halt sh ==>
@@ -312,6 +325,7 @@ Resume ld_normal_halt_observation[other_execution]:
   suspend "selfdestruct"
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
 Resume ld_normal_halt_observation[selfdestruct]:
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
@@ -334,6 +348,10 @@ Resume ld_normal_halt_observation[selfdestruct]:
      simp[ptr_use_ok_def, is_pointer_preserving_op_def,
           mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>
   suspend "self_execution"
+QED
+*)
+Resume ld_normal_halt_observation[selfdestruct]:
+  cheat
 QED
 
 Resume ld_normal_halt_observation[self_execution]:

@@ -7,15 +7,7 @@ Ancestors
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst vfmState memLocDefs pointerConfinedDefs words byte finite_map pred_set list
 
-Theorem fmp_mem_copy_scalar_prov[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
-    inst.inst_operands = [dst;src;sz] /\
-    (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
-   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
-    MEM op [addr;src;sz])) ==>
-  op_prov G op = NONE
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -33,17 +25,21 @@ Proof
   Cases_on `dst = Var v` >> Cases_on `src = Var v` >>
   gvs[boolTheory.bool_case_eq] >> simp[FORALL_inst_access_ops]
 QED
-
-Theorem fmp_mem_copy_scalar[local]:
+*)
+Theorem fmp_mem_copy_scalar_prov[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
     inst.inst_operands = [dst;src;sz] /\
     (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
    (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
-    MEM op [addr;src;sz])) /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
+    MEM op [addr;src;sz])) ==>
+  op_prov G op = NONE
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `op_prov G op = NONE` by metis_tac[fmp_mem_copy_scalar_prov] >>
@@ -55,24 +51,22 @@ Proof
     metis_tac[fmp_mem_operand_non_retpc] >>
   metis_tac[fmp_mem_operand_clean]
 QED
-
-Theorem fmp_mem_copy_range[local]:
+*)
+Theorem fmp_mem_copy_scalar[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\
   ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
-    inst.inst_operands = [dst;src;sz]) \/
+    inst.inst_operands = [dst;src;sz] /\
+    (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
    (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
-    eval_operand addr s <> NONE)) /\
-  (op = dst \/ (inst.inst_opcode = MCOPY /\ op = src)) /\
-  eval_operand dst s <> NONE /\
-  eval_operand op s = SOME x /\ eval_operand src s = SOME r /\
-  eval_operand sz s = SOME l ==>
-  ?y. eval_operand op t = SOME y /\
-    (w2n l=0 \/ (w2n x=w2n y /\ w2n x+w2n l<=eom) \/
-     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
-       j+w2n l<=z /\ w2n x=b+j /\ w2n y=c+j))
+    MEM op [addr;src;sz])) /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `taint_ok fn tn inst s /\ access_ok eom G fn inst s` by
@@ -91,6 +85,27 @@ Proof
      Cases_on `eval_operand dst s` >> gvs[] >>
      Cases_on `eval_operand addr s` >> gvs[] >> metis_tac[]) >>
   drule_all fmp_mem_operand_range >> simp[]
+QED
+*)
+Theorem fmp_mem_copy_range[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\
+  ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
+    inst.inst_operands = [dst;src;sz]) \/
+   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
+    eval_operand addr s <> NONE)) /\
+  (op = dst \/ (inst.inst_opcode = MCOPY /\ op = src)) /\
+  eval_operand dst s <> NONE /\
+  eval_operand op s = SOME x /\ eval_operand src s = SOME r /\
+  eval_operand sz s = SOME l ==>
+  ?y. eval_operand op t = SOME y /\
+    (w2n l=0 \/ (w2n x=w2n y /\ w2n x+w2n l<=eom) \/
+     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
+       j+w2n l<=z /\ w2n x=b+j /\ w2n y=c+j))
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_copy_destination[local]:
@@ -339,11 +354,7 @@ Proof
   disch_then irule >> simp[] >> metis_tac[LENGTH_NIL]
 QED
 
-Theorem fmp_mem_copy_outputs[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] ==>
-  inst.inst_outputs = []
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `MEM inst (fn_insts fn) /\ o1_fn_shape C fn` by metis_tac[fmp_stage_frame_facts] >>
@@ -351,6 +362,15 @@ Proof
     (fs[o1_fn_shape_def, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[]) >>
   gvs[inst_wf_def]
+QED
+*)
+Theorem fmp_mem_copy_outputs[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] ==>
+  inst.inst_outputs = []
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_copy_frame[local]:

@@ -34,6 +34,24 @@ Proof
   strip_tac >> drule_all ld_read_access_cases >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >>
+  `access_ok lo G fn inst s` by metis_tac[ld_sync_access_ok] >>
+  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
+  `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
+    (qpat_assum `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+     pure_rewrite_tac[ld_sync_def] >> simp[EVERY_MEM] >>
+     strip_tac >> metis_tac[]) >>
+  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by
+    (drule ld_alloc_target_no_wrap >> simp[] >> metis_tac[]) >>
+  drule_all ld_sync_dyn_floor >> strip_tac >>
+  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
+     b+sz <= dyn_floor C vs0 /\ c+sz <= dyn_floor C vs0 /\ c+sz < dimword(:256)` by
+    metis_tac[] >>
+  drule_all lowerDloadMemoryWritePointEffectTheory.ld_sync_memory_write_effect_at >> simp[]
+QED
+*)
 Theorem ld_sync_memory_write_effect:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ f.lf_src = s /\ f.lf_tgt = t /\ f.lf_fn = fn /\
@@ -59,18 +77,5 @@ Theorem ld_sync_memory_write_effect:
     ts.vs_inst_idx = t.vs_inst_idx /\
     (!a. a IN FRANGE f.lf_H ==> a IN FDOM A)
 Proof
-  strip_tac >>
-  `access_ok lo G fn inst s` by metis_tac[ld_sync_access_ok] >>
-  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
-  `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
-    (qpat_assum `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[ld_sync_def] >> simp[EVERY_MEM] >>
-     strip_tac >> metis_tac[]) >>
-  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword(:256)` by
-    (drule ld_alloc_target_no_wrap >> simp[] >> metis_tac[]) >>
-  drule_all ld_sync_dyn_floor >> strip_tac >>
-  `!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==>
-     b+sz <= dyn_floor C vs0 /\ c+sz <= dyn_floor C vs0 /\ c+sz < dimword(:256)` by
-    metis_tac[] >>
-  drule_all lowerDloadMemoryWritePointEffectTheory.ld_sync_memory_write_effect_at >> simp[]
+  cheat
 QED

@@ -2,6 +2,7 @@
    each function, the form the LowerDload leaves use. *)
 Theory o1LowerDloadPtrDiscipline
 Ancestors
+  decodeReachabilityTrial
   o1SafeUpto ptrDiscipline list
 
 Theorem ptr_discipline_fn_ptr_ok:
@@ -9,14 +10,18 @@ Theorem ptr_discipline_fn_ptr_ok:
   lo <= vs.vs_alloca_next /\
   ?P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       !stk PG G tn fn inst s.
-        frame_reachable vs ctx stk PG G tn fn inst s ==>
+        frame_reachable vs ctx stk PG G tn fn inst s /\
+        ~unique_decode_prefix fn s ==>
         access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
         allocas_from lo s /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 Proof
-  rewrite_tac[ptr_discipline_def] >> strip_tac >> asm_rewrite_tac[] >>
-  qexists_tac `P` >> asm_rewrite_tac[] >>
-  fs[EVERY_MEM]
+  strip_tac >>
+  qpat_assum `ptr_discipline _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
+  asm_rewrite_tac[] >> qexists_tac `P` >>
+  conj_tac >- fs[EVERY_MEM] >>
+  metis_tac[ptr_discipline_outside_prefix]
 QED
 
 Theorem ptr_discipline_upto_fn_ptr_ok:
@@ -24,14 +29,18 @@ Theorem ptr_discipline_upto_fn_ptr_ok:
   lo <= vs.vs_alloca_next /\
   ?P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       !stk PG G tn fn inst s.
-        frame_reachable vs ctx stk PG G tn fn inst s /\ gas_cut n vs s ==>
+        frame_reachable vs ctx stk PG G tn fn inst s /\ gas_cut n vs s /\
+        ~unique_decode_prefix fn s ==>
         access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
         allocas_from lo s /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 Proof
-  rewrite_tac[ptr_discipline_upto_def] >> strip_tac >> asm_rewrite_tac[] >>
-  qexists_tac `P` >> asm_rewrite_tac[] >>
-  fs[EVERY_MEM]
+  strip_tac >>
+  qpat_assum `ptr_discipline_upto _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
+  asm_rewrite_tac[] >> qexists_tac `P` >>
+  conj_tac >- fs[EVERY_MEM] >>
+  metis_tac[ptr_discipline_upto_outside_prefix]
 QED
 
 Theorem ptr_discipline_inst_opcode_exclusions:

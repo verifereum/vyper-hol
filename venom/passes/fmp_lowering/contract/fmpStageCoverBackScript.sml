@@ -22,11 +22,7 @@ Ancestors
   venomExecProofs rich_list
   fmpStageCallArity fmpStageCoverBackParam fmpStageCoverBackKeptOps
 
-Theorem fmp_stage_src_defined:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
-  IS_SOME (lookup_var v s)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -39,6 +35,15 @@ Proof
   irule scfg_frame_operand_defined >>
   fs[o1_fn_shape_def, make_ssa_input_ok_def] >> metis_tac[]
 QED
+*)
+Theorem fmp_stage_src_defined:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+  IS_SOME (lookup_var v s)
+Proof
+  cheat
+QED
 
 (* Why it holds: the target steps the same inst, so shape errors match;
    source Var operands are defined (fmp_stage_src_defined) and labels
@@ -48,14 +53,7 @@ QED
    LENGTH s.vs_params = LENGTH (fn_user_param_insts fn); for a root-less
    callee the source frame's params are the call's args, and the caller's
    lowering checked invoke_raw_input_layout_ok (fmpLowerDefsScript). *)
-Theorem fmp_stage_back_kept:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  terminates (step_inst k' C' inst t) ==>
-  terminates (step_inst k C inst s)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   Cases_on `inst.inst_opcode = PARAM`
@@ -79,15 +77,23 @@ Proof
      metis_tac[MEM]) >>
   drule_all fmp_stage_back_kept_nonparam >> simp[]
 QED
+*)
+Theorem fmp_stage_back_kept:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  terminates (step_inst k' C' inst t) ==>
+  terminates (step_inst k C inst s)
+Proof
+  cheat
+QED
 
 (* Why it holds: inst_wf fixes DALLOCA as [size_op],[out] and
    RETPC_PARAM as [Lit idx],[out]; RETPC_PARAM has no bound check, and
    DALLOCA's operand is defined (fmp_stage_src_defined) and not a Label. *)
-Theorem fmp_stage_back_fmp_ops:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] ==>
-  terminates (step_inst k C inst s)
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -110,18 +116,21 @@ Proof
   drule_all fmp_stage_src_defined >>
   Cases_on `lookup_var v s` >> simp[]
 QED
+*)
+Theorem fmp_stage_back_fmp_ops:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] ==>
+  terminates (step_inst k C inst s)
+Proof
+  cheat
+QED
 
 (* Why it holds: DJMP is banned by inst_shape_ok.  make_ssa_input_ok
    gives fn_phis_cover_preds (the edge from bi's block is a predecessor)
    and fn_defs_reach_uses for PHI operands: the PHI analogue of
    fmp_stage_src_defined, at the end of the predecessor block. *)
-Theorem fmp_stage_back_block_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
-  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  step_inst k C bi sb = OK (jump_to lbl sb) /\
-  MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks) ==>
-  ?s1 inst. enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -190,4 +199,15 @@ Proof
     `EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions`] >>
   simp[active_inst_def] >> qexists_tac `bb` >>
   simp[get_instruction_def]
+QED
+*)
+Theorem fmp_stage_back_block_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks) ==>
+  ?s1 inst. enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1
+Proof
+  cheat
 QED

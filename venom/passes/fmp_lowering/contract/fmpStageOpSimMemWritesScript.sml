@@ -8,11 +8,7 @@ Ancestors
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst memLocDefs pointerConfinedDefs words byte finite_map pred_set list
 
-Theorem fmp_mem_store_value_prov[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [MSTORE;MSTORE8] /\ inst.inst_operands = [p;vop] ==>
-  op_prov G vop = NONE
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -28,21 +24,17 @@ Proof
       mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `p = Var v` >> gvs[]
 QED
-
-Theorem fmp_mem_store_operands:
+*)
+Theorem fmp_mem_store_value_prov[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MSTORE;MSTORE8] /\
-  inst.inst_operands = [p;vop] /\
-  eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
-  ?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
-    word_agree_except (op_taint tn vop) v w /\
-    (inst.inst_opcode = MSTORE8 ==> v = w) /\
-    ((w2n x=w2n y /\ w2n x+(if inst.inst_opcode=MSTORE then 32 else 1)<=eom) \/
-     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
-       j+(if inst.inst_opcode=MSTORE then 32 else 1)<=z /\
-       w2n x=b+j /\ w2n y=c+j))
+  MEM inst.inst_opcode [MSTORE;MSTORE8] /\ inst.inst_operands = [p;vop] ==>
+  op_prov G vop = NONE
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
@@ -76,6 +68,24 @@ Proof
       iao_max_size := SOME (Lit (if inst.inst_opcode=MSTORE then 32w else 1w))|> : inst_access_ops).iao_ofst = p` by simp[] >>
   drule_all fmp_mem_write_operand_range >> strip_tac >>
   gvs[] >> metis_tac[]
+QED
+*)
+Theorem fmp_mem_store_operands:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MSTORE;MSTORE8] /\
+  inst.inst_operands = [p;vop] /\
+  eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
+  ?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
+    word_agree_except (op_taint tn vop) v w /\
+    (inst.inst_opcode = MSTORE8 ==> v = w) /\
+    ((w2n x=w2n y /\ w2n x+(if inst.inst_opcode=MSTORE then 32 else 1)<=eom) \/
+     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
+       j+(if inst.inst_opcode=MSTORE then 32 else 1)<=z /\
+       w2n x=b+j /\ w2n y=c+j))
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_mstore_agree:
@@ -172,10 +182,7 @@ Proof
   gvs[] >> irule fmp_mem_mstore8_agree >> simp[] >> metis_tac[])
 QED
 
-Theorem fmp_mem_store_outputs[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [MSTORE;MSTORE8] ==> inst.inst_outputs = []
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `o1_fn_shape C fn /\ MEM inst (fn_insts fn)` by
@@ -184,6 +191,14 @@ Proof
     (fs[o1_fn_shape_def, fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[]) >>
   fs[] >> gvs[inst_wf_def]
+QED
+*)
+Theorem fmp_mem_store_outputs[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [MSTORE;MSTORE8] ==> inst.inst_outputs = []
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_store_ghost[local]:

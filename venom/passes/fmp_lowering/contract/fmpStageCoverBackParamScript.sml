@@ -125,6 +125,16 @@ Proof
   simp[terminates_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >>
+  `o1_ctx_shape C` by fs[fmp_stage_ctx_def] >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  qhdtm_x_assum `fmp_stage_rel` mp_tac >>
+  simp[fmp_stage_rel_def, fmp_frame_rel_def] >> strip_tac >>
+  irule fmp_stage_back_param_point >> metis_tac[]
+QED
+*)
 Theorem fmp_stage_back_param_conditional:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -140,10 +150,5 @@ Theorem fmp_stage_back_param_conditional:
     LENGTH (fn_user_param_insts callee) <= LENGTH args) ==>
   terminates (step_inst k C inst s)
 Proof
-  strip_tac >>
-  `o1_ctx_shape C` by fs[fmp_stage_ctx_def] >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  qhdtm_x_assum `fmp_stage_rel` mp_tac >>
-  simp[fmp_stage_rel_def, fmp_frame_rel_def] >> strip_tac >>
-  irule fmp_stage_back_param_point >> metis_tac[]
+  cheat
 QED

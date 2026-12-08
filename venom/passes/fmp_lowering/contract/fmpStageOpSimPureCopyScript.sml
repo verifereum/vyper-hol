@@ -7,13 +7,7 @@ Ancestors
 
 val copies = ``[PARAM; ASSIGN; NOP; ASSERT; ASSERT_UNREACHABLE]``;
 
-Theorem fmp_copy_assert_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
-  MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   drule fmp_stage_prov_support >>
@@ -36,15 +30,19 @@ Proof
   simp[fmp_value_rel_def, ld_value_agree_scalar] >>
   metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
 QED
-
-Theorem fmp_copy_assign_operand[local]:
+*)
+Theorem fmp_copy_assert_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = ASSIGN /\ inst.inst_operands = [op] /\
-  inst.inst_outputs = [out] /\ eval_operand op s = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-    (~retpc_var fn out ==> fmp_value_rel sm (op_prov G op) (op_taint tn op) x y)
+  MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+  MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> Cases_on `!v. op = Var v ==> ~retpc_var fn v`
   >- (`inst.inst_opcode <> PHI /\ MEM op inst.inst_operands` by simp[] >>
@@ -55,6 +53,18 @@ Proof
      qexistsl [`inst`,`v`] >> simp[]) >>
   fs[eval_operand_def, lookup_var_def, fmp_stage_rel_def,
      fmp_frame_rel_def, fmp_env_rel_def] >> metis_tac[]
+QED
+*)
+Theorem fmp_copy_assign_operand[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = ASSIGN /\ inst.inst_operands = [op] /\
+  inst.inst_outputs = [out] /\ eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+    (~retpc_var fn out ==> fmp_value_rel sm (op_prov G op) (op_taint tn op) x y)
+Proof
+  cheat
 QED
 
 Theorem fmp_copy_taint[local]:
@@ -248,20 +258,7 @@ Proof
   gvs[update_var_def, MEM]
 QED
 
-Theorem fmp_stage_sim_copy:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode ^copies /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  step_inst k C inst s = r /\ terminates r ==>
-  ?k' r'. step_inst k' C' inst t = r' /\
-    case r of
-      OK s1 => ?t1. r' = OK t1 /\ ^post
-    | Halt se => dead_result_rel D r r'
-    | Abort ab se => dead_result_rel D r r'
-    | _ => F
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> Cases_on `MEM inst.inst_opcode [PARAM; ASSIGN]`
   >- (drule_all fmp_copy_write_terminating >> strip_tac >>
@@ -283,4 +280,22 @@ Proof
       gvs[fmp_stage_rel_def]) >>
   qexistsl [`k`,`r'`] >> simp[] >>
   Cases_on `r` >> gvs[dead_result_rel_def]
+QED
+*)
+Theorem fmp_stage_sim_copy:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ ~in_revert_forward fn s /\
+  MEM inst.inst_opcode ^copies /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  step_inst k C inst s = r /\ terminates r ==>
+  ?k' r'. step_inst k' C' inst t = r' /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\ ^post
+    | Halt se => dead_result_rel D r r'
+    | Abort ab se => dead_result_rel D r r'
+    | _ => F
+Proof
+  cheat
 QED

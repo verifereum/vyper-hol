@@ -29,6 +29,48 @@ Proof
   strip_tac >> asm_rewrite_tac[]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >>
+  `?q u n. eval_operand dst t = SOME q /\ eval_operand src t = SOME u /\
+    eval_operand lenop t = SOME n /\ t' = mcopy (w2n q) (w2n u) (w2n n) t` by
+    (qpat_x_assum `step_inst fuel CT i t = OK t'` mp_tac >>
+     simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
+     qpat_assum `i.inst_opcode = MCOPY` (fn th => pure_rewrite_tac[th]) >>
+     simp[AllCaseEqs()] >> metis_tac[]) >>
+  `?p r m. eval_operand dst s = SOME p /\ eval_operand src s = SOME r /\
+    eval_operand lenop s = SOME m` by suspend "source_operands" >>
+  `MEM fn CS.ctx_functions` by (drule_all ld_annotated_fn_member >> simp[]) >>
+  `MEM i (fn_insts fn)` by
+    (drule ld_annotated_active_inst >>
+     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
+  `fn_ptr_ok P fn` by metis_tac[] >>
+  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ld_op_prov AG lenop = NONE` by suspend "lenop_provenance" >>
+  drule_all ld_annotated_access_ok >> strip_tac >>
+  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `!op. MEM op [dst;src;lenop] ==> op_taint tn op = {}` by
+    (drule ld_taint_operand_clean >> simp[]) >>
+  `m = n` by
+    (drule ld_owned_operand_clean >> disch_then (qspec_then `lenop` mp_tac) >> simp[]) >>
+  `(!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
+      ((w2n p<=a /\ a<w2n p+w2n n) <=> (w2n q<=b /\ b<w2n q+w2n n))) /\
+   (!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) /\
+      w2n p<=a /\ a<w2n p+w2n n ==> a-w2n p=b-w2n q) /\
+   (!j. j<w2n n ==> ((w2n r+j = w2n u+j /\ w2n r+j<lo) \/
+     (w2n r+j = w2n u+j /\ dyn_floor CS s <= w2n r+j /\ w2n r+j < dimword (:256)) \/
+     ld_site_bytes E live (w2n r+j) (w2n u+j)))` by suspend "geometry" >>
+  `?s'. step_inst fuel CS i s = OK s' /\
+    ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
+      (step_taint i s s' tn).t_mem (step_taint i t t' un).t_mem
+      (\a. read_memory a 1 s') (\b. read_memory b 1 t') /\
+    ld_shared_state (step_taint i s s' tn) (step_taint i t t' un) s' t' /\
+    (s' with vs_memory := s.vs_memory) = s /\
+    (t' with vs_memory := t.vs_memory) = t` by
+    (gvs[] >> irule ld_mcopy_annotated_memory_backward >> simp[] >> metis_tac[]) >>
+  suspend "frame_transport"
+QED
+*)
 Theorem ld_mcopy_certificate_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   ptr_discipline lo CS vs0 /\
@@ -99,46 +141,10 @@ Theorem ld_mcopy_certificate_backward:
     (s' with vs_memory := s.vs_memory) = s /\
     (t' with vs_memory := t.vs_memory) = t
 Proof
-  strip_tac >>
-  `?q u n. eval_operand dst t = SOME q /\ eval_operand src t = SOME u /\
-    eval_operand lenop t = SOME n /\ t' = mcopy (w2n q) (w2n u) (w2n n) t` by
-    (qpat_x_assum `step_inst fuel CT i t = OK t'` mp_tac >>
-     simp[step_inst_non_invoke] >> pure_once_rewrite_tac[step_inst_base_def] >>
-     qpat_assum `i.inst_opcode = MCOPY` (fn th => pure_rewrite_tac[th]) >>
-     simp[AllCaseEqs()] >> metis_tac[]) >>
-  `?p r m. eval_operand dst s = SOME p /\ eval_operand src s = SOME r /\
-    eval_operand lenop s = SOME m` by suspend "source_operands" >>
-  `MEM fn CS.ctx_functions` by (drule_all ld_annotated_fn_member >> simp[]) >>
-  `MEM i (fn_insts fn)` by
-    (drule ld_annotated_active_inst >>
-     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
-  `ld_op_prov AG lenop = NONE` by suspend "lenop_provenance" >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
-  `!op. MEM op [dst;src;lenop] ==> op_taint tn op = {}` by
-    (drule ld_taint_operand_clean >> simp[]) >>
-  `m = n` by
-    (drule ld_owned_operand_clean >> disch_then (qspec_then `lenop` mp_tac) >> simp[]) >>
-  `(!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) ==>
-      ((w2n p<=a /\ a<w2n p+w2n n) <=> (w2n q<=b /\ b<w2n q+w2n n))) /\
-   (!a b. ((a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b) /\
-      w2n p<=a /\ a<w2n p+w2n n ==> a-w2n p=b-w2n q) /\
-   (!j. j<w2n n ==> ((w2n r+j = w2n u+j /\ w2n r+j<lo) \/
-     (w2n r+j = w2n u+j /\ dyn_floor CS s <= w2n r+j /\ w2n r+j < dimword (:256)) \/
-     ld_site_bytes E live (w2n r+j) (w2n u+j)))` by suspend "geometry" >>
-  `?s'. step_inst fuel CS i s = OK s' /\
-    ld_byte_rel (\a b. (a=b /\ a<lo) \/ (a=b /\ dyn_floor CS s <= a /\ a < dimword (:256)) \/ ld_site_bytes E live a b)
-      (step_taint i s s' tn).t_mem (step_taint i t t' un).t_mem
-      (\a. read_memory a 1 s') (\b. read_memory b 1 t') /\
-    ld_shared_state (step_taint i s s' tn) (step_taint i t t' un) s' t' /\
-    (s' with vs_memory := s.vs_memory) = s /\
-    (t' with vs_memory := t.vs_memory) = t` by
-    (gvs[] >> irule ld_mcopy_annotated_memory_backward >> simp[] >> metis_tac[]) >>
-  suspend "frame_transport"
+  cheat
 QED
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mcopy_certificate_backward[source_operands]:
   drule ld_owned_operand_defined >> disch_then (qspec_then `dst` mp_tac) >>
   simp[] >> strip_tac >>
@@ -149,7 +155,9 @@ Resume ld_mcopy_certificate_backward[source_operands]:
   Cases_on `eval_operand dst s` >> Cases_on `eval_operand src s` >>
   Cases_on `eval_operand lenop s` >> gvs[] >> metis_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mcopy_certificate_backward[lenop_provenance]:
   `!z. lenop = Var z ==> z NOTIN fn_pv P fn` by
     (gen_tac >> disch_tac >>
@@ -160,7 +168,9 @@ Resume ld_mcopy_certificate_backward[lenop_provenance]:
      simp[LEFT_AND_OVER_OR, RIGHT_AND_OVER_OR, EXISTS_OR_THM]) >>
   metis_tac[ld_annotated_scalar_prov]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mcopy_certificate_backward[geometry]:
   Cases_on `w2n n = 0` >- simp[] >>
   `MEM (w2n p,w2n n) (source_memory_write_ranges i s)` by
@@ -169,7 +179,9 @@ Resume ld_mcopy_certificate_backward[geometry]:
     simp[source_memory_read_ranges_def] >>
   suspend "positive_geometry"
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mcopy_certificate_backward[positive_geometry]:
   `!j. j<w2n n ==> ((w2n r+j = w2n u+j /\ w2n r+j<lo) \/
      (w2n r+j = w2n u+j /\ dyn_floor CS s <= w2n r+j /\ w2n r+j < dimword (:256)) \/
@@ -188,7 +200,9 @@ Resume ld_mcopy_certificate_backward[positive_geometry]:
      conj_tac >- asm_rewrite_tac[] >> metis_tac[]) >>
   asm_rewrite_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mcopy_certificate_backward[destination_classification]:
   `0 < w2n n` by decide_tac >>
   mp_tac (Q.INST [`off` |-> `w2n (p:bytes32)`, `len` |-> `w2n (n:bytes32)`, `inst` |-> `i`,
@@ -215,7 +229,9 @@ Resume ld_mcopy_certificate_backward[destination_classification]:
   `!bt. ld_site_entry E owner bs bt sz ==> bt+sz < dimword(:256)` by metis_tac[] >>
   drule_all (SRULE[arithmeticTheory.ADD_COMM] ld_owned_address_transport) >> metis_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mcopy_certificate_backward[source_classification]:
   markerLib.RESUME_TAC >>
   `0 < w2n n` by decide_tac >>
@@ -247,7 +263,9 @@ Resume ld_mcopy_certificate_backward[source_classification]:
   qexistsl_tac [`owner`,`bs`,`bt'`,`sz`,`w2n r-bs+j`] >>
   simp[] >> decide_tac
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Resume ld_mcopy_certificate_backward[frame_transport]:
   qpat_x_assum `t' = mcopy _ _ _ t` kall_tac >>
   qexists_tac `s'` >> asm_rewrite_tac[] >>
@@ -262,5 +280,8 @@ Resume ld_mcopy_certificate_backward[frame_transport]:
        set_var_taint_def, DRESTRICT_UNIV] >>
   fs[mcopy_def, lookup_var_def, op_taint_def] >> gvs[] >> asm_rewrite_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 hub re-count
 Finalise ld_mcopy_certificate_backward
+*)

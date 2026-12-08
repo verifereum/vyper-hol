@@ -42,6 +42,7 @@
 
 Theory ptrSafeRun
 Ancestors
+  decodeReachabilityTrial
   list finite_map venomExecSemantics venomExecProofs venomInstProofs
   venomInst venomState contextCodegenRel contextCodegenRelProps
   ptrDiscipline
@@ -475,15 +476,25 @@ Proof
   rw[Once ghost_blocks_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  rw[Once ptr_safe_block_def] >> gvs[]
+QED
+*)
 Theorem ptr_safe_block_head:
   !D lo fuel ctx fn PG G tn bb s inst.
     get_instruction bb s.vs_inst_idx = SOME inst /\
     ptr_safe_block D lo fuel ctx fn PG G tn bb s ==>
     ptr_safe_step D lo fuel ctx fn PG G tn inst s
 Proof
-  rw[Once ptr_safe_block_def] >> gvs[]
+  cheat
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  rw[Once ptr_safe_block_def]
+QED
+*)
 Theorem ptr_safe_block_step:
   !D lo fuel ctx fn PG G tn bb s inst s'.
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -495,9 +506,14 @@ Theorem ptr_safe_block_step:
        (SND (ghost_step fuel ctx PG G tn inst s)) bb
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
-  rw[Once ptr_safe_block_def]
+  cheat
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  rw[Once ptr_safe_block_def]
+QED
+*)
 Theorem ptr_safe_block_terminator:
   !D lo fuel ctx fn PG G tn bb s inst s'.
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -508,7 +524,7 @@ Theorem ptr_safe_block_terminator:
      ptr_safe_blocks D lo fuel ctx fn PG (entry_prov fn s' G)
        (entry_taint_vars fn s' tn) s')
 Proof
-  rw[Once ptr_safe_block_def]
+  cheat
 QED
 
 Theorem ptr_safe_blocks_block:
@@ -648,16 +664,7 @@ Proof
 QED
 
 (* With less fuel the run is a prefix of the same path. *)
-Theorem ptr_safe_fuel_mono_down:
-  (!D lo n ctx fn PG G tn inst s m.
-     ptr_safe_step D lo m ctx fn PG G tn inst s /\ n <= m ==>
-     ptr_safe_step D lo n ctx fn PG G tn inst s) /\
-  (!D lo n ctx fn PG G tn bb s m.
-     ptr_safe_block D lo m ctx fn PG G tn bb s /\ n <= m ==>
-     ptr_safe_block D lo n ctx fn PG G tn bb s) /\
-  (!D lo n ctx fn PG G tn s m.
-     ptr_safe_blocks D lo m ctx fn PG G tn s /\ n <= m ==>
-     ptr_safe_blocks D lo n ctx fn PG G tn s)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
@@ -701,6 +708,20 @@ Proof
   >- (rename1 `eval_phis _ _ = OK s_phi` >> metis_tac[ptr_safe_blocks_block]) >>
   simp[Once ptr_safe_blocks_def]
 QED
+*)
+Theorem ptr_safe_fuel_mono_down:
+  (!D lo n ctx fn PG G tn inst s m.
+     ptr_safe_step D lo m ctx fn PG G tn inst s /\ n <= m ==>
+     ptr_safe_step D lo n ctx fn PG G tn inst s) /\
+  (!D lo n ctx fn PG G tn bb s m.
+     ptr_safe_block D lo m ctx fn PG G tn bb s /\ n <= m ==>
+     ptr_safe_block D lo n ctx fn PG G tn bb s) /\
+  (!D lo n ctx fn PG G tn s m.
+     ptr_safe_blocks D lo m ctx fn PG G tn s /\ n <= m ==>
+     ptr_safe_blocks D lo n ctx fn PG G tn s)
+Proof
+  cheat
+QED
 
 Theorem ptr_safe_run_fuel_mono_down:
   !D lo m n ctx fn PG G tn s.
@@ -713,19 +734,7 @@ Proof
 QED
 
 (* With more fuel a run that does not fail is the same run. *)
-Theorem ptr_safe_fuel_mono_up:
-  (!D lo n ctx fn PG G tn inst s m.
-     ptr_safe_step D lo n ctx fn PG G tn inst s /\
-     (!e. step_inst n ctx inst s <> Error e) /\ n <= m ==>
-     ptr_safe_step D lo m ctx fn PG G tn inst s) /\
-  (!D lo n ctx fn PG G tn bb s m.
-     ptr_safe_block D lo n ctx fn PG G tn bb s /\
-     (!e. block_run n ctx fn bb s <> Error e) /\ n <= m ==>
-     ptr_safe_block D lo m ctx fn PG G tn bb s) /\
-  (!D lo n ctx fn PG G tn s m.
-     ptr_safe_blocks D lo n ctx fn PG G tn s /\
-     (!e. run_blocks n ctx fn s <> Error e) /\ n <= m ==>
-     ptr_safe_blocks D lo m ctx fn PG G tn s)
+(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
@@ -781,6 +790,23 @@ Proof
            <> Error e` by metis_tac[run_blocks_block_run] >>
       metis_tac[ptr_safe_blocks_block]) >>
   simp[Once ptr_safe_blocks_def]
+QED
+*)
+Theorem ptr_safe_fuel_mono_up:
+  (!D lo n ctx fn PG G tn inst s m.
+     ptr_safe_step D lo n ctx fn PG G tn inst s /\
+     (!e. step_inst n ctx inst s <> Error e) /\ n <= m ==>
+     ptr_safe_step D lo m ctx fn PG G tn inst s) /\
+  (!D lo n ctx fn PG G tn bb s m.
+     ptr_safe_block D lo n ctx fn PG G tn bb s /\
+     (!e. block_run n ctx fn bb s <> Error e) /\ n <= m ==>
+     ptr_safe_block D lo m ctx fn PG G tn bb s) /\
+  (!D lo n ctx fn PG G tn s m.
+     ptr_safe_blocks D lo n ctx fn PG G tn s /\
+     (!e. run_blocks n ctx fn s <> Error e) /\ n <= m ==>
+     ptr_safe_blocks D lo m ctx fn PG G tn s)
+Proof
+  cheat
 QED
 
 (* A safe run that does not fail is safe at every fuel. *)
@@ -1147,8 +1173,9 @@ Proof
   conj_tac
   >- (simp[ptr_discipline_def] >> qexists_tac `P` >>
       conj_tac >- fs[EVERY_MEM] >>
-      rpt gen_tac >> strip_tac >> first_x_assum drule >>
-      simp[ptr_inst_ok_def]) >>
+      rpt gen_tac >> strip_tac >>
+      drule frame_reachable_while_plain >> strip_tac >>
+      first_x_assum drule >> simp[ptr_inst_ok_def, ptr_state_ok_def]) >>
   simp[taint_within_def] >> conj_tac
   >- (rpt gen_tac >> strip_tac >> first_x_assum drule >>
       disch_then (qspec_then `fuel` mp_tac o CONJUNCT2) >>

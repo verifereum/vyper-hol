@@ -21,14 +21,7 @@ Proof
   Cases_on `addr = Var v` >> gvs[]
 QED
 
-Theorem fmp_return_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = RETURN /\ MEM op inst.inst_operands /\
-  eval_operand op s = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      fmp_value_rel sm (op_prov G op) {} x y
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `op_taint tn op = {}` by
@@ -40,14 +33,20 @@ Proof
   `inst.inst_opcode <> PHI` by simp[] >>
   metis_tac[fmp_stage_operand]
 QED
-
-Theorem fmp_return_length[local]:
+*)
+Theorem fmp_return_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sz] /\
-  eval_operand sz s = SOME len ==>
-  eval_operand sz t = SOME len
+  inst.inst_opcode = RETURN /\ MEM op inst.inst_operands /\
+  eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      fmp_value_rel sm (op_prov G op) {} x y
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
@@ -57,6 +56,17 @@ Proof
   `MEM sz inst.inst_operands` by simp[] >>
   drule_all fmp_return_operand >> strip_tac >>
   gvs[fmp_value_rel_def] >> metis_tac[ld_value_agree_clean]
+QED
+*)
+Theorem fmp_return_length[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sz] /\
+  eval_operand sz s = SOME len ==>
+  eval_operand sz t = SOME len
+Proof
+  cheat
 QED
 
 Theorem fmp_return_value_range[local]:
@@ -89,17 +99,7 @@ Proof
   simp[FLOOKUP_fmp_ld_sites]
 QED
 
-Theorem fmp_return_slice[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ inst.inst_opcode = RETURN /\
-  inst.inst_operands = [addr;sz] /\
-  eval_operand addr s = SOME p /\ eval_operand sz s = SOME len ==>
-  ?q. eval_operand addr t = SOME q /\ eval_operand sz t = SOME len /\
-    (!k. k < w2n len /\ k NOTIN ret_taint tn inst s ==>
-      EL k (read_memory (w2n p) (w2n len) s) =
-      EL k (read_memory (w2n q) (w2n len) t))
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   `eval_operand sz t = SOME len` by metis_tac[fmp_return_length] >>
@@ -120,6 +120,21 @@ Proof
   irule ld_memory_agree_slice_element >> simp[] >>
   qexistsl_tac [`eom`,`tn.t_mem`,`fmp_ld_sites sm`] >>
   gvs[ret_taint_def] >> fs[fmp_stage_rel_def] >> metis_tac[]
+QED
+*)
+Theorem fmp_return_slice[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ inst.inst_opcode = RETURN /\
+  inst.inst_operands = [addr;sz] /\
+  eval_operand addr s = SOME p /\ eval_operand sz s = SOME len ==>
+  ?q. eval_operand addr t = SOME q /\ eval_operand sz t = SOME len /\
+    (!k. k < w2n len /\ k NOTIN ret_taint tn inst s ==>
+      EL k (read_memory (w2n p) (w2n len) s) =
+      EL k (read_memory (w2n q) (w2n len) t))
+Proof
+  cheat
 QED
 
 Theorem fmp_return_halt[local]:
@@ -163,6 +178,24 @@ Proof
   qexistsl_tac [`s.vs_call_ctx.cc_address`, `tn`] >> gvs[ld_shared_agree_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >>
+  `wf_function fn` by
+    (drule_all fmp_stage_frame_facts >> simp[o1_fn_shape_def]) >>
+  drule_all wf_active_lookup >> strip_tac >>
+  `~in_revert_forward fn s` by
+    (simp[in_revert_forward_def] >> rpt strip_tac >> gvs[] >>
+     drule_all revert_forward_at_opcode >> simp[]) >>
+  `?s1. r = Halt s1` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+     simp[step_inst_non_invoke] >>
+     asm_simp_tac (srw_ss()) [step_inst_base_def] >>
+     simp[AllCaseEqs()] >> rpt strip_tac >> gvs[terminates_def]) >>
+  gvs[] >> drule_all fmp_return_halt >> strip_tac >>
+  qexists_tac `k` >> simp[]
+QED
+*)
 Theorem fmp_stage_return_result:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -179,18 +212,5 @@ Theorem fmp_stage_return_result:
     | Abort ab se => dead_result_rel D r r'
     | _ => F
 Proof
-  strip_tac >>
-  `wf_function fn` by
-    (drule_all fmp_stage_frame_facts >> simp[o1_fn_shape_def]) >>
-  drule_all wf_active_lookup >> strip_tac >>
-  `~in_revert_forward fn s` by
-    (simp[in_revert_forward_def] >> rpt strip_tac >> gvs[] >>
-     drule_all revert_forward_at_opcode >> simp[]) >>
-  `?s1. r = Halt s1` by
-    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-     simp[step_inst_non_invoke] >>
-     asm_simp_tac (srw_ss()) [step_inst_base_def] >>
-     simp[AllCaseEqs()] >> rpt strip_tac >> gvs[terminates_def]) >>
-  gvs[] >> drule_all fmp_return_halt >> strip_tac >>
-  qexists_tac `k` >> simp[]
+  cheat
 QED

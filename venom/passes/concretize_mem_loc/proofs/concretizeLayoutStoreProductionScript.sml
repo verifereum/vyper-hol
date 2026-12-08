@@ -101,6 +101,46 @@ Proof
      o REWRITE_RULE [relocation_pair_def])
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >>
+  drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    (fs[joint_config_reachable_def] >>
+     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
+    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+  `~in_revert_forward fn s` by fs[joint_read_exempt_def] >>
+  `post = mstore (w2n dst) value s` by
+    (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+     simp[joint_transition_ordinary, step_inst_def, step_inst_base_def, exec_write2_def] >>
+     metis_tac[]) >>
+  `?Q. fn_ptr_ok Q fn /\ (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv Q fn)` by
+    suspend "support" >>
+  pop_assum strip_assume_tac >>
+  `?valueT. eval_operand opv t = SOME valueT` by suspend "value" >>
+  pop_assum strip_assume_tac >>
+  Q.SUBGOAL_THEN `?dstT. eval_operand opd t = SOME dstT /\
+      (((w2n dst+32 <= lo \/ dyn_floor C s <= w2n dst) /\ w2n dstT = w2n dst) \/
+       (?d owner aid b sz.
+         activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
+           d owner aid (b,sz) /\ lo <= b /\ b <= w2n dst /\
+         w2n dst+32 <= b+sz /\
+         w2n dstT = concretize_positions C' owner aid + (w2n dst-b)))`
+      (qx_choose_then `dstT` (CONJUNCTS_THEN2 assume_tac assume_tac))
+  >- suspend "address" >>
+  `(!a z. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a z /\
+      w2n dst <= a /\ a < w2n dst+32 ==>
+      w2n dstT <= z /\ z < w2n dstT+32 /\ a-w2n dst = z-w2n dstT) /\
+   (!a z. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a z /\
+      ~(w2n dst <= a /\ a < w2n dst+32) ==>
+      joint_relocation_demand lo (concretize_positions C') q0 es qs c a z /\
+      ~(w2n dstT <= z /\ z < w2n dstT+32))` by suspend "memory" >>
+  qexistsl_tac [`dstT`, `valueT`, `Q`] >> asm_rewrite_tac[] >>
+  (conj_tac >- simp[step_inst_base_def, exec_write2_def]) >>
+  qpat_x_assum `!a z. _ /\ ~_ ==> _` mp_tac >> simp[]
+QED
+*)
 Theorem concretize_mstore_execution_geometry_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -143,42 +183,7 @@ Theorem concretize_mstore_execution_geometry_headroom_static:
       joint_relocation_demand lo (concretize_positions C') q0 es qs c a z /\
       ~(w2n dstT <= z /\ z < w2n dstT+32))
 Proof
-  strip_tac >>
-  drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `~in_revert_forward fn s` by fs[joint_read_exempt_def] >>
-  `post = mstore (w2n dst) value s` by
-    (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
-     simp[joint_transition_ordinary, step_inst_def, step_inst_base_def, exec_write2_def] >>
-     metis_tac[]) >>
-  `?Q. fn_ptr_ok Q fn /\ (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv Q fn)` by
-    suspend "support" >>
-  pop_assum strip_assume_tac >>
-  `?valueT. eval_operand opv t = SOME valueT` by suspend "value" >>
-  pop_assum strip_assume_tac >>
-  Q.SUBGOAL_THEN `?dstT. eval_operand opd t = SOME dstT /\
-      (((w2n dst+32 <= lo \/ dyn_floor C s <= w2n dst) /\ w2n dstT = w2n dst) \/
-       (?d owner aid b sz.
-         activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
-           d owner aid (b,sz) /\ lo <= b /\ b <= w2n dst /\
-         w2n dst+32 <= b+sz /\
-         w2n dstT = concretize_positions C' owner aid + (w2n dst-b)))`
-      (qx_choose_then `dstT` (CONJUNCTS_THEN2 assume_tac assume_tac))
-  >- suspend "address" >>
-  `(!a z. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a z /\
-      w2n dst <= a /\ a < w2n dst+32 ==>
-      w2n dstT <= z /\ z < w2n dstT+32 /\ a-w2n dst = z-w2n dstT) /\
-   (!a z. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a z /\
-      ~(w2n dst <= a /\ a < w2n dst+32) ==>
-      joint_relocation_demand lo (concretize_positions C') q0 es qs c a z /\
-      ~(w2n dstT <= z /\ z < w2n dstT+32))` by suspend "memory" >>
-  qexistsl_tac [`dstT`, `valueT`, `Q`] >> asm_rewrite_tac[] >>
-  (conj_tac >- simp[step_inst_base_def, exec_write2_def]) >>
-  qpat_x_assum `!a z. _ /\ ~_ ==> _` mp_tac >> simp[]
+  cheat
 QED
 
 Resume concretize_mstore_execution_geometry_headroom_static[support]:

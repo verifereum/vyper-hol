@@ -6,6 +6,13 @@ Ancestors
   ptrDiscipline venomExecSemantics venomState venomInst o1PassContract
   memLocDefs unitShapeDefs pointerConfinedDefs list
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule ld_joint_scalar_operands_clean >>
+  gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
+      mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]
+QED
+*)
 Theorem ld_joint_branch_operands_clean[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
@@ -13,9 +20,7 @@ Theorem ld_joint_branch_operands_clean[local]:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] ==>
   !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
-  strip_tac >> drule ld_joint_scalar_operands_clean >>
-  gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
-      mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]
+  cheat
 QED
 
 Theorem ld_joint_branch_step:

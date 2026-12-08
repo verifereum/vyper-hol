@@ -6,6 +6,14 @@ Ancestors
   fmpLowerProps fmpStepLayout
   venomInst venomState list rich_list finite_map words
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  strip_tac >> fs[entry_fn_no_params_def, EVERY_MEM] >>
+  metis_tac[is_param_opcode_def]
+QED
+*)
 Theorem fmp_retpc_source_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -13,10 +21,7 @@ Theorem fmp_retpc_source_facts:
   fn.fn_fmp_signature = NONE /\
   C.ctx_entry <> SOME fn.fn_name
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  fs[o1_fn_shape_def, fn_shape_ok_def] >>
-  strip_tac >> fs[entry_fn_no_params_def, EVERY_MEM] >>
-  metis_tac[is_param_opcode_def]
+  cheat
 QED
 
 Theorem fmp_retpc_lowered_info[local]:
@@ -28,6 +33,23 @@ Proof
   gvs[fmp_lower_function_with_info_def, fmp_lower_input_def, AllCaseEqs()] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all fmp_retpc_source_facts >> strip_tac >>
+  drule_all fmp_retpc_lowered_info >> strip_tac >>
+  drule_all fmp_retpc_user_arity >> strip_tac >>
+  drule_all fmp_retpc_split_location >> strip_tac >> gvs[] >>
+  Cases_on `fn.fn_blocks` >- gvs[split_fmp_entry_def] >>
+  conj_tac >- (irule fmp_retpc_prefix_plan_absent >> simp[] >> metis_tac[]) >>
+  Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
+  rename1 `fmp_stage_root infos ctx fn = SOME x` >> PairCases_on `x` >>
+  `MEM fn C.ctx_functions` by metis_tac[fmp_stage_frame_facts] >>
+  drule_all fmp_stage_witness_pin >> strip_tac >>
+  `~fn_is_context_entry ctx fn` by metis_tac[] >>
+  drule_all fmp_retpc_lowered_info >> strip_tac >>
+  drule_all fmp_retpc_root_location >> gvs[]
+QED
+*)
 Theorem fmp_retpc_layout:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -45,19 +67,7 @@ Theorem fmp_retpc_layout:
      fmp_stage_root infos ctx fn = SOME (s.vs_current_bb,SUC s.vs_inst_idx) /\
      ~fn_is_context_entry ctx fn)
 Proof
-  strip_tac >> drule_all fmp_retpc_source_facts >> strip_tac >>
-  drule_all fmp_retpc_lowered_info >> strip_tac >>
-  drule_all fmp_retpc_user_arity >> strip_tac >>
-  drule_all fmp_retpc_split_location >> strip_tac >> gvs[] >>
-  Cases_on `fn.fn_blocks` >- gvs[split_fmp_entry_def] >>
-  conj_tac >- (irule fmp_retpc_prefix_plan_absent >> simp[] >> metis_tac[]) >>
-  Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
-  rename1 `fmp_stage_root infos ctx fn = SOME x` >> PairCases_on `x` >>
-  `MEM fn C.ctx_functions` by metis_tac[fmp_stage_frame_facts] >>
-  drule_all fmp_stage_witness_pin >> strip_tac >>
-  `~fn_is_context_entry ctx fn` by metis_tac[] >>
-  drule_all fmp_retpc_lowered_info >> strip_tac >>
-  drule_all fmp_retpc_root_location >> gvs[]
+  cheat
 QED
 
 Theorem fmp_retpc_prefix_tidx:

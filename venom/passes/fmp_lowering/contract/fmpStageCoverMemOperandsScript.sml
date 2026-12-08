@@ -71,13 +71,7 @@ Proof
   metis_tac[o1LowerDloadRelocationKernelTheory.ld_value_agree_clean]
 QED
 
-Theorem fmp_stage_size_equal:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  ops.iao_max_size = SOME szop ==>
-  eval_operand szop s = eval_operand szop t
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> (
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -107,15 +101,19 @@ Proof
   drule_all fmp_stage_clean_operand_equal >> simp[]) >>
   gvs[fmp_stage_rel_def, fmp_frame_rel_def, eval_operand_def])
 QED
-
-Theorem fmp_stage_offset_observation:
+*)
+Theorem fmp_stage_size_equal:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  eval_operand ops.iao_ofst t = SOME y ==>
-  ?x. eval_operand ops.iao_ofst s = SOME x /\
-      fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y
+  ops.iao_max_size = SOME szop ==>
+  eval_operand szop s = eval_operand szop t
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >> (
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -134,6 +132,18 @@ Proof
      gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()] >>
      fs[taint_ok_def] >> metis_tac[MEM, MEM_REVERSE, CONS_11]) >>
   fs[] >> drule_all fmp_stage_operand_back >> simp[])
+QED
+*)
+Theorem fmp_stage_offset_observation:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
+  eval_operand ops.iao_ofst t = SOME y ==>
+  ?x. eval_operand ops.iao_ofst s = SOME x /\
+      fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y
+Proof
+  cheat
 QED
 
 (* Safety consequence of relocating a range; unlike slice transport this

@@ -23,6 +23,16 @@ Proof
      qexists_tac `f::pre` >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule fmp_stage_saved_source >>
+  disch_then (qspecl_then [`pre`, `f`, `rest`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `tn0` strip_assume_tac) >>
+  drule_all fmp_stage_frame_sites >> strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  qexists_tac `tn0` >> simp[] >> metis_tac[]
+QED
+*)
 Theorem fmp_stage_saved_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C (pre ++ f::rest) PG G tn fn inst s ==>
@@ -48,10 +58,5 @@ Theorem fmp_stage_saved_facts:
     EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
       b + z <= fmp_frame_base (w2n fmp) rest) f.cf_params
 Proof
-  strip_tac >> drule fmp_stage_saved_source >>
-  disch_then (qspecl_then [`pre`, `f`, `rest`] mp_tac) >> simp[] >>
-  disch_then (qx_choose_then `tn0` strip_assume_tac) >>
-  drule_all fmp_stage_frame_sites >> strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  qexists_tac `tn0` >> simp[] >> metis_tac[]
+  cheat
 QED

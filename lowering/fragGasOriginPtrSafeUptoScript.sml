@@ -16,6 +16,7 @@
  *)
 Theory fragGasOriginPtrSafeUpto
 Ancestors
+  decodeReachabilityTrial
   fragGasOriginPtr fragGasFocus fragExec o1SafeUpto ptrSafeRun memSafeRun
   ptrDiscipline contextRawReachable contextCodegenRel
   rawReachableFmp ctxLookupAgree
@@ -825,8 +826,10 @@ Proof
     (simp[Abbr `k`] >> metis_tac[gas_origin_ptr_focus_frame_facts]) >>
   `ptr_discipline_upto lo k ctx vs` by
     (simp[ptr_discipline_upto_def] >> conj_tac >- metis_tac[] >>
-     rpt gen_tac >> strip_tac >> first_x_assum drule_all >> strip_tac >>
-     first_x_assum (qspec_then `0` mp_tac) >> simp[ptr_inst_ok_def]) >>
+     rpt gen_tac >> strip_tac >>
+     drule frame_reachable_while_plain >> strip_tac >>
+     first_x_assum drule_all >> strip_tac >>
+     first_x_assum (qspec_then `0` mp_tac) >> simp[ptr_inst_ok_def, ptr_state_ok_def]) >>
   `taint_within_upto D k ctx vs` by
     (simp[taint_within_upto_def] >> rpt strip_tac >>
      first_x_assum drule_all >> strip_tac >>
@@ -843,7 +846,7 @@ Proof
      s.vs_alloca_next < dimword (:256)` by
     (qpat_x_assum `mem_inv _ _ _` mp_tac >>
      simp[mem_inv_raw_reachable, dload_headroom_ok_def] >>
-     rpt strip_tac >> res_tac >> decide_tac) >>
+     rpt strip_tac >> res_tac >> simp[wordsTheory.dimword_def] >> decide_tac) >>
   `!fn inst s. raw_reachable vs ctx fn inst s /\ gas_cut k vs s ==>
      w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
     (rpt gen_tac >> strip_tac >>

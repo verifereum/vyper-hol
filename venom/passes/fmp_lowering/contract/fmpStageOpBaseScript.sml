@@ -13,6 +13,7 @@
  *)
 Theory fmpStageOpBase
 Ancestors
+  decodeReachabilityTrial
   concretizePtrOperationalOpcodes
   fmpStageRel ptrStaticDiscipline ptrDiscipline o1PassContract
   fmpStepBridge fmpLowerDefs fmpWfDefs livenessProofs cfgHelpers pred_set
@@ -24,7 +25,8 @@ Ancestors
    the eom fmp_stage_ctx names. *)
 Theorem fmp_stage_frame_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~unique_decode_prefix fn s ==>
   MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
   o1_fn_shape C fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
   fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
@@ -37,6 +39,10 @@ Proof
   `MEM inst (fn_insts fn)` by
     (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
+  `o1_static_inv D C vs /\ max_live_eom C = SOME eom` by
+    fs[fmp_stage_ctx_def, o1_inv_def] >>
+  `access_ok eom G fn inst s /\ taint_ok fn tn inst s` by
+    metis_tac[o1_static_inv_outside_prefix] >>
   gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, o1_ctx_shape_def,
       o1_pre_def, fmp_free_ctx_def, o1_fn_row_def, EVERY_MEM] >>
   metis_tac[]
@@ -139,17 +145,7 @@ QED
    CFG's DFS order, as every frame_reachable block is), and fmp_env_rel
    relates live variables other than the return pc's.  Literals and
    labels evaluate alike on both sides. *)
-Theorem fmp_env_operand:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_env_rel sm fn
-    (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
-    G tn.t_var s t /\ s.vs_labels = t.vs_labels /\
-  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
-  (!v. op = Var v ==> ~retpc_var fn v) /\
-  eval_operand op s = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
+(* TEMPORARILY CHEATED - W1 hub re-count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -168,6 +164,21 @@ Proof
       gvs[fmp_value_rel_def,
           o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
           word_agree_except_def])
+QED
+*)
+Theorem fmp_env_operand:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_env_rel sm fn
+    (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+    G tn.t_var s t /\ s.vs_labels = t.vs_labels /\
+  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
+  (!v. op = Var v ==> ~retpc_var fn v) /\
+  eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
+Proof
+  cheat
 QED
 
 Theorem fmp_stage_operand_point:

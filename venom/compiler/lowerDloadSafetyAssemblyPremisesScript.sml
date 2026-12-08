@@ -1,25 +1,28 @@
 (* Reachable source obligations exposed to ordinary effect consumers. *)
 Theory lowerDloadSafetyAssemblyPremises
 Ancestors
+  decodeReachabilityTrial
   lowerDloadSafetyRelation lowerDloadSafetyValues lowerDloadSafetyAllocBounds
   lowerDloadSafetyKernel ptrDiscipline finite_map words list pred_set
 
 Theorem ld_sync_access_ok:
   ptr_discipline lo C vs0 /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N ==>
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N /\
+  ~unique_decode_prefix fn s ==>
   access_ok lo G fn inst s
 Proof
   strip_tac >> drule ld_sync_source >> strip_tac >>
-  fs[ptr_discipline_def] >> metis_tac[]
+  metis_tac[ptr_discipline_outside_prefix]
 QED
 
 Theorem ld_sync_taint_ok:
   ptr_discipline lo C vs0 /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N ==>
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A frames N /\
+  ~unique_decode_prefix fn s ==>
   taint_ok fn tn inst s
 Proof
   strip_tac >> drule ld_sync_source >> strip_tac >>
-  fs[ptr_discipline_def] >> metis_tac[]
+  metis_tac[ptr_discipline_outside_prefix]
 QED
 
 Theorem ld_copy_byte_store_operands_untainted:

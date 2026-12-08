@@ -1,6 +1,7 @@
 (* Operational synchronization across the actual private DLOAD expansion. *)
 Theory gasFocusLowerDloadScratchNext
 Ancestors
+  decodeReachabilityTrial
   lowerDloadExpansionEndpoint lowerDloadScratchTransport lowerDloadPublicTrace
   lowerDloadSafetyRelation lowerDloadSafetyKernel lowerDloadSafetyAmbient contextActiveInstProps
   lowerDloadSafetyLocations lowerDloadSafetyBoundary lowerDloadFrontier
@@ -13,7 +14,7 @@ Theorem ld_focus_dload_scratch_next:
   ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  o1_safe_upto D lo n C vs /\ gas_cut n vs s /\
+  o1_safe_upto D lo n C vs /\ gas_cut n vs s /\ ~unique_decode_prefix fn s /\
   (!j k. j < k /\ k < LENGTH (f::fs) ==>
      list_precedes (EL j (f::fs)).lf_fn.fn_name (EL k (f::fs)).lf_fn.fn_name names) /\
   ir_supply_covers_fn f.lf_supply fn /\
@@ -46,13 +47,13 @@ Proof
   strip_tac >> drule ld_sync_source >> strip_tac >>
   `raw_reachable vs C fn inst s` by metis_tac[ld_frame_raw_reachable] >>
   qpat_x_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
-  simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> strip_tac >>
+  simp[o1_safe_upto_def, o1_ptr_safe_upto_def] >> strip_tac >>
   `taint_ok fn tn inst s` by
-    (qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ stk PG G tn fn inst s /\ _ ==> _`
-       (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`] mp_tac) >> simp[]) >>
+    (drule_all ptr_discipline_upto_outside_prefix >> simp[]) >>
   `dload_offset_ok C fn inst s` by
     (qpat_assum `!fn inst s. raw_reachable _ _ fn inst s /\ _ ==> _`
        (qspecl_then [`fn`, `inst`, `s`] mp_tac) >> simp[]) >>
+  `lo <= vs.vs_alloca_next` by fs[ptr_discipline_upto_def] >>
   drule ld_raw_reachable_frontier >> strip_tac >>
   drule ld_sync_frontier >> strip_tac >>
   `lo <= s.vs_alloca_next /\ lo <= t0.vs_alloca_next` by decide_tac >>

@@ -1,6 +1,7 @@
 (* Classify the paired writes at an actual completed DLOADBYTES expansion. *)
 Theory gasFocusLowerDloadBytesWrite
 Ancestors
+  decodeReachabilityTrial
   gasFocusLowerDloadBytesCompletion lowerDloadPublicTrace lowerDloadCodeDataBytes
   lowerDloadSafetyAmbient lowerDloadSafetyRelation lowerDloadSafetyAssemblyPremises
   lowerDloadOracleCallAssembly o1SafeUpto contextActiveInstProps
@@ -11,7 +12,7 @@ Theorem ld_focus_bytes_classified_write:
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
   o1_safe_upto D lo n C vs /\ gas_cut n vs s /\ ~in_revert_forward fn s /\
   ir_supply_covers_fn f.lf_supply fn /\ ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
-  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
+  ~unique_decode_prefix fn s /\ inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
   t0.vs_inst_idx = p /\ ld_prefix C' gn X p 1 t0 t1 /\
   step_inst fuel C' (EL 1 X) t1 = OK u ==>
   ?ss bs dw dw' ow nw z v.
@@ -32,8 +33,8 @@ Proof
     (first_x_assum (qspecl_then [`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
     (qpat_x_assum `o1_ptr_safe_upto _ _ _ _ _` mp_tac >>
-     simp[o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> strip_tac >>
-     first_x_assum (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
+     simp[o1_ptr_safe_upto_def] >> strip_tac >>
+     drule_all ptr_discipline_upto_outside_prefix >> simp[]) >>
   drule ld_sync_active >> simp[] >> strip_tac >>
   drule_all ld_sync_fn_shape >> disch_then (strip_assume_tac o MATCH_MP o1_fn_shape_components) >>
   drule_all ld_dloadbytes_envelope_temporary >> strip_tac >>

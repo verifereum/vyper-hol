@@ -4,6 +4,7 @@
  *)
 Theory o1ContractConcretize
 Ancestors
+  decodeReachabilityTrial
   o1PassContract venomPassSchedule venomCompilerTypes ptrDiscipline
   ptrStaticDiscipline concretizeStepContract concretizeStageSim
   concretizeStageStatic concretizeStageFramePtr concretizeStageTaint
@@ -57,5 +58,5 @@ Proof
      (impl_tac >- (simp[] >> metis_tac[])) >> simp[]) >>
   `taint_within D C' vs` by
     (irule concretize_stage_taint_within_static >> simp[] >> metis_tac[]) >>
-  simp[] >> metis_tac[]
+  simp[] >> metis_tac[frame_reachable_while_plain, ptr_state_ok_def]
 QED

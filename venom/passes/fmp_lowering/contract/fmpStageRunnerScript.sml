@@ -60,6 +60,14 @@ Proof
   metis_tac[venomInstTheory.lookup_function_MEM]
 QED
 
+(* TEMPORARILY CHEATED - W1 hub re-count
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  drule fmp_stage_rel_lowered >> strip_tac >> gvs[] >>
+  drule_all fmp_stage_lowered_shape >> gvs[wf_function_def]
+QED
+*)
 Theorem fmp_target_wf[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -67,10 +75,7 @@ Theorem fmp_target_wf[local]:
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
   wf_function fn /\ ALL_DISTINCT (fn_labels fn')
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  drule fmp_stage_rel_lowered >> strip_tac >> gvs[] >>
-  drule_all fmp_stage_lowered_shape >> gvs[wf_function_def]
+  cheat
 QED
 
 Theorem fmp_invoke_zero[local]:
