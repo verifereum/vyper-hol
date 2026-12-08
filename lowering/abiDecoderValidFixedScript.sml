@@ -111,7 +111,17 @@ QED
 Theorem abi_decoder_valid_correct_base:
   abi_decoder_valid_correct ce env sf (BaseT bt) (BaseTV bt)
 Proof
-  cheat
+  Cases_on `bt = BytesInfT \/ bt = StringInfT`
+  >- (pop_assum (DISJ_CASES_THEN SUBST1_TAC) >>
+      simp[abi_decoder_valid_correct_def, abi_decoder_valid_pre_def,
+           abi_decoder_coherent_base_iff, abi_decoder_scalar_valid_def]) >>
+  `bt <> BytesInfT /\ bt <> StringInfT` by fs[DE_MORGAN_THM] >>
+  mp_tac (Q.SPEC `bt` abi_decoder_valid_base_cases) >>
+  asm_simp_tac bool_ss [] >>
+  disch_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `n` assume_tac))
+  >- (irule abi_decoder_valid_correct_static >> first_assum ACCEPT_TAC) >>
+  irule abi_decoder_valid_correct_bytestring >> qexists_tac `n` >>
+  asm_simp_tac (srw_ss()) []
 QED
 
 Theorem abi_decoder_valid_correct_flag:
