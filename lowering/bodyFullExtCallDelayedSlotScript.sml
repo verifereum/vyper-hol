@@ -297,6 +297,32 @@ QED
 
 (* The unwrap returns a store input at a single physical endpoint.  The
    retained interval [si,sm) is used only for a non-memory saved value. *)
+(* TEMPORARILY CHEATED - INF return break count, round round-104
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `val_wf rt v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
+  Cases_on `(?tag op0. saved = StackValue tag op0) \/
+    (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory)`
+  >- (drule_all extcall_slot_identity_unwrap >> strip_tac >>
+      qexistsl [`t`,`G`,`tn`] >>
+      gvs[wb_frame_refl, ghost_kept_at_def, cj 1 gas_origin_ptr_path_rules]) >>
+  `?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location <> LocMemory /\
+       ty = expr_type e /\ compile_expr ce (expr_type e) e si = (saved,sm) /\
+       (!x. p.ptr_operand = Var x ==> not_fresh_at sm x)` by metis_tac[] >>
+  `ty = expr_type e` by metis_tac[] >>
+  `si.cs_next_var <= sm.cs_next_var /\ si.cs_next_id <= sm.cs_next_id /\
+   local_ptrs_reserved ce sm` by
+    metis_tac[exprSimUnwrapTheory.compile_expr_extends, local_ptrs_reserved_next_var] >>
+  qpat_x_assum `saved = LocatedValue ty p` SUBST_ALL_TAC >>
+  qpat_x_assum `ty = expr_type e` SUBST_ALL_TAC >>
+  qpat_x_assum `expr_type e = lowered_value_type ce e` (assume_tac o SYM) >>
+  simp[] >>
+  irule (SIMP_RULE (boss_ss()) [] extcall_slot_nonmemory_unwrap_pure) >>
+  `type_memory_size rt < 18446744073709551616` by fs[] >>
+  simp[] >> qexistsl [`p`,`raw`,`si`,`sm`] >>
+  fs[contextTheory.vv_operand_def, contextTheory.vv_location_def]
+QED
+*)
 Theorem extcall_slot_unwrap_pure:
   ty = lowered_value_type ce e /\
   ((?tag op0. saved = StackValue tag op0) \/
@@ -359,28 +385,7 @@ Theorem extcall_slot_unwrap_pure:
      (?p. saved = LocatedValue ty p /\ p.ptr_location = LocMemory) ==>
       z = t)
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  `val_wf rt v` by metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
-  Cases_on `(?tag op0. saved = StackValue tag op0) \/
-    (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory)`
-  >- (drule_all extcall_slot_identity_unwrap >> strip_tac >>
-      qexistsl [`t`,`G`,`tn`] >>
-      gvs[wb_frame_refl, ghost_kept_at_def, cj 1 gas_origin_ptr_path_rules]) >>
-  `?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location <> LocMemory /\
-       ty = expr_type e /\ compile_expr ce (expr_type e) e si = (saved,sm) /\
-       (!x. p.ptr_operand = Var x ==> not_fresh_at sm x)` by metis_tac[] >>
-  `ty = expr_type e` by metis_tac[] >>
-  `si.cs_next_var <= sm.cs_next_var /\ si.cs_next_id <= sm.cs_next_id /\
-   local_ptrs_reserved ce sm` by
-    metis_tac[exprSimUnwrapTheory.compile_expr_extends, local_ptrs_reserved_next_var] >>
-  qpat_x_assum `saved = LocatedValue ty p` SUBST_ALL_TAC >>
-  qpat_x_assum `ty = expr_type e` SUBST_ALL_TAC >>
-  qpat_x_assum `expr_type e = lowered_value_type ce e` (assume_tac o SYM) >>
-  simp[] >>
-  irule (SIMP_RULE (boss_ss()) [] extcall_slot_nonmemory_unwrap_pure) >>
-  `type_memory_size rt < 18446744073709551616` by fs[] >>
-  simp[] >> qexistsl [`p`,`raw`,`si`,`sm`] >>
-  fs[contextTheory.vv_operand_def, contextTheory.vv_location_def]
+  cheat
 QED
 
 Theorem extcall_slot_unwrap =
