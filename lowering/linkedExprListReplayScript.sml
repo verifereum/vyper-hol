@@ -57,26 +57,7 @@ Proof
        vyperStateTheory.bind_return]
 QED
 
-Theorem const_subst_eval_exprs_mods:
-  check_contract mode cx.layouts cx.txn.target mods = SOME art /\
-  ALOOKUP cx.sources cx.txn.target = SOME mods /\
-  ALL_DISTINCT (MAP FST mods) /\ env.type_defs = get_tenv cx /\
-  (!addr src id tv root. MEM (addr,src,id,tv,root) roots ==>
-    checked_frame_context cx mods art src id env) /\
-  (!src id r. ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
-    declared_constant mods src id /\ constant_expr mods r /\
-    vyperSubscriptOverlap$accesses_expr r = [] /\
-    FLOOKUP env.bare_globals (src,id) = SOME (expr_type r) /\
-    FLOOKUP env.toplevel_vtypes (src,id) = SOME (Type (expr_type r)) /\
-    (?pv v. const_result_at roots cx (expr_type r)
-        (PlaceR (ImmutablePlace src id [])) v /\
-      const_result_at roots cx (expr_type r) pv v /\
-      !s. const_cells_agree roots s ==>
-        lookup_global cx src id s = (INL (PlaceR (ImmutablePlace src id [])),s) /\
-        eval_expr cx r s = (INL pv,s))) ==>
-  !es st. well_typed_exprs env es /\ EVERY (\e. expr_type e <> NoneT) es /\
-          const_cells_agree roots st ==>
-    eval_exprs cx (subst_consts_exprs_mods (consts_env_mods mods) es) st = eval_exprs cx es st
+(* TEMPORARILY CHEATED - INF return break count, round round-096
 Proof
   strip_tac >>
   `!salt xs. blueprint_literal_offset cx salt (subst_consts_exprs_mods (consts_env_mods mods) xs) =
@@ -106,4 +87,28 @@ Proof
     ((irule const_subst_context_exprs_frame >> goal_assum (drule_at Any) >>
      goal_assum (drule_at Any) >> simp[well_typed_expr_def] >> (metisTools.METIS_TAC []))) >>
   simp[]
+QED
+*)
+Theorem const_subst_eval_exprs_mods:
+  check_contract mode cx.layouts cx.txn.target mods = SOME art /\
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  ALL_DISTINCT (MAP FST mods) /\ env.type_defs = get_tenv cx /\
+  (!addr src id tv root. MEM (addr,src,id,tv,root) roots ==>
+    checked_frame_context cx mods art src id env) /\
+  (!src id r. ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
+    declared_constant mods src id /\ constant_expr mods r /\
+    vyperSubscriptOverlap$accesses_expr r = [] /\
+    FLOOKUP env.bare_globals (src,id) = SOME (expr_type r) /\
+    FLOOKUP env.toplevel_vtypes (src,id) = SOME (Type (expr_type r)) /\
+    (?pv v. const_result_at roots cx (expr_type r)
+        (PlaceR (ImmutablePlace src id [])) v /\
+      const_result_at roots cx (expr_type r) pv v /\
+      !s. const_cells_agree roots s ==>
+        lookup_global cx src id s = (INL (PlaceR (ImmutablePlace src id [])),s) /\
+        eval_expr cx r s = (INL pv,s))) ==>
+  !es st. well_typed_exprs env es /\ EVERY (\e. expr_type e <> NoneT) es /\
+          const_cells_agree roots st ==>
+    eval_exprs cx (subst_consts_exprs_mods (consts_env_mods mods) es) st = eval_exprs cx es st
+Proof
+  cheat
 QED

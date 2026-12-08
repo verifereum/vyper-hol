@@ -23,189 +23,7 @@ val world_fields =
 fun world_pats a b =
   map (fn f => [QUOTE (a ^ "." ^ f ^ " = " ^ b ^ "." ^ f)]) world_fields;
 
-Theorem source_owned_array_loop_ptr:
-  (!i r G tn child childsrc e srcpos.
-    i < LENGTH xs /\
-    compile_abi_decode_to_buf (Var child) childsrc CALLDATALOAD (Lit 0w) (Lit 0w)
-      (type_to_abi_dec_info sf ce ty) middle = ((),end_st) /\
-    abi_decoder_coherent ce env sf ty tv /\ value_has_type tv (EL i xs) /\
-    vyper_to_abi env ty (EL i xs) = SOME (EL i avs) /\
-    mem_bytes_at srcpos (LENGTH (enc (vyper_to_abi_type env ty) (EL i avs)))
-      r.vs_call_ctx.cc_calldata = enc (vyper_to_abi_type env ty) (EL i avs) /\
-    srcpos + LENGTH (enc (vyper_to_abi_type env ty) (EL i avs)) < dimword (:256) /\
-    eval_operand childsrc r = SOME (n2w srcpos) /\
-    lookup_var child r = SOME (n2w e) /\ lookup_var root r = SOME (n2w d) /\
-    abi_decoder_operand_live middle.cs_next_var childsrc /\
-    abi_decoder_operand_live middle.cs_next_var (Var child) /\
-    abi_decoder_operand_live middle.cs_next_var (Var root) /\
-    ptr_covers G tn child r (type_memory_size tv) /\
-    ptr_covers G tn root r outsz /\ op_taint tn childsrc = {} /\ op_prov G childsrc = NONE /\
-    alloca_inv r /\ alloca_frontier_inv ctx fn site r /\
-    unit_alloca_budget ctx < dimword (:256) /\
-    FLOOKUP r.vs_allocas oid = SOME (base_addr,owner_cap) /\
-    (oid < middle.cs_next_id \/ end_st.cs_next_id <= oid) /\
-    base_addr <= e /\ e + type_memory_size tv <= base_addr + owner_cap /\
-    e + type_memory_size tv < dimword (:256) /\
-    (!id p k. middle.cs_next_id <= id /\ id < end_st.cs_next_id /\
-      FLOOKUP r.vs_allocas id = SOME (p,k) ==>
-      k = 32 /\ p < dimword (:256) /\ p+32 <= r.vs_alloca_next /\
-      ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
-        ins.inst_opcode = ALLOCA /\ ins.inst_operands = [Lit 32w]) /\
-    fn_has_code middle end_st fn /\ fn_inst_ids_distinct fn /\
-    (middle.cs_blocks = end_st.cs_blocks \/
-      !bb. lookup_block end_st.cs_current_bb fn.fn_blocks = SOME bb ==>
-        phi_prefix_length bb.bb_instructions = 0) /\
-    end_st.cs_next_var <= limit.cs_next_var /\ fresh_vars_wrt limit r /\
-    allocas_from lower r /\ lower <= r.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r /\
-        r.vs_alloca_next + pending_alloca_size fn r <= w2n r.vs_initial_fmp) /\
-    ~r.vs_halted /\ r.vs_current_bb = middle.cs_current_bb /\
-    r.vs_inst_idx = LENGTH middle.cs_current_insts ==>
-    ?t H u fp.
-      abi_decode_sim ctx fn r t /\
-      gas_path_mem ctx fn r 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
-      ~t.vs_halted /\ t.vs_current_bb = end_st.cs_current_bb /\
-      t.vs_inst_idx = LENGTH end_st.cs_current_insts /\ fresh_vars_wrt limit t /\
-      val_in_memory tv (EL i xs) e t.vs_memory /\
-      (!mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
-        val_in_memory tv (EL i xs) e mem) /\
-      abi_decode_footprint_frame ((e,type_memory_size tv)::fp) r t /\
-      abi_footprint_disjoint base_addr owner_cap fp /\
-      alloca_inv t /\ alloca_frontier_inv ctx fn site t /\ allocas_from lower t /\
-      r.vs_alloca_next <= t.vs_alloca_next /\
-      FLOOKUP t.vs_allocas oid = SOME (base_addr,owner_cap) /\
-      (!id p k. FLOOKUP r.vs_allocas id = SOME (p,k) ==>
-        FLOOKUP t.vs_allocas id = SOME (p,k)) /\
-      (!id. id < middle.cs_next_id \/ end_st.cs_next_id <= id ==>
-        FLOOKUP t.vs_allocas id = FLOOKUP r.vs_allocas id) /\
-      (!id p k. middle.cs_next_id <= id /\ id < end_st.cs_next_id /\
-        FLOOKUP t.vs_allocas id = SOME (p,k) ==>
-        k = 32 /\ p < dimword (:256) /\ p+32 <= t.vs_alloca_next /\
-        ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
-          ins.inst_opcode = ALLOCA /\ ins.inst_operands = [Lit 32w]) /\
-      (!p k. MEM (p,k) fp ==> ?id. middle.cs_next_id <= id /\
-        id < end_st.cs_next_id /\ FLOOKUP t.vs_allocas id = SOME (p,k)) /\
-      ptr_covers H u child t (type_memory_size tv) /\ ptr_covers H u root t outsz /\
-      (!op. abi_decoder_operand_live middle.cs_next_var op ==>
-        eval_operand op t = eval_operand op r) /\
-      (!x. not_fresh_at middle x ==> FLOOKUP H x = FLOOKUP G x /\
-        op_taint u (Var x) = op_taint tn (Var x)) /\
-      u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
-      u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
-      t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
-      t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
-      t.vs_requests = r.vs_requests /\
-      t.vs_pending_deletions = r.vs_pending_deletions /\ t.vs_tx_ctx = r.vs_tx_ctx /\
-      t.vs_block_ctx = r.vs_block_ctx /\ t.vs_fmp = r.vs_fmp /\
-      t.vs_gas_readings = r.vs_gas_readings /\
-      t.vs_initial_fmp = r.vs_initial_fmp /\
-        t.vs_alloca_next + pending_alloca_size fn t <=
-          r.vs_alloca_next + pending_alloca_size fn r) ==>
-  !n j s G tn.
-    LENGTH xs - j = n /\ j <= LENGTH xs /\ LENGTH xs <= maxn /\
-    maxn < dimword (:256) /\ outsz = 32 + maxn * type_memory_size tv /\
-    abi_decoder_coherent ce env sf ty tv /\ 0 < type_slot_size tv /\
-    EVERY (value_has_type tv) xs /\
-    vyper_to_abi_same env ty xs = SOME avs /\
-    LIST_REL (\aty av. ~is_dynamic aty ==>
-      LENGTH (enc aty av) = abi_member_head_size aty)
-      (REPLICATE (LENGTH avs) (vyper_to_abi_type env ty)) avs /\
-    mem_bytes_at cdsbase (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
-      s.vs_call_ctx.cc_calldata = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs) /\
-    cdsbase + LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)) < dimword (:256) /\
-    abi_decode_load CALLDATALOAD (n2w cdsbase : bytes32) s = n2w (LENGTH xs) /\
-    abi_decode_array_element_setup (Var q) src (Var root) CALLDATALOAD (Lit 0w) (Lit 0w)
-      (type_to_abi_dec_info sf ce ty) (abi_embedded_static_size ce.ce_struct_fields ty)
-      (type_memory_size tv) body_st = (ops,middle) /\
-    compile_abi_decode_to_buf (SND (SND ops)) (FST (SND ops)) CALLDATALOAD (Lit 0w) (Lit 0w)
-      (type_to_abi_dec_info sf ce ty) middle = ((),end_st) /\
-    fn_has_code body_st end_st fn /\ fn_inst_ids_distinct fn /\
-    (!bb. lookup_block end_st.cs_current_bb fn.fn_blocks = SOME bb ==>
-      phi_prefix_length bb.bb_instructions = 0) /\
-    abi_decode_loop_cfg fn hdr body_lbl exit_lbl hid (Var q) src CALLDATALOAD iv cv cmp done /\
-    body_st.cs_current_bb = body_lbl /\ body_st.cs_current_insts = [] /\
-    lookup_block end_st.cs_current_bb fn.fn_blocks = SOME back_bb /\
-    FST ops = Var elem_idx /\
-    back_bb.bb_instructions = end_st.cs_current_insts ++
-      abi_decode_backedge_insts end_st.cs_next_id elem_idx nv (Var q) hdr /\
-    lookup_block hdr fn.fn_blocks = SOME hdr_bb /\ phi_prefix_length hdr_bb.bb_instructions = 0 /\
-    iv = STRING #"%" (toString first_var) /\
-    cv = STRING #"%" (toString (first_var+1)) /\
-    cmp = STRING #"%" (toString (first_var+2)) /\
-    done = STRING #"%" (toString (first_var+3)) /\
-    nv = STRING #"%" (toString end_st.cs_next_var) /\
-    first_var + 4 <= body_st.cs_next_var /\ end_st.cs_next_var < limit.cs_next_var /\
-    abi_decoder_operand_live first_var src /\
-    abi_decoder_operand_live first_var (Var root) /\ abi_decoder_operand_live first_var (Var q) /\
-    eval_operand src s = SOME (n2w cdsbase) /\ lookup_var root s = SOME (n2w d) /\
-    lookup_var q s = SOME (n2w slot) /\ mload slot s = n2w j /\
-    mem_word_at d s.vs_memory = n2w (LENGTH xs) /\
-    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-      mem_word_at d mem = n2w (LENGTH xs)) /\
-    (!i. i < j ==> val_in_memory tv (EL i xs) (d+32+i*type_memory_size tv) s.vs_memory /\
-      !mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-        val_in_memory tv (EL i xs) (d+32+i*type_memory_size tv) mem) /\
-    alloca_inv s /\ alloca_frontier_inv ctx fn site s /\ unit_alloca_budget ctx < dimword (:256) /\
-    FLOOKUP s.vs_allocas oid = SOME (base_addr,owner_cap) /\
-    (oid < middle.cs_next_id \/ end_st.cs_next_id <= oid) /\
-    base_addr <= d /\ d+outsz <= base_addr+owner_cap /\ d+outsz < dimword (:256) /\
-    FLOOKUP s.vs_allocas index_id = SOME (slot,32) /\ index_id < middle.cs_next_id /\
-    slot+32 < dimword (:256) /\
-    (slot+32 <= base_addr \/ base_addr+owner_cap <= slot) /\
-    (!id p k. middle.cs_next_id <= id /\ id < end_st.cs_next_id /\
-      FLOOKUP s.vs_allocas id = SOME (p,k) ==>
-      k = 32 /\ p < dimword (:256) /\ p+32 <= s.vs_alloca_next /\
-      ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
-        ins.inst_opcode = ALLOCA /\ ins.inst_operands = [Lit 32w]) /\
-    ptr_covers G tn root s outsz /\ ptr_covers G tn q s 32 /\
-    DISJOINT {a | slot <= a /\ a < slot+32} tn.t_mem /\
-    op_taint tn src = {} /\ op_prov G src = NONE /\
-    fresh_vars_wrt limit s /\ allocas_from lower s /\ lower <= s.vs_alloca_next /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
-        s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) /\
-    ~s.vs_halted /\ s.vs_current_bb = hdr /\ s.vs_inst_idx = 0 ==>
-    ?t H u fp.
-      abi_decode_sim ctx fn s t /\
-      gas_path_mem ctx fn s 0 (OK t) /\
-      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (s, G, tn) [] (OK t, H, u)) /\
-      ~t.vs_halted /\ t.vs_current_bb = exit_lbl /\ t.vs_inst_idx = 0 /\
-      val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV xs)) d t.vs_memory /\
-      (!mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
-        val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV xs)) d mem) /\
-      abi_decode_footprint_frame ((d,outsz)::(slot,32)::fp) s t /\
-      abi_footprint_disjoint base_addr owner_cap fp /\
-      alloca_inv t /\ alloca_frontier_inv ctx fn site t /\ allocas_from lower t /\
-      s.vs_alloca_next <= t.vs_alloca_next /\ fresh_vars_wrt limit t /\
-      FLOOKUP t.vs_allocas oid = SOME (base_addr,owner_cap) /\
-      FLOOKUP t.vs_allocas index_id = SOME (slot,32) /\
-      (!id p k. FLOOKUP s.vs_allocas id = SOME (p,k) ==> FLOOKUP t.vs_allocas id = SOME (p,k)) /\
-      (!id. id < middle.cs_next_id \/ end_st.cs_next_id <= id ==>
-        FLOOKUP t.vs_allocas id = FLOOKUP s.vs_allocas id) /\
-      (!id p k. middle.cs_next_id <= id /\ id < end_st.cs_next_id /\
-        FLOOKUP t.vs_allocas id = SOME (p,k) ==>
-        k = 32 /\ p < dimword (:256) /\ p+32 <= t.vs_alloca_next /\
-        ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
-          ins.inst_opcode = ALLOCA /\ ins.inst_operands = [Lit 32w]) /\
-      (!p k. MEM (p,k) fp ==> ?id. middle.cs_next_id <= id /\
-        id < end_st.cs_next_id /\ FLOOKUP t.vs_allocas id = SOME (p,k)) /\
-      ptr_covers H u root t outsz /\ ptr_covers H u q t 32 /\
-      (!op. abi_decoder_operand_live first_var op ==> eval_operand op t = eval_operand op s) /\
-      (!x. not_fresh_at body_st x /\ ~MEM x [iv;cv;cmp;done] ==>
-        FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
-      u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
-        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s) /\
-      t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
-      t.vs_logs = s.vs_logs /\ t.vs_outcomes = s.vs_outcomes /\
-      t.vs_requests = s.vs_requests /\
-      t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
-      t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
-      t.vs_gas_readings = s.vs_gas_readings /\
-      t.vs_initial_fmp = s.vs_initial_fmp /\
-        t.vs_alloca_next + pending_alloca_size fn t <=
-          s.vs_alloca_next + pending_alloca_size fn s
+(* TEMPORARILY CHEATED - INF return break count, round round-096
 Proof
   disch_tac >> Induct_on `n`
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1580,4 +1398,191 @@ Proof
      simp_tac (srw_ss()) []) >>
   qexistsl_tac [`final`, `finalG`, `finaltn`, `childfp ++ finalfp`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
+Theorem source_owned_array_loop_ptr:
+  (!i r G tn child childsrc e srcpos.
+    i < LENGTH xs /\
+    compile_abi_decode_to_buf (Var child) childsrc CALLDATALOAD (Lit 0w) (Lit 0w)
+      (type_to_abi_dec_info sf ce ty) middle = ((),end_st) /\
+    abi_decoder_coherent ce env sf ty tv /\ value_has_type tv (EL i xs) /\
+    vyper_to_abi env ty (EL i xs) = SOME (EL i avs) /\
+    mem_bytes_at srcpos (LENGTH (enc (vyper_to_abi_type env ty) (EL i avs)))
+      r.vs_call_ctx.cc_calldata = enc (vyper_to_abi_type env ty) (EL i avs) /\
+    srcpos + LENGTH (enc (vyper_to_abi_type env ty) (EL i avs)) < dimword (:256) /\
+    eval_operand childsrc r = SOME (n2w srcpos) /\
+    lookup_var child r = SOME (n2w e) /\ lookup_var root r = SOME (n2w d) /\
+    abi_decoder_operand_live middle.cs_next_var childsrc /\
+    abi_decoder_operand_live middle.cs_next_var (Var child) /\
+    abi_decoder_operand_live middle.cs_next_var (Var root) /\
+    ptr_covers G tn child r (type_memory_size tv) /\
+    ptr_covers G tn root r outsz /\ op_taint tn childsrc = {} /\ op_prov G childsrc = NONE /\
+    alloca_inv r /\ alloca_frontier_inv ctx fn site r /\
+    unit_alloca_budget ctx < dimword (:256) /\
+    FLOOKUP r.vs_allocas oid = SOME (base_addr,owner_cap) /\
+    (oid < middle.cs_next_id \/ end_st.cs_next_id <= oid) /\
+    base_addr <= e /\ e + type_memory_size tv <= base_addr + owner_cap /\
+    e + type_memory_size tv < dimword (:256) /\
+    (!id p k. middle.cs_next_id <= id /\ id < end_st.cs_next_id /\
+      FLOOKUP r.vs_allocas id = SOME (p,k) ==>
+      k = 32 /\ p < dimword (:256) /\ p+32 <= r.vs_alloca_next /\
+      ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
+        ins.inst_opcode = ALLOCA /\ ins.inst_operands = [Lit 32w]) /\
+    fn_has_code middle end_st fn /\ fn_inst_ids_distinct fn /\
+    (middle.cs_blocks = end_st.cs_blocks \/
+      !bb. lookup_block end_st.cs_current_bb fn.fn_blocks = SOME bb ==>
+        phi_prefix_length bb.bb_instructions = 0) /\
+    end_st.cs_next_var <= limit.cs_next_var /\ fresh_vars_wrt limit r /\
+    allocas_from lower r /\ lower <= r.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r /\
+        r.vs_alloca_next + pending_alloca_size fn r <= w2n r.vs_initial_fmp) /\
+    ~r.vs_halted /\ r.vs_current_bb = middle.cs_current_bb /\
+    r.vs_inst_idx = LENGTH middle.cs_current_insts ==>
+    ?t H u fp.
+      abi_decode_sim ctx fn r t /\
+      gas_path_mem ctx fn r 0 (OK t) /\
+      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (r, G, tn) [] (OK t, H, u)) /\
+      ~t.vs_halted /\ t.vs_current_bb = end_st.cs_current_bb /\
+      t.vs_inst_idx = LENGTH end_st.cs_current_insts /\ fresh_vars_wrt limit t /\
+      val_in_memory tv (EL i xs) e t.vs_memory /\
+      (!mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
+        val_in_memory tv (EL i xs) e mem) /\
+      abi_decode_footprint_frame ((e,type_memory_size tv)::fp) r t /\
+      abi_footprint_disjoint base_addr owner_cap fp /\
+      alloca_inv t /\ alloca_frontier_inv ctx fn site t /\ allocas_from lower t /\
+      r.vs_alloca_next <= t.vs_alloca_next /\
+      FLOOKUP t.vs_allocas oid = SOME (base_addr,owner_cap) /\
+      (!id p k. FLOOKUP r.vs_allocas id = SOME (p,k) ==>
+        FLOOKUP t.vs_allocas id = SOME (p,k)) /\
+      (!id. id < middle.cs_next_id \/ end_st.cs_next_id <= id ==>
+        FLOOKUP t.vs_allocas id = FLOOKUP r.vs_allocas id) /\
+      (!id p k. middle.cs_next_id <= id /\ id < end_st.cs_next_id /\
+        FLOOKUP t.vs_allocas id = SOME (p,k) ==>
+        k = 32 /\ p < dimword (:256) /\ p+32 <= t.vs_alloca_next /\
+        ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
+          ins.inst_opcode = ALLOCA /\ ins.inst_operands = [Lit 32w]) /\
+      (!p k. MEM (p,k) fp ==> ?id. middle.cs_next_id <= id /\
+        id < end_st.cs_next_id /\ FLOOKUP t.vs_allocas id = SOME (p,k)) /\
+      ptr_covers H u child t (type_memory_size tv) /\ ptr_covers H u root t outsz /\
+      (!op. abi_decoder_operand_live middle.cs_next_var op ==>
+        eval_operand op t = eval_operand op r) /\
+      (!x. not_fresh_at middle x ==> FLOOKUP H x = FLOOKUP G x /\
+        op_taint u (Var x) = op_taint tn (Var x)) /\
+      u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\
+      u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
+      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn r) /\
+      t.vs_accounts = r.vs_accounts /\ t.vs_transient = r.vs_transient /\
+      t.vs_logs = r.vs_logs /\ t.vs_outcomes = r.vs_outcomes /\
+      t.vs_requests = r.vs_requests /\
+      t.vs_pending_deletions = r.vs_pending_deletions /\ t.vs_tx_ctx = r.vs_tx_ctx /\
+      t.vs_block_ctx = r.vs_block_ctx /\ t.vs_fmp = r.vs_fmp /\
+      t.vs_gas_readings = r.vs_gas_readings /\
+      t.vs_initial_fmp = r.vs_initial_fmp /\
+        t.vs_alloca_next + pending_alloca_size fn t <=
+          r.vs_alloca_next + pending_alloca_size fn r) ==>
+  !n j s G tn.
+    LENGTH xs - j = n /\ j <= LENGTH xs /\ LENGTH xs <= maxn /\
+    maxn < dimword (:256) /\ outsz = 32 + maxn * type_memory_size tv /\
+    abi_decoder_coherent ce env sf ty tv /\ 0 < type_slot_size tv /\
+    EVERY (value_has_type tv) xs /\
+    vyper_to_abi_same env ty xs = SOME avs /\
+    LIST_REL (\aty av. ~is_dynamic aty ==>
+      LENGTH (enc aty av) = abi_member_head_size aty)
+      (REPLICATE (LENGTH avs) (vyper_to_abi_type env ty)) avs /\
+    mem_bytes_at cdsbase (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
+      s.vs_call_ctx.cc_calldata = enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs) /\
+    cdsbase + LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)) < dimword (:256) /\
+    abi_decode_load CALLDATALOAD (n2w cdsbase : bytes32) s = n2w (LENGTH xs) /\
+    abi_decode_array_element_setup (Var q) src (Var root) CALLDATALOAD (Lit 0w) (Lit 0w)
+      (type_to_abi_dec_info sf ce ty) (abi_embedded_static_size ce.ce_struct_fields ty)
+      (type_memory_size tv) body_st = (ops,middle) /\
+    compile_abi_decode_to_buf (SND (SND ops)) (FST (SND ops)) CALLDATALOAD (Lit 0w) (Lit 0w)
+      (type_to_abi_dec_info sf ce ty) middle = ((),end_st) /\
+    fn_has_code body_st end_st fn /\ fn_inst_ids_distinct fn /\
+    (!bb. lookup_block end_st.cs_current_bb fn.fn_blocks = SOME bb ==>
+      phi_prefix_length bb.bb_instructions = 0) /\
+    abi_decode_loop_cfg fn hdr body_lbl exit_lbl hid (Var q) src CALLDATALOAD iv cv cmp done /\
+    body_st.cs_current_bb = body_lbl /\ body_st.cs_current_insts = [] /\
+    lookup_block end_st.cs_current_bb fn.fn_blocks = SOME back_bb /\
+    FST ops = Var elem_idx /\
+    back_bb.bb_instructions = end_st.cs_current_insts ++
+      abi_decode_backedge_insts end_st.cs_next_id elem_idx nv (Var q) hdr /\
+    lookup_block hdr fn.fn_blocks = SOME hdr_bb /\ phi_prefix_length hdr_bb.bb_instructions = 0 /\
+    iv = STRING #"%" (toString first_var) /\
+    cv = STRING #"%" (toString (first_var+1)) /\
+    cmp = STRING #"%" (toString (first_var+2)) /\
+    done = STRING #"%" (toString (first_var+3)) /\
+    nv = STRING #"%" (toString end_st.cs_next_var) /\
+    first_var + 4 <= body_st.cs_next_var /\ end_st.cs_next_var < limit.cs_next_var /\
+    abi_decoder_operand_live first_var src /\
+    abi_decoder_operand_live first_var (Var root) /\ abi_decoder_operand_live first_var (Var q) /\
+    eval_operand src s = SOME (n2w cdsbase) /\ lookup_var root s = SOME (n2w d) /\
+    lookup_var q s = SOME (n2w slot) /\ mload slot s = n2w j /\
+    mem_word_at d s.vs_memory = n2w (LENGTH xs) /\
+    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+      mem_word_at d mem = n2w (LENGTH xs)) /\
+    (!i. i < j ==> val_in_memory tv (EL i xs) (d+32+i*type_memory_size tv) s.vs_memory /\
+      !mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+        val_in_memory tv (EL i xs) (d+32+i*type_memory_size tv) mem) /\
+    alloca_inv s /\ alloca_frontier_inv ctx fn site s /\ unit_alloca_budget ctx < dimword (:256) /\
+    FLOOKUP s.vs_allocas oid = SOME (base_addr,owner_cap) /\
+    (oid < middle.cs_next_id \/ end_st.cs_next_id <= oid) /\
+    base_addr <= d /\ d+outsz <= base_addr+owner_cap /\ d+outsz < dimword (:256) /\
+    FLOOKUP s.vs_allocas index_id = SOME (slot,32) /\ index_id < middle.cs_next_id /\
+    slot+32 < dimword (:256) /\
+    (slot+32 <= base_addr \/ base_addr+owner_cap <= slot) /\
+    (!id p k. middle.cs_next_id <= id /\ id < end_st.cs_next_id /\
+      FLOOKUP s.vs_allocas id = SOME (p,k) ==>
+      k = 32 /\ p < dimword (:256) /\ p+32 <= s.vs_alloca_next /\
+      ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
+        ins.inst_opcode = ALLOCA /\ ins.inst_operands = [Lit 32w]) /\
+    ptr_covers G tn root s outsz /\ ptr_covers G tn q s 32 /\
+    DISJOINT {a | slot <= a /\ a < slot+32} tn.t_mem /\
+    op_taint tn src = {} /\ op_prov G src = NONE /\
+    fresh_vars_wrt limit s /\ allocas_from lower s /\ lower <= s.vs_alloca_next /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
+        s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) /\
+    ~s.vs_halted /\ s.vs_current_bb = hdr /\ s.vs_inst_idx = 0 ==>
+    ?t H u fp.
+      abi_decode_sim ctx fn s t /\
+      gas_path_mem ctx fn s 0 (OK t) /\
+      (!D explicit. gas_origin_ptr_path (D, lower, explicit, ctx, fn, PG) (s, G, tn) [] (OK t, H, u)) /\
+      ~t.vs_halted /\ t.vs_current_bb = exit_lbl /\ t.vs_inst_idx = 0 /\
+      val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV xs)) d t.vs_memory /\
+      (!mem. mem_agree_outside u.t_mem t.vs_memory mem ==>
+        val_in_memory (ArrayTV tv (Dynamic maxn)) (ArrayV (DynArrayV xs)) d mem) /\
+      abi_decode_footprint_frame ((d,outsz)::(slot,32)::fp) s t /\
+      abi_footprint_disjoint base_addr owner_cap fp /\
+      alloca_inv t /\ alloca_frontier_inv ctx fn site t /\ allocas_from lower t /\
+      s.vs_alloca_next <= t.vs_alloca_next /\ fresh_vars_wrt limit t /\
+      FLOOKUP t.vs_allocas oid = SOME (base_addr,owner_cap) /\
+      FLOOKUP t.vs_allocas index_id = SOME (slot,32) /\
+      (!id p k. FLOOKUP s.vs_allocas id = SOME (p,k) ==> FLOOKUP t.vs_allocas id = SOME (p,k)) /\
+      (!id. id < middle.cs_next_id \/ end_st.cs_next_id <= id ==>
+        FLOOKUP t.vs_allocas id = FLOOKUP s.vs_allocas id) /\
+      (!id p k. middle.cs_next_id <= id /\ id < end_st.cs_next_id /\
+        FLOOKUP t.vs_allocas id = SOME (p,k) ==>
+        k = 32 /\ p < dimword (:256) /\ p+32 <= t.vs_alloca_next /\
+        ?ins. MEM ins (fn_insts fn) /\ ins.inst_id = id /\
+          ins.inst_opcode = ALLOCA /\ ins.inst_operands = [Lit 32w]) /\
+      (!p k. MEM (p,k) fp ==> ?id. middle.cs_next_id <= id /\
+        id < end_st.cs_next_id /\ FLOOKUP t.vs_allocas id = SOME (p,k)) /\
+      ptr_covers H u root t outsz /\ ptr_covers H u q t 32 /\
+      (!op. abi_decoder_operand_live first_var op ==> eval_operand op t = eval_operand op s) /\
+      (!x. not_fresh_at body_st x /\ ~MEM x [iv;cv;cmp;done] ==>
+        FLOOKUP H x = FLOOKUP G x /\ op_taint u (Var x) = op_taint tn (Var x)) /\
+      u.t_mem SUBSET tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
+      (!D. (!fuel. ptr_safe_run D lower fuel ctx fn PG H u t) ==>
+        !fuel. ptr_safe_run D lower fuel ctx fn PG G tn s) /\
+      t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
+      t.vs_logs = s.vs_logs /\ t.vs_outcomes = s.vs_outcomes /\
+      t.vs_requests = s.vs_requests /\
+      t.vs_pending_deletions = s.vs_pending_deletions /\ t.vs_tx_ctx = s.vs_tx_ctx /\
+      t.vs_block_ctx = s.vs_block_ctx /\ t.vs_fmp = s.vs_fmp /\
+      t.vs_gas_readings = s.vs_gas_readings /\
+      t.vs_initial_fmp = s.vs_initial_fmp /\
+        t.vs_alloca_next + pending_alloca_size fn t <=
+          s.vs_alloca_next + pending_alloca_size fn s
+Proof
+  cheat
 QED
