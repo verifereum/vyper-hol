@@ -2,24 +2,21 @@
 Theory fmpStagePointRanges
 Ancestors
   fmpStageOpBase fmpStageRel fmpLowerSequenceExec fmpLowerDefs o1PassContract
+  fmpEntryRootPhase
   o1LowerDloadAddressArithmetic o1LowerDloadRelocationKernel
   o1LowerDloadJointRelation ptrDiscipline contextCodegenRel venomWf venomInst
   venomState words finite_map pred_set list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `fmp_frontier_rel fmp0 raw0 lo s.vs_fmp` by
-    fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
-  drule fmp_frontier_rel_le >>
-  strip_tac >> qspec_then `s.vs_fmp` assume_tac w2n_lt >> decide_tac
-QED
-*)
 Theorem fmp_mem_frontier_bound:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
   lo < dimword (:256)
 Proof
-  cheat
+  simp[fmp_stage_rel_def, fmp_frame_rel_def] >> strip_tac >>
+  `?floor raw_base. fmp_frontier_rel floor raw_base lo s.vs_fmp` by
+    (qpat_x_assum `if _ then fmp_frontier_rel _ _ _ _ else _` mp_tac >>
+     rpt (COND_CASES_TAC >> simp[]) >> metis_tac[]) >>
+  drule fmp_frontier_rel_le >> strip_tac >>
+  qspec_then `s.vs_fmp` assume_tac w2n_lt >> decide_tac
 QED
 
 Theorem fmp_mem_value_clean:
@@ -124,6 +121,43 @@ Proof
   metis_tac[]
 QED
 
+Theorem fmp_mem_geometry_at_floor:
+  fmp_sites_ok sm floor raw0 lo raw /\ ceiling <= floor /\ ceiling <= raw0 /\
+  lo < dimword (:256) ==>
+  ld_joint_geometry (fmp_ld_sites sm) FEMPTY ceiling
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+Proof
+  strip_tac >> simp[ld_joint_geometry_def] >> rpt conj_tac
+  >- (rpt strip_tac >> simp[MEM_MAP] >> metis_tac[MEM_SET_TO_LIST, FDOM_FINITE])
+  >- (rpt strip_tac >> Cases_on `id` >>
+      gvs[FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
+      fs[fmp_sites_ok_def] >>
+      qpat_x_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _` drule >>
+      strip_tac >> qspec_then `raw` assume_tac w2n_lt >> decide_tac) >>
+  rpt strip_tac >> drule_all fmp_mem_sites_disjoint >> simp[]
+QED
+
+Theorem fmp_mem_geometry_phase:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  (case phase of
+     FmpAfterUse => floor <= raw0 /\ fmp_sites_ok sm floor raw0 lo s.vs_fmp
+   | FmpBeforeUse => sm = FEMPTY
+   | FmpPendingRoot => sm = FEMPTY) ==>
+  ld_joint_geometry (fmp_ld_sites sm) FEMPTY
+    (if phase = FmpAfterUse then MIN eom floor else eom)
+    (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
+Proof
+  `fmp_ld_sites FEMPTY = FEMPTY` by
+    (simp[fmp_ld_sites_def, FMAP_MAP2_FEMPTY]) >>
+  Cases_on `phase` >> simp[] >> strip_tac
+  >- gvs[ld_joint_geometry_def]
+  >- gvs[ld_joint_geometry_def]
+  >> irule fmp_mem_geometry_at_floor >>
+  qexistsl_tac [`floor`, `lo`, `s.vs_fmp`, `raw0`] >>
+  simp[arithmeticTheory.MIN_DEF] >>
+  imp_res_tac fmp_mem_frontier_bound >> decide_tac
+QED
+
 Theorem fmp_mem_geometry_point:
   eom <= fmp0 /\ fmp0 <= raw0 /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
@@ -131,10 +165,8 @@ Theorem fmp_mem_geometry_point:
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))
 Proof
   strip_tac >>
-  simp[ld_joint_geometry_def] >> rpt conj_tac
-  >- (rpt strip_tac >> simp[MEM_MAP] >> metis_tac[MEM_SET_TO_LIST, FDOM_FINITE])
-  >- (rpt strip_tac >> drule_all fmp_mem_sites_bounds >> strip_tac >> simp[]) >>
-  rpt strip_tac >>
-  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp` by fs[fmp_stage_rel_def] >>
-  drule_all fmp_mem_sites_disjoint >> simp[]
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
+  irule fmp_mem_geometry_at_floor >>
+  qexistsl_tac [`fmp0`, `lo`, `s.vs_fmp`, `raw0`] >>
+  fs[fmp_stage_rel_def]
 QED

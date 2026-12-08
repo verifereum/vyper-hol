@@ -226,3 +226,28 @@ Proof
       IF_CASES_TAC >> simp[] >> metis_tac[fmp_entry_root_at_lock]) >>
   metis_tac[fmp_entry_roots_before_use]
 QED
+
+Theorem fmp_entry_floor_covers_successor:
+  fmp_make_entry_roots cfg ends runner supply labels = SOME (roots,out) /\
+  FLOOKUP roots root = SOME inst /\ inst.inst_operands = [Lit bound] /\
+  RTC (\a b. MEM b (cfg_succs_of cfg a)) root from_lbl /\
+  MEM to_lbl (cfg_succs_of cfg from_lbl) /\
+  (!lbl n. FLOOKUP ends lbl = SOME n ==> n <= eom) /\
+  initial_fmp_value spill eom <= w2n (raw : bytes32) ==>
+  RTC (\a b. MEM b (cfg_succs_of cfg a)) root to_lbl /\
+  ?end_bound. FLOOKUP ends to_lbl = SOME end_bound /\
+    end_bound <= initial_fmp_value spill (w2n bound) /\
+    initial_fmp_value spill (w2n bound) <= w2n raw
+Proof
+  strip_tac >>
+  `RTC (\a b. MEM b (cfg_succs_of cfg a)) from_lbl to_lbl` by
+    (irule RTC_SINGLE >> simp[]) >>
+  `RTC (\a b. MEM b (cfg_succs_of cfg a)) root to_lbl` by
+    (irule RTC_TRANS >> qexists_tac `from_lbl` >> simp[]) >>
+  drule_all fmp_make_entry_roots_bound >>
+  disch_then (qspec_then `eom` (qx_choose_then `seed_bound` strip_assume_tac)) >>
+  `seed_bound <= eom` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  drule_all fmp_entry_seed_bounds >> strip_tac >>
+  qpat_x_assum `!lbl. RTC _ _ lbl ==> _` (drule_then strip_assume_tac) >>
+  gvs[] >> qexists_tac `b` >> simp[] >> decide_tac
+QED
