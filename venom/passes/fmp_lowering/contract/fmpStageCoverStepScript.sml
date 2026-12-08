@@ -13,6 +13,7 @@
  *)
 Theory fmpStageCoverStep
 Ancestors
+  fmpStageBlockSimCode
   fmpStageCoverRun fmpStageCoverPoint
   fmpStageCoverInv fmpStageCoverCall fmpStageCoverBack fmpStageCoverMem
   fmpStageBlockSim fmpStageFmpSteps fmpStageOpSteps fmpStageOpBase

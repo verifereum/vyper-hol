@@ -1,6 +1,7 @@
 (* Zero/one-step normalization at a restore-relevant source point. *)
 Theory fmpStageCoverRestore
 Ancestors
+  fmpStageBlockSimCode
   fmpStageCoverPointBase fmpStageFmpSteps fmpStageCoverInv fmpStageRel
   venomExecSemantics venomState venomInst finite_map words list
 

@@ -14,6 +14,7 @@
  *)
 Theory fmpStageBlockSim
 Ancestors
+  fmpStageOpCode
   fmpStageBlockSimEntryShape fmpStageBlockSimEntryAssembly cfgHelpers fnFrameStepsPhi
   fmpStageOpSteps fmpStageFmpSteps fmpStageRetStep fmpStageBlockSimCode fmpStageControl
   fmpStageOpBase fmpStageRel ptrStaticDiscipline o1PassContract ptrDiscipline
