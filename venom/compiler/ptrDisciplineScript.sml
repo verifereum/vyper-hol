@@ -824,7 +824,16 @@ Definition decode_prefix_reloc_ok_def:
         t.vs_returndata = s.vs_returndata /\
         t.vs_code = s.vs_code /\
         t.vs_data_section = s.vs_data_section ==>
-        pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
+        if s.vs_inst_idx < LENGTH bb.bb_instructions /\
+           MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
+               [MLOAD; ILOAD; SHA3]
+        then
+          ?t' out.
+            step_inst_base (EL s.vs_inst_idx bb.bb_instructions) t = OK t' /\
+            (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+            !v. pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
+                  (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+        else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
 End
 
 (* A state where pointer reachability stops: a decode-abort prefix that
