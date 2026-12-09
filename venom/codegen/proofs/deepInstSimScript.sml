@@ -4140,62 +4140,6 @@ fun ok_case_lemma_tac th =
   impl_tac >- ASM_REWRITE_TAC[] >>
   disch_then (qspec_then `vs'` mp_tac) >> ASM_REWRITE_TAC[];
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  Cases_on `inst.inst_opcode = ASSIGN`
-  >- (ok_case_lemma_tac assign_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
-  Cases_on `inst.inst_opcode = LOG`
-  >- (ok_case_lemma_tac log_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
-  Cases_on `inst.inst_opcode = ASSERT`
-  >- (ok_case_lemma_tac assert_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
-  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
-  >- (ok_case_lemma_tac assert_unreachable_inst_ok_sim_marked_count_reloc >>
-      strip_tac >> goal_assum drule >> simp[]) >>
-  Cases_on `inst.inst_opcode = PHI`
-  >- (ok_case_lemma_tac phi_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP`
-  >- (ok_case_lemma_tac initial_fmp_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
-  Cases_on `inst.inst_opcode = BUMP`
-  >- (ok_case_lemma_tac bump_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
-  Cases_on `inst.inst_opcode = ISTORE`
-  >- (ok_case_lemma_tac istore_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
-  (* Do not substitute concrete maps into the preserved map-parametric proofs. *)
-  qpat_x_assum `o2pc = build_offset_to_pc prog` kall_tac >>
-  (* Dispatch on generate_inst_plan cases *)
-  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[Once generate_inst_plan_def, is_param_opcode_def] >>
-  strip_tac >>
-  (* is_pre_codegen eliminated by SOME <> NONE *)
-  (* Now case split on opcode *)
-  Cases_on `inst.inst_opcode = PHI` >- gvs[] >>
-  Cases_on `inst.inst_opcode = OFFSET` >- (gvs[] >> suspend "offset") >>
-  Cases_on `inst.inst_opcode = PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "param") >>
-  Cases_on `inst.inst_opcode = FMP_PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "fmp_param") >>
-  Cases_on `inst.inst_opcode = RETPC_PARAM`
-  >- (gvs[is_param_opcode_def] >> suspend "retpc_param") >>
-  `~is_param_opcode inst.inst_opcode` by simp[is_param_opcode_iff] >>
-  gvs[] >>
-  Cases_on `inst.inst_opcode = NOP`
-  >- (
-    gvs[] >> imp_res_tac step_inst_nop_ok >> gvs[] >>
-    qexistsl_tac [`0`, `as`] >> simp[asm_steps_def, execute_plan_def]
-  ) >>
-  (* Regular instruction: dispatch by opcode family *)
-  Cases_on `inst.inst_opcode = INVOKE` >- gvs[] >>
-  Cases_on `venom_to_evm_name inst.inst_opcode`
-  >- (
-    (* NONE case: ASSIGN, ISTORE, JMP, JNZ, DJMP, LOG, ASSERT, etc. *)
-    gvs[] >> suspend "none"
-  ) >>
-  rename1 `venom_to_evm_name _ = SOME name` >>
-  (* SOME name case: 3-phase plan (prefix + emit + postfix) *)
-  gvs[] >>
-  suspend "some_name"
-QED
-*)
 Theorem gen_inst_ok_sim_marked_reloc:
   !fuel ctx lo o2pc prog
    liveness dfg cfg fn inst next_liveness is_halting
@@ -4307,10 +4251,66 @@ Theorem gen_inst_ok_sim_marked_reloc:
          as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops)) /\
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >- (ok_case_lemma_tac assign_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
+  Cases_on `inst.inst_opcode = LOG`
+  >- (ok_case_lemma_tac log_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
+  Cases_on `inst.inst_opcode = ASSERT`
+  >- (ok_case_lemma_tac assert_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
+  >- (ok_case_lemma_tac assert_unreachable_inst_ok_sim_marked_count_reloc >>
+      strip_tac >> goal_assum drule >> simp[]) >>
+  Cases_on `inst.inst_opcode = PHI`
+  >- (ok_case_lemma_tac phi_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (`EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
+           ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs)` by
+        simp[contextCodegenRelTheory.source_memory_read_ranges_def] >>
+      `!bound. inst.inst_operands = [Lit bound] ==>
+         (n2w (initial_fmp_value initial_fmp (w2n bound)) : bytes32) =
+         n2w (initial_fmp_value (w2n vs.vs_initial_fmp) (w2n bound))` by metis_tac[] >>
+      ok_case_lemma_tac initial_fmp_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[LESS_EQ_REFL]) >>
+  Cases_on `inst.inst_opcode = BUMP`
+  >- (ok_case_lemma_tac bump_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
+  Cases_on `inst.inst_opcode = ISTORE`
+  >- (ok_case_lemma_tac istore_inst_ok_sim_marked_count_reloc >> metis_tac[LESS_EQ_REFL]) >>
+  (* Do not substitute concrete maps into the preserved map-parametric proofs. *)
+  qpat_x_assum `o2pc = build_offset_to_pc prog` kall_tac >>
+  (* Dispatch on generate_inst_plan cases *)
+  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[Once generate_inst_plan_def, is_param_opcode_def] >>
+  strip_tac >>
+  (* is_pre_codegen eliminated by SOME <> NONE *)
+  (* Now case split on opcode *)
+  Cases_on `inst.inst_opcode = PHI` >- gvs[] >>
+  Cases_on `inst.inst_opcode = OFFSET` >- (gvs[] >> suspend "offset") >>
+  Cases_on `inst.inst_opcode = PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "param") >>
+  Cases_on `inst.inst_opcode = FMP_PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "fmp_param") >>
+  Cases_on `inst.inst_opcode = RETPC_PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "retpc_param") >>
+  `~is_param_opcode inst.inst_opcode` by simp[is_param_opcode_iff] >>
+  gvs[] >>
+  Cases_on `inst.inst_opcode = NOP`
+  >- (
+    gvs[] >> imp_res_tac step_inst_nop_ok >> gvs[] >>
+    qexistsl_tac [`0`, `as`] >> simp[asm_steps_def, execute_plan_def]
+  ) >>
+  (* Regular instruction: dispatch by opcode family *)
+  Cases_on `inst.inst_opcode = INVOKE` >- gvs[] >>
+  Cases_on `venom_to_evm_name inst.inst_opcode`
+  >- (
+    (* NONE case: ASSIGN, ISTORE, JMP, JNZ, DJMP, LOG, ASSERT, etc. *)
+    gvs[] >> suspend "none"
+  ) >>
+  rename1 `venom_to_evm_name _ = SOME name` >>
+  (* SOME name case: 3-phase plan (prefix + emit + postfix) *)
+  gvs[] >>
+  suspend "some_name"
 QED
 
-(*
 Resume gen_inst_ok_sim_marked_reloc[offset]:
   drule_all inst_wf_offset_shape >> strip_tac >> gvs[] >>
   qpat_x_assum `generate_offset_plan _ _ = _` mp_tac >>
@@ -4356,9 +4356,7 @@ Resume gen_inst_ok_sim_marked_reloc[offset]:
   qexists_tac `[AsmPushOfst lbl (w2n v)]` >>
   gvs[execute_plan_def, exec_stack_op_def, create_safe_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_marked_reloc[param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -4375,9 +4373,7 @@ Resume gen_inst_ok_sim_marked_reloc[param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_marked_reloc[fmp_param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -4395,9 +4391,7 @@ Resume gen_inst_ok_sim_marked_reloc[fmp_param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_marked_reloc[retpc_param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -4412,9 +4406,7 @@ Resume gen_inst_ok_sim_marked_reloc[retpc_param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_marked_reloc[none]:
   (* Opcodes with an EVM name contradict the NONE case; drop them with a
      goal-only rewrite before the full gvs, which is slow on 100+ goals. *)
@@ -4429,9 +4421,7 @@ Resume gen_inst_ok_sim_marked_reloc[none]:
   >> simp[step_inst_non_invoke, Once step_inst_base_def]
   >> gvs[AllCaseEqs()]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_marked_reloc[some_name]:
   drule_all regular_named_ok_nonterminator >> strip_tac >>
   qspecl_then [`fuel`, `ctx`, `lo`, `o2pc`, `prog`, `liveness`, `dfg`, `cfg`,
@@ -4444,9 +4434,8 @@ Resume gen_inst_ok_sim_marked_reloc[some_name]:
     res_tac >> gvs[]) >>
   strip_tac >> qexistsl [`n`, `as'`] >> simp[]
 QED
-*)
 
-(* Finalise gen_inst_ok_sim_marked_reloc *)
+Finalise gen_inst_ok_sim_marked_reloc
 
 (* Local adapters retain the dispatcher's fixed step count. *)
 Theorem nop_inst_ok_count[local]:
@@ -4519,33 +4508,6 @@ Proof
   disch_then (qspec_then `o2pc` mp_tac) >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  Cases_on `inst.inst_opcode = ASSIGN`
-  >- (ok_case_lemma_tac assign_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = LOG`
-  >- (ok_case_lemma_tac log_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = ASSERT`
-  >- (ok_case_lemma_tac assert_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
-  >- (ok_case_lemma_tac assert_unreachable_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = PHI`
-  >- (ok_case_lemma_tac phi_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP`
-  >- (ok_case_lemma_tac initial_fmp_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = BUMP`
-  >- (ok_case_lemma_tac bump_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  Cases_on `inst.inst_opcode = ISTORE`
-  >- (ok_case_lemma_tac istore_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
-  `inst.inst_opcode <> OFFSET` by
-    (gvs[fn_shape_ok_def, EVERY_MEM] >>
-     first_x_assum drule >> simp[inst_shape_ok_def]) >>
-  Cases_on `venom_to_evm_name inst.inst_opcode`
-  >- suspend "none" >>
-  drule_all regular_dispatch_ok_count >> simp[] >> metis_tac[]
-QED
-*)
 Theorem gen_inst_ok_sim_marked_count_reloc:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
@@ -4606,10 +4568,37 @@ Theorem gen_inst_ok_sim_marked_count_reloc:
           (if inst.inst_opcode = ASSERT_UNREACHABLE then 1 else 0) /\
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >- (ok_case_lemma_tac assign_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = LOG`
+  >- (ok_case_lemma_tac log_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = ASSERT`
+  >- (ok_case_lemma_tac assert_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
+  >- (ok_case_lemma_tac assert_unreachable_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = PHI`
+  >- (ok_case_lemma_tac phi_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (`EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
+           ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs)` by
+        simp[contextCodegenRelTheory.source_memory_read_ranges_def] >>
+      `!bound. inst.inst_operands = [Lit bound] ==>
+         (n2w (initial_fmp_value initial_fmp (w2n bound)) : bytes32) =
+         n2w (initial_fmp_value (w2n vs.vs_initial_fmp) (w2n bound))` by metis_tac[] >>
+      ok_case_lemma_tac initial_fmp_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = BUMP`
+  >- (ok_case_lemma_tac bump_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = ISTORE`
+  >- (ok_case_lemma_tac istore_inst_ok_sim_marked_count_reloc >> simp[] >> metis_tac[]) >>
+  `inst.inst_opcode <> OFFSET` by
+    (gvs[fn_shape_ok_def, EVERY_MEM] >>
+     first_x_assum drule >> simp[inst_shape_ok_def]) >>
+  Cases_on `venom_to_evm_name inst.inst_opcode`
+  >- suspend "none" >>
+  drule_all regular_dispatch_ok_count >> simp[] >> metis_tac[]
 QED
 
-(*
 Resume gen_inst_ok_sim_marked_count_reloc[none]:
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[Once generate_inst_plan_def] >> strip_tac >>
@@ -4623,9 +4612,8 @@ Resume gen_inst_ok_sim_marked_count_reloc[none]:
       is_unlowered_fmp_opcode_def, is_unlowered_internal_call_opcode_def,
       is_raw_fmp_opcode_def, is_fmp_param_opcode_def]
 QED
-*)
 
-(* Finalise gen_inst_ok_sim_marked_count_reloc *)
+Finalise gen_inst_ok_sim_marked_count_reloc
 
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
