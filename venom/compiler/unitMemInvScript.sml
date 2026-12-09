@@ -243,10 +243,12 @@ QED
 
 Theorem generated_plan_spill_disjoint_unfilter:
   generate_context_plan ctx = SOME cp /\
-  filtered = cp with cp_regions :=
-    FILTER (\r. r.sr_spill_end <= cp.cp_initial_fmp) cp.cp_regions /\
-  source_memory_reads_disjoint filtered inst s /\
-  context_source_memory_writes_disjoint filtered inst s ==>
+  source_memory_reads_disjoint
+    (cp with cp_regions := FILTER (\r. r.sr_spill_end <= cp.cp_initial_fmp) cp.cp_regions)
+    inst s /\
+  context_source_memory_writes_disjoint
+    (cp with cp_regions := FILTER (\r. r.sr_spill_end <= cp.cp_initial_fmp) cp.cp_regions)
+    inst s ==>
   source_memory_reads_disjoint cp inst s /\
   context_source_memory_writes_disjoint cp inst s
 Proof
@@ -255,7 +257,6 @@ Proof
        r.sr_spill_end <= r.sr_spill_base` by
     (drule generate_context_plan_spill_gap >> strip_tac >>
      rpt strip_tac >> first_x_assum drule >> decide_tac) >>
-  qpat_x_assum `filtered = _` SUBST_ALL_TAC >>
   gvs[source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
       EVERY_MEM, FORALL_PROD, MEM_FILTER, context_plan_accfupds] >>
   rpt strip_tac >> res_tac >> metis_tac[NOT_LESS_EQUAL]
