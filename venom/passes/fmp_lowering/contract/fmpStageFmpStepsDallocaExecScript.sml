@@ -124,6 +124,7 @@ Proof
   metis_tac[]
 QED
 *)
+(* Freeze 1 statement
 Theorem fmp_dalloca_frame_witness:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -149,6 +150,49 @@ Theorem fmp_dalloca_frame_witness:
       (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
        then 1 else 0) /\
     fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\
+    fmp_base_analyze (fn_insts fn) = SOME env /\
+    fmp_reclaim_states infos fn = SOME states /\
+    df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
+    MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos fn
+      (liveness_analyze fn) env (s.vs_current_bb,s.vs_inst_idx) inst st) /\
+    fmp_ledger_ok (fn_insts fn) env t lo regions /\
+    EVERY (\r. fmp_frame_lo fmp0 ts <= r.fr_lo) regions /\
+    fmp_ledger_link sm (fmp_frame_base raw0 stk) lo regions /\
+    fmp_frame_covers sm env (fmp_frame_base raw0 stk) lo G /\
+    (!i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs)
+*)
+Theorem fmp_dalloca_frame_witness:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode = DALLOCA /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>
+  ?fn' infos ctx runner bb info rl rp env states st regions.
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+    s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL s.vs_inst_idx bb.bb_instructions = inst /\
+    fn.fn_fmp_signature = NONE /\
+    FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+    ~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp) /\
+    lookup_var runner t = SOME (n2w lo) /\
+    t.vs_current_bb = s.vs_current_bb /\
+    t.vs_inst_idx =
+      fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+        (fmp_stage_root_at infos ctx fn s.vs_current_bb)
+        s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
+      (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
+       then 1 else 0) /\
+    (~fn_is_context_entry ctx fn ==>
+       fmp_frontier_rel (fmp_frame_lo fmp0 ts) (fmp_frame_base raw0 stk)
+         lo s.vs_fmp) /\
+    (fn_is_context_entry ctx fn ==>
+       ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0
+                s.vs_current_bb seed /\
+              fmp_frontier_rel seed raw0 lo s.vs_fmp /\
+              EVERY (\r. seed <= r.fr_lo) regions) /\
     fmp_base_analyze (fn_insts fn) = SOME env /\
     fmp_reclaim_states infos fn = SOME states /\
     df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
