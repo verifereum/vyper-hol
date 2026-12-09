@@ -828,10 +828,13 @@ Definition decode_prefix_reloc_ok_def:
            MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
                [MLOAD; ILOAD; SHA3]
         then
-          ?t' out.
+          ?m t' out.
+            read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
             step_inst_base (EL s.vs_inst_idx bb.bb_instructions) t = OK t' /\
             (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
-            !v. pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
+            !v. pure_decode_run
+                  (TAKE (m - s.vs_inst_idx)
+                     (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
                   (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
         else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
 End
