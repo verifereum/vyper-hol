@@ -44,33 +44,22 @@ Proof
   gvs[in_revert_forward_def, revert_forward_at_def, arithmeticTheory.ADD_COMM] >> metis_tac[]
 QED
 
-Theorem focus_fmp_cut_point_memory:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C4 /\
-  o1_ctx_shape C /\ o1_ctx_shape C4 /\ o1_fn_row 3 fn /\
-  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+Theorem focus_fmp_cut_fetched_opcode:
+  wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\ pre_fmp_ops fn /\
   active_inst fn inst s /\ active_inst fn' ti t /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  wf_function fn /\ make_ssa_input_ok fn /\ pre_fmp_ops fn /\
-  fn.fn_fmp_signature = NONE /\ ptr_use_static_ok P (fn_pv P fn) inst /\
-  FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn inst s /\ access_ok eom G fn inst s /\
-  (!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
-       IS_SOME (lookup_var v s)) ==>
-  lowered_mem_fact eom C4 fn' ti t
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' ==>
+  fmp_inserted_op ti.inst_opcode \/
+  (inst.inst_opcode = INVOKE /\ ti.inst_opcode = INVOKE) \/ (~MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] /\ ti = inst)
 Proof
   strip_tac >>
-  `o1_fn_shape C fn /\ o1_fn_shape C4 fn'` by
-    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
-  `ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels fn')` by
-    fs[o1_fn_shape_def, wf_function_def] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst` by metis_tac[active_inst_block_lookup] >>
   `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
         get_instruction bt t.vs_inst_idx = SOME ti` by metis_tac[active_inst_block_lookup] >>
   drule_all fmp_cov_frame_pos >> strip_tac >>
   qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
-  Cases_on `in_revert_forward fn s`
-  >- (drule_all cut_point_forward >> simp[lowered_mem_fact_def, lowered_mem_ok_def]) >>
   `s.vs_inst_idx < LENGTH bb.bb_instructions /\ inst = EL s.vs_inst_idx bb.bb_instructions` by
     gvs[get_instruction_def, AllCaseEqs()] >>
   qabbrev_tac `q = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
@@ -78,7 +67,7 @@ Proof
   qabbrev_tac `d:num = if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
                    then 1 else 0` >>
   Cases_on `t.vs_inst_idx <> q+d \/ MEM inst.inst_opcode [DALLOCA; RETPC_PARAM]`
-  >- (irule cut_point_quiet >> disj1_tac >>
+  >- (disj1_tac >>
       qabbrev_tac `lbl = s.vs_current_bb` >>
       qabbrev_tac `root = if fn_is_context_entry ctx fn /\
                             IS_SOME (fmp_stage_root infos ctx fn) then
@@ -147,15 +136,53 @@ Proof
         (qpat_x_assum `(_ /\ _) \/ (?sp sp'. _)` strip_assume_tac
          >- gvs[] >>
          drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]) >>
-      irule cut_point_quiet >> metis_tac[MEM]) >>
+      gvs[]) >>
   `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> DALLOCA /\
    (EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> INVOKE /\
    (EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> RETPC_PARAM /\
    pre_fmp_opcode (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by gvs[] >>
   drule_all fmp_stage_kept_inst_at >> strip_tac >>
-  `ti = inst` by gvs[get_instruction_def, Abbr `q`, Abbr `d`] >>
-  Cases_on `inst.inst_opcode = PHI`
-  >- (irule cut_point_quiet >> gvs[]) >>
+  gvs[get_instruction_def, Abbr `q`, Abbr `d`]
+QED
+
+Theorem focus_fmp_cut_point_memory:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C4 /\
+  o1_ctx_shape C /\ o1_ctx_shape C4 /\ o1_fn_row 3 fn /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  active_inst fn inst s /\ active_inst fn' ti t /\
+  fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  wf_function fn /\ make_ssa_input_ok fn /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn inst s /\ access_ok eom G fn inst s /\
+  (!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+       IS_SOME (lookup_var v s)) ==>
+  lowered_mem_fact eom C4 fn' ti t
+Proof
+  strip_tac >>
+  `o1_fn_shape C fn /\ o1_fn_shape C4 fn'` by
+    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  `ALL_DISTINCT (fn_labels fn) /\ ALL_DISTINCT (fn_labels fn')` by
+    fs[o1_fn_shape_def, wf_function_def] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME inst` by metis_tac[active_inst_block_lookup] >>
+  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
+        get_instruction bt t.vs_inst_idx = SOME ti` by metis_tac[active_inst_block_lookup] >>
+  drule_all fmp_cov_frame_pos >> strip_tac >>
+  qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
+  Cases_on `in_revert_forward fn s`
+  >- (drule_all cut_point_forward >> simp[lowered_mem_fact_def, lowered_mem_ok_def]) >>
+  drule_all focus_fmp_cut_fetched_opcode >>
+  disch_then (DISJ_CASES_THEN assume_tac)
+  >- (irule cut_point_quiet >> simp[]) >>
+  pop_assum strip_assume_tac
+  >- (irule cut_point_quiet >> simp[]) >>
+  qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
+  `pre_fmp_opcode inst.inst_opcode` by
+    (fs[pre_fmp_ops_def, EVERY_MEM] >>
+     metis_tac[active_inst_mem_fn_insts]) >>
+  Cases_on `MEM inst.inst_opcode [INVOKE; PHI]`
+  >- (irule cut_point_quiet >> simp[]) >>
   `EVERY (\(off,len). len = 0 \/ off + len <= eom \/ w2n t.vs_initial_fmp <= off)
      (inst_mem_ranges inst t)` by
     (irule focus_fmp_cut_kept_ranges >>
