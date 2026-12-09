@@ -3,6 +3,7 @@ Ancestors
   gasFocusConcretizeCutFrameAccess gasFocusConcretizeCutFrameSupport
   gasFocusConcretizeCutTaintWithin gasFocusLayoutStaticPrefixEvents
   gasFocusFmpCutFieldMemory gasFocusFmpCutFieldEvents concretizeStageShape
+  concretizeStageBlockEnd fmpStageRootRoom
   o1ComposeSupport gasFocusConcretizeCutCoverage o1PassContract o1SafeUpto
   unitTransformDefs lowerDloadDefs unitMemInv venomPassSchedule venomPassDispatcher
 
@@ -91,7 +92,21 @@ Proof
       access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
       (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
            ptr_use_static_ok P (fn_pv P fn) inst)` by metis_tac[] >>
-  drule_all focus_fmp_cut_prefix_events_fields >>
+  `!entry src. C3.ctx_entry = SOME entry /\
+       lookup_function entry C3.ctx_functions = SOME src ==>
+       !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= eom` by
+    (rpt strip_tac >> drule_all concretize_stage_block_end_le_max_live >> simp[]) >>
+  mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `eom` |-> `eom`,
+    `rpolicy` |-> `rpolicy`, `fmp` |-> `fmp`, `vs'` |-> `root4`]
+    fmp_stage_installed_root_room_by_end) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  mp_tac (Q.INST [`rp` |-> `rpolicy`, `C3` |-> `C3`, `C4` |-> `C4`,
+    `v` |-> `root4`, `vs` |-> `root3`, `fmp` |-> `fmp`, `eom` |-> `eom`,
+    `D` |-> `D`, `n` |-> `n`, `names` |-> `names`, `name` |-> `nm`,
+    `fn` |-> `fn3`, `lbl` |-> `lbl`, `s3` |-> `s3`, `s4` |-> `s4`,
+    `fuel` |-> `fuel3`] focus_fmp_cut_prefix_events_fields) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choose_then `fn4` strip_assume_tac) >>
   `C4.ctx_entry = SOME nm` by
     (qpat_assum `ctx_pass_stage _ _ _ C3 C4`
