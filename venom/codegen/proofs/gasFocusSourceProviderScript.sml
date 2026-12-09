@@ -29,7 +29,7 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   simplifyCfgShapeCore simplifyCfgPhiRepair o1ContractCfgNorm simplifyCfgControl
   simplifyCfgShape simplifyCfgBypassDataflow venomWfProps
   o1CodeEndCfgRounds o1CodeEndCfgCollapse simplifyCfgProof simplifyCfgSimTools
-  gasFocusFmpCutEntryStatic gasFocusFmpStagePin o1LowerDloadSourceEntry
+  gasFocusFmpCutEntryStatic gasFocusFmpStagePin o1LowerDloadSourceEntry fmpStageBlockSimCode
   fmpStageCoverInv fmpStageCoverMem fmpStageRel fmpLowerDefs fmpStepLayout
   fmpStepStructural fmpAnalysisProps fmpStageFmpStepsEntryLayout
   ctxLookupAgreeHelpers gasFocusFmpCutResidual concretizeLayoutCutSafe
