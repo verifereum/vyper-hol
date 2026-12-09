@@ -15,7 +15,7 @@ Theory fmpStageControl
 Ancestors
   fmpStageRel o1PassContract fmpLowerDefs fmpReclaimDefs fmpWfDefs venomInst
   finite_map list rich_list fmpStepLayout fmpLowerProps
-  fmpStageControlWalk fmpStageControlLayout
+  fmpStageControlWalk fmpStageControlLayout callLayoutDefs
 
 Theorem fmp_control_sum_lower[local]:
   !n f. (!j. j < n ==> 1 <= f j) ==> n <= SUM (GENLIST f n)
@@ -210,6 +210,101 @@ Proof
     (first_x_assum irule >> simp[]) >>
   first_x_assum (qspec_then `n` mp_tac) >> simp[] >>
   gvs[]
+QED
+
+Theorem fmp_control_tidx_lower:
+  idx <= fmp_stage_tidx plan root lbl xs idx
+Proof
+  pure_rewrite_tac[fmp_stage_tidx_def] >>
+  `idx <= SUM (GENLIST (\j. (if (lbl,j) IN FDOM plan then 1 else 0) +
+         (if (EL j xs).inst_opcode = DALLOCA then 4 else 1)) idx)` by
+    (irule fmp_control_sum_lower >> rpt strip_tac >>
+     Cases_on `(lbl,j) IN FDOM plan` >>
+     Cases_on `(EL j xs).inst_opcode = DALLOCA` >> simp[]) >>
+  decide_tac
+QED
+
+Triviality fmp_split_tail_no_param:
+  !xs k acc.
+    split_fmp_entry_from k acc xs = SOME (FmpEntryLayout users retpc tail) ==>
+    no_param_insts tail
+Proof
+  Induct >> simp[split_fmp_entry_from_def, no_param_insts_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >> metis_tac[no_param_insts_def]
+QED
+
+Theorem fmp_control_entry_prefix:
+  split_fmp_entry fn = SOME (FmpEntryLayout users retpc tail) /\
+  fn_entry_label fn = SOME lbl /\ lookup_block lbl fn.fn_blocks = SOME bb ==>
+  ?prefix. bb.bb_instructions = prefix ++ tail /\
+    LENGTH prefix = LENGTH users + LENGTH (OPTION_TO_LIST retpc) /\
+    EVERY (\i. is_param_opcode i.inst_opcode) prefix /\
+    FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions = prefix
+Proof
+  strip_tac >>
+  `no_param_insts tail` by
+    (fs[split_fmp_entry_def, AllCaseEqs()] >>
+     metis_tac[fmp_split_tail_no_param]) >>
+  drule split_fmp_entry_reconstruct >> strip_tac >>
+  drule split_fmp_entry_parameter_prefix >> strip_tac >>
+  `bb = entry` by gvs[fn_entry_label_def, entry_block_def, lookup_block_def, FIND_thm] >>
+  `OPTION_TO_LIST retpc = option_CASE retpc [] (\i. [i])` by
+    (Cases_on `retpc` >> simp[OPTION_TO_LIST_def]) >>
+  `EVERY (\i. is_param_opcode i.inst_opcode) (users ++ OPTION_TO_LIST retpc)` by
+    (fs[EVERY_MEM, is_param_opcode_iff] >> metis_tac[]) >>
+  `FILTER (\i. is_param_opcode i.inst_opcode) tail = []` by
+    fs[FILTER_EQ_NIL, no_param_insts_def, EVERY_MEM] >>
+  qexists_tac `users ++ OPTION_TO_LIST retpc` >>
+  simp[FILTER_APPEND] >>
+  pure_rewrite_tac[GSYM FILTER_APPEND] >>
+  rewrite_tac[FILTER_EQ_ID] >>
+  metis_tac[]
+QED
+
+Theorem fmp_control_source_root:
+  fn_is_context_entry ctx fn /\ lookup_block lbl fn.fn_blocks = SOME bb ==>
+  fmp_stage_root_at infos ctx fn lbl =
+    if fn.fn_fmp_signature = NONE /\
+       (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
+                     info.fi_needs_fmp /\
+                     fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels) /\
+       IS_SOME (split_fmp_entry fn)
+    then SOME (lbl,
+      if fn_entry_label fn = SOME lbl then
+        LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
+      else phi_prefix_length bb.bb_instructions)
+    else NONE
+Proof
+  strip_tac >>
+  Cases_on `FLOOKUP infos fn.fn_name` >>
+  Cases_on `fn.fn_fmp_signature` >>
+  simp[fmp_stage_root_at_def, fmp_stage_roots_def, fmp_stage_root_def,
+       alistTheory.ALOOKUP_def] >>
+  rename1 `FLOOKUP infos fn.fn_name = SOME info` >>
+  Cases_on `info.fi_needs_fmp` >> simp[] >>
+  Cases_on `split_fmp_entry fn`
+  >- (Cases_on `fn.fn_blocks` >> simp[alistTheory.ALOOKUP_def]) >>
+  rename1 `split_fmp_entry fn = SOME layout` >> Cases_on `layout` >>
+  rename1 `split_fmp_entry fn = SOME (FmpEntryLayout users retpc tail)` >>
+  drule split_fmp_entry_reconstruct >> strip_tac >> simp[] >>
+  Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
+  rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+  `!ls (pos : string -> num). ALOOKUP (MAP (\l. (l,pos l)) ls) lbl =
+    if MEM lbl ls then SOME (pos lbl) else NONE` by
+    (Induct >> simp[alistTheory.ALOOKUP_def] >>
+     gen_tac >> Cases_on `lbl = h` >> simp[]) >>
+  first_x_assum (qspecl_then [`labels`,
+    `\l. if l = entry.bb_label then LENGTH users + LENGTH (OPTION_TO_LIST retpc)
+         else case lookup_block l (entry::rest) of
+                SOME b => phi_prefix_length b.bb_instructions | NONE => 0`]
+    mp_tac) >>
+  disch_then (fn th => once_rewrite_tac[BETA_RULE th]) >>
+  Cases_on `MEM lbl labels` >> simp[] >>
+  reverse (Cases_on `lbl = entry.bb_label`)
+  >- (`fn_entry_label fn <> SOME lbl` by
+        (simp[fn_entry_label_def, entry_block_def] >> metis_tac[]) >> fs[]) >>
+  `fn_entry_label fn = SOME lbl` by simp[fn_entry_label_def, entry_block_def] >>
+  drule_all fmp_control_entry_prefix >> simp[]
 QED
 
 Theorem fmp_control_unlowered_no_raw:

@@ -16,7 +16,7 @@ Theory fmpStageFmpStepsInvokePosition
 Ancestors
   fmpStageControl fmpStageControlWalk fmpStageRel fmpLowerDefs
   fmpLowerIndexedProps fmpWfDefs fmpStepLayout callLayoutDefs venomInst
-  fmpEntryRootPhase venomExecProofs finite_map list rich_list arithmetic
+  fmpEntryRootPhase fmpStepContract venomExecProofs finite_map list rich_list arithmetic
 
 Theorem fmp_root_retpc[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -183,6 +183,80 @@ QED
 (* Why: the call and return steps both read the target's INVOKE at the
    control map's index: the source's own INVOKE where the lowering leaves
    the function alone, its lowering otherwise. *)
+Triviality canonical_entry_param_before_body:
+  canonical_param_prefix fn /\ fn_entry_label fn = SOME lbl /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions) ==>
+  is_param_opcode (EL idx bb.bb_instructions).inst_opcode
+Proof
+  simp[canonical_param_prefix_iff] >> strip_tac >>
+  rename1 `no_param_insts tail_insts` >>
+  `bb = entry` by gvs[fn_entry_label_def, entry_block_def, lookup_block_def, FIND_thm] >>
+  qabbrev_tac `prefix = users ++ fmp ++ retpc` >>
+  `EVERY (\i. is_param_opcode i.inst_opcode) prefix` by
+    (gvs[Abbr `prefix`, EVERY_MEM, is_param_opcode_iff] >> metis_tac[]) >>
+  `bb.bb_instructions = prefix ++ tail_insts` by simp[Abbr `prefix`] >>
+  `FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions = prefix` by
+    (`FILTER (\i. is_param_opcode i.inst_opcode) prefix = prefix` by
+       simp[FILTER_EQ_ID] >>
+     `FILTER (\i. is_param_opcode i.inst_opcode) tail_insts = []` by
+       fs[FILTER_EQ_NIL, no_param_insts_def, EVERY_MEM] >>
+     simp[FILTER_APPEND]) >>
+  fs[EL_APPEND1, EVERY_EL]
+QED
+
+Triviality fmp_target_invoke_after_root_slot:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl fn'.fn_blocks = SOME bb' ==>
+  !j. j < (if lbl = THE (fn_entry_label fn) then
+            LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb'.bb_instructions)
+          else phi_prefix_length bb'.bb_instructions) ==>
+      (EL j bb'.bb_instructions).inst_opcode <> INVOKE
+Proof
+  strip_tac >>
+  reverse (Cases_on `lbl = THE (fn_entry_label fn)`) >> simp[]
+  >- (rpt strip_tac >> drule phi_prefix_length_el_phi >> simp[]) >>
+  reverse (Cases_on `fn_entry_label fn`)
+  >- (gvs[fmp_stage_lowered_def] >>
+      `fmp_lower_function ctx sp fn = SOME (fn',sp')` by simp[fmp_lower_function_def] >>
+      drule fmp_lower_function_canonical_param_prefix >> strip_tac >>
+      drule fmp_lower_function_preserves_entry_label >> simp[] >> strip_tac >>
+      rpt strip_tac >>
+      drule_all canonical_entry_param_before_body >> simp[is_param_opcode_def]) >>
+  gvs[fn_entry_label_def, entry_block_def, AllCaseEqs(), lookup_block_def,
+      NULL_EQ_NIL, FIND_thm]
+QED
+
+Triviality fmp_invoke_skip_root_slot:
+  j < LENGTH (TAKE n xs ++ DROP (SUC n) xs) /\
+  (EL j (TAKE n xs ++ DROP (SUC n) xs)).inst_opcode = INVOKE /\
+  (!k. k < n ==> (EL k xs).inst_opcode <> INVOKE) ==>
+  j + 1 < LENGTH xs /\ EL j (TAKE n xs ++ DROP (SUC n) xs) = EL (j + 1) xs
+Proof
+  strip_tac >>
+  `j < LENGTH xs` by (fs[LENGTH_TAKE_EQ, LENGTH_DROP] >> decide_tac) >>
+  `n <= j` by
+    (spose_not_then assume_tac >> `j < n` by decide_tac >>
+     `j < LENGTH (TAKE n xs)` by simp[LENGTH_TAKE_EQ] >>
+     fs[EL_APPEND1, EL_TAKE]) >>
+  `LENGTH (TAKE n xs) = n` by simp[LENGTH_TAKE] >>
+  `j + 1 < LENGTH xs` by (fs[LENGTH_DROP] >> decide_tac) >>
+  `j - n + SUC n = j + 1` by decide_tac >>
+  simp[EL_APPEND_EQN, EL_DROP]
+QED
+
+Triviality fmp_stage_root_needs:
+  fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE ==>
+  (fmp_stage_root infos ctx fn <> NONE <=>
+    ?info. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp)
+Proof
+  strip_tac >> eq_tac
+  >- (Cases_on `FLOOKUP infos fn.fn_name` >> simp[fmp_stage_root_def] >>
+      IF_CASES_TAC >> simp[]) >>
+  strip_tac >> drule_all fmp_stage_root_exists >> strip_tac >> simp[]
+QED
+
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
@@ -274,7 +348,77 @@ Theorem fmp_stage_invoke_at:
      (?sp sp'. fmp_lower_inst infos ctx runner sp (EL idx bb.bb_instructions) =
         SOME ([EL j bb'.bb_instructions],sp')))
 Proof
-  cheat
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  Cases_on `fn.fn_fmp_signature = NONE /\
+    ?info. FLOOKUP infos fn.fn_name = SOME info /\
+      (info.fi_needs_fmp \/ info.fi_publishes_fmp)`
+  >- (pop_assum (fn th => map_every assume_tac (CONJUNCTS th)) >>
+      `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+        bb.bb_label = rl ==> rp <= idx` by
+        (rpt strip_tac >> irule fmp_stage_past_root >>
+         qexistsl_tac [`bb`, `ctx`, `fn`, `fn'`, `infos`, `rl`, `runner`] >>
+         gvs[]) >>
+      `idx <= LENGTH bb.bb_instructions` by decide_tac >>
+      drule_all fmp_stage_tidx_code >> strip_tac >>
+      qpat_x_assum `bb.bb_label = lbl`
+        (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE[th])) >>
+      `DROP idx bb.bb_instructions =
+        EL idx bb.bb_instructions :: DROP (SUC idx) bb.bb_instructions` by
+        simp[DROP_CONS_EL] >>
+      qpat_x_assum `DROP idx bb.bb_instructions = _` SUBST_ALL_TAC >>
+      drule_all fmp_walk_invoke_head >> strip_tac >>
+      qmatch_asmsub_abbrev_tac `EL restore code` >>
+      qmatch_asmsub_abbrev_tac `DROP pos _ = code` >>
+      `(EL restore code).inst_opcode = INVOKE` by
+        (drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]) >>
+      `(fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
+          (?roots. fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots)) <=>
+        (fn_is_context_entry ctx fn /\
+          (?info labels. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp /\
+             fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels))` by
+        (drule_all fmp_stage_root_needs >> metis_tac[]) >>
+      qpat_x_assum `DROP pos _ = code` (SUBST_ALL_TAC o GSYM) >>
+      `restore + pos < LENGTH xs` by
+        (qpat_assum `restore < LENGTH (DROP pos xs)` mp_tac >>
+         pure_rewrite_tac[LENGTH_DROP] >> decide_tac) >>
+      `EL restore (DROP pos xs) = EL (restore + pos) xs` by simp[EL_DROP] >>
+      `(EL (restore + pos) xs).inst_opcode = INVOKE` by metis_tac[] >>
+      qexists_tac `bb'` >>
+      Cases_on `fn_is_context_entry ctx fn /\
+        (?info labels. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp /\
+           fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels)`
+      >- (fs[] >>
+          `!j. j < n ==> (EL j bb'.bb_instructions).inst_opcode <> INVOKE` by
+            metis_tac[fmp_target_invoke_after_root_slot] >>
+          `xs = TAKE n bb'.bb_instructions ++ DROP (SUC n) bb'.bb_instructions` by metis_tac[] >>
+          qpat_x_assum `xs = TAKE _ _ ++ _` SUBST_ALL_TAC >>
+          drule_all fmp_invoke_skip_root_slot >> strip_tac >>
+          fs[] >>
+          metis_tac[]) >>
+      `xs = bb'.bb_instructions` by metis_tac[] >>
+      `~(fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
+           (?roots. fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots))` by
+        metis_tac[] >>
+      qpat_assum `~(fn_is_context_entry _ _ /\ _ /\ _)`
+        (fn th => pure_rewrite_tac[EQF_INTRO th]) >>
+      gvs[] >>
+      disj2_tac >> qexistsl_tac [`sp''`, `sp'''`] >> simp[]) >>
+  drule_all fmp_stage_unlowered >> strip_tac >>
+  drule_all fmp_control_unlowered_no_raw >> strip_tac >>
+  `!j. j < idx ==> (EL j bb.bb_instructions).inst_opcode <> DALLOCA` by
+    (rpt strip_tac >>
+     `j < LENGTH bb.bb_instructions` by decide_tac >>
+     `MEM (EL j bb.bb_instructions) (fn_insts fn)` by
+       (simp[fn_insts_def] >> irule venomFnInstsProofsTheory.mem_fn_insts_blocks >>
+        qexists_tac `bb` >> simp[EL_MEM]) >>
+     fs[no_raw_fmp_ops_def, EVERY_MEM] >>
+     metis_tac[CONJUNCT1 is_raw_fmp_opcode_def]) >>
+  `fmp_stage_tidx (FEMPTY : fmp_reclaim_plan) NONE lbl bb.bb_instructions idx = idx` by
+    (simp_tac bool_ss [fmp_stage_tidx_def, optionTheory.option_case_def, ADD_0] >>
+     irule fmp_control_width_one >> simp[]) >>
+  qexistsl_tac [`bb`, `idx`] >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
