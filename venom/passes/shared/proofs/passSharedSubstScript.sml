@@ -408,14 +408,6 @@ val label_op_tac =
          (qspec_then `Var vn` mp_tac) >> label_op_simp) >>
     Cases_on `g (Var vn)` >> label_op_simp];
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  Cases_on `inst.inst_opcode` >> opcode_filter_tac >>
-  qpat_x_assum `inst.inst_opcode = _` rewrite_step_inst_base_opcode >>
-  qpat_x_assum `!op. eval_operand (g op) s = _` operand_map_finish
-QED
-*)
 Theorem step_inst_base_operands_irrelevant_safe[local]:
   !g inst s.
     (!op. eval_operand (g op) s = eval_operand op s) /\
@@ -435,7 +427,17 @@ Theorem step_inst_base_operands_irrelevant_safe[local]:
     step_inst_base (inst with inst_operands := MAP g inst.inst_operands) s =
     step_inst_base inst s
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
+      namedCases_on `inst.inst_operands` ["", "operand operands"] >> gvs[] >>
+      qpat_x_assum `!a. eval_operand (g a) s = eval_operand a s`
+        (qspec_then `operand` assume_tac) >>
+      Cases_on `operand` >> gvs[] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> gvs[eval_operand_def])) >>
+  Cases_on `inst.inst_opcode` >> opcode_filter_tac >>
+  qpat_x_assum `inst.inst_opcode = _` rewrite_step_inst_base_opcode >>
+  qpat_x_assum `!op. eval_operand (g op) s = _` operand_map_finish
 QED
 
 Triviality operand_case_nonlabel[local]:
@@ -525,15 +527,6 @@ Proof
           simp_tac djmp_op_ss [ops_th, labels_th, eval_th])))))
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  Cases_on `inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ \/
-            inst.inst_opcode = DJMP`
-  >- (irule step_inst_base_operands_irrelevant_label >> simp[])
-  >> (irule step_inst_base_operands_irrelevant_safe >> gvs[])
-QED
-*)
 Theorem step_inst_base_operands_irrelevant[local]:
   !g inst s.
     (!op. eval_operand (g op) s = eval_operand op s) /\
@@ -552,7 +545,11 @@ Theorem step_inst_base_operands_irrelevant[local]:
     step_inst_base (inst with inst_operands := MAP g inst.inst_operands) s =
     step_inst_base inst s
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ \/
+            inst.inst_opcode = DJMP`
+  >- (irule step_inst_base_operands_irrelevant_label >> simp[])
+  >> (irule step_inst_base_operands_irrelevant_safe >> gvs[])
 QED
 
 (* ===================================================================== *)
@@ -666,7 +663,22 @@ val operand_shape_tac = asm_simp_tac operand_shape_ss [];
 (* ===== step_inst substitution correctness ============================ *)
 (* ===================================================================== *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem subst_operands_correct:
+  !fuel ctx inst s old new_op v.
+    lookup_var old s = SOME v /\
+    eval_operand new_op s = SOME v /\
+    inst.inst_opcode <> PHI /\
+    inst.inst_opcode <> PARAM /\
+    inst.inst_opcode <> FMP_PARAM /\
+    inst.inst_opcode <> RETPC_PARAM /\
+    ~is_alloca_op inst.inst_opcode /\
+    inst.inst_opcode <> LOG /\
+    (inst.inst_opcode = DRET ==> IS_SOME (parse_dret_shape inst)) /\
+    (!lbl. new_op <> Label lbl) /\
+    (inst.inst_opcode = INITIAL_FMP ==>
+      (inst_wf (subst_operands old new_op inst) <=> inst_wf inst)) ==>
+    step_inst fuel ctx (subst_operands old new_op inst) s =
+    step_inst fuel ctx inst s
 Proof
   rpt strip_tac >>
   `!op. eval_operand (subst_operand old new_op op) s =
@@ -686,13 +698,16 @@ Proof
       irule step_inst_base_dret_map >>
       simp[parse_dret_shape_subst_operand, eval_operands_map_thm]) >>
   simp[step_inst_non_invoke] >>
-  irule step_inst_base_operands_irrelevant >> simp[]
+  irule step_inst_base_operands_irrelevant >> simp[] >>
+  rw[] >> fs[inst_wf_def, subst_operands_def]
 QED
-*)
-Theorem subst_operands_correct:
-  !fuel ctx inst s old new_op v.
-    lookup_var old s = SOME v /\
-    eval_operand new_op s = SOME v /\
+
+Theorem subst_operands_map_correct:
+  !fuel ctx inst s subs.
+    (!v new_op. FLOOKUP subs v = SOME new_op ==>
+                IS_SOME (eval_operand new_op s) /\
+                eval_operand new_op s = eval_operand (Var v) s /\
+                (!lbl. new_op <> Label lbl)) /\
     inst.inst_opcode <> PHI /\
     inst.inst_opcode <> PARAM /\
     inst.inst_opcode <> FMP_PARAM /\
@@ -700,16 +715,10 @@ Theorem subst_operands_correct:
     ~is_alloca_op inst.inst_opcode /\
     inst.inst_opcode <> LOG /\
     (inst.inst_opcode = DRET ==> IS_SOME (parse_dret_shape inst)) /\
-    (!lbl. new_op <> Label lbl) /\
     (inst.inst_opcode = INITIAL_FMP ==>
-      (inst_wf (subst_operands old new_op inst) <=> inst_wf inst)) ==>
-    step_inst fuel ctx (subst_operands old new_op inst) s =
+      (inst_wf (subst_operands_map subs inst) <=> inst_wf inst)) ==>
+    step_inst fuel ctx (subst_operands_map subs inst) s =
     step_inst fuel ctx inst s
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>
   `!op. eval_operand (subst_op_map subs op) s =
@@ -731,28 +740,8 @@ Proof
       irule step_inst_base_dret_map >>
       simp[parse_dret_shape_subst_op_map, eval_operands_map_thm]) >>
   simp[step_inst_non_invoke] >>
-  irule step_inst_base_operands_irrelevant >> simp[]
-QED
-*)
-Theorem subst_operands_map_correct:
-  !fuel ctx inst s subs.
-    (!v new_op. FLOOKUP subs v = SOME new_op ==>
-                IS_SOME (eval_operand new_op s) /\
-                eval_operand new_op s = eval_operand (Var v) s /\
-                (!lbl. new_op <> Label lbl)) /\
-    inst.inst_opcode <> PHI /\
-    inst.inst_opcode <> PARAM /\
-    inst.inst_opcode <> FMP_PARAM /\
-    inst.inst_opcode <> RETPC_PARAM /\
-    ~is_alloca_op inst.inst_opcode /\
-    inst.inst_opcode <> LOG /\
-    (inst.inst_opcode = DRET ==> IS_SOME (parse_dret_shape inst)) /\
-    (inst.inst_opcode = INITIAL_FMP ==>
-      (inst_wf (subst_operands_map subs inst) <=> inst_wf inst)) ==>
-    step_inst fuel ctx (subst_operands_map subs inst) s =
-    step_inst fuel ctx inst s
-Proof
-  cheat
+  irule step_inst_base_operands_irrelevant >> simp[] >>
+  rw[] >> fs[inst_wf_def, subst_operands_map_def]
 QED
 
 (* Helper: subst_op_map preserves all-Label lists (from inst_wf DJMP) *)
