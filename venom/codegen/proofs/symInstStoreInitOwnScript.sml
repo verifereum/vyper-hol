@@ -266,7 +266,16 @@ Theorem sym_initial_fmp_inst_symbolic_run_mode_core:
     (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
       FLOOKUP final.sym_mem_labels b = FLOOKUP labs0 b)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `MEM inst (fn_insts fn)`
+    (mp_tac o MATCH_MP venomFnInstsProofsTheory.fn_insts_mem_block) >>
+  strip_tac >>
+  `inst_wf inst` by
+    (qpat_x_assum `codegen_ready_fn fn` mp_tac >>
+     simp[codegen_ready_fn_def, venomWfTheory.fn_inst_wf_def] >>
+     metis_tac[]) >>
+  qpat_x_assum `inst_wf inst` mp_tac >>
+  simp[venomWfTheory.inst_wf_def]
 QED
 
 Theorem sym_initial_fmp_inst_symbolic_run_own:

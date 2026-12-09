@@ -288,7 +288,24 @@ Theorem static_placed_rows[local]:
      ?e rank I edge.
        ^table_tm p cc f {e} {} e rank I edge /\ I e = iface b H)
 Proof
-  cheat
+  lets >> rpt gen_tac >> strip_tac >>
+  drule_all (norm_lets placed_static_emit_rows) >>
+  disch_then (qspecl_then [`f`,`cc`,`H`] mp_tac) >>
+  disch_then (CONJUNCTS_THEN2 (mk_asm "continuing") (mk_asm "terminal")) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> asm "continuing" drule_all >> strip_tac >>
+      qexistsl [`V`,`e`,`z`,`rank`,
+        `\x. (pc x,height x,need x,tag x,boolean x)`,`edge`] >>
+      lets >> pure_rewrite_tac [FST,SND,GSYM CONJ_ASSOC] >>
+      RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      simp[PAIR_EQ,FUN_EQ_THM]) >>
+  strip_tac >> asm "terminal" drule_all >> strip_tac >>
+  qexistsl [`e`,`rank`,`\x. (pc x,height x,need x,tag x,boolean x)`,`edge`] >>
+  lets >> pure_rewrite_tac [FST,SND,GSYM CONJ_ASSOC] >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  simp[PAIR_EQ,FUN_EQ_THM]
 QED
 
 Theorem static_rows_prepend[local]:
