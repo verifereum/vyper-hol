@@ -395,11 +395,39 @@ Proof
   simp[EL_TAKE, LENGTH_TAKE]
 QED
 
+Theorem fmp_runner_entry_result[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  entry_fn_no_return fn /\ terminates (run_blocks fuel C fn s) /\
+  fmp_stage_result D C C' vs (w2n vs'.vs_initial_fmp) (w2n fmp) eom
+    [] [] fn [] (run_blocks fuel C fn s) r ==>
+  dead_result_rel D (run_blocks fuel C fn s) r /\
+  (!a se a' te.
+     run_blocks fuel C fn s = Abort a se /\ r = Abort a' te ==>
+     LIST_REL (request_agree_except D) se.vs_requests te.vs_requests)
+Proof
+  Cases_on `run_blocks fuel C fn s` >>
+  fs[terminates_def, run_blocks_not_OK, fmp_stage_result_def] >>
+  rpt strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  fs[entry_fn_no_return_def, EVERY_MEM] >> res_tac >> gvs[]
+QED
+
 (* Why: the context entry's first block has no PHIs, the root is skipped
    (fmp_root_skip), and the runner relates the entry's run.  A run of the
    entry never returns (entry_fn_no_return), and run_blocks never ends
    OK. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem fmp_runner_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  terminates (run_context fuel C vs) ==>
+  dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs') /\
+  (!a se a' te.
+     run_context fuel C vs = Abort a se /\
+     run_context fuel C' vs' = Abort a' te ==>
+     LIST_REL (request_agree_except D) se.vs_requests te.vs_requests) /\
+  (!se te.
+     run_context fuel C vs = Abort Revert_abort se /\
+     run_context fuel C' vs' = Abort Revert_abort te ==>
+     te.vs_returndata = se.vs_returndata)
 Proof
   strip_tac >>
   `?name. C.ctx_entry = SOME name` by
@@ -427,10 +455,12 @@ Proof
     (irule ld_terminating_run_entry >> simp[] >> metis_tac[]) >>
   `s1 = vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                    vs_inst_idx := 0 |>` by metis_tac[dload_no_phi_entry] >>
+  `enters_block fn s1 s1` by fs[] >>
   `frame_reachable vs C [] [] FEMPTY entry_taint fn i s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
   drule_all (unw fmp_stage_entry) >>
-  disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bb'`, `fnT`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bb'`, `fnT`]
+    (map_every assume_tac o CONJUNCTS)) >>
   drule fmp_stage_rel_lowered >> strip_tac >>
   drule_all fmp_stage_lowered_shape >> strip_tac >>
   `C'.ctx_entry = SOME name` by gvs[fmp_stage_ctx_def, ctx_pass_stage_def] >>
@@ -451,30 +481,12 @@ Proof
   disch_then (qspecl_then [`fn`, `s1`, `s1`, `i`, `[]`, `[]`, `FEMPTY`,
     `entry_taint`, `FEMPTY`, `lo`, `t0`, `t0`, `t1`,
     `[]`, `fn'`, `bb`] mp_tac) >>
-  impl_tac >- (gvs[] >> gen_tac >> DISJ2_TAC >> qexists_tac `n` >> simp[]) >>
-  strip_tac >> simp[] >>
-  qpat_x_assum `fmp_stage_result _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  Cases_on `run_blocks fuel C fn s1` >>
-  gvs[terminates_def, run_blocks_not_OK, fmp_stage_result_def] >>
-  strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  gvs[entry_fn_no_return_def, EVERY_MEM] >> res_tac >> gvs[]
-QED
-*)
-Theorem fmp_runner_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  terminates (run_context fuel C vs) ==>
-  dead_result_rel D (run_context fuel C vs) (run_context fuel C' vs') /\
-  (!a se a' te.
-     run_context fuel C vs = Abort a se /\
-     run_context fuel C' vs' = Abort a' te ==>
-     LIST_REL (request_agree_except D) se.vs_requests te.vs_requests) /\
-  (!se te.
-     run_context fuel C vs = Abort Revert_abort se /\
-     run_context fuel C' vs' = Abort Revert_abort te ==>
-     te.vs_returndata = se.vs_returndata)
-Proof
-  cheat
+  impl_tac >- (simp[] >> gen_tac >> DISJ2_TAC >> qexists_tac `n` >> simp[]) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `terminates (run_blocks fuel C fn s1)` by fs[] >>
+  `run_context fuel C vs = run_blocks fuel C fn s1` by fs[] >>
+  drule_all fmp_runner_entry_result >> strip_tac >>
+  qpat_x_assum `s1 = _` SUBST_ALL_TAC >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
