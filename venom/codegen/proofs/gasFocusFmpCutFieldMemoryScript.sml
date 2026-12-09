@@ -2230,10 +2230,40 @@ Theorem focus_fmp_cut_target_memory_fields:
   dead_wf D /\ fmp_free_ctx C3 /\ taint_within_upto D n C3 root3 /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   ^cut_fields /\
-  eom <= w2n root4.vs_initial_fmp /\ fmp_variant_room (SOME fmp) C4 root4 /\
+  ^cut_block_fields /\
+  max_live_eom C4 = SOME eom /\ fmp_variant_room (SOME fmp) C4 root4 /\
+  (!l end_bound. FLOOKUP src.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\
   callee_first names C3.ctx_functions ==>
   mem_inv (\ctx fn inst t. gas_cut n root4 t ==> lowered_mem_fact eom ctx fn inst t)
     C4 root4
 Proof
-  cheat
+  strip_tac >>
+  rewrite_tac[mem_inv_raw_reachable] >> conj_tac
+  >- (`src.fn_fmp_signature = NONE /\ pre_fmp_ops src` by
+        (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
+      drule_all focus_fmp_selected_root_pin >> strip_tac >>
+      `C4.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >> metis_tac[]) >>
+  simp[] >> rpt strip_tac >> rename1 `raw_reachable root4 C4 fn' ti t` >>
+  drule ptr_raw_reachable_frame >> strip_tac >>
+  `active_inst fn' ti t` by metis_tac[scfg_frame_reachable_active] >>
+  drule_all cut_frame_coverage >>
+  disch_then (DISJ_CASES_THEN strip_assume_tac)
+  >- (`ALL_DISTINCT (fn_labels fn')` by
+        (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >>
+         metis_tac[lookup_function_MEM]) >>
+      Cases_on `t.vs_inst_idx < u.vs_inst_idx`
+      >- (`fmp_inserted_op ti.inst_opcode` by
+            (drule_all focus_fmp_cut_inserted_residual >> simp[]) >>
+          gvs[fmp_inserted_op_def, lowered_mem_fact_def, lowered_mem_ok_def,
+              inst_mem_ranges_def, source_memory_read_ranges_def,
+              codegenRelTheory.source_memory_write_ranges_def]) >>
+      `t = u` by
+        (`u.vs_inst_idx - t.vs_inst_idx = 0` by decide_tac >>
+         metis_tac[fmp_target_run_zero]) >>
+      qpat_x_assum `t = u` SUBST_ALL_TAC >>
+      `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
+      drule_all cut_source_points >> strip_tac >>
+      drule_all focus_fmp_cut_point_memory >> simp[NoAsms]) >>
+  drule_all focus_fmp_cut_tail_observation >>
+  disch_then (qspecl_then [`eom`, `C4`] (ACCEPT_TAC o CONJUNCT1))
 QED
