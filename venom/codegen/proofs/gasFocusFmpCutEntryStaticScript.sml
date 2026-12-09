@@ -50,23 +50,12 @@ Proof
       Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >> metis_tac[])
   >> `fmp_stage_roots infos ctx fn <> []` by
        (strip_tac >> fs[fmp_stage_root_at_def]) >>
-  `?bb init bound.
-       MEM (lbl,0) (fmp_stage_roots infos ctx fn) /\
-       lookup_block lbl fn'.fn_blocks = SOME bb /\
-       MEM init bb.bb_instructions /\ init.inst_opcode = INITIAL_FMP /\
-       init.inst_operands = [Lit bound] /\ init.inst_outputs = [runner] /\
-       seed = initial_fmp_value (w2n v.vs_initial_fmp) (w2n bound)` by
-    (qpat_x_assum `fmp_entry_floor_witness _ _ _ _ _ _ _ _` mp_tac >>
-     simp[fmp_entry_floor_witness_def] >> strip_tac >> gvs[] >>
-     qexistsl_tac [`mk_inst id INITIAL_FMP [Lit bound] [runner]`, `bound`] >>
-     gvs[fmp_stage_root_at_def, get_instruction_def, AllCaseEqs(), mk_inst_def] >>
-     Cases_on `bb.bb_instructions` >> gvs[] >> metis_tac[alistTheory.ALOOKUP_MEM]) >>
   gvs[o1_initial_state_ok_def, fmp_stage_tidx_def,
       fmp_env_rel_def, fmp_params_rel_def, fmp_value_rel_def,
       ld_value_agree_def, word_agree_except_def, lookup_var_def,
       fmp_frontier_rel_def, fmp_frame_covers_def, fmp_ledger_link_def] >>
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
-  qexistsl_tac [`lbl`, `0`, `bb`, `init`, `bound`] >> simp[]
+  qexists_tac `seed` >> simp[]
 QED
 
 Triviality cut_entry_stage_static:
