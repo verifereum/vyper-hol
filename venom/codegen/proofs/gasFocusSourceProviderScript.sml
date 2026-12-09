@@ -5918,7 +5918,7 @@ Theorem focus_source_cut_provider_for:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
@@ -6266,6 +6266,7 @@ Theorem focus_source_cut_provider_for:
           vs_initial_fmp := fmp; vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   `!raw.
       ?f7 f extra.
         mem_inv (\ctx fn inst u.
@@ -6398,7 +6399,7 @@ Theorem focus_source_cut_provider:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
