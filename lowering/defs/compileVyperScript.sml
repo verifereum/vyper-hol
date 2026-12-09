@@ -32,6 +32,7 @@ Ancestors
   vyperAST
   vyperABIEntries
   vyperGetter constSubst
+  vyperTypeSystem exprCallBounds
   byte
 
 
@@ -310,6 +311,10 @@ Definition getter_join_literal_types_def:
   getter_join_literal_types (ArrayT ty a) (ArrayT ty' b) =
     ArrayT (getter_join_literal_types ty ty')
       (if a = b then a else Dynamic (MAX (bound_length a) (bound_length b))) /\
+  getter_join_literal_types (BaseT (StringT a)) (BaseT (StringT b)) =
+    BaseT (StringT (MAX a b)) /\
+  getter_join_literal_types (BaseT (BytesT (Dynamic a))) (BaseT (BytesT (Dynamic b))) =
+    BaseT (BytesT (Dynamic (MAX a b))) /\
   getter_join_literal_types NoneT ty = ty /\
   getter_join_literal_types ty _ = ty
 End
@@ -326,6 +331,12 @@ Definition getter_literal_type_def:
      | t::ts => ArrayT (FOLDL getter_join_literal_types t ts) (Fixed (LENGTH es))) /\
   getter_literal_type (Subscript ty e idx) =
     getter_subscript_type (getter_literal_type e) ty /\
+  getter_literal_type (Literal (BaseT (StringT _)) (StringL s)) =
+    BaseT (StringT (LENGTH s)) /\
+  getter_literal_type (Literal (BaseT (BytesT (Dynamic _))) (BytesL bs)) =
+    BaseT (BytesT (Dynamic (LENGTH bs))) /\
+  getter_literal_type (Literal (BaseT (BytesT (Dynamic _))) (HexBytesL bs)) =
+    BaseT (BytesT (Dynamic (LENGTH bs))) /\
   getter_literal_type e = expr_type e /\
   getter_literal_types [] = [] /\
   getter_literal_types (e::es) = getter_literal_type e :: getter_literal_types es
@@ -333,12 +344,19 @@ End
 
 Definition getter_literal_copy_def:
   getter_literal_copy (ArrayT elem bd) (Builtin ty (MakeArray (SOME old) _) es) =
-    (let elt = if elem = NoneT then old else elem in
-     Builtin (ArrayT elt bd) (MakeArray (SOME elt) bd)
-       (getter_literal_copies elt es)) /\
+    (let copies = getter_literal_copies elem es in
+     let elt = case copies of [] => if elem = NoneT then old else elem
+                            | first::_ => expr_type first in
+     Builtin (ArrayT elt bd) (MakeArray (SOME elt) bd) copies) /\
   getter_literal_copy ty (Subscript old e idx) =
     (let e' = getter_literal_copy (getter_literal_type e) e in
      Subscript (getter_subscript_type (expr_type e') old) e' idx) /\
+  getter_literal_copy (BaseT (StringT n)) (Literal old (StringL s)) =
+    Literal (BaseT (StringT n)) (StringL s) /\
+  getter_literal_copy (BaseT (BytesT (Dynamic n))) (Literal old (BytesL bs)) =
+    Literal (BaseT (BytesT (Dynamic n))) (BytesL bs) /\
+  getter_literal_copy (BaseT (BytesT (Dynamic n))) (Literal old (HexBytesL bs)) =
+    Literal (BaseT (BytesT (Dynamic n))) (HexBytesL bs) /\
   getter_literal_copy ty e = e /\
   getter_literal_copies ty [] = [] /\
   getter_literal_copies ty (e::es) =
@@ -358,6 +376,11 @@ Definition public_getter_base_def:
   public_getter_base ns ty _ = TopLevelName ty ns
 End
 
+Definition getter_array_return_type_def:
+  getter_array_return_type (ArrayT ty _) = getter_array_return_type ty /\
+  getter_array_return_type ty = ty
+End
+
 Definition public_getter_def:
   public_getter (VariableDecl (Public nr) mut id typ slot) =
     (let ne = public_getter_base (NONE, id) typ mut in
@@ -366,7 +389,7 @@ Definition public_getter_def:
      else
        let (gm, gn, args, dflts, ret, body) =
          getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type (expr_type ne))) in
-       SOME (gm, gn, F, id, args, dflts, ret, body)) /\
+       SOME (gm, gn, F, id, args, dflts, getter_array_return_type typ, body)) /\
   public_getter (HashMapDecl (Public nr) tr id kt vt slot) =
     (let (gm, gn, args, dflts, ret, body) =
        getter nr (TopLevelName NoneT (NONE, id)) kt vt in
@@ -391,11 +414,7 @@ Proof
 QED
 
 Definition getter_literal_layout_def:
-  getter_literal_layout (Literal (BaseT bt) (IntL i)) =
-    (case bt of
-       UintT n => within_int_bound (Unsigned n) i
-     | IntT n => within_int_bound (Signed n) i
-     | _ => F) /\
+  getter_literal_layout (Literal ty l) = well_typed_literal ty l /\
   getter_literal_layout (Builtin (TupleT tys) (MakeArray NONE (Fixed n)) es) =
     (n = LENGTH es /\ MAP expr_type es = tys /\ getter_literal_layouts es) /\
   getter_literal_layout (Builtin ty (MakeArray (SOME elem) bd) es) =
@@ -406,18 +425,49 @@ Definition getter_literal_layout_def:
   getter_literal_layouts (e::es) = (getter_literal_layout e /\ getter_literal_layouts es)
 End
 
+Definition tuple_array_element_def:
+  tuple_array_element (TupleT _) = T /\
+  tuple_array_element (ArrayT ty _) = tuple_array_element ty /\
+  tuple_array_element _ = F
+End
+
 Definition fold_getter_projection_def:
   fold_getter_projection (Subscript ty base idx) =
     (let base' = fold_getter_projection base in
-     case (base',idx) of
-     | (Builtin aty (MakeArray (SOME (TupleT tys)) (Fixed n)) es,
+     let idx' = fold_getter_projection idx in
+     case (base',idx') of
+     | (Builtin aty (MakeArray (SOME elem) _) es,
         Literal _ (IntL i)) =>
-         if ty = TupleT tys /\ getter_literal_layout base' /\
-            getter_literal_layout idx /\ 0 <= i /\ Num i < n
+         if ty = elem /\ tuple_array_element elem /\ getter_literal_layout base' /\
+            getter_literal_layout idx' /\ 0 <= i /\ Num i < LENGTH es
          then EL (Num i) es
-         else Subscript ty base' idx
-     | _ => Subscript ty base' idx) /\
-  fold_getter_projection e = e
+         else Subscript ty base' idx'
+     | _ => Subscript ty base' idx') /\
+  fold_getter_projection (IfExp ty test yes no) =
+    IfExp ty (fold_getter_projection test) (fold_getter_projection yes)
+      (fold_getter_projection no) /\
+  fold_getter_projection (StructLit ty ns fields) =
+    StructLit ty ns (MAP (λfield. (FST field, fold_getter_projection (SND field))) fields) /\
+  fold_getter_projection (Attribute ty e id) = Attribute ty (fold_getter_projection e) id /\
+  fold_getter_projection (Builtin ty bi es) = Builtin ty bi (MAP fold_getter_projection es) /\
+  fold_getter_projection (TypeBuiltin ty bi t es) =
+    TypeBuiltin ty bi t (MAP fold_getter_projection es) /\
+  fold_getter_projection (Pop ty tgt) = Pop ty (fold_projection_base_target tgt) /\
+  fold_getter_projection (Call ty ct es d) =
+    Call ty ct (MAP fold_getter_projection es) (OPTION_MAP fold_getter_projection d) /\
+  fold_getter_projection e = e /\
+  fold_projection_base_target (SubscriptTarget tgt e) =
+    SubscriptTarget (fold_projection_base_target tgt) (fold_getter_projection e) /\
+  fold_projection_base_target (AttributeTarget tgt id) =
+    AttributeTarget (fold_projection_base_target tgt) id /\
+  fold_projection_base_target tgt = tgt
+Termination
+  WF_REL_TAC `measure (\x. case x of
+    INL e => expr_size e | INR tgt => base_assignment_target_size tgt)` >>
+  rw[] >> gvs[expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def] >>
+  imp_res_tac expr_list_member_bound >> simp[] >>
+  rename1 `MEM (_, field) fields` >>
+  drule expr_struct_field_bound >> simp[expr_size_def]
 End
 
 Definition fold_getter_body_def:
@@ -426,16 +476,59 @@ Definition fold_getter_body_def:
   fold_getter_body f = f
 End
 
+Definition fold_projection_target_def:
+  fold_projection_target (BaseTarget tgt) = BaseTarget (fold_projection_base_target tgt) /\
+  fold_projection_target (TupleTarget tgts) = TupleTarget (MAP fold_projection_target tgts)
+End
+
+Definition fold_projection_error_def:
+  fold_projection_error (CustomError ns es fs) =
+    CustomError ns (MAP fold_getter_projection es) (MAP (I ## fold_getter_projection) fs)
+End
+
+Definition fold_projection_stmt_def:
+  fold_projection_stmt (Expr e) = Expr (fold_getter_projection e) /\
+  fold_projection_stmt (For id ty it n body) =
+    For id ty (case it of Array e => Array (fold_getter_projection e)
+               | Range a b => Range (fold_getter_projection a) (fold_getter_projection b))
+      n (fold_projection_stmts body) /\
+  fold_projection_stmt (If e a b) =
+    If (fold_getter_projection e) (fold_projection_stmts a) (fold_projection_stmts b) /\
+  fold_projection_stmt (Assert e r) =
+    Assert (fold_getter_projection e)
+      (case r of AssertReason msg => AssertReason (fold_getter_projection msg)
+       | AssertCustomError err => AssertCustomError (fold_projection_error err)
+       | _ => r) /\
+  fold_projection_stmt (Log ns es) = Log ns (MAP fold_getter_projection es) /\
+  fold_projection_stmt (Raise r) =
+    Raise (case r of RaiseReason msg => RaiseReason (fold_getter_projection msg)
+           | RaiseCustomError err => RaiseCustomError (fold_projection_error err)
+           | _ => r) /\
+  fold_projection_stmt (Return e) = Return (OPTION_MAP fold_getter_projection e) /\
+  fold_projection_stmt (Assign t e) = Assign (fold_projection_target t) (fold_getter_projection e) /\
+  fold_projection_stmt (AugAssign ty t bi e) =
+    AugAssign ty (fold_projection_base_target t) bi (fold_getter_projection e) /\
+  fold_projection_stmt (Append t e) = Append (fold_projection_base_target t) (fold_getter_projection e) /\
+  fold_projection_stmt (Extend t e) = Extend (fold_projection_base_target t) (fold_getter_projection e) /\
+  fold_projection_stmt (AnnAssign id ty e) = AnnAssign id ty (fold_getter_projection e) /\
+  fold_projection_stmt stmt = stmt /\
+  fold_projection_stmts [] = [] /\
+  fold_projection_stmts (stmt::stmts) = fold_projection_stmt stmt :: fold_projection_stmts stmts
+End
+
+Definition fold_projection_fn_def:
+  fold_projection_fn (mut,nr,rr,name,args,dflts,ret,body) =
+    (mut,nr,rr,name,args,dflts,ret,fold_projection_stmts body)
+End
+
 Definition classify_functions_def:
   classify_functions tops =
     let env = module_consts_env tops [] in
     let (exts, ints, fb, ctor) =
       FOLDR classify_function ([], [], NONE, NONE) tops in
-    (MAP (subst_consts_fn env) exts ++
-       MAP (fold_getter_body o subst_consts_fn env) (public_getters tops),
-     MAP (subst_consts_fn env) ints,
-     OPTION_MAP (subst_consts_fn env) fb,
-     OPTION_MAP (subst_consts_fn env) ctor)
+    let sub = fold_projection_fn o subst_consts_fn env in
+    (MAP sub (exts ++ public_getters tops), MAP sub ints,
+     OPTION_MAP sub fb, OPTION_MAP sub ctor)
 End
 
 (* ===== Memory Allocation ===== *)

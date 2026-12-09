@@ -67,6 +67,14 @@ expected bytes to encode the current discrepancy.
 
 ## Oracle generation
 
+The `folding/` fixtures use Vyper v0.5.0b3 with experimental codegen,
+Prague, O1, assembly optimization enabled, and bytecode metadata disabled.
+`evalCompilerConstantFoldingTheory` checks the frontend on all five inputs
+and exact deploy and runtime parity on four. The nested empty array test
+checks successful compilation and the declared `uint256` return. For that
+case the tag keeps `Never` as the zero-capacity array's element type and
+emits a different instruction sequence after the inner bounds check.
+
 `all-fixtures.txt` lists every source, including the pending witness. The retained
 `oracle/` files contain annotated AST/layout, deployment/runtime hex and a SHA256
 provenance receipt generated with Vyper at `VYPER_PIN`, Python 3.11.11 and hash

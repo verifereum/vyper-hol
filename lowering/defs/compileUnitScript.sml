@@ -392,7 +392,7 @@ Definition public_getter_src_def:
      else
        let (gm, gn, args, dflts, ret, body) =
          getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type (expr_type ne))) in
-       SOME (gm, gn, F, id, args, dflts, ret, body)) /\
+       SOME (gm, gn, F, id, args, dflts, getter_array_return_type typ, body)) /\
   public_getter_src src (HashMapDecl (Public nr) tr id kt vt slot) =
     (let (gm, gn, args, dflts, ret, body) =
        getter nr (TopLevelName NoneT (src, id)) kt vt in
@@ -493,17 +493,16 @@ End
 Definition classify_functions_unit_def:
   classify_functions_unit mods exps =
     let env = consts_env_mods mods in
-    let sub = (λ(src, f). (src, subst_consts_fn_mods env f)) in
+    let fold_fn = fold_projection_fn o subst_consts_fn_mods env in
+    let sub = (λ(src, f). (src, fold_fn f)) in
     let main = main_module mods in
     let (exts, ints, fb, ctor) = FOLDR classify_function ([], [], NONE, NONE) main in
-    (MAP sub (exported_fns mods exps ++ MAP (λf. (NONE, f)) exts) ++
-       MAP (λf. (NONE, fold_getter_body (subst_consts_fn_mods env f)))
-         (public_getters main),
+    (MAP sub (exported_fns mods exps ++ MAP (λf. (NONE, f)) (exts ++ public_getters main)),
      MAP sub (unit_internal_fns mods),
      OPTION_MAP sub (case fb of
                        SOME f => SOME (NONE, f)
                      | NONE => exported_fallback mods exps),
-     OPTION_MAP (subst_consts_fn_mods env) ctor,
+     OPTION_MAP fold_fn ctor,
      MAP sub (imported_ctors mods))
 End
 
@@ -1218,7 +1217,7 @@ Proof
        nsid_to_string_def, MAP_MAP_o, combinTheory.o_DEF] >>
   irule MAP_CONG >> simp[] >>
   rpt strip_tac >> rename1 `MEM fd _` >> PairCases_on `fd` >>
-  simp[fn_decl_name_def, subst_consts_fn_def]
+  simp[fn_decl_name_def, subst_consts_fn_def, fold_projection_fn_def]
 QED
 
 Theorem build_compile_env_unit_singleton:
