@@ -24,7 +24,7 @@ Ancestors
 Theorem ricf_execution_point_ret:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ active_inst (mid_of fn) inst t /\
   inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret se ==>
   step_inst fuel Ct inst t = IntRet ret t /\
@@ -87,7 +87,7 @@ Theorem ricf_execution_point_scalar:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ wf_function fn /\
-  ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline lo C vs /\
+  ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline_unstopped lo C vs /\
   active_inst fn inst s /\
   MEM inst.inst_opcode [ISZERO;NOT;MUL;Div;Mod;SDIV;SMOD;Exp;
     SLT;SGT;AND;OR;XOR;ADDMOD;MULMOD] /\
@@ -258,7 +258,7 @@ QED
 Theorem ricf_execution_point_jnz:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
-  ptr_discipline lo C vs /\ o1_fn_shape C fn /\
+  ptr_discipline_unstopped lo C vs /\ o1_fn_shape C fn /\
   ricf_function_edit fn (mid_of fn) /\
   inst.inst_opcode = JNZ /\
   inst.inst_operands = [cond; Label if_nonzero; Label if_zero] /\
@@ -333,7 +333,7 @@ QED
 Theorem ricf_execution_point_ret_step:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ active_inst (mid_of fn) inst t /\
   inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret se ==>
   block_step_rel D vs C

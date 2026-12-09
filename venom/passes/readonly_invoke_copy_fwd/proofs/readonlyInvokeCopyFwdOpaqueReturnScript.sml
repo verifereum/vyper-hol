@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdOpaqueReturn
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdCalls readonlyInvokeCopyFwdValues
   readonlyInvokeCopyFwdRel contextActiveInstProps
   o1LowerDloadOpaque o1LowerDloadGhost o1LowerDloadJointScalar
@@ -24,17 +25,23 @@ Proof
   Cases_on `v IN FDOM s.vs_vars` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_opaque_ret_front:
+  frame_reachable vs C stk PG G tn fn inst s /\ ptr_discipline_unstopped lo C vs /\
+  ricf_opaque_frame_agree fn D X sites params G tn s t /\
+  opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
+  inst.inst_operands <> [] ==>
+  !op. MEM op (FRONT inst.inst_operands) ==>
+    eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
     (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   rpt strip_tac >>
   `MEM op inst.inst_operands` by metis_tac[MEM_FRONT_NOT_NIL] >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by
@@ -52,20 +59,9 @@ Proof
      gvs[ricf_opaque_value_agree_def, ricf_is_zero_prov_def,
        ricf_value_agree_def]) >> gvs[]
 QED
-*)
-Theorem ricf_opaque_ret_front:
-  frame_reachable vs C stk PG G tn fn inst s /\ ptr_discipline lo C vs /\
-  ricf_opaque_frame_agree fn D X sites params G tn s t /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
-  inst.inst_operands <> [] ==>
-  !op. MEM op (FRONT inst.inst_operands) ==>
-    eval_operand op s = eval_operand op t
-Proof
-  cheat
-QED
 
 Theorem ricf_opaque_ret_step:
-  frame_reachable vs C stk PG G tn fn inst s /\ ptr_discipline lo C vs /\
+  frame_reachable vs C stk PG G tn fn inst s /\ ptr_discipline_unstopped lo C vs /\
   ricf_opaque_frame_agree fn D X sites params G tn s t /\
   opaque_use_ok fn /\ active_inst fn inst s /\ inst.inst_opcode = RET /\
   step_inst fuel C inst s = IntRet ret se ==>

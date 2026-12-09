@@ -14,7 +14,7 @@ Theorem ricf_execution_point_data_write:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [CALLDATACOPY;DLOADBYTES;CODECOPY] /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?v. step_inst fuel Ct inst t = OK v /\
@@ -44,7 +44,7 @@ Theorem ricf_execution_point_return_data:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [RETURNDATACOPY] /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?v. step_inst fuel Ct inst t = OK v /\
@@ -74,7 +74,7 @@ Theorem ricf_execution_point_external_data:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [EXTCODECOPY] /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?v. step_inst fuel Ct inst t = OK v /\

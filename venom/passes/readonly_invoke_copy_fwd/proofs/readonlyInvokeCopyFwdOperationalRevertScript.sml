@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdOperationalRevert
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdHistoryAbort readonlyInvokeCopyFwdStepsAborts
   readonlyInvokeCopyFwdValues readonlyInvokeCopyFwdRel o1LowerDloadForwardInversion
   o1LowerDloadAvailableSuffix o1LowerDloadGhost o1LowerDloadOccurrence
@@ -11,7 +12,7 @@ Ancestors
 Theorem ricf_operational_revert_forward:
   frame_reachable vs C stk PG G tn fn inst s /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline_unstopped lo C vs /\ vs.vs_allocas = FEMPTY /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   in_revert_forward fn s /\ ricf_block_edit bb bb' /\
@@ -39,14 +40,13 @@ Proof
   simp[] >> qexists_tac `bb` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ricf_operational_revert_forward[copy]:
   `active_inst fn inst s` by
     (simp[active_inst_def] >> qexists_tac `bb` >>
      fs[get_instruction_def, AllCaseEqs()] >>
      metis_tac[lookup_block_MEM, lookup_block_label]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by
@@ -54,7 +54,7 @@ Resume ricf_operational_revert_forward[copy]:
      metis_tac[MEM_EL]) >>
   `ptr_use_ok P (fn_pv P fn) inst` by
     (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   qpat_assum `revert_forward_pair _ _ _`
     (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
   gvs[] >>
@@ -124,10 +124,6 @@ Resume ricf_operational_revert_forward[copy]:
       qexists_tac `k + SUC t.vs_inst_idx` >> simp[] >> decide_tac) >>
    sym_tac >> irule ricf_block_edit_unchanged_fetch >>
    simp[] >> qexists_tac `bb` >> simp[]))
-QED
-*)
-Resume ricf_operational_revert_forward[copy]:
-  cheat
 QED
 
 Finalise ricf_operational_revert_forward

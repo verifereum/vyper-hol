@@ -168,7 +168,7 @@ Theorem ricf_execution_point_retained_copy[local]:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\ ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = MCOPY /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) /\
   ricf_logged_function_trace
@@ -199,7 +199,30 @@ Proof
   disch_then (qspec_then `Ct` strip_assume_tac) >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_point_positive_copy[local]:
+  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates
+    sites maps targets stk PG G tn fn inst s t /\
+  o1_fn_shape C fn /\ wf_ssa fn /\
+  EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline_unstopped lo C vs /\ ~in_revert_forward fn s /\
+  ricf_located_event
+    (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) fn)
+    fn (log_of fn) round b es prefix e current /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME (EL b fn.fn_blocks) /\
+  s.vs_inst_idx = e.rfe_index /\ inst = ricf_event_copy e (EL b fn.fn_blocks) /\
+  inst.inst_operands = [Var dst;Var sv;Lit z] /\ 0 < w2n z /\
+  active_inst fn inst s /\ step_inst fuel C inst s = OK u /\
+  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) /\
+  nop.inst_opcode = NOP /\ nop.inst_operands = [] /\ nop.inst_outputs = [] ==>
+  step_inst fuel Ct nop t = OK t /\
+  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates
+    sites maps targets stk PG (step_prov PG G inst u)
+    (step_taint inst s u tn) fn next
+    (u with vs_inst_idx := SUC s.vs_inst_idx)
+    (t with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   strip_tac >>
   qpat_x_assum `ricf_execution_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -214,9 +237,9 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s` by
-    (qpat_assum `ptr_discipline lo C vs` mp_tac >>
+    (qpat_assum `ptr_discipline_unstopped lo C vs` mp_tac >>
      qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_discipline_def] >> metis_tac[]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_discipline_unstopped_def] >> metis_tac[]) >>
   `occurrence_natural_geometry lo a U B stk s` by
     (drule occ_frame_reachable_geometry >> simp[]) >>
   `raw_reachable vs C fn inst s` by
@@ -309,34 +332,6 @@ Proof
     `(p,[])::history`,`(p,[])::certificates`,`E UNION {p.rpe_dst}`] >>
   gvs[]
 QED
-*)
-Theorem ricf_execution_point_positive_copy[local]:
-  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates
-    sites maps targets stk PG G tn fn inst s t /\
-  o1_fn_shape C fn /\ wf_ssa fn /\
-  EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  ricf_located_event
-    (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) fn)
-    fn (log_of fn) round b es prefix e current /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME (EL b fn.fn_blocks) /\
-  s.vs_inst_idx = e.rfe_index /\ inst = ricf_event_copy e (EL b fn.fn_blocks) /\
-  inst.inst_operands = [Var dst;Var sv;Lit z] /\ 0 < w2n z /\
-  active_inst fn inst s /\ step_inst fuel C inst s = OK u /\
-  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) /\
-  nop.inst_opcode = NOP /\ nop.inst_operands = [] /\ nop.inst_outputs = [] ==>
-  step_inst fuel Ct nop t = OK t /\
-  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates
-    sites maps targets stk PG (step_prov PG G inst u)
-    (step_taint inst s u tn) fn next
-    (u with vs_inst_idx := SUC s.vs_inst_idx)
-    (t with vs_inst_idx := SUC s.vs_inst_idx)
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_point_copy:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates
@@ -347,7 +342,7 @@ Theorem ricf_execution_point_copy:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\ ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = MCOPY /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) /\
   ricf_logged_function_trace

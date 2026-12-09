@@ -12,7 +12,7 @@ Theorem ricf_execution_point_wordload:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [MLOAD;ILOAD] /\ inst.inst_operands = [addr] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>

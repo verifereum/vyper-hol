@@ -1,6 +1,7 @@
 (* Concrete witnesses for the pointer-use and size cases in Mem2Var. *)
 Theory mem2varWitness
 Ancestors
+  ptrDisciplineUnstopped
   mem2varDefs mem2varCorrectness mem2varInvariant
   venomInst venomState venomExecSemantics finite_map words byte list
   vfmTypes
@@ -228,39 +229,23 @@ QED
 
 (* Evaluate the block one instruction at a time. Loaded data and the
    revert-forwarding test are irrelevant to this witness's pointer checks. *)
+Theorem m2v_witness_no_decode_stop[local]:
+  !G tn s. ~decode_stop G tn m2v_witness_access s
+Proof
+  irule no_assert_no_decode_stop >> EVAL_TAC
+QED
+
 val eval_ptr_witness = CONV_TAC (computeLib.RESTR_EVAL_CONV
   [``ptr_safe_block``, ``ptr_inst_ok``, ``mload``,
-   ``contextCodegenRel$in_revert_forward``]);
+   ``contextCodegenRel$in_revert_forward``, ``decode_stop``]);
 
-val check_ptr_witness = simp[ptr_inst_ok_def] >> eval_ptr_witness >>
+val check_ptr_witness =
+  simp[ptr_inst_ok_def,
+       REWRITE_RULE [EVAL ``m2v_witness_access``] m2v_witness_no_decode_stop] >>
+  eval_ptr_witness >>
   rpt conj_tac >> TRY (simp[] >> rpt gen_tac >>
     Cases_on `op` >> simp[] >> rw[] >> gvs[] >> NO_TAC);
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  eval_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >>
-  simp[set_byte_bit_field_insert, byte_index_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >>
-  simp[set_byte_bit_field_insert, byte_index_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >> simp[]
-QED
-*)
 Theorem m2v_witness_ptr_safe[local]:
   ptr_safe_blocks
     <| d_stor := (\a s. UNIV); d_trans := (\a s. UNIV);
@@ -268,7 +253,27 @@ Theorem m2v_witness_ptr_safe[local]:
     0 2 (mk_venom_context [m2v_witness_access] (SOME "main"))
     m2v_witness_access [] FEMPTY entry_taint (init_venom_state "entry")
 Proof
-  cheat
+  eval_ptr_witness >>
+  ONCE_REWRITE_TAC [ptr_safe_block_if] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  ONCE_REWRITE_TAC [ptr_safe_block_if] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  ONCE_REWRITE_TAC [ptr_safe_block_if] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  ONCE_REWRITE_TAC [ptr_safe_block_if] >>
+  eval_ptr_witness >>
+  simp[set_byte_bit_field_insert, byte_index_def] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  ONCE_REWRITE_TAC [ptr_safe_block_if] >>
+  eval_ptr_witness >>
+  simp[set_byte_bit_field_insert, byte_index_def] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  ONCE_REWRITE_TAC [ptr_safe_block_if] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  ONCE_REWRITE_TAC [ptr_safe_block_if] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  ONCE_REWRITE_TAC [ptr_safe_block_if] >>
+  eval_ptr_witness >> check_ptr_witness >> simp[]
 QED
 
 Theorem m2v_witness_ptr_structure[local]:
@@ -287,10 +292,12 @@ Proof
 QED
 
 Theorem m2v_witness_pointer_discipline[local]:
-  ptr_discipline 0
+  ptr_discipline_unstopped 0
     (mk_venom_context [m2v_witness_access] (SOME "main"))
     (init_venom_state "entry")
 Proof
+  irule ptr_discipline_unstopped_no_assert >>
+  conj_tac >- EVAL_TAC >>
   irule (cj 1 ptr_safe_ptr_discipline) >>
   simp[init_venom_state_def] >>
   reverse conj_tac
@@ -324,7 +331,7 @@ Theorem m2v_witness_entry_contract:
   wf_function m2v_witness_access /\ fn_inst_wf m2v_witness_access /\
   wf_ssa m2v_witness_access /\
   o1_initial_state_ok (init_venom_state "entry") /\
-  ptr_discipline 0
+  ptr_discipline_unstopped 0
     (mk_venom_context [m2v_witness_access] (SOME "main"))
     (init_venom_state "entry") /\
   raw_unit_memory_ok

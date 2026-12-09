@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionEntry
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionBoundary readonlyInvokeCopyFwdExecution contextActiveInstProps
   readonlyInvokeCopyFwdExecutionCallArgs readonlyInvokeCopyFwdOpaque
   readonlyInvokeCopyFwdOpaqueReturn readonlyInvokeCopyFwdOpaquePhi
@@ -57,14 +58,21 @@ Proof
   qexists_tac `y::ys` >> gvs[eval_operands_def, ricf_opaque_params_cons]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_unchanged_call_args[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H certificates E sites maps targets tn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+  eval_operands ops s = SOME args ==>
+  ?args'. eval_operands ops t = SOME args' /\
+    ricf_opaque_params_agree sites (MAP (op_prov G) ops) args args'
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `taint_ok fn tn inst s /\ MEM inst (fn_insts fn)` by
-    metis_tac[ptr_discipline_def, active_inst_mem_fn_insts] >>
+    metis_tac[ptr_discipline_unstopped_def, active_inst_mem_fn_insts] >>
   `!op. MEM op ops ==> op_taint tn op = {} /\
     !v. op = Var v ==> ~retpc_var fn v` by
     (qx_gen_tac `op` >> strip_tac >>
@@ -81,18 +89,6 @@ Proof
   drule ricf_opaque_clean_args >>
   disch_then (qspecl_then [`ops`,`args`] mp_tac) >> simp[] >>
   disch_then irule >> rpt strip_tac >> metis_tac[]
-QED
-*)
-Theorem ricf_execution_unchanged_call_args[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
-  eval_operands ops s = SOME args ==>
-  ?args'. eval_operands ops t = SOME args' /\
-    ricf_opaque_params_agree sites (MAP (op_prov G) ops) args args'
-Proof
-  cheat
 QED
 
 Theorem ricf_opaque_call_stack[local]:
@@ -145,7 +141,7 @@ Theorem ricf_execution_call_entry:
   ricf_analyzed_origins vs C stk PG G tn caller callinst s a U B history sites maps /\
   ricf_history_certificates vs C log_of stk PG G tn caller callinst s a U B
     history certificates /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\ ptr_discipline_unstopped lo C vs /\
   ricf_full_alloca_copies caller /\ ricf_src_alloca caller /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   active_inst caller callinst s /\ callinst.inst_opcode = INVOKE /\
@@ -176,7 +172,7 @@ Proof
   `frame_reachable vs C stk PG G tn caller callinst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM caller C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
    wf_function caller /\ ssa_form caller /\ fn_inst_wf caller /\
@@ -185,7 +181,7 @@ Proof
         wf_function_def, fn_inst_ids_distinct_def, fn_insts_def,
         fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o, combinTheory.o_DEF] >> metis_tac[]) >>
   `occurrence_natural_geometry lo a U B stk s` by
-    metis_tac[occ_frame_reachable_geometry, ptr_discipline_def] >>
+    metis_tac[occ_frame_reachable_geometry, ptr_discipline_unstopped_def] >>
   `occurrence_syntax_origin caller a H` by
     metis_tac[occ_frame_reachable_origin_certificate,
       occurrence_origin_certificate_current] >>
@@ -285,7 +281,7 @@ Theorem ricf_execution_unchanged_call_entry:
     history certificates /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies caller /\ ricf_src_alloca caller /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\
   opaque_use_ok caller /\ active_inst caller callinst s /\
   callinst.inst_opcode = INVOKE /\ decode_invoke callinst = SOME (nm,ops) /\
   lookup_function nm C.ctx_functions = SOME callee /\

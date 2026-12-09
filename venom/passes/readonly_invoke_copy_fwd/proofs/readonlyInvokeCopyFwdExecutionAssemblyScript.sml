@@ -215,7 +215,7 @@ QED
 
 Theorem ricf_execution_run_block_forward:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
   ((!bb tb G tn inst ti s t.
       ricf_block_edit bb tb /\
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
@@ -284,7 +284,7 @@ QED
 
 Theorem ricf_execution_run_block_actual:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
   ((!bb tb G tn inst ti s t.
       ricf_block_edit bb tb /\
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets

@@ -217,14 +217,23 @@ Proof
   fs[ricf_opaque_value_agree_def, ricf_value_agree_def, ld_value_agree_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_call_unchanged_argument_values:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = INVOKE /\ MEM op inst.inst_operands /\
+  eval_operand op s = SOME x /\
+  (!id. op_prov G op = SOME id ==>
+    FLOOKUP callsites id = FLOOKUP sites id) ==>
+  ?y. eval_operand op t = SOME y /\
+    ricf_opaque_value_agree callsites (op_prov G op) {} x y
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `taint_ok fn tn inst s` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (fs[ptr_discipline_unstopped_def] >> metis_tac[]) >>
   `op_taint tn op = {}` by metis_tac[taint_ok_invoke_operand] >>
   `MEM inst (fn_insts fn)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
@@ -237,20 +246,6 @@ Proof
   drule_all ricf_opaque_frame_operand >> strip_tac >>
   qexists_tac `y` >> simp[] >>
   irule ricf_call_opaque_value_same_lookup >> metis_tac[]
-QED
-*)
-Theorem ricf_call_unchanged_argument_values:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = INVOKE /\ MEM op inst.inst_operands /\
-  eval_operand op s = SOME x /\
-  (!id. op_prov G op = SOME id ==>
-    FLOOKUP callsites id = FLOOKUP sites id) ==>
-  ?y. eval_operand op t = SOME y /\
-    ricf_opaque_value_agree callsites (op_prov G op) {} x y
-Proof
-  cheat
 QED
 
 Theorem ricf_call_payload_fold_no_hit[local]:
@@ -266,7 +261,7 @@ QED
 Theorem ricf_call_unchanged_fold_argument_values:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = INVOKE /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME x /\
   (!q. MEM q ps ==> op_prov G op <> SOME (q.rpe_db,q.rpe_size)) ==>

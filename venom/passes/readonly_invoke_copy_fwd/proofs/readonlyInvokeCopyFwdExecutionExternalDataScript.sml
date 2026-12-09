@@ -14,13 +14,30 @@ Ancestors
   venomState venomInst list finite_map words arithmetic
 
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_ext_copy_operands[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  o1_ctx_shape C /\ opaque_use_ok fn /\
+  ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+  EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  MEM inst.inst_opcode [EXTCODECOPY] /\
+  inst.inst_operands = [accountop;addr;srcop;lenop] /\
+  eval_operand accountop s = SOME account /\ eval_operand addr s = SOME dst /\
+  eval_operand srcop s = SOME src /\
+  eval_operand lenop s = SOME szw ==>
+  ?target. eval_operand addr t = SOME target /\
+    (w2n szw = 0 \/ target = dst) /\
+    eval_operand srcop t = SOME src /\ eval_operand lenop t = SOME szw /\
+    eval_operand accountop t = SOME account
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
     (rpt strip_tac >> spose_not_then assume_tac >> fs[taint_ok_def] >>
      qpat_x_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `op` mp_tac) >> fs[MEM]) >>
@@ -60,28 +77,6 @@ Proof
        Cases_on `lenop = accountop` >> gvs[mem_read_ops_def, mem_write_ops_def])) >> simp[]) >>
   qexists_tac `target` >> metis_tac[]
 QED
-*)
-Theorem ricf_execution_ext_copy_operands[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
-  o1_ctx_shape C /\ opaque_use_ok fn /\
-  ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
-  EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [EXTCODECOPY] /\
-  inst.inst_operands = [accountop;addr;srcop;lenop] /\
-  eval_operand accountop s = SOME account /\ eval_operand addr s = SOME dst /\
-  eval_operand srcop s = SOME src /\
-  eval_operand lenop s = SOME szw ==>
-  ?target. eval_operand addr t = SOME target /\
-    (w2n szw = 0 \/ target = dst) /\
-    eval_operand srcop t = SOME src /\ eval_operand lenop t = SOME szw /\
-    eval_operand accountop t = SOME account
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_external_data_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
@@ -94,7 +89,7 @@ Theorem ricf_execution_external_data_next:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   MEM inst.inst_opcode [EXTCODECOPY] /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?v. step_inst fuel Ct inst t = OK v /\

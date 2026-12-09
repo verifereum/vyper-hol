@@ -9,13 +9,19 @@ Ancestors
   venomExecSemantics venomState venomInst codegenRel contextCodegenRel
   finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_selfdestruct_halt:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ptr_discipline_unstopped lo C vs /\ taint_within D C vs /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ inst.inst_opcode = SELFDESTRUCT /\
+  step_inst fuel C inst s = Halt sh ==>
+  ?th. step_inst fuel Ct inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `?beneficiary p. inst.inst_operands = [beneficiary] /\
     eval_operand beneficiary s = SOME p` by
     (qpat_x_assum `step_inst fuel C inst s = Halt sh` mp_tac >>
@@ -55,15 +61,4 @@ Proof
   irule ld_shared_halt_result >> gvs[] >>
   conj_tac >- (qexists_tac `{}` >> simp[]) >>
   qexistsl_tac [`sh.vs_call_ctx.cc_address`,`step_taint inst s sh tn`] >> simp[]
-QED
-*)
-Theorem ricf_execution_selfdestruct_halt:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ taint_within D C vs /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ inst.inst_opcode = SELFDESTRUCT /\
-  step_inst fuel C inst s = Halt sh ==>
-  ?th. step_inst fuel Ct inst t = Halt th /\ dead_result_rel D (Halt sh) (Halt th)
-Proof
-  cheat
 QED

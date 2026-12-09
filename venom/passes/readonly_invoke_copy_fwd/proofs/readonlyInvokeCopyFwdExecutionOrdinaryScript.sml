@@ -54,13 +54,21 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_scalar_operands_clean[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ssa_form fn /\ opaque_use_ok fn /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [ISZERO;NOT;Div;Mod;SDIV;SMOD;Exp;
+    SLT;SGT;AND;OR;XOR;ADDMOD;MULMOD] ==>
+  !op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
+    eval_operand op t = SOME x
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   rpt strip_tac >>
   `op_taint tn op = {}` by
     (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
@@ -71,26 +79,13 @@ Proof
   (drule ricf_execution_nonaddress_operand >> disch_then irule >>
       simp[] >> metis_tac[])
 QED
-*)
-Theorem ricf_execution_scalar_operands_clean[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ssa_form fn /\ opaque_use_ok fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [ISZERO;NOT;Div;Mod;SDIV;SMOD;Exp;
-    SLT;SGT;AND;OR;XOR;ADDMOD;MULMOD] ==>
-  !op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
-    eval_operand op t = SOME x
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_unary_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ISZERO;NOT] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -127,7 +122,7 @@ Theorem ricf_execution_binary_next:
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [MUL;Div;Mod;SDIV;SMOD;Exp;SLT;SGT;AND;OR;XOR] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -166,7 +161,7 @@ Theorem ricf_execution_ternary_next:
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ADDMOD;MULMOD] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>

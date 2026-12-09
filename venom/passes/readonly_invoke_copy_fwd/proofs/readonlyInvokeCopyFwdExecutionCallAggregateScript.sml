@@ -332,7 +332,7 @@ Theorem ricf_call_final_operand_values[local]:
   ricf_copy_coverage ctx0 fn (log_of fn) a history s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   ssa_form fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
@@ -419,7 +419,7 @@ Theorem ricf_call_actual_argument_values:
   ricf_copy_coverage ctx0 fn (log_of fn) a history s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   ssa_form fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\

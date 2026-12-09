@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionEffects
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionMemoryScalars contextActiveInstProps
   allocaFrontierBound
   venomWf
@@ -38,15 +39,23 @@ Proof
   simp[ricf_opaque_view_def, tstore_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_store_operands[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ssa_form fn /\ opaque_use_ok fn /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [SSTORE;TSTORE] /\ inst.inst_operands = [kop;vop] /\
+  eval_operand kop s = SOME key /\ eval_operand vop s = SOME x ==>
+  ?y. eval_operand kop t = SOME key /\ eval_operand vop t = SOME y /\
+    word_agree_except (op_taint tn vop) x y
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -77,26 +86,13 @@ Proof
   gvs[ricf_opaque_value_agree_def, ricf_is_zero_prov_def,
     ricf_value_agree_def, ld_value_agree_def, MEM]
 QED
-*)
-Theorem ricf_execution_store_operands[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ssa_form fn /\ opaque_use_ok fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [SSTORE;TSTORE] /\ inst.inst_operands = [kop;vop] /\
-  eval_operand kop s = SOME key /\ eval_operand vop s = SOME x ==>
-  ?y. eval_operand kop t = SOME key /\ eval_operand vop t = SOME y /\
-    word_agree_except (op_taint tn vop) x y
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_storage_store_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   o1_fn_shape C fn /\ wf_ssa fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SSTORE;TSTORE] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>

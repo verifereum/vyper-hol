@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionRunner
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionReturnBridge readonlyInvokeCopyFwdExecutionBoundary
   readonlyInvokeCopyFwdExecutionReturn
   readonlyInvokeCopyFwdExecutionEntry readonlyInvokeCopyFwdHeterogeneousLifecycle
@@ -29,7 +30,7 @@ Theorem ricf_execution_recursive_return:
   block_reach vs C (f::stk) PG FEMPTY tn0 fn cs /\
   run_blocks k C fn cs = IntRet ret se /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   bind_outputs f.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state f.cf_state se)) = SOME s' /\
   active_inst f.cf_fn next (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
@@ -88,7 +89,7 @@ Theorem ricf_execution_unchanged_invoke_return:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies caller /\ ricf_src_alloca caller /\
   ricf_mapped_support a B E PG G sites /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\
   opaque_use_ok caller /\ active_inst caller i s /\
   i.inst_opcode = INVOKE /\ j.inst_opcode = INVOKE /\ j.inst_outputs = i.inst_outputs /\
   decode_invoke i = SOME (nm,ops) /\ decode_invoke j = SOME (nm,ops) /\
@@ -146,7 +147,7 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM caller C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `wf_function caller` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>

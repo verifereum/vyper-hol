@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionCallSteps
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionCalls readonlyInvokeCopyFwdExecutionAssembly
   readonlyInvokeCopyFwdExecutionSteps readonlyInvokeCopyFwdExecution
   readonlyInvokeCopyFwdExecutionBoundary readonlyInvokeCopyFwdHeterogeneousLedger
@@ -17,7 +18,7 @@ Theorem ricf_execution_invoke_next:
     stk PG G tn fn inst s t /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\
   (!f. MEM f C.ctx_functions ==>
     ricf_logged_function_trace
       (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f)
@@ -51,7 +52,7 @@ Proof
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `wf_function fn /\ ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
    ricf_function_edit fn (mid_of fn) /\
@@ -91,7 +92,7 @@ Theorem ricf_execution_invoke_terminal_result:
     stk PG G tn fn inst s t /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\
   (!f. MEM f C.ctx_functions ==>
     ricf_logged_function_trace
       (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f)
@@ -124,7 +125,7 @@ Proof
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `wf_function fn /\ ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
    ricf_function_edit fn (mid_of fn) /\

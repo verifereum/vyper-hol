@@ -9,13 +9,20 @@ Ancestors
   taintAgree contextCodegenRel venomWf venomExecSemantics venomExecProps
   venomState venomInst list finite_map words
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_assert_operand[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ssa_form fn /\ opaque_use_ok fn /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [ASSERT;ASSERT_UNREACHABLE] /\
+  MEM cond inst.inst_operands /\ eval_operand cond s = SOME x ==>
+  eval_operand cond t = SOME x
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `op_taint tn cond = {}` by
     (spose_not_then assume_tac >> fs[taint_ok_def] >>
      qpat_x_assum `!op. MEM op _ /\ _ ==> _` (qspec_then `cond` mp_tac) >>
@@ -27,25 +34,13 @@ Proof
   drule ricf_execution_nonaddress_operand >> disch_then irule >> simp[] >>
   qexists_tac `lo` >> simp[]
 QED
-*)
-Theorem ricf_execution_assert_operand[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ssa_form fn /\ opaque_use_ok fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [ASSERT;ASSERT_UNREACHABLE] /\
-  MEM cond inst.inst_operands /\ eval_operand cond s = SOME x ==>
-  eval_operand cond t = SOME x
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_assert_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   o1_fn_shape C fn /\ wf_ssa fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ASSERT;ASSERT_UNREACHABLE] /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -84,7 +79,7 @@ Theorem ricf_execution_assert_abort:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ASSERT;ASSERT_UNREACHABLE] /\
   step_inst fuel C inst s = Abort reason u ==>
   ?v. step_inst fuel Ct inst t = Abort reason v

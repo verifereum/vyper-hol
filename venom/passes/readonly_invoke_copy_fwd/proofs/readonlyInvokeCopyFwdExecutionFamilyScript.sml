@@ -12,7 +12,7 @@ Theorem ricf_execution_family:
   EVERY ricf_no_derived_mutable_sibling C.ctx_functions /\
   EVERY ricf_src_alloca C.ctx_functions /\
   EVERY ricf_param_order_ok C.ctx_functions /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+  ptr_discipline_unstopped lo C vs /\ mem_inv raw_mem_ok C vs /\
   vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
   ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
   R = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
@@ -46,7 +46,7 @@ Proof
          (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
        irule (Q.INST [`lo` |-> `lo`] ricf_execution_run_block_actual) >>
        rpt conj_tac
-       >~ [`?lo0. ptr_discipline lo0 C vs`] >- metis_tac[]
+       >~ [`?lo0. ptr_discipline_unstopped lo0 C vs`] >- metis_tac[]
        >~ [`?G0 tn0. ricf_execution_boundary _ _ _ _ _ _ _ _
               _ _ _ _ _ _ _ _ G0 tn0 _ _ _`] >- metis_tac[] >>
        simp[] >> rpt gen_tac >> strip_tac

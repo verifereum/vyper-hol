@@ -38,14 +38,6 @@ QED
 
 (* The stage discipline supplies access_ok at the actual source state.
    In revert-forward mode it supplies no ordinary byte bound. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> Cases_on `in_revert_forward fn s` >> simp[] >>
-  `access_ok lo G fn (EL j (EL b fn.fn_blocks).bb_instructions) s` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
-  metis_tac[ricf_located_event_source_write_range_exclusion, arithmeticTheory.ADD_SYM]
-QED
-*)
 Theorem ricf_located_event_reachable_source_write_exclusion:
   ricf_located_event ctx0 fn log round b es prefix e current /\
   ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
@@ -60,7 +52,7 @@ Theorem ricf_located_event_reachable_source_write_exclusion:
   occurrence_natural_geometry lo a U B stk s /\
   FLOOKUP B (a,ai.inst_id) = SOME (sb,z) /\ 0 < z /\
   e.rfe_index <= j /\ j < LENGTH (EL b fn.fn_blocks).bb_instructions /\
-  ptr_discipline lo C vs /\
+  ptr_discipline_unstopped lo C vs /\
   frame_reachable vs C stk PG G tn fn
     (EL j (EL b fn.fn_blocks).bb_instructions) s ==>
   in_revert_forward fn s \/
@@ -69,7 +61,10 @@ Theorem ricf_located_event_reachable_source_write_exclusion:
       (EL j (EL b fn.fn_blocks).bb_instructions) s) /\ k < z ==>
     ~(off <= sb+k /\ sb+k < off+len))
 Proof
-  cheat
+  strip_tac >> Cases_on `in_revert_forward fn s` >> simp[] >>
+  `access_ok lo G fn (EL j (EL b fn.fn_blocks).bb_instructions) s` by
+    (fs[ptr_discipline_unstopped_def] >> metis_tac[]) >>
+  metis_tac[ricf_located_event_source_write_range_exclusion, arithmeticTheory.ADD_SYM]
 QED
 
 (* The owner call boundary is the imported, exported theorem

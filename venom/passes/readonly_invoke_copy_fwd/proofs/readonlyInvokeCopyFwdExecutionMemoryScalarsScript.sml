@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionMemoryScalars
 Ancestors
+  ptrDisciplineUnstopped
   allocaFrontierBound contextActiveInstProps
   readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaque
   readonlyInvokeCopyFwdHeterogeneousLedger readonlyInvokeCopyFwdRel
@@ -12,7 +13,7 @@ Ancestors
 Theorem ricf_execution_nonaddress_no_provenance:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets rt /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   MEM op inst.inst_operands /\
   ~is_pointer_preserving_op inst.inst_opcode /\
   ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET] /\
@@ -26,7 +27,7 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -43,7 +44,7 @@ QED
 Theorem ricf_execution_nonaddress_value:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets rt /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM op inst.inst_operands /\
   ~is_pointer_preserving_op inst.inst_opcode /\
   ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET] /\
@@ -71,7 +72,7 @@ QED
 Theorem ricf_execution_nonaddress_operand:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets rt /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM op inst.inst_operands /\ op_taint rt op = {} /\
   ~is_pointer_preserving_op inst.inst_opcode /\
   ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET] /\

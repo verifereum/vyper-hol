@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionObserverOperands
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionObservers readonlyInvokeCopyFwdExecution contextActiveInstProps
   readonlyInvokeCopyFwdExecutionReadClassification
   readonlyInvokeCopyFwdExecutionMemoryScalars
@@ -13,7 +14,26 @@ Ancestors
   taintAgree
   venomWf finite_map list rich_list pred_set words
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_sha3_operands_next:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ricf_mapped_support a B E PG G sites /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = SHA3 /\ step_inst fuel C inst s = OK u /\
+  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ?v. step_inst fuel Ct inst t = OK v /\
+    ricf_execution_invariant vs C D stk PG (step_prov PG G inst u)
+      (step_taint inst s u tn) fn next
+      (u with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC s.vs_inst_idx)
+      n a U (occurrence_sites_step a B inst u) HP
+      (occurrence_step a HP H inst u) ledger E sites maps targets
+      (step_taint inst s u tn)
 Proof
   strip_tac >>
   `?addr sizeop out p size_word.
@@ -27,7 +47,7 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `op_taint tn addr = {} /\ op_taint tn sizeop = {}` by
     metis_tac[taint_ok_observation_operand, MEM] >>
   `eval_operand sizeop t = SOME size_word` by
@@ -57,43 +77,26 @@ Proof
   (impl_tac >- simp[]) >>
   simp[occurrence_sites_step_def]
 QED
-*)
-Theorem ricf_execution_sha3_operands_next:
+
+Theorem ricf_execution_log_scalar[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ricf_mapped_support a B E PG G sites /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = SHA3 /\ step_inst fuel C inst s = OK u /\
-  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  ?v. step_inst fuel Ct inst t = OK v /\
-    ricf_execution_invariant vs C D stk PG (step_prov PG G inst u)
-      (step_taint inst s u tn) fn next
-      (u with vs_inst_idx := SUC s.vs_inst_idx)
-      (v with vs_inst_idx := SUC s.vs_inst_idx)
-      n a U (occurrence_sites_step a B inst u) HP
-      (occurrence_step a HP H inst u) ledger E sites maps targets
-      (step_taint inst s u tn)
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = LOG /\
+  inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
+  MEM op (sizeop::tops) /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
   `fn_ptr_ok P fn /\ taint_ok fn tn inst s /\ MEM inst (fn_insts fn)` by
-    metis_tac[EVERY_MEM, ptr_discipline_def, active_inst_mem_fn_insts] >>
+    metis_tac[EVERY_MEM, ptr_discipline_unstopped_def, active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >>
@@ -115,20 +118,29 @@ Proof
   gvs[ricf_opaque_value_agree_def, ricf_is_zero_prov_def,
     ricf_value_agree_def, ld_value_agree_def, word_agree_except_empty]
 QED
-*)
-Theorem ricf_execution_log_scalar[local]:
+
+Theorem ricf_execution_log_operands_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ricf_mapped_support a B E PG G sites /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = LOG /\
   inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
-  MEM op (sizeop::tops) /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
+  step_inst fuel C inst s = OK u /\
+  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ?v. step_inst fuel Ct inst t = OK v /\
+    ricf_execution_invariant vs C D stk PG (step_prov PG G inst u)
+      (step_taint inst s u tn) fn next
+      (u with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC s.vs_inst_idx)
+      n a U (occurrence_sites_step a B inst u) HP
+      (occurrence_step a HP H inst u) ledger E sites maps targets
+      (step_taint inst s u tn)
 Proof
   strip_tac >>
   `?p size_word topics. LENGTH tops = w2n tc /\
@@ -151,9 +163,9 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ taint_ok fn tn inst s` by
-    metis_tac[ptr_discipline_def, frame_reachable_prov_support] >>
+    metis_tac[ptr_discipline_unstopped_def, frame_reachable_prov_support] >>
   `fn_inst_wf fn` by metis_tac[EVERY_MEM] >>
   `inst_wf inst` by
     (fs[fn_inst_wf_def, active_inst_def] >> metis_tac[MEM_EL]) >>
@@ -196,30 +208,4 @@ Proof
   (impl_tac >- simp[Abbr `ev`]) >>
   fs[Abbr `ev`, step_prov_def, out_prov_def, set_prov_def,
     DRESTRICT_UNIV, occurrence_sites_step_def]
-QED
-*)
-Theorem ricf_execution_log_operands_next:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ricf_mapped_support a B E PG G sites /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = LOG /\
-  inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
-  step_inst fuel C inst s = OK u /\
-  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  ?v. step_inst fuel Ct inst t = OK v /\
-    ricf_execution_invariant vs C D stk PG (step_prov PG G inst u)
-      (step_taint inst s u tn) fn next
-      (u with vs_inst_idx := SUC s.vs_inst_idx)
-      (v with vs_inst_idx := SUC s.vs_inst_idx)
-      n a U (occurrence_sites_step a B inst u) HP
-      (occurrence_step a HP H inst u) ledger E sites maps targets
-      (step_taint inst s u tn)
-Proof
-  cheat
 QED

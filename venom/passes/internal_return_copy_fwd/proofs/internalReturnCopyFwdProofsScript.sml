@@ -9,6 +9,7 @@
 
 Theory internalReturnCopyFwdProofs
 Ancestors
+  ptrDisciplineUnstopped
   internalReturnCopyFwdSim internalReturnCopyFwdDefs invokeCopyFwdCommonDefs
   readonlyMemoryArgsProps
   readonlyMemoryArgsDefs callLayoutDefs memLocDefs o1PassContract
@@ -461,7 +462,29 @@ Proof
   EVAL_TAC
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ircf_witness_no_decode_stop[local]:
+  (!G tn s. ~decode_stop G tn ircf_witness_main s) /\
+  (!G tn s. ~decode_stop G tn ircf_witness_callee s)
+Proof
+  conj_tac >> irule no_assert_no_decode_stop >> EVAL_TAC
+QED
+
+val ircf_witness_no_decode_stop_expanded =
+  SIMP_RULE (srw_ss()) [ircf_witness_main_def, ircf_witness_callee_def,
+                mk_raw_function_def, mk_inst_def] ircf_witness_no_decode_stop;
+
+val ircf_witness_unfold_ptr_block =
+  simp[Once ptr_safe_block_if, get_instruction_def, ircf_witness_no_decode_stop,
+       ircf_witness_no_decode_stop_expanded];
+
+Theorem ircf_witness_safe_entry:
+  ?vs. vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
+    (!fuel. ptr_safe_blocks
+      (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
+          d_imm := K UNIV; d_ret := K UNIV |>)
+      0 fuel ircf_witness_ctx ircf_witness_main [] FEMPTY entry_taint
+      (vs with <| vs_prev_bb := NONE; vs_current_bb := "main";
+                   vs_inst_idx := 0 |>))
 Proof
   `lookup_function "callee" ircf_witness_ctx.ctx_functions =
     SOME ircf_witness_callee` by
@@ -478,7 +501,7 @@ Proof
        mk_raw_function_def, lookup_block_def, eval_phis_def,
        phi_prefix_length_def, mk_inst_def, init_venom_state_def,
        FIND_thm] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, ircf_witness_no_dalloca] >>
       simp[access_ok_def, taint_ok_def, allocas_from_def, entry_taint_def,
@@ -493,7 +516,7 @@ Proof
        step_prov_def, set_prov_def, out_prov_def, step_taint_def,
        FLOOKUP_UPDATE, mem_taint_def, set_var_taint_def, out_taint_def,
        store_taint_def, adopt_reset_def, imm_taint_def, entry_taint_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def] >>
@@ -514,24 +537,11 @@ Proof
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   conj_tac >- suspend "callee_safe" >>
   suspend "caller_rest"
 QED
-*)
-Theorem ircf_witness_safe_entry:
-  ?vs. vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
-    (!fuel. ptr_safe_blocks
-      (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
-          d_imm := K UNIV; d_ret := K UNIV |>)
-      0 fuel ircf_witness_ctx ircf_witness_main [] FEMPTY entry_taint
-      (vs with <| vs_prev_bb := NONE; vs_current_bb := "main";
-                   vs_inst_idx := 0 |>))
-Proof
-  cheat
-QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ircf_witness_safe_entry[callee_safe]:
   simp[ptr_safe_step_def] >>
   conj_tac
@@ -548,7 +558,7 @@ Resume ircf_witness_safe_entry[callee_safe]:
        setup_callee_def, op_prov_def] >>
   simp[Once ptr_safe_blocks_def, lookup_block_def, FIND_thm,
        eval_phis_def, phi_prefix_length_def, mk_inst_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   rewrite_tac[GSYM ircf_witness_callee_def, GSYM ircf_witness_ctx_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, ircf_witness_no_dalloca] >>
@@ -568,7 +578,7 @@ Resume ircf_witness_safe_entry[callee_safe]:
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   simp[eval_operand_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
@@ -588,7 +598,7 @@ Resume ircf_witness_safe_entry[callee_safe]:
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def, eval_operand_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
       simp[access_ok_def, taint_ok_def, allocas_from_def, op_taint_def,
@@ -615,7 +625,7 @@ Resume ircf_witness_safe_entry[callee_safe]:
        codegenRelTheory.source_memory_write_ranges_def,
        codegenRelTheory.fixed_source_write_range_def,
        written_taint_def, range_bytes_def, eval_operand_def, lookup_var_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   simp[Abbr `stored`, mstore_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -701,7 +711,7 @@ Resume ircf_witness_safe_entry[caller_rest]:
   simp[step_inst_def, step_inst_base_opcode_eqs, eval_operands_def,
        eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
   simp[op_taint_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
            taint_ok_def, allocas_from_def, allocas_below_fmp_def,
@@ -730,7 +740,7 @@ Resume ircf_witness_safe_entry[caller_rest]:
        codegenRelTheory.sized_source_write_range_def,
        written_taint_def, range_bytes_def, eval_operand_def, lookup_var_def] >>
   simp[mcopy_def, write_memory_def, read_memory_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   simp[write_memory_with_expansion_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -755,7 +765,7 @@ Resume ircf_witness_safe_entry[caller_rest]:
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def, eval_operand_def, lookup_var_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
            taint_ok_def, allocas_from_def, allocas_below_fmp_def,
@@ -769,7 +779,7 @@ Resume ircf_witness_safe_entry[caller_rest]:
   simp[step_inst_def, step_inst_base_opcode_eqs, exec_write2_def,
        eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
        empty_call_context_def, sstore_def, is_terminator_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ircf_witness_unfold_ptr_block >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
            taint_ok_def, allocas_from_def,
@@ -780,7 +790,6 @@ Resume ircf_witness_safe_entry[caller_rest]:
 QED
 
 Finalise ircf_witness_safe_entry
-*)
 Theorem ircf_witness_ptr_static:
   EVERY (fn_ptr_ok (\nm. if nm = "callee" then {0} else {}))
     ircf_witness_ctx.ctx_functions /\
@@ -813,7 +822,7 @@ Theorem ircf_pass_correct_nonvacuity:
     o1_ctx_shape ircf_witness_ctx /\
     EVERY wf_ssa ircf_witness_ctx.ctx_functions /\
     EVERY ircf_no_dst_write_alias ircf_witness_ctx.ctx_functions /\
-    ptr_discipline lo ircf_witness_ctx vs /\ vs.vs_allocas = FEMPTY /\
+    ptr_discipline_unstopped lo ircf_witness_ctx vs /\ vs.vs_allocas = FEMPTY /\
     ~vs.vs_halted /\ ~ctx_has_dalloca ircf_witness_ctx /\
     taint_within D ircf_witness_ctx vs /\ dead_wf D /\
     ircf_transform_ctx (icf_fn_meta_of ircf_witness_ctx)
@@ -834,6 +843,8 @@ Proof
      >- (qexistsl_tac [`ircf_witness_main`, `"main"`, `"main"`] >>
          simp[] >> EVAL_TAC) >>
      metis_tac[ircf_witness_ptr_static]) >>
+  `ptr_discipline_unstopped 0 ircf_witness_ctx vs` by
+    (irule ptr_discipline_unstopped_no_assert >> simp[] >> EVAL_TAC) >>
   simp[] >>
   strip_tac >>
   qpat_x_assum `ircf_transform_ctx _ _ _ = _`

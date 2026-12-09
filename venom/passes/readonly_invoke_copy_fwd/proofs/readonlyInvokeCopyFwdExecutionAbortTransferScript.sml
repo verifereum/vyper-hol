@@ -40,13 +40,22 @@ Proof
   metis_tac[ricf_opaque_frame_operand_defined]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_abort_scalar[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H certificates E sites maps targets tn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [RETURNDATACOPY;CREATE;CREATE2;CALL] /\
+  MEM op inst.inst_operands /\
+  (FILTER ($= op) inst.inst_operands = [op] ==>
+    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
+      ops.iao_ofst <> op) ==>
+  eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `op_taint tn op = {}` by
     (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
   Cases_on `eval_operand op s`
@@ -58,25 +67,11 @@ Proof
     (drule ricf_execution_nonaddress_operand >> disch_then irule >>
      fs[MEM] >> simp[is_pointer_preserving_op_def] >> metis_tac[]) >> simp[]
 QED
-*)
-Theorem ricf_abort_scalar[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [RETURNDATACOPY;CREATE;CREATE2;CALL] /\
-  MEM op inst.inst_operands /\
-  (FILTER ($= op) inst.inst_operands = [op] ==>
-    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
-      ops.iao_ofst <> op) ==>
-  eval_operand op s = eval_operand op t
-Proof
-  cheat
-QED
 
 Theorem ricf_abort_observer[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [RETURNDATACOPY;CREATE;CREATE2] /\
   (MEM inst.inst_opcode [CREATE;CREATE2] ==> ~s.vs_call_ctx.cc_static) /\
   step_inst fuel C inst s = Abort reason u ==>
@@ -123,7 +118,7 @@ QED
 Theorem ricf_abort_call[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   inst.inst_opcode = CALL /\ step_inst fuel C inst s = Abort reason u ==>
   ?v. step_inst fuel Ct inst t = Abort reason v
 Proof
@@ -169,7 +164,7 @@ QED
 Theorem ricf_execution_noninvoke_abort:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
-  ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline lo C vs /\
+  ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline_unstopped lo C vs /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = Abort reason u ==>
   ?v. step_inst fuel Ct inst t = Abort reason v

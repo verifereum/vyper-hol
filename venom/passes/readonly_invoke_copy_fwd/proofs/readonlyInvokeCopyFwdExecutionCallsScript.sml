@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionCalls
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionCallInstall readonlyInvokeCopyFwdExecutionShape
   readonlyInvokeCopyFwdExecutionEntry readonlyInvokeCopyFwdExecutionRunner
   readonlyInvokeCopyFwdExecutionInvokeTerminal
@@ -32,7 +33,7 @@ Theorem ricf_execution_actual_call_entry:
     fn (log_of fn) (mid_of fn) /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   cb < LENGTH fn.fn_blocks /\
   s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
@@ -66,7 +67,7 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
    wf_ssa fn /\ wf_function fn /\ ssa_form fn /\ fn_inst_wf fn /\
@@ -77,7 +78,7 @@ Proof
         fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o,
         combinTheory.o_DEF] >> metis_tac[]) >>
   `occurrence_natural_geometry lo a U B stk s` by
-    metis_tac[occ_frame_reachable_geometry, ptr_discipline_def] >>
+    metis_tac[occ_frame_reachable_geometry, ptr_discipline_unstopped_def] >>
   `occurrence_annotation_ok (dimword (:256)) n a U B HP H stk PG G s` by
     metis_tac[occ_frame_reachable_annotation_static] >>
   `occurrence_syntax_origin fn a H` by
@@ -117,7 +118,7 @@ Theorem ricf_execution_point_invoke_return:
     fn (log_of fn) (mid_of fn) /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   cb < LENGTH fn.fn_blocks /\
   s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
@@ -157,7 +158,7 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `wf_function fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
@@ -235,7 +236,7 @@ Theorem ricf_execution_point_invoke_terminal:
     fn (log_of fn) (mid_of fn) /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   cb < LENGTH fn.fn_blocks /\
   s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\

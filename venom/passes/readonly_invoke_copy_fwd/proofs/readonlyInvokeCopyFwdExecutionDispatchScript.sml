@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionDispatch
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionCallSteps readonlyInvokeCopyFwdExecutionTerminal
   readonlyInvokeCopyFwdExecutionBuiltins contextActiveInstProps
   readonlyInvokeCopyFwdExecutionAssembly readonlyInvokeCopyFwdExecutionPointExternal
@@ -20,7 +21,7 @@ Theorem ricf_execution_terminal:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
+  ptr_discipline_unstopped lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
   (!f. MEM f C.ctx_functions ==>
     ricf_logged_function_trace
       (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f)
@@ -52,7 +53,7 @@ Proof
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
    ricf_function_edit fn (mid_of fn)` by
@@ -71,7 +72,7 @@ Theorem ricf_execution_builtin_next[local]:
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+  ptr_discipline_unstopped lo C vs /\ mem_inv raw_mem_ok C vs /\
   ricf_block_edit bb tb /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ get_instruction tb t.vs_inst_idx = SOME ti /\
@@ -95,7 +96,7 @@ Proof
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `o1_fn_shape C fn /\ wf_ssa fn /\
    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
@@ -137,7 +138,7 @@ Theorem ricf_execution_point_next:
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   EVERY ricf_param_order_ok C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
+  ptr_discipline_unstopped lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
   (!f. MEM f C.ctx_functions ==>
     ricf_logged_function_trace
       (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f)
@@ -174,7 +175,7 @@ Proof
        ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `o1_fn_shape C fn /\ wf_ssa fn /\ wf_function fn /\
    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\

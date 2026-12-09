@@ -10,6 +10,7 @@
 
 Theory readonlyInvokeCopyFwdProofs
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdHistoryCopyAbort readonlyInvokeCopyFwdHistoryInheritedAccess
   readonlyInvokeCopyFwdHistorySuspension readonlyInvokeCopyFwdOpaqueStep
   readonlyInvokeCopyFwdOperationalEntry readonlyInvokeCopyFwdOrdinaryPremises
@@ -515,28 +516,50 @@ val ricf_witness_ghost_step =
     update_var_def, is_terminator_def]) >>
   simp[step_taint_def];
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_witness_no_decode_stop[local]:
+  (!G tn s. ~decode_stop G tn ricf_witness_main s) /\
+  (!G tn s. ~decode_stop G tn ricf_witness_callee s)
+Proof
+  conj_tac >> irule no_assert_no_decode_stop >> EVAL_TAC
+QED
+
+val ricf_witness_no_decode_stop_expanded =
+  SIMP_RULE (srw_ss()) [ricf_witness_main_def, ricf_witness_callee_def,
+                mk_raw_function_def, mk_inst_def] ricf_witness_no_decode_stop;
+
+val ricf_witness_unfold_ptr_block =
+  simp[Once ptr_safe_block_if, get_instruction_def, ricf_witness_no_decode_stop,
+       ricf_witness_no_decode_stop_expanded,
+       REWRITE_RULE [EVAL ``ricf_witness_main``, EVAL ``ricf_witness_callee``]
+         ricf_witness_no_decode_stop];
+
+Theorem ricf_witness_ptr_safe_three[local]:
+  ptr_safe_blocks
+    (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
+        d_imm := K UNIV; d_ret := K UNIV |>)
+    0 3 ricf_witness_ctx ricf_witness_main [] FEMPTY entry_taint
+    (init_venom_state "main")
 Proof
   simp[Once ptr_safe_blocks_def, ricf_witness_main_def, mk_raw_function_def,
     lookup_block_def, FIND_thm, eval_phis_def, phi_prefix_length_def,
     mk_inst_def, init_venom_state_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ricf_witness_unfold_ptr_block >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ricf_witness_unfold_ptr_block >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ricf_witness_unfold_ptr_block >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ricf_witness_unfold_ptr_block >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ricf_witness_unfold_ptr_block >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``run_blocks``, ``ghost_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
@@ -544,7 +567,7 @@ Proof
   conj_tac
   >- (simp[Once ptr_safe_blocks_def, lookup_block_def, FIND_thm,
         eval_phis_def, phi_prefix_length_def] >>
-      simp[Once ptr_safe_block_def, get_instruction_def] >>
+      ricf_witness_unfold_ptr_block >>
       qpat_abbrev_tac `copied_memory : byte list = TAKE 32 _ ++ TAKE 32 _ ++ DROP 64 _` >>
       conj_tac
       >- (simp[Once ptr_safe_step_def] >> ricf_witness_ptr_clean) >>
@@ -552,15 +575,15 @@ Proof
       computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
         ``mload``, ``word_to_bytes``, ``read_memory``] >>
       ricf_witness_ptr_clean >>
-      simp[Once ptr_safe_block_def, get_instruction_def] >>
+      ricf_witness_unfold_ptr_block >>
       computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
         ``mload``, ``word_to_bytes``, ``read_memory``] >>
       ricf_witness_ptr_clean >>
-      simp[Once ptr_safe_block_def, get_instruction_def] >>
+      ricf_witness_unfold_ptr_block >>
       computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
         ``mload``, ``word_to_bytes``, ``read_memory``] >>
       ricf_witness_ptr_clean >>
-      simp[Once ptr_safe_block_def, get_instruction_def] >>
+      ricf_witness_unfold_ptr_block >>
       computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
         ``mload``, ``word_to_bytes``, ``read_memory``] >>
       simp[ptr_inst_ok_def, allocas_from_def, ctx_has_dalloca_def,
@@ -610,24 +633,14 @@ Proof
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ricf_witness_unfold_ptr_block >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  ricf_witness_unfold_ptr_block >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >> simp[EXTENSION] >> decide_tac
-QED
-*)
-Theorem ricf_witness_ptr_safe_three[local]:
-  ptr_safe_blocks
-    (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
-        d_imm := K UNIV; d_ret := K UNIV |>)
-    0 3 ricf_witness_ctx ricf_witness_main [] FEMPTY entry_taint
-    (init_venom_state "main")
-Proof
-  cheat
 QED
 
 Theorem ricf_witness_frontier_package[local]:
@@ -705,7 +718,7 @@ Theorem ricf_pass_correct_nonvacuity:
     EVERY ricf_no_derived_mutable_sibling ricf_witness_ctx.ctx_functions /\
     EVERY ricf_src_alloca ricf_witness_ctx.ctx_functions /\
     EVERY ricf_param_order_ok ricf_witness_ctx.ctx_functions /\
-    ptr_discipline lo ricf_witness_ctx vs /\ mem_inv raw_mem_ok ricf_witness_ctx vs /\
+    ptr_discipline_unstopped lo ricf_witness_ctx vs /\ mem_inv raw_mem_ok ricf_witness_ctx vs /\
     vs.vs_allocas = FEMPTY /\
     ~vs.vs_halted /\ ~ctx_has_dalloca ricf_witness_ctx /\
     taint_within D ricf_witness_ctx vs /\ dead_wf D /\
@@ -748,6 +761,8 @@ Proof
         `"main"`, `ricf_witness_main`, `"main"`]
        ptr_safe_ptr_discipline) >>
      simp[ricf_witness_ptr_static]) >>
+  `ptr_discipline_unstopped 0 ricf_witness_ctx (init_venom_state "main")` by
+    (irule ptr_discipline_unstopped_no_assert >> simp[] >> EVAL_TAC) >>
   `!fn inst s.
      raw_reachable (init_venom_state "main") ricf_witness_ctx fn inst s ==>
      dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp` by

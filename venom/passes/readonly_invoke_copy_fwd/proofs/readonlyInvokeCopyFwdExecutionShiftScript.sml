@@ -10,13 +10,20 @@ Ancestors
   venomExecSemantics venomExecProps venomState venomInst codegenRel
   finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_shift_operands[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [SHL;SHR;SAR] /\ inst.inst_operands = [amount;data] /\
+  eval_operand amount s = SOME k /\ eval_operand data s = SOME x ==>
+  ?y. eval_operand amount t = SOME k /\ eval_operand data t = SOME y /\
+    word_agree_except (op_taint tn data) x y
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `op_taint tn amount = {}` by
     (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
   `eval_operand amount t = SOME k` by
@@ -29,24 +36,12 @@ Proof
   simp[is_pointer_preserving_op_def, memLocDefsTheory.mem_read_ops_def,
     memLocDefsTheory.mem_write_ops_def] >> metis_tac[]
 QED
-*)
-Theorem ricf_execution_shift_operands[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [SHL;SHR;SAR] /\ inst.inst_operands = [amount;data] /\
-  eval_operand amount s = SOME k /\ eval_operand data s = SOME x ==>
-  ?y. eval_operand amount t = SOME k /\ eval_operand data t = SOME y /\
-    word_agree_except (op_taint tn data) x y
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_shift_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ssa_form fn /\ opaque_use_ok fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [SHL;SHR;SAR] /\ step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
   ?v. step_inst fuel Ct inst t = OK v /\

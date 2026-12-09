@@ -63,7 +63,7 @@ QED
 Theorem ricf_execution_ret_boundary:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = RET /\
   step_inst fuel C inst s = IntRet ret se ==>
   se = s /\ ret.iret_adopt_fmp = NONE /\
@@ -123,7 +123,7 @@ QED
 Theorem ricf_execution_ret_restore:
   ricf_execution_invariant vs C D (f::stk) PG G tn fn inst s t
     n a (u::U) B HP H ledger E current (sites::maps) (caller::targets) tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = RET /\
   step_inst fuel C inst s = IntRet ret se /\
   execution_equiv {} t te /\

@@ -16,20 +16,8 @@ Proof
   gvs[entry_taint_vars_def, AllCaseEqs()]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
-  `tn.t_mem = tn0.t_mem` by metis_tac[ricf_cert_raw_memory_taint] >>
-  irule ricf_cross_clean_slice >> qexistsl_tac [`gam`, `sz`, `tn0`] >>
-  disj2_tac >> simp[] >>
-  rpt strip_tac >>
-  drule_all taint_ok_observation_read >>
-  metis_tac[arithmeticTheory.ADD_ASSOC, arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem ricf_reachable_observation_slice:
-  ptr_discipline lo C vs /\
+  ptr_discipline_unstopped lo C vs /\
   frame_reachable vs C stk PG G tn fn inst s /\
   ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   MEM inst.inst_opcode [SHA3; LOG; CREATE; CREATE2] /\
@@ -38,7 +26,14 @@ Theorem ricf_reachable_observation_slice:
   ircf_cross tn0 gam s t /\ (db,sb,sz) IN gam /\ off+len <= sz ==>
   read_memory (db+off) len s = read_memory (sb+off) len t
 Proof
-  cheat
+  strip_tac >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
+  `tn.t_mem = tn0.t_mem` by metis_tac[ricf_cert_raw_memory_taint] >>
+  irule ricf_cross_clean_slice >> qexistsl_tac [`gam`, `sz`, `tn0`] >>
+  disj2_tac >> simp[] >>
+  rpt strip_tac >>
+  drule_all taint_ok_observation_read >>
+  metis_tac[arithmeticTheory.ADD_ASSOC, arithmeticTheory.ADD_COMM]
 QED
 
 Theorem ricf_reachable_no_dalloca:

@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionControl
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionBlock readonlyInvokeCopyFwdExecution contextActiveInstProps
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdOpaquePhi readonlyInvokeCopyFwdOpaqueReturn
   readonlyInvokeCopyFwdHeterogeneousLedger
@@ -12,14 +13,20 @@ Ancestors
   venomExecProofs venomExecSemantics venomState venomInst
   finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_jnz_condition:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = JNZ /\ MEM cond inst.inst_operands /\
+  eval_operand cond s = SOME value ==>
+  eval_operand cond t = SOME value
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -29,7 +36,7 @@ Proof
     (irule ld_scalar_no_provenance >>
      qexistsl_tac [`P`,`inst`,`fn_pv P fn`] >>
      gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `op_taint tn cond = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
   `!v. cond = Var v ==> ~retpc_var fn v` by
     (qx_gen_tac `v` >> strip_tac >>
@@ -43,17 +50,6 @@ Proof
     (irule ld_value_agree_clean >> qexists_tac `sites` >>
      gvs[ricf_opaque_value_agree_def, ricf_is_zero_prov_def,
        ricf_value_agree_def]) >> gvs[]
-QED
-*)
-Theorem ricf_execution_jnz_condition:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = JNZ /\ MEM cond inst.inst_operands /\
-  eval_operand cond s = SOME value ==>
-  eval_operand cond t = SOME value
-Proof
-  cheat
 QED
 
 Theorem ricf_execution_revert:
@@ -78,7 +74,7 @@ QED
 Theorem ricf_execution_jnz_block:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ o1_fn_shape C fn /\
+  ptr_discipline_unstopped lo C vs /\ o1_fn_shape C fn /\
   inst.inst_opcode = JNZ /\
   inst.inst_operands = [cond; Label if_nonzero; Label if_zero] /\
   active_inst fn inst s /\ step_inst fuel C inst s = OK u /\ ~u.vs_halted /\

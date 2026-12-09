@@ -201,7 +201,7 @@ Theorem m2v_reachable_suffix_sim[local]:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
+    ptr_discipline_unstopped vs.vs_alloca_next ctx vs /\
     raw_unit_memory_ok ctx vs /\
     m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
     m2v_promo_sizes_bounded fn /\ m2v_return_size_bounded fn /\
@@ -266,8 +266,8 @@ Resume m2v_reachable_suffix_sim[ordinary]:
   `!x. MEM x (fn_insts fn) ==>
        x.inst_opcode <> MEMTOP /\ x.inst_opcode <> DRET /\
        x.inst_opcode <> RETFMP` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >>
+    (qpat_x_assum `ptr_discipline_unstopped _ _ _` mp_tac >>
+     simp[ptr_discipline_unstopped_def] >> strip_tac >>
      `MEM fn ctx.ctx_functions` by
        (fs[lookup_function_def] >> metis_tac[FIND_MEM]) >>
      fs[EVERY_MEM] >>
@@ -483,7 +483,7 @@ Theorem m2v_per_block_sim:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
+    ptr_discipline_unstopped vs.vs_alloca_next ctx vs /\
     raw_unit_memory_ok ctx vs /\
     m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
     m2v_promo_sizes_bounded fn /\ m2v_return_size_bounded fn /\

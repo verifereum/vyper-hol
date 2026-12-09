@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionReadClassification
 Ancestors
+  ptrDisciplineUnstopped
   allocaFrontierBound
   readonlyInvokeCopyFwdExecutionLoads readonlyInvokeCopyFwdExecution
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdOpaqueReturn
@@ -24,7 +25,7 @@ Theorem ricf_execution_current_support_read_provenance:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\
   mem_read_ops inst = SOME ops /\
   id IN E /\ FST id = a /\ FLOOKUP B id = SOME (db,sz) /\ 0 < sz ==>
   op_prov G ops.iao_ofst <> SOME (db,sz)
@@ -36,7 +37,7 @@ Proof
   `occurrence_annotation_ok (dimword (:256)) n a U B HP H stk PG G s` by
     metis_tac[occ_frame_reachable_annotation_static] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by
     metis_tac[occ_frame_reachable_projection, frame_reachable_prov_support] >>
   `ssa_form fn /\ fn_inst_wf fn /\ fn_inst_ids_distinct fn /\
@@ -79,13 +80,23 @@ Proof
   `occurrence_natural_geometry lo a U B stk s /\
    occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G` by
     (fs[occurrence_annotation_ok_def] >>
-     metis_tac[occ_frame_reachable_geometry, ptr_discipline_def]) >>
+     metis_tac[occ_frame_reachable_geometry, ptr_discipline_unstopped_def]) >>
   metis_tac[occurrence_geometry_op_positive_key]
 QED
 
 
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_current_support_read_exclusion:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  id IN E /\ FST id = a /\ FLOOKUP B id = SOME (db,sz) /\
+  MEM (off,len) (source_memory_read_ranges inst s) /\ k < sz ==>
+  ~(off <= db+k /\ db+k < off+len)
 Proof
   strip_tac >>
   `0 < sz` by decide_tac >>
@@ -95,30 +106,27 @@ Proof
    occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G /\ access_ok lo G fn inst s` by
     (drule occ_frame_reachable_annotation_static >>
      simp[occurrence_annotation_ok_def] >> strip_tac >>
-     metis_tac[occ_frame_reachable_geometry, ptr_discipline_def,
+     metis_tac[occ_frame_reachable_geometry, ptr_discipline_unstopped_def,
        occ_frame_reachable_projection]) >>
   `!ops. mem_read_ops inst = SOME ops ==> op_prov G ops.iao_ofst <> SOME (db,sz)` by
     (rpt gen_tac >> strip_tac >> irule ricf_execution_current_support_read_provenance >>
      simp[] >> metis_tac[]) >>
   metis_tac[occurrence_access_read_exclusion]
 QED
-*)
-Theorem ricf_execution_current_support_read_exclusion:
+
+Theorem ricf_execution_unmapped_support_read_exclusion:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
+  ricf_mapped_support a B E PG G sites /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  id IN E /\ FST id = a /\ FLOOKUP B id = SOME (db,sz) /\
-  MEM (off,len) (source_memory_read_ranges inst s) /\ k < sz ==>
-  ~(off <= db+k /\ db+k < off+len)
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
+  op_prov G addr = SOME (db,sz) /\ FLOOKUP sites (db,sz) = NONE /\
+  MEM (off,len) (source_memory_read_ranges inst s) ==>
+  !i. off <= i /\ i < off+len ==> i NOTIN ricf_support_bytes B E
 Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
@@ -127,7 +135,7 @@ Proof
    occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G /\ access_ok lo G fn inst s` by
     (drule occ_frame_reachable_annotation_static >>
      simp[occurrence_annotation_ok_def] >> strip_tac >>
-     metis_tac[occ_frame_reachable_geometry, ptr_discipline_def,
+     metis_tac[occ_frame_reachable_geometry, ptr_discipline_unstopped_def,
        occ_frame_reachable_projection]) >>
   `!id b z. id IN E /\ FLOOKUP B id = SOME (b,z) /\ 0 < z ==>
       op_prov G addr <> SOME (b,z)` by
@@ -148,25 +156,21 @@ Proof
      impl_tac >- (simp[] >> metis_tac[]) >> simp[]) >>
   decide_tac
 QED
-*)
-Theorem ricf_execution_unmapped_support_read_exclusion:
+
+Theorem ricf_execution_unmapped_read:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
-  ricf_mapped_support a B E PG G sites /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
+  (!name. addr = Var name ==> ~retpc_var fn name) /\
+  op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
   op_prov G addr = SOME (db,sz) /\ FLOOKUP sites (db,sz) = NONE /\
-  MEM (off,len) (source_memory_read_ranges inst s) ==>
-  !i. off <= i /\ i < off+len ==> i NOTIN ricf_support_bytes B E
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
+  MEM (w2n x,len) (source_memory_read_ranges inst s) /\ len <> 0 /\
+  (!i. w2n x <= i /\ i < w2n x+len ==> i NOTIN ricf_support_bytes B E) ==>
+  eval_operand addr t = SOME x /\
+  (!k. k < len /\ w2n x+k NOTIN tn.t_mem ==>
+    read_byte (w2n x+k) s.vs_memory = read_byte (w2n x+k) t.vs_memory)
 Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
@@ -177,7 +181,7 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `access_ok lo G fn inst s /\ lo <= vs.vs_alloca_next` by
-    metis_tac[ptr_discipline_def] >>
+    metis_tac[ptr_discipline_unstopped_def] >>
   `occurrence_natural_geometry lo a U B stk s` by
     metis_tac[occ_frame_reachable_geometry] >>
   `?name. addr = Var name /\ FLOOKUP G name = SOME (db,sz)` by
@@ -204,24 +208,6 @@ Proof
   qpat_x_assum `!i. i < s.vs_alloca_next /\ _ ==> _` irule >>
   simp[]
 QED
-*)
-Theorem ricf_execution_unmapped_read:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
-  (!name. addr = Var name ==> ~retpc_var fn name) /\
-  op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
-  op_prov G addr = SOME (db,sz) /\ FLOOKUP sites (db,sz) = NONE /\
-  MEM (w2n x,len) (source_memory_read_ranges inst s) /\ len <> 0 /\
-  (!i. w2n x <= i /\ i < w2n x+len ==> i NOTIN ricf_support_bytes B E) ==>
-  eval_operand addr t = SOME x /\
-  (!k. k < len /\ w2n x+k NOTIN tn.t_mem ==>
-    read_byte (w2n x+k) s.vs_memory = read_byte (w2n x+k) t.vs_memory)
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_read_bytes:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
@@ -231,7 +217,7 @@ Theorem ricf_execution_read_bytes:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
   op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
@@ -279,13 +265,28 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_observer_read:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ricf_mapped_support a B E PG G sites /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline_unstopped lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  MEM inst.inst_opcode [SHA3;LOG;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
+  (!name. addr = Var name ==> ~retpc_var fn name) /\
+  op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
+  MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
+  ?y. eval_operand addr t = SOME y /\
+    read_memory (w2n x) len s = read_memory (w2n y) len t
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `!k. k < len ==> w2n x+k NOTIN tn.t_mem` by
     (rpt strip_tac >>
      `w2n x <= w2n x+k /\ w2n x+k < w2n x+len` by decide_tac >>
@@ -296,24 +297,4 @@ Proof
   drule_all ricf_execution_read_bytes >> strip_tac >>
   qexists_tac `y` >> simp[] >> irule read_memory_eq_from_bytes >>
   metis_tac[]
-QED
-*)
-Theorem ricf_execution_observer_read:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ricf_mapped_support a B E PG G sites /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
-  EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [SHA3;LOG;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
-  (!name. addr = Var name ==> ~retpc_var fn name) /\
-  op_taint tn addr = {} /\ eval_operand addr s = SOME x /\
-  MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
-  ?y. eval_operand addr t = SOME y /\
-    read_memory (w2n x) len s = read_memory (w2n y) len t
-Proof
-  cheat
 QED

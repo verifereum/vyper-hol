@@ -89,7 +89,7 @@ Theorem ricf_call_install:
   ricf_copy_coverage ctx0 fn (log_of fn) a history s /\
   EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-  ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ~ctx_has_dalloca C /\ ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   wf_ssa fn /\ ssa_form fn /\ wf_function fn /\ fn_inst_wf fn /\
   fn_inst_ids_distinct fn /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\

@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionTerminal
 Ancestors
+  ptrDisciplineUnstopped
   readonlyInvokeCopyFwdExecutionPointLocal readonlyInvokeCopyFwdExecutionAbortTransfer
   readonlyInvokeCopyFwdExecutionControl contextActiveInstProps
   readonlyInvokeCopyFwdExecutionHalt readonlyInvokeCopyFwdExecutionSelfdestruct
@@ -20,7 +21,7 @@ Theorem ricf_execution_noninvoke_terminal:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
+  ptr_discipline_unstopped lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
   ricf_function_edit fn (mid_of fn) /\ ricf_inst_edit inst ti /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -42,7 +43,7 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
+    metis_tac[ptr_discipline_unstopped_fn_ptr_ok] >>
   `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
   `o1_fn_shape C fn /\ wf_function fn /\ fn_inst_wf fn /\
    ssa_form fn /\ opaque_use_ok fn /\

@@ -468,7 +468,18 @@ Proof
   metis_tac[MEM_fn_insts]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem m2v_call_free_origins[local]:
+  !vs ctx stk PG G tn current inst s.
+    frame_reachable vs ctx stk PG G tn current inst s ==>
+    !name fn.
+      ctx.ctx_entry = SOME name /\
+      lookup_function name ctx.ctx_functions = SOME fn /\
+      EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
+      wf_function fn /\ fn_inst_wf fn /\
+      ptr_discipline_unstopped vs.vs_alloca_next ctx vs ==>
+      stk = [] /\ PG = [] /\ current = fn /\
+      s.vs_initial_fmp = vs.vs_initial_fmp /\
+      m2v_prov_origins (w2n vs.vs_initial_fmp) ctx fn G s
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[]
@@ -483,8 +494,8 @@ Proof
       `ctx_has_dalloca ctx` by
         (drule venomInstTheory.lookup_function_MEM >>
          simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-      simp[] >> qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-      simp[ptr_discipline_def] >> strip_tac >>
+      simp[] >> qpat_x_assum `ptr_discipline_unstopped _ _ _` mp_tac >>
+      simp[ptr_discipline_unstopped_def] >> strip_tac >>
       first_x_assum drule >> simp[allocas_below_fmp_def])
   >- (`MEM inst (fn_insts current)` by
         (gvs[active_inst_def] >> metis_tac[MEM_fn_insts, EL_MEM]) >>
@@ -501,22 +512,6 @@ Proof
       gvs[step_inst_non_invoke])
   >- (drule_all EVERY_active_inst >> simp[])
   >> gvs[EXISTS_MEM, EVERY_MEM] >> metis_tac[]
-QED
-*)
-Theorem m2v_call_free_origins[local]:
-  !vs ctx stk PG G tn current inst s.
-    frame_reachable vs ctx stk PG G tn current inst s ==>
-    !name fn.
-      ctx.ctx_entry = SOME name /\
-      lookup_function name ctx.ctx_functions = SOME fn /\
-      EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-      wf_function fn /\ fn_inst_wf fn /\
-      ptr_discipline vs.vs_alloca_next ctx vs ==>
-      stk = [] /\ PG = [] /\ current = fn /\
-      s.vs_initial_fmp = vs.vs_initial_fmp /\
-      m2v_prov_origins (w2n vs.vs_initial_fmp) ctx fn G s
-Proof
-  cheat
 QED
 
 Theorem m2v_origins_access_safe[local]:
@@ -563,7 +558,14 @@ Proof
    disch_then drule >> decide_tac)
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem m2v_reachable_access_safe[local]:
+  ctx.ctx_entry = SOME name /\
+  lookup_function name ctx.ctx_functions = SOME fn /\
+  EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
+  wf_function fn /\ fn_inst_wf fn /\ o1_initial_state_ok vs /\
+  ptr_discipline_unstopped vs.vs_alloca_next ctx vs /\ alloca_bridge fn s /\
+  frame_reachable vs ctx [] [] G tn fn inst s ==>
+  (~in_revert_forward fn s ==> m2v_access_safe fn inst s)
 Proof
   strip_tac >>
   drule m2v_call_free_origins >> simp[] >> strip_tac >>
@@ -571,23 +573,11 @@ Proof
   drule m2v_call_free_reachable >> simp[] >> strip_tac >>
   `MEM inst (fn_insts fn)` by
     (gvs[active_inst_def] >> metis_tac[MEM_fn_insts, EL_MEM]) >>
-  qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-  simp[ptr_discipline_def] >> strip_tac >>
+  qpat_x_assum `ptr_discipline_unstopped _ _ _` mp_tac >>
+  simp[ptr_discipline_unstopped_def] >> strip_tac >>
   first_x_assum drule >> strip_tac >> strip_tac >>
   irule m2v_origins_access_safe >> simp[] >>
   qexistsl [`G`, `ctx`, `vs.vs_alloca_next`] >> simp[]
-QED
-*)
-Theorem m2v_reachable_access_safe[local]:
-  ctx.ctx_entry = SOME name /\
-  lookup_function name ctx.ctx_functions = SOME fn /\
-  EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-  wf_function fn /\ fn_inst_wf fn /\ o1_initial_state_ok vs /\
-  ptr_discipline vs.vs_alloca_next ctx vs /\ alloca_bridge fn s /\
-  frame_reachable vs ctx [] [] G tn fn inst s ==>
-  (~in_revert_forward fn s ==> m2v_access_safe fn inst s)
-Proof
-  cheat
 QED
 
 (* The pointer-use guard isolates a promoted root: its address cannot flow
@@ -600,7 +590,7 @@ Theorem m2v_reachable_memory_safety:
     lookup_function name ctx.ctx_functions = SOME fn /\
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
     o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
+    ptr_discipline_unstopped vs.vs_alloca_next ctx vs /\
     raw_unit_memory_ok ctx vs /\
     m2v_fresh_names_disjoint fn /\
     EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\

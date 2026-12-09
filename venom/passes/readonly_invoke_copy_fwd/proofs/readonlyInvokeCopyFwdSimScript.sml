@@ -6,7 +6,7 @@
  * callee frames then differ in the relocated parameter (source d,
  * target s) and every pointer derived from it, while the bytes they
  * point at agree: nothing writes either buffer during the calls, by the
- * readonly analysis on reachable states (ptr_discipline).
+ * readonly analysis on reachable states (ptr_discipline_unstopped).
  *
  * TOP-LEVEL:
  *   ricf_pass_correct   — the pass as a context simulation
@@ -28,7 +28,7 @@ Theorem ricf_pass_correct:
     EVERY ricf_no_derived_mutable_sibling C.ctx_functions /\
     EVERY ricf_src_alloca C.ctx_functions /\
     EVERY ricf_param_order_ok C.ctx_functions /\
-    ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+    ptr_discipline_unstopped lo C vs /\ mem_inv raw_mem_ok C vs /\
     vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
     ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
     fn_meta = icf_fn_meta_of C /\ rma = readonly_mem_analyze C ==>

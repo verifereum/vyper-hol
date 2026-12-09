@@ -9,7 +9,21 @@ Ancestors
   venomExecSemantics venomState venomInst codegenRel contextCodegenRel
   finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_bump_next:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = BUMP /\ step_inst fuel C inst s = OK u /\
+  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ?v. step_inst fuel Ct inst t = OK v /\
+    ricf_execution_invariant vs C D stk PG (step_prov PG G inst u)
+      (step_taint inst s u tn) fn next
+      (u with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC s.vs_inst_idx)
+      n a U (occurrence_sites_step a B inst u) HP
+      (occurrence_step a HP H inst u) ledger E sites maps targets
+      (step_taint inst s u tn)
 Proof
   strip_tac >>
   `?bop szop pout nout bump_base size_word.
@@ -22,7 +36,7 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `op_taint tn bop = {} /\ op_taint tn szop = {}` by
     (gvs[taint_ok_def] >> metis_tac[]) >>
   `eval_operand bop t = SOME bump_base /\ eval_operand szop t = SOME size_word` by
@@ -86,23 +100,4 @@ Proof
     rpt conj_tac >>
     gvs[ircf_dead_def, ircf_cross_def, ricf_cert_crosses_def,
       ricf_support_agree_def, update_var_def] >> metis_tac[])) >> simp[]
-QED
-*)
-Theorem ricf_execution_bump_next:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = BUMP /\ step_inst fuel C inst s = OK u /\
-  active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  ?v. step_inst fuel Ct inst t = OK v /\
-    ricf_execution_invariant vs C D stk PG (step_prov PG G inst u)
-      (step_taint inst s u tn) fn next
-      (u with vs_inst_idx := SUC s.vs_inst_idx)
-      (v with vs_inst_idx := SUC s.vs_inst_idx)
-      n a U (occurrence_sites_step a B inst u) HP
-      (occurrence_step a HP H inst u) ledger E sites maps targets
-      (step_taint inst s u tn)
-Proof
-  cheat
 QED

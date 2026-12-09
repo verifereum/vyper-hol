@@ -13,7 +13,29 @@ Ancestors
   o1LowerDloadShared taintAgree frameRel venomCallOracleDefs extCallOracle
   o1PassContract finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_call_family_operands:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ricf_mapped_support a B E PG G sites /\
+  ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
+  o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+  EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
+  EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ mem_inv raw_mem_ok C vs /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
+   (MEM inst.inst_opcode [STATICCALL;DELEGATECALL] /\ prefix = [gop;adop])) /\
+  inst.inst_operands = prefix ++ [aop;azop;rop;rsop] /\
+  IS_SOME (eval_operands prefix s) /\
+  eval_operand aop s = SOME ao /\ eval_operand azop s = SOME az /\
+  eval_operand rop s = SOME ro /\ eval_operand rsop s = SOME rs ==>
+  (!op x. MEM op (prefix ++ [azop;rsop]) /\ eval_operand op s = SOME x ==>
+    eval_operand op t = SOME x) /\
+  ?ao' ro'. eval_operand aop t = SOME ao' /\ eval_operand rop t = SOME ro' /\
+    read_memory (w2n ao) (w2n az) s = read_memory (w2n ao') (w2n az) t /\
+    (w2n rs = 0 \/ ro = ro')
 Proof
   strip_tac >> fs[MEM] >>
   `?prefix_values. eval_operands prefix s = SOME prefix_values` by
@@ -21,7 +43,7 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_unstopped_def] >>
   `!op. MEM op inst.inst_operands ==> op_taint tn op = {}` by
     (rpt strip_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   `!op x. MEM op (prefix ++ [azop;rsop]) /\ eval_operand op s = SOME x ==>
@@ -56,33 +78,6 @@ Proof
        source_memory_write_ranges_def, sized_source_write_range_def])) >> simp[]) >>
   gvs[] >> metis_tac[]
 QED
-*)
-Theorem ricf_execution_call_family_operands:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ricf_mapped_support a B E PG G sites /\
-  ricf_analyzed_map_origins vs C stk PG G tn fn inst s U B sites /\
-  o1_ctx_shape C /\ ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
-  EVERY wf_ssa C.ctx_functions /\ EVERY ricf_param_order_ok C.ctx_functions /\
-  EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ mem_inv raw_mem_ok C vs /\
-  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ ~in_revert_forward fn s /\
-  ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
-   (MEM inst.inst_opcode [STATICCALL;DELEGATECALL] /\ prefix = [gop;adop])) /\
-  inst.inst_operands = prefix ++ [aop;azop;rop;rsop] /\
-  IS_SOME (eval_operands prefix s) /\
-  eval_operand aop s = SOME ao /\ eval_operand azop s = SOME az /\
-  eval_operand rop s = SOME ro /\ eval_operand rsop s = SOME rs ==>
-  (!op x. MEM op (prefix ++ [azop;rsop]) /\ eval_operand op s = SOME x ==>
-    eval_operand op t = SOME x) /\
-  ?ao' ro'. eval_operand aop t = SOME ao' /\ eval_operand rop t = SOME ro' /\
-    read_memory (w2n ao) (w2n az) s = read_memory (w2n ao') (w2n az) t /\
-    (w2n rs = 0 \/ ro = ro')
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_call_operands:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
@@ -94,7 +89,7 @@ Theorem ricf_execution_call_operands:
   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\
+  ptr_discipline_unstopped lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
    (inst.inst_opcode = STATICCALL /\ prefix = [gop;adop])) /\
