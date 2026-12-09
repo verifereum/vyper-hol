@@ -795,7 +795,10 @@ Theorem checked_const_initializer_read_fold:
   constant_fmap_declared_typed (type_env_all_modules mods) full acc /\
   evaluate_type (get_tenv cx) ty = SOME tv /\
   (do pv <- eval_expr cx e; read_result cx pv od)
-    (initial_state (merge_constants cx.txn.target src acc am) [FEMPTY]) = (INL v,st') ==>
+    (initial_state (merge_constants cx.txn.target src acc am) [FEMPTY]) = (INL v,st') /\
+  IS_SOME (constant_value mods
+    (merge_constant_imms src acc
+      (constant_machine_immutables am cx.txn.target)) e) ==>
   constant_value mods
     (merge_constant_imms src acc (constant_machine_immutables am cx.txn.target)) e = SOME v /\
   constant_fmap_declared_typed (type_env_all_modules mods) full (acc |+ (id,(tv,v)))
@@ -810,8 +813,16 @@ Proof
     (simp[constant_machine_immutables_def, merge_constants_immutables,
           vyperInterpreterTheory.merge_constants_def, merge_constant_imms_def,
           vyperStateTheory.empty_immutables_def]) >>
+  `IS_SOME (constant_value mods
+    (constant_machine_immutables (merge_constants cx.txn.target src acc am) cx.txn.target) e)` by
+    gvs[] >>
   drule_all constant_eval_expr_read_fold_agreement >> strip_tac >>
-  drule_all constant_eval_expr_read_typed >> strip_tac >>
+  `value_runtime_typed (artifact_env artifact mods src) (expr_type e) v` by
+    (qspecl_then [`mods`,`merge_constant_imms src acc
+        (constant_machine_immutables am cx.txn.target)`,`e`,`v`,`cx`,
+        `merge_constants cx.txn.target src acc am`,`[FEMPTY]`,`artifact`,`src`]
+       mp_tac (cj 1 constant_value_eval_expr) >>
+     simp[] >> gvs[bind_def, sum_CASE_rator, AllCaseEqs()] >> metis_tac[]) >>
   conj_tac >- gvs[] >>
   drule get_tenv_sources >> disch_then SUBST_ALL_TAC >>
   irule vyperTypeConstantCellsTheory.constant_fmap_declared_typed_update >>

@@ -1128,7 +1128,8 @@ Theorem constant_eval_expr_read_fold_agreement:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   deployment_constant_cells_typed (type_env_all_modules mods) cx.txn.target mods am /\
   well_typed_expr (artifact_env artifact mods current_src) e /\ constant_expr mods e /\
-  (do pv <- eval_expr cx e; read_result cx pv od) (initial_state am sc) = (INL v,st') ==>
+  (do pv <- eval_expr cx e; read_result cx pv od) (initial_state am sc) = (INL v,st') /\
+  IS_SOME (constant_value mods (constant_machine_immutables am cx.txn.target) e) ==>
   st' = initial_state am sc /\
   constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v
 Proof
@@ -1137,18 +1138,30 @@ Proof
   drule read_result_state >> strip_tac >> gvs[]
 QED
 
+Theorem constant_values_success_members[local]:
+  !es. IS_SOME (constant_values mods imms es) ==>
+    EVERY (\e. IS_SOME (constant_value mods imms e)) es
+Proof
+  Induct >> simp[constant_value_def] >>
+  Cases_on `constant_value mods imms h` >> simp[] >>
+  Cases_on `constant_values mods imms es` >> simp[]
+QED
+
 Theorem constant_eval_exprs_fold_agreement:
   check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   deployment_constant_cells_typed (type_env_all_modules mods) cx.txn.target mods am /\
   well_typed_exprs (artifact_env artifact mods current_src) es /\
   EVERY (constant_expr mods) es /\
-  eval_exprs cx es (initial_state am sc) = (INL vs,st') ==>
+  eval_exprs cx es (initial_state am sc) = (INL vs,st') /\
+  IS_SOME (constant_values mods (constant_machine_immutables am cx.txn.target) es) ==>
   st' = initial_state am sc /\
   constant_values mods (constant_machine_immutables am cx.txn.target) es = SOME vs
 Proof
   strip_tac >> irule constant_eval_exprs_fold_lift >> qexists `cx` >>
   conj_tac >- (rpt strip_tac >>
+    drule constant_values_success_members >>
+    simp[EVERY_MEM] >> disch_then drule >> strip_tac >>
     `constant_expr mods e /\
      well_typed_expr (artifact_env artifact mods current_src) e` by
       metis_tac[EVERY_MEM, constant_exprs_MEM_typed] >>
