@@ -14,7 +14,8 @@
 Theory fmpStageCoverStep
 Ancestors
   fmpStageBlockSimCode
-  fmpStageCoverRun fmpStageCoverPoint
+  fmpStageCoverRun fmpStageCoverPoint fmpStageCoverFramePoint
+  o1LowerDloadSourceEntry
   fmpStageCoverInv fmpStageCoverCall fmpStageCoverBack fmpStageCoverMem
   fmpStageBlockSim fmpStageFmpSteps fmpStageOpSteps fmpStageOpBase
   fmpStageControl fmpStageRel ptrDiscipline contextCodegenRel o1PassContract
@@ -22,7 +23,16 @@ Ancestors
   words list unitMemInv concretizeStageLookup fmpStageOpBaseActual
   fmpStepLayout fmpStepStructural fmpAnalysisProps fmpLowerDefs unitTransformDefs lowerDloadPtrRawReachable venomWf
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem fmp_cov_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl /\
+  enters_block fn'
+    (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                 vs_inst_idx := 0 |>) t /\
+  active_inst fn' ti t ==>
+  fmp_cov D C C' vs vs' fmp eom [] fn' t
 Proof
   rpt strip_tac >>
   `?fn sl. C.ctx_entry = SOME name /\
@@ -49,95 +59,22 @@ Proof
      drule_all fmp_lower_function_first_block_no_phi >> gvs[]) >>
   gvs[] >>
   drule_all fmp_stage_back_entry >> strip_tac >>
-  drule_all fmp_stage_entry >> strip_tac >>
-
+  drule_all fmp_stage_entry >>
+  disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bt`, `target_fn`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `target_fn = fn'` by gvs[] >>
+  qpat_x_assum `target_fn = fn'` SUBST_ALL_TAC >>
   `t = vs' with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
-    (Cases_on `fn'.fn_blocks` >>
-     fs[fn_entry_label_def, entry_block_def, first_block_no_phi_def] >>
-     `phi_prefix_length h.bb_instructions = 0 /\
-      (!u. eval_phis u h.bb_instructions = OK u)` by
-       (Cases_on `h.bb_instructions` >>
-        fs[phi_prefix_length_def, eval_phis_def]) >>
-     fs[enters_block_def, lookup_block_def, FIND_thm] >> gvs[]) >>
-  `s1 = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
-    (Cases_on `fn.fn_blocks` >>
-     fs[fn_entry_label_def, entry_block_def, first_block_no_phi_def] >>
-     `phi_prefix_length h.bb_instructions = 0 /\
-      (!u. eval_phis u h.bb_instructions = OK u)` by
-       (Cases_on `h.bb_instructions` >>
-        fs[phi_prefix_length_def, eval_phis_def]) >>
-     fs[enters_block_def, lookup_block_def, FIND_thm] >> gvs[]) >>
+    metis_tac[dload_no_phi_entry] >>
   `frame_reachable vs C [] [] FEMPTY entry_taint fn inst s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
-  `~s1.vs_halted` by
-    fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  `lookup_function fn.fn_name C'.ctx_functions = SOME fn'` by simp[] >>
-  drule_all fmp_cov_frame_pos >> strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  `?bb. lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb /\
-        get_instruction bb s1.vs_inst_idx = SOME inst` by
-    metis_tac[active_inst_block_lookup] >>
-  `s1.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
-   t.vs_current_bb = s1.vs_current_bb` by simp[] >>
-  qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
-  `?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-          n = t1.vs_inst_idx` by
-    (qpat_assum `!k. fmp_target_run _ _ _ _ _ _`
-       (qspec_then `0` mp_tac) >>
-     pure_rewrite_tac[fmp_target_run_def] >> strip_tac >>
-     gvs[] >> metis_tac[]) >>
-  `0 < LENGTH bb.bb_instructions` by fs[get_instruction_def] >>
-  `!i. i < t1.vs_inst_idx ==>
-       i < LENGTH bb'.bb_instructions /\
-       fmp_inserted_op (EL i bb'.bb_instructions).inst_opcode` by
-    (gen_tac >> disch_tac >>
-     `i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-            (fmp_stage_root infos ctx fn) s1.vs_current_bb
-            bb.bb_instructions (SUC 0)` by
-       (irule arithmeticTheory.LESS_TRANS >>
-        qexists_tac `t1.vs_inst_idx` >> conj_tac >- simp[] >>
-        simp[] >>
-        irule (SRULE [] (Q.INST [`idx` |-> `0`] (cj 2 fmp_cov_tidx_lt)))) >>
-     mp_tac (Q.INST [`idx` |-> `0`, `i` |-> `i`,
-       `infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`,
-       `fn` |-> `fn`, `lbl` |-> `s1.vs_current_bb`, `bb` |-> `bb`]
-       fmp_stage_inserted_at) >>
-     simp[] >> impl_tac >- (gvs[] >> strip_tac >> gvs[] >>
-       Cases_on `(t1.vs_current_bb,0) IN FDOM (fmp_stage_plan infos ctx fn)` >> fs[]) >>
-     strip_tac >> gvs[]) >>
-  pure_rewrite_tac[fmp_cov_def] >> disj1_tac >>
-  qexistsl [`[]`, `[]`, `FEMPTY`, `entry_taint`, `fn`, `inst`,
-            `s1`, `FEMPTY`, `w2n vs'.vs_initial_fmp`, `t1`, `[]`, `F`, `bb'`] >>
-  simp[fmp_cov_stack_def] >> gvs[]
-QED
-*)
-Theorem fmp_cov_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  C'.ctx_entry = SOME name /\
-  lookup_function name C'.ctx_functions = SOME fn' /\
-  fn_entry_label fn' = SOME lbl /\
-  enters_block fn'
-    (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
-                 vs_inst_idx := 0 |>) t /\
-  active_inst fn' ti t /\
-  (?infos ctx runner fn bb.
-   C.ctx_entry = SOME name /\
-   lookup_function name C.ctx_functions = SOME fn /\
-   fn_entry_label fn = SOME lbl /\
-   lookup_block lbl fn'.fn_blocks = SOME bb /\
-   fmp_stage_lowered infos ctx runner fn fn' /\
-   fn_is_context_entry ctx fn /\
-   ((fmp_stage_root_at infos ctx fn lbl = NONE /\
-     (fmp_stage_roots infos ctx fn = [] \/
-      fmp_stage_before_root infos ctx fn lbl 0)) \/
-    (fmp_stage_root_at infos ctx fn lbl = SOME (lbl,0) /\
-     ?id bound rest.
-       bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner] :: rest /\
-       n2w (initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound)) =
-         vs'.vs_initial_fmp))) ==>
-  fmp_cov D C C' vs vs' fmp eom [] fn' t
-Proof
-  cheat
+  `t.vs_current_bb = lbl /\ t.vs_inst_idx = 0` by simp[] >>
+  irule fmp_cov_of_initial_prefix >>
+  conj_tac >- metis_tac[] >>
+  qexistsl_tac [`FEMPTY`, `[]`, `bt`, `fn`, `inst`, `lo`, `n`,
+                `s1`, `FEMPTY`, `[]`, `entry_taint`, `[]`, `t1`] >>
+  qpat_x_assum `n = 0 /\ _ \/ _` strip_assume_tac >>
+  gvs[fmp_cov_stack_def, get_instruction_def] >> metis_tac[]
 QED
 
 Theorem fmp_cov_next:

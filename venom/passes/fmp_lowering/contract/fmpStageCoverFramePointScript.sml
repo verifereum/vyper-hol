@@ -9,7 +9,7 @@ Ancestors
   o1ContractSimplifyCfgSrcFrame o1PassLift o1PassContract ptrDiscipline
   contextCodegenRel codegenRel fmpStepLayout fmpReclaimDefs
   analysisSimDefs unitTransformDefs venomExecProofs passSimulationDefs venomExecSemantics venomExecProps venomWf venomState
-  venomInst finite_map words list
+  venomInst finite_map words list fmpStageFmpStepsEntryState
 
 Theorem fmp_cov_of_point:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -35,6 +35,49 @@ Proof
   qexistsl [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `sm`, `lo`,
             `t`, `ts`, `F`] >>
   fs[fmp_target_run_def, run_insts_def, get_instruction_def]
+QED
+
+Theorem fmp_cov_of_initial_prefix:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    stk PG G tn fn s lo u ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_cov_stack C' stk ts stk' /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+  n <= 1 /\ (!k. fmp_target_run k C' fn.fn_name t n u) /\
+  (n = 0 \/ ?id bound runner. get_instruction bb t.vs_inst_idx =
+    SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) ==>
+  fmp_cov D C C' vs vs' fmp eom stk' fn' t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+   !nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
+    (fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def,
+        o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
+     metis_tac[lookup_function_MEM]) >>
+  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
+  `~s.vs_halted` by
+    (drule supply_frame_reach_not_halted >> fs[fn_entry_state_def]) >>
+  `u.vs_current_bb = t.vs_current_bb /\ u.vs_inst_idx = t.vs_inst_idx + n` by
+    (Cases_on `n = 0`
+     >- (gvs[] >> qpat_assum `!k. fmp_target_run _ _ _ _ _ _`
+           (mp_tac o MATCH_MP fmp_target_run_zero o Q.SPEC `0`) >> simp[]) >>
+     `n = 1` by decide_tac >> gvs[] >>
+     drule_all (Q.INST [`fuel` |-> `0`] fmp_target_run_initial_fmp) >>
+     disch_then (strip_assume_tac o REWRITE_RULE [fmp_target_run_def]) >>
+     qpat_assum `!k. fmp_target_run _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [fmp_target_run_def] o Q.SPEC `0`) >>
+     gvs[update_var_def, venom_state_component_equality]) >>
+  pure_rewrite_tac[fmp_cov_def] >> disj1_tac >>
+  qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`,
+                `sm`, `lo`, `u`, `ts`, `F`, `bb`] >>
+  simp[] >>
+  Cases_on `n = 0` >> gvs[] >>
+  `n = 1` by decide_tac >> gvs[] >>
+  rpt strip_tac >>
+  `i = t.vs_inst_idx` by decide_tac >>
+  gvs[get_instruction_def, fmp_inserted_op_def, mk_inst_def]
 QED
 
 Theorem fmp_cov_control_raw[local]:

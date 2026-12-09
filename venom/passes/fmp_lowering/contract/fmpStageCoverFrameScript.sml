@@ -22,7 +22,13 @@ Ancestors
   passSimulationDefs venomExecSemantics venomState venomInst finite_map
   words list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem fmp_cov_block:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\
+  fmp_cov D C C' vs vs' fmp eom stk' fn' t /\ active_inst fn' ti t /\
+  is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK t2 /\
+  ~t2.vs_halted /\ enters_block fn' t2 t3 /\ active_inst fn' ti' t3 ==>
+  fmp_cov D C C' vs vs' fmp eom stk' fn' t3
 Proof
   strip_tac >>
   `MEM ti.inst_opcode [JMP; JNZ; DJMP]` by
@@ -33,21 +39,7 @@ Proof
   `inst = ti` by (fs[MEM] >> gvs[]) >>
   qpat_x_assum `inst = ti` SUBST_ALL_TAC >>
   drule_all fmp_cov_block_point >> strip_tac >>
-  irule fmp_cov_of_point >> metis_tac[]
-QED
-*)
-Theorem fmp_cov_block:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\
-  fmp_cov D C C' vs vs' fmp eom stk' fn' t /\ active_inst fn' ti t /\
-  is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK t2 /\
-  ~t2.vs_halted /\ enters_block fn' t2 t3 /\ active_inst fn' ti' t3 /\
-  (!bound. ti'.inst_opcode = INITIAL_FMP /\ ti'.inst_operands = [Lit bound] ==>
-    initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound) =
-      w2n vs'.vs_initial_fmp) ==>
-  fmp_cov D C C' vs vs' fmp eom stk' fn' t3
-Proof
-  cheat
+  irule fmp_cov_of_initial_prefix >> metis_tac[]
 QED
 
 Theorem fmp_cov_call:

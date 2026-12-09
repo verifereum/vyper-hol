@@ -31,7 +31,11 @@ Ancestors
   passSimulationDefs venomExecSemantics venomState venomInst
   finite_map words list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem fmp_stage_coverage:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom ==>
+  !stk' PG' G' tn' fn' ti t.
+    frame_reachable vs' C' stk' PG' G' tn' fn' ti t ==>
+    fmp_cov D C C' vs vs' fmp eom stk' fn' t
 Proof
   strip_tac >>
   `!vs0 ctx stk' PG' G' tn' fn' ti t.
@@ -45,21 +49,6 @@ Proof
   >- (irule fmp_cov_block >> metis_tac[])
   >- (irule fmp_cov_call >> metis_tac[])
   >- (irule fmp_cov_ret >> metis_tac[])
-QED
-*)
-Theorem fmp_stage_coverage:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  (!g b i bound.
-     MEM g C'.ctx_functions /\ SOME g.fn_name = C'.ctx_entry /\
-     MEM b g.fn_blocks /\ MEM i b.bb_instructions /\
-     i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
-     initial_fmp_value (w2n vs'.vs_initial_fmp) (w2n bound) =
-       w2n vs'.vs_initial_fmp) ==>
-  !stk' PG' G' tn' fn' ti t.
-    frame_reachable vs' C' stk' PG' G' tn' fn' ti t ==>
-    fmp_cov D C C' vs vs' fmp eom stk' fn' t
-Proof
-  cheat
 QED
 
 Theorem fmp_stage_lowered_entry_label[local]:
