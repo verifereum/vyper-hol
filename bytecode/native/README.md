@@ -119,8 +119,12 @@ and `supported_program_deploy`. A fixture of several modules (a linked
 unit) prints `sp=F modules=N` without evaluating them, since
 `supported_program` is over one module. The exit status is non-zero unless every
 fixture passes. With `NATIVE_PARITY_DUMP=<dir>`, the native bytes of each
-compiled fixture are written to `<dir>/<name>.hex`; `<dir>` must not be `DIR`. With
-`NATIVE_PARITY_SELECTOR=sparse`, a single module compiles with
+compiled fixture are written to `<dir>/<name>.hex`; `<dir>` must not be `DIR`.
+
+The default uses the `K SOME` finalizer for `-O none` oracles.
+`NATIVE_PARITY_SELECTOR=asm-opt` uses `asm_opt_finalizer` for `-O1` oracles
+with either a single module or a linked unit.
+`NATIVE_PARITY_SELECTOR=sparse` compiles a single module with
 `compile_vyper_dispatch_for_testing Sparse` (`dispatchForTestingScript.sml`)
 instead: the runtime selector is the sparse jump table the pinned Vyper emits
 at O2 for more than 3 external functions, with the pin's bucket count, and
@@ -179,8 +183,10 @@ Given other arguments, the runner works as `bytecode_parity_json.exe`.
 The generator exports entry points for this, next to `compile`:
 `annotate_sources_slots`, applied to cv_typeLib's `to_` functions for the
 layout and the translated sources; `annotate_sources_slots_mods`, which
-also decodes the layout import map; `compile_mods`, `compile_vyper_mods` with the exports
-decoded the same way; `supported`, the two predicates behind `sp=`; and the
+also decodes the layout import map; `compile_mods` and `compile_mods_asm_opt`,
+which both decode the exports before calling `compile_vyper_mods`;
+`compile_asm_opt`, the single-module assembly optimization entry;
+`supported`, the two predicates behind `sp=`; and the
 cv constructors, so that the frontend's cv values can be rebuilt as the
 compiler's.
 
