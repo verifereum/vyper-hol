@@ -1062,9 +1062,19 @@ Proof
   PairCases_on `h'` >> simp[fmp_locked_floor_def, fmp_entry_snapshot_def]
 QED
 
-Theorem fmp_stage_block_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+Theorem fmp_stage_block_entry_layout:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C' = SOME eom /\
+  (C.ctx_entry = SOME fn.fn_name ==>
+    !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom) /\
+  o1_fn_shape C fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
+  fn.fn_fmp_signature = NONE /\ wf_function fn' /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  (?names. callee_first names C.ctx_functions) /\
+  (!infos ctx runner rl rp.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    (fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name)) /\
   frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
@@ -1074,6 +1084,8 @@ Theorem fmp_stage_block_entry:
   ?u n t1 next_lo bt. enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
     lookup_block lbl fn'.fn_blocks = SOME bt /\
     (n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions) /\
+    (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
+      SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
     (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
     fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
       (entry_prov fn (jump_to lbl sb) G)
@@ -1082,7 +1094,6 @@ Proof
   strip_tac >>
   qpat_x_assum `fmp0 = _` SUBST_ALL_TAC >>
   qpat_x_assum `raw0 = _` SUBST_ALL_TAC >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn /\ first_block_no_preds fn /\ all_reachable fn` by
     fs[o1_fn_shape_def, make_ssa_input_ok_def] >>
   drule_all fmp_entry_jump_edge >> strip_tac >>
@@ -1134,14 +1145,7 @@ Proof
   `s1 = (jump_to bb.bb_label sb) with <|vs_vars := s1.vs_vars;
       vs_inst_idx := phi_prefix_length bb.bb_instructions|>` by
     (irule fmp_entry_state_frame >> qexists_tac `fn` >> simp[jump_to_def]) >>
-  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule venomInstPropsTheory.lookup_function_self >>
-     gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
-         ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  `fn_inst_ids_distinct fn'` by
-    (drule_all fmp_call_target_wf >> simp[venomWfTheory.wf_function_def]) >>
-  qpat_assum `fmp_stage_ctx _ _ _ _ _ _ _ _`
-    (strip_assume_tac o SRULE [fmp_stage_ctx_def, o1_inv_def]) >>
+  `fn_inst_ids_distinct fn'` by fs[venomWfTheory.wf_function_def] >>
   qexists_tac `u` >> simp[] >>
   `!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
       ~MEM v i.inst_outputs) ==> lookup_var v u = lookup_var v tb` by
@@ -1156,7 +1160,9 @@ Proof
         ?fl'. fmp_locked_floor C' (w2n vs'.vs_initial_fmp) (w2n fmp) fn s1 next_lo stk ts fl' /\
               (fl' = fl \/ fl = NONE)) ==>
       ?n t1 lo1. n <= 1 /\
-        (n = 0 \/ n + u.vs_inst_idx < LENGTH bb'.bb_instructions) /\ (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
+        (n = 0 \/ n + u.vs_inst_idx < LENGTH bb'.bb_instructions) /\
+        (n = 0 \/ ?id bound r. get_instruction bb' u.vs_inst_idx =
+          SOME (mk_inst id INITIAL_FMP [Lit bound] [r])) /\ (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
         fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F stk PG
           (entry_prov fn (jump_to bb.bb_label sb) G)
           (entry_taint_vars fn (jump_to bb.bb_label sb) tn) fn s1 lo1 t1 ts` by
@@ -1212,7 +1218,7 @@ Proof
       qpat_assum `(!a b c. _) ==> fmp_frame_rel _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
       first_assum ACCEPT_TAC) >>
   rename1 `fmp_stage_root infos ctx fn = SOME ft` >> PairCases_on `ft` >>
-  drule_all fmp_stage_witness_pin >> strip_tac >>
+  `fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name` by metis_tac[] >>
   Cases_on `C.ctx_entry = SOME fn.fn_name`
   >- (`fn_is_context_entry ctx fn` by simp[] >>
       drule_all fmp_entry_jump_stack >> DISCH_THEN SUBST_ALL_TAC >>
@@ -1248,7 +1254,7 @@ Proof
                  `?rl ri. fmp_stage_root i1 c1 fn = SOME (rl,ri)` by
                    metis_tac[fmp_stage_has_root_agrees, optionTheory.IS_SOME_EXISTS,
                              optionTheory.IS_SOME_DEF, pairTheory.PAIR] >>
-                 `fn_is_context_entry c1 fn` by metis_tac[fmp_stage_witness_pin] >>
+                 `fn_is_context_entry c1 fn` by metis_tac[] >>
                  `fmp_stage_roots i1 c1 fn = fmp_stage_roots infos ctx fn` by
                    metis_tac[fmp_stage_entry_roots_agree] >>
                  `fmp_entry_touch_blocks i1 fn = fmp_entry_touch_blocks infos fn` by
@@ -1308,12 +1314,16 @@ Proof
       `ridx = phi_prefix_length bb.bb_instructions` by
         metis_tac[fmp_entry_nonentry_root_position] >>
       qpat_x_assum `ridx = _` SUBST_ALL_TAC >>
+      `!l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom` by metis_tac[] >>
+      `initial_fmp_value (w2n vs'.vs_initial_fmp) eom <= w2n fmp` by
+        fs[fmp_variant_room_def] >>
       drule_all (SIMP_RULE bool_ss [] (Q.INST [`s` |-> `s1`, `u` |-> `u`,
          `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`]
-         fmp_entry_jump_reinitialize)) >> strip_tac >>
+         fmp_entry_jump_reinitialize_layout)) >> strip_tac >>
       `bt = bb'` by metis_tac[optionTheory.SOME_11] >>
       qpat_x_assum `bt = bb'` SUBST_ALL_TAC >>
-      qexistsl_tac [`1`, `t1`, `next_lo`] >> simp[arithmeticTheory.ADD_COMM]) >>
+      qexistsl_tac [`1`, `t1`, `next_lo`] >> simp[arithmeticTheory.ADD_COMM] >>
+      metis_tac[]) >>
   `stk <> []` by
     (DISCH_TAC >> drule frame_reachable_entry_frame >> simp[] >>
      metis_tac[lookup_function_selected_name]) >>
@@ -1327,7 +1337,7 @@ Proof
      `?rl ri. fmp_stage_root i1 c1 fn = SOME (rl,ri)` by
        metis_tac[fmp_stage_has_root_agrees, optionTheory.IS_SOME_EXISTS,
                  optionTheory.IS_SOME_DEF, pairTheory.PAIR] >>
-     `~fn_is_context_entry c1 fn` by metis_tac[fmp_stage_witness_pin] >>
+     `~fn_is_context_entry c1 fn` by metis_tac[] >>
      `sb.vs_inst_idx < LENGTH pb.bb_instructions /\
        MEM (EL sb.vs_inst_idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP]` by (simp[] >> fs[]) >>
      drule_all (Q.INST [`lbl` |-> `bb.bb_label`,
@@ -1343,4 +1353,60 @@ Proof
   first_x_assum (qspec_then `lo` irule) >> simp[] >>
   qpat_assum `(!a b c. _) ==> fmp_frame_rel _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
   first_assum ACCEPT_TAC
+QED
+
+Theorem fmp_stage_block_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
+  ?u n t1 next_lo bt. enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
+    lookup_block lbl fn'.fn_blocks = SOME bt /\
+    (n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions) /\
+    (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+    (irule venomInstPropsTheory.lookup_function_self >>
+     gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
+         ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+  `wf_function fn'` by metis_tac[fmp_call_target_wf] >>
+  `!infos ctx runner rl rp.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    (fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name)` by
+    (rpt strip_tac >> drule_all fmp_stage_witness_pin >> simp[]) >>
+  `max_live_eom C' = max_live_eom C` by
+    (qpat_assum `fmp_stage_ctx _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [fmp_stage_ctx_def]) >>
+     irule ctx_pass_stage_max_live_eom >> goal_assum (drule_at Any) >>
+     simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
+  qpat_x_assum `fmp_stage_ctx _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def]) >>
+  `?names. callee_first names C.ctx_functions` by metis_tac[] >>
+  `C.ctx_entry = SOME fn.fn_name ==>
+    !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom` by
+    (strip_tac >>
+     qpat_x_assum `!entry out. C.ctx_entry = SOME entry /\ _ ==> _`
+       (qspecl_then [`fn.fn_name`, `fn`] mp_tac) >>
+     fs[] >> metis_tac[]) >>
+  `max_live_eom C' = SOME eom` by metis_tac[] >>
+  mp_tac (Q.INST
+    [`D` |-> `D`, `C` |-> `C`, `C'` |-> `C'`, `vs` |-> `vs`,
+     `vs'` |-> `vs'`, `fmp` |-> `fmp`, `fmp0` |-> `fmp0`, `raw0` |-> `raw0`,
+     `eom` |-> `eom`, `stk` |-> `stk`, `PG` |-> `PG`, `G` |-> `G`,
+     `tn` |-> `tn`, `fn` |-> `fn`, `fn'` |-> `fn'`, `bi` |-> `bi`,
+     `sb` |-> `sb`, `lo` |-> `lo`, `tb` |-> `tb`, `ts` |-> `ts`,
+     `sm` |-> `sm`, `k` |-> `k`, `lbl` |-> `lbl`, `s1` |-> `s1`,
+     `inst` |-> `inst`]
+    fmp_stage_block_entry_layout) >>
+  impl_tac >- (simp[] >> rpt conj_tac >> metis_tac[]) >>
+  metis_tac[]
 QED
