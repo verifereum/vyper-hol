@@ -890,10 +890,12 @@ Theorem regular_emit_memory_transport:
   emitted.ps_alloc.sa_spill_base = final.ps_alloc.sa_spill_base /\
   emitted.ps_alloc.sa_next_offset <= final.ps_alloc.sa_next_offset /\
   EVERY (\(off,len). len = 0 \/ off + len <= final.ps_alloc.sa_spill_base \/
-    final.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    final.ps_alloc.sa_next_offset <= off \/
+    final.ps_alloc.sa_next_offset <= final.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   inst_memory_safe final.ps_alloc inst vs vs' ==>
   EVERY (\(off,len). len = 0 \/ off + len <= emitted.ps_alloc.sa_spill_base \/
-    emitted.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    emitted.ps_alloc.sa_next_offset <= off \/
+    emitted.ps_alloc.sa_next_offset <= emitted.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   inst_memory_safe emitted.ps_alloc inst vs vs'
 Proof
   strip_tac >> conj_tac
