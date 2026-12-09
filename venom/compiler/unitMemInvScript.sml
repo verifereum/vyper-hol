@@ -33,6 +33,7 @@
 
 Theory unitMemInv
 Ancestors
+  contextPlanLayoutProps
   list pair words finite_map venomInst venomState venomMemDefs
   venomExecSemantics contextCodegenRel contextCodegenRelProps
   contextRawReachable unitTransformDefs stackPlanTypes codegenRel arithmetic
@@ -226,6 +227,18 @@ Proof
   drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
   disj2_tac >> rpt strip_tac >>
   Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
+QED
+
+Theorem generated_plan_lowered_memory_disjoint:
+  generate_context_plan ctx = SOME cp /\
+  eom = cp.cp_max_static_eom /\ cp.cp_initial_fmp = w2n s.vs_initial_fmp /\
+  lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s /\
+  ~in_revert_forward fn s ==>
+  source_memory_reads_disjoint cp inst s /\
+  context_source_memory_writes_disjoint cp inst s
+Proof
+  strip_tac >> drule generate_context_plan_spill_gap >> strip_tac >>
+  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
 QED
 
 Theorem lowered_spill_step_safe[local]:
