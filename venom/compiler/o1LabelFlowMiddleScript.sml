@@ -86,7 +86,19 @@ Theorem middle_concretize_step:
   label_flow_ok (ctx with ctx_functions := [out.fpo_function]) /\
   middle_code_end_lifetime out.fpo_function
 Proof
-  cheat
+  strip_tac >>
+  `execute_configured_fn_pass rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    observed s f = SOME out` by fs[fn_pass_step_def] >>
+  gvs[execute_configured_fn_pass_concretize, AllCaseEqs()] >>
+  gvs[concretize_function_fuel_in_context_def, AllCaseEqs()] >>
+  rpt (IF_CASES_TAC >> gvs[]) >>
+  drule_all middle_concretize_layout >>
+  disch_then (qspecl_then [`layout`, `observed.cu_context`] strip_assume_tac) >>
+  simp[] >>
+  qabbrev_tac `g = apply_context_concretize_layout observed.cu_context layout f` >>
+  qmatch_goalsub_abbrev_tac `g with fn_bb_eom := ends` >>
+  `(g with fn_bb_eom := ends).fn_blocks = g.fn_blocks` by simp[] >>
+  metis_tac[label_flow_ok_same_blocks, middle_lifetime_same_blocks]
 QED
 
 Theorem middle_fmp_step[local]:
