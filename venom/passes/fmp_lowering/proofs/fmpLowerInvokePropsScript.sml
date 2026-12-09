@@ -149,7 +149,53 @@ Theorem fmp_lower_function_invokes:
   ?inst. MEM inst (fn_insts fn) /\
          fmp_inst_invokes target inst
 Proof
-  cheat
+  `!labels cfg ends runner t roots t' lbl r.
+     fmp_make_entry_roots cfg ends runner t labels = SOME (roots,t') /\
+     FLOOKUP roots lbl = SOME r ==> r.inst_opcode = INITIAL_FMP` by
+    (Induct >- simp[fmp_make_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+     rpt gen_tac >>
+     rename1 `fmp_make_entry_roots _ _ _ _ (head::tail) = _` >>
+     simp[fmp_make_entry_roots_def, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[finite_mapTheory.FLOOKUP_UPDATE] >>
+     Cases_on `head = lbl`
+     >- gvs[venomInstTheory.mk_inst_def] >>
+     gvs[] >> metis_tac[]) >>
+  `!entry roots blocks out_bb out_inst target.
+     (!lbl r. FLOOKUP roots lbl = SOME r ==> r.inst_opcode = INITIAL_FMP) /\
+     MEM out_bb (fmp_install_entry_roots entry roots blocks) /\
+     MEM out_inst out_bb.bb_instructions /\ fmp_inst_invokes target out_inst ==>
+     ?bb. MEM bb blocks /\ MEM out_inst bb.bb_instructions` by
+    (simp[fmp_install_entry_roots_def, listTheory.MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> gvs[] >>
+     rename1 `MEM bb blocks` >>
+     Cases_on `FLOOKUP roots bb.bb_label`
+     >- (qexists `bb` >> fs[]) >>
+     rename1 `FLOOKUP roots bb.bb_label = SOME root` >>
+     `root.inst_opcode = INITIAL_FMP` by metis_tac[] >>
+     `~fmp_inst_invokes target root` by simp[fmp_inst_invokes_def] >>
+     qexists `bb` >> gvs[listTheory.MEM_APPEND] >>
+     metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP]) >>
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def,
+       AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  TRY (qexists `out_inst` >> simp[] >> NO_TAC) >>
+  drule fmp_checked_seal_some >> strip_tac >>
+  gvs[fmp_seal_def, venomInstTheory.fn_insts_def] >>
+  TRY (qexists `out_inst` >> simp[] >> NO_TAC) >>
+  (* The lowering branches either generate entry roots or use FEMPTY. *)
+  qmatch_asmsub_abbrev_tac
+    `fn_insts_blocks (fmp_install_entry_roots _ actual_roots _)` >>
+  `!lbl r. FLOOKUP actual_roots lbl = SOME r ==> r.inst_opcode = INITIAL_FMP` by
+    (rpt strip_tac >> fs[Abbr `actual_roots`, finite_mapTheory.FLOOKUP_EMPTY] >>
+     metis_tac[]) >>
+  drule mem_fn_insts_blocks_rev >> strip_tac >>
+  qpat_x_assum `!entry roots blocks ob oi tg. _`
+    (fn th => drule_all th >> strip_tac) >>
+  drule fmp_make_root_layout_not_invokes >> strip_tac >>
+  drule_all fmp_install_root_invokes >> strip_tac >>
+  drule_all fmp_lower_blocks_invokes >>
+  disch_then (qx_choose_then `src_bb` (qx_choose_then `src_inst` strip_assume_tac)) >>
+  qexists `src_inst` >> simp[] >>
+  irule mem_fn_insts_blocks >> qexists `src_bb` >> simp[]
 QED
 
 
