@@ -438,6 +438,121 @@ Proof
   >> suspend "ret"
 QED
 *)
+Triviality cut_matched_call:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C3 C4 /\
+  o1_pre 3 C3 C4 /\ o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
+  EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
+  fmp_free_ctx C3 /\ callee_first names C3.ctx_functions /\ o1_initial_state_ok root4 /\
+  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
+  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
+  ^cut_fields /\
+  lookup_function fn'.fn_name C4.ctx_functions = SOME fn' /\
+  active_inst fn' ti t /\ ti.inst_opcode = INVOKE /\ decode_invoke ti = SOME (nm,ops) /\
+  lookup_function nm C4.ctx_functions = SOME fn'' /\
+  eval_operands ops t = SOME args /\ setup_callee fn'' args t = SOME cs /\
+  enters_block fn'' cs t' /\ active_inst fn'' ti' t' /\
+  gas_cut n root4 t' /\ (gas_cut n root4 t ==> ^cut_matched \/ ^cut_tail) ==>
+  ^(subst [``t:venom_state`` |-> ``t':venom_state``,
+           ``fn':ir_function`` |-> ``fn'':ir_function``,
+           ``stk':call_frame list`` |->
+             ``<|cf_fn := fn'; cf_inst := ti; cf_state := t;
+                 cf_params := PG'; cf_prov := G'; cf_tvar := tn'.t_var|> :: stk'``] cut_matched)
+Proof
+  strip_tac >>
+  `gas_cut n root4 t` by
+    (irule gas_cut_readings_mono >>
+     qpat_assum `gas_cut n root4 t'` (irule_at Any) >>
+     drule enters_block_readings >>
+     drule o1LowerDloadSharedTheory.ld_setup_callee_gas_readings >> simp[]) >>
+  qpat_x_assum `gas_cut n root4 t ==> _` drule >>
+  reverse (disch_then (DISJ_CASES_THEN strip_assume_tac))
+  >- (drule_all (Q.INST [`eom` |-> `eom`, `C4` |-> `C4`] focus_fmp_cut_tail_observation) >>
+      strip_tac >> gvs[MEM]) >>
+  `ALL_DISTINCT (fn_labels fn')` by
+    (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >>
+     metis_tac[lookup_function_MEM]) >>
+  `get_instruction bb t.vs_inst_idx = SOME ti` by
+    (qpat_assum `active_inst fn' ti t` (mp_then Any drule_all active_inst_block_lookup) >>
+     strip_tac >> metis_tac[optionTheory.SOME_11]) >>
+  `u = t` by
+    (Cases_on `t.vs_inst_idx < u.vs_inst_idx`
+     >- (qpat_assum `!i. _ <= i /\ _ ==> _` (qspec_then `t.vs_inst_idx` mp_tac) >>
+         gvs[get_instruction_def, fmp_inserted_op_def]) >>
+     `u.vs_inst_idx - t.vs_inst_idx = 0` by decide_tac >>
+     metis_tac[fmp_target_run_zero]) >>
+  qpat_x_assum `u = t` SUBST_ALL_TAC >>
+  `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
+  drule_all cut_source_points >> strip_tac >>
+  `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
+  `?m l. fmp_stage_rel D C4 m (w2n root4.vs_initial_fmp) (w2n fmp) eom T
+           stk PG G tn fn s l t ts` by
+    (Cases_on `restored` >- metis_tac[] >> gvs[] >>
+     mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `rpolicy` |-> `rpolicy`,
+       `vs` |-> `root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|>`,
+       `raw0` |-> `w2n (fmp:bytes32)`, `fmp0` |-> `w2n root4.vs_initial_fmp`,
+       `n` |-> `n`, `D` |-> `D`, `eom` |-> `eom`, `fn` |-> `fn`,
+       `inst` |-> `inst`, `s` |-> `s`, `t` |-> `t`, `stk` |-> `stk`,
+       `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`, `sm` |-> `sm`,
+       `ts` |-> `ts`, `lo` |-> `lo`] focus_fmp_cut_restore_prefix) >>
+     impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
+     disch_then (qx_choosel_then
+       [`rest_fn`, `rest_src`, `rest_bb`, `rest_infos`, `rest_ctx`,
+        `rest_runner`, `rest_len`, `rest_post`, `rest_cut`] strip_assume_tac) >>
+     Cases_on `FLOOKUP (fmp_stage_plan rest_infos rest_ctx fn) (s.vs_current_bb,s.vs_inst_idx)`
+     >- (gvs[] >> metis_tac[]) >>
+     gvs[get_instruction_def, mk_inst_def]) >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _` kall_tac >>
+  `inst.inst_opcode = INVOKE` by
+    (drule_all focus_fmp_cut_fetched_opcode >> simp[fmp_inserted_op_def] >> strip_tac >> gvs[]) >>
+  drule_all focus_fmp_cut_source_call_entry >>
+  disch_then (qx_choosel_then [`snm`, `sops`, `callee`, `sargs`, `scs`, `si1`]
+    strip_assume_tac) >>
+  `C3.ctx_entry <> SOME snm` by (drule_all fmp_invoke_not_entry >> simp[]) >>
+  `callee.fn_fmp_signature = NONE` by
+    (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
+  drule_all focus_fmp_cut_invoke_push >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`tf`, `sb`, `tb`, `tj`, `ti0`, `tc0`, `tr0`, `tf1`,
+      `si0`, `sc0`, `sr0`, `extra`, `rr`, `args1`, `cs1`, `t1`] strip_assume_tac)) >>
+  `tf = fn'` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `tf = fn'` SUBST_ALL_TAC >>
+  `tj = ti` by metis_tac[fmpStageBlockSimCodeTheory.active_inst_unique] >>
+  qpat_x_assum `tj = ti` SUBST_ALL_TAC >>
+  `snm = nm /\ sops ++ extra = ops /\ tf1 = fn'' /\ cs1 = cs /\ t1 = t'` by
+    (gvs[enters_block_def] >> metis_tac[]) >>
+  qpat_x_assum `t1 = t'` SUBST_ALL_TAC >>
+  `callee.fn_name = snm` by metis_tac[lookup_function_selected_name] >>
+  `fn_inst_ids_distinct fn` by
+    (pure_rewrite_tac [algebraicOptSupplyProofsTheory.ao_fn_inst_ids_distinct_alt] >>
+     irule ctx_inst_ids_distinct_fn >>
+     qexists `C3` >> fs[o1_ctx_shape_def] >> metis_tac[lookup_function_MEM]) >>
+  `MEM inst (fn_insts fn) /\ MEM ti (fn_insts fn')` by
+    metis_tac[active_inst_mem_fn_insts] >>
+  `ti.inst_outputs = inst.inst_outputs` by
+    (qpat_assum `ti.inst_id = inst.inst_id` (mp_then Any drule_all focus_fmp_cut_invoke_outputs) >>
+     simp[]) >>
+  qabbrev_tac `f = <|cf_fn := fn; cf_inst := inst; cf_state := s;
+                     cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
+  `frame_reachable root3 C3 (f::stk) (MAP (op_prov G) sops) FEMPTY
+        (tn with t_var := FEMPTY) callee si1 scs` by
+    (simp[Abbr `f`] >> irule frame_reachable_call >> metis_tac[]) >>
+  `~scs.vs_halted /\ scs.vs_gas_readings = s.vs_gas_readings /\
+   t'.vs_gas_readings = t.vs_gas_readings` by
+    metis_tac[ld_setup_callee_not_halted, o1LowerDloadSharedTheory.ld_setup_callee_gas_readings,
+              enters_block_readings] >>
+  `gas_cut n root3 scs` by
+    (irule gas_cut_readings_mono >> qpat_assum `gas_cut n root3 s` (irule_at Any) >> gvs[]) >>
+  `ALL_DISTINCT (fn_labels fn'')` by
+    (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >>
+     metis_tac[lookup_function_MEM]) >>
+  qpat_assum `active_inst fn'' ti' t'` (mp_then Any drule_all active_inst_block_lookup) >>
+  disch_then (qx_choose_then `bb1` strip_assume_tac) >>
+  qexistsl_tac [`f::stk`, `MAP (op_prov G) sops`, `FEMPTY`, `tn with t_var := FEMPTY`,
+    `callee`, `si1`, `scs`, `m`, `l`, `t'`, `(t,l)::ts`, `F`, `bb1`] >>
+  simp[Abbr `f`, fmp_cov_stack_def] >>
+  gvs[fmp_target_run_def, run_insts_def, get_instruction_def]
+QED
+
 (* Original statement before the scratch truth screen
 Theorem cut_frame_coverage:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
