@@ -6180,7 +6180,17 @@ Theorem initial_fmp_emit_update_var_bridge:
         (update_var out (n2w (initial_fmp_value initial_fmp bound)) vs) as' /\
       as'.as_pc = as.as_pc + 1
 Proof
-  cheat
+  rpt strip_tac >>
+  `?st. asm_steps lo o2pc prog 1 as = AsmOK st /\
+        venom_asm_rel lo
+          (ps with ps_stack := SNOC
+             (Lit (n2w (initial_fmp_value initial_fmp bound))) ps.ps_stack)
+          vs st /\
+        st.as_pc = as.as_pc + 1` by
+    (irule initial_fmp_push_venom_asm_rel >>
+     fs[execute_plan_singleton, exec_stack_op_def]) >>
+  qexists `st` >> simp[] >>
+  irule venom_asm_rel_push_lit_as_fresh_var >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
