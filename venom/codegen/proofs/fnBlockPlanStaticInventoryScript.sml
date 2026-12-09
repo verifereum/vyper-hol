@@ -2029,7 +2029,24 @@ QED
 Theorem inventory_emit_ops_spilled:
   (SND (generate_emit_ops inst topics ps)).ps_spilled = ps.ps_spilled
 Proof
-  cheat
+  simp[generate_emit_ops_def] >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
+  Cases_on `inst.inst_opcode = BUMP` >> gvs[] >>
+  Cases_on `venom_to_evm_name inst.inst_opcode` >> gvs[] >>
+  Cases_on `inst.inst_opcode = JNZ`
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
+  Cases_on `inst.inst_opcode = JMP`
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
+  Cases_on `inst.inst_opcode = DJMP` >> gvs[] >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (gvs[] >> Cases_on `HD inst.inst_operands` >>
+      simp[stackPlanTypesTheory.fresh_label_def]) >>
+  Cases_on `inst.inst_opcode = RET` >> gvs[] >>
+  Cases_on `inst.inst_opcode = ASSERT` >> gvs[] >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE` >>
+  gvs[stackPlanTypesTheory.fresh_label_def] >>
+  rpt IF_CASES_TAC >> simp[]
 QED
 
 Theorem inventory_optimistic_swap_resources:

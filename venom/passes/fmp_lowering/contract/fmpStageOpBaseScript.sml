@@ -283,5 +283,53 @@ Theorem fmp_stage_witness_pin:
   (fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name) /\
   !i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs
 Proof
-  cheat
+  strip_tac >> reverse conj_tac
+  >- (qpat_x_assum `fmp_stage_lowered _ _ _ _ _` mp_tac >>
+      simp[fmp_stage_lowered_def] >> rpt strip_tac >>
+      fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+         venomFnScheduleRunnerTheory.list_subset_def] >>
+      Cases_on `fresh_ir_var sp` >> gvs[] >>
+      drule_all fmpStepSupplyTheory.fresh_ir_var_outside_function >>
+      fs[fn_insts_def, fn_insts_blocks_MEM] >>
+      metis_tac[fmpStepSupplyTheory.fn_ir_vars_member]) >>
+  drule_all fmp_stage_actual_witness >> strip_tac >>
+  imp_res_tac fmp_stage_lowered_root_fingerprint >>
+  `fn_is_context_entry ctx fn ==>
+     ?labels. fmp_entry_root_blocks infos fn = SOME labels /\
+              FILTER (\bb. MEM bb.bb_label labels) fn.fn_blocks <> []` by
+    (strip_tac >>
+     `?info. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp` by
+       (Cases_on `FLOOKUP infos fn.fn_name` >>
+        qpat_x_assum `fmp_stage_root _ _ _ = _` mp_tac >>
+        simp[fmp_stage_root_def, AllCaseEqs()]) >>
+     `?labels. fmp_entry_root_blocks infos fn = SOME labels` by
+       (Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
+        qpat_x_assum `fmp_stage_lowered infos ctx runner fn fn'` mp_tac >>
+        simp[fmp_stage_lowered_def, fmp_lower_function_with_info_def,
+             AllCaseEqs()]) >>
+     `wf_function fn` by
+       (fs[fmp_stage_ctx_def, o1_ctx_shape_def, EVERY_MEM] >>
+        metis_tac[o1_fn_shape_def]) >>
+     `!P. FILTER P (cfg_analyze fn).cfg_dfs_pre <> [] ==>
+          ?lbl. MEM lbl (FILTER P (cfg_analyze fn).cfg_dfs_pre) /\
+                MEM lbl (fn_labels fn)` by
+       (rpt strip_tac >>
+        qexists `HD (FILTER P (cfg_analyze fn).cfg_dfs_pre)` >>
+        conj_asm1_tac >- simp[rich_listTheory.HEAD_MEM] >>
+        irule dfAnalyzePropsTheory.cfg_dfs_pre_subset_fn_labels >>
+        fs[MEM_FILTER]) >>
+     `?lbl. MEM lbl labels /\ MEM lbl (fn_labels fn)` by
+       (Cases_on `fn.fn_blocks` >>
+        qpat_x_assum `fmp_entry_root_blocks infos fn = SOME labels` mp_tac >>
+        simp[fmp_entry_root_blocks_def, AllCaseEqs()] >> strip_tac >> gvs[]
+        >- simp[fn_labels_def] >>
+        first_x_assum irule >> simp[]) >>
+     qexists `labels` >>
+     fs[fn_labels_def, MEM_MAP, FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `fn_is_context_entry ctx fn` >>
+  Cases_on `fn_is_context_entry ctx0 fn` >>
+  Cases_on `fmp_stage_root infos0 ctx0 fn` >> gvs[MAP_EQ_CONS] >>
+  Cases_on `fmp_entry_root_blocks infos0 fn` >> gvs[MAP_EQ_CONS] >>
+  qpat_x_assum `[(FMP_PARAM,_)] = MAP _ _` (mp_tac o SYM) >>
+  simp[MAP_EQ_CONS]
 QED

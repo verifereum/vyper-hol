@@ -107,5 +107,44 @@ Theorem fmp_call_frame_entry:
   fmp_frame_rel sm fmp0 raw0 (w2n s.vs_fmp) lo lo F
     fn fn' PG FEMPTY FEMPTY s1 t1
 Proof
-  cheat
+  strip_tac >>
+  drule_all fmp_stage_lowered_shape >> strip_tac >>
+  `first_block_no_phi fn'` by simp[] >>
+  `s1 = cs /\ cs.vs_vars = FEMPTY /\ cs.vs_params = args /\
+   cs.vs_inst_idx = 0 /\ cs.vs_prev_bb = NONE /\
+   fn_entry_label fn = SOME cs.vs_current_bb` by
+    metis_tac[fmp_call_setup_entry] >>
+  `t1 = ct /\ ct.vs_vars = FEMPTY /\ ct.vs_params = argst /\
+   ct.vs_inst_idx = 0 /\ ct.vs_prev_bb = NONE /\
+   fn_entry_label fn' = SOME ct.vs_current_bb` by
+    metis_tac[fmp_call_setup_entry] >>
+  `cs.vs_current_bb = ct.vs_current_bb` by metis_tac[optionTheory.SOME_11] >>
+  (* Rebase the frontier at the caller's current raw FMP and runner. *)
+  drule fmp_frame_frontier_le >> strip_tac >>
+  drule fmp_call_entry_sites >> strip_tac >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[Once fmp_frame_rel_def] >> strip_tac >>
+  pure_rewrite_tac[fmp_frame_rel_def, LET_THM] >>
+  qexistsl [`infos`, `ctx`, `runner`] >>
+  qpat_x_assum `setup_callee fn args s = SOME cs` mp_tac >>
+  Cases_on `NULL fn.fn_blocks` >> simp[setup_callee_def] >>
+  disch_then (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `setup_callee fn' argst t = SOME ct` mp_tac >>
+  Cases_on `NULL fn'.fn_blocks` >> simp[setup_callee_def] >>
+  disch_then (SUBST_ALL_TAC o SYM) >>
+  simp[fmp_env_rel_def, fmp_frame_covers_def,
+       fmpLowerSequenceExecTheory.fmp_frontier_rel_def] >>
+  Cases_on `fmp_stage_root infos ctx fn`
+  >- (simp[fmp_stage_roots_def, fmp_stage_root_at_def, fmp_stage_tidx_def] >>
+      rpt strip_tac >>
+      qpat_assum `!b z c id. _ ==> (w2n s.vs_fmp <= b <=> _) /\ _`
+        drule >> simp[]) >>
+  (* A callee root is pending: index zero is strictly before it. *)
+  rename1 `fmp_stage_root infos ctx fn = SOME rr` >> PairCases_on `rr` >>
+  drule_all fmp_call_initial_analysis >> strip_tac >> gvs[] >>
+  simp[fmp_stage_roots_def, fmp_stage_root_at_def, fmp_stage_tidx_def,
+       fmp_stage_before_root_def, fmp_frame_covers_def] >>
+  rpt strip_tac >>
+  qpat_assum `!b z c id. _ ==> (w2n s.vs_fmp <= b <=> _) /\ _`
+    drule >> simp[]
 QED

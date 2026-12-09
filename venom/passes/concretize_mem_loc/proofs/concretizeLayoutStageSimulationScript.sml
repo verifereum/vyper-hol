@@ -329,7 +329,21 @@ Theorem layout_stage_target_entry[local]:
   ?fn'. lookup_function name C'.ctx_functions = SOME fn' /\
     fn_entry_label fn' = fn_entry_label fn
 Proof
-  cheat
+  strip_tac >> drule_all layout_stage_row_produce >> strip_tac >>
+  qexists `out` >> conj_tac
+  >- (qpat_assum `lookup_function _ C'.ctx_functions = SOME out` ACCEPT_TAC) >>
+  `fn_entry_label out = fn_entry_label laid_out` by
+    (qpat_x_assum `out = _` (fn th => pure_once_rewrite_tac[th]) >>
+     IF_CASES_TAC >> simp[venomInstTheory.fn_entry_label_def,
+                          venomInstTheory.entry_block_def]) >>
+  qpat_x_assum `out = _` kall_tac >>
+  `laid_out = apply_context_concretize_layout observed.cu_context layout fn` by
+    fs[layout_stage_row_def] >>
+  simp[] >>
+  qspecl_then [`layout.cl_positions`, `fn`] mp_tac
+    (GEN_ALL concretize_positions_entry_label) >>
+  simp[apply_context_concretize_layout_def, apply_concretize_layout_def,
+       venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def]
 QED
 
 (* The source prefix of a pointer-safe entry run is a prefix of the

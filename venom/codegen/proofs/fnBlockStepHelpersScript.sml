@@ -108,7 +108,16 @@ Theorem region_subplan_spill_offsets:
     (MEM (SOSpill off) ops \/ MEM (SORestore off) ops) ==>
     off < dimword (:256)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `region_spill_access r off` by
+    (simp[region_spill_access_def, MEM_APPEND] >> metis_tac[]) >>
+  drule generate_context_plan_access_bounded >> simp[EVERY_MEM] >>
+  strip_tac >>
+  `r.sr_spill_base <= off /\ off + 32 <= r.sr_spill_end` by metis_tac[] >>
+  `r.sr_spill_base < r.sr_spill_end` by decide_tac >>
+  drule generate_context_plan_spill_gap >> strip_tac >>
+  `r.sr_spill_end <= cpl.cp_initial_fmp` by metis_tac[] >>
+  decide_tac
 QED
 
 (* ===== The DFS planner's allocator ===== *)
