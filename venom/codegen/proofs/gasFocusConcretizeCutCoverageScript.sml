@@ -96,7 +96,43 @@ Theorem concretize_cut_paired_row[local]:
     (!inst. MEM inst (fn_insts (EL i C.ctx_functions)) /\ inst.inst_opcode = ALLOCA ==>
       IS_SOME (FLOOKUP p (Allocation inst.inst_id)))
 Proof
-  cheat
+  strip_tac >> gvs[ctx_pass_stage_def, LIST_REL_EL_EQN] >>
+  qpat_x_assum `!n. n < _ ==> ?observed s out. _`
+    (qspec_then `i` mp_tac) >> simp[] >> strip_tac >>
+  `MEM (EL i C'.ctx_functions) C'.ctx_functions` by metis_tac[EL_MEM] >>
+  `(EL i C.ctx_functions).fn_eom = NONE` by fs[EVERY_MEM, EL_MEM] >>
+  gvs[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
+  qabbrev_tac `f = EL i C.ctx_functions` >>
+  qabbrev_tac `g = EL i C'.ctx_functions` >>
+  drule_all ptr_concretize_static_items >>
+  disch_then (qx_choose_then `items` (qx_choose_then `other_layout`
+    (assume_tac o CONJUNCT1))) >>
+  drule_all concretize_function_fresh_positions >>
+  disch_then (qx_choose_then `layout` strip_assume_tac) >>
+  `g.fn_blocks = (concretize_function_with_positions layout.cl_positions f).fn_blocks /\
+   g.fn_mems_used = (apply_context_concretize_layout observed.cu_context layout f).fn_mems_used` by
+    (Cases_on `observed.cu_context.ctx_entry = SOME f.fn_name` >>
+     fs[apply_context_concretize_layout_def, apply_concretize_layout_def]) >>
+  qpat_x_assum `g = if _ then _ else _` kall_tac >>
+  qexists `layout.cl_positions` >> simp[ptr_paired_code_def] >>
+  conj_tac >-
+    (mp_tac (Q.SPECL [`layout.cl_positions`, `f`]
+       (GEN_ALL concretize_positions_entry_label)) >>
+     simp[fn_entry_label_def, entry_block_def]) >>
+  rpt strip_tac >>
+  `MEM inst (fn_insts f)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks] >>
+  drule_all static_alloca_items_ALLOCA_exact >>
+  strip_tac >> rename1 `inst.inst_operands = [Lit sz]` >>
+  `MEM (Allocation inst.inst_id,w2n sz) items` by
+    metis_tac[static_alloca_items_MEM] >>
+  `MEM (Allocation inst.inst_id,THE (FLOOKUP layout.cl_positions (Allocation inst.inst_id)),w2n sz)
+       g.fn_mems_used` by (simp[] >> irule ptr_layout_own_mems >> simp[]) >>
+  `IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id))` by simp[] >>
+  Cases_on `FLOOKUP layout.cl_positions (Allocation inst.inst_id)` >> fs[] >>
+  rename1 `FLOOKUP layout.cl_positions (Allocation inst.inst_id) = SOME pos` >>
+  `FLOOKUP positions (Allocation inst.inst_id) = SOME (pos,w2n sz)` by
+    (fs[ptr_stage_placements_def] >> metis_tac[]) >>
+  simp[]
 QED
 
 Theorem concretize_cut_stage_pairing[local]:
