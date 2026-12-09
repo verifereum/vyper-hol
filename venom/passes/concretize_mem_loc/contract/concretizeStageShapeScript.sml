@@ -422,7 +422,23 @@ Theorem concretize_function_fresh_positions:
     (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
        IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id)))
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  Cases_on `imported_mems_used ctx fn = [] ==> fn_needs_liveness_allocation fn` >>
+  simp[]
+  >- (Cases_on `compute_function_layout_fuel_in_context fuel ctx reserved fn` >>
+      simp[] >> rename1 `compute_function_layout_fuel_in_context _ _ _ _ = SOME layout` >>
+      strip_tac >> qexists `layout` >> simp[] >>
+      qpat_x_assum `compute_function_layout_fuel_in_context _ _ _ _ = _` mp_tac >>
+      simp[compute_function_layout_fuel_in_context_def, AllCaseEqs()] >>
+      strip_tac >> drule mk_concretize_layout_alloca_positions >> simp[]) >>
+  Cases_on `compute_function_layout_eval reserved fn` >>
+  simp[] >> rename1 `compute_function_layout_eval _ _ = SOME layout` >>
+  strip_tac >> qexists `layout` >> simp[] >>
+  qpat_x_assum `compute_function_layout_eval _ _ = _` mp_tac >>
+  simp[compute_function_layout_eval_def, AllCaseEqs()] >>
+  strip_tac >> drule mk_concretize_layout_alloca_positions >> simp[]
 QED
 
 Theorem apply_context_layout_make_ssa_input_ok:
@@ -472,7 +488,26 @@ Theorem concretize_step_make_ssa_input_ok:
   wf_function fn /\ fn_inst_wf fn /\ make_ssa_input_ok fn ==>
   make_ssa_input_ok out.fpo_function
 Proof
-  cheat
+  strip_tac >>
+  `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+     observed.cu_context observed.cu_context.ctx_global_reserved fn =
+   SOME out.fpo_function`
+    by (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+        simp[fn_pass_step_def, execute_configured_fn_pass_concretize] >>
+        Cases_on `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+          observed.cu_context observed.cu_context.ctx_global_reserved fn` >>
+        simp[] >> strip_tac >> gvs[]) >>
+  Cases_on `fn.fn_eom`
+  >- (drule_all concretize_function_fresh_positions >> strip_tac >>
+      `out.fpo_function.fn_blocks =
+       (apply_context_concretize_layout observed.cu_context layout fn).fn_blocks`
+        by (Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >> simp[]) >>
+      drule make_ssa_input_ok_blocks >> disch_then (fn th => simp[th]) >>
+      irule apply_context_layout_make_ssa_input_ok >>
+      fs[wf_function_def, EVERY_MEM]) >>
+  qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  strip_tac >> gvs[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -495,7 +530,27 @@ Theorem concretize_step_no_raw_fmp:
   no_raw_fmp_ops fn ==>
   no_raw_fmp_ops out.fpo_function
 Proof
-  cheat
+  strip_tac >>
+  `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+     observed.cu_context observed.cu_context.ctx_global_reserved fn =
+   SOME out.fpo_function`
+    by (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+        simp[fn_pass_step_def, execute_configured_fn_pass_concretize] >>
+        Cases_on `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+          observed.cu_context observed.cu_context.ctx_global_reserved fn` >>
+        simp[] >> strip_tac >> gvs[]) >>
+  Cases_on `fn.fn_eom`
+  >- (drule_all concretize_function_fresh_positions >> strip_tac >>
+      `fn_insts out.fpo_function =
+       fn_insts (apply_context_concretize_layout observed.cu_context layout fn)`
+        by (Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >>
+            simp[fn_insts_def]) >>
+      `no_raw_fmp_ops (apply_context_concretize_layout observed.cu_context layout fn)`
+        by simp[apply_context_layout_no_raw_fmp] >>
+      fs[no_raw_fmp_ops_def]) >>
+  qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  strip_tac >> gvs[]
 QED
 
 Theorem concretize_stage_member[local]:
@@ -585,7 +640,28 @@ Theorem concretize_step_ssa_form:
   ssa_form fn ==>
   ssa_form out.fpo_function
 Proof
-  cheat
+  strip_tac >>
+  `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+     observed.cu_context observed.cu_context.ctx_global_reserved fn =
+   SOME out.fpo_function`
+    by (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+        simp[fn_pass_step_def, execute_configured_fn_pass_concretize] >>
+        Cases_on `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+          observed.cu_context observed.cu_context.ctx_global_reserved fn` >>
+        simp[] >> strip_tac >> gvs[]) >>
+  Cases_on `fn.fn_eom`
+  >- (drule_all concretize_function_fresh_positions >> strip_tac >>
+      `fn_insts out.fpo_function =
+       fn_insts (concretize_function_with_positions layout.cl_positions fn)`
+        by (Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >>
+            simp[fn_insts_def, apply_context_concretize_layout_def,
+                 apply_concretize_layout_def]) >>
+      `ssa_form (concretize_function_with_positions layout.cl_positions fn)`
+        by simp[concretize_positions_ssa_form] >>
+      fs[ssa_form_def]) >>
+  qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  strip_tac >> gvs[]
 QED
 
 Theorem concretize_stage_ssa_form:
@@ -623,7 +699,28 @@ Theorem concretize_step_pre_fmp_ops:
   pre_fmp_ops fn ==>
   pre_fmp_ops out.fpo_function
 Proof
-  cheat
+  strip_tac >>
+  `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+     observed.cu_context observed.cu_context.ctx_global_reserved fn =
+   SOME out.fpo_function`
+    by (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+        simp[fn_pass_step_def, execute_configured_fn_pass_concretize] >>
+        Cases_on `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+          observed.cu_context observed.cu_context.ctx_global_reserved fn` >>
+        simp[] >> strip_tac >> gvs[]) >>
+  Cases_on `fn.fn_eom`
+  >- (drule_all concretize_function_fresh_positions >> strip_tac >>
+      `fn_insts out.fpo_function =
+       fn_insts (concretize_function_with_positions layout.cl_positions fn)`
+        by (Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >>
+            simp[fn_insts_def, apply_context_concretize_layout_def,
+                 apply_concretize_layout_def]) >>
+      simp[pre_fmp_ops_def] >>
+      ho_match_mp_tac concretize_positions_opcode_every >>
+      simp[GSYM pre_fmp_ops_def, pre_fmp_opcode_def]) >>
+  qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  strip_tac >> gvs[]
 QED
 
 Theorem concretize_stage_fmp_free:
