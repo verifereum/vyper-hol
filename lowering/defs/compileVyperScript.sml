@@ -342,15 +342,27 @@ Definition getter_literal_type_def:
   getter_literal_types (e::es) = getter_literal_type e :: getter_literal_types es
 End
 
+Definition getter_fill_empty_type_def:
+  getter_fill_empty_type NoneT old = old /\
+  getter_fill_empty_type (ArrayT elem bd) (ArrayT old _) =
+    ArrayT (getter_fill_empty_type elem old) bd /\
+  getter_fill_empty_type ty _ = ty
+End
+
 Definition getter_literal_copy_def:
   getter_literal_copy (ArrayT elem bd) (Builtin ty (MakeArray (SOME old) _) es) =
-    (let copies = getter_literal_copies elem es in
-     let elt = case copies of [] => if elem = NoneT then old else elem
-                            | first::_ => expr_type first in
-     Builtin (ArrayT elt bd) (MakeArray (SOME elt) bd) copies) /\
+    (let elt = getter_fill_empty_type elem old in
+     Builtin (ArrayT elt bd) (MakeArray (SOME elt) bd)
+       (getter_literal_copies elt es)) /\
   getter_literal_copy ty (Subscript old e idx) =
-    (let e' = getter_literal_copy (getter_literal_type e) e in
-     Subscript (getter_subscript_type (expr_type e') old) e' idx) /\
+    (let base = getter_literal_copy (getter_literal_type e) e in
+     let result_ty =
+       case (base,idx) of
+         (Builtin _ (MakeArray (SOME elem) _) _,Literal _ (IntL _)) => elem
+       | _ => ty in
+     Subscript result_ty base idx) /\
+  getter_literal_copy ty (TypeBuiltin old Empty typ []) =
+    TypeBuiltin ty Empty typ [] /\
   getter_literal_copy (BaseT (StringT n)) (Literal old (StringL s)) =
     Literal (BaseT (StringT n)) (StringL s) /\
   getter_literal_copy (BaseT (BytesT (Dynamic n))) (Literal old (BytesL bs)) =
@@ -371,8 +383,10 @@ End
    independently of the declaration (semantics/analysis/getters.py). *)
 Definition public_getter_base_def:
   public_getter_base ns ty (Constant e) =
-    (let e' = getter_literal_copy (getter_literal_type e) e in
-     if e' = e then TopLevelName ty ns else fold_const_expr e') /\
+    (if is_ArrayT ty then
+       let e' = getter_literal_copy (getter_literal_type e) e in
+       if e' = e then TopLevelName ty ns else fold_const_expr e'
+     else TopLevelName ty ns) /\
   public_getter_base ns ty _ = TopLevelName ty ns
 End
 
@@ -413,122 +427,15 @@ Proof
   simp[RIGHT_AND_OVER_OR, EXISTS_OR_THM] >> metis_tac[]
 QED
 
-Definition getter_literal_layout_def:
-  getter_literal_layout (Literal ty l) = well_typed_literal ty l /\
-  getter_literal_layout (Builtin (TupleT tys) (MakeArray NONE (Fixed n)) es) =
-    (n = LENGTH es /\ MAP expr_type es = tys /\ getter_literal_layouts es) /\
-  getter_literal_layout (Builtin ty (MakeArray (SOME elem) bd) es) =
-    (ty = ArrayT elem bd /\ compatible_bound bd (LENGTH es) /\
-     EVERY (\e. expr_type e = elem) es /\ getter_literal_layouts es) /\
-  getter_literal_layout _ = F /\
-  getter_literal_layouts [] = T /\
-  getter_literal_layouts (e::es) = (getter_literal_layout e /\ getter_literal_layouts es)
-End
-
-Definition tuple_array_element_def:
-  tuple_array_element (TupleT _) = T /\
-  tuple_array_element (ArrayT ty _) = tuple_array_element ty /\
-  tuple_array_element _ = F
-End
-
-Definition fold_getter_projection_def:
-  fold_getter_projection (Subscript ty base idx) =
-    (let base' = fold_getter_projection base in
-     let idx' = fold_getter_projection idx in
-     case (base',idx') of
-     | (Builtin aty (MakeArray (SOME elem) _) es,
-        Literal _ (IntL i)) =>
-         if ty = elem /\ tuple_array_element elem /\ getter_literal_layout base' /\
-            getter_literal_layout idx' /\ 0 <= i /\ Num i < LENGTH es
-         then EL (Num i) es
-         else Subscript ty base' idx'
-     | _ => Subscript ty base' idx') /\
-  fold_getter_projection (IfExp ty test yes no) =
-    IfExp ty (fold_getter_projection test) (fold_getter_projection yes)
-      (fold_getter_projection no) /\
-  fold_getter_projection (StructLit ty ns fields) =
-    StructLit ty ns (MAP (λfield. (FST field, fold_getter_projection (SND field))) fields) /\
-  fold_getter_projection (Attribute ty e id) = Attribute ty (fold_getter_projection e) id /\
-  fold_getter_projection (Builtin ty bi es) = Builtin ty bi (MAP fold_getter_projection es) /\
-  fold_getter_projection (TypeBuiltin ty bi t es) =
-    TypeBuiltin ty bi t (MAP fold_getter_projection es) /\
-  fold_getter_projection (Pop ty tgt) = Pop ty (fold_projection_base_target tgt) /\
-  fold_getter_projection (Call ty ct es d) =
-    Call ty ct (MAP fold_getter_projection es) (OPTION_MAP fold_getter_projection d) /\
-  fold_getter_projection e = e /\
-  fold_projection_base_target (SubscriptTarget tgt e) =
-    SubscriptTarget (fold_projection_base_target tgt) (fold_getter_projection e) /\
-  fold_projection_base_target (AttributeTarget tgt id) =
-    AttributeTarget (fold_projection_base_target tgt) id /\
-  fold_projection_base_target tgt = tgt
-Termination
-  WF_REL_TAC `measure (\x. case x of
-    INL e => expr_size e | INR tgt => base_assignment_target_size tgt)` >>
-  rw[] >> gvs[expr_size_def, listTheory.list_size_def, basicSizeTheory.option_size_def] >>
-  imp_res_tac expr_list_member_bound >> simp[] >>
-  rename1 `MEM (_, field) fields` >>
-  drule expr_struct_field_bound >> simp[expr_size_def]
-End
-
-Definition fold_getter_body_def:
-  fold_getter_body (mut,nr,rr,name,args,dflts,ty,[Return (SOME e)]) =
-    (mut,nr,rr,name,args,dflts,ty,[Return (SOME (fold_getter_projection e))]) /\
-  fold_getter_body f = f
-End
-
-Definition fold_projection_target_def:
-  fold_projection_target (BaseTarget tgt) = BaseTarget (fold_projection_base_target tgt) /\
-  fold_projection_target (TupleTarget tgts) = TupleTarget (MAP fold_projection_target tgts)
-End
-
-Definition fold_projection_error_def:
-  fold_projection_error (CustomError ns es fs) =
-    CustomError ns (MAP fold_getter_projection es) (MAP (I ## fold_getter_projection) fs)
-End
-
-Definition fold_projection_stmt_def:
-  fold_projection_stmt (Expr e) = Expr (fold_getter_projection e) /\
-  fold_projection_stmt (For id ty it n body) =
-    For id ty (case it of Array e => Array (fold_getter_projection e)
-               | Range a b => Range (fold_getter_projection a) (fold_getter_projection b))
-      n (fold_projection_stmts body) /\
-  fold_projection_stmt (If e a b) =
-    If (fold_getter_projection e) (fold_projection_stmts a) (fold_projection_stmts b) /\
-  fold_projection_stmt (Assert e r) =
-    Assert (fold_getter_projection e)
-      (case r of AssertReason msg => AssertReason (fold_getter_projection msg)
-       | AssertCustomError err => AssertCustomError (fold_projection_error err)
-       | _ => r) /\
-  fold_projection_stmt (Log ns es) = Log ns (MAP fold_getter_projection es) /\
-  fold_projection_stmt (Raise r) =
-    Raise (case r of RaiseReason msg => RaiseReason (fold_getter_projection msg)
-           | RaiseCustomError err => RaiseCustomError (fold_projection_error err)
-           | _ => r) /\
-  fold_projection_stmt (Return e) = Return (OPTION_MAP fold_getter_projection e) /\
-  fold_projection_stmt (Assign t e) = Assign (fold_projection_target t) (fold_getter_projection e) /\
-  fold_projection_stmt (AugAssign ty t bi e) =
-    AugAssign ty (fold_projection_base_target t) bi (fold_getter_projection e) /\
-  fold_projection_stmt (Append t e) = Append (fold_projection_base_target t) (fold_getter_projection e) /\
-  fold_projection_stmt (Extend t e) = Extend (fold_projection_base_target t) (fold_getter_projection e) /\
-  fold_projection_stmt (AnnAssign id ty e) = AnnAssign id ty (fold_getter_projection e) /\
-  fold_projection_stmt stmt = stmt /\
-  fold_projection_stmts [] = [] /\
-  fold_projection_stmts (stmt::stmts) = fold_projection_stmt stmt :: fold_projection_stmts stmts
-End
-
-Definition fold_projection_fn_def:
-  fold_projection_fn (mut,nr,rr,name,args,dflts,ret,body) =
-    (mut,nr,rr,name,args,dflts,ret,fold_projection_stmts body)
-End
-
 Definition classify_functions_def:
   classify_functions tops =
     let env = module_consts_env tops [] in
     let (exts, ints, fb, ctor) =
       FOLDR classify_function ([], [], NONE, NONE) tops in
-    let sub = fold_projection_fn o subst_consts_fn env in
-    (MAP sub (exts ++ public_getters tops), MAP sub ints,
-     OPTION_MAP sub fb, OPTION_MAP sub ctor)
+    (MAP (subst_consts_fn env) (exts ++ public_getters tops),
+     MAP (subst_consts_fn env) ints,
+     OPTION_MAP (subst_consts_fn env) fb,
+     OPTION_MAP (subst_consts_fn env) ctor)
 End
 
 (* ===== Memory Allocation ===== *)

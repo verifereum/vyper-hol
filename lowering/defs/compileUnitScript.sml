@@ -493,16 +493,16 @@ End
 Definition classify_functions_unit_def:
   classify_functions_unit mods exps =
     let env = consts_env_mods mods in
-    let fold_fn = fold_projection_fn o subst_consts_fn_mods env in
-    let sub = (λ(src, f). (src, fold_fn f)) in
+    let sub = (λ(src, f). (src, subst_consts_fn_mods env f)) in
     let main = main_module mods in
     let (exts, ints, fb, ctor) = FOLDR classify_function ([], [], NONE, NONE) main in
-    (MAP sub (exported_fns mods exps ++ MAP (λf. (NONE, f)) (exts ++ public_getters main)),
+    (MAP sub (exported_fns mods exps ++
+              MAP (λf. (NONE, f)) (exts ++ public_getters main)),
      MAP sub (unit_internal_fns mods),
      OPTION_MAP sub (case fb of
                        SOME f => SOME (NONE, f)
                      | NONE => exported_fallback mods exps),
-     OPTION_MAP fold_fn ctor,
+     OPTION_MAP (subst_consts_fn_mods env) ctor,
      MAP sub (imported_ctors mods))
 End
 
@@ -1217,7 +1217,7 @@ Proof
        nsid_to_string_def, MAP_MAP_o, combinTheory.o_DEF] >>
   irule MAP_CONG >> simp[] >>
   rpt strip_tac >> rename1 `MEM fd _` >> PairCases_on `fd` >>
-  simp[fn_decl_name_def, subst_consts_fn_def, fold_projection_fn_def]
+  simp[fn_decl_name_def, subst_consts_fn_def]
 QED
 
 Theorem build_compile_env_unit_singleton:

@@ -98,6 +98,8 @@ Definition pin_literal_tree_def:
      IS_SOME (evaluate_type FEMPTY (ArrayT elem bd)) /\
      compatible_bound bd (LENGTH es) /\
      EVERY (\e. expr_type e = elem) es /\ pin_literal_trees es) /\
+  pin_literal_tree (Builtin ty (MakeArray NONE (Fixed n)) es) =
+    (ty = TupleT (MAP expr_type es) /\ n = LENGTH es /\ pin_literal_trees es) /\
   pin_literal_tree _ = F /\
   pin_literal_trees [] = T /\
   pin_literal_trees (e::es) =
