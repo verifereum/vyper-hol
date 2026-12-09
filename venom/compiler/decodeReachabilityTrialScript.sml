@@ -129,20 +129,20 @@ Proof
    irule pure_run_is_prefix >> fs[ADD1])
 QED
 
-Definition unique_decode_prefix_def[local]:
+Definition unique_decode_prefix_def:
   unique_decode_prefix fn s <=>
     in_decode_abort_prefix fn s /\
     !bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
          lookup_block s.vs_current_bb fn.fn_blocks = SOME bb
 End
 
-Theorem decode_stop_unique_prefix[local]:
+Theorem decode_stop_unique_prefix:
   decode_stop G tn fn s ==> unique_decode_prefix fn s
 Proof
   simp[decode_stop_def, unique_decode_prefix_def]
 QED
 
-Theorem decode_prefix_control[local]:
+Theorem decode_prefix_control:
   active_inst fn inst s /\ unique_decode_prefix fn s ==>
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   (!fuel ctx ret t. step_inst fuel ctx inst s <> IntRet ret t) /\
