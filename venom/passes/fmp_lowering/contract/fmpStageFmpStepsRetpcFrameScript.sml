@@ -51,6 +51,7 @@ Proof
   >> metis_tac[fmp_retpc_empty_link]
 QED
 *)
+(* Freeze 1 statement
 Theorem fmp_retpc_frame_preserves:
   wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
   inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\
@@ -72,6 +73,63 @@ Theorem fmp_retpc_frame_preserves:
   s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
   w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
   fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ elo <= lo /\
+  eb <= w2n s.vs_fmp /\
+  (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
+    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
+  (case root of NONE => lo = elo | SOME (rl,rp) =>
+    ?env states st stack.
+      fmp_base_analyze (fn_insts fn) = SOME env /\
+      fmp_reclaim_states infos fn = SOME states /\
+      df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
+      stack = st.frs_stack /\ fmp_frame_covers sm env eb lo G /\
+      (if s.vs_current_bb = rl /\ s.vs_inst_idx < rp then
+         lo = elo /\ stack = [] /\
+         (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
+         (~fn_is_context_entry ctx fn ==>
+           LENGTH s.vs_params = LENGTH (fn_user_param_insts fn) /\
+           LENGTH s.vs_params < LENGTH t.vs_params /\
+           EL (LENGTH s.vs_params) t.vs_params = n2w elo)
+       else lookup_var runner t = SOME (n2w lo) /\
+         ?regions. fmp_ledger_ok (fn_insts fn) env t lo regions /\
+           MAP (\r. r.fr_mark) regions = stack /\
+           EVERY (\r. elo <= r.fr_lo) regions /\
+           fmp_ledger_link sm eb lo regions)) /\
+  s1 = update_var pc s.vs_return_pc_token s /\
+  ((root = NONE /\
+     t1 = update_var pc t.vs_return_pc_token t with vs_inst_idx := ti) \/
+   (root = SOME (s.vs_current_bb,SUC s.vs_inst_idx) /\ pc <> runner /\
+     t1 = update_var pc t.vs_return_pc_token
+       (update_var runner (n2w lo) t) with vs_inst_idx := ti)) /\
+  ti = fmp_stage_tidx plan
+         (fmp_stage_root_at infos ctx fn s.vs_current_bb)
+         s.vs_current_bb insts (SUC s.vs_inst_idx) ==>
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
+    (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
+    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
+*)
+Theorem fmp_retpc_frame_preserves:
+  ~fn_is_context_entry ctx fn /\
+  wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
+  inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\
+  inst.inst_outputs = [pc] /\ retpc_var fn pc /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
+  plan = fmp_stage_plan infos ctx fn /\
+  root = fmp_stage_root infos ctx fn /\
+  insts = (case lookup_block s.vs_current_bb fn.fn_blocks of
+             SOME bb => bb.bb_instructions | NONE => []) /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
+  t.vs_inst_idx = fmp_stage_tidx plan root s.vs_current_bb insts s.vs_inst_idx /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn)
+    s.vs_current_bb s.vs_inst_idx) G tn.t_var s t /\
+  fmp_params_rel sm PG s t /\
+  s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
+  s.vs_block_ctx = t.vs_block_ctx /\
+  s.vs_data_section = t.vs_data_section /\ s.vs_labels = t.vs_labels /\
+  s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
+  w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
+  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\
+  fmp_frontier_rel elo eb lo s.vs_fmp /\ elo <= lo /\
   eb <= w2n s.vs_fmp /\
   (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
     (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
@@ -152,7 +210,66 @@ Proof
   cheat
 QED
 *)
+(* Freeze 1 statement
 Theorem fmp_retpc_preserves:
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  eb = fmp_frame_base raw0 stk /\ elo = fmp_frame_lo fmp0 ts /\
+  wf_function fn /\ all_reachable fn /\ active_inst fn inst s /\
+  inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\
+  inst.inst_outputs = [pc] /\ retpc_var fn pc /\
+  plan = fmp_stage_plan infos ctx fn /\
+  root = fmp_stage_root infos ctx fn /\
+  insts = (case lookup_block s.vs_current_bb fn.fn_blocks of
+             SOME bb => bb.bb_instructions | NONE => []) /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
+  t.vs_inst_idx = fmp_stage_tidx plan root s.vs_current_bb insts s.vs_inst_idx /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn)
+    s.vs_current_bb s.vs_inst_idx) G tn.t_var s t /\
+  fmp_params_rel sm PG s t /\
+  s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
+  s.vs_block_ctx = t.vs_block_ctx /\
+  s.vs_data_section = t.vs_data_section /\ s.vs_labels = t.vs_labels /\
+  s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
+  w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
+  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ elo <= lo /\
+  eb <= w2n s.vs_fmp /\
+  (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
+    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
+  (case root of NONE => lo = elo | SOME (rl,rp) =>
+    ?env states st stack.
+      fmp_base_analyze (fn_insts fn) = SOME env /\
+      fmp_reclaim_states infos fn = SOME states /\
+      df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
+      stack = st.frs_stack /\ fmp_frame_covers sm env eb lo G /\
+      (if s.vs_current_bb = rl /\ s.vs_inst_idx < rp then
+         lo = elo /\ stack = [] /\
+         (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
+         (~fn_is_context_entry ctx fn ==>
+           LENGTH s.vs_params = LENGTH (fn_user_param_insts fn) /\
+           LENGTH s.vs_params < LENGTH t.vs_params /\
+           EL (LENGTH s.vs_params) t.vs_params = n2w elo)
+       else lookup_var runner t = SOME (n2w lo) /\
+         ?regions. fmp_ledger_ok (fn_insts fn) env t lo regions /\
+           MAP (\r. r.fr_mark) regions = stack /\
+           EVERY (\r. elo <= r.fr_lo) regions /\
+           fmp_ledger_link sm eb lo regions)) /\
+  s1 = update_var pc s.vs_return_pc_token s /\
+  ((root = NONE /\
+     t1 = update_var pc t.vs_return_pc_token t with vs_inst_idx := ti) \/
+   (root = SOME (s.vs_current_bb,SUC s.vs_inst_idx) /\ pc <> runner /\
+     t1 = update_var pc t.vs_return_pc_token
+       (update_var runner (n2w lo) t) with vs_inst_idx := ti)) /\
+  ti = fmp_stage_tidx plan
+    (fmp_stage_root_at infos ctx fn s.vs_current_bb)
+    s.vs_current_bb insts (SUC s.vs_inst_idx) ==>
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+    (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
+    (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo t1 ts
+*)
+Theorem fmp_retpc_preserves:
+  ~fn_is_context_entry ctx fn /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   eb = fmp_frame_base raw0 stk /\ elo = fmp_frame_lo fmp0 ts /\
