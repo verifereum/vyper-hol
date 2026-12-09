@@ -526,7 +526,70 @@ Theorem fmp_control_kept_prefix:
     (!j. j <= idx ==> ~((lbl,j) IN FDOM (fmp_stage_plan infos ctx fn)) /\
       (EL j bb.bb_instructions).inst_opcode <> DALLOCA)
 Proof
-  cheat
+  disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
+  drule_all fmp_control_rewrite >> strip_tac >>
+  drule split_fmp_entry_reconstruct >> strip_tac >>
+  drule_all fmp_control_root_layout >> strip_tac >>
+  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+  drule fmp_lower_blocks_preserves_labels >> simp[] >> strip_tac >>
+  `info.fi_needs_fmp /\ lbl = entry.bb_label /\
+   rp = LENGTH users + LENGTH (OPTION_TO_LIST oldpc)` by
+    (Cases_on `info.fi_needs_fmp` >> fs[]) >>
+  `bb = entry` by gvs[lookup_block_def, FIND_thm] >>
+  `idx < LENGTH users` by
+    (Cases_on `oldpc` >> gvs[OPTION_TO_LIST_def] >>
+     drule split_fmp_entry_retpc_opcode >> strip_tac >>
+     Cases_on `idx < LENGTH users` >> gvs[EL_APPEND_EQN] >>
+     `idx = LENGTH users` by decide_tac >> gvs[]) >>
+  `!j. j < LENGTH users + LENGTH (OPTION_TO_LIST oldpc) ==>
+       FLOOKUP plan (entry.bb_label,j) = NONE` by
+    (qpat_assum `analyze_fmp_reclaims _ _ _ = SOME plan` (fn a =>
+       qpat_assum `split_fmp_entry _ = SOME (FmpEntryLayout users oldpc suffix)` (fn b =>
+         qpat_assum `fn.fn_blocks = entry::rest`
+           (ACCEPT_TAC o MATCH_MP fmp_control_prefix_plan_absent o CONJ a o CONJ b)))) >>
+  drule split_fmp_entry_users >> strip_tac >>
+  `entry'.bb_instructions = users ++ OPTION_TO_LIST oldpc ++ tail` by
+    (Cases_on `oldpc` >> gvs[OPTION_TO_LIST_def]) >>
+  `?installed suffix'. out = installed::rest' /\
+      installed.bb_label = lbl /\ installed.bb_instructions = users ++ suffix'` by
+    (drule_all fmp_install_root_exact_prefix >> strip_tac >> gvs[] >>
+     Cases_on `fn_is_context_entry ctx fn` >> simp[] >> metis_tac[APPEND_ASSOC]) >>
+  `(!j. j <= idx ==> ~((lbl,j) IN FDOM (fmp_stage_plan infos ctx fn)) /\
+       (EL j bb.bb_instructions).inst_opcode <> DALLOCA) /\
+   EL idx bb.bb_instructions = EL idx users` by
+    (simp[EL_APPEND1] >> rpt strip_tac >>
+     `j < LENGTH users` by decide_tac >>
+     `FLOOKUP plan (lbl,j) = NONE` by simp[] >>
+     gvs[flookup_thm, EL_APPEND1, EVERY_EL]) >>
+  qpat_x_assum `lbl = entry.bb_label` SUBST_ALL_TAC >>
+  `THE (fn_entry_label fn) = entry.bb_label` by simp[fn_entry_label_def, entry_block_def] >>
+  `!j. j <= idx ==> (entry.bb_label,j) NOTIN FDOM plan` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!j. j < LENGTH users + _ ==> FLOOKUP _ _ = NONE`
+       (qspec_then `j` mp_tac) >>
+     `j < LENGTH users + LENGTH (OPTION_TO_LIST oldpc)` by decide_tac >>
+     simp[flookup_thm]) >>
+  Cases_on `FLOOKUP roots entry.bb_label`
+  >- (qexists_tac `installed` >>
+      simp[fmp_install_entry_roots_def, lookup_block_def, FIND_thm, EL_APPEND1]) >>
+  qmatch_asmsub_rename_tac `FLOOKUP roots entry.bb_label = SOME root_inst` >>
+  qabbrev_tac `n = LENGTH (FILTER (\i. is_param_opcode i.inst_opcode)
+                          installed.bb_instructions)` >>
+  `LENGTH users <= n` by
+    (`FILTER (\i. is_param_opcode i.inst_opcode) users = users` by
+       (simp[NoAsms, FILTER_EQ_ID, EVERY_MEM] >> rpt strip_tac >>
+        qpat_assum `EVERY (\i. i.inst_opcode = PARAM) users`
+          (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+        disch_then (qspec_then `i` mp_tac) >> simp[is_param_opcode_def]) >>
+     simp[Abbr `n`, FILTER_APPEND_DISTRIB]) >>
+  qabbrev_tac `code = TAKE n installed.bb_instructions ++
+                             [root_inst] ++ DROP n installed.bb_instructions` >>
+  qexists_tac `installed with bb_instructions := code` >>
+  conj_tac
+  >- simp[fmp_install_entry_roots_def, lookup_block_def, FIND_thm, LET_THM,
+          Abbr `code`, Abbr `n`] >>
+  simp[Abbr `code`, rich_listTheory.TAKE_APPEND2] >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC] >> simp[EL_APPEND1]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
