@@ -20,7 +20,7 @@ Ancestors
   gasFocusFmpCutSourceCall gasFocusFmpCutInvokePush gasFocusFmpCutInvokeOutputs
   gasFocusFmpCutSourceReturn gasFocusFmpCutInvokePop gasFocusFmpCutPointMemory
   concretizePtrCoverageStaticMemReachability fmpStageFmpStepsEntryState
-  fmpStageBlockSimCode
+  fmpStageBlockSimCode fmpStageOpCode gasFocusFmpCutInvokeSite
 
 Theorem cut_source_entry:
   wf_function fn /\ first_block_no_phi fn /\ fn_entry_label fn = SOME lbl ==>
@@ -1061,6 +1061,156 @@ Proof
       (first_assum ACCEPT_TAC ORELSE (qexists `fuel` >> first_assum ACCEPT_TAC))) >>
   gvs[Abbr `a`, Abbr `b`, optionTheory.SOME_11, get_instruction_def, fmp_target_run_def,
       run_insts_def, arithmeticTheory.ADD1]
+QED
+
+Triviality cut_forward_start:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_fn_row 3 fn /\ wf_function fn /\
+  lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  fn.fn_fmp_signature = NONE /\ ALL_DISTINCT (fn_labels fn') /\
+  active_inst fn inst s /\ active_inst fn' inst t /\
+  ~is_terminator inst.inst_opcode /\ step_inst fuel C4 inst t = OK s' /\
+  fmp_stage_rel D C4 sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  in_revert_forward fn s ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_tail)
+Proof
+  strip_tac >> drule_all cut_aligned_layout >> strip_tac >>
+  `get_instruction bs s.vs_inst_idx = SOME inst` by simp[get_instruction_def] >>
+  `?j. revert_forward_pair bs s.vs_inst_idx j` by
+    (qpat_assum `in_revert_forward fn s` (mp_tac o REWRITE_RULE [in_revert_forward_def]) >>
+     disch_then (qx_choose_then `b` strip_assume_tac) >>
+     `b = bs` by metis_tac[optionTheory.SOME_11] >>
+     qpat_x_assum `b = bs` SUBST_ALL_TAC >>
+     qpat_x_assum `revert_forward_at bs _`
+       (qx_choose_then `j` strip_assume_tac o REWRITE_RULE [revert_forward_at_def])
+     >- (qexists `j` >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `revert_forward_pair bs j _` mp_tac >>
+     simp[NoAsms, revert_forward_pair_def] >> strip_tac >>
+     `inst2 = inst` by metis_tac[optionTheory.SOME_11] >> fs[is_terminator_def]) >>
+  drule_all (Q.INST [`p` |-> `s.vs_inst_idx`]
+    (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) focus_fmp_cut_forward_layout)) >>
+  disch_then (qx_choose_then `forward_bb` strip_assume_tac) >>
+  `s.vs_inst_idx < j` by metis_tac[revert_forward_pair_def] >>
+  `s'.vs_current_bb = t.vs_current_bb` by
+    metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
+  qexistsl_tac [`forward_bb`, `t.vs_inst_idx`, `t.vs_inst_idx + (j - s.vs_inst_idx)`] >>
+  simp[] >>
+  qabbrev_tac `q = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb
+    bs.bb_instructions s.vs_inst_idx` >>
+  `j + q - s.vs_inst_idx = q + (j - s.vs_inst_idx)` by decide_tac >>
+  ASM_REWRITE_TAC[]
+QED
+
+Triviality cut_matched_next:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
+  EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
+  fmp_free_ctx C3 /\ o1_initial_state_ok root4 /\ o1_pre 3 C3 C4 /\
+  callee_first names C3.ctx_functions /\ taint_within_upto D n C3 root3 /\
+  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
+  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
+  ^cut_fields /\ ^cut_block_fields /\
+  lookup_function fn'.fn_name C4.ctx_functions = SOME fn' /\
+  active_inst fn' ti t /\ ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
+  step_inst fuel C4 ti t = OK s' /\
+  active_inst fn' ti' (s' with vs_inst_idx := SUC t.vs_inst_idx) /\
+  gas_cut n root4 (s' with vs_inst_idx := SUC t.vs_inst_idx) /\
+  (gas_cut n root4 t ==> ^cut_matched \/ ^cut_tail) ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched) \/
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_tail)
+Proof
+  strip_tac >>
+  `gas_cut n root4 t` by
+    (irule gas_cut_readings_mono >> qexists `s'` >>
+     conj_tac >- metis_tac[step_inst_noninvoke_readings_le] >>
+     fs[gas_cut_def]) >>
+  qpat_x_assum `gas_cut n root4 t ==> _` drule >>
+  reverse (disch_then (DISJ_CASES_THEN strip_assume_tac))
+  >- (disj2_tac >>
+      drule_all focus_fmp_cut_tail_observation >>
+      disch_then (qspecl_then [`eom`, `C4`] (map_every assume_tac o CONJUNCTS)) >>
+      qpat_assum `!fuel z. _ ==> _` (qspecl_then [`fuel`,`s'`] mp_tac) >> simp[] >>
+      strip_tac >> qexistsl_tac [`p`, `j`] >> simp[] >> decide_tac) >>
+  `ALL_DISTINCT (fn_labels fn')` by
+    (fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >>
+     metis_tac[lookup_function_MEM]) >>
+  Cases_on `t.vs_inst_idx < u.vs_inst_idx`
+  >- (disj1_tac >>
+      mp_tac (Q.INST [`restored` |-> `restored`] cut_matched_inserted_next) >>
+      (impl_tac >- rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
+      simp[NoAsms]) >>
+  `u = t` by
+    (`u.vs_inst_idx - t.vs_inst_idx = 0` by decide_tac >>
+     metis_tac[fmp_target_run_zero]) >>
+  qpat_x_assum `u = t` SUBST_ALL_TAC >>
+  `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
+  drule_all cut_source_points >> strip_tac >>
+  `opaque_use_ok fn /\ all_reachable fn` by
+    fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, make_ssa_input_ok_def] >>
+  `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
+  `w2n root3.vs_fmp = w2n fmp` by simp[] >>
+  `pre_fmp_opcode inst.inst_opcode /\ inst_wf inst /\ inst_shape_ok inst` by
+    (`MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+     fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, pre_fmp_ops_def,
+         fn_inst_wf_def, EVERY_MEM] >>
+     metis_tac[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff]) >>
+  `^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched) \/
+   ?m l. fmp_stage_rel D C4 m (w2n root4.vs_initial_fmp) (w2n fmp) eom T
+     stk PG G tn fn s l t ts` by
+    (Cases_on `restored`
+     >- (disj2_tac >> metis_tac[]) >>
+     drule_all cut_matched_restore_next >> simp[NoAsms])
+  >- (disj1_tac >> metis_tac[]) >>
+  Cases_on `inst.inst_opcode = DALLOCA`
+  >- (disj1_tac >>
+      `!k. ?post. step_inst k C3 inst s = OK post` by
+        (gen_tac >>
+         qpat_assum `inst.inst_opcode = DALLOCA` (fn opc =>
+           qpat_assum `inst_wf inst` (mp_tac o SRULE [NoAsms, opc, inst_wf_def, LENGTH_EQ_NUM_compute])) >>
+         strip_tac >>
+         rename1 `inst.inst_operands = [szop]` >>
+         `?sz. eval_operand szop s = SOME sz` by
+           (Cases_on `szop` >>
+            gvs[eval_operand_def, unitShapeDefsTheory.inst_shape_ok_def,
+                unitShapeDefsTheory.label_positions_ok_def, stackPlanTypesTheory.is_label_operand_def] >>
+            metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+         metis_tac[lowerDloadPtrDallocaTheory.dalloca_step_success]) >>
+      drule_all cut_matched_dalloca_next >> simp[NoAsms]) >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (drule_all focus_fmp_cut_source_call_entry >> strip_tac >>
+      `callee.fn_fmp_signature = NONE` by
+        (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
+      drule_all focus_fmp_cut_invoke_saved_site >> strip_tac >>
+      metis_tac[optionTheory.SOME_11, active_inst_unique]) >>
+  Cases_on `inst.inst_opcode = RETPC_PARAM`
+  >- (disj1_tac >>
+      `~restored` by (fs[MEM, is_terminator_def] >> metis_tac[]) >>
+      `!k. ?post. step_inst k C3 inst s = OK post` by
+        (`MEM inst.inst_opcode [PARAM; RETPC_PARAM; FMP_PARAM]` by simp[] >>
+         drule_all ld_normal_parameter_shape >> strip_tac >> simp[ld_retpc_success_iff]) >>
+      qpat_assum `~restored`
+        (fn th => qpat_assum `fmp_stage_rel _ _ sm _ _ _ restored _ _ _ _ _ _ _ _ _`
+          (assume_tac o SRULE [EQF_INTRO th])) >>
+      drule_all cut_matched_retpc_next >> simp[NoAsms]) >>
+  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by simp[] >>
+  drule_all (SRULE [] (Q.INST [`restored` |-> `T`] fmp_stage_target_inst_from_layout)) >>
+  strip_tac >>
+  `ti = inst` by metis_tac[active_inst_unique] >>
+  qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
+  `~restored` by (fs[MEM] >> metis_tac[]) >>
+  qpat_assum `~restored`
+    (fn th => qpat_assum `fmp_stage_rel _ _ sm _ _ _ restored _ _ _ _ _ _ _ _ _`
+      (assume_tac o SRULE [EQF_INTRO th])) >>
+  Cases_on `in_revert_forward fn s`
+  >- (disj2_tac >> drule_all cut_forward_start >> simp[NoAsms]) >>
+  `inst.inst_opcode <> PHI` by
+    (strip_tac >>
+     drule_then assume_tac venomExecProofsTheory.step_inst_phi_error >>
+     metis_tac[exec_result_distinct]) >>
+  `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI]` by simp[] >>
+  disj1_tac >> drule_all cut_matched_kept_next >> simp[NoAsms]
 QED
 
 (* Original statement before the scratch truth screen
