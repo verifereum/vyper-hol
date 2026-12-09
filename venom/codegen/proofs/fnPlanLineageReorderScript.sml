@@ -388,7 +388,10 @@ Proof
   drule_all emit_input_plan_materialised >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem generate_emit_ops_slots:
+  !inst ltc ps ops ps'.
+    generate_emit_ops inst ltc ps = (ops, ps') ==>
+    ps'.ps_stack = ps.ps_stack /\ ps'.ps_spilled = ps.ps_spilled
 Proof
   rpt gen_tac >> simp[generate_emit_ops_def] >>
   Cases_on `venom_to_evm_name inst.inst_opcode` >> simp[] >>
@@ -407,16 +410,9 @@ Proof
   >- (pairarg_tac >> gvs[fresh_label_def]) >>
   Cases_on `inst.inst_opcode = LOG` >> gvs[] >>
   Cases_on `inst.inst_opcode = ISTORE` >> gvs[] >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP` >> gvs[] >>
-  Cases_on `inst.inst_opcode = BUMP` >> gvs[]
-QED
-*)
-Theorem generate_emit_ops_slots:
-  !inst ltc ps ops ps'.
-    generate_emit_ops inst ltc ps = (ops, ps') ==>
-    ps'.ps_stack = ps.ps_stack /\ ps'.ps_spilled = ps.ps_spilled
-Proof
-  cheat
+  Cases_on `inst.inst_opcode = INITIAL_FMP` >> gvs[]
+  >- gvs[AllCaseEqs()] >>
+  Cases_on `inst.inst_opcode = BUMP` >> gvs[AllCaseEqs()]
 QED
 
 Theorem reduce_depth_plan_length_upper:
