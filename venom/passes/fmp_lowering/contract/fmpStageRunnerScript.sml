@@ -429,7 +429,8 @@ Proof
                    vs_inst_idx := 0 |>` by metis_tac[dload_no_phi_entry] >>
   `frame_reachable vs C [] [] FEMPTY entry_taint fn i s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
-  drule_all (unw fmp_stage_entry) >> strip_tac >>
+  drule_all (unw fmp_stage_entry) >>
+  disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bb'`, `fnT`] strip_assume_tac) >>
   drule fmp_stage_rel_lowered >> strip_tac >>
   drule_all fmp_stage_lowered_shape >> strip_tac >>
   `C'.ctx_entry = SOME name` by gvs[fmp_stage_ctx_def, ctx_pass_stage_def] >>
@@ -448,7 +449,7 @@ Proof
     (irule fmp_root_skip >> gvs[] >> metis_tac[]) >>
   qspec_then `fuel` (mp_tac o CONJUNCT2) fmp_runner_sim >>
   disch_then (qspecl_then [`fn`, `s1`, `s1`, `i`, `[]`, `[]`, `FEMPTY`,
-    `entry_taint`, `FEMPTY`, `w2n vs'.vs_initial_fmp`, `t0`, `t0`, `t1`,
+    `entry_taint`, `FEMPTY`, `lo`, `t0`, `t0`, `t1`,
     `[]`, `fn'`, `bb`] mp_tac) >>
   impl_tac >- (gvs[] >> gen_tac >> DISJ2_TAC >> qexists_tac `n` >> simp[]) >>
   strip_tac >> simp[] >>
