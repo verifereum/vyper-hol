@@ -104,7 +104,6 @@ Theorem focus_producer_finalizer_static_own:
 Proof
   assume_tac (Q.GENL [`pre`, `t`, `t'`, `stage`] focus_finalizer_select_replay_own) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[o1PassContractTheory.fmp_variant_room_def] >>
   drule_all focus_packet_pipeline_stages >> strip_tac >>
   `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
     fs[codegen_asm_entry_rel_reloc_def] >>

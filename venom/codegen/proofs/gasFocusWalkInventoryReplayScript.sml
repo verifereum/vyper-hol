@@ -1004,7 +1004,6 @@ Theorem focus_walk_stopped_selection:
 Proof
   CONV_TAC (PURE_REWRITE_CONV [LET_THM] THENC DEPTH_CONV BETA_CONV) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[o1PassContractTheory.fmp_variant_room_def] >>
   prove_walk_stopped_selection focus_uniform_frontier focus_packet_coverage
 QED
 
@@ -1520,7 +1519,7 @@ Theorem focus_walk_stopped_selection_own:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -9210,10 +9209,6 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
       conj_tac >- suspend "native_memory_fact" >>
       first_assum ACCEPT_TAC) >>
   strip_tac >>
-  `source_memory_reads_disjoint cpl inst9 s9 /\
-    context_source_memory_writes_disjoint cpl inst9 s9` by
-    (irule generated_plan_spill_disjoint_unfilter >>
-     simp[] >> qexists_tac `stage 9` >> simp[]) >>
   gvs[]
 QED
 
@@ -9416,16 +9411,8 @@ Resume focus_stopped_filling_replay_for[offset]:
   suspend "offset_before_visit"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume focus_stopped_filling_replay_for[static_fixed_source_bound]:
   disch_tac >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0` by
-    (rewrite_tac[fmp_variant_room_def] >>
-     conj_tac
-     >- (MATCH_MP_TAC (Q.SPECL [`out.po_unit.cu_context`,`cpl`,`vs0`]
-           generate_context_plan_eom_room) >>
-         conj_tac >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
   MATCH_MP_TAC (Q.INST [`entry` |-> `nm`,`vs_out` |-> `vs0`,
         `v7` |-> `vs0 with vs_gas_readings := raw ++ [0w]`,
         `vi` |-> `vs0 with <|vs_gas_readings := raw ++ [0w];
@@ -9433,10 +9420,6 @@ Resume focus_stopped_filling_replay_for[static_fixed_source_bound]:
         `rds` |-> `raw ++ [0w]`]
         o1StaticPipelineCorrectTheory.o1_pipeline_pre_dft_raw_code_end_offset_fixed) >>
   suspend "offset_fixed_source_bound"
-QED
-*)
-Resume focus_stopped_filling_replay_for[static_fixed_source_bound]:
-  cheat
 QED
 
 Resume focus_stopped_filling_replay_for[offset_fixed_source_bound]:

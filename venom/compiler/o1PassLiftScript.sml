@@ -1078,7 +1078,16 @@ QED
 
 (* A selected safe occurrence supplies codegen's local memory ranges
    without a whole-run memory invariant. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem static_codegen_ranges:
+  generate_context_plan ctx9 = SOME cpl /\
+  static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
+  cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
+  ~in_revert_forward fn7 s7 /\
+  (inst_mem_ranges inst9 s9 = [] \/
+   inst_mem_ranges inst9 s9 = inst_mem_ranges inst7 s7) /\
+  ~in_revert_forward fn9 s9 ==>
+  source_memory_reads_disjoint cpl inst9 s9 /\
+  context_source_memory_writes_disjoint cpl inst9 s9
 Proof
   rpt strip_tac >>
   `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
@@ -1089,68 +1098,18 @@ Proof
   drule generate_context_plan_spill_gap >> strip_tac >>
   metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem static_codegen_ranges:
+
+Theorem mem_corr_static_codegen_ranges:
   generate_context_plan ctx9 = SOME cpl /\
   static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
   cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
   ~in_revert_forward fn7 s7 /\
-  (inst_mem_ranges inst9 s9 = [] \/
-   inst_mem_ranges inst9 s9 = inst_mem_ranges inst7 s7) /\
+  mem_corr inst7 s7 inst9 s9 /\
   ~in_revert_forward fn9 s9 ==>
   source_memory_reads_disjoint cpl inst9 s9 /\
   context_source_memory_writes_disjoint cpl inst9 s9
-*)
-Theorem static_codegen_ranges:
-  generate_context_plan ctx9 = SOME cpl /\
-  static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
-  cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
-  ~in_revert_forward fn7 s7 /\
-  (inst_mem_ranges inst9 s9 = [] \/
-   inst_mem_ranges inst9 s9 = inst_mem_ranges inst7 s7) /\
-  ~in_revert_forward fn9 s9 ==>
-  source_memory_reads_disjoint
-    (cpl with cp_regions :=
-       FILTER (\r. r.sr_spill_end <= w2n s7.vs_initial_fmp) cpl.cp_regions)
-    inst9 s9 /\
-  context_source_memory_writes_disjoint
-    (cpl with cp_regions :=
-       FILTER (\r. r.sr_spill_end <= w2n s7.vs_initial_fmp) cpl.cp_regions)
-    inst9 s9
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   metis_tac[static_codegen_ranges, mem_corr_def]
-QED
-*)
-(* Original statement before the scratch truth screen
-Theorem mem_corr_static_codegen_ranges:
-  generate_context_plan ctx9 = SOME cpl /\
-  static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
-  cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
-  ~in_revert_forward fn7 s7 /\
-  mem_corr inst7 s7 inst9 s9 /\
-  ~in_revert_forward fn9 s9 ==>
-  source_memory_reads_disjoint cpl inst9 s9 /\
-  context_source_memory_writes_disjoint cpl inst9 s9
-*)
-Theorem mem_corr_static_codegen_ranges:
-  generate_context_plan ctx9 = SOME cpl /\
-  static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
-  cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
-  ~in_revert_forward fn7 s7 /\
-  mem_corr inst7 s7 inst9 s9 /\
-  ~in_revert_forward fn9 s9 ==>
-  ?cp'. cp' = (cpl with cp_regions :=
-                 FILTER (\r. r.sr_spill_base < r.sr_spill_end) cpl.cp_regions) /\
-        source_memory_reads_disjoint cp' inst9 s9 /\
-        context_source_memory_writes_disjoint cp' inst9 s9
-Proof
-  cheat
 QED
 
 

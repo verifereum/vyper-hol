@@ -1031,7 +1031,6 @@ Proof
   `vs0.vs_call_ctx.cc_static ==>
     !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
       ~MEM (Label "runtime_begin") inst.inst_operands` by simp[] >>
-  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   prove_focus_producer focus_finalizer_select_replay
     gasFocusReplayExitTheory.focus_v3_exit_from_replay ALL_TAC
 QED
@@ -1131,7 +1130,6 @@ Proof
       ~MEM (Label "runtime_begin") inst.inst_operands` by simp[] >>
   `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
     fs[codegen_asm_entry_rel_reloc_def] >>
-  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   prove_focus_producer focus_finalizer_select_replay_own
     (Q.INST [`fin` |-> `exit_fin`] gasFocusReplayExitTheory.focus_v3_exit_from_replay_for)
     (qx_gen_tac `exit_fin` >> disch_tac)
