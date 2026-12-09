@@ -204,7 +204,57 @@ Theorem fmp_dalloca_frame_witness:
     fmp_frame_covers sm env (fmp_frame_base raw0 stk) lo G /\
     (!i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs)
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `o1_ctx_shape C` by gvs[fmp_stage_ctx_def] >>
+  `EVERY wf_function C.ctx_functions` by
+    gvs[o1PassContractTheory.o1_ctx_shape_def, o1PassContractTheory.o1_fn_shape_def, EVERY_MEM] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        s.vs_inst_idx < LENGTH bb.bb_instructions /\
+        EL s.vs_inst_idx bb.bb_instructions = inst` by
+    (drule_all lowerDloadPtrRawReachableTheory.o1_ctx_shape_active_lookup >>
+     strip_tac >> gvs[venomInstTheory.get_instruction_def]) >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM,
+              venomExecProofsTheory.lookup_block_label] >>
+  `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
+    (drule_all frameHistoryCfgTheory.frame_reachable_cfg_histories >>
+     strip_tac >> drule_at Any frameHistoryCfgTheory.frame_history_cfg_invariant >>
+     simp[] >> strip_tac >> gvs[frameHistoryCfgTheory.frame_history_cfg_def] >>
+     irule venomWfPropsTheory.fn_reachable_in_cfg_dfs_pre >>
+     conj_tac >- gvs[o1PassContractTheory.o1_fn_shape_def] >>
+     irule venomWfPropsTheory.is_fn_path_all_reachable >>
+     qexists_tac `history_visits h` >> simp[] >>
+     metis_tac[venomWfTheory.fn_reachable_def, relationTheory.RTC_REFL,
+               rich_listTheory.MEM_LAST_NOT_NIL]) >>
+  gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
+  drule_all fmp_dalloca_lowered_needs >> strip_tac >>
+  drule_all fmp_stage_root_exists >> strip_tac >>
+  rename1 `fmp_stage_root infos ctx fn = SOME (rl,rp)` >>
+  `~(t.vs_current_bb = rl /\ s.vs_inst_idx < rp)` by
+    metis_tac[fmp_dalloca_not_before_root] >>
+  `fn_is_context_entry ctx fn ==>
+    fmp_stage_roots infos ctx fn <> [] /\
+    fmp_stage_entry_phase infos ctx fn t.vs_current_bb s.vs_inst_idx = FmpAfterUse` by
+    (strip_tac >>
+     `MEM bb (fmp_entry_touch_blocks infos fn)` by
+       (simp[fmpEntryRootPhaseTheory.fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM] >>
+        qexists_tac `EL s.vs_inst_idx bb.bb_instructions` >>
+        simp[MEM_EL, fmpAnalysisDefsTheory.fmp_opcode_needs_fmp_def] >> metis_tac[]) >>
+     irule fmp_stage_entry_touch_locked >> simp[] >> metis_tac[]) >>
+  `fmp_stage_roots infos ctx fn <> [] /\
+    ~fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` by
+    (Cases_on `fn_is_context_entry ctx fn` >>
+     gvs[fmp_stage_before_root_def, fmp_stage_root_at_def, fmp_stage_roots_def] >>
+     Cases_on `rl = t.vs_current_bb` >> gvs[]) >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
+  qexistsl_tac [`infos`, `ctx`, `runner`] >> simp[] >>
+  `~MEM runner (fn_ir_vars fn)` by metis_tac[fmp_stage_runner_fresh] >>
+  qexists_tac `regions` >> simp[] >>
+  simp[venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+  rpt strip_tac >>
+  qpat_x_assum `~MEM runner (fn_ir_vars fn)` mp_tac >>
+  simp[fmpStepSupplyTheory.fn_ir_vars_member] >>
+  qexistsl_tac [`bb'`, `i`] >> simp[]
 QED
 
 Theorem fmp_dalloca_target_run:
