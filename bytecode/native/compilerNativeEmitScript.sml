@@ -724,18 +724,20 @@ in list_mk_abs ([l, m, s], list_mk_comb (c,
      [mk_comb (cv_typeLib.to_term_for layout_ty, l),
       mk_comb (cv_typeLib.to_term_for lmap_ty, m),
       mk_comb (cv_typeLib.to_term_for translated_sources_ty, s)])) end;
-val compile_mods_tm = let
+fun compile_mods_tm finalizer = let
   val exps_ty = ``:(string # num) list``
   val e = mk_var ("exps", cvSyntax.cv)
   val mods = mk_var ("mods", ``:(num option # toplevel list) list``)
 in list_mk_abs ([mods, e],
-     ``compile_vyper_mods (K SOME) (o1_policy all_capabilities) ^mods
+     ``compile_vyper_mods ^finalizer (o1_policy all_capabilities) ^mods
          ^(mk_comb (cv_typeLib.to_term_for exps_ty, e))``) end;
 val entries = [
-  ("compile", ``compile_vyper (K SOME) (o1_policy all_capabilities)``),
+  ("compile", ``compile_vyper_o1 (K SOME)``),
+  ("compile_asm_opt", ``compile_vyper_o1 asm_opt_finalizer``),
   ("compile_sparse", ``compile_vyper_dispatch_for_testing Sparse``),
   ("annotate_sources_slots", annotate_slots_tm),
-  ("compile_mods", compile_mods_tm),
+  ("compile_mods", compile_mods_tm ``K SOME : assembly_finalizer``),
+  ("compile_mods_asm_opt", compile_mods_tm ``asm_opt_finalizer``),
   ("annotate_sources_slots_mods", annotate_slots_mods_tm),
   ("supported", ``\tops. supported_program tops /\ supported_program_deploy tops``),
   ("cv_num", ``\n. cv$Num n``),
