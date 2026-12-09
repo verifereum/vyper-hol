@@ -72,16 +72,20 @@ QED
 (* Why: a kept instruction runs at the control map's index on the target,
    past its point's restore when that has run; an unrestored point is no
    reclaim point (fmp_stage_plan_point), so it has no restore. *)
-Theorem fmp_stage_target_inst:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+Theorem fmp_stage_target_inst_from_layout:
+  wf_function fn /\ pre_fmp_opcode inst.inst_opcode /\ active_inst fn inst s /\
   ~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\
   (~restored ==> ~is_terminator inst.inst_opcode) /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
   active_inst fn' inst t
 Proof
-  strip_tac >> drule_all fmp_stage_active_facts >> strip_tac >>
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        s.vs_inst_idx < LENGTH bb.bb_instructions /\
+        inst = EL s.vs_inst_idx bb.bb_instructions` by
+    (gvs[active_inst_def] >> qexists_tac `bb` >> simp[] >>
+     irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
   gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   drule_all fmp_stage_kept_inst_at >> strip_tac >>
   simp[active_inst_def] >> qexists_tac `bb'` >>
@@ -93,6 +97,21 @@ Proof
   gvs[fmp_is_reclaim_point_def, fmp_callee_info_def,
       fmp_invoke_target_def] >>
   rpt strip_tac >> gvs[is_terminator_def]
+QED
+
+Theorem fmp_stage_target_inst:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\
+  (~restored ==> ~is_terminator inst.inst_opcode) /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
+  active_inst fn' inst t
+Proof
+  strip_tac >> drule_all fmp_stage_active_facts >> strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_stage_target_inst_from_layout >> simp[]
 QED
 
 (* Why: an ordinary instruction's local result gives the relation at the
