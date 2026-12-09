@@ -4,25 +4,21 @@ Ancestors
   lowerDloadOwnership lowerDloadOperand lowerDloadPairedBoundary
   venomExecSemantics venomState venomInst ptrDiscipline list words finite_map pred_set
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule ld_shared_state_environment >> strip_tac >>
-  qpat_x_assum `step_inst fuelT CT i t = OK t'` mp_tac >>
-  simp[Once step_inst_non_invoke, SimpLHS] >>
-  asm_rewrite_tac[step_inst_base_def, opcode_case_def] >>
-  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
-  qexists_tac `t.vs_initial_fmp` >>
-  simp[Once step_inst_non_invoke] >>
-  asm_rewrite_tac[step_inst_base_def, opcode_case_def] >> simp[]
-QED
-*)
 Theorem ld_initial_fmp_backward:
   i.inst_opcode = INITIAL_FMP /\ ld_shared_state tn un s t /\
   step_inst fuelT CT i t = OK t' ==>
   ?s' out w. step_inst fuelS CS i s = OK s' /\ i.inst_outputs = [out] /\
     s' = update_var out w s /\ t' = update_var out w t
 Proof
-  cheat
+  strip_tac >> drule ld_shared_state_environment >> strip_tac >>
+  qpat_x_assum `step_inst fuelT CT i t = OK t'` mp_tac >>
+  simp[Once step_inst_non_invoke, SimpLHS] >>
+  asm_rewrite_tac[step_inst_base_def, opcode_case_def] >>
+  simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  rename1 `i.inst_operands = [Lit bound]` >>
+  qexists_tac `n2w (initial_fmp_value (w2n t.vs_initial_fmp) (w2n bound))` >>
+  simp[Once step_inst_non_invoke] >>
+  asm_rewrite_tac[step_inst_base_def, opcode_case_def] >> simp[]
 QED
 
 Theorem ld_owned_initial_fmp_backward:
