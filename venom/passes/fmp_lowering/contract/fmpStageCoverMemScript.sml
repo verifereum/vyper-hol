@@ -112,7 +112,9 @@ Theorem fmp_stage_forward_lift:
       (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
          (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions j)
 Proof
-  cheat
+  mp_tac fmp_cover_forward_from_prefix >>
+  (impl_tac >- (rpt gen_tac >> ACCEPT_TAC fmp_stage_copy_prefix_same_after)) >>
+  metis_tac[]
 QED
 
 (* Why it holds: target indices tidx idx .. tidx (SUC idx) - 1 hold
@@ -155,5 +157,42 @@ Theorem fmp_stage_inserted_at:
         i < LENGTH bb'.bb_instructions /\
         fmp_inserted_op (EL i bb'.bb_instructions).inst_opcode
 Proof
-  cheat
+  strip_tac >>
+  (* Identify the position of the entry root with the parameter prefix. *)
+  `root =
+    if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+      (case fmp_entry_root_blocks infos fn of
+         NONE => NONE
+       | SOME labels =>
+           if MEM lbl labels then
+             SOME (lbl, if fn_entry_label fn = SOME lbl then
+               LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                             bb.bb_instructions)
+               else phi_prefix_length bb.bb_instructions)
+           else NONE)
+    else fmp_stage_root infos ctx fn` by
+    (Cases_on `fn_is_context_entry ctx fn` >> simp[] >>
+     Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
+     rename1 `fmp_stage_root infos ctx fn = SOME rp` >> PairCases_on `rp` >>
+     Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
+     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+     Cases_on `MEM lbl labels` >> simp[] >>
+     `?users pc tail entry rest.
+          split_fmp_entry fn = SOME (FmpEntryLayout users pc tail) /\
+          fn.fn_blocks = entry::rest /\ entry.bb_label = rp0 /\
+          rp1 = LENGTH users + LENGTH (OPTION_TO_LIST pc)` by
+       (qpat_x_assum `fmp_stage_root infos ctx fn = SOME _` mp_tac >>
+        pure_once_rewrite_tac[fmp_stage_root_def] >>
+        simp[AllCaseEqs()] >> metis_tac[]) >>
+     `fn_entry_label fn = SOME rp0` by simp[fn_entry_label_def, entry_block_def] >>
+     Cases_on `lbl = rp0` >> simp[] >>
+     qpat_x_assum `lbl = rp0` SUBST_ALL_TAC >>
+     drule_all fmp_control_entry_prefix >> simp[]) >>
+  irule fmp_cover_inserted_from_root_structural >>
+  conj_tac >- simp[fmp_inserted_op_def] >>
+  qexistsl_tac [`bb`, `ctx`, `fn`, `idx`, `infos`, `runner`] >>
+  qpat_x_assum `root = if _ /\ _ then _ else _` (pure_rewrite_tac o single o SYM) >>
+  qpat_x_assum `plan = fmp_stage_plan infos ctx fn` (pure_rewrite_tac o single o SYM) >>
+  qpat_x_assum `root = _` kall_tac >>
+  simp[]
 QED

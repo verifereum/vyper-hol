@@ -1552,7 +1552,41 @@ Theorem analyzed_single_pred_excluded_prefix_cleanup:
       (!v. MEM v (live_vars_at (liveness_analyze fn) lbl 0) ==>
         ~MEM (Var v) prefixD' /\ ~MEM (Var v) prefixL')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM,
+              venomExecPropsTheory.lookup_block_label] >>
+  `NULL (collect_phis bb.bb_instructions)` by
+    (gvs[codegen_ready_fn_def, phis_at_joins_def, EVERY_MEM] >>
+     first_x_assum (qspec_then `bb` mp_tac) >> simp[]) >>
+  `wf_function fn` by gvs[codegen_ready_fn_def] >>
+  `!v. MEM v (live_vars_at (liveness_analyze fn) lbl 0) ==>
+       MEM v (live_vars_at (liveness_analyze fn) pred
+                (LENGTH pred_bb.bb_instructions))` by
+    (drule_all fnPlanLineageLivenessTheory.analyzed_live_out_edge_subset >>
+     simp[livenessDefsTheory.input_vars_from_def, pred_setTheory.SUBSET_DEF]) >>
+  `!v. MEM v (live_vars_at (liveness_analyze fn) lbl 0) ==>
+       ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL` by metis_tac[] >>
+  `cfg_preds_of (cfg_analyze fn) bb.bb_label = [pred]` by simp[] >>
+  Cases_on `1 < LENGTH (cfg_succs_of (cfg_analyze fn) pred)`
+  >- (`EVERY (\op. ~is_var_operand op) prefixD /\
+       EVERY (\op. ~is_var_operand op) prefixL` by
+        (fs[EVERY_MEM, MEM_APPEND] >> conj_tac >> Cases >>
+         simp[stackPlanTypesTheory.is_var_operand_def]) >>
+      `!v. MEM v (live_vars_at (liveness_analyze fn) pred
+                    (LENGTH pred_bb.bb_instructions)) \/
+           MEM v (input_vars_from pred bb.bb_instructions
+                    (live_vars_at (liveness_analyze fn) bb.bb_label 0)) ==>
+           ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL` by
+        (simp[livenessDefsTheory.input_vars_from_def] >> metis_tac[]) >>
+      drule_all fnPlanLineageInventoryTheory.clean_stack_plan_active_excluded_prefix_replay >>
+      strip_tac >> rpt (goal_assum (drule_at Any)) >> metis_tac[]) >>
+  `!st. clean_stack_plan (liveness_analyze fn) (cfg_analyze fn) fn bb st = ([],st)` by
+    (gen_tac >> irule fnPlanLineageInventoryTheory.clean_stack_plan_noop >> simp[] >>
+     metis_tac[]) >>
+  qexistsl_tac [`F`, `[]`, `core`, `prefixD`, `prefixL`, `ps.ps_alloc`,
+                `ps.ps_cleanup_promised`, `F`] >>
+  simp[stackPlanTypesTheory.plan_state_component_equality]
 QED
 
 Theorem native_inst_prefix_phi_member:

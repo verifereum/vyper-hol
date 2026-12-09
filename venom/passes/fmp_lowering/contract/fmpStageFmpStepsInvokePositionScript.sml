@@ -437,7 +437,49 @@ Theorem fmp_stage_invoke_lowered_at[local]:
       (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
       bb'.bb_instructions = j
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `plan = fmp_stage_plan infos ctx fn` >>
+  `fmp_stage_tidx plan
+      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
+        case fmp_entry_root_blocks infos fn of
+          NONE => NONE
+        | SOME labels =>
+            if ~MEM lbl labels then NONE
+            else if fn_entry_label fn = SOME lbl then fmp_stage_root infos ctx fn
+            else SOME (lbl,phi_prefix_length bb.bb_instructions)
+      else fmp_stage_root infos ctx fn)
+      lbl bb.bb_instructions i =
+   fmp_stage_tidx plan
+      (if fn_is_context_entry ctx fn then NONE else fmp_stage_root infos ctx fn)
+      lbl bb.bb_instructions i +
+   (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
+       (?roots. fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots)
+    then 1 else 0)` by
+    (Cases_on `fn_is_context_entry ctx fn` >> simp[] >>
+     Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
+     PairCases_on `x` >>
+     Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
+     rename1 `fmp_entry_root_blocks infos fn = SOME roots` >>
+     Cases_on `MEM lbl roots` >> simp[] >>
+     Cases_on `fn_entry_label fn = SOME lbl`
+     >- (`fn_entry_label fn = SOME x0` by
+           (Cases_on `fn.fn_blocks` >>
+            fs[fmp_stage_root_def, fn_entry_label_def, entry_block_def,
+               AllCaseEqs()]) >>
+         `x0 = lbl` by gvs[] >>
+         pop_assum SUBST_ALL_TAC >>
+         `~MEM (EL i bb.bb_instructions).inst_opcode [PARAM; RETPC_PARAM; FMP_PARAM]`
+           by simp[] >>
+         `x1 <= i` by (drule_all fmp_stage_past_root >> simp[]) >>
+         gvs[fmp_stage_tidx_def]) >>
+     `phi_prefix_length bb.bb_instructions <= i` by
+       (CCONTR_TAC >> `i < phi_prefix_length bb.bb_instructions` by decide_tac >>
+        drule phi_prefix_length_el_phi >> simp[]) >>
+     simp[fmp_stage_tidx_def]) >>
+  drule_all fmp_stage_invoke_at >> strip_tac >>
+  qexistsl_tac [`bb'`, `EL j bb'.bb_instructions`] >>
+  gvs[] >>
+  drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]
 QED
 
 Theorem fmp_invoke_root_offset:
