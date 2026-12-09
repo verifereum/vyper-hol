@@ -163,7 +163,37 @@ Theorem fmp_retpc_frame_preserves:
     (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
     (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
 Proof
-  cheat
+  rpt strip_tac >>
+  `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
+    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo)` by
+    (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  `fmp_stage_root_at infos ctx fn s.vs_current_bb = root` by
+    (qpat_assum `root = fmp_stage_root _ _ _` (fn th =>
+       fs[GSYM th, fmp_stage_root_at_def, fmp_stage_roots_def,
+          alistTheory.ALOOKUP_def])) >>
+  match_mp_tac (Q.INST [`tv` |-> `tn.t_var`] fmp_retpc_frame_reconstruct) >>
+  simp[] >> gvs[fmp_params_rel_def] >>
+  rpt conj_tac >> asm_rewrite_tac[]
+  >~ [`fmp_env_rel _ _ _ _ _ _ _`]
+  >- (qpat_assum `s.vs_current_bb = t.vs_current_bb` (fn th => fs[GSYM th]) >>
+      irule fmp_retpc_env_step >> metis_tac[])
+  >~ [`fmp_env_rel _ _ _ _ _ _ _`]
+  >- (qpat_assum `s.vs_current_bb = t.vs_current_bb` (fn th => fs[GSYM th]) >>
+      irule fmp_retpc_env_runner_step >> simp[] >>
+      metis_tac[fmp_stage_runner_not_live])
+  >> rpt strip_tac >>
+  qpat_x_assum `SOME _ = fmp_stage_root _ _ _` (fn th => fs[GSYM th]) >>
+  gvs[fmp_ledger_ok_def]
+  >- (gvs[active_inst_def] >>
+      qpat_x_assum `bb.bb_label = t.vs_current_bb` (fn th => fs[GSYM th]) >>
+      `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
+        gvs[venomWfTheory.wf_function_def, fn_labels_def] >>
+      drule (Q.INST [`inst` |-> `EL s.vs_inst_idx bb.bb_instructions`]
+        fmp_retpc_analysis_suc) >> simp[] >>
+      disch_then (qspecl_then [`st`, `s`, `s.vs_inst_idx`, `bb`] mp_tac) >>
+      simp[])
+  >- (irule fmp_retpc_covers >> metis_tac[])
+  >> metis_tac[fmp_retpc_empty_link]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
