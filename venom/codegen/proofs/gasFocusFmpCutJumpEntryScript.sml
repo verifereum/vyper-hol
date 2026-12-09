@@ -2,11 +2,11 @@
    The two reading histories and the saved caller stacks are not changed. *)
 Theory gasFocusFmpCutJumpEntry
 Ancestors
-  gasFocusFmpJumpPoint gasFocusFmpStagePin fmpStageBlockSimEntryAssembly
+  fmpStageOpCode gasFocusFmpJumpPoint gasFocusFmpStagePin fmpStageBlockSimEntryAssembly
   fmpStageBlockSimEntryShape fnFrameStepsPhi fmpStageRel o1LowerDloadShared
   o1PassContract contextCodegenRel ptrDiscipline ptrStaticDiscipline
   venomWfProps venomWf venomInst venomExecProofs venomExecSemantics venomState
-  finite_map passSimulationDefs
+  finite_map list passSimulationDefs words
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -110,4 +110,65 @@ Theorem focus_fmp_cut_jump_entry:
     tphi.vs_inst_idx = s1.vs_inst_idx
 Proof
   cheat
+QED
+
+Theorem focus_fmp_cut_jump_segment:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_fn_shape C fn /\ o1_ctx_shape C' /\ ssa_form fn /\ make_ssa_input_ok fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ opaque_use_ok fn /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  callee_first names C.ctx_functions /\
+  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C' = SOME eom /\
+  (C.ctx_entry = SOME fn.fn_name ==>
+    !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom) /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  ~sb.vs_halted /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  ptr_use_static_ok P (fn_pv P fn) bi /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn bi sb /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
+  active_inst fn' bi tb /\
+  (!k'. step_inst k' C' bi tb = OK (jump_to lbl tb)) /\
+  ?u n t1 next_lo bt.
+    enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
+    lookup_block lbl fn'.fn_blocks = SOME bt /\
+    (n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions) /\
+    (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
+      SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
+    (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
+Proof
+  strip_tac >>
+  `wf_function fn /\ wf_function fn'` by
+    (gvs[o1_fn_shape_def, o1_ctx_shape_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM]) >>
+  `terminates (OK (jump_to lbl sb))` by simp[terminates_def] >>
+  drule_all focus_fmp_jump_point >> strip_tac >>
+  rename1 `OK (jump_to lbl sb) = OK (jump_to dst sb)` >>
+  `dst = lbl` by
+    (qpat_assum `OK (jump_to lbl sb) = OK (jump_to dst sb)` mp_tac >>
+     simp[jump_to_def, venom_state_component_equality]) >>
+  qpat_x_assum `dst = lbl` SUBST_ALL_TAC >>
+  `pre_fmp_opcode bi.inst_opcode /\ ~MEM bi.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
+    fs[pre_fmp_opcode_def] >>
+  `~T ==> ~is_terminator bi.inst_opcode` by simp[] >>
+  drule_all fmp_stage_target_inst_from_layout >> strip_tac >> simp[] >>
+  drule_all focus_fmp_selected_root_pin >>
+  disch_then (qx_choose_then `lowered` strip_assume_tac) >>
+  `lowered = fn'` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `lowered = fn'` SUBST_ALL_TAC >>
+  mp_tac (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `fn` |-> `fn`,
+    `fn'` |-> `fn'`, `bi` |-> `bi`, `inst` |-> `inst`, `fmp` |-> `fmp`,
+    `eom` |-> `eom`, `k` |-> `k`, `lo` |-> `lo`, `vs` |-> `vs`,
+    `vs'` |-> `vs'`, `s1` |-> `s1`, `sb` |-> `sb`, `tb` |-> `tb`,
+    `lbl` |-> `lbl`, `fmp0` |-> `fmp0`, `raw0` |-> `raw0`,
+    `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`, `D` |-> `D`,
+    `sm` |-> `sm`, `stk` |-> `stk`, `ts` |-> `ts`]
+    fmp_stage_block_entry_layout) >>
+  impl_tac >- (simp[] >> rpt conj_tac >> metis_tac[]) >> simp[]
 QED
