@@ -464,17 +464,36 @@ Proof
   qexists_tac `vs_in` >> metis_tac[ctx_sim_fuel_imp_ctx_sim]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem run_venom_pipeline_run_bounded_static_abort:
+  !lo rpolicy unit out cp fuel.
+    o1_pipeline rpolicy unit = SOME out /\
+    generate_context_plan out.po_unit.cu_context = SOME cp ==>
+    ?fuel' M. !D vs fmp.
+      o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+      unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+      o1_initial_state_ok vs /\
+      vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+      (!fn inst.
+        MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+        ~MEM (Label "runtime_begin") inst.inst_operands) /\
+      reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+      EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+      fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
+      vs.vs_initial_fmp = n2w cp.cp_initial_fmp /\
+      fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
+      (!vs_in. raw_variant fmp vs_in vs ==>
+        raw_unit_memory_ok unit.cu_context vs_in /\
+        ptr_discipline lo unit.cu_context vs_in /\
+        taint_within D unit.cu_context vs_in /\
+        mem_inv dload_offset_ok unit.cu_context vs_in /\
+        mem_inv dload_headroom_ok unit.cu_context vs_in /\
+        terminates (run_context fuel unit.cu_context vs_in)) ==>
+      venom_run_bounded fuel' M out.po_unit.cu_context vs
 Proof
   rpt gen_tac >> strip_tac >>
   qexistsl_tac [`cfg_norm_fuel out.po_unit.cu_context fuel`,
                 `2 * dimword (:256)`] >>
   rpt gen_tac >> strip_tac >>
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs` by
-    simp[fmp_variant_room_def] >>
   RULE_ASSUM_TAC (REWRITE_RULE [o1PipelineCorrectTheory.o1_pipeline_def]) >>
   drule_all o1_pipeline_stage_facts_static_abort >> strip_tac >>
   qpat_x_assum `!fmp. ?vs_in. _`
@@ -497,35 +516,6 @@ Proof
   `?Inv. codegen_reachability_package Inv out.po_unit.cu_context vs` by
     (fs[o1_lowered_inv_def, mem_inv_def] >> metis_tac[]) >>
   metis_tac[venomRunBoundedTheory.venom_run_bounded_word_ceiling]
-QED
-*)
-Theorem run_venom_pipeline_run_bounded_static_abort:
-  !lo rpolicy unit out cp fuel.
-    o1_pipeline rpolicy unit = SOME out /\
-    generate_context_plan out.po_unit.cu_context = SOME cp ==>
-    ?fuel' M. !D vs fmp.
-      o1_source_unit_ok unit /\ unit_entry_no_params unit /\
-      unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-      o1_initial_state_ok vs /\
-      vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-      (!fn inst.
-        MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-        ~MEM (Label "runtime_begin") inst.inst_operands) /\
-      reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-      EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-      fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
-      vs.vs_initial_fmp = n2w cp.cp_initial_fmp /\
-      w2n vs.vs_initial_fmp <= w2n fmp /\
-      (!vs_in. raw_variant fmp vs_in vs ==>
-        raw_unit_memory_ok unit.cu_context vs_in /\
-        ptr_discipline lo unit.cu_context vs_in /\
-        taint_within D unit.cu_context vs_in /\
-        mem_inv dload_offset_ok unit.cu_context vs_in /\
-        mem_inv dload_headroom_ok unit.cu_context vs_in /\
-        terminates (run_context fuel unit.cu_context vs_in)) ==>
-      venom_run_bounded fuel' M out.po_unit.cu_context vs
-Proof
-  cheat
 QED
 
 Theorem o1_pipeline_pre_dft_raw_code_end_offset_fixed:

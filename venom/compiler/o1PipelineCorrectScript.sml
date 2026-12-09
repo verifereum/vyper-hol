@@ -261,17 +261,6 @@ QED
  * footprint give codegen its memory obligations with raw_reachable vs
  * as the invariant. This consumes S4's output row without choosing
  * another input oracle. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  drule generate_context_plan_spill_gap >> strip_tac >>
-  drule o1_lowered_inv_fixed_pointer >> strip_tac >>
-  gvs[w2n_n2w, arithmeticTheory.LESS_MOD] >>
-  qexists_tac `raw_reachable vs` >>
-  metis_tac[mem_inv_codegen_obligations, step_write_footprint_holds]
-QED
-*)
-(* Original statement before the scratch truth screen
 Theorem o1_pipeline_memory_obligations:
   !out cp vs.
     generate_context_plan out.po_unit.cu_context = SOME cp /\
@@ -280,36 +269,36 @@ Theorem o1_pipeline_memory_obligations:
     ==>
     ?Inv. codegen_memory_obligations Inv out.po_unit.cu_context cp /\
           codegen_reachability_package Inv out.po_unit.cu_context vs
-*)
-Theorem o1_pipeline_memory_obligations:
-  !out cp vs.
-    generate_context_plan out.po_unit.cu_context = SOME cp /\
-    o1_lowered_inv out.po_unit.cu_context vs /\
-    vs.vs_initial_fmp = n2w cp.cp_initial_fmp
-    ==>
-    ?Inv. codegen_memory_obligations Inv out.po_unit.cu_context
-            (cp with cp_regions :=
-              FILTER (\r. r.sr_spill_end <= cp.cp_initial_fmp) cp.cp_regions) /\
-          codegen_reachability_package Inv out.po_unit.cu_context vs
 Proof
-  cheat
+  rpt strip_tac >>
+  drule generate_context_plan_spill_gap >> strip_tac >>
+  drule o1_lowered_inv_fixed_pointer >> strip_tac >>
+  gvs[w2n_n2w, arithmeticTheory.LESS_MOD] >>
+  qexists_tac `raw_reachable vs` >>
+  metis_tac[mem_inv_codegen_obligations, step_write_footprint_holds]
 QED
 
-(* The generated plan's initial free-memory pointer is at or above every
- * live static layout end: S4's room premise at the codegen entry state. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem generated_plan_rounded_seed[local]:
+  !C cplan. generate_context_plan C = SOME cplan ==>
+  max_live_eom C = SOME cplan.cp_max_static_eom /\
+  cplan.cp_initial_fmp < dimword (:256) /\
+  cplan.cp_initial_fmp <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom /\
+  cplan.cp_max_static_eom <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom /\
+  initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom < 2 ** 254
 Proof
-  rpt strip_tac >> drule generate_context_plan_spill_gap >> strip_tac >>
-  drule generate_context_plan_layout_wf >>
-  gvs[stackPlanTypesTheory.context_plan_layout_wf_def, w2n_n2w, arithmeticTheory.LESS_MOD]
+  rpt gen_tac >> strip_tac >>
+  `max_live_eom C = SOME cplan.cp_max_static_eom /\
+   initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom < 2 ** 254` by
+    (qpat_x_assum `generate_context_plan C = SOME cplan` mp_tac >>
+     simp[generate_context_plan_def, generate_context_plan_with_def, AllCaseEqs()] >>
+     strip_tac >> gvs[finish_context_plan_def]) >>
+  drule_then (assume_tac o CONJUNCT1 o CONJUNCT2) generate_context_plan_spill_gap >>
+  simp[venomLayoutTheory.initial_fmp_value_def] >>
+  mp_tac (Q.INST [`n` |-> `MAX cplan.cp_max_static_eom cplan.cp_initial_fmp`]
+    venomLayoutTheory.ceil32_ge) >>
+  simp[arithmeticTheory.MAX_DEF] >> decide_tac
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem generate_context_plan_eom_room:
-  !C cp vs.
-  generate_context_plan C = SOME cp /\ vs.vs_initial_fmp = n2w cp.cp_initial_fmp ==>
-  !eom. max_live_eom C = SOME eom ==> eom <= w2n vs.vs_initial_fmp
-*)
+
 Theorem generate_context_plan_eom_room:
   !C cp vs eom.
     generate_context_plan C = SOME cp /\
@@ -317,22 +306,47 @@ Theorem generate_context_plan_eom_room:
     max_live_eom C = SOME eom ==>
     eom <= w2n (n2w (initial_fmp_value (w2n vs.vs_initial_fmp) eom) : 256 word)
 Proof
-  cheat
+  rpt strip_tac >> rename1 `generate_context_plan C = SOME cplan` >>
+  drule_then strip_assume_tac generated_plan_rounded_seed >>
+  `eom = cplan.cp_max_static_eom` by fs[] >>
+  `initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom < dimword (:256)` by
+    fs[dimword_def, venomLayoutTheory.dimindex_256] >>
+  fs[w2n_n2w, arithmeticTheory.LESS_MOD]
 QED
 
 (* ===== S6b: resource bound of the output (sufficient gas) ===== *)
 
 (* The source pointer may differ from the generated frame's pointer.  The
    witnesses stay uniform in both states and that source pointer. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem run_venom_pipeline_run_bounded_raw:
+  !lo rpolicy unit out cp fuel.
+    o1_pipeline rpolicy unit = SOME out /\
+    generate_context_plan out.po_unit.cu_context = SOME cp
+    ==>
+    ?fuel' M. !D vs fmp.
+      o1_source_unit_ok unit /\
+      unit_entry_no_params unit /\
+      unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+      o1_run_state_ok vs /\
+      reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+      EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+      fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
+      vs.vs_initial_fmp = n2w cp.cp_initial_fmp /\
+      fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
+      (!vs_in. raw_variant fmp vs_in vs ==>
+         raw_unit_memory_ok unit.cu_context vs_in /\
+         ptr_discipline lo unit.cu_context vs_in /\
+         taint_within D unit.cu_context vs_in /\
+         mem_inv dload_offset_ok unit.cu_context vs_in /\
+         mem_inv dload_headroom_ok unit.cu_context vs_in /\
+         terminates (run_context fuel unit.cu_context vs_in))
+      ==>
+      venom_run_bounded fuel' M out.po_unit.cu_context vs
 Proof
   rpt gen_tac >> strip_tac >>
   qexistsl_tac [`cfg_norm_fuel out.po_unit.cu_context fuel`,
                 `2 * dimword(:256)`] >>
   rpt gen_tac >> strip_tac >>
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
   mp_tac (Q.SPECL [`D`, `lo`, `rpolicy`, `unit`, `out`, `vs`, `fmp`]
             run_venom_pipeline_fuel) >>
   impl_tac >- simp[] >> strip_tac >>
@@ -349,80 +363,16 @@ Proof
   fs[o1_lowered_inv_def, mem_inv_def] >>
   metis_tac[venom_run_bounded_word_ceiling]
 QED
-*)
-Theorem run_venom_pipeline_run_bounded_raw:
-  !lo rpolicy unit out cp fuel.
-    o1_pipeline rpolicy unit = SOME out /\
-    generate_context_plan out.po_unit.cu_context = SOME cp
-    ==>
-    ?fuel' M. !D vs fmp.
-      o1_source_unit_ok unit /\
-      unit_entry_no_params unit /\
-      unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
-      o1_run_state_ok vs /\
-      reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
-      EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
-      fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
-      vs.vs_initial_fmp = n2w cp.cp_initial_fmp /\
-      w2n vs.vs_initial_fmp <= w2n fmp /\
-      (!vs_in. raw_variant fmp vs_in vs ==>
-         raw_unit_memory_ok unit.cu_context vs_in /\
-         ptr_discipline lo unit.cu_context vs_in /\
-         taint_within D unit.cu_context vs_in /\
-         mem_inv dload_offset_ok unit.cu_context vs_in /\
-         mem_inv dload_headroom_ok unit.cu_context vs_in /\
-         terminates (run_context fuel unit.cu_context vs_in))
-      ==>
-      venom_run_bounded fuel' M out.po_unit.cu_context vs
-Proof
-  cheat
-QED
 
 (* S6b.  A fuel bound on the source unit that holds for every entry state
  * gives the output a fuel bound and a memory bound that hold for every
  * entry state, so neither depends on the external-call outcomes or the GAS
  * readings.  Takes S4's premises, with the input-side facts and the
- * source's termination at every input state S4 may pick (a gas_variant of
- * the output state); the plan cp locates the spill slots (below
+ * source's termination at every raw variant at the plan's rounded seed;
+ * the plan cp locates the spill slots (below
  * cp_initial_fmp) and the DRET packing area (above it).  The output fuel
  * is cfg_norm_fuel of the source fuel (run_venom_pipeline_fuel), and the
  * memory bound is the uniform word ceiling, including dynamic accesses. *)
-(* Previous static-layout proof, retained for its pointer-transport steps.
- * Its final static bound does not follow from the dynamic lowered invariant:
-Proof
-  rpt gen_tac >> strip_tac >>
-  qexistsl_tac [`cfg_norm_fuel out.po_unit.cu_context fuel`,
-                `case max_live_eom out.po_unit.cu_context of
-                   SOME eom => eom | NONE => 0`] >>
-  rpt gen_tac >> strip_tac >>
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
-  mp_tac (Q.SPECL [`D`, `lo`, `rpolicy`, `unit`, `out`, `vs`,
-                   `vs.vs_initial_fmp`]
-            run_venom_pipeline_fuel) >>
-  impl_tac >- simp[] >> strip_tac >>
-  `gas_variant vs_in vs` by
-    metis_tac[raw_variant_gas_variant, o1_run_state_ok_def] >>
-  qpat_x_assum `!vs_in. gas_variant vs_in vs ==> _`
-    (qspec_then `vs_in` mp_tac) >>
-  simp[] >> strip_tac >>
-  `ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D unit.cu_context
-     out.po_unit.cu_context vs_in vs /\
-   o1_lowered_inv out.po_unit.cu_context vs` by metis_tac[] >>
-  fs[o1_lowered_inv_def, ctx_sim_fuel_def] >>
-  qpat_x_assum `!fuel. _` (qspec_then `fuel` mp_tac) >>
-  simp[] >> strip_tac >>
-  simp[venom_run_bounded_def] >> conj_tac
-  >- metis_tac[dead_result_rel_terminates] >>
-  `static_mem_ok eom =
-     (\ctx fn inst s. in_revert_forward fn s \/
-        EVERY (\(off,len). len = 0 \/ off + len <= eom)
-          (inst_mem_ranges inst s))` by
-    simp[FUN_EQ_THM, static_mem_ok_def] >>
-  fs[]
-QED
-*)
 Theorem run_venom_pipeline_run_bounded:
   !lo rpolicy unit out cp fuel.
     o1_pipeline rpolicy unit = SOME out /\
@@ -437,7 +387,8 @@ Theorem run_venom_pipeline_run_bounded:
       EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
       fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
       vs.vs_initial_fmp = n2w cp.cp_initial_fmp /\
-      (!vs_in. gas_variant vs_in vs ==>
+      (!vs_in. raw_variant
+         (n2w (initial_fmp_value cp.cp_initial_fmp cp.cp_max_static_eom)) vs_in vs ==>
          raw_unit_memory_ok unit.cu_context vs_in /\
          ptr_discipline lo unit.cu_context vs_in /\
          taint_within D unit.cu_context vs_in /\
@@ -448,16 +399,21 @@ Theorem run_venom_pipeline_run_bounded:
       venom_run_bounded fuel' M out.po_unit.cu_context vs
 Proof
   rpt gen_tac >> strip_tac >>
+  rename1 `generate_context_plan _ = SOME cplan` >>
   drule_all run_venom_pipeline_run_bounded_raw >>
   disch_then (qspecl_then [`lo`, `fuel`]
     (qx_choosel_then [`fuel'`, `M`] assume_tac)) >>
   qexistsl_tac [`fuel'`, `M`] >>
   rpt gen_tac >> strip_tac >>
-  first_x_assum
-    (qspecl_then [`D`, `vs`, `vs.vs_initial_fmp`] mp_tac) >>
-  impl_tac
-  >- (fs[] >> metis_tac[raw_variant_gas_variant, o1_run_state_ok_def]) >>
-  simp[]
+  drule_then strip_assume_tac generated_plan_rounded_seed >>
+  qabbrev_tac `seed = initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom` >>
+  `seed < dimword (:256) /\ cplan.cp_max_static_eom < 2 ** 254` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `fmp_variant_room (SOME (n2w seed)) out.po_unit.cu_context vs` by
+    fs[fmp_variant_room_def, w2n_n2w, arithmeticTheory.LESS_MOD, Abbr `seed`] >>
+  qpat_x_assum `!D vs fmp. _ ==> venom_run_bounded _ _ _ _`
+    (qspecl_then [`D`, `vs`, `n2w seed`] mp_tac) >>
+  simp[Abbr `seed`]
 QED
 
 (* ===== S6: output shape without new compiler checks ===== *)
