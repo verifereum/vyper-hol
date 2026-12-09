@@ -328,39 +328,6 @@ Proof
   gvs[setup_callee_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all focus_fmp_cut_invoke_saved_site >> strip_tac >>
-  rename1 `active_inst fn' ivk' t` >>
-  rename1 `lookup_function nm C4.ctx_functions = SOME callee'` >>
-  rename1 `fmp_stage_lowered ci cc cr callee callee'` >>
-  `MEM fn C3.ctx_functions /\ MEM callee C3.ctx_functions /\
-   MEM fn' C4.ctx_functions /\ callee.fn_name = nm` by
-    metis_tac[lookup_function_MEM, lookup_function_name] >>
-  `wf_function fn /\ wf_function fn' /\ wf_function callee /\
-   first_block_no_phi callee /\ opaque_use_ok fn` by
-    (fs[o1_ctx_shape_def,EVERY_MEM] >> metis_tac[o1_fn_shape_def,fn_shape_ok_def]) >>
-  `make_ssa_input_ok fn` by
-    (fs[o1_pre_def, EVERY_MEM] >> metis_tac[o1_fn_row_def, DECIDE ``3 <= 4``]) >>
-  `ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn'` by
-    (fs[wf_function_def, o1_ctx_shape_def, fn_inst_ids_distinct_def] >>
-     metis_tac[allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn]) >>
-  `MEM ivk (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `?eb elo. fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t` by
-    (fs[fmp_stage_rel_def] >> metis_tac[optionTheory.SOME_11]) >>
-  pop_assum strip_assume_tac >>
-  `~fn_is_context_entry cc callee` by simp[] >>
-  drule_all selected_invoke_abi >> strip_tac >>
-  `ivk.inst_operands = Label nm :: ops` by gvs[decode_invoke_def,AllCaseEqs()] >>
-  drule_all selected_invoke_arguments >> strip_tac >>
-  `LENGTH args = LENGTH (fn_user_param_insts callee)` by simp[] >>
-  `lookup_function callee.fn_name C4.ctx_functions = SOME callee'` by simp[] >>
-  drule_all selected_invoke_entry >> disch_then (qspec_then `ivk` strip_assume_tac) >>
-  conj_tac >- simp[] >>
-  qexistsl [`fn'`,`bb`,`bb'`,`ivk'`,`infos`,`ctx`,`runner`,`callee'`,`ci`,`cc`,`cr`,
-            `extra`,`r`,`args'`,`cs'`,`cs'`] >> simp[]
-QED
-*)
 (* Original statement before the scratch truth screen
 Theorem focus_fmp_cut_invoke_push:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
@@ -448,5 +415,33 @@ Theorem focus_fmp_cut_invoke_push:
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY)
       callee s1 lo t1 ((t,lo)::ts)
 Proof
-  cheat
+  strip_tac >> drule_all focus_fmp_cut_invoke_saved_site >> strip_tac >>
+  rename1 `active_inst fn' ivk' t` >>
+  rename1 `lookup_function nm C4.ctx_functions = SOME callee'` >>
+  rename1 `fmp_stage_lowered ci cc cr callee callee'` >>
+  `MEM fn C3.ctx_functions /\ MEM callee C3.ctx_functions /\
+   MEM fn' C4.ctx_functions /\ callee.fn_name = nm` by
+    metis_tac[lookup_function_MEM, lookup_function_name] >>
+  `wf_function fn /\ wf_function fn' /\ wf_function callee /\
+   first_block_no_phi callee /\ opaque_use_ok fn` by
+    (fs[o1_ctx_shape_def,EVERY_MEM] >> metis_tac[o1_fn_shape_def,fn_shape_ok_def]) >>
+  `make_ssa_input_ok fn` by
+    (fs[o1_pre_def, EVERY_MEM] >> metis_tac[o1_fn_row_def, DECIDE ``3 <= 4``]) >>
+  `ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn'` by
+    (fs[wf_function_def, o1_ctx_shape_def, fn_inst_ids_distinct_def] >>
+     metis_tac[allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn]) >>
+  `MEM ivk (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
+     (fmp_frame_lo fmp0 ts) lo T fn fn' PG G tn.t_var s t` by
+    (fs[fmp_stage_rel_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `~fn_is_context_entry cc callee` by simp[] >>
+  drule_all selected_invoke_abi >> strip_tac >>
+  `ivk.inst_operands = Label nm :: ops` by gvs[decode_invoke_def,AllCaseEqs()] >>
+  drule_all selected_invoke_arguments >> strip_tac >>
+  `LENGTH args = LENGTH (fn_user_param_insts callee)` by simp[] >>
+  `lookup_function callee.fn_name C4.ctx_functions = SOME callee'` by simp[] >>
+  drule_all selected_invoke_entry >> disch_then (qspec_then `ivk` strip_assume_tac) >>
+  conj_tac >- simp[] >>
+  qexistsl [`fn'`,`bb`,`bb'`,`ivk'`,`infos`,`ctx`,`runner`,`callee'`,`ci`,`cc`,`cr`,
+            `extra`,`r`,`args'`,`cs'`,`cs'`] >> simp[]
 QED
