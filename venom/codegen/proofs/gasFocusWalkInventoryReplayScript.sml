@@ -9176,7 +9176,6 @@ Resume focus_stopped_filling_replay_for[memory]:
   suspend "memory_before_visit"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume focus_stopped_filling_replay_for[memory_at_visit]:
   `generate_context_plan (stage 9) = SOME cpl` by
     (qpat_assum `stage 9 = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
@@ -9215,12 +9214,12 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
   >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
       conj_tac >- suspend "native_memory_fact" >>
       first_assum ACCEPT_TAC) >>
-  qpat_assum `~source_memory_reads_disjoint cpl inst9 s9 \/ _` mp_tac >>
-  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
-QED
-*)
-Resume focus_stopped_filling_replay_for[memory_at_visit]:
-  cheat
+  strip_tac >>
+  `source_memory_reads_disjoint cpl inst9 s9 /\
+    context_source_memory_writes_disjoint cpl inst9 s9` by
+    (irule generated_plan_spill_disjoint_unfilter >>
+     simp[] >> qexists_tac `stage 9` >> simp[]) >>
+  gvs[]
 QED
 
 Resume focus_stopped_filling_replay_for[native_memory_fact]:
