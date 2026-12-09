@@ -35,7 +35,5 @@ Proof
      simp[]) >>
   `lowered_mem_ok eom (w2n t.vs_initial_fmp) C7 fn9 inst t` by
     simp[lowered_mem_ok_def] >>
-  conj_tac
-  >- (drule_all lowered_reads_disjoint >> simp[]) >>
-  drule_all lowered_writes_disjoint >> simp[]
+  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
 QED
