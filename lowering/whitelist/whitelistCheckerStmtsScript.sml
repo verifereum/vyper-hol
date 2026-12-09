@@ -323,7 +323,7 @@ Proof
   >~ [`AugAssign`] >- metis_tac[type_stmt_augassign_supported]
   >~ [`Append`] >- (simp[supported_stmt_def] >> metis_tac[type_stmt_append_supported])
   >~ [`Extend bt e`]
-  >- (rw[type_stmt_def, supported_stmt_def, AllCaseEqs()]
+  >- (gvs[type_stmt_def, supported_stmt_def, AllCaseEqs()] >> conj_tac
       >~ [`supported_pure_expr _ _`] >- metis_tac[checker_pure] >>
       `EVERY (supported_pure_expr tops) (target_indices bt)`
         by (qspecl_then [`env`,`bt`] mp_tac (cj 3 well_typed_expr_supported) >>
