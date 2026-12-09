@@ -292,11 +292,13 @@ Proof
     (qpat_x_assum `generate_context_plan C = SOME cplan` mp_tac >>
      simp[generate_context_plan_def, generate_context_plan_with_def, AllCaseEqs()] >>
      strip_tac >> gvs[finish_context_plan_def]) >>
-  drule_then (assume_tac o CONJUNCT1 o CONJUNCT2) generate_context_plan_spill_gap >>
-  simp[venomLayoutTheory.initial_fmp_value_def] >>
-  mp_tac (Q.INST [`n` |-> `MAX cplan.cp_max_static_eom cplan.cp_initial_fmp`]
-    venomLayoutTheory.ceil32_ge) >>
-  simp[arithmeticTheory.MAX_DEF] >> decide_tac
+  `cplan.cp_initial_fmp <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom /\
+   cplan.cp_max_static_eom <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom` by
+    (simp[venomLayoutTheory.initial_fmp_value_def] >>
+     mp_tac (Q.INST [`n` |-> `MAX cplan.cp_max_static_eom cplan.cp_initial_fmp`]
+       venomLayoutTheory.ceil32_ge) >>
+     simp[arithmeticTheory.MAX_DEF] >> decide_tac) >>
+  fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
 QED
 
 Theorem generate_context_plan_eom_room:
