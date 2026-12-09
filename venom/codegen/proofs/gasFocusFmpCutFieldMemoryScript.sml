@@ -1244,19 +1244,44 @@ Theorem cut_frame_coverage:
   dead_wf D /\ fmp_free_ctx C3 /\ taint_within_upto D n C3 root3 /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   ^cut_fields /\
-  eom <= w2n root4.vs_initial_fmp /\ fmp_variant_room (SOME fmp) C4 root4 /\
-  (!g b i bound.
-     MEM g C4.ctx_functions /\ SOME g.fn_name = C4.ctx_entry /\
-     MEM b g.fn_blocks /\ MEM i b.bb_instructions /\
-     i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
-     initial_fmp_value (w2n root4.vs_initial_fmp) (w2n bound) =
-       w2n root4.vs_initial_fmp) /\
+  ^cut_block_fields /\
+  max_live_eom C4 = SOME eom /\ fmp_variant_room (SOME fmp) C4 root4 /\
+  (!l end_bound. FLOOKUP src.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\
   callee_first names C3.ctx_functions ==>
   !stk' PG' G' tn' fn' ti t.
     frame_reachable root4 C4 stk' PG' G' tn' fn' ti t /\ gas_cut n root4 t ==>
     ^cut_matched \/ ^cut_tail
 Proof
-  cheat
+  strip_tac >>
+  `!g. MEM g C4.ctx_functions ==> lookup_function g.fn_name C4.ctx_functions = SOME g` by
+    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
+     metis_tac[venomInstPropsTheory.lookup_function_self]) >>
+  mp_tac (Q.SPEC `\v C stk' PG G tn fn' ti t.
+    v = root4 /\ C = C4 /\ gas_cut n root4 t ==> ^cut_matched \/ ^cut_tail`
+    frame_reachable_strongind) >>
+  BETA_TAC >>
+  impl_tac
+  >- (rpt conj_tac >> rpt gen_tac >> strip_tac >> strip_tac >>
+      qpat_x_assum `_ = root4` SUBST_ALL_TAC >>
+      qpat_x_assum `_ = C4` SUBST_ALL_TAC >>
+      RULE_ASSUM_TAC (SIMP_RULE bool_ss [])
+      >- (disj1_tac >> drule_all cut_matched_entry >> simp[NoAsms])
+      >- (drule scfg_frame_reachable_functions >> strip_tac >>
+          qpat_assum `!g. MEM g C4.ctx_functions ==> _` (drule_then assume_tac) >>
+          drule_all cut_matched_next >> simp[NoAsms])
+      >- (drule scfg_frame_reachable_functions >> strip_tac >>
+          qpat_assum `!g. MEM g C4.ctx_functions ==> _` (drule_then assume_tac) >>
+          disj1_tac >> drule_all cut_matched_block >> simp[NoAsms])
+      >- (drule scfg_frame_reachable_functions >> strip_tac >>
+          qpat_assum `!g. MEM g C4.ctx_functions ==> _` (drule_then assume_tac) >>
+          disj1_tac >> drule_all cut_matched_call >> simp[NoAsms]) >>
+      drule scfg_frame_reachable_functions >> strip_tac >>
+      qpat_x_assum `EVERY _ (_::_)` (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF]) >>
+      qpat_assum `!g. MEM g C4.ctx_functions ==> _` imp_res_tac >>
+      disj1_tac >> drule_all cut_matched_return >> simp[NoAsms]) >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule >>
+  qpat_assum `gas_cut n root4 t` (fn th => simp[NoAsms, th])
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
