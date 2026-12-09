@@ -9891,13 +9891,6 @@ val _ = let
   val replay = CONV_RULE (DEPTH_CONV BETA_CONV)
     (PURE_REWRITE_RULE [LET_THM] focus_stopped_filling_replay)
   val (replay_input, replay_facts) = dest_imp (concl replay)
-(* Original replay audit on the scratch copy
-  val (shared, late) =
-    List.partition (fn tm => List.exists (aconv tm) (strip_conj roots @ selected))
-      (strip_conj replay_input)
-  val _ = if length late = 5 andalso length shared = length (strip_conj roots @ selected)
-*)
-  (* The diagnostic layout premise is local to the scratch selector. *)
   val shared_candidates = List.filter
     (not o aconv ``stackPlanTypes$context_plan_layout_wf cpl``)
     (strip_conj roots @ selected)

@@ -4213,7 +4213,8 @@ Theorem gen_inst_ok_sim_marked_reloc:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -4554,7 +4555,8 @@ Theorem gen_inst_ok_sim_marked_count_reloc:
     fn_shape_ok fn /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\

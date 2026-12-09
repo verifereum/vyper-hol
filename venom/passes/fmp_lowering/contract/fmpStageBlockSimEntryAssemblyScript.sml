@@ -372,7 +372,7 @@ Theorem fmp_entry_stage_from_geometry:
       lbl bb.bb_instructions (phi_prefix_length bb.bb_instructions) =
       phi_prefix_length bb.bb_instructions /\
     fmp_stage_root_at infos ctx fn lbl = NONE /\
-    (fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx ==>
+    (fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx <=>
      fmp_stage_before_root infos ctx fn lbl
        (phi_prefix_length bb.bb_instructions))) ==>
   ?t1. enters_block fn' (jump_to lbl tb) t1 /\

@@ -13,7 +13,6 @@ Definition stack_op_weight_def:
   (stack_op_weight (SOSpill n) = -1) /\
   (stack_op_weight (SORestore n) = 1) /\
   (stack_op_weight (SOEmit name) = 0) /\
-  (* Original at draft: (stack_op_weight SOInitialFmp = 1) *)
   (stack_op_weight (SOInitialFmp _) = 1) /\
   (stack_op_weight (SOLabel name) = 0) /\
   (stack_op_weight (SOPushLabel name) = 1) /\
