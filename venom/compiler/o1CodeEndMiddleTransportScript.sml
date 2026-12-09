@@ -11,6 +11,7 @@ Theorem code_end_middle_stage_contracts:
       EVERY fmp_sig_no_param observed.cu_context.ctx_functions) C3 C4 /\
   ctx_pass_stage rpolicy (EL 4 o1_fn_passes) (o1_walk_view rpolicy 4) C4 C5 /\
   o1_pre 2 C2 C3 /\ o1_pre 3 C3 C4 /\ o1_pre 4 C4 C5 /\
+  (!eom. max_live_eom C3 = SOME eom ==> eom < 2 ** 254) /\
   o1_ctx_shape C2 /\ o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
   EVERY no_raw_fmp_ops C2.ctx_functions /\
   EVERY no_raw_fmp_ops C3.ctx_functions /\

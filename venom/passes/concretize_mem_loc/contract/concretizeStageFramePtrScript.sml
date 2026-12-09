@@ -1,7 +1,8 @@
 (*
  * ConcretizeMemLoc's stage contract, row 3's run-time pointer conjunct
- * with DALLOCA: every reachable access of the output is in a site of its
- * provenance, or below the layout end, and its taint use is allowed.
+ * with DALLOCA: every access of the output reached before a decode stop
+ * is at a stop, or in a site of its provenance, or below the layout end,
+ * and its taint use is allowed.
  *
  * TOP-LEVEL:
  *   concretize_stage_frame_ptr_ok
@@ -42,10 +43,11 @@ Theorem concretize_stage_frame_ptr_ok_static:
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
-  max_live_eom C' = SOME eom ==>
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 ==>
   !stk PG G tn fn inst s.
-    frame_reachable vs C' stk PG G tn fn inst s ==>
-    access_ok eom G fn inst s /\ taint_ok fn tn inst s
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C' stk PG G tn fn inst s ==>
+    ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `(ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp)` by metis_tac[] >>
@@ -196,12 +198,13 @@ Theorem concretize_stage_frame_block_access:
   (?names. callee_first names C.ctx_functions) /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
-  max_live_eom C' = SOME eom /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   C'.ctx_entry = SOME entry /\ lookup_function entry C'.ctx_functions = SOME output /\
-  frame_reachable vs C' stk PG G tn fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C' stk PG G tn fn inst s /\
   FLOOKUP output.fn_bb_eom
     (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
-  access_ok bound G fn inst s
+  decode_stop G tn fn s \/ access_ok bound G fn inst s
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac ptr_dalloca_stage_frame_coverage_safe_static >>
@@ -244,10 +247,11 @@ Theorem concretize_stage_frame_ptr_ok:
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
   (ctx_has_dalloca C ==> !eom. max_live_eom C' = SOME eom ==> eom <= w2n vs.vs_initial_fmp) /\
-  max_live_eom C' = SOME eom ==>
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 ==>
   !stk PG G tn fn inst s.
-    frame_reachable vs C' stk PG G tn fn inst s ==>
-    access_ok eom G fn inst s /\ taint_ok fn tn inst s
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C' stk PG G tn fn inst s ==>
+    ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL concretize_stage_frame_ptr_ok_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
