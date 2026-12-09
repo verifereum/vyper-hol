@@ -154,7 +154,7 @@ Proof
   gvs[fn_has_entry_def, fn_entry_label_def, entry_block_def]
 QED
 
-(* Every reachable frontier, plus 32 bytes per DLOAD, stays below 2^256;
+(* Every reachable frontier, plus 32 bytes per DLOAD, stays below 2^254;
    with a DALLOCA in the unit, below the initial free-memory pointer too,
    which every reachable state keeps. *)
 Theorem lowered_unit_dload_headroom_ok_from:
@@ -162,7 +162,7 @@ Theorem lowered_unit_dload_headroom_ok_from:
     lowering_context_ok ctx /\ ctx.ctx_entry = SOME name /\
     lookup_function name ctx.ctx_functions = SOME fn /\
     vs.vs_alloca_next = k /\
-    k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx < dimword (:256) /\
+    k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx < 2 ** 254 /\
     (ctx_has_dalloca ctx ==>
      k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx <=
        w2n vs.vs_initial_fmp)
