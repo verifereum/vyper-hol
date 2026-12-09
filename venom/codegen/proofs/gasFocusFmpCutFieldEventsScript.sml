@@ -327,6 +327,61 @@ Proof
   drule_all fmp_cut_event_silent_execution >> simp[]
 QED
 
+Theorem fmp_cut_event_jump_cursor[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_fn_shape C fn /\ o1_ctx_shape C' /\ ssa_form fn /\ make_ssa_input_ok fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ opaque_use_ok fn /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  callee_first names C.ctx_functions /\
+  fmp_variant_room (SOME vs.vs_fmp) C' v /\ max_live_eom C' = SOME eom /\
+  (C.ctx_entry = SOME fn.fn_name ==>
+    !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom) /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  ~sb.vs_halted /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  ptr_use_static_ok P (fn_pv P fn) bi /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn bi sb /\
+  fmp_stage_rel D C' sm (w2n v.vs_initial_fmp) (w2n vs.vs_fmp) eom T
+    stk PG G tn fn sb lo tb ts /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
+  ?t1 next_lo.
+    (?u. enters_block fn' (jump_to lbl tb) u /\ t1.vs_current_bb = u.vs_current_bb /\
+        !bb k'. lookup_block (jump_to lbl tb).vs_current_bb fn'.fn_blocks = SOME bb ==>
+          exec_block k' C' bb u = exec_block k' C' bb t1 /\
+          gas_events_block k' C' fn'.fn_name bb u =
+            gas_events_block k' C' fn'.fn_name bb t1) /\
+    fmp_stage_rel D C' sm (w2n v.vs_initial_fmp) (w2n vs.vs_fmp) eom F stk PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`fmp` |-> `vs.vs_fmp`, `vs'` |-> `v`,
+                 `fmp0` |-> `w2n v.vs_initial_fmp`, `raw0` |-> `w2n vs.vs_fmp`]
+    focus_fmp_cut_jump_segment) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  disch_then (CONJUNCTS_THEN2 (K ALL_TAC) (CONJUNCTS_THEN2 (K ALL_TAC)
+    (qx_choosel_then [`jump_phi`, `jump_len`, `jump_cursor`, `jump_lo`, `jump_bb`]
+      (MAP_EVERY assume_tac o CONJUNCTS)))) >>
+  `jump_cursor.vs_current_bb = jump_phi.vs_current_bb` by
+    (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ jump_cursor _`
+       (mp_tac o MATCH_MP fmp_cut_event_label) >>
+     qpat_assum `enters_block fn (jump_to lbl sb) s1`
+       (mp_tac o MATCH_MP ptrDisciplineControlTheory.enters_block_current_bb) >>
+     qpat_assum `enters_block fn' (jump_to lbl tb) jump_phi`
+       (mp_tac o MATCH_MP ptrDisciplineControlTheory.enters_block_current_bb) >>
+     simp[jump_to_def]) >>
+  `fn'.fn_name = fn.fn_name` by metis_tac[lookup_function_name] >>
+  qexistsl_tac [`jump_cursor`, `jump_lo`] >> simp[] >>
+  qexists_tac `jump_phi` >> simp[] >>
+  mp_tac (Q.INST [`C` |-> `C'`, `name` |-> `fn.fn_name`,
+       `p` |-> `jump_to lbl tb`, `bb` |-> `jump_bb`, `u` |-> `jump_phi`,
+       `t` |-> `jump_cursor`, `d` |-> `jump_len`, `owner` |-> `fn.fn_name`]
+    fmp_cut_event_entry_slice) >>
+  impl_tac >- (simp[jump_to_def] >> Cases_on `jump_len = 0` >> fs[mk_inst_def] >> decide_tac) >>
+  simp[]
+QED
+
 (* Pending completed pieces use their source semantic fuel.  The target
    fuel is independent, and the next consumer can increase it. *)
 Theorem fmp_cut_event_completed[local]:
@@ -830,44 +885,19 @@ Proof
       `C3.ctx_entry = SOME fn.fn_name ==>
         !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom` by metis_tac[] >>
       mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `fn` |-> `fn`, `fn'` |-> `fn4`,
-          `P` |-> `P`, `bi` |-> `i`, `inst` |-> `inst'`, `vs` |-> `vs`, `vs'` |-> `v`,
-          `fmp` |-> `vs.vs_fmp`, `eom` |-> `eom`, `fmp0` |-> `w2n v.vs_initial_fmp`,
-          `raw0` |-> `w2n vs.vs_fmp`, `sb` |-> `si`, `tb` |-> `te`, `s1` |-> `s1`,
+          `P` |-> `P`, `bi` |-> `i`, `inst` |-> `inst'`, `vs` |-> `vs`, `v` |-> `v`,
+          `eom` |-> `eom`, `sb` |-> `si`, `tb` |-> `te`, `s1` |-> `s1`,
           `sm` |-> `sme`, `lo` |-> `le`, `stk` |-> `stk`, `PG` |-> `PG`, `G` |-> `G`,
           `tn` |-> `tn`, `ts` |-> `ts`, `lbl` |-> `lbl`, `k` |-> `fuel`,
-          `D` |-> `D`, `rpolicy` |-> `rp`, `names` |-> `names`] focus_fmp_cut_jump_segment) >>
+          `D` |-> `D`, `rpolicy` |-> `rp`, `names` |-> `names`] fmp_cut_event_jump_cursor) >>
       impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
-      disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
-        (qx_choosel_then [`jump_phi`, `jump_len`, `jump_cursor`, `jump_lo`, `jump_bb`]
-          (MAP_EVERY assume_tac o CONJUNCTS)))) >>
-      `jump_cursor.vs_current_bb = jump_phi.vs_current_bb` by
-        (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ jump_cursor _`
-           (mp_tac o MATCH_MP fmp_cut_event_label) >>
-         qpat_assum `enters_block fn (jump_to lbl si) s1`
-           (mp_tac o MATCH_MP ptrDisciplineControlTheory.enters_block_current_bb) >>
-         qpat_assum `enters_block fn4 (jump_to lbl te) jump_phi`
-           (mp_tac o MATCH_MP ptrDisciplineControlTheory.enters_block_current_bb) >>
-         simp[jump_to_def]) >>
-      `?u. enters_block fn4 (jump_to lbl te) u /\ jump_cursor.vs_current_bb = u.vs_current_bb /\
-          !bb k. lookup_block (jump_to lbl te).vs_current_bb fn4.fn_blocks = SOME bb ==>
-            exec_block k C4 bb u = exec_block k C4 bb jump_cursor /\
-            gas_events_block k C4 fn4.fn_name bb u =
-              gas_events_block k C4 fn4.fn_name bb jump_cursor` by
-        (qexists_tac `jump_phi` >> simp[] >>
-         mp_tac (Q.INST [`C` |-> `C4`, `name` |-> `fn.fn_name`, `fn'` |-> `fn4`,
-            `p` |-> `jump_to lbl te`, `bb` |-> `jump_bb`, `u` |-> `jump_phi`,
-            `t` |-> `jump_cursor`, `d` |-> `jump_len`, `owner` |-> `fn.fn_name`]
-           fmp_cut_event_entry_slice) >>
-         impl_tac >- (simp[jump_to_def] >> Cases_on `jump_len = 0` >> fs[mk_inst_def] >> decide_tac) >>
-         simp[]) >>
+      disch_then (qx_choosel_then [`jump_cursor`, `jump_lo`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
       qpat_assum `!k' sm' lo' p' t' ts'. run_blocks _ _ _ _ = IntRet _ _ /\ _ ==> _`
         (qspecl_then [`h0`, `sme`, `jump_lo`, `jump_to lbl te`, `jump_cursor`, `ts`] mp_tac) >>
       impl_tac >-
         (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]) >>
-         qexists_tac `u` >> simp[] >> rpt gen_tac >> strip_tac >>
-         qpat_assum `!bb k. lookup_block (jump_to lbl te).vs_current_bb _ = _ ==> _`
-           (drule_then (qspec_then `k` mp_tac)) >>
-         qpat_assum `fn4.fn_name = fn.fn_name` (fn th => simp[NoAsms, th])) >>
+         qpat_assum `?u. enters_block fn4 (jump_to lbl te) u /\ _` mp_tac >>
+         qpat_assum `fn4.fn_name = fn.fn_name` (fn th => PURE_REWRITE_TAC[th]) >> simp[]) >>
       strip_tac >>
       `~(jump_to lbl te).vs_halted` by fs[jump_to_def, fmp_stage_rel_def] >>
       `run_block_non_phis (m + m') C4 bb4
