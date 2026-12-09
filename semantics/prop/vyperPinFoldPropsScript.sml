@@ -147,7 +147,9 @@ Proof
           return_def, raise_def, AllCaseEqs()] >>
       rpt (BasicProvers.FULL_CASE_TAC >> gvs[return_def, raise_def])) >>
   Cases_on `b` >> gvs[pin_foldable_builtin_def] >>
-  rpt strip_tac >> gvs[AllCaseEqs(), pin_fold_result_def] >>
+  rpt strip_tac >>
+  `LENGTH es = LENGTH fs` by metis_tac[listTheory.LENGTH_MAP] >>
+  gvs[AllCaseEqs(), pin_fold_result_def] >>
   drule pin_constant_literal_evaluate >> strip_tac >>
   gvs[builtin_args_length_ok_def, pin_literal_values_def] >>
   qmatch_goalsub_abbrev_tac `Builtin out op args` >>
@@ -158,8 +160,7 @@ Proof
   unabbrev_all_tac >>
   gvs[eval_pure_expr_def, pin_foldable_builtin_def,
       builtin_args_length_ok_def, is_self_codesize_def] >>
-  qpat_x_assum `MAP expr_type es = _` (mp_tac o AP_TERM ``LENGTH : type list -> num``) >>
-  simp[]
+  Cases_on `a` >> gvs[pin_foldable_builtin_def]
 QED
 
 Theorem pin_fold_type_builtin_literal_pure:
@@ -221,6 +222,29 @@ Proof
   rpt (BasicProvers.FULL_CASE_TAC >> gvs[pin_literal_tree_def])
 QED
 
+Theorem pin_fold_conditional_tree[local]:
+  pin_literal_tree (pin_fold_conditional ty c x y) ==>
+  ?b. c = Literal (BaseT BoolT) (BoolL b) /\
+      pin_literal_tree x /\ pin_literal_tree y /\
+      pin_fold_conditional ty c x y = (if b then x else y)
+Proof
+  Cases_on `c` >> simp[pin_fold_conditional_def, pin_literal_tree_def] >>
+  rename1 `Literal ct lit` >> Cases_on `ct` >>
+  simp[pin_fold_conditional_def, pin_literal_tree_def] >>
+  Cases_on `b` >> Cases_on `lit` >>
+  simp[pin_fold_conditional_def, pin_literal_tree_def] >>
+  rpt (IF_CASES_TAC >> gvs[pin_literal_tree_def])
+QED
+
+fun fold_conditional_pure_tac fold_def fold =
+  qmatch_goalsub_rename_tac `pin_literal_tree (^fold (IfExp ty condition yes no))` >>
+  simp[fold_def] >> rpt strip_tac >>
+  drule pin_fold_conditional_tree >> strip_tac >>
+  `pin_literal_tree (^fold condition)` by simp[pin_literal_tree_def] >>
+  Cases_on `b` >> gvs[] >>
+  gvs[eval_pure_expr_def, evaluate_literal_def, read_result_def,
+      conditional_result_def, return_def] >> metis_tac[];
+
 Theorem pin_fold_expr_tree_pure_mutual[local]:
   (!e. pin_literal_tree (pin_fold_expr e) ==>
     ?v. eval_pure_expr cx st e = SOME (Value v) /\
@@ -269,7 +293,9 @@ Proof
       `expr_type e = ArrayT ty b'` by
         metis_tac[pin_fold_expr_type, expr_type_def] >>
       gvs[eval_pure_expr_def, evaluate_literal_def, pin_literal_tree_def] >>
-      metis_tac[]) >>
+      metis_tac[])
+  >~ [`pin_literal_tree (pin_fold_expr (IfExp _ _ _ _)) ==> _`]
+  >- fold_conditional_pure_tac pin_fold_expr_def ``pin_fold_expr`` >>
   simp[pin_fold_expr_def, pin_literal_tree_def, eval_pure_expr_def] >>
   rpt strip_tac >> gvs[]
 QED
@@ -375,6 +401,25 @@ Proof
   Cases_on `b'` >> gvs[return_def]
 QED
 
+fun fold_conditional_exact_tac fold_def fold fold_tree_pure =
+  qmatch_goalsub_rename_tac `pin_literal_tree (^fold (IfExp ty condition yes no))` >>
+  simp[fold_def] >> rpt strip_tac >>
+  drule pin_fold_conditional_tree >> strip_tac >>
+  `pin_literal_tree (^fold condition)` by simp[pin_literal_tree_def] >>
+  `eval_pure_expr cx st condition = SOME (Value (BoolV b))` by
+    (qpat_x_assum `pin_literal_tree (^fold condition)`
+       (mp_tac o MATCH_MP fold_tree_pure) >>
+     strip_tac >> gvs[eval_pure_expr_def, evaluate_literal_def]) >>
+  `eval_expr cx condition st = (INL (Value (BoolV b)),st)` by metis_tac[] >>
+  `?w. eval_pure_expr cx st (if b then yes else no) = SOME (Value w)` by
+    (Cases_on `b` >> metis_tac[fold_tree_pure]) >>
+  `eval_expr cx (if b then yes else no) st = (INL (Value w),st)` by
+    (Cases_on `b` >> metis_tac[]) >>
+  Cases_on `b` >>
+  gvs[eval_pure_expr_def, Once vyperInterpreterTheory.evaluate_def,
+      vyperInterpreterTheory.switch_BoolV_def, bind_def, read_result_def,
+      conditional_result_def, return_def];
+
 Theorem pin_fold_tree_exact_mutual[local]:
   (!e. pin_literal_tree (pin_fold_expr e) ==> !v.
     eval_pure_expr cx st e = SOME (Value v) ==>
@@ -425,7 +470,10 @@ Proof
         metis_tac[pin_fold_expr_tree_pure] >>
       `?i. eval_pure_expr cx st e' = SOME (Value i)` by
         metis_tac[pin_fold_expr_tree_pure] >>
-      irule pin_subscript_exact >> metis_tac[pin_literal_tree_def]) >>
+      irule pin_subscript_exact >> metis_tac[pin_literal_tree_def])
+  >~ [`pin_literal_tree (pin_fold_expr (IfExp _ _ _ _)) ==> _`]
+  >- fold_conditional_exact_tac pin_fold_expr_def ``pin_fold_expr``
+       pin_fold_expr_tree_pure >>
   simp[pin_fold_expr_def, pin_literal_tree_def, eval_pure_expr_def,
        vyperInterpreterTheory.evaluate_def, return_def] >>
   rpt strip_tac >>
@@ -511,7 +559,9 @@ Proof
       metis_tac[pin_literal_values_trees, pin_literal_values_pure])
   >- (simp[origin_fold_value_def] >> metis_tac[pin_fold_type_builtin_tree_pure])
   >- (simp[origin_fold_value_def] >> metis_tac[pin_fold_type_builtin_tree_pure])
-  >- (simp[origin_fold_value_def] >> metis_tac[pin_fold_type_builtin_tree_pure]) >>
+  >- (simp[origin_fold_value_def] >> metis_tac[pin_fold_type_builtin_tree_pure])
+  >~ [`pin_literal_tree (origin_fold_value (IfExp _ _ _ _)) ==> _`]
+  >- fold_conditional_pure_tac origin_fold_value_def ``origin_fold_value`` >>
   simp[origin_fold_value_def, pin_literal_tree_def, eval_pure_expr_def] >>
   rpt strip_tac >> gvs[]
 QED
@@ -548,7 +598,10 @@ Proof
       irule pin_closed_builtin_exact >> metis_tac[])
   >- metis_tac[pin_nullary_type_builtin_exact]
   >- metis_tac[pin_nullary_type_builtin_exact]
-  >- metis_tac[pin_nullary_type_builtin_exact] >>
+  >- metis_tac[pin_nullary_type_builtin_exact]
+  >~ [`pin_literal_tree (origin_fold_value (IfExp _ _ _ _)) ==> _`]
+  >- fold_conditional_exact_tac origin_fold_value_def ``origin_fold_value``
+       (cj 1 origin_fold_value_tree_pure_mutual) >>
   simp[origin_fold_value_def, pin_literal_tree_def, eval_pure_expr_def,
        vyperInterpreterTheory.evaluate_def, return_def] >>
   rpt strip_tac >>
