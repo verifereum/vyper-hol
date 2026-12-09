@@ -55,8 +55,10 @@ QED
 
 Theorem fmp_stage_frame_access_ceiling:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
   fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor ==>
+  decode_stop G tn fn s \/
   access_ok (fmp_memory_ceiling eom floor) G fn inst s
 Proof
   strip_tac >> mp_tac fmp_locked_floor_access >>
@@ -73,7 +75,9 @@ QED
 
 Theorem fmp_stage_frame_point_rel:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
   fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts
 Proof
