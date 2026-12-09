@@ -531,7 +531,13 @@ Theorem compute_operands_labels:
     inst.inst_opcode <> DJMP /\ inst.inst_opcode <> INVOKE /\
     MEM (Label l) inst.inst_operands
 Proof
-  cheat
+  rpt gen_tac >> simp[compute_operands_def, LET_THM] >>
+  Cases_on `MEM inst.inst_opcode [JMP; DJMP; JNZ; INVOKE]`
+  >- fs[get_non_label_operands_def, MEM_FILTER] >>
+  fs[] >> Cases_on `inst.inst_opcode = LOG`
+  >- simp[MEM_TL] >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP` >>
+  simp[MEM_python_stack_operands]
 QED
 
 Theorem label_positions_ok_other:

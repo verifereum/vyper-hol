@@ -491,7 +491,18 @@ Theorem ordinary_inst_uses_compute_operands:
   !inst v. inst_wf inst /\ MEM v (inst_uses inst) ==>
     MEM (Var v) (compute_operands inst)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  fs[venomInstTheory.inst_uses_def, passSharedDefsTheory.MEM_operand_vars_eq_Var] >>
+  simp[compute_operands_def] >>
+  IF_CASES_TAC
+  >- simp[asmIRTheory.get_non_label_operands_def, MEM_FILTER] >>
+  IF_CASES_TAC
+  >- (qpat_x_assum `inst_wf _` mp_tac >>
+      simp[venomWfTheory.inst_wf_def] >> rpt strip_tac >> gvs[]) >>
+  IF_CASES_TAC
+  >- (qpat_x_assum `inst_wf _` mp_tac >>
+      simp[venomWfTheory.inst_wf_def] >> rpt strip_tac >> gvs[]) >>
+  simp[venomInstTheory.MEM_python_stack_operands]
 QED
 
 Theorem analyzed_live_loss_compute_operand:
