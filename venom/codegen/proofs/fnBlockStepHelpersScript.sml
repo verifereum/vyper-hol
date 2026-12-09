@@ -13,7 +13,7 @@
 Theory fnBlockStepHelpers
 Ancestors
   fnBlockBody fnBlockPlanStatic fnFrameSinglePred fnFrameSteps fnLineageStatic fnPlanPrefix
-  fnPlanLineage fnPlanPlaceDfsBlock fnPlanPlaceFnRegion allocMono
+  fnPlanLineage fnPlanLineageBlockReplay fnPlanPlaceDfsBlock fnPlanPlaceFnRegion allocMono
   planSpillBounds contextPlanLayoutProps unitShapeDefs contextCodegenRel
   codegenRel frameRel fnSimSpec venomExecProofs venomExecProps stackOpSim
   blockSimHelpers genBlockSim callLayoutDefs stackPlanGen stackPlanTypes
