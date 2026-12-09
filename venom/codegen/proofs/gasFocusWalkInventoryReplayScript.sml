@@ -609,7 +609,7 @@ Theorem focus_walk_stopped_selection:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -1002,7 +1002,10 @@ Theorem focus_walk_stopped_selection:
       LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
       ?rest. MAP project sites = markf (raw ++ [0w]) ++ rest)
 Proof
-  cheat
+  CONV_TAC (PURE_REWRITE_CONV [LET_THM] THENC DEPTH_CONV BETA_CONV) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[o1PassContractTheory.fmp_variant_room_def] >>
+  prove_walk_stopped_selection focus_uniform_frontier focus_packet_coverage
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -5104,7 +5107,7 @@ Theorem focus_selected_guard_and_bound:
     unit.cu_context.ctx_entry = SOME nm /\
     lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
     fn_entry_label entryfn = SOME lbl /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
     (!gs. ?D f extra.
@@ -5386,18 +5389,6 @@ QED
 Finalise focus_selected_guard_and_bound
 
 (* Fix the late source filling before transporting termination to C7. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0` by
-    (rewrite_tac[fmp_variant_room_def] >>
-     conj_tac >- metis_tac[generate_context_plan_eom_room] >> first_assum ACCEPT_TAC) >>
-  drule_all_then strip_assume_tac
-    gasFocusPreDftStaticAbortLiftTheory.focus_pre_dft_static_abort_lift >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-  metis_tac[focus_fixed_filling_stage7_terminates]
-QED
-*)
 Theorem focus_selected_pre_dft_run_for:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
@@ -5416,7 +5407,7 @@ Theorem focus_selected_pre_dft_run_for:
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   (stage 7).ctx_entry = SOME nm /\
   lookup_function nm (stage 7).ctx_functions = SOME root_sf /\
   fn_entry_label root_sf = SOME lbl7 /\
@@ -5440,7 +5431,11 @@ Theorem focus_selected_pre_dft_run_for:
   terminates (run_blocks (MAX N fr) (stage 7) root_sf
     (root_entry with vs_gas_readings := raw ++ [0w]))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac
+    gasFocusPreDftStaticAbortLiftTheory.focus_pre_dft_static_abort_lift >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  metis_tac[focus_fixed_filling_stage7_terminates]
 QED
 
 Theorem focus_selected_pre_dft_run:
@@ -5461,7 +5456,7 @@ Theorem focus_selected_pre_dft_run:
     (vs0 with <|vs_gas_readings := raw ++ [0w]; vs_fmp := fmp; vs_initial_fmp := fmp|>) /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\
   codegen_asm_entry_rel cpl prog vs0 (entry_asm_state vs0 es0) /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
   (stage 7).ctx_entry = SOME nm /\
   lookup_function nm (stage 7).ctx_functions = SOME root_sf /\
   fn_entry_label root_sf = SOME lbl7 /\
@@ -8402,7 +8397,7 @@ Theorem focus_stopped_filling_replay_for:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -10287,7 +10282,7 @@ Theorem focus_stopped_filling_replay:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
