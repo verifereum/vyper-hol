@@ -732,7 +732,8 @@ Theorem sym_log_prepared_run:
   source_memory_reads_disjoint cplan inst vs /\
   context_source_memory_writes_disjoint cplan inst vs /\
   EVERY (\(off,len). len = 0 \/ off + len <= qs.ps_alloc.sa_spill_base \/
-    qs.ps_alloc.sa_next_offset <= off)
+    qs.ps_alloc.sa_next_offset <= off \/
+    qs.ps_alloc.sa_next_offset <= qs.ps_alloc.sa_spill_base)
     (source_memory_read_ranges inst (frame_view fn ra vs with vs_memory := m)) /\
   qs = release_dead_spills nl
     (ps with ps_stack := stack_pop (LENGTH selected) ps.ps_stack) /\
@@ -945,7 +946,8 @@ Theorem sym_frame_selected_prefix_paired:
     step_inst fuel ctx inst (frame_view fn ra vs with vs_memory := cs.as_memory) =
       OK (frame_view fn ra vsout with vs_memory := m') /\
     EVERY (\(off,len). len = 0 \/ off + len <= final.ps_alloc.sa_spill_base \/
-      final.ps_alloc.sa_next_offset <= off)
+      final.ps_alloc.sa_next_offset <= off \/
+      final.ps_alloc.sa_next_offset <= final.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst (frame_view fn ra vs with vs_memory := cs.as_memory))
 Proof
   strip_tac >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>

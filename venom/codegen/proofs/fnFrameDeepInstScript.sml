@@ -12,7 +12,7 @@
 Theory fnFrameDeepInst
 Ancestors
   deepInstSim asmFrame asmRunBounded venomRunBounded fnFrameTerminalHalt
-  deepResidualSim fnPlanPrefix genFrameSim frameRel contextCodegenRel
+  deepResidualSim fnPlanPrefix genFrameSim frameRel contextCodegenRel contextCodegenRelProps
   codegenRel blockSimHelpers unitShapeDefs genBlockSim mixedPrefixSim
   stackPlanGen stackPlanTypes planExec asmSem venomExecSemantics venomState
   venomInst fcgDefs livenessDefs dfgDefs cfgDefs
@@ -39,7 +39,8 @@ Theorem frame_inst_local_setup:
       (frame_view fn ra vs with vs_memory := ast.as_memory)
       (frame_view fn ra vs' with vs_memory := m') /\
     EVERY (\(off,len). len = 0 \/ off + len <= final.ps_alloc.sa_spill_base \/
-      final.ps_alloc.sa_next_offset <= off)
+      final.ps_alloc.sa_next_offset <= off \/
+      final.ps_alloc.sa_next_offset <= final.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst (frame_view fn ra vs with vs_memory := ast.as_memory)) /\
     (inst_create_size_ok inst vs ==>
      inst_create_size_ok inst (frame_view fn ra vs with vs_memory := ast.as_memory))

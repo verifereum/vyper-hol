@@ -75,7 +75,8 @@ Theorem regular_inst_prepared_emit_marked:
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     venom_to_evm_name inst.inst_opcode = SOME name /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked spill_base ps /\
     codegen_ready_fn fn /\
@@ -211,7 +212,8 @@ Resume regular_inst_prepared_emit_marked[prepared]:
     (drule_all regular_postfix_alloc_frame >>
      simp[emit_output_fold_alloc]) >>
   `EVERY (\(off,len). len = 0 \/ off + len <= arranged.ps_alloc.sa_spill_base \/
-      arranged.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      arranged.ps_alloc.sa_next_offset <= off \/
+      arranged.ps_alloc.sa_next_offset <= arranged.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
    inst_memory_safe arranged.ps_alloc inst vs vs'` by
     (irule regular_emit_memory_transport >> qexists `ps'` >> simp[]) >>
   `~is_pre_codegen_opcode inst.inst_opcode` by
@@ -311,7 +313,8 @@ Theorem regular_inst_ok_sim_marked_count:
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     venom_to_evm_name inst.inst_opcode = SOME name /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked spill_base ps /\
     codegen_ready_fn fn /\
@@ -473,7 +476,8 @@ Theorem regular_inst_ok_sim_marked:
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     venom_to_evm_name inst.inst_opcode = SOME name /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked spill_base ps /\
     codegen_ready_fn fn /\
@@ -753,7 +757,8 @@ Theorem assign_inst_ok_sim_marked_count:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -853,7 +858,8 @@ Theorem assign_inst_ok_sim_marked_count_reloc:
     inst.inst_opcode = ASSIGN /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1018,7 +1024,8 @@ Theorem assign_inst_ok_sim_marked_reloc:
     inst.inst_opcode = ASSIGN /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1074,7 +1081,8 @@ Theorem assign_inst_ok_sim_marked:
     inst.inst_opcode = ASSIGN /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1143,7 +1151,8 @@ Theorem log_inst_ok_sim_marked_count:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -1243,7 +1252,8 @@ Theorem log_inst_ok_sim_marked_count_reloc:
     inst.inst_opcode = LOG /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1359,7 +1369,8 @@ Theorem log_inst_ok_sim_marked_reloc:
     inst.inst_opcode = LOG /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1415,7 +1426,8 @@ Theorem log_inst_ok_sim_marked:
     inst.inst_opcode = LOG /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1484,7 +1496,8 @@ Theorem assert_inst_ok_sim_marked_count:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -1584,7 +1597,8 @@ Theorem assert_inst_ok_sim_marked_count_reloc:
     inst.inst_opcode = ASSERT /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1693,7 +1707,8 @@ Theorem assert_inst_ok_sim_marked_reloc:
     inst.inst_opcode = ASSERT /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1749,7 +1764,8 @@ Theorem assert_inst_ok_sim_marked:
     inst.inst_opcode = ASSERT /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -1818,7 +1834,8 @@ Theorem assert_unreachable_inst_ok_sim_marked_count:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -1918,7 +1935,8 @@ Theorem assert_unreachable_inst_ok_sim_marked_count_reloc:
     inst.inst_opcode = ASSERT_UNREACHABLE /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -2040,7 +2058,8 @@ Theorem assert_unreachable_inst_ok_sim_marked_reloc:
     inst.inst_opcode = ASSERT_UNREACHABLE /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -2096,7 +2115,8 @@ Theorem assert_unreachable_inst_ok_sim_marked:
     inst.inst_opcode = ASSERT_UNREACHABLE /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -2208,7 +2228,8 @@ Theorem phi_inst_ok_sim_marked_count:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -2308,7 +2329,8 @@ Theorem phi_inst_ok_sim_marked_count_reloc:
     inst.inst_opcode = PHI /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -2522,7 +2544,8 @@ Theorem phi_inst_ok_sim_marked:
     inst.inst_opcode = PHI /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -2577,7 +2600,8 @@ Theorem phi_inst_ok_sim_marked_reloc:
     inst.inst_opcode = PHI /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -2659,7 +2683,8 @@ Theorem initial_fmp_inst_ok_sim_marked_count:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -3412,7 +3437,8 @@ Theorem bump_inst_ok_sim_marked_count:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -3512,7 +3538,8 @@ Theorem bump_inst_ok_sim_marked_count_reloc:
     inst.inst_opcode = BUMP /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -3785,7 +3812,8 @@ Theorem bump_inst_ok_sim_marked_reloc:
     inst.inst_opcode = BUMP /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -3841,7 +3869,8 @@ Theorem bump_inst_ok_sim_marked:
     inst.inst_opcode = BUMP /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -3910,7 +3939,8 @@ Theorem istore_inst_ok_sim_marked_count:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -4010,7 +4040,8 @@ Theorem istore_inst_ok_sim_marked_count_reloc:
     inst.inst_opcode = ISTORE /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -4192,7 +4223,8 @@ Proof
           release_dead_spills_next_offset] >>
      first_assum ACCEPT_TAC) >>
   `w2n x + 32 <= ps4.ps_alloc.sa_spill_base \/
-   ps4.ps_alloc.sa_next_offset <= w2n x` by
+   ps4.ps_alloc.sa_next_offset <= w2n x \/
+   ps4.ps_alloc.sa_next_offset <= ps4.ps_alloc.sa_spill_base` by
     (qpat_x_assum `inst_memory_safe ps4.ps_alloc inst vs _` mp_tac >>
      simp[inst_memory_safe_def, source_memory_writes_disjoint_def,
           source_memory_write_ranges_def, fixed_source_write_range_def]) >>
@@ -4263,7 +4295,8 @@ Theorem istore_inst_ok_sim_marked_reloc:
     inst.inst_opcode = ISTORE /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -4319,7 +4352,8 @@ Theorem istore_inst_ok_sim_marked:
     inst.inst_opcode = ISTORE /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\
@@ -4452,7 +4486,8 @@ Theorem gen_inst_ok_sim_marked_reloc:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\
     codegen_ready_fn fn /\
@@ -4815,7 +4850,8 @@ Theorem regular_dispatch_ok_count[local]:
   venom_to_evm_name inst.inst_opcode = SOME name /\
   (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
   EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-    ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    ps'.ps_alloc.sa_next_offset <= off \/
+    ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   generated_plan_state_wf_marked spill_base ps /\ codegen_ready_fn fn /\
   MEM inst (fn_insts fn) /\ inst_wf inst /\
   LENGTH (compute_operands inst) <= 16 /\
@@ -4899,7 +4935,8 @@ Theorem gen_inst_ok_sim_marked_count_reloc:
     fn_shape_ok fn /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf_marked base ps /\ codegen_ready_fn fn /\
     MEM inst (fn_insts fn) /\ ~MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
     inst_wf inst /\

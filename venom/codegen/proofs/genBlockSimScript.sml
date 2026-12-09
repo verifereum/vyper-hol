@@ -3999,7 +3999,8 @@ Theorem regular_inst_ok_sim:
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     venom_to_evm_name inst.inst_opcode = SOME name /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf spill_base ps /\
     codegen_ready_fn fn /\
@@ -4101,7 +4102,8 @@ Resume regular_inst_ok_sim[prepared]:
     (drule_all regular_postfix_alloc_frame >>
      simp[emit_output_fold_alloc]) >>
   `EVERY (\(off,len). len = 0 \/ off + len <= arranged.ps_alloc.sa_spill_base \/
-      arranged.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+      arranged.ps_alloc.sa_next_offset <= off \/
+      arranged.ps_alloc.sa_next_offset <= arranged.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
    inst_memory_safe arranged.ps_alloc inst vs vs'` by
     (irule regular_emit_memory_transport >> qexists `ps'` >> simp[]) >>
   `~is_pre_codegen_opcode inst.inst_opcode` by
@@ -4713,7 +4715,8 @@ Theorem assign_inst_ok_sim:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf base ps /\
     codegen_ready_fn fn /\
@@ -4947,7 +4950,8 @@ Theorem log_asm_event_data[local]:
   !alloc vm am off sz.
     memory_rel alloc vm am /\
     (sz = 0 \/ off + sz <= alloc.sa_spill_base \/
-     alloc.sa_next_offset <= off) ==>
+     alloc.sa_next_offset <= off \/
+     alloc.sa_next_offset <= alloc.sa_spill_base) ==>
     TAKE sz (DROP off vm ++ REPLICATE sz (0w:byte)) =
     TAKE sz (DROP off (if sz = 0 then am
                       else asm_expand_memory (off + sz) am))
@@ -4963,7 +4967,8 @@ Theorem log_asm_rel:
     st.as_stack = off :: sz :: (topics ++ tail) /\
     LENGTH topics = n /\
     (w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-     ps.ps_alloc.sa_next_offset <= w2n off) /\
+     ps.ps_alloc.sa_next_offset <= w2n off \/
+     ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
     ~vs.vs_call_ctx.cc_static ==>
     ?st'. asm_log n st = AsmOK st' /\
       venom_asm_rel lo
@@ -5031,7 +5036,8 @@ Theorem log_emit_step_rel:
     st.as_stack = off :: sz :: (topics ++ tail) /\
     LENGTH topics = n /\ n <= 4 /\
     (w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-     ps.ps_alloc.sa_next_offset <= w2n off) /\
+     ps.ps_alloc.sa_next_offset <= w2n off \/
+     ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
     ~vs.vs_call_ctx.cc_static /\
     asm_block_at prog st.as_pc
       [AsmOp ("LOG" ++ num_to_dec_string n)] ==>
@@ -5219,9 +5225,11 @@ Theorem log_read_disjoint_emit:
     ps' = release_dead_spills nl
       (ps4 with ps_stack := stack_pop (LENGTH rest) ps4.ps_stack) /\
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-      ps'.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) ==>
+      ps'.ps_alloc.sa_next_offset <= off \/
+      ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) ==>
     (w2n sz = 0 \/ w2n off + w2n sz <= ps4.ps_alloc.sa_spill_base \/
-     ps4.ps_alloc.sa_next_offset <= w2n off)
+     ps4.ps_alloc.sa_next_offset <= w2n off \/
+     ps4.ps_alloc.sa_next_offset <= ps4.ps_alloc.sa_spill_base)
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `EVERY _ (source_memory_read_ranges _ _)` mp_tac >>
@@ -5264,7 +5272,8 @@ Theorem log_inst_ok_sim:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf base ps /\
     codegen_ready_fn fn /\
@@ -5403,7 +5412,8 @@ Theorem assert_inst_ok_sim:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf base ps /\
     codegen_ready_fn fn /\
@@ -5537,7 +5547,8 @@ Theorem assert_unreachable_inst_ok_sim:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf base ps /\
     codegen_ready_fn fn /\
@@ -5758,7 +5769,8 @@ Theorem gen_inst_ok_sim_reloc:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf base ps /\
     codegen_ready_fn fn /\
@@ -7706,7 +7718,8 @@ Resume gen_inst_ok_sim_reloc[istore]:
           release_dead_spills_next_offset] >>
      first_assum ACCEPT_TAC) >>
   `w2n x + 32 <= ps4.ps_alloc.sa_spill_base \/
-   ps4.ps_alloc.sa_next_offset <= w2n x` by
+   ps4.ps_alloc.sa_next_offset <= w2n x \/
+   ps4.ps_alloc.sa_next_offset <= ps4.ps_alloc.sa_spill_base` by
     (qpat_x_assum `inst_memory_safe ps4.ps_alloc inst vs _` mp_tac >>
      simp[inst_memory_safe_def, source_memory_writes_disjoint_def,
           source_memory_write_ranges_def, fixed_source_write_range_def]) >>
@@ -7864,7 +7877,8 @@ Theorem gen_inst_ok_sim:
        source_memory_writes_disjoint and the context-level
        source_memory_reads_disjoint; memory_rel says nothing inside it. *)
     EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
-                       ps'.ps_alloc.sa_next_offset <= off)
+                       ps'.ps_alloc.sa_next_offset <= off \/
+                       ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst vs) /\
     generated_plan_state_wf base ps /\
     codegen_ready_fn fn /\
