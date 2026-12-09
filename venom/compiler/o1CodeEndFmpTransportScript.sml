@@ -275,7 +275,38 @@ Theorem fmp_stage_lowered_inst_origin:
        MEM j (OPTION_TO_LIST root) \/ MEM j (OPTION_TO_LIST newpc) \/
        (?lbl. FLOOKUP roots lbl = SOME j))
 Proof
-  cheat
+  `!entry roots bs. MEM j (fn_insts_blocks (fmp_install_entry_roots entry roots bs)) ==>
+     MEM j (fn_insts_blocks bs) \/ ?lbl. FLOOKUP roots lbl = SOME j` by
+    (simp[fn_insts_blocks_MEM, fmp_install_entry_roots_def, MEM_MAP, PULL_EXISTS] >>
+     rpt gen_tac >> strip_tac >>
+     rename1 `MEM bb bs` >> Cases_on `FLOOKUP roots bb.bb_label` >>
+     gvs[MEM_APPEND] >> metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP]) >>
+  simp[fmp_stage_lowered_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  strip_tac >> gvs[fn_insts_def] >>
+  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def, fn_insts_def] >>
+  `?users oldpc suffix. split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix)` by
+    (qpat_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
+  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+  `entry.bb_instructions = users ++ OPTION_TO_LIST oldpc ++ tail` by
+    (Cases_on `oldpc` >> fs[callLayoutDefsTheory.OPTION_TO_LIST_def]) >>
+  qpat_x_assum `blocks = entry::rest` SUBST_ALL_TAC >>
+  rename1 `fresh_ir_var sp = (runner,s1)` >>
+  rename1 `fmp_make_root_layout ctx f info runner s1 =
+     SOME (FmpRootLayout (LENGTH users) root newpc s2)` >>
+  disj2_tac >>
+  qexistsl_tac [`sp`, `s1`, `info`, `root`, `newpc`, `s2`] >>
+  (TRY (rename1 `fmp_make_entry_roots _ _ runner s2 _ = SOME (roots,walk)` >>
+        qexistsl_tac [`roots`, `walk`])) >>
+  simp[] >>
+  (TRY (qmatch_goalsub_rename_tac `?(rs:string |-> instruction). _` >>
+        qexists_tac `FEMPTY` >> simp[])) >>
+  qpat_x_assum `!entry roots bs. _` drule >>
+  (disch_then (DISJ_CASES_THEN2 assume_tac (strip_assume_tac))
+   >- (drule_all (SRULE [fn_insts_def] fmp_install_root_instruction_origin) >>
+       strip_tac >> simp[]) >> gvs[FLOOKUP_EMPTY] >> metis_tac[])
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -340,7 +371,75 @@ Theorem fmp_lowered_protected_origin:
   MEM j (fn_insts g) /\ (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
   MEM j (fn_insts f)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all fmp_stage_lowered_inst_origin >>
+  disch_then (DISJ_CASES_THEN2 assume_tac
+    (qx_choosel_then [`sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
+       `root`, `newpc`, `s2`, `plan`, `roots`, `s3`, `blocks`, `s4`]
+       (map_every assume_tac o CONJUNCTS)))
+  >- simp[fn_insts_def] >>
+  RULE_ASSUM_TAC (REWRITE_RULE [fn_insts_def]) >>
+  PURE_REWRITE_TAC[fn_insts_def] >>
+  `MEM x (fn_ir_vars f)` by
+    (fs[fn_ir_vars_member, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `MEM x sp.irs_used_vars` by
+    (fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >> metis_tac[]) >>
+  drule fresh_ir_var_contract >> strip_tac >>
+  drule fmp_make_root_layout_used_vars >> strip_tac >>
+  `x <> runner /\ MEM x s2.irs_used_vars` by
+    (conj_tac >- metis_tac[] >> simp[]) >>
+  `s3.irs_used_vars = s2.irs_used_vars /\
+   (!lbl i. FLOOKUP roots lbl = SOME i ==>
+      i.inst_outputs = [runner] /\ ?n. i.inst_operands = [Lit n])` by
+    (qpat_assum `(if _ then _ else _) = SOME (roots,s3)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[AllCaseEqs(), FLOOKUP_EMPTY] >>
+     strip_tac >> gvs[FLOOKUP_EMPTY] >>
+     rename1 `fmp_make_entry_roots _ _ runner s2 labels = SOME (roots,s3)` >>
+     qpat_x_assum `fmp_make_entry_roots _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     map_every qid_spec_tac [`s2`, `s3`, `roots`] >>
+     Induct_on `labels` >>
+     simp[fmp_make_entry_roots_def, fresh_inst_id_def, AllCaseEqs(), FLOOKUP_EMPTY] >>
+     rpt strip_tac >> gvs[FLOOKUP_UPDATE, AllCaseEqs(), mk_inst_def] >>
+     first_x_assum drule >> simp[] >> metis_tac[]) >>
+  `!point. ~MEM (point,x) (fmp_plan_to_alist f plan)` by
+    (rpt strip_tac >>
+     `FLOOKUP plan point = SOME x` by metis_tac[MEM_fmp_plan_to_alist] >>
+     drule_all analyze_fmp_reclaims_output >> strip_tac >>
+     fs[fn_insts_def] >>
+     `inst = d` by metis_tac[] >> gvs[]) >>
+  `!j. MEM j (fn_insts_blocks blocks) /\
+       (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
+       MEM j (fn_insts_blocks f.fn_blocks)` by
+    (drule (REWRITE_RULE [Once (GSYM AND_IMP_INTRO)] fmp_lower_blocks_protected) >>
+     disch_then (qspecl_then [`x`, `d`] mp_tac) >>
+     fs[pre_fmp_ops_def, fn_insts_def, EVERY_MEM] >> metis_tac[]) >>
+  `!i. MEM i (OPTION_TO_LIST oldpc) ==>
+       MEM i (fn_insts_blocks f.fn_blocks) /\ i.inst_opcode = RETPC_PARAM` by
+    (qpat_assum `split_fmp_entry f = _` (fn layout =>
+       POP_ASSUM_LIST (K ALL_TAC) >> assume_tac layout) >>
+     drule split_fmp_entry_reconstruct >> strip_tac >>
+     Cases_on `oldpc` >>
+     fs[callLayoutDefsTheory.OPTION_TO_LIST_def, fn_insts_blocks_MEM] >>
+     metis_tac[MEM, MEM_APPEND, split_fmp_entry_retpc_opcode]) >>
+  `!i. MEM i (OPTION_TO_LIST oldpc) ==>
+       ~MEM x i.inst_outputs /\ ~MEM (Var x) i.inst_operands` by
+    (qx_gen_tac `old` >> strip_tac >>
+     qpat_assum `!i. MEM i (OPTION_TO_LIST oldpc) ==> _` drule >> strip_tac >>
+     conj_tac >> strip_tac
+     >- (`old = d` by metis_tac[] >> gvs[]) >>
+     `old.inst_opcode = CODECOPY` by metis_tac[] >> gvs[]) >>
+  drule_all fmp_make_root_layout_opaque_shape >> strip_tac >>
+  drule fmp_make_root_layout_runner_outputs >> strip_tac >>
+  qpat_x_assum `MEM j (fn_insts_blocks blocks) \/ _` strip_assume_tac
+  >- (fs[] >> metis_tac[])
+  >- (Cases_on `MEM (Var x) j.inst_operands`
+      >- metis_tac[fmp_make_root_layout_operand_origin] >>
+      metis_tac[MEM])
+  >- (Cases_on `MEM (Var x) j.inst_operands`
+      >- metis_tac[fmp_make_root_layout_operand_origin] >>
+      metis_tac[fmp_optional_outputs_origin]) >>
+  qpat_assum `!lbl i. FLOOKUP roots lbl = SOME i ==> _` drule >> strip_tac >> gvs[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -445,7 +544,43 @@ Theorem fmp_code_end_inst_origin[local]:
    (j.inst_opcode = ASSIGN /\ ?y. j.inst_operands = [Var y] /\ code_end_var f y)) ==>
   MEM j (fn_insts f)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all fmp_stage_lowered_inst_origin >>
+  disch_then (DISJ_CASES_THEN2 assume_tac
+    (qx_choosel_then [`sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
+       `root`, `newpc`, `s2`, `plan`, `roots`, `s3`, `blocks`, `s4`]
+       (map_every assume_tac o CONJUNCTS)))
+  >- simp[fn_insts_def] >>
+  drule_all fmp_make_root_layout_opaque_shape >> strip_tac >>
+  `MEM j (fn_insts_blocks blocks)` by
+    (qpat_x_assum `MEM j (fn_insts_blocks blocks) \/ _` strip_assume_tac
+     >- (qpat_assum `j.inst_opcode = ADD /\ _ \/ _` strip_assume_tac >>
+         qpat_x_assum `!i. MEM i (OPTION_TO_LIST root) ==> MEM i.inst_opcode _`
+           (qspec_then `j` mp_tac) >> simp[])
+     >- (qpat_assum `j.inst_opcode = ADD /\ _ \/ _` strip_assume_tac >>
+         qpat_x_assum `!i. MEM i (OPTION_TO_LIST newpc) ==> i.inst_opcode = RETPC_PARAM`
+           (qspec_then `j` mp_tac) >> simp[]) >>
+     qpat_assum `(if _ then _ else _) = SOME (roots,s3)` mp_tac >>
+     simp[AllCaseEqs(), FLOOKUP_EMPTY] >> strip_tac >> gvs[FLOOKUP_EMPTY] >>
+     drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >> strip_tac >>
+     gvs[]) >>
+  fs[fn_insts_def] >>
+  qpat_x_assum `MEM j (fn_insts_blocks blocks)` mp_tac >>
+  pure_rewrite_tac[fn_insts_blocks_MEM] >>
+  strip_tac >>
+  drule_all fmp_lower_blocks_origin >> strip_tac >>
+  TRY (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
+       `pre_fmp_opcode src_inst.inst_opcode` by
+         (fs[pre_fmp_ops_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
+          metis_tac[]) >>
+       gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, pre_fmp_opcode_def] >>
+       metis_tac[] >> NO_TAC) >>
+  gvs[mk_inst_def] >>
+  rename1 `MEM (restore_point,restore_base) (fmp_plan_to_alist f plan)` >>
+  `FLOOKUP plan restore_point = SOME restore_base` by
+    metis_tac[MEM_fmp_plan_to_alist] >>
+  drule_all analyze_fmp_reclaims_output >> strip_tac >>
+  drule_all code_end_var_def_inst >> simp[]
 QED
 
 Theorem fmp_code_end_var_backward:

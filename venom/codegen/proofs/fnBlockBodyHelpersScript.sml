@@ -100,18 +100,6 @@ Proof
   drule body_context_regions_fn_name >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule generate_context_plan_access_bounded >> simp[EVERY_MEM] >>
-  strip_tac >>
-  drule generate_context_plan_spill_gap >> strip_tac >>
-  `region_spill_access r off` by simp[region_spill_access_def] >>
-  `off + 32 <= r.sr_spill_end /\ r.sr_spill_end <= cpl.cp_initial_fmp` by
-    metis_tac[] >>
-  decide_tac
-QED
-*)
 Theorem body_region_spill_offsets:
   !ctx cpl r pre ops post off.
     generate_context_plan ctx = SOME cpl /\ MEM r cpl.cp_regions /\
@@ -119,7 +107,15 @@ Theorem body_region_spill_offsets:
     (MEM (SOSpill off) ops \/ MEM (SORestore off) ops) ==>
     off < dimword (:256)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule generate_context_plan_access_bounded >> simp[EVERY_MEM] >>
+  strip_tac >>
+  drule generate_context_plan_spill_gap >> strip_tac >>
+  `region_spill_access r off` by simp[region_spill_access_def] >>
+  `r.sr_spill_base <= off /\ off + 32 <= r.sr_spill_end` by metis_tac[] >>
+  `r.sr_spill_base < r.sr_spill_end` by decide_tac >>
+  `r.sr_spill_end <= cpl.cp_initial_fmp` by metis_tac[] >>
+  decide_tac
 QED
 
 (* ===== The DFS planner's allocator (copied from fnBlockStepHelpers) ===== *)

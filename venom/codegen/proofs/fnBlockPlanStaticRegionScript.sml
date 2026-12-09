@@ -478,7 +478,79 @@ Theorem ret_region_dfs_cleanup_physical:
                  (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))
     | _ => ([],ps1)
 Proof
-  cheat
+  strip_tac >>
+  `!k b p n. lookup_block k fn.fn_blocks = SOME b /\ cfg_path cfg k target ==>
+     ~cleanup_elision_safe p.ps_cleanup_height p.ps_cleanup_growth cfg fn b n`
+    by metis_tac[inventory_ret_cleanup_not_safe] >>
+  (* Inactive cleanup is identity; active unsafe cleanup only pops. *)
+  `!b p os q.
+     ~p.ps_cleanup_promised /\
+     (!n. ~cleanup_elision_safe p.ps_cleanup_height p.ps_cleanup_growth cfg fn b n) /\
+     clean_stack_plan lv cfg fn b p = (os,q) ==>
+     ~q.ps_cleanup_promised` by
+    (rpt strip_tac >> Cases_on `cfg_preds_of cfg b.bb_label`
+     >- gvs[clean_stack_plan_def] >>
+     rename1 `_ = pred::rest` >> Cases_on `rest` >-
+       (Cases_on `LENGTH (cfg_succs_of cfg pred) <= 1`
+        >- gvs[clean_stack_plan_def] >>
+        Cases_on `lookup_block pred fn.fn_blocks`
+        >- gvs[clean_stack_plan_def] >>
+        `1 < LENGTH (cfg_succs_of cfg pred)` by decide_tac >>
+        drule_all inventory_cleanup_promised >> simp[]) >>
+     gvs[clean_stack_plan_def]) >>
+  `!k b p os q.
+     lookup_block k fn.fn_blocks = SOME b /\ cfg_path cfg k target /\
+     ~p.ps_cleanup_promised /\
+     generate_block_plan lv dfg cfg fn b p = SOME (os,q) ==>
+     ~q.ps_cleanup_promised` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_x_assum `generate_block_plan _ _ _ _ _ _ = _` mp_tac >>
+     simp[generate_block_plan_def, LET_THM] >> pairarg_tac >>
+     rename1 `(if b = HD fn.fn_blocks then _ else _) = (_,after_params)` >>
+     `~after_params.ps_cleanup_promised` by
+       (gvs[AllCaseEqs()] >> metis_tac[prepare_params_plan_promised, SND]) >>
+     simp[] >> pairarg_tac >>
+     rename1 `(if LENGTH _ = 1 then _ else _) = (_,after_cleanup)` >>
+     `~after_cleanup.ps_cleanup_promised` by (gvs[AllCaseEqs()] >> metis_tac[]) >>
+     simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+     drule generate_block_insts_plan_promised >> simp[]) >>
+  (* A RET-reaching successor forces its parent block to reach RET as well. *)
+  `(!wl seen p. dfs_aux_call lv dfg cfg fn
+      (init_cleanup_plan_state ch growth spill_base ctr) wl seen p ==>
+      LENGTH wl <= 1 /\
+      (!l. MEM l wl /\ cfg_path cfg l target ==> ~p.ps_cleanup_promised)) /\
+   (!ss sp succs seen p. dfs_succs_call lv dfg cfg fn
+      (init_cleanup_plan_state ch growth spill_base ctr) ss sp succs seen p ==>
+      !l. MEM l succs /\ cfg_path cfg l target ==> ~p.ps_cleanup_promised)` by
+    (ho_match_mp_tac dfs_aux_call_ind >> rpt conj_tac
+     >- simp[init_cleanup_plan_state_def]
+     >- (rpt strip_tac >> rename1 `LENGTH (head::tail) <= 1` >>
+         Cases_on `tail` >> gvs[])
+     >- (rpt strip_tac >> rename1 `LENGTH (head::tail) <= 1` >>
+         Cases_on `tail` >> gvs[])
+     >- (rpt strip_tac >> drule_all cfg_path_predecessor_closed >>
+         strip_tac >> gvs[] >> metis_tac[])
+     >- (rpt strip_tac >> rename1 `LENGTH (head::tail) <= 1` >>
+         Cases_on `tail` >> gvs[])
+     >- (rpt strip_tac >> gvs[] >> metis_tac[])
+     >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  `~ps.ps_cleanup_promised` by (gvs[dfs_block_state_def] >> metis_tac[MEM]) >>
+  `~ps1.ps_cleanup_promised` by
+    (Cases_on `bb = HD fn.fn_blocks` >> gvs[] >>
+     metis_tac[prepare_params_plan_promised, SND]) >>
+  `!n. ~cleanup_elision_safe ps1.ps_cleanup_height ps1.ps_cleanup_growth cfg fn bb n`
+    by metis_tac[] >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >- simp[clean_stack_plan_def] >>
+  rename1 `_ = pred::rest` >>
+  Cases_on `rest` >-
+    (Cases_on `LENGTH (cfg_succs_of cfg pred) <= 1`
+     >- simp[clean_stack_plan_def] >>
+     Cases_on `lookup_block pred fn.fn_blocks` >- simp[clean_stack_plan_def] >>
+     rename1 `lookup_block pred fn.fn_blocks = SOME pred_bb` >>
+     drule inventory_cleanup_branch >> simp[] >>
+     disch_then (qspecl_then [`ps1`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+     gvs[]) >>
+  simp[clean_stack_plan_def]
 QED
 
 Theorem ret_region_dfs_cleanup_every:
@@ -4224,7 +4296,25 @@ Theorem regional_ret_cleanup_marker_free:
   clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
   ~MEM dead_stack_marker qs.ps_stack
 Proof
-  cheat
+  strip_tac >>
+  `!n. ~cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb n`
+    by metis_tac[inventory_ret_cleanup_not_safe] >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >- gvs[clean_stack_plan_def] >>
+  rename1 `_ = pred::rest` >>
+  Cases_on `rest` >-
+    (Cases_on `LENGTH (cfg_succs_of cfg pred) <= 1`
+     >- gvs[clean_stack_plan_def] >>
+     Cases_on `lookup_block pred fn.fn_blocks` >- gvs[clean_stack_plan_def] >>
+     rename1 `lookup_block pred fn.fn_blocks = SOME pred_bb` >>
+     drule inventory_cleanup_branch >> simp[] >>
+     disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+     gvs[] >> strip_tac >>
+     qmatch_asmsub_abbrev_tac `popmany_plan items ps` >>
+     `EVERY (\op. op <> dead_stack_marker) (SND (popmany_plan items ps)).ps_stack`
+       by (irule inventory_popmany_every >> simp[EVERY_MEM]) >>
+     qpat_x_assum `(ops,qs) = popmany_plan _ _` (assume_tac o SYM) >>
+     gvs[EVERY_MEM]) >>
+  gvs[clean_stack_plan_def]
 QED
 
 Theorem regional_dfs_block_marker_free:

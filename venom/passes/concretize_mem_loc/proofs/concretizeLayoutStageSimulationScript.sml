@@ -705,7 +705,39 @@ Resume layout_selected_payload_induction[invoke_exit]:
 QED
 *)
 Resume layout_selected_payload_induction[invoke_exit]:
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  `joint_segment C q' w qe` by metis_tac[cj 3 decorated_execution_segment] >>
+  `selected_segment C q0 path n q [(NONE,q')] q' /\
+   selected_segment C q0 path (n+1) q' w qe` by
+    (`selected_segment C q0 path n q [(NONE,q')] q' /\
+      selected_segment C q0 path (n + LENGTH ([(NONE,q')]:(origin_event option # joint_config) list)) q' w qe` by
+       (irule selected_segment_parts >> gvs[joint_segment_def]) >> fs[]) >>
+  `layout_canonical_ES D lo vs0 C C' q0 path (MAP FST path) (MAP SND path)
+     ass qend q n i s j t` by
+    (simp[layout_canonical_ES_def, layout_base_lookahead_def] >> metis_tac[]) >>
+  `selected_call_entry_certificate C C' q0 path
+    (layout_canonical_ES D lo vs0 C C' q0 path (MAP FST path) (MAP SND path) ass qend)
+    (layout_canonical_run D lo vs0 C C' q0 (MAP FST path) (MAP SND path) ass qend)` by
+    (irule layout_canonical_call_entry_certificate >> simp[] >> metis_tac[]) >>
+  fs[selected_call_entry_certificate_def] >>
+  qpat_x_assum `!i s name ops fn args cs caller q n qc j t. _` drule_all >>
+  strip_tac >>
+  `!k ctx ivk u callee cs post nm operands av.
+     ivk.inst_opcode = INVOKE /\ decode_invoke ivk = SOME (nm,operands) /\
+     lookup_function nm ctx.ctx_functions = SOME callee /\
+     eval_operands operands u = SOME av /\ setup_callee callee av u = SOME cs /\
+     step_inst k ctx ivk u = Abort Revert_abort post ==>
+     run_blocks k ctx callee cs = Abort Revert_abort post` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_x_assum `step_inst k ctx ivk u = _` mp_tac >>
+     asm_simp_tac (srw_ss()) [Once step_inst_def] >>
+     Cases_on `run_blocks k ctx callee cs` >> simp[AllCaseEqs()]) >>
+  `run_blocks fuel C fn s'' = Abort Revert_abort fin` by
+    (first_assum irule >> metis_tac[]) >>
+  `run_blocks fuel C' fn' ct = Abort Revert_abort tfin` by
+    (first_assum irule >> metis_tac[]) >>
+  first_x_assum irule >> metis_tac[]
 QED
 
 Resume layout_selected_payload_induction[block_next]:
