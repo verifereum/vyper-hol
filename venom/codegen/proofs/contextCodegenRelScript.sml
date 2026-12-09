@@ -208,10 +208,7 @@ Definition source_memory_read_byte_def:
             byte_in_memory_range range i
 End
 
-(* Every source read range avoids every context-owned spill region, in the
-   same endpoint form as the writes below: a range may not straddle even an
-   empty region, which the planner's spill interval can sit on. *)
-(* Every nonempty source read range avoids every nonempty spill region. *)
+(* An empty interval holds no byte, and an occupied slot needs 32 bytes inside it. *)
 Definition source_memory_reads_disjoint_def:
   source_memory_reads_disjoint cp inst vs <=>
     EVERY (\(off,len).
@@ -222,7 +219,7 @@ Definition source_memory_reads_disjoint_def:
       (source_memory_read_ranges inst vs)
 End
 
-(* Every nonempty source write range avoids every nonempty spill region. *)
+(* An empty interval holds no byte, and an occupied slot needs 32 bytes inside it. *)
 Definition context_source_memory_writes_disjoint_def:
   context_source_memory_writes_disjoint cp inst vs <=>
     EVERY (\(off,len).
