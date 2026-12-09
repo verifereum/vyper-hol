@@ -223,11 +223,11 @@ def sparse_selector() -> Iterator[None]:
 
 
 def compile_witness(source: str, path: Path, input_bundle: object = None, *,
-                    sparse: bool = False) -> tuple[dict, str, str]:
+                    sparse: bool = False, asm_opt: bool = False) -> tuple[dict, str, str]:
     """The frontend JSON (annotated AST and layout), deploy and runtime hex
     of source, by the Vyper in this interpreter at the oracle's profile;
     imports resolve in input_bundle (Vyper's default when None); with
-    sparse, under sparse_selector()."""
+    sparse, under sparse_selector(). With asm_opt, use the O1 finalizer."""
     import vyper
     from vyper.compiler.settings import OptimizationLevel, Settings
     from vyper.semantics.analysis import imports
@@ -238,7 +238,8 @@ def compile_witness(source: str, path: Path, input_bundle: object = None, *,
     # contracts this process compiled before.  Clearing it gives every
     # contract the JSON a compile on its own gives.
     imports._builtins_cache.clear()
-    settings = Settings(optimize=OptimizationLevel.NONE, evm_version="prague",
+    level = OptimizationLevel.O1 if asm_opt else OptimizationLevel.NONE
+    settings = Settings(optimize=level, evm_version="prague",
                         experimental_codegen=True, enable_decimals=True)
     with sparse_selector() if sparse else nullcontext():
         result = vyper.compile_code(
