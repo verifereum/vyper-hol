@@ -39,7 +39,7 @@ Theorem focus_producer_finalizer_static_own:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   (!gs. ?D f extra.
@@ -104,6 +104,7 @@ Theorem focus_producer_finalizer_static_own:
 Proof
   assume_tac (Q.GENL [`pre`, `t`, `t'`, `stage`] focus_finalizer_select_replay_own) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[o1PassContractTheory.fmp_variant_room_def] >>
   drule_all focus_packet_pipeline_stages >> strip_tac >>
   `vs0.vs_initial_fmp = n2w cpl.cp_initial_fmp` by
     fs[codegen_asm_entry_rel_reloc_def] >>
