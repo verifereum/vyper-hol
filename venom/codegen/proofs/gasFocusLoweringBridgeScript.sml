@@ -3,7 +3,7 @@ Ancestors
   gasFocusConcretizeCutFrameAccess gasFocusConcretizeCutFrameSupport
   gasFocusConcretizeCutTaintWithin gasFocusLayoutStaticPrefixEvents
   gasFocusFmpCutFieldMemory gasFocusFmpCutFieldEvents concretizeStageShape
-  concretizeStageBlockEnd fmpStageRootRoom
+  concretizeStageBlockEnd
   o1ComposeSupport gasFocusConcretizeCutCoverage o1PassContract o1SafeUpto
   unitTransformDefs lowerDloadDefs unitMemInv venomPassSchedule venomPassDispatcher
 
@@ -28,7 +28,7 @@ Theorem focus_lowering_cut_bridge:
   EVERY ssa_form C2.ctx_functions /\ EVERY all_reachable C2.ctx_functions /\
   EVERY fn_defs_reach_uses C2.ctx_functions /\ ctx_inst_ids_distinct C2 /\
   callee_first names C2.ctx_functions /\
-  max_live_eom C3 = SOME eom /\ eom <= w2n root4.vs_initial_fmp /\
+  max_live_eom C3 = SOME eom /\
   fmp_variant_room (SOME fmp) C4 root4 /\
   C2.ctx_entry = SOME nm /\ lookup_function nm C2.ctx_functions = SOME fn2 /\
   fn_entry_label fn2 = SOME lbl /\
@@ -61,6 +61,7 @@ Proof
        (irule ctx_pass_stage_max_live_eom >> goal_assum (drule_at Any) >>
         simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
      metis_tac[]) >>
+  drule_all_then assume_tac fmp_variant_room_raw_eom >>
   `eom <= w2n root3.vs_initial_fmp` by simp[] >>
   `(ctx_has_dalloca C2 ==> eom <= w2n root3.vs_initial_fmp)` by simp[] >>
   drule_all_then (assume_tac o CONJUNCT1) focus_concretize_cut_fields_cut_headroom >>
@@ -113,11 +114,6 @@ Proof
       access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
       (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
            ptr_use_static_ok P (fn_pv P fn) inst)` by metis_tac[] >>
-  mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `eom` |-> `eom`,
-    `rpolicy` |-> `rpolicy`, `fmp` |-> `fmp`, `vs'` |-> `root4`]
-    fmp_stage_installed_root_room_by_end) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `C3` |-> `C3`, `C4` |-> `C4`,
     `v` |-> `root4`, `vs` |-> `root3`, `fmp` |-> `fmp`, `eom` |-> `eom`,
     `D` |-> `D`, `n` |-> `n`, `names` |-> `names`, `name` |-> `nm`,
