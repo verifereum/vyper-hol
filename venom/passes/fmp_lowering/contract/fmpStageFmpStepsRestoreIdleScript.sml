@@ -158,5 +158,23 @@ Theorem fmp_restore_idle_frame:
                    EVERY (\r. seed <= r.fr_lo) regions))) ==>
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
 Proof
-  cheat
+  strip_tac >>
+  `fmp_stage_roots infos ctx fn <> [] ==> fn.fn_fmp_signature = NONE` by
+    (simp[fmp_stage_roots_def, fmp_stage_root_def, AllCaseEqs()] >>
+     metis_tac[]) >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM,
+              venomExecProofsTheory.lookup_block_label] >>
+  simp[fmp_frame_rel_def] >>
+  qexistsl_tac [`infos`, `ctx`, `runner`] >> gvs[] >>
+  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
+  `SND (fmp_pop_at infos fn (liveness_analyze fn) env
+     (t.vs_current_bb,s.vs_inst_idx) (EL s.vs_inst_idx bb.bb_instructions) st) =
+     st.frs_stack` by
+    (qpat_assum `bb.bb_label = t.vs_current_bb` (fn th => rewrite_tac[GSYM th]) >>
+     irule fmp_restore_idle_pop >> metis_tac[]) >>
+  Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
+  gvs[] >>
+  qexists_tac `regions` >> simp[]
 QED
