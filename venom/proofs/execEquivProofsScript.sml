@@ -1363,19 +1363,6 @@ Proof
   irule update_var_preserves >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gvs[] >>
-  `s1.vs_initial_fmp = s2.vs_initial_fmp` by
-    fs[state_equiv_def, execution_equiv_def] >>
-  step_inst_base_opcode_tac >> simp[] >>
-  Cases_on `inst.inst_operands` >> simp[result_equiv_def] >>
-  Cases_on `inst.inst_outputs` >> simp[result_equiv_def] >>
-  rename1 `(out : string) :: outs` >>
-  Cases_on `outs` >> simp[result_equiv_def] >>
-  irule update_var_preserves >> simp[]
-QED
-*)
 Triviality step_inst_initial_fmp_equiv:
   !vars inst s1 s2.
     state_equiv vars s1 s2 /\
@@ -1383,7 +1370,17 @@ Triviality step_inst_initial_fmp_equiv:
     inst.inst_opcode = INITIAL_FMP ==>
     result_equiv vars (step_inst_base inst s1) (step_inst_base inst s2)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  `s1.vs_initial_fmp = s2.vs_initial_fmp` by
+    fs[state_equiv_def, execution_equiv_def] >>
+  step_inst_base_opcode_tac >> simp[] >>
+  namedCases_on `inst.inst_operands` ["", "operand operands"] >>
+  simp[result_equiv_def] >>
+  Cases_on `operand` >> Cases_on `operands` >> simp[result_equiv_def] >>
+  namedCases_on `inst.inst_outputs` ["", "out outs"] >>
+  simp[result_equiv_def] >>
+  Cases_on `outs` >> simp[result_equiv_def] >>
+  irule update_var_preserves >> simp[]
 QED
 
 Triviality step_inst_retpc_param_equiv:
