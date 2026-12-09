@@ -2,7 +2,7 @@
    stage context is assumed; the bounded caller supplies the current facts. *)
 Theory gasFocusFmpRetPoint
 Ancestors fmpStageOpBase[qualified] fmpStageRetStep[qualified]
-  fmpStageRel fmpStageControl fmpLowerDefs fmpLowerProps
+  fmpStageRel fmpStageControl fmpStageOpCode fmpLowerDefs fmpLowerProps
   o1LowerDloadOpaque o1LowerDloadGhost ptrStaticDiscipline
   pointerConfinedDefs memLocDefs pred_set finite_map list rich_list
   livenessProofs cfgHelpers fmpWfDefs contextCodegenRel
@@ -46,49 +46,6 @@ Proof
   simp[fcpTheory.CART_EQ]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `active_inst fn' inst t` by
-    (gvs[fmp_stage_rel_def, fmp_frame_rel_def, active_inst_def] >>
-     `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` by
-       (irule venomExecProofsTheory.MEM_lookup_block >>
-        gvs[wf_function_def, fn_labels_def]) >>
-     drule fmp_stage_kept_inst >>
-     disch_then drule >> disch_then drule >>
-     simp[pre_fmp_opcode_def] >> strip_tac >>
-     qexists `bb'` >>
-     gvs[lookup_block_def] >>
-     qpat_x_assum `FIND _ fn'.fn_blocks = SOME bb'`
-       (mp_tac o MATCH_MP stackPlanGenTheory.FIND_SOME_MEM) >> simp[]) >>
-  `step_inst_base inst s = IntRet ir s1` by
-    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> gvs[step_inst_non_invoke]) >>
-  `?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> []` by
-    (qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
-     simp[step_inst_base_def] >>
-     Cases_on `eval_operands inst.inst_operands s` >> simp[] >>
-     rename1 `SOME vals` >> Cases_on `vals` >> simp[]) >>
-  `inst.inst_operands <> []` by (strip_tac >> gvs[eval_operands_def]) >>
-  `!op. MEM op inst.inst_operands ==> IS_SOME (eval_operand op s)` by
-    (`IS_SOME (eval_operands inst.inst_operands s)` by simp[] >>
-     fs[eval_operands_IS_SOME_EVERY, EVERY_MEM]) >>
-  `fmp_env_rel sm fn
-     (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
-     G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
-    (gvs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
-  `!op. MEM op inst.inst_operands ==>
-     (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
-    metis_tac[fmpStageRetStepTheory.fmp_run_operand_defined] >>
-  `!op. MEM op (FRONT inst.inst_operands) ==>
-     eval_operand op s = eval_operand op t` by
-    (rpt strip_tac >>
-     `IS_SOME (eval_operand op s)` by metis_tac[MEM_FRONT_NOT_NIL] >>
-     Cases_on `eval_operand op s` >> gvs[] >>
-     metis_tac[ret_point_front_equal]) >>
-  drule_all ret_front_transfer >> strip_tac >>
-  gvs[] >> qexists `jr` >> gvs[step_inst_non_invoke]
-QED
-*)
 (* Original statement before the scratch truth screen
 Theorem fmp_focus_ret_point:
   wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
@@ -118,5 +75,37 @@ Theorem fmp_focus_ret_point:
           IntRet jr (t with vs_inst_idx := q)) /\
     jr.iret_values = ir.iret_values /\ jr.iret_adopt_fmp = NONE
 Proof
-  cheat
+  strip_tac >>
+  `active_inst fn' inst t` by
+    (irule fmp_stage_target_inst_from_layout >> simp[MEM, pre_fmp_opcode_def] >>
+     qexistsl_tac [`C'`, `D`, `G`, `PG`, `eom`, `fmp0`, `fn`, `lo`,
+                   `raw0`, `T`, `s`, `sm`, `stk`, `tn`, `ts`] >>
+     fs[MEM, pre_fmp_opcode_def]) >>
+  `step_inst_base inst s = IntRet ir s1` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> gvs[step_inst_non_invoke]) >>
+  `?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> []` by
+    (qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
+     simp[step_inst_base_def] >>
+     Cases_on `eval_operands inst.inst_operands s` >> simp[] >>
+     rename1 `SOME vals` >> Cases_on `vals` >> simp[]) >>
+  `inst.inst_operands <> []` by (strip_tac >> gvs[eval_operands_def]) >>
+  `!op. MEM op inst.inst_operands ==> IS_SOME (eval_operand op s)` by
+    (`IS_SOME (eval_operands inst.inst_operands s)` by simp[] >>
+     fs[eval_operands_IS_SOME_EVERY, EVERY_MEM]) >>
+  `fmp_env_rel sm fn
+     (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+     G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
+    (gvs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
+  `!op. MEM op inst.inst_operands ==>
+     (IS_SOME (eval_operand op s) <=> IS_SOME (eval_operand op t))` by
+    metis_tac[fmpStageRetStepTheory.fmp_run_operand_defined] >>
+  `!op. MEM op (FRONT inst.inst_operands) ==>
+     eval_operand op s = eval_operand op t` by
+    (rpt strip_tac >>
+     `IS_SOME (eval_operand op s)` by metis_tac[MEM_FRONT_NOT_NIL] >>
+     Cases_on `eval_operand op s` >> gvs[] >>
+     metis_tac[ret_point_front_equal]) >>
+  drule_all ret_front_transfer >> strip_tac >>
+  gvs[] >> qexistsl_tac [`t.vs_inst_idx`, `jr`] >>
+  simp[step_inst_non_invoke, venom_state_accfupds]
 QED
