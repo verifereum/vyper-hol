@@ -734,11 +734,11 @@ End
 
 Definition fmp_variant_room_def:
   fmp_variant_room NONE (C : venom_context) (s : venom_state) =
-    (!eom. max_live_eom C = SOME eom ==> eom <= w2n s.vs_initial_fmp) /\
+    (!eom. max_live_eom C = SOME eom ==> eom <= w2n s.vs_initial_fmp /\ eom < 2 ** 254) /\
   fmp_variant_room (SOME fmp) C s =
     (w2n s.vs_initial_fmp <= w2n (fmp : bytes32) /\
      !eom. max_live_eom C = SOME eom ==>
-       initial_fmp_value (w2n s.vs_initial_fmp) eom <= w2n fmp)
+       initial_fmp_value (w2n s.vs_initial_fmp) eom <= w2n fmp /\ eom < 2 ** 254)
 End
 
 Theorem fmp_variant_room_raw_eom:
@@ -763,8 +763,9 @@ Theorem fmp_variant_room_transport:
 Proof
   strip_tac >> conj_tac
   >- fs[fmp_variant_room_def] >>
-  simp[fmp_variant_room_def] >>
-  metis_tac[fmp_variant_room_raw_eom]
+  simp[fmp_variant_room_def] >> rpt strip_tac
+  >- metis_tac[fmp_variant_room_raw_eom] >>
+  fs[fmp_variant_room_def]
 QED
 
 (* Choose the input oracle before testing its invariant. Reachability-based

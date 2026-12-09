@@ -102,10 +102,11 @@ Proof
     (qpat_x_assum `generate_context_plan C = SOME cplan` mp_tac >>
      simp[generate_context_plan_def, generate_context_plan_with_def, AllCaseEqs()] >>
      strip_tac >> gvs[finish_context_plan_def]) >>
-  `cplan.cp_initial_fmp <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom` by
+  `cplan.cp_initial_fmp <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom /\
+   cplan.cp_max_static_eom <= initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom` by
     (simp[initial_fmp_value_def] >>
      mp_tac (Q.INST [`n` |-> `MAX cplan.cp_max_static_eom cplan.cp_initial_fmp`] ceil32_ge) >>
-     simp[MAX_DEF]) >>
+     simp[MAX_DEF] >> decide_tac) >>
   qabbrev_tac `seed = initial_fmp_value cplan.cp_initial_fmp cplan.cp_max_static_eom` >>
   `MAX seed budget < 2 ** 254` by simp[MAX_DEF] >>
   `cplan.cp_initial_fmp < dimword (:256) /\ MAX seed budget < dimword (:256)` by
