@@ -174,7 +174,8 @@ Theorem fmp_entry_jump_ledger[local]:
     fmp_ledger_ok (fn_insts fn) env t1 lo regions' /\
     MAP (\r. r.fr_mark) regions' = st'.frs_stack /\
     EVERY (\r. elo <= r.fr_lo) regions' /\
-    fmp_ledger_link sm eb lo regions'
+    fmp_ledger_link sm eb lo regions' /\
+    regions' = TAKE (LENGTH st'.frs_stack) regions
 Proof
   strip_tac >>
   `?st' ks. df_at NONE states bb.bb_label
@@ -533,14 +534,6 @@ Proof
     (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions
     (phi_prefix_length bb.bb_instructions) = SUC (phi_prefix_length bb.bb_instructions)` by
     (drule_all fmp_entry_phi_tidx_roots >> simp[arithmeticTheory.ADD1]) >>
-  `?bp inst bound. lookup_block lbl fn'.fn_blocks = SOME bp /\
-    MEM inst bp.bb_instructions /\ inst.inst_opcode = INITIAL_FMP /\
-    inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [runner] /\
-    seed = initial_fmp_value fmp0 (w2n bound)` by
-    (qpat_x_assum `fmp_entry_floor_witness _ _ _ _ _ _ _ _` mp_tac >>
-     simp[fmp_entry_floor_witness_def] >> strip_tac >> gvs[] >>
-     qexistsl_tac [`mk_inst id INITIAL_FMP [Lit bound] [runner]`, `bound`] >>
-     gvs[get_instruction_def, AllCaseEqs(), mk_inst_def] >> metis_tac[EL_MEM]) >>
   qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
   qpat_x_assum `s = (jump_to lbl sb) with <|vs_vars := s.vs_vars; vs_inst_idx := _|>`
@@ -551,10 +544,8 @@ Proof
   gvs[update_var_def, jump_to_def, fmp_params_rel_def, fmp_frontier_rel_def,
       FLOOKUP_EMPTY, fmp_frame_covers_def, fmp_ledger_link_def, lookup_var_def,
       FLOOKUP_UPDATE] >>
-  conj_tac
-  >- (qexistsl_tac [`s.vs_current_bb`, `phi_prefix_length bb.bb_instructions`,
-        `bp`, `inst`, `bound`] >> simp[]) >>
-  Cases_on `fmp_stage_roots infos ctx fn` >> fs[]
+  Cases_on `fmp_stage_roots infos ctx fn` >> fs[] >>
+  qexists_tac `seed` >> simp[]
 QED
 
 Triviality fmp_entry_jump_root_unlocked:
@@ -703,21 +694,6 @@ Proof
   drule_all fmp_entry_jump_reinitialize_layout >> metis_tac[]
 QED
 
-Triviality fmp_entry_dfs_edge:
-  (root = lbl \/ MEM lbl (SND (dfs_pre_walk (cfg : string |-> string list) [] root))) /\
-  MEM next (case FLOOKUP cfg lbl of SOME succ => succ | NONE => []) ==>
-  MEM next (SND (dfs_pre_walk (cfg : string |-> string list) [] root))
-Proof
-  DISCH_TAC >>
-  `(\a b. MEM b (fmap_lookup_list cfg a)) lbl next` by
-    fs[fmap_lookup_list_def] >>
-  irule dfs_pre_walk_complete >> simp[] >>
-  irule RTC_TRANS >> qexists_tac `lbl` >>
-  conj_tac
-  >- (fs[] >> metis_tac[dfs_pre_walk_sound_thm]) >>
-  irule RTC_SINGLE >> fs[]
-QED
-
 Theorem fmp_entry_jump_keep_frame:
   wf_function fn /\ ssa_form fn /\
   lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
@@ -779,30 +755,38 @@ Proof
     fmp_ledger_ok (fn_insts fn) env u lo regions' /\
     MAP (\r. r.fr_mark) regions' = st'.frs_stack /\
     EVERY (\r. elo <= r.fr_lo) regions' /\
-    fmp_ledger_link sm eb lo regions'` by
+    fmp_ledger_link sm eb lo regions' /\
+    regions' = TAKE (LENGTH st'.frs_stack) regions` by
     (qpat_assum `bb.bb_label = lbl` (fn th => once_rewrite_tac[GSYM th]) >>
      irule fmp_entry_jump_ledger >> simp[] >> conj_tac
-     >- (qexistsl_tac [`sb.vs_inst_idx`, `infos`, `pb`, `regions`, `st`, `tb`] >>
+     >- (qexistsl_tac [`sb.vs_inst_idx`, `infos`, `pb`, `st`] >>
          fs[] >> qpat_assum `df_at NONE _ _ _ = SOME st` mp_tac >>
          qpat_assum `sb.vs_current_bb = tb.vs_current_bb` mp_tac >>
          disch_then (fn th => once_rewrite_tac[th]) >> simp[]) >>
+     conj_tac >- (qexists_tac `tb` >> simp[]) >>
      qexistsl_tac [`fmp0`, `raw0`, `sb.vs_fmp`] >> simp[]) >>
+  `fn_is_context_entry ctx fn ==>
+    ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
+      fmp_frontier_rel seed raw0 lo sb.vs_fmp /\
+      EVERY (\r. seed <= r.fr_lo) regions'` by
+    (strip_tac >>
+     qpat_x_assum `fn_is_context_entry ctx fn ==> ?seed. _` drule >> strip_tac >>
+     qexists_tac `seed` >> simp[] >> conj_tac
+     >- metis_tac[fmp_entry_floor_successor] >>
+     qpat_assum `regions' = _` SUBST1_TAC >>
+     metis_tac[rich_listTheory.EVERY_TAKE]) >>
   qpat_x_assum `s = _`
     (strip_assume_tac o SRULE [venom_state_component_equality, jump_to_def]) >>
   qpat_x_assum `u = _`
     (strip_assume_tac o SRULE [venom_state_component_equality, jump_to_def]) >>
   simp[fmp_frame_rel_def] >> qexistsl_tac [`infos`,`ctx`,`runner`] >>
-  `!rl. rl = sb.vs_current_bb \/
-    MEM sb.vs_current_bb (SND (dfs_pre_walk (cfg_analyze fn).cfg_succs [] rl)) ==>
-    MEM lbl (SND (dfs_pre_walk (cfg_analyze fn).cfg_succs [] rl))` by
-    (rpt gen_tac >> DISCH_TAC >>
-     irule fmp_entry_dfs_edge >> qexists_tac `sb.vs_current_bb` >>
-     fs[cfg_succs_of_def, fmap_lookup_list_def]) >>
   Cases_on `fn_is_context_entry ctx fn` >>
   fs[fmp_params_rel_def, jump_to_def] >>
   rpt conj_tac >>
-  FIRST [qexistsl_tac [`rl`,`ri`,`bb'`,`init`,`bound`] >> simp[],
-         qexists_tac `regions'` >> simp[],
+  FIRST [qexists_tac `regions'` >> simp[] >>
+         qexists_tac `seed'` >> simp[] >>
+         qpat_assum `regions' = _` (fn th => once_rewrite_tac[GSYM th]) >>
+         first_assum ACCEPT_TAC,
          rpt gen_tac >> strip_tac >>
          qpat_x_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _` drule >>
          simp[]]
