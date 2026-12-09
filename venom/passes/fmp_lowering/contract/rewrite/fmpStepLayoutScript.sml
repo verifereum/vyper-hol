@@ -152,7 +152,19 @@ Theorem fmp_lower_function_preserves_labels:
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   fn_labels fn' = fn_labels fn
 Proof
-  cheat
+  `!entry roots blocks.
+      MAP (\bb. bb.bb_label) (fmp_install_entry_roots entry roots blocks) =
+      MAP (\bb. bb.bb_label) blocks` by
+    (simp[fmp_install_entry_roots_def, MAP_MAP_o, combinTheory.o_DEF] >>
+     rpt gen_tac >> irule MAP_CONG >> simp[] >>
+     qx_gen_tac `bb` >> strip_tac >>
+     Cases_on `FLOOKUP roots bb.bb_label` >> simp[LET_THM]) >>
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LET_THM] >>
+  drule fmp_checked_seal_some >> strip_tac >>
+  gvs[fmp_seal_def, fn_labels_def] >>
+  drule fmp_install_root_preserves_labels >>
+  drule fmp_lower_blocks_preserves_labels >> simp[]
 QED
 
 Theorem fmp_install_root_supply:
@@ -185,7 +197,23 @@ Theorem fmp_lower_function_inst_ok:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   ir_supply_inst_ok s ==> ir_supply_inst_ok s'
 Proof
-  cheat
+  `!cfg ends runner labels t roots u.
+      fmp_make_entry_roots cfg ends runner t labels = SOME (roots,u) /\
+      ir_supply_inst_ok t ==> ir_supply_inst_ok u` by
+    (gen_tac >> gen_tac >> gen_tac >> Induct >>
+     simp[Once fmp_make_entry_roots_def, AllCaseEqs(), LET_THM] >>
+     rpt strip_tac >> gvs[] >>
+     drule_all irSupplyTheory.fresh_inst_id_contract >> strip_tac >>
+     first_x_assum irule >> metis_tac[]) >>
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LET_THM] >>
+  drule_all irSupplyTheory.fresh_ir_var_inst_ok >> strip_tac >>
+  drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
+  rename1 `fmp_lower_blocks _ _ _ walk_supply _ _ = SOME _` >>
+  `ir_supply_inst_ok walk_supply` by
+    (gvs[AllCaseEqs()] >> metis_tac[]) >>
+  drule_all fmpStepRewriteSupplyTheory.fmp_lower_blocks_supply >> strip_tac >>
+  drule fmp_install_root_supply >> gvs[]
 QED
 
 Theorem fmp_lower_function_preserves_entry_label:
@@ -259,7 +287,47 @@ Theorem fmp_lower_function_preserves_successors:
   MAP (\bb. (bb.bb_label, FLAT (MAP get_successors bb.bb_instructions))) fn'.fn_blocks =
   MAP (\bb. (bb.bb_label, FLAT (MAP get_successors bb.bb_instructions))) fn.fn_blocks
 Proof
-  cheat
+  `!cfg ends runner labels t roots u lbl i.
+      fmp_make_entry_roots cfg ends runner t labels = SOME (roots,u) /\
+      FLOOKUP roots lbl = SOME i ==> get_successors i = []` by
+    (gen_tac >> gen_tac >> gen_tac >> Induct >>
+     simp[Once fmp_make_entry_roots_def, AllCaseEqs(), LET_THM, FLOOKUP_EMPTY] >>
+     rpt strip_tac >> gvs[FLOOKUP_UPDATE] >>
+     Cases_on `lbl = h` >> gvs[mk_inst_def, get_successors_def, is_terminator_def] >>
+     res_tac) >>
+  `!entry roots blocks.
+      (!lbl i. FLOOKUP roots lbl = SOME i ==> get_successors i = []) ==>
+      MAP (\bb. (bb.bb_label, FLAT (MAP get_successors bb.bb_instructions)))
+        (fmp_install_entry_roots entry roots blocks) =
+      MAP (\bb. (bb.bb_label, FLAT (MAP get_successors bb.bb_instructions))) blocks` by
+    (simp[fmp_install_entry_roots_def, MAP_MAP_o, combinTheory.o_DEF] >>
+     rpt strip_tac >> irule MAP_CONG >> simp[] >>
+     qx_gen_tac `bb` >> strip_tac >>
+     Cases_on `FLOOKUP roots bb.bb_label` >- simp[] >>
+     `get_successors x = []` by metis_tac[] >>
+     simp[LET_THM, MAP_APPEND, FLAT_APPEND] >>
+     pure_rewrite_tac[GSYM FLAT_APPEND, GSYM MAP_APPEND, TAKE_DROP] >> REFL_TAC) >>
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LET_THM] >>
+  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
+  `!entry blocks. fmp_install_entry_roots entry FEMPTY blocks = blocks` by
+    simp[fmp_install_entry_roots_def, FLOOKUP_EMPTY, MAP_ID] >>
+  simp[] >>
+  TRY (qpat_assum `!cfg ends runner labels t roots u lbl i. _`
+    (drule_then (fn fact => qpat_assum `!entry roots blocks. _`
+       (assume_tac o C MATCH_MP fact)) o REWRITE_RULE[GSYM AND_IMP_INTRO])) >>
+  simp[] >>
+  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
+  drule_all fmp_make_root_layout_successors >> strip_tac >>
+  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+  `entry.bb_instructions = users ++ OPTION_TO_LIST oldpc ++ tail` by
+    (Cases_on `oldpc` >> gvs[callLayoutDefsTheory.OPTION_TO_LIST_def]) >>
+  drule_all fmp_install_root_exact_prefix >> strip_tac >> gvs[] >>
+  drule fmpStepRewriteSupplyTheory.fmp_lower_blocks_successors >>
+  simp[MAP_APPEND, FLAT_APPEND] >>
+  Cases_on `fn_is_context_entry ctx fn` >> simp[]
 QED
 
 Theorem fmp_make_root_layout_ids:
@@ -420,7 +488,48 @@ Theorem fmp_lower_function_id_predicate:
   (!id. s.irs_next_inst <= id ==> P id) ==>
   EVERY (\bb. EVERY (\i. P i.inst_id) bb.bb_instructions) fn'.fn_blocks
 Proof
-  cheat
+  `!cfg ends runner labels t roots u.
+      fmp_make_entry_roots cfg ends runner t labels = SOME (roots,u) ==>
+      t.irs_next_inst <= u.irs_next_inst /\
+      (!lbl i. FLOOKUP roots lbl = SOME i ==> t.irs_next_inst <= i.inst_id)` by
+    (gen_tac >> gen_tac >> gen_tac >> Induct >>
+     simp[Once fmp_make_entry_roots_def, AllCaseEqs(), LET_THM, FLOOKUP_EMPTY] >>
+     rpt strip_tac >> gvs[irSupplyTheory.fresh_inst_id_def, FLOOKUP_UPDATE] >>
+     first_x_assum drule >> simp[] >> strip_tac >>
+     TRY (Cases_on `lbl = h` >> gvs[mk_inst_def]) >> metis_tac[LESS_EQ_TRANS, LESS_EQ_SUC_REFL]) >>
+  `!entry roots blocks.
+      EVERY (\bb. EVERY (\i. P i.inst_id) bb.bb_instructions) blocks /\
+      (!lbl i. FLOOKUP roots lbl = SOME i ==> P i.inst_id) ==>
+      EVERY (\bb. EVERY (\i. P i.inst_id) bb.bb_instructions)
+        (fmp_install_entry_roots entry roots blocks)` by
+    (simp[fmp_install_entry_roots_def, EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> rename1 `MEM bb blocks` >>
+     Cases_on `FLOOKUP roots bb.bb_label` >> gvs[LET_THM, MEM_APPEND] >>
+     metis_tac[MEM_TAKE, MEM_DROP_IMP]) >>
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LET_THM] >>
+  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
+  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  drule irSupplyTheory.fresh_ir_var_contract >> strip_tac >>
+  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
+  drule_all fmp_make_root_layout_ids >> strip_tac >>
+  TRY (qpat_assum `!cfg ends runner labels t roots u. _` (drule_then strip_assume_tac)) >>
+  `EVERY (\i. P i.inst_id) (OPTION_TO_LIST root)` by
+    (gvs[EVERY_MEM] >> metis_tac[]) >>
+  rename1 `fmp_lower_blocks _ _ _ walk_supply _ _ = SOME (FmpBlocksResult blocks _ _)` >>
+  `EVERY (\bb. EVERY (\i. P i.inst_id) bb.bb_instructions) blocks` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     drule_all fmpStepRewriteOriginTheory.fmp_lower_blocks_id_origin >> strip_tac
+     >- (gvs[EVERY_MEM] >> metis_tac[]) >>
+     metis_tac[LESS_EQ_TRANS]) >>
+  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+  `entry.bb_instructions = users ++ OPTION_TO_LIST oldpc ++ tail` by
+    (Cases_on `oldpc` >> gvs[callLayoutDefsTheory.OPTION_TO_LIST_def]) >>
+  qpat_x_assum `blocks = entry::rest` SUBST_ALL_TAC >>
+  drule_all fmp_install_root_id_predicate >> strip_tac >>
+  qpat_assum `!entry roots blocks. _` irule >>
+  simp[FLOOKUP_EMPTY] >> metis_tac[LESS_EQ_TRANS]
 QED
 
 Theorem fmp_lower_function_fresh_names:
@@ -531,5 +640,52 @@ Theorem fmp_lower_function_user_param_count:
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   LENGTH (fn_user_param_insts fn') = LENGTH (fn_user_param_insts fn)
 Proof
-  cheat
+  `!cfg ends runner labels t roots u lbl i.
+      fmp_make_entry_roots cfg ends runner t labels = SOME (roots,u) /\
+      FLOOKUP roots lbl = SOME i ==> i.inst_opcode <> PARAM` by
+    (gen_tac >> gen_tac >> gen_tac >> Induct >>
+     simp[Once fmp_make_entry_roots_def, AllCaseEqs(), LET_THM, FLOOKUP_EMPTY] >>
+     rpt strip_tac >> gvs[FLOOKUP_UPDATE] >>
+     Cases_on `lbl = h` >> gvs[mk_inst_def] >> res_tac) >>
+  `!entry roots blocks.
+      (!lbl i. FLOOKUP roots lbl = SOME i ==> i.inst_opcode <> PARAM) ==>
+      fn_user_param_insts
+        (fn with fn_blocks := fmp_install_entry_roots entry roots blocks) =
+      fn_user_param_insts (fn with fn_blocks := blocks)` by
+    (gen_tac >> gen_tac >> Cases >>
+     simp[fmp_install_entry_roots_def, callLayoutDefsTheory.fn_user_param_insts_def,
+          callLayoutDefsTheory.fn_entry_insts_def, entry_block_def] >>
+     strip_tac >> rename1 `_ = FILTER _ bb.bb_instructions` >>
+     Cases_on `FLOOKUP roots bb.bb_label` >- simp[] >>
+     rename1 `FLOOKUP roots bb.bb_label = SOME inserted` >>
+     `inserted.inst_opcode <> PARAM` by metis_tac[] >>
+     simp[LET_THM, FILTER_APPEND] >>
+     pure_rewrite_tac[GSYM FILTER_APPEND, TAKE_DROP] >> REFL_TAC) >>
+  `!bs sig. fn_user_param_insts (fn with <|fn_blocks := bs; fn_fmp_signature := sig|>) =
+            fn_user_param_insts (fn with fn_blocks := bs)` by
+    simp[callLayoutDefsTheory.fn_user_param_insts_def,
+         callLayoutDefsTheory.fn_entry_insts_def, entry_block_def] >>
+  `!entry blocks. fmp_install_entry_roots entry FEMPTY blocks = blocks` by
+    simp[fmp_install_entry_roots_def, FLOOKUP_EMPTY, MAP_ID] >>
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LET_THM] >>
+  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
+  TRY (qpat_assum `!cfg ends runner labels t roots u lbl i. _`
+    (drule_then (fn fact => qpat_assum `!entry roots blocks. _`
+       (assume_tac o C MATCH_MP fact)) o REWRITE_RULE[GSYM AND_IMP_INTRO])) >>
+  simp[] >>
+  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
+  drule_all fmp_make_root_layout_no_user_params >> strip_tac >>
+  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+  `entry.bb_instructions = users ++ OPTION_TO_LIST oldpc ++ tail` by
+    (Cases_on `oldpc` >> gvs[callLayoutDefsTheory.OPTION_TO_LIST_def]) >>
+  drule_all fmp_install_root_exact_prefix >> strip_tac >> gvs[] >>
+  drule fmpStepRewriteOriginTheory.fmp_lower_blocks_retained_opcodes >>
+  disch_then (qspec_then `PARAM` mp_tac) >> simp[] >>
+  drule split_fmp_entry_reconstruct >> strip_tac >>
+  Cases_on `fn_is_context_entry ctx fn` >>
+  simp[callLayoutDefsTheory.fn_user_param_insts_def,
+       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def, FILTER_APPEND]
 QED
