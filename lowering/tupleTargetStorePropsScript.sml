@@ -120,8 +120,8 @@ Theorem tuple_target_toplevel_place:
        es with storage_trace := es.storage_trace ++ [StorageRoot tr slot tv])
 Proof
   rpt strip_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
        lift_option_type_def, record_storage_event_def, return_def, get_place_def]
 QED
 
@@ -138,9 +138,9 @@ Theorem tuple_target_field_place:
               es.storage_trace ++ [StorageRoot tr slot (StructTV fs)])
 Proof
   rpt strip_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, bind_def, ignore_bind_def,
        lift_option_type_def, record_storage_event_def, return_def, get_place_def,
        extend_place_def, extend_storage_place_def]
 QED

@@ -187,7 +187,7 @@ Theorem finite_prefix_BasePlaceRoot_NameTarget:
 Proof
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, get_scopes_def, type_check_def, assert_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, get_scopes_def, type_check_def, assert_def,
        ignore_bind_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[valid_horizon_def]
 QED
@@ -345,7 +345,7 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   fs[well_typed_target_def] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   imp_res_tac get_place_state >> BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `!initial_st selected env st res st0. _`
     (qspecl_then [`initial_st`, `selected`] mp_tac) >>
@@ -390,7 +390,7 @@ Theorem finite_prefix_BasePlaceRoot_TopLevelNameTarget:
 Proof
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def] >> strip_tac >>
+  simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
   `st'.accounts = st.accounts /\ st'.tStorage = st.tStorage` by
     (drule lookup_global_state >> disch_then (fn th => once_rewrite_tac[th]) >> simp[]) >>
   `storage_trace_backends_well_formed cx (FST H) st'.storage_trace` by
@@ -1025,7 +1025,7 @@ Proof
   qpat_x_assum `call_evaluation_safe cx (int_calls_target (AttributeTarget t id))` mp_tac >>
   pure_rewrite_tac[int_calls_expr_def] >> strip_tac >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
+  simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx t st` >> rename1 `eval_base_place cx t st = (br,st1)` >>
   reverse (Cases_on `br`)
   >- (simp_tac(srw_ss())[raise_def] >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
@@ -1062,7 +1062,7 @@ Proof
   qpat_x_assum `type_place_target _ (SubscriptTarget _ _) = _` mp_tac >>
   rewrite_tac[vyperTypeEnvTheory.type_place_target_SubscriptTarget] >> strip_tac >>
   qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
+  simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx t st` >> rename1 `eval_base_place cx t st = (br,st1)` >>
   reverse (Cases_on `br`)
   >- (qpat_x_assum `!s pv t0. eval_base_place cx t s = (INL pv,t0) ==> _` kall_tac >>

@@ -84,13 +84,13 @@ Proof
   measureInduct_on `base_assignment_target_size target` >>
   Cases_on `target` >> rpt strip_tac
   >~ [`eval_base_place _ (NameTarget _) _ = _`]
-  >- gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
          type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget nsid) st = _` >>
-      PairCases_on `nsid` >> gvs[Once evaluate_def] >>
+      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
       metis_tac[lookup_global_immutable_root]) >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
   drule extend_place_immutable_root >> strip_tac >> gvs[] >>
   rename1 `eval_base_place cx inner st = _` >>
   first_x_assum (qspec_then `inner` mp_tac) >> simp[] >> strip_tac >>
@@ -104,7 +104,7 @@ Proof
   qmatch_asmsub_rename_tac
     `extend_place cx (PlaceR (ImmutablePlace src name child)) (AttrSubscript fld) mid` >>
   first_x_assum (qspec_then `fld::pending` strip_assume_tac) >> gvs[] >>
-  gvs[Once evaluate_def] >>
+  gvs[Once eval_base_place_eqs, Once evaluate_def] >>
   drule lookup_global_immutables >> strip_tac >>
   `?err. extend_place cx (PlaceR (ImmutablePlace src name []))
            (AttrSubscript fld) mid = (INR err,mid)` by
@@ -119,7 +119,7 @@ Theorem immutable_array_guarded_target:
   eval_target_place cx target st = (INL pl,st') ==>
   !path. pl <> ImmutablePlace src name path
 Proof
-  rpt strip_tac >> gvs[Once evaluate_def, bind_def, get_place_def,
+  rpt strip_tac >> gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def,
                       return_def, raise_def, AllCaseEqs()] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   drule_all eval_base_place_immutable_array_access >>

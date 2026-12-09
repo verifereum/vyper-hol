@@ -358,7 +358,7 @@ Theorem eval_target_place_nested_mapping_probe:
        [StorageRoot F (w2n (hashmap_slot (hashmap_slot slot (encode_hashmap_key (BaseT (UintT 256)) (IntV 1)))
         (encode_hashmap_key (BaseT (UintT 256)) (IntV 2)))) (BaseTV (UintT 256))])
 Proof
-  strip_tac >> simp[evaluate_def, bind_def, return_def, evaluate_literal_def,
+  strip_tac >> simp[Once eval_target_place_eq, evaluate_def, bind_def, return_def, evaluate_literal_def,
     read_result_def, extend_place_nested_mapping,
     extend_place_def, record_storage_event_def, ignore_bind_def, lift_option_type_def, evaluate_type_def, get_place_def]
 QED

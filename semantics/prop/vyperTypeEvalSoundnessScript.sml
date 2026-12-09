@@ -1667,7 +1667,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_NameTarget]:
   gvs[] >>
   drule_all NameTarget_sound >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, assert_def, ignore_bind_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, return_def, assert_def, ignore_bind_def,
     get_scopes_def, type_check_def, lift_option_type_def, lift_option_def] >>
   strip_tac >> gvs[] >>
   simp[no_type_error_result_def, runtime_place_typed_memory, subscripts_type_def] >>
@@ -1682,7 +1682,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_TopLevelNameTarget]:
   rpt gen_tac >> strip_tac >>
   drule eval_base_place_TopLevelNameTarget_preserves_state >> strip_tac >> gvs[] >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  pure_rewrite_tac[Once evaluate_def] >> strip_tac >>
+  pure_rewrite_tac[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
   drule_all lookup_global_target_no_type_error >> strip_tac >>
   `state_well_typed st' /\ env_consistent env cx st' /\
    accounts_well_typed st'.accounts` by
@@ -1705,7 +1705,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
   qpat_x_assum `type_place_target _ (SubscriptTarget _ _) = _` mp_tac >>
   rewrite_tac[type_place_target_SubscriptTarget] >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
+  simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx t st` >>
   rename1 `eval_base_place cx t st = (bt_res, st1)` >>
   qpat_assum `!env vt st res st'. _ ==> state_well_typed st' /\ _`
@@ -1775,7 +1775,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_AttributeTarget]:
   qpat_x_assum `type_place_target _ (AttributeTarget _ _) = _` mp_tac >>
   rewrite_tac[type_place_target_AttributeTarget] >> strip_tac >> gvs[] >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
+  simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx bt st` >>
   rename1 `eval_base_place cx bt st = (br,st1)` >>
   qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
@@ -3260,13 +3260,13 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
     "Trace_Target" => (rpt gen_tac >> strip_tac >> suspend "TraceTarget")
   | "Trace_Base_NameTarget" => (rpt gen_tac >> strip_tac >>
       qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-      simp[NoAsms, Once evaluate_def, get_scopes_def, type_check_def,
+      simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, get_scopes_def, type_check_def,
            assert_def, ignore_bind_def, bind_def, return_def, raise_def,
            AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
       irule typed_scope_transition_refl)
   | "Trace_Base_TopLevelNameTarget" => (rpt gen_tac >> strip_tac >>
       qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-      rewrite_tac[Once evaluate_def] >> strip_tac >>
+      rewrite_tac[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
       drule lookup_global_state >> strip_tac >>
       irule typed_scope_transition_scopes >>
       qpat_x_assum `st' = _` SUBST1_TAC >> simp[])
@@ -3324,7 +3324,7 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
       Cases_on `eval_base_place cx bt st` >>
       rename1 `eval_base_place cx bt st = (base_res,mid)` >>
       Cases_on `base_res` >>
-      simp[Once evaluate_def, bind_def, get_place_def, AllCaseEqs()] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_place_def, AllCaseEqs()] >>
       strip_tac >> gvs[well_typed_target_def] >>
       imp_res_tac vyperPlaceFramesTheory.get_place_state >> rpt BasicProvers.VAR_EQ_TAC >>
       qpat_x_assum `!env vt st res st'. _ ==> typed_scope_transition _ _` drule_all >>
@@ -4139,7 +4139,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_NameTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, get_scopes_def, lift_option_type_def,
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, lift_option_type_def,
        ignore_bind_def, type_check_def, assert_def, check_def,
        return_def, raise_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   fs[IS_SOME_EXISTS] >> irule live_memory_result_fresh >>
@@ -4149,7 +4149,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_TopLevelNameTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  pure_once_rewrite_tac[evaluate_def] >> metis_tac[lookup_global_live]
+  pure_once_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >> metis_tac[lookup_global_live]
 QED
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_AttributeTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
@@ -4166,7 +4166,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[LiveRootTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   imp_res_tac vyperPlaceFramesTheory.get_place_state >> gvs[] >>
   gvs[well_typed_target_def] >>
   qpat_x_assum `!env vt st res st'. _ ==> (case _ of INL pv => live_memory_result _ _ | INR _ => T)`
@@ -4179,7 +4179,7 @@ Resume eval_scc_type_sound_results_mutual[TargetPlace]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   gvs[well_typed_target_def] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp_tac(srw_ss())[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   imp_res_tac vyperPlaceFramesTheory.get_place_state >> gvs[] >>
   qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
     (drule_all_then strip_assume_tac) >>
@@ -4461,7 +4461,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_NameTarget]:
   `?ty. vt = Type ty` by gvs[well_typed_expr_def, AllCaseEqs()] >>
   gvs[] >> drule_all NameTarget_sound >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, assert_def, ignore_bind_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, return_def, assert_def, ignore_bind_def,
        get_scopes_def, type_check_def] >> strip_tac >> gvs[] >>
   simp[writable_place_result_def, runtime_place_writable_def,
        mutable_place_path_def] >> metis_tac[]
@@ -4470,7 +4470,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_TopLevelNameTarget]:
   RESUME_TAC >> rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  rewrite_tac[Once evaluate_def] >> metis_tac[lookup_global_writable]
+  rewrite_tac[Once eval_base_place_eqs, Once evaluate_def] >> metis_tac[lookup_global_writable]
 QED
 
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_AttributeTarget]:
@@ -4479,7 +4479,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_AttributeTarget]:
   gvs[int_calls_expr_def] >>
   Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   first_assum (drule_all_then strip_assume_tac) >>
   qpat_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
     (drule_all_then strip_assume_tac) >>
@@ -4503,7 +4503,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
   drule call_evaluation_safe_append_right >> strip_tac >>
   Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   rpt BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `!s pv t. eval_base_place _ _ _ = _ ==> _`
     (drule_then strip_assume_tac) >>
@@ -4540,7 +4540,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   gvs[well_typed_target_def] >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, get_place_def, return_def,
+  simp[NoAsms, Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
        raise_def, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `!env vt st res st'. _ ==> (case _ of INL pv => writable_place_result _ _ _ | INR _ => T)`
     (drule_all_then strip_assume_tac) >>
@@ -4582,7 +4582,7 @@ in walk parent end;
 Resume eval_scc_type_sound_results_mutual[Live_Base_Attribute_Selection]:
   RESUME_TAC >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   gvs[int_calls_expr_def] >>
   qpat_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
     (drule_all_then strip_assume_tac) >>
@@ -4604,7 +4604,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[Trace_Base_Attribute_Selection]:
   RESUME_TAC >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   gvs[int_calls_expr_def] >>
   imp_res_tac vyperPlaceFramesTheory.extend_place_state >> gvs[] >>
   qpat_x_assum `!env vt st res st'. _ ==> typed_scope_transition _ _`
@@ -4916,7 +4916,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
   (reverse (Cases_on `q`)
   >- (rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
       qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
+      simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
       simp[NoAsms, raise_def] >> strip_tac >> gvs[]) >>
   qpat_x_assum `!s'' pv t'. eval_base_place _ _ _ = _ ==> _`
     (qspecl_then [`st`,`x`,`r`] mp_tac) >>
@@ -4929,7 +4929,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
     disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
   rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
   qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
   simp[NoAsms, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   imp_res_tac read_result_state >> imp_res_tac vyperPlaceFramesTheory.extend_place_state >>
   gvs[evaluation_state_component_equality, typed_scope_transition_def] >>
@@ -4950,7 +4950,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Sele
   (reverse (Cases_on `q`)
   >- (rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
       qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
+      simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
       simp[NoAsms, raise_def] >> strip_tac >> gvs[]) >>
   qpat_x_assum `!s'' pv t'. eval_base_place _ _ _ = _ ==> _`
     (qspecl_then [`st`,`x`,`r`] mp_tac) >>
@@ -4969,7 +4969,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Sele
     disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
   rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
   qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
   simp[NoAsms, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   imp_res_tac read_result_state >> gvs[] >>
   Cases_on `res` >> simp[] >>

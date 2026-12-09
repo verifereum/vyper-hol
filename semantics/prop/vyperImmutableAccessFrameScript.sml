@@ -156,13 +156,13 @@ Theorem eval_base_place_immutable_access[local]:
 Proof
   measureInduct_on `base_assignment_target_size t` >>
   Cases_on `t` >> rpt gen_tac
-  >- simp[Once evaluate_def, bind_def, get_scopes_def,
+  >- simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def,
           type_check_def, assert_def, ignore_bind_def, return_def, raise_def,
           AllCaseEqs()]
-  >- (PairCases_on `p` >> simp[Once evaluate_def] >> strip_tac >>
+  >- (PairCases_on `p` >> simp[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
       drule lookup_global_immutable_origin >>
       simp[accesses_expr_def])
-  >> simp[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
+  >> simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
   rpt strip_tac >>
   `?path0. pv = PlaceR (ImmutablePlace src id path0)` by
     (Cases_on `pv` >>
@@ -183,7 +183,7 @@ Theorem eval_target_place_immutable_access[local]:
   eval_target_place cx t st = (INL (ImmutablePlace src id path),st') ==>
   MEM (WriteAcc (StateRef (src,id))) (accesses_target t)
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_immutable_access]
 QED

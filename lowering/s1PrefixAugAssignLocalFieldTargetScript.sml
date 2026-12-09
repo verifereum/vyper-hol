@@ -8,7 +8,7 @@ Theorem eval_target_local_field_state[local]:
   eval_target_place cx (AttributeTarget (NameTarget id) fld) st = (res,st') ==>
   st' = st
 Proof
-  simp[Once evaluate_def] >> simp[Once evaluate_def] >>
+  simp[Once eval_target_place_eq, Once evaluate_def] >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
   Cases_on `eval_base_place cx (NameTarget id) st` >>
   drule_then SUBST_ALL_TAC eval_base_place_NameTarget_preserves_state >>
   rename1 `eval_base_place cx (NameTarget id) st = (ans,st)` >>

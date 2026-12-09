@@ -553,8 +553,8 @@ Proof
   PairCases_on `nid` >>
   `!st. eval_target_place cx (TopLevelNameTarget (nid0,nid1)) st =
         bind (lookup_global cx nid0 nid1) get_place st` by
-    (gen_tac >> simp[Once evaluate_def] >>
-     simp[Once evaluate_def, bind_def]) >>
+    (gen_tac >> simp[Once eval_target_place_eq, Once evaluate_def] >>
+     simp[Once eval_base_place_eqs, Once evaluate_def, bind_def]) >>
   pop_assum (fn th => rewrite_tac[th]) >>
   Cases_on `get_module_code cx nid0` >>
   simp[bind_def, ignore_bind_def, lookup_global_def, record_storage_event_def,

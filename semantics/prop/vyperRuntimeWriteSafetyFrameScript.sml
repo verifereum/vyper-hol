@@ -131,7 +131,7 @@ Proof
   >~ [`eval_base_place cx (TopLevelNameTarget _)`]
   >- (simp[runtime_write_root_def, expr_writes_ok_def] >>
       rpt gen_tac >> strip_tac >> rpt gen_tac >>
-      simp[Once evaluate_def] >> strip_tac >> conj_tac
+      simp[Once eval_base_place_eqs] >> strip_tac >> conj_tac
       >- metis_tac[lookup_global_immutables] >>
       fs[runtime_write_roots_resolve_def] >>
       first_x_assum drule >> strip_tac >>
@@ -143,13 +143,13 @@ Proof
            record_storage_event_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[])
   >~ [`eval_base_place cx (NameTarget _)`]
-  >- (simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def, type_check_def,
+  >- (simp[Once eval_base_place_eqs, bind_def, ignore_bind_def, get_scopes_def, type_check_def,
            assert_def, check_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[])
   >~ [`eval_base_place cx (AttributeTarget _ _)`]
   >- (strip_tac >> simp[runtime_write_root_def, expr_writes_ok_def] >>
       strip_tac >> fs[] >> rpt gen_tac >>
-      simp[Once evaluate_def] >>
+      simp[Once eval_base_place_eqs] >>
       Cases_on `eval_base_place cx t st` >>
       rename1 `eval_base_place cx t st = (answer,mid)` >>
       first_x_assum drule >> strip_tac >>
@@ -376,7 +376,7 @@ Proof
   >>~- ([`eval_target_place cx t st = (res,st')`],
     fs[] >>
     qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-    simp_tac bool_ss [Once evaluate_def] >>
+    simp_tac bool_ss [eval_target_place_eq] >>
     Cases_on `eval_base_place cx t st` >>
     rename1 `eval_base_place cx t st = (answer,mid)` >>
     first_x_assum drule >> strip_tac >>
@@ -390,12 +390,13 @@ QED
 
 Resume runtime_writes_frame_mutual[subscript_target]:
   strip_tac >> simp[runtime_write_root_def, expr_writes_ok_def] >>
-  strip_tac >> fs[] >> rpt gen_tac >> simp[Once evaluate_def] >>
+  strip_tac >> fs[] >> rpt gen_tac >> simp[Once eval_base_place_eqs] >>
   Cases_on `eval_base_place cx t st` >>
   rename1 `eval_base_place cx t st = (answer,mid)` >>
   Cases_on `answer` >> simp[bind_def, raise_def] >> rpt strip_tac >> fs[] >>
   qpat_x_assum `!st res st'. eval_base_place _ _ _ = _ ==> _` drule >>
-  strip_tac >> first_x_assum drule >> strip_tac >>
+  strip_tac >> drule eval_base_place_success_ref >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
   Cases_on `eval_expr cx e mid` >>
   rename1 `eval_expr cx e mid = (ea,emid)` >>
   qpat_x_assum `!st res st'. eval_expr _ _ _ = _ ==> _` drule >>

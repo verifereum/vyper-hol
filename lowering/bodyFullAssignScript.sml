@@ -4384,7 +4384,7 @@ Proof
   strip_tac >>
   `~immutable_root cx bt` by (irule body_assign_storage_target_root_mods >> metis_tac[]) >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[aug_place_base_immutable_origin]
 QED
@@ -14595,7 +14595,7 @@ Proof
        (simp[Abbr `start`] >> drule read_result_gas_obs >> simp[]) >>
      drule gas_admissible_result >> disch_then irule >>
      qexistsl [`ff`,`prefix ++ gas_explicit marks s.vs_gas_readings`] >>
-     simp[Once evaluate_def, bind_def]) >>
+     simp[Once eval_target_place_eq, Once evaluate_def, bind_def]) >>
   `wr = INL ()` by drule_all_then ACCEPT_TAC placeRelayoutOutcomeTheory.memory_write_admissible_success >>
   qpat_x_assum `wr = INL ()` SUBST_ALL_TAC >>
   `ci_mono sa sm` by metis_tac[compile_expr_ci_mono,SND] >>

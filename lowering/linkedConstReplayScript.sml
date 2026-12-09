@@ -220,7 +220,7 @@ Proof
                rpt strip_tac >> irule const_computations_related_refl >> simp[]) >>
             simp[] >>
             qpat_x_assum `eval_base_place cx (SubscriptTarget tgt e) st0 = _` mp_tac >>
-            simp_tac bool_ss [evaluate_def, subst_consts_expr_mods_def, bind_def] >> metis_tac[])
+            simp_tac bool_ss [Once eval_base_place_eqs, evaluate_def, subst_consts_expr_mods_def, bind_def] >> metis_tac[])
         >~ [`b (AttributeTarget tgt id)`]
         >- (gvs[Abbr `b`, Abbr `B`] >> simp[Once well_typed_expr_def, AllCaseEqs()] >>
             rpt strip_tac >>

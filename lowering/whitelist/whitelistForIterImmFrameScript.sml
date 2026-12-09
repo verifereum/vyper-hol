@@ -25,14 +25,14 @@ Proof
   measureInduct_on `base_assignment_target_size target` >>
   Cases_on `target` >> rpt strip_tac
   >~ [`eval_base_place _ (NameTarget _) _ = _`]
-  >- gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
          type_check_def, assert_def, return_def, raise_def, AllCaseEqs(),
          place_access_def]
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget nsid) es = _` >>
-      PairCases_on `nsid` >> gvs[Once evaluate_def] >>
+      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
       drule vyperBareGlobalNameTheory.lookup_global_immutable_root >> simp[place_access_def]) >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
   drule vyperStoragePlaceProvenanceTheory.extend_place_immutable_root >> strip_tac >> gvs[] >>
   rename1 `eval_base_place cx inner _ = _` >>
   first_x_assum (qspec_then `inner` mp_tac) >> simp[] >>
@@ -44,7 +44,7 @@ Theorem eval_target_place_immutable_root:
   FST (place_access target []) = TopLevelNameTarget (src,id)
 Proof
   rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, get_place_def, return_def,
+  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
       raise_def, AllCaseEqs()] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_immutable_root]

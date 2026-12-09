@@ -96,9 +96,9 @@ Theorem eval_target_place_attr_toplevel:
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, bind_def, lift_option_type_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, bind_def, lift_option_type_def,
        return_def, LET_THM, ignore_bind_def, record_storage_event_def] >>
   Cases_on `evaluate_type (get_tenv cx) typ` >>
   simp[raise_def, return_def, extend_place_def, bind_def] >>
@@ -180,9 +180,9 @@ Theorem eval_target_place_attr_toplevel_action[local]:
         es with storage_trace :=
           es.storage_trace ++ [StorageRoot tr slot (StructTV fs)])
 Proof
-  strip_tac >> gen_tac >> simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def, lift_option_type_def,
+  strip_tac >> gen_tac >> simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, lift_option_type_def,
        bind_def, return_def, extend_place_def, extend_storage_place_def,
        get_place_def, ignore_bind_def, record_storage_event_def]
 QED

@@ -1033,7 +1033,7 @@ Theorem eval_base_place_immutable_root:
     base_target_root bt = TopLevelNameTarget (src,id)
 Proof
   recInduct base_target_root_ind >> rpt strip_tac >>
-  gvs[base_target_root_def, Once vyperInterpreterTheory.evaluate_def,
+  gvs[base_target_root_def, Once vyperInterpreterTheory.eval_base_place_eqs,
     vyperStateTheory.bind_def, vyperStateTheory.ignore_bind_def,
     vyperStateTheory.get_scopes_def, vyperStateTheory.type_check_def,
     vyperStateTheory.assert_def, vyperStateTheory.return_def,
@@ -1043,7 +1043,7 @@ Proof
   >- (drule vyperStoragePlaceProvenanceTheory.extend_place_immutable_root >> strip_tac >> gvs[] >>
       first_x_assum drule >> simp[]) >>
   rename1 `TopLevelNameTarget root` >> PairCases_on `root` >>
-  gvs[Once vyperInterpreterTheory.evaluate_def] >>
+  gvs[Once vyperInterpreterTheory.eval_base_place_eqs] >>
   drule vyperBareGlobalNameTheory.lookup_global_immutable_root >> simp[]
 QED
 
@@ -1051,7 +1051,7 @@ Theorem eval_target_place_immutable_root:
   eval_target_place cx bt st = (INL (ImmutablePlace src id path),st') ==>
   base_target_root bt = TopLevelNameTarget (src,id)
 Proof
-  simp[Once vyperInterpreterTheory.evaluate_def, vyperStateTheory.bind_def,
+  simp[vyperInterpreterTheory.eval_target_place_eq, vyperStateTheory.bind_def,
     AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   Cases_on `pv` >>
   gvs[vyperStateTheory.get_place_def, vyperStateTheory.return_def,
@@ -2424,7 +2424,7 @@ Proof
   simp_tac bool_ss [frame_place_expr_other, optionTheory.NOT_NONE_SOME] >>
   rpt strip_tac >>
   qpat_x_assum `_ = (res,st')` mp_tac >>
-  simp_tac bool_ss [Once evaluate_def] >>
+  simp_tac bool_ss [eval_target_place_eq, Once evaluate_def, Once eval_base_place_eqs] >>
   simp[return_def, raise_def] >> rpt strip_tac >>
   drule protected_cell_frame_at >> disch_then irule >>
   qpat_x_assum `_ = (res,st')` kall_tac >>
@@ -3091,6 +3091,7 @@ Proof
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
       qpat_x_assum `!a b c. eval_base_place _ _ _ = _ ==> _` drule >> strip_tac >>
+      drule eval_base_place_success_ref >> strip_tac >>
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
@@ -6067,7 +6068,7 @@ Proof
         rpt strip_tac >> irule const_computations_related_refl >> simp[]) >>
       simp[] >>
       qpat_x_assum `eval_base_place cx (SubscriptTarget tgt e) st = _` mp_tac >>
-      simp_tac bool_ss [evaluate_def, subst_consts_expr_def, bind_def] >>
+      simp_tac bool_ss [Once eval_base_place_eqs, evaluate_def, subst_consts_expr_def, bind_def] >>
       metis_tac[])
   >~ [`const_subst_expr_ok _ _ _ _ (Subscript ty a b)`]
   >- (simp[const_subst_expr_ok_def] >> disch_tac >>

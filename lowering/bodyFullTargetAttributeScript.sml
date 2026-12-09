@@ -236,7 +236,7 @@ Proof
     metis_tac[fn_has_code_split] >>
   `eval_base_place cx (AttributeTarget bt fld) =
      bind (eval_base_place cx bt) (\pv. extend_place cx pv (AttrSubscript fld))`
-    by simp[FUN_EQ_THM, Once evaluate_def] >>
+    by simp[FUN_EQ_THM, Once eval_base_place_eqs, Once evaluate_def] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> REWRITE_TAC [th]) >>
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     (qpat_x_assum `gas_admissible _ _ _` mp_tac >>

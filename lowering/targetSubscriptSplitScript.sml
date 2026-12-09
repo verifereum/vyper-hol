@@ -225,7 +225,7 @@ Theorem target_subscript_base_exempt_cert:
     (ignore_bind (eval_base_place cx (SubscriptTarget bt e)) (return ()))
     (es, s0) marks (err, ee) (leaf, sf)
 Proof
-  strip_tac >> once_rewrite_tac[evaluate_def] >>
+  strip_tac >> once_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >>
   rewrite_tac[ignore_bind_def, bind_assoc] >>
   irule gas_exempt_cert_error_result >> simp[ignore_bind_def]
 QED
@@ -259,7 +259,7 @@ Proof
   simp[gas_admissible_def] >> rpt strip_tac >>
   Cases_on `res` >- simp[target_res_ok_def] >>
   first_x_assum (qspec_then `gs` mp_tac) >>
-  once_rewrite_tac[evaluate_def] >> simp[bind_def] >>
+  once_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >> simp[bind_def] >>
   disch_then (qspecl_then [`INR y`, `ee`] mp_tac) >> simp[]
 QED
 
@@ -451,16 +451,16 @@ Proof
       imp_res_tac lookup_global_scopes >> gvs[])
   >- (rpt strip_tac >>
       qpat_x_assum `eval_base_place cx (AttributeTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
       imp_res_tac extend_place_state >> trace_scopes_tac >> metis_tac[])
   >- (rpt strip_tac >>
       qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
       imp_res_tac read_result_state >> imp_res_tac extend_place_state >>
       trace_scopes_tac >> metis_tac[])
   >- (rpt strip_tac >>
       qpat_x_assum `eval_target_place cx _ _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+      simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
       imp_res_tac get_place_state >> gvs[] >> metis_tac[])
 QED
 
@@ -557,13 +557,13 @@ Theorem target_subscript_local_base_live:
 Proof
   recInduct base_assignment_target_induct >> rpt conj_tac
   >- (rpt strip_tac >>
-      gvs[target_root_def, Once evaluate_def, bind_def, ignore_bind_def,
+      gvs[target_root_def, Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def,
           get_scopes_def, type_check_def, assert_def, return_def,
           raise_def, AllCaseEqs(), optionTheory.IS_SOME_EXISTS] >>
       simp[evaluate_subscripts_def])
   >- simp[target_root_def]
   >> rpt gen_tac >> strip_tac >> rpt gen_tac >>
-  simp[target_root_def, supported_expr_exists_def, Once evaluate_def,
+  simp[target_root_def, supported_expr_exists_def, Once eval_base_place_eqs, Once evaluate_def,
        bind_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
   first_x_assum drule_all >> strip_tac >> gvs[]
@@ -636,7 +636,7 @@ Theorem target_subscript_base_exception:
     (eval_base_place cx (SubscriptTarget bt e))
     (es, s0) marks (INR exc) fin r
 Proof
-  strip_tac >> once_rewrite_tac[evaluate_def] >>
+  strip_tac >> once_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >>
   irule gas_marked_exec_bind_exception >> simp[]
 QED
 

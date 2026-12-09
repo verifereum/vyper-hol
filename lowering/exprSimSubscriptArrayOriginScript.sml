@@ -23,8 +23,8 @@ Theorem eval_base_place_memory_origin:
 Proof
   completeInduct_on `base_assignment_target_size bt` >>
   Cases_on `bt` >> rpt strip_tac >>
-  gvs[toplevel_target_def, Once evaluate_def, bind_def, AllCaseEqs()]
-  >- (PairCases_on `p` >> gvs[Once evaluate_def] >>
+  gvs[toplevel_target_def, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()]
+  >- (PairCases_on `p` >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
       gvs[lookup_global_not_memory]) >>
   drule extend_place_memory_origin >> strip_tac >> gvs[] >>
   first_x_assum (qspec_then `base_assignment_target_size b` mp_tac) >>
@@ -67,7 +67,7 @@ Theorem code_target_not_memory:
   !id path. p <> MemoryPlace id path
 Proof
   strip_tac >> drule_all compile_code_target_toplevel >> strip_tac >>
-  gvs[Once evaluate_def, bind_def, get_place_def, return_def, raise_def,
+  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def, raise_def,
       AllCaseEqs()] >> rpt strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   drule eval_base_place_memory_origin >> simp[]

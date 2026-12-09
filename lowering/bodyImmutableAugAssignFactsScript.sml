@@ -91,8 +91,8 @@ Theorem immutable_augassign_source_prefix:
     place_type_value cx (ImmutablePlace src id []) es = (INL tv,es)
 Proof
   rpt strip_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, lookup_global_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def,
        get_immutables_def, get_address_immutables_def, get_place_def,
        read_place_def, place_type_value_def, bind_def, return_def,
        lift_option_type_def, lift_sum_def, evaluate_subscripts_def,

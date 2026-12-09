@@ -42,7 +42,7 @@ Theorem immutable_toplevel_target_prefix:
 Proof
   strip_tac >> irule gas_prefix_full_no_outcome >>
   simp[evaluate_storage_trace_frame] >>
-  rewrite_tac[eval_target_place_as_bind] >> simp[Once evaluate_def] >>
+  rewrite_tac[eval_target_place_as_bind] >> simp[Once eval_target_place_eq, Once evaluate_def] >>
   rpt gen_tac >>
   Cases_on `lookup_global cx src id (es with gas_obs := gobs)` >>
   drule lookup_global_no_outcome >>

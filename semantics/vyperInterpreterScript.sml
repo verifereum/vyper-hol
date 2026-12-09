@@ -1917,40 +1917,15 @@ Definition evaluate_def:
     vs <- eval_exprs cx es;
     return $ v::vs
   od ∧
-  eval_base_place cx (NameTarget id) = do
+  eval_target_reference cx (NameTarget id) = do
     sc <- get_scopes;
     type_check (IS_SOME (lookup_scopes id sc)) "NameTarget not in scope";
-    return (PlaceR (MemoryPlace id []))
+    return (PlaceR (MemoryPlace id []), [])
   od ∧
-  eval_base_place cx (TopLevelNameTarget (src,id)) = lookup_global cx src id ∧
-  eval_base_place cx (AttributeTarget t id) = do
-    pv <- eval_base_place cx t;
-    extend_place cx pv (AttrSubscript id)
+  eval_target_reference cx (TopLevelNameTarget (src,id)) = do
+    pv <- lookup_global cx src id;
+    return (pv, [])
   od ∧
-  eval_base_place cx (SubscriptTarget t e) = do
-    pv <- eval_base_place cx t;
-    tv <- eval_expr cx e;
-    v <- read_result cx tv;
-    extend_place cx pv (ValueSubscript v)
-  od ∧
-  eval_target_place cx t = do
-    pv <- eval_base_place cx t;
-    get_place pv
-  od ∧
-  assign_tuple_targets cx (BaseTarget t) v = do
-    p <- eval_target_place cx t;
-    write_place cx p v
-  od ∧
-  assign_tuple_targets cx (TupleTarget gs) v =
-    (case v of
-     | ArrayV (TupleV vs) => assign_tuple_target_list cx gs vs
-     | _ => raise (Error (TypeError "TupleTarget value"))) ∧
-  assign_tuple_target_list cx [] [] = return () ∧
-  assign_tuple_target_list cx (g::gs) (v::vs) = do
-    assign_tuple_targets cx g v;
-    assign_tuple_target_list cx gs vs
-  od ∧
-  assign_tuple_target_list cx gs vs = raise (Error (TypeError "TupleTarget length")) ∧
   eval_target_reference cx (AttributeTarget t id) = do
     (pv, ancestors) <- eval_target_reference cx t;
     field <- extend_place cx pv (AttrSubscript id);
@@ -1965,10 +1940,24 @@ Definition evaluate_def:
        return (elem, ancestors ++ [(pv,sb)])
     od
   od ∧
-  eval_target_reference cx t = do
-    pv <- eval_base_place cx t;
-    return (pv, [])
-  od
+  eval_target_place cx t = do
+    r <- eval_target_reference cx t;
+    get_place (FST r)
+  od ∧
+  assign_tuple_targets cx (BaseTarget t) v = do
+    p <- eval_target_place cx t;
+    write_place cx p v
+  od ∧
+  assign_tuple_targets cx (TupleTarget gs) v =
+    (case v of
+     | ArrayV (TupleV vs) => assign_tuple_target_list cx gs vs
+     | _ => raise (Error (TypeError "TupleTarget value"))) ∧
+  assign_tuple_target_list cx [] [] = return () ∧
+  assign_tuple_target_list cx (g::gs) (v::vs) = do
+    assign_tuple_targets cx g v;
+    assign_tuple_target_list cx gs vs
+  od ∧
+  assign_tuple_target_list cx gs vs = raise (Error (TypeError "TupleTarget length"))
 Termination
   qexists_tac `measure (λx. case x of
     INL (cx,s) => 4 * stmt_bound (remcode cx) s
@@ -1981,10 +1970,7 @@ Termination
   | INR (INR (INR (INR (INR (INR (INL (cx,t))))))) => 4 * base_target_bound (remcode cx) t
   | INR (INR (INR (INR (INR (INR (INR (INL (cx,t)))))))) => 4 * base_target_bound (remcode cx) t + 1
   | INR (INR (INR (INR (INR (INR (INR (INR (INL (cx,g,v))))))))) => 4 * target_bound (remcode cx) g + 2
-  | INR (INR (INR (INR (INR (INR (INR (INR (INR (INL (cx,gs,vs)))))))))) =>
-      4 * targets_bound (remcode cx) gs + 2
-  | INR (INR (INR (INR (INR (INR (INR (INR (INR (INR (cx,t)))))))))) =>
-      4 * base_target_bound (remcode cx) t + 1)`
+  | INR (INR (INR (INR (INR (INR (INR (INR (INR (cx,gs,vs))))))))) => 4 * targets_bound (remcode cx) gs + 2)`
   \\ conj_tac >- simp[prim_recTheory.WF_measure]
   \\ rpt conj_tac
   \\ simp_tac pure_ss [prim_recTheory.measure_def, relationTheory.inv_image_def,
@@ -2042,6 +2028,59 @@ Termination
   >> simp[exprs_bound_TAKE_DROP, exprs_bound_TAKE, exprs_bound_DROP, DROP_DROP_T,
           exprs_bound_create_operand_order]
 End
+
+Definition eval_base_place_def:
+  eval_base_place cx t = do
+    r <- eval_target_reference cx t;
+    return (FST r)
+  od
+End
+
+Theorem eval_base_place_eqs:
+  eval_base_place cx (NameTarget id) = do
+    sc <- get_scopes;
+    type_check (IS_SOME (lookup_scopes id sc)) "NameTarget not in scope";
+    return (PlaceR (MemoryPlace id []))
+  od ∧
+  eval_base_place cx (TopLevelNameTarget (src,id)) = lookup_global cx src id ∧
+  eval_base_place cx (AttributeTarget t id) = do
+    pv <- eval_base_place cx t;
+    extend_place cx pv (AttrSubscript id)
+  od ∧
+  eval_base_place cx (SubscriptTarget t e) = do
+    pv <- eval_base_place cx t;
+    tv <- eval_expr cx e;
+    v <- read_result cx tv;
+    extend_place cx pv (ValueSubscript v)
+  od
+Proof
+  rpt conj_tac >>
+  simp[eval_base_place_def, Once evaluate_def, ignore_bind_def, bind_assoc,
+       bind_return, LET_THM, FUN_EQ_THM, bind_def, return_def, pairTheory.UNCURRY] >>
+  rpt gen_tac >>
+  rpt (CASE_TAC >> gvs[return_def])
+QED
+
+Theorem eval_target_place_eq:
+  eval_target_place cx t = bind (eval_base_place cx t) get_place
+Proof
+  simp[Once evaluate_def, eval_base_place_def, bind_assoc, bind_return]
+QED
+
+Theorem eval_base_place_reference_bridge:
+  (eval_base_place cx t st = (INL pv,st') ⇔
+    ∃anc. eval_target_reference cx t st = (INL (pv,anc),st')) ∧
+  (eval_base_place cx t st = (INR err,st') ⇔
+    eval_target_reference cx t st = (INR err,st')) ∧
+  SND (eval_target_reference cx t st) = SND (eval_base_place cx t st)
+Proof
+  Cases_on `eval_target_reference cx t st` >>
+  rename1 `eval_target_reference cx t st = (res,mid)` >>
+  Cases_on `res` >> simp[eval_base_place_def, bind_def, return_def] >>
+  rename1 `FST result` >> PairCases_on `result` >> simp[]
+QED
+
+Theorem eval_base_place_success_ref = iffLR (CONJUNCT1 eval_base_place_reference_bridge)
 
 Theorem eval_exprs_length:
   ∀es cx st vs rt.

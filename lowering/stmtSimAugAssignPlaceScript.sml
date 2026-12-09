@@ -152,7 +152,7 @@ Theorem aug_place_eval_cases:
 Proof
   Cases_on `eval_target_place cx t es` >> rename1 `_ = (rp,stp)` >>
   Cases_on `rp` >>
-  simp[Once evaluate_def, bind_def] >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
   rename1 `eval_target_place cx t es = (INL p,stp)` >>
   Cases_on `read_place cx p stp` >>
   rename1 `read_place cx p stp = (rread,sread)` >>
@@ -285,7 +285,7 @@ Theorem aug_place_name_root_memory:
   eval_target_place cx t es = (INL p,st) ==>
   ?path. p = MemoryPlace id path
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   drule_all aug_place_name_root_base >> strip_tac >>
   gvs[get_place_def, return_def]
 QED

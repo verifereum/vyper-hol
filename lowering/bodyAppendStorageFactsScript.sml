@@ -56,7 +56,7 @@ Theorem append_storage_target_eval:
      es with storage_trace := es.storage_trace ++ [StorageRoot tr slot tv])
 Proof
   strip_tac >>
-  simp[Once evaluate_def] >> simp[Once evaluate_def] >>
+  simp[Once eval_target_place_eq, Once evaluate_def] >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
   simp[lookup_global_def, bind_def, ignore_bind_def, lift_option_type_def,
        record_storage_event_def, return_def, get_place_def, LET_THM]
 QED

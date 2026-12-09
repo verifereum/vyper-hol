@@ -3424,8 +3424,8 @@ Proof
      qpat_assum `!src' id' ty' tv' v. _` (drule_all_then mp_tac) >> simp[]) >>
   `eval_target_place cx (TopLevelNameTarget (src,id)) st =
       (INL (ImmutablePlace src id []),st)` by
-    (simp[Once evaluate_def, bind_def] >>
-     simp[Once evaluate_def, lookup_global_def, get_immutables_def,
+    (simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+     simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, get_immutables_def,
           get_address_immutables_def, get_place_def, bind_def, return_def,
           lift_option_type_def, lift_sum_def]) >>
   `off + type_memory_size tv <= lo` by

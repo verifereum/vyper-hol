@@ -331,13 +331,13 @@ Proof
   >- (PairCases_on `nsid` >> simp[immutable_root_def, target_root_def] >>
       rpt strip_tac >>
       qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, lookup_global_def, bind_def,
+      simp[Once eval_base_place_eqs, Once evaluate_def, lookup_global_def, bind_def,
            lift_option_type_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >>
       Cases_on `FLOOKUP imms nsid1` >> gvs[return_def, raise_def]) >>
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ es = (INL pv,ee)` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   `immutable_root cx bt` by fs[immutable_root_def,target_root_def] >>
   first_x_assum drule_all >> strip_tac >> gvs[] >>
   qpat_x_assum `extend_place _ _ _ _ = _` mp_tac >>
@@ -351,8 +351,8 @@ Theorem immutable_target_attribute_source:
   bind (eval_target_place cx bt)
     (\p. bind (extend_place cx (PlaceR p) (AttrSubscript fld)) get_place)
 Proof
-  strip_tac >> simp[FUN_EQ_THM, Once evaluate_def] >> gen_tac >>
-  simp[Once evaluate_def, Once evaluate_def, bind_def] >>
+  strip_tac >> simp[FUN_EQ_THM, Once eval_target_place_eq, Once evaluate_def] >> gen_tac >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx bt x` >> Cases_on `q` >> simp[] >>
   drule_all immutable_target_base_place_result >> strip_tac >>
   simp[get_place_def, return_def]

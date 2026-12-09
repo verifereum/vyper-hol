@@ -1317,8 +1317,7 @@ Definition recheck_target_index_def:
 End
 
 val () = recheck_target_index_def
-  |> SRULE [FUN_EQ_THM, bind_def, ignore_bind_def, LET_RATOR,
-            eval_result_CASE_rator]
+  |> SRULE [FUN_EQ_THM, bind_def, ignore_bind_def, eval_result_CASE_rator]
   |> cv_auto_trans;
 
 Definition recheck_target_indices_def:

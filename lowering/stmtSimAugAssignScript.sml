@@ -58,8 +58,8 @@ Theorem eval_target_place_local:
     place_type_value cx (MemoryPlace id []) es = (INL entry.type, es)
 Proof
   rpt strip_tac >>
-  simp[Once evaluate_def, bind_def, get_place_def, return_def] >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
        type_check_def, assert_def, return_def, get_place_def] >>
   simp[read_place_def, place_type_value_def, bind_def, get_scopes_def,
        lift_option_type_def, return_def, read_memory_path_def,

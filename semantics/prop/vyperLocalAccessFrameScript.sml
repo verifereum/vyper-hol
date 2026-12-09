@@ -94,16 +94,16 @@ Theorem eval_base_place_memory_access:
 Proof
   measureInduct_on `base_assignment_target_size t` >>
   Cases_on `t` >> rpt gen_tac
-  >- (simp[Once evaluate_def, bind_def, get_scopes_def,
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def,
            type_check_def, assert_def, ignore_bind_def, return_def, raise_def,
            accesses_expr_def, AllCaseEqs()] >> rpt strip_tac >> gvs[])
-  >- (PairCases_on `p` >> simp[Once evaluate_def] >>
+  >- (PairCases_on `p` >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
       metis_tac[lookup_global_not_memory])
-  >- (simp[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
       rpt strip_tac >> drule extend_place_memory_origin >>
       strip_tac >> gvs[] >> first_x_assum (qspec_then `b` mp_tac) >>
       simp[] >> metis_tac[])
-  >> simp[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
+  >> simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
   rpt strip_tac >> drule extend_place_memory_origin >>
   strip_tac >> gvs[] >> first_x_assum (qspec_then `b` mp_tac) >>
       simp[] >> metis_tac[]
@@ -113,7 +113,7 @@ Theorem eval_target_place_memory_access:
   eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
   MEM (WriteAcc (LocalRef id)) (accesses_target t)
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_memory_access]
 QED
@@ -125,16 +125,16 @@ Theorem eval_base_place_memory_read:
 Proof
   measureInduct_on `base_assignment_target_size t` >>
   Cases_on `t` >> rpt gen_tac
-  >- (simp[Once evaluate_def, bind_def, get_scopes_def,
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def,
            type_check_def, assert_def, ignore_bind_def, return_def, raise_def,
            accesses_expr_def, AllCaseEqs()] >> rpt strip_tac >> gvs[])
-  >- (PairCases_on `p` >> simp[Once evaluate_def] >>
+  >- (PairCases_on `p` >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
       metis_tac[lookup_global_not_memory])
-  >- (simp[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
       rpt strip_tac >> drule extend_place_memory_origin >>
       strip_tac >> gvs[] >> first_x_assum (qspec_then `b` mp_tac) >>
       simp[] >> metis_tac[])
-  >> simp[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
+  >> simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
   rpt strip_tac >> drule extend_place_memory_origin >>
   strip_tac >> gvs[] >> first_x_assum (qspec_then `b` mp_tac) >>
   simp[] >> metis_tac[]
@@ -144,7 +144,7 @@ Theorem eval_target_place_memory_read:
   eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
   MEM (ReadAcc (LocalRef id)) (accesses_target t)
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_memory_read]
 QED

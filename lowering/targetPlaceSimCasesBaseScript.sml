@@ -115,7 +115,7 @@ Proof
   >- (strip_tac >> rpt gen_tac >> strip_tac >>
       imp_res_tac (cj 2 target_pre_sub) >>
       qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
       Cases_on `eval_base_place cx bt es` >> rename1 `(r1, es1)` >>
       `expr_sim_inv cenv cx env es1` by metis_tac[] >>
       reverse (Cases_on `r1`) >> simp[] >- (strip_tac >> gvs[]) >>
@@ -134,7 +134,7 @@ Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   imp_res_tac (cj 1 target_pre_sub) >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx bt es` >> rename1 `(r1, es1)` >>
   Cases_on `r1` >> simp[] >> strip_tac >> gvs[] >>
   imp_res_tac extend_place_state >> gvs[] >>
@@ -490,7 +490,7 @@ Proof
     metis_tac[fn_has_code_split] >>
   `eval_base_place cx (AttributeTarget bt fld) =
      bind (eval_base_place cx bt) (\pv. extend_place cx pv (AttrSubscript fld))`
-    by simp[FUN_EQ_THM, Once evaluate_def] >>
+    by simp[FUN_EQ_THM, Once eval_base_place_eqs, Once evaluate_def] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >>
                       REWRITE_TAC [th]) >>
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by

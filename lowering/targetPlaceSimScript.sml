@@ -395,7 +395,7 @@ Resume target_toplevel_case[storage]:
   conj_tac
   >- (`!gs. eval_base_place cx (TopLevelNameTarget (src,id)) (es with gas_obs := gs) =
             (INL (PlaceR (StoragePlace tr (n2w slot) tv)), es1 with gas_obs := gs)` by
-        (gen_tac >> asm_simp_tac (srw_ss()) [Once evaluate_def, lookup_global_def,
+        (gen_tac >> asm_simp_tac (srw_ss()) [Once eval_base_place_eqs, Once evaluate_def, lookup_global_def,
            bind_def, ignore_bind_def, record_storage_event_def,
            lift_option_type_def, return_def, LET_THM, Abbr `es1`]) >>
       simp[gasSummaryTheory.gas_marked_exec_def, fragGasModeTheory.gas_marked_path_def,
@@ -432,7 +432,7 @@ Resume target_toplevel_case[mapping]:
   conj_tac
   >- (`!gs. eval_base_place cx (TopLevelNameTarget (src,id)) (es with gas_obs := gs) =
             (INL (HashMapRef tr (n2w slot) kt vt'), es with gas_obs := gs)` by
-        (gen_tac >> asm_simp_tac (srw_ss()) [Once evaluate_def, lookup_global_def,
+        (gen_tac >> asm_simp_tac (srw_ss()) [Once eval_base_place_eqs, Once evaluate_def, lookup_global_def,
            bind_def, lift_option_type_def, return_def, LET_THM]) >>
       simp[gasSummaryTheory.gas_marked_exec_def, fragGasModeTheory.gas_marked_path_def,
            fragGasPathTheory.gas_path_rules]) >>
@@ -469,11 +469,11 @@ Proof
     target_root bt = NameTarget id)` suffices_by simp[] >>
   ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
   simp[] >> rpt conj_tac >> rpt gen_tac
-  >- simp[Once evaluate_def, bind_def, get_scopes_def, ignore_bind_def,
+  >- simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, ignore_bind_def,
           type_check_def, assert_def, return_def, raise_def, AllCaseEqs(), target_root_def]
-  >- (PairCases_on `p` >> simp[Once evaluate_def] >> metis_tac[lookup_global_not_memory]) >>
+  >- (PairCases_on `p` >> simp[Once eval_base_place_eqs, Once evaluate_def] >> metis_tac[lookup_global_not_memory]) >>
   rpt strip_tac >> qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >> drule extend_place_memory_origin >> strip_tac >> gvs[] >>
   simp[target_root_def] >> metis_tac[]
 QED
@@ -498,12 +498,12 @@ Proof
     ?path. out = PlaceR (MemoryPlace id path))` suffices_by simp[] >>
   ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
   simp[target_root_def] >> rpt conj_tac >> rpt gen_tac
-  >- (simp[Once evaluate_def, bind_def, get_scopes_def, ignore_bind_def,
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, ignore_bind_def,
            type_check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
       metis_tac[])
   >> rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   first_x_assum (drule_all_then strip_assume_tac) >>
   gvs[] >> metis_tac[aug_place_extend_name_memory]

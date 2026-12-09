@@ -663,7 +663,7 @@ Proof
   rpt conj_tac >> rpt gen_tac
   >~ [`eval_base_place _ (TopLevelNameTarget _)`]
   >- (rename1 `TopLevelNameTarget key` >> PairCases_on `key` >>
-      simp[evaluate_def, vyperLookupStorageScopesTheory.lookup_global_with_scopes] >>
+      simp[Once eval_base_place_eqs, evaluate_def, vyperLookupStorageScopesTheory.lookup_global_with_scopes] >>
       conj_tac >- (rpt gen_tac >> Cases_on `lookup_global cx key0 key1 s` >> simp[]) >>
       metis_tac[vyperLocalAccessFrameTheory.lookup_global_not_memory]) >>
   disch_tac >> gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
@@ -671,11 +671,11 @@ Proof
     (qspec_then `cx` mp_tac) >>
   (impl_tac >- metis_tac[]) >> strip_tac >>
   rpt conj_tac
-  >- (pure_rewrite_tac[evaluate_def] >>
+  >- (pure_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >>
       irule intcall_args_scope_bind >> reverse conj_tac >- first_assum ACCEPT_TAC >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       irule intcall_args_extend_place_scope_action >> metis_tac[])
-  >- (gvs[evaluate_def, bind_def, AllCaseEqs()] >>
+  >- (gvs[Once eval_base_place_eqs, evaluate_def, bind_def, AllCaseEqs()] >>
       rpt strip_tac >> CCONTR_TAC >> gvs[] >>
       drule vyperLocalAccessFrameTheory.extend_place_memory_origin >> metis_tac[])
   >- (qpat_assum `!e'. MEM e' _ \/ e' = e ==> _` (qspec_then `e` mp_tac) >>
@@ -1084,7 +1084,7 @@ Resume intcall_args_defaults_scope_with_code_addr[pop]:
   >- (irule intcall_args_nonlocal_base_scope >>
       rpt strip_tac >> gvs[EVERY_MEM] >>
       metis_tac[intcall_args_target_indices_typed]) >>
-  simp_tac bool_ss [evaluate_def, bind_assoc] >>
+  simp_tac bool_ss [Once eval_base_place_eqs, evaluate_def, bind_assoc] >>
   conj_tac
   >- (irule intcall_args_scope_bind >> reverse conj_tac
       >- first_assum ACCEPT_TAC >>

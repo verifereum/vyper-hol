@@ -380,7 +380,7 @@ Theorem eval_base_place_labelled_region:
 Proof
   measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >>
   rpt gen_tac >> TRY (PairCases_on `p`) >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs(), get_scopes_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), get_scopes_def,
        type_check_def, assert_def, ignore_bind_def, return_def, raise_def,
        accesses_expr_def] >>
   rpt strip_tac >> gvs[]
@@ -404,7 +404,7 @@ Theorem eval_target_place_labelled_region:
     declared_storage_region cx mid n keys = SOME (tr,root,tv) /\
     storage_subregion tv path delta leaf /\ slot = root + n2w delta
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   drule eval_base_place_labelled_region >> strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >> metis_tac[]
 QED
@@ -2401,7 +2401,7 @@ Resume evaluate_finite_frame[base_subscript]:
   qpat_x_assum `^frame cx A st s1` (mk_asm "prefix") >>
   asm_x "base_ih" kall_tac >>
   qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   reverse (Cases_on `r1`) >> simp[]
   >- (strip_tac >> gvs[] >> asm "prefix" (ACCEPT_TAC o SRULE [])) >>
   strip_tac >>

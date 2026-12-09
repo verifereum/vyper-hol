@@ -250,14 +250,14 @@ Proof
   measureInduct_on `base_assignment_target_size target` >>
   Cases_on `target` >> rpt strip_tac
   >~ [`eval_base_place _ (NameTarget _) _ = _`]
-  >- gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
          type_check_def, assert_def, return_def, raise_def, AllCaseEqs(),
          place_access_def]
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget nsid) es = _` >>
-      PairCases_on `nsid` >> gvs[Once evaluate_def] >>
+      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
       metis_tac[lookup_global_not_memory]) >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
   drule extend_place_memory_origin >> strip_tac >> gvs[] >>
   rename1 `eval_base_place cx inner _ = _` >>
   first_x_assum (qspec_then `inner` mp_tac) >> simp[] >>
@@ -270,7 +270,7 @@ Theorem eval_target_place_memory_root:
     FST (place_access target []) = NameTarget root
 Proof
   rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, get_place_def, return_def,
+  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
       raise_def, AllCaseEqs()] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_memory_root]
@@ -427,7 +427,7 @@ Proof
   (qpat_x_assum `_ \/ !e. _` kall_tac >>
    qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
    qpat_x_assum `_ _ _ st = (res,st')` mp_tac >>
-   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+   simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
         return_def, raise_def, type_check_def, assert_def, get_scopes_def,
         check_def] >>
    rpt strip_tac >>
@@ -653,7 +653,7 @@ Proof
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`] >- suspend "TopLevelNameTarget"
   >>
   (qpat_x_assum `_ _ _ st = (res,st')` mp_tac >>
-   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+   simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
         return_def, raise_def, type_check_def, assert_def, get_scopes_def,
         check_def] >>
    rpt strip_tac >>
@@ -786,16 +786,16 @@ Proof
   measureInduct_on `base_assignment_target_size target` >>
   Cases_on `target` >> rpt strip_tac
   >~ [`eval_base_place _ (NameTarget _) _ = _`]
-  >- gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
          type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget nsid) es = _` >>
-      PairCases_on `nsid` >> gvs[Once evaluate_def] >>
+      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
       metis_tac[lookup_global_scopes]) >>
   gvs[supportedTargetsTheory.supported_target_info_def,
       supported_expr_exists_def,
       AllCaseEqs()] >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
   imp_res_tac extend_place_state >> imp_res_tac read_result_state >> gvs[] >>
   trace_scopes_tac >>
   rename1 `supported_target_info tops bindings inner = SOME inner_pt` >>
@@ -813,7 +813,7 @@ Theorem supported_target_place_scopes:
     eval_target_place cx target es = (res,es') ==> es'.scopes = es.scopes
 Proof
   rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
   imp_res_tac supported_target_eval_scopes >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
 QED

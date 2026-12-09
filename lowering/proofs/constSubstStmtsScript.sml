@@ -79,7 +79,7 @@ Theorem const_subst_context_target_frame[local]:
   const_cells_agree roots st'
 Proof
   strip_tac >>
-  `eval_target_place cx bt st = (res,st')` by simp[evaluate_def] >>
+  `eval_target_place cx bt st = (res,st')` by simp[Once eval_target_place_eq, evaluate_def] >>
   irule protected_cell_frame_cells_agree >>
   qexists `st` >> simp[] >> rpt strip_tac >>
   drule_all const_subst_context_frames >> strip_tac >>

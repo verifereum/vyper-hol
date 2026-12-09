@@ -185,7 +185,7 @@ Resume target_subscript_sim_prefix[base]:
      bind (eval_base_place cx bt)
        (\pv. bind (bind (eval_expr cx e) (read_result cx))
                   (\v. extend_place cx pv (ValueSubscript v)))` by
-    simp[FUN_EQ_THM, Once evaluate_def, bind_assoc] >>
+    simp[FUN_EQ_THM, Once eval_base_place_eqs, Once evaluate_def, bind_assoc] >>
   pop_assum (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> REWRITE_TAC [th]) >>
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     (qpat_assum `gas_admissible (bind _ _) _ _`

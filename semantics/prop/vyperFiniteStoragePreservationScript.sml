@@ -223,12 +223,12 @@ Theorem eval_base_place_observed_region:
     slot = n2w offset + n2w delta
 Proof
   measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt`
-  >- simp[Once evaluate_def, bind_def, get_scopes_def, return_def,
+  >- simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, return_def,
           type_check_def, assert_def, ignore_bind_def, raise_def, AllCaseEqs()]
-  >- (PairCases_on `p` >> pure_once_rewrite_tac[evaluate_def] >>
+  >- (PairCases_on `p` >> pure_once_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >>
       metis_tac[lookup_global_observed_region])
   >> rpt gen_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
   gvs[] >>
   qmatch_assum_rename_tac `eval_base_place cx child st = (INL child_pv,child_st)` >>
   qpat_x_assum `!y. _` (qspec_then `child` mp_tac) >>
@@ -254,7 +254,7 @@ Theorem eval_target_place_observed_region:
     storage_subregion tv path delta leaf /\
     slot = n2w offset + n2w delta
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[SRULE [] eval_base_place_observed_region]
 QED
@@ -1236,7 +1236,7 @@ QED
 Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_NameTarget]:
   rpt gen_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, get_scopes_def, type_check_def, assert_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, get_scopes_def, type_check_def, assert_def,
        ignore_bind_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[]
 QED
@@ -1244,7 +1244,7 @@ QED
 Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_TopLevelNameTarget]:
   rpt gen_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def] >> strip_tac >>
+  simp[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
   imp_res_tac vyperStatePreservationTheory.lookup_global_state >>
   qpat_x_assum `st' = _` (fn th => once_rewrite_tac[th]) >>
   gvs[storage_well_formed_on_def, get_storage_def]
@@ -1426,7 +1426,7 @@ QED
 Resume eval_storage_well_formed_on_mutual[TargetPlace]:
   rpt gen_tac >> strip_tac >> gvs[well_typed_target_def] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   imp_res_tac get_place_state >> gvs[] >>
   first_x_assum drule_all >> simp[]
 QED
@@ -2371,7 +2371,7 @@ Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_AttributeTarget]:
   simp[vyperTypeEnvTheory.type_place_target_AttributeTarget] >> strip_tac >>
   gvs[int_calls_expr_def] >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   imp_res_tac extend_place_state >> gvs[] >>
   `storage_observations_ok cx H s''.storage_trace` by
     (qpat_x_assum `!env vt st res st'. _` kall_tac >>
@@ -2391,7 +2391,7 @@ Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_SubscriptTarget]:
   qpat_x_assum `type_place_target _ (SubscriptTarget _ _) = _` mp_tac >>
   rewrite_tac[vyperTypeEnvTheory.type_place_target_SubscriptTarget] >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
+  simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx bt st` >> rename1 `eval_base_place cx bt st = (br,st1)` >>
   reverse (Cases_on `br`)
   >- (qpat_x_assum `!s pv t. eval_base_place cx bt s = (INL pv,t) ==> _` kall_tac >> simp_tac(srw_ss())[] >>

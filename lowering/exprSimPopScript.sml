@@ -101,8 +101,8 @@ Theorem eval_target_place_name:
     IS_SOME (lookup_scopes id es.scopes) ==>
     eval_target_place cx (NameTarget id) es = (INL (MemoryPlace id []), es)
 Proof
-  rpt strip_tac >> simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  rpt strip_tac >> simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
        type_check_def, assert_def, return_def, get_place_def]
 QED
 

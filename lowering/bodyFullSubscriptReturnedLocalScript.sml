@@ -140,7 +140,7 @@ Proof
   FIRST [qpat_x_assum `eval_expr _ _ _ = _` mp_tac,
          qpat_x_assum `eval_base_place _ _ _ = _` mp_tac,
          qpat_x_assum `eval_target_place _ _ _ = _` mp_tac] >>
-  simp[NoAsms, Once evaluate_def, bind_def, ignore_bind_def,
+  simp[NoAsms, Once eval_target_place_eq, Once evaluate_def, bind_def, ignore_bind_def,
        return_def, raise_def, get_scopes_def, type_check_def, assert_def, AllCaseEqs(),
        lookup_global_not_memory] >> strip_tac >> gvs[]
   >>~- ([`?initial v. lookup_scopes _ _.scopes = SOME initial /\

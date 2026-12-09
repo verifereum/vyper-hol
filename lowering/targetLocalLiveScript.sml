@@ -176,10 +176,10 @@ Theorem eval_base_place_mods_inv:
     eval_base_place cx t s = (r,s') ==> expr_sim_inv_mods mods cenv cx env s'
 Proof
   recInduct base_assignment_target_induct >> rpt conj_tac >> rpt gen_tac
-  >- (simp[Once evaluate_def, get_scopes_def, bind_def, ignore_bind_def,
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, get_scopes_def, bind_def, ignore_bind_def,
            type_check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[])
-  >- (PairCases_on `nsid` >> simp[Once evaluate_def] >>
+  >- (PairCases_on `nsid` >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
       rpt strip_tac >> imp_res_tac vyperStatePreservationTheory.lookup_global_state >>
       rpt (qpat_x_assum `_ = _ with storage_trace := _` SUBST1_TAC) >> simp[])
   >- suspend "subscript"
@@ -188,7 +188,7 @@ QED
 Resume eval_base_place_mods_inv[subscript]:
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
   strip_tac >> gvs[target_indices_pre_mods_def] >>
   imp_res_tac read_result_state >> imp_res_tac extend_place_state >>
   rpt (qpat_x_assum `_ = _ with storage_trace := _` SUBST1_TAC) >> gvs[] >>
@@ -199,7 +199,7 @@ QED
 Resume eval_base_place_mods_inv[attribute]:
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
   strip_tac >> gvs[target_indices_pre_mods_def] >>
   imp_res_tac extend_place_state >>
   rpt (qpat_x_assum `_ = _ with storage_trace := _` SUBST1_TAC) >> gvs[] >> metis_tac[]
@@ -261,7 +261,7 @@ Theorem local_base_fixed_shape_mods[local]:
 Proof
   recInduct base_assignment_target_induct >> rpt conj_tac
   >- (rpt gen_tac >>
-      simp[target_root_def, Once well_typed_expr_def, Once evaluate_def,
+      simp[target_root_def, Once well_typed_expr_def, Once eval_base_place_eqs, Once evaluate_def,
            bind_def, ignore_bind_def, get_scopes_def, type_check_def,
            assert_def, check_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[] >>
@@ -274,7 +274,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       `target_pre_mods mods cenv cx env bt s` by metis_tac[target_pre_mods_sub] >>
       qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
       Cases_on `eval_base_place cx bt s` >> rename1 `(br,bs)` >>
       `expr_sim_inv_mods mods cenv cx env bs` by
         metis_tac[eval_base_place_mods_inv,target_pre_mods_def] >>
@@ -332,7 +332,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `target_pre_mods mods cenv cx env bt s` by metis_tac[target_pre_mods_sub] >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx bt s` >> rename1 `(br,bs)` >>
   `expr_sim_inv_mods mods cenv cx env bs` by
         metis_tac[eval_base_place_mods_inv,target_pre_mods_def] >>
@@ -407,7 +407,7 @@ Theorem local_base_place_live_mods:
 Proof
   recInduct base_assignment_target_induct >> rpt conj_tac
   >- (rpt gen_tac >>
-      simp[target_root_def, Once evaluate_def, bind_def, ignore_bind_def,
+      simp[target_root_def, Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def,
            get_scopes_def, type_check_def, assert_def, check_def,
            return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[] >>
@@ -420,7 +420,7 @@ Proof
       `?basevt. type_place_target env bt = SOME basevt` by
         fs[Once well_typed_expr_def, AllCaseEqs()] >>
       qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
       Cases_on `eval_base_place cx bt s` >> rename1 `(br,bs)` >>
       Cases_on `br` >> simp[] >>
       rename1 `eval_base_place cx bt s = (INL basepv,bs)` >>
@@ -445,7 +445,7 @@ Proof
   `?basevt. type_place_target env bt = SOME basevt` by
     fs[Once well_typed_expr_def, AllCaseEqs()] >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx bt s` >> rename1 `(br,bs)` >>
   Cases_on `br` >> simp[] >> strip_tac >>
   `?path entry v. x = PlaceR (MemoryPlace id path) /\
@@ -484,7 +484,7 @@ Theorem local_target_live:
 Proof
   rpt strip_tac >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   drule_all local_base_place_live >> strip_tac >>
   gvs[get_place_def, return_def, raise_def]
 QED

@@ -36,7 +36,7 @@ Theorem eval_name_target_memory_root:
   eval_base_place cx (NameTarget id) st = (INL operand,st') ==>
   operand = PlaceR (MemoryPlace id [])
 Proof
-  simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
        type_check_def, assert_def, check_def, return_def, raise_def,
        AllCaseEqs()] >>
   rpt strip_tac >> gvs[]
@@ -211,17 +211,17 @@ Proof
   disch_tac >> ho_match_mp_tac evaluate_ind >> rpt conj_tac >> rpt gen_tac
   >~ [`eval_base_place cx (TopLevelNameTarget _)`]
   >- (simp[runtime_write_root_def] >> strip_tac >> rpt gen_tac >>
-      simp[Once evaluate_def] >> strip_tac >> conj_tac
+      simp[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >> conj_tac
       >- metis_tac[lookup_global_immutables, lookup_immutable_def] >>
       rpt strip_tac >> gvs[] >> drule vyperBareGlobalNameTheory.lookup_global_immutable_root >>
       rpt strip_tac >> gvs[] >> metis_tac[])
   >~ [`eval_base_place cx (NameTarget _)`]
-  >- (simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
            type_check_def, assert_def, check_def, return_def, raise_def,
            AllCaseEqs()] >> rpt strip_tac >> gvs[])
   >~ [`eval_base_place cx (AttributeTarget _ _)`]
   >- (strip_tac >> simp[runtime_write_root_def, expr_writes_ok_def] >>
-      strip_tac >> fs[] >> rpt gen_tac >> simp[Once evaluate_def] >>
+      strip_tac >> fs[] >> rpt gen_tac >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
       Cases_on `eval_base_place cx t st` >>
       rename1 `eval_base_place cx t st = (answer,mid)` >>
       first_x_assum drule >> disch_then drule >> strip_tac >>
@@ -392,7 +392,7 @@ Proof
   >>~- ([`eval_target_place cx t st = (res,st')`],
     PROTECTED_GUARDS >> fs[] >>
     qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-    simp_tac bool_ss [Once evaluate_def] >>
+    simp_tac bool_ss [Once eval_target_place_eq, Once evaluate_def] >>
     Cases_on `eval_base_place cx t st` >>
     rename1 `eval_base_place cx t st = (answer,mid)` >>
     first_x_assum drule >> strip_tac >>

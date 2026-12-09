@@ -19,14 +19,14 @@ Proof
   >- (drule eval_name_target_memory_root >> simp[])
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget root) st = _` >>
-      PairCases_on `root` >> gvs[Once evaluate_def, runtime_write_root_def] >>
+      PairCases_on `root` >> gvs[Once eval_base_place_eqs, Once evaluate_def, runtime_write_root_def] >>
       drule lookup_global_immutable_root >> strip_tac >> gvs[] >>
       gvs[lookup_global_def, vyperMiscTheory.option_CASE_rator,
           vyperMiscTheory.prod_CASE_rator, var_decl_info_CASE_rator, bind_def,
           lift_option_type_def, return_def, raise_def, get_immutables_def,
           get_address_immutables_def, AllCaseEqs(), ignore_bind_def,
           record_storage_event_def]) >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def,
+  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def,
       runtime_write_root_def] >>
   drule extend_place_immutable_root >> strip_tac >> gvs[] >>
   rename1 `eval_base_place cx inner _ = _` >>
@@ -48,7 +48,7 @@ Theorem guarded_target_place_root[local]:
   R src id
 Proof
   rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, get_place_def, return_def,
+  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
       raise_def, AllCaseEqs()] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[guarded_base_place_root]
@@ -60,7 +60,7 @@ Theorem runtime_resolved_target_not_immutable:
   !sid id path. pl <> ImmutablePlace sid id path
 Proof
   rpt strip_tac >> gvs[] >>
-  gvs[Once evaluate_def, bind_def, get_place_def, return_def,
+  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
       raise_def, AllCaseEqs()] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   drule_all guarded_base_place_immutable_origin >> strip_tac >>

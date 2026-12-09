@@ -71,7 +71,7 @@ Proof
      metis_tac[]) >>
   drule_all immutable_assign_empty_read >>
   disch_then (qspec_then `tail` mp_tac) >>
-  simp[Once evaluate_def] >>
+  simp[Once eval_target_place_eq, Once evaluate_def] >>
   Cases_on `eval_expr cx e (es with gas_obs := tail)` >>
   rename1 `_ = (rr,ee1)` >> Cases_on `rr` >>
   simp[bind_def] >> strip_tac >> gvs[] >>

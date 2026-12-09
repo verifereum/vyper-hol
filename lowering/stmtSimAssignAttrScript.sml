@@ -112,9 +112,9 @@ Theorem eval_target_place_attr_local:
       entry.value = StructV vals /\ ALOOKUP vals fld = SOME old
 Proof
   rpt gen_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def] >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
        type_check_def, assert_def, return_def, raise_def] >>
   Cases_on `lookup_scopes id es.scopes` >>
   simp[raise_def, return_def, get_place_def] >>

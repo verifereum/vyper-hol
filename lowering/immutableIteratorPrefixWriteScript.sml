@@ -14,18 +14,18 @@ Theorem eval_immutable_base_attribute_prefix[local]:
 Proof
   ho_match_mp_tac base_assignment_target_induct >> rpt conj_tac
   >- (rpt strip_tac >>
-      gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+      gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
           type_check_def, assert_def, return_def, raise_def, AllCaseEqs()])
   >- (gen_tac >> rename1 `TopLevelNameTarget nid` >> PairCases_on `nid` >>
-      rpt strip_tac >> gvs[Once evaluate_def] >>
+      rpt strip_tac >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
       drule lookup_global_immutable_root >> simp[place_access_def])
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+      gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
       drule extend_place_immutable_root >> strip_tac >> gvs[place_access_def] >>
       first_x_assum drule >> disch_then (qspec_then `[]` mp_tac) >>
       simp[] >> strip_tac >> simp[APPEND_ASSOC] >> metis_tac[APPEND_ASSOC]) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
   drule extend_place_immutable_root >> strip_tac >> gvs[place_access_def] >>
   first_x_assum drule >> disch_then (qspec_then `s::pending` mp_tac) >>
   simp[APPEND_ASSOC]
@@ -36,7 +36,7 @@ Theorem eval_immutable_target_attribute_prefix[local]:
   ?attrs tail. place_access target [] = (TopLevelNameTarget (src,id),attrs) /\
               path = MAP AttrSubscript attrs ++ tail
 Proof
-  strip_tac >> gvs[Once evaluate_def, bind_def, get_place_def, return_def,
+  strip_tac >> gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
                   raise_def, AllCaseEqs()] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   drule eval_immutable_base_attribute_prefix >> disch_then (qspec_then `[]` mp_tac) >> simp[]

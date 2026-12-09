@@ -379,10 +379,10 @@ Theorem aug_place_base_inv:
     eval_base_place cx t s = (r,s') ==> expr_sim_inv cenv cx env s'
 Proof
   recInduct aug_place_scopes_target_induct >> rpt conj_tac >> rpt gen_tac
-  >- (simp[Once evaluate_def, get_scopes_def, bind_def, ignore_bind_def,
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, get_scopes_def, bind_def, ignore_bind_def,
            type_check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[])
-  >- (PairCases_on `nsid` >> simp[Once evaluate_def] >>
+  >- (PairCases_on `nsid` >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
       rpt strip_tac >> imp_res_tac vyperStatePreservationTheory.lookup_global_state >>
       rpt (qpat_x_assum `_ = _ with storage_trace := _` SUBST1_TAC) >> simp[])
   >- suspend "subscript"
@@ -391,7 +391,7 @@ QED
 Resume aug_place_base_inv[subscript]:
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
   strip_tac >> gvs[target_indices_pre_def] >>
   imp_res_tac read_result_state >> imp_res_tac extend_place_state >>
   rpt (qpat_x_assum `_ = _ with storage_trace := _` SUBST1_TAC) >> gvs[] >>
@@ -402,7 +402,7 @@ QED
 Resume aug_place_base_inv[attribute]:
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
   strip_tac >> gvs[target_indices_pre_def] >>
   imp_res_tac extend_place_state >>
   rpt (qpat_x_assum `_ = _ with storage_trace := _` SUBST1_TAC) >> gvs[] >> metis_tac[]
@@ -420,7 +420,7 @@ Theorem aug_place_target_inv_mods:
   expr_sim_inv_mods mods cenv cx env s /\ target_indices_pre_mods mods cenv cx env t /\
   eval_target_place cx t s = (r,s') ==> expr_sim_inv_mods mods cenv cx env s'
 Proof
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
   imp_res_tac get_place_state >> gvs[] >> metis_tac[targetLocalLiveTheory.eval_base_place_mods_inv]
 QED
 
