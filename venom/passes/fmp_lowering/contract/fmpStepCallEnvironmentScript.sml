@@ -252,7 +252,47 @@ Theorem fmp_lower_function_revert_path:
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   !n l. revert_path fn.fn_blocks n l ==> revert_path fn'.fn_blocks n l
 Proof
-  cheat
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LET_THM] >>
+  imp_res_tac fmp_checked_seal_some >>
+  gvs[fmp_seal_def] >>
+  simp[Once fmp_install_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+  rename1 `revert_path fn.fn_blocks k l` >>
+  rename1 `fmp_lower_blocks infos ctx runner walk_s _ _ = SOME (FmpBlocksResult blocks [] _)` >>
+  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (qpat_x_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+     simp[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  (* On the context-entry allocation branch the ordinary layout is
+     supply-neutral, so it also succeeds at the post-allocation supply. *)
+  `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk_s)` by
+    (FIRST [metis_tac[], qexists_tac `walk_s` >> gvs[fmp_make_root_layout_def]]) >>
+  `revert_path blocks k l` by (drule_all fmp_lower_blocks_revert_path >> simp[]) >>
+  `revert_path blocks' k l` by
+    (drule_all fmp_install_checked_root_revert_path >> simp[]) >>
+  gvs[] >>
+  `!ls a rs b lbl i.
+     fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom runner a ls = SOME (rs,b) /\
+     FLOOKUP rs lbl = SOME i ==> i.inst_opcode <> INVOKE` by
+    (Induct >> simp[fmp_make_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+     rpt gen_tac >> simp[AllCaseEqs()] >> strip_tac >>
+     gvs[finite_mapTheory.FLOOKUP_UPDATE, AllCaseEqs(), venomInstTheory.mk_inst_def] >>
+     metis_tac[]) >>
+  irule revert_path_block_witness_transport >> qexists_tac `blocks'` >> simp[] >>
+  gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+  simp[MEM_MAP, PULL_EXISTS] >> qexists_tac `bb` >>
+  Cases_on `FLOOKUP roots bb.bb_label` >> gvs[] >>
+  rename1 `FLOOKUP roots bb.bb_label = SOME j` >>
+  `j.inst_opcode <> INVOKE` by
+    (qpat_x_assum `!ls a rs b lbl i. _` irule >> metis_tac[]) >>
+  qmatch_goalsub_abbrev_tac `TAKE cut _` >>
+  `cut < LENGTH bb.bb_instructions` by
+    (simp[Abbr `cut`] >> IF_CASES_TAC
+     >- (irule LENGTH_FILTER_LESS >> simp[EXISTS_MEM] >>
+         qexists_tac `LAST bb.bb_instructions` >> simp[MEM_LAST_NOT_NIL] >>
+         gvs[venomInstTheory.is_param_opcode_def]) >>
+     irule venomExecProofsTheory.phi_prefix_length_lt_last_non_phi >> gvs[]) >>
+  `DROP cut bb.bb_instructions <> []` by simp[] >>
+  simp[EVERY_APPEND, EVERY_TAKE, EVERY_DROP, LAST_APPEND_NOT_NIL, last_drop]
 QED
 
 Theorem fmp_lower_function_flag_fails:

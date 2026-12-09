@@ -120,7 +120,190 @@ Theorem fmp_stage_tidx_code:
     list_subset (fn_ir_vars fn) sp.irs_used_vars /\
     ALL_DISTINCT (MAP FST restores)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
+  qpat_x_assum `?info. _` (qx_choose_then `info` (CONJUNCTS_THEN assume_tac)) >>
+  drule_all fmp_control_rewrite >> strip_tac >>
+  drule fmp_control_analyzed_labels >> strip_tac >>
+  drule_all fmp_control_checked_walk >> strip_tac >>
+  drule fmp_control_walk_suffix >> simp[] >>
+  disch_then (qspecl_then [`plan`, `idx`] mp_tac) >> simp[] >> strip_tac >>
+  `MEM runner sn.irs_used_vars /\ list_subset (fn_ir_vars fn) sn.irs_used_vars` by
+    (simp[venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >> metis_tac[]) >>
+  drule split_fmp_entry_reconstruct >> strip_tac >>
+  drule_all fmp_control_root_layout >> strip_tac >>
+  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+  drule fmp_lower_blocks_preserves_labels >> simp[] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `DROP m code` >>
+  `idx <= m` by
+    (simp[Abbr `m`] >> irule fmp_control_sum_lower >>
+     rpt strip_tac >> Cases_on `(EL j bb.bb_instructions).inst_opcode = DALLOCA` >>
+     Cases_on `(bb.bb_label,j) IN FDOM plan` >> simp[]) >>
+  `!(bbs : basic_block list) target_lbl root_map entry_lbl base_block.
+      lookup_block target_lbl bbs = SOME base_block /\ FLOOKUP root_map target_lbl = NONE ==>
+      lookup_block target_lbl (fmp_install_entry_roots entry_lbl root_map bbs) = SOME base_block` by
+    (simp[fmp_install_entry_roots_def] >>
+     Induct >> simp[lookup_block_def, FIND_thm] >>
+     rpt gen_tac >> Cases_on `FLOOKUP root_map h.bb_label` >>
+     Cases_on `h.bb_label = target_lbl` >> simp[] >>
+     rpt strip_tac >> fs[] >>
+     first_x_assum (qspecl_then [`target_lbl`, `root_map`, `entry_lbl`, `base_block`] mp_tac) >>
+     simp[lookup_block_def]) >>
+  Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp`
+  >- (gvs[] >>
+      `out = entry'::rest'` by
+        (drule_at (Pat `fmp_install_root _ _ _ _ = _`) fmp_control_install_no_root >>
+         disch_then (qspec_then `tail` mp_tac) >>
+         Cases_on `newpc` >> simp[OPTION_TO_LIST_def]) >>
+      gvs[] >>
+      `(FLOOKUP roots bb.bb_label <> NONE) <=> MEM bb.bb_label labels` by
+        (drule fmpEntryRootPhaseTheory.fmp_entry_roots_domain >>
+         disch_then (qspec_then `bb.bb_label` mp_tac) >>
+         Cases_on `FLOOKUP roots bb.bb_label` >> simp[]) >>
+      (Cases_on `FLOOKUP roots bb.bb_label`
+      >- (`~MEM bb.bb_label labels` by fs[] >>
+          `fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE
+             bb.bb_label bb.bb_instructions idx = m` by
+            (simp[fmp_stage_tidx_def, Abbr `m`] >> AP_TERM_TAC >>
+             irule GENLIST_CONG >> simp[] >> rpt strip_tac >> irule arithmeticTheory.ADD_COMM) >>
+          qexistsl [`bb with bb_instructions := code`, `rsn`, `sn`, `left0`, `s1'`] >>
+          simp[] >>
+          qpat_assum `bb.bb_instructions = _` (fn th => once_rewrite_tac[GSYM th]) >>
+          qpat_assum `fmp_stage_tidx _ NONE _ _ _ = m` (fn th => once_rewrite_tac[th]) >>
+          REFL_TAC) >>
+      qmatch_asmsub_rename_tac `FLOOKUP roots bb.bb_label = SOME root_inst` >>
+      drule_all fmpEntryRootPhaseTheory.fmp_install_entry_root_lookup >>
+      disch_then (qspec_then `THE (fn_entry_label fn)` strip_assume_tac) >>
+      drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >>
+      disch_then (qspec_then `0` strip_assume_tac) >>
+      `!xs. phi_prefix_length
+         (TAKE (phi_prefix_length xs) xs ++ root_inst::DROP (phi_prefix_length xs) xs)
+        = phi_prefix_length xs` by
+        (Induct >- simp[venomExecSemanticsTheory.phi_prefix_length_def] >>
+         gen_tac >> Cases_on `h.inst_opcode = PHI` >>
+         simp[venomExecSemanticsTheory.phi_prefix_length_def]) >>
+      `n <= LENGTH code` by
+        (Cases_on `bb.bb_label = THE (fn_entry_label fn)` >>
+         gvs[rich_listTheory.LENGTH_FILTER_LEQ, venomExecProofsTheory.phi_prefix_length_le]) >>
+      qabbrev_tac `installed = TAKE n code ++ root_inst::DROP n code` >>
+      `LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) installed) =
+        LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) code)` by
+        (simp[Abbr `installed`, FILTER_APPEND_DISTRIB, is_param_opcode_def] >>
+         `TAKE n code ++ DROP n code = code` by simp[] >>
+         pop_assum (mp_tac o AP_TERM ``FILTER (\i. is_param_opcode i.inst_opcode)``) >>
+         simp[FILTER_APPEND_DISTRIB] >>
+         disch_then (mp_tac o AP_TERM ``LENGTH : instruction list -> num``) >>
+         simp[] >> decide_tac) >>
+      `!k xs. k <= LENGTH xs ==>
+           TAKE k (TAKE k xs ++ root_inst::DROP k xs) ++
+           DROP (SUC k) (TAKE k xs ++ root_inst::DROP k xs) = xs` by
+        (Induct >- simp[] >> Cases_on `xs` >> simp[] >>
+         qpat_assum `!l. k <= LENGTH l ==> _` (qspec_then `t` mp_tac) >> simp[]) >>
+      `TAKE n installed ++ DROP (SUC n) installed = code` by
+        (qpat_assum `!k xs. k <= LENGTH xs ==> _` (qspecl_then [`n`, `code`] mp_tac) >>
+         simp[Abbr `installed`, IgnAsm `n = _`]) >>
+      `bb.bb_label <> THE (fn_entry_label fn) ==>
+         phi_prefix_length installed = phi_prefix_length code` by
+        (strip_tac >> simp[Abbr `installed`]) >>
+      qexistsl [`bb with bb_instructions := installed`, `rsn`, `sn`, `left0`, `s1'`] >>
+      Cases_on `bb.bb_label = THE (fn_entry_label fn)` >>
+      gvs[Abbr `m`, fmp_stage_tidx_def] >> simp[Abbr `installed`] >>
+      pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> REFL_TAC)) >>
+  gvs[fmp_install_entry_roots_def, FLOOKUP_EMPTY] >>
+  `bb.bb_label = entry'.bb_label <=> bb = HD fn.fn_blocks` by
+    (fs[MEM_MAP] >> metis_tac[]) >>
+  (reverse (Cases_on `bb.bb_label = entry'.bb_label`)
+  >- (`lookup_block bb.bb_label fn'.fn_blocks = SOME (bb with bb_instructions := code)` by
+        (drule_at (Pat `fmp_install_root _ _ _ _ = _`) fmp_control_install_other >>
+         disch_then (qspec_then `bb.bb_label` mp_tac) >> simp[]) >>
+      qexistsl [`bb with bb_instructions := code`, `rsn`, `sn`, `left0`, `s1'`] >>
+      Cases_on `info.fi_needs_fmp` >> gvs[fmp_stage_tidx_def, Abbr `m`]) >>
+  `lookup_block bb.bb_label (entry'::rest') = SOME entry'` by
+    (qpat_assum `bb.bb_label = entry'.bb_label` (fn th => once_rewrite_tac[th]) >>
+     simp[NoAsms, lookup_block_def, FIND_thm]) >>
+  `code = entry'.bb_instructions` by
+    (qpat_assum `lookup_block _ _ = SOME entry'`
+       (fn th => qpat_assum `lookup_block _ _ = SOME (bb with bb_instructions := code)` mp_tac >>
+                 pure_rewrite_tac[th]) >> simp[basic_block_accfupds] >>
+     disch_then (mp_tac o AP_TERM ``(\b:basic_block. b.bb_instructions)``) >> simp[]) >>
+  `bb = HD fn.fn_blocks` by
+    (qpat_assum `bb.bb_label = entry'.bb_label <=> _` (fn th =>
+       qpat_assum `bb.bb_label = entry'.bb_label` (ACCEPT_TAC o EQ_MP th))) >>
+  qpat_x_assum `bb.bb_label = entry'.bb_label` (K ALL_TAC) >>
+  rpt (qpat_x_assum `MEM bb rest` mp_tac >>
+       qpat_assum `bb = HD fn.fn_blocks` (fn th => pure_rewrite_tac[th]) >>
+       fs[MEM_MAP]) >>
+  qpat_x_assum `bb = HD fn.fn_blocks` kall_tac >>
+  qpat_x_assum `bb.bb_label = entry'.bb_label <=> _` kall_tac >>
+  (reverse (Cases_on `info.fi_needs_fmp`)
+  >- (gvs[] >>
+      qmatch_asmsub_rename_tac `FmpRootLayout (LENGTH users) NONE entry_pc s2` >>
+      qmatch_asmsub_abbrev_tac `fmp_install_root _ _ _ (target_entry :: rest') = _` >>
+      `fn'.fn_blocks = target_entry::rest'` by
+        (irule fmp_control_install_no_root >>
+         qexistsl [`ctx`, `fn`, `entry_pc`, `s2`, `s2`, `tail`, `users`] >>
+         conj_tac
+         >- (Cases_on `entry_pc` >> simp[Abbr `target_entry`, OPTION_TO_LIST_def]) >>
+         first_assum ACCEPT_TAC) >>
+      qexistsl [`target_entry`, `rsn`, `sn`, `left0`, `s1'`] >>
+      gvs[fmp_stage_tidx_def, Abbr `m`, Abbr `target_entry`])) >>
+  rpt (qpat_assum `~info.fi_needs_fmp` (fn neg =>
+          qpat_assum `info.fi_needs_fmp` (CONTR_TAC o MP (NOT_ELIM neg)))) >>
+  qmatch_asmsub_rename_tac `FmpRootLayout (LENGTH users) root newpc s2` >>
+  `root <> NONE` by fs[] >>
+  `fmp_stage_root infos ctx fn = SOME (bb.bb_label,LENGTH users + LENGTH (OPTION_TO_LIST oldpc))` by
+    (qpat_assum `fmp_stage_root infos ctx fn = _` mp_tac >>
+     qpat_assum `info.fi_needs_fmp` (fn th => simp[NoAsms, th])) >>
+  `LENGTH users + LENGTH (OPTION_TO_LIST oldpc) <= idx` by metis_tac[] >>
+  `LENGTH users + LENGTH (OPTION_TO_LIST oldpc) <= m` by
+    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `idx` >> simp[]) >>
+  drule_at (Pat `fmp_install_root _ _ _ _ = _`) fmp_control_install_suffix >>
+  disch_then (qspecl_then [`tail`, `oldpc`, `m`] mp_tac) >>
+  (impl_tac >- (Cases_on `oldpc` >> simp[OPTION_TO_LIST_def])) >>
+  disch_then (qx_choose_then `installed_entry` strip_assume_tac) >>
+  `fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+      bb.bb_label bb.bb_instructions idx = m + 1` by
+    (qpat_assum `fmp_stage_root infos ctx fn = SOME _` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `bb.bb_instructions = _` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `LENGTH users + LENGTH (OPTION_TO_LIST oldpc) <= idx` mp_tac >>
+     simp[NoAsms, fmp_stage_tidx_def, Abbr `m`] >>
+     AP_TERM_TAC >> AP_TERM_TAC >> irule GENLIST_CONG >> simp[] >>
+     rpt strip_tac >> irule arithmeticTheory.ADD_COMM) >>
+  `!opt : instruction option. opt <> NONE ==> LENGTH (OPTION_TO_LIST opt) = 1` by
+    (Cases >> simp[NoAsms, OPTION_TO_LIST_def]) >>
+  `LENGTH (OPTION_TO_LIST root) = 1` by
+    (qpat_assum `!opt. opt <> NONE ==> _` (qspec_then `root` (irule o REWRITE_RULE [])) >>
+     first_assum ACCEPT_TAC) >>
+  `DROP (m+1) installed_entry.bb_instructions = DROP m code` by
+    (qpat_assum `DROP (m + LENGTH (OPTION_TO_LIST root)) _ = _` mp_tac >>
+     qpat_assum `LENGTH (OPTION_TO_LIST root) = 1` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `code = entry'.bb_instructions` (fn th => pure_rewrite_tac[th]) >>
+     simp[NoAsms]) >>
+  qexistsl [`installed_entry`, `rsn`, `sn`, `left0`, `s1'`] >>
+  `lookup_block bb.bb_label fn'.fn_blocks = SOME installed_entry` by
+    (qpat_assum `fn'.fn_blocks = installed_entry :: rest'` (fn th => pure_rewrite_tac[th]) >>
+     `installed_entry.bb_label = bb.bb_label` by metis_tac[] >>
+     qpat_assum `installed_entry.bb_label = bb.bb_label`
+       (fn th => simp[NoAsms, lookup_block_def, FIND_thm, th])) >>
+  `fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (SOME (bb.bb_label,LENGTH users + LENGTH (OPTION_TO_LIST oldpc)))
+      bb.bb_label (users ++ (case oldpc of NONE => [] | SOME i => [i]) ++ suffix) idx = m + 1` by
+    (qpat_assum `fmp_stage_tidx _ _ _ _ _ = m + 1` mp_tac >>
+     qpat_assum `fmp_stage_root infos ctx fn = SOME _` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `bb.bb_instructions = _` (fn th => pure_rewrite_tac[th]) >>
+     simp[NoAsms]) >>
+  rpt conj_tac >>
+  TRY (first_assum ACCEPT_TAC) >>
+  TRY (qpat_assum `info.fi_needs_fmp` (fn th => simp[NoAsms, th]) >>
+       qpat_assum `fmp_stage_tidx _ (SOME _) _ _ _ = m + 1`
+         (fn th => once_rewrite_tac[th]) >>
+       qpat_assum `DROP (m+1) installed_entry.bb_instructions = _`
+         (fn th => once_rewrite_tac[th]) >>
+       first_assum ACCEPT_TAC) >>
+  qpat_assum `!v. MEM v s0'.irs_used_vars ==> MEM v sn.irs_used_vars`
+    (qspec_then `runner` irule) >>
+  qpat_assum `!v. MEM v layout_s.irs_used_vars ==> MEM v s0'.irs_used_vars`
+    (qspec_then `runner` irule) >>
+  first_assum ACCEPT_TAC)
 QED
 
 (* Why: the other branches of the lowering keep the blocks (a sealed
