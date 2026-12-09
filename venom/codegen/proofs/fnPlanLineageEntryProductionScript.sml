@@ -1179,7 +1179,39 @@ Theorem entry_inst_structural_step:
     ?rest. lineage_core m rest qs /\
       residual_budget_wf spillbase [] (qs with ps_stack := rest)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `codegen_ready_inst (EL i bb.bb_instructions)` by
+    (gvs[codegen_ready_fn_def, EVERY_MEM] >> metis_tac[EL_MEM]) >>
+  `!v. MEM v (live_vars_at (liveness_analyze fn) bb.bb_label i) ==>
+    MEM (Var v) ps.ps_stack \/ Var v IN FDOM ps.ps_spilled` by
+    fs[entry_boundary_resources_def] >>
+  `!v. MEM (Var v) ps.ps_stack \/ Var v IN FDOM ps.ps_spilled ==>
+    fnPlanLineageDemandSupport$demand_available fn bb i v` by
+    metis_tac[entry_boundary_resources_def, prefix_inventory_demand_available] >>
+  `ps.ps_stack = REPLICATE m dead_stack_marker ++ core` by
+    fs[fnPlanLineageInventoryTheory.lineage_core_def] >>
+  `~is_pre_codegen_opcode (EL i bb.bb_instructions).inst_opcode /\
+    ((EL i bb.bb_instructions).inst_opcode = INVOKE ==>
+     invoke_operands_wf (EL i bb.bb_instructions))` by
+    fs[codegen_ready_inst_def] >>
+  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[generate_inst_plan_def] >>
+  Cases_on `(EL i bb.bb_instructions).inst_opcode = OFFSET` >> simp[]
+  >- (strip_tac >>
+      drule_all offset_position_invariant >> simp[]) >>
+  Cases_on `(EL i bb.bb_instructions).inst_opcode = NOP` >> simp[]
+  >- (strip_tac >> qexists_tac `core` >> gvs[]) >>
+  strip_tac >>
+  `~MEM dead_stack_marker (EL i bb.bb_instructions).inst_operands` by
+    fs[codegen_ready_inst_def] >>
+  `EVERY (\x. x <> dead_stack_marker)
+    (compute_operands (EL i bb.bb_instructions))` by
+    (simp[EVERY_MEM, compute_operands_def] >>
+     IF_CASES_TAC
+     >- simp[asmIRTheory.get_non_label_operands_def, MEM_FILTER] >>
+     IF_CASES_TAC >- metis_tac[MEM_TL] >>
+     IF_CASES_TAC >> simp[MEM_python_stack_operands]) >>
+  drule_all ordinary_position_invariant >> simp[]
 QED
 
 Theorem native_inst_prefix_structural:

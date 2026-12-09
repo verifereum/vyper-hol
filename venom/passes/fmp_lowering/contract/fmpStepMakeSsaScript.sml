@@ -389,7 +389,13 @@ Theorem fmp_make_root_layout_root[local]:
        (!i v. MEM i (OPTION_TO_LIST newpc) ==>
               ~MEM (Var v) i.inst_operands))
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `fn_is_context_entry ctx fn`
+  >- gvs[fmp_make_root_layout_def] >>
+  Cases_on `oldpc` >> gvs[fmp_make_root_layout_def] >>
+  Cases_on `fresh_inst_id s` >>
+  gvs[mk_inst_def, set_param_index_def,
+      callLayoutDefsTheory.OPTION_TO_LIST_def]
 QED
 
 (* What installing the root puts between the parameters and the body. *)

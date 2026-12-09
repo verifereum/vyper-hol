@@ -186,7 +186,24 @@ Theorem promise_emit_ops[local]:
   !inst topics ps. (SND (generate_emit_ops inst topics ps)).ps_cleanup_promised =
   ps.ps_cleanup_promised
 Proof
-  cheat
+  rpt gen_tac >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (simp[generate_emit_ops_def] >>
+      rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  Cases_on `inst.inst_opcode = BUMP` >- simp[generate_emit_ops_def] >>
+  Cases_on `venom_to_evm_name inst.inst_opcode` >> simp[generate_emit_ops_def] >>
+  Cases_on `inst.inst_opcode = JNZ`
+  >- (simp[] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  Cases_on `inst.inst_opcode = JMP`
+  >- (simp[] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
+  Cases_on `inst.inst_opcode = DJMP` >- simp[] >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (simp[] >> Cases_on `HD inst.inst_operands` >> simp[fresh_label_def]) >>
+  Cases_on `inst.inst_opcode = RET` >- simp[] >>
+  Cases_on `inst.inst_opcode = ASSERT` >- simp[] >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE` >- simp[fresh_label_def] >>
+  Cases_on `inst.inst_opcode = LOG` >- simp[] >>
+  Cases_on `inst.inst_opcode = ISTORE` >> simp[]
 QED
 
 Theorem promise_outputs[local]:

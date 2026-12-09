@@ -47,7 +47,17 @@ Theorem entry_step_spill_bound:
   r.sr_plan = SOLabel lbl :: param_ops ++ body_ops ++ tail ==>
   !off. MEM (SOSpill off) param_ops ==> off < dimword (:256)
 Proof
-  cheat
+  rpt strip_tac >>
+  rename1 `generate_context_plan ctx = SOME cplan` >>
+  `region_spill_access r off` by
+    simp[region_spill_access_def, listTheory.MEM_APPEND] >>
+  drule generate_context_plan_access_bounded >>
+  simp[listTheory.EVERY_MEM] >> strip_tac >>
+  `r.sr_spill_base <= off /\ off + 32 <= r.sr_spill_end` by metis_tac[] >>
+  `r.sr_spill_base < r.sr_spill_end` by decide_tac >>
+  drule generate_context_plan_spill_gap >> strip_tac >>
+  `r.sr_spill_end <= cplan.cp_initial_fmp` by metis_tac[] >>
+  decide_tac
 QED
 
 Theorem entry_step_reachable[local]:
