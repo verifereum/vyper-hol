@@ -4508,7 +4508,8 @@ Theorem generated_do_swap_initial_fmp_front_transport[local]:
     prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp bound :: ops)) source ==>
     prefix_spill_wf initial_fmp lo ops target
 Proof
-  cheat
+  rpt gen_tac >> simp[generated_plan_state_wf_def] >> strip_tac >>
+  drule_all doSwapSimTheory.do_swap_initial_fmp_front_transport >> simp[]
 QED
 
 Theorem initial_fmp_dead_popmany:
