@@ -9,7 +9,8 @@ Ancestors fmpStageCallArity[qualified] contextActiveInstProps
   venomInst venomExecSemantics venomWf o1PassContract unitShapeDefs
   fmpStageOpBase fmpStageFmpStepsCallArgs fmpStageFmpStepsCallEntry
   fmpStageFmpStepsCallPush ptrDiscipline o1LowerDloadJointInternalEffects
-  tupleLoadProps venomState fmpStepLayout
+  tupleLoadProps venomState fmpStepLayout makeSsaCurrentLiveTransport
+  fmpEntryRootPhase fmpReclaimDefs
   o1MakeSsaRows o1ContractMakeSsaReplay o1ContractSimplifyCfg
   o1ContractSimplifyCfgParams o1ContractSue o1ContractSueStep o1DftStep
   o1ContractCfgNorm o1ContractCfgNormStep
@@ -96,6 +97,7 @@ Theorem selected_invoke_decode[local]:
   ?callee sig.
     lookup_function nm ctx.ctx_functions = SOME callee /\
     callee.fn_fmp_signature = SOME sig /\
+    FLOOKUP infos nm = SOME (fmp_info_of_signature sig) /\
     LENGTH ops = LENGTH (fn_user_param_insts callee) /\
     decode_invoke j = SOME (nm,ops ++ if sig.fms_has_fmp_param then [Var runner] else []) /\
     (sig.fms_has_fmp_param ==> IS_SOME (fmp_stage_root infos ctx fn))
@@ -115,31 +117,9 @@ Proof
   metis_tac[lookup_function_name]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all active_inst_lookup_distinct >>
-  simp[get_instruction_def, AllCaseEqs()] >> strip_tac >>
-  qhdtm_x_assum `fmp_frame_rel` mp_tac >> simp[fmp_frame_rel_def] >>
-  disch_then (qx_choose_then `infos` (qx_choose_then `ctx`
-    (qx_choose_then `runner` strip_assume_tac))) >>
-  drule_all selected_invoke_lowering >> disch_then assume_tac >>
-  drule_all selected_invoke_decode >> strip_tac >>
-  qexistsl [`runner`,`sig.fms_has_fmp_param`] >> simp[] >> strip_tac >>
-  `IS_SOME (fmp_stage_root infos ctx fn)` by simp[] >>
-  Cases_on `fmp_stage_root infos ctx fn` >> gvs[] >> PairCases_on `x` >> gvs[] >>
-  `~(t.vs_current_bb = x0 /\ s.vs_inst_idx < x1)` by
-    (strip_tac >>
-     `~MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
-          [PARAM; RETPC_PARAM; FMP_PARAM]` by simp[] >>
-     `lookup_block x0 fn.fn_blocks = SOME bb` by metis_tac[] >>
-     `x1 <= s.vs_inst_idx` by metis_tac[fmp_stage_past_root] >>
-     decide_tac) >>
-  qpat_x_assum `if _ then _ else _` mp_tac >> simp[]
-QED
-*)
 Theorem selected_invoke_frame_decode[local]:
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
-  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn' /\
+  wf_function fn /\ all_reachable fn /\ fn_inst_ids_distinct fn' /\
   fn.fn_fmp_signature = NONE /\ active_inst fn ivk s /\
   MEM ivk (fn_insts fn) /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\
@@ -148,7 +128,52 @@ Theorem selected_invoke_frame_decode[local]:
     decode_invoke j = SOME (nm,ops ++ if has then [Var runner] else []) /\
     (has ==> lookup_var runner t = SOME (n2w lo))
 Proof
-  cheat
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  drule_all active_inst_lookup_distinct >>
+  simp[get_instruction_def, AllCaseEqs()] >> strip_tac >>
+  rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
+  drule_all selected_invoke_lowering >> disch_then assume_tac >>
+  drule_all selected_invoke_decode >> strip_tac >>
+  qexistsl [`runner`, `sig.fms_has_fmp_param`] >> simp[] >> strip_tac >>
+  `IS_SOME (fmp_stage_root infos ctx fn)` by simp[] >>
+  Cases_on `fmp_stage_root infos ctx fn` >> fs[] >> PairCases_on `x` >> fs[] >>
+  `fmp_stage_roots infos ctx fn <> [] /\
+   ~fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx` by
+    (Cases_on `fn_is_context_entry ctx fn`
+     >- (`MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
+           (irule current_all_labels_dfs_pre >>
+            simp[fn_labels_def, MEM_MAP] >>
+            metis_tac[lookup_block_MEM, lookup_block_label]) >>
+         `fmp_callee_info infos ivk = SOME (fmp_info_of_signature sig)` by
+           fs[fmp_callee_info_def, fmp_invoke_target_def, decode_invoke_def, AllCaseEqs()] >>
+         `MEM bb (fmp_entry_touch_blocks infos fn)` by
+           (simp[fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM] >>
+            conj_tac >- metis_tac[] >>
+            qexists_tac `ivk` >> simp[fmp_info_of_signature_def] >>
+            metis_tac[lookup_block_MEM, lookup_block_label, EL_MEM]) >>
+         mp_tac (Q.INST [`lbl` |-> `s.vs_current_bb`,
+                         `idx` |-> `s.vs_inst_idx`, `bb` |-> `bb`,
+                         `entry` |-> `x0`, `rp` |-> `x1`,
+                         `fn` |-> `fn`, `fn'` |-> `fn'`, `runner` |-> `runner`,
+                         `infos` |-> `infos`, `ctx` |-> `ctx`]
+                     fmp_stage_entry_touch_locked) >>
+         impl_tac >- fs[MEM] >>
+         strip_tac >>
+         simp[fmp_stage_before_root_def]) >>
+     Cases_on `x0 = t.vs_current_bb` >>
+     simp[fmp_stage_before_root_def, fmp_stage_root_at_def, fmp_stage_roots_def,
+          alistTheory.ALOOKUP_def] >>
+     `x1 <= s.vs_inst_idx` by
+       (irule fmp_stage_past_root >>
+        qexistsl_tac [`bb`, `ctx`, `fn`, `fn'`, `infos`, `x0`, `runner`] >>
+        gvs[]) >>
+     decide_tac) >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[]
 QED
 
 (* The sealed-callee signature in the scheduled caller's view determines
@@ -206,7 +231,7 @@ Theorem selected_invoke_abi[local]:
   lookup_function nm C4.ctx_functions = SOME callee' /\
   fmp_stage_lowered ci cc cr callee callee' /\
   callee.fn_fmp_signature = NONE /\ ~fn_is_context_entry cc callee /\
-  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn' /\
+  wf_function fn /\ all_reachable fn /\ fn_inst_ids_distinct fn' /\
   fn.fn_fmp_signature = NONE /\ active_inst fn ivk s /\
   MEM ivk (fn_insts fn) /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\
@@ -217,6 +242,7 @@ Theorem selected_invoke_abi[local]:
     LENGTH ops = LENGTH (fn_user_param_insts callee)
 Proof
   strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
   `LENGTH (fn_user_param_insts callee') = LENGTH (fn_user_param_insts callee)` by
     (qpat_assum `lookup_function nm C3.ctx_functions = SOME callee`
        (mp_then (Pos (el 2)) mp_tac ctx_pass_stage_lookup) >>
@@ -427,6 +453,7 @@ Proof
     (fs[o1_ctx_shape_def,EVERY_MEM] >> metis_tac[o1_fn_shape_def,fn_shape_ok_def]) >>
   `make_ssa_input_ok fn` by
     (fs[o1_pre_def, EVERY_MEM] >> metis_tac[o1_fn_row_def, DECIDE ``3 <= 4``]) >>
+  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
   `ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn'` by
     (fs[wf_function_def, o1_ctx_shape_def, fn_inst_ids_distinct_def] >>
      metis_tac[allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn]) >>
