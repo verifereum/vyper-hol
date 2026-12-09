@@ -202,33 +202,38 @@ QED
 
 Theorem lowered_reads_disjoint:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
-  (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
   source_memory_reads_disjoint cp inst s
 Proof
   rw[source_memory_reads_disjoint_def, EVERY_MEM, FORALL_PROD] >>
   rename1 `MEM (off,len) (source_memory_read_ranges inst s)` >>
   `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
   drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
-  disj2_tac >> rpt strip_tac >> res_tac >> decide_tac
+  disj2_tac >> rpt strip_tac >>
+  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
 QED
 
 Theorem lowered_writes_disjoint:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
-  (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
   context_source_memory_writes_disjoint cp inst s
 Proof
   rw[context_source_memory_writes_disjoint_def, EVERY_MEM, FORALL_PROD] >>
   rename1 `MEM (off,len) (source_memory_write_ranges inst s)` >>
   `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
   drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
-  disj2_tac >> rpt strip_tac >> res_tac >> decide_tac
+  disj2_tac >> rpt strip_tac >>
+  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
 QED
 
 Theorem lowered_spill_step_safe[local]:
   step_write_footprint ctx vs /\
   (!fn inst s. raw_reachable vs ctx fn inst s ==>
                lowered_mem_ok eom fmp ctx fn inst s) /\
-  (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) /\
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) /\
   raw_reachable vs ctx fn inst s /\ ~in_revert_forward fn s /\
   step_inst fuel ctx inst s = OK s' ==>
   context_spill_step_safe cp s s'
@@ -241,6 +246,7 @@ Proof
   strip_tac >>
   `MEM (off,len) (inst_mem_ranges inst2 s2)` by simp[inst_mem_ranges_def] >>
   `lowered_mem_ok eom fmp ctx fn2 inst2 s2` by res_tac >>
+  `r.sr_spill_base < r.sr_spill_end` by decide_tac >>
   drule_all lowered_mem_ok_range >> res_tac >> decide_tac
 QED
 
@@ -249,7 +255,8 @@ QED
    raw_reachable vs as the invariant. *)
 Theorem mem_inv_codegen_obligations:
   mem_inv (lowered_mem_ok eom fmp) ctx vs /\
-  (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) /\
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) /\
   step_write_footprint ctx vs ==>
   codegen_reachability_package (raw_reachable vs) ctx vs /\
   codegen_memory_obligations (raw_reachable vs) ctx cp

@@ -821,7 +821,8 @@ Theorem context_reads_local:
   r.sr_spill_base <= alloc.sa_spill_base /\
   alloc.sa_next_offset <= r.sr_spill_end ==>
   EVERY (\(off,len). len = 0 \/ off + len <= alloc.sa_spill_base \/
-                       alloc.sa_next_offset <= off)
+                       alloc.sa_next_offset <= off \/
+                       alloc.sa_next_offset <= alloc.sa_spill_base)
     (source_memory_read_ranges inst vs)
 Proof
   rpt gen_tac >> simp[source_memory_reads_disjoint_def, EVERY_MEM] >> rpt strip_tac >>

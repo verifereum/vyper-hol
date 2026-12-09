@@ -253,7 +253,8 @@ Definition source_memory_writes_disjoint_def:
   source_memory_writes_disjoint (alloc:spill_alloc) inst s <=>
     EVERY (\(off,len).
       len = 0 \/ off + len <= alloc.sa_spill_base \/
-      alloc.sa_next_offset <= off)
+      alloc.sa_next_offset <= off \/
+      alloc.sa_next_offset <= alloc.sa_spill_base)
       (source_memory_write_ranges inst s)
 End
 
