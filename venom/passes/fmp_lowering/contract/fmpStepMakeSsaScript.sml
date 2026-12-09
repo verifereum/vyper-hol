@@ -577,7 +577,451 @@ Theorem fmp_lower_function_correspond[local]:
       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn')) <=
       LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn))
 Proof
-  cheat
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def,
+       AllCaseEqs(), LET_THM] >>
+  rpt strip_tac >> gvs[]
+  >~ [`fn.fn_fmp_signature = SOME sig`]
+  >- (disj1_tac >> qexists `SOME sig` >>
+      simp[ir_function_component_equality]) >>
+  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def]
+  >- (disj1_tac >> simp[ir_function_component_equality]) >>
+  `~info.fi_publishes_fmp` by
+    (irule fmp_pre_fmp_ops_not_publishing >> gvs[fmp_lower_input_def] >>
+     metis_tac[]) >>
+  gvs[] >> disj2_tac >>
+  qpat_x_assum `fmp_signature_syntax_wf _ _` kall_tac >>
+  qpat_x_assum `fmp_checked_seal _ _ _ _ = _` kall_tac >>
+  rename1 `fmp_make_root_layout ctx fn info runner s1 =
+             SOME (FmpRootLayout n root newpc s2)` >>
+  `?users oldpc sfx.
+     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc sfx)` by
+    (fs[fmp_lower_input_def] >> metis_tac[optionTheory.IS_SOME_EXISTS,
+                                          fmp_entry_layout_nchotomy]) >>
+  drule_all fmp_make_root_layout_prefix >> strip_tac >>
+  drule_all fmp_make_root_layout_root >> strip_tac >>
+  drule_all fmp_make_root_layout_seed_correspondence >> strip_tac >>
+  drule fmpStepOpaqueTheory.fmp_make_root_layout_used_vars >> strip_tac >>
+  drule split_fmp_entry_reconstruct >> strip_tac >>
+  rename1 `fn.fn_blocks = b0::brest` >>
+  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+  rename1 `blocks = e0::erest` >>
+  rename1 `e0.bb_instructions = _ ++ _ ++ etail` >>
+  `option_CASE oldpc [] (\i. [i]) = OPTION_TO_LIST oldpc` by
+    (Cases_on `oldpc` >> simp[callLayoutDefsTheory.OPTION_TO_LIST_def]) >>
+  gvs[] >>
+  qpat_assum `e0.bb_instructions = _` (mp_then Any assume_tac fmp_install_root_exact_prefix) >>
+  gvs[] >>
+  `~MEM runner s.irs_used_vars /\
+   s1.irs_used_vars = runner :: s.irs_used_vars` by
+    metis_tac[fresh_ir_var_contract] >>
+  `ir_supply_inst_ok s1` by metis_tac[fresh_ir_var_inst_ok] >>
+  `ir_supply_inst_ok s2` by metis_tac[fmp_make_root_layout_inst_ok] >>
+  `fn_entry_label fn = SOME b0.bb_label` by
+    simp[fn_entry_label_def, entry_block_def] >>
+  `~MEM b0.bb_label (MAP (\b. b.bb_label) brest)` by
+    gvs[o1_fn_shape_def, wf_function_def, fn_labels_def] >>
+  qexistsl [`infos`, `plan`, `runner`] >>
+  simp[callLayoutDefsTheory.OPTION_TO_LIST_def, fn_insts_def,
+       Excl "LIST_REL_CONS1"]
+  >~ [`~fn_is_context_entry ctx fn`]
+  >- (`!entry bs. fmp_install_entry_roots entry FEMPTY bs = bs` by
+        simp[fmp_install_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+      `!v. MEM v s.irs_used_vars ==>
+         LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks (e0::erest))) <=
+         LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks (b0::brest)))` by
+        (rpt strip_tac >> drule_then irule fmp_lower_blocks_output_count >>
+         gvs[] >> strip_tac >> gvs[]) >>
+      drule fmp_lower_blocks_correspond >> simp[] >> strip_tac >>
+      rename1 `r.inst_outputs = [runner]` >>
+      qabbrev_tac `xs = r::OPTION_TO_LIST newpc` >>
+      `LENGTH (OPTION_TO_LIST oldpc) <= 1 /\
+       LENGTH xs = LENGTH (OPTION_TO_LIST oldpc) + 1 /\ MEM r xs /\
+       (!i w. MEM i (OPTION_TO_LIST oldpc) /\ MEM w i.inst_outputs ==>
+          ?i'. MEM i' xs /\ MEM w i'.inst_outputs) /\
+       (!m v. m < LENGTH xs /\ (EL m xs).inst_opcode <> PHI /\
+          MEM (Var v) (EL m xs).inst_operands ==>
+          m < LENGTH (OPTION_TO_LIST oldpc) /\
+          EL m xs = EL m (OPTION_TO_LIST oldpc)) /\
+       (!v. v <> runner ==>
+          LENGTH (FILTER (\i. MEM v i.inst_outputs) xs) <=
+          LENGTH (FILTER (\i. MEM v i.inst_outputs) (OPTION_TO_LIST oldpc)))` by
+        (irule fmp_root_insert_facts >> simp[] >>
+         qexistsl [`F`, `newpc`] >> simp[Abbr `xs`]) >>
+      qspecl_then [`\j v. MEM ((b0.bb_label,j),v) (fmp_plan_to_alist fn plan)`,
+                   `b0.bb_instructions`, `e0.bb_instructions`,
+                   `users ++ xs ++ etail`,
+                   `users`, `OPTION_TO_LIST oldpc`, `sfx`, `etail`, `xs`, `r`,
+                   `runner`] mp_tac fmp_root_block_correspond >>
+      BETA_TAC >>
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                    simp[] >> first_assum ACCEPT_TAC) >>
+      strip_tac >>
+      simp[fn_insts_blocks_def] >>
+      conj_tac
+      >- (rpt conj_tac
+          >- (qpat_assum `!i w. MEM i b0.bb_instructions /\ _ ==> ?i'. MEM i' (users ++ xs ++ etail) /\ _`
+                mp_tac >> simp[Abbr `xs`, DISJ_ASSOC])
+          >- (`LENGTH (OPTION_TO_LIST newpc) = LENGTH (OPTION_TO_LIST oldpc)` by
+                (qpat_assum `MAP _ (OPTION_TO_LIST newpc) = _`
+                   (mp_tac o AP_TERM ``LENGTH : (num # string list) list -> num``) >>
+                 simp[]) >>
+              pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, APPEND] >>
+              rpt strip_tac >>
+              qpat_x_assum `!j' v. j' < LENGTH (users ++ xs ++ etail) /\ _ ==> _`
+                (qspecl_then [`j'`, `v`] mp_tac) >>
+              simp[Abbr `xs`] >>
+              pure_rewrite_tac[APPEND_ASSOC_CONS] >>
+              simp[] >>
+              disch_then (qx_choose_then `j` (CONJUNCTS_THEN2 assume_tac
+                (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
+              qexists `j` >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+              qpat_x_assum `_ \/ MEM _ _ \/ _` strip_assume_tac
+              >- simp[]
+              >- (disj2_tac >> disj1_tac >> irule fmp_plan_alist_flookup >>
+                  metis_tac[]) >>
+              disj2_tac >> disj2_tac >> qexists `i'` >> simp[]) >>
+          qpat_x_assum `LIST_REL _ brest erest` mp_tac >>
+          simp[LIST_REL_EL_EQN] >> strip_tac >> qx_gen_tac `k` >> strip_tac >>
+          first_x_assum (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
+          `(EL k brest).bb_label <> b0.bb_label` by
+            (strip_tac >> qpat_x_assum `~MEM b0.bb_label _` mp_tac >>
+             simp[MEM_MAP] >> metis_tac[EL_MEM]) >>
+          simp[] >> conj_tac >- metis_tac[] >> rpt strip_tac >>
+          qpat_x_assum `!j' v. j' < LENGTH (EL k erest).bb_instructions /\ _ ==> _`
+            drule_all >> strip_tac >>
+          qexists `j` >> simp[] >> metis_tac[fmp_plan_alist_flookup]) >>
+      conj_tac >- (qexists `r` >> simp[]) >>
+      rpt strip_tac >>
+      `v <> runner` by (strip_tac >> gvs[]) >>
+      qpat_x_assum `!v. v <> runner ==> _` drule >> strip_tac >>
+      qpat_x_assum `!v. MEM v s.irs_used_vars ==> _` drule >> strip_tac >>
+      gvs[fn_insts_blocks_def, FILTER_APPEND, Abbr `xs`]) >>
+  (* In a context entry, the first installation was an identity. *)
+  qpat_assum `e0.bb_instructions = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  simp[Excl "LIST_REL_CONS1"] >>
+  qpat_x_assum `e0.bb_instructions = _` kall_tac >>
+  qpat_x_assum `!a b c d e f. _ ==> fmp_install_root _ _ _ _ = _` kall_tac >>
+  (* Allocating literal roots consumes only instruction ids. *)
+  `!labs t rm u.
+    fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom runner t labs = SOME (rm,u) /\
+    ir_supply_inst_ok t ==>
+    ir_supply_inst_ok u /\ u.irs_used_vars = t.irs_used_vars /\
+    (!lbl. IS_SOME (FLOOKUP rm lbl) <=> MEM lbl labs) /\
+    (!lbl r. FLOOKUP rm lbl = SOME r ==>
+       r.inst_outputs = [runner] /\ (!v. ~MEM (Var v) r.inst_operands))` by
+    (Induct >> simp[Once fmp_make_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY,
+                    AllCaseEqs(), LET_THM] >>
+     rpt strip_tac >> gvs[] >>
+     drule_all fresh_inst_id_contract >> strip_tac >>
+     first_x_assum drule_all >> strip_tac >>
+     gvs[finite_mapTheory.FLOOKUP_UPDATE] >>
+     Cases_on `lbl = h` >> gvs[mk_inst_def] >>
+     qpat_assum `!l r. FLOOKUP _ l = SOME r ==> _` (drule_then strip_assume_tac) >>
+     simp[] >> qpat_x_assum `MEM (Var _) r.inst_operands` mp_tac >> simp[]) >>
+  first_x_assum drule_all >> strip_tac >>
+  `!v. MEM v s.irs_used_vars ==>
+     LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks (e0::erest))) <=
+     LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks (b0::brest)))` by
+    (rpt strip_tac >> drule_then irule fmp_lower_blocks_output_count >>
+     gvs[] >> strip_tac >> gvs[]) >>
+  (* The checked walk preserves the absence of parameter instructions. *)
+  `EVERY (\bb. FILTER (\i. is_param_opcode i.inst_opcode)
+                               bb.bb_instructions = []) (e0::erest)` by
+    (`entry_fn_no_params fn` by fs[o1_fn_shape_def, fmpWfDefsTheory.fn_is_context_entry_def] >>
+     drule fmp_lower_blocks_every >>
+     disch_then (qspec_then `\i. ~is_param_opcode i.inst_opcode` mp_tac) >>
+     impl_tac
+     >- (conj_tac
+         >- (rpt strip_tac >>
+             qpat_assum `fmp_lower_inst _ _ _ _ _ = SOME _`
+               (mp_then Any irule fmpStepRestrictionClosureTheory.fmp_lower_inst_no_params) >>
+             `MEM i (fn_insts fn)` by
+               (simp[fn_insts_def, fn_insts_blocks_MEM] >> qexists `bb` >>
+                metis_tac[MEM]) >>
+             qpat_x_assum `entry_fn_no_params fn` mp_tac >>
+             simp[entry_fn_no_params_def, EVERY_MEM] >>
+             disch_then irule >> simp[]) >>
+         rpt strip_tac >> drule fmpStepRestrictionClosureTheory.fmp_emit_restores_restrictions >>
+         simp[EVERY_MEM] >> metis_tac[]) >>
+     simp[FILTER_EQ_NIL]) >>
+  (* Every selected label belongs to the source, and a touching physical
+     entry itself must be selected when root selection succeeds. *)
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  `MEM b0.bb_label (cfg_analyze fn).cfg_dfs_pre` by
+    (`entry_block fn = SOME b0` by simp[entry_block_def] >>
+     drule cfgCorrectnessProofTheory.cfg_analyze_preorder_entry_first_proof >>
+     Cases_on `(cfg_analyze fn).cfg_dfs_pre` >> simp[]) >>
+  qabbrev_tac `touches = \i. fmp_opcode_needs_fmp i.inst_opcode \/
+     case fmp_callee_info infos i of SOME callee => callee.fi_needs_fmp | NONE => F` >>
+  `labels <> [] /\ (!lbl. MEM lbl labels ==> MEM lbl (fn_labels fn)) /\
+   (EXISTS touches b0.bb_instructions ==> MEM b0.bb_label labels)` by
+    (qpat_x_assum `b0.bb_instructions = _` kall_tac >>
+     qabbrev_tac `tbs = FILTER (\bb.
+         MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
+         EXISTS touches bb.bb_instructions) (b0::brest)` >>
+     qabbrev_tac `after = FLAT (MAP (\lbl. SND (dfs_pre_walk (cfg_analyze fn).cfg_succs [] lbl))
+         (FLAT (MAP (\bb. cfg_succs_of (cfg_analyze fn) bb.bb_label) tbs)))` >>
+     qpat_x_assum `fmp_entry_root_blocks infos fn = SOME labels` mp_tac >>
+     simp[fmp_entry_root_blocks_def, Excl "FILTER", GSYM markerTheory.Abbrev_def] >>
+     IF_CASES_TAC
+     >- (simp[fn_labels_def] >> strip_tac >> gvs[]) >>
+     strip_tac >> gvs[MEM_FILTER] >> conj_tac
+     >- (rpt strip_tac >> irule dfAnalyzePropsTheory.cfg_dfs_pre_subset_fn_labels >> simp[]) >>
+     strip_tac >> simp[EXISTS_MEM] >> disj1_tac >> qexists `b0` >>
+     simp[Abbr `tbs`, MEM_FILTER]) >>
+  qabbrev_tac `patch = \bb.
+    case FLOOKUP roots bb.bb_label of NONE => bb | SOME r =>
+      let xs = bb.bb_instructions in
+      let n = if bb.bb_label = b0.bb_label then
+                LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) xs)
+              else phi_prefix_length xs in
+      bb with bb_instructions := TAKE n xs ++ [r] ++ DROP n xs` >>
+  `!bs. fmp_install_entry_roots b0.bb_label roots bs = MAP patch bs` by
+    simp[fmp_install_entry_roots_def, Abbr `patch`, LET_THM] >>
+  reverse (rpt conj_tac)
+  >- (`!bs v. v <> runner ==>
+         FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks (MAP patch bs)) =
+         FILTER (\i. MEM v i.inst_outputs) (fn_insts_blocks bs)` by
+        (Induct >> simp[fn_insts_blocks_def, FILTER_APPEND] >>
+         rpt strip_tac >>
+         `FILTER (\i. MEM v i.inst_outputs) (patch h).bb_instructions =
+          FILTER (\i. MEM v i.inst_outputs) h.bb_instructions` suffices_by simp[] >>
+         simp[Abbr `patch`] >> Cases_on `FLOOKUP roots h.bb_label` >> simp[LET_THM] >>
+         qpat_assum `!l r. FLOOKUP roots l = SOME r ==> _` (drule_then strip_assume_tac) >>
+         qmatch_goalsub_abbrev_tac `TAKE cut h.bb_instructions` >>
+         `TAKE cut h.bb_instructions ++ DROP cut h.bb_instructions = h.bb_instructions` by
+           simp[] >>
+         pop_assum (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+         simp[FILTER_APPEND]) >>
+      rpt strip_tac >> `v <> runner` by (strip_tac >> gvs[]) >> simp[Excl "MAP"])
+  >- (`?lbl. MEM lbl labels` by (Cases_on `labels` >> fs[] >> metis_tac[]) >>
+      `MEM lbl (fn_labels fn)` by simp[] >>
+      `?bb. MEM bb (e0::erest) /\ bb.bb_label = lbl` by
+        (`MEM lbl (MAP (\bb. bb.bb_label) (e0::erest))` by
+           (drule fmp_lower_blocks_preserves_labels >>
+            disch_then (fn th => PURE_REWRITE_TAC [th]) >>
+            gvs[fn_labels_def]) >>
+         qpat_x_assum `MEM lbl (MAP _ (e0::erest))` mp_tac >>
+         simp[MEM_MAP, Excl "MAP", Excl "MEM"] >> strip_tac >>
+         qexists `bb` >> simp[]) >>
+      `?r. FLOOKUP roots lbl = SOME r` by
+        (simp[GSYM optionTheory.IS_SOME_EXISTS]) >>
+      qpat_assum `!l r. FLOOKUP roots l = SOME r ==> _` (drule_then strip_assume_tac) >>
+      qexists `r` >> simp[fn_insts_blocks_MEM] >> qexists `patch bb` >>
+      conj_tac
+      >- (simp[GSYM MAP, MEM_MAP] >> metis_tac[MEM]) >>
+      simp[Abbr `patch`, LET_THM])
+  >- simp[] >>
+  (* A runner exception in use-origin is needed only for a touching block. *)
+  `!t inst out u m v.
+    fmp_lower_inst infos ctx runner t inst = SOME (out,u) /\
+    m < LENGTH out /\ (EL m out).inst_opcode <> PHI /\
+    MEM (Var v) (EL m out).inst_operands ==>
+    (inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands) \/
+    (v = runner /\ touches inst) \/
+    ?m'. m' < m /\ MEM v (EL m' out).inst_outputs` by
+    (qpat_assum `Abbrev (touches = _)` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
+     strip_tac >> rpt gen_tac >> Cases_on `touches inst`
+     >- (simp[] >> metis_tac[fmp_lower_inst_use_position]) >>
+     `~fmp_opcode_needs_fmp inst.inst_opcode` by fs[Abbr `touches`] >>
+     fs[fmp_opcode_needs_fmp_def] >>
+     simp[fmp_lower_inst_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+     drule fmp_resolve_invoke_some >> strip_tac >>
+     gvs[Abbr `touches`, fmpReclaimDefsTheory.fmp_callee_info_def, fmp_invoke_target_def]) >>
+  `!insts k t restores out leftover u.
+    fmp_lower_indexed infos ctx runner b0.bb_label k t restores insts =
+      SOME (out,leftover,u) ==>
+    !j' v. j' < LENGTH out /\ (EL j' out).inst_opcode <> PHI /\
+      MEM (Var v) (EL j' out).inst_operands ==>
+      ?j. j < LENGTH insts /\
+        (!i w. i < j /\ MEM w (EL i insts).inst_outputs ==>
+           ?i'. i' < j' /\ MEM w (EL i' out).inst_outputs) /\
+        (((EL j insts).inst_opcode <> PHI /\ MEM (Var v) (EL j insts).inst_operands) \/
+         MEM ((b0.bb_label,k + j),v) restores \/
+         (v = runner /\ EXISTS touches insts) \/
+         ?i'. i' < j' /\ MEM v (EL i' out).inst_outputs)` by
+    (qpat_assum `!t inst out u m v. _ ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
+     Induct >- simp[fmp_lower_indexed_def] >>
+     simp[fmp_lower_indexed_cons] >> rpt gen_tac >> strip_tac >>
+     rpt gen_tac >> strip_tac >> gvs[] >>
+     drule fmp_select_point_restores_once >> strip_tac >>
+     Cases_on `j' < LENGTH prefix`
+     >- (`MEM (EL j' prefix) prefix` by simp[EL_MEM] >>
+         drule_all fmp_emit_restores_outputs >> strip_tac >>
+         gvs[EL_APPEND_EQN] >> qexists `0` >> simp[]) >>
+     Cases_on `j' < LENGTH prefix + LENGTH head`
+     >- (`EL j' (prefix ++ head ++ tail) = EL (j' - LENGTH prefix) head` by
+           simp[EL_APPEND_EQN] >>
+         qabbrev_tac `m = j' - LENGTH prefix` >>
+         `m < LENGTH head` by simp[Abbr `m`] >>
+         `(EL m head).inst_opcode <> PHI /\ MEM (Var v) (EL m head).inst_operands` by
+           metis_tac[] >>
+         qpat_assum `!t inst out u m v. _ ==> _` (drule_all_then strip_assume_tac) >>
+         qexists `0` >> simp[] >>
+         disj2_tac >> disj2_tac >> disj2_tac >>
+         qexists `LENGTH prefix + m'` >> simp[EL_APPEND_EQN, Abbr `m`]) >>
+     `EL j' (prefix ++ head ++ tail) =
+      EL (j' - (LENGTH prefix + LENGTH head)) tail` by simp[EL_APPEND_EQN] >>
+     `j' - (LENGTH prefix + LENGTH head) < LENGTH tail` by gvs[] >>
+     gvs[] >>
+     first_x_assum drule >>
+     disch_then (qspecl_then [`j' - (LENGTH prefix + LENGTH head)`, `v`] mp_tac) >>
+     simp[] >>
+     disch_then (qx_choose_then `j` (CONJUNCTS_THEN2 assume_tac
+       (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
+     qexists `SUC j` >> simp[] >> conj_tac
+     >- (Cases >> simp[] >> rpt strip_tac
+         >- (drule_all fmp_lower_inst_output_kept >> strip_tac >>
+             qpat_x_assum `MEM _ head` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+             rename1 `nn < LENGTH head` >>
+             qexists `LENGTH prefix + nn` >> gvs[EL_APPEND_EQN]) >>
+         qpat_x_assum `!i w. i < j /\ MEM w _ ==> _` drule_all >>
+         disch_then (qx_choose_then `ii` strip_assume_tac) >>
+         qexists `ii + (LENGTH prefix + LENGTH head)` >> simp[EL_APPEND_EQN]) >>
+     qpat_x_assum `_ \/ MEM _ restores \/ _` strip_assume_tac >> gvs[ADD_CLAUSES] >>
+     disj2_tac >> disj2_tac >> disj2_tac >>
+     qexists `i' + (LENGTH prefix + LENGTH head)` >> simp[EL_APPEND_EQN]) >>
+  (* Order embedding for an insertion, with inverse at variable uses. *)
+  `!pre post r. (!v. ~MEM (Var v) r.inst_operands) ==>
+     ?lift. (!i. i < LENGTH (pre ++ post) ==>
+                 lift i < LENGTH (pre ++ r::post) /\
+                 EL (lift i) (pre ++ r::post) = EL i (pre ++ post)) /\
+            (!i j. i < j ==> lift i < lift j) /\
+            (!k v. k < LENGTH (pre ++ r::post) /\
+                   MEM (Var v) (EL k (pre ++ r::post)).inst_operands ==>
+                   ?j. j < LENGTH (pre ++ post) /\ lift j = k)` by
+    (POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     qexists `\i. if i < LENGTH pre then i else SUC i` >>
+     rpt conj_tac
+     >- (rpt strip_tac >> Cases_on `i < LENGTH pre` >> simp[EL_APPEND_EQN] >>
+         `SUC i - LENGTH pre = SUC (i - LENGTH pre)` by decide_tac >>
+         fs[LENGTH_APPEND] >> decide_tac)
+     >- (rpt strip_tac >> simp[] >> IF_CASES_TAC >> IF_CASES_TAC >> decide_tac) >>
+     rpt strip_tac >> Cases_on `k < LENGTH pre`
+     >- (qexists `k` >> simp[]) >>
+     `k <> LENGTH pre` by (strip_tac >> gvs[EL_APPEND_EQN]) >>
+     qexists `k - 1` >> fs[LENGTH_APPEND] >> decide_tac) >>
+  `!bb. (patch bb).bb_label = bb.bb_label /\
+    (?lift. (!i. i < LENGTH bb.bb_instructions ==>
+                 lift i < LENGTH (patch bb).bb_instructions /\
+                 EL (lift i) (patch bb).bb_instructions = EL i bb.bb_instructions) /\
+            (!i j. i < j ==> lift i < lift j) /\
+            (!k v. k < LENGTH (patch bb).bb_instructions /\
+                   MEM (Var v) (EL k (patch bb).bb_instructions).inst_operands ==>
+                   ?j. j < LENGTH bb.bb_instructions /\ lift j = k))` by
+    (gen_tac >> Cases_on `FLOOKUP roots bb.bb_label`
+     >- (simp[Abbr `patch`] >> qexists `I` >> simp[] >> metis_tac[]) >>
+     qpat_assum `!l r. FLOOKUP roots l = SOME r ==> _` (drule_then strip_assume_tac) >>
+     simp[Abbr `patch`, LET_THM, Excl "LENGTH_APPEND", Excl "LENGTH_DROP"] >>
+     qmatch_goalsub_abbrev_tac `TAKE cut bb.bb_instructions` >>
+     qabbrev_tac `pre = TAKE cut bb.bb_instructions` >>
+     qabbrev_tac `post = DROP cut bb.bb_instructions` >>
+     `pre ++ post = bb.bb_instructions` by simp[Abbr `pre`, Abbr `post`] >>
+     pop_assum (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+     pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, APPEND] >>
+     first_x_assum irule >> simp[]) >>
+  qabbrev_tac `cor = \bb dst extra.
+    dst.bb_label = bb.bb_label /\
+    (!i w. MEM i bb.bb_instructions /\ MEM w i.inst_outputs ==>
+       ?i'. MEM i' dst.bb_instructions /\ MEM w i'.inst_outputs) /\
+    (!k v. k < LENGTH dst.bb_instructions /\
+           (EL k dst.bb_instructions).inst_opcode <> PHI /\
+           MEM (Var v) (EL k dst.bb_instructions).inst_operands ==>
+       ?j. j < LENGTH bb.bb_instructions /\
+           (!i w. i < j /\ MEM w (EL i bb.bb_instructions).inst_outputs ==>
+              ?i'. i' < k /\ MEM w (EL i' dst.bb_instructions).inst_outputs) /\
+           (((EL j bb.bb_instructions).inst_opcode <> PHI /\
+             MEM (Var v) (EL j bb.bb_instructions).inst_operands) \/
+            extra j v \/ ?i'. i' < k /\ MEM v (EL i' dst.bb_instructions).inst_outputs))` >>
+  `!bb mid.
+    cor bb mid (\j v. MEM ((bb.bb_label,j),v) (fmp_plan_to_alist fn plan) \/
+                   (v = runner /\ (bb.bb_label <> b0.bb_label \/ EXISTS touches bb.bb_instructions))) /\
+    (mid.bb_label = b0.bb_label ==> FILTER (\i. is_param_opcode i.inst_opcode)
+                                             mid.bb_instructions = []) /\
+    (bb.bb_label = b0.bb_label /\ EXISTS touches bb.bb_instructions ==> MEM b0.bb_label labels) ==>
+    cor bb (patch mid) (\j v. FLOOKUP plan (bb.bb_label,j) = SOME v \/
+                               (v = runner /\ b0.bb_label <> bb.bb_label))` by
+    (qpat_x_assum `b0.bb_instructions = _` kall_tac >>
+     rpt gen_tac >> simp[Abbr `cor`] >> strip_tac >>
+     qpat_assum `!bb. (patch bb).bb_label = _ /\ _` (qspec_then `mid` strip_assume_tac) >>
+     simp[] >> conj_tac
+     >- (rpt strip_tac >>
+         qpat_assum `!i w. MEM i bb.bb_instructions /\ _ ==> _` (drule_all_then strip_assume_tac) >>
+         qpat_x_assum `MEM _ mid.bb_instructions` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+         rename1 `n < LENGTH mid.bb_instructions` >>
+         qpat_assum `!i. i < LENGTH mid.bb_instructions ==> _` (drule_then strip_assume_tac) >>
+         qpat_x_assum `i' = EL n _` SUBST_ALL_TAC >>
+         qexists `EL (lift n) (patch mid).bb_instructions` >> simp[EL_MEM]) >>
+     rpt strip_tac >>
+     qpat_assum `!k v. k < LENGTH (patch mid).bb_instructions /\ _ ==> _`
+       (drule_all_then (qx_choose_then `m` strip_assume_tac)) >>
+     qpat_assum `!i. i < LENGTH mid.bb_instructions ==> _` (drule_then strip_assume_tac) >>
+     `!i w. i < m /\ MEM w (EL i mid.bb_instructions).inst_outputs ==>
+             ?i'. i' < k /\ MEM w (EL i' (patch mid).bb_instructions).inst_outputs` by
+       (rpt strip_tac >> `i < LENGTH mid.bb_instructions` by decide_tac >>
+        qexists `lift i` >> simp[] >>
+        qpat_assum `!i j. i < j ==> lift i < lift j` (drule_then strip_assume_tac) >>
+        metis_tac[]) >>
+     qpat_assum `!k v. k < LENGTH mid.bb_instructions /\ _ ==> _`
+       (qspecl_then [`m`, `v`] mp_tac) >>
+     impl_tac >- metis_tac[] >>
+     disch_then (qx_choose_then `j` (CONJUNCTS_THEN2 assume_tac
+       (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
+     qexists `j` >> rpt conj_tac
+     >- simp[]
+     >- (rpt strip_tac >> qpat_assum `!i w. i < j /\ _ ==> _`
+           (drule_all_then strip_assume_tac) >>
+         qpat_assum `!i w. i < m /\ _ ==> _` (drule_all_then ACCEPT_TAC)) >>
+     qpat_x_assum `_ \/ (MEM _ (fmp_plan_to_alist fn plan) \/ _) \/ _` strip_assume_tac
+     >- simp[]
+     >- (disj2_tac >> disj1_tac >> disj1_tac >> irule fmp_plan_alist_flookup >> metis_tac[])
+     >- (simp[] >> strip_tac >>
+         `mid.bb_label = b0.bb_label` by simp[] >>
+         `MEM b0.bb_label labels` by metis_tac[] >>
+         `?r. FLOOKUP roots mid.bb_label = SOME r` by metis_tac[optionTheory.IS_SOME_EXISTS] >>
+         qpat_assum `!l r. FLOOKUP roots l = SOME r ==> _` (drule_then strip_assume_tac) >>
+         `0 < k` by
+           (Cases_on `k` >> gvs[Abbr `patch`, LET_THM]) >>
+         disj2_tac >> disj2_tac >> qexists `0` >> simp[Abbr `patch`, LET_THM]) >>
+     disj2_tac >> disj2_tac >>
+     qpat_assum `!i w. i < m /\ _ ==> _` (drule_all_then ACCEPT_TAC)) >>
+  `LIST_REL (\bb dst. cor bb dst
+       (\j v. FLOOKUP plan (bb.bb_label,j) = SOME v \/
+              (v = runner /\ b0.bb_label <> bb.bb_label)))
+      (b0::brest) (MAP patch (e0::erest))` by
+    (qpat_x_assum `b0.bb_instructions = _` kall_tac >>
+     drule fmp_lower_blocks_correspond >> simp[] >> strip_tac >>
+     simp[LIST_REL_MAP2] >> conj_tac
+     >- (qpat_assum `!bb mid. cor _ _ _ /\ _ ==> cor _ _ _`
+           (qspecl_then [`b0`, `e0`] mp_tac) >>
+         impl_tac
+         >- (qpat_assum `EVERY _ (e0::erest)`
+               (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+             simp[Abbr `cor`] >>
+             conj_tac >- first_assum ACCEPT_TAC >>
+             `?later u. fmp_lower_indexed infos ctx runner b0.bb_label 0 s3
+                (fmp_plan_to_alist fn plan) b0.bb_instructions =
+                   SOME (e0.bb_instructions,later,u)` by
+               (qpat_x_assum `fmp_lower_blocks _ _ _ _ _ _ = _` mp_tac >>
+                simp[Once fmp_lower_blocks_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+                metis_tac[]) >>
+             qpat_assum `!insts k t restores out leftover u. _ ==> _`
+               (drule_then mp_tac) >> simp[DISJ_ASSOC]) >>
+         simp[]) >>
+     qpat_x_assum `LIST_REL _ brest erest` mp_tac >>
+     simp[LIST_REL_EL_EQN] >> strip_tac >> qx_gen_tac `k` >> strip_tac >>
+     first_x_assum (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
+     `(EL k brest).bb_label <> b0.bb_label` by
+       (strip_tac >> qpat_x_assum `~MEM b0.bb_label _` mp_tac >>
+        simp[MEM_MAP] >> metis_tac[EL_MEM]) >>
+     qpat_assum `!bb mid. cor _ _ _ /\ _ ==> cor _ _ _` irule >>
+     simp[Abbr `cor`] >> conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_x_assum `!j' v. j' < LENGTH (EL k erest).bb_instructions /\ _ ==> _` mp_tac >>
+     simp[DISJ_ASSOC]) >>
+  qexistsl [`patch e0`, `MAP patch erest`] >> simp[] >>
+  pop_assum mp_tac >> simp[Abbr `cor`, DISJ_ASSOC] >>
+  strip_tac >> first_assum ACCEPT_TAC
 QED
 
 (* ===== Transporting definite assignment ===== *)
