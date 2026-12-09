@@ -241,6 +241,26 @@ Proof
   metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
 QED
 
+Theorem generated_plan_spill_disjoint_unfilter:
+  generate_context_plan ctx = SOME cp /\
+  filtered = cp with cp_regions :=
+    FILTER (\r. r.sr_spill_end <= cp.cp_initial_fmp) cp.cp_regions /\
+  source_memory_reads_disjoint filtered inst s /\
+  context_source_memory_writes_disjoint filtered inst s ==>
+  source_memory_reads_disjoint cp inst s /\
+  context_source_memory_writes_disjoint cp inst s
+Proof
+  strip_tac >>
+  `!r. MEM r cp.cp_regions /\ cp.cp_initial_fmp < r.sr_spill_end ==>
+       r.sr_spill_end <= r.sr_spill_base` by
+    (drule generate_context_plan_spill_gap >> strip_tac >>
+     rpt strip_tac >> first_x_assum drule >> decide_tac) >>
+  qpat_x_assum `filtered = _` SUBST_ALL_TAC >>
+  gvs[source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
+      EVERY_MEM, FORALL_PROD, MEM_FILTER, context_plan_accfupds] >>
+  rpt strip_tac >> res_tac >> metis_tac[NOT_LESS_EQUAL]
+QED
+
 Theorem lowered_spill_step_safe[local]:
   step_write_footprint ctx vs /\
   (!fn inst s. raw_reachable vs ctx fn inst s ==>
