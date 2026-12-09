@@ -9,7 +9,7 @@ Ancestors concretizeLayoutStageSimulation[qualified] frameDecoratedPrefix frameF
   gasFocusFmpLocalEvents fmpStageBlockSimCode fmpStageRunnerFacts
   ptrStaticDiscipline passSimulationDefs o1PassContract venomWf
   lowerDloadPtrRawReachable o1LowerDloadGhost fmpLowerProps reachableNonhalted
-  gasFocusFmpCutSites fmpStageRel fmpStageOpFrameForwardAbort[qualified] gasFocusFmpCutForwardLayout[qualified] o1LowerDloadHaltResult[qualified]
+  gasFocusFmpCutSites fmpStageCoverInv fmpStageOpCode fmpStageRel fmpStageOpFrameForwardAbort[qualified] gasFocusFmpCutForwardLayout[qualified] o1LowerDloadHaltResult[qualified]
   o1LowerDloadOpaque fmpAnalysisProps lowerDloadPtrSupport
   frameFiniteControl frameFiniteExecution fmpStageFmpStepsRestoreBounds fmpLowerDefs
   gasFocusFmpCutInvokePush gasFocusFmpCutInvokePop frameInvokeReturn
@@ -179,19 +179,6 @@ Proof
   rw[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]
 QED
 
-(* At an unrestored cursor an active source fetch has a target slot. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    fs[wf_function_def, fn_labels_def] >>
-  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-        s.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (fs[active_inst_def] >> metis_tac[venomExecPropsTheory.MEM_lookup_block]) >>
-  gvs[fmp_stage_rel_def] >> fs[fmp_frame_rel_def] >>
-  drule_all fmp_restore_active_bound >> strip_tac >> gvs[]
-QED
-*)
 Theorem fmp_cut_event_active_index[local]:
   active_inst fn i s /\ wf_function fn /\ pre_fmp_ops fn /\
   fn.fn_fmp_signature = NONE /\
@@ -201,7 +188,47 @@ Theorem fmp_cut_event_active_index[local]:
   t.vs_inst_idx < LENGTH bb4.bb_instructions /\
   t.vs_current_bb = s.vs_current_bb
 Proof
-  cheat
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_compute] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME i` by
+    metis_tac[active_inst_block_lookup] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
+  `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode` by
+    fs[wf_function_compute, EVERY_MEM, bb_well_formed_def] >>
+  qabbrev_tac `last = PRE (LENGTH bb.bb_instructions)` >>
+  `last < LENGTH bb.bb_instructions` by (simp[Abbr `last`] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
+  `MEM (EL last bb.bb_instructions) (fn_insts fn)` by
+    (simp[fn_insts_def] >> irule venomFnInstsProofsTheory.mem_fn_insts_blocks >>
+     qexists_tac `bb` >> simp[EL_MEM]) >>
+  `pre_fmp_opcode (EL last bb.bb_instructions).inst_opcode` by
+    fs[pre_fmp_ops_def, EVERY_MEM] >>
+  `(EL last bb.bb_instructions).inst_opcode <> DALLOCA /\
+   (EL last bb.bb_instructions).inst_opcode <> INVOKE /\
+   (EL last bb.bb_instructions).inst_opcode <> RETPC_PARAM` by
+    (`EL last bb.bb_instructions = LAST bb.bb_instructions` by
+       simp[LAST_EL, Abbr `last`, PRE_SUB1] >>
+     Cases_on `(LAST bb.bb_instructions).inst_opcode` >> gvs[is_terminator_def]) >>
+  drule_all fmp_cov_frame_pos >> strip_tac >>
+  qpat_x_assum `!b. lookup_block _ _ = SOME b ==> _` (drule_then assume_tac) >>
+  drule_all (Q.INST [`idx` |-> `last:num`] fmp_stage_kept_inst_at) >> strip_tac >>
+  `bb' = bb4` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `bb' = bb4` SUBST_ALL_TAC >>
+  qabbrev_tac `pos = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+    (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions` >>
+  `!j i. i <= j ==> pos i <= pos j` by
+    (Induct >> simp[] >> qx_gen_tac `k` >> strip_tac >>
+     rename1 `pos k <= pos (SUC prev)` >>
+     Cases_on `k = SUC prev` >- simp[] >>
+     `k <= prev` by decide_tac >>
+     `pos prev < pos (SUC prev)` by simp[Abbr `pos`, fmp_cov_tidx_lt] >>
+     qpat_assum `!h. h <= prev ==> _` (drule_then assume_tac) >> decide_tac) >>
+  `s.vs_inst_idx <= last` by (simp[Abbr `last`] >> decide_tac) >>
+  `pos s.vs_inst_idx <= pos last` by
+    (qpat_assum `!j i. i <= j ==> _` irule >> simp[]) >>
+  Cases_on `(s.vs_current_bb,last) IN FDOM (fmp_stage_plan infos ctx fn)` >>
+  fs[] >> decide_tac
 QED
 
 Theorem fmp_cut_event_silent_successor[local]:
