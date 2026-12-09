@@ -341,7 +341,98 @@ Theorem fmp_lower_function_removes_raw_ops:
   fmp_lower_function ctx supply fn = SOME (fn',supply') ==>
   no_raw_fmp_ops fn'
 Proof
-  cheat
+  `!cfg ends runner labels s roots s' lbl i.
+     fmp_make_entry_roots cfg ends runner s labels = SOME (roots,s') /\
+     FLOOKUP roots lbl = SOME i ==> ~is_raw_fmp_opcode i.inst_opcode` by
+    (ntac 3 gen_tac >> Induct
+     >- simp[fmp_make_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY]
+     >> rpt gen_tac >>
+     rename1 `fmp_make_entry_roots cfg ends runner s (head::tail) = _` >>
+     simp[Once fmp_make_entry_roots_def] >>
+     Cases_on `fresh_inst_id s` >> simp[] >>
+     rename1 `fresh_inst_id s = (id,s1)` >>
+     Cases_on `fmp_make_entry_roots cfg ends runner s1 tail` >> simp[] >>
+     rename1 `fmp_make_entry_roots _ _ _ _ _ = SOME res` >>
+     PairCases_on `res` >> simp[] >> strip_tac >>
+     gvs[finite_mapTheory.FLOOKUP_UPDATE] >>
+     Cases_on `head = lbl` >>
+     gvs[venomInstTheory.mk_inst_def, venomInstTheory.is_raw_fmp_opcode_def] >>
+     metis_tac[]) >>
+  `!entry roots blocks.
+     EVERY (\bb. EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode)
+                       bb.bb_instructions) blocks /\
+     (!lbl i. FLOOKUP roots lbl = SOME i ==> ~is_raw_fmp_opcode i.inst_opcode) ==>
+     EVERY (\bb. EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode)
+                       bb.bb_instructions)
+       (fmp_install_entry_roots entry roots blocks)` by
+    (rpt gen_tac >> strip_tac >>
+     simp[fmp_install_entry_roots_def, listTheory.EVERY_MAP] >>
+     simp[Once listTheory.EVERY_MEM] >> rpt strip_tac >>
+     `EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode) bb.bb_instructions` by
+       (qpat_x_assum `EVERY _ blocks` mp_tac >>
+        simp[Once listTheory.EVERY_MEM] >> disch_then drule >> simp[]) >>
+     Cases_on `FLOOKUP roots bb.bb_label` >>
+     simp[listTheory.EVERY_APPEND, rich_listTheory.EVERY_TAKE,
+          rich_listTheory.EVERY_DROP] >>
+     first_x_assum drule >> simp[]) >>
+  strip_tac >>
+  `fn.fn_fmp_signature = NONE` by fs[fmp_lower_input_def] >>
+  qpat_x_assum `fmp_lower_function _ _ _ = _` mp_tac >>
+  simp[fmp_lower_function_def, fmp_lower_function_with_info_def] >>
+  Cases_on `fmp_info_valid ctx infos` >> simp[] >>
+  Cases_on `FLOOKUP infos fn.fn_name` >> simp[] >>
+  rename1 `FLOOKUP infos fn.fn_name = SOME info` >>
+  Cases_on `analyze_fmp_reclaims infos ctx fn` >> simp[] >>
+  rename1 `analyze_fmp_reclaims infos ctx fn = SOME plan` >>
+  Cases_on `fmp_reclaim_input fn plan` >> simp[] >>
+  Cases_on `~info.fi_needs_fmp /\ ~info.fi_publishes_fmp`
+  >- (gvs[] >> Cases_on `plan = FEMPTY` >> simp[] >>
+      Cases_on `fmp_checked_seal ctx fn info fn.fn_blocks` >> simp[] >>
+      strip_tac >> drule_all fmp_no_need_input_no_raw >> strip_tac >>
+      drule fmp_checked_seal_some >>
+      gvs[fmp_seal_def, venomInstTheory.no_raw_fmp_ops_def,
+          venomInstTheory.fn_insts_def]) >>
+  simp[] >> Cases_on `fresh_ir_var supply` >> simp[] >>
+  rename1 `fresh_ir_var supply = (runner,s1)` >>
+  Cases_on `fmp_make_root_layout ctx fn info runner s1` >> simp[] >>
+  rename1 `fmp_make_root_layout _ _ _ _ _ = SOME layout` >>
+  Cases_on `layout` >> simp[] >>
+  rename1 `fmp_make_root_layout _ _ _ _ _ = SOME (FmpRootLayout n root retpc s2)` >>
+  qabbrev_tac `entry_roots =
+    if fn_is_context_entry ctx fn /\ info.fi_needs_fmp then
+      case fmp_entry_root_blocks infos fn of
+        NONE => NONE
+      | SOME labels => fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom
+                           runner s2 labels
+    else SOME (FEMPTY,s2)` >>
+  Cases_on `entry_roots` >> simp[] >>
+  rename1 `Abbrev (SOME res = _)` >> PairCases_on `res` >> simp[] >>
+  rename1 `Abbrev (SOME (roots,s3) = _)` >>
+  `!lbl i. FLOOKUP roots lbl = SOME i ==> ~is_raw_fmp_opcode i.inst_opcode` by
+    (qpat_x_assum `Abbrev _` mp_tac >> simp[markerTheory.Abbrev_def] >>
+     Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >>
+     simp[finite_mapTheory.FLOOKUP_EMPTY] >>
+     Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
+     rpt strip_tac >> metis_tac[]) >>
+  Cases_on `fmp_lower_blocks infos ctx runner s3
+              (fmp_plan_to_alist fn plan) fn.fn_blocks` >> simp[] >>
+  rename1 `fmp_lower_blocks _ _ _ _ _ _ = SOME result` >>
+  Cases_on `result` >> simp[] >>
+  rename1 `fmp_lower_blocks _ _ _ _ _ _ = SOME (FmpBlocksResult blocks leftover s4)` >>
+  Cases_on `leftover = []` >> simp[] >>
+  Cases_on `fmp_install_root ctx fn (FmpRootLayout n root retpc s4) blocks` >> simp[] >>
+  rename1 `fmp_install_root _ _ _ _ = SOME result` >>
+  PairCases_on `result` >> simp[] >>
+  rename1 `fmp_install_root _ _ _ _ = SOME (blocks',s5)` >>
+  Cases_on `fmp_checked_seal ctx fn info
+    (fmp_install_entry_roots (THE (fn_entry_label fn)) roots blocks')` >> simp[] >>
+  strip_tac >>
+  drule fmp_lower_blocks_no_raw >> strip_tac >>
+  drule fmp_make_root_layout_no_raw_insertions >> strip_tac >>
+  drule_all fmp_install_root_no_raw >> strip_tac >>
+  drule fmp_checked_seal_some >> strip_tac >>
+  gvs[] >> irule fmp_seal_no_raw >> first_x_assum irule >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem fmp_lowered_context_wf_sealed_raw_free:
