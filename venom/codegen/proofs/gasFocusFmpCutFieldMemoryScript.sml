@@ -705,6 +705,118 @@ Proof
   gvs[Abbr `b4`, fmp_target_run_def, run_insts_def, get_instruction_def]
 QED
 
+Triviality cut_matched_inserted_next:
+  ALL_DISTINCT (fn_labels fn') /\
+  active_inst fn' ti t /\ step_inst fuel C4 ti t = OK s' /\
+  frame_reachable root3 C3 stk PG G tn fn inst s /\
+  active_inst fn inst s /\ ~s.vs_halted /\ gas_cut n root3 s /\
+  (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
+  fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom restored
+    stk PG G tn fn s lo u ts /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  fmp_cov_stack C4 stk ts stk' /\
+  LIST_REL (\f g. g.cf_inst.inst_outputs = f.cf_inst.inst_outputs) stk stk' /\
+  t.vs_current_bb = u.vs_current_bb /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+  t.vs_inst_idx < u.vs_inst_idx /\
+  s.vs_gas_readings = u.vs_gas_readings /\ u.vs_gas_readings = t.vs_gas_readings /\
+  (!k. fmp_target_run k C4 fn.fn_name t (u.vs_inst_idx - t.vs_inst_idx) u) /\
+  (!i. t.vs_inst_idx <= i /\ i < u.vs_inst_idx ==>
+       i < LENGTH bb.bb_instructions /\
+       fmp_inserted_op (EL i bb.bb_instructions).inst_opcode) ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all focus_fmp_cut_inserted_residual >> strip_tac >>
+  qpat_assum `!fuel z. step_inst fuel C4 ti t = OK z ==> _`
+    (qspecl_then [`fuel`,`s'`] mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `sm`, `lo`, `u`, `ts`, `restored`, `bb`] >>
+  gvs[] >> rpt strip_tac >> first_x_assum irule >> decide_tac
+QED
+
+Triviality cut_inserted_run_control:
+  !code s u. EVERY (\i. fmp_inserted_op i.inst_opcode) code /\
+    run_insts fuel C code s = OK u ==>
+    u.vs_current_bb = s.vs_current_bb /\ u.vs_gas_readings = s.vs_gas_readings
+Proof
+  Induct >> simp[run_insts_def] >> rpt gen_tac >> strip_tac >>
+  Cases_on `step_inst fuel C h s` >> fs[] >>
+  `~is_terminator h.inst_opcode /\ h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS` by
+    gvs[fmp_inserted_op_def, is_terminator_def] >>
+  drule_all venomInstPropsTheory.step_preserves_control_flow >>
+  drule_all oracleExecPropsTheory.step_inst_noninvoke_gas_readings >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality cut_matched_segment_next:
+  ALL_DISTINCT (fn_labels fn') /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+  active_inst fn' ti t /\ step_inst fuel C4 ti t = OK s' /\
+  wf_function fn /\ active_inst fn inst s /\ ~s.vs_halted /\
+  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
+  frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
+  step_inst k C3 inst s = OK post /\ s.vs_gas_readings = t.vs_gas_readings /\
+  fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom F
+    stk PG (step_prov PG G inst post) (step_taint inst s post tn) fn
+    (post with vs_inst_idx := SUC s.vs_inst_idx) lo u ts /\
+  fmp_cov_stack C4 stk ts stk' /\
+  LIST_REL (\f g. g.cf_inst.inst_outputs = f.cf_inst.inst_outputs) stk stk' /\
+  0 < len /\ (!k. fmp_target_run k C4 fn.fn_name t len u) /\
+  EVERY (\i. fmp_inserted_op i.inst_opcode) (TAKE len (DROP t.vs_inst_idx bb.bb_instructions)) ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `t.vs_current_bb = u.vs_current_bb /\ u.vs_inst_idx = t.vs_inst_idx + len /\
+   u.vs_inst_idx <= LENGTH bb.bb_instructions /\ u.vs_gas_readings = t.vs_gas_readings` by
+    (qpat_assum `!k. fmp_target_run k C4 _ t len u` (qspec_then `fuel` mp_tac) >>
+     simp[NoAsms, fmp_target_run_def] >>
+     disch_then (qx_choosel_then [`rf`,`rb`,`q`] strip_assume_tac) >>
+     `rb = bb` by metis_tac[optionTheory.SOME_11] >>
+     qpat_x_assum `rb = bb` SUBST_ALL_TAC >>
+     drule_all cut_inserted_run_control >> strip_tac >> simp[ADD_COMM]) >>
+  `t.vs_inst_idx < u.vs_inst_idx /\ u.vs_inst_idx - t.vs_inst_idx = len` by decide_tac >>
+  `!i. t.vs_inst_idx <= i /\ i < u.vs_inst_idx ==>
+       i < LENGTH bb.bb_instructions /\
+       fmp_inserted_op (EL i bb.bb_instructions).inst_opcode` by
+    (gen_tac >> strip_tac >>
+     `i < LENGTH bb.bb_instructions /\ i - t.vs_inst_idx < len /\
+      i - t.vs_inst_idx + t.vs_inst_idx = i` by decide_tac >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     `len <= LENGTH (DROP t.vs_inst_idx bb.bb_instructions)` by (simp[NoAsms, LENGTH_DROP] >> decide_tac) >>
+     qpat_assum `EVERY _ (TAKE len _)`
+       (qspec_then `i - t.vs_inst_idx` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+     qpat_assum `len <= LENGTH (DROP _ _)` (fn lim =>
+       qpat_assum `i - t.vs_inst_idx < len` (fn off =>
+       qpat_assum `i - t.vs_inst_idx + t.vs_inst_idx = i` (fn idx =>
+       qpat_assum `i < LENGTH bb.bb_instructions` (fn hi =>
+         simp[NoAsms, lim, off, idx, hi, LENGTH_TAKE, EL_TAKE, EL_DROP]))))) >>
+  `~post.vs_halted /\ post.vs_current_bb = s.vs_current_bb /\
+   post.vs_gas_readings = s.vs_gas_readings` by
+    (`step_inst_base inst s = OK post` by
+       (qpat_assum `step_inst k C3 inst s = OK post` mp_tac >>
+        qpat_assum `inst.inst_opcode <> INVOKE`
+          (fn opc => simp[NoAsms, step_inst_non_invoke, opc])) >>
+     drule venomExecPropsTheory.step_inst_OK_preserves_halted >>
+     drule_all venomInstPropsTheory.step_preserves_control_flow >>
+     drule_all oracleExecPropsTheory.step_inst_noninvoke_gas_readings >> simp[]) >>
+  drule_all o1LowerDloadReadinessTheory.ld_nonterminator_successor >>
+  disch_then (qx_choose_then `next` assume_tac) >>
+  qabbrev_tac `a = post with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `frame_reachable root3 C3 stk PG (step_prov PG G inst post) (step_taint inst s post tn) fn next a` by
+    (simp[NoAsms, Abbr `a`] >> irule frame_reachable_next >> rpt conj_tac >>
+     (first_assum ACCEPT_TAC ORELSE (qexists `k` >> first_assum ACCEPT_TAC))) >>
+  `active_inst fn next a /\ ~a.vs_halted /\ gas_cut n root3 a /\
+   a.vs_gas_readings = u.vs_gas_readings` by fs[Abbr `a`, gas_cut_def] >>
+  `(!k. fmp_target_run k C4 fn.fn_name t (u.vs_inst_idx - t.vs_inst_idx) u)` by
+    (qpat_assum `u.vs_inst_idx - t.vs_inst_idx = len` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`inst` |-> `next`, `s` |-> `a`, `restored` |-> `F`,
+    `G` |-> `step_prov PG G inst post`, `tn` |-> `step_taint inst s post tn`]
+    cut_matched_inserted_next) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+  simp[NoAsms]
+QED
+
 Triviality cut_matched_kept_next:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
