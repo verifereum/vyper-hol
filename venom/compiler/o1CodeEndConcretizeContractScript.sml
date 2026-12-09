@@ -8,7 +8,7 @@ Theorem concretize_code_end_contract_from_reflection:
       (o1_walk_view rpolicy 2) C Ct /\
     o1_ctx_shape C /\ o1_run_state_ok vs /\ o1_inv D 2 C vs /\
     ~ctx_has_dalloca C /\
-    max_live_eom Ct = SOME eom /\ raw_reachable vs Ct ft j t /\
+    max_live_eom Ct = SOME eom /\ eom < 2 ** 254 /\ raw_reachable vs Ct ft j t /\
     j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
     code_end_var ft x /\ eval_operand (Var x) t = SOME w ==>
     ?f i s. raw_reachable vs C f i s /\ i.inst_opcode = CODECOPY /\
