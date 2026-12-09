@@ -356,13 +356,7 @@ Definition getter_literal_copy_def:
        (getter_literal_copies elt es)) /\
   getter_literal_copy ty (Subscript old e idx) =
     (let base = getter_literal_copy (getter_literal_type e) e in
-     let result_ty =
-       case (base,idx) of
-         (Builtin _ (MakeArray (SOME elem) _) _,Literal _ (IntL _)) => elem
-       | _ => ty in
-     Subscript result_ty base idx) /\
-  getter_literal_copy ty (TypeBuiltin old Empty typ []) =
-    TypeBuiltin ty Empty typ [] /\
+     Subscript (getter_subscript_type (expr_type base) old) base idx) /\
   getter_literal_copy (BaseT (StringT n)) (Literal old (StringL s)) =
     Literal (BaseT (StringT n)) (StringL s) /\
   getter_literal_copy (BaseT (BytesT (Dynamic n))) (Literal old (BytesL bs)) =
