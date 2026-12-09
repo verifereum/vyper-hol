@@ -108,7 +108,46 @@ Theorem fmp_compare_operand_results[local]:
     (w2n x < w2n y <=> w2n x' < w2n y') /\
     (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `?x'. eval_operand p t = SOME x' /\
+    fmp_value_rel sm (op_prov G p) {} x x'` by
+    metis_tac[fmp_compare_operand, MEM] >>
+  `?y'. eval_operand q t = SOME y' /\
+    fmp_value_rel sm (op_prov G q) {} y y'` by
+    metis_tac[fmp_compare_operand, MEM] >>
+  qexistsl [`x'`,`y'`] >> simp[] >>
+  Cases_on `op_prov G p = NONE /\ op_prov G q = NONE`
+  >- (gvs[fmp_value_rel_def] >>
+      `x = x' /\ y = y'` by metis_tac[ld_value_agree_clean] >> gvs[]) >>
+  drule fmp_stage_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
+  `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
+  `?u w. p = Var u /\ q = Var w /\ (u IN FDOM G \/ w IN FDOM G)` by
+    metis_tac[fmp_compare_variable_operands] >> gvs[] >>
+  `?b z. FLOOKUP G u = SOME (b,z) /\ FLOOKUP G w = SOME (b,z) /\
+      0 < z /\ b <= w2n x /\ w2n x <= b+z /\
+      b <= w2n y /\ w2n y <= b+z` by
+    (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
+     gvs[access_ok_def, MEM] >> metis_tac[]) >>
+  (* The site endpoints only need the current frame's frontier bound;
+     they do not depend on which bases witness that bound. *)
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo <= w2n s.vs_fmp` by
+    (qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+     simp[] >> drule fmp_frame_frontier_le >> simp[]) >>
+  `z <> 0` by decide_tac >>
+  gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer,
+      FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
+  `b+z < dimword (:256) /\ c+z < dimword (:256)` by
+    (gvs[fmp_sites_ok_def] >>
+     qpat_x_assum `!b z c id. _ ==> 0 < z /\ _`
+       (qspecl_then [`b`,`z`,`c`,`id`] mp_tac) >> simp[] >> strip_tac >>
+     mp_tac (Q.ISPEC `s.vs_fmp` w2n_lt) >> decide_tac) >>
+  `w2n (x + n2w c - n2w b) = c + (w2n x-b)` by
+    (irule lower_dload_translate_endpoint >> metis_tac[]) >>
+  `w2n (y + n2w c - n2w b) = c + (w2n y-b)` by
+    (irule lower_dload_translate_endpoint >> metis_tac[]) >>
+  pure_once_rewrite_tac[GSYM w2n_11] >> decide_tac
 QED
 
 Theorem fmp_compare_step[local]:
