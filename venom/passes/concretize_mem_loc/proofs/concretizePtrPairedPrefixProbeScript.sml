@@ -300,7 +300,17 @@ Theorem ptr_paired_production_coverage:
     !inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
       IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id))
 Proof
-  cheat
+  strip_tac >> drule_all ptr_fresh_layout_representation >>
+  disch_then (qx_choose_then `items` (qx_choose_then `layout` strip_assume_tac)) >>
+  qexists_tac `layout` >> conj_tac >- (first_assum ACCEPT_TAC) >>
+  rpt strip_tac >> drule_all static_alloca_items_ALLOCA_exact >> strip_tac >>
+  Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []`
+  >- (gvs[] >> drule_all (cj 2 complete_alloc_positions_with_imports_success) >>
+      strip_tac >> drule ptr_mk_layout_positions >> strip_tac >>
+      simp[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  gvs[] >> drule (cj 2 complete_alloc_positions_success) >> strip_tac >>
+  drule ptr_mk_layout_positions >> strip_tac >>
+  simp[optionTheory.IS_SOME_EXISTS] >> metis_tac[]
 QED
 
 Theorem ptr_paired_covered_gap:

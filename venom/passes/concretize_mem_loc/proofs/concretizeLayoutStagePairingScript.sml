@@ -38,7 +38,20 @@ Theorem layout_stage_row_produce:
              observed.cu_context observed.cu_context.ctx_global_reserved layout fn
        else laid_out)
 Proof
-  cheat
+  strip_tac >> drule_all concretize_stage_lookup >> strip_tac >>
+  qexistsl [`out`, `observed`] >> simp[] >>
+  qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  qmatch_goalsub_abbrev_tac `option_CASE chosen NONE _` >>
+  Cases_on `chosen` >> simp[] >> strip_tac >>
+  rename1 `Abbrev (SOME layout = _)` >>
+  qexistsl [`layout`, `apply_context_concretize_layout observed.cu_context layout fn`] >>
+  simp[layout_stage_row_def] >>
+  qpat_x_assum `Abbrev _` mp_tac >>
+  simp[markerTheory.Abbrev_def, AllCaseEqs()] >>
+  strip_tac
+  >- (disj1_tac >> qexists `concretize_memloc_fuel fn` >> simp[]) >>
+  simp[]
 QED
 
 Theorem layout_stage_row_items:

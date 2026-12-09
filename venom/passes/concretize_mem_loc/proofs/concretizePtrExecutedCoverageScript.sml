@@ -36,21 +36,6 @@ Proof
   simp[MEM_MAP] >> qexists `(a,sz)` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
-  Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
-  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[]
-  >- (qpat_x_assum `compute_function_layout_fuel_in_context _ _ _ _ = _` mp_tac >>
-      simp[compute_function_layout_fuel_in_context_def] >>
-      Cases_on `static_alloca_items fn` >> simp[] >> rpt strip_tac >>
-      metis_tac[]) >>
-  qpat_x_assum `compute_function_layout_eval _ _ = _` mp_tac >>
-  simp[compute_function_layout_eval_def, complete_alloc_positions_def] >>
-  Cases_on `static_alloca_items fn` >> simp[] >> rpt strip_tac >>
-  metis_tac[]
-QED
-*)
 Theorem ptr_concretize_static_items:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
@@ -62,10 +47,21 @@ Theorem ptr_concretize_static_items:
            fn_bb_eom := concretize_entry_block_ends fuel ctx reserved layout fn
        else apply_context_concretize_layout ctx layout fn)
 Proof
-  cheat
+  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+  Cases_on `static_alloca_items fn`
+  >- (Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
+      simp[compute_function_layout_fuel_in_context_def,
+           compute_function_layout_eval_def, complete_alloc_positions_def]) >>
+  simp[AllCaseEqs(), LET_THM] >> rpt strip_tac >> gvs[] >>
+  qexists_tac `layout` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem ptr_concretize_alloca_mems:
+  fn.fn_eom = NONE /\ fn_inst_ids_distinct fn /\
+  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
+  ?p. MEM (Allocation i.inst_id,p,get_alloca_size fn (Allocation i.inst_id))
+    fn'.fn_mems_used
 Proof
   strip_tac >> drule_all ptr_concretize_static_items >> strip_tac >>
   drule_all static_alloca_items_ALLOCA_exact >> strip_tac >>
@@ -74,17 +70,8 @@ Proof
     metis_tac[ptr_alloca_inst_size] >>
   `MEM (Allocation i.inst_id,w2n n) items` by
     metis_tac[static_alloca_items_MEM] >>
-  gvs[] >> metis_tac[ptr_layout_own_mems]
-QED
-*)
-Theorem ptr_concretize_alloca_mems:
-  fn.fn_eom = NONE /\ fn_inst_ids_distinct fn /\
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\
-  MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
-  ?p. MEM (Allocation i.inst_id,p,get_alloca_size fn (Allocation i.inst_id))
-    fn'.fn_mems_used
-Proof
-  cheat
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> gvs[] >>
+  metis_tac[ptr_layout_own_mems]
 QED
 
 Theorem ptr_step_alloca_mems:

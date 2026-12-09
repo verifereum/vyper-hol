@@ -176,7 +176,51 @@ Theorem layout_canonical_call_return_certificate_fuel:
     (events_OS C C' (layout_deferred_OS D lo vs0 C C' q0 path es qs ass qend))
     (events_OutR C C' (layout_canonical_OutR D lo vs0 C C' q0 es qs ass qend))
 Proof
-  cheat
+  strip_tac >> rewrite_tac[selected_call_return_certificate_fuel_def] >>
+  rpt gen_tac >> strip_tac >>
+  (* An IntRet endpoint belongs to the invoked function, whose entry-case
+     shape would forbid every opcode that can produce IntRet. *)
+  `C.ctx_entry <> SOME name` by
+    (`fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
+     `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+     `o1_fn_shape C fn` by fs[o1PassContractTheory.o1_ctx_shape_def, EVERY_MEM] >>
+     strip_tac >>
+     `entry_fn_no_return fn` by fs[o1PassContractTheory.o1_fn_shape_def] >>
+     drule (cj 3 decorated_execution_intret_endpoint) >> simp[] >> rpt strip_tac >>
+     Cases_on `q` >> Cases_on `qc` >> Cases_on `qe` >>
+     gvs[decoration_at_def, joint_transition_call_iff, decoration_frame_def,
+         local_pending_def] >>
+     qmatch_asmsub_rename_tac `finite_step C ri rs (IntRet ret send)` >>
+     `MEM ri (fn_insts fn)` by
+       (qpat_x_assum `active_inst fn ri rs` mp_tac >>
+        simp[contextCodegenRelTheory.active_inst_def, venomInstTheory.fn_insts_def,
+             o1PassContractTheory.fn_insts_blocks_MEM] >>
+        rpt strip_tac >> goal_assum (drule_at Any) >> metis_tac[MEM_EL]) >>
+     qpat_x_assum `finite_step _ _ _ (IntRet _ _)` mp_tac >>
+     simp[Once finite_step_cases] >> strip_tac >>
+     drule opcodeClassTheory.step_inst_base_intret_opcodes >>
+     fs[o1PassContractTheory.entry_fn_no_return_def, EVERY_MEM] >> metis_tac[]) >>
+  `joint_segment C qc wc qe` by metis_tac[cj 3 decorated_execution_segment] >>
+  drule_all layout_canonical_call_entry >> strip_tac >> gvs[] >>
+  qexistsl [`out`, `ct`] >> conj_tac >- simp[] >>
+  rpt strip_tac >>
+  qpat_x_assum `events_OutR _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [events_OutR_def]) >>
+  Cases_on `run_blocks k C' out ct` >>
+  gvs[layout_canonical_OutR_def, layout_canonical_result_def] >>
+  qmatch_asmsub_rename_tac `run_blocks k C' out ct = IntRet tret tend` >>
+  `?b. layout_ret_endpoint D lo vs0 C C' q0 (MAP FST path) (MAP SND path)
+         qend b send tend ret tret` by metis_tac[layout_canonical_ret_def] >>
+  drule_all layout_canonical_caller_bind >> strip_tac >>
+  rewrite_tac[selected_step_match_fuel_def] >> qexists `OK post'` >>
+  conj_tac >- simp[Once step_inst_def] >>
+  conj_tac
+  >- (irule finite_step_invoke_return >> simp[] >> metis_tac[]) >>
+  rewrite_tac[events_OS_def] >> reverse conj_tac
+  >- (irule step_events_agree_invoke >> simp[] >>
+      metis_tac[cj 3 decorated_execution_erases]) >>
+  irule layout_canonical_return_deferred >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
 val _ = export_theory();
