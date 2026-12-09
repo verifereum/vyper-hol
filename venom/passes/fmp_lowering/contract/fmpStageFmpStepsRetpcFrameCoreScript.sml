@@ -34,7 +34,7 @@ Theorem fmp_retpc_frame_reconstruct:
   s.vs_data_section = t.vs_data_section /\ s.vs_labels = t.vs_labels /\
   s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
   w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
-  elo <= lo /\
+  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ elo <= lo /\
   eb <= w2n s.vs_fmp /\
   (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
     (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
@@ -96,7 +96,6 @@ Theorem fmp_retpc_frame_reconstruct:
   s.vs_data_section = t.vs_data_section /\ s.vs_labels = t.vs_labels /\
   s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
   w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
-  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\
   fmp_frontier_rel elo eb lo s.vs_fmp /\ elo <= lo /\
   eb <= w2n s.vs_fmp /\
   (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
