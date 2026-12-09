@@ -502,7 +502,16 @@ Proof
   drule_all popmany_individual_sim >> metis_tac[ADD_COMM]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem clean_ops_sim:
+  !label_offsets offset_to_pc prog liveness cfg fn bb ps ps2 clean_ops vs as.
+    venom_asm_rel label_offsets ps vs as /\
+    LENGTH ps.ps_stack <= 17 /\
+    clean_stack_plan liveness cfg fn bb ps = (clean_ops, ps2) /\
+    asm_block_at prog as.as_pc (execute_plan initial_fmp clean_ops) ==>
+    ?n as'.
+      asm_steps label_offsets offset_to_pc prog n as = AsmOK as' /\
+      venom_asm_rel label_offsets ps2 vs as' /\
+      as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp clean_ops)
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
@@ -518,42 +527,22 @@ Proof
       Cases_on `lookup_block pred_lbl fn.fn_blocks` >> gvs[]
       >- (strip_tac >> gvs[] >> qexistsl_tac [`0`, `as`] >>
           simp[asm_steps_def, execute_plan_def]) >>
-      rename1 `lookup_block _ _ = SOME pred_bb` >>
-      qabbrev_tac `inputs = input_vars_from pred_lbl
-        bb.bb_instructions (live_vars_at liveness bb.bb_label 0)` >>
-      qmatch_goalsub_abbrev_tac `if NULL inputs /\ ok then _ else _` >>
-      Cases_on `ok`
-      >- (Cases_on `NULL inputs`
-          >- (simp[] >> strip_tac >> gvs[] >>
-              qexistsl_tac [`0`, `as`] >>
-              simp[asm_steps_def, execute_plan_def] >>
-              irule venom_asm_rel_mark_all_dead >> simp[]) >>
-          simp[] >> rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-          drule_all_then
-            (qspec_then `offset_to_pc` strip_assume_tac)
+      qmatch_goalsub_abbrev_tac `if NULL physical then _ else _` >>
+      Cases_on `NULL physical` >> simp[]
+      >- (strip_tac >> gvs[] >> qexistsl_tac [`0`, `as`] >>
+          simp[asm_steps_def, execute_plan_def]) >>
+      qmatch_goalsub_abbrev_tac `if elide then _ else _` >>
+      Cases_on `elide` >> simp[]
+      >- (pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+          drule_all_then (qspec_then `offset_to_pc` strip_assume_tac)
             popmany_plan_sim_under17 >>
-          qexistsl_tac [`n`, `as'`] >> simp[] >>
-          irule venom_asm_rel_mark_dead_stack >> simp[]) >>
-      simp[] >> strip_tac >>
-      drule_all_then
-        (qspec_then `offset_to_pc` strip_assume_tac)
+          qexistsl_tac [`n`, `as'`] >> fs[venom_asm_rel_def] >>
+          irule plan_stack_rel_mark_dead_stack >> simp[]) >>
+      strip_tac >>
+      drule_all_then (qspec_then `offset_to_pc` strip_assume_tac)
         popmany_plan_sim_under17 >>
       qexistsl_tac [`n`, `as'`] >> simp[]) >>
   strip_tac >> gvs[] >> qexistsl_tac [`0`, `as`] >>
   simp[asm_steps_def, execute_plan_def]
-QED
-*)
-Theorem clean_ops_sim:
-  !label_offsets offset_to_pc prog liveness cfg fn bb ps ps2 clean_ops vs as.
-    venom_asm_rel label_offsets ps vs as /\
-    LENGTH ps.ps_stack <= 17 /\
-    clean_stack_plan liveness cfg fn bb ps = (clean_ops, ps2) /\
-    asm_block_at prog as.as_pc (execute_plan initial_fmp clean_ops) ==>
-    ?n as'.
-      asm_steps label_offsets offset_to_pc prog n as = AsmOK as' /\
-      venom_asm_rel label_offsets ps2 vs as' /\
-      as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp clean_ops)
-Proof
-  cheat
 QED
 

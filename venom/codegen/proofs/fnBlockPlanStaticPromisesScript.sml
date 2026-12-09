@@ -295,7 +295,10 @@ Proof
   drule generate_inst_plan_promised >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem promise_cleanup_unsafe[local]:
+  ~ps.ps_cleanup_promised /\
+  (!n. ~cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb n) ==>
+  ~(SND (clean_stack_plan lv cfg fn bb ps)).ps_cleanup_promised
 Proof
   strip_tac >> simp[clean_stack_plan_def, LET_THM] >>
   Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[] >>
@@ -303,15 +306,8 @@ Proof
   Cases_on `rest` >> simp[] >>
   IF_CASES_TAC >> simp[] >>
   Cases_on `lookup_block pred fn.fn_blocks` >>
+  simp[inventory_popmany_promised] >> IF_CASES_TAC >>
   simp[inventory_popmany_promised]
-QED
-*)
-Theorem promise_cleanup_unsafe[local]:
-  ~ps.ps_cleanup_promised /\
-  (!n. ~cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb n) ==>
-  ~(SND (clean_stack_plan lv cfg fn bb ps)).ps_cleanup_promised
-Proof
-  cheat
 QED
 
 Theorem ret_cleanup_plan_unpromised:
