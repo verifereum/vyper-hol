@@ -73,8 +73,7 @@ Proof
   `fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y` by
     metis_tac[fmp_stage_offset_observation, optionTheory.SOME_11] >>
   `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo <= w2n s.vs_fmp` by
-    (fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
-     metis_tac[fmpLowerSequenceExecTheory.fmp_frontier_rel_le]) >>
+    (fs[fmp_stage_rel_def] >> metis_tac[fmp_frame_frontier_le]) >>
   `len <> 0 /\ (eom < w2n x + len \/ op_prov G ops.iao_ofst <> NONE) ==>
     ?b z. op_prov G ops.iao_ofst = SOME (b,z) /\
           b <= w2n x /\ w2n x + len <= b+z` by

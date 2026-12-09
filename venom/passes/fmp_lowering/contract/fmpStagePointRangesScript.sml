@@ -25,11 +25,8 @@ Theorem fmp_mem_frontier_bound:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
   lo < dimword (:256)
 Proof
-  simp[fmp_stage_rel_def, fmp_frame_rel_def] >> strip_tac >>
-  `?floor raw_base. fmp_frontier_rel floor raw_base lo s.vs_fmp` by
-    (qpat_x_assum `if _ then fmp_frontier_rel _ _ _ _ else _` mp_tac >>
-     rpt (COND_CASES_TAC >> simp[]) >> metis_tac[]) >>
-  drule fmp_frontier_rel_le >> strip_tac >>
+  simp[fmp_stage_rel_def] >> strip_tac >>
+  drule_then assume_tac fmp_frame_frontier_le >>
   qspec_then `s.vs_fmp` assume_tac w2n_lt >> decide_tac
 QED
 

@@ -115,8 +115,7 @@ Proof
     (gvs[access_ok_def, mem_read_ops_def, source_memory_read_ranges_def,
          memory_range_of_operands_def] >> metis_tac[]) >>
   `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo <= w2n s.vs_fmp` by
-    (fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
-     metis_tac[fmp_frontier_rel_le]) >>
+    (fs[fmp_stage_rel_def] >> metis_tac[fmp_frame_frontier_le]) >>
   drule_all (Q.INST [`eom` |-> `ceiling`] fmp_return_value_range) >>
   disch_then assume_tac >> rpt strip_tac >>
   irule ld_memory_agree_slice_element >> simp[] >>

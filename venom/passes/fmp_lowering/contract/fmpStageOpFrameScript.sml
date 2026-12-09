@@ -298,7 +298,11 @@ Theorem fmp_ordinary_root_transport[local]:
      ?regions. fmp_ledger_ok (fn_insts fn) env t lo regions /\
        MAP (\r. r.fr_mark) regions = st.frs_stack /\
        EVERY (\r. fmp_frame_lo fmp0 ts <= r.fr_lo) regions /\
-       fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions) /\
+       fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions /\
+       (fn_is_context_entry ctx fn ==>
+          ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 s.vs_current_bb seed /\
+            fmp_frontier_rel seed (w2n fmp) lo s.vs_fmp /\
+            EVERY (\r. seed <= r.fr_lo) regions)) /\
   s1.vs_current_bb = s.vs_current_bb /\ s1.vs_params = s.vs_params /\
   t1.vs_params = t.vs_params /\
   (!v. ~MEM v inst.inst_outputs ==>
@@ -318,7 +322,11 @@ Theorem fmp_ordinary_root_transport[local]:
            (t1 with vs_inst_idx := j) lo regions /\
          MAP (\r. r.fr_mark) regions = st'.frs_stack /\
          EVERY (\r. fmp_frame_lo fmp0 ts <= r.fr_lo) regions /\
-         fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions)
+         fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions /\
+       (fn_is_context_entry ctx fn ==>
+          ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 s1.vs_current_bb seed /\
+            fmp_frontier_rel seed (w2n fmp) lo s.vs_fmp /\
+            EVERY (\r. seed <= r.fr_lo) regions))
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >> fs[] >>
   `fmp_stage_before_root infos ctx fn s.vs_current_bb (SUC s.vs_inst_idx) <=>
