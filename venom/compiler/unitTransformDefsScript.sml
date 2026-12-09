@@ -126,12 +126,14 @@ Proof
 QED
 
 (* Raw memory may lie below the alloca frontier, in the dynamic region,
-   or in a revert forwarding pair. *)
+   or in a revert forwarding pair; a load may read anywhere when the rest
+   of its block fails for every word it reads. *)
 Definition inst_mem_ok_in_fn_def:
   inst_mem_ok_in_fn fn inst s <=>
     inst_mem_below_frontiers inst s \/
-    ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-         revert_forward_at bb s.vs_inst_idx
+    (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          revert_forward_at bb s.vs_inst_idx) \/
+    decode_read_at fn inst s
 End
 
 (* A DALLOCA's new free-memory pointer fits a word. *)

@@ -11,7 +11,8 @@ Definition codegen_memory_obligations_abort_def:
       MEM fn ctx.ctx_functions /\
       MEM inst (fn_insts fn) /\ ~in_revert_forward fn vs1 /\
       ~in_static_abort_prefix fn vs1 ==>
-      source_memory_reads_disjoint cp inst vs1 /\
+      (decode_read_at fn inst vs1 \/
+       source_memory_reads_disjoint cp inst vs1) /\
       context_source_memory_writes_disjoint cp inst vs1 /\
       (step_inst fuel ctx inst vs1 = OK vs2 ==>
        context_spill_step_safe cp vs1 vs2)
