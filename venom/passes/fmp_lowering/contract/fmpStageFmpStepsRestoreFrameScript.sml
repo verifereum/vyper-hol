@@ -72,7 +72,6 @@ Theorem fmp_restore_postroot_frame:
   s.vs_data_section = t.vs_data_section /\ s.vs_labels = t.vs_labels /\
   s.vs_code = t.vs_code /\ s.vs_prev_hashes = t.vs_prev_hashes /\
   w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
-  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\
   cut <= lo /\ elo <= cut /\ fmp0 <= cut /\ eb <= w2n s.vs_fmp /\
   t1 = ((update_var runner (n2w cut) t) with
           vs_inst_idx := SUC t.vs_inst_idx) /\
