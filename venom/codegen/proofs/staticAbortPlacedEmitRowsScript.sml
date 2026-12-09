@@ -207,10 +207,28 @@ Theorem placed_static_emit_rows:
        Table p cc f b H {e} {} e rank pc height need tag boolean edge /\
        (!x k. tag x k=NONE) /\ (!x y. ~edge x y))
 Proof
-  cheat
+  simp_tac bool_ss[] >> rpt gen_tac >> strip_tac >>
+  reverse conj_tac
+  >- (strip_tac >> drule (SIMP_RULE bool_ss [] pending_static_emit_rows) >>
+      disch_then (qspecl_then [`fmp`, `0`, `0`] (mp_tac o CONJUNCT2)) >>
+      (impl_tac >- simp[]) >>
+      disch_then (qx_choose_then `name` (CONJUNCTS_THEN2 assume_tac
+                                           (CONJUNCTS_THEN2 (mk_asm "opcode_case") assume_tac))) >>
+      suspend "terminal") >>
+  rpt gen_tac >> strip_tac >>
+  drule (SIMP_RULE bool_ss [] pending_static_emit_rows) >>
+  disch_then (qspecl_then [`fmp`, `nout`, `nin`] (mp_tac o CONJUNCT1)) >>
+  (impl_tac >- simp[]) >>
+  disch_then strip_assume_tac
+  >- suspend "straight"
+  >- suspend "push"
+  >- suspend "bump"
+  >- suspend "istore"
+  >- suspend "assert"
+  >- suspend "unreachable" >>
+  suspend "empty"
 QED
 
-(*
 Resume placed_static_emit_rows[terminal]:
   `name <> "INVALID" /\ name <> "REVERT" /\
    MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]` by
@@ -223,9 +241,7 @@ Resume placed_static_emit_rows[terminal]:
   simp[FORALL_IN_INSERT, DIFF_EMPTY, FORALL_AND_THM] >>
   conj_tac >- (qexistsl [`0`, `\_. (f,0)`] >> simp[]) >> fs[]
 QED
-*)
 
-(*
 Resume placed_static_emit_rows[straight]:
   drule straight_no_permutation_or_branch >> strip_tac >>
   `name <> "INVALID" /\ name <> "REVERT" /\
@@ -243,9 +259,7 @@ Resume placed_static_emit_rows[straight]:
     >- (qexistsl [`1`, `\j:num. (f,j)`] >> simp[] >> decide_tac)) >>
   fs[] >> qexists_tac `nout` >> simp[]
 QED
-*)
 
-(*
 Resume placed_static_emit_rows[push]:
   qpat_x_assum `asm_block_at _ _ _` mp_tac >> simp[asm_block_at_cons] >> strip_tac >>
   qexistsl [`{(f,0);(f,1)}`, `(f,0)`, `(f,1)`, `\x. 1-SND x`,
@@ -255,9 +269,7 @@ Resume placed_static_emit_rows[push]:
   conj_tac >- (qexistsl [`0`, `\j:num. (f,j)`] >> simp[]) >>
   qexistsl [`1`, `\j:num. (f,j)`] >> simp[] >> decide_tac
 QED
-*)
 
-(*
 Resume placed_static_emit_rows[bump]:
   drule straight_no_permutation_or_branch >> strip_tac >>
   qpat_x_assum `asm_block_at _ _ _` mp_tac >> simp[asm_block_at_cons] >> strip_tac >>
@@ -272,9 +284,7 @@ Resume placed_static_emit_rows[bump]:
     >- (qexistsl [`2`, `\j:num. (f,j)`] >> simp[] >> decide_tac)) >>
   qexists_tac `1` >> simp[]
 QED
-*)
 
-(*
 Resume placed_static_emit_rows[istore]:
   drule straight_no_permutation_or_branch >> strip_tac >>
   `ALOOKUP dup_table "SWAP1" = NONE` by EVAL_TAC >>
@@ -303,8 +313,6 @@ Resume placed_static_emit_rows[istore]:
       qexists_tac `0` >> simp[])
   >> simp[GSYM AND_IMP_INTRO, DISJ_IMP_THM]
 QED
-*)
-(*
 Resume placed_static_emit_rows[assert]:
   qpat_x_assum `inst.inst_opcode = ASSERT ==> _` mp_tac >> simp[] >>
   disch_then (qx_choose_then `off` (qx_choose_then `d` strip_assume_tac)) >>
@@ -372,9 +380,7 @@ Resume placed_static_emit_rows[assert]:
   >- simp[FORALL_IN_INSERT, GSYM AND_IMP_INTRO, DISJ_IMP_THM]
   >> simp[IN_DIFF]
 QED
-*)
 
-(*
 Resume placed_static_emit_rows[unreachable]:
   `emit=[SOPushLabel lbl;SOEmit "JUMPI";SOEmit "INVALID";SOLabel lbl]` by
     (qpat_x_assum `generate_emit_ops _ _ _ = _` mp_tac >>
@@ -430,15 +436,12 @@ Resume placed_static_emit_rows[unreachable]:
   >- simp[FORALL_IN_INSERT, GSYM AND_IMP_INTRO, DISJ_IMP_THM]
   >> simp[IN_DIFF]
 QED
-*)
 
-(*
 Resume placed_static_emit_rows[empty]:
   qexistsl [`{(f,0)}`, `(f,0)`, `(f,0)`, `\x. 0`, `\x. b`, `\x. H`,
             `\x. F`, `\x k. NONE`, `\x k. F`, `\x y. F`] >>
   simp[FORALL_IN_INSERT, GSYM AND_IMP_INTRO] >>
   qexistsl [`0`, `\_. (f,0)`] >> simp[]
 QED
-*)
 
 Finalise placed_static_emit_rows
