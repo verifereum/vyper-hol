@@ -3073,7 +3073,37 @@ Theorem clean_stack_plan_override_normalization:
              (ps with <|ps_cleanup_height := NONE;
                        ps_cleanup_promised := choice|>))).ps_cleanup_promised|>)
 Proof
-  cheat
+  rpt gen_tac >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >- simp[clean_stack_plan_def] >>
+  reverse (Cases_on `t`) >- simp[clean_stack_plan_def] >>
+  Cases_on `LENGTH (cfg_succs_of cfg h') <= 1` >- simp[clean_stack_plan_def] >>
+  Cases_on `lookup_block h' fn.fn_blocks` >- simp[clean_stack_plan_def] >>
+  simp[clean_stack_plan_def] >>
+  qmatch_goalsub_abbrev_tac `NULL physical` >>
+  Cases_on `NULL physical` >- simp[] >>
+  rename1 `cfg_preds_of cfg bb.bb_label = [pred]` >>
+  qabbrev_tac `inputs = input_vars_from pred bb.bb_instructions
+    (live_vars_at lv bb.bb_label 0)` >>
+  qabbrev_tac `retained = FILTER (\op. below_all_live op inputs ps.ps_stack) physical` >>
+  qabbrev_tac `removed = FILTER (\op:operand. ~MEM op retained) physical` >>
+  qabbrev_tac `ok = (b \/ cleanup_elision_safe h ps.ps_cleanup_growth cfg fn bb
+    (LENGTH ps.ps_stack - LENGTH (removed:operand list)))` >>
+  qexists_tac `ok` >>
+  `!height promise. ps with <|ps_cleanup_height := height;
+       ps_cleanup_growth := ps.ps_cleanup_growth; ps_cleanup_promised := promise|> =
+     ps with <|ps_cleanup_height := height; ps_cleanup_promised := promise|>` by
+    simp[stackPlanTypesTheory.plan_state_component_equality] >>
+  `!xs height promise.
+     popmany_plan xs (ps with <|ps_cleanup_height := height; ps_cleanup_promised := promise|>) =
+       (FST (popmany_plan xs ps), SND (popmany_plan xs ps) with
+         <|ps_cleanup_height := height; ps_cleanup_growth := ps.ps_cleanup_growth;
+           ps_cleanup_promised := promise|>)` by
+    (rpt gen_tac >>
+     qpat_assum `!height promise. _ = _` (fn th =>
+       simp[SRULE [th] (Q.SPECL [`xs`,`ps`,`height`,`ps.ps_cleanup_growth`,`promise`]
+         fnPlanLineageReplayTheory.popmany_plan_cleanup_update)])) >>
+  Cases_on `ok /\ ~NULL retained` >>
+  simp[stackPlanTypesTheory.plan_state_component_equality]
 QED
 
 Theorem worker_cleanup_growth_preserved[local]:
