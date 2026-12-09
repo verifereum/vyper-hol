@@ -288,9 +288,138 @@ Proof
   drule_all fmp_cut_event_silent_execution >> simp[]
 QED
 
+Theorem fmp_cut_event_terminator_position[local]:
+  bb_well_formed bb /\ is_terminator inst.inst_opcode /\
+  get_instruction bb i = SOME inst /\ get_instruction bb j = SOME inst ==>
+  i = j
+Proof
+  simp[get_instruction_def, AllCaseEqs(), bb_well_formed_def] >>
+  metis_tac[]
+QED
+
+Theorem fmp_cut_event_entry_slice[local]:
+  o1_ctx_shape C /\ lookup_function name C.ctx_functions = SOME fn' /\
+  enters_block fn' p u /\ lookup_block p.vs_current_bb fn'.fn_blocks = SOME bb /\
+  t.vs_current_bb = u.vs_current_bb /\
+  (!k. fmp_target_run k C name u d t) /\
+  (d = 0 \/ d = 1 /\ u.vs_inst_idx + d < LENGTH bb.bb_instructions /\
+    ?id bound runner. get_instruction bb u.vs_inst_idx =
+      SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) ==>
+  !b k. lookup_block p.vs_current_bb fn'.fn_blocks = SOME b ==>
+    exec_block k C b u = exec_block k C b t /\
+    gas_events_block k C owner b u = gas_events_block k C owner b t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >> `bb = b` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `bb = b` SUBST_ALL_TAC >>
+  `u.vs_current_bb = p.vs_current_bb` by metis_tac[ptrDisciplineControlTheory.enters_block_current_bb] >>
+  Cases_on `d = 0` >- metis_tac[fmp_target_run_zero] >>
+  gvs[] >>
+  `EVERY bb_well_formed fn'.fn_blocks` by
+    (`MEM fn' C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+     drule_all lowerDloadPtrRawReachableTheory.o1_ctx_shape_function_wf >>
+     simp[wf_function_compute]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS /\
+              i.inst_opcode <> INVOKE) (TAKE 1 (DROP u.vs_inst_idx b.bb_instructions))` by
+    (fs[get_instruction_def, AllCaseEqs()] >>
+     simp[Once DROP_EL_CONS, mk_inst_def, is_terminator_def]) >>
+  `lookup_block u.vs_current_bb fn'.fn_blocks = SOME b` by simp[] >>
+  drule_all fmp_cut_event_silent_execution >> simp[]
+QED
+
 (* Pending completed pieces use their source semantic fuel.  The target
    fuel is independent, and the next consumer can increase it. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem fmp_cut_event_completed[local]:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_pre 3 C3 C4 /\
+  EVERY ssa_form C3.ctx_functions /\ fmp_free_ctx C3 /\
+  callee_first names C3.ctx_functions /\
+  (!stk PG G tn fn inst s. frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
+     access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+     (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+          ptr_use_static_ok P (fn_pv P fn) inst)) /\
+  taint_within_upto D n C3 vs /\
+  (!stk PG G tn fn inst s.
+    frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
+    !entry output bound.
+      C3.ctx_entry = SOME entry /\ lookup_function entry C3.ctx_functions = SOME output /\
+      FLOOKUP output.fn_bb_eom
+        (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
+      bound <= eom /\ access_ok bound G fn inst s) /\
+  fmp0 = w2n v.vs_initial_fmp /\ raw0 = w2n vs.vs_fmp /\
+  fmp_variant_room (SOME vs.vs_fmp) C4 v /\ max_live_eom C4 = SOME eom /\
+  (!entry src. C3.ctx_entry = SOME entry /\ lookup_function entry C3.ctx_functions = SOME src ==>
+    !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= eom) /\
+  (!f i s. raw_reachable vs C3 f i s /\ gas_cut n vs s ==> dalloca_no_wrap i s) /\
+  joint_trace vs C3 root (MAP FST path) (MAP SND path) last /\
+  gas_cut n vs (joint_state last) /\ ~vs.vs_halted /\
+  (?fe ie se. decoration_at fe ie se last /\ ie.inst_opcode = GAS) ==>
+  (!C i s r q a w qe d. decorated_step C i s r q a w qe d ==>
+    C = C3 ==>
+    !post ev qn k stk PG G tn fn oms om hs h sm lo t ts fn4 bb4.
+      r = OK post /\ ~is_terminator i.inst_opcode /\
+      q = JointConfig stk PG G tn fn i s oms om hs h /\
+      selected_segment C root path a q (w ++ [(ev,qn)]) qn /\
+      decoration_consumes C i q post qe ev qn /\
+      step_inst k C i s = OK post /\
+      lookup_function fn.fn_name C4.ctx_functions = SOME fn4 /\
+      lookup_block t.vs_current_bb fn4.fn_blocks = SOME bb4 /\
+      fmp_stage_rel D C4 sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+      (* A real active successor, not termination of the suffix. *)
+      decoration_entry fn (post with vs_inst_idx := SUC s.vs_inst_idx) qn ==>
+      ?b G1 tn1 j oms1 om1 hs1 h1 sm1 lo1 t1.
+        qn = JointConfig stk PG G1 tn1 fn j
+            (post with vs_inst_idx := SUC s.vs_inst_idx) oms1 om1 hs1 h1 /\
+        fmp_stage_rel D C4 sm1 fmp0 raw0 eom F stk PG G1 tn1 fn
+          (post with vs_inst_idx := SUC s.vs_inst_idx) lo1 t1 ts /\
+        (!m. b <= m ==>
+          exec_block m C4 bb4 t = exec_block m C4 bb4 t1 /\
+          gas_events_block m C4 fn.fn_name bb4 t =
+            gas_events_step k C fn.fn_name i s ++
+            gas_events_block m C4 fn.fn_name bb4 t1)) /\
+  (!C bb s r q a w qe d. decorated_block C bb s r q a w qe d ==>
+    C = C3 ==>
+    !k stk PG G tn fn i oms om hs h sm lo t ts fn4 bb4.
+      q = JointConfig stk PG G tn fn i s oms om hs h /\
+      selected_segment C root path a q w qe /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      exec_block k C bb s = r /\
+      ((?post. r = OK post) \/ (?ret send. r = IntRet ret send)) /\
+      lookup_function fn.fn_name C4.ctx_functions = SOME fn4 /\
+      lookup_block t.vs_current_bb fn4.fn_blocks = SOME bb4 /\
+      fmp_stage_rel D C4 sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
+      ?m r4 Ge tne ie se omse ome hse he sme le te.
+        qe = JointConfig stk PG Ge tne fn ie se omse ome hse he /\
+        fmp_stage_rel D C4 sme fmp0 raw0 eom T stk PG Ge tne fn se le te ts /\
+        active_inst fn4 ie te /\
+        (!j. step_inst j C4 ie te = r4) /\
+        exec_block m C4 bb4 t = r4 /\
+        gas_events_block m C4 fn.fn_name bb4 t = gas_events_block k C fn.fn_name bb s /\
+        (case r of
+           OK post => ?lbl. post = jump_to lbl se /\ r4 = OK (jump_to lbl te)
+         | IntRet ret send => ?ret4. r4 = IntRet ret4 te /\ ret4.iret_values = ret.iret_values
+         | _ => F)) /\
+  (!C fn s r q a w qe d. decorated_run C fn s r q a w qe d ==>
+    C = C3 ==>
+    !k ret send stk PG G tn i se oms om hs h sm lo p t ts fn4.
+      r = IntRet ret send /\ q = JointConfig stk PG G tn fn i se oms om hs h /\
+      selected_segment C root path a q w qe /\
+      run_blocks k C fn s = r /\
+      lookup_function fn.fn_name C4.ctx_functions = SOME fn4 /\
+      (?u. enters_block fn4 p u /\ t.vs_current_bb = u.vs_current_bb /\
+          !bb k. lookup_block p.vs_current_bb fn4.fn_blocks = SOME bb ==>
+            exec_block k C4 bb u = exec_block k C4 bb t /\
+            gas_events_block k C4 fn4.fn_name bb u =
+              gas_events_block k C4 fn4.fn_name bb t) /\
+      fmp_stage_rel D C4 sm fmp0 raw0 eom F stk PG G tn fn se lo t ts ==>
+      ?m ret4 Ge tne ie sx omse ome hse he sme le te.
+        qe = JointConfig stk PG Ge tne fn ie sx omse ome hse he /\
+        fmp_stage_rel D C4 sme fmp0 raw0 eom T stk PG Ge tne fn sx le te ts /\
+        active_inst fn4 ie te /\
+        (!j. step_inst j C4 ie te = IntRet ret4 te) /\
+        ret4.iret_values = ret.iret_values /\
+        run_blocks m C4 fn4 p = IntRet ret4 te /\
+        gas_events_blocks m C4 fn4 p = gas_events_blocks k C fn s)
 Proof
   strip_tac >> ho_match_mp_tac decorated_step_strongind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
@@ -361,6 +490,12 @@ Proof
           qrefine `0` >> goal_assum (drule_at Any) >>
           simp[gas_events_step_plain] >> metis_tac[]) >>
       `~MEM i.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI]` by simp[] >>
+      `fmp_stage_point_rel i D C4 sm (w2n v.vs_initial_fmp) (w2n vs.vs_fmp) eom F stk PG G tn fn s lo t ts` by
+        (irule fmp_cut_stage_point_rel >>
+         qpat_assum `frame_reachable vs C _ _ _ _ _ _ _` (irule_at Any) >>
+         simp[] >> qpat_assum `!stk PG G tn fn inst s. _ ==> !entry output bound. _`
+           (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `i`, `s`] mp_tac) >>
+         simp[]) >>
       drule_all focus_fmp_cut_ordinary_segment >> simp[] >> strip_tac >>
       `bb' = bb4` by fs[] >> pop_assum SUBST_ALL_TAC >>
       gvs[] >>
@@ -416,9 +551,12 @@ Proof
       rename1 `!fuel. fmp_target_run fuel C4 caller.fn_name t d0 u` >>
       drule_all focus_fmp_cut_invoke_push >> strip_tac >>
       `callee.fn_name = nm` by metis_tac[lookup_function_name] >>
-      qpat_assum `!k' sm' lo' p t' ts' fn4'. _` (qspec_then `k` mp_tac) >>
-      disch_then (drule_at (Pat `enters_block _ _ _`)) >>
-      simp[] >> disch_then (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+      qpat_assum `!k' sm' lo' p t' ts' fn4'. _`
+        (qspecl_then [`k`, `DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut}`,
+                       `cut`, `cs'`, `t1`, `(u,cut)::ts`, `callee'`] mp_tac) >>
+      impl_tac >-
+        (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]) >>
+         qexists_tac `t1` >> simp[]) >>
       strip_tac >>
       `local_pending C qe (IntRet ret send)` by
         (drule (cj 3 decorated_execution_intret_endpoint) >> simp[]) >>
@@ -514,6 +652,11 @@ Proof
                                      mk_inst id ASSIGN [Var v] [r])` by
         (qpat_x_assum `(case FLOOKUP _ _ of NONE => _ | SOME _ => _)` mp_tac >>
          CASE_TAC >> simp[] >> metis_tac[]) >>
+      `active_inst fn4 i u` by
+        (`pre_fmp_opcode i.inst_opcode /\ ~MEM i.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
+           fs[MEM, pre_fmp_opcode_def] >>
+         `~T ==> ~is_terminator i.inst_opcode` by simp[] >>
+         drule_all fmp_stage_target_inst_from_layout >> simp[]) >>
       drule_all fmp_cut_event_restore_fetch >> strip_tac >>
       `~u.vs_halted` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
       `exec_block 0 C4 bb4 t = OK (jump_to lbl u)` by
@@ -591,7 +734,14 @@ Proof
         focus_fmp_cut_restore_prefix >>
       disch_then (qspecl_then [`vs`, `rp`, `n`, `i`, `C`] mp_tac) >>
       simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-      drule_all fmp_focus_ret_point >> strip_tac >>
+      drule_all fmp_focus_ret_point >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+        (qx_choosel_then [`ret_idx`, `jr`] (MAP_EVERY assume_tac o CONJUNCTS)))) >>
+      `active_inst fn4 i u` by
+        (`pre_fmp_opcode i.inst_opcode /\ ~MEM i.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
+           fs[pre_fmp_opcode_def] >>
+         `~T ==> ~is_terminator i.inst_opcode` by simp[] >>
+         drule_all fmp_stage_target_inst_from_layout >> simp[]) >>
       `qe = JointConfig stk PG G tn fn i s oms om hs h` by
         (drule (cj 1 decorated_execution_frame) >> simp[]) >>
       rename1 `!fuel. fmp_target_run fuel C4 fn.fn_name t d0 u` >>
@@ -600,6 +750,22 @@ Proof
         (qpat_x_assum `(case FLOOKUP _ _ of NONE => _ | SOME _ => _)` mp_tac >>
          CASE_TAC >> simp[] >> metis_tac[]) >>
       drule_all fmp_cut_event_restore_fetch >> strip_tac >>
+      `ALL_DISTINCT (fn_labels fn4) /\ EVERY bb_well_formed fn4.fn_blocks` by
+        (`MEM fn4 C4.ctx_functions` by metis_tac[lookup_function_MEM] >>
+         `o1_fn_shape C4 fn4` by fs[o1_ctx_shape_def, EVERY_MEM] >>
+         fs[o1_fn_shape_def, wf_function_compute]) >>
+      `get_instruction bb4 ret_idx = SOME i` by
+        (mp_tac (Q.INST [`fn` |-> `fn4`, `inst` |-> `i`,
+            `s` |-> `u with vs_inst_idx := ret_idx`] active_inst_block_lookup) >>
+         simp[] >> metis_tac[optionTheory.SOME_11]) >>
+      `bb_well_formed bb4` by
+        metis_tac[venomExecPropsTheory.lookup_block_MEM, EVERY_MEM] >>
+      `is_terminator i.inst_opcode` by simp[is_terminator_def] >>
+      `ret_idx = u.vs_inst_idx` by metis_tac[fmp_cut_event_terminator_position] >>
+      `u with vs_inst_idx := ret_idx = u` by
+        (qpat_assum `ret_idx = u.vs_inst_idx` SUBST1_TAC >>
+         simp[NoAsms, venom_state_accfupds]) >>
+      `!k'. step_inst k' C4 i u = IntRet jr u` by metis_tac[] >>
       `exec_block 0 C4 bb4 t = IntRet jr u` by
         (qpat_assum `!fuel. exec_block fuel C4 bb4 t = _ /\ _`
            (qspec_then `0` strip_assume_tac) >> simp[Once exec_block_def]) >>
@@ -634,11 +800,13 @@ Proof
       drule (cj 2 decorated_execution_segment) >> strip_tac >>
       `joint_segment C3 qn wr qend` by (drule (cj 3 decorated_execution_segment) >> simp[]) >>
       drule_all (SRULE [] selected_segment_edge) >> strip_tac >>
-      drule lowerDloadSafetyAmbientTheory.ld_enters_block_alignment >>
+      qpat_assum `enters_block fn4 p u`
+        (mp_tac o MATCH_MP lowerDloadSafetyAmbientTheory.ld_enters_block_alignment) >>
       disch_then (qx_choose_then `bb4` (qx_choose_then `phi4` strip_assume_tac)) >>
       `lookup_block t.vs_current_bb fn4.fn_blocks = SOME bb4` by simp[] >>
       qpat_assum `!kb smb lob tb tsb bb4. _ ==> ?mb smb' lb' tb'. _`
         (drule_all_then strip_assume_tac) >>
+      `fn4.fn_name = fn.fn_name` by metis_tac[lookup_function_name] >>
       `selected_segment C3 root path (a + LENGTH w)
          (JointConfig stk PG G tn fn i si oms om hs h) []
          (JointConfig stk PG G tn fn i si oms om hs h)` by
@@ -659,9 +827,48 @@ Proof
       gvs[] >>
       `MEM i.inst_opcode [JMP; JNZ; DJMP]` by
         metis_tac[lowerDloadNormalJumpTheory.ld_successful_terminator_branch] >>
-      drule_all focus_fmp_cut_jump_entry >> strip_tac >>
-      qpat_assum `!k' sm' lo' p' t' ts'. _ ==> ?m ret4 Ge tne ie sx omse ome hse he sme le te. _`
-        (drule_all_then strip_assume_tac) >>
+      `C3.ctx_entry = SOME fn.fn_name ==>
+        !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom` by metis_tac[] >>
+      mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `fn` |-> `fn`, `fn'` |-> `fn4`,
+          `P` |-> `P`, `bi` |-> `i`, `inst` |-> `inst'`, `vs` |-> `vs`, `vs'` |-> `v`,
+          `fmp` |-> `vs.vs_fmp`, `eom` |-> `eom`, `fmp0` |-> `w2n v.vs_initial_fmp`,
+          `raw0` |-> `w2n vs.vs_fmp`, `sb` |-> `si`, `tb` |-> `te`, `s1` |-> `s1`,
+          `sm` |-> `sme`, `lo` |-> `le`, `stk` |-> `stk`, `PG` |-> `PG`, `G` |-> `G`,
+          `tn` |-> `tn`, `ts` |-> `ts`, `lbl` |-> `lbl`, `k` |-> `fuel`,
+          `D` |-> `D`, `rpolicy` |-> `rp`, `names` |-> `names`] focus_fmp_cut_jump_segment) >>
+      impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+        (qx_choosel_then [`jump_phi`, `jump_len`, `jump_cursor`, `jump_lo`, `jump_bb`]
+          (MAP_EVERY assume_tac o CONJUNCTS)))) >>
+      `jump_cursor.vs_current_bb = jump_phi.vs_current_bb` by
+        (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ jump_cursor _`
+           (mp_tac o MATCH_MP fmp_cut_event_label) >>
+         qpat_assum `enters_block fn (jump_to lbl si) s1`
+           (mp_tac o MATCH_MP ptrDisciplineControlTheory.enters_block_current_bb) >>
+         qpat_assum `enters_block fn4 (jump_to lbl te) jump_phi`
+           (mp_tac o MATCH_MP ptrDisciplineControlTheory.enters_block_current_bb) >>
+         simp[jump_to_def]) >>
+      `?u. enters_block fn4 (jump_to lbl te) u /\ jump_cursor.vs_current_bb = u.vs_current_bb /\
+          !bb k. lookup_block (jump_to lbl te).vs_current_bb fn4.fn_blocks = SOME bb ==>
+            exec_block k C4 bb u = exec_block k C4 bb jump_cursor /\
+            gas_events_block k C4 fn4.fn_name bb u =
+              gas_events_block k C4 fn4.fn_name bb jump_cursor` by
+        (qexists_tac `jump_phi` >> simp[] >>
+         mp_tac (Q.INST [`C` |-> `C4`, `name` |-> `fn.fn_name`, `fn'` |-> `fn4`,
+            `p` |-> `jump_to lbl te`, `bb` |-> `jump_bb`, `u` |-> `jump_phi`,
+            `t` |-> `jump_cursor`, `d` |-> `jump_len`, `owner` |-> `fn.fn_name`]
+           fmp_cut_event_entry_slice) >>
+         impl_tac >- (simp[jump_to_def] >> Cases_on `jump_len = 0` >> fs[mk_inst_def] >> decide_tac) >>
+         simp[]) >>
+      qpat_assum `!k' sm' lo' p' t' ts'. run_blocks _ _ _ _ = IntRet _ _ /\ _ ==> _`
+        (qspecl_then [`h0`, `sme`, `jump_lo`, `jump_to lbl te`, `jump_cursor`, `ts`] mp_tac) >>
+      impl_tac >-
+        (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]) >>
+         qexists_tac `u` >> simp[] >> rpt gen_tac >> strip_tac >>
+         qpat_assum `!bb k. lookup_block (jump_to lbl te).vs_current_bb _ = _ ==> _`
+           (drule_then (qspec_then `k` mp_tac)) >>
+         qpat_assum `fn4.fn_name = fn.fn_name` (fn th => simp[NoAsms, th])) >>
+      strip_tac >>
       `~(jump_to lbl te).vs_halted` by fs[jump_to_def, fmp_stage_rel_def] >>
       `run_block_non_phis (m + m') C4 bb4
           (phi4 with vs_inst_idx := phi_prefix_length bb4.bb_instructions) = OK (jump_to lbl te) /\
@@ -696,7 +903,8 @@ Proof
   gvs[] >>
   `lookup_block phi.vs_current_bb fn.fn_blocks = SOME bb` by
     metis_tac[venomExecProofsTheory.eval_phis_preserves_current_bb] >>
-  drule lowerDloadSafetyAmbientTheory.ld_enters_block_alignment >>
+  qpat_assum `enters_block fn4 p u`
+    (mp_tac o MATCH_MP lowerDloadSafetyAmbientTheory.ld_enters_block_alignment) >>
   disch_then (qx_choose_then `bb4` (qx_choose_then `phi4` strip_assume_tac)) >>
   `lookup_block t.vs_current_bb fn4.fn_blocks = SOME bb4` by simp[] >>
   qpat_assum `!kb smb lob tb tsb bb4. _ ==> ?mb Ge tne ie se omse ome hse he sme le te. _`
@@ -706,88 +914,9 @@ Proof
   simp[] >> conj_tac
   >- simp[Once run_blocks_def] >>
   `fn4.fn_name = fn.fn_name` by metis_tac[lookup_function_name] >>
-  CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_blocks_def])) >> simp[]
-QED
-*)
-Theorem fmp_cut_event_completed[local]:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
-  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_pre 3 C3 C4 /\
-  EVERY ssa_form C3.ctx_functions /\ fmp_free_ctx C3 /\
-  callee_first names C3.ctx_functions /\
-  (!stk PG G tn fn inst s. frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
-     access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
-     (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-          ptr_use_static_ok P (fn_pv P fn) inst)) /\
-  taint_within_upto D n C3 vs /\
-  eom <= fmp0 /\ raw0 = w2n vs.vs_fmp /\
-  (!f i s. raw_reachable vs C3 f i s /\ gas_cut n vs s ==> dalloca_no_wrap i s) /\
-  joint_trace vs C3 root (MAP FST path) (MAP SND path) last /\
-  gas_cut n vs (joint_state last) /\ ~vs.vs_halted /\
-  (?fe ie se. decoration_at fe ie se last /\ ie.inst_opcode = GAS) ==>
-  (!C i s r q a w qe d. decorated_step C i s r q a w qe d ==>
-    C = C3 ==>
-    !post ev qn k stk PG G tn fn oms om hs h sm lo t ts fn4 bb4.
-      r = OK post /\ ~is_terminator i.inst_opcode /\
-      q = JointConfig stk PG G tn fn i s oms om hs h /\
-      selected_segment C root path a q (w ++ [(ev,qn)]) qn /\
-      decoration_consumes C i q post qe ev qn /\
-      step_inst k C i s = OK post /\
-      lookup_function fn.fn_name C4.ctx_functions = SOME fn4 /\
-      lookup_block t.vs_current_bb fn4.fn_blocks = SOME bb4 /\
-      fmp_stage_rel D C4 sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-      (* A real active successor, not termination of the suffix. *)
-      decoration_entry fn (post with vs_inst_idx := SUC s.vs_inst_idx) qn ==>
-      ?b G1 tn1 j oms1 om1 hs1 h1 sm1 lo1 t1.
-        qn = JointConfig stk PG G1 tn1 fn j
-            (post with vs_inst_idx := SUC s.vs_inst_idx) oms1 om1 hs1 h1 /\
-        fmp_stage_rel D C4 sm1 fmp0 raw0 eom F stk PG G1 tn1 fn
-          (post with vs_inst_idx := SUC s.vs_inst_idx) lo1 t1 ts /\
-        (!m. b <= m ==>
-          exec_block m C4 bb4 t = exec_block m C4 bb4 t1 /\
-          gas_events_block m C4 fn.fn_name bb4 t =
-            gas_events_step k C fn.fn_name i s ++
-            gas_events_block m C4 fn.fn_name bb4 t1)) /\
-  (!C bb s r q a w qe d. decorated_block C bb s r q a w qe d ==>
-    C = C3 ==>
-    !k stk PG G tn fn i oms om hs h sm lo t ts fn4 bb4.
-      q = JointConfig stk PG G tn fn i s oms om hs h /\
-      selected_segment C root path a q w qe /\
-      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      exec_block k C bb s = r /\
-      ((?post. r = OK post) \/ (?ret send. r = IntRet ret send)) /\
-      lookup_function fn.fn_name C4.ctx_functions = SOME fn4 /\
-      lookup_block t.vs_current_bb fn4.fn_blocks = SOME bb4 /\
-      fmp_stage_rel D C4 sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
-      ?m r4 Ge tne ie se omse ome hse he sme le te.
-        qe = JointConfig stk PG Ge tne fn ie se omse ome hse he /\
-        fmp_stage_rel D C4 sme fmp0 raw0 eom T stk PG Ge tne fn se le te ts /\
-        active_inst fn4 ie te /\
-        (!j. step_inst j C4 ie te = r4) /\
-        exec_block m C4 bb4 t = r4 /\
-        gas_events_block m C4 fn.fn_name bb4 t = gas_events_block k C fn.fn_name bb s /\
-        (case r of
-           OK post => ?lbl. post = jump_to lbl se /\ r4 = OK (jump_to lbl te)
-         | IntRet ret send => ?ret4. r4 = IntRet ret4 te /\ ret4.iret_values = ret.iret_values
-         | _ => F)) /\
-  (!C fn s r q a w qe d. decorated_run C fn s r q a w qe d ==>
-    C = C3 ==>
-    !k ret send stk PG G tn i se oms om hs h sm lo p t ts fn4.
-      r = IntRet ret send /\ q = JointConfig stk PG G tn fn i se oms om hs h /\
-      selected_segment C root path a q w qe /\
-      run_blocks k C fn s = r /\
-      lookup_function fn.fn_name C4.ctx_functions = SOME fn4 /\
-      enters_block fn4 p t /\
-      fmp_stage_rel D C4 sm fmp0 raw0 eom F stk PG G tn fn se lo t ts ==>
-      ?m ret4 Ge tne ie sx omse ome hse he sme le te.
-        qe = JointConfig stk PG Ge tne fn ie sx omse ome hse he /\
-        fmp_stage_rel D C4 sme fmp0 raw0 eom T stk PG Ge tne fn sx le te ts /\
-        active_inst fn4 ie te /\
-        (!j. step_inst j C4 ie te = IntRet ret4 te) /\
-        ret4.iret_values = ret.iret_values /\
-        run_blocks m C4 fn4 p = IntRet ret4 te /\
-        gas_events_blocks m C4 fn4 p = gas_events_blocks k C fn s)
-Proof
-  cheat
+  CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_blocks_def])) >> simp[] >>
+  qpat_assum `!k. exec_block k C4 bb4 _ = _ /\ _` (qspec_then `m` mp_tac) >>
+  qpat_assum `fn4.fn_name = fn.fn_name` (fn th => PURE_REWRITE_TAC[th]) >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
