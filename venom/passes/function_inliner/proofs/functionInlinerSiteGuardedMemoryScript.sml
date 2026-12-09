@@ -39,7 +39,10 @@ Proof
   metis_tac[venomMemProofsTheory.step_inst_base_preserves_alloca_fields]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem guarded_memory_access_ranges[local]:
+  access_ok lo G fn inst s /\ lo <= s.vs_alloca_next /\
+  (!v site. FLOOKUP G v = SOME site ==> guarded_memory_site s site) ==>
+  inst_mem_ok_in_fn fn inst s
 Proof
   strip_tac >> Cases_on `in_revert_forward fn s`
   >- fs[in_revert_forward_def, inst_mem_ok_in_fn_def] >>
@@ -52,20 +55,12 @@ Proof
   simp[inst_mem_ok_in_fn_def, GSYM in_revert_forward_def] >>
   simp[inst_mem_below_frontiers_def, EVERY_MEM, pairTheory.FORALL_PROD,
        GSYM guarded_memory_site_def] >>
-  fs[access_ok_def] >> conj_tac >>
+  fs[access_ok_def] >> disj1_tac >> conj_tac >>
   (rpt gen_tac >> strip_tac >> rename1 `MEM (off,len) _` >>
    Cases_on `len = 0` >> simp[] >>
    Cases_on `off + len <= lo`
    >- (simp[guarded_memory_site_def] >> decide_tac) >>
    `lo < len + off` by decide_tac >> metis_tac[])
-QED
-*)
-Theorem guarded_memory_access_ranges[local]:
-  access_ok lo G fn inst s /\ lo <= s.vs_alloca_next /\
-  (!v site. FLOOKUP G v = SOME site ==> guarded_memory_site s site) ==>
-  inst_mem_ok_in_fn fn inst s
-Proof
-  cheat
 QED
 
 Theorem guarded_memory_site_mono[local]:

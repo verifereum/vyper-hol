@@ -67,7 +67,16 @@ Proof
   asm_rewrite_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality inl_replay_source_facts:
+  occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
+  o1_run_state_ok vs /\ inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
+  ptr_discipline_unstopped lo C vs ==>
+  frame_reachable vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ ~s.vs_halted /\ ~s.vs_call_ctx.cc_static /\
+  wf_function fn /\ opaque_use_ok fn /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
+  taint_ok fn tn inst s /\ access_ok lo G fn inst s
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule occ_frame_reachable_projection >> strip_tac >>
@@ -86,27 +95,13 @@ Proof
     (irule frame_reachable_inliner_ctx >> metis_tac[]) >>
   `o1_fn_shape (reachable_ctx C) fn` by
     fs[inliner_shape_ok_def, LET_THM, o1_ctx_shape_def, EVERY_MEM] >>
-  fs[o1_fn_shape_def, fn_shape_ok_def, ptr_discipline_def, EVERY_MEM] >>
+  fs[o1_fn_shape_def, fn_shape_ok_def, ptr_discipline_unstopped_def, EVERY_MEM] >>
   metis_tac[]
-QED
-*)
-Triviality inl_replay_source_facts:
-  occ_frame_reachable vs C stk PG G tn fn inst s n owner U B HP H /\
-  o1_run_state_ok vs /\ inliner_shape_ok C /\ mem_inv raw_mem_ok C vs /\
-  ptr_discipline lo C vs ==>
-  frame_reachable vs C stk PG G tn fn inst s /\
-  active_inst fn inst s /\ ~s.vs_halted /\ ~s.vs_call_ctx.cc_static /\
-  wf_function fn /\ opaque_use_ok fn /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G /\
-  taint_ok fn tn inst s /\ access_ok lo G fn inst s
-Proof
-  cheat
 QED
 
 Theorem inl_site_replay_forward_exit:
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline_unstopped lo C vs /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn inst s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -574,7 +569,7 @@ QED
 
 Theorem inl_site_replay_exit:
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
+  o1_run_state_ok vs /\ ptr_discipline_unstopped lo C vs /\ inliner_uncut_rfp_checked lo C vs /\
   inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   decoration_finish C r (JointConfig stk PG G tn fn i s oms om hs h) /\

@@ -2,7 +2,7 @@ Theory functionInlinerContract
 Ancestors
   functionInlinerDefs functionInlinerPtrCheck o1PassContract ptrDiscipline
   contextRawReachable unitTransformDefs lowerDloadDefs vyperCompiler
-  callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
+  decodeReachabilityTrial callLayoutDefs stackPlanGen unitShapeDefs fcgDefs contextCodegenRel
   venomExecSemantics venomWf venomInst venomState list string words
 
 Definition reachable_ctx_def:
@@ -82,14 +82,27 @@ Definition inliner_input_guard_def:
       (reachable_ctx C).ctx_functions
 End
 
-(* The map P is used by the syntactic conjunct of ptr_discipline. Its
+Definition inliner_dload_headroom_ok_def:
+  inliner_dload_headroom_ok (ctx:venom_context) (fn:ir_function) inst s <=>
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < dimword (:256) /\
+    (EXISTS (\f. EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f))
+       ctx.ctx_functions ==>
+     s.vs_alloca_next + 32 * ctx_dload_count ctx <= w2n s.vs_initial_fmp)
+End
+
+(* The map P is used by the syntactic conjunct of ptr_discipline_unstopped. Its
    reachable-state clauses are independent of P, so this conjunct supplies
    a single map that also meets the inliner's pointer requirements. W holds
    the pointer positions a write can reach; only those need a single root,
    since the relation relocates pointers by their run's ghost provenance. *)
 Definition inliner_stage_inv_def:
   inliner_stage_inv D C vs <=>
-    inliner_shape_ok C /\ o1_src_inv D C vs /\
+    inliner_shape_ok C /\
+    reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
+    EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline_unstopped lo C vs) /\
+    taint_within D C vs /\ fmp_free_ctx C /\
+    mem_inv dload_offset_ok C vs /\ mem_inv inliner_dload_headroom_ok C vs /\
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
              C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C))
@@ -132,6 +145,14 @@ Definition function_inliner_pass_correct_stmt_def:
       inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv D C' vs
 End
+
+Theorem inliner_stage_inv_o1_src_inv:
+  inliner_stage_inv D C vs /\ mem_inv dload_headroom_ok C vs ==>
+  o1_src_inv D C vs
+Proof
+  simp[inliner_stage_inv_def, o1_src_inv_def] >>
+  metis_tac[ptr_discipline_unstopped_imp]
+QED
 
 Theorem inliner_shape_ctx_wf:
   inliner_shape_ok C ==> ctx_wf C

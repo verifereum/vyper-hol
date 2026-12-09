@@ -253,6 +253,16 @@ Proof
   metis_tac[frame_reachable_rules]
 QED
 
+Theorem ptr_discipline_unstopped_imp:
+  ptr_discipline_unstopped lo ctx vs ==> ptr_discipline lo ctx vs
+Proof
+  simp[ptr_discipline_unstopped_def, ptr_discipline_def] >>
+  strip_tac >> qexists_tac `P` >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  drule frame_reachable_while_plain >>
+  strip_tac >> first_x_assum drule >> simp[ptr_state_ok_def]
+QED
+
 Theorem unique_decode_prefix_opcode:
   active_inst fn inst s /\ unique_decode_prefix fn s ==>
   pure_decode_opcode inst.inst_opcode \/

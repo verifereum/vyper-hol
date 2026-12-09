@@ -866,6 +866,18 @@ Definition ptr_discipline_def:
           (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 End
 
+Definition ptr_discipline_unstopped_def:
+  ptr_discipline_unstopped (lo:num) ctx vs <=>
+    lo <= vs.vs_alloca_next /\
+    ?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
+          ctx.ctx_functions /\
+        !stk PG G tn fn inst s.
+          frame_reachable vs ctx stk PG G tn fn inst s ==>
+          access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+          allocas_from lo s /\
+          (ctx_has_dalloca ctx ==> allocas_below_fmp s)
+End
+
 (* ===== The stage relation ===== *)
 
 (* The tainted bytes of the return data a halting step leaves. *)

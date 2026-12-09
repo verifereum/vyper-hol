@@ -215,7 +215,7 @@ Theorem inl_site_replay_terminal_cut:
   decoration_finish C r qe /\
   ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
   inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
-  o1_run_state_ok vs /\ ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs ==>
+  o1_run_state_ok vs /\ ptr_discipline_unstopped lo C vs /\ inliner_uncut_rfp_checked lo C vs ==>
   ?pre suffix qc. path = pre ++ suffix /\
     joint_segment C q0 pre qc /\ joint_segment C qc suffix qe /\
     (!k. k < LENGTH pre ==> ~cut_head (EL k (q0::MAP SND path))) /\

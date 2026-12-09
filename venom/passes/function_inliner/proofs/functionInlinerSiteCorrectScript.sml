@@ -71,7 +71,7 @@ Triviality inl_fit_splice_result:
   inl_target_result D C' vs r
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `?lo. ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs` by
+  `?lo. ptr_discipline_unstopped lo C vs /\ inliner_uncut_rfp_checked lo C vs` by
     (fs[inliner_site_inv_def] >> qexists_tac `lo` >> simp[]) >>
   `inliner_shape_ok C` by fs[inliner_site_inv_def] >>
   `inliner_guarded_access lo C vs` by metis_tac[inliner_guarded_access_from_discipline] >>

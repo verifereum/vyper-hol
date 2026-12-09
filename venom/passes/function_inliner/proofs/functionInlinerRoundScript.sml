@@ -392,7 +392,7 @@ Proof
   >- simp[remove_function_def, EVERY_FILTER_IMP]
   >- (qexists_tac `lo` >> rpt conj_tac
       >- fs[fixed_region_reserved_def]
-      >- (irule ptrDisciplineAgreeTheory.ptr_discipline_ctx_agree >> metis_tac[]) >>
+      >- (irule ptrDisciplineAgreeTheory.ptr_discipline_unstopped_ctx_agree >> metis_tac[]) >>
       fs[inliner_uncut_rfp_checked_def] >> rpt gen_tac >> strip_tac >>
       drule_all ptrDisciplineAgreeTheory.frame_reachable_ctx_agree_back >>
       strip_tac >> metis_tac[])

@@ -19,7 +19,7 @@ Ancestors
   frameJointTransition frameJointRevert frameDecorationComplete o1LowerDloadRootEntry
   o1LowerDloadOccurrence occurrenceGeometry o1LowerDloadStackFrontier
   o1LowerDloadHaltResult o1LowerDloadGhost o1LowerDloadJointScalar
-  functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
+  functionInlinerContract decodeReachabilityTrial venomWf finite_map pred_set frameRelocationPhi
   ptrPhiUpdate simplifyCfgFragments functionInlinerOrigin functionInlinerDefs
   functionInlinerWf arithmetic string indexedLists stackPlanTypes unitShapeDefs codegenRel
 
@@ -3085,10 +3085,11 @@ QED
 
 Theorem inl_occurrence_env_of_reachable:
   occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-  vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+  vs.vs_allocas = FEMPTY /\ ptr_discipline_unstopped lo C vs ==>
   occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G
 Proof
-  strip_tac >> drule occ_frame_reachable_annotation >>
+  strip_tac >> drule_then assume_tac ptr_discipline_unstopped_imp >>
+  drule occ_frame_reachable_annotation >>
   disch_then (qspec_then `lo` mp_tac) >> simp[occurrence_annotation_ok_def]
 QED
 

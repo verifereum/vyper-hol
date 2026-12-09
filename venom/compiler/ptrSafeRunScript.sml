@@ -232,24 +232,22 @@ Definition ptr_safe_defs:
     case get_instruction bb s.vs_inst_idx of
       NONE => T
     | SOME inst =>
-        if lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-           decode_stop G tn fn s
-        then
-          allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)
-        else
-        ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
-        case step_inst fuel ctx inst s of
-          OK s' =>
-            if is_terminator inst.inst_opcode then
-              (s'.vs_halted \/
-               ptr_safe_blocks D lo fuel ctx fn PG (entry_prov fn s' G)
-                 (entry_taint_vars fn s' tn) s')
-            else
-              ptr_safe_block D lo fuel ctx fn PG
-                (FST (ghost_step fuel ctx PG G tn inst s))
-                (SND (ghost_step fuel ctx PG G tn inst s)) bb
-                (s' with vs_inst_idx := SUC s.vs_inst_idx)
-        | _ => T)
+        (lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+         decode_stop G tn fn s /\ allocas_from lo s /\
+         (ctx_has_dalloca ctx ==> allocas_below_fmp s)) \/
+        (ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+          case step_inst fuel ctx inst s of
+            OK s' =>
+              if is_terminator inst.inst_opcode then
+                (s'.vs_halted \/
+                 ptr_safe_blocks D lo fuel ctx fn PG (entry_prov fn s' G)
+                   (entry_taint_vars fn s' tn) s')
+              else
+                ptr_safe_block D lo fuel ctx fn PG
+                  (FST (ghost_step fuel ctx PG G tn inst s))
+                  (SND (ghost_step fuel ctx PG G tn inst s)) bb
+                  (s' with vs_inst_idx := SUC s.vs_inst_idx)
+          | _ => T))
   /\
   (ptr_safe_blocks D lo fuel ctx fn PG G tn s <=>
     case fuel of
@@ -283,6 +281,38 @@ End
 val ptr_safe_step_def = save_thm("ptr_safe_step_def", cj 1 ptr_safe_defs);
 val ptr_safe_block_def = save_thm("ptr_safe_block_def", cj 2 ptr_safe_defs);
 val ptr_safe_blocks_def = save_thm("ptr_safe_blocks_def", cj 3 ptr_safe_defs);
+
+Theorem ptr_safe_block_if:
+  ptr_safe_block D lo fuel ctx fn PG G tn bb s <=>
+    case get_instruction bb s.vs_inst_idx of
+      NONE => T
+    | SOME inst =>
+        if lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+           decode_stop G tn fn s
+        then
+          allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)
+        else
+        ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+        case step_inst fuel ctx inst s of
+          OK s' =>
+            if is_terminator inst.inst_opcode then
+              (s'.vs_halted \/
+               ptr_safe_blocks D lo fuel ctx fn PG (entry_prov fn s' G)
+                 (entry_taint_vars fn s' tn) s')
+            else
+              ptr_safe_block D lo fuel ctx fn PG
+                (FST (ghost_step fuel ctx PG G tn inst s))
+                (SND (ghost_step fuel ctx PG G tn inst s)) bb
+                (s' with vs_inst_idx := SUC s.vs_inst_idx)
+        | _ => T
+Proof
+  simp[Once ptr_safe_block_def] >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >> simp[] >>
+  Cases_on `decode_stop G tn fn s` >> simp[] >>
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [ptr_safe_step_def])) >>
+  simp[ptr_inst_ok_def] >> metis_tac[]
+QED
 
 (* The check from inside a block: the rest of the current block, and the
    blocks after it. *)

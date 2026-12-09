@@ -43,7 +43,7 @@ Definition inliner_site_inv_def:
     inliner_shape_ok C /\
     reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-    (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+    (?lo. fixed_region_reserved lo C /\ ptr_discipline_unstopped lo C vs /\
           inliner_uncut_rfp_checked lo C vs) /\
     taint_within D C vs /\ fmp_free_ctx C /\ mem_inv dload_offset_ok C vs /\
     (?P W. (!nm. W nm SUBSET P nm) /\
@@ -117,7 +117,7 @@ Proof
      (reachable_ctx C).ctx_functions` by
     (CONV_TAC (REWR_CONV EVERY_MEM) >> rpt strip_tac >> BETA_TAC >>
      irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
-  fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def] >>
+  fs[inliner_stage_inv_def, inliner_input_guard_def] >>
   `inliner_uncut_rfp_checked lo C vs` by
     (rw[inliner_uncut_rfp_checked_def] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
@@ -272,22 +272,17 @@ Proof
   rw[] >> fs[] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule inliner_site_inv_wf >> strip_tac >>
-  fs[inliner_site_inv_def] >>
-  `mem_inv dload_headroom_ok C vs` by
-    (fs[mem_inv_raw_reachable] >>
-     rw[dload_headroom_ok_def] >>
-     drule_all inlined_alloca_budget_at_state >> strip_tac >>
-     drule raw_reachable_initial_fmp >> strip_tac >>
-     fs[ctx_has_dalloca_def] >> res_tac >> decide_tac) >>
-  simp[inliner_stage_inv_def, o1_src_inv_def] >> metis_tac[]
-QED
-*)
 Theorem inliner_site_inv_stage_inv:
   inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C ==>
   inliner_stage_inv D C vs
 Proof
-  cheat
+  strip_tac >> drule inliner_site_inv_wf >> strip_tac >>
+  fs[inliner_site_inv_def] >>
+  `mem_inv inliner_dload_headroom_ok C vs` by
+    (fs[mem_inv_raw_reachable] >>
+     rw[inliner_dload_headroom_ok_def] >>
+     drule_all inlined_alloca_budget_at_state >> strip_tac >>
+     drule raw_reachable_initial_fmp >> strip_tac >>
+     fs[ctx_has_dalloca_def] >> res_tac >> decide_tac) >>
+  simp[inliner_stage_inv_def] >> metis_tac[]
 QED
