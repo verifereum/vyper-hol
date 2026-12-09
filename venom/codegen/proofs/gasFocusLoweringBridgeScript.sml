@@ -56,6 +56,11 @@ Proof
   drule_all_then assume_tac concretize_stage_ssa_form >>
   drule_all_then assume_tac concretize_stage_fmp_free >>
   drule_all_then assume_tac concretize_stage_callee_first >>
+  `max_live_eom C4 = SOME eom` by
+    (`max_live_eom C4 = max_live_eom C3` by
+       (irule ctx_pass_stage_max_live_eom >> goal_assum (drule_at Any) >>
+        simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
+     metis_tac[]) >>
   `eom <= w2n root3.vs_initial_fmp` by simp[] >>
   `(ctx_has_dalloca C2 ==> eom <= w2n root3.vs_initial_fmp)` by simp[] >>
   drule_all_then (assume_tac o CONJUNCT1) focus_concretize_cut_fields_cut_headroom >>
@@ -86,16 +91,28 @@ Proof
      TAKE n (gas_events_blocks fuel3 C3 fn3 s3) = TAKE n (gas_events_blocks fuel2 C2 fn2 s3)` by
     (irule focus_layout_stage_prefix_events_static >>
      rpt (goal_assum (drule_at Any)) >> metis_tac[]) >>
+  `!entry src. C3.ctx_entry = SOME entry /\
+       lookup_function entry C3.ctx_functions = SOME src ==>
+       !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= eom` by
+    (rpt strip_tac >> drule_all concretize_stage_block_end_le_max_live >> simp[]) >>
+  `!stk PG G tn fn inst s.
+      frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
+      !entry src bound.
+        C3.ctx_entry = SOME entry /\ lookup_function entry C3.ctx_functions = SOME src /\
+        FLOOKUP src.fn_bb_eom
+          (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
+        bound <= eom /\ access_ok bound G fn inst s` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all_then strip_assume_tac focus_concretize_cut_frame_access_block >>
+     rpt strip_tac >> metis_tac[]) >>
+  `!l ending. FLOOKUP fn3.fn_bb_eom l = SOME ending ==> ending <= eom` by
+    metis_tac[] >>
   conj_tac >- (drule_all focus_fmp_cut_target_memory_fields >> simp[]) >>
   `!stk PG G tn fn inst s.
       frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
       access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
       (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
            ptr_use_static_ok P (fn_pv P fn) inst)` by metis_tac[] >>
-  `!entry src. C3.ctx_entry = SOME entry /\
-       lookup_function entry C3.ctx_functions = SOME src ==>
-       !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= eom` by
-    (rpt strip_tac >> drule_all concretize_stage_block_end_le_max_live >> simp[]) >>
   mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `eom` |-> `eom`,
     `rpolicy` |-> `rpolicy`, `fmp` |-> `fmp`, `vs'` |-> `root4`]
     fmp_stage_installed_root_room_by_end) >>
