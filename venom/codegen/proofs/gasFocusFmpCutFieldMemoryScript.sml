@@ -817,6 +817,82 @@ Proof
   simp[NoAsms]
 QED
 
+Triviality cut_matched_dalloca_next:
+  o1_ctx_shape C3 /\ EVERY (o1_fn_row 3) C3.ctx_functions /\
+  w2n root3.vs_fmp = w2n fmp /\
+  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
+  frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
+  wf_function fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
+  fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
+  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\
+  fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom T
+    stk PG G tn fn s lo t ts /\
+  ALL_DISTINCT (fn_labels fn') /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  active_inst fn' ti t /\ step_inst fuel C4 ti t = OK s' /\
+  (!fuel. ?post. step_inst fuel C3 inst s = OK post) /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  fmp_cov_stack C4 stk ts stk' /\
+  LIST_REL (\f g. g.cf_inst.inst_outputs = f.cf_inst.inst_outputs) stk stk' ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!fuel. ?post. _` (qspec_then `fuel` (qx_choose_then `post` assume_tac)) >>
+  `terminates (OK post)` by simp[passSimulationDefsTheory.terminates_def] >>
+  `w2n fmp = w2n root3.vs_fmp` by metis_tac[] >>
+  drule_all focus_fmp_cut_dalloca_segment >>
+  disch_then (qx_choosel_then [`s1`, `u`, `m`, `sz`, `target_fn`, `bb`, `code`, `tail`,
+    `op`, `out`, `runner`, `plus31`, `mask`, `aligned`, `ai`, `ni`, `mi`, `bi`]
+    strip_assume_tac) >>
+  `target_fn = fn' /\ s1 = post` by metis_tac[optionTheory.SOME_11, exec_result_11] >>
+  qpat_x_assum `target_fn = fn'` SUBST_ALL_TAC >>
+  qpat_x_assum `s1 = post` SUBST_ALL_TAC >>
+  `EVERY (\i. fmp_inserted_op i.inst_opcode) (TAKE 4 (DROP t.vs_inst_idx bb.bb_instructions))` by
+    (qpat_assum `DROP t.vs_inst_idx bb.bb_instructions = code ++ tail` SUBST1_TAC >>
+     qpat_assum `code = _` SUBST1_TAC >>
+     simp[fmp_inserted_op_def, mk_inst_def]) >>
+  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\ ~is_terminator inst.inst_opcode /\
+   0 < 4` by simp[is_terminator_def] >>
+  drule_all cut_matched_segment_next >> simp[NoAsms]
+QED
+
+Triviality cut_matched_retpc_next:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
+  o1_fn_shape C3 fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ all_reachable fn /\
+  wf_function fn /\ active_inst fn inst s /\ inst.inst_opcode = RETPC_PARAM /\ ~s.vs_halted /\
+  frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
+  fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom F
+    stk PG G tn fn s lo t ts /\
+  ALL_DISTINCT (fn_labels fn') /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  active_inst fn' ti t /\ step_inst fuel C4 ti t = OK s' /\
+  (!fuel. ?post. step_inst fuel C3 inst s = OK post) /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  fmp_cov_stack C4 stk ts stk' /\
+  LIST_REL (\f g. g.cf_inst.inst_outputs = f.cf_inst.inst_outputs) stk stk' ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!fuel. ?post. _` (qspec_then `fuel` (qx_choose_then `post` assume_tac)) >>
+  drule_all focus_fmp_retpc_point >>
+  disch_then (qx_choosel_then [`len`, `u`, `target_fn`, `bb`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `target_fn = fn'` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `target_fn = fn'` SUBST_ALL_TAC >>
+  `0 < len` by (qpat_assum `len = 1 \/ len = 2` strip_assume_tac >> decide_tac) >>
+  `EVERY (\i. fmp_inserted_op i.inst_opcode) (TAKE len (DROP t.vs_inst_idx bb.bb_instructions))` by
+    (qpat_assum `len = 1 \/ len = 2` strip_assume_tac >>
+     qpat_assum `if len = 1 then _ else _` mp_tac >>
+     qpat_assum `len = _` (fn th => simp[NoAsms, th, Excl "TAKE1_DROP"]) >>
+     strip_tac >> simp[fmp_inserted_op_def, mk_inst_def, set_param_index_def]) >>
+  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\ ~is_terminator inst.inst_opcode` by
+    simp[is_terminator_def] >>
+  drule_all cut_matched_segment_next >> simp[NoAsms]
+QED
+
 Triviality cut_matched_kept_next:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
