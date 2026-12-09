@@ -237,7 +237,37 @@ Resume focus_concretize_paired_frame_access_ptr_safe[forward_target_shape]:
 QED
 *)
 Resume focus_concretize_paired_frame_access_ptr_safe[forward_target_shape]:
-  cheat
+  markerLib.RESUME_TAC >> rpt disch_tac >>
+  gen_tac >> simp[MEM_EL] >> disch_then (qx_choose_then `k` strip_assume_tac) >>
+  qpat_x_assum `ctx_pass_stage _ _ _ _ _` mp_tac >>
+  simp[o1PassContractTheory.ctx_pass_stage_def, LIST_REL_EL_EQN] >> strip_tac >>
+  `k < LENGTH C.ctx_functions` by fs[] >>
+  qpat_x_assum `!n. n < _ ==> ?observed s out. _`
+    (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
+  qabbrev_tac `src = EL k C.ctx_functions` >>
+  `MEM src C.ctx_functions` by simp[Abbr `src`, EL_MEM] >>
+  `wf_function src /\ fn_inst_wf src /\ src.fn_eom = NONE` by
+    fs[o1PassContractTheory.o1_ctx_shape_def, o1PassContractTheory.o1_fn_shape_def,
+       EVERY_MEM] >>
+  gvs[o1PassContractTheory.fn_pass_step_def,
+      venomPassDispatcherTheory.execute_configured_fn_pass_concretize, AllCaseEqs()] >>
+  drule_all concretizeStageShapeTheory.concretize_function_fresh_positions >>
+  disch_then (qx_choose_then `layout` strip_assume_tac) >>
+  qabbrev_tac `f = concretize_function_with_positions layout.cl_positions src` >>
+  `(EL k C'.ctx_functions).fn_blocks = f.fn_blocks` by
+    (qpat_assum `(EL k C'.ctx_functions) = if _ then _ else _` (SUBST1_TAC) >>
+     Cases_on `observed.cu_context.ctx_entry = SOME src.fn_name` >>
+     simp[Abbr `f`, concretizeMemLocDefsTheory.apply_context_concretize_layout_def,
+          concretizeMemLocDefsTheory.apply_concretize_layout_def]) >>
+  `wf_function f /\ fn_inst_wf f` by
+    simp[Abbr `f`, concretize_positions_preserves_wf, concretize_positions_fn_inst_wf] >>
+  drule concretizePtrHistoricalWriteExclusionTheory.ptr_fn_inst_wf_flat >>
+  disch_then mp_tac >> qpat_x_assum `wf_function f` mp_tac >>
+  qpat_x_assum `(EL k C'.ctx_functions).fn_blocks = f.fn_blocks` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
+  pure_rewrite_tac[wf_function_def, fn_labels_def, fn_has_entry_def, fn_succs_closed_def,
+                   fn_inst_ids_distinct_def, fn_insts_def] >>
+  asm_rewrite_tac[] >> ntac 2 disch_tac >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume focus_concretize_paired_frame_access_ptr_safe[access]:

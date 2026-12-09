@@ -3014,7 +3014,19 @@ Theorem regional_clean_stack_spilled:
   clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
   qs.ps_spilled = ps.ps_spilled
 Proof
-  cheat
+  simp[clean_stack_plan_def, LET_THM] >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[] >>
+  rename1 `_ = pred::rest` >> Cases_on `rest` >> simp[]
+  >- (IF_CASES_TAC >> simp[] >>
+      Cases_on `lookup_block pred fn.fn_blocks` >> simp[] >>
+      IF_CASES_TAC >> simp[] >>
+      IF_CASES_TAC >> simp[]
+      >- (qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
+          pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+          metis_tac[fnPlanLineageInventoryTheory.popmany_plan_spilled_unchanged, SND]) >>
+      strip_tac >>
+      metis_tac[fnPlanLineageInventoryTheory.popmany_plan_spilled_unchanged, SND]) >>
+  rename1 `rest = more::tail` >> Cases_on `tail` >> simp[]
 QED
 
 Theorem regional_mark_dead_filter[local]:
@@ -3250,7 +3262,48 @@ Theorem regional_clean_stack_protected_ownership:
   (MEM (Var v) ps.ps_stack \/ Var v IN FDOM ps.ps_spilled) ==>
   MEM (Var v) qs.ps_stack \/ Var v IN FDOM qs.ps_spilled
 Proof
-  cheat
+  reverse strip_tac
+  >- (disj2_tac >> drule regional_clean_stack_spilled >> simp[]) >>
+  disj1_tac >>
+  `ALL_DISTINCT (FILTER (\op. op <> dead_stack_marker) ps.ps_stack)` by
+    fs[generated_plan_state_wf_marked_def] >>
+  `Var v <> dead_stack_marker` by simp[dead_stack_marker_def] >>
+  qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
+  simp[clean_stack_plan_def, LET_THM] >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  rename1 `_ = pred::rest` >> Cases_on `rest` >> simp[]
+  >- (IF_CASES_TAC >> simp[]
+      >- (strip_tac >> gvs[]) >>
+      Cases_on `lookup_block pred fn.fn_blocks` >> simp[]
+      >- (strip_tac >> gvs[]) >>
+      qabbrev_tac `inputs = input_vars_from pred bb.bb_instructions
+                            (live_vars_at lv bb.bb_label 0)` >>
+      `MEM v inputs` by
+        (qpat_x_assum `!p. _` (qspec_then `pred` mp_tac) >> simp[Abbr `inputs`]) >>
+      qmatch_goalsub_abbrev_tac
+        `FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack)) requests` >>
+      `~MEM (Var v) requests` by simp[Abbr `requests`, MEM_FILTER, MEM_MAP] >>
+      qmatch_goalsub_abbrev_tac `NULL physical` >>
+      `~MEM (Var v) physical` by simp[Abbr `physical`, MEM_FILTER] >>
+      IF_CASES_TAC >> simp[]
+      >- (strip_tac >> gvs[]) >>
+      qmatch_goalsub_abbrev_tac `mark_dead_stack retained _` >>
+      `~MEM (Var v) retained` by simp[Abbr `retained`, MEM_FILTER] >>
+      `!victims. ~MEM (Var v) victims ==>
+         MEM (Var v) (SND (popmany_plan victims ps)).ps_stack` by
+        (rpt strip_tac >> irule regional_popmany_marked_survives >> simp[]) >>
+      IF_CASES_TAC >> simp[]
+      >- (qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
+          `~MEM (Var v) victims` by simp[Abbr `victims`, MEM_FILTER] >>
+          qpat_x_assum `!vs. ~MEM _ vs ==> _` (qspec_then `victims` mp_tac) >>
+          simp[] >> pairarg_tac >> simp[] >> rpt strip_tac >> gvs[] >>
+          simp[mark_dead_stack_def, MEM_MAP] >> qexists_tac `Var v` >> simp[]) >>
+      strip_tac >>
+      qpat_x_assum `!victims. ~MEM _ victims ==> _` (qspec_then `physical` mp_tac) >>
+      simp[]) >>
+  rename1 `rest = more::tail` >> Cases_on `tail` >> simp[] >>
+  strip_tac >> gvs[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -3284,7 +3337,36 @@ Theorem regional_clean_stack_nonmarker_origin:
   MEM op qs.ps_stack /\ op <> dead_stack_marker ==>
   MEM op ps.ps_stack
 Proof
-  cheat
+  strip_tac >>
+  `ALL_DISTINCT (FILTER (\op. op <> dead_stack_marker) ps.ps_stack)` by
+    fs[generated_plan_state_wf_marked_def] >>
+  `!victims. MEM op (SND (popmany_plan victims ps)).ps_stack ==>
+             MEM op ps.ps_stack` by metis_tac[regional_popmany_marked_inventory] >>
+  qpat_x_assum `MEM op qs.ps_stack` mp_tac >>
+  qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
+  simp[clean_stack_plan_def, LET_THM] >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[] >>
+  rename1 `_ = pred::rest` >> Cases_on `rest` >> simp[]
+  >- (IF_CASES_TAC >> simp[] >>
+      Cases_on `lookup_block pred fn.fn_blocks` >> simp[] >>
+      IF_CASES_TAC >> simp[] >>
+      IF_CASES_TAC >> simp[]
+      >- (qmatch_goalsub_abbrev_tac `mark_dead_stack retained _` >>
+          qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
+          qpat_x_assum `!vs. MEM _ _ ==> _` (qspec_then `victims` mp_tac) >>
+          pairarg_tac >> simp[] >> rpt strip_tac >> gvs[] >>
+          rename1 `MEM op (mark_dead_stack retained popped.ps_stack)` >>
+          `MEM op (FILTER (\x. x <> dead_stack_marker)
+                          (mark_dead_stack retained popped.ps_stack))` by
+            simp[MEM_FILTER] >>
+          qpat_x_assum `MEM op (FILTER _ (mark_dead_stack _ _))` mp_tac >>
+          pure_once_rewrite_tac[regional_mark_dead_filter] >>
+          simp[MEM_FILTER] >> strip_tac >> first_x_assum irule >> simp[]) >>
+      qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
+      strip_tac >>
+      qpat_x_assum `!vs. MEM _ _ ==> _` (qspec_then `victims` mp_tac) >>
+      simp[]) >>
+  rename1 `rest = more::tail` >> Cases_on `tail` >> simp[]
 QED
 
 Theorem regional_clean_stack_identity_predicate:
