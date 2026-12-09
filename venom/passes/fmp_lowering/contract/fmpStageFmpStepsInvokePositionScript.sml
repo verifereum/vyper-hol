@@ -517,41 +517,6 @@ QED
 
 (* Why: a frame related at a source INVOKE sits at the target's INVOKE
    with the same id, whichever witness of the lowering relates them. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    EL s.vs_inst_idx bb.bb_instructions = inst` by
-    (gvs[contextCodegenRelTheory.active_inst_def] >>
-     metis_tac[venomExecPropsTheory.MEM_lookup_block]) >>
-  gvs[fmp_frame_rel_def] >>
-  drule_all fmp_stage_invoke_lowered_at >> strip_tac >>
-  qexists `j` >> simp[] >>
-  `MEM bb' fn'.fn_blocks /\ bb'.bb_label = s.vs_current_bb` by
-    (fs[lookup_block_def] >> conj_tac
-     >- (irule FIND_MEM >> goal_assum (drule_at Any)) >>
-     qpat_assum `FIND _ fn'.fn_blocks = SOME bb'`
-       (mp_then Any mp_tac FIND_P) >> simp[]) >>
-  conj_tac
-  >- (simp[contextCodegenRelTheory.active_inst_def] >>
-      qexists `bb'` >>
-      qpat_x_assum `_ + _ < LENGTH bb'.bb_instructions` mp_tac >>
-      once_rewrite_tac[arithmeticTheory.ADD_COMM] >> strip_tac >>
-      qpat_x_assum `EL (_ + _) bb'.bb_instructions = j` mp_tac >>
-      once_rewrite_tac[arithmeticTheory.ADD_COMM] >> strip_tac >> simp[]) >>
-  simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
-  qexists `bb'` >> simp[] >> metis_tac[EL_MEM]
-QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_frame_invoke_position:
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  active_inst fn inst s /\ inst.inst_opcode = INVOKE ==>
-  ?j. active_inst fn' j t /\ MEM j (fn_insts fn') /\
-      j.inst_opcode = INVOKE /\ j.inst_id = inst.inst_id
-*)
 Theorem fmp_frame_invoke_position:
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
@@ -560,5 +525,23 @@ Theorem fmp_frame_invoke_position:
         MEM j (fn_insts fn') /\
         j.inst_opcode = INVOKE /\ j.inst_id = inst.inst_id
 Proof
-  cheat
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    EL s.vs_inst_idx bb.bb_instructions = inst` by
+    (gvs[contextCodegenRelTheory.active_inst_def] >>
+     metis_tac[venomExecPropsTheory.MEM_lookup_block]) >>
+  fs[fmp_frame_rel_def] >>
+  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
+  drule_all fmp_stage_invoke_at >> strip_tac >>
+  qexistsl_tac [`EL j bb'.bb_instructions`, `j`] >>
+  `MEM bb' fn'.fn_blocks /\ bb'.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  qpat_assum `j < LENGTH bb'.bb_instructions` (assume_tac o MATCH_MP EL_MEM) >>
+  `MEM (EL j bb'.bb_instructions) (fn_insts fn')` by
+    (simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
+     qexists_tac `bb'` >> gvs[]) >>
+  `active_inst fn' (EL j bb'.bb_instructions) (t with vs_inst_idx := j)` by
+    (simp[contextCodegenRelTheory.active_inst_def] >> qexists_tac `bb'` >> gvs[]) >>
+  fs[] >> drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]
 QED

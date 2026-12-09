@@ -54,7 +54,7 @@ Proof
 QED
 *)
 (* Original statement before the scratch truth screen
-Theorem fmp_stage_kept_inst_at[local]:
+Theorem fmp_stage_kept_inst_at:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
   idx < LENGTH bb.bb_instructions /\
@@ -72,7 +72,7 @@ Theorem fmp_stage_kept_inst_at[local]:
         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
        bb'.bb_instructions = EL idx bb.bb_instructions
 *)
-Theorem fmp_stage_kept_inst_at[local]:
+Theorem fmp_stage_kept_inst_at:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
   idx < LENGTH bb.bb_instructions /\
