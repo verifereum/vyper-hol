@@ -56,42 +56,6 @@ Proof
   drule word_agree_except_empty >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> conj_tac
-  >- (gvs[fmp_stage_rel_def, fmp_frame_rel_def, active_inst_def] >>
-      `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` by
-        (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
-      drule fmp_stage_kept_inst >> disch_then drule >> disch_then drule >>
-      simp[pre_fmp_opcode_def] >>
-      disch_then (qx_choose_then `bb'` strip_assume_tac) >>
-      qexists `bb'` >> simp[] >>
-      metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  `~t.vs_halted` by gvs[fmp_stage_rel_def] >>
-  `fmp_env_rel sm fn
-     (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
-     G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
-    (gvs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
-  `!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
-          eval_operand op t = SOME x` by
-    (rpt strip_tac >> drule_all jump_point_operand_equal >> simp[]) >>
-  fs[MEM] >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  strip_tac >> gvs[terminates_def] >> metis_tac[MEM]
-QED
-*)
-(* Original statement before the scratch truth screen
-Theorem focus_fmp_jump_point:
-  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ ~s.vs_halted /\ MEM inst.inst_opcode [JMP;JNZ;DJMP] /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
-  taint_ok fn tn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  step_inst k C inst s = r /\ terminates r ==>
-  active_inst fn' inst t /\
-  ?lbl. r = OK (jump_to lbl s) /\ !k'. step_inst k' C' inst t = OK (jump_to lbl t)
-*)
 Theorem focus_fmp_jump_point:
   wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~s.vs_halted /\ MEM inst.inst_opcode [JMP;JNZ;DJMP] /\
@@ -103,5 +67,16 @@ Theorem focus_fmp_jump_point:
   ?lbl. r = OK (jump_to lbl s) /\
         !k'. step_inst k' C' inst t = OK (jump_to lbl t)
 Proof
-  cheat
+  strip_tac >>
+  `~t.vs_halted` by gvs[fmp_stage_rel_def] >>
+  `fmp_env_rel sm fn
+     (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+     G tn.t_var s t /\ s.vs_labels = t.vs_labels` by
+    (gvs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
+  `!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
+          eval_operand op t = SOME x` by
+    (rpt strip_tac >> drule_all jump_point_operand_equal >> simp[]) >>
+  fs[MEM] >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+  strip_tac >> gvs[terminates_def] >> metis_tac[MEM]
 QED
