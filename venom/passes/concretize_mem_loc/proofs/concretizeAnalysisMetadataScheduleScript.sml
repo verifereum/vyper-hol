@@ -25,12 +25,6 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem concretize_context_rebuilds_metadata:
-  fn.fn_eom = NONE /\
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME out ==>
-  ?layout. out = apply_context_concretize_layout ctx layout fn
-*)
 Theorem concretize_context_rebuilds_metadata:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME out ==>

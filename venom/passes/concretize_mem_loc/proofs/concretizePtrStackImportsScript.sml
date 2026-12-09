@@ -50,13 +50,6 @@ Proof
   drule_all ptr_concretize_static_items >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem ptr_step_static_items[local]:
-  fn.fn_eom = NONE /\
-  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out ==>
-  ?items layout. static_alloca_items fn = SOME items /\
-    out.fpo_function = apply_context_concretize_layout observed.cu_context layout fn
-*)
 Theorem ptr_step_static_items[local]:
   fn.fn_eom = NONE /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out ==>

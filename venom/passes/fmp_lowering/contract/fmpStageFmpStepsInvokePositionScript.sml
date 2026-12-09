@@ -303,28 +303,6 @@ Proof
   gvs[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_invoke_at:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) <
-      LENGTH bb'.bb_instructions /\
-    ((fmp_stage_root infos ctx fn = NONE /\
-      EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-            (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-          (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-        bb'.bb_instructions = EL idx bb.bb_instructions) \/
-     ?sp sp'. fmp_lower_inst infos ctx runner sp (EL idx bb.bb_instructions) =
-       SOME ([EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-                    (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-                  (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-                bb'.bb_instructions],sp'))
-*)
 Theorem fmp_stage_invoke_at:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
@@ -427,22 +405,6 @@ Proof
   qexists `bb'` >> simp[] >>
   imp_res_tac fmp_lower_invoke_inst >> gvs[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_invoke_lowered_at[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ i < LENGTH bb.bb_instructions /\
-  (EL i bb.bb_instructions).inst_opcode = INVOKE ==>
-  ?bb' j. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    j.inst_opcode = INVOKE /\ j.inst_id = (EL i bb.bb_instructions).inst_id /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions i +
-      (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)
-      < LENGTH bb'.bb_instructions /\
-    EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions i +
-      (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-      bb'.bb_instructions = j
 *)
 Theorem fmp_stage_invoke_lowered_at[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\

@@ -51,13 +51,6 @@ Proof
   metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem ptr_concretize_static_items:
-  fn.fn_eom = NONE /\
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  ?items layout. static_alloca_items fn = SOME items /\
-    fn' = apply_context_concretize_layout ctx layout fn
-*)
 Theorem ptr_concretize_static_items:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>

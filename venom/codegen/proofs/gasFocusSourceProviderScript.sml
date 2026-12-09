@@ -507,18 +507,6 @@ Proof
   drule_all fmp_stage_kept_inst >> gvs[get_instruction_def, Abbr `k`, Abbr `q`]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem focus_fmp_codecopy_inst[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
-  pre_fmp_ops fn /\ inst = EL idx bb.bb_instructions /\
-  lookup_block lbl fn'.fn_blocks = SOME bt /\ get_instruction bt i = SOME ti /\
-  ti.inst_opcode = CODECOPY /\
-  i = fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-                      lbl bb.bb_instructions idx +
-      (if restored /\ (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
-  ti = inst
-*)
 Theorem focus_fmp_codecopy_inst[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\

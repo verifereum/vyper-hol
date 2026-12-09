@@ -117,23 +117,6 @@ Proof
   gvs[get_instruction_def]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_control_inst[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\ inst = EL idx bb.bb_instructions /\
-  pre_fmp_opcode inst.inst_opcode /\
-  lookup_block lbl fn'.fn_blocks = SOME bt /\
-  get_instruction bt
-    (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-       (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-     (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)) = SOME ti /\
-  MEM ti.inst_opcode [JMP; JNZ; DJMP; INVOKE; RET; RETFMP; DRET] ==>
-  inst.inst_opcode = ti.inst_opcode /\
-  (ti.inst_opcode <> INVOKE ==> inst = ti)
-*)
 Theorem fmp_stage_control_inst[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\

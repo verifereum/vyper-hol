@@ -138,19 +138,6 @@ Proof
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_return_saved_invoke_nonclearing:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fmp_stage_root infos ctx fn = SOME (rl,rp) /\ wf_function fn /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
-  inst.inst_opcode = INVOKE /\ t.vs_current_bb = lbl /\
-  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-    (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
-  active_inst fn' j t /\ j.inst_outputs = inst.inst_outputs ==>
-  ~fmp_clears_marks infos inst
-*)
 Theorem fmp_return_saved_invoke_nonclearing:
   inst.inst_opcode = INVOKE /\
   (?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([j],sp')) /\

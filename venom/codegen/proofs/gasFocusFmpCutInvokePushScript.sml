@@ -354,50 +354,6 @@ Proof
   gvs[setup_callee_def]
 QED
 
-(* Original statement before the scratch truth screen
-Theorem focus_fmp_cut_invoke_push:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C3 C4 /\
-  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_pre 3 C3 C4 /\
-  lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
-  lookup_function nm C3.ctx_functions = SOME callee /\ C3.ctx_entry <> SOME nm /\
-  fn.fn_fmp_signature = NONE /\ callee.fn_fmp_signature = NONE /\
-  active_inst fn ivk s /\ ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
-  decode_invoke ivk = SOME (nm,ops) /\ taint_ok fn tn ivk s /\
-  eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
-  enters_block callee cs s1 /\
-  fmp_stage_rel D C4 sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>
-  fmp_saved_rel C4 sm fmp0 raw0
-    (<|cf_fn := fn; cf_inst := ivk; cf_state := s;
-       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk) ((t,lo)::ts) /\
-  ?fn' bb bb' ivk' infos ctx runner callee' ci cc cr extra r args' cs' t1.
-    lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    fmp_stage_lowered infos ctx runner fn fn' /\
-    t.vs_current_bb = s.vs_current_bb /\
-    t.vs_inst_idx =
-      fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-        s.vs_current_bb bb.bb_instructions s.vs_inst_idx +
-      (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
-       then 1 else 0) /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    t.vs_inst_idx < LENGTH bb'.bb_instructions /\
-    EL t.vs_inst_idx bb'.bb_instructions = ivk' /\
-    active_inst fn' ivk' t /\ ivk'.inst_opcode = INVOKE /\ ivk'.inst_id = ivk.inst_id /\
-    lookup_function nm C4.ctx_functions = SOME callee' /\
-    fn_entry_label callee' = fn_entry_label callee /\
-    fmp_stage_lowered ci cc cr callee callee' /\ ~fn_is_context_entry cc callee /\
-    decode_invoke ivk' = SOME (nm,ops ++ extra) /\
-    extra = (if IS_SOME (fmp_stage_root ci cc callee) then [Var r] else []) /\
-    (IS_SOME (fmp_stage_root ci cc callee) ==> lookup_var r t = SOME (n2w lo)) /\
-    eval_operands (ops ++ extra) t = SOME args' /\
-    setup_callee callee' args' t = SOME cs' /\ enters_block callee' cs' t1 /\
-    fmp_stage_rel D C4 sm fmp0 raw0 eom F
-      (<|cf_fn := fn; cf_inst := ivk; cf_state := s;
-         cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
-      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY)
-      callee s1 lo t1 ((t,lo)::ts)
-*)
 Theorem focus_fmp_cut_invoke_push:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C3 C4 /\

@@ -66,47 +66,6 @@ Proof
   qexists `regions` >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_restore_idle_frame:
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  ~((s.vs_current_bb,s.vs_inst_idx) IN
-       FDOM (fmp_stage_plan infos ctx fn)) /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
-  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-    (fmp_stage_root infos ctx fn) s.vs_current_bb bb.bb_instructions s.vs_inst_idx /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn)
-    s.vs_current_bb s.vs_inst_idx) G tv s t /\ fmp_params_rel sm PG s t /\
-  s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
-  s.vs_block_ctx = t.vs_block_ctx /\ s.vs_data_section = t.vs_data_section /\
-  s.vs_labels = t.vs_labels /\ s.vs_code = t.vs_code /\
-  s.vs_prev_hashes = t.vs_prev_hashes /\
-  w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
-  fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ elo <= lo /\ eb <= w2n s.vs_fmp /\
-  (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
-    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
-  (case fmp_stage_root infos ctx fn of NONE => lo = elo
-   | SOME (rl,rp) => ?env states st.
-     fmp_base_analyze (fn_insts fn) = SOME env /\
-     fmp_reclaim_states infos fn = SOME states /\
-     df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
-     fmp_frame_covers sm env eb lo G /\
-     (if s.vs_current_bb = rl /\ s.vs_inst_idx < rp then
-        lo = elo /\ st.frs_stack = [] /\
-        (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
-        (~fn_is_context_entry ctx fn ==>
-          LENGTH s.vs_params = LENGTH (fn_user_param_insts fn) /\
-          LENGTH s.vs_params < LENGTH t.vs_params /\
-          EL (LENGTH s.vs_params) t.vs_params = n2w elo)
-      else lookup_var runner t = SOME (n2w lo) /\
-        ?regions. fmp_ledger_ok (fn_insts fn) env t lo regions /\
-          MAP (\r. r.fr_mark) regions = st.frs_stack /\
-          EVERY (\r. elo <= r.fr_lo) regions /\
-          fmp_ledger_link sm eb lo regions)) ==>
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
-*)
 Theorem fmp_restore_idle_frame:
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

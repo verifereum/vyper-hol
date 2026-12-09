@@ -20,26 +20,6 @@ Proof
   metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem ptr_fresh_layout_representation:
-  fn.fn_eom = NONE /\
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  ?items layout. static_alloca_items fn = SOME items /\
-    fn' = apply_context_concretize_layout ctx layout fn /\
-    ((fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []) ==>
-      ?candidate imported completed.
-        candidate = compute_alloc_map_fuel_in_context fuel ctx fn
-          (bp_analyze_fuel fuel (cfg_analyze fn) fn) (cfg_analyze fn)
-          (forced_candidate_positions items fn.fn_forced_alloc_positions FEMPTY) reserved /\
-        imported = FILTER (\(p,s). p <> 0 \/ s <> 0)
-          (MAP (\(_,p,s). (p,s)) (imported_mems_used ctx fn)) /\
-        complete_alloc_positions_with_imports items fn.fn_forced_alloc_positions
-          reserved imported fn candidate = SOME completed /\
-        mk_concretize_layout (reserved ++ imported) completed fn = SOME layout) /\
-    (~(fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []) ==>
-      ?completed. complete_alloc_positions fn.fn_forced_alloc_positions reserved fn FEMPTY = SOME completed /\
-        mk_concretize_layout reserved completed fn = SOME layout)
-*)
 Theorem ptr_fresh_layout_representation:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>

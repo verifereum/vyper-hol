@@ -100,19 +100,6 @@ Proof
   metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_forward_lift:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    revert_forward_pair bb'
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root infos ctx fn) lbl bb.bb_instructions p)
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root infos ctx fn) lbl bb.bb_instructions j)
-*)
 Theorem fmp_stage_forward_lift:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -141,26 +128,6 @@ Proof
   goal_assum (drule_at Any) >>
   gvs[] >> metis_tac[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_inserted_at:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (if idx = 0 then 0
-   else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx) <= i /\
-  i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-        (fmp_stage_root infos ctx fn) lbl bb.bb_instructions (SUC idx) /\
-  (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-       (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
-   MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    i < LENGTH bb'.bb_instructions /\
-    fmp_inserted_op (EL i bb'.bb_instructions).inst_opcode
 *)
 Theorem fmp_stage_inserted_at:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\

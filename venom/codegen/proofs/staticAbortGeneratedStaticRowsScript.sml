@@ -258,36 +258,6 @@ Proof
       simp[PAIR_EQ,FUN_EQ_THM]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem static_placed_rows[local]:
-  !p b f cc fmp inst topics ps6 emit ps7 H.
-  !code. code = execute_plan fmp emit ==>
-  !lo. lo = SND (compute_label_offsets p) ==>
-  !invmap. invmap = build_offset_to_pc p ==>
-  !iface. iface = (\a n. (a,n,F,(\_:num. NONE:(string#num)option),(\_:num. F))) ==>
-  generate_emit_ops inst topics ps6=(emit,ps7) /\ asm_block_at p b code ==>
-  (!nin nout.
-    ~is_terminator inst.inst_opcode /\
-    ~MEM inst.inst_opcode [INVOKE;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2;
-                           SSTORE;TSTORE;LOG] /\
-    static_abort_emit_io inst nin nout /\ nin<=H /\
-    static_abort_emit_labels lo invmap p fmp b inst emit /\
-    (inst.inst_opcode=ASSERT ==>
-       ?off dest. FLOOKUP lo "revert"=SOME off /\ off<dimword(:256) /\
-         FLOOKUP invmap off=SOME dest) /\
-    (inst.inst_opcode=ASSERT_UNREACHABLE ==>
-       !lbl. emit=[SOPushLabel lbl;SOEmit "JUMPI";SOEmit "INVALID";SOLabel lbl] ==>
-         ?off dest. FLOOKUP lo lbl=SOME off /\ off<dimword(:256) /\
-           FLOOKUP invmap off=SOME dest) ==>
-     ?V e z rank I edge.
-       ^table_tm p cc f V {z} e rank I edge /\ I e=iface b H /\
-       I z=iface (b+LENGTH code) (H-nin+nout)) /\
-  (MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
-   (inst.inst_opcode=LOG ==> topics<=4) /\
-   (if inst.inst_opcode=LOG then 2+topics else 2)<=H /\ cc.cc_static ==>
-     ?e rank I edge.
-       ^table_tm p cc f {e} {} e rank I edge /\ I e=iface b H)
-*)
 Theorem static_placed_rows[local]:
   !p b f cc fmp inst topics ps6 emit ps7 H.
   !code. code = execute_plan fmp emit ==>

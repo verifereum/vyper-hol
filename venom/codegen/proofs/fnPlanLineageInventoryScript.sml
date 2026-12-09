@@ -1389,35 +1389,6 @@ Proof
   pairarg_tac >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem clean_stack_plan_active_payload:
-  !liveness cfg fn bb ps pred_lbl pred_bb inputs layout
-   to_pop physical retained removed ok promised.
-    cfg_preds_of cfg bb.bb_label = [pred_lbl] /\
-    1 < LENGTH (cfg_succs_of cfg pred_lbl) /\
-    lookup_block pred_lbl fn.fn_blocks = SOME pred_bb /\
-    inputs = input_vars_from pred_lbl bb.bb_instructions
-      (live_vars_at liveness bb.bb_label 0) /\
-    layout = live_vars_at liveness pred_lbl (LENGTH pred_bb.bb_instructions) /\
-    to_pop = FILTER (\v. ~MEM v inputs) layout /\
-    physical = FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack)) (MAP Var to_pop) /\
-    retained = FILTER (\op. below_all_live op inputs ps.ps_stack) physical /\
-    removed = FILTER (\op. ~MEM op retained) physical /\
-    ok = (ps.ps_cleanup_promised \/
-      cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb
-        (LENGTH ps.ps_stack - LENGTH removed)) /\
-    promised = (ps.ps_cleanup_promised \/ (ok /\ ~NULL retained)) ==>
-    clean_stack_plan liveness cfg fn bb ps =
-    if NULL inputs /\ ok then
-      ([], ps with <|ps_stack := MAP (K dead_stack_marker) ps.ps_stack;
-                     ps_cleanup_promised := promised|>)
-    else if ok then
-      (FST (popmany_plan removed ps),
-       (SND (popmany_plan removed ps)) with
-         <|ps_stack := mark_dead_stack retained (SND (popmany_plan removed ps)).ps_stack;
-           ps_cleanup_promised := promised|>)
-    else popmany_plan (MAP Var to_pop) ps
-*)
 Theorem clean_stack_plan_active_payload:
   !liveness cfg fn bb ps pred_lbl pred_bb inputs layout
    to_pop physical retained removed ok promised.
@@ -6013,30 +5984,6 @@ Proof
   >- (Cases_on `NULL inputs` >- suspend "empty" >> suspend "marked") >>
   suspend "popped"
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem clean_stack_plan_active_excluded_prefix_replay:
-  !liveness cfg fn bb pred pred_bb ps qs prefixD prefixL core.
-    cfg_preds_of cfg bb.bb_label = [pred] /\
-    1 < LENGTH (cfg_succs_of cfg pred) /\
-    lookup_block pred fn.fn_blocks = SOME pred_bb /\
-    ps.ps_stack = prefixD ++ core /\ qs.ps_stack = prefixL ++ core /\
-    ps.ps_alloc = qs.ps_alloc /\
-    (!v. MEM v (live_vars_at liveness pred (LENGTH pred_bb.bb_instructions)) \/
-         MEM v (input_vars_from pred bb.bb_instructions (live_vars_at liveness bb.bb_label 0)) ==>
-      ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL) ==>
-    ?choice ops core' prefixD' prefixL' al prefD prefL.
-      clean_stack_plan liveness cfg fn bb ps =
-        (ops, ps with <|ps_stack := prefixD' ++ core'; ps_alloc := al;
-                       ps_cleanup_promised := prefD|>) /\
-      clean_stack_plan liveness cfg fn bb
-        (qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := choice|>) =
-        (ops, qs with <|ps_stack := prefixL' ++ core'; ps_alloc := al;
-                       ps_cleanup_height := NONE; ps_cleanup_promised := prefL|>) /\
-      (!v. MEM (Var v) prefixD' ==> MEM (Var v) prefixD) /\
-      (!v. MEM (Var v) prefixL' ==> MEM (Var v) prefixL) /\
-      (!P. P dead_stack_marker /\ EVERY P prefixD ==> EVERY P prefixD') /\
-      (!P. P dead_stack_marker /\ EVERY P prefixL ==> EVERY P prefixL')
 *)
 Theorem clean_stack_plan_active_excluded_prefix_replay:
   !liveness cfg fn bb pred pred_bb ps qs prefixD prefixL core.

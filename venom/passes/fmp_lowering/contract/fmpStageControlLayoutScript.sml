@@ -32,27 +32,6 @@ Proof
   simp[fmp_stage_plan_def] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_control_rewrite:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\
-  FLOOKUP infos fn.fn_name = SOME info /\
-  (info.fi_needs_fmp \/ info.fi_publishes_fmp) ==>
-  ?plan users oldpc suffix root newpc s0 s1 s2 blocks out.
-    analyze_fmp_reclaims infos ctx fn = SOME plan /\
-    fmp_reclaim_input fn plan /\
-    fmp_stage_plan infos ctx fn = plan /\
-    split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
-    fmp_make_root_layout ctx fn info runner s0 =
-      SOME (FmpRootLayout (LENGTH users) root newpc s1) /\
-    fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
-      SOME (FmpBlocksResult blocks [] s2) /\
-    fmp_install_root ctx fn (FmpRootLayout (LENGTH users) root newpc s2) blocks =
-      SOME (out,s2) /\
-    fn'.fn_blocks = out /\ (newpc = NONE <=> oldpc = NONE) /\
-    MEM runner s1.irs_used_vars /\
-    (!v. MEM v (fn_ir_vars fn) ==> MEM v s1.irs_used_vars)
-*)
 Theorem fmp_control_rewrite:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
@@ -204,18 +183,6 @@ Proof
   Cases_on `oldpc` >>
   gvs[AllCaseEqs(), fmp_stage_root_def, callLayoutDefsTheory.OPTION_TO_LIST_def]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_control_root_layout:
-  fn.fn_fmp_signature = NONE /\ FLOOKUP infos fn.fn_name = SOME info /\
-  fn.fn_blocks = entry::rest /\
-  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
-  fmp_make_root_layout ctx fn info runner s = SOME (FmpRootLayout n root newpc s') ==>
-  (root = NONE <=> ~info.fi_needs_fmp) /\
-  (root = NONE ==> newpc = oldpc) /\
-  fmp_stage_root infos ctx fn =
-    (if root = NONE then NONE else
-       SOME (entry.bb_label, LENGTH users + LENGTH (OPTION_TO_LIST oldpc)))
 *)
 Theorem fmp_control_root_layout:
   fn.fn_fmp_signature = NONE /\ FLOOKUP infos fn.fn_name = SOME info /\

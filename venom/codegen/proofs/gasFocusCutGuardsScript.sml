@@ -250,40 +250,6 @@ Proof
   qpat_assum `lowered_mem_fact _ _ _ _ _` (irule_at Any) >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem focus_current_point_ranges_for[local]:
-  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
-    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
-    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
-  ~in_revert_forward fn9 s9 /\ generate_context_plan C9 = SOME cpl /\
-  n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp /\
-  root_entry = vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl7; vs_inst_idx := 0|> /\
-  C8.ctx_entry = SOME nm /\ lookup_function nm C8.ctx_functions = SOME root_tf /\
-  fn_entry_label root_tf = SOME lbl7 /\
-  j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
-  EL j (trace_blocks [] 0 N C8 root_tf root_entry) = ((p,d,inst8.inst_id),fn8,inst8,s8) /\
-  EVERY (o1_fn_shape C8) C8.ctx_functions /\
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
-    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
-    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8) raw_slots sites unused /\
-  (inv_memory_observation inst8.inst_opcode ==>
-    ?sf inc entry order res nrest bb bt ps xs ys rho in_state h0
-      body_entry count front closed brest q z src_inst u.
-      FLOOKUP acts p = SOME (sf,fn8,inc,entry,order,res,nrest) /\
-      FLOOKUP blocks (p,d) =
-        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest) /\
-      src_inst = EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
-      ((IS_SOME body_entry /\ q < LENGTH xs /\ EL q xs = inst8 /\
-        z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs) \/
-       body_entry = NONE) /\
-      lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
-      (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
-      (IS_SOME body_entry ==>
-        (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
-        u.vs_initial_fmp = s8.vs_initial_fmp)) ==>
-  source_memory_reads_disjoint cpl inst9 s9 /\
-  context_source_memory_writes_disjoint cpl inst9 s9
-*)
 Theorem focus_current_point_ranges_for[local]:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
     (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)

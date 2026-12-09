@@ -12,11 +12,6 @@ Proof
   simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem inst_uses_compute_operands_nonlog:
-  !inst v. inst.inst_opcode <> LOG /\ MEM v (inst_uses inst) ==>
-    MEM (Var v) (compute_operands inst)
-*)
 Theorem inst_uses_compute_operands_nonlog:
   !inst v.
     inst_wf inst /\ inst.inst_opcode <> LOG /\ MEM v (inst_uses inst) ==>

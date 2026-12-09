@@ -75,20 +75,6 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_make_root_layout_filter[local]:
-  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
-  fmp_make_root_layout ctx fn info runner s =
-    SOME (FmpRootLayout n root newpc s') ==>
-  EVERY (\i. i.inst_opcode <> INITIAL_FMP /\ i.inst_opcode <> FMP_PARAM)
-    (OPTION_TO_LIST newpc) /\
-  MAP (\i. (i.inst_opcode,i.inst_outputs))
-    (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
-      (OPTION_TO_LIST root)) =
-    if info.fi_needs_fmp then
-      [(if fn_is_context_entry ctx fn then INITIAL_FMP else FMP_PARAM,[runner])]
-    else []
-*)
 Theorem fmp_make_root_layout_filter[local]:
   split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
   fmp_make_root_layout ctx fn info runner s =
@@ -125,23 +111,6 @@ Proof
   disch_then (qspecl_then [`tail`, `oldpc`] mp_tac) >> gvs[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_install_checked_root_filter[local]:
-  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
-  analyze_fmp_reclaims infos ctx fn = SOME plan /\
-  fmp_make_root_layout ctx fn info runner s0 =
-    SOME (FmpRootLayout n root newpc s1) /\
-  fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
-    SOME (FmpBlocksResult blocks leftover s2) /\
-  fmp_install_root ctx fn (FmpRootLayout n root newpc s2) blocks = SOME (out,s3) /\
-  pre_fmp_ops fn ==>
-  MAP (\i. (i.inst_opcode,i.inst_outputs))
-    (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
-      (fn_insts (fn with fn_blocks := out))) =
-    if info.fi_needs_fmp then
-      [(if fn_is_context_entry ctx fn then INITIAL_FMP else FMP_PARAM,[runner])]
-    else []
-*)
 Theorem fmp_install_checked_root_filter[local]:
   split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
   analyze_fmp_reclaims infos ctx fn = SOME plan /\
@@ -177,18 +146,6 @@ Proof
   gvs[fmp_stage_root_def, split_fmp_entry_def, fn_insts_def] >>
   Cases_on `info.fi_needs_fmp` >> simp[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_lowered_root_fingerprint:
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
-  fmp_stage_lowered infos ctx runner fn fn' ==>
-  MAP (\i. (i.inst_opcode,i.inst_outputs))
-    (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
-      (fn_insts fn')) =
-    case fmp_stage_root infos ctx fn of
-      NONE => []
-    | SOME p =>
-        [(if fn_is_context_entry ctx fn then INITIAL_FMP else FMP_PARAM,[runner])]
 *)
 Theorem fmp_stage_lowered_root_fingerprint:
   fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\

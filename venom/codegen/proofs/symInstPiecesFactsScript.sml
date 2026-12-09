@@ -251,18 +251,6 @@ Proof
   Cases_on `halt` >> gvs[popmany_plan_def] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem initial_fmp_plan_decompose:
-  inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\
-  inst.inst_outputs = [x] /\
-  generate_inst_plan liveness dfg cfg fn inst nl halt term bb ps = SOME (ops,qs) ==>
-  ?pops ps8 opts ps9.
-    (if halt then ([],ps with ps_stack := stack_push (Var x) ps.ps_stack)
-     else popmany_plan (if MEM x nl then [] else [Var x])
-       (ps with ps_stack := stack_push (Var x) ps.ps_stack)) = (pops,ps8) /\
-    (if MEM x nl then optimistic_swap_plan dfg inst nl term ps8 else ([],ps8)) = (opts,ps9) /\
-    ops = [SOInitialFmp] ++ (pops ++ opts) /\ qs = release_dead_spills nl ps9
-*)
 Theorem initial_fmp_plan_decompose:
   inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] /\
   inst.inst_outputs = [x] /\

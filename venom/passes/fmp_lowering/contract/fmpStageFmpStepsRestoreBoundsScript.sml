@@ -24,20 +24,6 @@ Proof
   CCONTR_TAC >> gvs[DROP_EQ_NIL]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_restore_postroot_bound:
-  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
-  fn.fn_fmp_signature = NONE /\
-  (?info. FLOOKUP infos fn.fn_name = SOME info /\
-          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
-  idx < LENGTH bb.bb_instructions /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-           bb.bb_label = rl ==> rp <= idx) ==>
-  ?bb'. lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) bb.bb_label bb.bb_instructions idx <
-      LENGTH bb'.bb_instructions
-*)
 Theorem fmp_restore_postroot_bound:
   fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
   fn.fn_fmp_signature = NONE /\
@@ -154,17 +140,6 @@ Proof
   Cases_on `(EL j bb.bb_instructions).inst_opcode = DALLOCA` >>
   simp[is_raw_fmp_opcode_def]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_restore_active_bound:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\ pre_fmp_ops fn /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx <
-      LENGTH bb'.bb_instructions
 *)
 Theorem fmp_restore_active_bound:
   fmp_stage_lowered infos ctx runner fn fn' /\

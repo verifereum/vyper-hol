@@ -316,18 +316,6 @@ Proof
   strip_tac >> simp[clean_stack_plan_def, LET_THM]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem inventory_cleanup_branch:
-  cfg_preds_of cfg bb.bb_label = [pred] /\
-  1 < LENGTH (cfg_succs_of cfg pred) /\
-  lookup_block pred fn.fn_blocks = SOME pred_bb /\
-  ~ps.ps_cleanup_promised /\
-  (!n. ~cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb n) ==>
-  clean_stack_plan lv cfg fn bb ps =
-  popmany_plan (MAP Var (FILTER (\v. ~MEM v
-    (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-    (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))) ps
-*)
 Theorem inventory_cleanup_branch:
   cfg_preds_of cfg bb.bb_label = [pred] /\
   1 < LENGTH (cfg_succs_of cfg pred) /\

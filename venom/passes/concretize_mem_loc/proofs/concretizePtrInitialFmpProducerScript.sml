@@ -23,14 +23,6 @@ Proof
   gvs[] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem ptr_initial_fmp_execution[local]:
-  s.vs_initial_fmp = t.vs_initial_fmp /\ inst.inst_opcode = INITIAL_FMP /\
-  step_inst fuel Ct inst t = OK t' ==>
-  ?out. inst.inst_operands = [] /\ inst.inst_outputs = [out] /\
-    step_inst 0 C inst s = OK (update_var out s.vs_initial_fmp s) /\
-    t' = update_var out s.vs_initial_fmp t
-*)
 Theorem ptr_initial_fmp_execution[local]:
   s.vs_initial_fmp = t.vs_initial_fmp /\ inst.inst_opcode = INITIAL_FMP /\
   step_inst fuel Ct inst t = OK t' ==>

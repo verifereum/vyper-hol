@@ -1213,25 +1213,6 @@ Proof
   disj1_tac >> drule_all cut_matched_kept_next >> simp[NoAsms]
 QED
 
-(* Original statement before the scratch truth screen
-Theorem cut_frame_coverage:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
-  o1_pre 3 C3 C4 /\ o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
-  EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
-  C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME src /\
-  fn_entry_label src = SOME src_lbl /\
-  o1_initial_state_ok root4 /\ root4.vs_fmp = root4.vs_initial_fmp /\
-  code_layout_valid root4 /\ w2n root4.vs_initial_fmp <= w2n fmp /\
-  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
-  dead_wf D /\ fmp_free_ctx C3 /\ taint_within_upto D n C3 root3 /\
-  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
-  ^cut_fields /\
-  eom <= w2n root4.vs_initial_fmp /\ fmp_variant_room (SOME fmp) C4 root4 /\
-  callee_first names C3.ctx_functions ==>
-  !stk' PG' G' tn' fn' ti t.
-    frame_reachable root4 C4 stk' PG' G' tn' fn' ti t /\ gas_cut n root4 t ==>
-    ^cut_matched \/ ^cut_tail
-*)
 Theorem cut_frame_coverage:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   o1_pre 3 C3 C4 /\ o1_ctx_shape C3 /\ o1_ctx_shape C4 /\

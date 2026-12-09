@@ -260,21 +260,6 @@ Proof
   drule_all o1_deterministic_row_revert_payload >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem o1_run_contracts_revert_payload_all_dead[local]:
-  k < LENGTH o1_fn_passes /\
-  ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
-  o1_ctx_shape C /\ o1_pre k C C' /\ o1_run_state_ok vo ==>
-  ?vi. fmp_variant (if k = 3 then SOME fmp else NONE) vi vo /\
-    !D. dead_wf D ==>
-      (o1_inv D k C vi /\
-       (k = 2 \/ k = 3 ==>
-        fmp_variant_room (if k = 3 then SOME fmp else NONE) C' vo) ==>
-       ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) C') D C C' vi vo /\ o1_inv D (SUC k) C' vo /\
-       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
-         ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vo = Abort Revert_abort t /\
-               t.vs_returndata = s.vs_returndata))
-*)
 Theorem o1_run_contracts_revert_payload_all_dead[local]:
   k < LENGTH o1_fn_passes /\
   ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\

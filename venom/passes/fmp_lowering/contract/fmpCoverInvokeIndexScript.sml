@@ -87,26 +87,6 @@ Proof
   qexists `bb` >> simp[fmp_stage_tidx_def] >> gvs[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_invoke_inst:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) <
-      LENGTH bb'.bb_instructions /\
-    (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-       bb'.bb_instructions).inst_opcode = INVOKE /\
-    (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-       bb'.bb_instructions).inst_id = (EL idx bb.bb_instructions).inst_id
-*)
 Theorem fmp_stage_invoke_inst:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\

@@ -15,13 +15,6 @@ Proof
   rpt strip_tac >> drule_all entry_fn_first_lookup >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem focus_false_codegen_context:
-  o1PipelineCorrect$o1_pipeline rp unit = SOME out /\
-  generate_context_plan out.po_unit.cu_context = SOME cpl /\
-  unit_shape_ok out.po_unit ==>
-  codegen_context_obligations (\_ _ _ _. F) out.po_unit.cu_context cpl
-*)
 Theorem focus_false_codegen_context:
   o1PipelineCorrect$o1_pipeline rp unit = SOME out /\
   generate_context_plan out.po_unit.cu_context = SOME cpl /\

@@ -35,17 +35,6 @@ Proof
   metis_tac[ptr_positioned_nop_iff]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem ptr_fresh_layout_total:
-  fn.fn_eom = NONE /\
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  ?layout. fn' = apply_context_concretize_layout ctx layout fn /\
-    (!i. MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
-      ?p. FLOOKUP layout.cl_positions (Allocation i.inst_id) = SOME p) /\
-    (!i. MEM i (fn_insts fn) ==>
-      ((concretize_inst_with_positions layout.cl_positions i).inst_opcode = NOP <=>
-       i.inst_opcode = NOP))
-*)
 Theorem ptr_fresh_layout_total:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>

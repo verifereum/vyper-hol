@@ -22,18 +22,6 @@ Proof
   gvs[get_instruction_def, arithmeticTheory.ADD_COMM]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_forward_fetch_static[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    !h. h <= j-p ==> get_instruction bb (p+h) =
-      get_instruction bb'
-        (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-          lbl bb.bb_instructions p + h)
-*)
 Theorem fmp_forward_fetch_static[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>

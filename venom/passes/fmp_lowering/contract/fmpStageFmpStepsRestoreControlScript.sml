@@ -72,25 +72,6 @@ Proof
   simp[HD_DROP]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_restore_lowered_code:
-  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
-  fn.fn_fmp_signature = NONE /\
-  (?info. FLOOKUP infos fn.fn_name = SOME info /\
-          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
-  idx < LENGTH bb.bb_instructions /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-           bb.bb_label = rl ==> rp <= idx) /\
-  FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,idx) = SOME target ==>
-  ?bb' id.
-    lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) bb.bb_label bb.bb_instructions idx <
-      LENGTH bb'.bb_instructions /\
-    EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (fmp_stage_root infos ctx fn) bb.bb_label bb.bb_instructions idx)
-       bb'.bb_instructions = mk_inst id ASSIGN [Var target] [runner]
-*)
 Theorem fmp_restore_lowered_code:
   fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
   fn.fn_fmp_signature = NONE /\

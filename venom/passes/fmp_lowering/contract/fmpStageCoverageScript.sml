@@ -47,13 +47,6 @@ Proof
   >- (irule fmp_cov_ret >> metis_tac[])
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_coverage:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom ==>
-  !stk' PG' G' tn' fn' ti t.
-    frame_reachable vs' C' stk' PG' G' tn' fn' ti t ==>
-    fmp_cov D C C' vs vs' fmp eom stk' fn' t
-*)
 Theorem fmp_stage_coverage:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   (!g b i bound.
@@ -116,17 +109,6 @@ Proof
   metis_tac[fmp_cov_mem]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_lowering_stage_lowered_mem_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-  code_layout_valid vs' /\
-  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
-  mem_inv (lowered_mem_fact eom) C' vs'
-*)
 Theorem fmp_lowering_stage_lowered_mem_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -148,15 +130,6 @@ QED
 Proof
   simp[o1_run_state_ok_def] >> metis_tac[fmp_lowering_stage_lowered_mem_static]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_lowering_stage_lowered_mem:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs' /\
-  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
-  mem_inv (lowered_mem_fact eom) C' vs'
 *)
 Theorem fmp_lowering_stage_lowered_mem:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)

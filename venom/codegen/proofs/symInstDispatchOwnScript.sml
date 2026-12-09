@@ -43,32 +43,6 @@ Proof
          strip_tac >> simp[compute_operands_def]) >> metis_tac[])
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem sym_non_bump_dispatch_cases[local]:
-  ~is_pre_codegen_opcode inst.inst_opcode /\
-  ~is_terminator inst.inst_opcode /\ ~is_param_opcode inst.inst_opcode /\
-  inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> BUMP /\
-  fn_shape_ok fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  (inst.inst_opcode = LOG ==>
-    ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
-  step_inst fuel ctx inst vs = OK vs' ==>
-  !P.
-  ((!name. venom_to_evm_name inst.inst_opcode = SOME name /\
-       inst.inst_opcode <> ASSERT_UNREACHABLE ==> P) /\
-   (inst.inst_opcode = ASSIGN ==> P) /\
-   (inst.inst_opcode = PHI ==> P) /\
-   (inst.inst_opcode = NOP ==> P) /\
-   (!x. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\
-       inst.inst_outputs = [x] ==> P) /\
-   (!dst value. inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst;value] /\
-       compute_operands inst = [dst;value] ==> P) /\
-   (!cond. inst.inst_opcode = ASSERT /\ inst.inst_operands = [cond] /\
-       compute_operands inst = [cond] ==> P) /\
-   (!cond. inst.inst_opcode = ASSERT_UNREACHABLE /\ inst.inst_operands = [cond] /\
-       compute_operands inst = [cond] ==> P) /\
-   (!tc selected. inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\
-       w2n tc <= 4 /\ compute_operands inst = selected ==> P)) ==> P
-*)
 Theorem sym_non_bump_dispatch_cases[local]:
   ~is_pre_codegen_opcode inst.inst_opcode /\
   ~is_terminator inst.inst_opcode /\ ~is_param_opcode inst.inst_opcode /\

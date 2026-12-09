@@ -15,13 +15,6 @@ Proof
   asm_rewrite_tac[venomInstTheory.opcode_case_def] >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem initial_fmp_execution[local]:
-  inst.inst_opcode = INITIAL_FMP /\ inst.inst_outputs = [v] /\
-  s.vs_initial_fmp = t.vs_initial_fmp /\ step_inst_base inst s = OK post ==>
-  inst.inst_operands = [] /\ post = update_var v s.vs_initial_fmp s /\
-  step_inst_base inst t = OK (update_var v s.vs_initial_fmp t)
-*)
 Theorem initial_fmp_execution[local]:
   inst.inst_opcode = INITIAL_FMP /\ inst.inst_outputs = [v] /\
   s.vs_initial_fmp = t.vs_initial_fmp /\ step_inst_base inst s = OK post ==>

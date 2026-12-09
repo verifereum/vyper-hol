@@ -258,24 +258,6 @@ Proof
   qexists_tac `bb` >> fs[] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_cover_inserted_from_root_structural:
-  EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (if idx = 0 then 0
-   else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx) <= i /\
-  i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-        (fmp_stage_root infos ctx fn) lbl bb.bb_instructions (SUC idx) /\
-  (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-       (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
-   MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    i < LENGTH bb'.bb_instructions /\ P (EL i bb'.bb_instructions).inst_opcode
-*)
 Theorem fmp_cover_inserted_from_root_structural:
   EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -342,26 +324,6 @@ Proof
   goal_assum (drule_at Any) >>
   qexists_tac `runner` >> simp[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_cover_inserted_from_root:
-  EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (if idx = 0 then 0
-   else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx) <= i /\
-  i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-        (fmp_stage_root infos ctx fn) lbl bb.bb_instructions (SUC idx) /\
-  (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-       (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
-   MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    i < LENGTH bb'.bb_instructions /\ P (EL i bb'.bb_instructions).inst_opcode
 *)
 Theorem fmp_cover_inserted_from_root:
   EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\

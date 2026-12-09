@@ -254,21 +254,6 @@ Proof
   asm_rewrite_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_lowered_inst_origin:
-  fmp_stage_lowered infos ctx runner f g /\ MEM j (fn_insts g) ==>
-  MEM j (fn_insts_blocks f.fn_blocks) \/
-  ?sp s1 info users oldpc suffix root newpc s2 plan blocks s3.
-    ir_supply_covers_fn sp f /\ fresh_ir_var sp = (runner,s1) /\
-    split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix) /\
-    fmp_make_root_layout ctx f info runner s1 =
-      SOME (FmpRootLayout (LENGTH users) root newpc s2) /\
-    analyze_fmp_reclaims infos ctx f = SOME plan /\
-    fmp_lower_blocks infos ctx runner s2 (fmp_plan_to_alist f plan) f.fn_blocks =
-      SOME (FmpBlocksResult blocks [] s3) /\
-    (MEM j (fn_insts_blocks blocks) \/
-     MEM j (OPTION_TO_LIST root) \/ MEM j (OPTION_TO_LIST newpc))
-*)
 Theorem fmp_stage_lowered_inst_origin:
   fmp_stage_lowered infos ctx runner f g /\ MEM j (fn_insts g) ==>
     MEM j (fn_insts_blocks f.fn_blocks) \/
@@ -654,19 +639,6 @@ Proof
   drule_all fmp_codecopy_coverage_reflect >> strip_tac >>
   fs[code_end_offset_ok_def, Abbr `vraw`] >> metis_tac[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_lowering_code_end_relocate_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-  code_layout_valid vs' /\
-  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-  fmp_variant_room (SOME fmp) C' vs' /\
-  code_end_offset_ok
-    (raw_reachable (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>)) C ==>
-  code_end_offset_ok (raw_reachable vs') C'
 *)
 Theorem fmp_lowering_code_end_relocate_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)

@@ -198,24 +198,6 @@ Proof
   fs[o1_pre_def, EVERY_MEM, o1_fn_row_def]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem o1_static_stage_fmp_lowering_fixed:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-  code_layout_valid vs' ==>
-  raw_variant fmp
-    (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
-    (o1_inv D 3 C
-       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-     fmp_variant_room (SOME fmp) C' vs' ==>
-     ctx_sim_fuel I D C C'
-       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
-     ctx_abort_rq D C C'
-       (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
-     o1_inv D (SUC 3) C' vs')
-*)
 Theorem o1_static_stage_fmp_lowering_fixed:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\

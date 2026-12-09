@@ -18,23 +18,6 @@ Proof
   qexists_tac `[]` >> simp[fmp_ledger_ok_def]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_entry_frame[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  wf_function fn /\ fn_entry_label fn = SOME lbl /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  (fmp_stage_root infos ctx fn = NONE \/
-   fmp_stage_root infos ctx fn = SOME (lbl,0)) /\
-  idx = (if fmp_stage_root infos ctx fn = NONE then 0 else 1) /\
-  (fmp_stage_root infos ctx fn = SOME (lbl,0) ==>
-   FLOOKUP vars runner = SOME vs'.vs_initial_fmp) ==>
-  fmp_frame_rel FEMPTY (w2n vs'.vs_initial_fmp) (w2n fmp)
-    (w2n fmp) (w2n vs'.vs_initial_fmp) (w2n vs'.vs_initial_fmp) F
-    fn fn' [] FEMPTY entry_taint.t_var
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
-    (vs' with <|vs_vars := vars; vs_prev_bb := NONE;
-                vs_current_bb := lbl; vs_inst_idx := idx|>)
-*)
 Theorem fmp_entry_frame[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   wf_function fn /\ fn_entry_label fn = SOME lbl /\
@@ -64,24 +47,6 @@ Proof
   (reverse conj_tac >- metis_tac[]) >>
   mp_tac fmp_entry_frame >> simp[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_entry_relation[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  wf_function fn /\ fn_entry_label fn = SOME lbl /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  (fmp_stage_root infos ctx fn = NONE \/
-   fmp_stage_root infos ctx fn = SOME (lbl,0)) /\
-  idx = (if fmp_stage_root infos ctx fn = NONE then 0 else 1) /\
-  (fmp_stage_root infos ctx fn = SOME (lbl,0) ==>
-   FLOOKUP vars runner = SOME vs'.vs_initial_fmp) ==>
-  fmp_stage_rel D C' FEMPTY (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-    [] [] FEMPTY entry_taint fn
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
-    (w2n vs'.vs_initial_fmp)
-    (vs' with <|vs_vars := vars; vs_prev_bb := NONE;
-                vs_current_bb := lbl; vs_inst_idx := idx|>) []
 *)
 Theorem fmp_entry_relation[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\

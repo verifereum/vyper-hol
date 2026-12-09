@@ -75,16 +75,6 @@ Proof
   qexists_tac `bb'` >> gvs[get_instruction_def]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_cover_interval_fetch:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb p j /\ p <= idx /\ idx <= j ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    get_instruction bb'
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-        lbl bb.bb_instructions idx) = SOME (EL idx bb.bb_instructions)
-*)
 Theorem fmp_cover_interval_fetch:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
@@ -137,22 +127,6 @@ Proof
   `p+h < LENGTH bb.bb_instructions` by metis_tac[fmp_cover_interval_opcode] >>
   gvs[get_instruction_def, arithmeticTheory.ADD_COMM]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_forward_interval:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions j =
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions p + (j-p) /\
-    !h. h <= j-p ==>
-      get_instruction bb'
-        (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-          lbl bb.bb_instructions p + h) = get_instruction bb (p+h)
 *)
 Theorem fmp_stage_forward_interval:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\

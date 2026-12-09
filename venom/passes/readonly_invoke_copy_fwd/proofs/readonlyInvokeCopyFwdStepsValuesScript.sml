@@ -133,20 +133,6 @@ Proof
   simp[ricf_effective_prov_def, ricf_effective_taint_def] >> gvs[] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem ricf_cert_local_read:
-  ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
-  ((inst.inst_opcode = GETFMP /\ inst.inst_operands = [] /\ f = (\s. s.vs_fmp)) \/
-  (inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\ f = (\s. s.vs_initial_fmp)) \/
-  (inst.inst_opcode = RETPC_PARAM /\ inst.inst_operands = [Lit idx] /\ f = (\s.
-  s.vs_return_pc_token))) /\ inst.inst_outputs = [out] /\ ricf_value_agree sites NONE {} (f s)
-  (f t) ==> step_inst_base inst s = OK (update_var out (f s) s) /\ step_inst_base inst t = OK
-  (update_var out (f t) t) /\ ricf_cert_core D ids stk PG (ricf_effective_prov fn (update_var
-  out (f s) s) (set_prov G0 [out] NONE)) (ricf_effective_taint fn (update_var out (f s) s) (tn0
-  with t_var := set_var_taint tn0.t_var [out] {})) fn sites maps targets (set_prov G0 [out]
-  NONE) (tn0 with t_var := set_var_taint tn0.t_var [out] {}) cur curs (update_var out (f s) s)
-  (update_var out (f t) t)
-*)
 Theorem ricf_cert_local_read:
   ricf_cert_core D ids stk PG G tn fn sites maps targets G0 tn0 cur curs s t /\
   ((inst.inst_opcode = GETFMP /\ inst.inst_operands = [] /\ f = (\s. s.vs_fmp)) \/

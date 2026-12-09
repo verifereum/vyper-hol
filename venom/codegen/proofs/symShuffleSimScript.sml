@@ -344,17 +344,6 @@ Proof
   simp[op_kind_ok_def]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem sym_prefix_initial_fmp:
-  !cp fn ret srest ps ss initial_fmp lo p env.
-    sym_kinds_ok cp fn ret srest ps ss /\
-    asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp SOInitialFmp) ==>
-    ?ss'. sym_steps p env 1 ss = SymOK ss' /\
-      sym_kinds_ok cp fn ret srest
-        (apply_prefix_op initial_fmp lo SOInitialFmp ps) ss' /\
-      ss'.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
-      ss'.sym_mem_labels = ss.sym_mem_labels
-*)
 Theorem sym_prefix_initial_fmp:
   !cp fn ret srest ps ss initial_fmp lo p env bound.
     sym_kinds_ok cp fn ret srest ps ss /\

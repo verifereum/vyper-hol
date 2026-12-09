@@ -448,28 +448,6 @@ Proof
   simp[clean_stack_plan_def, LET_THM]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem ret_region_dfs_cleanup_physical:
-  cfg = cfg_analyze fn /\ codegen_ready_fn fn /\
-  lookup_block target fn.fn_blocks = SOME retbb /\
-  MEM ret_inst retbb.bb_instructions /\ ret_inst.inst_opcode = RET /\
-  dfs_block_state lv dfg cfg fn
-    (init_cleanup_plan_state ch growth spill_base ctr) lbl ps /\
-  cfg_path cfg lbl target /\ lookup_block lbl fn.fn_blocks = SOME bb /\
-  (if bb = HD fn.fn_blocks then prepare_params_plan lv fn ps else ([],ps)) =
-    (param_ops,ps1) ==>
-  clean_stack_plan lv cfg fn bb ps1 =
-    case cfg_preds_of cfg bb.bb_label of
-      [pred] =>
-        if LENGTH (cfg_succs_of cfg pred) <= 1 then ([],ps1)
-        else (case lookup_block pred fn.fn_blocks of
-          NONE => ([],ps1)
-        | SOME pred_bb =>
-          popmany_plan (MAP Var (FILTER (\v. ~MEM v
-            (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-            (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))) ps1)
-    | _ => ([],ps1)
-*)
 Theorem ret_region_dfs_cleanup_physical:
   cfg = cfg_analyze fn /\ codegen_ready_fn fn /\
   lookup_block target fn.fn_blocks = SOME retbb /\

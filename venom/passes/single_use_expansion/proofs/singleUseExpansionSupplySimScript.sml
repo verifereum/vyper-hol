@@ -1140,24 +1140,6 @@ Proof
   simp[] >> irule sue_step_inst_preserves >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem sue_step_inst_rewritten:
-  sue_state_rel P s t /\
-  (!x. MEM (Var x) inst.inst_operands ==> x IN P) /\
-  inst_wf inst /\ ~is_alloca_op inst.inst_opcode /\
-  inst.inst_opcode <> PARAM /\ inst.inst_opcode <> FMP_PARAM /\
-  inst.inst_opcode <> RETPC_PARAM /\ inst.inst_opcode <> PHI /\
-  LENGTH ops = LENGTH inst.inst_operands /\
-  (inst.inst_opcode = DRET ==>
-    parse_dret_shape (inst with inst_operands := ops) = parse_dret_shape inst) /\
-  (!i. i < LENGTH inst.inst_operands ==>
-    eval_operand (EL i ops) t = eval_operand (EL i inst.inst_operands) t) /\
-  (!i. i < LENGTH inst.inst_operands ==>
-    !lbl. EL i inst.inst_operands = Label lbl ==> EL i ops = Label lbl) /\
-  (inst.inst_opcode = LOG ==> HD ops = HD inst.inst_operands) ==>
-  sue_result_rel P (step_inst fuel ctx inst s)
-    (step_inst fuel ctx (inst with inst_operands := ops) t)
-*)
 Theorem sue_step_inst_rewritten:
   sue_state_rel P s t /\
   (!x. MEM (Var x) inst.inst_operands ==> x IN P) /\

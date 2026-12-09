@@ -84,30 +84,6 @@ Proof
   Cases_on `oldpc` >> simp[callLayoutDefsTheory.OPTION_TO_LIST_def]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_tidx_code:
-  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
-  fn.fn_fmp_signature = NONE /\
-  (?info. FLOOKUP infos fn.fn_name = SOME info /\
-          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
-  idx <= LENGTH bb.bb_instructions /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-           bb.bb_label = rl ==> rp <= idx) ==>
-  ?bb' restores sp code leftover sp'.
-    lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
-    (!j b. MEM ((bb.bb_label,j),b) restores <=>
-           idx <= j /\
-           FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,j) = SOME b) /\
-    fmp_lower_indexed infos ctx runner bb.bb_label idx sp restores
-      (DROP idx bb.bb_instructions) = SOME (code,leftover,sp') /\
-    DROP (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-            (fmp_stage_root infos ctx fn) bb.bb_label
-            bb.bb_instructions idx)
-         bb'.bb_instructions = code /\
-    MEM runner sp.irs_used_vars /\
-    list_subset (fn_ir_vars fn) sp.irs_used_vars /\
-    ALL_DISTINCT (MAP FST restores)
-*)
 Theorem fmp_stage_tidx_code:
   fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
   fn.fn_fmp_signature = NONE /\
@@ -387,27 +363,6 @@ Proof
   fs[EL_DROP] >> simp[arithmeticTheory.ADD_COMM]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_control_kept_suffix[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
-  fn.fn_fmp_signature = NONE /\
-  (?info. FLOOKUP infos fn.fn_name = SOME info /\
-          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
-  idx < LENGTH bb.bb_instructions /\
-  ~MEM (EL idx bb.bb_instructions).inst_opcode
-    [DALLOCA; DRET; GETFMP; SETFMP; RETFMP; INVOKE] /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-           bb.bb_label = rl ==> rp <= idx) ==>
-  ?bb'. lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      bb.bb_label bb.bb_instructions idx +
-      (if (bb.bb_label,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)
-      < LENGTH bb'.bb_instructions /\
-    EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      bb.bb_label bb.bb_instructions idx +
-      (if (bb.bb_label,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-      bb'.bb_instructions = EL idx bb.bb_instructions
-*)
 Theorem fmp_control_kept_suffix[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
   fn.fn_fmp_signature = NONE /\
@@ -497,23 +452,6 @@ Proof
     (irule fmp_control_width_one >> simp[]) >>
   gvs[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_kept_inst:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\ inst = EL idx bb.bb_instructions /\
-  ~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\
-  pre_fmp_opcode inst.inst_opcode ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) <
-      LENGTH bb'.bb_instructions /\
-    EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-        (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
-       bb'.bb_instructions = inst
 *)
 Theorem fmp_stage_kept_inst:
   fmp_stage_lowered infos ctx runner fn fn' /\

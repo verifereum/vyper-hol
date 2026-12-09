@@ -397,11 +397,6 @@ Proof
   Cases_on `head` >> gvs[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem regional_ready_use_compute:
-  codegen_ready_inst inst /\ MEM v (inst_uses inst) ==>
-  MEM (Var v) (compute_operands inst)
-*)
 Theorem regional_ready_use_compute:
   codegen_ready_inst inst /\
   (inst.inst_opcode = INITIAL_FMP ==> !w. ~MEM (Var w) inst.inst_operands) /\

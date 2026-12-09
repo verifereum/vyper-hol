@@ -111,18 +111,6 @@ Proof
   simp[fmp_cov_stack_def] >> gvs[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_cov_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  C'.ctx_entry = SOME name /\
-  lookup_function name C'.ctx_functions = SOME fn' /\
-  fn_entry_label fn' = SOME lbl /\
-  enters_block fn'
-    (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
-                 vs_inst_idx := 0 |>) t /\
-  active_inst fn' ti t ==>
-  fmp_cov D C C' vs vs' fmp eom [] fn' t
-*)
 Theorem fmp_cov_entry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   C'.ctx_entry = SOME name /\

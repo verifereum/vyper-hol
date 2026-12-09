@@ -1491,34 +1491,6 @@ Proof
   simp[stackPlanTypesTheory.plan_state_component_equality]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem analyzed_single_pred_excluded_prefix_cleanup:
-  !fn pred pred_bb lbl bb ps qs prefixD prefixL core.
-    codegen_ready_fn fn /\ cfg_reachable_of (cfg_analyze fn) pred /\
-    lookup_block pred fn.fn_blocks = SOME pred_bb /\
-    lookup_block lbl fn.fn_blocks = SOME bb /\
-    MEM lbl (cfg_succs_of (cfg_analyze fn) pred) /\
-    cfg_preds_of (cfg_analyze fn) lbl = [pred] /\
-    ps.ps_stack = prefixD ++ core /\ qs.ps_stack = prefixL ++ core /\
-    ps.ps_alloc = qs.ps_alloc /\ ps.ps_spilled = qs.ps_spilled /\
-    (!v. MEM v (live_vars_at (liveness_analyze fn) pred
-                    (LENGTH pred_bb.bb_instructions)) ==>
-      ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL) ==>
-    ?choice ops core' prefixD' prefixL' al prefD prefL.
-      clean_stack_plan (liveness_analyze fn) (cfg_analyze fn) fn bb ps =
-        (ops, ps with <|ps_stack := prefixD' ++ core'; ps_alloc := al;
-                       ps_cleanup_promised := prefD|>) /\
-      clean_stack_plan (liveness_analyze fn) (cfg_analyze fn) fn bb
-        (qs with <|ps_cleanup_height := NONE; ps_cleanup_promised := choice|>) =
-        (ops, qs with <|ps_stack := prefixL' ++ core'; ps_alloc := al;
-                       ps_cleanup_height := NONE; ps_cleanup_promised := prefL|>) /\
-      (!v. MEM (Var v) prefixD' ==> MEM (Var v) prefixD) /\
-      (!v. MEM (Var v) prefixL' ==> MEM (Var v) prefixL) /\
-      (!P. P dead_stack_marker /\ EVERY P prefixD ==> EVERY P prefixD') /\
-      (!P. P dead_stack_marker /\ EVERY P prefixL ==> EVERY P prefixL') /\
-      (!v. MEM v (live_vars_at (liveness_analyze fn) lbl 0) ==>
-        ~MEM (Var v) prefixD' /\ ~MEM (Var v) prefixL')
-*)
 Theorem analyzed_single_pred_excluded_prefix_cleanup:
   !fn pred pred_bb lbl bb ps qs prefixD prefixL core.
     codegen_ready_fn fn /\ cfg_reachable_of (cfg_analyze fn) pred /\

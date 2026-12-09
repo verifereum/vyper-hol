@@ -52,27 +52,6 @@ Proof
   goal_assum (drule_at Any) >> simp[] >> metis_tac[jump_to_halted]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_cov_block_point:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\
-  active_inst fn' ti t /\ is_terminator ti.inst_opcode /\
-  step_inst fuel C' ti t = OK t2 /\ ~t2.vs_halted /\
-  enters_block fn' t2 t3 /\ active_inst fn' ti' t3 /\
-  frame_reachable vs C stk PG G tn fn ti s /\ active_inst fn ti s /\
-  ~s.vs_halted /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
-    stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_cov_stack C' stk ts stk' ==>
-  ?G1 tn1 inst s1.
-    frame_reachable vs C stk PG G1 tn1 fn inst s1 /\
-    active_inst fn inst s1 /\
-    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-      stk PG G1 tn1 fn s1 lo t3 ts /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    fmp_cov_stack C' stk ts stk'
-*)
 Theorem fmp_cov_block_point:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\

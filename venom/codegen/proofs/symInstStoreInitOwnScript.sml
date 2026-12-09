@@ -94,29 +94,6 @@ Proof
       simp[Once sym_steps_mode_add, sym_steps_mode_ok]) >> gvs[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem sym_initial_fmp_generated_cleanup_mode_core:
-  (!n cs ss ss'. B cs ss /\ sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
-    ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\ B cs' ss') /\
-  inst.inst_opcode = INITIAL_FMP /\ inst.inst_outputs = [x] /\
-  ssa_form fn /\ MEM inst (fn_insts fn) /\
-  emitted = ps with ps_stack := stack_push (Var x) ps.ps_stack /\
-  spill_alloc_layout_wf emitted.ps_alloc emitted.ps_spilled /\
-  (if halt then ([],emitted)
-   else popmany_plan (if MEM x nl then [] else [Var x]) emitted) = (pops,ps8) /\
-  (if MEM x nl then optimistic_swap_plan dfg inst nl term ps8 else ([],ps8)) = (opts,ps9) /\
-  qs = release_dead_spills nl ps9 /\
-  (!off. MEM (SOSpill off) (pops ++ opts) ==> off < dimword (:256)) /\
-  (!off b. MEM (SOSpill off) (pops ++ opts) /\ in_mem_range off 32 b ==>
-    R b /\ context_spill_byte cplan b) /\
-  B cs ss /\ sym_kinds_ok cplan fn ret srest ps ss /\
-  asm_block_at p ss.sym_base.as_pc
-    (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts))) ==>
-  ?final. sym_steps_mode allow_own p env own
-      (LENGTH (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts)))) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
-    (!b. ~R b ==> FLOOKUP final.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
-*)
 Theorem sym_initial_fmp_generated_cleanup_mode_core:
   (!n cs ss ss'. B cs ss /\ sym_steps_mode allow_own p env own n ss = SymOK ss' ==>
     ?cs'. asm_steps lo (build_offset_to_pc p) p n cs = AsmOK cs' /\ B cs' ss') /\
@@ -152,28 +129,6 @@ Proof
   drule_all (Q.INST [`B` |-> `asm_sym_rel_own lo p env own`]
     sym_initial_fmp_generated_cleanup_mode_core) >> simp[]
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem sym_initial_fmp_generated_cleanup_own:
-  inst.inst_opcode = INITIAL_FMP /\ inst.inst_outputs = [x] /\
-  ssa_form fn /\ MEM inst (fn_insts fn) /\
-  emitted = ps with ps_stack := stack_push (Var x) ps.ps_stack /\
-  spill_alloc_layout_wf emitted.ps_alloc emitted.ps_spilled /\
-  (if halt then ([],emitted)
-   else popmany_plan (if MEM x nl then [] else [Var x]) emitted) = (pops,ps8) /\
-  (if MEM x nl then optimistic_swap_plan dfg inst nl term ps8 else ([],ps8)) = (opts,ps9) /\
-  qs = release_dead_spills nl ps9 /\
-  (!off. MEM (SOSpill off) (pops ++ opts) ==> off < dimword (:256)) /\
-  (!off b. MEM (SOSpill off) (pops ++ opts) /\ in_mem_range off 32 b ==>
-    R b /\ context_spill_byte cplan b) /\
-  asm_static_wf p /\ code_labels_agree p lo /\ asm_sym_rel_own lo p env own cs ss /\
-  sym_kinds_ok cplan fn ret srest ps ss /\
-  asm_block_at p ss.sym_base.as_pc
-    (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts))) ==>
-  ?final. sym_steps_mode allow_own p env own
-      (LENGTH (execute_plan initial_fmp ([SOInitialFmp] ++ (pops ++ opts)))) ss = SymOK final /\
-    sym_kinds_ok cplan fn ret srest qs final /\
-    (!b. ~R b ==> FLOOKUP final.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 *)
 Theorem sym_initial_fmp_generated_cleanup_own:
   inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [x] /\

@@ -36,15 +36,6 @@ Proof
   irule fmp_cov_of_point >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_cov_block:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\
-  fmp_cov D C C' vs vs' fmp eom stk' fn' t /\ active_inst fn' ti t /\
-  is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK t2 /\
-  ~t2.vs_halted /\ enters_block fn' t2 t3 /\ active_inst fn' ti' t3 ==>
-  fmp_cov D C C' vs vs' fmp eom stk' fn' t3
-*)
 Theorem fmp_cov_block:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs' C' stk' PG' G' tn' fn' ti t /\

@@ -63,32 +63,6 @@ Proof
   suspend "operands"
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_cover_forward_from_prefix:
-  (!rpolicy D C C' vs vs' fmp eom fn fn' lbl bb bb' p tp inst a b.
-    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-    MEM fn C.ctx_functions /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block lbl fn.fn_blocks = SOME bb /\
-    lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    get_instruction bb p = SOME inst /\ inst.inst_opcode = RETURNDATACOPY /\
-    get_instruction bb' tp = SOME inst /\
-    (!v. a = Var v ==> MEM v (fn_ir_vars fn)) /\
-    (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
-    same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
-    same_after_assigns (REVERSE (TAKE tp bb'.bb_instructions)) a b) ==>
-  !rpolicy D C C' vs vs' fmp eom fn fn' infos ctx runner lbl bb p j.
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    revert_forward_pair bb'
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root infos ctx fn) lbl bb.bb_instructions p)
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root infos ctx fn) lbl bb.bb_instructions j)
-*)
 Theorem fmp_cover_forward_from_prefix:
   (!rpolicy D C C' vs vs' fmp eom fn fn' lbl bb bb' p tp inst a b.
     fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\

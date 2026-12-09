@@ -27,12 +27,6 @@ Proof
   EVAL_TAC
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem ptr_ledger_probe_production_transform:
-  concretize_function_fuel_in_context 100
-    (mk_venom_context [ptr_ledger_probe_source] (SOME "probe")) []
-    ptr_ledger_probe_source = SOME ptr_ledger_probe_target
-*)
 Theorem ptr_ledger_probe_production_transform:
   concretize_function_fuel_in_context 100
     (mk_venom_context [ptr_ledger_probe_source] (SOME "probe")) []

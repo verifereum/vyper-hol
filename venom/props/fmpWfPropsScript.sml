@@ -105,14 +105,6 @@ Proof
   >> qexists `inst` >> simp[fmp_inst_roots_def]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_value_rooted_fuel_initial:
-  MEM inst (fn_insts fn) /\
-  inst.inst_opcode = INITIAL_FMP /\
-  fn_is_context_entry ctx fn /\
-  inst.inst_operands = [] /\ inst.inst_outputs = [v] ==>
-  fmp_value_rooted_fuel ctx sig fn (SUC fuel) v
-*)
 Theorem fmp_value_rooted_fuel_initial:
   MEM inst (fn_insts fn) /\
   inst.inst_opcode = INITIAL_FMP /\

@@ -240,36 +240,6 @@ Proof
   suspend "root"
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_entry_frame_from_geometry:
-  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
-  fn.fn_fmp_signature = NONE /\
-  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  lookup_block lbl fn'.fn_blocks = SOME bb' /\
-  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
-  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
-  MEM (EL sb.vs_inst_idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
-  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
-  MEM sb.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
-  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-  (!u. eval_phis u bb'.bb_instructions = eval_phis u bb.bb_instructions) /\
-  phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
-  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
-    (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-      lbl <> rl /\ (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-      (!i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs)) /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions (phi_prefix_length bb.bb_instructions) =
-      phi_prefix_length bb.bb_instructions) /\
-  fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
-  enters_block fn (jump_to lbl sb) s1 ==>
-  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn).t_var s1 t1
-*)
 Theorem fmp_entry_frame_from_geometry:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   fn.fn_fmp_signature = NONE /\
@@ -375,37 +345,6 @@ Proof
      simp[o1_fn_shape_def] >> suspend "witness") >>
   suspend "shared"
 QED
-*)
-(* Original statement before the scratch truth screen
-Theorem fmp_entry_stage_from_geometry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
-  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
-  step_inst k C bi sb = OK (jump_to lbl sb) /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 /\
-  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  lookup_block lbl fn'.fn_blocks = SOME bb' /\
-  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
-  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
-  EL sb.vs_inst_idx pb.bb_instructions = bi /\
-  MEM lbl (cfg_succs_of (cfg_analyze fn) pb.bb_label) /\
-  MEM pb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-  (!u. eval_phis u bb'.bb_instructions = eval_phis u bb.bb_instructions) /\
-  phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
-  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
-    (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==> lbl <> rl) /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions (phi_prefix_length bb.bb_instructions) =
-      phi_prefix_length bb.bb_instructions) ==>
-  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 lo t1 ts
 *)
 Theorem fmp_entry_stage_from_geometry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\

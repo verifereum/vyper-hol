@@ -385,39 +385,6 @@ Proof
   qexists `st'` >> gvs[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem cut_ordinary_frame_suc[local]:
-  wf_function fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst /\
-  ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP] /\
-  (!infos ctx runner rl rp.
-    fmp_stage_lowered infos ctx runner fn fn' /\
-    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-    ~MEM runner inst.inst_outputs) /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) s.vs_current_bb (SUC s.vs_inst_idx))
-    G' tv' (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
-  (!env. fmp_base_analyze (fn_insts fn) = SOME env /\
-         fmp_frame_covers sm env eb lo G ==> fmp_frame_covers sm env eb lo G') /\
-  (!v. ~MEM v inst.inst_outputs ==> lookup_var v t1 = lookup_var v t) /\
-  s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
-  s1.vs_params = s.vs_params /\ s1.vs_call_ctx = s.vs_call_ctx /\
-  s1.vs_tx_ctx = s.vs_tx_ctx /\ s1.vs_block_ctx = s.vs_block_ctx /\
-  s1.vs_data_section = s.vs_data_section /\ s1.vs_labels = s.vs_labels /\
-  s1.vs_code = s.vs_code /\ s1.vs_prev_hashes = s.vs_prev_hashes /\
-  s1.vs_initial_fmp = s.vs_initial_fmp /\ s1.vs_fmp = s.vs_fmp /\
-  t1.vs_current_bb = t.vs_current_bb /\ t1.vs_prev_bb = t.vs_prev_bb /\
-  t1.vs_params = t.vs_params /\ t1.vs_call_ctx = t.vs_call_ctx /\
-  t1.vs_tx_ctx = t.vs_tx_ctx /\ t1.vs_block_ctx = t.vs_block_ctx /\
-  t1.vs_data_section = t.vs_data_section /\ t1.vs_labels = t.vs_labels /\
-  t1.vs_code = t.vs_code /\ t1.vs_prev_hashes = t.vs_prev_hashes /\
-  t1.vs_initial_fmp = t.vs_initial_fmp ==>
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G' tv'
-    (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx)
-*)
 Theorem cut_ordinary_frame_suc[local]:
   wf_function fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\

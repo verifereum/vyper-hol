@@ -22,17 +22,6 @@ Proof
   simp[layout_stage_row_def] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem layout_stage_row_produce:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  lookup_function name C.ctx_functions = SOME fn /\ fn.fn_eom = NONE ==>
-  ?out observed layout.
-    lookup_function name C'.ctx_functions = SOME out /\
-    walk_view o1_fn_row rpolicy 3 (DROP 3 o1_fn_passes) C' fn observed /\
-    layout_stage_row observed.cu_context observed.cu_context.ctx_global_reserved
-      fn out layout
-*)
 Theorem layout_stage_row_produce:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\

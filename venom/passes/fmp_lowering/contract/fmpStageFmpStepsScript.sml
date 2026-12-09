@@ -477,23 +477,6 @@ Proof
   qexists_tac `id` >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem fmp_stage_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  C.ctx_entry = SOME name /\
-  lookup_function name C.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\
-  enters_block fn
-    (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;
-                vs_inst_idx := 0 |>) s1 /\
-  active_inst fn inst s1 ==>
-  ?n t1.
-    (!k. fmp_target_run k C' name
-           (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
-                        vs_inst_idx := 0 |>) n t1) /\
-    fmp_stage_rel D C' FEMPTY (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-      [] [] FEMPTY entry_taint fn s1 (w2n vs'.vs_initial_fmp) t1 []
-*)
 Theorem fmp_stage_entry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   C.ctx_entry = SOME name /\

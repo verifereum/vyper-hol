@@ -410,14 +410,6 @@ Proof
   rpt strip_tac >> drule mk_concretize_layout_alloca_positions >> simp[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem concretize_function_fresh_positions:
-  fn.fn_eom = NONE /\
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  ?layout. fn' = apply_context_concretize_layout ctx layout fn /\
-    (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
-      IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id)))
-*)
 Theorem concretize_function_fresh_positions:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>

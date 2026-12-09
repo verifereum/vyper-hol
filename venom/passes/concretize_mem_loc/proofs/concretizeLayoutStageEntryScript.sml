@@ -19,21 +19,6 @@ Proof
     apply_concretize_layout_def] >> metis_tac[]
 QED
 *)
-(* Original statement before the scratch truth screen
-Theorem layout_stage_entry_initial:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  lookup_function name C.ctx_functions = SOME fn /\
-  fn.fn_eom = NONE /\ EVERY bb_well_formed fn.fn_blocks /\
-  enters_block fn s p /\ s.vs_allocas = FEMPTY /\
-  joint_trace vs0 C q0 es qs qend /\
-  q0 = JointConfig [] [] FEMPTY entry_taint fn inst p [] FEMPTY hs h /\
-  EL 0 ass = [([],FEMPTY)] ==>
-  ?fn' positions.
-    lookup_function name C'.ctx_functions = SOME fn' /\
-    layout_driver_row C' fn fn' positions /\
-    layout_canonical_run D lo vs0 C C' q0 es qs ass qend q0 0 fn s fn' s
-*)
 Theorem layout_stage_entry_initial:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
