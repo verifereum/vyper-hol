@@ -8346,8 +8346,10 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
   >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
       conj_tac >- suspend "native_memory_fact" >>
       first_assum ACCEPT_TAC) >>
-  strip_tac >>
-  gvs[]
+  disch_then (fn th =>
+    qpat_assum `~source_memory_reads_disjoint _ _ _ \/
+               ~context_source_memory_writes_disjoint _ _ _`
+      (CONTR_TAC o REWRITE_RULE (CONJUNCTS th)))
 QED
 
 Resume focus_stopped_filling_replay_for[native_memory_fact]:
