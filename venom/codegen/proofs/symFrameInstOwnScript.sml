@@ -137,5 +137,67 @@ Theorem sym_inst_frame_sim_deep_own:
         sym_steps_mode allow_own prog env own n ss = SymOK ss' /\
         sym_frame_inv_own lo prog env own ctx cp fn ret srest labs0 ps' as' ss'
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
+  gen_tac >> strip_tac >>
+  (* The INITIAL_FMP push occurs in the statically well-encoded code. *)
+  `inst.inst_opcode = INITIAL_FMP ==> cplan.cp_initial_fmp < dimword (:256)` by
+    (strip_tac >>
+     `?bound x. inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [x]` by
+       (qpat_x_assum `inst_wf inst` mp_tac >>
+        simp[venomWfTheory.inst_wf_def, listTheory.LENGTH_EQ_NUM_compute] >>
+        metis_tac[]) >>
+     drule_all_then strip_assume_tac symInstPiecesFactsTheory.initial_fmp_plan_decompose >>
+     qabbrev_tac `value = venomLayout$initial_fmp_value cplan.cp_initial_fmp (w2n bound)` >>
+     `as.as_pc < LENGTH prog /\ EL as.as_pc prog = AsmPush (encode_num_bytes value)` by
+       (qpat_x_assum `asm_block_at prog as.as_pc _` mp_tac >>
+        simp[execute_plan_def, exec_stack_op_def, Abbr `value`,
+             stackOpSimTheory.asm_block_at_cons]) >>
+     `LENGTH (encode_num_bytes value) <= 32` by
+       (Cases_on `compute_label_offsets prog` >>
+        qpat_x_assum `asm_static_wf prog` mp_tac >>
+        simp[asm_static_wf_def, asmWfTheory.asm_encoding_wf_def] >>
+        strip_tac >>
+        qpat_x_assum `!i bytes. _ /\ EL i prog = AsmPush bytes ==> _`
+          (qspecl_then [`as.as_pc`, `encode_num_bytes value`] mp_tac) >> simp[]) >>
+     drule spillWordBoundsTheory.encode_num_bytes_length_bound >> strip_tac >>
+     `cplan.cp_initial_fmp <= value` by
+       (qspec_then `MAX (w2n bound) cplan.cp_initial_fmp` mp_tac (GEN_ALL venomLayoutTheory.ceil32_ge) >>
+        simp[Abbr `value`, venomLayoutTheory.initial_fmp_value_def, arithmeticTheory.MAX_LE]) >>
+     `256 ** 32 = dimword (:256)` by
+       simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+     decide_tac) >>
+  drule_all_then strip_assume_tac gen_inst_frame_sim_deep_count_reloc >>
+  `!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
+    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled` by
+    (rpt strip_tac >>
+     qpat_x_assum `!op. _ ==> IS_SOME (stack_get_depth _ _) \/ _` mp_tac >>
+     simp[fnPlanLineageInventoryTheory.stack_get_depth_is_some,
+          finite_mapTheory.FLOOKUP_DEF, COND_RAND]) >>
+  `?ss'. sym_steps_mode allow_own prog env own
+      (LENGTH (execute_plan cplan.cp_initial_fmp ops) -
+       (if inst.inst_opcode = ASSERT_UNREACHABLE then 1 else 0)) ss = SymOK ss' /\
+    sym_kinds_ok cplan fn ret srest ps' ss' /\
+    (!b. context_spill_byte cplan b /\ ~closure_spill_byte ctx cplan fn.fn_name b ==>
+      FLOOKUP ss'.sym_mem_labels b = FLOOKUP labs0 b)` by
+    (Cases_on `inst.inst_opcode = BUMP` >> simp[]
+     >- (drule_all_then strip_assume_tac bump_operand_shape >>
+         qpat_assum `compute_operands inst = _` (fn eq =>
+           qpat_assum `inst.inst_opcode = BUMP` (fn opc =>
+             every_assum (assume_tac o PURE_REWRITE_RULE [eq, opc]))) >>
+         `!n cs ss ss'. asm_sym_rel_own lo prog env own cs ss /\
+           sym_steps_mode allow_own prog env own n ss = SymOK ss' ==>
+           ?cs'. asm_steps lo (build_offset_to_pc prog) prog n cs = AsmOK cs' /\
+             asm_sym_rel_own lo prog env own cs' ss'` by
+           (rpt strip_tac >> drule_all asm_sym_steps_mode_sim >> simp[]) >>
+         fs[sym_frame_inv_own_def] >>
+         drule_at (Pat `fn_frame_inv _ _ _ _ _ _ _ _ _ _`)
+           (REWRITE_RULE [asm_sym_rel_core_own]
+             (Q.INST [`code_ok` |-> `\code. asm_data_env_lo_ok lo prog env own /\ code = own`]
+               symBumpRunOwnTheory.sym_bump_inst_symbolic_run_mode_conditional)) >>
+         disch_then (drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)) >>
+         disch_then irule >> simp[] >> metis_tac[]) >>
+     drule_all_then MATCH_ACCEPT_TAC symInstDispatchOwnTheory.sym_non_bump_inst_symbolic_run_own) >>
+  fs[sym_frame_inv_own_def] >>
+  drule_all_then strip_assume_tac asm_sym_steps_mode_sim >>
+  gvs[] >> metis_tac[]
 QED

@@ -148,7 +148,9 @@ Theorem ricf_cert_local_read:
   NONE) (tn0 with t_var := set_var_taint tn0.t_var [out] {}) cur curs (update_var out (f s) s)
   (update_var out (f t) t)
 Proof
-  cheat
+  rpt strip_tac >> gvs[step_inst_base_opcode_eqs] >>
+  irule ricf_cert_bind >> simp[ricf_effective_prov_def, ricf_effective_taint_def] >>
+  metis_tac[]
 QED
 
 (* BUMP is a pair of local bindings; it changes no allocation or FMP field.

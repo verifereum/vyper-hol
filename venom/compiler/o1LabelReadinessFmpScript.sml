@@ -38,7 +38,31 @@ Theorem fmp_function_no_label[local]:
   (!i. MEM i (fn_insts fn) ==> ~MEM (Label l) i.inst_operands) ==>
   !i. MEM i (fn_insts fn') ==> ~MEM (Label l) i.inst_operands
 Proof
-  cheat
+  strip_tac >>
+  `!labels cfg ends runner supply roots out lbl j.
+    fmp_make_entry_roots cfg ends runner supply labels = SOME (roots,out) /\
+    FLOOKUP roots lbl = SOME j ==> ~MEM (Label l) j.inst_operands` by
+    (Induct >> simp[fmp_make_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY,
+                   AllCaseEqs(), LET_THM] >>
+     rpt strip_tac >> Cases_on `h = lbl` >>
+     gvs[finite_mapTheory.FLOOKUP_UPDATE, mk_inst_def] >>
+     metis_tac[]) >>
+  drule fmp_lower_function_every >>
+  disch_then (qspec_then `\j. ~MEM (Label l) j.inst_operands` mp_tac) >>
+  pure_rewrite_tac[EVERY_MEM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  asm_rewrite_tac[] >> impl_tac
+  >- (rpt conj_tac
+      >- (rpt strip_tac >> metis_tac[fmp_inst_all_label_origin])
+      >- (rpt strip_tac >> drule fmp_emit_restores_restrictions >>
+          pure_rewrite_tac[EVERY_MEM] >> strip_tac >>
+          qpat_assum `!j. MEM j out ==> _` (drule_then strip_assume_tac) >>
+          rule_assum_tac (CONV_RULE (DEPTH_CONV BETA_CONV)) >> fs[])
+      >- (rpt strip_tac >> drule fmp_make_root_layout_restrictions >>
+          pure_rewrite_tac[EVERY_MEM, MEM_APPEND] >> strip_tac >>
+          qpat_assum `!j. MEM j _ \/ MEM j _ ==> _` (qspec_then `e` mp_tac) >>
+          CONV_TAC (DEPTH_CONV BETA_CONV) >> asm_rewrite_tac[] >>
+          strip_tac >> res_tac) >>
+      metis_tac[]) >> simp[]
 QED
 
 Theorem fmp_pass_no_runtime_begin:
