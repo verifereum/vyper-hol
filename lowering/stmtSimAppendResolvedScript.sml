@@ -11,24 +11,32 @@ Theorem append_resolved_word_code_parts:
   compile_get_target_ptr compile_expr cenv target sa =
     ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),st) /\
   is_word_type elem ==>
-  c = cenv /\ ?vop sm.
+  c = cenv /\ ?vop sm ancestors sr.
+    compile_target_reference compile_expr cenv target sa =
+      (((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),st) /\
     lower_value compile_expr cenv elem e st = (vop,sm) /\
+    (if target_argument_overlap cenv.ce_modules target e then
+       compile_recheck_target cenv ancestors else comp_return ()) sm = ((),sr) /\
     compile_dynarray_append cenv bop vop (word_scale loc)
       (elem_size_in_location cenv loc elem) elem (lowered_value_type cenv e)
-      cap T loc sm = ((),sf)
+      cap T loc sr = ((),sf)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
+  Cases_on `compile_target_reference compile_expr cenv target sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (ref,sp)` >>
+  Cases_on `ref` >> rename1 `compile_target_reference _ _ _ _ = ((target_result,ancestors),_)` >>
+  fs[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
   qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
   simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def, Once compile_stmt_def] >>
   Cases_on `lower_value compile_expr cenv elem e st` >>
   rename1 `lower_value _ _ _ _ _ = (vop,sm)` >> simp[] >>
-  pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  rename1 `compile_dynarray_append _ _ _ _ _ _ _ _ _ _ _ = (u,_)` >>
-  Cases_on `u` >> simp[]
-*)
-  cheat
+  qabbrev_tac `recheck = if target_argument_overlap cenv.ce_modules target e then
+                           compile_recheck_target cenv ancestors else comp_return ()` >>
+  Cases_on `recheck sm` >> rename1 `recheck sm = (rechecked,sr)` >>
+  Cases_on `rechecked` >> simp[] >>
+  unabbrev_all_tac >>
+  pairarg_tac >> simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem append_memory_step_frame[local]:
