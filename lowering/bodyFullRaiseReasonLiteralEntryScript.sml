@@ -298,19 +298,13 @@ Proof
 QED
 
 Resume reason_literal_message_full_entry[fresh]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  `sh.cs_next_var <= sb.cs_next_var` by
-    (mp_tac exprLoweringPropsTheory.ci_mono_compile_store_byte_chunks >>
-     disch_then (qspecl_then [`Var p'`,`MAP (n2w o ORD) str`,`32`,`sh`] mp_tac) >>
-     asm_rewrite_tac[pairTheory.SND, exprLoweringPropsTheory.ci_mono_def] >> simp[]) >>
+  qpat_assum `emit_void MSTORE _ sh = ((),sb)`
+    (strip_assume_tac o MATCH_MP emitHelperPropsTheory.emitted_insts_emit_void) >>
   irule freshWritesTheory.not_fresh_at_mono >>
   qexists_tac `sh` >> gvs[]
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[history]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `sb.cs_current_bb = sa.cs_current_bb` by
     gvs[exprLoweringPropsTheory.same_blocks_def] >>
   drule_all stmtReasonLitFragMemoryTheory.fn_has_code_code >> strip_tac >>
@@ -324,12 +318,9 @@ Resume reason_literal_message_full_entry[history]:
     (emitted_insts sa sb)` mp_tac >>
   asm_rewrite_tac[EVERY_APPEND, EVERY_DEF, mk_inst_def] >>
   simp[EVERY_MEM, is_terminator_def]
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[kept]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `!name a len. local_region cenv es.scopes s name a len ==>
       regions_disjoint b (32+32*word_size ml) a len` by
     (drule_all literal_ptr_local_region_frame >> metis_tac[]) >>
@@ -350,12 +341,9 @@ Resume reason_literal_message_full_entry[kept]:
   qpat_x_assum `ghost_kept _ _ _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[ghost_kept_at_def, ghost_kept_def] >>
   strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[store]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   simp[exprSimMemDefsTheory.expr_store_bound_def, evaluate_type_def, is_word_type_def,
        eval_operand_def, lookup_var_def, exprSimPropsTheory.val_store_size_def] >>
   rpt strip_tac >>
@@ -372,12 +360,9 @@ Resume reason_literal_message_full_entry[store]:
      simp_tac std_ss [venom_state_component_equality, venom_state_accfupds] >>
      rpt strip_tac >> simp[]) >>
   gvs[lookup_var_def, w2n_n2w] >> decide_tac
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[actualptr]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `b < dimword (:256)` by decide_tac >>
   `val_wf (BaseTV (StringT (LENGTH str))) (StringV str) /\
    val_in_memory (BaseTV (StringT (LENGTH str))) (StringV str) b t.vs_memory /\
@@ -395,20 +380,14 @@ Resume reason_literal_message_full_entry[actualptr]:
   qexistsl_tac [`b`, `32+32*word_size ml`, `n2w b`] >>
   simp[lookup_var_def, w2n_n2w, evaluate_type_def] >>
   rpt strip_tac >> gvs[] >> decide_tac
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[annotatedptr]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   qpat_assum `!H. valid_horizon _ _ H _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[buf]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `b < dimword (:256)` by decide_tac >>
   `lookup_var p t = SOME (n2w b) /\ FLOOKUP Gf p = SOME (b,32+32*word_size ml)` by gvs[] >>
   fs[lookup_var_def] >>
@@ -418,12 +397,9 @@ Resume reason_literal_message_full_entry[buf]:
        type_memory_bytes_def, type_slot_size_def] >>
   qpat_x_assum `word_size (LENGTH str) <= word_size ml` mp_tac >>
   simp_tac std_ss [vfmConstantsTheory.word_size_def]
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[path]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `sb.cs_current_bb = sa.cs_current_bb` by
     gvs[exprLoweringPropsTheory.same_blocks_def] >>
   drule_all stmtReasonLitFragMemoryTheory.fn_has_code_code >> strip_tac >>
@@ -441,12 +417,9 @@ Resume reason_literal_message_full_entry[path]:
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      disch_then (drule_then (strip_assume_tac o BETA_RULE)) >> simp[]) >>
   drule_all run_inst_seq_gas_origin_ptr_path >> simp[]
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[inv]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   irule unwrap_slot_copy_ghost_inv_at >>
@@ -476,12 +449,9 @@ Resume reason_literal_message_full_entry[inv]:
     disch_then (qspecl_then [`a`,`k`] mp_tac) >> simp[]) >>
   conj_tac >- suspend "taintinv" >>
   simp[] >> metis_tac[stmt_state_rel_local_ptrs_alloca]
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[storinv]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `stor_taint_ok_at (DF H) tn s` by fs[ghost_inv_at_def] >>
   drule bodyPtrMakeArrayAllocBufferTheory.literal_alloca_static_frame >> strip_tac >>
   qpat_x_assum `t with <|vs_vars := _; vs_memory := _|> = t'` mp_tac >>
@@ -489,20 +459,15 @@ Resume reason_literal_message_full_entry[storinv]:
   simp_tac std_ss [venom_state_component_equality, venom_state_accfupds] >>
   rpt strip_tac >>
   fs[stor_taint_ok_at_def]
-*)
-  cheat
 QED
 
 Resume reason_literal_message_full_entry[taintinv]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   gen_tac >> strip_tac >>
   `j NOTIN dirty` by
     (qpat_x_assum `dirty SUBSET _`
       (mp_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >>
      disch_then (qspec_then `j` mp_tac) >> simp[] >> decide_tac) >>
   simp[] >> decide_tac
-*)
-  cheat
 QED
 
 Finalise reason_literal_message_full_entry
