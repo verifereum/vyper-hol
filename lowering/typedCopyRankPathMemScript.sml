@@ -138,6 +138,7 @@ Resume typed_store_rank_path_mem[fixed_array]:
   simp[evaluate_type_def, AllCaseEqs()] >> strip_tac >>
   qpat_x_assum `ArrayTV _ _ = stv` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `ArrayTV _ _ = dtv` (SUBST_ALL_TAC o SYM) >>
+  `0 < cap` by decide_tac >>
   `type_widens_to tenv se elem` by
     (qpat_x_assum `type_widens_to _ (ArrayT _ _) _` mp_tac >>
      rpt (pop_assum kall_tac) >>
@@ -210,7 +211,6 @@ Resume typed_store_rank_path_mem[fixed_slow_premises]:
   (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
 QED
 Resume typed_store_rank_path_mem[fixed_bulk]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   qpat_x_assum `!m. m < n ==> _` kall_tac >>
   `tv = tv'` by
     (irule (typed_copy_static_widening |> INST_TYPE [alpha |-> ``:string``, beta |-> ``:num``]) >>
@@ -242,8 +242,6 @@ Resume typed_store_rank_path_mem[fixed_bulk]:
   disch_then (qspecl_then [`fn`, `ctx`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[val_footprint_le])) >> strip_tac >>
   suspend "fixed_bulk_finish"
-*)
-  cheat
 QED
 Resume typed_store_rank_path_mem[fixed_bulk_finish]:
   `sb.cs_current_bb = sa.cs_current_bb` by
