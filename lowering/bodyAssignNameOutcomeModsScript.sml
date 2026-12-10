@@ -69,7 +69,6 @@ Proof
 QED
 
 Resume assign_local_memory_full_outcome_mods[continue]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   qx_genl_tac [`marks`,`res`,`mid`,`Gi`,`ti`,`u`] >> BETA_TAC >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
     mid.storage_trace` by fs[storage_trace_domain_def] >>
@@ -79,17 +78,14 @@ Resume assign_local_memory_full_outcome_mods[continue]:
     metis_tac[find_containing_scope_lookup] >>
   `!tail. eval_target_place cx (NameTarget id) (mid with gas_obs := tail) =
     (INL (MemoryPlace id []),mid with gas_obs := tail)` by
-    (gen_tac >> simp[Once eval_target_place_eq, Once evaluate_def,bind_def] >>
-     simp[Once eval_target_place_eq, Once evaluate_def,bind_def,ignore_bind_def,get_scopes_def,
-       type_check_def,assert_def,return_def,get_place_def]) >>
+    (simp[eval_target_place_eq, eval_base_place_eqs, bind_def, ignore_bind_def,
+          get_scopes_def, type_check_def, assert_def, return_def, get_place_def]) >>
   qpat_x_assum `!marks v mid Gi ti u. _`
     (qspecl_then [`marks`,`v`,`mid`,`Gi`,`ti`,`u`] mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   rewrite_tac[gas_outcome_full_mods_def] >> qexists_tac `[]` >>
   disj2_tac >> disj1_tac >> qexistsl_tac [`INL ()`,`ff`,`OK t`,`Gf`,`tf`] >>
   simp[bind_def] >> rpt conj_tac >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Finalise assign_local_memory_full_outcome_mods
