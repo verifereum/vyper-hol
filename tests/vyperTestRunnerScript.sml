@@ -309,6 +309,7 @@ Definition contract_failure_messages_def:
     "evaluate_subscripts array_index"; "array fixed oob";
     "array dynamic length oob"; "pop empty storage array";
     "pop empty memory array"; "append full storage array";
+    "extend full storage array"; "extend full array";
     "assign_subscripts array_index"; "array dynamic capacity oob";
     (* check_not_static here, and the static call value check in
        vyperInterpreterScript.sml *)
