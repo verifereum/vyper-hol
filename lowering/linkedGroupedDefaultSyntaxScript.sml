@@ -13,7 +13,6 @@ Theorem subst_qualified_runtime_constant:
   EVERY (constant_expr mods o SND) E /\ runtime_constant_expr mods e ==>
   runtime_constant_expr mods (subst_consts_expr_mods E e)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `!key r. ALOOKUP E key = SOME r ==> constant_expr mods r` by
     (rpt strip_tac >>
@@ -27,6 +26,8 @@ Proof
      metis_tac[constant_expr_runtime_constant]) >>
   `!exp. bool_literal_expr exp ==> bool_literal_expr (subst_consts_expr_mods E exp)` by
     (Cases >> simp[bool_literal_expr_def, subst_consts_expr_mods_def]) >>
+  `!e. constant_expr mods e ==> constant_expr mods (subst_consts_expr_mods E e)` by
+    (rpt strip_tac >> irule (cj 1 subst_const_mods_constant) >> asm_rewrite_tac[]) >>
   `!es. EVERY (constant_expr mods) es ==>
         EVERY (constant_expr mods) (subst_consts_exprs_mods E es)` by
     (rpt strip_tac >> irule (cj 2 subst_const_mods_constant) >> asm_rewrite_tac[]) >>
@@ -46,8 +47,6 @@ Proof
   fs[EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
   rpt strip_tac >> gvs[MEM_MAP] >> res_tac >> fs[] >>
   metis_tac[]
-*)
-  cheat
 QED
 
 Theorem grouped_checked_default_syntax_mods:

@@ -245,6 +245,7 @@ Resume erasure_default_fields[expr]:
   fs[supported_expr_exists_def]
   >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "ifexp"
   >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "ifexp_alt"
+  >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "ifexp_constant"
   >~ [`compile_expr_body _ _ _ _ _ (StructLit _ _ _) _`] >- suspend "struct"
   >~ [`compile_expr_body _ _ _ _ _ (Subscript _ _ _) _`] >- suspend "subscript"
   >> suspend "attribute"
@@ -299,6 +300,10 @@ Resume erasure_default_fields[ifexp]:
 QED
 
 Resume erasure_default_fields[ifexp_alt]:
+  erasure_ifexp_tac
+QED
+
+Resume erasure_default_fields[ifexp_constant]:
   erasure_ifexp_tac
 QED
 

@@ -160,6 +160,7 @@ Resume runtime_default_expr_terminal_opcodes[expr]:
   >> fs[supported_expr_exists_def]
   >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "expr_if"
   >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "expr_if_alt"
+  >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >- suspend "expr_if_constant"
   >~ [`compile_expr_body _ _ _ _ _ (StructLit _ _ _) _`] >- suspend "expr_struct"
   >~ [`compile_expr_body _ _ _ _ _ (Subscript _ _ _) _`] >- suspend "expr_subscript"
   >> suspend "expr_attribute"
@@ -182,6 +183,10 @@ Resume runtime_default_expr_terminal_opcodes[expr_if]:
 QED
 
 Resume runtime_default_expr_terminal_opcodes[expr_if_alt]:
+  default_ifexp_tac
+QED
+
+Resume runtime_default_expr_terminal_opcodes[expr_if_constant]:
   default_ifexp_tac
 QED
 
