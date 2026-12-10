@@ -2049,6 +2049,7 @@ Theorem body_assign_topcopy_slots_code[local]:
     SOME (if tr then TransientLoc slot else StorageLoc slot) /\
   cenv.ce_hashmap_info nsid = NONE /\ cenv.ce_module_var_type nsid = SOME ty /\
   ~is_word_type ty /\ expr_type e = ty /\ ~has_length_word ty /\
+  ~(is_empty_value_expr e /\ is_slot_aggregate ty) /\
   lowered_value_type cenv e = expr_type e /\ fn_has_code sa sb func ==>
   ce = cenv /\ ?op sm.
     lower_value compile_expr cenv (expr_type e) e sa = (op,sm) /\
@@ -2056,9 +2057,10 @@ Theorem body_assign_topcopy_slots_code[local]:
     ci_mono sa sm /\ ci_mono sm sb /\
     fn_has_code sa sm func /\ fn_has_code sm sb func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
-  `~(has_length_word (expr_type e) /\ is_empty_value_expr e)` by simp[] >>
+  `~(is_empty_value_expr e /\
+      (has_length_word (expr_type e) \/ is_slot_aggregate (expr_type e)))` by
+    (Cases_on `is_empty_value_expr e` >> gvs[]) >>
   drule_all assign_storage_copy_code_parts >> strip_tac >>
   rename1 `lower_value compile_expr cenv (expr_type e) e sa = (op,sm)` >>
   `compile_store_slots cenv op (Lit slot) ty tr sm = ((),sb)` by
@@ -2073,8 +2075,6 @@ Proof
   `fn_has_code sa sm func /\ fn_has_code sm sb func` by
     metis_tac[ci_mono_def, fn_has_code_split] >>
   simp[] >> qexistsl_tac [`op`,`sm`] >> simp[]
-*)
-  cheat
 QED
 
 Theorem body_assign_toplevel_copy_entry_with_support[local]:
@@ -2100,6 +2100,7 @@ Theorem body_assign_toplevel_copy_entry_with_support[local]:
   ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
   0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
   lowered_value_type cenv e = expr_type e /\
+  ~(is_empty_value_expr e /\ is_slot_aggregate ty) /\
   stmt_state_rel H ctx func cenv cx es s0 /\
   stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e)
     sa = (ce,sb) /\
@@ -2127,7 +2128,6 @@ Theorem body_assign_toplevel_copy_entry_with_support[local]:
     fn_has_code sa sm func /\ fn_has_code sm sb func /\
     fn_has_code shadow_sa shadow_sm shadow_func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   Cases_on `nsid` >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `?src id ts tr slot. _`
     (qx_choosel_then [`src`,`id`,`ts`,`tr`,`off`] strip_assume_tac) >>
@@ -2170,7 +2170,7 @@ Proof
   drule_all toplevel_storage_ce_vars >> strip_tac >>
   drule body_assign_topcopy_slots_code >>
   disch_then (qspecl_then [`expr_type e`,`tr`,`n2w off`,`func`] mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >> gvs[] >>
+  (impl_tac >- fs[DE_MORGAN_THM]) >> strip_tac >> gvs[] >>
   rename1 `lower_value compile_expr cenv (expr_type e) e sa = (op,sm)` >>
   `?shadow_sm. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
        (gas_shadow_expr e) shadow_sa = (op,shadow_sm) /\
@@ -2199,7 +2199,8 @@ Proof
         SOME (expr_type (gas_shadow_expr e))` by simp[gas_shadow_expr_type] >>
      drule body_assign_topcopy_slots_code >>
      disch_then (qspecl_then [`expr_type (gas_shadow_expr e)`,`tr`,`n2w off`,`shadow_func`] mp_tac) >>
-     (impl_tac >- simp[]) >> strip_tac >>
+     (impl_tac >- fs[DE_MORGAN_THM, gas_shadow_expr_type,
+          gasShadowCompileStmtBaseTheory.gas_shadow_is_empty_value_expr]) >> strip_tac >>
      gvs[gas_shadow_expr_type]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (rw[gas_admissible_def] >> rpt gen_tac >>
@@ -2229,18 +2230,19 @@ Proof
              vyperTypeEvalSoundnessTheory.eval_expr_read_type_sound)) >>
         CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
      `no_type_error_result res` by first_assum ACCEPT_TAC >>
-     Cases_on `res` >> gvs[expr_res_ok_def] >>
+     Cases_on `res` >- simp[expr_res_ok_def] >>
+     simp[expr_res_ok_def] >>
      rename1 `INR exc` >>
      `no_control_exc exc` by
        (qpat_x_assum `bind _ _ _ = _` mp_tac >>
         simp[bind_def, AllCaseEqs()] >> strip_tac >>
         metis_tac[cj 1 eval_expr_no_control, read_result_no_control]) >>
-     Cases_on `exc` >> gvs[no_control_exc_def, no_type_error_result_def]
-     >~ [`Error err`] >- (Cases_on `err` >> gvs[])) >>
+     qpat_x_assum `no_control_exc exc` mp_tac >>
+     qpat_x_assum `no_type_error_result (INR exc)` mp_tac >>
+     Cases_on `exc` >> simp[no_control_exc_def, no_type_error_result_def]
+     >~ [`Error err`] >- (Cases_on `err` >> simp[])) >>
   simp[storage_var_info_def] >>
   qexistsl_tac [`op`,`sm`,`shadow_sm`] >> simp[]
-*)
-  cheat
 QED
 
 Theorem body_assign_expr_vv_full:
@@ -11721,7 +11723,9 @@ Proof
 QED
 
 Theorem body_assign_value_paired_code:
-  ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
+  ~(is_empty_value_expr e /\
+    (has_length_word (expr_type e) \/
+     (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t))) /\
   stmt_env cenv lctx ty (Assign (BaseTarget t) e) sa = (cenv',sb) /\
   stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt (Assign (BaseTarget t) e)) ta = (gas_shadow_env T cenv',tb) /\
   gas_shadow_state sa ta /\ fn_has_code sa sb func /\ fn_has_code ta tb tf ==>
@@ -11768,7 +11772,6 @@ Theorem body_assign_value_paired_code:
     fn_has_code ta tr tf /\ fn_has_code tr ts tf /\ fn_has_code ts tt tf /\
     fn_has_code tt tu tf /\ fn_has_code tu tb tf
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _` mp_tac >>
   simp[Once gas_shadow_stmt_def,gas_shadow_assignment_def,Once gas_shadow_expr_def] >>
@@ -11778,22 +11781,28 @@ Proof
     (mp_tac o MATCH_MP stmt_env_assign) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "real")) >>
   asm_x "real" mp_tac >>
-  qpat_assum `~(has_length_word (expr_type e) /\ _)`
+  qpat_assum `~(is_empty_value_expr e /\ _)`
     (fn th => PURE_REWRITE_TAC [BETA_RULE (REWRITE_RULE [LET_THM]
       (MATCH_MP assignEffectfulIndexCodeTheory.assign_effectful_value_code th))]) >>
   disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
-  `~(has_length_word (expr_type (gas_shadow_expr e)) /\
-      is_empty_value_expr (gas_shadow_expr e))` by
-    (rewrite_tac[gas_shadow_expr_type,gasShadowCompileStmtBaseTheory.gas_shadow_is_empty_value_expr] >>
+  qpat_x_assum `dty = _` SUBST_ALL_TAC >>
+  `~(is_empty_value_expr (gas_shadow_expr e) /\
+      (has_length_word (expr_type (gas_shadow_expr e)) \/
+       (is_slot_aggregate (expr_type (gas_shadow_expr e)) /\
+        target_in_slot_storage (gas_shadow_env T cenv) (gas_shadow_target t))))` by
+    (rewrite_tac[gas_shadow_expr_type,
+                 gasShadowCompileStmtBaseTheory.gas_shadow_is_empty_value_expr,
+                 gasShadowCompileStmtBaseTheory.gas_shadow_target_in_slot_storage] >>
      first_assum ACCEPT_TAC) >>
   asm_x "shadow" mp_tac >>
-  qpat_x_assum `~(has_length_word (expr_type (gas_shadow_expr e)) /\ _)`
+  qpat_x_assum `~(is_empty_value_expr (gas_shadow_expr e) /\ _)`
     (fn th => PURE_REWRITE_TAC [BETA_RULE (REWRITE_RULE [LET_THM]
       (MATCH_MP assignEffectfulIndexCodeTheory.assign_effectful_value_code th))]) >>
   pure_rewrite_tac[gas_shadow_expr_type,gasShadowCompileStmtBaseTheory.gas_shadow_target_to_expr,
        gasShadowCompileHelpersTheory.gas_shadow_expr_can_mutate,
        gasShadowCompilePureTheory.gas_shadow_lowered_value_type] >>
   disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `dty' = _` SUBST_ALL_TAC >>
   drule_all body_assign_value_code_slice >> strip_tac >>
   drule_all (PURE_REWRITE_RULE
     [gas_shadow_expr_type,gasShadowCompileStmtBaseTheory.gas_shadow_target_to_expr,
@@ -11801,6 +11810,9 @@ Proof
      gasShadowCompilePureTheory.gas_shadow_lowered_value_type]
     (Q.INST [`e` |-> `gas_shadow_expr e`,`t` |-> `gas_shadow_target t`]
       body_assign_value_code_slice)) >> strip_tac >>
+  fs[gasShadowCompileBaseTheory.expr_can_mutate_gas_shadow_env,
+     gasShadowCompileBaseTheory.lowered_value_type_gas_shadow_env,
+     gasShadowCompileBaseTheory.type_memory_bytes_gas_shadow_env] >>
   `vv0 = vv0' /\ gas_shadow_state sr sr'` by
     (`FST (compile_expr cenv (expr_type e) e sa) =
        FST (compile_expr (gas_shadow_env T cenv) (expr_type e)
@@ -11843,8 +11855,6 @@ Proof
   gvs[] >>
   rename1 `compile_get_target_ptr compile_expr _ t _ = (z,_)` >>
   Cases_on `FST (SND z)` >> gvs[]
-*)
-  cheat
 QED
 
 Theorem body_assign_value_rhs_exit[local]:
@@ -18050,6 +18060,7 @@ Theorem body_assign_toplevel_copy_entry:
   ~is_bytestring_type ty /\ (!elem n. ty <> ArrayT elem (Dynamic n)) /\
   0 < type_memory_bytes cenv ty /\ expr_type e = ty /\
   lowered_value_type cenv e = expr_type e /\
+  ~(is_empty_value_expr e /\ is_slot_aggregate ty) /\
   stmt_state_rel H ctx func cenv cx es s0 /\
   stmt_env cenv lctx ret_ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e)
     sa = (ce,sb) /\
@@ -18077,8 +18088,5 @@ Theorem body_assign_toplevel_copy_entry:
     fn_has_code sa sm func /\ fn_has_code sm sb func /\
     fn_has_code shadow_sa shadow_sm shadow_func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ACCEPT_TAC (legacy_assign_support body_assign_toplevel_copy_entry_with_support)
-*)
-  cheat
 QED
