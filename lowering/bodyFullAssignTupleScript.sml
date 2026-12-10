@@ -2070,7 +2070,6 @@ Theorem tuple_immutable_normalized_prefix:
       a <= i /\ i < a+sz /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
     alloca_frame ce st sa s ce st t
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `?Ha : (bool # 'b word # type_value) list # num list.
                 stmt_state_rel Ha ctx fn ce cx st s`
@@ -2098,11 +2097,8 @@ Proof
     (match_mp_tac tuple_immutable_alloc_horizon_bridge >>
      asm_rewrite_tac[]) >>
   suspend "copy"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_normalized_prefix[copy]:
   markerLib.RESUME_TAC >>
   qabbrev_tac `n = type_memory_size dtv` >>
@@ -2175,9 +2171,7 @@ Resume tuple_immutable_normalized_prefix[copy]:
   (conj_tac >- suspend "ghost") >>
   suspend "post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_normalized_prefix[separation]:
   markerLib.RESUME_TAC >>
   (qpat_x_assum `?a len. _` strip_assume_tac
@@ -2187,9 +2181,7 @@ Resume tuple_immutable_normalized_prefix[separation]:
      (qspecl_then [`name`,`a`,`len`] mp_tac) >>
    simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac)
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_normalized_prefix[source]:
   markerLib.RESUME_TAC >>
   gen_tac >> disch_tac >>
@@ -2202,9 +2194,7 @@ Resume tuple_immutable_normalized_prefix[source]:
     metis_tac[exprSimPropsTheory.val_footprint_le,valueEncodingTypingTheory.value_has_type_val_wf] >>
   rpt strip_tac >> decide_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_normalized_prefix[frontier]:
   markerLib.RESUME_TAC >>
   (conj_tac
@@ -2218,9 +2208,7 @@ Resume tuple_immutable_normalized_prefix[frontier]:
    simp[] >>
    qexists_tac `sa.cs_next_id` >> simp[])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_normalized_prefix[state]:
   markerLib.RESUME_TAC >> qx_gen_tac `H` >> disch_tac >>
   IF (qpat_assum `~(?Ha. stmt_state_rel Ha ctx fn ce cx st s)` (K ALL_TAC))
@@ -2235,9 +2223,7 @@ Resume tuple_immutable_normalized_prefix[state]:
          [STRING #"%" (toString sa.cs_next_var)]`] >>
      simp[venomInstTheory.mk_inst_def] >> metis_tac[])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_normalized_prefix[ghost]:
   markerLib.RESUME_TAC >> rpt strip_tac >>
   `!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
@@ -2260,9 +2246,7 @@ Resume tuple_immutable_normalized_prefix[ghost]:
   qx_gen_tac `i` >> strip_tac >>
   `~(b <= i /\ i < b+n)` by decide_tac >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_normalized_prefix[post]:
   markerLib.RESUME_TAC >>
   (conj_tac >- (qpat_assum `!a len. _ ==> mem_bytes_at _ _ t.vs_memory = _`
@@ -2285,9 +2269,8 @@ Resume tuple_immutable_normalized_prefix[post]:
   drule stmtSimDefsTheory.alloca_frame_of_mem_frame >>
   disch_then irule >> simp[] >> metis_tac[]
 QED
-*)
 
-(* Finalise tuple_immutable_normalized_prefix[local] *)
+Finalise tuple_immutable_normalized_prefix[local]
 
 (* Every target a local, a scalar top-level variable or a storage word field. *)
 Theorem body_assign_tuple_targets_word_full:
@@ -2348,7 +2331,6 @@ Theorem body_assign_tuple_targets_word_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule tuple_targets_typing >> disch_then (qx_choose_then `tys` strip_assume_tac) >>
   drule_then assume_tac bodyLoweringTargetPropsTheory.body_inv_mcopy_mods >>
@@ -2865,7 +2847,7 @@ Proof
     (map_every assume_tac o CONJUNCTS)) >>
   `!tail. assign_tuple_targets cx (TupleTarget gs) (ArrayV (TupleV vs))
         (mid with gas_obs := tail) = (res,ee with gas_obs := tail)` by
-    (gen_tac >> simp[cj 57 vyperInterpreterTheory.evaluate_def]) >>
+    (gen_tac >> simp[Once vyperInterpreterTheory.evaluate_def]) >>
   `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
        (t,G1,tn1) [] (r,Gf,tf)` by
     (gen_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
@@ -3064,8 +3046,6 @@ Proof
          first_assum ACCEPT_TAC,
          qpat_assum `alloca_frame cenv es sa s0 cenv ee sf` mp_tac >>
          simp_tac (srw_ss()) [alloca_frame_def]]
-*)
-  cheat
 QED
 
 (* Every target a local. *)
@@ -5852,7 +5832,6 @@ Theorem tuple_immutable_runtime_bytes_joint[local]:
     (!x. ~(off <= x /\ x < off + type_memory_size dtv) ==>
       (x IN tf.t_mem <=> x IN tn.t_mem))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `val_in_memory stv vi a s.vs_memory` by metis_tac[mem_agree_outside_def] >>
   `val_footprint stv vi <= type_memory_size stv` by
@@ -5876,11 +5855,8 @@ Proof
   disch_then (qx_choose_then `q` (qx_choose_then `Gf` (qx_choose_then `tf`
     (map_every assume_tac o CONJUNCTS)))) >>
   suspend "physical_post"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_runtime_bytes_joint[compiled_inputs]:
   `!region. ce.ce_imm_alloca = SOME region ==> copy_old_operand sa region /\
      eval_operand region s = SOME 0w /\ op_prov G region = NONE /\ op_taint tn region = {}` by
@@ -5889,9 +5865,7 @@ Resume tuple_immutable_runtime_bytes_joint[compiled_inputs]:
    a + 32*(1+word_size len) <= s.vs_alloca_next` by decide_tac >>
   asm_rewrite_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_runtime_bytes_joint[physical_post]:
   `q.vs_memory = (immutable_transfers T T (n2w a) (n2w off) (1+word_size len) 0 s).vs_memory` by
     (qpat_assum `store_copy_normalize s q = _`
@@ -5922,9 +5896,7 @@ Resume tuple_immutable_runtime_bytes_joint[physical_post]:
      simp[] >> decide_tac) >>
   suspend "joint_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_runtime_bytes_joint[joint_post]:
   `q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
    q.vs_fmp = s.vs_fmp /\ q.vs_initial_fmp = s.vs_initial_fmp /\
@@ -5946,9 +5918,7 @@ Resume tuple_immutable_runtime_bytes_joint[joint_post]:
   >- suspend "stmt_post" >>
   suspend "ghost_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_runtime_bytes_joint[stmt_post]:
   rpt strip_tac >>
   `(q with vs_inst_idx := LENGTH sb.cs_current_insts) = q` by
@@ -5970,9 +5940,7 @@ Resume tuple_immutable_runtime_bytes_joint[stmt_post]:
   asm_rewrite_tac[] >>
   qexistsl_tac [`env`,`exps`,`id`,`dtv`,`dty`,`mods`,`off`,`owner`,`vi`] >> asm_rewrite_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_immutable_runtime_bytes_joint[ghost_post]:
   `fin.scopes = st.scopes` by metis_tac[vyperPlaceFramesTheory.write_immutable_place_scopes] >>
   `!i. ~(off <= i /\ i < off + type_memory_size dtv) ==>
@@ -6007,9 +5975,8 @@ Resume tuple_immutable_runtime_bytes_joint[ghost_post]:
   >- (qexistsl_tac [`id`,`off`,`owner`,`dtv`,`dty`] >> asm_rewrite_tac[]) >>
   qexists_tac `sa` >> asm_rewrite_tac[]
 QED
-*)
 
-(* Finalise tuple_immutable_runtime_bytes_joint[local] *)
+Finalise tuple_immutable_runtime_bytes_joint[local]
 
 (* One immutable head, at the cursor where the whole tuple is already loaded.
    The window [p,p+k) is the original tuple snapshot, not the normalization
@@ -6079,7 +6046,6 @@ Theorem body_assign_tuple_immutable_head_joint[local]:
       a <= i /\ i < a+sz /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
     alloca_frame ce st sa s ce fin q
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then strip_assume_tac immutableAssignMetadataTheory.immutable_assign_bare_global_mods >>
   drule_all_then strip_assume_tac tupleImmutableHeadSourceTheory.tuple_immutable_head_layout >>
@@ -6092,16 +6058,14 @@ Proof
   disch_then (qspec_then `vi` (qx_choose_then `fin` strip_assume_tac)) >>
   `compile_get_target_ptr compile_expr ce (TopLevelNameTarget (src,id)) =
     comp_return (Lit (n2w off), SOME LocCode, SOME (ValPT dty))` by
-    simp[compile_get_target_ptr_def] >>
+    simp[FUN_EQ_THM, compile_get_target_ptr_def, compile_target_reference_def,
+         comp_bind_def, comp_return_def, LET_THM] >>
   qexistsl_tac [`fin`,`dtv`,`off`] >> asm_rewrite_tac[] >>
   Cases_on `is_word_type sty`
   >- suspend "word" >>
   suspend "aggregate"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_tuple_immutable_head_joint[word]:
   `sty = dty` by metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
   qpat_x_assum `sty = dty` SUBST_ALL_TAC >>
@@ -6131,9 +6095,7 @@ Resume body_assign_tuple_immutable_head_joint[word]:
   irule tupleImmutableHeadSourceTheory.immutable_assign_suffix_alloca_frame_linked >>
   simp[] >> qexistsl_tac [`H0`,`ctx`,`cx`,`exps`,`fn`,`id`,`mods`,`off`,`src`,`dtv`,`dty`] >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_tuple_immutable_head_joint[aggregate]:
   `~is_word_type dty` by metis_tac[compileEnvTheory.type_widens_to_word] >>
   `compile_assign_value ce (Lit (n2w off)) LocCode op F NONE dty sty
@@ -6168,9 +6130,7 @@ Resume body_assign_tuple_immutable_head_joint[aggregate]:
   >- suspend "fixed" >>
   suspend "normalized"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_tuple_immutable_head_joint[runtime]:
   `is_bytestring_type sty` by metis_tac[typedMemoryCopyTheory.typed_copy_bytestring_source] >>
   drule_all tuple_immutable_runtime_bytes_joint >>
@@ -6179,9 +6139,7 @@ Resume body_assign_tuple_immutable_head_joint[runtime]:
       (map_every assume_tac o CONJUNCTS))))) >>
   suspend "runtime_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_tuple_immutable_head_joint[fixed]:
   gvs[] >>
   `lookup_var root s = SOME (n2w (w2n w))` by simp[wordsTheory.n2w_w2n] >>
@@ -6200,9 +6158,7 @@ Resume body_assign_tuple_immutable_head_joint[fixed]:
   qpat_x_assum `!x. x IN tq.t_mem <=> _` kall_tac >>
   suspend "aggregate_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_tuple_immutable_head_joint[aggregate_post]:
   qpat_assum `!x. ~(off <= x /\ x < off + type_memory_size dtv) ==> _`
     (mp_then Any mp_tac tupleImmutableHeadSourceTheory.immutable_assign_suffix_taint_frame) >>
@@ -6216,9 +6172,7 @@ Resume body_assign_tuple_immutable_head_joint[aggregate_post]:
   irule tupleImmutableHeadSourceTheory.immutable_assign_suffix_alloca_frame_linked >>
   simp[] >> qexistsl_tac [`H0`,`ctx`,`cx`,`exps`,`fn`,`id`,`mods`,`off`,`src`,`dtv`,`dty`] >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_tuple_immutable_head_joint[runtime_post]:
   qpat_assum `!x. ~(off <= x /\ x < off + type_memory_size dtv) ==> _`
     (mp_then Any mp_tac tupleImmutableHeadSourceTheory.immutable_assign_suffix_taint_frame) >>
@@ -6232,9 +6186,7 @@ Resume body_assign_tuple_immutable_head_joint[runtime_post]:
   irule tupleImmutableHeadSourceTheory.immutable_assign_suffix_alloca_frame_linked >>
   simp[] >> qexistsl_tac [`H0`,`ctx`,`cx`,`exps`,`fn`,`id`,`mods`,`off`,`src`,`dtv`,`dty`] >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_tuple_immutable_head_joint[normalized]:
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata >>
   `dty <> sty` by metis_tac[] >>
@@ -6253,9 +6205,8 @@ Resume body_assign_tuple_immutable_head_joint[normalized]:
       simp[]) >>
   qexists_tac `H0` >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* Finalise body_assign_tuple_immutable_head_joint[local] *)
+Finalise body_assign_tuple_immutable_head_joint[local]
 
 Theorem tuple_flat_targets_success_scopes[local]:
   !ats vals src fin.
@@ -6263,7 +6214,6 @@ Theorem tuple_flat_targets_success_scopes[local]:
     assign_tuple_target_list cx ats vals src = (INL (),fin) ==>
     MAP FDOM fin.scopes = MAP FDOM src.scopes
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   Induct_on `ats` >> Cases_on `vals`
   >- simp[Once evaluate_def,return_def]
   >- simp[Once evaluate_def,raise_def]
@@ -6275,8 +6225,6 @@ Proof
   imp_res_tac vyperEvalExprPreservesScopesDomTheory.eval_target_place_preserves_scopes_dom >>
   imp_res_tac vyperScopePreservationTheory.write_place_scopes_dom >>
   metis_tac[]
-*)
-  cheat
 QED
 
 (* A computed immutable store changes only the constructor section.
@@ -7208,7 +7156,6 @@ Theorem tuple_assign_exact_store_head_with_support:
         halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s \/ (?ir. r = IntRet ir s) ==> allocas_below_fmp s))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ALL_TAC >>>
   HEADGOAL (
     disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE o PURE_REWRITE_RULE
@@ -7307,7 +7254,8 @@ Proof
     `~block_is_terminated sm` by
       (`compile_get_target_ptr compile_expr cenv (TopLevelNameTarget (ns,id)) =
          comp_return (Lit (n2w off), SOME LocCode, SOME (ValPT sty))` by
-         simp[compile_get_target_ptr_def] >>
+         simp[FUN_EQ_THM, compile_get_target_ptr_def, compile_target_reference_def,
+         comp_bind_def, comp_return_def, LET_THM] >>
        `compile_assign_value cenv (Lit (n2w off)) LocCode op0 (is_word_type sty)
           NONE sty sty (type_memory_bytes cenv sty) cur = ((),sm)` suffices_by
           (disch_then (mp_then Any ACCEPT_TAC immutableAssignOpenTheory.immutable_assign_loccode_open)) >>
@@ -7751,7 +7699,7 @@ Proof
       `gas_outcome_full_mods _ _ _ _ (eval_target_place cx bt) _ targetQ targetR`) >>>
   HEADGOAL (
     qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ suffixQ suffixR` >>
-    PURE_ONCE_REWRITE_TAC [cj 56 vyperInterpreterTheory.evaluate_def] >>
+    PURE_ONCE_REWRITE_TAC [Once vyperInterpreterTheory.evaluate_def] >>
     irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> BETA_TAC) >>>
   HEADGOAL (conj_tac >- simp[vyperStorageTraceTheory.storage_trace_frame_write_place]) >>>
   HEADGOAL (conj_tac
@@ -8655,7 +8603,7 @@ Proof
   HEADGOAL (
     qpat_assum `eval_target_place cx bt (src with gas_obs := _) = (INL place,mid)` (fn target =>
       qpat_assum `write_place cx place vi mid = (INL (),fin)` (fn write =>
-        simp[NoAsms,cj 56 vyperInterpreterTheory.evaluate_def,bind_def,target,write]))) >>>
+        simp[NoAsms,Once vyperInterpreterTheory.evaluate_def,bind_def,target,write]))) >>>
   HEADGOAL (sg `body_const_cells_agree cenv.ce_modules cx env fin`) >>>
   HEADGOAL (
     irule body_const_cells_agree_assign_tuple >>
@@ -8959,7 +8907,7 @@ Proof
   HEADGOAL (
     qpat_assum `eval_target_place cx bt (src with gas_obs := _) = (INL place,mid)` (fn target =>
       qpat_assum `write_place cx place vi mid = (INL (),fin)` (fn write =>
-        simp[NoAsms,cj 56 vyperInterpreterTheory.evaluate_def,bind_def,target,write]))) >>>
+        simp[NoAsms,Once vyperInterpreterTheory.evaluate_def,bind_def,target,write]))) >>>
   HEADGOAL (sg `body_const_cells_agree cenv.ce_modules cx env fin`) >>>
   HEADGOAL (
     irule body_const_cells_agree_assign_tuple >>
@@ -9953,8 +9901,6 @@ Proof
   HEADGOAL (
     conj_tac >- simp[venomStateTheory.halt_state_def, venomStateTheory.set_returndata_def] >>
     simp[Abbr `suffixR`,stmt_exit_ptr_def,halt_exit_def,expr_exit_def])
-*)
-  cheat
 QED
 Theorem tuple_assign_target_calls_safe[local]:
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) ==>
@@ -10066,7 +10012,7 @@ Theorem tuple_assign_exact_store_entry_with_support[local]:
     (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
   lower_value compile_expr cenv (TupleT tys) e sa = (op,su) /\
-  (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+  (if vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\
       0 < SUM (MAP (type_memory_bytes cenv) tys) then
      comp_bind (compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys)))
@@ -10258,7 +10204,7 @@ Proof
        POP_ASSUM_LIST kall_tac >>
        metis_tac[bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom])) >>>
   HEADGOAL (
-    Cases_on `is_memory_view e /\ vv_location vv = SOME LocMemory /\
+    Cases_on `vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\
       0 < SUM (MAP (type_memory_bytes cenv) tys)`) >>>
   HEADGOAL (
@@ -11036,7 +10982,7 @@ Theorem tuple_assign_exact_store_entry:
     (Assign (TupleTarget gs) e) /\
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
   lower_value compile_expr cenv (TupleT tys) e sa = (op,su) /\
-  (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+  (if vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\
       0 < SUM (MAP (type_memory_bytes cenv) tys) then
      comp_bind (compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys)))
@@ -11096,7 +11042,6 @@ Proof
     (Q.INST [`stops` |-> `tops`] tuple_assign_exact_store_entry_with_support))
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_assign_exact_store_head_with_support[nested_immutable]:
   ALL_TAC >>>
   HEADGOAL (
@@ -11122,7 +11067,7 @@ Resume tuple_assign_exact_store_head_with_support[nested_immutable]:
     drule_all tuple_immutable_head_target >>
     disch_then (qspec_then `PG` assume_tac)) >>>
   HEADGOAL (
-    PURE_ONCE_REWRITE_TAC [cj 56 vyperInterpreterTheory.evaluate_def] >>
+    PURE_ONCE_REWRITE_TAC [Once vyperInterpreterTheory.evaluate_def] >>
     irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all_path >> BETA_TAC) >>>
   HEADGOAL (conj_tac >- simp[vyperStorageTraceTheory.storage_trace_frame_write_place]) >>>
   HEADGOAL (conj_tac >- (rpt strip_tac >> irule gasExemptCertModsTheory.gas_exempt_cert_mods_bind_place >>
@@ -11142,9 +11087,7 @@ Resume tuple_assign_exact_store_head_with_support[nested_immutable]:
     rpt conj_tac >> first_assum ACCEPT_TAC) >>>
   HEADGOAL (qunabbrev_tac `immutableQ` >> BETA_TAC >> suspend "target_frame")
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_assign_exact_store_head_with_support[target_frame]:
   ALL_TAC >>>
   HEADGOAL (
@@ -11354,9 +11297,7 @@ Resume tuple_assign_exact_store_head_with_support[target_frame]:
   HEADGOAL (suspend "computed_immutable_write") >>>
   HEADGOAL (suspend "suffix_frame")
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_assign_exact_store_head_with_support[suffix_frame]:
   ALL_TAC >>>
   HEADGOAL (
@@ -11394,7 +11335,7 @@ Resume tuple_assign_exact_store_head_with_support[suffix_frame]:
        (src with gas_obs := gas_explicit nested_marks u.vs_gas_readings) = (INL (),fin)` by
       (qpat_assum `eval_target_place cx bt (src with gas_obs := _) = (INL _,mid)` (fn target =>
        qpat_assum `write_place cx (ImmutablePlace msrc id path) vi mid = (INL (),fin)` (fn write =>
-         simp[NoAsms,cj 56 vyperInterpreterTheory.evaluate_def,bind_def,target,write]))) >>
+         simp[NoAsms,Once vyperInterpreterTheory.evaluate_def,bind_def,target,write]))) >>
     `writable_atarget env (BaseTarget bt)` by
       (qpat_assum `well_typed_atarget env (BaseTarget bt) _`
         (ACCEPT_TAC o MATCH_MP constSubstCorrectTheory.well_typed_atarget_writable)) >>
@@ -11678,9 +11619,7 @@ Resume tuple_assign_exact_store_head_with_support[suffix_frame]:
     qpat_assum `fin with gas_obs := [] = fin` (fn obs => PURE_REWRITE_TAC [obs]) >>
     finish_tuple_exact_cursor_post)
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_assign_exact_store_head_with_support[computed_immutable_write]:
   ALL_TAC >>>
   HEADGOAL (
@@ -11757,9 +11696,8 @@ Resume tuple_assign_exact_store_head_with_support[computed_immutable_write]:
   HEADGOAL (rpt conj_tac >> first_assum ACCEPT_TAC)
 
 QED
-*)
 
-(* Finalise tuple_assign_exact_store_head_with_support[local] *)
+Finalise tuple_assign_exact_store_head_with_support[local]
 
 Theorem tuple_assign_exact_store_head_outcome:
   (contract_inv mods exps ctx cenv cx /\
@@ -11805,10 +11743,7 @@ Theorem tuple_assign_exact_store_head_outcome:
         halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s \/ (?ir. r = IntRet ir s) ==> allocas_below_fmp s))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ACCEPT_TAC (Q.INST [`stops` |-> `tops`] tuple_assign_exact_store_head_with_support)
-*)
-  cheat
 QED
 
 Theorem tuple_assign_exact_with_borrowed_frame[local]:
@@ -11861,7 +11796,6 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule tuple_targets_typing >> strip_tac >>
   drule_then assume_tac bodyLoweringTargetPropsTheory.body_inv_mcopy_mods >>
@@ -12011,11 +11945,8 @@ Proof
   `assign_tuple_targets cx (TupleTarget gs) (ArrayV (TupleV vs)) =
        assign_tuple_target_list cx gs vs` by simp[Once evaluate_def] >>
   suspend "exact_stores"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ _ storeR` >>
   qabbrev_tac `storeQ = \H (res : unit + vyperState$exception) fin G tn t. res = INL () /\
@@ -12244,9 +12175,8 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
     (qspecl_then [`aid`,`off`,`sz`,`i`] mp_tac) >> simp[] >>
   disch_then irule >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* Finalise tuple_assign_exact_with_borrowed_frame[local] *)
+Finalise tuple_assign_exact_with_borrowed_frame[local]
 
 Theorem body_assign_tuple_other_full:
   !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -13128,7 +13058,6 @@ Theorem tuple_widened_immutable_name_advance:
       (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
       (SUC i) write_cs shadow_write_cs ff q Gq tq obs
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rewrite_tac[tupleWidenedStoreEntryTheory.tuple_widened_store_entry_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `mods = cenv.ce_modules` by
@@ -13172,7 +13101,8 @@ Proof
      qpat_assum `compile_get_target_ptr compile_expr cenv (TopLevelNameTarget _) c = _` mp_tac >>
      qpat_assum `FLOOKUP cenv.ce_module_vars (ns,id) = SOME (ImmutableLoc off)` (fn loc =>
        qpat_assum `cenv.ce_module_var_type (ns,id) = SOME dty` (fn ty =>
-         simp[NoAsms,loc,ty,cj 2 compile_get_target_ptr_def,comp_return_def]))) >>
+         simp[NoAsms,loc,ty,compile_get_target_ptr_def, compile_target_reference_def,
+              comp_bind_def, comp_return_def, LET_THM]))) >>
   pop_assum strip_assume_tac >>
   qpat_x_assum `pc = c` SUBST_ALL_TAC >>
   qpat_x_assum `pc' = sh` SUBST_ALL_TAC >>
@@ -13475,8 +13405,6 @@ Proof
   >> qx_gen_tac `j` >> strip_tac >>
   qpat_assum `!k. w2n w <= k /\ k < _ ==> (k IN tq.t_mem <=> _)`
     (qspec_then `j` mp_tac) >> simp[ADD_COMM]
-*)
-  cheat
 QED
 Theorem tuple_assign_widened_with_immutable_paths[local]:
   !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -16268,7 +16196,6 @@ Theorem tuple_widened_nested_write_advance:
       (tys,gs,elems,tvs,vs,w,t,tf) (SUC i) write_cs shadow_write_cs ff q Gq tq
       (obs ++ gas_explicit headmarks s.vs_gas_readings)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
    disch_then (map_every assume_tac o CONJUNCTS) >>
    qpat_x_assum `_ = write_head` (SUBST_ALL_TAC o SYM) >>
    RULE_ASSUM_TAC BETA_RULE >>
@@ -16797,11 +16724,8 @@ Proof
      (ACCEPT_TAC o CONJUNCT1 o BETA_RULE o
       PURE_REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] th]))
 
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_widened_nested_write_advance[computed_immutable_write]:
    `ptv = EL i dtvs` by
      (qpat_assum `evaluate_type (get_tenv cx) (EL i dtys) = SOME ptv` mp_tac >>
@@ -16938,9 +16862,7 @@ Resume tuple_widened_nested_write_advance[computed_immutable_write]:
    suspend "normalized"
 
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume tuple_widened_nested_write_advance[normalized]:
    qpat_assum `~(EL i tys = EL i dtys \/ is_bytestring_type (EL i dtys))`
      (map_every assume_tac o CONJUNCTS o REWRITE_RULE [boolTheory.DE_MORGAN_THM]) >>
@@ -17139,9 +17061,8 @@ Resume tuple_widened_nested_write_advance[normalized]:
      (qspecl_then [`aid`,`a`,`cap`,`byte`] (drule_all_then ACCEPT_TAC))
 
 QED
-*)
 
-(* Finalise tuple_widened_nested_write_advance *)
+Finalise tuple_widened_nested_write_advance
 
 (* TEMPORARILY CHEATED with its theorem
 Resume tuple_assign_widened_with_immutable_paths[rhs]:
