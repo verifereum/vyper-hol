@@ -3,4 +3,4 @@ error Many:
 
 @external
 def fail(xs: DynArray[uint256, 4]):
-    raise Many(xs)
+    raise Many(xs=xs)
