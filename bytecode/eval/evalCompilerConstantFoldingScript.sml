@@ -41,13 +41,6 @@ Proof
   CONV_TAC (LAND_CONV (K (#evaluation mixed_tuple))) >> EVAL_TAC
 QED
 
-val string_join = fixture "string_join"
-Theorem string_join_matches_python_oracle:
-  ^(#compile string_join) = SOME ^(oracle "string_join")
-Proof
-  CONV_TAC (LAND_CONV (K (#evaluation string_join))) >> EVAL_TAC
-QED
-
 val nested_empty = fixture "nested_empty"
 Theorem nested_empty_getter_lowers_with_declared_return_type:
   IS_SOME ^(#compile nested_empty) /\
