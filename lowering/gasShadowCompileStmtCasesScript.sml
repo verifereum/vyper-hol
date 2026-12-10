@@ -44,24 +44,12 @@ Proof
   simp[gas_shadow_compiles_emit_void, gas_shadow_compiles_assign_value]
 QED
 
-Theorem gas_shadow_target_in_slot_storage[local]:
-  !bt cenv. target_in_slot_storage (gas_shadow_env sd cenv) (gas_shadow_target bt) =
-    target_in_slot_storage cenv bt
-Proof
-  `(!e:expr. T) /\
-   (!bt cenv. target_in_slot_storage (gas_shadow_env sd cenv) (gas_shadow_target bt) =
-              target_in_slot_storage cenv bt)` suffices_by simp[] >>
-  ho_match_mp_tac expr_induction >>
-  simp[gas_shadow_expr_def, target_in_slot_storage_def]
-QED
-
 Theorem gas_shadow_stmt_assign_base:
   gas_shadow_compiles (compile_stmt cenv lctx ty (Assign (BaseTarget bt) e))
     (compile_stmt (gas_shadow_env sd cenv) lctx ty (gas_shadow_stmt (Assign (BaseTarget bt) e)))
 Proof
   simp[gas_shadow_stmt_def, gas_shadow_assignment_def, compile_stmt_def,
-       gas_shadow_lowered_value_type, gas_shadow_expr_can_mutate,
-       gas_shadow_target_in_slot_storage] >>
+       gas_shadow_lowered_value_type, gas_shadow_expr_can_mutate] >>
   IF_CASES_TAC >> simp[]
   >- (ho_match_mp_tac gas_shadow_compiles_bind >>
       simp[gas_shadow_stmt_get_target_ptr_env, pairTheory.FORALL_PROD] >>
