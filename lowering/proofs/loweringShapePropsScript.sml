@@ -12385,7 +12385,6 @@ Theorem compile_load_tuple_elements_shape_mode[local]:
       (compile_load_tuple_elements cenv base tys offset)
       (\ops st. EVERY (plain_operand st) ops)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   Induct >> rpt gen_tac >> simp[compile_load_tuple_elements_def]
   >- (irule shape_step_return_mode >> simp[]) >>
   rename1 `emit_op ADD [base_op; _]` >>
@@ -12397,8 +12396,6 @@ Proof
     (ho_match_mp_tac stmt_shape_frame_mode >> qexists_tac `\st. plain_operand st base_op` >>
      simp[stmt_shape_stable_plain_mode]) >>
   irule shape_step_return_mode >> simp[]
-*)
-  cheat
 QED
 
 Theorem stmt_shape_stable_retpc_mode[local]:
@@ -13494,13 +13491,10 @@ Theorem shape_step_emit_op_under_mode:
     shape_mode_step static internal LP P (emit_op opc ops)
       (\x st. P st /\ plain_operand st x)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >> irule shape_step_conseq_mode >>
   qexistsl_tac [`LP`, `\st. P st /\ EVERY (label_or_plain st) ops`,
                `\x st. P st /\ plain_operand st x`] >>
   simp[] >> irule shape_step_emit_op_mode >> simp[]
-*)
-  cheat
 QED
 
 Theorem shape_step_emit_inst_under_mode:
