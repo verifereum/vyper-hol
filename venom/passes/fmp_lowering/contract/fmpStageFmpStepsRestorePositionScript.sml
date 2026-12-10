@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsRestorePosition
 Ancestors
+  venomPassDispatcher
   fmpStageRel fmpStageControl fmpStageControlLayout fmpStepReclaim
   fmpStageFmpStepsRestoreIdle fmpAnalysisProps fmpLowerProps fmpLowerDefs
   fmpAnalysisDefs fmpReclaimDefs fmpStepLayout finite_map list venomInst
@@ -71,14 +72,16 @@ QED
 Theorem fmp_restore_planned_target:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
-  fmp_reclaim_states infos fn = SOME states /\
-  fmp_base_analyze (fn_insts fn) = SOME env /\
+  fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
+  fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env /\
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
   MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
-  df_at NONE states bb.bb_label k = SOME st /\
+  df_at NONE states bb.bb_label (fmp_erased_index fn bb.bb_instructions k) = SOME st /\
   FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,k) = SOME target ==>
-  fmp_pop_target (FST (fmp_pop_at infos fn (liveness_analyze fn) env
-    (bb.bb_label,k) (EL k bb.bb_instructions) st)) = SOME target
+  fmp_pop_target (FST (fmp_pop_at infos (erase_dalloca_restores fn)
+    (liveness_analyze (erase_dalloca_restores fn)) env
+    (bb.bb_label,fmp_erased_index fn bb.bb_instructions k)
+    (EL k bb.bb_instructions) st)) = SOME target
 Proof
   strip_tac >> drule_all fmp_restore_idle_plan >> strip_tac >>
   drule_all fmpLowerReclaimPlanTheory.fmp_candidate_plan_lookup >>
