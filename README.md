@@ -294,6 +294,13 @@ metadata enabled, and debugging disabled. `--codegen legacy` and
 the checkout, imported compiler/test-module paths, and py-evm `0.12.1b1`;
 compiler rejection is not an execution comparison.
 
+`--pin-patches` compares against the compiler the oracles and proofs follow:
+`VYPER_PIN` with the `bytecode/patches` series, staged from the clean `--vyper`
+checkout into `<out>/vyper-patched` by `bytecode/python-o1-bytecode-fixtures
+--stage`. Each `case.json` records the staged tree's Git id as `patched_tree`.
+The reference refuses any other tree, and `--replay-case` restages the series and
+refuses a different tree.
+
 The local adapter enumerates all account/storage trie leaves and live journals,
 not sampled slots or getter results. It retains write preimages from an empty
 world, rejects unknown preimages/incomplete backing state, and captures without

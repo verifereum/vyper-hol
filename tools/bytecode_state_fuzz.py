@@ -3,6 +3,9 @@
 
 The compiler checkout must be clean and match VYPER_PIN. This is independent of
 bytecode parity: the reference is unmodified Vyper executing in pinned py-evm.
+With --pin-patches the reference is instead VYPER_PIN with bytecode/patches
+applied, staged from that checkout into the output directory; each case records
+the staged tree, and --replay-case restages and requires the same tree.
 
 Use --source FILE --calls PLAN for an explicit scenario, or --replay-case
 CASE/case.json to rerun its saved source and calls with the recorded import
@@ -39,7 +42,10 @@ from bytecode_program import generated_deployment, generated_source, plan_calls
 if TYPE_CHECKING:
     from bytecode_state_oracle import ReferenceProgram
 
-__all__ = ["ROOT", "RUNNER", "ReferenceClient", "main", "native_outcome", "replay", "run_program"]
+__all__ = [
+    "ROOT", "RUNNER", "Reference", "ReferenceClient", "main", "native_outcome", "replay",
+    "run_program",
+]
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tests/.emit/run-test"
@@ -89,9 +95,36 @@ def load_scenario(path: Path) -> dict:
 
 
 @dataclass(frozen=True)
+class Reference:
+    """A clean VYPER_PIN checkout, or with tree the staged pin plus bytecode/patches."""
+    checkout: str
+    tree: str | None = None
+
+    @classmethod
+    def stock(cls, config: dict) -> Reference:
+        return cls(str(Path(config["vyper"]).resolve()))
+
+
+def stage_patched(vyper: Path, stage: Path) -> Reference:
+    from bytecode_state_oracle import working_tree
+
+    subprocess.run(["sh", str(ROOT / "bytecode/python-o1-bytecode-fixtures"), "--stage", str(stage),
+                    "--vyper-repo", str(vyper)], check=True, stdout=subprocess.DEVNULL)
+    checkout = stage / "vyper-src"
+    copyfile(vyper / "vyper/version.py", checkout / "vyper/version.py")
+    return Reference(str(checkout), working_tree(checkout))
+
+
+@dataclass(frozen=True)
 class _CaptureRequest:
     program_dir: str
     sequences: int
+    reference: Reference
+
+    @classmethod
+    def parse(cls, line: str) -> _CaptureRequest:
+        fields = json.loads(line)
+        return cls(fields["program_dir"], fields["sequences"], Reference(**fields["reference"]))
 
     def directory(self, index: int) -> Path:
         root = Path(self.program_dir)
@@ -113,7 +146,7 @@ class ReferenceWorker:
         with (os.fdopen(os.dup(1), "wb", buffering=0) as protocol,
               os.fdopen(os.dup(2), "wb") as idle):
             for line in sys.stdin:
-                request = _CaptureRequest(**json.loads(line))
+                request = _CaptureRequest.parse(line)
                 for status in self._capture_program(request, idle.fileno()):
                     if status == "passed":
                         protocol.write(b"0")
@@ -152,7 +185,8 @@ class ReferenceWorker:
                 if index:
                     copyfile(root / "source.vy", directory / "source.vy")
                     write_json(directory / "case.json", sequence)
-                status = self._capture(directory, sequence, config["seed"], program)
+                status = self._capture(directory, sequence, config["seed"], program,
+                                       request.reference)
             os.dup2(idle, 1)
             os.dup2(idle, 2)
             yield status
@@ -160,14 +194,14 @@ class ReferenceWorker:
                 return
 
     def _capture(self, directory: Path, config: dict, program_seed: str,
-                 program: Callable[[], ReferenceProgram]) -> str:
+                 program: Callable[[], ReferenceProgram], reference: Reference) -> str:
         from bytecode_state_oracle import CompilerRejected, verify_vyper
 
         response = {"status": "reference-error", "checkpoints": 0}
         run = None
         try:
             if self.provenance is None:
-                self.provenance = verify_vyper(Path(config["vyper"]), ROOT)
+                self.provenance = verify_vyper(Path(reference.checkout), ROOT, tree=reference.tree)
                 self.provenance["python_hash_seed"] = os.environ.get("PYTHONHASHSEED", "random")
             response["provenance"] = self.provenance
             run = program().deploy(config["name"])
@@ -204,7 +238,7 @@ class ReferenceWorker:
 class ReferenceClient:
     def __init__(self) -> None:
         self.process: subprocess.Popen | None = None
-        self.key: tuple[Path, str] | None = None
+        self.key: tuple[Reference, str] | None = None
 
     def close(self) -> None:
         if self.process is not None:
@@ -213,9 +247,10 @@ class ReferenceClient:
             self.process = None
             self.key = None
 
-    def capture(self, directory: Path, config: dict, timeout: float, *,
-                sequences: int = 1) -> Iterator[dict]:
-        key = (Path(config["vyper"]).resolve(), str(config["python_hash_seed"]))
+    def capture(self, directory: Path, config: dict, timeout: float, *, sequences: int = 1,
+                reference: Reference | None = None) -> Iterator[dict]:
+        reference = reference or Reference.stock(config)
+        key = (reference, str(config["python_hash_seed"]))
         if self.process is None or self.process.poll() is not None or self.key != key:
             self.close()
             self.process = subprocess.Popen(
@@ -225,7 +260,7 @@ class ReferenceClient:
             )
             self.key = key
         process = self.process
-        request = _CaptureRequest(str(directory.resolve()), sequences)
+        request = _CaptureRequest(str(directory.resolve()), sequences, reference)
         try:
             process.stdin.write((json.dumps(asdict(request)) + "\n").encode())
             with selectors.DefaultSelector() as selector:
@@ -308,16 +343,18 @@ class ProgramResult:
 
 
 def run_program(directory: Path, config: dict, args: argparse.Namespace, binary_digest: str, *,
-                sequences: int = 1, client: ReferenceClient | None = None) -> ProgramResult:
+                sequences: int = 1, client: ReferenceClient | None = None,
+                reference: Reference | None = None) -> ProgramResult:
     config = dict(config, python_hash_seed=config.get("python_hash_seed", "0"))
     write_json(directory / "case.json", config)
-    request = _CaptureRequest(str(directory), sequences)
+    reference = reference or Reference.stock(config)
+    request = _CaptureRequest(str(directory), sequences, reference)
     responses: list[dict] = []
     own_client = client is None
     client = client or ReferenceClient()
     try:
         responses.extend(client.capture(directory, config, args.reference_timeout,
-                                        sequences=sequences))
+                                        sequences=sequences, reference=reference))
     except subprocess.TimeoutExpired:
         if not responses:
             (directory / "reference.stdout").touch(exist_ok=True)
@@ -408,6 +445,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--_reference-worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--vyper", type=Path,
                         help="clean compiler checkout matching VYPER_PIN")
+    parser.add_argument("--pin-patches", action="store_true",
+                        help="compare against VYPER_PIN with bytecode/patches, staged from --vyper")
     parser.add_argument("--runner", type=Path, default=RUNNER)
     parser.add_argument("--out", type=Path, help="new output directory (never overwrites a run)")
     parser.add_argument("--count", type=int, default=100)
@@ -451,12 +490,21 @@ def main(argv: list[str] | None = None) -> int:
         else:
             scenario = load_scenario(args.calls) if args.calls else {}
             source = args.source.read_text() if args.source else SMOKE_SOURCE if args.smoke else None
+        saved_tree = saved["patched_tree"] if saved and "patched_tree" in saved else None
+        if saved and args.pin_patches and saved_tree is None:
+            parser.error("--pin-patches cannot replay a case saved against the stock pin")
         args.vyper = (args.vyper or Path(saved["vyper"] if saved else ROOT / "vyper-ref")).resolve()
         with args.runner.open("rb") as stream:
             binary_digest = hashlib.file_digest(stream, "sha256").hexdigest()
         args.out = args.out.resolve()
         args.out.mkdir(parents=True, exist_ok=False)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+        reference = None
+        if args.pin_patches or saved_tree:
+            reference = stage_patched(args.vyper, args.out / "vyper-patched")
+            if saved_tree and reference.tree != saved_tree:
+                parser.error(f"patched reference tree {reference.tree} differs from "
+                             f"the case's {saved_tree}")
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
 
     def execute_program(index: int, client: ReferenceClient) -> ProgramResult:
@@ -487,7 +535,10 @@ def main(argv: list[str] | None = None) -> int:
                 "deployment_value": scenario.get("deployment_value", saved.get("deployment_value", 0)),
                 "python_hash_seed": saved.get("python_hash_seed", "0"),
             }
+        elif reference is not None:
+            config["patched_tree"] = reference.tree
         return run_program(directory, config, args, binary_digest, client=client,
+                           reference=reference,
                            sequences=args.sequences_per_program if source is None else 1)
 
     count = 1 if args.source or args.smoke or args.replay_case else args.count

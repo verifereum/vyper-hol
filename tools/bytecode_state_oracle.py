@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 import importlib
 import importlib.metadata
+import os
 from functools import cache
 from itertools import count
 from pathlib import Path
@@ -16,6 +17,7 @@ from random import Random
 import re
 import subprocess
 import sys
+import tempfile
 from threading import RLock
 from typing import TYPE_CHECKING, TypeAlias
 from unittest.mock import patch
@@ -25,7 +27,10 @@ if TYPE_CHECKING:
 
     from bytecode_state_env import SnapshotPyEvmEnv
 
-__all__ = ["CompilerRejected", "OracleError", "ReferenceProgram", "ReferenceRun", "verify_vyper"]
+__all__ = [
+    "CompilerRejected", "OracleError", "ReferenceProgram", "ReferenceRun", "verify_vyper",
+    "working_tree",
+]
 
 JsonArgument: TypeAlias = str | int | float | bool | list["JsonArgument"] | None
 Deploy: TypeAlias = Callable[["SnapshotPyEvmEnv"], "ABIContract"]
@@ -53,18 +58,30 @@ def _account_keys():
     return tuple(PrivateKey(random.randbytes(32)) for _ in range(10))
 
 
-def _git(checkout: Path, *args: str) -> str:
+def _git(checkout: Path, *args: str, index: Path | None = None) -> str:
     try:
         result = subprocess.run(
             ["git", "--no-optional-locks", "-C", str(checkout), *args],
             check=True,
             capture_output=True,
             text=True,
+            env=None if index is None else {**os.environ, "GIT_INDEX_FILE": str(index)},
         )
     except (OSError, subprocess.CalledProcessError) as exc:
         detail = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else str(exc)
         raise OracleError(f"Cannot inspect Vyper checkout {checkout}: {detail}") from exc
     return result.stdout.strip()
+
+
+def working_tree(checkout: Path) -> str:
+    """Git tree id of the checkout's files as they are, untracked ones and the
+    ignored but imported vyper/version.py included."""
+    with tempfile.TemporaryDirectory() as scratch:
+        index = Path(scratch) / "index"
+        _git(checkout, "read-tree", "HEAD", index=index)
+        _git(checkout, "add", "-A", index=index)
+        _git(checkout, "add", "-f", "vyper/version.py", index=index)
+        return _git(checkout, "write-tree", index=index)
 
 
 def _check_loaded_paths(checkout: Path) -> None:
@@ -87,8 +104,11 @@ def _check_loaded_paths(checkout: Path) -> None:
                 raise OracleError(f"Module {name!r} has an external package path: {package_path}")
 
 
-def verify_vyper(checkout: Path, hol_root: Path) -> dict:
+def verify_vyper(checkout: Path, hol_root: Path, *, tree: str | None = None) -> dict:
     """Require the clean authoritative compiler pin and supported backend version.
+
+    With a tree, require instead exactly that working tree (from working_tree) on
+    the pin: the pin with bytecode/patches applied, as the fuzzer staged it.
 
     A checkout may live anywhere. Imported compiler and upstream test modules must
     all come from that checkout; changing compiler identity needs a fresh process.
@@ -103,9 +123,12 @@ def verify_vyper(checkout: Path, hol_root: Path) -> dict:
             raise OracleError(f"Vyper HEAD {commit} does not match VYPER_PIN {pin}")
         if _git(checkout, "rev-parse", "--show-toplevel") != str(checkout):
             raise OracleError(f"Not a standalone Vyper checkout: {checkout}")
-        dirty = _git(checkout, "status", "--porcelain", "--untracked-files=no")
-        if dirty:
-            raise OracleError(f"Vyper tracked working tree is not clean:\n{dirty}")
+        if tree is None:
+            dirty = _git(checkout, "status", "--porcelain", "--untracked-files=no")
+            if dirty:
+                raise OracleError(f"Vyper tracked working tree is not clean:\n{dirty}")
+        elif working_tree(checkout) != tree:
+            raise OracleError(f"Vyper working tree is not the staged patched tree {tree}")
         versions = {}
         for distribution in ("py-evm", "eth-keys", "eth-utils", "eth-abi", "trie", "rlp"):
             try:
@@ -147,7 +170,7 @@ def verify_vyper(checkout: Path, hol_root: Path) -> dict:
             sys.dont_write_bytecode = old_bytecode
         _check_loaded_paths(checkout)
         _CHECKOUT = checkout
-        return {
+        provenance = {
             "commit": commit,
             "compiler_version": sys.modules["vyper"].__version__,
             "checkout": str(checkout),
@@ -158,6 +181,9 @@ def verify_vyper(checkout: Path, hol_root: Path) -> dict:
             "state_comparison": "full-world-state-v1",
             "backend_versions": versions,
         }
+        if tree is not None:
+            provenance["patched_tree"] = tree
+        return provenance
 
 
 def _decode_argument(parameter: dict, value):

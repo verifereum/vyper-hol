@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from shutil import copytree
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,41 @@ class StateDriverIntegrationTests(unittest.TestCase):
             sys.executable, str(ROOT / "tools/bytecode_state_fuzz.py"),
             "--vyper", os.environ["VYPER_STATE_VYPER"], "--runner", str(self.binary),
         ]
+
+    def fuzz(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(self.command + list(args), capture_output=True, text=True, timeout=300)
+
+    def test_pin_patches_reference_replays_only_on_the_same_tree(self) -> None:
+        # Stock Venom at the pin reads the RHS after the target's call; vyper#5282 fixes it.
+        source = ROOT / "tests/fixtures/load_timing/sources/pop_refill.vy"
+        plan = self.directory / "calls.json"
+        plan.write_text(json.dumps({"calls": [{"function": "f"}]}))
+        patched = self.fuzz("--source", str(source), "--calls", str(plan), "--pin-patches",
+                            "--out", str(self.output))
+        self.assertEqual(patched.returncode, 0, patched.stdout + patched.stderr)
+        case = self.output / "state_000000"
+        tree = json.loads((case / "case.json").read_text())["patched_tree"]
+        report = json.loads((case / "report.json").read_text())
+        self.assertEqual(report["provenance"]["patched_tree"], tree)
+
+        replayed = self.fuzz("--replay-case", str(case / "case.json"),
+                             "--out", str(self.directory / "replay"))
+        self.assertEqual(replayed.returncode, 0, replayed.stdout + replayed.stderr)
+        replay_case = self.directory / "replay/state_000000/case.json"
+        self.assertEqual(json.loads(replay_case.read_text())["patched_tree"], tree)
+
+        altered = self.directory / "altered"
+        copytree(case, altered)
+        saved = json.loads((altered / "case.json").read_text())
+        (altered / "case.json").write_text(json.dumps(dict(saved, patched_tree="0" * 40)))
+        stock = self.directory / "stock"
+        self.fuzz("--source", str(source), "--calls", str(plan), "--out", str(stock))
+        for index, refused in enumerate((
+                ["--replay-case", str(altered / "case.json")],
+                ["--replay-case", str(stock / "state_000000/case.json"), "--pin-patches"])):
+            with self.subTest(refused=refused):
+                result = self.fuzz(*refused, "--out", str(self.directory / f"refused-{index}"))
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
     def test_parallel_campaign_matches_serial_artifacts_and_progress(self) -> None:
         command = self.command + ["--seed", "20261202", "--count", "6"]
