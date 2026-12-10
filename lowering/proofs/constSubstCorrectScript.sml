@@ -2,7 +2,7 @@
 Theory constSubstCorrect
 Ancestors
   vyperStoragePlaceProvenance vyperBareGlobalName
-  constSubst vyperTypeConstantFold vyperAST vyperTypeContractContext
+  constSubst constSubstMods vyperTypeConstantFold vyperAST vyperTypeContractContext
   vyperState vyperValue vyperContext vyperTypeInvariants vyperInterpreter
   vyperMisc vyperTyping vyperTypeValues targetOverlapAccess
   vyperPlaceFrames vyperStatePreservation
@@ -5541,28 +5541,6 @@ Proof
   metis_tac[closed_constant_no_local_place]
 QED
 
-Theorem changed_subscript_capture_spine:
-  expr_type a' = expr_type a /\
-  vyperSubscriptOverlap$nonconstant_reads mods
-    (vyperSubscriptOverlap$expr_accesses mods a') =
-  vyperSubscriptOverlap$nonconstant_reads mods
-    (vyperSubscriptOverlap$expr_accesses mods a) /\
-  (!reads. vyperSubscriptOverlap$any_written reads
-       (vyperSubscriptOverlap$expr_accesses mods b') =
-     vyperSubscriptOverlap$any_written reads
-       (vyperSubscriptOverlap$expr_accesses mods b)) /\
-  (MEM vyperSubscriptOverlap$RiskyAcc
-     (vyperSubscriptOverlap$expr_accesses mods b') <=>
-   MEM vyperSubscriptOverlap$RiskyAcc
-     (vyperSubscriptOverlap$expr_accesses mods b)) /\
-  vyperSubscriptOverlap$subscript_overlap mods a b <>
-    vyperSubscriptOverlap$subscript_overlap mods a' b' ==>
-  base_through_dynarray a <> base_through_dynarray a'
-Proof
-  simp[vyperSubscriptOverlapTheory.subscript_overlap_def] >>
-  metis_tac[]
-QED
-
 Theorem value_or_const_capture_success:
   ((?v. p = Value v) \/ (?v. const_result_at roots cx ty p v)) /\
   (if c then bind (read_result cx p) (\v. return (Value v))
@@ -5637,105 +5615,145 @@ Proof
   metis_tac[value_or_const_select_success]
 QED
 
-Theorem hashmap_spine_subst[local]:
-  !a kt vt. const_subst_context roots cx env E mods art /\
-    type_place_expr env a = SOME (HashMapT kt vt) ==>
-    base_through_dynarray a = base_through_dynarray (subst_consts_expr E a)
+Theorem const_subst_spine_guard_mods[local]:
+  (!k r. ALOOKUP E k = SOME r ==> ALOOKUP full k = SOME r) /\
+  (!e. well_typed_expr env e \/ IS_SOME (type_place_expr env e) ==>
+       expr_type (subst_consts_expr_mods E e) = expr_type e) ==>
+  !a. well_typed_expr env a \/ IS_SOME (type_place_expr env a) ==>
+    (base_through_dynarray a \/
+     base_through_dynarray (subst_consts_expr_mods full a) <=>
+     base_through_dynarray (subst_consts_expr_mods E a) \/
+     base_through_dynarray (subst_consts_expr_mods full a))
 Proof
-  measureInduct_on `expr_size a` >> Cases_on `a` >>
-  simp[subst_consts_expr_def, base_through_dynarray_def] >> rpt strip_tac >>
-  all_tac >~ [`type_place_expr env (TopLevelName ty ns) = _`] >-
-    (PairCases_on `ns` >> Cases_on `ns0` >>
-     gvs[subst_consts_expr_def, base_through_dynarray_def] >>
-     Cases_on `ALOOKUP E ns1` >> gvs[base_through_dynarray_def] >>
-     gvs[Once well_typed_expr_def, const_subst_context_def] >>
-     first_x_assum drule >> strip_tac >> gvs[]) >>
-  all_tac >~ [`type_place_expr env (Subscript ty a b) = _`] >-
-    (drule const_subscript_hashmap_base >> strip_tac >>
-     `expr_type (subst_consts_expr E a) = expr_type a` by
-       metis_tac[const_subst_typed_annotation, optionTheory.IS_SOME_EXISTS] >>
-     `base_through_dynarray a = base_through_dynarray (subst_consts_expr E a)` by
-       (first_x_assum (qspec_then `a` mp_tac) >> simp[expr_size_def] >> metis_tac[]) >>
-     simp[]) >>
-  gvs[Once well_typed_expr_def]
+  strip_tac >> measureInduct_on `expr_size a` >> Cases_on `a` >>
+  simp[subst_consts_expr_mods_def, base_through_dynarray_def] >> disch_tac
+  >~ [`well_typed_expr env (TopLevelName _ _) \/ _`]
+  >- (rename1 `well_typed_expr env (TopLevelName ty ns) \/ _` >>
+      PairCases_on `ns` >>
+      gvs[subst_consts_expr_mods_def, base_through_dynarray_def] >>
+      Cases_on `ALOOKUP E (ns0,ns1)` >>
+      gvs[base_through_dynarray_def] >>
+      qpat_assum `!k r. ALOOKUP E k = SOME r ==> _` (drule_then SUBST1_TAC) >>
+      simp[])
+  >~ [`well_typed_expr env (IfExp _ _ _ _) \/ _`]
+  >- (rename1 `well_typed_expr env (IfExp ty test yes no) \/ _` >>
+      gvs[frame_place_expr_other, Once well_typed_expr_def] >>
+      qpat_x_assum `!y. expr_size y < _ ==> _` (fn ih =>
+        qspec_then `yes` mp_tac ih >> qspec_then `no` mp_tac ih) >>
+      simp[expr_size_def] >> metis_tac[])
+  >~ [`well_typed_expr env (Subscript _ _ _) \/ _`]
+  >- (rename1 `well_typed_expr env (Subscript ty a b) \/ _` >>
+      `well_typed_expr env a \/ IS_SOME (type_place_expr env a)` by
+        metis_tac[frame_subscript_typing, optionTheory.IS_SOME_EXISTS] >>
+      `expr_type (subst_consts_expr_mods E a) = expr_type a` by metis_tac[] >>
+      qpat_x_assum `!y. expr_size y < _ ==> _` (qspec_then `a` mp_tac) >>
+      simp[expr_size_def] >> metis_tac[]) >>
+  rename1 `well_typed_expr env (Attribute ty a fld) \/ _` >>
+  gvs[frame_place_expr_other, Once well_typed_expr_def] >>
+  qpat_x_assum `!y. expr_size y < _ ==> _` (qspec_then `a` mp_tac) >>
+  simp[expr_size_def]
 QED
 
-Theorem changed_base_spine_result[local]:
-  !a st s p.
-    const_subst_context roots cx env E mods art /\
-    (well_typed_expr env a \/ IS_SOME (type_place_expr env a)) /\
-    const_cells_agree roots st /\
-    base_through_dynarray a <>
-      base_through_dynarray (subst_consts_expr E a) /\
-    eval_expr cx a st = (INL p,s) ==>
-    (?v. p = Value v) \/
-    (?v. const_result_at roots cx (expr_type a) p v)
+Theorem subst_consts_mods_absorb[local]:
+  (!k r. ALOOKUP E k = SOME r ==>
+    ALOOKUP full k = SOME r /\ subst_consts_expr_mods full r = r) ==>
+  (!e. subst_consts_expr_mods full (subst_consts_expr_mods E e) =
+       subst_consts_expr_mods full e) /\
+  (!bt. subst_consts_btarget_mods full (subst_consts_btarget_mods E bt) =
+        subst_consts_btarget_mods full bt) /\
+  (!es. subst_consts_exprs_mods full (subst_consts_exprs_mods E es) =
+        subst_consts_exprs_mods full es) /\
+  (!d. subst_consts_opt_mods full (subst_consts_opt_mods E d) =
+       subst_consts_opt_mods full d) /\
+  (!fs. subst_consts_fields_mods full (subst_consts_fields_mods E fs) =
+        subst_consts_fields_mods full fs)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  measureInduct_on `expr_size a` >> Cases_on `a` >>
-  simp[subst_consts_expr_def, base_through_dynarray_def] >>
-  rpt strip_tac
-  >>~- ([`eval_expr cx (TopLevelName ty ns) st = _`], (
-    `expr_type (subst_consts_expr E (TopLevelName ty ns)) = ty` by
-      metis_tac[const_subst_typed_annotation, expr_type_def] >>
-    PairCases_on `ns` >> Cases_on `ns0` >>
-    gvs[subst_consts_expr_def, base_through_dynarray_def, AllCaseEqs()] >>
-    Cases_on `ALOOKUP E ns1` >> gvs[base_through_dynarray_def] >>
-    rename1 `ALOOKUP E nm = SOME r` >>
-    `lookup_global cx NONE nm st =
-       (INL (PlaceR (ImmutablePlace NONE nm [])),st)` by
-      (gvs[const_subst_context_def] >> metis_tac[]) >>
-    gvs[Once evaluate_def, expr_type_def] >>
-    metis_tac[const_subst_range_tracked])) >>
-  all_tac >>~- ([`eval_expr cx (Subscript ty a b) st = _`], (
-    `(well_typed_expr env a \/ IS_SOME (type_place_expr env a)) /\
-      well_typed_expr env b` by
-      metis_tac[frame_subscript_typing, optionTheory.IS_SOME_EXISTS] >>
-    `expr_type (subst_consts_expr E a) = expr_type a` by
-      metis_tac[const_subst_typed_annotation] >>
-    `base_through_dynarray a <> base_through_dynarray (subst_consts_expr E a)` by
-      (gvs[] >> metis_tac[]) >>
-    qpat_x_assum `eval_expr cx (Subscript ty a b) st = _` mp_tac >>
-    simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
-    gvs[] >>
-    rename1 `select_result cx (expr_type a) res' (ValueSubscript iv) readst = (INL p,s)` >>
-    rename1 `read_result cx idx idxst = (INL iv,readst)` >>
-    rename1 `eval_expr cx b cap = (INL idx,idxst)` >>
-    rename1 `eval_expr cx a st = (INL res,mid)` >>
-    `(?v. res = Value v) \/ (?v. const_result_at roots cx (expr_type a) res v)` by
-      (first_x_assum (qspec_then `a` mp_tac) >> simp[expr_size_def] >>
-       metis_tac[]) >>
-    `(?v. res' = Value v) \/ (?v. const_result_at roots cx (expr_type a) res' v)` by
-      metis_tac[value_or_const_capture_success] >>
-    `cap = mid` by
-      (Cases_on `subscript_reads_base cx a b` >>
-       gvs[bind_def, return_def, AllCaseEqs()] >> metis_tac[read_result_state]) >>
-    `const_cells_agree roots readst` by
-      metis_tac[const_subst_context_expr_frame, read_result_state] >>
-    `~?kt vt. type_place_expr env a = SOME (HashMapT kt vt)` by
-      metis_tac[hashmap_spine_subst] >>
-    `subscript_type_ok (expr_type a) b ty` by
-      metis_tac[const_subscript_domain_type_ok] >>
-    `vyperTypeExprResult$subscript_index_matches (expr_type a) b iv` by
-      (Cases_on `expr_type a` >>
-       gvs[vyperTypeExprResultTheory.subscript_index_matches_def,
-           vyperTypeExprResultTheory.subscript_type_ok_tuple] >>
-       gvs[Once evaluate_def, vyperValueOperationTheory.evaluate_literal_def,
-           return_def, read_result_def]) >>
-    simp[expr_type_def] >> metis_tac[value_or_const_subscript_success])) >>
-  gvs[frame_place_expr_other] >>
-  rename1 `eval_expr cx (Attribute ty a fld) st = _` >>
-  `well_typed_expr env a /\ attribute_type (get_tenv cx) (expr_type a) fld = SOME ty` by
-    (gvs[Once well_typed_expr_def, const_subst_context_def, attribute_type_ok_def]) >>
-  qpat_x_assum `eval_expr cx (Attribute ty a fld) st = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  `(?v. res = Value v) \/ (?v. const_result_at roots cx (expr_type a) res v)` by
-    (first_x_assum (qspec_then `a` mp_tac) >> simp[expr_size_def] >> metis_tac[]) >>
-  rename1 `select_result cx (expr_type a) res (AttrSubscript fld) mid = _` >>
-  `const_cells_agree roots mid` by metis_tac[const_subst_context_expr_frame] >>
-  simp[expr_type_def] >> metis_tac[value_or_const_attribute_success]
-*)
-  cheat
+  strip_tac >> ho_match_mp_tac fold_const_expr_ind >>
+  simp[subst_consts_expr_mods_def] >> rpt strip_tac >>
+  PairCases_on `ns` >> simp[subst_consts_expr_mods_def] >>
+  Cases_on `ALOOKUP E (ns0,ns1)` >> simp[subst_consts_expr_mods_def] >>
+  first_x_assum drule >> simp[]
+QED
+
+Theorem const_subst_subscript_guard_mods:
+  ALOOKUP cx.sources cx.txn.target = SOME mods /\
+  (!e. well_typed_expr env e \/ IS_SOME (type_place_expr env e) ==>
+       expr_type (subst_consts_expr_mods E e) = expr_type e) /\
+  (well_typed_expr env a \/ IS_SOME (type_place_expr env a)) /\
+  (!k r. ALOOKUP E k = SOME r ==>
+    ALOOKUP (consts_env_mods mods) k = SOME r /\
+    subst_consts_expr_mods (consts_env_mods mods) r = r) /\
+  nonconstant_reads mods (expr_accesses mods (subst_consts_expr_mods E a)) =
+    nonconstant_reads mods (expr_accesses mods a) /\
+  (!reads. any_written reads (expr_accesses mods (subst_consts_expr_mods E b)) =
+           any_written reads (expr_accesses mods b)) /\
+  (MEM RiskyAcc (expr_accesses mods (subst_consts_expr_mods E b)) <=>
+   MEM RiskyAcc (expr_accesses mods b)) ==>
+  subscript_reads_base cx a b =
+    subscript_reads_base cx (subst_consts_expr_mods E a) (subst_consts_expr_mods E b)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule subst_consts_mods_absorb >> strip_tac >>
+  `expr_type (subst_consts_expr_mods E a) = expr_type a` by metis_tac[] >>
+  mp_tac (Q.INST [`full` |-> `consts_env_mods mods`] const_subst_spine_guard_mods) >>
+  impl_tac >- (conj_tac >- metis_tac[] >> first_assum ACCEPT_TAC) >>
+  disch_then (qspec_then `a` mp_tac) >>
+  simp[subscript_reads_base_def, vyperSubscriptOverlapTheory.subscript_overlap_def]
+QED
+
+Theorem const_subst_subscript_guard[local]:
+  const_subst_context roots cx env E mods art /\
+  (well_typed_expr env a \/ IS_SOME (type_place_expr env a)) /\
+  vyperSubscriptOverlap$nonconstant_reads mods
+    (vyperSubscriptOverlap$expr_accesses mods (subst_consts_expr E a)) =
+  vyperSubscriptOverlap$nonconstant_reads mods
+    (vyperSubscriptOverlap$expr_accesses mods a) /\
+  (!reads. vyperSubscriptOverlap$any_written reads
+       (vyperSubscriptOverlap$expr_accesses mods (subst_consts_expr E b)) =
+     vyperSubscriptOverlap$any_written reads
+       (vyperSubscriptOverlap$expr_accesses mods b)) /\
+  (MEM vyperSubscriptOverlap$RiskyAcc
+     (vyperSubscriptOverlap$expr_accesses mods (subst_consts_expr E b)) <=>
+   MEM vyperSubscriptOverlap$RiskyAcc
+     (vyperSubscriptOverlap$expr_accesses mods b)) ==>
+  subscript_reads_base cx a b =
+    subscript_reads_base cx (subst_consts_expr E a) (subst_consts_expr E b)
+Proof
+  Cases_on `E` >- simp[subst_consts_expr_empty] >>
+  rename1 `const_subst_context roots cx env (entry::rest) mods art` >>
+  PairCases_on `entry` >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?tops. get_module_code cx NONE = SOME tops /\
+          ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+    (qpat_assum `const_subst_context _ _ _ _ _ _`
+       (mp_tac o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [const_subst_context_def]) >>
+     disch_then (qspecl_then [`entry0`, `entry1`] mp_tac) >>
+     simp[ALOOKUP_def] >> metis_tac[]) >>
+  `roots <> []` by metis_tac[const_subst_empty_roots_env, NOT_CONS_NIL] >>
+  `mods = [(NONE,tops)]` by metis_tac[const_subst_nonempty_roots_modules, optionTheory.SOME_11] >>
+  `!env : (identifier # expr) list. !src : num option. !id.
+    ALOOKUP (MAP (\(n,v). ((NONE,n),v)) env) (src,id) =
+      if src = NONE then ALOOKUP env id else NONE` by
+    (Induct >> simp[ALOOKUP_def] >> Cases_on `h` >>
+     rpt gen_tac >> Cases_on `src` >> simp[ALOOKUP_def]) >>
+  `!e. well_typed_expr env e \/ IS_SOME (type_place_expr env e) ==>
+    expr_type (subst_consts_expr ((entry0,entry1)::rest) e) = expr_type e` by
+    metis_tac[const_subst_typed_annotation] >>
+  qpat_x_assum `mods = _` SUBST_ALL_TAC >>
+  mp_tac (Q.INST [`E` |-> `MAP (\(n,v). ((NONE,n),v)) ((entry0,entry1)::rest)`, `mods` |-> `[(NONE,tops)]`]
+    const_subst_subscript_guard_mods) >>
+  simp[constSubstModsTheory.consts_env_mods_singleton,
+       constSubstModsTheory.subst_consts_mods_singleton] >>
+  disch_then irule >> conj_tac
+  >- first_assum ACCEPT_TAC >>
+  simp[pairTheory.FORALL_PROD] >> qx_gen_tac `src` >>
+  Cases_on `src` >> simp[] >>
+  rpt gen_tac >> disch_tac >>
+  rename1 `ALOOKUP (module_consts_env tops []) nm = SOME rhs /\ _` >>
+  qpat_assum `const_subst_context _ _ _ _ _ _`
+    (qspecl_then [`nm`, `rhs`] mp_tac o CONJUNCT2 o CONJUNCT2 o
+      REWRITE_RULE [const_subst_context_def]) >>
+  simp[ALOOKUP_def] >> strip_tac >> gvs[] >>
+  irule (CONJUNCT1 const_closed_subst) >> metis_tac[]
 QED
 
 Theorem const_subst_changed_capture_classify_conditional[local]:
@@ -5760,18 +5778,7 @@ Theorem const_subst_changed_capture_classify_conditional[local]:
   eval_expr cx (subst_consts_expr E a) st = (INL p,s) ==>
   (?v. p = Value v) \/ (?v. const_result_at roots cx (expr_type a) p v)
 Proof
-  disch_tac >> Cases_on `roots = []`
-  >- (gvs[] >> drule const_subst_empty_roots_env >> strip_tac >>
-      gvs[subst_consts_expr_empty]) >>
-  gvs[] >>
-  `ALOOKUP cx.sources cx.txn.target = SOME mods` by
-    metis_tac[const_subst_nonempty_roots_modules] >>
-  `base_through_dynarray a <> base_through_dynarray (subst_consts_expr E a)` by
-    (irule changed_subscript_capture_spine >>
-     reverse conj_tac >- metis_tac[const_subst_typed_annotation] >>
-     qexistsl [`b`, `subst_consts_expr E b`, `mods`] >>
-     gvs[subscript_reads_base_def]) >>
-  metis_tac[changed_base_spine_result]
+  strip_tac >> imp_res_tac const_subst_subscript_guard >> gvs[]
 QED
 
 Theorem const_subst_equal_result_classify[local]:
@@ -5784,7 +5791,6 @@ Theorem const_subst_equal_result_classify[local]:
     subscript_reads_base cx (subst_consts_expr E a) (subst_consts_expr E b) \/
   (?v. p = Value v) \/ (?v. const_result_at roots cx (expr_type a) p v)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_tac >> Cases_on `subscript_reads_base cx a b =
     subscript_reads_base cx (subst_consts_expr E a) (subst_consts_expr E b)`
   >- simp[] >> simp[] >>
@@ -5799,8 +5805,6 @@ Proof
       metis_tac[subst_consts_index_hazards]) >>
   conj_tac >- metis_tac[subst_consts_index_hazards] >>
   metis_tac[const_subst_nonconstant_reads]
-*)
-  cheat
 QED
 
 Theorem const_subst_equal_result_capture[local]:
