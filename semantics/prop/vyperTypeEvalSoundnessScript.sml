@@ -79,6 +79,219 @@ Proof
   drule_all create_tail_result_sound_simp >> simp[]
 QED
 
+(* A saved index keeps its original typing witness even when its bounds
+   check must be repeated at a later state. *)
+Theorem type_sound_captured_indices_transport[local]:
+  EVERY (\(pv,sb). ?e v bvt out.
+    sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
+    eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
+    (case pv of Value _ => F | _ => T) /\
+    subscript_vtype bvt (expr_type e) = SOME out /\
+    expr_result_typed env e (Value v)) anc /\
+  state_well_typed st /\ state_well_typed st' /\ typed_scope_transition st st' /\
+  vyperImmutableMetadataFrame$immutable_metadata_frame st st' ==>
+  EVERY (\(pv,sb). ?e v bvt out.
+    sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
+    eval_result_typed (env,cx,st') pv bvt /\ live_memory_result st' pv /\
+    (case pv of Value _ => F | _ => T) /\
+    subscript_vtype bvt (expr_type e) = SOME out /\
+    expr_result_typed env e (Value v)) anc
+Proof
+  Induct_on `anc` >- simp[] >>
+  gen_tac >> PairCases_on `h` >> simp[] >> rpt strip_tac >>
+  qexistsl_tac [`e`, `v`, `bvt`, `out`] >> simp[] >>
+  metis_tac[eval_result_typed_transport, live_result_transport]
+QED
+
+Theorem type_sound_recheck_captured_indices[local]:
+  env_consistent env cx st /\ state_well_typed st /\
+  EVERY (\(pv,sb). ?e v bvt out.
+    sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
+    eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
+    (case pv of Value _ => F | _ => T) /\
+    subscript_vtype bvt (expr_type e) = SOME out /\
+    expr_result_typed env e (Value v)) anc /\
+  recheck_target_indices cx anc st = (r,st') ==>
+  st' = st /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `st' = st` by metis_tac[vyperEvalFrameTheory.recheck_target_indices_state, SND] >>
+  gvs[] >>
+  qpat_x_assum `recheck_target_indices _ _ _ = _` mp_tac >>
+  qpat_x_assum `EVERY _ _` mp_tac >>
+  qid_spec_tac `r` >> Induct_on `anc`
+  >- simp[recheck_target_indices_def, return_def, no_type_error_result_def] >>
+  gen_tac >> PairCases_on `h` >> Cases_on `h0` >>
+  rw[recheck_target_indices_def, recheck_target_index_def, ignore_bind_def,
+     bind_def, return_def, AllCaseEqs()]
+  >~ [`no_type_error_result (INR _)`] >-
+    (drule_at (Pos last) extend_target_subscript_place_sound >>
+     simp[] >> (strip_tac >> simp [no_type_error_result_def] >> gvs [] >> metis_tac [no_type_error_result_def]))
+  >> imp_res_tac extend_place_no_control >>
+  imp_res_tac vyperPlaceFramesTheory.extend_place_PlaceR_state >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem type_sound_extend_storage_elements[local]:
+  runtime_consistent env cx st /\ well_formed_type_value tv /\
+  EVERY (value_has_type tv) vs /\
+  extend_storage_array cx tr slot tv vs st = (r,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  map_every qid_spec_tac [`r`, `st'`, `st`, `slot`, `vs`] >>
+  Induct >- simp[extend_storage_array_def, return_def, no_type_error_result_def] >>
+  simp[extend_storage_array_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  drule_all write_storage_slot_runtime_sound >> strip_tac >>
+  metis_tac[write_storage_slot_no_control]
+QED
+
+Theorem type_sound_extend_storage_place[local]:
+  runtime_consistent env cx st /\
+  well_formed_type_value (ArrayTV tv (Dynamic n)) /\
+  EVERY (value_has_type tv) vs /\
+  extend_array_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic n)))
+    (ArrayV (DynArrayV vs)) st = (r,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `well_formed_type_value tv /\ n < 2 ** 256` by
+    gvs[well_formed_type_value_def, wordsTheory.dimword_def, SF wordsLib.SIZES_ss] >>
+  qpat_x_assum `extend_array_place _ _ _ _ = _` mp_tac >>
+  simp[extend_array_place_def, vyperStorageBackendTheory.get_storage_backend_eq,
+       bind_def, ignore_bind_def,
+       check_def, assert_def, return_def, raise_def] >>
+  qmatch_goalsub_abbrev_tac `LENGTH vs + len <= n` >>
+  Cases_on `LENGTH vs + len <= n` >> simp[]
+  >- (qmatch_goalsub_abbrev_tac `IntV (&new_len)` >>
+      `value_has_type (BaseTV (UintT 256)) (IntV (&new_len))` by
+        (rewrite_tac[value_has_type_def, integerTheory.NUM_OF_INT, integerTheory.INT_POS] >>
+         gvs[Abbr `new_len`] >> decide_tac) >>
+      qmatch_goalsub_abbrev_tac `extend_storage_array cx tr first_slot tv vs st` >>
+      Cases_on `extend_storage_array cx tr first_slot tv vs st` >>
+      rename1 `extend_storage_array _ _ _ _ _ _ = (wr,mid)` >>
+      drule_all type_sound_extend_storage_elements >> strip_tac >>
+      Cases_on `wr` >> simp[] >> disch_tac
+      >- (`runtime_consistent env cx st' /\ no_type_error_result r` by
+            (drule_at (Pat `write_storage_slot _ _ _ _ _ mid = _`)
+                write_storage_slot_runtime_sound >>
+             simp[well_formed_type_value_def] >>
+             disch_then (qspec_then `env` mp_tac) >> simp[]) >>
+          Cases_on `r` >> gvs[] >> metis_tac[write_storage_slot_no_control]) >>
+      gvs[]) >>
+  strip_tac >> gvs[no_type_error_result_def, no_control_exc_def]
+QED
+
+Theorem type_sound_dynarray_value[local]:
+  value_has_type (ArrayTV tv (Dynamic n)) v ==>
+  ?vs. v = ArrayV (DynArrayV vs) /\ EVERY (value_has_type tv) vs
+Proof
+  Cases_on `v` >> simp[value_has_type_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >>
+  simp[value_has_type_def, all_have_type_EVERY]
+QED
+
+Theorem type_sound_extend_rhs_values[local]:
+  value_runtime_typed env (ArrayT src_ty (Dynamic m)) v /\
+  type_widens_to env.type_defs src_ty elem_ty /\
+  evaluate_type env.type_defs elem_ty = SOME tv ==>
+  ?vs. v = ArrayV (DynArrayV vs) /\ EVERY (value_has_type tv) vs
+Proof
+  rw[value_runtime_typed_def] >>
+  drule evaluate_type_ArrayT_cases >> strip_tac >> gvs[] >>
+  drule type_sound_dynarray_value >> strip_tac >> gvs[] >>
+  gvs[EVERY_MEM] >> metis_tac[type_widens_to_value_has_type, optionTheory.SOME_11]
+QED
+
+Theorem type_sound_extend_nonstorage_equation[local]:
+  (!tr slot tyv. p <> StoragePlace tr slot tyv) /\
+  place_type_value cx p st = (INL (ArrayTV tv (Dynamic n)),st) ==>
+  extend_array_place cx p (ArrayV (DynArrayV vs)) st =
+    case read_place cx p st of
+    | (INR ex,mid) => (INR ex,mid)
+    | (INL (ArrayV (DynArrayV xs)),mid) =>
+        if LENGTH xs + LENGTH vs <= n then
+          write_place cx p (ArrayV (DynArrayV (xs ++ vs))) mid
+        else (INR (Error (RuntimeError "extend full array")),mid)
+    | (_,mid) => (INR (Error (TypeError "extend target")),mid)
+Proof
+  Cases_on `p` >> simp[extend_array_place_def, bind_def, ignore_bind_def,
+                      check_def, assert_def, return_def, raise_def] >>
+  strip_tac >> simp[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >>
+       gvs[bind_def, assert_def, return_def, raise_def, COND_RATOR])
+QED
+
+Theorem type_sound_extend_nonstorage_place[local]:
+  (!tr slot tyv. p <> StoragePlace tr slot tyv) /\
+  runtime_consistent env cx st /\
+  runtime_place_typed cx st p (ArrayTV tv (Dynamic n)) /\
+  runtime_place_writable cx st p /\
+  live_memory_result st (PlaceR p) /\ EVERY (value_has_type tv) vs /\
+  extend_array_place cx p (ArrayV (DynArrayV vs)) st = (r,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `state_well_typed st` by gvs[runtime_consistent_def] >>
+  `place_type_value cx p st = (INL (ArrayTV tv (Dynamic n)),st)` by
+    gvs[runtime_place_typed_def] >>
+  drule_all type_sound_extend_nonstorage_equation >> strip_tac >>
+  Cases_on `read_place cx p st` >>
+  drule_all live_place_read_sound >> strip_tac >> gvs[] >>
+  Cases_on `q` >> gvs[]
+  >- (drule type_sound_dynarray_value >> strip_tac >> gvs[] >>
+      rename1 `read_place cx p st = (INL (ArrayV (DynArrayV xs)),st)` >>
+      reverse (Cases_on `LENGTH xs + LENGTH vs <= n`)
+      >- gvs[no_type_error_result_def, no_control_exc_def] >>
+      gvs[] >>
+      `value_has_type (ArrayTV tv (Dynamic n)) (ArrayV (DynArrayV (xs ++ vs)))` by
+        simp[value_has_type_def, all_have_type_EVERY, EVERY_APPEND] >>
+      drule_all write_place_sound >> strip_tac >>
+      Cases_on `r` >> gvs[] >> drule write_place_no_control >> simp[]) >>
+  conj_tac >- gvs[no_type_error_result_def] >>
+  drule read_place_no_control >> simp[]
+QED
+
+(* The extra induction invariant belongs to the reference, not its public
+   projection.  Keep it internal to the mutual proof. *)
+Theorem type_sound_reference_induction_strengthen[local]:
+  (a /\ b /\ c /\ d /\ e /\ f /\
+   (!cx bt. B cx bt /\
+    (!env vt st pv ancestors st'.
+     type_place_target env bt = SOME vt /\ env_consistent env cx st /\
+     state_well_typed st /\ context_well_typed cx /\
+     accounts_well_typed st.accounts /\ functions_well_typed cx /\
+     call_evaluation_safe cx (int_calls_target bt) /\
+     eval_target_reference cx bt st = (INL (pv,ancestors),st') ==>
+     EVERY (\(p,sb). ?idx v bvt out.
+       sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
+       eval_result_typed (env,cx,st') p bvt /\ live_memory_result st' p /\
+       (case p of Value _ => F | _ => T) /\
+       subscript_vtype bvt (expr_type idx) = SOME out /\
+       expr_result_typed env idx (Value v)) ancestors)) /\ g /\ h /\ i) ==>
+  a /\ b /\ c /\ d /\ e /\ f /\ (!cx bt. B cx bt) /\ g /\ h /\ i
+Proof
+  simp[]
+QED
+
+Theorem type_sound_reference_projection[local]:
+  eval_target_reference cx bt st = (INL (pv,anc),st') ==>
+  eval_base_place cx bt st = (INL pv,st')
+Proof
+  simp[eval_base_place_reference_bridge] >> metis_tac[]
+QED
+
+Theorem type_sound_reference_guard[local]:
+  (!st pv anc st'. eval_target_reference cx bt st = (INL (pv,anc),st') ==>
+    P st pv st') <=>
+  (!st pv st'. eval_base_place cx bt st = (INL pv,st') ==> P st pv st')
+Proof
+  simp[eval_base_place_reference_bridge] >> metis_tac[]
+QED
+
 (* Split only the new outer contracts, not the old ordinary/place result pair. *)
 fun has_soundness_aux_conj tm =
   if is_forall tm then has_soundness_aux_conj (snd (dest_forall tm))
@@ -296,7 +509,7 @@ Theorem eval_scc_type_sound_results_mutual:
     state_well_typed st' /\ env_consistent env cx st' /\ accounts_well_typed st'.accounts /\
     no_type_error_result res)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
+  ho_match_mp_tac type_sound_reference_induction_strengthen >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> expose_soundness_aux_tac >>
   (fn (g as (asms,w)) =>
@@ -306,7 +519,8 @@ Proof
         let val (h,args) = strip_comb tm
             val n = #Name (dest_thy_const h)
         in (List.exists (fn s => s = n) ["eval_stmt", "eval_stmts", "eval_iterator", "eval_for",
-              "eval_expr", "eval_exprs", "eval_base_place", "eval_target_place"]
+              "eval_expr", "eval_exprs", "eval_base_place", "eval_target_place",
+              "eval_target_reference"]
             andalso length args = (if n = "eval_for" then 7 else 3)) orelse
            (List.exists (fn s => s = n) ["assign_tuple_targets", "assign_tuple_target_list"] andalso
             length args = 4)
@@ -333,8 +547,9 @@ Proof
            else if c = "Assign" then
              (if head (hd xs) = "BaseTarget" then "Assign_Base" else "Assign_Tuple")
            else c end
+      val is_reference = n = "eval_target_reference"
       val is_trace = free_in ``typed_scope_transition`` w
-      val is_live = free_in ``live_memory_result`` w
+      val is_live = not is_reference andalso free_in ``live_memory_result`` w
       val is_writable = free_in ``writable_place_result`` w
       val label =
         if is_writable then
@@ -350,6 +565,7 @@ Proof
         else if n = "eval_for" then "For_" ^ shape (el 6 args)
         else if n = "eval_expr" then expr_label arg
         else if n = "eval_exprs" then "Exprs_" ^ shape arg
+        else if is_reference then "ReferenceIndices_" ^ head arg
         else if n = "eval_base_place" then "BasePlaceRoot_" ^ head arg
         else if n = "eval_target_place" then "TargetPlace"
         else if n = "assign_tuple_targets" then "TupleStore_" ^ head arg
@@ -361,9 +577,16 @@ Proof
       val _ = if List.exists (fn seen => seen = key) (!soundness_root_inventory)
               then raise Fail ("Duplicate soundness root: " ^ key) else ()
       val _ = soundness_root_inventory := key :: !soundness_root_inventory
+      (* Project a guard only when the continuation does not use the saved
+         indices.  The reference roots themselves keep the actual pair. *)
+      val project_guard =
+        if n = "eval_base_place" andalso head arg = "SubscriptTarget" then
+          qpat_x_assum `!s pv anc t. eval_target_reference _ _ _ = _ ==> _`
+            (assume_tac o SIMP_RULE bool_ss [type_sound_reference_guard])
+        else all_tac
     in
-      if is_trace then suspend_trace_root g
-      else if is_live then suspend_live_root g
+      if is_trace then (project_guard >> suspend_trace_root) g
+      else if is_live then (project_guard >> suspend_live_root) g
       else if label = "Expr_Call_ExtCall" then
         (rpt gen_tac >> strip_tac >>
          reverse conj_tac >- (
@@ -371,41 +594,30 @@ Proof
            qpat_x_assum `type_place_expr _ (Call _ (ExtCall _ _ _ _) _ _) = SOME _` mp_tac >>
            simp[type_place_expr_Call_ExtCall_NONE]) >>
          suspend "Expr_Call_ExtCall_result") g
-      else suspend label g
+      else (project_guard >> suspend label) g
     end)
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Pass]:
   gvs[evaluate_def, return_def, no_type_error_result_def, type_stmt_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Continue]:
   gvs[evaluate_def, raise_def, no_type_error_result_def, type_stmt_def,
       return_exception_typed_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Break]:
   gvs[evaluate_def, raise_def, no_type_error_result_def, type_stmt_def,
       return_exception_typed_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Return_NONE]:
   gvs[evaluate_def, raise_def, no_type_error_result_def, type_stmt_def,
       return_exception_typed_def, value_runtime_typed_def, value_has_type_def,
       evaluate_type_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Return_SOME]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
@@ -442,23 +654,17 @@ Resume eval_scc_type_sound_results_mutual[Return_SOME]:
   strip_tac >> gvs[] >>
   drule_all eval_expr_exception_return_typed >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[RaiseBare]:
   gvs[evaluate_def, raise_def, no_type_error_result_def, type_stmt_def,
       return_exception_typed_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[RaiseUnreachable]:
   gvs[evaluate_def, raise_def, no_type_error_result_def, type_stmt_def,
       return_exception_typed_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[RaiseReason]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason e)))` mp_tac >>
@@ -490,9 +696,7 @@ Resume eval_scc_type_sound_results_mutual[RaiseReason]:
   drule read_result_no_control >> strip_tac >>
   Cases_on `e'` >> gvs[no_control_exc_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AssertBare]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Assert e AssertBare))` mp_tac >>
@@ -529,9 +733,7 @@ Resume eval_scc_type_sound_results_mutual[AssertBare]:
   strip_tac >> gvs[] >>
   drule_all eval_expr_exception_return_typed >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AssertUnreachable]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Assert e AssertUnreachable))` mp_tac >>
@@ -568,9 +770,7 @@ Resume eval_scc_type_sound_results_mutual[AssertUnreachable]:
   strip_tac >> gvs[] >>
   drule_all eval_expr_exception_return_typed >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AssertReason]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason e')))` mp_tac >>
@@ -646,9 +846,7 @@ Resume eval_scc_type_sound_results_mutual[AssertReason]:
   gvs[no_type_error_result_def] >>
   drule_all eval_expr_exception_return_typed >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Log]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Log id es))` mp_tac >>
@@ -673,9 +871,7 @@ Resume eval_scc_type_sound_results_mutual[Log]:
   strip_tac >> gvs[] >>
   drule eval_exprs_exception_return_typed >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AnnAssign]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e))` mp_tac >>
@@ -710,53 +906,77 @@ Resume eval_scc_type_sound_results_mutual[AnnAssign]:
       simp[] >> Cases_on `res'` >> gvs[]) >>
   rpt conj_tac >> asm_rewrite_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_scc_type_sound_results_mutual[Append]:
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Append bt e))` mp_tac >>
-  pure_rewrite_tac[int_calls_stmt_def] >> strip_tac >>
-  `call_evaluation_safe cx (int_calls_target bt)` by
-    (irule call_evaluation_safe_append_left >>
-     qexists_tac `int_calls_expr e` >> simp[]) >>
-  `call_evaluation_safe cx (int_calls_expr e)` by
-    (irule call_evaluation_safe_append_right >>
-     qexists_tac `int_calls_target bt` >> simp[]) >>
-  qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once type_stmt_def] >>
-  Cases_on `type_place_target env bt` >- simp[NoAsms] >>
-  simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME vt` >>
-  Cases_on `vt` >> simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type ty)` >>
-  Cases_on `ty` >> simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty bd))` >>
-  Cases_on `bd` >- simp[NoAsms] >>
-  simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n)))` >>
-  strip_tac >>
-  qpat_x_assum `env = env'` (SUBST_ALL_TAC o SYM) >>
-  `well_typed_target env bt (ArrayT elem_ty (Dynamic n))` by
-    simp[well_typed_target_def] >>
+Theorem type_sound_append_inversion[local]:
+  type_stmt env ret_ty (Append bt e) = SOME env' ==>
+  env' = env /\ ?elem_ty n.
+  type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n))) /\
+  well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) elem_ty
+Proof
+  simp[Once type_stmt_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem type_sound_extend_inversion[local]:
+  type_stmt env ret_ty (Extend bt e) = SOME env' ==>
+  env' = env /\ ?elem_ty n src_ty m.
+  type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n))) /\
+  expr_type e = ArrayT src_ty (Dynamic m) /\ well_typed_expr env e /\
+  type_widens_to env.type_defs src_ty elem_ty
+Proof
+  simp[Once type_stmt_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+(* The two array mutations follow the same capture, load and replay prefix. *)
+val type_sound_array_capture_tac =
+  qpat_x_assum `call_evaluation_safe cx (int_calls_stmt _)` mp_tac >>
+  simp[NoAsms, int_calls_stmt_def] >> strip_tac >>
+  drule_then assume_tac call_evaluation_safe_append_left >>
+  drule_then assume_tac call_evaluation_safe_append_right >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
-  Cases_on `eval_target_place cx bt st` >>
-  rename1 `eval_target_place cx bt st = (target_res, st1)` >>
-  qpat_x_assum `!env ty st res st'. _ ==> state_well_typed _ /\ _`
-    (drule_all_then strip_assume_tac) >>
-  qpat_x_assum `!env ty st res st'. _ ==> case res of INL p => live_memory_result _ _ | INR _ => T`
-    (drule_all_then strip_assume_tac) >>
-  qpat_x_assum `!env ty st res st'. _ ==> case res of INL p => writable_place_result _ _ _ | INR _ => T`
-    (drule_all_then strip_assume_tac) >>
+  simp_tac (srw_ss())[Once evaluate_def, bind_def, ignore_bind_def];
+
+val type_sound_array_reference_tac =
+  Cases_on `eval_target_reference cx bt st` >>
+  rename1 `eval_target_reference cx bt st = (target_res,st1)` >>
   reverse (Cases_on `target_res`)
-  >- (qpat_x_assum `!s p t. eval_target_place cx bt s = (INL p,t) ==> _` kall_tac >>
-      gvs[no_type_error_result_def] >> strip_tac >> gvs[] >>
-      drule eval_target_place_no_control >>
-      simp[no_control_exc_return_exception_typed]) >>
-  simp_tac(srw_ss()) [] >>
-  qpat_x_assum `!s p t. eval_target_place cx bt s = (INL p,t) ==> _`
-    (drule_then strip_assume_tac) >>
+  >- (rename1 `eval_target_reference cx bt st = (INR ex,st1)` >>
+      `eval_base_place cx bt st = (INR ex,st1)` by
+       simp[eval_base_place_reference_bridge] >>
+      qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
+        (drule_all_then strip_assume_tac) >>
+      rpt (qpat_x_assum `!a. _` kall_tac) >>
+      simp[NoAsms] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+      drule eval_base_place_no_control >>
+      gvs[no_type_error_result_def, no_control_exc_return_exception_typed]) >>
+  rename1 `eval_target_reference cx bt st = (INL captured,st1)` >>
+  PairCases_on `captured` >>
+  rename1 `eval_target_reference cx bt st = (INL (pv,anc),st1)`;
+
+val type_sound_array_project_tac =
+  drule_then assume_tac type_sound_reference_projection >>
+  qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> case res of INL p => live_memory_result _ _ | INR _ => T`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> case res of INL p => writable_place_result _ _ _ | INR _ => T`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!env vt st pv anc st'. _ ==> EVERY _ _`
+    (drule_all_then assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> typed_scope_transition _ _` kall_tac;
+
+val type_sound_array_get_place_tac =
+  `?p. pv = PlaceR p` by
+    (drule eval_base_place_result_shape >> strip_tac >>
+     fs[sumTheory.sum_case_def, eval_result_typed_def]) >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  fs[sumTheory.sum_case_def] >>
+  `get_place (PlaceR p) st1 = (INL p,st1)` by simp[get_place_def, return_def] >>
+  qpat_x_assum `!s'' pv anc t' s''' p t''. _ ==> _`
+    (qspecl_then [`st`, `PlaceR p`, `anc`, `st1`, `st1`, `p`, `st1`] mp_tac) >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  simp[NoAsms, bind_def, get_place_def, return_def, pairTheory.UNCURRY];
+
+val type_sound_array_load_tac =
   Cases_on `eval_expr cx e st1` >>
   rename1 `eval_expr cx e st1 = (expr_res,st2)` >>
   qpat_x_assum `!env st res st'. _ ==> _ /\ !vt. _`
@@ -766,47 +986,90 @@ Resume eval_scc_type_sound_results_mutual[Append]:
     (qspecl_then [`env`, `st1`, `expr_res`, `st2`] mp_tac) >> simp[] >> strip_tac >>
   qpat_x_assum `!env st res st'. _ ==> case res of INL pv => live_memory_result _ pv | INR _ => T`
     (qspecl_then [`env`, `st1`, `expr_res`, `st2`] mp_tac) >> simp[] >> strip_tac >>
-  qpat_x_assum `!env ty st res st'. _` kall_tac >>
-  qpat_x_assum `!vt. _` kall_tac >>
   reverse (Cases_on `expr_res`)
   >- (simp[] >> strip_tac >> gvs[no_type_error_result_def] >>
       drule eval_expr_exception_return_typed >> simp[]) >>
   gvs[] >>
-  `vyperImmutableMetadataFrame$immutable_metadata_frame st1 st2` by
-    (drule eval_expr_immutable_metadata_frame >> simp[]) >>
-  `eval_result_typed (env,cx,st2) (PlaceR x) (Type (ArrayT elem_ty (Dynamic n)))` by
-    (irule eval_result_typed_transport >> qexists_tac `st1` >> simp[]) >>
-  `writable_place_result cx st2 (PlaceR x)` by
-    (irule writable_place_result_transport >> qexists_tac `st1` >> simp[]) >>
-  `live_memory_result st2 (PlaceR x)` by
-    (Cases_on `x` >> simp[live_memory_result_def] >>
-     drule_all live_memory_result_transport >> simp[live_memory_result_def]) >>
-  `?elem_tv. evaluate_type env.type_defs elem_ty = SOME elem_tv /\
-     runtime_place_typed cx st2 x (ArrayTV elem_tv (Dynamic n))` by
-    gvs[eval_result_typed_def, evaluate_type_def, AllCaseEqs()] >>
-  Cases_on `read_result cx x' st2` >>
-  rename1 `read_result cx x' st2 = (loaded,st3)` >>
+  rename1 `eval_expr cx e st1 = (INL rhs,st2)` >>
+  Cases_on `read_result cx rhs st2` >>
   drule_all live_result_read_typed >> strip_tac >> gvs[] >>
+  rename1 `read_result cx rhs st2 = (loaded,st2)` >>
   reverse (Cases_on `loaded`)
   >- (simp[] >> strip_tac >> gvs[no_type_error_result_def] >>
       drule read_result_no_control >> simp[no_control_exc_return_exception_typed]) >>
-  qmatch_assum_rename_tac `read_result cx x' st2 = (INL right,st2)` >>
+  rename1 `read_result cx rhs st2 = (INL right,st2)`;
+
+val type_sound_array_replay_tac =
+  `vyperImmutableMetadataFrame$immutable_metadata_frame st1 st2` by
+    (drule eval_expr_immutable_metadata_frame >> simp[]) >>
+  `eval_result_typed (env,cx,st2) (PlaceR p) (Type (ArrayT elem_ty (Dynamic n)))` by
+    (irule eval_result_typed_transport >> qexists_tac `st1` >> simp[]) >>
+  `writable_place_result cx st2 (PlaceR p)` by
+    (irule writable_place_result_transport >> qexists_tac `st1` >> simp[]) >>
+  `live_memory_result st2 (PlaceR p)` by metis_tac[live_result_transport] >>
+  `?elem_tv. evaluate_type env.type_defs elem_ty = SOME elem_tv /\
+     runtime_place_typed cx st2 p (ArrayTV elem_tv (Dynamic n))` by
+    gvs[eval_result_typed_def, evaluate_type_def, AllCaseEqs()] >>
+  drule_all_then assume_tac type_sound_captured_indices_transport >>
+  Cases_on `recheck_target_indices cx anc st2` >>
+  drule_all type_sound_recheck_captured_indices >> strip_tac >> gvs[] >>
+  rename1 `recheck_target_indices cx anc st2 = (checked,st2)` >>
+  reverse (Cases_on `checked`)
+  >- (simp[] >> strip_tac >> gvs[no_type_error_result_def] >>
+      simp[no_control_exc_return_exception_typed]) >>
+  simp[] >> strip_tac >>
+  `runtime_consistent env cx st2` by simp[runtime_consistent_def] >>
+  `runtime_place_writable cx st2 p` by gvs[writable_place_result_def];
+
+Resume eval_scc_type_sound_results_mutual[Append]:
+  rpt gen_tac >> strip_tac >>
+  dxrule_then strip_assume_tac type_sound_append_inversion >>
+  qpat_x_assum `env' = env` SUBST_ALL_TAC >>
+  type_sound_array_capture_tac >> type_sound_array_reference_tac >>
+  type_sound_array_project_tac >> type_sound_array_get_place_tac >>
+  type_sound_array_load_tac >>
+  type_sound_array_replay_tac >>
   `value_runtime_typed env elem_ty right` by
     (drule_all read_live_result_widens_type >> simp[]) >>
   `value_has_type elem_tv right` by gvs[value_runtime_typed_def] >>
-  strip_tac >> gvs[] >>
-  `runtime_consistent env cx st2` by simp[runtime_consistent_def] >>
-  `runtime_place_writable cx st2 x` by gvs[writable_place_result_def] >>
   drule_at (Pat `append_place`) append_place_sound >>
   disch_then (qspecl_then [`n`, `elem_tv`, `env`] mp_tac) >> simp[] >>
-  impl_tac >- (Cases_on `x` >> gvs[live_memory_result_def] >> metis_tac[]) >>
+  impl_tac >- (Cases_on `p` >> gvs[live_memory_result_def] >> metis_tac[]) >>
   strip_tac >> gvs[runtime_consistent_def] >>
-  Cases_on `res` >> gvs[no_type_error_result_def] >>
+  Cases_on `res` >> simp[] >>
   drule append_place_no_control >> simp[no_control_exc_return_exception_typed]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
+Theorem type_sound_extend_mutation[local]:
+  runtime_consistent env cx st /\
+  runtime_place_typed cx st p (ArrayTV tv (Dynamic n)) /\
+  runtime_place_writable cx st p /\ live_memory_result st (PlaceR p) /\
+  EVERY (value_has_type tv) vs /\
+  extend_array_place cx p (ArrayV (DynArrayV vs)) st = (r,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  strip_tac >> Cases_on `p` >> gvs[] >>
+  FIRST [drule_all_then ACCEPT_TAC type_sound_extend_storage_place,
+         irule type_sound_extend_nonstorage_place >>
+         goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
+         simp[] >> goal_assum drule]
+QED
+
+Resume eval_scc_type_sound_results_mutual[Extend]:
+  rpt gen_tac >> strip_tac >>
+  dxrule_then strip_assume_tac type_sound_extend_inversion >>
+  qpat_x_assum `env' = env` SUBST_ALL_TAC >>
+  type_sound_array_capture_tac >> type_sound_array_reference_tac >>
+  type_sound_array_project_tac >> type_sound_array_get_place_tac >>
+  type_sound_array_load_tac >>
+  type_sound_array_replay_tac >>
+  drule_all type_sound_extend_rhs_values >> strip_tac >> gvs[] >>
+  drule_all type_sound_extend_mutation >>
+  strip_tac >> gvs[runtime_consistent_def] >>
+  Cases_on `res` >> gvs[no_control_exc_return_exception_typed]
+QED
+
 Resume eval_scc_type_sound_results_mutual[Assign_Tuple]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
@@ -848,24 +1111,18 @@ Resume eval_scc_type_sound_results_mutual[Assign_Tuple]:
   gvs[] >> Cases_on `res` >> gvs[no_type_error_result_def] >>
   drule assign_tuple_targets_no_control >> simp[no_control_exc_return_exception_typed]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Assign_Base]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
   simp_tac (srw_ss()) [Once type_stmt_def] >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
   suspend "Assign_Base_sequence"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AugAssign]:
   suspend "AugAssign_place"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[If]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (If e ss ss'))` mp_tac >>
@@ -1186,9 +1443,7 @@ Resume eval_scc_type_sound_results_mutual[If]:
   qexists_tac `env_exn` >> simp[]) >>
   metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Expr e))` mp_tac >>
@@ -1208,17 +1463,13 @@ Resume eval_scc_type_sound_results_mutual[Expr]:
   strip_tac >> gvs[] >>
   drule_all eval_expr_exception_return_typed >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Stmts_nil]:
   rpt gen_tac >> strip_tac >>
   gvs[Once type_stmt_def, Once evaluate_def,
       return_def, no_type_error_result_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Stmts_cons]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmts (s::ss))` mp_tac >>
@@ -1254,9 +1505,7 @@ Resume eval_scc_type_sound_results_mutual[Stmts_cons]:
   strip_tac >> gvs[] >>
   qexists_tac `env` >> simp[env_extends_refl]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[For]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (For id typ it n body'))` mp_tac >>
@@ -1358,19 +1607,15 @@ Resume eval_scc_type_sound_results_mutual[For]:
   irule no_control_exc_return_exception_typed >>
   drule eval_iterator_no_control >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[For_nil]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_for _ _ _ _ _ [] _ = _` mp_tac >>
   simp_tac(srw_ss())[Once evaluate_def, return_def] >>
   strip_tac >> gvs[no_type_error_result_def]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[For_cons]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_for _ _ _ _ cur (r::vs) _ = _` >>
@@ -1586,9 +1831,7 @@ Resume eval_scc_type_sound_results_mutual[For_cons]:
   qexists_tac `id` >> qexists_tac `ty` >>
   qexists_tac `env_exn` >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Iterator_Array]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_iterator (Array e))` mp_tac >>
@@ -1615,9 +1858,7 @@ Resume eval_scc_type_sound_results_mutual[Iterator_Array]:
     Cases_on `elements` >> gvs[return_def, no_type_error_result_def]) >>
   strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Iterator_Range]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_iterator (Range e e'))` mp_tac >>
@@ -1710,12 +1951,10 @@ Resume eval_scc_type_sound_results_mutual[Iterator_Range]:
   pure_rewrite_tac[sumTheory.sum_case_def, pairTheory.UNCURRY] >>
   strip_tac >> gvs[no_type_error_result_def]
 QED
-*)
 
 (* Legacy wrappers have their own, disconnected structural induction. *)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_NameTarget]:
   rpt gen_tac >> strip_tac >>
   `?ty. vt = Type ty` by
@@ -1733,9 +1972,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_NameTarget]:
   drule_all lookup_scopes_well_typed_type >> strip_tac >>
   metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_TopLevelNameTarget]:
   rpt gen_tac >> strip_tac >>
   drule eval_base_place_TopLevelNameTarget_preserves_state >> strip_tac >> gvs[] >>
@@ -1748,9 +1985,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_TopLevelNameTarget]:
   simp[] >> Cases_on `res` >> simp[] >>
   drule_all lookup_global_target_success_typed >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_base_place cx (SubscriptTarget t e) st = (res,st')` >>
@@ -1826,9 +2061,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
   qpat_x_assum `!s'' pv t'. eval_base_place _ _ _ = _ ==> _` kall_tac >>
   gvs[no_type_error_result_def] >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_AttributeTarget]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_base_place cx (AttributeTarget bt id) st = (res,st')` >>
@@ -1861,9 +2094,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_AttributeTarget]:
       drule_all extend_place_typed >> simp[]) >>
   strip_tac >> gvs[no_type_error_result_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Name]:
   rpt gen_tac >> strip_tac >> conj_tac
   >- (strip_tac >>
@@ -1879,9 +2110,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Name]:
       metis_tac[]) >>
   rpt strip_tac >> gvs[well_typed_expr_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_TopLevelName]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -1895,9 +2124,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_TopLevelName]:
       metis_tac[lookup_global_TopLevelName_sound]) >>
   rpt strip_tac >> metis_tac[lookup_global_TopLevelName_place_sound]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_FlagMember]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -1923,13 +2150,11 @@ Resume eval_scc_type_sound_results_mutual[Expr_FlagMember]:
       irule bitTheory.TWOEXP_MONO >> simp[]) >>
   rpt strip_tac >> gvs[well_typed_expr_def]
 QED
-*)
 
 
 (* ===== If-expression case ===== *)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_IfExp]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_expr (IfExp ty e e' e''))` mp_tac >>
@@ -2020,9 +2245,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_IfExp]:
   drule_all conditional_result_live_typed >> strip_tac >>
   Cases_on `res` >> gvs[expr_type_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Literal]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -2034,13 +2257,11 @@ Resume eval_scc_type_sound_results_mutual[Expr_Literal]:
   drule_all literal_value_result_typed >> simp[value_result_typed_def] >>
   metis_tac[]
 QED
-*)
 
 
 (* ===== Struct literal case ===== *)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_StructLit]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_expr (StructLit ty callee kes))` mp_tac >>
@@ -2081,13 +2302,11 @@ Resume eval_scc_type_sound_results_mutual[Expr_StructLit]:
     qpat_x_assum `no_type_error_result (INR y)` mp_tac >>
     simp[no_type_error_result_def])
 QED
-*)
 
 
 (* ===== Subscript expression case ===== *)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Subscript]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_expr e)` by (
@@ -2185,9 +2404,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Subscript]:
   simp_tac(srw_ss())[Once well_typed_expr_def, AllCaseEqs()] >>
   strip_tac >> suspend "Expr_Subscript_projection"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Subscript_projection]:
   RESUME_TAC >> (
   qmatch_asmsub_rename_tac `type_place_expr env e = SOME bvt` >>
@@ -2270,13 +2487,11 @@ Resume eval_scc_type_sound_results_mutual[Expr_Subscript_projection]:
   qpat_x_assum `!s'' pv t. _` kall_tac >>
   simp_tac(srw_ss())[] >> strip_tac >> gvs[no_type_error_result_def])
 QED
-*)
 
 
 (* ===== Attribute expression case ===== *)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Attribute]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_expr e)` by (
@@ -2309,7 +2524,6 @@ Resume eval_scc_type_sound_results_mutual[Expr_Attribute]:
       drule_all select_attribute_sound >> strip_tac >> gvs[expr_type_def]) >>
   simp_tac(srw_ss())[] >> strip_tac >> gvs[no_type_error_result_def]
 QED
-*)
 
 (* ===== Builtin, type-builtin, and pop expression cases ===== *)
 
@@ -2322,7 +2536,6 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Builtin]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by (
@@ -2564,9 +2777,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Builtin]:
         value_result_typed_Value]) >>
   strip_tac >> gvs[eval_exprs_failure_builtin_case, no_type_error_result_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_TypeBuiltin]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by (
@@ -2617,10 +2828,8 @@ Resume eval_scc_type_sound_results_mutual[Expr_TypeBuiltin]:
       metis_tac[type_builtin_exprs_runtime_no_type_error_stmt_adapter]) >>
   strip_tac >> gvs[eval_exprs_failure_type_builtin_case, no_type_error_result_def]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Pop]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_expr cx (Pop v11 bt) st = (res,st')` >>
@@ -2668,13 +2877,11 @@ Resume eval_scc_type_sound_results_mutual[Expr_Pop]:
       simp_tac(srw_ss())[] >> strip_tac >> gvs[runtime_consistent_def]) >>
   simp_tac(srw_ss())[] >> strip_tac >> gvs[no_type_error_result_def]
 QED
-*)
 
 
 (* ===== Internal call case ===== *)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_IntCall]:
   rpt gen_tac >> strip_tac >>
   reverse conj_tac >- (
@@ -2858,9 +3065,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_IntCall]:
   qpat_x_assum `!a b c d e f. _` kall_tac >>
   gvs[no_type_error_result_def] >> strip_tac >> gvs[no_type_error_result_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[IntCall_semantic_tail]:
   strip_tac >>
   qsuff_tac `state_well_typed st' /\ env_consistent env cx st' /\
@@ -2884,11 +3089,9 @@ Resume eval_scc_type_sound_results_mutual[IntCall_semantic_tail]:
   POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
   gvs[bind_apply, ignore_bind_apply, return_def, lift_option_type_def]
 QED
-*)
 
 (* ===== External and special call Resume blocks ===== *)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_ExtCall_result]:
   rpt gen_tac >> strip_tac >>
   drule extcall_call_evaluation_safe_args >> strip_tac >>
@@ -2966,9 +3169,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_ExtCall_result]:
   rpt (qpat_x_assum `!a b c d. _` kall_tac) >>
   gvs[no_type_error_result_def] >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_Send]:
   rpt gen_tac >> strip_tac >>
   conj_tac
@@ -3007,9 +3208,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_Send]:
   qpat_x_assum `type_place_expr _ _ = SOME _` mp_tac >>
   simp[Once well_typed_expr_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_RawCallTarget]:
   rpt gen_tac >> strip_tac >>
   conj_tac
@@ -3054,9 +3253,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_RawCallTarget]:
       gvs[no_type_error_result_def] >> strip_tac >> gvs[]))) >>
   rpt strip_tac >> gvs[Once well_typed_expr_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_RawCallCalldataTarget]:
   rpt gen_tac >> strip_tac >> conj_tac
   >- (
@@ -3097,10 +3294,8 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_RawCallCalldataTarget]:
       gvs[no_type_error_result_def] >> strip_tac >> gvs[]))) >>
   rpt strip_tac >> gvs[Once well_typed_expr_def]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_RawLog]:
   rpt gen_tac >> strip_tac >>
   conj_tac
@@ -3144,9 +3339,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_RawLog]:
     strip_tac >> gvs[]) >>
   rpt strip_tac >> gvs[Once well_typed_expr_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_RawRevert]:
   rpt gen_tac >> strip_tac >>
   conj_tac
@@ -3180,9 +3373,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_RawRevert]:
     strip_tac >> gvs[]) >>
   rpt strip_tac >> gvs[Once well_typed_expr_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_SelfDestructTarget]:
   rpt gen_tac >> strip_tac >>
   conj_tac
@@ -3225,9 +3416,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_SelfDestructTarget]:
     strip_tac >> gvs[]) >>
   rpt strip_tac >> gvs[Once well_typed_expr_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Expr_Call_CreateTarget]:
   rpt gen_tac >> strip_tac >> conj_tac
   >- (strip_tac >>
@@ -3260,13 +3449,11 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_CreateTarget]:
   qpat_x_assum `type_place_expr env (Call _ _ _ _) = SOME _` mp_tac >>
   simp[Once well_typed_expr_def]
 QED
-*)
 
 
 
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Exprs_nil]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_exprs _ _ _ = _` mp_tac >>
@@ -3274,9 +3461,7 @@ Resume eval_scc_type_sound_results_mutual[Exprs_nil]:
   strip_tac >>
   gvs[no_type_error_result_def, exprs_runtime_typed_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Exprs_cons]:
   rpt gen_tac >> strip_tac >>
   drule exprs_cons_call_evaluation_safe_head >> strip_tac >>
@@ -3323,7 +3508,6 @@ Resume eval_scc_type_sound_results_mutual[Exprs_cons]:
   strip_tac >> rpt (qpat_x_assum `!x. _` kall_tac) >>
   gvs[no_type_error_result_def]
 QED
-*)
 
 (* Each transition root has exactly one semantic key and one suspended goal. *)
 val trace_root_labels = [
@@ -3437,7 +3621,7 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
       Cases_on `eval_base_place cx bt st` >>
       rename1 `eval_base_place cx bt st = (base_res,mid)` >>
       Cases_on `base_res` >>
-      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_place_def, AllCaseEqs()] >>
+      simp[Once eval_target_place_eq, bind_def, AllCaseEqs()] >>
       strip_tac >> gvs[well_typed_target_def] >>
       imp_res_tac vyperPlaceFramesTheory.get_place_state >> rpt BasicProvers.VAR_EQ_TAC >>
       qpat_x_assum `!env vt st res st'. _ ==> typed_scope_transition _ _` drule_all >>
@@ -3710,47 +3894,30 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
 )
   | _ => raise Fail ("Unknown Trace route: " ^ label)) g end;
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Target]:
   RESUME_TAC >> trace_result_tac "Trace_Target"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Base_SubscriptTarget]:
   RESUME_TAC >> trace_result_tac "Trace_Base_SubscriptTarget"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Base_AttributeTarget]:
   RESUME_TAC >> trace_result_tac "Trace_Base_AttributeTarget"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Base_TopLevelNameTarget]:
   RESUME_TAC >> trace_result_tac "Trace_Base_TopLevelNameTarget"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Base_NameTarget]:
   RESUME_TAC >> trace_result_tac "Trace_Base_NameTarget"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Exprs_cons]:
   RESUME_TAC >> trace_result_tac "Trace_Exprs_cons"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Exprs_nil]:
   RESUME_TAC >> trace_result_tac "Trace_Exprs_nil"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_CreateTarget]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Call_CreateTarget"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_SelfDestructTarget]:
   RESUME_TAC >> trace_value_start_tac >>
   drule selfdestruct_call_evaluation_safe_args >> strip_tac >>
@@ -3775,58 +3942,36 @@ Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_SelfDestructTarget]:
                  imp_res_tac transfer_value_scopes >> simp[]) >>
    first_assum ACCEPT_TAC)
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_RawRevert]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Call_RawRevert"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_RawLog]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Call_RawLog"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_RawCallCalldataTarget]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Call_RawCallCalldataTarget"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_RawCallTarget]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Call_RawCallTarget"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_IntCall]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Call_IntCall"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_ExtCall]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Call_ExtCall"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Call_Send]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Call_Send"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_TypeBuiltin]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_TypeBuiltin"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Pop]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Pop"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Builtin]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Builtin"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[TraceBuiltinBody]:
   RESUME_TAC >>
   qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
@@ -3953,13 +4098,9 @@ Resume eval_scc_type_sound_results_mutual[TraceBuiltinBody]:
       qexists_tac `args_st` >> simp[typed_scope_transition_scopes]) >>
   strip_tac >> gvs[]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Attribute]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Attribute"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Subscript]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
       IF (qpat_assum `well_typed_expr _ (Subscript _ _ _)` (K all_tac))
@@ -4026,23 +4167,15 @@ Resume eval_scc_type_sound_results_mutual[Trace_Expr_Subscript]:
       gvs[evaluation_state_component_equality] >>
       goal_assum drule >> simp[EVERY_APPEND])
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_StructLit]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_StructLit"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Literal]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Literal"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_IfExp]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_IfExp"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_FlagMember]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4051,19 +4184,13 @@ Resume eval_scc_type_sound_results_mutual[Trace_Expr_FlagMember]:
   drule lookup_flag_mem_state >> strip_tac >> gvs[] >>
   irule typed_scope_transition_refl
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_TopLevelName]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_TopLevelName"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Name]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Name"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_IntCall_Operands]:
   RESUME_TAC >>
   ntac 2 (pop_last_assum kall_tac) >>
@@ -4108,10 +4235,8 @@ Resume eval_scc_type_sound_results_mutual[Trace_IntCall_Operands]:
   Cases_on `FST tup = View \/ FST tup = Pure` >>
   gvs[return_def, AllCaseEqs()]
 QED
-*)
 
 (* External calls evaluate every operand before the shared call helper. *)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_ExtCall_Operands]:
   RESUME_TAC >>
   drule extcall_call_evaluation_safe_args >> strip_tac >>
@@ -4169,9 +4294,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_ExtCall_Operands]:
   rpt (qpat_x_assum `!a b c d. _` kall_tac) >>
   gvs[] >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Create_Operands]:
   RESUME_TAC >>
   drule create_call_evaluation_safe_args >> strip_tac >>
@@ -4195,7 +4318,6 @@ Resume eval_scc_type_sound_results_mutual[Trace_Create_Operands]:
   drule eval_create_preserves_scopes_immutables >> strip_tac >>
   metis_tac[typed_scope_transition_trans, typed_scope_transition_scopes]
 QED
-*)
 
 
 
@@ -4224,7 +4346,6 @@ val _ = let
  in List.app check live_root_labels end;
 *)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Name]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4234,15 +4355,11 @@ Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Name]:
   irule live_memory_result_fresh >> goal_assum (drule_at Any) >>
   simp[memory_eval_path_def, subscripts_type_def, evaluate_subscripts_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_TopLevelName]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   pure_once_rewrite_tac[evaluate_def] >> metis_tac[lookup_global_live]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_FlagMember]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >> PairCases_on `nsid` >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4253,107 +4370,71 @@ Resume eval_scc_type_sound_results_mutual[LiveRootExpr_FlagMember]:
   Cases_on `INDEX_OF mid x'` >>
   gvs[return_def, raise_def, live_memory_result_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_IfExp]:
   RESUME_TAC >> trace_value_start_tac >>
   qpat_x_assum `well_typed_expr _ _` mp_tac >>
   simp[NoAsms, Once well_typed_expr_def] >> strip_tac >>
   suspend "Live_IfExp_Selected_Conversion"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Literal]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[NoAsms, Once evaluate_def, return_def] >> strip_tac >>
   gvs[live_memory_result_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_StructLit]:
   RESUME_TAC >> trace_value_start_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
   strip_tac >> gvs[live_memory_result_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Subscript]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   suspend "Live_Subscript_Capture_Index_Selection"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Attribute]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   suspend "Live_Attribute_Capture_Selection"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Builtin]:
   RESUME_TAC >> trace_value_start_tac >>
   suspend "Live_Builtin_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_TypeBuiltin]:
   RESUME_TAC >> trace_value_start_tac >>
   suspend "Live_TypeBuiltin_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Pop]:
   RESUME_TAC >> trace_value_start_tac >>
   suspend "Live_Pop_Retained_Owner"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_IntCall]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_IntCall_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_ExtCall]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_ExtCall_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_Send]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_Send_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_RawCallTarget]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_RawCall_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_RawCallCalldataTarget]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_RawCallCalldata_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_RawLog]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_RawLog_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_RawRevert]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_RawRevert_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_SelfDestructTarget]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_SelfDestruct_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Call_CreateTarget]:
   RESUME_TAC >> trace_value_start_tac >> suspend "Live_Create_Returned_Result"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_NameTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
@@ -4364,31 +4445,23 @@ Resume eval_scc_type_sound_results_mutual[LiveRootBase_NameTarget]:
   goal_assum (drule_at Any) >>
   simp[evaluate_subscripts_def, memory_eval_path_def, subscripts_type_def, subscript_type_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_TopLevelNameTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
   pure_once_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >> metis_tac[lookup_global_live]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_AttributeTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_place_target _ (AttributeTarget _ _) = SOME _` mp_tac >>
   rewrite_tac[type_place_target_AttributeTarget] >> strip_tac >>
   suspend "Live_Base_Attribute_Selection"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_SubscriptTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_place_target _ (SubscriptTarget _ _) = SOME _` mp_tac >>
   rewrite_tac[type_place_target_SubscriptTarget] >> strip_tac >>
   suspend "Live_Base_Subscript_Capture_Index_Selection"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[LiveRootTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
@@ -4398,11 +4471,10 @@ Resume eval_scc_type_sound_results_mutual[LiveRootTarget]:
   qpat_x_assum `!env vt st res st'. _ ==> (case _ of INL pv => live_memory_result _ _ | INR _ => T)`
     (drule_all_then assume_tac) >>
   Cases_on `res` >> gvs[get_place_def, return_def, raise_def, AllCaseEqs()] >>
+  rename1 `get_place pv _ = (INL _,_)` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[TargetPlace]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   gvs[well_typed_target_def] >>
@@ -4417,10 +4489,8 @@ Resume eval_scc_type_sound_results_mutual[TargetPlace]:
   gvs[get_place_def, return_def, raise_def, AllCaseEqs(), is_HashMapRef_def,
       eval_result_typed_def, no_type_error_result_def]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Assign_Base_sequence]:
   RESUME_TAC >> rpt gen_tac >> rpt (disch_then strip_assume_tac) >>
   `?tty. well_typed_atarget env (BaseTarget bt) tty /\
@@ -4475,11 +4545,9 @@ Resume eval_scc_type_sound_results_mutual[Assign_Base_sequence]:
       drule eval_target_place_no_control >> simp[]) >>
   simp_tac (srw_ss()) [] >> suspend "Assign_Base_write"
 QED
-*)
 
 (* The RHS value is read before the target resolves, so only the target's
    state reaches the write. *)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Assign_Base_write]:
   RESUME_TAC >>
   POP_ASSUM_LIST (map_every assume_tac o List.filter (not o is_forall o concl)) >>
@@ -4498,9 +4566,7 @@ Resume eval_scc_type_sound_results_mutual[Assign_Base_write]:
   irule no_control_exc_return_exception_typed >>
   drule write_place_no_control >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AugAssign_place]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
@@ -4542,9 +4608,7 @@ Resume eval_scc_type_sound_results_mutual[AugAssign_place]:
       drule read_place_no_control >> simp[],
     simp_tac (srw_ss()) [] >> suspend "AugAssign_rhs"])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AugAssign_rhs]:
   RESUME_TAC >>
   qmatch_assum_rename_tac `read_place cx p target_st = (INL cur,target_st)` >>
@@ -4565,9 +4629,7 @@ Resume eval_scc_type_sound_results_mutual[AugAssign_rhs]:
       drule eval_expr_exception_return_typed >> simp[],
     simp_tac (srw_ss()) [] >> suspend "AugAssign_write"])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AugAssign_write]:
   RESUME_TAC >>
   POP_ASSUM_LIST (map_every assume_tac o List.filter (not o is_forall o concl)) >>
@@ -4589,9 +4651,7 @@ Resume eval_scc_type_sound_results_mutual[AugAssign_write]:
       drule read_result_no_control >> simp[no_control_exc_return_exception_typed]) >>
   simp[] >> strip_tac >> suspend "AugAssign_value_write"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AugAssign_value_write]:
   RESUME_TAC >>
   qmatch_assum_rename_tac `read_result cx rhs rhs_st = (INL right,rhs_st)` >>
@@ -4618,10 +4678,8 @@ Resume eval_scc_type_sound_results_mutual[AugAssign_value_write]:
       drule write_place_no_control >> simp[no_control_exc_return_exception_typed]) >>
   simp[return_exception_typed_def]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[TupleStore_BaseTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `well_typed_atarget _ _ _` mp_tac >>
@@ -4645,9 +4703,7 @@ Resume eval_scc_type_sound_results_mutual[TupleStore_BaseTarget]:
     simp[eval_result_typed_def] >>
   drule_all typed_target_place_write_sound >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[TupleStore_TupleTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   gvs[well_typed_atarget_def, int_calls_atarget_def] >>
@@ -4656,28 +4712,20 @@ Resume eval_scc_type_sound_results_mutual[TupleStore_TupleTarget]:
   simp[Once evaluate_def] >> strip_tac >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[TupleStores_nil_nil]:
   RESUME_TAC >> rpt strip_tac >>
   gvs[Once evaluate_def, return_def, no_type_error_result_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[TupleStores_nil_cons]:
   RESUME_TAC >> rpt strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[TupleStores_cons_nil]:
   RESUME_TAC >> rpt strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[TupleStores_cons_cons]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   rename1 `assign_tuple_target_list cx (g::gs) (v::vs) st = (res,st')` >>
@@ -4706,10 +4754,8 @@ Resume eval_scc_type_sound_results_mutual[TupleStores_cons_cons]:
   simp_tac (srw_ss()) [] >> strip_tac >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_NameTarget]:
   RESUME_TAC >> rpt strip_tac >>
   `?ty. vt = Type ty` by gvs[well_typed_expr_def, AllCaseEqs()] >>
@@ -4720,17 +4766,13 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_NameTarget]:
   simp[writable_place_result_def, runtime_place_writable_def,
        mutable_place_path_def] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_TopLevelNameTarget]:
   RESUME_TAC >> rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
   rewrite_tac[Once eval_base_place_eqs, Once evaluate_def] >> metis_tac[lookup_global_writable]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_AttributeTarget]:
   RESUME_TAC >> rpt gen_tac >>
   rewrite_tac[type_place_target_AttributeTarget] >> strip_tac >>
@@ -4750,9 +4792,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_AttributeTarget]:
   qexists_tac `Type ty` >> Cases_on `tgt_ty` >>
   gvs[target_path_step_type_def, attribute_type_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
   RESUME_TAC >> rpt gen_tac >>
   rewrite_tac[type_place_target_SubscriptTarget] >> strip_tac >>
@@ -4795,9 +4835,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
   drule_all subscript_vtype_result_step_type >> strip_tac >>
   drule_all extend_place_writable >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[WritableRootTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   gvs[well_typed_target_def] >> Cases_on `res` >> simp[] >>
@@ -4810,7 +4848,6 @@ Resume eval_scc_type_sound_results_mutual[WritableRootTarget]:
   qmatch_assum_rename_tac `get_place resolved_pv from_st = (INL resolved_place,target_st)` >>
   Cases_on `resolved_pv` >> gvs[get_place_def, return_def, raise_def]
 QED
-*)
 
 (* Exhaustive coverage audit, including descendant labels. This is diagnostic:
    Finalise below remains the only assembly operation. *)
@@ -4844,7 +4881,6 @@ in walk parent end;
 
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_Base_Attribute_Selection]:
   RESUME_TAC >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
@@ -4857,9 +4893,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Attribute_Selection]:
   Cases_on `res` >> gvs[] >>
   drule_all extend_typed_result_live >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_IntCall_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4868,9 +4902,7 @@ Resume eval_scc_type_sound_results_mutual[Live_IntCall_Returned_Result]:
        AllCaseEqs(), live_memory_result_def] >>
   strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Base_Attribute_Selection]:
   RESUME_TAC >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
@@ -4882,9 +4914,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_Base_Attribute_Selection]:
   qpat_x_assum `st' = _` SUBST1_TAC >>
   gvs[typed_scope_transition_def] >> goal_assum drule >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_Create_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4895,9 +4925,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Create_Returned_Result]:
   strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   drule eval_create_success_value >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_ExtCall_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4907,9 +4935,7 @@ Resume eval_scc_type_sound_results_mutual[Live_ExtCall_Returned_Result]:
   strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   drule eval_ext_call_success_value >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_RawLog_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4918,9 +4944,7 @@ Resume eval_scc_type_sound_results_mutual[Live_RawLog_Returned_Result]:
        assert_def, return_def, raise_def, AllCaseEqs(), live_memory_result_def] >>
   strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_RawRevert_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4929,17 +4953,13 @@ Resume eval_scc_type_sound_results_mutual[Live_RawRevert_Returned_Result]:
        assert_def, return_def, raise_def, AllCaseEqs(), live_memory_result_def] >>
   strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_SelfDestruct_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[selfdestruct_no_success]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_Send_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4950,9 +4970,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Send_Returned_Result]:
   strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   drule eval_send_success_value >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_RawCall_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4962,9 +4980,7 @@ Resume eval_scc_type_sound_results_mutual[Live_RawCall_Returned_Result]:
   strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   drule eval_raw_call_success_value >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_RawCallCalldata_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4974,9 +4990,7 @@ Resume eval_scc_type_sound_results_mutual[Live_RawCallCalldata_Returned_Result]:
   strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   drule eval_raw_call_success_value >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_Builtin_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4985,9 +4999,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Builtin_Returned_Result]:
        assert_def, return_def, raise_def, AllCaseEqs(), live_memory_result_def] >>
   strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_TypeBuiltin_Returned_Result]:
   RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -4996,9 +5008,7 @@ Resume eval_scc_type_sound_results_mutual[Live_TypeBuiltin_Returned_Result]:
        assert_def, return_def, raise_def, AllCaseEqs(), live_memory_result_def] >>
   strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Attribute_Selection]:
   RESUME_TAC >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_expr (Attribute _ _ _))`
@@ -5023,9 +5033,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_Attribute_Selection]:
   qpat_x_assum `st' = _` SUBST1_TAC >>
   gvs[typed_scope_transition_def] >> goal_assum drule >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_Attribute_Capture_Selection]:
   RESUME_TAC >>
   FIRST [
@@ -5056,9 +5064,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Attribute_Capture_Selection]:
   qexistsl_tac [`env`, `Type (expr_type e)`] >>
   simp[typed_scope_transition_refl, vyperImmutableMetadataFrameTheory.immutable_metadata_frame_refl]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_Pop_Retained_Owner]:
   RESUME_TAC >>
   rename1 `eval_expr cx (Pop ty bt) st = (res,st')` >>
@@ -5090,9 +5096,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Pop_Retained_Owner]:
   impl_tac >- (Cases_on `x` >> gvs[live_memory_result_def] >> metis_tac[]) >>
   simp[live_memory_result_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Pop_Target]:
   RESUME_TAC >>
   rename1 `eval_expr cx (Pop ty bt) st = (res,st')` >>
@@ -5125,9 +5129,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_Pop_Target]:
   goal_assum (drule_at (Pat `pop_place _ _ _ = _`)) >>
   qexistsl_tac [`env`,`tv`,`n`] >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_Subscript_Capture_Index_Selection]:
   RESUME_TAC >>
   IF (qpat_assum `well_typed_expr _ (Subscript _ _ _)` (K all_tac))
@@ -5199,9 +5201,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Subscript_Capture_Index_Selection
   goal_assum (drule_at Any) >> simp[] >>
   drule eval_expr_immutable_metadata_frame >> simp[])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
   RESUME_TAC >>
   qpat_x_assum `type_place_target env (SubscriptTarget _ _) = SOME _` mp_tac >>
@@ -5237,9 +5237,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
   gvs[evaluation_state_component_equality, typed_scope_transition_def] >>
   metis_tac[typed_scope_trace_append])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Selection]:
   RESUME_TAC >>
   qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
@@ -5288,9 +5286,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Sele
   irule extend_typed_result_live >> goal_assum (drule_at Any) >>
   goal_assum (drule_at Any) >> simp[] >> goal_assum drule)
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[Live_IfExp_Selected_Conversion]:
   RESUME_TAC >>
   qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
@@ -5332,9 +5328,7 @@ Resume eval_scc_type_sound_results_mutual[Live_IfExp_Selected_Conversion]:
   gvs[] >> drule_all conditional_result_live_typed >> strip_tac >> gvs[] >>
   Cases_on `res` >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[RaiseCustomError]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum
@@ -5404,10 +5398,8 @@ Resume eval_scc_type_sound_results_mutual[RaiseCustomError]:
   disch_then (qspecl_then [`ret_ty`, `env`] mp_tac) >>
   simp[return_exception_typed_def]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_scc_type_sound_results_mutual[AssertCustomError]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum
@@ -5519,10 +5511,106 @@ Resume eval_scc_type_sound_results_mutual[AssertCustomError]:
   gvs[no_type_error_result_def] >>
   drule_all eval_expr_exception_return_typed >> simp[]
 QED
-*)
 
 
-(* Finalise eval_scc_type_sound_results_mutual *)
+Theorem type_sound_live_trace[local]:
+  live_memory_result (st with storage_trace := trace) pv <=> live_memory_result st pv
+Proof
+  Cases_on `pv` >> simp[live_memory_result_def] >>
+  rename1 `PlaceR p` >> Cases_on `p` >> simp[live_memory_result_def]
+QED
+
+Resume eval_scc_type_sound_results_mutual[ReferenceIndices_NameTarget]:
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `eval_target_reference _ (NameTarget _) _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+       type_check_def, check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+  strip_tac >> gvs[]
+QED
+
+Resume eval_scc_type_sound_results_mutual[ReferenceIndices_TopLevelNameTarget]:
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `eval_target_reference _ (TopLevelNameTarget _) _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
+  strip_tac >> gvs[]
+QED
+
+Resume eval_scc_type_sound_results_mutual[ReferenceIndices_AttributeTarget]:
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `type_place_target _ (AttributeTarget _ _) = SOME _` mp_tac >>
+  rewrite_tac[type_place_target_AttributeTarget] >> strip_tac >>
+  qpat_x_assum `call_evaluation_safe _ (int_calls_target (AttributeTarget _ _))` mp_tac >>
+  simp[NoAsms, int_calls_expr_def] >> strip_tac >>
+  qpat_x_assum `eval_target_reference _ (AttributeTarget _ _) _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs(),
+       pairTheory.UNCURRY] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  rename1 `eval_target_reference cx bt st = (INL captured,st1)` >>
+  PairCases_on `captured` >> fs[] >>
+  qpat_x_assum `!env vt st pv ancestors st'. _ ==> EVERY _ _`
+    (drule_all_then assume_tac) >>
+  drule vyperPlaceFramesTheory.extend_place_state >> strip_tac >>
+  qpat_x_assum `st' = _` SUBST1_TAC >>
+  fs[EVERY_MEM, FORALL_PROD, type_sound_live_trace]
+QED
+
+Resume eval_scc_type_sound_results_mutual[ReferenceIndices_SubscriptTarget]:
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `type_place_target _ (SubscriptTarget _ _) = SOME _` mp_tac >>
+  rewrite_tac[type_place_target_SubscriptTarget] >> strip_tac >>
+  qpat_x_assum `call_evaluation_safe _ (int_calls_target (SubscriptTarget _ _))` mp_tac >>
+  simp[NoAsms, int_calls_expr_def] >> strip_tac >>
+  drule_then assume_tac call_evaluation_safe_append_left >>
+  drule_then assume_tac call_evaluation_safe_append_right >>
+  qpat_x_assum `eval_target_reference _ (SubscriptTarget _ _) _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs(),
+       pairTheory.UNCURRY] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  rename1 `eval_target_reference cx bt st = (INL captured,st1)` >>
+  PairCases_on `captured` >>
+  rule_assum_tac (PURE_REWRITE_RULE [FST, SND]) >> pure_rewrite_tac[FST, SND] >>
+  rename1 `eval_target_reference _ _ _ = (INL (base_pv,anc),_)` >>
+  rename1 `eval_expr cx e st1 = (INL idx,st2)` >>
+  rename1 `read_result cx idx st2 = (INL v,st3)` >>
+  drule_then SUBST_ALL_TAC read_result_state >>
+  drule_then assume_tac type_sound_reference_projection >>
+  qpat_x_assum `!env vt st pv ancestors st'. _ ==> EVERY _ _`
+    (drule_all_then assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> case res of INL pv => live_memory_result _ _ | INR _ => T`
+    (drule_all_then assume_tac) >>
+  qpat_x_assum `!s pv anc t. eval_target_reference _ _ _ = _ ==> _`
+    (drule_then strip_assume_tac) >>
+  qpat_x_assum `!env st res st'. _ ==> _ /\ !vt. _`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `well_typed_expr env e ==> _` (drule_then strip_assume_tac) >>
+  qpat_x_assum `!env st res st'. _ ==> typed_scope_transition _ _`
+    (qspecl_then [`env`,`st1`,`INL idx`,`st2`] mp_tac) >>
+  (impl_tac >- (conj_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >> simp[])) >> strip_tac >>
+  qpat_x_assum `!env st res st'. _ ==> case res of INL pv => live_memory_result _ _ | INR _ => T`
+    (qspecl_then [`env`,`st1`,`INL idx`,`st2`] mp_tac) >>
+  (impl_tac >- (conj_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >> simp[])) >> strip_tac >>
+  rpt (qpat_x_assum `!a. _` kall_tac) >>
+  fs[sumTheory.sum_case_def] >>
+  drule_all live_result_read_typed >> simp[] >> strip_tac >>
+  `expr_result_typed env e (Value v)` by
+    gvs[expr_result_typed_def, expr_runtime_typed_def, value_runtime_typed_def,
+        value_result_typed_def] >>
+  drule_then assume_tac eval_expr_immutable_metadata_frame >>
+  drule_all_then assume_tac type_sound_captured_indices_transport >>
+  `eval_result_typed (env,cx,st2) base_pv vt'` by
+    (irule eval_result_typed_transport >> goal_assum drule_all) >>
+  `live_memory_result st2 base_pv` by metis_tac[live_result_transport] >>
+  `well_formed_vtype env.type_defs vt'` by
+    metis_tac[type_place_target_well_formed_vtype_stmt] >>
+  `case base_pv of Value _ => F | _ => T` by
+    (drule eval_base_place_result_shape >> strip_tac >> gvs[]) >>
+  drule vyperPlaceFramesTheory.extend_place_state >> strip_tac >>
+  qpat_x_assum `st' = _` SUBST1_TAC >>
+  simp[EVERY_APPEND, type_sound_live_trace] >>
+  qexistsl_tac [`e`, `vt'`, `vt`] >> simp[]
+QED
+
+Finalise eval_scc_type_sound_results_mutual
 
 Theorem eval_scc_type_sound_mutual =
   LIST_CONJ (List.take (CONJUNCTS eval_scc_type_sound_results_mutual, 10));
@@ -5536,7 +5624,6 @@ Theorem eval_expr_read_type_sound:
   state_well_typed st' /\ no_type_error_result res /\
   (case res of INL v => value_runtime_typed env (expr_type e) v | INR _ => T)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   qspecl_then [`cx`,`e`] strip_assume_tac (cj 5 eval_scc_type_sound_mutual) >>
   qpat_x_assum `bind _ _ _ = _` mp_tac >>
@@ -5555,6 +5642,4 @@ Proof
   >~ [`no_type_error_result (INR _)`]
   >- gvs[no_type_error_result_def] >>
   drule_all live_result_read_typed >> strip_tac >> simp[]
-*)
-  cheat
 QED
