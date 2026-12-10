@@ -581,49 +581,6 @@ Proof
   prove_walk_stopped_selection focus_uniform_frontier focus_packet_coverage
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `fin = asm_opt_finalizer ==>
-     label_flow_own_ok unit.cu_context /\
-     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-        ~MEM (Label "code_end") inst.inst_operands) /\
-     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                       ds.ds_items) unit.cu_data_segment /\
-     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
-                  MEM (Label "runtime_begin") inst.inst_operands) ==>
-       EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)` by
-    (disch_tac >> qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
-       (fn th => mp_tac th >> asm_rewrite_tac [] >> metis_tac[])) >>
-  drule_all_then (map_every assume_tac o CONJUNCTS) focus_own_finalizer_setup >>
-  qpat_x_assum `?B. !n ast. _ ==> n <= B /\ _` (qx_choose_then `B` assume_tac) >>
-  drule_all_then assume_tac focus_false_codegen_context >>
-  `vs0.vs_gas_readings = gas_readings es0` by
-    (qpat_assum `asm_frame_rel_tail [] prog' _ _ _ _`
-       (mp_tac o CONJUNCT2 o REWRITE_RULE [asm_frame_rel_tail_def]) >>
-     simp[entry_asm_state_def]) >>
-  `code_labels_agree prog (lo_reloc prog prog')` by simp[lo_reloc_code_labels_agree] >>
-  `!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP (lo_reloc prog prog') l)` by
-    fs[codegen_asm_entry_rel_reloc_def] >>
-  `n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp` by
-    fs[codegen_asm_entry_rel_reloc_def] >>
-  `fin = asm_opt_finalizer ==>
-       (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-                  ~MEM (Label "code_end") inst.inst_operands) /\
-       EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                         ds.ds_items) unit.cu_data_segment /\
-       ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
-                   MEM inst (fn_insts fn) /\
-                   MEM (Label "runtime_begin") inst.inst_operands) ==>
-        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
-       LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
-    (disch_tac >>
-     qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
-       (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
-  suspend "callbacks"
-QED
-*)
 Theorem focus_walk_stopped_selection_own:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\
@@ -1060,10 +1017,47 @@ Theorem focus_walk_stopped_selection_own:
       LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw ==>
       ?rest. MAP project sites = markf (raw ++ [0w]) ++ rest)
 Proof
-  cheat
+  PURE_REWRITE_TAC [LET_THM] >> BETA_TAC >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fin = asm_opt_finalizer ==>
+     label_flow_own_ok unit.cu_context /\
+     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+        ~MEM (Label "code_end") inst.inst_operands) /\
+     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                       ds.ds_items) unit.cu_data_segment /\
+     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+                  MEM (Label "runtime_begin") inst.inst_operands) ==>
+       EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)` by
+    (disch_tac >> qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+       (fn th => mp_tac th >> asm_rewrite_tac [] >> metis_tac[])) >>
+  drule_all_then (map_every assume_tac o CONJUNCTS) focus_own_finalizer_setup >>
+  qpat_x_assum `?B. !n ast. _ ==> n <= B /\ _` (qx_choose_then `B` assume_tac) >>
+  drule_all_then assume_tac focus_false_codegen_context >>
+  `vs0.vs_gas_readings = gas_readings es0` by
+    (qpat_assum `asm_frame_rel_tail [] prog' _ _ _ _`
+       (mp_tac o CONJUNCT2 o REWRITE_RULE [asm_frame_rel_tail_def]) >>
+     simp[entry_asm_state_def]) >>
+  `code_labels_agree prog (lo_reloc prog prog')` by simp[lo_reloc_code_labels_agree] >>
+  `!l. FLOOKUP vs0.vs_labels l = OPTION_MAP n2w (FLOOKUP (lo_reloc prog prog') l)` by
+    fs[codegen_asm_entry_rel_reloc_def] >>
+  `n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp` by
+    fs[codegen_asm_entry_rel_reloc_def] >>
+  `fin = asm_opt_finalizer ==>
+       (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+                  ~MEM (Label "code_end") inst.inst_operands) /\
+       EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                         ds.ds_items) unit.cu_data_segment /\
+       ((?fn inst. MEM fn unit.cu_context.ctx_functions /\
+                   MEM inst (fn_insts fn) /\
+                   MEM (Label "runtime_begin") inst.inst_operands) ==>
+        EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment) /\
+       LENGTH vs0.vs_data_section < dimword (:256) DIV 2` by
+    (disch_tac >>
+     qpat_assum `fin = asm_opt_finalizer ==> label_flow_own_ok _ /\ _`
+       (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+  suspend "callbacks"
 QED
 
-(*
 Resume focus_walk_stopped_selection_own[callbacks]:
   `fin = asm_opt_finalizer ==> focus_s7_symbolic_context_own T out.po_unit prog` by
     (disch_tac >>
@@ -1084,10 +1078,7 @@ Resume focus_walk_stopped_selection_own[callbacks]:
   disch_then assume_tac >>
   suspend "frontier"
 QED
-*)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-(*
 Resume focus_walk_stopped_selection_own[frontier]:
   `!l. MEM (AsmDataHeader l) prog ==> l IN FDOM (asm_data_env prog' vs0.vs_code)` by
     (Cases_on `fin = asm_opt_finalizer`
@@ -1149,16 +1140,9 @@ Resume focus_walk_stopped_selection_own[frontier]:
      disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   suspend "packet"
 QED
-*)
-*)
-(*
-Resume focus_walk_stopped_selection_own[frontier]:
-  cheat
-QED
-*)
 
-(*
 Resume focus_walk_stopped_selection_own[packet]:
+  `w2n vs0.vs_initial_fmp <= w2n (fmp:bytes32)` by fs[fmp_variant_room_def] >>
   let
     fun installed_rule th = BETA_RULE (Q.INST
       [`asm_lo` |-> `lo_reloc prog prog'`,
@@ -1178,9 +1162,8 @@ Resume focus_walk_stopped_selection_own[packet]:
     prove_walk_stopped_selection frontier coverage
   end
 QED
-*)
 
-(* Finalise focus_walk_stopped_selection_own *)
+Finalise focus_walk_stopped_selection_own
 
 
 Triviality focus_cursor_readings:
@@ -9052,7 +9035,6 @@ Resume focus_stopped_filling_replay_for[static_failed_cut_events]:
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[NoAsms,Abbr `Kroot`,Abbr `orc`])
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume focus_stopped_filling_replay_for[memory_before_visit]:
   `generate_context_plan (stage 9) = SOME cpl` by
     (qpat_assum `stage 9 = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
@@ -9151,10 +9133,6 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
     (qspecl_then [`key_tail`,`u`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[in_static_abort_prefix_def]))) >>
   DISCH_THEN ACCEPT_TAC
-QED
-*)
-Resume focus_stopped_filling_replay_for[memory_before_visit]:
-  cheat
 QED
 
 Resume focus_stopped_filling_replay_for[offset_before_visit]:
