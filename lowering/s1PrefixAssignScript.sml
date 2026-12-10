@@ -1359,7 +1359,6 @@ Theorem body_assign_toplevel_copy_prefix:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget (TopLevelNameTarget nsid)) e)))
       (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   PairCases_on `nsid` >> rename1 `supported_variable_decl tops (src,id) = _` >>
   drule_then strip_assume_tac bodyStorageMetadataTheory.supported_variable_decl_mem >>
@@ -1373,6 +1372,33 @@ Proof
   `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
     (drule contract_inv_unqualified_variable_keys >> simp[]) >>
   drule_all_then strip_assume_tac supported_variable_decl_storage_binding >>
+  Cases_on `is_empty_value_expr e /\ is_slot_aggregate ty`
+  >- (qpat_x_assum `is_empty_value_expr _ /\ _` (CONJUNCTS_THEN ASSUME_TAC) >>
+      drule_then (assume_tac o CONJUNCT2)
+        bodyInvCodePropsTheory.body_inv_module_locations >>
+      `target_in_slot_storage cenv (TopLevelNameTarget (NONE,id))` by
+        (drule_all_then (mp_tac o CONJUNCT1 o CONJUNCT2 o SPEC_ALL)
+           build_compile_env_storage_binding >>
+         simp[compileVyperTheory.build_compile_env_def] >>
+         rpt (pairarg_tac >> simp[]) >>
+         Cases_on `mut = Transient` >> simp[target_in_slot_storage_def]) >>
+      Q.SUBGOAL_THEN
+        `has_length_word (expr_type e) \/
+         (is_slot_aggregate (expr_type e) /\
+          target_in_slot_storage cenv (TopLevelNameTarget (NONE,id)))` ASSUME_TAC
+      >- simp[] >>
+      Q.SUBGOAL_THEN
+        `~immutable_root cx (TopLevelNameTarget (NONE,id)) \/
+         (?root. TopLevelNameTarget (NONE,id) = TopLevelNameTarget root)` ASSUME_TAC
+      >- simp[] >>
+      irule body_assign_residual_empty_from_target >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      irule body_assign_residual_target_write_prefix >>
+      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `expr_sim_inv_mods [(NONE,tops)] cenv cx env es` by fs[expr_sim_inv_split_def] >>
   drule_then assume_tac expr_sim_inv_mods_env >>
   `FLOOKUP env.bare_global_assignable (NONE,id) = NONE` by
@@ -1409,9 +1435,15 @@ Proof
        find_var_decl_by_name id ts = SOME (StorageVarDecl tr ty,id) /\
        lookup_var_slot_from_layout cx tr NONE id = SOME slot` ASSUME_TAC
   >- (simp[] >> goal_assum (drule_at Any)) >>
-  drule_all_then strip_assume_tac (SIMP_RULE (srw_ss()) []
-      (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
-               `nsid` |-> `(NONE,id)`] body_assign_toplevel_copy_entry)) >>
+  mp_tac (body_assign_toplevel_copy_entry
+    |> INST_TYPE [alpha |-> ``:256``]
+    |> Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+               `nsid` |-> `(NONE,id)`, `ce` |-> `cenv'`,
+               `H` |-> `storage_trace_horizon es.storage_trace`]
+    |> SIMP_RULE (srw_ss()) []) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> fs[DE_MORGAN_THM]) >>
+  strip_tac >>
   `expr_body_pre cenv cx env e es` by
     (drule_then assume_tac bodyInvMetadataPropsTheory.contract_inv_type_env >>
      simp[expr_body_pre_split_def] >>
@@ -1470,6 +1502,4 @@ Proof
   simp[ignore_bind_def, record_storage_event_def, bind_def, return_def,
        write_storage_slot_eq, set_storage_def] >>
   strip_tac >> gvs[DROP_APPEND1]
-*)
-  cheat
 QED
