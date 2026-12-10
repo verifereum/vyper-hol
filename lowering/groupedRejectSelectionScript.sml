@@ -194,7 +194,6 @@ Triviality row22_selected_initializer_syntax:
     ~supported_expr_exists (^checked_default_expr common.ec_env) e) vars /\
   acyclic_struct_metadata common.ec_env.ce_struct_fields
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY external_defaults_no_sha256 (FST (classify_functions tops))` by
     (qpat_assum `lower_vyper_runtime_unit _ _ = _` mp_tac >>
@@ -208,8 +207,6 @@ Proof
   simp[] >> qpat_x_assum `EVERY _ specs` mp_tac >>
   qpat_assum `MAP _ vars = specs` (SUBST1_TAC o SYM) >>
   simp[EVERY_MAP] >> match_mp_tac EVERY_MONOTONIC >> simp[pairTheory.FORALL_PROD]
-*)
-  cheat
 QED
 
 Theorem row22_selected_start_with_cut:
