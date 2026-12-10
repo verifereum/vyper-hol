@@ -632,7 +632,8 @@ Proof
     fs[target_post_def, value_type_place_def] >>
   `target_subscript_suffix cenv e rb iop sn = (r,sb)` by
     (fs[array_tail_packet_def] >>
-     drule target_subscript_compile_decompose >> strip_tac >> gvs[]) >>
+     drule target_subscript_compile_decompose >>
+     disch_then (qx_choosel_then [`rb0`, `sm0`] strip_assume_tac) >> gvs[]) >>
   qpat_x_assum `target_subscript_suffix _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss()) [target_subscript_suffix_def] >> strip_tac >>
   Cases_on `(if (case bd of Dynamic _ => T | _ => F)
