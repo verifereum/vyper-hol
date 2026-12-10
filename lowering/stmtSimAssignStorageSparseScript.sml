@@ -46,14 +46,13 @@ Theorem copy_elements_open[local]:
     compile_copy_elements_to_slots cenv src slot elem cnt tr s = (u,t) ==>
     ~block_is_terminated t
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >>
-  simp[Once compile_store_slots_def, LET_THM, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def] >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+    LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+    fragFuelTheory.comp_bind_return, pairTheory.UNCURRY, end_slot_loop_def] >>
+  simp[comp_bind_def, comp_return_def, LET_THM] >>
   rpt (pairarg_tac >> simp[]) >>
   strip_tac >> gvs[new_block_def, block_is_terminated_def]
-*)
-  cheat
 QED
 
 (* An ABI-dynamic type that is not a bytestring is an array, or a tuple or

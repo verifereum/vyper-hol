@@ -366,9 +366,10 @@ Theorem store_slots_elements_layout:
     emit_inst JMP [Label hdr] [] tail2 = ((),tail3) /\
     new_block exit tail3 = (tail3.cs_current_bb,sb)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once compile_store_slots_def, LET_THM,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+    LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+    fragFuelTheory.comp_bind_return, pairTheory.UNCURRY, end_slot_loop_def] >>
+  simp[comp_bind_def, comp_return_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   rename1 `compile_store_slots cenv sp dp elem tr sc = ((),sd)` >>
   `ci_mono sc sd` by
@@ -396,8 +397,6 @@ Proof
   >- (simp[not_fresh_at_def] >> qexists_tac `sa.cs_next_var` >> simp[]) >>
   strip_tac >> irule fragExecTheory.fn_has_code_mid >>
   gvs[ci_mono_def] >> qexistsl_tac [`sf`, `sa`] >> simp[]
-*)
-  cheat
 QED
 
 Theorem store_slots_normalize_fold:
