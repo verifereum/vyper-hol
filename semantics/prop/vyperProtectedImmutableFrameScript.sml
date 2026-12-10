@@ -184,7 +184,7 @@ Proof
   irule protected_write_frame >> simp[]
 QED
 
-Theorem protected_extend_storage_array_immutables[local]:
+Theorem protected_extend_storage_array_immutables:
   extend_storage_array cx tr slot tv vs st = (res,st') ==>
   st'.immutables = st.immutables
 Proof
