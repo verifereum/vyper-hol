@@ -4534,13 +4534,10 @@ Theorem append_subscript_operand_var[local]:
    compile_array_subscript bop kop is_dyn arr_count ws elem_sz is_signed loader sa = (op,sb)) ==>
   ?x. op = Var x
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   simp[compile_mapping_subscript_def,compile_array_subscript_def,LET_THM,
        comp_bind_def,comp_ignore_bind_def,comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   drule emitHelperPropsTheory.emitted_insts_emit_op >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem append_nested_target_operand_var[local]:
@@ -4549,23 +4546,24 @@ Theorem append_nested_target_operand_var[local]:
   compile_get_target_ptr compile_expr cenv t sa = (r,sb) ==>
   ?x. FST r = Var x
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> gvs[]
-  >- (qpat_x_assum `compile_get_target_ptr _ _ (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once compile_get_target_ptr_def,comp_bind_def,comp_return_def] >>
-      pairarg_tac >> simp[] >>
-      Cases_on `SND (SND result)` >> simp[]
-      >- (simp[comp_bind_def,comp_return_def] >>
+  >- (drule targetSubscriptContinuationTheory.target_subscript_compile_decompose >>
+      disch_then (qx_choosel_then [`rb`,`sm`] (CONJUNCTS_THEN2 assume_tac strip_assume_tac))
+      >- (qpat_x_assum `target_subscript_suffix _ _ _ _ _ = _` mp_tac >>
+          Cases_on `SND (SND rb)` >>
+          simp[targetSubscriptContinuationTheory.target_subscript_suffix_def,
+               LET_THM, comp_bind_def, comp_return_def]
+          >- (rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+              irule append_subscript_operand_var >> metis_tac[]) >>
+          rename1 `SND (SND rb) = SOME pty` >> Cases_on `pty` >>
+          simp[LET_THM, comp_bind_def, comp_return_def] >>
           rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
           irule append_subscript_operand_var >> metis_tac[])
-      >> rename1 `SND (SND result) = SOME pty` >> Cases_on `pty` >>
-      simp[comp_bind_def,comp_return_def] >>
-      rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-      irule append_subscript_operand_var >> metis_tac[]) >>
+      >- (simp[] >> irule append_subscript_operand_var >> metis_tac[]) >>
+      gvs[compile_tuple_subscript_def] >>
+      drule emitHelperPropsTheory.emitted_insts_emit_op >> metis_tac[]) >>
   drule targetPlaceSimCasesBaseTheory.compile_get_target_ptr_attr >>
   strip_tac >> gvs[] >> drule emitHelperPropsTheory.emitted_insts_emit_op >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem append_resolved_rhs_code_full:
