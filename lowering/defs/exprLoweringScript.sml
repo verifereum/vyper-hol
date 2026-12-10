@@ -1545,8 +1545,8 @@ Definition compile_bytelike_literal_def:
     od
 End
 
-(* The word a literal lowers to, NONE for one lowered into a memory buffer:
-   a dynamic bytestring or a string. *)
+(* The word compile_literal_vv gives a literal, NONE for one it lowers into
+   a memory buffer: a dynamic bytestring or a string. *)
 Definition literal_word_def:
   literal_word ty (BoolL T) = SOME 1w ∧
   literal_word ty (BoolL F) = SOME 0w ∧
@@ -1565,27 +1565,41 @@ Definition literal_word_def:
   literal_word ty (HexBytesL _) = NONE
 End
 
-(* The bytes of a literal lowered into a memory buffer. *)
-Definition literal_bytes_def:
-  literal_bytes (BytesL bs) = bs ∧
-  literal_bytes (HexBytesL bs) = bs ∧
-  literal_bytes (StringL s) = MAP (n2w o ORD) s ∧
-  literal_bytes _ = []
-End
-
 (* compile_literal_vv: returns vyper_value with type.
-   Word literals → StackValue.  Bytestring/string literals → LocatedValue LocMemory.
-   Python types a literal by its actual length before allocating it; the
-   surrounding declared bound does not enlarge the temporary. *)
+   Word literals → StackValue.  Bytestring/string literals → LocatedValue LocMemory. *)
 Definition compile_literal_vv_def:
-  compile_literal_vv ty l =
-    case literal_word ty l of
-      SOME w => return (StackValue ty (Lit w))
-    | NONE =>
-        do buf <- compile_bytelike_literal (literal_bytes l)
-                    (LENGTH (literal_bytes l));
-           return (LocatedValue ty (base_ptr buf))
-        od
+  compile_literal_vv ty (BoolL T) = return (StackValue ty (Lit 1w)) ∧
+  compile_literal_vv ty (BoolL F) = return (StackValue ty (Lit 0w)) ∧
+  compile_literal_vv ty (IntL n) = return (StackValue ty (Lit (i2w n))) ∧
+  compile_literal_vv ty (DecimalL n) = return (StackValue ty (Lit (i2w n))) ∧
+  (* BytesL: Fixed → word literal; Dynamic → memory buffer.
+     Discriminated by ty parameter (from Literal type literal). *)
+  compile_literal_vv ty (BytesL bs) =
+    (case ty of
+       BaseT (BytesT (Fixed m)) =>
+         return (StackValue ty (Lit (typed_val_to_w256 (BaseTV (BytesT (Fixed m))) (BytesV bs))))
+     | BaseT (BytesT (Dynamic max_len)) =>
+         (* Python types a literal by its actual length before allocating it;
+            the surrounding declared bound does not enlarge the temporary. *)
+         do buf <- compile_bytelike_literal bs (LENGTH bs);
+            return (LocatedValue ty (base_ptr buf))
+         od
+     | _ => (* AddressT or fallback: treat as word *)
+         return (StackValue ty (Lit (typed_val_to_w256 (BaseTV AddressT) (BytesV bs))))) ∧
+  compile_literal_vv ty (StringL s) =
+    (case ty of
+       BaseT (StringT max_len) =>
+         do buf <- compile_bytelike_literal (MAP (n2w o ORD) s) (LENGTH s);
+            return (LocatedValue ty (base_ptr buf))
+         od
+     | _ => (* fallback: use string length *)
+         do buf <- compile_bytelike_literal (MAP (n2w o ORD) s) (LENGTH s);
+            return (LocatedValue ty (base_ptr buf))
+         od) ∧
+  compile_literal_vv ty (HexBytesL bs) =
+    do buf <- compile_bytelike_literal bs (LENGTH bs);
+       return (LocatedValue ty (base_ptr buf))
+    od
 End
 
 (* ===== Name (Variable Reference) ===== *)
@@ -1965,8 +1979,9 @@ Definition conv_keeps_operand_def:
   conv_keeps_operand _ = F
 End
 
-(* A conversion to a word of a zero-capacity bytestring, whose buffer is its
-   length word alone: its value is empty and converts to 0. *)
+(* When compile_type_builtin_dispatch_body converts to the word 0 without
+   reading its source: a zero-capacity bytestring, whose buffer is its
+   length word alone. *)
 Definition convert_zero_word_def:
   convert_zero_word cenv e1 ret_ty <=>
     is_bytestring_type (expr_type e1) ∧ is_word_type ret_ty ∧
@@ -2729,14 +2744,14 @@ Definition static_ptr_def:
   static_ptr cenv _ = NONE
 End
 
-(* The word a flag member lowers to. *)
+(* The word compile_expr gives a flag member. *)
 Definition flag_member_word_def:
   flag_member_word cenv flag_nsid mem_name =
     n2w (2 ** cenv.ce_flag_member_id (nsid_to_string flag_nsid) mem_name)
 End
 
-(* The conversion a word convert builds: a flag target checks its member
-   count. *)
+(* The conversion compile_type_builtin_dispatch_body builds for a word
+   convert: a flag target checks its member count. *)
 Definition type_convert_op_def:
   type_convert_op cenv src_ty (FlagT flag_nsid) =
     ConvToFlag (cenv.ce_flag_n_members (nsid_to_string flag_nsid)) ∧
@@ -3613,7 +3628,9 @@ Definition compile_expr_body_def:
           compile_struct_lit compile_expr cenv (StructT name) fields buf 0 st2 in
         (LocatedValue ret_ty (base_ptr buf_alloc), st3))
    | FlagMember _ flag_nsid mem_name =>
-       (StackValue ret_ty (Lit (flag_member_word cenv flag_nsid mem_name)), st)
+       (let flag_name = nsid_to_string flag_nsid in
+        let flag_id = cenv.ce_flag_member_id flag_name mem_name in
+        (StackValue ret_ty (Lit (n2w (2 ** flag_id))), st))
    | TopLevelName _ nsid =>
        (case FLOOKUP cenv.ce_module_vars nsid of
           SOME (StorageLoc slot) =>
@@ -3997,7 +4014,12 @@ Definition compile_type_builtin_dispatch_body_def:
           let src_ty = expr_type e1 in
           let (src_vv, st0) = compile_expr cenv src_ty e1 st in
           let (v, st1) = unwrap_value cenv src_vv st0 in
-          if convert_zero_word cenv e1 ret_ty
+          (* A zero-capacity bytestring's buffer is its length word alone, so
+             loading its data word would read past it; its value is empty
+             and converts to 0. *)
+          if is_bytestring_type src_ty ∧ is_word_type ret_ty ∧
+             (lowered_value_type cenv e1 = BaseT (BytesT (Dynamic 0)) ∨
+              lowered_value_type cenv e1 = BaseT (StringT 0))
           then (StackValue vv_ty (Lit 0w), st1)
           (* Consumers read a bounded bytestring up to its type's size, past
              a smaller source's buffer: copy the value into a buffer of the
@@ -4018,8 +4040,12 @@ Definition compile_type_builtin_dispatch_body_def:
                 (LocatedValue vv_ty ((mk_ptr p LocMemory) with
                                        ptr_refs := memory_refs src_vv), st2))
           else
-          as_stack_val vv_ty (compile_type_convert v
-            (type_convert_op cenv src_ty ret_ty) st1))
+          case ret_ty of
+            FlagT flag_nsid =>
+              as_stack_val vv_ty (compile_type_convert v
+                (ConvToFlag (cenv.ce_flag_n_members (nsid_to_string flag_nsid))) st1)
+          | _ => as_stack_val vv_ty (compile_type_convert v
+                   (mk_convert_op src_ty ret_ty) st1))
      | Empty =>
          (if is_word_type ret_ty then (StackValue vv_ty (Lit 0w), st)
           else
