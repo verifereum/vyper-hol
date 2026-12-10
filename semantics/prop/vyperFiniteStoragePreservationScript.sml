@@ -5,6 +5,7 @@ Ancestors
   vyperTypeEvalSoundness vyperTypeSystem vyperTypeExprSoundness
   vyperTypeStmtSoundness vyperTypeCallStackSoundness vyperEvalMisc
   vyperStorageRegionWrite vyperStoragePlaceRegion vyperTypeStoragePreservation
+  vyperStorageWritePreservation vyperLookupStorage
   vyperStorageBackend vyperStoragePlaceProvenance words
   vyperPlaceTyping vyperPlaceFrames vyperPlaceStoragePreservation
   vyperTypeCallGraph vyperInterpreter vyperState vyperValue
@@ -458,6 +459,277 @@ Proof
   >- (drule pop_memory_place_storage >> strip_tac >>
       gvs[storage_well_formed_on_def]) >>
   drule pop_immutable_place_storage >> strip_tac >>
+  gvs[storage_well_formed_on_def]
+QED
+
+(* The array invariant covers all capacity cells, even when inactive. *)
+Theorem extend_payload_cell_bound[local]:
+  i < n /\ off + n * type_slot_size tv <= dimword(:256) ==>
+  off + i * type_slot_size tv + type_slot_size tv <= dimword(:256) /\
+  off + i * type_slot_size tv + type_slot_size tv <=
+    off + n * type_slot_size tv
+Proof
+  strip_tac >> drule array_index_element_end_bound >>
+  disch_then (qspec_then `type_slot_size tv` mp_tac) >> decide_tac
+QED
+
+Theorem extend_payload_write_error[local]:
+  write_storage_slot cx b slot tv v st = (INR err,st') ==> st' = st
+Proof
+  rw[write_storage_slot_eq, AllCaseEqs()]
+QED
+
+Theorem extend_payload_cell_frame[local]:
+  well_formed_type_value tv /\ value_has_type tv v /\
+  i < n /\ off + n * type_slot_size tv <= dimword(:256) /\
+  write_storage_slot cx b (n2w (off + i * type_slot_size tv)) tv v st =
+    (res,st') ==>
+  get_storage cx st' (~b) = get_storage cx st (~b) /\
+  (!a. a < dimword(:256) /\
+       (a < off \/ off + n * type_slot_size tv <= a) ==>
+       read_slot (get_storage cx st' b) a = read_slot (get_storage cx st b) a)
+Proof
+  strip_tac >> conj_tac >- metis_tac[storage_write_other_backend] >>
+  gen_tac >> disch_tac >> Cases_on `type_slot_size tv = 0`
+  >- (drule_all typed_zero_storage_write_footprint >> simp[]) >>
+  reverse (Cases_on `res`)
+  >- (drule extend_payload_write_error >> simp[]) >>
+  Cases_on `x` >>
+  drule_all extend_payload_cell_bound >> strip_tac >>
+  `off + i * type_slot_size tv < dimword(:256)` by decide_tac >>
+  drule typed_write_storage_slot_preserves_disjoint_read_slot >>
+  disch_then drule >> disch_then irule >>
+  gs[vyperStorageFrameTheory.ranges_disjoint_def] >> decide_tac
+QED
+
+Theorem extend_payload_cell_valid[local]:
+  well_formed_type_value tv /\ value_has_type tv v /\
+  i < n /\ off + n * type_slot_size tv <= dimword(:256) /\
+  dyn_slots_in_range (get_storage cx st b) off tv n /\
+  write_storage_slot cx b (n2w (off + i * type_slot_size tv)) tv v st =
+    (INL (),st') ==>
+  dyn_slots_in_range (get_storage cx st' b) off tv n
+Proof
+  strip_tac >> Cases_on `type_slot_size tv = 0`
+  >- simp[zero_width_dynamic_storage_prefix] >>
+  drule_all extend_payload_cell_bound >> strip_tac >>
+  `off + i * type_slot_size tv < dimword(:256)` by decide_tac >>
+  irule dyn_slots_in_range_reconstruct >> rpt strip_tac >>
+  `slots_in_range (get_storage cx st b) (off + j * type_slot_size tv) tv` by
+    metis_tac[dyn_slots_in_range_index] >>
+  Cases_on `j = i`
+  >- (gvs[] >>
+      drule_at (Pat `write_storage_slot`) typed_write_storage_slot_establishes_region >>
+      simp[]) >>
+  `off + j * type_slot_size tv + type_slot_size tv <= dimword(:256)` by
+    metis_tac[extend_payload_cell_bound] >>
+  `off + j * type_slot_size tv < dimword(:256)` by decide_tac >>
+  drule typed_write_storage_slot_preserves_disjoint_num_region >>
+  disch_then drule >> disch_then drule >> disch_then irule >> simp[] >>
+  irule contained_array_child_disjoint_sibling >> simp[] >>
+  conj_tac >- (gs[] >> decide_tac) >> qexists `i` >> gs[] >> decide_tac
+QED
+
+Theorem extend_payload_preserves_capacity[local]:
+  !vs i st res st'.
+    well_formed_type_value tv /\ EVERY (value_has_type tv) vs /\
+    i + LENGTH vs <= n /\ off + n * type_slot_size tv <= dimword(:256) /\
+    dyn_slots_in_range (get_storage cx st b) off tv n /\
+    extend_storage_array cx b (n2w (off + i * type_slot_size tv)) tv vs st =
+      (res,st') ==>
+    dyn_slots_in_range (get_storage cx st' b) off tv n /\
+    get_storage cx st' (~b) = get_storage cx st (~b) /\
+    (!a. a < dimword(:256) /\
+         (a < off \/ off + n * type_slot_size tv <= a) ==>
+         read_slot (get_storage cx st' b) a = read_slot (get_storage cx st b) a)
+Proof
+  Induct
+  >- (rpt gen_tac >>
+      simp_tac bool_ss [extend_storage_array_def, return_def, pairTheory.PAIR_EQ] >>
+      strip_tac >> gvs[]) >>
+  rpt gen_tac >>
+  simp_tac bool_ss [extend_storage_array_def, EVERY_DEF, LENGTH] >> strip_tac >>
+  Cases_on `write_storage_slot cx b (n2w (off + i * type_slot_size tv)) tv h st` >>
+  `i < n` by decide_tac >>
+  reverse (Cases_on `q`)
+  >- (drule extend_payload_write_error >> strip_tac >> gvs[]) >>
+  Cases_on `x` >>
+  drule_all extend_payload_cell_frame >> strip_tac >>
+  drule_all extend_payload_cell_valid >> strip_tac >>
+  `n2w (off + i * type_slot_size tv) + n2w (type_slot_size tv) : bytes32 =
+   n2w (off + SUC i * type_slot_size tv)` by
+    simp_tac bool_ss [GSYM word_add_n2w, arithmeticTheory.MULT_CLAUSES,
+                      WORD_ADD_ASSOC] >>
+  `SUC i + LENGTH vs <= n` by decide_tac >>
+  qpat_x_assum `!i st res st'. _` (qspecl_then [`SUC i`,`r`,`res`,`st'`] mp_tac) >>
+  gvs[] >> metis_tac[]
+QED
+
+(* A successful uint256 header write stores the length modulo 2^256.
+   The inequality also covers zero-width elements, where n may exceed it. *)
+Theorem extend_header_write_bound[local]:
+  write_storage_slot cx b slot (BaseTV (UintT 256)) (IntV (&len)) st =
+    (INL (),st') ==>
+  w2n (read_slot (get_storage cx st' b) (w2n slot)) <= len
+Proof
+  strip_tac >> Cases_on `cx.txn.is_static` >>
+  gvs[write_storage_slot_eq, vyperStorageTheory.encode_value_def,
+      vyperStorageTheory.encode_base_to_slot_def] >>
+  simp[vyperStorageBackendTheory.get_storage_after_set,
+       vyperStorageTheory.read_slot_def, vyperStorageTheory.apply_writes_def,
+       vfmStateTheory.lookup_storage_def, vfmStateTheory.update_storage_def,
+       combinTheory.APPLY_UPDATE_THM, integer_wordTheory.i2w_pos] >>
+  irule arithmeticTheory.MOD_LESS_EQ >> simp[]
+QED
+
+Theorem extend_header_preserves_capacity[local]:
+  w2n slot + 1 + n * type_slot_size tv <= dimword(:256) /\
+  w2n (read_slot (get_storage cx st b) (w2n slot)) <= n /\
+  dyn_slots_in_range (get_storage cx st b) (w2n slot + 1) tv n /\
+  len <= n /\
+  write_storage_slot cx b slot (BaseTV (UintT 256)) (IntV (&len)) st =
+    (res,st') ==>
+  slots_in_range (get_storage cx st' b) (w2n slot) (ArrayTV tv (Dynamic n))
+Proof
+  strip_tac >> simp[Once slots_in_range_def] >>
+  drule base_storage_write_footprint >> strip_tac >>
+  `w2n (read_slot (get_storage cx st' b) (w2n slot)) <= n` by
+    (reverse (Cases_on `res`)
+     >- (drule extend_payload_write_error >> simp[]) >>
+     Cases_on `x` >> drule extend_header_write_bound >> decide_tac) >>
+  simp[] >> irule (cj 4 storage_interval_congruence_mutual) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexists `get_storage cx st b` >> simp[] >>
+  rpt strip_tac >> first_x_assum irule >> gs[] >> decide_tac
+QED
+
+Theorem extend_dynamic_region[local]:
+  slots_in_range raw off (ArrayTV tv (Dynamic n)) <=>
+  w2n (read_slot raw off) <= n /\ dyn_slots_in_range raw (off + 1) tv n
+Proof
+  simp[Once slots_in_range_def]
+QED
+
+Theorem extend_storage_array_place_region[local]:
+  well_formed_type_value tv /\ EVERY (value_has_type tv) vs /\
+  w2n slot + type_slot_size (ArrayTV tv (Dynamic n)) <= dimword(:256) /\
+  slots_in_range (get_storage cx st b) (w2n slot) (ArrayTV tv (Dynamic n)) /\
+  extend_array_place cx (StoragePlace b slot (ArrayTV tv (Dynamic n)))
+    (ArrayV (DynArrayV vs)) st = (res,st') ==>
+  slots_in_range (get_storage cx st' b) (w2n slot) (ArrayTV tv (Dynamic n)) /\
+  get_storage cx st' (~b) = get_storage cx st (~b) /\
+  (!a. a < dimword(:256) /\
+       (a < w2n slot \/ w2n slot + type_slot_size (ArrayTV tv (Dynamic n)) <= a) ==>
+       read_slot (get_storage cx st' b) a = read_slot (get_storage cx st b) a)
+Proof
+  simp_tac bool_ss [extend_array_place_def, get_storage_backend_eq, bind_def,
+    ignore_bind_def, check_def, assert_def, return_def, raise_def, LET_THM,
+    pairTheory.pair_case_def, sumTheory.sum_case_def] >>
+  qabbrev_tac `len = w2n (lookup_storage slot (get_storage cx st b))` >>
+  reverse (Cases_on `len + LENGTH vs <= n`)
+  >- (asm_simp_tac bool_ss [COND_CLAUSES, sumTheory.sum_case_def, pairTheory.PAIR_EQ] >>
+      strip_tac >> gvs[]) >>
+  asm_simp_tac bool_ss [COND_CLAUSES, sumTheory.sum_case_def] >> strip_tac >>
+  `slot + n2w (1 + len * type_slot_size tv) : bytes32 =
+    n2w (w2n slot + 1 + len * type_slot_size tv)` by
+    simp_tac bool_ss [GSYM word_add_n2w, n2w_w2n, WORD_ADD_ASSOC] >>
+  pop_assum (fn th => rule_assum_tac (PURE_REWRITE_RULE [th])) >>
+  `len <= n` by decide_tac >>
+  `dyn_slots_in_range (get_storage cx st b) (w2n slot + 1) tv n` by
+    fs[extend_dynamic_region] >>
+  `w2n slot + 1 + n * type_slot_size tv <= dimword(:256)` by
+    (gs[type_slot_size_def] >> decide_tac) >>
+  Cases_on `extend_storage_array cx b (n2w (w2n slot + 1 + len * type_slot_size tv)) tv vs st` >>
+  drule_all extend_payload_preserves_capacity >> strip_tac >>
+  `read_slot (get_storage cx r b) (w2n slot) =
+   read_slot (get_storage cx st b) (w2n slot)` by
+    (first_x_assum irule >> gs[] >> decide_tac) >>
+  reverse (Cases_on `q`)
+  >- (gvs[extend_dynamic_region, type_slot_size_def, Abbr `len`] >>
+      rpt strip_tac >> first_x_assum irule >> gs[] >> decide_tac) >>
+  Cases_on `x` >> fs[] >>
+  conj_tac
+  >- (irule extend_header_preserves_capacity >> simp[] >>
+      qexistsl [`len + LENGTH vs`,`res`,`r`] >> gs[extend_dynamic_region]) >>
+  drule base_storage_write_footprint >> strip_tac >>
+  conj_tac >- metis_tac[] >>
+  gen_tac >> disch_tac >>
+  `a <> w2n slot /\ (a < w2n slot + 1 \/
+     w2n slot + 1 + n * type_slot_size tv <= a)` by
+    (gs[type_slot_size_def] >> decide_tac) >>
+  simp[]
+QED
+
+Theorem extend_nonstorage_place_storage[local]:
+  (!b slot tv. p <> StoragePlace b slot tv) /\
+  place_type_value cx p st = (INL (ArrayTV tv (Dynamic n)),st) /\
+  extend_array_place cx p (ArrayV (DynArrayV vs)) st = (res,st') ==>
+  !b. get_storage cx st' b = get_storage cx st b
+Proof
+  Cases_on `p` >> simp[extend_array_place_def, bind_def, ignore_bind_def,
+                      check_def, assert_def, return_def, raise_def] >>
+  strip_tac >> gvs[] >> pop_assum mp_tac >>
+  simp[value_CASE_rator, array_value_CASE_rator, bind_def, assert_def,
+       return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
+  rpt strip_tac >> imp_res_tac read_place_state >> gvs[] >>
+  metis_tac[write_memory_place_storage, write_immutable_place_storage]
+QED
+
+Theorem extend_subregion_preserves_on[local]:
+  regions_consistent regions /\ storage_well_formed_on cx st regions /\
+  MEM (b,root,tv) regions /\
+  storage_subregion tv path delta (ArrayTV etv (Dynamic n)) /\
+  w2n slot = w2n root + delta /\
+  well_formed_type_value etv /\ EVERY (value_has_type etv) vs /\
+  extend_array_place cx (StoragePlace b slot (ArrayTV etv (Dynamic n)))
+    (ArrayV (DynArrayV vs)) st = (res,st') ==>
+  storage_well_formed_on cx st' regions
+Proof
+  strip_tac >> drule storage_subregion_bounds >> strip_tac >>
+  `w2n root + type_slot_size tv <= dimword(:256)` by
+    metis_tac[regions_consistent_def] >>
+  `w2n slot + type_slot_size (ArrayTV etv (Dynamic n)) <= dimword(:256)` by
+    decide_tac >>
+  `slots_in_range (get_storage cx st b) (w2n root) tv` by
+    metis_tac[storage_well_formed_on_def] >>
+  `slots_in_range (get_storage cx st b) (w2n slot) (ArrayTV etv (Dynamic n))` by
+    metis_tac[storage_subregion_slots_in_range] >>
+  drule_all extend_storage_array_place_region >> strip_tac >>
+  `slots_in_range (get_storage cx st' b) (w2n root) tv` by
+    (drule storage_subregion_transport >> disch_then irule >>
+     conj_tac >- simp[type_slot_size_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexists `get_storage cx st b` >>
+     qpat_assum `w2n slot = _` (fn th => pure_rewrite_tac [GSYM th]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (disch_tac >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  irule storage_region_transition_preserves_on >> simp[] >>
+  qexistsl [`b`,`root`,`st`,`tv`] >> simp[] >>
+  rpt strip_tac >> first_x_assum irule >> simp[] >> decide_tac
+QED
+
+Theorem finite_extend_array_place_preserves_on[local]:
+  regions_consistent (FST H) /\ storage_well_formed_on cx st (FST H) /\
+  storage_observations_ok cx H observations /\
+  (!b slot leaf. p = StoragePlace b slot leaf ==>
+    ?off root path delta. MEM (StorageRoot b off root) observations /\
+      storage_subregion root path delta leaf /\ slot = n2w off + n2w delta) /\
+  runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
+  EVERY (value_has_type etv) vs /\
+  extend_array_place cx p (ArrayV (DynArrayV vs)) st = (res,st') ==>
+  storage_well_formed_on cx st' (FST H)
+Proof
+  Cases_on `?b slot leaf. p = StoragePlace b slot leaf`
+  >- (strip_tac >> gvs[runtime_place_typed_storage] >>
+      `0 < type_slot_size (ArrayTV etv (Dynamic n))` by simp[type_slot_size_def] >>
+      `MEM (b,n2w off,root) (FST H)` by metis_tac[storage_observations_ok_root] >>
+      `w2n (n2w delta + n2w off : bytes32) = w2n (n2w off : bytes32) + delta` by
+        (irule storage_subregion_offset_no_wrap >> simp[] >> metis_tac[]) >>
+      `well_formed_type_value etv` by fs[vyperTypingTheory.well_formed_type_value_def] >>
+      drule_all extend_subregion_preserves_on >> simp[]) >>
+  strip_tac >> fs[vyperTypeInvariantsTheory.runtime_place_typed_def] >>
+  drule_all extend_nonstorage_place_storage >> strip_tac >>
   gvs[storage_well_formed_on_def]
 QED
 
@@ -965,6 +1237,131 @@ Proof
       pop_function_def, set_scopes_def, return_def, raise_def]
 QED
 
+(* Rechecking the captured indices is a separate step: the RHS preserves
+   the place's type, but need not leave its indices live. *)
+Theorem finite_array_loaded_operand[local]:
+  well_typed_target env bt aty /\ well_typed_expr env e /\
+  runtime_consistent env cx st /\ functions_well_typed cx /\
+  call_evaluation_safe cx (int_calls_target bt) /\
+  call_evaluation_safe cx (int_calls_expr e) /\
+  eval_target_place cx bt st = (INL p,mid) /\
+  eval_expr cx e mid = (INL rhs,out) /\
+  read_result cx rhs out = (INL v,out) /\
+  storage_observations_ok cx H out.storage_trace ==>
+  storage_observations_ok cx H mid.storage_trace /\
+  (?ptv. evaluate_type env.type_defs aty = SOME ptv /\
+         runtime_place_typed cx out p ptv) /\
+  value_runtime_typed env (expr_type e) v
+Proof
+  strip_tac >> conj_tac
+  >- (drule_all eval_expr_storage_observations_ok_input >> simp[]) >>
+  `runtime_consistent env cx mid` by
+    (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+     drule_all (cj 1 (SPEC_ALL (cj 8 eval_scc_type_sound_mutual))) >> simp[]) >>
+  conj_tac
+  >- (drule_all eval_target_place_success_storage_type >>
+      simp[vyperTypeInvariantsTheory.eval_result_typed_def] >> strip_tac >>
+      `typed_scope_transition mid out` by
+        (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+         drule_at (Pat `eval_expr _ _ _ = _`)
+           (cj 2 (SPEC_ALL (cj 5 eval_scc_type_sound_mutual))) >>
+         disch_then (qspec_then `env` mp_tac) >> simp[]) >>
+      `vyperImmutableMetadataFrame$immutable_metadata_frame mid out` by
+        (drule (cj 5 vyperImmutableMetadataFrameTheory.eval_metadata_frame_mutual) >> simp[]) >>
+      goal_assum (drule_at Any) >>
+      drule_all vyperTypeEvalProofsTheory.runtime_place_typed_transport >> simp[]) >>
+  drule_all eval_expr_success_storage_facts >> strip_tac >>
+  fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+  drule_all vyperTypeEvalProofsTheory.read_live_result_success_type >> simp[]
+QED
+
+Theorem finite_append_typing[local]:
+  type_stmt env rt (Append bt e) = SOME env' ==>
+  ?et n. type_place_target env bt = SOME (Type (ArrayT et (Dynamic n))) /\
+         well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) et
+Proof
+  simp[Once type_stmt_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem finite_extend_typing[local]:
+  type_stmt env rt (Extend bt e) = SOME env' ==>
+  ?et n src m. type_place_target env bt = SOME (Type (ArrayT et (Dynamic n))) /\
+    well_typed_expr env e /\ expr_type e = ArrayT src (Dynamic m) /\
+    type_widens_to env.type_defs src et
+Proof
+  simp[Once type_stmt_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem finite_extend_elements_typed[local]:
+  value_runtime_typed env (ArrayT src (Dynamic m)) v /\
+  type_widens_to env.type_defs src et /\ evaluate_type env.type_defs et = SOME tv ==>
+  ?vs. v = ArrayV (DynArrayV vs) /\ EVERY (value_has_type tv) vs
+Proof
+  rw[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
+  drule vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> strip_tac >> gvs[] >>
+  rename1 `evaluate_type env.type_defs src = SOME src_tv` >>
+  `?vs. v = ArrayV (DynArrayV vs) /\ EVERY (value_has_type src_tv) vs` by
+    (Cases_on `v` >> fs[vyperTypingTheory.value_has_type_def] >>
+     rename1 `ArrayV av` >> Cases_on `av` >>
+     fs[vyperTypingTheory.value_has_type_def, vyperTypingTheory.all_have_type_EVERY]) >>
+  gvs[EVERY_MEM] >>
+  metis_tac[vyperTypeArgFitsTheory.type_widens_to_value_has_type, optionTheory.SOME_11]
+QED
+
+Theorem finite_storage_trace_extend_elements[local]:
+  !cx tr slot tv vs. storage_trace_frame (extend_storage_array cx tr slot tv vs)
+Proof
+  gen_tac >> gen_tac >> Induct_on `vs`
+  >- (rpt gen_tac >> sg `extend_storage_array cx tr slot tv [] = return ()`
+      >- simp[FUN_EQ_THM, extend_storage_array_def] >>
+      simp[storage_trace_frame_return]) >>
+  rpt gen_tac >>
+  sg `extend_storage_array cx tr slot tv (h::vs) =
+      ignore_bind (write_storage_slot cx tr slot tv h)
+        (extend_storage_array cx tr (slot + n2w (type_slot_size tv)) tv vs)`
+  >- (simp[FUN_EQ_THM, extend_storage_array_def, ignore_bind_def, bind_def] >>
+      qx_gen_tac `st` >> Cases_on `write_storage_slot cx tr slot tv h st` >>
+      rename1 `write_storage_slot cx tr slot tv h st = (result,out)` >>
+      Cases_on `result` >> simp[]) >>
+  simp[storage_trace_frame_ignore_bind, storage_trace_frame_write_storage_slot]
+QED
+
+Theorem finite_storage_trace_extend_place[local]:
+  !cx p v. storage_trace_frame (extend_array_place cx p v)
+Proof
+  recInduct extend_array_place_ind >> rpt strip_tac >>
+  pure_rewrite_tac[extend_array_place_def]
+  >- (irule storage_trace_frame_bind_all >>
+      simp[storage_trace_frame_get_storage_backend] >> gen_tac >>
+      simp[storage_trace_frame_ignore_bind, storage_trace_frame_checks,
+           finite_storage_trace_extend_elements, storage_trace_frame_write_storage_slot]) >>
+  simp[storage_trace_frame_raise] >>
+  irule storage_trace_frame_bind_all >> simp[storage_trace_frame_place_type] >>
+  gen_tac >> irule storage_trace_frame_bind_all >> simp[storage_trace_frame_read_place] >>
+  rpt gen_tac >> rpt BasicProvers.TOP_CASE_TAC >>
+  simp[storage_trace_frame_ignore_bind, storage_trace_frame_checks,
+       storage_trace_frame_write_place, storage_trace_frame_raise]
+QED
+
+Theorem finite_observations_before_frame[local]:
+  storage_trace_frame f /\ f st = (res : unit + vyperState$exception,out) /\
+  storage_observations_ok cx H out.storage_trace ==>
+  storage_observations_ok cx H st.storage_trace
+Proof
+  metis_tac[storage_trace_frame_prefix, storage_observations_ok_prefix]
+QED
+
+(* The induction still recurses on the projected base-place contract.
+   When the continuation is independent of the captured indices, its
+   successful-reference guard can also be projected. *)
+Theorem finite_reference_guard[local]:
+  (!st pv anc st'. eval_target_reference cx bt st = (INL (pv,anc),st') ==>
+    P st pv st') <=>
+  (!st pv st'. eval_base_place cx bt st = (INL pv,st') ==> P st pv st')
+Proof
+  simp[eval_base_place_reference_bridge] >> metis_tac[]
+QED
+
 Theorem eval_storage_well_formed_on_mutual:
   !H.
   (!cx s. !env ret_ty env' st res st'.
@@ -1083,7 +1480,6 @@ Theorem eval_storage_well_formed_on_mutual:
     assign_tuple_target_list cx tgts vs st = (res,st') ==>
     storage_well_formed_on cx st' (FST H))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   gen_tac >> ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >>
   (fn (g as (asms,w)) =>
@@ -1135,11 +1531,8 @@ Proof
           "TupleStores_" ^ shape arg ^ "_" ^ shape (el 3 args)
         else raise Fail ("Unknown finite storage evaluator: " ^ n)
     in suspend label g end)
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Stmts_cons]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmts (s::ss))` mp_tac >>
@@ -1172,71 +1565,49 @@ Resume eval_storage_well_formed_on_mutual[Stmts_cons]:
   qpat_x_assum `!s0 t. eval_stmt _ _ _ = _ ==> _` drule_all >>
   simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[For_nil]:
   gvs[Once evaluate_def, return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Return_NONE]:
   gvs[Once evaluate_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Pass]:
   gvs[Once evaluate_def, return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Continue]:
   gvs[Once evaluate_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Break]:
   gvs[Once evaluate_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[RaiseBare]:
   gvs[Once evaluate_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[RaiseUnreachable]:
   gvs[Once evaluate_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Stmts_nil]:
   gvs[Once evaluate_def, return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Exprs_nil]:
   gvs[Once evaluate_def, return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Literal]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, return_def] >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Name]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -1244,18 +1615,14 @@ Resume eval_storage_well_formed_on_mutual[Expr_Name]:
        ignore_bind_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_FlagMember]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def] >> strip_tac >>
   imp_res_tac vyperStatePreservationTheory.lookup_flag_mem_state >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_TopLevelName]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -1264,9 +1631,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_TopLevelName]:
   qpat_x_assum `st' = _` (fn th => once_rewrite_tac[th]) >>
   gvs[storage_well_formed_on_def, get_storage_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_NameTarget]:
   rpt gen_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
@@ -1274,9 +1639,7 @@ Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_NameTarget]:
        ignore_bind_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_TopLevelNameTarget]:
   rpt gen_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
@@ -1285,9 +1648,7 @@ Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_TopLevelNameTarget]:
   qpat_x_assum `st' = _` (fn th => once_rewrite_tac[th]) >>
   gvs[storage_well_formed_on_def, get_storage_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[AssertBare]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Assert e AssertBare))` mp_tac >>
@@ -1309,9 +1670,7 @@ Resume eval_storage_well_formed_on_mutual[AssertBare]:
      simp[return_def, raise_def]) >>
   gvs[] >> first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[AssertUnreachable]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Assert e AssertUnreachable))` mp_tac >>
@@ -1333,9 +1692,7 @@ Resume eval_storage_well_formed_on_mutual[AssertUnreachable]:
      simp[return_def, raise_def]) >>
   gvs[] >> first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Expr e))` mp_tac >>
@@ -1350,9 +1707,7 @@ Resume eval_storage_well_formed_on_mutual[Expr]:
   Cases_on `er` >> gvs[] >> rpt strip_tac >> gvs[] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Return_SOME]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Return (SOME e)))` mp_tac >>
@@ -1369,9 +1724,7 @@ Resume eval_storage_well_formed_on_mutual[Return_SOME]:
   `st2 = st1` by metis_tac[read_result_state] >>
   Cases_on `rr` >> gvs[] >> first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Iterator_Array]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_iterator (Array e))` mp_tac >>
@@ -1388,9 +1741,7 @@ Resume eval_storage_well_formed_on_mutual[Iterator_Array]:
   imp_res_tac array_iterator_results_state >> gvs[] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[RaiseReason]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Raise (RaiseReason e)))` mp_tac >>
@@ -1410,9 +1761,7 @@ Resume eval_storage_well_formed_on_mutual[RaiseReason]:
   imp_res_tac vyperStatePreservationTheory.lift_option_type_state >> gvs[] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Attribute]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_expr (Attribute ty e id))` mp_tac >>
@@ -1435,9 +1784,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Attribute]:
   qpat_x_assum `st' = _` SUBST1_TAC >>
   gvs[storage_well_formed_on_def, get_storage_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[RaiseCustomError]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Raise (RaiseCustomError err)))` mp_tac >>
@@ -1474,9 +1821,7 @@ Resume eval_storage_well_formed_on_mutual[RaiseCustomError]:
   gvs[return_def, raise_def] >> rpt strip_tac >> gvs[] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[TargetPlace]:
   rpt gen_tac >> strip_tac >> gvs[well_typed_target_def] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
@@ -1484,9 +1829,7 @@ Resume eval_storage_well_formed_on_mutual[TargetPlace]:
   imp_res_tac get_place_state >> gvs[] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Exprs_cons]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_exprs (e::es))` mp_tac >>
@@ -1523,9 +1866,7 @@ Resume eval_storage_well_formed_on_mutual[Exprs_cons]:
     metis_tac[eval_expr_preserves_runtime_consistent] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Iterator_Range]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_iterator (Range e e'))` mp_tac >>
@@ -1545,7 +1886,8 @@ Resume eval_storage_well_formed_on_mutual[Iterator_Range]:
   Cases_on `read_result cx x st1` >> rename1 `read_result cx x st1 = (rr,st2)` >>
   `st2 = st1` by metis_tac[read_result_state] >> BasicProvers.VAR_EQ_TAC >>
   reverse (Cases_on `rr`) >> simp_tac(srw_ss())[]
-  >- (rpt strip_tac >> gvs[] >> first_x_assum drule_all >> simp[]) >>
+  >- (qpat_x_assum `!s'' tv t s' v t'. _` kall_tac >>
+      rpt strip_tac >> BasicProvers.VAR_EQ_TAC >> first_x_assum drule_all >> simp[]) >>
   qpat_x_assum `!s'' tv t s' v t'. _`
     (drule_at (Pat `eval_expr _ _ _ = _`)) >>
   disch_then (drule_at (Pat `read_result _ _ _ = _`)) >> strip_tac >>
@@ -1568,9 +1910,7 @@ Resume eval_storage_well_formed_on_mutual[Iterator_Range]:
     metis_tac[eval_expr_preserves_runtime_consistent] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_TypeBuiltin]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_expr (TypeBuiltin ty tb typ es))` mp_tac >>
@@ -1597,9 +1937,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_TypeBuiltin]:
       first_x_assum drule_all >> simp[]) >>
   simp_tac(srw_ss())[] >> strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_StructLit]:
   rpt gen_tac >> strip_tac >>
   `int_calls_exprs (MAP SND kes) = int_calls_named_exprs kes` by
@@ -1625,9 +1963,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_StructLit]:
   Cases_on `er` >> simp_tac(srw_ss())[] >> rpt strip_tac >>
   gvs[bind_def, return_def] >> first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[AssertReason]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Assert e (AssertReason e')))` mp_tac >>
@@ -1677,7 +2013,6 @@ Resume eval_storage_well_formed_on_mutual[AssertReason]:
     metis_tac[eval_expr_preserves_runtime_consistent] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
 (* The selected branch equation is exposed by each constructor case. *)
 val finite_ifexp_branch_finish =
@@ -1691,7 +2026,6 @@ val finite_ifexp_branch_finish =
   first_x_assum drule_all >> disch_then (mp_tac o CONJUNCT1) >>
   disch_then drule >> simp_tac(srw_ss())[];
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_IfExp]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_expr (IfExp ty e e' e''))` mp_tac >>
@@ -1752,7 +2086,6 @@ Resume eval_storage_well_formed_on_mutual[Expr_IfExp]:
   first_x_assum drule_all >> disch_then (mp_tac o CONJUNCT1) >>
   disch_then drule >> simp_tac(srw_ss())[]
 QED
-*)
 
 (* Scope cleanup has already exposed its backend and trace equalities. *)
 val finite_if_branch_finish =
@@ -1773,7 +2106,6 @@ val finite_if_branch_finish =
   `storage_well_formed_on cx stb (FST H)` by (first_x_assum drule_all >> simp[]) >>
   metis_tac[storage_well_formed_on_backends];
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[If]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (If e ss ss'))` mp_tac >>
@@ -1847,25 +2179,17 @@ Resume eval_storage_well_formed_on_mutual[If]:
   simp_tac(srw_ss())[ignore_bind_apply, pop_scope_def, return_def, raise_def] >>
   strip_tac >> BasicProvers.VAR_EQ_TAC >> first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[TupleStores_nil_nil]:
   gvs[Once evaluate_def, return_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[TupleStores_cons_nil]:
   gvs[Once evaluate_def, raise_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[TupleStores_nil_cons]:
   gvs[Once evaluate_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[TupleStore_TupleTarget]:
   rpt gen_tac >> strip_tac >>
   gvs[well_typed_atarget_def, int_calls_atarget_def] >>
@@ -1874,9 +2198,7 @@ Resume eval_storage_well_formed_on_mutual[TupleStore_TupleTarget]:
   simp[Once evaluate_def] >> strip_tac >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[TupleStore_BaseTarget]:
   rpt gen_tac >> strip_tac >>
   rename1 `assign_tuple_targets cx (BaseTarget bt) v st = (res,st')` >>
@@ -1909,9 +2231,7 @@ Resume eval_storage_well_formed_on_mutual[TupleStore_BaseTarget]:
   rpt strip_tac >> gvs[] >>
   drule eval_target_place_observed_region >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[TupleStores_cons_cons]:
   rpt gen_tac >> strip_tac >>
   rename1 `assign_tuple_target_list cx (g::gs) (v::vs) st = (res,st')` >>
@@ -1943,133 +2263,122 @@ Resume eval_storage_well_formed_on_mutual[TupleStores_cons_cons]:
     (drule_then strip_assume_tac) >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_storage_well_formed_on_mutual[Append]:
-  rpt gen_tac >> strip_tac >>
-  rename1 `eval_stmt cx (Append bt e) st = (res,st')` >>
-  qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Append bt e))` mp_tac >>
+(* The result of either mutation includes the effects of the one RHS
+   evaluation, even when rechecking the captured indices fails. *)
+val finite_array_capture_tac =
+  qpat_x_assum `call_evaluation_safe cx (int_calls_stmt _)` mp_tac >>
   pure_rewrite_tac[int_calls_stmt_def] >> strip_tac >>
-  drule call_evaluation_safe_append_left >> strip_tac >>
-  drule call_evaluation_safe_append_right >> strip_tac >>
-  qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once type_stmt_def] >>
-  Cases_on `type_place_target env bt` >- simp[NoAsms] >>
-  simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME vt` >>
-  Cases_on `vt` >> simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type ty)` >>
-  Cases_on `ty` >> simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty bd))` >>
-  Cases_on `bd` >- simp[NoAsms] >> simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n)))` >>
-  strip_tac >> qpat_x_assum `env = env'` (SUBST_ALL_TAC o SYM) >>
+  drule_then assume_tac call_evaluation_safe_append_left >>
+  drule_then assume_tac call_evaluation_safe_append_right >>
+  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+  simp_tac (srw_ss())[Once evaluate_def, bind_def, ignore_bind_def] >>
+  Cases_on `eval_target_reference cx bt st` >>
+  rename1 `eval_target_reference cx bt st = (captured,st1)` >>
+  reverse (Cases_on `captured`)
+  >- (rename1 `eval_target_reference cx bt st = (INR err,st1)` >>
+      `eval_base_place cx bt st = (INR err,st1)` by
+        simp[eval_base_place_reference_bridge] >>
+      simp[NoAsms] >> strip_tac >> gvs[] >>
+      qpat_x_assum `!env vt st res out. _` drule_all >> simp[]) >>
+  rename1 `eval_target_reference cx bt st = (INL captured,st1)` >>
+  PairCases_on `captured` >>
+  rename1 `eval_target_reference cx bt st = (INL (pv,anc),st1)` >>
+  `eval_base_place cx bt st = (INL pv,st1)` by
+    simp[eval_base_place_reference_bridge] >>
+  simp_tac (srw_ss())[pairTheory.UNCURRY, bind_def, ignore_bind_def] >>
+  Cases_on `get_place pv st1` >>
+  rename1 `get_place pv st1 = (projected,post)` >>
+  drule_then SUBST_ALL_TAC get_place_state >>
+  reverse (Cases_on `projected`)
+  >- (simp[NoAsms] >> strip_tac >> gvs[] >>
+      qpat_x_assum `!env vt st res out. _` drule_all >> simp[]) >>
+  rename1 `get_place pv st1 = (INL p,st1)` >>
+  `eval_target_place cx bt st = (INL p,st1)` by simp[eval_target_place_eq, bind_def] >>
   `well_typed_target env bt (ArrayT elem_ty (Dynamic n))` by
     simp[well_typed_target_def] >>
-  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
-  Cases_on `eval_target_place cx bt st` >>
-  rename1 `eval_target_place cx bt st = (target_res,st1)` >>
-  reverse (Cases_on `target_res`)
-  >- (simp_tac(srw_ss())[] >> strip_tac >> gvs[] >>
-      qpat_x_assum `!s p t. eval_target_place _ _ _ = _ ==> _` kall_tac >>
-      first_x_assum drule_all >> simp[]) >>
-  rename1 `eval_target_place cx bt st = (INL p,st1)` >>
-  qpat_x_assum `!s p t. eval_target_place _ _ _ = _ ==> _`
-    (drule_then strip_assume_tac) >>
-  simp_tac(srw_ss())[] >>
-  Cases_on `eval_expr cx e st1` >>
-  rename1 `eval_expr cx e st1 = (expr_res,st2)` >>
-  reverse (Cases_on `expr_res`)
-  >- (simp_tac(srw_ss())[] >> strip_tac >> gvs[] >>
-      `?xs. st'.storage_trace = st1.storage_trace ++ xs` by
-        metis_tac[storage_trace_frame_prefix, cj 5 evaluate_storage_trace_frame] >>
-      `storage_observations_ok cx H st1.storage_trace` by
-        metis_tac[storage_observations_ok_prefix] >>
-      `storage_well_formed_on cx st1 (FST H)` by
-        (qpat_x_assum `!env ty st res st'. _` drule_all >> simp[]) >>
-      `runtime_consistent env cx st1` by
-        (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-         drule_all (cj 1 (SPEC_ALL (cj 8 vyperTypeEvalSoundnessTheory.eval_scc_type_sound_mutual))) >>
-         simp[]) >>
-      qpat_x_assum `!env st res st'. _` drule_all >>
-      disch_then (mp_tac o CONJUNCT1) >> simp[]) >>
-  rename1 `eval_expr cx e st1 = (INL pv,st2)` >>
-  Cases_on `read_result cx pv st2` >>
-  rename1 `read_result cx pv st2 = (read_res,read_st)` >>
-  reverse (Cases_on `read_res`)
-  >- (qpat_assum `read_result cx pv st2 = (INR _,_)`
-        (fn th => pure_rewrite_tac[th]) >>
-      simp_tac(srw_ss())[] >> strip_tac >>
-      gvs[AllCaseEqs()] >> drule read_result_state >> strip_tac >> gvs[] >>
-      `?xs. read_st.storage_trace = st1.storage_trace ++ xs` by
-        metis_tac[storage_trace_frame_prefix, cj 5 evaluate_storage_trace_frame] >>
-      `storage_observations_ok cx H st1.storage_trace` by
-        metis_tac[storage_observations_ok_prefix] >>
-      `storage_well_formed_on cx st1 (FST H)` by
-        (qpat_x_assum `!env ty st res st'. _` drule_all >> simp[]) >>
-      `runtime_consistent env cx st1` by
-        (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-         drule_all (cj 1 (SPEC_ALL (cj 8 vyperTypeEvalSoundnessTheory.eval_scc_type_sound_mutual))) >> simp[]) >>
-      qpat_x_assum `!env st res st'. _` drule_all >>
-      disch_then (mp_tac o CONJUNCT1) >> simp[]) >>
-  qpat_assum `read_result cx pv st2 = (INL _,_)`
-    (fn th => pure_rewrite_tac[th]) >>
-  simp_tac(srw_ss())[] >> strip_tac >> gvs[AllCaseEqs()] >>
-  drule read_result_state >> strip_tac >> gvs[] >>
-  `?xs. st'.storage_trace = read_st.storage_trace ++ xs` by
-    metis_tac[storage_trace_frame_prefix, storage_trace_frame_append_place] >>
-  `storage_observations_ok cx H read_st.storage_trace` by
-    metis_tac[storage_observations_ok_prefix] >>
-  `?ys. read_st.storage_trace = st1.storage_trace ++ ys` by
-    metis_tac[storage_trace_frame_prefix, cj 5 evaluate_storage_trace_frame] >>
-  `storage_observations_ok cx H st1.storage_trace` by
-    metis_tac[storage_observations_ok_prefix] >>
-  `storage_well_formed_on cx st1 (FST H)` by
-    (qpat_x_assum `!env ty st res st'. _` drule_all >> simp[]) >>
   `runtime_consistent env cx st1` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-     drule_all (cj 1 (SPEC_ALL (cj 8 vyperTypeEvalSoundnessTheory.eval_scc_type_sound_mutual))) >> simp[]) >>
-  `storage_well_formed_on cx read_st (FST H)` by
-    (qpat_x_assum `!env st res st'. _` drule_all >>
-     disch_then (mp_tac o CONJUNCT1) >> simp[]) >>
-  qpat_x_assum `!env ty st res st'. _` kall_tac >>
-  qpat_x_assum `!env st res st'. _` kall_tac >>
-  drule_all eval_target_place_success_storage_type >> strip_tac >>
-  drule_all eval_expr_success_storage_facts >> strip_tac >>
-  `typed_scope_transition st1 read_st` by
-    (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-     qspecl_then [`cx`,`e`] strip_assume_tac
-       (cj 5 vyperTypeEvalSoundnessTheory.eval_scc_type_sound_mutual) >>
-     qpat_x_assum `!env st res st'. _ ==> typed_scope_transition _ _`
-       (qspecl_then [`env`,`st1`,`INL pv`,`read_st`] mp_tac) >> simp[]) >>
-  `vyperImmutableMetadataFrame$immutable_metadata_frame st1 read_st` by
-    (drule (cj 5 vyperImmutableMetadataFrameTheory.eval_metadata_frame_mutual) >> simp[]) >>
-  `?elem_tv. evaluate_type env.type_defs elem_ty = SOME elem_tv /\
-     runtime_place_typed cx st1 p (ArrayTV elem_tv (Dynamic n))` by
-    gvs[vyperTypeInvariantsTheory.eval_result_typed_def, evaluate_type_def, AllCaseEqs()] >>
-  `runtime_place_typed cx read_st p (ArrayTV elem_tv (Dynamic n))` by
-    (drule_all vyperTypeEvalProofsTheory.runtime_place_typed_transport >> simp[]) >>
-  `value_runtime_typed env (expr_type e) x` by
-    (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-     drule_all vyperTypeEvalProofsTheory.read_live_result_success_type >> simp[]) >>
-  `value_runtime_typed env elem_ty x` by
-    (gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
-     drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> strip_tac >> gvs[]) >>
-  `value_has_type elem_tv x` by
-    gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
-  irule append_place_preserves_storage_well_formed_on >>
-  conj_tac >- (first_assum ACCEPT_TAC) >>
-  qexistsl [`elem_tv`,`n`,`st1.storage_trace`] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  qexistsl [`p`,`res`,`read_st`] >> simp[] >>
-  rpt strip_tac >> gvs[] >>
-  drule eval_target_place_observed_region >> simp[]
-QED
-*)
+     drule_all (cj 1 (SPEC_ALL (cj 8 eval_scc_type_sound_mutual))) >> simp[]) >>
+  qpat_x_assum `!s pv anc t s' p t'. _ ==> _`
+    (qspecl_then [`st`, `pv`, `anc`, `st1`, `st1`, `p`, `st1`] mp_tac) >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac;
 
-(* TEMPORARILY CHEATED with its theorem
+val finite_array_rhs_tac =
+  simp_tac (srw_ss())[bind_def, ignore_bind_def] >>
+  Cases_on `eval_expr cx e st1` >>
+  rename1 `eval_expr cx e st1 = (rhs,st2)` >>
+  `storage_observations_ok cx H st2.storage_trace ==>
+   storage_well_formed_on cx st2 (FST H)` by
+    (strip_tac >>
+     drule_all_then assume_tac eval_expr_storage_observations_ok_input >>
+     `storage_well_formed_on cx st1 (FST H)` by
+       (qpat_x_assum `!env vt st res out. _` drule_all >> simp[]) >>
+     qpat_x_assum `!env st res out. _ ==> _ /\ !vt. _` drule_all >>
+     disch_then (mp_tac o CONJUNCT1) >> simp[]) >>
+  qpat_x_assum `!env vt st res out. _` kall_tac >>
+  qpat_x_assum `!env st res out. _ ==> _ /\ !vt. _` kall_tac >>
+  reverse (Cases_on `rhs`) >- (simp[NoAsms] >> strip_tac >> gvs[]) >>
+  rename1 `eval_expr cx e st1 = (INL rhs,st2)`;
+
+val finite_array_read_tac =
+  simp_tac (srw_ss())[bind_def, ignore_bind_def] >>
+  Cases_on `read_result cx rhs st2` >>
+  rename1 `read_result cx rhs st2 = (loaded,post)` >>
+  drule_then SUBST_ALL_TAC read_result_state >>
+  reverse (Cases_on `loaded`) >- (simp[NoAsms] >> strip_tac >> gvs[]) >>
+  rename1 `read_result cx rhs st2 = (INL v,st2)` >>
+  simp_tac (srw_ss())[bind_def, ignore_bind_def] >>
+  Cases_on `recheck_target_indices cx anc st2` >>
+  rename1 `recheck_target_indices cx anc st2 = (checked,post)` >>
+  `SND (recheck_target_indices cx anc st2) = st2` by
+    simp[NoAsms, vyperEvalFrameTheory.recheck_target_indices_state] >>
+  gvs[] >>
+  rename1 `eval_expr cx e st1 = (INL rhs,st2)` >>
+  reverse (Cases_on `checked`) >- (simp[NoAsms] >> strip_tac >> gvs[]) >>
+  simp_tac (srw_ss())[] >> strip_tac;
+
+fun finite_array_operand_tac mutate =
+  `storage_observations_ok cx H st2.storage_trace` by
+    (irule finite_observations_before_frame >>
+     qexistsl [mutate, `st'`, `res`] >>
+     simp[storage_trace_frame_append_place, finite_storage_trace_extend_place]) >>
+  `storage_well_formed_on cx st2 (FST H)` by simp[] >>
+  drule_all finite_array_loaded_operand >> strip_tac >>
+  `?elem_tv. evaluate_type env.type_defs elem_ty = SOME elem_tv /\
+     runtime_place_typed cx st2 p (ArrayTV elem_tv (Dynamic n))` by
+    gvs[evaluate_type_def, AllCaseEqs()] >>
+  `!b slot leaf. p = StoragePlace b slot leaf ==>
+    ?off root path delta. MEM (StorageRoot b off root) st1.storage_trace /\
+      storage_subregion root path delta leaf /\ slot = n2w off + n2w delta` by
+    (rpt strip_tac >> BasicProvers.VAR_EQ_TAC >>
+     drule eval_target_place_observed_region >> simp[]);
+
+Resume eval_storage_well_formed_on_mutual[Append]:
+  rpt gen_tac >> strip_tac >>
+  dxrule_then strip_assume_tac finite_append_typing >>
+  rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n)))` >>
+  finite_array_capture_tac >> finite_array_rhs_tac >> finite_array_read_tac >>
+  finite_array_operand_tac `append_place cx p v` >>
+  `value_has_type elem_tv v` by
+    (fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
+     drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
+  drule_all append_place_preserves_storage_well_formed_on >> simp[]
+QED
+
+Resume eval_storage_well_formed_on_mutual[Extend]:
+  rpt gen_tac >> strip_tac >>
+  dxrule_then strip_assume_tac finite_extend_typing >>
+  rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n)))` >>
+  finite_array_capture_tac >> finite_array_rhs_tac >> finite_array_read_tac >>
+  finite_array_operand_tac `extend_array_place cx p v` >>
+  qpat_assum `expr_type e = _` (fn th =>
+    qpat_x_assum `value_runtime_typed env (expr_type e) v`
+      (assume_tac o REWRITE_RULE[th])) >>
+  drule_all finite_extend_elements_typed >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
+  drule_all finite_extend_array_place_preserves_on >> simp[]
+QED
+
 Resume eval_storage_well_formed_on_mutual[Assign_Tuple]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_stmt cx (Assign (TupleTarget gs) e) st = (res,st')` >>
@@ -2111,9 +2420,7 @@ Resume eval_storage_well_formed_on_mutual[Assign_Tuple]:
   qpat_x_assum `!s0 tv t s1 v t1. _` (drule_all_then strip_assume_tac) >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Assign_Base]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_stmt cx (Assign (BaseTarget bt) e) st = (res,st')` >>
@@ -2189,10 +2496,8 @@ Resume eval_storage_well_formed_on_mutual[Assign_Base]:
   rpt strip_tac >> gvs[] >>
   drule eval_target_place_observed_region >> simp[]
 QED
-*)
 
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Pop]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_expr cx (Pop elem_ty bt) st = (res,st')` >>
@@ -2229,9 +2534,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Pop]:
       drule eval_target_place_observed_region >> simp[]) >>
   rpt gen_tac >> strip_tac >> gvs[Once well_typed_expr_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[AugAssign]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_stmt cx (AugAssign ty bt bop e) st = (res,st')` >>
@@ -2379,9 +2682,7 @@ Resume eval_storage_well_formed_on_mutual[AugAssign]:
   rpt strip_tac >> gvs[] >>
   drule eval_target_place_observed_region >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[AssertCustomError]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Assert e (AssertCustomError err)))` mp_tac >>
@@ -2456,9 +2757,7 @@ Resume eval_storage_well_formed_on_mutual[AssertCustomError]:
   simp_tac(srw_ss())[] >> strip_tac >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_AttributeTarget]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_place_target _ (AttributeTarget _ _) = _` mp_tac >>
@@ -2475,11 +2774,11 @@ Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_AttributeTarget]:
   qpat_x_assum `st' = _` SUBST1_TAC >>
   gvs[storage_well_formed_on_def, get_storage_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_SubscriptTarget]:
   rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!s pv anc t. eval_target_reference _ _ _ = _ ==> _`
+    (assume_tac o SIMP_RULE bool_ss [finite_reference_guard]) >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_target (SubscriptTarget bt e))` mp_tac >>
   pure_rewrite_tac[int_calls_expr_def] >> strip_tac >>
   drule call_evaluation_safe_append_left >> strip_tac >>
@@ -2516,9 +2815,7 @@ Resume eval_storage_well_formed_on_mutual[BasePlaceRoot_SubscriptTarget]:
      disch_then drule >> simp_tac(srw_ss())[]) >>
   metis_tac[storage_well_formed_on_backends]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Log]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Log id es))` mp_tac >>
@@ -2546,9 +2843,7 @@ Resume eval_storage_well_formed_on_mutual[Log]:
       qexists `st1` >> simp[]) >>
   strip_tac >> BasicProvers.VAR_EQ_TAC >> first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[AnnAssign]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (AnnAssign id typ e))` mp_tac >>
@@ -2600,9 +2895,7 @@ Resume eval_storage_well_formed_on_mutual[AnnAssign]:
      rpt strip_tac >> gvs[]) >>
   metis_tac[storage_well_formed_on_backends]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Builtin]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
@@ -2765,9 +3058,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Builtin]:
       rpt strip_tac >> gvs[])) >>
   rpt strip_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Subscript]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_expr e) /\
@@ -2834,9 +3125,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Subscript]:
      disch_then drule >> simp_tac(srw_ss())[]) >>
   metis_tac[storage_well_formed_on_backends])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[For]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_iterator it) /\
@@ -2905,9 +3194,7 @@ Resume eval_storage_well_formed_on_mutual[For]:
   qpat_x_assum `!a b c d e f. _ /\ check _ _ _ = _ ==> _` kall_tac >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[For_cons]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_for cx tyv id body' cur (r::vs) st = _` >>
@@ -2997,9 +3284,7 @@ Resume eval_storage_well_formed_on_mutual[For_cons]:
       gvs[] >> first_x_assum drule_all >> simp[]) >>
   gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_RawRevert]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
@@ -3022,9 +3307,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_RawRevert]:
                     vyperMiscTheory.option_CASE_rator, AllCaseEqs()] >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_RawLog]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
@@ -3059,9 +3342,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_RawLog]:
       strip_tac >> gvs[] >> first_x_assum drule_all >> simp[]) >>
   strip_tac >> gvs[] >> first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_SelfDestructTarget]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
@@ -3120,9 +3401,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_SelfDestructTarget]:
       strip_tac >> gvs[] >> first_x_assum drule_all >> simp[]) >>
   strip_tac >> gvs[] >> first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_RawCallCalldataTarget]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
@@ -3164,9 +3443,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_RawCallCalldataTarget]:
   strip_tac >> gvs[] >> first_x_assum (qspec_then `env` mp_tac) >>
   disch_then drule_all >> simp[])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_RawCallTarget]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
@@ -3210,9 +3487,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_RawCallTarget]:
   strip_tac >> gvs[] >> first_x_assum (qspec_then `env` mp_tac) >>
   disch_then drule_all >> simp[])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_Send]:
   rpt gen_tac >> strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
@@ -3247,9 +3522,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_Send]:
    strip_tac >> gvs[] >> first_x_assum (qspec_then `env` mp_tac) >>
    disch_then drule_all >> simp[])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_ExtCall]:
   rpt gen_tac >> strip_tac >> reverse conj_tac
   >- (rpt strip_tac >>
@@ -3328,9 +3601,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_ExtCall]:
     (first_x_assum irule >> simp[]) >>
   metis_tac[eval_ext_call_preserves_storage_well_formed_on]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_CreateTarget]:
   rpt gen_tac >> strip_tac >> reverse conj_tac
   >- (rpt strip_tac >>
@@ -3359,9 +3630,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_CreateTarget]:
   first_x_assum drule_all >> strip_tac >>
   metis_tac[eval_create_operands_preserves_storage_well_formed_on]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[Expr_Call_IntCall]:
   rpt gen_tac >> strip_tac >> reverse conj_tac
   >- (rpt strip_tac >>
@@ -3495,9 +3764,7 @@ Resume eval_storage_well_formed_on_mutual[Expr_Call_IntCall]:
   disch_then (qspec_then `env` assume_tac) >>
   rpt (qpat_x_assum `!x. _` kall_tac) >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_shared_defaults]:
   strip_tac >>
   qpat_x_assum `!s1 s2 d t s3. _` kall_tac >>
@@ -3530,18 +3797,14 @@ Resume eval_storage_well_formed_on_mutual[IntCall_shared_defaults]:
   qpat_x_assum `storage_well_formed_on (_ with stk updated_by _) defaults_st _` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> simp[storage_well_formed_on_stk]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_probe_defaults_error]:
   simp_tac(srw_ss())[] >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `storage_observations_ok _ _ _ ==> storage_well_formed_on _ _ _` mp_tac >>
   qpat_x_assum `storage_observations_ok cx H _` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_probe_bind_error]:
   simp_tac(srw_ss())[] >> strip_tac >>
   qpat_assum `lift_option_type _ "IntCall bind_arguments" _ = _`
@@ -3551,18 +3814,14 @@ Resume eval_storage_well_formed_on_mutual[IntCall_probe_bind_error]:
   qpat_x_assum `storage_observations_ok cx H _` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_probe_ret_error]:
   qpat_assum `evaluate_type (get_tenv cx) callable4 = SOME _` mp_tac >>
   qpat_assum `lift_option_type _ "IntCall eval ret" _ = _` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >>
   simp[lift_option_type_def, return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_body_integration]:
   qpat_x_assum `!env st res st'. _ /\ well_typed_exprs env es /\ _ ==> _` kall_tac >>
   qpat_x_assum `!env st res st'. _ /\ well_typed_exprs env (DROP _ _) /\ _ ==> _` kall_tac >>
@@ -3628,9 +3887,7 @@ Resume eval_storage_well_formed_on_mutual[IntCall_body_integration]:
      simp[runtime_consistent_def] >> metis_tac[]) >>
   suspend "IntCall_finite_body_cleanup"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_probe_lock_error]:
   rpt (qpat_x_assum `!x. _` kall_tac) >>
   qpat_assum `lift_option_type _ "IntCall bind_arguments" _ = _`
@@ -3659,9 +3916,7 @@ Resume eval_storage_well_formed_on_mutual[IntCall_probe_lock_error]:
       storage_observations_ok_append, storage_well_formed_on_def] >>
   rpt strip_tac >> gvs[storage_observations_ok_append, get_storage_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_finite_body_cleanup]:
   `call_evaluation_safe (cx with stk updated_by CONS (src_id_opt,fn))
      (int_calls_stmts callable5)` by
@@ -3702,9 +3957,7 @@ Resume eval_storage_well_formed_on_mutual[IntCall_finite_body_cleanup]:
   qpat_x_assum `st' = final_st` SUBST_ALL_TAC >>
   suspend "IntCall_finally_finite"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_finally_finite]:
   qpat_x_assum `(case final_res of _ => _ | _ => _) = _` kall_tac >>
   qmatch_asmsub_abbrev_tac `finally handled cleanup body_input = _` >>
@@ -3735,9 +3988,7 @@ Resume eval_storage_well_formed_on_mutual[IntCall_finally_finite]:
   qexistsl [`F`, `release`, `args_st.scopes`, `cr`] >>
   simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_handled_finite]:
   Cases_on `eval_stmts (cx with stk updated_by CONS (src_id_opt,fn)) callable5 body_input` >>
   rename1 `eval_stmts _ _ body_input = (br,bs)` >>
@@ -3761,9 +4012,7 @@ Resume eval_storage_well_formed_on_mutual[IntCall_handled_finite]:
   disch_then (qspecl_then [`env_body`,`callable4`,`env_after`] mp_tac) >>
   simp[storage_well_formed_on_stk]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_storage_well_formed_on_mutual[IntCall_lock_success]:
   qpat_x_assum `storage_observations_ok cx H body_input.storage_trace` mp_tac >>
   qpat_x_assum `storage_observations_ok cx H defaults_st.storage_trace ==> _` mp_tac >>
@@ -3803,9 +4052,8 @@ Resume eval_storage_well_formed_on_mutual[IntCall_lock_success]:
       goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
   simp_tac(srw_ss())[return_def] >> rpt strip_tac >> gvs[]
 QED
-*)
 
-(* Finalise eval_storage_well_formed_on_mutual *)
+Finalise eval_storage_well_formed_on_mutual
 
 (* A successful pop retains a child address. Its pre-pop length must fit
    the observed root's capacity; the post-pop length alone is insufficient. *)
