@@ -178,9 +178,8 @@ Theorem append_memory_array_layout_general:
     val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs))
       (w2n bp) s.vs_memory /\
     w2n bp + 32 + cap * type_memory_size tv <= s.vs_alloca_next /\
-    0 < cap /\ cap < dimword (:256)
+    cap < dimword (:256)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   qpat_x_assum `place_ptr_rel _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [place_ptr_rel_def]) >> gvs[] >>
@@ -190,9 +189,6 @@ Proof
   `?tv. evaluate_type (get_tenv cx) elem = SOME tv /\
         atv = ArrayTV tv (Dynamic cap)` by
     gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >> gvs[] >>
-  `0 < cap` by
-    gvs[vyperValueTheory.evaluate_type_def,
-        AllCaseEqs()] >>
   `value_has_type entry.type entry.value /\ well_formed_type_value entry.type` by
     (fs[expr_sim_inv_def, state_well_typed_def] >>
      metis_tac[aug_place_lookup_typed]) >>
@@ -218,8 +214,6 @@ Proof
               vyperTypingTheory.well_formed_type_value_def] >>
   simp[] >>
   gvs[valueEncodingTheory.type_memory_size_def] >> decide_tac
-*)
-  cheat
 QED
 
 (* The full-word interface is the stride-32 instance of the general layout. *)

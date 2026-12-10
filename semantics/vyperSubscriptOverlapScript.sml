@@ -1,9 +1,10 @@
 (*
  * The read/write overlap check of an array subscript whose base passes
- * through a dynamic-array element.  When it holds, Vyper 0.5.0b1 copies the
+ * through a dynamic-array element.  When it holds, Vyper 0.5.0b3 copies the
  * base before evaluating the index, since the index could resize the array
  * the base was derived from: the interpreter reads the base there, and the
- * lowering copies it.
+ * lowering copies it.  A module constant in the base counts as what constant
+ * substitution puts in its place, since Vyper inlines its initializer.
  *
  * Mirrors Python: codegen_venom/expr.py _lower_array_subscript (overlap),
  * _subscript_read_write_overlap and _contains_risky_call.
@@ -17,7 +18,7 @@
 
 Theory vyperSubscriptOverlap
 Ancestors
-  list alist vyperAST vyperTypeCallGraph
+  list alist vyperAST vyperTypeCallGraph constSubstMods[qualified]
 
 Datatype:
   var_ref = LocalRef identifier | StateRef nsid
@@ -461,17 +462,25 @@ End
    Mirrors Python: expr.py _lower_array_subscript (overlap) *)
 Definition subscript_overlap_def:
   subscript_overlap mods base idx ⇔
-    is_ArrayT (expr_type base) ∧ base_through_dynarray base ∧
+    is_ArrayT (expr_type base) ∧
     let reads = nonconstant_reads mods (expr_accesses mods base) in
       reads ≠ [] ∧
       let idx_as = expr_accesses mods idx in
-        any_written reads idx_as ∨ MEM RiskyAcc idx_as
+        (any_written reads idx_as ∨ MEM RiskyAcc idx_as) ∧
+        (base_through_dynarray base ∨
+         base_through_dynarray
+           (constSubstMods$subst_consts_expr_mods
+              (constSubstMods$consts_env_mods mods) base))
 End
 
 
 Theorem subscript_overlap_through_dynarray:
   subscript_overlap mods base idx ⇒
-  is_ArrayT (expr_type base) ∧ base_through_dynarray base
+  is_ArrayT (expr_type base) ∧
+  (base_through_dynarray base ∨
+   base_through_dynarray
+     (constSubstMods$subst_consts_expr_mods
+        (constSubstMods$consts_env_mods mods) base))
 Proof
   simp[subscript_overlap_def]
 QED

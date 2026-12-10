@@ -185,14 +185,11 @@ QED
 Theorem finite_prefix_BasePlaceRoot_NameTarget:
   ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "BasePlaceRoot_NameTarget")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
   simp[Once eval_base_place_eqs, Once evaluate_def, get_scopes_def, type_check_def, assert_def,
        ignore_bind_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[valid_horizon_def]
-*)
-  cheat
 QED
 
 Theorem finite_prefix_Log:
@@ -345,7 +342,6 @@ QED
 Theorem finite_prefix_TargetPlace:
   ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "TargetPlace")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   fs[well_typed_target_def] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
@@ -354,8 +350,6 @@ Proof
   qpat_x_assum `!initial_st selected env st res st0. _`
     (qspecl_then [`initial_st`, `selected`] mp_tac) >>
   disch_then irule >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem lookup_global_backend_observations[local]:
@@ -394,7 +388,6 @@ QED
 Theorem finite_prefix_BasePlaceRoot_TopLevelNameTarget:
   ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "BasePlaceRoot_TopLevelNameTarget")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
   simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
@@ -408,8 +401,6 @@ Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!b slot tv. _` drule >>
   Cases_on `b` >> simp[vyperStorageBackendTheory.get_storage_def]
-*)
-  cheat
 QED
 
 Theorem extend_place_backend_observations[local]:
@@ -895,7 +886,6 @@ Finalise finite_prefix_Expr_Builtin
 Theorem finite_prefix_AssertCustomError:
   ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "AssertCustomError")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
   simp_tac(srw_ss())[Once type_stmt_def, well_typed_custom_error_def] >> strip_tac >>
@@ -939,11 +929,8 @@ Proof
         (qspecl_then [`initial_st`, `selected`] mp_tac) >>
       disch_then (irule o cj 1) >> metis_tac[]) >>
   suspend "custom_error"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume finite_prefix_AssertCustomError[custom_error]:
   Cases_on `err` >>
   Cases_on `get_module_code cx (FST p)` >>
@@ -992,9 +979,7 @@ Resume finite_prefix_AssertCustomError[custom_error]:
      disch_then (qspec_then `cx` mp_tac) >> simp[]) >>
   suspend "arguments"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume finite_prefix_AssertCustomError[arguments]:
   Cases_on `eval_exprs cx es st1` >> rename1 `eval_exprs cx es st1 = (er2,st3)` >>
   simp_tac(srw_ss())[bind_def, return_def, raise_def] >> strip_tac >>
@@ -1028,9 +1013,8 @@ Resume finite_prefix_AssertCustomError[arguments]:
     (qspecl_then [`initial_st`, `selected`] mp_tac) >>
   disch_then irule >> pure_rewrite_tac[GSYM APPEND_ASSOC, listTheory.APPEND] >> metis_tac[]
 QED
-*)
 
-(* Finalise finite_prefix_AssertCustomError *)
+Finalise finite_prefix_AssertCustomError
 
 Theorem finite_prefix_BasePlaceRoot_AttributeTarget:
   ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "BasePlaceRoot_AttributeTarget")
@@ -1070,7 +1054,6 @@ QED
 Theorem finite_prefix_BasePlaceRoot_SubscriptTarget:
   ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "BasePlaceRoot_SubscriptTarget")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_target (SubscriptTarget t e))` mp_tac >>
   pure_rewrite_tac[int_calls_expr_def] >> strip_tac >>
@@ -1082,13 +1065,15 @@ Proof
   simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx t st` >> rename1 `eval_base_place cx t st = (br,st1)` >>
   reverse (Cases_on `br`)
-  >- (qpat_x_assum `!s pv t0. eval_base_place cx t s = (INL pv,t0) ==> _` kall_tac >>
+  >- (qpat_x_assum `!s pv anc t0. eval_target_reference cx t s = (INL (pv,anc),t0) ==> _` kall_tac >>
       simp_tac(srw_ss())[raise_def] >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
       qpat_x_assum `!initial_st selected env vt st res st0. _`
         (qspecl_then [`initial_st`, `selected`] mp_tac) >>
       disch_then irule >> metis_tac[]) >>
-  qpat_x_assum `!s pv t0. eval_base_place cx t s = (INL pv,t0) ==> _`
-    (drule_at (Pat `eval_base_place _ _ _ = _`)) >> strip_tac >>
+  qpat_assum `eval_base_place cx t st = (INL _,st1)`
+    (strip_assume_tac o MATCH_MP eval_base_place_success_ref) >>
+  qpat_x_assum `!s pv anc t0. eval_target_reference cx t s = (INL (pv,anc),t0) ==> _`
+    (drule_at (Pat `eval_target_reference _ _ _ = _`)) >> strip_tac >>
   simp_tac(srw_ss())[bind_def] >>
   Cases_on `eval_expr cx e st1` >> rename1 `eval_expr cx e st1 = (er,st2)` >>
   strip_tac >>
@@ -1137,6 +1122,4 @@ Proof
   conj_tac >- metis_tac[storage_well_formed_on_backends] >>
   gvs[storage_observations_ok_def, storage_trace_regions_append,
       storage_trace_locks_append, EVERY_APPEND]
-*)
-  cheat
 QED

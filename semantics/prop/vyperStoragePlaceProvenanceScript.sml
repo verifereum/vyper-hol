@@ -232,11 +232,9 @@ Theorem eval_target_place_region:
   eval_target_place cx bt st = (INL p,st') ==>
   storage_place_region cx p
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `get_place pv mid = (INL p,st')` >>
   drule eval_base_place_region >> strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def,
                        storage_result_region_def]
-*)
-  cheat
 QED

@@ -6,6 +6,7 @@ Ancestors
   vyperState vyperCreate vyperCreateFrame vyperInterpreter vyperLookup
   vyperEvalExprPreservesScopesDom vyperScopePreservation
   vyperMisc vyperImmutablesPreservation vyperStatePreservation vyperPlaceFrames
+  vyperEvalFrame vyperStorageBackend vyperAST vyperValue
 
 (* Preserve the existing statement-list free variables against crypto's body. *)
 val _ = hide "body";
@@ -168,20 +169,77 @@ Proof
   imp_res_tac push_log_scopes >> gvs[]
 QED
 
+Theorem target_reference_scopes_dom[local]:
+  eval_target_reference cx bt st = (r,st') ==>
+  MAP FDOM st.scopes = MAP FDOM st'.scopes
+Proof
+  strip_tac >>
+  `SND (eval_base_place cx bt st) = st'` by
+    metis_tac[eval_base_place_reference_bridge, SND] >>
+  Cases_on `eval_base_place cx bt st` >>
+  fs[] >> metis_tac[eval_base_place_preserves_scopes_dom]
+QED
+
+Theorem recheck_result_state[local]:
+  recheck_target_indices cx ancestors st = (r,st') ==> st' = st
+Proof
+  metis_tac[recheck_target_indices_state, SND]
+QED
+
+Theorem extend_storage_array_scopes[local]:
+  !cx tr slot tv vs st r st'. extend_storage_array cx tr slot tv vs st = (r,st') ==>
+    st'.scopes = st.scopes
+Proof
+  Induct_on `vs` >>
+  simp[extend_storage_array_def, return_def, AllCaseEqs()] >>
+  rpt strip_tac >> imp_res_tac write_storage_slot_scopes >> gvs[] >> metis_tac[]
+QED
+
+Theorem extend_array_place_scopes_dom[local]:
+  !cx p v st r st'. extend_array_place cx p v st = (r,st') ==>
+    MAP FDOM st.scopes = MAP FDOM st'.scopes
+Proof
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >>
+  simp[Once extend_array_place_def, bind_def, ignore_bind_def, LET_THM,
+       check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+  rpt strip_tac >> imp_res_tac get_storage_backend_state >>
+  imp_res_tac write_storage_slot_scopes >> imp_res_tac extend_storage_array_scopes >>
+  imp_res_tac place_type_value_state >> imp_res_tac read_place_state >>
+  gvs[value_CASE_rator, array_value_CASE_rator, type_value_CASE_rator,
+      bound_CASE_rator, bind_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+  imp_res_tac write_place_scopes_dom >> gvs[]
+QED
+
+fun array_update_map_fdom update =
+  rpt strip_tac >> qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >> strip_tac >>
+  imp_res_tac target_reference_scopes_dom >>
+  gvs[] >>
+  qmatch_asmsub_rename_tac `eval_target_reference _ _ _ = (INL result,_)` >>
+  PairCases_on `result` >>
+  gvs[bind_def, ignore_bind_def, AllCaseEqs()] >> imp_res_tac get_place_state >>
+  imp_res_tac eval_expr_preserves_scopes_dom >> imp_res_tac read_result_state >>
+  imp_res_tac recheck_result_state >> imp_res_tac update >> gvs[] >> metis_tac[];
+
+Theorem case_Append_map_fdom[local]:
+  !cx bt e st res st'. eval_stmt cx (Append bt e) st = (res,st') ==>
+    MAP FDOM st.scopes = MAP FDOM st'.scopes
+Proof
+  array_update_map_fdom append_place_scopes_dom
+QED
+
+Theorem case_Extend_map_fdom[local]:
+  !cx bt e st res st'. eval_stmt cx (Extend bt e) st = (res,st') ==>
+    MAP FDOM st.scopes = MAP FDOM st'.scopes
+Proof
+  array_update_map_fdom extend_array_place_scopes_dom
+QED
+
 Theorem case_Append_dom[local]:
   ∀cx bt e st res st'.
     eval_stmt cx (Append bt e) st = (res, st') ⇒ preserves_scopes_dom st st'
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rpt strip_tac >> irule map_fdom_eq_preserves_dom >>
-  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac eval_target_place_preserves_scopes_dom >>
-  imp_res_tac eval_expr_preserves_scopes_dom >>
-  imp_res_tac read_result_state >> imp_res_tac append_place_scopes_dom >>
-  gvs[] >> metis_tac[]
-*)
-  cheat
+  metis_tac[case_Append_map_fdom, map_fdom_eq_preserves_dom]
 QED
 
 Theorem place_evaluators_scopes_dom[local]:
@@ -190,7 +248,6 @@ Theorem place_evaluators_scopes_dom[local]:
   (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==>
      MAP FDOM st.scopes = MAP FDOM st'.scopes)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `(!(cx:evaluation_context) (s:stmt). T) /\
    (!(cx:evaluation_context) (ss:stmt list). T) /\
    (!(cx:evaluation_context) (it:iterator). T) /\
@@ -218,8 +275,6 @@ Proof
   qpat_x_assum `assign_tuple_target_list cx _ _ st = _` mp_tac >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), raise_def] >>
   strip_tac >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem case_Assign_map_fdom[local]:
@@ -698,7 +753,6 @@ Theorem scopes_dom_extended[local]:
   (!cx g v st res st'. assign_tuple_targets cx g v st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes) /\
   (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==> MAP FDOM st.scopes = MAP FDOM st'.scopes)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> rpt strip_tac
   (* === Statement cases === *)
   (* Pass *) >- gvs[evaluate_def, return_def, preserves_scopes_dom_def]
@@ -740,6 +794,7 @@ Proof
   (* Log *) >- (drule_all case_Log_dom >> gvs[])
   (* AnnAssign *) >- (drule case_AnnAssign_dom >> simp[])
   (* Append *) >- (drule case_Append_dom >> simp[])
+  (* Extend *) >- metis_tac[case_Extend_map_fdom, map_fdom_eq_preserves_dom]
   (* Assign base/tuple *) >- (drule case_Assign_dom >> simp[])
   >- (drule case_Assign_dom >> simp[])
   (* AugAssign *) >- (drule case_AugAssign_dom >> simp[])
@@ -761,8 +816,6 @@ Proof
        [eval_expr_preserves_scopes_dom, eval_exprs_preserves_scopes_dom,
         eval_base_place_preserves_scopes_dom, eval_target_place_preserves_scopes_dom,
         cj 1 place_evaluators_scopes_dom, cj 2 place_evaluators_scopes_dom])
-*)
-  cheat
 QED
 
 (* ------------------------------------------------------------------------
@@ -865,7 +918,6 @@ Theorem new_in_head_extended[local]:
   (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
   (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac evaluate_ind
   >> conj_tac >- (rpt strip_tac >> gvs[evaluate_def, return_def]) (* Pass *)
   >> conj_tac >- (rpt strip_tac >> gvs[evaluate_def, raise_def]) (* Continue *)
@@ -989,14 +1041,10 @@ Proof
     qmatch_assum_rename_tac`MAP FDOM s1.scopes = MAP FDOM s2.scopes` >>
     Cases_on`s1.scopes` \\ Cases_on`s2.scopes` \\ gvs[])
   >> conj_tac >- ( (* Append *)
-    rpt strip_tac >>
-    `MAP FDOM st.scopes = MAP FDOM st'.scopes` by
-      (qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-       simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-       imp_res_tac eval_target_place_preserves_scopes_dom >>
-       imp_res_tac eval_expr_preserves_scopes_dom >>
-       imp_res_tac read_result_state >>
-       imp_res_tac append_place_scopes_dom >> gvs[] >> metis_tac[]) >>
+    rpt strip_tac >> imp_res_tac case_Append_map_fdom >>
+    Cases_on `st.scopes` >> Cases_on `st'.scopes` >> gvs[])
+  >> conj_tac >- ( (* Extend *)
+    rpt strip_tac >> imp_res_tac case_Extend_map_fdom >>
     Cases_on `st.scopes` >> Cases_on `st'.scopes` >> gvs[])
   >> conj_tac >- (
     rpt strip_tac >> imp_res_tac case_Assign_map_fdom >>
@@ -1082,8 +1130,6 @@ Proof
        metis_tac[scopes_dom_extended]) >>
     Cases_on `st.scopes` >> Cases_on `st'.scopes` >> gvs[])
   >> simp[] (* remaining expression/list/resolver/tuple clauses are vacuous *)
-*)
-  cheat
 QED
 
 Theorem eval_stmts_new_in_head_not_in_tail:
@@ -1494,7 +1540,6 @@ Theorem assign_targets_preserves_tv[local]:
   (!cx gs vs st res st'. assign_tuple_target_list cx gs vs st = (res,st') ==>
      preserves_tv cx st st')
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `(!(cx:evaluation_context) (s:stmt). T) /\
    (!(cx:evaluation_context) (ss:stmt list). T) /\
    (!(cx:evaluation_context) (it:iterator). T) /\
@@ -1518,8 +1563,6 @@ Proof
   >- (Cases_on `v` >> gvs[raise_def] >> Cases_on `a` >>
       gvs[raise_def] >> first_x_assum drule >> simp[])
   >> irule preserves_tv_trans >> first_assum (irule_at Any) >> simp[]
-*)
-  cheat
 QED
 
 Theorem eval_preserves_tv:
