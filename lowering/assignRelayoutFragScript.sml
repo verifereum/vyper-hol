@@ -283,14 +283,14 @@ Theorem assign_local_relayout_code_parts:
       cs_extends sa sB /\ cs_extends sB sf /\
       fn_has_code sa sB func /\ fn_has_code sB sf func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   drule stmt_env_assign >> strip_tac >>
   qpat_x_assum `c = cenv` SUBST_ALL_TAC >>
   drule compile_get_target_ptr_local >> strip_tac >>
+  `~(is_empty_value_expr e /\ has_length_word (expr_type e))` by metis_tac[] >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss())
-    [Once compile_stmt_def, comp_bind_def, comp_ignore_bind_def,
+    [Once compile_stmt_def, target_in_slot_storage_def, comp_bind_def, comp_ignore_bind_def,
      comp_return_def, LET_THM, exprLoweringTheory.expr_can_mutate_def,
      stmtLoweringTheory.target_to_expr_def] >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
@@ -306,8 +306,6 @@ Proof
      fs[ci_mono_def]) >>
   `fn_has_code sa sB func /\ fn_has_code sB sf func` by
     metis_tac[fn_has_code_split] >> gvs[]
-*)
-  cheat
 QED
 
 Theorem compile_assign_local_relayout_stmt_frag:
