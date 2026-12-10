@@ -269,14 +269,12 @@ Theorem eval_target_place_memory_root:
     eval_target_place cx target es = (INL (MemoryPlace root path),es') ==>
     FST (place_access target []) = NameTarget root
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
-  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
+  gvs[Once eval_target_place_eq, bind_def, get_place_def, return_def,
       raise_def, AllCaseEqs()] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  rename1 `get_place pv _ = _` >> Cases_on `pv` >>
+  gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_memory_root]
-*)
-  cheat
 QED
 
 Theorem typed_guarded_eval_target_root:
@@ -382,7 +380,22 @@ Proof
   imp_res_tac acquire_nonreentrant_lock_scopes >> gvs[]
 QED
 
-Theorem eval_observation_frame_pred[local]:
+Theorem eval_target_reference_frame_iff[local]:
+  (!s r t. eval_base_place cx bt s = (r,t) ==> P s t) <=>
+  (!s r t. eval_target_reference cx bt s = (r,t) ==> P s t)
+Proof
+  eq_tac >> rpt strip_tac
+  >- (first_x_assum
+        (qspecl_then [`s`, `FST (eval_base_place cx bt s)`,
+                       `SND (eval_base_place cx bt s)`] mp_tac) >>
+      simp[] >> metis_tac[cj 3 eval_base_place_reference_bridge, pairTheory.SND]) >>
+  first_x_assum
+    (qspecl_then [`s`, `FST (eval_target_reference cx bt s)`,
+                   `SND (eval_target_reference cx bt s)`] mp_tac) >>
+  simp[] >> metis_tac[cj 3 eval_base_place_reference_bridge, pairTheory.SND]
+QED
+
+Theorem eval_observation_frame_reference_pred[local]:
   !(obs:evaluation_context -> evaluation_state -> 'a) ok P.
   (!c s t. s.scopes = t.scopes /\ s.immutables = t.immutables ==>
      obs c s = obs c t) /\
@@ -400,13 +413,12 @@ Theorem eval_observation_frame_pred[local]:
   (!cx es. EVERY (expr_writes_ok ok) es /\ ~supported_exprs_exists P es ==>
     !st res st'. eval_exprs cx es st = (res,st') ==> obs cx st' = obs cx st) /\
   (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
-    !st res st'. eval_base_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
+    !st res st'. eval_target_reference cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
   (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
     !st res st'. eval_target_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
   (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
   (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `?f. !c s. obs c s = f c s.scopes s.immutables` by
     (qexists_tac `\c sc im. obs c ((ARB:evaluation_state) with
@@ -426,17 +438,18 @@ Proof
   >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`] >- suspend "IfExp"
   >~ [`eval_expr _ (TopLevelName _ _) _ = _`] >- suspend "TopLevelName"
   >~ [`eval_expr _ (StructLit _ _ _) _ = _`] >- suspend "StructLit"
-  >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`] >- suspend "TopLevelNameTarget"
   >>
   (qpat_x_assum `_ \/ !e. _` kall_tac >>
    qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
    qpat_x_assum `_ _ _ st = (res,st')` mp_tac >>
-   simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
         return_def, raise_def, type_check_def, assert_def, get_scopes_def,
         check_def] >>
    rpt strip_tac >>
    gvs[expr_writes_ok_def, supported_expr_exists_def, SF ETA_ss,
        type_check_def, assert_def, return_def, raise_def] >>
+   TRY (rename1 `eval_target_reference cx bt st = (INL pair,mid)` >>
+        PairCases_on `pair` >> gvs[bind_def, return_def, AllCaseEqs()]) >>
    imp_res_tac read_result_state >> imp_res_tac select_result_state >>
    imp_res_tac lookup_flag_mem_state >> imp_res_tac lift_option_type_state >>
    imp_res_tac lift_sum_state >> imp_res_tac lift_option_state >>
@@ -448,32 +461,22 @@ Proof
    gvs[get_accounts_def, COND_RATOR, update_accounts_def,
        update_pending_deletions_def, bind_def, ignore_bind_def,
        return_def, AllCaseEqs()] >>
-   imp_res_tac read_result_state >> trace_scopes_tac >>
-   res_tac >> gvs[] >> metis_tac[])
-*)
-  cheat
+   imp_res_tac read_result_state >> imp_res_tac lookup_global_state >> trace_scopes_tac >>
+   res_tac >> gvs[] >>
+   rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` imp_res_tac) >>
+   rpt (qpat_x_assum `!s r t. eval_target_reference _ _ _ = _ ==> _` imp_res_tac) >>
+   gvs[] >> metis_tac[])
 QED
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[TopLevelName]:
+Resume eval_observation_frame_reference_pred[TopLevelName]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `TopLevelName _ nsid` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def] >> imp_res_tac lookup_global_state >> trace_scopes_tac
+  gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
+  imp_res_tac lookup_global_state >> trace_scopes_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[TopLevelNameTarget]:
-  qpat_x_assum `_ \/ !e. _` kall_tac >>
-  qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
-  rename1 `TopLevelNameTarget nsid` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def] >> imp_res_tac lookup_global_state >> trace_scopes_tac
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[StructLit]:
+Resume eval_observation_frame_reference_pred[StructLit]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   gvs[expr_writes_ok_def, supported_expr_exists_def, SF ETA_ss,
@@ -482,10 +485,8 @@ Resume eval_observation_frame_pred[StructLit]:
   gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
   res_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[IfExp]:
+Resume eval_observation_frame_reference_pred[IfExp]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
@@ -494,19 +495,15 @@ Resume eval_observation_frame_pred[IfExp]:
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
   gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[Pop]:
+Resume eval_observation_frame_reference_pred[Pop]:
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   gvs[expr_writes_ok_def, supported_expr_exists_def] >>
   res_tac >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[IntCall]:
+Resume eval_observation_frame_reference_pred[IntCall]:
   qpat_x_assum `(!c s t. _) \/ _` strip_assume_tac
   >- (drule intcall_scopes_after_args >> strip_tac >>
       gvs[expr_writes_ok_def, supported_expr_exists_def, SF ETA_ss,
@@ -515,10 +512,8 @@ Resume eval_observation_frame_pred[IntCall]:
   gvs[supported_expr_exists_def] >>
   metis_tac[expr_internal_call_root_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[ExtCall]:
+Resume eval_observation_frame_reference_pred[ExtCall]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
@@ -543,10 +538,8 @@ Resume eval_observation_frame_pred[ExtCall]:
   imp_res_tac eval_ext_call_preserves_non_accounts >>
   gvs[] >> res_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[Create]:
+Resume eval_observation_frame_reference_pred[Create]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `CreateTarget kind has_salt rof _` >>
@@ -568,10 +561,8 @@ Resume eval_observation_frame_pred[Create]:
   imp_res_tac eval_create_preserves_scopes_immutables >>
   gvs[] >> res_tac >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_observation_frame_pred[Builtin]:
+Resume eval_observation_frame_reference_pred[Builtin]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `Builtin _ bt es` >>
@@ -597,9 +588,38 @@ Resume eval_observation_frame_pred[Builtin]:
       bind_def, get_accounts_def, return_def, AllCaseEqs()] >>
   imp_res_tac lift_sum_state >> gvs[] >> res_tac >> gvs[] >> metis_tac[]
 QED
-*)
 
-(* Finalise eval_observation_frame_pred[local] *)
+Finalise eval_observation_frame_reference_pred[local]
+
+Theorem eval_observation_frame_pred[local]:
+  !(obs:evaluation_context -> evaluation_state -> 'a) ok P.
+  (!c s t. s.scopes = t.scopes /\ s.immutables = t.immutables ==>
+     obs c s = obs c t) /\
+  ((!c s t. s.scopes = t.scopes ==> obs c s = obs c t) \/
+   (!e. expr_internal_call_root e ==> P e)) /\
+  (!c tgt s p s' res t. ok tgt /\ eval_target_place c tgt s = (INL p,s') /\
+     pop_place c p s' = (res,t) ==> obs c t = obs c s') ==>
+  (!(cx:evaluation_context) (s:stmt). T) /\
+  (!(cx:evaluation_context) (ss:stmt list). T) /\
+  (!(cx:evaluation_context) (it:iterator). T) /\
+  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
+  (!cx e. expr_writes_ok ok e /\ ~supported_expr_exists P e ==>
+    !st res st'. eval_expr cx e st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx es. EVERY (expr_writes_ok ok) es /\ ~supported_exprs_exists P es ==>
+    !st res st'. eval_exprs cx es st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
+    !st res st'. eval_base_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
+    !st res st'. eval_target_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+Proof
+  rpt gen_tac >>
+  disch_then (mp_tac o MATCH_MP
+    (Q.SPECL [`obs`, `ok`, `P`] eval_observation_frame_reference_pred)) >>
+  simp[GSYM eval_target_reference_frame_iff]
+QED
 
 (* An observation of the state that reads only the scopes and the immutables
    is kept by evaluating an expression or a target whose pops go only
@@ -628,7 +648,6 @@ Theorem eval_observation_frame_mutual:
       ~supported_target_exists expr_internal_call_root bt) ==>
     !st res st'. eval_target_place cx bt st = (res,st') ==> obs cx st' = obs cx st)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   Cases_on `!c s t. s.scopes = t.scopes ==> obs c s = obs c t`
   >- (qspecl_then [`obs`,`ok`,`\x. F`] mp_tac eval_observation_frame_pred >>
@@ -641,9 +660,166 @@ Proof
   >- (rpt conj_tac >> TRY (disj2_tac >> simp[NoAsms] >> NO_TAC) >>
       first_assum ACCEPT_TAC) >>
   strip_tac >> rpt conj_tac >> rpt strip_tac >> metis_tac[]
-*)
-  cheat
 QED
+
+Theorem eval_name_projection_reference_mutual[local]:
+  !name.
+  (!(cx:evaluation_context) (s:stmt). T) /\
+  (!(cx:evaluation_context) (ss:stmt list). T) /\
+  (!(cx:evaluation_context) (it:iterator). T) /\
+  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
+  (!cx e. expr_writes_ok (\w. FST (place_access w []) <> NameTarget name) e ==>
+    !st res st'. eval_expr cx e st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx es. EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) es ==>
+    !st res st'. eval_exprs cx es st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
+    !st res st'. eval_target_reference cx bt st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
+    !st res st'. eval_target_place cx bt st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+Proof
+  gen_tac >> ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
+  simp[] >> rpt gen_tac >> rpt strip_tac
+  >~ [`eval_expr _ (Call _ (IntCall _) _ _) _ = _`] >- suspend "IntCall"
+  >~ [`eval_expr _ (Call _ (ExtCall _ _ _ _) _ _) _ = _`] >- suspend "ExtCall"
+  >~ [`eval_expr _ (Call _ (CreateTarget _ _ _ _) _ _) _ = _`] >- suspend "Create"
+  >~ [`eval_expr _ (Builtin _ _ _) _ = _`] >- suspend "Builtin"
+  >~ [`eval_expr _ (Pop _ _) _ = _`] >- suspend "Pop"
+  >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`] >- suspend "IfExp"
+  >~ [`eval_expr _ (TopLevelName _ _) _ = _`] >- suspend "TopLevelName"
+  >~ [`eval_expr _ (StructLit _ _ _) _ = _`] >- suspend "StructLit"
+  >>
+  (qpat_x_assum `_ _ _ st = (res,st')` mp_tac >>
+   simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+        return_def, raise_def, type_check_def, assert_def, get_scopes_def,
+        check_def] >>
+   rpt strip_tac >>
+   gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def, return_def, raise_def] >>
+   TRY (rename1 `eval_target_reference cx bt st = (INL pair,mid)` >>
+        PairCases_on `pair` >> gvs[bind_def, return_def, AllCaseEqs()]) >>
+   imp_res_tac read_result_state >> imp_res_tac select_result_state >>
+   imp_res_tac lookup_flag_mem_scopes >> imp_res_tac lift_option_type_state >>
+   imp_res_tac lift_sum_state >> imp_res_tac lift_option_state >>
+   imp_res_tac extend_place_state >> imp_res_tac get_place_state >>
+   imp_res_tac eval_send_preserves_non_accounts >>
+   imp_res_tac eval_raw_call_preserves_non_accounts >>
+   imp_res_tac push_log_scopes >> imp_res_tac transfer_value_scopes >>
+   imp_res_tac get_accounts_scopes >>
+   gvs[COND_RATOR, update_accounts_def, update_pending_deletions_def,
+       bind_def, ignore_bind_def, return_def, AllCaseEqs()] >>
+   imp_res_tac read_result_state >> imp_res_tac lookup_global_state >> trace_scopes_tac >>
+   res_tac >> gvs[] >>
+   rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` imp_res_tac) >>
+   rpt (qpat_x_assum `!s r t. eval_target_reference _ _ _ = _ ==> _` imp_res_tac) >>
+   gvs[] >> metis_tac[])
+QED
+
+Resume eval_name_projection_reference_mutual[TopLevelName]:
+  rename1 `TopLevelName _ nsid` >> PairCases_on `nsid` >>
+  gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
+  imp_res_tac lookup_global_scopes >> simp[]
+QED
+
+Resume eval_name_projection_reference_mutual[StructLit]:
+  rename1 `StructLit _ nsid _` >> PairCases_on `nsid` >>
+  gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def,
+      expr_writes_ok_def, SF ETA_ss] >> res_tac >> gvs[]
+QED
+
+Resume eval_name_projection_reference_mutual[IfExp]:
+  gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
+      return_def, raise_def, expr_writes_ok_def, SF ETA_ss] >>
+  imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
+  gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
+QED
+
+Resume eval_name_projection_reference_mutual[Pop]:
+  rename1 `Pop _ tgt` >>
+  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
+  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  gvs[expr_writes_ok_def] >>
+  first_x_assum drule >> strip_tac >> gvs[] >>
+  rename1 `pop_place cx p mid = (res,st')` >>
+  `!root path. p = MemoryPlace root path ==> root <> name` by
+    (rpt strip_tac >> gvs[] >> drule eval_target_place_memory_root >>
+     strip_tac >> gvs[]) >>
+  drule_all pop_place_name_projection >> simp[]
+QED
+
+Resume eval_name_projection_reference_mutual[IntCall]:
+  drule intcall_scopes_after_args >> strip_tac >> gvs[] >>
+  gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def,
+      lift_option_type_def, return_def, raise_def,
+      vyperMiscTheory.option_CASE_rator, AllCaseEqs(), LET_THM] >>
+  res_tac >> gvs[]
+QED
+
+Resume eval_name_projection_reference_mutual[ExtCall]:
+  rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
+  `!n m. EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (TAKE n es) /\
+         EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (DROP n es) /\
+         EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (TAKE n (DROP m es)) /\
+         EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (DROP n (DROP m es))` by
+    (gvs[expr_writes_ok_def, SF ETA_ss] >> simp[EVERY_TAKE, EVERY_DROP]) >>
+  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
+  simp[Once evaluate_def, bind_def, AllCaseEqs(), LET_THM] >>
+  rpt strip_tac >> gvs[SF ETA_ss, LET_THM] >>
+  imp_res_tac read_results_state >>
+  imp_res_tac eval_ext_call_preserves_non_accounts >>
+  gvs[] >> res_tac >> gvs[]
+QED
+
+Resume eval_name_projection_reference_mutual[Create]:
+  rename1 `CreateTarget kind has_salt rof _` >>
+  `EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name))
+     (create_operand_order kind has_salt es)` by
+    (gvs[expr_writes_ok_def, SF ETA_ss] >>
+     Cases_on `kind` >> Cases_on `es` >> simp[create_operand_order_def] >>
+     rename1 `head::rest` >> Cases_on `rest` >>
+     gvs[create_operand_order_def] >>
+     rpt conj_tac >> FIRST [irule EVERY_TAKE, irule EVERY_DROP] >> simp[]) >>
+  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
+  simp[Once evaluate_def, bind_def, AllCaseEqs()] >>
+  rpt strip_tac >> Cases_on `kind` >>
+  gvs[eval_create_operands_def, bind_def, AllCaseEqs(), LET_THM] >>
+  rpt strip_tac >> gvs[expr_writes_ok_def, SF ETA_ss, LET_THM] >>
+  imp_res_tac read_results_state >>
+  imp_res_tac check_create_blueprint_result_state >>
+  imp_res_tac eval_create_preserves_scopes_immutables >>
+  gvs[] >> res_tac >> gvs[]
+QED
+
+Resume eval_name_projection_reference_mutual[Builtin]:
+  rename1 `Builtin _ bt es` >>
+  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
+  Cases_on `bt = Len` >>
+  Cases_on `bt = Env MsgGas` >> gvs[] >>
+  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+       return_def, raise_def, type_check_def, assert_def] >>
+  rpt strip_tac >>
+  gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def, return_def,
+      raise_def, vyperContextTheory.builtin_args_length_ok_def, LENGTH_EQ_NUM_compute] >>
+  imp_res_tac result_array_length_state >> imp_res_tac lift_option_type_state >>
+  imp_res_tac if_lift_sum_state >> imp_res_tac next_gas_reading_state >>
+  imp_res_tac get_accounts_scopes >> imp_res_tac precompile_call_success_state >>
+  gvs[] >> res_tac >> gvs[] >>
+  Cases_on `code_slice_source bt es`
+  >- (gvs[] >> res_tac >> gvs[]) >>
+  Cases_on `THE (code_slice_source bt es)` >> gvs[] >>
+  qpat_assum `code_slice_source _ _ = SOME _`
+    (mp_tac o REWRITE_RULE [code_slice_source_SOME]) >> strip_tac >>
+  gvs[expr_writes_ok_def, SF ETA_ss,
+      bind_def, get_accounts_def, return_def, AllCaseEqs()] >>
+  imp_res_tac lift_sum_state >> gvs[] >> res_tac >> gvs[] >> metis_tac[]
+QED
+
+Finalise eval_name_projection_reference_mutual[local]
 
 Theorem eval_name_projection_mutual:
   !name.
@@ -667,163 +843,9 @@ Theorem eval_name_projection_mutual:
   (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
   (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  gen_tac >> ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
-  simp[] >> rpt gen_tac >> rpt strip_tac
-  >~ [`eval_expr _ (Call _ (IntCall _) _ _) _ = _`] >- suspend "IntCall"
-  >~ [`eval_expr _ (Call _ (ExtCall _ _ _ _) _ _) _ = _`] >- suspend "ExtCall"
-  >~ [`eval_expr _ (Call _ (CreateTarget _ _ _ _) _ _) _ = _`] >- suspend "Create"
-  >~ [`eval_expr _ (Builtin _ _ _) _ = _`] >- suspend "Builtin"
-  >~ [`eval_expr _ (Pop _ _) _ = _`] >- suspend "Pop"
-  >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`] >- suspend "IfExp"
-  >~ [`eval_expr _ (TopLevelName _ _) _ = _`] >- suspend "TopLevelName"
-  >~ [`eval_expr _ (StructLit _ _ _) _ = _`] >- suspend "StructLit"
-  >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`] >- suspend "TopLevelNameTarget"
-  >>
-  (qpat_x_assum `_ _ _ st = (res,st')` mp_tac >>
-   simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
-        return_def, raise_def, type_check_def, assert_def, get_scopes_def,
-        check_def] >>
-   rpt strip_tac >>
-   gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def, return_def, raise_def] >>
-   imp_res_tac read_result_state >> imp_res_tac select_result_state >>
-   imp_res_tac lookup_flag_mem_scopes >> imp_res_tac lift_option_type_state >>
-   imp_res_tac lift_sum_state >> imp_res_tac lift_option_state >>
-   imp_res_tac extend_place_state >> imp_res_tac get_place_state >>
-   imp_res_tac eval_send_preserves_non_accounts >>
-   imp_res_tac eval_raw_call_preserves_non_accounts >>
-   imp_res_tac push_log_scopes >> imp_res_tac transfer_value_scopes >>
-   imp_res_tac get_accounts_scopes >>
-   gvs[COND_RATOR, update_accounts_def, update_pending_deletions_def,
-       bind_def, ignore_bind_def, return_def, AllCaseEqs()] >>
-   imp_res_tac read_result_state >> trace_scopes_tac >>
-   res_tac >> gvs[] >> metis_tac[])
-*)
-  cheat
+  rpt gen_tac >> qspecl_then [`name`] mp_tac eval_name_projection_reference_mutual >>
+  simp[GSYM eval_target_reference_frame_iff]
 QED
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[TopLevelName]:
-  rename1 `TopLevelName _ nsid` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def] >> imp_res_tac lookup_global_scopes >> simp[]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[TopLevelNameTarget]:
-  rename1 `TopLevelNameTarget nsid` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def] >> imp_res_tac lookup_global_scopes >> simp[]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[StructLit]:
-  rename1 `StructLit _ nsid _` >> PairCases_on `nsid` >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def,
-      expr_writes_ok_def, SF ETA_ss] >> res_tac >> gvs[]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[IfExp]:
-  gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
-      return_def, raise_def, expr_writes_ok_def, SF ETA_ss] >>
-  imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
-  gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[Pop]:
-  rename1 `Pop _ tgt` >>
-  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  gvs[expr_writes_ok_def] >>
-  first_x_assum drule >> strip_tac >> gvs[] >>
-  rename1 `pop_place cx p mid = (res,st')` >>
-  `!root path. p = MemoryPlace root path ==> root <> name` by
-    (rpt strip_tac >> gvs[] >> drule eval_target_place_memory_root >>
-     strip_tac >> gvs[]) >>
-  drule_all pop_place_name_projection >> simp[]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[IntCall]:
-  drule intcall_scopes_after_args >> strip_tac >> gvs[] >>
-  gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def,
-      lift_option_type_def, return_def, raise_def,
-      vyperMiscTheory.option_CASE_rator, AllCaseEqs(), LET_THM] >>
-  res_tac >> gvs[]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[ExtCall]:
-  rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
-  `!n m. EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (TAKE n es) /\
-         EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (DROP n es) /\
-         EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (TAKE n (DROP m es)) /\
-         EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (DROP n (DROP m es))` by
-    (gvs[expr_writes_ok_def, SF ETA_ss] >> simp[EVERY_TAKE, EVERY_DROP]) >>
-  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs(), LET_THM] >>
-  rpt strip_tac >> gvs[SF ETA_ss, LET_THM] >>
-  imp_res_tac read_results_state >>
-  imp_res_tac eval_ext_call_preserves_non_accounts >>
-  gvs[] >> res_tac >> gvs[]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[Create]:
-  rename1 `CreateTarget kind has_salt rof _` >>
-  `EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name))
-     (create_operand_order kind has_salt es)` by
-    (gvs[expr_writes_ok_def, SF ETA_ss] >>
-     Cases_on `kind` >> Cases_on `es` >> simp[create_operand_order_def] >>
-     rename1 `head::rest` >> Cases_on `rest` >>
-     gvs[create_operand_order_def] >>
-     rpt conj_tac >> FIRST [irule EVERY_TAKE, irule EVERY_DROP] >> simp[]) >>
-  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >>
-  rpt strip_tac >> Cases_on `kind` >>
-  gvs[eval_create_operands_def, bind_def, AllCaseEqs(), LET_THM] >>
-  rpt strip_tac >> gvs[expr_writes_ok_def, SF ETA_ss, LET_THM] >>
-  imp_res_tac read_results_state >>
-  imp_res_tac check_create_blueprint_result_state >>
-  imp_res_tac eval_create_preserves_scopes_immutables >>
-  gvs[] >> res_tac >> gvs[]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume eval_name_projection_mutual[Builtin]:
-  rename1 `Builtin _ bt es` >>
-  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  Cases_on `bt = Len` >>
-  Cases_on `bt = Env MsgGas` >> gvs[] >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
-       return_def, raise_def, type_check_def, assert_def] >>
-  rpt strip_tac >>
-  gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def, return_def,
-      raise_def, vyperContextTheory.builtin_args_length_ok_def, LENGTH_EQ_NUM_compute] >>
-  imp_res_tac result_array_length_state >> imp_res_tac lift_option_type_state >>
-  imp_res_tac if_lift_sum_state >> imp_res_tac next_gas_reading_state >>
-  imp_res_tac get_accounts_scopes >> imp_res_tac precompile_call_success_state >>
-  gvs[] >> res_tac >> gvs[] >>
-  Cases_on `code_slice_source bt es`
-  >- (gvs[] >> res_tac >> gvs[]) >>
-  Cases_on `THE (code_slice_source bt es)` >> gvs[] >>
-  qpat_assum `code_slice_source _ _ = SOME _`
-    (mp_tac o REWRITE_RULE [code_slice_source_SOME]) >> strip_tac >>
-  gvs[expr_writes_ok_def, SF ETA_ss,
-      bind_def, get_accounts_def, return_def, AllCaseEqs()] >>
-  imp_res_tac lift_sum_state >> gvs[] >> res_tac >> gvs[] >> metis_tac[]
-QED
-*)
-
-(* Finalise eval_name_projection_mutual *)
 
 Theorem supported_target_eval_scopes:
   !target tops bindings pt cx es res es'.
@@ -831,20 +853,19 @@ Theorem supported_target_eval_scopes:
     ~supported_target_exists expr_effect_root target /\
     eval_base_place cx target es = (res,es') ==> es'.scopes = es.scopes
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   measureInduct_on `base_assignment_target_size target` >>
   Cases_on `target` >> rpt strip_tac
   >~ [`eval_base_place _ (NameTarget _) _ = _`]
-  >- gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- gvs[Once eval_base_place_eqs, bind_def, ignore_bind_def, get_scopes_def,
          type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget nsid) es = _` >>
-      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
+      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs] >>
       metis_tac[lookup_global_scopes]) >>
   gvs[supportedTargetsTheory.supported_target_info_def,
       supported_expr_exists_def,
       AllCaseEqs()] >>
-  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, bind_def, AllCaseEqs(), raise_def] >>
   imp_res_tac extend_place_state >> imp_res_tac read_result_state >> gvs[] >>
   trace_scopes_tac >>
   rename1 `supported_target_info tops bindings inner = SOME inner_pt` >>
@@ -853,8 +874,6 @@ Proof
   imp_res_tac (REWRITE_RULE [expr_has_effect_def]
     targetPureSourceFrameTheory.effect_free_source_projection) >>
   fs[evaluation_state_component_equality]
-*)
-  cheat
 QED
 
 Theorem supported_target_place_scopes:
@@ -863,13 +882,10 @@ Theorem supported_target_place_scopes:
     ~supported_target_exists expr_effect_root target /\
     eval_target_place cx target es = (res,es') ==> es'.scopes = es.scopes
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
-  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_target_place_eq, bind_def, AllCaseEqs(), raise_def] >>
   imp_res_tac supported_target_eval_scopes >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
-*)
-  cheat
+  imp_res_tac get_place_state >> gvs[]
 QED
 
 Theorem write_guarded_place_projection:
