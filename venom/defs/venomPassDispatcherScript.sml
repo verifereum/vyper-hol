@@ -11,7 +11,7 @@ Ancestors
   venomPassSchedule fcgDefs lowerDloadDefs irSupply
   makeSsaDefs singleUseExpansionDefs cfgNormDefs
   simplifyCfgDefs dftDefs dretDesugarDefs
-  concretizeMemLocDefs fmpLowerDefs
+  concretizeMemLocDefs fmpLowerDefs fmpRestoreCheck
 Datatype:
   fn_pass_output = <|
     fpo_function : ir_function;
@@ -163,15 +163,10 @@ End
 
 Definition erase_dalloca_restores_def:
   erase_dalloca_restores fn =
-    let dr = FLAT (MAP (\inst. if inst.inst_opcode = DALLOCA
-                                then inst.inst_outputs else [])
-                       (fn_insts fn)) in
+    let restores = dalloca_restore_ids fn in
       fn with fn_blocks :=
         MAP (\bb. bb with bb_instructions :=
-                    FILTER (\inst. ~(inst.inst_opcode = SETFMP /\
-                                      case inst.inst_operands of
-                                        [Var v] => MEM v dr
-                                      | _ => F))
+                    FILTER (\inst. ~MEM inst.inst_id restores)
                       bb.bb_instructions)
           fn.fn_blocks
 End
