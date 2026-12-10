@@ -64,13 +64,29 @@ Theorem target_mapping_compile_cut:
     compile_mapping_subscript bop hashed sp = (slot,sb) /\
     r = (slot,loc,SOME (value_type_place vt))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
-  qpat_x_assum `compile_get_target_ptr _ _ (SubscriptTarget _ _) _ = _`
-    (mp_tac o PURE_ONCE_REWRITE_RULE [compile_get_target_ptr_def]) >>
-  simp[comp_bind_def, comp_return_def, LET_THM] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  Cases_on `is_bytestring_type kt` >> gvs[comp_return_def] >> metis_tac[]
-*)
-  cheat
+  `?ancestors. compile_target_reference cfn ce bt sa =
+    (((bop,loc,SOME (MapPT kt vt)),ancestors),sm)` by
+    (qpat_x_assum `compile_get_target_ptr cfn ce bt sa = _` mp_tac >>
+     Cases_on `compile_target_reference cfn ce bt sa` >>
+     rename1 `compile_target_reference cfn ce bt sa = (result,next)` >>
+     PairCases_on `result` >>
+     simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def]) >>
+  `lower_mapping_key cfn ce kt e sm =
+    if is_bytestring_type kt then compile_keccak256_key iop F sn else (iop,sn)` by
+    (Cases_on `is_bytestring_type kt` >>
+     gvs[lower_mapping_key_def, compile_bytestring_hash_def,
+         compile_keccak256_key_def, comp_bind_def]) >>
+  Cases_on `lower_mapping_key cfn ce kt e sm` >>
+  rename1 `lower_mapping_key cfn ce kt e sm = (hashed,sp)` >>
+  Cases_on `compile_mapping_subscript bop hashed sp` >>
+  rename1 `compile_mapping_subscript bop hashed sp = (slot,ending)` >>
+  `compile_get_target_ptr cfn ce (SubscriptTarget bt e) sa =
+    ((slot,loc,SOME (value_type_place vt)),ending)` by
+    (qpat_assum `compile_target_reference cfn ce bt sa = _` (fn base_eq =>
+     qpat_assum `lower_mapping_key cfn ce kt e sm = (hashed,sp)` (fn key_eq =>
+     qpat_assum `compile_mapping_subscript bop hashed sp = (slot,ending)` (fn slot_eq =>
+       simp[NoAsms, compile_get_target_ptr_def, Once compile_target_reference_def,
+            comp_bind_def, comp_return_def, LET_THM, base_eq, key_eq, slot_eq])))) >>
+  gvs[] >> metis_tac[]
 QED

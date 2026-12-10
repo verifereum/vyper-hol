@@ -37,7 +37,6 @@ Theorem subscript_tail_full_ok:
   subscript_tail_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx env bt e es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> Cases_on `type_place_target env bt`
   >- simp[subscript_tail_full_def] >>
   rename1 `SOME bvt` >> Cases_on `bvt`
@@ -46,8 +45,6 @@ Proof
       simp[subscript_tail_full_def, type_place_target_SubscriptTarget] >>
       rpt strip_tac >> gvs[] >> Cases_on `ty` >> gvs[subscript_vtype_def]) >>
   irule target_mapping_tail_full >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem body_imm_target_place_sim_full:
@@ -100,7 +97,6 @@ Theorem body_target_sim_full:
     target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cenv cx env bt es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   recInduct base_assignment_target_induct >> rpt conj_tac >> rpt gen_tac
   >- (strip_tac >> irule target_name_sim_full >> qexists_tac `mods` >> simp[])
   >- (PairCases_on `nsid` >> strip_tac >> irule target_toplevel_sim_full >>
@@ -121,8 +117,6 @@ Proof
   `target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
      cenv cx env bt es` by (first_x_assum irule >> simp[] >> qexists_tac `tops` >> simp[]) >>
   irule target_attribute_sim_full >> simp[] >> qexists_tac `mods` >> simp[]
-*)
-  cheat
 QED
 
 (* The place judgment from the base one: eval_target_place is
