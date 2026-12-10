@@ -89,7 +89,7 @@ Theorem request_cut_trace_memory:
   MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
   j <= LENGTH evs /\
   EL j (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
-  (decode_read_at fn1 inst1 s1 \/ source_memory_reads_disjoint cplan inst1 s1) /\
+  source_memory_reads_disjoint cplan inst1 s1 /\
   context_source_memory_writes_disjoint cplan inst1 s1
 Proof
   cheat

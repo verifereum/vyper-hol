@@ -209,6 +209,8 @@ Theorem focus_cut_replay_ranges[local]:
   inst.inst_opcode <> DRET /\ ~in_revert_forward fn s /\
   (~in_revert_forward fn s ==> ~in_revert_forward sf u) /\
   lowered_mem_fact eom C7 sf inst u /\
+  (decode_read_at sf inst u ==>
+   decode_read_at fn inst s \/ inst_mem_ranges inst s = []) /\
   (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op s) /\
   u.vs_initial_fmp = s.vs_initial_fmp ==>
   lowered_mem_fact eom C8 fn inst s

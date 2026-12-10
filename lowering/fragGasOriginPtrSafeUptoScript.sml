@@ -199,8 +199,9 @@ Theorem run_safe_next[local]:
   step_inst f0 ctx inst s = OK s' /\
   run_safe D lo ctx fn PG G tn s /\
   frames_cont Q D lo ctx stk fn PG G tn s ==>
-  run_safe D lo ctx fn PG (step_prov PG G inst s') (step_taint inst s s' tn)
-    (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+  (~decode_stop G tn fn s ==>
+   run_safe D lo ctx fn PG (step_prov PG G inst s') (step_taint inst s s' tn)
+     (s' with vs_inst_idx := SUC s.vs_inst_idx)) /\
   frames_cont Q D lo ctx stk fn PG (step_prov PG G inst s')
     (step_taint inst s s' tn) (s' with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
@@ -611,7 +612,8 @@ QED
 
 Theorem frame_reachable_focus[local]:
   !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn inst s ==>
     !D lo explicit b k.
       EVERY (\f. ALL_DISTINCT (fn_labels f)) ctx.ctx_functions /\
       (!name efn lbl.
@@ -757,6 +759,8 @@ Theorem run_safe_ok[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst ==>
   (~decode_stop G tn fn s ==> ptr_inst_ok D lo 0 ctx fn G tn inst s) /\
+  (decode_stop G tn fn s ==>
+   allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)) /\
   inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
   dalloca_no_wrap inst s
 Proof
@@ -810,6 +814,20 @@ Theorem gas_origin_ptr_focus_frame_facts:
     ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
         vs ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
      !fuel. ptr_inst_ok D lo fuel ctx fn G tn inst s) /\
+    allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    (!fuel s'. inst.inst_opcode <> INVOKE /\ step_inst fuel ctx inst s = OK s' /\
+       LENGTH s.vs_requests < LENGTH s'.vs_requests ==>
+       tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
+         (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
+       tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
+         (s.vs_transient s.vs_call_ctx.cc_address)) /\
+    (!fuel s_h. inst.inst_opcode <> INVOKE /\ step_inst fuel ctx inst s = Halt s_h ==>
+       (step_taint inst s s_h tn).t_stor SUBSET D.d_stor s_h.vs_call_ctx.cc_address
+         (s_h.vs_accounts s_h.vs_call_ctx.cc_address).storage /\
+       (step_taint inst s s_h tn).t_trans SUBSET D.d_trans s_h.vs_call_ctx.cc_address
+         (s_h.vs_transient s_h.vs_call_ctx.cc_address) /\
+       (step_taint inst s s_h tn).t_imm SUBSET D.d_imm s_h.vs_immutables /\
+       ret_taint tn inst s SUBSET D.d_ret s_h.vs_returndata) /\
     inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
     dalloca_no_wrap inst s
 Proof

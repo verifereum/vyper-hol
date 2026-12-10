@@ -34,11 +34,10 @@ Theorem request_cut_paired_memory_guard:
     r.sr_spill_end <= w2n t.vs_initial_fmp) /\
   mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
   (inv_memory_observation inst.inst_opcode ==>
-    ?fn u. raw_reachable v7 C7 fn inst u /\ LENGTH u.vs_requests <= k /\
-      ~in_revert_forward fn u /\ u.vs_initial_fmp = t.vs_initial_fmp /\
-      (inst_mem_ranges inst t = [] \/ ~decode_read_at fn inst u) /\
-      (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t)) ==>
-  source_memory_reads_disjoint cpl inst t /\
+    raw_reachable v7 C7 fn inst u /\ LENGTH u.vs_requests <= k /\
+    ~in_revert_forward fn u /\ u.vs_initial_fmp = t.vs_initial_fmp /\
+    (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t)) ==>
+  (decode_read_at fn inst u \/ source_memory_reads_disjoint cpl inst t) /\
   context_source_memory_writes_disjoint cpl inst t
 Proof
   cheat

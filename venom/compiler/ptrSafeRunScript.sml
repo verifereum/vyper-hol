@@ -493,11 +493,12 @@ QED
 Theorem ptr_safe_block_step:
   !D lo fuel ctx fn PG G tn bb s inst s'.
     get_instruction bb s.vs_inst_idx = SOME inst /\
-  ~(lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_stop G tn fn s) /\
     step_inst fuel ctx inst s = OK s' /\ ~is_terminator inst.inst_opcode ==>
     (ptr_safe_block D lo fuel ctx fn PG G tn bb s <=>
-     ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
-     ptr_safe_block D lo fuel ctx fn PG
+     if lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_stop G tn fn s
+     then allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)
+     else ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+          ptr_safe_block D lo fuel ctx fn PG
        (FST (ghost_step fuel ctx PG G tn inst s))
        (SND (ghost_step fuel ctx PG G tn inst s)) bb
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
@@ -954,7 +955,7 @@ QED
 Theorem ptr_point_next[local]:
   !D lo ctx stk fn PG G tn inst s s' f0.
     ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s /\
-    ptr_point D lo ctx stk fn PG G tn s /\
+    ptr_point D lo ctx stk fn PG G tn s /\ ~decode_stop G tn fn s /\
     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
     step_inst f0 ctx inst s = OK s' ==>
     ptr_point D lo ctx stk fn PG (step_prov PG G inst s')
@@ -1115,7 +1116,9 @@ Theorem frame_reachable_ptr_point[local]:
                                vs_inst_idx := 0 |>)) ==>
       MEM fn ctx.ctx_functions /\
       EVERY (\f. MEM f.cf_fn ctx.ctx_functions) stk /\
-      ptr_point D lo ctx stk fn PG G tn s
+      (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs0 ctx stk PG G tn fn inst s ==>
+       ptr_point D lo ctx stk fn PG G tn s)
 Proof
   Induct_on `frame_reachable` >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
   rpt gen_tac >> strip_tac
