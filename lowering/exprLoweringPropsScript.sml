@@ -2261,36 +2261,62 @@ Proof
          simp[ci_mono_emit_op, ci_mono_comp_return, LET_THM])))
 QED
 
+Theorem ci_mono_compile_bytestring_hash:
+  ∀ ptr_op sa. ci_mono sa (SND (compile_bytestring_hash ptr_op sa))
+Proof
+  rpt gen_tac >>
+  rewrite_tac[exprLoweringTheory.compile_bytestring_hash_def] >> BETA_TAC >>
+  rpt (ho_match_mp_tac ci_mono_bind ORELSE
+       (conj_tac >- simp[ci_mono_emit_op]) ORELSE
+       gen_tac ORELSE strip_tac) >>
+  simp[ci_mono_emit_op]
+QED
+
+Theorem ci_mono_lower_mapping_key[local]:
+  (!ty e st. ci_mono st (SND (lower_value cfn cenv ty e st))) ==>
+  ci_mono sa (SND (lower_mapping_key cfn cenv kt idx sa))
+Proof
+  strip_tac >> simp[lower_mapping_key_def] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `bytestring_literal_hash idx` >> simp[ci_mono_comp_return] >>
+  ho_match_mp_tac ci_mono_bind >> simp[ci_mono_compile_bytestring_hash]
+QED
+
+Theorem ci_mono_compile_target_reference[local]:
+  !cfn bt cenv sa.
+    (!cenv' ty' e' sa'. ci_mono sa' (SND (cfn cenv' ty' e' sa'))) ==>
+    ci_mono sa (SND (compile_target_reference cfn cenv bt sa))
+Proof
+  gen_tac >> measureInduct_on `base_assignment_target_size bt` >>
+  Cases_on `bt` >> rpt gen_tac >> strip_tac >>
+  drule ci_mono_lower_value_cfn >> strip_tac >>
+  simp[Once compile_target_reference_def, LET_THM]
+  >- (every_case_tac >> simp[ci_mono_comp_return])
+  >- (every_case_tac >> simp[ci_mono_comp_return])
+  >- (ho_match_mp_tac ci_mono_bind >> conj_tac >- (gen_tac >> first_x_assum irule >> simp[]) >>
+      simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.UNCURRY, pairTheory.FST,
+                        pairTheory.SND, LET_THM] >>
+      map_every qx_gen_tac [`base_op`, `loc_opt`, `pt`, `ancestors`, `st`] >>
+      Cases_on `pt` >> simp[] >> every_case_tac >>
+      rpt (FIRST [ho_match_mp_tac ci_mono_bind, conj_tac,
+                  gen_tac, CHANGED_TAC BETA_TAC,
+                  CHANGED_TAC (simp[ci_mono_comp_return, ci_mono_lower_mapping_key,
+                    ci_mono_compile_mapping_subscript, ci_mono_compile_tuple_subscript,
+                    ci_mono_compile_array_subscript, ci_mono_compile_ptr_load])])) >>
+  ho_match_mp_tac ci_mono_bind >> conj_tac >- (gen_tac >> first_x_assum irule >> simp[]) >>
+  simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.UNCURRY, pairTheory.FST,
+                        pairTheory.SND, LET_THM] >>
+  rpt gen_tac >> ho_match_mp_tac ci_mono_bind >> simp[ci_mono_comp_return, ci_mono_emit_op]
+QED
+
 Theorem ci_mono_compile_get_target_ptr_cfn:
   ∀ cfn bt cenv sa.
     (∀ cenv' ty' e' sa'. ci_mono sa' (SND (cfn cenv' ty' e' sa'))) ⇒
     ci_mono sa (SND (compile_get_target_ptr cfn cenv bt sa))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  gen_tac >> measureInduct_on `base_assignment_target_size bt` >>
-  Cases_on `bt` >> rpt gen_tac >> strip_tac >>
-  drule ci_mono_lower_value_cfn >> strip_tac >>
-  simp[Once compile_get_target_ptr_def]
-  >- (every_case_tac >> simp[ci_mono_comp_return])
-  >- (every_case_tac >> simp[ci_mono_comp_return])
-  >- (irule ci_mono_bind >> conj_tac >> rpt gen_tac
-      >~ [`compile_get_target_ptr cfn cenv b sa`]
-      >- (first_x_assum irule >> gvs[]) >>
-      simp[LET_THM] >> every_case_tac >>
-      rpt (CHANGED_TAC (rpt gen_tac >>
-        TRY (irule ci_mono_bind >> conj_tac) >> BETA_TAC >>
-        TRY IF_CASES_TAC >>
-        asm_simp_tac (srw_ss())
-          [ci_mono_comp_return, ci_mono_compile_keccak256_key,
-           ci_mono_compile_mapping_subscript, ci_mono_compile_array_subscript,
-           ci_mono_compile_ptr_load]))) >>
-  irule ci_mono_bind >> conj_tac >> rpt gen_tac
-  >~ [`compile_get_target_ptr cfn cenv b sa`]
-  >- (first_x_assum irule >> gvs[]) >>
-  simp[LET_THM] >>
-  irule ci_mono_bind >> simp[ci_mono_comp_return, ci_mono_emit_op]
-*)
-  cheat
+  rpt strip_tac >> simp[compile_get_target_ptr_def] >>
+  ho_match_mp_tac ci_mono_bind >>
+  simp[ci_mono_compile_target_reference, ci_mono_comp_return]
 QED
 
 Theorem ci_mono_compile_materialize_vv:
@@ -2323,35 +2349,21 @@ Theorem ci_mono_compile_subscript_cfn[local]:
     (∀ cenv' ty' e' sa'. ci_mono sa' (SND (cfn cenv' ty' e' sa'))) ⇒
     ci_mono sa (SND (compile_subscript cfn cenv ret_ty ty base_e idx_e sa))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rpt gen_tac >> strip_tac >>
+  rpt strip_tac >> drule ci_mono_lower_value_cfn >> strip_tac >>
   rewrite_tac[compile_subscript_def] >> BETA_TAC >>
-  irule ci_mono_bind >> conj_tac
-  >- (rpt gen_tac >> simp[LET_THM] >>
-      irule ci_mono_bind >> reverse conj_tac
-      >- (IF_CASES_TAC >>
-          simp[ci_mono_compile_snapshot_vv, ci_mono_comp_return]) >>
-      rpt gen_tac >> BETA_TAC >>
-      Cases_on `place_type cenv base_e` >> simp[]
-      >- (irule ci_mono_bind >> conj_tac
-          >- (rpt gen_tac >> BETA_TAC >> irule ci_mono_bind >> conj_tac
-              >- (rpt gen_tac >> BETA_TAC >> irule ci_mono_bind >>
-                  simp[ci_mono_comp_return, ci_mono_compile_mapping_subscript]) >>
-              IF_CASES_TAC >>
-              simp[ci_mono_compile_keccak256_key, ci_mono_comp_return]) >>
-          irule ci_mono_lower_value_cfn >> metis_tac[]) >>
-      Cases_on `t` >> simp[LET_THM] >>
-      irule ci_mono_bind >> conj_tac >>
-      simp[ci_mono_comp_return, ci_mono_compile_tuple_subscript]
-      >> rpt gen_tac >> BETA_TAC
-      >>~- ([`lower_value`],
-            irule ci_mono_lower_value_cfn >> simp[]) >>
-      irule ci_mono_bind >> conj_tac >>
-      simp[ci_mono_comp_return, ci_mono_compile_array_subscript,
-           ci_mono_compile_ptr_load]) >>
-  metis_tac[]
-*)
-  cheat
+  ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[] >>
+  rpt gen_tac >> simp[LET_THM] >>
+  ho_match_mp_tac ci_mono_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[ci_mono_compile_snapshot_vv, ci_mono_comp_return]) >>
+  rpt gen_tac >> BETA_TAC >> Cases_on `place_type cenv base_e` >> simp[]
+  >- (ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_lower_mapping_key] >>
+      rpt gen_tac >> BETA_TAC >> ho_match_mp_tac ci_mono_bind >>
+      simp[ci_mono_compile_mapping_subscript, ci_mono_comp_return]) >>
+  rename1 `ValPT base_ty` >> Cases_on `base_ty` >> simp[LET_THM] >>
+  rpt (FIRST [ho_match_mp_tac ci_mono_bind, conj_tac, gen_tac,
+              CHANGED_TAC BETA_TAC,
+              CHANGED_TAC (simp[ci_mono_comp_return, ci_mono_compile_tuple_subscript,
+                ci_mono_compile_array_subscript, ci_mono_compile_ptr_load])])
 QED
 
 Theorem ci_mono_compile_acc_cfn[local]:
@@ -2582,21 +2594,14 @@ QED
 Theorem ci_mono_compile_bytelike_literal:
   ∀ bs max_len sa. ci_mono sa (SND (compile_bytelike_literal bs max_len sa))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >>
   rewrite_tac[exprLoweringTheory.compile_bytelike_literal_def, LET_THM] >>
   BETA_TAC >>
-  ho_match_mp_tac ci_mono_bind >>
-  conj_tac >- simp[ci_mono_compile_alloc_buffer] >>
+  ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_compile_alloc_buffer] >>
   rpt strip_tac >>
-  ho_match_mp_tac ci_mono_ignore_bind >>
-  conj_tac >- simp[ci_mono_emit_void] >>
+  ho_match_mp_tac ci_mono_ignore_bind >> conj_tac >- simp[ci_mono_compile_store_byte_chunks] >>
   rpt strip_tac >>
-  ho_match_mp_tac ci_mono_ignore_bind >>
-  conj_tac >- simp[ci_mono_compile_store_byte_chunks] >>
-  rpt strip_tac >> simp[ci_mono_comp_return]
-*)
-  cheat
+  ho_match_mp_tac ci_mono_ignore_bind >> simp[ci_mono_emit_void, ci_mono_comp_return]
 QED
 
 Theorem ci_mono_compile_literal_vv[local]:
@@ -2704,17 +2709,6 @@ Theorem ci_mono_compile_builtin_len[local]:
   ∀ ic v loc sa. ci_mono sa (SND (compile_builtin_len ic imm v loc sa))
 Proof
   simp[builtinSimpleTheory.compile_builtin_len_def, ci_mono_compile_ptr_load]
-QED
-
-Theorem ci_mono_compile_bytestring_hash:
-  ∀ ptr_op sa. ci_mono sa (SND (compile_bytestring_hash ptr_op sa))
-Proof
-  rpt gen_tac >>
-  rewrite_tac[exprLoweringTheory.compile_bytestring_hash_def] >> BETA_TAC >>
-  rpt (ho_match_mp_tac ci_mono_bind ORELSE
-       (conj_tac >- simp[ci_mono_emit_op]) ORELSE
-       gen_tac ORELSE strip_tac) >>
-  simp[ci_mono_emit_op]
 QED
 
 (* This boundary assumes callback monotonicity; it does not use the
