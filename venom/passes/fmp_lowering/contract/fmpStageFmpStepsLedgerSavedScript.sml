@@ -10,6 +10,7 @@
  *)
 Theory fmpStageFmpStepsLedgerSaved
 Ancestors
+  livenessDefs
   fmpStageFmpStepsLedgerRestrict fmpStageFmpStepsRetSource
   fmpStageRel fmpStageReclaimSound ptrDiscipline finite_map list pred_set
 
@@ -17,7 +18,9 @@ Theorem fmp_saved_source_bounds:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s ==>
   !f. MEM f stk ==>
-    (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z ==>
+    (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z /\
+       MEM v (live_vars_at (liveness_analyze f.cf_fn)
+         f.cf_state.vs_current_bb f.cf_state.vs_inst_idx) ==>
       b + z <= fmp_frame_base (w2n fmp) stk) /\
     (!b z. MEM (SOME (b,z)) f.cf_params /\ 0 < z ==>
       b + z <= fmp_frame_base (w2n fmp) stk)

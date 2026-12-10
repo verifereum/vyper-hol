@@ -16761,7 +16761,10 @@ Theorem internal_fns_ok_mode:
                  opaque_out RETPC_PARAM (HD seg).bb_instructions x) /\
     MEM fn (MAP2 (\d seg. mk_internal_function (FST d) seg (FST (SND d))
                             (SND (SND d))) descs segs) ==>
-    fn_shape_ok fn /\ EVERY (lowered_inst_mode_ok static T) (fn_insts fn) /\
+    fn_shape_ok fn /\ EVERY
+      (\inst. lowered_inst_mode_ok static T inst \/
+              ~static /\ lowered_restore_ok fn.fn_blocks inst)
+      (fn_insts fn) /\
     first_block_no_preds fn
 Proof
   rpt gen_tac >> strip_tac >>

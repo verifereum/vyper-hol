@@ -4,6 +4,7 @@
  *)
 Theory concretizePtrUniversalExtension
 Ancestors
+  fmpRestoreCheck
   concretizePtrAffineFamily concretizePtrComparisonFamily concretizePtrIloadFamily concretizePtrByteStoreFamily concretizePtrBufferCopyFamily concretizePtrExtcodecopyFamily concretizePtrStorageWriteFamily concretizePtrHashLogFamily concretizePtrCallFamily concretizePtrCreateFamily
   concretizePtrStorageReadProducer concretizePtrPairedJump
   concretizePtrOperationalOpcodes concretizePtrPairedPrefix
@@ -245,8 +246,10 @@ Theorem ptr_paired_universal_excluded[local]:
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt ==>
   ~MEM a.po_inst.inst_opcode
-    [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP;
-     PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID]
+    [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP;
+     PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID] /\
+  (a.po_inst.inst_opcode = SETFMP ==>
+   MEM a.po_inst.inst_id (dalloca_restore_ids a.po_fn))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
