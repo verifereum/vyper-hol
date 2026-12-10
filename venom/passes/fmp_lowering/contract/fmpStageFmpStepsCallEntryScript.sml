@@ -105,6 +105,7 @@ Theorem fmp_call_frame_entry:
   fmp_params_rel sm PG cs ct /\
   LENGTH args = LENGTH (fn_user_param_insts fn) /\
   (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+     lo <= w2n s.vs_fmp /\
      LENGTH args < LENGTH argst /\ EL (LENGTH args) argst = n2w lo) ==>
   fmp_frame_rel sm fmp0 raw0 (w2n s.vs_fmp) lo lo F
     fn fn' PG FEMPTY FEMPTY s1 t1

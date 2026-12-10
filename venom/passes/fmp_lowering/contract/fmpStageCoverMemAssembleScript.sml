@@ -1,6 +1,7 @@
 (* Predicate-parametric assembly of the inserted-index classification. *)
 Theory fmpStageCoverMemAssemble
 Ancestors
+  venomPassDispatcher
   fmpStageCoverMemWalk fmpStageCoverMemRoot fmpStageControl fmpStageControlLayout
   fmpStageControlWalk fmpStageRel fmpStepLayout fmpLowerDefs
   fmpLowerProps fmpReclaimDefs fmpWfDefs venomInst venomWf
@@ -268,7 +269,7 @@ Theorem fmp_cover_inserted_from_root_structural:
    else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -283,7 +284,7 @@ Theorem fmp_cover_inserted_from_root_structural:
   i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -298,7 +299,7 @@ Theorem fmp_cover_inserted_from_root_structural:
   (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then

@@ -14,6 +14,7 @@
  *)
 Theory fmpStageFmpStepsInvokePosition
 Ancestors
+  venomPassDispatcher
   fmpStageControl fmpStageControlWalk fmpStageRel fmpLowerDefs
   fmpLowerIndexedProps fmpWfDefs fmpStepLayout callLayoutDefs venomInst
   fmpEntryRootPhase fmpStepContract venomExecProofs finite_map list rich_list arithmetic
@@ -89,7 +90,7 @@ QED
 Theorem fmp_stage_entry_roots_defined:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) ==>
-  ?roots. fmp_entry_root_blocks infos fn = SOME roots
+  ?roots. fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME roots
 Proof
   simp[optionTheory.IS_SOME_EXISTS, fmp_stage_root_def, AllCaseEqs()] >>
   strip_tac >>
