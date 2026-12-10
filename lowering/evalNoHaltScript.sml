@@ -348,11 +348,41 @@ Proof
   simp[for_index_in_bounds_def, bind_halt, result_array_length_nh, return_def]
 QED
 
+Theorem recheck_target_indices_nh[local]:
+  !ancestors s t. recheck_target_indices cx ancestors s = (INR HaltException,t) ==> F
+Proof
+  Induct >> simp[recheck_target_indices_def, return_def] >>
+  gen_tac >> PairCases_on `h` >> Cases_on `h0` >>
+  rw[recheck_target_indices_def, recheck_target_index_def, ignore_bind_halt,
+     extend_place_nh, return_def, AllCaseEqs()]
+QED
+
+Theorem extend_storage_array_nh[local]:
+  !vs slot s t. extend_storage_array cx tr slot tv vs s = (INR HaltException,t) ==> F
+Proof
+  Induct >> simp[extend_storage_array_def, return_def] >>
+  rw[extend_storage_array_def, AllCaseEqs(), storage_slot_nh]
+QED
+
+Theorem extend_array_place_nh[local]:
+  extend_array_place cx p v s = (INR HaltException,t) ==> F
+Proof
+  Cases_on `v` >> simp[extend_array_place_def, raise_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >> simp[extend_array_place_def, raise_def] >>
+  Cases_on `p` >>
+  TRY (rename1 `StoragePlace tr slot tv` >> Cases_on `tv` >>
+       TRY (rename1 `ArrayTV elem bound` >> Cases_on `bound`)) >>
+  rw([extend_array_place_def, extend_storage_array_nh, storage_slot_nh,
+      places_nh, raise_def, COND_RATOR, type_value_CASE_rator, value_CASE_rator,
+      array_value_CASE_rator, bound_CASE_rator, AllCaseEqs()] @ nh_base)
+QED
+
 val nh_ss = nh_base @ [lock_nh, storage_slot_nh, immutables_nh, for_index_in_bounds_nh,
   lookup_global_nh, lookup_flag_mem_nh, places_nh, read_result_no_halt,
   read_results_nh, extend_place_nh, select_result_nh, get_place_nh,
   conditional_result_nh, result_array_length_nh, pop_place_nh,
-  append_place_nh, new_variable_nh, array_iterator_results_nh,
+  append_place_nh, recheck_target_indices_nh, extend_array_place_nh,
+  new_variable_nh, array_iterator_results_nh,
   eval_ext_call_nh, eval_send_nh, eval_raw_call_nh];
 
 (* A halt in a newly created account carries its scheduled deletion. *)
@@ -518,7 +548,7 @@ Theorem eval_halt_pending[local]:
   (!cx xs vs s t. cx.txn.created_in_tx /\ assign_tuple_target_list cx xs vs s = (INR HaltException,t) ==>
       MEM cx.txn.target t.pending_deletions)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
+  simp_tac bool_ss [cj 2 eval_base_place_reference_bridge] >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> rpt gen_tac >>
   (fn (g as (_,w)) =>
     if can (find_term (same_const ``IntCall``)) w then ALL_TAC g
@@ -602,8 +632,6 @@ Proof
     rule_assum_tac (SIMP_RULE (srw_ss()) []) >>
     first_assum (fn th =>
       if is_forall (concl th) then apply_trace_ih th else NO_TAC))
-*)
-  cheat
 QED
 
 Theorem eval_stmts_halt_pending_deletions:
