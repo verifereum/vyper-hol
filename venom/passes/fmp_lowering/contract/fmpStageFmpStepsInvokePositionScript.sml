@@ -537,15 +537,15 @@ Proof
      metis_tac[venomExecPropsTheory.MEM_lookup_block]) >>
   fs[fmp_frame_rel_def] >>
   `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
-  drule_all fmp_stage_invoke_at >> strip_tac >>
-  qexistsl_tac [`EL j bb'.bb_instructions`, `j`] >>
+  drule_all fmp_stage_invoke_lowered_at >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `EL k bb'.bb_instructions` >>
+  qexistsl_tac [`j`, `k`] >>
   `MEM bb' fn'.fn_blocks /\ bb'.bb_label = s.vs_current_bb` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
-  qpat_assum `j < LENGTH bb'.bb_instructions` (assume_tac o MATCH_MP EL_MEM) >>
-  `MEM (EL j bb'.bb_instructions) (fn_insts fn')` by
+  `MEM j bb'.bb_instructions` by metis_tac[EL_MEM] >>
+  `MEM j (fn_insts fn')` by
     (simp[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
-     qexists_tac `bb'` >> gvs[]) >>
-  `active_inst fn' (EL j bb'.bb_instructions) (t with vs_inst_idx := j)` by
-    (simp[contextCodegenRelTheory.active_inst_def] >> qexists_tac `bb'` >> gvs[]) >>
-  fs[] >> drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]
+     qexists_tac `bb'` >> simp[]) >>
+  simp[contextCodegenRelTheory.active_inst_def] >>
+  qexists_tac `bb'` >> simp[]
 QED
