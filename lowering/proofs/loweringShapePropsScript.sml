@@ -15421,7 +15421,8 @@ Theorem runtime_entry_blocks_shape_mode:
     all_blocks st <> [] /\
     (HD (all_blocks st)).bb_label = "__entry" /\
     EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) (all_blocks st))) /\
-    EVERY (\bb. EVERY (lowered_inst_mode_ok static F) bb.bb_instructions) (all_blocks st)
+    EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
+       ~static /\ lowered_restore_ok (all_blocks st) inst) bb.bb_instructions) (all_blocks st)
 Proof
   ACCEPT_TAC (Q.SPEC `"__entry"` initial_entry_blocks_shape_mode)
 QED
