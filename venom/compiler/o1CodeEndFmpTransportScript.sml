@@ -1536,7 +1536,305 @@ Theorem fmp_lowering_code_end_relocate:
     (raw_reachable (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>)) C ==>
   code_end_offset_ok (raw_reachable vs') C'
 Proof
-  cheat
+  strip_tac >>
+  `?names. callee_first names C.ctx_functions` by (fs[o1_inv_def] >> metis_tac[]) >>
+  `EVERY (\fn. fn.fn_fmp_signature = NONE /\ no_raw_fmp_ops fn)
+    C.ctx_functions` by
+    fs[o1_inv_def, o1_static_inv_def, fmp_free_ctx_def, EVERY_MEM] >>
+  drule_all fmp_lowering_stage_sealed >> strip_tac >>
+  `ctx_seal_eq C' C` by
+    (irule ctx_seal_eq_sym >>
+     fs[ctx_seal_eq_def, ctx_pass_stage_def] >>
+     irule LIST_REL_mono >> first_x_assum (irule_at Any) >> simp[fn_seal_eq_def]) >>
+  qabbrev_tac `U = \p i e (s:venom_state).
+    s with <| vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e |>` >>
+  qabbrev_tac `good = \(j:instruction).
+    pre_fmp_opcode j.inst_opcode /\ j.inst_opcode <> DALLOCA /\
+    j.inst_opcode <> ALLOCA` >>
+  `EVERY (\g. EVERY good (fn_insts g)) C.ctx_functions` by
+    (fs[Abbr `good`, o1_pre_def, o1_fn_row_def, pre_fmp_ops_def,
+        no_raw_fmp_ops_def, EVERY_MEM] >>
+     rpt strip_tac >> metis_tac[is_raw_fmp_opcode_def]) >>
+  `!s p i e. (U p i e s).vs_call_ctx = s.vs_call_ctx` by simp[Abbr `U`] >>
+  `!op s p i e. eval_operand op (U p i e s) = eval_operand op s` by
+    (Cases >> simp[Abbr `U`, eval_operand_def, lookup_var_def]) >>
+  `!ops s p i e. eval_operands ops (U p i e s) = eval_operands ops s` by
+    (Induct >> simp[eval_operands_def]) >>
+  `!bb s p i e. eval_phis (U p i e s) bb =
+    exec_result_map (U p i e) (eval_phis s bb)` by
+    (Induct >> rpt gen_tac >> simp[eval_phis_def, instIdxIndepTheory.exec_result_map_def] >>
+     Cases_on `h.inst_opcode = PHI` >> simp[instIdxIndepTheory.exec_result_map_def] >>
+     `eval_one_phi (U p i e s) h = eval_one_phi s h` by
+       simp[eval_one_phi_def, Abbr `U`, eval_operand_def, lookup_var_def] >>
+     gvs[] >> Cases_on `eval_one_phi s h` >> simp[instIdxIndepTheory.exec_result_map_def] >>
+     rename1 `eval_one_phi s h = SOME a` >> PairCases_on `a` >> simp[] >>
+     first_x_assum (qspecl_then [`s`, `p`, `i`, `e`] assume_tac) >>
+     gvs[] >> Cases_on `eval_phis s bb` >>
+     simp[Abbr `U`, instIdxIndepTheory.exec_result_map_def, update_var_def]) >>
+  `!inst s p i e (gas:bytes32) addr value off sz (ro:bytes32) (rs:bytes32) static.
+    exec_ext_call inst (U p i e s) gas addr value off sz ro rs static =
+    exec_result_map (U p i e) (exec_ext_call inst s gas addr value off sz ro rs static)` by
+    (rpt gen_tac >> Cases_on `inst.inst_outputs`
+     >- simp[exec_ext_call_def, instIdxIndepTheory.exec_result_map_def] >>
+     rename1 `inst.inst_outputs = out::outs` >> Cases_on `outs` >>
+     simp[Abbr `U`, exec_ext_call_def, venomCallOracleDefsTheory.venom_call_request_def, read_memory_def,
+          venomCallOracleDefsTheory.consume_call_outcome_eq, write_memory_with_expansion_def, update_var_def,
+          halt_state_def, set_returndata_def, instIdxIndepTheory.exec_result_map_def] >>
+     Cases_on `s.vs_outcomes = []` >> simp[instIdxIndepTheory.exec_result_map_def]) >>
+  `!inst s p i e (gas:bytes32) addr off sz (ro:bytes32) (rs:bytes32).
+    exec_delegatecall inst (U p i e s) gas addr off sz ro rs =
+    exec_result_map (U p i e) (exec_delegatecall inst s gas addr off sz ro rs)` by
+    (rpt gen_tac >> Cases_on `inst.inst_outputs`
+     >- simp[exec_delegatecall_def, instIdxIndepTheory.exec_result_map_def] >>
+     rename1 `inst.inst_outputs = out::outs` >> Cases_on `outs` >>
+     simp[Abbr `U`, exec_delegatecall_def, venomCallOracleDefsTheory.venom_call_request_def, read_memory_def,
+          venomCallOracleDefsTheory.consume_call_outcome_eq, write_memory_with_expansion_def, update_var_def,
+          halt_state_def, set_returndata_def, instIdxIndepTheory.exec_result_map_def] >>
+     Cases_on `s.vs_outcomes = []` >> simp[instIdxIndepTheory.exec_result_map_def]) >>
+  `!inst s p i e (value:bytes32) (off:bytes32) (sz:bytes32) (salt:bytes32 option).
+    exec_create inst (U p i e s) value off sz salt =
+    exec_result_map (U p i e) (exec_create inst s value off sz salt)` by
+    (rpt gen_tac >> Cases_on `inst.inst_outputs`
+     >- simp[exec_create_def, instIdxIndepTheory.exec_result_map_def] >>
+     rename1 `inst.inst_outputs = out::outs` >> Cases_on `outs` >>
+     simp[Abbr `U`, exec_create_def, venomCallOracleDefsTheory.venom_create_request_def, read_memory_def,
+          venomCallOracleDefsTheory.consume_create_outcome_eq, update_var_def, halt_state_def,
+          set_returndata_def, instIdxIndepTheory.exec_result_map_def] >>
+     Cases_on `w2n sz > 2 * max_code_size` >> Cases_on `s.vs_outcomes = []` >>
+     simp[instIdxIndepTheory.exec_result_map_def]) >>
+  `(!f a k (xs:operand list). exec_result_map f (list_CASE xs a k) =
+       list_CASE xs (exec_result_map f a) (\x xs. exec_result_map f (k x xs))) /\
+   (!f a k (xs:string list). exec_result_map f (list_CASE xs a k) =
+       list_CASE xs (exec_result_map f a) (\x xs. exec_result_map f (k x xs))) /\
+   (!f a k (xs:bytes32 list). exec_result_map f (list_CASE xs a k) =
+       list_CASE xs (exec_result_map f a) (\x xs. exec_result_map f (k x xs))) /\
+   (!f a k (x:bytes32 option). exec_result_map f (option_CASE x a k) =
+       option_CASE x (exec_result_map f a) (\v. exec_result_map f (k v))) /\
+   (!f a k (x:bytes32 list option). exec_result_map f (option_CASE x a k) =
+       option_CASE x (exec_result_map f a) (\v. exec_result_map f (k v))) /\
+   (!f a k (x:string list option). exec_result_map f (option_CASE x a k) =
+       option_CASE x (exec_result_map f a) (\v. exec_result_map f (k v))) /\
+   (!f a k (x:string option). exec_result_map f (option_CASE x a k) =
+       option_CASE x (exec_result_map f a) (\v. exec_result_map f (k v))) /\
+   (!f a b c (v:operand). exec_result_map f (operand_CASE v a b c) =
+       operand_CASE v (\x. exec_result_map f (a x))
+                      (\x. exec_result_map f (b x)) (\x. exec_result_map f (c x))) /\
+   (!f a k x. exec_result_map f (if x then a else k) =
+       if x then exec_result_map f a else exec_result_map f k)` by
+    (rpt conj_tac >> rpt gen_tac >>
+     (Cases_on `xs` ORELSE Cases_on `x` ORELSE Cases_on `v`) >> simp[]) >>
+  (* Push the state map through opcode dispatch, keeping external primitives opaque. *)
+  `!inst s p i e. good inst /\ inst.inst_opcode <> INVOKE ==>
+    step_inst_base inst (U p i e s) = exec_result_map (U p i e) (step_inst_base inst s)` by
+    (rpt gen_tac >> Cases_on `inst.inst_opcode` >> simp[Abbr `good`, pre_fmp_opcode_def] >>
+     (fn g =>
+       let
+         val equations = CONJUNCTS step_inst_base_opcode_eqs
+         fun rewrite eq = FIRST (map (fn th =>
+           pure_once_rewrite_tac [MATCH_MP th eq] handle HOL_ERR _ => NO_TAC) equations)
+       in qpat_assum `inst.inst_opcode = _` rewrite g end) >>
+     pure_asm_rewrite_tac[exec_pure1_def, exec_pure2_def, exec_pure3_def,
+          exec_read0_def, exec_read1_def, exec_write2_def, exec_gas_def,
+          instIdxIndepTheory.exec_result_map_def, LET_THM] >>
+     asm_simp_tac (pure_ss ++ boolSimps.BOOL_ss)
+       [instIdxIndepTheory.exec_result_map_def, LET_THM, pair_case_thm, combinTheory.K_THM] >>
+     pure_asm_rewrite_tac[] >>
+     TRY (FIRST (map (fn opq => qpat_assum opq (K ALL_TAC))
+            [`inst.inst_opcode = CALL`, `inst.inst_opcode = STATICCALL`,
+             `inst.inst_opcode = DELEGATECALL`, `inst.inst_opcode = CREATE`,
+             `inst.inst_opcode = CREATE2`]) >>
+          rpt (BasicProvers.PURE_TOP_CASE_TAC >>
+            asm_simp_tac (pure_ss ++ boolSimps.BOOL_ss)
+             [list_case_def, optionTheory.option_case_def,
+              instIdxIndepTheory.exec_result_map_def, pair_case_thm, operand_case_def]) >>
+          simp[instIdxIndepTheory.exec_result_map_def]) >>
+     qunabbrev_tac `U` >>
+     asm_simp_tac (pure_ss ++ boolSimps.BOOL_ss)
+       [update_var_def, instIdxIndepTheory.exec_result_map_def,
+        venom_state_accfupds, venom_state_fupdcanon, LET_THM, combinTheory.K_THM,
+        write_memory_with_expansion_def, read_memory_def,
+        mstore_def, mstore8_def, mload_def, mcopy_def, istore_def,
+        sload_def, sstore_def, tload_def, tstore_def,
+        contract_storage_def, contract_transient_def,
+        jump_to_def, halt_state_def, revert_state_def, set_returndata_def] >>
+     rpt (BasicProvers.PURE_TOP_CASE_TAC >> asm_simp_tac (pure_ss ++ boolSimps.BOOL_ss)
+       [list_case_def, optionTheory.option_case_def, instIdxIndepTheory.exec_result_map_def,
+        pair_case_thm, operand_case_def]) >>
+     simp[venom_state_fupdcanon]) >>
+  (* A callee starts at the updated current FMP, not at the caller's entry FMP. *)
+  `!fn args s p i e. setup_callee fn args (U p i e s) =
+       OPTION_MAP (U p i p) (setup_callee fn args s)` by
+    (rpt gen_tac >> simp[setup_callee_def, Abbr `U`] >>
+     Cases_on `NULL fn.fn_blocks` >> simp[venom_state_component_equality]) >>
+  `!s t p i e. merge_callee_state (U p i e s) (U p i p t) =
+       U p i e (merge_callee_state s t)` by
+    simp[Abbr `U`, merge_callee_state_def, venom_state_component_equality] >>
+  `!outs vals s p i e. bind_outputs outs vals (U p i e s) =
+       OPTION_MAP (U p i e) (bind_outputs outs vals s)` by
+    (`!kvs s p i e. FOLDL (\t (k,v). update_var k v t) (U p i e s) kvs =
+        U p i e (FOLDL (\t (k,v). update_var k v t) s kvs)` by
+       (Induct >> simp[] >> rpt gen_tac >> PairCases_on `h` >>
+        first_x_assum (qspecl_then [`update_var h0 h1 s`,`p`,`i`,`e`] mp_tac) >>
+        simp[Abbr `U`, update_var_def]) >>
+     simp[bind_outputs_def] >> rpt gen_tac >> Cases_on `LENGTH outs = LENGTH vals` >> simp[]) >>
+  `!s p i e n. (U p i e s with vs_inst_idx := n) = U p i e (s with vs_inst_idx := n)` by
+    simp[Abbr `U`] >>
+  `!s p i e. (U p i e s).vs_current_bb = s.vs_current_bb /\
+              (U p i e s).vs_inst_idx = s.vs_inst_idx /\
+              (U p i e s).vs_halted = s.vs_halted /\
+              (U p i e s).vs_labels = s.vs_labels` by simp[Abbr `U`] >>
+  `!ctx name fn. EVERY (\g. EVERY good (fn_insts g)) ctx.ctx_functions /\
+       lookup_function name ctx.ctx_functions = SOME fn ==> EVERY good (fn_insts fn)` by
+    (simp[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
+  (* Only results that can contribute to a subsequent visit need replay. *)
+  qabbrev_tac `R = \p i e r r'. case r of
+       OK t => r' = OK (U p i e t)
+     | IntRet ret t => r' = IntRet ret (U p i e t) /\ ret.iret_adopt_fmp = NONE
+     | _ => T` >>
+  `(!p i e t r. R p i e (OK t) r <=> r = OK (U p i e t)) /\
+   (!p i e ret t r. R p i e (IntRet ret t) r <=>
+        r = IntRet ret (U p i e t) /\ ret.iret_adopt_fmp = NONE) /\
+   (!p i e t r. R p i e (Halt t) r) /\
+   (!p i e a t r. R p i e (Abort a t) r) /\
+   (!p i e msg r. R p i e (Error msg) r)` by simp[Abbr `R`] >>
+  `!inst s p i e. good inst /\ inst.inst_opcode <> INVOKE ==>
+       R p i e (step_inst_base inst s) (step_inst_base inst (U p i e s))` by
+    (rpt strip_tac >>
+     `step_inst_base inst (U p i e s) = exec_result_map (U p i e) (step_inst_base inst s)` by simp[] >>
+     Cases_on `step_inst_base inst s` >> simp[Abbr `R`, instIdxIndepTheory.exec_result_map_def] >>
+     drule opcodeClassTheory.step_inst_base_intret_opcodes >> strip_tac >>
+     gvs[Abbr `good`, pre_fmp_opcode_def] >>
+     gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
+  `(!fuel ctx inst s. !p i e.
+       EVERY (\g. EVERY good (fn_insts g)) ctx.ctx_functions /\ good inst ==>
+       R p i e (step_inst fuel ctx inst s) (step_inst fuel ctx inst (U p i e s))) /\
+   (!fuel ctx bb s. !p i e.
+       EVERY (\g. EVERY good (fn_insts g)) ctx.ctx_functions /\ EVERY good bb.bb_instructions ==>
+       R p i e (exec_block fuel ctx bb s) (exec_block fuel ctx bb (U p i e s))) /\
+   (!fuel ctx fn s. !p i e.
+       EVERY (\g. EVERY good (fn_insts g)) ctx.ctx_functions /\ EVERY good (fn_insts fn) ==>
+       R p i e (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn (U p i e s)))` by
+    (ho_match_mp_tac run_defs_ind >> rpt conj_tac
+     >- (rpt gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
+         reverse (Cases_on `inst.inst_opcode = INVOKE`)
+         >- (once_rewrite_tac[step_inst_def] >>
+             qpat_assum `inst.inst_opcode <> INVOKE` (fn th => simp_tac bool_ss [th]) >>
+             first_assum irule >> simp[]) >>
+         once_rewrite_tac[step_inst_def] >> simp[] >>
+         Cases_on `decode_invoke inst` >> simp[] >>
+         PairCases_on `x` >> simp[] >>
+         Cases_on `lookup_function x0 ctx.ctx_functions` >> simp[] >>
+         rename1 `lookup_function x0 ctx.ctx_functions = SOME callee` >>
+         Cases_on `eval_operands x1 s` >> simp[] >>
+         rename1 `eval_operands x1 s = SOME args` >>
+         Cases_on `setup_callee callee args s` >> simp[] >>
+         rename1 `setup_callee callee args s = SOME cs` >>
+         `EVERY good (fn_insts callee)` by (first_assum irule >> metis_tac[]) >>
+         `R p i p (run_blocks fuel ctx callee cs)
+            (run_blocks fuel ctx callee (U p i p cs))` by
+           (qpat_assum `!a b c d f g. _ ==> _` (irule o SIMP_RULE (srw_ss()) []) >> simp[]) >>
+         Cases_on `run_blocks fuel ctx callee cs` >> gvs[] >>
+         simp[adopt_return_fmp_def] >>
+         rename1 `bind_outputs inst.inst_outputs rr.iret_values (merge_callee_state s rs)` >>
+         Cases_on `bind_outputs inst.inst_outputs rr.iret_values (merge_callee_state s rs)` >> simp[])
+     >- (rpt gen_tac >> disch_tac >> rpt gen_tac >> strip_tac >>
+         once_rewrite_tac[exec_block_def] >> simp[] >>
+         Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
+         rename1 `get_instruction bb _ = SOME inst` >>
+         `good inst` by gvs[get_instruction_def, EVERY_EL] >>
+         qpat_x_assum `(!j t. _ ==> _) /\ (!j. _ ==> _)`
+           (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+         `R p i e (step_inst fuel ctx inst s) (step_inst fuel ctx inst (U p i e s))` by simp[] >>
+         Cases_on `step_inst fuel ctx inst s` >> gvs[] >>
+         Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+         Cases_on `v.vs_halted` >> simp[]) >>
+     rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+     once_rewrite_tac[run_blocks_def] >> Cases_on `fuel` >> simp[] >>
+     Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >>
+     rename1 `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+     `EVERY good bb.bb_instructions` by
+       (irule EVERY_fn_block >> qexists_tac `fn` >> metis_tac[lookup_block_MEM]) >>
+     qspecl_then [`s`, `bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs >>
+     gvs[instIdxIndepTheory.exec_result_map_def] >>
+     rename1 `eval_phis s bb.bb_instructions = OK sp` >>
+     qabbrev_tac `entry = sp with vs_inst_idx := phi_prefix_length bb.bb_instructions` >>
+     `R p i e (exec_block n ctx bb entry) (exec_block n ctx bb (U p i e entry))` by simp[] >>
+     Cases_on `exec_block n ctx bb entry` >> gvs[] >>
+     Cases_on `v.vs_halted` >> simp[]) >>
+  `!v ctx fn j s t fuel p i e.
+     EVERY (\g. EVERY good (fn_insts g)) ctx.ctx_functions /\
+     raw_reachable v ctx fn j s /\ step_inst fuel ctx j s = OK t ==>
+     step_inst fuel ctx j (U p i e s) = OK (U p i e t)` by
+    (rpt strip_tac >>
+     `good j` by (drule contextRawReachableTheory.raw_reachable_members >>
+       strip_tac >> qpat_assum `EVERY _ ctx.ctx_functions`
+         (qspec_then `fn` mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >> simp[]) >>
+     `R p i e (step_inst fuel ctx j s) (step_inst fuel ctx j (U p i e s))` by
+       (first_assum irule >> simp[]) >>
+     pop_assum mp_tac >>
+     qpat_assum `step_inst fuel ctx j s = OK t` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `!a b c u r. R a b c (OK u) r <=> _` (fn th => simp_tac bool_ss [th])) >>
+  `!fn s t p i e. enters_block fn s t ==> enters_block fn (U p i e s) (U p i e t)` by
+    (rw[enters_block_def] >> simp[instIdxIndepTheory.exec_result_map_def] >>
+     qexists_tac `U p i e s_phi` >> simp[]) >>
+  `!fn j s p i e. active_inst fn j (U p i e s) <=> active_inst fn j s` by
+    simp[active_inst_def] >>
+  `!v lbl p i e. U p i e (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) =
+       (U p i e v) with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
+    simp[Abbr `U`] >>
+  `!v ctx fn j s. raw_reachable v ctx fn j s ==>
+      EVERY (\g. EVERY good (fn_insts g)) ctx.ctx_functions ==>
+      !p i. ?e. raw_reachable (U p i v.vs_call_entry_fmp v) ctx fn j (U p i e s)` by
+    (ho_match_mp_tac contextRawReachableTheory.raw_reachable_strongind >> rpt conj_tac
+     >- (rpt gen_tac >> strip_tac >> disch_tac >> rpt gen_tac >>
+         `enters_block fn
+           (U p i v.vs_call_entry_fmp (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))
+           (U p i v.vs_call_entry_fmp s)` by (first_assum irule >> simp[]) >>
+         qexists_tac `v.vs_call_entry_fmp` >> irule contextRawReachableTheory.raw_reachable_entry >>
+         conj_tac >- (qexists_tac `name` >> simp[]) >>
+         conj_tac >- simp[] >> qexists_tac `lbl` >> fs[Abbr `U`])
+     >- (rpt gen_tac >> strip_tac >> disch_tac >> rpt gen_tac >>
+         qpat_assum `_ ==> !p i. ?e. raw_reachable _ _ _ _ _`
+           (fn th => drule_then (qspecl_then [`p`,`i`] strip_assume_tac) th) >>
+         qexists_tac `e` >>
+         `step_inst fuel ctx j (U p i e s) = OK (U p i e s')` by
+           (qpat_assum `!v ctx f j s t fuel p i e. _ ==> step_inst _ _ _ _ = OK _`
+              irule >> simp[] >> qexistsl [`fn`,`v`] >> simp[]) >>
+         `active_inst fn j (U p i e s) /\
+          active_inst fn j' (U p i e s' with vs_inst_idx := SUC (U p i e s).vs_inst_idx)` by simp[] >>
+         drule_all contextRawReachableTheory.raw_reachable_next >> simp[])
+     >- (rpt gen_tac >> strip_tac >> disch_tac >> rpt gen_tac >>
+         qpat_assum `_ ==> !p i. ?e. raw_reachable _ _ _ _ _`
+           (fn th => drule_then (qspecl_then [`p`,`i`] strip_assume_tac) th) >>
+         qexists_tac `e` >>
+         `step_inst fuel ctx j (U p i e s) = OK (U p i e s')` by
+           (qpat_assum `!v ctx f j s t fuel p i e. _ ==> step_inst _ _ _ _ = OK _`
+              irule >> simp[] >> qexistsl [`fn`,`v`] >> simp[]) >>
+         rename1 `enters_block fn s' st` >>
+         `active_inst fn j (U p i e s) /\ active_inst fn j' (U p i e st) /\
+          ~(U p i e s').vs_halted /\ enters_block fn (U p i e s') (U p i e st)` by simp[] >>
+         drule_all contextRawReachableTheory.raw_reachable_block >> simp[]) >>
+     rpt gen_tac >> strip_tac >> disch_tac >> rpt gen_tac >>
+     qpat_assum `_ ==> !p i. ?e. raw_reachable _ _ _ _ _`
+       (fn th => drule_then (qspecl_then [`p`,`i`] strip_assume_tac) th) >>
+     qexists_tac `p` >>
+     `active_inst fn j (U p i e s) /\ eval_operands ops (U p i e s) = SOME args /\
+      setup_callee fn' args (U p i e s) = SOME (U p i p cs) /\
+      enters_block fn' (U p i p cs) (U p i p s'') /\ active_inst fn' j' (U p i p s'')` by simp[] >>
+     drule_all contextRawReachableTheory.raw_reachable_callee >> simp[]) >>
+  simp[code_end_offset_ok_def] >> rpt strip_tac >>
+  drule_all raw_reachable_seal_eq >> strip_tac >>
+  drule fn_seal_eq_fields >> strip_tac >>
+  rename1 `raw_reachable vs' C src inst s` >>
+  `code_end_var src x` by metis_tac[code_end_var_same_blocks] >>
+  `?e. raw_reachable (U fmp fmp vs'.vs_call_entry_fmp vs') C src inst (U fmp fmp e s)` by simp[] >>
+  rename1 `raw_reachable (U fmp fmp vs'.vs_call_entry_fmp vs') C src inst (U fmp fmp entry s)` >>
+  `U fmp fmp vs'.vs_call_entry_fmp vs' = (vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp|>)` by
+    simp[Abbr `U`, venom_state_component_equality] >>
+  qpat_x_assum `code_end_offset_ok _ C` (irule o REWRITE_RULE[code_end_offset_ok_def]) >>
+  qexistsl [`dst`,`src`,`inst`,`sz`,`U (fmp:bytes32) fmp (entry:bytes32) (s:venom_state)`,`x`] >>
+  simp[] >>
+  qpat_assum `U _ _ _ _ = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC
 QED
 
 (* Sealing changes signatures only: the active instruction and its state
