@@ -3,6 +3,7 @@ Theory vyperReadOnlyBranches
 Ancestors
   vyperReadOnlyTargets vyperMachineFrame vyperCallOutcomeFrame
   vyperStatePreservation vyperInterpreter vyperState vyperTypeContract
+  vyperEvalFrame vyperPlaceFrames pair
 Libs monadsyntax
 
 val () = monadsyntax.enable_monad "vyper_evaluation";
@@ -63,17 +64,34 @@ Theorem machine_frame_stmt_append:
      state_rel_frame machine_frame (eval_expr cx e)) ==>
   state_rel_frame machine_frame (eval_stmt cx (Append bt e))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> simp[Once evaluate_def] >>
   match_mp_tac state_rel_frame_bind_guarded >>
+  conj_tac >- metis_tac[machine_frame_trans] >> conj_tac
+  >- (fs[state_rel_frame_def] >> qx_gen_tac `st` >>
+      `SND (eval_target_place cx bt st) = SND (eval_target_reference cx bt st)` by
+        (simp[eval_target_place_eq, bind_def, eval_base_place_reference_bridge] >>
+         Cases_on `eval_base_place cx bt st` >> Cases_on `q` >> simp[] >>
+         rename1 `get_place pv mid` >>
+         Cases_on `get_place pv mid` >> imp_res_tac get_place_state >> gvs[]) >>
+      metis_tac[]) >>
+  simp[FORALL_PROD] >> rpt gen_tac >> strip_tac >>
+  rename1 `eval_target_reference cx bt st = (INL (pv,ancestors),mid)` >>
+  match_mp_tac state_rel_frame_bind_guarded >>
   conj_tac >- metis_tac[machine_frame_trans] >>
-  conj_tac >- simp[] >> rpt strip_tac >>
+  conj_tac >- simp[machine_frame_get_place] >>
+  rpt strip_tac >>
+  rename1 `get_place pv st2 = (INL p,t')` >>
+  `eval_target_place cx bt st = (INL p,mid)` by
+    (`eval_base_place cx bt st = (INL pv,mid)` by
+       metis_tac[eval_base_place_reference_bridge] >>
+     Cases_on `pv` >> fs[eval_target_place_eq, bind_def, get_place_def,
+                        return_def, raise_def]) >>
   drule_all eval_target_place_local >> strip_tac >> gvs[] >>
   match_mp_tac machine_frame_bind >> conj_tac >- metis_tac[] >>
-  gen_tac >> simp[] >> match_mp_tac machine_frame_bind >>
-  simp[machine_frame_read_result, machine_frame_append_memory_place]
-*)
-  cheat
+  gen_tac >> BETA_TAC >> match_mp_tac machine_frame_bind >>
+  simp[machine_frame_read_result, ignore_bind_def] >>
+  gen_tac >> match_mp_tac machine_frame_bind >>
+  simp[machine_frame_recheck_target_indices, machine_frame_append_memory_place]
 QED
 
 Theorem machine_frame_stmt_augassign:
