@@ -67,8 +67,12 @@ SMOKE_CALLS = [
 ]
 
 
-def write_json(path: Path, value) -> None:
-    path.write_text(json.dumps(value, indent=2) + "\n")
+def write_json(path: Path, value, *, compact: bool = False) -> None:
+    if compact:
+        text = json.dumps(value, separators=(",", ":"))
+    else:
+        text = json.dumps(value, indent=2)
+    path.write_text(text + "\n")
 
 
 def load_scenario(path: Path) -> dict:
@@ -189,7 +193,7 @@ class ReferenceWorker:
             response["error"] = traceback.format_exc()
         finally:
             if run is not None:
-                write_json(directory / "traces.json", run.traces)
+                write_json(directory / "traces.json", run.traces, compact=True)
                 response["checkpoints"] = sum(
                     trace.get("trace_type") == "state_checkpoint" for trace in run.traces
                 )
