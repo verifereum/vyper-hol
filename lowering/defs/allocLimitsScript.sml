@@ -432,6 +432,8 @@ Definition target_store_place_def:
     OPTION_MAP (λpt. case pt of
                        SOME (MapPT kt vt) => SOME (value_type_place vt)
                      | SOME (ValPT (ArrayT t _)) => SOME (ValPT t)
+                     | SOME (ValPT (TupleT tys)) =>
+                         OPTION_MAP ValPT (oEL (literal_int_index idx_e) tys)
                      | _ => SOME (ValPT (BaseT (UintT 256))))
       (target_store_place cenv bt) ∧
   target_store_place cenv (AttributeTarget bt fld) =
