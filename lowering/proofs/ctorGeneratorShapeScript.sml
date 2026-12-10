@@ -267,7 +267,9 @@ Theorem compile_generate_deploy_shape_mode:
       all_blocks st1 = entry_blocks ++ FLAT segs /\
       entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__deploy" /\
       EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry_blocks)) /\
-      EVERY (\bb. EVERY (lowered_inst_mode_ok static F) bb.bb_instructions) entry_blocks /\
+      EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
+        ~static /\ lowered_restore_ok entry_blocks inst) bb.bb_instructions)
+        entry_blocks /\
       LIST_REL (internal_segment_mode_ok static)
         (internal_fn_descriptors (if has_constructor then ctor_internal_fns else []))
         segs

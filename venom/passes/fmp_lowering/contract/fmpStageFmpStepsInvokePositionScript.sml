@@ -312,14 +312,8 @@ Theorem fmp_stage_invoke_at:
   ?bb' j.
     lookup_block lbl fn'.fn_blocks = SOME bb' /\
     j = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (if fn_is_context_entry ctx fn then NONE
-           else fmp_stage_root infos ctx fn)
+          (fmp_stage_root_at infos ctx fn lbl)
           lbl bb.bb_instructions idx +
-        (if fn_is_context_entry ctx fn /\
-            fmp_stage_root infos ctx fn <> NONE /\
-            (?roots. fmp_entry_root_blocks infos fn = SOME roots /\
-                     MEM lbl roots)
-         then 1 else 0) +
         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
     j < LENGTH bb'.bb_instructions /\
     ((fmp_stage_root infos ctx fn = NONE /\

@@ -74,7 +74,8 @@ Theorem supported_runtime_context_fmp_guards:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   supported_program tops ==>
   !fn i. MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) ==>
-    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET
+    i.inst_opcode <> DRET /\
+    (i.inst_opcode = SETFMP ==> MEM i.inst_id (dalloca_restore_ids fn))
 Proof
   strip_tac >>
   drule vyperLoweringCorrectTheory.lower_vyper_runtime_unit_fn_ptr_ok >>
