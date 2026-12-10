@@ -16,21 +16,6 @@ Proof
   metis_tac[source_owns_literal]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `EVERY (\(a,p,s). source_owns C fn a s) (imported_mems_used observed fn)` by
-    (irule imported_mems_used_every >> metis_tac[]) >>
-  drule_all concretize_context_rebuilds_metadata >> strip_tac >> gvs[] >>
-  Cases_on `static_alloca_items fn`
-  >- (simp[apply_context_concretize_layout_def] >>
-      irule unique_mems_used_every >> simp[]) >>
-  irule apply_context_layout_mems_every >>
-  goal_assum (drule_at Any) >> simp[] >>
-  drule_all static_alloca_items_source_owns >>
-  simp[EVERY_MEM] >> metis_tac[]
-QED
-*)
 Theorem concretize_context_source_owns:
   MEM fn C.ctx_functions /\ fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel observed reserved fn = SOME out /\
@@ -41,7 +26,18 @@ Theorem concretize_context_source_owns:
     EVERY (\(a,p,s). source_owns C fn a s) g.fn_mems_used) ==>
   EVERY (\(a,p,s). source_owns C fn a s) out.fn_mems_used
 Proof
-  cheat
+  strip_tac >>
+  `EVERY (\(a,p,s). source_owns C fn a s) (imported_mems_used observed fn)` by
+    (irule imported_mems_used_every >> metis_tac[]) >>
+  drule_all concretize_context_rebuilds_metadata >> strip_tac >>
+  Cases_on `observed.ctx_entry = SOME fn.fn_name` >> gvs[] >>
+  (Cases_on `static_alloca_items fn`
+   >- (simp[apply_context_concretize_layout_def] >>
+       irule unique_mems_used_every >> simp[]) >>
+   irule apply_context_layout_mems_every >>
+   goal_assum (drule_at Any) >> simp[] >>
+   drule_all static_alloca_items_source_owns >>
+   simp[EVERY_MEM] >> metis_tac[])
 QED
 
 Theorem invoke_target_instruction:

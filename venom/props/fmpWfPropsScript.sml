@@ -99,12 +99,6 @@ Proof
   simp[fmp_value_rooted_fuel_def, listTheory.EXISTS_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> irule fmp_value_rooted_fuel_intro
-  >> qexists `inst` >> simp[fmp_inst_roots_def]
-QED
-*)
 Theorem fmp_value_rooted_fuel_initial:
   MEM inst (fn_insts fn) /\
   inst.inst_opcode = INITIAL_FMP /\
@@ -112,7 +106,8 @@ Theorem fmp_value_rooted_fuel_initial:
   (?bound. inst.inst_operands = [Lit bound]) /\ inst.inst_outputs = [v] ==>
   fmp_value_rooted_fuel ctx sig fn (SUC fuel) v
 Proof
-  cheat
+  strip_tac >> irule fmp_value_rooted_fuel_intro
+  >> qexists `inst` >> simp[fmp_inst_roots_def]
 QED
 
 Theorem fmp_value_rooted_fuel_param:

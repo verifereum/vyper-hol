@@ -336,14 +336,6 @@ Proof
   simp[op_kind_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[exec_stack_op_def, apply_prefix_op_def, stackModelTheory.stack_push_def] >>
-  rpt strip_tac >> drule sym_steps_push >>
-  simp[asm_next_def] >> strip_tac >> irule sym_kinds_ok_push >>
-  simp[op_kind_ok_def]
-QED
-*)
 Theorem sym_prefix_initial_fmp:
   !cp fn ret srest ps ss initial_fmp lo p env bound.
     sym_kinds_ok cp fn ret srest ps ss /\
@@ -354,7 +346,10 @@ Theorem sym_prefix_initial_fmp:
       ss'.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
       ss'.sym_mem_labels = ss.sym_mem_labels
 Proof
-  cheat
+  simp[exec_stack_op_def, apply_prefix_op_def, stackModelTheory.stack_push_def] >>
+  rpt strip_tac >> drule sym_steps_push >>
+  simp[asm_next_def] >> strip_tac >> irule sym_kinds_ok_push >>
+  simp[op_kind_ok_def]
 QED
 
 Theorem sym_prefix_label:
@@ -731,7 +726,18 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem sym_prefix_op_sim:
+  !op initial_fmp lo p env cp fn ret srest R ps ss.
+    is_prefix_op op /\ (!l d. op <> SOPushOfst l d) /\
+    FST (stack_op_wf lo op (LENGTH ps.ps_stack)) /\ spill_op_wf ps op /\
+    (!off b. op = SOSpill off /\ in_mem_range off 32 b ==>
+       R b /\ context_spill_byte cp b) /\
+    sym_kinds_ok cp fn ret srest ps ss /\
+    asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp op) ==>
+    ?ss'. sym_steps p env (LENGTH (exec_stack_op initial_fmp op)) ss = SymOK ss' /\
+      sym_kinds_ok cp fn ret srest (apply_prefix_op initial_fmp lo op ps) ss' /\
+      ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (exec_stack_op initial_fmp op) /\
+      (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
   Cases_on `op` >> simp[is_prefix_op_def, stack_op_wf_def] >> rpt strip_tac
   >~ [`exec_stack_op initial_fmp (SOPush arg)`] >-
@@ -756,26 +762,10 @@ Proof
       (drule_all sym_prefix_spill >> simp[exec_stack_op_def] >> metis_tac[])
   >~ [`exec_stack_op initial_fmp (SORestore off)`] >-
       (drule_all sym_prefix_restore >> simp[exec_stack_op_def] >> metis_tac[])
-  >~ [`exec_stack_op initial_fmp SOInitialFmp`] >-
+  >~ [`exec_stack_op initial_fmp (SOInitialFmp bound)`] >-
       (drule_all sym_prefix_initial_fmp >> simp[exec_stack_op_def] >> metis_tac[])
   >~ [`exec_stack_op initial_fmp (SOLabel l)`] >-
       (drule_all sym_prefix_label >> simp[exec_stack_op_def] >> metis_tac[])
-QED
-*)
-Theorem sym_prefix_op_sim:
-  !op initial_fmp lo p env cp fn ret srest R ps ss.
-    is_prefix_op op /\ (!l d. op <> SOPushOfst l d) /\
-    FST (stack_op_wf lo op (LENGTH ps.ps_stack)) /\ spill_op_wf ps op /\
-    (!off b. op = SOSpill off /\ in_mem_range off 32 b ==>
-       R b /\ context_spill_byte cp b) /\
-    sym_kinds_ok cp fn ret srest ps ss /\
-    asm_block_at p ss.sym_base.as_pc (exec_stack_op initial_fmp op) ==>
-    ?ss'. sym_steps p env (LENGTH (exec_stack_op initial_fmp op)) ss = SymOK ss' /\
-      sym_kinds_ok cp fn ret srest (apply_prefix_op initial_fmp lo op ps) ss' /\
-      ss'.sym_base.as_pc = ss.sym_base.as_pc + LENGTH (exec_stack_op initial_fmp op) /\
-      (!b. ~R b ==> FLOOKUP ss'.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
-Proof
-  cheat
 QED
 
 (* A prefix of planner ops with no SOPushOfst (codegen emits one only for

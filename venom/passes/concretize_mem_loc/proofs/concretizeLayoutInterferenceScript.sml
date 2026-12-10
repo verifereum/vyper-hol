@@ -189,7 +189,41 @@ Theorem context_layout_interference_extension:
     (!a l p s b k q t. MEM (a,l,p,s) E /\ MEM (b,k,q,t) E /\
       a <> b /\ sinter inst_addr_to l k <> [] ==> p+s <= q \/ q+t <= p)
 Proof
-  cheat
+  strip_tac >>
+  qmatch_goalsub_abbrev_tac `FLOOKUP ls` >>
+  qabbrev_tac `raw = ml_ordered_keys fuel (bp_analyze_fuel fuel (cfg_analyze fn) fn)
+    (\name. MAP FST (callee_mems_used ctx name))
+    (\a. let sz = context_alloca_size fn (imported_mems_used ctx fn) a in
+         if sz = 0 then NONE else SOME sz) [] (cfg_analyze fn) fn` >>
+  qabbrev_tac `key = o1_alloc_order_key fn
+    (ml_escaped_allocas (bp_analyze_fuel fuel (cfg_analyze fn) fn) fn)` >>
+  `!a l. MEM (a,l) (alloc_liveset_items_ordered raw fn ls) ==>
+    !p s. ~MEM (a,p,s) (imported_mems_used ctx fn)` by
+    (simp[alloc_liveset_items_ordered_def, MEM_MAP, ml_complete_order_mem,
+       MEM_FILTER] >> metis_tac[]) >>
+  qpat_assum `!a l. MEM (a,l) _ ==> _`
+    (strip_assume_tac o MATCH_MP
+      (Q.INST [`esc:allocation -> bool # num` |-> `key`] context_candidate_extension)) >>
+  qexists_tac `E` >>
+  conj_tac >-
+    (rpt strip_tac >>
+     `MEM (a,l) (alloc_liveset_items_ordered raw fn ls)` by
+       metis_tac[static_alloca_item_ordered_coverage] >>
+     `get_alloca_size fn a = s` by metis_tac[static_alloca_item_size] >>
+     `MEM (a,l,s) (MAP (\(a,l). (a,l,get_alloca_size fn a))
+       (sort_alloc_liveset_items key (alloc_liveset_items_ordered raw fn ls)))` by
+       (simp[MEM_MAP, EXISTS_PROD, MEM_sort_alloc_liveset_items] >> metis_tac[]) >>
+     qpat_x_assum `MEM (a,l,s) (MAP _ _)` mp_tac >>
+     qpat_x_assum `MAP _ E = _` (fn th => once_rewrite_tac[GSYM th]) >>
+     simp[MEM_MAP, EXISTS_PROD]) >>
+  conj_tac >-
+    (rpt strip_tac >> irule context_layout_preserves_candidate >>
+     goal_assum (drule_at (Pat `compute_function_layout_fuel_in_context _ _ _ _ = _`)) >>
+     simp[] >>
+     simp[compute_alloc_map_fuel_in_context_def, FILTER_pair_constant] >>
+     qpat_x_assum `!a l p s. MEM (a,l,p,s) E ==> FLOOKUP _ a = SOME p` drule >>
+     simp[Abbr `raw`, Abbr `ls`, Abbr `key`, LAMBDA_PROD]) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (*

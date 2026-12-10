@@ -352,7 +352,9 @@ Resume cse_singleton_two_state_replay[INITIAL_FMP_direct]:
 QED
 *)
 Resume cse_singleton_two_state_replay[INITIAL_FMP_direct]:
-  cheat
+ cseReplayLib.selected_base_tac >>
+ gvs[inst_wf_def, eval_operand_def] >>
+ simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
 Resume cse_singleton_two_state_replay[CALLER_direct]:

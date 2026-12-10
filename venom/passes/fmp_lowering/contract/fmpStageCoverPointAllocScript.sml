@@ -123,5 +123,106 @@ Theorem fmp_cov_point_alloc:
   fmp_cov D C C' vs vs' fmp eom stk' fn'
     (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  cheat
+  rpt strip_tac >>
+  qpat_x_assum `!rpolicy D C C' vs vs' fmp eom stk PG G tn fn inst s fuel s1.
+                  _ ==> ?j. frame_reachable _ _ _ _ _ _ _ j _ /\ _`
+    (mk_asm "source_next") >>
+  qpat_x_assum `!D C C' vs vs' fmp eom stk' fn' ti t fuel t2 n u
+                   stk PG G tn fn inst s sm lo ts restored bb'.
+                   _ ==> fmp_cov _ _ _ _ _ _ _ _ _ _`
+    (mk_asm "endpoint_cover") >>
+  drule_all fmp_cov_target_labels >> strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by
+    fs[o1_fn_shape_def, venomWfTheory.wf_function_def] >>
+  drule_all fmp_cov_frame_pos >> strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME inst` by
+    (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
+  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
+        get_instruction bt t.vs_inst_idx = SOME ti` by
+    (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+   (EL s.vs_inst_idx bb.bb_instructions).inst_opcode = DALLOCA` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  qpat_x_assum `!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==> _`
+    drule >> strip_tac >>
+  `terminates (step_inst fuel C inst s)` by
+    (irule fmp_stage_back_fmp_ops >> simp[] >> metis_tac[]) >>
+  mp_tac (Q.INST [`fmp0` |-> `w2n vs'.vs_initial_fmp`,
+                  `raw0` |-> `w2n fmp`, `k` |-> `fuel`,
+                  `r` |-> `step_inst fuel C inst s`] fmp_stage_dalloca_step) >>
+  (impl_tac >- simp[]) >> strip_tac >>
+  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
+    simp[is_terminator_def] >>
+  asm_x "source_next" (drule_all_then strip_assume_tac) >>
+  `s1.vs_current_bb = s.vs_current_bb` by
+    metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
+  `t1.vs_current_bb = t.vs_current_bb` by
+    (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
+       (mp_then Any mp_tac fmp_cov_frame_pos) >> simp[] >> metis_tac[]) >>
+  `t1.vs_inst_idx = t.vs_inst_idx + 4` by
+    (qpat_assum `!k. fmp_target_run k _ _ t 4 t1`
+       (qspec_then `0` (strip_assume_tac o REWRITE_RULE [fmp_target_run_def])) >> simp[]) >>
+  qabbrev_tac `lbl = s.vs_current_bb` >>
+  qabbrev_tac `idx = s.vs_inst_idx` >>
+  qabbrev_tac `plan = fmp_stage_plan infos ctx fn` >>
+  qabbrev_tac `root = if fn_is_context_entry ctx fn then
+      case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos fn) of
+        (SOME (entry,p), SOME labels) =>
+          if MEM lbl labels then
+            SOME (lbl, if lbl = entry then p else phi_prefix_length bb.bb_instructions)
+          else NONE
+      | _ => NONE
+    else fmp_stage_root infos ctx fn` >>
+  `!j. fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions j =
+       fmp_stage_tidx plan root lbl bb.bb_instructions j` by
+    (simp[Abbr `root`, fmp_stage_root_at_def, fmp_stage_roots_def] >>
+     Cases_on `fmp_stage_root infos ctx fn` >> simp[alistTheory.ALOOKUP_def] >>
+     rename1 `fmp_stage_root infos ctx fn = SOME p` >> PairCases_on `p` >>
+     rename1 `fmp_stage_root infos ctx fn = SOME (entry,pos)` >>
+     Cases_on `fn_is_context_entry ctx fn`
+     >- (`!labels. ALOOKUP (MAP (\l. (l,if l = entry then pos else
+                      case lookup_block l fn.fn_blocks of
+                        SOME b => phi_prefix_length b.bb_instructions | NONE => 0))
+                      labels) lbl =
+            if MEM lbl labels then
+              SOME (if lbl = entry then pos else phi_prefix_length bb.bb_instructions)
+            else NONE` by
+           (Induct >> simp[alistTheory.ALOOKUP_def] >> gen_tac >>
+            Cases_on `h = lbl` >> simp[]) >>
+         Cases_on `fmp_entry_root_blocks infos fn` >> simp[alistTheory.ALOOKUP_def] >>
+         IF_CASES_TAC >> simp[]) >>
+     Cases_on `lbl = entry` >> simp[alistTheory.ALOOKUP_def, fmp_stage_tidx_def]) >>
+  qabbrev_tac `r = if (lbl,idx) IN FDOM plan then 1 else 0` >>
+  `t.vs_inst_idx = fmp_stage_tidx plan root lbl bb.bb_instructions idx + r` by
+    (qpat_assum `t.vs_inst_idx = _` mp_tac >> simp[Abbr `r`]) >>
+  `fmp_stage_tidx plan root lbl bb.bb_instructions idx + r + 4 <=
+   fmp_stage_tidx plan root lbl bb.bb_instructions (SUC idx)` by
+    (Cases_on `root` >- simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC, Abbr `r`] >>
+     rename1 `Abbrev (SOME (rp : string # num) = _)` >> PairCases_on `rp` >>
+     simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC, Abbr `r`] >>
+     rpt IF_CASES_TAC >> fs[] >> (bossLib.gvs [])) >>
+  qpat_x_assum `t.vs_inst_idx = fmp_stage_tidx _ (fmp_stage_root_at _ _ _ _) _ _ _ + _`
+    kall_tac >>
+  `t1.vs_inst_idx <= fmp_stage_tidx plan root lbl bb.bb_instructions (SUC idx)` by
+    simp[] >>
+  `!i. SUC t.vs_inst_idx <= i /\ i < t1.vs_inst_idx ==>
+       i < LENGTH bt.bb_instructions /\
+       fmp_inserted_op (EL i bt.bb_instructions).inst_opcode` by
+    (gen_tac >> strip_tac >>
+     `i < fmp_stage_tidx plan root lbl bb.bb_instructions (SUC idx)` by
+       (irule arithmeticTheory.LTE_TRANS >> qexists `t1.vs_inst_idx` >> simp[]) >>
+     `(if idx = 0 then 0 else fmp_stage_tidx plan root lbl bb.bb_instructions idx) <= i` by
+       (IF_CASES_TAC >> simp[] >>
+        qpat_assum `SUC t.vs_inst_idx <= i` mp_tac >> simp[] >> decide_tac) >>
+     mp_tac fmp_stage_inserted_at >>
+     (impl_tac >- simp[markerTheory.Abbrev_def]) >>
+     strip_tac >> gvs[]) >>
+  asm_x "endpoint_cover" irule >>
+  conj_tac >- simp[] >>
+  conj_tac >- (qexistsl [`fuel`, `ti`] >> simp[]) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
+    (irule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  qexistsl [`4`, `inst2`, `bt`] >> simp[]
 QED

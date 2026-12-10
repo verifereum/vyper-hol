@@ -262,5 +262,13 @@ Theorem initial_fmp_plan_decompose:
     (if MEM x nl then optimistic_swap_plan dfg inst nl term ps8 else ([],ps8)) = (opts,ps9) /\
     ops = [SOInitialFmp (w2n bound)] ++ (pops ++ opts) /\ qs = release_dead_spills nl ps9
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[generate_inst_plan_def, is_pre_codegen_opcode_def,
+    is_unlowered_fmp_opcode_def, is_unlowered_internal_call_opcode_def,
+    venomInstTheory.is_raw_fmp_opcode_def, venomInstTheory.is_param_opcode_def,
+    generate_regular_inst_plan_def, compute_operands_def, emit_input_plan_def,
+    planWfTheory.reorder_plan_nil, generate_emit_ops_def, stack_pop_def] >>
+  Cases_on `halt` >> Cases_on `MEM x nl` >> simp[] >>
+  rpt (pairarg_tac >> gvs[]) >> metis_tac[]
 QED

@@ -1158,7 +1158,14 @@ Theorem sue_step_inst_rewritten:
   sue_result_rel P (step_inst fuel ctx inst s)
     (step_inst fuel ctx (inst with inst_operands := ops) t)
 Proof
-  cheat
+  strip_tac >>
+  `(inst.inst_opcode = LOG \/ inst.inst_opcode = INITIAL_FMP) ==>
+   HD ops = HD inst.inst_operands` by (strip_tac >> simp[]) >>
+  `step_inst fuel ctx (inst with inst_operands := ops) t =
+   step_inst fuel ctx inst t` by
+    (irule passSharedSubstTheory.step_inst_operands_equiv >> simp[] >>
+     first_assum ACCEPT_TAC) >>
+  simp[] >> irule sue_step_inst_preserves >> simp[]
 QED
 
 Theorem sue_expand_ops_supply_structure:

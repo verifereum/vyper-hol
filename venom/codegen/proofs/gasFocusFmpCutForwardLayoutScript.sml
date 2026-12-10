@@ -48,7 +48,100 @@ Theorem cut_forward_fetches[local]:
       fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
       get_instruction bb' (q+h) = get_instruction bb (p+h)
 Proof
-  cheat
+  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
+  `p <= j` by metis_tac[revert_forward_pair_def,
+                        arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
+  `!k. p <= k /\ k <= j ==>
+       k < LENGTH bb.bb_instructions /\
+       MEM (EL k bb.bb_instructions).inst_opcode [RETURNDATACOPY; ASSIGN; REVERT] /\
+       (lbl,k) NOTIN FDOM (fmp_stage_plan infos ctx fn)` by
+    metis_tac[fmp_cover_interval_opcode, fmp_cover_interval_point] >>
+  qabbrev_tac `width = \k. fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+                              NONE lbl bb.bb_instructions k` >>
+  qabbrev_tac `pos = \k.
+    if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+      width k + (case fmp_entry_root_blocks infos fn of
+                   SOME labels => if MEM lbl labels then 1 else 0 | NONE => 0)
+    else fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+           lbl bb.bb_instructions k` >>
+  (* The interval begins after any entry root counted in the local index. *)
+  `!k. p <= k /\ k <= j ==>
+     fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
+       lbl bb.bb_instructions k = pos k` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!k. p <= k /\ k <= j ==> _` (qspec_then `k` mp_tac) >>
+     (impl_tac >- simp[]) >> strip_tac >>
+     Cases_on `fmp_stage_root infos ctx fn` >-
+       simp[Abbr `pos`, Abbr `width`, fmp_stage_root_at_def, fmp_stage_roots_def,
+            alistTheory.ALOOKUP_def] >>
+     rename1 `fmp_stage_root infos ctx fn = SOME lr` >>
+     Cases_on `lr` >> rename1 `fmp_stage_root infos ctx fn = SOME (rl,rp)` >>
+     reverse (Cases_on `fn_is_context_entry ctx fn`) >-
+       (simp[Abbr `pos`, fmp_stage_root_at_def, fmp_stage_roots_def,
+             alistTheory.ALOOKUP_def, fmp_stage_tidx_def] >>
+        Cases_on `rl = lbl` >> simp[]) >>
+     Cases_on `fmp_entry_root_blocks infos fn` >-
+       simp[Abbr `pos`, Abbr `width`, fmp_stage_root_at_def, fmp_stage_roots_def,
+            alistTheory.ALOOKUP_def] >>
+     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+     `!ls (f:string -> num). ALOOKUP (MAP (\l. (l,f l)) ls) lbl =
+        if MEM lbl ls then SOME (f lbl) else NONE` by
+       (Induct >> simp[alistTheory.ALOOKUP_def] >> rpt gen_tac >> IF_CASES_TAC >> simp[]) >>
+     reverse (Cases_on `MEM lbl labels`) >-
+       simp[Abbr `pos`, Abbr `width`, fmp_stage_root_at_def, fmp_stage_roots_def] >>
+     `rp = 0` by
+       (`entry_fn_no_params fn` by metis_tac[] >>
+        qpat_x_assum `fmp_stage_root infos ctx fn = SOME (rl,rp)` mp_tac >>
+        simp[fmp_stage_root_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+        drule fmpStepLayoutTheory.split_fmp_entry_reconstruct >> strip_tac >>
+        drule fmpStepLayoutTheory.split_fmp_entry_users >> strip_tac >>
+        Cases_on `retpc` >>
+        gvs[entry_fn_no_params_def, fn_insts_def, fn_insts_blocks_def,
+            EVERY_APPEND, callLayoutDefsTheory.OPTION_TO_LIST_def] >>
+        Cases_on `users` >> gvs[is_param_opcode_def] >>
+        imp_res_tac fmpLowerPropsTheory.split_fmp_entry_retpc_opcode >>
+        gvs[is_param_opcode_def]) >>
+     `phi_prefix_length bb.bb_instructions <= k` by
+       (spose_not_then assume_tac >>
+        `k < phi_prefix_length bb.bb_instructions` by decide_tac >>
+        drule phi_prefix_length_el_phi >> strip_tac >> gvs[]) >>
+     `fmp_stage_root_at infos ctx fn lbl =
+        SOME (lbl, if lbl = rl then rp else phi_prefix_length bb.bb_instructions)` by
+       simp[fmp_stage_root_at_def, fmp_stage_roots_def] >>
+     Cases_on `lbl = rl` >> simp[Abbr `pos`, Abbr `width`, fmp_stage_tidx_def]) >>
+  `!h. h <= j-p ==> pos (p+h) = pos p + h` by
+    (reverse (Cases_on `fn_is_context_entry ctx fn`) >-
+       (simp[Abbr `pos`] >> metis_tac[fmp_cover_interval_tidx, arithmeticTheory.ADD_COMM]) >>
+     `!h. h <= j-p ==> width (p+h) = width p + h` by
+       (Induct >- simp[] >> strip_tac >>
+        `p <= p+h /\ p+h <= j /\ h <= j-p` by decide_tac >>
+        qpat_assum `!k. p <= k /\ k <= j ==> k < _ /\ _` (qspec_then `p+h` mp_tac) >>
+        (impl_tac >- simp[]) >> strip_tac >>
+        `width (SUC (p+h)) = SUC (width (p+h))` by
+          (unabbrev_all_tac >> BETA_TAC >>
+           irule fmpStageControlTheory.fmp_stage_tidx_suc >> simp[] >>
+           qpat_x_assum `MEM _ [RETURNDATACOPY; ASSIGN; REVERT]` mp_tac >>
+           simp[NoAsms] >> strip_tac >> simp[arithmeticTheory.ADD_COMM]) >>
+        pure_rewrite_tac[GSYM arithmeticTheory.ADD_SUC] >> metis_tac[]) >>
+     Cases_on `fmp_stage_root infos ctx fn` >- fs[Abbr `pos`, Abbr `width`] >>
+     simp[Abbr `pos`] >> rpt strip_tac >> gvs[] >> decide_tac) >>
+  `!k. p <= k /\ k <= j ==>
+       ?b. lookup_block lbl fn'.fn_blocks = SOME b /\
+           get_instruction b (pos k) = get_instruction bb k` by
+    (gen_tac >> strip_tac >>
+     `k < LENGTH bb.bb_instructions` by metis_tac[] >>
+     mp_tac (Q.INST [`idx` |-> `k`] fmp_cover_interval_fetch) >>
+     simp[Abbr `pos`, Abbr `width`, get_instruction_def]) >>
+  qpat_assum `!k. p <= k /\ k <= j ==> ?b. _` (qspec_then `p` mp_tac) >>
+  (impl_tac >- simp[]) >> disch_then (qx_choose_then `b` strip_assume_tac) >>
+  qexists `b` >> conj_tac >- first_assum ACCEPT_TAC >> gen_tac >> disch_tac >>
+  `p <= p+h /\ p+h <= j` by decide_tac >>
+  `p <= p` by simp[] >>
+  conj_tac >- metis_tac[] >>
+  `pos (p+h) = pos p + h` by metis_tac[] >>
+  conj_tac >- metis_tac[] >>
+  qpat_x_assum `!k. p <= k /\ k <= j ==> ?b. _` (qspec_then `p+h` mp_tac) >>
+  (impl_tac >- simp[]) >> strip_tac >> metis_tac[optionTheory.SOME_11]
 QED
 
 Theorem cut_forward_middle_slice[local]:
@@ -191,5 +284,34 @@ Theorem focus_fmp_cut_forward_layout:
       fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
       get_instruction bb' (q+h) = get_instruction bb (p+h)
 Proof
-  cheat
+  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
+  `pre_fmp_ops fn` by fs[o1_fn_row_def] >>
+  `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
+    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
+    (rpt gen_tac >> disch_tac >> drule_all focus_fmp_selected_root_pin >> strip_tac >>
+     `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
+     `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >>
+     fs[o1_fn_shape_def] >> metis_tac[]) >>
+  drule_all (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
+    cut_forward_fetches) >> strip_tac >>
+  qexists `bb'` >> simp[] >>
+  drule_all ctx_pass_stage_lookup >> strip_tac >>
+  drule fmp_fn_pass_step_result >> strip_tac >>
+  `ir_supply_covers_fn s fn` by
+    (irule ir_supply_covers_unit_member >> qexists `observed` >>
+     gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)` by
+    (irule all_distinct_flat_map_member >>
+     qexists `MAP (\b. b.bb_instructions) fn'.fn_blocks` >>
+     simp[MAP_MAP_o, combinTheory.o_DEF] >>
+     fs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def, MEM_MAP] >>
+     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+  `fmp_lower_function observed.cu_context s fn = SOME (fn',out.fpo_supply)` by
+    metis_tac[optionTheory.SOME_11] >>
+  irule cut_forward_pair >> simp[] >>
+  goal_assum (drule_at Any) >>
+  goal_assum (drule_at Any) >>
+  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED

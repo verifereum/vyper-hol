@@ -1475,7 +1475,13 @@ Theorem named_compute_operands_membership:
   venom_to_evm_name inst.inst_opcode = SOME name ==>
   !op. MEM op (compute_operands inst) <=> MEM op inst.inst_operands
 Proof
-  cheat
+  strip_tac >>
+  `inst.inst_opcode <> INITIAL_FMP` by
+    (strip_tac >> fs[asmIRTheory.venom_to_evm_name_def]) >>
+  drule named_opcode_operand_cases >> simp[] >> strip_tac >>
+  simp[stackPlanGenTheory.compute_operands_def,
+       venomInstTheory.python_stack_operands_def] >>
+  rw[]
 QED
 
 Theorem named_numeric_selected_operands:

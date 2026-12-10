@@ -261,7 +261,30 @@ Theorem gen_inst_frame_sim_deep_reloc:
         (venomRunBounded$inst_create_size_ok inst vs ==>
          asmRunBounded$create_safe_prefix lo o2pc prog n as)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
+  gen_tac >> strip_tac >>
+  drule_all frame_inst_local_setup >> strip_tac >>
+  `n2w cplan.cp_initial_fmp = vs.vs_initial_fmp` by fs[fn_frame_inv_def] >>
+  `inst.inst_opcode = INITIAL_FMP ==> w2n vs.vs_initial_fmp = cplan.cp_initial_fmp` by
+    (strip_tac >> qpat_x_assum `n2w _ = vs.vs_initial_fmp` (SUBST1_TAC o SYM) >>
+     simp[wordsTheory.w2n_n2w]) >>
+  `!bound. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] ==>
+     (n2w (initial_fmp_value cplan.cp_initial_fmp (w2n bound)) : bytes32) =
+     n2w (initial_fmp_value (w2n vs.vs_initial_fmp) (w2n bound))` by simp[] >>
+  `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` by
+    (simp[] >> rpt conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
+  fs[] >>
+  drule_all
+    (SRULE [venomMemPropsTheory.eval_operand_with_memory, operand_val_memory_update,
+      frame_view_control_fields, arithmeticTheory.ADD_COMM]
+    (Q.INST [`initial_fmp` |-> `cplan.cp_initial_fmp`,
+       `vs` |-> `frame_view fn ra vs with vs_memory := as.as_memory`,
+       `as` |-> `as with as_stack := top`] (SPEC_ALL gen_inst_ok_sim_marked_reloc))) >>
+  strip_tac >> rename1 `venom_asm_rel _ ps' _ out` >>
+  qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
+  drule_all frame_inst_local_lift >> strip_tac >>
+  qexistsl_tac [`n`, `out with as_stack := out.as_stack ++ rest`] >>
+  simp[] >> metis_tac[]
 QED
 
 (* Count-aligned companion; the shape premise restricts only the local dispatcher. *)
@@ -362,7 +385,30 @@ Theorem gen_inst_frame_sim_deep_count_reloc:
           (if inst.inst_opcode = ASSERT_UNREACHABLE then 1 else 0) /\
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
+  gen_tac >> strip_tac >>
+  drule_all frame_inst_local_setup >> strip_tac >>
+  `n2w cplan.cp_initial_fmp = vs.vs_initial_fmp` by fs[fn_frame_inv_def] >>
+  `inst.inst_opcode = INITIAL_FMP ==> w2n vs.vs_initial_fmp = cplan.cp_initial_fmp` by
+    (strip_tac >> qpat_x_assum `n2w _ = vs.vs_initial_fmp` (SUBST1_TAC o SYM) >>
+     simp[wordsTheory.w2n_n2w]) >>
+  `!bound. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] ==>
+     (n2w (initial_fmp_value cplan.cp_initial_fmp (w2n bound)) : bytes32) =
+     n2w (initial_fmp_value (w2n vs.vs_initial_fmp) (w2n bound))` by simp[] >>
+  `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` by
+    (simp[] >> rpt conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
+  fs[] >>
+  drule_all
+    (SRULE [venomMemPropsTheory.eval_operand_with_memory, operand_val_memory_update,
+      frame_view_control_fields, arithmeticTheory.ADD_COMM]
+    (Q.INST [`initial_fmp` |-> `cplan.cp_initial_fmp`,
+       `vs` |-> `frame_view fn ra vs with vs_memory := as.as_memory`,
+       `as` |-> `as with as_stack := top`] (SPEC_ALL gen_inst_ok_sim_marked_count_reloc))) >>
+  strip_tac >> rename1 `venom_asm_rel _ ps' _ out` >>
+  qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
+  drule_all frame_inst_local_lift >> strip_tac >>
+  qexists_tac `out with as_stack := out.as_stack ++ rest` >>
+  simp[] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -487,7 +533,8 @@ Theorem gen_inst_frame_sim_deep:
         (venomRunBounded$inst_create_size_ok inst vs ==>
          asmRunBounded$create_safe_prefix lo o2pc prog n as)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  drule_all gen_inst_frame_sim_deep_reloc >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -571,5 +618,6 @@ Theorem gen_inst_frame_sim_deep_count:
           (if inst.inst_opcode = ASSERT_UNREACHABLE then 1 else 0) /\
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  drule_all gen_inst_frame_sim_deep_count_reloc >> simp[]
 QED

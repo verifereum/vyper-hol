@@ -33,7 +33,7 @@ Theorem ptr_ledger_probe_production_transform:
     ptr_ledger_probe_source =
   SOME (ptr_ledger_probe_target with fn_bb_eom := (FEMPTY |+ ("entry",32)))
 Proof
-  cheat
+  EVAL_TAC
 QED
 
 (* Ordinary observations keep the actual operational ghosts. *)

@@ -18,7 +18,7 @@
  *)
 Theory o1PipelineCompose
 Ancestors
-  o1LabelFlowStaticContracts
+  o1LabelFlowStaticContracts fmpStageRootRoom
   o1ContractMakeSsa o1ContractLowerDloadSim concretizeStageSim
   o1ContractFmpLowering o1ContractSue o1ContractCfgNorm
   o1DftStageSsa dftContractGas
@@ -207,7 +207,25 @@ Proof
          o1_initial_state_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem o1_run_contracts_revert_payload_all_dead[local]:
+  k < LENGTH o1_fn_passes /\
+  ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
+  o1_ctx_shape C /\ o1_pre k C C' /\ o1_run_state_ok vo ==>
+  ?vi. fmp_variant (if k = 3 then SOME fmp else NONE) vi vo /\
+    !D. dead_wf D ==>
+      (o1_inv D k C vi /\
+       (k = 3 ==>
+         !g i bound.
+           MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
+           i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+           venomLayout$initial_fmp_value (w2n vo.vs_initial_fmp) (w2n bound)
+             <= w2n fmp) /\
+       (k = 2 \/ k = 3 ==>
+        fmp_variant_room (if k = 3 then SOME fmp else NONE) C' vo) ==>
+       ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) C') D C C' vi vo /\ o1_inv D (SUC k) C' vo /\
+       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
+         ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vo = Abort Revert_abort t /\
+               t.vs_returndata = s.vs_returndata))
 Proof
   strip_tac >> Cases_on `k = 3`
   >- (gvs[fmp_variant_def] >>
@@ -217,6 +235,8 @@ Proof
       drule_all o1_static_stage_fmp_lowering_fixed >>
       disch_then (qspec_then `fmp` mp_tac) >>
       simp[] >> strip_tac >>
+      qpat_x_assum `_ ==> ctx_sim_fuel _ _ _ _ _ _ /\ _`
+        (fn th => first_assum (strip_assume_tac o MATCH_MP th)) >>
       fs[pass_fuel_def] >>
       rpt strip_tac >>
       drule_all fmp_lowering_stage_revert_payload >> simp[]) >>
@@ -258,29 +278,6 @@ Proof
   simp[] >> rpt strip_tac >>
   fs[o1_pre_def, o1_run_state_ok_def] >>
   drule_all o1_deterministic_row_revert_payload >> simp[]
-QED
-*)
-Theorem o1_run_contracts_revert_payload_all_dead[local]:
-  k < LENGTH o1_fn_passes /\
-  ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
-  o1_ctx_shape C /\ o1_pre k C C' /\ o1_run_state_ok vo ==>
-  ?vi. fmp_variant (if k = 3 then SOME fmp else NONE) vi vo /\
-    !D. dead_wf D ==>
-      (o1_inv D k C vi /\
-       (k = 3 ==>
-         !g i bound.
-           MEM g C'.ctx_functions /\ MEM i (fn_insts g) /\
-           i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
-           venomLayout$initial_fmp_value (w2n vo.vs_initial_fmp) (w2n bound)
-             <= w2n fmp) /\
-       (k = 2 \/ k = 3 ==>
-        fmp_variant_room (if k = 3 then SOME fmp else NONE) C' vo) ==>
-       ctx_sim_fuel (pass_fuel (EL k o1_fn_passes) C') D C C' vi vo /\ o1_inv D (SUC k) C' vo /\
-       (!fuel s. run_context fuel C vi = Abort Revert_abort s ==>
-         ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vo = Abort Revert_abort t /\
-               t.vs_returndata = s.vs_returndata))
-Proof
-  cheat
 QED
 
 (* ===== Source shape ===== *)
@@ -823,7 +820,23 @@ Proof
 QED
 
 (* The chosen raw input precedes the choice of dead bytes. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem o1_walk_stages_sim_revert_payload_all_dead[local]:
+  (!k. k < LENGTH o1_fn_passes ==>
+       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+         (stage k) (stage (SUC k))) /\
+  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
+  (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
+  o1_run_state_ok vs_out ==>
+  ?vs_in. raw_variant fmp vs_in vs_out /\
+    !D. dead_wf D ==> (o1_inv D 0 (stage 0) vs_in /\
+     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
+     ctx_sim_fuel (cfg_norm_fuel (stage (LENGTH o1_fn_passes))) D
+       (stage 0) (stage (LENGTH o1_fn_passes)) vs_in vs_out /\
+     o1_inv D (LENGTH o1_fn_passes) (stage (LENGTH o1_fn_passes)) vs_out /\
+     (!fuel s. run_context fuel (stage 0) vs_in = Abort Revert_abort s ==>
+       ?t. run_context (cfg_norm_fuel (stage (LENGTH o1_fn_passes)) fuel)
+             (stage (LENGTH o1_fn_passes)) vs_out = Abort Revert_abort t /\
+             t.vs_returndata = s.vs_returndata))
 Proof
   strip_tac >>
   `!k. k < LENGTH o1_fn_passes ==> o1_pre k (stage k) (stage (SUC k))` by
@@ -831,9 +844,17 @@ Proof
   drule o1_walk_stages_max_live_eom >>
   disch_then (fn th => mp_tac (Q.SPEC `1` th) >> mp_tac (Q.SPEC `6` th)) >>
   `LENGTH o1_fn_passes = 9` by simp[o1_fn_passes_def] >> simp[] >> rpt strip_tac >>
-  drule_at (Pos (el 4))
-    (Q.INST [`m` |-> `4`, `n` |-> `9`] o1_gas_walk_revert_payload_all_dead) >>
-  simp[] >> disch_then (qspec_then `vs_out` mp_tac) >> simp[] >>
+  mp_tac (Q.INST [`m` |-> `4`, `Inv` |-> `o1_inv`]
+    (Q.SPEC `9` gas_stages_compose_revert_payload_all_dead)) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      rename1 `o1_run_state_ok target` >>
+      `k < LENGTH o1_fn_passes /\ k <> 2 /\ k <> 3` by decide_tac >>
+      mp_tac (Q.INST [`C` |-> `stage k`, `C'` |-> `stage (SUC k)`,
+        `rp` |-> `rpolicy`, `vo` |-> `target`]
+        o1_run_contracts_revert_payload_all_dead) >>
+      simp[fmp_variant_def]) >>
+  disch_then (qspec_then `vs_out` mp_tac) >> simp[] >>
   disch_then (qx_choose_then `v4` strip_assume_tac) >>
   `o1_run_state_ok v4` by metis_tac[gas_variant_run_state_ok] >>
   `?v3. raw_variant fmp v3 v4 /\
@@ -853,7 +874,26 @@ Proof
          qpat_assum `!k. k < LENGTH _ ==> o1_pre _ _ _`
            (qspec_then `3` mp_tac) >>
          simp_tac (srw_ss()) [ASSUME ``LENGTH o1_fn_passes = 9``]) >>
-     simp[fmp_variant_def, o1_fn_passes_def, pass_fuel_def]) >>
+     simp[fmp_variant_def, o1_fn_passes_def, pass_fuel_def] >>
+     disch_then (qx_choose_then `v3` strip_assume_tac) >>
+     qexists_tac `v3` >> simp[] >>
+     rpt gen_tac >> strip_tac >> strip_tac >>
+     `ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3)
+        (stage 3) (stage 4)` by
+       (qpat_assum `!k. k < LENGTH _ ==> ctx_pass_stage _ _ _ _ _`
+          (qspec_then `3` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [o1_fn_passes_def]))) >>
+     `o1_static_inv D (stage 3) v3` by fs[o1_inv_def] >>
+     `o1_ctx_shape (stage 3)` by
+       (qpat_assum `!k. k <= LENGTH _ ==> o1_ctx_shape _`
+          (qspec_then `3` mp_tac) >> simp[]) >>
+     mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
+       `vs` |-> `v3`, `vs'` |-> `v4`, `D` |-> `D`, `fmp` |-> `fmp`,
+       `rpolicy` |-> `rpolicy`] fmp_stage_installed_root_room) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then assume_tac >>
+     qpat_assum `!D. dead_wf D ==> o1_inv D 3 _ _ /\ _ ==> _`
+       (qspec_then `D` mp_tac) >> simp[] >>
+     disch_then MATCH_MP_TAC >> first_assum ACCEPT_TAC) >>
   `o1_run_state_ok v3` by metis_tac[raw_variant_run_state_ok] >>
   drule_at (Pos (el 4))
     (Q.INST [`m` |-> `0`, `n` |-> `3`] o1_gas_walk_revert_payload_all_dead) >>
@@ -863,14 +903,16 @@ Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
   `v4.vs_initial_fmp = vs_out.vs_initial_fmp /\ vi.vs_initial_fmp = fmp` by
     (fs[raw_variant_def] >> imp_res_tac gas_variant_initial_fmp >> gvs[]) >>
-  `fmp_variant_room NONE (stage 3) vi /\ fmp_variant_room NONE (stage 3) v4 /\
-   fmp_variant_room (SOME fmp) (stage 4) v4` by
-    (fs[fmp_variant_room_def] >> rpt strip_tac >> gvs[] >> decide_tac) >>
+  `fmp_variant_room NONE (stage 3) vi` by
+    (mp_tac (Q.INST [`C` |-> `stage 9`, `C'` |-> `stage 3`,
+      `target` |-> `vs_out`, `target'` |-> `v4`, `raw` |-> `vi`,
+      `fmp` |-> `fmp`] fmp_variant_room_transport) >> simp[]) >>
+  `fmp_variant_room (SOME fmp) (stage 4) v4` by fs[fmp_variant_room_def] >>
   qpat_x_assum `!D. dead_wf D ==> o1_inv D 0 _ _ /\ _ ==> _`
     (qspec_then `D` mp_tac) >> simp[] >> strip_tac >>
   qpat_x_assum `!D. dead_wf D ==> o1_inv D 3 _ _ /\ _ ==> _`
     (qspec_then `D` mp_tac) >> simp[] >> strip_tac >>
-  qpat_x_assum `!D. dead_wf D ==> o1_inv D 4 _ _ /\ _ ==> _`
+  qpat_x_assum `!D. dead_wf D ==> o1_inv D 4 _ _ ==> _`
     (qspec_then `D` mp_tac) >> simp[] >> strip_tac >>
   fs[o1_fn_passes_def, pass_fuel_def] >> conj_tac
   >- (`ctx_sim_fuel I D (stage 0) (stage 4) vi v4` by
@@ -883,27 +925,6 @@ Proof
   disch_then strip_assume_tac >>
   qpat_x_assum `!fuel s. run_context fuel (stage 4) v4 = _ ==> _` drule >>
   metis_tac[]
-QED
-*)
-Theorem o1_walk_stages_sim_revert_payload_all_dead[local]:
-  (!k. k < LENGTH o1_fn_passes ==>
-       ctx_pass_stage rpolicy (EL k o1_fn_passes) (o1_walk_view rpolicy k)
-         (stage k) (stage (SUC k))) /\
-  (!k. k <= LENGTH o1_fn_passes ==> o1_ctx_shape (stage k)) /\
-  (!k. k <= LENGTH o1_fn_passes ==> EVERY (o1_fn_row k) (stage k).ctx_functions) /\
-  o1_run_state_ok vs_out ==>
-  ?vs_in. raw_variant fmp vs_in vs_out /\
-    !D. dead_wf D ==> (o1_inv D 0 (stage 0) vs_in /\
-     fmp_variant_room (SOME fmp) (stage (LENGTH o1_fn_passes)) vs_out ==>
-     ctx_sim_fuel (cfg_norm_fuel (stage (LENGTH o1_fn_passes))) D
-       (stage 0) (stage (LENGTH o1_fn_passes)) vs_in vs_out /\
-     o1_inv D (LENGTH o1_fn_passes) (stage (LENGTH o1_fn_passes)) vs_out /\
-     (!fuel s. run_context fuel (stage 0) vs_in = Abort Revert_abort s ==>
-       ?t. run_context (cfg_norm_fuel (stage (LENGTH o1_fn_passes)) fuel)
-             (stage (LENGTH o1_fn_passes)) vs_out = Abort Revert_abort t /\
-             t.vs_returndata = s.vs_returndata))
-Proof
-  cheat
 QED
 
 Theorem o1_walk_sim_revert_payload_all_dead[local]:

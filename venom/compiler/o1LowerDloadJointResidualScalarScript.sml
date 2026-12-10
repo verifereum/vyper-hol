@@ -21,7 +21,16 @@ Proof
       mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem ld_joint_residual_scalar_step:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [SIGNEXTEND; BYTE; OFFSET; INITIAL_FMP] /\
+  step_inst fuel C inst s = OK s1 ==>
+  ?out x. s1 = update_var out x s /\
+    step_inst fuel C' inst t = OK (update_var out x t) /\
+    ld_env_agree sites fn (occurrence_step a HP H inst s1)
+      (step_taint inst s s1 tn) s1 (update_var out x t)
 Proof
   strip_tac >>
   `ld_env_agree sites fn H tn s t` by metis_tac[ld_joint_environment] >>
@@ -32,7 +41,8 @@ Proof
       simp[step_inst_non_invoke] >>
       asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
       simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
-      qexistsl_tac [`out`,`s.vs_initial_fmp`] >> simp[] >>
+      rename1 `inst.inst_operands = [Lit bound]` >>
+      qexistsl_tac [`out`, `n2w (initial_fmp_value (w2n s.vs_initial_fmp) (w2n bound))`] >> simp[] >>
       irule ld_env_clean_update >> simp[] >>
       simp[occurrence_out_def, out_prov_def] >>
       irule ld_out_taint_default >> simp[]) >>
@@ -51,20 +61,6 @@ Proof
    irule ld_env_clean_update >> simp[] >>
    simp[occurrence_out_def, out_prov_def] >>
    irule ld_out_taint_default >> simp[])
-QED
-*)
-Theorem ld_joint_residual_scalar_step:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [SIGNEXTEND; BYTE; OFFSET; INITIAL_FMP] /\
-  step_inst fuel C inst s = OK s1 ==>
-  ?out x. s1 = update_var out x s /\
-    step_inst fuel C' inst t = OK (update_var out x t) /\
-    ld_env_agree sites fn (occurrence_step a HP H inst s1)
-      (step_taint inst s s1 tn) s1 (update_var out x t)
-Proof
-  cheat
 QED
 
 Theorem ld_joint_residual_scalar_next:

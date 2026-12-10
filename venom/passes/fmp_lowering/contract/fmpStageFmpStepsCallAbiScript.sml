@@ -114,5 +114,11 @@ Theorem fmp_call_lowered_signature_root:
   ?sig. fn'.fn_fmp_signature = SOME sig /\
     (sig.fms_has_fmp_param <=> IS_SOME (fmp_stage_root infos ctx fn))
 Proof
-  cheat
+  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
+  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _` mp_tac >>
+  simp[fmp_lower_function_with_info_def, AllCaseEqs()] >> strip_tac >>
+  gvs[] >> drule fmp_checked_seal_some >> strip_tac >>
+  gvs[fmp_seal_def, fmp_stage_root_def] >>
+  gvs[fmp_make_root_layout_def, AllCaseEqs()] >>
+  Cases_on `fn.fn_blocks` >> gvs[split_fmp_entry_def]
 QED

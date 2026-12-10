@@ -54,7 +54,12 @@ Proof
       static_position_wf_def, AllCaseEqs()] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem concretize_context_local_numeric_find:
+  static_alloca_items fn = SOME items /\ MEM (a,sz) items /\
+  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
+  ?p. FIND (\(b,q,t). b = a) fn'.fn_mems_used = SOME (a,p,sz) /\
+      p + sz < dimword (:256) /\
+      (0 < sz ==> EVERY (reserved_intervals_disjoint (p,sz)) reserved)
 Proof
   strip_tac >>
   `fn_has_alloca fn` by
@@ -66,19 +71,8 @@ Proof
   simp[concretize_function_fuel_in_context_def] >>
   Cases_on `fn_has_static_layout fn` >> simp[] >>
   Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
-  simp[] >> strip_tac >> gvs[AllCaseEqs()]
-  >- (drule_all context_layout_local_position >> strip_tac >>
-      drule_all context_layout_local_lookup_find >> metis_tac[]) >>
-  drule_all eval_layout_local_position >> strip_tac >>
-  drule_all context_layout_local_lookup_find >> metis_tac[]
-QED
-*)
-Theorem concretize_context_local_numeric_find:
-  static_alloca_items fn = SOME items /\ MEM (a,sz) items /\
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  ?p. FIND (\(b,q,t). b = a) fn'.fn_mems_used = SOME (a,p,sz) /\
-      p + sz < dimword (:256) /\
-      (0 < sz ==> EVERY (reserved_intervals_disjoint (p,sz)) reserved)
-Proof
-  cheat
+  simp[LET_THM, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> gvs[] >>
+  FIRST [drule_all context_layout_local_position, drule_all eval_layout_local_position] >>
+  strip_tac >> drule_all context_layout_local_lookup_find >> simp[] >> metis_tac[]
 QED

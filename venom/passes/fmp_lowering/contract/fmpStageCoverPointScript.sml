@@ -11,37 +11,6 @@ Ancestors
   venomStepProps venomInstProps venomExecSemantics venomExecProps venomWf
   venomState venomInst finite_map words list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all fmp_cov_target_labels >> strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  drule_all fmp_stage_active_facts >> strip_tac >>
-  drule_all fmp_cov_frame_pos >> strip_tac >>
-  qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
-  Cases_on `inst.inst_opcode = INVOKE`
-  >- (gvs[] >> drule_all fmp_stage_invoke_inst >> strip_tac >>
-      `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-            get_instruction bt t.vs_inst_idx = SOME ti` by
-        metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
-      gvs[get_instruction_def]) >>
-  Cases_on `is_terminator inst.inst_opcode`
-  >- (`~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-        (rpt strip_tac >> gvs[is_terminator_def]) >>
-      `~T ==> ~is_terminator inst.inst_opcode` by simp[] >>
-      drule_all fmp_stage_target_inst >> strip_tac >>
-      `inst = ti` by metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup,
-                                optionTheory.SOME_11] >> gvs[]) >>
-  `inst.inst_opcode = DALLOCA` by gvs[] >>
-  irule fmp_cov_point_alloc >>
-  conj_tac >- (rpt strip_tac >> irule fmp_cov_endpoint_next >> metis_tac[]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- metis_tac[fmp_cov_source_next] >>
-  rpt conj_tac >- metis_tac[] >- metis_tac[] >- metis_tac[] >>
-  goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem fmp_cov_point_restored_next[local]:
   (!fn' C' name bb' ti t fuel t2 n u.
     ALL_DISTINCT (fn_labels fn') /\
@@ -71,7 +40,35 @@ Theorem fmp_cov_point_restored_next[local]:
   fmp_cov D C C' vs vs' fmp eom stk' fn'
     (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all fmp_cov_target_labels >> strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  drule_all fmp_stage_active_facts >> strip_tac >>
+  drule_all fmp_cov_frame_pos >> strip_tac >>
+  qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (qpat_assum `fmp_stage_rel _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+      gvs[] >>
+      drule_all fmpStageFmpStepsRetInvokeCodeTheory.fmp_return_saved_invoke_code >>
+      strip_tac >>
+      `j = ti` by metis_tac[fmpStageBlockSimCodeTheory.active_inst_unique] >>
+      gvs[]) >>
+  Cases_on `is_terminator inst.inst_opcode`
+  >- (`~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
+        (rpt strip_tac >> gvs[is_terminator_def]) >>
+      `~T ==> ~is_terminator inst.inst_opcode` by simp[] >>
+      drule_all fmp_stage_target_inst >> strip_tac >>
+      `inst = ti` by metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup,
+                                optionTheory.SOME_11] >> gvs[]) >>
+  `inst.inst_opcode = DALLOCA` by gvs[] >>
+  irule fmp_cov_point_alloc >>
+  conj_tac >- (rpt strip_tac >> irule fmp_cov_endpoint_next >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- metis_tac[fmp_cov_source_next] >>
+  rpt conj_tac >- metis_tac[] >- metis_tac[] >- metis_tac[] >>
+  goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem fmp_cov_point_next:
@@ -140,7 +137,6 @@ Proof
   suspend "unrestored"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume fmp_cov_point_next[unrestored]:
   `inst.inst_opcode <> DALLOCA /\
    ~((s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn))` by fs[] >>
@@ -150,18 +146,21 @@ Resume fmp_cov_point_next[unrestored]:
       conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- metis_tac[fmp_cov_source_next] >>
       rpt conj_tac >> metis_tac[]) >>
+  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
+        get_instruction bt t.vs_inst_idx = SOME ti` by
+    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
   Cases_on `inst.inst_opcode = INVOKE`
-  >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
-      drule_all fmp_stage_invoke_inst >> strip_tac >>
-      `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-            get_instruction bt t.vs_inst_idx = SOME ti` by
-        metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
-      gvs[get_instruction_def]) >>
-  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by simp[] >>
-  drule_all fmp_stage_kept_inst >> strip_tac >>
-  `inst = ti` by
-    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup,
-              get_instruction_def, optionTheory.SOME_11] >>
+  >- (gvs[] >>
+      drule_all fmpStageFmpStepsInvokePositionTheory.fmp_stage_invoke_at >>
+      strip_tac >>
+      drule_all fmpStageFmpStepsInvokePositionTheory.fmp_invoke_root_offset >>
+      strip_tac >> gvs[get_instruction_def] >>
+      drule_all fmpStageFmpStepsInvokePositionTheory.fmp_lower_invoke_inst >>
+      strip_tac >> gvs[]) >>
+  `ti = inst` by
+    (gvs[] >>
+     drule_all fmpStageOpCodeTheory.fmp_stage_kept_inst_at >> strip_tac >>
+     gvs[get_instruction_def]) >>
   irule fmp_cov_point_ordinary >>
   conj_tac >- (rpt strip_tac >> irule fmp_cov_endpoint_zero >>
               drule_all fmp_cov_target_labels >> strip_tac >> metis_tac[]) >>
@@ -174,10 +173,6 @@ Resume fmp_cov_point_next[unrestored]:
   qexistsl_tac [`runner`, `inst`, `infos`, `ctx`] >> simp[] >>
   rpt strip_tac >>
   gvs[] >> drule_all fmp_cov_source_next >> simp[]
-QED
-*)
-Resume fmp_cov_point_next[unrestored]:
-  cheat
 QED
 
 Finalise fmp_cov_point_next

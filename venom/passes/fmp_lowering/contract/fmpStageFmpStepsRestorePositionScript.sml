@@ -57,7 +57,15 @@ Theorem fmp_restore_planned_position:
   ?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
           ~(lbl = rl /\ idx < rp)
 Proof
-  cheat
+  strip_tac >> drule_all fmp_restore_planned_needs >> strip_tac >>
+  drule fmp_control_rewrite >> disch_then (qspec_then `info` mp_tac) >>
+  simp[] >> strip_tac >>
+  drule split_fmp_entry_reconstruct >> strip_tac >>
+  drule_all fmp_control_root_layout >> strip_tac >>
+  qexistsl [`entry.bb_label`, `LENGTH users + LENGTH (OPTION_TO_LIST oldpc)`] >>
+  conj_tac >- gvs[] >>
+  rpt strip_tac >> drule_all fmp_control_prefix_plan_absent >>
+  gvs[FLOOKUP_DEF]
 QED
 
 Theorem fmp_restore_planned_target:

@@ -59,7 +59,32 @@ Theorem fmp_dalloca_frame_extend[local]:
   fmp_frame_rel (sm |+ ((b,z),(c,id))) fmp0 raw0 eb elo lo
     restored fn fn' PG G tv s t
 Proof
-  cheat
+  strip_tac >>
+  `!b' z' c' id'.
+     FLOOKUP (sm |+ ((b,z),(c,id))) (b',z') = SOME (c',id') /\ c' < lo ==>
+     FLOOKUP sm (b',z') = SOME (c',id')` by
+    (rpt gen_tac >> Cases_on `b = b' /\ z = z'` >>
+     gvs[FLOOKUP_UPDATE] >> decide_tac) >>
+  `!env. fmp_frame_covers sm env eb lo G ==>
+         fmp_frame_covers (sm |+ ((b,z),(c,id))) env eb lo G` by
+    (simp[fmp_frame_covers_def] >> metis_tac[]) >>
+  `!regions. fmp_ledger_link sm eb lo regions ==>
+             fmp_ledger_link (sm |+ ((b,z),(c,id))) eb lo regions` by
+    (simp[fmp_ledger_link_def] >> gen_tac >> disch_tac >>
+     rpt gen_tac >> strip_tac >>
+     `FLOOKUP sm (b',z') = SOME (c',id')` by
+       (qpat_assum `!a d e i. FLOOKUP (_ |+ _) _ = _ /\ _ ==> _`
+          irule >> simp[]) >>
+     first_x_assum (qspecl_then [`b'`,`z'`,`c'`,`id'`] mp_tac) >> simp[]) >>
+  gvs[fmp_frame_rel_def] >>
+  qexistsl_tac [`infos`,`ctx`,`runner`] >> simp[] >>
+  conj_tac >- (irule fmp_dalloca_env_extend >> qexists_tac `sm` >> simp[]) >>
+  conj_tac >- (irule fmp_dalloca_params_extend >> qexists_tac `sm` >> simp[]) >>
+  conj_tac
+  >- (simp[FLOOKUP_UPDATE] >> rpt gen_tac >> IF_CASES_TAC
+      >- (gvs[] >> decide_tac) >> metis_tac[]) >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
+  IF_CASES_TAC >> gvs[] >> qexists_tac `regions` >> simp[]
 QED
 
 Theorem fmp_dalloca_saved_extend:

@@ -58,7 +58,40 @@ Theorem fmp_control_rewrite:
     MEM runner s1.irs_used_vars /\
     (!v. MEM v (fn_ir_vars fn) ==> MEM v s1.irs_used_vars)
 Proof
-  cheat
+  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
+  `!labels s0 roots s1 cfg ends. fmp_make_entry_roots cfg ends runner s0 labels = SOME (roots,s1) ==>
+       s1.irs_used_vars = s0.irs_used_vars` by
+    (Induct >> simp[fmp_make_entry_roots_def, AllCaseEqs()] >> rpt strip_tac >>
+     gvs[irSupplyTheory.fresh_inst_id_def] >> first_x_assum drule >> simp[]) >>
+  fs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt (qpat_x_assum `_ \/ _` strip_assume_tac >> gvs[]) >>
+  qpat_assum `fresh_ir_var _ = _`
+    (strip_assume_tac o MATCH_MP fmp_control_fresh_runner) >>
+  qpat_assum `fmp_make_root_layout _ _ _ _ _ = _`
+    (strip_assume_tac o SRULE [fmp_make_root_layout_def, AllCaseEqs()]) >>
+  gvs[] >>
+  drule fmp_checked_seal_some >> strip_tac >> fs[fmp_seal_def] >>
+  drule fmp_install_root_supply >> strip_tac >> gvs[] >>
+  fs[irSupplyTheory.fresh_inst_id_def,
+     venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+     venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
+  TRY (qpat_x_assum `!labels s0 roots s1 cfg ends. _`
+         (fn lemma => qpat_assum `fmp_make_entry_roots _ _ _ _ _ = SOME _`
+           (assume_tac o MATCH_MP lemma)) >> fs[]) >>
+  simp[fmp_stage_plan_def] >>
+  qmatch_asmsub_abbrev_tac `fmp_make_root_layout ctx fn info runner s1 =
+     SOME (FmpRootLayout (LENGTH users) rt newretpc layout_out)` >>
+  qmatch_asmsub_abbrev_tac `fmp_lower_blocks infos ctx runner blocks_in
+      (fmp_plan_to_alist fn plan) fn.fn_blocks = SOME (FmpBlocksResult blocks [] blocks_out)` >>
+  qmatch_asmsub_abbrev_tac `fmp_install_root ctx fn (FmpRootLayout _ _ _ _) blocks =
+      SOME (installed,_)` >>
+  qmatch_asmsub_abbrev_tac `fmp_install_entry_roots (THE (fn_entry_label fn)) roots_out installed` >>
+  map_every qexists_tac [`rt`, `newretpc`, `s1`, `layout_out`] >>
+  TRY (qmatch_goalsub_rename_tac `fmp_make_entry_roots _ _ _ _ _ = SOME _` >>
+       qexists_tac `blocks_in`) >>
+  map_every qexists_tac [`blocks_out`, `blocks`, `installed`] >>
+  TRY (qexists_tac `roots_out`) >>
+  gvs[markerTheory.Abbrev_def]
 QED
 
 Theorem fmp_control_point_keys[local]:
@@ -197,7 +230,8 @@ Theorem fmp_control_root_layout:
        SOME (entry.bb_label, LENGTH users + LENGTH (OPTION_TO_LIST oldpc))
      else NONE)
 Proof
-  cheat
+  simp[fmp_make_root_layout_def, AllCaseEqs()] >> rpt strip_tac >>
+  gvs[fmp_stage_root_def, callLayoutDefsTheory.OPTION_TO_LIST_def]
 QED
 
 Theorem fmp_control_install_no_root:

@@ -176,28 +176,6 @@ QED
    fields, a raw variant of it; the stage simulation and the lowered
    memory phase hold there, the static layout's end is the input's, which
    FmpLowering keeps, and row 4's function rows carry make_ssa_input_ok. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  conj_tac
-  >- simp[raw_variant_def, gas_variant_def,
-          venom_state_component_equality] >>
-  strip_tac >>
-  conj_tac >- metis_tac[fmp_lowering_stage_sim_static] >>
-  conj_tac >- metis_tac[fmp_lowering_stage_abort_rq_static] >>
-  `?eom. max_live_eom C = SOME eom` by
-    (qpat_x_assum `o1_inv D 3 C _` mp_tac >>
-     simp[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
-  `mem_inv (lowered_mem_fact eom) C' vs'` by
-    metis_tac[fmp_lowering_stage_lowered_mem_static] >>
-  `max_live_eom C' = max_live_eom C` by
-    (irule ctx_pass_stage_max_live_eom >>
-     qexistsl [`CFP_Simple VP_FmpLowering`, `rpolicy`, `o1_walk_view rpolicy 3`] >>
-     simp[fn_pass_tag_def, fn_pass_static_layout_effect_def]) >>
-  simp[o1_inv_def, o1_lowered_inv_def] >>
-  fs[o1_pre_def, EVERY_MEM, o1_fn_row_def]
-QED
-*)
 Theorem o1_static_stage_fmp_lowering_fixed:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -219,28 +197,30 @@ Theorem o1_static_stage_fmp_lowering_fixed:
        (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs' /\
      o1_inv D (SUC 3) C' vs')
 Proof
-  cheat
+  strip_tac >>
+  conj_tac
+  >- simp[raw_variant_def, gas_variant_def,
+          venom_state_component_equality] >>
+  strip_tac >>
+  conj_tac >- metis_tac[fmp_lowering_stage_sim_static] >>
+  conj_tac >- metis_tac[fmp_lowering_stage_abort_rq_static] >>
+  `?eom. max_live_eom C = SOME eom` by
+    (qpat_x_assum `o1_inv D 3 C _` mp_tac >>
+     simp[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
+  `mem_inv (lowered_mem_fact eom) C' vs'` by
+    metis_tac[fmp_lowering_stage_lowered_mem_static] >>
+  `max_live_eom C' = max_live_eom C` by
+    (irule ctx_pass_stage_max_live_eom >>
+     qexistsl [`CFP_Simple VP_FmpLowering`, `rpolicy`, `o1_walk_view rpolicy 3`] >>
+     simp[fn_pass_tag_def, fn_pass_static_layout_effect_def]) >>
+  simp[o1_inv_def, o1_lowered_inv_def] >>
+  fs[o1_pre_def, EVERY_MEM, o1_fn_row_def]
 QED
 
 
 (* An ordinary REVERT reads an untainted source range. Its address may
    relocate, but every byte at the corresponding target range agrees. *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `?eom. max_live_eom C = SOME eom` by
-    (fs[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
-  `fmp_stage_ctx rpolicy D C C'
-     (vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) vs' fmp eom` by
-    simp[fmp_stage_ctx_def] >>
-  `terminates (run_context fuel C
-     (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>))` by
-    simp[terminates_def] >>
-  drule_all fmp_runner_entry >> strip_tac >>
-  Cases_on `run_context fuel C' vs'` >> gvs[dead_result_rel_def]
-QED
-*)
 Theorem fmp_lowering_stage_revert_payload:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -253,5 +233,15 @@ Theorem fmp_lowering_stage_revert_payload:
     Abort Revert_abort s ==>
   ?t. run_context fuel C' vs' = Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
 Proof
-  cheat
+  strip_tac >>
+  `?eom. max_live_eom C = SOME eom` by
+    (fs[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
+  `fmp_stage_ctx rpolicy D C C'
+     (vs' with <|vs_fmp := fmp; vs_initial_fmp := fmp|>) vs' fmp eom` by
+    simp[fmp_stage_ctx_def] >>
+  `terminates (run_context fuel C
+     (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>))` by
+    simp[terminates_def] >>
+  drule_all fmp_runner_entry >> strip_tac >>
+  Cases_on `run_context fuel C' vs'` >> gvs[dead_result_rel_def]
 QED

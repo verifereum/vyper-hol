@@ -101,7 +101,23 @@ Theorem concretize_context_success_contract:
   o1_fn_shape ctx out /\ fresh_names_ok s fn out /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts out)
 Proof
-  cheat
+  simp[concretize_function_fuel_in_context_def] >>
+  IF_CASES_TAC
+  >- (IF_CASES_TAC >> simp[] >> strip_tac >> gvs[] >>
+      simp[fresh_names_ok_def] >>
+      fs[fn_has_alloca_def, EXISTS_MEM, EVERY_MEM] >>
+      metis_tac[is_alloca_op_def]) >>
+  `!base ends.
+     o1_fn_shape ctx base /\ fresh_names_ok s fn base /\
+     EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts base) ==>
+     o1_fn_shape ctx (base with fn_bb_eom := ends) /\
+     fresh_names_ok s fn (base with fn_bb_eom := ends) /\
+     EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (base with fn_bb_eom := ends))`
+    by (qx_gen_tac `g` >> rpt strip_tac
+        >- (irule (iffLR concretize_blocks_o1_shape) >> qexists `g` >> simp[]) >>
+        fs[fresh_names_ok_def, fn_labels_def, fn_ir_inst_ids_def, fn_insts_def]) >>
+  simp[AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[concretize_context_layout_contract]
 QED
 
 (* Why it holds (intuition, not a prescribed proof).

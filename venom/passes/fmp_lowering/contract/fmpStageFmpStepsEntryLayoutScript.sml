@@ -99,5 +99,41 @@ Theorem fmp_entry_initial_prefix:
     lookup_block lbl fn'.fn_blocks = SOME bb /\
     bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner] :: tail
 Proof
-  cheat
+  strip_tac >>
+  gvs[fmp_stage_lowered_def, fmp_stage_root_def, AllCaseEqs()] >>
+  drule_all fmp_entry_split_empty >> strip_tac >> gvs[] >>
+  Cases_on `FLOOKUP infos fn.fn_name` >> gvs[] >>
+  Cases_on `fresh_ir_var sp` >> gvs[] >>
+  gvs[fmp_lower_function_with_info_def, fmp_make_root_layout_def, AllCaseEqs(), LET_THM] >>
+  `EVERY (\b. EVERY (\i. ~is_param_opcode i.inst_opcode) b.bb_instructions)
+     blocks` by
+    (drule fmpStepRewriteTheory.fmp_lower_blocks_every >>
+     disch_then (qspec_then `\i. ~is_param_opcode i.inst_opcode` irule) >>
+     conj_tac
+     >- (rpt strip_tac >>
+         drule_at (Pat `fmp_lower_inst _ _ _ _ _ = _`) fmp_lower_inst_no_params >>
+         disch_then irule >>
+         fs[entry_fn_no_params_def, EVERY_MEM] >>
+         metis_tac[venomFnInstsProofsTheory.MEM_fn_insts, MEM]) >>
+     rpt strip_tac >>
+     drule_at (Pat `fmp_emit_restores _ _ _ = _`)
+       fmpStepRewriteTheory.fmp_emit_restores_every >>
+     disch_then irule >> simp[mk_inst_def, is_param_opcode_def]) >>
+  drule fmp_lower_blocks_preserves_labels >> strip_tac >>
+  Cases_on `blocks` >>
+  gvs[fmp_install_root_def, callLayoutDefsTheory.OPTION_TO_LIST_def] >>
+  `?init. FLOOKUP roots' bb.bb_label = SOME init` by
+    (drule fmpEntryRootPhaseTheory.fmp_entry_roots_domain >>
+     disch_then (qspec_then `bb.bb_label` mp_tac) >>
+     Cases_on `FLOOKUP roots' bb.bb_label` >> simp[]) >>
+  `?iid w. init = mk_inst iid INITIAL_FMP [Lit w] [q]` by
+    (drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >>
+     disch_then (qspec_then `0` strip_assume_tac) >>
+     qexistsl [`init.inst_id`, `n2w bound`] >>
+     simp[Once instruction_component_equality, mk_inst_def]) >>
+  `FILTER (\i. is_param_opcode i.inst_opcode) h.bb_instructions = []` by
+    simp[FILTER_EQ_NIL] >>
+  drule fmp_checked_seal_some >> strip_tac >>
+  gvs[fmp_seal_def, fmp_install_entry_roots_def, lookup_block_def, FIND_thm] >>
+  qexistsl [`iid`, `w`] >> simp[]
 QED

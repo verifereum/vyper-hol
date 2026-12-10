@@ -249,7 +249,55 @@ Theorem fmp_lower_function_phi_location:
   ((?bb. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions) <=>
    (?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions))
 Proof
-  cheat
+  simp[fmpLowerDefsTheory.fmp_lower_function_def,
+       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
+  gvs[fmpLowerDefsTheory.fmp_seal_def] >>
+  rename1 `fmp_lower_blocks _ _ _ walk _ _ = _` >>
+  `?users oldpc suffix.
+     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (qpat_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk)` by
+    (TRY (qpat_assum `fmp_make_entry_roots _ _ _ _ _ = _` (K ALL_TAC) >>
+          qexists `walk` >> fs[fmpLowerDefsTheory.fmp_make_root_layout_def]) >> metis_tac[]) >>
+  `~MEM inst.inst_opcode [PARAM; RETPC_PARAM; INITIAL_FMP; FMP_PARAM]` by simp[] >>
+  `!l. (?bb. MEM bb blocks' /\ bb.bb_label = l /\ MEM inst bb.bb_instructions) <=>
+        (?bb. MEM bb blocks /\ bb.bb_label = l /\ MEM inst bb.bb_instructions)` by
+    (gen_tac >> irule fmp_install_checked_root_ordinary_location >> simp[] >>
+     metis_tac[]) >>
+  `(?bb. MEM bb blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions) <=>
+   (?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions)` by
+    (drule fmp_lower_blocks_retained_location >> simp[]) >>
+  simp[] >>
+  TRY (simp[fmpLowerDefsTheory.fmp_install_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+       NO_TAC) >>
+  `!ls cfg ends r t rs u.
+     fmp_make_entry_roots cfg ends r t ls = SOME (rs,u) ==>
+     !l j. FLOOKUP rs l = SOME j ==> j.inst_opcode = INITIAL_FMP` by
+    (Induct >> simp[fmpLowerDefsTheory.fmp_make_entry_roots_def, AllCaseEqs(),
+                   pairTheory.pair_case_eq, finite_mapTheory.FLOOKUP_EMPTY] >>
+     rpt gen_tac >> strip_tac >> gvs[] >> first_x_assum drule >> strip_tac >>
+     simp[finite_mapTheory.FLOOKUP_UPDATE] >>
+     rpt gen_tac >> Cases_on `h = l` >> simp[mk_inst_def] >> strip_tac >> gvs[] >>
+     qpat_assum `!l j. FLOOKUP _ l = SOME j ==> _` irule >> metis_tac[]) >>
+  `!xs k i:instruction. (MEM i (TAKE k xs) \/ MEM i (DROP k xs)) <=> MEM i xs` by
+    (rpt gen_tac >>
+     qspecl_then [`k`, `xs`] (mp_tac o AP_TERM ``MEM (i:instruction)``) TAKE_DROP >> simp[]) >>
+  `(?bb. MEM bb (fmp_install_entry_roots (THE (fn_entry_label fn)) roots blocks') /\
+         bb.bb_label = lbl /\ MEM inst bb.bb_instructions) <=>
+   (?bb. MEM bb blocks' /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions)`
+    suffices_by metis_tac[] >>
+  qpat_assum `!ls cfg ends r t rs u. _` drule >> strip_tac >>
+  SIMP_TAC bool_ss [GSYM EXISTS_MEM, fmpLowerDefsTheory.fmp_install_entry_roots_def, EXISTS_MAP] >>
+  irule EXISTS_CONG >> simp[] >>
+  qx_gen_tac `b` >> strip_tac >>
+  Cases_on `FLOOKUP roots b.bb_label` >> simp[Excl "MEM_APPEND"] >>
+  `inst <> x` by
+    (strip_tac >> gvs[] >> qpat_assum `!l j. FLOOKUP roots l = SOME j ==> _` drule >> simp[]) >>
+  simp[Excl "MEM_APPEND"]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -277,7 +325,37 @@ Theorem fmp_lower_function_assign_location:
   ?bb'. MEM bb' fn'.fn_blocks /\ bb'.bb_label = bb.bb_label /\
         MEM inst bb'.bb_instructions
 Proof
-  cheat
+  simp[fmpLowerDefsTheory.fmp_lower_function_def,
+       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  TRY (qexists `bb` >> simp[] >> NO_TAC) >>
+  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
+  gvs[fmpLowerDefsTheory.fmp_seal_def] >>
+  TRY (qexists `bb` >> simp[] >> NO_TAC) >>
+  rename1 `fmp_lower_blocks _ _ _ walk _ _ = _` >>
+  `?users oldpc suffix.
+     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (qpat_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk)` by
+    (TRY (qpat_assum `fmp_make_entry_roots _ _ _ _ _ = _` (K ALL_TAC) >>
+          qexists `walk` >> fs[fmpLowerDefsTheory.fmp_make_root_layout_def]) >> metis_tac[]) >>
+  `~MEM inst.inst_opcode [PARAM; RETPC_PARAM; INITIAL_FMP; FMP_PARAM]` by simp[] >>
+  `(?b. MEM b blocks' /\ b.bb_label = bb.bb_label /\ MEM inst b.bb_instructions) <=>
+   (?b. MEM b blocks /\ b.bb_label = bb.bb_label /\ MEM inst b.bb_instructions)` by
+    (irule fmp_install_checked_root_ordinary_location >> simp[] >> metis_tac[]) >>
+  `?b. MEM b blocks' /\ b.bb_label = bb.bb_label /\ MEM inst b.bb_instructions` by
+    (simp[] >> drule_all fmp_lower_blocks_assign_preserved >> simp[]) >>
+  `!xs k i (B:bool). ((MEM i (TAKE k xs) \/ B) \/ MEM i (DROP k xs)) <=>
+     B \/ MEM (i:instruction) xs` by
+    (rpt gen_tac >>
+     qspecl_then [`k`, `xs`] (mp_tac o AP_TERM ``MEM (i:instruction)``) TAKE_DROP >>
+     simp[] >> tautLib.TAUT_TAC) >>
+  SIMP_TAC bool_ss [GSYM EXISTS_MEM, fmpLowerDefsTheory.fmp_install_entry_roots_def, EXISTS_MAP] >>
+  SIMP_TAC bool_ss [EXISTS_MEM] >> qexists `b` >>
+  TRY (simp[finite_mapTheory.FLOOKUP_EMPTY] >> NO_TAC) >>
+  Cases_on `FLOOKUP roots b.bb_label` >> simp[]
 QED
 
 Theorem fmp_lower_blocks_return_origin:
@@ -328,7 +406,48 @@ Theorem fmp_lower_function_return_origin:
     LAST j.inst_operands = LAST inst.inst_operands /\
     (NULL j.inst_operands <=> NULL inst.inst_operands)
 Proof
-  cheat
+  simp[fmpLowerDefsTheory.fmp_lower_function_def,
+       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  TRY (qexistsl [`bb`, `j`] >> simp[] >> NO_TAC) >>
+  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
+  gvs[fmpLowerDefsTheory.fmp_seal_def] >>
+  TRY (qexistsl [`bb`, `j`] >> simp[] >> NO_TAC) >>
+  rename1 `fmp_lower_blocks _ _ _ walk _ _ = _` >>
+  `?users oldpc suffix.
+     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (qpat_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk)` by
+    (TRY (qpat_assum `fmp_make_entry_roots _ _ _ _ _ = _` (K ALL_TAC) >>
+          qexists `walk` >> fs[fmpLowerDefsTheory.fmp_make_root_layout_def]) >> metis_tac[]) >>
+  `?b. MEM b blocks' /\ b.bb_label = bb.bb_label /\ MEM j b.bb_instructions` by
+    (TRY (fs[fmpLowerDefsTheory.fmp_install_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+          qexists `bb` >> simp[] >> NO_TAC) >>
+     `!ls cfg ends r t rs u.
+        fmp_make_entry_roots cfg ends r t ls = SOME (rs,u) ==>
+        !l i. FLOOKUP rs l = SOME i ==> i.inst_opcode = INITIAL_FMP` by
+       (Induct >> simp[fmpLowerDefsTheory.fmp_make_entry_roots_def, AllCaseEqs(),
+                      pairTheory.pair_case_eq, finite_mapTheory.FLOOKUP_EMPTY] >>
+        rpt gen_tac >> strip_tac >> gvs[] >> first_x_assum drule >> strip_tac >>
+        simp[finite_mapTheory.FLOOKUP_UPDATE] >>
+        rpt gen_tac >> Cases_on `h = l` >> simp[mk_inst_def] >> strip_tac >> gvs[] >>
+        qpat_assum `!l i. FLOOKUP _ l = SOME i ==> _` irule >> metis_tac[]) >>
+     pop_assum drule >> strip_tac >>
+     qpat_assum `MEM bb (fmp_install_entry_roots _ _ _)`
+       (strip_assume_tac o SRULE[fmpLowerDefsTheory.fmp_install_entry_roots_def, MEM_MAP]) >>
+     qmatch_asmsub_rename_tac `MEM b blocks'` >> qexists `b` >>
+     Cases_on `FLOOKUP roots b.bb_label` >> gvs[] >>
+     TRY (qpat_assum `!l i. FLOOKUP roots l = SOME i ==> _` drule >> simp[] >> NO_TAC) >>
+     metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP]) >>
+  `~MEM j.inst_opcode [PARAM; RETPC_PARAM; INITIAL_FMP; FMP_PARAM]` by simp[] >>
+  `(?b. MEM b blocks' /\ b.bb_label = bb.bb_label /\ MEM j b.bb_instructions) <=>
+   (?b. MEM b blocks /\ b.bb_label = bb.bb_label /\ MEM j b.bb_instructions)` by
+    (irule fmp_install_checked_root_ordinary_location >> simp[] >> metis_tac[]) >>
+  `?b. MEM b blocks /\ b.bb_label = bb.bb_label /\ MEM j b.bb_instructions` by metis_tac[] >>
+  `MEM j.inst_opcode [RET; RETFMP; DRET]` by simp[] >>
+  drule_all fmp_lower_blocks_return_origin >> simp[]
 QED
 
 Theorem fmp_install_root_seed_location:
@@ -416,7 +535,66 @@ Theorem fmp_lower_function_seed_location:
    (?bb i. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
        i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs))
 Proof
-  cheat
+  simp[fmpLowerDefsTheory.fmp_lower_function_def,
+       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
+  gvs[fmpLowerDefsTheory.fmp_seal_def] >>
+  rename1 `fmp_lower_blocks _ _ _ walk _ _ = _` >>
+  `?users oldpc suffix.
+     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (qpat_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk)` by
+    (TRY (qpat_assum `fmp_make_entry_roots _ _ _ _ _ = _` (K ALL_TAC) >>
+          qexists `walk` >> fs[fmpLowerDefsTheory.fmp_make_root_layout_def]) >> metis_tac[]) >>
+  `((?bb i. MEM bb blocks' /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
+       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs) <=>
+    (?bb i. MEM bb blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
+       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs))` by
+    (irule fmp_install_checked_root_seed_location >> simp[] >> metis_tac[]) >>
+  `!i. i.inst_opcode = RETPC_PARAM ==>
+    ((?bb. MEM bb blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions) <=>
+     (?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions))` by
+    (rpt strip_tac >> drule fmp_lower_blocks_retained_location >> simp[]) >>
+  `((?bb i. MEM bb blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
+       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs) <=>
+    (?bb i. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
+       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs))` by
+    (qpat_assum `!i. i.inst_opcode = RETPC_PARAM ==> _`
+       (fn th => POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])) >>
+  TRY (simp[fmpLowerDefsTheory.fmp_install_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+       NO_TAC) >>
+  `!ls cfg ends r t rs u.
+     fmp_make_entry_roots cfg ends r t ls = SOME (rs,u) ==>
+     !l i. FLOOKUP rs l = SOME i ==> i.inst_opcode = INITIAL_FMP` by
+    (Induct >> simp[fmpLowerDefsTheory.fmp_make_entry_roots_def, AllCaseEqs(),
+                   pairTheory.pair_case_eq, finite_mapTheory.FLOOKUP_EMPTY] >>
+     rpt gen_tac >> strip_tac >> gvs[] >> first_x_assum drule >> strip_tac >>
+     simp[finite_mapTheory.FLOOKUP_UPDATE] >>
+     rpt gen_tac >> Cases_on `h = l` >> simp[mk_inst_def] >> strip_tac >> gvs[] >>
+     qpat_assum `!l i. FLOOKUP _ l = SOME i ==> _` irule >> metis_tac[]) >>
+  pop_assum drule >> strip_tac >>
+  `!xs k i (B:bool). ((MEM i (TAKE k xs) \/ B) \/ MEM i (DROP k xs)) <=>
+     B \/ MEM (i:instruction) xs` by
+    (rpt gen_tac >>
+     qspecl_then [`k`, `xs`] (mp_tac o AP_TERM ``MEM (i:instruction)``) TAKE_DROP >>
+     simp[] >> tautLib.TAUT_TAC) >>
+  `((?bb i. MEM bb (fmp_install_entry_roots (THE (fn_entry_label fn)) roots blocks') /\
+       bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
+       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs) <=>
+    (?bb i. MEM bb blocks' /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
+       i.inst_opcode = RETPC_PARAM /\ i.inst_id = id /\ i.inst_outputs = outputs))`
+    suffices_by metis_tac[] >>
+  SIMP_TAC bool_ss [RIGHT_EXISTS_AND_THM, GSYM EXISTS_MEM,
+                    fmpLowerDefsTheory.fmp_install_entry_roots_def, EXISTS_MAP] >>
+  irule EXISTS_CONG >> simp[] >>
+  qx_gen_tac `b` >> strip_tac >>
+  Cases_on `FLOOKUP roots b.bb_label` >> simp[EXISTS_MEM] >>
+  `x.inst_opcode = INITIAL_FMP` by
+    (qpat_assum `!l i. FLOOKUP roots l = SOME i ==> _` irule >> metis_tac[]) >>
+  simp[RIGHT_AND_OVER_OR, EXISTS_OR_THM]
 QED
 
 Theorem fmp_lower_function_reachable_phi:
@@ -650,7 +828,64 @@ Theorem fmp_lower_function_retpc_writer_location:
   ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = bb'.bb_label /\ MEM j bb.bb_instructions /\
        MEM j.inst_opcode [ASSIGN; PHI]
 Proof
-  cheat
+  Cases_on `j.inst_opcode = RETPC_PARAM` >> simp[] >>
+  simp[fmpLowerDefsTheory.fmp_lower_function_def,
+       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  TRY (qexists `bb'` >> simp[] >>
+       qpat_assum `!bb i. MEM bb fn.fn_blocks /\ _ ==> _`
+         (qspecl_then [`bb'`, `j`] mp_tac) >> simp[] >> NO_TAC) >>
+  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
+  gvs[fmpLowerDefsTheory.fmp_seal_def] >>
+  TRY (qexists `bb'` >> simp[] >>
+       qpat_assum `!bb i. MEM bb fn.fn_blocks /\ _ ==> _`
+         (qspecl_then [`bb'`, `j`] mp_tac) >> simp[] >> NO_TAC) >>
+  rename1 `fmp_lower_blocks _ _ _ walk _ _ = _` >>
+  `?users oldpc suffix.
+     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (qpat_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  `!ls cfg ends r t rs u.
+     fmp_make_entry_roots cfg ends r t ls = SOME (rs,u) ==>
+     u.irs_used_vars = t.irs_used_vars /\
+     (ir_supply_inst_ok t ==> ir_supply_inst_ok u) /\
+     (!l i. FLOOKUP rs l = SOME i ==> i.inst_outputs = [r])` by
+    (Induct >> simp[fmpLowerDefsTheory.fmp_make_entry_roots_def, AllCaseEqs(),
+                   pairTheory.pair_case_eq, finite_mapTheory.FLOOKUP_EMPTY] >>
+     rpt gen_tac >> strip_tac >> gvs[] >> first_x_assum drule >> strip_tac >>
+     simp[irSupplyTheory.fresh_inst_id_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+     rpt conj_tac
+     >- gvs[irSupplyTheory.fresh_inst_id_def]
+     >- metis_tac[irSupplyTheory.fresh_inst_id_contract] >>
+     rpt gen_tac >> Cases_on `h = l` >> simp[mk_inst_def] >>
+     strip_tac >> gvs[] >> metis_tac[]) >>
+  `x <> runner /\ ir_supply_inst_ok walk /\ MEM x walk.irs_used_vars` by
+    (drule_all irSupplyTheory.fresh_ir_var_inst_ok >> strip_tac >>
+     drule irSupplyTheory.fresh_ir_var_contract >> strip_tac >>
+     drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
+     drule fmp_make_root_layout_used_vars >> strip_tac >>
+     TRY (qpat_assum `!ls cfg ends r t rs u. _` drule >> strip_tac) >>
+     gvs[] >> metis_tac[]) >>
+  `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk)` by
+    (TRY (qpat_assum `fmp_make_entry_roots _ _ _ _ _ = _` (K ALL_TAC) >>
+          qexists `walk` >> fs[fmpLowerDefsTheory.fmp_make_root_layout_def]) >> metis_tac[]) >>
+  `?b. MEM b blocks' /\ b.bb_label = bb'.bb_label /\ MEM j b.bb_instructions` by
+    (TRY (fs[fmpLowerDefsTheory.fmp_install_entry_roots_def, finite_mapTheory.FLOOKUP_EMPTY] >>
+          qexists `bb'` >> simp[] >> NO_TAC) >>
+     qpat_assum `!ls cfg ends r t rs u. _` drule >> strip_tac >>
+     qpat_assum `MEM bb' (fmp_install_entry_roots _ _ _)`
+       (strip_assume_tac o SRULE[fmpLowerDefsTheory.fmp_install_entry_roots_def, MEM_MAP]) >>
+     qmatch_asmsub_rename_tac `MEM b blocks'` >> qexists `b` >>
+     Cases_on `FLOOKUP roots b.bb_label` >> gvs[] >>
+     TRY (qpat_assum `!l i. FLOOKUP roots l = SOME i ==> _` drule >>
+          disch_then (fn th => gvs[th]) >> NO_TAC) >>
+     metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP]) >>
+  `?b. MEM b blocks /\ b.bb_label = bb'.bb_label /\ MEM j b.bb_instructions` by
+    (drule_all fmp_install_checked_root_retpc_writer_origin >> simp[] >> metis_tac[]) >>
+  drule fmp_lower_blocks_retpc_writer >>
+  disch_then (qspecl_then [`x`, `j`, `b'`] mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem retpc_shape_writer_opcodes:

@@ -285,7 +285,580 @@ Theorem layout_stage_terminating_events:
     gas_events_blocks fuel C fn
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
 Proof
-  cheat
+  strip_tac >>
+  `?name fn lbl. C.ctx_entry = SOME name /\
+     lookup_function name C.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl` by
+    (qpat_x_assum `terminates _` mp_tac >>
+     Cases_on `C.ctx_entry` >>
+     simp[run_context_def, passSimulationDefsTheory.terminates_def] >>
+     rename1 `lookup_function nm C.ctx_functions` >>
+     Cases_on `lookup_function nm C.ctx_functions` >>
+     simp[passSimulationDefsTheory.terminates_def] >>
+     rename1 `run_function _ _ f0` >>
+     Cases_on `fn_entry_label f0` >>
+     simp[run_function_def, passSimulationDefsTheory.terminates_def]) >>
+  drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
+  disch_then (qx_choose_then `out` strip_assume_tac) >>
+  `fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
+  qabbrev_tac `lift = \g:ir_function. if g.fn_name = name then
+     g with fn_bb_eom := out.fn_bb_eom else g` >>
+  qabbrev_tac `B = C with ctx_functions := MAP lift C.ctx_functions` >>
+  qabbrev_tac `f = lift fn` >>
+  `!g. (lift g).fn_name = g.fn_name /\ (lift g).fn_blocks = g.fn_blocks` by
+    (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+  `!xs nm. lookup_function nm (MAP lift xs) = OPTION_MAP lift (lookup_function nm xs)` by
+    metis_tac[venomInstTheory.lookup_function_map] >>
+  `lookup_function name B.ctx_functions = SOME f /\
+   f.fn_bb_eom = out.fn_bb_eom` by
+    (simp[Abbr `B`, Abbr `f`] >> simp[Abbr `lift`]) >>
+  `!xs nm. nm <> name ==> lookup_function nm (MAP lift xs) = lookup_function nm xs` by
+    (rpt strip_tac >> Cases_on `lookup_function nm xs` >> simp[] >>
+     imp_res_tac fmpAnalysisPropsTheory.lookup_function_name >> simp[Abbr `lift`]) >>
+  `!U. ctx_fn_names (U with ctx_functions := MAP lift U.ctx_functions) = ctx_fn_names U` by
+    simp[venomInstTheory.ctx_fn_names_def, MAP_MAP_o, MAP_EQ_f] >>
+  `ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+     (o1_walk_view rpolicy 2) B C'` by
+    (qpat_assum `ctx_pass_stage _ _ _ C _`
+       (strip_assume_tac o REWRITE_RULE [ctx_pass_stage_def]) >>
+     simp[ctx_pass_stage_def, Abbr `B`, LIST_REL_MAP1, combinTheory.o_DEF] >>
+     `ALL_DISTINCT (MAP (\g. g.fn_name) C'.ctx_functions)` by
+       (`MAP (\g. g.fn_name) C'.ctx_functions = MAP (\g. g.fn_name) C.ctx_functions` by
+          (irule o1PassLiftTheory.list_rel_function_names >>
+           goal_assum (drule_at Any) >> rpt strip_tac >> metis_tac[fn_pass_step_def]) >>
+        fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+           venomInstTheory.ctx_fn_names_def]) >>
+     irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+     Cases >> rename1 `MEM (g,h) _` >> simp[] >> strip_tac >>
+     Cases_on `g.fn_name = name` >| [ALL_TAC,
+       `lift g = g` by simp[Abbr `lift`] >> metis_tac[]] >>
+     `MEM g C.ctx_functions /\ MEM h C'.ctx_functions` by
+       metis_tac[LIST_REL_LENGTH, MEM_ZIP_MEM_MAP, pairTheory.FST, pairTheory.SND] >>
+     qpat_assum `fn_pass_step _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [fn_pass_step_def]) >>
+     `h = out` by
+       (rfs[] >> metis_tac[venomInstPropsTheory.lookup_function_self, optionTheory.SOME_11]) >>
+     qabbrev_tac `U = observed' with cu_context :=
+        observed'.cu_context with ctx_functions := MAP lift observed'.cu_context.ctx_functions` >>
+     `unit_ir_inst_ids U = unit_ir_inst_ids observed' /\
+      unit_ir_vars U = unit_ir_vars observed' /\
+      unit_ir_labels U = unit_ir_labels observed'` by
+       (simp[Abbr `U`, irSupplyTheory.unit_ir_inst_ids_def, irSupplyTheory.unit_ir_vars_def,
+             irSupplyTheory.unit_ir_labels_def, MAP_MAP_o] >>
+        rpt conj_tac >> AP_TERM_TAC >>
+        simp[MAP_EQ_f, irSupplyTheory.fn_ir_inst_ids_def,
+             irSupplyTheory.fn_ir_vars_def, irSupplyTheory.fn_ir_labels_def]) >>
+     `!s. ir_supply_covers_unit s U = ir_supply_covers_unit s observed'` by
+       simp[venomFnScheduleRunnerTheory.ir_supply_covers_unit_def] >>
+     `!nm. MEM nm (fn_invoke_targets g) ==> nm <> name` by
+       (rpt strip_tac >>
+        `list_precedes name name names` by metis_tac[callee_first_def] >>
+        fs[fcgDefsTheory.list_precedes_iff] >>
+        `i = j` by metis_tac[optionTheory.SOME_11] >> fs[]) >>
+     `fn_invoke_targets (lift g) = fn_invoke_targets g` by
+       simp[venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def,
+            venomInstTheory.fn_insts_def] >>
+     `o1_walk_view rpolicy 2 C' (lift g) U` by
+       (qpat_x_assum `o1_walk_view _ _ _ g _` mp_tac >>
+        pure_rewrite_tac[o1_walk_view_def, walk_view_def] >>
+        strip_tac >> rpt gen_tac >> strip_tac >>
+        `name' <> name` by metis_tac[] >>
+        `lookup_function name' U.cu_context.ctx_functions =
+         lookup_function name' observed'.cu_context.ctx_functions` by
+           (qpat_assum `!xs nm. nm <> name ==> _` drule >> simp[Abbr `U`]) >>
+        qpat_x_assum `!a b. _ /\ _ ==> ?c. _`
+          (qspecl_then [`name'`, `g'`] mp_tac) >> simp[] >>
+        metis_tac[]) >>
+     `!nm xs t. lookup_unique_function nm xs = SOME t ==>
+        lookup_unique_function nm (MAP lift xs) = SOME (lift t)` by
+       (simp[venomFnScheduleRunnerTheory.lookup_unique_function_def,
+             rich_listTheory.FILTER_MAP, combinTheory.o_DEF] >>
+        rpt gen_tac >> Cases_on `FILTER (\a. a.fn_name = nm) xs` >> simp[] >>
+        rename1 `_ = x::ys` >> Cases_on `ys` >> simp[]) >>
+     qexistsl [`U`, `s`, `out'`] >>
+     simp[fn_pass_step_def, Abbr `U`] >>
+     conj_tac >- (first_x_assum irule >> metis_tac[]) >>
+     reverse conj_tac >-
+       (`lift g = g with fn_bb_eom := out.fn_bb_eom` by simp[Abbr `lift`] >>
+        gvs[venomPassDispatcherTheory.introduces_no_invoke_edges_def,
+           fcgDefsTheory.fcg_scan_function_def, venomInstTheory.fn_insts_def,
+           lowerDloadDefsTheory.lower_dload_invalidates_layout_def,
+           venomPassDispatcherTheory.fn_pass_effects_hold_def,
+           venomPassDispatcherTheory.fn_metadata_effect_holds_def,
+           venomPassDispatcherTheory.fn_static_layout_effect_holds_def,
+           venomPassDispatcherTheory.fn_abi_effect_holds_def,
+           venomInstTheory.fn_identity_metadata_eq_def,
+           venomInstTheory.fn_static_input_eq_def, venomInstTheory.fn_static_layout_eq_def,
+           venomInstTheory.fn_fmp_convention_eq_def]) >>
+     qabbrev_tac `V = observed'.cu_context` >>
+     qabbrev_tac `Vb = V with ctx_functions := MAP lift V.ctx_functions` >>
+     `!nm. callee_mems_used Vb nm = callee_mems_used V nm` by
+       (simp[Abbr `Vb`, callee_mems_used_def] >>
+        gen_tac >> Cases_on `lookup_function nm V.ctx_functions` >> simp[] >>
+        rename1 `_ (lift k)` >> Cases_on `k.fn_name = name` >> simp[Abbr `lift`]) >>
+     `imported_mems_used Vb (lift g) = imported_mems_used V g` by
+       (simp[imported_mems_used_def, venomInstTheory.fn_insts_def] >>
+        AP_TERM_TAC >> AP_TERM_TAC >> simp[MAP_EQ_f] >>
+        rpt strip_tac >> Cases_on `e.inst_opcode = INVOKE` >> simp[] >>
+        Cases_on `e.inst_operands` >> simp[] >> Cases_on `h'` >> simp[]) >>
+     `cfg_analyze (lift g) = cfg_analyze g` by
+       simp[cfgDefsTheory.cfg_analyze_def, venomInstTheory.entry_block_def] >>
+     `!order r. bp_one_pass_aux (lift g) r order = bp_one_pass_aux g r order` by
+       (Induct >> simp[basePtrDefsTheory.bp_one_pass_aux_def] >>
+        rpt gen_tac >> Cases_on `FIND (\bb. bb.bb_label = h') g.fn_blocks` >> simp[] >>
+        pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
+     `!k order r. bp_iterate_fuel k (lift g) order r = bp_iterate_fuel k g order r` by
+       (Induct >> simp[bp_iterate_fuel_def, basePtrDefsTheory.bp_one_pass_def] >>
+        rpt gen_tac >> pairarg_tac >> simp[]) >>
+     `!k cfg. bp_analyze_fuel k cfg (lift g) = bp_analyze_fuel k cfg g` by
+       simp[bp_analyze_fuel_def] >>
+     `!bpr mems sizes pa cfg la us.
+        ml_one_pass bpr mems sizes pa cfg (lift g) la us =
+        ml_one_pass bpr mems sizes pa cfg g la us` by simp[ml_one_pass_def] >>
+     `!k bpr mems sizes pa cfg la us.
+        ml_iterate_fuel k bpr mems sizes pa cfg (lift g) la us =
+        ml_iterate_fuel k bpr mems sizes pa cfg g la us` by
+       (Induct >> simp[ml_iterate_fuel_def] >> rpt gen_tac >> pairarg_tac >> simp[]) >>
+     `!k bpr mems sizes pa cfg la us ola keys.
+        ml_ordered_iter k bpr mems sizes pa cfg (lift g) la us ola keys =
+        ml_ordered_iter k bpr mems sizes pa cfg g la us ola keys` by
+       (Induct >> simp[ml_ordered_iter_def] >> rpt gen_tac >>
+        pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
+     `get_alloca_size (lift g) = get_alloca_size g` by
+       (simp[FUN_EQ_THM] >> Cases >> simp[get_alloca_size_def]) >>
+     `! (imports : (allocation # num # num) list) a.
+        context_alloca_size (lift g) imports a = context_alloca_size g imports a` by
+       (rpt gen_tac >> simp[context_alloca_size_def] >> pairarg_tac >> simp[]) >>
+     `!mems sizes k bpr cfg. mem_liveness_analyze_fuel k bpr mems sizes [] cfg (lift g) =
+                              mem_liveness_analyze_fuel k bpr mems sizes [] cfg g` by
+       (simp[mem_liveness_analyze_fuel_def, ml_mark_stores_live_def,
+             ml_compute_livesets_def, ml_escaped_allocas_def, venomInstTheory.fn_insts_def]) >>
+     qabbrev_tac `imports = imported_mems_used V g` >>
+     `(\a. if context_alloca_size (lift g) imports a = 0 then NONE
+            else SOME (context_alloca_size (lift g) imports a)) =
+      (\a. if context_alloca_size g imports a = 0 then NONE
+            else SOME (context_alloca_size g imports a))` by simp[FUN_EQ_THM] >>
+     pop_assum (mk_asm "sizes") >>
+     `!k bpr cfg. context_mem_livesets k Vb (lift g) bpr cfg =
+                   context_mem_livesets k V g bpr cfg` by
+       (simp[context_mem_livesets_def] >>
+        asm "sizes" SUBST1_TAC >> simp[]) >>
+     `!k bpr mems sizes cfg. ml_ordered_keys k bpr mems sizes [] cfg (lift g) =
+                             ml_ordered_keys k bpr mems sizes [] cfg g` by
+       simp[ml_ordered_keys_def, venomInstTheory.fn_insts_def] >>
+     `!esc. o1_alloc_order_key (lift g) esc = o1_alloc_order_key g esc` by
+       simp[o1_alloc_order_key_def, FUN_EQ_THM] >>
+     `!k bpr cfg seed reserved.
+        compute_alloc_map_fuel_in_context k Vb (lift g) bpr cfg seed reserved =
+        compute_alloc_map_fuel_in_context k V g bpr cfg seed reserved` by
+       (simp[compute_alloc_map_fuel_in_context_def,
+             alloc_liveset_items_ordered_def, ml_escaped_allocas_def,
+             venomInstTheory.fn_insts_def] >> asm "sizes" SUBST1_TAC >> simp[]) >>
+     `!k reserved lay. concretize_entry_block_ends k Vb reserved lay (lift g) =
+                        concretize_entry_block_ends k V reserved lay g` by
+       simp[concretize_entry_block_ends_def, static_alloca_items_def,
+            venomInstTheory.fn_insts_def] >>
+     `!items forced reserved imported pos.
+        complete_alloc_positions_with_imports items forced reserved imported (lift g) pos =
+        complete_alloc_positions_with_imports items forced reserved imported g pos` by
+       simp[complete_alloc_positions_with_imports_def, venomInstTheory.fn_insts_def] >>
+     `!k reserved. compute_function_layout_fuel_in_context k Vb reserved (lift g) =
+                    compute_function_layout_fuel_in_context k V reserved g` by
+       (rpt gen_tac >>
+        ` (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by simp[Abbr `lift`] >>
+        simp[compute_function_layout_fuel_in_context_def,
+             static_alloca_items_def, staticLayoutDefsTheory.mk_concretize_layout_def,
+             venomInstTheory.fn_insts_def]) >>
+     `!reserved. compute_function_layout_eval reserved (lift g) =
+                 compute_function_layout_eval reserved g` by
+       (gen_tac >>
+        `(lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by simp[Abbr `lift`] >>
+        simp[compute_function_layout_eval_def, complete_alloc_positions_def,
+             complete_alloc_positions_with_items_def, static_alloca_items_def,
+             staticLayoutDefsTheory.mk_concretize_layout_def, venomInstTheory.fn_insts_def]) >>
+     `!lay ends. (apply_context_concretize_layout Vb lay (lift g) with fn_bb_eom := ends) =
+                 (apply_context_concretize_layout V lay g with fn_bb_eom := ends)` by
+       (simp[apply_context_concretize_layout_def, apply_concretize_layout_def,
+             static_alloca_items_def, concretize_function_with_positions_def,
+             passSharedDefsTheory.clear_nops_function_def, passTransformTheory.function_map_transform_def,
+             venomInstTheory.fn_insts_def] >>
+        simp[Abbr `lift`, venomInstTheory.ir_function_component_equality]) >>
+     `g.fn_eom = NONE` by fs[EVERY_MEM] >>
+     `(lift g).fn_eom = NONE` by simp[Abbr `lift`] >>
+     `Vb.ctx_entry = SOME name` by simp[Abbr `Vb`] >>
+     qpat_x_assum `execute_configured_fn_pass _ _ _ _ g = _` mp_tac >>
+     pure_rewrite_tac[venomPassDispatcherTheory.execute_configured_fn_pass_concretize] >>
+     qpat_assum `Abbrev (V = _)`
+       (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     `concretize_memloc_fuel (lift g) = concretize_memloc_fuel g /\
+      fn_needs_liveness_allocation (lift g) = fn_needs_liveness_allocation g` by
+       simp[concretize_memloc_fuel_def, fn_needs_liveness_allocation_def,
+            fn_has_alloca_def, venomInstTheory.fn_insts_def] >>
+     simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+     qmatch_goalsub_abbrev_tac `option_CASE chosen NONE _` >>
+     Cases_on `chosen` >> simp[]) >>
+  `!X nm. lookup_function nm (X with ctx_functions := MAP lift X.ctx_functions).ctx_functions =
+          OPTION_MAP lift (lookup_function nm X.ctx_functions)` by simp[] >>
+  `!g args s. setup_callee (lift g) args s = setup_callee g args s` by simp[setup_callee_def] >>
+  `(!k X i s. step_inst k X i s =
+               step_inst k (X with ctx_functions := MAP lift X.ctx_functions) i s) /\
+   (!k X b s. exec_block k X b s =
+               exec_block k (X with ctx_functions := MAP lift X.ctx_functions) b s) /\
+   (!k X g s. run_blocks k X g s =
+               run_blocks k (X with ctx_functions := MAP lift X.ctx_functions) (lift g) s)` by
+    (ho_match_mp_tac run_defs_ind >> rpt conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [step_inst_def])) >>
+         simp[] >> BasicProvers.every_case_tac >> gvs[])
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
+         Cases_on `get_instruction bb s.vs_inst_idx` >> gvs[] >>
+         BasicProvers.every_case_tac >> gvs[])
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [run_blocks_def])) >>
+         Cases_on `k` >> gvs[] >> BasicProvers.every_case_tac >> gvs[])) >>
+  qpat_x_assum `!k X i s. step_inst k X i s = _` (assume_tac o GSYM) >>
+  qpat_x_assum `!k X b s. exec_block k X b s = _` (assume_tac o GSYM) >>
+  qpat_x_assum `!k X g s. run_blocks k X g s = _` (assume_tac o GSYM) >>
+  `(!k X nm i s. gas_events_step k X nm i s =
+                 gas_events_step k (X with ctx_functions := MAP lift X.ctx_functions) nm i s) /\
+   (!k X nm b s. gas_events_block k X nm b s =
+                 gas_events_block k (X with ctx_functions := MAP lift X.ctx_functions) nm b s) /\
+   (!k X g s. gas_events_blocks k X g s =
+               gas_events_blocks k (X with ctx_functions := MAP lift X.ctx_functions) (lift g) s)` by
+    (ho_match_mp_tac gas_events_defs_ind >> rpt conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_step_def])) >>
+         simp[] >> BasicProvers.every_case_tac >> gvs[])
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_block_def])) >>
+         Cases_on `get_instruction b s.vs_inst_idx` >> simp[] >>
+         BasicProvers.every_case_tac >> gvs[])
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_blocks_def])) >>
+         Cases_on `k` >> simp[] >> BasicProvers.every_case_tac >> gvs[])) >>
+  qpat_x_assum `!k X nm i s. gas_events_step k X nm i s = _` kall_tac >>
+  qpat_x_assum `!k X nm b s. gas_events_block k X nm b s = _` kall_tac >>
+  qpat_x_assum `!k X g s. gas_events_blocks k X g s = _` (assume_tac o GSYM) >>
+  `!k s. run_blocks k B f s = run_blocks k C fn s /\
+         gas_events_blocks k B f s = gas_events_blocks k C fn s` by
+    simp[Abbr `B`, Abbr `f`] >>
+  `!k i s. step_inst k B i s = step_inst k C i s` by simp[Abbr `B`] >>
+  `B.ctx_entry = C.ctx_entry` by simp[Abbr `B`] >>
+  qabbrev_tac `unlift = \g:ir_function. if g.fn_name = name
+                                         then g with fn_bb_eom := fn.fn_bb_eom else g` >>
+  `!g. (unlift g).fn_name = g.fn_name /\ (unlift g).fn_blocks = g.fn_blocks` by
+    (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `unlift`]) >>
+  `!g. MEM g C.ctx_functions ==> unlift (lift g) = g` by
+    (rpt strip_tac >>
+     `lookup_function g.fn_name C.ctx_functions = SOME g` by
+        (irule venomInstPropsTheory.lookup_function_self >>
+         fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+            venomInstTheory.ctx_fn_names_def]) >>
+     Cases_on `g.fn_name = name` >-
+       (`g = fn` by (qpat_x_assum `lookup_function g.fn_name _ = SOME g` mp_tac >> simp[]) >>
+        simp[Abbr `unlift`, Abbr `lift`]) >>
+     simp[Abbr `unlift`, Abbr `lift`]) >>
+  `!nm g. lookup_function nm B.ctx_functions = SOME g ==>
+           lookup_function nm C.ctx_functions = SOME (unlift g)` by
+    (rpt gen_tac >> simp[Abbr `B`] >>
+     Cases_on `lookup_function nm C.ctx_functions` >> simp[] >>
+     metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  `!g. fn_entry_label (unlift g) = fn_entry_label g /\
+       (!i s. active_inst (unlift g) i s = active_inst g i s) /\
+       (!s t. enters_block (unlift g) s t = enters_block g s t) /\
+       (!args s. setup_callee (unlift g) args s = setup_callee g args s) /\
+       (!s G tn. entry_prov (unlift g) s G = entry_prov g s G /\
+                 entry_taint_vars (unlift g) s tn = entry_taint_vars g s tn)` by
+     simp[venomInstTheory.fn_entry_label_def, active_inst_def, enters_block_def, setup_callee_def,
+          venomInstTheory.entry_block_def, entry_prov_def, entry_taint_vars_def] >>
+  `!vs0 X stk PG G tn g i s. frame_reachable vs0 X stk PG G tn g i s ==>
+      X = B ==> frame_reachable vs0 C
+        (MAP (\d. d with cf_fn := unlift d.cf_fn) stk) PG G tn (unlift g) i s` by
+    (ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+     >- (rpt strip_tac >> gvs[] >>
+         irule frame_reachable_entry >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         irule frame_reachable_next >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         rename1 `enters_block g t s1` >>
+         `frame_reachable vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
+            PG (entry_prov (unlift g) t G) (entry_taint_vars (unlift g) t tn)
+            (unlift g) i' s1` suffices_by simp[] >>
+         irule frame_reachable_block >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         irule frame_reachable_call >> metis_tac[])
+     >> rpt strip_tac >> gvs[] >>
+        drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
+  `!vs0 X g i s. raw_reachable vs0 X g i s ==>
+      X = B ==> raw_reachable vs0 C (unlift g) i s` by
+    (ho_match_mp_tac contextRawReachableTheory.raw_reachable_ind >> rpt conj_tac
+     >- (rpt strip_tac >> gvs[] >>
+         irule contextRawReachableTheory.raw_reachable_entry >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         irule contextRawReachableTheory.raw_reachable_next >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         irule contextRawReachableTheory.raw_reachable_block >> metis_tac[])
+     >> rpt strip_tac >> gvs[] >>
+        drule contextRawReachableTheory.raw_reachable_callee >> simp[] >>
+        disch_then irule) >>
+  `fn_entry_label f = SOME lbl` by
+    (`fn_entry_label f = fn_entry_label fn` by
+       (pure_rewrite_tac[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def] >>
+        simp[Abbr `f`]) >>
+     simp[]) >>
+  `mem_inv raw_mem_ok B vs` by
+    (simp[unitMemInvTheory.mem_inv_raw_reachable] >> rpt strip_tac >>
+     qpat_assum `!vs0 X g i s. raw_reachable _ _ _ _ _ ==> _`
+       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+     qpat_x_assum `mem_inv raw_mem_ok C vs` mp_tac >>
+     simp[unitMemInvTheory.mem_inv_raw_reachable] >> strip_tac >>
+     first_x_assum drule >>
+     simp[unitMemInvTheory.raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
+  `ctx_has_dalloca B = ctx_has_dalloca C /\ fixed_region_reserved lo B` by
+    (conj_tac
+     >- simp[Abbr `B`, ctx_has_dalloca_def, EXISTS_MAP, venomInstTheory.fn_insts_def] >>
+     qpat_x_assum `fixed_region_reserved lo C` mp_tac >>
+     simp[Abbr `B`, fixed_region_reserved_def]) >>
+  `!g i s G tn. access_ok lo G (unlift g) i s = access_ok lo G g i s /\
+                 taint_ok (unlift g) tn i s = taint_ok g tn i s` by
+    simp[access_ok_def, taint_ok_def, in_revert_forward_def] >>
+  `!s tn R. final_taint vs B s tn R ==> final_taint vs C s tn R` by
+    (rpt gen_tac >> simp[final_taint_def] >> strip_tac >>
+     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+     qmatch_asmsub_rename_tac `frame_reachable vs B stk PG G T0 g i u` >>
+     qmatch_asmsub_rename_tac `step_inst k C i u = Halt v` >>
+     map_every qexists_tac [`MAP (\d. d with cf_fn := unlift d.cf_fn) stk`,
+       `PG`, `G`, `T0`, `unlift g`, `i`, `u`, `k`] >> simp[]) >>
+  `taint_within D B vs` by
+    (qpat_x_assum `taint_within D C vs` mp_tac >> simp[taint_within_def] >>
+     strip_tac >> conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+           (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+         qpat_x_assum `!stk PG G tn fn inst s fuel s'. _ ==> _`
+           drule >> simp[] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       fn_entry_label g = fn_entry_label h /\ fn_cfg_edge g = fn_cfg_edge h /\
+       fn_insts g = fn_insts h` by
+    simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
+         FUN_EQ_THM, fn_cfg_edge_def, venomInstTheory.fn_insts_def] >>
+  `!g h. g.fn_blocks = h.fn_blocks ==> fn_reachable g = fn_reachable h` by
+    (rpt strip_tac >> simp[fn_reachable_def, FUN_EQ_THM] >> metis_tac[]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       (reachable_fn g).fn_blocks = (reachable_fn h).fn_blocks` by
+    (rpt strip_tac >>
+     `fn_cfg_edge g = fn_cfg_edge h /\ fn_reachable g = fn_reachable h` by metis_tac[] >>
+     `reachable_inst g = reachable_inst h` by
+       simp[FUN_EQ_THM, unitShapeDefsTheory.reachable_inst_def,
+            unitShapeDefsTheory.reachable_preds_def] >>
+     simp[unitShapeDefsTheory.reachable_fn_def]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       pointer_derived_vars g = pointer_derived_vars h /\ alloca_roots g = alloca_roots h` by
+    simp[FUN_EQ_THM, pointerConfinedDefsTheory.pointer_derived_vars_def,
+         pointerConfinedDefsTheory.pointer_use_vars_def,
+         pointerConfinedDefsTheory.pointer_use_step_step_def,
+         pointerConfinedDefsTheory.pointer_use_step_def,
+         pointerConfinedDefsTheory.alloca_roots_def, venomInstTheory.fn_insts_def] >>
+  `!P g h. g.fn_blocks = h.fn_blocks /\ g.fn_name = h.fn_name /\
+           g.fn_forced_alloc_positions = h.fn_forced_alloc_positions ==>
+           (fn_ptr_ok P g = fn_ptr_ok P h)` by
+    (rpt strip_tac >>
+     `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
+      alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
+     `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
+     simp[fn_ptr_ok_def, fn_pv_def, pointerConfinedDefsTheory.affine_pointer_ops_def,
+          pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+  `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
+    (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+  `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
+         fn_ptr_ok P (reachable_fn (lift g)) = fn_ptr_ok P (reachable_fn g)` by
+    (rpt gen_tac >> conj_tac >- (first_x_assum irule >> simp[]) >>
+     first_x_assum irule >>
+     `!g. (reachable_fn g).fn_name = g.fn_name /\
+          (reachable_fn g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
+       simp[unitShapeDefsTheory.reachable_fn_def] >>
+     simp[] >> first_x_assum irule >> simp[]) >>
+  `ptr_discipline lo B vs` by
+    (qpat_x_assum `ptr_discipline lo C vs` mp_tac >> simp[ptr_discipline_def] >>
+     strip_tac >> qexists_tac `P` >>
+     conj_tac >- (qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
+                  simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+     first_x_assum drule >> simp[]) >>
+  `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
+            copy_phi_var op h x` by
+    (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
+     rpt conj_tac >> rpt strip_tac >>
+     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
+    (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
+     simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
+     metis_tac[]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
+    (rpt strip_tac >>
+     `(reachable_fn g).fn_blocks = (reachable_fn h).fn_blocks` by (first_x_assum irule >> simp[]) >>
+     `fn_insts g = fn_insts h /\ fn_insts (reachable_fn g) = fn_insts (reachable_fn h)` by
+       metis_tac[] >>
+     `retpc_var g = retpc_var h /\ retpc_var (reachable_fn g) = retpc_var (reachable_fn h)` by
+       metis_tac[] >>
+     simp[unitShapeDefsTheory.retpc_shape_ok_def, unitShapeDefsTheory.opaque_use_ok_def]) >>
+  `!g h. g.fn_blocks = h.fn_blocks /\ g.fn_name = h.fn_name ==>
+          o1_fn_shape B g = o1_fn_shape C h` by
+    (rpt strip_tac >>
+     `retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h /\
+      gas_var g = gas_var h /\ retpc_var g = retpc_var h` by metis_tac[] >>
+     `fn_entry_label g = fn_entry_label h /\ fn_insts g = fn_insts h` by metis_tac[] >>
+     `ctx_fn_names B = ctx_fn_names C` by simp[Abbr `B`] >>
+     simp[o1_fn_shape_def, wf_function_def, fn_inst_wf_def, unitShapeDefsTheory.fn_shape_ok_def,
+          unitShapeDefsTheory.first_block_no_preds_def, first_block_no_phi_def,
+          fn_has_entry_def, fn_succs_closed_def, fn_inst_ids_distinct_def,
+          fn_invoke_ok_def, fn_label_refs_ok_def, dretDesugarDefsTheory.no_dret_def,
+          venomInstTheory.fn_labels_def, entry_fn_no_params_def, entry_fn_no_return_def]) >>
+  `ctx_inst_ids_distinct B` by
+    (qpat_x_assum `ctx_inst_ids_distinct C` mp_tac >>
+     simp[Abbr `B`, ctx_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF]) >>
+  `!g. o1_fn_shape B (lift g) = o1_fn_shape C g` by
+    (gen_tac >> first_x_assum irule >> simp[]) >>
+  `o1_ctx_shape B` by
+    (qpat_x_assum `o1_ctx_shape C` mp_tac >>
+     simp[o1_ctx_shape_def] >> strip_tac >> conj_tac
+     >- (qpat_x_assum `ctx_wf C` mp_tac >>
+         simp[Abbr `B`, ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def]) >>
+     qpat_x_assum `EVERY (o1_fn_shape C) C.ctx_functions` mp_tac >>
+     `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
+     simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
+    (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+     Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
+    (rpt strip_tac >>
+     `fn_cfg_edge g = fn_cfg_edge h /\ fn_entry_label g = fn_entry_label h /\
+      fn_reachable g = fn_reachable h /\ (!p. is_fn_path g p = is_fn_path h p)` by
+       metis_tac[] >>
+     simp[fn_defs_reach_uses_def, def_on_all_paths_def, cfgWfTheory.all_reachable_def]) >>
+  `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
+  `EVERY (\g. g.fn_eom = NONE) B.ctx_functions /\ EVERY ssa_form B.ctx_functions /\
+   EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
+   callee_first names B.ctx_functions` by
+    (`!g. fn_defs_reach_uses (lift g) = fn_defs_reach_uses g /\
+         all_reachable (lift g) = all_reachable g` by (gen_tac >> first_x_assum irule >> simp[]) >>
+     `!g. (lift g).fn_eom = g.fn_eom` by
+       (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+     fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, venomInstTheory.fn_insts_def,
+        callee_first_def, venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def]) >>
+  `EVERY wf_function B.ctx_functions` by
+    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
+    (qpat_assum `o1_ctx_shape B` (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf) >> simp[]) >>
+  `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
+    (qpat_assum `ptr_discipline lo B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_def] >>
+     strip_tac >> qexists_tac `P` >> fs[EVERY_MEM]) >>
+  `vs.vs_allocas = FEMPTY` by
+    fs[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  qabbrev_tac `s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  `!k X g. X.ctx_entry = SOME name /\ lookup_function name X.ctx_functions = SOME g /\
+     fn_entry_label g = SOME lbl ==> run_context k X vs = run_blocks k X g s` by
+    simp[run_context_def, run_function_def, Abbr `s`, venomStateTheory.venom_state_component_equality] >>
+  `run_context fuel C vs = run_blocks fuel C fn s` by simp[] >>
+  qabbrev_tac `r = run_blocks fuel C fn s` >>
+  `run_blocks fuel B f s = r` by simp[Abbr `r`] >>
+  `!e. r <> Error e` by
+    (qpat_x_assum `terminates (run_context fuel C vs)` mp_tac >>
+     `run_context fuel C vs = r` by simp[Abbr `r`] >>
+     simp[] >> Cases_on `r` >> simp[passSimulationDefsTheory.terminates_def]) >>
+  `finite_run B f s r` by metis_tac[cj 3 finite_execution_complete] >>
+  drule finite_run_entry_active >> strip_tac >>
+  qabbrev_tac `q0 = JointConfig [] [] FEMPTY entry_taint f inst' p [] FEMPTY []
+    [OriginInitial s; OriginObserve (OriginSnapshot f [] FEMPTY FEMPTY inst' p)]` >>
+  `joint_initial vs B q0` by
+    (simp[Abbr `q0`, Abbr `s`] >> irule joint_initial_entry >> simp[GSYM (markerTheory.Abbrev_def |> SPEC_ALL)] >>
+     fs[Abbr `s`]) >>
+  `decoration_entry f p q0` by simp[decoration_entry_def, decoration_at_def, Abbr `q0`] >>
+  `MEM f B.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `wf_function f /\ f.fn_eom = NONE` by fs[EVERY_MEM] >>
+  `ALL_DISTINCT (fn_labels f) /\ EVERY (\g. ALL_DISTINCT (fn_labels g)) B.ctx_functions` by
+    fs[wf_function_def, EVERY_MEM] >>
+  drule_all layout_stage_source_decoration >> strip_tac >>
+  `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
+  `s.vs_allocas = FEMPTY` by simp[Abbr `s`] >>
+  `out with fn_bb_eom := f.fn_bb_eom = out` by simp[] >>
+  `lookup_function f.fn_name C'.ctx_functions = SOME out` by simp[Abbr `f`] >>
+  `?pos. layout_driver_row C' f out pos /\
+     layout_canonical_run D lo vs B C' q0 (MAP FST path) (MAP SND path) ass qe q0 0 f s out s` by
+    (`?fn' positions ctx reserved layout a.
+        lookup_function name C'.ctx_functions = SOME fn' /\ positions = layout.cl_positions /\
+        layout_stage_row ctx reserved f (fn' with fn_bb_eom := f.fn_bb_eom) layout /\
+        MEM f B.ctx_functions /\ enters_block fn' s p /\
+        layout_canonical_ready vs B q0 (MAP FST path) (MAP SND path) ass qe q0 0 a p /\
+        layout_ordinary_state D lo C' q0 (MAP FST path) (MAP SND path) a p p /\ control_agree p p` by
+       (irule layout_stage_entry_initial >> simp[Abbr `q0`] >> qexists_tac `rpolicy` >> simp[]) >>
+     `fn' = out` by (qpat_x_assum `lookup_function name C'.ctx_functions = SOME fn'` mp_tac >> simp[]) >>
+     `layout_driver_row C' f out positions` by
+       (simp[layout_driver_row_def] >> map_every qexists_tac [`ctx`, `reserved`, `layout`] >>
+        gvs[]) >>
+     qexists_tac `positions` >> simp[layout_canonical_run_def] >> conj_tac
+     >- (qexists_tac `positions` >> simp[]) >>
+     map_every qexists_tac [`a`, `p`, `p`] >> gvs[]) >>
+  `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
+  `layout_cut_safe D lo (SUC (LENGTH vs.vs_gas_readings)) vs B qe` by
+    (irule layout_cut_safe_whole_run >> simp[]) >>
+  `?r'. run_blocks fuel C' out s = r' /\ finite_run C' out s r' /\
+     layout_canonical_OutR D lo vs B C' q0 (MAP FST path) (MAP SND path)
+       ass qe q0 0 qe (0 + LENGTH path) f s out s r r' /\
+     run_events_agree B C' f s out s r r'` by
+    (irule layout_stage_selected_run_fuel >> simp[] >>
+     conj_tac >- (qexists_tac `P` >>
+                  qpat_assum `B.ctx_functions = MAP lift C.ctx_functions` (SUBST1_TAC o SYM) >>
+                  first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexists_tac `names` >>
+                  qpat_assum `B.ctx_functions = MAP lift C.ctx_functions` (SUBST1_TAC o SYM) >>
+                  first_assum ACCEPT_TAC) >>
+     conj_tac >- (qexists_tac `rpolicy` >> simp[]) >>
+     conj_tac >- (qexists_tac `SUC (LENGTH vs.vs_gas_readings)` >> simp[]) >>
+     conj_tac >- (qexists_tac `path` >>
+                  qpat_x_assum `!k. k < LENGTH path ==> resolved_annotation_edge _ _ _ _ _ _ _ _ _`
+                    mp_tac >> simp[]) >>
+     qexists_tac `d` >> simp[]) >>
+  `!ret t. r <> IntRet ret t` by
+    (qpat_assum `o1_ctx_shape C` (mp_tac o MATCH_MP o1_ctx_shape_no_intret) >>
+     disch_then (qspecl_then [`fuel`, `vs`] mp_tac) >> simp[Abbr `r`]) >>
+  `dead_result_rel D r r'` by
+    (qhdtm_x_assum `layout_canonical_OutR` (mp_tac o REWRITE_RULE [layout_canonical_OutR_def]) >>
+     qpat_x_assum `!ret t. r <> IntRet ret t` mp_tac >>
+     rpt (pop_assum kall_tac) >> Cases_on `r` >> Cases_on `r'` >>
+     simp[layout_canonical_result_def]) >>
+  `C'.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >>
+  `fn_entry_label out = SOME lbl` by
+    (qpat_x_assum `layout_driver_row C' f out pos` mp_tac >>
+     simp[layout_driver_row_def] >> strip_tac >>
+     `fn_entry_label out = fn_entry_label f` suffices_by simp[] >>
+     qpat_x_assum `layout_stage_row _ _ f out _` mp_tac >>
+     simp[layout_stage_row_def, apply_context_concretize_layout_def, apply_concretize_layout_def] >>
+     strip_tac >>
+     qspecl_then [`layout.cl_positions`, `f`] mp_tac (GEN_ALL concretize_positions_entry_label) >>
+     qpat_assum `fn_entry_label f = SOME lbl` mp_tac >>
+     pure_rewrite_tac[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def] >>
+     simp[]) >>
+  `run_context fuel C' vs = r'` by
+    (pure_rewrite_tac[run_context_def, run_function_def] >> simp[Abbr `s`]) >>
+  `!e. r' <> Error e` by metis_tac[cj 3 finite_execution_nonerror] >>
+  `terminates r'` by
+    (qpat_x_assum `!e. r' <> Error e` mp_tac >>
+     Cases_on `r'` >> simp[passSimulationDefsTheory.terminates_def]) >>
+  `gas_events_blocks fuel C' out s = gas_events_blocks fuel C fn s` by
+    (qpat_x_assum `run_events_agree _ _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [run_events_agree_def]) >>
+     disch_then (qspecl_then [`fuel`, `fuel`] mp_tac) >> simp[]) >>
+  map_every qexists_tac [`fuel`, `name`, `fn`, `out`, `lbl`] >>
+  qpat_assum `Abbrev (s = _)`
+    (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >> simp[]
 QED
 
 Theorem layout_stage_terminating_context:
@@ -329,7 +902,21 @@ Theorem layout_stage_target_entry[local]:
   ?fn'. lookup_function name C'.ctx_functions = SOME fn' /\
     fn_entry_label fn' = fn_entry_label fn
 Proof
-  cheat
+  strip_tac >> drule_all layout_stage_row_produce >> strip_tac >>
+  qexists `out` >> conj_tac
+  >- (qpat_assum `lookup_function _ C'.ctx_functions = SOME out` ACCEPT_TAC) >>
+  `fn_entry_label out = fn_entry_label laid_out` by
+    (qpat_x_assum `out = _` (fn th => pure_once_rewrite_tac[th]) >>
+     IF_CASES_TAC >> simp[venomInstTheory.fn_entry_label_def,
+                          venomInstTheory.entry_block_def]) >>
+  qpat_x_assum `out = _` kall_tac >>
+  `laid_out = apply_context_concretize_layout observed.cu_context layout fn` by
+    fs[layout_stage_row_def] >>
+  simp[] >>
+  qspecl_then [`layout.cl_positions`, `fn`] mp_tac
+    (GEN_ALL concretize_positions_entry_label) >>
+  simp[apply_context_concretize_layout_def, apply_concretize_layout_def,
+       venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def]
 QED
 
 (* The source prefix of a pointer-safe entry run is a prefix of the
@@ -422,7 +1009,563 @@ Theorem layout_stage_prefix_simulation[local]:
   finite_run_prefix C fn s es /\ LENGTH es = n ==>
   finite_run_prefix C' fn' s es
 Proof
-  cheat
+  strip_tac >>
+  qpat_assum `o1_ptr_safe_upto D lo n C vs`
+    (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_def]) >>
+  `?B f. ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+           (o1_walk_view rpolicy 2) B C' /\
+         B.ctx_entry = SOME name /\ lookup_function name B.ctx_functions = SOME f /\
+         f.fn_bb_eom = fn'.fn_bb_eom /\ fn_entry_label f = SOME lbl /\
+         o1_ctx_shape B /\ ctx_inst_ids_distinct B /\
+         EVERY (\g. g.fn_eom = NONE) B.ctx_functions /\ EVERY ssa_form B.ctx_functions /\
+         EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
+         callee_first names B.ctx_functions /\ ctx_has_dalloca B = ctx_has_dalloca C /\
+         fixed_region_reserved lo B /\ ptr_discipline_upto lo n B vs /\
+         taint_within_upto D n B vs /\ alloca_frontier_upto n B vs /\
+         finite_run_prefix B f s es` by
+    (drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
+     disch_then (qx_choose_then `out` strip_assume_tac) >>
+     `fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
+     qabbrev_tac `lift = \g:ir_function. if g.fn_name = name then
+        g with fn_bb_eom := out.fn_bb_eom else g` >>
+     qabbrev_tac `B = C with ctx_functions := MAP lift C.ctx_functions` >>
+     qabbrev_tac `f = lift fn` >>
+     `!g. (lift g).fn_name = g.fn_name /\ (lift g).fn_blocks = g.fn_blocks` by
+       (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+     `!xs nm. lookup_function nm (MAP lift xs) = OPTION_MAP lift (lookup_function nm xs)` by
+       metis_tac[venomInstTheory.lookup_function_map] >>
+     `lookup_function name B.ctx_functions = SOME f /\
+      f.fn_bb_eom = out.fn_bb_eom` by
+       (simp[Abbr `B`, Abbr `f`] >> simp[Abbr `lift`]) >>
+     `!xs nm. nm <> name ==> lookup_function nm (MAP lift xs) = lookup_function nm xs` by
+       (rpt strip_tac >> Cases_on `lookup_function nm xs` >> simp[] >>
+        imp_res_tac fmpAnalysisPropsTheory.lookup_function_name >> simp[Abbr `lift`]) >>
+     `!U. ctx_fn_names (U with ctx_functions := MAP lift U.ctx_functions) = ctx_fn_names U` by
+       simp[venomInstTheory.ctx_fn_names_def, MAP_MAP_o, MAP_EQ_f] >>
+     `ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+        (o1_walk_view rpolicy 2) B C'` by
+       (qpat_assum `ctx_pass_stage _ _ _ C _`
+          (strip_assume_tac o REWRITE_RULE [ctx_pass_stage_def]) >>
+        simp[ctx_pass_stage_def, Abbr `B`, LIST_REL_MAP1, combinTheory.o_DEF] >>
+        `ALL_DISTINCT (MAP (\g. g.fn_name) C'.ctx_functions)` by
+          (`MAP (\g. g.fn_name) C'.ctx_functions = MAP (\g. g.fn_name) C.ctx_functions` by
+             (irule o1PassLiftTheory.list_rel_function_names >>
+              goal_assum (drule_at Any) >> rpt strip_tac >> metis_tac[fn_pass_step_def]) >>
+           fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+              venomInstTheory.ctx_fn_names_def]) >>
+        irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+        Cases >> rename1 `MEM (g,h) _` >> simp[] >> strip_tac >>
+        reverse (Cases_on `g.fn_name = name`)
+        >- (`lift g = g` by simp[Abbr `lift`] >> metis_tac[]) >>
+        `MEM g C.ctx_functions /\ MEM h C'.ctx_functions` by
+          metis_tac[LIST_REL_LENGTH, MEM_ZIP_MEM_MAP, pairTheory.FST, pairTheory.SND] >>
+        qpat_assum `fn_pass_step _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [fn_pass_step_def]) >>
+        `h = out` by
+          (rfs[] >> metis_tac[venomInstPropsTheory.lookup_function_self, optionTheory.SOME_11]) >>
+        qabbrev_tac `U = observed' with cu_context :=
+           observed'.cu_context with ctx_functions := MAP lift observed'.cu_context.ctx_functions` >>
+        `unit_ir_inst_ids U = unit_ir_inst_ids observed' /\
+         unit_ir_vars U = unit_ir_vars observed' /\
+         unit_ir_labels U = unit_ir_labels observed'` by
+          (simp[Abbr `U`, irSupplyTheory.unit_ir_inst_ids_def, irSupplyTheory.unit_ir_vars_def,
+                irSupplyTheory.unit_ir_labels_def, MAP_MAP_o] >>
+           rpt conj_tac >> AP_TERM_TAC >>
+           simp[MAP_EQ_f, irSupplyTheory.fn_ir_inst_ids_def,
+                irSupplyTheory.fn_ir_vars_def, irSupplyTheory.fn_ir_labels_def]) >>
+        `!s. ir_supply_covers_unit s U = ir_supply_covers_unit s observed'` by
+          simp[venomFnScheduleRunnerTheory.ir_supply_covers_unit_def] >>
+        `!nm. MEM nm (fn_invoke_targets g) ==> nm <> name` by
+          (rpt strip_tac >>
+           `list_precedes name name names` by metis_tac[callee_first_def] >>
+           fs[fcgDefsTheory.list_precedes_iff] >>
+           `i = j` by metis_tac[optionTheory.SOME_11] >> fs[]) >>
+        `fn_invoke_targets (lift g) = fn_invoke_targets g` by
+          simp[venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def,
+               venomInstTheory.fn_insts_def] >>
+        `o1_walk_view rpolicy 2 C' (lift g) U` by
+          (qpat_x_assum `o1_walk_view _ _ _ g _` mp_tac >>
+           pure_rewrite_tac[o1_walk_view_def, walk_view_def] >>
+           strip_tac >> rpt gen_tac >> strip_tac >>
+           `name' <> name` by metis_tac[] >>
+           `lookup_function name' U.cu_context.ctx_functions =
+            lookup_function name' observed'.cu_context.ctx_functions` by
+              (qpat_assum `!xs nm. nm <> name ==> _` drule >> simp[Abbr `U`]) >>
+           qpat_x_assum `!a b. _ /\ _ ==> ?c. _`
+             (qspecl_then [`name'`, `g'`] mp_tac) >> simp[] >>
+           metis_tac[]) >>
+        `!nm xs t. lookup_unique_function nm xs = SOME t ==>
+           lookup_unique_function nm (MAP lift xs) = SOME (lift t)` by
+          (simp[venomFnScheduleRunnerTheory.lookup_unique_function_def,
+                rich_listTheory.FILTER_MAP, combinTheory.o_DEF] >>
+           rpt gen_tac >> Cases_on `FILTER (\a. a.fn_name = nm) xs` >> simp[] >>
+           rename1 `_ = x::ys` >> Cases_on `ys` >> simp[]) >>
+        qmatch_asmsub_rename_tac `execute_configured_fn_pass _ _ observed' supply0 g = SOME out0` >>
+        qexistsl [`U`, `supply0`, `out0`] >>
+        simp[fn_pass_step_def, Abbr `U`] >>
+        conj_tac >- (first_x_assum irule >> metis_tac[]) >>
+        reverse conj_tac >-
+          (`lift g = g with fn_bb_eom := out.fn_bb_eom` by simp[Abbr `lift`] >>
+           gvs[venomPassDispatcherTheory.introduces_no_invoke_edges_def,
+              fcgDefsTheory.fcg_scan_function_def, venomInstTheory.fn_insts_def,
+              lowerDloadDefsTheory.lower_dload_invalidates_layout_def,
+              venomPassDispatcherTheory.fn_pass_effects_hold_def,
+              venomPassDispatcherTheory.fn_metadata_effect_holds_def,
+              venomPassDispatcherTheory.fn_static_layout_effect_holds_def,
+              venomPassDispatcherTheory.fn_abi_effect_holds_def,
+              venomInstTheory.fn_identity_metadata_eq_def,
+              venomInstTheory.fn_static_input_eq_def, venomInstTheory.fn_static_layout_eq_def,
+              venomInstTheory.fn_fmp_convention_eq_def]) >>
+        qabbrev_tac `V = observed'.cu_context` >>
+        qabbrev_tac `Vb = V with ctx_functions := MAP lift V.ctx_functions` >>
+        `!nm. callee_mems_used Vb nm = callee_mems_used V nm` by
+          (simp[Abbr `Vb`, callee_mems_used_def] >>
+           gen_tac >> Cases_on `lookup_function nm V.ctx_functions` >> simp[] >>
+           rename1 `_ (lift k)` >> Cases_on `k.fn_name = name` >> simp[Abbr `lift`]) >>
+        `imported_mems_used Vb (lift g) = imported_mems_used V g` by
+          (simp[imported_mems_used_def, venomInstTheory.fn_insts_def] >>
+           AP_TERM_TAC >> AP_TERM_TAC >> simp[MAP_EQ_f] >>
+           rpt strip_tac >> Cases_on `e.inst_opcode = INVOKE` >> simp[] >>
+           Cases_on `e.inst_operands` >> simp[] >> Cases_on `h'` >> simp[]) >>
+        `cfg_analyze (lift g) = cfg_analyze g` by
+          simp[cfgDefsTheory.cfg_analyze_def, venomInstTheory.entry_block_def] >>
+        `!order r. bp_one_pass_aux (lift g) r order = bp_one_pass_aux g r order` by
+          (Induct >> simp[basePtrDefsTheory.bp_one_pass_aux_def] >>
+           rpt gen_tac >> Cases_on `FIND (\bb. bb.bb_label = h') g.fn_blocks` >> simp[] >>
+           pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
+        `!k order r. bp_iterate_fuel k (lift g) order r = bp_iterate_fuel k g order r` by
+          (Induct >> simp[bp_iterate_fuel_def, basePtrDefsTheory.bp_one_pass_def] >>
+           rpt gen_tac >> pairarg_tac >> simp[]) >>
+        `!k cfg. bp_analyze_fuel k cfg (lift g) = bp_analyze_fuel k cfg g` by
+          simp[bp_analyze_fuel_def] >>
+        `!bpr mems sizes pa cfg la us.
+           ml_one_pass bpr mems sizes pa cfg (lift g) la us =
+           ml_one_pass bpr mems sizes pa cfg g la us` by simp[ml_one_pass_def] >>
+        `!k bpr mems sizes pa cfg la us.
+           ml_iterate_fuel k bpr mems sizes pa cfg (lift g) la us =
+           ml_iterate_fuel k bpr mems sizes pa cfg g la us` by
+          (Induct >> simp[ml_iterate_fuel_def] >> rpt gen_tac >> pairarg_tac >> simp[]) >>
+        `!k bpr mems sizes pa cfg la us ola keys.
+           ml_ordered_iter k bpr mems sizes pa cfg (lift g) la us ola keys =
+           ml_ordered_iter k bpr mems sizes pa cfg g la us ola keys` by
+          (Induct >> simp[ml_ordered_iter_def] >> rpt gen_tac >>
+           pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
+        `get_alloca_size (lift g) = get_alloca_size g` by
+          (simp[FUN_EQ_THM] >> Cases >> simp[get_alloca_size_def]) >>
+        `! (imports : (allocation # num # num) list) a.
+           context_alloca_size (lift g) imports a = context_alloca_size g imports a` by
+          (rpt gen_tac >> simp[context_alloca_size_def] >> pairarg_tac >> simp[]) >>
+        `!mems sizes k bpr cfg. mem_liveness_analyze_fuel k bpr mems sizes [] cfg (lift g) =
+                                 mem_liveness_analyze_fuel k bpr mems sizes [] cfg g` by
+          (simp[mem_liveness_analyze_fuel_def, ml_mark_stores_live_def,
+                ml_compute_livesets_def, ml_escaped_allocas_def, venomInstTheory.fn_insts_def]) >>
+        qabbrev_tac `imports = imported_mems_used V g` >>
+        `(\a. if context_alloca_size (lift g) imports a = 0 then NONE
+               else SOME (context_alloca_size (lift g) imports a)) =
+         (\a. if context_alloca_size g imports a = 0 then NONE
+               else SOME (context_alloca_size g imports a))` by simp[FUN_EQ_THM] >>
+        pop_assum (mk_asm "sizes") >>
+        `!k bpr cfg. context_mem_livesets k Vb (lift g) bpr cfg =
+                      context_mem_livesets k V g bpr cfg` by
+          (simp[context_mem_livesets_def] >>
+           asm "sizes" SUBST1_TAC >> simp[]) >>
+        `!k bpr mems sizes cfg. ml_ordered_keys k bpr mems sizes [] cfg (lift g) =
+                                ml_ordered_keys k bpr mems sizes [] cfg g` by
+          simp[ml_ordered_keys_def, venomInstTheory.fn_insts_def] >>
+        `!esc. o1_alloc_order_key (lift g) esc = o1_alloc_order_key g esc` by
+          simp[o1_alloc_order_key_def, FUN_EQ_THM] >>
+        `!k bpr cfg seed reserved.
+           compute_alloc_map_fuel_in_context k Vb (lift g) bpr cfg seed reserved =
+           compute_alloc_map_fuel_in_context k V g bpr cfg seed reserved` by
+          (simp[compute_alloc_map_fuel_in_context_def,
+                alloc_liveset_items_ordered_def, ml_escaped_allocas_def,
+                venomInstTheory.fn_insts_def] >> asm "sizes" SUBST1_TAC >> simp[]) >>
+        `!k reserved lay. concretize_entry_block_ends k Vb reserved lay (lift g) =
+                           concretize_entry_block_ends k V reserved lay g` by
+          simp[concretize_entry_block_ends_def, static_alloca_items_def,
+               venomInstTheory.fn_insts_def] >>
+        `!items forced reserved imported pos.
+           complete_alloc_positions_with_imports items forced reserved imported (lift g) pos =
+           complete_alloc_positions_with_imports items forced reserved imported g pos` by
+          simp[complete_alloc_positions_with_imports_def, venomInstTheory.fn_insts_def] >>
+        `!k reserved. compute_function_layout_fuel_in_context k Vb reserved (lift g) =
+                       compute_function_layout_fuel_in_context k V reserved g` by
+          (rpt gen_tac >>
+           ` (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by simp[Abbr `lift`] >>
+           simp[compute_function_layout_fuel_in_context_def,
+                static_alloca_items_def, staticLayoutDefsTheory.mk_concretize_layout_def,
+                venomInstTheory.fn_insts_def]) >>
+        `!reserved. compute_function_layout_eval reserved (lift g) =
+                    compute_function_layout_eval reserved g` by
+          (gen_tac >>
+           `(lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by simp[Abbr `lift`] >>
+           simp[compute_function_layout_eval_def, complete_alloc_positions_def,
+                complete_alloc_positions_with_items_def, static_alloca_items_def,
+                staticLayoutDefsTheory.mk_concretize_layout_def, venomInstTheory.fn_insts_def]) >>
+        `!lay ends. (apply_context_concretize_layout Vb lay (lift g) with fn_bb_eom := ends) =
+                    (apply_context_concretize_layout V lay g with fn_bb_eom := ends)` by
+          (simp[apply_context_concretize_layout_def, apply_concretize_layout_def,
+                static_alloca_items_def, concretize_function_with_positions_def,
+                passSharedDefsTheory.clear_nops_function_def, passTransformTheory.function_map_transform_def,
+                venomInstTheory.fn_insts_def] >>
+           simp[Abbr `lift`, venomInstTheory.ir_function_component_equality]) >>
+        `g.fn_eom = NONE` by fs[EVERY_MEM] >>
+        `(lift g).fn_eom = NONE` by simp[Abbr `lift`] >>
+        `Vb.ctx_entry = SOME name` by simp[Abbr `Vb`] >>
+        qpat_x_assum `execute_configured_fn_pass _ _ _ _ g = _` mp_tac >>
+        pure_rewrite_tac[venomPassDispatcherTheory.execute_configured_fn_pass_concretize] >>
+        qpat_assum `Abbrev (V = _)`
+          (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+        `concretize_memloc_fuel (lift g) = concretize_memloc_fuel g /\
+         fn_needs_liveness_allocation (lift g) = fn_needs_liveness_allocation g` by
+          simp[concretize_memloc_fuel_def, fn_needs_liveness_allocation_def,
+               fn_has_alloca_def, venomInstTheory.fn_insts_def] >>
+        simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+        qmatch_goalsub_abbrev_tac `option_CASE chosen NONE _` >>
+        Cases_on `chosen` >> simp[]) >>
+     `fn' = out` by (qpat_x_assum `lookup_function name C'.ctx_functions = SOME fn'` mp_tac >> simp[]) >>
+     `!X nm. lookup_function nm (X with ctx_functions := MAP lift X.ctx_functions).ctx_functions =
+             OPTION_MAP lift (lookup_function nm X.ctx_functions)` by simp[] >>
+     `!g args u. setup_callee (lift g) args u = setup_callee g args u` by simp[setup_callee_def] >>
+     `(!k X i u. step_inst k X i u =
+                  step_inst k (X with ctx_functions := MAP lift X.ctx_functions) i u) /\
+      (!k X b u. exec_block k X b u =
+                  exec_block k (X with ctx_functions := MAP lift X.ctx_functions) b u) /\
+      (!k X g u. run_blocks k X g u =
+                  run_blocks k (X with ctx_functions := MAP lift X.ctx_functions) (lift g) u)` by
+       (ho_match_mp_tac run_defs_ind >> rpt conj_tac
+        >- (rpt gen_tac >> strip_tac >>
+            CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [step_inst_def])) >>
+            simp[] >> BasicProvers.every_case_tac >> gvs[])
+        >- (rpt gen_tac >> strip_tac >>
+            CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
+            qmatch_goalsub_rename_tac `get_instruction b u.vs_inst_idx` >>
+            Cases_on `get_instruction b u.vs_inst_idx` >> gvs[] >>
+            BasicProvers.every_case_tac >> gvs[])
+        >- (rpt gen_tac >> strip_tac >>
+            CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [run_blocks_def])) >>
+            Cases_on `k` >> gvs[] >> BasicProvers.every_case_tac >> gvs[])) >>
+     qpat_x_assum `!k X i u. step_inst k X i u = _` (assume_tac o GSYM) >>
+     qpat_x_assum `!k X b u. exec_block k X b u = _` (assume_tac o GSYM) >>
+     qpat_x_assum `!k X g u. run_blocks k X g u = _` (assume_tac o GSYM) >>
+     `(!k X nm i u. gas_events_step k X nm i u =
+                    gas_events_step k (X with ctx_functions := MAP lift X.ctx_functions) nm i u) /\
+      (!k X nm b u. gas_events_block k X nm b u =
+                    gas_events_block k (X with ctx_functions := MAP lift X.ctx_functions) nm b u) /\
+      (!k X g u. gas_events_blocks k X g u =
+                 gas_events_blocks k (X with ctx_functions := MAP lift X.ctx_functions) (lift g) u)` by
+       (ho_match_mp_tac gas_events_defs_ind >> rpt conj_tac
+        >- (rpt gen_tac >> strip_tac >>
+            CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_step_def])) >>
+            simp[] >> BasicProvers.every_case_tac >> gvs[])
+        >- (rpt gen_tac >> strip_tac >>
+            CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_block_def])) >>
+            qmatch_goalsub_rename_tac `get_instruction b u.vs_inst_idx` >>
+            Cases_on `get_instruction b u.vs_inst_idx` >> simp[] >>
+            BasicProvers.every_case_tac >> gvs[])
+        >- (rpt gen_tac >> strip_tac >>
+            CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_blocks_def])) >>
+            Cases_on `k` >> simp[] >> BasicProvers.every_case_tac >> gvs[])) >>
+     qpat_x_assum `!k X nm i u. gas_events_step k X nm i u = _` kall_tac >>
+     qpat_x_assum `!k X nm b u. gas_events_block k X nm b u = _` kall_tac >>
+     qpat_x_assum `!k X g u. gas_events_blocks k X g u = _` (assume_tac o GSYM) >>
+     `!k u. gas_events_blocks k B f u = gas_events_blocks k C fn u` by
+       simp[Abbr `B`, Abbr `f`] >>
+     `!k i u. step_inst k B i u = step_inst k C i u` by simp[Abbr `B`] >>
+     `B.ctx_entry = C.ctx_entry` by simp[Abbr `B`] >>
+     `es <> []` by
+       (`(!X nm b u xs. finite_block_prefix X nm b u xs ==> xs <> []) /\
+         (!X g u xs. finite_run_prefix X g u xs ==> xs <> [])` by
+          (rpt (pop_assum kall_tac) >> ho_match_mp_tac finite_prefix_ind >> simp[]) >>
+        pop_assum drule >> simp[]) >>
+     `finite_run_prefix B f s es` by
+       (drule finite_run_prefix_realizable >> strip_tac >>
+        first_x_assum (qspec_then `k` mp_tac) >> simp[] >> strip_tac >>
+        `gas_events_blocks k B f s = es ++ rest` by simp[] >>
+        `TAKE n (gas_events_blocks k B f s) = es` by
+          (qpat_x_assum `LENGTH es = n` (SUBST1_TAC o SYM) >>
+           simp[rich_listTheory.TAKE_LENGTH_APPEND]) >>
+        `0 < n /\ n <= LENGTH (gas_events_blocks k B f s)` by
+          (Cases_on `es` >> fs[]) >>
+        drule_all gas_events_blocks_prefix >> simp[]) >>
+     qabbrev_tac `unlift = \g:ir_function. if g.fn_name = name
+                                         then g with fn_bb_eom := fn.fn_bb_eom else g` >>
+     `!g. (unlift g).fn_name = g.fn_name /\ (unlift g).fn_blocks = g.fn_blocks` by
+       (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `unlift`]) >>
+     `!g. MEM g C.ctx_functions ==> unlift (lift g) = g` by
+       (rpt strip_tac >>
+        `lookup_function g.fn_name C.ctx_functions = SOME g` by
+          (irule venomInstPropsTheory.lookup_function_self >>
+           fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+              venomInstTheory.ctx_fn_names_def]) >>
+        Cases_on `g.fn_name = name` >-
+          (`g = fn` by (qpat_x_assum `lookup_function g.fn_name _ = SOME g` mp_tac >> simp[]) >>
+           simp[Abbr `unlift`, Abbr `lift`]) >>
+        simp[Abbr `unlift`, Abbr `lift`]) >>
+     `!nm g. lookup_function nm B.ctx_functions = SOME g ==>
+             lookup_function nm C.ctx_functions = SOME (unlift g)` by
+       (rpt gen_tac >> simp[Abbr `B`] >>
+        Cases_on `lookup_function nm C.ctx_functions` >> simp[] >>
+        metis_tac[venomInstTheory.lookup_function_MEM]) >>
+     `!g. fn_entry_label (unlift g) = fn_entry_label g /\
+          (!i u. active_inst (unlift g) i u = active_inst g i u) /\
+          (!u t. enters_block (unlift g) u t = enters_block g u t) /\
+          (!args u. setup_callee (unlift g) args u = setup_callee g args u) /\
+          (!u G tn. entry_prov (unlift g) u G = entry_prov g u G /\
+                    entry_taint_vars (unlift g) u tn = entry_taint_vars g u tn)` by
+       simp[venomInstTheory.fn_entry_label_def, active_inst_def, enters_block_def, setup_callee_def,
+            venomInstTheory.entry_block_def, entry_prov_def, entry_taint_vars_def] >>
+     `!vs0 X stk PG G tn g i u. frame_reachable vs0 X stk PG G tn g i u ==>
+         X = B ==> frame_reachable vs0 C
+           (MAP (\d. d with cf_fn := unlift d.cf_fn) stk) PG G tn (unlift g) i u` by
+       (ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+        >- (rpt strip_tac >> gvs[] >>
+            irule frame_reachable_entry >> metis_tac[])
+        >- (rpt strip_tac >> gvs[] >>
+            irule frame_reachable_next >> metis_tac[])
+        >- (rpt strip_tac >> gvs[] >>
+            rename1 `enters_block g t s1` >>
+            `frame_reachable vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
+               PG (entry_prov (unlift g) t G) (entry_taint_vars (unlift g) t tn)
+               (unlift g) i' s1` suffices_by simp[] >>
+            irule frame_reachable_block >> metis_tac[])
+        >- (rpt strip_tac >> gvs[] >>
+            irule frame_reachable_call >> metis_tac[])
+        >> rpt strip_tac >> gvs[] >>
+           drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
+     `fn_entry_label f = SOME lbl` by
+       (`fn_entry_label f = fn_entry_label fn` by
+          (pure_rewrite_tac[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def] >>
+           simp[Abbr `f`]) >>
+        simp[]) >>
+     `ctx_has_dalloca B = ctx_has_dalloca C /\ fixed_region_reserved lo B` by
+       (conj_tac
+        >- simp[Abbr `B`, ctx_has_dalloca_def, EXISTS_MAP, venomInstTheory.fn_insts_def] >>
+        qpat_x_assum `fixed_region_reserved lo C` mp_tac >>
+        simp[Abbr `B`, fixed_region_reserved_def]) >>
+     `!g i u G tn. access_ok lo G (unlift g) i u = access_ok lo G g i u /\
+                    taint_ok (unlift g) tn i u = taint_ok g tn i u` by
+       simp[access_ok_def, taint_ok_def, in_revert_forward_def] >>
+     `alloca_frontier_upto n B vs` by
+       (qpat_x_assum `alloca_frontier_upto n C vs` mp_tac >>
+        simp[alloca_frontier_upto_def] >> strip_tac >> rpt gen_tac >> strip_tac >>
+        qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+          (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+        first_x_assum drule >> simp[]) >>
+     `taint_within_upto D n B vs` by
+       (qpat_x_assum `taint_within_upto D n C vs` mp_tac >>
+        pure_rewrite_tac[taint_within_upto_def] >>
+        disch_then (CONJUNCTS_THEN2 (mk_asm "req") (mk_asm "halt")) >>
+        conj_tac
+        >- (rpt gen_tac >> strip_tac >>
+            qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+              (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+            qmatch_asmsub_rename_tac `step_inst k B i u = OK t` >>
+            `step_inst k C i u = OK t` by metis_tac[] >>
+            asm "req" (drule_then mp_tac) >> simp[] >>
+            disch_then (qspecl_then [`k`, `t`] mp_tac) >> simp[]) >>
+        rpt gen_tac >> strip_tac >>
+        qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+          (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+        qmatch_asmsub_rename_tac `step_inst k B i u = Halt t` >>
+        `step_inst k C i u = Halt t` by metis_tac[] >>
+        asm "halt" (drule_then mp_tac) >> simp[] >>
+        disch_then (qspecl_then [`k`, `t`] mp_tac) >> simp[]) >>
+     `!g h. g.fn_blocks = h.fn_blocks ==>
+          fn_entry_label g = fn_entry_label h /\ fn_cfg_edge g = fn_cfg_edge h /\
+          fn_insts g = fn_insts h` by
+       simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
+            FUN_EQ_THM, fn_cfg_edge_def, venomInstTheory.fn_insts_def] >>
+     `!g h. g.fn_blocks = h.fn_blocks ==> fn_reachable g = fn_reachable h` by
+       (rpt strip_tac >> simp[fn_reachable_def, FUN_EQ_THM] >> metis_tac[]) >>
+     `!g h. g.fn_blocks = h.fn_blocks ==>
+          (reachable_fn g).fn_blocks = (reachable_fn h).fn_blocks` by
+       (rpt strip_tac >>
+        `fn_cfg_edge g = fn_cfg_edge h /\ fn_reachable g = fn_reachable h` by metis_tac[] >>
+        `reachable_inst g = reachable_inst h` by
+          simp[FUN_EQ_THM, unitShapeDefsTheory.reachable_inst_def,
+               unitShapeDefsTheory.reachable_preds_def] >>
+        simp[unitShapeDefsTheory.reachable_fn_def]) >>
+     `!g h. g.fn_blocks = h.fn_blocks ==>
+          pointer_derived_vars g = pointer_derived_vars h /\ alloca_roots g = alloca_roots h` by
+       simp[FUN_EQ_THM, pointerConfinedDefsTheory.pointer_derived_vars_def,
+            pointerConfinedDefsTheory.pointer_use_vars_def,
+            pointerConfinedDefsTheory.pointer_use_step_step_def,
+            pointerConfinedDefsTheory.pointer_use_step_def,
+            pointerConfinedDefsTheory.alloca_roots_def, venomInstTheory.fn_insts_def] >>
+     `!P g h. g.fn_blocks = h.fn_blocks /\ g.fn_name = h.fn_name /\
+              g.fn_forced_alloc_positions = h.fn_forced_alloc_positions ==>
+              (fn_ptr_ok P g = fn_ptr_ok P h)` by
+       (rpt strip_tac >>
+        `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
+         alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
+        `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
+        simp[fn_ptr_ok_def, fn_pv_def, pointerConfinedDefsTheory.affine_pointer_ops_def,
+             pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+     `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
+       (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+     `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
+            fn_ptr_ok P (reachable_fn (lift g)) = fn_ptr_ok P (reachable_fn g)` by
+       (rpt gen_tac >> conj_tac >- (first_x_assum irule >> simp[]) >>
+        first_x_assum irule >>
+        `!g. (reachable_fn g).fn_name = g.fn_name /\
+             (reachable_fn g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
+          simp[unitShapeDefsTheory.reachable_fn_def] >>
+        simp[] >> first_x_assum irule >> simp[]) >>
+     `ptr_discipline_upto lo n B vs` by
+       (qpat_x_assum `ptr_discipline_upto lo n C vs` mp_tac >>
+        pure_rewrite_tac[ptr_discipline_upto_def] >> strip_tac >> simp[] >> conj_tac
+        >- (qexists_tac `P` >>
+            qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
+            simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
+        rpt gen_tac >> strip_tac >>
+        qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+          (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+        first_x_assum drule >> simp[]) >>
+     `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
+               copy_phi_var op h x` by
+       (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
+        rpt conj_tac >> rpt strip_tac >>
+        metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
+     `!g h. g.fn_blocks = h.fn_blocks ==>
+          gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
+       (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
+        simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
+        metis_tac[]) >>
+     `!g h. g.fn_blocks = h.fn_blocks ==>
+          retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
+       (rpt strip_tac >>
+        `(reachable_fn g).fn_blocks = (reachable_fn h).fn_blocks` by (first_x_assum irule >> simp[]) >>
+        `fn_insts g = fn_insts h /\ fn_insts (reachable_fn g) = fn_insts (reachable_fn h)` by
+          metis_tac[] >>
+        `retpc_var g = retpc_var h /\ retpc_var (reachable_fn g) = retpc_var (reachable_fn h)` by
+          metis_tac[] >>
+        simp[unitShapeDefsTheory.retpc_shape_ok_def, unitShapeDefsTheory.opaque_use_ok_def]) >>
+     `!g h. g.fn_blocks = h.fn_blocks /\ g.fn_name = h.fn_name ==>
+             o1_fn_shape B g = o1_fn_shape C h` by
+       (rpt strip_tac >>
+        `retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h /\
+         gas_var g = gas_var h /\ retpc_var g = retpc_var h` by metis_tac[] >>
+        `fn_entry_label g = fn_entry_label h /\ fn_insts g = fn_insts h` by metis_tac[] >>
+        `ctx_fn_names B = ctx_fn_names C` by simp[Abbr `B`] >>
+        simp[o1_fn_shape_def, wf_function_def, fn_inst_wf_def, unitShapeDefsTheory.fn_shape_ok_def,
+             unitShapeDefsTheory.first_block_no_preds_def, first_block_no_phi_def,
+             fn_has_entry_def, fn_succs_closed_def, fn_inst_ids_distinct_def,
+             fn_invoke_ok_def, fn_label_refs_ok_def, dretDesugarDefsTheory.no_dret_def,
+             venomInstTheory.fn_labels_def, entry_fn_no_params_def, entry_fn_no_return_def]) >>
+     `ctx_inst_ids_distinct B` by
+       (qpat_x_assum `ctx_inst_ids_distinct C` mp_tac >>
+        simp[Abbr `B`, ctx_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF]) >>
+     `!g. o1_fn_shape B (lift g) = o1_fn_shape C g` by
+       (gen_tac >> first_x_assum irule >> simp[]) >>
+     `o1_ctx_shape B` by
+       (qpat_x_assum `o1_ctx_shape C` mp_tac >>
+        simp[o1_ctx_shape_def] >> strip_tac >> conj_tac
+        >- (qpat_x_assum `ctx_wf C` mp_tac >>
+            simp[Abbr `B`, ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def]) >>
+        qpat_x_assum `EVERY (o1_fn_shape C) C.ctx_functions` mp_tac >>
+        `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
+        simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
+     `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
+       (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+        Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+     `!g h. g.fn_blocks = h.fn_blocks ==>
+          (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
+       (rpt strip_tac >>
+        `fn_cfg_edge g = fn_cfg_edge h /\ fn_entry_label g = fn_entry_label h /\
+         fn_reachable g = fn_reachable h /\ (!p. is_fn_path g p = is_fn_path h p)` by
+          metis_tac[] >>
+        simp[fn_defs_reach_uses_def, def_on_all_paths_def, cfgWfTheory.all_reachable_def]) >>
+     `EVERY (\g. g.fn_eom = NONE) B.ctx_functions /\ EVERY ssa_form B.ctx_functions /\
+      EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
+      callee_first names B.ctx_functions` by
+       (`B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
+        `!g. fn_defs_reach_uses (lift g) = fn_defs_reach_uses g /\
+             all_reachable (lift g) = all_reachable g` by (gen_tac >> first_x_assum irule >> simp[]) >>
+        `!g. (lift g).fn_eom = g.fn_eom` by
+          (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+        fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, venomInstTheory.fn_insts_def,
+           callee_first_def, venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def]) >>
+     map_every qexists_tac [`B`, `f`] >> simp[]) >>
+  `EVERY wf_function B.ctx_functions` by
+    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  `MEM f B.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `wf_function f /\ f.fn_eom = NONE` by fs[EVERY_MEM] >>
+  qpat_assum `finite_run_prefix B f s es` (mp_tac o MATCH_MP (cj 2 finite_prefix_entry)) >>
+  strip_tac >> rename1 `active_inst f inst' p` >>
+  qabbrev_tac `q0 = JointConfig [] [] FEMPTY entry_taint f inst' p [] FEMPTY []
+    [OriginInitial s; OriginObserve (OriginSnapshot f [] FEMPTY FEMPTY inst' p)]` >>
+  `joint_initial vs B q0` by
+    (simp[Abbr `q0`] >> qpat_x_assum `s = _` SUBST_ALL_TAC >>
+     irule joint_initial_entry >> metis_tac[]) >>
+  `decoration_entry f p q0` by
+    simp[decoration_entry_def, decoration_at_def, Abbr `q0`] >>
+  `ALL_DISTINCT (fn_labels f) /\
+    EVERY (\g. ALL_DISTINCT (fn_labels g)) B.ctx_functions` by
+    fs[wf_function_def, EVERY_MEM] >>
+  qpat_assum `finite_run_prefix B f s es`
+    (mp_tac o MATCH_MP (cj 2 finite_prefix_decoration_complete)) >>
+  disch_then (qspecl_then [`q0`, `0`, `p`] mp_tac) >> simp[] >> strip_tac >>
+  `joint_segment B q0 w qe` by metis_tac[cj 2 decorated_prefix_segment] >>
+  drule (cj 2 decorated_prefix_end) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`fe`, `ie`, `se`] strip_assume_tac)) >>
+  `n <> 0` by (strip_tac >> fs[LENGTH_NIL]) >>
+  `joint_state qe = se` by
+    (Cases_on `qe` >> fs[decoration_at_def, joint_state_def]) >>
+  `gas_cut n vs (joint_state qe)` by fs[gas_cut_def, LENGTH_DROP] >>
+  `ctx_has_dalloca B ==>
+     ptr_discipline_upto lo n B vs /\ gas_cut n vs (joint_state qe)` by simp[] >>
+  drule_all layout_stage_segment_annotations >> strip_tac >>
+  `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
+  `vs.vs_allocas = FEMPTY /\ s.vs_allocas = FEMPTY` by
+    fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  `f.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
+  `fn' with fn_bb_eom := f.fn_bb_eom = fn'` by simp[] >>
+  `?pos. layout_driver_row C' f fn' pos /\
+     layout_canonical_run D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe q0 0 f s fn' s` by
+    (`?fn2 positions ctx reserved layout a.
+        lookup_function name C'.ctx_functions = SOME fn2 /\ positions = layout.cl_positions /\
+        layout_stage_row ctx reserved f (fn2 with fn_bb_eom := f.fn_bb_eom) layout /\
+        MEM f B.ctx_functions /\ enters_block fn2 s p /\
+        layout_canonical_ready vs B q0 (MAP FST w) (MAP SND w) ass qe q0 0 a p /\
+        layout_ordinary_state D lo C' q0 (MAP FST w) (MAP SND w) a p p /\ control_agree p p` by
+       (irule layout_stage_entry_initial >> simp[Abbr `q0`] >> qexists_tac `rpolicy` >> simp[]) >>
+     `fn2 = fn'` by (qpat_x_assum `lookup_function name C'.ctx_functions = SOME fn2` mp_tac >> simp[]) >>
+     `layout_driver_row C' f fn' positions` by
+       (simp[layout_driver_row_def] >> map_every qexists_tac [`ctx`, `reserved`, `layout`] >>
+        gvs[]) >>
+     qexists_tac `positions` >> simp[layout_canonical_run_def] >> conj_tac
+     >- (qexists_tac `positions` >> simp[]) >>
+     map_every qexists_tac [`a`, `p`, `p`] >> gvs[]) >>
+  `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
+  `layout_cut_safe D lo n vs B qe` by fs[layout_cut_safe_def] >>
+  `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
+    metis_tac[o1_ctx_shape_instructions_wf] >>
+  `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
+    (fs[ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
+  `selected_simulation_contract_fuel B C' q0 w
+    (layout_canonical_ES D lo vs B C' q0 w (MAP FST w) (MAP SND w) ass qe)
+    (layout_canonical_EB D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe)
+    (layout_canonical_run D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe)
+    (events_OS B C' (layout_deferred_OS D lo vs B C' q0 w (MAP FST w) (MAP SND w) ass qe))
+    (events_OB B C' (layout_canonical_OB D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe))
+    (events_OutR B C' (layout_canonical_OutR D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe))` by
+    (irule layout_canonical_simulation_contract_fuel_headroom_static >>
+     simp[] >> conj_tac >- (qexists_tac `P` >> simp[]) >>
+     conj_tac >- (qexists_tac `names` >> simp[]) >>
+     conj_tac >- (qexists_tac `rpolicy` >> simp[]) >> qexists_tac `n` >> simp[]) >>
+  `selected_prefix_certificates B C' q0 w
+    (layout_canonical_ES D lo vs B C' q0 w (MAP FST w) (MAP SND w) ass qe)
+    (layout_canonical_EB D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe)
+    (layout_canonical_run D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe)
+    (events_OS B C' (layout_deferred_OS D lo vs B C' q0 w (MAP FST w) (MAP SND w) ass qe))
+    (events_OB B C' (layout_canonical_OB D lo vs B C' q0 (MAP FST w) (MAP SND w) ass qe))` by
+    (irule layout_canonical_prefix_certificates_bounded >>
+     simp[] >> conj_tac >- (qexists_tac `P` >> simp[]) >>
+     conj_tac >- (qexists_tac `names` >> simp[]) >>
+     conj_tac >- (qexists_tac `rpolicy` >> simp[]) >> qexists_tac `n` >> simp[]) >>
+  qpat_x_assum `s = _` SUBST_ALL_TAC >>
+  drule_all selected_prefix_simulation >> simp[]
 QED
 
 (* Realize the selected prefix at every sufficiently large target fuel. *)
@@ -691,7 +1834,39 @@ Resume layout_selected_payload_induction[invoke_exit]:
 QED
 *)
 Resume layout_selected_payload_induction[invoke_exit]:
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
+  `joint_segment C q' w qe` by metis_tac[cj 3 decorated_execution_segment] >>
+  `selected_segment C q0 path n q [(NONE,q')] q' /\
+   selected_segment C q0 path (n+1) q' w qe` by
+    (`selected_segment C q0 path n q [(NONE,q')] q' /\
+      selected_segment C q0 path (n + LENGTH ([(NONE,q')]:(origin_event option # joint_config) list)) q' w qe` by
+       (irule selected_segment_parts >> gvs[joint_segment_def]) >> fs[]) >>
+  `layout_canonical_ES D lo vs0 C C' q0 path (MAP FST path) (MAP SND path)
+     ass qend q n i s j t` by
+    (simp[layout_canonical_ES_def, layout_base_lookahead_def] >> metis_tac[]) >>
+  `selected_call_entry_certificate C C' q0 path
+    (layout_canonical_ES D lo vs0 C C' q0 path (MAP FST path) (MAP SND path) ass qend)
+    (layout_canonical_run D lo vs0 C C' q0 (MAP FST path) (MAP SND path) ass qend)` by
+    (irule layout_canonical_call_entry_certificate >> simp[] >> metis_tac[]) >>
+  fs[selected_call_entry_certificate_def] >>
+  qpat_x_assum `!i s name ops fn args cs caller q n qc j t. _` drule_all >>
+  strip_tac >>
+  `!k ctx ivk u callee cs post nm operands av.
+     ivk.inst_opcode = INVOKE /\ decode_invoke ivk = SOME (nm,operands) /\
+     lookup_function nm ctx.ctx_functions = SOME callee /\
+     eval_operands operands u = SOME av /\ setup_callee callee av u = SOME cs /\
+     step_inst k ctx ivk u = Abort Revert_abort post ==>
+     run_blocks k ctx callee cs = Abort Revert_abort post` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_x_assum `step_inst k ctx ivk u = _` mp_tac >>
+     asm_simp_tac (srw_ss()) [Once step_inst_def] >>
+     Cases_on `run_blocks k ctx callee cs` >> simp[AllCaseEqs()]) >>
+  `run_blocks fuel C fn s'' = Abort Revert_abort fin` by
+    (first_assum irule >> metis_tac[]) >>
+  `run_blocks fuel C' fn' ct = Abort Revert_abort tfin` by
+    (first_assum irule >> metis_tac[]) >>
+  first_x_assum irule >> metis_tac[]
 QED
 
 Resume layout_selected_payload_induction[block_next]:
@@ -1001,7 +2176,558 @@ Theorem layout_stage_terminating_context_rel_payload[local]:
     run_context fuel C' vs = Abort Revert_abort tpost ==>
     tpost.vs_returndata = post.vs_returndata)
 Proof
-  cheat
+  strip_tac >>
+  `?name fn lbl. C.ctx_entry = SOME name /\
+     lookup_function name C.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl` by
+    (qpat_x_assum `terminates _` mp_tac >>
+     Cases_on `C.ctx_entry` >>
+     simp[run_context_def, passSimulationDefsTheory.terminates_def] >>
+     rename1 `lookup_function nm C.ctx_functions` >>
+     Cases_on `lookup_function nm C.ctx_functions` >>
+     simp[passSimulationDefsTheory.terminates_def] >>
+     rename1 `run_function _ _ f0` >>
+     Cases_on `fn_entry_label f0` >>
+     simp[run_function_def, passSimulationDefsTheory.terminates_def]) >>
+  (* Replay the stage after rebasing only the source entry's block-end metadata. *)
+  drule_all concretizeAnalysisMetadataOwnershipTheory.concretize_stage_lookup >>
+  disch_then (qx_choose_then `out` strip_assume_tac) >>
+  `fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
+  qabbrev_tac `lift = \g:ir_function. if g.fn_name = name then
+     g with fn_bb_eom := out.fn_bb_eom else g` >>
+  qabbrev_tac `B = C with ctx_functions := MAP lift C.ctx_functions` >>
+  qabbrev_tac `f = lift fn` >>
+  `!g. (lift g).fn_name = g.fn_name /\ (lift g).fn_blocks = g.fn_blocks` by
+    (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+  `!xs nm. lookup_function nm (MAP lift xs) = OPTION_MAP lift (lookup_function nm xs)` by
+    metis_tac[venomInstTheory.lookup_function_map] >>
+  `lookup_function name B.ctx_functions = SOME f /\
+   f.fn_bb_eom = out.fn_bb_eom` by
+    (simp[Abbr `B`, Abbr `f`] >> simp[Abbr `lift`]) >>
+  `!xs nm. nm <> name ==> lookup_function nm (MAP lift xs) = lookup_function nm xs` by
+    (rpt strip_tac >> Cases_on `lookup_function nm xs` >> simp[] >>
+     imp_res_tac fmpAnalysisPropsTheory.lookup_function_name >> simp[Abbr `lift`]) >>
+  `!U. ctx_fn_names (U with ctx_functions := MAP lift U.ctx_functions) = ctx_fn_names U` by
+    simp[venomInstTheory.ctx_fn_names_def, MAP_MAP_o, MAP_EQ_f] >>
+  `ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+     (o1_walk_view rpolicy 2) B C'` by
+    (qpat_assum `ctx_pass_stage _ _ _ C _`
+       (strip_assume_tac o REWRITE_RULE [ctx_pass_stage_def]) >>
+     simp[ctx_pass_stage_def, Abbr `B`, LIST_REL_MAP1, combinTheory.o_DEF] >>
+     `ALL_DISTINCT (MAP (\g. g.fn_name) C'.ctx_functions)` by
+       (`MAP (\g. g.fn_name) C'.ctx_functions = MAP (\g. g.fn_name) C.ctx_functions` by
+          (irule o1PassLiftTheory.list_rel_function_names >>
+           goal_assum (drule_at Any) >> rpt strip_tac >> metis_tac[fn_pass_step_def]) >>
+        fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+           venomInstTheory.ctx_fn_names_def]) >>
+     irule LIST_REL_MEM_MONO >> goal_assum (drule_at Any) >>
+     Cases >> rename1 `MEM (g,h) _` >> simp[] >> strip_tac >>
+     reverse (Cases_on `g.fn_name = name`) >-
+       (`lift g = g` by simp[Abbr `lift`] >> metis_tac[]) >>
+     `MEM g C.ctx_functions /\ MEM h C'.ctx_functions` by
+       metis_tac[LIST_REL_LENGTH, MEM_ZIP_MEM_MAP, pairTheory.FST, pairTheory.SND] >>
+     qpat_assum `fn_pass_step _ _ _ _ _ _` (strip_assume_tac o REWRITE_RULE [fn_pass_step_def]) >>
+     `h = out` by
+       (rfs[] >> metis_tac[venomInstPropsTheory.lookup_function_self, optionTheory.SOME_11]) >>
+     qabbrev_tac `U = observed' with cu_context :=
+        observed'.cu_context with ctx_functions := MAP lift observed'.cu_context.ctx_functions` >>
+     `unit_ir_inst_ids U = unit_ir_inst_ids observed' /\
+      unit_ir_vars U = unit_ir_vars observed' /\
+      unit_ir_labels U = unit_ir_labels observed'` by
+       (simp[Abbr `U`, irSupplyTheory.unit_ir_inst_ids_def, irSupplyTheory.unit_ir_vars_def,
+             irSupplyTheory.unit_ir_labels_def, MAP_MAP_o] >>
+        rpt conj_tac >> AP_TERM_TAC >>
+        simp[MAP_EQ_f, irSupplyTheory.fn_ir_inst_ids_def,
+             irSupplyTheory.fn_ir_vars_def, irSupplyTheory.fn_ir_labels_def]) >>
+     `!s. ir_supply_covers_unit s U = ir_supply_covers_unit s observed'` by
+       simp[venomFnScheduleRunnerTheory.ir_supply_covers_unit_def] >>
+     `!nm. MEM nm (fn_invoke_targets g) ==> nm <> name` by
+       (rpt strip_tac >>
+        `list_precedes name name names` by metis_tac[callee_first_def] >>
+        fs[fcgDefsTheory.list_precedes_iff] >>
+        `i = j` by metis_tac[optionTheory.SOME_11] >> fs[]) >>
+     `fn_invoke_targets (lift g) = fn_invoke_targets g` by
+       simp[venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def,
+            venomInstTheory.fn_insts_def] >>
+     `o1_walk_view rpolicy 2 C' (lift g) U` by
+       (qpat_x_assum `o1_walk_view _ _ _ g _` mp_tac >>
+        pure_rewrite_tac[o1_walk_view_def, walk_view_def] >>
+        strip_tac >> rpt gen_tac >> strip_tac >>
+        `name' <> name` by metis_tac[] >>
+        `lookup_function name' U.cu_context.ctx_functions =
+         lookup_function name' observed'.cu_context.ctx_functions` by
+           (qpat_assum `!xs nm. nm <> name ==> _` drule >> simp[Abbr `U`]) >>
+        qpat_x_assum `!a b. _ /\ _ ==> ?c. _`
+          (qspecl_then [`name'`, `g'`] mp_tac) >> simp[] >>
+        metis_tac[]) >>
+     `!nm xs t. lookup_unique_function nm xs = SOME t ==>
+        lookup_unique_function nm (MAP lift xs) = SOME (lift t)` by
+       (simp[venomFnScheduleRunnerTheory.lookup_unique_function_def,
+             rich_listTheory.FILTER_MAP, combinTheory.o_DEF] >>
+        rpt gen_tac >> Cases_on `FILTER (\a. a.fn_name = nm) xs` >> simp[] >>
+        rename1 `_ = x::ys` >> Cases_on `ys` >> simp[]) >>
+     qmatch_asmsub_rename_tac `execute_configured_fn_pass _ _ observed' supply0 g = SOME out0` >>
+     qexistsl [`U`, `supply0`, `out0`] >>
+     simp[fn_pass_step_def, Abbr `U`] >>
+     conj_tac >- (first_x_assum irule >> metis_tac[]) >>
+     reverse conj_tac >-
+       (`lift g = g with fn_bb_eom := out.fn_bb_eom` by simp[Abbr `lift`] >>
+        gvs[venomPassDispatcherTheory.introduces_no_invoke_edges_def,
+           fcgDefsTheory.fcg_scan_function_def, venomInstTheory.fn_insts_def,
+           lowerDloadDefsTheory.lower_dload_invalidates_layout_def,
+           venomPassDispatcherTheory.fn_pass_effects_hold_def,
+           venomPassDispatcherTheory.fn_metadata_effect_holds_def,
+           venomPassDispatcherTheory.fn_static_layout_effect_holds_def,
+           venomPassDispatcherTheory.fn_abi_effect_holds_def,
+           venomInstTheory.fn_identity_metadata_eq_def,
+           venomInstTheory.fn_static_input_eq_def, venomInstTheory.fn_static_layout_eq_def,
+           venomInstTheory.fn_fmp_convention_eq_def]) >>
+     qabbrev_tac `V = observed'.cu_context` >>
+     qabbrev_tac `Vb = V with ctx_functions := MAP lift V.ctx_functions` >>
+     `!nm. callee_mems_used Vb nm = callee_mems_used V nm` by
+       (simp[Abbr `Vb`, callee_mems_used_def] >>
+        gen_tac >> Cases_on `lookup_function nm V.ctx_functions` >> simp[] >>
+        rename1 `_ (lift k)` >> Cases_on `k.fn_name = name` >> simp[Abbr `lift`]) >>
+     `imported_mems_used Vb (lift g) = imported_mems_used V g` by
+       (simp[imported_mems_used_def, venomInstTheory.fn_insts_def] >>
+        AP_TERM_TAC >> AP_TERM_TAC >> simp[MAP_EQ_f] >>
+        rpt strip_tac >> Cases_on `e.inst_opcode = INVOKE` >> simp[] >>
+        Cases_on `e.inst_operands` >> simp[] >> Cases_on `h'` >> simp[]) >>
+     `cfg_analyze (lift g) = cfg_analyze g` by
+       simp[cfgDefsTheory.cfg_analyze_def, venomInstTheory.entry_block_def] >>
+     `!order r. bp_one_pass_aux (lift g) r order = bp_one_pass_aux g r order` by
+       (Induct >> simp[basePtrDefsTheory.bp_one_pass_aux_def] >>
+        rpt gen_tac >> Cases_on `FIND (\bb. bb.bb_label = h') g.fn_blocks` >> simp[] >>
+        pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
+     `!k order r. bp_iterate_fuel k (lift g) order r = bp_iterate_fuel k g order r` by
+       (Induct >> simp[bp_iterate_fuel_def, basePtrDefsTheory.bp_one_pass_def] >>
+        rpt gen_tac >> pairarg_tac >> simp[]) >>
+     `!k cfg. bp_analyze_fuel k cfg (lift g) = bp_analyze_fuel k cfg g` by
+       simp[bp_analyze_fuel_def] >>
+     `!bpr mems sizes pa cfg la us.
+        ml_one_pass bpr mems sizes pa cfg (lift g) la us =
+        ml_one_pass bpr mems sizes pa cfg g la us` by simp[ml_one_pass_def] >>
+     `!k bpr mems sizes pa cfg la us.
+        ml_iterate_fuel k bpr mems sizes pa cfg (lift g) la us =
+        ml_iterate_fuel k bpr mems sizes pa cfg g la us` by
+       (Induct >> simp[ml_iterate_fuel_def] >> rpt gen_tac >> pairarg_tac >> simp[]) >>
+     `!k bpr mems sizes pa cfg la us ola keys.
+        ml_ordered_iter k bpr mems sizes pa cfg (lift g) la us ola keys =
+        ml_ordered_iter k bpr mems sizes pa cfg g la us ola keys` by
+       (Induct >> simp[ml_ordered_iter_def] >> rpt gen_tac >>
+        pairarg_tac >> simp[] >> pairarg_tac >> simp[]) >>
+     `get_alloca_size (lift g) = get_alloca_size g` by
+       (simp[FUN_EQ_THM] >> Cases >> simp[get_alloca_size_def]) >>
+     `! (imports : (allocation # num # num) list) a.
+        context_alloca_size (lift g) imports a = context_alloca_size g imports a` by
+       (rpt gen_tac >> simp[context_alloca_size_def] >> pairarg_tac >> simp[]) >>
+     `!mems sizes k bpr cfg. mem_liveness_analyze_fuel k bpr mems sizes [] cfg (lift g) =
+                              mem_liveness_analyze_fuel k bpr mems sizes [] cfg g` by
+       (simp[mem_liveness_analyze_fuel_def, ml_mark_stores_live_def,
+             ml_compute_livesets_def, ml_escaped_allocas_def, venomInstTheory.fn_insts_def]) >>
+     qabbrev_tac `imports = imported_mems_used V g` >>
+     `(\a. if context_alloca_size (lift g) imports a = 0 then NONE
+            else SOME (context_alloca_size (lift g) imports a)) =
+      (\a. if context_alloca_size g imports a = 0 then NONE
+            else SOME (context_alloca_size g imports a))` by simp[FUN_EQ_THM] >>
+     pop_assum (mk_asm "sizes") >>
+     `!k bpr cfg. context_mem_livesets k Vb (lift g) bpr cfg =
+                   context_mem_livesets k V g bpr cfg` by
+       (simp[context_mem_livesets_def] >>
+        asm "sizes" SUBST1_TAC >> simp[]) >>
+     `!k bpr mems sizes cfg. ml_ordered_keys k bpr mems sizes [] cfg (lift g) =
+                             ml_ordered_keys k bpr mems sizes [] cfg g` by
+       simp[ml_ordered_keys_def, venomInstTheory.fn_insts_def] >>
+     `!esc. o1_alloc_order_key (lift g) esc = o1_alloc_order_key g esc` by
+       simp[o1_alloc_order_key_def, FUN_EQ_THM] >>
+     `!k bpr cfg seed reserved.
+        compute_alloc_map_fuel_in_context k Vb (lift g) bpr cfg seed reserved =
+        compute_alloc_map_fuel_in_context k V g bpr cfg seed reserved` by
+       (simp[compute_alloc_map_fuel_in_context_def,
+             alloc_liveset_items_ordered_def, ml_escaped_allocas_def,
+             venomInstTheory.fn_insts_def] >> asm "sizes" SUBST1_TAC >> simp[]) >>
+     `!k reserved lay. concretize_entry_block_ends k Vb reserved lay (lift g) =
+                        concretize_entry_block_ends k V reserved lay g` by
+       simp[concretize_entry_block_ends_def, static_alloca_items_def,
+            venomInstTheory.fn_insts_def] >>
+     `!items forced reserved imported pos.
+        complete_alloc_positions_with_imports items forced reserved imported (lift g) pos =
+        complete_alloc_positions_with_imports items forced reserved imported g pos` by
+       simp[complete_alloc_positions_with_imports_def, venomInstTheory.fn_insts_def] >>
+     `!k reserved. compute_function_layout_fuel_in_context k Vb reserved (lift g) =
+                    compute_function_layout_fuel_in_context k V reserved g` by
+       (rpt gen_tac >>
+        `(lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by simp[Abbr `lift`] >>
+        simp[compute_function_layout_fuel_in_context_def,
+             static_alloca_items_def, staticLayoutDefsTheory.mk_concretize_layout_def,
+             venomInstTheory.fn_insts_def]) >>
+     `!reserved. compute_function_layout_eval reserved (lift g) =
+                 compute_function_layout_eval reserved g` by
+       (gen_tac >>
+        `(lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by simp[Abbr `lift`] >>
+        simp[compute_function_layout_eval_def, complete_alloc_positions_def,
+             complete_alloc_positions_with_items_def, static_alloca_items_def,
+             staticLayoutDefsTheory.mk_concretize_layout_def, venomInstTheory.fn_insts_def]) >>
+     `!lay ends. (apply_context_concretize_layout Vb lay (lift g) with fn_bb_eom := ends) =
+                 (apply_context_concretize_layout V lay g with fn_bb_eom := ends)` by
+       (simp[apply_context_concretize_layout_def, apply_concretize_layout_def,
+             static_alloca_items_def, concretize_function_with_positions_def,
+             passSharedDefsTheory.clear_nops_function_def, passTransformTheory.function_map_transform_def,
+             venomInstTheory.fn_insts_def] >>
+        simp[Abbr `lift`, venomInstTheory.ir_function_component_equality]) >>
+     `g.fn_eom = NONE` by fs[EVERY_MEM] >>
+     `(lift g).fn_eom = NONE` by simp[Abbr `lift`] >>
+     `Vb.ctx_entry = SOME name` by simp[Abbr `Vb`] >>
+     qpat_x_assum `execute_configured_fn_pass _ _ _ _ g = _` mp_tac >>
+     pure_rewrite_tac[venomPassDispatcherTheory.execute_configured_fn_pass_concretize] >>
+     qpat_assum `Abbrev (V = _)`
+       (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     `concretize_memloc_fuel (lift g) = concretize_memloc_fuel g /\
+      fn_needs_liveness_allocation (lift g) = fn_needs_liveness_allocation g` by
+       simp[concretize_memloc_fuel_def, fn_needs_liveness_allocation_def,
+            fn_has_alloca_def, venomInstTheory.fn_insts_def] >>
+     simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
+     qmatch_goalsub_abbrev_tac `option_CASE chosen NONE _` >>
+     Cases_on `chosen` >> simp[]) >>
+  (* The metadata is immaterial to execution. Transport safety back along
+     the inverse map on the active function and saved call frames. *)
+  `!X nm. lookup_function nm (X with ctx_functions := MAP lift X.ctx_functions).ctx_functions =
+          OPTION_MAP lift (lookup_function nm X.ctx_functions)` by simp[] >>
+  `!g args s. setup_callee (lift g) args s = setup_callee g args s` by simp[setup_callee_def] >>
+  `(!k X i s. step_inst k X i s =
+               step_inst k (X with ctx_functions := MAP lift X.ctx_functions) i s) /\
+   (!k X b s. exec_block k X b s =
+               exec_block k (X with ctx_functions := MAP lift X.ctx_functions) b s) /\
+   (!k X g s. run_blocks k X g s =
+               run_blocks k (X with ctx_functions := MAP lift X.ctx_functions) (lift g) s)` by
+    (ho_match_mp_tac run_defs_ind >> rpt conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [step_inst_def])) >>
+         simp[] >> BasicProvers.every_case_tac >> gvs[])
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
+         Cases_on `get_instruction bb s.vs_inst_idx` >> gvs[] >>
+         BasicProvers.every_case_tac >> gvs[])
+     >- (rpt gen_tac >> strip_tac >>
+         CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [run_blocks_def])) >>
+         Cases_on `k` >> gvs[] >> BasicProvers.every_case_tac >> gvs[])) >>
+  qpat_x_assum `!k X i s. step_inst k X i s = _` (assume_tac o GSYM) >>
+  qpat_x_assum `!k X b s. exec_block k X b s = _` kall_tac >>
+  qpat_x_assum `!k X g s. run_blocks k X g s = _` (assume_tac o GSYM) >>
+  `!k s. run_blocks k B f s = run_blocks k C fn s` by simp[Abbr `B`, Abbr `f`] >>
+  `!k i s. step_inst k B i s = step_inst k C i s` by simp[Abbr `B`] >>
+  `B.ctx_entry = C.ctx_entry` by simp[Abbr `B`] >>
+  qabbrev_tac `unlift = \g:ir_function. if g.fn_name = name
+                                         then g with fn_bb_eom := fn.fn_bb_eom else g` >>
+  `!g. (unlift g).fn_name = g.fn_name /\ (unlift g).fn_blocks = g.fn_blocks` by
+    (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `unlift`]) >>
+  `!g. MEM g C.ctx_functions ==> unlift (lift g) = g` by
+    (rpt strip_tac >>
+     `lookup_function g.fn_name C.ctx_functions = SOME g` by
+        (irule venomInstPropsTheory.lookup_function_self >>
+         fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+            venomInstTheory.ctx_fn_names_def]) >>
+     Cases_on `g.fn_name = name` >-
+       (`g = fn` by (qpat_x_assum `lookup_function g.fn_name _ = SOME g` mp_tac >> simp[]) >>
+        simp[Abbr `unlift`, Abbr `lift`]) >>
+     simp[Abbr `unlift`, Abbr `lift`]) >>
+  `!nm g. lookup_function nm B.ctx_functions = SOME g ==>
+           lookup_function nm C.ctx_functions = SOME (unlift g)` by
+    (rpt gen_tac >> simp[Abbr `B`] >>
+     Cases_on `lookup_function nm C.ctx_functions` >> simp[] >>
+     metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  `!g. fn_entry_label (unlift g) = fn_entry_label g /\
+       (!i s. active_inst (unlift g) i s = active_inst g i s) /\
+       (!s t. enters_block (unlift g) s t = enters_block g s t) /\
+       (!args s. setup_callee (unlift g) args s = setup_callee g args s) /\
+       (!s G tn. entry_prov (unlift g) s G = entry_prov g s G /\
+                 entry_taint_vars (unlift g) s tn = entry_taint_vars g s tn)` by
+     simp[venomInstTheory.fn_entry_label_def, active_inst_def, enters_block_def, setup_callee_def,
+          venomInstTheory.entry_block_def, entry_prov_def, entry_taint_vars_def] >>
+  `!vs0 X stk PG G tn g i s. frame_reachable vs0 X stk PG G tn g i s ==>
+      X = B ==> frame_reachable vs0 C
+        (MAP (\d. d with cf_fn := unlift d.cf_fn) stk) PG G tn (unlift g) i s` by
+    (ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+     >- (rpt strip_tac >> gvs[] >>
+         irule frame_reachable_entry >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         irule frame_reachable_next >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         rename1 `enters_block g t s1` >>
+         `frame_reachable vs0 C (MAP (\d. d with cf_fn := unlift d.cf_fn) stk)
+            PG (entry_prov (unlift g) t G) (entry_taint_vars (unlift g) t tn)
+            (unlift g) i' s1` suffices_by simp[] >>
+         irule frame_reachable_block >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         irule frame_reachable_call >> metis_tac[])
+     >> rpt strip_tac >> gvs[] >>
+        drule frame_reachable_ret >> simp[] >> disch_then irule >> metis_tac[]) >>
+  `!vs0 X g i s. raw_reachable vs0 X g i s ==>
+      X = B ==> raw_reachable vs0 C (unlift g) i s` by
+    (ho_match_mp_tac contextRawReachableTheory.raw_reachable_ind >> rpt conj_tac
+     >- (rpt strip_tac >> gvs[] >>
+         irule contextRawReachableTheory.raw_reachable_entry >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         irule contextRawReachableTheory.raw_reachable_next >> metis_tac[])
+     >- (rpt strip_tac >> gvs[] >>
+         irule contextRawReachableTheory.raw_reachable_block >> metis_tac[])
+     >> rpt strip_tac >> gvs[] >>
+        drule contextRawReachableTheory.raw_reachable_callee >> simp[] >>
+        disch_then irule) >>
+  `fn_entry_label f = SOME lbl` by
+    (`fn_entry_label f = fn_entry_label fn` by
+       (pure_rewrite_tac[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def] >>
+        simp[Abbr `f`]) >>
+     simp[]) >>
+  `mem_inv raw_mem_ok B vs` by
+    (simp[unitMemInvTheory.mem_inv_raw_reachable] >> rpt strip_tac >>
+     qpat_assum `!vs0 X g i s. raw_reachable _ _ _ _ _ ==> _`
+       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+     qpat_x_assum `mem_inv raw_mem_ok C vs` mp_tac >>
+     simp[unitMemInvTheory.mem_inv_raw_reachable] >> strip_tac >>
+     first_x_assum drule >>
+     simp[unitMemInvTheory.raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
+  `ctx_has_dalloca B = ctx_has_dalloca C /\ fixed_region_reserved lo B` by
+    (conj_tac
+     >- simp[Abbr `B`, ctx_has_dalloca_def, EXISTS_MAP, venomInstTheory.fn_insts_def] >>
+     qpat_x_assum `fixed_region_reserved lo C` mp_tac >>
+     simp[Abbr `B`, fixed_region_reserved_def]) >>
+  `!g i s G tn. access_ok lo G (unlift g) i s = access_ok lo G g i s /\
+                 taint_ok (unlift g) tn i s = taint_ok g tn i s` by
+    simp[access_ok_def, taint_ok_def, in_revert_forward_def] >>
+  `!s tn R. final_taint vs B s tn R ==> final_taint vs C s tn R` by
+    (rpt gen_tac >> simp[final_taint_def] >> strip_tac >>
+     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+     qmatch_asmsub_rename_tac `frame_reachable vs B stk PG G T0 g i u` >>
+     qmatch_asmsub_rename_tac `step_inst k C i u = Halt v` >>
+     map_every qexists_tac [`MAP (\d. d with cf_fn := unlift d.cf_fn) stk`,
+       `PG`, `G`, `T0`, `unlift g`, `i`, `u`, `k`] >> simp[]) >>
+  `taint_within D B vs` by
+    (qpat_x_assum `taint_within D C vs` mp_tac >> simp[taint_within_def] >>
+     strip_tac >> conj_tac
+     >- (rpt gen_tac >> strip_tac >>
+         qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+           (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+         qpat_x_assum `!stk PG G tn fn inst s fuel s'. _ ==> _`
+           drule >> simp[] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       fn_entry_label g = fn_entry_label h /\ fn_cfg_edge g = fn_cfg_edge h /\
+       fn_insts g = fn_insts h` by
+    simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
+         FUN_EQ_THM, fn_cfg_edge_def, venomInstTheory.fn_insts_def] >>
+  `!g h. g.fn_blocks = h.fn_blocks ==> fn_reachable g = fn_reachable h` by
+    (rpt strip_tac >> simp[fn_reachable_def, FUN_EQ_THM] >> metis_tac[]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       (reachable_fn g).fn_blocks = (reachable_fn h).fn_blocks` by
+    (rpt strip_tac >>
+     `fn_cfg_edge g = fn_cfg_edge h /\ fn_reachable g = fn_reachable h` by metis_tac[] >>
+     `reachable_inst g = reachable_inst h` by
+       simp[FUN_EQ_THM, unitShapeDefsTheory.reachable_inst_def,
+            unitShapeDefsTheory.reachable_preds_def] >>
+     simp[unitShapeDefsTheory.reachable_fn_def]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       pointer_derived_vars g = pointer_derived_vars h /\ alloca_roots g = alloca_roots h` by
+    simp[FUN_EQ_THM, pointerConfinedDefsTheory.pointer_derived_vars_def,
+         pointerConfinedDefsTheory.pointer_use_vars_def,
+         pointerConfinedDefsTheory.pointer_use_step_step_def,
+         pointerConfinedDefsTheory.pointer_use_step_def,
+         pointerConfinedDefsTheory.alloca_roots_def, venomInstTheory.fn_insts_def] >>
+  `!P g h. g.fn_blocks = h.fn_blocks /\ g.fn_name = h.fn_name /\
+           g.fn_forced_alloc_positions = h.fn_forced_alloc_positions ==>
+           (fn_ptr_ok P g = fn_ptr_ok P h)` by
+    (rpt strip_tac >>
+     `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
+      alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
+     `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
+     simp[fn_ptr_ok_def, fn_pv_def, pointerConfinedDefsTheory.affine_pointer_ops_def,
+          pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+  `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
+    (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+  `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
+         fn_ptr_ok P (reachable_fn (lift g)) = fn_ptr_ok P (reachable_fn g)` by
+    (rpt gen_tac >> conj_tac >- (first_x_assum irule >> simp[]) >>
+     first_x_assum irule >>
+     `!g. (reachable_fn g).fn_name = g.fn_name /\
+          (reachable_fn g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
+       simp[unitShapeDefsTheory.reachable_fn_def] >>
+     simp[] >> first_x_assum irule >> simp[]) >>
+  `ptr_discipline lo B vs` by
+    (qpat_x_assum `ptr_discipline lo C vs` mp_tac >> simp[ptr_discipline_def] >>
+     strip_tac >> qexists_tac `P` >>
+     conj_tac >- (qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
+                  simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
+       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
+     first_x_assum drule >> simp[]) >>
+  `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
+            copy_phi_var op h x` by
+    (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
+     rpt conj_tac >> rpt strip_tac >>
+     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
+    (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
+     simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
+     metis_tac[]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
+    (rpt strip_tac >>
+     `(reachable_fn g).fn_blocks = (reachable_fn h).fn_blocks` by (first_x_assum irule >> simp[]) >>
+     `fn_insts g = fn_insts h /\ fn_insts (reachable_fn g) = fn_insts (reachable_fn h)` by
+       metis_tac[] >>
+     `retpc_var g = retpc_var h /\ retpc_var (reachable_fn g) = retpc_var (reachable_fn h)` by
+       metis_tac[] >>
+     simp[unitShapeDefsTheory.retpc_shape_ok_def, unitShapeDefsTheory.opaque_use_ok_def]) >>
+  `!g h. g.fn_blocks = h.fn_blocks /\ g.fn_name = h.fn_name ==>
+          o1_fn_shape B g = o1_fn_shape C h` by
+    (rpt strip_tac >>
+     `retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h /\
+      gas_var g = gas_var h /\ retpc_var g = retpc_var h` by metis_tac[] >>
+     `fn_entry_label g = fn_entry_label h /\ fn_insts g = fn_insts h` by metis_tac[] >>
+     `ctx_fn_names B = ctx_fn_names C` by simp[Abbr `B`] >>
+     simp[o1_fn_shape_def, wf_function_def, fn_inst_wf_def, unitShapeDefsTheory.fn_shape_ok_def,
+          unitShapeDefsTheory.first_block_no_preds_def, first_block_no_phi_def,
+          fn_has_entry_def, fn_succs_closed_def, fn_inst_ids_distinct_def,
+          fn_invoke_ok_def, fn_label_refs_ok_def, dretDesugarDefsTheory.no_dret_def,
+          venomInstTheory.fn_labels_def, entry_fn_no_params_def, entry_fn_no_return_def]) >>
+  `ctx_inst_ids_distinct B` by
+    (qpat_x_assum `ctx_inst_ids_distinct C` mp_tac >>
+     simp[Abbr `B`, ctx_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF]) >>
+  `!g. o1_fn_shape B (lift g) = o1_fn_shape C g` by
+    (gen_tac >> first_x_assum irule >> simp[]) >>
+  `o1_ctx_shape B` by
+    (qpat_x_assum `o1_ctx_shape C` mp_tac >>
+     simp[o1_ctx_shape_def] >> strip_tac >> conj_tac
+     >- (qpat_x_assum `ctx_wf C` mp_tac >>
+         simp[Abbr `B`, ctx_wf_def, ctx_distinct_fn_names_def, ctx_has_entry_def]) >>
+     qpat_x_assum `EVERY (o1_fn_shape C) C.ctx_functions` mp_tac >>
+     `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
+     simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
+    (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+     Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+  `!g h. g.fn_blocks = h.fn_blocks ==>
+       (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
+    (rpt strip_tac >>
+     `fn_cfg_edge g = fn_cfg_edge h /\ fn_entry_label g = fn_entry_label h /\
+      fn_reachable g = fn_reachable h /\ (!p. is_fn_path g p = is_fn_path h p)` by
+       metis_tac[] >>
+     simp[fn_defs_reach_uses_def, def_on_all_paths_def, cfgWfTheory.all_reachable_def]) >>
+  `EVERY (\g. g.fn_eom = NONE) B.ctx_functions /\ EVERY ssa_form B.ctx_functions /\
+   EVERY fn_defs_reach_uses B.ctx_functions /\ EVERY all_reachable B.ctx_functions /\
+   callee_first names B.ctx_functions` by
+    (`B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
+     `!g. fn_defs_reach_uses (lift g) = fn_defs_reach_uses g /\
+          all_reachable (lift g) = all_reachable g` by (gen_tac >> first_x_assum irule >> simp[]) >>
+     `!g. (lift g).fn_eom = g.fn_eom` by
+       (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
+     fs[EVERY_MEM, MEM_MAP, PULL_EXISTS, ssa_form_def, venomInstTheory.fn_insts_def,
+        callee_first_def, venomFnScheduleRunnerTheory.fn_invoke_targets_def, fcgDefsTheory.fcg_scan_function_def]) >>
+  (* Decorate the rebased source run and initialize the exact target row. *)
+  `EVERY wf_function B.ctx_functions` by
+    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  `EVERY (\g. EVERY inst_wf (fn_insts g)) B.ctx_functions` by
+    (qpat_assum `o1_ctx_shape B` (mp_tac o MATCH_MP o1_ctx_shape_instructions_wf) >> simp[]) >>
+  `?P. EVERY (fn_ptr_ok P) B.ctx_functions` by
+    (qpat_assum `ptr_discipline lo B vs` mp_tac >> pure_rewrite_tac[ptr_discipline_def] >>
+     strip_tac >> qexists_tac `P` >> fs[EVERY_MEM]) >>
+  `vs.vs_allocas = FEMPTY` by fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
+  qabbrev_tac `s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
+  `!k X g. X.ctx_entry = SOME name /\ lookup_function name X.ctx_functions = SOME g /\
+     fn_entry_label g = SOME lbl ==> run_context k X vs = run_blocks k X g s` by
+    simp[run_context_def, run_function_def, Abbr `s`, venomStateTheory.venom_state_component_equality] >>
+  `run_context fuel C vs = run_blocks fuel C fn s` by simp[] >>
+  qabbrev_tac `r = run_blocks fuel C fn s` >>
+  `run_blocks fuel B f s = r` by simp[Abbr `r`] >>
+  `!e. r <> Error e` by
+    (qpat_x_assum `terminates (run_context fuel C vs)` mp_tac >>
+     `run_context fuel C vs = r` by simp[Abbr `r`] >>
+     simp[] >> Cases_on `r` >> simp[passSimulationDefsTheory.terminates_def]) >>
+  `finite_run B f s r` by metis_tac[cj 3 finite_execution_complete] >>
+  drule finite_run_entry_active >> strip_tac >>
+  qabbrev_tac `q0 = JointConfig [] [] FEMPTY entry_taint f inst' p [] FEMPTY []
+    [OriginInitial s; OriginObserve (OriginSnapshot f [] FEMPTY FEMPTY inst' p)]` >>
+  `joint_initial vs B q0` by
+    (simp[Abbr `q0`] >> qunabbrev_tac `s` >> irule joint_initial_entry >> simp[] >>
+     qexists_tac `name` >> simp[]) >>
+  `decoration_entry f p q0` by simp[decoration_entry_def, decoration_at_def, Abbr `q0`] >>
+  `MEM f B.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `wf_function f /\ f.fn_eom = NONE` by fs[EVERY_MEM] >>
+  `ALL_DISTINCT (fn_labels f) /\ EVERY (\g. ALL_DISTINCT (fn_labels g)) B.ctx_functions` by
+    fs[wf_function_def, EVERY_MEM] >>
+  drule_all layout_stage_source_decoration >> strip_tac >>
+  `EVERY bb_well_formed f.fn_blocks` by fs[wf_function_def, EVERY_MEM] >>
+  `s.vs_allocas = FEMPTY` by simp[Abbr `s`] >>
+  `out with fn_bb_eom := f.fn_bb_eom = out` by simp[] >>
+  `lookup_function f.fn_name C'.ctx_functions = SOME out` by simp[Abbr `f`] >>
+  `?pos. layout_driver_row C' f out pos /\
+     layout_canonical_run D lo vs B C' q0 (MAP FST path) (MAP SND path) ass qe q0 0 f s out s` by
+    (`?fn' positions ctx reserved layout a.
+        lookup_function name C'.ctx_functions = SOME fn' /\ positions = layout.cl_positions /\
+        layout_stage_row ctx reserved f (fn' with fn_bb_eom := f.fn_bb_eom) layout /\
+        MEM f B.ctx_functions /\ enters_block fn' s p /\
+        layout_canonical_ready vs B q0 (MAP FST path) (MAP SND path) ass qe q0 0 a p /\
+        layout_ordinary_state D lo C' q0 (MAP FST path) (MAP SND path) a p p /\ control_agree p p` by
+       (irule layout_stage_entry_initial >> simp[Abbr `q0`] >> qexists_tac `rpolicy` >> simp[]) >>
+     `fn' = out` by (qpat_x_assum `lookup_function name C'.ctx_functions = SOME fn'` mp_tac >> simp[]) >>
+     `layout_driver_row C' f out positions` by
+       (simp[layout_driver_row_def] >> map_every qexists_tac [`ctx`, `reserved`, `layout`] >>
+        gvs[]) >>
+     qexists_tac `positions` >> simp[layout_canonical_run_def] >> conj_tac
+     >- (qexists_tac `positions` >> simp[]) >>
+     map_every qexists_tac [`a`, `p`, `p`] >> gvs[]) >>
+  `activation_depth q0 = 0` by simp[Abbr `q0`, frameActivationCacheTheory.activation_depth_def] >>
+  `layout_cut_safe D lo (SUC (LENGTH vs.vs_gas_readings)) vs B qe` by
+    (irule layout_cut_safe_whole_run >> simp[]) >>
+  `?r'. run_blocks fuel C' out s = r' /\ finite_run C' out s r' /\
+     layout_canonical_OutR D lo vs B C' q0 (MAP FST path) (MAP SND path)
+       ass qe q0 0 qe (0 + LENGTH path) f s out s r r' /\
+     run_events_agree B C' f s out s r r'` by
+    (irule layout_stage_selected_run_fuel_headroom_static >> simp[] >>
+     conj_tac >- (qexists_tac `P` >> simp[]) >>
+     conj_tac >- (qexists_tac `names` >> simp[]) >>
+     conj_tac >- (qexists_tac `rpolicy` >> simp[]) >>
+     conj_tac >- (qexists_tac `SUC (LENGTH vs.vs_gas_readings)` >> simp[]) >>
+     conj_tac >- (qexists_tac `path` >>
+                  qpat_x_assum `!k. k < LENGTH path ==> resolved_annotation_edge _ _ _ _ _ _ _ _ _`
+                    mp_tac >> simp[]) >>
+     qexists_tac `d` >> simp[]) >>
+  `!ret t. r <> IntRet ret t` by
+    (qpat_assum `o1_ctx_shape C` (mp_tac o MATCH_MP o1_ctx_shape_no_intret) >>
+     disch_then (qspecl_then [`fuel`, `vs`] mp_tac) >> simp[Abbr `r`]) >>
+  `dead_result_rel D r r'` by
+    (qhdtm_x_assum `layout_canonical_OutR` (mp_tac o REWRITE_RULE [layout_canonical_OutR_def]) >>
+     qpat_x_assum `!ret t. r <> IntRet ret t` mp_tac >>
+     rpt (pop_assum kall_tac) >> Cases_on `r` >> Cases_on `r'` >>
+     simp[layout_canonical_result_def]) >>
+  `C'.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >>
+  `fn_entry_label out = SOME lbl` by
+    (qpat_x_assum `layout_driver_row C' f out pos` mp_tac >>
+     simp[layout_driver_row_def] >> strip_tac >>
+     `fn_entry_label out = fn_entry_label f` suffices_by simp[] >>
+     qpat_x_assum `layout_stage_row _ _ f out _` mp_tac >>
+     simp[layout_stage_row_def, apply_context_concretize_layout_def, apply_concretize_layout_def] >>
+     strip_tac >>
+     qspecl_then [`layout.cl_positions`, `f`] mp_tac (GEN_ALL concretize_positions_entry_label) >>
+     qpat_assum `fn_entry_label f = SOME lbl` mp_tac >>
+     pure_rewrite_tac[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def] >>
+     simp[]) >>
+  `run_context fuel C' vs = r'` by
+    (pure_rewrite_tac[run_context_def, run_function_def] >> simp[Abbr `s`]) >>
+  `run_context fuel C vs = r` by simp[Abbr `r`] >>
+  conj_tac >- simp[] >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  `decorated_run B f s (Abort Revert_abort post) q0 0 path qe d` by
+    (qpat_assum `r = Abort Revert_abort post` (SUBST1_TAC o SYM) >>
+     first_assum ACCEPT_TAC) >>
+  irule (cj 3 layout_selected_payload_induction) >> simp[] >>
+  goal_assum (drule_at (Pat `layout_canonical_run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  simp[] >> map_every qexists_tac [`P`, `d`, `fuel`, `names`, `qe`, `rpolicy`, `path`] >>
+  qpat_x_assum `!k. k < LENGTH path ==> resolved_annotation_edge _ _ _ _ _ _ _ _ _`
+    mp_tac >> simp[]
 QED
 
 Theorem layout_stage_terminating_context_fuel_headroom_static:
