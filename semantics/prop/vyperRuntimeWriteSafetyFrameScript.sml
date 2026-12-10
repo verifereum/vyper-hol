@@ -5,7 +5,7 @@ Ancestors
   vyperInterpreter vyperTypeSystem vyperRuntimeWriteSafety
   vyperMachineFrame vyperCallOutcomeFrame vyperStatePreservation
   vyperImmutablesPreservation vyperScopePreservation vyperCreateFrame
-  vyperStoragePlaceProvenance vyperEvalFrame vyperPlaceFrames
+  vyperStoragePlaceProvenance vyperEvalFrame vyperPlaceFrames vyperSubscriptOverlap
 Libs monadsyntax evalWalkLib
 
 val () = monadsyntax.enable_monad "vyper_evaluation";
@@ -173,13 +173,14 @@ Theorem runtime_imms_array_mutation[local]:
     p <- get_place pv;
     tv <- eval_expr cx e;
     v <- read_result cx tv;
-    recheck_target_indices cx anc;
+    (if target_argument_rechecks cx t e then recheck_target_indices cx anc else return ());
     mutate p v
   od)
 Proof
   strip_tac >>
   `state_rel_frame (\s t. t.immutables = s.immutables) (eval_target_reference cx t)` by
     (simp[imms_frame_result] >> metis_tac[]) >>
+  Cases_on `target_argument_rechecks cx t e` >> simp[] >>
   rpt IMMS_STEP >> fs[] >>
   drule runtime_imms_get_place >> strip_tac >>
   first_x_assum irule >> metis_tac[]

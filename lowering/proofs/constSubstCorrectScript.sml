@@ -1928,7 +1928,8 @@ Proof
     loc <- target;
     tv <- eval_expr cx e;
     v <- read_result cx tv;
-    recheck_target_indices cx (SND loc);
+    (if target_argument_rechecks cx bt e then recheck_target_indices cx (SND loc)
+     else return ());
     append_place cx (FST loc) v
   od` by
     (qunabbrev_tac `target` >>
@@ -1950,8 +1951,10 @@ Proof
   BETA_TAC >> irule protected_cell_frame_bind >> simp[] >> rpt strip_tac >>
   irule protected_cell_frame_bind >> simp[protected_cell_frame_reads] >>
   rpt strip_tac >> simp_tac bool_ss [ignore_bind_def] >>
-  irule protected_cell_frame_bind >> simp[protected_cell_frame_recheck_indices] >>
-  rpt strip_tac >>
+  irule protected_cell_frame_bind >> reverse conj_tac
+  >- (IF_CASES_TAC >- MATCH_ACCEPT_TAC protected_cell_frame_recheck_indices >>
+      simp[state_rel_frame_result, return_def, protected_cell_frame_def]) >>
+  rpt strip_tac >> BETA_TAC >>
   irule (cj 2 protected_cell_frame_mutations) >>
   irule typed_target_place_excludes_constant >>
   metis_tac[typed_append_target]
@@ -3124,8 +3127,10 @@ Proof
    rpt strip_tac >> simp_tac bool_ss [] >>
    irule protected_cell_frame_read_tail >> gen_tac >>
    simp_tac bool_ss [ignore_bind_def] >>
-   irule protected_cell_frame_bind >> simp[protected_cell_frame_recheck_indices] >>
-   rpt strip_tac >>
+   irule protected_cell_frame_bind >> reverse conj_tac
+   >- (IF_CASES_TAC >> simp[protected_cell_frame_recheck_indices,
+                           protected_cell_frame_return]) >>
+   rpt strip_tac >> BETA_TAC >>
    FIRST [irule (cj 2 protected_cell_frame_mutations),
           first_x_assum match_mp_tac] >>
    irule typed_target_place_excludes_constant >>
@@ -5456,6 +5461,59 @@ Proof
     (gvs[const_subst_context_def] >> metis_tac[]) >>
   gvs[const_results_related_def] >>
   metis_tac[closed_constant_no_local_place]
+QED
+
+Theorem const_subst_target_argument_rechecks:
+  const_subst_context roots cx env E mods art /\ const_cells_agree roots st ==>
+  target_argument_rechecks cx (subst_consts_btarget E bt) (subst_consts_expr E e) =
+  target_argument_rechecks cx bt e
+Proof
+  strip_tac >> Cases_on `roots = []`
+  >- (gvs[] >> drule const_subst_empty_roots_env >>
+      simp[subst_consts_expr_empty]) >>
+  drule_all const_subst_nonempty_roots_modules >> strip_tac >>
+  `?src id. checked_frame_context cx mods art src id env` by
+    (Cases_on `roots` >> gvs[] >> PairCases_on `h` >>
+     gvs[const_subst_context_def] >> metis_tac[]) >>
+  `ALL_DISTINCT (MAP FST mods)` by
+    (gvs[checked_frame_context_def] >>
+     drule check_contract_runtime_namespaces >>
+     simp[contract_namespaces_ok_def]) >>
+  `!id r. ALOOKUP E id = SOME r ==>
+     constant_expr mods r /\ declared_constant mods NONE id` by
+    (rpt gen_tac >> strip_tac >> conj_tac
+     >- (gvs[const_subst_context_def] >> metis_tac[]) >>
+     drule_all const_subst_range_tracked >>
+     metis_tac[const_subst_tracked_declared]) >>
+  `!t. int_calls_expr (target_to_expr t) = int_calls_target t /\
+      nonconstant_reads mods (accesses_expr (target_to_expr t)) =
+      nonconstant_reads mods (accesses_target t)` by
+    (ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+     simp[vyperSubscriptOverlapTheory.target_to_expr_def,
+         vyperTypeCallGraphTheory.int_calls_expr_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def,
+         targetOverlapAccessTheory.nonconstant_reads_append,
+         vyperSubscriptOverlapTheory.nonconstant_reads_def] >>
+     qx_gen_tac `ns` >> PairCases_on `ns` >>
+     simp[vyperSubscriptOverlapTheory.nonconstant_reads_def] >>
+     Cases_on `ALOOKUP mods ns0` >>
+     simp[vyperSubscriptOverlapTheory.nonconstant_reads_def]) >>
+  drule_all (cj 2 subst_consts_nonconstant_reads_aux) >>
+  disch_then (qspec_then `bt` assume_tac) >>
+  drule_all (cj 2 subst_consts_index_effects_aux) >>
+  disch_then (qspec_then `bt` strip_assume_tac) >>
+  `nonconstant_reads mods (expr_accesses mods (target_to_expr (subst_consts_btarget E bt))) =
+   nonconstant_reads mods (expr_accesses mods (target_to_expr bt))` by
+    simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         targetOverlapAccessTheory.nonconstant_reads_append] >>
+  `!x. (MEM (WriteAcc x) (expr_accesses mods (subst_consts_expr E e)) <=>
+         MEM (WriteAcc x) (expr_accesses mods e)) /\
+        (MEM RiskyAcc (expr_accesses mods (subst_consts_expr E e)) <=>
+         MEM RiskyAcc (expr_accesses mods e))` by
+    (gen_tac >> irule subst_consts_index_hazards >> metis_tac[]) >>
+  simp[target_argument_rechecks_def, vyperSubscriptOverlapTheory.target_argument_overlap_def,
+       targetOverlapAccessTheory.any_written_MEM]
 QED
 
 Theorem value_or_const_capture_success:

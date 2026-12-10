@@ -6,7 +6,7 @@ Ancestors
   supportedStmts vyperPlaceFrames supportedExprs vyperInterpreter vyperCallOutcomeFrame
   vyperStatePreservation supportedExprForms supportedExprTraverse
   vyperEvalExprPreservesScopesDom vyperPlaceResultTyping vyperTypeSystem vyperTypeEnvExtension vyperTypeArgFits vyperCreate vyperCreateFrame
-  vyperLocalAccessFrame supportedTraverseFalse
+  vyperLocalAccessFrame supportedTraverseFalse vyperSubscriptOverlap
 
 (* select_result, extend_place and lookup_global record a storage
    observation, so their end state is the start state with a longer
@@ -1417,8 +1417,10 @@ Theorem array_update_projection_frame[local]:
     MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes
 Proof
   Cases >> rpt gen_tac >> strip_tac >>
+  Cases_on `target_argument_rechecks cx bt rhs` >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), pairTheory.EXISTS_PROD] >> strip_tac >>
+  simp[Once evaluate_def, bind_def, ignore_bind_def, return_def,
+       AllCaseEqs(), pairTheory.EXISTS_PROD] >> strip_tac >>
   imp_res_tac (cj 7 eval_name_projection_reference_mutual) >>
   imp_res_tac get_place_state >> imp_res_tac read_result_state >>
   TRY (qpat_assum `recheck_target_indices _ _ _ = _`

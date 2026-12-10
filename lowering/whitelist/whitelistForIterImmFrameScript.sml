@@ -606,7 +606,8 @@ fun TYPED_IMMUTABLE_ARRAY_TAC finish =
         simp[eval_target_place_eq, eval_base_place_def, bind_def, return_def] >>
       drule_all typed_target_immutable >> strip_tac >>
       Cases_on `place_result` >>
-      simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+      Cases_on `target_argument_rechecks cx bt rhs` >>
+      simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, AllCaseEqs(),
            pairTheory.FORALL_PROD, pairTheory.UNCURRY] >> strip_tac >>
       imp_res_tac read_result_state >>
       TRY (qpat_assum `recheck_target_indices _ _ _ = _`

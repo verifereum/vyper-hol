@@ -4,6 +4,7 @@ Ancestors
   loweringPosts stmtLowering exprLowering compileEnv emitHelper emitHelperProps
   exprLoweringProps venomState venomInst venomExecSemantics
   stateFrame stmtLoweringMono vyperInterpreter vyperState finite_map list words
+  vyperSubscriptOverlap
 Libs monadsyntax
 
 Theorem append_resolved_word_code_parts:
@@ -394,6 +395,7 @@ Theorem eval_append_name_no_recheck:
      append_place cx p v
   od
 Proof
+  Cases_on `target_argument_rechecks cx (NameTarget id) e` >>
   `recheck_target_indices cx [] = return ()` by
     simp[FUN_EQ_THM, recheck_target_indices_def] >>
   simp[Once evaluate_def, eval_target_place_eq, eval_base_place_eqs,

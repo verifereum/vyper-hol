@@ -25,7 +25,9 @@ Theorem linked_replay_write_cases:
     !s. const_cells_agree roots s ==>
       eval_stmt cx (subst_consts_stmt_mods E (AugAssign ty bt bop e)) s =
       eval_stmt cx (AugAssign ty bt bop e) s) /\
-  (IS_SOME (type_stmt env ret (Append bt e)) ==>
+  (IS_SOME (type_stmt env ret (Append bt e)) /\
+   target_argument_rechecks cx (subst_consts_btarget_mods E bt) (subst_consts_expr_mods E e) =
+     target_argument_rechecks cx bt e ==>
     !s. const_cells_agree roots s ==>
       eval_stmt cx (subst_consts_stmt_mods E (Append bt e)) s =
       eval_stmt cx (Append bt e) s)

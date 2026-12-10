@@ -877,7 +877,8 @@ fun CAPTURE_IMMUTABLE_TARGET_TAC evaluation =
        PairCases_on `captured`);
 
 val IMMUTABLE_ARRAY_PREFIX_TAC =
-  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+  Cases_on `target_argument_rechecks cx t e` >>
+  simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, AllCaseEqs(),
        pairTheory.FORALL_PROD, pairTheory.UNCURRY] >> strip_tac >>
   imp_res_tac get_place_state >> imp_res_tac read_result_state >>
   TRY (qpat_assum `recheck_target_indices _ _ _ = _`

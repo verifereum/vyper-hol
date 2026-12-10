@@ -3,6 +3,7 @@ Theory s1PrefixAppendSourceChildren
 Ancestors
   s1PrefixCompose s1PrefixProps vyperInterpreter vyperState vyperStorageTrace
   guardMutationTrace vyperEvalFrame[qualified] list sum
+  vyperSubscriptOverlap
 
 Theorem gas_prefix_full_trace_cong[local]:
   (!st. (SND (source st)).storage_trace = (SND (source' st)).storage_trace) ==>
@@ -40,9 +41,14 @@ Proof
   rename1 `read_result cx raw rhs_st = (read_res,read_st)` >>
   Cases_on `read_res` >> simp[bind_def] >>
   rename1 `read_result cx raw rhs_st = (INL v,read_st)` >>
-  Cases_on `recheck_target_indices cx captured1 read_st` >>
-  rename1 `recheck_target_indices cx captured1 read_st = (recheck_res,recheck_st)` >>
-  `recheck_st = read_st` by metis_tac[vyperEvalFrameTheory.recheck_target_indices_state, pairTheory.SND] >>
+  qabbrev_tac `recheck =
+    if target_argument_rechecks cx target e then recheck_target_indices cx captured1
+    else return ()` >>
+  Cases_on `recheck read_st` >>
+  rename1 `recheck read_st = (recheck_res,recheck_st)` >>
+  `SND (recheck read_st) = read_st` by
+    (simp[NoAsms, Abbr `recheck`] >> IF_CASES_TAC >>
+     simp[return_def, vyperEvalFrameTheory.recheck_target_indices_state]) >>
   Cases_on `recheck_res` >> gvs[ignore_bind_def, bind_def] >>
   rename1 `get_place captured0 ref_st = (INL p,place_st)` >>
   Cases_on `append_place cx p v read_st` >>

@@ -2434,8 +2434,9 @@ Theorem append_outcome_scopes[local]:
   res <> INR BreakException /\ res <> INR ContinueException
 Proof
   strip_tac >> conj_tac
-  >- (pop_assum mp_tac >>
-      simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
+  >- (qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+      Cases_on `target_argument_rechecks cx bt e` >>
+      simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, AllCaseEqs()] >>
       strip_tac >>
       `MAP FDOM (SND (eval_target_reference cx bt es)).scopes =
        MAP FDOM es.scopes` by
@@ -2449,7 +2450,10 @@ Proof
       imp_res_tac vyperPlaceFramesTheory.get_place_state >>
       imp_res_tac eval_expr_preserves_scopes_dom >>
       imp_res_tac read_result_state >> imp_res_tac append_place_scopes_dom >>
-      gvs[] >> metis_tac[vyperEvalFrameTheory.recheck_target_indices_state, pairTheory.SND]) >>
+      gvs[return_def] >>
+      qpat_x_assum `recheck_target_indices _ _ _ = _`
+        (mp_tac o AP_TERM ``SND : (unit + exception) # evaluation_state -> evaluation_state``) >>
+      simp[vyperEvalFrameTheory.recheck_target_indices_state] >> strip_tac >> gvs[]) >>
   Cases_on `res` >> simp[] >>
   irule (cj 1 vyperTypeEvalProofsTheory.stmt_no_control_escape_eval_no_loop_control) >>
   qexistsl_tac [`cx`, `Append bt e`, `es`, `ee`] >>

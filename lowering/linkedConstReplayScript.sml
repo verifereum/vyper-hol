@@ -57,6 +57,10 @@ Proof
   `!src id r. ALOOKUP E (src,id) = SOME r ==>
      declared_constant mods src id /\ constant_expr mods r /\
      vyperSubscriptOverlap$accesses_expr r = []` by metis_tac[] >>
+  `!bt e. target_argument_rechecks cx (subst_consts_btarget_mods E bt) (subst_consts_expr_mods E e) =
+          target_argument_rechecks cx bt e` by
+    (rpt gen_tac >> irule linked_replay_target_argument_rechecks >>
+     qexists_tac `mods` >> simp[] >> metis_tac[]) >>
   `!shadow. ok shadow ==>
     !src id r. ALOOKUP E (src,id) = SOME r ==>
        declared_constant mods src id /\ constant_expr mods r /\
@@ -321,6 +325,7 @@ Proof
          qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>
          qpat_assum `IS_SOME (type_stmt shadow ret _)` (irule_at Any) >>
          rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+           first_assum MATCH_ACCEPT_TAC ORELSE
            first_assum (qspec_then `e` ACCEPT_TAC) ORELSE
            (rpt strip_tac >>
             qpat_assum `!t. IS_SOME (type_place_target shadow t) ==> _`

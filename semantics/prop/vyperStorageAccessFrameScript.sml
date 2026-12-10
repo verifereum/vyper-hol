@@ -876,7 +876,9 @@ val frame_array_action = ``\cx bt e (m:place -> value -> evaluation_state ->
     bind (get_place pv) (\p.
       bind (eval_expr cx e) (\rhs.
         bind (read_result cx rhs) (\v.
-          ignore_bind (recheck_target_indices cx anc) (m p v)))))``;
+          ignore_bind
+            (if target_argument_rechecks cx bt e then recheck_target_indices cx anc
+             else return ()) (m p v)))))``;
 
 Theorem frame_array_capture_typed[local]:
   type_place_target env bt = SOME vt /\ ^typed_state env cx st /\
@@ -977,11 +979,15 @@ Proof
       rename1 `read_result cx rhs s2 = (rr,s2)` >>
       reverse (Cases_on `rr`) >> gvs[]
       >- (qexists_tac `[]` >> simp[]) >>
-      Cases_on `recheck_target_indices cx anc s2` >>
-      `SND (recheck_target_indices cx anc s2) = s2` by
-        simp[vyperEvalFrameTheory.recheck_target_indices_state] >>
+      qabbrev_tac `recheck =
+        if target_argument_rechecks cx bt e then recheck_target_indices cx anc
+        else return ()` >>
+      Cases_on `recheck s2` >>
+      `SND (recheck s2) = s2` by
+        (simp[NoAsms, Abbr `recheck`] >> IF_CASES_TAC >>
+         simp[return_def, vyperEvalFrameTheory.recheck_target_indices_state]) >>
       gvs[ignore_bind_def, bind_def] >>
-      rename1 `recheck_target_indices cx anc s2 = (ck,s2)` >>
+      rename1 `recheck s2 = (ck,s2)` >>
       reverse (Cases_on `ck`) >> gvs[]
       >- (qexists_tac `[]` >> simp[]) >>
       drule_all (BETA_RULE frame_array_load_typed) >> strip_tac >>

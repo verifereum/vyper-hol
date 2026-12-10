@@ -839,6 +839,8 @@ Proof
     (qpat_x_assum `IS_SOME (type_stmt _ _ _)` mp_tac >>
      simp[type_stmt_def, optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >>
      rpt strip_tac >> gvs[]) >>
+  drule_all_then assume_tac
+    (Q.INST [`bt` |-> `bt`, `e` |-> `e`] const_subst_target_argument_rechecks) >>
   `const_computations_related $= (eval_target_reference cx bt)
      (eval_target_reference cx (subst_consts_btarget E bt)) st` by
     (simp[const_computations_related_eq] >> metis_tac[]) >>

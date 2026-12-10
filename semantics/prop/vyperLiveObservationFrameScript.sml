@@ -7,6 +7,7 @@ Ancestors
   vyperReadOnlyEval vyperCallOutcomeFrame vyperMachineFrame vyperEvalFrame
   vyperImmutablesPreservation vyperCreateFrame vyperStatePreservation
   vyperGuardedTargetBind vyperProtectedImmutableFrame vyperStorageBackend vyperPlaceFrames
+  vyperSubscriptOverlap
 Libs evalWalkLib
 
 val cell = ``\(st:evaluation_state). obs st.immutables : bool``;
@@ -168,7 +169,7 @@ fun LIVE_CAPTURED_ARRAY mutation =
     `\pl ancestors. do
       tv <- eval_expr cx rhs;
       v <- read_result cx tv;
-      recheck_target_indices cx ancestors;
+      (if recheck then recheck_target_indices cx ancestors else return ());
       ^mutation cx pl v
     od` (Q.GEN `next` live_captured_target_bind))
   in
@@ -182,7 +183,9 @@ fun LIVE_CAPTURED_ARRAY mutation =
       simp[Once evaluate_def, bind_def] >>
     qpat_assum `!cx target s pl t. _ /\ _ /\ _ /\ eval_target_place cx target s = _ /\ _ ==> _`
       (drule_at_then (Pat `eval_target_place _ _ _ = _`) mp_tac) >>
-    simp[] >> strip_tac >> rpt LIVE_STEP
+    simp[] >> strip_tac >>
+    qmatch_goalsub_rename_tac `target_argument_rechecks cx target rhs` >>
+    Cases_on `target_argument_rechecks cx target rhs` >> simp[] >> rpt LIVE_STEP
   end;
 val LIVE_APPEND = LIVE_CAPTURED_ARRAY ``append_place``;
 val LIVE_EXTEND = LIVE_CAPTURED_ARRAY ``extend_array_place`` >>

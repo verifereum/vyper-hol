@@ -113,7 +113,7 @@ Proof
      asm_simp_tac (srw_ss())
        [stmt_env_def, declare_stmt_local_def, compile_stmt_def,
         exprLoweringTheory.expr_can_mutate_def, stmtLoweringTheory.target_in_slot_storage_def,
-        stmtLoweringTheory.target_to_expr_def, compile_assign_value_def,
+        vyperSubscriptOverlapTheory.target_to_expr_def, compile_assign_value_def,
         comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
      Cases_on `compile_expr cenv (expr_type e) e sa` >>
      rename1 `compile_expr _ _ _ _ = (src_vv, st2)` >>

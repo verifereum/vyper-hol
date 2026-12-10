@@ -7,6 +7,7 @@ Ancestors
   vyperTypeCallStackSoundness vyperTypeEvalStoragePreservation
   vyperFiniteStoragePreservation guardMutationTrace
   vyperTypeEvalCaseProofs vyperTypeEvalProofs vyperEvalFrame vyperPlaceFrames pair
+  vyperSubscriptOverlap
 Libs
   guardSourceSchemaLib
 
@@ -566,7 +567,15 @@ fun finite_prefix_array_update statement trace_unchanged =
       rename1 `eval_expr cx e st1 = (expr_res,st2)` >>
       disch_then (mk_asm "update") >>
       `st'.storage_trace = st2.storage_trace` by
-        (asm "update" (mp_tac o MATCH_MP array_update_trace) >>
+        (Cases_on `target_argument_rechecks cx bt e`
+         >- (asm "update" mp_tac >> asm_rewrite_tac[] >>
+             disch_then (mp_tac o MATCH_MP array_update_trace) >>
+             metis_tac[trace_unchanged]) >>
+         asm "update" mp_tac >> simp[ignore_bind_def, bind_def, return_def] >>
+         disch_then (mp_tac o MATCH_MP (array_update_trace
+           |> Q.INST [`ancestors` |-> `[]`]
+           |> SIMP_RULE (srw_ss())
+             [ignore_bind_def, bind_def, recheck_target_indices_def, return_def])) >>
          metis_tac[trace_unchanged]) >>
       `?xs. st2.storage_trace = st1.storage_trace ++ xs` by
         metis_tac[storage_trace_frame_prefix, cj 5 evaluate_storage_trace_frame] >>

@@ -91,7 +91,7 @@ Theorem machine_frame_local_array_update:
         p <- get_place pv;
         r <- eval_expr cx e;
         v <- read_result cx r;
-        recheck_target_indices cx anc;
+        (if recheck then recheck_target_indices cx anc else return ());
         mutate p v
      od)
 Proof
@@ -108,7 +108,8 @@ Proof
   gvs[get_place_def, return_def] >>
   irule machine_frame_bind >> simp[] >> gen_tac >>
   irule machine_frame_bind >> simp[machine_frame_read_result] >> gen_tac >>
-  irule machine_frame_sequence >> simp[vyperEvalFrameTheory.machine_frame_recheck_target_indices]
+  irule machine_frame_sequence >>
+  Cases_on `recheck` >> simp[vyperEvalFrameTheory.machine_frame_recheck_target_indices]
 QED
 
 
@@ -146,7 +147,8 @@ Proof
   gen_tac >> BETA_TAC >> match_mp_tac machine_frame_bind >>
   simp[machine_frame_read_result, ignore_bind_def] >>
   gen_tac >> match_mp_tac machine_frame_bind >>
-  simp[machine_frame_recheck_target_indices, machine_frame_append_memory_place]
+  simp[machine_frame_append_memory_place] >>
+  IF_CASES_TAC >> simp[machine_frame_recheck_target_indices]
 QED
 
 Theorem machine_frame_stmt_augassign:

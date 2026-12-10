@@ -10,7 +10,7 @@ Ancestors
   vyperPlaceTyping vyperPlaceFrames vyperPlaceStoragePreservation
   vyperTypeCallGraph vyperInterpreter vyperState vyperValue
   vyperStaticCallFrame vyperReadOnlyCalls vyperStatePreservation
-  vyperTypeEvalCaseProofs vyperTypeEvalProofs
+  vyperTypeEvalCaseProofs vyperTypeEvalProofs vyperSubscriptOverlap
 Libs
   wordsLib
 
@@ -2329,10 +2329,14 @@ val finite_array_read_tac =
   reverse (Cases_on `loaded`) >- (simp[NoAsms] >> strip_tac >> gvs[]) >>
   rename1 `read_result cx rhs st2 = (INL v,st2)` >>
   simp_tac (srw_ss())[bind_def, ignore_bind_def] >>
-  Cases_on `recheck_target_indices cx anc st2` >>
-  rename1 `recheck_target_indices cx anc st2 = (checked,post)` >>
-  `SND (recheck_target_indices cx anc st2) = st2` by
-    simp[NoAsms, vyperEvalFrameTheory.recheck_target_indices_state] >>
+  qabbrev_tac `recheck =
+    if target_argument_rechecks cx bt e then recheck_target_indices cx anc
+    else return ()` >>
+  Cases_on `recheck st2` >>
+  rename1 `recheck st2 = (checked,post)` >>
+  `SND (recheck st2) = st2` by
+    (simp[NoAsms, Abbr `recheck`] >> IF_CASES_TAC >>
+     simp[return_def, vyperEvalFrameTheory.recheck_target_indices_state]) >>
   gvs[] >>
   rename1 `eval_expr cx e st1 = (INL rhs,st2)` >>
   reverse (Cases_on `checked`) >- (simp[NoAsms] >> strip_tac >> gvs[]) >>

@@ -411,6 +411,14 @@ Definition subscript_reads_base_def:
 End
 
 
+Definition target_argument_rechecks_def:
+  target_argument_rechecks cx t e =
+    target_argument_overlap
+      (case ALOOKUP cx.sources cx.txn.target of NONE => [] | SOME mods => mods)
+      t e
+End
+
+
 Theorem subscript_reads_base_through_dynarray:
   subscript_reads_base cx e1 e2 ⇒
   is_ArrayT (expr_type e1) ∧
@@ -1634,7 +1642,8 @@ Definition evaluate_def:
     p <- get_place pv;
     tv <- eval_expr cx e;
     v <- read_result cx tv;
-    recheck_target_indices cx ancestors;
+    (if target_argument_rechecks cx t e then
+       recheck_target_indices cx ancestors else return ());
     append_place cx p v
   od ∧
   eval_stmt cx (Extend t e) = do
@@ -1642,7 +1651,8 @@ Definition evaluate_def:
     p <- get_place pv;
     tv <- eval_expr cx e;
     v <- read_result cx tv;
-    recheck_target_indices cx ancestors;
+    (if target_argument_rechecks cx t e then
+       recheck_target_indices cx ancestors else return ());
     extend_array_place cx p v
   od ∧
   eval_stmt cx (Assign (BaseTarget t) e) = do

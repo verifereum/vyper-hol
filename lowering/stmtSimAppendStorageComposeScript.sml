@@ -593,7 +593,10 @@ Theorem eval_append_storage_bind:
     ignore_bind (record_storage_event observation)
       (bind (bind (eval_expr cx e) (read_result cx)) (append_place cx p))
 Proof
-  strip_tac >> PairCases_on `nid` >> simp[FUN_EQ_THM] >> gen_tac >>
+  strip_tac >>
+  `recheck_target_indices cx [] = return ()` by
+    simp[FUN_EQ_THM, recheck_target_indices_def] >>
+  PairCases_on `nid` >> simp[FUN_EQ_THM] >> gen_tac >>
   qpat_x_assum `!st. eval_target_place _ _ st = _` (qspec_then `x` mp_tac) >>
   simp[eval_target_place_eq, eval_base_place_eqs, Once evaluate_def,
        bind_def, ignore_bind_def, record_storage_event_def, return_def] >>

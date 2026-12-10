@@ -3,6 +3,7 @@ Theory targetPureWalkScopes
 Ancestors
   stmtLowering exprLowering notMutateExprScopes vyperInterpreter vyperState
   vyperScopePreservation vyperPlaceFrames vyperStatePreservation
+  vyperSubscriptOverlap
 
 Theorem target_walk_scopes:
   !bt cenv cx es pv ee.
