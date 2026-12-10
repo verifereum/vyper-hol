@@ -88,7 +88,6 @@ Theorem subscript_expr_result_slot_region_from_pop:
         storage_subregion root path delta leaf /\
         slot = n2w off + n2w delta
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   gen_tac >> disch_tac >> measureInduct_on `expr_size e` >>
   Cases_on `e` >> rpt gen_tac
   >- simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, AllCaseEqs()]
@@ -96,7 +95,7 @@ Proof
       simp[Once evaluate_def] >> rpt strip_tac >>
       irule eval_base_place_observed_region >>
       qexistsl [`TopLevelNameTarget (nsid0,nsid1)`, `cx`, `st`] >>
-      simp[Once evaluate_def])
+      simp[eval_base_place_eqs])
   >- (rename1 `FlagMember ann nsid mid` >> PairCases_on `nsid` >>
       simp[Once evaluate_def, lookup_flag_mem_def, bind_def,
            vyperMiscTheory.option_CASE_rator, lift_option_type_def,
@@ -111,11 +110,8 @@ Proof
   >- simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, AllCaseEqs()]
   >- suspend "pop"
   >> suspend "call"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_expr_result_slot_region_from_pop[ifexp]:
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
   qpat_x_assum `conditional_result _ _ _ = _` mp_tac >>
@@ -125,9 +121,7 @@ Resume subscript_expr_result_slot_region_from_pop[ifexp]:
   simp[conditional_result_def, bind_def, return_def, AllCaseEqs()] >>
   simp[COND_RATOR, bind_def, return_def, AllCaseEqs()]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_expr_result_slot_region_from_pop[pop]:
   rename1 `Pop ann bt` >>
   `!env. type_place_expr env (Pop ann bt) = NONE`
@@ -136,9 +130,7 @@ Resume subscript_expr_result_slot_region_from_pop[pop]:
   qpat_x_assum `!y. expr_size y < _ ==> _` kall_tac >>
   first_x_assum drule_all >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_expr_result_slot_region_from_pop[call]:
   rename1 `Call ann dest es dflt` >>
   DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
@@ -156,9 +148,7 @@ Resume subscript_expr_result_slot_region_from_pop[call]:
   >~ [`eval_raw_call`] >- (drule eval_raw_call_success_value >> simp[]) >>
   drule eval_create_operands_success_value >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_expr_result_slot_region_from_pop[attribute]:
   rename1 `Attribute ann obj fld` >>
   `!env. type_place_expr env (Attribute ann obj fld) = NONE`
@@ -177,9 +167,7 @@ Resume subscript_expr_result_slot_region_from_pop[attribute]:
   qpat_x_assum `!y. expr_size y < _ ==> _` (qspec_then `obj` mp_tac) >>
   simp[expr_size_def] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_expr_result_slot_region_from_pop[subscript]:
   rename1 `Subscript ann obj idx` >>
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >>
@@ -212,5 +200,4 @@ Resume subscript_expr_result_slot_region_from_pop[subscript]:
   qpat_x_assum `!y. expr_size y < _ ==> _` (qspec_then `obj` mp_tac) >>
   simp[expr_size_def, MEM_APPEND] >> metis_tac[]
 QED
-*)
-(* Finalise subscript_expr_result_slot_region_from_pop *)
+Finalise subscript_expr_result_slot_region_from_pop
