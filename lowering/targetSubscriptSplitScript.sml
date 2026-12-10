@@ -18,7 +18,7 @@ Theory targetSubscriptSplit
 Ancestors
   targetLocalLive targetPlaceLive targetSubscriptMemory targetSubscriptStorage targetSubscriptContinuation
   targetPlaceSimCasesBase exprReasonOperand exprSimPopNestedLocalHandoff
-  exprSimFieldLayout exprSafeOperandBuiltins exprSafeOperand
+  exprSimFieldLayout exprSafeOperandBuiltins exprSafeOperand exprSimBopBytestring
   exprSimSource evalNoHalt
   targetPlaceSimDefs
   stmtSimProps gasOutcome gasStorage gasSummary gasSummaryCompose gasContext gasExemptCert
@@ -1708,6 +1708,142 @@ Proof
   drule_all target_subscript_local_live_continuation >> simp[]
 QED
 
+Theorem target_subscript_base_code[local]:
+  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (op,sb) /\
+  fn_has_code sa sb func ==>
+  ci_mono sa sm /\ fn_has_code sa sm func
+Proof
+  strip_tac >>
+  `ci_mono sa sm` by metis_tac[ci_mono_compile_get_target_ptr, pairTheory.SND] >>
+  `ci_mono sm sb` by
+    (drule target_subscript_compile_decompose >> strip_tac >> gvs[]
+     >- (drule_all target_subscript_compile_intervals >> strip_tac >>
+         irule ci_mono_trans >> goal_assum (drule_at Any) >> simp[])
+     >- metis_tac[ci_mono_compile_mapping_subscript, pairTheory.SND] >>
+     qpat_x_assum `compile_tuple_subscript _ _ _ = _` mp_tac >>
+     simp[compile_tuple_subscript_def] >>
+     metis_tac[ci_mono_emit_op, pairTheory.SND]) >>
+  gvs[ci_mono_def] >> drule_all fn_has_code_split >> simp[]
+QED
+
+(* A literal mapping key consumes no observations. The evaluated type rules
+   out interpreting the literal as a different kind of mapping key. *)
+Theorem target_subscript_literal_key[local]:
+  expr_body_pre cenv cx env e m /\ is_bytestring_type (expr_type e) /\
+  bytestring_literal_hash e = SOME h ==>
+  ?key. (!gs. bind (eval_expr cx e) (read_result cx) (m with gas_obs := gs) =
+                (INL key,m with gas_obs := gs)) /\
+        h = encode_hashmap_key (expr_type e) key
+Proof
+  strip_tac >> drule comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `v` strip_assume_tac)) >>
+  qpat_assum `!es. bind _ _ es = _` (qspec_then `m` assume_tac) >>
+  drule_all target_subscript_index_runtime_diagnostic >> strip_tac >>
+  qexists `v` >> simp[] >>
+  qpat_x_assum `is_bytestring_type _`
+    (strip_assume_tac o REWRITE_RULE [exprSimConvertBytesTheory.bytestring_type_cases]) >>
+  gvs[evaluate_type_def, vyperTypingTheory.value_has_type_def,
+      vyperStorageTheory.encode_hashmap_key_def, n2w_o_ORD_eq,
+      byteTheory.word_of_bytes_be_def]
+QED
+
+Theorem target_subscript_mapping_base[local]:
+  target_post H ctx func cenv cx es sa sm s0 m pv bvt rb t /\
+  SND (SND rb) = SOME (MapPT kt vt) ==>
+  bvt = HashMapT kt vt /\
+  ?tr slot. pv = HashMapRef tr slot kt vt /\
+    FST (SND rb) = SOME (slot_loc tr) /\ eval_operand (FST rb) t = SOME slot
+Proof
+  Cases_on `bvt` >> simp[target_post_def, value_type_place_def] >> strip_tac >>
+  Cases_on `pv` >> gvs[place_ptr_rel_def] >>
+  rename1 `place_ptr_rel _ _ _ (PlaceR p) _ _ _` >>
+  Cases_on `p` >> gvs[place_ptr_rel_def]
+QED
+
+Theorem target_subscript_literal_mapping_outcome[local]:
+  target_pre cenv cx env (SubscriptTarget bt e) es /\
+  type_place_target env bt = SOME bvt /\
+  subscript_vtype bvt (expr_type e) = SOME vt /\
+  SND (SND rb) = SOME (MapPT kt mvt) /\ is_bytestring_type kt /\
+  bytestring_literal_hash e = SOME h /\
+  compile_mapping_subscript (FST rb) (Lit h) sm = (dst,sb) /\
+  op = (dst,FST (SND rb),SOME (value_type_place mvt)) /\
+  ci_mono sa sm /\ fn_has_code sm sb func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  (!H. valid_horizon cx st0 H mid.storage_trace ==>
+    target_post H ctx func cenv cx es sa sm s0 (mid with gas_obs := []) pv bvt rb t) /\
+  valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace /\
+  gas_marked_exec F (ctx,func) (eval_base_place cx bt)
+    (es,s0) left (INL pv) mid (OK t) /\
+  t.vs_current_bb = sm.cs_current_bb /\
+  t.vs_inst_idx = LENGTH sm.cs_current_insts ==>
+  gas_outcome F (cx_tops cx) (ctx,func) cx st0
+    (bind (bind (eval_expr cx e) (read_result cx))
+      (\key. extend_place cx pv (ValueSubscript key)))
+    (mid with gas_obs := [],t)
+    (\H res ee u. ?pv'. res = INL pv' /\
+      target_post H ctx func cenv cx es sa sb s0 ee pv' vt op u /\
+      u.vs_current_bb = sb.cs_current_bb /\
+      u.vs_inst_idx = LENGTH sb.cs_current_insts)
+    (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
+Proof
+  strip_tac >> qabbrev_tac `m = mid with gas_obs := []` >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (drule_then assume_tac) >>
+  drule_all target_subscript_mapping_base >> strip_tac >> gvs[subscript_vtype_def] >>
+  `target_pre cenv cx env bt es` by metis_tac[target_pre_sub] >>
+  `expr_sim_inv cenv cx env m` by
+    (qunabbrev_tac `m` >> drule_all target_subscript_marked_base_inv >> simp[]) >>
+  `expr_body_pre cenv cx env e m` by fs[target_pre_def, target_indices_pre_def] >>
+  drule_all target_subscript_literal_key >> strip_tac >>
+  `well_formed_vtype (get_tenv cx) mvt` by
+    (drule_all target_subscript_pre_result_well_formed >> simp[well_formed_vtype_def]) >>
+  `?pv' out. extend_place cx (HashMapRef tr slot (expr_type e) mvt)
+               (ValueSubscript key) m = (INL pv',out)` by
+    (Cases_on `mvt` >> gvs[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS]
+     >- (drule extend_place_mapping_leaf >> simp[]) >>
+     simp[extend_place_nested_mapping]) >>
+  `!gs. bind (bind (eval_expr cx e) (read_result cx))
+          (\k. extend_place cx (HashMapRef tr slot (expr_type e) mvt) (ValueSubscript k))
+          (m with gas_obs := gs) = (INL pv',out with gas_obs := gs)` by
+    simp[bind_def, target_subscript_extend_gas_obs] >>
+  rewrite_tac[gas_outcome_def] >> BETA_TAC >> qexists `[]` >>
+  reverse (Cases_on `storage_trace_domain cx st0 out.storage_trace`)
+  >- (disj1_tac >> simp[gas_bad_storage_at_def]) >>
+  disj2_tac >> disj1_tac >>
+  `valid_horizon cx st0 (storage_trace_horizon out.storage_trace) out.storage_trace` by
+    fs[storage_trace_domain_def] >>
+  `!H. valid_horizon cx st0 H out.storage_trace ==>
+       stmt_state_rel H ctx func cenv cx m t /\ storage_well_formed_on cx m (FST H)` by
+    (gen_tac >> strip_tac >>
+     `valid_horizon cx st0 H m.storage_trace` by
+       (irule (INST_TYPE [alpha |-> ``:eval_result``] valid_horizon_frame) >>
+        qexistsl [`extend_place cx (HashMapRef tr slot (expr_type e) mvt) (ValueSubscript key)`,
+                  `INL pv'`, `out`] >> simp[storage_trace_frame_extend_place]) >>
+     `valid_horizon cx st0 H mid.storage_trace` by fs[Abbr `m`] >>
+     qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+       (qspec_then `H` mp_tac) >> simp[target_post_def]) >>
+  `wb_frame cenv es m sa s0 t /\ (!x. FST rb = Var x ==> not_fresh_at sm x)` by
+    (qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
+     simp[target_post_def, wb_frame_def] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  `MAP FDOM es.scopes = MAP FDOM m.scopes /\ ~t.vs_halted` by
+    (simp[Abbr `m`] >>
+     drule target_subscript_marked_base_domains >>
+     drule target_subscript_marked_base_nonhalted >> simp[]) >>
+  `sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id` by fs[ci_mono_def] >>
+  `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
+  `eval_operand (Lit h) t = SOME (encode_hashmap_key (expr_type e) key)` by
+    simp[eval_operand_def] >>
+  drule_all (targetSubscriptMappingTheory.target_mapping_counted_suffix_horizons
+             |> Q.INST [`keyop` |-> `Lit h`] |> SRULE []) >>
+  disch_then (qx_choose_then `u` strip_assume_tac) >>
+  rewrite_tac[gas_summary_at_def] >>
+  qexistsl [`INL pv'`, `out`, `OK u`] >>
+  simp[gas_marked_exec_def, target_subscript_post_gas_obs]
+QED
+
 (* An element of an array or a mapping, with no local ancestor pop:
    the base's fragment, the index's (lower_value),
    then, by the base's place type, the slot of the key
@@ -1746,7 +1882,6 @@ Theorem target_subscript_shared_case:
              (SubscriptTarget bt e)) ==>
     target_case nocalls ctx func cenv cx (SubscriptTarget bt e)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   rewrite_tac[target_case_def, target_sim_def] >> rpt strip_tac >>
   `target_pre cenv cx env bt es` by metis_tac[target_pre_sub] >>
@@ -1755,11 +1890,10 @@ Proof
   `?bvt. type_place_target env bt = SOME bvt /\
           subscript_vtype bvt (expr_type e) = SOME vt` by
     fs[type_place_target_SubscriptTarget] >>
-  drule target_subscript_compile_decompose >> strip_tac >>
-  drule_all target_subscript_compile_intervals >> strip_tac >>
-  `fn_has_code sa sm func /\ fn_has_code sm sn func /\
-   fn_has_code sn sb func` by
-    (irule target_subscript_interval_code >> simp[]) >>
+  drule target_subscript_compile_decompose >>
+  disch_then (qx_choosel_then [`rb`, `sm`] (map_every assume_tac o CONJUNCTS)) >>
+  `ci_mono sa sm /\ fn_has_code sa sm func` by
+    (drule_all target_subscript_base_code >> simp[]) >>
   `gas_outcome F (cx_tops cx) (ctx,func) cx st0 (eval_base_place cx bt) (es,s0)
     (\H res ee t. ?pv. res = INL pv /\
       target_post H ctx func cenv cx es sa sm s0 ee pv bvt rb t /\
@@ -1797,30 +1931,27 @@ Proof
            drule >> simp[]) >>
      qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        drule >> simp[]) >>
-  irule target_subscript_continuation >>
-  rpt conj_tac >- fs[] >- fs[] >>
-  qexistsl [`bt`, `bvt`, `env`, `ix`, `left`, `nocalls`, `rb`, `sm`, `sn`] >>
-  simp[] >> first_assum ACCEPT_TAC
-*)
-  cheat
-QED
-
-Theorem target_subscript_base_code[local]:
-  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
-  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (op,sb) /\
-  fn_has_code sa sb func ==>
-  ci_mono sa sm /\ fn_has_code sa sm func
-Proof
-  strip_tac >>
-  `ci_mono sa sm` by metis_tac[ci_mono_compile_get_target_ptr, pairTheory.SND] >>
-  `ci_mono sm sb` by
-    (drule target_subscript_compile_decompose >> strip_tac >> gvs[]
-     >- metis_tac[target_subscript_compile_intervals, ci_mono_trans]
-     >- metis_tac[ci_mono_compile_mapping_subscript, pairTheory.SND] >>
-     qpat_x_assum `compile_tuple_subscript _ _ _ = _` mp_tac >>
-     simp[compile_tuple_subscript_def] >>
-     metis_tac[ci_mono_emit_op, pairTheory.SND]) >>
-  gvs[ci_mono_def] >> drule_all fn_has_code_split >> simp[]
+  qpat_x_assum `(?ix sn. _) \/ _` strip_assume_tac
+  >- (drule_all target_subscript_compile_intervals >> strip_tac >>
+      `fn_has_code sm sn func /\ fn_has_code sn sb func` by
+        (drule_all target_subscript_interval_code >> simp[]) >>
+      irule target_subscript_continuation >>
+      rpt conj_tac >- fs[] >- fs[] >>
+      qexistsl [`bt`, `bvt`, `env`, `ix`, `left`, `nocalls`, `rb`, `sm`, `sn`] >>
+      simp[] >> first_assum ACCEPT_TAC)
+  >- (`ci_mono sm sb` by metis_tac[ci_mono_compile_mapping_subscript, pairTheory.SND] >>
+      `fn_has_code sm sb func` by (fs[ci_mono_def] >> drule_all fn_has_code_split >> simp[]) >>
+      `!H. valid_horizon cx st0 H mid.storage_trace ==>
+         target_post H ctx func cenv cx es sa sm s0 (mid with gas_obs := []) pv bvt rb t` by
+        (rpt strip_tac >>
+         qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+           (qspec_then `H` mp_tac) >> simp[]) >>
+      drule_all_then ACCEPT_TAC target_subscript_literal_mapping_outcome) >>
+  `SND (SND rb) = SOME (value_type_place bvt)` by
+    (qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
+     simp[target_post_def]) >>
+  Cases_on `bvt` >> gvs[value_type_place_def, subscript_vtype_def]
 QED
 
 (* A pop in a local target's index (x[len(y.pop()) - 1] = v): the index
