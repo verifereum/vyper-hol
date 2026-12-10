@@ -638,7 +638,8 @@ Theorem fmp_control_kept_suffix[local]:
         (if fn_is_context_entry ctx fn /\
             (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                            info.fi_needs_fmp /\
-                           fmp_entry_root_blocks infos fn = SOME labels /\
+                           fmp_entry_root_blocks infos (erase_dalloca_restores fn) =
+                             SOME labels /\
                            MEM bb.bb_label labels) /\
             (if fn_entry_label fn = SOME bb.bb_label then
                LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
