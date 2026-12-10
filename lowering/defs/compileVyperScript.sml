@@ -373,31 +373,15 @@ Termination
   simp[expr_size_def, listTheory.list_size_def]
 End
 
-(* Python types the indexed copy of a public constant's list literal
-   independently of the declaration (semantics/analysis/getters.py). *)
-Definition public_getter_base_def:
-  public_getter_base ns ty (Constant e) =
-    (if is_ArrayT ty then
-       let e' = getter_literal_copy (getter_literal_type e) e in
-       if e' = e then TopLevelName ty ns else fold_const_expr e'
-     else TopLevelName ty ns) /\
-  public_getter_base ns ty _ = TopLevelName ty ns
-End
-
-Definition getter_array_return_type_def:
-  getter_array_return_type (ArrayT ty _) = getter_array_return_type ty /\
-  getter_array_return_type ty = ty
-End
-
 Definition public_getter_def:
   public_getter (VariableDecl (Public nr) mut id typ slot) =
-    (let ne = public_getter_base (NONE, id) typ mut in
+    (let ne = TopLevelName typ (NONE, id) in
      if ~is_ArrayT typ then
        SOME (View, nr, F, id, [], [], typ, [Return (SOME ne)])
      else
        let (gm, gn, args, dflts, ret, body) =
-         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type (expr_type ne))) in
-       SOME (gm, gn, F, id, args, dflts, getter_array_return_type typ, body)) /\
+         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type typ)) in
+       SOME (gm, gn, F, id, args, dflts, ret, body)) /\
   public_getter (HashMapDecl (Public nr) tr id kt vt slot) =
     (let (gm, gn, args, dflts, ret, body) =
        getter nr (TopLevelName NoneT (NONE, id)) kt vt in
@@ -421,12 +405,50 @@ Proof
   simp[RIGHT_AND_OVER_OR, EXISTS_OR_THM] >> metis_tac[]
 QED
 
+Definition getter_array_depth_def:
+  getter_array_depth (ArrayT ty _) = SUC (getter_array_depth ty) /\
+  getter_array_depth _ = 0
+End
+
+(* Python's getter of a public array constant whose value is a list literal
+   indexes a copy of the literal typed independently of the declaration
+   (semantics/analysis/getters.py).  r is the constant's substituted, folded
+   value; the copy's body, when it differs and keeps the declaration's
+   array depth. *)
+Definition getter_literal_body_def:
+  getter_literal_body nr typ r =
+    let e' = getter_literal_copy (getter_literal_type r) r in
+    if is_ArrayT typ /\ e' <> r /\
+       getter_array_depth (expr_type e') = getter_array_depth typ then
+      let (gm, gn, args, (dflts : expr list), ret, body) =
+        getter nr e' (BaseT (UintT 256)) (Type (ArrayT_type (expr_type e'))) in
+      SOME body
+    else NONE
+End
+
+(* f is public_getter t. *)
+Definition subst_public_getter_def:
+  subst_public_getter env (VariableDecl (Public nr) (Constant c) id typ slot)
+      (m, gn, rr, name, args, dflts, ret, body) =
+    (case OPTION_BIND (ALOOKUP env id) (getter_literal_body nr typ) of
+       SOME body' => (m, gn, rr, name, args, dflts, ret, body')
+     | NONE => subst_consts_fn env (m, gn, rr, name, args, dflts, ret, body)) /\
+  subst_public_getter env t f = subst_consts_fn env f
+End
+
+Definition subst_classified_fn_def:
+  subst_classified_fn tops env f =
+    case FILTER (\t. public_getter t = SOME f) tops of
+      t :: _ => subst_public_getter env t f
+    | [] => subst_consts_fn env f
+End
+
 Definition classify_functions_def:
   classify_functions tops =
     let env = module_consts_env tops [] in
     let (exts, ints, fb, ctor) =
       FOLDR classify_function ([], [], NONE, NONE) tops in
-    (MAP (subst_consts_fn env) (exts ++ public_getters tops),
+    (MAP (subst_classified_fn tops env) (exts ++ public_getters tops),
      MAP (subst_consts_fn env) ints,
      OPTION_MAP (subst_consts_fn env) fb,
      OPTION_MAP (subst_consts_fn env) ctor)

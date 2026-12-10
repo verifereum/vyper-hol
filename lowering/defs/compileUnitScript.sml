@@ -386,13 +386,13 @@ End
 (* public_getter for a variable of module src. *)
 Definition public_getter_src_def:
   public_getter_src src (VariableDecl (Public nr) mut id typ slot) =
-    (let ne = public_getter_base (src, id) typ mut in
+    (let ne = TopLevelName typ (src, id) in
      if ~is_ArrayT typ then
        SOME (View, nr, F, id, [], [], typ, [Return (SOME ne)])
      else
        let (gm, gn, args, dflts, ret, body) =
-         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type (expr_type ne))) in
-       SOME (gm, gn, F, id, args, dflts, getter_array_return_type typ, body)) /\
+         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type typ)) in
+       SOME (gm, gn, F, id, args, dflts, ret, body)) /\
   public_getter_src src (HashMapDecl (Public nr) tr id kt vt slot) =
     (let (gm, gn, args, dflts, ret, body) =
        getter nr (TopLevelName NoneT (src, id)) kt vt in
@@ -486,6 +486,25 @@ Definition exported_fallback_def:
     else exported_fallback mods exps
 End
 
+(* subst_public_getter over the unit: f is public_getter_src src t. *)
+Definition subst_public_getter_mods_def:
+  subst_public_getter_mods env src
+      (VariableDecl (Public nr) (Constant c) id typ slot)
+      (m, gn, rr, name, args, dflts, ret, body) =
+    (case OPTION_BIND (ALOOKUP env (src, id)) (getter_literal_body nr typ) of
+       SOME body' => (m, gn, rr, name, args, dflts, ret, body')
+     | NONE => subst_consts_fn_mods env (m, gn, rr, name, args, dflts, ret, body)) /\
+  subst_public_getter_mods env src t f = subst_consts_fn_mods env f
+End
+
+Definition subst_classified_fn_mods_def:
+  subst_classified_fn_mods mods env src f =
+    case FILTER (\t. public_getter_src src t = SOME f)
+           (case ALOOKUP mods src of SOME tops => tops | NONE => []) of
+      t :: _ => subst_public_getter_mods env src t f
+    | [] => subst_consts_fn_mods env f
+End
+
 (* (exposed externals, internals, fallback, main constructor, imported
    constructors), each function tagged with its module and with every
    module's constants substituted.  The fallback is the main module's, else
@@ -496,8 +515,8 @@ Definition classify_functions_unit_def:
     let sub = (λ(src, f). (src, subst_consts_fn_mods env f)) in
     let main = main_module mods in
     let (exts, ints, fb, ctor) = FOLDR classify_function ([], [], NONE, NONE) main in
-    (MAP sub (exported_fns mods exps ++
-              MAP (λf. (NONE, f)) (exts ++ public_getters main)),
+    (MAP (λ(src, f). (src, subst_classified_fn_mods mods env src f))
+       (exported_fns mods exps ++ MAP (λf. (NONE, f)) (exts ++ public_getters main)),
      MAP sub (unit_internal_fns mods),
      OPTION_MAP sub (case fb of
                        SOME f => SOME (NONE, f)
