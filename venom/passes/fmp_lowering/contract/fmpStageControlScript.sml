@@ -782,7 +782,8 @@ Theorem fmp_stage_kept_inst:
       (if fn_is_context_entry ctx fn /\ fn.fn_fmp_signature = NONE /\
           (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
              info.fi_needs_fmp /\
-             fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels) /\
+             fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME labels /\
+             MEM lbl labels) /\
           (if fn_entry_label fn = SOME lbl then
              LENGTH (FILTER (\j. is_param_opcode j.inst_opcode)
                             bb.bb_instructions)
