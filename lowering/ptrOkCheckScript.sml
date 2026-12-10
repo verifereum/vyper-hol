@@ -9,7 +9,7 @@
 Theory ptrOkCheck
 Ancestors
   vyperCompiler ptrDiscipline pointerConfinedDefs unitShapeDefs
-  codegenReadyCompute venomInst list pred_set While
+  codegenReadyCompute venomInst list pred_set While fmpRestoreCheck
 
 
 (* ===== The closure ===== *)
@@ -215,7 +215,8 @@ Theorem fn_ptr_ok_check_sound_aux[local]:
     set ar = alloca_roots fn /\
     fn.fn_forced_alloc_positions = FEMPTY /\
     (!inst. MEM inst (fn_insts fn) ==>
-            inst_ptr_ok_check PL pv inst /\ affine_check pv inst /\
+            (MEM inst.inst_id (dalloca_restore_ids fn) \/
+             inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
             phi_check pv inst /\ write_excl_check pva pvo inst /\
             pv_def_check (PL fn.fn_name) ar pv inst) ==>
     fn_ptr_ok (\nm. set (PL nm)) fn

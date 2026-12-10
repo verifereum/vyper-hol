@@ -4,7 +4,18 @@ Ancestors
   makeSsaCurrentProps cfgNormSupplyProofs singleUseExpansionSupplyProofs
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
-  dretDesugarProofs dftStructural
+  dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
+
+Theorem erase_dalloca_restores_insts:
+  fn_insts (erase_dalloca_restores fn) =
+  FILTER (\inst. ~MEM inst.inst_id (dalloca_restore_ids fn)) (fn_insts fn)
+Proof
+  `!blocks ids. fn_insts_blocks (MAP (\bb. bb with bb_instructions :=
+    FILTER (\i. ~MEM i.inst_id ids) bb.bb_instructions) blocks) =
+    FILTER (\i. ~MEM i.inst_id ids) (fn_insts_blocks blocks)`
+    by (Induct >> simp[fn_insts_blocks_def, FILTER_APPEND]) >>
+  simp[erase_dalloca_restores_def, fn_insts_def]
+QED
 
 Theorem fn_identity_metadata_eq_call_abi[local]:
   fn_identity_metadata_eq after before ==>
