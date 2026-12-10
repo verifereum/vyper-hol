@@ -109,16 +109,20 @@ Proof
       simp[] >> metis_tac[]
 QED
 
+Theorem eval_target_place_memory_base[local]:
+  eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
+  eval_base_place cx t st = (INL (PlaceR (MemoryPlace id path)),st')
+Proof
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  rename1 `get_place pv mid = (INL (MemoryPlace id path),st')` >>
+  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
+QED
+
 Theorem eval_target_place_memory_access:
   eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
   MEM (WriteAcc (LocalRef id)) (accesses_target t)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
-  metis_tac[eval_base_place_memory_access]
-*)
-  cheat
+  metis_tac[eval_target_place_memory_base, eval_base_place_memory_access]
 QED
 
 Theorem eval_base_place_memory_read:
@@ -147,12 +151,7 @@ Theorem eval_target_place_memory_read:
   eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
   MEM (ReadAcc (LocalRef id)) (accesses_target t)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
-  metis_tac[eval_base_place_memory_read]
-*)
-  cheat
+  metis_tac[eval_target_place_memory_base, eval_base_place_memory_read]
 QED
 
 Theorem eval_expr_memory_access:
