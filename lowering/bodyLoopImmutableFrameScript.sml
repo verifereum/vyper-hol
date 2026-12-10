@@ -119,15 +119,13 @@ Theorem immutable_array_guarded_target:
   eval_target_place cx target st = (INL pl,st') ==>
   !path. pl <> ImmutablePlace src name path
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >> gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def,
                       return_def, raise_def, AllCaseEqs()] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  rename1 `get_place pv _ = _` >> Cases_on `pv` >>
+  gvs[get_place_def, return_def, raise_def] >>
   drule_all eval_base_place_immutable_array_access >>
   disch_then (qspec_then `[]` strip_assume_tac) >>
   gvs[callee_write_ok_def, place_contains_def, place_access_def]
-*)
-  cheat
 QED
 
 (* A relation on observations of the immutable store, not a frame on
@@ -456,11 +454,8 @@ Theorem callee_write_ok_global[local]:
   FST (place_access p []) = TopLevelNameTarget nid ==>
   callee_write_ok p = (\w. ~place_contains w p)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   simp[FUN_EQ_THM, callee_write_ok_def] >> strip_tac >> gen_tac >>
   Cases_on `FST (place_access w [])` >> simp[place_contains_def]
-*)
-  cheat
 QED
 
 Theorem loop_iterator_place_in_expr_places[local]:
