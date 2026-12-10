@@ -13,8 +13,8 @@ Ancestors vyperTypeInvariants[qualified,ignore_grammar] bodyPtrDefs[qualified,ig
   exprBodyPreProps bodyFullMappingSource[qualified]
   gasOutcomeFullBindMods gasExemptCertMods
 
-(* The two selections share the base and key evaluation and execute the
-   same hash suffix. The continuations differ only in the selected result. *)
+(* Both selections start by simulating the mapping base. Runtime keys then
+   run an index simulation; prehashed literals go directly to the slot code. *)
 val mapping_shadow_type_tac =
   fs[gasShadowCompileBaseTheory.place_type_gas_shadow_env,
      gasShadowCompileBaseTheory.copies_subscript_base_gas_shadow_env,
@@ -30,25 +30,59 @@ fun mapping_shadow_parts_tac shadow_type =
     (mp_then (Pos hd) mp_tac compile_expr_mapping_subscript_parts) >>
   simp[] >> strip_tac >> gvs[];
 
+Triviality mapping_key_runtime_parts:
+  lower_mapping_key compile_expr cenv kt idx sm = (hashed,sp) /\
+  ~(is_bytestring_type kt /\ IS_SOME (bytestring_literal_hash idx)) ==>
+  ?key sn. lower_value compile_expr cenv (expr_type idx) idx sm = (key,sn) /\
+    (if is_bytestring_type kt then compile_keccak256_key key F sn
+     else (key,sn)) = (hashed,sp) /\
+    cs_extends sm sn /\ sm.cs_next_var <= sn.cs_next_var /\
+    sm.cs_next_id <= sn.cs_next_id /\ cs_extends sn sp
+Proof
+  Cases_on `is_bytestring_type kt`
+  >- (Cases_on `bytestring_literal_hash idx` >>
+      simp[exprLoweringTheory.lower_mapping_key_def] >>
+      Cases_on `lower_value compile_expr cenv (expr_type idx) idx sm` >>
+      simp[compileEnvTheory.comp_bind_def] >> strip_tac >>
+      rename1 `lower_value _ _ _ _ sm = (key,sn)` >>
+      drule_then strip_assume_tac (cj 2 compile_expr_grows) >>
+      `compile_keccak256_key key F sn = (hashed,sp)` by
+        fs[exprLoweringTheory.compile_bytestring_hash_def,
+           exprLoweringTheory.compile_keccak256_key_def] >>
+      simp[] >>
+      qspecl_then [`key`, `F`, `sn`] mp_tac ci_mono_compile_keccak256_key >>
+      simp[ci_mono_def]) >>
+  simp[exprLoweringTheory.lower_mapping_key_def] >>
+  strip_tac >> drule_then strip_assume_tac (cj 2 compile_expr_grows) >>
+  simp[compileEnvTheory.cs_extends_refl]
+QED
+
+Triviality mapping_key_extends:
+  lower_mapping_key compile_expr cenv kt idx sm = (hashed,sp) ==>
+  cs_extends sm sp
+Proof
+  strip_tac >> Cases_on `is_bytestring_type kt /\ IS_SOME (bytestring_literal_hash idx)`
+  >- (Cases_on `bytestring_literal_hash idx` >>
+      gvs[exprLoweringTheory.lower_mapping_key_def, compileEnvTheory.comp_return_def,
+          compileEnvTheory.cs_extends_refl]) >>
+  drule_all_then strip_assume_tac mapping_key_runtime_parts >>
+  metis_tac[compileEnvTheory.cs_extends_trans]
+QED
+
 fun mapping_base_tac base_admissible shadow_type index_cont =
   drule_all compile_expr_mapping_subscript_parts >> strip_tac >>
   rename1 `compile_mapping_subscript _ hashed sp = (outop,sb)` >>
   `cs_extends sa sm /\ sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id` by
     (drule (cj 1 compile_expr_grows) >> simp[]) >>
-  `cs_extends sm sn /\ sm.cs_next_var <= sn.cs_next_var /\ sm.cs_next_id <= sn.cs_next_id` by
-    (drule (cj 2 compile_expr_grows) >> simp[]) >>
-  `cs_extends sn sp` by
-    (Cases_on `is_bytestring_type kt` >> gvs[compileEnvTheory.cs_extends_refl] >>
-     mp_tac (Q.SPECL [`key`, `F`, `sn`] ci_mono_compile_keccak256_key) >>
-     simp[ci_mono_def]) >>
+  `cs_extends sm sp` by (drule_then assume_tac mapping_key_extends >> simp[]) >>
   `cs_extends sp sb` by
     (mp_tac (Q.SPECL [`vv_operand bvv`, `hashed`, `sp`]
        ci_mono_compile_mapping_subscript) >> simp[ci_mono_def]) >>
-  `cs_extends sn sb /\ cs_extends sm sb` by metis_tac[compileEnvTheory.cs_extends_trans] >>
-  `fn_has_code sa sm func /\ fn_has_code sm sn func /\ fn_has_code sn sb func` by
-    metis_tac[fn_has_code_split] >>
-  `local_ptrs_reserved cenv sm /\ local_ptrs_reserved cenv sn` by
-    metis_tac[local_ptrs_reserved_next_var, arithmeticTheory.LESS_EQ_TRANS] >>
+  `cs_extends sm sb` by metis_tac[compileEnvTheory.cs_extends_trans] >>
+  `fn_has_code sa sm func /\ fn_has_code sm sb func` by
+    (drule_all fn_has_code_split >> simp[]) >>
+  `local_ptrs_reserved cenv sm` by
+    metis_tac[local_ptrs_reserved_next_var] >>
   `gas_admissible (eval_expr cx e1) expr_map_res_ok es` by
     base_admissible >>
   `?shadow_sm. compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e1) shadow_sa =
@@ -62,19 +96,15 @@ fun mapping_base_tac base_admissible shadow_type index_cont =
   `cs_extends shadow_sa shadow_sm /\ cs_extends shadow_sm shadow_sb` by
     (drule (cj 1 compile_expr_grows) >> strip_tac >>
      mapping_shadow_parts_tac shadow_type >>
-     `cs_extends shadow_sm sn'` by
-       (qpat_assum `lower_value _ _ _ _ shadow_sm = _`
-          (mp_then Any mp_tac (cj 2 compile_expr_grows)) >> simp[]) >>
-     `cs_extends sn' sp'` by
-       (Cases_on `is_bytestring_type kt` >> gvs[compileEnvTheory.cs_extends_refl] >>
-        mp_tac (Q.SPECL [`key'`, `F`, `sn'`] ci_mono_compile_keccak256_key) >>
-        simp[ci_mono_def]) >>
+     `cs_extends shadow_sm sp'` by
+       (qpat_assum `lower_mapping_key _ _ _ _ shadow_sm = _`
+          (mp_then Any mp_tac mapping_key_extends) >> simp[]) >>
      `cs_extends sp' shadow_sb` by
        (mp_tac (Q.SPECL [`vv_operand bvv`, `hashed'`, `sp'`]
           ci_mono_compile_mapping_subscript) >> simp[ci_mono_def]) >>
      metis_tac[compileEnvTheory.cs_extends_trans]) >>
-  `fn_has_code shadow_sa shadow_sm shadow_func` by
-    (drule_all fn_has_code_split >> simp[]) >>
+  `fn_has_code shadow_sa shadow_sm shadow_func /\ fn_has_code shadow_sm shadow_sb shadow_func` by
+    (irule fn_has_code_split >> simp[]) >>
   qpat_x_assum `expr_map_sim_full _ _ _ _ e1 _`
     (mp_tac o REWRITE_RULE [expr_map_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `shadow_sm`,
@@ -112,7 +142,7 @@ fun mapping_base_tac base_admissible shadow_type index_cont =
   simp[Abbr `baseQ`, Abbr `baseR`] >>
   gen_tac >> Cases >> simp[exprSimDefsTheory.expr_exit_def];
 
-fun mapping_index_source_tac parent_res_ok =
+val mapping_base_source_tac =
   qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `s`] >> strip_tac >> fs[] >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
     gvs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
@@ -139,7 +169,9 @@ fun mapping_index_source_tac parent_res_ok =
      simp[]) >>
   `expr_body_pre_mods mods cenv cx env e2 mid` by
     (irule expr_subscript_pre_index_mods >> simp[] >>
-     qexistsl_tac [`ann`, `es`, `e1`] >> simp[]) >>
+     qexistsl_tac [`ann`, `es`, `e1`] >> simp[]);
+
+fun mapping_index_sim_tac parent_res_ok =
   `bodyFullPredsMods$body_expr_full_ok_mods mods exps cx e2` by
     (qpat_assum `!s res t. _ ==> bodyFullPredsMods$body_expr_full_ok_mods _ _ _ _`
        drule >> simp[]) >>
@@ -166,7 +198,51 @@ fun mapping_index_source_tac parent_res_ok =
      gvs[vyperStateTheory.bind_def, expr_map_res_ok_def,
          exprSimDefsTheory.expr_vv_res_ok_def, exprSimDefsTheory.expr_res_ok_def]);
 
-fun mapping_index_shadow_tac shadow_type =
+fun mapping_index_source_tac parent_res_ok =
+  mapping_base_source_tac >> mapping_index_sim_tac parent_res_ok;
+
+Triviality mapping_runtime_prefix_code:
+  compile_expr cenv ty (Subscript ann obj idx) sa = (vv,sb) /\
+  place_type cenv obj = MapPT kt vt /\ ~copies_subscript_base cenv obj idx /\
+  compile_expr cenv ty obj sa = (bvv,sm) /\
+  lower_value compile_expr cenv (expr_type idx) idx sm = (key,sn) /\
+  ~(is_bytestring_type kt /\ IS_SOME (bytestring_literal_hash idx)) /\
+  fn_has_code sm sb func ==>
+  fn_has_code sm sn func
+Proof
+  strip_tac >> drule_all compile_expr_mapping_subscript_parts >>
+  disch_then (qx_choosel_then [`bv`, `sm'`, `hashed`, `sp`, `dst`] strip_assume_tac) >>
+  `sm' = sm` by
+    (qpat_assum `compile_expr _ _ obj _ = (bv,sm')` mp_tac >>
+     qpat_assum `compile_expr _ _ obj _ = (bvv,sm)` (fn th => simp[NoAsms, th])) >>
+  pop_assum SUBST_ALL_TAC >>
+  drule_all mapping_key_runtime_parts >>
+  disch_then (qx_choosel_then [`key'`, `sn'`] strip_assume_tac) >>
+  `sn' = sn` by
+    (qpat_assum `lower_value _ _ _ _ _ = (key',sn')` mp_tac >>
+     qpat_assum `lower_value _ _ _ _ _ = (key,sn)` (fn th => simp[NoAsms, th])) >>
+  pop_assum SUBST_ALL_TAC >>
+  `cs_extends sp sb` by
+    (qspecl_then [`vv_operand bv`, `hashed`, `sp`] mp_tac
+       ci_mono_compile_mapping_subscript >> simp[ci_mono_def]) >>
+  `cs_extends sn sb` by
+    (irule compileEnvTheory.cs_extends_trans >> qexists_tac `sp` >> simp[]) >>
+  qspecl_then [`sm`, `sn`, `sb`, `func`] mp_tac fn_has_code_split >> simp[]
+QED
+
+val mapping_runtime_code_tac =
+  qpat_assum `lower_mapping_key _ _ _ _ sm = _`
+    (mp_then (Pos hd) mp_tac mapping_key_runtime_parts) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`key`, `sn`] strip_assume_tac) >>
+  `cs_extends sn sb` by
+    (irule compileEnvTheory.cs_extends_trans >> qexists_tac `sp` >> simp[]) >>
+  `fn_has_code sm sn func /\ fn_has_code sn sb func` by
+    (irule fn_has_code_split >> simp[]) >>
+  `local_ptrs_reserved cenv sn` by
+    (irule local_ptrs_reserved_next_var >> qexists_tac `sm` >> simp[]);
+
+fun mapping_runtime_shadow_code_tac shadow_type =
   `?shadow_sn. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e2)
       (gas_shadow_expr e2) shadow_sm = (key,shadow_sn) /\ gas_shadow_state sn shadow_sn` by
     (`gas_shadow_compiles (lower_value compile_expr cenv (expr_type e2) e2)
@@ -176,26 +252,30 @@ fun mapping_index_shadow_tac shadow_type =
        REWRITE_RULE [gas_shadow_compiles_def]) >>
      Cases_on `lower_value compile_expr (gas_shadow_env T cenv) (expr_type e2)
                  (gas_shadow_expr e2) shadow_sm` >> simp[]) >>
-  `cs_extends shadow_sm shadow_sn /\ cs_extends shadow_sn shadow_sb` by
-    (`cs_extends shadow_sm shadow_sn` by
-       (qpat_assum `lower_value _ _ _ _ shadow_sm = _`
-          (mp_then Any mp_tac (cj 2 compile_expr_grows)) >> simp[]) >>
-     mapping_shadow_parts_tac shadow_type >>
-     `cs_extends shadow_sn sp'` by
-       (Cases_on `is_bytestring_type kt` >> gvs[compileEnvTheory.cs_extends_refl] >>
-        mp_tac (Q.SPECL [`key`, `F`, `shadow_sn`] ci_mono_compile_keccak256_key) >>
-        simp[ci_mono_def]) >>
-     `cs_extends sp' shadow_sb` by
-       (mp_tac (Q.SPECL [`vv_operand (LocatedValue tp p)`, `hashed'`, `sp'`]
-          ci_mono_compile_mapping_subscript) >> simp[ci_mono_def]) >>
-     metis_tac[compileEnvTheory.cs_extends_trans]) >>
-  `fn_has_code shadow_sm shadow_sn shadow_func` by metis_tac[fn_has_code_split] >>
+  qpat_assum `compile_expr _ _ (gas_shadow_expr (Subscript _ _ _)) _ = _`
+    (assume_tac o REWRITE_RULE [gas_shadow_expr_def]) >>
+  shadow_type;
+
+val mapping_shadow_runtime_code_tac =
+  irule (SRULE [gas_shadow_expr_type, gasShadowCompilePureTheory.gas_shadow_bytestring_literal_hash]
+    (Q.INST [`idx` |-> `gas_shadow_expr e2`] (SPEC_ALL mapping_runtime_prefix_code))) >>
+  goal_assum (drule_at (Pat `lower_value _ _ _ _ _ = _`)) >>
+  goal_assum (drule_at (Pat `compile_expr _ _ (Subscript _ _ _) _ = _`)) >>
+  goal_assum (drule_at (Pat `compile_expr _ _ _ _ = _`)) >>
+  goal_assum (drule_at (Pat `place_type _ _ = _`)) >>
+  qpat_assum `~(is_bytestring_type kt /\ IS_SOME (bytestring_literal_hash e2))` mp_tac >>
+  simp[];
+
+val mapping_base_return_fresh_tac =
+  `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
+   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
+    metis_tac[freshWritesTheory.not_fresh_at_mono];
+
+val mapping_run_index_tac =
   `return_buf_frame d cenv sm s` by
     (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
      qexistsl_tac [`cenv`, `s`, `sa`] >> simp[]) >>
-  `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
-   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
-    metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+  mapping_base_return_fresh_tac >>
   `!fn inst z. frag_reachable ctx func s fn inst z ==> dalloca_fmp_headroom inst z` by
     (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
        metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
@@ -211,6 +291,15 @@ fun mapping_index_shadow_tac shadow_type =
                           `key`, `s`, `G1`, `tn1`] mp_tac) >>
   (impl_tac >- (gvs[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR`;
+
+val mapping_shadow_index_cut_tac =
+  `fn_has_code shadow_sm shadow_sn shadow_func` by mapping_shadow_runtime_code_tac >>
+  qpat_x_assum `~(is_bytestring_type kt /\ IS_SOME (bytestring_literal_hash e2))` kall_tac;
+
+(* Shared with the value-selection proof on its runtime-key route. *)
+fun mapping_index_shadow_tac shadow_type =
+  mapping_runtime_code_tac >> mapping_runtime_shadow_code_tac shadow_type >>
+  mapping_shadow_index_cut_tac >> mapping_run_index_tac;
 
 fun mapping_index_bind_tac selection_cont =
   irule gas_outcome_full_mods_bind_all >> simp[] >> rpt conj_tac
@@ -286,11 +375,14 @@ val mapping_selection_key_tac =
   `expr_store_bound cx kt v key it` by metis_tac[] >>
   drule_all mapping_index_key_input >> strip_tac;
 
-val mapping_suffix_tac =
+val mapping_base_operand_fresh_tac =
   `!z. p.ptr_operand = Var z ==> not_fresh_at sm z` by
     (qpat_assum `compile_expr _ _ e1 _ = _`
        (mp_then Any mp_tac (cj 1 exprOperandVarTheory.compiler_compile_var)) >>
-     simp[contextTheory.vv_operand_def]) >>
+     simp[contextTheory.vv_operand_def]);
+
+val mapping_suffix_tac =
+  mapping_base_operand_fresh_tac >>
   `!l. p.ptr_operand <> Label l` by
     (drule_all compile_mapping_operand_not_label >> simp[contextTheory.vv_operand_def]) >>
   `eval_operand p.ptr_operand it = SOME slot /\ op_taint tni p.ptr_operand = {}` by
@@ -346,10 +438,24 @@ val mapping_suffix_tac =
          (Q.INST [`bop` |-> `p.ptr_operand`] mapping_suffix_full_run)) >>
      simp[] >> first_assum ACCEPT_TAC);
 
-val mapping_frames_tac =
+val mapping_base_wb_tac =
   `wb_frame cenv es mid sa s0 s` by
     (PURE_REWRITE_TAC [loweringPostsTheory.wb_frame_def] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC);
+
+val mapping_base_entry_rel_tac =
+  `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func cenv cx es s0` by
+    (`valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) es.storage_trace` by
+       (qpat_assum `eval_expr cx e1 (es with gas_obs := _) = _` mp_tac >>
+        qpat_assum `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+        `storage_trace_frame (eval_expr cx e1)` by simp[cj 5 evaluate_storage_trace_frame] >>
+        drule_all vyperStorageFootprintTheory.valid_horizon_frame >> simp[]) >>
+     qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
+       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >> simp[]);
+
+val mapping_frames_tac =
+  mapping_base_wb_tac >>
   `wb_frame cenv mid fin sm s it /\
    (~expr_has_effect e2 ==> pure_frame cenv func mid sm s it)` by
     (qpat_assum `expr_post (storage_trace_horizon _) _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -362,15 +468,7 @@ val mapping_frames_tac =
      qpat_assum `wb_frame cenv es mid sa s0 s` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def]) >>
-  `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func cenv cx es s0` by
-    (`valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) es.storage_trace` by
-       (qpat_assum `eval_expr cx e1 (es with gas_obs := _) = _` mp_tac >>
-        qpat_assum `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` mp_tac >>
-        POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-        `storage_trace_frame (eval_expr cx e1)` by simp[cj 5 evaluate_storage_trace_frame] >>
-        drule_all vyperStorageFootprintTheory.valid_horizon_frame >> simp[]) >>
-     qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
-       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >> simp[]) >>
+  mapping_base_entry_rel_tac >>
   `wb_frame cenv es fin sa s0 it /\ ghost_kept_at lo cenv es sa G0 tn0 s0 Gi tni` by
     (irule (INST_TYPE [Type.beta |-> ``:256``] mapping_suffix_frames_join) >> simp[] >>
      conj_tac >- (qexistsl_tac [`storage_trace_horizon mid.storage_trace`, `ctx`, `cx`, `func`] >> simp[]) >>
@@ -409,27 +507,100 @@ val mapping_pure_frame_tac =
   `fin with gas_obs := [] = fin` by
     (qpat_assum `fin.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]);
 
-val mapping_map_package_tac =
+Triviality mapping_literal_select:
+  a st = (INL v,st) ==>
+  bind a (\k. select_result cx typ (HashMapRef tr slot kt (HashMapT ikt ivt))
+                  (ValueSubscript k)) st =
+  (INL (HashMapRef tr (hashmap_slot slot (encode_hashmap_key kt v)) ikt ivt),st)
+Proof
+  disch_tac >> simp[vyperStateTheory.bind_def, vyperHashMapStorageTheory.select_result_hashmap_nested]
+QED
+
+val mapping_literal_compile_tac =
+  qpat_x_assum `is_bytestring_type kt /\ IS_SOME (bytestring_literal_hash e2)` strip_assume_tac >>
+  qpat_x_assum `IS_SOME (bytestring_literal_hash e2)`
+    (qx_choose_then `h` assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
+  `compile_mapping_subscript p.ptr_operand (Lit h) sm = (outop,sb)` by
+    (qpat_x_assum `lower_mapping_key _ _ _ _ sm = _` mp_tac >>
+     simp[exprLoweringTheory.lower_mapping_key_def, compileEnvTheory.comp_return_def] >>
+     strip_tac >> gvs[contextTheory.vv_operand_def]);
+
+val mapping_literal_run_tac =
+  mapping_base_operand_fresh_tac >> mapping_base_return_fresh_tac >>
+  `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func cenv cx mid s /\
+   allocas_from lo s /\ lo <= s.vs_alloca_next` by
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (stmt_state_rel _ _ _ _ _ _ _ /\ _) /\ _`
+       (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
+     qpat_assum `ghost_inv_at _ lo d cenv cx mid G1 tn1 s`
+       (strip_assume_tac o PURE_REWRITE_RULE [bodyPtrDefsTheory.ghost_inv_at_def]) >>
+     simp[]) >>
+  `?u Gu tnu.
+    eval_operand outop u = SOME (hashmap_slot slot h) /\
+    op_taint tnu outop = {} /\ op_prov Gu outop = NONE /\
+    (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x s /\
+      FLOOKUP Gu x = FLOOKUP G1 x /\ op_taint tnu (Var x) = op_taint tn1 (Var x)) /\
+    wb_frame cenv mid mid sm s u /\ pure_frame cenv func mid sm s u /\
+    ghost_kept_at lo cenv mid sm G1 tn1 s Gu tnu /\
+    u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    alloca_history func u /\ allocas_from lo u /\ s.vs_alloca_next <= u.vs_alloca_next /\
+    (!H. valid_horizon cx st0 H mid.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (s,G1,tn1) [] (OK u,Gu,tnu) /\
+      stmt_state_rel H ctx func cenv cx mid u /\ ghost_inv_at (DF H) lo d cenv cx mid Gu tnu u)` by
+    (qspecl_then [`storage_trace_horizon mid.storage_trace`] ho_match_mp_tac
+       (Q.GEN `H0` (Q.INST [`key` |-> `Lit h`, `bop` |-> `p.ptr_operand`]
+         bodyFullTargetMappingScratchTheory.mapping_slot_full_run)) >>
+     simp[eval_operand_def, ptrDisciplineTheory.op_taint_def] >>
+     qx_gen_tac `H` >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (stmt_state_rel _ _ _ _ _ _ _ /\ _) /\ _`
+       (qspec_then `H` mp_tac) >> simp[]);
+
+val mapping_literal_frames_tac =
+  mapping_base_wb_tac >> mapping_base_entry_rel_tac >>
+  `MAP FDOM es.scopes = MAP FDOM mid.scopes` by fs[loweringPostsTheory.locals_kept_def] >>
+  `wb_frame cenv es mid sa s0 u /\ ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tnu` by
+    (irule (INST_TYPE [Type.beta |-> ``:256``] mapping_suffix_frames_join) >> simp[] >>
+     conj_tac >- (qexistsl_tac [`storage_trace_horizon mid.storage_trace`, `ctx`, `cx`, `func`] >> simp[]) >>
+     qexistsl_tac [`G1`, `mid`, `s`, `sm`, `tn1`] >> simp[]) >>
+  `s0.vs_alloca_next <= u.vs_alloca_next` by decide_tac >>
+  `return_buf_frame d cenv sa u` by
+    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
+     qexistsl_tac [`cenv`, `s0`, `sa`] >> simp[] >>
+     qpat_assum `wb_frame cenv es mid sa s0 u` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> simp[loweringPostsTheory.wb_frame_def]) >>
+  `~expr_has_effect e1 /\ ~expr_has_effect e2 ==> pure_frame cenv func es sa s0 u` by
+    (strip_tac >> irule exprSimPropsTheory.pure_frame_trans >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`mid`, `sm`, `s`] >> simp[] >>
+     qpat_assum `wb_frame cenv es mid sa s0 s` mp_tac >>
+     qpat_assum `wb_frame cenv mid mid sm s u` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> simp[loweringPostsTheory.wb_frame_def]) >>
+  `mid with gas_obs := [] = mid` by
+    (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]);
+
+fun mapping_map_package_tac endpoint select_tac wf_tac =
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
-  qexistsl_tac [`Gu`, `fin`,
+  qexistsl_tac [`Gu`, endpoint,
     `INL (HashMapRef tr (hashmap_slot slot (encode_hashmap_key kt v)) ikt ivt)`,
     `u`, `tnu`] >>
   simp[NoAsms] >>
-  conj_tac >- simp[vyperHashMapStorageTheory.select_result_hashmap_nested] >>
+  conj_tac >- select_tac >>
   qx_gen_tac `H` >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+  qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ [] (OK u,Gu,tnu) /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-    (qspec_then `H` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (strip_assume_tac o PURE_REWRITE_RULE [loweringPostsTheory.expr_post_def]) >>
+  wf_tac >>
   `storage_mapping_region cx tr
     (hashmap_slot slot (encode_hashmap_key kt v)) (HashMapT ikt ivt)` by
-    metis_tac[vyperStoragePlaceProvenanceTheory.storage_mapping_region_step] >>
-  simp[contextTheory.mk_ptr_def, contextTheory.vv_location_def] >>
-  qpat_assum `wb_frame cenv es fin sa s0 u`
+    (qpat_assum `storage_mapping_region cx tr slot (HashMapT _ _)` mp_tac >>
+     qpat_assum `kt' = kt` mp_tac >> qpat_assum `vt = HashMapT ikt ivt` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[vyperStoragePlaceProvenanceTheory.storage_mapping_region_step]) >>
+  qpat_assum `_ with gas_obs := [] = _` (fn gas_eq =>
+    qpat_assum `p.ptr_location = slot_loc tr` (fn loc_eq =>
+      simp[NoAsms, contextTheory.mk_ptr_def, contextTheory.vv_location_def, gas_eq, loc_eq])) >>
+  qpat_assum `wb_frame cenv es _ sa s0 u`
     (strip_assume_tac o PURE_REWRITE_RULE [loweringPostsTheory.wb_frame_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
     first_assum (ACCEPT_TAC o MATCH_MP
@@ -448,7 +619,6 @@ Theorem subscript_map_map_full:
     expr_map_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cenv cx ty (Subscript ann e1 e2) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   drule_then assume_tac bodyFullSubscriptLinkedPreTheory.map_subscript_base_pre_mods >>
   `?kt vt. type_place_expr env e1 = SOME (HashMapT kt vt)` by fs[expr_map_pre_mods_def] >>
@@ -468,23 +638,24 @@ Proof
     (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt (HashMapT ikt ivt) /\
       ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
        mapping_shadow_type_tac)
-    (suspend "mapping_index")
-*)
-  cheat
+    (mapping_base_source_tac >>
+     Cases_on `is_bytestring_type kt /\ IS_SOME (bytestring_literal_hash e2)`
+     >- suspend "mapping_literal" >>
+     suspend "mapping_index")
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_map_map_full[mapping_index]:
-  mapping_index_source_tac ``expr_map_res_ok`` >>
-  mapping_index_shadow_tac
+  mapping_index_sim_tac ``expr_map_res_ok`` >>
+  mapping_runtime_code_tac >>
+  mapping_runtime_shadow_code_tac
     (`place_type (gas_shadow_env T cenv) (gas_shadow_expr e1) = MapPT kt (HashMapT ikt ivt) /\
       ~copies_subscript_base (gas_shadow_env T cenv) (gas_shadow_expr e1) (gas_shadow_expr e2)` by
        mapping_shadow_type_tac) >>
+  mapping_shadow_index_cut_tac >>
+  mapping_run_index_tac >>
   mapping_index_bind_tac (suspend "mapping_selection")
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_map_map_full[mapping_selection]:
   mapping_selection_intro_tac >>
   `kt' = kt /\ vt = HashMapT ikt ivt` by
@@ -493,11 +664,59 @@ Resume subscript_map_map_full[mapping_selection]:
     (drule_all bodyFullMappingSourceTheory.mapping_subscript_nested_types >> simp[]) >>
   mapping_selection_key_tac >>
   mapping_suffix_tac >> mapping_frames_tac >> mapping_pure_frame_tac >>
-  mapping_map_package_tac
+  mapping_map_package_tac `fin`
+    (simp[vyperHashMapStorageTheory.select_result_hashmap_nested])
+    (qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (qspec_then `H` mp_tac) >>
+     (impl_tac >- first_assum ACCEPT_TAC) >>
+     disch_then (strip_assume_tac o PURE_REWRITE_RULE [loweringPostsTheory.expr_post_def]))
 QED
-*)
 
-(* Finalise subscript_map_map_full *)
+Resume subscript_map_map_full[mapping_literal]:
+  `kt' = kt /\ vt = HashMapT ikt ivt` by
+    (drule_all mapping_base_endpoint_types >> simp[]) >>
+  `expr_type e2 = kt` by
+    (drule_all bodyFullMappingSourceTheory.mapping_subscript_nested_types >> simp[]) >>
+  mapping_literal_compile_tac >>
+  `is_bytestring_type (expr_type e2)` by simp[] >>
+  drule exprSimBopBytestringTheory.comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `v`
+    (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
+  (* Type the successful literal evaluation at the base endpoint to identify
+     its source storage encoding; selection can still use the all-state bind. *)
+  `h = encode_hashmap_key (expr_type e2) v` by
+    (qpat_assum `!s. bind (eval_expr cx e2) _ s = _`
+       (qspec_then `mid` assume_tac) >>
+     drule_all (SRULE [SF ETA_ss] bodySimStmtFactsTheory.expr_body_pre_eval_mods) >>
+     strip_tac >>
+     `env.type_defs = get_tenv cx` by
+       (drule expr_sim_inv_mods_env >>
+        simp[vyperTypeInvariantsTheory.env_consistent_def,
+             vyperTypeInvariantsTheory.env_context_consistent_def]) >>
+     qpat_assum `!x. INL v = INL x ==> _` (qspec_then `v`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [vyperTypeExprSoundnessTheory.value_runtime_typed_def])) >>
+     qpat_x_assum `is_bytestring_type (expr_type e2)`
+       (strip_assume_tac o REWRITE_RULE [exprSimConvertBytesTheory.bytestring_type_cases]) >>
+     qpat_x_assum `(?bs. _) \/ (?str. _)` strip_assume_tac >>
+     gvs[vyperValueTheory.evaluate_type_def, vyperTypingTheory.value_has_type_def,
+         vyperStorageTheory.encode_hashmap_key_def, vyperMiscTheory.n2w_o_ORD_eq,
+         byteTheory.word_of_bytes_be_def]) >>
+  qpat_x_assum `(?bs. v = BytesV bs /\ _) \/ (?str. v = StringV str /\ _)` kall_tac >>
+  mapping_literal_run_tac >>
+  mapping_literal_frames_tac >>
+  `h = encode_hashmap_key kt v` by
+    (qpat_assum `h = encode_hashmap_key (expr_type e2) v` mp_tac >>
+     qpat_assum `expr_type e2 = kt` (fn th => simp[NoAsms, th])) >>
+  pop_assum SUBST_ALL_TAC >>
+  mapping_map_package_tac `mid`
+    (gen_tac >> qpat_x_assum `kt' = kt` SUBST_ALL_TAC >>
+     qpat_x_assum `vt = HashMapT ikt ivt` SUBST_ALL_TAC >>
+     irule mapping_literal_select >> first_assum MATCH_ACCEPT_TAC)
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (stmt_state_rel _ _ _ _ _ _ _ /\ _) /\ _`
+       (qspec_then `H` (drule_then strip_assume_tac)))
+QED
+
+Finalise subscript_map_map_full
 
 Theorem subscript_map_full:
   !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es kt vt.
