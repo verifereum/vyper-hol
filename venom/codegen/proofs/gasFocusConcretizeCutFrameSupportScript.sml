@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutFrameSupport
 Ancestors
+  fmpRestoreCheck
   concretizeStageStatic ptrStaticDiscipline lowerDloadPtrSupport contextActiveInstProps
   ctxLookupAgreeHelpers frameAllocationHistory allocaFrontierBound
   o1SafeUpto o1PassContract unitMemInv unitTransformDefs
@@ -74,7 +75,9 @@ Theorem focus_concretize_cut_frame_support_ptr_safe:
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> static_mem_ok eom ctx fn inst s)
     C' vs /\
   frame_reachable vs C' stk PG G tn fn inst s /\ gas_cut n vs s ==>
-  (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  (?P. fn_static_ptr_ok P fn /\
+       (ptr_use_static_ok P (fn_pv P fn) inst \/
+        MEM inst.inst_id (dalloca_restore_ids fn)) /\
        FDOM G SUBSET fn_pv P fn) /\
   allocas_from eom s /\ (ctx_has_dalloca C' ==> allocas_below_fmp s)
 Proof
