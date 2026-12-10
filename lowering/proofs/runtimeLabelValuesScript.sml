@@ -4,7 +4,7 @@ Ancestors
   runtimeLabelPrimitives runtimeLabelInvariant context compileEnv emitHelper
   loweringShapeDefs venomInst list finite_map stmtLowering
 
-Theorem rb_compile_word_copy_loop_base_for[local]:
+Theorem rb_compile_word_copy_loop_base_for:
   (rb_operand_ok_for source_checks) src /\ (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) count_op /\
   (case imm of NONE => T | SOME region => (rb_operand_ok_for source_checks) region) ==>
   (rb_step_for source_checks) (K T)

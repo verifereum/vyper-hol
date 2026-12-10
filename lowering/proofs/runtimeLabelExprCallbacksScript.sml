@@ -549,11 +549,13 @@ Resume rb_compile_create_call_for[blueprint]:
 QED
 Finalise rb_compile_create_call_for
 
-Theorem rb_compile_target_reference_for[local]:
+Theorem rb_compile_target_reference_for:
   !bt. rb_env_ok_for source_checks ce /\
     (!e ty. expr_size e < base_assignment_target_size bt ==>
       rb_step_for source_checks (rb_value_ok_for source_checks) (cfn ce ty e)) ==>
-    rb_step_for source_checks (rb_operand_ok_for source_checks o FST o FST)
+    rb_step_for source_checks (\r. rb_operand_ok_for source_checks (FST (FST r)) /\
+           EVERY (\(base,idx,_). rb_operand_ok_for source_checks base /\
+                                  rb_operand_ok_for source_checks idx) (SND r))
       (compile_target_reference cfn ce bt)
 Proof
   measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >>
@@ -581,7 +583,9 @@ Resume rb_compile_target_reference_for[top]:
 QED
 
 Resume rb_compile_target_reference_for[subscript]:
-  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks o FST o FST` >>
+  irule rb_step_bind_for >> qexists_tac `\r. rb_operand_ok_for source_checks (FST (FST r)) /\
+    EVERY (\(base,idx,_). rb_operand_ok_for source_checks base /\
+                           rb_operand_ok_for source_checks idx) (SND r)` >>
   BETA_TAC >> reverse conj_tac
   >- (first_x_assum irule >> simp[] >> rpt strip_tac >>
       first_x_assum irule >> simp[] >> decide_tac) >>
@@ -599,7 +603,9 @@ Resume rb_compile_target_reference_for[subscript]:
 QED
 
 Resume rb_compile_target_reference_for[attribute]:
-  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks o FST o FST` >>
+  irule rb_step_bind_for >> qexists_tac `\r. rb_operand_ok_for source_checks (FST (FST r)) /\
+    EVERY (\(base,idx,_). rb_operand_ok_for source_checks base /\
+                           rb_operand_ok_for source_checks idx) (SND r)` >>
   BETA_TAC >> reverse conj_tac
   >- (first_x_assum irule >> simp[] >> rpt strip_tac >>
       first_x_assum irule >> simp[] >> decide_tac) >>
@@ -624,9 +630,10 @@ Resume rb_compile_target_reference_for[array]:
    irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >> BETA_TAC >>
    reverse conj_tac >- (irule rb_compile_array_subscript_for >> simp[] >>
      rpt strip_tac >> irule rb_compile_ptr_load_for >> gvs[rb_env_ok_for_def]) >>
-   simp[rb_step_return_for])
+   rpt strip_tac >> rpt (COND_CASES_TAC >> simp[rb_step_return_for, EVERY_APPEND]) >>
+   simp[rb_step_return_for, EVERY_APPEND])
 QED
-Finalise rb_compile_target_reference_for[local]
+Finalise rb_compile_target_reference_for
 
 Theorem rb_compile_get_target_ptr_for:
   !bt. (rb_env_ok_for source_checks) ce /\
@@ -635,7 +642,10 @@ Theorem rb_compile_get_target_ptr_for:
     (rb_step_for source_checks) ((rb_operand_ok_for source_checks) o FST) (compile_get_target_ptr cfn ce bt)
 Proof
   rpt strip_tac >> simp[compile_get_target_ptr_def] >>
-  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks o FST o FST` >>
+  irule rb_step_bind_for >>
+  qexists_tac `\r. rb_operand_ok_for source_checks (FST (FST r)) /\
+    EVERY (\(base,idx,_). rb_operand_ok_for source_checks base /\
+                           rb_operand_ok_for source_checks idx) (SND r)` >>
   simp[rb_compile_target_reference_for, rb_step_return_for]
 QED
 
