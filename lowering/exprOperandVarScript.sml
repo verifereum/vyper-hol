@@ -831,7 +831,6 @@ Theorem compiler_call_var:
   compile_call cfn cenv rt ty target args default_ret sa = (vv,sb) ==>
   !x. vv_operand vv = Var x ==> not_fresh_at sb x
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> Cases_on `target`
   >~ [`compile_call _ _ _ _ (IntCall _) _ _ _`] >-
     metis_tac[compiler_internal_call_var]
@@ -870,11 +869,8 @@ Proof
   simp[compile_call_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
   gvs[contextTheory.vv_operand_def]
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume compiler_call_var[rawcall]:
   namedCases_on `args` ["", "addr_e rest"] >-
     (simp[compile_call_def] >> pairarg_tac >> rpt strip_tac >>
@@ -893,9 +889,7 @@ Resume compiler_call_var[rawcall]:
   first_assum (irule_at (Pat `compile_raw_call_outbuf _ _ = _`)) >>
   simp[ci_mono_refl]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume compiler_call_var[rawcalldata]:
   namedCases_on `args` ["", "addr_e kw_es"] >-
     (simp[compile_call_def] >> pairarg_tac >> rpt strip_tac >>
@@ -911,9 +905,7 @@ Resume compiler_call_var[rawcalldata]:
   first_assum (irule_at (Pat `compile_raw_call_outbuf _ _ = _`)) >>
   metis_tac[ci_mono_compile_msg_data_to_memory, pairTheory.SND]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume compiler_call_var[send]:
   namedCases_on `args` ["", "addr_e rest"] >-
     (simp[compile_call_def] >> pairarg_tac >> rpt strip_tac >>
@@ -926,9 +918,8 @@ Resume compiler_call_var[send]:
   rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
   gvs[contextTheory.vv_operand_def]
 QED
-*)
 
-(* Finalise compiler_call_var *)
+Finalise compiler_call_var
 
 Theorem compiler_bytelike_literal_var:
   compile_bytelike_literal bytes maxlen sa = (buf,sb) ==>
