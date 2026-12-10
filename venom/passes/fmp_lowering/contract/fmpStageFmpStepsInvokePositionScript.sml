@@ -408,26 +408,12 @@ Theorem fmp_stage_invoke_lowered_at[local]:
   ?bb' j. lookup_block lbl fn'.fn_blocks = SOME bb' /\
     j.inst_opcode = INVOKE /\ j.inst_id = (EL i bb.bb_instructions).inst_id /\
     fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
-        case fmp_entry_root_blocks infos fn of
-          NONE => NONE
-        | SOME labels =>
-            if ~MEM lbl labels then NONE
-            else if fn_entry_label fn = SOME lbl then fmp_stage_root infos ctx fn
-            else SOME (lbl,phi_prefix_length bb.bb_instructions)
-      else fmp_stage_root infos ctx fn)
+      (fmp_stage_root_at infos ctx fn lbl)
       lbl bb.bb_instructions i +
       (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)
       < LENGTH bb'.bb_instructions /\
     EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
-        case fmp_entry_root_blocks infos fn of
-          NONE => NONE
-        | SOME labels =>
-            if ~MEM lbl labels then NONE
-            else if fn_entry_label fn = SOME lbl then fmp_stage_root infos ctx fn
-            else SOME (lbl,phi_prefix_length bb.bb_instructions)
-      else fmp_stage_root infos ctx fn)
+      (fmp_stage_root_at infos ctx fn lbl)
       lbl bb.bb_instructions i +
       (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
       bb'.bb_instructions = j
