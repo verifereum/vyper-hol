@@ -1029,12 +1029,9 @@ Theorem constant_eval_expr_read_fold_agreement:
   st' = initial_state am sc /\
   constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> gvs[bind_def, sum_CASE_rator, AllCaseEqs()] >>
   drule_all constant_eval_expr_fold_agreement >> strip_tac >> gvs[] >>
   drule read_result_state >> strip_tac >> gvs[]
-*)
-  cheat
 QED
 
 Theorem constant_values_success_members[local]:
