@@ -239,7 +239,6 @@ Theorem store_slots_bytes_entry:
     evaluate_type tenv ty = SOME tv /\ value_has_type tv v ==>
     store_slots_entry cenv ctx ty tv v
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `?cap. tv = BaseTV (BytesT (Dynamic cap)) \/ tv = BaseTV (StringT cap)` by
     (Cases_on `ty` >> gvs[is_bytestring_type_def, evaluate_type_def] >>
@@ -293,10 +292,8 @@ Proof
   drule_all place_store_memory_to_slots_op_path >>
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   suspend "compose"
-*)
-  cheat
 QED
-(* TEMPORARILY CHEATED with its theorem
+
 Resume store_slots_bytes_entry[compose]:
   markerLib.RESUME_TAC >> (
   qexistsl_tac [`t`, `COUNT_LIST (1 + word_size L)`] >>
@@ -333,8 +330,7 @@ Resume store_slots_bytes_entry[compose]:
     metis_tac[GSYM mem_word_at_eq_mload, arithmeticTheory.ADD_COMM] >>
   asm_rewrite_tac[])
 QED
-*)
-(* Finalise store_slots_bytes_entry *)
+Finalise store_slots_bytes_entry
 
 Theorem store_slots_elements_layout:
   compile_copy_elements_to_slots cenv src slot elem cnt tr sa = ((),sb) ==>
