@@ -1378,6 +1378,64 @@ Proof
   metis_tac[projection_length]
 QED
 
+Theorem extend_storage_array_scopes[local]:
+  !vs slot s r t. extend_storage_array cx tr slot tv vs s = (r,t) ==>
+    t.scopes = s.scopes
+Proof
+  Induct >> simp[extend_storage_array_def, return_def] >>
+  rw[extend_storage_array_def, AllCaseEqs()] >>
+  imp_res_tac write_storage_slot_scopes >> gvs[] >> metis_tac[]
+QED
+
+Theorem extend_array_place_name_projection[local]:
+  (!root path. p = MemoryPlace root path ==> root <> name) /\
+  extend_array_place cx p v es = (res,es') ==>
+  MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes
+Proof
+  Cases_on `v` >> simp[extend_array_place_def, raise_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >> simp[extend_array_place_def, raise_def] >>
+  Cases_on `p` >>
+  TRY (rename1 `StoragePlace tr slot tv` >> Cases_on `tv` >>
+       TRY (rename1 `ArrayTV elem bound` >> Cases_on `bound`)) >>
+  rw[extend_array_place_def, ignore_bind_def, bind_def, check_def, assert_def,
+     return_def, raise_def, COND_RATOR, vyperValueTheory.type_value_CASE_rator, vyperValueTheory.value_CASE_rator,
+     vyperValueTheory.array_value_CASE_rator, vyperASTTheory.bound_CASE_rator, AllCaseEqs()] >>
+  map_every imp_res_tac
+    [vyperStorageBackendTheory.get_storage_backend_scopes, extend_storage_array_scopes,
+     write_storage_slot_scopes, read_place_state, place_type_value_state] >>
+  trace_scopes_tac >> gvs[] >>
+  drule_at (Pat `write_place _ _ _ _ = _`) write_guarded_place_projection >> simp[]
+QED
+
+Theorem array_update_projection_frame[local]:
+  !is_extend cx bt rhs name es res es'.
+    FST (place_access bt []) <> NameTarget name /\
+    target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt /\
+    (!s r t. eval_expr cx rhs s = (r,t) ==>
+      MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes) /\
+    eval_stmt cx (if is_extend then Extend bt rhs else Append bt rhs) es = (res,es') ==>
+    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes
+Proof
+  Cases >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), pairTheory.EXISTS_PROD] >> strip_tac >>
+  imp_res_tac (cj 7 eval_name_projection_reference_mutual) >>
+  imp_res_tac get_place_state >> imp_res_tac read_result_state >>
+  TRY (qpat_assum `recheck_target_indices _ _ _ = _`
+     (assume_tac o AP_TERM ``\p:(unit + vyperState$exception) # evaluation_state. SND p``) >> fs[vyperEvalFrameTheory.recheck_target_indices_state]) >>
+  rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` imp_res_tac) >>
+  gvs[] >>
+  rename1 `get_place pv mid = (INL dest,mid)` >>
+  `eval_target_place cx bt es = (INL dest,mid)` by
+    (simp[Once eval_target_place_eq, bind_def] >>
+     `eval_base_place cx bt es = (INL pv,mid)` by
+       metis_tac[cj 1 eval_base_place_reference_bridge] >> simp[]) >>
+  `!root path. dest = MemoryPlace root path ==> root <> name` by
+    (rpt strip_tac >> gvs[] >> metis_tac[eval_target_place_memory_root]) >>
+  imp_res_tac append_place_name_projection >>
+  imp_res_tac extend_array_place_name_projection >> gvs[]
+QED
+
 Theorem append_projection_frame:
   !cx bt rhs name es res es'.
     FST (place_access bt []) <> NameTarget name /\
@@ -1388,22 +1446,9 @@ Theorem append_projection_frame:
     MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
     LENGTH es'.scopes = LENGTH es.scopes
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac read_result_state >>
-  imp_res_tac (cj 8 eval_name_projection_mutual) >>
-  gvs[IgnAsm `!s r t. _`] >> res_tac
-  >~ [`append_place _ _ _ _ = _`]
-  >- (rename1 `append_place cx dest value mid = (res,es')` >>
-      `!root path. dest = MemoryPlace root path ==> root <> name` by
-        (rpt strip_tac >> gvs[] >> metis_tac[eval_target_place_memory_root]) >>
-      drule_all append_place_name_projection >> strip_tac >>
-      metis_tac[projection_length]) >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` array_update_projection_frame)) >>
   metis_tac[projection_length]
-*)
-  cheat
 QED
 
 Theorem typed_iterator_projection[local]:
