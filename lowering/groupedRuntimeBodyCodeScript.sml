@@ -58,7 +58,6 @@ Theorem grouped_common_job_guarded_code:
     fn_has_code shadow_sa shadow_done shadow_fn /\
     gas_shadow_state entry shadow_entry /\ gas_shadow_state sa shadow_sa
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   drule_all compile_external_common_job_interval >>
   disch_then (qx_choosel_then [`start`,`entry`,`ce`,`sa`,`done`] strip_assume_tac) >>
@@ -105,8 +104,6 @@ Proof
   >- (simp[] >> qexists_tac `se` >> simp[] >> metis_tac[cs_extends_trans])
   >- (simp[] >> qexists_tac `shadow_se` >> simp[] >> metis_tac[cs_extends_trans])
   >> simp[] >> qexists_tac `shadow_se` >> simp[] >> metis_tac[cs_extends_trans]
-*)
-  cheat
 QED
 
 Theorem grouped_shadow_entry_dispatch:
@@ -150,7 +147,6 @@ Theorem grouped_shadow_entry_dispatch:
          compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she) /\
     fn_has_code shn she shadow_fn /\ gas_shadow_state sn shn
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qspecl_then [`groups`,`ips`,`fb`,`rp`,`"__entry"`] mp_tac
     gas_shadow_run_grouped_lowering >>
@@ -213,8 +209,6 @@ Proof
   qexistsl_tac [`sf`,`jobs`,`sd`,`shd`,`sx`,`shx`,`sn`,`shn`,`se`,`she`] >>
   qpat_assum `sn.cs_current_bb = fallback` SUBST1_TAC >>
   simp[]
-*)
-  cheat
 QED
 
 Theorem cs_appends_grouped_jobs[local]:
