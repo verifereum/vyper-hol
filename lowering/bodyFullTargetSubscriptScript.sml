@@ -206,6 +206,1380 @@ Proof
   irule post_value_type_not_int_call >> metis_tac[]
 QED
 
+(* The base prefix is emitted in all branches, but the index prefix is
+   emitted only in the non-tuple, non-prehashed branch. *)
+Theorem target_subscript_prefix_code_full[local]:
+  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (r,sb) /\
+  compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
+    (gas_shadow_target (SubscriptTarget bt e)) shadow_sa = (r,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func ==>
+  ?rb sm shadow_sm.
+    compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+    compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
+      (gas_shadow_target bt) shadow_sa = (rb,shadow_sm) /\
+    gas_shadow_state sm shadow_sm /\
+    fn_has_code sa sm func /\ fn_has_code sm sb func /\
+    fn_has_code shadow_sa shadow_sm shadow_func /\
+    sa.cs_next_var <= sm.cs_next_var /\
+    ((case SND (SND rb) of
+       SOME (MapPT kt _) => ~is_bytestring_type kt \/ bytestring_literal_hash e = NONE
+     | SOME (ValPT (TupleT _)) => F
+     | _ => T) ==>
+     ?iop sn shadow_sn.
+       lower_value compile_expr cenv (expr_type e) e sm = (iop,sn) /\
+       lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+         (gas_shadow_expr e) shadow_sm = (iop,shadow_sn) /\
+       gas_shadow_state sn shadow_sn /\
+       sm.cs_next_var <= sn.cs_next_var /\
+       fn_has_code sm sn func /\ fn_has_code sn sb func /\
+       fn_has_code shadow_sm shadow_sn shadow_func)
+Proof
+  strip_tac >>
+  Cases_on `compile_get_target_ptr compile_expr cenv bt sa` >>
+  rename1 `compile_get_target_ptr _ _ bt sa = (rb,sm)` >>
+  Cases_on `lower_value compile_expr cenv (expr_type e) e sm` >>
+  rename1 `lower_value _ _ _ e sm = (iop,sn)` >>
+  `?shadow_sm.
+     compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
+       (gas_shadow_target bt) shadow_sa = (rb,shadow_sm) /\
+     gas_shadow_state sm shadow_sm` by
+    (irule (MATCH_MP gas_shadow_compile_result gas_shadow_stmt_get_target_ptr_env) >>
+     qexists_tac `sa` >> simp[]) >>
+  `?shadow_sn.
+     lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+       (gas_shadow_expr e) shadow_sm = (iop,shadow_sn) /\
+     gas_shadow_state sn shadow_sn` by
+    (irule (MATCH_MP gas_shadow_compile_result gas_shadow_stmt_lower_value_env) >>
+     qexists_tac `sm` >> simp[]) >>
+  qpat_assum `compile_get_target_ptr _ _ (SubscriptTarget _ _) sa = _`
+    (mp_then (Pos last) mp_tac target_subscript_compile_cut) >>
+  simp[compile_expr_ci_mono] >> strip_tac >>
+  qpat_x_assum `compile_get_target_ptr _ _ (gas_shadow_target (SubscriptTarget _ _)) shadow_sa = _`
+    (assume_tac o SIMP_RULE std_ss [gas_shadow_expr_def]) >>
+  qpat_assum `compile_get_target_ptr _ _ (SubscriptTarget _ _) shadow_sa = _`
+    (mp_then (Pos last) mp_tac target_subscript_compile_cut) >>
+  simp[compile_expr_ci_mono, gas_shadow_expr_type,
+       gasShadowCompilePureTheory.gas_shadow_bytestring_literal_hash] >> strip_tac >>
+  fs[ci_mono_def] >>
+  `fn_has_code sa sm func /\ fn_has_code sm sb func /\
+   fn_has_code shadow_sa shadow_sm shadow_func /\
+   fn_has_code shadow_sm shadow_sb shadow_func` by metis_tac[fn_has_code_split] >>
+  simp[] >> strip_tac >> fs[] >> metis_tac[fn_has_code_split]
+QED
+
+(* The ordinary branch actually emits both index intervals.  Start from
+   the successful base boundary, retaining replay for arbitrary gas tails. *)
+Theorem target_subscript_ordinary_cont_full[local]:
+  contract_inv mods exps ctx cenv cx /\
+  module_body_inv mods cenv.ce_module tops cenv cx /\
+  shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_base_target_full_ok_mods mods exps cx (SubscriptTarget bt e) /\
+  body_const_cells_agree mods cx env es /\
+  target_pre_mods mods cenv cx env (SubscriptTarget bt e) es /\
+  subscript_tail_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+    cenv cx env bt e es /\
+  well_typed_expr env e /\ subscript_vtype bvt (expr_type e) = SOME vt /\
+  type_place_target env bt = SOME bvt /\
+  type_place_target env (SubscriptTarget bt e) = SOME vt /\
+  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (r,sb) /\
+  lower_value compile_expr cenv (expr_type e) e sm = (iop,sn) /\
+  lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+    (gas_shadow_expr e) shadow_sm = (iop,shadow_sn) /\
+  gas_shadow_state sm shadow_sm /\ gas_shadow_state sn shadow_sn /\
+  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
+  gas_shadow_function func shadow_func /\
+  MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
+  fn_has_code sm sn func /\ fn_has_code sn sb func /\
+  fn_has_code shadow_sm shadow_sn shadow_func /\ fn_inst_ids_distinct func /\
+  sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_var <= sn.cs_next_var /\
+  local_ptrs_reserved cenv sa /\ (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
+          not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
+          not_fresh_at sa x) /\
+  gas_admissible (bind (eval_base_place cx bt)
+    (\p. bind (bind (eval_expr cx e) (read_result cx))
+              (\v. extend_place cx p (ValueSubscript v)))) target_res_ok es /\
+  return_buf_frame d cenv sa s0 /\
+  (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s0 /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0) /\
+  (!tail. eval_base_place cx bt
+    (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
+    (INL pv, mid1 with gas_obs := tail)) /\
+  storage_trace_domain cx st0 mid1.storage_trace /\
+  ~t1.vs_halted /\ mid1.gas_obs = [] /\
+  (!H. valid_horizon cx st0 H mid1.storage_trace ==>
+    target_post H ctx func cenv cx es sa sm s0 mid1 pv bvt rb t1 /\
+    t1.vs_current_bb = sm.cs_current_bb /\
+    t1.vs_inst_idx = LENGTH sm.cs_current_insts /\
+    alloca_history func t1 /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp t1) /\
+    s0.vs_alloca_next <= t1.vs_alloca_next /\
+    ghost_inv_at (DF H) lo d cenv cx mid1 G1 tn1 t1 /\
+    target_ptr_ok cenv pv rb G1 tn1 t1 /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1) /\
+  (!H. valid_horizon cx st0 H mid1.storage_trace ==>
+    gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
+      (s0,G0,tn0) marks (OK t1,G1,tn1)) ==>
+  gas_outcome_full_mods
+    (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
+    cenv.ce_modules cx st0
+    (bind (bind (eval_expr cx e) (read_result cx))
+          (\v. extend_place cx pv (ValueSubscript v))) (mid1,t1,G1,tn1)
+    (\H res ee G tn t. ?p. res = INL p /\
+      target_post H ctx func cenv cx es sa sb s0 ee p vt r t /\
+      t.vs_current_bb = sb.cs_current_bb /\
+      t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func t /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+      target_ptr_ok cenv p r G tn t /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+    (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
+      (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
+Proof
+  strip_tac >>
+  `mid1 with gas_obs := [] = mid1` by simp[evaluation_state_component_equality] >>
+  `eval_base_place cx bt
+     (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
+     (INL pv, mid1)` by
+    (qpat_assum `!tail. eval_base_place _ _ _ = _`
+       (qspec_then `[]` mp_tac) >> REWRITE_TAC [APPEND_NIL] >>
+     qpat_assum `mid1 with gas_obs := [] = mid1` (fn th => REWRITE_TAC [th])) >>
+  `expr_sim_inv_mods mods cenv cx env mid1` by
+    (irule eval_base_place_mods_inv >>
+     qpat_assum `eval_base_place cx bt _ = (INL pv,mid1)` (irule_at Any) >>
+     fs[target_pre_mods_def,target_indices_pre_mods_def]) >>
+  `expr_body_pre_mods mods cenv cx env e mid1` by
+    fs[target_pre_mods_def,target_indices_pre_mods_def] >>
+  `body_const_cells_agree mods cx env mid1` by
+    (irule body_const_cells_agree_base >>
+     qpat_assum `eval_base_place cx bt _ = (INL pv,mid1)` (irule_at Any) >> simp[]) >>
+  `body_expr_full_ok_mods mods exps cx e` by
+    (fs[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >>
+     first_x_assum irule >> metis_tac[]) >>
+  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
+     cenv cx (expr_type e) e mid1` by
+    (irule (iffLR expr_sim_full_mods_widened) >>
+     qpat_assum `body_expr_full_ok_mods _ _ _ _`
+       (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
+     metis_tac[]) >>
+  suspend "index_run"
+QED
+
+Resume target_subscript_ordinary_cont_full[index_run]:
+  `valid_horizon cx st0 (storage_trace_horizon mid1.storage_trace)
+     mid1.storage_trace` by fs[storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
+    target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+    (qspec_then `storage_trace_horizon mid1.storage_trace` (drule_then strip_assume_tac)) >>
+  `!fn inst s. frag_reachable ctx func t1 fn inst s ==>
+    dalloca_fmp_headroom inst s` by
+    (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
+       metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
+     qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
+       gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t1,G1,tn1)`
+       (qspec_then `storage_trace_horizon mid1.storage_trace` (drule_then assume_tac)) >>
+     qpat_assum `gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t1,G1,tn1)`
+       (mp_then (Pos hd) mp_tac bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom) >>
+     asm_rewrite_tac[]) >>
+  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok mid1` by
+    (simp[gas_admissible_def] >> rpt strip_tac >>
+     Cases_on `res` >- simp[expr_res_ok_def] >> rename1 `INR ex` >>
+     `target_res_ok (INR ex : eval_result + exception)` suffices_by
+       simp[target_res_ok_def, expr_res_ok_def] >>
+     qpat_x_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
+       (mp_tac o REWRITE_RULE [gas_admissible_def]) >>
+     disch_then (qspec_then `gas_explicit marks s0.vs_gas_readings ++ gs` mp_tac) >>
+     qpat_assum `!tail. eval_base_place _ _ _ = _`
+       (qspec_then `gs` assume_tac) >>
+     simp[Once bind_def] >> simp[Once bind_def] >> gvs[]) >>
+  `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
+  `return_buf_frame d cenv sm t1` by
+    (irule return_buf_frame_frame >>
+     qexistsl_tac [`cenv`, `s0`, `sa`] >> fs[target_post_def]) >>
+  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
+  disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`, `iop`,
+                           `t1`, `G1`, `tn1`] mp_tac) >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> rpt conj_tac
+      >- metis_tac[not_fresh_at_mono]
+      >- metis_tac[not_fresh_at_mono] >>
+      gen_tac >> strip_tac >>
+      qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> _`
+        (qspec_then `H` (drule_then strip_assume_tac)) >>
+      fs[target_post_def]) >>
+  strip_tac >>
+  suspend "compose_index"
+QED
+
+Resume target_subscript_ordinary_cont_full[compose_index]:
+  qmatch_asmsub_abbrev_tac
+    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
+  irule gas_outcome_full_mods_bind_all >>
+  rpt conj_tac
+  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
+      qexistsl_tac [`mid`, `t`, `v`] >> fs[])
+  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
+  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
+  >~ [`storage_trace_frame (bind _ _)`]
+  >- (irule storage_trace_frame_bind_all >>
+      simp[evaluate_storage_trace_frame, storage_trace_frame_read_result])
+  >~ [`storage_trace_frame _`]
+  >- simp[storage_trace_frame_extend_place] >>
+  qexists_tac `\H res ee G tn t. idxQ H res ee G tn t /\ ~t.vs_halted /\
+                                 ee.gas_obs = []` >>
+  conj_tac
+  >~ [`storage_trace_domain _ _ _`]
+  >- suspend "tail" >>
+  irule gas_outcome_full_mods_post_source >>
+  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
+    (irule_at Any) >>
+  conj_tac >- simp[] >>
+  simp[Abbr `idxR`] >> rpt strip_tac >>
+  Cases_on `res`
+  >- fs[expr_exit_INL] >>
+  simp[] >> conj_tac
+  >- (qpat_x_assum `expr_exit (INR _) _`
+        (MATCH_ACCEPT_TAC o MATCH_MP expr_exit_INR_retype)) >>
+  fs[halt_exit_def]
+QED
+
+Resume target_subscript_ordinary_cont_full[tail]:
+  `post_value_type cenv e = expr_type e` by
+    metis_tac[target_subscript_index_post_type] >>
+  qx_genl_tac [`marks2`, `res2`, `mid2`, `G2`, `tn2`, `t2`] >>
+  BETA_TAC >> strip_tac >> disj1_tac >>
+  qunabbrev_tac `idxQ` >> RULE_ASSUM_TAC BETA_RULE >>
+  `valid_horizon cx st0 (storage_trace_horizon mid2.storage_trace)
+     mid2.storage_trace` by fs[storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
+    (qspec_then `storage_trace_horizon mid2.storage_trace` (drule_then strip_assume_tac)) >>
+  qpat_x_assum `res2 = INL _` SUBST_ALL_TAC >>
+  qexists_tac `v` >> simp[] >>
+  `mid2 with gas_obs := [] = mid2` by simp[evaluation_state_component_equality] >>
+  `bind (eval_expr cx e) (read_result cx)
+     (mid1 with gas_obs := gas_explicit marks2 t1.vs_gas_readings) =
+     (INL v, mid2)` by
+    (qpat_assum `!tail. bind _ _ _ = _`
+       (qspec_then `[]` mp_tac) >> REWRITE_TAC [APPEND_NIL] >>
+     qpat_assum `mid2 with gas_obs := [] = mid2` (fn th => REWRITE_TAC [th])) >>
+  `!H. valid_horizon cx st0 H mid2.storage_trace ==>
+       valid_horizon cx st0 H mid1.storage_trace` by
+    (rpt strip_tac >>
+     qspecl_then [`bind (eval_expr cx e) (read_result cx)`,
+                  `mid1 with gas_obs := gas_explicit marks2 t1.vs_gas_readings`,
+                  `INL v`, `mid2`]
+       mp_tac (Q.GENL [`f`, `st`, `res`, `st'`] valid_horizon_frame) >>
+     simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
+          storage_trace_frame_read_result]) >>
+  qpat_assum `post_value_type cenv e = expr_type e`
+    (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> assume_tac th) >>
+  qpat_x_assum `subscript_tail_full _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [subscript_tail_full_def]) >>
+  disch_then (qspecl_then [`st0`, `vt`, `bvt`, `sa`, `sm`, `sn`, `sb`, `rb`,
+                           `iop`, `r`, `s0`, `G0`, `tn0`, `pv`, `v`,
+                           `gas_explicit marks s0.vs_gas_readings`,
+                           `gas_explicit marks2 t1.vs_gas_readings`,
+                           `mid1`, `t1`, `G1`, `tn1`, `mid2`, `t2`, `G2`,
+                           `tn2`] assume_tac) >>
+  suspend "pack_tail"
+QED
+
+Resume target_subscript_ordinary_cont_full[pack_tail]:
+  irule gas_outcome_full_mods_post_source_exit >>
+  qpat_x_assum `_ ==> gas_outcome_full_mods _ _ _ _ (extend_place _ _ _) _ _ _`
+    (irule_at Any) >>
+  BETA_TAC >> simp[] >> rpt conj_tac
+  >~ [`gas_admissible (extend_place _ _ _) _ _`]
+  >- (simp[gas_admissible_def] >> rpt strip_tac >>
+      qpat_x_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
+        (mp_tac o REWRITE_RULE [gas_admissible_def]) >>
+      disch_then (qspecl_then
+        [`gas_explicit marks s0.vs_gas_readings ++
+          (gas_explicit marks2 t1.vs_gas_readings ++ gs)`, `res`, `ee`]
+        mp_tac) >>
+      disch_then match_mp_tac >>
+      qpat_assum `!tail. bind _ _ _ = _`
+        (qspec_then `gs` (fn th =>
+           `bind (bind (eval_expr cx e) (read_result cx))
+              (\v. extend_place cx pv (ValueSubscript v))
+              (mid1 with gas_obs := gas_explicit marks2 t1.vs_gas_readings ++ gs) =
+            (res, ee)` by asm_simp_tac (srw_ss()) [Once bind_def, th])) >>
+      qpat_assum `!tail. eval_base_place _ _ _ = _`
+        (qspec_then `gas_explicit marks2 t1.vs_gas_readings ++ gs`
+           (fn th => asm_simp_tac (srw_ss()) [Once bind_def, th])))
+  >~ [`expr_sim_inv_mods _ _ _ _ mid1`]
+  >- metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules]
+  >- (gen_tac >> strip_tac >>
+      `valid_horizon cx st0 H mid1.storage_trace` by metis_tac[] >>
+      qpat_x_assum `!H. valid_horizon _ _ H mid2.storage_trace ==>
+                        valid_horizon _ _ H mid1.storage_trace` kall_tac >>
+      qpat_x_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
+    target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+        drule >>
+      qpat_x_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
+        drule >> simp[])
+  >- (rpt gen_tac >> disch_then (qx_choose_then `p` strip_assume_tac) >>
+      qexists_tac `p` >> simp[] >>
+      fs[target_post_def] >>
+      drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
+  rpt gen_tac >> strip_tac >>
+  `res <> INR HaltException` by
+    (disch_then (fn eq =>
+       qpat_assum `extend_place cx pv (ValueSubscript v) _ = _`
+         (mp_tac o REWRITE_RULE [eq])) >> simp[extend_place_nh]) >>
+  `!u. expr_exit res (Halt u) ==> res = INR HaltException` by
+    (POP_ASSUM_LIST (K all_tac) >>
+     gen_tac >> Cases_on `res` >> simp[expr_exit_def] >>
+     Cases_on `y` >> simp[expr_exit_def]) >>
+  simp[halt_exit_def] >> metis_tac[]
+QED
+
+Finalise target_subscript_ordinary_cont_full[local]
+
+(* Read the base operand at the actual successful source endpoint. *)
+Theorem target_subscript_prehash_base[local]:
+  target_post H ctx func cenv cx es sa sm s0 mid1 pv bvt rb t1 /\
+  SND (SND rb) = SOME (MapPT kt mvt) ==>
+  bvt = HashMapT kt mvt /\
+  ?tr base_slot. pv = HashMapRef tr base_slot kt mvt /\
+    FST (SND rb) = SOME (slot_loc tr) /\ eval_operand (FST rb) t1 = SOME base_slot
+Proof
+  Cases_on `bvt` >> simp[target_post_def, value_type_place_def] >> strip_tac >>
+  Cases_on `pv` >> gvs[place_ptr_rel_def] >>
+  rename1 `place_ptr_rel _ _ _ (PlaceR p) _ _ _` >>
+  Cases_on `p` >> gvs[place_ptr_rel_def]
+QED
+
+(* Typing identifies the source encoding; the literal evaluation itself
+   is independent of the observation list. *)
+Theorem target_subscript_prehash_literal[local]:
+  expr_body_pre_mods mods cenv cx env e m /\ is_bytestring_type (expr_type e) /\
+  bytestring_literal_hash e = SOME h ==>
+  ?v. (!s. bind (eval_expr cx e) (read_result cx) s = (INL v,s)) /\
+      h = encode_hashmap_key (expr_type e) v
+Proof
+  strip_tac >> drule exprSimBopBytestringTheory.comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `v` strip_assume_tac)) >>
+  qexists_tac `v` >> simp[] >>
+  qpat_assum `!s. bind _ _ s = _` (qspec_then `m` assume_tac) >>
+  drule_all (REWRITE_RULE [ETA_AX] expr_body_pre_eval_mods) >> strip_tac >>
+  `env.type_defs = get_tenv cx` by
+    gvs[expr_body_pre_mods_def, expr_sim_inv_mods_def, env_consistent_def,
+        env_context_consistent_def] >>
+  qpat_x_assum `is_bytestring_type _`
+    (strip_assume_tac o REWRITE_RULE [exprSimConvertBytesTheory.bytestring_type_cases]) >>
+  gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def, evaluate_type_def,
+      vyperTypingTheory.value_has_type_def, vyperStorageTheory.encode_hashmap_key_def,
+      vyperMiscTheory.n2w_o_ORD_eq, byteTheory.word_of_bytes_be_def]
+QED
+
+Theorem target_subscript_prehash_dst[local]:
+  compile_mapping_subscript bop key sm = (slot,sb) /\ slot = Var x ==>
+  not_fresh_at sb x
+Proof
+  strip_tac >> drule exprSimMapKeyTheory.compile_mapping_subscript_parts >> strip_tac >>
+  qpat_x_assum `emit_op SHA3 _ _ = _` mp_tac >>
+  simp[emitHelperTheory.emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       fresh_id_def, fresh_var_def, emit_def, not_fresh_at_def,
+       ASCIInumbersTheory.toString_inj] >> strip_tac >> gvs[]
+QED
+
+(* The mapping scratch prefix runs one ALLOCA. The linked site may already
+   have an allocation, so use its resulting table entry, not the old frontier. *)
+Theorem target_subscript_prehash_alloc64[local]:
+  compile_alloc_buffer 64 a = (buf,b) /\ fn_has_code a b func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv a /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at a x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at a x) /\
+  alloca_history func s /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\ P H0 /\
+  (!H : (bool # 256 word # type_value) list # num list.
+    P H ==> stmt_state_rel H ctx func cenv cx es s /\
+    ghost_inv_at (DF H) lo d cenv cx es G tn s) ==>
+  ?p w u Gu tu.
+    buf.buf_operand = Var p /\ not_fresh_at b p /\
+    MEM (mk_inst a.cs_next_id ALLOCA [Lit 64w] [p]) (fn_insts func) /\
+    lookup_var p u = SOME w /\ ptr_covers Gu tu p u 64 /\
+    FLOOKUP Gu p = SOME (w2n w,64) /\
+    FLOOKUP u.vs_allocas a.cs_next_id = SOME (w2n w,64) /\
+    lo <= w2n w /\ w2n w + 64 < dimword (:256) /\
+    w2n w + 64 <= u.vs_alloca_next /\
+    (!aid e. FLOOKUP s.vs_allocas aid = SOME e ==>
+             FLOOKUP u.vs_allocas aid = SOME e) /\
+    (!aid off sz. aid < a.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (off,sz) ==>
+          regions_disjoint (w2n w) 64 off sz) /\
+    (!name off sz. local_region cenv es.scopes u name off sz ==>
+          regions_disjoint (w2n w) 64 off sz) /\
+    u.vs_memory = s.vs_memory /\ u.vs_labels = s.vs_labels /\ ~u.vs_halted /\
+    (!x. not_fresh_at a x ==> lookup_var x u = lookup_var x s /\
+       FLOOKUP Gu x = FLOOKUP G x /\ op_taint tu (Var x) = op_taint tn (Var x)) /\
+    (!i. i IN tu.t_mem /\ i < s.vs_alloca_next ==> i IN tn.t_mem) /\
+    u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\
+    alloca_history func u /\ allocas_from lo u /\ s.vs_alloca_next <= u.vs_alloca_next /\
+    (!H. P H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK u,Gu,tu) /\ stmt_state_rel H ctx func cenv cx es u /\
+      ghost_inv_at (DF H) lo d cenv cx es Gu tu u)
+Proof
+  strip_tac >>
+  `stmt_state_rel H0 ctx func cenv cx es s` by metis_tac[] >>
+  `64 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
+  drule_all exprSimAllocTheory.buffer_alloc_code >> strip_tac >>
+  drule_all exprSimAllocTheory.literal_alloc_buffer_run >> strip_tac >>
+  rename1 `buf.buf_operand = Var p` >>
+  `!x. not_fresh_at a x ==> x <> p` by
+    (drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
+     rpt strip_tac >> gvs[]) >>
+  `b.cs_current_bb = a.cs_current_bb /\
+   b.cs_current_insts = a.cs_current_insts ++ [mk_inst a.cs_next_id ALLOCA [Lit 64w] [p]]` by
+    (drule loweringHaltTheory.compile_alloc_buffer_emission >> strip_tac >>
+     drule emitHelperPropsTheory.emit_inst_extends >> strip_tac >> gvs[]) >>
+  `emitted_insts a b = [mk_inst a.cs_next_id ALLOCA [Lit 64w] [p]] /\
+   MEM (mk_inst a.cs_next_id ALLOCA [Lit 64w] [p]) (fn_insts func)` by
+    (simp[emitted_insts_def, rich_listTheory.DROP_LENGTH_APPEND] >>
+     drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >> gvs[]) >>
+  suspend "endpoint"
+QED
+
+Resume target_subscript_prehash_alloc64[endpoint]:
+  rename1 `run_inst_seq (emitted_insts a b) s = OK raw` >>
+  `step_inst_base (mk_inst a.cs_next_id ALLOCA [Lit 64w] [p]) s = OK raw` by
+    (Cases_on `step_inst_base (mk_inst a.cs_next_id ALLOCA [Lit 64w] [p]) s` >>
+     gvs[run_inst_seq_def]) >>
+  `raw.vs_current_bb = s.vs_current_bb /\ raw.vs_labels = s.vs_labels /\
+   raw.vs_halted = s.vs_halted /\ s.vs_alloca_next <= raw.vs_alloca_next` by
+    (qpat_x_assum `step_inst_base _ s = OK raw` mp_tac >>
+     Cases_on `FLOOKUP s.vs_allocas a.cs_next_id`
+     >- (simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def,
+              venomExecSemanticsTheory.exec_alloca_def] >>
+         disch_then (SUBST1_TAC o SYM) >> simp[venomStateTheory.update_var_def]) >>
+     rename1 `FLOOKUP s.vs_allocas a.cs_next_id = SOME site` >> PairCases_on `site` >>
+     simp[venomExecSemanticsTheory.step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def,
+          venomExecSemanticsTheory.exec_alloca_def] >>
+     disch_then (SUBST1_TAC o SYM) >> simp[venomStateTheory.update_var_def]) >>
+  `allocas_from lo raw` by
+    (irule (cj 1 ptrSafetyTransportTheory.step_inst_allocas_from) >>
+     qexistsl_tac [`ctx`, `0`, `mk_inst a.cs_next_id ALLOCA [Lit 64w] [p]`, `s`] >>
+     simp[venomExecSemanticsTheory.step_inst_non_invoke, venomInstTheory.mk_inst_def]) >>
+  `w2n w + 64 <= raw.vs_alloca_next` by
+    (qpat_assum `stmt_state_rel H0 _ _ _ _ _ raw` mp_tac >>
+     simp_tac (srw_ss()) [stmt_state_rel_def, venomMemDefsTheory.alloca_inv_def,
+          venomMemDefsTheory.alloca_next_valid_def] >> strip_tac >>
+     qpat_assum `!id base sz. FLOOKUP raw.vs_allocas id = SOME (base,sz) ==> _`
+       (drule_then ACCEPT_TAC)) >>
+  `lo <= w2n w` by
+    (qpat_assum `allocas_from lo raw` (mp_tac o REWRITE_RULE [ptrDisciplineTheory.allocas_from_def]) >>
+     disch_then (drule_then ACCEPT_TAC)) >>
+  qabbrev_tac `ins = mk_inst a.cs_next_id ALLOCA [Lit 64w] [p]` >>
+  qabbrev_tac `Gu = step_prov PG G ins raw` >>
+  qabbrev_tac `tu = step_taint ins s raw tn` >>
+  qabbrev_tac `u = raw with vs_inst_idx := LENGTH b.cs_current_insts` >>
+  suspend "pack"
+QED
+
+Resume target_subscript_prehash_alloc64[pack]:
+  `ptr_covers Gu tu p raw 64` by
+    (simp[Abbr `Gu`, Abbr `tu`, Abbr `ins`] >>
+     drule_all allocationPtrTheory.alloca_step_ptr_covers >> simp[]) >>
+  `FLOOKUP Gu p = SOME (w2n w,64)` by
+    simp[Abbr `Gu`, Abbr `ins`, step_prov_def, out_prov_def, set_prov_def,
+         venomInstTheory.mk_inst_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  `ins.inst_opcode = ALLOCA` by simp[Abbr `ins`, venomInstTheory.mk_inst_def] >>
+  `alloca_history func u` by
+    (qspecl_then [`[ins]`, `a`, `b`, `s`, `raw`] mp_tac
+       bodyFullUnwrapRunTheory.emitted_alloca_history >>
+     simp[Abbr `u`, venomInstTheory.is_terminator_def] >> fs[stmt_state_rel_def]) >>
+  `!x. not_fresh_at a x ==> FLOOKUP Gu x = FLOOKUP G x /\
+     op_taint tu (Var x) = op_taint tn (Var x)` by
+    (rpt strip_tac >> `x <> p` by res_tac >>
+     simp[Abbr `Gu`, Abbr `tu`, Abbr `ins`,
+       bodyPtrPrecompileBuiltinsAllocationFrameTheory.alloca_ghost_frames]) >>
+  `!i. i IN tu.t_mem /\ i < s.vs_alloca_next ==> i IN tn.t_mem` by
+    (rpt strip_tac >>
+     qpat_assum `i IN tu.t_mem` mp_tac >>
+     simp[Abbr `tu`, Abbr `ins`] >>
+     drule_all bodyPtrIfExpAllocKeptTheory.alloca_step_taint_below_frontier >>
+     disch_then (qspec_then `tn` mp_tac) >> simp[]) >>
+  `?bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME ins` by
+    (drule_all fn_has_code_same_block >> strip_tac >>
+     qexists_tac `bb` >> simp[] >>
+     qpat_x_assum `!i. i < LENGTH [ins] ==> _` (qspec_then `0` mp_tac) >>
+     simp[listTheory.EL]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
+    drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >>
+  `!H. gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)`
+    by suspend "path" >>
+  `!H. P H ==> stmt_state_rel H ctx func cenv cx es u /\
+       ghost_inv_at (DF H) lo d cenv cx es Gu tu u` by suspend "horizons" >>
+  `lookup_var p raw = SOME w` by fs[venomStateTheory.eval_operand_def] >>
+  `!name off sz. local_region cenv es.scopes u name off sz <=>
+                 local_region cenv es.scopes raw name off sz` by
+    simp[Abbr `u`, local_region_def, venomStateTheory.lookup_var_def] >>
+  `!x. lookup_var x u = lookup_var x raw` by simp[Abbr `u`, venomStateTheory.lookup_var_def] >>
+  `ptr_covers Gu tu p u 64 /\ allocas_from lo u` by
+    (fs[Abbr `u`, ptr_covers_def, venomStateTheory.lookup_var_def,
+        ptrDisciplineTheory.allocas_from_def] >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`p`, `w`, `u`, `Gu`, `tu`] >>
+  fs[Abbr `u`] >> rpt conj_tac >> rpt strip_tac >> res_tac
+QED
+
+Resume target_subscript_prehash_alloc64[path]:
+  gen_tac >>
+  `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)` by
+    (`LENGTH b.cs_current_insts = SUC s.vs_inst_idx` by simp[] >>
+     map_every qunabbrev_tac [`u`, `Gu`, `tu`, `ins`] >>
+     qpat_assum `LENGTH b.cs_current_insts = SUC s.vs_inst_idx`
+       (fn th => pure_rewrite_tac[th]) >>
+     irule bodyFullAllocGenericTheory.ifexp_alloca_origin_ptr_edge >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     qexists_tac `bb` >> asm_rewrite_tac[]) >>
+  irule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`left` |-> `[]`, `right` |-> `[]`]
+      (SPEC_ALL (cj 2 fragGasOriginPtrTheory.gas_origin_ptr_path_rules)))) >>
+  goal_assum (drule_at Any) >>
+  irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >> simp[Abbr `u`]
+QED
+
+Resume target_subscript_prehash_alloc64[horizons]:
+  gen_tac >> strip_tac >>
+  qpat_assum `!H. P H ==> _` (drule_then strip_assume_tac) >>
+  simp[Abbr `u`, stmt_state_rel_inst_idx, ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
+  conj_tac
+  >- (qspec_then `H` drule_all exprSimAllocTheory.literal_alloc_buffer_run >>
+      strip_tac >> gvs[]) >>
+  simp[Abbr `Gu`, Abbr `tu`, Abbr `ins`] >>
+  irule bodyFullAllocGenericTheory.compile_alloc_buffer_ghost_frame_at >> simp[] >>
+  conj_tac >- (qexists_tac `a` >> simp[]) >>
+  qexistsl_tac [`H`, `ctx`, `func`] >> simp[]
+QED
+
+Finalise target_subscript_prehash_alloc64[local]
+
+(* The two stores may change the scratch allocation, but preserve every
+   separated local payload and the immutable prefix. *)
+Theorem target_subscript_prehash_ghost_frame[local]:
+  ghost_inv_at D lo d cenv cx es G tn s /\
+  local_ptrs_rel func cenv es.scopes s /\ local_ptrs_reserved cenv sa /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!name a n. local_region cenv es.scopes s name a n ==> a+n <= b \/ b+64 <= a) /\
+  (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+     FLOOKUP HG x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x)) /\
+  (!a n. a+n <= b \/ b+64 <= a ==>
+     mem_bytes_at a n t.vs_memory = mem_bytes_at a n s.vs_memory) /\
+  (!j. j < b \/ b+64 <= j ==> (j IN tm.t_mem <=> j IN tn.t_mem)) /\
+  lo <= b /\ stor_taint_ok_at D tm t /\ allocas_from lo t /\ lo <= t.vs_alloca_next ==>
+  ghost_inv_at D lo d cenv cx es HG tm t
+Proof
+  strip_tac >>
+  `!name entry p sz w.
+    lookup_scopes name es.scopes = SOME entry /\
+    FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var p) sz) /\ lookup_var p s = SOME w ==>
+    !mem. mem_agree_outside tm.t_mem t.vs_memory mem ==>
+      val_in_memory entry.type entry.value (w2n w) mem` by
+    (rpt strip_tac >>
+     `val_wf entry.type entry.value /\ type_memory_size entry.type <= sz` by
+       (fs[local_ptrs_rel_def] >> metis_tac[]) >>
+     `val_footprint entry.type entry.value <= sz` by
+       metis_tac[exprSimPropsTheory.val_footprint_le, arithmeticTheory.LESS_EQ_TRANS] >>
+     `local_region cenv es.scopes s name (w2n w) sz` by
+       (simp[local_region_def] >> metis_tac[]) >>
+     `w2n w + sz <= b \/ b+64 <= w2n w` by metis_tac[] >>
+     `!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
+       val_in_memory entry.type entry.value (w2n w) m` by
+       (fs[ghost_inv_at_def] >> metis_tac[]) >>
+     irule robustCopyTransportPtrTheory.robust_val_in_memory_copy_transport >>
+     simp[] >> qexistsl_tac [`s.vs_memory`,`t.vs_memory`,`sz`,`w2n w`,`tn.t_mem`,`tm.t_mem`] >>
+     simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  `mem_bytes_at 0 lo t.vs_memory = mem_bytes_at 0 lo s.vs_memory` by simp[] >>
+  fs[ghost_inv_at_def] >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `not_fresh_at sa p` by (fs[local_ptrs_reserved_def] >> metis_tac[]) >>
+      conj_tac >- (fs[ptr_covers_def] >> metis_tac[]) >> metis_tac[])
+  >- (Cases_on `d` >- simp[return_buf_ptr_def] >>
+      rename1 `return_buf_ptr (SOME r) cenv HG tm t` >> PairCases_on `r` >>
+      gvs[return_buf_ptr_def, ptr_covers_def] >> metis_tac[])
+  >- (rpt strip_tac >> `i < b` by decide_tac >> metis_tac[]) >>
+  rpt strip_tac >> fs[local_ptrs_reserved_def] >> metis_tac[]
+QED
+
+Theorem target_subscript_prehash_store_ghost[local]:
+  lookup_var p s = SOME (n2w b) /\ b < dimword (:256) /\
+  eval_operand value s = SOME w /\ op_taint tn value = {} ==>
+  step_prov PG G (mk_inst id MSTORE [Var p;value] []) (mstore b w s) = G /\
+  step_taint (mk_inst id MSTORE [Var p;value] []) s (mstore b w s) tn =
+    (tn with t_mem := tn.t_mem DIFF {i | b <= i /\ i < b+32})
+Proof
+  strip_tac >> drule_all wordLoadStorePtrTheory.mstore_ghost_frame >>
+  disch_then (qspecl_then [`PG`,`G`,`id`] strip_assume_tac) >>
+  gvs[] >>
+  simp[ptrDisciplineTheory.taint_component_equality,
+       exprPtrUnwrapCopyEdgesTheory.copy_mk_immutable_taint]
+QED
+
+Theorem target_subscript_prehash_store_fields[local]:
+  (mstore b w s).vs_allocas = s.vs_allocas /\
+  (mstore b w s).vs_alloca_next = s.vs_alloca_next /\
+  (mstore b w s).vs_current_bb = s.vs_current_bb /\
+  (mstore b w s).vs_labels = s.vs_labels /\
+  (mstore b w s).vs_halted = s.vs_halted /\
+  (mstore b w s).vs_vars = s.vs_vars /\
+  (mstore b w s).vs_fmp = s.vs_fmp /\
+  (mstore b w s).vs_initial_fmp = s.vs_initial_fmp
+Proof
+  simp[venomStateTheory.mstore_def, LET_THM]
+QED
+
+(* This interval starts after ALLOCA. Only q and dst are fresh here. *)
+Theorem target_subscript_prehash_lit_tail[local]:
+  code = [mk_inst is MSTORE [Var p;bop] [];
+          mk_inst ip ADD [Var p;Lit 32w] [q];
+          mk_inst ik MSTORE [Var q;Lit h] [];
+          mk_inst ih SHA3 [Var p;Lit 64w] [dst]] /\
+  ALL_DISTINCT [p;q;dst] /\
+  eval_operand bop s = SOME w0 /\ op_taint tn bop = {} /\
+  lookup_var p s = SOME (n2w b) /\ FLOOKUP G p = SOME (root,cap) /\
+  root <= b /\ b+64 <= root+cap /\ lo <= b /\
+  b+64 < dimword (:256) /\ b+64 <= s.vs_alloca_next /\
+  op_taint tn (Var p) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (!x. not_fresh_at sa x ==> x <> q /\ x <> dst) /\ local_ptrs_reserved cenv sa /\
+  MEM ai (fn_insts func) /\ ai.inst_opcode = ALLOCA /\
+  FLOOKUP s.vs_allocas ai.inst_id = SOME (b,64) /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!name a n. local_region cenv es.scopes s name a n ==> a+n <= b \/ b+64 <= a) /\
+  fn_has_code sa sb func /\ sb.cs_current_bb = sa.cs_current_bb /\
+  sb.cs_current_insts = sa.cs_current_insts ++ code /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (!H. P H ==> stmt_state_rel H ctx func cenv cx es s /\
+                 ghost_inv_at (DF H) lo d cenv cx es G tn s) ==>
+  ?t HG tm.
+    run_inst_seq code s = OK t /\
+    eval_operand (Var dst) t = SOME (hashmap_slot w0 h) /\
+    HG = DRESTRICT (G |+ (q,(root,cap))) (COMPL {dst}) /\
+    tm = (tn with <|t_var := tn.t_var |+ (q,{}) |+ (dst,{});
+       t_mem := (tn.t_mem DIFF {i | b <= i /\ i < b+32})
+                      DIFF {i | b+32 <= i /\ i < b+64}|>) /\
+    op_taint tm (Var dst) = {} /\ op_prov HG (Var dst) = NONE /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP HG x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x)) /\
+    (!a n. a+n <= b \/ b+64 <= a ==>
+       mem_bytes_at a n t.vs_memory = mem_bytes_at a n s.vs_memory) /\
+    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
+    t.vs_current_bb = s.vs_current_bb /\ t.vs_labels = s.vs_labels /\ ~t.vs_halted /\
+    tm.t_mem SUBSET tn.t_mem /\
+    (!H. P H ==>
+       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+          (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,tm) /\
+       stmt_state_rel H ctx func cenv cx es
+          (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+       ghost_inv_at (DF H) lo d cenv cx es HG tm
+          (t with vs_inst_idx := LENGTH sb.cs_current_insts))
+Proof
+  strip_tac >>
+  `b < dimword (:256) /\ b+32 < dimword (:256)` by decide_tac >>
+  `p <> q /\ p <> dst /\ q <> dst` by fs[ALL_DISTINCT] >>
+  qabbrev_tac `s1 = venomState$mstore b w0 s` >>
+  qabbrev_tac `s2 = venomState$update_var q (n2w (b+32)) s1` >>
+  qabbrev_tac `z = venomState$mstore (b+32) h s2` >>
+  qabbrev_tac `t = venomState$update_var dst (hashmap_slot w0 h) z` >>
+  qabbrev_tac `HG = DRESTRICT (G |+ (q,(root,cap))) (COMPL {dst})` >>
+  qabbrev_tac `tm = tn with <|t_var := tn.t_var |+ (q,{}) |+ (dst,{});
+       t_mem := (tn.t_mem DIFF {i | b <= i /\ i < b+32})
+                      DIFF {i | b+32 <= i /\ i < b+64}|>` >>
+  suspend "steps"
+QED
+
+Resume target_subscript_prehash_lit_tail[steps]:
+  qpat_assum `lookup_var p s = _`
+    (assume_tac o REWRITE_RULE [venomStateTheory.lookup_var_def]) >>
+  `lookup_var p s1 = SOME (n2w b) /\ lookup_var q s2 = SOME (n2w (b+32)) /\
+   lookup_var p z = SOME (n2w b)` by
+    simp[Abbr `z`, Abbr `s2`, Abbr `s1`, venomStateTheory.lookup_var_def,
+      venomStateTheory.update_var_def, venomStateTheory.mstore_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  `mem_bytes_at b 64 z.vs_memory = word_to_bytes w0 T ++ word_to_bytes h T` by
+    (`mem_bytes_at b 32 s2.vs_memory = word_to_bytes w0 T` by
+       simp[Abbr `s2`, Abbr `s1`, venomStateTheory.update_var_def,
+            valueEncodingPropsTheory.mem_bytes_at_mstore_same] >>
+     drule exprSimPrecompilesTheory.mem_bytes_at_store_append >>
+     disch_then (qspec_then `h` mp_tac) >> simp[Abbr `z`]) >>
+  `step_inst_base (mk_inst ih SHA3 [Var p;Lit 64w] [dst]) z = OK t` by
+    (simp[Abbr `t`, vyperStorageTheory.hashmap_slot_def, byteTheory.word_of_bytes_be_def] >>
+     irule exprSimHashTheory.step_SHA3_bytes >> qexistsl_tac [`64w`, `n2w b`] >>
+     simp[byteTheory.word_to_bytes_be_def, venomStateTheory.eval_operand_def]) >>
+  `step_inst_base (mk_inst is MSTORE [Var p;bop] []) s = OK s1` by
+    simp[Abbr `s1`, venomExecSemanticsTheory.step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def,
+         venomExecSemanticsTheory.exec_write2_def, venomStateTheory.eval_operand_def] >>
+  `step_inst_base (mk_inst ip ADD [Var p;Lit 32w] [q]) s1 = OK s2` by
+    simp[Abbr `s2`, venomExecSemanticsTheory.step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def,
+         venomExecSemanticsTheory.exec_pure2_def, venomStateTheory.eval_operand_def, wordsTheory.word_add_n2w] >>
+  `step_inst_base (mk_inst ik MSTORE [Var q;Lit h] []) s2 = OK z` by
+    simp[Abbr `z`, venomExecSemanticsTheory.step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def,
+         venomExecSemanticsTheory.exec_write2_def, venomStateTheory.eval_operand_def] >>
+  `run_inst_seq code s = OK t` by simp[run_inst_seq_def] >>
+  suspend "pack"
+QED
+
+Resume target_subscript_prehash_lit_tail[pack]:
+  `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
+   t.vs_current_bb = s.vs_current_bb /\ t.vs_labels = s.vs_labels /\ ~t.vs_halted` by
+    simp[Abbr `t`, Abbr `z`, Abbr `s2`, Abbr `s1`, venomStateTheory.update_var_def,
+         target_subscript_prehash_store_fields] >>
+  qexistsl_tac [`t`,`HG`,`tm`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- simp[Abbr `t`, venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def,
+    venomStateTheory.update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  conj_tac >- simp[Abbr `HG`] >> conj_tac >- simp[Abbr `tm`] >>
+  conj_tac >- simp[Abbr `tm`, op_taint_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  conj_tac >- simp[Abbr `HG`, op_prov_def, finite_mapTheory.FLOOKUP_DRESTRICT] >>
+  conj_asm1_tac >-
+    (rpt strip_tac >> `x <> q /\ x <> dst` by metis_tac[] >>
+     simp[Abbr `t`, Abbr `z`, Abbr `s2`, Abbr `s1`, Abbr `HG`, Abbr `tm`,
+       venomStateTheory.lookup_var_def, venomStateTheory.update_var_def, venomStateTheory.mstore_def,
+       finite_mapTheory.FLOOKUP_UPDATE, finite_mapTheory.FLOOKUP_DRESTRICT, op_taint_def]) >>
+  conj_asm1_tac >-
+    (rpt strip_tac >> simp[Abbr `t`, Abbr `z`, Abbr `s2`, venomStateTheory.update_var_def] >>
+     irule EQ_TRANS >> irule_at Any valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >>
+     simp[Abbr `s1`, valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint] >> decide_tac) >>
+  ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- simp[Abbr `tm`, pred_setTheory.SUBSET_DEF] >>
+  qx_gen_tac `H` >> strip_tac >> first_x_assum drule >> strip_tac >>
+  conj_tac >- suspend "path" >> conj_tac >- suspend "state" >> suspend "ghost"
+QED
+
+Resume target_subscript_prehash_lit_tail[path]:
+  `!pre i post u. code = pre ++ i::post ==> unitTransformDefs$dalloca_no_wrap i u` by
+    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `MEM i code` by simp[listTheory.MEM_APPEND] >> gvs[venomInstTheory.mk_inst_def]) >>
+  `run_inst_seq_mem_ok code s` by suspend "memchecks" >>
+  `inst_seq_ptr (DF H) lo ctx func PG G tn code s HG tm` by suspend "pointer" >>
+  irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`code`,`sa`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >~ [`ctx_has_dalloca ctx ==> _`] >-
+    (rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
+  simp[venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def]
+QED
+
+Resume target_subscript_prehash_lit_tail[pointer]:
+  irule fragGasCopySeqLiftPropsTheory.inst_seq_ptr_lower_bound_transport >>
+  conj_tac >- simp[venomInstTheory.mk_inst_def] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexists_tac `0` >> conj_tac >- simp[] >> suspend "checks"
+QED
+
+Resume target_subscript_prehash_lit_tail[memchecks]:
+  simp[fragExecMemTheory.run_inst_seq_mem_ok_cons, fragExecMemTheory.run_inst_seq_mem_ok_last] >>
+  `s2.vs_alloca_next = s.vs_alloca_next /\ z.vs_alloca_next = s.vs_alloca_next` by
+    simp[Abbr `z`, Abbr `s2`, Abbr `s1`, target_subscript_prehash_store_fields,
+         venomStateTheory.update_var_def] >>
+  conj_tac >- (simp[instMemFrontierTheory.below_frontier_MSTORE,
+                    venomStateTheory.eval_operand_def] >> decide_tac) >>
+  conj_tac >- simp[unitTransformDefsTheory.inst_mem_below_frontier_def,
+    contextCodegenRelTheory.source_memory_read_ranges_def,
+    codegenRelTheory.source_memory_write_ranges_def, venomInstTheory.mk_inst_def] >>
+  simp[instMemFrontierTheory.below_frontier_MSTORE, instMemFrontierTheory.below_frontier_SHA3,
+       venomStateTheory.eval_operand_def] >> decide_tac
+QED
+
+Resume target_subscript_prehash_lit_tail[checks]:
+  qabbrev_tac `tn1 = tn with t_mem := tn.t_mem DIFF {i | b <= i /\ i < b+32}` >>
+  qabbrev_tac `G2 = G |+ (q,(root,cap))` >>
+  qabbrev_tac `tn2 = tn1 with t_var := tn1.t_var |+ (q,{})` >>
+  qabbrev_tac `tn3 = tn2 with t_mem := tn2.t_mem DIFF {i | b+32 <= i /\ i < (b+32)+32}` >>
+  `step_prov PG G (mk_inst is MSTORE [Var p;bop] []) s1 = G /\
+   step_taint (mk_inst is MSTORE [Var p;bop] []) s s1 tn = tn1` by
+    (simp[Abbr `s1`, Abbr `tn1`] >> irule target_subscript_prehash_store_ghost >> simp[]) >>
+  `step_prov PG G (mk_inst ip ADD [Var p;Lit 32w] [q]) s2 = G2 /\
+   step_taint (mk_inst ip ADD [Var p;Lit 32w] [q]) s1 s2 tn1 = tn2` by
+    simp[Abbr `s2`, Abbr `G2`, Abbr `tn2`, bodyPtrHashBuiltinsKeccakBytesRunTheory.hash_add_ghost] >>
+  `step_prov PG G2 (mk_inst ik MSTORE [Var q;Lit h] []) z = G2 /\
+   step_taint (mk_inst ik MSTORE [Var q;Lit h] []) s2 z tn2 = tn3` by
+    (map_every qunabbrev_tac [`z`,`tn3`] >>
+     irule target_subscript_prehash_store_ghost >> simp[venomStateTheory.eval_operand_def, op_taint_def]) >>
+  `!k. (ctx_has_dalloca ctx ==> allocas_below_fmp (s1 with vs_inst_idx := k)) /\
+       (ctx_has_dalloca ctx ==> allocas_below_fmp (s2 with vs_inst_idx := k)) /\
+       (ctx_has_dalloca ctx ==> allocas_below_fmp (z with vs_inst_idx := k))` by
+    (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
+     simp[Abbr `z`, Abbr `s2`, Abbr `s1`, allocas_below_fmp_def,
+          venomStateTheory.update_var_def, target_subscript_prehash_store_fields, NoAsms] >>
+     metis_tac[]) >>
+  `~is_terminator (mk_inst ip ADD [Var p;Lit 32w] [q]).inst_opcode /\
+   ~is_terminator (mk_inst ik MSTORE [Var q;Lit h] []).inst_opcode /\
+   ~is_terminator (mk_inst ih SHA3 [Var p;Lit 64w] [dst]).inst_opcode` by
+    simp[venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
+  simp[Once fragGasSeqPtrTheory.inst_seq_ptr_def] >>
+  conj_tac >- (irule fragExecPtrTheory.ptr_inst_ok_mstore >> simp[] >>
+     simp[ptr_covers_def] >> qexists_tac `n2w b` >> simp[] >> decide_tac) >>
+  simp[Once fragGasSeqPtrTheory.inst_seq_ptr_def, instIdxIndepTheory.step_inst_inst_idx_indep,
+       instIdxIndepTheory.exec_result_map_def] >>
+  conj_tac >- (irule typedCopyPtrTheory.ptr_inst_ok_copy_len_binop >>
+     gvs[Abbr `tn1`, op_taint_def]) >>
+  suspend "check_rest"
+QED
+
+Resume target_subscript_prehash_lit_tail[check_rest]:
+  `!k. lookup_var q (s2 with vs_inst_idx := k) = SOME (n2w (b+32)) /\
+       lookup_var p (z with vs_inst_idx := k) = SOME (n2w b)` by
+    (qpat_x_assum `lookup_var q s2 = _` mp_tac >>
+     qpat_x_assum `lookup_var p z = _` mp_tac >> simp[venomStateTheory.lookup_var_def]) >>
+  `FLOOKUP G2 q = SOME (root,cap) /\ op_taint tn2 (Var q) = {}` by
+    simp[Abbr `G2`, Abbr `tn2`, op_taint_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  simp[Once fragGasSeqPtrTheory.inst_seq_ptr_def, instIdxIndepTheory.step_inst_inst_idx_indep,
+       instIdxIndepTheory.exec_result_map_def] >>
+  conj_tac >- (irule fragExecPtrTheory.ptr_inst_ok_mstore >> simp[op_taint_def] >>
+     simp[ptr_covers_def] >> qexists_tac `n2w (b+32)` >> simp[] >> decide_tac) >>
+  `FLOOKUP G2 p = SOME (root,cap) /\ op_taint tn3 (Var p) = {}` by
+    (qpat_x_assum `op_taint tn (Var p) = _` mp_tac >>
+     simp[Abbr `G2`, Abbr `tn3`, Abbr `tn2`, Abbr `tn1`,
+          op_taint_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  `!i. b <= i /\ i < b+64 ==> i NOTIN tn3.t_mem` by
+    (simp[Abbr `tn3`, Abbr `tn2`, Abbr `tn1`] >> rpt strip_tac >> decide_tac) >>
+  simp[Once fragGasSeqPtrTheory.inst_seq_ptr_def, instIdxIndepTheory.step_inst_inst_idx_indep,
+       instIdxIndepTheory.exec_result_map_def] >>
+  conj_tac >- (irule bodyPtrHashBuiltinsKeccakTheory.hash_sha3_inst_ok >>
+     simp[instIdxIndepTheory.eval_op_inst_idx, venomStateTheory.eval_operand_def, op_taint_def] >>
+     qexists_tac `n2w b` >> simp[]) >>
+  simp[fragGasSeqPtrTheory.inst_seq_ptr_def, Abbr `t`, Abbr `HG`, Abbr `tm`,
+       Abbr `tn3`, Abbr `tn2`, Abbr `tn1`, bodyPtrHashBuiltinsKeccakTheory.hash_sha3_ghost]
+QED
+
+Resume target_subscript_prehash_lit_tail[state]:
+  `not_local_ptr cenv es.scopes q /\ not_local_ptr cenv es.scopes dst` by
+    (gvs[local_ptrs_reserved_def, not_local_ptr_def] >> metis_tac[]) >>
+  simp[stmt_state_rel_inst_idx, Abbr `t`] >> irule stmt_state_rel_update_var >> simp[] >>
+  simp[Abbr `z`] >> irule exprSimAllocTheory.literal_mstore_state_rel >>
+  conj_tac >- (qexistsl_tac [`b`,`ai`,`64`] >>
+    simp[Abbr `s2`, Abbr `s1`, venomStateTheory.update_var_def, venomStateTheory.mstore_def] >>
+    suspend "localframe") >>
+  simp[Abbr `s2`] >> irule stmt_state_rel_update_var >> simp[] >>
+  simp[Abbr `s1`] >> irule exprSimAllocTheory.literal_mstore_state_rel >>
+  simp[] >> qexistsl_tac [`b`,`ai`,`64`] >> simp[] >> metis_tac[]
+QED
+
+Resume target_subscript_prehash_lit_tail[localframe]:
+  rpt strip_tac >>
+  `local_region cenv es.scopes s name lb lsz` by
+    (qpat_x_assum `local_region _ _ _ _ _ _` mp_tac >>
+     simp[local_region_def, venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+     gvs[not_local_ptr_def] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Resume target_subscript_prehash_lit_tail[ghost]:
+  simp[ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
+  irule target_subscript_prehash_ghost_frame >>
+  conj_tac >- simp[] >>
+  conj_tac >- (qpat_x_assum `allocas_from lo s` mp_tac >> simp[allocas_from_def]) >>
+  conj_tac >-
+    (qpat_assum `ghost_inv_at _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+     qpat_assum `stor_taint_ok_at _ _ _` mp_tac >>
+     map_every qunabbrev_tac [`tm`,`t`,`z`,`s2`,`s1`] >>
+     simp_tac (srw_ss()) [stor_taint_ok_at_def, venomStateTheory.update_var_def,
+       venomStateTheory.mstore_def, LET_THM]) >>
+  qexistsl_tac [`G`,`b`,`func`,`s`,`sa`,`tn`] >> rpt conj_tac >>
+  TRY (first_assum ACCEPT_TAC)
+  >~ [`local_ptrs_rel _ _ _ _`] >- fs[stmt_state_rel_def, loweringStateRelDefsTheory.state_rel_def] >>
+  rpt strip_tac >> simp[Abbr `tm`] >> decide_tac
+QED
+
+Finalise target_subscript_prehash_lit_tail[local]
+
+(* The scratch interval preserves the original locals and old allocations.
+   Taint on the scratch allocation itself is irrelevant to this frame. *)
+Theorem target_subscript_prehash_slot_frame[local]:
+  stmt_state_rel H ctx func cenv cx es s /\
+  (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP HG x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x)) /\
+  (!aid e. FLOOKUP s.vs_allocas aid = SOME e ==>
+           FLOOKUP t.vs_allocas aid = SOME e) /\
+  (!aid off sz. aid < sa.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (off,sz) ==>
+           off+sz <= b \/ b+64 <= off) /\
+  (!name off sz. local_region cenv es.scopes s name off sz ==>
+           off+sz <= b \/ b+64 <= off) /\
+  (!a n. a+n <= b \/ b+64 <= a ==>
+           mem_bytes_at a n t.vs_memory = mem_bytes_at a n s.vs_memory) /\
+  (!i. i IN tm.t_mem /\ i < s.vs_alloca_next ==> i IN tn.t_mem) ==>
+  wb_frame cenv es es sa s t /\ ghost_kept_at lo cenv es sa G tn s HG tm
+Proof
+  strip_tac >> conj_tac
+  >- (rewrite_tac[wb_frame_def] >> rpt conj_tac
+      >- metis_tac[]
+      >- first_assum ACCEPT_TAC
+      >- metis_tac[] >>
+      irule exprSimPropsTheory.locals_kept_regions >> metis_tac[]) >>
+  `!aid off sz. FLOOKUP s.vs_allocas aid = SOME (off,sz) ==>
+       off+sz <= s.vs_alloca_next` by
+    fs[stmt_state_rel_def, venomMemDefsTheory.alloca_inv_def,
+       venomMemDefsTheory.alloca_next_valid_def] >>
+  `!name b sz. local_region cenv es.scopes s name b sz ==>
+       b+sz <= s.vs_alloca_next` by
+    (rpt strip_tac >> drule_all bodyMemoryDefsTheory.body_local_region_frontier >> simp[]) >>
+  rewrite_tac[ghost_kept_at_def] >> conj_tac >- metis_tac[] >>
+  conj_tac >> rpt strip_tac >>
+  `i < s.vs_alloca_next` by (res_tac >> decide_tac) >> metis_tac[]
+QED
+
+Theorem target_subscript_prehash_slot_run[local]:
+  compile_mapping_subscript bop (Lit h) sa = (slot,sb) /\
+  (!x. bop = Var x ==> not_fresh_at sa x) /\
+  eval_operand bop s = SOME w0 /\ op_taint tn bop = {} /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  alloca_history func s /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ P H0 /\
+  (!H : (bool # 256 word # type_value) list # num list.
+    P H ==> stmt_state_rel H ctx func cenv cx es s /\
+           ghost_inv_at (DF H) lo d cenv cx es G tn s) ==>
+  ?t HG tm.
+    eval_operand slot t = SOME (hashmap_slot w0 h) /\
+    op_taint tm slot = {} /\ op_prov HG slot = NONE /\
+    wb_frame cenv es es sa s t /\ ghost_kept_at lo cenv es sa G tn s HG tm /\
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    alloca_history func t /\ allocas_from lo t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+    (!H. P H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK t,HG,tm) /\ stmt_state_rel H ctx func cenv cx es t /\
+      ghost_inv_at (DF H) lo d cenv cx es HG tm t)
+Proof
+  strip_tac >> drule exprSimMapKeyTheory.compile_mapping_subscript_parts >> strip_tac >>
+  `ci_mono sa sm /\ ci_mono sm sb` by
+    (conj_tac >- metis_tac[ci_mono_compile_alloc_buffer, SND] >>
+     `ci_mono sm sn /\ ci_mono sn sp /\ ci_mono sp sq /\ ci_mono sq sb` by
+       metis_tac[ci_mono_emit_void, ci_mono_emit_op, SND] >>
+     metis_tac[ci_mono_trans]) >>
+  `fn_has_code sa sm func /\ fn_has_code sm sb func` by
+    metis_tac[fn_has_code_split, ci_mono_def] >>
+  drule_all target_subscript_prehash_alloc64 >>
+  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  drule loweringHaltTheory.compile_alloc_buffer_parts >> strip_tac >>
+  suspend "emission"
+QED
+
+Resume target_subscript_prehash_slot_run[emission]:
+  qabbrev_tac `q = STRING #"%" (toString sm.cs_next_var)` >>
+  qabbrev_tac `dst = STRING #"%" (toString (sm.cs_next_var+1))` >>
+  qabbrev_tac `code =
+    [mk_inst sm.cs_next_id MSTORE [Var p;bop] [];
+     mk_inst (sm.cs_next_id+1) ADD [Var p;Lit 32w] [q];
+     mk_inst (sm.cs_next_id+2) MSTORE [Var q;Lit h] [];
+     mk_inst (sm.cs_next_id+3) SHA3 [Var p;Lit 64w] [dst]]` >>
+  `slot = Var dst /\ sb.cs_current_bb = sm.cs_current_bb /\
+   sb.cs_current_insts = sm.cs_current_insts ++ code` by
+    (qpat_assum `emit_void MSTORE _ sm = _` mp_tac >>
+     qpat_assum `emit_op ADD _ sn = _` mp_tac >>
+     qpat_assum `emit_void MSTORE _ sp = _` mp_tac >>
+     qpat_assum `emit_op SHA3 _ sq = _` mp_tac >>
+     simp_tac (srw_ss()) [emitHelperTheory.emit_void_def, emitHelperTheory.emit_op_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
+     rpt strip_tac >> gvs[Abbr `q`, Abbr `dst`, Abbr `code`, APPEND_ASSOC]) >>
+  `ALL_DISTINCT [p;q;dst] /\ (!x. not_fresh_at sm x ==> x <> q /\ x <> dst)` by
+    (gvs[ALL_DISTINCT, Abbr `q`, Abbr `dst`, not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+     metis_tac[]) >>
+  suspend "allocated"
+QED
+
+Resume target_subscript_prehash_slot_run[allocated]:
+  `local_ptrs_reserved cenv sm /\
+   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
+   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
+    metis_tac[local_ptrs_reserved_next_var,not_fresh_at_mono,ci_mono_def] >>
+  `eval_operand bop u = SOME w0 /\ op_taint tu bop = {}` by
+    (Cases_on `bop` >> gvs[venomStateTheory.eval_operand_def,op_taint_def] >> metis_tac[]) >>
+  `op_taint tu (Var p) = {}` by fs[ptr_covers_def] >>
+  `!name a n. local_region cenv es.scopes u name a n ==>
+      a+n <= w2n w \/ w2n w+64 <= a` by
+    metis_tac[loweringStateRelDefsTheory.regions_disjoint_def] >>
+  `lookup_var p u = SOME (n2w (w2n w))` by simp[] >>
+  `lo <= u.vs_alloca_next` by decide_tac >>
+  `stmt_state_rel H0 ctx func cenv cx es u` by metis_tac[] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
+    drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp >>
+  `code = [mk_inst sm.cs_next_id MSTORE [Var p;bop] [];
+     mk_inst (sm.cs_next_id+1) ADD [Var p;Lit 32w] [q];
+     mk_inst (sm.cs_next_id+2) MSTORE [Var q;Lit h] [];
+     mk_inst (sm.cs_next_id+3) SHA3 [Var p;Lit 64w] [dst]]` by simp[Abbr `code`] >>
+  ` (mk_inst sa.cs_next_id ALLOCA [Lit 64w] [p]).inst_opcode = ALLOCA /\
+    FLOOKUP u.vs_allocas (mk_inst sa.cs_next_id ALLOCA [Lit 64w] [p]).inst_id = SOME (w2n w,64)` by
+    simp[venomInstTheory.mk_inst_def] >>
+  `!H. P H ==> stmt_state_rel H ctx func cenv cx es u /\
+              ghost_inv_at (DF H) lo d cenv cx es Gu tu u` by
+    (gen_tac >> strip_tac >> first_x_assum (drule_then strip_assume_tac) >> simp[]) >>
+  `w2n w <= w2n w /\ w2n w + 64 <= w2n w + 64` by simp[] >>
+  drule_all target_subscript_prehash_lit_tail >>
+  disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
+  suspend "compose"
+QED
+
+Resume target_subscript_prehash_slot_run[compose]:
+  rename1 `run_inst_seq code u = OK raw` >>
+  qabbrev_tac `t = raw with vs_inst_idx := LENGTH sb.cs_current_insts` >>
+  `!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP HG x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x)` by
+    (simp[Abbr `t`,venomStateTheory.lookup_var_def] >>
+     metis_tac[venomStateTheory.lookup_var_def]) >>
+  `!name off sz. local_region cenv es.scopes s name off sz <=>
+                 local_region cenv es.scopes u name off sz` by
+    (rpt gen_tac >> irule local_region_lookup_cong >>
+     rpt strip_tac >> rename1 `FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var x) sz')` >>
+     `not_fresh_at sa x` by metis_tac[local_ptrs_reserved_def] >> metis_tac[]) >>
+  `!H. P H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK t,HG,tm) /\ stmt_state_rel H ctx func cenv cx es t /\
+      ghost_inv_at (DF H) lo d cenv cx es HG tm t` by suspend "paths" >>
+  `wb_frame cenv es es sa s t /\ ghost_kept_at lo cenv es sa G tn s HG tm` by suspend "frame" >>
+  `alloca_history func t` by
+    (qunabbrev_tac `t` >> irule bodyFullUnwrapRunTheory.emitted_alloca_history >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`code`,`u`,`sm`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+     >~ [`alloca_inv _`] >- fs[stmt_state_rel_def] >>
+     simp[Abbr `code`,venomInstTheory.mk_inst_def,venomInstTheory.is_terminator_def]) >>
+  `t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+   s.vs_alloca_next <= t.vs_alloca_next` by
+    (simp[Abbr `t`,NoAsms] >> metis_tac[]) >>
+  `allocas_from lo t` by
+    (qpat_assum `allocas_from lo u` mp_tac >> qpat_assum `raw.vs_allocas = _` mp_tac >>
+     simp[Abbr `t`,allocas_from_def,NoAsms]) >>
+  qexistsl_tac [`t`,`HG`,`tm`] >>
+  conj_tac >-
+    (qpat_assum `slot = _` SUBST1_TAC >> qpat_assum `eval_operand (Var dst) raw = _` mp_tac >>
+     simp[Abbr `t`,instIdxIndepTheory.eval_op_inst_idx,NoAsms]) >>
+  conj_tac >- (qpat_assum `slot = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qpat_assum `slot = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume target_subscript_prehash_slot_run[paths]:
+  gen_tac >> strip_tac >>
+  qpat_assum `!H. P H ==> gas_origin_ptr_path _ (s,G,tn) _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  qpat_assum `!H. P H ==> gas_origin_ptr_path _ (u,Gu,tu) _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  reverse conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
+  qexistsl_tac [`Gu`,`u`,`tu`] >> conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume target_subscript_prehash_slot_run[frame]:
+  irule (INST_TYPE [Type.alpha |-> ``:256``] target_subscript_prehash_slot_frame) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (qexists_tac `w2n w` >> conj_tac >- metis_tac[] >>
+     conj_tac >- metis_tac[loweringStateRelDefsTheory.regions_disjoint_def] >>
+     simp[Abbr `t`,NoAsms] >>
+     qpat_assum `u.vs_memory = _`
+       (fn th => qpat_assum `!a n. _ ==> mem_bytes_at _ _ raw.vs_memory = _`
+          (ACCEPT_TAC o REWRITE_RULE [th]))) >>
+  conj_tac >-
+    (qpat_assum `raw.vs_allocas = _` mp_tac >> simp[Abbr `t`,NoAsms] >> metis_tac[]) >>
+  conj_tac >-
+    (qpat_assum `tm.t_mem SUBSET tu.t_mem` (assume_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >>
+     metis_tac[]) >>
+  qexistsl_tac [`H0`,`ctx`,`cx`,`func`] >> metis_tac[]
+QED
+
+Finalise target_subscript_prehash_slot_run[local]
+
+(* Package the mapping extension, using the zero-mark slot path only in
+   the good-storage branch. Bad storage is witnessed at the base endpoint. *)
+Theorem target_subscript_prehash_extension_outcome[local]:
+  extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v) mid1 = (res,ee) /\
+  gas_admissible (extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v))
+    target_res_ok mid1 /\
+  storage_trace_domain cx st0 mid1.storage_trace /\ mid1.gas_obs = [] /\
+  ~t1.vs_halted /\
+  eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key kt v)) /\
+  op_taint tn slot = {} /\ op_prov G slot = NONE /\
+  (!x. slot = Var x ==> not_fresh_at sb x) /\
+  t.vs_current_bb = sb.cs_current_bb /\
+  t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+  alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+  wb_frame cenv es mid1 sa s0 t /\
+  ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+  (!H. valid_horizon cx st0 H mid1.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx mid1 t /\
+    storage_well_formed_on cx mid1 (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx mid1 G tn t /\
+    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (t1,G1,tn1) [] (OK t,G,tn)) ==>
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0
+    (extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v))
+    (mid1,t1,G1,tn1)
+    (\H res ee G tn t. ?pv'. res = INL pv' /\
+      target_post H ctx func cenv cx es sa sb s0 ee pv' vt
+        (slot,SOME (slot_loc tr),SOME (value_type_place vt)) t /\
+      t.vs_current_bb = sb.cs_current_bb /\
+      t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+      target_ptr_ok cenv pv'
+        (slot,SOME (slot_loc tr),SOME (value_type_place vt)) G tn t /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+    (\H res ee gt q. expr_exit res q)
+Proof
+  strip_tac >>
+  `!tail. extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v)
+      (mid1 with gas_obs := tail) = (res,ee with gas_obs := tail)` by
+    simp[target_subscript_extend_gas_obs] >>
+  Cases_on `storage_trace_domain cx st0 ee.storage_trace`
+  >- suspend "good_storage" >>
+  simp[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >> qexists_tac `[]` >> disj1_tac >>
+  conj_tac
+  >- (irule gas_bad_storage_at_endpoint >> qexistsl_tac [`ee`, `res`] >> simp[gasSummaryTheory.gas_explicit_def]) >>
+  qexistsl_tac [`storage_trace_horizon mid1.storage_trace`, `func`, `PG`, `G1`, `tn1`, `t1`] >>
+  simp[gas_origin_ptr_focus_nil] >> gvs[storage_trace_domain_def]
+QED
+
+Resume target_subscript_prehash_extension_outcome[good_storage]:
+  `?pv'. res = INL pv'` by
+    (Cases_on `vt`
+     >- (rename1 `Type typ` >> Cases_on `evaluate_type (get_tenv cx) typ` >>
+         gvs[extend_place_def, lift_option_type_def, bind_def, ignore_bind_def,
+             return_def, raise_def, record_storage_event_def, gas_admissible_def, target_res_ok_def]) >>
+     gvs[extend_place_nested_mapping]) >>
+  gvs[] >>
+  `ee = mid1 with storage_trace := ee.storage_trace` by
+    metis_tac[targetSubscriptMappingTheory.target_mapping_extend_place] >>
+  `ee.gas_obs = []` by
+    (qpat_assum `ee = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+  `ee with gas_obs := [] = ee` by
+    (qpat_assum `ee.gas_obs = []` (fn th => rewrite_tac[GSYM th]) >> simp[]) >>
+  simp[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >> qexists_tac `[]` >>
+  disj2_tac >> disj1_tac >>
+  qexistsl_tac [`INL pv'`, `ee`, `OK t`, `G`, `tn`] >>
+  simp[gasSummaryTheory.gas_explicit_def] >> gen_tac >> disch_tac >>
+  `valid_horizon cx st0 H mid1.storage_trace` by
+    metis_tac[valid_horizon_frame, storage_trace_frame_extend_place] >>
+  qpat_x_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> _` drule >>
+  strip_tac >> simp[] >>
+  conj_tac
+  >- (irule targetSubscriptMappingTheory.target_mapping_post >> simp[] >>
+      qexistsl_tac [`mid1`, `v`, `kt`, `base_slot`] >> simp[]) >>
+  conj_tac >- metis_tac[ghost_inv_at_storage_trace] >>
+  `place_ptr_rel cenv cx t pv'
+     (hashmap_slot base_slot (encode_hashmap_key kt v))
+     (SOME (slot_loc tr)) vt` by metis_tac[targetSubscriptMappingTheory.target_mapping_extend_place] >>
+  Cases_on `pv'` >> gvs[target_ptr_ok_def] >>
+  rename1 `PlaceR p` >> Cases_on `p` >>
+  gvs[target_ptr_ok_def, place_ptr_rel_def, slot_loc_def] >>
+  Cases_on `tr` >> gvs[]
+QED
+
+Finalise target_subscript_prehash_extension_outcome[local]
+
+(* There is no compiled index interval on this branch: the literal
+   is evaluated on the source side only, and the slot run starts at sm. *)
+Theorem target_subscript_prehash_cont_full[local]:
+  target_pre_mods mods cenv cx env (SubscriptTarget bt e) es /\
+  subscript_vtype bvt (expr_type e) = SOME vt /\
+  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+  SND (SND rb) = SOME (MapPT kt mvt) /\ is_bytestring_type kt /\
+  bytestring_literal_hash e = SOME h /\
+  compile_mapping_subscript (FST rb) (Lit h) sm = (slot,sb) /\
+  r = (slot,FST (SND rb),SOME (value_type_place mvt)) /\
+  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==>
+          not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
+          not_fresh_at sa x) /\
+  gas_admissible (bind (eval_base_place cx bt)
+    (\p. bind (bind (eval_expr cx e) (read_result cx))
+              (\v. extend_place cx p (ValueSubscript v)))) target_res_ok es /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s0) /\
+  (!tail. eval_base_place cx bt
+    (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
+    (INL pv, mid1 with gas_obs := tail)) /\
+  storage_trace_domain cx st0 mid1.storage_trace /\
+  ~t1.vs_halted /\ mid1.gas_obs = [] /\
+  (!H. valid_horizon cx st0 H mid1.storage_trace ==>
+    target_post H ctx func cenv cx es sa sm s0 mid1 pv bvt rb t1 /\
+    t1.vs_current_bb = sm.cs_current_bb /\
+    t1.vs_inst_idx = LENGTH sm.cs_current_insts /\
+    alloca_history func t1 /\ s0.vs_alloca_next <= t1.vs_alloca_next /\
+    ghost_inv_at (DF H) lo d cenv cx mid1 G1 tn1 t1 /\
+    target_ptr_ok cenv pv rb G1 tn1 t1 /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1) ==>
+  gas_outcome_full_mods
+    (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
+    cenv.ce_modules cx st0
+    (bind (bind (eval_expr cx e) (read_result cx))
+          (\v. extend_place cx pv (ValueSubscript v))) (mid1,t1,G1,tn1)
+    (\H res ee G tn t. ?p. res = INL p /\
+      target_post H ctx func cenv cx es sa sb s0 ee p vt r t /\
+      t.vs_current_bb = sb.cs_current_bb /\
+      t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func t /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+      target_ptr_ok cenv p r G tn t /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+    (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
+      (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
+Proof
+  strip_tac >>
+  qabbrev_tac `H0 = storage_trace_horizon mid1.storage_trace` >>
+  `valid_horizon cx st0 H0 mid1.storage_trace` by
+    fs[Abbr `H0`, storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+    (qspec_then `H0` (drule_then strip_assume_tac)) >>
+  drule_all target_subscript_prehash_base >> strip_tac >>
+  qpat_x_assum `subscript_vtype _ _ = SOME vt` mp_tac >>
+  simp[subscript_vtype_def] >> strip_tac >>
+  qpat_x_assum `mvt = vt` SUBST_ALL_TAC >>
+  MAP_EVERY (fn q => qpat_x_assum q SUBST_ALL_TAC) [`bvt = _`, `pv = _`, `r = _`] >>
+  qpat_x_assum `expr_type e = kt` (SUBST_ALL_TAC o SYM) >>
+  `mid1 with gas_obs := [] = mid1` by simp[evaluation_state_component_equality] >>
+  `eval_base_place cx bt (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
+     (INL (HashMapRef tr base_slot (expr_type e) vt),mid1)` by
+    (qpat_assum `!tail. eval_base_place _ _ _ = _` (qspec_then `[]` mp_tac) >>
+     REWRITE_TAC[APPEND_NIL] >>
+     qpat_assum `mid1 with gas_obs := [] = mid1` (fn th => REWRITE_TAC[th])) >>
+  `expr_sim_inv_mods mods cenv cx env mid1` by
+    (irule eval_base_place_mods_inv >>
+     qpat_assum `eval_base_place cx bt _ = (INL _,mid1)` (irule_at Any) >>
+     fs[target_pre_mods_def,target_indices_pre_mods_def]) >>
+  `expr_body_pre_mods mods cenv cx env e mid1` by
+    fs[target_pre_mods_def, target_indices_pre_mods_def] >>
+  drule_all target_subscript_prehash_literal >> strip_tac >>
+  irule gas_outcome_full_mods_source_cong >>
+  qexists_tac `extend_place cx (HashMapRef tr base_slot (expr_type e) vt) (ValueSubscript v)` >>
+  conj_tac >- simp[Once bind_def] >>
+  `gas_admissible (extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
+     (ValueSubscript v)) target_res_ok mid1` by
+    (simp[gas_admissible_def] >> rpt strip_tac >>
+     qpat_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
+       (mp_tac o REWRITE_RULE [gas_admissible_def]) >>
+     disch_then (qspec_then `gas_explicit marks s0.vs_gas_readings ++ gs` mp_tac) >>
+     qpat_assum `!tail. eval_base_place _ _ _ = _` (qspec_then `gs` assume_tac) >>
+     simp[Once bind_def] >> simp[Once bind_def]) >>
+  suspend "slot"
+QED
+
+Resume target_subscript_prehash_cont_full[slot]:
+  `sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id` by
+    (mp_tac (Q.SPECL [`bt`,`cenv`,`sa`] ci_mono_compile_get_target_ptr) >>
+     simp[ci_mono_def]) >>
+  `local_ptrs_reserved cenv sm /\
+   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
+   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x)` by
+    metis_tac[local_ptrs_reserved_next_var, not_fresh_at_mono] >>
+  `(!x. FST rb = Var x ==> not_fresh_at sm x) /\
+   stmt_state_rel H0 ctx func cenv cx mid1 t1 /\
+   op_taint tn1 (FST rb) = {} /\ allocas_from lo t1 /\ lo <= t1.vs_alloca_next` by
+    fs[target_post_def, target_ptr_ok_def, ghost_inv_at_def] >>
+  `!H. valid_horizon cx st0 H mid1.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx mid1 t1 /\
+    ghost_inv_at (DF H) lo d cenv cx mid1 G1 tn1 t1` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> fs[target_post_def]) >>
+  `?t HG tm.
+    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key (expr_type e) v)) /\
+    op_taint tm slot = {} /\ op_prov HG slot = NONE /\
+    wb_frame cenv mid1 mid1 sm t1 t /\
+    ghost_kept_at lo cenv mid1 sm G1 tn1 t1 HG tm /\
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    alloca_history func t /\ allocas_from lo t /\ t1.vs_alloca_next <= t.vs_alloca_next /\
+    (!H. valid_horizon cx st0 H mid1.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (t1,G1,tn1) [] (OK t,HG,tm) /\
+      stmt_state_rel H ctx func cenv cx mid1 t /\
+      ghost_inv_at (DF H) lo d cenv cx mid1 HG tm t)` by
+    (qpat_assum `h = _` (SUBST1_TAC o SYM) >>
+     qspecl_then [`FST rb`, `H0`,
+       `\H : (bool # 256 word # type_value) list # num list.
+          valid_horizon cx st0 H mid1.storage_trace`]
+       (ho_match_mp_tac o BETA_RULE)
+       (Q.GENL [`bop`,`H0`,`P`] target_subscript_prehash_slot_run) >> simp[]) >>
+  suspend "frames"
+QED
+
+Resume target_subscript_prehash_cont_full[frames]:
+  `MAP FDOM es.scopes = MAP FDOM mid1.scopes` by
+    (drule vyperEvalExprPreservesScopesDomTheory.eval_base_place_preserves_scopes_dom >> simp[]) >>
+  `valid_horizon cx st0 H0 es.storage_trace` by
+    (qsuff_tac `valid_horizon cx st0 H0
+       (es with gas_obs := gas_explicit marks s0.vs_gas_readings).storage_trace`
+     >- simp[] >>
+     irule (INST_TYPE [Type.alpha |-> ``:eval_result``] valid_horizon_frame) >>
+     qexistsl_tac [`eval_base_place cx bt`,
+       `INL (HashMapRef tr base_slot (expr_type e) vt)`, `mid1`] >>
+     simp[evaluate_storage_trace_frame]) >>
+  `wb_frame cenv es mid1 sa s0 t1` by
+    (qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [target_post_def]) >>
+     PURE_REWRITE_TAC[wb_frame_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `stmt_state_rel H0 ctx func cenv cx es s0` by res_tac >>
+  `wb_frame cenv es mid1 sa s0 t` by
+    (drule_all exprSimWordArgsTheory.wb_frame_trans >> simp[]) >>
+  `ghost_kept_at lo cenv es sa G0 tn0 s0 HG tm` by
+    (drule_all bodyFullHashCleanFrameTheory.hash_ghost_kept_wb_trans >> simp[]) >>
+  `s0.vs_alloca_next <= t.vs_alloca_next` by decide_tac >>
+  suspend "outcome"
+QED
+
+Resume target_subscript_prehash_cont_full[outcome]:
+  Cases_on `extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
+    (ValueSubscript v) mid1` >> rename1 `extend_place _ _ _ _ = (res,ee)` >>
+  `!x. slot = Var x ==> not_fresh_at sb x` by
+    metis_tac[target_subscript_prehash_dst] >>
+  irule gas_outcome_full_mods_post_source_exit >>
+  irule_at Any target_subscript_prehash_extension_outcome >>
+  simp[] >>
+  qexistsl_tac [`tn0`,`tm`,`t`,`slot`,`sb`,`sa`,`s0`,`es`,`d`,`G0`,`HG`] >>
+  simp[] >> rpt conj_tac
+  >~ [`stmt_state_rel _ _ _ _ _ _ _`] >- suspend "extension_input"
+  >~ [`target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`] >- suspend "success_post" >>
+  suspend "exit_post"
+QED
+
+Resume target_subscript_prehash_cont_full[extension_input]:
+  gen_tac >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+    (drule_then strip_assume_tac) >>
+  fs[target_post_def]
+QED
+
+Resume target_subscript_prehash_cont_full[success_post]:
+  rpt gen_tac >> disch_then (qx_choose_then `p` strip_assume_tac) >>
+  qexists_tac `p` >> simp[] >>
+  fs[target_post_def] >>
+  drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp
+QED
+
+Resume target_subscript_prehash_cont_full[exit_post]:
+  rpt gen_tac >> strip_tac >> rename1 `expr_exit out q` >>
+  `out <> INR HaltException` by metis_tac[extend_place_nh] >>
+  `!u. expr_exit out (Halt u) ==> out = INR HaltException` by
+    (POP_ASSUM_LIST (K all_tac) >> gen_tac >>
+     Cases_on `out` >> simp[expr_exit_def] >>
+     rename1 `expr_exit (INR ex) _ ==> _` >> Cases_on `ex` >> simp[expr_exit_def]) >>
+  simp[halt_exit_def] >> metis_tac[]
+QED
+
+Finalise target_subscript_prehash_cont_full[local]
+
 Theorem target_subscript_sim_full:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -220,52 +1594,14 @@ Theorem target_subscript_sim_full:
   target_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx env (SubscriptTarget bt e) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> simp[target_sim_full_def] >> rpt gen_tac >> strip_tac >>
   qpat_assum `type_place_target _ (SubscriptTarget _ _) = _`
     (strip_assume_tac o REWRITE_RULE [type_place_target_SubscriptTarget]) >>
   rename1 `type_place_target env bt = SOME bvt` >>
-  Cases_on `compile_get_target_ptr compile_expr cenv bt sa` >>
-  rename1 `compile_get_target_ptr _ _ bt sa = (rb, sm)` >>
-  Cases_on `lower_value compile_expr cenv (expr_type e) e sm` >>
-  rename1 `lower_value _ _ _ e sm = (iop, sn)` >>
-  qpat_assum `compile_get_target_ptr _ _ (SubscriptTarget _ _) sa = _`
-    (mp_then (Pos last) mp_tac target_subscript_compile_cut) >>
-  simp[compile_expr_ci_mono] >> strip_tac >>
-  qpat_x_assum `compile_get_target_ptr _ _ (gas_shadow_target _) _ = _`
-    (assume_tac o SIMP_RULE std_ss [gas_shadow_expr_def]) >>
-  `?shadow_sm.
-     compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
-       (gas_shadow_target bt) shadow_sa = (rb,shadow_sm) /\
-     gas_shadow_state sm shadow_sm` by
-    (irule (MATCH_MP gas_shadow_compile_result gas_shadow_stmt_get_target_ptr_env) >>
-     qexists_tac `sa` >> simp[]) >>
-  `?shadow_sn.
-     lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
-       (gas_shadow_expr e) shadow_sm = (iop,shadow_sn) /\
-     gas_shadow_state sn shadow_sn` by
-    (irule (MATCH_MP gas_shadow_compile_result gas_shadow_stmt_lower_value_env) >>
-     qexists_tac `sm` >> simp[]) >>
-  qpat_assum `compile_get_target_ptr _ _
-    (SubscriptTarget (gas_shadow_target _) (gas_shadow_expr _)) shadow_sa = _`
-    (mp_then (Pos last) mp_tac target_subscript_compile_cut) >>
-  simp[compile_expr_ci_mono, gas_shadow_expr_type] >> strip_tac >>
-  `cs_extends sa sm /\ cs_extends sm sn /\ cs_extends sn sb /\
-   sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_var <= sn.cs_next_var /\
-   cs_extends shadow_sa shadow_sm /\ cs_extends shadow_sm shadow_sn /\
-   cs_extends shadow_sn shadow_sb` by fs[ci_mono_def] >>
-  `fn_has_code sa sm func /\ fn_has_code sm sb func /\
-   fn_has_code sm sn func /\ fn_has_code sn sb func` by
-    metis_tac[fn_has_code_split, cs_extends_trans] >>
-  `fn_has_code shadow_sa shadow_sm shadow_func /\
-   fn_has_code shadow_sm shadow_sn shadow_func` by
-    metis_tac[fn_has_code_split, cs_extends_trans] >>
+  drule_all target_subscript_prefix_code_full >> strip_tac >>
   suspend "base"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume target_subscript_sim_full[base]:
   `eval_base_place cx (SubscriptTarget bt e) =
      bind (eval_base_place cx bt)
@@ -303,17 +1639,15 @@ Resume target_subscript_sim_full[base]:
                                  ee.gas_obs = []` >>
   conj_tac
   >~ [`storage_trace_domain _ _ _`]
-  >- suspend "index" >>
+  >- suspend "continuation" >>
   irule gas_outcome_full_mods_post_source >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
   conj_tac >- simp[] >>
   simp[Abbr `childR`] >> rpt strip_tac >>
   Cases_on `res` >> fs[expr_exit_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume target_subscript_sim_full[index]:
+Resume target_subscript_sim_full[continuation]:
   qx_genl_tac [`marks`, `res`, `mid1`, `G1`, `tn1`, `t1`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
   qunabbrev_tac `childQ` >> RULE_ASSUM_TAC BETA_RULE >>
@@ -324,202 +1658,39 @@ Resume target_subscript_sim_full[index]:
     (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   qpat_x_assum `res = INL _` SUBST_ALL_TAC >>
+  qpat_x_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
+    (?p. INL pv = INL p /\ _) /\ _`
+    (assume_tac o SIMP_RULE (srw_ss()) []) >>
   qexists_tac `pv` >> simp[] >>
-  `mid1 with gas_obs := [] = mid1` by
-    simp[evaluation_state_component_equality] >>
-  `eval_base_place cx bt
-     (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
-     (INL pv, mid1)` by
-    (qpat_assum `!tail. eval_base_place _ _ _ = _`
-       (qspec_then `[]` mp_tac) >> REWRITE_TAC [APPEND_NIL] >>
-     qpat_assum `mid1 with gas_obs := [] = mid1` (fn th => REWRITE_TAC [th])) >>
-  `expr_sim_inv_mods mods cenv cx env mid1` by
-    (irule eval_base_place_mods_inv >>
-     qpat_assum `eval_base_place cx bt _ = (INL pv,mid1)` (irule_at Any) >>
-     fs[target_pre_mods_def,target_indices_pre_mods_def]) >>
-  `expr_body_pre_mods mods cenv cx env e mid1` by
-    fs[target_pre_mods_def,target_indices_pre_mods_def] >>
-  `body_const_cells_agree mods cx env mid1` by
-    (irule body_const_cells_agree_base >>
-     qpat_assum `eval_base_place cx bt _ = (INL pv,mid1)` (irule_at Any) >> simp[]) >>
-  `body_expr_full_ok_mods mods exps cx e` by
-    (fs[bodyFullPredsModsTheory.body_base_target_full_ok_mods_def] >>
-     first_x_assum irule >> metis_tac[]) >>
-  `expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-     cenv cx (expr_type e) e mid1` by
-    (qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
-      (strip_assume_tac o ONCE_REWRITE_RULE [bodyFullPredsModsTheory.body_expr_full_ok_mods_def]) >>
-     fs[expr_sim_full_mods_widened] >> metis_tac[]) >>
-  suspend "index_run"
+  qpat_assum `compile_get_target_ptr _ _ (SubscriptTarget _ _) sa = _`
+    (mp_tac o MATCH_MP target_subscript_compile_decompose) >>
+  simp[] >> disch_then strip_assume_tac >>
+  qunabbrev_tac `childR` >> RULE_ASSUM_TAC BETA_RULE
+  >- (qpat_assum `_ ==> ?iop sn shadow_sn.
+          lower_value _ _ _ _ _ = (iop,sn) /\
+          lower_value _ _ _ _ _ = (iop,shadow_sn) /\ _`
+        (drule_then strip_assume_tac) >>
+      rename1 `lower_value _ (gas_shadow_env T cenv) _ _ shadow_sm = (iop,shadow_sn)` >>
+      rename1 `gas_shadow_state index_sn shadow_sn` >>
+      irule target_subscript_ordinary_cont_full >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      qexistsl_tac [`bt`,`bvt`,`env`,`exps`,`iop`,`marks`,`mods`,`rb`,
+                    `shadow_func`,`shadow_sm`,`shadow_sn`,`sm`,`index_sn`,`tops`] >>
+      simp[])
+  >- suspend "prehash" >>
+  `SND (SND rb) = SOME (value_type_place bvt)` by fs[target_post_def] >>
+  Cases_on `bvt` >> gvs[value_type_place_def, subscript_vtype_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume target_subscript_sim_full[index_run]:
-  `!fn inst s. frag_reachable ctx func t1 fn inst s ==>
-    dalloca_fmp_headroom inst s` by
-    (`!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-       metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
-     qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-       gas_origin_ptr_path _ (s0,G0,tn0) marks (OK t1,G1,tn1)`
-       (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-     metis_tac[bodyFullIfExpReachTheory.gas_origin_ptr_path_dalloca_fmp_headroom]) >>
-  `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok mid1` by
-    (simp[gas_admissible_def] >> rpt strip_tac >>
-     Cases_on `res` >- simp[expr_res_ok_def] >> rename1 `INR ex` >>
-     `target_res_ok (INR ex : eval_result + exception)` suffices_by
-       simp[target_res_ok_def, expr_res_ok_def] >>
-     qpat_x_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
-       (mp_tac o REWRITE_RULE [gas_admissible_def]) >>
-     disch_then (qspec_then `gas_explicit marks s0.vs_gas_readings ++ gs` mp_tac) >>
-     qpat_assum `!tail. eval_base_place _ _ _ = _`
-       (qspec_then `gs` assume_tac) >>
-     simp[Once bind_def] >> simp[Once bind_def] >> gvs[]) >>
-  `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
-  `return_buf_frame d cenv sm t1` by
-    (irule return_buf_frame_frame >>
-     qexistsl_tac [`cenv`, `s0`, `sa`] >> fs[target_post_def]) >>
-  qpat_x_assum `expr_sim_full _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
-  disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`, `iop`,
-                           `t1`, `G1`, `tn1`] mp_tac) >>
-  impl_tac
-  >- (asm_rewrite_tac[] >> rpt conj_tac
-      >- metis_tac[not_fresh_at_mono]
-      >- metis_tac[not_fresh_at_mono] >>
-      gen_tac >> strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-        (?pv'. INL pv = INL pv' /\ _) /\ _`
-        (qspec_then `H` (drule_then strip_assume_tac)) >>
-      fs[target_post_def]) >>
-  strip_tac >>
-  qmatch_asmsub_abbrev_tac
-    `gas_outcome_full_mods _ _ _ _ (bind (eval_expr cx e) _) _ idxQ idxR` >>
-  irule gas_outcome_full_mods_bind_all >>
-  rpt conj_tac
-  >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_mods_bind_value >>
-      qexistsl_tac [`mid`, `t`, `v`] >> fs[])
-  >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _`]
-  >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_value >> simp[])
-  >~ [`storage_trace_frame (bind _ _)`]
-  >- (irule storage_trace_frame_bind_all >>
-      simp[evaluate_storage_trace_frame, storage_trace_frame_read_result])
-  >~ [`storage_trace_frame _`]
-  >- simp[storage_trace_frame_extend_place] >>
-  qexists_tac `\H res ee G tn t. idxQ H res ee G tn t /\ ~t.vs_halted /\
-                                 ee.gas_obs = []` >>
-  conj_tac
-  >~ [`storage_trace_domain _ _ _`]
-  >- suspend "tail" >>
-  irule gas_outcome_full_mods_post_source >>
-  qpat_assum `gas_outcome_full_mods _ _ _ _ (bind (eval_expr _ _) _) _ _ _`
-    (irule_at Any) >>
-  conj_tac >- simp[] >>
-  simp[Abbr `idxR`, Abbr `childR`] >> rpt strip_tac >>
-  Cases_on `res`
-  >- fs[expr_exit_INL] >>
-  simp[] >> conj_tac
-  >- (qpat_x_assum `expr_exit (INR _) _`
-        (MATCH_ACCEPT_TAC o MATCH_MP expr_exit_INR_retype)) >>
-  fs[halt_exit_def]
+Resume target_subscript_sim_full[prehash]:
+  rename1 `SND (SND rb) = SOME (MapPT kt mvt)` >>
+  irule target_subscript_prehash_cont_full >>
+  simp[] >>
+  qexistsl_tac [`bt`,`bvt`,`env`,`kt`,`marks`,`mods`,`mvt`,`rb`,`sm`] >>
+  simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
-Resume target_subscript_sim_full[tail]:
-  `post_value_type cenv e = expr_type e` by
-    metis_tac[target_subscript_index_post_type] >>
-  qx_genl_tac [`marks2`, `res2`, `mid2`, `G2`, `tn2`, `t2`] >>
-  BETA_TAC >> strip_tac >> disj1_tac >>
-  qunabbrev_tac `idxQ` >> RULE_ASSUM_TAC BETA_RULE >>
-  `valid_horizon cx st0 (storage_trace_horizon mid2.storage_trace)
-     mid2.storage_trace` by fs[storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
-    (qspec_then `storage_trace_horizon mid2.storage_trace` mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  qpat_x_assum `res2 = INL _` SUBST_ALL_TAC >>
-  qexists_tac `v` >> simp[] >>
-  `mid2 with gas_obs := [] = mid2` by
-    simp[evaluation_state_component_equality] >>
-  `bind (eval_expr cx e) (read_result cx)
-     (mid1 with gas_obs := gas_explicit marks2 t1.vs_gas_readings) =
-     (INL v, mid2)` by
-    (qpat_assum `!tail. bind _ _ _ = _`
-       (qspec_then `[]` mp_tac) >> REWRITE_TAC [APPEND_NIL] >>
-     qpat_assum `mid2 with gas_obs := [] = mid2` (fn th => REWRITE_TAC [th])) >>
-  `!H. valid_horizon cx st0 H mid2.storage_trace ==>
-       valid_horizon cx st0 H mid1.storage_trace` by
-    (rpt strip_tac >>
-     qspecl_then [`bind (eval_expr cx e) (read_result cx)`,
-                  `mid1 with gas_obs := gas_explicit marks2 t1.vs_gas_readings`,
-                  `INL v`, `mid2`]
-       mp_tac (Q.GENL [`f`, `st`, `res`, `st'`] valid_horizon_frame) >>
-     simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
-          storage_trace_frame_read_result]) >>
-  qpat_assum `post_value_type cenv e = expr_type e`
-    (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> assume_tac th) >>
-  qpat_x_assum `subscript_tail_full _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [subscript_tail_full_def]) >>
-  disch_then (qspecl_then [`st0`, `vt`, `bvt`, `sa`, `sm`, `sn`, `sb`, `rb`,
-                           `iop`, `r`, `s0`, `G0`, `tn0`, `pv`, `v`,
-                           `gas_explicit marks s0.vs_gas_readings`,
-                           `gas_explicit marks2 t1.vs_gas_readings`,
-                           `mid1`, `t1`, `G1`, `tn1`, `mid2`, `t2`, `G2`,
-                           `tn2`] mp_tac) >>
-  qunabbrev_tac `childR` >>
-  disch_then assume_tac >>
-  irule gas_outcome_full_mods_post_source_exit >>
-  qpat_x_assum `_ ==> gas_outcome_full_mods _ _ _ _ (extend_place _ _ _) _ _ _`
-    (irule_at Any) >>
-  BETA_TAC >> simp[] >> rpt conj_tac
-  >~ [`gas_admissible (extend_place _ _ _) _ _`]
-  >- (simp[gas_admissible_def] >> rpt strip_tac >>
-      qpat_x_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
-        (mp_tac o REWRITE_RULE [gas_admissible_def]) >>
-      disch_then (qspecl_then
-        [`gas_explicit marks s0.vs_gas_readings ++
-          (gas_explicit marks2 t1.vs_gas_readings ++ gs)`, `res`, `ee`]
-        mp_tac) >>
-      disch_then (fn th => match_mp_tac th) >>
-      qpat_assum `!tail. bind _ _ _ = _`
-        (qspec_then `gs` (fn th =>
-           `bind (bind (eval_expr cx e) (read_result cx))
-              (\v. extend_place cx pv (ValueSubscript v))
-              (mid1 with gas_obs := gas_explicit marks2 t1.vs_gas_readings ++ gs) =
-            (res, ee)` by asm_simp_tac (srw_ss()) [Once bind_def, th])) >>
-      qpat_assum `!tail. eval_base_place _ _ _ = _`
-        (qspec_then `gas_explicit marks2 t1.vs_gas_readings ++ gs`
-           (fn th => asm_simp_tac (srw_ss()) [Once bind_def, th])))
-  >~ [`expr_sim_inv_mods _ _ _ _ mid1`]
-  >- metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules]
-  >- (gen_tac >> strip_tac >>
-      `valid_horizon cx st0 H mid1.storage_trace` by metis_tac[] >>
-      qpat_x_assum `!H. valid_horizon _ _ H mid2.storage_trace ==>
-                        valid_horizon _ _ H mid1.storage_trace` kall_tac >>
-      qpat_x_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
-        (?pv'. INL pv = INL pv' /\ _) /\ _` drule >>
-      qpat_x_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
-        drule >> simp[])
-  >- (rpt gen_tac >> disch_then (qx_choose_then `p` strip_assume_tac) >>
-      qexists_tac `p` >> simp[] >>
-      fs[target_post_def] >>
-      drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
-  rpt gen_tac >> strip_tac >>
-  `res <> INR HaltException` by
-    (disch_then (fn eq =>
-       qpat_assum `extend_place cx pv (ValueSubscript v) _ = _`
-         (mp_tac o REWRITE_RULE [eq])) >> simp[extend_place_nh]) >>
-  `!u. expr_exit res (Halt u) ==> res = INR HaltException` by
-    (POP_ASSUM_LIST (K all_tac) >>
-     gen_tac >> Cases_on `res` >> simp[expr_exit_def] >>
-     Cases_on `y` >> simp[expr_exit_def]) >>
-  simp[halt_exit_def] >> metis_tac[]
-QED
-*)
-
-(* Finalise target_subscript_sim_full *)
+Finalise target_subscript_sim_full
 
 
 Theorem immutable_target_operand_frame[local]:
