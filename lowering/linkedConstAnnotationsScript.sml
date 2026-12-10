@@ -168,15 +168,15 @@ Triviality checked_custom_error_subst:
   custom_error_resolved mods
     (subst_consts_error_mods (consts_env_mods mods) err)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   Cases_on `err` >> rename1 `custom_error_resolved mods (CustomError id pos kw)` >>
   PairCases_on `id` >> strip_tac >>
+  reverse (Cases_on `pos`) >- fs[custom_error_resolved_def] >>
   qpat_x_assum `custom_error_resolved _ _` mp_tac >>
   simp[custom_error_resolved_def] >>
   Cases_on `ALOOKUP mods id0` >> simp[] >> rename1 `ALOOKUP mods id0 = SOME tops` >>
   Cases_on `lookup_custom_error_args_in id1 tops` >> simp[] >>
   rename1 `lookup_custom_error_args_in id1 tops = SOME params` >>
-  Cases_on `order_custom_error_args params (CustomError (id0,id1) pos kw)` >> simp[] >>
+  Cases_on `order_custom_error_args params (CustomError (id0,id1) [] kw)` >> simp[] >>
   rename1 `order_custom_error_args params _ = SOME es` >> strip_tac >>
   `MAP expr_type (MAP (subst_consts_expr_mods (consts_env_mods mods)) es) =
    MAP expr_type es` by
@@ -187,16 +187,15 @@ Proof
      drule checked_linked_const_annotation >> disch_then irule >>
      qexists_tac `env` >> simp[] >>
      irule exprSimSourceTheory.well_typed_exprs_member >>
-     qexists_tac `custom_error_exprs (CustomError (id0,id1) pos kw)` >>
+     qexists_tac `custom_error_exprs (CustomError (id0,id1) [] kw)` >>
      fs[well_typed_custom_error_def]) >>
   `order_custom_error_args params
-      (subst_consts_error_mods (consts_env_mods mods) (CustomError (id0,id1) pos kw)) =
+      (subst_consts_error_mods (consts_env_mods mods) (CustomError (id0,id1) [] kw)) =
    SOME (MAP (subst_consts_expr_mods (consts_env_mods mods)) es)` by
     simp[ordered_error_args_subst] >>
   pop_assum (mp_tac o REWRITE_RULE [subst_consts_error_mods_def]) >>
-  simp[subst_consts_error_mods_def, custom_error_resolved_def]
-*)
-  cheat
+  simp[subst_consts_error_mods_def, subst_consts_expr_mods_def,
+       custom_error_resolved_def]
 QED
 
 Triviality checked_custom_errors_stmts_subst:

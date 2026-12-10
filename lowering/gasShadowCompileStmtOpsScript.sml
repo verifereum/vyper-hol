@@ -4,6 +4,55 @@ Ancestors
   gasShadowCompileStmtBase gasShadowCompileContext gasShadowCompileBase
   gasShadowState gasShadowCompileConvert gasShadowCompileAbi stmtLowering compileEnv context list
 
+Theorem gas_shadow_compiles_recheck_target:
+  !ancestors.
+    gas_shadow_compiles (compile_recheck_target cenv ancestors)
+      (compile_recheck_target (gas_shadow_env sd cenv) ancestors)
+Proof
+  Induct >> simp[exprLoweringTheory.compile_recheck_target_def,
+                gas_shadow_compiles_return] >>
+  gen_tac >> PairCases_on `h` >>
+  simp[exprLoweringTheory.compile_recheck_target_def, comp_ignore_bind_def] >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_ptr_load, gas_shadow_compiles_emit_void] >>
+       gen_tac) >>
+  simp[]
+QED
+
+Theorem gas_shadow_compiles_stage_extend_source[local]:
+  gas_shadow_compiles (stage_extend_source cenv src src_ty elem_ty)
+    (stage_extend_source (gas_shadow_env sd cenv) src src_ty elem_ty)
+Proof
+  simp[stage_extend_source_def, comp_ignore_bind_def] >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_alloc_dynamic] >> gen_tac) >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[gas_shadow_compiles_copy_memory_dynamic] >>
+      rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+           >- simp[gas_shadow_compiles_emit_void,
+                   gas_shadow_compiles_begin_slot_loop,
+                   gas_shadow_compiles_store_memory_typed] >> gen_tac) >>
+      simp[gas_shadow_compiles_end_slot_loop]) >>
+  simp[gas_shadow_compiles_return]
+QED
+
+Theorem gas_shadow_compiles_extend_array:
+  gas_shadow_compiles (compile_extend_array cenv dst loc elem_ty cap src_ty src_vv)
+    (compile_extend_array (gas_shadow_env sd cenv) dst loc elem_ty cap src_ty src_vv)
+Proof
+  simp[compile_extend_array_def, comp_ignore_bind_def] >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_unwrap_value, gas_shadow_compiles_stage_extend_source,
+               gas_shadow_compiles_ptr_load, gas_shadow_compiles_emit_void] >> gen_tac) >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- (Cases_on `loc` >>
+      simp[cj 3 gas_shadow_compiles_store_slots, gas_shadow_compiles_emit_void] >>
+      rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+           >- simp[gas_shadow_compiles_word_copy_loop_base] >> gen_tac) >>
+      simp[gas_shadow_compiles_return, gas_shadow_compiles_copy_memory_dynamic]) >>
+  simp[gas_shadow_compiles_ptr_store]
+QED
+
 Theorem gas_shadow_compiles_log_topic_ops:
   !ops. gas_shadow_compiles (compile_log_topic_ops ops) (compile_log_topic_ops ops)
 Proof

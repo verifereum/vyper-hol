@@ -333,18 +333,18 @@ Resume type_stmts_byte_widths_mutual[remaining_statements]:
 QED
 
 Resume type_stmts_byte_widths_mutual[assignments_and_control]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   conj_tac
   >- (simp[type_stmt_def, supported_stmt_expr_exists_def] >>
       rpt strip_tac >> gvs[AllCaseEqs()] >>
       `well_formed_type env.type_defs typ` by metis_tac[assignable_type_well_formed] >>
       simp[extend_local_def, FLOOKUP_UPDATE] >> rpt strip_tac >>
       gvs[extend_local_def, FLOOKUP_UPDATE, AllCaseEqs()] >>
-      metis_tac[typed_expr_excludes_bad_widths]) >> conj_tac
-  >- (simp[type_stmt_def, supported_stmt_expr_exists_def] >>
-      rpt strip_tac >> gvs[AllCaseEqs()] >>
-      metis_tac[typed_expr_excludes_bad_widths, type_place_target_byte_widths,
-                cj 2 byte_widths_exclude_bad_widths]) >> conj_tac
+      metis_tac[typed_expr_excludes_bad_widths]) >>
+  ntac 2 (conj_tac >-
+    (simp[type_stmt_def, supported_stmt_expr_exists_def] >>
+     rpt strip_tac >> gvs[AllCaseEqs()] >>
+     metis_tac[typed_expr_excludes_bad_widths, type_place_target_byte_widths,
+               cj 2 byte_widths_exclude_bad_widths])) >> conj_tac
   >- (rpt gen_tac >> strip_tac >>
       gvs[type_stmt_def, supported_stmt_expr_exists_def, AllCaseEqs()] >>
       `~supported_expr_exists (\e. ~byte_widths_expr e) e` by
@@ -362,8 +362,6 @@ Resume type_stmts_byte_widths_mutual[assignments_and_control]:
       metis_tac[typed_expr_excludes_bad_widths, type_place_target_byte_widths,
                 cj 2 byte_widths_exclude_bad_widths]) >>
   suspend "control_and_lists"
-*)
-  cheat
 QED
 
 Resume type_stmts_byte_widths_mutual[control_and_lists]:

@@ -15,17 +15,19 @@ QED
 Theorem target_map_step:
   compile_get_target_ptr compile_expr ce bt st = ((op, loc, SOME (MapPT kt vt)), st1) ==>
   compile_get_target_ptr compile_expr ce (SubscriptTarget bt key) st =
-    (do key_op <- lower_value compile_expr ce (expr_type key) key;
-        hashed <- (if is_bytestring_type kt then compile_keccak256_key key_op F
-                   else return key_op);
+    (do hashed <- lower_mapping_key compile_expr ce kt key;
         slot <- compile_mapping_subscript op hashed;
         return (slot, loc, SOME (value_type_place vt))
      od) st1
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once compile_get_target_ptr_def, comp_bind_def, LET_THM]
-*)
-  cheat
+  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
+  Cases_on `compile_target_reference compile_expr ce bt st` >>
+  qmatch_asmsub_rename_tac `compile_target_reference _ _ _ _ = (result,st0)` >>
+  PairCases_on `result` >> strip_tac >> gvs[] >>
+  simp[Once compile_target_reference_def, comp_bind_def, comp_return_def, LET_THM] >>
+  Cases_on `lower_mapping_key compile_expr ce kt key st0` >>
+  rename1 `lower_mapping_key _ _ _ _ _ = (hashed,st2)` >>
+  Cases_on `compile_mapping_subscript op hashed st2` >> simp[]
 QED
 
 Definition target_test_state_def:
@@ -90,13 +92,10 @@ Theorem target_nested_key_order:
       return (p2, SOME LocTransient, SOME (ValPT t))
    od)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rewrite_tac[compile_get_target_ptr_def] >>
+  rewrite_tac[compile_get_target_ptr_def, compile_target_reference_def] >>
   simp[target_test_env_def, nsid_to_string_def,
-       value_type_place_def, is_bytestring_type_def, LET_THM,
+       value_type_place_def, lower_mapping_key_def, is_bytestring_type_def, LET_THM,
        FUPDATE_LIST_THM, FLOOKUP_UPDATE, comp_bind_assoc, target_bind_return]
-*)
-  cheat
 QED
 
 Theorem target_local_module_collision:
@@ -116,22 +115,18 @@ Theorem target_bytestring_key_hash:
     ((target_test_env ce (Type t)) with
       ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
     (SubscriptTarget (TopLevelNameTarget (NONE,"m")) key) =
-  (do k <- lower_value compile_expr
-        ((target_test_env ce (Type t)) with
-          ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
-        (expr_type key) key;
-      h <- compile_keccak256_key k F;
+  (do h <- lower_mapping_key compile_expr
+           ((target_test_env ce (Type t)) with
+             ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
+           (BaseT (StringT 10)) key;
       p <- compile_mapping_subscript (Lit 7w) h;
       return (p, SOME LocTransient, SOME (ValPT t))
    od)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rewrite_tac[compile_get_target_ptr_def] >>
+  rewrite_tac[compile_get_target_ptr_def, compile_target_reference_def] >>
   simp[target_test_env_def, nsid_to_string_def,
-       value_type_place_def, is_bytestring_type_def, LET_THM,
+       value_type_place_def, lower_mapping_key_def, is_bytestring_type_def, LET_THM,
        FUPDATE_LIST_THM, FLOOKUP_UPDATE, comp_bind_assoc, target_bind_return]
-*)
-  cheat
 QED
 
 Theorem target_literal_key[local]:
@@ -155,16 +150,13 @@ Theorem target_map_array_continuation:
       return (q, SOME LocTransient, SOME (ValPT (BaseT (UintT 256))))
    od)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rewrite_tac[compile_get_target_ptr_def] >>
+  rewrite_tac[compile_get_target_ptr_def, compile_target_reference_def] >>
   simp[target_test_env_def, nsid_to_string_def,
-       value_type_place_def, is_bytestring_type_def, LET_THM,
+       value_type_place_def, lower_mapping_key_def, is_bytestring_type_def, LET_THM,
        FUPDATE_LIST_THM, FLOOKUP_UPDATE, comp_bind_assoc, target_bind_return,
        target_literal_key, word_scale_def, expr_type_def,
        elem_size_in_location_def, is_signed_type_def,
        is_slot_addressed_def, type_memory_bytes_def, integer_wordTheory.i2w_def]
-*)
-  cheat
 QED
 
 Definition target_struct_env_def:
@@ -183,16 +175,13 @@ Theorem target_map_struct_continuation:
       return (q, SOME LocTransient, SOME (ValPT (BaseT (UintT 256))))
    od)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rewrite_tac[compile_get_target_ptr_def] >>
+  rewrite_tac[compile_get_target_ptr_def, compile_target_reference_def] >>
   simp[target_struct_env_def, target_test_env_def,
-       nsid_to_string_def, value_type_place_def, is_bytestring_type_def,
+       nsid_to_string_def, value_type_place_def, lower_mapping_key_def, is_bytestring_type_def,
        LET_THM, FUPDATE_LIST_THM, FLOOKUP_UPDATE,
        comp_bind_assoc, target_bind_return, target_literal_key,
        get_struct_fields_def, struct_field_offset_slots_def,
        integer_wordTheory.i2w_def]
-*)
-  cheat
 QED
 
 (* Exercise the real scalar store/load consumers after resolving a transient

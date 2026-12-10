@@ -14,7 +14,6 @@ Theorem request_cut_static_obligations_at_fmp:
   codegen_context_obligations_abort (raw_reachable v) out.po_unit.cu_context cpl /\
   codegen_reachability_package (raw_reachable v) out.po_unit.cu_context v
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (Q.SPECL [`rp`, `unit`, `out`, `cpl`, `v`]
     o1_pipeline_context_obligations_lowered_abort) >>
@@ -25,6 +24,4 @@ Proof
     metis_tac[raw_reachable_least]) >>
   fs[codegen_reachability_package_def, raw_reachable_package_iff] >>
   metis_tac[]
-*)
-  cheat
 QED

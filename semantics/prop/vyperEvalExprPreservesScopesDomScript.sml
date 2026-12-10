@@ -371,44 +371,32 @@ QED
 Theorem eval_name_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx (NameTarget id))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rewrite_tac[Once evaluate_def] >>
+  rewrite_tac[eval_base_place_eqs] >>
   ho_match_mp_tac scope_pop_effect_bind >> simp[] >>
   gen_tac >> rewrite_tac[ignore_bind_def] >>
   ho_match_mp_tac scope_pop_effect_bind >> simp[]
-*)
-  cheat
 QED
 
 Theorem eval_toplevel_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx (TopLevelNameTarget (src,id)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once evaluate_def]
-*)
-  cheat
+  simp[eval_base_place_eqs]
 QED
 
 Theorem eval_attribute_base_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx bt) ==>
   scope_pop_effect (eval_base_place cx (AttributeTarget bt id))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >> rewrite_tac[Once evaluate_def] >>
+  strip_tac >> rewrite_tac[eval_base_place_eqs] >>
   ho_match_mp_tac scope_pop_effect_bind >> simp[]
-*)
-  cheat
 QED
 
 Theorem eval_target_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx bt) ==>
   scope_pop_effect (eval_target_place cx bt)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >> rewrite_tac[Once evaluate_def] >>
+  strip_tac >> rewrite_tac[eval_target_place_eq] >>
   ho_match_mp_tac scope_pop_effect_bind >> simp[]
-*)
-  cheat
 QED
 
 Theorem eval_subscript_base_place_scope_effect[local]:
@@ -417,15 +405,12 @@ Theorem eval_subscript_base_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx bt) ==>
   scope_pop_effect (eval_base_place cx (SubscriptTarget bt e))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >> rewrite_tac[Once evaluate_def] >>
+  strip_tac >> rewrite_tac[eval_base_place_eqs] >>
   ho_match_mp_tac scope_pop_effect_bind_guarded >> conj_tac >- simp[] >>
   rpt gen_tac >> strip_tac >>
   ho_match_mp_tac scope_pop_effect_bind >> conj_tac
   >- (first_x_assum irule >> goal_assum (drule_at Any)) >>
   gen_tac >> ho_match_mp_tac scope_pop_effect_bind >> simp[]
-*)
-  cheat
 QED
 
 Theorem scope_pop_effect_array_primitives[simp]:
@@ -749,7 +734,6 @@ Theorem eval_mutual_scope_pop_effect:
   (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
   (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   rpt gen_tac >> rpt strip_tac >~
   [`scope_pop_effect (eval_expr _ (Call _ (ExtCall _ _ _ _) _ _))`] >-
@@ -759,7 +743,10 @@ Proof
   [`scope_pop_effect (eval_expr _ (Call _ (IntCall _) _ _))`] >-
     suspend "IntCall" >~
   [`scope_pop_effect (eval_expr _ (Builtin _ _ _))`] >-
-    suspend "Builtin" >>
+    suspend "Builtin"
+  >~ [`scope_pop_effect (eval_base_place _ (SubscriptTarget _ _))`] >-
+    (irule eval_subscript_base_place_scope_effect >>
+     metis_tac[eval_base_place_success_ref]) >>
   FIRST ((simp[] >> NO_TAC) :: map (fn th => FIRST
     [MATCH_ACCEPT_TAC (GEN_ALL th),
      match_mp_tac (GEN_ALL th) >> rpt conj_tac >> first_assum ACCEPT_TAC] >> NO_TAC)
@@ -769,32 +756,25 @@ Proof
      eval_exprs_empty_scope_effect, eval_exprs_cons_scope_effect,
      eval_name_place_scope_effect, eval_toplevel_place_scope_effect,
      eval_attribute_base_place_scope_effect, eval_target_place_scope_effect,
-     eval_subscript_base_place_scope_effect, eval_subscript_scope_effect,
+     eval_subscript_scope_effect,
      eval_typebuiltin_scope_effect,
      eval_raw_call_scope_effect, eval_raw_calldata_scope_effect,
       eval_raw_revert_scope_effect,
      eval_selfdestruct_scope_effect, eval_raw_log_scope_effect, eval_send_scope_effect])
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_mutual_scope_pop_effect[ExtCall]:
   rewrite_tac[Once evaluate_def] >>
   ho_match_mp_tac scope_pop_effect_bind_guarded >> conj_tac >- simp[] >>
   rpt gen_tac >> strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   rpt POP_EFFECT_BIND_STEP
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_mutual_scope_pop_effect[Create]:
   rewrite_tac[Once evaluate_def] >>
   rpt POP_EFFECT_BIND_STEP
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_mutual_scope_pop_effect[IntCall]:
   rewrite_tac[Once evaluate_def, ignore_bind_def] >>
   ntac 3 (ho_match_mp_tac scope_pop_effect_bind_guarded >>
@@ -824,16 +804,13 @@ Resume eval_mutual_scope_pop_effect[IntCall]:
        raise_def, COND_RATOR, AllCaseEqs()] >>
   rpt strip_tac >> imp_res_tac acquire_nonreentrant_lock_scopes >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_mutual_scope_pop_effect[Builtin]:
   irule eval_builtin_scope_effect >>
   metis_tac[]
 QED
-*)
 
-(* Finalise eval_mutual_scope_pop_effect *)
+Finalise eval_mutual_scope_pop_effect
 
 (* A pop trace only rewrites existing entries, so every frame keeps its
    domain and every entry its type and assignability. *)

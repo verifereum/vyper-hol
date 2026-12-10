@@ -24,17 +24,16 @@ Theorem copy_elements_structure[local]:
     cs_extends st st' /\ st.cs_next_var <= st'.cs_next_var /\
     (cs_no_phi st ==> cs_no_phi st')
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `fuel_ok {} {} UNIV
      (compile_copy_elements_to_slots cenv src slot elem cnt tr)`
     suffices_by metis_tac[fuel_ok_def] >>
-  simp_tac std_ss [Once compile_store_slots_def, LET_THM] >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+    LET_THM, comp_ignore_bind_def, comp_bind_assoc, comp_bind_return,
+    pairTheory.UNCURRY, end_slot_loop_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst_jmp, fuel_ok_emit_inst_jnz,
              fuel_ok_emit_inst] >>
   simp[is_terminator_def]
-*)
-  cheat
 QED
 
 (* Each monadic cut as a run equation; the element store stays opaque. *)
@@ -75,17 +74,16 @@ Theorem copy_elements_run[local]:
       a8.cs_next_var = s0.cs_next_var + 2 /\
       a11.cs_next_var = s0.cs_next_var + 3
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_copy_elements_to_slots _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[Once compile_store_slots_def, LET_THM, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def] >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+    LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+    fragFuelTheory.comp_bind_return, pairTheory.UNCURRY, end_slot_loop_def] >>
+  simp[comp_bind_def, comp_return_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >>
   gvs[new_block_def, emit_op_def, emit_inst_def, comp_bind_def,
       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def,
       fresh_label_def, emit_def]
-*)
-  cheat
 QED
 
 (* The body cut ends before the increment, so the counter is kept. *)

@@ -75,16 +75,13 @@ Theorem flat_base_place_no_outcome[local]:
    (?ns fld. t = AttributeTarget (TopLevelNameTarget ns) fld)) ==>
   state_rel_frame no_outcome_extension (eval_base_place cx t)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> gvs[]
   >- (simp[state_rel_frame_result] >>
       metis_tac[eval_base_place_NameTarget_preserves_state,
                 no_outcome_extension_same_trace])
-  >- (PairCases_on `ns` >> simp[Once eval_base_place_eqs, evaluate_def, lookup_global_no_outcome_frame]) >>
-  PairCases_on `ns` >> simp[Once eval_base_place_eqs, evaluate_def] >> irule no_outcome_bind >>
+  >- (PairCases_on `ns` >> simp[eval_base_place_eqs, lookup_global_no_outcome_frame]) >>
+  PairCases_on `ns` >> simp[eval_base_place_eqs] >> irule no_outcome_bind >>
   simp[lookup_global_no_outcome_frame, extend_place_attr_no_outcome]
-*)
-  cheat
 QED
 
 Theorem flat_assign_target_no_outcome[local]:
@@ -93,7 +90,6 @@ Theorem flat_assign_target_no_outcome[local]:
    (?ns fld. g = BaseTarget (AttributeTarget (TopLevelNameTarget ns) fld))) ==>
   state_rel_frame no_outcome_extension (assign_tuple_targets cx g v)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `!pv. state_rel_frame no_outcome_extension (get_place pv)` by
     (simp[state_rel_frame_result] >> metis_tac[get_place_state, no_outcome_extension_same_trace]) >>
   disch_tac >>
@@ -101,11 +97,9 @@ Proof
        state_rel_frame no_outcome_extension (eval_base_place cx t)` by
     metis_tac[flat_base_place_no_outcome] >>
   qpat_x_assum `g = BaseTarget _` SUBST1_TAC >>
-  simp[Once eval_base_place_eqs, Once evaluate_def] >> irule no_outcome_bind >>
+  simp[Once evaluate_def, eval_target_place_eq] >> irule no_outcome_bind >>
   simp[no_outcome_unchanged_frame, write_place_trace] >>
-  pure_once_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >> irule no_outcome_bind >> simp[]
-*)
-  cheat
+  irule no_outcome_bind >> simp[]
 QED
 
 Theorem flat_assign_target_list_no_outcome[local]:

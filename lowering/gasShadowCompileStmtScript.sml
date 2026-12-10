@@ -12,7 +12,6 @@ Theorem gas_shadow_compile_stmt_env:
     gas_shadow_compiles (compile_stmts cenv lctx ty stmts)
       (compile_stmts (gas_shadow_env sd cenv) lctx ty (MAP gas_shadow_stmt stmts)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `(!stmt cenv lctx ty.
       gas_shadow_compiles (compile_stmt cenv lctx ty stmt)
         (compile_stmt (gas_shadow_env sd cenv) lctx ty (gas_shadow_stmt stmt))) /\
@@ -25,7 +24,7 @@ Proof
   simp[gas_shadow_stmt_pass, gas_shadow_stmt_continue, gas_shadow_stmt_break,
        gas_shadow_stmt_expr, gas_shadow_stmt_assert, gas_shadow_stmt_log,
        gas_shadow_stmt_raise_env, gas_shadow_stmt_augassign, gas_shadow_stmt_append,
-       gas_shadow_stmt_annassign] >>
+       gas_shadow_stmt_extend, gas_shadow_stmt_annassign] >>
   rpt strip_tac >>
   simp[gas_shadow_stmt_if, gas_shadow_stmts_cons]
   >~ [`For id fty iter bound loop_body`]
@@ -37,8 +36,6 @@ Proof
   >~ [`compile_stmts _ _ _ []`]
   >- simp[compile_stmt_def, gas_shadow_compiles_return] >>
   irule (SRULE [] gas_shadow_stmts_cons) >> simp[]
-*)
-  cheat
 QED
 
 (* The same-environment forms. *)

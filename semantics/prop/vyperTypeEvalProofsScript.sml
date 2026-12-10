@@ -1123,6 +1123,53 @@ Proof
     lift_sum_no_control, lift_option_type_no_control, write_place_no_control]
 QED
 
+Theorem eval_target_reference_no_control[local]:
+  eval_target_reference cx t st = (INR exc,st') ==> no_control_exc exc
+Proof
+  metis_tac[cj 2 eval_base_place_reference_bridge, eval_base_place_no_control]
+QED
+
+Theorem recheck_target_indices_no_control[local]:
+  !ancestors st exc st'.
+    recheck_target_indices cx ancestors st = (INR exc,st') ==>
+    no_control_exc exc
+Proof
+  Induct >> simp[recheck_target_indices_def, return_def] >>
+  gen_tac >> PairCases_on `h` >> Cases_on `h0` >>
+  rw[recheck_target_indices_def, recheck_target_index_def, ignore_bind_def,
+     bind_def, return_def, AllCaseEqs()] >>
+  metis_tac[extend_place_no_control]
+QED
+
+Theorem extend_storage_array_no_control[local]:
+  !vs slot st exc st'.
+    extend_storage_array cx tr slot tv vs st = (INR exc,st') ==>
+    no_control_exc exc
+Proof
+  Induct >> simp[extend_storage_array_def, return_def] >>
+  rw[extend_storage_array_def, AllCaseEqs()] >>
+  metis_tac[write_storage_slot_no_control]
+QED
+
+Theorem extend_array_place_no_control[local]:
+  extend_array_place cx p v st = (INR exc,st') ==> no_control_exc exc
+Proof
+  Cases_on `v` >> simp[extend_array_place_def, raise_def, no_control_exc_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >>
+  simp[extend_array_place_def, raise_def, no_control_exc_def] >>
+  Cases_on `p` >>
+  TRY (rename1 `StoragePlace tr slot tv` >> Cases_on `tv` >>
+       TRY (rename1 `ArrayTV elem bound` >> Cases_on `bound`)) >>
+  rw[extend_array_place_def, bind_def, ignore_bind_def, return_def,
+     raise_def, COND_RATOR, type_value_CASE_rator, value_CASE_rator,
+     array_value_CASE_rator, bound_CASE_rator, AllCaseEqs()] >>
+  map_every imp_res_tac
+    [cj 13 no_control_prims, check_no_control, extend_storage_array_no_control,
+     write_storage_slot_no_control, place_type_value_no_control,
+     read_place_no_control, write_place_no_control] >>
+  gvs[no_control_exc_def]
+QED
+
 Theorem stmt_no_control_escape_eval_no_loop_control:
   (!s cx st exn st'.
      stmt_no_control_escape s /\
@@ -1133,7 +1180,6 @@ Theorem stmt_no_control_escape_eval_no_loop_control:
      eval_stmts cx ss st = (INR exn,st') ==>
      exn <> BreakException /\ exn <> ContinueException)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac
     (legacyInduction.mutual_ind_from_ops
        (TypeBase.set_induction_of ``:stmt``)) >>
@@ -1144,7 +1190,9 @@ Proof
     [assign_stmt_no_control, augassign_stmt_no_control,
      read_place_no_control, place_type_value_no_control,
      eval_target_place_no_control, eval_base_place_no_control,
+     eval_target_reference_no_control, recheck_target_indices_no_control,
      get_place_no_control, write_place_no_control, append_place_no_control,
+     extend_array_place_no_control,
      check_no_control, type_check_no_control, lift_option_no_control,
      lift_option_type_no_control, lift_sum_no_control,
      push_scope_no_control, pop_scope_no_control, new_variable_no_control,
@@ -1154,8 +1202,6 @@ Proof
   metis_tac[eval_for_no_loop_control, eval_stmt_assert_no_loop_control,
     eval_stmt_raise_no_loop_control, eval_stmt_return_no_loop_control,
     no_fallthrough_eval_no_success]
-*)
-  cheat
 QED
 
 Theorem stmts_no_control_escape_eval_stmts_no_loop_control:

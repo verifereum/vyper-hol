@@ -576,7 +576,6 @@ Theorem ctor_evaluated_abi_valid:
     vyper_to_abi_list env ts vs = SOME avs ==>
     has_types (vyper_to_abi_types env ts) avs)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac vyper_to_abi_type_ind >> rpt conj_tac
   >- metis_tac[ctor_evaluated_base_supported, ctor_supported_scalar_strict_type]
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> Cases_on `v` >>
@@ -594,6 +593,8 @@ Proof
       simp[Once vyper_to_abi_def] >> rpt strip_tac >>
       gvs[assignable_type_def, evaluate_type_def, value_has_type_def,
           val_wf_def, type_memory_size_def, AllCaseEqs()] >>
+      rename1 `LENGTH l <= n` >> Cases_on `n = 0`
+      >- gvs[vyper_to_abi_def, has_type_def] >>
       drule_all ctor_assignable_memory_lower >> strip_tac >>
       rename1 `evaluate_type env ty = SOME elem_tv` >>
       rename1 `type_slot_size (ArrayTV elem_tv (Dynamic n)) < _` >>
@@ -652,8 +653,6 @@ Proof
   rpt strip_tac >> gvs[type_memory_size_def, AllCaseEqs()] >>
   first_x_assum drule_all >> simp[] >>
   first_x_assum drule_all >> simp[]
-*)
-  cheat
 QED
 
 Theorem ctor_supported_value_abi_valid:
