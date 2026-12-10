@@ -7,7 +7,7 @@ Ancestors
   stackPlanTypes cfgTransformProps simplifyCfgInvariant simplifyCfgRoundSemantics
   simplifyCfgStaticInterface simplifyCfgLabelProps simplifyCfgCollapseSemantics
   simplifyCfgLocalShape ctxLookupAgreeHelpers pointerConfinedProps
-  simplifyCfgCorrectness cfgWf o1PassContract
+  simplifyCfgCorrectness cfgWf o1PassContract fmpRestoreCheck
 
 Theorem fix_phis_in_block_no_phi_identity:
   no_phis bb ==> fix_phis_in_block actual_preds bb = bb
@@ -702,6 +702,7 @@ Theorem fn_ptr_ok_data_transfer:
   EVERY (\i. is_terminator i.inst_opcode ==>
        i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP /\
        i.inst_outputs = [] /\ ptr_use_ok P (fn_pv P g) i) (fn_insts g) /\
+  set (dalloca_restore_ids f) SUBSET set (dalloca_restore_ids g) /\
   fn_ptr_ok P f ==> fn_ptr_ok P g
 Proof
   strip_tac >>
