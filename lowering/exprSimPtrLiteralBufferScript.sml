@@ -892,12 +892,3 @@ Proof
   irule literal_ptr_nonmemory_seq >> qexists_tac `emitted_insts sa sb` >>
   simp[mk_inst_def]
 QED
-
-Theorem literal_bytelike_ptr_nonmemory_frame:
-  compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
-  run_inst_seq (emitted_insts sa sb) s = OK t ==>
-  t.vs_call_ctx = s.vs_call_ctx /\ t.vs_accounts = s.vs_accounts /\
-  t.vs_transient = s.vs_transient
-Proof
-  strip_tac >> drule_all literal_bytelike_ptr_static_frame >> simp[]
-QED
