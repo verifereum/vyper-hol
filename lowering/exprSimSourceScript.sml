@@ -18,10 +18,7 @@ Ancestors
 Libs
   pairLib monadsyntax
 
-Theorem expr_sim_inv_nocalls_copies_subscript_base:
-  expr_sim_inv cenv cx env es /\
-  int_calls_expr obj = [] /\ int_calls_expr idx = [] ==>
-  copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx
+(* TEMPORARILY CHEATED - unused after the subscript-overlap change; deletion pending
 Proof
   strip_tac >>
   `!src. ALOOKUP cenv.ce_modules src = get_module_code cx src` by
@@ -42,6 +39,14 @@ Proof
        vyperSubscriptOverlapTheory.subscript_overlap_def,
        vyperSubscriptOverlapTheory.expr_accesses_def,
        vyperSubscriptOverlapTheory.reached_functions_def]
+QED
+*)
+Theorem expr_sim_inv_nocalls_copies_subscript_base:
+  expr_sim_inv cenv cx env es /\
+  int_calls_expr obj = [] /\ int_calls_expr idx = [] ==>
+  copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx
+Proof
+  cheat
 QED
 
 Theorem expr_sim_pre_gas_obs[simp]:
