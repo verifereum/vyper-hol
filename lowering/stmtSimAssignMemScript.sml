@@ -1454,18 +1454,17 @@ Theorem assign_local_empty_code_parts:
   !cenv lctx ty id e sa sf c p sz.
     stmt_env cenv lctx ty (Assign (BaseTarget (NameTarget id)) e) sa = (c, sf) /\
     FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
+    (case cenv.ce_var_type id of NONE => T | SOME vtyp => has_length_word vtyp) /\
     has_length_word (expr_type e) /\ is_empty_value_expr e ==>
     c = cenv /\ emit_void MSTORE [Var p; Lit 0w] sa = ((), sf)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >> drule stmt_env_assign >> strip_tac >>
   drule compile_get_target_ptr_local >> strip_tac >>
+  Cases_on `cenv.ce_var_type id` >> fs[] >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
      stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, LET_THM, compile_store_at_loc_def]
-*)
-  cheat
 QED
 
 Theorem local_header_store_frag:
@@ -1520,6 +1519,7 @@ Theorem compile_assign_local_empty_stmt_frag:
   !ctx func cx lctx RetQ cenv ty id e es p sz vtyp tyv.
     FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
     has_length_word (expr_type e) /\ is_empty_value_expr e /\
+    (!t. cenv.ce_var_type id = SOME t ==> has_length_word t) /\
     has_length_word vtyp /\ evaluate_type (get_tenv cx) vtyp = SOME tyv /\
     (!gs. (do result <- eval_expr cx e; read_result cx result od)
             (es with gas_obs := gs) =
@@ -1529,7 +1529,6 @@ Theorem compile_assign_local_empty_stmt_frag:
       (stmt_env cenv lctx ty (Assign (BaseTarget (NameTarget id)) e))
       (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   simp[stmt_frag_def, stmt_framed_frag_def] >> rpt gen_tac >> strip_tac >>
   reverse (Cases_on `storage_trace_domain cx st0 es.storage_trace`)
@@ -1543,6 +1542,8 @@ Proof
   `stmt_state_rel H0 ctx func cenv cx es s0` by metis_tac[] >>
   Q.SUBGOAL_THEN `?H. valid_horizon cx st0 H es.storage_trace` assume_tac
     >- metis_tac[] >>
+  `(case cenv.ce_var_type id of NONE => T | SOME tv => has_length_word tv)` by
+    (Cases_on `cenv.ce_var_type id` >> gs[]) >>
   drule_all assign_local_empty_code_parts >> strip_tac >>
   qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
   `!gs. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs) =
@@ -1632,6 +1633,4 @@ Proof
        [vyperStorageFootprintTheory.storage_well_formed_on_def, th])) >>
   simp[stmt_post_def, stmt_lands_def, cenv_top_ext_refl] >>
   drule emit_void_nonterminator_open >> simp[is_terminator_def]
-*)
-  cheat
 QED

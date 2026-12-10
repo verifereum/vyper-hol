@@ -8,16 +8,13 @@ Theorem immutable_assign_empty_code:
   stmt_env ce lctx ty (Assign (BaseTarget (TopLevelNameTarget nsid)) e) sa = (ce',sb) /\
   compile_get_target_ptr compile_expr ce (TopLevelNameTarget nsid) =
     comp_return (Lit (n2w off), SOME LocCode, SOME (ValPT ity)) /\
-  has_length_word (expr_type e) /\ is_empty_value_expr e ==>
+  has_length_word ity /\ has_length_word (expr_type e) /\ is_empty_value_expr e ==>
   ce' = ce /\
   compile_store_at_loc ce.ce_imm_alloca (Lit (n2w off)) (Lit 0w) (SOME LocCode) sa = ((),sb)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> drule stmt_env_assign >> strip_tac >> gvs[] >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_stmt_def, comp_bind_def, comp_return_def]
-*)
-  cheat
 QED
 
 Theorem immutable_assign_code_parts:

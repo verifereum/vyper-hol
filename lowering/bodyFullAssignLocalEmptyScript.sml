@@ -344,6 +344,10 @@ Proof
   conj_tac >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   conj_tac >- simp[] >> strip_tac >>
   drule_all assign_local_identity_rhs_all_tails >> strip_tac >>
+  `cenv.ce_var_type id = SOME ty` by
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >> fs[]) >>
+  `(case cenv.ce_var_type id of NONE => T | SOME tv => has_length_word tv)` by simp[] >>
   drule_all assign_local_empty_code_parts >> strip_tac >>
   qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
   `ent = entry` by metis_tac[find_containing_scope_lookup, SOME_11] >>
