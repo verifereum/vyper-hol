@@ -21,11 +21,8 @@ Theorem aug_place_target_memory_live:
     ?entry v. lookup_scopes id s'.scopes = SOME entry /\
       evaluate_subscripts entry.type entry.value path = INL v
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rpt gen_tac >> simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >>
+  rpt gen_tac >> simp[eval_target_place_eq, bind_def, AllCaseEqs()] >>
   rpt strip_tac >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  rename1 `get_place pv _ = _` >> Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   drule_all aug_place_base_memory_live >> simp[]
-*)
-  cheat
 QED
