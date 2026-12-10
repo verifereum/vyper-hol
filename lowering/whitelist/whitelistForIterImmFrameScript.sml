@@ -916,10 +916,7 @@ Theorem typed_stmt_immutable_frame:
   eval_stmt cx stmt es = (res,es') ==>
   lookup_immutable cx es' src name = lookup_immutable cx es src name
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   metis_tac[typed_immutable_frames_mutual]
-*)
-  cheat
 QED
 
 Theorem typed_stmts_immutable_frame:

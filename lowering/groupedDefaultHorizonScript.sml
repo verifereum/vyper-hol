@@ -293,7 +293,6 @@ Theorem grouped_checked_default_source_frame:
   eval_exprs cx es st = (r,ee) ==>
   ee with gas_obs := [] = st with gas_obs := []
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
     metis_tac[check_contract_runtime_namespaces,
@@ -308,6 +307,4 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (qspecl_then [`cx`,`es`,`st`,`r`,`ee`] mp_tac o CONJUNCT2) >>
   simp[]
-*)
-  cheat
 QED

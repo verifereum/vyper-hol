@@ -397,16 +397,12 @@ QED
 Theorem finite_prefix_AugAssign:
   ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "AugAssign")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   reverse conj_asm2_tac >- suspend "observations" >>
   irule (cj 1 eval_storage_well_formed_on_mutual) >>
   goal_assum (drule_at Any) >> metis_tac[]
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume finite_prefix_AugAssign[observations]:
   rename1 `eval_stmt cx (AugAssign ty bt bop e) st = (res,st')` >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
@@ -493,8 +489,7 @@ Resume finite_prefix_AugAssign[observations]:
      disch_then (irule o cj 1) >> metis_tac[]) >>
   metis_tac[]
 QED
-*)
-(* Finalise finite_prefix_AugAssign *)
+Finalise finite_prefix_AugAssign
 
 Theorem array_update_after_expr_trace[local]:
   (!v r t. write v st = (r,t) ==> t.storage_trace = st.storage_trace) /\

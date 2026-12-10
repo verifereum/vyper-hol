@@ -305,15 +305,12 @@ Theorem live_guarded_observation_mutual[local]:
               EVERY (atarget_writes_ok G) gs ==>
      state_rel_frame ^observation (assign_tuple_target_list cx gs vs))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   BETA_TAC >> strip_tac >>
   mp_tac (BETA_RULE live_guarded_observation_mutual_code) >>
   impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
     rpt gen_tac >> strip_tac >>
     qpat_assum `!cx target s pl t. _ ==> _` (drule_all_then ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
-*)
-  cheat
 QED
 
 val list_frames = ``
