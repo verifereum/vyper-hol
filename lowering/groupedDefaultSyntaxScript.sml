@@ -17,7 +17,6 @@ Theorem grouped_checked_default_syntax:
   well_typed_exprs (artifact_env art [(NONE,tops)] NONE)
     (subst_consts_exprs (module_consts_env tops []) dflts)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `External <> Deploy` by simp[] >>
   drule_all check_contract_single_body >>
@@ -36,8 +35,6 @@ Proof
   fs[subst_consts_exprs_map, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
   simp[MEM_MAP] >>
   metis_tac[subst_const_runtime_constant]
-*)
-  cheat
 QED
 
 Theorem grouped_keyword_initializer_specs:

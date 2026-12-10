@@ -60,7 +60,6 @@ Theorem grouped_checked_default_syntax_mods:
   EVERY (runtime_constant_expr mods) ds /\
   well_typed_exprs (artifact_env art mods src) ds
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `External <> Deploy` by simp[] >>
   drule_all check_contract_runtime_function_body_MEM >>
@@ -103,6 +102,4 @@ Proof
      REFL_TAC) >>
   qpat_x_assum `ds = subst_consts_exprs_mods _ _` SUBST_ALL_TAC >>
   asm_rewrite_tac[]
-*)
-  cheat
 QED
