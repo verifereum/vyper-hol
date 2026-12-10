@@ -20,7 +20,6 @@ Theorem runtime_default_builtin_expr_body_module_pin:
   compile_expr_body f bd td (ce with ce_module := src) ty (Builtin ann bi args) st =
   compile_expr_body f bd td ce ty (Builtin ann bi args) st
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `EVERY (runtime_constant_expr mods) args` by
     (qpat_x_assum `runtime_constant_expr mods (Builtin _ _ _)` mp_tac >>
@@ -35,8 +34,6 @@ Proof
   `runtime_constant_builtin bi \/ constant_builtin bi` by
     fs[runtime_constant_expr_def] >>
   fs[compile_expr_body_builtin_default, supported_expr_exists_def, expr_type_def]
-*)
-  cheat
 QED
 
 Theorem runtime_default_type_builtin_expr_body_module_pin:

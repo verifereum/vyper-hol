@@ -16,7 +16,6 @@ Theorem runtime_constant_no_call_root[local]:
   (!p fs. p = ^body_call_root /\ EVERY (runtime_constant_expr mods) (MAP SND fs) ==>
      ~supported_fields_exists p fs)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac supported_expr_exists_ind >>
   rw[runtime_constant_expr_def, supported_expr_exists_def, expr_internal_call_root_def,
      expr_abi_decode_target_root_def, expr_evm_run_root_def] >>
@@ -24,8 +23,6 @@ Proof
   TRY (rename1 `constant_type_builtin tb` >> Cases_on `tb` >>
        gvs[constant_type_builtin_def, expr_abi_decode_target_root_def]) >>
   metis_tac[constant_expr_runtime_constant]
-*)
-  cheat
 QED
 
 Theorem runtime_constant_expr_no_internal_calls:
