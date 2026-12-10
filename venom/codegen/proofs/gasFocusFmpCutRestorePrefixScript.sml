@@ -346,7 +346,8 @@ Proof
      strip_tac >> rpt strip_tac >> Cases_on `v = runner`
      >- (qpat_x_assum `v = runner` SUBST_ALL_TAC >> qexists `n2w cut` >>
          qpat_assum `~MEM runner (live_vars_at _ _ _)` (fn th => simp[NoAsms, th])) >>
-     `runner <> v` by (qpat_assum `v <> runner` ACCEPT_TAC ORELSE metis_tac[]) >>
+     `runner <> v` by
+       (qpat_assum `v <> runner` (ACCEPT_TAC o ONCE_REWRITE_RULE [EQ_SYM_EQ])) >>
      qpat_assum `!v x. FLOOKUP s.vs_vars v = SOME x ==> _` drule >>
      strip_tac >> qexists `y` >> pure_asm_rewrite_tac[] >>
      qpat_assum `runner <> v` (fn th => simp[NoAsms, th]) >> first_assum ACCEPT_TAC) >>
