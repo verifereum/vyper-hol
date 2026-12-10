@@ -264,7 +264,8 @@ End
 Theorem shape_mode_extends_static:
   shape_mode_extends T = shape_extends
 Proof
-  simp[FUN_EQ_THM, shape_mode_extends_def, shape_extends_def, lowered_inst_mode_ok_static]
+  simp[FUN_EQ_THM, shape_mode_extends_def, shape_extends_def,
+       lowered_inst_mode_ok_static, listTheory.EVERY_MEM]
 QED
 
 (* The unchecked interval of an atomic call template uses only the base
