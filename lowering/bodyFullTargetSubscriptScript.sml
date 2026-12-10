@@ -42,6 +42,9 @@ Definition subscript_tail_full_def:
       type_place_target env (SubscriptTarget bt e) = SOME vt /\
       compile_get_target_ptr compile_expr cenv bt sa = (rb, sm) /\
       lower_value compile_expr cenv (expr_type e) e sm = (iop, sn) /\
+      (case SND (SND rb) of
+         SOME (MapPT kt _) => ~is_bytestring_type kt \/ bytestring_literal_hash e = NONE
+       | _ => T) /\
       compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa =
         (r, sb) /\
       fn_has_code sn sb func /\ fn_inst_ids_distinct func /\
@@ -285,6 +288,9 @@ Theorem target_subscript_ordinary_cont_full[local]:
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
   compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (r,sb) /\
   lower_value compile_expr cenv (expr_type e) e sm = (iop,sn) /\
+  (case SND (SND rb) of
+     SOME (MapPT kt _) => ~is_bytestring_type kt \/ bytestring_literal_hash e = NONE
+   | _ => T) /\
   lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
     (gas_shadow_expr e) shadow_sm = (iop,shadow_sn) /\
   gas_shadow_state sm shadow_sm /\ gas_shadow_state sn shadow_sn /\
@@ -498,7 +504,7 @@ Resume target_subscript_ordinary_cont_full[pack_tail]:
   irule gas_outcome_full_mods_post_source_exit >>
   qpat_x_assum `_ ==> gas_outcome_full_mods _ _ _ _ (extend_place _ _ _) _ _ _`
     (irule_at Any) >>
-  BETA_TAC >> simp[] >> rpt conj_tac
+  BETA_TAC >> asm_rewrite_tac[] >> simp[] >> rpt conj_tac
   >~ [`gas_admissible (extend_place _ _ _) _ _`]
   >- (simp[gas_admissible_def] >> rpt strip_tac >>
       qpat_x_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
@@ -1672,6 +1678,11 @@ Resume target_subscript_sim_full[continuation]:
         (drule_then strip_assume_tac) >>
       rename1 `lower_value _ (gas_shadow_env T cenv) _ _ shadow_sm = (iop,shadow_sn)` >>
       rename1 `gas_shadow_state index_sn shadow_sn` >>
+      `(case SND (SND rb) of
+          SOME (MapPT kt _) => ~is_bytestring_type kt \/ bytestring_literal_hash e = NONE
+        | _ => T)` by
+        (Cases_on `SND (SND rb)` >> gvs[] >>
+         rename1 `SND (SND rb) = SOME pt` >> Cases_on `pt` >> gvs[]) >>
       irule target_subscript_ordinary_cont_full >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qexistsl_tac [`bt`,`bvt`,`env`,`exps`,`iop`,`marks`,`mods`,`rb`,
