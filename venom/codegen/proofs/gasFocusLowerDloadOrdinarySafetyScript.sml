@@ -42,7 +42,7 @@ Theorem ld_sync_ordinary_raw_pointwise:
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\
   mem_inv dload_headroom_ok C vs /\
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
-  raw_mem_ok C fn inst s /\ ~in_revert_forward fn s ==>
+  raw_mem_ok C fn inst s /\ ~in_revert_forward fn s /\ ~decode_read_at fn inst s ==>
   raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
 Proof
   strip_tac >>

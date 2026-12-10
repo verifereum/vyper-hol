@@ -60,7 +60,7 @@ Theorem ld_sync_ordinary_raw:
   ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
   ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
   mem_inv dload_headroom_ok C vs0 /\ mem_inv raw_mem_ok C vs0 /\
-  ~in_revert_forward fn s ==>
+  ~in_revert_forward fn s /\ ~decode_read_at fn inst s ==>
   raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
 Proof
   strip_tac >>
@@ -236,6 +236,8 @@ Resume ld_sync_dloadbytes_prefix_raw[copy]:
       (drule ld_sync_frontier >> simp[]) >>
     `MEM (w2n dw, w2n nw) (source_memory_write_ranges inst s)` by
       simp[source_memory_write_ranges_def, sized_source_write_range_def] >>
+    `~decode_read_at fn inst s` by
+      simp[decodeAbortDefsTheory.decode_read_at_def] >>
     `w2n nw = 0 \/ w2n dw + w2n nw <= t0.vs_alloca_next \/
      w2n t0.vs_initial_fmp <= w2n dw /\ w2n dw + w2n nw <= w2n t0.vs_fmp` by
       (irule ld_source_range_frontier >>
