@@ -57,7 +57,6 @@ Theorem assign_place_empty_stmt_frag:
       (stmt_env cenv lctx ty (Assign (BaseTarget bt) e))
       (eval_stmt cx (Assign (BaseTarget bt) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `lowered_value_type _ _ = _ \/ _` kall_tac >>
   `expr_sim_inv cenv cx env es` by fs[expr_body_pre_def] >>
@@ -75,11 +74,18 @@ Proof
   `target_sim ctx func cenv cx env bt es` by
     metis_tac[target_case_def, target_pre_def] >>
   simp[stmt_frag_def, stmt_framed_frag_def] >> rpt gen_tac >> strip_tac >>
+  Q.SUBGOAL_THEN
+    `has_length_word (expr_type e) \/
+     (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv bt)` ASSUME_TAC
+  >- simp[] >>
   drule_all assign_place_pure_empty_code >> strip_tac >> gvs[] >>
   `ci_mono sa st` by
     metis_tac[ci_mono_compile_get_target_ptr, pairTheory.SND] >>
   `ci_mono st sb` by
-    metis_tac[ci_mono_stmt_helpers, pairTheory.SND] >>
+    (qpat_assum `(if has_length_word _ then _ else _) = ((),sb)` mp_tac >>
+     IF_CASES_TAC >> strip_tac
+     >- metis_tac[cj 2 ci_mono_stmt_helpers, pairTheory.SND] >>
+     metis_tac[cj 1 ci_mono_store_empty_slots, pairTheory.SND]) >>
   `fn_has_code sa st func /\ fn_has_code st sb func` by
     metis_tac[ci_mono_def, fn_has_code_split] >>
   `gas_admissible (eval_target_place cx bt) target_place_res_ok es` by
@@ -245,7 +251,7 @@ Proof
          (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
          (INL (PlaceR p),mid with gas_obs := [])` by
         (qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-         simp[Once vyperInterpreterTheory.evaluate_def, bind_def, AllCaseEqs()] >>
+         simp[vyperInterpreterTheory.eval_target_place_eq, bind_def, AllCaseEqs()] >>
          rpt strip_tac >> rename1 `get_place pv _ = _` >> Cases_on `pv` >>
          gvs[get_place_def, return_def, raise_def]) >>
       `!H. valid_horizon cx st0 H mid.storage_trace ==>
@@ -281,6 +287,4 @@ Proof
   >- (rpt gen_tac >> disj1_tac >>
       metis_tac[stmtSimPropsTheory.expr_exit_INR_type]) >>
   fs[exprSimDefsTheory.halt_exit_def]
-*)
-  cheat
 QED
