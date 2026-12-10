@@ -3,7 +3,8 @@ Theory stmtSimAppendResolved
 Ancestors
   loweringPosts stmtLowering exprLowering compileEnv emitHelper emitHelperProps
   exprLoweringProps venomState venomInst venomExecSemantics
-  stateFrame stmtLoweringMono list words
+  stateFrame stmtLoweringMono vyperInterpreter vyperState finite_map list words
+Libs monadsyntax
 
 Theorem append_resolved_word_code_parts:
   stmt_env cenv lctx ty (Append target e) sa = (c,sf) /\
@@ -364,4 +365,31 @@ Proof
   `ci_mono sp sf` by metis_tac[pairTheory.SND] >>
   simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
   fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]
+QED
+
+Theorem compile_target_reference_name_empty:
+  compile_target_reference cfn cenv (NameTarget id) sa = ((r,ancestors),sp) ==>
+  ancestors = [] /\ sp = sa
+Proof
+  simp[compile_target_reference_def, comp_return_def, AllCaseEqs()] >>
+  Cases_on `FLOOKUP cenv.ce_vars id` >> simp[comp_return_def] >>
+  rename1 `FLOOKUP _ _ = SOME v` >> Cases_on `v` >> simp[comp_return_def]
+QED
+
+val () = monadsyntax.enable_monad "vyper_evaluation";
+
+Theorem eval_append_name_no_recheck:
+  eval_stmt cx (Append (NameTarget id) e) =
+  do p <- eval_target_place cx (NameTarget id);
+     tv <- eval_expr cx e;
+     v <- read_result cx tv;
+     append_place cx p v
+  od
+Proof
+  `recheck_target_indices cx [] = return ()` by
+    simp[FUN_EQ_THM, recheck_target_indices_def] >>
+  simp[Once evaluate_def, eval_target_place_eq, eval_base_place_eqs,
+       ignore_bind_def, bind_assoc, bind_return] >>
+  simp[Once evaluate_def, ignore_bind_def, bind_assoc, bind_return,
+       recheck_target_indices_def]
 QED
