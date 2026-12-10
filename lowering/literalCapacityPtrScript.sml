@@ -148,7 +148,6 @@ Proof
 QED
 
 Resume literal_capacity_bytelike_ptr_run[payload]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   qpat_x_assum `p = STRING _ _` kall_tac >>
   `w2n w = b` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
   qpat_x_assum `FLOOKUP u.vs_allocas _ = SOME (w2n w,_)` kall_tac >>
@@ -165,29 +164,30 @@ Resume literal_capacity_bytelike_ptr_run[payload]:
    32+32*word_size (LENGTH bs) <= 32+32*word_size mx /\
    b+32+32*word_size (LENGTH bs) < dimword(:256)` by decide_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp uh` by simp[] >>
-  drule_all literal_capacity_header_chunks_ptr >>
-  disch_then (qspecl_then [`sm.cs_next_id`,`fn`,`PG`,`D`] strip_assume_tac) >>
+  drule_all literal_chunks_then_header_ptr >>
+  disch_then (qspecl_then [`sh.cs_next_id`,`fn`,`PG`,`D`] strip_assume_tac) >>
+  rename1 `inst_seq_ptr D 0 ctx fn PG Ga ta _ uh Gf tnf` >>
   `EVERY (\i. ~is_terminator i.inst_opcode)
-    (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-      emitted_insts sh sb)` by
+    (emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []])` by
     (drule literal_bytelike_counted_shape >> strip_tac >> fs[EVERY_MEM]) >>
   drule run_inst_seq_inst_idx >>
   disch_then (qspecl_then [`u`,`SUC s.vs_inst_idx`] assume_tac) >>
   Cases_on `run_inst_seq
-    (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-      emitted_insts sh sb) u` >>
+    (emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) u` >>
   fs[Abbr `uh`, run_inst_seq_inst_idx, exec_result_map_def] >>
   qpat_x_assum `run_inst_seq _ (u with vs_inst_idx := _) = _` kall_tac >>
   qpat_x_assum `lookup_var p (u with vs_inst_idx := _) = _` kall_tac >>
   `b+32+32*word_size (LENGTH bs) < dimword(:256)` by decide_tac >>
-  drule_all literal_header_chunks_functional >> strip_tac >>
+  drule_all literal_chunks_then_header_functional >> strip_tac >>
   suspend "assemble"
-*)
-  cheat
 QED
 
 Resume literal_capacity_bytelike_ptr_run[assemble]:
-  qexistsl [`u`,`v`,`b`,`sh`,`Gf`,`tnf`,`dirty`] >> simp[] >>
+  `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
+    metis_tac[ci_mono_compile_alloc_buffer, ci_mono_def, not_fresh_at_mono, pairTheory.SND] >>
+  qexistsl [`u`,`v`,`b`,`sm`,`Gf`,`tnf`,`dirty`] >> simp[] >>
   conj_tac
   >- (PURE_ONCE_REWRITE_TAC[run_inst_seq_def] >>
       asm_simp_tac bool_ss [] >> simp[mk_inst_def, is_terminator_def]) >>
@@ -198,7 +198,7 @@ Resume literal_capacity_bytelike_ptr_run[assemble]:
   conj_tac >- (qpat_x_assum `v with <|vs_vars := _; vs_memory := _|> = u` mp_tac >> simp[]) >>
   conj_tac >- metis_tac[ADD_ASSOC, ADD_COMM] >>
   conj_tac
-  >- (qpat_x_assum `!v. not_fresh_at sh v ==> _` (qspec_then `p` mp_tac) >>
+  >- (qpat_x_assum `!v. not_fresh_at sm v ==> _` (qspec_then `p` mp_tac) >>
       simp[op_taint_def, Abbr `ta`, FLOOKUP_UPDATE]) >>
   simp[Abbr `ta`, Abbr `Ga`] >>
   rpt strip_tac >> `x <> p` by metis_tac[] >> simp[FLOOKUP_UPDATE]
