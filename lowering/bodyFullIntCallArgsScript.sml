@@ -8129,7 +8129,6 @@ Theorem intcall_args_defaults_stage_setup:
                   ghost_inv_at D lo d cenv cx src G tn u) /\
   cx_tops cxd = cx_tops cx
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `?art. check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art` by
     (qpat_assum `body_const_cells_agree mods cx tenv es0`
@@ -8156,8 +8155,6 @@ Proof
   rule_assum_tac (REWRITE_RULE [vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk]) >>
   rewrite_tac[vyperFiniteStoragePreservationTheory.storage_well_formed_on_stk] >>
   first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Theorem intcall_args_supplied_source:
@@ -8340,7 +8337,6 @@ Theorem intcall_args_supplied_stage_setup:
     (ctx_has_dalloca ctx ==> allocas_below_fmp entry) /\
     (!fn inst u. frag_reachable ctx func entry fn inst u ==> dalloca_fmp_headroom inst u)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe >>
   `call_evaluation_safe cx ((src,name)::int_calls_exprs es)` by
@@ -8668,8 +8664,6 @@ Proof
     `entry`,`Ga`,`tna`,`pin`] >>
   rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE simp[])) >>
   first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Theorem args_alloc_buffer_site[local]:

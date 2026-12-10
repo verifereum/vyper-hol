@@ -1726,7 +1726,6 @@ Resume for_nonslot_array_entry_full[entry_control]:
 QED
 
 Resume for_nonslot_array_entry_full[control_transport]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `s.vs_current_bb = cond /\ s.vs_inst_idx = 0 /\
    s.vs_memory = a.vs_memory /\ s.vs_allocas = a.vs_allocas /\
    s.vs_alloca_next = a.vs_alloca_next /\ s.vs_halted = a.vs_halted /\
@@ -1803,8 +1802,6 @@ Resume for_nonslot_array_entry_full[control_transport]:
        (fn th => mp_tac (Q.SPEC `vv_operand vv` th) >> mp_tac (Q.SPEC `len_op` th)) >>
      simp[] >> metis_tac[]) >>
   suspend "control_frame"
-*)
-  cheat
 QED
 
 Resume for_nonslot_array_entry_full[control_frame]:
