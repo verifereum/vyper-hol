@@ -1,12 +1,14 @@
 Theory linkedReplayWrite
 Ancestors
   constSubstStmts constSubstCorrect constSubstMods vyperTypeSystem
-  vyperInterpreter vyperState vyperAST list
+  vyperInterpreter vyperPlaceFrames vyperState vyperAST list
 
 Theorem linked_replay_write_cases:
   const_subst_context roots cx env [] mods art /\
   (!bt. IS_SOME (type_place_target env bt) ==>
     !s. const_cells_agree roots s ==>
+      eval_target_reference cx bt s =
+        eval_target_reference cx (subst_consts_btarget_mods E bt) s /\
       eval_base_place cx bt s = eval_base_place cx (subst_consts_btarget_mods E bt) s /\
       eval_target_place cx bt s = eval_target_place cx (subst_consts_btarget_mods E bt) s) /\
   ((well_typed_expr env e \/ IS_SOME (type_place_expr env e)) ==>
@@ -28,7 +30,6 @@ Theorem linked_replay_write_cases:
       eval_stmt cx (subst_consts_stmt_mods E (Append bt e)) s =
       eval_stmt cx (Append bt e) s)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `!t v s. writable_atarget env t /\ const_cells_agree roots s ==>
       assign_tuple_targets cx (subst_consts_target_mods E t) v s =
@@ -131,10 +132,19 @@ Proof
      Cases_on `vt` >> simp[] >>
      rename1 `Type tyv` >> Cases_on `tyv` >> simp[] >>
      rename1 `ArrayT elem sz` >> Cases_on `sz` >> simp[]) >>
-  simp[subst_consts_stmt_mods_def] >> pure_once_rewrite_tac[evaluate_def] >> sym_tac >>
-  qpat_assum `!b s k l. _ ==> bind (eval_target_place _ _) _ _ = _` irule >>
-  simp[] >> rpt strip_tac >>
+  sym_tac >>
+  simp_tac bool_ss [subst_consts_stmt_mods_def, Ntimes evaluate_def 2] >>
+  rewrite_tac[GSYM const_computations_related_eq] >>
+  irule const_computations_related_prefix >>
+  reverse conj_tac >- (simp[const_computations_related_eq] >> metis_tac[]) >>
+  rpt strip_tac >> pairarg_tac >> gvs[] >>
+  rename1 `eval_target_reference cx (subst_consts_btarget_mods E bt) s =
+           (INL (pv,ancestors),mid)` >>
+  `eval_base_place cx bt s = (INL pv,mid)` by
+    (simp[cj 1 eval_base_place_reference_bridge] >> qexists `ancestors` >> metis_tac[]) >>
+  `const_cells_agree roots mid` by metis_tac[const_subst_context_base_frame] >>
+  irule const_computations_related_prefix >> simp[const_computations_related_refl] >>
+  rpt strip_tac >> drule_then SUBST_ALL_TAC get_place_state >>
+  rewrite_tac[const_computations_related_eq] >>
   qpat_assum `!s k l. _ ==> bind (eval_expr _ _) _ _ = _` ho_match_mp_tac >> simp[]
-*)
-  cheat
 QED
