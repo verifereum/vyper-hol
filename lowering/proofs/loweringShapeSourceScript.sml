@@ -617,13 +617,10 @@ Theorem supported_stmt_expr_exists_mono:
   (!p ss. !q. (!x. p x ==> q x) /\ supported_stmts_expr_exists p ss ==>
      supported_stmts_expr_exists q ss)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac supported_stmt_expr_exists_ind >>
   rw[supported_stmt_expr_exists_def] >>
   metis_tac[supported_expr_exists_mono, supported_assignment_exists_mono,
             supported_stmt_parts_exists_mono]
-*)
-  cheat
 QED
 
 Theorem subst_consts_fn_names:
