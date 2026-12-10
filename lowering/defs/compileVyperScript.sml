@@ -32,7 +32,6 @@ Ancestors
   vyperAST
   vyperABIEntries
   vyperGetter constSubst
-  vyperTypeSystem exprCallBounds
   byte
 
 
@@ -307,97 +306,15 @@ Definition classify_function_def:
   classify_function _ acc = acc
 End
 
-Definition getter_join_literal_types_def:
-  getter_join_literal_types (ArrayT ty a) (ArrayT ty' b) =
-    ArrayT (getter_join_literal_types ty ty')
-      (if a = b then a else Dynamic (MAX (bound_length a) (bound_length b))) /\
-  getter_join_literal_types (BaseT (StringT a)) (BaseT (StringT b)) =
-    BaseT (StringT (MAX a b)) /\
-  getter_join_literal_types (BaseT (BytesT (Dynamic a))) (BaseT (BytesT (Dynamic b))) =
-    BaseT (BytesT (Dynamic (MAX a b))) /\
-  getter_join_literal_types NoneT ty = ty /\
-  getter_join_literal_types ty _ = ty
-End
-
-Definition getter_subscript_type_def:
-  getter_subscript_type (ArrayT ty _) _ = ty /\
-  getter_subscript_type _ ty = ty
-End
-
-Definition getter_literal_type_def:
-  getter_literal_type (Builtin ty (MakeArray (SOME elem) _) es) =
-    (case getter_literal_types es of
-       [] => ArrayT NoneT (Dynamic 0)
-     | t::ts => ArrayT (FOLDL getter_join_literal_types t ts) (Fixed (LENGTH es))) /\
-  getter_literal_type (Subscript ty e idx) =
-    getter_subscript_type (getter_literal_type e) ty /\
-  getter_literal_type (Literal (BaseT (StringT _)) (StringL s)) =
-    BaseT (StringT (LENGTH s)) /\
-  getter_literal_type (Literal (BaseT (BytesT (Dynamic _))) (BytesL bs)) =
-    BaseT (BytesT (Dynamic (LENGTH bs))) /\
-  getter_literal_type (Literal (BaseT (BytesT (Dynamic _))) (HexBytesL bs)) =
-    BaseT (BytesT (Dynamic (LENGTH bs))) /\
-  getter_literal_type e = expr_type e /\
-  getter_literal_types [] = [] /\
-  getter_literal_types (e::es) = getter_literal_type e :: getter_literal_types es
-End
-
-Definition getter_fill_empty_type_def:
-  getter_fill_empty_type NoneT old = old /\
-  getter_fill_empty_type (ArrayT elem bd) (ArrayT old _) =
-    ArrayT (getter_fill_empty_type elem old) bd /\
-  getter_fill_empty_type ty _ = ty
-End
-
-Definition getter_literal_copy_def:
-  getter_literal_copy (ArrayT elem bd) (Builtin ty (MakeArray (SOME old) _) es) =
-    (let elt = getter_fill_empty_type elem old in
-     Builtin (ArrayT elt bd) (MakeArray (SOME elt) bd)
-       (getter_literal_copies elt es)) /\
-  getter_literal_copy ty (Subscript old e idx) =
-    (let base = getter_literal_copy (getter_literal_type e) e in
-     Subscript (getter_subscript_type (expr_type base) old) base idx) /\
-  getter_literal_copy (BaseT (StringT n)) (Literal old (StringL s)) =
-    Literal (BaseT (StringT n)) (StringL s) /\
-  getter_literal_copy (BaseT (BytesT (Dynamic n))) (Literal old (BytesL bs)) =
-    Literal (BaseT (BytesT (Dynamic n))) (BytesL bs) /\
-  getter_literal_copy (BaseT (BytesT (Dynamic n))) (Literal old (HexBytesL bs)) =
-    Literal (BaseT (BytesT (Dynamic n))) (HexBytesL bs) /\
-  getter_literal_copy ty e = e /\
-  getter_literal_copies ty [] = [] /\
-  getter_literal_copies ty (e::es) =
-    getter_literal_copy ty e :: getter_literal_copies ty es
-Termination
-  WF_REL_TAC `measure (\x. case x of
-    INL (_,e) => expr_size e | INR (_,es) => list_size expr_size es)` >>
-  simp[expr_size_def, listTheory.list_size_def]
-End
-
-(* Python types the indexed copy of a public constant's list literal
-   independently of the declaration (semantics/analysis/getters.py). *)
-Definition public_getter_base_def:
-  public_getter_base ns ty (Constant e) =
-    (if is_ArrayT ty then
-       let e' = getter_literal_copy (getter_literal_type e) e in
-       if e' = e then TopLevelName ty ns else fold_const_expr e'
-     else TopLevelName ty ns) /\
-  public_getter_base ns ty _ = TopLevelName ty ns
-End
-
-Definition getter_array_return_type_def:
-  getter_array_return_type (ArrayT ty _) = getter_array_return_type ty /\
-  getter_array_return_type ty = ty
-End
-
 Definition public_getter_def:
   public_getter (VariableDecl (Public nr) mut id typ slot) =
-    (let ne = public_getter_base (NONE, id) typ mut in
+    (let ne = TopLevelName typ (NONE, id) in
      if ~is_ArrayT typ then
        SOME (View, nr, F, id, [], [], typ, [Return (SOME ne)])
      else
        let (gm, gn, args, dflts, ret, body) =
-         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type (expr_type ne))) in
-       SOME (gm, gn, F, id, args, dflts, getter_array_return_type typ, body)) /\
+         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type typ)) in
+       SOME (gm, gn, F, id, args, dflts, ret, body)) /\
   public_getter (HashMapDecl (Public nr) tr id kt vt slot) =
     (let (gm, gn, args, dflts, ret, body) =
        getter nr (TopLevelName NoneT (NONE, id)) kt vt in
