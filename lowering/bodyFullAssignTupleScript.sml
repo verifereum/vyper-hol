@@ -12219,7 +12219,6 @@ Theorem body_assign_tuple_other_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qspecl_then [`cx`,`gs`,`e`,`DF`,`lo`,`d`,`PG`,`tops`,`stops`,`bindings`,`ctx`,
     `shadow_ctx`,`func`,`shadow_func`,`cenv`,`env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
@@ -12234,8 +12233,6 @@ Proof
   qx_gen_tac `top_id` >> strip_tac >>
   qpat_assum `~(?nsid. target = TopLevelNameTarget nsid)` (match_mp_tac o NOT_ELIM) >>
   qexists_tac `top_id` >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 

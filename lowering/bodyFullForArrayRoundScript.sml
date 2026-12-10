@@ -781,12 +781,9 @@ Theorem nonslot_shadow_iter_guard[local,simp]:
   array_iter_rereads_length (gas_shadow_env T c) bd loc (MAP gas_shadow_stmt loop_body) =
   array_iter_rereads_length c bd loc loop_body
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   Cases_on `bd` >>
   simp[array_iter_rereads_length_def, gasShadowCompileBaseTheory.gas_shadow_env_def,
        gasShadowCompilePureTheory.gas_shadow_stmts_contain_writeable_call]
-*)
-  cheat
 QED
 
 Theorem nonslot_shadow_iter_condition[local,simp]:
@@ -904,7 +901,6 @@ Theorem for_nonslot_array_layout_full_with_increment:
       (sbBody,sj,sb,shadow_sbCopy,shadow_sbBody) /\ not_fresh_at sa done_var /\
       next_var = STRING #"%" (toString sj.cs_next_var)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> drule_all nonslot_for_compiler_cuts >> strip_tac >>
   gvs[gasShadowTheory.gas_shadow_stmt_def,gasShadowTheory.gas_shadow_iterator_def] >>
   `expr_type (gas_shadow_expr e) = ArrayT sty bd` by simp[] >>
@@ -950,11 +946,8 @@ Proof
   qpat_assum `_ sj' = ((),shadow_sb)`
     (strip_assume_tac o MATCH_MP stmtSimForArrayPartsTheory.compile_for_array_suffix) >>
   suspend "prefix_mono"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume for_nonslot_array_layout_full_with_increment[prefix_mono]:
   `ci_mono sa0 sbExpr` by
     nonslot_mono_cut `compile_expr _ _ _ sa0 = (_,sbExpr)`
@@ -990,9 +983,7 @@ Resume for_nonslot_array_layout_full_with_increment[prefix_mono]:
      IF_CASES_TAC >> simp[]) >>
   suspend "body_mono"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume for_nonslot_array_layout_full_with_increment[body_mono]:
   `ci_mono sa sm` by nonslot_mono_cut `emit_op MUL _ sa = (off_op,sm)` [ci_mono_emit_op] >>
   `ci_mono sa' sm'` by nonslot_mono_cut `emit_op MUL _ sa' = (off_op,sm')` [ci_mono_emit_op] >>
@@ -1024,9 +1015,7 @@ Resume for_nonslot_array_layout_full_with_increment[body_mono]:
   `ci_mono sj' shadow_sb` by simp[ci_mono_def] >>
   suspend "composed_cuts"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume for_nonslot_array_layout_full_with_increment[composed_cuts]:
   (* Compose only the cuts used in the public layout. *)
   `ci_mono sa0 saL` by (irule ci_mono_trans >> qexists `sbExpr` >> simp[]) >>
@@ -1072,9 +1061,7 @@ Resume for_nonslot_array_layout_full_with_increment[composed_cuts]:
      irule ci_mono_trans >> qexists `sbBody'` >> simp[]) >>
   suspend "layout_resources"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume for_nonslot_array_layout_full_with_increment[layout_resources]:
   `fn_has_code sa0 sbExpr func` by nonslot_code_cut `sa0` `sb` >>
   `fn_has_code shadow_sa0 sbExpr' shadow_func` by nonslot_code_cut `shadow_sa0` `shadow_sb` >>
@@ -1121,9 +1108,7 @@ Resume for_nonslot_array_layout_full_with_increment[layout_resources]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "witnesses"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume for_nonslot_array_layout_full_with_increment[witnesses]:
   qexistsl [`vv`,`sbExpr`,`sbExpr'`,
     `case vv_location vv of NONE => LocMemory | SOME l => l`, `len_op`,`saL`,
@@ -1162,9 +1147,7 @@ Resume for_nonslot_array_layout_full_with_increment[witnesses]:
      simp[not_fresh_at_def, ASCIInumbersTheory.toString_11] >> decide_tac) >>
   suspend "geometry"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume for_nonslot_array_layout_full_with_increment[geometry]:
   simp[NoAsms,for_nonslot_layout_def,DISJ_IMP_THM,FORALL_AND_THM,listTheory.APPEND_ASSOC] >>
   asm_simp_tac bool_ss [] >>
@@ -1187,9 +1170,8 @@ Resume for_nonslot_array_layout_full_with_increment[geometry]:
   Cases_on `bd` >>
   simp[not_fresh_at_def, ASCIInumbersTheory.toString_11] >> decide_tac
 QED
-*)
 
-(* Finalise for_nonslot_array_layout_full_with_increment *)
+Finalise for_nonslot_array_layout_full_with_increment
 
 Theorem for_nonslot_array_layout_full_with_done_age[local]:
   expr_type e = ArrayT sty bd /\ c.ce_alloca_locals /\
@@ -1208,10 +1190,7 @@ Theorem for_nonslot_array_layout_full_with_done_age[local]:
       (sa,stride,off_op,sm,sum_op,sn,addr,saCopy,sbCopy)
       (sbBody,sj,sb,shadow_sbCopy,shadow_sbBody) /\ not_fresh_at sa done_var
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> drule_all for_nonslot_array_layout_full_with_increment >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem for_nonslot_array_layout_full:
