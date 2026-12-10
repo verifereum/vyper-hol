@@ -233,11 +233,14 @@ End
 (* Why: the control map.  Source index idx of block lbl sits at this target
    index, the start of its restores: each earlier point contributes its
    restore (one if the plan has one there) and its expansion (four for
-   DALLOCA, one otherwise), plus the root from its position on. *)
+   DALLOCA, one otherwise), plus the root from its position on. The
+   pre-FMP row permits only certified SETFMPs, which contribute zero. *)
 Definition fmp_stage_tidx_def:
   fmp_stage_tidx (plan : fmp_reclaim_plan) root lbl insts idx =
-    SUM (GENLIST (\j. (if (lbl,j) IN FDOM plan then 1 else 0) +
-                      (if (EL j insts).inst_opcode = DALLOCA then 4 else 1))
+    SUM (GENLIST (\j. let op = (EL j insts).inst_opcode in
+                      if op = SETFMP then 0
+                      else (if (lbl,j) IN FDOM plan then 1 else 0) +
+                           (if op = DALLOCA then 4 else 1))
                  idx) +
     (case root of
        SOME (rl,rp) => if lbl = rl /\ rp <= idx then 1 else 0

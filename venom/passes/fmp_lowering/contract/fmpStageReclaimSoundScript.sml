@@ -28,7 +28,7 @@ Ancestors
   concretizeAnalysisRoots fmpAliasProps fmpAliasDefs livenessTransferProofs
   ctxLookupAgreeHelpers pointerClosure pointerConfinedDefs pred_set
   dftCommutation
-  fmpReclaimDefs venomExecProofs While basePtrProofs
+  fmpReclaimDefs fmpRestoreCheck venomExecProofs While basePtrProofs
   fnBlockPlanStaticOffsetLive fnPlanLineageLiveness fnBlockPlanStatic
   pair indexedLists livenessDefs venomFnInstsProofs fnLineageStatic
   fmpLowerReclaimPlan venomWfProps removeUnusedProofs
@@ -49,7 +49,9 @@ QED
 Theorem fmp_source_opcodes[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
-  inst.inst_opcode <> ALLOCA /\ pre_fmp_opcode inst.inst_opcode
+  inst.inst_opcode <> ALLOCA /\
+  (pre_fmp_opcode inst.inst_opcode \/
+   MEM inst.inst_id (dalloca_restore_ids fn))
 Proof
   strip_tac >>
   `o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions` by
