@@ -184,7 +184,9 @@ Theorem fmp_frame_sites_invariant[local]:
   (w2n fmp <= fmp_frame_base (w2n fmp) stk /\
    fmp_frame_base (w2n fmp) stk <= w2n s.vs_fmp /\
    EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
-   prov_sites (\(b,z). 0 < z ==> w2n fmp <= b /\ b + z <= w2n s.vs_fmp) G /\
+   prov_sites (\(b,z). 0 < z ==> w2n fmp <= b /\ b + z <= w2n s.vs_fmp)
+     (DRESTRICT G (set (live_vars_at (liveness_analyze fn)
+       s.vs_current_bb s.vs_inst_idx))) /\
    param_sites (\(b,z). 0 < z ==> w2n fmp <= b /\
                   b + z <= fmp_frame_base (w2n fmp) stk) PG) /\
   (!pre f rest. stk = pre ++ f::rest ==>
@@ -192,7 +194,9 @@ Theorem fmp_frame_sites_invariant[local]:
    fmp_frame_base (w2n fmp) rest <= w2n f.cf_state.vs_fmp /\
    EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) rest /\
    prov_sites (\(b,z). 0 < z ==> w2n fmp <= b /\
-                     b + z <= w2n f.cf_state.vs_fmp) f.cf_prov /\
+                     b + z <= w2n f.cf_state.vs_fmp)
+     (DRESTRICT f.cf_prov (set (live_vars_at (liveness_analyze f.cf_fn)
+       f.cf_state.vs_current_bb f.cf_state.vs_inst_idx))) /\
    param_sites (\(b,z). 0 < z ==> w2n fmp <= b /\
                   b + z <= fmp_frame_base (w2n fmp) rest) f.cf_params)
 Proof
@@ -298,7 +302,8 @@ Theorem fmp_stage_frame_sites:
   w2n fmp <= fmp_frame_base (w2n fmp) stk /\
   fmp_frame_base (w2n fmp) stk <= w2n s.vs_fmp /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
-  (!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
+  (!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z /\
+     MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx) ==>
      w2n fmp <= b /\ b + z <= w2n s.vs_fmp) /\
   EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
                b + z <= fmp_frame_base (w2n fmp) stk) PG
