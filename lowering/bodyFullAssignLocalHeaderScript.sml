@@ -41,13 +41,35 @@ Theorem assign_local_default_header_full:
       (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
     (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
   irule gas_outcome_full_mods_initial_domain >>
   conj_tac >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   conj_tac >- simp[] >> strip_tac >>
   drule_all assign_local_identity_rhs_all_tails >> strip_tac >>
+  `?vtyp. cenv.ce_var_type id = SOME vtyp /\
+          evaluate_type (get_tenv cx) vtyp = SOME ent.type` by
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+     fs[env_consistent_def, env_scopes_consistent_def, IS_SOME_EXISTS] >>
+     metis_tac[]) >>
+  `has_length_word vtyp` by
+    (Cases_on `ty` >> fs[has_length_word_def, compileEnvTheory.is_bytestring_type_def]
+     >- (drule abiValueEncodingTheory.evaluate_type_base_result >> strip_tac >>
+         qpat_assum `ent.type = BaseTV _` (fn eq =>
+           qpat_assum `evaluate_type _ vtyp = _`
+             (SUBST1_TAC o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_BaseTV_result o
+              REWRITE_RULE [eq])) >>
+         simp[has_length_word_def]) >>
+     rename1 `ArrayT et bd` >> Cases_on `bd` >>
+     fs[has_length_word_def, compileEnvTheory.is_bytestring_type_def] >>
+     drule vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> strip_tac >>
+     qpat_assum `ent.type = ArrayTV _ _` (fn eq =>
+       qpat_assum `evaluate_type _ vtyp = _`
+         (strip_assume_tac o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_ArrayTV_result o
+          REWRITE_RULE [eq])) >>
+     simp[has_length_word_def]) >>
+  `(case cenv.ce_var_type id of NONE => T | SOME tv => has_length_word tv)` by simp[] >>
   drule_all assign_local_empty_code_parts >> strip_tac >>
   qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
   `ent = entry` by metis_tac[find_containing_scope_lookup, SOME_11] >>
@@ -89,11 +111,8 @@ Proof
   disch_then (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tf`
     (map_every assume_tac o CONJUNCTS o SRULE [])))) >>
   suspend "endpoint"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume assign_local_default_header_full[endpoint]:
   qabbrev_tac `ee = es with scopes := pre ++
     (env |+ (id,entry with <|value := default_value entry.type; popped := []|>)) :: rest` >>
@@ -140,9 +159,7 @@ Resume assign_local_default_header_full[endpoint]:
        stmt_state_rel_start_gas_obs, alloca_frame_gas_obs] >>
   gvs[pred_setTheory.SUBSET_DEF]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume assign_local_default_header_full[separation]:
   simp[return_buf_sep_gas_obs] >>
   irule (INST_TYPE [alpha |-> ``:256``] return_buf_sep_locals_kept) >>
@@ -155,9 +172,7 @@ Resume assign_local_default_header_full[separation]:
   qexistsl_tac [`H`,`ctx`,`cx`,`es`,`func`,`s0`,`sa`] >>
   simp[lookup_var_def, mstore_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume assign_local_default_header_full[ret]:
   irule return_buf_frame_frame >>
   qexistsl_tac [`cenv`,`s0`,`sa`] >>
@@ -165,9 +180,7 @@ Resume assign_local_default_header_full[ret]:
   rpt strip_tac >>
   qpat_assum `!x. not_fresh_at sa x ==> _` (qspec_then `x` mp_tac) >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume assign_local_default_header_full[ghost]:
   `dead_lo_ok H (DF H) lo cenv cx` by simp[] >>
   `0 < sz` by decide_tac >>
@@ -206,9 +219,7 @@ Resume assign_local_default_header_full[ghost]:
   gnvs[ret_pc_ok_def, pred_setTheory.SUBSET_DEF] >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume assign_local_default_header_full[allocation]:
   `alloca_frame cenv es sa s0 cenv es s0` by simp[alloca_frame_same] >>
   drule_then irule alloca_frame_region_write >>
@@ -217,6 +228,5 @@ Resume assign_local_default_header_full[allocation]:
   rpt gen_tac >> strip_tac >>
   irule mstore_mem_bytes_at_disjoint >> decide_tac
 QED
-*)
 
-(* Finalise assign_local_default_header_full *)
+Finalise assign_local_default_header_full
