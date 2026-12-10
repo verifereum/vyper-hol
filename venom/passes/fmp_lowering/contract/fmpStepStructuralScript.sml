@@ -200,11 +200,10 @@ Proof
      Cases_on `x` >> simp[]) >>
   pop_assum strip_assume_tac >>
   `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk_s)` by
-    (FIRST [qexists `s1` >> first_assum ACCEPT_TAC,
-            qexists `walk_s` >>
-            qpat_assum `fmp_make_root_layout _ _ _ _ _ = _`
-              (mp_tac o REWRITE_RULE[fmp_make_root_layout_def]) >>
-            simp[fmp_make_root_layout_def] >> metis_tac[]]) >>
+    (FIRST [rename1 `fmp_make_root_layout ctx fn info runner supply =
+                        SOME (FmpRootLayout n root retpc walk_s)` >>
+            qexists_tac `supply` >> first_assum ACCEPT_TAC,
+            qexists_tac `walk_s` >> gvs[fmp_make_root_layout_def]]) >>
   pop_assum strip_assume_tac >>
   `EVERY bb_well_formed installed /\
    EVERY (\i. i.inst_opcode <> PHI) (HD installed).bb_instructions` by
