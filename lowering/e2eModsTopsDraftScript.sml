@@ -8457,7 +8457,8 @@ val linked_registered_body_source_witness_tac =
     rpt conj_tac >> FIRST [FIRST_ASSUM ACCEPT_TAC,
       qpat_assum `contract_namespaces_ok T mods`
         (ACCEPT_TAC o cj 2 o PURE_REWRITE_RULE [contract_namespaces_ok_def]),
-      qpat_assum `type_stmts env NoneT raw_body = SOME raw_env'` (fn th => simp[NoAsms,th])]) >>
+      qpat_assum `type_stmts env NoneT raw_body = SOME raw_env'` (fn th => simp[NoAsms,th]),
+      simp[NoAsms]]) >>
   qpat_assum `check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art`
     (mp_then (Pat `check_contract _ _ _ _ = _`) mp_tac
       constSubstModsCorrectTheory.const_subst_blueprint_literal_offset_mods) >>

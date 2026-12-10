@@ -3193,7 +3193,7 @@ Proof
   mp_tac (Q.INST [`roots` |-> `roots`, `art` |-> `art`, `env` |-> `env`,
     `ret` |-> `ret`, `E` |-> `consts_env_mods mods`, `st` |-> `locked with gas_obs := gs`]
     linkedConstReplayTheory.const_subst_eval_stmts_mods) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
   simp[]
 QED
 

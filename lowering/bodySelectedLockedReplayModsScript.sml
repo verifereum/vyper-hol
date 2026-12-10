@@ -26,5 +26,5 @@ Proof
   qexistsl_tac [`art`, `env`, `mods`, `ret`, `roots`] >>
   `const_cells_agree roots (locked with gas_obs := gs)` by
     fs[const_cells_agree_def] >>
-  asm_rewrite_tac[]
+  asm_rewrite_tac[] >> simp[]
 QED
