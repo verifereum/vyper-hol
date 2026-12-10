@@ -201,6 +201,67 @@ Proof
   eq_tac >> simp[] >> decide_tac
 QED
 
+Theorem literal_chunks_then_header_ptr:
+  compile_store_byte_chunks (Var p) bs 32 sm = ((),sh) /\
+  not_fresh_at sm p /\ lookup_var p s = SOME (n2w b) /\
+  FLOOKUP G p = SOME (b,cap) /\ 32+32*word_size (LENGTH bs) <= cap /\
+  op_taint tn (Var p) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  b+cap < dimword (:256) ==>
+  ?t G' tn'.
+    run_inst_seq (emitted_insts sm sh ++
+      [mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) s = OK t /\
+    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sh ++
+      [mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) s G' tn' /\
+    tn'.t_mem = tn.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
+    tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!v. not_fresh_at sm v ==> FLOOKUP G' v = FLOOKUP G v /\
+       FLOOKUP tn'.t_var v = FLOOKUP tn.t_var v)
+Proof
+  strip_tac >>
+  `b+32+32*word_size (LENGTH bs) < dimword (:256) /\ b < dimword (:256)` by decide_tac >>
+  drule literal_chunks_ptr >>
+  disch_then (qspecl_then [`fn`, `ctx`, `PG`, `D`, `p`, `s`, `b`, `G`, `tn`, `b`, `cap`] mp_tac) >>
+  simp[GSYM arithmeticTheory.ADD_ASSOC] >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts sm sh) s = OK u` >>
+  rename1 `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sh) s G1 tn1` >>
+  drule literal_chunks_functional >>
+  disch_then (qspecl_then [`p`, `s`, `b`, `u`] mp_tac) >> simp[] >> strip_tac >>
+  qabbrev_tac `v = u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sm sh)` >>
+  `lookup_var p u = SOME (n2w b) /\ lookup_var p v = SOME (n2w b) /\
+    FLOOKUP G1 p = SOME (b,cap) /\ op_taint tn1 (Var p) = {}` by
+    (qpat_assum `!x. not_fresh_at sm x ==> lookup_var x u = _ /\ _`
+       (qspec_then `p` strip_assume_tac) >>
+     fs[Abbr `v`, lookup_var_def, op_taint_def]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp v` by
+    (strip_tac >> `allocas_below_fmp s` by simp[] >>
+     qpat_assum `u with <|vs_memory := _; vs_vars := _|> = s`
+       (mp_tac o AP_TERM ``\z:venom_state. (z.vs_allocas,z.vs_initial_fmp,z.vs_fmp)``) >>
+     fs[Abbr `v`, allocas_below_fmp_def] >> strip_tac >> simp[] >> first_assum ACCEPT_TAC) >>
+  qabbrev_tac `i = mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []` >>
+  `step_inst_base i u = OK (mstore b (n2w (LENGTH bs)) u) /\
+   step_inst_base i v = OK (mstore b (n2w (LENGTH bs)) v)` by
+    simp[Abbr `i`, mk_inst_def, step_inst_base_opcode_eqs, exec_write2_def, eval_operand_def,
+         w2n_n2w] >>
+  `ptr_covers G1 tn1 p v 32` by (simp[ptr_covers_def, w2n_n2w] >> decide_tac) >>
+  qabbrev_tac `tn2 = tn1 with t_mem := tn1.t_mem DIFF {n | b <= n /\ n < b+32}` >>
+  `inst_seq_ptr D 0 ctx fn PG G1 tn1 [i] v G1 tn2` by
+    (qpat_assum `lookup_var p v = _`
+       (mp_tac o MATCH_MP (Q.INST [`G` |-> `G1`, `tn` |-> `tn1`,
+                                  `w` |-> `n2w (LENGTH (bs:word8 list))`] literal_mstore_ghost)) >>
+     fs[w2n_n2w, Abbr `i`, inst_seq_ptr_def, literal_mstore_ptr_inst_ok, Abbr `tn2`] >>
+     strip_tac >> simp[]) >>
+  qexistsl_tac [`mstore b (n2w (LENGTH bs)) u`, `G1`, `tn2`] >>
+  conj_tac
+  >- (drule run_inst_seq_append >>
+      disch_then (qspec_then `[i]` (fn th => rewrite_tac[th])) >>
+      simp[run_inst_seq_def] >> simp[Abbr `i`, mk_inst_def, is_terminator_def]) >>
+  conj_tac
+  >- (irule literal_inst_seq_ptr_append >> conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`G1`, `tn1`, `u`] >> simp[Abbr `v`]) >>
+  simp[Abbr `tn2`, EXTENSION] >> gen_tac >>
+  Cases_on `x IN tn.t_mem` >> simp[] >> decide_tac
+QED
+
 Theorem literal_ptr_bytelike_alloca_mem:
   !bs sa buf sb func.
     compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
@@ -419,7 +480,6 @@ Proof
 QED
 
 Resume literal_bytelike_ptr_run[payload]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   qpat_x_assum `p = STRING _ _` kall_tac >>
   `w2n w = b` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
   qpat_x_assum `FLOOKUP u.vs_allocas _ = SOME (w2n w,_)` kall_tac >>
@@ -439,33 +499,33 @@ Resume literal_bytelike_ptr_run[payload]:
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   `b+32+32*word_size (LENGTH bs) < dimword (:256)` by decide_tac >>
   `?t G' tn'.
-    run_inst_seq (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-      emitted_insts sh sb) uh = OK t /\
+    run_inst_seq (emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh = OK t /\
     inst_seq_ptr D 0 ctx fn PG Ga ta
-      (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-       emitted_insts sh sb) uh G' tn' /\
+      (emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh G' tn' /\
     tn'.t_mem = ta.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
     tn'.t_stor = ta.t_stor /\ tn'.t_trans = ta.t_trans /\ tn'.t_imm = ta.t_imm /\
-    (!v. not_fresh_at sh v ==> FLOOKUP G' v = FLOOKUP Ga v /\
+    (!v. not_fresh_at sm v ==> FLOOKUP G' v = FLOOKUP Ga v /\
       FLOOKUP tn'.t_var v = FLOOKUP ta.t_var v)` by
-    (irule literal_header_chunks_ptr >> simp[] >> metis_tac[]) >>
+    (irule literal_chunks_then_header_ptr >> simp[] >> metis_tac[]) >>
   drule run_inst_seq_inst_idx >>
   disch_then (qspecl_then [`u`, `SUC s.vs_inst_idx`] assume_tac) >>
   Cases_on `run_inst_seq
-    (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-      emitted_insts sh sb) u` >>
+    (emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) u` >>
   fs[Abbr `uh`, run_inst_seq_inst_idx, exec_result_map_def] >>
   `b+32+32*word_size (LENGTH bs) < dimword (:256)` by decide_tac >>
   qpat_x_assum `run_inst_seq _ (u with vs_inst_idx := _) = _` kall_tac >>
   qpat_x_assum `lookup_var p (u with vs_inst_idx := _) = _` kall_tac >>
-  drule_all literal_header_chunks_functional >> strip_tac >>
+  drule_all literal_chunks_then_header_functional >> strip_tac >>
   suspend "assemble"
-*)
-  cheat
 QED
 
 Resume literal_bytelike_ptr_run[assemble]:
-  qexistsl_tac [`u`, `v`, `b`, `sh`, `G'`, `tn'`] >>
+  `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
+    metis_tac[ci_mono_compile_alloc_buffer, ci_mono_def, not_fresh_at_mono, pairTheory.SND] >>
+  qexistsl_tac [`u`, `v`, `b`, `sm`, `G'`, `tn'`] >>
   simp[] >>
   conj_tac
   >- (PURE_ONCE_REWRITE_TAC[run_inst_seq_def] >>
@@ -478,7 +538,7 @@ Resume literal_bytelike_ptr_run[assemble]:
   conj_tac >- (qpat_x_assum `v with <|vs_vars := _; vs_memory := _|> = u` mp_tac >> simp[]) >>
   conj_tac >- metis_tac[arithmeticTheory.ADD_ASSOC, arithmeticTheory.ADD_COMM] >>
   conj_tac
-  >- (qpat_x_assum `!v. not_fresh_at sh v ==> _` (qspec_then `p` mp_tac) >>
+  >- (qpat_x_assum `!v. not_fresh_at sm v ==> _` (qspec_then `p` mp_tac) >>
       simp[op_taint_def, Abbr `ta`, FLOOKUP_UPDATE]) >>
   simp[Abbr `ta`, Abbr `Ga`] >>
   conj_tac
