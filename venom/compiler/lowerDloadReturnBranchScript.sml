@@ -9,7 +9,155 @@ Ancestors
 Libs
   lowerDloadReturnPackageLib
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality decode_pure_window:
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (!t. step_inst_base inst s = OK t ==>
+    ?m. pure_decode_run (TAKE m (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+          (t with vs_inst_idx := SUC s.vs_inst_idx))
+Proof
+  Cases_on `n` >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  simp[get_instruction_def] >> strip_tac >>
+  gvs[rich_listTheory.DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,
+      decodeAbortDefsTheory.decode_fault_at_def] >>
+  rpt strip_tac >> gvs[step_inst_base_opcode_eqs] >>
+  metis_tac[]
+QED
+
+Triviality decode_read_result:
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  inst.inst_outputs = [out] /\ step_inst_base inst s = OK t ==>
+  ?v. update_var out v t = t
+Proof
+  simp[] >> strip_tac >>
+  gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs(), update_var_def] >>
+  metis_tac[finite_mapTheory.FUPDATE_EQ]
+QED
+
+Triviality decode_abort_window:
+  get_instruction bb s.vs_inst_idx = SOME inst /\ decode_abort_prefix_at bb s ==>
+  (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (!t. step_inst_base inst s = OK t ==>
+    ?m. pure_decode_run (TAKE m (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+          (t with vs_inst_idx := SUC s.vs_inst_idx))
+Proof
+  strip_tac >>
+  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (gvs[get_instruction_def, decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
+      rpt strip_tac >> gvs[] >>
+      rename1 `step_inst_base _ s = OK post` >>
+      `?v. update_var out v post = post` by
+        metis_tac[SRULE [] decode_read_result] >>
+      qexists_tac `m - s.vs_inst_idx` >> metis_tac[]) >>
+  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
+    gvs[get_instruction_def, decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
+  mp_tac (Q.INST [`n` |-> `LENGTH (DROP s.vs_inst_idx bb.bb_instructions)`]
+    decode_pure_window) >>
+  simp[] >> metis_tac[]
+QED
+
+Triviality decode_frame_window:
+  active_inst fn inst s /\
+  (decode_stop G tn fn s \/
+   ?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+               lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+          pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s) ==>
+  (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+  (!C fuel t. step_inst fuel C inst s = OK t ==>
+    ?bb n. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+           (!b. MEM b fn.fn_blocks /\ b.bb_label = t.vs_current_bb ==>
+                lookup_block t.vs_current_bb fn.fn_blocks = SOME b) /\
+           pure_decode_run (TAKE n (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+             (t with vs_inst_idx := SUC s.vs_inst_idx))
+Proof
+  rewrite_tac[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+             lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+        get_instruction bb s.vs_inst_idx = SOME inst /\
+        (decode_abort_prefix_at bb s \/
+         ?n. pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)` by
+    (fs[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
+  gvs[] >>
+  `(MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+    pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+   (!t. step_inst_base inst s = OK t ==>
+     ?n. pure_decode_run (TAKE n (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+           (t with vs_inst_idx := SUC s.vs_inst_idx))` by
+    metis_tac[decode_pure_window, decode_abort_window] >>
+  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
+    (fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     gvs[is_terminator_def]) >>
+  fs[] >> rpt strip_tac >>
+  drule_all_then strip_assume_tac venomInstPropsTheory.step_preserves_control_flow >>
+  gvs[step_inst_non_invoke] >> metis_tac[]
+QED
+
+Triviality frame_reachable_until_decode:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s \/
+  (?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+               lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+          pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)
+Proof
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+  >- (rpt strip_tac >> disj1_tac >> irule frame_reachable_while_entry >>
+      metis_tac[])
+  >- (rpt gen_tac >> strip_tac >>
+      rename1 `step_inst fuel C inst s = OK post` >>
+      Cases_on `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                  vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s`
+      >- (disj1_tac >> irule frame_reachable_while_next >> metis_tac[]) >>
+      disj2_tac >>
+      mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+        `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
+      impl_tac >- metis_tac[] >>
+      simp[] >> metis_tac[])
+  >- (rpt strip_tac >> disj1_tac >>
+      irule frame_reachable_while_block >>
+      metis_tac[decode_frame_window])
+  >- (rpt strip_tac >> disj1_tac >>
+      irule frame_reachable_while_call >>
+      metis_tac[decode_frame_window])
+  >> rpt strip_tac >> disj1_tac >>
+  irule frame_reachable_while_ret >>
+  metis_tac[decode_frame_window, step_inst_non_invoke,
+            opcodeClassTheory.step_inst_base_no_intret]
+QED
+
+Theorem frame_reachable_while_not_decode_stop:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s
+Proof
+  strip_tac >>
+  `active_inst fn inst s` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  drule frame_reachable_until_decode >>
+  metis_tac[decode_frame_window]
+QED
+
+Theorem ld_return_point_branch_entry_static:
+  ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
+  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
+  get_instruction bb t.vs_inst_idx = SOME ti /\
+  MEM ti.inst_opcode [JMP; JNZ; DJMP] /\
+  step_inst_base ti t = OK q /\ ~q.vs_halted ==>
+  ^ld_probe_entry C' fn'
+    (^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names) q
 Proof
   strip_tac >>
   drule_all ld_point_alignment_static >> strip_tac >>
@@ -41,7 +189,15 @@ Proof
     (drule step_inst_non_invoke >> disch_then (qspecl_then [`0`,`C'`,`t`] mp_tac) >>
      asm_rewrite_tac[]) >>
   `taint_ok fn tn inst s` by
-    (drule ld_sync_source >> strip_tac >> fs[ptr_discipline_def] >> metis_tac[]) >>
+    (drule ld_sync_source >> strip_tac >>
+     drule frame_reachable_while_not_decode_stop >>
+     impl_tac >-
+       (qpat_x_assum `MEM inst.inst_opcode [JMP; JNZ; DJMP]` mp_tac >>
+        simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def] >>
+        strip_tac >> gvs[]) >>
+     simp[ptr_discipline_def, ptr_state_ok_def] >>
+     strip_tac >> fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   qabbrev_tac `Point = ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names` >>
   qabbrev_tac `Guard = ^ld_probe_guard` >>
   simp[NoAsms] >> rpt gen_tac >> strip_tac >>
@@ -105,18 +261,6 @@ Proof
   qpat_x_assum `ld_return_cont C fn cs s1` mp_tac >>
   rpt (pop_assum kall_tac) >>
   simp[NoAsms] >> rpt strip_tac >> asm_rewrite_tac[] >> metis_tac[]
-QED
-*)
-Theorem ld_return_point_branch_entry_static:
-  ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
-  get_instruction bb t.vs_inst_idx = SOME ti /\
-  MEM ti.inst_opcode [JMP; JNZ; DJMP] /\
-  step_inst_base ti t = OK q /\ ~q.vs_halted ==>
-  ^ld_probe_entry C' fn'
-    (^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names) q
-Proof
-  cheat
 QED
 
 Theorem ld_return_point_branch_entry:
