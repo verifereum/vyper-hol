@@ -290,7 +290,6 @@ Theorem row22_selected_start_with_cut:
       common.ec_pos_args 4 entry = (ce,registered) /\ fn_has_code entry registered fn /\
     ^row22_cut_facts u.cu_context fn cut t entry)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `classify_functions tops` >> PairCases_on `r` >>
   fs[pairTheory.FST] >>
@@ -320,11 +319,8 @@ Proof
   drule_all grouped_defaults_argument_metadata >>
   disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `all_tvs` strip_assume_tac)) >>
   suspend "metadata"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume row22_selected_start_with_cut[metadata]:
   `prefix = TAKE (LENGTH args - LENGTH defaults + k) args` by fs[abi_entries_member] >>
   `tvs = TAKE (LENGTH args - LENGTH defaults + k) all_tvs` by
@@ -356,9 +352,7 @@ Resume row22_selected_start_with_cut[metadata]:
   Cases_on `common.ec_payable \/ start.vs_call_ctx.cc_callvalue = 0w` >- suspend "pass" >>
   suspend "nonpayable"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume row22_selected_start_with_cut[pass]:
   disj2_tac >>
   `EVERY group_entry_labels_ok (MAP
@@ -419,9 +413,7 @@ Resume row22_selected_start_with_cut[pass]:
   simp_tac bool_ss [venom_state_accfupds, AC ADD_ASSOC ADD_COMM] >>
   rpt (first_assum ACCEPT_TAC ORELSE conj_tac)
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume row22_selected_start_with_cut[nonpayable]:
   `~common.ec_payable /\ start.vs_call_ctx.cc_callvalue <> 0w` by metis_tac[] >>
   qpat_assum `start.vs_call_ctx = vs.vs_call_ctx`
@@ -434,6 +426,5 @@ Resume row22_selected_start_with_cut[nonpayable]:
   qpat_assum `start = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>`
     (SUBST1_TAC o SYM) >> asm_rewrite_tac[]
 QED
-*)
 
-(* Finalise row22_selected_start_with_cut *)
+Finalise row22_selected_start_with_cut

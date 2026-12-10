@@ -66,7 +66,6 @@ Theorem create_blueprint_keywords_at_cuts:
     (lookup_account (w2w aw) q.accounts).code = (lookup_account (w2w aw) t.vs_accounts).code /\
     (!x w. not_fresh_at ca x /\ lookup_var x u = SOME w ==> lookup_var x t = SOME w)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `kfinal = \kvs. eval_create_operands cx (CreateFromBlueprint raw) hs rof
       (MAP expr_type args) (blueprint_literal_offset cx hs args) (av::(cvs ++ kvs))` >>
@@ -103,7 +102,7 @@ Proof
     (qpat_assum `if hs then _ else _` mp_tac >> Cases_on `hs` >> simp[] >> metis_tac[]) >>
   qabbrev_tac `koff = \ov. kfinal (avalue::(salts ++ [ov]))` >>
   `bind (bind (eval_expr cx off) (read_result cx)) koff ps = (res,out)` by
-    fs[Abbr `ksalt`, Abbr `koff`, create_copy_source_cons, cj 49 vyperInterpreterTheory.evaluate_def, bind_return] >>
+    fs[Abbr `ksalt`, Abbr `koff`, create_copy_source_cons, cj 50 vyperInterpreterTheory.evaluate_def, bind_return] >>
   `!ov. storage_trace_frame (koff ov)` by simp[Abbr `koff`] >>
   drule_all blueprint_offset_at_cut >> strip_tac >- metis_tac[] >>
   rename1 `bind (eval_expr cx off) (read_result cx) ps = (INL ov,qp)` >>
@@ -143,6 +142,4 @@ Proof
   disj2_tac >> qexistsl [`avalue::(salts ++ [ov])`, `qp`, `ops`, `w`] >> simp[] >>
   conj_tac >- (irule blueprint_eval_join_cons >> qexists_tac `pa` >> simp[]) >>
   drule blueprint_lookup_code >> simp[]
-*)
-  cheat
 QED

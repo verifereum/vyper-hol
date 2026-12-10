@@ -181,15 +181,12 @@ Proof
 QED
 
 Resume create_blueprint_abi_keyword_entry[empty]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  gvs[compile_create_blueprint_args_def,comp_return_def,cj 49 vyperInterpreterTheory.evaluate_def,bind_return] >>
+  gvs[compile_create_blueprint_args_def,comp_return_def,cj 50 vyperInterpreterTheory.evaluate_def,bind_return] >>
   `valid_horizon cx st0 H p0.storage_trace` by
     (qpat_assum `k [] p0 = _` (mp_then Any irule vyperStorageFootprintTheory.valid_horizon_frame) >> simp[]) >>
   disj2_tac >> qexistsl [`p0`,`G0`,`tn0`] >>
   simp[encode_create_ctor_args_def,eval_operand_def,return_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Resume create_blueprint_abi_keyword_entry[nonempty]:
