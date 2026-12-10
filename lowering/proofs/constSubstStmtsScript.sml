@@ -78,16 +78,15 @@ Theorem const_subst_context_target_frame[local]:
   bind (eval_base_place cx bt) (\pv. get_place pv) st = (res,st') ==>
   const_cells_agree roots st'
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
-  `eval_target_place cx bt st = (res,st')` by simp[Once eval_target_place_eq, evaluate_def] >>
+  `eval_target_place cx bt st = (res,st')` by
+    (qpat_x_assum `bind (eval_base_place _ _) _ _ = _` mp_tac >>
+     simp[eval_target_place_eq, ETA_AX]) >>
   irule protected_cell_frame_cells_agree >>
   qexists `st` >> simp[] >> rpt strip_tac >>
   drule_all const_subst_context_frames >> strip_tac >>
   drule_all checked_eval_target_place_protected_cell_frame >>
   simp[state_rel_frame_result] >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem const_subst_context_iterator_frame[local]:
@@ -962,12 +961,16 @@ Theorem constant_expr_eval_stk:
   !mods e. constant_expr mods e ==>
     !st. eval_expr (cx with stk := s) e st = eval_expr cx e st
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac constant_expr_ind >>
   rw[constant_expr_def] >> simp[evaluate_def]
   >~ [`lookup_global`] >- simp[lookup_global_stk]
+  >~ [`conditional_result`]
+  >- (`conditional_result (cx with stk := s) = conditional_result cx` by
+        simp[FUN_EQ_THM, oneline conditional_result_def, oneline read_place_def,
+             oneline place_type_value_def, get_tenv_stk, stk_state_funs] >>
+      gvs[switch_BoolV_def, read_result_stk, bind_def, COND_RATOR])
   >~ [`StructLit`]
-  >- (PairCases_on `v4` >> simp[evaluate_def, bind_def] >>
+  >- (rename1 `StructLit _ ns kes` >> PairCases_on `ns` >> simp[evaluate_def, bind_def] >>
       `!st. eval_exprs (cx with stk := s) (MAP SND kes) st =
             eval_exprs cx (MAP SND kes) st` by
         (irule eval_exprs_stk_from_elements >> gvs[EVERY_MEM]) >>
@@ -993,8 +996,6 @@ Proof
   >- (`!st. eval_exprs (cx with stk := s) es st = eval_exprs cx es st` by
         (irule eval_exprs_stk_from_elements >> gvs[EVERY_MEM]) >>
       gvs[bind_def, ignore_bind_def, evaluate_type_builtin_stk])
-*)
-  cheat
 QED
 
 Theorem const_results_related_stk[local]:
