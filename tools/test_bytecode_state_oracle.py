@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -74,6 +75,13 @@ class ProvenanceTests(unittest.TestCase):
                 oracle.verify_vyper(self.checkout, self.root)
         self.assertIsNone(oracle._CHECKOUT)
 
+    def test_other_patched_tree_is_rejected_before_imports(self):
+        with patch.object(oracle, "_git", side_effect=[self.pin, str(self.checkout)]), \
+                patch.object(oracle, "working_tree", return_value="c" * 40):
+            with self.assertRaises(oracle.OracleError):
+                oracle.verify_vyper(self.checkout, self.root, tree="d" * 40)
+        self.assertIsNone(oracle._CHECKOUT)
+
     def test_unsupported_backend_is_rejected_before_loading_compiler(self):
         with patch.object(oracle, "_git", side_effect=[self.pin, str(self.checkout), ""]), \
                 patch.object(oracle.importlib.metadata, "version", return_value="0.12.0b1"):
@@ -101,6 +109,40 @@ class ProvenanceTests(unittest.TestCase):
         with patch.dict(oracle.sys.modules, {**unrelated, "tests": module}, clear=True):
             with self.assertRaises(oracle.OracleError):
                 oracle._check_loaded_paths(self.checkout)
+
+
+class WorkingTreeTests(unittest.TestCase):
+    def test_tree_covers_untracked_files_and_the_version_module(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            checkout = Path(temporary)
+
+            def git(*args: str) -> str:
+                return subprocess.run(
+                    ["git", "-c", "user.name=t", "-c", "user.email=t", "-C", str(checkout), *args],
+                    check=True, capture_output=True, text=True,
+                ).stdout.strip()
+
+            git("init", "-q")
+            (checkout / ".gitignore").write_text("__pycache__/\nvyper/version.py\n")
+            (checkout / "vyper").mkdir()
+            (checkout / "vyper/compiler.py").write_text("x = 1\n")
+            git("add", "-A")
+            git("commit", "-qm", "pin")
+            (checkout / "vyper/version.py").write_text("version = '1'\n")
+            pinned = oracle.working_tree(checkout)
+            self.assertNotEqual(pinned, git("rev-parse", "HEAD^{tree}"))
+            (checkout / "__pycache__").mkdir()
+            (checkout / "__pycache__/compiler.pyc").write_bytes(b"cache")
+            self.assertEqual(oracle.working_tree(checkout), pinned)
+            trees = {pinned}
+            for path, text in (("vyper/version.py", "version = '2'\n"),
+                               ("vyper/compiler.py", "x = 2\n"), ("vyper/added.py", "")):
+                with self.subTest(path=path):
+                    (checkout / path).write_text(text)
+                    tree = oracle.working_tree(checkout)
+                    self.assertNotIn(tree, trees)
+                    trees.add(tree)
+            self.assertEqual(git("diff", "--cached", "--name-only"), "")
 
 
 if __name__ == "__main__":

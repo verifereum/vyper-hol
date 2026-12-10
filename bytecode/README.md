@@ -25,8 +25,8 @@ see [`docs/bytecode-fixture-coverage.md`](../docs/bytecode-fixture-coverage.md).
 The oracle is generated with the exact revision in `../VYPER_PIN`, Python
 3.11.11, `evm_version="prague"`, experimental codegen, `OptimizationLevel.NONE` (which uses the
 same `PASSES_O1` Venom passes at this revision), no final assembly optimization,
-and no bytecode metadata. The generator requires a clean Vyper checkout, clones
-only committed objects, and installs them in an isolated environment using
+and no bytecode metadata. The generator requires a clean Vyper checkout, fetches
+only the pin's committed objects, and installs them in an isolated environment using
 `python-o1-oracle-constraints.txt`.
 
 Before installing, the generator applies `patches/*.patch` to the pinned
@@ -189,6 +189,9 @@ To keep that compiler for other checks (`tools/native_export_parity.py`,
 bytecode/python-o1-bytecode-fixtures --install DIR \
   --vyper-repo /path/to/vyper
 ```
+
+`--stage DIR` only checks out the patched source as `DIR/vyper-src`, without
+installing it; the full-state fuzzer's `--pin-patches` uses it.
 
 ## HOL comparison
 
