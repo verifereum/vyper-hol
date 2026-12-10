@@ -1805,6 +1805,24 @@ Proof
   cheat
 QED
 
+Theorem target_subscript_base_code[local]:
+  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (op,sb) /\
+  fn_has_code sa sb func ==>
+  ci_mono sa sm /\ fn_has_code sa sm func
+Proof
+  strip_tac >>
+  `ci_mono sa sm` by metis_tac[ci_mono_compile_get_target_ptr, pairTheory.SND] >>
+  `ci_mono sm sb` by
+    (drule target_subscript_compile_decompose >> strip_tac >> gvs[]
+     >- metis_tac[target_subscript_compile_intervals, ci_mono_trans]
+     >- metis_tac[ci_mono_compile_mapping_subscript, pairTheory.SND] >>
+     qpat_x_assum `compile_tuple_subscript _ _ _ = _` mp_tac >>
+     simp[compile_tuple_subscript_def] >>
+     metis_tac[ci_mono_emit_op, pairTheory.SND]) >>
+  gvs[ci_mono_def] >> drule_all fn_has_code_split >> simp[]
+QED
+
 (* A pop in a local target's index (x[len(y.pop()) - 1] = v): the index
    leaves the base's place live (local_subscript_index_live), so the
    local's memory still holds it. *)
@@ -1818,7 +1836,6 @@ Theorem target_subscript_local_pop_case:
     supported_target_exists (\x. ?ty t. x = Pop ty t) (SubscriptTarget bt e) ==>
     target_case nocalls ctx func cenv cx (SubscriptTarget bt e)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   rewrite_tac[target_case_def, target_sim_def] >> rpt strip_tac >>
   `target_pre cenv cx env bt es` by metis_tac[target_pre_sub] >>
@@ -1827,11 +1844,10 @@ Proof
   `?bvt. type_place_target env bt = SOME bvt /\
           subscript_vtype bvt (expr_type e) = SOME vt` by
     fs[type_place_target_SubscriptTarget] >>
-  drule target_subscript_compile_decompose >> strip_tac >>
-  drule_all target_subscript_compile_intervals >> strip_tac >>
-  `fn_has_code sa sm func /\ fn_has_code sm sn func /\
-   fn_has_code sn sb func` by
-    (irule target_subscript_interval_code >> simp[]) >>
+  drule target_subscript_compile_decompose >>
+  disch_then (qx_choosel_then [`rb`, `sm`] (map_every assume_tac o CONJUNCTS)) >>
+  `ci_mono sa sm /\ fn_has_code sa sm func` by
+    (drule_all target_subscript_base_code >> simp[]) >>
   `gas_outcome F (cx_tops cx) (ctx,func) cx st0 (eval_base_place cx bt) (es,s0)
     (\H res ee t. ?pv. res = INL pv /\
       target_post H ctx func cenv cx es sa sm s0 ee pv bvt rb t /\
@@ -1869,10 +1885,19 @@ Proof
            drule >> simp[]) >>
      qpat_x_assum `!H. valid_horizon _ _ H es.storage_trace ==> _`
        drule >> simp[]) >>
+  `?ty. bvt = Type ty` by
+    (fs[target_pre_def] >> metis_tac[local_target_place_type]) >>
+  `SND (SND rb) = SOME (ValPT ty)` by
+    (qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       drule >> simp[target_post_def, value_type_place_def]) >>
+  `?ix sn. lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
+           target_subscript_suffix cenv e rb ix sn = (op,sb)` by
+    (Cases_on `ty` >> fs[subscript_vtype_def] >> metis_tac[]) >>
+  drule_all target_subscript_compile_intervals >> strip_tac >>
+  `fn_has_code sm sn func /\ fn_has_code sn sb func` by
+    (drule_all target_subscript_interval_code >> simp[]) >>
   irule target_subscript_local_pop_continuation >>
   rpt conj_tac >- fs[] >- fs[] >>
   qexistsl [`bt`, `bvt`, `env`, `id`, `ix`, `left`, `nocalls`, `rb`, `sm`, `sn`] >>
   simp[] >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
