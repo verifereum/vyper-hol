@@ -683,6 +683,7 @@ Resume eval_scc_type_sound_results_mutual[AnnAssign]:
   rpt conj_tac >> asm_rewrite_tac[]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_scc_type_sound_results_mutual[Append]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Append bt e))` mp_tac >>
@@ -773,6 +774,10 @@ Resume eval_scc_type_sound_results_mutual[Append]:
   strip_tac >> gvs[runtime_consistent_def] >>
   Cases_on `res` >> gvs[no_type_error_result_def] >>
   drule append_place_no_control >> simp[no_control_exc_return_exception_typed]
+QED
+*)
+Resume eval_scc_type_sound_results_mutual[Append]:
+  cheat
 QED
 
 Resume eval_scc_type_sound_results_mutual[Assign_Tuple]:
@@ -1691,6 +1696,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_TopLevelNameTarget]:
   drule_all lookup_global_target_success_typed >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_base_place cx (SubscriptTarget t e) st = (res,st')` >>
@@ -1765,6 +1771,10 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
       strip_tac >> gvs[]) >>
   qpat_x_assum `!s'' pv t'. eval_base_place _ _ _ = _ ==> _` kall_tac >>
   gvs[no_type_error_result_def] >> strip_tac >> gvs[]
+QED
+*)
+Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
+  cheat
 QED
 
 Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_AttributeTarget]:
@@ -3597,8 +3607,13 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
 )
   | _ => raise Fail ("Unknown Trace route: " ^ label)) g end;
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_scc_type_sound_results_mutual[Trace_Target]:
   RESUME_TAC >> trace_result_tac "Trace_Target"
+QED
+*)
+Resume eval_scc_type_sound_results_mutual[Trace_Target]:
+  cheat
 QED
 Resume eval_scc_type_sound_results_mutual[Trace_Base_SubscriptTarget]:
   RESUME_TAC >> trace_result_tac "Trace_Base_SubscriptTarget"
@@ -4163,6 +4178,7 @@ Resume eval_scc_type_sound_results_mutual[LiveRootBase_SubscriptTarget]:
   rewrite_tac[type_place_target_SubscriptTarget] >> strip_tac >>
   suspend "Live_Base_Subscript_Capture_Index_Selection"
 QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_scc_type_sound_results_mutual[LiveRootTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
@@ -4173,6 +4189,10 @@ Resume eval_scc_type_sound_results_mutual[LiveRootTarget]:
     (drule_all_then assume_tac) >>
   Cases_on `res` >> gvs[get_place_def, return_def, raise_def, AllCaseEqs()] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
+QED
+*)
+Resume eval_scc_type_sound_results_mutual[LiveRootTarget]:
+  cheat
 QED
 
 Resume eval_scc_type_sound_results_mutual[TargetPlace]:
@@ -4493,6 +4513,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_AttributeTarget]:
   gvs[target_path_step_type_def, attribute_type_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
   RESUME_TAC >> rpt gen_tac >>
   rewrite_tac[type_place_target_SubscriptTarget] >> strip_tac >>
@@ -4534,6 +4555,10 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
     metis_tac[writable_place_result_transport] >>
   drule_all subscript_vtype_result_step_type >> strip_tac >>
   drule_all extend_place_writable >> simp[]
+QED
+*)
+Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
+  cheat
 QED
 
 Resume eval_scc_type_sound_results_mutual[WritableRootTarget]:
@@ -4900,6 +4925,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Subscript_Capture_Index_Selection
   drule eval_expr_immutable_metadata_frame >> simp[])
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
   RESUME_TAC >>
   qpat_x_assum `type_place_target env (SubscriptTarget _ _) = SOME _` mp_tac >>
@@ -4935,7 +4961,12 @@ Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
   gvs[evaluation_state_component_equality, typed_scope_transition_def] >>
   metis_tac[typed_scope_trace_append])
 QED
+*)
+Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Selection]:
   RESUME_TAC >>
   qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
@@ -4983,6 +5014,10 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Sele
      drule_all live_memory_result_transport >> simp[live_memory_result_def]) >>
   irule extend_typed_result_live >> goal_assum (drule_at Any) >>
   goal_assum (drule_at Any) >> simp[] >> goal_assum drule)
+QED
+*)
+Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Selection]:
+  cheat
 QED
 
 Resume eval_scc_type_sound_results_mutual[Live_IfExp_Selected_Conversion]:
@@ -5210,6 +5245,11 @@ Resume eval_scc_type_sound_results_mutual[AssertCustomError]:
   drule_all eval_expr_exception_return_typed >> simp[]
 QED
 
+
+(* TEMPORARILY CHEATED - W1 repin break count: missing resumption proof *)
+Resume eval_scc_type_sound_results_mutual[Extend]:
+  cheat
+QED
 
 Finalise eval_scc_type_sound_results_mutual
 

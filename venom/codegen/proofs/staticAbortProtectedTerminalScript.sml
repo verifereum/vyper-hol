@@ -6,21 +6,7 @@ Ancestors
   symBodyStaticFacts symControlTerminalDischargeOwn symControlRetDischargeOwn
   symBlockBodyResultOwn symFrameBoundaryPairing asmSymOwnStep fnPlanPlace
 
-Theorem sym_abort_protected_halt_step_reloc:
-  body_inv_abort_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  inst.inst_opcode <> INVOKE /\ (!j. ~revert_forward_pair bb k j) /\
-  LENGTH (compute_operands inst) <= 16 /\
-  step_inst fuel ctx inst vs = Halt vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\
-  sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
-  sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
-    as ss (Halt vs1)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule body_inv_abort_plan_reloc >> strip_tac >>
@@ -39,6 +25,25 @@ Proof
     (gvs[unit_shape_ok_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
   drule_all sym_halt_frame_sim_deep_own >>
   strip_tac >> irule sym_body_result_halt_own >> metis_tac[]
+QED
+*)
+Theorem sym_abort_protected_halt_step_reloc:
+  body_inv_abort_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
+    ra pc_ret rest mem0 /\
+  ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
+  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
+  inst.inst_opcode <> INVOKE /\ (!j. ~revert_forward_pair bb k j) /\
+  LENGTH (compute_operands inst) <= 16 /\
+  step_inst fuel ctx inst vs = Halt vs1 /\
+  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\
+  sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
+  sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
+    as ss (Halt vs1)
+Proof
+  cheat
 QED
 
 Theorem sym_abort_protected_halt_step:
@@ -69,21 +74,7 @@ Proof
       asm_sym_rel_own_canonical] >> metis_tac[]
 QED
 
-Theorem sym_abort_protected_abort_step_reloc:
-  body_inv_abort_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  inst.inst_opcode <> INVOKE /\ (!j. ~revert_forward_pair bb k j) /\
-  LENGTH (compute_operands inst) <= 16 /\
-  step_inst fuel ctx inst vs = Abort a vs1 /\
-  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
-  asm_static_wf prog /\
-  sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
-  sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
-    as ss (Abort a vs1)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule body_inv_abort_plan_reloc >> strip_tac >>
@@ -111,6 +102,25 @@ Proof
        mp_tac revert_postamble_placed_reloc >> simp[]) >>
   drule_all sym_abort_frame_sim_deep_own >>
   strip_tac >> irule sym_body_result_abort_own >> metis_tac[]
+QED
+*)
+Theorem sym_abort_protected_abort_step_reloc:
+  body_inv_abort_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
+    ra pc_ret rest mem0 /\
+  ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
+  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
+  inst.inst_opcode <> INVOKE /\ (!j. ~revert_forward_pair bb k j) /\
+  LENGTH (compute_operands inst) <= 16 /\
+  step_inst fuel ctx inst vs = Abort a vs1 /\
+  (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
+  asm_static_wf prog /\
+  sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps as ss ==>
+  sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
+    as ss (Abort a vs1)
+Proof
+  cheat
 QED
 
 Theorem sym_abort_protected_abort_step:

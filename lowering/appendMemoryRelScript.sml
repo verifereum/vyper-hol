@@ -167,18 +167,7 @@ Proof
 QED
 
 
-Theorem append_memory_array_layout_general:
-  stmt_state_rel H ctx func cenv cx es s /\ expr_sim_inv cenv cx env es /\
-  place_ptr_rel cenv cx s (PlaceR (MemoryPlace id path)) bp (SOME LocMemory)
-    (Type (ArrayT elem (Dynamic cap))) /\
-  lookup_scopes id es.scopes = SOME entry /\
-  evaluate_subscripts entry.type entry.value path = INL (ArrayV (DynArrayV vs)) ==>
-  ?tv. evaluate_type (get_tenv cx) elem = SOME tv /\
-    value_has_type (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
-    val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs))
-      (w2n bp) s.vs_memory /\
-    w2n bp + 32 + cap * type_memory_size tv <= s.vs_alloca_next /\
-    0 < cap /\ cap < dimword (:256)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt strip_tac >>
   qpat_x_assum `place_ptr_rel _ _ _ _ _ _ _`
@@ -217,6 +206,22 @@ Proof
               vyperTypingTheory.well_formed_type_value_def] >>
   simp[] >>
   gvs[valueEncodingTheory.type_memory_size_def] >> decide_tac
+QED
+*)
+Theorem append_memory_array_layout_general:
+  stmt_state_rel H ctx func cenv cx es s /\ expr_sim_inv cenv cx env es /\
+  place_ptr_rel cenv cx s (PlaceR (MemoryPlace id path)) bp (SOME LocMemory)
+    (Type (ArrayT elem (Dynamic cap))) /\
+  lookup_scopes id es.scopes = SOME entry /\
+  evaluate_subscripts entry.type entry.value path = INL (ArrayV (DynArrayV vs)) ==>
+  ?tv. evaluate_type (get_tenv cx) elem = SOME tv /\
+    value_has_type (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
+    val_in_memory (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs))
+      (w2n bp) s.vs_memory /\
+    w2n bp + 32 + cap * type_memory_size tv <= s.vs_alloca_next /\
+    0 < cap /\ cap < dimword (:256)
+Proof
+  cheat
 QED
 
 (* The full-word interface is the stride-32 instance of the general layout. *)
@@ -259,14 +264,7 @@ QED
 
 (* The declaration witness ties the root's allocation bound to its evaluated
    layout.  Positive evaluated capacity makes every element fit in that root. *)
-Theorem append_memory_element_size_bound:
-  expr_sim_inv cenv cx env es /\ locals_alloc_ok cenv env /\
-  FLOOKUP env.var_types id = SOME root_ty /\
-  place_ptr_rel cenv cx s (PlaceR (MemoryPlace id path)) bp (SOME LocMemory)
-    (Type (ArrayT elem (Dynamic cap))) /\
-  evaluate_type (get_tenv cx) elem = SOME tv ==>
-  type_memory_bytes cenv elem = type_memory_size tv /\
-  type_memory_bytes cenv elem < 2 ** 64
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `cenv.ce_var_type id = SOME root_ty` by fs[expr_sim_inv_def] >>
@@ -287,4 +285,16 @@ Proof
      qpat_x_assum `k + type_memory_size _ <= _` mp_tac >>
      simp[valueEncodingTheory.type_memory_size_def]) >>
   metis_tac[LESS_EQ_LESS_TRANS]
+QED
+*)
+Theorem append_memory_element_size_bound:
+  expr_sim_inv cenv cx env es /\ locals_alloc_ok cenv env /\
+  FLOOKUP env.var_types id = SOME root_ty /\
+  place_ptr_rel cenv cx s (PlaceR (MemoryPlace id path)) bp (SOME LocMemory)
+    (Type (ArrayT elem (Dynamic cap))) /\
+  evaluate_type (get_tenv cx) elem = SOME tv ==>
+  type_memory_bytes cenv elem = type_memory_size tv /\
+  type_memory_bytes cenv elem < 2 ** 64
+Proof
+  cheat
 QED

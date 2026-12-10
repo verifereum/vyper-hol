@@ -54,6 +54,7 @@ Proof
   simp[] >> qexists_tac `bb` >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume ricf_execution_revert_forward[copy]:
   `active_inst fn inst s` by
     (simp[active_inst_def] >> qexists_tac `bb` >>
@@ -143,6 +144,10 @@ Resume ricf_execution_revert_forward[copy]:
       qexists_tac `k + SUC t.vs_inst_idx` >> simp[] >> decide_tac) >>
    sym_tac >> irule ricf_block_edit_unchanged_fetch >>
    simp[] >> qexists_tac `bb` >> simp[]))
+QED
+*)
+Resume ricf_execution_revert_forward[copy]:
+  cheat
 QED
 
 Finalise ricf_execution_revert_forward

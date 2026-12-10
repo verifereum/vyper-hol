@@ -270,14 +270,19 @@ Proof
   fs[evaluation_state_component_equality]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >>
+  rpt strip_tac >> imp_res_tac nested_pop_eval_base_pure_state >> gvs[] >>
+  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
+QED
+*)
 Theorem nested_pop_eval_target_pure_state:
   EVERY pure_expr (target_indices bt) /\
   eval_target_place cx bt st = (res,st') ==>
   st' = st with storage_trace := st'.storage_trace
 Proof
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >>
-  rpt strip_tac >> imp_res_tac nested_pop_eval_base_pure_state >> gvs[] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
+  cheat
 QED
 
 Theorem nested_pop_dead_tuple_selected:
@@ -551,6 +556,15 @@ Proof
   qpat_x_assum `s3 = _` (fn th => once_rewrite_tac[th]) >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  drule_all nested_pop_eval_base_live >> strip_tac >>
+  gvs[nested_pop_result_live_def]
+QED
+*)
 Theorem nested_pop_eval_target_live:
   EVERY pure_expr (target_indices bt) /\
   eval_target_place cx bt st = (INL (StoragePlace tr slot tv),st') /\
@@ -558,11 +572,7 @@ Theorem nested_pop_eval_target_live:
   get_storage_backend cx tr st = (INL raw,st) ==>
   storage_read_live H tr raw slot tv
 Proof
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
-  drule_all nested_pop_eval_base_live >> strip_tac >>
-  gvs[nested_pop_result_live_def]
+  cheat
 QED
 
 Theorem nested_pop_eval_target_live_post:

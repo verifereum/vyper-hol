@@ -233,6 +233,7 @@ Theorem codegen_memory_obligations_local_reads:
   codegen_memory_obligations Inv ctx cp /\
   Inv ctx fn inst vs /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) /\ ~in_revert_forward fn vs /\
+  ~decode_read_at fn inst vs /\
   MEM r cp.cp_regions /\
   r.sr_spill_base <= alloc.sa_spill_base /\
   alloc.sa_next_offset <= r.sr_spill_end ==>

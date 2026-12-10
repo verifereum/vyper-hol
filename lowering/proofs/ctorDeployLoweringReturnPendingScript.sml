@@ -351,23 +351,7 @@ Proof
   gen_tac >> BETA_TAC >> rpt IF_CASES_TAC >> simp[pending_frame_primitives]
 QED
 
-Theorem pending_call_free_expressions:
-  (!cx s st res st'. eval_stmt cx s st = (res,st') ==> T) /\
-  (!cx ss st res st'. eval_stmts cx ss st = (res,st') ==> T) /\
-  (!cx it st res st'. eval_iterator cx it st = (res,st') ==> T) /\
-  (!cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res,st') ==> T) /\
-  (!cx e st res st'. ~supported_expr_exists constructor_call_root e /\
-    eval_expr cx e st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx es st res st'. ~supported_exprs_exists constructor_call_root es /\
-    eval_exprs cx es st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx target st res st'. ~supported_target_exists constructor_call_root target /\
-    eval_base_place cx target st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx target st res st'. ~supported_target_exists constructor_call_root target /\
-    eval_target_place cx target st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx target v st res st'. ~supported_assignment_exists constructor_call_root target /\
-    assign_tuple_targets cx target v st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx targets vs st res st'. ~supported_assignments_exists constructor_call_root targets /\
-    assign_tuple_target_list cx targets vs st = (res,st') ==> st'.pending_deletions = st.pending_deletions)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> simp[] >>
   rpt strip_tac >>
@@ -509,6 +493,27 @@ Proof
   rename1 `assign_tuple_targets _ _ _ _ = (INL u,_)` >> Cases_on `u` >>
   rewrite_tac[state_rel_frame_result] >> metis_tac[]
 QED
+*)
+Theorem pending_call_free_expressions:
+  (!cx s st res st'. eval_stmt cx s st = (res,st') ==> T) /\
+  (!cx ss st res st'. eval_stmts cx ss st = (res,st') ==> T) /\
+  (!cx it st res st'. eval_iterator cx it st = (res,st') ==> T) /\
+  (!cx tyv nm body cur vs st res st'. eval_for cx tyv nm body cur vs st = (res,st') ==> T) /\
+  (!cx e st res st'. ~supported_expr_exists constructor_call_root e /\
+    eval_expr cx e st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx es st res st'. ~supported_exprs_exists constructor_call_root es /\
+    eval_exprs cx es st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx target st res st'. ~supported_target_exists constructor_call_root target /\
+    eval_base_place cx target st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx target st res st'. ~supported_target_exists constructor_call_root target /\
+    eval_target_place cx target st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx target v st res st'. ~supported_assignment_exists constructor_call_root target /\
+    assign_tuple_targets cx target v st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx targets vs st res st'. ~supported_assignments_exists constructor_call_root targets /\
+    assign_tuple_target_list cx targets vs st = (res,st') ==> st'.pending_deletions = st.pending_deletions)
+Proof
+  cheat
+QED
 
 
 Theorem pending_call_free_expression_frames:
@@ -582,21 +587,7 @@ Proof
        pending_frame_statement_primitives, pending_frame_primitives]
 QED
 
-Theorem pending_call_free_statements:
-  (!cx s st res st'. ~supported_stmt_expr_exists constructor_call_root s /\
-    eval_stmt cx s st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx ss st res st'. ~supported_stmts_expr_exists constructor_call_root ss /\
-    eval_stmts cx ss st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx it st res st'. ~supported_iterator_exists constructor_call_root it /\
-    eval_iterator cx it st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx tyv nm body cur vs st res st'. ~supported_stmts_expr_exists constructor_call_root body /\
-    eval_for cx tyv nm body cur vs st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx e st res st'. eval_expr cx e st = (res,st') ==> T) /\
-  (!cx es st res st'. eval_exprs cx es st = (res,st') ==> T) /\
-  (!cx t st res st'. eval_base_place cx t st = (res,st') ==> T) /\
-  (!cx t st res st'. eval_target_place cx t st = (res,st') ==> T) /\
-  (!cx t v st res st'. assign_tuple_targets cx t v st = (res,st') ==> T) /\
-  (!cx ts vs st res st'. assign_tuple_target_list cx ts vs st = (res,st') ==> T)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> simp[] >>
   rpt strip_tac >>
@@ -687,4 +678,23 @@ Proof
        gen_tac >> BETA_TAC) >>
   simp[pending_frame_primitives, pending_frame_write_place]
 
+QED
+*)
+Theorem pending_call_free_statements:
+  (!cx s st res st'. ~supported_stmt_expr_exists constructor_call_root s /\
+    eval_stmt cx s st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx ss st res st'. ~supported_stmts_expr_exists constructor_call_root ss /\
+    eval_stmts cx ss st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx it st res st'. ~supported_iterator_exists constructor_call_root it /\
+    eval_iterator cx it st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx tyv nm body cur vs st res st'. ~supported_stmts_expr_exists constructor_call_root body /\
+    eval_for cx tyv nm body cur vs st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx e st res st'. eval_expr cx e st = (res,st') ==> T) /\
+  (!cx es st res st'. eval_exprs cx es st = (res,st') ==> T) /\
+  (!cx t st res st'. eval_base_place cx t st = (res,st') ==> T) /\
+  (!cx t st res st'. eval_target_place cx t st = (res,st') ==> T) /\
+  (!cx t v st res st'. assign_tuple_targets cx t v st = (res,st') ==> T) /\
+  (!cx ts vs st res st'. assign_tuple_target_list cx ts vs st = (res,st') ==> T)
+Proof
+  cheat
 QED

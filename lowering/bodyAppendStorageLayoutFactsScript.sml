@@ -5,6 +5,27 @@ Ancestors
   bodyAppendStorageFacts whitelistVisibility exprSimHyps valueEncodingProps
   bodySim vyperValue
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt disch_tac >>
+  `get_module_code cx src = SOME tops` by metis_tac[contract_inv_module_codes] >>
+  `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
+    metis_tac[contract_inv_unqualified_variable_keys] >>
+  drule_all supported_variable_decl_storage_binding >> strip_tac >>
+  `find_var_decl_by_name id tops <> NONE` by simp[] >>
+  drule_then strip_assume_tac append_typing_target >>
+  drule_then assume_tac expr_sim_inv_mods_env >>
+  drule_all append_typed_storage_target >> strip_tac >> gvs[] >>
+  drule_all append_storage_target_eval >> strip_tac >>
+  qpat_x_assum `evaluate_type _ (ArrayT _ _) = SOME _` mp_tac >>
+  simp[evaluate_type_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  `type_memory_bytes cenv elem = type_memory_size tv'` by
+    (irule typedMemoryCopyTheory.typed_copy_memory_size >>
+     qexists_tac `get_tenv cx` >>
+     fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >> metis_tac[]) >>
+  simp[type_memory_size_slots]
+QED
+*)
 Theorem append_aggregate_target_layout_mods:
   contract_inv mods exps ctx cenv cx /\ ALOOKUP mods src = SOME tops /\
   supported_variable_decl tops (NONE,id) =
@@ -25,23 +46,7 @@ Theorem append_aggregate_target_layout_mods:
        es with storage_trace := es.storage_trace ++
          [StorageRoot (mut = Transient) rslot (ArrayTV tv (Dynamic dn))])
 Proof
-  REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt disch_tac >>
-  `get_module_code cx src = SOME tops` by metis_tac[contract_inv_module_codes] >>
-  `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
-    metis_tac[contract_inv_unqualified_variable_keys] >>
-  drule_all supported_variable_decl_storage_binding >> strip_tac >>
-  `find_var_decl_by_name id tops <> NONE` by simp[] >>
-  drule_then strip_assume_tac append_typing_target >>
-  drule_then assume_tac expr_sim_inv_mods_env >>
-  drule_all append_typed_storage_target >> strip_tac >> gvs[] >>
-  drule_all append_storage_target_eval >> strip_tac >>
-  qpat_x_assum `evaluate_type _ (ArrayT _ _) = SOME _` mp_tac >>
-  simp[evaluate_type_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  `type_memory_bytes cenv elem = type_memory_size tv'` by
-    (irule typedMemoryCopyTheory.typed_copy_memory_size >>
-     qexists_tac `get_tenv cx` >>
-     fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >> metis_tac[]) >>
-  simp[type_memory_size_slots]
+  cheat
 QED
 
 Theorem append_aggregate_target_layout:

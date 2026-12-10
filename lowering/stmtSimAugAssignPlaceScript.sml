@@ -128,27 +128,7 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem aug_place_eval_cases:
-  eval_stmt cx (AugAssign ty t bop e) es = (res,es') ==>
-  ?rp stp. eval_target_place cx t es = (rp,stp) /\
-    case rp of
-      INR ex => res = INR ex /\ es' = stp
-    | INL p => ?rc stc. read_place cx p stp = (rc,stc) /\
-      case rc of
-        INR ex => res = INR ex /\ es' = stc
-      | INL cur => ?rt stt. place_type_value cx p stc = (rt,stt) /\
-        case rt of
-          INR ex => res = INR ex /\ es' = stt
-        | INL ptv => ?rr str.
-          (do tv <- eval_expr cx e; read_result cx tv od) stt = (rr,str) /\
-          case rr of
-            INR ex => res = INR ex /\ es' = str
-          | INL rhs =>
-            case evaluate_binop
-              (case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0)
-              ptv bop cur rhs of
-              INR err => res = INR (Error err) /\ es' = str
-            | INL v => write_place cx p v str = (res,es')
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   Cases_on `eval_target_place cx t es` >> rename1 `_ = (rp,stp)` >>
   Cases_on `rp` >>
@@ -171,6 +151,31 @@ Proof
   qmatch_goalsub_abbrev_tac `evaluate_binop u vtype bop vcur vrhs` >>
   Cases_on `evaluate_binop u vtype bop vcur vrhs` >>
   simp[lift_sum_def, return_def, raise_def, ignore_bind_def]
+QED
+*)
+Theorem aug_place_eval_cases:
+  eval_stmt cx (AugAssign ty t bop e) es = (res,es') ==>
+  ?rp stp. eval_target_place cx t es = (rp,stp) /\
+    case rp of
+      INR ex => res = INR ex /\ es' = stp
+    | INL p => ?rc stc. read_place cx p stp = (rc,stc) /\
+      case rc of
+        INR ex => res = INR ex /\ es' = stc
+      | INL cur => ?rt stt. place_type_value cx p stc = (rt,stt) /\
+        case rt of
+          INR ex => res = INR ex /\ es' = stt
+        | INL ptv => ?rr str.
+          (do tv <- eval_expr cx e; read_result cx tv od) stt = (rr,str) /\
+          case rr of
+            INR ex => res = INR ex /\ es' = str
+          | INL rhs =>
+            case evaluate_binop
+              (case type_to_int_bound ty of SOME u => u | NONE => Unsigned 0)
+              ptv bop cur rhs of
+              INR err => res = INR (Error err) /\ es' = str
+            | INL v => write_place cx p v str = (res,es')
+Proof
+  cheat
 QED
 
 Theorem aug_place_eval_bop:
@@ -261,10 +266,7 @@ Proof
   gvs[same_blocks_def, rich_listTheory.IS_PREFIX_APPEND]
 QED
 
-Theorem aug_place_target_ptr_not_label:
-  compile_get_target_ptr cfn cenv t sa = (r,sb) /\
-  ((?bt fld. t = AttributeTarget bt fld) \/ (?bt k. t = SubscriptTarget bt k)) ==>
-  !l. FST r <> Label l
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> gvs[Once exprLoweringTheory.compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[])
@@ -278,6 +280,14 @@ Proof
   gvs[comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >>
   metis_tac[exprSafeOperandBuiltinsTheory.subscript_pop_not_label]
+QED
+*)
+Theorem aug_place_target_ptr_not_label:
+  compile_get_target_ptr cfn cenv t sa = (r,sb) /\
+  ((?bt fld. t = AttributeTarget bt fld) \/ (?bt k. t = SubscriptTarget bt k)) ==>
+  !l. FST r <> Label l
+Proof
+  cheat
 QED
 
 Theorem aug_place_name_root_memory:

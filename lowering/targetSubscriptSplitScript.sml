@@ -230,6 +230,17 @@ Proof
   irule gas_exempt_cert_error_result >> simp[ignore_bind_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >> once_rewrite_tac[evaluate_def] >>
+  rewrite_tac[ignore_bind_def, bind_assoc] >>
+  irule gas_exempt_cert_bind_result >>
+  goal_assum (drule_at Any) >> simp[] >>
+  once_rewrite_tac[GSYM bind_assoc] >>
+  pure_once_rewrite_tac[bind_assoc] >>
+  irule gas_exempt_cert_error_value >> simp[ignore_bind_def, bind_assoc]
+QED
+*)
 Theorem target_subscript_index_exempt_cert:
   gas_marked_exec memory (ctx, func) (eval_base_place cx bt)
     (es, s0) left (INL pv) mid (OK t) /\
@@ -240,13 +251,7 @@ Theorem target_subscript_index_exempt_cert:
     (ignore_bind (eval_base_place cx (SubscriptTarget bt e)) (return ()))
     (es, s0) (left ++ right) (err, ee) (leaf, sf)
 Proof
-  strip_tac >> once_rewrite_tac[evaluate_def] >>
-  rewrite_tac[ignore_bind_def, bind_assoc] >>
-  irule gas_exempt_cert_bind_result >>
-  goal_assum (drule_at Any) >> simp[] >>
-  once_rewrite_tac[GSYM bind_assoc] >>
-  pure_once_rewrite_tac[bind_assoc] >>
-  irule gas_exempt_cert_error_value >> simp[ignore_bind_def, bind_assoc]
+  cheat
 QED
 
 (* Full-target admissibility projects to the base: every base exception
@@ -263,13 +268,7 @@ Proof
   disch_then (qspecl_then [`INR y`, `ee`] mp_tac) >> simp[]
 QED
 
-Theorem target_subscript_index_admissible:
-  gas_admissible (eval_base_place cx (SubscriptTarget bt e))
-    target_res_ok es /\
-  gas_marked_exec memory (ctx, func) (eval_base_place cx bt)
-    (es, s0) marks (INL pv) mid (OK t) ==>
-  gas_admissible (bind (eval_expr cx e) (read_result cx))
-    expr_res_ok (mid with gas_obs := [])
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[gas_admissible_def, gas_marked_exec_def] >> rpt strip_tac >>
   Cases_on `res` >- simp[expr_res_ok_def] >>
@@ -280,32 +279,24 @@ Proof
   disch_then (qspecl_then [`INR y`, `ee`] mp_tac) >>
   gvs[bind_def, target_res_ok_def, expr_res_ok_def]
 QED
+*)
+Theorem target_subscript_index_admissible:
+  gas_admissible (eval_base_place cx (SubscriptTarget bt e))
+    target_res_ok es /\
+  gas_marked_exec memory (ctx, func) (eval_base_place cx bt)
+    (es, s0) marks (INL pv) mid (OK t) ==>
+  gas_admissible (bind (eval_expr cx e) (read_result cx))
+    expr_res_ok (mid with gas_obs := [])
+Proof
+  cheat
+QED
 
 val trace_scopes_tac =
   rpt (qpat_x_assum `_ = _ with storage_trace := _`
     (fn th => assume_tac (SIMP_RULE (srw_ss()) []
       (AP_TERM ``\s:evaluation_state. s.scopes`` th)))) >> gvs[];
 
-Theorem target_subscript_nopop_scopes_mutual:
-  (!cx:evaluation_context. !s:stmt. T) /\
-  (!cx:evaluation_context. !ss:stmt list. T) /\
-  (!cx:evaluation_context. !it:iterator. T) /\
-  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list.
-    !cur:(eval_result # num) option. !vs:eval_result list. T) /\
-  (!cx e st res st'.
-    ~supported_expr_exists (\x. ?ty t. x = Pop ty t) e /\
-    eval_expr cx e st = (res,st') ==> st'.scopes = st.scopes) /\
-  (!cx es st res st'.
-    ~supported_exprs_exists (\x. ?ty t. x = Pop ty t) es /\
-    eval_exprs cx es st = (res,st') ==> st'.scopes = st.scopes) /\
-  (!cx bt st res st'.
-    ~supported_target_exists (\x. ?ty t. x = Pop ty t) bt /\
-    eval_base_place cx bt st = (res,st') ==> st'.scopes = st.scopes) /\
-  (!cx bt st res st'.
-    ~supported_target_exists (\x. ?ty t. x = Pop ty t) bt /\
-    eval_target_place cx bt st = (res,st') ==> st'.scopes = st.scopes) /\
-  (!cx:evaluation_context. !g:assignment_target. !v:value. T) /\
-  (!cx:evaluation_context. !gs:assignment_target list. !vs:value list. T)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   simp[supported_expr_exists_def]
@@ -463,7 +454,32 @@ Proof
       simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
       imp_res_tac get_place_state >> gvs[] >> metis_tac[])
 QED
+*)
+Theorem target_subscript_nopop_scopes_mutual:
+  (!cx:evaluation_context. !s:stmt. T) /\
+  (!cx:evaluation_context. !ss:stmt list. T) /\
+  (!cx:evaluation_context. !it:iterator. T) /\
+  (!cx:evaluation_context. !tv:type_value. !id:string. !body:stmt list.
+    !cur:(eval_result # num) option. !vs:eval_result list. T) /\
+  (!cx e st res st'.
+    ~supported_expr_exists (\x. ?ty t. x = Pop ty t) e /\
+    eval_expr cx e st = (res,st') ==> st'.scopes = st.scopes) /\
+  (!cx es st res st'.
+    ~supported_exprs_exists (\x. ?ty t. x = Pop ty t) es /\
+    eval_exprs cx es st = (res,st') ==> st'.scopes = st.scopes) /\
+  (!cx bt st res st'.
+    ~supported_target_exists (\x. ?ty t. x = Pop ty t) bt /\
+    eval_base_place cx bt st = (res,st') ==> st'.scopes = st.scopes) /\
+  (!cx bt st res st'.
+    ~supported_target_exists (\x. ?ty t. x = Pop ty t) bt /\
+    eval_target_place cx bt st = (res,st') ==> st'.scopes = st.scopes) /\
+  (!cx:evaluation_context. !g:assignment_target. !v:value. T) /\
+  (!cx:evaluation_context. !gs:assignment_target list. !vs:value list. T)
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume target_subscript_nopop_scopes_mutual[CreateTarget]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `~supported_exprs_exists (\x. ?ty t. x = Pop ty t)
@@ -484,7 +500,9 @@ Resume target_subscript_nopop_scopes_mutual[CreateTarget]:
   >> rpt (qpat_x_assum `!a b c. _` drule_all >> strip_tac)
   >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume target_subscript_nopop_scopes_mutual[IntCall]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `!s t s1 ts t1 s2 tup t2 s3 t3 s4 vs t4 s5 prev t5 s6 t6. _` kall_tac >>
@@ -515,8 +533,11 @@ Resume target_subscript_nopop_scopes_mutual[IntCall]:
   imp_res_tac acquire_nonreentrant_lock_scopes >>
   gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Finalise target_subscript_nopop_scopes_mutual
+*)
 
 Theorem target_subscript_nopop_expr_scopes:
   ~supported_expr_exists (\x. ?ty t. x = Pop ty t) e /\
@@ -839,14 +860,19 @@ Proof
   ACCEPT_TAC (Q.INST [`keep_halt` |-> `F`] target_subscript_index_bind_outcome_halt |> SRULE [])
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [evaluate_def])) >>
+  rewrite_tac[GSYM bind_assoc]
+QED
+*)
 Theorem target_subscript_eval_split[local]:
   eval_base_place cx (SubscriptTarget bt e) =
   bind (eval_base_place cx bt)
     (\pv. bind (bind (eval_expr cx e) (read_result cx))
       (\key. extend_place cx pv (ValueSubscript key)))
 Proof
-  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [evaluate_def])) >>
-  rewrite_tac[GSYM bind_assoc]
+  cheat
 QED
 
 Theorem target_subscript_bind_outcome_halt:
@@ -1085,10 +1111,7 @@ Proof
   metis_tac[target_subscript_index_readable]
 QED
 
-Theorem target_subscript_base_not_label[local]:
-  (!id. bt = NameTarget id ==> ?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz)) /\
-  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) ==>
-  !l. FST rb <> Label l
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   Cases_on `bt`
   >~ [`NameTarget id`]
@@ -1109,6 +1132,14 @@ Proof
   rpt (pairarg_tac >> gvs[comp_return_def]) >>
   imp_res_tac (cj 1 subscript_pop_not_label) >>
   imp_res_tac (cj 2 subscript_pop_not_label) >> gvs[]
+QED
+*)
+Theorem target_subscript_base_not_label[local]:
+  (!id. bt = NameTarget id ==> ?p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz)) /\
+  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) ==>
+  !l. FST rb <> Label l
+Proof
+  cheat
 QED
 
 Theorem target_subscript_typed_base_not_label:

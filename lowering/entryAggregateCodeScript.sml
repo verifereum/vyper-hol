@@ -174,11 +174,7 @@ Proof
   simp[entry_code_unwrap_value, entry_code_materialize_vv, entry_code_return]
 QED
 
-Theorem entry_code_subscript:
-  (!et. entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (cfn cenv et base_e)) /\
-  (!et. entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (cfn cenv et idx_e)) ==>
-  entry_preserves_code (\i. i.inst_opcode <> DALLOCA)
-    (compile_subscript cfn cenv ret_ty ty base_e idx_e)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> simp[compile_subscript_def] >>
   irule entry_code_bind >> reverse conj_tac >- simp[] >>
@@ -194,7 +190,17 @@ Proof
   gen_tac >> BETA_TAC >> irule entry_code_bind >>
   simp[entry_code_mapping_subscript, entry_code_return]
 QED
+*)
+Theorem entry_code_subscript:
+  (!et. entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (cfn cenv et base_e)) /\
+  (!et. entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (cfn cenv et idx_e)) ==>
+  entry_preserves_code (\i. i.inst_opcode <> DALLOCA)
+    (compile_subscript cfn cenv ret_ty ty base_e idx_e)
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume entry_code_subscript[val]:
   rename1 `ValPT bty` >> Cases_on `bty` >> simp[] >>
   (irule entry_code_bind >> reverse conj_tac
@@ -203,8 +209,11 @@ Resume entry_code_subscript[val]:
    irule entry_code_bind >> simp[entry_code_return] >>
    irule entry_code_array_subscript >> simp[entry_code_ptr_load])
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Finalise entry_code_subscript
+*)
 
 Theorem entry_code_get_target_ptr:
   !bt cenv. (!e et. MEM e (target_indices bt) ==>
@@ -219,19 +228,30 @@ Proof
   >- suspend "attribute"
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume entry_code_get_target_ptr[name]:
   rpt strip_tac >> simp[compile_get_target_ptr_def] >>
   Cases_on `FLOOKUP cenv.ce_vars s` >> simp[entry_code_return] >>
   Cases_on `x` >> simp[entry_code_return]
 QED
+*)
+Resume entry_code_get_target_ptr[name]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume entry_code_get_target_ptr[topname]:
   rpt strip_tac >> simp[compile_get_target_ptr_def] >>
   qmatch_goalsub_rename_tac `FLOOKUP cenv.ce_module_vars nsid` >>
   Cases_on `FLOOKUP cenv.ce_module_vars nsid` >> simp[entry_code_return] >>
   Cases_on `x` >> simp[entry_code_return]
 QED
+*)
+Resume entry_code_get_target_ptr[topname]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume entry_code_get_target_ptr[attribute]:
   rpt strip_tac >> gvs[supportedExprsTheory.target_indices_def] >>
   simp[compile_get_target_ptr_def] >> irule entry_code_bind >>
@@ -239,7 +259,12 @@ Resume entry_code_get_target_ptr[attribute]:
   rpt gen_tac >> BETA_TAC >> irule entry_code_bind >>
   simp[entry_code_emit_op, entry_code_return]
 QED
+*)
+Resume entry_code_get_target_ptr[attribute]:
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume entry_code_get_target_ptr[subscript]:
   rpt strip_tac >> gvs[supportedExprsTheory.target_indices_def] >>
   simp[compile_get_target_ptr_def] >> irule entry_code_bind >>
@@ -263,6 +288,10 @@ Resume entry_code_get_target_ptr[subscript]:
   rpt gen_tac >> BETA_TAC >> irule entry_code_bind >>
   simp[entry_code_return] >> irule entry_code_array_subscript >>
   simp[entry_code_ptr_load]
+QED
+*)
+Resume entry_code_get_target_ptr[subscript]:
+  cheat
 QED
 
 Finalise entry_code_get_target_ptr

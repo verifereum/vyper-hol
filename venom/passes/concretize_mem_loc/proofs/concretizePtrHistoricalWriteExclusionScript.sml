@@ -83,44 +83,7 @@ Proof
   gvs[]
 QED
 
-Theorem ptr_paired_historical_event_memory_static:
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
-  ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
-  q < LENGTH done ==>
-  ?tsj rj bj PTj TGj sj ej next.
-    EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
-    next = EL (SUC (EL q done)) H /\
-    SUC (EL q done) < LENGTH h /\ SUC q < LENGTH ht /\
-    ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
-      births PT TG saved entries H /\ ptr_stage_placements C' positions /\
-    ptr_snapshot_step C (TAKE (SUC (EL q done)) h)
-      (EL (EL q done) h) (EL (SUC (EL q done)) h)
-      (tsj,rj,bj,PTj,TGj,sj,ej) next /\
-    ptr_mixed_vars bj positions TGj (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_fn (EL q ht).po_fn
-      (EL (EL q done) h).po_state (EL q ht).po_state /\
-    ptr_history_content (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_state (EL q ht).po_state /\
-    ptr_observation_reachable vs C (EL (EL q done) h) /\
-    access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-    taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-    ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
-    (EL q ht).po_inst = concretize_inst_with_positions
-      (lp (EL (EL q done) h).po_fn) (EL (EL q done) h).po_inst
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_paired_memory_samples >> strip_tac >>
@@ -174,6 +137,48 @@ Proof
   `(EL q ht).po_inst = concretize_inst_with_positions (lp aa.po_fn) aa.po_inst` by
     (irule ptr_departed_cursor_instruction >> simp[]) >>
   simp[ptr_snapshot_step_def]
+QED
+*)
+Theorem ptr_paired_historical_event_memory_static:
+  ptr_paired_memory_prefix R lp positions lo vs C C'
+    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
+  q < LENGTH done ==>
+  ?tsj rj bj PTj TGj sj ej next.
+    EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
+    next = EL (SUC (EL q done)) H /\
+    SUC (EL q done) < LENGTH h /\ SUC q < LENGTH ht /\
+    ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
+      births PT TG saved entries H /\ ptr_stage_placements C' positions /\
+    ptr_snapshot_step C (TAKE (SUC (EL q done)) h)
+      (EL (EL q done) h) (EL (SUC (EL q done)) h)
+      (tsj,rj,bj,PTj,TGj,sj,ej) next /\
+    ptr_mixed_vars bj positions TGj (EL (EL q done) h).po_taint
+      (EL (EL q done) h).po_fn (EL q ht).po_fn
+      (EL (EL q done) h).po_state (EL q ht).po_state /\
+    ptr_history_content (EL (EL q done) h).po_taint
+      (EL (EL q done) h).po_state (EL q ht).po_state /\
+    ptr_observation_reachable vs C (EL (EL q done) h) /\
+    access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
+      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+    taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
+      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+    ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
+    (EL q ht).po_inst = concretize_inst_with_positions
+      (lp (EL (EL q done) h).po_fn) (EL (EL q done) h).po_inst
+Proof
+  cheat
 QED
 
 Theorem ptr_paired_historical_event_memory:

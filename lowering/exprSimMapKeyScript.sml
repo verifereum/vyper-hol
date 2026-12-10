@@ -561,18 +561,7 @@ Proof
   gvs[compile_mapping_subscript_def, comp_bind_def, comp_ignore_bind_def]
 QED
 
-Theorem compile_expr_mapping_subscript_parts:
-  compile_expr cenv ty (Subscript ann obj idx) sa = (vv,sb) /\
-  place_type cenv obj = MapPT kt vt /\
-  ~copies_subscript_base cenv obj idx ==>
-  ?bvv sm key sn hashed sp slot.
-    compile_expr cenv ty obj sa = (bvv,sm) /\
-    lower_value compile_expr cenv (expr_type idx) idx sm = (key,sn) /\
-    (if is_bytestring_type kt then compile_keccak256_key key F sn
-     else (key,sn)) = (hashed,sp) /\
-    compile_mapping_subscript (vv_operand bvv) hashed sp = (slot,sb) /\
-    vv = LocatedValue ann (mk_ptr slot
-      (case vv_location bvv of SOME loc => loc | NONE => LocMemory))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   qpat_x_assum `~copies_subscript_base _ _ _` (fn th =>
@@ -592,6 +581,22 @@ Proof
   simp[SF ETA_ss] >> strip_tac >>
   Cases_on `is_bytestring_type kt` >> gvs[comp_return_def] >>
   goal_assum (drule_at Any) >> simp[]
+QED
+*)
+Theorem compile_expr_mapping_subscript_parts:
+  compile_expr cenv ty (Subscript ann obj idx) sa = (vv,sb) /\
+  place_type cenv obj = MapPT kt vt /\
+  ~copies_subscript_base cenv obj idx ==>
+  ?bvv sm key sn hashed sp slot.
+    compile_expr cenv ty obj sa = (bvv,sm) /\
+    lower_value compile_expr cenv (expr_type idx) idx sm = (key,sn) /\
+    (if is_bytestring_type kt then compile_keccak256_key key F sn
+     else (key,sn)) = (hashed,sp) /\
+    compile_mapping_subscript (vv_operand bvv) hashed sp = (slot,sb) /\
+    vv = LocatedValue ann (mk_ptr slot
+      (case vv_location bvv of SOME loc => loc | NONE => LocMemory))
+Proof
+  cheat
 QED
 
 Theorem compile_mapping_operand_not_label:

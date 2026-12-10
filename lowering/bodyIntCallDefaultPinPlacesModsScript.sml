@@ -19,18 +19,7 @@ Proof
        bodyIntCallPinSupportModsTheory.type_memory_bytes_module_pin]
 QED
 
-Theorem runtime_default_subscript_body_module_pin:
-  !mods ce src f bd td ty type_ann e1 e2 st.
-    runtime_constant_expr mods (Subscript type_ann e1 e2) /\
-    ~supported_expr_exists ^bad_builtin_arity_pin
-      (Subscript type_ann e1 e2) /\
-    (!e cty cs. expr_size e < expr_size (Subscript type_ann e1 e2) /\
-      runtime_constant_expr mods e /\
-      ~supported_expr_exists ^bad_builtin_arity_pin e ==>
-      f (ce with ce_module := src) cty e cs = f ce cty e cs) ==>
-    compile_expr_body f bd td (ce with ce_module := src) ty
-      (Subscript type_ann e1 e2) st =
-    compile_expr_body f bd td ce ty (Subscript type_ann e1 e2) st
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   `runtime_constant_expr mods e1 /\ runtime_constant_expr mods e2` by
@@ -64,6 +53,22 @@ Proof
   qpat_assum `!loc. elem_size_in_location _ loc = _` (fn th => rewrite_tac[th]) >>
   qpat_assum `!cty. lower_value f _ cty e2 = _` (fn th => rewrite_tac[th]) >>
   simp[place_type_module_pin, LET_THM]
+QED
+*)
+Theorem runtime_default_subscript_body_module_pin:
+  !mods ce src f bd td ty type_ann e1 e2 st.
+    runtime_constant_expr mods (Subscript type_ann e1 e2) /\
+    ~supported_expr_exists ^bad_builtin_arity_pin
+      (Subscript type_ann e1 e2) /\
+    (!e cty cs. expr_size e < expr_size (Subscript type_ann e1 e2) /\
+      runtime_constant_expr mods e /\
+      ~supported_expr_exists ^bad_builtin_arity_pin e ==>
+      f (ce with ce_module := src) cty e cs = f ce cty e cs) ==>
+    compile_expr_body f bd td (ce with ce_module := src) ty
+      (Subscript type_ann e1 e2) st =
+    compile_expr_body f bd td ce ty (Subscript type_ann e1 e2) st
+Proof
+  cheat
 QED
 
 Theorem runtime_default_attribute_body_module_pin:

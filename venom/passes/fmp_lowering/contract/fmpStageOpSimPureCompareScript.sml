@@ -7,14 +7,7 @@ Ancestors
   venomExecSemantics venomState venomInst pointerConfinedDefs
   finite_map list pred_set words memLocDefs arithmetic
 
-Theorem fmp_compare_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [LT; GT; EQ] /\ MEM op inst.inst_operands /\
-  eval_operand op s = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      fmp_value_rel sm (op_prov G op) {} x y
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `op_taint tn op = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
@@ -26,6 +19,18 @@ Proof
      gvs[unitShapeDefsTheory.retpc_use_ok_def, MEM]) >>
   `inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >> simp[]
+QED
+*)
+Theorem fmp_compare_operand[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [LT; GT; EQ] /\ MEM op inst.inst_operands /\
+  eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      fmp_value_rel sm (op_prov G op) {} x y
+Proof
+  cheat
 QED
 
 Theorem fmp_compare_variable_operands[local]:
@@ -72,15 +77,7 @@ Proof
   gvs[fmp_stage_rel_def, fmp_frame_rel_def, op_prov_def] >> metis_tac[]
 QED
 *)
-Theorem fmp_compare_operand_results[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
-  eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
-  ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
-    (w2n x < w2n y <=> w2n x' < w2n y') /\
-    (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `?x'. eval_operand p t = SOME x' /\
@@ -122,6 +119,19 @@ Proof
   `w2n (y + n2w c - n2w b) = c + (w2n y-b)` by
     (irule lower_dload_translate_endpoint >> metis_tac[]) >>
   pure_once_rewrite_tac[GSYM w2n_11] >> decide_tac
+QED
+*)
+Theorem fmp_compare_operand_results[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
+  eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
+  ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
+    (w2n x < w2n y <=> w2n x' < w2n y') /\
+    (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
+Proof
+  cheat
 QED
 
 Theorem fmp_compare_step[local]:

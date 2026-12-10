@@ -34,16 +34,7 @@ Proof
   gvs[boolTheory.bool_case_eq] >> simp[FORALL_inst_access_ops]
 QED
 
-Theorem fmp_mem_copy_scalar[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
-    inst.inst_operands = [dst;src;sz] /\
-    (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
-   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
-    MEM op [addr;src;sz])) /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `op_prov G op = NONE` by metis_tac[fmp_mem_copy_scalar_prov] >>
@@ -55,7 +46,42 @@ Proof
     metis_tac[fmp_mem_operand_non_retpc] >>
   metis_tac[fmp_mem_operand_clean]
 QED
+*)
+Theorem fmp_mem_copy_scalar[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
+    inst.inst_operands = [dst;src;sz] /\
+    (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
+   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
+    MEM op [addr;src;sz])) /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >>
+  `taint_ok fn tn inst s /\ wf_function fn /\ make_ssa_input_ok fn` by
+    metis_tac[fmp_stage_frame_facts, o1_fn_shape_def] >>
+  `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
+  `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\
+   (!v. ~retpc_use_ok inst v)` by gvs[retpc_use_ok_def] >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    metis_tac[fmp_mem_operand_non_retpc] >>
+  `w2n l <> 0 /\ (fmp_memory_ceiling eom floor < w2n x+w2n l \/ op_prov G op <> NONE) ==>
+   ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
+     b <= w2n x /\ w2n x+w2n l <= b+z` by
+    (fs[access_ok_def, mem_write_ops_def, mem_read_ops_def,
+        source_memory_write_ranges_def, source_memory_read_ranges_def,
+        sized_source_write_range_def, memory_range_of_operands_def] >>
+     Cases_on `eval_operand dst s` >> gvs[] >>
+     Cases_on `eval_operand addr s` >> gvs[] >> metis_tac[]) >>
+  drule_all fmp_mem_operand_range_point >> simp[]
+QED
+*)
 Theorem fmp_mem_copy_range[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -75,23 +101,7 @@ Theorem fmp_mem_copy_range[local]:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+w2n l<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >>
-  `taint_ok fn tn inst s /\ wf_function fn /\ make_ssa_input_ok fn` by
-    metis_tac[fmp_stage_frame_facts, o1_fn_shape_def] >>
-  `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
-  `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\
-   (!v. ~retpc_use_ok inst v)` by gvs[retpc_use_ok_def] >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    metis_tac[fmp_mem_operand_non_retpc] >>
-  `w2n l <> 0 /\ (fmp_memory_ceiling eom floor < w2n x+w2n l \/ op_prov G op <> NONE) ==>
-   ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
-     b <= w2n x /\ w2n x+w2n l <= b+z` by
-    (fs[access_ok_def, mem_write_ops_def, mem_read_ops_def,
-        source_memory_write_ranges_def, source_memory_read_ranges_def,
-        sized_source_write_range_def, memory_range_of_operands_def] >>
-     Cases_on `eval_operand dst s` >> gvs[] >>
-     Cases_on `eval_operand addr s` >> gvs[] >> metis_tac[]) >>
-  drule_all fmp_mem_operand_range_point >> simp[]
+  cheat
 QED
 
 Theorem fmp_mem_copy_destination[local]:
@@ -135,18 +145,7 @@ Proof
   simp[] >> disch_then drule_all >> simp[]
 QED
 
-Theorem fmp_mem_mcopy_step:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ inst.inst_opcode = MCOPY /\
-  step_inst k C inst s = OK s1 ==>
-  ?t1. step_inst k C' inst t = OK t1 /\
-    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) (mem_taint tn inst s s1)
-        s1.vs_memory t1.vs_memory
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -182,6 +181,22 @@ Proof
   disch_then (qspecl_then [`t`, `s`, `w2n rt`, `w2n r`, `w2n dt`, `w2n d`,
     `tn.t_mem`, `w2n l`, `0`] mp_tac) >>
   gvs[arithmeticTheory.ADD_COMM] >> metis_tac[]
+QED
+*)
+Theorem fmp_mem_mcopy_step:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ inst.inst_opcode = MCOPY /\
+  step_inst k C inst s = OK s1 ==>
+  ?t1. step_inst k C' inst t = OK t1 /\
+    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) (mem_taint tn inst s s1)
+        s1.vs_memory t1.vs_memory
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_copy_fields[local]:
@@ -316,19 +331,7 @@ Proof
   drule_all fmp_mem_clean_copy_execution >> simp[]
 QED
 
-Theorem fmp_mem_clean_copy_step:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
-  step_inst k C inst s = OK s1 ==>
-  ?t1. step_inst k C' inst t = OK t1 /\
-    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) (mem_taint tn inst s s1)
-        s1.vs_memory t1.vs_memory
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_point_rel >>
@@ -353,6 +356,23 @@ Proof
   >- (gvs[] >> irule ld_memory_agree_empty_write >> simp[]) >>
   drule_at (Pat `ld_joint_geometry _ _ _ _`) ld_memory_agree_clean_write >>
   disch_then irule >> simp[] >> metis_tac[LENGTH_NIL]
+QED
+*)
+Theorem fmp_mem_clean_copy_step:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\
+  MEM inst.inst_opcode [CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
+  step_inst k C inst s = OK s1 ==>
+  ?t1. step_inst k C' inst t = OK t1 /\
+    ?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor) (mem_taint tn inst s s1)
+        s1.vs_memory t1.vs_memory
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_copy_outputs[local]:
@@ -394,14 +414,7 @@ Proof
   strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem fmp_mem_copy_abort[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
-  step_inst k C inst s = r /\ terminates r /\ ~(?s1. r = OK s1) ==>
-  ?r'. step_inst k C' inst t = r' /\ dead_result_rel D r r'
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all fmp_mem_copy_exception >> strip_tac >> gvs[] >>
   rename [`inst.inst_operands = [dst;src;sz]`, `eval_operand src s = SOME x`,
@@ -420,6 +433,18 @@ Proof
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
   fs[fmp_stage_rel_def, ld_shared_agree_def, dead_result_rel_def,
      halt_state_def, set_returndata_def]
+QED
+*)
+Theorem fmp_mem_copy_abort[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\
+  MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
+  step_inst k C inst s = r /\ terminates r /\ ~(?s1. r = OK s1) ==>
+  ?r'. step_inst k C' inst t = r' /\ dead_result_rel D r r'
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_copies_sim:

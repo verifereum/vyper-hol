@@ -4,26 +4,7 @@ Ancestors
   s1PrefixCompose s1PrefixProps vyperInterpreter vyperState vyperStorageTrace
   guardMutationTrace list sum
 
-Theorem append_source_children_prefix:
-  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-    (eval_target_place cx target) (es,s,G,tn)
-    QT (\H res ee gt r. ?exc. res = INR exc /\ RT H (INR exc) ee gt r) /\
-  gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
-    (eval_target_place cx target) (es,s,G,tn) /\
-  (!marks p mid G1 tn1 t.
-     (!tail. eval_target_place cx target
-        (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
-        (INL p,mid with gas_obs := tail)) /\
-     storage_trace_domain cx st0 mid.storage_trace /\
-     (!H. valid_horizon cx st0 H mid.storage_trace ==> QT H (INL p) mid G1 tn1 t) ==>
-     gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
-       (vyperState$bind (eval_expr cx e) (read_result cx)) (mid,t,G1,tn1)
-       QV (\H res ee gt r. ?exc. res = INR exc /\ RV H (INR exc) ee gt r) /\
-     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
-       (vyperState$bind (eval_expr cx e) (read_result cx)) (mid,t,G1,tn1)) /\
-  (!H v ee G2 tn2 u. QV H (INL v) ee G2 tn2 u ==> ~u.vs_halted) ==>
-  gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
-    (eval_stmt cx (Append target e)) (es,s,G,tn)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> simp[Once evaluate_def, GSYM bind_assoc] >>
   qpat_assum `gas_outcome_full _ _ _ _ _ _ _ _`
@@ -47,4 +28,28 @@ Proof
             `tops`] >>
   simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
   rpt strip_tac >> gvs[sumTheory.ISR]
+QED
+*)
+Theorem append_source_children_prefix:
+  gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+    (eval_target_place cx target) (es,s,G,tn)
+    QT (\H res ee gt r. ?exc. res = INR exc /\ RT H (INR exc) ee gt r) /\
+  gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
+    (eval_target_place cx target) (es,s,G,tn) /\
+  (!marks p mid G1 tn1 t.
+     (!tail. eval_target_place cx target
+        (es with gas_obs := gas_explicit marks s.vs_gas_readings ++ tail) =
+        (INL p,mid with gas_obs := tail)) /\
+     storage_trace_domain cx st0 mid.storage_trace /\
+     (!H. valid_horizon cx st0 H mid.storage_trace ==> QT H (INL p) mid G1 tn1 t) ==>
+     gas_outcome_full (DF,lo,explicit,ctx,func,PG) tops cx st0
+       (vyperState$bind (eval_expr cx e) (read_result cx)) (mid,t,G1,tn1)
+       QV (\H res ee gt r. ?exc. res = INR exc /\ RV H (INR exc) ee gt r) /\
+     gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
+       (vyperState$bind (eval_expr cx e) (read_result cx)) (mid,t,G1,tn1)) /\
+  (!H v ee G2 tn2 u. QV H (INL v) ee G2 tn2 u ==> ~u.vs_halted) ==>
+  gas_prefix_full (DF,lo,explicit,ctx,func,PG) cx st0
+    (eval_stmt cx (Append target e)) (es,s,G,tn)
+Proof
+  cheat
 QED

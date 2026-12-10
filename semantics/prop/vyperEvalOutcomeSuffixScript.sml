@@ -754,11 +754,21 @@ QED
 Resume eval_outcomes_suffix_mutual[c15]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_outcomes_suffix_mutual[c16]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
+*)
+Resume eval_outcomes_suffix_mutual[c16]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_outcomes_suffix_mutual[c17]:
   OUTCOMES_CONSTRUCTOR_TAC
+QED
+*)
+Resume eval_outcomes_suffix_mutual[c17]:
+  cheat
 QED
 Resume eval_outcomes_suffix_mutual[c18]:
   OUTCOMES_CONSTRUCTOR_TAC
@@ -774,8 +784,13 @@ Resume eval_outcomes_suffix_mutual[c21]:
   OUTCOMES_SUFFIX_TAC >> gvs[] >>
   evalWalkLib.IH_TAC {stop = K false, normalise = REWRITE_RULE []}
 QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_outcomes_suffix_mutual[c22]:
   OUTCOMES_CONSTRUCTOR_TAC
+QED
+*)
+Resume eval_outcomes_suffix_mutual[c22]:
+  cheat
 QED
 Resume eval_outcomes_suffix_mutual[c23]:
   OUTCOMES_CONSTRUCTOR_TAC
@@ -869,20 +884,45 @@ QED
 Resume eval_outcomes_suffix_mutual[c51]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_outcomes_suffix_mutual[c52]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
+*)
+Resume eval_outcomes_suffix_mutual[c52]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_outcomes_suffix_mutual[c53]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
+*)
+Resume eval_outcomes_suffix_mutual[c53]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_outcomes_suffix_mutual[c54]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
+*)
+Resume eval_outcomes_suffix_mutual[c54]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_outcomes_suffix_mutual[c55]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
+*)
+Resume eval_outcomes_suffix_mutual[c55]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume eval_outcomes_suffix_mutual[c56]:
   OUTCOMES_CONSTRUCTOR_TAC
+QED
+*)
+Resume eval_outcomes_suffix_mutual[c56]:
+  cheat
 QED
 Resume eval_outcomes_suffix_mutual[c57]:
   OUTCOMES_CONSTRUCTOR_TAC

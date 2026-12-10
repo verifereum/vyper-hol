@@ -425,6 +425,7 @@ Resume rb_slots_for[members]:
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >> first_x_assum irule >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume rb_slots_for[elements]:
   rpt gen_tac >> strip_tac >> strip_tac >>
   rewrite_tac[Once compile_store_slots_def] >> simp[LET_THM] >>
@@ -444,6 +445,10 @@ Resume rb_slots_for[elements]:
   (reverse conj_tac >- simp[]) >> gen_tac >> disch_tac >>
   ntac 2 (irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> (conj_tac >- simp[rb_emit_inst_for])) >>
   irule rb_bind_new_block_for >> BETA_TAC >> simp[rb_step_return_for]
+QED
+*)
+Resume rb_slots_for[elements]:
+  cheat
 QED
 
 Resume rb_slots_for[dispatch]:

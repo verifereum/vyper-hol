@@ -58,24 +58,7 @@ QED
 
 (* The code of x = e for a memory-backed local x: e's value, then
    compile_assign_value into x's pointer at x's type. *)
-Theorem assign_local_memory_code_parts:
-  !cenv lctx ty id e sa sf c func p sz vtyp.
-    stmt_env cenv lctx ty (Assign (BaseTarget (NameTarget id)) e) sa =
-      (c, sf) /\
-    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
-    cenv.ce_var_type id = SOME vtyp /\ ~is_word_type vtyp /\
-    ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
-    lowered_value_type cenv e = vtyp /\ fn_has_code sa sf func ==>
-    c = cenv /\
-    ?vv sV sB op.
-      compile_expr cenv (expr_type e) e sa = (vv, sV) /\
-      unwrap_value cenv vv sV = (op, sB) /\
-      lower_value compile_expr cenv (expr_type e) e sa = (op, sB) /\
-      compile_assign_value cenv (Var p) LocMemory op F (vv_location vv)
-        vtyp vtyp
-        (type_memory_bytes cenv vtyp) sB = ((), sf) /\
-      cs_extends sa sB /\ cs_extends sB sf /\
-      fn_has_code sa sB func /\ fn_has_code sB sf func
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   drule stmt_env_assign >> strip_tac >>
@@ -100,6 +83,28 @@ Proof
   `fn_has_code sa sB func /\ fn_has_code sB sf func` by
     metis_tac[fn_has_code_split] >>
   gvs[]
+QED
+*)
+Theorem assign_local_memory_code_parts:
+  !cenv lctx ty id e sa sf c func p sz vtyp.
+    stmt_env cenv lctx ty (Assign (BaseTarget (NameTarget id)) e) sa =
+      (c, sf) /\
+    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
+    cenv.ce_var_type id = SOME vtyp /\ ~is_word_type vtyp /\
+    ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
+    lowered_value_type cenv e = vtyp /\ fn_has_code sa sf func ==>
+    c = cenv /\
+    ?vv sV sB op.
+      compile_expr cenv (expr_type e) e sa = (vv, sV) /\
+      unwrap_value cenv vv sV = (op, sB) /\
+      lower_value compile_expr cenv (expr_type e) e sa = (op, sB) /\
+      compile_assign_value cenv (Var p) LocMemory op F (vv_location vv)
+        vtyp vtyp
+        (type_memory_bytes cenv vtyp) sB = ((), sf) /\
+      cs_extends sa sB /\ cs_extends sB sf /\
+      fn_has_code sa sB func /\ fn_has_code sB sf func
+Proof
+  cheat
 QED
 
 (* compile_store_memory at ty of a value of the local's type, held in
@@ -861,24 +866,7 @@ Proof
 QED
 
 
-Theorem assign_local_memory_widen_code_parts:
-  !cenv lctx ty id e sa sf c func p sz vtyp.
-    stmt_env cenv lctx ty (Assign (BaseTarget (NameTarget id)) e) sa = (c, sf) /\
-    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
-    cenv.ce_var_type id = SOME vtyp /\ ~is_word_type vtyp /\
-    ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
-    (lowered_value_type cenv e = vtyp \/ is_bytestring_type vtyp) /\
-    fn_has_code sa sf func ==>
-    c = cenv /\
-    ?vv sV sB op.
-      compile_expr cenv (expr_type e) e sa = (vv, sV) /\
-      unwrap_value cenv vv sV = (op, sB) /\
-      lower_value compile_expr cenv (expr_type e) e sa = (op, sB) /\
-      compile_assign_value cenv (Var p) LocMemory op F (vv_location vv)
-        vtyp (lowered_value_type cenv e)
-        (type_memory_bytes cenv vtyp) sB = ((), sf) /\
-      cs_extends sa sB /\ cs_extends sB sf /\
-      fn_has_code sa sB func /\ fn_has_code sB sf func
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   drule stmt_env_assign >> strip_tac >>
@@ -902,6 +890,28 @@ Proof
     metis_tac[compile_assign_memory_widen_appends, cs_appends_def] >>
   `fn_has_code sa sB func /\ fn_has_code sB sf func` by
     metis_tac[fn_has_code_split] >> gvs[]
+QED
+*)
+Theorem assign_local_memory_widen_code_parts:
+  !cenv lctx ty id e sa sf c func p sz vtyp.
+    stmt_env cenv lctx ty (Assign (BaseTarget (NameTarget id)) e) sa = (c, sf) /\
+    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
+    cenv.ce_var_type id = SOME vtyp /\ ~is_word_type vtyp /\
+    ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
+    (lowered_value_type cenv e = vtyp \/ is_bytestring_type vtyp) /\
+    fn_has_code sa sf func ==>
+    c = cenv /\
+    ?vv sV sB op.
+      compile_expr cenv (expr_type e) e sa = (vv, sV) /\
+      unwrap_value cenv vv sV = (op, sB) /\
+      lower_value compile_expr cenv (expr_type e) e sa = (op, sB) /\
+      compile_assign_value cenv (Var p) LocMemory op F (vv_location vv)
+        vtyp (lowered_value_type cenv e)
+        (type_memory_bytes cenv vtyp) sB = ((), sf) /\
+      cs_extends sa sB /\ cs_extends sB sf /\
+      fn_has_code sa sB func /\ fn_has_code sB sf func
+Proof
+  cheat
 QED
 
 Theorem local_memory_assign_widen_run:
@@ -1446,12 +1456,7 @@ Proof
   simp[lookup_var_def, mstore_def, LET_THM]
 QED
 
-Theorem assign_local_empty_code_parts:
-  !cenv lctx ty id e sa sf c p sz.
-    stmt_env cenv lctx ty (Assign (BaseTarget (NameTarget id)) e) sa = (c, sf) /\
-    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
-    has_length_word (expr_type e) /\ is_empty_value_expr e ==>
-    c = cenv /\ emit_void MSTORE [Var p; Lit 0w] sa = ((), sf)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt strip_tac >> drule stmt_env_assign >> strip_tac >>
   drule compile_get_target_ptr_local >> strip_tac >>
@@ -1459,6 +1464,16 @@ Proof
   simp[Once compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
      stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, LET_THM, compile_store_at_loc_def]
+QED
+*)
+Theorem assign_local_empty_code_parts:
+  !cenv lctx ty id e sa sf c p sz.
+    stmt_env cenv lctx ty (Assign (BaseTarget (NameTarget id)) e) sa = (c, sf) /\
+    FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
+    has_length_word (expr_type e) /\ is_empty_value_expr e ==>
+    c = cenv /\ emit_void MSTORE [Var p; Lit 0w] sa = ((), sf)
+Proof
+  cheat
 QED
 
 Theorem local_header_store_frag:

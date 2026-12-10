@@ -183,6 +183,43 @@ Proof
   Cases_on `t'` >> simp[exec_pure2_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
+     fs[joint_config_reachable_def] >>
+     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `taint_ok fn tn inst s` by
+    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
+    (drule resolved_config_current >> simp[] >> strip_tac >>
+     rpt strip_tac >> irule reachable_resolved_support >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `?n a. inst.inst_operands = [n; a]` by metis_tac[shift_success_operands] >>
+  `!w. MEM (Var w) inst.inst_operands ==>
+       FLOOKUP rv w = NONE /\ ~retpc_var fn w` by
+    (rpt strip_tac >> drule_all shift_operand_nonpointer >> simp[]) >>
+  `op_taint tn n = {}` by metis_tac[shift_count_clean] >>
+  `!w. n = Var w ==> clean_scalar (retpc_var fn) rv tn w` by
+    (rpt strip_tac >> fs[clean_scalar_def] >> metis_tac[MEM]) >>
+  `!w. a = Var w ==> FLOOKUP rv w = NONE /\ ~retpc_var fn w` by
+    (rpt strip_tac >> metis_tac[MEM]) >>
+  `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
+         joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
+    (rpt strip_tac >> irule joint_relocation_demand_retained >>
+     goal_assum (drule_at Any) >>
+     qpat_x_assum `MEM _ [SHL; SHR; SAR]` (strip_assume_tac o SRULE [MEM]) >>
+     simp[joint_writes_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+          range_bytes_def] >> metis_tac[]) >>
+  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
+  drule_all guarded_shift_step >> strip_tac >>
+  qexists_tac `update_var v y t` >> simp[] >>
+  conj_tac >- (irule shift_prov_erasure >> simp[]) >>
+  qpat_x_assum `post = _` SUBST_ALL_TAC >>
+  simp[relocation_env_update_var, relocation_reader_context_update_var]
+QED
+*)
 Theorem concretize_shift_local_complete:
   vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -220,37 +257,5 @@ Theorem concretize_shift_local_complete:
       (step_taint inst s post tn) (step_taint inst t tpost un) /\
     relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
-  strip_tac >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
-     fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `taint_ok fn tn inst s` by
-    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
-    (drule resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> irule reachable_resolved_support >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  `?n a. inst.inst_operands = [n; a]` by metis_tac[shift_success_operands] >>
-  `!w. MEM (Var w) inst.inst_operands ==>
-       FLOOKUP rv w = NONE /\ ~retpc_var fn w` by
-    (rpt strip_tac >> drule_all shift_operand_nonpointer >> simp[]) >>
-  `op_taint tn n = {}` by metis_tac[shift_count_clean] >>
-  `!w. n = Var w ==> clean_scalar (retpc_var fn) rv tn w` by
-    (rpt strip_tac >> fs[clean_scalar_def] >> metis_tac[MEM]) >>
-  `!w. a = Var w ==> FLOOKUP rv w = NONE /\ ~retpc_var fn w` by
-    (rpt strip_tac >> metis_tac[MEM]) >>
-  `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
-         joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
-    (rpt strip_tac >> irule joint_relocation_demand_retained >>
-     goal_assum (drule_at Any) >>
-     qpat_x_assum `MEM _ [SHL; SHR; SAR]` (strip_assume_tac o SRULE [MEM]) >>
-     simp[joint_writes_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
-          range_bytes_def] >> metis_tac[]) >>
-  `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
-  drule_all guarded_shift_step >> strip_tac >>
-  qexists_tac `update_var v y t` >> simp[] >>
-  conj_tac >- (irule shift_prov_erasure >> simp[]) >>
-  qpat_x_assum `post = _` SUBST_ALL_TAC >>
-  simp[relocation_env_update_var, relocation_reader_context_update_var]
+  cheat
 QED

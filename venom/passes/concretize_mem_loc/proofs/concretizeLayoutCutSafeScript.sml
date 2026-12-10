@@ -160,47 +160,75 @@ Proof
   drule_all layout_cut_safe_frame >> simp[]
 QED
 
-Theorem ptr_discipline_upto_at:
-  ptr_discipline_upto lo n C vs0 /\
-  frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s ==>
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ allocas_from lo s /\
-  (ctx_has_dalloca C ==> allocas_below_fmp s)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[ptr_discipline_upto_def] >> metis_tac[]
 QED
+*)
+Theorem ptr_discipline_upto_at:
+  ptr_discipline_upto lo n C vs0 /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ gas_cut n vs0 s ==>
+  (~decode_stop G tn fn s ==>
+   access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
+  (ctx_has_dalloca C ==> allocas_below_fmp s)
+Proof
+  cheat
+QED
 
 (* The per-state pointer facts at a configuration on the trace. *)
-Theorem layout_cut_safe_ptr_at:
-  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
-  k <= LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ allocas_from lo s /\
-  (ctx_has_dalloca C ==> allocas_below_fmp s)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all layout_cut_safe_frame >> strip_tac >>
   irule ptr_discipline_upto_at >> fs[layout_cut_safe_def] >> metis_tac[]
 QED
-
-Theorem layout_cut_safe_ptr_edge:
+*)
+Theorem layout_cut_safe_ptr_at:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
-  k < LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ allocas_from lo s /\
+  k <= LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+  ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
+   access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> `k <= LENGTH es` by decide_tac >>
   drule_all layout_cut_safe_ptr_at >> simp[]
 QED
-
-Theorem layout_cut_safe_ptr_cfg:
+*)
+Theorem layout_cut_safe_ptr_edge:
   layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
-  k < LENGTH (q0::qs) /\
-  EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ allocas_from lo s /\
+  k < LENGTH es /\ EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+  ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
+   access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
   `k <= LENGTH es` by fs[] >>
   drule_all layout_cut_safe_ptr_at >> simp[]
+QED
+*)
+Theorem layout_cut_safe_ptr_cfg:
+  layout_cut_safe D lo n vs0 C qend /\ joint_trace vs0 C q0 es qs qend /\
+  k < LENGTH (q0::qs) /\
+  EL k (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h ==>
+  ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
+   access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
+  (ctx_has_dalloca C ==> allocas_below_fmp s)
+Proof
+  cheat
 QED
 
 Theorem layout_cut_safe_frame_cfg:

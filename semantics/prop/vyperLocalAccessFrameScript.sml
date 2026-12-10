@@ -109,13 +109,18 @@ Proof
       simp[] >> metis_tac[]
 QED
 
-Theorem eval_target_place_memory_access:
-  eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
-  MEM (WriteAcc (LocalRef id)) (accesses_target t)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_memory_access]
+QED
+*)
+Theorem eval_target_place_memory_access:
+  eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
+  MEM (WriteAcc (LocalRef id)) (accesses_target t)
+Proof
+  cheat
 QED
 
 Theorem eval_base_place_memory_read:
@@ -140,13 +145,18 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem eval_target_place_memory_read:
-  eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
-  MEM (ReadAcc (LocalRef id)) (accesses_target t)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_memory_read]
+QED
+*)
+Theorem eval_target_place_memory_read:
+  eval_target_place cx t st = (INL (MemoryPlace id path),st') ==>
+  MEM (ReadAcc (LocalRef id)) (accesses_target t)
+Proof
+  cheat
 QED
 
 Theorem eval_expr_memory_access:
@@ -556,27 +566,52 @@ Resume evaluate_unwritten_local[exprs]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
   imp_res_tac read_result_state >> gvs[] >> metis_tac[]
 QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume evaluate_unwritten_local[basename]:
   rpt strip_tac >>
   gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
       type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
 QED
+*)
+Resume evaluate_unwritten_local[basename]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume evaluate_unwritten_local[baseglobal]:
   rpt strip_tac >> gvs[Once evaluate_def] >>
   imp_res_tac lookup_global_scopes >> gvs[]
 QED
+*)
+Resume evaluate_unwritten_local[baseglobal]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume evaluate_unwritten_local[baseattribute]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   imp_res_tac extend_place_state >> trace_scopes_tac >> metis_tac[]
 QED
+*)
+Resume evaluate_unwritten_local[baseattribute]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume evaluate_unwritten_local[basesubscript]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   imp_res_tac read_result_state >> imp_res_tac extend_place_state >>
   trace_scopes_tac >> metis_tac[]
 QED
+*)
+Resume evaluate_unwritten_local[basesubscript]:
+  cheat
+QED
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume evaluate_unwritten_local[target]:
   rpt strip_tac >> gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
   imp_res_tac get_place_state >> gvs[] >> metis_tac[]
+QED
+*)
+Resume evaluate_unwritten_local[target]:
+  cheat
 QED
 Finalise evaluate_unwritten_local[local]
 

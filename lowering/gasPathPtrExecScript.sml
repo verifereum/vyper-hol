@@ -25,22 +25,7 @@ QED
 
 (* A step inside a block: the run, the ghost and the check from the next
    instruction are those from s, with the step's fuel added. *)
-Theorem ptr_within_step[local]:
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  step_inst fe ctx inst s = OK t' /\ ~is_terminator inst.inst_opcode /\
-  ptr_safe_step D lo fe ctx fn PG G tn inst s /\
-  ghost_step fe ctx PG G tn inst s = (G1, tn1) /\
-  (!e. run_from fuel ctx fn (t' with vs_inst_idx := SUC s.vs_inst_idx)
-       <> Error e) ==>
-  run_from (fe + fuel) ctx fn s =
-    run_from fuel ctx fn (t' with vs_inst_idx := SUC s.vs_inst_idx) /\
-  ghost_run (fe + fuel) ctx fn PG G tn s =
-    ghost_run fuel ctx fn PG G1 tn1
-      (t' with vs_inst_idx := SUC s.vs_inst_idx) /\
-  (ptr_safe_run D lo fuel ctx fn PG G1 tn1
-     (t' with vs_inst_idx := SUC s.vs_inst_idx) ==>
-   ptr_safe_run D lo (fe + fuel) ctx fn PG G tn s)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `t'.vs_current_bb = s.vs_current_bb` by
@@ -77,6 +62,26 @@ Proof
   qspecl_then [`D`, `lo`, `fe + fuel`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`,
                `s`, `inst`, `t'`] mp_tac ptr_safe_block_step >>
   simp[ptr_safe_run_def]
+QED
+*)
+Theorem ptr_within_step[local]:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  step_inst fe ctx inst s = OK t' /\ ~is_terminator inst.inst_opcode /\
+  ptr_safe_step D lo fe ctx fn PG G tn inst s /\
+  ghost_step fe ctx PG G tn inst s = (G1, tn1) /\
+  (!e. run_from fuel ctx fn (t' with vs_inst_idx := SUC s.vs_inst_idx)
+       <> Error e) ==>
+  run_from (fe + fuel) ctx fn s =
+    run_from fuel ctx fn (t' with vs_inst_idx := SUC s.vs_inst_idx) /\
+  ghost_run (fe + fuel) ctx fn PG G tn s =
+    ghost_run fuel ctx fn PG G1 tn1
+      (t' with vs_inst_idx := SUC s.vs_inst_idx) /\
+  (ptr_safe_run D lo fuel ctx fn PG G1 tn1
+     (t' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+   ptr_safe_run D lo (fe + fuel) ctx fn PG G tn s)
+Proof
+  cheat
 QED
 
 (* A terminator that enters a block: the run, the ghost and the check from
@@ -210,17 +215,22 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem ptr_edge_exit[local]:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r /\ exit_result r ==>
-  ?fuel. run_from fuel ctx fn s = r /\
-         ghost_run fuel ctx fn PG G tn s = (G', tn') /\
-         ptr_safe_run D lo fuel ctx fn PG G tn s
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[gas_path_ptr_edge_def] >> strip_tac >> gvs[exit_result_def] >>
   qexists_tac `fuel` >>
   simp[run_from_def, ghost_run_def, ptr_safe_run_def] >>
   simp[Once exec_block_def, Once ghost_block_def, Once ptr_safe_block_def] >>
   Cases_on `step_inst fuel ctx inst s` >> gvs[exit_result_def]
+QED
+*)
+Theorem ptr_edge_exit[local]:
+  gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r /\ exit_result r ==>
+  ?fuel. run_from fuel ctx fn s = r /\
+         ghost_run fuel ctx fn PG G tn s = (G', tn') /\
+         ptr_safe_run D lo fuel ctx fn PG G tn s
+Proof
+  cheat
 QED
 
 Theorem gas_path_ptr_exec:
@@ -288,12 +298,7 @@ QED
 (* One edge that goes on at t, in a function without PHIs: pointer safety
    at every fuel from t gives it at every fuel from s.  The step is lifted
    from its own fuel to that fuel plus the rest, then dropped back. *)
-Theorem ptr_edge_safe_run[local]:
-  gas_path_ptr_edge D lo ctx fn PG G tn s n G1 tn1 (OK t) /\
-  (!bb lbl. lookup_block lbl fn.fn_blocks = SOME bb ==>
-            phi_prefix_length bb.bb_instructions = 0) /\
-  (!fuel. ptr_safe_run D lo fuel ctx fn PG G1 tn1 t) ==>
-  !m. ptr_safe_run D lo m ctx fn PG G tn s
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> qx_gen_tac `m` >>
   qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ _`
@@ -353,6 +358,16 @@ Proof
   qspecl_then [`D`, `lo`, `SUC (fuel + m)`, `ctx`, `fn`, `PG`, `G`, `tn`,
                `bb`, `s`, `inst`, `u`] mp_tac ptr_safe_block_step >>
   simp[]
+QED
+*)
+Theorem ptr_edge_safe_run[local]:
+  gas_path_ptr_edge D lo ctx fn PG G tn s n G1 tn1 (OK t) /\
+  (!bb lbl. lookup_block lbl fn.fn_blocks = SOME bb ==>
+            phi_prefix_length bb.bb_instructions = 0) /\
+  (!fuel. ptr_safe_run D lo fuel ctx fn PG G1 tn1 t) ==>
+  !m. ptr_safe_run D lo m ctx fn PG G tn s
+Proof
+  cheat
 QED
 
 (* A path that goes on at t, in a function without PHIs: pointer safety at

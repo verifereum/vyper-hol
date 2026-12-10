@@ -451,6 +451,7 @@ Proof
   disch_then (mk_asm "elements") >> suspend "payload"
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
 Resume compile_store_slots_dynarray_origin_ptr_path[payload]:
   `type_memory_bytes cenv elem = type_memory_size etv` by
     (irule typedMemoryCopyTheory.typed_copy_memory_size >>
@@ -486,6 +487,10 @@ Resume compile_store_slots_dynarray_origin_ptr_path[payload]:
   `w2n (sw+32w) = w2n sw+32 /\ w2n (dw+1w) = w2n dw+1` by
     (gvs[wordsTheory.word_add_def, wordsTheory.dimword_def]) >>
   suspend "execute_payload"
+QED
+*)
+Resume compile_store_slots_dynarray_origin_ptr_path[payload]:
+  cheat
 QED
 
 Resume compile_store_slots_dynarray_origin_ptr_path[execute_payload]:

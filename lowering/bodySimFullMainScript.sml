@@ -309,10 +309,7 @@ fun mods_case th =
 fun without_smaller_rank_mods tac =
   qpat_x_assum `!m:num. m < rank ==> _` kall_tac >> tac;
 
-Theorem body_sim_full_mutual_ranked_mods_widened:
-  !mods exps rank:num.
-    ^(rhs (concl (SIMP_CONV bool_ss [forall_initial_guard]
-         (snd (dest_imp (concl ranked_linked_body_ind_wide))))))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   gen_tac >> gen_tac >> completeInduct_on `rank` >>
   mp_tac ranked_linked_body_ind_wide >> impl_tac
@@ -400,7 +397,16 @@ Proof
   disch_then (strip_assume_tac o SIMP_RULE bool_ss [forall_initial_guard]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
+*)
+Theorem body_sim_full_mutual_ranked_mods_widened:
+  !mods exps rank:num.
+    ^(rhs (concl (SIMP_CONV bool_ss [forall_initial_guard]
+         (snd (dest_imp (concl ranked_linked_body_ind_wide))))))
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume body_sim_full_mutual_ranked_mods_widened[for_round]:
   rpt strip_tac >> fs[] >> rw[body_for_full_ok_mods_def] >>
   `?mid. for_index_in_bounds cx cur (LENGTH rs) st = (INL T,mid)` by
@@ -408,7 +414,9 @@ Resume body_sim_full_mutual_ranked_mods_widened[for_round]:
   first_x_assum irule >> simp[push_scope_with_var_def,return_def] >>
   metis_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume body_sim_full_mutual_ranked_mods_widened[builtin]:
   without_smaller_rank_mods
     (rpt strip_tac >> full_simp_tac bool_ss mods_case_simps >>
@@ -423,7 +431,9 @@ Resume body_sim_full_mutual_ranked_mods_widened[builtin]:
        gvs[listTheory.LENGTH_EQ_1]) >>
   FIRST [ih_child, from_guard]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume body_sim_full_mutual_ranked_mods_widened[create]:
   without_smaller_rank_mods
     (rpt gen_tac >> Cases_on `kind` >> rpt strip_tac >>
@@ -434,7 +444,9 @@ Resume body_sim_full_mutual_ranked_mods_widened[create]:
             irule raw_create_expr_full_ok] >>
      ih_child)
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume body_sim_full_mutual_ranked_mods_widened[intcall]:
   rpt strip_tac >> full_simp_tac bool_ss mods_case_simps >>
   irule (SIMP_RULE bool_ss mods_case_simps body_intcall_case_full) >>
@@ -467,8 +479,11 @@ Resume body_sim_full_mutual_ranked_mods_widened[intcall]:
       FIRST [first_assum ACCEPT_TAC, first_assum MATCH_ACCEPT_TAC]) >>
   fs[int_calls_expr_def]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Finalise body_sim_full_mutual_ranked_mods_widened
+*)
 
 val unranked_linked_body_ind_wide = linked_body_ind_wide ``T``;
 

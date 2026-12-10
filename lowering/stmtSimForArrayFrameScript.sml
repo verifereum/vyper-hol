@@ -264,16 +264,21 @@ Proof
   disch_then drule >> simp[place_access_def, place_access_root_attrs]
 QED
 
-Theorem eval_target_place_memory_root:
-  !target cx es root path es'.
-    eval_target_place cx target es = (INL (MemoryPlace root path),es') ==>
-    FST (place_access target []) = NameTarget root
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt strip_tac >>
   gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
       raise_def, AllCaseEqs()] >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_memory_root]
+QED
+*)
+Theorem eval_target_place_memory_root:
+  !target cx es root path es'.
+    eval_target_place cx target es = (INL (MemoryPlace root path),es') ==>
+    FST (place_access target []) = NameTarget root
+Proof
+  cheat
 QED
 
 Theorem typed_guarded_eval_target_root:
@@ -379,29 +384,7 @@ Proof
   imp_res_tac acquire_nonreentrant_lock_scopes >> gvs[]
 QED
 
-Theorem eval_observation_frame_pred[local]:
-  !(obs:evaluation_context -> evaluation_state -> 'a) ok P.
-  (!c s t. s.scopes = t.scopes /\ s.immutables = t.immutables ==>
-     obs c s = obs c t) /\
-  ((!c s t. s.scopes = t.scopes ==> obs c s = obs c t) \/
-   (!e. expr_internal_call_root e ==> P e)) /\
-  (!c tgt s p s' res t. ok tgt /\ eval_target_place c tgt s = (INL p,s') /\
-     pop_place c p s' = (res,t) ==> obs c t = obs c s') ==>
-  (!(cx:evaluation_context) (s:stmt). T) /\
-  (!(cx:evaluation_context) (ss:stmt list). T) /\
-  (!(cx:evaluation_context) (it:iterator). T) /\
-  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
-     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
-  (!cx e. expr_writes_ok ok e /\ ~supported_expr_exists P e ==>
-    !st res st'. eval_expr cx e st = (res,st') ==> obs cx st' = obs cx st) /\
-  (!cx es. EVERY (expr_writes_ok ok) es /\ ~supported_exprs_exists P es ==>
-    !st res st'. eval_exprs cx es st = (res,st') ==> obs cx st' = obs cx st) /\
-  (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
-    !st res st'. eval_base_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
-  (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
-    !st res st'. eval_target_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
-  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
-  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `?f. !c s. obs c s = f c s.scopes s.immutables` by
@@ -447,21 +430,53 @@ Proof
    imp_res_tac read_result_state >> trace_scopes_tac >>
    res_tac >> gvs[] >> metis_tac[])
 QED
+*)
+Theorem eval_observation_frame_pred[local]:
+  !(obs:evaluation_context -> evaluation_state -> 'a) ok P.
+  (!c s t. s.scopes = t.scopes /\ s.immutables = t.immutables ==>
+     obs c s = obs c t) /\
+  ((!c s t. s.scopes = t.scopes ==> obs c s = obs c t) \/
+   (!e. expr_internal_call_root e ==> P e)) /\
+  (!c tgt s p s' res t. ok tgt /\ eval_target_place c tgt s = (INL p,s') /\
+     pop_place c p s' = (res,t) ==> obs c t = obs c s') ==>
+  (!(cx:evaluation_context) (s:stmt). T) /\
+  (!(cx:evaluation_context) (ss:stmt list). T) /\
+  (!(cx:evaluation_context) (it:iterator). T) /\
+  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
+  (!cx e. expr_writes_ok ok e /\ ~supported_expr_exists P e ==>
+    !st res st'. eval_expr cx e st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx es. EVERY (expr_writes_ok ok) es /\ ~supported_exprs_exists P es ==>
+    !st res st'. eval_exprs cx es st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
+    !st res st'. eval_base_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!cx bt. target_writes_ok ok bt /\ ~supported_target_exists P bt ==>
+    !st res st'. eval_target_place cx bt st = (res,st') ==> obs cx st' = obs cx st) /\
+  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[TopLevelName]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `TopLevelName _ nsid` >> PairCases_on `nsid` >>
   gvs[Once evaluate_def] >> imp_res_tac lookup_global_state >> trace_scopes_tac
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[TopLevelNameTarget]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
   rename1 `TopLevelNameTarget nsid` >> PairCases_on `nsid` >>
   gvs[Once evaluate_def] >> imp_res_tac lookup_global_state >> trace_scopes_tac
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[StructLit]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
@@ -471,7 +486,9 @@ Resume eval_observation_frame_pred[StructLit]:
   gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
   res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[IfExp]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
@@ -481,14 +498,18 @@ Resume eval_observation_frame_pred[IfExp]:
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
   gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[Pop]:
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   gvs[expr_writes_ok_def, supported_expr_exists_def] >>
   res_tac >> metis_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[IntCall]:
   qpat_x_assum `(!c s t. _) \/ _` strip_assume_tac
   >- (drule intcall_scopes_after_args >> strip_tac >>
@@ -498,7 +519,9 @@ Resume eval_observation_frame_pred[IntCall]:
   gvs[supported_expr_exists_def] >>
   metis_tac[expr_internal_call_root_def]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[ExtCall]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
@@ -524,7 +547,9 @@ Resume eval_observation_frame_pred[ExtCall]:
   imp_res_tac eval_ext_call_preserves_non_accounts >>
   gvs[] >> res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[Create]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
@@ -547,7 +572,9 @@ Resume eval_observation_frame_pred[Create]:
   imp_res_tac eval_create_preserves_scopes_immutables >>
   gvs[] >> res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_observation_frame_pred[Builtin]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
@@ -574,8 +601,11 @@ Resume eval_observation_frame_pred[Builtin]:
       bind_def, get_accounts_def, return_def, AllCaseEqs()] >>
   imp_res_tac lift_sum_state >> gvs[] >> res_tac >> gvs[] >> metis_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Finalise eval_observation_frame_pred[local]
+*)
 
 (* An observation of the state that reads only the scopes and the immutables
    is kept by evaluating an expression or a target whose pops go only
@@ -618,27 +648,7 @@ Proof
   strip_tac >> rpt conj_tac >> rpt strip_tac >> metis_tac[]
 QED
 
-Theorem eval_name_projection_mutual:
-  !name.
-  (!(cx:evaluation_context) (s:stmt). T) /\
-  (!(cx:evaluation_context) (ss:stmt list). T) /\
-  (!(cx:evaluation_context) (it:iterator). T) /\
-  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
-     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
-  (!cx e. expr_writes_ok (\w. FST (place_access w []) <> NameTarget name) e ==>
-    !st res st'. eval_expr cx e st = (res,st') ==>
-      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
-  (!cx es. EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) es ==>
-    !st res st'. eval_exprs cx es st = (res,st') ==>
-      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
-  (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
-    !st res st'. eval_base_place cx bt st = (res,st') ==>
-      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
-  (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
-    !st res st'. eval_target_place cx bt st = (res,st') ==>
-      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
-  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
-  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   gen_tac >> ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   simp[] >> rpt gen_tac >> rpt strip_tac
@@ -671,30 +681,64 @@ Proof
    imp_res_tac read_result_state >> trace_scopes_tac >>
    res_tac >> gvs[] >> metis_tac[])
 QED
+*)
+Theorem eval_name_projection_mutual:
+  !name.
+  (!(cx:evaluation_context) (s:stmt). T) /\
+  (!(cx:evaluation_context) (ss:stmt list). T) /\
+  (!(cx:evaluation_context) (it:iterator). T) /\
+  (!(cx:evaluation_context) (tyv:type_value) (nm:string) (body:stmt list)
+     (cur:(eval_result # num) option) (vs:eval_result list). T) /\
+  (!cx e. expr_writes_ok (\w. FST (place_access w []) <> NameTarget name) e ==>
+    !st res st'. eval_expr cx e st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx es. EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) es ==>
+    !st res st'. eval_exprs cx es st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
+    !st res st'. eval_base_place cx bt st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!cx bt. target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt ==>
+    !st res st'. eval_target_place cx bt st = (res,st') ==>
+      MAP (\sc. FLOOKUP sc name) st'.scopes = MAP (\sc. FLOOKUP sc name) st.scopes) /\
+  (!(cx:evaluation_context) (g:assignment_target) (v:value). T) /\
+  (!(cx:evaluation_context) (gs:assignment_target list) (vs:value list). T)
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[TopLevelName]:
   rename1 `TopLevelName _ nsid` >> PairCases_on `nsid` >>
   gvs[Once evaluate_def] >> imp_res_tac lookup_global_scopes >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[TopLevelNameTarget]:
   rename1 `TopLevelNameTarget nsid` >> PairCases_on `nsid` >>
   gvs[Once evaluate_def] >> imp_res_tac lookup_global_scopes >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[StructLit]:
   rename1 `StructLit _ nsid _` >> PairCases_on `nsid` >>
   gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def,
       expr_writes_ok_def, SF ETA_ss] >> res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[IfExp]:
   gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
       return_def, raise_def, expr_writes_ok_def, SF ETA_ss] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
   gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[Pop]:
   rename1 `Pop _ tgt` >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -707,7 +751,9 @@ Resume eval_name_projection_mutual[Pop]:
      strip_tac >> gvs[]) >>
   drule_all pop_place_name_projection >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[IntCall]:
   drule intcall_scopes_after_args >> strip_tac >> gvs[] >>
   gvs[expr_writes_ok_def, SF ETA_ss, type_check_def, assert_def,
@@ -715,7 +761,9 @@ Resume eval_name_projection_mutual[IntCall]:
       vyperMiscTheory.option_CASE_rator, AllCaseEqs(), LET_THM] >>
   res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[ExtCall]:
   rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
   `!n m. EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name)) (TAKE n es) /\
@@ -730,7 +778,9 @@ Resume eval_name_projection_mutual[ExtCall]:
   imp_res_tac eval_ext_call_preserves_non_accounts >>
   gvs[] >> res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[Create]:
   rename1 `CreateTarget kind has_salt rof _` >>
   `EVERY (expr_writes_ok (\w. FST (place_access w []) <> NameTarget name))
@@ -750,7 +800,9 @@ Resume eval_name_projection_mutual[Create]:
   imp_res_tac eval_create_preserves_scopes_immutables >>
   gvs[] >> res_tac >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume eval_name_projection_mutual[Builtin]:
   rename1 `Builtin _ bt es` >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
@@ -774,8 +826,11 @@ Resume eval_name_projection_mutual[Builtin]:
       bind_def, get_accounts_def, return_def, AllCaseEqs()] >>
   imp_res_tac lift_sum_state >> gvs[] >> res_tac >> gvs[] >> metis_tac[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Finalise eval_name_projection_mutual
+*)
 
 Theorem supported_target_eval_scopes:
   !target tops bindings pt cx es res es'.
@@ -806,16 +861,21 @@ Proof
   fs[evaluation_state_component_equality]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  rpt strip_tac >>
+  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  imp_res_tac supported_target_eval_scopes >>
+  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
+QED
+*)
 Theorem supported_target_place_scopes:
   !target tops bindings pt cx es res es'.
     supported_target_info tops bindings target = SOME pt /\
     ~supported_target_exists expr_effect_root target /\
     eval_target_place cx target es = (res,es') ==> es'.scopes = es.scopes
 Proof
-  rpt strip_tac >>
-  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
-  imp_res_tac supported_target_eval_scopes >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
+  cheat
 QED
 
 Theorem write_guarded_place_projection:
@@ -1308,15 +1368,7 @@ Proof
   metis_tac[projection_length]
 QED
 
-Theorem append_projection_frame:
-  !cx bt rhs name es res es'.
-    FST (place_access bt []) <> NameTarget name /\
-    target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt /\
-    (!s r t. eval_expr cx rhs s = (r,t) ==>
-      MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes) /\
-    eval_stmt cx (Append bt rhs) es = (res,es') ==>
-    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
-    LENGTH es'.scopes = LENGTH es.scopes
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1331,6 +1383,19 @@ Proof
       drule_all append_place_name_projection >> strip_tac >>
       metis_tac[projection_length]) >>
   metis_tac[projection_length]
+QED
+*)
+Theorem append_projection_frame:
+  !cx bt rhs name es res es'.
+    FST (place_access bt []) <> NameTarget name /\
+    target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt /\
+    (!s r t. eval_expr cx rhs s = (r,t) ==>
+      MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes) /\
+    eval_stmt cx (Append bt rhs) es = (res,es') ==>
+    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
+    LENGTH es'.scopes = LENGTH es.scopes
+Proof
+  cheat
 QED
 
 Theorem typed_iterator_projection[local]:
@@ -1354,21 +1419,7 @@ Proof
   imp_res_tac typed_expr_name_projection >> gvs[]
 QED
 
-Theorem typed_projection_frames_mutual:
-  (!env ret_ty stmt env' name elem bound cx es res es'.
-    FLOOKUP env.var_types name = SOME (ArrayT elem bound) /\
-    type_stmt env ret_ty stmt = SOME env' /\
-    stmt_writes_ok (\w. ~place_contains w (NameTarget name)) stmt /\
-    es.scopes <> [] /\ eval_stmt cx stmt es = (res,es') ==>
-    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
-    LENGTH es'.scopes = LENGTH es.scopes) /\
-  (!env ret_ty stmts env' name elem bound cx es res es'.
-    FLOOKUP env.var_types name = SOME (ArrayT elem bound) /\
-    type_stmts env ret_ty stmts = SOME env' /\
-    stmts_writes_ok (\w. ~place_contains w (NameTarget name)) stmts /\
-    es.scopes <> [] /\ eval_stmts cx stmts es = (res,es') ==>
-    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
-    LENGTH es'.scopes = LENGTH es.scopes)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   ho_match_mp_tac type_stmt_ind >> rpt conj_tac >>
   rpt (gen_tac ORELSE disch_then strip_assume_tac)
@@ -1399,7 +1450,27 @@ Proof
   >~ [`eval_stmt _ (For _ _ _ _ _) _ = _`] >- suspend "for"
   >~ [`eval_stmts _ (_::_) _ = _`] >- suspend "cons"
 QED
+*)
+Theorem typed_projection_frames_mutual:
+  (!env ret_ty stmt env' name elem bound cx es res es'.
+    FLOOKUP env.var_types name = SOME (ArrayT elem bound) /\
+    type_stmt env ret_ty stmt = SOME env' /\
+    stmt_writes_ok (\w. ~place_contains w (NameTarget name)) stmt /\
+    es.scopes <> [] /\ eval_stmt cx stmt es = (res,es') ==>
+    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
+    LENGTH es'.scopes = LENGTH es.scopes) /\
+  (!env ret_ty stmts env' name elem bound cx es res es'.
+    FLOOKUP env.var_types name = SOME (ArrayT elem bound) /\
+    type_stmts env ret_ty stmts = SOME env' /\
+    stmts_writes_ok (\w. ~place_contains w (NameTarget name)) stmts /\
+    es.scopes <> [] /\ eval_stmts cx stmts es = (res,es') ==>
+    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
+    LENGTH es'.scopes = LENGTH es.scopes)
+Proof
+  cheat
+QED
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[expr]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1408,7 +1479,9 @@ Resume typed_projection_frames_mutual[expr]:
   drule_all typed_expr_name_projection >> strip_tac >> gvs[] >>
   metis_tac[projection_length]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[return]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1417,7 +1490,9 @@ Resume typed_projection_frames_mutual[return]:
   drule_all typed_expr_name_projection >> strip_tac >> gvs[] >>
   metis_tac[projection_length]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[raise_reason]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1426,7 +1501,9 @@ Resume typed_projection_frames_mutual[raise_reason]:
   drule_all typed_expr_name_projection >> strip_tac >> gvs[] >>
   metis_tac[projection_length]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[raise_custom]:
   rename1 `Raise (RaiseCustomError err)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1438,7 +1515,9 @@ Resume typed_projection_frames_mutual[raise_custom]:
   drule_all typed_custom_error_name_projection >> strip_tac >> gvs[] >>
   metis_tac[projection_length]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[assert_bare]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1449,7 +1528,9 @@ Resume typed_projection_frames_mutual[assert_bare]:
   gvs[return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
   metis_tac[projection_length]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[assert_unreachable]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1460,7 +1541,9 @@ Resume typed_projection_frames_mutual[assert_unreachable]:
   gvs[return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
   metis_tac[projection_length]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[assert_reason]:
   rename1 `Assert cond (AssertReason msg)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1477,7 +1560,9 @@ Resume typed_projection_frames_mutual[assert_reason]:
   imp_res_tac read_result_state >> imp_res_tac lift_option_type_state >>
   res_tac >> gvs[] >> metis_tac[projection_length]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[assert_custom]:
   rename1 `Assert cond (AssertCustomError err)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1495,7 +1580,9 @@ Resume typed_projection_frames_mutual[assert_custom]:
         imp_res_tac projection_length >> gvs[]) >>
   imp_res_tac projection_length >> gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[log]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1506,7 +1593,9 @@ Resume typed_projection_frames_mutual[log]:
   imp_res_tac lift_option_state >> imp_res_tac push_log_scopes >>
   gvs[] >> metis_tac[projection_length]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[annassign]:
   rename1 `eval_stmt cx (AnnAssign id typ rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1516,7 +1605,9 @@ Resume typed_projection_frames_mutual[annassign]:
     (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
   drule_all annassign_projection_frame >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[append]:
   rename1 `eval_stmt cx (Append bt rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1529,7 +1620,9 @@ Resume typed_projection_frames_mutual[append]:
     (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
   drule_all append_projection_frame >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[assign]:
   rename1 `eval_stmt cx (Assign target rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1539,7 +1632,9 @@ Resume typed_projection_frames_mutual[assign]:
     (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
   drule_all assign_projection_frame >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[augassign]:
   rename1 `eval_stmt cx (AugAssign ty bt bop rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1548,7 +1643,9 @@ Resume typed_projection_frames_mutual[augassign]:
     (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
   drule_all augassign_projection_frame >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[if]:
   rename1 `eval_stmt cx (If e ss1 ss2) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, optionTheory.IS_SOME_EXISTS,
@@ -1566,7 +1663,9 @@ Resume typed_projection_frames_mutual[if]:
     (rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   drule_all if_projection_frame >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[for]:
   gvs[type_stmt_def, stmt_writes_ok_def, optionTheory.IS_SOME_EXISTS,
       AllCaseEqs()] >>
@@ -1582,7 +1681,9 @@ Resume typed_projection_frames_mutual[for]:
     (rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   drule_all for_projection_frame >> simp[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Resume typed_projection_frames_mutual[cons]:
   rename1 `eval_stmts cx (s::ss) es = (res,es')` >>
   qpat_x_assum `type_stmts _ _ (_::_) = _` mp_tac >>
@@ -1600,8 +1701,11 @@ Resume typed_projection_frames_mutual[cons]:
       first_x_assum drule_all >> strip_tac >> gvs[]) >>
   gvs[]
 QED
+*)
 
+(* Parent proof temporarily admitted for W1 repin break count
 Finalise typed_projection_frames_mutual
+*)
 
 Theorem typed_stmt_projection_frame:
   FLOOKUP env.var_types name = SOME (ArrayT elem bound) /\

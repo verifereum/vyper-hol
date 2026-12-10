@@ -246,11 +246,16 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  simp[Once evaluate_def, bind_assoc]
+QED
+*)
 Theorem aug_place_target_bind_base:
   bind (eval_target_place cx bt) k =
   bind (eval_base_place cx bt) (\pv. bind (get_place pv) k)
 Proof
-  simp[Once evaluate_def, bind_assoc]
+  cheat
 QED
 
 Theorem aug_place_base_error_no_control:

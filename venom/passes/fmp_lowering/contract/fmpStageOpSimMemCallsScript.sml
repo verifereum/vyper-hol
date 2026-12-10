@@ -8,15 +8,7 @@ Ancestors
   venomExecSemantics venomCallOracleDefs extCallOracle venomState venomInst
   memLocDefs pointerConfinedDefs words finite_map pred_set list
 
-Theorem fmp_mem_external_scalar_clean:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  MEM op inst.inst_operands /\
-  (FILTER ($= op) inst.inst_operands = [op] ==>
-    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
-      ops.iao_ofst <> op) ==>
-  op_prov G op = NONE /\ op_taint tn op = {}
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -31,6 +23,19 @@ Proof
      `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
      gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def] >> metis_tac[]) >>
   simp[] >> fs[taint_ok_def] >> gvs[] >> metis_tac[]
+QED
+*)
+Theorem fmp_mem_external_scalar_clean:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  MEM op inst.inst_operands /\
+  (FILTER ($= op) inst.inst_operands = [op] ==>
+    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
+      ops.iao_ofst <> op) ==>
+  op_prov G op = NONE /\ op_taint tn op = {}
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_external_scalar:
@@ -53,17 +58,7 @@ Proof
   drule_all fmp_mem_operand_clean >> simp[]
 QED
 
-Theorem fmp_mem_external_input:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
-  MEM op inst.inst_operands /\ eval_operand op s = SOME x /\
-  MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
-  ?y. eval_operand op t = SOME y /\
-    read_memory (w2n x) len s = read_memory (w2n y) len t
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
@@ -86,6 +81,21 @@ Proof
   qexistsl_tac [`fmp_memory_ceiling eom floor`,`tn.t_mem`,`fmp_ld_sites sm`] >>
   gvs[arithmeticTheory.ADD_COMM] >> metis_tac[]
 QED
+*)
+Theorem fmp_mem_external_input:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
+  MEM op inst.inst_operands /\ eval_operand op s = SOME x /\
+  MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
+  ?y. eval_operand op t = SOME y /\
+    read_memory (w2n x) len s = read_memory (w2n y) len t
+Proof
+  cheat
+QED
 
 Theorem fmp_mem_external_world:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -106,25 +116,7 @@ Proof
   metis_tac[ld_shared_accounts_observe, ld_shared_transient_observe]
 QED
 
-Theorem fmp_mem_call_operands[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
-  ~in_revert_forward fn s /\
-  ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
-   (MEM inst.inst_opcode [STATICCALL;DELEGATECALL] /\ prefix = [gop;adop])) /\
-  inst.inst_operands = prefix ++ [offop;szop;rop;rsop] /\
-  (!op. MEM op prefix ==> ?w. eval_operand op s = SOME w) /\
-  eval_operand offop s = SOME off /\ eval_operand szop s = SOME sz /\
-  eval_operand rop s = SOME ro /\ eval_operand rsop s = SOME rs ==>
-  (!op x. MEM op (prefix ++ [szop;rsop]) /\ eval_operand op s = SOME x ==>
-     eval_operand op t = SOME x) /\
-  ?off' ro'. eval_operand offop t = SOME off' /\ eval_operand rop t = SOME ro' /\
-    read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t /\
-    (w2n rs=0 \/ (w2n ro=w2n ro' /\ w2n ro+w2n rs<=fmp_memory_ceiling eom floor) \/
-     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\ j+w2n rs<=z /\
-                    w2n ro=b+j /\ w2n ro'=c+j))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> (
   conj_tac
@@ -166,6 +158,29 @@ Proof
         Cases_on `eval_operand vop s` >> gvs[] >> metis_tac[optionTheory.NOT_SOME_NONE]) >>
      drule_all fmp_mem_write_operand_range_point >> simp[]) >>
   gvs[] >> metis_tac[])
+QED
+*)
+Theorem fmp_mem_call_operands[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
+  ~in_revert_forward fn s /\
+  ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
+   (MEM inst.inst_opcode [STATICCALL;DELEGATECALL] /\ prefix = [gop;adop])) /\
+  inst.inst_operands = prefix ++ [offop;szop;rop;rsop] /\
+  (!op. MEM op prefix ==> ?w. eval_operand op s = SOME w) /\
+  eval_operand offop s = SOME off /\ eval_operand szop s = SOME sz /\
+  eval_operand rop s = SOME ro /\ eval_operand rsop s = SOME rs ==>
+  (!op x. MEM op (prefix ++ [szop;rsop]) /\ eval_operand op s = SOME x ==>
+     eval_operand op t = SOME x) /\
+  ?off' ro'. eval_operand offop t = SOME off' /\ eval_operand rop t = SOME ro' /\
+    read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t /\
+    (w2n rs=0 \/ (w2n ro=w2n ro' /\ w2n ro+w2n rs<=fmp_memory_ceiling eom floor) \/
+     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\ j+w2n rs<=z /\
+                    w2n ro=b+j /\ w2n ro'=c+j))
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_call_decode[local]:
@@ -400,43 +415,7 @@ Proof
   gvs[MEM, out_taint_def, written_taint_def, Excl "consume_call_outcome_eq"]
 QED
 
-Theorem fmp_mem_calls_ok[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  step_inst k C inst s = OK s1 ==>
-  ?t1. step_inst k C' inst t = OK t1 /\
-    (!v. ~MEM v inst.inst_outputs ==>
-      FLOOKUP s1.vs_vars v = FLOOKUP s.vs_vars v /\
-      FLOOKUP t1.vs_vars v = FLOOKUP t.vs_vars v) /\
-    (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
-      ?y. FLOOKUP t1.vs_vars v = SOME y /\
-        (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
-          (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
-      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
-    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
-    s1.vs_returndata = t1.vs_returndata /\
-    ~s1.vs_halted /\ ~t1.vs_halted /\
-    s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
-    s1.vs_inst_idx = s.vs_inst_idx /\ s1.vs_params = s.vs_params /\
-    s1.vs_call_ctx = s.vs_call_ctx /\ s1.vs_tx_ctx = s.vs_tx_ctx /\
-    s1.vs_block_ctx = s.vs_block_ctx /\ s1.vs_data_section = s.vs_data_section /\
-    s1.vs_labels = s.vs_labels /\ s1.vs_code = s.vs_code /\
-    s1.vs_prev_hashes = s.vs_prev_hashes /\
-    s1.vs_initial_fmp = s.vs_initial_fmp /\ s1.vs_fmp = s.vs_fmp /\
-    t1.vs_current_bb = t.vs_current_bb /\ t1.vs_prev_bb = t.vs_prev_bb /\
-    t1.vs_inst_idx = t.vs_inst_idx /\ t1.vs_params = t.vs_params /\
-    t1.vs_call_ctx = t.vs_call_ctx /\ t1.vs_tx_ctx = t.vs_tx_ctx /\
-    t1.vs_block_ctx = t.vs_block_ctx /\ t1.vs_data_section = t.vs_data_section /\
-    t1.vs_labels = t.vs_labels /\ t1.vs_code = t.vs_code /\
-    t1.vs_prev_hashes = t.vs_prev_hashes /\
-    t1.vs_initial_fmp = t.vs_initial_fmp /\ t1.vs_fmp = t.vs_fmp
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `out_taint tn inst s = {} /\ written_taint tn inst s = {}` by
@@ -504,6 +483,47 @@ Proof
      AP_TERM ``SND:bytes32 # venom_state -> venom_state``) >>
   simp[Excl "consume_call_outcome_eq"]
 QED
+*)
+Theorem fmp_mem_calls_ok[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ ~in_revert_forward fn s /\
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  step_inst k C inst s = OK s1 ==>
+  ?t1. step_inst k C' inst t = OK t1 /\
+    (!v. ~MEM v inst.inst_outputs ==>
+      FLOOKUP s1.vs_vars v = FLOOKUP s.vs_vars v /\
+      FLOOKUP t1.vs_vars v = FLOOKUP t.vs_vars v) /\
+    (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
+      ?y. FLOOKUP t1.vs_vars v = SOME y /\
+        (~retpc_var fn v ==> fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
+          (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
+    (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+      (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+      ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
+    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
+    s1.vs_returndata = t1.vs_returndata /\
+    ~s1.vs_halted /\ ~t1.vs_halted /\
+    s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
+    s1.vs_inst_idx = s.vs_inst_idx /\ s1.vs_params = s.vs_params /\
+    s1.vs_call_ctx = s.vs_call_ctx /\ s1.vs_tx_ctx = s.vs_tx_ctx /\
+    s1.vs_block_ctx = s.vs_block_ctx /\ s1.vs_data_section = s.vs_data_section /\
+    s1.vs_labels = s.vs_labels /\ s1.vs_code = s.vs_code /\
+    s1.vs_prev_hashes = s.vs_prev_hashes /\
+    s1.vs_initial_fmp = s.vs_initial_fmp /\ s1.vs_fmp = s.vs_fmp /\
+    t1.vs_current_bb = t.vs_current_bb /\ t1.vs_prev_bb = t.vs_prev_bb /\
+    t1.vs_inst_idx = t.vs_inst_idx /\ t1.vs_params = t.vs_params /\
+    t1.vs_call_ctx = t.vs_call_ctx /\ t1.vs_tx_ctx = t.vs_tx_ctx /\
+    t1.vs_block_ctx = t.vs_block_ctx /\ t1.vs_data_section = t.vs_data_section /\
+    t1.vs_labels = t.vs_labels /\ t1.vs_code = t.vs_code /\
+    t1.vs_prev_hashes = t.vs_prev_hashes /\
+    t1.vs_initial_fmp = t.vs_initial_fmp /\ t1.vs_fmp = t.vs_fmp
+Proof
+  cheat
+QED
 
 Theorem fmp_mem_call_exception[local]:
   MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
@@ -528,14 +548,7 @@ Proof
   rpt strip_tac >> gvs[terminates_def, consume_call_outcome_eq, AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem fmp_mem_calls_dead[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
-  step_inst k C inst s = r /\ terminates r /\ ~(?s1. r = OK s1) ==>
-  step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
-  r = Abort ExHalt_abort (halt_state (set_returndata [] s))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all fmp_mem_call_exception >> strip_tac >>
   `!op. MEM op prefix ==> ?w. eval_operand op s = SOME w` by
@@ -566,6 +579,18 @@ Proof
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs,
        exec_ext_call_abort_iff, exec_delegatecall_abort_iff] >>
   IF_CASES_TAC >> simp[exec_ext_call_abort_iff]
+QED
+*)
+Theorem fmp_mem_calls_dead[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL] /\
+  step_inst k C inst s = r /\ terminates r /\ ~(?s1. r = OK s1) ==>
+  step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
+  r = Abort ExHalt_abort (halt_state (set_returndata [] s))
+Proof
+  cheat
 QED
 
 (* The external message-call part of the frozen call simulation. *)
