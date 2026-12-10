@@ -31,34 +31,21 @@ Proof
 QED
 
 Theorem append_local_copy_element_bound:
-  expr_sim_inv_mods mods cenv cx env es /\ locals_alloc_ok cenv env /\
+  expr_sim_inv_mods mods cenv cx env es /\
   FLOOKUP env.var_types id = SOME (ArrayT elem (Dynamic cap)) /\
-  evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME arr /\
-  evaluate_type (get_tenv cx) elem = SOME tv ==>
+  evaluate_type (get_tenv cx) elem = SOME tv /\
+  stmt_exprs_ok cenv (Append (NameTarget id) e) ==>
   type_memory_bytes cenv elem = type_memory_size tv /\
   type_memory_bytes cenv elem < 2 ** 64
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >>
-  `!ty t. evaluate_type (get_tenv cx) ty = SOME t ==>
-           type_memory_bytes cenv ty = type_memory_size t` by
-    (rpt strip_tac >> irule typedMemoryCopyTheory.typed_copy_memory_size >>
-     qexists_tac `get_tenv cx` >> fs[expr_sim_inv_mods_def] >>
-     rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  `type_memory_size arr < 2 ** 64` by
-    (fs[locals_alloc_ok_def] >>
-     qpat_assum `!id ty. FLOOKUP env.var_types id = SOME ty ==> _` drule >>
-     qpat_assum `!ty t. evaluate_type _ ty = SOME t ==> _`
-       (qspecl_then [`ArrayT elem (Dynamic cap)`,`arr`] (drule_then SUBST1_TAC)) >> simp[]) >>
-  `arr = ArrayTV tv (Dynamic cap) /\ 0 < cap` by
-    gvs[Once vyperValueTheory.evaluate_type_def, LET_THM, AllCaseEqs()] >>
-  qpat_assum `!ty t. evaluate_type _ ty = SOME t ==> _`
-    (qspecl_then [`elem`,`tv`] (drule_then SUBST1_TAC)) >>
-  simp[] >>
-  `type_memory_size tv <= cap * type_memory_size tv` by
-    (Cases_on `cap` >> gvs[arithmeticTheory.MULT_CLAUSES]) >>
-  qpat_x_assum `type_memory_size arr < _` mp_tac >>
-  simp[valueEncodingTheory.type_memory_size_def] >> decide_tac
-*)
-  cheat
+  strip_tac >> conj_tac
+  >- (irule typedMemoryCopyTheory.typed_copy_memory_size >>
+      qexists_tac `get_tenv cx` >> fs[expr_sim_inv_mods_def] >>
+      rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  Cases_on `is_word_type elem`
+  >- (drule_all stmtSimReturnTheory.word_type_sizes >> simp[]) >>
+  `cenv.ce_var_type id = SOME (ArrayT elem (Dynamic cap))` by
+    fs[expr_sim_inv_mods_def] >>
+  fs[stmt_exprs_ok_def, allocLimitsTheory.alloc_limits_stmt_def,
+     allocLimitsTheory.target_place_type_def]
 QED
