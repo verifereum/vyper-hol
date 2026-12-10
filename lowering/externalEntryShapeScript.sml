@@ -404,7 +404,7 @@ Proof
               simp[] >> metis_tac[]) >>
           irule shape_step_conseq >>
           qexistsl_tac [`compiler_label`, `\st. T`, `\u st. T`] >>
-          simp[] >> irule compile_external_function_body_shape >> simp[]) >>
+          simp[] >> irule compile_external_function_body_shape >> gvs[]) >>
       irule shape_step_conseq >>
       qexistsl_tac [`compiler_label`, `\st. T`, `\u st. T`] >>
       simp[] >> irule compile_entry_checks_shape) >>

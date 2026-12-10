@@ -7,7 +7,7 @@ Ancestors supportedProgramProps entryDispatchProps compileVyper
 
 Theorem runtime_linear_compile_layout_static:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ raw_shape_free_program tops /\
+  supported_program tops /\ raw_shape_free_program tops /\ runtime_extend_free tops /\
   check_contract F layouts addr [(NONE,tops)] = SOME art /\
   ~EXISTS external_has_defaults (FST (classify_functions tops)) /\
   venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME efn /\
@@ -150,7 +150,7 @@ QED
 
 Theorem source_runtime_external_packages:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ raw_shape_free_program tops /\
+  supported_program tops /\ raw_shape_free_program tops /\ runtime_extend_free tops /\
   check_contract F layouts addr [(NONE,tops)] = SOME art /\
   ~EXISTS external_has_defaults (FST (classify_functions tops)) /\
   venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME efn /\

@@ -1068,10 +1068,12 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule lower_vyper_runtime_unit_context_entry >> strip_tac >>
   reverse conj_tac >- metis_tac[lower_vyper_runtime_unit_raw_defaults] >>
-  drule lower_vyper_runtime_unit_source_unit_ok_shape_with_no_params >>
+  drule (Q.INST [`static` |-> `F`]
+          lower_vyper_runtime_unit_source_unit_ok_shape_with_no_params_mode) >>
   impl_tac
-  >- metis_tac[check_contract_runtime_bodies_shape_ok,
-               check_contract_internal_names_distinct] >>
+  >- metis_tac[SIMP_RULE bool_ss []
+                (Q.INST [`static` |-> `F`] check_contract_runtime_bodies_shape_ok_mode),
+               dynamic_raw_shape_free_program, check_contract_internal_names_distinct] >>
   strip_tac >>
   `entry_fn_first unit.cu_context` by
     fs[o1_source_unit_ok_def, unit_shape_ok_def] >>

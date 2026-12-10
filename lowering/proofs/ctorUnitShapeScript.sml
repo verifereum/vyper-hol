@@ -50,7 +50,8 @@ Theorem run_deploy_lowering_source_unit_ok_mode:
       is_nonreentrant nkey use_transient "__deploy" = SOME unit /\
     (has_constructor ==>
       cenv_static_mode_ok static cenv /\ cenv.ce_return_pc = NONE /\
-      ~supported_stmts_expr_exists (expr_shape_root_mode static) body) /\
+      ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+      (static ==> ~EXISTS stmt_has_extend body)) /\
     (~has_constructor ==> ctor_internal_fns = []) /\
     EVERY (internal_fn_shape_mode_ok static) ctor_internal_fns /\
     EVERY (\d. internal_label_ok (FST d))
@@ -125,7 +126,8 @@ Theorem run_deploy_lowering_source_unit_ok:
       is_nonreentrant nkey use_transient "__deploy" = SOME unit /\
     (has_constructor ==>
       cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
-      ~supported_stmts_expr_exists expr_shape_root body) /\
+      ~supported_stmts_expr_exists expr_shape_root body /\
+      ~EXISTS stmt_has_extend body) /\
     (~has_constructor ==> ctor_internal_fns = []) /\
     EVERY internal_fn_shape_ok ctor_internal_fns /\
     EVERY (\d. internal_label_ok (FST d))
