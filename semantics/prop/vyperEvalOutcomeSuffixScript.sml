@@ -4,7 +4,7 @@ Theory vyperEvalOutcomeSuffix
 Ancestors
   list pair option vyperMisc vyperState vyperInterpreter vyperCreate
   vyperStatePreservation vyperCallFrame vyperStorageBackend vyperCallOutcome
-  vyperCallOutcomeProps vyperPlaceFrames
+  vyperCallOutcomeProps vyperPlaceFrames vyperEvalFrame
 Libs monadsyntax pairLib evalWalkLib
 
 Definition outcomes_frame_def:
@@ -538,6 +538,38 @@ Proof
   rpt ASSIGN_OUTCOMES_FRAME_STEP
 QED
 
+Theorem outcomes_frame_recheck[local]:
+  outcomes_frame (recheck_target_indices cx ancestors)
+Proof
+  simp[outcomes_frame_def, recheck_target_indices_state]
+QED
+
+Theorem outcomes_frame_extend_storage_array[local]:
+  !slot. outcomes_frame (extend_storage_array cx tr slot tv vs)
+Proof
+  Induct_on `vs` >- simp[outcomes_frame_def, extend_storage_array_def, return_def] >>
+  rw[outcomes_frame_def, extend_storage_array_def] >>
+  rename1 `write_storage_slot cx tr slot tv v st` >>
+  Cases_on `write_storage_slot cx tr slot tv v st` >>
+  rename1 `write_storage_slot cx tr slot tv v st = (res,st')` >>
+  `outcomes_frame (write_storage_slot cx tr slot tv v)`
+    by simp[outcomes_frame_primitives] >>
+  drule_all outcomes_frame_result >> strip_tac >>
+  Cases_on `res` >> fs[outcomes_frame_def]
+QED
+
+Theorem outcomes_frame_extend_array_place[local]:
+  outcomes_frame (extend_array_place cx p v)
+Proof
+  map_every qid_spec_tac [`v`, `p`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  rpt (FIRST [CHANGED_TAC (simp_tac bool_ss
+      [outcomes_frame_places, outcomes_frame_write_place,
+       outcomes_frame_extend_storage_array]),
+    ASSIGN_OUTCOMES_FRAME_STEP])
+QED
+
 Theorem outcomes_frame_storage_observations[local]:
   outcomes_frame (record_storage_event observation) /\
   outcomes_frame record_storage_backend
@@ -560,7 +592,8 @@ val outcomes_suffix_frame_simps =
        outcomes_frame_adopt, outcomes_frame_storage_observations,
        outcomes_frame_places, outcomes_frame_write_place,
        outcomes_frame_get_place, outcomes_frame_append_place,
-       outcomes_frame_pop_place]));
+       outcomes_frame_pop_place, outcomes_frame_recheck,
+       outcomes_frame_extend_array_place]));
 
 Theorem outcomes_suffix_create_oracle:
   outcomes_suffix (create_oracle_result salt value code rof)
@@ -692,6 +725,13 @@ val OUTCOMES_CONSTRUCTOR_TAC =
   RULE_ASSUM_TAC (PURE_REWRITE_RULE lock_helper_defs) >>
   OUTCOMES_SUFFIX_TAC >> OUTCOMES_GUARD_TAC;
 
+Theorem outcomes_suffix_base_place[local]:
+  outcomes_suffix (eval_base_place cx t) =
+  outcomes_suffix (eval_target_reference cx t)
+Proof
+  simp[outcomes_suffix_def, eval_base_place_reference_bridge]
+QED
+
 Theorem eval_outcomes_suffix_mutual:
   (!cx s. outcomes_suffix (eval_stmt cx s)) /\
   (!cx ss. outcomes_suffix (eval_stmts cx ss)) /\
@@ -704,329 +744,206 @@ Theorem eval_outcomes_suffix_mutual:
   (!cx g v. outcomes_suffix (assign_tuple_targets cx g v)) /\
   (!cx gs vs. outcomes_suffix (assign_tuple_target_list cx gs vs))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
+  pure_rewrite_tac[outcomes_suffix_base_place] >>
   ho_match_mp_tac evaluate_ind >>
   map_every (fn n => conj_tac >- suspend ("c" ^ Int.toString n))
     (List.tabulate (60, fn n => n + 1)) >> suspend "c61"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c1]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c2]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c3]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c4]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c5]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c6]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c7]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c8]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c9]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c10]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c11]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c12]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c13]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c14]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c15]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c16]:
-  OUTCOMES_CONSTRUCTOR_TAC
+  OUTCOMES_CONSTRUCTOR_TAC >> fs[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c17]:
-  OUTCOMES_CONSTRUCTOR_TAC
+  OUTCOMES_CONSTRUCTOR_TAC >> fs[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c18]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c19]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c20]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c21]:
   rpt strip_tac >> simp_tac bool_ss [Once evaluate_def] >>
   OUTCOMES_SUFFIX_TAC >> gvs[] >>
   evalWalkLib.IH_TAC {stop = K false, normalise = REWRITE_RULE []}
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c22]:
-  OUTCOMES_CONSTRUCTOR_TAC
+  rpt strip_tac >> simp_tac bool_ss [Once evaluate_def] >>
+  OUTCOMES_SUFFIX_TAC >> gvs[] >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c23]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c24]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c25]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c26]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c27]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c28]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c29]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c30]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c31]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c32]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c33]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c34]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c35]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c36]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c37]:
   rpt strip_tac >> simp_tac bool_ss [Once evaluate_def] >>
   OUTCOMES_SUFFIX_TAC >> metis_tac[]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c38]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c39]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c40]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c41]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c42]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c43]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c44]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c45]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c46]:
   rpt strip_tac >> simp_tac bool_ss (Once evaluate_def :: lock_helper_defs) >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE lock_helper_defs) >>
   OUTCOMES_SUFFIX_TAC >> gvs[] >> OUTCOMES_GUARD_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c47]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c48]:
   rpt strip_tac >> simp_tac bool_ss (Once evaluate_def :: lock_helper_defs) >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE lock_helper_defs) >>
   OUTCOMES_SUFFIX_TAC >> gvs[] >> OUTCOMES_GUARD_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c49]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c50]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c51]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c52]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c53]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c54]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c55]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c56]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c57]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c58]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c59]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c60]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume eval_outcomes_suffix_mutual[c61]:
   OUTCOMES_CONSTRUCTOR_TAC
 QED
-*)
 
-(* Finalise eval_outcomes_suffix_mutual *)
+Finalise eval_outcomes_suffix_mutual
 
 Theorem eval_create_operands_outcome_suffix:
   eval_create_operands cx kind has_salt rof arg_tys literal_offset vs st = (res,st') ==>
