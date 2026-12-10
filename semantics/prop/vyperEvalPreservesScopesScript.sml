@@ -186,7 +186,7 @@ Proof
   metis_tac[recheck_target_indices_state, SND]
 QED
 
-Theorem extend_storage_array_scopes[local]:
+Theorem extend_storage_array_scopes:
   !cx tr slot tv vs st r st'. extend_storage_array cx tr slot tv vs st = (r,st') ==>
     st'.scopes = st.scopes
 Proof
