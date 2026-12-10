@@ -7543,7 +7543,6 @@ Theorem body_assign_other_empty_target_full[local]:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule body_assign_empty_target_typing >> strip_tac >>
   drule_all body_assign_empty_target_rhs_pre_with_support >> strip_tac >>
@@ -7586,6 +7585,10 @@ Proof
        (drule gas_admissible_result >> disch_then irule >>
         qexistsl_tac [`ee`, `gs`] >> simp[bind_def]) >>
      gvs[stmt_res_ok_def, target_place_res_ok_def, no_control_exc_def]) >>
+  Q.SUBGOAL_THEN
+    `has_length_word (expr_type e) \/
+     (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t)` ASSUME_TAC
+  >- simp[] >>
   drule_all assignPlacePureCodeTheory.assign_place_pure_empty_code >> strip_tac >>
   `stmt_env (gas_shadow_env T cenv) lctx ret_ty
       (Assign (BaseTarget (gas_shadow_target t)) (gas_shadow_expr e)) shadow_sa =
@@ -7604,16 +7607,23 @@ Proof
           (Q.INST [`sd` |-> `T`] gas_shadow_stmt_get_target_ptr_env)) >> simp[]) >>
      Cases_on `compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
        (gas_shadow_target t) shadow_sa` >> gvs[]) >>
-  `compile_store_at_loc cenv.ce_imm_alloca (FST tr) (Lit 0w) (FST (SND tr))
-      shadow_sp = ((),shadow_sb)` by
+  `(if has_length_word dty' then
+       compile_store_at_loc cenv.ce_imm_alloca (FST tr) (Lit 0w) (FST (SND tr)) shadow_sp
+     else
+       compile_store_empty_slots (gas_shadow_env T cenv) (FST tr) dty'
+         (if FST (SND tr) = SOME LocTransient then TSTORE else SSTORE) shadow_sp) =
+    ((),shadow_sb)` by
     (qpat_assum `stmt_env _ _ _ (Assign (BaseTarget (gas_shadow_target _)) _) _ = _`
        (mp_then Any mp_tac assignPlacePureCodeTheory.assign_place_pure_empty_code) >>
-     simp[]) >>
+     simp[gas_shadow_expr_type]) >>
   gvs[] >>
   `ci_mono sa st /\ ci_mono shadow_sa shadow_sp` by
      metis_tac[ci_mono_compile_get_target_ptr, pairTheory.SND] >>
   `ci_mono st sb /\ ci_mono shadow_sp shadow_sb` by
+    (Cases_on `has_length_word (case SND (SND tr) of SOME (ValPT ty) => ty
+                                | _ => expr_type e)` >> fs[] >-
      metis_tac[cj 2 ci_mono_stmt_helpers, pairTheory.SND] >>
+     metis_tac[cj 1 ci_mono_store_empty_slots, pairTheory.SND]) >>
   `fn_has_code sa st func /\ fn_has_code st sb func /\
    fn_has_code shadow_sa shadow_sp shadow_func` by
      metis_tac[ci_mono_def, fn_has_code_split] >>
@@ -7676,11 +7686,8 @@ Proof
   qpat_x_assum `res = INL p` SUBST_ALL_TAC >>
   disj1_tac >> qexists_tac `p` >> simp[] >>
   suspend "write"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_other_empty_target_full[write]:
   `eval_target_place cx t (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
      (INL p,mid)` by
@@ -7746,6 +7753,7 @@ Resume body_assign_other_empty_target_full[write]:
        (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_state_rel) >>
      disch_then (mp_tac o MATCH_MP state_rel_call_ctx_rel) >> simp[call_ctx_rel_def]) >>
   `has_length_word dty` by metis_tac[type_widens_to_has_length_word] >>
+  fs[exprLoweringTheory.value_type_place_def] >>
   `op_taint tn1 dst = {}` by fs[target_ptr_ok_def] >>
   `~block_is_terminated st` by
     metis_tac[placeRelayoutOpenTheory.compile_get_target_ptr_endpoint_open] >>
@@ -7781,9 +7789,7 @@ Resume body_assign_other_empty_target_full[write]:
   qpat_x_assum `wr = INL ()` SUBST_ALL_TAC >>
   suspend "normal"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_other_empty_target_full[static]:
   Cases_on `p` >> gvs[place_ptr_rel_def] >>
   rename1 `StoragePlace tr slot dtv` >>
@@ -7803,9 +7809,7 @@ Resume body_assign_other_empty_target_full[static]:
   conj_tac >- simp[halt_state_def, set_returndata_def] >>
   simp[stmt_exit_ptr_def, expr_exit_def, halt_exit_not_halt]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_other_empty_target_full[normal]:
   `ff.storage_trace = mid.storage_trace` by
     (drule write_place_storage_trace >> simp[]) >>
@@ -7841,9 +7845,7 @@ Resume body_assign_other_empty_target_full[normal]:
     suspend "memory_header" >>
   suspend "normal_tail"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_other_empty_target_full[memory_header]:
   disch_then SUBST_ALL_TAC >>
   `32 <= type_memory_size dtv` by
@@ -7873,9 +7875,7 @@ Resume body_assign_other_empty_target_full[memory_header]:
   `w2n w + 32 <= u.vs_alloca_next` by decide_tac >> simp[] >>
   suspend "memory_coverage"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_other_empty_target_full[memory_coverage]:
   qpat_x_assum `place_ptr_rel _ _ u (PlaceR p) _ _ _` mp_tac >>
   namedCases_on `p` ["tr slot tv", "id path", "src name0 path0"] >> simp[place_ptr_rel_def]
@@ -7917,9 +7917,7 @@ Resume body_assign_other_empty_target_full[memory_coverage]:
       qexistsl_tac [`provbase`,`provsize`] >> simp[] >> decide_tac) >>
   metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_other_empty_target_full[normal_tail]:
   `((loc = LocStorage \/ loc = LocTransient) ==> ~cx.txn.is_static)` by
     (Cases_on `loc` >> gvs[]) >>
@@ -7941,9 +7939,8 @@ Resume body_assign_other_empty_target_full[normal_tail]:
   simp[stmt_lands_def,cenv_top_ext_refl] >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* Finalise body_assign_other_empty_target_full[local] *)
+Finalise body_assign_other_empty_target_full[local]
 
 Theorem body_assign_other_empty_immutable_full[local]:
   !cx t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
