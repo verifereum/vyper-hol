@@ -56,7 +56,7 @@ Ancestors
   lowerDloadDefs ptrDiscipline ptrStaticDiscipline staticLayoutDefs venomState stateEquiv
   passSimulationDefs vfmState extCallOracle finite_map cfgWf dretDesugarDefs
   fcgDefs callLayoutDefs list rich_list
-  venomLayout arithmetic
+  venomLayout fmpRestoreCheck arithmetic
 
 (* ===== Equivalence up to dead bytes ===== *)
 
@@ -607,7 +607,9 @@ Definition pre_fmp_opcode_def:
 End
 
 Definition pre_fmp_ops_def:
-  pre_fmp_ops fn <=> EVERY (\inst. pre_fmp_opcode inst.inst_opcode) (fn_insts fn)
+  pre_fmp_ops fn <=>
+    EVERY (\inst. pre_fmp_opcode inst.inst_opcode \/
+                  MEM inst.inst_id (dalloca_restore_ids fn)) (fn_insts fn)
 End
 
 (* The per-function stage rows: what a run may assume of the function it

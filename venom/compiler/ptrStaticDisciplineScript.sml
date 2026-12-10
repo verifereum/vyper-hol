@@ -17,7 +17,7 @@
  *)
 Theory ptrStaticDiscipline
 Ancestors
-  ptrDiscipline venomInst list pred_set
+  ptrDiscipline fmpRestoreCheck venomInst list pred_set
 
 (* Why: as ptr_use_ok, but an LT/GT/EQ of two variables is allowed even
    when only one of them is still a syntactic pointer; access_ok requires
@@ -48,6 +48,7 @@ End
 Definition fn_static_ptr_ok_def:
   fn_static_ptr_ok P fn <=>
     (!inst. MEM inst (fn_insts fn) ==>
+            MEM inst.inst_id (dalloca_restore_ids fn) \/
             inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
             inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
             inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\

@@ -57,6 +57,7 @@ Ancestors
   list pred_set finite_map pair words venomInst venomState
   venomExecSemantics codegenRel contextCodegenRel memLocDefs
   pointerConfinedDefs passSimulationDefs unitShapeDefs
+  fmpRestoreCheck
 
 (* ===== The syntactic part ===== *)
 
@@ -151,6 +152,7 @@ Definition fn_ptr_ok_def:
   fn_ptr_ok P fn <=>
     fn.fn_forced_alloc_positions = FEMPTY /\
     (!inst. MEM inst (fn_insts fn) ==>
+            MEM inst.inst_id (dalloca_restore_ids fn) \/
             inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
             inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
             inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\
