@@ -60,14 +60,19 @@ Proof
         constant_values mods dst (MAP SND (subst_consts_fields_mods A fs)) = SOME vs /\
         (!a. MEM a (vyperSubscriptOverlap$accesses_named_exprs
             (subst_consts_fields_mods A fs)) ==> a = vyperSubscriptOverlap$RiskyAcc)))` by
-    (rpt gen_tac >> strip_tac >> ho_match_mp_tac subst_consts_expr_mods_ind >>
+    (qpat_x_assum `check_contract _ _ _ _ = _` kall_tac >>
+     qpat_x_assum `!s ts. MEM (s,ts) mods ==> _` kall_tac >>
+     qpat_x_assum `ALOOKUP (consts_env_mods mods) _ = _` kall_tac >>
+     rpt gen_tac >> strip_tac >> ho_match_mp_tac subst_consts_expr_mods_ind >>
      simp[constant_expr_def, subst_consts_expr_mods_def, expr_type_def, SF ETA_ss] >>
      simp[constant_value_def] >>
      simp[vyperSubscriptOverlapTheory.accesses_expr_def] >>
-     rpt strip_tac >> gvs[]
+     rpt (gen_tac ORELSE disch_then strip_assume_tac) >> gvs[] >>
+     rpt strip_tac
      >>~- ([`well_typed_expr _ (TopLevelName _ _)`],
+            rename1 `well_typed_expr env (TopLevelName ty (ns,constant_name))` >>
             qpat_assum `!src id v. declared_constant _ _ _ /\ _ ==> _`
-              (qspecl_then [`ns`,`id'`,`v`] mp_tac) >>
+              (qspecl_then [`ns`,`constant_name`,`v`] mp_tac) >>
             impl_tac >- fs[constant_value_def] >>
             disch_then (qx_choose_then `replacement` strip_assume_tac) >>
             qpat_x_assum `well_typed_expr _ (TopLevelName _ _)` mp_tac >>
@@ -96,7 +101,9 @@ Resume checked_linked_constant_replacement_value[replacement_structure]:
      rename1 `well_typed_expr env (TypeBuiltin ty bt target es)` >>
        Cases_on `constant_values mods ref es` >> gvs[well_typed_expr_def],
      rename1 `well_typed_expr env (IfExp ty test yes no)` >>
-       Cases_on `constant_value mods ref test` >> gvs[well_typed_expr_def] >>
+       qpat_x_assum `well_typed_expr env (IfExp ty test yes no)`
+         (strip_assume_tac o ONCE_REWRITE_RULE [well_typed_expr_def]) >>
+       Cases_on `constant_value mods ref test` >> gvs[] >>
        rename1 `constant_value mods ref test = SOME cv` >> Cases_on `cv` >> gvs[] >>
        Cases_on `constant_value mods ref yes` >>
        Cases_on `constant_value mods ref no` >> gvs[],
