@@ -224,13 +224,24 @@ Proof
   simp[rb_compile_materialize_vv_for, rb_step_return_for, rb_value_ok_for_def, rb_mk_ptr_for]
 QED
 
+Theorem rb_lower_mapping_key_for[local]:
+  rb_env_ok_for source_checks ce /\
+  rb_step_for source_checks (rb_value_ok_for source_checks) (cfn ce (expr_type e) e) ==>
+  rb_step_for source_checks (rb_operand_ok_for source_checks) (lower_mapping_key cfn ce kt e)
+Proof
+  strip_tac >> pure_rewrite_tac[lower_mapping_key_def] >>
+  IF_CASES_TAC >> simp[rb_lower_value_for] >>
+  Cases_on `bytestring_literal_hash e` >> simp[rb_step_return_for] >>
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >>
+  simp[rb_lower_value_for, rb_compile_bytestring_hash_for]
+QED
+
 Theorem rb_compile_subscript_for:
   (rb_env_ok_for source_checks) ce /\ (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty be) /\
   (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce (expr_type ie) ie) /\
   (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty ie) ==>
   (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_subscript cfn ce ret_ty ty be ie)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> pure_rewrite_tac[compile_subscript_def] >>
   irule rb_step_bind_for >> qexists_tac `(rb_value_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[] >> gen_tac >> strip_tac >>
@@ -245,28 +256,20 @@ Proof
       >~ [`compile_tuple_subscript _ _`] >- suspend "tuple"
       >> suspend "array") >>
   simp[] >> irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-  reverse conj_tac >- simp[rb_lower_value_for] >> gen_tac >> strip_tac >>
-  irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-  reverse conj_tac
-  >- (IF_CASES_TAC >> simp[rb_compile_keccak256_key_for, rb_step_return_for]) >>
+  reverse conj_tac >- simp[rb_lower_mapping_key_for] >>
   gen_tac >> strip_tac >>
   irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
   simp[rb_compile_mapping_subscript_for, rb_value_operand_for, rb_step_return_for,
        rb_value_ok_for_def, rb_mk_ptr_for]
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume rb_compile_subscript_for[tuple]:
   markerLib.RESUME_TAC >>
   (irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
    simp[rb_compile_tuple_subscript_for, rb_value_operand_for, rb_step_return_for,
         rb_value_ok_for_def, rb_mk_ptr_for])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume rb_compile_subscript_for[array]:
   markerLib.RESUME_TAC >>
   (irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
@@ -276,16 +279,12 @@ Resume rb_compile_subscript_for[array]:
    irule rb_compile_array_subscript_for >> simp[rb_value_operand_for] >>
    gen_tac >> strip_tac >> irule rb_compile_ptr_load_for >> gvs[rb_env_ok_for_def])
 QED
-*)
-(* Finalise rb_compile_subscript_for *)
+Finalise rb_compile_subscript_for
 
 Theorem rb_ext_call_arg_value_for[local]:
   !vv. (rb_value_ok_for source_checks) vv ==> (rb_value_ok_for source_checks) (ext_call_arg_value ty vv)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   Cases >> simp[ext_call_arg_value_def, rb_value_ok_for_def]
-*)
-  cheat
 QED
 
 Theorem rb_compile_ext_call_args_for:
