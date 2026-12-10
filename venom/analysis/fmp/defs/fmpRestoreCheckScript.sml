@@ -19,6 +19,7 @@ Definition dalloca_restore_ids_def:
         MAP (\(_,_,inst). inst.inst_id)
           (FILTER (\(lbl,idx,inst).
             inst.inst_opcode = SETFMP /\ inst.inst_outputs = [] /\
+            FILTER (\other. other.inst_id = inst.inst_id) insts = [inst] /\
             case inst.inst_operands of
               [Var v] =>
                 (case FILTER (\(_,_,def). MEM v def.inst_outputs) points of
