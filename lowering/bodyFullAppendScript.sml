@@ -2136,17 +2136,13 @@ Theorem append_nested_storage_cont_framed[local]:
       (ctx_has_dalloca ctx ==> !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==>
         allocas_below_fmp s))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `!x. lo <> 0 /\ cenv.ce_imm_alloca = SOME (Var x) ==> not_fresh_at sm x` by
     (metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_imm_base,
                freshWritesTheory.not_fresh_at_mono]) >>
   suspend "classify"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume append_nested_storage_cont_framed[classify]:
   `ptrDiscipline$ctx_has_dalloca ctx ==>
     !pre i post u. emitted_insts sm sb = pre ++ i::post /\
@@ -2211,9 +2207,7 @@ Resume append_nested_storage_cont_framed[classify]:
   >- suspend "success"
   >> suspend "capacity"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume append_nested_storage_cont_framed[success]:
   Cases_on `cx.txn.is_static` >- suspend "static" >>
   `~t.vs_call_ctx.cc_static` by simp[] >>
@@ -2229,9 +2223,7 @@ Resume append_nested_storage_cont_framed[success]:
      simp[vyperStorageBackendTheory.set_storage_def]) >>
   suspend "source_success"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume append_nested_storage_cont_framed[source_success]:
   `allocas_from lo t` by fs[bodyPtrDefsTheory.ghost_inv_at_def] >>
   `len = w2n (if tr then tload slot t else sload slot t)` by simp[Abbr `len`] >>
@@ -2348,9 +2340,7 @@ Resume append_nested_storage_cont_framed[source_success]:
      irule (INST_TYPE [alpha |-> ``:256``] stmtSimDefsTheory.alloca_frame_of_mem_frame) >>
      simp[] >> qexistsl_tac [`H`, `ctx`, `cx`, `func`] >> simp[]) >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume append_nested_storage_cont_framed[capacity]:
   `append_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic cap))) v mid =
      (INR (Error (RuntimeError "append full storage array")),mid)` by
@@ -2373,9 +2363,7 @@ Resume append_nested_storage_cont_framed[capacity]:
   fs[fragGasModeTheory.gas_marked_path_def] >>
   suspend "capacity_joint"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume append_nested_storage_cont_framed[capacity_joint]:
   rename1 `gas_path_mem ctx func t 0 (Abort Revert_abort (r with vs_inst_idx := jm))` >>
   `r with vs_inst_idx := jm = r with vs_inst_idx := j` by
@@ -2400,9 +2388,7 @@ Resume append_nested_storage_cont_framed[capacity_joint]:
      irule ptrSafetyTransportTheory.gas_path_ptr_from_no_dead >> first_assum ACCEPT_TAC) >>
   suspend "capacity_exit"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume append_nested_storage_cont_framed[capacity_exit]:
   `!tail. append_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic cap))) v
        (mid with gas_obs := tail) =
@@ -2416,9 +2402,7 @@ Resume append_nested_storage_cont_framed[capacity_exit]:
   simp[fragExecTheory.exit_result_def, bodyPtrDefsTheory.stmt_exit_ptr_def,
     exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def]) >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume append_nested_storage_cont_framed[static]:
   `allocas_from lo t` by fs[bodyPtrDefsTheory.ghost_inv_at_def] >>
   `w2n (if tr then tload slot t else sload slot t) < cap` by simp[] >>
@@ -2441,9 +2425,8 @@ Resume append_nested_storage_cont_framed[static]:
     simp[fragExecTheory.exit_result_def, bodyPtrDefsTheory.stmt_exit_ptr_def,
       exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def]) >> simp[]
 QED
-*)
 
-(* Finalise append_nested_storage_cont_framed[local] *)
+Finalise append_nested_storage_cont_framed[local]
 
 Theorem append_outcome_scopes[local]:
   eval_stmt cx (Append bt e) es = (res,ee) ==>
@@ -6190,6 +6173,21 @@ QED
 
 (* Finalise body_append_nested_frag_full[local] *)
 
+Theorem eval_append_toplevel_no_recheck[local]:
+  eval_stmt cx (Append (TopLevelNameTarget nid) e) =
+    bind (eval_target_place cx (TopLevelNameTarget nid)) (\p.
+      bind (eval_expr cx e) (\raw. bind (read_result cx raw) (append_place cx p)))
+Proof
+  PairCases_on `nid` >>
+  `recheck_target_indices cx [] = return ()` by
+    simp[FUN_EQ_THM, recheck_target_indices_def] >>
+  simp[FUN_EQ_THM, eval_target_place_eq, cj 2 eval_base_place_eqs,
+       Once evaluate_def, bind_def, ignore_bind_def, return_def] >>
+  gen_tac >> simp[Once evaluate_def, bind_def, ignore_bind_def,
+                  recheck_target_indices_def, return_def, pairTheory.UNCURRY_VAR] >>
+  rpt CASE_TAC >> gvs[bind_def, return_def, recheck_target_indices_def]
+QED
+
 Theorem body_append_storage_word_frag_full:
   !cx nid e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv
     env env' ret_ty lctx RetQ es elem cap.
@@ -6221,7 +6219,6 @@ Theorem body_append_storage_word_frag_full:
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Append (TopLevelNameTarget nid) e)))
     (eval_stmt cx (Append (TopLevelNameTarget nid) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >> PairCases_on `nid` >>
   drule_all_then (qx_choosel_then [`ts`,`tr`,`rslot`,`tv`] strip_assume_tac)
     bodyAppendToplevelWordEntryTheory.append_toplevel_word_layout_mods >>
@@ -6260,11 +6257,8 @@ Proof
   simp[] >>
   reverse conj_tac >- (rpt strip_tac >> gvs[] >> qexists_tac `cenv` >> simp[]) >>
   suspend "place_mods"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[place_mods]:
   qabbrev_tac `place = StoragePlace tr (n2w rslot) (ArrayTV tv (Dynamic cap))` >>
   qabbrev_tac `root = StorageRoot tr rslot (ArrayTV tv (Dynamic cap))` >>
@@ -6281,7 +6275,7 @@ Resume body_append_storage_word_frag_full[place_mods]:
     (irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >> simp[] >>
      qexistsl_tac [`G0`, `observed`, `INL place`, `s0`, `tn0`] >>
      simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules]) >>
-  pure_once_rewrite_tac[vyperInterpreterTheory.evaluate_def] >>
+  pure_once_rewrite_tac[eval_append_toplevel_no_recheck] >>
   pure_rewrite_tac[GSYM bind_assoc] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   conj_tac >- simp[vyperStorageTraceTheory.storage_trace_frame_bind,
@@ -6300,9 +6294,7 @@ Resume body_append_storage_word_frag_full[place_mods]:
         G = G0 /\ tn = tn0 /\ u = s0` >> simp[] >>
   suspend "root_mods"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[root_mods]:
   rpt strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -6350,9 +6342,7 @@ Resume body_append_storage_word_frag_full[root_mods]:
      qpat_assum `supported_stmt _ _ _` (irule_at Any) >> simp[]) >>
   suspend "rhs_code_mods"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[rhs_code_mods]:
   qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
   qpat_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _`
@@ -6390,9 +6380,7 @@ Resume body_append_storage_word_frag_full[rhs_code_mods]:
     fs[loweringPostsTheory.ret_pc_ok_def] >>
   suspend "rhs_sim_mods"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[rhs_sim_mods]:
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok mid` by
     drule_then ACCEPT_TAC bodyFullBopOperandEntryTheory.expr_body_pre_mods_value_admissible >>
@@ -6427,9 +6415,7 @@ Resume body_append_storage_word_frag_full[rhs_sim_mods]:
   conj_tac >- suspend "rhs_exit_mods" >>
   simp_tac (srw_ss()) [Abbr `Q1`] >> suspend "suffix_mods"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[rhs_exit_mods]:
   simp[Abbr `R1`] >> rpt gen_tac >>
   rpt (pop_assum kall_tac) >>
@@ -6441,9 +6427,7 @@ Resume body_append_storage_word_frag_full[rhs_exit_mods]:
                               exprSimDefsTheory.halt_exit_def]) >>
   simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[suffix_mods]:
   rpt strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid'.storage_trace) mid'.storage_trace` by
@@ -6484,9 +6468,7 @@ Resume body_append_storage_word_frag_full[suffix_mods]:
     suspend "admissible_mods" >>
   suspend "word_mods"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[horizon_mods]:
   qx_gen_tac `H` >> disch_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid'.storage_trace ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
@@ -6504,11 +6486,9 @@ Resume body_append_storage_word_frag_full[horizon_mods]:
   simp[Abbr `root`,listTheory.MEM_APPEND] >>
   gvs[vyperStorageFootprintTheory.valid_horizon_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[admissible_mods]:
   qpat_assum `gas_admissible (eval_stmt _ _) _ es`
-    (mp_tac o ONCE_REWRITE_RULE [vyperInterpreterTheory.evaluate_def]) >>
+    (mp_tac o REWRITE_RULE [eval_append_toplevel_no_recheck]) >>
   qpat_assum `!tail. eval_target_place _ _ (es with gas_obs := tail) = _` mp_tac >>
   qpat_assum `!tail. bind (eval_expr cx e) (read_result cx) _ = _` mp_tac >>
   qpat_assum `mid = observed with gas_obs := []` mp_tac >>
@@ -6525,8 +6505,6 @@ Resume body_append_storage_word_frag_full[admissible_mods]:
   qpat_assum `!tail. bind (eval_expr cx e) (read_result cx) _ = _`
     (qspec_then `gs` (fn replay => simp[replay]))
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[word_mods]:
   `env.type_defs = get_tenv cx` by
     (qpat_assum `expr_sim_inv_mods mods cenv cx env es`
@@ -6561,8 +6539,6 @@ Resume body_append_storage_word_frag_full[word_mods]:
     (drule_all bodySliceCodeSourceModsTheory.slice_lower_word_shape_mods >> simp[]) >>
   suspend "word_frame_mods"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[word_frame_mods]:
   `mid.scopes = es.scopes` by simp[Abbr `observed`] >>
   `alloca_frame cenv es sa s0 cenv mid' t` by
@@ -6594,8 +6570,6 @@ Resume body_append_storage_word_frag_full[word_frame_mods]:
       map_every assume_tac (CONJUNCTS (REWRITE_RULE [ghost_kept_at_def,s_eq] th)))) >>
   suspend "word_landing_mods"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_storage_word_frag_full[word_landing_mods]:
   qunabbrev_tac `place` >>
   qpat_assum `cenv.ce_modules = mods` (SUBST1_TAC o SYM) >>
@@ -6620,8 +6594,7 @@ Resume body_append_storage_word_frag_full[word_landing_mods]:
   conj_tac >- (qexistsl_tac [`aid`,`off`,`sz`] >> simp[] >> first_assum ACCEPT_TAC) >>
   fs[pred_setTheory.SUBSET_DEF]
 QED
-*)
-(* Finalise body_append_storage_word_frag_full *)
+Finalise body_append_storage_word_frag_full
 
 Theorem body_append_storage_aggregate_frag_full[local]:
   !cx nid e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv
@@ -6680,7 +6653,6 @@ Proof
 QED
 
 Resume body_append_storage_aggregate_frag_full[compose]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `cenv' = cenv` by
     (drule_all_then (assume_tac o cj 1) stmtSimAppendResolvedTheory.append_resolved_target_prefix >> simp[]) >>
   irule append_return_buf_sep >> asm_simp_tac bool_ss [] >>
@@ -6699,7 +6671,7 @@ Resume body_append_storage_aggregate_frag_full[compose]:
     (irule gas_outcome_full_pure >> simp[] >>
      qexistsl_tac [`G0`, `observed`, `INL place`, `s0`, `tn0`] >>
      simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules]) >>
-  pure_once_rewrite_tac[vyperInterpreterTheory.evaluate_def] >>
+  pure_once_rewrite_tac[eval_append_toplevel_no_recheck] >>
   pure_rewrite_tac[GSYM bind_assoc] >>
   irule gas_outcome_full_bind_all >>
   conj_tac >- simp[vyperStorageTraceTheory.storage_trace_frame_bind,
@@ -6717,8 +6689,6 @@ Resume body_append_storage_aggregate_frag_full[compose]:
   qexists_tac `\H res ee G tn u. res = INL place /\ ee = observed with gas_obs := [] /\
         G = G0 /\ tn = tn0 /\ u = s0` >> simp[] >>
   suspend "after_root"
-*)
-  cheat
 QED
 
 Resume body_append_storage_aggregate_frag_full[after_root]:
