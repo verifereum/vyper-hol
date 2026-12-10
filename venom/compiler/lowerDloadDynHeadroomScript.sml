@@ -8,7 +8,9 @@ Theory lowerDloadDynHeadroom
 Ancestors
   lowerDloadDefs ptrDiscipline unitMemInv contextRawReachable ctxLookupAgree
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_raw_dyn_headroom:
+  mem_inv dload_headroom_ok C vs /\ raw_reachable vs C fn inst s ==>
+  s.vs_alloca_next + 32 * ctx_dload_count C <= dyn_floor C vs
 Proof
   strip_tac >>
   `s.vs_initial_fmp = vs.vs_initial_fmp` by
@@ -18,12 +20,6 @@ Proof
      metis_tac[]) >>
   fs[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def] >>
   rw[] >> fs[] >>
-  TRY (qpat_x_assum `s.vs_initial_fmp = _` SUBST_ALL_TAC) >> decide_tac
-QED
-*)
-Theorem ld_raw_dyn_headroom:
-  mem_inv dload_headroom_ok C vs /\ raw_reachable vs C fn inst s ==>
-  s.vs_alloca_next + 32 * ctx_dload_count C <= dyn_floor C vs
-Proof
-  cheat
+  gvs[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED

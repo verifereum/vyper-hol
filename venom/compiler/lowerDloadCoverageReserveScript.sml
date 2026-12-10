@@ -25,7 +25,19 @@ Proof
   drule_all ld_indexed_reserve_bound >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_configured_scratch_headroom:
+  keys = set (MAP (\j. j.inst_id)
+    (FILTER (\j. j.inst_opcode = ALLOCA) (fn_insts gn))) DIFF
+    set (MAP (\j. j.inst_id) (fn_insts fn)) /\
+  lower_dload_function_supply fa fn = (gn,fb) /\ q IN keys /\
+  ld_alloc_account keys (32 * SUM (MAP CARD ss)) A s t /\
+  callee_first names C.ctx_functions /\ ld_stack_origin vs C stk fn s0 /\
+  LIST_REL (\a f. CARD a <= LENGTH (FILTER (\i. i.inst_opcode = DLOAD)
+    (fn_insts f.cf_fn))) ss stk /\ dload_headroom_ok C fn inst s ==>
+  t.vs_alloca_next < dimword (:256) /\
+  (FLOOKUP t.vs_allocas q = NONE ==> t.vs_alloca_next + 32 < dimword (:256)) /\
+  t.vs_alloca_next <= dyn_floor C s /\
+  (FLOOKUP t.vs_allocas q = NONE ==> t.vs_alloca_next + 32 <= dyn_floor C s)
 Proof
   strip_tac >>
   drule_all ld_configured_insert_reserve >> strip_tac >>
@@ -46,22 +58,6 @@ Proof
   POP_ASSUM_LIST (K ALL_TAC) >>
   rewrite_tac[dload_headroom_ok_def, dyn_floor_def, GSYM ctx_has_dalloca_def] >>
   Cases_on `ctx_has_dalloca C` >> asm_rewrite_tac[] >>
-  rpt strip_tac >> res_tac >> fs[] >> decide_tac
-QED
-*)
-Theorem ld_configured_scratch_headroom:
-  keys = set (MAP (\j. j.inst_id)
-    (FILTER (\j. j.inst_opcode = ALLOCA) (fn_insts gn))) DIFF
-    set (MAP (\j. j.inst_id) (fn_insts fn)) /\
-  lower_dload_function_supply fa fn = (gn,fb) /\ q IN keys /\
-  ld_alloc_account keys (32 * SUM (MAP CARD ss)) A s t /\
-  callee_first names C.ctx_functions /\ ld_stack_origin vs C stk fn s0 /\
-  LIST_REL (\a f. CARD a <= LENGTH (FILTER (\i. i.inst_opcode = DLOAD)
-    (fn_insts f.cf_fn))) ss stk /\ dload_headroom_ok C fn inst s ==>
-  t.vs_alloca_next < dimword (:256) /\
-  (FLOOKUP t.vs_allocas q = NONE ==> t.vs_alloca_next + 32 < dimword (:256)) /\
-  t.vs_alloca_next <= dyn_floor C s /\
-  (FLOOKUP t.vs_allocas q = NONE ==> t.vs_alloca_next + 32 <= dyn_floor C s)
-Proof
-  cheat
+  rpt strip_tac >> res_tac >> fs[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED

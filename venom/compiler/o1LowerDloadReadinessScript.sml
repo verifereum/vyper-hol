@@ -5,16 +5,14 @@ Ancestors
 
 (* This is a raw-reachability boundary, not a projection from the occurrence
    relation. The latter's return rule needs a separate semantic bridge. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[mem_inv_raw_reachable, dload_headroom_ok_def] >> metis_tac[]
-QED
-*)
 Theorem ld_reachable_headroom:
   mem_inv dload_headroom_ok C vs /\ raw_reachable vs C fn inst s ==>
   s.vs_alloca_next + 32 * ctx_dload_count C < dimword (:256)
 Proof
-  cheat
+  simp[mem_inv_raw_reachable] >> strip_tac >>
+  first_x_assum drule >>
+  simp[dload_headroom_ok_def, wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED
 
 Theorem ld_next_headroom:

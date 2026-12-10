@@ -4,17 +4,14 @@ Ancestors
   contextCodegenRel venomExecProofs venomExecSemantics venomState
   finite_map list words
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[mem_inv_raw_reachable] >> rpt strip_tac >>
-  first_x_assum drule >> simp[dload_headroom_ok_def] >> decide_tac
-QED
-*)
 Theorem dload_reachable_frontier_bound:
   mem_inv dload_headroom_ok C vs /\ raw_reachable vs C fn inst s ==>
   s.vs_alloca_next < dimword (:256)
 Proof
-  cheat
+  simp[mem_inv_raw_reachable] >> rpt strip_tac >>
+  first_x_assum drule >>
+  simp[dload_headroom_ok_def, wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED
 
 Theorem dload_enters_block_allocations:
@@ -46,7 +43,15 @@ QED
 
 (* With DALLOCA the headroom package also keeps the frontier below the
    initial free memory pointer, so it lies at or below the dynamic floor. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem dload_active_entry_dyn_floor:
+  mem_inv dload_headroom_ok C vs /\
+  C.ctx_entry = SOME name /\
+  lookup_function name C.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME lbl /\
+  enters_block fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
+  active_inst fn inst s ==>
+  vs.vs_alloca_next <= dyn_floor C vs
 Proof
   strip_tac >>
   `raw_reachable vs C fn inst s` by
@@ -60,18 +65,5 @@ Proof
   simp[mem_inv_raw_reachable] >> strip_tac >>
   first_x_assum drule >>
   simp[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def] >>
-  rw[] >> gvs[] >> decide_tac
-QED
-*)
-Theorem dload_active_entry_dyn_floor:
-  mem_inv dload_headroom_ok C vs /\
-  C.ctx_entry = SOME name /\
-  lookup_function name C.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\
-  enters_block fn
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
-  active_inst fn inst s ==>
-  vs.vs_alloca_next <= dyn_floor C vs
-Proof
-  cheat
+  rw[] >> gvs[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >> decide_tac
 QED

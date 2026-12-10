@@ -40,16 +40,12 @@ Proof
   rpt strip_tac >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[dload_headroom_ok_def] >> decide_tac
-QED
-*)
 Theorem dload_headroom_one_scratch:
   dload_headroom_ok ctx fn inst s /\ 0 < ctx_dload_count ctx ==>
   s.vs_alloca_next + 32 < dimword (:256)
 Proof
-  cheat
+  simp[dload_headroom_ok_def, wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED
 
 Theorem positive_site_pair_unique:

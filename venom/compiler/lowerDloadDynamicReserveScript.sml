@@ -56,13 +56,6 @@ Proof
   simp[MAP_COMPOSE, combinTheory.o_DEF] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all ld_indexed_reserve_bound >> strip_tac >>
-  drule ld_alloc_account_frontier >>
-  gvs[dload_headroom_ok_def] >> decide_tac
-QED
-*)
 Theorem ld_indexed_reserve_nowrap:
   callee_first names C.ctx_functions /\ ld_stack_origin vs C stk fn s0 /\
   CARD A <= LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts fn)) /\
@@ -72,5 +65,8 @@ Theorem ld_indexed_reserve_nowrap:
   dload_headroom_ok C fn inst s ==>
   t.vs_alloca_next < dimword (:256)
 Proof
-  cheat
+  strip_tac >> drule_all ld_indexed_reserve_bound >> strip_tac >>
+  drule ld_alloc_account_frontier >>
+  gvs[dload_headroom_ok_def, wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED
