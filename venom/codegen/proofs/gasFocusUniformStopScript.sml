@@ -3562,42 +3562,6 @@ QED
 
 Finalise focus_uniform_frontier_for
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all_then (fn th => assume_tac th >>
-    strip_assume_tac (REWRITE_RULE [codegen_context_obligations_def] th))
-    focus_false_codegen_context >>
-  `fin = asm_opt_finalizer ==> focus_s7_symbolic_context out.po_unit prog` by
-    (disch_tac >> qpat_assum `fin = asm_opt_finalizer ==> label_flow_ok _ /\ _`
-      (fn th => drule_then (map_every assume_tac o CONJUNCTS) th) >>
-     drule_all_then assume_tac focus_opt_label_flow >>
-     drule_all_then strip_assume_tac focus_opt_static_assembly >>
-     asm_rewrite_tac[focus_s7_symbolic_context_def]) >>
-  `vs0.vs_gas_readings = gas_readings es0` by
-    (qpat_assum `asm_frame_rel_tail [] prog' _ _ _ _`
-       (mp_tac o CONJUNCT2 o REWRITE_RULE [asm_frame_rel_tail_def]) >>
-     simp[entry_asm_state_def]) >>
-  mp_tac (BETA_RULE (Q.INST
-    [`asm_lo` |-> `SND (compute_label_offsets prog)`,
-     `symbolic` |-> `sym_steps prog (asm_data_env prog vs0.vs_code)`,
-     `frame` |-> `normal_frame_symbolic_plan
-       (asm_data_env prog vs0.vs_code) rpolicy out.po_unit cpl prog vs0 es0`]
-    focus_uniform_frontier_for)) >>
-  `fin = asm_opt_finalizer ==> label_flow_ok unit.cu_context /\
-     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
-        ~MEM (Label "code_end") inst.inst_operands) /\
-     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
-                       ds.ds_items) unit.cu_data_segment /\
-     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
-                  MEM (Label "runtime_begin") inst.inst_operands) ==>
-       EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)` by
-    (disch_tac >> qpat_assum `fin = asm_opt_finalizer ==> label_flow_ok _ /\ _`
-       (fn th => mp_tac th >> asm_rewrite_tac [] >> metis_tac[])) >>
-  (impl_tac >- suspend "premises") >>
-  disch_then (fn th => BETA_TAC >> ACCEPT_TAC th)
-QED
-*)
 Theorem focus_uniform_frontier:
   o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
     o1_source_unit_ok unit /\ unit_entry_no_params unit /\
@@ -4003,11 +3967,42 @@ Theorem focus_uniform_frontier:
         eval_operands ops s9 = SOME args /\ setup_callee callee args s9 = SOME ent)) \/
     (inst9.inst_opcode <> INVOKE /\ ?err. step_inst 0 (stage 9) inst9 s9 = Error err))
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then (fn th => assume_tac th >>
+    strip_assume_tac (REWRITE_RULE [codegen_context_obligations_def] th))
+    focus_false_codegen_context >>
+  `fin = asm_opt_finalizer ==> focus_s7_symbolic_context out.po_unit prog` by
+    (disch_tac >> qpat_assum `fin = asm_opt_finalizer ==> label_flow_ok _ /\ _`
+      (fn th => drule_then (map_every assume_tac o CONJUNCTS) th) >>
+     drule_all_then assume_tac focus_opt_label_flow >>
+     drule_all_then strip_assume_tac focus_opt_static_assembly >>
+     asm_rewrite_tac[focus_s7_symbolic_context_def]) >>
+  `vs0.vs_gas_readings = gas_readings es0` by
+    (qpat_assum `asm_frame_rel_tail [] prog' _ _ _ _`
+       (mp_tac o CONJUNCT2 o REWRITE_RULE [asm_frame_rel_tail_def]) >>
+     simp[entry_asm_state_def]) >>
+  rename1 `fmp_variant_room (SOME raw_fmp) _ _` >>
+  `w2n vs0.vs_initial_fmp <= w2n raw_fmp` by fs[fmp_variant_room_def] >>
+  mp_tac (BETA_RULE (Q.INST
+    [`fmp:bytes32` |-> `raw_fmp`, `asm_lo` |-> `SND (compute_label_offsets prog)`,
+     `symbolic` |-> `sym_steps prog (asm_data_env prog vs0.vs_code)`,
+     `frame` |-> `normal_frame_symbolic_plan
+       (asm_data_env prog vs0.vs_code) rpolicy out.po_unit cpl prog vs0 es0`]
+    (INST_TYPE [alpha |-> ``:256``] focus_uniform_frontier_for))) >>
+  `fin = asm_opt_finalizer ==> label_flow_ok unit.cu_context /\
+     (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+        ~MEM (Label "code_end") inst.inst_operands) /\
+     EVERY (\ds. EVERY (\di. case di of DataBytes _ => T | DataLabel _ => F)
+                       ds.ds_items) unit.cu_data_segment /\
+     ((?fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) /\
+                  MEM (Label "runtime_begin") inst.inst_operands) ==>
+       EXISTS (\ds. ds.ds_label = "runtime_begin") unit.cu_data_segment)` by
+    (disch_tac >> qpat_assum `fin = asm_opt_finalizer ==> label_flow_ok _ /\ _`
+       (fn th => mp_tac th >> asm_rewrite_tac [] >> metis_tac[])) >>
+  (impl_tac >- suspend "premises") >>
+  disch_then (fn th => BETA_TAC >> ACCEPT_TAC th)
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-(*
 Resume focus_uniform_frontier[premises]:
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
   >- (MATCH_MP_TAC focus_plain_progress_callback >> rpt conj_tac >> first_assum ACCEPT_TAC)
@@ -4024,15 +4019,8 @@ Resume focus_uniform_frontier[premises]:
       disch_then (qspec_then `fuel` ACCEPT_TAC))
   >- (drule_all_then ACCEPT_TAC focus_stop_run_budget)
 QED
-*)
-*)
-(*
-Resume focus_uniform_frontier[premises]:
-  cheat
-QED
-*)
 
-(* Finalise focus_uniform_frontier *)
+Finalise focus_uniform_frontier
 
 Theorem focus_plain_frame_projection:
   fin IN accepted_finalizers /\
