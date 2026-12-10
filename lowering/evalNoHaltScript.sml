@@ -631,7 +631,8 @@ Proof
   TRY (qpat_x_assum `cx with stk updated_by _ = cxf` (SUBST_ALL_TAC o SYM) >>
     rule_assum_tac (SIMP_RULE (srw_ss()) []) >>
     first_assum (fn th =>
-      if is_forall (concl th) then apply_trace_ih th else NO_TAC))
+      if is_forall (concl th) then apply_trace_ih th else NO_TAC)) >>
+  gvs[AllCaseEqs(), recheck_target_indices_nh]
 QED
 
 Theorem eval_stmts_halt_pending_deletions:

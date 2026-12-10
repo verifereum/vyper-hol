@@ -5,6 +5,7 @@ Ancestors
   vyperMachineFrame vyperCallOutcomeFrame vyperInterpreter vyperState
   stmtLowering exprLowering vyperTypeCallGraph rich_list vyperEvalFrame
   vyperTypeEvalProofs
+  vyperSubscriptOverlap
 Libs monadsyntax
 
 val () = monadsyntax.enable_monad "vyper_evaluation";

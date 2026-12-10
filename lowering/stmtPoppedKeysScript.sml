@@ -394,6 +394,25 @@ Proof
   imp_res_tac write_place_popped_keys_indexed >> gvs[]
 QED
 
+val array_update_popped_keys_indexed_tac =
+  Cases_on `eval_target_reference cx bt st` >>
+  rename1 `eval_target_reference cx bt st = (ref_res,mid)` >>
+  `?base_res. eval_base_place cx bt st = (base_res,mid)` by
+    (Cases_on `eval_base_place cx bt st` >>
+     metis_tac[cj 3 eval_base_place_reference_bridge, pairTheory.SND]) >>
+  `popped_keys_indexed mid.scopes` by
+    metis_tac[scope_pop_effect_popped_keys_indexed,
+      cj 7 eval_mutual_scope_pop_effect, runtime_consistent_def] >>
+  reverse (Cases_on `ref_res`) >> gvs[bind_def] >>
+  rename1 `eval_target_reference _ _ _ = (INL captured,mid)` >>
+  PairCases_on `captured` >>
+  fs[runtime_consistent_def] >>
+  drule_all (cj 1 (cj 7 eval_scc_type_sound_mutual)) >> strip_tac >>
+  gvs[bind_def, ignore_bind_def, return_def, AllCaseEqs()] >>
+  imp_res_tac get_place_state >> gvs[] >>
+  imp_res_tac eval_expr_popped_keys_indexed >>
+  imp_res_tac read_result_state >> gvs[];
+
 Theorem array_update_popped_keys_indexed[local]:
   type_place_target env bt = SOME bty /\ well_typed_expr env e /\
   runtime_consistent env cx st /\ functions_well_typed cx /\
@@ -411,24 +430,7 @@ Theorem array_update_popped_keys_indexed[local]:
   popped_keys_indexed st.scopes ==>
   popped_keys_indexed st'.scopes
 Proof
-  strip_tac >>
-  Cases_on `eval_target_reference cx bt st` >>
-  rename1 `eval_target_reference cx bt st = (ref_res,mid)` >>
-  `?base_res. eval_base_place cx bt st = (base_res,mid)` by
-    (Cases_on `eval_base_place cx bt st` >>
-     metis_tac[cj 3 eval_base_place_reference_bridge, pairTheory.SND]) >>
-  `popped_keys_indexed mid.scopes` by
-    metis_tac[scope_pop_effect_popped_keys_indexed,
-      cj 7 eval_mutual_scope_pop_effect, runtime_consistent_def] >>
-  reverse (Cases_on `ref_res`) >> gvs[bind_def] >>
-  rename1 `eval_target_reference _ _ _ = (INL captured,mid)` >>
-  PairCases_on `captured` >>
-  fs[runtime_consistent_def] >>
-  drule_all (cj 1 (cj 7 eval_scc_type_sound_mutual)) >> strip_tac >>
-  gvs[bind_def, ignore_bind_def, AllCaseEqs()] >>
-  imp_res_tac get_place_state >> gvs[] >>
-  imp_res_tac eval_expr_popped_keys_indexed >>
-  imp_res_tac read_result_state >> gvs[] >>
+  strip_tac >> array_update_popped_keys_indexed_tac >>
   metis_tac[recheck_target_indices_state, pairTheory.SND]
 QED
 
@@ -443,13 +445,16 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
   once_rewrite_tac[evaluate_def] >> strip_tac >>
-  irule array_update_popped_keys_indexed >>
   gvs[Once type_stmt_def, int_calls_stmt_def, AllCaseEqs()] >>
+  imp_res_tac call_evaluation_safe_append_left >>
+  imp_res_tac call_evaluation_safe_append_right >>
+  reverse (Cases_on `target_argument_rechecks cx bt e`) >> fs[]
+  >- (array_update_popped_keys_indexed_tac >>
+      drule_all_then ACCEPT_TAC append_place_popped_keys_indexed) >>
+  irule array_update_popped_keys_indexed >>
   qexistsl_tac [`bt`, `Type (ArrayT elem_ty (Dynamic n))`, `cx`, `e`,
     `env`, `res`, `st`, `append_place cx`] >>
-  simp[] >>
-  metis_tac[call_evaluation_safe_append_left, call_evaluation_safe_append_right,
-            append_place_popped_keys_indexed]
+  simp[] >> rpt strip_tac >> drule_all_then ACCEPT_TAC append_place_popped_keys_indexed
 QED
 
 Theorem stmt_extend_popped_keys_indexed[local]:
@@ -463,13 +468,16 @@ Proof
   rpt strip_tac >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
   once_rewrite_tac[evaluate_def] >> strip_tac >>
-  irule array_update_popped_keys_indexed >>
   gvs[Once type_stmt_def, int_calls_stmt_def, AllCaseEqs()] >>
+  imp_res_tac call_evaluation_safe_append_left >>
+  imp_res_tac call_evaluation_safe_append_right >>
+  reverse (Cases_on `target_argument_rechecks cx bt e`) >> fs[]
+  >- (array_update_popped_keys_indexed_tac >>
+      drule_all_then ACCEPT_TAC extend_array_place_popped_keys_indexed) >>
+  irule array_update_popped_keys_indexed >>
   qexistsl_tac [`bt`, `Type (ArrayT elem_ty (Dynamic n))`, `cx`, `e`,
     `env`, `res`, `st`, `extend_array_place cx`] >>
-  simp[] >>
-  metis_tac[call_evaluation_safe_append_left, call_evaluation_safe_append_right,
-            extend_array_place_popped_keys_indexed]
+  simp[] >> rpt strip_tac >> drule_all_then ACCEPT_TAC extend_array_place_popped_keys_indexed
 QED
 
 Theorem stmt_augassign_popped_keys_indexed:

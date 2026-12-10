@@ -91,4 +91,8 @@ QED
 
 val () = cv_auto_trans any_written_def;
 
+val () = cv_auto_trans target_to_expr_def;
+
+val () = cv_auto_trans target_argument_overlap_def;
+
 val () = cv_auto_trans subscript_overlap_def;

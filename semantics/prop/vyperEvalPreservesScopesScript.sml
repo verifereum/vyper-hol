@@ -212,14 +212,17 @@ QED
 
 fun array_update_map_fdom update =
   rpt strip_tac >> qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >> strip_tac >>
+  pure_once_rewrite_tac [evaluate_def] >>
+  Cases_on `target_argument_rechecks cx bt e` >>
+  simp[bind_def, ignore_bind_def, return_def, AllCaseEqs()] >> strip_tac >>
   imp_res_tac target_reference_scopes_dom >>
   gvs[] >>
   qmatch_asmsub_rename_tac `eval_target_reference _ _ _ = (INL result,_)` >>
   PairCases_on `result` >>
   gvs[bind_def, ignore_bind_def, AllCaseEqs()] >> imp_res_tac get_place_state >>
   imp_res_tac eval_expr_preserves_scopes_dom >> imp_res_tac read_result_state >>
-  imp_res_tac recheck_result_state >> imp_res_tac update >> gvs[] >> metis_tac[];
+  imp_res_tac recheck_result_state >> imp_res_tac update >>
+  gvs[return_def] >> metis_tac[];
 
 Theorem case_Append_map_fdom[local]:
   !cx bt e st res st'. eval_stmt cx (Append bt e) st = (res,st') ==>

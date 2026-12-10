@@ -1011,9 +1011,17 @@ val type_sound_array_replay_tac =
      runtime_place_typed cx st2 p (ArrayTV elem_tv (Dynamic n))` by
     gvs[eval_result_typed_def, evaluate_type_def, AllCaseEqs()] >>
   drule_all_then assume_tac type_sound_captured_indices_transport >>
-  Cases_on `recheck_target_indices cx anc st2` >>
-  drule_all type_sound_recheck_captured_indices >> strip_tac >> gvs[] >>
-  rename1 `recheck_target_indices cx anc st2 = (checked,st2)` >>
+  Cases_on `(if target_argument_rechecks cx bt e then
+               recheck_target_indices cx anc else return ()) st2` >>
+  rename1 `(if target_argument_rechecks cx bt e then
+             recheck_target_indices cx anc else return ()) st2 = (checked,st3)` >>
+  `st3 = st2 /\ no_type_error_result checked /\
+   (case checked of INL _ => T | INR ex => no_control_exc ex)` by
+    (Cases_on `target_argument_rechecks cx bt e` >>
+     fs[return_def, no_type_error_result_def] >>
+     drule_all type_sound_recheck_captured_indices >>
+     simp[no_type_error_result_def]) >>
+  gvs[] >>
   reverse (Cases_on `checked`)
   >- (simp[] >> strip_tac >> gvs[no_type_error_result_def] >>
       simp[no_control_exc_return_exception_typed]) >>

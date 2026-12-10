@@ -146,7 +146,8 @@ Proof
   gen_tac >> BETA_TAC >> match_mp_tac machine_frame_bind >>
   simp[machine_frame_read_result, ignore_bind_def] >>
   gen_tac >> match_mp_tac machine_frame_bind >>
-  simp[machine_frame_recheck_target_indices, machine_frame_append_memory_place]
+  simp[machine_frame_append_memory_place] >>
+  IF_CASES_TAC >> simp[machine_frame_recheck_target_indices]
 QED
 
 Theorem machine_frame_stmt_augassign:

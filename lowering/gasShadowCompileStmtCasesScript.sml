@@ -6,6 +6,7 @@ Ancestors
   gasShadowCompileLiteral gasShadowCompileHelpers gasShadowCompileExternal
   gasShadow gasShadowState stmtLowering compileEnv
   exprLowering vyperAST list
+  vyperSubscriptOverlap
 
 Theorem gas_shadow_stmt_pass:
   gas_shadow_compiles (compile_stmt cenv lctx ty Pass)

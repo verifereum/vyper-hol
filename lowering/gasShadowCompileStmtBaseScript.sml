@@ -2,6 +2,7 @@
 Theory gasShadowCompileStmtBase
 Ancestors
   gasShadowState gasShadow gasShadowCompilePure stmtLowering compileEnv emitHelper venomInst vyperAST list
+  vyperSubscriptOverlap
 
 (* Statement helpers that read no default arguments compile alike under the
    shadow environment. *)

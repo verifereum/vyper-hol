@@ -46,7 +46,7 @@ Proof
   `~(is_empty_value_expr e /\ has_length_word (expr_type e))` by metis_tac[] >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_stmt_def, comp_bind_def, comp_return_def,
-       exprLoweringTheory.expr_can_mutate_def, stmtLoweringTheory.target_to_expr_def] >>
+       exprLoweringTheory.expr_can_mutate_def, vyperSubscriptOverlapTheory.target_to_expr_def] >>
   Cases_on `compile_expr ce (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv,sm)` >>
   Cases_on `unwrap_value ce vv sm` >>

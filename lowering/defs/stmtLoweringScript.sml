@@ -18,6 +18,7 @@
 Theory stmtLowering
 Ancestors
   exprLowering context compileEnv venomInst abiEncoder dretShapeDefs vyperExprEffects
+  vyperSubscriptOverlap
 Libs
   monadsyntax pairLib
 
@@ -128,17 +129,6 @@ Definition compile_log_store_data_def:
   compile_log_store_data cenv _ _ buf_op offset = emit_void INVALID []
 Termination
   WF_REL_TAC `measure (λ(cenv,ops,tys,buf,off). LENGTH ops)` >> simp[]
-End
-
-(* Convert assignment target to expression for location inference *)
-Definition target_to_expr_def:
-  target_to_expr (NameTarget id) = Name NoneT id ∧
-  target_to_expr (TopLevelNameTarget nsid) =
-    TopLevelName NoneT nsid ∧
-  target_to_expr (SubscriptTarget bt idx) =
-    Subscript NoneT (target_to_expr bt) idx ∧
-  target_to_expr (AttributeTarget bt fld) =
-    Attribute NoneT (target_to_expr bt) fld
 End
 
 (* ===== Revert with Reason ===== *)
@@ -821,13 +811,6 @@ Definition is_memory_view_def:
   is_memory_view (Attribute _ _ _) = T ∧
   is_memory_view (Subscript _ _ _) = T ∧
   is_memory_view _ = F
-End
-
-Definition target_argument_overlap_def:
-  target_argument_overlap mods target e =
-    let reads = nonconstant_reads mods (expr_accesses mods (target_to_expr target)) in
-    let effects = expr_accesses mods e in
-    reads ≠ [] ∧ (any_written reads effects ∨ MEM RiskyAcc effects)
 End
 
 Definition stage_extend_source_def:
