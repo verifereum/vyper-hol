@@ -7,7 +7,7 @@ Ancestors
   vyperMisc vyperTyping vyperTypeValues targetOverlapAccess
   vyperPlaceFrames vyperStatePreservation
   vyperImmutablesPreservation vyperScopePreservation vyperCallOutcomeFrame
-  vyperCreate vyperCreateFrame vyperCallFrame vyperMachineFrame vyperEvalOutcomeSuffix
+  vyperCreate vyperCreateFrame vyperCallFrame vyperMachineFrame
   vyperTypeContract vyperTypeContractStaticMaps vyperTypeSystem finite_map alist list
 
 Definition const_local_refs_def:
@@ -4789,6 +4789,7 @@ Definition const_subst_context_def:
         ALOOKUP (module_consts_env tops []) id = SOME r /\
         ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]) /\
       constant_expr mods r /\ const_local_refs r = [] /\
+      no_sha256_expr r /\
       FLOOKUP env.bare_globals (NONE,id) = SOME (expr_type r) /\
       FLOOKUP env.toplevel_vtypes (NONE,id) = SOME (Type (expr_type r)) /\
       (!st. const_cells_agree roots st ==>
@@ -5047,108 +5048,6 @@ Proof
     (PURE_REWRITE_RULE [vyperStateTheory.bind_assoc] const_computations_related_ifexp))
 QED
 
-(* A replay range quantifies over exhausted outcome streams as well as the
-   non-oracle evaluator.  In particular, a reached sha256 cannot replay. *)
-Theorem const_sha256_exhausted[local]:
-  st.outcomes = SOME [] ==>
-  eval_expr cx (Builtin ty Sha256 es) st <> (INL pv,st')
-Proof
-  strip_tac >>
-  `outcome_suffix st.outcomes (SND (eval_exprs cx es st)).outcomes` by
-    metis_tac[cj 6 eval_outcomes_suffix_mutual, outcomes_suffix_def] >>
-  Cases_on `eval_exprs cx es st` >>
-  gvs[outcome_suffix_def] >>
-  simp[Once evaluate_def, ignore_bind_def, bind_def, type_check_def,
-       assert_def, return_def, raise_def] >>
-  Cases_on `builtin_args_length_ok Sha256 (LENGTH es)` >> simp[] >>
-  Cases_on `q` >> simp[bind_def] >>
-  Cases_on `evaluate_builtin cx r.accounts ty Sha256 (MAP expr_type es) x` >>
-  simp[is_self_codesize_def, lift_sum_def, bind_def, precompile_call_success_def, check_def,
-       get_accounts_def, assert_def, return_def, raise_def]
-QED
-
-Theorem exhausted_outcomes_result[local]:
-  outcomes_suffix f /\ st.outcomes = SOME [] /\ f st = (res,t) ==>
-  t.outcomes = SOME []
-Proof
-  strip_tac >> drule_all outcomes_suffix_result >>
-  simp[outcome_suffix_def]
-QED
-
-Theorem eval_exprs_exhausted_every[local]:
-  !es st vs t. EVERY (\e. !s pv t. s.outcomes = SOME [] /\
-          eval_expr cx e s = (INL pv,t) ==> P e) es /\
-    st.outcomes = SOME [] /\ eval_exprs cx es st = (INL vs,t) ==>
-    EVERY P es
-Proof
-  Induct >> simp[EVERY_DEF] >> rpt strip_tac >>
-  qpat_x_assum `eval_exprs _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >> imp_res_tac read_result_state >> gvs[] >>
-  metis_tac[exhausted_outcomes_result, cj 5 eval_outcomes_suffix_mutual]
-QED
-
-Theorem constant_expr_exhausted_no_sha256:
-  (!e. constant_expr mods e ==>
-    !cx st pv st'. st.outcomes = SOME [] /\
-      eval_expr cx e st = (INL pv,st') ==> no_sha256_expr e) /\
-  (!es. EVERY (constant_expr mods) es ==>
-    EVERY (\e. !cx st pv st'. st.outcomes = SOME [] /\
-      eval_expr cx e st = (INL pv,st') ==> no_sha256_expr e) es) /\
-  (!fs:(identifier # expr) list. EVERY (constant_expr mods) (MAP SND fs) ==>
-    EVERY (\e. !cx st pv st'. st.outcomes = SOME [] /\
-      eval_expr cx e st = (INL pv,st') ==> no_sha256_expr e) (MAP SND fs))
-Proof
-  ho_match_mp_tac const_local_refs_ind >>
-  simp[constant_expr_def, no_sha256_expr_def, EVERY_DEF, MAP] >>
-  rpt strip_tac
-  >~ [`eval_expr cx (StructLit ty ns fs) st = _`]
-  >- (PairCases_on `ns` >> qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[] >>
-      `EVERY no_sha256_expr (MAP SND fs)` suffices_by
-        simp[no_sha256_collections, EVERY_MAP, combinTheory.o_DEF] >>
-      irule eval_exprs_exhausted_every >> goal_assum (drule_at Any) >>
-      gvs[EVERY_MEM] >> metis_tac[])
-  >~ [`eval_expr cx (Attribute ty e id) st = _`]
-  >- (qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-      metis_tac[])
-  >>~- ([`eval_expr cx (Subscript ty e e') st = _`],
-      Cases_on `subscript_reads_base cx e e'` >>
-      qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[] >> imp_res_tac read_result_state >> gvs[] >>
-      metis_tac[exhausted_outcomes_result, cj 5 eval_outcomes_suffix_mutual])
-  >~ [`bi = Sha256`]
-  >- metis_tac[const_sha256_exhausted]
-  >~ [`eval_expr cx (Builtin ty bi es) st = _`]
-  >- (Cases_on `bi = Len`
-      >- (gvs[] >> Cases_on `es` >>
-          qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-          simp[Once evaluate_def, builtin_args_length_ok_def, type_check_def,
-               ignore_bind_def, bind_def, assert_def, raise_def, return_def,
-               AllCaseEqs()] >>
-          Cases_on `t` >> simp[no_sha256_expr_def] >>
-          rpt strip_tac >> gvs[EVERY_DEF] >> metis_tac[]) >>
-      `code_slice_source bi es = NONE /\ bi <> Env MsgGas` by
-        (Cases_on `bi` >> gvs[constant_builtin_def, code_slice_source_SOME]) >>
-      qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, ignore_bind_def, bind_def, type_check_def,
-           assert_def, raise_def, return_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[] >> simp[no_sha256_collections] >>
-      irule eval_exprs_exhausted_every >> goal_assum (drule_at Any) >>
-      gvs[EVERY_MEM] >> metis_tac[])
-  >~ [`eval_expr cx (TypeBuiltin ty bi t es) st = _`]
-  >- (qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-      simp[Once evaluate_def, ignore_bind_def, bind_def, type_check_def,
-           assert_def, raise_def, return_def, AllCaseEqs()] >>
-      rpt strip_tac >> gvs[] >> simp[no_sha256_collections] >>
-      irule eval_exprs_exhausted_every >> goal_assum (drule_at Any) >>
-      gvs[EVERY_MEM] >> metis_tac[]) >>
-  metis_tac[]
-QED
-
 Theorem const_results_related_capture:
   const_results_related roots cx ty p q /\ const_cells_agree roots st /\
   (c = d \/ ?v. const_result_at roots cx ty p v /\
@@ -5180,14 +5079,8 @@ Theorem const_subst_range_no_sha256[local]:
   no_sha256_expr r
 Proof
   strip_tac >>
-  `const_cells_agree roots (st with outcomes := SOME [])` by
-    gvs[const_cells_agree_def] >>
   gvs[const_subst_context_def] >>
-  first_x_assum drule >> strip_tac >>
-  drule (cj 1 constant_expr_exhausted_no_sha256) >>
-  disch_then irule >>
-  qexistsl [`cx`, `pv`, `st with outcomes := SOME []`,
-            `st with outcomes := SOME []`] >> simp[]
+  first_x_assum drule >> simp[]
 QED
 
 Theorem subst_consts_index_effects_aux[local]:
@@ -6504,6 +6397,11 @@ Proof
   rpt strip_tac >>
   `constant_expr mods r /\ const_local_refs r = []` by
     (drule_all checked_module_consts_env_replacement >> metis_tac[]) >>
+  `no_sha256_expr r` by
+    (qpat_assum `ALOOKUP _ _ = SOME r` (assume_tac o MATCH_MP ALOOKUP_MEM) >>
+     qpat_x_assum `EVERY (no_sha256_expr o SND) _`
+       (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then drule >> simp[]) >>
   drule_all checked_module_consts_env_replacement_annotation >> strip_tac >>
   simp[] >> rpt conj_tac
   >- (drule check_contract_artifact_fields >> strip_tac >>
