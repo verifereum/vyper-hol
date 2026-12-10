@@ -178,14 +178,12 @@ Theorem compile_expr_pop_name:
        SND (compile_dynarray_pop (Var p) 32 (type_memory_bytes cenv et)
               cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory sa))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
-       expr_type_def, compile_get_target_ptr_def, comp_return_def,
+       expr_type_def, compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def,
        word_scale_def, elem_size_in_location_def, is_slot_addressed_def] >>
   pairarg_tac >> simp[]
-*)
-  cheat
 QED
 
 Theorem dynarray_pop_mem_shape:
