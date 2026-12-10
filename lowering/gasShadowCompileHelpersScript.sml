@@ -634,20 +634,36 @@ Proof
   gvs[origin_fold_builtin_def, gas_shadow_builtin_def, gas_shadow_pin_fold_builtin]
 QED
 
+Theorem gas_shadow_pin_literal_tree[local]:
+  (!e. pin_literal_tree (gas_shadow_expr e) = pin_literal_tree e) /\
+  (!es. pin_literal_trees (MAP gas_shadow_expr es) = pin_literal_trees es)
+Proof
+  ho_match_mp_tac pin_literal_tree_ind >>
+  rw[pin_literal_tree_def, gas_shadow_expr_def, gas_shadow_builtin_def,
+     EVERY_MAP, MAP_MAP_o, combinTheory.o_DEF, ETA_THM] >>
+  gvs[pin_literal_tree_def, gas_shadow_builtin_def]
+QED
+
+Theorem gas_shadow_pin_fold_conditional[local]:
+  pin_fold_conditional ty (gas_shadow_expr c) (gas_shadow_expr x) (gas_shadow_expr y) =
+    gas_shadow_expr (pin_fold_conditional ty c x y)
+Proof
+  Cases_on `c` >> simp[pin_fold_conditional_def, gas_shadow_expr_def] >>
+  BasicProvers.every_case_tac >>
+  gvs[pin_fold_conditional_def, gas_shadow_expr_def, gas_shadow_pin_literal_tree]
+QED
+
 Theorem gas_shadow_origin_fold_value:
   (!e. origin_fold_value (gas_shadow_expr e) =
        gas_shadow_expr (origin_fold_value e)) /\
   (!es. origin_fold_values (MAP gas_shadow_expr es) =
         MAP gas_shadow_expr (origin_fold_values es))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac origin_fold_value_ind >>
   rw[origin_fold_value_def, gas_shadow_expr_def,
      GSYM gas_shadow_origin_fold_builtin] >>
   simp[vyperPinFoldTheory.pin_fold_expr_def, gas_shadow_expr_def,
-       gas_shadow_pin_fold_result]
-*)
-  cheat
+       gas_shadow_pin_fold_result, gas_shadow_pin_fold_conditional]
 QED
 
 Theorem gas_shadow_origin_int_literal[local]:
@@ -793,6 +809,26 @@ Proof
   Cases_on `e` >> simp[gas_shadow_expr_def, literal_int_index_def]
 QED
 
+Theorem gas_shadow_compiles_lower_mapping_key[local]:
+  (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)
+    (g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))) ==>
+  gas_shadow_compiles (lower_mapping_key f cenv kt e)
+    (lower_mapping_key g (gas_shadow_env sd cenv) kt (if sh then gas_shadow_expr e else e))
+Proof
+  strip_tac >>
+  `gas_shadow_compiles (lower_value f cenv (expr_type e) e)
+     (lower_value g (gas_shadow_env sd cenv) (expr_type e)
+       (if sh then gas_shadow_expr e else e))`
+    by (irule gas_shadow_compiles_lower_value_env >> simp[]) >>
+  Cases_on `sh` >>
+  gvs[lower_mapping_key_def] >>
+  Cases_on `is_bytestring_type kt` >>
+  Cases_on `bytestring_literal_hash e` >>
+  simp[gas_shadow_compiles_return] >>
+  irule gas_shadow_compiles_bind >>
+  simp[gasShadowCompileMembershipTheory.gas_shadow_compiles_bytestring_hash]
+QED
+
 Theorem gas_shadow_compiles_subscript:
   (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)
     (g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))) ==>
@@ -801,7 +837,6 @@ Theorem gas_shadow_compiles_subscript:
       (if sh then gas_shadow_expr base_e else base_e)
       (if sh then gas_shadow_expr idx_e else idx_e))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `!ty e. gas_shadow_compiles (lower_value f cenv ty e)
      (lower_value g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))`
@@ -817,20 +852,76 @@ Proof
    gen_tac >> BETA_TAC >>
    Cases_on `place_type cenv base_e`
    >- (simp[] >>
-       match_mp_tac gas_shadow_compiles_bind >> conj_tac >- simp[] >>
-       gen_tac >> BETA_TAC >>
-       Cases_on `is_bytestring_type t` >>
-       simp[gas_shadow_compiles_bind, gas_shadow_compiles_keccak256_key,
-            gas_shadow_compiles_mapping_subscript, gas_shadow_compiles_return]) >>
+       match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- metis_tac[gas_shadow_compiles_lower_mapping_key, COND_CLAUSES] >>
+       simp[gas_shadow_compiles_bind, gas_shadow_compiles_mapping_subscript,
+            gas_shadow_compiles_return]) >>
    rename1 `place_type cenv base_e = ValPT base_ty` >>
    Cases_on `base_ty` >> simp[gas_shadow_literal_int_index] >>
    (rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
          >- (simp[gas_shadow_compiles_tuple_subscript,
                   gas_shadow_compiles_array_subscript, gas_shadow_compiles_ptr_load] >> NO_TAC) >>
          gen_tac >> BETA_TAC) >> simp[gas_shadow_compiles_return]))
-*)
-  cheat
 QED
+
+Theorem gas_shadow_compiles_target_reference:
+  (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)
+    (g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))) ==>
+  !target cenv sh. gas_shadow_compiles (compile_target_reference f cenv target)
+    (compile_target_reference g (gas_shadow_env sd cenv)
+      (if sh then gas_shadow_target target else target))
+Proof
+  strip_tac >>
+  `(!e:expr. T) /\ !target cenv sh.
+     gas_shadow_compiles (compile_target_reference f cenv target)
+       (compile_target_reference g (gas_shadow_env sd cenv)
+         (if sh then gas_shadow_target target else target))`
+    suffices_by simp[] >>
+  ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
+  simp[] >> rpt conj_tac
+  >- (rpt gen_tac >> Cases_on `sh` >>
+      simp[compile_target_reference_def, gas_shadow_expr_def] >>
+      rpt CASE_TAC >> simp[gas_shadow_compiles_return])
+  >- (rpt gen_tac >> Cases_on `sh` >>
+      simp[compile_target_reference_def, gas_shadow_expr_def] >>
+      rpt CASE_TAC >> simp[gas_shadow_compiles_return])
+  >- suspend "subscript"
+  >> suspend "attribute"
+QED
+
+Resume gas_shadow_compiles_target_reference[attribute]:
+  rpt strip_tac >> Cases_on `sh` >> simp[compile_target_reference_def, gas_shadow_expr_def] >>
+  (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+   >- metis_tac[COND_CLAUSES]) >>
+  qx_gen_tac `target_ref` >> PairCases_on `target_ref` >> simp[LET_THM] >>
+  simp[gas_shadow_compiles_bind, gas_shadow_compiles_return]
+QED
+
+Resume gas_shadow_compiles_target_reference[subscript]:
+  rpt strip_tac >>
+  `gas_shadow_compiles (lower_value f cenv (expr_type e) e)
+     (lower_value g (gas_shadow_env sd cenv) (expr_type e)
+       (if sh then gas_shadow_expr e else e))`
+    by (irule gas_shadow_compiles_lower_value_env >> simp[]) >>
+  `!kt. gas_shadow_compiles (lower_mapping_key f cenv kt e)
+     (lower_mapping_key g (gas_shadow_env sd cenv) kt
+       (if sh then gas_shadow_expr e else e))`
+    by (gen_tac >> irule gas_shadow_compiles_lower_mapping_key >> simp[]) >>
+  Cases_on `sh` >> gvs[] >>
+  simp[compile_target_reference_def, gas_shadow_expr_def] >>
+  (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+   >- metis_tac[COND_CLAUSES]) >>
+  qx_gen_tac `target_ref` >> PairCases_on `target_ref` >>
+  simp[LET_THM, gas_shadow_literal_int_index] >>
+  rpt CASE_TAC >> simp[] >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_mapping_subscript, gas_shadow_compiles_tuple_subscript,
+               gas_shadow_compiles_array_subscript, gas_shadow_compiles_ptr_load] >>
+       gen_tac) >>
+  simp[gas_shadow_compiles_return]
+QED
+
+Finalise gas_shadow_compiles_target_reference
 
 Theorem gas_shadow_compiles_get_target_ptr_env:
   (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)
@@ -838,65 +929,11 @@ Theorem gas_shadow_compiles_get_target_ptr_env:
   !target cenv sh. gas_shadow_compiles (compile_get_target_ptr f cenv target)
     (compile_get_target_ptr g (gas_shadow_env sd cenv) (if sh then gas_shadow_target target else target))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >>
-  `(!e:expr. T) /\ !target cenv sh.
-     gas_shadow_compiles (compile_get_target_ptr f cenv target)
-       (compile_get_target_ptr g (gas_shadow_env sd cenv) (if sh then gas_shadow_target target else target))`
-    suffices_by simp[] >>
-  ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >> simp[] >>
-  rpt conj_tac
-  >- (rpt gen_tac >> Cases_on `sh` >> simp[compile_get_target_ptr_def, gas_shadow_expr_def] >>
-      qmatch_goalsub_abbrev_tac `FLOOKUP vars ident` >>
-      namedCases_on `FLOOKUP vars ident` ["", "vloc"] >> simp[gas_shadow_compiles_return] >>
-      Cases_on `vloc` >> simp[gas_shadow_compiles_return])
-  >- (rpt gen_tac >> Cases_on `sh` >> simp[compile_get_target_ptr_def, gas_shadow_expr_def] >>
-      qmatch_goalsub_abbrev_tac `FLOOKUP vars ident` >>
-      namedCases_on `FLOOKUP vars ident` ["", "vloc"] >> simp[gas_shadow_compiles_return] >>
-      Cases_on `vloc` >> simp[gas_shadow_compiles_return])
-  >- suspend "subscript"
-  >> suspend "attribute"
-*)
-  cheat
+  strip_tac >> rpt gen_tac >> simp[compile_get_target_ptr_def] >>
+  ho_match_mp_tac gas_shadow_compiles_bind >>
+  simp[gas_shadow_compiles_return] >>
+  irule gas_shadow_compiles_target_reference >> simp[]
 QED
-
-(* TEMPORARILY CHEATED with its theorem
-Resume gas_shadow_compiles_get_target_ptr_env[attribute]:
-  rpt strip_tac >> Cases_on `sh` >> gvs[gas_shadow_expr_def, compile_get_target_ptr_def] >>
-  (match_mp_tac gas_shadow_compiles_bind >> conj_tac >- metis_tac[COND_CLAUSES] >>
-   gen_tac >> BETA_TAC >> simp[gas_shadow_compiles_bind,
-                               gas_shadow_compiles_emit_op, gas_shadow_compiles_return])
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume gas_shadow_compiles_get_target_ptr_env[subscript]:
-  rpt strip_tac >>
-  `!ty e. gas_shadow_compiles (lower_value f cenv ty e)
-     (lower_value g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))`
-    by (rpt gen_tac >> irule gas_shadow_compiles_lower_value_env >> simp[]) >>
-  Cases_on `sh` >> gvs[gas_shadow_expr_def, compile_get_target_ptr_def] >>
-  (match_mp_tac gas_shadow_compiles_bind >> conj_tac >- metis_tac[COND_CLAUSES] >>
-   qx_gen_tac `result` >> BETA_TAC >>
-   qpat_x_assum `!cenv sh. gas_shadow_compiles (compile_get_target_ptr f cenv target) _` kall_tac >>
-   namedCases_on `SND (SND result)` ["", "pt"]
-   >- simp[gas_shadow_compiles_bind, gas_shadow_compiles_array_subscript,
-            gas_shadow_compiles_ptr_load, gas_shadow_compiles_return] >>
-   Cases_on `pt` >> simp[] >>
-   rpt IF_CASES_TAC >>
-   simp[gas_shadow_compiles_bind, gas_shadow_compiles_array_subscript,
-        gas_shadow_compiles_ptr_load, gas_shadow_compiles_keccak256_key,
-        gas_shadow_compiles_mapping_subscript, gas_shadow_compiles_return] >>
-   match_mp_tac gas_shadow_compiles_bind >> conj_tac >- simp[] >>
-   gen_tac >> BETA_TAC >>
-   qmatch_goalsub_abbrev_tac `is_bytestring_type key_ty` >>
-   Cases_on `is_bytestring_type key_ty` >>
-   simp[gas_shadow_compiles_bind, gas_shadow_compiles_keccak256_key,
-        gas_shadow_compiles_mapping_subscript, gas_shadow_compiles_return])
-QED
-*)
-
-(* Finalise gas_shadow_compiles_get_target_ptr_env *)
 
 (* The shadow environment's defaults are the callee's shadowed defaults, and
    dropping a callee's own defaults commutes with shadowing them. *)
@@ -904,14 +941,11 @@ Theorem gas_shadow_env_without_defaults:
   cenv_without_defaults (gas_shadow_env sd cenv) name =
     gas_shadow_env sd (cenv_without_defaults cenv name)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rw[cenv_without_defaults_def, gasShadowCompileBaseTheory.gas_shadow_env_def,
      compile_env_component_equality, rich_listTheory.FILTER_MAP,
      combinTheory.o_DEF] >>
   AP_TERM_TAC >> AP_THM_TAC >> AP_TERM_TAC >>
   simp[FUN_EQ_THM, pairTheory.FORALL_PROD]
-*)
-  cheat
 QED
 
 Theorem gas_shadow_env_omitted_defaults:

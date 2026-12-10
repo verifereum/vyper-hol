@@ -12,11 +12,8 @@ Theorem gas_shadow_deploy_final_state:
     (SND (compile_generate_deploy has bytes imm args size
       (MAP gas_shadow_internal_package ints) (gas_shadow_env T ce) (MAP gas_shadow_stmt stmts) pay nr key trans s))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> irule (cj 2 (REWRITE_RULE [gas_shadow_compiles_def] gas_shadow_compile_generate_deploy)) >>
   simp[gas_shadow_state_refl]
-*)
-  cheat
 QED
 
 Theorem gas_shadow_run_deploy_lowering:
@@ -26,7 +23,6 @@ Theorem gas_shadow_run_deploy_lowering:
     (run_deploy_lowering has rp bytes imm args size
       (MAP gas_shadow_internal_package ints) (gas_shadow_env T ce) (MAP gas_shadow_stmt stmts) pay nr key trans entry)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> simp[run_deploy_lowering_def] >>
   Cases_on `lowering_policy_ok rp` >> simp[] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
@@ -54,6 +50,4 @@ Proof
   pop_assum (fn th => drule th) >> strip_tac >>
   gvs[] >> Cases_on `lowering_context_ok (install_immutable_reservation imm x'0)` >>
   simp[gas_shadow_unit_def] >> IF_CASES_TAC >> simp[gas_shadow_unit_def]
-*)
-  cheat
 QED
