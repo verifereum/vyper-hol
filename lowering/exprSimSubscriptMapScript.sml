@@ -26,6 +26,7 @@ Ancestors
   exprSimCalldataSlice[qualified] exprSimPopNestedLocalSuffix[qualified]
   exprSimPopNestedLocalSource[qualified] exprSimPopNestedLocalHandoff[qualified]
   targetPlaceSim[qualified] targetPlaceSimCases[qualified] targetPlaceSimCasesBase[qualified]
+  exprSimBopBytestring[qualified] exprSimConvertBytes[qualified] targetSubscriptMapping[qualified]
 Libs
   monadsyntax
 
@@ -721,6 +722,117 @@ Proof
   metis_tac[]
 QED
 
+Triviality lower_mapping_key_routes:
+  lower_mapping_key compile_expr cenv kt idx sm = (hashed,sp) ==>
+  (?key sn. lower_value compile_expr cenv (expr_type idx) idx sm = (key,sn) /\
+    (if is_bytestring_type kt then compile_keccak256_key key F sn
+     else (key,sn)) = (hashed,sp)) \/
+  (is_bytestring_type kt /\
+   ?h. bytestring_literal_hash idx = SOME h /\ hashed = Lit h /\ sp = sm)
+Proof
+  Cases_on `is_bytestring_type kt` >> simp[lower_mapping_key_def] >>
+  Cases_on `bytestring_literal_hash idx` >>
+  Cases_on `lower_value compile_expr cenv (expr_type idx) idx sm` >>
+  gvs[comp_bind_def, comp_return_def, compile_bytestring_hash_def,
+      compile_keccak256_key_def]
+QED
+
+Triviality mapping_key_runtime_extends:
+  lower_value compile_expr cenv (expr_type idx) idx sm = (key,sn) /\
+  (if is_bytestring_type kt then compile_keccak256_key key F sn
+   else (key,sn)) = (hashed,sp) ==>
+  cs_extends sm sn /\ sm.cs_next_var <= sn.cs_next_var /\
+  sm.cs_next_id <= sn.cs_next_id /\ cs_extends sn sp
+Proof
+  strip_tac >> drule (cj 2 compile_expr_grows) >> simp[] >>
+  Cases_on `is_bytestring_type kt` >> gvs[cs_extends_refl] >>
+  qspecl_then [`key`, `F`, `sn`] mp_tac ci_mono_compile_keccak256_key >>
+  simp[ci_mono_def]
+QED
+
+Triviality mapping_literal_key:
+  (expr_body_pre cenv cx env (Subscript ann obj idx) es \/
+   expr_map_pre cenv cx env (Subscript ann obj idx) es) /\
+  place_type cenv obj = MapPT kt vt /\
+  eval_expr cx obj es = (INL bres,em) /\
+  is_bytestring_type kt /\ bytestring_literal_hash idx = SOME h ==>
+  ?kv. (!s. bind (eval_expr cx idx) (read_result cx) s = (INL kv,s)) /\
+    expr_sim_inv cenv cx env em /\ expr_type idx = kt /\ hashmap_key_type kt /\
+    (?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv kv) /\
+    h = encode_hashmap_key kt kv
+Proof
+  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  drule exprSimBopBytestringTheory.comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `kv` assume_tac)) >>
+  qexists_tac `kv` >>
+  qpat_x_assum `(!es. bind _ _ es = _) /\ _` (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  qpat_assum `!s. bind _ _ s = _` (qspec_then `em` assume_tac) >>
+  drule_all (SRULE [SF ETA_ss] mapping_subscript_key_typed) >> strip_tac >> simp[] >>
+  qpat_x_assum `is_bytestring_type _`
+    (strip_assume_tac o REWRITE_RULE [exprSimConvertBytesTheory.bytestring_type_cases]) >>
+  qpat_x_assum `(?bs. _) \/ (?str. _)` strip_assume_tac >>
+  gvs[vyperValueTheory.evaluate_type_def, vyperTypingTheory.value_has_type_def,
+      vyperStorageTheory.encode_hashmap_key_def, vyperMiscTheory.n2w_o_ORD_eq,
+      byteTheory.word_of_bytes_be_def]
+QED
+
+(* With a literal key the counted path starts immediately after the base. *)
+Triviality mapping_literal_suffix_horizons:
+  compile_mapping_subscript bop (Lit h) sm = (slot,sb) /\
+  (!x. bop = Var x ==> not_fresh_at sm x) /\
+  eval_operand bop t = SOME base_slot /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sm /\
+  fn_has_code sm sb func /\ ~t.vs_halted /\
+  t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts /\
+  valid_horizon cx st0 Hm m.storage_trace /\
+  (!H. valid_horizon cx st0 H m.storage_trace ==> stmt_state_rel H ctx func cenv cx m t) ==>
+  ?u. gas_marked_path F ctx func t 0 (OK u) /\
+      eval_operand slot u = SOME (hashmap_slot base_slot h) /\
+      (!H. valid_horizon cx st0 H m.storage_trace ==> stmt_state_rel H ctx func cenv cx m u) /\
+      wb_frame cenv m m sm t u /\ pure_frame cenv func m sm t u /\
+      u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts
+Proof
+  strip_tac >>
+  `eval_operand (Lit h) t = SOME h` by simp[eval_operand_def] >>
+  `stmt_state_rel Hm ctx func cenv cx m t` by simp[] >>
+  drule_all (SRULE [] (Q.INST [`key` |-> `Lit h`, `H` |-> `Hm`]
+    compile_mapping_subscript_frame)) >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts sm sb) t = OK raw` >>
+  drule_all targetSubscriptMappingTheory.target_mapping_run_path >> strip_tac >>
+  `!H. valid_horizon cx st0 H m.storage_trace ==> stmt_state_rel H ctx func cenv cx m raw` by
+    (gen_tac >> strip_tac >>
+     `stmt_state_rel H ctx func cenv cx m t` by simp[] >>
+     drule_all (SRULE [] (Q.INST [`key` |-> `Lit h`]
+       compile_mapping_subscript_frame)) >> strip_tac >> gvs[]) >>
+  qexists_tac `raw with vs_inst_idx := LENGTH sb.cs_current_insts` >>
+  simp[stmt_state_rel_inst_idx, instIdxIndepTheory.eval_op_inst_idx] >>
+  qpat_x_assum `wb_frame _ _ _ _ _ _` mp_tac >>
+  simp[loweringPostsTheory.wb_frame_def, lookup_var_def] >>
+  strip_tac >> first_assum ACCEPT_TAC
+QED
+
+Triviality mapping_subscript_frames:
+  stmt_state_rel H ctx func cenv cx es s0 /\ local_ptrs_reserved cenv sa /\
+  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+  wb_frame cenv es em sa s0 t /\ wb_frame cenv em ef sm t out /\
+  (~expr_has_effect obj ==> pure_frame cenv func es sa s0 t) /\
+  (~expr_has_effect idx ==> pure_frame cenv func em sm t out) ==>
+  wb_frame cenv es ef sa s0 out /\
+  (~expr_has_effect (Subscript ann obj idx) ==> pure_frame cenv func es sa s0 out)
+Proof
+  strip_tac >>
+  `MAP FDOM es.scopes = MAP FDOM em.scopes` by
+    (qpat_assum `wb_frame cenv es _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE
+          [loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def]) >>
+     simp[]) >>
+  conj_tac >- (drule_all exprSimWordArgsTheory.wb_frame_trans >> simp[]) >>
+  simp[loweringPostsTheory.expr_has_effect_thm] >> strip_tac >>
+  match_mp_tac exprSimPropsTheory.pure_frame_trans >>
+  qexistsl_tac [`em`, `sm`, `t`] >>
+  fs[loweringPostsTheory.wb_frame_def]
+QED
+
 Theorem compile_mapping_subscript_outcome:
   expr_map_case nocalls ctx func cenv cx obj /\
   (!s tv t. eval_expr cx obj s = (INL tv,t) ==>
@@ -762,7 +874,6 @@ Theorem compile_mapping_subscript_outcome:
        t.vs_inst_idx = LENGTH sb.cs_current_insts)
     (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac
       (CONJUNCTS_THEN2 assume_tac strip_assume_tac))) >>
@@ -781,31 +892,22 @@ Proof
     (strip_assume_tac o Q.SPECL [`cenv`, `idx`, `cx`] o
      MATCH_MP map_base_no_overlap) >>
   drule_all compile_expr_mapping_subscript_parts >> strip_tac >>
-  `expr_map_pre cenv cx env obj es` by
-    metis_tac[expr_body_pre_map_subscript_base, expr_map_pre_subscript_base] >>
+  drule lower_mapping_key_routes >> disch_then assume_tac >>
   `cs_extends sa sm /\ sa.cs_next_var <= sm.cs_next_var /\
    sa.cs_next_id <= sm.cs_next_id` by
     (drule (cj 1 compile_expr_grows) >> simp[]) >>
-  `cs_extends sm sn /\ sm.cs_next_var <= sn.cs_next_var /\
-   sm.cs_next_id <= sn.cs_next_id` by
-    (drule (cj 2 compile_expr_grows) >> simp[]) >>
-  `cs_extends sn sp` by
-    (Cases_on `is_bytestring_type kt`
-     >- (qpat_x_assum `(if _ then _ else _) = _` mp_tac >> simp[] >> strip_tac >>
-         qspecl_then [`key`, `F`, `sn`] mp_tac
-           ci_mono_compile_keccak256_key >> simp[ci_mono_def]) >>
-     fs[] >> simp[cs_extends_refl]) >>
   `cs_extends sp sb` by
     (qspecl_then [`vv_operand bvv`, `hashed`, `sp`] mp_tac
        ci_mono_compile_mapping_subscript >> simp[ci_mono_def]) >>
-  `cs_extends sn sb` by metis_tac[cs_extends_trans] >>
-  `cs_extends sm sb` by metis_tac[cs_extends_trans] >>
-  `fn_has_code sa sm func /\ fn_has_code sm sn func /\
-   fn_has_code sp sb func` by metis_tac[fragExecTheory.fn_has_code_split] >>
+  `cs_extends sm sb` by
+    (qpat_assum `(?key sn. _) \/ _` strip_assume_tac
+     >- (drule_all mapping_key_runtime_extends >>
+         metis_tac[cs_extends_trans]) >>
+     gvs[]) >>
+  `fn_has_code sa sm func /\ fn_has_code sm sb func` by
+    metis_tac[fragExecTheory.fn_has_code_split] >>
   `local_ptrs_reserved cenv sm` by
     (irule local_ptrs_reserved_next_var >> goal_assum (drule_at Any) >> simp[]) >>
-  drule exprOperandVarTheory.compile_lower_value_var >>
-  simp[] >> disch_then assume_tac >>
   qpat_assum `compile_expr _ _ obj _ = _`
     (mp_then Any mp_tac (cj 1 exprOperandVarTheory.compiler_compile_var)) >>
   simp[] >> disch_then assume_tac >>
@@ -885,6 +987,18 @@ Proof
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      BETA_TAC >> strip_tac >> gvs[]) >>
+  `~t.vs_halted` by
+    (qpat_assum `gas_marked_exec _ _ _ _ _ _ _ _` mp_tac >>
+     pure_rewrite_tac[gas_marked_exec_def] >> strip_tac >>
+     drule gas_marked_path_exec >> strip_tac >>
+     drule gas_path_normal >> simp[]) >>
+  qpat_x_assum `(?key sn. _) \/ _` strip_assume_tac
+  >- (
+  drule_all mapping_key_runtime_extends >> strip_tac >>
+  `fn_has_code sm sn func /\ fn_has_code sn sb func /\ fn_has_code sp sb func` by
+    (imp_res_tac cs_extends_trans >> metis_tac[fragExecTheory.fn_has_code_split]) >>
+  drule exprOperandVarTheory.compile_lower_value_var >>
+  simp[] >> disch_then assume_tac >>
   `gas_admissible (bind (eval_expr cx idx) (read_result cx))
      expr_res_ok (mid with gas_obs := [])` by
     (qpat_assum `~subscript_reads_base _ _ _`
@@ -1040,9 +1154,69 @@ Proof
   fs[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def,
      loweringPostsTheory.popped_kept_def, storage_well_formed_on_def,
      boolTheory.FORALL_BOOL, vyperStorageBackendTheory.get_storage_def] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `?kv. (!st. bind (eval_expr cx idx) (read_result cx) st = (INL kv,st)) /\
+    expr_sim_inv cenv cx env (mid with gas_obs := []) /\
+    expr_type idx = kt /\ hashmap_key_type kt /\
+    (?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv kv) /\
+    h = encode_hashmap_key kt kv` by
+    (irule mapping_literal_key >>
+     qpat_assum `eval_expr _ obj (_ with gas_obs := _) = _` (irule_at Any) >>
+     qexistsl_tac [`vt`, `ann`] >> simp[]) >>
+  map_every (fn pat => qpat_x_assum pat SUBST_ALL_TAC)
+    [`sp = sm`, `hashed = Lit h`, `bkt = kt`, `bvt = vt`,
+     `v = HashMapRef tr base_slot kt vt`] >>
+  `?selected selected_state. selected_state = mid with storage_trace := selected_state.storage_trace /\
+    !tail. select_result cx (expr_type obj) (HashMapRef tr base_slot kt vt)
+        (ValueSubscript kv) (mid with gas_obs := tail) =
+        (INL selected,selected_state with gas_obs := tail)` by
+    (irule mapping_subscript_selection_success >>
+     qexistsl_tac [`ann`, `cenv`, `env`, `es`, `idx`] >> simp[]) >>
+  `!tail. bind (bind (eval_expr cx idx) (read_result cx))
+      (\k. select_result cx (expr_type obj) (HashMapRef tr base_slot kt vt)
+        (ValueSubscript k)) (mid with gas_obs := tail) =
+      (INL selected,selected_state with gas_obs := tail)` by simp[bind_def] >>
+  rewrite_tac[gas_outcome_def] >> qexists_tac `[]` >>
+  reverse (Cases_on `storage_trace_domain cx st0 selected_state.storage_trace`)
+  >- (disj1_tac >> simp[gas_bad_storage_at_def]) >>
+  `eval_operand (vv_operand bvv) t = SOME base_slot` by
+    simp[contextTheory.vv_operand_def] >>
+  `?out. gas_marked_path F ctx func t 0 (OK out) /\
+      eval_operand slot out = SOME (hashmap_slot base_slot h) /\
+      (!H. valid_horizon cx st0 H mid.storage_trace ==>
+         stmt_state_rel H ctx func cenv cx (mid with gas_obs := []) out) /\
+      wb_frame cenv (mid with gas_obs := []) (mid with gas_obs := []) sm t out /\
+      pure_frame cenv func (mid with gas_obs := []) sm t out /\
+      out.vs_current_bb = sb.cs_current_bb /\ out.vs_inst_idx = LENGTH sb.cs_current_insts` by
+    (simp[NoAsms] >> irule (SRULE [] (Q.INST
+       [`m` |-> `mid with gas_obs := []`] mapping_literal_suffix_horizons)) >>
+     qpat_assum `compile_mapping_subscript _ _ _ = _` (irule_at Any) >>
+     qpat_assum `valid_horizon _ _ (storage_trace_horizon _) mid.storage_trace` (irule_at Any) >>
+     simp[] >> gen_tac >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> fs[]) >>
+  `~expr_has_effect idx ==> pure_frame cenv func (mid with gas_obs := []) sm t out` by simp[] >>
+  drule_all mapping_subscript_frames >> strip_tac >>
+  disj2_tac >> disj1_tac >> rewrite_tac[gas_summary_at_def] >>
+  qexistsl_tac [`INL selected`, `selected_state`, `OK out`] >>
+  conj_tac >- simp[gas_marked_exec_def] >>
+  disj1_tac >> qexists_tac `out` >> simp[] >> rpt strip_tac >>
+  `select_result cx (expr_type obj) (HashMapRef tr base_slot kt vt)
+     (ValueSubscript kv) (mid with gas_obs := []) =
+     (INL selected,selected_state with gas_obs := [])` by simp[] >>
+  `valid_horizon cx st0 H mid.storage_trace` by
+    (qpat_assum `select_result _ _ _ _ _ = _`
+       (mp_then (Pos (el 2)) mp_tac valid_horizon_frame) >>
+     simp[storage_trace_frame_select]) >>
+  `stmt_state_rel H ctx func cenv cx (mid with gas_obs := []) out /\
+   storage_well_formed_on cx (mid with gas_obs := []) (FST H)` by simp[] >>
+  qexistsl_tac [`tr`, `base_slot`, `kv`, `mid with gas_obs := []`] >>
+  simp[contextTheory.mk_ptr_def, contextTheory.vv_location_def] >>
+  qpat_x_assum `selected_state = _` (fn th => ONCE_REWRITE_TAC [th]) >>
+  fs[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def,
+     loweringPostsTheory.popped_kept_def, storage_well_formed_on_def,
+     boolTheory.FORALL_BOOL, vyperStorageBackendTheory.get_storage_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Theorem toplevel_storage_ce_vars_decl:
