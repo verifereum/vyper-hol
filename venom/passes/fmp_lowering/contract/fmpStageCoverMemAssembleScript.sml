@@ -50,7 +50,7 @@ Proof
 QED
 
 Theorem fmp_cover_root_splice[local]:
-  EVERY (\x. x.inst_opcode <> DALLOCA) (users ++ old) /\
+  EVERY (\x. ~MEM x.inst_opcode [DALLOCA; SETFMP]) (users ++ old) /\
   (!j. j < LENGTH users + LENGTH old ==> FLOOKUP plan (lbl,j) = NONE) /\
   LENGTH middle = LENGTH old + 1 /\ EVERY (\x. P x.inst_opcode) middle /\
   (!k h. k < LENGTH (users ++ old ++ suffix) /\

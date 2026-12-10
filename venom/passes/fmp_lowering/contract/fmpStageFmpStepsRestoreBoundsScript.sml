@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsRestoreBounds
 Ancestors
+  venomPassDispatcher fmpRestoreCheck
   fmpStageFmpStepsRestoreControl fmpStepLayout fmpLowerIndexedProps
   fmpLowerDefs fmpStageRel finite_map list rich_list venomInst arithmetic
 
@@ -30,12 +31,14 @@ Theorem fmp_restore_postroot_bound:
   (?info. FLOOKUP infos fn.fn_name = SOME info /\
           (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
   idx < LENGTH bb.bb_instructions /\
+  EXISTS (\i. ~MEM i.inst_id (dalloca_restore_ids fn))
+    (DROP idx bb.bb_instructions) /\
   (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
            bb.bb_label = rl ==> rp <= idx) ==>
   ?bb'. lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
     fmp_stage_tidx (fmp_stage_plan infos ctx fn)
       (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
-        case fmp_entry_root_blocks infos fn of
+        case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
           NONE => NONE
         | SOME labels =>
             if ~MEM bb.bb_label labels then NONE
