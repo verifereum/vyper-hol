@@ -1,7 +1,8 @@
 (* Typed source-place frames and memory projection facts for array loops. *)
 Theory whitelistForIterMem
 Ancestors
-  vyperTypeContract
+  vyperTypeContract vyperEvalFrame vyperPlaceFrames vyperEvalPreservesScopes
+  vyperScopePreservation[qualified] vyperStorageBackend[qualified]
   whitelistForIterDynFrag stmtSimForArrayFrame exprSimSubscriptMap exprSimDefs loweringPosts
   stmtSimDefs gasOutcome gasSummary supportedStmts supportedExprTraverse vyperTypeSystem vyperState
   vyperInterpreter valueEncoding valueEncodingDefs valueEncodingProps valueEncodingProofs
@@ -376,17 +377,15 @@ Theorem eval_target_place_attribute_prefix[local]:
     ?xs tail. place_access target [] = (NameTarget root,xs) /\
               path = MAP AttrSubscript xs ++ tail
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   drule eval_target_place_memory_root >> strip_tac >>
   Cases_on `place_access target []` >> gvs[] >>
   gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
       raise_def, AllCaseEqs()] >>
+  rename1 `get_place pv _ = _` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   drule eval_base_place_attribute_prefix >>
   disch_then (qspec_then `[]` mp_tac) >> simp[]
-*)
-  cheat
 QED
 
 Theorem typed_memory_write_attribute_projection[local]:
@@ -990,6 +989,38 @@ Proof
   drule_all write_place_divergent_attrs >> simp[]
 QED
 
+fun ATTRIBUTE_ARRAY_TAC finish =
+  irule attribute_projection_and_length >>
+  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+  Cases_on `eval_target_reference cx bt es` >>
+  rename1 `eval_target_reference cx bt es = (capture,mid)` >>
+  (Cases_on `capture`
+   >- (rename1 `eval_target_reference cx bt es = (INL captured,mid)` >>
+       PairCases_on `captured` >>
+       rename1 `eval_target_reference cx bt es = (INL (pv,ancestors),mid)` >>
+       Cases_on `get_place pv mid` >>
+       rename1 `get_place pv mid = (place_result,place_state)` >>
+       `place_state = mid` by metis_tac[get_place_state] >>
+       `eval_target_place cx bt es = (place_result,place_state)` by
+         simp[eval_target_place_eq, eval_base_place_def, bind_def, return_def] >>
+       drule_all typed_target_attribute >> strip_tac >>
+       Cases_on `place_result` >>
+       simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+            pairTheory.FORALL_PROD, pairTheory.UNCURRY] >> strip_tac >>
+       imp_res_tac read_result_state >>
+       TRY (qpat_assum `recheck_target_indices _ _ _ = _`
+         (assume_tac o AP_TERM
+           ``SND : (unit + exception) # evaluation_state -> evaluation_state``)) >>
+       fs[recheck_target_indices_state] >>
+       TRY (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _`
+              (fn th => imp_res_tac th)) >>
+       gvs[] >> finish)
+   >- (rename1 `eval_target_reference cx bt es = (INR err,mid)` >>
+       `eval_target_place cx bt es = (INR err,mid)` by
+         simp[eval_target_place_eq, eval_base_place_def, bind_def] >>
+       drule_all typed_target_attribute >> strip_tac >>
+       simp[Once evaluate_def, bind_def] >> strip_tac >> gvs[]));
+
 Theorem append_attribute_frame[local]:
   !ref arr_e et bd p root xs env bt vt rhs cx es res es'.
     place_access p [] = (NameTarget root,xs) /\ MEM p (expr_places arr_e) /\
@@ -1014,36 +1045,46 @@ Theorem append_attribute_frame[local]:
       (FLOOKUP sc root)) es.scopes /\
     LENGTH es'.scopes = LENGTH es.scopes
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
-  irule attribute_projection_and_length >>
-  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac read_result_state >>
-  imp_res_tac typed_target_attribute >>
-  gvs[IgnAsm `!s r t. _`] >>
-  TRY (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _`
-         (fn th => imp_res_tac th)) >>
-  gvs[] >>
-  rename1 `append_place cx dest value mid = (res,es')` >>
-  `MAP (\sc. OPTION_MAP
-     (\e. (e.type, evaluate_subscripts e.type e.value (MAP AttrSubscript xs)))
-     (FLOOKUP sc root)) es'.scopes =
-   MAP (\sc. OPTION_MAP
-     (\e. (e.type, evaluate_subscripts e.type e.value (MAP AttrSubscript xs)))
-     (FLOOKUP sc root)) mid.scopes` by
-    (Cases_on `?path. dest = MemoryPlace root path`
-     >- (gvs[] >> drule eval_target_place_attribute_prefix >> strip_tac >>
-         gvs[] >> drule_all typed_attribute_writes_ok >> strip_tac >>
-         `~isPREFIX xs' xs /\ ~isPREFIX xs xs'` by
-           (first_x_assum irule >> metis_tac[]) >>
-         drule_all append_place_divergent_attrs >> simp[]) >>
-     `!r path. dest = MemoryPlace r path ==> r <> root` by metis_tac[] >>
-     drule_all append_place_name_projection >> strip_tac >>
-     irule scope_projection_observe >> simp[]) >>
-  gvs[]
-*)
-  cheat
+  ATTRIBUTE_ARRAY_TAC
+    (rename1 `append_place cx dest value mutation_st = (res,es')` >>
+     `MAP (\sc. OPTION_MAP
+        (\e. (e.type, evaluate_subscripts e.type e.value (MAP AttrSubscript xs)))
+        (FLOOKUP sc root)) es'.scopes =
+      MAP (\sc. OPTION_MAP
+        (\e. (e.type, evaluate_subscripts e.type e.value (MAP AttrSubscript xs)))
+        (FLOOKUP sc root)) mutation_st.scopes` by
+       (Cases_on `?path. dest = MemoryPlace root path`
+        >- (gvs[] >> drule eval_target_place_attribute_prefix >> strip_tac >>
+            gvs[] >> drule_all typed_attribute_writes_ok >> strip_tac >>
+            `~isPREFIX xs' xs /\ ~isPREFIX xs xs'` by
+              (first_x_assum irule >> metis_tac[]) >>
+            drule_all append_place_divergent_attrs >> simp[]) >>
+        `!r path. dest = MemoryPlace r path ==> r <> root` by metis_tac[] >>
+        drule_all append_place_name_projection >> strip_tac >>
+        irule scope_projection_observe >> simp[]) >>
+     gvs[])
+QED
+
+Theorem extend_array_place_attribute_projection[local]:
+  (!v s r t. write_place cx dest v s = (r,t) ==>
+    MAP project_scope t.scopes = MAP project_scope s.scopes) /\
+  extend_array_place cx dest value st = (res,st') ==>
+  MAP project_scope st'.scopes = MAP project_scope st.scopes
+Proof
+  map_every qid_spec_tac [`st'`, `res`, `st`, `value`, `dest`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >>
+  simp[Once extend_array_place_def, bind_def, ignore_bind_def, LET_THM,
+       check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+  rpt strip_tac >>
+  imp_res_tac vyperScopePreservationTheory.write_storage_slot_scopes >>
+  imp_res_tac vyperStorageBackendTheory.get_storage_backend_scopes >>
+  imp_res_tac vyperEvalPreservesScopesTheory.extend_storage_array_scopes >>
+  imp_res_tac place_type_value_state >> imp_res_tac read_place_state >>
+  gvs[vyperValueTheory.value_CASE_rator, vyperValueTheory.array_value_CASE_rator,
+      vyperValueTheory.type_value_CASE_rator, vyperASTTheory.bound_CASE_rator,
+      bind_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+  metis_tac[]
 QED
 
 Theorem finally_pop_scope_observation[local]:
@@ -1221,7 +1262,7 @@ Proof
   gvs[IgnAsm `!s r t. _`]
 QED
 
-Theorem typed_attribute_frames_mutual[local]:
+Theorem typed_attribute_frames_mutual:
   (!env ret_ty stmt env' ref arr_e et bd p root xs cx es res es'.
     place_access p [] = (NameTarget root,xs) /\ MEM p (expr_places arr_e) /\
     well_typed_expr ref arr_e /\ expr_type arr_e = ArrayT et bd /\
@@ -1255,7 +1296,6 @@ Theorem typed_attribute_frames_mutual[local]:
       (FLOOKUP sc root)) es.scopes /\
     LENGTH es'.scopes = LENGTH es.scopes)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac type_stmt_ind >> rpt conj_tac >>
   rpt (gen_tac ORELSE disch_then strip_assume_tac)
   >~ [`eval_stmt _ Pass _ = _`]
@@ -1292,16 +1332,14 @@ Proof
   >~ [`eval_stmt _ (Log _ _) _ = _`] >- suspend "log"
   >~ [`eval_stmt _ (AnnAssign _ _ _) _ = _`] >- suspend "annassign"
   >~ [`eval_stmt _ (Append _ _) _ = _`] >- suspend "append"
+  >~ [`eval_stmt _ (Extend _ _) _ = _`] >- suspend "extend"
   >~ [`eval_stmt _ (Assign _ _) _ = _`] >- suspend "assign"
   >~ [`eval_stmt _ (AugAssign _ _ _ _) _ = _`] >- suspend "augassign"
   >~ [`eval_stmt _ (If _ _ _) _ = _`] >- suspend "if"
   >~ [`eval_stmt _ (For _ _ _ _ _) _ = _`] >- suspend "for"
   >~ [`eval_stmts _ (_::_) _ = _`] >- suspend "cons"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[expr]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1310,9 +1348,7 @@ Resume typed_attribute_frames_mutual[expr]:
   drule_all typed_expr_attribute >> strip_tac >> gvs[] >>
   metis_tac[attribute_projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[return]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1321,9 +1357,7 @@ Resume typed_attribute_frames_mutual[return]:
   drule_all typed_expr_attribute >> strip_tac >> gvs[] >>
   metis_tac[attribute_projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[raise_reason]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1333,9 +1367,7 @@ Resume typed_attribute_frames_mutual[raise_reason]:
   drule_all typed_expr_attribute >> strip_tac >> gvs[] >>
   metis_tac[attribute_projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[raise_custom]:
   rename1 `Raise (RaiseCustomError err)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1347,9 +1379,7 @@ Resume typed_attribute_frames_mutual[raise_custom]:
   drule_all typed_custom_error_attribute >> strip_tac >> gvs[] >>
   metis_tac[attribute_projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[assert_bare]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1360,9 +1390,7 @@ Resume typed_attribute_frames_mutual[assert_bare]:
   gvs[return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
   metis_tac[attribute_projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[assert_unreachable]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1373,9 +1401,7 @@ Resume typed_attribute_frames_mutual[assert_unreachable]:
   gvs[return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
   metis_tac[attribute_projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[assert_reason]:
   rename1 `Assert cond (AssertReason msg)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1398,9 +1424,7 @@ Resume typed_attribute_frames_mutual[assert_reason]:
   imp_res_tac vyperStatePreservationTheory.lift_option_type_state >>
   res_tac >> gvs[] >> metis_tac[attribute_projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[assert_custom]:
   rename1 `Assert cond (AssertCustomError err)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1418,9 +1442,7 @@ Resume typed_attribute_frames_mutual[assert_custom]:
         imp_res_tac attribute_projection_length >> gvs[]) >>
   imp_res_tac attribute_projection_length >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[log]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1432,9 +1454,7 @@ Resume typed_attribute_frames_mutual[log]:
   imp_res_tac vyperScopePreservationTheory.push_log_scopes >>
   gvs[] >> metis_tac[attribute_projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[annassign]:
   rename1 `eval_stmt cx (AnnAssign id typ rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1449,9 +1469,7 @@ Resume typed_attribute_frames_mutual[annassign]:
     (rpt strip_tac >> drule_all typed_expr_attribute >> simp[]) >>
   drule_all annassign_attribute_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[append]:
   rename1 `eval_stmt cx (Append bt rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1465,9 +1483,36 @@ Resume typed_attribute_frames_mutual[append]:
     (rpt strip_tac >> drule_all typed_expr_attribute >> simp[]) >>
   drule_all append_attribute_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
+Resume typed_attribute_frames_mutual[extend]:
+  rename1 `eval_stmt cx (Extend bt rhs) es = (res,es')` >>
+  gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
+  `(!s r t. eval_expr cx rhs s = (r,t) ==>
+       MAP (\sc. OPTION_MAP
+         (\e. (e.type, evaluate_subscripts e.type e.value (MAP AttrSubscript xs)))
+         (FLOOKUP sc root)) t.scopes =
+       MAP (\sc. OPTION_MAP
+         (\e. (e.type, evaluate_subscripts e.type e.value (MAP AttrSubscript xs)))
+         (FLOOKUP sc root)) s.scopes)` by
+    (rpt strip_tac >> drule_all typed_expr_attribute >> simp[]) >>
+  ATTRIBUTE_ARRAY_TAC
+    (rename1 `extend_array_place cx dest value mutation_st = (res,es')` >>
+     `MAP (\sc. OPTION_MAP
+        (\e. (e.type, evaluate_subscripts e.type e.value (MAP AttrSubscript xs)))
+        (FLOOKUP sc root)) es'.scopes =
+      MAP (\sc. OPTION_MAP
+        (\e. (e.type, evaluate_subscripts e.type e.value (MAP AttrSubscript xs)))
+        (FLOOKUP sc root)) mutation_st.scopes` by
+       (irule extend_array_place_attribute_projection >> goal_assum (drule_at Any) >>
+        rpt strip_tac >>
+        Cases_on `?path. dest = MemoryPlace root path`
+        >- (gvs[] >> drule_all typed_memory_write_attribute_projection >> simp[]) >>
+        `!r path. dest = MemoryPlace r path ==> r <> root` by metis_tac[] >>
+        drule_all write_guarded_place_projection >> strip_tac >>
+        irule scope_projection_observe >> simp[]) >>
+     gvs[])
+QED
+
 Resume typed_attribute_frames_mutual[assign]:
   rename1 `eval_stmt cx (Assign target rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1483,9 +1528,7 @@ Resume typed_attribute_frames_mutual[assign]:
     (rpt strip_tac >> drule_all typed_expr_attribute >> simp[]) >>
   drule_all assign_attribute_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[augassign]:
   rename1 `eval_stmt cx (AugAssign ty bt bop rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1499,9 +1542,7 @@ Resume typed_attribute_frames_mutual[augassign]:
     (rpt strip_tac >> drule_all typed_expr_attribute >> simp[]) >>
   drule_all augassign_attribute_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[if]:
   rename1 `eval_stmt cx (If e ss1 ss2) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, optionTheory.IS_SOME_EXISTS,
@@ -1540,9 +1581,7 @@ Resume typed_attribute_frames_mutual[if]:
      simp[]) >>
   drule_all if_observation_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[for]:
   rename1 `eval_stmt cx (For id typ it n stmts) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, optionTheory.IS_SOME_EXISTS,
@@ -1574,9 +1613,7 @@ Resume typed_attribute_frames_mutual[for]:
      simp[]) >>
   drule_all for_observation_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_attribute_frames_mutual[cons]:
   rename1 `eval_stmts cx (s::ss) es = (res,es')` >>
   qpat_x_assum `type_stmts _ _ (_::_) = _` mp_tac >>
@@ -1594,9 +1631,8 @@ Resume typed_attribute_frames_mutual[cons]:
       first_x_assum drule_all >> strip_tac >> gvs[]) >>
   gvs[]
 QED
-*)
 
-(* Finalise typed_attribute_frames_mutual[local] *)
+Finalise typed_attribute_frames_mutual[local]
 
 Theorem typed_stmts_place_frame:
   type_stmts env ret_ty stmts = SOME env' /\
@@ -1615,14 +1651,11 @@ Theorem typed_stmts_place_frame:
                            (MAP AttrSubscript attrs)))
           (FLOOKUP sc root)) es.scopes
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   qspecl_then [`env`,`ret_ty`,`stmts`,`env'`,`env`,`arr_e`,`et`,`bd`,`p`,`root`,
                `attrs`,`cx`,`es`,`res`,`es'`]
     mp_tac (cj 2 typed_attribute_frames_mutual) >>
   simp[]
-*)
-  cheat
 QED
 
 (* A projection of one name's entries that two scope lists agree on
