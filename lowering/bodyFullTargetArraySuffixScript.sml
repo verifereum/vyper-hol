@@ -166,8 +166,9 @@ Proof
   qpat_assum `expr_sim_inv_mods mods cenv cx env mid2`
     (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
   drule_all place_ptr_rel_memory_current_typed >> strip_tac >>
-  Cases_on `live` >> gvs[value_has_type_def] >>
-  rename1 `value_has_type (ArrayTV etv bd) (ArrayV av)` >>
+  Q.SUBGOAL_THEN `?av. live = ArrayV av` (qx_choose_then `av` SUBST_ALL_TAC)
+  >- (qpat_assum `value_has_type (ArrayTV etv bd) live` mp_tac >>
+      Cases_on `live` >> simp[NoAsms, Once value_has_type_def]) >>
   drule_all target_memory_array_length_bound >> simp[wordsTheory.dimword_def]
 QED
 

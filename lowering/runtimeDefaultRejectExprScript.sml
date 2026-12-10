@@ -366,10 +366,8 @@ Resume runtime_default_expr_terminal_opcodes[bool_chain]:
   irule (default_insts every_state_insts_fresh_var) >> simp[]
 QED
 
-val default_builtin_step =
-  FIRST [CHANGED_TAC (BasicProvers.TOP_CASE_TAC >> simp[Excl "expr_child_callback_def"]),
-         CHANGED_TAC (IF_CASES_TAC >> simp[Excl "expr_child_callback_def"]),
-         CHANGED_TAC (pairarg_tac >> simp[Excl "expr_child_callback_def"])];
+val default_builtin_split =
+  FIRST [BasicProvers.TOP_CASE_TAC, IF_CASES_TAC, pairarg_tac, ALL_TAC];
 
 Resume runtime_default_expr_terminal_opcodes[simple_builtins]:
   markerLib.RESUME_TAC >>
@@ -377,7 +375,11 @@ Resume runtime_default_expr_terminal_opcodes[simple_builtins]:
   gvs[LENGTH_EQ_NUM_compute, Excl "expr_child_callback_def"] >>
   simp[compile_builtin_dispatch_body_def, exprBopLoweringTheory.as_stack_val_pair,
        exprBopLoweringTheory.as_ptr_val_pair, Excl "expr_child_callback_def"] >>
-  ntac 5 (TRY default_builtin_step) >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
   FIRST
     [irule (default_ops outcomes_free_compile_builtin_len),
      irule (default_ops outcomes_free_compile_invert),
@@ -423,7 +425,10 @@ Resume runtime_default_expr_terminal_opcodes[bop_bytes]:
   Cases_on `bytestring_literal_hash a` >> simp[Excl "expr_child_callback_def"] >>
   qmatch_goalsub_rename_tac `bytestring_literal_hash b` >>
   Cases_on `bytestring_literal_hash b` >> simp[Excl "expr_child_callback_def"] >>
-  ntac 4 (TRY default_builtin_step) >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
+  default_builtin_split >> simp[Excl "expr_child_callback_def"] >>
   FIRST [irule (SRULE [] (Q.INST [`opc` |-> `EQ`] (default_ops opcode_every_emit_op))),
          irule (SRULE [] (Q.INST [`opc` |-> `ISZERO`] (default_ops opcode_every_emit_op)))] >>
   rpt (qpat_x_assum `(\(x,y). z) arg = rhs` mp_tac >>
