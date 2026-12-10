@@ -253,38 +253,3 @@ Proof
   strip_tac >> irule append_memory_word_layout >>
   fs[supported_full_word_type_def, compileEnvTheory.is_word_type_def] >> metis_tac[]
 QED
-
-(* The declaration witness ties the root's allocation bound to its evaluated
-   layout.  Positive evaluated capacity makes every element fit in that root. *)
-Theorem append_memory_element_size_bound:
-  expr_sim_inv cenv cx env es /\ locals_alloc_ok cenv env /\
-  FLOOKUP env.var_types id = SOME root_ty /\
-  place_ptr_rel cenv cx s (PlaceR (MemoryPlace id path)) bp (SOME LocMemory)
-    (Type (ArrayT elem (Dynamic cap))) /\
-  evaluate_type (get_tenv cx) elem = SOME tv ==>
-  type_memory_bytes cenv elem = type_memory_size tv /\
-  type_memory_bytes cenv elem < 2 ** 64
-Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >>
-  `cenv.ce_var_type id = SOME root_ty` by fs[expr_sim_inv_def] >>
-  qpat_x_assum `place_ptr_rel _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [place_ptr_rel_def]) >> gvs[] >>
-  `type_memory_bytes cenv elem = type_memory_size tv /\
-   type_memory_bytes cenv root_ty = type_memory_size tv0` by
-    metis_tac[expr_sim_inv_memory_size] >>
-  `type_memory_bytes cenv root_ty < 2 ** 64` by
-    metis_tac[locals_alloc_ok_def] >>
-  `tv' = ArrayTV tv (Dynamic cap) /\ 0 < cap` by
-    gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >> gvs[] >>
-  drule mem_path_offset_sound >> strip_tac >>
-  `type_memory_size tv <= type_memory_size tv0` by
-    (irule LESS_EQ_TRANS >> qexists_tac `cap * type_memory_size tv` >>
-     conj_tac
-     >- (Cases_on `cap` >> gvs[] >> simp[arithmeticTheory.MULT_CLAUSES]) >>
-     qpat_x_assum `k + type_memory_size _ <= _` mp_tac >>
-     simp[valueEncodingTheory.type_memory_size_def]) >>
-  metis_tac[LESS_EQ_LESS_TRANS]
-*)
-  cheat
-QED
