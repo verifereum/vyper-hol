@@ -135,13 +135,13 @@ Theorem subscript_returned_local_live_from_extension:
   (!cx:evaluation_context. !g:assignment_target. !v:value. T) /\
   (!cx:evaluation_context. !gs:assignment_target list. !vs:value list. T)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   gen_tac >> strip_tac >> ho_match_mp_tac evaluate_ind >>
   rpt conj_tac >> simp[] >> rpt strip_tac >>
   FIRST [qpat_x_assum `eval_expr _ _ _ = _` mp_tac,
          qpat_x_assum `eval_base_place _ _ _ = _` mp_tac,
          qpat_x_assum `eval_target_place _ _ _ = _` mp_tac] >>
-  simp[NoAsms, Once eval_target_place_eq, Once evaluate_def, bind_def, ignore_bind_def,
+  simp[NoAsms, Once eval_target_place_eq, eval_base_place_eqs,
+       Once evaluate_def, bind_def, ignore_bind_def,
        return_def, raise_def, get_scopes_def, type_check_def, assert_def, AllCaseEqs(),
        lookup_global_not_memory] >> strip_tac >> gvs[]
   >>~- ([`?initial v. lookup_scopes _ _.scopes = SOME initial /\
@@ -166,11 +166,8 @@ Proof
   gvs[lift_option_type_def, lift_sum_def, bind_def, return_def, raise_def,
       AllCaseEqs()] >>
   drule_then strip_assume_tac eval_create_operands_success_value >> gvs[]
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_returned_local_live_from_extension[Target]:
   qpat_x_assum `get_place _ _ = _` mp_tac >>
   qmatch_goalsub_rename_tac `get_place pv _` >>
@@ -178,9 +175,7 @@ Resume subscript_returned_local_live_from_extension[Target]:
   strip_tac >> gvs[vyperTypeSystemTheory.well_typed_target_def] >>
   first_x_assum (drule_all_then strip_assume_tac) >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_returned_local_live_from_extension[Attribute]:
   drule select_result_memory_success_read >> strip_tac >> gvs[] >>
   qpat_x_assum `well_typed_expr _ (Attribute _ _ _)` mp_tac >>
@@ -193,9 +188,7 @@ Resume subscript_returned_local_live_from_extension[Attribute]:
   qpat_assum `!env' ss tt ii pp. _ ==> _` (drule_all_then assume_tac) >>
   drule_all original_local_extend >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_returned_local_live_from_extension[AttributeTarget]:
   drule extend_place_memory_success_read >> strip_tac >> gvs[] >>
   gvs[type_place_target_AttributeTarget, vyperTypeCallGraphTheory.int_calls_expr_def] >>
@@ -204,9 +197,7 @@ Resume subscript_returned_local_live_from_extension[AttributeTarget]:
   qpat_assum `!env' vt' ss tt ii pp. _ ==> _` (drule_all_then assume_tac) >>
   drule_all original_local_extend >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_returned_local_live_from_extension[IfExp]:
   drule ifexp_conditional_result_shape >> strip_tac >> gvs[] >>
   qpat_x_assum `well_typed_expr _ (IfExp _ _ _ _)` mp_tac >>
@@ -228,9 +219,7 @@ Resume subscript_returned_local_live_from_extension[IfExp]:
   qpat_x_assum `(if _ then _ else _) _ = _` mp_tac >>
   rpt IF_CASES_TAC >> simp[raise_def] >> strip_tac >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_returned_local_live_from_extension[SubscriptTarget]:
   drule extend_place_memory_success_read >> strip_tac >> gvs[] >>
   imp_res_tac read_result_state >> gvs[] >>
@@ -246,9 +235,7 @@ Resume subscript_returned_local_live_from_extension[SubscriptTarget]:
   `typed_scope_transition es s'³'` by metis_tac[typed_scope_transition_trans] >>
   drule_all original_local_extend >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_returned_local_live_from_extension[Subscript]:
   markerLib.RESUME_TAC >>
   drule select_result_memory_success_read >> strip_tac >> gvs[] >>
@@ -276,9 +263,7 @@ Resume subscript_returned_local_live_from_extension[Subscript]:
   `typed_scope_transition es sf` by metis_tac[typed_scope_transition_trans] >>
   drule_all original_local_extend >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume subscript_returned_local_live_from_extension[Pop]:
   qpat_x_assum `pop_place cx p' _ = _` mp_tac >>
   Cases_on `p'`
@@ -296,18 +281,16 @@ Resume subscript_returned_local_live_from_extension[Pop]:
   `well_typed_target env bt (ArrayT ann (Dynamic n))` by
     simp[vyperTypeSystemTheory.well_typed_target_def] >>
   gvs[vyperTypeCallGraphTheory.int_calls_expr_def] >>
+  rename1 `get_place _ _ = (INL (MemoryPlace id path),sm)` >>
+  `eval_target_place cx bt s = (INL (MemoryPlace id path),sm)` by
+    simp[eval_target_place_eq, bind_def] >>
   drule_all (cj 1 (cj 8 eval_scc_type_sound_mutual)) >> strip_tac >>
   drule_all (cj 2 (cj 8 eval_scc_type_sound_mutual)) >> strip_tac >>
-  drule_all (cj 3 (cj 8 eval_scc_type_sound_mutual)) >> strip_tac >>
   drule_all typed_scope_transition_trans >> strip_tac >>
   drule find_containing_scope_lookup >> strip_tac >>
-  gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
+  gvs[eval_result_typed_def, vyperValueTheory.evaluate_type_def, AllCaseEqs()] >>
   rename1 `runtime_place_typed cx sm (MemoryPlace id path) (ArrayTV et (Dynamic n))` >>
-  `subscripts_type entry.type path = SOME (ArrayTV et (Dynamic n)) /\
-   value_has_type (ArrayTV et (Dynamic n)) (ArrayV (DynArrayV vs))` by
-    (irule memory_dynamic_array_authoritative_read >>
-     conj_tac >- simp[] >>
-     qexistsl [`cx`,`id`,`sm`] >> fs[live_memory_result_def] >> metis_tac[]) >>
+  fs[vyperPlaceTypingTheory.runtime_place_typed_memory] >>
   `evaluate_subscripts (ArrayTV et (Dynamic n)) (ArrayV (DynArrayV vs))
      [ValueSubscript (IntV (&(LENGTH vs - 1)))] = INL (LAST vs)` by
     (`LENGTH vs - 1 < LENGTH vs` by (Cases_on `vs` >> gvs[]) >>
@@ -316,6 +299,5 @@ Resume subscript_returned_local_live_from_extension[Pop]:
   qpat_assum `!env' ty ss tt ii pp. _ ==> _` (drule_all_then assume_tac) >>
   drule_all original_local_extend >> simp[]
 QED
-*)
 
-(* Finalise subscript_returned_local_live_from_extension *)
+Finalise subscript_returned_local_live_from_extension
