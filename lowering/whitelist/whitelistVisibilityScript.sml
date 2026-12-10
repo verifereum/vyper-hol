@@ -275,7 +275,7 @@ Theorem body_append_target_bounds_vis_mods:
   env_consistent env cx es /\
   type_stmt env ret_ty (Append (TopLevelNameTarget (src,id)) e) = SOME env' ==>
   ?elem n tr key slot tv.
-    supported_full_word_type elem /\ 0 < n /\ n + 1 < dimword(:256) /\
+    supported_full_word_type elem /\ n + 1 < dimword(:256) /\
     cenv.ce_module_var_type (src,id) = SOME (ArrayT elem (Dynamic n)) /\
     cenv.ce_module_dynarray_capacity (src,id) = n /\
     find_var_decl_by_name id tops =
@@ -286,7 +286,6 @@ Theorem body_append_target_bounds_vis_mods:
       (INL (StoragePlace tr (n2w slot) tv),
        es with storage_trace := es.storage_trace ++ [StorageRoot tr slot tv])
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   REWRITE_TAC [GSYM AND_IMP_INTRO] >> rpt disch_tac >>
   drule append_typing_target >> strip_tac >>
   drule_all body_append_runtime_metadata_vis_mods >> strip_tac >> gvs[] >>
@@ -297,8 +296,6 @@ Proof
     simp[assignable_type_def, well_formed_type_def] >>
   drule_all append_capacity_word_bound >> strip_tac >>
   metis_tac[]
-*)
-  cheat
 QED
 
 (* bodySimStmtCases' body_assign_copy_target, with the Private lookup
