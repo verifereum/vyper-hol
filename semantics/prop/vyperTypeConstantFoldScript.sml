@@ -552,6 +552,16 @@ Proof
   simp[constant_builtin_def, is_self_codesize_def]
 QED
 
+Theorem constant_conditional_result[local]:
+  constant_result_shape pv /\ eval_result_typed (env,cx,st) pv (Type ty) /\
+  read_result cx pv st = (INL v,st) ==>
+  conditional_result cx pv st = (INL (Value v),st)
+Proof
+  rw[constant_result_shape_def] >>
+  gvs[eval_result_typed_def, runtime_place_typed_def, conditional_result_def,
+      read_result_def, bind_def, return_def]
+QED
+
 Theorem constant_value_eval_expr_shape[local]:
   (!mods imms e v cx am sc artifact current_src mode checker_layouts checker_addr.
      constant_value mods imms e = SOME v /\
@@ -585,7 +595,6 @@ Theorem constant_value_eval_expr_shape[local]:
        read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) /\
        constant_result_shape pv) es vs)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac constant_value_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac
   >~ [`TopLevelName`] >- (
@@ -601,7 +610,23 @@ Proof
          eval_result_typed_def, value_runtime_typed_def, constant_result_shape_def] >>
     gvs[expr_type_def, well_formed_type_def, IS_SOME_EXISTS] >>
     metis_tac[well_typed_literal_sound])
+  >~ [`IfExp`] >- (
+    rename1 `constant_value mods _ (IfExp ty cond yes no) = SOME v` >>
+    qpat_x_assum `well_typed_expr _ (IfExp _ _ _ _)` mp_tac >>
+    simp[Once well_typed_expr_def] >> strip_tac >>
+    gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
+    rpt (first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
+      simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac)) >>
+    gvs[] >>
+    qmatch_goalsub_rename_tac `read_result cx _ _ = (INL result,_)` >>
+    qexists `Value result` >>
+    simp[Once evaluate_def, bind_def, switch_BoolV_def, expr_type_def,
+         eval_result_typed_def, constant_result_shape_def, read_result_def, return_def] >>
+    gvs[value_runtime_typed_def] >>
+    irule constant_conditional_result >> simp[] >>
+    qexistsl_tac [`artifact_env artifact mods current_src`, `expr_type yes`] >> fs[])
   >~ [`StructLit`] >- (
+    rename1 `constant_value mods _ (StructLit ty sid kes) = SOME _` >>
     gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
     `well_typed_exprs (artifact_env artifact mods current_src) (MAP SND kes)` by
       (irule vyperTypeEvalCaseProofsTheory.well_typed_named_exprs_MAP_SND_stmt >> gvs[well_typed_expr_def]) >>
@@ -609,41 +634,45 @@ Proof
     first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
     simp[] >> disch_then drule_all >>
     disch_then (qspec_then `sc` strip_assume_tac) >>
-    `value_runtime_typed (artifact_env artifact mods current_src) v4
+    `value_runtime_typed (artifact_env artifact mods current_src) ty
        (StructV (ZIP (MAP FST kes,vs)))` by
       (irule constant_struct_value_typed >> metis_tac[]) >>
     qexists `Value (StructV (ZIP (MAP FST kes,vs)))` >>
-    PairCases_on `v5` >>
+    PairCases_on `sid` >>
     simp[Once evaluate_def, bind_def, return_def, read_result_def,
          expr_type_def, eval_result_typed_def, constant_result_shape_def] >>
     gvs[value_runtime_typed_def])
   >~ [`Subscript`] >- (
+    rename1 `constant_value mods _ (Subscript ty e ix) = SOME v` >>
     `well_typed_expr (artifact_env artifact mods current_src) e` by
       (irule constant_subscript_base_well_typed >> metis_tac[constant_expr_def]) >>
-    `subscript_type_ok (expr_type e) e' v6` by
+    `subscript_type_ok (expr_type e) ix ty` by
       metis_tac[constant_subscript_type_ok] >>
     gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
-    `well_typed_expr (artifact_env artifact mods current_src) e'` by
+    `well_typed_expr (artifact_env artifact mods current_src) ix` by
       gvs[Once well_typed_expr_def] >>
     first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
     simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac) >>
     first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
     simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac) >>
+    rename1 `constant_value mods _ e = SOME arr` >>
+    rename1 `constant_value mods _ ix = SOME index` >>
+    rename1 `evaluate_type _ (expr_type e) = SOME arr_tv` >>
     `get_tenv cx = type_env_all_modules mods` by metis_tac[get_tenv_sources] >>
-    `value_has_type arr_tv v1` by gvs[value_runtime_typed_def, artifact_env_def] >>
-    `vyperTypeExprResult$subscript_index_matches (expr_type e) e' v2` by
+    `value_has_type arr_tv arr` by gvs[value_runtime_typed_def, artifact_env_def] >>
+    `vyperTypeExprResult$subscript_index_matches (expr_type e) ix index` by
       metis_tac[constant_subscript_index_matches] >>
     `evaluate_type (artifact_env artifact mods current_src).type_defs
        (expr_type e) = SOME arr_tv` by simp[artifact_env_def] >>
     drule_all constant_subscript_selected_typed >> strip_tac >>
     `(artifact_env artifact mods current_src).type_defs = get_tenv cx` by
       simp[artifact_env_def] >>
-    Cases_on `subscript_reads_base cx e e'`
-    >- (`constant_result_shape (Value v1)` by simp[constant_result_shape_def] >>
+    Cases_on `subscript_reads_base cx e ix`
+    >- (`constant_result_shape (Value arr)` by simp[constant_result_shape_def] >>
         `eval_result_typed (artifact_env artifact mods current_src,cx,initial_state am sc)
-           (Value v1) (Type (expr_type e))` by simp[eval_result_typed_def] >>
-        `read_result cx (Value v1) (initial_state am sc) =
-           (INL v1,initial_state am sc)` by simp[read_result_def, return_def] >>
+           (Value arr) (Type (expr_type e))` by simp[eval_result_typed_def] >>
+        `read_result cx (Value arr) (initial_state am sc) =
+           (INL arr,initial_state am sc)` by simp[read_result_def, return_def] >>
         qpat_x_assum `constant_result_shape pv'` kall_tac >>
         drule_all constant_result_selection >> strip_tac >>
         qexists `out` >>
@@ -654,10 +683,11 @@ Proof
     simp[Once evaluate_def, bind_def, return_def, expr_type_def, value_runtime_typed_def] >>
     metis_tac[])
   >~ [`Attribute`] >- (
+    rename1 `constant_value mods _ (Attribute ty e id) = SOME v` >>
     gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
     `well_typed_expr (artifact_env artifact mods current_src) e /\
      attribute_type (artifact_env artifact mods current_src).type_defs
-       (expr_type e) id = SOME v7` by
+       (expr_type e) id = SOME ty` by
       gvs[Once well_typed_expr_def, attribute_type_ok_def] >>
     first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
     simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac) >>
@@ -724,10 +754,11 @@ Proof
     >- metis_tac[constant_builtin_not_self_codesize]
     >- (simp[return_def, precompile_call_success_initial_state] >> metis_tac[]))
   >~ [`TypeBuiltin`] >- (
+    rename1 `constant_value mods _ (TypeBuiltin ty tb typ es) = SOME v` >>
     `well_typed_exprs (artifact_env artifact mods current_src) es /\
-     well_formed_type (artifact_env artifact mods current_src).type_defs v8 /\
+     well_formed_type (artifact_env artifact mods current_src).type_defs ty /\
      type_builtin_result_ok (artifact_env artifact mods current_src).type_defs
-       tb v8 typ (MAP expr_type es) /\
+       tb ty typ (MAP expr_type es) /\
      well_typed_type_builtin_args tb typ (MAP expr_type es)` by
       gvs[Once well_typed_expr_def] >>
     gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
@@ -737,12 +768,12 @@ Proof
     `get_tenv cx = type_env_all_modules mods` by metis_tac[get_tenv_sources] >>
     `evaluate_type_builtin cx tb typ (MAP expr_type es) vs = INL v` by
       metis_tac[evaluate_type_builtin_constant_context] >>
-    `?tv. evaluate_type (artifact_env artifact mods current_src).type_defs v8 = SOME tv` by
+    `?tv. evaluate_type (artifact_env artifact mods current_src).type_defs ty = SOME tv` by
       gvs[well_formed_type_def, IS_SOME_EXISTS] >>
     `value_has_type tv v` by
       (drule_at (Pat `evaluate_type_builtin _ _ _ _ _ = _`)
          constant_type_builtin_success_typed >>
-       disch_then (qspecl_then [`v8`,`tv`] mp_tac) >>
+       disch_then (qspecl_then [`ty`,`tv`] mp_tac) >>
        gvs[artifact_env_def, get_tenv_constant_context]) >>
     qexists `Value v` >>
     simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def, assert_def,
@@ -759,8 +790,6 @@ Proof
     simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac) >>
     simp[Once evaluate_def, bind_def, return_def] >> metis_tac[]) >>
   gvs[constant_value_def]
-*)
-  cheat
 QED
 Theorem constant_value_eval_expr_checked:
   (!mods imms e v cx am sc artifact current_src mode checker_layouts checker_addr.
@@ -1211,16 +1240,6 @@ Proof
   drule read_result_state >> disch_then SUBST_ALL_TAC >>
   `value_runtime_typed env (expr_type h) v` by metis_tac[MEM, PAIR_EQ, sumTheory.INL_11] >>
   metis_tac[MEM, LIST_REL_def]
-QED
-
-Theorem constant_conditional_result[local]:
-  constant_result_shape pv /\ eval_result_typed (env,cx,st) pv (Type ty) /\
-  read_result cx pv st = (INL v,st) ==>
-  conditional_result cx pv st = (INL (Value v),st)
-Proof
-  rw[constant_result_shape_def] >>
-  gvs[eval_result_typed_def, runtime_place_typed_def, conditional_result_def,
-      read_result_def, bind_def, return_def]
 QED
 
 Theorem constant_select_step[local]:
