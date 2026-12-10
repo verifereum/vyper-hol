@@ -115,31 +115,6 @@ Proof
   gvs[]
 QED
 
-Theorem fmp_cov_control_restore[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
-    stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' ti t /\ ti.inst_opcode <> ASSIGN ==>
-  ?sm' lo'. fmp_stage_rel D C' sm' (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
-    stk PG G tn fn s lo' t ts
-Proof
-  rpt strip_tac >> Cases_on `restored`
-  >- metis_tac[] >>
-  drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`) fmp_stage_restore >>
-  disch_then (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`)) >>
-  disch_then drule >> simp[] >> strip_tac >>
-  drule_all fmp_cov_target_labels >> strip_tac >>
-  drule_all active_inst_block_lookup >> strip_tac >>
-  `n = 0` by
-    (Cases_on `n = 1` >> gvs[get_instruction_def]) >>
-  qpat_x_assum `!k. fmp_target_run _ _ _ _ _ _` (qspec_then `0` mp_tac) >>
-  simp[] >> strip_tac >> drule fmp_target_run_zero >> strip_tac >>
-  metis_tac[]
-QED
-
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>

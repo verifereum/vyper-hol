@@ -10,42 +10,6 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeLayoutCanonicalBlock 
   o1ScheduleDecompHelpers frameFiniteJointDecoration frameJointTransition
   list arithmetic venomInst concretizeLayoutCompletedJump
 
-Theorem canonical_entry_retarget[local]:
-  layout_canonical_entry D lo vs0 C C' q0 es qs ass qend q n (INL b) p u ==>
-  layout_canonical_entry D lo vs0 C C' q0 es qs ass qend q n
-    (INL (b with lop_origin := (b.lop_origin with lbo_target := target)))
-    p (u with vs_inst_idx := k)
-Proof
-  simp[layout_canonical_entry_def, layout_canonical_ready_def,
-    layout_driver_indexed_def, layout_phase_canonical_def,
-    layout_aligned_entry_def, layout_ordinary_entry_def,
-    layout_ordinary_trace_def] >>
-  strip_tac >>
-  drule layout_ordinary_state_target_index >>
-  disch_then (qspec_then `k` assume_tac) >>
-  gvs[layout_ordinary_state_def, control_agree_def]
-QED
-
-Theorem canonical_entry_function_member[local]:
-  layout_canonical_entry D lo vs0 C C' q0 es qs ass qend q n (INL b) p u /\
-  decoration_entry fn p q ==>
-  MEM fn C.ctx_functions
-Proof
-  simp[layout_canonical_entry_def, layout_canonical_ready_def,
-    layout_ordinary_trace_def] >> strip_tac >>
-  `joint_config_reachable vs0 C q` by
-    (drule joint_trace_prefix_reachable >>
-     pure_rewrite_tac[EVERY_EL] >>
-     disch_then (qspec_then `b.lop_cursor` mp_tac) >> fs[]) >>
-  Cases_on `q` >> gvs[decoration_entry_def, decoration_at_def] >>
-  rename1 `joint_config_reachable vs0 C
-    (JointConfig stk PG G tn fn inst p oms om hs hist)` >>
-  `frame_reachable vs0 C stk PG G tn fn inst p` by
-    (fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  metis_tac[frame_reachable_functions_member]
-QED
-
 (* Leaf of the canonical simulation contract, run-halt: a block that ends
    OK with the state halted. *)
 

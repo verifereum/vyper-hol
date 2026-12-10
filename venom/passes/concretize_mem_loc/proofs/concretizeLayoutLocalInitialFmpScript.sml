@@ -20,24 +20,6 @@ Proof
   strip_tac >> gvs[AllCaseEqs(), step_inst_base_opcode_eqs]
 QED
 
-Theorem initial_fmp_ghosts[local]:
-  inst.inst_opcode = INITIAL_FMP /\ inst.inst_outputs = [v] /\
-  inst.inst_operands = [] ==>
-  step_prov PG (SND o_f rv) inst post = SND o_f (origin_set rv [v] NONE) /\
-  step_taint inst s (update_var v z s) tn = tn with t_var := tn.t_var |+ (v,{})
-Proof
-  strip_tac >> (conj_tac
-  >- (simp[step_prov_def, out_prov_def, set_prov_def,
-           origin_set_def, fmap_eq_flookup, FLOOKUP_o_f, FLOOKUP_DRESTRICT] >>
-      gen_tac >> IF_CASES_TAC >> simp[])) >>
-  `new_site_bytes s (update_var v z s) = {}` by
-    (irule new_site_bytes_unchanged >> simp[update_var_def]) >>
-  simp[step_taint_def, mem_taint_def, step_writes_def,
-       source_memory_write_ranges_def, written_taint_def,
-       range_bytes_def, store_taint_def, adopt_reset_def, imm_taint_def,
-       out_taint_def, set_var_taint_def, taint_component_equality]
-QED
-
 Theorem initial_fmp_no_writes[local]:
   inst.inst_opcode = INITIAL_FMP ==> step_writes inst s post = []
 Proof

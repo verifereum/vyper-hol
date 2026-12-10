@@ -707,30 +707,6 @@ Proof
       callLayoutDefsTheory.OPTION_TO_LIST_def, mk_inst_def, set_param_index_def]
 QED
 
-Theorem fmp_install_checked_root_user_params[local]:
-  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
-  analyze_fmp_reclaims infos ctx fn = SOME plan /\
-  fmp_make_root_layout ctx fn info runner s0 = SOME (FmpRootLayout n root newpc s1) /\
-  fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
-    SOME (FmpBlocksResult blocks leftover s2) /\
-  fmp_install_root ctx fn (FmpRootLayout n root newpc s2) blocks = SOME (out,s3) ==>
-  fn_user_param_insts (fn with fn_blocks := out) = fn_user_param_insts fn
-Proof
-  strip_tac >>
-  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
-  drule_all fmp_make_root_layout_no_user_params >> strip_tac >>
-  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
-  `entry.bb_instructions = users ++ OPTION_TO_LIST oldpc ++ tail` by
-    (Cases_on `oldpc` >> gvs[callLayoutDefsTheory.OPTION_TO_LIST_def]) >>
-  drule_all fmp_install_root_exact_prefix >> strip_tac >> gvs[] >>
-  drule fmpStepRewriteOriginTheory.fmp_lower_blocks_retained_opcodes >>
-  disch_then (qspec_then `PARAM` mp_tac) >> simp[] >>
-  drule split_fmp_entry_reconstruct >> strip_tac >>
-  Cases_on `fn_is_context_entry ctx fn` >>
-  simp[callLayoutDefsTheory.fn_user_param_insts_def,
-       callLayoutDefsTheory.fn_entry_insts_def, entry_block_def, FILTER_APPEND]
-QED
-
 (* Why it holds (intuition): a function with a signature comes back
    unchanged and a sealed one keeps its blocks; otherwise the input entry
    splits as user PARAMs ++ optional retpc ++ a PARAM-free suffix, and the

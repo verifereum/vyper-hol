@@ -8,19 +8,6 @@ Ancestors
   venomStepProps venomInstProps venomExecSemantics venomExecProps venomWf
   venomState venomInst passSimulationDefs finite_map words list
 
-Theorem fmp_cov_tidx_mono[local]:
-  !j i. i <= j ==>
-    fmp_stage_tidx plan root lbl insts i <= fmp_stage_tidx plan root lbl insts j
-Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  Cases_on `i = SUC j` >- simp[] >>
-  `i <= j` by decide_tac >>
-  `fmp_stage_tidx plan root lbl insts j <
-   fmp_stage_tidx plan root lbl insts (SUC j)` by
-    metis_tac[fmp_cov_tidx_lt] >>
-  first_x_assum drule >> decide_tac
-QED
-
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   rpt strip_tac >>

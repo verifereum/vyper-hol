@@ -430,19 +430,6 @@ Proof
   irule plan_stack_rel_mark_dead_stack >> simp[]
 QED
 
-Theorem venom_asm_rel_mark_all_dead[local]:
-  !lo vs ps as.
-    venom_asm_rel lo ps vs as ==>
-    venom_asm_rel lo
-      (ps with ps_stack := MAP (K dead_stack_marker) ps.ps_stack) vs as
-Proof
-  rpt strip_tac >>
-  `MAP (K dead_stack_marker) ps.ps_stack =
-   mark_dead_stack ps.ps_stack ps.ps_stack` by
-    (simp[mark_dead_stack_def, MAP_EQ_f] >> metis_tac[MEM_EL]) >>
-  simp[] >> irule venom_asm_rel_mark_dead_stack >> simp[]
-QED
-
 Theorem popmany_plan_noncontig_new:
   !ops ps ops2 ps2.
     ops <> [] /\

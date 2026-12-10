@@ -40,22 +40,6 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
-Theorem ptr_mixed_initial_fmp_update[local]:
-  ptr_mixed_vars births positions TG tn f g s t /\
-  inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\
-  inst.inst_outputs = [out] /\ ~retpc_var f out ==>
-  ptr_mixed_vars births positions
-    (step_prov PT TG inst (update_var out s.vs_initial_fmp s))
-    (step_taint inst s (update_var out s.vs_initial_fmp s) tn)
-    f g (update_var out s.vs_initial_fmp s) (update_var out s.vs_initial_fmp t)
-Proof
-  strip_tac >> drule ptr_mixed_vars_update >> disch_then irule >> simp[] >>
-  simp[step_prov_def, out_prov_def, set_prov_def,
-       step_taint_def, out_taint_def, set_var_taint_def, op_taint_def,
-       FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, ptr_value_transport_refl] >>
-  rpt strip_tac >> fs[ptr_mixed_vars_def, op_taint_def]
-QED
-
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
   strip_tac >>
