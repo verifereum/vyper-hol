@@ -486,13 +486,11 @@ Theorem aug_place_supported_success_kind:
   ((?id path. p = MemoryPlace id path) \/
    (?tr slot tv. p = StoragePlace tr slot tv))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >> Cases_on `p` >> simp[] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `eval_base_place _ _ _ = (INL pv,_)` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[aug_place_base_immutable_origin]
-*)
-  cheat
 QED
 

@@ -250,10 +250,7 @@ Theorem aug_place_target_bind_base:
   bind (eval_target_place cx bt) k =
   bind (eval_base_place cx bt) (\pv. bind (get_place pv) k)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once evaluate_def, bind_assoc]
-*)
-  cheat
+  simp[Once eval_target_place_eq, bind_assoc]
 QED
 
 Theorem aug_place_base_error_no_control:
