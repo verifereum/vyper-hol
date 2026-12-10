@@ -16,6 +16,7 @@ Ancestors
   dftGasInvCrossingProbe dftGasInvMemoryRanges ctxLookupAgree
   lowerDloadOracleCallAssembly stepWriteFootprintBase contextPlanLayoutProps
   codegenEntrySim dretDesugarDefs
+  stackPlanTypes[qualified,ignore_grammar]
   finite_map list rich_list words arithmetic
   o1ContractCfgNormCursors o1ContractCfgNorm cfgNormSupplySim
   o1LabelFlowLateCfgNorm o1LabelFlowLateDft lowerDloadPtrStatic codegenEntrySim
@@ -211,45 +212,6 @@ Proof
   gvs[lowered_mem_fact_def, lowered_mem_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> irule focus_cfg_norm_pre_edge_ranges >>
-  qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` (irule_at Any) >> simp[] >> strip_tac >>
-  `MEM fn8 C8.ctx_functions` by
-    (Cases_on `current` >> fs[cfg_norm_joint_cursors_def] >>
-     metis_tac[MEM_MAP, pairTheory.FST]) >>
-  `MEM ((p,d,inst8.inst_id),fn8,inst8,s8) (trace_blocks [] 0 N C8 root_tf root_entry)` by
-    (simp[MEM_EL] >> qexists `j` >> gvs[]) >>
-  `raw_reachable root_entry C8 fn8 inst8 s8` by
-    (irule dft_packet_trace_raw_reachable >> gvs[] >> metis_tac[]) >>
-  `cpl.cp_initial_fmp <= w2n s8.vs_initial_fmp` by
-    (drule raw_reachable_initial_fmp >>
-     strip_tac >>
-     drule generate_context_plan_spill_gap >> strip_tac >>
-     qpat_assum `s8.vs_initial_fmp = root_entry.vs_initial_fmp` SUBST1_TAC >>
-     qpat_assum `root_entry = _` SUBST1_TAC >>
-     simp[NoAsms] >>
-     qpat_assum `n2w _ = vs0.vs_initial_fmp` (PURE_REWRITE_TAC o single o SYM) >>
-     simp[LESS_MOD]) >>
-  `o1_fn_shape C8 fn8` by metis_tac[EVERY_MEM] >>
-  `active_inst fn8 inst8 s8` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
-  `inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET` by
-    (drule active_inst_mem_fn_insts >>
-     fs[o1_fn_shape_def, fn_shape_ok_def, no_dret_def, EVERY_MEM]) >>
-  `inv_memory_observation inst8.inst_opcode` by
-    metis_tac[inv_memory_observation_covers_ranges] >>
-  qpat_x_assum `inv_memory_observation _ ==> _` drule >> strip_tac >>
-  drule dft_packet_guarded_cursor_structure >> (impl_tac >- simp[]) >>
-  strip_tac >> gvs[] >>
-  rename1 `FLOOKUP blocks _ = SOME (bb,_,ps,xs,ys,_,_,_,_,_,_,_,_)` >>
-  rename1 `lowered_mem_fact _ _ _ (EL (_ + qi) _) _` >>
-  `EL (LENGTH (DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE qi xs))
-      (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) = EL qi xs` by
-    (irule dft_packet_cut_instruction >> fs[]) >>
-  gvs[] >> irule focus_cut_replay_ranges >>
-  qpat_assum `lowered_mem_fact _ _ _ _ _` (irule_at Any) >> simp[]
-QED
-*)
 Theorem focus_current_point_ranges_for[local]:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
     (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
@@ -287,7 +249,47 @@ Theorem focus_current_point_ranges_for[local]:
     (cpl with cp_regions := FILTER
       (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9
 Proof
-  cheat
+  strip_tac >>
+  `source_memory_reads_disjoint cpl inst9 s9 /\
+   context_source_memory_writes_disjoint cpl inst9 s9` suffices_by
+    (simp[source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
+          EVERY_MEM, pairTheory.FORALL_PROD, MEM_FILTER,
+          stackPlanTypesTheory.context_plan_accfupds] >> metis_tac[]) >>
+  irule focus_cfg_norm_pre_edge_ranges >>
+  qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` (irule_at Any) >> simp[] >> strip_tac >>
+  `MEM fn8 C8.ctx_functions` by
+    (Cases_on `current` >> fs[cfg_norm_joint_cursors_def] >>
+     metis_tac[MEM_MAP, pairTheory.FST]) >>
+  `MEM ((p,d,inst8.inst_id),fn8,inst8,s8) (trace_blocks [] 0 N C8 root_tf root_entry)` by
+    (simp[MEM_EL] >> qexists `j` >> gvs[]) >>
+  `raw_reachable root_entry C8 fn8 inst8 s8` by
+    (irule dft_packet_trace_raw_reachable >> gvs[] >> metis_tac[]) >>
+  `cpl.cp_initial_fmp <= w2n s8.vs_initial_fmp` by
+    (drule raw_reachable_initial_fmp >>
+     strip_tac >>
+     drule generate_context_plan_spill_gap >> strip_tac >>
+     qpat_assum `s8.vs_initial_fmp = root_entry.vs_initial_fmp` SUBST1_TAC >>
+     qpat_assum `root_entry = _` SUBST1_TAC >>
+     simp[NoAsms] >>
+     qpat_assum `n2w _ = vs0.vs_initial_fmp` (PURE_REWRITE_TAC o single o SYM) >>
+     simp[LESS_MOD]) >>
+  `o1_fn_shape C8 fn8` by metis_tac[EVERY_MEM] >>
+  `active_inst fn8 inst8 s8` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
+  `inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET` by
+    (drule active_inst_mem_fn_insts >>
+     fs[o1_fn_shape_def, fn_shape_ok_def, no_dret_def, EVERY_MEM]) >>
+  `inv_memory_observation inst8.inst_opcode` by
+    metis_tac[inv_memory_observation_covers_ranges] >>
+  qpat_x_assum `inv_memory_observation _ ==> _` drule >> strip_tac >>
+  drule dft_packet_guarded_cursor_structure >> (impl_tac >- simp[]) >>
+  strip_tac >> gvs[] >>
+  rename1 `FLOOKUP blocks _ = SOME (bb,_,ps,xs,ys,_,_,_,_,_,_,_,_)` >>
+  rename1 `lowered_mem_fact _ _ _ (EL (_ + qi) _) _` >>
+  `EL (LENGTH (DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE qi xs))
+      (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) = EL qi xs` by
+    (irule dft_packet_cut_instruction >> fs[]) >>
+  gvs[] >> irule focus_cut_replay_ranges >>
+  qpat_assum `lowered_mem_fact _ _ _ _ _` (irule_at Any) >> simp[]
 QED
 
 (* A cut short of the marked prefix cannot replay to a stopped result:
@@ -313,50 +315,6 @@ Proof
   Cases_on `result` >> gvs[] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut (TAKE (LENGTH Mcut) raw)` by
-    (drule LIST_REL_TAKE >> disch_then (qspec_then `LENGTH Mcut` mp_tac) >>
-     simp[TAKE_APPEND1, IgnAsm `LENGTH Mcut = LENGTH Ecut`]) >>
-  `?u. rooted_eval (MAX N f7) C7 levels
-       (root_entry with vs_gas_readings := raw ++ [0w]) = (Ecut,OK u)` by
-    (irule focus_rooted_cut_ok_within_marks >>
-     qpat_assum `n <= LENGTH (gas_events_blocks f7 C7 root_sf _)` (irule_at Any) >>
-     qpat_x_assum `!F gs tail. _`
-       (qspecl_then [`MAX N f7`, `TAKE (LENGTH Mcut) raw`, `DROP (LENGTH Mcut) raw ++ [0w]`] mp_tac) >>
-     simp[APPEND_ASSOC]) >>
-  qpat_x_assum `!F u. _` (qspecl_then [`MAX N f7`,`u`] mp_tac) >>
-  simp[NoAsms, APPEND_ASSOC] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >> conj_tac
-  >- (strip_tac >> irule focus_current_point_ranges_for >>
-      qhdtm_assum `dft_focus_packet_rel` (irule_at Any) >>
-      qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` (irule_at Any) >>
-      qpat_assum `n2w _ = vs0.vs_initial_fmp` (irule_at Any) >>
-      qpat_assum `C8.ctx_entry = SOME nm` (irule_at Any) >>
-      simp[] >> strip_tac >> qexistsl [`q`,`z`,`u`] >>
-      qpat_assum `src_inst = _` (SUBST1_TAC o SYM) >> simp[])
-  >> strip_tac >>
-  `IS_SOME body_entry ==> q < LENGTH xs /\ EL q xs = inst8 /\
-    z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs` by
-    (Cases_on `body_entry` >> fs[]) >>
-  `IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode ==>
-    !op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8` by
-    (strip_tac >> res_tac) >>
-  `code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7` by simp[] >>
-  `root_entry.vs_labels = vs0.vs_labels` by simp[] >>
-  rpt strip_tac >> irule focus_current_point_code_end_for >>
-  qhdtm_assum `dft_focus_packet_rel` (irule_at Any) >>
-  qhdtm_assum `cfg_norm_joint_cursors` (irule_at Any) >>
-  qpat_assum `FLOOKUP acts p = SOME _` (irule_at Any) >>
-  qpat_assum `FLOOKUP blocks (p,d) = SOME _` (irule_at Any) >>
-  qhdtm_assum `raw_reachable` (irule_at Any) >>
-  qpat_assum `root_entry.vs_labels = vs0.vs_labels` (irule_at Any) >>
-  qpat_assum `FLOOKUP asm_lo "code_end" = SOME off` (irule_at Any) >>
-  qpat_assum `inst9.inst_operands = [dst; Var x; sz]` (irule_at Any) >>
-  qexistsl [`z`,`q`] >> simp[]
-QED
-*)
 Theorem focus_current_witness_guard_for[local]:
   cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
     (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8)
@@ -419,7 +377,54 @@ Theorem focus_current_witness_guard_for[local]:
      FLOOKUP asm_lo "code_end" = SOME off ==>
      w2n (src - n2w off) < dimword (:256) DIV 2)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut (TAKE (LENGTH Mcut) raw)` by
+    (drule LIST_REL_TAKE >> disch_then (qspec_then `LENGTH Mcut` mp_tac) >>
+     simp[TAKE_APPEND1, IgnAsm `LENGTH Mcut = LENGTH Ecut`]) >>
+  `?u. rooted_eval (MAX N f7) C7 levels
+       (root_entry with vs_gas_readings := raw ++ [0w]) = (Ecut,OK u)` by
+    (irule focus_rooted_cut_ok_within_marks >>
+     qpat_assum `n <= LENGTH (gas_events_blocks f7 C7 root_sf _)` (irule_at Any) >>
+     qpat_x_assum `!F gs tail. _`
+       (qspecl_then [`MAX N f7`, `TAKE (LENGTH Mcut) raw`, `DROP (LENGTH Mcut) raw ++ [0w]`] mp_tac) >>
+     simp[APPEND_ASSOC]) >>
+  qpat_x_assum `!F u. _` (qspecl_then [`MAX N f7`,`u`] mp_tac) >>
+  simp[NoAsms, APPEND_ASSOC] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+  >- (strip_tac >>
+      `source_memory_reads_disjoint
+         (cpl with cp_regions := FILTER
+           (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9 /\
+       context_source_memory_writes_disjoint
+         (cpl with cp_regions := FILTER
+           (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9` suffices_by
+        (strip_tac >> drule_all_then ACCEPT_TAC generated_plan_spill_disjoint_unfilter) >>
+      irule focus_current_point_ranges_for >>
+      qhdtm_assum `dft_focus_packet_rel` (irule_at Any) >>
+      qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `n2w _ = vs0.vs_initial_fmp` (irule_at Any) >>
+      qpat_assum `C8.ctx_entry = SOME nm` (irule_at Any) >>
+      simp[] >> strip_tac >> qexistsl [`q`,`z`,`u`] >>
+      qpat_assum `src_inst = _` (SUBST1_TAC o SYM) >> simp[])
+  >> strip_tac >>
+  `IS_SOME body_entry ==> q < LENGTH xs /\ EL q xs = inst8 /\
+    z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs` by
+    (Cases_on `body_entry` >> fs[]) >>
+  `IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode ==>
+    !op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8` by
+    (strip_tac >> res_tac) >>
+  `code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7` by simp[] >>
+  `root_entry.vs_labels = vs0.vs_labels` by simp[] >>
+  rpt strip_tac >> irule focus_current_point_code_end_for >>
+  qhdtm_assum `dft_focus_packet_rel` (irule_at Any) >>
+  qhdtm_assum `cfg_norm_joint_cursors` (irule_at Any) >>
+  qpat_assum `FLOOKUP acts p = SOME _` (irule_at Any) >>
+  qpat_assum `FLOOKUP blocks (p,d) = SOME _` (irule_at Any) >>
+  qhdtm_assum `raw_reachable` (irule_at Any) >>
+  qpat_assum `root_entry.vs_labels = vs0.vs_labels` (irule_at Any) >>
+  qpat_assum `FLOOKUP asm_lo "code_end" = SOME off` (irule_at Any) >>
+  qpat_assum `inst9.inst_operands = [dst; Var x; sz]` (irule_at Any) >>
+  qexistsl [`z`,`q`] >> simp[]
 QED
 
 fun reuse_witnesses th (asl, goal) =
