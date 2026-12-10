@@ -549,81 +549,95 @@ Resume rb_compile_create_call_for[blueprint]:
 QED
 Finalise rb_compile_create_call_for
 
+Theorem rb_compile_target_reference_for[local]:
+  !bt. rb_env_ok_for source_checks ce /\
+    (!e ty. expr_size e < base_assignment_target_size bt ==>
+      rb_step_for source_checks (rb_value_ok_for source_checks) (cfn ce ty e)) ==>
+    rb_step_for source_checks (rb_operand_ok_for source_checks o FST o FST)
+      (compile_target_reference cfn ce bt)
+Proof
+  measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >>
+  simp[Once compile_target_reference_def] >> strip_tac
+  >- suspend "name"
+  >- suspend "top"
+  >- suspend "subscript" >>
+  suspend "attribute"
+QED
+
+Resume rb_compile_target_reference_for[name]:
+  rename1 `FLOOKUP ce.ce_vars id` >>
+  Cases_on `FLOOKUP ce.ce_vars id` >> simp[rb_step_return_for] >>
+  rename1 `FLOOKUP _ _ = SOME loc` >>
+  `rb_location_ok_for source_checks loc` by metis_tac[rb_env_ok_for_def] >>
+  Cases_on `loc` >> gvs[rb_location_ok_for_def, rb_step_return_for]
+QED
+
+Resume rb_compile_target_reference_for[top]:
+  pure_rewrite_tac[LET_THM] >> BETA_TAC >>
+  rename1 `FLOOKUP ce.ce_module_vars root` >>
+  Cases_on `FLOOKUP ce.ce_module_vars root` >> simp[rb_step_return_for] >>
+  rename1 `FLOOKUP _ _ = SOME loc` >>
+  Cases_on `loc` >> simp[rb_step_return_for]
+QED
+
+Resume rb_compile_target_reference_for[subscript]:
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks o FST o FST` >>
+  BETA_TAC >> reverse conj_tac
+  >- (first_x_assum irule >> simp[] >> rpt strip_tac >>
+      first_x_assum irule >> simp[] >> decide_tac) >>
+  Cases >> simp[pairTheory.UNCURRY] >> strip_tac >>
+  pure_rewrite_tac[LET_THM] >> BETA_TAC >>
+  rename1 `SND (SND ref)` >> Cases_on `SND (SND ref)` >> simp[]
+  >- suspend "array" >>
+  rename1 `SND (SND ref) = SOME pty` >> Cases_on `pty` >> simp[]
+  >- suspend "map" >>
+  rename1 `SND (SND ref) = SOME (ValPT ty)` >> Cases_on `ty` >> simp[]
+  >~ [`compile_tuple_subscript _ _`]
+  >- (irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >>
+      simp[rb_compile_tuple_subscript_for, rb_step_return_for]) >>
+  suspend "array"
+QED
+
+Resume rb_compile_target_reference_for[attribute]:
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks o FST o FST` >>
+  BETA_TAC >> reverse conj_tac
+  >- (first_x_assum irule >> simp[] >> rpt strip_tac >>
+      first_x_assum irule >> simp[] >> decide_tac) >>
+  Cases >> simp[pairTheory.UNCURRY] >> strip_tac >>
+  pure_rewrite_tac[LET_THM] >> BETA_TAC >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_step_return_for]
+QED
+
+Resume rb_compile_target_reference_for[map]:
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >> BETA_TAC >>
+  reverse conj_tac >- (irule rb_lower_mapping_key_for >> simp[]) >>
+  gen_tac >> strip_tac >>
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >>
+  simp[rb_compile_mapping_subscript_for, rb_step_return_for]
+QED
+
+Resume rb_compile_target_reference_for[array]:
+  markerLib.RESUME_TAC >>
+  (irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >> BETA_TAC >>
+   reverse conj_tac >- (irule rb_lower_value_for >> simp[]) >>
+   gen_tac >> strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
+   irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >> BETA_TAC >>
+   reverse conj_tac >- (irule rb_compile_array_subscript_for >> simp[] >>
+     rpt strip_tac >> irule rb_compile_ptr_load_for >> gvs[rb_env_ok_for_def]) >>
+   simp[rb_step_return_for])
+QED
+Finalise rb_compile_target_reference_for[local]
+
 Theorem rb_compile_get_target_ptr_for:
   !bt. (rb_env_ok_for source_checks) ce /\
     (!e ty. expr_size e < base_assignment_target_size bt ==>
       (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty e)) ==>
     (rb_step_for source_checks) ((rb_operand_ok_for source_checks) o FST) (compile_get_target_ptr cfn ce bt)
 Proof
-  measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >>
-  simp[Once compile_get_target_ptr_def] >> strip_tac
-  >- suspend "name"
-  >- suspend "top"
-  >- suspend "subscript" >>
-  suspend "attribute"
+  rpt strip_tac >> simp[compile_get_target_ptr_def] >>
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks o FST o FST` >>
+  simp[rb_compile_target_reference_for, rb_step_return_for]
 QED
-Resume rb_compile_get_target_ptr_for[name]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  Cases_on `FLOOKUP ce.ce_vars s` >> simp[rb_step_return_for] >>
-  rename1 `FLOOKUP _ _ = SOME loc` >>
-  `(rb_location_ok_for source_checks) loc` by metis_tac[rb_env_ok_for_def] >>
-  Cases_on `loc` >> gvs[rb_location_ok_for_def, rb_step_return_for]
-*)
-  cheat
-QED
-Resume rb_compile_get_target_ptr_for[top]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-  Cases_on `FLOOKUP ce.ce_module_vars p` >> simp[rb_step_return_for] >>
-  Cases_on `x` >> simp[rb_step_return_for]
-*)
-  cheat
-QED
-Resume rb_compile_get_target_ptr_for[subscript]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks) o FST` >> BETA_TAC >>
-  reverse conj_tac >- (first_x_assum irule >> simp[] >> rpt strip_tac >>
-    first_x_assum irule >> simp[] >> decide_tac) >>
-  gen_tac >> simp[] >> strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-  Cases_on `SND (SND x)` >> simp[]
-  >- suspend "array" >>
-  Cases_on `x'` >> simp[]
-  >- suspend "map" >>
-  suspend "array"
-*)
-  cheat
-QED
-Resume rb_compile_get_target_ptr_for[attribute]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks) o FST` >> BETA_TAC >>
-  reverse conj_tac >- (first_x_assum irule >> simp[] >> rpt strip_tac >>
-    first_x_assum irule >> simp[] >> decide_tac) >>
-  gen_tac >> simp[] >> strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_step_return_for]
-*)
-  cheat
-QED
-Resume rb_compile_get_target_ptr_for[map]:
-  irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-  reverse conj_tac >- (irule rb_lower_value_for >> simp[] >> first_x_assum irule >> simp[]) >>
-  gen_tac >> strip_tac >>
-  irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-  reverse conj_tac >- (IF_CASES_TAC >> simp[rb_compile_keccak256_key_for, rb_step_return_for]) >>
-  gen_tac >> strip_tac >>
-  irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-  simp[rb_compile_mapping_subscript_for, rb_step_return_for]
-QED
-Resume rb_compile_get_target_ptr_for[array]:
-  markerLib.RESUME_TAC >>
-  (irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-   reverse conj_tac >- (irule rb_lower_value_for >> simp[] >> first_x_assum irule >> simp[]) >>
-   gen_tac >> strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
-   irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-   reverse conj_tac >- (irule rb_compile_array_subscript_for >> simp[] >>
-     rpt strip_tac >> irule rb_compile_ptr_load_for >> gvs[rb_env_ok_for_def]) >>
-   simp[rb_step_return_for])
-QED
-Finalise rb_compile_get_target_ptr_for
 
 
 Theorem rb_compile_acc_for:
