@@ -2554,19 +2554,17 @@ Definition merge_then_edge_def:
   merge_then_edge _ _ = return []
 End
 
-(* The else edge: each merge variable is assigned the else arm's operand. *)
+(* The else edge: where the operands differ, a fresh variable of its own
+   is assigned the else arm's operand, so no variable holds a pointer on
+   one edge and a literal on the other. *)
 Definition merge_else_edge_def:
-  merge_else_edge (SOME x :: vs) (b::ys) =
-    do emit_inst ASSIGN [b] [x];
+  merge_else_edge (SOME _ :: vs) (b::ys) =
+    do y <- fresh_var;
+       emit_inst ASSIGN [b] [y];
        merge_else_edge vs ys
     od ∧
   merge_else_edge (NONE :: vs) (_::ys) = merge_else_edge vs ys ∧
   merge_else_edge _ _ = return ()
-End
-
-(* The merged references: a merge variable, or the operand both arms share. *)
-Definition merged_refs_def:
-  merged_refs refs vs = MAP2 (λa v. case v of SOME x => Var x | NONE => a) refs vs
 End
 
 (* Match eval_order.py's mutation test for delayed ABI operands. *)
@@ -3436,10 +3434,7 @@ Definition compile_expr_body_def:
            (vyper/codegen_venom/expr.py): an aggregate ternary assigned to a
            local is then copied through a temporary like any memory value. *)
         if is_word_type ret_ty then (StackValue ret_ty (Var result_var), st15)
-        else (LocatedValue ret_ty
-                ((mk_ptr (Var result_var) LocMemory) with
-                   ptr_refs := merged_refs (pad_refs n then_refs) merge_vars),
-              st15))
+        else (LocatedValue ret_ty (mk_ptr (Var result_var) LocMemory), st15))
    | Builtin _ AddMod [Name aty a; Name bty b; Name mty m] =>
        compile_addmod_names cenv ret_ty aty a bty b mty m st
    | Builtin _ MulMod [Name aty a; Name bty b; Name mty m] =>
