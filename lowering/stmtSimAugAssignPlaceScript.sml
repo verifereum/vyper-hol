@@ -150,10 +150,9 @@ Theorem aug_place_eval_cases:
               INR err => res = INR (Error err) /\ es' = str
             | INL v => write_place cx p v str = (res,es')
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   Cases_on `eval_target_place cx t es` >> rename1 `_ = (rp,stp)` >>
   Cases_on `rp` >>
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def] >>
+  simp[Once evaluate_def, bind_def] >>
   rename1 `eval_target_place cx t es = (INL p,stp)` >>
   Cases_on `read_place cx p stp` >>
   rename1 `read_place cx p stp = (rread,sread)` >>
@@ -172,8 +171,6 @@ Proof
   qmatch_goalsub_abbrev_tac `evaluate_binop u vtype bop vcur vrhs` >>
   Cases_on `evaluate_binop u vtype bop vcur vrhs` >>
   simp[lift_sum_def, return_def, raise_def, ignore_bind_def]
-*)
-  cheat
 QED
 
 Theorem aug_place_eval_bop:
@@ -269,21 +266,29 @@ Theorem aug_place_target_ptr_not_label:
   ((?bt fld. t = AttributeTarget bt fld) \/ (?bt k. t = SubscriptTarget bt k)) ==>
   !l. FST r <> Label l
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >> gvs[Once exprLoweringTheory.compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[])
-  >- (drule exprSafeOperandTheory.emit_op_safe_operand >>
+  strip_tac >>
+  Cases_on `compile_target_reference cfn cenv bt sa` >>
+  rename1 `compile_target_reference cfn cenv bt sa = (base_pair,sm)` >>
+  Cases_on `base_pair` >>
+  rename1 `compile_target_reference _ _ _ _ = ((rb,anc),sm)` >>
+  gvs[exprLoweringTheory.compile_get_target_ptr_def,
+      Once exprLoweringTheory.compile_target_reference_def,
+      comp_bind_def, comp_return_def, LET_THM]
+  >- (rpt (pairarg_tac >> gvs[]) >>
+      drule exprSafeOperandTheory.emit_op_safe_operand >>
       simp[exprSafeOperandTheory.safe_operand_def]) >>
-  Cases_on `SND (SND result)` >> gvs[]
-  >>~- ([`SOME pt`], Cases_on `pt` >> gvs[] >>
-    gvs[comp_bind_def, comp_return_def] >>
-    rpt (pairarg_tac >> gvs[]) >>
-    metis_tac[exprSafeOperandBuiltinsTheory.subscript_pop_not_label]) >>
-  gvs[comp_bind_def, comp_return_def] >>
+  Cases_on `SND (SND rb)` >> gvs[comp_bind_def, comp_return_def, LET_THM]
+  >- (rpt (pairarg_tac >> gvs[]) >>
+      metis_tac[exprSafeOperandBuiltinsTheory.subscript_pop_not_label]) >>
+  rename1 `SND (SND rb) = SOME pt` >> Cases_on `pt` >>
+  gvs[comp_bind_def, comp_return_def, LET_THM]
+  >- (rpt (pairarg_tac >> gvs[]) >>
+      metis_tac[exprSafeOperandBuiltinsTheory.subscript_pop_not_label]) >>
+  rename1 `ValPT ty` >> Cases_on `ty` >>
+  gvs[exprLoweringTheory.compile_tuple_subscript_def, comp_bind_def, comp_return_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >>
-  metis_tac[exprSafeOperandBuiltinsTheory.subscript_pop_not_label]
-*)
-  cheat
+  metis_tac[exprSafeOperandBuiltinsTheory.subscript_pop_not_label,
+            exprSafeOperandTheory.emit_op_safe_operand, exprSafeOperandTheory.safe_operand_def]
 QED
 
 Theorem aug_place_name_root_memory:

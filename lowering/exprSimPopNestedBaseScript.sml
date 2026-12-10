@@ -362,26 +362,28 @@ Theorem nested_pop_target_callback_cong:
     (!e. MEM e (target_indices bt) ==> !t st. f cenv t e st = g cenv t e st) ==>
     compile_get_target_ptr f cenv bt = compile_get_target_ptr g cenv bt
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
+  `!bt f g cenv.
+    (!e. MEM e (target_indices bt) ==> !t st. f cenv t e st = g cenv t e st) ==>
+    compile_target_reference f cenv bt = compile_target_reference g cenv bt`
+    suffices_by
+      (rpt strip_tac >>
+       qpat_assum `!bt f g cenv. _` (qspecl_then [`bt`,`f`,`g`,`cenv`]
+         (fn th => qpat_assum `!e. MEM e (target_indices bt) ==> _`
+           (assume_tac o MATCH_MP th))) >>
+       asm_rewrite_tac[compile_get_target_ptr_def]) >>
   measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >>
   simp[supportedExprsTheory.target_indices_def] >> rpt strip_tac
-  >~ [`compile_get_target_ptr _ _ (NameTarget _)`]
-  >- simp[compile_get_target_ptr_def]
-  >~ [`compile_get_target_ptr _ _ (TopLevelNameTarget _)`]
-  >- simp[compile_get_target_ptr_def] >>
-  qpat_x_assum `!y. _` (qspec_then `b` mp_tac) >>
-  simp[expr_size_def] >> strip_tac >>
-  `compile_get_target_ptr f cenv b = compile_get_target_ptr g cenv b` by
-    (first_x_assum irule >> metis_tac[]) >>
-  pure_rewrite_tac[compile_get_target_ptr_def] >>
-  asm_rewrite_tac[] >>
+  >- simp[compile_target_reference_def]
+  >- simp[compile_target_reference_def] >>
+  `compile_target_reference f cenv b = compile_target_reference g cenv b` by
+    (qpat_x_assum `!y. _` (qspec_then `b` mp_tac) >>
+     simp[expr_size_def] >> metis_tac[]) >>
+  simp[compile_target_reference_def] >>
   `f cenv (expr_type e) e = g cenv (expr_type e) e` by
     (simp[FUN_EQ_THM] >> metis_tac[]) >>
   `lower_value f cenv (expr_type e) e = lower_value g cenv (expr_type e) e` by
     simp[lower_value_def, comp_bind_def, FUN_EQ_THM] >>
-  asm_rewrite_tac[]
-*)
-  cheat
+  simp[lower_mapping_key_def]
 QED
 
 Theorem nested_pop_target_guard_erasure:

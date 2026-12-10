@@ -22,29 +22,36 @@ Theorem compile_get_target_ptr_endpoint_open:
     compile_get_target_ptr cfn cenv bt sa = (tr,sb) /\
     ~block_is_terminated sa ==> ~block_is_terminated sb
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> Cases_on `bt`
-  >- (simp[compile_get_target_ptr_def] >>
-      CASE_TAC >> simp[comp_return_def] >- (rpt strip_tac >> gvs[]) >>
-      CASE_TAC >> simp[comp_return_def] >> rpt strip_tac >> gvs[])
-  >- (simp[compile_get_target_ptr_def] >>
-      Cases_on `FLOOKUP cenv.ce_module_vars p`
-      >- (simp[comp_return_def] >> rpt strip_tac >> gvs[]) >>
-      rename1 `SOME loc` >> Cases_on `loc` >>
-      simp[comp_return_def] >> rpt strip_tac >> gvs[])
-  >- (simp[compile_get_target_ptr_def, comp_bind_def] >>
-      rpt (pairarg_tac >> simp[]) >>
-      Cases_on `SND (SND result)`
-      >- (simp[comp_bind_def, comp_return_def] >>
-          rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
+  >- (simp[compile_get_target_ptr_def, compile_target_reference_def] >>
+      Cases_on `FLOOKUP cenv.ce_vars s` >> simp[comp_bind_def, comp_return_def]
+      >- (strip_tac >> gvs[]) >>
+      rename1 `FLOOKUP _ _ = SOME loc` >> Cases_on `loc` >>
+      simp[comp_bind_def, comp_return_def] >> strip_tac >> gvs[])
+  >- (simp[compile_get_target_ptr_def, compile_target_reference_def, LET_THM] >>
+      Cases_on `FLOOKUP cenv.ce_module_vars p` >> simp[comp_bind_def, comp_return_def]
+      >- (strip_tac >> gvs[]) >>
+      rename1 `FLOOKUP _ _ = SOME loc` >> Cases_on `loc` >>
+      simp[comp_bind_def, comp_return_def] >> strip_tac >> gvs[])
+  >- (Cases_on `compile_target_reference cfn cenv b sa` >>
+      rename1 `compile_target_reference cfn cenv b sa = (base_pair,sm)` >>
+      Cases_on `base_pair` >>
+      rename1 `compile_target_reference _ _ _ _ = ((rb,anc),sm)` >>
+      simp[compile_get_target_ptr_def, Once compile_target_reference_def,
+           comp_bind_def, comp_return_def, LET_THM] >>
+      Cases_on `SND (SND rb)` >> simp[comp_bind_def, comp_return_def, LET_THM]
+      >- (strip_tac >> rpt (pairarg_tac >> gvs[]) >>
           metis_tac[compile_array_subscript_open]) >>
-      rename1 `SOME pt` >> Cases_on `pt` >>
-      simp[comp_bind_def, comp_return_def] >>
-      rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
-      metis_tac[compile_mapping_subscript_open, compile_array_subscript_open]) >>
-  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
+      rename1 `SND (SND rb) = SOME pt` >> Cases_on `pt` >>
+      simp[comp_bind_def, comp_return_def, LET_THM]
+      >- (strip_tac >> rpt (pairarg_tac >> gvs[]) >>
+          metis_tac[compile_mapping_subscript_open]) >>
+      rename1 `SND (SND rb) = SOME (ValPT ty)` >> Cases_on `ty` >>
+      simp[comp_bind_def, comp_return_def, LET_THM] >>
+      strip_tac >> rpt (pairarg_tac >> gvs[]) >>
+      metis_tac[compile_array_subscript_open, compile_tuple_subscript_open]) >>
+  simp[compile_get_target_ptr_def, Once compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM] >>
+  strip_tac >> rpt (pairarg_tac >> gvs[comp_bind_def, comp_return_def, LET_THM]) >>
   drule emit_op_nonterminator_open >> simp[venomInstTheory.is_terminator_def]
-*)
-  cheat
 QED
