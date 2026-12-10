@@ -2450,27 +2450,27 @@ Theorem append_outcome_scopes[local]:
   MAP FDOM ee.scopes = MAP FDOM es.scopes /\
   res <> INR BreakException /\ res <> INR ContinueException
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  pure_once_rewrite_tac[evaluate_def] >>
-  simp[bind_def, AllCaseEqs()] >> strip_tac >>
-  (conj_tac
-  >- (imp_res_tac eval_target_place_preserves_scopes_dom >>
+  strip_tac >> conj_tac
+  >- (pop_assum mp_tac >>
+      simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs()] >>
+      strip_tac >>
+      `MAP FDOM (SND (eval_target_reference cx bt es)).scopes =
+       MAP FDOM es.scopes` by
+        (rewrite_tac[cj 3 eval_base_place_reference_bridge] >>
+         Cases_on `eval_base_place cx bt es` >>
+         metis_tac[eval_base_place_preserves_scopes_dom, pairTheory.SND]) >>
+      gvs[] >>
+      qmatch_asmsub_rename_tac `eval_target_reference _ _ _ = (INL result,_)` >>
+      PairCases_on `result` >>
+      gvs[bind_def, ignore_bind_def, AllCaseEqs()] >>
+      imp_res_tac vyperPlaceFramesTheory.get_place_state >>
       imp_res_tac eval_expr_preserves_scopes_dom >>
       imp_res_tac read_result_state >> imp_res_tac append_place_scopes_dom >>
-      gvs[] >> metis_tac[]) >>
-  gvs[] >> rpt strip_tac >> gvs[] >>
-  FIRST [
-    qpat_assum `append_place _ _ _ _ = (INR _,_)`
-      (mp_tac o MATCH_MP append_place_no_control),
-    qpat_assum `read_result _ _ _ = (INR _,_)`
-      (mp_tac o MATCH_MP read_result_no_control),
-    qpat_assum `eval_expr _ _ _ = (INR _,_)`
-      (mp_tac o MATCH_MP (cj 1 eval_expr_no_control)),
-    qpat_assum `eval_target_place _ _ _ = (INR _,_)`
-      (mp_tac o MATCH_MP eval_target_place_no_control)] >>
-  simp[no_control_exc_def])
-*)
-  cheat
+      gvs[] >> metis_tac[vyperEvalFrameTheory.recheck_target_indices_state, pairTheory.SND]) >>
+  Cases_on `res` >> simp[] >>
+  irule (cj 1 vyperTypeEvalProofsTheory.stmt_no_control_escape_eval_no_loop_control) >>
+  qexistsl_tac [`cx`, `Append bt e`, `es`, `ee`] >>
+  simp[stmt_no_control_escape_def]
 QED
 
 Theorem append_return_buf_sep[local]:
