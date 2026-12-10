@@ -360,7 +360,8 @@ Definition fmp_frame_rel_def:
                     then SND (fmp_pop_at infos erased live env
                                 (lbl,eidx) (EL idx insts) st)
                     else st.frs_stack) /\
-           fmp_frame_covers sm env eb lo G /\
+           fmp_frame_covers sm env eb lo
+             (DRESTRICT G (set (live_vars_at live lbl eidx))) /\
            (if fmp_stage_before_root infos ctx fn lbl idx then
               lo = elo /\ stack = [] /\
               (fn_is_context_entry ctx fn ==> fmp0 = elo) /\

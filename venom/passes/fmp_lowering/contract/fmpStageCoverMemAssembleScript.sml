@@ -8,6 +8,7 @@ Ancestors
 
 Theorem fmp_cover_walk_interval[local]:
   fmp_lower_indexed infos ctx runner lbl 0 s rs xs = SOME (out,left,s') /\
+  EVERY (\inst. inst.inst_opcode <> SETFMP) xs /\
   ALL_DISTINCT (MAP FST rs) /\
   (!j b. MEM ((lbl,j),b) rs <=> FLOOKUP plan (lbl,j) = SOME b) /\
   P ASSIGN /\ P ADD /\ P NOT /\ P AND /\ P BUMP /\ P RETPC_PARAM /\

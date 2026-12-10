@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsRestoreIdle
 Ancestors
+  venomPassDispatcher fmpRestoreCheck
   fmpStageRel fmpStageControl fmpStageFmpStepsLedgerRestrict
   fmpLowerReclaimPlan fmpLowerDefs fmpReclaimDefs venomExecProps
   finite_map list pair
@@ -7,8 +8,15 @@ Ancestors
 Theorem fmp_restore_idle_plan:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
-  fmp_reclaim_states infos fn = SOME states ==>
-  fmp_stage_plan infos ctx fn = fmp_candidate_plan infos ctx fn states
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
+  MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
+  fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states ==>
+  FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,k) =
+    if MEM (EL k bb.bb_instructions).inst_id (dalloca_restore_ids fn) then NONE
+    else FLOOKUP
+      (fmp_candidate_plan infos (erase_ctx_dalloca_restores ctx)
+        (erase_dalloca_restores fn) states)
+      (bb.bb_label,fmp_erased_index fn bb.bb_instructions k)
 Proof
   simp[fmp_stage_lowered_def] >> strip_tac >>
   qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _` mp_tac >>

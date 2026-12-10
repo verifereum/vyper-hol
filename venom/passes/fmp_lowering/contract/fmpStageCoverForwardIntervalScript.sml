@@ -1,6 +1,7 @@
 (* Closed forwarding intervals are unchanged by FMP lowering. *)
 Theory fmpStageCoverForwardInterval
 Ancestors
+  venomPassDispatcher
   fmpStageControl fmpStageOpBase fmpStageRel fmpStepReclaim
   lowerDloadPtrForward o1PassContract contextCodegenRel venomExecSemantics
   venomExecProofs venomInst venomWf list
@@ -87,7 +88,7 @@ Theorem fmp_cover_interval_fetch:
        then
          fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE
            lbl bb.bb_instructions idx +
-         (case fmp_entry_root_blocks infos fn of
+         (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
             SOME labels => if MEM lbl labels then 1 else 0
           | NONE => 0)
        else

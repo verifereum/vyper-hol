@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsCallEntry
 Ancestors
+  venomPassDispatcher
   fmpStageRunnerFacts fmpStageRel fmpStageReclaimFresh fmpStepLayout fmpStepStructural
   fmpStageControl fmpLowerDefs fmpReclaimDefs fmpLowerReclaimPlan
   finite_map list words venomExecProofs venomExecSemantics contextCodegenRel
@@ -23,9 +24,10 @@ Theorem fmp_call_pending_root:
   ?users pc tail bb rest plan states env.
     split_fmp_entry fn = SOME (FmpEntryLayout users pc tail) /\
     fn.fn_blocks = bb::rest /\ rl = bb.bb_label /\ rp = SUC (LENGTH users) /\
-    analyze_fmp_reclaims infos ctx fn = SOME plan /\
-    fmp_reclaim_states infos fn = SOME states /\
-    fmp_base_analyze (fn_insts fn) = SOME env
+    analyze_fmp_reclaims infos (erase_ctx_dalloca_restores ctx)
+      (erase_dalloca_restores fn) = SOME plan /\
+    fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
+    fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env
 Proof
   simp[fmp_stage_root_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def,

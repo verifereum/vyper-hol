@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsDallocaLedger
 Ancestors
+  venomPassDispatcher livenessDefs
   fmpStageControl fmpStageOpBase fmpStageReclaimSound fmpStageRel
   fmpLowerReclaimPlan fmpLowerSequenceExec fmpLedgerProps fmpAliasProps
   fmpReclaimDefs fmpAnalysisDefs venomState finite_map words list
@@ -154,14 +155,19 @@ Theorem fmp_dalloca_ledger_step:
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
   step_inst k C inst s = OK s1 /\
-  fmp_base_analyze (fn_insts fn) = SOME env /\
-  fmp_reclaim_states infos fn = SOME states /\
-  df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
-  MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos fn
-    (liveness_analyze fn) env (s.vs_current_bb,s.vs_inst_idx) inst st) /\
+  fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
+  df_at NONE states s.vs_current_bb
+    (fmp_erased_index fn bb.bb_instructions s.vs_inst_idx) = SOME st /\
+  MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos (erase_dalloca_restores fn)
+    (liveness_analyze (erase_dalloca_restores fn)) env
+    (s.vs_current_bb,fmp_erased_index fn bb.bb_instructions s.vs_inst_idx)
+    inst st) /\
   fmp_ledger_ok (fn_insts fn) env t lo regions /\
   EVERY (\r. elo <= r.fr_lo) regions /\ elo <= lo /\
-  fmp_ledger_link sm eb lo regions /\ fmp_frame_covers sm env eb lo G /\
+  fmp_ledger_link sm eb lo regions /\ fmp_frame_covers sm env eb lo
+    (DRESTRICT G (set (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
+      s.vs_current_bb (fmp_erased_index fn bb.bb_instructions s.vs_inst_idx)))) /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ eb <= w2n s.vs_fmp /\
   ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
   EVERY (\v. ~MEM v (MAP (\r. r.fr_mark) regions))
@@ -172,7 +178,8 @@ Theorem fmp_dalloca_ledger_step:
      (update_var aligned a (update_var mask m (update_var plus31 p t)))))
     with vs_inst_idx := j /\
   sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) ==>
-  ?st'. df_at NONE states s.vs_current_bb (SUC s.vs_inst_idx) = SOME st' /\
+  ?st'. df_at NONE states s.vs_current_bb
+    (fmp_erased_index fn bb.bb_instructions (SUC s.vs_inst_idx)) = SOME st' /\
     st'.frs_stack = out :: MAP (\r. r.fr_mark) regions /\
     fmp_ledger_ok (fn_insts fn) env t1 (lo+z)
       (<|fr_mark := out; fr_site := inst.inst_id; fr_lo := lo; fr_hi := lo+z|>
@@ -183,7 +190,10 @@ Theorem fmp_dalloca_ledger_step:
     fmp_ledger_link sm1 eb (lo+z)
       (<|fr_mark := out; fr_site := inst.inst_id; fr_lo := lo; fr_hi := lo+z|>
        :: regions) /\
-    fmp_frame_covers sm1 env eb (lo+z) (step_prov PG G inst s1)
+    fmp_frame_covers sm1 env eb (lo+z)
+      (DRESTRICT (step_prov PG G inst s1)
+         (set (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
+           s.vs_current_bb (fmp_erased_index fn bb.bb_instructions (SUC s.vs_inst_idx)))))
 Proof
   strip_tac >>
   `MEM inst (fn_insts fn)` by
