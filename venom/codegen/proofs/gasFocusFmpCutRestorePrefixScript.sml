@@ -480,8 +480,11 @@ Proof
         simp[fmpAnalysisDefsTheory.fmp_opcode_needs_fmp_def]) >>
      `?st0. df_at NONE states bb.bb_label s.vs_inst_idx = SOME st0 /\ st0.frs_stack = []` by
        (irule fmpStageReclaimSoundTheory.fmp_reclaim_before_touch_stack >>
-        rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE decide_tac ORELSE
-          (qexistsl [`fn`, `infos`] >> rpt conj_tac >> first_assum ACCEPT_TAC))) >>
+        rpt conj_tac
+        >~ [`s.vs_inst_idx <= LENGTH bb.bb_instructions`] >- decide_tac
+        >~ [`$? (_ : ir_function -> bool)`]
+        >- (qexistsl [`fn`, `infos`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+        first_assum ACCEPT_TAC) >>
      `st0 = st` by
        (qpat_x_assum `df_at NONE states bb.bb_label s.vs_inst_idx = SOME st0` mp_tac >> simp[]) >>
      qpat_x_assum `st0 = st` SUBST_ALL_TAC >>
@@ -491,11 +494,20 @@ Proof
     (simp[NoAsms, Abbr `sm'`] >> irule fmp_memory_agree_drestrict >> first_assum ACCEPT_TAC) >>
   `!lim. lim <= fmp_memory_ceiling eom floor ==>
       ld_memory_agree (fmp_ld_sites sm') lim tn.t_mem s.vs_memory t.vs_memory` by
-    (qpat_x_assum `ld_memory_agree (fmp_ld_sites sm') _ _ _ _` mp_tac >>
-     simp[NoAsms, o1LowerDloadRelocationKernelTheory.ld_memory_agree_def] >>
-     rpt strip_tac >> first_x_assum irule >>
-     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE decide_tac ORELSE
-       (qexistsl [`id'`, `z`] >> rpt conj_tac >> first_assum ACCEPT_TAC))) >>
+    (gen_tac >> strip_tac >>
+     REWRITE_TAC[o1LowerDloadRelocationKernelTheory.ld_memory_agree_def] >>
+     conj_tac
+     >- (gen_tac >> strip_tac >>
+         qpat_assum `ld_memory_agree (fmp_ld_sites sm') _ _ _ _`
+           (mp_then Any irule o1LowerDloadRelocationKernelTheory.ld_memory_agree_fixed_byte) >>
+         conj_tac
+         >~ [`i < fmp_memory_ceiling eom floor`] >- decide_tac >>
+         first_assum ACCEPT_TAC) >>
+     map_every qx_gen_tac [`site`, `src`, `dst`, `len`, `offset`] >> strip_tac >>
+     qpat_assum `ld_memory_agree (fmp_ld_sites sm') _ _ _ _`
+       (mp_then Any irule o1LowerDloadRelocationKernelTheory.ld_memory_agree_site_byte) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl [`site`, `len`] >> conj_tac >> first_assum ACCEPT_TAC) >>
   `!new old. new <= old /\ fmp_sites_ok sm' old raw0 cut s.vs_fmp ==>
      fmp_sites_ok sm' new raw0 cut s.vs_fmp` by
     (rpt (pop_assum kall_tac) >> simp[fmp_sites_ok_def] >>
