@@ -2685,19 +2685,22 @@ Definition static_arm_keeps_def:
     static_mem cenv e
 End
 
-(* An operand fixed before lowering: a local's pointer or an integer literal.
-   Every one is defined wherever the function runs. *)
+(* An operand fixed before lowering: a memory local's pointer, or an index
+   that lowers to a literal.  Each is defined wherever its name is in
+   scope. *)
 Definition static_ptr_def:
   static_ptr cenv (Name _ id) =
     (case FLOOKUP cenv.ce_vars id of
        SOME (MemLoc offset _) => SOME (Lit (n2w offset))
-     | SOME (PtrVar ptr_op _) => SOME ptr_op
+     | SOME (PtrVar (Var p) _) => SOME (Var p)
      | _ => NONE) ∧
   static_ptr cenv _ = NONE
 End
 
 Definition static_index_def:
   static_index (Literal _ (IntL n)) = SOME (Lit (i2w n)) ∧
+  static_index (TypeBuiltin ty Empty _ _) =
+    (if is_word_type ty then SOME (Lit 0w) else NONE) ∧
   static_index _ = NONE
 End
 
