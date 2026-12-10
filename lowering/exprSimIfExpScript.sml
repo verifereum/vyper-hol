@@ -525,7 +525,6 @@ Theorem ifexp_alloc_preserves_post:
       FLOOKUP q.vs_allocas sa.cs_next_id = SOME (w2n w,sz) /\
       q.vs_memory = s.vs_memory
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   `stmt_state_rel H ctx func cenv cx es' s` by fs[vv_post_def] >>
   drule_all alloc_buffer_frame_run >> strip_tac >>
@@ -560,8 +559,6 @@ Proof
   >- (irule locals_kept_mem_tail >> qexists_tac `s` >> simp[]) >>
   strip_tac >> irule exprSimPropsTheory.pure_frame_mem_tail >>
   qexists_tac `s` >> simp[]
-*)
-  cheat
 QED
 
 (* Rebase variables without changing allocation ownership. *)
