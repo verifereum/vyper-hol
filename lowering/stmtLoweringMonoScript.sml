@@ -92,6 +92,32 @@ Proof
   simp[compile_bytestring_word_count_def] >> ci_mono_chain_tac ci_mono_grows_rws
 QED
 
+Theorem ci_mono_slot_loops[local]:
+  (!prefix count sa. ci_mono sa (SND (begin_slot_loop prefix count sa))) /\
+  (!loop sa. ci_mono sa (SND (end_slot_loop loop sa)))
+Proof
+  conj_tac
+  >- (simp[begin_slot_loop_def] >> ci_mono_chain_tac ci_mono_grows_rws) >>
+  gen_tac >> rename1 `end_slot_loop slot_loop` >> PairCases_on `slot_loop` >>
+  simp[end_slot_loop_def] >>
+  ci_mono_chain_tac ci_mono_grows_rws
+QED
+
+Theorem ci_mono_store_empty_slots[local]:
+  (!c dst ty op sa.
+    ci_mono sa (SND (compile_store_empty_slots c dst ty op sa))) /\
+  (!c dst tys off op sa.
+    ci_mono sa (SND (compile_clear_slot_members c dst tys off op sa)))
+Proof
+  `!n op slot off sa. ci_mono sa (SND (clear_slot_words op slot off n sa))` by
+    (Induct >> simp[clear_slot_words_def, ci_mono_comp_return] >>
+     ci_mono_chain_tac ci_mono_grows_rws) >>
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >> rpt gen_tac >>
+  rpt strip_tac >> once_rewrite_tac[compile_store_empty_slots_def] >>
+  simp[LET_THM] >> rpt (CASE_TAC >> gvs[]) >>
+  ci_mono_chain_tac (ci_mono_slot_loops :: ci_mono_grows_rws)
+QED
+
 Theorem ci_mono_compile_store_slots:
   (!cenv src slot ty tr sa.
      ci_mono sa (SND (compile_store_slots cenv src slot ty tr sa))) /\
@@ -102,7 +128,6 @@ Theorem ci_mono_compile_store_slots:
      ci_mono sa
        (SND (compile_copy_elements_to_slots cenv src slot elem cnt tr sa)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac compile_store_slots_ind >> rpt conj_tac >> rpt gen_tac >>
   rpt strip_tac >> once_rewrite_tac[compile_store_slots_def] >>
   simp[LET_THM] >>
@@ -110,9 +135,7 @@ Proof
   TRY (Cases_on `ty` >> gvs[] >> TRY (rename1 `ArrayT _ bd` >> Cases_on `bd` >> gvs[])) >>
   ci_mono_chain_tac (ci_mono_context_helpers :: ci_mono_compile_lit_byte_offset ::
     ci_mono_compile_word_copy_loop_op :: ci_mono_compile_bytestring_word_count ::
-    ci_mono_grows_rws)
-*)
-  cheat
+    ci_mono_slot_loops :: ci_mono_grows_rws)
 QED
 
 Theorem ci_mono_compile_dynarray_append:
@@ -146,6 +169,43 @@ Theorem ci_mono_compile_get_target_ptr:
 Proof
   rpt gen_tac >> irule ci_mono_compile_get_target_ptr_cfn >>
   simp[ci_mono_compile_expr_sa]
+QED
+
+Theorem ci_mono_compile_target_reference[local]:
+  !bt cenv sa.
+    ci_mono sa (SND (compile_target_reference compile_expr cenv bt sa))
+Proof
+  rpt gen_tac >>
+  mp_tac (Q.SPECL [`bt`, `cenv`, `sa`] ci_mono_compile_get_target_ptr) >>
+  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
+  Cases_on `compile_target_reference compile_expr cenv bt sa` >> simp[]
+QED
+
+Theorem ci_mono_compile_recheck_target[local]:
+  !ancestors cenv sa.
+    ci_mono sa (SND (compile_recheck_target cenv ancestors sa))
+Proof
+  Induct >> simp[compile_recheck_target_def, ci_mono_comp_return] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_recheck_target_def] >>
+  ci_mono_chain_tac ci_mono_stmt_rws
+QED
+
+Theorem ci_mono_stage_extend_source[local]:
+  !cenv src st dt sa.
+    ci_mono sa (SND (stage_extend_source cenv src st dt sa))
+Proof
+  simp[stage_extend_source_def, compile_alloc_dynamic_def, LET_THM] >>
+  ci_mono_chain_tac (ci_mono_slot_loops :: ci_mono_compile_copy_memory_dynamic ::
+    ci_mono_stmt_rws)
+QED
+
+Theorem ci_mono_compile_extend_array[local]:
+  !cenv dst loc elem cap ty vv sa.
+    ci_mono sa (SND (compile_extend_array cenv dst loc elem cap ty vv sa))
+Proof
+  rpt gen_tac >> Cases_on `loc` >> simp[compile_extend_array_def, LET_THM] >>
+  ci_mono_chain_tac (ci_mono_stage_extend_source :: ci_mono_word_copy ::
+    ci_mono_compile_copy_memory_dynamic :: ci_mono_stmt_rws)
 QED
 
 Theorem ci_mono_stmt_helpers:
@@ -316,6 +376,8 @@ val stmt_ci_tac =
           (ci_mono_compile_return_unlock :: ci_mono_return_helpers ::
            ci_mono_list_helpers ::
            ci_mono_stmt_helpers :: ci_mono_compile_get_target_ptr ::
+           ci_mono_compile_target_reference :: ci_mono_compile_recheck_target ::
+           ci_mono_compile_extend_array :: ci_mono_store_empty_slots ::
            ci_mono_custom_error :: ci_mono_stmt_rws)
   in
     rpt gen_tac >>
@@ -358,7 +420,6 @@ Theorem compile_stmt_ci_mono:
   (!cenv lctx ty s sa. ci_mono sa (SND (compile_stmt cenv lctx ty s sa))) /\
   (!cenv lctx ty ss sa. ci_mono sa (SND (compile_stmts cenv lctx ty ss sa)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   (* One step per induction case: a single chain over all 27 cases runs
      past the step timeout.  The cons case's hypotheses assume some
      unterminated state; the For cases' bind the loop's derived names. *)
@@ -383,6 +444,7 @@ Proof
    stmt_ci_tac,
    stmt_ci_tac,
    stmt_ci_tac,
+   stmt_ci_tac,
    suspend "range",
    loop_ci_tac,
    stmt_ci_tac,
@@ -391,11 +453,8 @@ Proof
    stmt_ci_tac,
    stmt_ci_tac,
    cons_ci_tac]
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume compile_stmt_ci_mono[range]:
   first_x_assum (qspec_then `is_signed_type fty` assume_tac) >>
   gvs[] >> gen_tac >> simp[Once compile_stmt_def] >>
@@ -439,9 +498,7 @@ Resume compile_stmt_ci_mono[range]:
   gen_tac >> match_mp_tac ci_mono_ignore_bind >> conj_tac >- simp[ci_mono_new_block] >>
   simp[ci_mono_comp_return]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume compile_stmt_ci_mono[return_some]:
   rpt gen_tac >> simp[Once compile_stmt_def] >>
   range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
@@ -452,18 +509,14 @@ Resume compile_stmt_ci_mono[return_some]:
   range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step >>
   range_ci_step >> range_ci_step >> range_ci_step >> range_ci_step
 QED
-*)
 
-(* Finalise compile_stmt_ci_mono *)
+Finalise compile_stmt_ci_mono
 
 Theorem ci_mono_cs_mono:
   !m. (!sa. ci_mono sa (SND (m sa))) ==> cs_mono m
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rw[cs_mono_def] >> first_x_assum (qspec_then `sa` mp_tac) >>
   simp[ci_mono_def]
-*)
-  cheat
 QED
 
 Theorem compile_stmt_cs_mono:
