@@ -344,10 +344,11 @@ Theorem assign_attr_storage_code_parts:
       unwrap_value cenv vv sn = (op, su) /\
       emit_void (if tr then TSTORE else SSTORE) [dst; op] su = ((), sf)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `~has_length_word (expr_type e)` by
     metis_tac[is_word_type_no_length_word] >>
+  `~is_slot_aggregate (expr_type e)` by
+    (Cases_on `expr_type e` >> gvs[is_word_type_def, is_slot_aggregate_def]) >>
   drule_all stmtSimAssignStorageFactsTheory.compile_get_target_ptr_toplevel >> strip_tac >>
   drule stmt_env_assign >> strip_tac >> gvs[] >>
   rename1 `FLOOKUP cenv.ce_module_vars _` >>
@@ -360,8 +361,8 @@ Proof
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv, sm)` >> simp[] >>
   asm_simp_tac (srw_ss())
-    [Once compile_get_target_ptr_def, comp_bind_def, comp_return_def,
-     LET_THM] >>
+    [compile_get_target_ptr_def, compile_target_reference_def,
+     comp_bind_def, comp_return_def, LET_THM] >>
   qmatch_goalsub_abbrev_tac `emit_op ADD [Lit slot; Lit (n2w off)] sm` >>
   Cases_on `emit_op ADD [Lit slot; Lit (n2w off)] sm` >>
   rename1 `emit_op _ _ _ = (dst, sn)` >> simp[] >>
@@ -373,8 +374,6 @@ Proof
   Cases_on `emit_void SSTORE [dst; op] su` >>
   rename1 `emit_void _ _ _ = (u, sc)` >> Cases_on `u` >>
   simp[comp_bind_def, comp_return_def]
-*)
-  cheat
 QED
 
 (* An SSTORE or TSTORE at a variable holding a slot, run. *)

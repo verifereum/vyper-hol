@@ -239,19 +239,19 @@ Theorem target_name_case:
   !nocalls ctx func cenv cx id.
     target_case nocalls ctx func cenv cx (NameTarget id)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rw[target_case_def, target_sim_def, target_pre_def] >>
   qpat_x_assum `type_place_target _ _ = _` mp_tac >>
   simp[Once well_typed_expr_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   drule_all expr_sim_inv_local >> strip_tac >>
   `cenv.ce_var_type id = SOME ty` by fs[expr_sim_inv_def] >>
   qpat_x_assum `compile_get_target_ptr _ _ _ _ = _` mp_tac >>
-  simp[compile_get_target_ptr_def, comp_return_def] >> strip_tac >> gvs[] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def] >> strip_tac >> gvs[] >>
   simp[gasOutcomeTheory.gas_outcome_def, gasSummaryTheory.gas_summary_at_def] >> qexists_tac `[]` >> disj2_tac >> disj1_tac >>
   qexistsl_tac [`INL (PlaceR (MemoryPlace id []))`, `es`, `OK s0`] >>
   conj_tac
   >- simp[gasSummaryTheory.gas_marked_exec_def, fragGasModeTheory.gas_marked_path_def, fragGasPathTheory.gas_path_rules,
-          Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+          eval_base_place_eqs, bind_def, ignore_bind_def, get_scopes_def,
           type_check_def, assert_def, return_def] >>
   simp[exit_result_def] >> gen_tac >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx es s0 /\
@@ -269,8 +269,6 @@ Proof
        place_readable_def, read_place_def, bind_def, get_scopes_def,
        lift_option_type_def, return_def, lift_sum_def, read_memory_path_def,
        evaluate_subscripts_def, wordsTheory.WORD_ADD_0]
-*)
-  cheat
 QED
 
 (* The compile environment holds a storage, transient or mapping variable
@@ -387,7 +385,6 @@ Proof
 QED
 
 Resume target_toplevel_case[storage]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `cenv.ce_hashmap_info (src,id) = NONE /\
    cenv.ce_module_var_type (src,id) = SOME ty` by
     metis_tac[toplevel_target_env] >>
@@ -420,17 +417,15 @@ Resume target_toplevel_case[storage]:
   simp[var_decl_transient_def] >> strip_tac >>
   qpat_x_assum `compile_get_target_ptr _ _ _ _ = _` mp_tac >>
   Cases_on `tr` >>
-  simp[compile_get_target_ptr_def, comp_return_def, LET_THM] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM] >>
   strip_tac >> gvs[] >>
   simp[target_post_def, stmt_state_rel_start_gas_obs, Abbr `es1`] >>
   simp[eval_operand_def, place_ptr_rel_def, slot_loc_def,
        value_type_place_def, place_readable_def]
-*)
-  cheat
 QED
 
 Resume target_toplevel_case[mapping]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `?tr'. cenv.ce_hashmap_info (src,id) = SOME (tr',kt,vt')` by
     metis_tac[toplevel_target_env] >>
   simp[gasOutcomeTheory.gas_outcome_def, gasSummaryTheory.gas_summary_at_def] >>
@@ -457,13 +452,12 @@ Resume target_toplevel_case[mapping]:
   simp[var_decl_transient_def] >> strip_tac >>
   qpat_x_assum `compile_get_target_ptr _ _ _ _ = _` mp_tac >>
   Cases_on `tr` >>
-  simp[compile_get_target_ptr_def, comp_return_def, LET_THM] >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM] >>
   strip_tac >> gvs[] >>
   simp[target_post_def, stmt_state_rel_start_gas_obs] >>
   simp[eval_operand_def, place_ptr_rel_def, slot_loc_def,
        value_type_place_def, place_readable_def]
-*)
-  cheat
 QED
 
 Finalise target_toplevel_case
