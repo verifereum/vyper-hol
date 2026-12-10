@@ -2531,19 +2531,19 @@ Definition ifexp_arm_refs_def:
     else memory_refs vv
 End
 
-(* References padded with missing subscripts: zero operands, false flag.
-   Mirrors Python: reference.py merge_references (zip_longest) *)
+(* References padded to n with z, the missing subscripts' zero operands and
+   false flag.  Mirrors Python: reference.py merge_references (zip_longest) *)
 Definition pad_refs_def:
-  pad_refs n refs = refs ++ REPLICATE (n - LENGTH refs) (Lit 0w)
+  pad_refs z n refs = refs ++ REPLICATE (n - LENGTH refs) z
 End
 
-(* The then edge of Python's merge_references: where the two arms' operands
-   differ, a fresh variable is assigned the then arm's operand; returns the
-   variables, NONE where the operands agree.
+(* The then edge of Python's merge_references: where the then arm's operand
+   differs from the else arm's (static_refs), a fresh variable is assigned
+   the then arm's operand; returns the variables, NONE where they agree.
    Mirrors Python: reference.py merge_references (merge) *)
 Definition merge_then_edge_def:
   merge_then_edge (a::xs) (b::ys) =
-    do v <- (if a = b then return NONE
+    do v <- (if b = SOME a then return NONE
              else do x <- fresh_var;
                      emit_inst ASSIGN [a] [x];
                      return (SOME x)
@@ -2649,6 +2649,92 @@ End
 Definition copies_subscript_base_def:
   copies_subscript_base cenv base_e idx_e =
     subscript_overlap cenv.ce_modules base_e idx_e
+End
+
+(* Whether a target's place is in memory, as compile_target_reference
+   finds it. *)
+Definition static_target_mem_def:
+  static_target_mem cenv (NameTarget _) = T ∧
+  static_target_mem cenv (TopLevelNameTarget nsid) =
+    (case FLOOKUP cenv.ce_module_vars nsid of
+       SOME (StorageLoc _) => F
+     | SOME (TransientLoc _) => F
+     | SOME (ImmutableLoc _) => F
+     | _ => T) ∧
+  static_target_mem cenv (SubscriptTarget t _) = static_target_mem cenv t ∧
+  static_target_mem cenv (AttributeTarget t _) = static_target_mem cenv t
+End
+
+(* Whether compile_expr gives e a pointer into memory, read from the syntax:
+   a value is in memory unless it is projected from a storage, transient or
+   code variable without a copy. *)
+Definition static_mem_def:
+  static_mem cenv (Subscript _ base_e idx_e) =
+    (copies_subscript_base cenv base_e idx_e ∨ static_mem cenv base_e) ∧
+  static_mem cenv (Attribute _ base_e _) = static_mem cenv base_e ∧
+  static_mem cenv (Pop _ target) = static_target_mem cenv target ∧
+  static_mem cenv e = (infer_array_location cenv e = LocMemory)
+End
+
+(* Whether a ternary arm passes its references to the merge
+   (ifexp_arm_refs), read from the syntax. *)
+Definition static_arm_keeps_def:
+  static_arm_keeps cenv res_ty e <=>
+    ¬is_word_type res_ty ∧
+    same_memory_layout cenv (lowered_value_type cenv e) res_ty ∧
+    static_mem cenv e
+End
+
+(* An operand fixed before lowering: a local's pointer or an integer literal.
+   Every one is defined wherever the function runs. *)
+Definition static_ptr_def:
+  static_ptr cenv (Name _ id) =
+    (case FLOOKUP cenv.ce_vars id of
+       SOME (MemLoc offset _) => SOME (Lit (n2w offset))
+     | SOME (PtrVar ptr_op _) => SOME ptr_op
+     | _ => NONE) ∧
+  static_ptr cenv _ = NONE
+End
+
+Definition static_index_def:
+  static_index (Literal _ (IntL n)) = SOME (Lit (i2w n)) ∧
+  static_index _ = NONE
+End
+
+(* The references compile_expr gives e's value, read from the syntax: SOME
+   an operand fixed before lowering (static_ptr, static_index), NONE one
+   lowering makes fresh.  Lets a ternary emit its then edge's merge before
+   lowering its else arm (merge_then_edge).
+   Mirrors Python: reference.py ValueReference.indices *)
+Definition static_refs_def:
+  static_refs cenv (Subscript _ base_e idx_e) =
+    (let copied = copies_subscript_base cenv base_e idx_e in
+     let base_refs = if copied then [] else static_refs cenv base_e in
+     case place_type cenv base_e of
+       MapPT _ _ => []
+     | ValPT (TupleT _) => base_refs
+     | ValPT (StructT _) => base_refs
+     | ValPT (ArrayT _ (Fixed _)) => base_refs
+     | ValPT _ =>
+         base_refs ++
+         [if copied then NONE else static_ptr cenv base_e;
+          static_index idx_e; SOME (Lit 1w)]) ∧
+  static_refs cenv (Attribute _ base_e _) = static_refs cenv base_e ∧
+  static_refs cenv (IfExp ty _ then_e else_e) =
+    (let t = if static_arm_keeps cenv ty then_e
+             then static_refs cenv then_e else [] in
+     let e = if static_arm_keeps cenv ty else_e
+             then static_refs cenv else_e else [] in
+     let n = MAX (LENGTH t) (LENGTH e) in
+     MAP2 (λa b. if a = b then a else NONE)
+       (pad_refs (SOME (Lit 0w)) n t) (pad_refs (SOME (Lit 0w)) n e)) ∧
+  static_refs cenv (TypeBuiltin ty Convert _ [e1]) =
+    (if is_bytestring_type (expr_type e1) ∧ is_bytestring_type ty ∧
+        ¬(type_memory_bytes cenv (lowered_value_type cenv e1) <
+          type_memory_bytes cenv ty) ∧
+        static_mem cenv e1
+     then static_refs cenv e1 else []) ∧
+  static_refs cenv _ = []
 End
 
 (* Compile subscript access: array[index], mapping[key], tuple[N].
@@ -3407,18 +3493,16 @@ Definition compile_expr_body_def:
         let (_, st9) = emit_inst ASSIGN [then_op] [result_var] st8 in
         (* Python merges the arms' references once both are lowered, adding
            the then edge's assigns to the then arm's finished block.  They
-           are emitted here, before the else arm, which is lowered once on
-           its own to read its references. *)
+           are emitted here, before the else arm, whose references are read
+           from its syntax (static_refs). *)
         let then_refs = ifexp_arm_refs cenv ret_ty
                           (lowered_value_type cenv then_e) then_vv in
-        let else_refs0 =
-          (if is_word_type ret_ty then []
-           else ifexp_arm_refs cenv ret_ty (lowered_value_type cenv else_e)
-                  (FST (compile_expr cenv ty else_e
-                          (SND (new_block else_lbl st9))))) in
-        let n = MAX (LENGTH then_refs) (LENGTH else_refs0) in
+        let else_static = (if static_arm_keeps cenv ret_ty else_e
+                           then static_refs cenv else_e else []) in
+        let n = MAX (LENGTH then_refs) (LENGTH else_static) in
         let (merge_vars, st9a) =
-          merge_then_edge (pad_refs n then_refs) (pad_refs n else_refs0) st9 in
+          merge_then_edge (pad_refs (Lit 0w) n then_refs)
+            (pad_refs (SOME (Lit 0w)) n else_static) st9 in
         let (_, st10) = emit_inst JMP [Label exit_lbl] [] st9a in
         let (_, st11) = new_block else_lbl st10 in
         let (else_vv, st11a) = compile_expr cenv ty else_e st11 in
@@ -3427,7 +3511,7 @@ Definition compile_expr_body_def:
         let (_, st13) = emit_inst ASSIGN [else_op] [result_var] st12 in
         let else_refs = ifexp_arm_refs cenv ret_ty
                           (lowered_value_type cenv else_e) else_vv in
-        let (_, st13a) = merge_else_edge merge_vars (pad_refs n else_refs) st13 in
+        let (_, st13a) = merge_else_edge merge_vars (pad_refs (Lit 0w) n else_refs) st13 in
         let (_, st14) = emit_inst JMP [Label exit_lbl] [] st13a in
         let (_, st15) = new_block exit_lbl st14 in
         (* A non-word result is the PHI of two memory pointers, each laid
@@ -3438,7 +3522,7 @@ Definition compile_expr_body_def:
         if is_word_type ret_ty then (StackValue ret_ty (Var result_var), st15)
         else (LocatedValue ret_ty
                 ((mk_ptr (Var result_var) LocMemory) with
-                   ptr_refs := merged_refs (pad_refs n then_refs) merge_vars),
+                   ptr_refs := merged_refs (pad_refs (Lit 0w) n then_refs) merge_vars),
               st15))
    | Builtin _ AddMod [Name aty a; Name bty b; Name mty m] =>
        compile_addmod_names cenv ret_ty aty a bty b mty m st
