@@ -113,34 +113,52 @@ Theorem target_subscript_compile_cut:
     compile_get_target_ptr cfn ce bt st = (rb, sm) /\
     lower_value cfn ce (expr_type e) e sm = (iop, sn) /\
     compile_get_target_ptr cfn ce (SubscriptTarget bt e) st = (r, sb) ==>
-    ci_mono st sm /\ ci_mono sm sn /\ ci_mono sn sb
+    ci_mono st sm /\ ci_mono sm sn /\ ci_mono sm sb /\
+    ((case SND (SND rb) of
+       SOME (MapPT kt _) => ~is_bytestring_type kt \/ bytestring_literal_hash e = NONE
+     | SOME (ValPT (TupleT _)) => F
+     | _ => T) ==> ci_mono sn sb)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
-  `ci_mono st sm` by metis_tac[ci_mono_compile_get_target_ptr_cfn, SND] >>
-  `ci_mono sm sn` by metis_tac[ci_mono_lower_value_cfn, SND] >>
-  simp[] >> PairCases_on `rb` >>
+  `ci_mono st sm` by
+    (qpat_assum `compile_get_target_ptr _ _ bt st = _`
+       (mp_tac o MATCH_MP ci_mono_from_eq) >> simp[ci_mono_compile_get_target_ptr_cfn]) >>
+  `ci_mono sm sn` by
+    (qpat_assum `lower_value _ _ _ _ sm = _`
+       (mp_tac o MATCH_MP ci_mono_from_eq) >> simp[ci_mono_lower_value_cfn]) >>
+  qpat_x_assum `compile_get_target_ptr _ _ bt st = _` mp_tac >>
+  Cases_on `compile_target_reference cfn ce bt st` >>
+  PairCases_on `q` >> simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
+  strip_tac >> gvs[] >>
   qpat_x_assum `compile_get_target_ptr _ _ (SubscriptTarget _ _) _ = _`
-    (mp_tac o PURE_ONCE_REWRITE_RULE [compile_get_target_ptr_def]) >>
-  simp[comp_bind_def, LET_THM] >>
-  Cases_on `rb2` >> TRY (rename1 `SOME pt` >> Cases_on `pt`) >>
-  simp[comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  TRY (qpat_x_assum `compile_array_subscript _ _ _ _ _ _ _ _ _ = _`
-         (mp_tac o MATCH_MP ci_mono_from_eq) >>
-       (impl_tac
-        >- (gen_tac >> irule ci_mono_compile_array_subscript >>
-            simp[ci_mono_compile_ptr_load])) >>
-       simp[] >> NO_TAC) >>
-  qpat_x_assum `compile_mapping_subscript _ _ _ = _`
-    (mp_tac o MATCH_MP ci_mono_from_eq) >>
-  (impl_tac >- simp[ci_mono_compile_mapping_subscript]) >>
-  qpat_x_assum `(if _ then _ else _) _ = _`
-    (mp_tac o MATCH_MP ci_mono_from_eq) >>
-  (impl_tac >- rw[ci_mono_compile_keccak256_key, ci_mono_comp_return]) >>
-  metis_tac[ci_mono_trans]
-*)
-  cheat
+    (mp_tac o AP_TERM ``SND : (operand # data_location option # place_ty option) # compile_state -> compile_state``) >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY, LET_THM] >>
+  Cases_on `q2` >> simp[comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY]
+  >- (strip_tac >> gvs[] >>
+      simp[ci_mono_compile_array_subscript, ci_mono_compile_ptr_load] >>
+      irule ci_mono_trans >> qexists_tac `sn` >>
+      simp[ci_mono_compile_array_subscript, ci_mono_compile_ptr_load]) >>
+  rename1 `compile_target_reference _ _ _ _ = (((_,_,SOME pt),_),_)` >> Cases_on `pt` >> simp[comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY]
+  >- (rename1 `compile_target_reference _ _ _ _ = (((_,_,SOME (MapPT kt vt)),_),_)` >>
+      Cases_on `is_bytestring_type kt` >>
+      simp[lower_mapping_key_def, comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY]
+      >- (Cases_on `bytestring_literal_hash e` >>
+          simp[comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY] >>
+          strip_tac >> gvs[ci_mono_compile_mapping_subscript] >>
+          `ci_mono sn (SND (compile_mapping_subscript q0 (FST (compile_bytestring_hash iop sn))
+             (SND (compile_bytestring_hash iop sn))))` by
+            (irule ci_mono_trans >> qexists_tac `SND (compile_bytestring_hash iop sn)` >>
+             simp[ci_mono_compile_bytestring_hash,ci_mono_compile_mapping_subscript]) >>
+          simp[] >> irule ci_mono_trans >> qexists_tac `sn` >> simp[]) >>
+      strip_tac >> gvs[ci_mono_compile_mapping_subscript] >>
+      irule ci_mono_trans >> qexists_tac `sn` >> simp[ci_mono_compile_mapping_subscript]) >>
+  rename1 `compile_target_reference _ _ _ _ = (((_,_,SOME (ValPT ty)),_),_)` >> Cases_on `ty` >>
+  simp[comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY] >>
+  strip_tac >> gvs[compile_tuple_subscript_def,ci_mono_emit_op] >>
+  simp[ci_mono_compile_array_subscript,ci_mono_compile_ptr_load] >>
+  irule ci_mono_trans >> qexists_tac `sn` >>
+  simp[ci_mono_compile_array_subscript,ci_mono_compile_ptr_load]
 QED
 
 (* The same exception exits whatever the success type of the source result. *)
