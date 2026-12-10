@@ -455,6 +455,26 @@ Definition any_written_def:
 End
 
 
+(* View a target as a read of its base and indices. *)
+Definition target_to_expr_def:
+  target_to_expr (NameTarget id) = Name NoneT id ∧
+  target_to_expr (TopLevelNameTarget nsid) =
+    TopLevelName NoneT nsid ∧
+  target_to_expr (SubscriptTarget bt idx) =
+    Subscript NoneT (target_to_expr bt) idx ∧
+  target_to_expr (AttributeTarget bt fld) =
+    Attribute NoneT (target_to_expr bt) fld
+End
+
+(* A later argument can invalidate an already resolved target. *)
+Definition target_argument_overlap_def:
+  target_argument_overlap mods target e =
+    let reads = nonconstant_reads mods (expr_accesses mods (target_to_expr target)) in
+    let effects = expr_accesses mods e in
+    reads ≠ [] ∧ (any_written reads effects ∨ MEM RiskyAcc effects)
+End
+
+
 (* Whether array subscript base[idx] copies its base before the index, in a
    contract whose modules are mods: the base passes through a dynamic-array
    element, reads a variable other than a constant, and the index writes a

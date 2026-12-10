@@ -86,7 +86,7 @@ Proof
   asm_simp_tac (srw_ss())
     [Once compile_stmt_def, target_in_slot_storage_def,
      exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
+     vyperSubscriptOverlapTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
      comp_return_def, LET_THM] >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv, sV)` >>
@@ -891,7 +891,7 @@ Proof
   asm_simp_tac (srw_ss())
     [Once compile_stmt_def, target_in_slot_storage_def,
      exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
+     vyperSubscriptOverlapTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
      comp_return_def, LET_THM] >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv, sV)` >>
@@ -1463,7 +1463,7 @@ Proof
   Cases_on `cenv.ce_var_type id` >> fs[] >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   simp[Once compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
+     vyperSubscriptOverlapTheory.target_to_expr_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def, LET_THM, compile_store_at_loc_def]
 QED
 
