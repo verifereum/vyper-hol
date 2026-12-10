@@ -126,5 +126,5 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`ncut` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
     joint_read_owner_birth_above_upto) >>
-  simp[ptr_discipline_upto_whole]
+  fs[ptr_discipline_upto_whole]
 QED

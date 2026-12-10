@@ -20,32 +20,6 @@ Ancestors
 
 (* The symbolic driver's guard at every configuration of a trace that ends
    at a call step below the cut. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all request_cut_trace_config >> strip_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  rewrite_tac[focus_s7_symbolic_guard_own_def] >> conj_tac
-  >- (strip_tac >> conj_tac >>
-      FIRST [irule (cj 1 request_cut_trace_memory),
-             irule (cj 2 request_cut_trace_memory)] >>
-      metis_tac[]) >>
-  rpt strip_tac >>
-  `FLOOKUP s1.vs_labels "code_end" = SOME (n2w off)` by
-    (drule raw_reachable_labels >> disch_then SUBST1_TAC >>
-     qpat_x_assum `!l. FLOOKUP vs0.vs_labels l = _`
-       (fn th => rewrite_tac[th]) >>
-     qpat_x_assum `FLOOKUP lo _ = _`
-       (fn th => rewrite_tac[th]) >>
-     simp[]) >>
-  qpat_x_assum `code_end_offset_ok _ _`
-    (mp_tac o SIMP_RULE bool_ss [code_end_offset_ok_def]) >>
-  disch_then (qspecl_then [`fn1`, `inst1`, `s1`, `dst`, `x`, `sz`, `src`,
-                           `n2w off`] mp_tac) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  simp[]
-QED
-*)
 Theorem request_cut_trace_guard_reloc[local]:
   !ctx cplan vs0 lo eom t q0 evs qs stk PG G tn fn inst oms om hs h
    j stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1.
@@ -69,7 +43,28 @@ Theorem request_cut_trace_guard_reloc[local]:
   EL j (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
   ~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all request_cut_trace_config >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  rewrite_tac[focus_s7_symbolic_guard_own_def] >> conj_tac
+  >- (strip_tac >> conj_tac >>
+      FIRST [irule (cj 1 request_cut_trace_memory),
+             irule (cj 2 request_cut_trace_memory)] >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  `FLOOKUP s1.vs_labels "code_end" = SOME (n2w off)` by
+    (drule raw_reachable_labels >> disch_then SUBST1_TAC >>
+     qpat_x_assum `!l. FLOOKUP vs0.vs_labels l = _`
+       (fn th => rewrite_tac[th]) >>
+     qpat_x_assum `FLOOKUP lo _ = _`
+       (fn th => rewrite_tac[th]) >>
+     simp[]) >>
+  qpat_x_assum `code_end_offset_ok _ _`
+    (mp_tac o SIMP_RULE bool_ss [code_end_offset_ok_def]) >>
+  disch_then (qspecl_then [`fn1`, `inst1`, `s1`, `dst`, `x`, `sz`, `src`,
+                           `n2w off`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 Theorem codegen_request_cut_outcome_opt_own:

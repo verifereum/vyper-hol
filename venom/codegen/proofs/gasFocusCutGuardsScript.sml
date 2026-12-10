@@ -197,14 +197,6 @@ Proof
   disch_then (qspecl_then [`dst`,`x`,`sz`,`src`,`n2w off`] mp_tac) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `inst_mem_ranges inst u = inst_mem_ranges inst s` by
-    (irule inv_non_dret_ranges_cong >> simp[]) >>
-  gvs[lowered_mem_fact_def, lowered_mem_ok_def]
-QED
-*)
 Theorem focus_cut_replay_ranges[local]:
   inst.inst_opcode <> DRET /\ ~in_revert_forward fn s /\
   (~in_revert_forward fn s ==> ~in_revert_forward sf u) /\
@@ -215,7 +207,10 @@ Theorem focus_cut_replay_ranges[local]:
   u.vs_initial_fmp = s.vs_initial_fmp ==>
   lowered_mem_fact eom C8 fn inst s
 Proof
-  cheat
+  strip_tac >>
+  `inst_mem_ranges inst u = inst_mem_ranges inst s` by
+    (irule inv_non_dret_ranges_cong >> simp[]) >>
+  gvs[lowered_mem_fact_def, lowered_mem_ok_def]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
