@@ -432,6 +432,12 @@ Definition pv_def_check_def:
       inst.inst_outputs
 End
 
+Definition dalloca_restore_ok_def:
+  dalloca_restore_ok dr inst <=>
+    inst.inst_opcode = SETFMP /\
+    case inst.inst_operands of [Var v] => MEM v dr | _ => F
+End
+
 Definition fn_ptr_ok_check_def:
   fn_ptr_ok_check PL fn <=>
     let ar = opcode_root_list ALLOCA fn in
@@ -440,7 +446,8 @@ Definition fn_ptr_ok_check_def:
           pv_closure fn (FILTER (\v. ~MEM v ar) pr)) of
       (SOME pv, SOME pva, SOME pvo) =>
         fn.fn_forced_alloc_positions = FEMPTY /\
-        EVERY (\inst. inst_ptr_ok_check PL pv inst /\ affine_check pv inst /\
+        EVERY (\inst. (dalloca_restore_ok (opcode_root_list DALLOCA fn) inst \/
+                       inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
                       phi_check pv inst /\ write_excl_check pva pvo inst /\
                       pv_def_check (PL fn.fn_name) ar pv inst)
           (fn_insts fn)

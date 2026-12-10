@@ -161,6 +161,26 @@ Definition introduces_no_invoke_edges_def:
       (MAP FST (fcg_scan_function after))
 End
 
+Definition erase_dalloca_restores_def:
+  erase_dalloca_restores fn =
+    let dr = FLAT (MAP (\inst. if inst.inst_opcode = DALLOCA
+                                then inst.inst_outputs else [])
+                       (fn_insts fn)) in
+      fn with fn_blocks :=
+        MAP (\bb. bb with bb_instructions :=
+                    FILTER (\inst. ~(inst.inst_opcode = SETFMP /\
+                                      case inst.inst_operands of
+                                        [Var v] => MEM v dr
+                                      | _ => F))
+                      bb.bb_instructions)
+          fn.fn_blocks
+End
+
+Definition erase_ctx_dalloca_restores_def:
+  erase_ctx_dalloca_restores ctx =
+    ctx with ctx_functions := MAP erase_dalloca_restores ctx.ctx_functions
+End
+
 Definition execute_configured_fn_pass_def:
   execute_configured_fn_pass rpolicy (CFP_Simple tag) unit s fn =
     case tag of
@@ -194,7 +214,8 @@ Definition execute_configured_fn_pass_def:
                                   fpo_data_relabels := [];
                                   fpo_supply := s' |>)
     | VP_FmpLowering =>
-        (case fmp_lower_function unit.cu_context s fn of
+        (case fmp_lower_function (erase_ctx_dalloca_restores unit.cu_context) s
+                (erase_dalloca_restores fn) of
            NONE => NONE
          | SOME (fn',s') => SOME <| fpo_function := fn';
                                   fpo_label_map := [];
@@ -284,7 +305,8 @@ QED
 Theorem execute_configured_fn_pass_fmp[simp]:
   execute_configured_fn_pass rpolicy
     (CFP_Simple VP_FmpLowering) unit s fn =
-  case fmp_lower_function unit.cu_context s fn of
+  case fmp_lower_function (erase_ctx_dalloca_restores unit.cu_context) s
+         (erase_dalloca_restores fn) of
     NONE => NONE
   | SOME (fn',s') => SOME <| fpo_function := fn'; fpo_label_map := [];
                              fpo_data_relabels := [];
