@@ -1,7 +1,7 @@
 Theory vyperSubscriptOverlapCV
 Ancestors
   list alist vyperAST vyperTypeCallGraph
-  vyperSubscriptOverlap
+  vyperSubscriptOverlap constSubstCV
 Libs
   cv_transLib
 

@@ -413,7 +413,13 @@ End
 
 Theorem subscript_reads_base_through_dynarray:
   subscript_reads_base cx e1 e2 ⇒
-  is_ArrayT (expr_type e1) ∧ base_through_dynarray e1
+  is_ArrayT (expr_type e1) ∧
+  (base_through_dynarray e1 ∨
+   base_through_dynarray
+     (constSubstMods$subst_consts_expr_mods
+        (constSubstMods$consts_env_mods
+           (case ALOOKUP cx.sources cx.txn.target of
+              NONE => [] | SOME mods => mods)) e1))
 Proof
   rw[subscript_reads_base_def] >> drule subscript_overlap_through_dynarray >>
   simp[]
