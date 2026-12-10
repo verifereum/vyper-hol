@@ -56,6 +56,7 @@ QED
 Theorem target_mapping_compile_cut:
   compile_get_target_ptr cfn ce bt sa = ((bop,loc,SOME (MapPT kt vt)),sm) /\
   lower_value cfn ce (expr_type e) e sm = (iop,sn) /\
+  (~is_bytestring_type kt \/ bytestring_literal_hash e = NONE) /\
   compile_get_target_ptr cfn ce (SubscriptTarget bt e) sa = (r,sb) ==>
   ?hashed sp slot.
     (if is_bytestring_type kt then compile_keccak256_key iop F sn
