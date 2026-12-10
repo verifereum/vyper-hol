@@ -2,7 +2,7 @@
 Theory gasShadowCompilePure
 Ancestors
   gasShadowCompileBase gasShadow exprLowering vyperSubscriptOverlap
-  vyperTypeCallGraph vyperAST list pair
+  vyperTypeCallGraph vyperAST constSubstMods list pair
 
 Theorem gas_shadow_place_type[simp]:
   !e cenv. place_type cenv (gas_shadow_expr e) = place_type cenv e
@@ -227,11 +227,30 @@ Proof
        gas_shadow_accesses_expr, gas_shadow_int_calls_expr]
 QED
 
+Theorem gas_shadow_substituted_expr_type[local]:
+  expr_type (subst_consts_expr_mods env (gas_shadow_expr e)) =
+  expr_type (subst_consts_expr_mods env e)
+Proof
+  Cases_on `e` >> simp[gas_shadow_expr_def, subst_consts_expr_mods_def, expr_type_def]
+QED
+
+Theorem gas_shadow_substituted_base_through_dynarray[local]:
+  !e. base_through_dynarray (subst_consts_expr_mods env (gas_shadow_expr e)) =
+      base_through_dynarray (subst_consts_expr_mods env e)
+Proof
+  ho_match_mp_tac
+    (expr_induction |> Q.SPEC `P` |> Q.SPEC `\_. T` |>
+      SIMP_RULE (srw_ss()) []) >>
+  simp[gas_shadow_expr_def, subst_consts_expr_mods_def, base_through_dynarray_def,
+       gas_shadow_substituted_expr_type]
+QED
+
 Theorem gas_shadow_subscript_overlap[simp]:
   subscript_overlap mods (gas_shadow_expr base_e) (gas_shadow_expr idx_e) =
   subscript_overlap mods base_e idx_e
 Proof
-  simp[subscript_overlap_def, gas_shadow_base_through_dynarray]
+  simp[subscript_overlap_def, gas_shadow_base_through_dynarray,
+       gas_shadow_substituted_base_through_dynarray]
 QED
 
 Theorem gas_shadow_emits_writeable_call[local]:
