@@ -35,11 +35,13 @@ Theorem blueprint_ctor_source_walk:
          bind (eval_expr cx (EL j es)) (read_result cx) (E j) =
            (INL (EL (j-i) vs),E (SUC j)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   Induct
-  >- (rpt gen_tac >> strip_tac >> gvs[cj 49 vyperInterpreterTheory.evaluate_def, bind_return] >>
+  >- (rpt gen_tac >> strip_tac >>
+      `eval_exprs cx [] = return []` by
+        simp[FUN_EQ_THM, exprSimWordArgsTheory.eval_exprs_nil, return_def] >>
+      gvs[bind_return] >>
       disj2_tac >> qexists_tac `\j. p` >> simp[return_def] >>
-      metis_tac[LESS_EQUAL_ANTISYM]) >>
+      rpt strip_tac >> `j = LENGTH es` by decide_tac >> simp[]) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `i < LENGTH es /\ SUC i + n = LENGTH es` by decide_tac >>
   `DROP i es = EL i es :: DROP (SUC i) es` by metis_tac[DROP_CONS_EL] >>
@@ -63,8 +65,6 @@ Proof
   `?z. j-i = SUC z /\ j-SUC i = z` by (qexists_tac `j - SUC i` >> decide_tac) >>
   `SUC j <> i /\ SUC i <= j` by decide_tac >>
   qpat_assum `!j. SUC i <= j /\ j < LENGTH es ==> _` (qspec_then `j` mp_tac) >> simp[]
-*)
-  cheat
 QED
 
 (* Apply the completed-operand judgment to a source state that already

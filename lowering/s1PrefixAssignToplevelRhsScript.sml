@@ -11,7 +11,6 @@ Theorem body_assign_toplevel_word_prefix_from_rhs:
     cx st0 (eval_stmt cx (Assign (BaseTarget (TopLevelNameTarget nsid)) e))
     (es,s,G,tn)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   qpat_x_assum `gas_prefix_full _ _ _ (bind _ _) _`
     (qx_choose_then `marks` (CONJUNCTS_THEN2 assume_tac (mk_asm "rhs_sites")) o
@@ -27,8 +26,8 @@ Proof
      pure_once_rewrite_tac[Once evaluate_def] >>
      pure_rewrite_tac[GSYM bind_assoc] >>
      Cases_on `rhs` >> simp[Once bind_def]
-     >- (PairCases_on `nsid` >> simp[Once evaluate_def] >>
-         simp[Once evaluate_def, GSYM bind_assoc] >>
+     >- (PairCases_on `nsid` >>
+         simp[Once eval_target_place_eq, eval_base_place_eqs, GSYM bind_assoc] >>
          Cases_on `lookup_global cx nsid0 nsid1 mid` >>
          rename1 `lookup_global cx _ _ mid = (target,at_target)` >>
          disch_tac >>
@@ -60,6 +59,4 @@ Proof
      simp[] >> metis_tac[]) >>
   asm "rhs_sites" irule >>
   simp[] >> qexistsl_tac [`mid`,`rhs`,`rest`,`tail`] >> fs[Abbr `st`]
-*)
-  cheat
 QED

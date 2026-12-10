@@ -21,19 +21,17 @@ Theorem selected_bytestring_operand_prefix[local]:
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> Cases_on `bytestring_literal_hash e`
   >- (Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
       rename1 `lower_value _ _ _ _ _ = (m,cb)` >>
       first_x_assum (qspecl_then [`m`, `cb`] mp_tac) >> simp[] >> strip_tac >>
       qpat_assum `expr_sim_prefix _ _ _ _ _ _`
         (drule_then ACCEPT_TAC o REWRITE_RULE [expr_sim_prefix_def])) >>
-  Cases_on `e` >> gvs[bytestring_literal_hash_def] >>
+  drule exprSimBopBytestringTheory.comparison_hash_literal >>
+  disch_then (qspec_then `cx` (qx_choose_then `v` strip_assume_tac)) >>
   irule gas_prefix_full_no_outcome >>
   simp[storage_trace_frame_bind_all, evaluate_storage_trace_frame,
-       storage_trace_frame_read_result, literal_read_all_tails]
-*)
-  cheat
+       storage_trace_frame_read_result]
 QED
 
 Theorem bytestring_operand_storage_well_formed[local]:
