@@ -61,8 +61,14 @@ Theorem symbolic_frame_store_slots:
   (!cenv src slot elem count trans.
     symbolic_frame R (compile_copy_elements_to_slots cenv src slot elem count trans))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
+  `!prefix count. symbolic_frame R (begin_slot_loop prefix count)` by
+    (simp[begin_slot_loop_def, comp_ignore_bind_def] >>
+     rpt (strip_tac ORELSE
+          (irule symbolic_frame_bind >> reverse conj_tac >- simp[] >> gen_tac >> BETA_TAC)) >>
+     simp[]) >>
+  `!loop. symbolic_frame R (end_slot_loop loop)` by
+    (qx_gen_tac `slot_loop` >> PairCases_on `slot_loop` >> simp[end_slot_loop_def]) >>
   ho_match_mp_tac compile_store_slots_ind >> rpt strip_tac >>
   simp[Once compile_store_slots_def, comp_ignore_bind_def] >>
   rpt (IF_CASES_TAC >> simp[]) >>
@@ -71,8 +77,6 @@ Proof
   rpt (CASE_TAC >> gvs[]) >>
   Cases_on `acyclic_struct_metadata cenv.ce_struct_fields` >> gvs[] >>
   rpt (irule symbolic_frame_bind >> reverse conj_tac >- simp[] >> gen_tac >> BETA_TAC) >> simp[]
-*)
-  cheat
 QED
 
 Theorem symbolic_frame_iload_memory[simp]:
