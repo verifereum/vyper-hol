@@ -284,29 +284,24 @@ Proof
 QED
 
 
-Theorem literal_ptr_bytelike_shape:
-  compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) ==>
+Theorem compile_bytelike_literal_shape:
+  compile_bytelike_literal bs ml sa = (buf,sb) ==>
   ?sm sh p.
-    compile_alloc_buffer (32+32*word_size (LENGTH bs)) sa = (buf,sm) /\
-    emit_void MSTORE [Var p; Lit (n2w (LENGTH bs))] sm = ((),sh) /\
-    compile_store_byte_chunks (Var p) bs 32 sh = ((),sb) /\
+    compile_alloc_buffer (32+32*word_size ml) sa = (buf,sm) /\
+    compile_store_byte_chunks (Var p) bs 32 sm = ((),sh) /\
+    emit_void MSTORE [Var p; Lit (n2w (LENGTH bs))] sh = ((),sb) /\
     buf.buf_operand = Var p /\ p = STRING #"%" (toString sa.cs_next_var) /\
     ~not_fresh_at sa p /\ not_fresh_at sm p /\ not_fresh_at sh p /\
     (!x. not_fresh_at sa x ==> not_fresh_at sh x) /\
     emitted_insts sa sm =
-      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]] /\
+      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size ml))] [p]] /\
     emitted_insts sa sb =
-      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size (LENGTH bs)))] [p];
-       mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []] ++
-      emitted_insts sh sb /\
-    sa.cs_next_id < sm.cs_next_id /\
-    EVERY (\i. ~is_terminator i.inst_opcode)
-      (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-       emitted_insts sh sb)
+      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size ml))] [p]] ++
+      emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []] /\
+    sa.cs_next_id < sm.cs_next_id /\ sm.cs_next_id <= sb.cs_next_id /\
+    sa.cs_next_var <= sb.cs_next_var
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >> drule literal_bytelike_counted_shape >> strip_tac >>
-  qpat_x_assum `compile_bytelike_literal _ _ _ = _` mp_tac >>
   simp_tac (bool_ss ++ pairSimps.PAIR_ss)
     [compile_bytelike_literal_def, LET_THM, comp_bind_def, comp_ignore_bind_def,
      GSYM word_size_def] >>
@@ -315,19 +310,56 @@ Proof
   pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [comp_return_def] >>
   strip_tac >> gvs[] >>
   rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
-  rename1 `emit_void MSTORE _ sm = (u,sh)` >> Cases_on `u` >>
-  rename1 `compile_store_byte_chunks _ _ _ sh = (u,sb)` >> Cases_on `u` >>
-  drule_all literal_ptr_buffer_prefix_shape >> strip_tac >>
+  rename1 `compile_store_byte_chunks _ _ _ sm = ((),sh)` >>
+  rename1 `emit_void MSTORE _ sh = ((),sb)` >>
   drule literal_payload_chunks_shape >> strip_tac >>
+  drule emitHelperPropsTheory.emitted_insts_emit_void >> strip_tac >>
+  `ci_mono sm sh` by
+    metis_tac[ci_mono_compile_store_byte_chunks, pairTheory.SND] >>
+  `buf.buf_operand = Var (STRING #"%" (toString sa.cs_next_var)) /\
+   sm.cs_next_var = sa.cs_next_var + 1 /\ sm.cs_next_id = sa.cs_next_id + 1 /\
+   emitted_insts sa sm =
+     [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size ml))]
+       [STRING #"%" (toString sa.cs_next_var)]] /\
+   sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm` by
+    (qpat_x_assum `compile_alloc_buffer _ _ = _` mp_tac >>
+     simp[compile_alloc_buffer_def, emit_op_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
+     strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+     simp[emitted_insts_def, rich_listTheory.DROP_APPEND1]) >>
   `emitted_insts sa sh = emitted_insts sa sm ++ emitted_insts sm sh` by
     (irule emitted_insts_append >> simp[]) >>
   `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
-    (irule emitted_insts_append >> simp[] >> metis_tac[same_blocks_trans]) >>
-  gvs[] >> conj_tac
-  >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
-  fs[EVERY_MEM] >> metis_tac[]
-*)
-  cheat
+    (irule emitted_insts_append >> simp[APPEND_ASSOC]) >>
+  qexists_tac `sh` >>
+  gvs[ci_mono_def, not_fresh_at_def, APPEND_ASSOC] >> rpt strip_tac >>
+  decide_tac
+QED
+
+Theorem literal_ptr_bytelike_shape:
+  compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) ==>
+  ?sm sh p.
+    compile_alloc_buffer (32+32*word_size (LENGTH bs)) sa = (buf,sm) /\
+    compile_store_byte_chunks (Var p) bs 32 sm = ((),sh) /\
+    emit_void MSTORE [Var p; Lit (n2w (LENGTH bs))] sh = ((),sb) /\
+    buf.buf_operand = Var p /\ p = STRING #"%" (toString sa.cs_next_var) /\
+    ~not_fresh_at sa p /\ not_fresh_at sm p /\ not_fresh_at sh p /\
+    (!x. not_fresh_at sa x ==> not_fresh_at sh x) /\
+    emitted_insts sa sm =
+      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]] /\
+    emitted_insts sa sb =
+      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]] ++
+      emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []] /\
+    sa.cs_next_id < sm.cs_next_id /\
+    EVERY (\i. ~is_terminator i.inst_opcode)
+      (emitted_insts sm sh ++
+       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []])
+Proof
+  strip_tac >> drule literal_bytelike_counted_shape >> strip_tac >>
+  drule compile_bytelike_literal_shape >> strip_tac >>
+  qexistsl_tac [`sm`, `sh`, `p`] >>
+  fs[EVERY_MEM, MEM_APPEND]
 QED
 
 Theorem literal_bytelike_ptr_run:
