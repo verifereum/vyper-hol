@@ -1956,6 +1956,15 @@ Definition conv_keeps_operand_def:
   conv_keeps_operand _ = F
 End
 
+(* A conversion to a word of a zero-capacity bytestring, whose buffer is its
+   length word alone: its value is empty and converts to 0. *)
+Definition convert_zero_word_def:
+  convert_zero_word cenv e1 ret_ty <=>
+    is_bytestring_type (expr_type e1) ∧ is_word_type ret_ty ∧
+    (lowered_value_type cenv e1 = BaseT (BytesT (Dynamic 0)) ∨
+     lowered_value_type cenv e1 = BaseT (StringT 0))
+End
+
 (* Copy a bytestring of src_size buffer bytes into a new buffer of
    dst_size bytes and return the new buffer.
    Mirrors Python: convert.py _bytestring_convert_value (vyperlang/vyper#5338) *)
@@ -2659,16 +2668,19 @@ Definition copies_subscript_base_def:
     subscript_overlap cenv.ce_modules base_e idx_e
 End
 
+(* Whether a variable's value is in memory, by var_location_loc; a name with
+   no location lowers to INVALID, whose value counts as memory. *)
+Definition static_loc_mem_def:
+  static_loc_mem (SOME l) = (var_location_loc l = LocMemory) ∧
+  static_loc_mem NONE = T
+End
+
 (* Whether a target's place is in memory, as compile_target_reference
    finds it. *)
 Definition static_target_mem_def:
   static_target_mem cenv (NameTarget _) = T ∧
   static_target_mem cenv (TopLevelNameTarget nsid) =
-    (case FLOOKUP cenv.ce_module_vars nsid of
-       SOME (StorageLoc _) => F
-     | SOME (TransientLoc _) => F
-     | SOME (ImmutableLoc _) => F
-     | _ => T) ∧
+    static_loc_mem (FLOOKUP cenv.ce_module_vars nsid) ∧
   static_target_mem cenv (SubscriptTarget t _) = static_target_mem cenv t ∧
   static_target_mem cenv (AttributeTarget t _) = static_target_mem cenv t
 End
@@ -2681,7 +2693,10 @@ Definition static_mem_def:
     (copies_subscript_base cenv base_e idx_e ∨ static_mem cenv base_e) ∧
   static_mem cenv (Attribute _ base_e _) = static_mem cenv base_e ∧
   static_mem cenv (Pop _ target) = static_target_mem cenv target ∧
-  static_mem cenv e = (infer_array_location cenv e = LocMemory)
+  static_mem cenv (Name _ id) = static_loc_mem (FLOOKUP cenv.ce_vars id) ∧
+  static_mem cenv (TopLevelName _ nsid) =
+    static_loc_mem (FLOOKUP cenv.ce_module_vars nsid) ∧
+  static_mem cenv _ = T
 End
 
 (* Whether a ternary arm passes its references to the merge
@@ -2706,16 +2721,28 @@ Definition static_ptr_def:
 End
 
 Definition static_index_def:
-  static_index (Literal _ (IntL n)) = SOME (Lit (i2w n)) ∧
-  static_index (TypeBuiltin _ Empty ty _) =
+  static_index cenv st (Literal ty l) =
+    (case FST (compile_literal_vv ty l st) of
+       StackValue _ (Lit w) => SOME (Lit w)
+     | _ => NONE) ∧
+  static_index cenv st (FlagMember _ flag_nsid mem_name) =
+    SOME (Lit (n2w (2 ** cenv.ce_flag_member_id (nsid_to_string flag_nsid)
+                                                 mem_name))) ∧
+  static_index cenv st (TypeBuiltin _ Empty ty _) =
     (if is_word_type ty then SOME (Lit 0w) else NONE) ∧
-  static_index (TypeBuiltin _ Convert ty [e1]) =
-    (case ty of
+  static_index cenv st (TypeBuiltin _ MaxValue ty _) =
+    SOME (Lit (SND (type_bounds ty))) ∧
+  static_index cenv st (TypeBuiltin _ MinValue ty _) =
+    SOME (Lit (FST (type_bounds ty))) ∧
+  static_index cenv st (TypeBuiltin _ Epsilon _ _) = SOME (Lit 1w) ∧
+  static_index cenv st (TypeBuiltin _ Convert ty [e1]) =
+    (if convert_zero_word cenv e1 ty then SOME (Lit 0w)
+     else case ty of
        FlagT _ => NONE
      | _ => if ¬is_bytestring_type (expr_type e1) ∧
                conv_keeps_operand (mk_convert_op (expr_type e1) ty)
-            then static_index e1 else NONE) ∧
-  static_index _ = NONE
+            then static_index cenv st e1 else NONE) ∧
+  static_index cenv st _ = NONE
 End
 
 (* The references compile_expr gives e's value, read from the syntax: SOME
@@ -2724,9 +2751,9 @@ End
    lowering its else arm (merge_then_edge).
    Mirrors Python: reference.py ValueReference.indices *)
 Definition static_refs_def:
-  static_refs cenv (Subscript _ base_e idx_e) =
+  static_refs cenv st (Subscript _ base_e idx_e) =
     (let copied = copies_subscript_base cenv base_e idx_e in
-     let base_refs = if copied then [] else static_refs cenv base_e in
+     let base_refs = if copied then [] else static_refs cenv st base_e in
      case place_type cenv base_e of
        MapPT _ _ => []
      | ValPT (TupleT _) => base_refs
@@ -2735,23 +2762,23 @@ Definition static_refs_def:
      | ValPT _ =>
          base_refs ++
          [if copied then NONE else static_ptr cenv base_e;
-          static_index idx_e; SOME (Lit 1w)]) ∧
-  static_refs cenv (Attribute _ base_e _) = static_refs cenv base_e ∧
-  static_refs cenv (IfExp ty _ then_e else_e) =
+          static_index cenv st idx_e; SOME (Lit 1w)]) ∧
+  static_refs cenv st (Attribute _ base_e _) = static_refs cenv st base_e ∧
+  static_refs cenv st (IfExp ty _ then_e else_e) =
     (let t = if static_arm_keeps cenv ty then_e
-             then static_refs cenv then_e else [] in
+             then static_refs cenv st then_e else [] in
      let e = if static_arm_keeps cenv ty else_e
-             then static_refs cenv else_e else [] in
+             then static_refs cenv st else_e else [] in
      let n = MAX (LENGTH t) (LENGTH e) in
      MAP2 (λa b. if a = b then a else NONE)
        (pad_refs (SOME (Lit 0w)) n t) (pad_refs (SOME (Lit 0w)) n e)) ∧
-  static_refs cenv (TypeBuiltin _ Convert ty [e1]) =
+  static_refs cenv st (TypeBuiltin _ Convert ty [e1]) =
     (if is_bytestring_type (expr_type e1) ∧ is_bytestring_type ty ∧
         ¬(type_memory_bytes cenv (lowered_value_type cenv e1) <
           type_memory_bytes cenv ty) ∧
         static_mem cenv e1
-     then static_refs cenv e1 else []) ∧
-  static_refs cenv _ = []
+     then static_refs cenv st e1 else []) ∧
+  static_refs cenv st _ = []
 End
 
 (* Compile subscript access: array[index], mapping[key], tuple[N].
@@ -3515,7 +3542,7 @@ Definition compile_expr_body_def:
         let then_refs = ifexp_arm_refs cenv ret_ty
                           (lowered_value_type cenv then_e) then_vv in
         let else_static = (if static_arm_keeps cenv ret_ty else_e
-                           then static_refs cenv else_e else []) in
+                           then static_refs cenv st9 else_e else []) in
         let n = MAX (LENGTH then_refs) (LENGTH else_static) in
         let (merge_vars, st9a) =
           merge_then_edge (pad_refs (Lit 0w) n then_refs)
@@ -3954,12 +3981,7 @@ Definition compile_type_builtin_dispatch_body_def:
           let src_ty = expr_type e1 in
           let (src_vv, st0) = compile_expr cenv src_ty e1 st in
           let (v, st1) = unwrap_value cenv src_vv st0 in
-          (* A zero-capacity bytestring's buffer is its length word alone, so
-             loading its data word would read past it; its value is empty
-             and converts to 0. *)
-          if is_bytestring_type src_ty ∧ is_word_type ret_ty ∧
-             (lowered_value_type cenv e1 = BaseT (BytesT (Dynamic 0)) ∨
-              lowered_value_type cenv e1 = BaseT (StringT 0))
+          if convert_zero_word cenv e1 ret_ty
           then (StackValue vv_ty (Lit 0w), st1)
           (* Consumers read a bounded bytestring up to its type's size, past
              a smaller source's buffer: copy the value into a buffer of the
