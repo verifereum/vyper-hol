@@ -6425,7 +6425,6 @@ Theorem constant_lookup_footprint:
     (!st. const_cells_agree roots st ==>
       lookup_global cx NONE id st = (INL (PlaceR (ImmutablePlace NONE id [])),st))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   gvs[constant_value_def, AllCaseEqs()] >> PairCases_on `z` >> gvs[] >>
   qexists `[(cx.txn.target,NONE,id,z0,z1)]` >>
@@ -6438,8 +6437,6 @@ Proof
   simp[lookup_global_def, get_module_code_def, get_immutables_def,
        get_address_immutables_def, bind_def, return_def, lift_option_type_def] >>
   metis_tac[]
-*)
-  cheat
 QED
 
 (* Finite unions retain any observation monotone in the protected cells. *)
