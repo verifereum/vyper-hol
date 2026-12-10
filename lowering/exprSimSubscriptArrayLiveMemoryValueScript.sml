@@ -179,7 +179,6 @@ Theorem memory_value_array_element_post:
   vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 ee (Value v)
     (LocatedValue et (mk_ptr dst LocMemory)) q
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `vv_holds cenv cx (ArrayT et bd) (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) ee q /\
    vv_at cenv cx (ArrayT et bd) sa sb ee (Value (ArrayV av)) (LocatedValue (ArrayT et bd) p) q` by
@@ -193,8 +192,6 @@ Proof
      qexistsl_tac [`i`,`w`] >> gvs[]) >>
   fs[vv_post_def, vyperASTTheory.expr_type_def, vv_place_ptr_def, vv_storage_live_def,
      contextTheory.mk_ptr_def] >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Theorem live_memory_value_array_suffix_summary_family:
