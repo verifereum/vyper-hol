@@ -333,7 +333,6 @@ Theorem external_entry_value_revert_nr:
       (INR e, st) ==>
     source_unit_execution_correct tops ret am tx unit vs
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   `value_transfer_ok tx am.accounts` by fs[initial_venom_state_rel_def] >>
   drule_all send_call_value_fails >> strip_tac >>
@@ -386,8 +385,6 @@ Proof
           vyperStorageFootprintTheory.storage_roots_fit_def,
           vyperStorageFootprintTheory.storage_trace_backends_well_formed_def] >>
   metis_tac[gas_origin_ptr_path_projections]
-*)
-  cheat
 QED
 
 Theorem external_entry_value_revert:
