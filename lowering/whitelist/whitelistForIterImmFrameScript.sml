@@ -43,14 +43,10 @@ Theorem eval_target_place_immutable_root:
   eval_target_place cx target es = (INL (ImmutablePlace src id path),es') ==>
   FST (place_access target []) = TopLevelNameTarget (src,id)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rpt strip_tac >>
-  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
-      raise_def, AllCaseEqs()] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `get_place pv mid = _` >> Cases_on `pv` >>
+  gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_immutable_root]
-*)
-  cheat
 QED
 
 Theorem typed_guarded_immutable_target_write:
