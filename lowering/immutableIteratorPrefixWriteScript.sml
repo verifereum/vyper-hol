@@ -36,13 +36,9 @@ Theorem eval_immutable_target_attribute_prefix[local]:
   ?attrs tail. place_access target [] = (TopLevelNameTarget (src,id),attrs) /\
               path = MAP AttrSubscript attrs ++ tail
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >> gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
-                  raise_def, AllCaseEqs()] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> strip_tac >>
+  rename1 `get_place pv _ = _` >> Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   drule eval_immutable_base_attribute_prefix >> disch_then (qspec_then `[]` mp_tac) >> simp[]
-*)
-  cheat
 QED
 
 (* Unlike the type-based memory rule, only one non-prefix premise is needed:
