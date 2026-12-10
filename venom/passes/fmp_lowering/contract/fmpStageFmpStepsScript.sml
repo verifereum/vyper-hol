@@ -388,7 +388,362 @@ Theorem fmp_stage_dalloca_step:
       (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (lo + (w2n s1.vs_fmp - w2n s.vs_fmp)) t1 ts
 Proof
-  cheat
+  strip_tac >> drule_all fmp_dalloca_execution >> strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+   inst = EL s.vs_inst_idx bb.bb_instructions` by
+    (fs[contextCodegenRelTheory.active_inst_def] >>
+     imp_res_tac venomExecProofsTheory.wf_lookup_block >> gvs[]) >>
+  `EVERY (\v. ~MEM v (MAP (\r. r.fr_mark) regions))
+    ([plus31;mask;aligned;runner] ++ [out])` by
+    (irule fmp_dalloca_retained_marks_fresh >> metis_tac[]) >>
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
+   fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
+    (fmp_frame_lo fmp0 ts) lo T fn fn' PG G tn.t_var s t` by
+    fs[fmp_stage_rel_def] >>
+  `raw0 <= w2n s.vs_fmp` by
+    (drule_all fmp_source_memory >> strip_tac >>
+     qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def]) >> gvs[]) >>
+  `!frames saved top.
+       fmp_saved_rel C' sm fmp0 raw0 frames saved /\
+       fmp_frame_lo fmp0 saved <= top ==> fmp0 <= top` by
+    (Induct >- (Cases_on `saved` >> simp[fmp_saved_rel_def, fmp_frame_lo_def]) >>
+     Cases_on `saved` >> simp[fmp_saved_rel_def] >>
+     rename1 `fmp_saved_rel _ _ _ _ _ (pair::saved)` >>
+     PairCases_on `pair` >>
+     simp[fmp_saved_rel_def, fmp_frame_lo_def] >>
+     rpt strip_tac >>
+     `fmp_frame_lo fmp0 saved <= pair1` by
+       (qpat_assum `fmp_frame_rel _ _ _ _ _ pair1 _ _ _ _ _ _ _ _`
+          (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def]) >> fs[]) >>
+     qpat_assum `!saved top. fmp_saved_rel _ _ _ _ frames saved /\ _ ==> _`
+       (qspecl_then [`saved`, `pair1`] mp_tac) >> simp[] >> decide_tac) >>
+  `fmp0 <= lo` by
+    (first_x_assum irule >> qexistsl [`stk`, `ts`] >>
+     fs[fmp_stage_rel_def] >>
+     qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def]) >> gvs[]) >>
+  qabbrev_tac `sm1 = if z=0 then sm else
+    sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))` >>
+  `fmp_frame_rel sm1 fmp0 raw0 (fmp_frame_base raw0 stk)
+    (fmp_frame_lo fmp0 ts) (lo+z) F fn fn' PG
+    (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
+    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1` by
+    (drule fmp_dalloca_frame >> disch_then irule >>
+     rpt conj_tac >> rpt (goal_assum (drule_at Any)) >>
+     gvs[Abbr `sm1`] >> metis_tac[]) >>
+  `fmp_saved_rel C' sm1 fmp0 raw0 stk ts` by
+    (simp[Abbr `sm1`] >> irule fmp_dalloca_saved >> metis_tac[]) >>
+  `fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name` by
+    (drule_all fmp_stage_witness_pin >> simp[]) >>
+  `?names. callee_first names C.ctx_functions` by
+    (fs[fmp_stage_ctx_def, o1_inv_def] >> metis_tac[]) >>
+  `EVERY wf_function C.ctx_functions` by
+    (fs[fmp_stage_ctx_def, o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
+  `!parent ivk ps nm ops child' sig.
+      MEM parent C.ctx_functions /\ active_inst parent ivk ps /\
+      ivk.inst_opcode = INVOKE /\ decode_invoke ivk = SOME (nm,ops) /\
+      lookup_function nm C'.ctx_functions = SOME child' /\
+      child'.fn_fmp_signature = SOME sig /\ sig.fms_has_fmp_param ==>
+      ?parent' pi pc pr.
+        lookup_function parent.fn_name C'.ctx_functions = SOME parent' /\
+        fmp_stage_lowered pi pc pr parent parent' /\
+        (C.ctx_entry = SOME parent.fn_name ==>
+          fn_is_context_entry pc parent /\
+          fmp_stage_entry_phase pi pc parent ps.vs_current_bb ps.vs_inst_idx =
+            FmpAfterUse) /\
+        (C.ctx_entry <> SOME parent.fn_name ==>
+          ?sig'. parent'.fn_fmp_signature = SOME sig' /\ sig'.fms_has_fmp_param)` by
+    (rpt strip_tac >>
+     `wf_function parent /\ all_reachable parent /\ parent.fn_fmp_signature = NONE` by
+       (fs[fmp_stage_ctx_def, o1_ctx_shape_def, o1_fn_shape_def, o1_inv_def,
+           o1_static_inv_def, fmp_free_ctx_def, make_ssa_input_ok_def, EVERY_MEM] >>
+        metis_tac[]) >>
+     `lookup_function parent.fn_name C.ctx_functions = SOME parent` by
+       (irule venomInstPropsTheory.lookup_function_self >>
+        gvs[fmp_stage_ctx_def, o1_ctx_shape_def, venomWfTheory.ctx_wf_def,
+            venomWfTheory.ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     drule_all fmp_call_actual_witness >> strip_tac >>
+     rename1 `analyze_fmp_context observed.cu_context = SOME pis` >>
+     rename1 `fmp_stage_lowered pis observed.cu_context (FST (fresh_ir_var sp))
+       parent parent'` >>
+     `MEM nm (fn_invoke_targets parent)` by
+       metis_tac[lowerDloadLiveAllocationTheory.active_invoke_target] >>
+     drule_all fmp_call_walk_signature >> strip_tac >>
+     `FLOOKUP pis nm = SOME (fmp_info_of_signature sig)` by
+       (rename1 `lookup_function nm observed.cu_context.ctx_functions = SOME seen` >>
+        `MEM seen observed.cu_context.ctx_functions /\ seen.fn_name = nm` by
+          metis_tac[lookup_function_MEM, ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+        `seen.fn_fmp_signature = SOME sig` by metis_tac[] >>
+        drule_all fmpAnalysisPropsTheory.analyze_fmp_context_sealed_lookup >> simp[]) >>
+     qpat_assum `active_inst parent ivk ps`
+       (strip_assume_tac o PURE_REWRITE_RULE [contextCodegenRelTheory.active_inst_def]) >>
+     rename1 `MEM call_bb parent.fn_blocks` >>
+     `lookup_block ps.vs_current_bb parent.fn_blocks = SOME call_bb` by
+       (irule venomExecProofsTheory.MEM_lookup_block >>
+        fs[venomWfTheory.wf_function_def, fn_labels_def]) >>
+     `MEM ps.vs_current_bb (cfg_analyze parent).cfg_dfs_pre` by
+       (irule makeSsaCurrentLiveTransportTheory.current_all_labels_dfs_pre >>
+        simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+     `fmp_callee_info pis ivk = SOME (fmp_info_of_signature sig)` by
+       fs[fmpReclaimDefsTheory.fmp_callee_info_def, fmpAnalysisDefsTheory.fmp_invoke_target_def, decode_invoke_def, AllCaseEqs()] >>
+     `MEM call_bb (fmp_entry_touch_blocks pis parent)` by
+       (simp[fmpEntryRootPhaseTheory.fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM] >>
+        qexists_tac `ivk` >> simp[fmpAnalysisDefsTheory.fmp_info_of_signature_def] >> metis_tac[EL_MEM]) >>
+     `IS_SOME (fmp_stage_root pis observed.cu_context parent)` by
+       (drule_all fmp_stage_root_iff_touch >> metis_tac[MEM]) >>
+     qexistsl [`parent'`, `pis`, `observed.cu_context`,
+               `FST (fresh_ir_var sp)`] >>
+     gvs[fmpWfDefsTheory.fn_is_context_entry_def] >>
+     conj_tac
+     >- (strip_tac >>
+         qpat_assum `IS_SOME (fmp_stage_root pis observed.cu_context parent)`
+           (strip_assume_tac o PURE_REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
+         rename1 `fmp_stage_root pis observed.cu_context parent = SOME root` >>
+         PairCases_on `root` >>
+         `fn_is_context_entry observed.cu_context parent` by simp[fmpWfDefsTheory.fn_is_context_entry_def] >>
+         `~MEM (EL ps.vs_inst_idx call_bb.bb_instructions).inst_opcode
+             [PHI; PARAM; RETPC_PARAM; FMP_PARAM]` by simp[] >>
+         drule_all (Q.INST [`infos` |-> `pis`, `ctx` |-> `observed.cu_context`]
+                     fmpStageFmpStepsInvokePositionTheory.fmp_stage_entry_touch_locked) >>
+         simp[]) >>
+     strip_tac >>
+     `~fn_is_context_entry observed.cu_context parent` by simp[fmpWfDefsTheory.fn_is_context_entry_def] >>
+     drule_all fmp_call_lowered_signature_root >> metis_tac[]) >>
+  `!frames child cs P Q U j st child' sig.
+      frame_reachable vs C frames P Q U child j st /\
+      matched_prefix_stack vs C frames child cs /\ frames <> [] /\
+      lookup_function child.fn_name C'.ctx_functions = SOME child' /\
+      child'.fn_fmp_signature = SOME sig /\ sig.fms_has_fmp_param ==>
+      ?entry' ei ec er.
+        lookup_function (LAST frames).cf_fn.fn_name C'.ctx_functions = SOME entry' /\
+        fmp_stage_lowered ei ec er (LAST frames).cf_fn entry' /\
+        fn_is_context_entry ec (LAST frames).cf_fn /\
+        fmp_stage_entry_phase ei ec (LAST frames).cf_fn
+          (LAST frames).cf_state.vs_current_bb (LAST frames).cf_state.vs_inst_idx =
+          FmpAfterUse` by
+    (Induct >- simp[] >>
+     gen_tac >>
+     rename1 `_ (caller::frames)` >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `matched_prefix_stack _ _ (_::_) _ _`
+       (strip_assume_tac o REWRITE_RULE [frameRawProjectionTheory.matched_prefix_stack_def]) >>
+     `nm = child.fn_name` by metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+     `?tn0. frame_reachable vs C frames caller.cf_params caller.cf_prov tn0
+         caller.cf_fn caller.cf_inst caller.cf_state /\ MEM caller.cf_fn C.ctx_functions` by
+       (qpat_assum `frame_reachable _ _ (caller::frames) _ _ _ _ _ _`
+          (mp_then Any mp_tac fmp_stage_saved_source) >>
+        disch_then (qspecl_then [`[]`, `caller`, `frames`] mp_tac) >>
+        simp[] >> metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member]) >>
+     qpat_assum `!parent ivk ps nm ops child' sig. _`
+       (qspecl_then [`caller.cf_fn`, `caller.cf_inst`, `caller.cf_state`,
+                    `nm`, `ops`, `child'`, `sig`] mp_tac) >>
+     simp[] >> strip_tac >>
+     Cases_on `frames` >> fs[LAST_DEF]
+     >- (drule frame_reachable_entry_frame >> simp[] >> strip_tac >>
+         `C.ctx_entry = SOME caller.cf_fn.fn_name` by
+           metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+         metis_tac[]) >>
+     `C.ctx_entry <> SOME caller.cf_fn.fn_name` by
+       (qpat_assum `matched_prefix_stack _ _ (_::_) caller.cf_fn _`
+          (strip_assume_tac o REWRITE_RULE [frameRawProjectionTheory.matched_prefix_stack_def]) >>
+        `?tn1. frame_reachable vs C t' h.cf_params h.cf_prov tn1 h.cf_fn h.cf_inst h.cf_state` by
+          (qpat_assum `frame_reachable _ _ (h::t') _ _ _ _ _ _` (mp_then Any mp_tac fmp_stage_saved_source) >>
+           disch_then (qspecl_then [`[]`, `h`, `t'`] mp_tac) >> simp[] >> metis_tac[]) >>
+        metis_tac[fmpStageRunnerFactsTheory.fmp_invoke_not_entry,
+          ctxLookupAgreeHelpersTheory.lookup_function_selected_name]) >>
+     metis_tac[]) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  qpat_assum `fmp_locked_floor _ _ _ _ _ _ _ _ floor`
+    (mp_tac o REWRITE_RULE [fmp_locked_floor_def]) >>
+  disch_then (qx_choosel_then [`entry`, `src`, `elo`, `entry'`, `infos'`, `ctx'`, `er'`]
+               strip_assume_tac) >>
+  `fmp_stage_entry_phase infos' ctx' entry src.vs_current_bb src.vs_inst_idx =
+      FmpAfterUse` by
+    (Cases_on `stk = []`
+     >- (`entry = fn /\ src = s` by
+           (drule fmp_entry_snapshot_source >> simp[]) >>
+         qpat_x_assum `entry = fn` SUBST_ALL_TAC >>
+         qpat_x_assum `src = s` SUBST_ALL_TAC >>
+         `entry' = fn'` by metis_tac[optionTheory.SOME_11] >>
+         qpat_x_assum `entry' = fn'` SUBST_ALL_TAC >>
+         `fn_inst_ids_distinct fn'` by
+           (`lookup_function fn.fn_name C.ctx_functions = SOME fn` by
+              (irule venomInstPropsTheory.lookup_function_self >>
+               fs[fmp_stage_ctx_def, o1_ctx_shape_def, venomWfTheory.ctx_wf_def,
+                  venomWfTheory.ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+            metis_tac[fmp_call_target_wf, venomWfTheory.wf_function_def]) >>
+         `fn_is_context_entry ctx fn` by
+           (drule frame_reachable_entry_frame >> simp[] >>
+            metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name]) >>
+         `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
+           (irule makeSsaCurrentLiveTransportTheory.current_all_labels_dfs_pre >>
+            simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+         `MEM bb (fmp_entry_touch_blocks infos fn)` by
+           (simp[fmpEntryRootPhaseTheory.fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM] >>
+            qexists_tac `inst` >> simp[fmpAnalysisDefsTheory.fmp_opcode_needs_fmp_def] >>
+            metis_tac[EL_MEM]) >>
+         `fmp_stage_entry_phase infos ctx fn s.vs_current_bb s.vs_inst_idx = FmpAfterUse` by
+           (`~MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
+                 [PHI; PARAM; RETPC_PARAM; FMP_PARAM]` by
+              (qpat_assum `inst = EL _ _` (SUBST1_TAC o SYM) >> simp[]) >>
+            drule_all (Q.INST [`infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`]
+                        fmpStageFmpStepsInvokePositionTheory.fmp_stage_entry_touch_locked) >>
+            simp[]) >>
+         metis_tac[fmp_stage_entry_phase_agrees]) >>
+     `?cs. matched_prefix_stack vs C stk fn cs` by
+       (drule frameRawProjectionTheory.frame_reachable_prefix_stack >>
+        disch_then drule >> metis_tac[]) >>
+     `~fn_is_context_entry ctx fn` by
+       (Cases_on `stk` >> fs[] >>
+        qpat_assum `matched_prefix_stack _ _ (_::_) _ _`
+          (strip_assume_tac o REWRITE_RULE [frameRawProjectionTheory.matched_prefix_stack_def]) >>
+        `?tn1. frame_reachable vs C t' h.cf_params h.cf_prov tn1 h.cf_fn h.cf_inst h.cf_state` by
+          (qpat_assum `frame_reachable _ _ (h::t') _ _ _ fn _ _`
+             (mp_then Any mp_tac fmp_stage_saved_source) >>
+           disch_then (qspecl_then [`[]`, `h`, `t'`] mp_tac) >>
+           simp[] >> metis_tac[]) >>
+        `nm = fn.fn_name` by metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+        `C.ctx_entry <> SOME nm` by
+          (drule_all fmpStageRunnerFactsTheory.fmp_invoke_not_entry >> simp[]) >>
+        metis_tac[]) >>
+     `?sig. fn'.fn_fmp_signature = SOME sig /\ sig.fms_has_fmp_param` by
+       (drule_all fmp_call_lowered_signature_root >> simp[]) >>
+     `lookup_function fn.fn_name C'.ctx_functions = SOME fn'` by metis_tac[] >>
+     qpat_assum `!frames child cs P Q U j st child' sig. _`
+       (qspecl_then [`stk`,`fn`,`cs`,`PG`,`G`,`tn`,`inst`,`s`,`fn'`,`sig`] mp_tac) >>
+     impl_tac >- metis_tac[] >>
+     disch_then (qx_choosel_then [`observed_entry`, `ei`, `ec`, `er`] strip_assume_tac) >>
+     `entry = (LAST stk).cf_fn /\ src = (LAST stk).cf_state` by
+       (drule fmp_entry_snapshot_source >> simp[]) >>
+     `?name. lookup_function name C.ctx_functions = SOME entry` by
+       (drule frame_reachable_entry_frame >> simp[] >> metis_tac[]) >>
+     `lookup_function entry.fn_name C.ctx_functions = SOME entry` by
+       metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
+     `wf_function entry /\ all_reachable entry /\ entry.fn_fmp_signature = NONE` by
+       (`MEM entry C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+        fs[fmp_stage_ctx_def, o1_ctx_shape_def, o1_fn_shape_def, o1_inv_def,
+           o1_static_inv_def, fmp_free_ctx_def, make_ssa_input_ok_def, EVERY_MEM] >>
+        metis_tac[]) >>
+     `fn_inst_ids_distinct entry'` by metis_tac[fmp_call_target_wf, venomWfTheory.wf_function_def] >>
+     `observed_entry = entry'` by metis_tac[optionTheory.SOME_11] >>
+     `fmp_stage_lowered ei ec er entry entry' /\ fn_is_context_entry ec entry /\
+      fmp_stage_entry_phase ei ec entry src.vs_current_bb src.vs_inst_idx = FmpAfterUse` by
+       gvs[] >>
+     mp_tac
+       (Q.INST [`infos` |-> `infos'`, `ctx` |-> `ctx'`, `runner` |-> `er'`,
+                `infos2` |-> `ei`, `ctx2` |-> `ec`, `runner2` |-> `er`,
+                `fn` |-> `entry`, `fn'` |-> `entry'`, `lbl` |-> `src.vs_current_bb`,
+                `idx` |-> `src.vs_inst_idx`]
+         fmp_stage_entry_phase_agrees) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  `?seed. floor = SOME seed /\
+     fmp_entry_floor_witness infos' ctx' er' entry entry' fmp0 src.vs_current_bb seed /\
+     fmp_frontier_rel seed raw0 elo src.vs_fmp` by (fs[] >> metis_tac[]) >>
+  `fmp_frame_lo fmp0 ts <= lo` by
+    (qpat_assum `fmp_frame_rel _ _ _ _ _ _ T fn _ _ _ _ s t`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
+     first_assum ACCEPT_TAC) >>
+  `!frames saved top start_fn start_state ent snap_state bound.
+       fmp_saved_rel C' sm fmp0 raw0 frames saved /\
+       fmp_frame_lo fmp0 saved <= top /\
+       fmp_entry_snapshot start_fn start_state top frames saved = SOME (ent,snap_state,bound) ==>
+       bound <= top` by
+    (Induct >- (Cases_on `saved` >> simp[fmp_saved_rel_def, fmp_entry_snapshot_def]) >>
+     Cases_on `saved` >> simp[fmp_saved_rel_def] >>
+     rename1 `fmp_saved_rel _ _ _ _ _ (pair::saved)` >>
+     PairCases_on `pair` >>
+     simp[fmp_saved_rel_def, fmp_frame_lo_def, fmp_entry_snapshot_def] >>
+     rpt strip_tac >>
+     rename1 `fmp_entry_snapshot caller.cf_fn caller.cf_state pair1 frames saved = _` >>
+     `fmp_frame_lo fmp0 saved <= pair1` by
+       (qpat_assum `fmp_frame_rel _ _ _ _ _ pair1 _ _ _ _ _ _ _ _`
+          (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
+        simp[]) >>
+     qpat_assum `!saved top start_fn start_state ent snap_state bound. fmp_saved_rel _ _ _ _ frames saved /\ _ ==> _`
+       (qspecl_then [`saved`, `pair1`, `caller.cf_fn`, `caller.cf_state`,
+                     `ent`, `snap_state`, `bound`] mp_tac) >>
+     simp[] >> decide_tac) >>
+  `seed <= lo` by metis_tac[fmpLowerSequenceExecTheory.fmp_frontier_rel_def, arithmeticTheory.LESS_EQ_TRANS] >>
+  qabbrev_tac `snext = s1 with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `fmp_locked_floor C' fmp0 raw0 fn snext (lo+z) stk ts (SOME seed)` by
+    (PURE_REWRITE_TAC [fmp_locked_floor_def] >>
+     Cases_on `stk = []`
+     >- (`ts = []` by (Cases_on `ts` >> fs[fmp_saved_rel_def]) >>
+         `entry = fn /\ src = s /\ elo = lo` by fs[fmp_entry_snapshot_def] >>
+         qpat_x_assum `entry = fn` SUBST_ALL_TAC >>
+         qpat_x_assum `src = s` SUBST_ALL_TAC >>
+         qpat_x_assum `elo = lo` SUBST_ALL_TAC >>
+         `fmp_stage_entry_phase infos' ctx' fn s.vs_current_bb (SUC s.vs_inst_idx) =
+             FmpAfterUse` by
+           (qpat_assum `fmp_stage_entry_phase infos' ctx' fn _ _ = FmpAfterUse` mp_tac >>
+            PURE_REWRITE_TAC [fmp_stage_entry_phase_def] >>
+            Cases_on `fmp_stage_root_at infos' ctx' fn s.vs_current_bb` >- simp[] >>
+            rename1 `fmp_stage_root_at infos' ctx' fn s.vs_current_bb = SOME root_pair` >>
+            PairCases_on `root_pair` >>
+            `root_pair1 <= s.vs_inst_idx ==> root_pair1 <= SUC s.vs_inst_idx` by decide_tac >>
+            Cases_on `root_pair1 <= s.vs_inst_idx` >>
+            Cases_on `root_pair1 <= SUC s.vs_inst_idx` >>
+            Cases_on `MEM s.vs_current_bb (fmp_entry_after_use infos' fn)` >>
+            fs[fmpEntryRootPhaseTheory.fmp_entry_phase_def]) >>
+         `fmp_frontier_rel seed raw0 (lo+z) snext.vs_fmp` by
+           (qpat_assum `fmp_frontier_rel seed raw0 lo s.vs_fmp`
+              (strip_assume_tac o PURE_REWRITE_RULE [fmpLowerSequenceExecTheory.fmp_frontier_rel_def]) >>
+            fs[Abbr `snext`, update_var_def, w2n_n2w,
+               fmpLowerSequenceExecTheory.fmp_frontier_rel_def] >> decide_tac) >>
+         qexistsl [`fn`, `snext`, `lo+z`, `entry'`, `infos'`, `ctx'`, `er'`] >>
+         gvs[fmp_entry_snapshot_def, Abbr `snext`, update_var_def]) >>
+     `fmp_entry_snapshot fn snext (lo+z) stk ts = SOME (entry,src,elo)` by
+       (Cases_on `stk` >> Cases_on `ts` >> fs[fmp_saved_rel_def] >>
+        rename1 `fmp_entry_snapshot _ _ _ (_::_) (pair::_) = _` >>
+        PairCases_on `pair` >> fs[fmp_entry_snapshot_def]) >>
+     qexistsl [`entry`, `src`, `elo`, `entry'`, `infos'`, `ctx'`, `er'`] >>
+     gvs[]) >>
+  `fmp_sites_ok sm seed raw0 lo s.vs_fmp` by (fs[] >> metis_tac[]) >>
+  `snext.vs_fmp = n2w (w2n s.vs_fmp + z)` by
+    simp[Abbr `snext`, update_var_def, arithmeticTheory.ADD_COMM] >>
+  `w2n s.vs_fmp + z < dimword (:256)` by simp[arithmeticTheory.ADD_COMM] >>
+  `fmp_sites_ok sm1 fmp0 raw0 (lo+z) snext.vs_fmp /\
+   fmp_sites_ok sm1 seed raw0 (lo+z) snext.vs_fmp` by
+    (qpat_assum `snext.vs_fmp = _` SUBST1_TAC >> conj_tac >>
+     irule fmp_dalloca_sites >> simp[Abbr `sm1`] >> metis_tac[]) >>
+  `w2n s1.vs_fmp = w2n s.vs_fmp + z` by
+    simp[update_var_def, w2n_n2w, arithmeticTheory.ADD_COMM] >>
+  `s1.vs_memory = s.vs_memory /\ t1.vs_memory = t.vs_memory` by simp[update_var_def] >>
+  `ld_memory_agree (fmp_ld_sites sm1) (fmp_memory_ceiling eom (SOME seed))
+     (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory` by
+    (irule fmp_dalloca_memory >> simp[Abbr `sm1`] >> metis_tac[]) >>
+  `ld_shared_agree D s1.vs_call_ctx.cc_address (step_taint inst s s1 tn)
+     (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1 /\
+    s1.vs_returndata = t1.vs_returndata /\ s1.vs_halted = t1.vs_halted` by
+    (irule fmp_dalloca_shared_fields >>
+     simp[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
+  `w2n s1.vs_fmp - w2n s.vs_fmp = z /\
+   ((w2n s1.vs_fmp = w2n s.vs_fmp) <=> (z=0))` by decide_tac >>
+  `(if w2n s1.vs_fmp = w2n s.vs_fmp then sm
+    else sm |+ ((w2n s.vs_fmp,w2n s1.vs_fmp - w2n s.vs_fmp),(lo,inst.inst_id))) = sm1` by
+    simp[Abbr `sm1`] >>
+  qexistsl [`s1`, `t1`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `(if _ then sm else _) = sm1` SUBST1_TAC >>
+  qpat_assum `w2n s1.vs_fmp - w2n s.vs_fmp = z` SUBST1_TAC >>
+  qpat_assum `Abbrev (snext = _)`
+    (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  PURE_REWRITE_TAC [fmp_stage_rel_def] >>
+  rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- (qexists_tac `fn'` >> conj_tac >- first_assum ACCEPT_TAC >> asm_rewrite_tac[])
+  >- first_assum ACCEPT_TAC
+  >- (qexists_tac `SOME seed` >> gvs[Abbr `snext`]) >>
+  gvs[Abbr `snext`]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
