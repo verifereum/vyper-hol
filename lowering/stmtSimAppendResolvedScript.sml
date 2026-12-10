@@ -329,7 +329,6 @@ Theorem append_resolved_target_prefix:
     ci_mono sa sm /\ ci_mono sm sf /\
     fn_has_code sa sm func /\ fn_has_code sm sf func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `c = cenv /\ compile_stmt cenv lctx ty (Append bt e) sa = ((),sf)` by
     (qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
@@ -341,29 +340,28 @@ Proof
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   pure_once_rewrite_tac [compile_stmt_def] >>
   qmatch_goalsub_abbrev_tac
-    `comp_bind (compile_get_target_ptr compile_expr cenv bt) rest sa` >>
+    `comp_bind (compile_target_reference compile_expr cenv bt) rest sa` >>
   `!r si. ci_mono si (SND (rest r si))` by
-    (qunabbrev_tac `rest` >> rpt gen_tac >>
-     pure_rewrite_tac [LET_THM] >> BETA_TAC >>
+    (qunabbrev_tac `rest` >> qx_gen_tac `target_ref` >>
+     Cases_on `target_ref` >> gen_tac >> simp_tac (srw_ss()) [LET_THM] >>
      rpt (FIRST [MATCH_MP_TAC ci_mono_bind,
                  MATCH_MP_TAC ci_mono_ignore_bind,
-                 MATCH_ACCEPT_TAC (cj 2 ci_mono_compile_expr_sa),
+                 MATCH_ACCEPT_TAC ci_mono_lower_value_compile_expr,
+                 MATCH_ACCEPT_TAC ci_mono_compile_recheck_target,
                  MATCH_ACCEPT_TAC ci_mono_compile_alloc_buffer,
                  MATCH_ACCEPT_TAC ci_mono_compile_store_memory,
                  MATCH_ACCEPT_TAC ci_mono_compile_dynarray_append,
                  MATCH_ACCEPT_TAC ci_mono_comp_return,
-                 IF_CASES_TAC] >>
+                 IF_CASES_TAC, BasicProvers.TOP_CASE_TAC] >>
           rpt conj_tac >> rpt gen_tac >>
-          pure_rewrite_tac [LET_THM] >> BETA_TAC)) >>
-  Cases_on `compile_get_target_ptr compile_expr cenv bt sa` >>
-  rename1 `compile_get_target_ptr _ _ _ _ = (ptr_result,sp)` >>
+          simp_tac (srw_ss()) [LET_THM])) >>
+  Cases_on `compile_target_reference compile_expr cenv bt sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (ref,sp)` >>
   simp[comp_bind_def] >> strip_tac >>
   `ci_mono sa sp` by
     (mp_tac (Q.SPECL [`bt`, `cenv`, `sa`] ci_mono_compile_get_target_ptr) >>
-     simp[]) >>
+     simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def]) >>
   `ci_mono sp sf` by metis_tac[pairTheory.SND] >>
-  simp[] >>
+  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
   fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]
-*)
-  cheat
 QED
