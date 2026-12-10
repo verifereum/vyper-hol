@@ -7,7 +7,7 @@ Ancestors
   stmtReasonLitMemory allocaHistoryFragment bodyFullUnwrapSlotPost
   exprSimHyps vyperTypeSystem vyperAST valueEncodingDefs exprSimHash
   venomState venomInst words vyperValue
-  bodyPtrDefs vyperStorageFootprint loweringStateRelDefs
+  bodyPtrDefs vyperStorageFootprint loweringStateRelDefs instSeqComposePtr[qualified]
   exprSimHypsDefs stmtLowering exprLowering context compileEnv list exprBodyPreProps
 
 Theorem reason_literal_entry_source_family:
@@ -238,18 +238,31 @@ Proof
     metis_tac[exprSimPropsTheory.word_size_monotone] >>
   `lookup_var p' t' = SOME (n2w (w2n w))` by
     gvs[eval_operand_def] >>
-  `run_inst_seq (mk_inst sm.cs_next_id MSTORE [Var p'; Lit (n2w (LENGTH (MAP (n2w o ORD) str)))] [] ::
-      emitted_insts sh sb) t' = OK t` by
+  `?mid.
+    run_inst_seq (emitted_insts sm sh) t' = OK mid /\
+    step_inst_base (mk_inst sh.cs_next_id MSTORE
+      [Var p'; Lit (n2w (LENGTH str))] []) mid = OK t` by
     (qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = _` mp_tac >>
      qpat_assum `emitted_insts sa sb = _` (fn th => pure_once_rewrite_tac [th]) >>
-     pure_rewrite_tac [APPEND, exprLoweringPropsTheory.run_inst_seq_def] >>
-     asm_rewrite_tac[venomExecSemanticsTheory.exec_result_case_def] >> simp[]) >>
+     pure_rewrite_tac [APPEND, Once exprLoweringPropsTheory.run_inst_seq_def] >>
+     asm_rewrite_tac[venomExecSemanticsTheory.exec_result_case_def] >>
+     simp_tac bool_ss [BETA_THM, LENGTH_MAP] >>
+     disch_then (strip_assume_tac o MATCH_MP instSeqComposePtrTheory.run_inst_seq_append_ok_split) >>
+     rename1 `run_inst_seq (emitted_insts sm sh) t' = OK payload` >>
+     qpat_x_assum `run_inst_seq [_] _ = _` mp_tac >>
+     simp[exprLoweringPropsTheory.run_inst_seq_def, AllCaseEqs()] >> strip_tac >>
+     qexists_tac `payload` >> simp[]) >>
   `w2n w+32+32*word_size (LENGTH (MAP (n2w o ORD) str : word8 list)) < dimword (:256)` by
     (simp[LENGTH_MAP] >> decide_tac) >>
   `t with <|vs_vars := t'.vs_vars; vs_memory := t'.vs_memory|> = t'` by
-    (irule (cj 4 exprSimPtrLiteralPayloadTheory.literal_header_chunks_functional) >>
-     qexistsl_tac [`w2n w`,`MAP (n2w o ORD) str : word8 list`,`sm.cs_next_id`,`p'`,`sb`,`sh`] >>
-     gvs[]) >>
+    (drule exprSimPtrLiteralPayloadTheory.literal_chunks_functional >>
+     disch_then (qspecl_then [`p'`, `t'`, `w2n w`, `mid`] mp_tac) >>
+     asm_rewrite_tac[] >> strip_tac >>
+     `lookup_var p' mid = SOME (n2w (w2n w))` by simp[] >>
+     qpat_x_assum `step_inst_base (mk_inst _ MSTORE _ _) mid = _` mp_tac >>
+     simp[mk_inst_def, venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+          venomExecSemanticsTheory.exec_write2_def, eval_operand_def] >>
+     strip_tac >> gvs[venomStateTheory.mstore_def]) >>
   `t'.vs_allocas = u.vs_allocas` by
     (qpat_x_assum `t with <|vs_vars := _; vs_memory := _|> = u` mp_tac >>
      qpat_x_assum `t with <|vs_vars := _; vs_memory := _|> = t'` mp_tac >>
