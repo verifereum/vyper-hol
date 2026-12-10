@@ -16850,7 +16850,9 @@ Theorem entry_unit_source_ok_mode:
     ~jump_label_ok entry_label /\ ~reserved_label entry_label /\
     entry <> [] /\ (HD entry).bb_label = entry_label /\
     EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry)) /\
-    EVERY (\bb. EVERY (lowered_inst_mode_ok static F) bb.bb_instructions) entry /\
+    EVERY (\bb. EVERY
+      (\inst. lowered_inst_mode_ok static F inst \/
+              ~static /\ lowered_restore_ok entry inst) bb.bb_instructions) entry /\
     LIST_REL (internal_segment_mode_ok static) descs segs /\
     EVERY (\d. internal_label_ok (FST d)) descs /\
     opaque_insts_ok
@@ -16990,7 +16992,9 @@ Theorem lowered_unit_source_ok_mode:
   !entry descs segs data.
     entry <> [] /\ (HD entry).bb_label = "__entry" /\
     EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry)) /\
-    EVERY (\bb. EVERY (lowered_inst_mode_ok static F) bb.bb_instructions) entry /\
+    EVERY (\bb. EVERY
+      (\inst. lowered_inst_mode_ok static F inst \/
+              ~static /\ lowered_restore_ok entry inst) bb.bb_instructions) entry /\
     LIST_REL (internal_segment_mode_ok static) descs segs /\
     EVERY (\d. internal_label_ok (FST d)) descs /\
     opaque_insts_ok
