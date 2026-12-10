@@ -1,7 +1,7 @@
 Theory linkedReplayOverlap
 Ancestors
   constSubstMods constSubstStmts constSubstStmtsPreserve constSubstCorrect vyperInterpreter vyperTypeContract
-  linkedBodyLoopCalls
+  linkedBodyLoopCalls linkedConstantSubstitutionIdempotence
   vyperSubscriptOverlap vyperTypeCallGraph targetOverlapAccess alist list pair
 
 Theorem linked_subst_accesses_aux[local]:
@@ -51,17 +51,20 @@ Proof
   Cases_on `t` >> gvs[int_calls_expr_def, accesses_expr_def]
 QED
 
-Theorem linked_replay_guard_spine:
+Theorem linked_replay_subscript_guard:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   ALL_DISTINCT (MAP FST mods) /\
   (!src id r. ALOOKUP E (src,id) = SOME r ==>
     declared_constant mods src id /\ constant_expr mods r /\ accesses_expr r = []) /\
-  expr_type (subst_consts_expr_mods E a) = expr_type a /\
-  subscript_reads_base cx a b <>
-    subscript_reads_base cx (subst_consts_expr_mods E a) (subst_consts_expr_mods E b) ==>
-  base_through_dynarray a <> base_through_dynarray (subst_consts_expr_mods E a)
+  (!k r. ALOOKUP E k = SOME r ==> ALOOKUP (consts_env_mods mods) k = SOME r) /\
+  (!e. well_typed_expr env e \/ IS_SOME (type_place_expr env e) ==>
+       expr_type (subst_consts_expr_mods E e) = expr_type e) /\
+  (well_typed_expr env a \/ IS_SOME (type_place_expr env a)) ==>
+  subscript_reads_base cx a b =
+    subscript_reads_base cx (subst_consts_expr_mods E a) (subst_consts_expr_mods E b)
 Proof
-  strip_tac >> drule_all linked_subst_accesses_aux >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all linked_subst_accesses_aux >>
   disch_then (fn th =>
     qspec_then `a` strip_assume_tac (CONJUNCT1 th) >>
     qspec_then `b` strip_assume_tac (CONJUNCT1 th)) >>
@@ -74,11 +77,19 @@ Proof
     (gen_tac >> strip_tac >>
      qpat_assum `!z. MEM z (FILTER _ _) <=> _` (qspec_then `z` mp_tac) >>
      pure_rewrite_tac[MEM_FILTER] >> simp[]) >>
-  CCONTR_TAC >> gvs[] >>
-  qpat_x_assum `subscript_reads_base _ _ _ <> _` mp_tac >>
-  simp[subscript_reads_base_def, subscript_overlap_def, expr_accesses_def,
-       reached_functions_def, nonconstant_reads_append, any_written_MEM,
-       MEM_APPEND]
+  `!k r. ALOOKUP E k = SOME r ==>
+      ALOOKUP (consts_env_mods mods) k = SOME r /\
+      subst_consts_expr_mods (consts_env_mods mods) r = r` by
+    (simp[pairTheory.FORALL_PROD] >> rpt strip_tac >>
+     qpat_assum `!src id r. ALOOKUP E (src,id) = SOME r ==> _`
+       (drule_then strip_assume_tac) >>
+     metis_tac[CONJUNCT1 subst_consts_expr_mods_closed]) >>
+  irule (Q.INST [`env` |-> `env`, `mods` |-> `mods`] const_subst_subscript_guard_mods) >>
+  asm_rewrite_tac[] >>
+  simp[expr_accesses_def, reached_functions_def, nonconstant_reads_append,
+       any_written_MEM, MEM_APPEND] >>
+  conj_tac >- metis_tac[] >>
+  qexists `env` >> asm_rewrite_tac[]
 QED
 
 Triviality subst_consts_error_mods_lists:

@@ -13269,7 +13269,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
            REWRITE_RULE [body_const_cells_agree_def]) >>
         irule (cj 2 linkedRuntimeDefaultReplayTheory.const_subst_runtime_default_exprs_mods) >>
         qexistsl_tac [`cell_art`,`initializer_env`,`mods`,`roots`] >>
-        rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+        simp[NoAsms] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
         TRY (irule EVERY_DROP >> first_assum ACCEPT_TAC) >>
         TRY (irule vyperTypeEvalProofsTheory.well_typed_exprs_DROP >> first_assum ACCEPT_TAC) >>
         qpat_assum `const_cells_agree roots seed`
