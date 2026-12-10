@@ -15,12 +15,9 @@ Theorem vv_post_code_source:
     eval_operand p.ptr_operand s = SOME a /\
     immutable_holds cenv cx t (Value v) a ee s
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> gvs[vv_post_def, vv_holds_def, immutable_holds_def,
     read_result_def, return_def] >>
-  (metis_tac[])
-*)
-  cheat
+  metis_tac[]
 QED
 
 Theorem unwrap_code_word_post:
