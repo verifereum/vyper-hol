@@ -265,7 +265,10 @@ Proof
   (* On the context-entry allocation branch the ordinary layout is
      supply-neutral, so it also succeeds at the post-allocation supply. *)
   `?t. fmp_make_root_layout ctx fn info runner t = SOME (FmpRootLayout n root retpc walk_s)` by
-    (FIRST [metis_tac[], qexists_tac `walk_s` >> gvs[fmp_make_root_layout_def]]) >>
+    (FIRST [rename1 `fmp_make_root_layout ctx fn info runner supply =
+                        SOME (FmpRootLayout n root retpc walk_s)` >>
+            qexists_tac `supply` >> first_assum ACCEPT_TAC,
+            qexists_tac `walk_s` >> gvs[fmp_make_root_layout_def]]) >>
   `revert_path blocks k l` by (drule_all fmp_lower_blocks_revert_path >> simp[]) >>
   `revert_path blocks' k l` by
     (drule_all fmp_install_checked_root_revert_path >> simp[]) >>
