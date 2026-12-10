@@ -665,7 +665,35 @@ Theorem const_subst_stmt_related[local]:
      const_computations_related $= (eval_stmts cx ss)
        (eval_stmts cx (subst_consts_stmts E ss)) st)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
+  `!bt E roots cx env mods art st. const_subst_context roots cx env E mods art /\
+    IS_SOME (type_place_target env bt) /\ const_cells_agree roots st ==>
+    eval_target_reference cx bt st =
+    eval_target_reference cx (subst_consts_btarget E bt) st` by
+    (recInduct base_target_root_ind >>
+     simp[subst_consts_expr_def] >> rpt conj_tac >> rpt gen_tac >> rpt strip_tac
+     >~ [`eval_target_reference cx (SubscriptTarget inner idx) st`]
+     >- (rename1 `IS_SOME (type_place_target env (SubscriptTarget inner idx))` >>
+         drule type_place_target_subscript_child >> strip_tac >>
+         simp_tac bool_ss [Ntimes evaluate_def 2] >>
+         rewrite_tac[GSYM const_computations_related_eq] >>
+         irule const_computations_related_prefix >> reverse conj_tac
+         >- (simp[const_computations_related_eq] >> metis_tac[]) >>
+         rpt strip_tac >> pairarg_tac >> gvs[] >>
+         rename1 `eval_target_reference cx inner st = (INL (pv,ancestors),mid)` >>
+         `eval_base_place cx inner st = (INL pv,mid)` by
+           (simp[cj 1 eval_base_place_reference_bridge] >> goal_assum drule) >>
+         `const_cells_agree roots mid` by metis_tac[const_subst_context_base_frame] >>
+         simp_tac bool_ss [GSYM bind_assoc] >>
+         irule const_computations_related_prefix >> reverse conj_tac
+         >- (simp[const_computations_related_eq] >>
+             metis_tac[const_subst_expr_observe, cj 1 const_subst_structural]) >>
+         simp[const_computations_related_refl]) >>
+     drule type_place_target_attribute_child >> strip_tac >>
+     simp_tac bool_ss [Ntimes evaluate_def 2] >>
+     rewrite_tac[GSYM const_computations_related_eq] >>
+     irule const_computations_related_prefix >>
+     simp[const_computations_related_eq, const_computations_related_refl] >>
+     metis_tac[]) >>
   ho_match_mp_tac subst_consts_stmt_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac
   >~ [`Assert e r`] >- metis_tac[const_subst_assert]
@@ -702,19 +730,6 @@ Proof
       gvs[type_stmt_def, optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >> rpt strip_tac >>
       drule_then (drule_then irule) const_subst_read_then >>
       simp[const_computations_related_refl])
-  >~ [`Append bt e`]
-  >- (simp[subst_consts_stmt_def, evaluate_def] >>
-      drule_all typed_append_target >> strip_tac >>
-      match_mp_tac const_computations_related_prefix >> conj_tac
-      >- (simp[const_computations_related_eq] >>
-          drule_all const_subst_target_place_eq >> simp[evaluate_def]) >>
-      rpt strip_tac >>
-      `const_cells_agree roots s` by
-        (drule_all const_subst_context_target_frame >> simp[]) >>
-      BETA_TAC >> drule_then irule const_subst_expr_then >>
-      gvs[type_stmt_def, optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >> rpt strip_tac >>
-      drule_then (drule_then irule) const_subst_read_then >>
-      simp[const_computations_related_refl])
   >~ [`AugAssign ty bt bop e`]
   >- (simp[subst_consts_stmt_def, evaluate_def] >>
       drule_all typed_augassign_target >> strip_tac >>
@@ -723,7 +738,8 @@ Proof
           drule_all const_subst_target_place_eq >> simp[evaluate_def]) >>
       rpt strip_tac >>
       `const_cells_agree roots s` by
-        (drule_all const_subst_context_target_frame >> simp[]) >>
+        (irule const_subst_context_target_frame >>
+         simp[ETA_AX, GSYM eval_target_place_eq, Once evaluate_def] >> metis_tac[]) >>
       BETA_TAC >> match_mp_tac const_computations_related_prefix >>
       simp[const_computations_related_refl] >> rpt strip_tac >>
       drule read_place_state >> strip_tac >> gvs[] >>
@@ -817,9 +833,29 @@ Proof
       drule_all const_subst_context_type_stmt >> strip_tac >>
       first_x_assum irule >>
       qexistsl [`art`,`env'`,`mods`,`ret`,`roots`] >> simp[]) >>
-  simp[subst_consts_stmt_def, const_computations_related_refl]
-*)
-  cheat
+  simp[subst_consts_stmt_def, const_computations_related_refl] >>
+  rename1 `IS_SOME (type_stmt env ret (_ bt e))` >>
+  `well_typed_expr env e /\ IS_SOME (type_place_target env bt)` by
+    (qpat_x_assum `IS_SOME (type_stmt _ _ _)` mp_tac >>
+     simp[type_stmt_def, optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >>
+     rpt strip_tac >> gvs[]) >>
+  `const_computations_related $= (eval_target_reference cx bt)
+     (eval_target_reference cx (subst_consts_btarget E bt)) st` by
+    (simp[const_computations_related_eq] >> metis_tac[]) >>
+  simp_tac bool_ss [subst_consts_stmt_def, Ntimes evaluate_def 2] >>
+  irule const_computations_related_prefix >> simp[] >>
+  rpt strip_tac >>
+  rename1 `eval_target_reference cx bt st = (INL target_ref,_)` >>
+  PairCases_on `target_ref` >> gvs[] >>
+  rename1 `eval_target_reference cx bt st = (INL (pv,ancestors),mid)` >>
+  `eval_base_place cx bt st = (INL pv,mid)` by
+    (simp[cj 1 eval_base_place_reference_bridge] >> goal_assum drule) >>
+  `const_cells_agree roots mid` by metis_tac[const_subst_context_base_frame] >>
+  irule const_computations_related_prefix >> simp[const_computations_related_refl] >>
+  rpt strip_tac >> drule vyperPlaceFramesTheory.get_place_state >> strip_tac >> gvs[] >>
+  drule_then irule const_subst_expr_then >> simp[] >> rpt strip_tac >>
+  drule_then (drule_then irule) const_subst_read_then >>
+  simp[const_computations_related_refl]
 QED
 
 Theorem const_subst_eval_stmt:
