@@ -332,7 +332,9 @@ Theorem inventory_cleanup_branch:
           | _ => F) (REVERSE ps.ps_stack) ++
          MAP Var (FILTER (\v. ~MEM v inputs) layout))) ps
 Proof
-  cheat
+  strip_tac >> simp[clean_stack_plan_def, LET_THM] >>
+  IF_CASES_TAC >- gvs[NULL_EQ, popmany_plan_def] >>
+  simp[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -363,7 +365,19 @@ Theorem inventory_cleanup_mem:
   (MEM (Var v) qs.ps_stack <=> MEM (Var v) ps.ps_stack /\
     MEM v (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
 Proof
-  cheat
+  strip_tac >> drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `popmany_plan items ps` >>
+  `popmany_plan items ps = (ops, qs)` by metis_tac[] >>
+  drule_all inventory_popmany_mem >>
+  disch_then (qspec_then `Var v` SUBST1_TAC) >>
+  Cases_on `MEM (Var v) ps.ps_stack` >> simp[] >>
+  `MEM v (live_vars_at lv pred (LENGTH pred_bb.bb_instructions))` by
+    (qpat_x_assum `EVERY _ ps.ps_stack` mp_tac >>
+     simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
+  simp[Abbr `items`, MEM_FILTER, MEM_MAP, optionTheory.IS_SOME_EQ_NOT_NONE,
+       inventory_depth_none]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -383,7 +397,9 @@ Theorem inventory_cleanup_distinct:
   ALL_DISTINCT ps.ps_stack /\ clean_stack_plan lv cfg fn bb ps = (ops, qs) ==>
   ALL_DISTINCT qs.ps_stack
 Proof
-  cheat
+  strip_tac >> drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[inventory_popmany_distinct]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -403,7 +419,9 @@ Theorem inventory_cleanup_spilled:
   clean_stack_plan lv cfg fn bb ps = (ops, qs) ==>
   qs.ps_spilled = ps.ps_spilled
 Proof
-  cheat
+  strip_tac >> drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[rf_popmany_spilled, pairTheory.SND]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -423,7 +441,9 @@ Theorem inventory_cleanup_promised:
   clean_stack_plan lv cfg fn bb ps = (ops, qs) ==>
   ~qs.ps_cleanup_promised
 Proof
-  cheat
+  strip_tac >> drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[inventory_popmany_promised, pairTheory.SND]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -454,7 +474,17 @@ Theorem inventory_cleanup_support:
     MEM v (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
     qs.ps_stack
 Proof
-  cheat
+  strip_tac >>
+  `!op. MEM op qs.ps_stack ==> MEM op ps.ps_stack` by
+    (drule inventory_cleanup_branch >> simp[] >>
+     disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+     simp[] >> strip_tac >> metis_tac[inventory_popmany_mem]) >>
+  drule_all inventory_cleanup_mem >> strip_tac >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  `MEM op ps.ps_stack` by metis_tac[] >>
+  qpat_x_assum `EVERY _ ps.ps_stack` mp_tac >>
+  simp[EVERY_MEM] >> disch_then drule >> strip_tac >>
+  gvs[] >> metis_tac[]
 QED
 
 Theorem inventory_ret_cleanup_not_safe:
@@ -582,7 +612,11 @@ Theorem inventory_ret_cleanup_marker:
   clean_stack_plan lv cfg fn bb ps = (ops, qs) ==>
   ~MEM dead_stack_marker qs.ps_stack
 Proof
-  cheat
+  strip_tac >> drule_all inventory_ret_cleanup_not_safe >>
+  disch_then (qspec_then `ps` assume_tac) >>
+  drule inventory_cleanup_branch >> simp[] >>
+  disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[inventory_popmany_mem]
 QED
 
 Theorem inventory_lupdate_mem[local]:
@@ -2029,7 +2063,24 @@ QED
 Theorem inventory_emit_ops_spilled:
   (SND (generate_emit_ops inst topics ps)).ps_spilled = ps.ps_spilled
 Proof
-  cheat
+  simp[generate_emit_ops_def] >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
+  Cases_on `inst.inst_opcode = BUMP` >> gvs[] >>
+  Cases_on `venom_to_evm_name inst.inst_opcode` >> gvs[] >>
+  Cases_on `inst.inst_opcode = JNZ`
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
+  Cases_on `inst.inst_opcode = JMP`
+  >- (gvs[] >> rpt (CASE_TAC >> gvs[])) >>
+  Cases_on `inst.inst_opcode = DJMP` >> gvs[] >>
+  Cases_on `inst.inst_opcode = INVOKE`
+  >- (gvs[] >> Cases_on `HD inst.inst_operands` >>
+      simp[stackPlanTypesTheory.fresh_label_def]) >>
+  Cases_on `inst.inst_opcode = RET` >> gvs[] >>
+  Cases_on `inst.inst_opcode = ASSERT` >> gvs[] >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE` >>
+  gvs[stackPlanTypesTheory.fresh_label_def] >>
+  rpt IF_CASES_TAC >> simp[]
 QED
 
 Theorem inventory_optimistic_swap_resources:

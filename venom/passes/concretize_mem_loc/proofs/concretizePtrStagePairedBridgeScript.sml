@@ -145,7 +145,94 @@ Theorem ptr_stage_paired_bridge_static:
     EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions /\
     (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name)
 Proof
-  cheat
+  strip_tac >>
+  `?positions. ptr_stage_placements C' positions` by
+    (drule_all ptr_stage_placements_exists >> simp[]) >>
+  qabbrev_tac `R = \(f:ir_function) (g:ir_function). g.fn_name = f.fn_name` >>
+  `ALL_DISTINCT C.ctx_functions` by
+    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+        ctx_fn_names_def] >> metis_tac[ALL_DISTINCT_MAP]) >>
+  (* First obtain a covering layout separately for each aligned row. *)
+  `LIST_REL (\f g. ?p.
+     ptr_paired_code R (\_. p) positions f g /\
+     (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+       IS_SOME (FLOOKUP p (Allocation i.inst_id))))
+     C.ctx_functions C'.ctx_functions` by
+    (qpat_assum `ctx_pass_stage _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss ()) [ctx_pass_stage_def, LIST_REL_EL_EQN]) >>
+     simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
+     `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[EL_MEM] >>
+     `MEM (EL n C'.ctx_functions) C'.ctx_functions` by metis_tac[EL_MEM] >>
+     qpat_x_assum `!n. n < _ ==> ?observed s out. _`
+       (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
+     qabbrev_tac `f = EL n C.ctx_functions` >>
+     qabbrev_tac `g = EL n C'.ctx_functions` >>
+     `f.fn_eom = NONE` by fs[EVERY_MEM] >>
+     `g.fn_name = f.fn_name /\
+      concretize_function_fuel_in_context (concretize_memloc_fuel f)
+        observed.cu_context observed.cu_context.ctx_global_reserved f = SOME g` by
+       (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+        simp[fn_pass_step_def, execute_configured_fn_pass_concretize,
+             AllCaseEqs()] >> strip_tac >> gvs[]) >>
+     drule_all concretize_function_fresh_positions >> strip_tac >>
+     `?items. static_alloca_items f = SOME items` by
+       (drule_all ptr_concretize_static_items >> strip_tac >> qexists_tac `items` >> simp[]) >>
+     (* The entry-only fn_bb_eom update preserves both projections. *)
+     `g.fn_blocks = (concretize_function_with_positions layout.cl_positions f).fn_blocks /\
+      g.fn_mems_used = (apply_context_concretize_layout observed.cu_context layout f).fn_mems_used` by
+       (qpat_x_assum `g = if _ then _ else _` SUBST1_TAC >>
+        Cases_on `observed.cu_context.ctx_entry = SOME f.fn_name` >>
+        simp[Abbr `R`, apply_context_concretize_layout_def, apply_concretize_layout_def]) >>
+     qpat_x_assum `g = if _ then _ else _` kall_tac >>
+     qexists_tac `layout.cl_positions` >> simp[ptr_paired_code_def, Abbr `R`] >>
+     conj_tac
+     >- (qspecl_then [`layout.cl_positions`, `f`] mp_tac
+           (GEN_ALL concretize_positions_entry_label) >>
+         simp[fn_entry_label_def, entry_block_def]) >>
+     rpt gen_tac >> strip_tac >>
+     `MEM inst (fn_insts f)` by
+       (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+     drule_all static_alloca_items_ALLOCA_exact >> strip_tac >>
+     rename1 `inst.inst_operands = [Lit szw]` >>
+     `MEM (Allocation inst.inst_id,w2n szw) items` by
+       (drule static_alloca_items_MEM >> metis_tac[]) >>
+     `IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id))` by
+       metis_tac[] >>
+     Cases_on `FLOOKUP layout.cl_positions (Allocation inst.inst_id)` >> fs[] >>
+     rename1 `FLOOKUP layout.cl_positions (Allocation inst.inst_id) = SOME pos` >>
+     `MEM (Allocation inst.inst_id,pos,w2n szw) g.fn_mems_used` by
+       (asm_rewrite_tac[] >> drule_all ptr_layout_own_mems >>
+        disch_then (qspecl_then [`layout`,`observed.cu_context`] mp_tac) >> simp[]) >>
+     `FLOOKUP positions (Allocation inst.inst_id) = SOME (pos,w2n szw)` by
+       (qpat_assum `ptr_stage_placements _ _`
+          (strip_assume_tac o REWRITE_RULE[ptr_stage_placements_def]) >>
+        simp[] >> qexists_tac `g` >> simp[]) >> simp[]) >>
+  (* Distinct source functions let those row choices define one map lp. *)
+  mp_tac (Q.ISPECL [`C.ctx_functions`, `C'.ctx_functions`,
+    `\f g p. ptr_paired_code R (\_. p) (positions:allocation |-> num # num) f g`,
+    `\f p. !i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+      IS_SOME (FLOOKUP p (Allocation i.inst_id) : num option)`]
+    ptr_list_coherent_choice) >>
+  impl_tac >- (BETA_TAC >> asm_rewrite_tac[]) >> simp[] >> strip_tac >>
+  `LIST_REL (ptr_paired_code R pick positions) C.ctx_functions C'.ctx_functions` by
+    (fs[LIST_REL_EL_EQN, ptr_paired_code_def] >> metis_tac[]) >>
+  qexistsl [`R`,`pick`,`positions`] >> simp[] >>
+  conj_tac
+  >- (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def,
+          wf_function_def, EVERY_MEM] >> metis_tac[]) >>
+  conj_tac
+  >- (qpat_x_assum `LIST_REL (ptr_paired_code _ _ _) _ _`
+        (strip_assume_tac o SIMP_RULE (srw_ss ()) [LIST_REL_EL_EQN, ptr_paired_code_def]) >>
+      simp[EVERY_EL] >> rpt strip_tac >>
+      `n < LENGTH C.ctx_functions` by decide_tac >>
+      `ALL_DISTINCT (fn_labels (EL n C.ctx_functions))` by
+        (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >>
+         metis_tac[EL_MEM]) >>
+      qpat_x_assum `!n. n < _ ==> R _ _ /\ _` (qspec_then `n` mp_tac) >>
+      simp[] >> strip_tac >>
+      simp[fn_labels_def, REWRITE_RULE[fn_labels_def] concretize_positions_labels] >>
+      fs[fn_labels_def]) >>
+  simp[ptr_paired_code_def, Abbr `R`]
 QED
 
 Theorem ptr_stage_paired_bridge:

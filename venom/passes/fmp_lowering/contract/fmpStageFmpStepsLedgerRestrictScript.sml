@@ -128,22 +128,6 @@ Proof
   simp[] >> qexistsl [`(b,id1)`, `id1`] >> simp[FLOOKUP_fmp_ld_sites]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rw[fmp_frame_rel_def] >>
-  qexistsl [`infos`, `ctx`, `runner`] >> simp[] >>
-  rpt conj_tac
-  >- (irule fmp_env_rel_transport >> metis_tac[])
-  >- (irule fmp_params_rel_transport >> metis_tac[])
-  >- (rpt strip_tac >> gvs[FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[]) >>
-  Cases_on `fmp_stage_root infos ctx fn` >> gvs[] >>
-  PairCases_on `x` >> gvs[] >>
-  conj_tac >- metis_tac[fmp_frame_covers_drestrict] >>
-  IF_CASES_TAC >> gvs[] >>
-  qexists `regions` >> simp[] >>
-  metis_tac[fmp_ledger_link_drestrict]
-QED
-*)
 Theorem fmp_frame_rel_drestrict:
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
   (!v x b z. FLOOKUP s.vs_vars v = SOME x /\
@@ -156,7 +140,25 @@ Theorem fmp_frame_rel_drestrict:
   fmp_frame_rel (DRESTRICT sm keep) fmp0 raw0 eb elo lo restored
     fn fn' PG G tv s t
 Proof
-  cheat
+  rw[fmp_frame_rel_def] >>
+  qexistsl [`infos`, `ctx`, `runner`] >> simp[] >>
+  `!b z c id. FLOOKUP (DRESTRICT sm keep) (b,z) = SOME (c,id) ==>
+    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)` by
+    (simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> rpt strip_tac >>
+     first_x_assum drule >> simp[]) >>
+  `!b z c id. FLOOKUP (DRESTRICT sm keep) (b,z) = SOME (c,id) ==>
+    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo)` by
+    (simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> rpt strip_tac >>
+     first_x_assum drule >> simp[]) >>
+  conj_tac >- (irule fmp_env_rel_transport >> metis_tac[]) >>
+  conj_tac >- (irule fmp_params_rel_transport >> metis_tac[]) >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[]
+  >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- metis_tac[fmp_frame_covers_drestrict] >>
+  IF_CASES_TAC >> gvs[] >>
+  qexists `regions` >> simp[] >>
+  metis_tac[fmp_ledger_link_drestrict]
 QED
 
 Theorem fmp_saved_rel_drestrict:

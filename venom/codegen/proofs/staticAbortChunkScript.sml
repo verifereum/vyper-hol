@@ -35,7 +35,23 @@ Proof
   irule static_abort_exception_append >> goal_assum (drule_at Any) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem static_abort_chunk_progress:
+  ops = pre ++ emit ++ post /\ prefix_wf lo n pre /\
+  prefix_end_len lo n pre = m /\
+  generate_emit_ops inst topics ps6 = (emit,ps7) /\
+  (inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound]) /\
+  static_abort_emit_io inst a b /\ a <= m /\ h + a = m + b /\
+  prefix_wf lo h post /\ prefix_end_len lo h post = n' /\
+  s.as_stack = top ++ rest /\ LENGTH top = n /\
+  asm_block_at prog s.as_pc (execute_plan fmp ops) /\
+  static_abort_emit_labels lo o2pc prog fmp
+    (s.as_pc + LENGTH (execute_plan fmp pre)) inst emit ==>
+  (?q t. q <= LENGTH (execute_plan fmp ops) /\
+    static_abort_normal lo o2pc prog q s t /\
+    t.as_pc = s.as_pc + LENGTH (execute_plan fmp ops) /\
+    LENGTH t.as_stack = n' + LENGTH rest /\ t.as_call_ctx = s.as_call_ctx) \/
+  (?q t. q <= LENGTH (execute_plan fmp ops) + 4 /\
+    static_abort_exception lo o2pc prog q s t)
 Proof
   strip_tac >>
   qpat_x_assum `ops = _` SUBST_ALL_TAC >>
@@ -69,25 +85,4 @@ Proof
   disj2_tac >> qexistsl [`LENGTH (execute_plan fmp pre) + q`, `u`] >>
   conj_tac >- simp[] >>
   irule static_abort_exception_append >> goal_assum (drule_at Any) >> simp[]
-QED
-*)
-Theorem static_abort_chunk_progress:
-  ops = pre ++ emit ++ post /\ prefix_wf lo n pre /\
-  prefix_end_len lo n pre = m /\
-  generate_emit_ops inst topics ps6 = (emit,ps7) /\
-  (inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound]) /\
-  static_abort_emit_io inst a b /\ a <= m /\ h + a = m + b /\
-  prefix_wf lo h post /\ prefix_end_len lo h post = n' /\
-  s.as_stack = top ++ rest /\ LENGTH top = n /\
-  asm_block_at prog s.as_pc (execute_plan fmp ops) /\
-  static_abort_emit_labels lo o2pc prog fmp
-    (s.as_pc + LENGTH (execute_plan fmp pre)) inst emit ==>
-  (?q t. q <= LENGTH (execute_plan fmp ops) /\
-    static_abort_normal lo o2pc prog q s t /\
-    t.as_pc = s.as_pc + LENGTH (execute_plan fmp ops) /\
-    LENGTH t.as_stack = n' + LENGTH rest /\ t.as_call_ctx = s.as_call_ctx) \/
-  (?q t. q <= LENGTH (execute_plan fmp ops) + 4 /\
-    static_abort_exception lo o2pc prog q s t)
-Proof
-  cheat
 QED

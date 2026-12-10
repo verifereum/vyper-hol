@@ -1158,7 +1158,48 @@ Theorem sym_initial_fmp_generated_cleanup:
     sym_kinds_ok cplan fn ret srest qs final /\
     (!b. ~R b ==> FLOOKUP final.sym_mem_labels b = FLOOKUP ss.sym_mem_labels b)
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `value = initial_fmp_value initial_fmp bound` >>
+  `execute_plan initial_fmp [SOInitialFmp bound] =
+    [AsmPush (encode_num_bytes value)]` by
+    simp[execute_plan_def, exec_stack_op_def, Abbr `value`] >>
+  qpat_x_assum `asm_block_at _ _ _` (strip_assume_tac o
+    REWRITE_RULE [Once stackOpSimTheory.execute_plan_append,
+      stackOpSimTheory.asm_block_at_append]) >>
+  qpat_x_assum `asm_block_at _ _ (execute_plan _ [SOInitialFmp _])` mp_tac >>
+  asm_rewrite_tac[] >> strip_tac >>
+  drule sym_initial_fmp_run >> disch_then (qspec_then `env` assume_tac) >>
+  qmatch_asmsub_abbrev_tac `sym_steps p env 1 ss = SymOK mid` >>
+  `mid.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
+   mid.sym_mem_labels = ss.sym_mem_labels` by simp[Abbr `mid`, asmSemTheory.asm_next_def] >>
+  `op_kind_ok fn ret (Var x) (Val (n2w value))` by
+    (irule symInstKindsTheory.ordinary_output_kind >> simp[] >>
+     qexists `inst` >> simp[]) >>
+  `sym_kinds_ok cplan fn ret srest emitted mid` by
+    (fs[sym_kinds_ok_def, Abbr `mid`, stack_push_def, listTheory.REVERSE_SNOC] >>
+     rename1 `LIST_REL (op_kind_ok fn ret) (REVERSE ps.ps_stack) old_top` >>
+     qexists `Val (n2w value) :: old_top` >> simp[]) >>
+  `LENGTH inst.inst_outputs <= 1 /\
+   (!out. inst.inst_outputs = [out] ==> stack_get_depth (Var out) emitted.ps_stack = SOME 0)` by
+    simp[stack_get_depth_def, stack_push_def, listTheory.REVERSE_SNOC, stack_find_def] >>
+  `(if inst.inst_outputs = [] \/ halt then ([],emitted)
+    else popmany_plan (MAP Var (FILTER (\out. ~MEM out nl) inst.inst_outputs)) emitted) = (pops,ps8) /\
+   (if FILTER (\out. MEM out nl) inst.inst_outputs = [] then ([],ps8)
+    else optimistic_swap_plan dfg inst nl term ps8) = (opts,ps9)` by
+    (Cases_on `MEM x nl` >> gvs[]) >>
+  `asm_block_at p mid.sym_base.as_pc (execute_plan initial_fmp (pops ++ opts))` by
+    (qpat_x_assum `asm_block_at _ (_ + LENGTH _) _` mp_tac >> simp[]) >>
+  drule_all (Q.INST [`inst` |-> `inst`, `is_halting` |-> `halt`, `next_term` |-> `term`]
+    sym_regular_generated_postfix_sim_marked) >>
+  disch_then (qspec_then `env` strip_assume_tac) >>
+  rename1 `sym_steps p env (LENGTH (execute_plan initial_fmp (pops ++ opts))) mid = SymOK final` >>
+  qexists `final` >> conj_tac
+  >- (pure_rewrite_tac[Once stackOpSimTheory.execute_plan_append, listTheory.LENGTH_APPEND] >>
+      asm_rewrite_tac[listTheory.LENGTH] >>
+      once_rewrite_tac[sym_steps_add] >> simp[]) >>
+  conj_tac
+  >- (qpat_x_assum `sym_kinds_ok _ _ _ _ qs final` mp_tac >> simp[]) >>
+  simp[]
 QED
 
 Theorem sym_initial_fmp_inst_symbolic_run:

@@ -473,7 +473,24 @@ Theorem active_frame_static_step_reloc:
     active_frame_plan_reloc lo rpolicy unit cpl prog fn
       (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `inst.inst_opcode = GAS`
+  >- (drule_all active_frame_gas_step_reloc >> simp[]) >>
+  `generate_context_plan unit.cu_context = SOME cpl` by
+    fs[active_frame_plan_reloc_def, body_plan_inv_reloc_def] >>
+  drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >>
+  strip_tac >>
+  `n2w cpl.cp_initial_fmp = vs.vs_initial_fmp` by
+    fs[active_frame_plan_reloc_def, body_plan_inv_reloc_def, fn_frame_inv_def] >>
+  `cpl.cp_initial_fmp = w2n vs.vs_initial_fmp` by
+    metis_tac[wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
+  `lowered_mem_ok cpl.cp_max_static_eom (w2n vs.vs_initial_fmp)
+     unit.cu_context fn inst vs` by
+    (irule static_mem_ok_lowered >> simp[]) >>
+  `source_memory_reads_disjoint cpl inst vs /\
+   context_source_memory_writes_disjoint cpl inst vs` by
+    metis_tac[generated_plan_lowered_memory_disjoint] >>
+  drule_all active_frame_ordinary_step_reloc >> simp[]
 QED
 
 Theorem active_frame_static_step:

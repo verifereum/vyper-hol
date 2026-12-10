@@ -464,7 +464,11 @@ Proof
        fn_fmp_convention_eq_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem concretize_function_fuel_in_context_metadata_transition:
+  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
+  fn_identity_metadata_eq fn' fn /\
+  fn_fmp_convention_eq fn' fn /\
+  fn'.fn_forced_alloc_positions = FEMPTY
 Proof
   simp[concretize_function_fuel_in_context_def] >>
   Cases_on `fn_has_static_layout fn`
@@ -475,16 +479,10 @@ Proof
               compute_function_layout_fuel_in_context fuel ctx reserved fn
             else compute_function_layout_eval reserved fn`
   >- gvs[] >>
-  rpt strip_tac >> gvs[apply_context_concretize_layout_metadata_transition]
-QED
-*)
-Theorem concretize_function_fuel_in_context_metadata_transition:
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  fn_identity_metadata_eq fn' fn /\
-  fn_fmp_convention_eq fn' fn /\
-  fn'.fn_forced_alloc_positions = FEMPTY
-Proof
-  cheat
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> rpt strip_tac >>
+  gvs[apply_context_concretize_layout_def, apply_concretize_layout_def,
+      concretize_function_with_positions_def, clear_nops_function_def,
+      function_map_transform_def, fn_identity_metadata_eq_def, fn_fmp_convention_eq_def]
 QED
 
 Theorem concretize_function_eval_metadata_transition:
@@ -514,7 +512,9 @@ Proof
   rpt strip_tac >> gvs[apply_concretize_layout_metadata_transition]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem concretize_function_fuel_in_context_sets_eom:
+  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
+  IS_SOME fn'.fn_eom
 Proof
   simp[concretize_function_fuel_in_context_def] >>
   Cases_on `fn_has_static_layout fn`
@@ -524,14 +524,8 @@ Proof
               compute_function_layout_fuel_in_context fuel ctx reserved fn
             else compute_function_layout_eval reserved fn`
   >- gvs[] >>
-  rpt strip_tac >> gvs[apply_context_concretize_layout_metadata_transition]
-QED
-*)
-Theorem concretize_function_fuel_in_context_sets_eom:
-  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  IS_SOME fn'.fn_eom
-Proof
-  cheat
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> rpt strip_tac >>
+  gvs[apply_context_concretize_layout_metadata_transition]
 QED
 
 Theorem concretize_function_eval_sets_eom:

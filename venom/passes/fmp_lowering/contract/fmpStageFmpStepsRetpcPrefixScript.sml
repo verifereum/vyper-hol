@@ -46,7 +46,17 @@ Theorem fmp_retpc_lowered_no_root_prefix:
   ?entry rest tail. fn'.fn_blocks = entry::rest /\
     entry.bb_instructions = users ++ [inst] ++ tail
 Proof
-  cheat
+  strip_tac >> Cases_on `info.fi_publishes_fmp`
+  >- (drule fmp_control_rewrite >> simp[] >> strip_tac >> gvs[] >>
+      drule_all fmp_retpc_install_prefix >>
+      qpat_x_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+      simp[fmp_make_root_layout_def] >> strip_tac >> gvs[] >>
+      Cases_on `fn_is_context_entry ctx fn` >>
+      simp[OPTION_TO_LIST_def, fmp_install_entry_roots_def, MAP_ID] >>
+      metis_tac[]) >>
+  fs[fmp_stage_lowered_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  gvs[] >> drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def] >>
+  drule split_fmp_entry_reconstruct >> simp[] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -70,7 +80,11 @@ Theorem fmp_retpc_lowered_root_prefix:
       [mk_inst id FMP_PARAM [Lit (n2w (LENGTH users))] [runner];
        set_param_index (SUC (LENGTH users)) inst] ++ tail
 Proof
-  cheat
+  strip_tac >> drule fmp_control_rewrite >> simp[] >> strip_tac >> gvs[] >>
+  drule_all fmp_retpc_install_prefix >>
+  qpat_x_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
+  simp[fmp_make_root_layout_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  simp[OPTION_TO_LIST_def, fmp_install_entry_roots_def, MAP_ID] >> metis_tac[]
 QED
 
 Theorem fmp_retpc_lowered_entry_label:

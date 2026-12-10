@@ -17,7 +17,15 @@ Theorem inst_uses_compute_operands_nonlog:
     inst_wf inst /\ inst.inst_opcode <> LOG /\ MEM v (inst_uses inst) ==>
     MEM (Var v) (compute_operands inst)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  fs[inst_uses_def, MEM_operand_vars_eq_Var] >>
+  simp[compute_operands_def] >>
+  IF_CASES_TAC
+  >- simp[asmIRTheory.get_non_label_operands_def, MEM_FILTER] >>
+  IF_CASES_TAC
+  >- (qpat_x_assum `inst_wf _` mp_tac >>
+      simp[inst_wf_def] >> rpt strip_tac >> gvs[]) >>
+  simp[MEM_python_stack_operands]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -53,7 +61,28 @@ Theorem analyzed_nonlog_live_upper_support:
     set (MAP Var (venomInst$operand_vars (stackPlanGen$compute_operands (EL i bb.bb_instructions)) ++
       live_vars_at (liveness_analyze fn) bb.bb_label (SUC i)))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `wf_function fn` by gvs[codegen_ready_fn_def] >>
+  `inst_wf (EL i bb.bb_instructions)` by
+    (gvs[codegen_ready_fn_def, fn_inst_wf_def] >> metis_tac[EL_MEM]) >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+    (irule venomExecProofsTheory.MEM_lookup_block >>
+     gvs[wf_function_def, venomInstTheory.fn_labels_def]) >>
+  `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
+    (drule cfg_analyze_reachable_sets >> simp[pred_setTheory.EXTENSION] >>
+     metis_tac[fn_reachable_cfg_analyze]) >>
+  `live_vars_at (liveness_analyze fn) bb.bb_label i =
+    liveness_transfer fn.fn_blocks (EL i bb.bb_instructions)
+      (live_vars_at (liveness_analyze fn) bb.bb_label (SUC i))` by
+    (drule livenessProofsTheory.live_vars_at_transfer >>
+     disch_then (qspecl_then [`bb.bb_label`, `bb`, `i`] mp_tac) >> simp[]) >>
+  simp[SUBSET_DEF, MEM_MAP] >>
+  rpt strip_tac >> gvs[] >>
+  gvs[livenessDefsTheory.liveness_transfer_def,
+      livenessTransferProofsTheory.live_update_mem] >>
+  drule_all inst_uses_compute_operands_nonlog >>
+  rewrite_tac[GSYM MEM_operand_vars_eq_Var] >>
+  strip_tac >> metis_tac[]
 QED
 
 Theorem inst_uses_compute_operands_log:
@@ -120,7 +149,16 @@ Theorem analyzed_compute_operands_no_marker:
     EVERY (\op. op <> dead_stack_marker)
       (compute_operands (EL i bb.bb_instructions))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule codegen_ready_fn_no_marker >> simp[EVERY_MEM] >> strip_tac >>
+  `~MEM dead_stack_marker (EL i bb.bb_instructions).inst_operands` by
+    metis_tac[EL_MEM] >>
+  simp[EVERY_MEM, compute_operands_def] >>
+  IF_CASES_TAC
+  >- simp[asmIRTheory.get_non_label_operands_def, MEM_FILTER] >>
+  IF_CASES_TAC
+  >- metis_tac[MEM_TL] >>
+  IF_CASES_TAC >> simp[MEM_python_stack_operands]
 QED
 
 Theorem analyzed_ordinary_live_inventory:

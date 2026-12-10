@@ -82,22 +82,6 @@ Proof
   metis_tac[fmp_stage_actual_witness, fmp_stage_lowered_entry_label]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `?vs. vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>` by simp[] >>
-  `fmp_stage_ctx rpolicy D C C' vs vs' fmp eom` by simp[fmp_stage_ctx_def] >>
-  `mem_inv (static_mem_ok eom) C vs` by gvs[o1_inv_def, o1_static_inv_def] >>
-  rewrite_tac[mem_inv_raw_reachable] >> conj_tac
-  >- (fs[mem_inv_raw_reachable] >>
-      drule_all fmp_stage_target_entry >> metis_tac[]) >>
-  rpt strip_tac >>
-  drule ptr_raw_reachable_frame >> strip_tac >>
-  `active_inst fn inst s` by metis_tac[scfg_frame_reachable_active] >>
-  `fmp_cov D C C' vs vs' fmp eom stk fn s` by metis_tac[fmp_stage_coverage] >>
-  metis_tac[fmp_cov_mem]
-QED
-*)
 Theorem fmp_lowering_stage_lowered_mem_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -112,14 +96,20 @@ Theorem fmp_lowering_stage_lowered_mem_static:
   fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
   mem_inv (lowered_mem_fact eom) C' vs'
 Proof
-  cheat
+  strip_tac >>
+  `?vs. vs = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>` by simp[] >>
+  `fmp_stage_ctx rpolicy D C C' vs vs' fmp eom` by simp[fmp_stage_ctx_def] >>
+  `mem_inv (static_mem_ok eom) C vs` by gvs[o1_inv_def, o1_static_inv_def] >>
+  rewrite_tac[mem_inv_raw_reachable] >> conj_tac
+  >- (fs[mem_inv_raw_reachable] >>
+      drule_all fmp_stage_target_entry >> metis_tac[]) >>
+  rpt strip_tac >>
+  drule ptr_raw_reachable_frame >> strip_tac >>
+  `active_inst fn inst s` by metis_tac[scfg_frame_reachable_active] >>
+  `fmp_cov D C C' vs vs' fmp eom stk fn s` by metis_tac[fmp_stage_coverage] >>
+  metis_tac[fmp_cov_mem]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[o1_run_state_ok_def] >> metis_tac[fmp_lowering_stage_lowered_mem_static]
-QED
-*)
 Theorem fmp_lowering_stage_lowered_mem:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -133,5 +123,5 @@ Theorem fmp_lowering_stage_lowered_mem:
   fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
   mem_inv (lowered_mem_fact eom) C' vs'
 Proof
-  cheat
+  simp[o1_run_state_ok_def] >> metis_tac[fmp_lowering_stage_lowered_mem_static]
 QED

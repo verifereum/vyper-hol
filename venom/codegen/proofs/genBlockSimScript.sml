@@ -4508,7 +4508,8 @@ Theorem generated_do_swap_initial_fmp_front_transport[local]:
     prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp bound :: ops)) source ==>
     prefix_spill_wf initial_fmp lo ops target
 Proof
-  cheat
+  rpt gen_tac >> simp[generated_plan_state_wf_def] >> strip_tac >>
+  drule_all doSwapSimTheory.do_swap_initial_fmp_front_transport >> simp[]
 QED
 
 Theorem initial_fmp_dead_popmany:
@@ -5859,10 +5860,50 @@ Theorem gen_inst_ok_sim_reloc:
         (~is_terminator inst.inst_opcode ==>
          as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops))
 Proof
-  cheat
+  rpt strip_tac >>
+  `EVERY (\(off,len). len = 0 \/ off + len <= ps'.ps_alloc.sa_spill_base \/
+             ps'.ps_alloc.sa_next_offset <= off \/
+             ps'.ps_alloc.sa_next_offset <= ps'.ps_alloc.sa_spill_base)
+     (source_memory_read_ranges inst vs)` by
+    (gvs[EVERY_MEM, pairTheory.FORALL_PROD] >> rpt strip_tac >>
+     first_x_assum drule >> simp[]) >>
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >- ok_case_lemma_tac assign_inst_ok_sim >>
+  Cases_on `inst.inst_opcode = LOG`
+  >- ok_case_lemma_tac log_inst_ok_sim >>
+  Cases_on `inst.inst_opcode = ASSERT`
+  >- ok_case_lemma_tac assert_inst_ok_sim >>
+  Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
+  >- ok_case_lemma_tac assert_unreachable_inst_ok_sim >>
+  (* The cases below work for an arbitrary offset-to-PC map. *)
+  qpat_x_assum `o2pc = build_offset_to_pc prog` kall_tac >>
+  `plan_slots_bounded base' ps` by fs[generated_plan_state_wf_def] >>
+  qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[Once generate_inst_plan_def, is_param_opcode_def] >>
+  strip_tac >>
+  Cases_on `inst.inst_opcode = PHI` >- (gvs[] >> suspend "phi") >>
+  Cases_on `inst.inst_opcode = OFFSET` >- (gvs[] >> suspend "offset") >>
+  Cases_on `inst.inst_opcode = PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "param") >>
+  Cases_on `inst.inst_opcode = FMP_PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "fmp_param") >>
+  Cases_on `inst.inst_opcode = RETPC_PARAM`
+  >- (gvs[is_param_opcode_def] >> suspend "retpc_param") >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (gvs[is_param_opcode_def] >> suspend "initial_fmp") >>
+  Cases_on `inst.inst_opcode = BUMP`
+  >- (gvs[is_param_opcode_def] >> suspend "bump") >>
+  `~is_param_opcode inst.inst_opcode` by simp[is_param_opcode_iff] >>
+  gvs[] >>
+  Cases_on `inst.inst_opcode = NOP`
+  >- (gvs[] >> imp_res_tac step_inst_nop_ok >> gvs[] >>
+      qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def]) >>
+  Cases_on `venom_to_evm_name inst.inst_opcode`
+  >- (gvs[] >> suspend "none") >>
+  rename1 `venom_to_evm_name _ = SOME name` >>
+  gvs[] >> suspend "some_name"
 QED
 
-(*
 Resume gen_inst_ok_sim_reloc[phi]:
   (* Extract vs' from step_inst PHI = OK vs' *)
   `?out prev val_op v.
@@ -5892,9 +5933,7 @@ Resume gen_inst_ok_sim_reloc[phi]:
   simp[generate_phi_plan_def, LET_THM] >>
   suspend "phi_cases"
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[phi_cases]:
   strip_tac >>
   Cases_on `stack_get_phi_depth (FILTER is_var_operand inst.inst_operands)
@@ -5921,9 +5960,7 @@ Resume gen_inst_ok_sim_reloc[phi_cases]:
     >- suspend "phi_dead"
   )
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[phi_dead]:
   `venom_asm_rel lo
      (ps with ps_stack := stack_poke x (Var out) ps.ps_stack)
@@ -5936,9 +5973,7 @@ Resume gen_inst_ok_sim_reloc[phi_dead]:
   qexistsl [`0`, `as`] >>
   simp[asm_steps_def, execute_plan_def, exec_stack_op_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[phi_dead_pop]:
   pairarg_tac >> strip_tac >> gvs[] >>
   `?k. stack_get_depth (Var out)
@@ -5968,9 +6003,7 @@ Resume gen_inst_ok_sim_reloc[phi_dead_pop]:
   qexistsl [`LENGTH (execute_plan initial_fmp pop_ops)`, `st'`] >>
   simp[execute_plan_def, exec_stack_op_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[phi_live]:
   pairarg_tac >> gvs[] >>
   qpat_x_assum `(if _ then _ else _) = _` mp_tac >>
@@ -5984,9 +6017,7 @@ Resume gen_inst_ok_sim_reloc[phi_live]:
   strip_tac >> qexistsl [`LENGTH (execute_plan initial_fmp dup_ops)`, `mid`] >>
   simp[execute_plan_append, execute_plan_def, exec_stack_op_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[phi_live_pop]:
   pairarg_tac >> strip_tac >> gvs[] >>
   `ps1.ps_stack = ps.ps_stack ++ [stack_peek x ps.ps_stack]` by
@@ -6010,9 +6041,7 @@ Resume gen_inst_ok_sim_reloc[phi_live_pop]:
   disch_then (qspec_then `o2pc` strip_assume_tac) >>
   suspend "phi_live_pop_finish"
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[phi_live_pop_finish]:
   `asm_block_at prog mid.as_pc (execute_plan initial_fmp [SOPop 1])` by
     gvs[execute_plan_def, exec_stack_op_def] >>
@@ -6030,9 +6059,7 @@ Resume gen_inst_ok_sim_reloc[phi_live_pop_finish]:
   gvs[apply_simple_ops_def, apply_simple_op_def, stack_pop_def,
       execute_plan_append, execute_plan_def, exec_stack_op_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[offset]:
   drule_all inst_wf_offset_shape >> strip_tac >> gvs[] >>
   qpat_x_assum `generate_offset_plan _ _ = _` mp_tac >>
@@ -6075,9 +6102,7 @@ Resume gen_inst_ok_sim_reloc[offset]:
   qexistsl [`1`, `st'`] >> ASM_REWRITE_TAC[] >>
   simp[execute_plan_def, exec_stack_op_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -6094,9 +6119,7 @@ Resume gen_inst_ok_sim_reloc[param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[fmp_param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -6114,9 +6137,7 @@ Resume gen_inst_ok_sim_reloc[fmp_param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[retpc_param]:
   qexistsl [`0`, `as`] >> simp[asm_steps_def, execute_plan_def] >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -6131,7 +6152,6 @@ Resume gen_inst_ok_sim_reloc[retpc_param]:
   >- (irule plan_spill_rel_update_var >> fs[venom_asm_rel_def])
   >> fs[venom_asm_rel_def, update_var_def]
 QED
-*)
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -6179,7 +6199,17 @@ Theorem initial_fmp_emit_update_var_bridge:
         (update_var out (n2w (initial_fmp_value initial_fmp bound)) vs) as' /\
       as'.as_pc = as.as_pc + 1
 Proof
-  cheat
+  rpt strip_tac >>
+  `?st. asm_steps lo o2pc prog 1 as = AsmOK st /\
+        venom_asm_rel lo
+          (ps with ps_stack := SNOC
+             (Lit (n2w (initial_fmp_value initial_fmp bound))) ps.ps_stack)
+          vs st /\
+        st.as_pc = as.as_pc + 1` by
+    (irule initial_fmp_push_venom_asm_rel >>
+     fs[execute_plan_singleton, exec_stack_op_def]) >>
+  qexists `st` >> simp[] >>
+  irule venom_asm_rel_push_lit_as_fresh_var >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -6358,11 +6388,89 @@ Resume gen_inst_ok_sim_reloc[initial_fmp]:
 QED
 *)
 *)
-(*
 Resume gen_inst_ok_sim_reloc[initial_fmp]:
-  cheat
+  `?bound out. inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [out]` by
+    (qpat_x_assum `inst_wf inst` mp_tac >> simp[inst_wf_def, LENGTH_EQ_1] >>
+     metis_tac[]) >>
+  `w2n vs.vs_initial_fmp = initial_fmp` by
+    (qpat_x_assum `n2w initial_fmp = _`
+       (mp_tac o SYM o AP_TERM ``w2n : bytes32 -> num``) >>
+     simp[arithmeticTheory.LESS_MOD]) >>
+  `vs' = update_var out (n2w (initial_fmp_value initial_fmp (w2n bound))) vs` by
+    (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
+  `~MEM (Var out) ps.ps_stack /\ Var out NOTIN FDOM ps.ps_spilled` by
+    (conj_tac >> strip_tac
+     >- (qpat_assum `EVERY _ ps.ps_stack`
+           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+         disch_then (qspec_then `Var out` mp_tac) >> simp[])
+     >- (qpat_assum `!op. op IN FDOM ps.ps_spilled ==> _`
+           (qspec_then `Var out` mp_tac) >> simp[])) >>
+  qabbrev_tac `emit = ps with ps_stack := SNOC (Var out) ps.ps_stack` >>
+  qabbrev_tac `push = SOInitialFmp (w2n bound)` >>
+  `?tail q. ops = push :: tail /\ ps' = release_dead_spills next_liveness q /\
+    (if MEM out next_liveness then
+       optimistic_swap_plan dfg inst next_liveness next_is_term emit = (tail,q)
+     else if is_halting then tail = [] /\ q = emit
+     else tail = [SOPop 1] /\ q = ps)` by
+    (qpat_x_assum `generate_regular_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     Cases_on `MEM out next_liveness` >> Cases_on `is_halting` >>
+     simp[generate_regular_inst_plan_def, compute_operands_def,
+          generate_emit_ops_def, stack_pop_def, stack_push_def, Abbr `push`,
+          Abbr `emit`, cj 1 popmany_plan_def, initial_fmp_dead_popmany] >>
+     TRY (pairarg_tac >> simp[]) >> metis_tac[]) >>
+  `asm_block_at prog as.as_pc (execute_plan initial_fmp [push]) /\
+   asm_block_at prog (as.as_pc + 1) (execute_plan initial_fmp tail)` by
+    (qpat_x_assum `asm_block_at _ _ _` mp_tac >>
+     simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons, Abbr `push`]) >>
+  `?mid. asm_steps lo o2pc prog 1 as = AsmOK mid /\
+         venom_asm_rel lo emit vs' mid /\ mid.as_pc = as.as_pc + 1` by
+    (simp[Abbr `emit`] >> irule initial_fmp_emit_update_var_bridge >>
+     fs[Abbr `push`]) >>
+  `asm_block_at prog mid.as_pc (execute_plan initial_fmp tail)` by simp[] >>
+  `?st. asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp tail)) mid = AsmOK st /\
+        venom_asm_rel lo q vs' st /\
+        st.as_pc = mid.as_pc + LENGTH (execute_plan initial_fmp tail)` by
+    (Cases_on `MEM out next_liveness`
+     >- (qpat_x_assum `if MEM out next_liveness then _ else _` mp_tac >>
+         simp[] >> disch_tac >>
+         `generated_plan_state_wf base' emit` by
+           (simp[Abbr `emit`, GSYM stack_push_def] >>
+            irule generated_plan_state_wf_push >> simp[]) >>
+         `prefix_spill_wf initial_fmp lo (FRONT tail) emit` by
+           (Cases_on `tail` >- simp[prefix_spill_wf_def] >>
+            qpat_x_assum `optimistic_swap_plan _ _ _ _ _ = _` mp_tac >>
+            simp[optimistic_swap_plan_def] >> rpt (IF_CASES_TAC >> simp[]) >>
+            CASE_TAC >> simp[] >> strip_tac >>
+            rename1 `stack_get_depth _ emit.ps_stack = SOME dist` >>
+            `dist < LENGTH emit.ps_stack` by metis_tac[stack_get_depth_bound] >>
+            `prefix_spill_wf initial_fmp lo (h::t) emit` by
+              (irule generated_do_swap_initial_fmp_front_transport >>
+               conj_tac >- (qexistsl [`dist`, `q`] >> simp[]) >>
+               conj_tac >- (qexists `base'` >> simp[]) >>
+               qexistsl [`w2n bound`, `ps`] >> fs[Abbr `push`]) >>
+            irule prefix_spill_wf_prefix >> qexists `[LAST (h::t)]` >>
+            simp[APPEND_FRONT_LAST]) >>
+         drule_all optimistic_swap_plan_postfix_sim >>
+         disch_then (qspec_then `o2pc` strip_assume_tac) >>
+         qexists `st'` >> gvs[])
+     >> Cases_on `is_halting`
+     >- (gvs[] >> qexists `mid` >> simp[execute_plan_def, asm_steps_def]) >>
+     qpat_x_assum `if MEM out next_liveness then _ else _` mp_tac >>
+     simp[] >> strip_tac >>
+     qpat_x_assum `tail = _` SUBST_ALL_TAC >>
+     qpat_x_assum `q = _` SUBST_ALL_TAC >>
+     `stack_get_depth (Var out) emit.ps_stack = SOME 0` by
+       simp[Abbr `emit`, GSYM stack_push_def, stack_get_depth_push] >>
+     `popmany_plan [Var out] emit = ([SOPop 1],ps)` by
+       simp[Abbr `emit`, initial_fmp_dead_popmany] >>
+     drule_all popmany_plan_top_singleton_sim >>
+     disch_then (qspec_then `o2pc` mp_tac) >> simp[]) >>
+  qexistsl [`1 + LENGTH (execute_plan initial_fmp tail)`, `st`] >>
+  conj_tac >- (irule asm_steps_compose_ok >> qexists `mid` >> simp[]) >>
+  conj_tac >- (simp[] >> irule venom_asm_rel_release_dead_spills >> gvs[]) >>
+  simp[execute_plan_def, exec_stack_op_def, Abbr `push`] >> decide_tac
 QED
-*)
 
 Theorem bump_emit_input_plan_materialised[local]:
   generated_plan_state_wf spill_base ps /\
@@ -7314,7 +7422,6 @@ Resume gen_inst_bump_ok_sim[bump]:
 QED
 Finalise gen_inst_bump_ok_sim
 
-(*
 Resume gen_inst_ok_sim_reloc[bump]:
   drule gen_inst_bump_ok_sim >>
   simp[Once generate_inst_plan_def, is_param_opcode_def] >>
@@ -7322,9 +7429,7 @@ Resume gen_inst_ok_sim_reloc[bump]:
   goal_assum (drule_at Any) >> simp[] >>
   qexistsl_tac [`base'`, `ctx`, `fuel`, `vs`] >> simp[] >> metis_tac[]
 QED
-*)
 
-(*
 Resume gen_inst_ok_sim_reloc[none]:
   (* Opcodes with an EVM name contradict the NONE case; drop them with a
      goal-only rewrite before the full gvs, which is slow on 100+ goals. *)
@@ -7348,7 +7453,6 @@ Resume gen_inst_ok_sim_reloc[none]:
           every_case_tac >> simp[] >> NO_TAC)
   >> suspend "istore"
 QED
-*)
 
 (* Saved concrete baseline check: includes every assembly record field. *)
 Theorem istore_emit_relation_agreement:
@@ -7440,7 +7544,6 @@ Proof
        asm_next_def, mem_write32_def, asm_state_component_equality]
 QED
 
-(*
 Resume gen_inst_ok_sim_reloc[istore]:
   fs[inst_wf_def] >>
   qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
@@ -7624,7 +7727,6 @@ Resume gen_inst_ok_sim_reloc[istore]:
       execute_plan_def, exec_stack_op_def] >>
   simp[Abbr `as2`]
 QED
-*)
 
 (* Saved counterevidence, unchanged apart from the required full literal. *)
 Theorem istore_spill_overlap_mismatch:
@@ -7695,21 +7797,15 @@ Proof
        vfmTypesTheory.word_to_bytes_word_of_bytes_256]
 QED
 
-(*
 Resume gen_inst_ok_sim_reloc[some_name]:
   qspecl_then [`fuel`, `ctx`, `lo`, `o2pc`, `prog`, `liveness`, `dfg`, `cfg`,
     `fn`, `inst`, `next_liveness`, `is_halting`, `next_is_term`, `bb_label`,
     `base'`, `ps`, `vs`, `as`, `ops`, `ps'`, `name`, `initial_fmp`]
     mp_tac regular_inst_ok_sim >>
-  ASM_REWRITE_TAC[] >>
-  impl_tac >- (
-    fs[EVERY_MEM, pairTheory.FORALL_PROD] >> rpt strip_tac >>
-    res_tac >> gvs[]) >>
-  strip_tac >> qexistsl [`n`, `as'`] >> simp[]
+  simp[] >> impl_tac >- first_assum ACCEPT_TAC >> simp[]
 QED
-*)
 
-(* Finalise gen_inst_ok_sim_reloc *)
+Finalise gen_inst_ok_sim_reloc
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -7836,7 +7932,227 @@ Theorem gen_inst_ok_sim:
         (~is_terminator inst.inst_opcode ==>
          as'.as_pc = as.as_pc + LENGTH (execute_plan initial_fmp ops))
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `initial_fmp < dimword (:256)`
+  >- ok_case_lemma_tac gen_inst_ok_sim_reloc >>
+  reverse (Cases_on `inst.inst_opcode = INITIAL_FMP`)
+  >- (
+    `!b. ~MEM (SOInitialFmp b) ops` by
+      (qpat_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+       qpat_assum `inst.inst_opcode <> INITIAL_FMP` mp_tac >>
+       qpat_assum `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` mp_tac >>
+       qpat_assum `inst.inst_opcode <> INVOKE` mp_tac >>
+       POP_ASSUM_LIST (K ALL_TAC) >>
+       simp[] >> ntac 4 strip_tac >> gen_tac >>
+       (* The shuffle generators only emit their own stack operations. *)
+       `!a p. ~MEM (SOInitialFmp b) (FST (do_restore a p))` by
+         simp[do_restore_def, optionTheory.option_case_compute, COND_RAND] >>
+       `!d p. ~MEM (SOInitialFmp b) (FST (do_spill_at d p))` by
+         simp[do_spill_at_def, do_spill_tos_def, pairTheory.ELIM_UNCURRY,
+              COND_RAND] >>
+       `!items : operand list. !acc offs al.
+          ~MEM (SOInitialFmp b) acc ==>
+          ~MEM (SOInitialFmp b)
+            (FST (FOLDL (\x item.
+              (FST x ++ [SOSpill (FST (alloc_spill_slot (SND (SND x))))],
+               SNOC (FST (alloc_spill_slot (SND (SND x)))) (FST (SND x)),
+               SND (alloc_spill_slot (SND (SND x))))) (acc,offs,al) items))` by
+         (Induct >> simp[]) >>
+       `!d p. ~MEM (SOInitialFmp b) (FST (do_swap d p))` by
+         (rpt gen_tac >> simp[do_swap_def] >> rpt (IF_CASES_TAC >> simp[]) >>
+          simp[pairTheory.ELIM_UNCURRY, MEM_MAP]) >>
+       `!d p. ~MEM (SOInitialFmp b) (FST (do_dup d p))` by
+         (rpt gen_tac >> simp[do_dup_def] >> rpt (IF_CASES_TAC >> simp[]) >>
+          simp[pairTheory.ELIM_UNCURRY, MEM_FLAT, MEM_MAP, PULL_EXISTS,
+               COND_RAND, COND_RATOR]) >>
+       `!aa p. ~MEM (SOInitialFmp b) (FST (restore_spilled_plan aa p))` by
+         (Induct >> simp[restore_spilled_plan_def, pairTheory.ELIM_UNCURRY]) >>
+       `!fuel aa a f n p.
+          ~MEM (SOInitialFmp b) (FST (reduce_depth_plan fuel aa a f n p))` by
+         (Induct >- simp[reduce_depth_plan_def] >>
+          rpt gen_tac >> simp[Once reduce_depth_plan_def] >>
+          Cases_on `f + 1 < n` >> simp[] >>
+          Cases_on `stack_get_unfixed_depth a f n p.ps_stack` >> simp[] >>
+          rename1 `stack_get_unfixed_depth _ _ _ _ = SOME dist` >>
+          Cases_on `dist <= 16` >> simp[] >>
+          Cases_on `select_spill_candidate p.ps_stack aa dist n` >>
+          simp[pairTheory.ELIM_UNCURRY]) >>
+       `!test (x : stack_op list # plan_state) y.
+          MEM (SOInitialFmp b) (FST (if test then x else y)) =
+          (if test then MEM (SOInitialFmp b) (FST x)
+           else MEM (SOInitialFmp b) (FST y))` by
+         (rpt gen_tac >> Cases_on `test` >> simp[]) >>
+       `!opt x (f : num -> stack_op list # plan_state).
+          MEM (SOInitialFmp b) (FST (case opt of NONE => x | SOME a => f a)) =
+          (case opt of NONE => MEM (SOInitialFmp b) (FST x)
+             | SOME a => MEM (SOInitialFmp b) (FST (f a)))` by
+         (gen_tac >> Cases_on `opt` >> simp[]) >>
+       `!g aa i a p. ~MEM (SOInitialFmp b) (FST (reorder_one g aa i a p))` by
+         (simp[reorder_one_def, pairTheory.ELIM_UNCURRY] >>
+          simp[optionTheory.option_case_compute]) >>
+       `!aa p. ~MEM (SOInitialFmp b) (FST (reorder_prepare_plan aa p))` by
+         (rpt gen_tac >> simp[reorder_prepare_plan_def, pairTheory.ELIM_UNCURRY] >>
+          qmatch_goalsub_abbrev_tac `FOLDL advance start work` >>
+          qspecl_then [`\acc : stack_op list # plan_state. ~MEM (SOInitialFmp b) (FST acc)`,
+                        `advance`, `advance`, `work`, `start`]
+            mp_tac FOLDL_CONG_invariant >> simp[Abbr `start`, Abbr `advance`]) >>
+       `!g aa p. ~MEM (SOInitialFmp b) (FST (reorder_plan g aa p))` by
+         (rpt gen_tac >> simp[reorder_plan_def, pairTheory.ELIM_UNCURRY] >>
+          qmatch_goalsub_abbrev_tac `FOLDL advance start work` >>
+          qspecl_then [`\acc : stack_op list # plan_state. ~MEM (SOInitialFmp b) (FST acc)`,
+                        `advance`, `advance`, `work`, `start`]
+            mp_tac FOLDL_CONG_invariant >> simp[Abbr `start`, Abbr `advance`]) >>
+       `!aa p. ~MEM (SOInitialFmp b) (FST (popmany_individual aa p))` by
+         (rpt gen_tac >> simp[popmany_individual_def, pairTheory.ELIM_UNCURRY] >>
+          qmatch_goalsub_abbrev_tac `FOLDL advance start work` >>
+          qspecl_then [`\acc : stack_op list # plan_state. ~MEM (SOInitialFmp b) (FST acc)`,
+                        `advance`, `advance`, `work`, `start`]
+            mp_tac FOLDL_CONG_invariant >>
+          simp[Abbr `start`, Abbr `advance`, optionTheory.option_case_compute]) >>
+       `!aa p. ~MEM (SOInitialFmp b) (FST (popmany_plan aa p))` by
+         (gen_tac >> Cases_on `aa` >> simp[popmany_plan_def, pairTheory.ELIM_UNCURRY]) >>
+       `!opc live a p. ~MEM (SOInitialFmp b) (FST (emit_one_input opc live a p))` by
+         (rpt gen_tac >> Cases_on `a` >>
+          simp[emit_one_input_def, pairTheory.ELIM_UNCURRY] >>
+          simp[optionTheory.option_case_compute]) >>
+       `!aa opc live p. ~MEM (SOInitialFmp b) (FST (emit_input_plan opc aa live p))` by
+         (Induct >> simp[emit_input_plan_def, pairTheory.ELIM_UNCURRY]) >>
+       `!g i live term p.
+          ~MEM (SOInitialFmp b) (FST (optimistic_swap_plan g i live term p))` by
+         simp[optimistic_swap_plan_def, optionTheory.option_case_compute] >>
+       `!i live halt p. ~MEM (SOInitialFmp b) (FST (generate_phi_plan i live halt p))` by
+         simp[generate_phi_plan_def, pairTheory.ELIM_UNCURRY,
+              optionTheory.option_case_compute] >>
+       `!i p. ~MEM (SOInitialFmp b) (FST (generate_offset_plan i p))` by
+         (rpt gen_tac >> Cases_on `EL 1 i.inst_operands` >>
+          simp[generate_offset_plan_def]) >>
+       `!i n p. i.inst_opcode <> INITIAL_FMP /\ i.inst_opcode <> JMP /\
+                  i.inst_opcode <> JNZ /\ i.inst_opcode <> DJMP /\ i.inst_opcode <> INVOKE ==>
+          ~MEM (SOInitialFmp b) (FST (generate_emit_ops i n p))` by
+         (rpt gen_tac >> strip_tac >> Cases_on `venom_to_evm_name i.inst_opcode` >>
+          simp[generate_emit_ops_def, bump_emit_ops_def, pairTheory.ELIM_UNCURRY]) >>
+       `~MEM (SOInitialFmp b)
+          (FST (generate_regular_inst_plan liveness dfg cfg fn inst
+                  next_liveness is_halting next_is_term bb_label ps))` by
+         simp[generate_regular_inst_plan_def, pairTheory.ELIM_UNCURRY] >>
+       qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+       simp[generate_inst_plan_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+       metis_tac[pairTheory.FST]) >>
+    `!xs. (!b. ~MEM (SOInitialFmp b) xs) ==>
+       execute_plan initial_fmp xs = execute_plan (w2n vs.vs_initial_fmp) xs` by
+      (Induct >> simp[execute_plan_def] >>
+       rpt strip_tac >> Cases_on `h` >> gvs[exec_stack_op_def, execute_plan_def] >>
+       TRY (rename1 `exec_stack_op _ (SOPush op) = _` >>
+            Cases_on `op` >> simp[exec_stack_op_def] >> NO_TAC) >>
+       qpat_x_assum `!b. b <> n /\ _` (qspec_then `n` mp_tac) >> simp[]) >>
+    `!xs q. (!b. ~MEM (SOInitialFmp b) xs) ==>
+       prefix_spill_wf initial_fmp lo xs q =
+       prefix_spill_wf (w2n vs.vs_initial_fmp) lo xs q` by
+      (Induct >> simp[prefix_spill_wf_def] >>
+       rpt strip_tac >> Cases_on `h` >> gvs[apply_prefix_op_def] >>
+       qpat_x_assum `!b. b <> n /\ _` (qspec_then `n` mp_tac) >> simp[]) >>
+    `!b. ~MEM (SOInitialFmp b) (FRONT ops)` by
+      (Cases_on `ops = []` >- simp[FRONT_DEF] >>
+       `FRONT ops ++ [LAST ops] = ops` by simp[APPEND_FRONT_LAST] >>
+       pop_assum (fn th =>
+         qpat_assum `!b. ~MEM (SOInitialFmp b) ops`
+           (mp_tac o PURE_ONCE_REWRITE_RULE [GSYM th])) >> simp[]) >>
+    `execute_plan initial_fmp ops = execute_plan (w2n vs.vs_initial_fmp) ops`
+      by metis_tac[] >>
+    `prefix_spill_wf (w2n vs.vs_initial_fmp) lo (FRONT ops) ps`
+      by metis_tac[] >>
+    (* Only the interpretation changes; the planner and step are unchanged. *)
+    qpat_x_assum `execute_plan initial_fmp ops = _`
+      (fn th => RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [th]) >>
+                PURE_ONCE_REWRITE_TAC[th]) >>
+    `(n2w (w2n vs.vs_initial_fmp) : bytes32) = vs.vs_initial_fmp` by simp[] >>
+    `w2n vs.vs_initial_fmp < dimword (:256)` by simp[wordsTheory.w2n_lt] >>
+    ok_case_lemma_tac
+      (Q.INST [`initial_fmp` |-> `w2n vs.vs_initial_fmp`] gen_inst_ok_sim_reloc)) >>
+  qpat_x_assum `lo = SND (compute_label_offsets prog)` kall_tac >>
+  `?bound out. inst.inst_operands = [Lit bound] /\ inst.inst_outputs = [out]` by
+    (qpat_x_assum `inst_wf inst` mp_tac >> simp[inst_wf_def, LENGTH_EQ_1] >>
+     metis_tac[]) >>
+  `vs' = update_var out (n2w (initial_fmp_value initial_fmp (w2n bound))) vs` by
+    (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+     qpat_assum `!b. inst.inst_opcode = INITIAL_FMP /\ _ ==> _`
+       (qspec_then `bound` mp_tac) >> simp[]) >>
+  qpat_x_assum `!b. inst.inst_opcode = INITIAL_FMP /\ _ ==> _` kall_tac >>
+  `~MEM (Var out) ps.ps_stack /\ Var out NOTIN FDOM ps.ps_spilled` by
+    (conj_tac >> strip_tac
+     >- (qpat_assum `EVERY _ ps.ps_stack`
+           (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+         disch_then (qspec_then `Var out` mp_tac) >> simp[])
+     >- (qpat_assum `!op. op IN FDOM ps.ps_spilled ==> _`
+           (qspec_then `Var out` mp_tac) >> simp[])) >>
+  qabbrev_tac `emit = ps with ps_stack := SNOC (Var out) ps.ps_stack` >>
+  qabbrev_tac `push = SOInitialFmp (w2n bound)` >>
+  `?tail q. ops = push :: tail /\ ps' = release_dead_spills next_liveness q /\
+    (if MEM out next_liveness then
+       optimistic_swap_plan dfg inst next_liveness next_is_term emit = (tail,q)
+     else if is_halting then tail = [] /\ q = emit
+     else tail = [SOPop 1] /\ q = ps)` by
+    (qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     simp[generate_inst_plan_def, is_pre_codegen_opcode_def,
+          is_unlowered_fmp_opcode_def, is_unlowered_internal_call_opcode_def,
+          is_param_opcode_def] >>
+     Cases_on `MEM out next_liveness` >> Cases_on `is_halting` >>
+     simp[generate_regular_inst_plan_def, compute_operands_def,
+          generate_emit_ops_def, stack_pop_def, stack_push_def, Abbr `push`,
+          Abbr `emit`, cj 1 popmany_plan_def, initial_fmp_dead_popmany] >>
+     TRY (pairarg_tac >> simp[]) >> metis_tac[]) >>
+  `asm_block_at prog as.as_pc (execute_plan initial_fmp [push]) /\
+   asm_block_at prog (as.as_pc + 1) (execute_plan initial_fmp tail)` by
+    (qpat_x_assum `asm_block_at _ _ _` mp_tac >>
+     simp[execute_plan_def, exec_stack_op_def, asm_block_at_cons, Abbr `push`]) >>
+  `?mid. asm_steps lo o2pc prog 1 as = AsmOK mid /\
+         venom_asm_rel lo emit vs' mid /\ mid.as_pc = as.as_pc + 1` by
+    (simp[Abbr `emit`] >> irule initial_fmp_emit_update_var_bridge >>
+     fs[Abbr `push`]) >>
+  `asm_block_at prog mid.as_pc (execute_plan initial_fmp tail)` by simp[] >>
+  `?st. asm_steps lo o2pc prog (LENGTH (execute_plan initial_fmp tail)) mid = AsmOK st /\
+        venom_asm_rel lo q vs' st /\
+        st.as_pc = mid.as_pc + LENGTH (execute_plan initial_fmp tail)` by
+    (Cases_on `MEM out next_liveness`
+     >- (qpat_x_assum `if MEM out next_liveness then _ else _` mp_tac >>
+         simp[] >> disch_tac >>
+         `generated_plan_state_wf base' emit` by
+           (simp[Abbr `emit`, GSYM stack_push_def] >>
+            irule generated_plan_state_wf_push >> simp[]) >>
+         `prefix_spill_wf initial_fmp lo (FRONT tail) emit` by
+           (Cases_on `tail` >- simp[prefix_spill_wf_def] >>
+            qpat_x_assum `optimistic_swap_plan _ _ _ _ _ = _` mp_tac >>
+            simp[optimistic_swap_plan_def] >> rpt (IF_CASES_TAC >> simp[]) >>
+            CASE_TAC >> simp[] >> strip_tac >>
+            rename1 `stack_get_depth _ emit.ps_stack = SOME dist` >>
+            `dist < LENGTH emit.ps_stack` by metis_tac[stack_get_depth_bound] >>
+            `prefix_spill_wf initial_fmp lo (h::t) emit` by
+              (irule generated_do_swap_initial_fmp_front_transport >>
+               conj_tac >- (qexistsl [`dist`, `q`] >> simp[]) >>
+               conj_tac >- (qexists `base'` >> simp[]) >>
+               qexistsl [`w2n bound`, `ps`] >> fs[Abbr `push`]) >>
+            irule prefix_spill_wf_prefix >> qexists `[LAST (h::t)]` >>
+            simp[APPEND_FRONT_LAST]) >>
+         drule_all optimistic_swap_plan_postfix_sim >>
+         disch_then (qspec_then `o2pc` strip_assume_tac) >>
+         qexists `st'` >> gvs[])
+     >> Cases_on `is_halting`
+     >- (gvs[] >> qexists `mid` >> simp[execute_plan_def, asm_steps_def]) >>
+     qpat_x_assum `if MEM out next_liveness then _ else _` mp_tac >>
+     simp[] >> strip_tac >>
+     qpat_x_assum `tail = _` SUBST_ALL_TAC >>
+     qpat_x_assum `q = _` SUBST_ALL_TAC >>
+     `stack_get_depth (Var out) emit.ps_stack = SOME 0` by
+       simp[Abbr `emit`, GSYM stack_push_def, stack_get_depth_push] >>
+     `popmany_plan [Var out] emit = ([SOPop 1],ps)` by
+       simp[Abbr `emit`, initial_fmp_dead_popmany] >>
+     drule_all popmany_plan_top_singleton_sim >>
+     disch_then (qspec_then `o2pc` mp_tac) >> simp[]) >>
+  qexistsl [`1 + LENGTH (execute_plan initial_fmp tail)`, `st`] >>
+  conj_tac >- (irule asm_steps_compose_ok >> qexists `mid` >> simp[]) >>
+  conj_tac >- (simp[] >> irule venom_asm_rel_release_dead_spills >> gvs[]) >>
+  simp[execute_plan_def, exec_stack_op_def, Abbr `push`] >> decide_tac
 QED
 
 (* ===== Prepare params plan simulation (entry block) ===== *)

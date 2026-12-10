@@ -562,24 +562,17 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem le_padded_fmp_reads:
+  MEM i.inst_opcode [GETFMP; INITIAL_FMP] /\ le_padded_control V s t ==>
+  lift_result (le_padded_control V) (padded_exec_equiv V) (padded_exec_equiv V)
+    (step_inst_base i s) (step_inst_base i t)
 Proof
   strip_tac >>
   `s.vs_fmp = t.vs_fmp /\ s.vs_initial_fmp = t.vs_initial_fmp` by
     gvs[le_padded_control_def, padded_exec_equiv_def, execution_frame_def,
         venom_state_component_equality] >>
   Cases_on `i.inst_opcode` >> gvs[] >> simp[step_inst_base_opcode_eqs] >>
-  namedCases_on `i.inst_operands` ["", "op rest"] >> simp[lift_result_def] >>
-  namedCases_on `i.inst_outputs` ["", "out outs"] >> simp[lift_result_def] >>
-  Cases_on `outs` >> simp[lift_result_def, le_padded_control_update_var]
-QED
-*)
-Theorem le_padded_fmp_reads:
-  MEM i.inst_opcode [GETFMP; INITIAL_FMP] /\ le_padded_control V s t ==>
-  lift_result (le_padded_control V) (padded_exec_equiv V) (padded_exec_equiv V)
-    (step_inst_base i s) (step_inst_base i t)
-Proof
-  cheat
+  BasicProvers.EVERY_CASE_TAC >> simp[lift_result_def, le_padded_control_update_var]
 QED
 
 Theorem le_padded_fmp_write:

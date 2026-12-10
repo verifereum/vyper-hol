@@ -106,5 +106,44 @@ Theorem fmp_cover_invoke_origin:
   ?i. MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
       j.inst_id = i.inst_id /\ j.inst_outputs = i.inst_outputs
 Proof
-  cheat
+  `!cfg ends runner labels t roots t' lbl inst.
+      fmp_make_entry_roots cfg ends runner t labels = SOME (roots,t') /\
+      FLOOKUP roots lbl = SOME inst ==> inst.inst_opcode <> INVOKE` by
+    (rpt gen_tac >> map_every qid_spec_tac [`t'`,`roots`,`t`] >>
+     Induct_on `labels`
+     >- simp[fmp_make_entry_roots_def, FLOOKUP_EMPTY] >>
+     simp[fmp_make_entry_roots_def, AllCaseEqs()] >> rpt strip_tac >>
+     Cases_on `lbl = h` >> gvs[FLOOKUP_UPDATE, mk_inst_def] >> metis_tac[]) >>
+  simp[fmp_stage_lowered_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[LET_THM] >>
+  TRY (dxrule_then (SUBST_ALL_TAC o CONJUNCT1) fmp_checked_seal_some) >>
+  gvs[fmp_seal_def, fn_insts_def] >>
+  TRY (qexists `j` >> simp[] >> NO_TAC) >>
+  rename1 `fmp_install_root ctx fn _ blocks = SOME (installed,_)` >>
+  qmatch_asmsub_abbrev_tac `fmp_install_entry_roots _ actual_roots _` >>
+  `!lbl r. FLOOKUP actual_roots lbl = SOME r ==> r.inst_opcode <> INVOKE` by
+    (simp[Abbr `actual_roots`, FLOOKUP_EMPTY] >> metis_tac[]) >>
+  `?bb. MEM bb installed /\ MEM j bb.bb_instructions` by
+    (qpat_x_assum `MEM j (fn_insts_blocks _)` mp_tac >>
+     simp[fn_insts_blocks_MEM, fmp_install_entry_roots_def, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> rename1 `MEM src installed` >>
+     Cases_on `FLOOKUP actual_roots src.bb_label` >> gvs[MEM_APPEND] >>
+     metis_tac[MEM_TAKE, MEM_DROP_IMP]) >>
+  `!b i callee info args. MEM b fn.fn_blocks /\ MEM i b.bb_instructions /\
+     fmp_resolve_invoke infos ctx i = SOME (callee,info,args) ==>
+     ~info.fi_publishes_fmp` by
+    (qpat_x_assum `!i callee info args. _` mp_tac >>
+     simp[fn_insts_blocks_MEM] >> metis_tac[]) >>
+  qabbrev_tac `P = (\k. k.inst_opcode = INVOKE ==>
+    ?i. MEM i (fn_insts_blocks fn.fn_blocks) /\ i.inst_opcode = INVOKE /\
+        k.inst_id = i.inst_id /\ k.inst_outputs = i.inst_outputs)` >>
+  `EVERY (\b. EVERY P b.bb_instructions) blocks` by
+    (simp[Abbr `P`, EVERY_MEM, fn_insts_blocks_MEM] >> rpt strip_tac >>
+     drule_all fmp_cover_blocks_origin >> metis_tac[]) >>
+  drule fmp_make_root_layout_restrictions >> strip_tac >>
+  `EVERY (\b. EVERY P b.bb_instructions) installed` by
+    (drule_at (Pat `fmp_install_root _ _ _ _ = _`) fmp_install_root_every >>
+     disch_then (qspec_then `P` mp_tac) >>
+     fs[Abbr `P`, EVERY_APPEND, EVERY_MEM] >> metis_tac[]) >>
+  fs[Abbr `P`, EVERY_MEM] >> metis_tac[]
 QED

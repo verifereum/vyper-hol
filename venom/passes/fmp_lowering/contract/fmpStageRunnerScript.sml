@@ -226,7 +226,56 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem fmp_runner_sim[local]:
+  !k.
+    (!ivk s stk PG G tn fn sm lo t ts fn' inv' r.
+      fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ ~s.vs_halted /\
+      frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
+      ivk.inst_opcode = INVOKE /\
+      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+        stk PG G tn fn s lo t ts /\
+      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+      active_inst fn' inv' t /\
+      step_inst k C ivk s = r /\ terminates r ==>
+      ?r'.
+        step_inst k C' inv' t = r' /\
+        case r of
+          OK s1 =>
+            ?t1 tn1 next sm1.
+              r' = OK t1 /\
+              active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+              frame_reachable vs C stk PG
+                (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
+                (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+              fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+                stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn
+                (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
+                (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
+        | Halt se => dead_result_rel D r r'
+        | Abort ab se => dead_result_rel D r r' /\
+            (ab = Revert_abort ==>
+             !te. r' = Abort Revert_abort te ==> te.vs_returndata = se.vs_returndata) /\
+            !ab' te. r' = Abort ab' te ==>
+              LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
+        | _ => F) /\
+    !fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb'.
+      fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+      enters_block fn s0 s1 /\ active_inst fn inst s1 /\
+      frame_reachable vs C stk PG G tn fn inst s1 /\
+      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+        stk PG G tn fn s1 lo t1 ts /\
+      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+      enters_block fn' t0 tp /\
+      lookup_block t0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+      t1.vs_current_bb = t0.vs_current_bb /\
+      (!m. tp = t1 \/ ?n. fmp_target_run m C' fn.fn_name tp n t1) /\
+      (!m. exec_block m C' bb' tp = exec_block m C' bb' t1) /\
+      terminates (run_blocks k C fn s0) ==>
+      fmp_stage_result D C C' vs (w2n vs'.vs_initial_fmp) (w2n fmp) eom
+        stk PG fn ts (run_blocks k C fn s0) (run_blocks k C' fn' t0) /\
+      (!se te. run_blocks k C fn s0 = Abort Revert_abort se /\
+               run_blocks k C' fn' t0 = Abort Revert_abort te ==>
+               te.vs_returndata = se.vs_returndata)
 Proof
   Induct
   >- (conj_tac
@@ -306,65 +355,13 @@ Proof
       `~se.vs_halted /\ ~te.vs_halted` by metis_tac[] >> gvs[] >>
       `terminates (run_blocks k C fn se)` by fs[terminates_def] >>
       drule_all fmp_runner_jump >> strip_tac >>
-      first_x_assum (qspecl_then [`fn`, `se`, `ns1`, `ninst`, `stk`, `PG`,
-        `nG`, `ntn`, `nsm`, `nlo`, `te`, `nt1`, `nt1`, `ts`, `fn'`, `nbb`]
-        mp_tac) >>
-      impl_tac >- fs[] >> simp[]) >>
+      qpat_assum `!fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb'.
+        _ ==> fmp_stage_result _ _ _ _ _ _ _ _ _ _ _ (run_blocks k C fn s0) _ /\ _`
+        (qspecl_then [`fn`, `se`, `ns1`, `ninst`, `stk`, `PG`,
+          `nG`, `ntn`, `nsm`, `nlo`, `te`, `tp'`, `nt1`, `ts`, `fn'`, `nbb`]
+          mp_tac) >>
+      impl_tac >- (fs[] >> metis_tac[]) >> simp[]) >>
   Cases_on `exec_block k C' bb' t1` >> gvs[]
-QED
-*)
-Theorem fmp_runner_sim[local]:
-  !k.
-    (!ivk s stk PG G tn fn sm lo t ts fn' inv' r.
-      fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ ~s.vs_halted /\
-      frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
-      ivk.inst_opcode = INVOKE /\
-      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
-        stk PG G tn fn s lo t ts /\
-      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-      active_inst fn' inv' t /\
-      step_inst k C ivk s = r /\ terminates r ==>
-      ?r'.
-        step_inst k C' inv' t = r' /\
-        case r of
-          OK s1 =>
-            ?t1 tn1 next sm1.
-              r' = OK t1 /\
-              active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-              frame_reachable vs C stk PG
-                (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
-                (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-              fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-                stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn
-                (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
-                (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
-        | Halt se => dead_result_rel D r r'
-        | Abort ab se => dead_result_rel D r r' /\
-            (ab = Revert_abort ==>
-             !te. r' = Abort Revert_abort te ==> te.vs_returndata = se.vs_returndata) /\
-            !ab' te. r' = Abort ab' te ==>
-              LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
-        | _ => F) /\
-    !fn s0 s1 inst stk PG G tn sm lo t0 tp t1 ts fn' bb'.
-      fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-      enters_block fn s0 s1 /\ active_inst fn inst s1 /\
-      frame_reachable vs C stk PG G tn fn inst s1 /\
-      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
-        stk PG G tn fn s1 lo t1 ts /\
-      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-      enters_block fn' t0 tp /\
-      lookup_block t0.vs_current_bb fn'.fn_blocks = SOME bb' /\
-      t1.vs_current_bb = t0.vs_current_bb /\
-      (!m. tp = t1 \/ ?n. fmp_target_run m C' fn.fn_name tp n t1) /\
-      (!m. exec_block m C' bb' tp = exec_block m C' bb' t1) /\
-      terminates (run_blocks k C fn s0) ==>
-      fmp_stage_result D C C' vs (w2n vs'.vs_initial_fmp) (w2n fmp) eom
-        stk PG fn ts (run_blocks k C fn s0) (run_blocks k C' fn' t0) /\
-      (!se te. run_blocks k C fn s0 = Abort Revert_abort se /\
-               run_blocks k C' fn' t0 = Abort Revert_abort te ==>
-               te.vs_returndata = se.vs_returndata)
-Proof
-  cheat
 QED
 (* Why: the target's root is a straight-line prefix of its entry block
    (fmp_run_insts_straight), so its block run from the start is the run
@@ -489,15 +486,6 @@ Proof
   qpat_x_assum `s1 = _` SUBST_ALL_TAC >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >> simp[ctx_sim_fuel_def] >> rpt strip_tac >>
-  `?eom. max_live_eom C = SOME eom` by
-    (qpat_x_assum `o1_inv D 3 C _` mp_tac >>
-     simp[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
-  metis_tac[fmp_runner_entry, fmp_stage_ctx_def]
-QED
-*)
 Theorem fmp_lowering_stage_sim_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -509,7 +497,11 @@ Theorem fmp_lowering_stage_sim_static:
   ctx_sim_fuel I D C C'
     (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs'
 Proof
-  cheat
+  rpt strip_tac >> simp[ctx_sim_fuel_def] >> rpt strip_tac >>
+  `?eom. max_live_eom C = SOME eom` by
+    (qpat_x_assum `o1_inv D 3 C _` mp_tac >>
+     simp[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
+  metis_tac[fmp_runner_entry, fmp_stage_ctx_def]
 QED
 
 Theorem fmp_lowering_stage_sim:
@@ -524,7 +516,16 @@ Proof
   simp[o1_run_state_ok_def] >> metis_tac[fmp_lowering_stage_sim_static]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Theorem fmp_lowering_stage_abort_rq_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
+  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
+  code_layout_valid vs' /\
+  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
+  fmp_variant_room (SOME fmp) C' vs' ==>
+  ctx_abort_rq D C C'
+    (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs'
 Proof
   strip_tac >>
   `?eom. max_live_eom C = SOME eom` by
@@ -541,20 +542,6 @@ Proof
   qexists_tac `fuel` >>
   Cases_on `run_context fuel C' vs'` >> gvs[dead_result_rel_def] >>
   metis_tac[LIST_REL_imp_request_prefix_rel]
-QED
-*)
-Theorem fmp_lowering_stage_abort_rq_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_pre 3 C C' /\ dead_wf D /\ o1_ctx_shape C /\
-  o1_initial_state_ok vs' /\ vs'.vs_fmp = vs'.vs_initial_fmp /\
-  code_layout_valid vs' /\
-  o1_inv D 3 C (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) /\
-  fmp_variant_room (SOME fmp) C' vs' ==>
-  ctx_abort_rq D C C'
-    (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>) vs'
-Proof
-  cheat
 QED
 
 Theorem fmp_stage_invoke_sim:

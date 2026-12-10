@@ -10,42 +10,6 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeLayoutCanonicalBlock 
   o1ScheduleDecompHelpers frameFiniteJointDecoration frameJointTransition
   list arithmetic venomInst concretizeLayoutCompletedJump
 
-Theorem canonical_entry_retarget[local]:
-  layout_canonical_entry D lo vs0 C C' q0 es qs ass qend q n (INL b) p u ==>
-  layout_canonical_entry D lo vs0 C C' q0 es qs ass qend q n
-    (INL (b with lop_origin := (b.lop_origin with lbo_target := target)))
-    p (u with vs_inst_idx := k)
-Proof
-  simp[layout_canonical_entry_def, layout_canonical_ready_def,
-    layout_driver_indexed_def, layout_phase_canonical_def,
-    layout_aligned_entry_def, layout_ordinary_entry_def,
-    layout_ordinary_trace_def] >>
-  strip_tac >>
-  drule layout_ordinary_state_target_index >>
-  disch_then (qspec_then `k` assume_tac) >>
-  gvs[layout_ordinary_state_def, control_agree_def]
-QED
-
-Theorem canonical_entry_function_member[local]:
-  layout_canonical_entry D lo vs0 C C' q0 es qs ass qend q n (INL b) p u /\
-  decoration_entry fn p q ==>
-  MEM fn C.ctx_functions
-Proof
-  simp[layout_canonical_entry_def, layout_canonical_ready_def,
-    layout_ordinary_trace_def] >> strip_tac >>
-  `joint_config_reachable vs0 C q` by
-    (drule joint_trace_prefix_reachable >>
-     pure_rewrite_tac[EVERY_EL] >>
-     disch_then (qspec_then `b.lop_cursor` mp_tac) >> fs[]) >>
-  Cases_on `q` >> gvs[decoration_entry_def, decoration_at_def] >>
-  rename1 `joint_config_reachable vs0 C
-    (JointConfig stk PG G tn fn inst p oms om hs hist)` >>
-  `frame_reachable vs0 C stk PG G tn fn inst p` by
-    (fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  metis_tac[frame_reachable_functions_member]
-QED
-
 (* Leaf of the canonical simulation contract, run-halt: a block that ends
    OK with the state halted. *)
 
@@ -118,7 +82,51 @@ Theorem layout_canonical_run_halt_certificate_fuel_headroom_static:
     (events_OB C C' (layout_canonical_OB D lo vs0 C C' q0 es qs ass qend))
     (events_OutR C C' (layout_canonical_OutR D lo vs0 C C' q0 es qs ass qend))
 Proof
-  cheat
+  strip_tac >> pure_rewrite_tac[selected_run_halt_certificate_fuel_def] >>
+  rpt gen_tac >> strip_tac >>
+  drule layout_canonical_run_phi >>
+  disch_then (qspec_then `ARB` strip_assume_tac) >> gvs[] >>
+  rename1 `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` >>
+  rename1 `eval_phis t bb'.bb_instructions = OK phi'` >>
+  (* Use the exact row of the incoming canonical run. *)
+  fs[layout_canonical_run_def] >>
+  rename1 `layout_driver_row C' fn fn' positions` >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed bb` by (fs[EVERY_MEM, wf_function_def] >> metis_tac[]) >>
+  `s.vs_current_bb = t.vs_current_bb` by
+    (fs[contextCodegenRelTheory.enters_block_def, control_agree_def] >>
+     gvs[] >> imp_res_tac eval_phis_preserves_current_bb >> gvs[]) >>
+  `layout_block_pair positions bb bb'
+     (phi_prefix_length bb.bb_instructions)
+     (phi_prefix_length bb'.bb_instructions)` by
+    (irule layout_block_pair_phi_entry >> simp[] >>
+     fs[layout_driver_row_def] >>
+     qpat_x_assum `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` mp_tac >>
+     fs[layout_stage_row_def, concretizeMemLocDefsTheory.apply_context_concretize_layout_def,
+        concretizeMemLocDefsTheory.apply_concretize_layout_def] >>
+     simp[concretizeStepStructureTheory.concretize_positions_blocks,
+          passSimulationProofsTheory.lookup_block_map_proof,
+          concretizeStepStructureTheory.concretize_positions_block_label] >> gvs[]) >>
+  `lookup_block phi.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[eval_phis_preserves_current_bb] >>
+  `layout_canonical_block_witness D lo vs0 C C' q0 (MAP FST path)
+    (MAP SND path) ass qend q n bb
+    (phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)
+    bb' (phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
+    (INL b)` by
+    (simp[layout_canonical_block_witness_def] >>
+     fs[layout_canonical_entry_def, layout_canonical_ready_def] >>
+     qexistsl [`fn`, `fn'`, `positions`] >> simp[layout_paired_ordinary_def] >>
+     fs[layout_scoped_phi_link_def, layout_phase_begins_def, layout_phase_origin_def]) >>
+  qexistsl [`bb'`, `phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions`] >>
+  (conj_tac >- (simp[layout_canonical_EB_def] >> goal_assum (drule_at Any))) >>
+  (* At a source OK endpoint, OB requires a completed jump, not a halt. *)
+  strip_tac >> qmatch_asmsub_abbrev_tac `finite_block _ _ _ rb` >>
+  Cases_on `rb` >>
+  gvs[events_OB_def, layout_canonical_OB_def, layout_canonical_result_def] >>
+  qpat_x_assum `!a. layout_canonical_block_witness _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a ==> _`
+    drule >>
+  simp[layout_completed_jump_def]
 QED
 
 Theorem layout_canonical_run_halt_certificate_fuel:

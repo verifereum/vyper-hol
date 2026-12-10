@@ -177,7 +177,61 @@ Theorem fmp_entry_block_phis:
     collect_phis bb'.bb_instructions = collect_phis bb.bb_instructions /\
     phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions
 Proof
-  cheat
+  strip_tac >>
+  reverse (Cases_on `fn.fn_fmp_signature = NONE /\
+    ?info. FLOOKUP infos fn.fn_name = SOME info /\
+           (info.fi_needs_fmp \/ info.fi_publishes_fmp)`)
+  >- (drule_all fmp_stage_unlowered >> simp[]) >>
+  qpat_x_assum `_ /\ ?info. _`
+    (CONJUNCTS_THEN2 assume_tac
+      (qx_choose_then `info` (CONJUNCTS_THEN assume_tac))) >>
+  drule fmpStageControlLayoutTheory.fmp_control_rewrite >> simp[] >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  drule_all fmpStageControlLayoutTheory.fmp_control_checked_walk >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  `collect_phis code = collect_phis bb.bb_instructions /\
+   phi_prefix_length code = phi_prefix_length bb.bb_instructions` by
+    (drule fmp_entry_indexed_phis >> impl_tac
+     >- (rpt strip_tac >>
+         `~((bb.bb_label,n) IN FDOM (fmp_stage_plan infos ctx fn))` by
+           metis_tac[fmp_entry_phi_plan_absent] >>
+         gvs[FLOOKUP_DEF]) >> simp[]) >>
+  `blocks <> [] /\ fn.fn_blocks <> []` by
+    (drule fmpStepLayoutTheory.fmp_lower_blocks_preserves_labels >>
+     Cases_on `fn.fn_blocks` >> Cases_on `blocks` >> fs[]) >>
+  `lookup_block bb.bb_label out = SOME (bb with bb_instructions := code)` by
+    (drule fmpStepLayoutTheory.fmp_lower_blocks_preserves_labels >>
+     Cases_on `blocks` >> gvs[] >>
+     disch_tac >> drule_at Any fmpStageControlLayoutTheory.fmp_control_install_other >>
+     Cases_on `fn.fn_blocks` >> gvs[]) >>
+  `bb.bb_label <> THE (fn_entry_label fn)` by
+    fs[fn_entry_label_def, entry_block_def, NULL_EQ] >>
+  qabbrev_tac `prior = bb with bb_instructions := code` >>
+  Cases_on `FLOOKUP roots bb.bb_label`
+  >- (qexists_tac `prior` >> simp[fmp_install_entry_roots_def] >>
+      dep_rewrite.DEP_REWRITE_TAC[passSimulationPropsTheory.lookup_block_map] >>
+      (conj_tac >-
+        (gen_tac >> qmatch_goalsub_rename_tac `FLOOKUP roots x.bb_label` >>
+         Cases_on `FLOOKUP roots x.bb_label` >> simp[])) >>
+      simp[Abbr `prior`]) >>
+  rename1 `FLOOKUP roots bb.bb_label = SOME j` >>
+  `j.inst_opcode <> PHI` by
+    (qpat_x_assum `if _ then _ else _` mp_tac >>
+     Cases_on `fn_is_context_entry ctx fn /\ info.fi_needs_fmp` >> simp[]
+     >- (strip_tac >> drule_all fmp_make_entry_roots_bound >>
+         disch_then (qspec_then `0` strip_assume_tac) >> simp[]) >>
+     strip_tac >> gvs[FLOOKUP_EMPTY]) >>
+  drule_all fmp_install_entry_root_lookup >>
+  disch_then (qspec_then `THE (fn_entry_label fn)` strip_assume_tac) >>
+  `!xs. collect_phis (TAKE (phi_prefix_length xs) xs ++ [j] ++
+                        DROP (phi_prefix_length xs) xs) = collect_phis xs /\
+        phi_prefix_length (TAKE (phi_prefix_length xs) xs ++ [j] ++
+                             DROP (phi_prefix_length xs) xs) = phi_prefix_length xs` by
+    (Induct >> simp[livenessDefsTheory.collect_phis_def, phi_prefix_length_def] >>
+     gen_tac >> Cases_on `h.inst_opcode = PHI` >>
+     simp[livenessDefsTheory.collect_phis_def, phi_prefix_length_def]) >>
+  qpat_x_assum `!xs. collect_phis _ = _ /\ _` (qspec_then `code` strip_assume_tac) >>
+  gvs[Abbr `prior`]
 QED
 
 Theorem fmp_entry_jump_dfs:

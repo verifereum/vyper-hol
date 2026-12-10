@@ -99,5 +99,15 @@ Theorem ptr_production_zero_metadata:
   static_alloca_items fn = SOME items /\ MEM (a,0) items ==>
   MEM (a,0,0) fn'.fn_mems_used
 Proof
-  cheat
+  strip_tac >>
+  `fn.fn_forced_alloc_positions = FEMPTY` by fs[fn_ptr_ok_def] >>
+  drule_all ptr_fresh_layout_representation >> strip_tac >> gvs[] >>
+  `FLOOKUP layout.cl_positions a = SOME 0` by
+    (Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
+     gvs[ptr_forced_candidate_empty]
+     >- metis_tac[ptr_production_layout_zero] >>
+     metis_tac[ptr_eval_layout_zero]) >>
+  `MEM (a,0,0) (apply_context_concretize_layout ctx layout fn).fn_mems_used` by
+    metis_tac[ptr_layout_local_metadata] >>
+  Cases_on `ctx.ctx_entry = SOME fn.fn_name` >> gvs[]
 QED

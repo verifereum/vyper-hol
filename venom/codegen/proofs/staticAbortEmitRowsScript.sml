@@ -6,39 +6,6 @@ Ancestors
   staticAbortEmit staticAbortStraight stackPlanGen planExec asmSymSem
   asmSem asmIR venomInst words finite_map alist list arithmetic
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> rpt gen_tac >> disch_then SUBST1_TAC >> conj_tac
-  >- (simp[static_abort_emit_io_def] >> strip_tac
-      >- (drule generate_emit_ops_some >>
-          disch_then (qspecl_then [`topics`, `ps`] assume_tac) >>
-          gvs[execute_plan_def, exec_stack_op_def])
-      >- (gvs[generate_emit_ops_def, execute_plan_def, exec_stack_op_def])
-      >- (gvs[generate_emit_ops_def, bump_emit_ops_def, dup_name_def,
-              execute_plan_def, exec_stack_op_def] >> EVAL_TAC)
-      >- (gvs[generate_emit_ops_def, venom_to_evm_name_def,
-              execute_plan_def, exec_stack_op_def] >> EVAL_TAC)
-      >- (gvs[generate_emit_ops_def, venom_to_evm_name_def,
-              execute_plan_def, exec_stack_op_def, static_abort_emit_labels_def,
-              revert_postamble_def] >>
-          CONV_TAC (DEPTH_CONV (REWR_CONV asm_op_arity_def THENC EVAL)) >>
-          simp[dup_table_def, static_abort_straight_def])
-      >- (gvs[generate_emit_ops_def, venom_to_evm_name_def] >>
-          pairarg_tac >> gvs[execute_plan_def, exec_stack_op_def,
-                             static_abort_emit_labels_def] >>
-          CONV_TAC (DEPTH_CONV (REWR_CONV asm_op_arity_def THENC EVAL)) >>
-          simp[]) >>
-      `generate_emit_ops inst topics ps = ([],ps)` by
-        (irule static_abort_emit_empty >> simp[]) >>
-      gvs[execute_plan_def]) >>
-  strip_tac >> gvs[generate_emit_ops_def, venom_to_evm_name_def,
-                   execute_plan_def, exec_stack_op_def]
-  >- EVAL_TAC
-  >- EVAL_TAC >>
-  `topics = 0 \/ topics = 1 \/ topics = 2 \/ topics = 3 \/ topics = 4` by decide_tac >>
-  gvs[] >> EVAL_TAC
-QED
-*)
 Theorem pending_static_emit_rows:
   generate_emit_ops inst topics ps = (ops,ps') ==>
   !fmp b a code. code = execute_plan fmp ops ==>
@@ -86,5 +53,33 @@ Theorem pending_static_emit_rows:
       MEM name ["LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"]) /\
      asm_op_arity name = if inst.inst_opcode = LOG then 2 + topics else 2)
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> disch_then SUBST1_TAC >> conj_tac
+  >- (strip_tac >> gvs[static_abort_emit_io_def]
+      >- (drule generate_emit_ops_some >>
+          disch_then (qspecl_then [`topics`, `ps`] assume_tac) >>
+          gvs[execute_plan_def, exec_stack_op_def])
+      >- (gvs[generate_emit_ops_def, execute_plan_def, exec_stack_op_def])
+      >- (gvs[generate_emit_ops_def, bump_emit_ops_def, dup_name_def,
+              execute_plan_def, exec_stack_op_def] >> EVAL_TAC)
+      >- (gvs[generate_emit_ops_def, venom_to_evm_name_def,
+              execute_plan_def, exec_stack_op_def] >> EVAL_TAC)
+      >- (gvs[generate_emit_ops_def, venom_to_evm_name_def,
+              execute_plan_def, exec_stack_op_def, static_abort_emit_labels_def,
+              revert_postamble_def] >>
+          CONV_TAC (DEPTH_CONV (REWR_CONV asm_op_arity_def THENC EVAL)) >>
+          simp[dup_table_def, static_abort_straight_def])
+      >- (gvs[generate_emit_ops_def, venom_to_evm_name_def] >>
+          pairarg_tac >> gvs[execute_plan_def, exec_stack_op_def,
+                             static_abort_emit_labels_def] >>
+          CONV_TAC (DEPTH_CONV (REWR_CONV asm_op_arity_def THENC EVAL)) >>
+          simp[]) >>
+      `generate_emit_ops inst topics ps = ([],ps)` by
+        (irule static_abort_emit_empty >> simp[]) >>
+      gvs[execute_plan_def]) >>
+  strip_tac >> gvs[generate_emit_ops_def, venom_to_evm_name_def,
+                   execute_plan_def, exec_stack_op_def]
+  >- EVAL_TAC
+  >- EVAL_TAC >>
+  `topics = 0 \/ topics = 1 \/ topics = 2 \/ topics = 3 \/ topics = 4` by decide_tac >>
+  gvs[] >> EVAL_TAC
 QED

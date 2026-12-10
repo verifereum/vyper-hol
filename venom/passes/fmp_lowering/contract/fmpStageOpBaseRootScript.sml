@@ -88,7 +88,14 @@ Theorem fmp_make_root_layout_filter[local]:
     [(FMP_PARAM,[runner])]
   else []
 Proof
-  cheat
+  strip_tac >>
+  `!i. MEM i (OPTION_TO_LIST oldpc) ==> i.inst_opcode = RETPC_PARAM` by
+    (Cases_on `oldpc` >> gvs[OPTION_TO_LIST_def] >>
+     metis_tac[split_fmp_entry_retpc_opcode]) >>
+  Cases_on `info.fi_needs_fmp` >> Cases_on `fn_is_context_entry ctx fn` >>
+  Cases_on `oldpc` >>
+  gvs[fmp_make_root_layout_def, AllCaseEqs(), OPTION_TO_LIST_def,
+      mk_inst_def, set_param_index_def]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -127,7 +134,22 @@ Theorem fmp_install_checked_root_filter[local]:
       [(FMP_PARAM,[runner])]
     else []
 Proof
-  cheat
+  strip_tac >>
+  drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
+  drule_all fmp_make_root_layout_filter >> strip_tac >>
+  `EVERY (\bb. EVERY (\i. i.inst_opcode <> INITIAL_FMP /\
+    i.inst_opcode <> FMP_PARAM) bb.bb_instructions) fn.fn_blocks` by
+    (gvs[pre_fmp_ops_def, pre_fmp_opcode_def, fn_insts_def,
+         EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  drule_all fmp_lower_blocks_root_free >> strip_tac >>
+  drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+  `entry.bb_instructions = users ++ OPTION_TO_LIST oldpc ++ tail` by
+    (Cases_on `oldpc` >> gvs[OPTION_TO_LIST_def]) >>
+  qpat_x_assum `blocks = entry::rest` SUBST_ALL_TAC >>
+  drule_at (Pat `fmp_install_root _ _ _ _ = _`)
+    (Q.INST [`P` |-> `\i. i.inst_opcode = INITIAL_FMP \/
+      i.inst_opcode = FMP_PARAM`] fmp_install_root_filter) >>
+  disch_then (qspecl_then [`tail`, `oldpc`] mp_tac) >> gvs[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -164,5 +186,68 @@ Theorem fmp_stage_lowered_root_fingerprint:
                  (FILTER (\bb. MEM bb.bb_label labels) fn.fn_blocks))
         else [(FMP_PARAM,[runner])]
 Proof
-  cheat
+  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
+  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _`
+    (strip_assume_tac o SRULE [fmp_lower_function_with_info_def, AllCaseEqs()]) >>
+  gvs[] >>
+  TRY (qpat_x_assum `(case fmp_checked_seal _ _ _ _ of NONE => _ | SOME _ => _) = _`
+    (strip_assume_tac o SRULE [AllCaseEqs()])) >>
+  gvs[] >> drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def]
+  >- (gvs[fmp_stage_root_def, fn_insts_def, FILTER_EQ_NIL,
+          pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `fmp_signature_syntax_wf _ _` kall_tac >>
+  qpat_x_assum `fmp_checked_seal _ _ _ _ = _` kall_tac >>
+  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
+    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+  `(fmp_stage_root infos ctx fn = NONE <=> ~info.fi_needs_fmp)` by
+    (drule split_fmp_entry_reconstruct >> strip_tac >> simp[fmp_stage_root_def]) >>
+  Cases_on `fmp_stage_root infos ctx fn` >> gvs[fn_insts_def] >>
+  TRY (simp[fmp_install_entry_roots_def, FLOOKUP_EMPTY, MAP_ID] >>
+       drule_all fmp_install_checked_root_filter >> simp[fn_insts_def] >> NO_TAC) >>
+  `blocks' = blocks` by
+    (`n = LENGTH users /\ root = NONE /\ retpc = oldpc` by
+       gvs[fmp_make_root_layout_def] >>
+     gvs[] >> drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
+     Cases_on `oldpc` >>
+     gvs[fmp_install_root_def, OPTION_TO_LIST_def, TAKE_APPEND1, DROP_APPEND,
+         DROP_LENGTH_TOO_LONG, basic_block_component_equality]) >>
+  gvs[] >>
+  `EVERY (\bb. EVERY (\i. i.inst_opcode <> INITIAL_FMP /\
+    i.inst_opcode <> FMP_PARAM) bb.bb_instructions) fn.fn_blocks` by
+    (gvs[pre_fmp_ops_def, pre_fmp_opcode_def, fn_insts_def,
+         EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  drule_all fmp_lower_blocks_root_free >> strip_tac >>
+  `!lbl. IS_SOME (FLOOKUP roots lbl) <=> MEM lbl labels` by
+    metis_tac[fmpEntryRootPhaseTheory.fmp_entry_roots_domain] >>
+  `!lbl i. FLOOKUP roots lbl = SOME i ==>
+    i.inst_opcode = INITIAL_FMP /\ i.inst_outputs = [runner]` by
+    (rpt gen_tac >> strip_tac >> drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >>
+     disch_then (qspec_then `0` strip_assume_tac) >> simp[]) >>
+  `!bbs. EVERY (\bb. EVERY (\i. i.inst_opcode <> INITIAL_FMP /\
+    i.inst_opcode <> FMP_PARAM) bb.bb_instructions) bbs ==>
+    MAP (\i. (i.inst_opcode,i.inst_outputs))
+      (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
+        (fn_insts_blocks (fmp_install_entry_roots (THE (fn_entry_label fn)) roots bbs))) =
+    MAP (\lbl. (INITIAL_FMP,[runner]))
+      (FILTER (\lbl. MEM lbl labels) (MAP (\bb. bb.bb_label) bbs))` by
+    (simp[fmp_install_entry_roots_def] >>
+     Induct >> simp[fn_insts_blocks_def] >> rpt strip_tac >>
+     Cases_on `FLOOKUP roots h.bb_label` >>
+     qpat_x_assum `!lbl. IS_SOME (FLOOKUP _ _) <=> _`
+       (qspec_then `h.bb_label` mp_tac) >>
+     simp[] >> strip_tac
+     >- (simp[fn_insts_blocks_def, FILTER_APPEND, MAP_APPEND] >>
+         simp[FILTER_EQ_NIL]) >>
+     `!n. FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
+              (TAKE n h.bb_instructions) = [] /\
+          FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
+              (DROP n h.bb_instructions) = []` by
+       simp[FILTER_EQ_NIL, EVERY_TAKE, EVERY_DROP] >>
+     qpat_assum `!lbl i. FLOOKUP roots lbl = SOME i ==> _` drule >>
+     strip_tac >> simp[fn_insts_blocks_def, FILTER_APPEND, MAP_APPEND]) >>
+  qpat_x_assum `!bbs. EVERY _ bbs ==> _` (qspec_then `blocks` drule) >>
+  disch_then (pure_once_rewrite_tac o single) >>
+  drule fmp_lower_blocks_preserves_labels >>
+  disch_then (pure_once_rewrite_tac o single) >>
+  simp[rich_listTheory.FILTER_MAP, MAP_MAP_o, combinTheory.o_DEF]
 QED
