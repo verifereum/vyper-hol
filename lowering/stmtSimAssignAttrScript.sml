@@ -479,7 +479,6 @@ Theorem assign_attr_local_code_parts:
       unwrap_value cenv vv sn = (op, su) /\
       emit_void MSTORE [dst; op] su = ((), sf)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `~has_length_word (expr_type e)` by
     metis_tac[is_word_type_no_length_word] >>
@@ -487,9 +486,11 @@ Proof
   rename1 `FLOOKUP cenv.ce_vars id` >>
   qpat_x_assum `compile_stmt _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss())
-    [compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def, compile_get_target_ptr_def, compile_assign_value_def,
-     comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+    [compile_stmt_def, target_in_slot_storage_def,
+     exprLoweringTheory.expr_can_mutate_def, stmtLoweringTheory.target_to_expr_def,
+     compile_get_target_ptr_def, compile_target_reference_def,
+     compile_assign_value_def, comp_bind_def, comp_ignore_bind_def,
+     comp_return_def, LET_THM] >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
   rename1 `compile_expr _ _ _ _ = (vv, sm)` >> simp[] >>
   qmatch_goalsub_abbrev_tac `emit_op ADD [Var p; Lit (n2w off)] sm` >>
@@ -499,8 +500,6 @@ Proof
   rename1 `unwrap_value _ _ _ = (op, su)` >> simp[] >>
   Cases_on `emit_void MSTORE [dst; op] su` >>
   rename1 `emit_void _ _ _ = (u, sc)` >> Cases_on `u` >> simp[]
-*)
-  cheat
 QED
 
 (* ===== e, an ADD, and e's unwrap ===== *)
