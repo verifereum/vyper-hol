@@ -442,6 +442,15 @@ Proof
   gen_tac >> ho_match_mp_tac every_state_insts_ignore_bind >> simp[opcode_every_emit_void]
 QED
 
+Theorem outcomes_free_target_reference[local]:
+  EVERY (\i. P i.inst_opcode)
+    (state_insts (SND (compile_get_target_ptr compile_expr ce target st))) ==>
+  EVERY (\i. P i.inst_opcode)
+    (state_insts (SND (compile_target_reference compile_expr ce target st)))
+Proof
+  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY]
+QED
+
 Theorem outcomes_free_stmt_append:
   (!opc. opc <> CALL /\ opc <> STATICCALL /\ opc <> DELEGATECALL /\
          opc <> CREATE /\ opc <> CREATE2 /\ opc <> INVOKE /\
@@ -471,13 +480,9 @@ Proof
   strip_tac >> rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
   simp[Once compile_stmt_def] >>
   ho_match_mp_tac every_state_insts_bind >> conj_tac
-  >- (rpt strip_tac >>
-      `EVERY (\i. P i.inst_opcode)
-        (state_insts (SND (compile_get_target_ptr compile_expr ce target st)))` by
-        (irule (UNDISCH outcomes_free_get_target_ptr) >>
-         conj_tac >- (qexists_tac `R` >> simp[] >> metis_tac[]) >> simp[]) >>
-      Cases_on `compile_target_reference compile_expr ce target st` >>
-      fs[compile_get_target_ptr_def, comp_bind_def, comp_return_def]) >>
+  >- (rpt strip_tac >> irule outcomes_free_target_reference >>
+      irule (UNDISCH outcomes_free_get_target_ptr) >>
+      conj_tac >- (qexists_tac `R` >> simp[] >> metis_tac[]) >> simp[]) >>
   Cases >> simp[pairTheory.UNCURRY, LET_THM] >>
   ho_match_mp_tac every_state_insts_bind >> conj_tac
   >- (ho_match_mp_tac every_state_insts_lower_value >>
@@ -493,6 +498,84 @@ Proof
   gen_tac >> ho_match_mp_tac every_state_insts_bind >> conj_tac
   >- simp[every_state_insts_return] >> gen_tac >>
   simp[(c7 [outcomes_free_store_memory, outcomes_free_store_slots_mutual] outcomes_free_dynarray_append)]
+QED
+
+Theorem outcomes_free_stage_extend_source[local]:
+  (!opc. opc <> CALL /\ opc <> STATICCALL /\ opc <> DELEGATECALL /\
+         opc <> CREATE /\ opc <> CREATE2 /\ opc <> INVOKE /\
+         opc <> RETURNDATACOPY ==> P opc) ==>
+  !ce src src_ty elem st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+  EVERY (\i. P i.inst_opcode) (state_insts (SND (stage_extend_source ce src src_ty elem st)))
+Proof
+  strip_tac >> ntac 4 gen_tac >> Cases_on `src_ty = elem` >>
+  simp_tac bool_ss [stage_extend_source_def, LET_THM, compile_alloc_dynamic_def,
+    begin_slot_loop_def, end_slot_loop_def, comp_ignore_bind_def, comp_bind_assoc,
+    fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >> simp_tac (srw_ss()) [] >>
+  rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
+    gen_tac, disch_tac, irule every_state_insts_bind >> conj_tac,
+    CHANGED_TAC (simp[ASSUME base7_tm, opcode_every_emit_op, opcode_every_emit_void,
+      opcode_every_emit_inst, every_state_insts_return, every_state_insts_fresh_label,
+      every_state_insts_new_block, every_state_insts_fresh_var, b7 outcomes_free_copy_memory_dynamic,
+      b7 (cj 1 outcomes_free_typed_copy)])])
+QED
+
+Theorem outcomes_free_compile_extend_array[local]:
+  (!opc. opc <> CALL /\ opc <> STATICCALL /\ opc <> DELEGATECALL /\
+         opc <> CREATE /\ opc <> CREATE2 /\ opc <> INVOKE /\
+         opc <> RETURNDATACOPY ==> P opc) ==>
+  !ce dst loc elem cap src_ty vv st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+  EVERY (\i. P i.inst_opcode)
+    (state_insts (SND (compile_extend_array ce dst loc elem cap src_ty vv st)))
+Proof
+  strip_tac >> ntac 7 gen_tac >> Cases_on `loc` >>
+  simp_tac bool_ss [compile_extend_array_def, LET_THM, data_location_case_def] >>
+  rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
+    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac, gen_tac, disch_tac, irule every_state_insts_bind >> conj_tac,
+    CHANGED_TAC (simp[ASSUME base7_tm, opcode_every_emit_op, opcode_every_emit_void,
+      every_state_insts_return, b7 outcomes_free_unwrap_value, b7 outcomes_free_ptr_load,
+      b7 outcomes_free_ptr_store, b7 outcomes_free_copy_memory_dynamic,
+      b7 outcomes_free_stage_extend_source, b7 (cj 3 outcomes_free_store_slots_mutual),
+      c7 [outcomes_free_ptr_load, outcomes_free_ptr_store] outcomes_free_word_copy_base])])
+QED
+
+Theorem outcomes_free_stmt_extend:
+  (!opc. opc <> CALL /\ opc <> STATICCALL /\ opc <> DELEGATECALL /\
+         opc <> CREATE /\ opc <> CREATE2 /\ opc <> INVOKE /\
+         opc <> RETURNDATACOPY ==> P opc) ==>
+  (
+  (!ce ty e st.
+    (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+      EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
+                   ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
+    ~supported_expr_exists R e /\
+    ~supported_expr_exists extra_root e ==>
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode)
+      (state_insts (SND (compile_expr ce ty e st)))) ==>
+  !ce lc ty target e.
+  (!ann id args d. ~R (Call ann (IntCall id) args d) ==>
+    EVERY (\nd. ~supported_exprs_exists R (SND nd) /\
+                 ~supported_exprs_exists extra_root (SND nd)) ce.ce_func_defaults) /\
+  ~supported_stmt_expr_exists R (Extend target e) /\
+  ~supported_stmt_expr_exists extra_root (Extend target e) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+  EVERY (\i. P i.inst_opcode)
+    (state_insts (SND (compile_stmt ce lc ty (Extend target e) st)))
+  )
+Proof
+  strip_tac >>
+  strip_tac >> rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
+  simp[Once compile_stmt_def] >>
+  ho_match_mp_tac every_state_insts_bind >> conj_tac
+  >- (rpt strip_tac >> irule outcomes_free_target_reference >>
+      irule (UNDISCH outcomes_free_get_target_ptr) >>
+      conj_tac >- (qexists_tac `R` >> simp[] >> metis_tac[]) >> simp[]) >>
+  PairCases >> simp[pairTheory.UNCURRY, LET_THM] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[ASSUME base7_tm, opcode_every_emit_void]) >>
+  (ho_match_mp_tac every_state_insts_bind >> conj_tac
+   >- metis_tac[] >> gen_tac >>
+   simp[b7 outcomes_free_compile_extend_array, b7 outcomes_free_recheck_target,
+     every_state_insts_ignore_bind, every_state_insts_return])
 QED
 
 Theorem opcode_every_stmt_append:
