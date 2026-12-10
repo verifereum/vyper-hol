@@ -2573,29 +2573,38 @@ Theorem append_resolved_copy_code_parts[local]:
   compile_get_target_ptr compile_expr cenv bt sa =
     ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),sp) /\
   ~is_word_type elem ==>
-  c = cenv /\ ?sm raw tmp sc sd.
+  c = cenv /\ ?sm raw tmp sc sd ancestors sr.
+    compile_target_reference compile_expr cenv bt sa =
+      (((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),sp) /\
     lower_value compile_expr cenv elem e sp = (raw,sm) /\
-    compile_alloc_buffer (type_memory_bytes cenv elem) sm = (tmp,sc) /\
+    (if target_argument_overlap cenv.ce_modules bt e then
+       compile_recheck_target cenv ancestors else comp_return ()) sm = ((),sr) /\
+    compile_alloc_buffer (type_memory_bytes cenv elem) sr = (tmp,sc) /\
     compile_store_memory cenv raw tmp.buf_operand elem
       (lowered_value_type cenv e) sc = ((),sd) /\
     compile_dynarray_append cenv bop tmp.buf_operand (word_scale loc)
       (elem_size_in_location cenv loc elem) elem elem cap F loc sd = ((),sf)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
+  Cases_on `compile_target_reference compile_expr cenv bt sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (ref,sp')` >>
+  Cases_on `ref` >> rename1 `compile_target_reference _ _ _ _ = ((target_result,ancestors),_)` >>
+  fs[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
   qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
   simp[stmt_env_def, declare_stmt_local_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def, Once compile_stmt_def] >>
   Cases_on `lower_value compile_expr cenv elem e sp` >>
   rename1 `lower_value _ _ _ _ _ = (raw,sm)` >> simp[] >>
-  Cases_on `compile_alloc_buffer (type_memory_bytes cenv elem) sm` >>
+  qabbrev_tac `recheck = if target_argument_overlap cenv.ce_modules bt e then
+                           compile_recheck_target cenv ancestors else comp_return ()` >>
+  Cases_on `recheck sm` >> rename1 `recheck sm = (rechecked,sr)` >>
+  Cases_on `rechecked` >> simp[] >>
+  Cases_on `compile_alloc_buffer (type_memory_bytes cenv elem) sr` >>
   rename1 `compile_alloc_buffer _ _ = (tmp,sc)` >> simp[] >>
   Cases_on `compile_store_memory cenv raw tmp.buf_operand elem (lowered_value_type cenv e) sc` >>
   rename1 `compile_store_memory _ _ _ _ _ _ = (u,sd)` >>
   Cases_on `u` >> simp[] >> pairarg_tac >> simp[] >>
-  strip_tac >> gvs[]
-*)
-  cheat
+  unabbrev_all_tac >> strip_tac >> gvs[]
 QED
 
 Theorem append_memory_copy_suffix_parts[local]:
@@ -4011,6 +4020,25 @@ Proof
   qexistsl_tac [`H`,`ctx`,`cx`,`es`,`func`,`s0`,`sa`] >> simp[]
 QED
 
+Theorem named_append_copy_code_parts[local]:
+  stmt_env cenv lctx ty (Append (NameTarget id) e) sa = (c,sf) /\
+  compile_get_target_ptr compile_expr cenv (NameTarget id) sa =
+    ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),sp) /\
+  ~is_word_type elem ==>
+  c = cenv /\ ?sm raw tmp sc sd.
+    lower_value compile_expr cenv elem e sp = (raw,sm) /\
+    compile_alloc_buffer (type_memory_bytes cenv elem) sm = (tmp,sc) /\
+    compile_store_memory cenv raw tmp.buf_operand elem
+      (lowered_value_type cenv e) sc = ((),sd) /\
+    compile_dynarray_append cenv bop tmp.buf_operand (word_scale loc)
+      (elem_size_in_location cenv loc elem) elem elem cap F loc sd = ((),sf)
+Proof
+  strip_tac >> drule_all_then strip_assume_tac append_resolved_copy_code_parts >>
+  drule stmtSimAppendResolvedTheory.compile_target_reference_name_empty >>
+  simp[compile_recheck_target_def, comp_return_def] >>
+  strip_tac >> gvs[compile_recheck_target_def, comp_return_def] >> metis_tac[]
+QED
+
 Theorem body_append_local_nonword_frag_full:
   !cx id e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv
     env env' ret_ty lctx RetQ es elem cap.
@@ -4037,7 +4065,6 @@ Theorem body_append_local_nonword_frag_full:
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Append (NameTarget id) e)))
     (eval_stmt cx (Append (NameTarget id) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   drule_all append_local_copy_pre_mods >> strip_tac >>
   drule_all targetPlaceSimTheory.expr_sim_inv_local_mods >> strip_tac >>
@@ -4053,9 +4080,10 @@ Proof
     ((Var p,SOME LocMemory,SOME (ValPT (ArrayT elem (Dynamic cap)))),sa) /\
    compile_get_target_ptr compile_expr (gas_shadow_env T cenv) (NameTarget id) shadow_sa =
     ((Var p,SOME LocMemory,SOME (ValPT (ArrayT elem (Dynamic cap)))),shadow_sa)` by
-    simp[compile_get_target_ptr_def, comp_return_def] >>
+    simp[compile_get_target_ptr_def, compile_target_reference_def,
+         comp_bind_def, comp_return_def] >>
   qpat_assum `stmt_env _ _ _ (Append _ e) sa = _`
-    (mp_then (Pos hd) mp_tac append_resolved_copy_code_parts) >>
+    (mp_then (Pos hd) mp_tac named_append_copy_code_parts) >>
   simp[] >> strip_tac >> gvs[] >>
   irule gasOutcomeInitialDomainModsTheory.gas_outcome_full_mods_initial_domain >>
   conj_tac >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
@@ -4084,11 +4112,8 @@ Proof
   simp[] >>
   reverse conj_tac >- (rpt strip_tac >> gvs[] >> qexists_tac `cenv` >> simp[]) >>
   suspend "place"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[place]:
   `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (eval_target_place cx (NameTarget id))
@@ -4098,7 +4123,7 @@ Resume body_append_local_nonword_frag_full[place]:
     (irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >> simp[] >>
      qexistsl_tac [`G0`,`es`,`INL (MemoryPlace id [])`,`s0`,`tn0`] >>
      simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules]) >>
-  pure_once_rewrite_tac[vyperInterpreterTheory.evaluate_def] >>
+  pure_once_rewrite_tac[stmtSimAppendResolvedTheory.eval_append_name_no_recheck] >>
   pure_rewrite_tac[GSYM bind_assoc] >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_bind_all >>
   conj_tac >- simp[vyperStorageTraceTheory.storage_trace_frame_bind,
@@ -4117,9 +4142,7 @@ Resume body_append_local_nonword_frag_full[place]:
         G = G0 /\ tn = tn0 /\ u = s0` >> simp[] >>
   suspend "rhs_setup"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[rhs_setup]:
   rpt strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -4139,7 +4162,7 @@ Resume body_append_local_nonword_frag_full[rhs_setup]:
     (mp_tac o SRULE [gasShadowTheory.gas_shadow_stmt_def, gasShadowTheory.gas_shadow_expr_def]) >>
   strip_tac >>
   qpat_assum `stmt_env _ _ _ (Append (NameTarget _) (gas_shadow_expr _)) shadow_sa = _`
-    (mp_then (Pos hd) mp_tac append_resolved_copy_code_parts) >>
+    (mp_then (Pos hd) mp_tac named_append_copy_code_parts) >>
   simp[IgnAsm `mid = es with gas_obs := []`] >> strip_tac >>
   rename1 `lower_value compile_expr cenv elem e sa = (vop,sm)` >>
   rename1 `lower_value compile_expr _ elem (gas_shadow_expr e) shadow_sa = (vop',shadow_sm)` >>
@@ -4217,9 +4240,7 @@ Resume body_append_local_nonword_frag_full[rhs_setup]:
   conj_tac >- suspend "rhs_exit" >>
   simp_tac (srw_ss()) [Abbr `Q1`] >> suspend "rhs_success"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[rhs_exit]:
   simp[Abbr `R1`] >> rpt gen_tac >>
   rpt (pop_assum kall_tac) >>
@@ -4231,9 +4252,7 @@ Resume body_append_local_nonword_frag_full[rhs_exit]:
                               exprSimDefsTheory.halt_exit_def]) >>
   simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[rhs_success]:
   rpt strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid'.storage_trace) mid'.storage_trace` by
@@ -4279,11 +4298,9 @@ Resume body_append_local_nonword_frag_full[rhs_success]:
   qpat_x_assum `vop = Var src` SUBST_ALL_TAC >>
   suspend "stage_setup"
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[admissible]:
   qpat_assum `gas_admissible (eval_stmt _ _) _ es`
-    (mp_tac o ONCE_REWRITE_RULE [vyperInterpreterTheory.evaluate_def]) >>
+    (mp_tac o REWRITE_RULE [stmtSimAppendResolvedTheory.eval_append_name_no_recheck]) >>
   qpat_assum `!tail. eval_target_place _ _ (es with gas_obs := tail) = _` mp_tac >>
   qpat_assum `!tail. bind (eval_expr cx e) (read_result cx) _ = _` mp_tac >>
   qpat_assum `res = INL v` mp_tac >>
@@ -4301,9 +4318,7 @@ Resume body_append_local_nonword_frag_full[admissible]:
   simp[GSYM bind_assoc, Once bind_def] >> simp[Once bind_def, SF ETA_ss] >>
   disch_then (qspecl_then [`res'`,`ee`] mp_tac) >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[stage_setup]:
   drule_all_then strip_assume_tac append_local_copy_element_bound >>
   `type_memory_size tv + 64 < dimword (:256)` by
@@ -4356,9 +4371,7 @@ Resume body_append_local_nonword_frag_full[stage_setup]:
   qpat_x_assum `tmp.buf_operand = Var root` SUBST_ALL_TAC >>
   suspend "staged_suffix"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[staged_suffix]:
   `!H. valid_horizon cx st0 H mid'.storage_trace ==>
     stmt_state_rel H ctx func cenv cx mid' staged /\ storage_well_formed_on cx mid' (FST H) /\
@@ -4419,9 +4432,7 @@ Resume body_append_local_nonword_frag_full[staged_suffix]:
     (irule_at Any) >>
   simp[] >> suspend "staged_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[staged_post]:
   `gas_in.storage_trace = es.storage_trace /\ gas_in.scopes = es.scopes` by
     (qpat_assum `mid = es with gas_obs := []` (fn mid_eq =>
@@ -4471,9 +4482,7 @@ Resume body_append_local_nonword_frag_full[staged_post]:
   disch_then (qx_choose_then `cenvf` strip_assume_tac) >>
   conj_tac >- first_assum ACCEPT_TAC >> suspend "staged_frame"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_append_local_nonword_frag_full[staged_frame]:
   `sa.cs_next_id <= sm.cs_next_id /\ sa.cs_next_id <= sd.cs_next_id` by
     (fs[ci_mono_def] >> decide_tac) >>
@@ -4535,8 +4544,7 @@ Resume body_append_local_nonword_frag_full[staged_frame]:
     (qspecl_then [`aid`,`off`,`sz0`,`i`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
 QED
-*)
-(* Finalise body_append_local_nonword_frag_full *)
+Finalise body_append_local_nonword_frag_full
 
 Theorem append_subscript_operand_var[local]:
   (compile_mapping_subscript bop kop sa = (op,sb) \/
@@ -4582,37 +4590,51 @@ Theorem append_resolved_rhs_code_full:
   compile_get_target_ptr compile_expr cenv bt sa =
     ((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),sp) /\
   fn_has_code sp sf func ==>
-  ?vop sm. lower_value compile_expr cenv elem e sp = (vop,sm) /\
-    ci_mono sp sm /\ ci_mono sm sf /\
-    fn_has_code sp sm func /\ fn_has_code sm sf func /\
+  ?vop sm ancestors sr.
+    compile_target_reference compile_expr cenv bt sa =
+      (((bop,SOME loc,SOME (ValPT (ArrayT elem (Dynamic cap)))),ancestors),sp) /\
+    lower_value compile_expr cenv elem e sp = (vop,sm) /\
+    (if target_argument_overlap cenv.ce_modules bt e then
+       compile_recheck_target cenv ancestors else comp_return ()) sm = ((),sr) /\
+    ci_mono sp sm /\ ci_mono sm sr /\ ci_mono sr sf /\ ci_mono sm sf /\
+    fn_has_code sp sm func /\ fn_has_code sm sr func /\
+    fn_has_code sr sf func /\ fn_has_code sm sf func /\
     (if is_word_type elem then
       compile_dynarray_append cenv bop vop (word_scale loc)
         (elem_size_in_location cenv loc elem) elem (lowered_value_type cenv e)
-        cap T loc sm = ((),sf)
-    else ?tmp sc sd. compile_alloc_buffer (type_memory_bytes cenv elem) sm = (tmp,sc) /\
+        cap T loc sr = ((),sf)
+    else ?tmp sc sd. compile_alloc_buffer (type_memory_bytes cenv elem) sr = (tmp,sc) /\
       compile_store_memory cenv vop tmp.buf_operand elem
         (lowered_value_type cenv e) sc = ((),sd) /\
       compile_dynarray_append cenv bop tmp.buf_operand (word_scale loc)
         (elem_size_in_location cenv loc elem) elem elem cap F loc sd = ((),sf))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> Cases_on `is_word_type elem`
   >- (drule_all_then strip_assume_tac stmtSimAppendResolvedTheory.append_resolved_word_code_parts >>
-      `ci_mono sp sm /\ ci_mono sm sf` by
-        metis_tac[ci_mono_lower_value_compile_expr,ci_mono_compile_dynarray_append,pairTheory.SND] >>
-      qexistsl_tac [`vop`,`sm`] >> simp[] >>
-      irule fragExecTheory.fn_has_code_split >> fs[ci_mono_def]) >>
+      `ci_mono sp sm` by metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
+      `ci_mono sm sr` by
+        (Cases_on `target_argument_overlap cenv.ce_modules bt e` >>
+         fs[comp_return_def, ci_mono_refl] >>
+         metis_tac[ci_mono_compile_recheck_target, pairTheory.SND]) >>
+      `ci_mono sr sf` by metis_tac[ci_mono_compile_dynarray_append, pairTheory.SND] >>
+      `ci_mono sm sf` by metis_tac[ci_mono_trans] >>
+      qexistsl_tac [`vop`,`sm`,`ancestors`,`sr`] >> simp[] >>
+      fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]) >>
   drule_all_then strip_assume_tac append_resolved_copy_code_parts >>
-  `ci_mono sp sm /\ ci_mono sm sf` by
-    metis_tac[ci_mono_lower_value_compile_expr,ci_mono_compile_dynarray_append,
-      ci_mono_compile_alloc_buffer,ci_mono_compile_store_memory,
-      exprLoweringPropsTheory.ci_mono_trans,pairTheory.SND] >>
-  qexistsl_tac [`raw`,`sm`] >> simp[] >>
-  `fn_has_code sp sm func /\ fn_has_code sm sf func` by
-    (irule fragExecTheory.fn_has_code_split >> fs[ci_mono_def]) >>
+  `ci_mono sp sm` by metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
+  `ci_mono sm sr` by
+    (Cases_on `target_argument_overlap cenv.ce_modules bt e` >>
+     fs[comp_return_def, ci_mono_refl] >>
+     metis_tac[ci_mono_compile_recheck_target, pairTheory.SND]) >>
+  `ci_mono sr sf` by
+    metis_tac[ci_mono_compile_dynarray_append, ci_mono_compile_alloc_buffer,
+      ci_mono_compile_store_memory, ci_mono_trans, pairTheory.SND] >>
+  `ci_mono sm sf` by metis_tac[ci_mono_trans] >>
+  qexistsl_tac [`raw`,`sm`,`ancestors`,`sr`] >> simp[] >>
+  `fn_has_code sp sm func /\ fn_has_code sm sr func /\
+   fn_has_code sr sf func /\ fn_has_code sm sf func` by
+    (fs[ci_mono_def] >> metis_tac[fragExecTheory.fn_has_code_split]) >>
   simp[] >> qexistsl_tac [`tmp`,`sc`,`sd`] >> simp[]
-*)
-  cheat
 QED
 
 Theorem append_memory_word_uses_store[local]:
