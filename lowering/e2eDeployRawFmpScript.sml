@@ -2,7 +2,7 @@
 Theory e2eDeployRawFmp
 Ancestors linkedDeployEntry[qualified]
   e2eDeployDefs ctorDeployDefs ctorDeployInitcode ctorDeployInitcodeAsm
-  deployUnitExecution compileVyper o1PassContract lowerDloadDefs e2eEntry
+  deployUnitExecution compileVyper o1PassContract lowerDloadDefs e2eEntry deployRawVariant
   asmOptimizer vyperTypeContractSoundness vyperCompiler stackPlanGen list arithmetic
   ctorDeployEntryTransport ctorDeployBodyJoint ctorDeployShape deployUnitExecutionTransport
   deployDynamicMemory loweringShapeSource ptrDiscipline callTrace unitTransformDefs venomState
@@ -49,22 +49,19 @@ Theorem deploy_raw_fmp_exists:
     deploy_phases policy tops (assemble prog, runtime_bc)
       (rpolicy, dunit, dout, prog, cplan) ==>
     ?fmp:bytes32.
-      w2n (opt_deploy_entry_state_own prog prog' cplan tops es).vs_initial_fmp <=
-        w2n fmp /\
+      fmp_variant_room (SOME fmp) dout.po_unit.cu_context
+        (opt_deploy_entry_state_own prog prog' cplan tops es) /\
       w2n fmp < 2 ** 254 /\
       imm_len tops + unit_alloca_budget dunit.cu_context +
         32 * ctx_dload_count dunit.cu_context <= w2n fmp
 Proof
   rpt gen_tac >>
   disch_then (strip_assume_tac o REWRITE_RULE [deploy_phases_def]) >>
-  `cplan.cp_initial_fmp < 2 ** 254` by
-    (fs[generate_context_plan_def] >>
-     drule generate_context_plan_with_headroom >> simp[]) >>
-  simp[opt_deploy_entry_state_own_def] >>
-  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-    linkedDeployEntryTheory.deploy_raw_fmp_exists_mods) >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+    `C` |-> `dout.po_unit.cu_context`] deploy_raw_fmp_exists_mods_room) >>
   simp[compileUnitTheory.lower_vyper_deploy_unit_mods_singleton,
-       immSectionDeadTheory.imm_len_mods_singleton]
+       immSectionDeadTheory.imm_len_mods_singleton,
+       fmp_variant_room_def, opt_deploy_entry_state_own_def]
 QED
 
 Theorem selected_raw_entry_fields[local]:

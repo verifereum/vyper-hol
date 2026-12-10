@@ -6,7 +6,7 @@ Ancestors
   staticAbortAsmOptCorrect codegenStaticAbort contextRawReachable contextStaticAbortRel
   e2eModsDefs e2eDeployModsDefs compileUnit e2eComposition bodyInvSplit
   linkedCompilePhases linkedCallPremises runtimeUnitShapeMods ctorDeployShapeMods
-  linkedCallStorage linkedDeployEntry linkedFrameGas linkedRawUnitShape linkedCallEntry
+  linkedCallStorage linkedDeployEntry deployRawVariant linkedFrameGas linkedRawUnitShape linkedCallEntry
   linkedOutputLayout linkedUnitMemory lowerDloadDefs e2eProducers unitTransformDefs deployRuntimeSuffix
   linkedRuntimeLabelReadiness linkedDeployLabelReadiness sourceLabelFlow
   sourceUnitExecutionMods sourceUnitExecution vyperLoweringCorrect loweringStateRelDefs
@@ -211,7 +211,6 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
   (assembly_target_safe rpolicy.rpol_target prog') ⇒
   (runtime_bc = assemble prog') ⇒
   (assemble prog' ≠ []) ⇒
-  (cplan.cp_initial_fmp < 2 ** 254) ⇒
   (w2n vs.vs_initial_fmp ≤ w2n fmp) ⇒
   (w2n fmp < 2 ** 254) ⇒
   (unit_alloca_budget runtime_unit.cu_context +
@@ -219,9 +218,6 @@ Theorem vyper_call_correct_mods_linked_runtime_replay_result_lifted[local]:
   (o1_initial_state_ok vs) ⇒
   (vs.vs_fmp = vs.vs_initial_fmp) ⇒
   (vs.vs_initial_fmp = n2w cplan.cp_initial_fmp) ⇒
-  (∀eom.
-         max_live_eom runtime_out.po_unit.cu_context = SOME eom ⇒
-         eom ≤ w2n vs.vs_initial_fmp) ⇒
   (call_state_rel_mods mods exps (assemble prog') am tx es) ⇒
   (code_layout_valid vs) ⇒
   (initial_venom_state_rel_mods mods am tx vs) ⇒
@@ -561,26 +557,25 @@ Proof
     (qspecl_then [`fin`, `rpolicy`, `runtime_out.po_unit`, `prog`, `prog'`]
        mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
      asm_rewrite_tac[]) >>
-  `cplan.cp_initial_fmp < 2 ** 254` by
-    (fs[generate_context_plan_def] >>
-     drule generate_context_plan_with_headroom >> simp[]) >>
   `?fmp:bytes32.
-    w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) /\
     w2n fmp < 2 ** 254 /\
     unit_alloca_budget runtime_unit.cu_context +
       32 * ctx_dload_count runtime_unit.cu_context <= w2n fmp` by
-    (irule call_raw_fmp_exists_mods >> asm_rewrite_tac[]) >>
+    (irule generated_context_raw_fmp >> conj_tac
+     >- (drule lowering_context_ok_static_headroom >>
+         simp[ctx_dload_count_def, rich_listTheory.FILTER_FLAT, rich_listTheory.LENGTH_FLAT,
+              MAP_MAP_o, combinTheory.o_DEF]) >>
+     qexists_tac `cplan` >> simp[opt_entry_state_own_def, entry_venom_state_def]) >>
+  `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
   `o1_initial_state_ok (opt_entry_state_own prog prog' cplan es) /\
    (opt_entry_state_own prog prog' cplan es).vs_fmp =
      (opt_entry_state_own prog prog' cplan es).vs_initial_fmp /\
    (opt_entry_state_own prog prog' cplan es).vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     simp[opt_entry_state_own_def, entry_venom_state_def, o1_initial_state_ok_def,
          init_venom_state_def] >>
-  `!eom. max_live_eom runtime_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp` by
-    (qspecl_then [`runtime_out.po_unit.cu_context`, `cplan`,
-        `opt_entry_state_own prog prog' cplan es`]
-       mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
   `call_state_rel_mods mods exps (assemble prog') am tx es` by fs[] >>
   `code_layout_valid (opt_entry_state_own prog prog' cplan es)` by
     (qspecl_then [`fin`, `mods`, `exps`, `rpolicy`, `prog`, `prog'`,
@@ -788,12 +783,13 @@ Proof
             `start.vs_initial_fmp = vs.vs_initial_fmp` by
               (qpat_assum `start = vs \/ start = static_shadow vs`
                  (DISJ_CASES_THEN SUBST1_TAC) >> simp[static_shadow_def]) >>
+            `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context start` by
+              fs[fmp_variant_room_def] >>
             qspecl_then [`rpolicy`, `runtime_unit`, `runtime_out`, `start`,
                          `fmp`, `n`, `revert_post`]
               mp_tac e2eCorrectnessTheory.o1_pipeline_reverts_empty_from_raw >>
             impl_tac
-            >- (qpat_assum `start.vs_initial_fmp = vs.vs_initial_fmp` SUBST1_TAC >>
-                rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
                 qx_gen_tac `vi` >> strip_tac >>
                 qpat_assum `!start vi. (start = _ \/ _) /\ raw_variant _ vi start ==> _`
                   (qspecl_then [`start`, `vi`] mp_tac) >>
@@ -1011,6 +1007,8 @@ Resume vyper_call_correct_guarded_mods[linked_runtime_focus_replay]:
                     vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)) =
          markf gs ++ extra` by
     (qunabbrev_tac `project_site` >> suspend "linked_runtime_raw_focus") >>
+  `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context vs` by
+    fs[Abbr `vs`] >>
   mp_tac (Q.INST [`unit` |-> `runtime_unit`, `out` |-> `runtime_out`,
     `vs0` |-> `vs`, `cpl` |-> `cplan`, `es0` |-> `es`,
     `nm` |-> `"__entry"`, `entryfn` |-> `entry_fn`, `lbl` |-> `"__entry"`,
@@ -1695,10 +1693,12 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
           vs_alloca_next := imm_len_mods mods)) ⇒
   (deploy_state_rel_mods mods exps (assemble prog') am tx es) ⇒
   (tx with code := vs.vs_code = tx) ⇒
-  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
+  (fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es)) ⇒
   (w2n fmp < 2 ** 254) ⇒
   (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
        32 * ctx_dload_count deploy_unit.cu_context ≤ w2n fmp) ⇒
+  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
   (imm_len_mods mods < dimword (:256)) ⇒
   (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
   (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
@@ -1755,9 +1755,7 @@ Theorem e2e_deploy_correctness_mods_linked_present_deploy_accepted_value_body_li
   (vs.vs_alloca_next = imm_len_mods mods) ⇒
   (vs.vs_outcomes = os) ⇒
   (vs.vs_gas_readings = gas_readings es) ⇒
-  (∀eom.
-          max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
-          eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs) ⇒
   (fin = K SOME ⇒
         initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
           (shadow_head es)) ⇒
@@ -2180,12 +2178,15 @@ Proof
          `prog'`, `cplan`, `es`] mp_tac deploy_own_txp_identity_mods >>
      simp[Abbr `vs`]) >>
   `?fmp:bytes32.
-    w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) /\
     w2n fmp < 2 ** 254 /\
     imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
       32 * ctx_dload_count deploy_unit.cu_context <= w2n fmp` by
-    (irule deploy_raw_fmp_exists_mods >> asm_rewrite_tac[] >>
+    (irule deploy_raw_fmp_exists_mods_room >> asm_rewrite_tac[] >>
      qexistsl [`exps`, `rpolicy`, `runtime_bc`] >> asm_rewrite_tac[]) >>
+  `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
   `imm_len_mods mods < dimword (:256)` by
     (qpat_assum `imm_len_mods mods + _ + _ <= _` mp_tac >>
      qpat_assum `w2n fmp < 2 ** 254` mp_tac >>
@@ -2215,10 +2216,9 @@ Proof
    vs.vs_outcomes = MAP SND (call_trace es) /\ vs.vs_gas_readings = gas_readings es` by
     simp[Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def,
          init_venom_state_def, o1_initial_state_ok_def] >>
-  `!eom. max_live_eom deploy_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n vs.vs_initial_fmp` by
-    (qspecl_then [`deploy_out.po_unit.cu_context`, `cplan`, `vs`]
-      mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
+  `fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs` by
+    (qpat_assum `fmp_variant_room (SOME fmp) _ (opt_entry_state_own _ _ _ _)` mp_tac >>
+     simp[NoAsms, fmp_variant_room_def, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def]) >>
   `fin = K SOME ==> initial_ctx_rel cplan prog deploy_out.po_unit.cu_context vs
         (shadow_head es)` by linked_deploy_identity_entry_tac ``es:execution_state`` >>
   `!fuel. o1_lowered_inv deploy_out.po_unit.cu_context vs /\
@@ -10974,10 +10974,12 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
   (off < dimword (:256)) ⇒
   (cplan.cp_initial_fmp < 2 ** 254) ⇒
   (assemble prog' ≠ []) ⇒
-  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
+  (fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es)) ⇒
   (w2n fmp < 2 ** 254) ⇒
   (imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
        32 * ctx_dload_count deploy_unit.cu_context ≤ w2n fmp) ⇒
+  (w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp ≤ w2n fmp) ⇒
   (imm_len_mods mods < dimword (:256)) ⇒
   (fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context) ⇒
   (reserved_intervals_wf deploy_unit.cu_context.ctx_global_reserved) ⇒
@@ -10993,7 +10995,7 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
          EVERY (λfn. fn.fn_eom = NONE) deploy_unit.cu_context.ctx_functions ∧
          fixed_region_reserved (imm_len_mods mods) deploy_unit.cu_context ∧
          dead_wf D ∧ vs.vs_initial_fmp = n2w cplan.cp_initial_fmp ∧
-         w2n vs.vs_initial_fmp ≤ w2n fmp ∧
+         fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs ∧
          (∀vs_in.
             raw_variant fmp vs_in vs ⇒
             raw_unit_memory_ok deploy_unit.cu_context vs_in ∧
@@ -11065,9 +11067,7 @@ Theorem e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_
   (w2n vs.vs_initial_fmp ≤ w2n fmp) ⇒
   (vs.vs_outcomes = MAP SND (call_trace eg)) ⇒
   (vs.vs_gas_readings = gas_readings eg) ⇒
-  (∀eom.
-         max_live_eom deploy_out.po_unit.cu_context = SOME eom ⇒
-         eom ≤ w2n vs.vs_initial_fmp) ⇒
+  (fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs) ⇒
   (Abbrev
          (D =
           <|d_stor := K (K 𝕌(:256 word # num));
@@ -11430,12 +11430,15 @@ Proof
        mp_tac e2eCorrectnessTheory.finalized_assembly_nonempty >>
      asm_rewrite_tac[]) >>
   `?fmp:bytes32.
-    w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) /\
     w2n fmp < 2 ** 254 /\
     imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
       32 * ctx_dload_count deploy_unit.cu_context <= w2n fmp` by
-    (irule deploy_raw_fmp_exists_mods >> asm_rewrite_tac[] >>
+    (irule deploy_raw_fmp_exists_mods_room >> asm_rewrite_tac[] >>
      qexistsl [`exps`, `rpolicy`, `runtime_bc`] >> asm_rewrite_tac[]) >>
+  `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
   `imm_len_mods mods < dimword (:256)` by
     (qpat_assum `imm_len_mods mods + _ + _ <= _` mp_tac >>
      qpat_assum `w2n fmp < 2 ** 254` mp_tac >>
@@ -11513,10 +11516,9 @@ Proof
        qpat_assum `~ctxt.msgParams.static` (fn hstatic =>
          simp[NoAsms, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def,
               init_venom_state_def, o1_initial_state_ok_def, hctx, hstatic]))) >>
-  `!eom. max_live_eom deploy_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n vs.vs_initial_fmp` by
-    (qspecl_then [`deploy_out.po_unit.cu_context`, `cplan`, `vs`]
-      mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
+  `fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs` by
+    (qpat_assum `fmp_variant_room (SOME fmp) _ (opt_entry_state_own _ _ _ _)` mp_tac >>
+     simp[NoAsms, fmp_variant_room_def, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def]) >>
   `o1_lowered_inv deploy_out.po_unit.cu_context vs /\
     code_end_offset_ok (raw_reachable vs) deploy_out.po_unit.cu_context /\
     venom_run_bounded fuel' M deploy_out.po_unit.cu_context vs /\
@@ -12264,9 +12266,6 @@ Resume e2e_deploy_gas_sufficient_mods_linked_present_deploy_gas_accepted_value_b
      asm "linked_accepted_gas_create_size" ACCEPT_TAC) >>
   `fmp_free_ctx deploy_unit.cu_context` by
     (irule source_fmp_free >> conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-  `fmp_variant_room (SOME fmp) deploy_out.po_unit.cu_context vs` by
-    (PURE_REWRITE_TAC [fmp_variant_room_def] >>
-     conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
   `!vi. raw_variant fmp vi vs ==>
       o1_pre_walk_inv D deploy_unit.cu_context vi /\
       mem_inv (\ctx fn inst s. inst_dload_in_section inst s /\
@@ -12584,22 +12583,24 @@ Proof
     (fs[generate_context_plan_def] >>
      drule generate_context_plan_with_headroom >> simp[]) >>
   `?fmp:bytes32.
-    w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context
+      (opt_entry_state_own prog prog' cplan es) /\
     w2n fmp < 2 ** 254 /\
     unit_alloca_budget runtime_unit.cu_context +
       32 * ctx_dload_count runtime_unit.cu_context <= w2n fmp` by
-    (irule call_raw_fmp_exists_mods >> asm_rewrite_tac[]) >>
+    (irule generated_context_raw_fmp >> conj_tac
+     >- (drule lowering_context_ok_static_headroom >>
+         simp[ctx_dload_count_def, rich_listTheory.FILTER_FLAT, rich_listTheory.LENGTH_FLAT,
+              MAP_MAP_o, combinTheory.o_DEF]) >>
+     qexists_tac `cplan` >> simp[opt_entry_state_own_def, entry_venom_state_def]) >>
+  `w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
   `o1_initial_state_ok (opt_entry_state_own prog prog' cplan es) /\
    (opt_entry_state_own prog prog' cplan es).vs_fmp =
      (opt_entry_state_own prog prog' cplan es).vs_initial_fmp /\
    (opt_entry_state_own prog prog' cplan es).vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     simp[opt_entry_state_own_def, entry_venom_state_def, o1_initial_state_ok_def,
          init_venom_state_def] >>
-  `!eom. max_live_eom runtime_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n (opt_entry_state_own prog prog' cplan es).vs_initial_fmp` by
-    (qspecl_then [`runtime_out.po_unit.cu_context`, `cplan`,
-        `opt_entry_state_own prog prog' cplan es`]
-       mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
   `call_state_rel_mods mods exps (assemble prog') am tx es` by fs[] >>
   `code_layout_valid (opt_entry_state_own prog prog' cplan es)` by
     (qspecl_then [`fin`, `mods`, `exps`, `rpolicy`, `prog`, `prog'`,
@@ -12720,10 +12721,9 @@ Proof
   `LENGTH vs.vs_data_section < dimword (:256) DIV 2` by
     (mp_tac (Q.INST [`vs` |-> `vs`, `prefix` |-> `assemble prog'`]
        e2eCorrectnessTheory.data_section_length_bound) >> asm_rewrite_tac[]) >>
-  `!eom. max_live_eom runtime_out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n vs.vs_initial_fmp` by
-    (qspecl_then [`runtime_out.po_unit.cu_context`, `cplan`, `vs`]
-      mp_tac o1PipelineCorrectTheory.generate_context_plan_eom_room >> simp[]) >>
+  `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context vs` by
+    (qpat_assum `fmp_variant_room (SOME fmp) _ (opt_entry_state_own _ _ _ _)` mp_tac >>
+     simp[NoAsms, fmp_variant_room_def, Abbr `vs`, opt_entry_state_own_def, entry_venom_state_def]) >>
   `o1_lowered_inv runtime_out.po_unit.cu_context vs /\
     code_end_offset_ok (raw_reachable vs) runtime_out.po_unit.cu_context /\
     venom_run_bounded fuel' M runtime_out.po_unit.cu_context vs /\
@@ -12897,9 +12897,6 @@ Resume vyper_call_gas_sufficient_mods[linked_runtime_gas_bound]:
   conj_tac
   >- (`fmp_free_ctx runtime_unit.cu_context` by
         (irule source_fmp_free >> conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-      `fmp_variant_room (SOME fmp) runtime_out.po_unit.cu_context vs` by
-        (PURE_REWRITE_TAC [fmp_variant_room_def] >>
-         conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
       mp_tac (Q.INST [`mods` |-> `mods`, `exps` |-> `exps`, `am` |-> `am`,
         `tx` |-> `tx`, `rpolicy` |-> `rpolicy`, `unit` |-> `runtime_unit`,
         `out` |-> `runtime_out`, `vs` |-> `vs`, `D` |-> `D`, `fmp` |-> `fmp`]
