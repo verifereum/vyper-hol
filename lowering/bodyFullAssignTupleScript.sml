@@ -6981,7 +6981,7 @@ Theorem tuple_assign_exact_rhs_parts:
       (gas_shadow_expr e) shadow_sa = (op,shadow_su) /\
     fn_has_code sa su func /\ fn_has_code shadow_sa shadow_su shadow_func /\
     gas_shadow_state su shadow_su /\
-    (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+    (if vv_location vv = SOME LocMemory /\
         EXISTS (\t. ~is_word_type t) tys /\
         0 < SUM (MAP (type_memory_bytes cenv) tys) then
        comp_bind (compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys)))
@@ -7002,7 +7002,6 @@ Theorem tuple_assign_exact_rhs_parts:
     sa.cs_next_var <= su.cs_next_var /\ su.cs_next_var <= sl.cs_next_var /\
     sl.cs_next_var <= ss.cs_next_var /\ ss.cs_next_var <= sb.cs_next_var
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `supported_expr tops e /\
    EVERY (\g. case g of BaseTarget bt => supported_target tops bindings bt
@@ -7047,8 +7046,7 @@ Proof
   map_every (fn pat => qpat_x_assum pat SUBST_ALL_TAC)
     [`c = cenv`, `svv = vv`, `sop = op`, `shadow_c = gas_shadow_env T cenv`] >>
   RULE_ASSUM_TAC (SIMP_RULE (srw_ss())
-    [gasShadowCompileStmtBaseTheory.gas_shadow_is_memory_view,
-     gasShadowCompileBaseTheory.type_memory_bytes_gas_shadow_env,
+    [gasShadowCompileBaseTheory.type_memory_bytes_gas_shadow_env,
      gasShadowCompileStmtBaseTheory.compile_tuple_load_all_gas_shadow_env]) >>
   qpat_assum `(if _ then _ else _) su = (staged,sl)` (fn stage =>
     let val f = rator (lhs (concl stage)) in
@@ -7070,8 +7068,6 @@ Proof
     metis_tac[fn_has_code_split,cs_extends_trans] >>
   simp[] >>
   qexists_tac `sss` >> gvs[]
-*)
-  cheat
 QED
 
 Theorem tuple_exact_store_head_code:
@@ -12362,16 +12358,13 @@ Theorem tuple_widened_rhs_code_parts:
       (gas_shadow_expr e) shadow_sa = (op,shadow_su) /\
     gas_shadow_state su shadow_su /\
     fn_has_code sa su func /\ fn_has_code shadow_sa shadow_su shadow_func /\
-    compile_tuple_unpack cenv (lowered_value_type cenv e) F gs op su = ((),sb) /\
-    compile_tuple_unpack (gas_shadow_env T cenv) (lowered_value_type cenv e) F
+    compile_tuple_unpack cenv (lowered_value_type cenv e) (vv_location vv = SOME LocMemory) gs op su = ((),sb) /\
+    compile_tuple_unpack (gas_shadow_env T cenv) (lowered_value_type cenv e) (vv_location vv = SOME LocMemory)
       (MAP gas_shadow_assignment gs) op shadow_su = ((),shadow_sb) /\
     cs_extends sa su /\ cs_extends su sb /\
     cs_extends shadow_sa shadow_su /\ cs_extends shadow_su shadow_sb
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
-  `~is_memory_view e` by
-    (Cases_on `e` >> simp[is_memory_view_def] >> gvs[lowered_value_type_def]) >>
   qpat_x_assum `stmt_env _ _ _ (Assign (TupleTarget gs) e) sa = _` mp_tac >>
   simp[NoAsms,stmt_env_def,declare_stmt_local_def,Once compile_stmt_def,
        comp_bind_def,comp_ignore_bind_def,comp_return_def] >>
@@ -12379,7 +12372,7 @@ Proof
   rename1 `compile_expr _ _ _ _ = (vv,sc)` >>
   Cases_on `unwrap_value cenv vv sc` >>
   rename1 `unwrap_value _ _ _ = (op,su)` >> simp[] >>
-  Cases_on `compile_tuple_unpack cenv (lowered_value_type cenv e) F gs op su` >>
+  Cases_on `compile_tuple_unpack cenv (lowered_value_type cenv e) (vv_location vv = SOME LocMemory) gs op su` >>
   simp[] >> strip_tac >> gvs[] >>
   rename1 `fn_has_code sa sb func` >>
   `lower_value compile_expr cenv (expr_type e) e sa = (op,su)` by
@@ -12400,8 +12393,15 @@ Proof
        comp_bind_def,comp_ignore_bind_def,comp_return_def] >>
   Cases_on `compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e) shadow_sa` >>
   rename1 `compile_expr _ _ (gas_shadow_expr e) _ = (shadow_vv,shadow_sc)` >>
-  Cases_on `unwrap_value cenv shadow_vv shadow_sc` >>
-  rename1 `unwrap_value _ shadow_vv _ = (op',su')` >> simp[] >> strip_tac >>
+  `shadow_vv = vv` by
+    (`gas_shadow_compiles (compile_expr cenv (expr_type e) e)
+       (compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e))` by
+       irule gas_shadow_stmt_compile_expr_env >>
+     pop_assum (qspecl_then [`sa`,`shadow_sa`] mp_tac o REWRITE_RULE [gas_shadow_compiles_def]) >>
+     simp[]) >>
+  qpat_x_assum `shadow_vv = vv` SUBST_ALL_TAC >>
+  Cases_on `unwrap_value cenv vv shadow_sc` >>
+  rename1 `unwrap_value _ vv _ = (op',su')` >> simp[] >> strip_tac >>
   `op' = op /\ su' = shadow_su` by
     (qpat_x_assum `lower_value _ _ _ (gas_shadow_expr e) _ = _` mp_tac >>
      simp[lower_value_def,comp_bind_def]) >>
@@ -12409,17 +12409,15 @@ Proof
   `lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
      (gas_shadow_expr e) shadow_sa = (op,shadow_su)` by
     simp[lower_value_def,comp_bind_def] >>
-  `compile_tuple_unpack (gas_shadow_env T cenv) (lowered_value_type cenv e) F
+  `compile_tuple_unpack (gas_shadow_env T cenv) (lowered_value_type cenv e) (vv_location vv = SOME LocMemory)
      (MAP gas_shadow_assignment gs) op shadow_su = ((),shadow_sb)` by
-    (Cases_on `compile_tuple_unpack (gas_shadow_env T cenv) (lowered_value_type cenv e) F
+    (Cases_on `compile_tuple_unpack (gas_shadow_env T cenv) (lowered_value_type cenv e) (vv_location vv = SOME LocMemory)
        (MAP gas_shadow_assignment gs) op shadow_su` >> gvs[]) >>
   `cs_extends su sb /\ cs_extends shadow_su shadow_sb` by
     metis_tac[cj 4 ci_mono_return_helpers,ci_mono_def,pairTheory.SND] >>
   `cs_extends sa su /\ cs_extends shadow_sa shadow_su` by
     metis_tac[cj 2 compile_expr_grows] >>
   simp[] >> metis_tac[fn_has_code_split]
-*)
-  cheat
 QED
 
 Theorem tuple_widened_load_entry_zero:
