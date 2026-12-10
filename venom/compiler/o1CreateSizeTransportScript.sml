@@ -370,7 +370,14 @@ Proof
   metis_tac[ld_annotated_erasure, frameRawProjectionTheory.frame_reachable_raw]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+Triviality fmp_reached_create_size:
+  fmp_stage_ctx rp D C CT v vt fmp eom /\ o1_ctx_shape CT /\
+  raw_reachable vt CT fnT i t /\
+  ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
+   (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;off;sz;salt])) /\
+  eval_operand sz t = SOME nbytes ==>
+  ?fn s. raw_reachable v C fn i s /\ s.vs_outcomes = t.vs_outcomes /\
+    eval_operand sz s = SOME nbytes
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule create_size_operand_scalar >> strip_tac >>
@@ -403,18 +410,6 @@ Proof
   conj_tac
   >- metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
   metis_tac[optionTheory.SOME_11]
-QED
-*)
-Triviality fmp_reached_create_size:
-  fmp_stage_ctx rp D C CT v vt fmp eom /\ o1_ctx_shape CT /\
-  raw_reachable vt CT fnT i t /\
-  ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
-   (i.inst_opcode = CREATE2 /\ i.inst_operands = [value;off;sz;salt])) /\
-  eval_operand sz t = SOME nbytes ==>
-  ?fn s. raw_reachable v C fn i s /\ s.vs_outcomes = t.vs_outcomes /\
-    eval_operand sz s = SOME nbytes
-Proof
-  cheat
 QED
 
 Triviality concretize_reached_create_size:
