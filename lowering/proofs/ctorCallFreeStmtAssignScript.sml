@@ -353,6 +353,19 @@ Proof
   strip_tac >> match_mp_tac outcomes_free_stmt_augassign >> simp[]
 QED
 
+Theorem outcomes_free_recheck_target[local]:
+  (!opc. MEM opc [ADD; MLOAD; SLOAD; TLOAD; ILOAD; DLOAD; CALLDATALOAD; LT; ASSERT] ==> P opc) ==>
+  !ancestors ce st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+  EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_recheck_target ce ancestors st)))
+Proof
+  simp[DISJ_IMP_THM, FORALL_AND_THM] >> strip_tac >> Induct >>
+  simp[compile_recheck_target_def, every_state_insts_return] >>
+  PairCases >> simp[compile_recheck_target_def] >> gen_tac >>
+  ho_match_mp_tac every_state_insts_bind >> simp[outcomes_free_ptr_load] >>
+  gen_tac >> ho_match_mp_tac every_state_insts_bind >> simp[opcode_every_emit_op] >>
+  gen_tac >> ho_match_mp_tac every_state_insts_ignore_bind >> simp[opcode_every_emit_void]
+QED
+
 Theorem outcomes_free_stmt_append:
   (!opc. opc <> CALL /\ opc <> STATICCALL /\ opc <> DELEGATECALL /\
          opc <> CREATE /\ opc <> CREATE2 /\ opc <> INVOKE /\
@@ -378,17 +391,24 @@ Theorem outcomes_free_stmt_append:
     (state_insts (SND (compile_stmt ce lc ty (Append target e) st)))
   )
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   strip_tac >> rpt gen_tac >> simp[supported_stmt_expr_exists_def] >> strip_tac >>
   simp[Once compile_stmt_def] >>
   ho_match_mp_tac every_state_insts_bind >> conj_tac
-  >- (rpt strip_tac >> irule (UNDISCH outcomes_free_get_target_ptr) >>
-      conj_tac >- (qexists_tac `R` >> simp[] >> metis_tac[]) >> simp[]) >>
-  gen_tac >> ho_match_mp_tac every_state_insts_bind >> conj_tac
+  >- (rpt strip_tac >>
+      `EVERY (\i. P i.inst_opcode)
+        (state_insts (SND (compile_get_target_ptr compile_expr ce target st)))` by
+        (irule (UNDISCH outcomes_free_get_target_ptr) >>
+         conj_tac >- (qexists_tac `R` >> simp[] >> metis_tac[]) >> simp[]) >>
+      Cases_on `compile_target_reference compile_expr ce target st` >>
+      fs[compile_get_target_ptr_def, comp_bind_def, comp_return_def]) >>
+  Cases >> simp[pairTheory.UNCURRY, LET_THM] >>
+  ho_match_mp_tac every_state_insts_bind >> conj_tac
   >- (ho_match_mp_tac every_state_insts_lower_value >>
       simp[(b7 outcomes_free_unwrap_value)] >> metis_tac[]) >>
-  gen_tac >> ho_match_mp_tac every_state_insts_bind >> conj_tac
+  gen_tac >> ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[every_state_insts_return, (b7 outcomes_free_recheck_target)]) >>
+  ho_match_mp_tac every_state_insts_bind >> conj_tac
   >- (IF_CASES_TAC >> qid_spec_tac `st` >>
       rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
         ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
@@ -397,8 +417,6 @@ Proof
   gen_tac >> ho_match_mp_tac every_state_insts_bind >> conj_tac
   >- simp[every_state_insts_return] >> gen_tac >>
   simp[(c7 [outcomes_free_store_memory, outcomes_free_store_slots_mutual] outcomes_free_dynarray_append)]
-*)
-  cheat
 QED
 
 Theorem opcode_every_stmt_append:
