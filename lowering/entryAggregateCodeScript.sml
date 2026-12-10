@@ -174,32 +174,34 @@ Proof
   simp[entry_code_unwrap_value, entry_code_materialize_vv, entry_code_return]
 QED
 
+Theorem entry_code_lower_mapping_key[local]:
+  entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (cfn cenv (expr_type e) e) ==>
+  entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (lower_mapping_key cfn cenv kt e)
+Proof
+  strip_tac >> simp[lower_mapping_key_def] >> IF_CASES_TAC
+  >- (Cases_on `bytestring_literal_hash e` >> simp[entry_code_return] >>
+      irule entry_code_bind >> simp[entry_code_lower_value] >>
+      gen_tac >> BETA_TAC >> simp[compile_bytestring_hash_def] >>
+      ntac 2 (irule entry_code_bind >> reverse conj_tac >- simp[entry_code_emit_op] >>
+              gen_tac >> BETA_TAC) >> simp[entry_code_emit_op]) >>
+  irule entry_code_lower_value >> simp[]
+QED
+
 Theorem entry_code_subscript:
   (!et. entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (cfn cenv et base_e)) /\
   (!et. entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (cfn cenv et idx_e)) ==>
   entry_preserves_code (\i. i.inst_opcode <> DALLOCA)
     (compile_subscript cfn cenv ret_ty ty base_e idx_e)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> simp[compile_subscript_def] >>
   irule entry_code_bind >> reverse conj_tac >- simp[] >>
-  gen_tac >> BETA_TAC >>
-  irule entry_code_bind >> reverse conj_tac
-  >- (IF_CASES_TAC >> simp[entry_code_snapshot_vv, entry_code_return]) >>
-  gen_tac >> BETA_TAC >> Cases_on `place_type cenv base_e`
-  >~ [`place_type cenv base_e = ValPT _`] >- suspend "val" >>
-  simp[] >> irule entry_code_bind >> reverse conj_tac
-  >- (irule entry_code_lower_value >> simp[]) >>
   gen_tac >> BETA_TAC >> irule entry_code_bind >> reverse conj_tac
-  >- (IF_CASES_TAC >> simp[entry_code_keccak256_key, entry_code_return]) >>
-  gen_tac >> BETA_TAC >> irule entry_code_bind >>
-  simp[entry_code_mapping_subscript, entry_code_return]
-*)
-  cheat
-QED
-
-(* TEMPORARILY CHEATED with its theorem
-Resume entry_code_subscript[val]:
+  >- (IF_CASES_TAC >> simp[entry_code_snapshot_vv, entry_code_return]) >>
+  gen_tac >> BETA_TAC >> Cases_on `place_type cenv base_e` >> simp[]
+  >- (irule entry_code_bind >> reverse conj_tac
+      >- (irule entry_code_lower_mapping_key >> simp[]) >>
+      gen_tac >> BETA_TAC >> irule entry_code_bind >>
+      simp[entry_code_mapping_subscript, entry_code_return]) >>
   rename1 `ValPT bty` >> Cases_on `bty` >> simp[] >>
   (irule entry_code_bind >> reverse conj_tac
    >- simp[entry_code_tuple_subscript, entry_code_lower_value] >>
@@ -207,9 +209,54 @@ Resume entry_code_subscript[val]:
    irule entry_code_bind >> simp[entry_code_return] >>
    irule entry_code_array_subscript >> simp[entry_code_ptr_load])
 QED
-*)
 
-(* Finalise entry_code_subscript *)
+Theorem entry_code_target_reference[local]:
+  !bt cenv. (!e et. MEM e (target_indices bt) ==>
+    entry_preserves_code (\i. i.inst_opcode <> DALLOCA) (cfn cenv et e)) ==>
+  entry_preserves_code (\i. i.inst_opcode <> DALLOCA)
+    (compile_target_reference cfn cenv bt)
+Proof
+  measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >>
+  rpt strip_tac >> gvs[supportedExprsTheory.target_indices_def] >>
+  simp[compile_target_reference_def]
+  >- (Cases_on `FLOOKUP cenv.ce_vars s` >> simp[entry_code_return] >>
+      rename1 `FLOOKUP cenv.ce_vars s = SOME vl` >> Cases_on `vl` >>
+      simp[entry_code_return])
+  >- (qmatch_goalsub_rename_tac `FLOOKUP cenv.ce_module_vars nsid` >>
+      Cases_on `FLOOKUP cenv.ce_module_vars nsid` >> simp[entry_code_return] >>
+      rename1 `FLOOKUP cenv.ce_module_vars nsid = SOME vl` >> Cases_on `vl` >>
+      simp[entry_code_return])
+  >- suspend "subscript" >>
+  irule entry_code_bind >> reverse conj_tac >- simp[] >>
+  gen_tac >> Cases_on `x` >> simp[] >> irule entry_code_bind >>
+  simp[entry_code_emit_op, entry_code_return]
+QED
+
+Resume entry_code_target_reference[subscript]:
+  irule entry_code_bind >> reverse conj_tac >- simp[] >>
+  gen_tac >> Cases_on `x` >> simp[] >>
+  qmatch_goalsub_rename_tac `SND (SND result)` >>
+  qabbrev_tac `desc = SND (SND result)` >>
+  Cases_on `desc`
+  >- (simp[] >> irule entry_code_bind >> reverse conj_tac
+      >- (irule entry_code_lower_value >> simp[]) >>
+      rpt gen_tac >> BETA_TAC >> irule entry_code_bind >>
+      simp[entry_code_return] >> irule entry_code_array_subscript >> simp[entry_code_ptr_load]) >>
+  rename1 `SOME pt` >> Cases_on `pt` >> simp[]
+  >- (irule entry_code_bind >> reverse conj_tac
+      >- (irule entry_code_lower_mapping_key >> simp[]) >>
+      gen_tac >> BETA_TAC >> irule entry_code_bind >>
+      simp[entry_code_mapping_subscript, entry_code_return]) >>
+  rename1 `Abbrev (SOME (ValPT bty) = SND (SND result))` >>
+  Cases_on `bty` >> simp[] >>
+  (irule entry_code_bind >> reverse conj_tac
+   >- simp[entry_code_tuple_subscript, entry_code_lower_value] >>
+   rpt gen_tac >> BETA_TAC >> simp[entry_code_return] >>
+   irule entry_code_bind >> simp[entry_code_return] >>
+   irule entry_code_array_subscript >> simp[entry_code_ptr_load])
+QED
+
+Finalise entry_code_target_reference[local]
 
 Theorem entry_code_get_target_ptr:
   !bt cenv. (!e et. MEM e (target_indices bt) ==>
@@ -217,68 +264,6 @@ Theorem entry_code_get_target_ptr:
   entry_preserves_code (\i. i.inst_opcode <> DALLOCA)
     (compile_get_target_ptr cfn cenv bt)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt`
-  >- suspend "name"
-  >- suspend "topname"
-  >- suspend "subscript"
-  >- suspend "attribute"
-*)
-  cheat
-QED
-
-(* TEMPORARILY CHEATED with its theorem
-Resume entry_code_get_target_ptr[name]:
   rpt strip_tac >> simp[compile_get_target_ptr_def] >>
-  Cases_on `FLOOKUP cenv.ce_vars s` >> simp[entry_code_return] >>
-  Cases_on `x` >> simp[entry_code_return]
+  irule entry_code_bind >> simp[entry_code_target_reference, entry_code_return]
 QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume entry_code_get_target_ptr[topname]:
-  rpt strip_tac >> simp[compile_get_target_ptr_def] >>
-  qmatch_goalsub_rename_tac `FLOOKUP cenv.ce_module_vars nsid` >>
-  Cases_on `FLOOKUP cenv.ce_module_vars nsid` >> simp[entry_code_return] >>
-  Cases_on `x` >> simp[entry_code_return]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume entry_code_get_target_ptr[attribute]:
-  rpt strip_tac >> gvs[supportedExprsTheory.target_indices_def] >>
-  simp[compile_get_target_ptr_def] >> irule entry_code_bind >>
-  reverse conj_tac >- simp[] >>
-  rpt gen_tac >> BETA_TAC >> irule entry_code_bind >>
-  simp[entry_code_emit_op, entry_code_return]
-QED
-*)
-
-(* TEMPORARILY CHEATED with its theorem
-Resume entry_code_get_target_ptr[subscript]:
-  rpt strip_tac >> gvs[supportedExprsTheory.target_indices_def] >>
-  simp[compile_get_target_ptr_def] >> irule entry_code_bind >>
-  reverse conj_tac >- simp[] >> rpt gen_tac >> BETA_TAC >>
-  qabbrev_tac `desc = SND (SND x)` >>
-  Cases_on `desc`
-  >- (simp[] >> irule entry_code_bind >> reverse conj_tac
-      >- (irule entry_code_lower_value >> simp[]) >>
-      rpt gen_tac >> BETA_TAC >> irule entry_code_bind >>
-      simp[entry_code_return] >> irule entry_code_array_subscript >>
-      simp[entry_code_ptr_load]) >>
-  rename1 `SOME pt` >> Cases_on `pt` >> simp[]
-  >- (irule entry_code_bind >> reverse conj_tac
-      >- (irule entry_code_lower_value >> simp[]) >>
-      rpt gen_tac >> BETA_TAC >> irule entry_code_bind >> reverse conj_tac
-      >- (IF_CASES_TAC >> simp[entry_code_keccak256_key, entry_code_return]) >>
-      rpt gen_tac >> BETA_TAC >> irule entry_code_bind >>
-      simp[entry_code_mapping_subscript, entry_code_return]) >>
-  irule entry_code_bind >> reverse conj_tac
-  >- (irule entry_code_lower_value >> simp[]) >>
-  rpt gen_tac >> BETA_TAC >> irule entry_code_bind >>
-  simp[entry_code_return] >> irule entry_code_array_subscript >>
-  simp[entry_code_ptr_load]
-QED
-*)
-
-(* Finalise entry_code_get_target_ptr *)
