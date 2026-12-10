@@ -23,8 +23,10 @@ Theorem assign_place_relayout_code_parts:
         (vv_location vv) dty (lowered_value_type cenv e)
         (type_memory_bytes cenv dty) st = ((),sf))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `~is_empty_value_expr e` by
+    (Cases_on `e` >> fs[loweringPostsTheory.post_value_type_def, is_empty_value_expr_def] >>
+     rename1 `Call _ tgt _ _` >> Cases_on `tgt` >> simp[is_empty_value_expr_def]) >>
   drule stmt_env_assign >> strip_tac >>
   qpat_x_assum `c = cenv` SUBST_ALL_TAC >>
   Cases_on `compile_expr cenv (expr_type e) e sa` >>
@@ -48,6 +50,4 @@ Proof
   `fn_has_code sa sv func /\ fn_has_code sv st func /\ fn_has_code st sf func` by
     metis_tac[fn_has_code_split, cs_extends_trans] >>
   simp[] >> rpt strip_tac >> gvs[]
-*)
-  cheat
 QED
