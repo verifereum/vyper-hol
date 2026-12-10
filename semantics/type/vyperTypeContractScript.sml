@@ -525,8 +525,9 @@ End
    frontend turns into an IfExp with a literal branch), tuple, list and struct
    literals, environment reads other than `self`, account reads of such an
    address, constants, immutables and their subscripts and fields, and
-   empty(T).  Storage, transient and HashMap reads, flag members, ternaries and
-   all other calls are excluded; for example `self.x`, `self.balance`,
+   empty(T).  Storage, transient and HashMap reads, flag members,
+   non-constant ternaries and all other calls are excluded; for example
+   `self.x`, `self.balance`,
    `len(msg.data)`, `max(block.number, 3)` and
    `block.number if msg.value > 0 else 2` are rejected by Vyper and here. *)
 Definition declared_immutable_def:
@@ -564,7 +565,8 @@ Definition runtime_constant_expr_def:
     (runtime_constant_expr mods e1 /\ runtime_constant_expr mods e2) /\
   runtime_constant_expr mods (Attribute _ e _) = runtime_constant_expr mods e /\
   runtime_constant_expr mods (IfExp _ c a b) =
-    ((bool_literal_expr a \/ bool_literal_expr b) /\
+    ((bool_literal_expr a \/ bool_literal_expr b \/
+      (constant_expr mods c /\ constant_expr mods a /\ constant_expr mods b)) /\
      runtime_constant_expr mods c /\ runtime_constant_expr mods a /\
      runtime_constant_expr mods b) /\
   runtime_constant_expr mods (Builtin _ bt es) =
