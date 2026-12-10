@@ -318,7 +318,7 @@ Theorem fmp_stage_unlowered:
   ~(fn.fn_fmp_signature = NONE /\
     ?info. FLOOKUP infos fn.fn_name = SOME info /\
            (info.fi_needs_fmp \/ info.fi_publishes_fmp)) ==>
-  fn'.fn_blocks = fn.fn_blocks /\
+  fn'.fn_blocks = (erase_dalloca_restores fn).fn_blocks /\
   fmp_stage_plan infos ctx fn = FEMPTY /\ fmp_stage_root infos ctx fn = NONE
 Proof
   simp[fmp_stage_lowered_def] >> strip_tac >>

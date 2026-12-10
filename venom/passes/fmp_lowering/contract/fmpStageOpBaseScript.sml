@@ -212,7 +212,8 @@ QED
 Theorem fmp_stage_operand_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
+  MEM op inst.inst_operands /\
   (!v. op = Var v ==> ~retpc_var fn v) /\
   eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\
