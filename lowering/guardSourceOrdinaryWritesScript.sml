@@ -6,7 +6,7 @@ Ancestors
   vyperEvalOutcomeSuffix vyperTypeExprSoundness list vyperStorageTrace
   vyperTypeCallStackSoundness vyperTypeEvalStoragePreservation
   vyperFiniteStoragePreservation guardMutationTrace
-  vyperTypeEvalCaseProofs vyperTypeEvalProofs
+  vyperTypeEvalCaseProofs vyperTypeEvalProofs vyperEvalFrame vyperPlaceFrames pair
 Libs
   guardSourceSchemaLib
 
@@ -575,3 +575,104 @@ Resume finite_prefix_AugAssign[observations]:
 QED
 *)
 (* Finalise finite_prefix_AugAssign *)
+
+Theorem extend_after_expr_trace[local]:
+  (case (rhs,st) of
+     (INL tv,s) =>
+       (case read_result cx tv s of
+          (INL v,t) =>
+            (do recheck_target_indices cx ancestors; extend_array_place cx p v od) t
+        | (INR err,t) => (INR err,t))
+   | (INR err,s) => (INR err,s)) = (res,st') ==>
+  st'.storage_trace = st.storage_trace
+Proof
+  Cases_on `rhs` >> simp[] >>
+  Cases_on `read_result cx x st` >>
+  rename1 `read_result cx x st = (read_res,read_st)` >>
+  `read_st = st` by metis_tac[read_result_state] >>
+  qpat_x_assum `read_st = st` SUBST_ALL_TAC >>
+  Cases_on `read_res` >> simp[] >>
+  Cases_on `recheck_target_indices cx ancestors st` >>
+  rename1 `recheck_target_indices cx ancestors st = (checked,checked_st)` >>
+  `checked_st = st` by metis_tac[recheck_target_indices_state, SND] >>
+  qpat_x_assum `checked_st = st` SUBST_ALL_TAC >>
+  Cases_on `checked` >>
+  qpat_x_assum `recheck_target_indices cx ancestors st = _`
+    (fn th => simp_tac (srw_ss()) [ignore_bind_def, bind_def, th]) >>
+  MATCH_ACCEPT_TAC extend_array_place_trace_unchanged
+QED
+
+Theorem finite_prefix_Extend:
+  ^(guardSourceSchemaLib.branch finite_prefix_evaluate_ind "Extend")
+Proof
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  reverse conj_asm2_tac
+  >- (rename1 `eval_stmt cx (Extend bt e) st = (res,st')` >>
+      qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Extend bt e))` mp_tac >>
+      pure_rewrite_tac[int_calls_stmt_def] >> strip_tac >>
+      drule call_evaluation_safe_append_left >> strip_tac >>
+      drule call_evaluation_safe_append_right >> strip_tac >>
+      qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
+      simp_tac (srw_ss()) [Once type_stmt_def, AllCaseEqs()] >>
+      strip_tac >>
+      qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+      simp_tac (srw_ss()) [Once evaluate_def, bind_def] >>
+      Cases_on `eval_target_reference cx bt st` >>
+      rename1 `eval_target_reference cx bt st = (target_res,st1)` >>
+      `?base_res. eval_base_place cx bt st = (base_res,st1)` by
+        (Cases_on `eval_base_place cx bt st` >>
+         metis_tac[eval_base_place_reference_bridge, SND]) >>
+      reverse (Cases_on `target_res`)
+      >- (simp_tac (srw_ss()) [] >> strip_tac >>
+          qpat_x_assum `st1 = st'` SUBST_ALL_TAC >>
+          qpat_x_assum `!initial_st selected env vt st res st0. _`
+            (qspecl_then [`initial_st`, `selected`] mp_tac) >>
+          disch_then (irule o cj 2) >> metis_tac[]) >>
+      rename1 `eval_target_reference cx bt st = (INL tgt,st1)` >>
+      PairCases_on `tgt` >> simp_tac (srw_ss()) [pairTheory.UNCURRY, bind_def] >>
+      rename1 `eval_target_reference cx bt st = (INL (pv,ancestors),st1)` >>
+      Cases_on `get_place pv st1` >>
+      rename1 `get_place pv st1 = (place_res,place_st)` >>
+      `place_st = st1` by metis_tac[get_place_state] >>
+      qpat_x_assum `place_st = st1` SUBST_ALL_TAC >>
+      reverse (Cases_on `place_res`)
+      >- (simp_tac (srw_ss()) [] >> strip_tac >>
+          qpat_x_assum `st1 = st'` SUBST_ALL_TAC >>
+          qpat_x_assum `!initial_st selected env vt st res st0. _`
+            (qspecl_then [`initial_st`, `selected`] mp_tac) >>
+          disch_then (irule o cj 2) >> metis_tac[]) >>
+      rename1 `get_place pv st1 = (INL p,st1)` >>
+      qpat_x_assum `!s pv anc t0 s1 p t1. _ ==> _`
+        (drule_at_then (Pat `eval_target_reference _ _ _ = _`) mp_tac) >>
+      disch_then (drule_at_then (Pat `get_place _ _ = _`) strip_assume_tac) >>
+      simp_tac (srw_ss()) [] >>
+      Cases_on `eval_expr cx e st1` >>
+      rename1 `eval_expr cx e st1 = (expr_res,st2)` >>
+      disch_then (mk_asm "extend") >>
+      `st'.storage_trace = st2.storage_trace` by
+        (asm "extend" (ACCEPT_TAC o MATCH_MP extend_after_expr_trace)) >>
+      `?xs. st2.storage_trace = st1.storage_trace ++ xs` by
+        metis_tac[storage_trace_frame_prefix, cj 5 evaluate_storage_trace_frame] >>
+      `?tail. selected = st1.storage_trace ++ tail` by metis_tac[APPEND_ASSOC] >>
+      `storage_well_formed_on cx st1 (FST H) /\
+       storage_observations_ok cx H st1.storage_trace` by
+        (qpat_x_assum `!initial_st selected env vt st res st0. _`
+           (qspecl_then [`initial_st`, `selected`] mp_tac) >>
+         disch_then irule >> metis_tac[]) >>
+      `runtime_consistent env cx st1` by
+         metis_tac[eval_base_place_preserves_runtime_consistent] >>
+      `IS_SOME st1.outcomes` by
+        (drule (cj 7 eval_outcome_suffix_mutual) >>
+         disch_then (mp_tac o MATCH_MP outcome_suffix_modes) >>
+         Cases_on `st.outcomes` >> Cases_on `st1.outcomes` >> simp[] >> metis_tac[]) >>
+      `valid_horizon cx initial_st H st1.storage_trace` by
+        metis_tac[valid_horizon_def] >>
+      `storage_well_formed_on cx st2 (FST H) /\
+       storage_observations_ok cx H st2.storage_trace` by
+        (qpat_x_assum `!initial_st selected env st res st0. _`
+           (qspecl_then [`initial_st`, `selected`] mp_tac) >>
+         disch_then (irule o cj 1) >> metis_tac[]) >>
+      metis_tac[]) >>
+  irule (cj 1 eval_storage_well_formed_on_mutual) >>
+  goal_assum (drule_at Any) >> metis_tac[]
+QED
