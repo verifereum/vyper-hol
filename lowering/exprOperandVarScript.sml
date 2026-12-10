@@ -1662,6 +1662,18 @@ Proof
   Cases_on `item` >> simp[compile_acc_def]
 QED
 
+Theorem compiler_mapping_key_reserved_cong[local]:
+  (!ty e s. local_ptrs_reserved ce s ==> f ce ty e s = g ce ty e s) /\
+  local_ptrs_reserved ce sa ==>
+  lower_mapping_key f ce kt e sa = lower_mapping_key g ce kt e sa
+Proof
+  strip_tac >>
+  `lower_value f ce (expr_type e) e sa = lower_value g ce (expr_type e) e sa` by
+    (irule compiler_lower_value_reserved_cong >> simp[]) >>
+  Cases_on `is_bytestring_type kt` >> Cases_on `bytestring_literal_hash e` >>
+  simp[lower_mapping_key_def, comp_bind_def]
+QED
+
 Theorem compiler_subscript_reserved_cong:
   (!ce ty e s. ci_mono s (SND (f ce ty e s))) /\
   (!ty e s. local_ptrs_reserved ce s ==> f ce ty e s = g ce ty e s) /\
@@ -1669,7 +1681,6 @@ Theorem compiler_subscript_reserved_cong:
   compile_subscript f ce rt ty base_e idx sa =
   compile_subscript g ce rt ty base_e idx sa
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> simp[compile_subscript_def] >>
   irule compiler_reserved_bind_cong >> simp[] >>
   qexists `ce` >> simp[] >>
@@ -1681,18 +1692,14 @@ Proof
   qexists `ce` >> simp[] >>
   rpt gen_tac >> strip_tac >>
   Cases_on `place_type ce base_e` >> simp[LET_THM]
-  >- (irule compiler_reserved_bind_cong >>
-      simp[ci_mono_lower_value_cfn] >>
-      qexists `ce` >>
-      simp[compiler_lower_value_reserved_cong]) >>
+  >- (simp[comp_bind_def] >> AP_TERM_TAC >>
+      irule compiler_mapping_key_reserved_cong >> simp[]) >>
   rename1 `ValPT base_ty` >>
   Cases_on `base_ty` >> simp[LET_THM] >>
   irule compiler_reserved_bind_cong >>
   simp[ci_mono_lower_value_cfn] >>
   qexists `ce` >>
   simp[compiler_lower_value_reserved_cong]
-*)
-  cheat
 QED
 
 Theorem compiler_ext_call_kwarg_reserved_cong:
@@ -2489,17 +2496,32 @@ Theorem compiler_get_target_ptr_reserved_cong:
   !bt sa. local_ptrs_reserved ce sa ==>
     compile_get_target_ptr f ce bt sa = compile_get_target_ptr g ce bt sa
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >> measureInduct_on `base_assignment_target_size bt` >>
-  Cases_on `bt` >> rpt strip_tac >> simp[compile_get_target_ptr_def] >>
-  irule compiler_reserved_bind_cong >>
-  simp[ci_mono_compile_get_target_ptr_cfn] >> qexists `ce` >> simp[] >>
-  rpt strip_tac >> simp[LET_THM] >> BasicProvers.every_case_tac >>
-  irule compiler_reserved_bind_cong >>
-  simp[ci_mono_lower_value_cfn] >> qexists `ce` >>
-  simp[compiler_lower_value_reserved_cong]
-*)
-  cheat
+  strip_tac >>
+  `!bt sa. ci_mono sa (SND (compile_target_reference f ce bt sa))` by
+    (rpt gen_tac >>
+     `ci_mono sa (SND (compile_get_target_ptr f ce bt sa))` by
+       simp[ci_mono_compile_get_target_ptr_cfn] >>
+     Cases_on `compile_target_reference f ce bt sa` >>
+     fs[compile_get_target_ptr_def, comp_bind_def, comp_return_def]) >>
+  `!bt sa. local_ptrs_reserved ce sa ==>
+     compile_target_reference f ce bt sa = compile_target_reference g ce bt sa`
+    suffices_by simp[compile_get_target_ptr_def, comp_bind_def] >>
+  measureInduct_on `base_assignment_target_size bt` >>
+  Cases_on `bt` >> rpt strip_tac >> simp[compile_target_reference_def, LET_THM] >>
+  irule compiler_reserved_bind_cong >> simp[] >> qexists `ce` >> simp[] >>
+  simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.UNCURRY,
+                   pairTheory.FST, pairTheory.SND, LET_THM] >>
+  map_every qx_gen_tac [`base_op`, `loc_opt`, `pt`, `ancestors`, `st`] >>
+  strip_tac >>
+  `!ty idx. lower_value f ce ty idx st = lower_value g ce ty idx st` by
+    (rpt gen_tac >> irule compiler_lower_value_reserved_cong >> simp[]) >>
+  `!kt idx. lower_mapping_key f ce kt idx st = lower_mapping_key g ce kt idx st` by
+    (rpt gen_tac >> irule compiler_mapping_key_reserved_cong >> simp[]) >>
+  Cases_on `pt` >> simp[comp_bind_def, LET_THM] >>
+  rename1 `place_ty_CASE desc _ _` >>
+  Cases_on `desc` >> simp[comp_bind_def, LET_THM] >>
+  rename1 `type_CASE ty _ _ _ _ _ _` >>
+  Cases_on `ty` >> simp[comp_bind_def, LET_THM]
 QED
 
 Theorem compiler_expr_body_reserved_cong:
