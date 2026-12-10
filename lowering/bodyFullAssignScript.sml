@@ -16503,7 +16503,6 @@ Theorem body_assign_nested_empty_immutable_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule body_assign_empty_target_typing >> strip_tac >>
   drule_all body_assign_empty_target_rhs_pre_with_support >> strip_tac >>
@@ -16551,6 +16550,10 @@ Proof
      qexistsl [`exps`,`mods`,`tops`] >> simp[]) >>
   simp[stmt_frag_full_def] >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  Q.SUBGOAL_THEN
+    `has_length_word (expr_type e) \/
+     (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t)` ASSUME_TAC
+  >- simp[] >>
   drule_all assignPlacePureCodeTheory.assign_place_pure_empty_code >> strip_tac >>
   `?shadow_st. compile_get_target_ptr compile_expr (gas_shadow_env T cenv)
       (gas_shadow_target t) shadow_sa = (tr,shadow_st) /\ gas_shadow_state st shadow_st` by
@@ -16568,13 +16571,22 @@ Proof
      gvs[]) >>
   `ci_mono sa st /\ ci_mono shadow_sa shadow_st` by
     metis_tac[ci_mono_compile_get_target_ptr, pairTheory.SND] >>
-  `compile_store_at_loc cenv.ce_imm_alloca (FST tr) (Lit 0w) (FST (SND tr))
-      shadow_st = ((),shadow_sb)` by
+  `(if has_length_word dty' then
+       compile_store_at_loc cenv.ce_imm_alloca (FST tr) (Lit 0w) (FST (SND tr)) shadow_st
+     else
+       compile_store_empty_slots (gas_shadow_env T cenv) (FST tr) dty'
+         (if FST (SND tr) = SOME LocTransient then TSTORE else SSTORE) shadow_st) =
+    ((),shadow_sb)` by
     (qpat_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _`
        (mp_then Any mp_tac assignPlacePureCodeTheory.assign_place_pure_empty_code o
-        REWRITE_RULE [gas_shadow_stmt_def, gas_shadow_assignment_def]) >> simp[]) >>
+        REWRITE_RULE [gas_shadow_stmt_def, gas_shadow_assignment_def]) >>
+     simp[gas_shadow_expr_type]) >>
+  gvs[] >>
   `ci_mono st sb /\ ci_mono shadow_st shadow_sb` by
-    metis_tac[cj 2 ci_mono_stmt_helpers, pairTheory.SND] >>
+    (Cases_on `has_length_word (case SND (SND tr) of SOME (ValPT ty) => ty
+                                | _ => expr_type e)` >> fs[] >-
+     metis_tac[cj 2 ci_mono_stmt_helpers, pairTheory.SND] >>
+     metis_tac[cj 1 ci_mono_store_empty_slots, pairTheory.SND]) >>
   `fn_has_code sa st func /\ fn_has_code st sb func /\
    fn_has_code shadow_sa shadow_st shadow_func` by
     (fs[ci_mono_def] >>
@@ -16589,7 +16601,6 @@ Proof
        (drule gas_admissible_result >> disch_then irule >>
         qexistsl [`ee`,`gs`] >> simp[vyperStateTheory.bind_def]) >>
      gvs[stmt_res_ok_def,target_place_res_ok_def,no_control_exc_def]) >>
-  qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
   qpat_x_assum `imm_target_place_sim_full _ _ _ _ _ _`
     (qspecl_then [`st0`,`dty`,`sa`,`st`,`shadow_sa`,`shadow_st`,`tr`,`s0`,`G0`,`tn0`] mp_tac
       o REWRITE_RULE [imm_target_place_sim_full_def]) >>
@@ -16649,11 +16660,8 @@ Proof
       rpt strip_tac >> gvs[] >> fs[expr_exit_def])
   >- (rpt strip_tac >> qexists_tac `ImmutablePlace src id path` >> simp[]) >>
   suspend "write"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_empty_immutable_full[write]:
   qx_genl_tac [`marks`,`p`,`mid`,`G1`,`tn1`,`u`] >> simp[] >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace`
@@ -16734,7 +16742,7 @@ Resume body_assign_nested_empty_immutable_full[write]:
      Cases_on `reg` >> gvs[ghost_inv_at_def,op_taint_def,op_prov_def] >>
      metis_tac[]) >>
   `compile_imm_store_word cenv.ce_imm_alloca (FST tr) (Lit 0w) st = ((),sb)` by
-    fs[compile_store_at_loc_def] >>
+    gvs[compile_store_at_loc_def, exprLoweringTheory.value_type_place_def] >>
   `w2n (n2w (off+k) : bytes32) + 32 <= lo` by simp[] >>
   mp_tac (Q.INST [`operand` |-> `Lit 0w`, `value` |-> `0w`,
                   `imm` |-> `cenv.ce_imm_alloca`,
@@ -16748,9 +16756,7 @@ Resume body_assign_nested_empty_immutable_full[write]:
   (impl_tac >- simp[]) >> strip_tac >>
   suspend "write_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_empty_immutable_full[write_post]:
   qpat_x_assum `p = ImmutablePlace owner root_id path` SUBST_ALL_TAC >>
   Cases_on `write_place cx (ImmutablePlace owner root_id path) (default_value dtv) mid` >>
@@ -16889,9 +16895,8 @@ Resume body_assign_nested_empty_immutable_full[write_post]:
      (qspecl_then [`aid`,`b`,`sz`,`i`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
 QED
-*)
 
-(* Finalise body_assign_nested_empty_immutable_full *)
+Finalise body_assign_nested_empty_immutable_full
 
 
 fun nested_immutable_target_post g =
