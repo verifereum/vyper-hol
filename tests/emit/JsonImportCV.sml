@@ -1,5 +1,5 @@
-(* JSON import terms retain just the structure inspected by the shared decoder.
-   Only encode crosses into the emitted semantics' CV representation. *)
+(* JSON import terms retain the structure inspected by the shared decoder.
+   Byte lists are built directly in CV form because the decoder treats them as opaque. *)
 structure JsonImportCV = struct
   open RunTestML
   datatype hol_type = Named of string | Applied of string * hol_type list
@@ -127,13 +127,12 @@ structure JsonImportCV = struct
     if stop - start >= 2 andalso String.sub (s,start) = #"0"
        andalso String.sub (s,start+1) = #"x"
     then start + 2 else start
-  fun digit c =
+  (* Match keccak$hex_to_rev_bytes, including UNHEX's total fallback. *)
+  fun byte_digit c =
     if c >= #"0" andalso c <= #"9" then Char.ord c - Char.ord #"0"
     else if c >= #"a" andalso c <= #"f" then 10 + Char.ord c - Char.ord #"a"
     else if c >= #"A" andalso c <= #"F" then 10 + Char.ord c - Char.ord #"A"
-    else raise Fail "invalid hexadecimal digit"
-  (* Match keccak$hex_to_rev_bytes, including UNHEX's total fallback. *)
-  fun byte_digit c = if Char.isHexDigit c then digit c else 0
+    else 0
   (* Match Arbnum.fromHexString's scanner and full-consumption check; byte
      strings below deliberately retain keccak's separate permissive rules. *)
   fun hex_number text =
@@ -146,21 +145,21 @@ structure JsonImportCV = struct
     | NONE => raise Fail "invalid hexadecimal word"
   fun address_from_hex s = word_literal (160,hex_number s)
   fun bytes32_from_hex s = word_literal (256,hex_number s)
+  (* The trace decoder passes byte lists straight through to CV encoding. *)
+  fun cons_byte byte tail = Pair (Num (IntInf.fromInt byte),tail)
   fun hex_bytes text start stop result = let
     val size = stop - start
     val tail = if size mod 2 = 0 then result else
-      word_literal (8,IntInf.fromInt (byte_digit (String.sub (text,stop-1))))
-      :: result
+      cons_byte (byte_digit (String.sub (text,stop-1))) result
     fun bytes i result =
       if i < start then result
-      else bytes (i-2)
-        (word_literal (8,IntInf.fromInt
-          (16*byte_digit (String.sub (text,i)) +
-           byte_digit (String.sub (text,i+1)))) :: result)
+      else bytes (i-2) (cons_byte
+        (16*byte_digit (String.sub (text,i)) +
+         byte_digit (String.sub (text,i+1))) result)
   in bytes (stop - size mod 2 - 2) tail end
   fun bytes_from_hex text = let
     val stop = String.size text
-  in mk_list (hex_bytes text (after_prefix text 0 stop) stop [],word_ty 8) end
+  in Encoded (hex_bytes text (after_prefix text 0 stop) stop (Num 0)) end
 
   (* Mirror JsonImportHol and the pinned byteStringCacheLib layers, including
      their bounded prefix removal at each layer and each chunk. Native lists
@@ -179,9 +178,9 @@ structure JsonImportCV = struct
         in collect (offset - shared_chunk_hex)
              (hex_bytes text chunk_start chunk_stop result) end
     in
-      if start = stop then []
+      if start = stop then Num 0
       else collect (start + ((stop-start-1) div shared_chunk_hex) *
-                    shared_chunk_hex) []
+                    shared_chunk_hex) (Num 0)
     end
     val bytes =
       if shared_chunk_hex < stop - outer andalso
@@ -189,7 +188,7 @@ structure JsonImportCV = struct
       then chunks outer
       else let val cached = after_prefix text outer stop in
         if stop - cached <= cache_chunked_hex
-        then hex_bytes text (after_prefix text cached stop) stop []
+        then hex_bytes text (after_prefix text cached stop) stop (Num 0)
         else let
           val chunked = after_prefix text cached stop
         in
@@ -198,5 +197,5 @@ structure JsonImportCV = struct
           else chunks chunked
         end
       end
-  in mk_list (bytes,word_ty 8) end
+  in Encoded bytes end
 end
