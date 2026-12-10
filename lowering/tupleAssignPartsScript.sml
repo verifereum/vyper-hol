@@ -27,7 +27,7 @@ Theorem assign_tuple_targets_code_parts:
     ?vv sc op su staged sl elems ss.
       compile_expr cenv (TupleT tys) e sa = (vv,sc) /\
       unwrap_value cenv vv sc = (op,su) /\
-      (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+      (if vv_location vv = SOME LocMemory /\
           EXISTS (\t. ~is_word_type t) tys /\
           0 < SUM (MAP (type_memory_bytes cenv) tys) then
          do buf <- compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys));
@@ -46,7 +46,6 @@ Theorem assign_tuple_targets_code_parts:
       sa.cs_next_var <= su.cs_next_var /\ su.cs_next_var <= sl.cs_next_var /\
       sl.cs_next_var <= ss.cs_next_var /\ ss.cs_next_var <= sf.cs_next_var
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   drule_all assign_tuple_targets_code_decompose >> strip_tac >>
   drule exprSimUnwrapTheory.compile_expr_extends >> strip_tac >>
@@ -69,6 +68,4 @@ Proof
   `fn_has_code sl ss func /\ fn_has_code ss sf func` by
     metis_tac[fn_has_code_split] >>
   simp[]
-*)
-  cheat
 QED

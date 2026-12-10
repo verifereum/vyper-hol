@@ -17,7 +17,7 @@ Theorem assign_tuple_targets_code_decompose:
     ?vv sc op su staged sl elems ss.
       compile_expr cenv (TupleT tys) e sa = (vv,sc) /\
       unwrap_value cenv vv sc = (op,su) /\
-      (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+      (if vv_location vv = SOME LocMemory /\
           EXISTS (\t. ~is_word_type t) tys /\
           0 < SUM (MAP (type_memory_bytes cenv) tys) then
          do buf <- compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys));
@@ -29,7 +29,6 @@ Theorem assign_tuple_targets_code_decompose:
       compile_tuple_load_all cenv staged tys 0 sl = (elems,ss) /\
       compile_tuple_store_all cenv tys gs elems ss = ((),sf)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss())
@@ -40,7 +39,7 @@ Proof
   rename1 `compile_expr _ _ _ _ = (vv,sc)` >>
   Cases_on `unwrap_value cenv vv sc` >>
   rename1 `unwrap_value _ _ _ = (op,su)` >> simp[] >>
-  `~(is_memory_view e /\ vv_location vv = SOME LocMemory /\
+  `~(vv_location vv = SOME LocMemory /\
       EXISTS (\t. ~is_word_type t) tys /\
       0 < SUM (MAP (type_memory_bytes cenv) tys) /\
       ~cenv.ce_target CapMcopy)` by metis_tac[] >>
@@ -55,6 +54,4 @@ Proof
   rename1 `compile_tuple_store_all _ _ _ _ _ = (u,sf1)` >>
   Cases_on `u` >> simp[] >> strip_tac >> gvs[] >>
   qexistsl [`staged`, `sl`, `elems`, `ss`] >> simp[]
-*)
-  cheat
 QED
