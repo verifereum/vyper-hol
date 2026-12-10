@@ -416,5 +416,94 @@ Theorem focus_fmp_cut_invoke_pop:
       f.cf_fn (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) lc
       (t1 with vs_inst_idx := SUC tc.vs_inst_idx) ts
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions` by (drule frame_reachable_raw_certificate >> simp[]) >>
+  `wf_function fn /\ make_ssa_input_ok fn` by
+    (fs[o1_ctx_shape_def, EVERY_MEM] >>
+     metis_tac[o1_fn_shape_def, o1_fn_row_def, DECIDE ``3 <= 4``]) >>
+  `active_inst fn' rinst t` by
+    (irule fmpStageOpCodeTheory.fmp_stage_target_inst_from_layout >>
+     simp[MEM, pre_fmp_opcode_def] >> metis_tac[]) >>
+  drule_all fmp_focus_ret_point >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `q` (qx_choose_then `jr`
+      (CONJUNCTS_THEN2 (K ALL_TAC) strip_assume_tac))))) >>
+  `!fuel. step_inst fuel C' rinst t = IntRet jr t` by
+    (`!ops. eval_operands ops (t with vs_inst_idx := q) = eval_operands ops t` by
+       (Induct >> simp[eval_operands_def] >>
+        Cases_on `h` >> simp[eval_operands_def, eval_operand_def, lookup_var_def]) >>
+     qpat_x_assum `!k'. step_inst k' _ _ _ = _` (qspec_then `0` mp_tac) >>
+     simp[step_inst_non_invoke, step_inst_base_def] >>
+     Cases_on `eval_operands rinst.inst_operands t` >> simp[] >>
+     rename1 `eval_operands _ _ = SOME vals` >> Cases_on `vals` >> simp[]) >>
+  `s.vs_call_ctx = f.cf_state.vs_call_ctx` by
+    (drule ptr_reachable_stack_call_ctx >> simp[]) >>
+  drule fmp_stage_saved_source >>
+  disch_then (qspecl_then [`[]`,`f`,`stk`] (strip_assume_tac o SRULE [])) >>
+  `MEM f.cf_fn C.ctx_functions` by
+    (qpat_assum `frame_reachable _ _ stk _ _ _ _ _ _`
+       (mp_tac o MATCH_MP frame_reachable_raw_certificate) >> simp[]) >>
+  `ssa_form f.cf_fn /\ pre_fmp_ops f.cf_fn` by
+    (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  drule_all pop_saved_restrict >> strip_tac >>
+  qpat_x_assum `fmp_saved_rel _ (DRESTRICT _ _) _ _ (f::stk) _`
+    (strip_assume_tac o REWRITE_RULE [fmp_saved_rel_def]) >>
+  rename1 `lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME fc'` >>
+  qpat_assum `tn0.t_var = f.cf_tvar` (fn th =>
+    qpat_x_assum `fmp_frame_rel (DRESTRICT _ _) _ _ _ _ _ _ _ _ _ _ _ _ _`
+      (assume_tac o REWRITE_RULE [GSYM th])) >>
+  drule_all pop_resume_caller >>
+  disch_then (qspec_then `t` strip_assume_tac) >>
+  simp[] >> qexistsl [`j`,`t1`] >> simp[] >>
+  `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) /\ b < w2n f.cf_state.vs_fmp ==>
+       c+z <= lc /\ b+z <= w2n f.cf_state.vs_fmp` by
+    (qpat_x_assum `fmp_frame_rel sm _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss())
+         [fmp_frame_rel_def, LET_THM, fmp_frame_base_def, fmp_frame_lo_def]) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _` drule >> simp[]) >>
+  (* Popping removes the active callee from the snapshot, not its floor. *)
+  `fmp_locked_floor C' fmp0 raw0 f.cf_fn f.cf_state lc stk ts floor` by
+    (qpat_assum `fmp_locked_floor _ _ _ fn _ _ _ _ _` mp_tac >>
+     pure_rewrite_tac[fmp_locked_floor_def, fmp_entry_snapshot_def] >> simp[]) >>
+  `!fn' infos ctx runner.
+     lookup_function f.cf_fn.fn_name C'.ctx_functions = SOME fn' /\
+     fmp_stage_lowered infos ctx runner f.cf_fn fn' /\ fn_is_context_entry ctx f.cf_fn ==>
+     fmp_stage_entry_phase infos ctx f.cf_fn f.cf_state.vs_current_bb
+       (SUC f.cf_state.vs_inst_idx) =
+     fmp_stage_entry_phase infos ctx f.cf_fn f.cf_state.vs_current_bb f.cf_state.vs_inst_idx` by
+    (qx_gen_tac `floor_fn` >> rpt gen_tac >> strip_tac >>
+     irule fmp_entry_phase_ordinary_suc >> rpt gen_tac >> disch_tac >>
+     `o1_fn_shape C f.cf_fn` by fs[o1_ctx_shape_def, EVERY_MEM] >>
+     `lookup_function f.cf_fn.fn_name C.ctx_functions = SOME f.cf_fn` by
+       (irule venomInstPropsTheory.lookup_function_self >>
+        gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
+     `f.cf_fn.fn_fmp_signature = NONE` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+     drule_all focus_fmp_selected_root_pin >> strip_tac >>
+     `!rl r. fmp_stage_root infos ctx f.cf_fn = SOME (rl,r) ==>
+          (fn_is_context_entry ctx f.cf_fn ==> entry_fn_no_params f.cf_fn)` by
+       (fs[o1_fn_shape_def] >> metis_tac[optionTheory.SOME_11]) >>
+     qpat_assum `active_inst f.cf_fn f.cf_inst f.cf_state`
+       (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
+     `lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks = SOME bb` by
+       metis_tac[o1_fn_shape_def, venomExecProofsTheory.wf_lookup_block] >>
+     irule fmp_ordinary_root_at_boundary >>
+     qexistsl [`bb`,`ctx`,`f.cf_fn`,`floor_fn`,`infos`,`f.cf_state.vs_current_bb`,`rl`,`runner`] >>
+     simp[MEM]) >>
+  `fmp_locked_floor C' fmp0 raw0 f.cf_fn
+     (s1 with vs_inst_idx := SUC f.cf_state.vs_inst_idx) lc stk ts floor` by
+    (irule fmp_locked_floor_ordinary_suc >> simp[] >>
+     reverse conj_tac >- gvs[venom_state_component_equality, merge_callee_state_def] >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!fn' infos ctx runner. _` (qspec_then `fc'` drule_all) >> simp[]) >>
+  simp[NoAsms, fmp_stage_rel_def] >>
+  gvs[venom_state_component_equality, merge_callee_state_def] >>
+  conj_tac >- (irule fmp_sites_ok_return_restrict >> metis_tac[]) >>
+  reverse conj_tac >- fs[o1LowerDloadSharedTheory.ld_shared_agree_def] >>
+  qexists `floor` >> simp[] >>
+  reverse conj_tac >- (irule fmp_memory_agree_drestrict >> first_assum ACCEPT_TAC) >>
+  Cases_on `floor` >> gvs[] >>
+  irule fmp_sites_ok_return_restrict >> metis_tac[]
 QED
