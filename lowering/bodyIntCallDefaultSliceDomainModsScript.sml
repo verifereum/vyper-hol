@@ -50,7 +50,6 @@ Theorem default_runtime_subst[local]:
   (!fs. EVERY (constant_expr mods) (MAP SND fs) ==>
         EVERY (constant_expr mods) (MAP SND (subst_consts_fields_mods E fs)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `!e. bool_literal_expr e ==> bool_literal_expr (subst_consts_expr_mods E e)` by
     (Cases >> simp[bool_literal_expr_def, subst_consts_expr_mods_def]) >>
@@ -88,8 +87,6 @@ Proof
   Cases_on `ALOOKUP E (ns,id)` >>
   simp[constant_expr_def, runtime_constant_expr_def] >>
   metis_tac[constant_expr_runtime_constant]
-*)
-  cheat
 QED
 
 Theorem default_slice_runtime_shadow[local]:

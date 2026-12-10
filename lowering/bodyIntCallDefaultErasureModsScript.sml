@@ -193,10 +193,7 @@ Theorem erasure_runtime_args[local]:
   (EVERY (runtime_constant_expr mods) es \/ EVERY (constant_expr mods) es) ==>
   EVERY (runtime_constant_expr mods) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   simp[EVERY_MEM] >> metis_tac[constant_expr_runtime_constant]
-*)
-  cheat
 QED
 
 Theorem erasure_args_shape[local]:

@@ -22,11 +22,8 @@ Ancestors
 Theorem constant_expr_runtime_constant:
   !mods e. constant_expr mods e ==> runtime_constant_expr mods e
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac constant_expr_ind >>
   rw[constant_expr_def, runtime_constant_expr_def] >> fs[EVERY_MEM]
-*)
-  cheat
 QED
 
 Triviality runtime_constant_builtin_args:
