@@ -528,6 +528,25 @@ Proof
        simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return])
 QED
 
+val append_compiler_steps =
+  rpt (FIRST [irule cs_appends_bind >> conj_tac,
+              irule cs_appends_ignore_bind >> conj_tac,
+              gen_tac, IF_CASES_TAC] >> BETA_TAC >>
+       simp[cs_appends_prims, cs_appends_emit_helpers, cs_appends_return]);
+
+val first_emission_slot_loop_prefix =
+  simp_tac bool_ss [LET_THM, contextTheory.begin_slot_loop_def,
+    contextTheory.end_slot_loop_def, comp_ignore_bind_def,
+    comp_bind_assoc, fragFuelTheory.comp_bind_return, pairTheory.FST] >> BETA_TAC >>
+  ntac 3 (ho_match_mp_tac first_emission_bind >> conj_tac
+       >- (rpt strip_tac >> drule (cj 1 first_emission_counters) >> metis_tac[]) >> gen_tac) >>
+  ho_match_mp_tac first_emission_bind >> conj_tac
+  >- metis_tac[first_emission_fresh] >>
+  gen_tac >> ho_match_mp_tac first_emission_strong >>
+  ho_match_mp_tac first_emission_strong_bind >> conj_tac
+  >- (rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[]) >>
+  rewrite_tac[GSYM cs_appends_def];
+
 Theorem first_emission_store_slots_family[local]:
   (!cenv src slot ty tr a x b. compile_store_slots cenv src slot ty tr a = (x,b) ==>
     cs_extends a b /\
@@ -576,20 +595,7 @@ Resume first_emission_store_slots_family[elements]:
   `!src slot. cs_appends (compile_store_slots cenv src slot elem tr)` by
     (rw[cs_appends_def] >> metis_tac[cj 1 compile_store_slots_labels, pairTheory.SND]) >>
   once_rewrite_tac[contextTheory.compile_store_slots_def] >>
-  simp_tac bool_ss [LET_THM, contextTheory.begin_slot_loop_def,
-    contextTheory.end_slot_loop_def, comp_ignore_bind_def,
-    comp_bind_assoc, fragFuelTheory.comp_bind_return, pairTheory.FST] >> BETA_TAC >>
-  ntac 3 (ho_match_mp_tac first_emission_bind >> conj_tac
-       >- (rpt strip_tac >> drule (cj 1 first_emission_counters) >> metis_tac[]) >> gen_tac) >>
-  ho_match_mp_tac first_emission_bind >> conj_tac
-  >- metis_tac[first_emission_fresh] >>
-  gen_tac >> ho_match_mp_tac first_emission_strong >>
-  ho_match_mp_tac first_emission_strong_bind >> conj_tac
-  >- (rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[]) >>
-  rewrite_tac[GSYM cs_appends_def] >>
-  rpt (FIRST [irule cs_appends_bind >> conj_tac,
-              irule cs_appends_ignore_bind >> conj_tac, gen_tac] >> BETA_TAC >>
-       simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return])
+  first_emission_slot_loop_prefix >> append_compiler_steps
 QED
 
 Resume first_emission_store_slots_family[slots]:
@@ -970,6 +976,164 @@ val fe_append_suffix =
   >>~- ([`cs_appends (compile_store_slots _ _ _ _ _)`],
     rw[cs_appends_def] >> metis_tac[cj 1 compile_store_slots_labels, pairTheory.SND]);
 
+Theorem first_emission_target_reference[local]:
+  !ce tgt a x b. compile_target_reference compile_expr ce tgt a = (x,b) ==>
+  cs_extends a b /\
+  ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
+    a.cs_current_insts = b.cs_current_insts) \/
+   (!fn. fn_has_code a b fn ==> ?bb i.
+      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
+Proof
+  rpt strip_tac >>
+  `compile_get_target_ptr compile_expr ce tgt a = (FST x,b)` by
+    simp[compileEnvTheory.comp_bind_def, comp_return_def, compile_get_target_ptr_def] >>
+  drule (MATCH_MP first_emission_get_target_ptr (cj 1 first_emission_compile_expr)) >>
+  simp[]
+QED
+
+Theorem first_emission_recheck_target[local]:
+  !checks ce a x b. compile_recheck_target ce checks a = (x,b) ==>
+  cs_extends a b /\
+  ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
+    a.cs_current_insts = b.cs_current_insts) \/
+   (!fn. fn_has_code a b fn ==> ?bb i.
+      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
+Proof
+  Induct >> simp_tac bool_ss [compile_recheck_target_def]
+  >- metis_tac[first_emission_return] >>
+  gen_tac >> PairCases_on `h` >> gen_tac >> simp_tac bool_ss [compile_recheck_target_def] >>
+  ho_match_mp_tac first_emission_strong >>
+  ho_match_mp_tac first_emission_strong_bind >> conj_tac
+  >- metis_tac[first_emission_ptr_load] >>
+  gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
+  rpt (FIRST [irule cs_appends_bind >> conj_tac,
+              irule cs_appends_ignore_bind >> conj_tac, gen_tac] >> BETA_TAC >>
+       simp[cs_appends_emit_helpers]) >>
+  rw[cs_appends_def] >> metis_tac[]
+QED
+
+Theorem first_emission_extend_stage[local]:
+  !ce src src_ty elem a x b. stage_extend_source ce src src_ty elem a = (x,b) ==>
+  cs_extends a b /\
+  (!fn. fn_has_code a b fn ==> ?bb i.
+    lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+    isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI)
+Proof
+  ntac 4 gen_tac >>
+  simp_tac bool_ss [stage_extend_source_def, LET_THM,
+    contextTheory.begin_slot_loop_def, contextTheory.end_slot_loop_def,
+    comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return,
+    pairTheory.FST] >>
+  ho_match_mp_tac first_emission_strong_bind >> conj_tac
+  >- (rpt strip_tac >> drule_at Any (cj 3 first_emission_emit_helpers) >> simp[]) >>
+  gen_tac >> rewrite_tac[GSYM cs_appends_def] >> append_compiler_steps >>
+  rw[cs_appends_def] >>
+  metis_tac[compile_alloc_dynamic_labels, compile_copy_memory_dynamic_labels,
+    cj 1 typed_memory_family_labels, pairTheory.SND]
+QED
+
+Theorem first_emission_extend_array[local]:
+  !ce dst loc elem cap src_ty src_vv a x b.
+  compile_extend_array ce dst loc elem cap src_ty src_vv a = (x,b) ==>
+  cs_extends a b /\
+  ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
+    a.cs_current_insts = b.cs_current_insts) \/
+   (!fn. fn_has_code a b fn ==> ?bb i.
+      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
+Proof
+  ntac 7 gen_tac >> Cases_on `loc` >>
+  (simp_tac bool_ss [compile_extend_array_def, LET_THM, data_location_case_def] >>
+   ho_match_mp_tac first_emission_bind >> conj_tac
+   >- metis_tac[first_emission_unwrap_value] >>
+   gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_strong >>
+   ho_match_mp_tac first_emission_strong_bind >> conj_tac
+   >- metis_tac[first_emission_extend_stage] >>
+   gen_tac >> BETA_TAC >> rewrite_tac[GSYM cs_appends_def] >> append_compiler_steps >>
+   rw[cs_appends_def] >>
+   metis_tac[compile_ptr_load_labels, compile_ptr_store_labels, compile_word_copy_labels,
+     compile_copy_memory_dynamic_labels, cj 3 compile_store_slots_labels, pairTheory.SND])
+QED
+
+Theorem first_emission_clear_slot_words[local]:
+  !n op slot off a x b. clear_slot_words op slot off n a = (x,b) ==>
+  cs_extends a b /\
+  ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
+    a.cs_current_insts = b.cs_current_insts) \/
+   (!fn. fn_has_code a b fn ==> ?bb i.
+      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
+Proof
+  Induct >> simp_tac bool_ss [contextTheory.clear_slot_words_def]
+  >- metis_tac[first_emission_return] >>
+  ntac 3 gen_tac >> ho_match_mp_tac first_emission_strong >>
+  ho_match_mp_tac first_emission_strong_bind >> conj_tac
+  >- (rpt strip_tac >> drule_at Any (cj 3 first_emission_emit_helpers) >> simp[]) >>
+  gen_tac >> BETA_TAC >> rewrite_tac[GSYM cs_appends_def] >>
+  append_compiler_steps >> rw[cs_appends_def] >> metis_tac[]
+QED
+
+Theorem first_emission_store_empty_slots[local]:
+  (!ce dst ty op. op <> PHI ==>
+   !a x b. compile_store_empty_slots ce dst ty op a = (x,b) ==>
+    cs_extends a b /\
+    ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
+      a.cs_current_insts = b.cs_current_insts) \/
+     (!fn. fn_has_code a b fn ==> ?bb i.
+        lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))) /\
+  (!ce dst tys off op. op <> PHI ==>
+   !a x b. compile_clear_slot_members ce dst tys off op a = (x,b) ==>
+    cs_extends a b /\
+    ((a.cs_blocks = b.cs_blocks /\ a.cs_current_bb = b.cs_current_bb /\
+      a.cs_current_insts = b.cs_current_insts) \/
+     (!fn. fn_has_code a b fn ==> ?bb i.
+        lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+        isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI)))
+Proof
+  ho_match_mp_tac contextTheory.compile_store_empty_slots_ind >> rpt conj_tac
+  >- suspend "slots"
+  >- (pure_rewrite_tac[contextTheory.compile_store_empty_slots_def] >>
+      metis_tac[first_emission_return]) >>
+  suspend "members"
+QED
+
+Resume first_emission_store_empty_slots[slots]:
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  once_rewrite_tac[contextTheory.compile_store_empty_slots_def] >>
+  PURE_REWRITE_TAC[LET_THM] >> BETA_TAC >>
+  IF_CASES_TAC
+  >- (rpt strip_tac >> drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+  IF_CASES_TAC
+  >- (IF_CASES_TAC >- metis_tac[first_emission_clear_slot_words] >>
+      first_emission_slot_loop_prefix >> append_compiler_steps) >>
+  IF_CASES_TAC
+  >- (rpt strip_tac >> drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+  Cases_on `ty` >> simp_tac bool_ss [vyperASTTheory.type_case_def]
+  >~ [`end_slot_loop _`] >-
+    (rename1 `bound_CASE bd _ _` >> Cases_on `bd` >>
+     simp_tac bool_ss [vyperASTTheory.bound_case_def]
+     >- (first_emission_slot_loop_prefix >> append_compiler_steps >>
+         rw[cs_appends_def] >> gvs[] >> metis_tac[]) >>
+     rpt strip_tac >> drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >> gvs[]
+  >>~- ([`emit_void _ _ _ = _`],
+    drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+  first_x_assum drule >> simp[]
+QED
+
+Resume first_emission_store_empty_slots[members]:
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  once_rewrite_tac[contextTheory.compile_store_empty_slots_def] >>
+  ho_match_mp_tac first_emission_bind >> conj_tac
+  >- (rpt strip_tac >> drule_at Any (cj 3 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+  gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_ignore_bind >> metis_tac[]
+QED
+
+Finalise first_emission_store_empty_slots[local]
+
 Theorem first_emission_compile_stmt:
   (!ce lc ty stmt a x b. compile_stmt ce lc ty stmt a = (x,b) ==>
    cs_extends a b /\
@@ -986,7 +1150,6 @@ Theorem first_emission_compile_stmt:
      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac compile_stmt_ind >> all_tac >> rpt conj_tac
   >- (pure_rewrite_tac[compile_stmt_def] >> metis_tac[first_emission_return])
   >- (ntac 4 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
@@ -1006,6 +1169,7 @@ Proof
   >~ [`compile_stmts _ _ _ (_::_)`] >- suspend "cons_stmt"
   >~ [`compile_stmt _ _ _ (Log _ _)`] >- suspend "log_stmt"
   >~ [`compile_stmt _ _ _ (Append _ _)`] >- suspend "append_stmt"
+  >~ [`compile_stmt _ _ _ (Extend _ _)`] >- suspend "extend_stmt"
   >~ [`compile_stmt _ _ _ (For _ _ (Range _ _) _ _)`] >- suspend "range_stmt"
   >~ [`compile_stmt _ _ _ (For _ _ (Array _) _ _)`] >- suspend "array_stmt"
   >~ [`compile_stmt _ NoLoop _ Break`] >- (ntac 2 gen_tac >> fe_unsupported_stmt)
@@ -1015,11 +1179,8 @@ Proof
       metis_tac[first_emission_revert_with_custom_error])
   >~ [`compile_stmt _ _ _ (Assert _ (AssertCustomError _))`] >- suspend "assert_custom_error" >>
   fe_simple_stmt
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[annassign]:
   ntac 6 gen_tac >> pure_rewrite_tac[compile_stmt_def, LET_THM] >> BETA_TAC >>
   ho_match_mp_tac first_emission_ignore_bind >> conj_tac
@@ -1039,16 +1200,17 @@ Resume first_emission_compile_stmt[annassign]:
     rpt strip_tac >> drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
   metis_tac[first_emission_assign_value]
 QED
-*)
 
-
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[assign]:
   ntac 5 gen_tac >> pure_rewrite_tac[compile_stmt_def, LET_THM] >> BETA_TAC >>
   IF_CASES_TAC
   >- (ho_match_mp_tac first_emission_bind >> conj_tac
       >- (match_mp_tac first_emission_get_target_ptr >> metis_tac[first_emission_compile_expr]) >>
-      gen_tac >> BETA_TAC >> metis_tac[first_emission_store_at_loc]) >>
+      gen_tac >> simp_tac bool_ss [pairTheory.ELIM_UNCURRY, LET_THM] >>
+      IF_CASES_TAC >- metis_tac[first_emission_store_at_loc] >>
+      IF_CASES_TAC >>
+      `TSTORE <> PHI /\ SSTORE <> PHI` by simp[] >>
+      metis_tac[cj 1 first_emission_store_empty_slots]) >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- metis_tac[first_emission_compile_expr] >>
   gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1067,18 +1229,14 @@ Resume first_emission_compile_stmt[assign]:
   >- (rpt strip_tac >> drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
   metis_tac[first_emission_assign_value]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[raise_reason]:
     ntac 4 gen_tac >> pure_rewrite_tac[compile_stmt_def, LET_THM] >> BETA_TAC >>
     ho_match_mp_tac first_emission_bind >> conj_tac
     >- metis_tac[first_emission_reason_message] >>
     gen_tac >> BETA_TAC >> metis_tac[first_emission_revert_with_reason]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[augassign]:
   ntac 7 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1106,9 +1264,7 @@ Resume first_emission_compile_stmt[augassign]:
   FIRST [drule_at Any first_emission_imm_store_word >> simp[],
     drule_at Any (cj 2 first_emission_emit_helpers) >> simp[]] >> metis_tac[])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[return_value]:
   ntac 4 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1125,10 +1281,7 @@ Resume first_emission_compile_stmt[return_value]:
   >- fe_external_return >>
   fe_internal_return_env
 QED
-*)
 
-
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[tuple_assign]:
     ntac 5 gen_tac >> pure_rewrite_tac[compile_stmt_def, LET_THM] >> BETA_TAC >>
     ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1137,9 +1290,7 @@ Resume first_emission_compile_stmt[tuple_assign]:
     >- metis_tac[first_emission_unwrap_value] >>
     gen_tac >> BETA_TAC >> metis_tac[first_emission_tuple_unpack]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[return_none]:
   ntac 3 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
   Cases_on `ce.ce_return_pc` >> pure_rewrite_tac[optionTheory.option_case_def] >> BETA_TAC
@@ -1158,10 +1309,7 @@ Resume first_emission_compile_stmt[return_none]:
   >- metis_tac[first_emission_return_unlock] >>
   rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[] >> metis_tac[]
 QED
-*)
 
-
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[assert_bare]:
   ntac 4 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1177,9 +1325,7 @@ Resume first_emission_compile_stmt[assert_bare]:
               irule cs_appends_ignore_bind >> conj_tac, gen_tac] >> BETA_TAC >>
        simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[assert_unreachable]:
   ntac 4 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1195,9 +1341,7 @@ Resume first_emission_compile_stmt[assert_unreachable]:
               irule cs_appends_ignore_bind >> conj_tac, gen_tac] >> BETA_TAC >>
        simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[assert_reason]:
   ntac 5 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1215,9 +1359,7 @@ Resume first_emission_compile_stmt[assert_reason]:
   rw[cs_appends_def] >>
   metis_tac[first_emission_reason_message, first_emission_revert_with_reason]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[assert_custom_error]:
   ntac 5 gen_tac >> pure_rewrite_tac[compile_stmt_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1234,9 +1376,7 @@ Resume first_emission_compile_stmt[assert_custom_error]:
        simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return]) >>
   rw[cs_appends_def] >> metis_tac[first_emission_revert_with_custom_error]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[if_stmt]:
   ntac 6 gen_tac >> strip_tac >> pure_rewrite_tac[compile_stmt_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1258,9 +1398,7 @@ Resume first_emission_compile_stmt[if_stmt]:
     BETA_TAC >> simp[cs_appends_return, cs_appends_emit_helpers, cs_appends_prims]) >>
   rw[cs_appends_def] >> metis_tac[first_emission_get]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[cons_stmt]:
   ntac 5 gen_tac >> strip_tac >> pure_rewrite_tac[compile_stmt_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
@@ -1273,9 +1411,7 @@ Resume first_emission_compile_stmt[cons_stmt]:
   gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_ignore_bind >>
   metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[log_stmt]:
   ntac 5 gen_tac >> pure_rewrite_tac[compile_stmt_def, LET_THM] >> BETA_TAC >>
   Cases_on `ce.ce_event_info (nsid_to_string event_id)` >>
@@ -1305,9 +1441,7 @@ Resume first_emission_compile_stmt[log_stmt]:
   rw[cs_appends_def] >>
   metis_tac[compile_abi_encode_values_to_buf_labels, pairTheory.SND]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[range_stmt]:
   ntac 9 gen_tac >> strip_tac >>
   `!s e r n signed. cs_appends (compile_range_bound_checks s e r n signed)` by
@@ -1341,10 +1475,7 @@ Resume first_emission_compile_stmt[range_stmt]:
     gen_tac >> BETA_TAC >> IF_CASES_TAC >> simp[cs_appends_return, cs_appends_emit_helpers]) >>
   fe_range_cases
 QED
-*)
 
-
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[array_stmt]:
   ntac 8 gen_tac >> strip_tac >>
   pure_rewrite_tac[compile_stmt_def, LET_THM] >> BETA_TAC >>
@@ -1370,19 +1501,17 @@ Resume first_emission_compile_stmt[array_stmt]:
        simp[cs_appends_prims, cs_appends_emit_helpers, cs_appends_return]) >>
   fe_array_suffix
 QED
-*)
 
-
-(* TEMPORARILY CHEATED with its theorem
 Resume first_emission_compile_stmt[append_stmt]:
   ntac 5 gen_tac >> pure_rewrite_tac[compile_stmt_def, LET_THM] >> BETA_TAC >>
   ho_match_mp_tac first_emission_bind >> conj_tac
-  >- (match_mp_tac first_emission_get_target_ptr >>
-      metis_tac[first_emission_compile_expr]) >>
-  qx_gen_tac `result` >> BETA_TAC >>
+  >- MATCH_ACCEPT_TAC first_emission_target_reference >>
+  gen_tac >> simp_tac bool_ss [pairTheory.ELIM_UNCURRY, LET_THM] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- (match_mp_tac first_emission_lower_value >> metis_tac[first_emission_compile_expr]) >>
-  gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_bind >> conj_tac
+  gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> metis_tac[first_emission_recheck_target, first_emission_return]) >>
+  ho_match_mp_tac first_emission_bind >> conj_tac
   >- (IF_CASES_TAC >- metis_tac[first_emission_return] >>
       ho_match_mp_tac first_emission_bind >> conj_tac
       >- metis_tac[first_emission_alloc_buffer] >>
@@ -1401,7 +1530,20 @@ Resume first_emission_compile_stmt[append_stmt]:
        simp[cs_appends_return, cs_appends_emit_helpers]) >>
   fe_append_suffix
 QED
-*)
 
+Resume first_emission_compile_stmt[extend_stmt]:
+  ntac 5 gen_tac >> simp_tac bool_ss [compile_stmt_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
+  ho_match_mp_tac first_emission_bind >> conj_tac
+  >- MATCH_ACCEPT_TAC first_emission_target_reference >>
+  gen_tac >> BETA_TAC >>
+  (rpt (BasicProvers.TOP_CASE_TAC >> simp_tac bool_ss [])) >>
+  all_tac >>~- ([`emit_void INVALID [] _ = _`],
+    rpt strip_tac >> drule_at Any (cj 2 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+  (ho_match_mp_tac first_emission_bind >> conj_tac
+   >- metis_tac[first_emission_compile_expr] >>
+   gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_ignore_bind >> conj_tac
+   >- metis_tac[first_emission_recheck_target, first_emission_return] >>
+   MATCH_ACCEPT_TAC first_emission_extend_array)
+QED
 
-(* Finalise first_emission_compile_stmt *)
+Finalise first_emission_compile_stmt
