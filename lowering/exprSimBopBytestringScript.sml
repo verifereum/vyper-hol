@@ -180,7 +180,7 @@ Proof
   drule_all exprSimWordArgsTheory.expr_post_pure_frame >> simp[]
 QED
 
-Theorem comparison_hash_literal[local]:
+Theorem comparison_hash_literal:
   bytestring_literal_hash e = SOME h ==>
   ?v. (!es. bind (eval_expr cx e) (read_result cx) es = (INL v, es)) /\
     ((?bs. v = BytesV bs /\
