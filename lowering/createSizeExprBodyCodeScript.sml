@@ -76,7 +76,7 @@ Proof
 QED
 
 val access_defs = [compile_tuple_subscript_def, compile_mapping_subscript_def,
-                   compile_keccak256_key_def];
+                   lower_mapping_key_def, compile_bytestring_hash_def];
 val word_access = map MATCH_ACCEPT_TAC (CONJUNCTS cut_code_ptr_word);
 
 Theorem cut_code_subscript[local]:
@@ -85,13 +85,10 @@ Theorem cut_code_subscript[local]:
   (!c vv a. create_cut_code {} a (SND (compile_snapshot_vv c T vv a))) ==>
   !a. create_cut_code {} a (SND (compile_subscript f c rt ty base_e idx a))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >> imp_res_tac cut_code_lower_value >>
   PURE_REWRITE_TAC [compile_subscript_def] >>
   rpt (FIRST ([match_mp_tac cut_code_array_subscript >> gen_tac] @
       word_access @ [MATCH_ACCEPT_TAC create_alloc_buffer_cut_code, cut_step access_defs]))
-*)
-  cheat
 QED
 
 Theorem cut_code_get_target_ptr[local]:
@@ -99,14 +96,20 @@ Theorem cut_code_get_target_ptr[local]:
   (!c vv a. create_cut_code {} a (SND (unwrap_value c vv a))) ==>
   !tgt a. create_cut_code {} a (SND (compile_get_target_ptr f c tgt a))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> imp_res_tac cut_code_lower_value >>
+  `!tgt a. create_cut_code {} a (SND (compile_target_reference f c tgt a))`
+    suffices_by
+      (strip_tac >> rpt gen_tac >> simp[compile_get_target_ptr_def] >>
+       match_mp_tac create_cut_code_bind >> simp[]) >>
   measureInduct_on `base_assignment_target_size tgt` >> Cases_on `tgt` >> gen_tac >>
-  simp_tac std_ss [Once compile_get_target_ptr_def] >>
+  simp_tac std_ss [Once compile_target_reference_def]
+  >- rpt (cut_step [])
+  >- rpt (cut_step []) >>
+  (match_mp_tac create_cut_code_bind_uniform >> conj_tac
+   >- (gen_tac >> first_x_assum irule >> simp[]) >>
+   simp_tac bool_ss [FORALL_PROD, UNCURRY, FST, SND, LET_THM] >> rpt gen_tac) >>
   rpt (FIRST ([match_mp_tac cut_code_array_subscript >> gen_tac] @
       word_access @ [MATCH_ACCEPT_TAC create_alloc_buffer_cut_code, cut_step access_defs]))
-*)
-  cheat
 QED
 
 Theorem cut_code_struct_lit[local]:
