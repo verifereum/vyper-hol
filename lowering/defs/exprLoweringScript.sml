@@ -1545,26 +1545,6 @@ Definition compile_bytelike_literal_def:
     od
 End
 
-(* The word compile_literal_vv gives a literal, NONE for one it lowers into
-   a memory buffer: a dynamic bytestring or a string. *)
-Definition literal_word_def:
-  literal_word ty (BoolL T) = SOME 1w ∧
-  literal_word ty (BoolL F) = SOME 0w ∧
-  literal_word ty (IntL n) = SOME (i2w n) ∧
-  literal_word ty (DecimalL n) = SOME (i2w n) ∧
-  (* BytesL: Fixed → word literal; Dynamic → memory buffer.
-     Discriminated by ty parameter (from Literal type literal). *)
-  literal_word ty (BytesL bs) =
-    (case ty of
-       BaseT (BytesT (Fixed m)) =>
-         SOME (typed_val_to_w256 (BaseTV (BytesT (Fixed m))) (BytesV bs))
-     | BaseT (BytesT (Dynamic _)) => NONE
-     | _ => (* AddressT or fallback: treat as word *)
-         SOME (typed_val_to_w256 (BaseTV AddressT) (BytesV bs))) ∧
-  literal_word ty (StringL _) = NONE ∧
-  literal_word ty (HexBytesL _) = NONE
-End
-
 (* compile_literal_vv: returns vyper_value with type.
    Word literals → StackValue.  Bytestring/string literals → LocatedValue LocMemory. *)
 Definition compile_literal_vv_def:
@@ -1966,27 +1946,6 @@ Definition compile_type_convert_def:
      else return v) ∧
   (* Identity: no-op *)
   compile_type_convert v ConvIdentity = return v
-End
-
-(* Whether compile_type_convert returns its operand: it only checks it. *)
-Definition conv_keeps_operand_def:
-  conv_keeps_operand ConvIdentity = T ∧
-  conv_keeps_operand (ConvIntToInt _ _ _ _) = T ∧
-  conv_keeps_operand ConvToAddress = T ∧
-  conv_keeps_operand (ConvToFlag _) = T ∧
-  conv_keeps_operand (ConvBytesMToBytesM _ _) = T ∧
-  conv_keeps_operand (ConvBytestringCast _ _) = T ∧
-  conv_keeps_operand _ = F
-End
-
-(* When compile_type_builtin_dispatch_body converts to the word 0 without
-   reading its source: a zero-capacity bytestring, whose buffer is its
-   length word alone. *)
-Definition convert_zero_word_def:
-  convert_zero_word cenv e1 ret_ty <=>
-    is_bytestring_type (expr_type e1) ∧ is_word_type ret_ty ∧
-    (lowered_value_type cenv e1 = BaseT (BytesT (Dynamic 0)) ∨
-     lowered_value_type cenv e1 = BaseT (StringT 0))
 End
 
 (* Copy a bytestring of src_size buffer bytes into a new buffer of
@@ -2578,31 +2537,31 @@ Definition pad_refs_def:
   pad_refs z n refs = refs ++ REPLICATE (n - LENGTH refs) z
 End
 
-(* The then edge of Python's merge_references: where the then arm's operand
-   differs from the else arm's (static_refs), a fresh variable is assigned
-   the then arm's operand; returns the variables, NONE where they agree.
+(* The else edge of Python's merge_references: where the arms' operands
+   differ, a fresh variable is assigned the else arm's operand; returns the
+   variables, NONE where they agree.
    Mirrors Python: reference.py merge_references (merge) *)
-Definition merge_then_edge_def:
-  merge_then_edge (a::xs) (b::ys) =
-    do v <- (if b = SOME a then return NONE
+Definition merge_else_edge_def:
+  merge_else_edge (a::xs) (b::ys) =
+    do v <- (if a = b then return NONE
              else do x <- fresh_var;
-                     emit_inst ASSIGN [a] [x];
+                     emit_inst ASSIGN [b] [x];
                      return (SOME x)
                   od);
-       vs <- merge_then_edge xs ys;
+       vs <- merge_else_edge xs ys;
        return (v :: vs)
     od ∧
-  merge_then_edge _ _ = return []
+  merge_else_edge _ _ = return []
 End
 
-(* The else edge: each merge variable is assigned the else arm's operand. *)
-Definition merge_else_edge_def:
-  merge_else_edge (SOME x :: vs) (b::ys) =
-    do emit_inst ASSIGN [b] [x];
-       merge_else_edge vs ys
+(* The then edge: each merge variable is assigned the then arm's operand. *)
+Definition merge_then_edge_def:
+  merge_then_edge (SOME x :: vs) (a::xs) =
+    do emit_inst ASSIGN [a] [x];
+       merge_then_edge vs xs
     od ∧
-  merge_else_edge (NONE :: vs) (_::ys) = merge_else_edge vs ys ∧
-  merge_else_edge _ _ = return ()
+  merge_then_edge (NONE :: vs) (_::xs) = merge_then_edge vs xs ∧
+  merge_then_edge _ _ = return ()
 End
 
 (* The merged references: a merge variable, or the operand both arms share. *)
@@ -2690,129 +2649,6 @@ End
 Definition copies_subscript_base_def:
   copies_subscript_base cenv base_e idx_e =
     subscript_overlap cenv.ce_modules base_e idx_e
-End
-
-(* Whether a variable's value is in memory, by var_location_loc; a name with
-   no location lowers to INVALID, whose value counts as memory. *)
-Definition static_loc_mem_def:
-  static_loc_mem (SOME l) = (var_location_loc l = LocMemory) ∧
-  static_loc_mem NONE = T
-End
-
-(* Whether a target's place is in memory, as compile_target_reference
-   finds it. *)
-Definition static_target_mem_def:
-  static_target_mem cenv (NameTarget id) = static_loc_mem (FLOOKUP cenv.ce_vars id) ∧
-  static_target_mem cenv (TopLevelNameTarget nsid) =
-    static_loc_mem (FLOOKUP cenv.ce_module_vars nsid) ∧
-  static_target_mem cenv (SubscriptTarget t _) = static_target_mem cenv t ∧
-  static_target_mem cenv (AttributeTarget t _) = static_target_mem cenv t
-End
-
-(* Whether compile_expr gives e a pointer into memory, read from the syntax:
-   a value is in memory unless it is projected from a storage, transient or
-   code variable without a copy. *)
-Definition static_mem_def:
-  static_mem cenv (Subscript _ base_e idx_e) =
-    (copies_subscript_base cenv base_e idx_e ∨ static_mem cenv base_e) ∧
-  static_mem cenv (Attribute _ base_e _) = static_mem cenv base_e ∧
-  static_mem cenv (Pop _ target) = static_target_mem cenv target ∧
-  static_mem cenv (Name _ id) = static_loc_mem (FLOOKUP cenv.ce_vars id) ∧
-  static_mem cenv (TopLevelName _ nsid) =
-    static_loc_mem (FLOOKUP cenv.ce_module_vars nsid) ∧
-  static_mem cenv _ = T
-End
-
-(* Whether a ternary arm passes its references to the merge
-   (ifexp_arm_refs), read from the syntax. *)
-Definition static_arm_keeps_def:
-  static_arm_keeps cenv res_ty e <=>
-    ¬is_word_type res_ty ∧
-    same_memory_layout cenv (lowered_value_type cenv e) res_ty ∧
-    static_mem cenv e
-End
-
-(* An operand fixed before lowering: a memory local's pointer, or an index
-   that lowers to a literal.  Each is defined wherever its name is in
-   scope. *)
-Definition static_ptr_def:
-  static_ptr cenv (Name _ id) =
-    (case FLOOKUP cenv.ce_vars id of
-       SOME (MemLoc offset _) => SOME (Lit (n2w offset))
-     | SOME (PtrVar (Var p) _) => SOME (Var p)
-     | _ => NONE) ∧
-  static_ptr cenv _ = NONE
-End
-
-(* The word compile_expr gives a flag member. *)
-Definition flag_member_word_def:
-  flag_member_word cenv flag_nsid mem_name =
-    (n2w (2 ** cenv.ce_flag_member_id (nsid_to_string flag_nsid) mem_name)
-     : bytes32)
-End
-
-(* The conversion compile_type_builtin_dispatch_body builds for a word
-   convert: a flag target checks its member count. *)
-Definition type_convert_op_def:
-  type_convert_op cenv src_ty (FlagT flag_nsid) =
-    ConvToFlag (cenv.ce_flag_n_members (nsid_to_string flag_nsid)) ∧
-  type_convert_op cenv src_ty ret_ty = mk_convert_op src_ty ret_ty
-End
-
-Definition static_index_def:
-  static_index cenv (Literal ty l) = OPTION_MAP Lit (literal_word ty l) ∧
-  static_index cenv (FlagMember _ flag_nsid mem_name) =
-    SOME (Lit (flag_member_word cenv flag_nsid mem_name)) ∧
-  static_index cenv (TypeBuiltin _ Empty ty _) =
-    (if is_word_type ty then SOME (Lit 0w) else NONE) ∧
-  static_index cenv (TypeBuiltin _ MaxValue ty _) =
-    SOME (Lit (SND (type_bounds ty))) ∧
-  static_index cenv (TypeBuiltin _ MinValue ty _) =
-    SOME (Lit (FST (type_bounds ty))) ∧
-  static_index cenv (TypeBuiltin _ Epsilon _ _) = SOME (Lit 1w) ∧
-  static_index cenv (TypeBuiltin _ Convert ty [e1]) =
-    (if convert_zero_word cenv e1 ty then SOME (Lit 0w)
-     else if ¬is_bytestring_type (expr_type e1) ∧
-             conv_keeps_operand (type_convert_op cenv (expr_type e1) ty)
-     then static_index cenv e1 else NONE) ∧
-  static_index cenv (Builtin _ (Acc Address) (e1::_)) = static_index cenv e1 ∧
-  static_index cenv _ = NONE
-End
-
-(* The references compile_expr gives e's value, read from the syntax: SOME
-   an operand fixed before lowering (static_ptr, static_index), NONE one
-   lowering makes fresh.  Lets a ternary emit its then edge's merge before
-   lowering its else arm (merge_then_edge).
-   Mirrors Python: reference.py ValueReference.indices *)
-Definition static_refs_def:
-  static_refs cenv (Subscript _ base_e idx_e) =
-    (let copied = copies_subscript_base cenv base_e idx_e in
-     let base_refs = if copied then [] else static_refs cenv base_e in
-     case place_type cenv base_e of
-       MapPT _ _ => []
-     | ValPT (TupleT _) => base_refs
-     | ValPT (StructT _) => base_refs
-     | ValPT (ArrayT _ (Fixed _)) => base_refs
-     | ValPT _ =>
-         base_refs ++
-         [if copied then NONE else static_ptr cenv base_e;
-          static_index cenv idx_e; SOME (Lit 1w)]) ∧
-  static_refs cenv (Attribute _ base_e _) = static_refs cenv base_e ∧
-  static_refs cenv (IfExp ty _ then_e else_e) =
-    (let t = if static_arm_keeps cenv ty then_e
-             then static_refs cenv then_e else [] in
-     let e = if static_arm_keeps cenv ty else_e
-             then static_refs cenv else_e else [] in
-     let n = MAX (LENGTH t) (LENGTH e) in
-     MAP2 (λa b. if a = b then a else NONE)
-       (pad_refs (SOME (Lit 0w)) n t) (pad_refs (SOME (Lit 0w)) n e)) ∧
-  static_refs cenv (TypeBuiltin _ Convert ty [e1]) =
-    (if is_bytestring_type (expr_type e1) ∧ is_bytestring_type ty ∧
-        ¬(type_memory_bytes cenv (lowered_value_type cenv e1) <
-          type_memory_bytes cenv ty) ∧
-        static_mem cenv e1
-     then static_refs cenv e1 else []) ∧
-  static_refs cenv _ = []
 End
 
 (* Compile subscript access: array[index], mapping[key], tuple[N].
@@ -3570,33 +3406,32 @@ Definition compile_expr_body_def:
                                (lowered_value_type cenv then_e) then_vv st7a in
         let (_, st9) = emit_inst ASSIGN [then_op] [result_var] st8 in
         (* Python merges the arms' references once both are lowered, adding
-           the then edge's assigns to the then arm's finished block.  They
-           are emitted here, before the else arm, whose references are read
-           from its syntax (static_refs). *)
-        let then_refs = ifexp_arm_refs cenv ret_ty
-                          (lowered_value_type cenv then_e) then_vv in
-        let else_static = (if static_arm_keeps cenv ret_ty else_e
-                           then static_refs cenv else_e else []) in
-        let n = MAX (LENGTH then_refs) (LENGTH else_static) in
-        let (merge_vars, st9a) =
-          merge_then_edge (pad_refs (Lit 0w) n then_refs)
-            (pad_refs (SOME (Lit 0w)) n else_static) st9 in
-        let (_, st10) = emit_inst JMP [Label exit_lbl] [] st9a in
+           the then edge's assigns to the then arm's finished block.  Here
+           they go in a block of their own after the else arm, which the
+           first SimplifyCFG merges into the then arm's block. *)
+        let (then_exit, st9a) = (if is_word_type ret_ty then return exit_lbl
+                                 else fresh_label "then_merge") st9 in
+        let (_, st10) = emit_inst JMP [Label then_exit] [] st9a in
         let (_, st11) = new_block else_lbl st10 in
         let (else_vv, st11a) = compile_expr cenv ty else_e st11 in
         let (else_op, st12) = compile_ifexp_arm cenv ret_ty
                                 (lowered_value_type cenv else_e) else_vv st11a in
         let (_, st13) = emit_inst ASSIGN [else_op] [result_var] st12 in
+        let then_refs = ifexp_arm_refs cenv ret_ty
+                          (lowered_value_type cenv then_e) then_vv in
         let else_refs = ifexp_arm_refs cenv ret_ty
                           (lowered_value_type cenv else_e) else_vv in
-        let (_, st13a) = merge_else_edge merge_vars (pad_refs (Lit 0w) n else_refs) st13 in
+        let n = MAX (LENGTH then_refs) (LENGTH else_refs) in
+        let (merge_vars, st13a) = merge_else_edge (pad_refs (Lit 0w) n then_refs)
+                                    (pad_refs (Lit 0w) n else_refs) st13 in
         let (_, st14) = emit_inst JMP [Label exit_lbl] [] st13a in
-        let (_, st15) = new_block exit_lbl st14 in
-        (* A non-word result is the PHI of two memory pointers, each laid
-           out at the result type (compile_ifexp_arm), so it is a memory
-           pointer value, as in Python's lower_IfExp
-           (vyper/codegen_venom/expr.py): an aggregate ternary assigned to a
-           local is then copied through a temporary like any memory value. *)
+        let (_, st14a) =
+          (if is_word_type ret_ty then return ()
+           else do new_block then_exit;
+                   merge_then_edge merge_vars (pad_refs (Lit 0w) n then_refs);
+                   emit_void JMP [Label exit_lbl]
+                od) st14 in
+        let (_, st15) = new_block exit_lbl st14a in
         if is_word_type ret_ty then (StackValue ret_ty (Var result_var), st15)
         else (LocatedValue ret_ty
                 ((mk_ptr (Var result_var) LocMemory) with
