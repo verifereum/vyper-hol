@@ -30,10 +30,8 @@ Theorem tuple_target_local_pointer:
     compile_get_target_ptr cfn cenv (NameTarget id) st =
       ((ptr, SOME LocMemory, SOME (ValPT ty)), st)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[compile_get_target_ptr_def, comp_return_def]
-*)
-  cheat
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def]
 QED
 
 Theorem tuple_target_field_pointer:
@@ -52,14 +50,9 @@ Theorem tuple_target_field_pointer:
       ((ptr, SOME (if tr then LocTransient else LocStorage),
         SOME (ValPT fty)), st')
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  rpt strip_tac >>
-  drule_all compile_get_target_ptr_toplevel >> strip_tac >>
-  Cases_on `tr` >>
-  asm_simp_tac (srw_ss())
-    [Once compile_get_target_ptr_def, comp_bind_def, comp_return_def, LET_THM]
-*)
-  cheat
+  rpt strip_tac >> Cases_on `tr` >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def, LET_THM]
 QED
 
 Theorem tuple_target_base_type:
