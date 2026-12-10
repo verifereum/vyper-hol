@@ -1311,7 +1311,6 @@ Theorem unwrap_runtime_code_copy_sim:
              (LocatedValue t p) s)
       (\s. expr_post H ctx func cenv cx e es sa sb s0 es' v op s) R
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `unwrap_value _ _ _ = _` mp_tac >>
   simp[unwrap_value_def, compile_ensure_in_memory_def,
@@ -1363,11 +1362,8 @@ Proof
   `w2n w + type_memory_size tv < dimword (:256)` by metis_tac[] >>
   drule_all copy_runtime_contents >> strip_tac >>
   suspend "runtime_post"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume unwrap_runtime_code_copy_sim[runtime_post]:
   `LENGTH u.vs_memory <= LENGTH s.vs_memory /\
    (!off len. off + len <= w2n w \/
@@ -1401,9 +1397,8 @@ Resume unwrap_runtime_code_copy_sim[runtime_post]:
   qexistsl_tac [`mid`, `s1`, `sm`, `u`, `LocatedValue t p`] >>
   simp[mk_inst_def] >> gnvs[] >> metis_tac[]
 QED
-*)
 
-(* Finalise unwrap_runtime_code_copy_sim *)
+Finalise unwrap_runtime_code_copy_sim
 
 
 (* An aggregate in code, in the constructor, given that the immutables
@@ -1428,7 +1423,6 @@ Theorem unwrap_ctor_code_copy_base_sim:
              (LocatedValue t p) s /\ immutable_base_zero cenv s)
       (\s. expr_post H ctx func cenv cx e es sa sb s0 es' v op s) R
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `unwrap_value _ _ _ = _` mp_tac >>
   simp[unwrap_value_def, compile_ensure_in_memory_def,
@@ -1473,11 +1467,8 @@ Proof
   `(type_memory_bytes cenv t + 31) DIV 32 = type_slot_size tv` by
     (simp[type_memory_size_slots] >> decide_tac) >>
   suspend "ctor_suffix"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume unwrap_ctor_code_copy_base_sim[ctor_suffix]:
   `!region. cenv.ce_imm_alloca = SOME region ==>
       eval_operand region u = SOME 0w /\ copy_old_operand mid region` by
@@ -1503,9 +1494,7 @@ Resume unwrap_ctor_code_copy_base_sim[ctor_suffix]:
   drule_all copy_ctor_contents >> strip_tac >>
   suspend "ctor_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume unwrap_ctor_code_copy_base_sim[ctor_post]:
   rename1 `buf.buf_operand = Var bp` >>
   `eval_operand (Var bp) s = SOME w` by
@@ -1523,9 +1512,8 @@ Resume unwrap_ctor_code_copy_base_sim[ctor_post]:
   qexistsl_tac [`mid`, `s1`, `sm`, `u`, `LocatedValue t p`] >>
   simp[mk_inst_def] >> gnvs[] >> metis_tac[]
 QED
-*)
 
-(* Finalise unwrap_ctor_code_copy_base_sim *)
+Finalise unwrap_ctor_code_copy_base_sim
 
 (* An aggregate in code, in the constructor: stmt_state_rel H supplies the
    zero base and local_ptrs_reserved the base variable's reservation, the
@@ -1546,7 +1534,6 @@ Theorem unwrap_ctor_code_copy_sim:
              (LocatedValue t p) s)
       (\s. expr_post H ctx func cenv cx e es sa sb s0 es' v op s) R
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt strip_tac >>
   `!s. vv_post H ctx func cenv cx e es sa sm s0 es' (Value v)
          (LocatedValue t p) s ==> immutable_base_zero cenv s` by
@@ -1557,8 +1544,6 @@ Proof
   impl_tac >- (simp[] >> metis_tac[local_ptrs_reserved_imm_base]) >>
   strip_tac >> irule frag_exec_conseq >> first_x_assum (irule_at Any) >>
   simp[]
-*)
-  cheat
 QED
 
 Theorem runtime_code_copy_memory_frame:
