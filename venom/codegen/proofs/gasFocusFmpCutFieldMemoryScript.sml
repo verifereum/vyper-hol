@@ -880,8 +880,32 @@ Proof
   qpat_assum `fmp = root3.vs_fmp` (fn seed => simp[NoAsms, seed])
 QED
 
+(* Freeze 1 statement
 Triviality cut_matched_dalloca_next:
   o1_ctx_shape C3 /\ EVERY (o1_fn_row 3) C3.ctx_functions /\
+  w2n root3.vs_fmp = w2n fmp /\
+  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
+  frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
+  wf_function fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
+  fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
+  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\
+  fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom T
+    stk PG G tn fn s lo t ts /\
+  ALL_DISTINCT (fn_labels fn') /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  active_inst fn' ti t /\ step_inst fuel C4 ti t = OK s' /\
+  (!fuel. ?post. step_inst fuel C3 inst s = OK post) /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  fmp_cov_stack C4 stk ts stk' /\
+  LIST_REL (\f g. g.cf_inst.inst_outputs = f.cf_inst.inst_outputs) stk stk' ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched)
+*)
+Triviality cut_matched_dalloca_next:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  o1_ctx_shape C3 /\ o1_pre 3 C3 C4 /\ fmp_free_ctx C3 /\
+  callee_first names C3.ctx_functions /\
   w2n root3.vs_fmp = w2n fmp /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
