@@ -85,6 +85,8 @@ Proof
     (drule_then (assume_tac o cj 2) bodyInvCodePropsTheory.body_inv_main_code >>
      drule_then (assume_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules)
        bodySimTheory.body_inv_contract >> simp[]) >>
+  `ALL_DISTINCT (MAP FST ce.ce_modules)` by
+    metis_tac[bodySimTheory.body_inv_modules_aligned] >>
   `expr_body_pre ce cx env obj es` by
     metis_tac[expr_body_pre_array_subscript_base,
               copies_subscript_base_not_array_slot_base] >>
