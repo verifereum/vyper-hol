@@ -5990,7 +5990,6 @@ Theorem const_subst_structural:
   (!E (fs : (string # expr) list). const_subst_context roots cx env E mods art ==>
     EVERY (const_subst_expr_ok roots cx env E) (MAP SND fs))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   const_subst_structural_ind_tac >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac
   >~ [`const_subst_expr_ok _ _ _ _ (Name _ _)`]
@@ -6066,23 +6065,23 @@ Proof
       >- gvs[const_subst_context_def, attribute_type_ok_def] >>
       gvs[const_subst_expr_ok_def])
   >~ [`const_subst_btarget_ok _ _ _ _ (AttributeTarget tgt id)`]
-  >- (simp[const_subst_btarget_ok_def, well_typed_expr_def, AllCaseEqs()] >>
-      rpt strip_tac >>
-      simp_tac bool_ss [subst_consts_expr_def, Ntimes evaluate_def 4] >>
-      `IS_SOME (type_place_target env tgt)` by
-        (Cases_on `type_place_target env tgt` >> gvs[]) >>
-      gvs[const_subst_btarget_ok_def] >>
-      simp[bind_def])
+  >- (simp[const_subst_btarget_ok_def, subst_consts_expr_def] >>
+      disch_tac >> gen_tac >> disch_tac >>
+      drule type_place_target_attribute_child >> strip_tac >>
+      `eval_base_place cx tgt st =
+       eval_base_place cx (subst_consts_btarget env' tgt) st` by
+        metis_tac[const_subst_btarget_ok_def] >>
+      simp[eval_base_place_eqs, eval_target_place_eq, bind_def])
   >~ [`const_subst_expr_ok _ _ _ _ (Pop ty tgt)`]
   >- (simp[const_subst_expr_ok_def, well_typed_expr_def] >>
       rpt strip_tac >>
-      simp_tac bool_ss [subst_consts_expr_def, Ntimes evaluate_def 2, expr_type_def] >>
-      simp_tac bool_ss [Ntimes evaluate_def 3] >>
-      irule const_computations_related_prefix >> reverse conj_tac
-      >- (gvs[const_subst_btarget_ok_def, const_computations_related_eq] >>
-          simp[bind_def]) >>
-      rpt strip_tac >> irule const_computations_related_refl >>
-      simp[const_results_related_def])
+      `!bt. eval_expr cx (Pop ty bt) =
+           bind (eval_target_place cx bt) (pop_place cx)` by
+        simp[Once evaluate_def, SF ETA_ss] >>
+      simp_tac bool_ss [subst_consts_expr_def, expr_type_def] >> simp[] >>
+      irule const_computations_related_prefix >>
+      gvs[const_subst_btarget_ok_def, const_computations_related_eq,
+          const_computations_related_refl, const_results_related_def])
   >~ [`const_subst_expr_ok _ _ _ _ (TypeBuiltin ty bi t es)`]
   >- (simp[const_subst_expr_ok_def, well_typed_expr_def] >>
       rpt strip_tac >>
@@ -6109,7 +6108,7 @@ Proof
          Cases_on `type_place_target env tgt` >> gvs[]) >>
       `eval_base_place cx (SubscriptTarget tgt e) st =
        eval_base_place cx (subst_consts_btarget env' (SubscriptTarget tgt e)) st` by
-       (simp_tac bool_ss [subst_consts_expr_def, Ntimes evaluate_def 2] >>
+       (simp_tac bool_ss [subst_consts_expr_def, eval_base_place_eqs] >>
         rewrite_tac[GSYM const_computations_related_eq] >>
         irule const_computations_related_prefix >> reverse conj_tac
         >- gvs[const_subst_btarget_ok_def, const_computations_related_eq] >>
@@ -6120,10 +6119,7 @@ Proof
         >- (simp[const_computations_related_eq] >>
             metis_tac[const_subst_expr_observe]) >>
         rpt strip_tac >> irule const_computations_related_refl >> simp[]) >>
-      simp[] >>
-      qpat_x_assum `eval_base_place cx (SubscriptTarget tgt e) st = _` mp_tac >>
-      simp_tac bool_ss [Once eval_base_place_eqs, evaluate_def, subst_consts_expr_def, bind_def] >>
-      metis_tac[])
+      simp[subst_consts_expr_def, eval_target_place_eq, bind_def])
   >~ [`const_subst_expr_ok _ _ _ _ (Subscript ty a b)`]
   >- (simp[const_subst_expr_ok_def] >> disch_tac >>
       `well_typed_expr env b` by
@@ -6303,11 +6299,8 @@ Proof
       >- gvs[const_computations_related_eq] >>
       rpt strip_tac >> BETA_TAC >> irule const_computations_related_equal >>
       simp[const_results_related_def])
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume const_subst_structural[intcall]:
   PairCases_on `p` >>
   simp_tac bool_ss [subst_consts_expr_def, Ntimes evaluate_def 2] >>
@@ -6340,8 +6333,6 @@ Resume const_subst_structural[intcall]:
   rpt strip_tac >> irule const_computations_related_equal >>
   simp[const_results_related_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume const_subst_structural[extcall]:
   `!xs. EVERY (const_subst_expr_ok roots cx env env') xs /\
          well_typed_exprs env xs ==> const_subst_exprs_ok roots cx env env' xs` by
@@ -6378,8 +6369,6 @@ Resume const_subst_structural[extcall]:
   rpt strip_tac >> irule const_computations_related_equal >>
   simp[const_results_related_def]
 QED
-*)
-(* TEMPORARILY CHEATED with its theorem
 Resume const_subst_structural[create]:
   `EVERY (const_subst_expr_ok roots cx env env') (create_operand_order c b es)` by
     (Cases_on `c` >> Cases_on `es` >>
@@ -6416,8 +6405,9 @@ Resume const_subst_structural[create]:
   rpt strip_tac >> irule const_computations_related_equal >>
   simp[const_results_related_def, GSYM subst_consts_exprs_map]
 QED
-*)
 (* Finalise const_subst_structural *)
+
+Finalise const_subst_structural
 
 Theorem constant_lookup_footprint:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
