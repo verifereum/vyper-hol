@@ -2,13 +2,14 @@ Theory o1LabelFlowSourcePreWalk
 Ancestors
   o1LabelFlowSourceBoundary o1LabelFlowSourceCfgData o1LabelFlowSourceCfgLabels
   o1ComposeSupport o1ContractSimplifyCfg o1DretDesugarContract
-  unitShapeDefs o1PassContract venomInst list o1ContractSimplifyCfgSrcStatic
+  unitShapeDefs o1PassContract fmpRestoreCheck venomInst list o1ContractSimplifyCfgSrcStatic
   simplifyCfgDefs simplifyCfgPhiProps cfgTransform
   simplifyCfgStaticInterface simplifyCfgShapeCore simplifyCfgCorrectness
 
 Theorem simplify_cfg_source_seed_free_flow:
   o1_fn_shape C f /\ fn_defs_reach_uses f /\
-  EVERY (\i. raw_opcode_ok i.inst_opcode) (fn_insts f) /\
+  EVERY (\i. raw_opcode_ok i.inst_opcode \/ MEM i.inst_id (dalloca_restore_ids f))
+    (fn_insts f) /\
   label_flow_ok C /\ MEM f C.ctx_functions /\
   (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) ==>
   !i. MEM i (fn_insts (simplify_cfg_fn f)) ==>

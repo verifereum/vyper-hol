@@ -151,7 +151,7 @@ Theorem ld_joint_scalar_operands_clean:
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE] /\
+  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE; SETFMP] /\
   mem_read_ops inst = NONE /\ mem_write_ops inst = NONE /\
   (!tn s op. taint_ok fn tn inst s /\ MEM op inst.inst_operands ==>
     op_taint tn op = {}) /\

@@ -445,13 +445,14 @@ Definition internal_segment_mode_ok_def:
   internal_segment_mode_ok static (lbl : string, has_ret_buf : bool, rc : num) seg <=>
     seg <> [] /\ (HD seg).bb_label = lbl /\
     EVERY compiler_label (TL (MAP (\bb. bb.bb_label) seg)) /\
-    EVERY (\bb. EVERY (lowered_inst_mode_ok static T) bb.bb_instructions) seg
+    EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static T inst \/
+       ~static /\ lowered_restore_ok seg inst) bb.bb_instructions) seg
 End
 
 Theorem internal_segment_mode_ok_static:
   internal_segment_mode_ok T = internal_segment_ok
 Proof
-  simp[FUN_EQ_THM, pairTheory.FORALL_PROD, internal_segment_mode_ok_def, internal_segment_ok_def, lowered_inst_mode_ok_static]
+  simp[FUN_EQ_THM, pairTheory.FORALL_PROD, internal_segment_mode_ok_def, internal_segment_ok_def, lowered_inst_mode_ok_static, listTheory.EVERY_MEM]
 QED
 
 

@@ -13,7 +13,7 @@
  *)
 Theory fmpStageControl
 Ancestors
-  fmpStageRel o1PassContract fmpLowerDefs fmpReclaimDefs fmpWfDefs venomInst
+  fmpStageRel o1PassContract fmpRestoreCheck venomPassDispatcher fmpLowerDefs fmpReclaimDefs fmpWfDefs venomInst
   finite_map list rich_list fmpStepLayout fmpLowerProps
   fmpStageControlWalk fmpStageControlLayout callLayoutDefs
 
@@ -92,13 +92,17 @@ Theorem fmp_stage_tidx_code:
   idx <= LENGTH bb.bb_instructions /\
   (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
            bb.bb_label = rl ==> rp <= idx) ==>
-  ?bb' restores sp code leftover sp'.
+  ?bb' ectx efn eidx plan restores sp code leftover sp'.
     lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
+    ectx = erase_ctx_dalloca_restores ctx /\
+    efn = erase_dalloca_restores fn /\
+    eidx = fmp_erased_index fn bb.bb_instructions idx /\
+    analyze_fmp_reclaims infos ectx efn = SOME plan /\
     (!j b. MEM ((bb.bb_label,j),b) restores <=>
-           idx <= j /\
-           FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,j) = SOME b) /\
-    fmp_lower_indexed infos ctx runner bb.bb_label idx sp restores
-      (DROP idx bb.bb_instructions) = SOME (code,leftover,sp') /\
+           eidx <= j /\ FLOOKUP plan (bb.bb_label,j) = SOME b) /\
+    fmp_lower_indexed infos ectx runner bb.bb_label eidx sp restores
+      (DROP eidx (FILTER (\i. ~MEM i.inst_id (dalloca_restore_ids fn))
+        bb.bb_instructions)) = SOME (code,leftover,sp') /\
     (?n xs.
        n = (if bb.bb_label = THE (fn_entry_label fn) then
               LENGTH (FILTER (\i. is_param_opcode i.inst_opcode)
@@ -108,7 +112,7 @@ Theorem fmp_stage_tidx_code:
          (if fn_is_context_entry ctx fn /\
              (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                 info.fi_needs_fmp /\
-                fmp_entry_root_blocks infos fn = SOME labels /\
+                fmp_entry_root_blocks infos efn = SOME labels /\
                 MEM bb.bb_label labels)
           then TAKE n bb'.bb_instructions ++ DROP (SUC n) bb'.bb_instructions
           else bb'.bb_instructions) /\
