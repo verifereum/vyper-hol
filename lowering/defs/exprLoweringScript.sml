@@ -1948,6 +1948,14 @@ Definition compile_type_convert_def:
   compile_type_convert v ConvIdentity = return v
 End
 
+(* Whether compile_type_convert returns its operand unchanged. *)
+Definition conv_keeps_operand_def:
+  conv_keeps_operand ConvIdentity = T ∧
+  conv_keeps_operand (ConvIntToInt in_s in_b out_s out_b) =
+    ¬(in_s = out_s ∧ out_b < in_b) ∧
+  conv_keeps_operand _ = F
+End
+
 (* Copy a bytestring of src_size buffer bytes into a new buffer of
    dst_size bytes and return the new buffer.
    Mirrors Python: convert.py _bytestring_convert_value (vyperlang/vyper#5338) *)
@@ -2699,8 +2707,14 @@ End
 
 Definition static_index_def:
   static_index (Literal _ (IntL n)) = SOME (Lit (i2w n)) ∧
-  static_index (TypeBuiltin ty Empty _ _) =
+  static_index (TypeBuiltin _ Empty ty _) =
     (if is_word_type ty then SOME (Lit 0w) else NONE) ∧
+  static_index (TypeBuiltin _ Convert ty [e1]) =
+    (case ty of
+       FlagT _ => NONE
+     | _ => if ¬is_bytestring_type (expr_type e1) ∧
+               conv_keeps_operand (mk_convert_op (expr_type e1) ty)
+            then static_index e1 else NONE) ∧
   static_index _ = NONE
 End
 
@@ -2731,7 +2745,7 @@ Definition static_refs_def:
      let n = MAX (LENGTH t) (LENGTH e) in
      MAP2 (λa b. if a = b then a else NONE)
        (pad_refs (SOME (Lit 0w)) n t) (pad_refs (SOME (Lit 0w)) n e)) ∧
-  static_refs cenv (TypeBuiltin ty Convert _ [e1]) =
+  static_refs cenv (TypeBuiltin _ Convert ty [e1]) =
     (if is_bytestring_type (expr_type e1) ∧ is_bytestring_type ty ∧
         ¬(type_memory_bytes cenv (lowered_value_type cenv e1) <
           type_memory_bytes cenv ty) ∧
