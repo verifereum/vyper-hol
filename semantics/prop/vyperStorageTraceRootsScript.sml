@@ -3,7 +3,7 @@ Ancestors
   list pair words finite_map
   vyperAST vyperContext vyperMisc vyperValue vyperState vyperInterpreter
   vyperCreate vyperCallOutcome vyperStorageBackend vyperPlaceFrames vyperTypeEvalProofs
-  vyperStorageLayoutSafety vyperStoragePlaceProvenance vyperStatePreservation
+  vyperStorageLayoutSafety vyperStoragePlaceProvenance vyperStatePreservation vyperEvalFrame
 Libs
   evalWalkLib monadsyntax
 
@@ -305,9 +305,12 @@ fun ROOTS_BIND (g as (_,w)) =
     val (_,result) = dom_rng (type_of first)
     val (outcome,_) = pairSyntax.dest_prod result
     val (ty,_) = sumSyntax.dest_sum outcome
+    fun mapping () = mk_comb (``mapping_result``, rand event_pred)
     val pred =
-      if ty = ``:eval_result`` then
-        mk_comb (``mapping_result``, rand event_pred)
+      if ty = ``:eval_result`` then mapping ()
+      else if ty = ``:eval_result # (eval_result # subscript) list`` then
+        let val pair = mk_var ("r", ty)
+        in mk_abs (pair, mk_comb (mapping (), pairSyntax.mk_fst pair)) end
       else inst [alpha |-> ty] ``K T : 'a -> bool``
   in
     if same_const head ``trace_roots_preserved`` andalso
@@ -486,9 +489,45 @@ Proof
   simp[trace_roots_preserved_def] >> metis_tac[for_index_in_bounds_state]
 QED
 
+Triviality roots_recheck_target_indices:
+  trace_roots_preserved P (K T) (recheck_target_indices cx ancestors)
+Proof
+  simp[trace_roots_preserved_def] >> metis_tac[recheck_target_indices_state, SND]
+QED
+
+Triviality roots_extend_storage_array:
+  !vs slot. trace_roots_preserved P (K T) (extend_storage_array cx tr slot tv vs)
+Proof
+  Induct >> simp[trace_roots_preserved_def, extend_storage_array_def, return_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `write_storage_slot cx tr slot tv h st` >>
+  rename1 `write_storage_slot _ _ _ _ _ _ = (result,mid)` >>
+  `EVERY P mid.storage_trace` by metis_tac[roots_run, roots_state_primitives] >>
+  Cases_on `result` >> gvs[oneTheory.one, trace_roots_preserved_def] >> metis_tac[]
+QED
+
+Triviality roots_extend_array_place:
+  trace_roots_preserved P (K T) (extend_array_place cx p v)
+Proof
+  map_every qid_spec_tac [`v`, `p`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  ROOTS_WALK [roots_extend_storage_array, roots_places_and_scopes] []
+QED
+
+Triviality roots_base_place:
+  trace_roots_preserved (declared_root_event cx) (mapping_result cx) (eval_base_place cx t) =
+  trace_roots_preserved (declared_root_event cx) (\r. mapping_result cx (FST r))
+    (eval_target_reference cx t)
+Proof
+  simp[trace_roots_preserved_def] >> eq_tac >> rpt strip_tac >>
+  metis_tac[eval_base_place_reference_bridge, pairTheory.SND, pairTheory.PAIR,
+    sumTheory.sum_CASES, pairTheory.FST]
+QED
+
 val evaluator_roots = [roots_for_index_in_bounds, roots_places_and_scopes, roots_pop_place, roots_locks,
   roots_call_helpers, roots_precompile, roots_external_calls, roots_create,
-  roots_misc_primitives];
+  roots_misc_primitives, roots_recheck_target_indices, roots_extend_array_place];
 
 Theorem evaluate_declared_roots[local]:
   (!cx stmt. trace_roots_preserved (declared_root_event cx) (K T)
@@ -512,7 +551,7 @@ Theorem evaluate_declared_roots[local]:
   (!cx targets vs. trace_roots_preserved (declared_root_event cx) (K T)
      (assign_tuple_target_list cx targets vs))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
+  pure_rewrite_tac[roots_base_place] >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> rpt strip_tac >>
   simp_tac bool_ss [Once evaluate_def] >>
   ROOTS_WALK evaluator_roots [switch_BoolV_def] >>
@@ -521,8 +560,6 @@ Proof
       type_check_def, assert_def, return_def, raise_def, ignore_bind_def,
       roots_stk, DISJ_IMP_THM, FORALL_AND_THM, AllCaseEqs()] >>
   evalWalkLib.FORWARD_IH_TAC {normalise = I}
-*)
-  cheat
 QED
 
 val () = monadsyntax.enable_monad "vyper_evaluation";
