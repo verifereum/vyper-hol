@@ -328,6 +328,7 @@ QED
    next point is one further on, unless the root comes in between. *)
 Theorem fmp_stage_tidx_suc:
   ~((lbl,idx) IN FDOM plan) /\ (EL idx insts).inst_opcode <> DALLOCA /\
+  (EL idx insts).inst_opcode <> SETFMP /\
   (!rl rp. root = SOME (rl,rp) /\ lbl = rl ==> rp <> SUC idx) ==>
   fmp_stage_tidx plan root lbl insts (SUC idx) =
     SUC (fmp_stage_tidx plan root lbl insts idx)
@@ -372,7 +373,8 @@ Proof
 QED
 
 Theorem fmp_control_tidx_lower:
-  idx <= fmp_stage_tidx plan root lbl xs idx
+  LENGTH (FILTER (\i. i.inst_opcode <> SETFMP) (TAKE idx xs)) <=
+  fmp_stage_tidx plan root lbl xs idx
 Proof
   pure_rewrite_tac[fmp_stage_tidx_def] >>
   `idx <= SUM (GENLIST (\j. (if (lbl,j) IN FDOM plan then 1 else 0) +

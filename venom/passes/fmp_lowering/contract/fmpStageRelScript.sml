@@ -388,7 +388,13 @@ End
 
 Theorem fmp_frame_frontier_le:
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
-  lo <= w2n s.vs_fmp
+  lo <= w2n s.vs_fmp \/
+  (lo = elo /\ eb < elo) \/
+  ?r restore.
+    r.fr_hi = lo /\ r.fr_lo <= w2n s.vs_fmp /\
+    MEM restore (fn_insts fn) /\
+    MEM restore.inst_id (dalloca_restore_ids fn) /\
+    restore.inst_operands = [Var r.fr_mark]
 Proof
   simp[fmp_frame_rel_def] >> strip_tac >>
   Cases_on `fn_is_context_entry ctx fn` >> gvs[] >>

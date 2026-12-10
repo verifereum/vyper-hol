@@ -69,6 +69,7 @@ Proof
 QED
 
 Theorem fmp_cov_tidx_lt:
+  (EL idx insts).inst_opcode <> SETFMP ==>
   fmp_stage_tidx plan root lbl insts idx +
   (if (lbl,idx) IN FDOM plan then 1 else 0) <
   fmp_stage_tidx plan root lbl insts (SUC idx) /\
