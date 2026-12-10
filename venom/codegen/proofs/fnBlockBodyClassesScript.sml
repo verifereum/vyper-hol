@@ -1133,7 +1133,18 @@ Theorem body_ordinary_ok_reloc:
       as1.as_pc = as.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops) /\
       (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
-  cheat
+  strip_tac >> gather_reloc_tac >> step_reloc_tac >>
+  `cpl.cp_initial_fmp < dimword (:256)` by
+    (drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >> simp[]) >>
+  qspecl_then deep_args mp_tac gen_inst_frame_sim_deep_reloc >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >~ [`INITIAL_FMP`] >- (strip_tac >> first_assum ACCEPT_TAC)
+      >~ [`ASSERT`] >- (strip_tac >> first_assum ACCEPT_TAC)
+      >~ [`stack_get_phi_depth`] >- phi_tac) >>
+  disch_then drule >> strip_tac >>
+  qexistsl_tac [`ops`, `ps'`, `rest'`, `n`, `as'`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem body_ordinary_ok:
