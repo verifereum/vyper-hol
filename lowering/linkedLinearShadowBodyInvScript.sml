@@ -26,7 +26,6 @@ Theorem linear_runtime_shadow_body_inv_mods:
     rp 0 0 [] info "__entry" = SOME shadow_unit ==>
   shadow_body_inv_mods mods exps unit.cu_context shadow_unit.cu_context
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `srcs = order_internals_unit
     (runtime_internal_order_unit (exported_runtime_fns mods exps)
@@ -107,6 +106,4 @@ Proof
         simp[]) >>
      simp[]) >>
   disch_then ACCEPT_TAC
-*)
-  cheat
 QED

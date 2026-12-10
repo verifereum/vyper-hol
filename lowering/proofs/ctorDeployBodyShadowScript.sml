@@ -124,7 +124,6 @@ Theorem deploy_ctor_body_shadow:
       gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
       fn_has_code shadow_sa shadow_sb shadow_func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `deploy_ctor_code _ _ _ _ _` mp_tac >>
   simp[deploy_ctor_code_def] >> strip_tac >>
@@ -253,6 +252,4 @@ Proof
   qexistsl_tac [`su.cu_context`, `g`, `sa`, `tb`] >>
   gvs[] >>
   simp[gas_shadow_state_refl]
-*)
-  cheat
 QED

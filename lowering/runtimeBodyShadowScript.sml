@@ -75,7 +75,6 @@ Theorem runtime_selected_body_shadow_with_shadow_nr:
         shadow_sa = ((), shadow_st') /\
       fn_has_code shadow_sa shadow_st' shadow_func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `ALL_DISTINCT (MAP (\p. FST (SND (SND (SND p))))
     (FST (SND (classify_functions tops))))` by
@@ -256,8 +255,6 @@ Proof
      disch_then (qspec_then `external` mp_tac) >> simp[]) >>
   qexistsl_tac [`func'`, `shadow_sl`, `shadow_sb`, `shadow_unit`,
                 `shadow_sa`, `shadow_end`] >> simp[]
-*)
-  cheat
 QED
 
 Theorem runtime_selected_body_shadow_with_shadow:
@@ -413,7 +410,6 @@ Theorem runtime_fallback_body_shadow_with_shadow_nr:
         shadow_sa = ((), shadow_st') /\
       fn_has_code shadow_sa shadow_st' shadow_func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `ALL_DISTINCT (MAP (\p. FST (SND (SND (SND p))))
     (FST (SND (classify_functions tops))))` by
@@ -610,8 +606,6 @@ Proof
   qexistsl_tac [`func'`, `shadow_sl`, `shadow_sb`, `shadow_unit`,
                 `shadow_st`, `shadow_end`] >>
   simp[]
-*)
-  cheat
 QED
 
 Theorem runtime_fallback_body_shadow_with_shadow:
