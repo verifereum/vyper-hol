@@ -13,7 +13,7 @@ Proof
   `!blocks ids. fn_insts_blocks (MAP (\bb. bb with bb_instructions :=
     FILTER (\i. ~MEM i.inst_id ids) bb.bb_instructions) blocks) =
     FILTER (\i. ~MEM i.inst_id ids) (fn_insts_blocks blocks)`
-    by (Induct >> simp[fn_insts_blocks_def, FILTER_APPEND]) >>
+    by (Induct >> simp[fn_insts_blocks_def, listTheory.FILTER_APPEND]) >>
   simp[erase_dalloca_restores_def, fn_insts_def]
 QED
 
