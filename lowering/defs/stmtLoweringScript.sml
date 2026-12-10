@@ -887,7 +887,8 @@ Definition compile_extend_array_def:
             return ()
           od
         | LocCalldata => emit_void INVALID []);
-       compile_ptr_store ctor imm loc dst total
+       compile_ptr_store ctor imm loc dst total;
+       emit_void SETFMP [staged]
     od
 End
 
