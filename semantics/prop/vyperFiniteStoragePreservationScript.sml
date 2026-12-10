@@ -254,12 +254,11 @@ Theorem eval_target_place_observed_region:
     storage_subregion tv path delta leaf /\
     slot = n2w offset + n2w delta
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+
+  rename1 `get_place pv mid = (INL (StoragePlace b slot leaf),st')` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[SRULE [] eval_base_place_observed_region]
-*)
-  cheat
 QED
 
 Theorem write_subregion_preserves_storage_well_formed_on[local]:
@@ -3824,7 +3823,6 @@ Theorem pop_storage_observed_region[local]:
     storage_subregion tv path delta leaf /\
     slot = n2w offset + n2w delta
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `w2n base_slot = w2n (n2w offset : bytes32) + delta` by
     (irule storage_subregion_offset_no_wrap >> simp[] >>
@@ -3855,8 +3853,6 @@ Proof
   irule storage_subregion_append >>
   goal_assum (drule_at Any) >>
   gvs[storage_subregion_def, word_add_n2w] >> decide_tac
-*)
-  cheat
 QED
 
 Theorem conditional_result_not_storage_place[local]:
