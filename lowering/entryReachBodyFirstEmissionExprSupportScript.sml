@@ -11,20 +11,17 @@ Theorem first_emission_bytelike_literal[local]:
     lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
     isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> simp_tac (srw_ss()) [compile_bytelike_literal_def, LET_THM] >>
   map_every qid_spec_tac [`b`, `x`, `a`] >>
   ho_match_mp_tac first_emission_strong_bind >> conj_tac
   >- metis_tac[first_emission_alloc_buffer] >>
   gen_tac >> simp[LET_THM, GSYM cs_appends_def] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  irule cs_appends_ignore_bind >> simp[cs_appends_emit_helpers] >>
-  irule cs_appends_ignore_bind >> simp[cs_appends_return] >>
-  rw[cs_appends_def] >>
-  qspecl_then [`buf_alloc.buf_operand`, `bs`, `32`, `st`] mp_tac
-    (cj 1 compile_store_byte_chunks_labels) >> simp[]
-*)
-  cheat
+  irule cs_appends_ignore_bind >> conj_tac
+  >- (rw[cs_appends_def] >>
+      qspecl_then [`buf_alloc.buf_operand`, `bs`, `32`, `st`] mp_tac
+        (cj 1 compile_store_byte_chunks_labels) >> simp[]) >>
+  irule cs_appends_ignore_bind >> simp[cs_appends_emit_helpers, cs_appends_return]
 QED
 
 Theorem first_emission_name_vv:
@@ -341,7 +338,6 @@ Theorem first_emission_subscript:
      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> rewrite_tac[compile_subscript_def] >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- metis_tac[] >>
@@ -355,27 +351,33 @@ Proof
     ho_match_mp_tac first_emission_strong_bind >> conj_tac
     >- (rpt strip_tac >> drule_at Any
          (CONJUNCT2 (CONJUNCT2 first_emission_emit_helpers)) >> simp[]) >>
-    simp[comp_return_def, cs_extends_refl]) >>
-  (ho_match_mp_tac first_emission_bind >>
-   (conj_tac
-    >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
-    gen_tac))
-  >~ [`compile_keccak256_key`]
+    simp[comp_return_def, cs_extends_refl])
+  >~ [`compile_mapping_subscript _ _`]
   >- (ho_match_mp_tac first_emission_bind >> conj_tac
-      >- (IF_CASES_TAC >> simp[] >> rpt strip_tac >>
-          metis_tac[first_emission_return, first_emission_keccak256_key]) >>
+      >- (simp[lower_mapping_key_def] >> IF_CASES_TAC
+          >- (Cases_on `bytestring_literal_hash idx_e` >> simp[]
+              >- (ho_match_mp_tac first_emission_bind >> conj_tac
+                  >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
+                  qx_gen_tac `key_op` >> ho_match_mp_tac first_emission_strong >>
+                  `compile_bytestring_hash key_op = compile_keccak256_key key_op F` by
+                    simp[compile_bytestring_hash_def, compile_keccak256_key_def] >>
+                  metis_tac[first_emission_keccak256_key]) >>
+              metis_tac[first_emission_return]) >>
+          ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
       gen_tac >> ho_match_mp_tac first_emission_strong >>
       ho_match_mp_tac first_emission_strong_bind >> conj_tac
       >- metis_tac[first_emission_mapping_subscript] >>
       simp[comp_return_def, cs_extends_refl]) >>
+  (ho_match_mp_tac first_emission_bind >>
+   (conj_tac
+    >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
+    gen_tac)) >>
   ho_match_mp_tac first_emission_strong >>
   ho_match_mp_tac first_emission_strong_bind >>
   (conj_tac
    >- (ho_match_mp_tac first_emission_array_subscript >>
        metis_tac[first_emission_ptr_load]) >>
    simp[comp_return_def, cs_extends_refl])
-*)
-  cheat
 QED
 
 Theorem first_emission_ext_call_kwarg:
