@@ -106,12 +106,9 @@ Theorem runtime_default_literal_items[local]:
   ~supported_expr_exists p (Builtin ty (MakeArray elem cap) es) /\ MEM e es ==>
   runtime_constant_expr mods e /\ ~supported_expr_exists p e
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   simp[runtime_constant_expr_def, supported_expr_exists_def,
        supported_exprs_exists_every, EXISTS_MEM] >>
   metis_tac[EVERY_MEM, constant_expr_runtime_constant]
-*)
-  cheat
 QED
 
 Theorem runtime_default_expr_terminal_opcodes:
@@ -206,7 +203,6 @@ Resume runtime_default_expr_terminal_opcodes[expr_builtin]:
 QED
 
 Resume runtime_default_expr_terminal_opcodes[expr_builtin_constant]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rename1 `Builtin ann bi args` >>
   `EVERY (runtime_constant_expr mods) args` by
     (irule EVERY_MONOTONIC >> goal_assum (drule_at Any) >>
@@ -217,8 +213,6 @@ Resume runtime_default_expr_terminal_opcodes[expr_builtin_constant]:
   qpat_assum `!args env rt ty bi st. _ ==> _ ==>
     EVERY _ (state_insts (SND (compile_builtin_dispatch env rt ty bi args st)))` irule >>
   simp[]
-*)
-  cheat
 QED
 
 Resume runtime_default_expr_terminal_opcodes[expr_struct]:
@@ -480,7 +474,6 @@ Resume runtime_default_expr_terminal_opcodes[make_array]:
 QED
 
 Resume runtime_default_expr_terminal_opcodes[bop_member_literal]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   markerLib.RESUME_TAC >>
   rename1 `compile_multi_exprs cfn ce items st1 = (ops,st2)` >>
   rename1 `runtime_constant_expr mods (Builtin ann (MakeArray ety cap) items)` >>
@@ -508,8 +501,6 @@ Resume runtime_default_expr_terminal_opcodes[bop_member_literal]:
     default_ops outcomes_free_compile_list_membership_notin] >>
   gvs[default_ops outcomes_free_compile_list_membership_in,
       default_ops outcomes_free_compile_list_membership_notin]
-*)
-  cheat
 QED
 
 Finalise runtime_default_expr_terminal_opcodes
@@ -659,7 +650,6 @@ Theorem runtime_default_substitution_locations[local]:
   (!E fs. E = E0 /\ EVERY (runtime_constant_expr [(NONE,tops)]) (MAP SND fs) ==>
     ~supported_fields_exists (^bad_immutable_root ce) (subst_consts_fields E fs))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   ho_match_mp_tac subst_consts_expr_ind >>
   simp[runtime_constant_expr_def, subst_consts_expr_def, supported_expr_exists_def] >>
@@ -685,8 +675,6 @@ Proof
   `~EVERY (runtime_constant_expr [(NONE,tops)]) es` by
     (PURE_REWRITE_TAC [NOT_EVERY] >> first_assum ACCEPT_TAC) >>
   metis_tac[]
-*)
-  cheat
 QED
 
 Theorem runtime_default_checked_replacements[local]:
@@ -736,7 +724,6 @@ Theorem runtime_default_checked_syntax[local]:
     ?off. FLOOKUP ce.ce_module_vars (NONE,id) = SOME (ImmutableLoc off)) ==>
   ~supported_expr_exists (^checked_default_expr ce) (subst_consts_expr (module_consts_env tops []) e)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `^default_replacements tops ce (module_consts_env tops [])` by
     (simp[] >> drule runtime_default_checked_replacements >>
@@ -763,8 +750,6 @@ Proof
      `subst_consts_expr (module_consts_env tops []) e`]
     runtime_default_combine_syntax)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Theorem runtime_default_entry_checks_opcodes:
@@ -803,7 +788,6 @@ Theorem runtime_default_checked_external_syntax[local]:
   EVERY (\e. runtime_constant_expr [(NONE,tops)] e /\
     ~supported_expr_exists (^checked_default_expr ce) e) defaults
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule classify_functions_external_source >> strip_tac >>
   gvs[subst_consts_fn_def]
@@ -837,8 +821,6 @@ Proof
       mp_tac (Q.INST [`e` |-> `e`] runtime_default_checked_syntax) >>
       simp[]) >>
   drule public_getter_defaults >> simp[subst_consts_exprs_map]
-*)
-  cheat
 QED
 
 Theorem runtime_default_checked_package:
@@ -851,7 +833,6 @@ Theorem runtime_default_checked_package:
     ~supported_expr_exists (^checked_default_expr common.ec_env) e) specs /\
   acyclic_struct_metadata common.ec_env.ce_struct_fields
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule runtime_default_package_fields >> strip_tac >>
   mp_tac (Q.INST [`ce` |-> `common.ec_env`]
@@ -871,6 +852,4 @@ Proof
      simp[]) >>
   qpat_assum `common.ec_env.ce_struct_fields = _` SUBST1_TAC >>
   drule_all checked_struct_metadata_acyclic >> simp[]
-*)
-  cheat
 QED
