@@ -404,12 +404,11 @@ Theorem eval_target_place_labelled_region:
     declared_storage_region cx mid n keys = SOME (tr,root,tv) /\
     storage_subregion tv path delta leaf /\ slot = root + n2w delta
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   drule eval_base_place_labelled_region >> strip_tac >>
+
+  rename1 `get_place pv mid = (INL (StoragePlace tr slot leaf),st')` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >> metis_tac[]
-*)
-  cheat
 QED
 
 (* Callee-local variables are hidden, but state writes and risk survive. *)
