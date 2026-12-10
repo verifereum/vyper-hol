@@ -181,7 +181,7 @@ Proof
   Cases_on `compile_target_reference compile_expr cenv bt sa` >> simp[]
 QED
 
-Theorem ci_mono_compile_recheck_target[local]:
+Theorem ci_mono_compile_recheck_target:
   !ancestors cenv sa.
     ci_mono sa (SND (compile_recheck_target cenv ancestors sa))
 Proof
