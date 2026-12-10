@@ -392,12 +392,58 @@ Definition affine_check_def:
     | _ => T
 End
 
+(* One step of fn_obs's closure: the variable operands of the ASSIGNs and
+   PHIs with an output in obs. *)
+Definition obs_step_def:
+  obs_step fn obs =
+    FLAT (MAP (\inst.
+      if (inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI) /\
+         EXISTS (\w. MEM w obs) inst.inst_outputs
+      then FLAT (MAP (\op. case op of Var v => [v] | _ => [])
+                      inst.inst_operands)
+      else [])
+      (fn_insts fn))
+End
+
+Definition obs_step_step_def:
+  obs_step_step fn obs =
+    let new_vars = FILTER (\v. ~MEM v obs) (obs_step fn obs) in
+    if new_vars = [] then NONE else SOME (obs ++ new_vars)
+End
+
+Definition obs_vars_fuel_def:
+  obs_vars_fuel 0 fn obs = obs /\
+  obs_vars_fuel (SUC n) fn obs =
+    case obs_step_step fn obs of
+      NONE => obs
+    | SOME vs => obs_vars_fuel n fn vs
+End
+
+(* fn_obs's seeds: the variable operands of instructions other than ASSIGN
+   and PHI, and DALLOCA outputs. *)
+Definition obs_seeds_def:
+  obs_seeds fn =
+    FLAT (MAP (\inst.
+      if inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI then []
+      else FLAT (MAP (\op. case op of Var v => [v] | _ => [])
+                      inst.inst_operands) ++
+           (if inst.inst_opcode = DALLOCA then inst.inst_outputs else []))
+      (fn_insts fn))
+End
+
+(* ptrDiscipline's fn_obs, if the iteration closes. *)
+Definition obs_closure_def:
+  obs_closure fn =
+    let vs = obs_vars_fuel (LENGTH (fn_insts fn) + 1) fn (obs_seeds fn) in
+    if obs_step_step fn vs = NONE then SOME vs else NONE
+End
+
 Definition phi_check_def:
-  phi_check pv inst <=>
+  phi_check pv obs inst <=>
     inst.inst_opcode = PHI /\
     EXISTS (\op. case op of Var v => MEM v pv | _ => F) inst.inst_operands ==>
     EVERY (\op. case op of
-                  Var v => MEM v pv
+                  Var v => EXISTS (\w. MEM w obs) inst.inst_outputs ==> MEM v pv
                 | Label l => T
                 | _ => F)
       inst.inst_operands
@@ -413,12 +459,12 @@ Definition write_excl_check_def:
     | NONE => T
 End
 
-(* Each definition of a pointer variable is a root (an ALLOCA, or a DALLOCA
-   or pointer PARAM whose output no ALLOCA writes), or a pointer-preserving
-   op on a pointer variable. *)
+(* Each definition of an observed pointer variable is a root (an ALLOCA,
+   or a DALLOCA or pointer PARAM whose output no ALLOCA writes), or a
+   pointer-preserving op on a pointer variable. *)
 Definition pv_def_check_def:
-  pv_def_check (pl : num list) ar pv inst <=>
-    EVERY (\v. MEM v pv ==>
+  pv_def_check (pl : num list) ar pv obs inst <=>
+    EVERY (\v. MEM v pv /\ MEM v obs ==>
              inst.inst_opcode = ALLOCA \/
              ((inst.inst_opcode = DALLOCA \/
                (inst.inst_opcode = PARAM /\
@@ -437,12 +483,12 @@ Definition fn_ptr_ok_check_def:
     let ar = opcode_root_list ALLOCA fn in
     let pr = opcode_root_list DALLOCA fn ++ param_root_list (PL fn.fn_name) fn in
     case (pv_closure fn (ar ++ pr), pv_closure fn ar,
-          pv_closure fn (FILTER (\v. ~MEM v ar) pr)) of
-      (SOME pv, SOME pva, SOME pvo) =>
+          pv_closure fn (FILTER (\v. ~MEM v ar) pr), obs_closure fn) of
+      (SOME pv, SOME pva, SOME pvo, SOME obs) =>
         fn.fn_forced_alloc_positions = FEMPTY /\
         EVERY (\inst. inst_ptr_ok_check PL pv inst /\ affine_check pv inst /\
-                      phi_check pv inst /\ write_excl_check pva pvo inst /\
-                      pv_def_check (PL fn.fn_name) ar pv inst)
+                      phi_check pv obs inst /\ write_excl_check pva pvo inst /\
+                      pv_def_check (PL fn.fn_name) ar pv obs inst)
           (fn_insts fn)
     | _ => F
 End
