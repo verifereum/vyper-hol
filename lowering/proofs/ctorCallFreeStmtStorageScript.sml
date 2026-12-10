@@ -253,10 +253,11 @@ Theorem outcomes_free_store_slots_mutual:
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_copy_elements_to_slots ce src slot elem cnt tr s))))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> fs[DISJ_IMP_THM, FORALL_AND_THM] >>
   ho_match_mp_tac compile_store_slots_ind >> rpt strip_tac >>
-  simp[Once compile_store_slots_def] >>
+  simp[Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >>
   rpt (FIRST [CHANGED_TAC (simp[every_state_insts_return, opcode_every_emit_op,
       opcode_every_emit_void, opcode_every_emit_inst,
     every_state_insts_fresh_id, every_state_insts_fresh_var, every_state_insts_fresh_label,
@@ -276,8 +277,6 @@ Proof
         irule ctorCallFreeRulesTheory.every_state_insts_ignore_bind,
     conj_tac, first_assum (fn th => irule th >> simp[] >> NO_TAC)]) >>
   first_x_assum irule >> simp[]
-*)
-  cheat
 QED
 
 Theorem opcode_every_store_at_loc:

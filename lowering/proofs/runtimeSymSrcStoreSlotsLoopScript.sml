@@ -14,10 +14,11 @@ Theorem runtime_sym_copy_elements_to_slots_step:
   compile_copy_elements_to_slots cenv src slot elem count_op tr s = (u,s') ==>
   EVERY runtime_sym_inst (state_insts s')
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_tac >>
-  simp[NoAsms, Once compile_store_slots_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def] >>
+  simp_tac bool_ss [Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >>
+  simp[NoAsms, comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   ntac 3 (qpat_x_assum `fresh_label _ _ = _`
     (mp_then Any mp_tac runtime_sym_fresh_label) >> strip_tac) >>
@@ -50,6 +51,4 @@ Proof
     (mp_then Any mp_tac runtime_sym_assign) >> simp[] >> strip_tac >>
   last_x_assum (mp_then Any mp_tac runtime_sym_jump) >> simp[] >> strip_tac >>
   imp_res_tac runtime_sym_new_block_result >> fs[]
-*)
-  cheat
 QED
