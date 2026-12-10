@@ -127,7 +127,8 @@ Theorem package_internal_fn_unit_shape:
   EVERY (\nd. ~supported_exprs_exists (expr_shape_root_mode static) (SND nd))
     (build_func_defaults_mods mods) /\
   EVERY (\(src,mut,nr,rr,name,args,dflts,ret,ss).
-    ~supported_stmts_expr_exists (expr_shape_root_mode static) ss) fns ==>
+    ~supported_stmts_expr_exists (expr_shape_root_mode static) ss /\
+    (static ==> ~EXISTS stmt_has_extend ss)) fns ==>
   EVERY (internal_fn_shape_mode_ok static) packages /\
   EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors packages)
 Proof
@@ -147,7 +148,7 @@ Proof
     metis_tac[build_compile_env_unit_static_mode] >>
   gvs[internal_fn_shape_mode_ok_def, update_cenv_nonreentrant_def,
       cenv_static_mode_ok_def] >>
-  conj_tac >> first_assum ACCEPT_TAC
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem extract_context_descriptors_distinct:

@@ -154,7 +154,8 @@ Proof
   >- (`raw_shape_free_program_mode F tops` by
         simp[raw_shape_free_program_mode_def, dynamic_raw_expr_shape,
              dynamic_raw_stmt_shape, EVERY_MEM] >>
-      metis_tac[check_contract_runtime_bodies_shape_ok_mode,
+      metis_tac[SIMP_RULE bool_ss []
+                  (Q.INST [`static` |-> `F`] check_contract_runtime_bodies_shape_ok_mode),
                 check_contract_internal_names_distinct]) >>
   strip_tac >> simp[] >>
   irule unit_entry_no_params_from_first >> simp[] >>
@@ -296,16 +297,8 @@ Theorem lower_vyper_runtime_unit_checked_source_shape:
   check_contract F layouts addr [(NONE, tops)] = SOME art ==>
   o1_source_unit_ok unit /\ unit_entry_no_params unit /\ unit_fmp_unsealed unit
 Proof
-  strip_tac >> Cases_on `raw_shape_free_program tops`
-  >- metis_tac[lower_vyper_runtime_unit_source_unit_ok_checked,
-               lower_vyper_runtime_unit_o1_shape_extras] >>
-  drule runtime_raw_shape_cases >>
-  disch_then (DISJ_CASES_THEN2 ASSUME_TAC (DISJ_CASES_THEN ASSUME_TAC)) >>
-  drule lower_vyper_runtime_unit_raw_defaults >> strip_tac >>
-  FIRST
-    [drule_all lower_vyper_runtime_unit_source_shape_raw_call_calldata,
-     drule_all lower_vyper_runtime_unit_source_shape_create_copy,
-     drule_all lower_vyper_runtime_unit_source_shape_create_blueprint] >> simp[]
+  metis_tac[lower_vyper_runtime_unit_dynamic_source_unit_shape,
+            lower_vyper_runtime_unit_raw_defaults]
 QED
 
 Theorem lower_vyper_runtime_unit_dload_in_section:

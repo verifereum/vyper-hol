@@ -43,7 +43,6 @@ Theorem request_cut_trace_guard_reloc[local]:
   EL j (q0::qs) = JointConfig stk1 PG1 G1 tn1 fn1 inst1 s1 oms1 om1 hs1 h1 ==>
   ~in_revert_forward fn1 s1 /\ focus_s7_symbolic_guard_own lo cplan fn1 inst1 s1
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   drule_all request_cut_trace_config >> strip_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -66,8 +65,6 @@ Proof
                            `n2w off`] mp_tac) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   simp[]
-*)
-  cheat
 QED
 
 Theorem codegen_request_cut_outcome_opt_own:
@@ -99,7 +96,6 @@ Theorem codegen_request_cut_outcome_opt_own:
   t.vs_outcomes <> [] /\
   MEM (EL k (call_requests es), HD t.vs_outcomes) (call_trace es)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `LENGTH t.vs_requests = k` (SUBST_ALL_TAC o SYM) >>
   `?art. check_contract F am.layouts tx.target [(NONE, tops)] = SOME art` by
@@ -152,6 +148,4 @@ Proof
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       simp[]) >>
   simp[]
-*)
-  cheat
 QED
