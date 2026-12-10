@@ -8,6 +8,7 @@ Ancestors
   gasOutcomeFullCompose s1PrefixAssignLocalEmpty assignBasePtrLocalBodyFacts
   memoryLocalRhsProps exprSimAbiDecodeEntryTyping stmtSimAssignMem stmtSimAssignSource exprSimHypsDefs exprLoweringProps exprLowering stmtLowering bodySimStmtFacts tupleTargetStoreProps
   assignRelayoutFrag targetPlaceSim fragExec pair gasShadowCompileStmtHelpers gasShadowCompileStmtBase gasShadow gasShadowState s1PrefixAssignAttrStorage[qualified,ignore_grammar] tuplePlaceStep option s1PrefixAssignToplevelRhs s1PrefixInvalidTraceDomain bodyFullAssignToplevelSetup exprSimTopLevelProps stateRelProj exprSimSource s1PrefixAssignLocalLookup s1PrefixAssignLocalProjection s1PrefixAssignLocalWordCode s1PrefixAssignValueRhsReplay s1PrefixImmutableTargetPlace bodyFullSimProjection bodyFullIfExpReach assignPlacePureCode assignPlaceEmpty stmtLoweringMono bodyFullTargetRoots exprBodyPreProps freshWrites exprSimHyps vyperTypeCallGraph vyperTypeEvalProofs immutableAssignEmpty vyperTypeCallStackSoundness vyperTypeSystem bodyMemoryDefs s1PrefixAssignResidualTarget s1PrefixAssignResidualEmpty s1PrefixAssignResidualValue bodyAppendStorageFacts whitelistCheckerDecls moduleVariableKeyProps whitelistVisibility
+  linkedStorageLocationOrigin[qualified] targetPlaceSimCasesBase[qualified]
 
 Theorem body_assign_local_word_prefix:
   !cx id ty e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -754,7 +755,6 @@ Theorem body_assign_nested_empty_immutable_prefix:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then strip_assume_tac body_assign_empty_target_typing >>
   drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
@@ -802,11 +802,8 @@ Proof
     (irule s1PrefixAssignIndexPreTheory.body_inv_target_indices_pre_from_alloc >>
      simp[] >> qexistsl_tac [`ctx`,`tops`] >> simp[]) >>
   suspend "immutable_target_trace"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_empty_immutable_prefix[immutable_target_trace]:
   `IS_SOME (type_place_target env t)` by simp[] >>
   drule_all_then strip_assume_tac typed_immutable_target_root >>
@@ -823,7 +820,9 @@ Resume body_assign_nested_empty_immutable_prefix[immutable_target_trace]:
   pure_rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then assume_tac assignPlaceEmptyComposeTheory.assign_place_empty_target_admissible >>
-  drule_all_then strip_assume_tac assign_place_pure_empty_code >>
+  qpat_assum `stmt_env cenv _ _ (Assign _ _) sa = _`
+    (mp_then Any mp_tac assign_place_pure_empty_code) >>
+  impl_tac >- simp[] >> strip_tac >>
   qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
   qpat_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _`
     (mp_then Any mp_tac assign_place_pure_empty_code o
@@ -836,7 +835,7 @@ Resume body_assign_nested_empty_immutable_prefix[immutable_target_trace]:
   `ci_mono sa st /\ ci_mono shadow_sa shadow_st` by
     metis_tac[ci_mono_compile_get_target_ptr, SND] >>
   `ci_mono st sb /\ ci_mono shadow_st shadow_sb` by
-    metis_tac[cj 2 ci_mono_stmt_helpers, SND] >>
+    metis_tac[empty_assign_suffix_ci_mono] >>
   `fn_has_code sa st func /\ fn_has_code shadow_sa shadow_st shadow_func` by
     metis_tac[ci_mono_def, fn_has_code_split] >>
   `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x` by
@@ -853,9 +852,34 @@ Resume body_assign_nested_empty_immutable_prefix[immutable_target_trace]:
   qpat_x_assum `gas_prefix_full _ _ _ (bind _ _) _` mp_tac >>
   simp[gas_prefix_full_def]
 QED
-*)
 
-(* Finalise body_assign_nested_empty_immutable_prefix *)
+Finalise body_assign_nested_empty_immutable_prefix
+
+Theorem target_in_slot_storage_root[local]:
+  !t. target_in_slot_storage cenv t =
+      target_in_slot_storage cenv (target_root t)
+Proof
+  ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+  simp[target_in_slot_storage_def, target_root_def]
+QED
+
+Theorem immutable_root_not_slot_storage[local]:
+  body_inv tops ctx cenv cx /\ immutable_root cx t ==>
+  ~target_in_slot_storage cenv t
+Proof
+  simp[immutable_root_def] >> strip_tac >>
+  simp[Once target_in_slot_storage_root, target_in_slot_storage_def] >>
+  Cases_on `FLOOKUP cenv.ce_module_vars (src,id)` >> simp[] >>
+  rename1 `FLOOKUP cenv.ce_module_vars (src,id) = SOME loc` >>
+  Cases_on `?off. loc = ImmutableLoc off` >- gvs[] >>
+  `!off. loc <> ImmutableLoc off` by fs[] >>
+  drule bodySimTheory.body_inv_contract >> strip_tac >>
+  drule bodyInvCodePropsTheory.contract_inv_module_codes >> strip_tac >>
+  drule_all linkedStorageLocationOriginTheory.contract_inv_nonimmutable_module_location >>
+  simp[] >> strip_tac >>
+  qpat_assum `!src. get_module_code cx src = _` (qspec_then `NONE` assume_tac) >>
+  gvs[]
+QED
 
 Theorem body_assign_nested_nonempty_immutable_prefix:
   !cx t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -893,7 +917,6 @@ Theorem body_assign_nested_nonempty_immutable_prefix:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then strip_assume_tac bodyInvCodePropsTheory.body_inv_main_code >>
   `cenv.ce_module = NONE /\ cenv.ce_modules = [(NONE,tops)] /\
@@ -928,6 +951,12 @@ Proof
        `func`,`shadow_func`,`cenv`,`env`,`expr_type e`,`es`] mp_tac) >> simp[]) >>
   pure_rewrite_tac[stmt_frag_prefix_def,stmt_frag_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `~target_in_slot_storage cenv t` by
+    drule_all_then ACCEPT_TAC immutable_root_not_slot_storage >>
+  `~(is_empty_value_expr e /\
+     (has_length_word (expr_type e) \/
+      (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t)))` by
+    metis_tac[] >>
   drule_all body_assign_value_paired_code >>
   disch_then (qx_choosel_then [`vv0`,`sr`,`vv`,`ss`,`r`,`st`,`op`,`su`,`tr`,`ts`,`tt`,`tu`]
     (map_every assume_tac o CONJUNCTS)) >>
@@ -962,11 +991,8 @@ Proof
   qx_genl_tac [`marks`,`tv`,`v`,`mid`,`G`,`tn`,`s`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   suspend "rhs_replay"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_prefix[rhs_replay]:
   qpat_x_assum `gas_outcome_full _ _ _ _ (eval_expr _ _) _ _ _` kall_tac >>
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
@@ -1033,9 +1059,7 @@ Resume body_assign_nested_nonempty_immutable_prefix[rhs_replay]:
     type_place_target_well_formed_vtype_stmt >>
   suspend "rhs_landing"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_prefix[rhs_landing]:
   RULE_ASSUM_TAC BETA_RULE >>
   qabbrev_tac `H0 = storage_trace_horizon mid.storage_trace` >>
@@ -1119,9 +1143,7 @@ Resume body_assign_nested_nonempty_immutable_prefix[rhs_landing]:
   >- suspend "snapshot"
   >> suspend "saved"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_prefix[snapshot]:
   `cenv.ce_is_ctor /\ vv_location vv0 = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
@@ -1174,9 +1196,7 @@ Resume body_assign_nested_nonempty_immutable_prefix[snapshot]:
       simp[cj 8 evaluate_storage_trace_frame, storage_trace_frame_write_place]) >>
   first_assum ACCEPT_TAC
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_prefix[saved]:
   qpat_x_assum `ss = sr` SUBST_ALL_TAC >> qpat_x_assum `ts = tr` SUBST_ALL_TAC >>
   `sa.cs_next_var <= sr.cs_next_var` by fs[ci_mono_def] >>
@@ -1197,9 +1217,8 @@ Resume body_assign_nested_nonempty_immutable_prefix[saved]:
   qpat_assum `!u Gu tnu. local_ptrs_reserved _ _ /\ _ ==> _` irule >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* Finalise body_assign_nested_nonempty_immutable_prefix *)
+Finalise body_assign_nested_nonempty_immutable_prefix
 
 Theorem body_assign_other_prefix:
   !cx t e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
@@ -1260,7 +1279,6 @@ Theorem body_assign_other_prefix:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `immutable_root cx t /\ ~(?nsid. t = TopLevelNameTarget nsid)`
   >- (qpat_x_assum `immutable_root cx t /\ _` strip_assume_tac >>
@@ -1270,15 +1288,18 @@ Proof
           irule body_assign_nested_empty_immutable_prefix >>
           rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
           qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
-          rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE metis_tac[])) >>
+          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+          rpt strip_tac >> metis_tac[]) >>
       irule body_assign_nested_nonempty_immutable_prefix >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `~immutable_root cx t \/ (?nsid. t = TopLevelNameTarget nsid)` suffices_by
     (disch_tac >>
-     Cases_on `has_length_word (expr_type e) /\ is_empty_value_expr e`
-     >- (qpat_x_assum `has_length_word _ /\ _` strip_assume_tac >>
+     Cases_on `is_empty_value_expr e /\
+       (has_length_word (expr_type e) \/
+        (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t))`
+     >- (qpat_x_assum `is_empty_value_expr _ /\ _` (CONJUNCTS_THEN ASSUME_TAC) >>
          irule body_assign_residual_empty_from_target >>
          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
          qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
@@ -1296,8 +1317,6 @@ Proof
      rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   metis_tac[]
-*)
-  cheat
 QED
 
 Theorem body_assign_toplevel_copy_prefix:
