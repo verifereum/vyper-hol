@@ -110,7 +110,6 @@ Theorem first_emission_reason_message[local]:
      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> Cases_on `e`
   >~ [`compile_reason_message ce (Literal ty lit)`] >-
   (Cases_on `ty`
@@ -128,16 +127,14 @@ Proof
       >- metis_tac[first_emission_alloc_buffer] >>
       gen_tac >> simp[LET_THM, GSYM cs_appends_def] >>
       CONV_TAC (DEPTH_CONV ETA_CONV) >>
-      irule cs_appends_ignore_bind >> simp[cs_appends_emit_helpers] >>
-      irule cs_appends_ignore_bind >> simp[cs_appends_return] >>
+      irule cs_appends_ignore_bind >> reverse conj_tac
+      >- (irule cs_appends_ignore_bind >> simp[cs_appends_emit_helpers, cs_appends_return]) >>
       rw[cs_appends_def] >> metis_tac[compile_store_byte_chunks_labels, pairTheory.SND]) >>
   metis_tac[first_emission_return]) >>
      rewrite_tac[compile_reason_message_def] >> metis_tac[first_emission_compile_expr]) >>
     rewrite_tac[compile_reason_message_def] >> metis_tac[first_emission_compile_expr]) >>
    rewrite_tac[compile_reason_message_def] >> metis_tac[first_emission_compile_expr]) >>
   rewrite_tac[compile_reason_message_def] >> metis_tac[first_emission_compile_expr]
-*)
-  cheat
 QED
 
 Theorem first_emission_nonreentrant_unlock[local]:
@@ -575,25 +572,24 @@ Resume first_emission_store_slots_family[members]:
 QED
 
 Resume first_emission_store_slots_family[elements]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `!src slot. cs_appends (compile_store_slots cenv src slot elem tr)` by
     (rw[cs_appends_def] >> metis_tac[cj 1 compile_store_slots_labels, pairTheory.SND]) >>
   once_rewrite_tac[contextTheory.compile_store_slots_def] >>
-  pure_rewrite_tac[LET_THM] >> BETA_TAC >>
+  simp_tac bool_ss [LET_THM, contextTheory.begin_slot_loop_def,
+    contextTheory.end_slot_loop_def, comp_ignore_bind_def,
+    comp_bind_assoc, fragFuelTheory.comp_bind_return, pairTheory.FST] >> BETA_TAC >>
   ntac 3 (ho_match_mp_tac first_emission_bind >> conj_tac
        >- (rpt strip_tac >> drule (cj 1 first_emission_counters) >> metis_tac[]) >> gen_tac) >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- metis_tac[first_emission_fresh] >>
   gen_tac >> ho_match_mp_tac first_emission_strong >>
-  ho_match_mp_tac first_emission_strong_ignore_bind >> conj_tac
+  ho_match_mp_tac first_emission_strong_bind >> conj_tac
   >- (rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[]) >>
   rewrite_tac[GSYM cs_appends_def] >>
   rpt (FIRST [irule cs_appends_bind >> conj_tac,
               irule cs_appends_ignore_bind >> conj_tac, gen_tac] >> BETA_TAC >>
        simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return])
-*)
-  cheat
 QED
 
 Resume first_emission_store_slots_family[slots]:
