@@ -11929,7 +11929,9 @@ Theorem body_assign_other_value_rhs_bind[local]:
     call_evaluation_safe cx (int_calls_stmt (Assign (BaseTarget t) e)) /\
     frame_ret_ok_full_mods mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-    ~(has_length_word (expr_type e) /\ is_empty_value_expr e) /\
+    ~(is_empty_value_expr e /\
+      (has_length_word (expr_type e) \/
+       (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t))) /\
     (!st0 sa sb shadow_sa shadow_sb s0 G0 tn0 cenv'
       vv0 sr vv ss r st op su tr ts tt tu marks tv v mid G tn s.
       stmt_env cenv lctx ret_ty (Assign (BaseTarget t) e) sa = (cenv',sb) /\
@@ -12072,7 +12074,6 @@ Theorem body_assign_other_value_rhs_bind[local]:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then assume_tac body_assign_empty_target_rhs_pre_with_support >>
   `cenv_module_pins_mods mods cenv` by fs[contract_inv_def] >>
@@ -12145,11 +12146,8 @@ Proof
       rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       irule body_assign_value_rhs_exit >> simp[]) >>
   suspend "continuation"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_other_value_rhs_bind[return_sep]:
   rpt gen_tac >> strip_tac >>
   `ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
@@ -12166,9 +12164,7 @@ Resume body_assign_other_value_rhs_bind[return_sep]:
   >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   strip_tac >> first_x_assum drule >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_other_value_rhs_bind[continuation]:
   qx_genl_tac [`marks`,`tv`,`v`,`mid`,`G`,`tn`,`s`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -12230,9 +12226,8 @@ Resume body_assign_other_value_rhs_bind[continuation]:
   qpat_assum `!rt w. evaluate_type _ _ = SOME rt /\ _ ==> _`
     (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])
 QED
-*)
 
-(* Finalise body_assign_other_value_rhs_bind[local] *)
+Finalise body_assign_other_value_rhs_bind[local]
 
 Theorem body_assign_immutable_bytes_joint_frame[local]:
   compile_store_immutable_bytestring ce.ce_imm_alloca (Var src) (Lit (n2w off)) sa = ((),sb) /\
@@ -17274,8 +17269,23 @@ Theorem body_assign_nested_nonempty_immutable_full:
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (BaseTarget t) e)))
       (eval_stmt cx (Assign (BaseTarget t) e)) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?own nm root_slot. target_root t = TopLevelNameTarget (own,nm) /\
+     cenv.ce_is_ctor /\ FLOOKUP cenv.ce_module_vars (own,nm) = SOME (ImmutableLoc root_slot)` by
+    (irule (REWRITE_RULE [AND_IMP_INTRO] place_write_immutable_root_ready_mods) >>
+     qexistsl [`cx`,`env`,`env'`,`es`,`mods`,`ret_ty`,`Assign (BaseTarget t) e`] >> simp[]) >>
+  `~(is_empty_value_expr e /\
+      (has_length_word (expr_type e) \/
+       (is_slot_aggregate (expr_type e) /\ target_in_slot_storage cenv t)))` by
+    (`~target_in_slot_storage cenv t` by
+       (`!bt. target_in_slot_storage cenv bt =
+              target_in_slot_storage cenv (target_root bt)` by
+          (ho_match_mp_tac base_assignment_target_induct >>
+           simp[target_in_slot_storage_def, target_root_def]) >>
+        qpat_x_assum `!bt. target_in_slot_storage _ bt = _`
+          (qspec_then `t` SUBST1_TAC) >>
+        simp[target_in_slot_storage_def]) >>
+     metis_tac[]) >>
   irule body_assign_other_value_rhs_bind >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
   asm_rewrite_tac[] >>
@@ -17333,11 +17343,8 @@ Proof
   drule_all_then (qx_choosel_then [`owner`,`id`,`ity`] strip_assume_tac)
     bodyFullTargetRootsTheory.typed_immutable_target_root >>
   `?off. FLOOKUP cenv.ce_module_vars (owner,id) = SOME (ImmutableLoc off)` by
-    (qsuff_tac `?own nm off. target_root t = TopLevelNameTarget (own,nm) /\
-      cenv.ce_is_ctor /\ FLOOKUP cenv.ce_module_vars (own,nm) = SOME (ImmutableLoc off)`
-     >- (simp[] >> metis_tac[]) >>
-     irule (REWRITE_RULE [AND_IMP_INTRO] place_write_immutable_root_ready_mods) >>
-     qexistsl [`cx`,`env`,`env'`,`es`,`mods`,`ret_ty`,`Assign (BaseTarget t) e`] >> simp[]) >>
+    (`TopLevelNameTarget (own,nm) = TopLevelNameTarget (owner,id)` by metis_tac[] >>
+     qexists_tac `root_slot` >> fs[]) >>
   `call_evaluation_safe cx (int_calls_target t)` by
     (qpat_assum `call_evaluation_safe cx (int_calls_stmt (Assign _ _))`
        (mp_tac o REWRITE_RULE [Once int_calls_stmt_def,Once int_calls_atarget_def]) >>
@@ -17401,11 +17408,8 @@ Proof
   simp[] >> reverse conj_tac
   >- (Cases_on `FST (SND r)` >> fs[]) >>
   suspend "saved_write"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_full[snapshot_write]:
   qx_genl_tac [`target_marks`,`p`,`ee`,`z`,`Gz`,`tnz`,`u`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -17458,9 +17462,7 @@ Resume body_assign_nested_nonempty_immutable_full[snapshot_write]:
   Cases_on `is_bytestring_type ty` >- nested_immutable_bytes_suffix >>
   suspend "snapshot_aggregate"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_full[snapshot_aggregate]:
   Cases_on `lowered_value_type cenv e = ty`
   >- (nested_immutable_fixed_suffix ``vv:vyper_value``) >>
@@ -17483,9 +17485,7 @@ Resume body_assign_nested_nonempty_immutable_full[snapshot_aggregate]:
   nested_immutable_normalize_origin_frames >>
   nested_immutable_normalize_store ``vv:vyper_value``
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_full[saved_write]:
   qx_genl_tac [`target_marks`,`p`,`ee`,`Gu`,`tnu`,`u`,`z`,`Gz`,`tnz`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -17528,9 +17528,7 @@ Resume body_assign_nested_nonempty_immutable_full[saved_write]:
   Cases_on `is_word_type ty` >- suspend "saved_word" >>
   suspend "saved_nonword"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_full[saved_word]:
   qpat_assum `is_word_type ty ==> _` (drule_then strip_assume_tac) >>
   `eval_operand op z = SOME (typed_val_to_w256 ptv v)` by
@@ -17546,9 +17544,7 @@ Resume body_assign_nested_nonempty_immutable_full[saved_word]:
   nested_immutable_word_execution ``vv0:vyper_value`` >>
   nested_immutable_finish `z:venom_state` `su` `Gz` `tnz`
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_assign_nested_nonempty_immutable_full[saved_nonword]:
   nested_immutable_class_compile `~is_word_type ty` >>
   `~is_word_type (lowered_value_type cenv e)` by
@@ -17604,9 +17600,8 @@ Resume body_assign_nested_nonempty_immutable_full[saved_nonword]:
   nested_immutable_normalize_origin_frames >>
   nested_immutable_normalize_store ``vv0:vyper_value``
 QED
-*)
 
-(* Finalise body_assign_nested_nonempty_immutable_full *)
+Finalise body_assign_nested_nonempty_immutable_full
 
 (* Scalar storage assignments use the declaration of the target's own module. *)
 Theorem body_assign_linked_word_route[local]:
