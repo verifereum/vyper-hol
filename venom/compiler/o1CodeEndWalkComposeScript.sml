@@ -83,7 +83,6 @@ Proof
   suspend "forward"
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Resume o1_code_end_walk_stages_sim[forward]:
   gvs[] >>
   mp_tac (Q.INST [`v` |-> `vi`] lower_dload_code_end_stage_contract) >>
@@ -99,6 +98,12 @@ Resume o1_code_end_walk_stages_sim[forward]:
   drule_all fmp_stage_protected_lifetime >> strip_tac >>
   `fmp_variant_room (SOME fmp) (stage 4) vo` by
     (fs[fmp_variant_room_def] >> metis_tac[gas_variant_initial_fmp]) >>
+  `o1_static_inv D (stage 3) vi` by fs[o1_inv_def] >>
+  mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
+    `vs` |-> `vi`, `vs'` |-> `vo`, `D` |-> `D`, `fmp` |-> `fmp`,
+    `rpolicy` |-> `rpolicy`] fmp_stage_installed_root_room) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
   `ctx_sim_fuel I D (stage 3) (stage 4) vi vo /\
    o1_inv D 4 (stage 4) vo` by
     (mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
@@ -141,10 +146,6 @@ Resume o1_code_end_walk_stages_sim[forward]:
   `ctx_sim_fuel I D (stage 0) (stage 8) vi vs_out` by
     metis_tac[SRULE [] (Q.INST [`f` |-> `I`, `g` |-> `I`] ctx_sim_fuel_trans)] >>
   metis_tac[SRULE [] (Q.INST [`f` |-> `I`] ctx_sim_fuel_trans)]
-QED
-*)
-Resume o1_code_end_walk_stages_sim[forward]:
-  cheat
 QED
 Finalise o1_code_end_walk_stages_sim
 
