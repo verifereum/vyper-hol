@@ -2392,7 +2392,32 @@ Theorem checked_protected_cell_frame_mutual_aux:
     !mods art src id env addr. checked_frame_context cx mods art src id env /\
       EVERY (writable_atarget env) gs ==> protected_cell_frame addr src id st st')
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
+  `!vs cx tr slot tv addr src id.
+     state_rel_frame (protected_cell_frame addr src id)
+       (extend_storage_array cx tr slot tv vs)` by
+    (rpt gen_tac >> irule protected_cell_frame_eq_op >>
+     qid_spec_tac `slot` >> Induct_on `vs` >- simp[extend_storage_array_def, return_def] >>
+     rpt gen_tac >> simp[extend_storage_array_def, AllCaseEqs()] >>
+     metis_tac[write_storage_slot_immutables]) >>
+  `!cx p v addr src id. place_excludes_cell cx addr src id p ==>
+     state_rel_frame (protected_cell_frame addr src id) (extend_array_place cx p v)` by
+    (ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
+     simp_tac bool_ss [Once extend_array_place_def, LET_THM]
+     >- (irule protected_cell_frame_bind >> reverse conj_tac
+         >- (irule protected_cell_frame_state >>
+             metis_tac[vyperStorageBackendTheory.get_storage_backend_state]) >>
+         rpt strip_tac >> simp[ignore_bind_def] >>
+         irule protected_cell_frame_bind >> simp[protected_cell_frame_pure_guards] >>
+         rpt strip_tac >> irule protected_cell_frame_bind >>
+         simp[protected_cell_frame_primitives]) >>
+     simp[protected_cell_frame_raise] >>
+     irule protected_cell_frame_bind >> simp[protected_cell_frame_reads] >>
+     rpt strip_tac >> simp_tac bool_ss [] >>
+     irule protected_cell_frame_bind >> simp[protected_cell_frame_reads] >>
+     rpt strip_tac >> rpt BasicProvers.TOP_CASE_TAC >>
+     simp[ignore_bind_def, protected_cell_frame_raise] >>
+     irule protected_cell_frame_bind >> simp[protected_cell_frame_pure_guards] >>
+     metis_tac[cj 1 protected_cell_frame_mutations]) >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   simp_tac bool_ss [frame_place_expr_other, optionTheory.NOT_NONE_SOME] >>
   rpt strip_tac >>
@@ -2503,12 +2528,10 @@ Proof
       (* Preserve the successful read equation for the target-place IH. *)
       irule protected_cell_frame_bind >> reverse conj_tac
       >- simp[protected_cell_frame_reads] >>
-      rpt strip_tac >> simp_tac bool_ss [] >>
+      rpt strip_tac >> simp_tac bool_ss [GSYM eval_target_place_eq] >>
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
-      (* The read now precedes target evaluation, rather than following it:
-         irule protected_cell_frame_read_tail >> gen_tac >> simp_tac bool_ss [] *)
       irule (cj 1 protected_cell_frame_mutations) >>
       irule typed_target_place_excludes_constant >> metis_tac[])
   >~ [`type_stmt env ret (Assert e (AssertCustomError err))`]
@@ -2704,26 +2727,6 @@ Proof
       qexistsl [`art`, `function_entry_env art mods call_src vis tup2`, `mods`, `tup4`] >>
       simp[] >> irule checked_frame_context_push_function >>
       goal_assum drule >> simp[])
-  >~ [`type_stmt env ret (Append bt e)`]
-  >- (`well_typed_expr env e` by
-        (qpat_x_assum `IS_SOME (type_stmt env ret (Append bt e))` mp_tac >>
-         simp[type_stmt_def] >>
-         namedCases_on `type_place_target env bt` ["", "vt"] >> simp[] >>
-         Cases_on `vt` >> simp[] >>
-         rename1 `Type tyv` >> Cases_on `tyv` >> simp[] >>
-         rename1 `ArrayT elem sz` >> Cases_on `sz` >> simp[] >>
-         metis_tac[]) >>
-      `IS_SOME (type_place_target env bt)` by metis_tac[typed_append_target] >>
-      drule checked_frame_context_constant_root >> strip_tac >>
-      irule protected_cell_frame_bind >> reverse conj_tac
-      >- (simp[state_rel_frame_result] >> metis_tac[]) >>
-      rpt strip_tac >> simp_tac bool_ss [] >>
-      irule protected_cell_frame_bind >> reverse conj_tac
-      >- (simp[state_rel_frame_result] >> metis_tac[]) >>
-      rpt strip_tac >> simp_tac bool_ss [] >>
-      irule protected_cell_frame_read_tail >> gen_tac >> simp_tac bool_ss [] >>
-      irule (cj 2 protected_cell_frame_mutations) >>
-      irule typed_target_place_excludes_constant >> metis_tac[])
   >~ [`well_typed_iterator env ty (Range e e')`]
   >- (`well_typed_expr env e /\ well_typed_expr env e'` by
         gvs[well_typed_iterator_def] >>
@@ -2910,6 +2913,7 @@ Proof
   >- (`well_typed_expr env e` by gvs[type_stmt_def, AllCaseEqs()] >>
       `IS_SOME (type_place_target env bt)` by metis_tac[typed_augassign_target] >>
       drule checked_frame_context_constant_root >> strip_tac >>
+      simp_tac bool_ss [GSYM eval_target_place_eq] >>
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
@@ -3022,6 +3026,7 @@ Proof
   >~ [`well_typed_expr env (Pop ty bt)`]
   >- (`IS_SOME (type_place_target env bt)` by metis_tac[typed_pop_target] >>
       drule checked_frame_context_constant_root >> strip_tac >>
+      simp_tac bool_ss [GSYM eval_target_place_eq] >>
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
@@ -3087,6 +3092,7 @@ Proof
   >~ [`writable_atarget env (BaseTarget bt)`]
   >- (drule writable_atarget_base >> strip_tac >>
       drule checked_frame_context_constant_root >> strip_tac >>
+      simp_tac bool_ss [GSYM eval_target_place_eq] >>
       irule protected_cell_frame_bind >> reverse conj_tac
       >- (simp[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> simp_tac bool_ss [] >>
@@ -3095,9 +3101,40 @@ Proof
   >~ [`bind (eval_base_place cx bt) _`]
   >- (irule protected_cell_frame_bind >> conj_tac
       >- simp[protected_cell_frame_reads] >>
-      simp[state_rel_frame_result] >> metis_tac[])
-*)
-  cheat
+      simp[state_rel_frame_result] >> metis_tac[]) >>
+  (`well_typed_expr env e /\ IS_SOME (type_place_target env bt)` by
+     (qpat_x_assum `IS_SOME (type_stmt _ _ _)` mp_tac >>
+      simp[type_stmt_def, optionTheory.IS_SOME_EXISTS, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[]) >>
+   drule checked_frame_context_constant_root >> strip_tac >>
+   irule protected_cell_frame_bind >> reverse conj_tac
+   >- (simp[state_rel_frame_result] >> rpt strip_tac >>
+       rename1 `protected_cell_frame addr src id start_st finish_st` >>
+       `SND (eval_target_reference cx bt start_st) =
+        SND (eval_base_place cx bt start_st)` by
+         simp[cj 3 eval_base_place_reference_bridge] >>
+       Cases_on `eval_base_place cx bt start_st` >> gvs[] >> metis_tac[]) >>
+   rpt strip_tac >>
+   rpt (pairarg_tac >> fs[]) >>
+   irule protected_cell_frame_bind >> reverse conj_tac
+   >- simp[protected_cell_frame_reads] >>
+   rpt strip_tac >> simp_tac bool_ss [] >>
+   irule protected_cell_frame_bind >> reverse conj_tac
+   >- (simp[state_rel_frame_result] >> metis_tac[]) >>
+   rpt strip_tac >> simp_tac bool_ss [] >>
+   irule protected_cell_frame_read_tail >> gen_tac >>
+   simp_tac bool_ss [ignore_bind_def] >>
+   irule protected_cell_frame_bind >> simp[protected_cell_frame_recheck_indices] >>
+   rpt strip_tac >>
+   FIRST [irule (cj 2 protected_cell_frame_mutations),
+          first_x_assum match_mp_tac] >>
+   irule typed_target_place_excludes_constant >>
+   rename1 `eval_target_reference cx bt target_st = (INL (target_value,_),target_mid)` >>
+   `eval_base_place cx bt target_st = (INL target_value,target_mid)` by
+     (simp[cj 1 eval_base_place_reference_bridge] >> goal_assum drule) >>
+   qexistsl [`bt`, `env`, `target_st`, `target_mid`] >>
+   Cases_on `target_value` >> gvs[eval_target_place_eq, bind_def, get_place_def,
+                                   return_def, raise_def])
 QED
 
 
