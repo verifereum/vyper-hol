@@ -145,7 +145,6 @@ Resume grouped_default_error_descent_if[builtin]:
 QED
 
 Resume grouped_default_error_descent_if[length]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   markerLib.RESUME_TAC >> gvs[runtime_constant_builtin_def] >> Cases_on `args` >>
   simp[Once vyperInterpreterTheory.evaluate_def, builtin_args_length_ok_def,
        vyperStateTheory.ignore_bind_def, vyperStateTheory.type_check_def,
@@ -153,8 +152,6 @@ Resume grouped_default_error_descent_if[length]:
   gvs[constSubstTheory.no_sha256_expr_def, runtime_constant_builtin_def, constant_builtin_def,
       whitelistCheckerConstsTheory.constant_expr_runtime_constant,
       AllCaseEqs(), unspecified_behaviour_exempt_def]
-*)
-  cheat
 QED
 
 Resume grouped_default_error_descent_if[gas]:
@@ -168,7 +165,6 @@ Resume grouped_default_error_descent_if[gas]:
 QED
 
 Resume grouped_default_error_descent_if[ordinary]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   markerLib.RESUME_TAC >>
   `!ct addr. code_slice_source bt args <> SOME (ct,addr)` by
     (simp[vyperInterpreterTheory.code_slice_source_SOME] >> rpt strip_tac >>
@@ -205,8 +201,6 @@ Resume grouped_default_error_descent_if[ordinary]:
    Cases_on `evaluate_builtin cx mid.accounts ann bt (MAP expr_type args) x` >>
    simp[vyperStateTheory.lift_sum_def, vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
    metis_tac[])
-*)
-  cheat
 QED
 
 Resume grouped_default_error_descent_if[typebuiltin]:
@@ -340,7 +334,6 @@ Theorem grouped_read_array_length[local]:
   unspecified_behaviour_exempt tops err ==>
   !cx v st ee. result_array_length cx v st <> (INR (Error err),ee)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> ho_match_mp_tac vyperStateTheory.result_array_length_ind >>
   rpt conj_tac >> rpt gen_tac >>
   simp[Once vyperStateTheory.result_array_length_def, vyperStateTheory.return_def] >>
@@ -356,8 +349,6 @@ Proof
   simp[NoAsms, vyperValueTheory.array_value_CASE_rator, vyperStateTheory.return_def,
        vyperStateTheory.raise_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[unspecified_behaviour_exempt_def]
-*)
-  cheat
 QED
 
 Theorem grouped_default_read_error_rules[local]:
