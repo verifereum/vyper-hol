@@ -2747,7 +2747,8 @@ End
 (* The word compile_expr gives a flag member. *)
 Definition flag_member_word_def:
   flag_member_word cenv flag_nsid mem_name =
-    n2w (2 ** cenv.ce_flag_member_id (nsid_to_string flag_nsid) mem_name)
+    (n2w (2 ** cenv.ce_flag_member_id (nsid_to_string flag_nsid) mem_name)
+     : bytes32)
 End
 
 (* The conversion compile_type_builtin_dispatch_body builds for a word
