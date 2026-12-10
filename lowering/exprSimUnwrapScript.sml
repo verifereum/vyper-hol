@@ -1604,7 +1604,6 @@ Theorem ctor_copy_endpoint_post[local]:
   (!x. not_fresh_at mid x ==> lookup_var x z = lookup_var x u) ==>
   expr_post H ctx func cenv cx e es sa sb s0 es' v buf.buf_operand z
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `post_value_type cenv e = expr_type e` by
     (qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
@@ -1635,8 +1634,6 @@ Proof
        [STRING #"%" (toString sm.cs_next_var)]` >>
   qexistsl_tac [`mid`, `s`, `sm`, `u`, `LocatedValue t p`] >>
   simp[mk_inst_def] >> gnvs[] >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem unwrap_ctor_code_copy_path:

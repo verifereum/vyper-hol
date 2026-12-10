@@ -101,7 +101,6 @@ Theorem assign_local_word_code_parts:
       cs_extends sa sb /\ cs_extends sb sf /\
       fn_has_code sa sb func /\ fn_has_code sb sf func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `~has_length_word (expr_type e)` by
     metis_tac[is_word_type_no_length_word] >>
@@ -112,10 +111,10 @@ Proof
      emit_void MSTORE [Var p; op] sb = ((), sf) /\ c = cenv` by
     (qpat_x_assum `stmt_env _ _ _ _ _ = _` mp_tac >>
      asm_simp_tac (srw_ss())
-       [stmt_env_def, declare_stmt_local_def, compile_stmt_def, exprLoweringTheory.expr_can_mutate_def,
-     stmtLoweringTheory.target_to_expr_def,
-        compile_assign_value_def, comp_bind_def, comp_ignore_bind_def,
-        comp_return_def, LET_THM] >>
+       [stmt_env_def, declare_stmt_local_def, compile_stmt_def,
+        exprLoweringTheory.expr_can_mutate_def, stmtLoweringTheory.target_in_slot_storage_def,
+        stmtLoweringTheory.target_to_expr_def, compile_assign_value_def,
+        comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
      Cases_on `compile_expr cenv (expr_type e) e sa` >>
      rename1 `compile_expr _ _ _ _ = (src_vv, st2)` >>
      Cases_on `unwrap_value cenv src_vv st2` >>
@@ -131,8 +130,6 @@ Proof
   `fn_has_code sa sb func /\ fn_has_code sb sf func` by
     metis_tac[fn_has_code_split] >>
   metis_tac[]
-*)
-  cheat
 QED
 
 (* x = e for a local x of a word type and e of a word type, for every
