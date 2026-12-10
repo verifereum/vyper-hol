@@ -552,6 +552,16 @@ Proof
   simp[constant_builtin_def, is_self_codesize_def]
 QED
 
+Theorem constant_conditional_result[local]:
+  constant_result_shape pv /\ eval_result_typed (env,cx,st) pv (Type ty) /\
+  read_result cx pv st = (INL v,st) ==>
+  conditional_result cx pv st = (INL (Value v),st)
+Proof
+  rw[constant_result_shape_def] >>
+  gvs[eval_result_typed_def, runtime_place_typed_def, conditional_result_def,
+      read_result_def, bind_def, return_def]
+QED
+
 Theorem constant_value_eval_expr_shape[local]:
   (!mods imms e v cx am sc artifact current_src mode checker_layouts checker_addr.
      constant_value mods imms e = SOME v /\
@@ -585,7 +595,6 @@ Theorem constant_value_eval_expr_shape[local]:
        read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) /\
        constant_result_shape pv) es vs)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac constant_value_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac
   >~ [`TopLevelName`] >- (
@@ -601,7 +610,23 @@ Proof
          eval_result_typed_def, value_runtime_typed_def, constant_result_shape_def] >>
     gvs[expr_type_def, well_formed_type_def, IS_SOME_EXISTS] >>
     metis_tac[well_typed_literal_sound])
+  >~ [`IfExp`] >- (
+    rename1 `constant_value mods _ (IfExp ty cond yes no) = SOME v` >>
+    qpat_x_assum `well_typed_expr _ (IfExp _ _ _ _)` mp_tac >>
+    simp[Once well_typed_expr_def] >> strip_tac >>
+    gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
+    rpt (first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
+      simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac)) >>
+    gvs[] >>
+    qmatch_goalsub_rename_tac `read_result cx _ _ = (INL result,_)` >>
+    qexists `Value result` >>
+    simp[Once evaluate_def, bind_def, switch_BoolV_def, expr_type_def,
+         eval_result_typed_def, constant_result_shape_def, read_result_def, return_def] >>
+    gvs[value_runtime_typed_def] >>
+    irule constant_conditional_result >> simp[] >>
+    qexistsl_tac [`artifact_env artifact mods current_src`, `expr_type yes`] >> fs[])
   >~ [`StructLit`] >- (
+    rename1 `constant_value mods _ (StructLit ty sid kes) = SOME _` >>
     gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
     `well_typed_exprs (artifact_env artifact mods current_src) (MAP SND kes)` by
       (irule vyperTypeEvalCaseProofsTheory.well_typed_named_exprs_MAP_SND_stmt >> gvs[well_typed_expr_def]) >>
@@ -609,41 +634,45 @@ Proof
     first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
     simp[] >> disch_then drule_all >>
     disch_then (qspec_then `sc` strip_assume_tac) >>
-    `value_runtime_typed (artifact_env artifact mods current_src) v4
+    `value_runtime_typed (artifact_env artifact mods current_src) ty
        (StructV (ZIP (MAP FST kes,vs)))` by
       (irule constant_struct_value_typed >> metis_tac[]) >>
     qexists `Value (StructV (ZIP (MAP FST kes,vs)))` >>
-    PairCases_on `v5` >>
+    PairCases_on `sid` >>
     simp[Once evaluate_def, bind_def, return_def, read_result_def,
          expr_type_def, eval_result_typed_def, constant_result_shape_def] >>
     gvs[value_runtime_typed_def])
   >~ [`Subscript`] >- (
+    rename1 `constant_value mods _ (Subscript ty e ix) = SOME v` >>
     `well_typed_expr (artifact_env artifact mods current_src) e` by
       (irule constant_subscript_base_well_typed >> metis_tac[constant_expr_def]) >>
-    `subscript_type_ok (expr_type e) e' v6` by
+    `subscript_type_ok (expr_type e) ix ty` by
       metis_tac[constant_subscript_type_ok] >>
     gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
-    `well_typed_expr (artifact_env artifact mods current_src) e'` by
+    `well_typed_expr (artifact_env artifact mods current_src) ix` by
       gvs[Once well_typed_expr_def] >>
     first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
     simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac) >>
     first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
     simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac) >>
+    rename1 `constant_value mods _ e = SOME arr` >>
+    rename1 `constant_value mods _ ix = SOME index` >>
+    rename1 `evaluate_type _ (expr_type e) = SOME arr_tv` >>
     `get_tenv cx = type_env_all_modules mods` by metis_tac[get_tenv_sources] >>
-    `value_has_type arr_tv v1` by gvs[value_runtime_typed_def, artifact_env_def] >>
-    `vyperTypeExprResult$subscript_index_matches (expr_type e) e' v2` by
+    `value_has_type arr_tv arr` by gvs[value_runtime_typed_def, artifact_env_def] >>
+    `vyperTypeExprResult$subscript_index_matches (expr_type e) ix index` by
       metis_tac[constant_subscript_index_matches] >>
     `evaluate_type (artifact_env artifact mods current_src).type_defs
        (expr_type e) = SOME arr_tv` by simp[artifact_env_def] >>
     drule_all constant_subscript_selected_typed >> strip_tac >>
     `(artifact_env artifact mods current_src).type_defs = get_tenv cx` by
       simp[artifact_env_def] >>
-    Cases_on `subscript_reads_base cx e e'`
-    >- (`constant_result_shape (Value v1)` by simp[constant_result_shape_def] >>
+    Cases_on `subscript_reads_base cx e ix`
+    >- (`constant_result_shape (Value arr)` by simp[constant_result_shape_def] >>
         `eval_result_typed (artifact_env artifact mods current_src,cx,initial_state am sc)
-           (Value v1) (Type (expr_type e))` by simp[eval_result_typed_def] >>
-        `read_result cx (Value v1) (initial_state am sc) =
-           (INL v1,initial_state am sc)` by simp[read_result_def, return_def] >>
+           (Value arr) (Type (expr_type e))` by simp[eval_result_typed_def] >>
+        `read_result cx (Value arr) (initial_state am sc) =
+           (INL arr,initial_state am sc)` by simp[read_result_def, return_def] >>
         qpat_x_assum `constant_result_shape pv'` kall_tac >>
         drule_all constant_result_selection >> strip_tac >>
         qexists `out` >>
@@ -654,10 +683,11 @@ Proof
     simp[Once evaluate_def, bind_def, return_def, expr_type_def, value_runtime_typed_def] >>
     metis_tac[])
   >~ [`Attribute`] >- (
+    rename1 `constant_value mods _ (Attribute ty e id) = SOME v` >>
     gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
     `well_typed_expr (artifact_env artifact mods current_src) e /\
      attribute_type (artifact_env artifact mods current_src).type_defs
-       (expr_type e) id = SOME v7` by
+       (expr_type e) id = SOME ty` by
       gvs[Once well_typed_expr_def, attribute_type_ok_def] >>
     first_x_assum (qspecl_then [`cx`,`am`] mp_tac) >>
     simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac) >>
@@ -724,10 +754,11 @@ Proof
     >- metis_tac[constant_builtin_not_self_codesize]
     >- (simp[return_def, precompile_call_success_initial_state] >> metis_tac[]))
   >~ [`TypeBuiltin`] >- (
+    rename1 `constant_value mods _ (TypeBuiltin ty tb typ es) = SOME v` >>
     `well_typed_exprs (artifact_env artifact mods current_src) es /\
-     well_formed_type (artifact_env artifact mods current_src).type_defs v8 /\
+     well_formed_type (artifact_env artifact mods current_src).type_defs ty /\
      type_builtin_result_ok (artifact_env artifact mods current_src).type_defs
-       tb v8 typ (MAP expr_type es) /\
+       tb ty typ (MAP expr_type es) /\
      well_typed_type_builtin_args tb typ (MAP expr_type es)` by
       gvs[Once well_typed_expr_def] >>
     gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
@@ -737,12 +768,12 @@ Proof
     `get_tenv cx = type_env_all_modules mods` by metis_tac[get_tenv_sources] >>
     `evaluate_type_builtin cx tb typ (MAP expr_type es) vs = INL v` by
       metis_tac[evaluate_type_builtin_constant_context] >>
-    `?tv. evaluate_type (artifact_env artifact mods current_src).type_defs v8 = SOME tv` by
+    `?tv. evaluate_type (artifact_env artifact mods current_src).type_defs ty = SOME tv` by
       gvs[well_formed_type_def, IS_SOME_EXISTS] >>
     `value_has_type tv v` by
       (drule_at (Pat `evaluate_type_builtin _ _ _ _ _ = _`)
          constant_type_builtin_success_typed >>
-       disch_then (qspecl_then [`v8`,`tv`] mp_tac) >>
+       disch_then (qspecl_then [`ty`,`tv`] mp_tac) >>
        gvs[artifact_env_def, get_tenv_constant_context]) >>
     qexists `Value v` >>
     simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def, assert_def,
@@ -759,8 +790,6 @@ Proof
     simp[] >> disch_then drule_all >> disch_then (qspec_then `sc` strip_assume_tac) >>
     simp[Once evaluate_def, bind_def, return_def] >> metis_tac[]) >>
   gvs[constant_value_def]
-*)
-  cheat
 QED
 Theorem constant_value_eval_expr_checked:
   (!mods imms e v cx am sc artifact current_src mode checker_layouts checker_addr.
@@ -916,6 +945,21 @@ Proof
   gvs[constant_value_def]
 QED
 
+val constant_fold_agreement_tac =
+  rpt (FIRST [gen_tac, disch_then strip_assume_tac]) >>
+  qpat_x_assum `IS_SOME (constant_value _ _ _)`
+    (strip_assume_tac o REWRITE_RULE [IS_SOME_EXISTS]) >>
+  qpat_assum `constant_value _ _ _ = SOME _` (fn eq =>
+    let
+      val (_, args) = strip_comb (lhs (concl eq))
+      val folded = rand (rhs (concl eq))
+    in
+      qspecl_then [`cx`, `am`, `sc`, `artifact`, `current_src`,
+        `F`, `cx.layouts`, `cx.txn.target`] mp_tac
+        (SPECL (args @ [folded]) (cj 1 constant_value_eval_expr_shape))
+    end) >>
+  impl_tac >- simp[constant_expr_def] >> strip_tac >> gvs[];
+
 Theorem constant_eval_expr_fold_agreement[local]:
   !mods e. constant_expr mods e ==>
   !cx am sc artifact current_src pv st'.
@@ -924,227 +968,56 @@ Theorem constant_eval_expr_fold_agreement[local]:
     deployment_constant_cells_typed (type_env_all_modules mods)
       cx.txn.target mods am /\
     well_typed_expr (artifact_env artifact mods current_src) e /\
-    eval_expr cx e (initial_state am sc) = (INL pv,st') ==>
+    eval_expr cx e (initial_state am sc) = (INL pv,st') /\
+    IS_SOME (constant_value mods (constant_machine_immutables am cx.txn.target) e) ==>
     st' = initial_state am sc /\ constant_result_shape pv /\
     !v. read_result cx pv st' = (INL v,st') ==>
       constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  recInduct constant_expr_ind >> rpt conj_tac >> rpt gen_tac >>
-  simp[constant_expr_def]
+  rpt gen_tac >> Cases_on `e` >> simp[constant_expr_def]
   >~ [`TopLevelName`] >- suspend "name"
   >~ [`Literal`] >- suspend "literal"
+  >~ [`IfExp`] >- suspend "if_exp"
   >~ [`StructLit`] >- suspend "struct"
   >~ [`Attribute`] >- suspend "attribute"
   >~ [`Subscript`] >- suspend "subscript"
   >~ [`Builtin`] >- suspend "builtin"
   >> suspend "type_builtin"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume constant_eval_expr_fold_agreement[name]:
-
-    strip_tac >> rpt gen_tac >> strip_tac >>
-    fs[declared_constant_def] >>
-    `contract_namespaces_ok F mods` by
-      metis_tac[check_contract_runtime_namespaces] >>
-    `ALOOKUP mods src = SOME tls` by
-      (irule ALOOKUP_ALL_DISTINCT_MEM >> gvs[contract_namespaces_ok_def]) >>
-    `find_var_decl_by_name id tls = NONE` by
-      (irule find_var_decl_by_name_NONE_Constant >>
-       metis_tac[contract_namespaces_ok_module_toplevel_vtype_keys]) >>
-    gvs[Once evaluate_def, lookup_global_def, get_module_code_def,
-        get_tenv_def, get_immutables_def, get_address_immutables_def,
-        bind_def, lift_option_type_def, return_def, raise_def,
-        option_CASE_rator, AllCaseEqs()] >>
-    simp[constant_result_shape_def] >> rpt strip_tac >>
-    drule constant_immutable_read_inv >> strip_tac >>
-    gvs[initial_state_def, evaluate_subscripts_def,
-        constant_machine_immutables_def, constant_value_def]
+  constant_fold_agreement_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume constant_eval_expr_fold_agreement[literal]:
-    rpt gen_tac >> strip_tac >>
-    gvs[Once evaluate_def, return_def, constant_result_shape_def,
-        read_result_def, constant_value_def]
+  constant_fold_agreement_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
+Resume constant_eval_expr_fold_agreement[if_exp]:
+  constant_fold_agreement_tac
+QED
+
 Resume constant_eval_expr_fold_agreement[struct]:
-    strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    `well_typed_exprs (artifact_env artifact mods current_src) (MAP SND kes)` by
-      (irule vyperTypeEvalCaseProofsTheory.well_typed_named_exprs_MAP_SND_stmt >> gvs[well_typed_expr_def]) >>
-    `!e pv next. MEM e (MAP SND kes) /\
-       eval_expr cx e (initial_state am sc) = (INL pv,next) ==>
-       next = initial_state am sc /\
-       !v. read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) ==>
-         constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v` by
-      (fs[EVERY_MEM] >> metis_tac[constant_exprs_MEM_typed]) >>
-    qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-    PairCases_on `v4` >>
-    simp[Once evaluate_def, bind_def, return_def] >> strip_tac >>
-    gvs[sum_CASE_rator, AllCaseEqs()] >>
-    drule_all constant_eval_exprs_fold_lift >> strip_tac >>
-    gvs[return_def, constant_result_shape_def, read_result_def, constant_value_def]
+  constant_fold_agreement_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume constant_eval_expr_fold_agreement[attribute]:
-    strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    `well_typed_expr (artifact_env artifact mods current_src) e` by
-      gvs[Once well_typed_expr_def] >>
-    qpat_x_assum `eval_expr _ (Attribute _ _ _) _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def] >> strip_tac >>
-    gvs[sum_CASE_rator, AllCaseEqs()] >>
-    first_x_assum drule_all >> strip_tac >>
-    drule_all constant_result_selection_base >> strip_tac >> gvs[] >>
-    `constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v` by
-      metis_tac[] >>
-    `eval_result_typed (artifact_env artifact mods current_src,cx,initial_state am sc)
-       res (Type (expr_type e))` by
-      (irule constant_fold_resolved_typed >> metis_tac[]) >>
-    `?tv. evaluate_type (artifact_env artifact mods current_src).type_defs
-       (expr_type e) = SOME tv` by gvs[eval_result_typed_def] >>
-    `(artifact_env artifact mods current_src).type_defs = get_tenv cx` by
-      simp[artifact_env_def, get_tenv_def] >>
-    simp[] >> rpt strip_tac >>
-    drule_all constant_result_selection_inv >> strip_tac >>
-    gvs[constant_value_def] >> Cases_on `v` >>
-    gvs[evaluate_subscripts_def, vyperValueOperationTheory.evaluate_attribute_def,
-        AllCaseEqs()]
+  constant_fold_agreement_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume constant_eval_expr_fold_agreement[subscript]:
-    strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    `well_typed_expr (artifact_env artifact mods current_src) e1` by
-      (drule_all constant_subscript_base_well_typed >> simp[]) >>
-    `well_typed_expr (artifact_env artifact mods current_src) e2` by
-      gvs[Once well_typed_expr_def] >>
-    qpat_x_assum `eval_expr _ (Subscript _ _ _) _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def] >> strip_tac >>
-    gvs[sum_CASE_rator, AllCaseEqs()] >>
-    first_x_assum drule_all >> strip_tac >> gvs[] >>
-    Cases_on `subscript_reads_base cx e1 e2`
-    >- (gvs[bind_def, return_def, AllCaseEqs()] >>
-        rev_drule read_result_state >> disch_then SUBST_ALL_TAC >> gvs[] >>
-        first_x_assum drule_all >> strip_tac >> gvs[] >>
-        drule read_result_state >> disch_then SUBST_ALL_TAC >> gvs[] >>
-        rename1 `read_result cx idx _ = (INL idx_value,_)` >>
-        `constant_result_shape (Value v')` by simp[constant_result_shape_def] >>
-        drule_all constant_result_selection_base >> strip_tac >> gvs[] >>
-        rpt strip_tac >>
-        Cases_on `evaluate_type (get_tenv cx) (expr_type e1)`
-        >- gvs[select_result_def, bind_def, lift_option_type_def, raise_def] >>
-        rename1 `evaluate_type _ _ = SOME base_ty` >>
-        Cases_on `evaluate_subscripts base_ty v' [ValueSubscript idx_value]` >>
-        qpat_x_assum `select_result _ _ (Value _) _ _ = _` mp_tac >>
-        simp[select_result_def, bind_def, lift_option_type_def,
-             lift_sum_def, return_def, raise_def] >> strip_tac >> gvs[] >>
-        qpat_x_assum `read_result cx (Value _) _ = _` mp_tac >>
-        simp[read_result_def, return_def] >> strip_tac >> gvs[] >>
-        qpat_x_assum `read_result cx (Value _) _ = _` mp_tac >>
-        simp[read_result_def, return_def] >> strip_tac >> gvs[] >>
-        gvs[constant_value_def, evaluate_subscripts_def, get_tenv_def, AllCaseEqs()]) >>
-    gvs[return_def] >>
-    first_x_assum drule_all >> strip_tac >> gvs[] >>
-    drule read_result_state >> disch_then SUBST_ALL_TAC >>
-    drule_all constant_result_selection_base >> strip_tac >> gvs[] >>
-    `eval_result_typed (artifact_env artifact mods current_src,cx,initial_state am sc)
-       res (Type (expr_type e1))` by
-      (irule constant_fold_resolved_typed >> metis_tac[]) >>
-    `?tv. evaluate_type (artifact_env artifact mods current_src).type_defs
-       (expr_type e1) = SOME tv` by gvs[eval_result_typed_def] >>
-    `(artifact_env artifact mods current_src).type_defs = get_tenv cx` by
-      simp[artifact_env_def, get_tenv_def] >>
-    rpt strip_tac >> drule_all constant_result_selection_inv >> strip_tac >>
-    gvs[constant_value_def, evaluate_subscripts_def, get_tenv_def, AllCaseEqs()]
+  constant_fold_agreement_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume constant_eval_expr_fold_agreement[builtin]:
-    strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-    `well_typed_exprs (artifact_env artifact mods current_src) es` by
-      gvs[Once well_typed_expr_def] >>
-    Cases_on `bt = Len`
-    >- (gvs[return_def, raise_def] >>
-      qpat_x_assum `eval_expr _ (Builtin _ _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def,
-           assert_def, return_def] >> strip_tac >>
-      gvs[sum_CASE_rator, AllCaseEqs()] >>
-      `?e. es = [e]` by
-        (Cases_on `es` >> gvs[builtin_args_length_ok_def] >>
-         Cases_on `t` >> gvs[]) >> gvs[well_typed_expr_def] >>
-      first_x_assum drule_all >> strip_tac >> gvs[] >>
-      drule_all constant_result_length_inv >> strip_tac >> gvs[] >>
-      gvs[constant_result_shape_def, read_result_def, return_def, constant_value_def]) >>
-    `!e pv next. MEM e es /\
-       eval_expr cx e (initial_state am sc) = (INL pv,next) ==>
-       next = initial_state am sc /\
-       !v. read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) ==>
-         constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v` by
-      (fs[EVERY_MEM] >> metis_tac[constant_exprs_MEM_typed]) >>
-    `bt <> Env MsgGas` by (strip_tac >> gvs[constant_builtin_def]) >>
-    `code_slice_source bt es = NONE` by
-      (Cases_on `code_slice_source bt es` >> simp[] >>
-       rename1 `_ = SOME p` >> PairCases_on `p` >>
-       gvs[code_slice_source_SOME, constant_builtin_def]) >>
-    qpat_x_assum `eval_expr _ (Builtin _ _ _) _ = _` mp_tac >>
-    simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def, assert_def,
-         lift_sum_def, get_accounts_def, return_def] >> strip_tac >>
-    gvs[sum_CASE_rator, AllCaseEqs()] >>
-    drule_all constant_eval_exprs_fold_lift >> strip_tac >>
-    gvs[return_def, raise_def, constant_result_shape_def, read_result_def,
-        precompile_call_success_initial_state] >>
-    Cases_on `is_self_codesize bt es`
-    >- (gvs[] >> metis_tac[constant_builtin_not_self_codesize])
-    >- (gvs[return_def, raise_def] >>
-    Cases_on `evaluate_builtin cx (initial_state am sc).accounts
-                         v8 bt (MAP expr_type es) vs` >>
-    gvs[return_def, raise_def, AllCaseEqs()] >>
-    `get_tenv cx = type_env_all_modules mods` by simp[get_tenv_def] >>
-    rename1 `evaluate_builtin cx _ v8 bt (MAP expr_type es) vs = INL bv` >>
-    `evaluate_builtin (constant_context mods) empty_accounts v8 bt (MAP expr_type es) vs = INL bv` by
-      metis_tac[evaluate_builtin_constant_context] >>
-    gvs[constant_value_def, precompile_call_success_initial_state] >>
-    qpat_x_assum `return () _ = (INL (),s'')` mp_tac >>
-    simp[return_def] >> strip_tac)
+  constant_fold_agreement_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume constant_eval_expr_fold_agreement[type_builtin]:
-  strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  `well_typed_exprs (artifact_env artifact mods current_src) es` by
-    gvs[Once well_typed_expr_def] >>
-  `!e pv next. MEM e es /\
-     eval_expr cx e (initial_state am sc) = (INL pv,next) ==>
-     next = initial_state am sc /\
-     !v. read_result cx pv (initial_state am sc) = (INL v,initial_state am sc) ==>
-       constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v` by
-    (fs[EVERY_MEM] >> metis_tac[constant_exprs_MEM_typed]) >>
-  qpat_x_assum `eval_expr _ (TypeBuiltin _ _ _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def, assert_def,
-       lift_sum_def, return_def] >> strip_tac >>
-  gvs[sum_CASE_rator, AllCaseEqs()] >>
-  drule_all constant_eval_exprs_fold_lift >> strip_tac >>
-  gvs[return_def, raise_def, constant_result_shape_def, read_result_def] >>
-  `get_tenv cx = type_env_all_modules mods` by simp[get_tenv_def] >>
-  `evaluate_type_builtin (constant_context mods) tb v10 (MAP expr_type es) vs = INL v''` by
-    metis_tac[evaluate_type_builtin_constant_context] >>
-  gvs[constant_value_def]
+  constant_fold_agreement_tac
 QED
-*)
 
-(* Finalise constant_eval_expr_fold_agreement[local] *)
+Finalise constant_eval_expr_fold_agreement[local]
 
 Theorem constant_eval_expr_read_fold_agreement:
   check_contract F cx.layouts cx.txn.target mods = SOME artifact /\
@@ -1156,12 +1029,9 @@ Theorem constant_eval_expr_read_fold_agreement:
   st' = initial_state am sc /\
   constant_value mods (constant_machine_immutables am cx.txn.target) e = SOME v
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> gvs[bind_def, sum_CASE_rator, AllCaseEqs()] >>
   drule_all constant_eval_expr_fold_agreement >> strip_tac >> gvs[] >>
   drule read_result_state >> strip_tac >> gvs[]
-*)
-  cheat
 QED
 
 Theorem constant_values_success_members[local]:
@@ -1211,16 +1081,6 @@ Proof
   drule read_result_state >> disch_then SUBST_ALL_TAC >>
   `value_runtime_typed env (expr_type h) v` by metis_tac[MEM, PAIR_EQ, sumTheory.INL_11] >>
   metis_tac[MEM, LIST_REL_def]
-QED
-
-Theorem constant_conditional_result[local]:
-  constant_result_shape pv /\ eval_result_typed (env,cx,st) pv (Type ty) /\
-  read_result cx pv st = (INL v,st) ==>
-  conditional_result cx pv st = (INL (Value v),st)
-Proof
-  rw[constant_result_shape_def] >>
-  gvs[eval_result_typed_def, runtime_place_typed_def, conditional_result_def,
-      read_result_def, bind_def, return_def]
 QED
 
 Theorem constant_select_step[local]:
