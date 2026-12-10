@@ -2354,22 +2354,71 @@ Proof
   simp[comp_return_def, bound_labels_unwrap_value]
 QED
 
+Theorem bound_labels_recheck_target[local]:
+  !checks ce s. EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+      (SND (compile_recheck_target ce checks s))))
+Proof
+  Induct >> simp[compile_recheck_target_def, comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_recheck_target_def] >>
+  rpt strip_tac >> irule bound_labels_bind >> simp[bound_labels_ptr_load] >>
+  rpt strip_tac >> irule bound_labels_bind >> simp[bound_labels_emit_op] >>
+  rpt strip_tac >> irule bound_labels_ignore_bind >>
+  simp[bound_labels_emit_void]
+QED
+
+Theorem bound_labels_bind_return[local]:
+  comp_bind (comp_return v) f = f v
+Proof
+  simp[FUN_EQ_THM, comp_bind_def, comp_return_def]
+QED
+
+val bound_slots_rws = [begin_slot_loop_def, end_slot_loop_def,
+  comp_ignore_bind_def, comp_bind_assoc, bound_labels_bind_return, bound_labels_new_block,
+  cj 4 bound_labels_primitives, bound_labels_emit_op, bound_labels_emit_void,
+  bound_labels_emit_inst, cj 1 bound_labels_primitives];
+
+fun bound_slot_steps extra =
+  rpt (FIRST [CHANGED_TAC (simp (bound_slots_rws @ extra)),
+    gen_tac, strip_tac, irule bound_labels_fresh_label_bind,
+    irule bound_labels_bind, irule bound_labels_ignore_bind,
+    conj_tac, IF_CASES_TAC]);
+
+Theorem bound_labels_store_empty_slots[local]:
+  (!ce dst ty op s. (!l. compiler_label l ==> P l) /\
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+      (SND (compile_store_empty_slots ce dst ty op s))))) /\
+  (!ce dst tys off op s. (!l. compiler_label l ==> P l) /\
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+      (SND (compile_clear_slot_members ce dst tys off op s)))))
+Proof
+  `!n op slot off s. EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+     EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+       (SND (clear_slot_words op slot off n s))))` by
+    (Induct >> simp[clear_slot_words_def, comp_return_def] >>
+     bound_slot_steps []) >>
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >>
+  rpt strip_tac >> once_rewrite_tac[compile_store_empty_slots_def] >>
+  simp[LET_THM] >> rpt (CASE_TAC >> gvs[]) >>
+  bound_slot_steps [] >> gvs[]
+QED
+
 Theorem bound_labels_stmt_assign[local]:
   (!l. compiler_label l ==> P l) /\
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_stmt ce lc rt (Assign (BaseTarget bt) e) s))))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> simp[compile_stmt_def] >>
   rpt (FIRST [CHANGED_TAC (simp[cj 1 bound_labels_expr_mutual,
     bound_labels_unwrap_value, bound_labels_emit_void, bound_labels_snapshot_vv,
-    bound_labels_assign_value, bound_labels_store_at_loc, comp_return_def]),
+    bound_labels_assign_value, bound_labels_store_at_loc,
+    cj 1 bound_labels_store_empty_slots, bound_labels_get_target_ptr,
+    comp_return_def, pairTheory.ELIM_UNCURRY]),
     gen_tac, strip_tac, irule bound_labels_bind,
-    irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC, CASE_TAC]) >>
-  irule bound_labels_get_target_ptr >> simp[bound_labels_expr_mutual]
-*)
-  cheat
+    irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC, CASE_TAC])
 QED
 
 Theorem bound_labels_stmt_augassign[local]:
@@ -2492,16 +2541,47 @@ Theorem bound_labels_stmt_append[local]:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_stmt ce lc rt (Append target e) s))))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> simp[compile_stmt_def] >>
-  rpt (FIRST [CHANGED_TAC (simp[bound_labels_dynarray_append,
-    bound_labels_alloc_buffer, bound_labels_store_memory, comp_return_def]),
-    gen_tac, strip_tac, irule bound_labels_bind,
-    irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC]) >>
-  FIRST [irule bound_labels_get_target_ptr, irule bound_labels_lower_value] >>
-  simp[bound_labels_expr_mutual]
-*)
-  cheat
+  bound_slot_steps [bound_labels_target_reference, bound_labels_expr_mutual,
+    bound_labels_dynarray_append, bound_labels_alloc_buffer, bound_labels_store_memory,
+    bound_labels_recheck_target, bound_labels_lower_value, pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem bound_labels_stage_extend_source[local]:
+  (!l. compiler_label l ==> P l) /\
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+    (SND (stage_extend_source ce src src_ty elem_ty s))))
+Proof
+  strip_tac >> simp[stage_extend_source_def] >>
+  bound_slot_steps [bound_labels_alloc_dynamic, bound_labels_copy_memory_dynamic,
+    cj 1 bound_labels_memory_typed]
+QED
+
+Theorem bound_labels_extend_array[local]:
+  (!l. compiler_label l ==> P l) /\
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+    (SND (compile_extend_array ce dst loc elem cap src_ty src_vv s))))
+Proof
+  Cases_on `loc` >> strip_tac >> simp[compile_extend_array_def] >>
+  bound_slot_steps [bound_labels_unwrap_value, bound_labels_stage_extend_source,
+    bound_labels_ptr_load, bound_labels_ptr_store, cj 3 bound_labels_store_slots,
+    bound_labels_copy_memory_dynamic, bound_labels_word_copy]
+QED
+
+Theorem bound_labels_stmt_extend[local]:
+  (!l. compiler_label l ==> P l) /\
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+    (SND (compile_stmt ce lc rt (Extend target e) s))))
+Proof
+  strip_tac >> simp[compile_stmt_def, pairTheory.ELIM_UNCURRY] >>
+  irule bound_labels_bind >>
+  simp[bound_labels_target_reference, bound_labels_expr_mutual] >>
+  rpt strip_tac >> rpt (CASE_TAC >> gvs[bound_labels_emit_void]) >>
+  bound_slot_steps [bound_labels_expr_mutual, bound_labels_recheck_target,
+    bound_labels_extend_array]
 QED
 
 Theorem bound_labels_stmt_tuple_assign[local]:
@@ -2525,13 +2605,13 @@ Theorem bound_labels_stmt_mutual:
     EVERY P (MAP (\bb. bb.bb_label) (all_blocks
       (SND (compile_stmts ce lc ty stmts s)))))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> ho_match_mp_tac compile_stmt_ind >> rpt conj_tac >>
   simp[bound_labels_stmt_annassign, bound_labels_stmt_assign,
     bound_labels_stmt_augassign, bound_labels_stmt_assert,
     bound_labels_stmt_log, bound_labels_stmt_raise,
     bound_labels_stmt_return_none, bound_labels_stmt_return_some,
-    bound_labels_stmt_append, bound_labels_stmt_tuple_assign] >>
+    bound_labels_stmt_append, bound_labels_stmt_extend,
+    bound_labels_stmt_tuple_assign] >>
   rpt gen_tac
   >~ [`compile_stmt ce lc ty (If cond tb eb)`] >- suspend "if"
   >~ [`compile_stmt ce lc ty (For id fty (Range start_e end_e) bound stmts)`] >- suspend "range"
@@ -2541,11 +2621,8 @@ Proof
        bound_labels_emit_inst] >>
   FIRST [irule bound_labels_ignore_bind, irule bound_labels_bind] >>
   simp[cj 1 bound_labels_expr_mutual, bound_labels_emit_inst, comp_return_def]
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume bound_labels_stmt_mutual[if]:
   rpt strip_tac >> simp[compile_stmt_def] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_inst, bound_labels_new_block,
@@ -2554,9 +2631,7 @@ Resume bound_labels_stmt_mutual[if]:
     irule bound_labels_bind, irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC]) >>
   irule bound_labels_lower_value >> simp[bound_labels_expr_mutual]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume bound_labels_stmt_mutual[cons]:
   strip_tac >> gen_tac >> strip_tac >> simp[compile_stmt_def] >>
   irule bound_labels_bind >> conj_tac
@@ -2566,9 +2641,7 @@ Resume bound_labels_stmt_mutual[cons]:
       metis_tac[]) >>
   simp[cj 2 bound_labels_primitives]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume bound_labels_stmt_mutual[range]:
   rpt strip_tac >> simp[compile_stmt_def] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_inst, bound_labels_new_block,
@@ -2593,9 +2666,7 @@ Resume bound_labels_stmt_mutual[range]:
       Cases_on `lit2` >> simp[bound_labels_range_bound_checks,
        bound_labels_emit_op, comp_return_def]) ]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume bound_labels_stmt_mutual[iter]:
   rpt strip_tac >> simp[compile_stmt_def] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_inst, bound_labels_new_block,
@@ -2611,6 +2682,5 @@ Resume bound_labels_stmt_mutual[iter]:
   rename1 `SOME vl` >> Cases_on `vl` >>
   simp[bound_labels_emit_void, bound_labels_iter_elem_copy]
 QED
-*)
 
-(* Finalise bound_labels_stmt_mutual *)
+Finalise bound_labels_stmt_mutual
