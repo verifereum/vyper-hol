@@ -1378,6 +1378,64 @@ Proof
   metis_tac[projection_length]
 QED
 
+Theorem extend_storage_array_scopes[local]:
+  !vs slot s r t. extend_storage_array cx tr slot tv vs s = (r,t) ==>
+    t.scopes = s.scopes
+Proof
+  Induct >> simp[extend_storage_array_def, return_def] >>
+  rw[extend_storage_array_def, AllCaseEqs()] >>
+  imp_res_tac write_storage_slot_scopes >> gvs[] >> metis_tac[]
+QED
+
+Theorem extend_array_place_name_projection[local]:
+  (!root path. p = MemoryPlace root path ==> root <> name) /\
+  extend_array_place cx p v es = (res,es') ==>
+  MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes
+Proof
+  Cases_on `v` >> simp[extend_array_place_def, raise_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >> simp[extend_array_place_def, raise_def] >>
+  Cases_on `p` >>
+  TRY (rename1 `StoragePlace tr slot tv` >> Cases_on `tv` >>
+       TRY (rename1 `ArrayTV elem bound` >> Cases_on `bound`)) >>
+  rw[extend_array_place_def, ignore_bind_def, bind_def, check_def, assert_def,
+     return_def, raise_def, COND_RATOR, vyperValueTheory.type_value_CASE_rator, vyperValueTheory.value_CASE_rator,
+     vyperValueTheory.array_value_CASE_rator, vyperASTTheory.bound_CASE_rator, AllCaseEqs()] >>
+  map_every imp_res_tac
+    [vyperStorageBackendTheory.get_storage_backend_scopes, extend_storage_array_scopes,
+     write_storage_slot_scopes, read_place_state, place_type_value_state] >>
+  trace_scopes_tac >> gvs[] >>
+  drule_at (Pat `write_place _ _ _ _ = _`) write_guarded_place_projection >> simp[]
+QED
+
+Theorem array_update_projection_frame[local]:
+  !is_extend cx bt rhs name es res es'.
+    FST (place_access bt []) <> NameTarget name /\
+    target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt /\
+    (!s r t. eval_expr cx rhs s = (r,t) ==>
+      MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes) /\
+    eval_stmt cx (if is_extend then Extend bt rhs else Append bt rhs) es = (res,es') ==>
+    MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes
+Proof
+  Cases >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(), pairTheory.EXISTS_PROD] >> strip_tac >>
+  imp_res_tac (cj 7 eval_name_projection_reference_mutual) >>
+  imp_res_tac get_place_state >> imp_res_tac read_result_state >>
+  TRY (qpat_assum `recheck_target_indices _ _ _ = _`
+     (assume_tac o AP_TERM ``\p:(unit + vyperState$exception) # evaluation_state. SND p``) >> fs[vyperEvalFrameTheory.recheck_target_indices_state]) >>
+  rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` imp_res_tac) >>
+  gvs[] >>
+  rename1 `get_place pv mid = (INL dest,mid)` >>
+  `eval_target_place cx bt es = (INL dest,mid)` by
+    (simp[Once eval_target_place_eq, bind_def] >>
+     `eval_base_place cx bt es = (INL pv,mid)` by
+       metis_tac[cj 1 eval_base_place_reference_bridge] >> simp[]) >>
+  `!root path. dest = MemoryPlace root path ==> root <> name` by
+    (rpt strip_tac >> gvs[] >> metis_tac[eval_target_place_memory_root]) >>
+  imp_res_tac append_place_name_projection >>
+  imp_res_tac extend_array_place_name_projection >> gvs[]
+QED
+
 Theorem append_projection_frame:
   !cx bt rhs name es res es'.
     FST (place_access bt []) <> NameTarget name /\
@@ -1388,22 +1446,9 @@ Theorem append_projection_frame:
     MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
     LENGTH es'.scopes = LENGTH es.scopes
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac read_result_state >>
-  imp_res_tac (cj 8 eval_name_projection_mutual) >>
-  gvs[IgnAsm `!s r t. _`] >> res_tac
-  >~ [`append_place _ _ _ _ = _`]
-  >- (rename1 `append_place cx dest value mid = (res,es')` >>
-      `!root path. dest = MemoryPlace root path ==> root <> name` by
-        (rpt strip_tac >> gvs[] >> metis_tac[eval_target_place_memory_root]) >>
-      drule_all append_place_name_projection >> strip_tac >>
-      metis_tac[projection_length]) >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `F` array_update_projection_frame)) >>
   metis_tac[projection_length]
-*)
-  cheat
 QED
 
 Theorem typed_iterator_projection[local]:
@@ -1427,6 +1472,17 @@ Proof
   imp_res_tac typed_expr_name_projection >> gvs[]
 QED
 
+fun typed_array_update_projection stmt =
+  rename1 stmt >>
+  gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
+  `FST (place_access bt []) <> NameTarget name` by
+    (drule_all typed_guarded_array_target_root >> simp[]) >>
+  `target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt` by
+    (drule writes_ok_typed_root >> strip_tac >> first_x_assum irule >> simp[]) >>
+  `!s r t. eval_expr cx rhs s = (r,t) ==>
+     MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes` by
+    (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]);
+
 Theorem typed_projection_frames_mutual:
   (!env ret_ty stmt env' name elem bound cx es res es'.
     FLOOKUP env.var_types name = SOME (ArrayT elem bound) /\
@@ -1443,7 +1499,6 @@ Theorem typed_projection_frames_mutual:
     MAP (\sc. FLOOKUP sc name) es'.scopes = MAP (\sc. FLOOKUP sc name) es.scopes /\
     LENGTH es'.scopes = LENGTH es.scopes)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac type_stmt_ind >> rpt conj_tac >>
   rpt (gen_tac ORELSE disch_then strip_assume_tac)
   >~ [`eval_stmt _ Pass _ = _`] >- gvs[Once evaluate_def, return_def]
@@ -1467,16 +1522,14 @@ Proof
   >~ [`eval_stmt _ (Log _ _) _ = _`] >- suspend "log"
   >~ [`eval_stmt _ (AnnAssign _ _ _) _ = _`] >- suspend "annassign"
   >~ [`eval_stmt _ (Append _ _) _ = _`] >- suspend "append"
+  >~ [`eval_stmt _ (Extend _ _) _ = _`] >- suspend "extend"
   >~ [`eval_stmt _ (Assign _ _) _ = _`] >- suspend "assign"
   >~ [`eval_stmt _ (AugAssign _ _ _ _) _ = _`] >- suspend "augassign"
   >~ [`eval_stmt _ (If _ _ _) _ = _`] >- suspend "if"
   >~ [`eval_stmt _ (For _ _ _ _ _) _ = _`] >- suspend "for"
   >~ [`eval_stmts _ (_::_) _ = _`] >- suspend "cons"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[expr]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1485,9 +1538,7 @@ Resume typed_projection_frames_mutual[expr]:
   drule_all typed_expr_name_projection >> strip_tac >> gvs[] >>
   metis_tac[projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[return]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1496,9 +1547,7 @@ Resume typed_projection_frames_mutual[return]:
   drule_all typed_expr_name_projection >> strip_tac >> gvs[] >>
   metis_tac[projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[raise_reason]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1507,9 +1556,7 @@ Resume typed_projection_frames_mutual[raise_reason]:
   drule_all typed_expr_name_projection >> strip_tac >> gvs[] >>
   metis_tac[projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[raise_custom]:
   rename1 `Raise (RaiseCustomError err)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1521,9 +1568,7 @@ Resume typed_projection_frames_mutual[raise_custom]:
   drule_all typed_custom_error_name_projection >> strip_tac >> gvs[] >>
   metis_tac[projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[assert_bare]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1534,9 +1579,7 @@ Resume typed_projection_frames_mutual[assert_bare]:
   gvs[return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
   metis_tac[projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[assert_unreachable]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1547,9 +1590,7 @@ Resume typed_projection_frames_mutual[assert_unreachable]:
   gvs[return_def, raise_def, COND_RATOR, AllCaseEqs()] >>
   metis_tac[projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[assert_reason]:
   rename1 `Assert cond (AssertReason msg)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1566,9 +1607,7 @@ Resume typed_projection_frames_mutual[assert_reason]:
   imp_res_tac read_result_state >> imp_res_tac lift_option_type_state >>
   res_tac >> gvs[] >> metis_tac[projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[assert_custom]:
   rename1 `Assert cond (AssertCustomError err)` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1586,9 +1625,7 @@ Resume typed_projection_frames_mutual[assert_custom]:
         imp_res_tac projection_length >> gvs[]) >>
   imp_res_tac projection_length >> gvs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[log]:
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
@@ -1599,9 +1636,7 @@ Resume typed_projection_frames_mutual[log]:
   imp_res_tac lift_option_state >> imp_res_tac push_log_scopes >>
   gvs[] >> metis_tac[projection_length]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[annassign]:
   rename1 `eval_stmt cx (AnnAssign id typ rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1611,24 +1646,18 @@ Resume typed_projection_frames_mutual[annassign]:
     (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
   drule_all annassign_projection_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[append]:
-  rename1 `eval_stmt cx (Append bt rhs) es = (res,es')` >>
-  gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
-  `FST (place_access bt []) <> NameTarget name` by
-    (drule_all typed_guarded_array_target_root >> simp[]) >>
-  `target_writes_ok (\w. FST (place_access w []) <> NameTarget name) bt` by
-    (drule writes_ok_typed_root >> strip_tac >> first_x_assum irule >> simp[]) >>
-  `!s r t. eval_expr cx rhs s = (r,t) ==>
-     MAP (\sc. FLOOKUP sc name) t.scopes = MAP (\sc. FLOOKUP sc name) s.scopes` by
-    (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
+  typed_array_update_projection `eval_stmt cx (Append bt rhs) es = (res,es')` >>
   drule_all append_projection_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
+Resume typed_projection_frames_mutual[extend]:
+  typed_array_update_projection `eval_stmt cx (Extend bt rhs) es = (res,es')` >>
+  drule_all (SIMP_RULE bool_ss [] (Q.SPEC `T` array_update_projection_frame)) >>
+  metis_tac[projection_length]
+QED
+
 Resume typed_projection_frames_mutual[assign]:
   rename1 `eval_stmt cx (Assign target rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1638,9 +1667,7 @@ Resume typed_projection_frames_mutual[assign]:
     (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
   drule_all assign_projection_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[augassign]:
   rename1 `eval_stmt cx (AugAssign ty bt bop rhs) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, AllCaseEqs()] >>
@@ -1649,9 +1676,7 @@ Resume typed_projection_frames_mutual[augassign]:
     (rpt strip_tac >> drule_all typed_expr_name_projection >> simp[]) >>
   drule_all augassign_projection_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[if]:
   rename1 `eval_stmt cx (If e ss1 ss2) es = (res,es')` >>
   gvs[type_stmt_def, stmt_writes_ok_def, optionTheory.IS_SOME_EXISTS,
@@ -1669,9 +1694,7 @@ Resume typed_projection_frames_mutual[if]:
     (rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   drule_all if_projection_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[for]:
   gvs[type_stmt_def, stmt_writes_ok_def, optionTheory.IS_SOME_EXISTS,
       AllCaseEqs()] >>
@@ -1687,9 +1710,7 @@ Resume typed_projection_frames_mutual[for]:
     (rpt strip_tac >> first_x_assum drule_all >> simp[]) >>
   drule_all for_projection_frame >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume typed_projection_frames_mutual[cons]:
   rename1 `eval_stmts cx (s::ss) es = (res,es')` >>
   qpat_x_assum `type_stmts _ _ (_::_) = _` mp_tac >>
@@ -1707,9 +1728,8 @@ Resume typed_projection_frames_mutual[cons]:
       first_x_assum drule_all >> strip_tac >> gvs[]) >>
   gvs[]
 QED
-*)
 
-(* Finalise typed_projection_frames_mutual *)
+Finalise typed_projection_frames_mutual
 
 Theorem typed_stmt_projection_frame:
   FLOOKUP env.var_types name = SOME (ArrayT elem bound) /\
@@ -1720,10 +1740,7 @@ Theorem typed_stmt_projection_frame:
     MAP (\sc. FLOOKUP sc name) es.scopes /\
   LENGTH es'.scopes = LENGTH es.scopes
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   metis_tac[cj 1 typed_projection_frames_mutual]
-*)
-  cheat
 QED
 
 Theorem typed_stmts_projection_frame:
