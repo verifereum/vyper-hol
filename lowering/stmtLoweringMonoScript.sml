@@ -103,7 +103,7 @@ Proof
   ci_mono_chain_tac ci_mono_grows_rws
 QED
 
-Theorem ci_mono_store_empty_slots[local]:
+Theorem ci_mono_store_empty_slots:
   (!c dst ty op sa.
     ci_mono sa (SND (compile_store_empty_slots c dst ty op sa))) /\
   (!c dst tys off op sa.
