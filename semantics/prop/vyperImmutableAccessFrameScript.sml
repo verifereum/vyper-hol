@@ -22,7 +22,7 @@ Ancestors
   vyperTypeCallGraph list alist finite_map
   vyperTypeInitialState vyperPlaceFrames vyperImmutablesPreservation
   vyperStatePreservation vyperStorageBackend vyperCallOutcomeFrame
-  vyperCreate vyperCreateFrame vyperScopePreservation
+  vyperCreate vyperCreateFrame vyperScopePreservation vyperProtectedImmutableFrame
 
 (* Why it holds (a reader may ignore this): immutables change only through
    an ImmutablePlace written by Assign, AugAssign, Append or Pop (inside an
@@ -106,6 +106,27 @@ Proof
   drule write_place_key_frame >> simp[]
 QED
 
+Theorem extend_array_place_key_frame[local]:
+  extend_array_place cx p v st = (res,st') /\
+  (!path. p <> ImmutablePlace src id path) ==>
+  ^immutable_observation cx src id st' =
+  ^immutable_observation cx src id st
+Proof
+  map_every qid_spec_tac [`v`, `p`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt gen_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  simp[bind_def, ignore_bind_def, check_def, assert_def, return_def, raise_def,
+       vyperValueTheory.value_CASE_rator, vyperValueTheory.type_value_CASE_rator,
+       vyperValueTheory.array_value_CASE_rator, vyperASTTheory.bound_CASE_rator,
+       AllCaseEqs(), pairTheory.UNCURRY] >>
+  rpt strip_tac >> gvs[] >>
+  imp_res_tac get_storage_backend_state >>
+  imp_res_tac place_type_value_state >> imp_res_tac read_place_state >> gvs[] >>
+  imp_res_tac protected_extend_storage_array_immutables >>
+  imp_res_tac write_storage_slot_immutables >> gvs[] >>
+  drule write_place_key_frame >> simp[]
+QED
+
 Theorem pop_place_key_frame[local]:
   pop_place cx p st = (res,st') /\
   (!path. p <> ImmutablePlace src id path) ==>
@@ -183,12 +204,10 @@ Theorem eval_target_place_immutable_access[local]:
   eval_target_place cx t st = (INL (ImmutablePlace src id path),st') ==>
   MEM (WriteAcc (StateRef (src,id))) (accesses_target t)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  rename1 `get_place pv _ = (INL (ImmutablePlace _ _ _),_)` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_immutable_access]
-*)
-  cheat
 QED
 
 (* Access/closure interface shared by the untyped constructor proofs. *)
@@ -328,22 +347,16 @@ QED
 Theorem evaluate_immutable_basename_case[local]:
   ^(immutable_constructor_case "NameTarget")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   BETA_TAC >> rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  gvs[Once eval_base_place_eqs, bind_def, ignore_bind_def, get_scopes_def,
       type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
-*)
-  cheat
 QED
 
 Theorem evaluate_immutable_baseglobal_case[local]:
   ^(immutable_constructor_case "TopLevelNameTarget")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  BETA_TAC >> rpt strip_tac >> gvs[Once evaluate_def] >>
+  BETA_TAC >> rpt strip_tac >> gvs[Once eval_base_place_eqs] >>
   imp_res_tac lookup_global_immutables >> gvs[]
-*)
-  cheat
 QED
 
 Theorem evaluate_immutable_attribute_case[local]:
@@ -388,49 +401,43 @@ QED
 Theorem evaluate_immutable_baseattribute_case[local]:
   ^(immutable_constructor_case "AttributeTarget")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   BETA_TAC >> rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def,
+  gvs[Once eval_base_place_eqs, bind_def, AllCaseEqs(), accesses_expr_def,
       int_calls_expr_def] >>
   imp_res_tac extend_place_state >>
   gvs[evaluation_state_component_equality] >>
   qpat_x_assum `!A R st res st'. _` (qspecl_then [`A`,`R`] mp_tac) >>
   simp[] >> disch_then drule_all >> simp[]
-*)
-  cheat
 QED
 
 Theorem evaluate_immutable_basesubscript_case[local]:
   ^(immutable_constructor_case "SubscriptTarget")
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   BETA_TAC >> rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def,
+  gvs[Once eval_base_place_eqs, bind_def, AllCaseEqs(), accesses_expr_def,
       int_calls_expr_def] >>
   imp_res_tac read_result_state >>
   imp_res_tac extend_place_state >>
   gvs[evaluation_state_component_equality] >>
   gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  imp_res_tac eval_base_place_success_ref >>
+  rpt (qpat_x_assum `!s pv anc t. eval_target_reference _ _ _ = _ ==> _`
+    drule_all >> strip_tac) >>
   rpt (qpat_x_assum `!s r t. eval_base_place _ _ _ = _ ==> _` drule_all >> strip_tac) >>
   rpt (qpat_x_assum `!A R st res st'. _` (qspecl_then [`A`,`R`] mp_tac) >>
     simp[] >> disch_then drule_all >> strip_tac) >>
   qpat_x_assum `!src fn ts mut nr args dflts ret body. _` kall_tac >>
   metis_tac[]
-*)
-  cheat
 QED
 
 Theorem evaluate_immutable_target_case[local]:
   ^(hd (immutable_predicate_cases "P7"))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   BETA_TAC >> rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
+  gvs[eval_target_place_eq, bind_def, AllCaseEqs()] >>
   imp_res_tac get_place_state >> gvs[] >>
   qpat_x_assum `!A R st res st'. _` (qspecl_then [`A`,`R`] mp_tac) >>
   simp[] >> disch_then drule_all >> simp[]
-*)
-  cheat
 QED
 
 Theorem evaluate_immutable_exprs_nil_case[local]:
@@ -848,26 +855,69 @@ Proof
   metis_tac[]
 QED
 
-Theorem evaluate_immutable_append_case[local]:
-  ^(immutable_stmt_case "Append")
+Theorem captured_immutable_place_access[local]:
+  eval_target_reference cx t st = (INL (pv,anc),mid) /\
+  get_place pv mid = (INL (ImmutablePlace src id path),st') ==>
+  MEM (WriteAcc (StateRef (src,id))) (accesses_target t)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
+  strip_tac >>
+  `eval_target_place cx t st = (INL (ImmutablePlace src id path),st')` by
+    simp[Once evaluate_def, bind_def] >>
+  metis_tac[eval_target_place_immutable_access]
+QED
+
+fun CAPTURE_IMMUTABLE_TARGET_TAC evaluation =
   BETA_TAC >> rpt strip_tac >>
   gvs[accesses_stmt_def, int_calls_stmt_def] >>
-  qpat_x_assum `eval_stmt _ (Append _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac read_result_state >> gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
-  rpt (qpat_x_assum `!a b c. eval_target_place _ _ _ = _ ==> _`
+  qpat_x_assum evaluation mp_tac >>
+  Cases_on `eval_target_reference cx t st` >>
+  rename1 `eval_target_reference cx t st = (capture,mid)` >>
+  Cases_on `capture` >>
+  TRY (rename1 `eval_target_reference cx t st = (INL captured,mid)` >>
+       PairCases_on `captured`);
+
+val IMMUTABLE_ARRAY_PREFIX_TAC =
+  simp[Once evaluate_def, bind_def, ignore_bind_def, AllCaseEqs(),
+       pairTheory.FORALL_PROD, pairTheory.UNCURRY] >> strip_tac >>
+  imp_res_tac get_place_state >> imp_res_tac read_result_state >>
+  TRY (qpat_assum `recheck_target_indices _ _ _ = _`
+    (assume_tac o AP_TERM ``SND : (unit + exception) # evaluation_state -> evaluation_state``)) >>
+  fs[vyperEvalFrameTheory.recheck_target_indices_state] >>
+  gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  imp_res_tac (iffRL (CONJUNCT1 eval_base_place_reference_bridge)) >>
+  imp_res_tac (iffRL (cj 2 eval_base_place_reference_bridge));
+
+val IMMUTABLE_ARRAY_IH_TAC =
+  rpt (qpat_x_assum `!s pv anc m s' p m'. eval_target_reference _ _ _ = _ /\
+      get_place _ _ = _ ==> _`
     drule_all >> strip_tac) >>
   rpt (qpat_x_assum `!A R st res st'. _` (qspecl_then [`A`,`R`] mp_tac) >>
     simp[] >> disch_then drule_all >> strip_tac) >>
   qpat_x_assum `!src fn ts mut nr args dflts ret body. _` kall_tac >>
-  `!p s m. eval_target_place cx t s = (INL p,m) ==>
-     !path. p <> ImmutablePlace src id path` by
-    metis_tac[eval_target_place_immutable_access] >>
-  imp_res_tac append_place_key_frame >> metis_tac[]
-*)
-  cheat
+  fs[];
+
+fun IMMUTABLE_ARRAY_WRITE_TAC mutation frame =
+  rename1 mutation >>
+  `!path. p <> ImmutablePlace src id path` by
+    (rpt strip_tac >> gvs[] >> drule_all_then assume_tac captured_immutable_place_access >>
+     qpat_x_assum `!ns. MEM (WriteAcc (StateRef ns)) (accesses_target t) ==> _`
+       (drule_then (fn th => fs[th]))) >>
+  drule_all frame >> simp[];
+
+Theorem evaluate_immutable_append_case[local]:
+  ^(immutable_stmt_case "Append")
+Proof
+  CAPTURE_IMMUTABLE_TARGET_TAC `eval_stmt _ (Append _ _) _ = _` >>
+  IMMUTABLE_ARRAY_PREFIX_TAC >> IMMUTABLE_ARRAY_IH_TAC >>
+  IMMUTABLE_ARRAY_WRITE_TAC `append_place cx p _ _ = _` append_place_key_frame
+QED
+
+Theorem evaluate_immutable_extend_case[local]:
+  ^(immutable_stmt_case "Extend")
+Proof
+  CAPTURE_IMMUTABLE_TARGET_TAC `eval_stmt _ (Extend _ _) _ = _` >>
+  IMMUTABLE_ARRAY_PREFIX_TAC >> IMMUTABLE_ARRAY_IH_TAC >>
+  IMMUTABLE_ARRAY_WRITE_TAC `extend_array_place cx p _ _ = _` extend_array_place_key_frame
 QED
 
 Theorem evaluate_immutable_assign_base_case[local]:
@@ -1698,7 +1748,6 @@ Theorem evaluate_immutable_frame_untyped[local]:
   (!cx g v. ^im_atarget cx g v) /\
   (!cx gs vs. ^im_atargets cx gs vs)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   BETA_TAC >> ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   BETA_TAC >> FIRST (map (ACCEPT_TAC o BETA_RULE) [
     evaluate_immutable_name_case, evaluate_immutable_global_case,
@@ -1718,7 +1767,8 @@ Proof
     evaluate_immutable_continue_case, evaluate_immutable_exprstmt_case,
     evaluate_immutable_log_case, evaluate_immutable_annassign_case,
     evaluate_immutable_array_iterator_case, evaluate_immutable_range_iterator_case,
-    evaluate_immutable_append_case, evaluate_immutable_assign_base_case,
+    evaluate_immutable_append_case, evaluate_immutable_extend_case,
+    evaluate_immutable_assign_base_case,
     evaluate_immutable_augassign_case, evaluate_immutable_stmts_nil_case,
     evaluate_immutable_stmts_cons_case, evaluate_immutable_assign_tuple_case,
     evaluate_immutable_if_case, evaluate_immutable_assert_bare_case,
@@ -1732,8 +1782,6 @@ Proof
     evaluate_immutable_intcall_ind_bridge, evaluate_immutable_extcall_case,
     evaluate_immutable_create_case] @
     map (ACCEPT_TAC o BETA_RULE) (CONJUNCTS evaluate_immutable_single_call_args))
-*)
-  cheat
 QED
 
 Theorem eval_expr_immutable_access_frame:
