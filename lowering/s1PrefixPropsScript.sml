@@ -8,7 +8,7 @@ Ancestors
   vyperState vyperCallOutcome vyperCallOutcomeProps vyperCallOutcomeFrame
   vyperMachineFrame vyperStatePreservation vyperInterpreter vyperCreate
   vyperPlaceFrames vyperStorageTrace exprLoweringProps loweringStateRelDefs
-  stmtSimForRounds
+  stmtSimForRounds vyperEvalFrame
   list pair sum rich_list arithmetic option
 Libs monadsyntax s1PrefixRequestFrameLib
 
@@ -756,11 +756,68 @@ Proof
   RF.handle_function_tac REQUEST_PRIMITIVE_STEP
 QED
 
+Triviality request_frame_base_place:
+  requests_outcomes_frame (eval_target_reference cx t) ==>
+  requests_outcomes_frame (eval_base_place cx t)
+Proof
+  simp[frame_def,state_rel_frame_def,eval_base_place_reference_bridge]
+QED
+
+Triviality request_frame_recheck_indices:
+  requests_outcomes_frame (recheck_target_indices cx ancestors)
+Proof
+  simp[frame_def,state_rel_frame_def,vyperEvalFrameTheory.recheck_target_indices_state]
+QED
+
+Triviality request_frame_extend_storage_array:
+  !cx tr slot tv vs. requests_outcomes_frame (extend_storage_array cx tr slot tv vs)
+Proof
+  rpt gen_tac >> qid_spec_tac `slot` >> Induct_on `vs`
+  >- simp[frame_def,state_rel_frame_def,extend_storage_array_def,return_def] >>
+  rpt gen_tac >>
+  `extend_storage_array cx tr slot tv (h::vs) =
+    ignore_bind (write_storage_slot cx tr slot tv h)
+      (extend_storage_array cx tr (slot + n2w (type_slot_size tv)) tv vs)` by
+    (simp[FUN_EQ_THM,extend_storage_array_def,ignore_bind_def,bind_def] >>
+     qx_gen_tac `st` >> Cases_on `write_storage_slot cx tr slot tv h st` >>
+     rename1 `write_storage_slot cx tr slot tv h st = (result,out)` >>
+     Cases_on `result` >> simp[]) >>
+  qpat_assum `extend_storage_array _ _ _ _ _ = _` SUBST1_TAC >>
+  pure_rewrite_tac[ignore_bind_def] >> rpt REQUEST_STORAGE_STEP
+QED
+
+Triviality request_frame_extend_array_place:
+  !cx p v. requests_outcomes_frame (extend_array_place cx p v)
+Proof
+  recInduct extend_array_place_ind >> rpt strip_tac >>
+  pure_rewrite_tac[extend_array_place_def] >>
+  rpt (request_step (request_frame_extend_storage_array :: request_place_frames))
+QED
+
 val REQUEST_EVAL_CASE =
   RF.evaluate_case request_rules
-    ([request_frame_precompile, request_frame_raw_call, request_frame_ext_call,
+    ([request_frame_recheck_indices,request_frame_extend_array_place,request_frame_precompile, request_frame_raw_call, request_frame_ext_call,
       request_frame_send, request_frame_create, request_frame_handle_function,
       request_frame_append_place, request_frame_pop_place] @ request_place_frames);
+
+Triviality evaluate_requests_outcomes_frame_ind:
+  (!cx s. requests_outcomes_frame (eval_stmt cx s)) /\
+  (!cx ss. requests_outcomes_frame (eval_stmts cx ss)) /\
+  (!cx it. requests_outcomes_frame (eval_iterator cx it)) /\
+  (!cx tyv nm body cur vs. requests_outcomes_frame (eval_for cx tyv nm body cur vs)) /\
+  (!cx e. requests_outcomes_frame (eval_expr cx e)) /\
+  (!cx es. requests_outcomes_frame (eval_exprs cx es)) /\
+  (!cx t. requests_outcomes_frame (eval_target_reference cx t)) /\
+  (!cx t. requests_outcomes_frame (eval_target_place cx t)) /\
+  (!cx t v. requests_outcomes_frame (assign_tuple_targets cx t v)) /\
+  (!cx ts vs. requests_outcomes_frame (assign_tuple_target_list cx ts vs))
+Proof
+  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> REQUEST_EVAL_CASE >>
+  fs[] >>
+  FIRST [first_assum (drule_all_then ACCEPT_TAC),
+    first_x_assum irule >> full_simp_tac bool_ss [pairTheory.FST,pairTheory.SND] >>
+    rpt (first_assum (irule_at Any)) >> simp[ignore_bind_def]]
+QED
 
 Theorem evaluate_requests_outcomes_frame:
   (!cx s. requests_outcomes_frame (eval_stmt cx s)) /\
@@ -774,11 +831,7 @@ Theorem evaluate_requests_outcomes_frame:
   (!cx t v. requests_outcomes_frame (assign_tuple_targets cx t v)) /\
   (!cx ts vs. requests_outcomes_frame (assign_tuple_target_list cx ts vs))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  ho_match_mp_tac evaluate_ind >> rpt conj_tac >> REQUEST_EVAL_CASE >>
-  fs[] >> first_assum (drule_all_then ACCEPT_TAC)
-*)
-  cheat
+  simp[evaluate_requests_outcomes_frame_ind,request_frame_base_place]
 QED
 
 Theorem eval_for_round_requests_outcomes_frame:
