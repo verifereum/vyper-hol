@@ -2,6 +2,7 @@
 Theory fmpStageCoverForwardActual
 Ancestors
   fmpStageRel fmpStepBridge fmpStepLayout concretizeStageLookup
+  venomPassDispatcher
   fmpLowerProps fmpLowerDefs venomFnScheduleRunner
   venomFnScheduleRunnerProps irSupply o1PassContract venomWf venomInst venomFnInstsProofs list
 
@@ -11,7 +12,8 @@ Theorem fmp_stage_covered_lowering:
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
   fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
   ?ctx sp sp'.
-    fmp_lower_function ctx sp fn = SOME (fn',sp') /\
+    fmp_lower_function (erase_ctx_dalloca_restores ctx) sp
+      (erase_dalloca_restores fn) = SOME (fn',sp') /\
     ir_supply_covers_fn sp fn /\ o1_fn_shape C fn
 Proof
   strip_tac >>

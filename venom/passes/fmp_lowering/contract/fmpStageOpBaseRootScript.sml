@@ -2,6 +2,7 @@
 Theory fmpStageOpBaseRoot
 Ancestors
   fmpLowerDefs fmpLowerProps callLayoutDefs fmpStageRel fmpStepLayout fmpStepRewrite o1PassContract
+  venomPassDispatcher
   list rich_list finite_map venomInst
 
 Theorem fmp_lower_inst_root_free[local]:
@@ -179,7 +180,7 @@ Theorem fmp_stage_lowered_root_fingerprint:
       NONE => []
     | SOME p =>
         if fn_is_context_entry ctx fn then
-          (case fmp_entry_root_blocks infos fn of
+          (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
              NONE => []
            | SOME labels =>
                MAP (\bb. (INITIAL_FMP,[runner]))

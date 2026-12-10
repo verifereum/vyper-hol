@@ -122,7 +122,7 @@ Theorem ld_joint_scalar_no_provenance:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   active_inst fn inst s /\ ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE] /\
+  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE; SETFMP] /\
   mem_read_ops inst = NONE /\ mem_write_ops inst = NONE ==>
   !op. MEM op inst.inst_operands ==> op_prov H op = NONE
 Proof
