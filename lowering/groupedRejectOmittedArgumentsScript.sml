@@ -325,7 +325,6 @@ Theorem row22_omitted_model_inputs:
     (!f inst w. frag_reachable ctx fn s f inst w ==> dalloca_fmp_headroom inst w) /\
     ~s.vs_halted /\ at_point sa s
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `ce = _` (assume_tac o SYM) >>
   qpat_x_assum `ctx = _` SUBST_ALL_TAC >>
@@ -489,8 +488,6 @@ Proof
                         storage_well_formed_on _ _ regions` mp_tac >>
   qpat_assum `storage_well_formed_on _ (initial_state _ []) _` mp_tac >>
   rpt (pop_assum kall_tac) >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem row22_omitted_seed_path_if_no_exempt:
