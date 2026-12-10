@@ -21,11 +21,8 @@ Theorem blueprint_abi_bind_append:
     bind (eval_exprs cx (xs ++ ys)) k =
     bind (eval_exprs cx xs) (\vs. bind (eval_exprs cx ys) (\ws. k (vs ++ ws)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  Induct >- simp[cj 49 vyperInterpreterTheory.evaluate_def,bind_return,ETA_AX] >>
+  Induct >- simp[cj 50 vyperInterpreterTheory.evaluate_def,bind_return,ETA_AX] >>
   simp[create_copy_source_cons]
-*)
-  cheat
 QED
 
 Theorem blueprint_abi_fetch_back[local]:

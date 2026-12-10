@@ -333,10 +333,8 @@ Theorem blueprint_eval_salt_offset:
   bind (eval_exprs cx (if hs then [salt] else []))
     (\svs. bind (eval_exprs cx [off]) (\ovs. k (svs ++ ovs)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  Cases_on `hs` >> simp[create_copy_source_cons, cj 49 vyperInterpreterTheory.evaluate_def, bind_return, ETA_AX]
-*)
-  cheat
+  Cases_on `hs` >> simp[create_copy_source_cons,
+    cj 50 vyperInterpreterTheory.evaluate_def, bind_return, ETA_AX]
 QED
 
 Theorem blueprint_eval_join_salt_offset:
