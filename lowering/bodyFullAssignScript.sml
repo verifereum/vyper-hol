@@ -4361,11 +4361,11 @@ Theorem body_assign_storage_target_root_mods[local]:
     (loc = LocStorage \/ loc = LocTransient) ==>
     ~immutable_root cx bt
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt`
   >- simp[immutable_root_def, target_root_def]
   >- (PairCases_on `p` >> rpt gen_tac >>
-      simp[compile_get_target_ptr_def, LET_THM] >>
+      simp[compile_get_target_ptr_def, compile_target_reference_def,
+           comp_bind_def, comp_return_def, LET_THM] >>
       rpt BasicProvers.TOP_CASE_TAC >> simp[comp_return_def] >>
       rpt strip_tac >> gvs[] >>
       `?tops. ALOOKUP mods p0 = SOME tops /\ find_var_decl_by_name p1 tops <> NONE` by
@@ -4373,16 +4373,21 @@ Proof
       `get_module_code cx p0 = SOME tops` by
         (drule_then (qspec_then `p0` assume_tac) contract_inv_module_codes >> simp[]) >>
       gvs[immutable_root_def, target_root_def]) >>
-  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def, LET_THM] >>
-  rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >>
-  rpt BasicProvers.TOP_CASE_TAC >>
-  gvs[comp_bind_def, comp_return_def, LET_THM] >>
-  rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >> gvs[] >>
-  PairCases_on `result` >> gvs[] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `compile_target_reference f cenv b sa` >>
+  rename1 `compile_target_reference _ _ _ _ = (ref,sm)` >> PairCases_on `ref` >>
+  `ref1 = SOME loc` by
+    (qpat_x_assum `compile_get_target_ptr _ _ _ _ = _` mp_tac >>
+     simp[compile_get_target_ptr_def, Once compile_target_reference_def,
+          comp_bind_def, comp_return_def, LET_THM, pairTheory.UNCURRY_VAR] >>
+     BasicProvers.every_case_tac >>
+     gvs[comp_bind_def, comp_return_def, LET_THM] >>
+     rpt (pairarg_tac >> gvs[comp_bind_def, comp_return_def, LET_THM]) >>
+     simp[]) >>
+  `compile_get_target_ptr f cenv b sa = ((ref0,ref1,ref2),sm)` by
+    simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def] >>
   first_x_assum (qspec_then `b` mp_tac) >> simp[expr_size_def] >>
   metis_tac[immutable_root_def, target_root_def]
-*)
-  cheat
 QED
 
 Theorem body_assign_storage_target_not_immutable_mods[local]:
@@ -4392,15 +4397,12 @@ Theorem body_assign_storage_target_not_immutable_mods[local]:
   eval_target_place cx bt es = (INL p,es1) ==>
   !src id path. p <> ImmutablePlace src id path
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `~immutable_root cx bt` by (irule body_assign_storage_target_root_mods >> metis_tac[]) >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `get_place pv _ = _` >> Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[aug_place_base_immutable_origin]
-*)
-  cheat
 QED
 
 Theorem body_assign_pop_nonvalue[local]:
@@ -4701,7 +4703,6 @@ Theorem body_assign_immutable_value_code[local]:
     fn_has_code sa su func /\ fn_has_code su sb func /\
     fn_has_code shadow_sa shadow_su shadow_func
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   drule_all immutable_assign_code_parts >> strip_tac >> gvs[] >>
   qpat_x_assum `stmt_env _ _ _ (gas_shadow_stmt _) _ = _` mp_tac >>
@@ -4714,8 +4715,8 @@ Proof
       (TopLevelNameTarget nsid) =
       comp_return (Lit (n2w off), SOME LocCode, SOME (ValPT ity))` by
     (qpat_assum `compile_get_target_ptr compile_expr ce _ = _`
-       (fn h => simp[compile_get_target_ptr_def] >>
-          metis_tac[SIMP_RULE (srw_ss()) [compile_get_target_ptr_def] h])) >>
+       (fn h => simp[compile_get_target_ptr_def, compile_target_reference_def] >>
+          metis_tac[SIMP_RULE (srw_ss()) [compile_get_target_ptr_def, compile_target_reference_def] h])) >>
   drule_all immutable_assign_code_parts >> strip_tac >>
   gvs[gas_shadow_expr_type] >>
   rename [`lower_value compile_expr ce (expr_type e) e sa = (op,su)`,
@@ -4736,8 +4737,6 @@ Proof
   `fn_has_code shadow_sa shadow_su shadow_func` by
     metis_tac[fn_has_code_split, cs_extends_trans] >>
   simp[SF SFY_ss]
-*)
-  cheat
 QED
 
 Theorem body_assign_immutable_target_replay[local]:
