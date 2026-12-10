@@ -523,8 +523,8 @@ Proof
       >- (pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
           drule_all_then (qspec_then `offset_to_pc` strip_assume_tac)
             popmany_plan_sim_under17 >>
-          qexistsl_tac [`n`, `as'`] >> fs[venom_asm_rel_def] >>
-          irule plan_stack_rel_mark_dead_stack >> simp[]) >>
+          qexistsl_tac [`n`, `as'`] >> simp[] >>
+          irule venom_asm_rel_mark_dead_stack >> simp[]) >>
       strip_tac >>
       drule_all_then (qspec_then `offset_to_pc` strip_assume_tac)
         popmany_plan_sim_under17 >>
