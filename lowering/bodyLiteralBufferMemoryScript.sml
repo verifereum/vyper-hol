@@ -14,7 +14,7 @@ Theory bodyLiteralBufferMemory
 Ancestors
   exprSimLiteralBuffer exprSimMemDefs exprSimMemoryPath exprSimUnwrapProps
   fragGasSeqMem allocaHistoryFragment allocaFootprint instMemFrontier
-  literalBufferOpcodeShape memSafeRun ptrDiscipline
+  literalBufferOpcodeShape memSafeRun ptrDiscipline stmtReasonLitMemory
   fragExecMem fragGasPathMem fragGasMode gasSummary gasOutcome gasStorage
   vyperStorageFootprint
   exprSimVVFrame exprSimAlloc exprSimProps exprSimDefs exprSimHypsDefs
@@ -176,7 +176,6 @@ Theorem literal_bytelike_seq_mem:
     !t. run_inst_seq (emitted_insts sa sb) s = OK t ==>
         s.vs_alloca_next <= t.vs_alloca_next
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_bytelike_literal _ _ _ = _` mp_tac >>
   simp_tac (bool_ss ++ pairSimps.PAIR_ss)
@@ -187,74 +186,70 @@ Proof
   pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [comp_return_def] >>
   strip_tac >> gvs[] >>
   rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
-  rename1 `emit_void MSTORE [buf.buf_operand; Lit (n2w (LENGTH bs))] sm = (u,sh)` >>
-  Cases_on `u` >>
-  rename1 `compile_store_byte_chunks buf.buf_operand bs 32 sh = (v,sb)` >>
-  Cases_on `v` >>
+  rename1 `compile_store_byte_chunks buf.buf_operand bs 32 sm = ((),sh)` >>
+  rename1 `emit_void MSTORE [buf.buf_operand; Lit (n2w (LENGTH bs))] sh = ((),sb)` >>
   drule_all literal_alloc_buffer_run >> strip_tac >>
   qabbrev_tac `sz = 32 + 32 * word_size (LENGTH bs)` >>
   `emitted_insts sa sm =
      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
         [STRING #"%" (toString sa.cs_next_var)]] /\
-   sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
-   sm.cs_next_var = sa.cs_next_var + 1` by
+   sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm` by
     (qpat_x_assum `compile_alloc_buffer _ _ = _` mp_tac >>
      simp[compile_alloc_buffer_def, comp_bind_def, comp_return_def] >>
      pairarg_tac >> strip_tac >> gvs[] >>
      drule emitted_insts_emit_op >> simp[]) >>
-  drule emitted_insts_emit_void >> strip_tac >>
-  `sh.cs_current_insts = sm.cs_current_insts ++ emitted_insts sm sh` by
-    simp[] >>
-  qabbrev_tac `t2 = mstore (w2n w) (n2w (LENGTH bs)) t` >>
-  `run_inst_seq (emitted_insts sm sh) t = OK t2` by
-    (simp[Abbr `t2`, run_inst_seq_def] >>
-     `step_inst_base (mk_inst sm.cs_next_id MSTORE
-         [buf.buf_operand; Lit (n2w (LENGTH bs))] []) t =
-      OK (mstore (w2n w) (n2w (LENGTH bs)) t)` by
-       (irule step_MSTORE >> simp[eval_operand_def]) >>
-     gvs[]) >>
   `w2n w + sz <= t.vs_alloca_next` by
     (`alloca_inv t` by fs[stmt_state_rel_def] >>
      fs[alloca_inv_def, alloca_next_valid_def] >>
      first_x_assum drule >> simp[]) >>
-  `t2.vs_alloca_next = t.vs_alloca_next` by simp[Abbr `t2`, mstore_def] >>
-  `eval_operand buf.buf_operand t2 = SOME (n2w (w2n w))` by
-    gvs[Abbr `t2`, mstore_def, eval_operand_def, lookup_var_def] >>
-  `!x. buf.buf_operand = Var x ==> not_fresh_at sh x` by
-    gvs[not_fresh_at_def] >>
-  qspecl_then [`buf.buf_operand`, `bs`, `32`, `sh`, `sb`, `t2`, `w2n w`]
-    mp_tac literal_chunks_mem >>
-  impl_tac >- (simp[] >> fs[Abbr `sz`]) >> strip_tac >>
+  `t.vs_alloca_next < dimword (:256)` by
+    (fs[stmt_state_rel_def] >> metis_tac[alloca_room_next_lt]) >>
+  qspecl_then [`buf.buf_operand`, `bs`, `32`, `sm`, `sh`, `t`, `w2n w`]
+    mp_tac store_chunks_run_mem >>
+  impl_tac >-
+    (simp[] >> rpt strip_tac >>
+     `k + 1 <= (LENGTH bs + 31) DIV 32` by simp[X_LE_DIV] >>
+     fs[Abbr `sz`, vfmConstantsTheory.word_size_def] >> decide_tac) >>
+  strip_tac >>
+  rename1 `run_inst_seq (emitted_insts sm sh) t = OK u` >>
+  `eval_operand buf.buf_operand u = SOME w` by
+    gvs[eval_operand_def] >>
+  drule emitted_insts_emit_void >> strip_tac >>
   `emitted_insts sa sh = emitted_insts sa sm ++ emitted_insts sm sh` by
     (irule emitted_insts_append >> simp[]) >>
-  `emitted_insts sa sb =
-     emitted_insts sa sm ++ (emitted_insts sm sh ++ emitted_insts sh sb)` by
-    (`emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
-       (irule emitted_insts_append >> simp[]) >>
-     simp[]) >>
-  pop_assum SUBST1_TAC >>
-  `!x. run_inst_seq (emitted_insts sa sm ++ x) s = run_inst_seq x t` by
-    (gen_tac >> irule run_inst_seq_append >> simp[]) >>
-  `!x. run_inst_seq (emitted_insts sm sh ++ x) t = run_inst_seq x t2` by
-    (gen_tac >> irule run_inst_seq_append >> simp[]) >>
+  `sh.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sh` by
+    simp[APPEND_ASSOC] >>
+  `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
+    (irule emitted_insts_append >> simp[]) >>
+  `run_inst_seq (emitted_insts sa sh) s = OK u` by
+    (qpat_x_assum `emitted_insts sa sh = _` SUBST1_TAC >>
+     qpat_assum `run_inst_seq (emitted_insts sa sm) s = OK t`
+       (fn th => rewrite_tac[MATCH_MP run_inst_seq_append th]) >> simp[]) >>
   `run_inst_seq_mem_ok (emitted_insts sa sm) s` by
     (qpat_x_assum `emitted_insts sa sm = _` SUBST1_TAC >>
      simp[run_inst_seq_mem_ok_last, mk_inst_def, below_frontier_no_ranges]) >>
-  `run_inst_seq_mem_ok (emitted_insts sm sh) t` by
+  `run_inst_seq_mem_ok (emitted_insts sa sh) s` by
+    (qpat_x_assum `emitted_insts sa sh = _` SUBST1_TAC >>
+     irule run_inst_seq_mem_ok_append_run >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexists_tac `t` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `run_inst_seq_mem_ok (emitted_insts sh sb) u` by
     (irule emit_mstore_mem_ok >> goal_assum (drule_at Any) >>
      qexists_tac `Lit (n2w (LENGTH bs))` >> fs[Abbr `sz`]) >>
   conj_tac
-  >- (`run_inst_seq_mem_ok (emitted_insts sm sh ++ emitted_insts sh sb) t` by
-        (irule run_inst_seq_mem_ok_append_run >> conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `t2` >>
-         rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      irule run_inst_seq_mem_ok_append_run >> conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `t` >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  rpt strip_tac >> gvs[] >>
+  >- (qpat_x_assum `emitted_insts sa sb = _` SUBST1_TAC >>
+      irule run_inst_seq_mem_ok_append_run >> conj_tac >- first_assum ACCEPT_TAC >>
+      qexists_tac `u` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `run_inst_seq (emitted_insts sh sb) u =
+     OK (mstore (w2n w) (n2w (LENGTH bs)) u)` by
+    (irule literal_emit_mstore_run >> simp[eval_operand_def] >>
+     qexistsl_tac [`buf.buf_operand`, `Lit (n2w (LENGTH bs))`] >>
+     simp[eval_operand_def]) >>
   `s.vs_alloca_next <= t.vs_alloca_next` by
     (irule literal_alloca_frontier >> metis_tac[]) >>
-  res_tac >> simp[]
-*)
-  cheat
+  qpat_x_assum `emitted_insts sa sb = _` SUBST1_TAC >>
+  qpat_x_assum `run_inst_seq (emitted_insts sa sh) s = OK u`
+    (fn th => rewrite_tac[MATCH_MP run_inst_seq_append th]) >>
+  simp[mstore_def]
 QED
 
 (* The memory-mode path, history and frontier of the literal's run. *)

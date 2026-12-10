@@ -213,9 +213,52 @@ Proof
   fs[allocas_non_overlapping_def] >> metis_tac[]
 QED
 
-(* The literal's buffer: its ALLOCA, the length word at its base, and the
-   chunks after it.  The buffer is the site's region, of the rounded size of
-   the literal's type, so the length word and the rounded payload lie in it. *)
+Theorem bytelike_literal_split[local]:
+  compile_bytelike_literal bs ml sa = (buf, sb) ==>
+  ?sm sh.
+    buf.buf_operand = Var (STRING #"%" (toString sa.cs_next_var)) /\
+    emit_op ALLOCA [Lit (n2w (32 + ((ml + 31) DIV 32) * 32))] sa =
+      (buf.buf_operand, sm) /\
+    compile_store_byte_chunks buf.buf_operand bs 32 sm = ((), sh) /\
+    emit_void MSTORE [buf.buf_operand; Lit (n2w (LENGTH bs))] sh = ((), sb)
+Proof
+  simp[compile_bytelike_literal_def, compile_alloc_buffer_def, LET_THM,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  Cases_on `emit_op ALLOCA [Lit (n2w (32 * ((ml + 31) DIV 32) + 32))] sa` >>
+  simp[] >>
+  pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[] >>
+  strip_tac >> gvs[oneTheory.one] >>
+  drule emitted_insts_emit_op >> simp[]
+QED
+
+Theorem bytelike_literal_header_run[local]:
+  lookup_var x v = SOME (n2w B) /\ B < dimword (:256) /\
+  B + 32 <= v.vs_alloca_next ==>
+  run_inst_seq [mk_inst id MSTORE [Var x; Lit w] []] v = OK (mstore B w v) /\
+  run_inst_seq_mem_ok [mk_inst id MSTORE [Var x; Lit w] []] v
+Proof
+  strip_tac >>
+  `w2n (n2w B : bytes32) = B` by simp[w2n_n2w, LESS_MOD] >>
+  simp[run_inst_seq_def, step_mstore_eq, run_inst_seq_mem_ok_last,
+       below_frontier_MSTORE, dload_mk_inst_other, eval_operand_def]
+QED
+
+Theorem bytelike_literal_run_append[local]:
+  run_inst_seq_mem_ok xs s /\
+  (?u. run_inst_seq xs s = OK u /\
+       run_inst_seq ys u = OK t /\ run_inst_seq_mem_ok ys u) ==>
+  run_inst_seq (xs ++ ys) s = OK t /\ run_inst_seq_mem_ok (xs ++ ys) s
+Proof
+  strip_tac >> conj_tac
+  >- (qpat_assum `run_inst_seq xs s = OK u` (mp_tac o MATCH_MP run_inst_seq_append) >>
+      disch_then (qspec_then `ys` SUBST1_TAC) >> simp[]) >>
+  irule run_inst_seq_mem_ok_append >> simp[]
+QED
+
+(* The literal's buffer: its ALLOCA, the payload chunks, then the length
+   store at its base.  Both the length and rounded payload fit in the
+   site's region, whose size is determined by the literal's type. *)
 Theorem bytelike_literal_run_mem:
   !ctx func bs ml sa buf sb s.
     compile_bytelike_literal bs ml sa = (buf, sb) /\
@@ -250,127 +293,101 @@ Theorem bytelike_literal_run_mem:
       t.vs_inst_idx = s.vs_inst_idx /\ t.vs_halted = s.vs_halted /\
       (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
+  drule bytelike_literal_split >> strip_tac >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  drule emitted_insts_emit_void >> strip_tac >>
+  drule emit_op_extends >> strip_tac >>
+  drule emit_void_extends >> strip_tac >>
   qabbrev_tac `Z = 32 + ((ml + 31) DIV 32) * 32` >>
   qabbrev_tac `x0 = STRING #"%" (toString sa.cs_next_var)` >>
-  qpat_x_assum `compile_bytelike_literal _ _ _ = _` mp_tac >>
-  simp[compile_bytelike_literal_def, compile_alloc_buffer_def, emit_op_def,
-       emit_void_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-       fresh_id_def, fresh_var_def, emit_def, LET_THM] >>
-  pairarg_tac >> simp[] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
-  rename1 `compile_store_byte_chunks _ bs 32 _ = (u, sb)` >> Cases_on `u` >>
-  simp_tac std_ss [] >>
-  qmatch_asmsub_abbrev_tac `compile_store_byte_chunks _ bs 32 sh = _` >>
-  `sh.cs_current_insts = sa.cs_current_insts ++
-     [mk_inst sa.cs_next_id ALLOCA [Lit (n2w Z)] [x0];
-      mk_inst (sa.cs_next_id + 1) MSTORE [Var x0; Lit (n2w (LENGTH bs))] []] /\
-   same_blocks sa sh /\ sh.cs_next_var = sa.cs_next_var + 1 /\
-   sh.cs_next_id = sa.cs_next_id + 2` by
-    simp[Abbr `sh`, same_blocks_def] >>
-  `!x. Var x0 = Var x ==> not_fresh_at sh x` by
-    (simp[not_fresh_at_def, Abbr `x0`] >> rpt strip_tac >>
-     fs[ASCIInumbersTheory.toString_11]) >>
-  (* the ALLOCA *)
-  qspecl_then [`ctx`, `func`, `sa.cs_next_id`, `Z`, `x0`, `s`]
-    mp_tac alloca_step_props >>
-  impl_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      rpt gen_tac >> strip_tac >>
-      `SND (b, m) = Z` by metis_tac[] >>
-      fs[alloca_next_valid_def] >> res_tac >> fs[]) >>
-  strip_tac >>
-  qabbrev_tac `sa0 = s with <| vs_allocas := A; vs_alloca_next := N |>` >>
-  `sa0.vs_allocas = A /\ sa0.vs_alloca_next = N` by simp[Abbr `sa0`] >>
-  `alloca_room ctx func (update_var x0 (n2w B) sa0)` by
-    (irule room_by_fields >> qexists `sa0` >> simp[]) >>
-  `N < dimword (:256)` by metis_tac[alloca_room_next_lt] >>
-  `B < dimword (:256) /\ B + 32 <= N` by
-    (qunabbrev_tac `Z` >> decide_tac) >>
-  `w2n (n2w B : bytes32) = B` by metis_tac[w2n_n2w, LESS_MOD] >>
-  qabbrev_tac `s2 = mstore B (n2w (LENGTH bs)) (update_var x0 (n2w B) sa0)` >>
-  `step_inst_base (mk_inst (sa.cs_next_id + 1) MSTORE
-      [Var x0; Lit (n2w (LENGTH bs))] []) (update_var x0 (n2w B) sa0) =
-   OK s2` by
-    (qunabbrev_tac `s2` >>
-     asm_simp_tac (srw_ss())
-       [step_mstore_eq, eval_operand_def, lookup_var_update_var]) >>
-  `s2.vs_allocas = A /\ s2.vs_alloca_next = N /\
-   eval_operand (Var x0) s2 = SOME (n2w B)` by
-    simp[Abbr `s2`, eval_operand_def, lookup_var_def, mstore_def,
-         update_var_def, FLOOKUP_UPDATE] >>
-  (* the chunks *)
-  qspecl_then [`Var x0`, `bs`, `32`, `sh`, `sb`, `s2`, `B`] mp_tac
+  qpat_x_assum `buf.buf_operand = Var x0` (fn th =>
+    RULE_ASSUM_TAC (REWRITE_RULE [th]) >> simp_tac std_ss [th]) >>
+  `!b m. FLOOKUP s.vs_allocas sa.cs_next_id = SOME (b,m) ==>
+         m = Z /\ b + m <= s.vs_alloca_next` by
+    (rpt strip_tac
+     >- (first_x_assum (qspec_then `(b,m)` mp_tac) >> simp[]) >>
+     qpat_x_assum `alloca_next_valid s` mp_tac >>
+     simp[alloca_next_valid_def] >> disch_then drule >> simp[]) >>
+  drule_all alloca_step_props >> strip_tac >>
+  qpat_x_assum `!b m. FLOOKUP _ _ = SOME (b,m) ==> _` kall_tac >>
+  rename1 `FLOOKUP A sa.cs_next_id = SOME (B,Z)` >>
+  rename1 `B + Z <= N` >>
+  qabbrev_tac `r = s with <| vs_allocas := A; vs_alloca_next := N |>` >>
+  qabbrev_tac `u = update_var x0 (n2w B) r` >>
+  `u.vs_alloca_next = N /\ lookup_var x0 u = SOME (n2w B)` by
+    simp[Abbr `u`, Abbr `r`, lookup_var_update_var] >>
+  `N < dimword (:256)` by (drule alloca_room_next_lt >> simp[Abbr `r`]) >>
+  `B < dimword (:256) /\ B + 32 <= N` by (qunabbrev_tac `Z` >> decide_tac) >>
+  `run_inst_seq (emitted_insts sa sm) s = OK u /\
+   run_inst_seq_mem_ok (emitted_insts sa sm) s` by
+    simp[run_inst_seq_def, run_inst_seq_mem_ok_last, below_frontier_no_ranges,
+         dload_mk_inst_other] >>
+  `not_fresh_at sm x0` by
+    (simp[not_fresh_at_def, Abbr `x0`, ASCIInumbersTheory.toString_11]) >>
+  `!k. 32 * k < LENGTH bs ==> B + 32 + 32 * k + 32 <= N` by
+    (rpt strip_tac >> `32 * k < ml` by decide_tac >>
+     drule chunk_in_round >> qunabbrev_tac `Z` >> decide_tac) >>
+  qspecl_then [`Var x0`, `bs`, `32`, `sm`, `sh`, `u`, `B`] mp_tac
     store_chunks_run_mem >>
-  impl_tac
-  >- (simp[] >> rpt strip_tac >>
-      `32 * k < ml` by decide_tac >>
-      drule chunk_in_round >> qunabbrev_tac `Z` >> decide_tac) >>
-  strip_tac >>
-  `emitted_insts sa sh =
-     [mk_inst sa.cs_next_id ALLOCA [Lit (n2w Z)] [x0];
-      mk_inst (sa.cs_next_id + 1) MSTORE [Var x0; Lit (n2w (LENGTH bs))] []]` by
-    simp[emitted_insts_def, DROP_LENGTH_APPEND] >>
+  impl_tac >- (simp[eval_operand_def] >> rpt strip_tac >>
+    first_x_assum (qspec_then `k` mp_tac) >> simp[]) >>
+  strip_tac >> rename1 `run_inst_seq (emitted_insts sm sh) u = OK v` >>
+  qabbrev_tac `w = n2w (LENGTH bs) : bytes32` >>
+  `run_inst_seq (emitted_insts sh sb) v = OK (mstore B w v) /\
+   run_inst_seq_mem_ok (emitted_insts sh sb) v` by
+    (qpat_assum `emitted_insts sh sb = _` (rewrite_tac o single) >>
+     match_mp_tac bytelike_literal_header_run >> simp[]) >>
+  qabbrev_tac `t = mstore B w v` >>
+  `emitted_insts sa sh = emitted_insts sa sm ++ emitted_insts sm sh` by
+    (irule emitted_insts_append >> simp[]) >>
+  `sh.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sh` by
+    simp[APPEND_ASSOC] >>
   `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
     (irule emitted_insts_append >> simp[]) >>
-  `run_inst_seq_mem_ok (emitted_insts sa sb) s /\
-   run_inst_seq (emitted_insts sa sb) s = OK t` by
-    (asm_simp_tac std_ss [APPEND, run_inst_seq_def,
-                          run_inst_seq_mem_ok_def] >>
-     asm_simp_tac (std_ss ++ simpLib.type_ssfrag ``:exec_result``) [] >>
-     asm_simp_tac (srw_ss())
-       [below_frontier_MSTORE, below_frontier_no_ranges,
-        dload_mk_inst_other, eval_operand_def, lookup_var_update_var]) >>
-  `alloca_next_valid sa0 /\
-   (allocas_non_overlapping s ==> allocas_non_overlapping sa0)` by
-    (qunabbrev_tac `sa0` >>
-     qspecl_then [`s`, `A`, `N`, `sa.cs_next_id`, `B`, `Z`] mp_tac
-       alloca_fields_inv >>
+  `run_inst_seq (emitted_insts sa sh) s = OK v /\
+   run_inst_seq_mem_ok (emitted_insts sa sh) s` by
+    (qpat_assum `emitted_insts sa sh = _` (rewrite_tac o single) >>
+     match_mp_tac bytelike_literal_run_append >>
+     conj_tac >- first_assum ACCEPT_TAC >> qexists `u` >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `run_inst_seq (emitted_insts sa sb) s = OK t /\
+   run_inst_seq_mem_ok (emitted_insts sa sb) s` by
+    (qpat_assum `emitted_insts sa sb = _` (rewrite_tac o single) >>
+     match_mp_tac bytelike_literal_run_append >>
+     conj_tac >- first_assum ACCEPT_TAC >> qexists `v` >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `alloca_next_valid r /\ (allocas_non_overlapping s ==> allocas_non_overlapping r)` by
+    (qunabbrev_tac `r` >>
+     qspecl_then [`s`, `A`, `N`, `sa.cs_next_id`, `B`, `Z`] mp_tac alloca_fields_inv >>
      impl_tac >- (simp[] >> rpt strip_tac >> metis_tac[]) >>
      simp[]) >>
-  conj_tac >- simp[] >>
+  `t.vs_allocas = r.vs_allocas /\ t.vs_alloca_next = r.vs_alloca_next` by
+    simp[Abbr `t`, Abbr `u`, Abbr `r`] >>
+  `alloca_room ctx func t` by
+    (qpat_assum `alloca_room ctx func r` (mp_tac o MATCH_MP room_by_fields) >> simp[]) >>
+  `alloca_next_valid t /\ (allocas_non_overlapping s ==> allocas_non_overlapping t)` by
+    (conj_tac
+     >- (qpat_x_assum `alloca_next_valid r` mp_tac >> simp[alloca_next_valid_def]) >>
+     qpat_x_assum `allocas_non_overlapping s ==> allocas_non_overlapping r` mp_tac >>
+     simp[allocas_non_overlapping_def]) >>
+  conj_tac >- simp[APPEND_ASSOC] >>
   conj_tac >- fs[same_blocks_def] >>
   conj_tac >- decide_tac >>
   conj_tac >- decide_tac >>
-  conj_tac >- simp[] >>
   conj_tac
-  >- (asm_simp_tac (srw_ss()) [] >>
-      qpat_x_assum `EVERY _ (emitted_insts sh sb)` mp_tac >>
-      match_mp_tac MONO_EVERY >> simp[] >> rpt strip_tac >> simp[]) >>
+  >- (simp[] >> qpat_assum `EVERY _ (emitted_insts sm sh)` mp_tac >>
+      match_mp_tac MONO_EVERY >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`t`, `B`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  rpt conj_tac
-  >- (`not_fresh_at sh x0` by simp[] >> simp[] >>
-      simp[Abbr `s2`, lookup_var_def, mstore_def, update_var_def,
-           FLOOKUP_UPDATE])
-  >- (first_assum (qspec_then `B` mp_tac) >>
-      simp[Abbr `s2`, mload_mstore_same])
-  >- simp[]
-  >- simp[]
-  >- (qunabbrev_tac `Z` >> decide_tac)
-  >- decide_tac
-  >- first_assum ACCEPT_TAC
-  >- first_assum ACCEPT_TAC
-  >- (irule room_by_fields >> qexists `s2` >> simp[] >>
-      irule room_by_fields >> qexists `update_var x0 (n2w B) sa0` >>
-      simp[Abbr `s2`])
-  >- (fs[alloca_next_valid_def] >> metis_tac[])
-  >- (strip_tac >> fs[allocas_non_overlapping_def] >>
-      qpat_x_assum `_ ==> !a1 a2 b1 sz1 b2 sz2. _` mp_tac >>
-      impl_tac >- first_assum ACCEPT_TAC >>
-      qpat_x_assum `sa0.vs_allocas = A` (fn th => simp[th]))
-  >- simp[Abbr `s2`, Abbr `sa0`]
-  >- simp[Abbr `s2`, Abbr `sa0`]
-  >- simp[Abbr `s2`, Abbr `sa0`]
-  >- simp[Abbr `s2`, Abbr `sa0`] >>
+  simp[Abbr `t`, Abbr `u`, Abbr `r`, Abbr `w`, mload_mstore_same] >>
+  conj_tac >- (qunabbrev_tac `Z` >> decide_tac) >>
   rpt strip_tac >>
-  `not_fresh_at sh x` by
-    (irule not_fresh_at_mono >> qexists `sa` >> simp[]) >>
+  `not_fresh_at sm x` by (irule not_fresh_at_mono >> qexists `sa` >> simp[]) >>
   `x <> x0` by
-    (fs[not_fresh_at_def, Abbr `x0`] >> first_x_assum irule >> simp[]) >>
-  simp[Abbr `s2`, Abbr `sa0`, lookup_var_def, mstore_def, update_var_def,
-       FLOOKUP_UPDATE]
-*)
-  cheat
+    (qpat_x_assum `not_fresh_at sa x` mp_tac >>
+     simp[not_fresh_at_def, Abbr `x0`] >>
+     disch_then (qspec_then `sa.cs_next_var` mp_tac) >> simp[]) >>
+  simp[lookup_var_update_var, lookup_var_def]
 QED
