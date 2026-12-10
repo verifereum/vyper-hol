@@ -109,7 +109,7 @@ Theorem fmp_stage_entry_root_at_active:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn_is_context_entry ctx fn /\
   fmp_stage_root infos ctx fn = SOME (entry,rp) /\
-  fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots /\
+  fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME roots /\ MEM lbl roots /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
   ~MEM (EL idx bb.bb_instructions).inst_opcode [PHI; PARAM; RETPC_PARAM; FMP_PARAM] ==>
   ?pos. fmp_stage_root_at infos ctx fn lbl = SOME (lbl,pos) /\ pos <= idx

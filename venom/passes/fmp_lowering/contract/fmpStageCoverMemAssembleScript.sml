@@ -654,7 +654,7 @@ Theorem fmp_cover_inserted_from_root:
        if fn.fn_fmp_signature = NONE /\
           (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                          info.fi_needs_fmp /\
-                         fmp_entry_root_blocks infos fn = SOME labels /\
+                         fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME labels /\
                          MEM lbl labels)
        then SOME (lbl,
               if fn_entry_label fn = SOME lbl then

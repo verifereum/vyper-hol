@@ -268,11 +268,13 @@ Theorem fmp_restore_active_bound:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\ pre_fmp_ops fn /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions ==>
+  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
+  EXISTS (\i. ~MEM i.inst_id (dalloca_restore_ids fn))
+    (DROP idx bb.bb_instructions) ==>
   ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
     fmp_stage_tidx (fmp_stage_plan infos ctx fn)
       (if fn_is_context_entry ctx fn /\
-          (?roots. fmp_entry_root_blocks infos fn = SOME roots /\ ~MEM lbl roots)
+          (?roots. fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME roots /\ ~MEM lbl roots)
        then NONE else fmp_stage_root infos ctx fn)
       lbl bb.bb_instructions idx < LENGTH bb'.bb_instructions
 Proof
