@@ -15,7 +15,8 @@ QED
 
 Theorem fmp_fn_pass_step_result:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed s fn out ==>
-  fmp_lower_function observed.cu_context s fn =
+  fmp_lower_function (erase_ctx_dalloca_restores observed.cu_context) s
+    (erase_dalloca_restores fn) =
     SOME (out.fpo_function,out.fpo_supply) /\ out.fpo_label_map = []
 Proof
   simp[fn_pass_step_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]

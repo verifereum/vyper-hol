@@ -1,12 +1,15 @@
 Theory lowerDloadPtrExclusions
-Ancestors o1PassContract ptrDiscipline venomInst dretDesugarDefs list venomExecSemantics
+Ancestors
+  o1PassContract ptrDiscipline venomInst dretDesugarDefs list
+  venomExecSemantics fmpRestoreCheck
 
 Theorem dload_source_instruction_exclusions:
   !D C vs f i.
     o1_src_inv D C vs /\ o1_ctx_shape C /\
     MEM f C.ctx_functions /\ MEM i (fn_insts f) ==>
     i.inst_opcode <> DRET /\
-    (i.inst_opcode <> DALLOCA ==> ~is_raw_fmp_opcode i.inst_opcode)
+    (i.inst_opcode <> DALLOCA /\ ~MEM i.inst_id (dalloca_restore_ids f) ==>
+     ~is_raw_fmp_opcode i.inst_opcode)
 Proof
   simp[o1_src_inv_def, o1_ctx_shape_def, fmp_free_ctx_def,
     EXISTS_MEM, EVERY_MEM] >> rpt strip_tac
