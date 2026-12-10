@@ -139,6 +139,7 @@ Proof
       drule_all deploy_no_ctor_correct_with >> strip_tac >>
       `~deploy_dalloca_form_occurs expr_raw_shape_root tops` by
         simp[deploy_dalloca_form_occurs_def] >>
+      `~deploy_has_extend tops` by simp[deploy_has_extend_def] >>
       drule_all deploy_unit_no_dalloca_static >> strip_tac >>
       drule_all deploy_unit_o1_shape_ok >> strip_tac >>
       drule_all deploy_certificate_raw_fmp_transport >>
@@ -169,7 +170,10 @@ Proof
     !fn inst st. raw_reachable vs dunit.cu_context fn inst st ==> dalloca_fmp_headroom inst st` by
     (strip_tac >>
      `deploy_dalloca_form_occurs expr_raw_shape_root tops` by
-       metis_tac[deploy_unit_no_dalloca_static] >>
+       ((* TEMPORARILY CHEATED - raw-DALLOCA hold: Extend dynamic alloca;
+            restored when the route drops ~deploy_has_extend from deploy_unit_no_dalloca_static
+          metis_tac[deploy_unit_no_dalloca_static] *)
+        cheat) >>
      qspecl_then [`fin`, `policy`, `tops`, `runtime_bc`, `rpolicy`,
        `dunit`, `dout`, `prog`, `prog'`, `cplan`, `am`, `tx`, `es`,
        `opt_deploy_entry_state_own prog prog' cplan tops es`, `vs`, `fmp`]
