@@ -16,6 +16,8 @@ Definition const_local_refs_def:
   const_local_refs (StructLit ty ns fs) = const_local_fields fs /\
   const_local_refs (Subscript ty a b) = const_local_refs a ++ const_local_refs b /\
   const_local_refs (Attribute ty a id) = const_local_refs a /\
+  const_local_refs (IfExp ty test yes no) =
+    const_local_refs test ++ const_local_refs yes ++ const_local_refs no /\
   const_local_refs (Builtin ty bi es) = const_local_exprs es /\
   const_local_refs (TypeBuiltin ty bi t es) = const_local_exprs es /\
   const_local_refs e = [] /\
