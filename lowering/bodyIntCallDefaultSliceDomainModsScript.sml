@@ -133,7 +133,6 @@ Theorem intcall_default_slice_domain_mods:
   ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n dflts)) /\
   ~supported_exprs_exists ^bad_builtin_arity (MAP gas_shadow_expr (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> simp[LET_THM] >>
   drule default_checked_typing >> disch_then (qspec_then `n` strip_assume_tac) >>
   drule default_const_range >> disch_then (mp_tac o MATCH_MP default_runtime_subst) >>
@@ -145,8 +144,6 @@ Proof
   qpat_assum `well_typed_exprs _ (DROP _ (subst_consts_exprs_mods _ _))`
     (mp_then Any strip_assume_tac default_slice_arity) >>
   simp[EVERY_DROP, default_slice_runtime_shadow]
-*)
-  cheat
 QED
 
 (* Transfer from the checked function entry to the selected proof view,

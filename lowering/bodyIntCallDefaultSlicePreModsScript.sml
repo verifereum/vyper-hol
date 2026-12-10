@@ -28,7 +28,6 @@ Theorem runtime_default_excludes_call_roots[local]:
   (!q fs. q = ^default_call_root /\ EVERY (runtime_constant_expr mods) (MAP SND fs) ==>
           ~supported_fields_exists q fs)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac supported_expr_exists_ind >>
   rw[runtime_constant_expr_def, supported_expr_exists_def,
      expr_internal_call_root_def, expr_abi_decode_target_root_def, expr_evm_run_root_def] >>
@@ -36,8 +35,6 @@ Proof
   TRY (rename1 `constant_type_builtin tb` >> Cases_on `tb` >>
        gvs[constant_type_builtin_def, expr_abi_decode_target_root_def]) >>
   metis_tac[constant_expr_runtime_constant]
-*)
-  cheat
 QED
 
 Theorem runtime_default_member_calls[local]:
@@ -111,7 +108,6 @@ Theorem intcall_default_slice_pre_mods:
   ~supported_exprs_exists (unallocated_bare_global_root cd ed) (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) /\
   (!e. MEM e (DROP n (subst_consts_exprs_mods (consts_env_mods mods) dflts)) ==> expr_body_pre_mods mods cd p ed e mid)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >> simp[LET_THM] >>
   `?art. check_contract p.in_deploy p.layouts p.txn.target mods = SOME art /\
          ALOOKUP p.sources p.txn.target = SOME mods /\ frame_maps ed art` by
@@ -173,6 +169,4 @@ Proof
   rpt (conj_tac THEN1 first_assum ACCEPT_TAC) >>
   gen_tac >> strip_tac >>
   drule_all selected_default_members_pre >> disch_then ACCEPT_TAC
-*)
-  cheat
 QED

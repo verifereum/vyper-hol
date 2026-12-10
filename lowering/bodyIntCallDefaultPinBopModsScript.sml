@@ -22,7 +22,6 @@ Theorem runtime_default_bop_body_module_pin:
   compile_builtin_dispatch_body f (ce with ce_module := src) ret ty (Bop op) args st =
   compile_builtin_dispatch_body f ce ret ty (Bop op) args st
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `!e. MEM e args ==> runtime_constant_expr mods e /\
                       ~supported_expr_exists ^bad_builtin_arity e` by
@@ -64,6 +63,4 @@ Proof
   Cases_on `?t n. bi = MakeArray t n`
   >- gvs[] >>
   Cases_on `bi` >> simp[] >> fs[]
-*)
-  cheat
 QED

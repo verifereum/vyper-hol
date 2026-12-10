@@ -361,7 +361,6 @@ Resume runtime_default_compile_vars[expr_struct]:
 QED
 
 Resume runtime_default_compile_vars[expr_subscript]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   `!e ty st. (e = e' \/ e = e0) ==>
     compile_expr (ce with ce_vars := vars) ty e st = compile_expr ce ty e st` by
     (rpt gen_tac >> disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
@@ -376,7 +375,8 @@ Resume runtime_default_compile_vars[expr_subscript]:
       runtime_default_value_size, runtime_default_unwrap_vars, runtime_default_store_vars] >>
   once_rewrite_tac[compile_expr_body_def] >>
   simp[expr_type_def, compile_subscript_def, copies_subscript_base_def,
-       runtime_default_value_size, runtime_default_compile_defaults_size, LET_THM] >>
+       lower_mapping_key_def, runtime_default_value_size,
+       runtime_default_compile_defaults_size, LET_THM] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   qabbrev_tac `lim = cenv_defaults_size ce + expr_size (Subscript t e' e0)` >>
   `!e ty st. (e = e' \/ e = e0) ==>
@@ -395,8 +395,6 @@ Resume runtime_default_compile_vars[expr_subscript]:
   simp[comp_bind_def, comp_ignore_bind_def, elem_size_in_location_def,
        runtime_default_value_size, expr_child_callback_def] >>
   fs[Abbr `lim`, expr_size_def, runtime_default_compile_defaults_size]
-*)
-  cheat
 QED
 
 Resume runtime_default_compile_vars[expr_attribute]:
@@ -414,10 +412,7 @@ Resume runtime_default_compile_vars[expr_builtin]:
 QED
 
 Resume runtime_default_compile_vars[expr_builtin_constant]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   runtime_default_builtin_tac
-*)
-  cheat
 QED
 
 Resume runtime_default_compile_vars[expr_type_builtin]:
@@ -427,7 +422,6 @@ Resume runtime_default_compile_vars[expr_type_builtin]:
 QED
 
 Resume runtime_default_compile_vars[builtin]:
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   qabbrev_tac `lim = cenv_defaults_size ce + list_size expr_size args` >>
   `!e ty st. MEM e args ==>
@@ -533,8 +527,6 @@ Resume runtime_default_compile_vars[builtin]:
   simp_tac (srw_ss()) [Excl "expr_child_callback_def"] >>
   TRY (rename1 `Builtin _ builtin args'` >> Cases_on `builtin` >>
        asm_simp_tac (srw_ss()) [Excl "expr_child_callback_def"])
-*)
-  cheat
 QED
 
 Resume runtime_default_compile_vars[type_builtin]:

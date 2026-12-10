@@ -163,7 +163,6 @@ Theorem grouped_selected_omitted_readiness:
       lower_value compile_expr (gas_shadow_env T ce) ty (gas_shadow_expr e) /\
     type_memory_bytes ce ty + 64 < dimword (:256)) (DROP k vars)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   drule_all grouped_checked_default_syntax >> strip_tac >>
   `LENGTH ds = LENGTH raw` by simp[subst_consts_exprs_map] >>
@@ -226,6 +225,4 @@ Proof
   qpat_x_assum `cx = _` SUBST_ALL_TAC >>
   qpat_x_assum `env = _` SUBST_ALL_TAC >>
   asm_rewrite_tac[]
-*)
-  cheat
 QED

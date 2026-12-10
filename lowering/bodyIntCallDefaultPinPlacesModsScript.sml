@@ -32,7 +32,6 @@ Theorem runtime_default_subscript_body_module_pin:
       (Subscript type_ann e1 e2) st =
     compile_expr_body f bd td ce ty (Subscript type_ann e1 e2) st
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   `runtime_constant_expr mods e1 /\ runtime_constant_expr mods e2` by
     (fs[runtime_constant_expr_def]) >>
@@ -59,14 +58,12 @@ Proof
      irule bodyIntCallPinActionsModsTheory.lower_value_module_pin_cong >>
      simp[unwrap_value_module_pin]) >>
   once_rewrite_tac[compile_expr_body_def] >>
-  rewrite_tac[compile_subscript_def, copies_subscript_base_def] >>
+  rewrite_tac[compile_subscript_def, copies_subscript_base_def, lower_mapping_key_def] >>
   qpat_assum `!cty. f _ cty e1 = _` (fn th => rewrite_tac[th]) >>
   qpat_assum `!vv. compile_snapshot_vv _ T vv = _` (fn th => rewrite_tac[th]) >>
   qpat_assum `!loc. elem_size_in_location _ loc = _` (fn th => rewrite_tac[th]) >>
   qpat_assum `!cty. lower_value f _ cty e2 = _` (fn th => rewrite_tac[th]) >>
   simp[place_type_module_pin, LET_THM]
-*)
-  cheat
 QED
 
 Theorem runtime_default_attribute_body_module_pin:

@@ -36,7 +36,6 @@ Theorem runtime_default_compile_module_mods[local]:
       (ce with ce_module := src) vt ty tb rt args st =
       compile_type_builtin_dispatch ce vt ty tb rt args st)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac compile_expr_raw_ind >> rpt conj_tac >> rpt gen_tac >> disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   once_rewrite_tac[compile_expr_raw_def] >>
   simp_tac bool_ss [ETA_AX, runtime_default_compile_module_defaults_size] >>
@@ -102,8 +101,6 @@ Proof
         CONV_TAC (DEPTH_CONV ETA_CONV) >>
         fs[arithmeticTheory.ADD_COMM, Excl "expr_child_callback_def"])
   >> irule runtime_default_type_builtin_body_module_pin >> simp[]
-*)
-  cheat
 QED
 
 Theorem runtime_default_compile_vars_module_mods:
