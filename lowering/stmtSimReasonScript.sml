@@ -43,7 +43,7 @@ Ancestors
   vyperInterpreter vyperState vyperValue vyperValueOperation vyperExprNoControl
   vyperStatePreservation
   venomExecSemantics venomExecProofs venomInst venomState
-  reasonSourceProps reasonCompilerProps
+  reasonSourceProps reasonCompilerProps exprSimLiteralBuffer
 Libs
   monadsyntax intLib
 
@@ -137,31 +137,24 @@ Proof
 QED
 
 Theorem byte_literal_head_run[local]:
-  !size len sa buf sm sb s.
-    compile_alloc_buffer size sa = (buf, sm) /\
-    emit_void MSTORE [buf.buf_operand; Lit len] sm = ((), sb) ==>
-    sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
-    same_blocks sa sb /\ sb.cs_next_var = sa.cs_next_var + 1 /\
-    (!x. buf.buf_operand = Var x ==> not_fresh_at sb x) /\
-    ?t w. run_inst_seq (emitted_insts sa sb) s = OK t /\
+  !buf_bytes sa buf sm s.
+    compile_alloc_buffer buf_bytes sa = (buf, sm) ==>
+    sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
+    same_blocks sa sm /\ sm.cs_next_var = sa.cs_next_var + 1 /\
+    (!x. buf.buf_operand = Var x ==> not_fresh_at sm x) /\
+    ?t w. run_inst_seq (emitted_insts sa sm) s = OK t /\
           eval_operand buf.buf_operand t = SOME w /\ t.vs_labels = s.vs_labels /\
           (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
 Proof
   rpt gen_tac >> strip_tac >>
-  gvs[contextTheory.compile_alloc_buffer_def, emit_op_def, emit_void_def,
-      comp_bind_def, comp_ignore_bind_def, fresh_id_def, fresh_var_def,
-      emit_def, comp_return_def] >>
-  simp[emitted_insts_def, same_blocks_def, DROP_APPEND1,
-       not_fresh_at_def] >>
-  Cases_on `FLOOKUP s.vs_allocas sa.cs_next_id`
-  >- (simp[run_inst_seq_def, step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def, exec_alloca_def,
-           exec_write2_def, eval_operand_def, lookup_var_update_var] >>
-      rpt strip_tac >> simp[lookup_var_def, update_var_def, mstore_def,
-                           FLOOKUP_UPDATE] >> metis_tac[]) >>
-  rename1 `FLOOKUP s.vs_allocas sa.cs_next_id = SOME alloc` >> PairCases_on `alloc` >>
-  simp[run_inst_seq_def, step_inst_base_opcode_eqs, venomInstTheory.mk_inst_def, exec_alloca_def,
-       exec_write2_def, eval_operand_def, lookup_var_update_var] >>
-  rpt strip_tac >> simp[lookup_var_mstore, lookup_var_update_var] >> metis_tac[]
+  gvs[contextTheory.compile_alloc_buffer_def, emit_op_def, comp_bind_def,
+      comp_ignore_bind_def, fresh_id_def, fresh_var_def, emit_def, comp_return_def] >>
+  simp[emitted_insts_def, same_blocks_def, DROP_APPEND1, not_fresh_at_def] >>
+  qspecl_then [`sa.cs_next_id`, `n2w buf_bytes`,
+    `STRING #"%" (toString sa.cs_next_var)`, `s`] strip_assume_tac step_alloca_frame >>
+  rename1 `lookup_var (STRING #"%" (toString sa.cs_next_var)) t = SOME w` >>
+  qexistsl_tac [`t`, `w`] >>
+  simp[run_inst_seq_def, eval_operand_def] >> metis_tac[]
 QED
 
 Theorem compile_bytelike_literal_run[local]:
@@ -174,34 +167,42 @@ Theorem compile_bytelike_literal_run[local]:
           eval_operand buf.buf_operand t = SOME w /\ t.vs_labels = s.vs_labels /\
           (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_bytelike_literal _ _ _ = _` mp_tac >>
-  simp[compile_bytelike_literal_def, comp_bind_def, comp_ignore_bind_def, LET_THM] >>
-  Cases_on `compile_alloc_buffer (32 + (max_len + 31) DIV 32 * 32) sa` >>
-  rename1 `compile_alloc_buffer _ sa = (b, sm)` >>
-  Cases_on `emit_void MSTORE [b.buf_operand; Lit (n2w (LENGTH bs))] sm` >>
-  rename1 `emit_void MSTORE _ sm = (u, sh)` >> Cases_on `u` >>
-  Cases_on `compile_store_byte_chunks b.buf_operand bs 32 sh` >>
-  rename1 `compile_store_byte_chunks _ _ _ sh = (u, sf)` >>
-  Cases_on `u` >> simp[comp_return_def] >> strip_tac >> gvs[] >>
-  drule_all byte_literal_head_run >> disch_then (qspec_then `s` strip_assume_tac) >>
+  simp_tac (bool_ss ++ pairSimps.PAIR_ss)
+    [compile_bytelike_literal_def, LET_THM, comp_bind_def, comp_ignore_bind_def] >>
+  pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [] >>
+  pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [] >>
+  pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [comp_return_def] >>
+  strip_tac >> gvs[] >>
+  drule byte_literal_head_run >> disch_then (qspec_then `s` strip_assume_tac) >>
   drule_all compile_store_byte_chunks_run >> strip_tac >>
+  rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
+  rename1 `compile_store_byte_chunks _ _ _ sm = ((),sh)` >>
+  rename1 `emit_void MSTORE _ sh = ((),sb)` >>
+  rename1 `run_inst_seq (emitted_insts sa sm) s = OK t` >>
+  rename1 `run_inst_seq (emitted_insts sm sh) t = OK r` >>
+  drule emitted_insts_emit_void >> strip_tac >>
+  drule emit_void_same_blocks >> strip_tac >>
+  qspecl_then [`sa`, `sm`, `sh`, `s`, `t`] mp_tac run_inst_seq_chain >>
+  simp[] >> strip_tac >>
+  `eval_operand buf.buf_operand r = SOME w` by
+    (Cases_on `buf.buf_operand` >> gvs[eval_operand_def]) >>
+  `run_inst_seq (emitted_insts sh sb) r = OK (mstore (w2n w) (n2w (LENGTH bs)) r)` by
+    (irule literal_emit_mstore_run >>
+     qexistsl_tac [`buf.buf_operand`, `Lit (n2w (LENGTH bs))`] >>
+     simp[eval_operand_def]) >>
   `sb.cs_current_insts = sh.cs_current_insts ++ emitted_insts sh sb` by simp[] >>
-  `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
-    metis_tac[emitted_insts_append] >>
-  simp[] >> conj_tac >- metis_tac[same_blocks_def] >>
-  conj_tac >- metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  qexistsl [`t'`, `w`] >> conj_tac
-  >- (qpat_assum `run_inst_seq _ s = OK t` (mp_tac o MATCH_MP run_inst_seq_append) >>
-      disch_then (qspec_then `emitted_insts sh sb` mp_tac) >> simp[]) >>
-  conj_tac >- (Cases_on `b.buf_operand` >> gvs[eval_operand_def]) >>
-  simp[] >> rpt strip_tac >>
-  `not_fresh_at sh x` by
-    (irule freshWritesTheory.not_fresh_at_mono >> qexists `sa` >> simp[]) >>
+  qspecl_then [`sa`, `sh`, `sb`, `s`, `r`] mp_tac run_inst_seq_chain >>
+  simp[] >> strip_tac >>
+  `same_blocks sa sb` by fs[same_blocks_def] >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+      qexists_tac `sm` >> simp[]) >>
+  rpt strip_tac >>
+  `not_fresh_at sm x` by
+    (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
   simp[]
-*)
-  cheat
 QED
 
 (* A focused definedness certificate for the reason encoder's memory code.
@@ -615,32 +616,37 @@ Theorem compile_bytelike_literal_simple[local]:
                ~is_terminator i.inst_opcode)
       (emitted_insts sa sb)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_bytelike_literal _ _ _ = _` mp_tac >>
-  simp[compile_bytelike_literal_def, comp_bind_def, comp_ignore_bind_def, LET_THM] >>
-  Cases_on `compile_alloc_buffer (32 + (ml + 31) DIV 32 * 32) sa` >>
-  rename1 `compile_alloc_buffer _ sa = (b, sm)` >>
-  Cases_on `emit_void MSTORE [b.buf_operand; Lit (n2w (LENGTH bs))] sm` >>
-  rename1 `emit_void MSTORE _ sm = (u, sh)` >> Cases_on `u` >>
-  Cases_on `compile_store_byte_chunks b.buf_operand bs 32 sh` >>
-  rename1 `compile_store_byte_chunks _ _ _ sh = (u, sf)` >>
-  Cases_on `u` >> simp[comp_return_def] >> strip_tac >> gvs[] >>
+  simp_tac (bool_ss ++ pairSimps.PAIR_ss)
+    [compile_bytelike_literal_def, LET_THM, comp_bind_def, comp_ignore_bind_def] >>
+  pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [] >>
+  pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [] >>
+  pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [comp_return_def] >>
+  strip_tac >> gvs[] >>
+  rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
+  rename1 `compile_store_byte_chunks _ _ _ sm = ((),sh)` >>
+  rename1 `emit_void MSTORE _ sh = ((),sb)` >>
   drule compile_store_byte_chunks_simple >> strip_tac >>
-  `sh.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sh /\
-   (?x. b.buf_operand = Var x) /\
+  drule emitted_insts_emit_void >> strip_tac >>
+  `sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
+   (?x. buf.buf_operand = Var x) /\
    EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
               ~is_terminator i.inst_opcode)
-     (emitted_insts sa sh)` by
-    (gvs[contextTheory.compile_alloc_buffer_def, emit_op_def, emit_void_def,
-         comp_bind_def, comp_ignore_bind_def, comp_return_def,
-         fresh_id_def, fresh_var_def, emit_def] >>
+     (emitted_insts sa sm)` by
+    (qpat_x_assum `compile_alloc_buffer _ _ = _` mp_tac >>
+     simp[contextTheory.compile_alloc_buffer_def, emit_op_def,
+          comp_bind_def, comp_ignore_bind_def, comp_return_def,
+          fresh_id_def, fresh_var_def, emit_def] >> strip_tac >> gvs[] >>
      simp[emitted_insts_def, DROP_APPEND1, venomInstTheory.mk_inst_def,
           is_terminator_def]) >>
-  `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb`
-    by metis_tac[emitted_insts_append] >> simp[]
-*)
-  cheat
+  `emitted_insts sa sh = emitted_insts sa sm ++ emitted_insts sm sh` by
+    (irule emitted_insts_append >> simp[]) >>
+  `sh.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sh` by
+    simp[APPEND_ASSOC] >>
+  `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
+    (irule emitted_insts_append >> simp[]) >>
+  simp[venomInstTheory.mk_inst_def, is_terminator_def]
 QED
 
 Theorem compile_bytelike_revert_frag:
