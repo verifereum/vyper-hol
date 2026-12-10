@@ -657,14 +657,13 @@ Theorem intcall_args_nonlocal_base_scope[local]:
   (!s r t. eval_base_place cx bt s = (INL r,t) ==>
      !id path. r <> PlaceR (MemoryPlace id path))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   recInduct constSubstCorrectTheory.base_target_root_ind >>
   simp[constSubstCorrectTheory.base_target_root_def,
        supportedExprsTheory.target_indices_def] >>
   rpt conj_tac >> rpt gen_tac
   >~ [`eval_base_place _ (TopLevelNameTarget _)`]
   >- (rename1 `TopLevelNameTarget key` >> PairCases_on `key` >>
-      simp[Once eval_base_place_eqs, evaluate_def, vyperLookupStorageScopesTheory.lookup_global_with_scopes] >>
+      simp[eval_base_place_eqs, vyperLookupStorageScopesTheory.lookup_global_with_scopes] >>
       conj_tac >- (rpt gen_tac >> Cases_on `lookup_global cx key0 key1 s` >> simp[]) >>
       metis_tac[vyperLocalAccessFrameTheory.lookup_global_not_memory]) >>
   disch_tac >> gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
@@ -672,16 +671,16 @@ Proof
     (qspec_then `cx` mp_tac) >>
   (impl_tac >- metis_tac[]) >> strip_tac >>
   rpt conj_tac
-  >- (pure_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >>
+  >- (pure_rewrite_tac[cj 3 eval_base_place_eqs] >>
       irule intcall_args_scope_bind >> reverse conj_tac >- first_assum ACCEPT_TAC >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       irule intcall_args_extend_place_scope_action >> metis_tac[])
-  >- (gvs[Once eval_base_place_eqs, evaluate_def, bind_def, AllCaseEqs()] >>
+  >- (gvs[cj 3 eval_base_place_eqs, bind_def, AllCaseEqs()] >>
       rpt strip_tac >> CCONTR_TAC >> gvs[] >>
       drule vyperLocalAccessFrameTheory.extend_place_memory_origin >> metis_tac[])
   >- (qpat_assum `!e'. MEM e' _ \/ e' = e ==> _` (qspec_then `e` mp_tac) >>
       simp[NoAsms] >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
-      pure_rewrite_tac[evaluate_def] >>
+      pure_rewrite_tac[cj 4 eval_base_place_eqs] >>
       irule intcall_args_scope_bind >> reverse conj_tac >- first_assum ACCEPT_TAC >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       irule intcall_args_scope_bind >> reverse conj_tac >- first_assum ACCEPT_TAC >>
@@ -690,11 +689,9 @@ Proof
       >- (irule intcall_args_read_result_scope_action >> metis_tac[]) >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       irule intcall_args_extend_place_scope_action >> metis_tac[]) >>
-  gvs[evaluate_def, bind_def, AllCaseEqs()] >>
+  gvs[cj 4 eval_base_place_eqs, bind_def, AllCaseEqs()] >>
   rpt strip_tac >> CCONTR_TAC >> gvs[] >>
       drule vyperLocalAccessFrameTheory.extend_place_memory_origin >> metis_tac[]
-*)
-  cheat
 QED
 
 Theorem intcall_args_nonlocal_pop_scope[local]:
@@ -939,14 +936,13 @@ Theorem intcall_args_defaults_scope_with_code_addr:
       (!s r t. eval_expr cx e s = (INL r,t) ==>
         !id path. r <> PlaceR (MemoryPlace id path)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> ho_match_mp_tac supportedExprsTheory.supported_pure_expr_ind >>
   rpt conj_tac >> rpt gen_tac >> simp[supportedExprsTheory.supported_pure_expr_def]
   >- simp[cj 1 well_typed_expr_def, defaults_env_def]
-  >- simp[cj 33 evaluate_def, return_def]
+  >- simp[cj 34 evaluate_def, return_def]
   >- suspend "global"
   >- (PairCases_on `id` >>
-      simp[cj 31 evaluate_def, lookup_flag_mem_def] >> rpt strip_tac >>
+      simp[cj 32 evaluate_def, lookup_flag_mem_def] >> rpt strip_tac >>
       rpt (BasicProvers.FULL_CASE_TAC >> gvs[return_def, raise_def]))
   >- suspend "ifexp"
   >- suspend "structlit"
@@ -956,38 +952,33 @@ Proof
   >- suspend "typebuiltin"
   >- suspend "pop"
   >- suspend "call"
-  >- simp[cj 30 well_typed_expr_def, cj 49 evaluate_def, return_def]
+  >- simp[cj 30 well_typed_expr_def, cj 50 evaluate_def, return_def]
   >- suspend "cons"
-  >- simp[cj 34 well_typed_expr_def, cj 49 evaluate_def, return_def]
+  >- simp[cj 34 well_typed_expr_def, cj 50 evaluate_def, return_def]
   >- suspend "fields_cons"
   >- simp[cj 1 well_typed_expr_def, defaults_env_def, well_typed_expr_def]
   >- suspend "place_global"
   >- suspend "place_subscript"
   >> suspend "place_rest"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[global]:
   PairCases_on `id` >> disch_tac >> gen_tac >> disch_tac >> gen_tac >>
   conj_tac
-  >- (rpt gen_tac >> simp[cj 30 evaluate_def,
+  >- (rpt gen_tac >> simp[cj 31 evaluate_def,
         vyperLookupStorageScopesTheory.lookup_global_with_scopes] >>
       Cases_on `lookup_global cx id0 id1 s` >> simp[]) >>
-  simp[cj 30 evaluate_def] >>
+  simp[cj 31 evaluate_def] >>
   metis_tac[vyperLocalAccessFrameTheory.lookup_global_not_memory]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[ifexp]:
   strip_tac >> strip_tac >> gen_tac >>
   simp[cj 4 well_typed_expr_def] >> strip_tac >> gen_tac >> gvs[] >>
   ntac 3 (first_x_assum
     (drule_all_then (qspec_then `cx` strip_assume_tac))) >>
   conj_tac
-  >- (pure_rewrite_tac[cj 32 evaluate_def] >>
+  >- (pure_rewrite_tac[cj 33 evaluate_def] >>
       irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       irule intcall_args_scope_bind >> reverse conj_tac
@@ -1000,26 +991,22 @@ Resume intcall_args_defaults_scope_with_code_addr[ifexp]:
       gvs[switch_BoolV_def, bind_def, AllCaseEqs(), COND_RATOR, raise_def] >>
       metis_tac[]) >>
   rpt strip_tac >>
-  gvs[cj 32 evaluate_def, switch_BoolV_def, bind_def, AllCaseEqs(),
+  gvs[cj 33 evaluate_def, switch_BoolV_def, bind_def, AllCaseEqs(),
       COND_RATOR, raise_def] >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[structlit]:
   PairCases_on `id` >> strip_tac >> strip_tac >> gen_tac >>
   simp[cj 6 well_typed_expr_def] >> strip_tac >> gen_tac >> gvs[] >>
   first_x_assum (drule_all_then assume_tac) >>
   reverse conj_tac
   >- (rpt strip_tac >>
-      gvs[cj 34 evaluate_def, bind_def, return_def, AllCaseEqs()]) >>
-  pure_rewrite_tac[cj 34 evaluate_def, LET_THM] >> BETA_TAC >>
+      gvs[cj 35 evaluate_def, bind_def, return_def, AllCaseEqs()]) >>
+  pure_rewrite_tac[cj 35 evaluate_def, LET_THM] >> BETA_TAC >>
   irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
   simp[return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[subscript]:
   strip_tac >> strip_tac >> gen_tac >>
   simp[cj 7 well_typed_expr_def] >> strip_tac >> gen_tac >> gvs[] >>
@@ -1028,7 +1015,7 @@ Resume intcall_args_defaults_scope_with_code_addr[subscript]:
   disch_then (qspec_then `cx` strip_assume_tac) >>
   first_x_assum (drule_all_then (qspec_then `cx` strip_assume_tac)) >>
   (conj_tac
-  >- (pure_rewrite_tac[cj 35 evaluate_def] >>
+  >- (pure_rewrite_tac[cj 36 evaluate_def] >>
       irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       irule intcall_args_scope_bind >> reverse conj_tac
@@ -1044,7 +1031,7 @@ Resume intcall_args_defaults_scope_with_code_addr[subscript]:
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       gvs[bind_def, AllCaseEqs(), COND_RATOR, return_def] >> metis_tac[]) >>
   rpt strip_tac >>
-  gvs[cj 35 evaluate_def, bind_def, AllCaseEqs(), COND_RATOR, return_def]
+  gvs[cj 36 evaluate_def, bind_def, AllCaseEqs(), COND_RATOR, return_def]
   >- (qpat_x_assum `select_result _ _ _ _ _ = _` mp_tac >>
       qmatch_goalsub_abbrev_tac `select_result _ _ ibaser _ _` >>
       `!j p. ibaser <> PlaceR (MemoryPlace j p)` by simp[Abbr `ibaser`] >>
@@ -1059,9 +1046,7 @@ Resume intcall_args_defaults_scope_with_code_addr[subscript]:
         _ /\ select_result cx ty r sb s = (INL r',t) ==> _` mp_tac >>
       POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]))
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[attribute]:
   strip_tac >> strip_tac >> gen_tac >>
   simp[cj 8 well_typed_expr_def] >> strip_tac >> gen_tac >> gvs[] >>
@@ -1069,11 +1054,11 @@ Resume intcall_args_defaults_scope_with_code_addr[attribute]:
   (impl_tac >- metis_tac[]) >>
   disch_then (qspec_then `cx` strip_assume_tac) >>
   (conj_tac
-   >- (pure_rewrite_tac[cj 36 evaluate_def] >>
+   >- (pure_rewrite_tac[cj 37 evaluate_def] >>
        irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
        rpt gen_tac >> disch_tac >> BETA_TAC >> metis_tac[]) >>
    rpt strip_tac >>
-   gvs[cj 36 evaluate_def, bind_def, AllCaseEqs()] >>
+   gvs[cj 37 evaluate_def, bind_def, AllCaseEqs()] >>
    `!j p. res <> PlaceR (MemoryPlace j p)` by metis_tac[] >>
    qpat_x_assum `select_result _ _ _ _ _ = _` mp_tac >>
    qpat_x_assum `!j p. res <> _` mp_tac >>
@@ -1081,9 +1066,7 @@ Resume intcall_args_defaults_scope_with_code_addr[attribute]:
      _ /\ select_result cx ty r sb s = (INL r',t) ==> _` mp_tac >>
    POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[pop]:
   strip_tac >> strip_tac >> gen_tac >> disch_tac >> gen_tac >>
   sg `IS_SOME (type_place_target (defaults_env tenv) target)`
@@ -1101,7 +1084,7 @@ Resume intcall_args_defaults_scope_with_code_addr[pop]:
   >- (irule intcall_args_nonlocal_base_scope >>
       rpt strip_tac >> gvs[EVERY_MEM] >>
       metis_tac[intcall_args_target_indices_typed]) >>
-  simp_tac bool_ss [Once eval_base_place_eqs, evaluate_def, bind_assoc] >>
+  simp_tac bool_ss [cj 39 evaluate_def, eval_target_place_eq, bind_assoc] >>
   conj_tac
   >- (irule intcall_args_scope_bind >> reverse conj_tac
       >- first_assum ACCEPT_TAC >>
@@ -1118,9 +1101,7 @@ Resume intcall_args_defaults_scope_with_code_addr[pop]:
   impl_tac >- (first_x_assum drule >> simp[]) >>
   strip_tac >> disch_tac >> first_x_assum drule >> simp[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[builtin]:
   strip_tac >> strip_tac >> gen_tac >>
   simp[cj 9 well_typed_expr_def] >> strip_tac >> gen_tac >>
@@ -1138,8 +1119,8 @@ Resume intcall_args_defaults_scope_with_code_addr[builtin]:
     (drule_then (qspec_then `cx` assume_tac)) >>
   reverse conj_tac
   >- (rpt strip_tac >>
-      gvs[cj 37 evaluate_def, ignore_bind_def, bind_def, return_def, AllCaseEqs()]) >>
-  pure_rewrite_tac[cj 37 evaluate_def, ignore_bind_def] >>
+      gvs[cj 38 evaluate_def, ignore_bind_def, bind_def, return_def, AllCaseEqs()]) >>
+  pure_rewrite_tac[cj 38 evaluate_def, ignore_bind_def] >>
   irule intcall_args_scope_bind >> reverse conj_tac
   >- simp[type_check_def, assert_def, return_def, raise_def] >>
   rpt gen_tac >> disch_tac >> BETA_TAC >>
@@ -1203,17 +1184,15 @@ Resume intcall_args_defaults_scope_with_code_addr[builtin]:
                evaluation_state_component_equality])) >>
   simp[return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[typebuiltin]:
   strip_tac >> strip_tac >> gen_tac >>
   simp[cj 10 well_typed_expr_def] >> strip_tac >> gen_tac >> gvs[] >>
   first_x_assum (drule_all_then assume_tac) >>
   reverse conj_tac
   >- (rpt strip_tac >>
-      gvs[cj 39 evaluate_def, ignore_bind_def, bind_def, return_def, AllCaseEqs()]) >>
-  pure_rewrite_tac[cj 39 evaluate_def, ignore_bind_def] >>
+      gvs[cj 40 evaluate_def, ignore_bind_def, bind_def, return_def, AllCaseEqs()]) >>
+  pure_rewrite_tac[cj 40 evaluate_def, ignore_bind_def] >>
   irule intcall_args_scope_bind >> reverse conj_tac
   >- simp[type_check_def, assert_def, return_def, raise_def] >>
   rpt gen_tac >> disch_tac >> BETA_TAC >>
@@ -1223,16 +1202,14 @@ Resume intcall_args_defaults_scope_with_code_addr[typebuiltin]:
   Cases_on `evaluate_type_builtin cx blt target (MAP expr_type es) v'` >>
   simp[return_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[cons]:
   strip_tac >> strip_tac >> gvs[] >> reverse conj_tac >- metis_tac[] >>
   gen_tac >> simp[Once well_typed_expr_def] >> strip_tac >> gen_tac >>
   qpat_x_assum `!tenv. well_typed_expr _ e ==> _`
     (drule_all_then (qspec_then `cx` strip_assume_tac)) >>
   first_x_assum (drule_all_then assume_tac) >>
-  pure_rewrite_tac[cj 50 evaluate_def] >>
+  pure_rewrite_tac[cj 51 evaluate_def] >>
   irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
   rpt gen_tac >> disch_tac >> BETA_TAC >>
   irule intcall_args_scope_bind >> reverse conj_tac
@@ -1241,16 +1218,14 @@ Resume intcall_args_defaults_scope_with_code_addr[cons]:
   irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
   simp[return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[fields_cons]:
   strip_tac >> strip_tac >> gvs[] >>
   gen_tac >> simp[Once well_typed_expr_def] >> strip_tac >> gen_tac >>
   qpat_x_assum `!tenv. well_typed_expr _ e ==> _`
     (drule_all_then (qspec_then `cx` strip_assume_tac)) >>
   first_x_assum (drule_all_then assume_tac) >>
-  pure_rewrite_tac[cj 50 evaluate_def] >>
+  pure_rewrite_tac[cj 51 evaluate_def] >>
   irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
   rpt gen_tac >> disch_tac >> BETA_TAC >>
   irule intcall_args_scope_bind >> reverse conj_tac
@@ -1259,21 +1234,17 @@ Resume intcall_args_defaults_scope_with_code_addr[fields_cons]:
   irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
   simp[return_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[place_global]:
   PairCases_on `id` >> disch_tac >> gen_tac >> disch_tac >> gen_tac >>
   conj_tac
-  >- (rpt gen_tac >> simp[cj 30 evaluate_def,
+  >- (rpt gen_tac >> simp[cj 31 evaluate_def,
         vyperLookupStorageScopesTheory.lookup_global_with_scopes] >>
       Cases_on `lookup_global cx id0 id1 s` >> simp[]) >>
-  simp[cj 30 evaluate_def] >>
+  simp[cj 31 evaluate_def] >>
   metis_tac[vyperLocalAccessFrameTheory.lookup_global_not_memory]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[place_subscript]:
   strip_tac >> strip_tac >> gen_tac >>
   simp[cj 7 well_typed_expr_def] >>
@@ -1284,7 +1255,7 @@ Resume intcall_args_defaults_scope_with_code_addr[place_subscript]:
   disch_then (qspec_then `cx` strip_assume_tac) >>
   first_x_assum (drule_all_then (qspec_then `cx` strip_assume_tac)) >>
   (conj_tac
-  >- (pure_rewrite_tac[cj 35 evaluate_def] >>
+  >- (pure_rewrite_tac[cj 36 evaluate_def] >>
       irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       irule intcall_args_scope_bind >> reverse conj_tac
@@ -1300,7 +1271,7 @@ Resume intcall_args_defaults_scope_with_code_addr[place_subscript]:
       rpt gen_tac >> disch_tac >> BETA_TAC >>
       gvs[bind_def, AllCaseEqs(), COND_RATOR, return_def] >> metis_tac[]) >>
   rpt strip_tac >>
-  gvs[cj 35 evaluate_def, bind_def, AllCaseEqs(), COND_RATOR, return_def]
+  gvs[cj 36 evaluate_def, bind_def, AllCaseEqs(), COND_RATOR, return_def]
   >- (qpat_x_assum `select_result _ _ _ _ _ = _` mp_tac >>
       qmatch_goalsub_abbrev_tac `select_result _ _ ibaser _ _` >>
       `!j p. ibaser <> PlaceR (MemoryPlace j p)` by simp[Abbr `ibaser`] >>
@@ -1315,9 +1286,7 @@ Resume intcall_args_defaults_scope_with_code_addr[place_subscript]:
         _ /\ select_result cx ty r sb s = (INL r',t) ==> _` mp_tac >>
       POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]))
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[place_rest]:
   markerLib.RESUME_TAC >> ntac 2 strip_tac >> rpt gen_tac >>
   disch_then (DISJ_CASES_THEN2 assume_tac (qx_choose_then `vt` mp_tac))
@@ -1339,11 +1308,11 @@ Resume intcall_args_defaults_scope_with_code_addr[place_rest]:
   (impl_tac >- metis_tac[]) >>
   disch_then (qspec_then `cx` strip_assume_tac) >>
   conj_tac
-  >- (pure_rewrite_tac[cj 36 evaluate_def] >>
+  >- (pure_rewrite_tac[cj 37 evaluate_def] >>
       irule intcall_args_scope_bind >> reverse conj_tac >- simp[] >>
       rpt gen_tac >> disch_tac >> BETA_TAC >> metis_tac[]) >>
   rpt strip_tac >>
-  gvs[cj 36 evaluate_def, bind_def, AllCaseEqs()] >>
+  gvs[cj 37 evaluate_def, bind_def, AllCaseEqs()] >>
   `!j p. res <> PlaceR (MemoryPlace j p)` by metis_tac[] >>
   qpat_x_assum `select_result _ _ _ _ _ = _` mp_tac >>
   qpat_x_assum `!j p. res <> _` mp_tac >>
@@ -1351,9 +1320,7 @@ Resume intcall_args_defaults_scope_with_code_addr[place_rest]:
     _ /\ select_result cx ty r sb s = (INL r',t) ==> _` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[code_slice_args]:
   simp_tac bool_ss [TL] >>
   irule intcall_args_scope_bind >> reverse conj_tac
@@ -1380,9 +1347,7 @@ Resume intcall_args_defaults_scope_with_code_addr[code_slice_args]:
   rpt gen_tac >> simp[lift_sum_def, bind_def, return_def, vyperMiscTheory.sum_CASE_rator] >>
   BasicProvers.FULL_CASE_TAC >> simp[bind_def, return_def, raise_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume intcall_args_defaults_scope_with_code_addr[call]:
   strip_tac >> strip_tac >> gen_tac >> disch_tac >> gen_tac >>
   sg `well_typed_exprs (defaults_env tenv) es`
@@ -1497,9 +1462,8 @@ Resume intcall_args_defaults_scope_with_code_addr[call]:
         metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP, MEM]) >>
     simp[intcall_args_create_operands_scope])
 QED
-*)
 
-(* Finalise intcall_args_defaults_scope_with_code_addr[local] *)
+Finalise intcall_args_defaults_scope_with_code_addr[local]
 
 Theorem intcall_args_defaults_scope_mutual_from_actions:
   (!r. (!id path. r <> PlaceR (MemoryPlace id path)) ==>
@@ -1548,7 +1512,6 @@ Theorem intcall_args_defaults_scope_mutual_from_actions:
       (!s r t. eval_expr cx e s = (INL r,t) ==>
         !id path. r <> PlaceR (MemoryPlace id path)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   drule_all_then strip_assume_tac intcall_args_defaults_scope_with_code_addr >>
   rpt conj_tac
@@ -1567,8 +1530,6 @@ Proof
       (impl_tac >- first_assum ACCEPT_TAC) >>
       disch_then (qspec_then `cx` (fn th => ACCEPT_TAC (CONJ (cj 1 th) (cj 2 th))))) >>
   first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Theorem intcall_args_defaults_scope_action[local]:
@@ -7895,7 +7856,6 @@ Theorem intcall_args_defaults_source_setup[local]:
     bind (eval_exprs cxd ds) (\vs src. next src.scopes vs src)
       (ee with gas_obs := gs))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
   drule_then assume_tac exprBodyPreCallSafetyPropsTheory.expr_body_pre_mods_call_evaluation_safe >>
@@ -7943,8 +7903,6 @@ Proof
   `EVERY (\e. expr_body_pre_mods mods cd cxd ed e ee) ds` by simp[EVERY_MEM] >>
   drule_all_then (map_every assume_tac o CONJUNCTS) intcall_args_default_scope_replay >>
   rpt (conj_tac THEN1 first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
 Theorem intcall_args_defaults_machine_setup[local]:
