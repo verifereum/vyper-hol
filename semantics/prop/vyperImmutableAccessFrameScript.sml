@@ -106,7 +106,7 @@ Proof
   drule write_place_key_frame >> simp[]
 QED
 
-Theorem extend_array_place_key_frame[local]:
+Theorem extend_array_place_key_frame:
   extend_array_place cx p v st = (res,st') /\
   (!path. p <> ImmutablePlace src id path) ==>
   ^immutable_observation cx src id st' =
