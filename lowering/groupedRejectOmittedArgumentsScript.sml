@@ -83,7 +83,6 @@ Triviality row22_model_default_syntax:
   well_typed_exprs (artifact_env art [(NONE,tops)] NONE) ds /\
   (!e. MEM e ds ==> ~supported_expr_exists (const_name_root cx) e)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule loweringShapePropsTheory.classify_functions_external_source >> strip_tac >>
   fs[constSubstTheory.subst_consts_fn_def] >-
@@ -111,8 +110,6 @@ Proof
   drule public_getter_defaults >>
   simp[constSubstCorrectTheory.subst_consts_exprs_map,
        constSubstCorrectTheory.frame_well_typed_exprs_every]
-*)
-  cheat
 QED
 
 Triviality row22_model_context:
