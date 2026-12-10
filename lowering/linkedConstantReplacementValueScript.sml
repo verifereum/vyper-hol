@@ -23,7 +23,6 @@ Theorem checked_linked_constant_replacement_value:
     FLOOKUP (get_source_immutables src imms) id = SOME (tv,v) /\
     constant_value mods imms r = SOME v
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!env E ref dst.
     (!src id v. declared_constant mods src id /\
@@ -79,11 +78,8 @@ Proof
            res_tac >> fs[])
      >> suspend "replacement_structure") >>
   suspend "checked_ordered_fold"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume checked_linked_constant_replacement_value[replacement_structure]:
   markerLib.RESUME_TAC
   >> FIRST
@@ -99,6 +95,11 @@ Resume checked_linked_constant_replacement_value[replacement_structure]:
        Cases_on `constant_values mods ref es` >> gvs[well_typed_expr_def],
      rename1 `well_typed_expr env (TypeBuiltin ty bt target es)` >>
        Cases_on `constant_values mods ref es` >> gvs[well_typed_expr_def],
+     rename1 `well_typed_expr env (IfExp ty test yes no)` >>
+       Cases_on `constant_value mods ref test` >> gvs[well_typed_expr_def] >>
+       rename1 `constant_value mods ref test = SOME cv` >> Cases_on `cv` >> gvs[] >>
+       Cases_on `constant_value mods ref yes` >>
+       Cases_on `constant_value mods ref no` >> gvs[],
      rename1 `well_typed_expr env (Subscript ty e ix)` >>
        `well_typed_expr env e` by
          (qpat_assum `!ty a b. _ /\ well_typed_expr _ (Subscript ty a b) ==> _`
@@ -116,9 +117,7 @@ Resume checked_linked_constant_replacement_value[replacement_structure]:
   rename1 `MEM a (if risky_builtin bt then [RiskyAcc] else [])` >>
   Cases_on `risky_builtin bt` >> fs[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume checked_linked_constant_replacement_value[checked_ordered_fold]:
   qabbrev_tac `good = \s n e. ?ts vis init ty slot tv v.
     ALOOKUP mods s = SOME ts /\
@@ -369,5 +368,4 @@ Resume checked_linked_constant_replacement_value[checked_ordered_fold]:
   qexistsl [`ts`,`vis`,`init`,`ty`,`slot`,`tv`,`v`] >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE first_assum (qspec_then `imms` ACCEPT_TAC))
 QED
-*)
-(* Finalise checked_linked_constant_replacement_value *)
+Finalise checked_linked_constant_replacement_value
