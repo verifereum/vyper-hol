@@ -17,7 +17,6 @@ QED
 Theorem runtime_constant_expr_body_full_ok_mods:
   runtime_constant_expr source_mods e ==> body_expr_full_ok_mods mods exps cx e
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   completeInduct_on `expr_size e` >> Cases_on `e` >> rpt strip_tac >>
   gvs[PULL_FORALL, runtime_constant_expr_def, EVERY_MEM]
   >~ [`body_expr_full_ok_mods _ _ _ (TopLevelName _ _)`] >-
@@ -28,6 +27,9 @@ Proof
     (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (IfExp _ _ _ _)`] >-
     (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >> first_x_assum irule >> simp[])
+  >~ [`body_expr_full_ok_mods _ _ _ (IfExp _ _ _ _)`] >-
+    (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >>
+     first_x_assum irule >> simp[constant_expr_runtime_constant])
   >~ [`body_expr_full_ok_mods _ _ _ (Subscript _ _ _)`] >-
     (irule body_subscript_case_full >> rpt strip_tac >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (Attribute _ _ _)`] >-
@@ -56,6 +58,4 @@ Proof
      gvs[runtime_constant_builtin_def, constant_builtin_def]) >>
   irule body_builtin_case_full >> rpt strip_tac >> gvs[every_body_expr_full_ok_mods] >>
   Cases_on `es` >> fs[builtin_args_length_ok_def, type_check_def, assert_def]
-*)
-  cheat
 QED

@@ -7,7 +7,6 @@ Theorem subst_const_runtime_constant:
   (!id r. ALOOKUP env id = SOME r ==> constant_expr mods r) ==>
   runtime_constant_expr mods (subst_consts_expr env e)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `!ms exp. ms = mods /\ runtime_constant_expr ms exp ==>
     runtime_constant_expr ms (subst_consts_expr env exp)` suffices_by
@@ -20,6 +19,8 @@ Proof
      metis_tac[constant_expr_runtime_constant]) >>
   `!e. bool_literal_expr e ==> bool_literal_expr (subst_consts_expr env e)` by
     (Cases >> simp[bool_literal_expr_def, subst_consts_expr_def]) >>
+  `!e. constant_expr mods e ==> constant_expr mods (subst_consts_expr env e)` by
+    (rpt strip_tac >> irule (cj 1 subst_consts_constant_expr) >> simp[] >> metis_tac[]) >>
   `!es. EVERY (constant_expr mods) es ==>
     EVERY (constant_expr mods) (subst_consts_exprs env es)` by
     metis_tac[subst_consts_constant_expr] >>
@@ -31,6 +32,4 @@ Proof
   fs[subst_consts_exprs_map, EVERY_MAP, combinTheory.o_DEF, EVERY_MEM] >>
   rpt strip_tac >> gvs[MEM_MAP] >> res_tac >> fs[] >>
   metis_tac[]
-*)
-  cheat
 QED
