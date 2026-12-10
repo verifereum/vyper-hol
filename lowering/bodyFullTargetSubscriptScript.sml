@@ -533,7 +533,6 @@ Theorem immutable_target_operand_frame[local]:
   copy_old_operand sn arg /\ eval_operand arg t2 = SOME w /\
   op_taint tn2 arg = {} /\ op_prov G2 arg = NONE
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   conj_tac >- (rw[copy_old_operand_def] >> metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
   conj_tac >-
@@ -541,8 +540,6 @@ Proof
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   Cases_on `arg` >> fs[ghost_kept_at_def,op_taint_def,op_prov_def] >>
   metis_tac[]
-*)
-  cheat
 QED
 
 Theorem immutable_target_extend_state[local]:
@@ -624,6 +621,16 @@ Proof
   simp[SF CONJ_ss]
 QED
 
+Theorem immutable_target_array_compile_suffix[local]:
+  compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (r,sb) /\
+  compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
+  SND (SND rb) = SOME (ValPT (ArrayT et bd)) /\
+  lower_value compile_expr cenv (expr_type e) e sm = (iop,sn) ==>
+  target_subscript_suffix cenv e rb iop sn = (r,sb)
+Proof
+  strip_tac >> drule target_subscript_compile_decompose >> simp[]
+QED
+
 Theorem immutable_target_subscript_sim_full:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -642,7 +649,6 @@ Theorem immutable_target_subscript_sim_full:
   imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cenv cx env (SubscriptTarget bt e) es
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> simp[imm_target_place_sim_full_def] >> rpt gen_tac >> strip_tac >>
   qpat_assum `type_place_target _ (SubscriptTarget _ _) = _`
     (strip_assume_tac o REWRITE_RULE [type_place_target_SubscriptTarget]) >>
@@ -678,22 +684,15 @@ Proof
     (SubscriptTarget (gas_shadow_target _) (gas_shadow_expr _)) shadow_sa = _`
     (mp_then (Pos last) mp_tac target_subscript_compile_cut) >>
   simp[compile_expr_ci_mono, gas_shadow_expr_type] >> strip_tac >>
-  `cs_extends sa sm /\ cs_extends sm sn /\ cs_extends sn sb /\
-   sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_var <= sn.cs_next_var /\
-   cs_extends shadow_sa shadow_sm /\ cs_extends shadow_sm shadow_sn /\
-   cs_extends shadow_sn shadow_sb` by fs[ci_mono_def] >>
-  `fn_has_code sa sm func /\ fn_has_code sm sb func /\
-   fn_has_code sm sn func /\ fn_has_code sn sb func` by
-    metis_tac[fn_has_code_split, cs_extends_trans] >>
+  (* Only the base split is unconditional: lower_value need not have run. *)
+  `fn_has_code sa sm func /\ fn_has_code sm sb func` by
+    (irule fn_has_code_split >> fs[ci_mono_def]) >>
   `fn_has_code shadow_sa shadow_sm shadow_func /\
-   fn_has_code shadow_sm shadow_sn shadow_func` by
-    metis_tac[fn_has_code_split, cs_extends_trans] >>
+   fn_has_code shadow_sm shadow_sb shadow_func` by
+    (irule fn_has_code_split >> fs[ci_mono_def]) >>
   suspend "base"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume immutable_target_subscript_sim_full[base]:
   drule_then (fn th => RULE_ASSUM_TAC (REWRITE_RULE[th, GSYM bind_assoc]) >>
                        REWRITE_TAC[th, GSYM bind_assoc])
@@ -736,9 +735,7 @@ Resume immutable_target_subscript_sim_full[base]:
   simp[Abbr `childR`] >> rpt strip_tac >>
   Cases_on `res` >> fs[expr_exit_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume immutable_target_subscript_sim_full[index]:
   qx_genl_tac [`marks`, `res`, `mid1`, `G1`, `tn1`, `t1`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -749,6 +746,37 @@ Resume immutable_target_subscript_sim_full[index]:
     (?src id path. res = INL (ImmutablePlace src id path) /\ _) /\ _`
     (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> gvs[] >>
+  (* The successful base run identifies the compiled descriptor, not just
+     the static place type. Both compilations now take the index branch. *)
+  `SND (SND rb) = SOME (ValPT (ArrayT et bd))` by
+    (qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
+       imm_target_post H ctx func cenv cx es sa sm s0 mid1 src id path _ rb t1 /\ _`
+       (qspec_then `storage_trace_horizon mid1.storage_trace` (drule_then strip_assume_tac)) >>
+     qpat_x_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE[imm_target_post_def]) >>
+     first_assum ACCEPT_TAC) >>
+  `target_subscript_suffix cenv e rb iop sn = (r,sb)` by
+    (irule immutable_target_array_compile_suffix >> simp[] >>
+     qexistsl_tac [`bt`,`sa`,`sm`] >> simp[]) >>
+  `target_subscript_suffix (gas_shadow_env T cenv) (gas_shadow_expr e)
+     rb iop shadow_sn = (r,shadow_sb)` by
+    (irule immutable_target_array_compile_suffix >> simp[gas_shadow_expr_type] >>
+     qexistsl_tac [`gas_shadow_target bt`,`shadow_sa`,`shadow_sm`] >>
+     simp[gas_shadow_expr_type]) >>
+  `ci_mono sa sm /\ ci_mono sm sn /\ ci_mono sn sb` by
+    (irule target_subscript_compile_intervals >>
+     qexistsl_tac [`bt`,`cenv`,`e`,`iop`,`r`,`rb`] >> simp[]) >>
+  `ci_mono shadow_sa shadow_sm /\ ci_mono shadow_sm shadow_sn /\
+   ci_mono shadow_sn shadow_sb` by
+    (irule target_subscript_compile_intervals >>
+     qexistsl_tac [`gas_shadow_target bt`,`gas_shadow_env T cenv`,`gas_shadow_expr e`,`iop`,`r`,`rb`] >>
+     simp[gas_shadow_expr_type]) >>
+  `fn_has_code sa sm func /\ fn_has_code sm sn func /\ fn_has_code sn sb func` by
+    (irule target_subscript_interval_code >> simp[]) >>
+  `fn_has_code shadow_sa shadow_sm shadow_func /\
+   fn_has_code shadow_sm shadow_sn shadow_func /\
+   fn_has_code shadow_sn shadow_sb shadow_func` by
+    (irule target_subscript_interval_code >> simp[]) >>
   qabbrev_tac `p = ImmutablePlace src id path` >>
   `mid1 with gas_obs := [] = mid1` by
     simp[evaluation_state_component_equality] >>
@@ -779,9 +807,7 @@ Resume immutable_target_subscript_sim_full[index]:
     (drule_all body_expr_full_ok_linked_simulation >> simp[]) >>
   suspend "index_run"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume immutable_target_subscript_sim_full[index_run]:
   `!fn inst s. frag_reachable ctx func t1 fn inst s ==>
     dalloca_fmp_headroom inst s` by
@@ -807,12 +833,18 @@ Resume immutable_target_subscript_sim_full[index_run]:
      simp[Once bind_def] >>
      `mid1 with gas_obs := gs = mid1 with gas_obs := gs` by simp[] >>
      simp[Once bind_def] >> gvs[]) >>
+  `sa.cs_next_var <= sm.cs_next_var /\ sm.cs_next_var <= sn.cs_next_var /\
+   sa.cs_next_id <= sm.cs_next_id` by fs[ci_mono_def] >>
   `local_ptrs_reserved cenv sm` by
-    metis_tac[local_ptrs_reserved_next_var] >>
+    (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
   `return_buf_frame d cenv sm t1` by
-    (irule return_buf_frame_frame >>
-     qexistsl_tac [`cenv`, `s0`, `sa`] >>
-     fs[imm_target_post_def] >> metis_tac[]) >>
+    (qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
+       imm_target_post H ctx func cenv cx es sa sm s0 mid1 src id path _ rb t1 /\ _`
+       (qspec_then `storage_trace_horizon mid1.storage_trace` (drule_then strip_assume_tac)) >>
+     qpat_x_assum `imm_target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE[imm_target_post_def]) >>
+     irule return_buf_frame_frame >>
+     qexistsl_tac [`cenv`, `s0`, `sa`] >> simp[]) >>
   qpat_x_assum `expr_sim_full _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sm`, `sn`, `shadow_sm`, `shadow_sn`, `iop`,
@@ -858,9 +890,7 @@ Resume immutable_target_subscript_sim_full[index_run]:
         (MATCH_ACCEPT_TAC o MATCH_MP expr_exit_INR_retype)) >>
   fs[halt_exit_def]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume immutable_target_subscript_sim_full[tail]:
   qx_genl_tac [`marks2`,`res2`,`mid2`,`G2`,`tn2`,`t2`] >>
   BETA_TAC >> strip_tac >> disj1_tac >>
@@ -971,10 +1001,6 @@ Resume immutable_target_subscript_sim_full[tail]:
     (drule_all_then mp_tac immutable_path_value_type >> simp[]) >>
   Cases_on `a` >> gvs[value_has_type_def] >>
   rename1 `evaluate_subscripts itv current path = INL (ArrayV av)` >>
-  `target_subscript_suffix cenv e rb iop sn = (r,sb)` by
-    (qpat_assum `compile_get_target_ptr compile_expr cenv (SubscriptTarget bt e) sa = (r,sb)`
-       (mp_tac o MATCH_MP target_subscript_compile_decompose) >>
-     simp[] >> TRY (disch_then ACCEPT_TAC)) >>
   `type_memory_bytes cenv et = type_memory_size etv` by
     (mp_tac (Q.INST [`es` |-> `mid2`, `ty` |-> `et`, `rt` |-> `etv`]
        expr_sim_inv_mods_memory_bytes) >> simp[]) >>
@@ -988,9 +1014,7 @@ Resume immutable_target_subscript_sim_full[tail]:
   qpat_x_assum `r = (_,_,_)` SUBST_ALL_TAC >>
   suspend "run_tail"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume immutable_target_subscript_sim_full[run_tail]:
   `!l. FST rb <> Label l` by
     drule_all_then ACCEPT_TAC target_subscript_typed_base_not_label_mods >>
@@ -1046,9 +1070,7 @@ Resume immutable_target_subscript_sim_full[run_tail]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   suspend "tail_post"
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume immutable_target_subscript_sim_full[tail_post]:
   conj_tac >-
     (qpat_assum `cenv.ce_is_ctor` (fn ctor =>
@@ -1080,9 +1102,7 @@ Resume immutable_target_subscript_sim_full[tail_post]:
   qpat_assum `target_place_type cenv bt = SOME (ValPT (ArrayT et (Dynamic n)))`
     (fn ty => simp[NoAsms,Once allocLimitsTheory.target_through_dynarray_def,ty])
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume immutable_target_subscript_sim_full[frames]:
   gen_tac >> strip_tac >>
   `valid_horizon cx st0 H mid1.storage_trace` by
@@ -1115,6 +1135,5 @@ Resume immutable_target_subscript_sim_full[frames]:
     (INST_TYPE [beta |-> ``:256``] wordArgsPtrTheory.ghost_kept_at_wb_trans)) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
 
-(* Finalise immutable_target_subscript_sim_full *)
+Finalise immutable_target_subscript_sim_full
