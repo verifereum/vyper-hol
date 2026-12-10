@@ -57,6 +57,61 @@ Proof
   simp[machine_frame_pop_memory_place]
 QED
 
+Theorem state_rel_frame_eval_base_place:
+  state_rel_frame R (eval_base_place cx bt) =
+  state_rel_frame R (eval_target_reference cx bt)
+Proof
+  simp[state_rel_frame_def, eval_base_place_reference_bridge]
+QED
+
+Theorem machine_frame_extend_memory_place:
+  state_rel_frame machine_frame (extend_array_place cx (MemoryPlace id path) v)
+Proof
+  Cases_on `v` >> simp[extend_array_place_def, machine_frame_primitives] >>
+  rename1 `ArrayV a` >> Cases_on `a` >>
+  simp[extend_array_place_def, machine_frame_primitives] >>
+  irule machine_frame_bind >> simp[machine_frame_place_type_value] >>
+  qx_gen_tac `tv` >> irule machine_frame_bind >> simp[machine_frame_read_place] >>
+  qx_gen_tac `old` >>
+  rpt (CASE_TAC >> simp[machine_frame_primitives]) >>
+  irule machine_frame_sequence >>
+  simp[machine_frame_primitives, machine_frame_write_memory_place]
+QED
+
+Theorem machine_frame_local_array_update:
+  ~toplevel_target bt /\
+  state_rel_frame machine_frame (eval_target_reference cx bt) /\
+  (!s pv anc t u p w.
+    eval_target_reference cx bt s = (INL (pv,anc),t) /\
+    get_place pv u = (INL p,w) ==>
+    state_rel_frame machine_frame (eval_expr cx e)) /\
+  (!id path v. state_rel_frame machine_frame (mutate (MemoryPlace id path) v)) ==>
+  state_rel_frame machine_frame
+    (do (pv,anc) <- eval_target_reference cx bt;
+        p <- get_place pv;
+        r <- eval_expr cx e;
+        v <- read_result cx r;
+        recheck_target_indices cx anc;
+        mutate p v
+     od)
+Proof
+  strip_tac >> irule state_rel_frame_bind_guarded >>
+  simp[machine_frame_def, pairTheory.FORALL_PROD] >> rpt strip_tac >>
+  (* Establish the memory root at capture, before evaluating the RHS. *)
+  rename1 `eval_target_reference cx bt st = (INL (pv,_),mid)` >>
+  `eval_base_place cx bt st = (INL pv,mid)` by
+    (simp[eval_base_place_reference_bridge] >> goal_assum drule) >>
+  drule_all eval_base_place_local >> strip_tac >> gvs[] >>
+  irule state_rel_frame_bind_guarded >>
+  simp[machine_frame_def, machine_frame_get_place] >> rpt strip_tac >>
+  `state_rel_frame machine_frame (eval_expr cx e)` by metis_tac[] >>
+  gvs[get_place_def, return_def] >>
+  irule machine_frame_bind >> simp[] >> gen_tac >>
+  irule machine_frame_bind >> simp[machine_frame_read_result] >> gen_tac >>
+  irule machine_frame_sequence >> simp[vyperEvalFrameTheory.machine_frame_recheck_target_indices]
+QED
+
+
 Theorem machine_frame_stmt_append:
   ~toplevel_target bt /\
   state_rel_frame machine_frame (eval_target_place cx bt) /\
