@@ -565,16 +565,13 @@ Theorem compile_expr_mapping_subscript_parts:
   compile_expr cenv ty (Subscript ann obj idx) sa = (vv,sb) /\
   place_type cenv obj = MapPT kt vt /\
   ~copies_subscript_base cenv obj idx ==>
-  ?bvv sm key sn hashed sp slot.
+  ?bvv sm hashed sp slot.
     compile_expr cenv ty obj sa = (bvv,sm) /\
-    lower_value compile_expr cenv (expr_type idx) idx sm = (key,sn) /\
-    (if is_bytestring_type kt then compile_keccak256_key key F sn
-     else (key,sn)) = (hashed,sp) /\
+    lower_mapping_key compile_expr cenv kt idx sm = (hashed,sp) /\
     compile_mapping_subscript (vv_operand bvv) hashed sp = (slot,sb) /\
     vv = LocatedValue ann (mk_ptr slot
       (case vv_location bvv of SOME loc => loc | NONE => LocMemory))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   qpat_x_assum `~copies_subscript_base _ _ _` (fn th =>
     qpat_x_assum `compile_expr _ _ (Subscript _ _ _) _ = _` mp_tac >>
@@ -582,19 +579,14 @@ Proof
          compile_subscript_def, comp_bind_def, comp_return_def,
          vyperASTTheory.expr_size_def, vyperASTTheory.expr_type_def]) >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  qpat_x_assum `lower_value cb cenv ity idx sm = _` mp_tac >>
-  `lower_value
-     (expr_child_callback (expr_size idx + (expr_size obj + (type_size ann + 1)) + cenv_defaults_size cenv)
-        compile_expr) cenv (expr_type idx) idx =
-   lower_value compile_expr cenv (expr_type idx) idx` by
-    (irule exprCallbackContractsTheory.lower_value_callback_contract >>
-     simp[exprCallbackContractsTheory.expr_callbacks_agree_def,
-          FUN_EQ_THM, exprCallBoundsTheory.expr_child_callback_def]) >>
-  simp[SF ETA_ss] >> strip_tac >>
-  Cases_on `is_bytestring_type kt` >> gvs[comp_return_def] >>
-  goal_assum (drule_at Any) >> simp[]
-*)
-  cheat
+  rename1 `lower_mapping_key _ _ _ _ sm = (hashed,sp)` >>
+  `lower_mapping_key
+     (expr_child_callback
+       (cenv_defaults_size cenv + (expr_size idx + (expr_size obj + (type_size ann + 1))))
+       compile_expr) cenv kt idx sm =
+   lower_mapping_key compile_expr cenv kt idx sm` by
+    (irule lower_mapping_key_cong >> simp[expr_child_callback_def]) >>
+  qexistsl_tac [`hashed`, `sp`, `slot`] >> gvs[SF ETA_ss]
 QED
 
 Theorem compile_mapping_operand_not_label:
