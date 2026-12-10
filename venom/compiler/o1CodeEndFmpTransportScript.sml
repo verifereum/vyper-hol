@@ -1484,22 +1484,6 @@ Proof
   gvs[] >> drule_all ld_revert_pair_suffix_opcode >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  qabbrev_tac `vraw = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>` >>
-  `?eom. max_live_eom C = SOME eom` by
-    (fs[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
-  `fmp_stage_ctx rpolicy D C C' vraw vs' fmp eom` by
-    fs[fmp_stage_ctx_def, Abbr `vraw`] >>
-  simp[code_end_offset_ok_def] >> rpt strip_tac >>
-  drule ptr_raw_reachable_frame >> strip_tac >>
-  `active_inst fn inst vs` by metis_tac[scfg_frame_reachable_active] >>
-  drule_all fmp_stage_coverage >> strip_tac >>
-  drule_all fmp_codecopy_coverage_reflect >> strip_tac >>
-  fs[code_end_offset_ok_def, Abbr `vraw`] >> metis_tac[]
-QED
-*)
 Theorem fmp_lowering_code_end_relocate_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -1516,7 +1500,18 @@ Theorem fmp_lowering_code_end_relocate_static:
     (raw_reachable (vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>)) C ==>
   code_end_offset_ok (raw_reachable vs') C'
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `vraw = vs' with <| vs_fmp := fmp; vs_initial_fmp := fmp |>` >>
+  `?eom. max_live_eom C = SOME eom` by
+    (fs[o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
+  `fmp_stage_ctx rpolicy D C C' vraw vs' fmp eom` by
+    fs[fmp_stage_ctx_def, Abbr `vraw`] >>
+  simp[code_end_offset_ok_def] >> rpt strip_tac >>
+  drule ptr_raw_reachable_frame >> strip_tac >>
+  `active_inst fn inst vs` by metis_tac[scfg_frame_reachable_active] >>
+  drule_all fmp_stage_coverage >> strip_tac >>
+  drule_all fmp_codecopy_coverage_reflect >> strip_tac >>
+  fs[code_end_offset_ok_def, Abbr `vraw`] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
