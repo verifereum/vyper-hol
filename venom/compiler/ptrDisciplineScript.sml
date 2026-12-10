@@ -121,36 +121,6 @@ Proof
   gvs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]
 QED
 
-(* MEMTOP observes the memory size, which the static layout changes, and
-   GETFMP/SETFMP/RETFMP the free memory pointer, which FmpLowering changes.
-   FMP_PARAM reads a parameter like PARAM but is no pointer root, so a
-   pointer passed through it would escape the discipline.
-   Pointer arithmetic takes no Label operand: the pass's base-pointer
-   analysis follows ADD and SUB only on Var and Lit operands, so a
-   pointer offset by a label would not keep its allocation live.
-   ISTORE records its address in vs_immutables, so its address (and
-   ILOAD's) is never a pointer; the lowering addresses immutables from a
-   fixed region.
-   Forced alloca positions are taken as given by the layout, so two forced
-   allocas that are live together can overlap; the lowering never forces
-   any.
-   Every definition of a pointer variable is a pointer definition: a
-   root, or pointer arithmetic, ASSIGN or PHI on a pointer.  The pointer
-   variables are a set of names, so a name with a non-pointer definition
-   on a path the run never takes is a pointer, and MakeSSA would split
-   that definition into a non-pointer the inserted PHI merges with the
-   pointer.  Likewise a DALLOCA or pointer PARAM output is no ALLOCA
-   output, so renaming cannot separate an alloca root from a parameter
-   root that shares its name.
-   Both rules bind only observed variables (fn_obs): Vyper's merge of a
-   ternary's array references (vyperlang/vyper#5282) assigns a pointer on
-   one edge and 0 on the other to a variable that only flows, through
-   ASSIGN and PHI, into variables nothing reads.
-   A PHI that merges a pointer merges only pointers.  A value may derive
-   from both an ALLOCA and a PARAM or DALLOCA (an aggregate IfExp whose
-   arms are a memory-passed argument and a literal), but it is never a
-   store address: the pass's points-to analysis ignores PARAM and DALLOCA,
-   so a store through it would count as a must-kill of the ALLOCA. *)
 (* The observed variables: those an instruction other than ASSIGN or PHI
    reads, DALLOCA outputs, and the operands of an ASSIGN or PHI with an
    observed output.  An unobserved variable's value reaches nothing but
@@ -189,6 +159,36 @@ Definition phi_ptr_ok_def:
        !v. MEM (Var v) inst.inst_operands ==> v IN fn_pv P fn)
 End
 
+(* MEMTOP observes the memory size, which the static layout changes, and
+   GETFMP/SETFMP/RETFMP the free memory pointer, which FmpLowering changes.
+   FMP_PARAM reads a parameter like PARAM but is no pointer root, so a
+   pointer passed through it would escape the discipline.
+   Pointer arithmetic takes no Label operand: the pass's base-pointer
+   analysis follows ADD and SUB only on Var and Lit operands, so a
+   pointer offset by a label would not keep its allocation live.
+   ISTORE records its address in vs_immutables, so its address (and
+   ILOAD's) is never a pointer; the lowering addresses immutables from a
+   fixed region.
+   Forced alloca positions are taken as given by the layout, so two forced
+   allocas that are live together can overlap; the lowering never forces
+   any.
+   Every definition of a pointer variable is a pointer definition: a
+   root, or pointer arithmetic, ASSIGN or PHI on a pointer.  The pointer
+   variables are a set of names, so a name with a non-pointer definition
+   on a path the run never takes is a pointer, and MakeSSA would split
+   that definition into a non-pointer the inserted PHI merges with the
+   pointer.  Likewise a DALLOCA or pointer PARAM output is no ALLOCA
+   output, so renaming cannot separate an alloca root from a parameter
+   root that shares its name.
+   Both rules bind only observed variables (fn_obs): Vyper's merge of a
+   ternary's array references (vyperlang/vyper#5282) assigns a pointer on
+   one edge and 0 on the other to a variable that only flows, through
+   ASSIGN and PHI, into variables nothing reads.
+   A PHI that merges a pointer merges only pointers.  A value may derive
+   from both an ALLOCA and a PARAM or DALLOCA (an aggregate IfExp whose
+   arms are a memory-passed argument and a literal), but it is never a
+   store address: the pass's points-to analysis ignores PARAM and DALLOCA,
+   so a store through it would count as a must-kill of the ALLOCA. *)
 Definition fn_ptr_ok_def:
   fn_ptr_ok P fn <=>
     fn.fn_forced_alloc_positions = FEMPTY /\
