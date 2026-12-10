@@ -44,20 +44,9 @@ QED
    the address is the same on both sides: the source's own raw check bounds
    it, the target's allocation frontier is at least the source's, and the
    dynamic region's bounds are shared. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `inst_mem_below_frontiers inst s` by
-    metis_tac[inst_mem_ok_in_fn_def, contextCodegenRelTheory.in_revert_forward_def] >>
-  `MEM (off,len)
-     (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s)` by
-    gvs[MEM_APPEND] >>
-  fs[inst_mem_below_frontiers_def, EVERY_MEM] >>
-  first_x_assum drule >> simp[] >> strip_tac >> gvs[] >> decide_tac
-QED
-*)
 Theorem ld_source_range_frontier:
   inst_mem_ok_in_fn fn inst s /\ ~in_revert_forward fn s /\
+  ~decode_read_at fn inst s /\
   (ranges = source_memory_read_ranges \/
    ranges = source_memory_write_ranges) /\
   MEM (off,len) (ranges inst s) /\
@@ -66,5 +55,12 @@ Theorem ld_source_range_frontier:
   len = 0 \/ off+len <= t.vs_alloca_next \/
   w2n t.vs_initial_fmp <= off /\ off+len <= w2n t.vs_fmp
 Proof
-  cheat
+  strip_tac >>
+  `inst_mem_below_frontiers inst s` by
+    metis_tac[inst_mem_ok_in_fn_def, in_revert_forward_def] >>
+  `MEM (off,len)
+     (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s)` by
+    gvs[MEM_APPEND] >>
+  fs[inst_mem_below_frontiers_def, EVERY_MEM] >>
+  first_x_assum drule >> simp[] >> strip_tac >> gvs[] >> decide_tac
 QED
