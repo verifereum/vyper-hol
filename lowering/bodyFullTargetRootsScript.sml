@@ -380,17 +380,14 @@ Theorem immutable_target_subscript_source:
     bind (eval_expr cx idx) (\raw. bind (read_result cx raw) (\v.
       bind (extend_place cx (PlaceR p) (ValueSubscript v)) get_place)))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
-  strip_tac >> simp[FUN_EQ_THM, Once evaluate_def] >> gen_tac >>
-  simp[Once evaluate_def, Once evaluate_def, bind_def] >>
-  Cases_on `eval_base_place cx bt x` >> Cases_on `q` >> simp[] >>
+  strip_tac >>
+  simp[FUN_EQ_THM, eval_target_place_eq, cj 4 eval_base_place_eqs, bind_assoc] >>
+  qx_gen_tac `st` >>
+  Cases_on `eval_base_place cx bt st` >>
+  rename1 `eval_base_place cx bt st = (res,st')` >>
+  Cases_on `res` >> simp[bind_def] >>
   drule_all immutable_target_base_place_result >> strip_tac >>
-  simp[get_place_def, return_def] >>
-  Cases_on `eval_expr cx idx r` >> Cases_on `q` >> simp[] >>
-  rename1 `eval_expr cx idx r = (INL raw,ix)` >>
-  Cases_on `read_result cx raw ix` >> Cases_on `q` >> simp[]
-*)
-  cheat
+  simp[get_place_def, return_def]
 QED
 
 Theorem immutable_target_extend:
