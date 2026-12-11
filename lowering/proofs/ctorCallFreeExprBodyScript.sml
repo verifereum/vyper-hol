@@ -5,18 +5,6 @@ Ancestors
   ctorCallFreeRules ctorCallFreeCallbacks e2eDeployDefs supportedExprTraverse
   exprSimHypsDefs
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  strip_tac >> gen_tac >> strip_tac >> simp[compile_expr_body_def] >>
-  rpt (pairarg_tac >> gvs[]) >> IF_CASES_TAC >> simp[] >>
-  `P JNZ /\
-   P JMP /\
-   P ASSIGN` by simp[] >>
-  metis_tac[every_state_insts_fresh_var, every_state_insts_fresh_label,
-    every_state_insts_new_block, opcode_every_emit_inst, SND]
-QED
-*)
 Theorem outcomes_free_ifexp_body[local]:
   P INVALID /\ P JNZ /\ P JMP /\ P ASSIGN ==>
   (
@@ -36,7 +24,18 @@ Theorem outcomes_free_ifexp_body[local]:
         (IfExp ety cond_e then_e else_e) st)))
   )
 Proof
-  cheat
+  strip_tac >> strip_tac >> fs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  Cases_on `is_word_type ety` >>
+  simp[compile_expr_body_def, expr_type_def, LET_THM] >>
+  rpt (ho_match_mp_tac (REWRITE_RULE [comp_bind_def, LET_THM] every_state_insts_bind)
+       >> conj_tac
+       >- simp[every_state_insts_fresh_var, every_state_insts_fresh_label,
+               every_state_insts_new_block, opcode_every_emit_inst,
+               every_state_insts_return, opcode_every_merge_else_edge,
+               every_state_insts_ignore_bind, opcode_every_merge_then_edge,
+               opcode_every_emit_void] >>
+       gen_tac >> BETA_TAC) >>
+  simp[]
 QED
 
 (* Direct helper contracts are guarded by the actual parent constructor;
