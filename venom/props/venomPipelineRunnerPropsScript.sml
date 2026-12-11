@@ -355,7 +355,10 @@ Proof
        subst_label_map_fn_o1_structural]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+Theorem run_o1_fn_pass_fold_structural[local]:
+  run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
+    o1_fn_passes unit s fn labels data_relabels = SOME result ==>
+  o1_fn_structural_output (FST result)
 Proof
   strip_tac >>
   qpat_x_assum
@@ -448,14 +451,6 @@ Proof
                `VP_CFGNormalization`,`observed9`] >>
      simp[venomPassScheduleTheory.fn_pass_tag_def]) >>
   gvs[venomFnScheduleRunnerTheory.run_configured_fn_pass_fold_def]
-QED
-*)
-Theorem run_o1_fn_pass_fold_structural[local]:
-  run_configured_fn_pass_fold execute_configured_fn_pass rpolicy
-    o1_fn_passes unit s fn labels data_relabels = SOME result ==>
-  o1_fn_structural_output (FST result)
-Proof
-  cheat
 QED
 
 Theorem filter_replace_other_name[local]:

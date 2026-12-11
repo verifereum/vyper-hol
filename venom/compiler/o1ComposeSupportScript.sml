@@ -72,7 +72,11 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+Theorem source_entry_shape:
+  unit_wf u /\ o1_source_unit_ok u /\ unit_entry_no_params u /\
+  MEM fn u.cu_context.ctx_functions /\
+  u.cu_context.ctx_entry = SOME fn.fn_name ==>
+  entry_fn_no_return fn /\ entry_fn_no_params fn
 Proof
   strip_tac >>
   `entry_fn_no_params fn` by metis_tac[unit_entry_no_params_def] >>
@@ -91,15 +95,6 @@ Proof
   fs[contextCodegenRelTheory.entry_fn_no_ret_def, EVERY_MEM, fn_insts_def,
      fn_insts_blocks_MEM] >>
   metis_tac[]
-QED
-*)
-Theorem source_entry_shape:
-  unit_wf u /\ o1_source_unit_ok u /\ unit_entry_no_params u /\
-  MEM fn u.cu_context.ctx_functions /\
-  u.cu_context.ctx_entry = SOME fn.fn_name ==>
-  entry_fn_no_return fn /\ entry_fn_no_params fn
-Proof
-  cheat
 QED
 
 Theorem source_internal_shape:
@@ -174,7 +169,9 @@ QED
 (* unit_wf gives every block a terminator at its end and closes jumps
    over the function's blocks; with o1_source_unit_ok's label positions
    and no PHI, label operands are local and no first block has a PHI. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+Theorem o1_source_unit_label_refs_no_phi:
+  unit_wf u /\ o1_source_unit_ok u ==>
+  unit_label_refs_ok u /\ unit_first_block_no_phi u
 Proof
   strip_tac >>
   `!fn. MEM fn u.cu_context.ctx_functions ==>
@@ -197,13 +194,6 @@ Proof
   `MEM inst (fn_insts f)` by
     (Cases_on `f.fn_blocks` >> gvs[fn_insts_def, fn_insts_blocks_def]) >>
   gvs[EVERY_MEM] >> res_tac
-QED
-*)
-Theorem o1_source_unit_label_refs_no_phi:
-  unit_wf u /\ o1_source_unit_ok u ==>
-  unit_label_refs_ok u /\ unit_first_block_no_phi u
-Proof
-  cheat
 QED
 
 Theorem entry_shape_from_members:
