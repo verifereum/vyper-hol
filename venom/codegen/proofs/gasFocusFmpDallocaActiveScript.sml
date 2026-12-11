@@ -3,7 +3,7 @@ Theory gasFocusFmpDallocaActive
 Ancestors
   gasFocusFmpCutSites gasFocusFmpDallocaLedger
   fmpStageFmpStepsDallocaFrame fmpStageFmpStepsLive fmpStageOpFrame
-  fmpStageReclaimSound fmpStageRel fmpLowerSequenceExec
+  fmpStageReclaimSound fmpStageRel fmpStageRelWithMarks fmpLowerSequenceExec
   o1LowerDloadRelocationKernel o1PassContract dftContractGas
   fmpSourceErasedPoint fmpStageFmpStepsRetpcErasedLive fmpRestoreEraseShape
   fmpRestoreEraseProps fmpRestoreErase fmpStepStack fmpStepAnalysis fmpStepSupply
@@ -19,7 +19,7 @@ Theorem focus_fmp_dalloca_active_upto:
   wf_function fn /\ ssa_form fn /\ all_reachable fn /\
   active_inst fn inst s /\ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
   step_inst k C inst s = OK s1 /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
+  fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ eb = fmp_frame_base raw0 stk /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   fmp_stage_root infos ctx fn = SOME (rl,rp) /\
@@ -49,7 +49,7 @@ Theorem focus_fmp_dalloca_active_upto:
   j = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
     (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions (SUC s.vs_inst_idx) /\
   sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) ==>
-  fmp_frame_rel sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
+  fmp_frame_rel_with_marks sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
     (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
     (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
 Proof
@@ -95,5 +95,10 @@ Proof
      metis_tac[]) >>
   `EVERY (\v. ~MEM v (MAP (\r. r.fr_mark) regions)) [plus31;mask;aligned;runner;out]` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all fmp_dalloca_frame_at >> simp[]
+  mp_tac (SIMP_RULE bool_ss [COND_CLAUSES] (Q.INST [
+    `marked` |-> `T`, `tn` |-> `tn`, `t` |-> `t`, `t1` |-> `t1`,
+    `p` |-> `sz + 31w`, `m` |-> `~31w`, `a` |-> `n2w z : 256 word`]
+      fmp_dalloca_frame_at_core)) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[])) >>
+  fs[]
 QED

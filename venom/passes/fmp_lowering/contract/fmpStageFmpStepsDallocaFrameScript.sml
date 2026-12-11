@@ -8,7 +8,7 @@ Ancestors
   livenessDefs venomWf fmpStageDallocaInput fmpRestoreEraseShape fmpRestoreErase
   fmpRestoreEraseProps
 
-Triviality fmp_dalloca_frame_at_core:
+Theorem fmp_dalloca_frame_at_core:
  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ all_reachable fn /\
  MEM s.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ active_inst fn inst s /\

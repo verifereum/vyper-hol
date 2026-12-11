@@ -103,7 +103,7 @@ Proof
   IF_CASES_TAC >> gvs[] >> qexists_tac `seed` >> simp[]
 QED
 
-Triviality fmp_dalloca_saved_extend_core:
+Theorem fmp_dalloca_saved_extend_core:
   !stk ts.
   (if marked then fmp_saved_rel_with_marks else fmp_saved_rel) C' sm fmp0 raw0 stk ts /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= b) stk /\
