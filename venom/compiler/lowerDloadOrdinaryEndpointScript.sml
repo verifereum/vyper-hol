@@ -12,6 +12,7 @@ Ancestors
   lowerDloadSafetyRelation lowerDloadSafetyScalarEffects
   lowerDloadOracleCallAssembly o1PassContract venomInst
   venomExecSemantics ptrDiscipline lowerDloadSafetyValues lowerDloadSafetyUpdates
+  lowerDloadSafetyRestore lowerDloadSourceInterface o1SafeUpto
   venomState memLocDefs pointerConfinedDefs finite_map list words venomLayout
 Overload ceil32[local] = “venomLayout$ceil32”
 
@@ -246,16 +247,40 @@ val ld_pure_tac =
 
 val ld_write_tac = ld_effect_tac >> ld_ghost_tac;
 
-(* TEMPORARILY CHEATED - scratch break count, job 2003625 proof
+Theorem ld_sync_ordinary_effect:
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\ fmp_free_ctx C /\
+  mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
+  EVERY (\f. !j a. j < LENGTH f.lf_Q /\ EL j f.lf_Q = SOME a ==>
+    j IN P f.lf_fn.fn_name) (f::fs) /\
+  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+  inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DLOAD /\
+  inst.inst_opcode <> DLOADBYTES /\ step_inst fuel C' inst t = OK ts ==>
+  ?ss H'. step_inst fuel C inst s = OK ss /\
+    ld_vars P A (f with <|lf_src := ss; lf_tgt := ts; lf_H := H';
+      lf_tv := (step_taint inst s ss tn).t_var|>) /\
+    ld_memory lo A (step_taint inst s ss tn) ss ts /\
+    ld_nonghost (step_taint inst s ss tn) ss ts /\
+    ld_ghost_ok (dyn_floor C vs0) A H' (step_prov PG G inst ss) /\
+    ld_dyn_agree (dyn_floor C vs0) (step_taint inst s ss tn).t_mem
+      ss.vs_memory ts.vs_memory /\
+    (!a. a IN FRANGE H' ==> a IN FDOM A) /\
+    ss.vs_allocas = s.vs_allocas /\ ts.vs_allocas = t.vs_allocas /\
+    ss.vs_alloca_next = s.vs_alloca_next /\ ts.vs_alloca_next = t.vs_alloca_next /\
+    ss.vs_current_bb = s.vs_current_bb /\ ts.vs_current_bb = t.vs_current_bb /\
+    ss.vs_prev_bb = s.vs_prev_bb /\ ts.vs_prev_bb = t.vs_prev_bb
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `MEM inst (fn_insts fn)` by
     (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
-  `inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
-   inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
-   inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  (Cases_on `inst.inst_opcode = SETFMP`
+   >- (`ptr_discipline_upto lo (SUC (LENGTH vs0.vs_gas_readings)) C vs0` by
+         metis_tac[ptr_discipline_upto_whole] >>
+       mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
+         ld_sync_restore_effect_at) >> ld_effect_tac)) >>
+  drule_all ld_fn_ptr_excluded_opcodes >> simp[MEM] >> strip_tac >>
   (Cases_on `inst.inst_opcode = DALLOCA`
    >- (mp_tac ld_sync_dalloca_effect >> ld_effect_tac)) >>
   (Cases_on `MEM inst.inst_opcode
@@ -362,33 +387,6 @@ Proof
             fs[is_terminator_def]]) >>
   qpat_x_assum `step_inst fuel C' inst t = OK ts` mp_tac >>
   simp[step_inst_non_invoke, Once step_inst_base_def]
-QED
-*)
-Theorem ld_sync_ordinary_effect:
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ fmp_free_ctx C /\
-  mem_inv dload_headroom_ok C vs0 /\ ~in_revert_forward fn s /\
-  EVERY (\f. !j a. j < LENGTH f.lf_Q /\ EL j f.lf_Q = SOME a ==>
-    j IN P f.lf_fn.fn_name) (f::fs) /\
-  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-  inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DLOAD /\
-  inst.inst_opcode <> DLOADBYTES /\ step_inst fuel C' inst t = OK ts ==>
-  ?ss H'. step_inst fuel C inst s = OK ss /\
-    ld_vars P A (f with <|lf_src := ss; lf_tgt := ts; lf_H := H';
-      lf_tv := (step_taint inst s ss tn).t_var|>) /\
-    ld_memory lo A (step_taint inst s ss tn) ss ts /\
-    ld_nonghost (step_taint inst s ss tn) ss ts /\
-    ld_ghost_ok (dyn_floor C vs0) A H' (step_prov PG G inst ss) /\
-    ld_dyn_agree (dyn_floor C vs0) (step_taint inst s ss tn).t_mem
-      ss.vs_memory ts.vs_memory /\
-    (!a. a IN FRANGE H' ==> a IN FDOM A) /\
-    ss.vs_allocas = s.vs_allocas /\ ts.vs_allocas = t.vs_allocas /\
-    ss.vs_alloca_next = s.vs_alloca_next /\ ts.vs_alloca_next = t.vs_alloca_next /\
-    ss.vs_current_bb = s.vs_current_bb /\ ts.vs_current_bb = t.vs_current_bb /\
-    ss.vs_prev_bb = s.vs_prev_bb /\ ts.vs_prev_bb = t.vs_prev_bb
-Proof
-  cheat
 QED
 
 (* The singleton consumer retains the full endpoint, even with no successor. *)

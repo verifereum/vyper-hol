@@ -4,7 +4,8 @@ Ancestors
   lowerDloadPtrRawReachable lowerDloadPtrDalloca unitMemInv ctxLookupAgree
   runtimeProvenanceSources contextActiveInstProps unitLabelMapIdentity
   fmpRestoreRuntime frameRelocationGuardedValues ptrDiscipline
-  venomState venomExecProps venomExecSemantics finite_map words pred_set list
+  concretizeLayoutCutSafe o1SafeUpto gasOracleReplay
+  venomState venomInst venomExecProps venomExecSemantics finite_map words pred_set list
 
 Theorem frame_raw_fmp_floor:
   EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
@@ -17,11 +18,13 @@ Proof
   fs[mem_inv_raw_reachable, raw_mem_ok_def] >> metis_tac[]
 QED
 
-Theorem frame_unique_dalloca_prov_floor:
+Theorem frame_unique_dalloca_prov_floor_upto:
   !vs0 ctx stk PG G tn fn inst s.
   frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-  EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
-  mem_inv raw_mem_ok ctx vs0 ==>
+  (!stk PG G tn fn inst s.
+    frame_reachable vs0 ctx stk PG G tn fn inst s /\
+    gas_cut n vs0 s /\ inst.inst_opcode = DALLOCA ==>
+    w2n vs0.vs_initial_fmp <= w2n s.vs_fmp) /\ gas_cut n vs0 s ==>
   (!v d site. FILTER (\a. MEM v a.inst_outputs) (fn_insts fn) = [d] /\
      d.inst_opcode = DALLOCA /\ FLOOKUP G v = SOME site ==>
      w2n vs0.vs_initial_fmp <= FST site) /\
@@ -37,21 +40,34 @@ Proof
   >> suspend "ret"
 QED
 
-Resume frame_unique_dalloca_prov_floor[next]:
+Resume frame_unique_dalloca_prov_floor_upto[next]:
   rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
+  `gas_cut n vs0 s` by
+    (irule gas_cut_readings_mono >> qexists_tac `s'` >> fs[gas_cut_def] >>
+     irule step_inst_noninvoke_readings_le >> metis_tac[]) >>
+  qpat_x_assum `_ ==> _ /\ EVERY _ stk` mp_tac >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
   rpt strip_tac >> fs[step_prov_def] >> drule set_prov_source >> strip_tac
   >- metis_tac[] >>
   `MEM inst (FILTER (\a. MEM v a.inst_outputs) (fn_insts fn))` by
     (simp[MEM_FILTER] >> metis_tac[active_inst_mem_fn_insts]) >>
   `inst.inst_opcode = DALLOCA` by gvs[] >>
-  `w2n vs0.vs_initial_fmp <= w2n s.vs_fmp` by
-    (drule_all frame_raw_fmp_floor >> simp[]) >>
+  `w2n vs0.vs_initial_fmp <= w2n s.vs_fmp` by metis_tac[] >>
   fs[dalloca_step_success] >>
   gvs[out_prov_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE]
 QED
 
-Resume frame_unique_dalloca_prov_floor[block]:
+Resume frame_unique_dalloca_prov_floor_upto[block]:
   rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
+  `gas_cut n vs0 s` by
+    (drule enters_block_readings >> strip_tac >>
+     irule gas_cut_readings_mono >> qexists_tac `s'` >> fs[gas_cut_def] >>
+     `inst.inst_opcode <> INVOKE` by (strip_tac >> gvs[is_terminator_def]) >>
+     irule step_inst_noninvoke_readings_le >> metis_tac[]) >>
+  qpat_x_assum `_ ==> _ /\ EVERY _ stk` mp_tac >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
   rpt strip_tac >>
   Cases_on `lookup_block s'.vs_current_bb fn.fn_blocks` >> gvs[entry_prov_def]
   >- metis_tac[] >>
@@ -63,15 +79,39 @@ Resume frame_unique_dalloca_prov_floor[block]:
   gvs[]
 QED
 
-Resume frame_unique_dalloca_prov_floor[call]:
-  rpt strip_tac >> gvs[] >> metis_tac[]
+Resume frame_unique_dalloca_prov_floor_upto[call]:
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  drule gas_setup_callee_readings >> drule enters_block_readings >>
+  rpt strip_tac >> fs[gas_cut_def] >> simp[] >> metis_tac[]
 QED
 
-Resume frame_unique_dalloca_prov_floor[ret]:
+Resume frame_unique_dalloca_prov_floor_upto[ret]:
+  rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
+  `gas_cut n vs0 s` by
+    (irule gas_cut_readings_mono >> qexists_tac `s'` >> fs[gas_cut_def] >>
+     irule return_readings_le >> metis_tac[]) >>
   rpt strip_tac >> gvs[FLOOKUP_DRESTRICT] >> metis_tac[]
 QED
 
-Finalise frame_unique_dalloca_prov_floor
+Finalise frame_unique_dalloca_prov_floor_upto
+
+Theorem frame_unique_dalloca_prov_floor:
+  !vs0 ctx stk PG G tn fn inst s.
+  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+  EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
+  mem_inv raw_mem_ok ctx vs0 ==>
+  (!v d site. FILTER (\a. MEM v a.inst_outputs) (fn_insts fn) = [d] /\
+     d.inst_opcode = DALLOCA /\ FLOOKUP G v = SOME site ==>
+     w2n vs0.vs_initial_fmp <= FST site) /\
+  EVERY (\c. !v d site. FILTER (\a. MEM v a.inst_outputs) (fn_insts c.cf_fn) = [d] /\
+     d.inst_opcode = DALLOCA /\ FLOOKUP c.cf_prov v = SOME site ==>
+     w2n vs0.vs_initial_fmp <= FST site) stk
+Proof
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  drule frame_unique_dalloca_prov_floor_upto >>
+  disch_then (qspec_then `SUC (LENGTH vs0.vs_gas_readings)` mp_tac) >>
+  simp[] >> metis_tac[frame_raw_fmp_floor]
+QED
 
 Theorem dload_boundary_core_restore:
   dload_boundary_core fl lo fs V Ws PG PH G H tn un s t cs ds /\

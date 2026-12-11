@@ -4,6 +4,7 @@ Ancestors lowerDloadMemoryWritePointEffect[qualified] lowerDloadDescriptorObserv
   lowerDloadSafetyAmbient lowerDloadSafetyRelation lowerDloadSafetyValues contextActiveInstProps
   lowerDloadSafetyWriteAssembly lowerDloadRangeTransport
   lowerDloadSafetyKernel lowerDloadSafetyAllocBounds lowerDloadOracleCallAssembly
+  lowerDloadSourceInterface
   memLocDefs pointerConfinedDefs
   unitMemInv unitTransformDefs ptrDiscipline contextCodegenRel
   venomInst venomState finite_map pred_set list words arithmetic venomWf pair
@@ -37,7 +38,13 @@ Proof
   fs[raw_mem_ok_def, dalloca_no_wrap_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999867 tactic-timeout
+Theorem ld_sync_ordinary_raw_pointwise:
+  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  ld_global lo A (f::fs) /\ o1_ctx_shape C /\
+  mem_inv dload_headroom_ok C vs /\
+  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+  raw_mem_ok C fn inst s /\ ~in_revert_forward fn s ==>
+  raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
 Proof
   strip_tac >>
   `fn_shape_ok fn` by
@@ -45,7 +52,8 @@ Proof
   `MEM inst (fn_insts fn)` by
     (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
-  `inst.inst_opcode <> DRET` by metis_tac[fn_ptr_ok_def] >>
+  `inst.inst_opcode <> DRET` by
+    (drule_all ld_fn_ptr_excluded_opcodes >> simp[MEM]) >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
   `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_ambient_headroom] >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
@@ -118,14 +126,3 @@ Resume ld_sync_ordinary_raw_pointwise[ranges]:
   metis_tac[]
 QED
 Finalise ld_sync_ordinary_raw_pointwise
-*)
-Theorem ld_sync_ordinary_raw_pointwise:
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\
-  mem_inv dload_headroom_ok C vs /\
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
-  raw_mem_ok C fn inst s /\ ~in_revert_forward fn s ==>
-  raw_mem_ok C fn inst t /\ inst_mem_below_frontiers inst t
-Proof
-  cheat
-QED

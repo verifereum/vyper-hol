@@ -8,6 +8,7 @@ Ancestors
   gasFocusLowerDloadAssignmentParamNext gasFocusLowerDloadObservationalReadNext
   gasFocusLowerDloadLogNext gasFocusLowerDloadStorageWriteNext
   gasFocusLowerDloadResidualDataEffect gasFocusLowerDloadExternalSingletonEffect
+  lowerDloadSafetyRestore gasCount
   lowerDloadNormalDispatch lowerDloadSafetyAdvance lowerDloadSafetyLocations
   lowerDloadPublicTrace lowerDloadReturnOrdinary lowerDloadEnvelopeControl
   lowerDloadSafetyRelation lowerDloadReturnAlignment lowerDloadDefs
@@ -17,6 +18,23 @@ Ancestors
   contextCodegenRel venomInst venomWf venomExecProofs opcodeClass list arithmetic
 Libs
   lowerDloadReturnPackageLib
+
+Theorem ld_body_input_gas_cut[local]:
+  step_inst fuel C' inst t = OK u /\
+  run_block_non_phis fuel C' bb (u with vs_inst_idx := SUC t.vs_inst_idx) = z /\
+  ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v)) ==>
+  gas_cut n vs t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `LENGTH u.vs_gas_readings <= LENGTH t.vs_gas_readings` by
+    (qspecl_then [`fuel`,`C'`,`inst`,`t`] mp_tac (cj 1 gas_count_suffix) >>
+     simp[gas_count_suffix_def, LENGTH_DROP] >> decide_tac) >>
+  qspecl_then [`fuel`,`C'`,`bb`,`u with vs_inst_idx := SUC t.vs_inst_idx`]
+    mp_tac (cj 1 (cj 2 gas_count_suffix)) >>
+  qpat_x_assum `(?v. z = OK v /\ _) \/ _` strip_assume_tac >>
+  simp[gas_count_suffix_def] >> strip_tac >>
+  fs[gas_cut_def, LENGTH_DROP] >> decide_tac
+QED
 
 Theorem ld_focus_noninvoke_body_next:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
@@ -100,7 +118,8 @@ Proof
       EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD]` >- suspend "read" >>
   Cases_on `inst.inst_opcode = LOG` >- suspend "log" >>
   Cases_on `MEM inst.inst_opcode [SSTORE;TSTORE]` >- suspend "storage" >>
-  Cases_on `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP] \/
+  Cases_on `inst.inst_opcode = SETFMP \/
+    MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP] \/
     MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`
   >- suspend "residual" >> suspend "complement"
 QED
@@ -159,12 +178,16 @@ Resume ld_focus_noninvoke_body_next[storage]:
 QED
 Resume ld_focus_noninvoke_body_next[residual]:
   `pre_fmp_syntax_ok fn` by (drule ld_sync_head >> simp[] >> metis_tac[EVERY_MEM]) >>
-  qpat_x_assum `MEM inst.inst_opcode _ \/ MEM inst.inst_opcode _`
+  `gas_cut n vs s` by (drule_all ld_body_input_gas_cut >> simp[gas_cut_def]) >>
+  `ptr_discipline_upto lo n C vs /\ mem_inv dload_headroom_ok C vs` by
+    fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+  qpat_x_assum `inst.inst_opcode = SETFMP \/ MEM inst.inst_opcode _ \/ MEM inst.inst_opcode _`
     (let fun effect th fact = assume_tac fact >>
            drule_all (REWRITE_RULE [HD, TL, NOT_CONS_NIL]
              (Q.INST [`fs0` |-> `fs`] (BETA_RULE th)))
-     in DISJ_CASES_THEN2 (effect ld_focus_residual_data_effect)
-                        (effect ld_focus_external_singleton_effect)
+     in DISJ_CASES_THEN2 (fn fact => assume_tac fact >> drule_all ld_sync_restore_effect_at)
+          (DISJ_CASES_THEN2 (effect ld_focus_residual_data_effect)
+                            (effect ld_focus_external_singleton_effect))
      end) >>
   disch_then (qx_choose_then `ss` (qx_choose_then `H'` strip_assume_tac)) >>
   `step_inst fuel C inst s = OK ss` by metis_tac[step_inst_non_invoke] >>
@@ -248,7 +271,7 @@ Resume ld_focus_noninvoke_body_next[complement]:
      simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> strip_tac >>
      simp[lower_dload_inst_supply_def] >> rpt (CASE_TAC >> simp[])) >>
   `F` suffices_by simp[] >>
-  qpat_x_assum `~(MEM inst.inst_opcode _ \/ MEM inst.inst_opcode _)` mp_tac >>
+  qpat_x_assum `~(inst.inst_opcode = SETFMP \/ MEM inst.inst_opcode _ \/ MEM inst.inst_opcode _)` mp_tac >>
   rpt (qpat_x_assum `~MEM inst.inst_opcode _` mp_tac) >>
   rpt (qpat_x_assum `inst.inst_opcode <> _` mp_tac) >>
   qpat_x_assum `~is_terminator inst.inst_opcode` mp_tac >>
