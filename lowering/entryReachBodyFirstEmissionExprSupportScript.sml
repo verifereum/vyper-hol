@@ -2674,22 +2674,6 @@ Proof
   simp[as_ptr_val_def] >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> rpt gen_tac >> simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
-  map_every qid_spec_tac [`b`, `x`, `a`] >>
-  ho_match_mp_tac first_emission_pair_let >>
-  (conj_tac >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[])) >>
-  gen_tac >> rpt gen_tac >> rpt IF_CASES_TAC
-  >~ [`StackValue vv_ty (Lit 0w)`] >- simp[cs_extends_refl] >>
-  Cases_on `ret_ty` >> simp[] >>
-  map_every qid_spec_tac [`b'`, `x`, `st1`] >>
-  FIRST [ho_match_mp_tac first_emission_as_ptr_val,
-         ho_match_mp_tac first_emission_as_stack_val]
-  >>~- ([`compile_type_convert`], MATCH_ACCEPT_TAC first_emission_type_convert) >>
-  ho_match_mp_tac first_emission_strong >> metis_tac[first_emission_widen_copy]
-QED
-*)
 Theorem first_emission_type_builtin_convert:
   (!ce ty e a x b. cfn ce ty e a = (x,b) ==>
     cs_extends a b /\
@@ -2707,7 +2691,30 @@ Theorem first_emission_type_builtin_convert:
      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
+  map_every qid_spec_tac [`b`, `x`, `a`] >>
+  ho_match_mp_tac first_emission_pair_let >>
+  conj_tac
+  >- first_x_assum (qspecl_then [`ce`, `expr_type (HD args)`, `HD args`] ACCEPT_TAC) >>
+  gen_tac >>
+  ho_match_mp_tac first_emission_pair_let >>
+  conj_tac
+  >- MATCH_ACCEPT_TAC (Q.SPECL [`ce`, `src_vv`] first_emission_unwrap_value) >>
+  map_every qx_gen_tac [`v`, `st1`, `x`, `b`] >>
+  IF_CASES_TAC >- simp[cs_extends_refl] >>
+  IF_CASES_TAC
+  >- (map_every qid_spec_tac [`b`, `x`, `st1`] >>
+      ho_match_mp_tac first_emission_as_ptr_val >>
+      ho_match_mp_tac first_emission_strong >> metis_tac[first_emission_widen_copy]) >>
+  IF_CASES_TAC
+  >- (map_every qid_spec_tac [`b`, `x`, `st1`] >>
+      ho_match_mp_tac first_emission_pair_let >>
+      conj_tac >- MATCH_ACCEPT_TAC first_emission_type_convert >>
+      simp[cs_extends_refl]) >>
+  Cases_on `ret_ty` >> simp[] >>
+  map_every qid_spec_tac [`b`, `x`, `st1`] >>
+  ho_match_mp_tac first_emission_as_stack_val >>
+  MATCH_ACCEPT_TAC first_emission_type_convert
 QED
 
 Theorem first_emission_abi_primitives[local]:
