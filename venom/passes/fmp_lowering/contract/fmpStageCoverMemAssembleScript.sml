@@ -348,6 +348,26 @@ Proof
   qexists_tac `bb` >> fs[] >> metis_tac[]
 QED
 *)
+(* A shared prefix cancels from the filter for any retained parameter opcode. *)
+Theorem fmp_cover_walk_parameter_tail[local]:
+  fmp_lower_indexed infos ctx runner lbl 0 s rs (pre ++ src_tail) =
+    SOME (pre ++ tail,left,s') /\
+  FILTER (\x. is_param_opcode x.inst_opcode) src_tail = [] ==>
+  FILTER (\x. is_param_opcode x.inst_opcode) tail = []
+Proof
+  simp[FILTER_EQ_NIL, EVERY_MEM] >> strip_tac >>
+  qx_gen_tac `x` >> strip_tac >> CCONTR_TAC >>
+  `MEM x.inst_opcode [GAS; PHI; PARAM; RETPC_PARAM; FMP_PARAM]` by
+    fs[is_param_opcode_iff] >>
+  `FILTER (\y. y.inst_opcode = x.inst_opcode) src_tail = []` by
+    (simp[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
+  qpat_assum `MEM x.inst_opcode _`
+    (mp_then Any mp_tac fmpStepRewriteTheory.fmp_lower_indexed_retained_opcodes) >>
+  disch_then drule >> simp[FILTER_APPEND] >>
+  disch_then (mp_tac o REWRITE_RULE [FILTER_EQ_NIL, EVERY_MEM]) >>
+  disch_then (qspec_then `x` mp_tac) >> simp[]
+QED
+
 Theorem fmp_cover_inserted_from_root_structural:
   EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -577,15 +597,18 @@ Proof
      >- (`out = lentry::lrest` by metis_tac[] >> simp[]) >>
      `lbl <> lentry.bb_label` by simp[] >>
      drule_all fmp_control_install_other >> simp[]) >>
-  `EVERY (\x. ~MEM x.inst_opcode [DALLOCA; SETFMP]) (users ++ OPTION_TO_LIST oldpc)` by
+  `EVERY (\x. is_param_opcode x.inst_opcode) (users ++ OPTION_TO_LIST oldpc)` by
     (`(case oldpc of NONE => [] | SOME j => [j]) = OPTION_TO_LIST oldpc` by
        (Cases_on `oldpc` >> simp[OPTION_TO_LIST_def]) >>
      qpat_assum `split_fmp_entry efn = _` (mp_tac o MATCH_MP split_fmp_entry_parameter_prefix) >>
-     pure_rewrite_tac[EVERY_MEM] >>
      qpat_assum `(case oldpc of NONE => [] | SOME j => [j]) = OPTION_TO_LIST oldpc`
        (pure_rewrite_tac o single) >>
-     disch_then (mk_asm "parameter") >> gen_tac >> disch_tac >>
-     asm "parameter" drule >> simp[] >> strip_tac >> simp[]) >>
+     simp[EVERY_MEM, is_param_opcode_iff, AC DISJ_COMM DISJ_ASSOC]) >>
+  `EVERY (\x. ~MEM x.inst_opcode [DALLOCA; SETFMP]) (users ++ OPTION_TO_LIST oldpc)` by
+    (pure_rewrite_tac[EVERY_MEM] >> qx_gen_tac `x` >> strip_tac >>
+     qpat_assum `EVERY (\x. is_param_opcode x.inst_opcode) _`
+       (mp_tac o Q.SPEC `x` o REWRITE_RULE [EVERY_MEM]) >>
+     simp[is_param_opcode_iff] >> strip_tac >> simp[]) >>
   `lbl = entry.bb_label ==> !j. j < LENGTH users + LENGTH (OPTION_TO_LIST oldpc) ==>
      FLOOKUP rp (lbl,j) = NONE` by
     (strip_tac >> qx_gen_tac `j` >> strip_tac >>
@@ -672,39 +695,46 @@ Proof
     ((Cases_on `lbl = entry.bb_label`
      >- (`bb = raw_entry /\ code = lentry.bb_instructions` by metis_tac[] >>
          `fn_entry_label fn = SOME lbl` by metis_tac[] >>
+         qabbrev_tac `pre = users ++ OPTION_TO_LIST oldpc` >>
+         `bb.bb_instructions = pre ++ raw_suffix /\ code = pre ++ tail` by
+           simp[Abbr `pre`] >>
+         `FILTER (\x. is_param_opcode x.inst_opcode) pre = pre` by
+           simp[FILTER_EQ_ID, Abbr `pre`] >>
+         `FILTER (\x. x.inst_opcode <> SETFMP) pre = pre` by
+           (simp[FILTER_EQ_ID, EVERY_MEM, Abbr `pre`] >> fs[EVERY_MEM]) >>
          `LENGTH (FILTER (\x. is_param_opcode x.inst_opcode) bb.bb_instructions) =
-          LENGTH users + LENGTH (OPTION_TO_LIST oldpc)` by
+          LENGTH pre` by
            (qpat_assum `split_fmp_entry fn = _` (mp_then (Pos hd) mp_tac fmp_control_entry_prefix) >>
-            disch_then drule_all >> strip_tac >> metis_tac[]) >>
-         `!xs. LENGTH (FILTER (\x. is_param_opcode x.inst_opcode) xs) =
-           LENGTH (FILTER (\x. x.inst_opcode = PARAM) xs) +
-           LENGTH (FILTER (\x. x.inst_opcode = FMP_PARAM) xs) +
-           LENGTH (FILTER (\x. x.inst_opcode = RETPC_PARAM) xs)` by
-           (rpt (pop_assum kall_tac) >> Induct >- simp[] >> gen_tac >>
-            Cases_on `h.inst_opcode` >> fs[is_param_opcode_iff] >> decide_tac) >>
-         `!op. MEM op [PARAM; RETPC_PARAM; FMP_PARAM] ==>
-          FILTER (\x. x.inst_opcode = op) code =
-          FILTER (\x. x.inst_opcode = op) bb.bb_instructions` by
-           (rpt strip_tac >>
-            `MEM op [GAS; PHI; PARAM; RETPC_PARAM; FMP_PARAM] /\ op <> SETFMP` by
-              (qpat_x_assum `MEM op _` mp_tac >> simp[] >>
-               disch_then (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >> simp[]) >>
-            drule_all fmpStepRewriteTheory.fmp_lower_indexed_retained_opcodes >>
-            disch_then SUBST1_TAC >> simp[FILTER_FILTER, CONJ_COMM] >>
-            AP_THM_TAC >> AP_TERM_TAC >> ABS_TAC >> metis_tac[]) >>
-         `LENGTH (FILTER (\x. is_param_opcode x.inst_opcode) code) =
-          LENGTH (FILTER (\x. is_param_opcode x.inst_opcode) bb.bb_instructions)` by
-           (qpat_assum `!xs. LENGTH (FILTER _ xs) = _` (pure_rewrite_tac o single) >>
-            qpat_assum `!op. MEM op _ ==> _`
-              (fn th => simp[Q.SPEC `PARAM` th, Q.SPEC `FMP_PARAM` th, Q.SPEC `RETPC_PARAM` th,
-                              IgnAsm `bb = raw_entry`, IgnAsm `code = lentry.bb_instructions`,
-                              IgnAsm `bb.bb_instructions = _`])) >>
-         `n = LENGTH users + LENGTH (OPTION_TO_LIST oldpc)` by
+            disch_then drule_all >> strip_tac >> simp[Abbr `pre`]) >>
+         `FILTER (\x. is_param_opcode x.inst_opcode) raw_suffix = []` by
+           (qpat_x_assum `LENGTH (FILTER _ bb.bb_instructions) = _` mp_tac >>
+            simp[FILTER_APPEND, IgnAsm `bb = raw_entry`]) >>
+         `FILTER (\x. is_param_opcode x.inst_opcode) suffix = []` by
+           (qpat_assum `FILTER (\x. x.inst_opcode <> SETFMP) raw_suffix = suffix`
+              (pure_rewrite_tac o single o SYM) >>
+            qpat_assum `FILTER (\x. is_param_opcode x.inst_opcode) raw_suffix = []`
+              (mp_tac o REWRITE_RULE [FILTER_EQ_NIL, EVERY_MEM]) >>
+            simp[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER]) >>
+         `fmp_lower_indexed infos ectx runner lbl 0 walk_s rs (pre ++ suffix) =
+          SOME (pre ++ tail,left,walk_s')` by
+           (qpat_assum `fmp_lower_indexed _ ectx _ _ 0 walk_s rs _ = SOME (code,_,_)` mp_tac >>
+            qpat_assum `bb.bb_label = lbl` (pure_rewrite_tac o single) >>
+            qpat_assum `bb.bb_instructions = pre ++ raw_suffix` (pure_rewrite_tac o single) >>
+            qpat_assum `code = pre ++ tail` (pure_rewrite_tac o single) >>
+            pure_rewrite_tac[FILTER_APPEND] >>
+            qpat_assum `FILTER (\x. x.inst_opcode <> SETFMP) pre = pre`
+              (pure_rewrite_tac o single) >>
+            qpat_assum `FILTER (\x. x.inst_opcode <> SETFMP) raw_suffix = suffix`
+              (pure_rewrite_tac o single) >>
+            disch_then ACCEPT_TAC) >>
+         `FILTER (\x. is_param_opcode x.inst_opcode) tail = []` by
+           (drule_all fmp_cover_walk_parameter_tail >> simp[]) >>
+         `n = LENGTH pre` by
            (qpat_assum `n = _` mp_tac >>
-            simp[IgnAsm `bb = raw_entry`, IgnAsm `code = lentry.bb_instructions`,
-                 IgnAsm `bb.bb_instructions = _`]) >>
-         qexistsl_tac [`users ++ OPTION_TO_LIST oldpc`,`raw_suffix`,`tail`] >>
-         simp[Abbr `rt`, IgnAsm `bb = raw_entry`] >> metis_tac[]) >>
+            simp[FILTER_APPEND, IgnAsm `code = lentry.bb_instructions`]) >>
+         qexistsl_tac [`pre`,`raw_suffix`,`tail`] >>
+         simp[FILTER_APPEND, Abbr `rt`, IgnAsm `bb = raw_entry`] >>
+         fs[Abbr `pre`]) >>
      drule_all fmp_cover_seed_phi_prefix >> strip_tac >>
      qabbrev_tac `p = phi_prefix_length bb.bb_instructions` >>
      `p <= LENGTH bb.bb_instructions` by
