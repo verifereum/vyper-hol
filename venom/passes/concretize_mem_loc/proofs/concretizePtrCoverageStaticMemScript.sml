@@ -206,7 +206,8 @@ Resume ptr_paired_target_static_fields[dalloca]:
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>

@@ -69,7 +69,7 @@ Proof
   drule_all ptr_log_read_descriptor >> strip_tac >>
   gen_tac >> strip_tac >> spose_not_then assume_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `MEM (Var v) inst.inst_operands` by
     (simp[] >> metis_tac[MEM_REVERSE, MEM]) >>
   `FILTER ($= (Var v)) inst.inst_operands = [Var v] /\ addr = Var v` by

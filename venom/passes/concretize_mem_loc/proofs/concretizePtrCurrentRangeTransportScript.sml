@@ -10,7 +10,7 @@ Ancestors
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[mem_read_ops_def]) >>
   qpat_x_assum `fn_ptr_ok P fn` kall_tac >>
   Cases_on `inst.inst_opcode` >>
   gvs[mem_read_ops_def, AllCaseEqs()] >>
@@ -200,7 +200,9 @@ QED
 (* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
 Proof
   strip_tac >>
-  `inst.inst_opcode <> DRET` by (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `inst.inst_opcode <> DRET` by
+    (Cases_on `inst.inst_opcode = SETFMP` >> simp[] >>
+     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `~MEM inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET]` by
     (strip_tac >> gvs[source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
