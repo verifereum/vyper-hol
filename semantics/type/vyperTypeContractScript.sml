@@ -1112,12 +1112,29 @@ Definition callee_write_ok_def:
     | _ => T
 End
 
+(* Whether place p lies in an immutable of mods. *)
+Definition immutable_place_def:
+  immutable_place mods p <=>
+    case FST (place_access p []) of
+    | TopLevelNameTarget (src,id) =>
+        (case ALOOKUP mods src of
+         | NONE => F
+         | SOME tls => is_immutable_decl id tls)
+    | _ => F
+End
+
 (* No function reachable from callee, callee included, writes p, in its
-   body or in the default arguments a call evaluates. *)
+   body or in the default arguments a call evaluates.  Python stops at an
+   unchecked call (unchecked_int_call): an @abstract function has no writes
+   of its own and a module's __init__ is not internal.  An immutable p keeps
+   every call: only a constructor writes immutables, and the immutable loop
+   frame needs the whole reach. *)
 Definition callee_writes_ok_def:
   callee_writes_ok mods p callee <=>
-    let reached = callee :: reachable_nodes (contract_call_edges mods)
-                              (LENGTH (contract_call_nodes mods)) callee in
+    let reached =
+      callee :: reachable_nodes
+                  (contract_call_edges_when (immutable_place mods p) mods)
+                  (LENGTH (contract_call_nodes mods)) callee in
       EVERY (\(src,tls).
         EVERY (\tl. case tl of
           | FunctionDecl _ _ _ _ fn _ dflts _ body =>
@@ -1145,7 +1162,9 @@ Definition stmt_loop_calls_ok_def:
     ((case it of
       | Array e =>
           (case loop_iterator_place e of
-           | SOME p => EVERY (callee_writes_ok mods p) (int_calls_stmts body)
+           | SOME p =>
+               EVERY (callee_writes_ok mods p)
+                 (int_calls_stmts_when (immutable_place mods p) body)
            | NONE => T)
       | Range _ _ => T) /\
      stmts_loop_calls_ok mods body) /\

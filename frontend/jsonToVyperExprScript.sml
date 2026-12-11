@@ -816,6 +816,16 @@ Definition resolve_override_def:
       (expr_override_map ctx) fn_key
 End
 
+(* The call of internal function fn_key, marked when fn_key is an @abstract
+   declaration (the override map's keys).
+   Mirrors Python: a call whose func type is_abstract
+   (codegen_shared/writeable_calls.py, semantics/analysis/local.py) *)
+Definition int_call_target_def:
+  int_call_target ctx fn_key =
+    IntCall (IS_SOME (ALOOKUP (expr_override_map ctx) fn_key))
+      (resolve_override ctx fn_key)
+End
+
 (* External signature metadata omits source IDs on nested nominal types.  Use
    the declaring function's module as the current type namespace. *)
 Definition signature_type_ctx_def:
@@ -1080,10 +1090,10 @@ Definition translate_module_call_def:
                   StructLit (StructT (mod_nsid, fname)) (mod_nsid, fname) kwargs'
                 else
                   (* Function call that returns a struct: library.foo() *)
-                  Call rty (IntCall (resolve_override ctx (nsid, fname))) args' NONE
+                  Call rty (int_call_target ctx (nsid, fname)) args' NONE
             | _ =>
               (* Module call: use source_id from type_decl_node *)
-              Call rty (IntCall (resolve_override ctx (nsid, fname))) args' NONE)
+              Call rty (int_call_target ctx (nsid, fname)) args' NONE)
 End
 
 Definition translate_call_def:
@@ -1112,8 +1122,8 @@ Definition translate_call_def:
            | JE_Name id _ _ _ =>
                if id = "self" then
                  Call rty
-                   (IntCall (resolve_override ctx
-                     (resolve_source_ref ctx src_id_opt, fname))) args' NONE
+                   (int_call_target ctx
+                     (resolve_source_ref ctx src_id_opt, fname)) args' NONE
                else translate_module_call ctx func args' kwargs' ret_ty src_id_opt rty
            | _ => translate_module_call ctx func args' kwargs' ret_ty src_id_opt rty)
     | _ => translate_module_call ctx func args' kwargs' ret_ty src_id_opt rty

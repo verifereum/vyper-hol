@@ -415,7 +415,7 @@ fun dest_AnnAssign tm =
   let val (id, ty, e) = dest_AnnAssign_tm tm in (dest_string id, ty, e) end
 
 val (IntCall_tm, mk_IntCall_tm, dest_IntCall_tm, is_IntCall) =
-  syntax_fns1 "vyperAST" "IntCall"
+  syntax_fns2 "vyperAST" "IntCall"
 val (ExtCall_tm, mk_ExtCall_tm, dest_ExtCall_tm, is_ExtCall) =
   syntax_fns4 "vyperAST" "ExtCall"
 val (Send_tm, mk_Send_tm, dest_Send_tm, is_Send) =
@@ -630,7 +630,7 @@ fun view_stmt tm =
   else raise ERR "view_stmt" "not a vyperAST stmt constructor"
 
 datatype call_target_view =
-    VIntCall of term
+    VIntCall of term * term
   | VExtCall of term * term * term * term
   | VSend of term
   | VRawCallTarget of term
