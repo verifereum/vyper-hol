@@ -23,6 +23,12 @@ LEAF = re.compile(r"-?\d+|True|False|0x[0-9a-f]+|empty\(.*\)|\[[-\d, ]*\]|(self\
 
 
 SNAPSHOT_ARRAY = "DynArray[uint256[2], 3]"
+WITNESS_OPERATORS = (
+    "+", "-", "*", "//", "%", "&", "|", "^",
+    "<", "<=", ">", ">=", "==", "!=", "and", "or",
+    "min", "max", "unsafe_add", "unsafe_sub", "unsafe_mul",
+    "len", "keccak256", "convert",
+)
 
 
 @dataclass(frozen=True)
@@ -37,9 +43,16 @@ class Argument:
 
 
 @dataclass(frozen=True)
+class Index:
+    text: str
+    literal: bool
+
+
+@dataclass(frozen=True)
 class Target:
     text: str
     ty: str
+    literal_index: bool = True
 
 
 @dataclass(frozen=True)
@@ -73,10 +86,6 @@ class Internal:
     def read(self) -> str:
         return self.write.target if self.read_type == DARRAY else self.write.read()
 
-    @property
-    def returns_write(self) -> bool:
-        return self.expose is None and self.returns == [self.read_type]
-
 
 class Program:
     """A random program; every expression is generated at a known type."""
@@ -88,14 +97,16 @@ class Program:
         self.internals: list[Internal] = []
         self.lines: list[str] = []
         self.active_writes: set[str] = set()
-        self.interaction_budget = int(self.rng.random() < 0.25)
+        self.witness = ((self.rng.choice(WITNESS_OPERATORS), self.rng.random() < 0.5)
+                        if self.rng.random() < 0.25 else None)
+        self.witness_prefix: list[str] = []
         self.fresh = 0
 
     def name(self, prefix: str) -> str:
         self.fresh += 1
         return f"{prefix}{self.fresh}"
 
-    def literal(self, ty: str) -> str:
+    def literal(self, ty: str, *, constant: bool = False) -> str:
         rng = self.rng
         if ty in INT_TYPES:
             bits, signed = INT_TYPES[ty]
@@ -105,7 +116,7 @@ class Program:
         if ty == "bool":
             return rng.choice(["True", "False"])
         if ty == "address":
-            return rng.choice(["msg.sender", "self", "empty(address)"])
+            return "empty(address)" if constant else rng.choice(["msg.sender", "self", "empty(address)"])
         if ty == SARRAY:
             return f"[{rng.choice([0, 1, 7])}, {rng.choice([0, 2, 9])}]"
         if ty == DARRAY:
@@ -165,29 +176,36 @@ class Program:
 
     def storage_read(self, ty: str, env: dict[str, str], depth: int) -> str | None:
         reads = [f"self.{n}" for n, t in self.storage.items() if t == ty]
-        for name, (key, value) in self.maps.items():
-            if value == ty:
-                base = f"self.{name}"
-                index = self.subscript(base, key, env, depth - 1) if depth > 0 else self.literal(key)
-                reads.append(f"{base}[{index}]")
+        indexed = {f"self.{name}": key for name, (key, value) in self.maps.items()
+                   if value == ty}
         if ty == "uint256":
-            for name, array_type in self.storage.items():
-                if array_type in (SARRAY, DARRAY):
-                    base = f"self.{name}"
-                    index = (self.subscript(base, "uint256", env, depth - 1,
-                                            capacity=2 if array_type == SARRAY else 3)
-                             if depth > 0 else
-                             str(self.rng.randrange(2 if array_type == SARRAY else 3)))
-                    reads.append(f"{base}[{index}]")
-        return self.rng.choice(reads) if reads else None
+            indexed.update({f"self.{name}": "uint256"
+                            for name, array_type in self.storage.items()
+                            if array_type in (SARRAY, DARRAY)})
+        reads += list(indexed)
+        if not reads:
+            return None
+        base = self.rng.choice(reads)
+        if base not in indexed:
+            return base
+        key = indexed[base]
+        array_type = self.storage[base[5:]] if base[5:] in self.storage else None
+        capacity = (2 if array_type == SARRAY else 3) if array_type in (SARRAY, DARRAY) else None
+        if depth > 0:
+            index = self.subscript(base, key, env, depth - 1, capacity=capacity)
+        elif capacity is None:
+            index = Index(self.literal(key), True)
+        else:
+            index = Index(str(self.rng.randrange(capacity)), True)
+        return f"{base}[{index.text}]"
 
     def subscript(self, base: str, ty: str, env: dict[str, str], depth: int,
-                  *, target: bool = False, capacity: int | None = None) -> str:
+                  *, target: bool = False, capacity: int | None = None) -> Index:
         calls = [f for f in self.internals
                  if f.returns == [ty] and (not target or base not in f.write_bases)]
         if calls and self.rng.random() < 0.3:
-            return self.internal_call(self.rng.choice(calls), env, depth,
-                                      simple_arguments=target)
+            return Index(self.internal_call(self.rng.choice(calls), env, depth,
+                                            simple_arguments=target), False)
         if ty == "uint256":
             dyns = [f"self.{n}" for n, t in self.storage.items() if t == DARRAY]
             dyns += [n for n, t in env.items() if t == DARRAY and n.startswith("v")]
@@ -195,13 +213,15 @@ class Program:
             if dyns and self.rng.random() < 0.01:
                 dynamic = self.rng.choice(dyns)
                 self.record_write(dynamic)
-                return f"{dynamic}.pop()"
-        if target and capacity is not None:
-            return str(self.rng.randrange(capacity))
-        index = self.literal(ty) if target else self.expr(ty, env, depth)
+                return Index(f"{dynamic}.pop()", False)
+        if target:
+            index = (str(self.rng.randrange(capacity)) if capacity is not None
+                     else self.literal(ty, constant=True))
+            return Index(index, True)
+        index = self.expr(ty, env, depth)
         if capacity is not None and index.isdigit():
-            return str(int(index) % capacity)
-        return index
+            index = str(int(index) % capacity)
+        return Index(index, False)
 
     def int_operator(self, ty: str) -> str:
         _, signed = INT_TYPES[ty]
@@ -228,70 +248,11 @@ class Program:
     def bool_operation(self, left: str, right: str) -> str:
         return f"({left} {self.rng.choice(['and', 'or'])} {right})"
 
-    def order_interaction(self, ty: str, env: dict[str, str], depth: int) -> str | None:
-        if self.interaction_budget <= 0 or (ty not in INT_TYPES and ty != "bool"):
-            return None
-        if ty == "bool":
-            calls = [f for f in self.internals
-                     if f.returns_write and not f.write.append and f.returns[0] in SCALARS]
-        else:
-            calls = [f for f in self.internals
-                     if f.returns_write and not f.write.append and f.returns == [ty]]
-        if not calls:
-            return None
-        function = self.rng.choice(calls)
-        self.interaction_budget -= 1
-        call = self.internal_call(function, env, depth)
-        read = function.read
-        left, right = (call, read) if self.rng.random() < 0.5 else (read, call)
-        result_type = function.returns[0]
-        if ty in INT_TYPES:
-            return self.int_operation(ty, left, right)
-        if result_type == "bool" and self.rng.random() < 0.5:
-            return self.bool_operation(left, right)
-        return self.comparison(result_type, left, right)
-
-    def unary_interaction(self, ty: str, env: dict[str, str], depth: int) -> str | None:
-        if self.interaction_budget <= 0:
-            return None
-        if ty == "uint256":
-            source_type = DARRAY
-        elif ty == "bytes32":
-            source_type = "bytes32" if self.rng.random() < 0.5 else "uint256"
-        else:
-            return None
-        writers = [f for f in self.internals
-                   if f.returns_write and f.returns == [source_type]]
-        selectors = [f for f in self.internals
-                     if f.expose is not None and f.returns == [source_type]]
-        if not writers or not selectors:
-            return None
-        writer = self.rng.choice(writers)
-        selector = self.rng.choice(selectors)
-        self.interaction_budget -= 1
-        arguments = ["", ""]
-        arguments[selector.expose] = writer.read
-        arguments[1 - selector.expose] = self.internal_call(writer, env, depth)
-        selected = self.internal_call(selector, env, depth, arguments=arguments)
-        if source_type == DARRAY:
-            return f"len({selected})"
-        if source_type == "bytes32":
-            return f"keccak256({selected})"
-        return f"convert({selected}, bytes32)"
-
     def unfolded_expr(self, ty: str, env: dict[str, str], depth: int) -> str:
         rng = self.rng
         names = [n for n, t in env.items() if t == ty]
         names += [f"self.{n}" for n, t in self.storage.items() if t == ty]
         maps = [n for n, (_, v) in self.maps.items() if v == ty]
-        if depth > 0 and rng.random() < 0.12:
-            interaction = self.order_interaction(ty, env, depth)
-            if interaction is not None:
-                return interaction
-        if depth > 0 and rng.random() < 0.12:
-            interaction = self.unary_interaction(ty, env, depth)
-            if interaction is not None:
-                return interaction
         if depth <= 0 or rng.random() < 0.3:
             if names and rng.random() < 0.7:
                 return rng.choice(names)
@@ -299,11 +260,12 @@ class Program:
         if maps and rng.random() < 0.15:
             m = rng.choice(maps)
             base = f"self.{m}"
-            return f"{base}[{self.subscript(base, self.maps[m][0], env, depth - 1)}]"
+            return f"{base}[{self.subscript(base, self.maps[m][0], env, depth - 1).text}]"
         sub = lambda t=ty: self.expr(t, env, depth - 1)
-        call = self.effect_call(ty, env, depth - 1)
-        if call is not None and rng.random() < 0.15:
-            return call
+        if rng.random() < 0.15:
+            call = self.effect_call(ty, env, depth - 1)
+            if call is not None:
+                return call
         # Aggregate ternaries place their branch buffers unlike Vyper
         # (vyper-hol#933, #936), a held byte-only gap.
         if ty not in (SARRAY, DARRAY, SNAPSHOT_ARRAY) and rng.random() < 0.1:
@@ -324,7 +286,7 @@ class Program:
                     if rng.random() < 0.4:
                         return f"len({a})"
                 capacity = 2 if self.type_of(a, env) == SARRAY else 3
-                return f"{a}[{self.subscript(a, 'uint256', env, depth - 1, capacity=capacity)}]"
+                return f"{a}[{self.subscript(a, 'uint256', env, depth - 1, capacity=capacity).text}]"
         if ty in (SARRAY, DARRAY):
             n = 2 if ty == SARRAY else rng.randint(0, 3)
             return "[" + ", ".join(self.expr("uint256", env, depth - 1) for _ in range(n)) + "]"
@@ -366,20 +328,33 @@ class Program:
         if target.startswith("self."):
             self.active_writes.add(target.split("[", 1)[0])
 
-    def assignables(self, env: dict[str, str], depth: int) -> list[Target]:
+    def assignables(self, env: dict[str, str]) -> list[Target]:
         targets = [Target(n, t) for n, t in env.items() if n.startswith("v")]
         targets += [Target(f"self.{n}", t) for n, t in self.storage.items()]
-        for name, (key, value) in self.maps.items():
-            base = f"self.{name}"
-            index = self.subscript(base, key, env, depth, target=True)
-            targets.append(Target(f"{base}[{index}]", value))
-        for name, array_type in self.storage.items():
-            if array_type in (SARRAY, DARRAY):
-                base = f"self.{name}"
-                index = self.subscript(base, "uint256", env, depth, target=True,
-                                       capacity=2 if array_type == SARRAY else 3)
-                targets.append(Target(f"{base}[{index}]", "uint256"))
+        targets += [Target(f"self.{name}", value)
+                    for name, (_, value) in self.maps.items()]
+        targets += [Target(f"self.{name}", "uint256")
+                    for name, array_type in self.storage.items()
+                    if array_type in (SARRAY, DARRAY)]
         return targets
+
+    def assignable(self, targets: list[Target], env: dict[str, str], depth: int) -> Target:
+        target = self.rng.choice(targets)
+        if not target.text.startswith("self."):
+            return target
+        name = target.text[5:]
+        if name in self.maps:
+            key, _ = self.maps[name]
+            index = (Index(self.literal(key, constant=True), True) if target.ty in (SARRAY, DARRAY)
+                     else self.subscript(target.text, key, env, depth, target=True))
+            return Target(f"{target.text}[{index.text}]", target.ty, index.literal)
+        if name in self.storage and self.storage[name] in (SARRAY, DARRAY) \
+                and target.ty == "uint256":
+            capacity = 2 if self.storage[name] == SARRAY else 3
+            index = self.subscript(target.text, "uint256", env, depth,
+                                   target=True, capacity=capacity)
+            return Target(f"{target.text}[{index.text}]", target.ty, index.literal)
+        return target
 
     def overlapping_assignment(self, env: dict[str, str], depth: int) -> str | None:
         def compatible(function: Internal, base: str, key: str, value: str) -> bool:
@@ -387,7 +362,8 @@ class Program:
                     and function.returns == [key] and function.write.value_type == value)
 
         names = [name for name, (key, value) in self.maps.items()
-                 if any(compatible(f, f"self.{name}", key, value) for f in self.internals)]
+                 if value not in (SARRAY, DARRAY)
+                 and any(compatible(f, f"self.{name}", key, value) for f in self.internals)]
         if not names:
             return None
         name = self.rng.choice(names)
@@ -412,13 +388,13 @@ class Program:
                 out.append(f"{pad}{n}: {ty} = {self.expr(ty, env, 2)}")
                 env = {**env, n: ty}
             elif choice in (1, 9):
-                target = rng.choice(self.assignables(env, 1))
+                target = self.assignable(self.assignables(env), env, 1)
                 self.record_write(target.text)
                 out.append(f"{pad}{target.text} = {self.expr(target.ty, env, 2)}")
             elif choice == 2:
-                targets = [t for t in self.assignables(env, 1) if t.ty in INT_TYPES]
+                targets = [t for t in self.assignables(env) if t.ty in INT_TYPES]
                 if targets:
-                    target = rng.choice(targets)
+                    target = self.assignable(targets, env, 1)
                     self.record_write(target.text)
                     _, signed = INT_TYPES[target.ty]
                     ops = ["+=", "-=", "*=", "//=", "%="]
@@ -429,8 +405,7 @@ class Program:
                         (base[5:] in self.storage and
                          self.storage[base[5:]] in (SARRAY, DARRAY, SNAPSHOT_ARRAY)))
                     rhs_call = (self.effect_call(target.ty, env, 1, exclude_base=base)
-                                if storage_element and not re.search(r"self\.g\d+\(", target.text)
-                                else None)
+                                if storage_element and target.literal_index else None)
                     rhs = rhs_call or self.expr(target.ty, env, 0 if storage_element else 2)
                     out.append(f"{pad}{target.text} {rng.choice(ops)} {rhs}")
             elif choice == 3:
@@ -460,10 +435,12 @@ class Program:
                 if dyns:
                     d = rng.choice(dyns)
                     self.record_write(d)
-                    effect = self.effect_call("uint256", env, 1)
-                    argument = effect or self.expr("uint256", env, 1)
-                    out.append(f"{pad}{d}.pop()" if rng.random() < 0.3
-                               else f"{pad}{d}.append({argument})")
+                    if rng.random() < 0.3:
+                        out.append(f"{pad}{d}.pop()")
+                    else:
+                        effect = self.effect_call("uint256", env, 1)
+                        argument = effect or self.expr("uint256", env, 1)
+                        out.append(f"{pad}{d}.append({argument})")
             elif choice == 8:
                 tuples = [f for f in self.internals if len(f.returns) == 2]
                 storage = {t: n for n, t in self.storage.items() if t in SCALARS}
@@ -541,8 +518,6 @@ class Program:
         self.lines += ["", "@internal", f"def {fname}({signature}) -> {result}:"]
         env = {arg.name: arg.ty for arg in args}
         value = self.expr(write.value_type, env, 1)
-        if value == write.target:
-            value = self.literal(write.value_type)
         statement = f"{write.target}.append({value})" if write.append else f"{write.target} = {value}"
         body = [f"    {statement}"]
         if previous is not None and len(previous.returns) == 1:
@@ -551,10 +526,72 @@ class Program:
                         f"{self.internal_call(previous, env, 1)}")
             env = {**env, local: previous.returns[0]}
         body += self.block(env, 1, 1, None if expose is not None else returns)
-        self.lines += self.ended(body, returns, env, expose)
+        body = self.ended(body, returns, env, expose)
+        self.lines += body
         called = [f for f in self.internals if f"self.{f.name}(" in "\n".join(body)]
         write_bases = frozenset(self.active_writes.union(*(f.write_bases for f in called)))
         self.internals.append(Internal(fname, args, returns, write, write_bases, expose))
+
+    def make_witness(self) -> None:
+        if self.witness is None:
+            return
+        token, call_first = self.witness
+        source_type = (DARRAY if token == "len" else
+                       "bytes32" if token == "keccak256" else
+                       "bool" if token in ("and", "or") else "uint256")
+        candidates = [name for name, ty in self.storage.items() if ty == source_type]
+        if candidates:
+            name = self.rng.choice(candidates)
+        else:
+            name = self.name("s")
+            self.storage[name] = source_type
+            self.lines.insert(self.lines.index("@internal"), f"{name}: {source_type}")
+        base = f"self.{name}"
+        if token == "len":
+            initial, statement, returned = "[1]", f"{base}.append(2)", base
+        elif token in ("and", "or"):
+            initial = "True" if token == "and" else "False"
+            returned = initial
+            statement = f"{base} = {'False' if token == 'and' else 'True'}"
+        elif token == "keccak256":
+            initial = "0x" + "0" * 63 + "1"
+            statement = f"{base} = 0x{'0' * 63}2"
+            returned = "0x" + "0" * 63 + "3"
+        else:
+            initial = "1"
+            statement = f"{base} = 2"
+            second = (token == "min" or (not call_first and token in ("%", "<", ">="))
+                      or (call_first and token in ("<=", ">")))
+            returned = ("3" if call_first and token in ("-", "unsafe_sub")
+                        else "2" if second else "1")
+        if token == "convert":
+            returned = "3"
+        writer = self.name("g")
+        self.lines += ["", "@internal", f"def {writer}() -> {source_type}:",
+                       f"    {statement}", f"    return {returned}"]
+        call = f"self.{writer}()"
+        if token in ("len", "keccak256", "convert"):
+            selector = self.name("g")
+            expose = int(call_first)
+            arguments = [call, base] if call_first else [base, call]
+            self.lines += ["", "@internal",
+                           f"def {selector}(a0: {source_type}, a1: {source_type}) -> {source_type}:",
+                           f"    return a{expose}"]
+            selected = f"self.{selector}({', '.join(arguments)})"
+            expression = (f"len({selected})" if token == "len" else
+                          f"keccak256({selected})" if token == "keccak256" else
+                          f"convert({selected}, bytes32)")
+            result_type = "uint256" if token == "len" else "bytes32"
+        else:
+            left, right = (call, base) if call_first else (base, call)
+            expression = (f"{token}({left}, {right})"
+                          if token in ("min", "max", "unsafe_add", "unsafe_sub", "unsafe_mul")
+                          else f"({left} {token} {right})")
+            result_type = "bool" if token in ("<", "<=", ">", ">=", "==", "!=", "and", "or") \
+                else "uint256"
+        slot = ("state_witness_bool" if result_type == "bool" else
+                "state_witness_bytes" if result_type == "bytes32" else "state_witness_uint")
+        self.witness_prefix = [f"    {base} = {initial}", f"    self.{slot} = {expression}"]
 
     def generate(self) -> str:
         rng = self.rng
@@ -573,6 +610,7 @@ class Program:
         self.add_internal(selector_for=self.internals[0])
         for _ in range(rng.randint(0, 2)):
             self.add_internal(tuple_return=rng.random() < 0.35)
+        self.make_witness()
         for external in range(rng.randint(1, 3)):
             args = {f"a{j}": rng.choice(TYPES) for j in range(rng.randint(0, 3))}
             ret = rng.choice(TYPES + [None])
@@ -581,18 +619,7 @@ class Program:
                            f"def {self.name('f')}({signature})" +
                            (f" -> {ret}:" if ret else ":")]
             env = args
-            prefix = []
-            if external == 0:
-                pair_type = next((f.returns[0] for f in self.internals
-                                      if f.returns_write and not f.write.append
-                                      and f.returns[0] in SCALARS), None)
-                if pair_type is not None:
-                    interaction_type = pair_type if pair_type in list(INT_TYPES) + ["bool"] else "bool"
-                    interaction = self.order_interaction(interaction_type, env, 2)
-                    if interaction is not None:
-                        local = self.name("v")
-                        prefix.append(f"    {local}: {interaction_type} = {interaction}")
-                        env = {**env, local: interaction_type}
+            prefix = list(self.witness_prefix) if external == 0 else []
             rows = [n for n, t in self.storage.items() if t == SNAPSHOT_ARRAY]
             if external == 0 and rows:
                 local = self.name("v")
@@ -609,6 +636,9 @@ def generated_source(seed: str) -> str:
     """Generate the same seeded contract for parity and full-state execution."""
     return """state_initial: uint256
 state_creations: uint256
+state_witness_uint: uint256
+state_witness_bool: bool
+state_witness_bytes: bytes32
 
 @deploy
 @payable
