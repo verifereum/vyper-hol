@@ -22,18 +22,6 @@ Ancestors
 (* Why: o1_inv 3 and o1_ctx_shape hold of every function, and
    o1_static_inv's access_ok/taint_ok of every frame_reachable point, at
    the eom fmp_stage_ctx names. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `MEM fn C.ctx_functions` by metis_tac[concretizePtrOperationalOpcodesTheory.ptr_frame_context_membership] >>
-  `MEM inst (fn_insts fn)` by
-    (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-     metis_tac[MEM_EL]) >>
-  gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, o1_ctx_shape_def,
-      o1_pre_def, fmp_free_ctx_def, o1_fn_row_def, EVERY_MEM] >>
-  metis_tac[]
-QED
-*)
 Theorem fmp_stage_frame_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
@@ -46,7 +34,14 @@ Theorem fmp_stage_frame_facts:
    access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
   ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions` by metis_tac[concretizePtrOperationalOpcodesTheory.ptr_frame_context_membership] >>
+  `MEM inst (fn_insts fn)` by
+    (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
+     metis_tac[MEM_EL]) >>
+  gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, o1_ctx_shape_def,
+      o1_pre_def, fmp_free_ctx_def, o1_fn_row_def, EVERY_MEM, ptr_state_ok_def] >>
+  metis_tac[]
 QED
 
 Theorem frame_reachable_entry_frame:
@@ -60,20 +55,6 @@ Proof
   gvs[] >> Cases_on `stk` >> gvs[LAST_DEF] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> mp_tac fmp_locked_floor_access >>
-  impl_tac >-
-    (asm_rewrite_tac[] >> conj_tac
-     >- (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >> metis_tac[]) >>
-     rpt gen_tac >> strip_tac >>
-     drule fmp_entry_snapshot_source >> strip_tac >>
-     drule frame_reachable_entry_frame >> strip_tac >>
-     gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
-     Cases_on `stk = []` >> gvs[] >> metis_tac[]) >>
-  simp[]
-QED
-*)
 Theorem fmp_stage_frame_access_ceiling:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -82,7 +63,23 @@ Theorem fmp_stage_frame_access_ceiling:
   decode_stop G tn fn s \/
   access_ok (fmp_memory_ceiling eom floor) G fn inst s
 Proof
-  cheat
+  strip_tac >> Cases_on `decode_stop G tn fn s` >> simp[] >>
+  `!Q v c k pp gg tt f i u.
+      frame_reachable_while Q v c k pp gg tt f i u ==>
+      frame_reachable v c k pp gg tt f i u` by
+    (ho_match_mp_tac frame_reachable_while_ind >>
+     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
+  `frame_reachable vs C stk PG G tn fn inst s` by metis_tac[] >>
+  mp_tac fmp_locked_floor_access >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> conj_tac
+     >- (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, ptr_state_ok_def] >> metis_tac[]) >>
+     rpt gen_tac >> strip_tac >>
+     drule fmp_entry_snapshot_source >> strip_tac >>
+     drule frame_reachable_entry_frame >> strip_tac >>
+     gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def] >>
+     Cases_on `stk = []` >> gvs[] >> metis_tac[]) >>
+  simp[]
 QED
 
 Theorem fmp_stage_frame_point_rel:
