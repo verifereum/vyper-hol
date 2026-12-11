@@ -62,6 +62,8 @@ Theorem inline_at_site_inv_static:
   MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fmp_free_ctx C /\
@@ -69,6 +71,8 @@ Theorem inline_at_site_inv_static:
   EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
   inline_ptr_ok P W (reachable_ctx C) ==>
   inliner_shape_ok (C with ctx_functions := fns) /\ inliner_site_fresh (C with ctx_functions := fns) ist' /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
   (?name fn lbl. C.ctx_entry = SOME name /\
@@ -81,6 +85,7 @@ Proof
   rpt gen_tac >> strip_tac >> drule_all inline_at_site_ptr_ok >> strip_tac >>
   `EVERY (fn_ptr_ok P) fns` by
     (qpat_x_assum `EVERY _ fns` mp_tac >> simp[EVERY_MEM] >> metis_tac[]) >>
+  drule_all_then assume_tac inline_at_site_reachable_no_setfmp >>
   drule_all inline_at_site_shape_ok >> strip_tac >>
   qpat_assum `inliner_shape_ok (C with ctx_functions := fns)`
     (strip_assume_tac o MATCH_MP inliner_shape_entry_witness) >>

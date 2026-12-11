@@ -1129,6 +1129,22 @@ Proof
   metis_tac[inline_one_site_nonsynth_origin]
 QED
 
+Theorem inline_at_site_reachable_no_setfmp:
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions ==>
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  drule_all (SIMP_RULE bool_ss [EVERY_MEM] inline_at_site_reachable_origin) >>
+  strip_tac >- metis_tac[] >>
+  `i.inst_opcode <> ASSIGN /\ i.inst_opcode <> JMP /\ i.inst_opcode <> PHI` by simp[] >>
+  drule_all inline_one_site_opcode_origin >> metis_tac[]
+QED
+
 Theorem inline_one_site_return_signature:
   inline_one_site caller callee site ist = SOME (caller',ist') /\
   no_dret caller /\ no_dret callee ==>

@@ -338,6 +338,8 @@ Definition inliner_guarded_site_inv_def:
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
              C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C)) /\
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+      (reachable_ctx C).ctx_functions /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
