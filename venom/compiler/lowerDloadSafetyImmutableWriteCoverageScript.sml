@@ -9,19 +9,16 @@ Ancestors lowerDloadMemoryWritePointEffect[qualified] contextActiveInstProps
   codegenRel contextCodegenRel venomWf ptrDiscipline pointerConfinedDefs
   memLocDefs venomInst venomExecSemantics venomState finite_map list pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
-Proof
-  strip_tac >> Cases_on `op` >> simp[op_prov_def] >>
-  irule lowerDloadMemoryWritePointEffectTheory.ld_vars_unselected >> simp[] >>
-  fs[fn_ptr_ok_def] >> metis_tac[]
-QED
-*)
 Theorem ld_istore_operand_unselected:
   ld_vars P A f /\ fn_ptr_ok P f.lf_fn /\
   MEM inst (fn_insts f.lf_fn) /\ inst.inst_opcode = ISTORE /\
   MEM op inst.inst_operands ==> op_prov f.lf_H op = NONE
 Proof
-  cheat
+  strip_tac >> Cases_on `op` >> simp[op_prov_def] >>
+  irule lowerDloadMemoryWritePointEffectTheory.ld_vars_unselected >> simp[] >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fn_ptr_ok_non_setfmp >> simp[] >>
+  strip_tac >> metis_tac[]
 QED
 
 Theorem ld_sync_istore_effect:
