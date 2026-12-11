@@ -413,6 +413,8 @@ Theorem compile_generate_deploy_shape:
         segs
 Proof
   ACCEPT_TAC (SIMP_RULE bool_ss
-    [lowered_inst_mode_ok_static, expr_shape_root_mode_static, cenv_static_mode_ok_static, internal_fn_shape_mode_ok_static, internal_segment_mode_ok_static]
+    [ETA_AX, lowered_inst_mode_ok_static, expr_shape_root_mode_static,
+     cenv_static_mode_ok_static, internal_fn_shape_mode_ok_static,
+     internal_segment_mode_ok_static]
     (Q.INST [`static` |-> `T`] compile_generate_deploy_shape_mode))
 QED
