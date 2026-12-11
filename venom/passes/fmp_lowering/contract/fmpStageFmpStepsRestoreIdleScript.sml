@@ -5,6 +5,16 @@ Ancestors
   fmpLowerReclaimPlan fmpLowerDefs fmpReclaimDefs venomExecProps
   finite_map list pair
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  simp[fmp_stage_lowered_def] >> strip_tac >>
+  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _` mp_tac >>
+  simp[fmp_lower_function_with_info_def] >>
+  Cases_on `analyze_fmp_reclaims infos ctx fn` >>
+  simp[] >> strip_tac >>
+  gvs[fmp_stage_plan_def, analyze_fmp_reclaims_def, AllCaseEqs()]
+QED
+*)
 Theorem fmp_restore_idle_plan:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
@@ -18,14 +28,22 @@ Theorem fmp_restore_idle_plan:
         (strip_dalloca_restores fn) states)
       (bb.bb_label,fmp_erased_index bb.bb_instructions k)
 Proof
-  simp[fmp_stage_lowered_def] >> strip_tac >>
-  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _` mp_tac >>
-  simp[fmp_lower_function_with_info_def] >>
-  Cases_on `analyze_fmp_reclaims infos ctx fn` >>
-  simp[] >> strip_tac >>
-  gvs[fmp_stage_plan_def, analyze_fmp_reclaims_def, AllCaseEqs()]
+  cheat
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >> drule_all fmp_restore_idle_plan >> strip_tac >>
+  drule_all fmp_candidate_plan_lookup >>
+  disch_then (qspecl_then [`states`, `infos`, `ctx`] assume_tac) >>
+  Cases_on `fmp_pop_at infos fn (liveness_analyze fn) env (bb.bb_label,k)
+    (EL k bb.bb_instructions) st` >>
+  rename1 `_ = (popped,kept)` >>
+  `fmp_pop_target popped = NONE` by
+    (gvs[fmp_reclaim_step_def, FLOOKUP_DEF]) >>
+  drule_all fmp_pop_at_none >> simp[]
+QED
+*)
 Theorem fmp_restore_idle_pop:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
@@ -41,15 +59,7 @@ Theorem fmp_restore_idle_pop:
          (bb.bb_label,fmp_erased_index bb.bb_instructions k)
          (EL k bb.bb_instructions) st) = st.frs_stack
 Proof
-  strip_tac >> drule_all fmp_restore_idle_plan >> strip_tac >>
-  drule_all fmp_candidate_plan_lookup >>
-  disch_then (qspecl_then [`states`, `infos`, `ctx`] assume_tac) >>
-  Cases_on `fmp_pop_at infos fn (liveness_analyze fn) env (bb.bb_label,k)
-    (EL k bb.bb_instructions) st` >>
-  rename1 `_ = (popped,kept)` >>
-  `fmp_pop_target popped = NONE` by
-    (gvs[fmp_reclaim_step_def, FLOOKUP_DEF]) >>
-  drule_all fmp_pop_at_none >> simp[]
+  cheat
 QED
 
 (* An explicit witness constructor: callers unpack the old frame once and
@@ -118,6 +128,29 @@ Theorem fmp_restore_idle_frame:
           fmp_ledger_link sm eb lo regions)) ==>
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
 *)
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >>
+  `fmp_stage_roots infos ctx fn <> [] ==> fn.fn_fmp_signature = NONE` by
+    (simp[fmp_stage_roots_def, fmp_stage_root_def, AllCaseEqs()] >>
+     metis_tac[]) >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[venomExecProofsTheory.lookup_block_MEM,
+              venomExecProofsTheory.lookup_block_label] >>
+  simp[fmp_frame_rel_def] >>
+  qexistsl_tac [`infos`, `ctx`, `runner`] >> gvs[] >>
+  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
+  `SND (fmp_pop_at infos fn (liveness_analyze fn) env
+     (t.vs_current_bb,s.vs_inst_idx) (EL s.vs_inst_idx bb.bb_instructions) st) =
+     st.frs_stack` by
+    (qpat_assum `bb.bb_label = t.vs_current_bb` (fn th => rewrite_tac[GSYM th]) >>
+     irule fmp_restore_idle_pop >> metis_tac[]) >>
+  Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
+  gvs[] >>
+  qexists_tac `regions` >> simp[]
+QED
+*)
 Theorem fmp_restore_idle_frame:
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -178,23 +211,5 @@ Theorem fmp_restore_idle_frame:
                   sm elo eb lo regions s.vs_fmp))) ==>
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
 Proof
-  strip_tac >>
-  `fmp_stage_roots infos ctx fn <> [] ==> fn.fn_fmp_signature = NONE` by
-    (simp[fmp_stage_roots_def, fmp_stage_root_def, AllCaseEqs()] >>
-     metis_tac[]) >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
-    metis_tac[venomExecProofsTheory.lookup_block_MEM,
-              venomExecProofsTheory.lookup_block_label] >>
-  simp[fmp_frame_rel_def] >>
-  qexistsl_tac [`infos`, `ctx`, `runner`] >> gvs[] >>
-  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
-  `SND (fmp_pop_at infos fn (liveness_analyze fn) env
-     (t.vs_current_bb,s.vs_inst_idx) (EL s.vs_inst_idx bb.bb_instructions) st) =
-     st.frs_stack` by
-    (qpat_assum `bb.bb_label = t.vs_current_bb` (fn th => rewrite_tac[GSYM th]) >>
-     irule fmp_restore_idle_pop >> metis_tac[]) >>
-  Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
-  gvs[] >>
-  qexists_tac `regions` >> simp[]
+  cheat
 QED

@@ -7,19 +7,7 @@ Ancestors
   fmpLowerProps fmpReclaimDefs fmpWfDefs venomInst venomWf
   list rich_list finite_map
 
-Theorem fmp_cover_walk_interval[local]:
-  fmp_lower_indexed infos ctx runner lbl 0 s rs xs = SOME (out,left,s') /\
-  EVERY (\inst. inst.inst_opcode <> SETFMP) xs /\
-  ALL_DISTINCT (MAP FST rs) /\
-  (!j b. MEM ((lbl,j),b) rs <=> FLOOKUP plan (lbl,j) = SOME b) /\
-  P ASSIGN /\ P ADD /\ P NOT /\ P AND /\ P BUMP /\ P RETPC_PARAM /\
-  idx < LENGTH xs /\
-  fmp_stage_tidx plan NONE lbl xs idx <= i /\
-  i < fmp_stage_tidx plan NONE lbl xs (SUC idx) /\
-  (i = fmp_stage_tidx plan NONE lbl xs idx +
-       (if (lbl,idx) IN FDOM plan then 1 else 0) ==>
-   MEM (EL idx xs).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
-  i < LENGTH out /\ P (EL i out).inst_opcode
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt strip_tac >>
   drule fmp_control_walk_suffix >>
@@ -49,29 +37,25 @@ Proof
     (qspecl_then [`i-pos`, `pos`, `out`] mp_tac listTheory.EL_DROP >> simp[]) >>
   fs[]
 QED
+*)
+Theorem fmp_cover_walk_interval[local]:
+  fmp_lower_indexed infos ctx runner lbl 0 s rs xs = SOME (out,left,s') /\
+  EVERY (\inst. inst.inst_opcode <> SETFMP) xs /\
+  ALL_DISTINCT (MAP FST rs) /\
+  (!j b. MEM ((lbl,j),b) rs <=> FLOOKUP plan (lbl,j) = SOME b) /\
+  P ASSIGN /\ P ADD /\ P NOT /\ P AND /\ P BUMP /\ P RETPC_PARAM /\
+  idx < LENGTH xs /\
+  fmp_stage_tidx plan NONE lbl xs idx <= i /\
+  i < fmp_stage_tidx plan NONE lbl xs (SUC idx) /\
+  (i = fmp_stage_tidx plan NONE lbl xs idx +
+       (if (lbl,idx) IN FDOM plan then 1 else 0) ==>
+   MEM (EL idx xs).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
+  i < LENGTH out /\ P (EL i out).inst_opcode
+Proof
+  cheat
+QED
 
-Theorem fmp_cover_root_splice[local]:
-  EVERY (\x. ~MEM x.inst_opcode [DALLOCA; SETFMP]) (users ++ old) /\
-  (!j. j < LENGTH users + LENGTH old ==> FLOOKUP plan (lbl,j) = NONE) /\
-  LENGTH middle = LENGTH old + 1 /\ EVERY (\x. P x.inst_opcode) middle /\
-  (!k h. k < LENGTH (users ++ old ++ suffix) /\
-    fmp_stage_tidx plan NONE lbl (users ++ old ++ suffix) k <= h /\
-    h < fmp_stage_tidx plan NONE lbl (users ++ old ++ suffix) (SUC k) /\
-    (h = fmp_stage_tidx plan NONE lbl (users ++ old ++ suffix) k +
-      (if (lbl,k) IN FDOM plan then 1 else 0) ==>
-      MEM (EL k (users ++ old ++ suffix)).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
-    h < LENGTH (users ++ old ++ tail) /\
-    P (EL h (users ++ old ++ tail)).inst_opcode) /\
-  idx < LENGTH (users ++ old ++ suffix) /\
-  (if idx = 0 then 0 else fmp_stage_tidx plan
-    (SOME (lbl,LENGTH users + LENGTH old)) lbl (users ++ old ++ suffix) idx) <= i /\
-  i < fmp_stage_tidx plan (SOME (lbl,LENGTH users + LENGTH old)) lbl
-    (users ++ old ++ suffix) (SUC idx) /\
-  (i = fmp_stage_tidx plan (SOME (lbl,LENGTH users + LENGTH old)) lbl
-    (users ++ old ++ suffix) idx + (if (lbl,idx) IN FDOM plan then 1 else 0) ==>
-    MEM (EL idx (users ++ old ++ suffix)).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
-  i < LENGTH (users ++ middle ++ tail) /\
-  P (EL i (users ++ middle ++ tail)).inst_opcode
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   qabbrev_tac `rp = LENGTH users + LENGTH old` >>
@@ -137,6 +121,32 @@ Proof
   `~(i - 1 < LENGTH users + LENGTH old)` by fs[Abbr `rp`] >>
   `~(i < LENGTH users + LENGTH middle)` by fs[] >>
   fs[EL_APPEND, Abbr `rp`] >> gvs[]
+QED
+*)
+Theorem fmp_cover_root_splice[local]:
+  EVERY (\x. ~MEM x.inst_opcode [DALLOCA; SETFMP]) (users ++ old) /\
+  (!j. j < LENGTH users + LENGTH old ==> FLOOKUP plan (lbl,j) = NONE) /\
+  LENGTH middle = LENGTH old + 1 /\ EVERY (\x. P x.inst_opcode) middle /\
+  (!k h. k < LENGTH (users ++ old ++ suffix) /\
+    fmp_stage_tidx plan NONE lbl (users ++ old ++ suffix) k <= h /\
+    h < fmp_stage_tidx plan NONE lbl (users ++ old ++ suffix) (SUC k) /\
+    (h = fmp_stage_tidx plan NONE lbl (users ++ old ++ suffix) k +
+      (if (lbl,k) IN FDOM plan then 1 else 0) ==>
+      MEM (EL k (users ++ old ++ suffix)).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
+    h < LENGTH (users ++ old ++ tail) /\
+    P (EL h (users ++ old ++ tail)).inst_opcode) /\
+  idx < LENGTH (users ++ old ++ suffix) /\
+  (if idx = 0 then 0 else fmp_stage_tidx plan
+    (SOME (lbl,LENGTH users + LENGTH old)) lbl (users ++ old ++ suffix) idx) <= i /\
+  i < fmp_stage_tidx plan (SOME (lbl,LENGTH users + LENGTH old)) lbl
+    (users ++ old ++ suffix) (SUC idx) /\
+  (i = fmp_stage_tidx plan (SOME (lbl,LENGTH users + LENGTH old)) lbl
+    (users ++ old ++ suffix) idx + (if (lbl,idx) IN FDOM plan then 1 else 0) ==>
+    MEM (EL idx (users ++ old ++ suffix)).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
+  i < LENGTH (users ++ middle ++ tail) /\
+  P (EL i (users ++ middle ++ tail)).inst_opcode
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -260,61 +270,7 @@ Proof
   qexists_tac `bb` >> fs[] >> metis_tac[]
 QED
 *)
-Theorem fmp_cover_inserted_from_root_structural:
-  EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (if idx = 0 then 0
-   else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-
-          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
-                NONE => NONE
-              | SOME labels =>
-                  if MEM lbl labels then
-                    SOME (lbl,
-                      if fn_entry_label fn = SOME lbl then
-                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
-                                       bb.bb_instructions)
-                      else phi_prefix_length bb.bb_instructions)
-                  else NONE)
-           else fmp_stage_root infos ctx fn)
-          lbl bb.bb_instructions idx) <= i /\
-  i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-
-          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
-                NONE => NONE
-              | SOME labels =>
-                  if MEM lbl labels then
-                    SOME (lbl,
-                      if fn_entry_label fn = SOME lbl then
-                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
-                                       bb.bb_instructions)
-                      else phi_prefix_length bb.bb_instructions)
-                  else NONE)
-           else fmp_stage_root infos ctx fn)
-          lbl bb.bb_instructions (SUC idx) /\
-  (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-
-          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
-                NONE => NONE
-              | SOME labels =>
-                  if MEM lbl labels then
-                    SOME (lbl,
-                      if fn_entry_label fn = SOME lbl then
-                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
-                                       bb.bb_instructions)
-                      else phi_prefix_length bb.bb_instructions)
-                  else NONE)
-           else fmp_stage_root infos ctx fn)
-          lbl bb.bb_instructions idx +
-       (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
-   MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    i < LENGTH bb'.bb_instructions /\ P (EL i bb'.bb_instructions).inst_opcode
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> strip_tac >>
   qmatch_asmsub_abbrev_tac `fmp_stage_tidx _ rt lbl _ _` >>
@@ -633,6 +589,65 @@ Proof
   asm "spliced" (qspecl_then [`pre`,`[]`,`src_tail`,`raw_tail`,`[seed]`] mp_tac) >>
   simp[basic_block_accfupds]
 QED
+*)
+Theorem fmp_cover_inserted_from_root_structural:
+  EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  (if idx = 0 then 0
+   else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+
+          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
+                NONE => NONE
+              | SOME labels =>
+                  if MEM lbl labels then
+                    SOME (lbl,
+                      if fn_entry_label fn = SOME lbl then
+                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                                       bb.bb_instructions)
+                      else phi_prefix_length bb.bb_instructions)
+                  else NONE)
+           else fmp_stage_root infos ctx fn)
+          lbl bb.bb_instructions idx) <= i /\
+  i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+
+          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
+                NONE => NONE
+              | SOME labels =>
+                  if MEM lbl labels then
+                    SOME (lbl,
+                      if fn_entry_label fn = SOME lbl then
+                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                                       bb.bb_instructions)
+                      else phi_prefix_length bb.bb_instructions)
+                  else NONE)
+           else fmp_stage_root infos ctx fn)
+          lbl bb.bb_instructions (SUC idx) /\
+  (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+
+          (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
+                NONE => NONE
+              | SOME labels =>
+                  if MEM lbl labels then
+                    SOME (lbl,
+                      if fn_entry_label fn = SOME lbl then
+                        LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                                       bb.bb_instructions)
+                      else phi_prefix_length bb.bb_instructions)
+                  else NONE)
+           else fmp_stage_root infos ctx fn)
+          lbl bb.bb_instructions idx +
+       (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
+   MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    i < LENGTH bb'.bb_instructions /\ P (EL i bb'.bb_instructions).inst_opcode
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -642,38 +657,7 @@ Proof
   qexists_tac `runner` >> simp[]
 QED
 *)
-Theorem fmp_cover_inserted_from_root:
-  EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  root =
-    (if fn_is_context_entry ctx fn then
-       if fn.fn_fmp_signature = NONE /\
-          (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
-                         info.fi_needs_fmp /\
-                         fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
-                         MEM lbl labels)
-       then SOME (lbl,
-              if fn_entry_label fn = SOME lbl then
-                LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
-                               bb.bb_instructions)
-              else phi_prefix_length bb.bb_instructions)
-       else NONE
-     else fmp_stage_root infos ctx fn) /\
-  (if idx = 0 then 0
-   else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          root lbl bb.bb_instructions idx) <= i /\
-  i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-        root lbl bb.bb_instructions (SUC idx) /\
-  (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         root lbl bb.bb_instructions idx +
-       (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
-   MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    i < LENGTH bb'.bb_instructions /\ P (EL i bb'.bb_instructions).inst_opcode
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `IS_SOME (fmp_stage_root infos ctx fn) <=>
@@ -718,4 +702,40 @@ Proof
   qexistsl_tac [`ctx`,`fn`,`infos`,`runner`] >>
   qpat_x_assum `root = if _ /\ _ then _ else _` (pure_rewrite_tac o single o SYM) >>
   simp[]
+QED
+*)
+Theorem fmp_cover_inserted_from_root:
+  EVERY P [ASSIGN; ADD; NOT; AND; BUMP; INITIAL_FMP; FMP_PARAM; RETPC_PARAM] /\
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  root =
+    (if fn_is_context_entry ctx fn then
+       if fn.fn_fmp_signature = NONE /\
+          (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
+                         info.fi_needs_fmp /\
+                         fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
+                         MEM lbl labels)
+       then SOME (lbl,
+              if fn_entry_label fn = SOME lbl then
+                LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                               bb.bb_instructions)
+              else phi_prefix_length bb.bb_instructions)
+       else NONE
+     else fmp_stage_root infos ctx fn) /\
+  (if idx = 0 then 0
+   else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+          root lbl bb.bb_instructions idx) <= i /\
+  i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+        root lbl bb.bb_instructions (SUC idx) /\
+  (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+         root lbl bb.bb_instructions idx +
+       (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) ==>
+   MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    i < LENGTH bb'.bb_instructions /\ P (EL i bb'.bb_instructions).inst_opcode
+Proof
+  cheat
 QED

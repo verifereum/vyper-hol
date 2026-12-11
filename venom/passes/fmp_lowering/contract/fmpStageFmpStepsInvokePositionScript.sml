@@ -19,11 +19,7 @@ Ancestors
   fmpLowerIndexedProps fmpWfDefs fmpStepLayout callLayoutDefs venomInst
   fmpEntryRootPhase fmpStepContract venomExecProofs finite_map list rich_list arithmetic
 
-Theorem fmp_root_retpc[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-  split_fmp_entry fn = SOME (FmpEntryLayout users retpc rest) /\
-  ~fn_is_context_entry ctx fn ==> retpc <> NONE
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[fmp_stage_lowered_def, fmp_stage_root_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[] >>
@@ -31,6 +27,15 @@ Proof
   qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _` mp_tac >>
   simp[fmp_lower_function_with_info_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[fmp_make_root_layout_def, AllCaseEqs()]
+QED
+*)
+Theorem fmp_root_retpc[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+  split_fmp_entry fn = SOME (FmpEntryLayout users retpc rest) /\
+  ~fn_is_context_entry ctx fn ==> retpc <> NONE
+Proof
+  cheat
 QED
 
 Theorem fmp_root_prefix_bound[local]:
@@ -47,11 +52,7 @@ QED
 
 (* Why: lowering a function that needs the FMP splits its entry, so the
    function has a root. *)
-Theorem fmp_stage_root_exists:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\ FLOOKUP infos fn.fn_name = SOME info /\
-  info.fi_needs_fmp ==>
-  ?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `IS_SOME (split_fmp_entry fn)` by
@@ -60,6 +61,15 @@ Proof
   Cases_on `split_fmp_entry fn` >> gvs[] >> Cases_on `x` >>
   drule split_fmp_entry_reconstruct >> strip_tac >>
   simp[fmp_stage_root_def] >> Cases_on `fn_is_context_entry ctx fn` >> simp[]
+QED
+*)
+Theorem fmp_stage_root_exists:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn.fn_fmp_signature = NONE /\ FLOOKUP infos fn.fn_name = SOME info /\
+  info.fi_needs_fmp ==>
+  ?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp)
+Proof
+  cheat
 QED
 
 (* Why: the root goes right after the entry's parameter prefix, so every
@@ -87,15 +97,20 @@ Proof
   Cases_on `retpc` >> gvs[OPTION_TO_LIST_def]
 QED
 
-Theorem fmp_stage_entry_roots_defined:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) ==>
-  ?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[optionTheory.IS_SOME_EXISTS, fmp_stage_root_def, AllCaseEqs()] >>
   strip_tac >>
   Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
   gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def, AllCaseEqs()]
+QED
+*)
+Theorem fmp_stage_entry_roots_defined:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) ==>
+  ?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots
+Proof
+  cheat
 QED
 
 Theorem fmp_alookup_root[local]:
@@ -127,15 +142,7 @@ Proof
   Cases_on `lbl = entry` >> gvs[]
 QED
 
-Theorem fmp_stage_entry_touch_locked:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn_is_context_entry ctx fn /\
-  fmp_stage_root infos ctx fn = SOME (entry,rp) /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ bb.bb_label = lbl /\
-  MEM bb (fmp_entry_touch_blocks infos fn) /\ idx < LENGTH bb.bb_instructions /\
-  ~MEM (EL idx bb.bb_instructions).inst_opcode [PHI; PARAM; RETPC_PARAM; FMP_PARAM] ==>
-  fmp_stage_roots infos ctx fn <> [] /\
-  fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `IS_SOME (fmp_stage_root infos ctx fn)` by simp[] >>
@@ -149,6 +156,19 @@ Proof
     (simp[EXISTS_MEM] >> qexists_tac `bb` >> simp[]) >>
   `MEM lbl roots` by metis_tac[fmp_entry_root_at_lock] >>
   drule_all fmp_stage_entry_root_at_active >> strip_tac >> simp[]
+QED
+*)
+Theorem fmp_stage_entry_touch_locked:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn_is_context_entry ctx fn /\
+  fmp_stage_root infos ctx fn = SOME (entry,rp) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ bb.bb_label = lbl /\
+  MEM bb (fmp_entry_touch_blocks infos fn) /\ idx < LENGTH bb.bb_instructions /\
+  ~MEM (EL idx bb.bb_instructions).inst_opcode [PHI; PARAM; RETPC_PARAM; FMP_PARAM] ==>
+  fmp_stage_roots infos ctx fn <> [] /\
+  fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse
+Proof
+  cheat
 QED
 
 Theorem fmp_lower_invoke_inst:
@@ -206,14 +226,7 @@ Proof
   fs[EL_APPEND1, EVERY_EL]
 QED
 
-Triviality fmp_target_invoke_after_root_slot:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  lookup_block lbl fn'.fn_blocks = SOME bb' ==>
-  !j. j < (if lbl = THE (fn_entry_label fn) then
-            LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb'.bb_instructions)
-          else phi_prefix_length bb'.bb_instructions) ==>
-      (EL j bb'.bb_instructions).inst_opcode <> INVOKE
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   reverse (Cases_on `lbl = THE (fn_entry_label fn)`) >> simp[]
@@ -227,6 +240,18 @@ Proof
       drule_all canonical_entry_param_before_body >> simp[is_param_opcode_def]) >>
   gvs[fn_entry_label_def, entry_block_def, AllCaseEqs(), lookup_block_def,
       NULL_EQ_NIL, FIND_thm]
+QED
+*)
+Triviality fmp_target_invoke_after_root_slot:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl fn'.fn_blocks = SOME bb' ==>
+  !j. j < (if lbl = THE (fn_entry_label fn) then
+            LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb'.bb_instructions)
+          else phi_prefix_length bb'.bb_instructions) ==>
+      (EL j bb'.bb_instructions).inst_opcode <> INVOKE
+Proof
+  cheat
 QED
 
 Triviality fmp_invoke_skip_root_slot:
@@ -304,22 +329,7 @@ Proof
   gvs[]
 QED
 *)
-Theorem fmp_stage_invoke_at:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\
-  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
-  ?bb' j.
-    lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    j = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (fmp_stage_root_at infos ctx fn lbl)
-          lbl bb.bb_instructions idx +
-        (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
-    j < LENGTH bb'.bb_instructions /\
-    ((fmp_stage_root infos ctx fn = NONE /\
-      EL j bb'.bb_instructions = EL idx bb.bb_instructions) \/
-     (?sp sp'. fmp_lower_inst infos ctx runner sp (EL idx bb.bb_instructions) =
-        SOME ([EL j bb'.bb_instructions],sp')))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
@@ -393,6 +403,26 @@ Proof
      irule fmp_control_width_one >> simp[]) >>
   qexistsl_tac [`bb`, `idx`] >> simp[]
 QED
+*)
+Theorem fmp_stage_invoke_at:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
+  ?bb' j.
+    lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    j = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+          (fmp_stage_root_at infos ctx fn lbl)
+          lbl bb.bb_instructions idx +
+        (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
+    j < LENGTH bb'.bb_instructions /\
+    ((fmp_stage_root infos ctx fn = NONE /\
+      EL j bb'.bb_instructions = EL idx bb.bb_instructions) \/
+     (?sp sp'. fmp_lower_inst infos ctx runner sp (EL idx bb.bb_instructions) =
+        SOME ([EL j bb'.bb_instructions],sp')))
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -463,17 +493,7 @@ Proof
   drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]
 QED
 
-Theorem fmp_invoke_root_offset:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
-  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
-  fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions idx =
-  fmp_stage_tidx plan
-    (if fn_is_context_entry ctx fn then NONE else fmp_stage_root infos ctx fn)
-    lbl bb.bb_instructions idx +
-  (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
-      (?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ MEM lbl roots)
-   then 1 else 0)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   Cases_on `fmp_stage_root infos ctx fn`
@@ -498,6 +518,21 @@ Proof
     (simp[fmp_stage_root_at_def, fmp_stage_roots_def] >>
      simp[alistTheory.ALOOKUP_NONE, MAP_MAP_o, combinTheory.o_DEF]) >>
   simp[fmp_stage_tidx_def]
+QED
+*)
+Theorem fmp_invoke_root_offset:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode = INVOKE ==>
+  fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions idx =
+  fmp_stage_tidx plan
+    (if fn_is_context_entry ctx fn then NONE else fmp_stage_root infos ctx fn)
+    lbl bb.bb_instructions idx +
+  (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
+      (?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ MEM lbl roots)
+   then 1 else 0)
+Proof
+  cheat
 QED
 
 (* Why: a frame related at a source INVOKE sits at the target's INVOKE

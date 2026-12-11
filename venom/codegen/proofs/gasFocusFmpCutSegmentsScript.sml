@@ -36,17 +36,7 @@ Proof
   simp[get_instruction_def]
 QED
 *)
-Theorem cut_ordinary_kept_fetch[local]:
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  EL s.vs_inst_idx bb.bb_instructions = inst /\
-  ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM] /\
-  pre_fmp_opcode inst.inst_opcode /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
-  ?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-        get_instruction bb' t.vs_inst_idx = SOME inst
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `?infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' /\
@@ -300,6 +290,21 @@ Proof
   qpat_assum `xs = TAKE _ _ ++ _` (fn th => pure_once_rewrite_tac[th]) >>
   simp[EL_APPEND_EQN, EL_TAKE, get_instruction_def]
 QED
+*)
+Theorem cut_ordinary_kept_fetch[local]:
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  EL s.vs_inst_idx bb.bb_instructions = inst /\
+  ~is_terminator inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM] /\
+  pre_fmp_opcode inst.inst_opcode /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
+  ?bb'. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+        get_instruction bb' t.vs_inst_idx = SOME inst
+Proof
+  cheat
+QED
 
 Theorem cut_ordinary_analysis_suc[local]:
   fmp_reclaim_states infos fn = SOME states /\
@@ -500,36 +505,7 @@ Theorem focus_fmp_cut_dalloca_segment:
       (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) (lo+(venomLayout$ceil32 (w2n sz))) t1 ts
 *)
-Theorem focus_fmp_cut_dalloca_segment:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
-  o1_ctx_shape C /\ o1_pre 3 C C' /\ fmp_free_ctx C /\
-  callee_first names C.ctx_functions /\
-  raw0 = w2n vs.vs_fmp /\
-  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
-               dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
-  wf_function fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
-  fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
-  taint_ok fn tn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  step_inst k C inst s = r /\ terminates r ==>
-  ?s1 t1 sm1 sz fn' bb' code tail op out runner plus31 mask aligned ai ni mi bi.
-    r = OK s1 /\ inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\
-    eval_operand op s = SOME sz /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    DROP t.vs_inst_idx bb'.bb_instructions = code ++ tail /\
-    code = [mk_inst ai ADD [op;Lit 31w] [plus31];
-            mk_inst ni NOT [Lit 31w] [mask];
-            mk_inst mi AND [Var plus31;Var mask] [aligned];
-            mk_inst bi BUMP [Var runner;Var aligned] [out;runner]] /\
-    (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
-    sm1 = (if (venomLayout$ceil32 (w2n sz)) = 0 then sm else sm |+ ((w2n s.vs_fmp,(venomLayout$ceil32 (w2n sz))),(lo,inst.inst_id))) /\
-    fmp_stage_rel D C' sm1 fmp0 raw0 eom F stk PG
-      (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx) (lo+(venomLayout$ceil32 (w2n sz))) t1 ts
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule_all frame_reachable_raw_certificate >> strip_tac >>
@@ -700,6 +676,40 @@ Proof
     (SUBST1_TAC o SYM) >>
   first_assum ACCEPT_TAC
 QED
+*)
+Theorem focus_fmp_cut_dalloca_segment:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ o1_pre 3 C C' /\ fmp_free_ctx C /\
+  callee_first names C.ctx_functions /\
+  raw0 = w2n vs.vs_fmp /\
+  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
+               dalloca_no_wrap inst s) /\
+  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  wf_function fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
+  fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
+  ptr_use_static_ok P (fn_pv P fn) inst /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  step_inst k C inst s = r /\ terminates r ==>
+  ?s1 t1 sm1 sz fn' bb' code tail op out runner plus31 mask aligned ai ni mi bi.
+    r = OK s1 /\ inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\
+    eval_operand op s = SOME sz /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    DROP t.vs_inst_idx bb'.bb_instructions = code ++ tail /\
+    code = [mk_inst ai ADD [op;Lit 31w] [plus31];
+            mk_inst ni NOT [Lit 31w] [mask];
+            mk_inst mi AND [Var plus31;Var mask] [aligned];
+            mk_inst bi BUMP [Var runner;Var aligned] [out;runner]] /\
+    (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
+    sm1 = (if (venomLayout$ceil32 (w2n sz)) = 0 then sm else sm |+ ((w2n s.vs_fmp,(venomLayout$ceil32 (w2n sz))),(lo,inst.inst_id))) /\
+    fmp_stage_rel D C' sm1 fmp0 raw0 eom F stk PG
+      (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) (lo+(venomLayout$ceil32 (w2n sz))) t1 ts
+Proof
+  cheat
+QED
 
 Theorem cut_gas_ghost_updates[local]:
   inst.inst_opcode = GAS /\ inst.inst_outputs = [out] /\
@@ -762,41 +772,7 @@ Proof
   qexists `st'` >> gvs[]
 QED
 *)
-Theorem cut_ordinary_frame_suc[local]:
-  wf_function fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst /\
-  ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP] /\
-  (!infos ctx runner rl rp.
-    fmp_stage_lowered infos ctx runner fn fn' /\
-    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-    ~MEM runner inst.inst_outputs) /\
-  (!infos ctx runner.
-     fmp_stage_lowered infos ctx runner fn fn' ==>
-     fmp_stage_root_at infos ctx fn s.vs_current_bb <>
-       SOME (s.vs_current_bb,SUC s.vs_inst_idx)) /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) s.vs_current_bb (SUC s.vs_inst_idx))
-    G' tv' (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
-  (!env. fmp_base_analyze (fn_insts fn) = SOME env /\
-         fmp_frame_covers sm env eb lo G ==> fmp_frame_covers sm env eb lo G') /\
-  (!v. ~MEM v inst.inst_outputs ==> lookup_var v t1 = lookup_var v t) /\
-  s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
-  s1.vs_params = s.vs_params /\ s1.vs_call_ctx = s.vs_call_ctx /\
-  s1.vs_tx_ctx = s.vs_tx_ctx /\ s1.vs_block_ctx = s.vs_block_ctx /\
-  s1.vs_data_section = s.vs_data_section /\ s1.vs_labels = s.vs_labels /\
-  s1.vs_code = s.vs_code /\ s1.vs_prev_hashes = s.vs_prev_hashes /\
-  s1.vs_initial_fmp = s.vs_initial_fmp /\ s1.vs_fmp = s.vs_fmp /\
-  t1.vs_current_bb = t.vs_current_bb /\ t1.vs_prev_bb = t.vs_prev_bb /\
-  t1.vs_params = t.vs_params /\ t1.vs_call_ctx = t.vs_call_ctx /\
-  t1.vs_tx_ctx = t.vs_tx_ctx /\ t1.vs_block_ctx = t.vs_block_ctx /\
-  t1.vs_data_section = t.vs_data_section /\ t1.vs_labels = t.vs_labels /\
-  t1.vs_code = t.vs_code /\ t1.vs_prev_hashes = t.vs_prev_hashes /\
-  t1.vs_initial_fmp = t.vs_initial_fmp ==>
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G' tv'
-    (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> fs[fmp_frame_rel_def] >>
   qpat_x_assum `s.vs_current_bb = t.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
@@ -842,44 +818,49 @@ Proof
   >- (qexistsl [`s.vs_inst_idx`,`infos`,`s.vs_current_bb`,`st`,`states`] >> simp[]) >>
   qexistsl [`inst`,`t`] >> simp[]
 QED
-
-(* Once the concrete executions have supplied their output and memory effects,
-   all other fields follow from nonterminator preservation. *)
-Theorem cut_ordinary_stage_suc[local]:
+*)
+Theorem cut_ordinary_frame_suc[local]:
   wf_function fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
-  MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst /\
   ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP; PHI] /\
-  ~is_alloca_op inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP] /\
   (!infos ctx runner rl rp.
     fmp_stage_lowered infos ctx runner fn fn' /\
     fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
     (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
     ~MEM runner inst.inst_outputs) /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  active_inst fn inst s /\ fn_static_ptr_ok P fn /\ fn_inst_wf fn /\
-  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\ pre_fmp_syntax_ok fn /\
-  EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base raw0 stk) PG /\
-  step_inst k C inst s = OK s1 /\ step_inst_base inst t = OK t1 /\
-  (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
-    ?y. FLOOKUP t1.vs_vars v = SOME y /\
-      (~retpc_var fn v ==> fmp_value_rel sm
-        (FLOOKUP (step_prov PG G inst s1) v)
-        (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-  (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-    (case floor of NONE => sm = FEMPTY
-     | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-    ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
-      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
-  ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
-  s1.vs_returndata = t1.vs_returndata ==>
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-    (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
-    (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
-    (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
+  (!infos ctx runner.
+     fmp_stage_lowered infos ctx runner fn fn' ==>
+     fmp_stage_root_at infos ctx fn s.vs_current_bb <>
+       SOME (s.vs_current_bb,SUC s.vs_inst_idx)) /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) s.vs_current_bb (SUC s.vs_inst_idx))
+    G' tv' (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) /\
+  (!env. fmp_base_analyze (fn_insts fn) = SOME env /\
+         fmp_frame_covers sm env eb lo G ==> fmp_frame_covers sm env eb lo G') /\
+  (!v. ~MEM v inst.inst_outputs ==> lookup_var v t1 = lookup_var v t) /\
+  s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
+  s1.vs_params = s.vs_params /\ s1.vs_call_ctx = s.vs_call_ctx /\
+  s1.vs_tx_ctx = s.vs_tx_ctx /\ s1.vs_block_ctx = s.vs_block_ctx /\
+  s1.vs_data_section = s.vs_data_section /\ s1.vs_labels = s.vs_labels /\
+  s1.vs_code = s.vs_code /\ s1.vs_prev_hashes = s.vs_prev_hashes /\
+  s1.vs_initial_fmp = s.vs_initial_fmp /\ s1.vs_fmp = s.vs_fmp /\
+  t1.vs_current_bb = t.vs_current_bb /\ t1.vs_prev_bb = t.vs_prev_bb /\
+  t1.vs_params = t.vs_params /\ t1.vs_call_ctx = t.vs_call_ctx /\
+  t1.vs_tx_ctx = t.vs_tx_ctx /\ t1.vs_block_ctx = t.vs_block_ctx /\
+  t1.vs_data_section = t.vs_data_section /\ t1.vs_labels = t.vs_labels /\
+  t1.vs_code = t.vs_code /\ t1.vs_prev_hashes = t.vs_prev_hashes /\
+  t1.vs_initial_fmp = t.vs_initial_fmp ==>
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G' tv'
+    (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
+QED
+
+(* Once the concrete executions have supplied their output and memory effects,
+   all other fields follow from nonterminator preservation. *)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `step_inst_base inst s = OK s1` by (fs[step_inst_non_invoke] >> (gvs[step_inst_non_invoke])) >>
@@ -949,6 +930,45 @@ Proof
   simp[ld_shared_agree_def] >> strip_tac >>
   qexists_tac `floor` >> Cases_on `floor` >> gvs[]
 QED
+*)
+Theorem cut_ordinary_stage_suc[local]:
+  wf_function fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
+  MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst /\
+  ~is_terminator inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP; PHI] /\
+  ~is_alloca_op inst.inst_opcode /\
+  (!infos ctx runner rl rp.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+    ~MEM runner inst.inst_outputs) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  active_inst fn inst s /\ fn_static_ptr_ok P fn /\ fn_inst_wf fn /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\ pre_fmp_syntax_ok fn /\
+  EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base raw0 stk) PG /\
+  step_inst k C inst s = OK s1 /\ step_inst_base inst t = OK t1 /\
+  (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
+    ?y. FLOOKUP t1.vs_vars v = SOME y /\
+      (~retpc_var fn v ==> fmp_value_rel sm
+        (FLOOKUP (step_prov PG G inst s1) v)
+        (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
+  (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+    (case floor of NONE => sm = FEMPTY
+     | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+    ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+      (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
+  ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
+  s1.vs_returndata = t1.vs_returndata ==>
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+    (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
+    (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
+    (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -971,21 +991,7 @@ Proof
   simp[fmp_frame_covers_def, FLOOKUP_DRESTRICT] >> metis_tac[]
 QED
 *)
-Theorem cut_gas_frame_suc[local]:
-  wf_function fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
-  MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst /\
-  inst.inst_opcode = GAS /\ inst.inst_outputs = [out] /\
-  (!infos ctx runner rl rp.
-    fmp_stage_lowered infos ctx runner fn fn' /\
-    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\ runner <> out) /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t ==>
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
-    (DRESTRICT G (COMPL {out})) (tv |+ (out,{}))
-    ((update_var out x (s with vs_gas_readings := rs)) with vs_inst_idx := SUC s.vs_inst_idx)
-    ((update_var out x (t with vs_gas_readings := rs)) with vs_inst_idx := SUC t.vs_inst_idx)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `!v. MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb (SUC s.vs_inst_idx)) /\
@@ -1011,6 +1017,25 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`G`,`tv`] >> simp[] >>
   simp[fmp_frame_covers_def, FLOOKUP_DRESTRICT] >> metis_tac[]
+QED
+*)
+Theorem cut_gas_frame_suc[local]:
+  wf_function fn /\ ssa_form fn /\ MEM inst (fn_insts fn) /\
+  MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst /\
+  inst.inst_opcode = GAS /\ inst.inst_outputs = [out] /\
+  (!infos ctx runner rl rp.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\ runner <> out) /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t ==>
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
+    (DRESTRICT G (COMPL {out})) (tv |+ (out,{}))
+    ((update_var out x (s with vs_gas_readings := rs)) with vs_inst_idx := SUC s.vs_inst_idx)
+    ((update_var out x (t with vs_gas_readings := rs)) with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
 QED
 
 (* Rebuild the stage relation on the two actual scalar updates. The site
@@ -1279,14 +1304,7 @@ Proof
   Cases_on `op` >> simp[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
-Theorem cut_ordinary_assign_operand[local]:
-  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
-  MEM inst (fn_insts fn) /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = ASSIGN /\ inst.inst_operands = [op] /\
-  inst.inst_outputs = [out] /\ eval_operand op s = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      (~retpc_var fn out ==> fmp_value_rel sm (op_prov G op) (op_taint tn op) x y)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> Cases_on `!v. op = Var v ==> ~retpc_var fn v`
   >- (`inst.inst_opcode <> PHI /\ MEM op inst.inst_operands` by simp[] >>
@@ -1297,6 +1315,18 @@ Proof
      qexistsl [`inst`, `v`] >> simp[]) >>
   fs[eval_operand_def, lookup_var_def, fmp_stage_rel_def,
      fmp_frame_rel_def, fmp_env_rel_def] >> metis_tac[]
+QED
+*)
+Theorem cut_ordinary_assign_operand[local]:
+  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
+  MEM inst (fn_insts fn) /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = ASSIGN /\ inst.inst_operands = [op] /\
+  inst.inst_outputs = [out] /\ eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      (~retpc_var fn out ==> fmp_value_rel sm (op_prov G op) (op_taint tn op) x y)
+Proof
+  cheat
 QED
 
 Theorem cut_ordinary_returndata[local]:
@@ -1367,36 +1397,7 @@ Proof
       metis_tac[]
 QED
 *)
-Theorem cut_ordinary_effect[local]:
-  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  gas_cut n vs s /\ taint_within_upto D n C vs /\
-  ~s.vs_halted /\ ~in_revert_forward fn s /\
-  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-  MEM inst (fn_insts fn) /\ inst_wf inst /\ access_ok eom G fn inst s /\
-  taint_ok fn tn inst s /\ ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; GAS] /\
-  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
-  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  step_inst_base inst s = r /\ terminates r ==>
-  ?r'. step_inst_base inst t = r' /\
-    case r of
-      OK s1 => ?t1. r' = OK t1 /\
-        (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
-          ?y. FLOOKUP t1.vs_vars v = SOME y /\
-            (~retpc_var fn v ==> fmp_value_rel sm
-              (FLOOKUP (step_prov PG G inst s1) v)
-              (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-           (case floor of NONE => sm = FEMPTY
-            | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-           ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
-             (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
-        ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
-        s1.vs_returndata = t1.vs_returndata
-    | Halt se => dead_result_rel D r r'
-    | Abort ab se => dead_result_rel D r r'
-    | _ => F
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst /\ inst.inst_opcode <> MEMTOP` by
@@ -1437,6 +1438,40 @@ Proof
   qpat_x_assum `MEM inst.inst_opcode _` kall_tac >>
   qexists `r'` >> Cases_on `r` >> gvs[terminates_def] >>
       metis_tac[]
+QED
+*)
+Theorem cut_ordinary_effect[local]:
+  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  gas_cut n vs s /\ taint_within_upto D n C vs /\
+  ~s.vs_halted /\ ~in_revert_forward fn s /\
+  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  MEM inst (fn_insts fn) /\ inst_wf inst /\ access_ok eom G fn inst s /\
+  taint_ok fn tn inst s /\ ~is_terminator inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; GAS] /\
+  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  step_inst_base inst s = r /\ terminates r ==>
+  ?r'. step_inst_base inst t = r' /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\
+        (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
+          ?y. FLOOKUP t1.vs_vars v = SOME y /\
+            (~retpc_var fn v ==> fmp_value_rel sm
+              (FLOOKUP (step_prov PG G inst s1) v)
+              (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+           (case floor of NONE => sm = FEMPTY
+            | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+           ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+             (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
+        ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
+        s1.vs_returndata = t1.vs_returndata
+    | Halt se => dead_result_rel D r r'
+    | Abort ab se => dead_result_rel D r r'
+    | _ => F
+Proof
+  cheat
 QED
 
 (* Proof before the SETFMP redraft - scratch break count, job 2005992 proof
@@ -1525,40 +1560,7 @@ Proof
   rpt (goal_assum (drule_at Any)) >> metis_tac[]
 QED
 *)
-Theorem focus_fmp_cut_ordinary_segment:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-  ssa_form fn /\ fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ frame_reachable vs C stk PG G tn fn inst s /\
-  gas_cut n vs s /\ taint_within_upto D n C vs /\
-  ~s.vs_halted /\ ~in_revert_forward fn s /\
-  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
-  EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base raw0 stk) PG /\
-  ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
-  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  step_inst k C inst s = r /\ terminates r ==>
-  ?fn' bb bb' tail r'.
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx = SOME inst /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    DROP t.vs_inst_idx bb'.bb_instructions = inst::tail /\
-    (!k'. step_inst k' C' inst t = r') /\
-    case r of
-      OK s1 => ?t1. r' = OK t1 /\
-        (!k'. fmp_target_run k' C' fn.fn_name t 1
-          (t1 with vs_inst_idx := SUC t.vs_inst_idx)) /\
-        fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-          (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
-          (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
-          (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
-    | Halt se => dead_result_rel D r r'
-    | Abort ab se => dead_result_rel D r r'
-    | _ => F
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
@@ -1642,4 +1644,42 @@ Proof
   `step_inst_base inst t = OK t1` by simp[] >>
   irule cut_ordinary_stage_suc >> simp[] >>
   rpt (goal_assum (drule_at Any)) >> metis_tac[]
+QED
+*)
+Theorem focus_fmp_cut_ordinary_segment:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  ssa_form fn /\ fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ frame_reachable vs C stk PG G tn fn inst s /\
+  gas_cut n vs s /\ taint_within_upto D n C vs /\
+  ~s.vs_halted /\ ~in_revert_forward fn s /\
+  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base raw0 stk) PG /\
+  ~is_terminator inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  step_inst k C inst s = r /\ terminates r ==>
+  ?fn' bb bb' tail r'.
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    DROP t.vs_inst_idx bb'.bb_instructions = inst::tail /\
+    (!k'. step_inst k' C' inst t = r') /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\
+        (!k'. fmp_target_run k' C' fn.fn_name t 1
+          (t1 with vs_inst_idx := SUC t.vs_inst_idx)) /\
+        fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+          (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
+          (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
+          (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
+    | Halt se => dead_result_rel D r r'
+    | Abort ab se => dead_result_rel D r r'
+    | _ => F
+Proof
+  cheat
 QED

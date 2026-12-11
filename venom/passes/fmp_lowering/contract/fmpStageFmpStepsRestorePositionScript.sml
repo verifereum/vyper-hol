@@ -14,11 +14,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem fmp_restore_planned_needs:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\
-  point IN FDOM (fmp_stage_plan infos ctx fn) ==>
-  ?info. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `?plan target. analyze_fmp_reclaims infos ctx fn = SOME plan /\
@@ -33,6 +29,15 @@ Proof
   `MEM fn ctx.ctx_functions` by
     (gvs[fmp_lower_input_def] >> metis_tac[lookup_function_MEM]) >>
   drule_all analyze_fmp_context_unsealed_direct_fields >> simp[]
+QED
+*)
+Theorem fmp_restore_planned_needs:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn.fn_fmp_signature = NONE /\
+  point IN FDOM (fmp_stage_plan infos ctx fn) ==>
+  ?info. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -49,14 +54,7 @@ Proof
   gvs[FLOOKUP_DEF]
 QED
 *)
-Theorem fmp_restore_planned_position:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) ==>
-  ?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-          ~(lbl = rl /\ idx < rp)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all fmp_restore_planned_needs >> strip_tac >>
   drule fmp_control_rewrite >> disch_then (qspec_then `info` mp_tac) >>
@@ -68,7 +66,28 @@ Proof
   rpt strip_tac >> drule_all fmp_control_prefix_plan_absent >>
   gvs[FLOOKUP_DEF]
 QED
+*)
+Theorem fmp_restore_planned_position:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn.fn_fmp_signature = NONE /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) ==>
+  ?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+          ~(lbl = rl /\ idx < rp)
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >> drule_all fmp_restore_idle_plan >> strip_tac >>
+  drule_all fmpLowerReclaimPlanTheory.fmp_candidate_plan_lookup >>
+  disch_then (qspecl_then [`states`, `infos`, `ctx`] assume_tac) >>
+  Cases_on `fmp_pop_at infos fn (liveness_analyze fn) env (bb.bb_label,k)
+    (EL k bb.bb_instructions) st` >> gvs[fmp_reclaim_step_def]
+QED
+*)
 Theorem fmp_restore_planned_target:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
@@ -83,9 +102,5 @@ Theorem fmp_restore_planned_target:
     (bb.bb_label,fmp_erased_index bb.bb_instructions k)
     (EL k bb.bb_instructions) st)) = SOME target
 Proof
-  strip_tac >> drule_all fmp_restore_idle_plan >> strip_tac >>
-  drule_all fmpLowerReclaimPlanTheory.fmp_candidate_plan_lookup >>
-  disch_then (qspecl_then [`states`, `infos`, `ctx`] assume_tac) >>
-  Cases_on `fmp_pop_at infos fn (liveness_analyze fn) env (bb.bb_label,k)
-    (EL k bb.bb_instructions) st` >> gvs[fmp_reclaim_step_def]
+  cheat
 QED

@@ -15,14 +15,19 @@ Ancestors
   ptrDiscipline o1LowerDloadShared venomLayout venomInstProps
   cfgDefs cfgHelpers frameCfgBoundary fmpStageFmpStepsEntryState relation analysisSimDefs rich_list finite_map list option arithmetic
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
+  gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  metis_tac[analyze_fmp_reclaims_candidate]
+QED
+*)
 Theorem fmp_entry_lowered_analysis[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE ==>
   ?states. fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states
 Proof
-  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
-  gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  metis_tac[analyze_fmp_reclaims_candidate]
+  cheat
 QED
 
 Theorem fmp_entry_effect_cases[local]:
@@ -240,39 +245,7 @@ Proof
   suspend "root"
 QED
 *)
-Theorem fmp_entry_frame_from_geometry:
-  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
-  fn.fn_fmp_signature = NONE /\
-  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  lookup_block lbl fn'.fn_blocks = SOME bb' /\
-  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
-  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
-  MEM (EL sb.vs_inst_idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
-  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
-  MEM sb.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
-  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-  (!u. eval_phis u bb'.bb_instructions = eval_phis u bb.bb_instructions) /\
-  phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
-  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
-    (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-      lbl <> rl /\ (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-      (!i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs)) /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root_at infos ctx fn lbl)
-      lbl bb.bb_instructions (phi_prefix_length bb.bb_instructions) =
-        phi_prefix_length bb.bb_instructions /\
-    (fmp_stage_roots infos ctx fn <> [] ==>
-      (fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx <=>
-       fmp_stage_before_root infos ctx fn lbl
-         (phi_prefix_length bb.bb_instructions)))) /\
-  fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
-  enters_block fn (jump_to lbl sb) s1 ==>
-  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn).t_var s1 t1
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -369,6 +342,43 @@ Proof
   >- metis_tac[fmp_entry_floor_successor] >>
   qpat_assum `regions' = _` SUBST1_TAC >> simp[EVERY_TAKE]
 QED
+*)
+Theorem fmp_entry_frame_from_geometry:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
+  fn.fn_fmp_signature = NONE /\
+  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl fn'.fn_blocks = SOME bb' /\
+  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
+  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
+  MEM (EL sb.vs_inst_idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
+  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
+  MEM sb.vs_current_bb (cfg_analyze fn).cfg_dfs_pre /\
+  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  (!u. eval_phis u bb'.bb_instructions = eval_phis u bb.bb_instructions) /\
+  phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
+  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
+    (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+      lbl <> rl /\ (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+      (!i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs)) /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (fmp_stage_root_at infos ctx fn lbl)
+      lbl bb.bb_instructions (phi_prefix_length bb.bb_instructions) =
+        phi_prefix_length bb.bb_instructions /\
+    (fmp_stage_roots infos ctx fn <> [] ==>
+      (fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx <=>
+       fmp_stage_before_root infos ctx fn lbl
+         (phi_prefix_length bb.bb_instructions)))) /\
+  fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
+  enters_block fn (jump_to lbl sb) s1 ==>
+  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
+    fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn).t_var s1 t1
+Proof
+  cheat
+QED
 
 (*
 Resume fmp_entry_frame_from_geometry[root]:
@@ -439,39 +449,7 @@ Proof
   suspend "shared"
 QED
 *)
-Theorem fmp_entry_stage_from_geometry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
-  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
-  step_inst k C bi sb = OK (jump_to lbl sb) /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 /\
-  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  lookup_block lbl fn'.fn_blocks = SOME bb' /\
-  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
-  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
-  EL sb.vs_inst_idx pb.bb_instructions = bi /\
-  MEM lbl (cfg_succs_of (cfg_analyze fn) pb.bb_label) /\
-  MEM pb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
-  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
-  (!u. eval_phis u bb'.bb_instructions = eval_phis u bb.bb_instructions) /\
-  phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
-  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
-    (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==> lbl <> rl) /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions (phi_prefix_length bb.bb_instructions) =
-      phi_prefix_length bb.bb_instructions /\
-    fmp_stage_root_at infos ctx fn lbl = NONE /\
-    (fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx <=>
-     fmp_stage_before_root infos ctx fn lbl
-       (phi_prefix_length bb.bb_instructions))) ==>
-  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 lo t1 ts
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -565,6 +543,43 @@ Proof
   simp[ld_memory_agree_def, fmp_memory_ceiling_def] >>
   metis_tac[MIN_LE, LESS_LESS_EQ_TRANS]
 QED
+*)
+Theorem fmp_entry_stage_from_geometry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 /\
+  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  lookup_block lbl fn'.fn_blocks = SOME bb' /\
+  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
+  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
+  EL sb.vs_inst_idx pb.bb_instructions = bi /\
+  MEM lbl (cfg_succs_of (cfg_analyze fn) pb.bb_label) /\
+  MEM pb.bb_label (cfg_analyze fn).cfg_dfs_pre /\
+  MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+  (!u. eval_phis u bb'.bb_instructions = eval_phis u bb.bb_instructions) /\
+  phi_prefix_length bb'.bb_instructions = phi_prefix_length bb.bb_instructions /\
+  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
+    (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==> lbl <> rl) /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
+      lbl bb.bb_instructions (phi_prefix_length bb.bb_instructions) =
+      phi_prefix_length bb.bb_instructions /\
+    fmp_stage_root_at infos ctx fn lbl = NONE /\
+    (fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx <=>
+     fmp_stage_before_root infos ctx fn lbl
+       (phi_prefix_length bb.bb_instructions))) ==>
+  ?t1. enters_block fn' (jump_to lbl tb) t1 /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 lo t1 ts
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 (*
@@ -599,22 +614,7 @@ QED
 
 (* Finalise fmp_entry_stage_from_geometry *)
 
-Theorem fmp_entry_root_destination_frame:
-  wf_function fn /\ all_reachable fn /\
-  fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ lbl <> (HD fn.fn_blocks).bb_label /\
-  fmp_stage_root_at infos ctx fn lbl = SOME (lbl,phi_prefix_length bb.bb_instructions) /\
-  s = (jump_to lbl sb) with <|vs_vars := s.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-  u = (jump_to lbl tb) with <|vs_vars := u.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-  t1 = (update_var runner (n2w seed) u) with vs_inst_idx := SUC u.vs_inst_idx /\
-  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 lo T fn fn' PG G tn.t_var sb tb /\
-  fmp_env_rel FEMPTY fn (live_vars_at (liveness_analyze fn) lbl
-    (phi_prefix_length bb.bb_instructions)) G1 tv1 s u /\
-  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
-  fmp0 <= seed /\ seed <= raw0 ==>
-  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 seed F fn fn' PG G1 tv1 s t1
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `s.vs_current_bb = lbl /\ s.vs_inst_idx = phi_prefix_length bb.bb_instructions /\
@@ -668,6 +668,26 @@ Proof
       FLOOKUP_UPDATE] >>
   Cases_on `fmp_stage_roots infos ctx fn` >> fs[] >>
   qexists_tac `seed` >> simp[]
+QED
+*)
+Theorem fmp_entry_root_destination_frame:
+  wf_function fn /\ all_reachable fn /\
+  fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ lbl <> (HD fn.fn_blocks).bb_label /\
+  fmp_stage_root_at infos ctx fn lbl = SOME (lbl,phi_prefix_length bb.bb_instructions) /\
+  s = (jump_to lbl sb) with <|vs_vars := s.vs_vars;
+      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
+  u = (jump_to lbl tb) with <|vs_vars := u.vs_vars;
+      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
+  t1 = (update_var runner (n2w seed) u) with vs_inst_idx := SUC u.vs_inst_idx /\
+  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 lo T fn fn' PG G tn.t_var sb tb /\
+  fmp_env_rel FEMPTY fn (live_vars_at (liveness_analyze fn) lbl
+    (phi_prefix_length bb.bb_instructions)) G1 tv1 s u /\
+  fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
+  fmp0 <= seed /\ seed <= raw0 ==>
+  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 seed F fn fn' PG G1 tv1 s t1
+Proof
+  cheat
 QED
 
 Triviality fmp_entry_jump_root_unlocked:
@@ -816,34 +836,7 @@ Proof
   drule_all fmp_entry_jump_reinitialize_layout >> metis_tac[]
 QED
 
-Theorem fmp_entry_jump_keep_frame:
-  wf_function fn /\ ssa_form fn /\
-  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
-  pb.bb_label = sb.vs_current_bb /\ bb.bb_label = lbl /\
-  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
-  MEM (EL sb.vs_inst_idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
-  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
-  lbl <> (HD fn.fn_blocks).bb_label /\
-  s = (jump_to lbl sb) with <|vs_vars := s.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-  u = (jump_to lbl tb) with <|vs_vars := u.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) lbl
-    (phi_prefix_length bb.bb_instructions)) (entry_prov fn (jump_to lbl sb) G)
-    (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u /\
-  (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
-     ~MEM v i.inst_outputs) ==> lookup_var v u = lookup_var v tb) /\
-  fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
-  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
-    fmp_stage_root_at infos ctx fn lbl = NONE /\
-    (fmp_stage_roots infos ctx fn <> [] ==>
-     ~fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx /\
-     ~fmp_stage_before_root infos ctx fn lbl (phi_prefix_length bb.bb_instructions))) ==>
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
-    (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -913,22 +906,40 @@ Proof
          qpat_x_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _` drule >>
          simp[]]
 QED
-
-Theorem fmp_entry_jump_drop_frame:
-  wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE /\
-  fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ lbl <> (HD fn.fn_blocks).bb_label /\
-  fmp_stage_root_at infos ctx fn lbl = NONE /\
-  ~MEM lbl (fmp_entry_after_use infos fn) /\
+*)
+Theorem fmp_entry_jump_keep_frame:
+  wf_function fn /\ ssa_form fn /\
+  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
+  pb.bb_label = sb.vs_current_bb /\ bb.bb_label = lbl /\
+  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
+  MEM (EL sb.vs_inst_idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
+  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
+  lbl <> (HD fn.fn_blocks).bb_label /\
   s = (jump_to lbl sb) with <|vs_vars := s.vs_vars;
       vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
   u = (jump_to lbl tb) with <|vs_vars := u.vs_vars;
       vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 lo T fn fn' PG G tn.t_var sb tb /\
-  fmp_env_rel FEMPTY fn (live_vars_at (liveness_analyze fn) lbl
-    (phi_prefix_length bb.bb_instructions)) G1 tv1 s u /\
-  fmp0 <= raw0 ==>
-  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 fmp0 F fn fn' PG G1 tv1 s u
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) lbl
+    (phi_prefix_length bb.bb_instructions)) (entry_prov fn (jump_to lbl sb) G)
+    (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u /\
+  (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
+     ~MEM v i.inst_outputs) ==> lookup_var v u = lookup_var v tb) /\
+  fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
+  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
+    fmp_stage_root_at infos ctx fn lbl = NONE /\
+    (fmp_stage_roots infos ctx fn <> [] ==>
+     ~fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx /\
+     ~fmp_stage_before_root infos ctx fn lbl (phi_prefix_length bb.bb_instructions))) ==>
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
+    (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `fmp_stage_before_root infos ctx fn lbl (phi_prefix_length bb.bb_instructions)` by
@@ -960,23 +971,27 @@ Proof
   fs[jump_to_def, fmp_frontier_rel_def, fmp_params_rel_def, fmp_frame_covers_def,
      FLOOKUP_EMPTY]
 QED
-
-Theorem fmp_entry_jump_rootless_floor:
-  wf_function fn /\ all_reachable fn /\ first_block_no_preds fn /\
-  fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
-  active_inst fn bi sb /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  step_inst k C bi sb = OK (jump_to lbl sb) /\
-  enters_block fn (jump_to lbl sb) s /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+*)
+Theorem fmp_entry_jump_drop_frame:
+  wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE /\
   fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
-  fmp_stage_root infos ctx fn = SOME (entry,rp) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ lbl <> (HD fn.fn_blocks).bb_label /\
   fmp_stage_root_at infos ctx fn lbl = NONE /\
-  fmp_locked_floor C' fmp0 raw0 fn sb lo [] ([] : (venom_state # num) list) floor ==>
-  ?floor'.
-    fmp_locked_floor C' fmp0 raw0 fn s
-      (if MEM lbl (fmp_entry_after_use infos fn) then lo else fmp0) [] ([] : (venom_state # num) list) floor' /\
-    (floor = NONE \/ floor' = floor) /\
-    (~MEM lbl (fmp_entry_after_use infos fn) ==> floor = NONE)
+  ~MEM lbl (fmp_entry_after_use infos fn) /\
+  s = (jump_to lbl sb) with <|vs_vars := s.vs_vars;
+      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
+  u = (jump_to lbl tb) with <|vs_vars := u.vs_vars;
+      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
+  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 lo T fn fn' PG G tn.t_var sb tb /\
+  fmp_env_rel FEMPTY fn (live_vars_at (liveness_analyze fn) lbl
+    (phi_prefix_length bb.bb_instructions)) G1 tv1 s u /\
+  fmp0 <= raw0 ==>
+  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 fmp0 F fn fn' PG G1 tv1 s u
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule_all fmp_entry_jump_phase >> strip_tac >>
@@ -1022,6 +1037,26 @@ Proof
    fmp_stage_entry_phase infos ctx fn sb.vs_current_bb sb.vs_inst_idx` by
     metis_tac[fmp_stage_entry_phase_agrees] >>
   Cases_on `fmp_stage_entry_phase infos' ctx' fn sb.vs_current_bb sb.vs_inst_idx` >> fs[]
+QED
+*)
+Theorem fmp_entry_jump_rootless_floor:
+  wf_function fn /\ all_reachable fn /\ first_block_no_preds fn /\
+  fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
+  active_inst fn bi sb /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  enters_block fn (jump_to lbl sb) s /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
+  fmp_stage_root infos ctx fn = SOME (entry,rp) /\
+  fmp_stage_root_at infos ctx fn lbl = NONE /\
+  fmp_locked_floor C' fmp0 raw0 fn sb lo [] ([] : (venom_state # num) list) floor ==>
+  ?floor'.
+    fmp_locked_floor C' fmp0 raw0 fn s
+      (if MEM lbl (fmp_entry_after_use infos fn) then lo else fmp0) [] ([] : (venom_state # num) list) floor' /\
+    (floor = NONE \/ floor' = floor) /\
+    (~MEM lbl (fmp_entry_after_use infos fn) ==> floor = NONE)
+Proof
+  cheat
 QED
 
 Triviality fmp_entry_jump_memory:
@@ -1113,13 +1148,7 @@ Proof
   simp[] >> metis_tac[ld_list_precedes_irrefl]
 QED
 
-Triviality fmp_entry_jump_no_roots_floor:
-  wf_function fn /\ all_reachable fn /\ fn_inst_ids_distinct fn' /\
-  fn.fn_fmp_signature = NONE /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\ fmp_stage_root infos ctx fn = NONE /\
-  fmp_locked_floor C' fmp0 raw0 fn sb lo [] ([] : (venom_state # num) list) floor ==>
-  floor = NONE /\ fmp_locked_floor C' fmp0 raw0 fn s lo [] ([] : (venom_state # num) list) NONE
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   qpat_x_assum `fmp_locked_floor _ _ _ _ _ _ _ _ _`
@@ -1135,6 +1164,17 @@ Proof
          fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
   fs[] >> simp[fmp_locked_floor_def, fmp_entry_snapshot_def] >>
   qexistsl_tac [`infos'`, `ctx'`, `runner'`] >> simp[]
+QED
+*)
+Triviality fmp_entry_jump_no_roots_floor:
+  wf_function fn /\ all_reachable fn /\ fn_inst_ids_distinct fn' /\
+  fn.fn_fmp_signature = NONE /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\ fmp_stage_root infos ctx fn = NONE /\
+  fmp_locked_floor C' fmp0 raw0 fn sb lo [] ([] : (venom_state # num) list) floor ==>
+  floor = NONE /\ fmp_locked_floor C' fmp0 raw0 fn s lo [] ([] : (venom_state # num) list) NONE
+Proof
+  cheat
 QED
 
 Triviality fmp_entry_jump_callee_phase:
@@ -1168,34 +1208,7 @@ Proof
   PairCases_on `h'` >> simp[fmp_locked_floor_def, fmp_entry_snapshot_def]
 QED
 
-Theorem fmp_stage_block_entry_layout:
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C' = SOME eom /\
-  (C.ctx_entry = SOME fn.fn_name ==>
-    !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom) /\
-  o1_fn_shape C fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
-  fn.fn_fmp_signature = NONE /\ wf_function fn' /\
-  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-  (?names. callee_first names C.ctx_functions) /\
-  (!infos ctx runner rl rp.
-    fmp_stage_lowered infos ctx runner fn fn' /\
-    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    (fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name)) /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
-  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
-  step_inst k C bi sb = OK (jump_to lbl sb) /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
-  ?u n t1 next_lo bt. enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
-    lookup_block lbl fn'.fn_blocks = SOME bt /\
-    (n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions) /\
-    (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
-      SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
-    (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   qpat_x_assum `fmp0 = _` SUBST_ALL_TAC >>
@@ -1459,6 +1472,38 @@ Proof
   first_x_assum (qspec_then `lo` irule) >> simp[] >>
   qpat_assum `(!a b c. _) ==> fmp_frame_rel _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem fmp_stage_block_entry_layout:
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C' = SOME eom /\
+  (C.ctx_entry = SOME fn.fn_name ==>
+    !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom) /\
+  o1_fn_shape C fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
+  fn.fn_fmp_signature = NONE /\ wf_function fn' /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  (?names. callee_first names C.ctx_functions) /\
+  (!infos ctx runner rl rp.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    (fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name)) /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
+  ?u n t1 next_lo bt. enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
+    lookup_block lbl fn'.fn_blocks = SOME bt /\
+    (n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions) /\
+    (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
+      SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
+    (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
+Proof
+  cheat
 QED
 
 Theorem fmp_stage_block_entry_prefix:

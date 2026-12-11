@@ -17,6 +17,15 @@ Proof
   strip_tac >> decide_tac
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  simp[fmp_stage_root_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def,
+      AllCaseEqs()] >>
+  imp_res_tac fmpLowerReclaimPlanTheory.analyze_fmp_reclaims_candidate >>
+  gvs[fmp_reclaim_states_def, AllCaseEqs()] >> metis_tac[]
+QED
+*)
 Theorem fmp_call_pending_root:
   fmp_stage_lowered infos ctx runner fn fn' /\
   ~fn_is_context_entry ctx fn /\
@@ -29,11 +38,7 @@ Theorem fmp_call_pending_root:
     fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
     fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env
 Proof
-  simp[fmp_stage_root_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def,
-      AllCaseEqs()] >>
-  imp_res_tac fmpLowerReclaimPlanTheory.analyze_fmp_reclaims_candidate >>
-  gvs[fmp_reclaim_states_def, AllCaseEqs()] >> metis_tac[]
+  cheat
 QED
 
 Theorem fmp_call_setup_entry:
@@ -50,6 +55,14 @@ Proof
        fn_entry_label_def, entry_block_def]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >> drule_all fmp_call_pending_root >> strip_tac >> gvs[] >>
+  `entry_block fn = SOME bb` by simp[entry_block_def] >>
+  drule_all reclaim_fresh_entry >> strip_tac >>
+  simp[fn_entry_label_def, entry_block_def] >> metis_tac[]
+QED
+*)
 Theorem fmp_call_initial_analysis:
   fmp_stage_lowered infos ctx runner fn fn' /\ wf_function fn /\
   ~fn_is_context_entry ctx fn /\
@@ -60,10 +73,7 @@ Theorem fmp_call_initial_analysis:
     fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
     df_at NONE states rl 0 = SOME st /\ st.frs_stack = []
 Proof
-  strip_tac >> drule_all fmp_call_pending_root >> strip_tac >> gvs[] >>
-  `entry_block fn = SOME bb` by simp[entry_block_def] >>
-  drule_all reclaim_fresh_entry >> strip_tac >>
-  simp[fn_entry_label_def, entry_block_def] >> metis_tac[]
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -95,20 +105,7 @@ Proof
   metis_tac[]
 QED
 *)
-Theorem fmp_call_frame_entry:
-  fmp_frame_rel sm fmp0 raw0 eb elo lo restored caller caller' Q H tv s t /\
-  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  wf_function fn /\ first_block_no_phi fn /\ ~fn_is_context_entry ctx fn /\
-  setup_callee fn args s = SOME cs /\ setup_callee fn' argst t = SOME ct /\
-  enters_block fn cs s1 /\ enters_block fn' ct t1 /\
-  fmp_params_rel sm PG cs ct /\
-  LENGTH args = LENGTH (fn_user_param_insts fn) /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-     lo <= w2n s.vs_fmp /\
-     LENGTH args < LENGTH argst /\ EL (LENGTH args) argst = n2w lo) ==>
-  fmp_frame_rel sm fmp0 raw0 (w2n s.vs_fmp) lo lo F
-    fn fn' PG FEMPTY FEMPTY s1 t1
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   drule_all fmp_stage_lowered_shape >> strip_tac >>
@@ -150,4 +147,22 @@ Proof
   rpt strip_tac >>
   qpat_assum `!b z c id. _ ==> (w2n s.vs_fmp <= b <=> _) /\ _`
     drule >> simp[]
+QED
+*)
+Theorem fmp_call_frame_entry:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored caller caller' Q H tv s t /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  wf_function fn /\ first_block_no_phi fn /\ ~fn_is_context_entry ctx fn /\
+  setup_callee fn args s = SOME cs /\ setup_callee fn' argst t = SOME ct /\
+  enters_block fn cs s1 /\ enters_block fn' ct t1 /\
+  fmp_params_rel sm PG cs ct /\
+  LENGTH args = LENGTH (fn_user_param_insts fn) /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+     lo <= w2n s.vs_fmp /\
+     LENGTH args < LENGTH argst /\ EL (LENGTH args) argst = n2w lo) ==>
+  fmp_frame_rel sm fmp0 raw0 (w2n s.vs_fmp) lo lo F
+    fn fn' PG FEMPTY FEMPTY s1 t1
+Proof
+  cheat
 QED

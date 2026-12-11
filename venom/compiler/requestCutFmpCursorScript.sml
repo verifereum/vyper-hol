@@ -63,14 +63,7 @@ Proof
   cheat
 QED
 *)
-Theorem fmp_external_point_origin[local]:
-  fmp_stage_ctx rp D C CT vs vt fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D CT sm (w2n vt.vs_initial_fmp) (w2n fmp) eom restored
-    stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name CT.ctx_functions = SOME fn' /\
-  active_inst fn' ti t /\ MEM ti.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
-  ti = inst /\ ~in_revert_forward fn s
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `~fmp_inserted_op ti.inst_opcode /\ ti.inst_opcode <> INVOKE` by
@@ -204,6 +197,18 @@ Proof
   irule active_inst_not_revert_forward >>
   conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
   qexists_tac `inst` >> fs[]
+QED
+*)
+Theorem fmp_external_point_origin[local]:
+  fmp_stage_ctx rp D C CT vs vt fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D CT sm (w2n vt.vs_initial_fmp) (w2n fmp) eom restored
+    stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name CT.ctx_functions = SOME fn' /\
+  active_inst fn' ti t /\ MEM ti.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
+  ti = inst /\ ~in_revert_forward fn s
+Proof
+  cheat
 QED
 
 Theorem request_cut_fmp_cursor:

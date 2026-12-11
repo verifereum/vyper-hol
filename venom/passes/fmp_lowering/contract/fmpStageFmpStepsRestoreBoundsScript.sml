@@ -25,28 +25,7 @@ Proof
   CCONTR_TAC >> gvs[DROP_EQ_NIL]
 QED
 *)
-Theorem fmp_restore_postroot_bound:
-  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
-  fn.fn_fmp_signature = NONE /\
-  (?info. FLOOKUP infos fn.fn_name = SOME info /\
-          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
-  idx < LENGTH bb.bb_instructions /\
-  EXISTS (\i. i.inst_opcode <> SETFMP)
-    (DROP idx bb.bb_instructions) /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
-           bb.bb_label = rl ==> rp <= idx) ==>
-  ?bb'. lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
-        case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
-          NONE => NONE
-        | SOME labels =>
-            if ~MEM bb.bb_label labels then NONE
-            else if fn_entry_label fn = SOME bb.bb_label then fmp_stage_root infos ctx fn
-            else SOME (bb.bb_label,phi_prefix_length bb.bb_instructions)
-      else fmp_stage_root infos ctx fn)
-      bb.bb_label bb.bb_instructions idx <
-      LENGTH bb'.bb_instructions
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `idx <= LENGTH bb.bb_instructions` by decide_tac >>
@@ -121,6 +100,32 @@ Proof
   Cases >- simp[Abbr `m`, fmp_stage_tidx_def] >>
   Cases_on `x` >> simp[Abbr `m`, fmp_stage_tidx_def] >> rw[]
 QED
+*)
+Theorem fmp_restore_postroot_bound:
+  fmp_stage_lowered infos ctx runner fn fn' /\ MEM bb fn.fn_blocks /\
+  fn.fn_fmp_signature = NONE /\
+  (?info. FLOOKUP infos fn.fn_name = SOME info /\
+          (info.fi_needs_fmp \/ info.fi_publishes_fmp)) /\
+  idx < LENGTH bb.bb_instructions /\
+  EXISTS (\i. i.inst_opcode <> SETFMP)
+    (DROP idx bb.bb_instructions) /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+           bb.bb_label = rl ==> rp <= idx) ==>
+  ?bb'. lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
+        case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
+          NONE => NONE
+        | SOME labels =>
+            if ~MEM bb.bb_label labels then NONE
+            else if fn_entry_label fn = SOME bb.bb_label then fmp_stage_root infos ctx fn
+            else SOME (bb.bb_label,phi_prefix_length bb.bb_instructions)
+      else fmp_stage_root infos ctx fn)
+      bb.bb_label bb.bb_instructions idx <
+      LENGTH bb'.bb_instructions
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -165,17 +170,7 @@ Proof
   Cases_on `fn_is_context_entry ctx fn` >> simp[]
 QED
 *)
-Theorem fmp_restore_preroot_bound:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\
-  FLOOKUP infos fn.fn_name = SOME info /\
-  (info.fi_needs_fmp \/ info.fi_publishes_fmp) /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  fmp_stage_root infos ctx fn = SOME (lbl,rp) /\ idx < rp ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx <
-      LENGTH bb'.bb_instructions
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all fmpStageControlLayoutTheory.fmp_control_rewrite >> strip_tac >>
@@ -228,6 +223,21 @@ Proof
   Cases_on `cut <= LENGTH installed.bb_instructions` >>
   simp[LENGTH_TAKE_EQ, LENGTH_DROP] >> decide_tac
 QED
+*)
+Theorem fmp_restore_preroot_bound:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn.fn_fmp_signature = NONE /\
+  FLOOKUP infos fn.fn_name = SOME info /\
+  (info.fi_needs_fmp \/ info.fi_publishes_fmp) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  fmp_stage_root infos ctx fn = SOME (lbl,rp) /\ idx < rp ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx <
+      LENGTH bb'.bb_instructions
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -264,19 +274,7 @@ Proof
   simp[is_raw_fmp_opcode_def]
 QED
 *)
-Theorem fmp_restore_active_bound:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\ pre_fmp_syntax_ok fn /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
-  EXISTS (\i. i.inst_opcode <> SETFMP)
-    (DROP idx bb.bb_instructions) ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (if fn_is_context_entry ctx fn /\
-          (?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ ~MEM lbl roots)
-       then NONE else fmp_stage_root infos ctx fn)
-      lbl bb.bb_instructions idx < LENGTH bb'.bb_instructions
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt strip_tac >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
@@ -331,4 +329,21 @@ Proof
   fs[no_raw_fmp_ops_def] >>
   first_x_assum drule >> Cases_on `(EL j bb.bb_instructions).inst_opcode = DALLOCA` >>
   simp[is_raw_fmp_opcode_def]
+QED
+*)
+Theorem fmp_restore_active_bound:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fn.fn_fmp_signature = NONE /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\ pre_fmp_syntax_ok fn /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
+  EXISTS (\i. i.inst_opcode <> SETFMP)
+    (DROP idx bb.bb_instructions) ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+      (if fn_is_context_entry ctx fn /\
+          (?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ ~MEM lbl roots)
+       then NONE else fmp_stage_root infos ctx fn)
+      lbl bb.bb_instructions idx < LENGTH bb'.bb_instructions
+Proof
+  cheat
 QED

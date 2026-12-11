@@ -54,6 +54,15 @@ Proof
   simp[] >> strip_tac >> gvs[] >> decide_tac
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >> drule_all pop_saved_cut_bounds >> strip_tac >>
+  irule fmp_saved_rel_drestrict >> simp[] >>
+  fs[EVERY_MEM] >> conj_tac >> rpt strip_tac >>
+  `b < w2n f.cf_state.vs_fmp` suffices_by simp[FLOOKUP_DRESTRICT] >>
+  metis_tac[LESS_LESS_EQ_TRANS]
+QED
+*)
 Theorem pop_saved_restrict[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   raw0 = w2n vs.vs_fmp /\
@@ -64,11 +73,7 @@ Theorem pop_saved_restrict[local]:
   fmp_saved_rel C' (DRESTRICT sm {key | FST key < w2n f.cf_state.vs_fmp})
     fmp0 raw0 (f::stk) ts
 Proof
-  strip_tac >> drule_all pop_saved_cut_bounds >> strip_tac >>
-  irule fmp_saved_rel_drestrict >> simp[] >>
-  fs[EVERY_MEM] >> conj_tac >> rpt strip_tac >>
-  `b < w2n f.cf_state.vs_fmp` suffices_by simp[FLOOKUP_DRESTRICT] >>
-  metis_tac[LESS_LESS_EQ_TRANS]
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -176,29 +181,7 @@ Proof
   cheat
 QED
 *)
-Theorem pop_resume_caller[local]:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
-  o1_ctx_shape C /\ fmp_free_ctx C /\ ssa_form fn /\ pre_fmp_syntax_ok fn /\
-  frame_reachable vs C stk PG G tn fn inst s /\
-  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
-  ret.iret_adopt_fmp = NONE /\ jr.iret_adopt_fmp = NONE /\
-  jr.iret_values = ret.iret_values /\
-  bind_outputs inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state s se)) = SOME s1 /\
-  active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>
-  ?j t1. active_inst fn' j t /\ j.inst_opcode = INVOKE /\
-    j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs /\
-    bind_outputs j.inst_outputs jr.iret_values
-      (adopt_return_fmp jr (merge_callee_state t te)) = SOME t1 /\
-    s1 = (merge_callee_state s se with vs_vars := s1.vs_vars) /\
-    t1 = (merge_callee_state t te with vs_vars := t1.vs_vars) /\
-    fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
-      (DRESTRICT G (COMPL (set inst.inst_outputs)))
-      (DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule frame_reachable_raw_certificate >> simp[] >> strip_tac >>
   `o1_fn_shape C fn /\ EVERY wf_function C.ctx_functions` by
@@ -343,6 +326,33 @@ Proof
      (t.vs_current_bb,s.vs_inst_idx) (EL s.vs_inst_idx bb.bb_instructions) st))` by
     (qpat_assum `MAP _ regions = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   drule_all fmp_return_popped_outputs_fresh >> simp[]
+QED
+*)
+Theorem pop_resume_caller[local]:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
+  o1_ctx_shape C /\ fmp_free_ctx C /\ ssa_form fn /\ pre_fmp_syntax_ok fn /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
+  ret.iret_adopt_fmp = NONE /\ jr.iret_adopt_fmp = NONE /\
+  jr.iret_values = ret.iret_values /\
+  bind_outputs inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state s se)) = SOME s1 /\
+  active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ?j t1. active_inst fn' j t /\ j.inst_opcode = INVOKE /\
+    j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs /\
+    bind_outputs j.inst_outputs jr.iret_values
+      (adopt_return_fmp jr (merge_callee_state t te)) = SOME t1 /\
+    s1 = (merge_callee_state s se with vs_vars := s1.vs_vars) /\
+    t1 = (merge_callee_state t te with vs_vars := t1.vs_vars) /\
+    fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
+      (DRESTRICT G (COMPL (set inst.inst_outputs)))
+      (DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count

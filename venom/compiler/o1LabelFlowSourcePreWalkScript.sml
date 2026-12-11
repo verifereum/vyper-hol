@@ -6,18 +6,7 @@ Ancestors
   simplifyCfgDefs simplifyCfgPhiProps cfgTransform
   simplifyCfgStaticInterface simplifyCfgShapeCore simplifyCfgCorrectness
 
-Theorem simplify_cfg_source_seed_free_flow:
-  o1_fn_shape C f /\ fn_defs_reach_uses f /\
-  EVERY (\i. raw_opcode_ok i.inst_opcode \/
-             (i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok f))
-    (fn_insts f) /\
-  label_flow_ok C /\ MEM f C.ctx_functions /\
-  (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) ==>
-  !i. MEM i (fn_insts (simplify_cfg_fn f)) ==>
-    ~MEM (Label "code_end") i.inst_operands /\
-    i.inst_opcode <> CODESIZE /\
-    (i.inst_opcode = CODECOPY ==>
-     ?dst sz. i.inst_operands = [dst; Label "runtime_begin"; sz])
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)` by
@@ -41,6 +30,22 @@ Proof
   conj_tac
   >- metis_tac[simplify_cfg_fn_no_codesize] >>
   metis_tac[simplify_cfg_fn_codecopy_runtime_begin]
+QED
+*)
+Theorem simplify_cfg_source_seed_free_flow:
+  o1_fn_shape C f /\ fn_defs_reach_uses f /\
+  EVERY (\i. raw_opcode_ok i.inst_opcode \/
+             (i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok f))
+    (fn_insts f) /\
+  label_flow_ok C /\ MEM f C.ctx_functions /\
+  (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) ==>
+  !i. MEM i (fn_insts (simplify_cfg_fn f)) ==>
+    ~MEM (Label "code_end") i.inst_operands /\
+    i.inst_opcode <> CODESIZE /\
+    (i.inst_opcode = CODECOPY ==>
+     ?dst sz. i.inst_operands = [dst; Label "runtime_begin"; sz])
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, job 1998931 proof

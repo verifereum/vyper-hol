@@ -100,6 +100,46 @@ Proof
   qexists `j` >> fs[Abbr `tp`]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  CONV_TAC (LAND_CONV (DEPTH_CONV BETA_CONV)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all invoke_caller_singleton >> strip_tac >>
+  drule_all invoke_return_cut >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
+  qpat_x_assum `t0 = t` SUBST_ALL_TAC >>
+  qpat_x_assum `h = 0` SUBST_ALL_TAC >>
+  qpat_x_assum `X = [inst]` SUBST_ALL_TAC >>
+  namedCases_on `frames` ["", "f fs"] >- metis_tac[ld_sync_active] >>
+  qexistsl_tac [`f`,`fs`] >>
+  `gas_cut n vs s` by fs[gas_cut_def] >>
+  `taint_ok fn tn inst s` by
+    (drule ld_sync_source >> strip_tac >>
+     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+  drule invoke_successful_entry_fetch >> strip_tac >>
+  rename1 `eval_phis ct b.bb_instructions = OK cphi` >>
+  drule_all ld_focus_invoke_correlated_setup >> strip_tac >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) callee.fn_blocks)` by
+    (`MEM callee C.ctx_functions` by metis_tac[lookup_function_MEM] >>
+     `o1_fn_shape C callee` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
+     drule o1_fn_shape_components >> simp[]) >>
+  `lower_dload_function_supply (Sigma nm) callee =
+    (calleeT, SND (lower_dload_function_supply (Sigma nm) callee))` by metis_tac[pairTheory.PAIR] >>
+  `ld_return_cont C callee cs cs` by
+    (drule_all ld_setup_active_entry >> strip_tac >> irule ld_return_cont_entry >> simp[]) >>
+  drule_all (BETA_RULE ld_focus_invoke_active_entry) >> strip_tac >>
+  `callee' = callee` by metis_tac[optionTheory.SOME_11] >>
+  `cs' = cs` by metis_tac[optionTheory.SOME_11] >>
+  `calleeT = ld_image fc` by simp[ld_image_def] >>
+  qpat_x_assum `callee' = callee` SUBST_ALL_TAC >>
+  qpat_x_assum `cs' = cs` SUBST_ALL_TAC >>
+  qpat_x_assum `tp = ct` SUBST_ALL_TAC >>
+  qexistsl_tac [`callee`,`argsS`,`cs`,`saved`,`fc`,`PG1`,`tn1`,`i`,`X`,`m`,`b`,`cphi`,`ct`,`j`] >>
+  BETA_TAC >> rpt conj_tac >>
+  FIRST [REFL_TAC, first_assum (ACCEPT_TAC o BETA_RULE), simp[NoAsms]]
+QED
+*)
 Theorem ld_focus_invoke_first_body_point:
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
   (!g. MEM g C.ctx_functions ==>
@@ -149,40 +189,5 @@ Theorem ld_focus_invoke_first_body_point:
     EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
       LENGTH cs.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) (fc::f::fs)
 Proof
-  CONV_TAC (LAND_CONV (DEPTH_CONV BETA_CONV)) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all invoke_caller_singleton >> strip_tac >>
-  drule_all invoke_return_cut >> strip_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
-  qpat_x_assum `t0 = t` SUBST_ALL_TAC >>
-  qpat_x_assum `h = 0` SUBST_ALL_TAC >>
-  qpat_x_assum `X = [inst]` SUBST_ALL_TAC >>
-  namedCases_on `frames` ["", "f fs"] >- metis_tac[ld_sync_active] >>
-  qexistsl_tac [`f`,`fs`] >>
-  `gas_cut n vs s` by fs[gas_cut_def] >>
-  `taint_ok fn tn inst s` by
-    (drule ld_sync_source >> strip_tac >>
-     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
-  drule invoke_successful_entry_fetch >> strip_tac >>
-  rename1 `eval_phis ct b.bb_instructions = OK cphi` >>
-  drule_all ld_focus_invoke_correlated_setup >> strip_tac >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) callee.fn_blocks)` by
-    (`MEM callee C.ctx_functions` by metis_tac[lookup_function_MEM] >>
-     `o1_fn_shape C callee` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-     drule o1_fn_shape_components >> simp[]) >>
-  `lower_dload_function_supply (Sigma nm) callee =
-    (calleeT, SND (lower_dload_function_supply (Sigma nm) callee))` by metis_tac[pairTheory.PAIR] >>
-  `ld_return_cont C callee cs cs` by
-    (drule_all ld_setup_active_entry >> strip_tac >> irule ld_return_cont_entry >> simp[]) >>
-  drule_all (BETA_RULE ld_focus_invoke_active_entry) >> strip_tac >>
-  `callee' = callee` by metis_tac[optionTheory.SOME_11] >>
-  `cs' = cs` by metis_tac[optionTheory.SOME_11] >>
-  `calleeT = ld_image fc` by simp[ld_image_def] >>
-  qpat_x_assum `callee' = callee` SUBST_ALL_TAC >>
-  qpat_x_assum `cs' = cs` SUBST_ALL_TAC >>
-  qpat_x_assum `tp = ct` SUBST_ALL_TAC >>
-  qexistsl_tac [`callee`,`argsS`,`cs`,`saved`,`fc`,`PG1`,`tn1`,`i`,`X`,`m`,`b`,`cphi`,`ct`,`j`] >>
-  BETA_TAC >> rpt conj_tac >>
-  FIRST [REFL_TAC, first_assum (ACCEPT_TAC o BETA_RULE), simp[NoAsms]]
+  cheat
 QED

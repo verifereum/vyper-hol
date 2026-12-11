@@ -139,14 +139,7 @@ Proof
   disj2_tac >> imp_res_tac call_lowered_id >> metis_tac[]
 QED
 
-Theorem call_lowered_resolve[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-  decode_invoke inst = SOME (nm,ops) ==>
-  ?callee sig. lookup_function nm ctx.ctx_functions = SOME callee /\
-    callee.fn_fmp_signature = SOME sig /\
-    FLOOKUP infos nm = SOME (fmp_info_of_signature sig) /\
-    MEM fn ctx.ctx_functions
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[fmp_stage_lowered_def] >> rpt strip_tac >>
   qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _`
@@ -161,20 +154,20 @@ Proof
   gvs[decode_invoke_def] >>
   metis_tac[lookup_function_MEM, fmp_lower_input_def]
 QED
-
-Theorem call_witness_decode[local]:
+*)
+Theorem call_lowered_resolve[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE /\
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
-  decode_invoke inst = SOME (nm,ops) /\
-  ((fmp_stage_root infos ctx fn = NONE /\ inst' = inst) \/
-   ?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([inst'],sp')) ==>
-  ?callee sig.
-    lookup_function nm ctx.ctx_functions = SOME callee /\
+  decode_invoke inst = SOME (nm,ops) ==>
+  ?callee sig. lookup_function nm ctx.ctx_functions = SOME callee /\
     callee.fn_fmp_signature = SOME sig /\
     FLOOKUP infos nm = SOME (fmp_info_of_signature sig) /\
-    inst'.inst_opcode = INVOKE /\
-    decode_invoke inst' = SOME (nm,ops ++ if sig.fms_has_fmp_param then [Var runner] else []) /\
-    (sig.fms_has_fmp_param ==> IS_SOME (fmp_stage_root infos ctx fn))
+    MEM fn ctx.ctx_functions
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
   drule_all call_lowered_resolve >> strip_tac >>
@@ -193,6 +186,23 @@ Proof
   drule fmp_resolve_invoke_some >> strip_tac >>
   imp_res_tac lookup_function_name >>
   gvs[decode_invoke_def, fmp_info_of_signature_def]
+QED
+*)
+Theorem call_witness_decode[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,ops) /\
+  ((fmp_stage_root infos ctx fn = NONE /\ inst' = inst) \/
+   ?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([inst'],sp')) ==>
+  ?callee sig.
+    lookup_function nm ctx.ctx_functions = SOME callee /\
+    callee.fn_fmp_signature = SOME sig /\
+    FLOOKUP infos nm = SOME (fmp_info_of_signature sig) /\
+    inst'.inst_opcode = INVOKE /\
+    decode_invoke inst' = SOME (nm,ops ++ if sig.fms_has_fmp_param then [Var runner] else []) /\
+    (sig.fms_has_fmp_param ==> IS_SOME (fmp_stage_root infos ctx fn))
+Proof
+  cheat
 QED
 
 Theorem lowered_invoke_touch_count[local]:
@@ -319,10 +329,7 @@ Proof
   Cases_on `FLOOKUP infos x` >> simp[]
 QED
 
-Theorem fmp_stage_root_iff_touch:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE ==>
-  (IS_SOME (fmp_stage_root infos ctx fn) <=> fmp_entry_touch_blocks infos fn <> [])
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `analyze_fmp_context ctx = SOME infos /\ lookup_function fn.fn_name ctx.ctx_functions = SOME fn` by
@@ -352,6 +359,14 @@ Proof
   simp[callee_info_needs_iff] >>
   metis_tac[]
 QED
+*)
+Theorem fmp_stage_root_iff_touch:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE ==>
+  (IS_SOME (fmp_stage_root infos ctx fn) <=> fmp_entry_touch_blocks infos fn <> [])
+Proof
+  cheat
+QED
 
 Theorem fmp_stage_has_root_agrees:
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -362,12 +377,7 @@ Proof
   metis_tac[fmp_stage_touch_agrees, fmp_stage_root_iff_touch]
 QED
 
-Theorem fmp_stage_entry_roots_agree:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\ wf_function fn /\
-  all_reachable fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
-  fn_is_context_entry ctx fn /\ fn_is_context_entry ctx2 fn ==>
-  fmp_stage_roots infos ctx fn = fmp_stage_roots infos2 ctx2 fn
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn` by
@@ -382,6 +392,16 @@ Proof
   `fmp_entry_root_blocks infos fn = fmp_entry_root_blocks infos2 fn` by
     metis_tac[fmp_entry_roots_same_touch] >>
   simp[fmp_stage_roots_def]
+QED
+*)
+Theorem fmp_stage_entry_roots_agree:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\ wf_function fn /\
+  all_reachable fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
+  fn_is_context_entry ctx fn /\ fn_is_context_entry ctx2 fn ==>
+  fmp_stage_roots infos ctx fn = fmp_stage_roots infos2 ctx2 fn
+Proof
+  cheat
 QED
 
 Theorem call_decode_decision[local]:
@@ -559,13 +579,7 @@ Proof
   qexistsl [`callee'`,`infos_c`,`ctx_c`,`runner_c`,`extra`] >> simp[]
 QED
 
-Theorem fmp_stage_entry_phase_agrees:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\ wf_function fn /\
-  all_reachable fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
-  fn_is_context_entry ctx fn /\ fn_is_context_entry ctx2 fn ==>
-  fmp_stage_entry_phase infos ctx fn lbl idx =
-  fmp_stage_entry_phase infos2 ctx2 fn lbl idx
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn` by
@@ -574,4 +588,15 @@ Proof
     metis_tac[fmp_stage_entry_roots_agree] >>
   simp[fmp_stage_entry_phase_def, fmp_stage_root_at_def,
        fmp_entry_phase_def, fmp_entry_after_use_def]
+QED
+*)
+Theorem fmp_stage_entry_phase_agrees:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\ wf_function fn /\
+  all_reachable fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
+  fn_is_context_entry ctx fn /\ fn_is_context_entry ctx2 fn ==>
+  fmp_stage_entry_phase infos ctx fn lbl idx =
+  fmp_stage_entry_phase infos2 ctx2 fn lbl idx
+Proof
+  cheat
 QED

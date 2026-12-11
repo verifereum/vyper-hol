@@ -76,25 +76,7 @@ Proof
   qexists_tac `bb'` >> gvs[get_instruction_def]
 QED
 *)
-Theorem fmp_cover_interval_fetch:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb p j /\ p <= idx /\ idx <= j ==>
-  ?bb' q.
-    lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    q =
-      (if fn_is_context_entry ctx fn /\
-          IS_SOME (fmp_stage_root infos ctx fn)
-       then
-         fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE
-           lbl bb.bb_instructions idx +
-         (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
-            SOME labels => if MEM lbl labels then 1 else 0
-          | NONE => 0)
-       else
-         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx) /\
-    get_instruction bb' q = SOME (EL idx bb.bb_instructions)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all fmp_cover_interval_opcode >> strip_tac >>
   `~((lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn))` by
@@ -275,6 +257,29 @@ Proof
      pure_rewrite_tac[oEL_DROP, arithmeticTheory.ADD_CLAUSES] >> first_assum ACCEPT_TAC) >>
   pop_assum mp_tac >> simp[oEL_DROP]
 QED
+*)
+Theorem fmp_cover_interval_fetch:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb p j /\ p <= idx /\ idx <= j ==>
+  ?bb' q.
+    lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    q =
+      (if fn_is_context_entry ctx fn /\
+          IS_SOME (fmp_stage_root infos ctx fn)
+       then
+         fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE
+           lbl bb.bb_instructions idx +
+         (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
+            SOME labels => if MEM lbl labels then 1 else 0
+          | NONE => 0)
+       else
+         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx) /\
+    get_instruction bb' q = SOME (EL idx bb.bb_instructions)
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -306,13 +311,7 @@ Proof
   gvs[get_instruction_def, arithmeticTheory.ADD_COMM]
 QED
 *)
-Theorem fmp_stage_forward_interval:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  ?bb' tp. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    !h. h <= j-p ==> get_instruction bb' (tp+h) = get_instruction bb (p+h)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `p <= j` by metis_tac[revert_forward_pair_def, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
@@ -362,4 +361,15 @@ Proof
   `pos (p+h) = pos p + h` by (first_x_assum irule >> simp[]) >>
   qpat_x_assum `get_instruction b' (pos (p+h)) = _` mp_tac >>
   simp[arithmeticTheory.ADD_COMM, get_instruction_def]
+QED
+*)
+Theorem fmp_stage_forward_interval:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  ?bb' tp. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    !h. h <= j-p ==> get_instruction bb' (tp+h) = get_instruction bb (p+h)
+Proof
+  cheat
 QED

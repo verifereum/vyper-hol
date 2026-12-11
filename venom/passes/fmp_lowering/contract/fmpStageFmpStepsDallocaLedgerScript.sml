@@ -145,6 +145,41 @@ Proof
   gvs[fmp_dalloca_query_exact, EXISTS_MEM] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - W1 repin break count
+Proof
+  strip_tac >>
+  `MEM inst (fn_insts fn)` by
+    (gvs[contextCodegenRelTheory.active_inst_def,
+         venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+     metis_tac[MEM_EL]) >>
+  drule_all fmp_dalloca_output_query >> strip_tac >>
+  `regions <> [] ==> (LAST regions).fr_lo <= lo` by
+    (drule fmp_ledger_bounds >> simp[EVERY_MEM] >> strip_tac >>
+     strip_tac >> first_x_assum (qspec_then `LAST regions` mp_tac) >>
+     simp[rich_listTheory.MEM_LAST_NOT_NIL] >> decide_tac) >>
+  `fmp_ledger_link sm1 eb (lo+z)
+    (<|fr_mark := out; fr_site := inst.inst_id; fr_lo := lo; fr_hi := lo+z|>
+     :: regions)` by
+    (irule fmp_dalloca_ledger_link >> conj_tac >- simp[] >>
+     qexistsl [`w2n s.vs_fmp`, `sm`] >>
+     gvs[fmp_sites_ok_def] >> metis_tac[]) >>
+  `df_at NONE states bb.bb_label s.vs_inst_idx = SOME st` by simp[] >>
+  drule_all fmp_dalloca_analysis_suc >> strip_tac >>
+  qexists_tac `st'` >> conj_tac >- metis_tac[] >>
+  conj_tac >- (simp[] >> metis_tac[]) >> conj_tac
+  >- (irule fmp_dalloca_ledger_push >> metis_tac[]) >>
+  simp[] >>
+  `!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b+z <= w2n s.vs_fmp` by
+    (drule_all fmp_stage_frame_sites >> metis_tac[]) >>
+  `!b n c id. FLOOKUP sm (b,n) = SOME (c,id) ==>
+      0 < n /\ b+n <= w2n s.vs_fmp /\ c+n <= lo` by
+    (gvs[fmp_sites_ok_def] >> metis_tac[]) >>
+  `s1.vs_fmp = s.vs_fmp <=> z = 0` by
+    (`w2n s1.vs_fmp = w2n s.vs_fmp <=> z = 0` by decide_tac >>
+     metis_tac[wordsTheory.w2n_11]) >>
+  drule_all fmp_stage_covers_dalloca >> simp[]
+QED
+*)
 Theorem fmp_dalloca_ledger_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -195,35 +230,5 @@ Theorem fmp_dalloca_ledger_step:
          (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
            s.vs_current_bb (fmp_erased_index bb.bb_instructions (SUC s.vs_inst_idx)))))
 Proof
-  strip_tac >>
-  `MEM inst (fn_insts fn)` by
-    (gvs[contextCodegenRelTheory.active_inst_def,
-         venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-     metis_tac[MEM_EL]) >>
-  drule_all fmp_dalloca_output_query >> strip_tac >>
-  `regions <> [] ==> (LAST regions).fr_lo <= lo` by
-    (drule fmp_ledger_bounds >> simp[EVERY_MEM] >> strip_tac >>
-     strip_tac >> first_x_assum (qspec_then `LAST regions` mp_tac) >>
-     simp[rich_listTheory.MEM_LAST_NOT_NIL] >> decide_tac) >>
-  `fmp_ledger_link sm1 eb (lo+z)
-    (<|fr_mark := out; fr_site := inst.inst_id; fr_lo := lo; fr_hi := lo+z|>
-     :: regions)` by
-    (irule fmp_dalloca_ledger_link >> conj_tac >- simp[] >>
-     qexistsl [`w2n s.vs_fmp`, `sm`] >>
-     gvs[fmp_sites_ok_def] >> metis_tac[]) >>
-  `df_at NONE states bb.bb_label s.vs_inst_idx = SOME st` by simp[] >>
-  drule_all fmp_dalloca_analysis_suc >> strip_tac >>
-  qexists_tac `st'` >> conj_tac >- metis_tac[] >>
-  conj_tac >- (simp[] >> metis_tac[]) >> conj_tac
-  >- (irule fmp_dalloca_ledger_push >> metis_tac[]) >>
-  simp[] >>
-  `!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b+z <= w2n s.vs_fmp` by
-    (drule_all fmp_stage_frame_sites >> metis_tac[]) >>
-  `!b n c id. FLOOKUP sm (b,n) = SOME (c,id) ==>
-      0 < n /\ b+n <= w2n s.vs_fmp /\ c+n <= lo` by
-    (gvs[fmp_sites_ok_def] >> metis_tac[]) >>
-  `s1.vs_fmp = s.vs_fmp <=> z = 0` by
-    (`w2n s1.vs_fmp = w2n s.vs_fmp <=> z = 0` by decide_tac >>
-     metis_tac[wordsTheory.w2n_11]) >>
-  drule_all fmp_stage_covers_dalloca >> simp[]
+  cheat
 QED

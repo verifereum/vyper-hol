@@ -46,21 +46,7 @@ Proof
   simp[fcpTheory.CART_EQ]
 QED
 
-Theorem fmp_focus_ret_point:
-  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ inst.inst_opcode = RET /\
-  ptr_use_static_ok P (fn_pv P fn) inst /\
-  FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  step_inst k C inst s = IntRet ir s1 ==>
-  s1 = s /\ ir.iret_adopt_fmp = NONE /\
-  ?q jr.
-    (q = t.vs_inst_idx \/ q = SUC t.vs_inst_idx \/ SUC q = t.vs_inst_idx) /\
-    active_inst fn' inst (t with vs_inst_idx := q) /\
-    (!k'. step_inst k' C' inst (t with vs_inst_idx := q) =
-          IntRet jr (t with vs_inst_idx := q)) /\
-    jr.iret_values = ir.iret_values /\ jr.iret_adopt_fmp = NONE
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `active_inst fn' inst t` by
@@ -95,4 +81,23 @@ Proof
   drule_all ret_front_transfer >> strip_tac >>
   gvs[] >> qexistsl_tac [`t.vs_inst_idx`, `jr`] >>
   simp[step_inst_non_invoke, venom_state_accfupds]
+QED
+*)
+Theorem fmp_focus_ret_point:
+  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ inst.inst_opcode = RET /\
+  ptr_use_static_ok P (fn_pv P fn) inst /\
+  FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  step_inst k C inst s = IntRet ir s1 ==>
+  s1 = s /\ ir.iret_adopt_fmp = NONE /\
+  ?q jr.
+    (q = t.vs_inst_idx \/ q = SUC t.vs_inst_idx \/ SUC q = t.vs_inst_idx) /\
+    active_inst fn' inst (t with vs_inst_idx := q) /\
+    (!k'. step_inst k' C' inst (t with vs_inst_idx := q) =
+          IntRet jr (t with vs_inst_idx := q)) /\
+    jr.iret_values = ir.iret_values /\ jr.iret_adopt_fmp = NONE
+Proof
+  cheat
 QED

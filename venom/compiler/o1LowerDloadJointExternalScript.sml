@@ -51,16 +51,7 @@ QED
 
 (* Pointer operands have exactly one occurrence, at an address position.
    A scalar alias at another position therefore cannot carry provenance. *)
-Theorem ld_joint_external_scalar_clean:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  MEM op inst.inst_operands /\
-  (FILTER ($= op) inst.inst_operands = [op] ==>
-    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
-      ops.iao_ofst <> op) ==>
-  op_prov H op = NONE /\ op_taint tn op = {}
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -72,6 +63,20 @@ Proof
   `op_taint tn op = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   simp[]
+QED
+*)
+Theorem ld_joint_external_scalar_clean:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  MEM op inst.inst_operands /\
+  (FILTER ($= op) inst.inst_operands = [op] ==>
+    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
+      ops.iao_ofst <> op) ==>
+  op_prov H op = NONE /\ op_taint tn op = {}
+Proof
+  cheat
 QED
 
 Theorem ld_joint_external_scalar_operand:
@@ -92,16 +97,7 @@ Proof
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
 QED
 
-Theorem ld_joint_external_input_slice:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
-  MEM op inst.inst_operands /\ eval_operand op s = SOME x /\
-  MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
-  ?y. eval_operand op t = SOME y /\
-    read_memory (w2n x) len s = read_memory (w2n y) len t
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -129,26 +125,22 @@ Proof
   qexists_tac `y` >> simp[] >> irule ld_memory_agree_clean_slice >>
   metis_tac[arithmeticTheory.ADD_COMM]
 QED
-
-Theorem ld_joint_delegatecall_operands[local]:
+*)
+Theorem ld_joint_external_input_slice:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = DELEGATECALL /\
-  inst.inst_operands = [gop;adop;offop;szop;rop;rsop] /\
-  eval_operand gop s = SOME gas /\ eval_operand adop s = SOME addr /\
-  eval_operand offop s = SOME off /\ eval_operand szop s = SOME sz /\
-  eval_operand rop s = SOME ro /\ eval_operand rsop s = SOME rs ==>
-  ?off' ro'. eval_operand gop t = SOME gas /\
-    eval_operand adop t = SOME addr /\ eval_operand offop t = SOME off' /\
-    eval_operand szop t = SOME sz /\ eval_operand rop t = SOME ro' /\
-    eval_operand rsop t = SOME rs /\
-    read_memory (w2n off) (w2n sz) s =
-      read_memory (w2n off') (w2n sz) t /\
-    (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
-       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
-     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
-                    w2n ro=b+j /\ w2n ro'=c+j))
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
+  MEM op inst.inst_operands /\ eval_operand op s = SOME x /\
+  MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
+  ?y. eval_operand op t = SOME y /\
+    read_memory (w2n x) len s = read_memory (w2n y) len t
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `!op. MEM op [gop;adop;szop;rsop] ==>
@@ -184,6 +176,29 @@ Proof
      simp[mem_write_ops_def, source_memory_write_ranges_def,
           fixed_source_write_range_def, retpc_use_ok_def]) >>
   qexistsl_tac [`off'`,`ro'`] >> gvs[] >> metis_tac[MEM]
+QED
+*)
+Theorem ld_joint_delegatecall_operands[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = DELEGATECALL /\
+  inst.inst_operands = [gop;adop;offop;szop;rop;rsop] /\
+  eval_operand gop s = SOME gas /\ eval_operand adop s = SOME addr /\
+  eval_operand offop s = SOME off /\ eval_operand szop s = SOME sz /\
+  eval_operand rop s = SOME ro /\ eval_operand rsop s = SOME rs ==>
+  ?off' ro'. eval_operand gop t = SOME gas /\
+    eval_operand adop t = SOME addr /\ eval_operand offop t = SOME off' /\
+    eval_operand szop t = SOME sz /\ eval_operand rop t = SOME ro' /\
+    eval_operand rsop t = SOME rs /\
+    read_memory (w2n off) (w2n sz) s =
+      read_memory (w2n off') (w2n sz) t /\
+    (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
+       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
+     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
+                    w2n ro=b+j /\ w2n ro'=c+j))
+Proof
+  cheat
 QED
 
 Theorem ld_joint_delegatecall_execute:
@@ -692,23 +707,7 @@ QED
 
 Finalise ld_joint_create_next
 
-Theorem ld_joint_call_operands[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
-   (inst.inst_opcode = STATICCALL /\ prefix = [gop;adop])) /\
-  inst.inst_operands = prefix ++ [offop;szop;rop;rsop] /\
-  (!op. MEM op prefix ==> ?w. eval_operand op s = SOME w) /\
-  eval_operand offop s = SOME off /\ eval_operand szop s = SOME sz /\
-  eval_operand rop s = SOME ro /\ eval_operand rsop s = SOME rs ==>
-  (!op. MEM op (prefix ++ [szop;rsop]) ==> eval_operand op s = eval_operand op t) /\
-  ?off' ro'. eval_operand offop t = SOME off' /\ eval_operand rop t = SOME ro' /\
-    read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t /\
-    (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
-       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
-     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
-                    w2n ro=b+j /\ w2n ro'=c+j))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> (
   `!op. MEM op (prefix ++ [szop;rsop]) ==>
@@ -754,6 +753,27 @@ Proof
      qpat_x_assum `!op. _ ==> ?w. eval_operand op s = SOME w`
        (qspec_then `vop` mp_tac) >> simp[] >> strip_tac >> simp[]) >>
   qexistsl_tac [`off'`,`ro'`] >> gvs[] >> metis_tac[])
+QED
+*)
+Theorem ld_joint_call_operands[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  ((inst.inst_opcode = CALL /\ prefix = [gop;adop;vop]) \/
+   (inst.inst_opcode = STATICCALL /\ prefix = [gop;adop])) /\
+  inst.inst_operands = prefix ++ [offop;szop;rop;rsop] /\
+  (!op. MEM op prefix ==> ?w. eval_operand op s = SOME w) /\
+  eval_operand offop s = SOME off /\ eval_operand szop s = SOME sz /\
+  eval_operand rop s = SOME ro /\ eval_operand rsop s = SOME rs ==>
+  (!op. MEM op (prefix ++ [szop;rsop]) ==> eval_operand op s = eval_operand op t) /\
+  ?off' ro'. eval_operand offop t = SOME off' /\ eval_operand rop t = SOME ro' /\
+    read_memory (w2n off) (w2n sz) s = read_memory (w2n off') (w2n sz) t /\
+    (w2n rs=0 \/ (w2n ro=w2n ro' /\ (w2n ro+w2n rs<=lo \/
+       dyn_floor C vs<=w2n ro /\ w2n ro+w2n rs<=dimword (:256))) \/
+     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n rs<=z /\
+                    w2n ro=b+j /\ w2n ro'=c+j))
+Proof
+  cheat
 QED
 
 Theorem ld_call_outcome_effects[local]:

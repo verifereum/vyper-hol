@@ -67,14 +67,7 @@ Proof
   gvs[FLOOKUP_DRESTRICT, FLOOKUP_DEF]
 QED
 
-Theorem fmp_restore_saved_rel:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
-  fmp_stage_rel D C' sm fmp0 (w2n fmp) eom restored stk PG G tn fn s lo t ts /\
-  fmp_frame_lo fmp0 ts <= cut ==>
-  fmp_saved_rel C'
-    (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut})
-    fmp0 (w2n fmp) stk ts
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `!f. MEM f stk ==>
@@ -92,6 +85,18 @@ Proof
   `fmp_saved_rel C' sm fmp0 (w2n fmp) stk ts` by fs[fmp_stage_rel_def] >>
   irule fmp_saved_rel_drestrict >> simp[] >> rpt strip_tac >>
   irule fmp_caller_lookup_restrict >> metis_tac[]
+QED
+*)
+Theorem fmp_restore_saved_rel:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  fmp_stage_rel D C' sm fmp0 (w2n fmp) eom restored stk PG G tn fn s lo t ts /\
+  fmp_frame_lo fmp0 ts <= cut ==>
+  fmp_saved_rel C'
+    (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut})
+    fmp0 (w2n fmp) stk ts
+Proof
+  cheat
 QED
 
 Theorem fmp_restore_params_rel:

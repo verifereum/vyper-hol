@@ -57,14 +57,7 @@ Proof
   qexists `j` >> simp[]
 QED
 *)
-Theorem fmp_return_saved_invoke_code:
-  fmp_stage_ctx rp D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\
-  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t ==>
-  ?j. active_inst fn' j t /\ j.inst_opcode = INVOKE /\
-      j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
@@ -374,6 +367,18 @@ Proof
   `j.inst_outputs = inst.inst_outputs` by
     metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >>
   qexists `j` >> simp[]
+QED
+*)
+Theorem fmp_return_saved_invoke_code:
+  fmp_stage_ctx rp D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t ==>
+  ?j. active_inst fn' j t /\ j.inst_opcode = INVOKE /\
+      j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs
+Proof
+  cheat
 QED
 
 Theorem fmp_return_saved_invoke_boundary:

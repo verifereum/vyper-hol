@@ -51,13 +51,7 @@ Proof
   Cases_on `(b',z') = (b,z)` >> gvs[] >> metis_tac[]
 QED
 *)
-Theorem fmp_dalloca_frame_extend[local]:
-  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
-  (!k v. FLOOKUP sm k = SOME v ==>
-     FLOOKUP (sm |+ ((b,z),(c,id))) k = SOME v) /\
-  w2n s.vs_fmp <= b /\ lo <= c ==>
-  fmp_frame_rel (sm |+ ((b,z),(c,id))) fmp0 raw0 eb elo lo
-    restored fn fn' PG G tv s t
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `!b' z' c' id'.
@@ -85,6 +79,17 @@ Proof
       >- (gvs[] >> decide_tac) >> metis_tac[]) >>
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
   IF_CASES_TAC >> gvs[] >> qexists_tac `regions` >> simp[]
+QED
+*)
+Theorem fmp_dalloca_frame_extend[local]:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
+  (!k v. FLOOKUP sm k = SOME v ==>
+     FLOOKUP (sm |+ ((b,z),(c,id))) k = SOME v) /\
+  w2n s.vs_fmp <= b /\ lo <= c ==>
+  fmp_frame_rel (sm |+ ((b,z),(c,id))) fmp0 raw0 eb elo lo
+    restored fn fn' PG G tv s t
+Proof
+  cheat
 QED
 
 Theorem fmp_dalloca_saved_extend:

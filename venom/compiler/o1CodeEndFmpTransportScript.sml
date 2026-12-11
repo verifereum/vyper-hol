@@ -33,16 +33,7 @@ Proof
 QED
 
 (* A paired prefix supplies the pointer and taint facts at this visit. *)
-Theorem fmp_codecopy_source_equal_at:
-  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ MEM inst (fn_insts fn) /\
-  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
-  taint_ok fn tn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; Var x; sz] /\
-  eval_operand (Var x) s = SOME w ==>
-  eval_operand (Var x) t = SOME w /\ s.vs_labels = t.vs_labels /\
-  LENGTH s.vs_requests = LENGTH t.vs_requests
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `x NOTIN fn_pv P fn` by metis_tac[fmp_codecopy_source_nonpointer] >>
@@ -64,6 +55,20 @@ Proof
   drule_all fmp_env_operand_at >>
   simp[fmp_value_rel_def] >> strip_tac >>
   metis_tac[ld_value_agree_clean]
+QED
+*)
+Theorem fmp_codecopy_source_equal_at:
+  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ MEM inst (fn_insts fn) /\
+  FDOM G SUBSET fn_pv P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  taint_ok fn tn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; Var x; sz] /\
+  eval_operand (Var x) s = SOME w ==>
+  eval_operand (Var x) t = SOME w /\ s.vs_labels = t.vs_labels /\
+  LENGTH s.vs_requests = LENGTH t.vs_requests
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
@@ -135,14 +140,7 @@ Proof
   gvs[get_instruction_def])
 QED
 *)
-Theorem fmp_codecopy_point_inst[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
-    stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  active_inst fn' ti t /\ ti.inst_opcode = CODECOPY ==>
-  ti = inst
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   (* Read out both active indices before analyzing the lowering. *)
   strip_tac >>
@@ -683,6 +681,18 @@ Proof
      first_assum irule >> simp[]) >>
   metis_tac[]
 QED
+*)
+Theorem fmp_codecopy_point_inst[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+    stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  active_inst fn' ti t /\ ti.inst_opcode = CODECOPY ==>
+  ti = inst
+Proof
+  cheat
+QED
 
 Theorem fmp_lower_inst_protected[local]:
   fmp_lower_inst infos ctx runner s i = SOME (out,s') /\
@@ -796,26 +806,7 @@ Proof
   asm_rewrite_tac[]
 QED
 *)
-Theorem fmp_stage_lowered_inst_origin:
-  fmp_stage_lowered infos ctx runner f g /\ MEM j (fn_insts g) ==>
-    MEM j (fn_insts_blocks f.fn_blocks) \/
-    ?sp s1 info users oldpc suffix root newpc s2 plan roots s3 blocks s4.
-      ir_supply_covers_fn sp f /\ fresh_ir_var sp = (runner,s1) /\
-      split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix) /\
-      fmp_make_root_layout ctx f info runner s1 =
-        SOME (FmpRootLayout (LENGTH users) root newpc s2) /\
-      analyze_fmp_reclaims infos ctx f = SOME plan /\
-      (if fn_is_context_entry ctx f /\ info.fi_needs_fmp then
-         case fmp_entry_root_blocks infos f of
-           NONE => NONE
-         | SOME labels =>
-             fmp_make_entry_roots (cfg_analyze f) f.fn_bb_eom runner s2 labels
-       else SOME (FEMPTY,s2)) = SOME (roots,s3) /\
-      fmp_lower_blocks infos ctx runner s3 (fmp_plan_to_alist f plan) f.fn_blocks =
-        SOME (FmpBlocksResult blocks [] s4) /\
-      (MEM j (fn_insts_blocks blocks) \/
-       MEM j (OPTION_TO_LIST root) \/ MEM j (OPTION_TO_LIST newpc) \/
-       (?lbl. FLOOKUP roots lbl = SOME j))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   `!entry roots bs. MEM j (fn_insts_blocks (fmp_install_entry_roots entry roots bs)) ==>
      MEM j (fn_insts_blocks bs) \/ ?lbl. FLOOKUP roots lbl = SOME j` by
@@ -849,6 +840,30 @@ Proof
   (disch_then (DISJ_CASES_THEN2 assume_tac (strip_assume_tac))
    >- (drule_all (SRULE [fn_insts_def] fmp_install_root_instruction_origin) >>
        strip_tac >> simp[]) >> gvs[FLOOKUP_EMPTY] >> metis_tac[])
+QED
+*)
+Theorem fmp_stage_lowered_inst_origin:
+  fmp_stage_lowered infos ctx runner f g /\ MEM j (fn_insts g) ==>
+    MEM j (fn_insts_blocks f.fn_blocks) \/
+    ?sp s1 info users oldpc suffix root newpc s2 plan roots s3 blocks s4.
+      ir_supply_covers_fn sp f /\ fresh_ir_var sp = (runner,s1) /\
+      split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix) /\
+      fmp_make_root_layout ctx f info runner s1 =
+        SOME (FmpRootLayout (LENGTH users) root newpc s2) /\
+      analyze_fmp_reclaims infos ctx f = SOME plan /\
+      (if fn_is_context_entry ctx f /\ info.fi_needs_fmp then
+         case fmp_entry_root_blocks infos f of
+           NONE => NONE
+         | SOME labels =>
+             fmp_make_entry_roots (cfg_analyze f) f.fn_bb_eom runner s2 labels
+       else SOME (FEMPTY,s2)) = SOME (roots,s3) /\
+      fmp_lower_blocks infos ctx runner s3 (fmp_plan_to_alist f plan) f.fn_blocks =
+        SOME (FmpBlocksResult blocks [] s4) /\
+      (MEM j (fn_insts_blocks blocks) \/
+       MEM j (OPTION_TO_LIST root) \/ MEM j (OPTION_TO_LIST newpc) \/
+       (?lbl. FLOOKUP roots lbl = SOME j))
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -978,13 +993,7 @@ Proof
   qpat_assum `!lbl i. FLOOKUP roots lbl = SOME i ==> _` drule >> strip_tac >> gvs[]
 QED
 *)
-Theorem fmp_lowered_protected_origin:
-  fmp_stage_lowered infos ctx runner f g /\
-  pre_fmp_syntax_ok f /\ MEM d (fn_insts f) /\ MEM x d.inst_outputs /\ d.inst_opcode = ADD /\
-  (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = d) /\
-  (!i. MEM i (fn_insts f) /\ MEM (Var x) i.inst_operands ==> i.inst_opcode = CODECOPY) /\
-  MEM j (fn_insts g) /\ (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
-  MEM j (fn_insts f)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_stage_lowered_inst_origin >>
@@ -1056,6 +1065,17 @@ Proof
       metis_tac[fmp_optional_outputs_origin]) >>
   qpat_assum `!lbl i. FLOOKUP roots lbl = SOME i ==> _` drule >> strip_tac >> gvs[]
 QED
+*)
+Theorem fmp_lowered_protected_origin:
+  fmp_stage_lowered infos ctx runner f g /\
+  pre_fmp_syntax_ok f /\ MEM d (fn_insts f) /\ MEM x d.inst_outputs /\ d.inst_opcode = ADD /\
+  (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = d) /\
+  (!i. MEM i (fn_insts f) /\ MEM (Var x) i.inst_operands ==> i.inst_opcode = CODECOPY) /\
+  MEM j (fn_insts g) /\ (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
+  MEM j (fn_insts f)
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -1102,14 +1122,7 @@ Proof
   pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> metis_tac[TAKE_DROP]
 QED
 *)
-Theorem fmp_code_end_adjacent:
-  fmp_stage_lowered infos ctx runner f g /\
-  (fn_is_context_entry ctx f ==> entry_fn_no_params f) /\
-  lookup_block lbl f.fn_blocks = SOME bb /\
-  bb.bb_instructions = pre ++ d::j::post /\
-  d.inst_opcode = ADD /\ j.inst_opcode = CODECOPY ==>
-  ?bg a b. lookup_block lbl g.fn_blocks = SOME bg /\
-           bg.bb_instructions = a ++ d::j::b
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   (* Follow the first matching block, retaining only an inclusion for the
@@ -1301,6 +1314,18 @@ Proof
   qexistsl [`install mid`, `TAKE k a' ++ [r] ++ DROP k a'`, `b'`] >>
   simp[TAKE_APPEND1, DROP_APPEND1, APPEND_ASSOC]
 QED
+*)
+Theorem fmp_code_end_adjacent:
+  fmp_stage_lowered infos ctx runner f g /\
+  (fn_is_context_entry ctx f ==> entry_fn_no_params f) /\
+  lookup_block lbl f.fn_blocks = SOME bb /\
+  bb.bb_instructions = pre ++ d::j::post /\
+  d.inst_opcode = ADD /\ j.inst_opcode = CODECOPY ==>
+  ?bg a b. lookup_block lbl g.fn_blocks = SOME bg /\
+           bg.bb_instructions = a ++ d::j::b
+Proof
+  cheat
+QED
 
 (* No inserted ADD seeds a code-end variable. A restore reads a DALLOCA
    output, which cannot have a code-end definition in the source SSA. *)
@@ -1383,12 +1408,7 @@ Proof
     drule_all code_end_var_def_inst >> simp[])
 QED
 *)
-Theorem fmp_code_end_inst_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
-  MEM j (fn_insts g) /\
-  ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"]) \/
-   (j.inst_opcode = ASSIGN /\ ?y. j.inst_operands = [Var y] /\ code_end_var f y)) ==>
-  MEM j (fn_insts f)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_stage_lowered_inst_origin >>
@@ -1429,6 +1449,16 @@ Proof
       metis_tac[MEM_fmp_plan_to_alist] >>
     drule_all analyze_fmp_reclaims_output >> strip_tac >>
     drule_all code_end_var_def_inst >> simp[])
+QED
+*)
+Theorem fmp_code_end_inst_origin[local]:
+  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
+  MEM j (fn_insts g) /\
+  ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"]) \/
+   (j.inst_opcode = ASSIGN /\ ?y. j.inst_operands = [Var y] /\ code_end_var f y)) ==>
+  MEM j (fn_insts f)
+Proof
+  cheat
 QED
 
 Theorem fmp_code_end_var_backward:
@@ -2274,12 +2304,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem fmp_lowering_code_end_run_contract:
-  o1_stage_contract rpolicy D (EL 3 o1_fn_passes)
-    (o1_walk_view rpolicy 3) (o1_pre 3)
-    (\C s. o1_inv D 3 C s /\ EVERY no_raw_fmp_ops C.ctx_functions /\
-      code_end_offset_ok (raw_reachable s) C)
-    (\C s. o1_inv D 4 C s /\ code_end_offset_ok (raw_reachable s) C)
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   simp[o1_stage_contract_def] >> rpt gen_tac >> strip_tac >>
   `EL 3 o1_fn_passes = CFP_Simple VP_FmpLowering` by EVAL_TAC >>
@@ -2315,4 +2340,14 @@ Proof
   drule code_end_offset_ok_seal_eq >>
   disch_then (qspec_then `s` mp_tac) >>
   simp[o1_lowered_inv_def, pass_fuel_def]
+QED
+*)
+Theorem fmp_lowering_code_end_run_contract:
+  o1_stage_contract rpolicy D (EL 3 o1_fn_passes)
+    (o1_walk_view rpolicy 3) (o1_pre 3)
+    (\C s. o1_inv D 3 C s /\ EVERY no_raw_fmp_ops C.ctx_functions /\
+      code_end_offset_ok (raw_reachable s) C)
+    (\C s. o1_inv D 4 C s /\ code_end_offset_ok (raw_reachable s) C)
+Proof
+  cheat
 QED

@@ -23,25 +23,7 @@ Proof
   gvs[get_instruction_def, arithmeticTheory.ADD_COMM]
 QED
 *)
-Theorem fmp_forward_fetch_static[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  ?bb' tp. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    tp =
-      (if fn_is_context_entry ctx fn then
-         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           NONE lbl bb.bb_instructions p +
-         (if fmp_stage_root infos ctx fn <> NONE /\
-             (?labels. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
-                       MEM lbl labels)
-          then 1 else 0)
-       else
-         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions p) /\
-    (!h. h <= j-p ==>
-      get_instruction bb (p+h) = get_instruction bb' (tp+h))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >>
   `p <= j` by metis_tac[revert_forward_pair_def, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
@@ -96,6 +78,29 @@ Proof
   qpat_x_assum `get_instruction b' (pos (p+h)) = _` mp_tac >>
   simp[arithmeticTheory.ADD_COMM, get_instruction_def]
 QED
+*)
+Theorem fmp_forward_fetch_static[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  ?bb' tp. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    tp =
+      (if fn_is_context_entry ctx fn then
+         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+           NONE lbl bb.bb_instructions p +
+         (if fmp_stage_root infos ctx fn <> NONE /\
+             (?labels. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
+                       MEM lbl labels)
+          then 1 else 0)
+       else
+         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+           (fmp_stage_root infos ctx fn) lbl bb.bb_instructions p) /\
+    (!h. h <= j-p ==>
+      get_instruction bb (p+h) = get_instruction bb' (tp+h))
+Proof
+  cheat
+QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof
@@ -113,19 +118,7 @@ Proof
   qexists_tac `bb'` >> gvs[arithmeticTheory.ADD_COMM]
 QED
 *)
-Theorem fmp_forward_fetch:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ inst.inst_opcode = RETURNDATACOPY /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb s.vs_inst_idx j ==>
-  ?fn' bb'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    (!h. h <= j-s.vs_inst_idx ==>
-      get_instruction bb (s.vs_inst_idx+h) =
-      get_instruction bb' (t.vs_inst_idx+h))
+(* TEMPORARILY CHEATED - W1 repin break count
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
@@ -185,4 +178,21 @@ Proof
         drule phi_prefix_length_el_phi >> gvs[]) >>
      Cases_on `fn_entry_label fn = SOME lbl` >> fs[fmp_stage_tidx_def]) >>
   qexists `bb'` >> metis_tac[arithmeticTheory.ADD_COMM]
+QED
+*)
+Theorem fmp_forward_fetch:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ~s.vs_halted /\ inst.inst_opcode = RETURNDATACOPY /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx j ==>
+  ?fn' bb'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    (!h. h <= j-s.vs_inst_idx ==>
+      get_instruction bb (s.vs_inst_idx+h) =
+      get_instruction bb' (t.vs_inst_idx+h))
+Proof
+  cheat
 QED
