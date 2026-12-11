@@ -8,30 +8,26 @@ Ancestors
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst memLocDefs pointerConfinedDefs words byte finite_map pred_set list
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
-Proof
-  strip_tac >>
-  `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
-   ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
-    metis_tac[fmp_stage_frame_facts] >>
-  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    fs[EVERY_MEM, fn_static_ptr_ok_def] >>
-  Cases_on `vop` >> simp[op_prov_def] >>
-  rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
-  `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
-      mem_read_ops_def, mem_write_ops_def] >>
-  Cases_on `p = Var v` >> gvs[]
-QED
-*)
 Theorem fmp_mem_store_value_prov[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   MEM inst.inst_opcode [MSTORE;MSTORE8] /\ inst.inst_operands = [p;vop] ==>
   op_prov G vop = NONE
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
+   ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
+    metis_tac[fmp_stage_frame_facts] >>
+  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    metis_tac[fmp_static_use_retained, EVERY_MEM] >>
+  Cases_on `vop` >> simp[op_prov_def] >>
+  rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
+  `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+      mem_read_ops_def, mem_write_ops_def] >>
+  Cases_on `p = Var v` >> gvs[]
 QED
 
 Theorem fmp_mem_store_operands:
@@ -51,6 +47,7 @@ Theorem fmp_mem_store_operands:
        w2n x=b+j /\ w2n y=c+j))
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn p = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
   `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>

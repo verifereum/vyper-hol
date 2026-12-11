@@ -278,6 +278,7 @@ Theorem fmp_mem_create_static_abort[local]:
   r = Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `IS_SOME (eval_operands inst.inst_operands s) /\
    r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> fs[MEM] >>
