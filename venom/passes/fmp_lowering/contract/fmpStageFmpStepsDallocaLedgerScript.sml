@@ -170,9 +170,11 @@ Proof
   simp[] >> metis_tac[rich_listTheory.MEM_LAST_NOT_NIL]
 QED
 
-Theorem fmp_dalloca_ledger_step:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+Theorem fmp_dalloca_ledger_step_at:
+  MEM s.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
+  (!v b n. MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+      s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) /\
+      FLOOKUP G v = SOME (b,n) /\ 0 < n ==> b+n <= w2n s.vs_fmp) /\
   wf_function fn /\ ssa_form fn /\
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
   MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
@@ -261,16 +263,10 @@ Proof
          disch_then (qspec_then `LAST regions` mp_tac) >>
          simp[rich_listTheory.MEM_LAST_NOT_NIL] >> decide_tac) >>
       drule_all fmp_dalloca_ledger_link >> simp[]) >>
-  `!v b n. MEM v (live_vars_at (liveness_analyze erased) s.vs_current_bb ei) /\
-      FLOOKUP G v = SOME (b,n) /\ 0 < n ==> b+n <= w2n s.vs_fmp` by
-    (drule_all fmp_stage_frame_sites >> simp[Abbr `erased`, Abbr `ei`] >>
-     strip_tac >> rpt strip_tac >> qpat_x_assum `!v b z. _` drule_all >> simp[]) >>
   `!v. MEM v (live_vars_at (liveness_analyze erased) s.vs_current_bb (SUC ei)) /\
       v <> out ==> MEM v (live_vars_at (liveness_analyze erased) s.vs_current_bb ei)` by
     (rpt strip_tac >>
      `wf_function erased` by simp[Abbr `erased`, fmp_strip_wf_function] >>
-     `MEM s.vs_current_bb (cfg_analyze erased).cfg_dfs_pre` by
-       (simp[Abbr `erased`] >> drule_all dalloca_erased_dfs >> simp[]) >>
      qpat_assum `wf_function erased`
        (mp_tac o GEN_ALL o MATCH_MP (SPEC_ALL live_vars_at_propagate)) >>
      simp[inst_defs_def] >>
@@ -278,4 +274,66 @@ Proof
   `MEM inst.inst_id (fmp_bases env out)` by fs[fmp_dalloca_query_exact] >>
   drule_all fmp_dalloca_live_cover >>
   drule_all fmp_dalloca_step_prov_eq >> metis_tac[]
+QED
+
+Theorem fmp_dalloca_ledger_step:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  wf_function fn /\ ssa_form fn /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
+  MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+  s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  inst = EL s.vs_inst_idx bb.bb_instructions /\
+  inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
+  step_inst k C inst s = OK s1 /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+  df_at NONE states s.vs_current_bb
+    (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
+  MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos (strip_dalloca_restores fn)
+    (liveness_analyze (strip_dalloca_restores fn)) env
+    (s.vs_current_bb,fmp_erased_index bb.bb_instructions s.vs_inst_idx)
+    inst st) /\
+  fmp_ledger_ok (fn_insts fn) env t lo regions /\
+  EVERY (\r. elo <= r.fr_lo) regions /\ elo <= lo /\
+  fmp_ledger_link sm eb lo regions /\ fmp_frame_covers sm env eb lo
+    (DRESTRICT G (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+      s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)))) /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ eb <= w2n s.vs_fmp /\
+  ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
+  EVERY (\v. ~MEM v (MAP (\r. r.fr_mark) regions))
+    [plus31;mask;aligned;runner;out] /\
+  w2n s1.vs_fmp = w2n s.vs_fmp + z /\ lo+z < dimword (:256) /\
+  t1 = (update_var runner (n2w (lo+z))
+    (update_var out (n2w lo)
+     (update_var aligned a (update_var mask m (update_var plus31 p t)))))
+    with vs_inst_idx := j /\
+  sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) ==>
+  ?st'. df_at NONE states s.vs_current_bb
+    (fmp_erased_index bb.bb_instructions (SUC s.vs_inst_idx)) = SOME st' /\
+    st'.frs_stack = out :: MAP (\r. r.fr_mark) regions /\
+    fmp_ledger_ok (fn_insts fn) env t1 (lo+z)
+      (<|fr_mark := out; fr_site := inst.inst_id; fr_lo := lo; fr_hi := lo+z|>
+       :: regions) /\
+    EVERY (\r. elo <= r.fr_lo)
+      (<|fr_mark := out; fr_site := inst.inst_id; fr_lo := lo; fr_hi := lo+z|>
+       :: regions) /\
+    fmp_ledger_link sm1 eb (lo+z)
+      (<|fr_mark := out; fr_site := inst.inst_id; fr_lo := lo; fr_hi := lo+z|>
+       :: regions) /\
+    fmp_frame_covers sm1 env eb (lo+z)
+      (DRESTRICT (step_prov PG G inst s1)
+         (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+           s.vs_current_bb (fmp_erased_index bb.bb_instructions (SUC s.vs_inst_idx)))))
+Proof
+  strip_tac >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    metis_tac[venomExecProofsTheory.MEM_lookup_block] >>
+  drule_all dalloca_erased_dfs >> strip_tac >>
+  drule_all fmp_stage_frame_sites >> simp[] >> strip_tac >>
+  `!v b n. MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+      s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) /\
+      FLOOKUP G v = SOME (b,n) /\ 0 < n ==> b+n <= w2n s.vs_fmp` by
+    (rpt strip_tac >> qpat_x_assum `!v b z. _` drule_all >> simp[]) >>
+  drule_all fmp_dalloca_ledger_step_at >> simp[]
 QED

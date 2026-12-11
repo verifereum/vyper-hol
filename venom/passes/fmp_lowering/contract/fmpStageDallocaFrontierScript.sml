@@ -143,7 +143,7 @@ Proof
   disch_then (drule_then mp_tac) >> simp[OPTION_ALL_def]
 QED
 
-Theorem fmp_dalloca_query_strip[local]:
+Theorem fmp_dalloca_query_strip:
   fmp_dalloca_query (fn_insts (strip_dalloca_restores fn)) env v =
   fmp_dalloca_query (fn_insts fn) env v
 Proof
