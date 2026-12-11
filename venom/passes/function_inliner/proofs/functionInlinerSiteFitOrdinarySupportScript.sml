@@ -313,7 +313,7 @@ QED
 *)
 Theorem inl_fit_ordinary_source_syntax:
   inliner_shape_ok C /\ fmp_free_ctx C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  raw_reachable vs C fn i s /\
+  raw_reachable vs C fn i s /\ i.inst_opcode <> SETFMP /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   raw_reachable vs C fn i s /\ MEM i (fn_insts fn) /\ wf_function fn /\ inst_wf i /\
@@ -326,9 +326,11 @@ Proof
   drule raw_reachable_members >> strip_tac >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
   `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
+  `pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+  `pre_fmp_opcode i.inst_opcode` by
+    metis_tac[fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode] >>
   simp[] >>
-  conj_tac >- (fs[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  conj_tac >- (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  conj_tac >- (`fn_ptr_ok P fn` by fs[EVERY_MEM] >> drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   conj_tac >- metis_tac[step_inst_base_phi_error, exec_result_distinct] >>
   fs[inst_shape_ok_def]
 QED
