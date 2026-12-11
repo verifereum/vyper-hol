@@ -96,6 +96,7 @@ Theorem focus_fmp_cut_create_execute:
       vs_requests := record_request rq' t.vs_requests|>
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   qpat_assum `fmp_stage_point_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (assume_tac o CONJUNCT1 o REWRITE_RULE [fmp_stage_point_rel_def]) >>
   drule_all focus_fmp_cut_create_prestate >> strip_tac >>

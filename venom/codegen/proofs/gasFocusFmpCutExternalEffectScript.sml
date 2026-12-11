@@ -331,6 +331,7 @@ Theorem cut_external_operands[local]:
       fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM_APPEND, MEM] >>
   `MEM inst (fn_insts fn) /\ inst.inst_opcode <> PHI` by
     (conj_tac >- metis_tac[active_inst_mem_fn_insts] >>
      gvs[MEM_APPEND, MEM]) >>

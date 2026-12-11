@@ -116,6 +116,7 @@ Theorem cut_call_scalar[local]:
   eval_operand op t = SOME x
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `inst.inst_opcode <> PHI` by gvs[MEM] >>
   `op_prov G op = NONE` by metis_tac[cut_call_scalar_prov] >>
   drule_all fmp_stage_operand_point >> strip_tac >>
