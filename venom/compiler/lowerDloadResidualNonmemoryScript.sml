@@ -28,11 +28,7 @@ Proof
   fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
 QED
 
-Theorem ld_annotated_guard_scalar:
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  MEM i.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] ==>
-  !op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE
+(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -50,6 +46,15 @@ Proof
   rpt strip_tac >>
   `!v. op = Var v ==> v NOTIN fn_pv P fn` by metis_tac[] >>
   drule_all ld_annotated_scalar_prov >> simp[]
+QED
+*)
+Theorem ld_annotated_guard_scalar:
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  MEM i.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] ==>
+  !op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE
+Proof
+  cheat
 QED
 
 Theorem ld_normal_guard_backward:

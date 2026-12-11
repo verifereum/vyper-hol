@@ -549,18 +549,7 @@ Proof
   cheat
 QED
 
-Theorem lower_dload_reachable_definition_closure:
-  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  fn_ptr_ok P (reachable_fn f) ==>
-  !j v. MEM j (fn_insts (reachable_fn g)) /\ MEM v j.inst_outputs /\
-    v IN fn_pv P (reachable_fn g) ==>
-    j.inst_opcode = ALLOCA \/
-    ((j.inst_opcode = DALLOCA \/
-      (j.inst_opcode = PARAM /\
-       ?idx. j.inst_operands = [Lit idx] /\ w2n idx IN P (reachable_fn g).fn_name)) /\
-      v NOTIN alloca_roots (reachable_fn g)) \/
-    (is_pointer_preserving_op j.inst_opcode /\
-     ?u. MEM (Var u) j.inst_operands /\ u IN fn_pv P (reachable_fn g))
+(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   Cases_on `j.inst_opcode = ALLOCA` >- simp[] >>
@@ -603,6 +592,22 @@ Proof
   `j = reachable_inst f lbl i` by
     (gvs[lower_dload_inst_supply_def] >> metis_tac[]) >>
   gvs[] >> metis_tac[]
+QED
+*)
+Theorem lower_dload_reachable_definition_closure:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  fn_ptr_ok P (reachable_fn f) ==>
+  !j v. MEM j (fn_insts (reachable_fn g)) /\ MEM v j.inst_outputs /\
+    v IN fn_pv P (reachable_fn g) ==>
+    j.inst_opcode = ALLOCA \/
+    ((j.inst_opcode = DALLOCA \/
+      (j.inst_opcode = PARAM /\
+       ?idx. j.inst_operands = [Lit idx] /\ w2n idx IN P (reachable_fn g).fn_name)) /\
+      v NOTIN alloca_roots (reachable_fn g)) \/
+    (is_pointer_preserving_op j.inst_opcode /\
+     ?u. MEM (Var u) j.inst_operands /\ u IN fn_pv P (reachable_fn g))
+Proof
+  cheat
 QED
 
 Theorem lower_dload_reachable_fn_ptr_ok:

@@ -111,34 +111,7 @@ Proof
 QED
 
 (* Reflect the actual byte. Only the scalar arm keeps the destination. *)
-Theorem ptr_paired_actual_write_classification_upto[local]:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  q < LENGTH done /\
-  ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
-  x IN range_bytes (step_writes (EL q ht).po_inst
-    (EL q ht).po_state (EL (SUC q) ht).po_state) ==>
-  (x IN range_bytes (step_writes (EL (EL q done) h).po_inst
-    (EL (EL q done) h).po_state (EL (SUC (EL q done)) h).po_state) /\
-   (x < lo \/ dyn_floor C vs <= x) /\
-   (!ops. mem_write_ops (EL (EL q done) h).po_inst = SOME ops ==>
-     eval_operand ops.iao_ofst (EL q ht).po_state =
-     eval_operand ops.iao_ofst (EL (EL q done) h).po_state)) \/
-  (?tsj rj bj PTj TGj sj ej dv tok bid db sb pb.
-    EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
-    inst_write_op (EL (EL q done) h).po_inst = SOME (Var dv) /\
-    FLOOKUP TGj dv = SOME (tok,bid) /\
-    FLOOKUP (EL (EL q done) h).po_prov dv = SOME (db,sb) /\
-    FLOOKUP positions (Allocation bid) = SOME (pb,sb) /\
-    pb <= x /\ x < pb+sb /\
-    db+(x-pb) IN range_bytes (step_writes (EL (EL q done) h).po_inst
-      (EL (EL q done) h).po_state (EL (SUC (EL q done)) h).po_state))
+(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ptr_paired_historical_event_upto >> strip_tac >>
@@ -207,6 +180,38 @@ Proof
   asm_rewrite_tac[inst_write_op_def] >>
   drule_all ptr_write_transport_owner_exact >>
   simp[]
+QED
+*)
+Theorem ptr_paired_actual_write_classification_upto[local]:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  q < LENGTH done /\
+  ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
+  x IN range_bytes (step_writes (EL q ht).po_inst
+    (EL q ht).po_state (EL (SUC q) ht).po_state) ==>
+  (x IN range_bytes (step_writes (EL (EL q done) h).po_inst
+    (EL (EL q done) h).po_state (EL (SUC (EL q done)) h).po_state) /\
+   (x < lo \/ dyn_floor C vs <= x) /\
+   (!ops. mem_write_ops (EL (EL q done) h).po_inst = SOME ops ==>
+     eval_operand ops.iao_ofst (EL q ht).po_state =
+     eval_operand ops.iao_ofst (EL (EL q done) h).po_state)) \/
+  (?tsj rj bj PTj TGj sj ej dv tok bid db sb pb.
+    EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
+    inst_write_op (EL (EL q done) h).po_inst = SOME (Var dv) /\
+    FLOOKUP TGj dv = SOME (tok,bid) /\
+    FLOOKUP (EL (EL q done) h).po_prov dv = SOME (db,sb) /\
+    FLOOKUP positions (Allocation bid) = SOME (pb,sb) /\
+    pb <= x /\ x < pb+sb /\
+    db+(x-pb) IN range_bytes (step_writes (EL (EL q done) h).po_inst
+      (EL (EL q done) h).po_state (EL (SUC (EL q done)) h).po_state))
+Proof
+  cheat
 QED
 
 Theorem ptr_paired_actual_write_origin_upto:

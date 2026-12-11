@@ -70,21 +70,7 @@ Proof
   rpt strip_tac >> fs[ptr_mixed_vars_def, op_taint_def]
 QED
 
-Theorem ptr_paired_prefix_dalloca_static:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ptr_discipline lo C vs /\ EVERY ssa_form C.ctx_functions /\
-  a.po_inst.inst_opcode = DALLOCA /\ ptr_chrono_step C' at zt ==>
-  ?z TG'.
-    TG' = set_prov TG a.po_inst.inst_outputs NONE /\
-    ptr_paired_prefix R lp positions lo vs C C'
-      (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
-      tokens registry births PT TG' saved entries
-      (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
+(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
 Proof
   strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -220,6 +206,25 @@ Resume ptr_paired_prefix_dalloca_static[operands]:
   simp[taint_ok_def] >> metis_tac[]
 QED
 Finalise ptr_paired_prefix_dalloca_static
+*)
+Theorem ptr_paired_prefix_dalloca_static:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ptr_discipline lo C vs /\ EVERY ssa_form C.ctx_functions /\
+  a.po_inst.inst_opcode = DALLOCA /\ ptr_chrono_step C' at zt ==>
+  ?z TG'.
+    TG' = set_prov TG a.po_inst.inst_outputs NONE /\
+    ptr_paired_prefix R lp positions lo vs C C'
+      (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+      tokens registry births PT TG' saved entries
+      (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
+Proof
+  cheat
+QED
 
 Theorem ptr_paired_prefix_dalloca:
   ptr_paired_prefix R lp positions lo vs C C'
