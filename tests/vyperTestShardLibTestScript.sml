@@ -61,7 +61,7 @@ fun exercise_generator () = let
     List.app (contains "provenance input dependency" d)
       ["../../VYPER_PIN", "../semantics-profile.json",
        "../semantics-test-constraints.txt", "../semantics-build-constraints.txt",
-       "../../tools/vyper_test_exports.py", "../../tools/vyper_test_export_plugin.py",
+       "../../tools/vyper_test_exports.py", "../../tools/vyper_test_export_plugin.py", "../../tools/vyper_annotated_ast.py",
        "../../.github/actions/setup-vyper-test-exports/action.yml", "../vyper-regression"];
     contains "execution imports only its own definitions" t ("Ancestors " ^ part defs index ^ "\n");
     contains "complete runner" t ("run_tests_on_traces $ all_traces \"" ^ part defs index ^ "\"")
