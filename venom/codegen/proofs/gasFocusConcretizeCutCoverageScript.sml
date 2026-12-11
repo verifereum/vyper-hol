@@ -12,6 +12,7 @@ Ancestors
   concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrChronologicalHistory concretizeLayoutCutSafe
   concretizePtrHistoricalWriteExclusion concretizePtrOperationalOpcodes
+  concretizePtrRestoreProducer concretizePtrRestoreOwnership
   gasFocusConcretizeHistoricalCut concretizePtrParamSupport concretizePtrPrefixLedger
   gasFocusConcretizeWriterSeed gasFocusConcretizeOwnedSeed concretizePtrOwnedActualInitializer
   rich_list
@@ -276,7 +277,9 @@ Resume ptr_paired_fixed_read_recovery_upto[writer]:
      drule ptr_frame_operand_instructions >> strip_tac >>
      drule ptr_frame_context_membership >> strip_tac >>
      drule ptr_discipline_upto_fn_ptr_ok >> strip_tac >>
-     fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     `fn_ptr_ok P (EL w h).po_fn` by fs[EVERY_MEM] >>
+     Cases_on `(EL w h).po_inst.inst_opcode = SETFMP` >> simp[] >>
+     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
    (EL w h).po_inst.inst_opcode <> INVOKE` by
     (qpat_assum `(EL w h).po_inst.inst_opcode <> DRET` mp_tac >>
@@ -676,7 +679,10 @@ Resume focus_cut_owned_writer_path[interval]:
        (fn th => map_every (assume_tac o cj 1 o (fn lem => MATCH_MP lem th))
          [ptr_frame_operand_instructions, ptr_frame_context_membership,
           frame_reachable_initial_fmp]) >>
-     simp[dyn_floor_def] >> fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     simp[dyn_floor_def] >>
+     `fn_ptr_ok P (EL w h).po_fn` by fs[EVERY_MEM] >>
+     Cases_on `(EL w h).po_inst.inst_opcode = SETFMP` >> simp[] >>
+     drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
    (EL w h).po_inst.inst_opcode <> INVOKE` by
     (qpat_assum `(EL w h).po_inst.inst_opcode <> DRET` mp_tac >>
@@ -1710,12 +1716,19 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
     (drule ptr_frame_context_membership >> simp[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> simp[]) >>
+  `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
+  Cases_on `a.po_inst.inst_opcode = SETFMP`
+  >- (`pre_fmp_syntax_ok a.po_fn` by (drule_all concretize_restore_syntax >> simp[]) >>
+      drule_all ptr_paired_prefix_restore >> strip_tac >>
+      qexistsl_tac [`z`, `tokens`, `registry`, `births`, `PT`, `TG`, `saved`, `entries`,
+        `(tokens,registry,births,PT,TG,saved,entries)`, `calls`, `ws`] >> simp[]) >>
   `~MEM a.po_inst.inst_opcode
-      [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP;
+      [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP;
        PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID]` by
     (`~MEM a.po_inst.inst_opcode
-        [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP; NOP]` by
-       (fs[EVERY_MEM, fn_ptr_ok_def, MEM] >> metis_tac[]) >>
+        [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP; NOP]` by
+       (drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
      simp[MEM] >> rpt strip_tac >> gvs[] >>
      `at.po_inst = a.po_inst` by simp[concretize_positions_unchanged] >>
      qpat_x_assum `at.po_inst = concretize_inst_with_positions _ _` kall_tac >>
@@ -1723,7 +1736,6 @@ Resume focus_concretize_cut_coverage_ptr_safe[successor]:
      simp[Once ptr_chrono_step_cases, ptr_observe_def,
           ptr_observation_component_equality, is_terminator_def,
           step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()]) >>
-  `EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
   suspend "ordinary"
 QED
 
@@ -1850,7 +1862,9 @@ Resume focus_concretize_cut_coverage_ptr_safe[memory]:
       drule_all ptr_focus_load_step >> strip_tac >> goal_assum (drule_at Any)) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst /\ FDOM TG SUBSET fn_pv P a.po_fn` by
     (drule_all ptr_focus_source_tagged_support >> strip_tac >>
-     conj_tac >- (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+     conj_tac
+     >- (`fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+         irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
      fs[ptr_static_support_def, SUBSET_DEF, FLOOKUP_DEF, AllCaseEqs()] >> metis_tac[]) >>
   Cases_on `MEM a.po_inst.inst_opcode [SLOAD; TLOAD; SSTORE; TSTORE]`
   >- (drule_all ptr_focus_storage_step >> strip_tac >> goal_assum (drule_at Any)) >>
