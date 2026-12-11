@@ -13,7 +13,13 @@ Ancestors passTransform concretizePtrPairedCallRestricted
   contextCodegenRel unitLabelMapIdentity venomInst o1PassContract
   ptrDiscipline venomExecSemantics venomExecProofs venomWf venomState list finite_map
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_owned_invoke_restrictions:
+  ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
+  ptr_discipline lo C vs0 /\ opaque_use_ok a.po_fn /\
+  a.po_inst.inst_opcode = INVOKE /\
+  decode_invoke a.po_inst = SOME (nm,ops) ==>
+  EVERY (ptr_nonopaque_operand a.po_fn) ops /\
+  MAP (op_taint a.po_taint) ops = REPLICATE (LENGTH ops) {}
 Proof
   strip_tac >>
   drule ptr_gap_ownership_history >> strip_tac >>
@@ -25,8 +31,12 @@ Proof
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >>
      metis_tac[lookup_block_MEM, MEM_EL]) >>
-  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (irule decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `a.po_inst.inst_operands = Label nm :: ops` by
     (gvs[decode_invoke_def, AllCaseEqs()]) >>
   conj_tac
@@ -38,17 +48,6 @@ Proof
   qpat_x_assum `decode_invoke _ = _` kall_tac >>
   qpat_x_assum `a.po_inst.inst_operands = _` kall_tac >>
   Induct_on `ops` >> simp[]
-QED
-*)
-Theorem ptr_owned_invoke_restrictions:
-  ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  ptr_discipline lo C vs0 /\ opaque_use_ok a.po_fn /\
-  a.po_inst.inst_opcode = INVOKE /\
-  decode_invoke a.po_inst = SOME (nm,ops) ==>
-  EVERY (ptr_nonopaque_operand a.po_fn) ops /\
-  MAP (op_taint a.po_taint) ops = REPLICATE (LENGTH ops) {}
-Proof
-  cheat
 QED
 
 Theorem ptr_paired_invoke_args:
