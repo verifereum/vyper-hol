@@ -1030,7 +1030,7 @@ Proof
   simp[]
 QED
 
-Theorem lower_dload_function_supply_pre_fmp_syntax_ok[local]:
+Theorem lower_dload_function_supply_pre_fmp_syntax_ok:
   lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
   pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok g
 Proof
