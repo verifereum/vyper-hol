@@ -1,6 +1,7 @@
 Theory fmpStageFmpStepsRetSource
 Ancestors
   fmpStageReclaimSound fmpStageOpBase ptrDiscipline list
+  fmpRestoreErase livenessDefs venomInst
 
 Theorem fmp_stage_saved_source:
   !vs C stk PG G tn fn inst s.
@@ -44,8 +45,11 @@ Theorem fmp_stage_saved_facts:
     fmp_frame_base (w2n fmp) rest <= w2n f.cf_state.vs_fmp /\
     EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) rest /\
     (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z /\
-       MEM v (live_vars_at (liveness_analyze f.cf_fn)
-         f.cf_state.vs_current_bb f.cf_state.vs_inst_idx) ==>
+       MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
+         f.cf_state.vs_current_bb
+         (fmp_erased_index
+           (case lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks of
+              SOME bb => bb.bb_instructions | NONE => []) f.cf_state.vs_inst_idx)) ==>
        w2n fmp <= b /\ b + z <= w2n f.cf_state.vs_fmp) /\
     EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
       b + z <= fmp_frame_base (w2n fmp) rest) f.cf_params

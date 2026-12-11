@@ -10,7 +10,7 @@
  *)
 Theory fmpStageFmpStepsLedgerSaved
 Ancestors
-  livenessDefs
+  livenessDefs fmpRestoreErase venomInst
   fmpStageFmpStepsLedgerRestrict fmpStageFmpStepsRetSource
   fmpStageRel fmpStageReclaimSound ptrDiscipline finite_map list pred_set
 
@@ -19,8 +19,11 @@ Theorem fmp_saved_source_bounds:
   frame_reachable vs C stk PG G tn fn inst s ==>
   !f. MEM f stk ==>
     (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z /\
-       MEM v (live_vars_at (liveness_analyze f.cf_fn)
-         f.cf_state.vs_current_bb f.cf_state.vs_inst_idx) ==>
+       MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
+         f.cf_state.vs_current_bb
+         (fmp_erased_index
+           (case lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks of
+              SOME bb => bb.bb_instructions | NONE => []) f.cf_state.vs_inst_idx)) ==>
       b + z <= fmp_frame_base (w2n fmp) stk) /\
     (!b z. MEM (SOME (b,z)) f.cf_params /\ 0 < z ==>
       b + z <= fmp_frame_base (w2n fmp) stk)
@@ -78,7 +81,12 @@ Theorem fmp_restore_saved_rel:
 Proof
   strip_tac >>
   `!f. MEM f stk ==>
-    (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z ==>
+    (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z /\
+       MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
+         f.cf_state.vs_current_bb
+         (fmp_erased_index
+           (case lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks of
+              SOME bb => bb.bb_instructions | NONE => []) f.cf_state.vs_inst_idx)) ==>
       b + z <= fmp_frame_base (w2n fmp) stk) /\
     (!b z. MEM (SOME (b,z)) f.cf_params /\ 0 < z ==>
       b + z <= fmp_frame_base (w2n fmp) stk)` by
