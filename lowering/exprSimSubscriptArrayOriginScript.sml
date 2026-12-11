@@ -339,7 +339,7 @@ Proof
   gvs[AllCaseEqs(), oneline as_stack_val_def, oneline as_ptr_val_def,
       vv_location_def, mk_ptr_def, base_ptr_def] >>
   rpt strip_tac >>
-  gvs[AllCaseEqs(), vv_location_def, mk_ptr_def, base_ptr_def]
+  gvs[vv_location_def, mk_ptr_def, base_ptr_def]
 QED
 
 Theorem builtin_array_not_label:

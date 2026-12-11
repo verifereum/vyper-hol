@@ -7,27 +7,20 @@ Ancestors
   fragGasPathMem fragGasPath fragExec fragExecMem memSafeRun
   venomExecSemantics venomState venomInstProofs venomInst gasCount arithmetic list
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all mem_safe_run_head >> strip_tac >>
-  simp[gas_path_mem_edge_def] >> metis_tac[]
-QED
-*)
 Theorem safe_exit_edge[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ ~s.vs_halted /\
   mem_safe_run fuel ctx fn s /\ step_inst fuel ctx inst s = r /\
   exit_result r ==> ?n. gas_path_mem_edge ctx fn s n r
 Proof
-  cheat
+  strip_tac >>
+  qexists_tac `gas_count_step fuel ctx inst s` >>
+  rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
+  qexistsl_tac [`fuel`, `bb`, `inst`, `r`] >>
+  simp[] >> irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head_check) >> simp[] >>
+  qexists_tac `fn` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all mem_safe_run_head >> strip_tac >>
-  simp[gas_path_mem_edge_def] >> metis_tac[]
-QED
-*)
 Theorem safe_halt_edge[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ ~s.vs_halted /\
@@ -35,27 +28,14 @@ Theorem safe_halt_edge[local]:
   is_terminator inst.inst_opcode /\ t.vs_halted ==>
   ?n. gas_path_mem_edge ctx fn s n (Halt t)
 Proof
-  cheat
+  strip_tac >>
+  qexists_tac `gas_count_step fuel ctx inst s` >>
+  rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
+  qexistsl_tac [`fuel`, `bb`, `inst`, `OK t`] >>
+  simp[] >> irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head_check) >> simp[] >>
+  qexists_tac `fn` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  drule_all venomInstProofsTheory.step_preserves_control_flow >> strip_tac >>
-  drule_all venomInstProofsTheory.step_preserves_halted >> strip_tac >>
-  drule_all mem_safe_run_step >> strip_tac >>
-  `run_from fuel ctx fn s =
-   run_from fuel ctx fn (t with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (simp_tac (srw_ss()) [run_from_def] >>
-     asm_simp_tac (srw_ss()) [] >>
-     CONV_TAC (LHS_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
-     simp[]) >>
-  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (gvs[get_instruction_def, AllCaseEqs()]) >>
-  qexists_tac `gas_count_step fuel ctx inst s` >>
-  simp[] >> simp[gas_path_mem_edge_def] >> metis_tac[]
-QED
-*)
 Theorem safe_next_edge[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ ~s.vs_halted /\
@@ -71,16 +51,38 @@ Theorem safe_next_edge[local]:
       LENGTH bb.bb_instructions - (t with vs_inst_idx := SUC s.vs_inst_idx).vs_inst_idx
         < LENGTH bb.bb_instructions - s.vs_inst_idx
 Proof
-  cheat
+  strip_tac >>
+  drule_all venomInstProofsTheory.step_preserves_control_flow >> strip_tac >>
+  drule_all venomInstProofsTheory.step_preserves_halted >> strip_tac >>
+  drule_all mem_safe_run_step >> strip_tac >>
+  `run_from fuel ctx fn s =
+   run_from fuel ctx fn (t with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (simp_tac (srw_ss()) [run_from_def] >>
+     asm_simp_tac (srw_ss()) [] >>
+     CONV_TAC (LHS_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
+     simp[]) >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (gvs[get_instruction_def, AllCaseEqs()]) >>
+  qexists_tac `gas_count_step fuel ctx inst s` >>
+  simp[gas_path_mem_edge_def] >> conj_tac
+  >- (qexists_tac `fuel` >> fs[]) >>
+  fs[]
 QED
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem safe_jump_edge[local]:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\ ~s.vs_halted /\
+  run_from fuel ctx fn s = r /\ exit_result r /\
+  mem_safe_run fuel ctx fn s /\ step_inst fuel ctx inst s = OK t /\
+  is_terminator inst.inst_opcode /\ ~t.vs_halted ==>
+  ?k u n. fuel = SUC k /\ gas_path_mem_edge ctx fn s n (OK u) /\
+    run_from k ctx fn u = r /\ mem_safe_run k ctx fn u /\ ~u.vs_halted
 Proof
   strip_tac >>
   `run_blocks fuel ctx fn t = r` by
     (qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
      simp[run_from_def, Once exec_block_def]) >>
   drule_all mem_safe_run_terminator >> strip_tac >>
-  drule_all mem_safe_run_head >> disch_tac >>
+  drule_all mem_safe_run_head_check >> disch_tac >>
   Cases_on `fuel`
   >- gvs[Once run_blocks_def, exit_result_def] >>
   rename1 `run_blocks (SUC fuel') ctx fn t = r` >>
@@ -94,23 +96,14 @@ Proof
       drule_all mem_safe_blocks_run >> strip_tac >>
       `~entered.vs_halted` by
         metis_tac[venomExecProofsTheory.eval_phis_preserves_halted] >>
+      `gas_path_mem_edge ctx fn s (gas_count_step (SUC fuel') ctx inst s)
+        (OK (entered with vs_inst_idx := phi_prefix_length target.bb_instructions))` by
+        (simp[gas_path_mem_edge_def] >> qexists_tac `SUC fuel'` >> fs[]) >>
       qexistsl_tac [`fuel'`,
         `entered with vs_inst_idx := phi_prefix_length target.bb_instructions`,
         `gas_count_step (SUC fuel') ctx inst s`] >>
-      simp[] >> simp[gas_path_mem_edge_def] >> metis_tac[]) >>
+      fs[]) >>
   gvs[Once run_blocks_def] >> metis_tac[exit_result_not_error]
-QED
-*)
-Theorem safe_jump_edge[local]:
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\ ~s.vs_halted /\
-  run_from fuel ctx fn s = r /\ exit_result r /\
-  mem_safe_run fuel ctx fn s /\ step_inst fuel ctx inst s = OK t /\
-  is_terminator inst.inst_opcode /\ ~t.vs_halted ==>
-  ?k u n. fuel = SUC k /\ gas_path_mem_edge ctx fn s n (OK u) /\
-    run_from k ctx fn u = r /\ mem_safe_run k ctx fn u /\ ~u.vs_halted
-Proof
-  cheat
 QED
 
 Theorem safe_block_paths[local]:

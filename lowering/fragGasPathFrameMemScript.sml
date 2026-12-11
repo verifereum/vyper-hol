@@ -8,12 +8,14 @@ Theorem path_mem_edge_history[local]:
   fn_inst_ids_distinct fn /\ alloca_history fn s /\ alloca_inv s /\
   gas_path_mem_edge ctx fn s n (OK t) ==> alloca_history fn t
 Proof
-  rw[gas_path_mem_edge_def] >> gvs[exit_result_def]
-  >- (drule_all alloca_history_step >> simp[])
-  >- (irule history_phi_entry >> goal_assum (drule_at Any) >>
-      simp[] >> drule_all alloca_history_step >> simp[])
-  >- metis_tac[alloca_history_step]
-  >- metis_tac[exit_result_def]
+  rewrite_tac[gas_path_mem_edge_def] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  qpat_x_assum `?fuel bb inst middle. _`
+    (qx_choosel_then [`fuel`, `bb`, `inst`, `middle`]
+      (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  qpat_x_assum `revert_forward_at _ _ \/ _` kall_tac >>
+  qpat_x_assum `(?u. middle = OK u /\ _) \/ _` strip_assume_tac >>
+  gvs[exit_result_def]
   >- (drule_all alloca_history_step >> simp[])
   >- (irule history_phi_entry >> goal_assum (drule_at Any) >>
       simp[] >> drule_all alloca_history_step >> simp[])

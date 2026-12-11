@@ -51,6 +51,40 @@ Proof
   >> (gvs[])
 QED
 
+Triviality store_slots_observer_no_decode_prefix:
+  cs_extends sa sb /\ fn_has_code sa sb fn /\ frag_gas_free sa sb /\
+  EVERY (\i. i.inst_opcode <> ASSERT) (frag_code sa sb) /\
+  (s.vs_current_bb,s.vs_inst_idx) IN frag_observer_region sa sb /\
+  lookup_block s.vs_current_bb (frag_observer sa sb fn id).fn_blocks = SOME bb ==>
+  ~decode_abort_prefix_at bb s
+Proof
+  strip_tac >> strip_tac >>
+  drule fragExecMemTheory.decode_abort_prefix_requires_assert >>
+  strip_tac >> rename1 `MEM inst (DROP _ _)` >>
+  qpat_x_assum `MEM inst (DROP _ _)` mp_tac >>
+  PURE_REWRITE_TAC[MEM_EL] >>
+  disch_then (qx_choose_then `j` strip_assume_tac) >>
+  `j < LENGTH bb.bb_instructions - s.vs_inst_idx` by fs[LENGTH_DROP] >>
+  qabbrev_tac `k = j + s.vs_inst_idx` >>
+  `k < LENGTH bb.bb_instructions /\ s.vs_inst_idx <= k` by
+    (qpat_assum `j < _ - _` mp_tac >> simp[Abbr `k`] >> decide_tac) >>
+  `get_instruction bb k = SOME inst` by simp[get_instruction_def, Abbr `k`, EL_DROP] >>
+  `(s.vs_current_bb,k) IN frag_observer_region sa sb` by
+    (fs[frag_observer_region_def] >> metis_tac[LESS_EQ_TRANS]) >>
+  `(s.vs_current_bb,k) <> frag_observer_cut sb` by
+    (strip_tac >>
+     `get_instruction bb k = SOME (mk_inst id STOP [] [])` by
+       (fs[frag_observer_cut_def] >>
+        qpat_x_assum `lookup_block sb.cs_current_bb _ = SOME bb`
+          (assume_tac o REWRITE_RULE [frag_observer_cut_lookup]) >>
+        gvs[frag_observer_cut_instruction]) >>
+     `(mk_inst id STOP [] []).inst_opcode = inst.inst_opcode` by
+       metis_tac[optionTheory.SOME_11] >>
+     fs[mk_inst_def]) >>
+  drule_all frag_observer_code_provenance >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem compile_store_slots_static_origin_ptr_path:
  !cenv tenv ty tv v src dst tr sa sb s sw dw tn G writes func ctx lo explicit PG.
   acyclic_struct_metadata cenv.ce_struct_fields /\
@@ -264,6 +298,19 @@ Resume compile_store_slots_static_origin_ptr_path[relabel_fetch]:
   qexistsl_tac [`cb`,`ab`,`inst`] >> simp[] >>
   conj_tac >-
     (qpat_assum `inst.inst_opcode = ASSIGN \/ _` mp_tac >> tautLib.TAUT_TAC) >>
+  conj_tac >-
+    (strip_tac >>
+     irule (Q.INST [`sa` |-> `A`, `sb` |-> `B`, `fn` |-> `canon`, `id` |-> `id`]
+       store_slots_observer_no_decode_prefix) >>
+     qexistsl_tac [`A`,`B`,`canon`,`id`] >> simp[EVERY_MEM] >>
+     qx_gen_tac `opinst` >> strip_tac >>
+     qpat_assum `EVERY (\i. i.inst_opcode = ASSIGN \/ i.inst_opcode = ADD \/
+       i.inst_opcode = MUL \/ i.inst_opcode = EQ \/ i.inst_opcode = LT \/
+       i.inst_opcode = ISZERO \/ i.inst_opcode = SHR \/ i.inst_opcode = MLOAD \/
+       i.inst_opcode = JMP \/ i.inst_opcode = JNZ \/ i.inst_opcode = SSTORE \/
+       i.inst_opcode = TSTORE \/ i.inst_opcode = INVALID) (frag_code A B)`
+       (qspec_then `opinst` mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     simp[] >> Cases_on `opinst.inst_opcode` >> simp[]) >>
   strip_tac >> qpat_x_assum `EVERY (\i. ~MEM (Label ell) _) _` mp_tac >>
   simp[EVERY_MEM] >> disch_then (qspec_then `inst` mp_tac) >> simp[]
 QED
@@ -957,10 +1004,14 @@ Resume compile_store_slots_static_origin_ptr_path[positive_exit]:
     (qpat_assum `A.cs_current_bb = ell` (fn lab =>
        qpat_assum `!lbl bb. lbl <> A.cs_current_bb /\ _ ==> _`
          (ACCEPT_TAC o REWRITE_RULE [lab]))) >>
+  `i.inst_opcode <> MLOAD` by
+    (qpat_assum `i.inst_opcode = _` mp_tac >> Cases_on `tr` >> simp[]) >>
   mp_tac (Q.INST [`L` |-> `ell`, `entry` |-> `sa.cs_current_bb`, `a` |-> `u`,
                    `v` |-> `v0`, `inst` |-> `i`, `Ga` |-> `Gu`, `tna` |-> `tnu`,
                    `D` |-> `ARB`] store_slots_relabel_checked_edge) >>
-  (impl_tac >- asm_rewrite_tac[]) >>
+  (impl_tac >-
+    (asm_simp_tac (srw_ss()) [] >>
+     qpat_assum `!lbl bb. lbl <> ell /\ _ ==> _` ACCEPT_TAC)) >>
   disch_then (qx_choose_then `w` (CONJUNCTS_THEN2 kall_tac assume_tac)) >>
   mp_tac bodyFullStoreSlotsStaticStoresTheory.store_slots_fragment_store_site_code >>
   (impl_tac >-

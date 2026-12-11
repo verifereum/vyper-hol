@@ -330,3 +330,74 @@ Proof
   metis_tac[decode_frame_window, step_inst_non_invoke,
             opcodeClassTheory.step_inst_base_no_intret]
 QED
+
+Triviality pure_decode_take_prefix:
+  !xs n s. pure_decode_run (TAKE n xs) s ==> pure_decode_run xs s
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt gen_tac >> Cases_on `n` >>
+  simp[decodeAbortDefsTheory.pure_decode_run_def] >> metis_tac[]
+QED
+
+Theorem decode_abort_prefix_step:
+  get_instruction bb s.vs_inst_idx = SOME inst /\ decode_abort_prefix_at bb s ==>
+  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
+  (!fuel ctx t. step_inst fuel ctx inst s = OK t ==>
+    t.vs_current_bb = s.vs_current_bb /\ t.vs_requests = s.vs_requests /\
+    decode_abort_prefix_at bb (t with vs_inst_idx := SUC s.vs_inst_idx))
+Proof
+  strip_tac >>
+  drule_all decode_abort_window >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def] >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  drule_all venomInstPropsTheory.step_preserves_control_flow >> strip_tac >>
+  `t.vs_requests = s.vs_requests` by
+    (qpat_assum `MEM inst.inst_opcode _ \/ _` strip_assume_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def,
+         step_inst_non_invoke] >>
+     gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
+         exec_read1_def, AllCaseEqs(), LET_THM, update_var_def]) >>
+  simp[] >>
+  `?m. pure_decode_run (TAKE m (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+          (t with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `!t. step_inst_base inst s = OK t ==> _`
+       (qspec_then `t` assume_tac) >> metis_tac[step_inst_non_invoke]) >>
+  drule pure_decode_take_prefix >> strip_tac >>
+  qabbrev_tac `next = t with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `pure_decode_run (DROP next.vs_inst_idx bb.bb_instructions) next` by
+    simp[Abbr `next`] >>
+  `next.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (spose_not_then assume_tac >>
+     `DROP next.vs_inst_idx bb.bb_instructions = []` by simp[] >>
+     qpat_assum `DROP next.vs_inst_idx bb.bb_instructions = []` (fn drop =>
+       qpat_assum `pure_decode_run (DROP next.vs_inst_idx bb.bb_instructions) next`
+         (mp_tac o REWRITE_RULE [drop])) >>
+     simp[decodeAbortDefsTheory.pure_decode_run_def]) >>
+  `~MEM (EL next.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (`DROP next.vs_inst_idx bb.bb_instructions =
+        EL next.vs_inst_idx bb.bb_instructions :: DROP (SUC next.vs_inst_idx) bb.bb_instructions` by
+       (irule rich_listTheory.DROP_CONS_EL >> simp[]) >>
+     qpat_assum `DROP next.vs_inst_idx bb.bb_instructions = _` (fn drop =>
+       qpat_assum `pure_decode_run (DROP next.vs_inst_idx bb.bb_instructions) next`
+         (mp_tac o REWRITE_RULE [drop])) >>
+     simp[decodeAbortDefsTheory.pure_decode_run_def, decodeAbortDefsTheory.decode_fault_at_def,
+          decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> gvs[]) >>
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def]
+QED
+
+Theorem frame_reachable_while_unrestricted:
+  !Q vs ctx stk PG G tn fn inst s.
+    frame_reachable_while Q vs ctx stk PG G tn fn inst s ==>
+    frame_reachable vs ctx stk PG G tn fn inst s
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
+  >- metis_tac[frame_reachable_entry]
+  >- metis_tac[frame_reachable_next]
+  >- metis_tac[frame_reachable_block]
+  >- metis_tac[frame_reachable_call] >>
+  metis_tac[frame_reachable_ret]
+QED

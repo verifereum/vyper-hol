@@ -28,7 +28,21 @@ Proof
   drule step_inst_base_OK_preserves_halted >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_safe_halt_fmp[local]:
+  (!D lo fuel ctx fn PG G tn inst s h.
+    ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+    ctx_has_dalloca ctx /\ step_inst fuel ctx inst s = Halt h ==>
+    allocas_below_fmp h) /\
+  (!D lo fuel ctx fn PG G tn bb s h.
+    ptr_safe_block D lo fuel ctx fn PG G tn bb s /\
+    ctx_has_dalloca ctx /\ ~s.vs_halted /\
+    (exec_block fuel ctx bb s = Halt h \/
+     ?u. exec_block fuel ctx bb s = OK u /\ run_blocks fuel ctx fn u = Halt h) ==>
+    allocas_below_fmp h) /\
+  (!D lo fuel ctx fn PG G tn s h.
+    ptr_safe_blocks D lo fuel ctx fn PG G tn s /\
+    ctx_has_dalloca ctx /\ ~s.vs_halted /\ run_blocks fuel ctx fn s = Halt h ==>
+    allocas_below_fmp h)
 Proof
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> gen_tac >>
@@ -59,7 +73,13 @@ Proof
                   noninvoke_halt_initial_fmp] >>
       fs[ptr_inst_ok_def, allocas_below_fmp_def] >> first_assum ACCEPT_TAC) >>
   rpt gen_tac >> strip_tac >> gen_tac
-  >- (ONCE_REWRITE_TAC [ptr_safe_block_def, exec_block_def] >>
+  >- (Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+                decode_stop G tn fn s`
+      >- (strip_tac >>
+          `?t. exec_block fuel ctx bb s = Abort Revert_abort t` by
+            metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+          gvs[]) >>
+      ONCE_REWRITE_TAC [ptr_safe_block_def, exec_block_def] >> simp[] >>
       Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
       Cases_on `step_inst fuel ctx inst s` >> simp[]
@@ -83,25 +103,6 @@ Proof
       strip_tac >> gvs[] >> metis_tac[]) >>
   gvs[]
 QED
-*)
-Theorem ptr_safe_halt_fmp[local]:
-  (!D lo fuel ctx fn PG G tn inst s h.
-    ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
-    ctx_has_dalloca ctx /\ step_inst fuel ctx inst s = Halt h ==>
-    allocas_below_fmp h) /\
-  (!D lo fuel ctx fn PG G tn bb s h.
-    ptr_safe_block D lo fuel ctx fn PG G tn bb s /\
-    ctx_has_dalloca ctx /\ ~s.vs_halted /\
-    (exec_block fuel ctx bb s = Halt h \/
-     ?u. exec_block fuel ctx bb s = OK u /\ run_blocks fuel ctx fn u = Halt h) ==>
-    allocas_below_fmp h) /\
-  (!D lo fuel ctx fn PG G tn s h.
-    ptr_safe_blocks D lo fuel ctx fn PG G tn s /\
-    ctx_has_dalloca ctx /\ ~s.vs_halted /\ run_blocks fuel ctx fn s = Halt h ==>
-    allocas_below_fmp h)
-Proof
-  cheat
-QED
 
 Theorem gas_origin_ptr_edge_halt_fmp:
   gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn)
@@ -109,9 +110,13 @@ Theorem gas_origin_ptr_edge_halt_fmp:
   allocas_below_fmp h
 Proof
   strip_tac >>
-  drule gas_origin_ptr_edge_common_fuel >> strip_tac >>
-  gvs[] >>
-  TRY (drule_all terminator_ok_not_halted >> strip_tac >> gvs[] >> NO_TAC) >>
+  drule gas_origin_ptr_edge_common_fuel >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`fuel`, `bb`, `inst`, `middle`]
+      (REPEAT_TCL CONJUNCTS_THEN assume_tac))) >>
+  qpat_x_assum `revert_forward_at _ _ \/ _` kall_tac >>
+  qpat_x_assum `(?t. middle = OK t /\ _) \/ _` strip_assume_tac >> gvs[]
+  >- (drule_all terminator_ok_not_halted >> simp[]) >>
   drule (cj 1 ptr_safe_halt_fmp) >>
   disch_then (qspec_then `h` match_mp_tac) >> metis_tac[]
 QED

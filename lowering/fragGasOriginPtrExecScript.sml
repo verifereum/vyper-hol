@@ -106,25 +106,26 @@ Proof
   metis_tac[mem_safe_run_fuel_mono_down, DECIDE ``k <= fuel + k``]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> simp[gas_origin_ptr_edge_def] >>
-  irule gas_path_mem_edge_zero_origin >>
-  qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[gas_path_ptr_edge_def, gas_path_mem_edge_def] >>
-  strip_tac >>
-  `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s` by
-    metis_tac[mem_safe_run_head] >>
-  metis_tac[]
-QED
-*)
 Theorem ptr_zero_edge_mem_origin[local]:
   gas_path_ptr_edge D lo ctx func PG G tn s 0 G' tn' r /\
   (!fuel. mem_safe_run fuel ctx func s) ==>
   gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG)
     (s, G, tn) [] (r, G', tn')
 Proof
-  cheat
+  strip_tac >> simp[gas_origin_ptr_edge_def] >>
+  irule gas_path_mem_edge_zero_origin >>
+  qpat_x_assum `gas_path_ptr_edge _ _ _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [gas_path_ptr_edge_def]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`fuel`, `bb`, `inst`, `middle`]
+      (map_every assume_tac o CONJUNCTS))) >>
+  rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
+  qexistsl_tac [`fuel`, `bb`, `inst`, `middle`] >>
+  simp[] >> conj_tac
+  >- (irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head_check) >> simp[] >>
+      qexists_tac `func` >> simp[]) >>
+  qpat_x_assum `(?t. _ /\ ~is_terminator _ /\ _) \/ _` strip_assume_tac >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem ptr_zero_path_mem_origin[local]:

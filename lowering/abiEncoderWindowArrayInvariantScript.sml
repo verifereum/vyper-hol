@@ -188,35 +188,6 @@ Proof
   simp[window_array_inv_def, abi_encoder_array_prefix_empty]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `abi_encoder_window_input (AbiDynArray ei asz msz active)
-    (Array NONE ty) (ListV avs) sb cap s.vs_memory` by fs[window_array_root_def] >>
-  drule_all window_array_live_child >> strip_tac >>
-  qexists_tac `child_cap` >> asm_rewrite_tac[] >>
-  qpat_x_assum `window_array_root _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp_tac bool_ss [window_array_root_def, window_sizes32_def] >> strip_tac >>
-  simp_tac bool_ss [abi_encoder_window_pre_def] >> asm_rewrite_tac[] >>
-  rpt conj_tac
-  >- (qpat_x_assum `abi_encoder_admissible (AbiDynArray _ _ _ _)` mp_tac >>
-      simp_tac bool_ss [Once abiEncoderAdmissibleTheory.abi_encoder_admissible_def] >>
-      simp_tac bool_ss [])
-  >- decide_tac
-  >- decide_tac
-  >- (full_simp_tac bool_ss [venomMemDefsTheory.regions_disjoint_def] >> decide_tac) >>
-  rpt strip_tac >>
-  `inst.inst_id IN ids` by
-    (qpat_x_assum `_ SUBSET ids` mp_tac >>
-     simp_tac (srw_ss()) [SUBSET_DEF, window_alloca_sites_def] >> metis_tac[]) >>
-  `sz = 32 /\ venomMemDefs$regions_disjoint (sb,cap) (b,sz) /\
-    venomMemDefs$regions_disjoint (d,LENGTH (enc (Array NONE ty) (ListV avs))) (b,sz)` by
-    metis_tac[] >>
-  qpat_x_assum `venomMemDefs$regions_disjoint (sb,cap) (b,sz)` mp_tac >>
-  qpat_x_assum `venomMemDefs$regions_disjoint (d,_) (b,sz)` mp_tac >>
-  pure_rewrite_tac[venomMemDefsTheory.regions_disjoint_def] >> decide_tac
-QED
-*)
 Theorem window_array_root_live_pre:
   window_array_root ctx func owner ids ei asz msz active ty avs src dst sb cap d s /\
   j < LENGTH avs /\ owner.cs_next_var <= ready.cs_next_var /\
@@ -232,7 +203,33 @@ Theorem window_array_root_live_pre:
     abi_encoder_window_pre ctx func ready en child_dst child_src ei ty
       (EL j avs) (sb+32+j*msz) child_cap (d+off) s
 Proof
-  cheat
+  strip_tac >>
+  `abi_encoder_window_input (AbiDynArray ei asz msz active)
+    (Array NONE ty) (ListV avs) sb cap s.vs_memory` by fs[window_array_root_def] >>
+  drule_all window_array_live_child >> strip_tac >>
+  qexists_tac `child_cap` >> asm_rewrite_tac[] >>
+  qpat_x_assum `window_array_root _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp_tac bool_ss [window_array_root_def, window_sizes32_def] >> strip_tac >>
+  simp_tac bool_ss [abi_encoder_window_pre_def] >> asm_rewrite_tac[] >>
+  rpt conj_tac
+  >- (qpat_x_assum `abi_encoder_admissible (AbiDynArray _ _ _ _)` mp_tac >>
+      simp_tac bool_ss [Once abiEncoderAdmissibleTheory.abi_encoder_admissible_def] >>
+      simp_tac bool_ss [])
+  >- decide_tac
+  >- decide_tac
+  >- (qpat_x_assum `venomMemDefs$regions_disjoint (sb,cap) (d,_)` mp_tac >>
+      pure_rewrite_tac[venomMemDefsTheory.regions_disjoint_def] >>
+      decide_tac) >>
+  rpt strip_tac >>
+  `inst.inst_id IN ids` by
+    (qpat_x_assum `_ SUBSET ids` mp_tac >>
+     simp_tac (srw_ss()) [SUBSET_DEF, window_alloca_sites_def] >> metis_tac[]) >>
+  `sz = 32 /\ venomMemDefs$regions_disjoint (sb,cap) (b,sz) /\
+    venomMemDefs$regions_disjoint (d,LENGTH (enc (Array NONE ty) (ListV avs))) (b,sz)` by
+    metis_tac[] >>
+  qpat_x_assum `venomMemDefs$regions_disjoint (sb,cap) (b,sz)` mp_tac >>
+  qpat_x_assum `venomMemDefs$regions_disjoint (d,_) (b,sz)` mp_tac >>
+  pure_rewrite_tac[venomMemDefsTheory.regions_disjoint_def] >> decide_tac
 QED
 
 Theorem window_array_root_prepare:

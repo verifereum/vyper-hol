@@ -360,13 +360,17 @@ Resume ptr_byte_frame_run[invoke]:
   simp[Once ghost_step_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_byte_frame_run[block]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `~in_revert_forward func s` by metis_tac[block_run_intret_not_forward] >>
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- gvs[block_run_def, Once exec_block_def] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  `~decode_stop G tn func s` by
+    (strip_tac >>
+     `?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
+       metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+     fs[block_run_def]) >>
   `ptr_safe_step D lo fuel ctx func PG G tn inst s` by
     metis_tac[ptr_safe_block_head] >>
   `inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx` by
@@ -400,10 +404,6 @@ Resume ptr_byte_frame_run[block]:
   simp[block_run_def, Once exec_block_def] >> strip_tac >> gvs[] >>
   `inst.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
   fs[ptr_byte_frame_inv_def] >> metis_tac[ptr_safe_noninvoke_protected_byte]
-QED
-*)
-Resume ptr_byte_frame_run[block]:
-  cheat
 QED
 
 Resume ptr_byte_frame_run[terminator]:

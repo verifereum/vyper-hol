@@ -44,6 +44,114 @@ Ancestors
   venomMemDefs codegenRel contextCodegenRel unitTransformDefs fragExec memSafeRun
   instIdxIndep instMemFrontier
 
+Triviality pure_decode_prefix_aborts:
+  !n s.
+    pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
+    ?t. exec_block fuel ctx bb s = Abort Revert_abort t
+Proof
+  Induct >- simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  gen_tac >>
+  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions`
+  >- (qabbrev_tac `i = EL s.vs_inst_idx bb.bb_instructions` >>
+      `DROP s.vs_inst_idx bb.bb_instructions =
+        i :: DROP (SUC s.vs_inst_idx) bb.bb_instructions` by
+        simp[Abbr `i`, DROP_CONS_EL] >>
+      `get_instruction bb s.vs_inst_idx = SOME i` by
+        simp[Abbr `i`, get_instruction_def] >>
+      simp[TAKE, decodeAbortDefsTheory.pure_decode_run_def] >>
+      strip_tac >>
+      once_rewrite_tac[exec_block_def] >>
+      simp[] >>
+      fs[decodeAbortDefsTheory.decode_fault_at_def]
+      >- simp[step_inst_assert] >>
+      `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode` by
+        gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def] >>
+      simp[step_inst_non_invoke, is_terminator_def] >> metis_tac[]) >>
+  simp[DROP_LENGTH_TOO_LONG, decodeAbortDefsTheory.pure_decode_run_def]
+QED
+
+Theorem decode_abort_prefix_exec_block:
+  decode_abort_prefix_at bb s ==>
+  ?t. exec_block fuel ctx bb s = Abort Revert_abort t
+Proof
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> IF_CASES_TAC >> strip_tac
+  >- (qabbrev_tac `i = EL s.vs_inst_idx bb.bb_instructions` >>
+      rename1 `step_inst_base _ s = OK post` >>
+      `?v. update_var out v post = post` by
+        (gvs[Abbr `i`, step_inst_base_opcode_eqs, exec_read1_def,
+             AllCaseEqs(), update_var_def] >>
+         metis_tac[finite_mapTheory.FUPDATE_EQ]) >>
+      `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode` by
+        gvs[is_terminator_def] >>
+      `get_instruction bb s.vs_inst_idx = SOME i` by
+        simp[Abbr `i`, get_instruction_def] >>
+      once_rewrite_tac[exec_block_def] >>
+      simp[step_inst_non_invoke] >>
+      irule pure_decode_prefix_aborts >>
+      qexists_tac `m - s.vs_inst_idx` >>
+      qpat_x_assum `!w. pure_decode_run _ _` (qspec_then `v` mp_tac) >>
+      simp[]) >>
+  irule pure_decode_prefix_aborts >>
+  qexists_tac `LENGTH (DROP s.vs_inst_idx bb.bb_instructions)` >> simp[]
+QED
+
+Theorem decode_stop_exec_block_abort:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_stop G tn fn s ==>
+  ?t. exec_block fuel ctx bb s = Abort Revert_abort t
+Proof
+  simp[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+  strip_tac >> irule decode_abort_prefix_exec_block >> metis_tac[optionTheory.SOME_11]
+QED
+
+Triviality pure_decode_run_requires_assert:
+  !xs s. pure_decode_run xs s ==> ?i. MEM i xs /\ i.inst_opcode = ASSERT
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def,
+                 decodeAbortDefsTheory.decode_fault_at_def] >> metis_tac[]
+QED
+
+Theorem decode_abort_prefix_requires_assert:
+  decode_abort_prefix_at bb s ==>
+  ?i. MEM i (DROP s.vs_inst_idx bb.bb_instructions) /\ i.inst_opcode = ASSERT
+Proof
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> IF_CASES_TAC >>
+  strip_tac
+  >- (fs[decodeAbortDefsTheory.read_window_anchored_def] >>
+      qexists_tac `EL m bb.bb_instructions` >>
+      `m - s.vs_inst_idx < LENGTH bb.bb_instructions - s.vs_inst_idx` by decide_tac >>
+      `(m - s.vs_inst_idx) + s.vs_inst_idx = m` by decide_tac >>
+      simp[MEM_EL] >> qexists_tac `m - s.vs_inst_idx` >> simp[EL_DROP]) >>
+  metis_tac[pure_decode_run_requires_assert]
+QED
+
+Theorem decode_stop_head_opcode:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\ decode_stop G tn fn s ==>
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+  decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT
+Proof
+  simp[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def,
+       get_instruction_def] >> strip_tac >>
+  fs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
+  rename1 `s.vs_inst_idx < LENGTH bb.bb_instructions` >>
+  Cases_on `MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` >>
+  gvs[DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,
+      decodeAbortDefsTheory.decode_fault_at_def]
+QED
+
+Theorem mem_safe_run_head_check:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\ mem_safe_run fuel ctx fn s ==>
+  revert_forward_at bb s.vs_inst_idx \/
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+  mem_safe_step fuel ctx inst s
+Proof
+  strip_tac >>
+  qpat_x_assum `mem_safe_run _ _ _ _` mp_tac >>
+  simp[mem_safe_run_def, Once mem_safe_block_def]
+QED
+
 (* ===== Definition ===== *)
 
 (* frag_exec, where a run from the end transfers to a run from the start
@@ -428,7 +536,23 @@ QED
    forwarding after a failed call.  raw_unit_memory_ok exempts the pair
    (revert_forward_pair), so it is memory-safe wherever p points; the run exits
    at the copy's abort or at the REVERT. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem revert_forward_frag_mem:
+  !ctx st st' id1 id2 p rds P Q R.
+    st'.cs_current_bb = st.cs_current_bb /\
+    st'.cs_current_insts = st.cs_current_insts ++
+      [mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] [];
+       mk_inst id2 REVERT [p; rds] []] /\
+    (!s. P s ==>
+       (?a s1.
+          step_inst_base (mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] []) s =
+            Abort a s1 /\ R (Abort a s1)) \/
+       (?s1 a s2.
+          step_inst_base (mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] []) s =
+            OK s1 /\
+          step_inst_base (mk_inst id2 REVERT [p; rds] [])
+            (s1 with vs_inst_idx := SUC s.vs_inst_idx) = Abort a s2 /\
+          R (Abort a s2))) ==>
+    frag_exec_mem ctx st st' P Q R
 Proof
   rw[frag_exec_mem_def] >> disj2_tac >>
   drule_all fn_has_code_same_block >> strip_tac >>
@@ -459,34 +583,15 @@ Proof
   `mem_safe_run 0 ctx fn s <=>
    (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx i1 s) /\
    mem_safe_run 0 ctx fn t` by
-    (unabbrev_all_tac >> irule mem_safe_run_step >> gvs[is_terminator_def]) >>
+    (qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `i1`, `s1`]
+       mp_tac mem_safe_run_step >>
+     simp[is_terminator_def, Abbr `t`]) >>
   qspecl_then [`0`, `ctx`, `fn`, `t`, `bb`, `i2`, `Abort a s2`] mp_tac
     run_from_step_exit_forward >>
   `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx` by
     simp[Abbr `t`] >>
   gvs[] >> strip_tac >>
   qexists_tac `0` >> simp[exit_result_def]
-QED
-*)
-Theorem revert_forward_frag_mem:
-  !ctx st st' id1 id2 p rds P Q R.
-    st'.cs_current_bb = st.cs_current_bb /\
-    st'.cs_current_insts = st.cs_current_insts ++
-      [mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] [];
-       mk_inst id2 REVERT [p; rds] []] /\
-    (!s. P s ==>
-       (?a s1.
-          step_inst_base (mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] []) s =
-            Abort a s1 /\ R (Abort a s1)) \/
-       (?s1 a s2.
-          step_inst_base (mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] []) s =
-            OK s1 /\
-          step_inst_base (mk_inst id2 REVERT [p; rds] [])
-            (s1 with vs_inst_idx := SUC s.vs_inst_idx) = Abort a s2 /\
-          R (Abort a s2))) ==>
-    frag_exec_mem ctx st st' P Q R
-Proof
-  cheat
 QED
 
 (* ===== Leaf template ===== *)

@@ -881,7 +881,18 @@ QED
 (* halting_tail_gas_path_ptr with one ghost endpoint for every dead-byte
    set: the ghost each step leaves is ghost_step's, which the dead bytes do
    not affect. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem halting_tail_gas_path_ptr_uniform:
+  !pre ret s fuel ctx func PG G tn bb final lo.
+    ~s.vs_halted /\
+    lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    isPREFIX (pre ++ [ret]) (DROP s.vs_inst_idx bb.bb_instructions) /\
+    EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
+               ~is_terminator i.inst_opcode) pre /\
+    ret.inst_opcode = RETURN /\
+    run_from fuel ctx func s = Halt final ==>
+    ?G' tn'. !D. ptr_safe_run D lo fuel ctx func PG G tn s ==>
+      gas_path_ptr D lo ctx func PG G tn s 0 G' tn' (Halt final) /\
+      (ctx_has_dalloca ctx ==> allocas_below_fmp final)
 Proof
   Induct
   >- (rpt gen_tac >> strip_tac >>
@@ -896,6 +907,11 @@ Proof
         (qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
          simp[run_from_def, Once exec_block_def] >>
          Cases_on `step_inst_base ret s` >> gvs[is_terminator_def]) >>
+      `~decode_stop G tn func s` by
+        (strip_tac >>
+         `?t. exec_block fuel ctx bb s = Abort Revert_abort t` by
+           metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+         qpat_x_assum `run_from _ _ _ _ = Halt _` mp_tac >> simp[run_from_def]) >>
       qexistsl_tac [`G`, `tn`] >> gen_tac >> disch_tac >>
       `ptr_safe_step D lo fuel ctx func PG G tn ret s` by
         (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
@@ -915,6 +931,11 @@ Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `isPREFIX _ _` (mp_tac o REWRITE_RULE [APPEND]) >>
   strip_tac >> drule instruction_prefix_cursor >> strip_tac >> fs[] >>
+  `~decode_stop G tn func s` by
+    (strip_tac >>
+     `?t. exec_block fuel ctx bb s = Abort Revert_abort t` by
+       metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+     qpat_x_assum `run_from _ _ _ _ = Halt _` mp_tac >> simp[run_from_def]) >>
   `step_inst fuel ctx h s = step_inst_base h s` by
     simp[step_inst_non_invoke] >>
   Cases_on `step_inst_base h s`
@@ -961,22 +982,6 @@ Proof
       strip_tac >> fs[is_terminator_def]) >>
   qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
   simp[run_from_def, Once exec_block_def]
-QED
-*)
-Theorem halting_tail_gas_path_ptr_uniform:
-  !pre ret s fuel ctx func PG G tn bb final lo.
-    ~s.vs_halted /\
-    lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-    isPREFIX (pre ++ [ret]) (DROP s.vs_inst_idx bb.bb_instructions) /\
-    EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS /\
-               ~is_terminator i.inst_opcode) pre /\
-    ret.inst_opcode = RETURN /\
-    run_from fuel ctx func s = Halt final ==>
-    ?G' tn'. !D. ptr_safe_run D lo fuel ctx func PG G tn s ==>
-      gas_path_ptr D lo ctx func PG G tn s 0 G' tn' (Halt final) /\
-      (ctx_has_dalloca ctx ==> allocas_below_fmp final)
-Proof
-  cheat
 QED
 
 Theorem epilogue_ptr_safe_at[local]:

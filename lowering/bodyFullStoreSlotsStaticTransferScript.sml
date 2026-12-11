@@ -143,6 +143,53 @@ Proof
   simp[entry_prov_def, entry_taint_vars_def]
 QED
 
+Triviality decode_base_static_ok:
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\
+  step_inst_base inst s = OK t ==>
+  step_inst_base inst (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
+  OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T))
+Proof
+  strip_tac >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def] >>
+  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
+      exec_read1_def, AllCaseEqs(), LET_THM, mload_def]
+QED
+
+Triviality pure_decode_run_static:
+  !xs s. pure_decode_run xs s ==>
+    pure_decode_run xs (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def,
+                 decodeAbortDefsTheory.decode_fault_at_def] >>
+  rpt gen_tac >> strip_tac >> simp[] >>
+  `step_inst_base h (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
+   OK (s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T))` by
+    metis_tac[decode_base_static_ok] >>
+  disj2_tac >> qexists_tac `s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T)` >>
+  first_x_assum (qspec_then `s' with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  simp[venom_state_fupdcanon]
+QED
+
+Triviality decode_read_prefix_static:
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s ==>
+  decode_abort_prefix_at bb (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))
+Proof
+  strip_tac >> fs[get_instruction_def] >>
+  qpat_x_assum `decode_abort_prefix_at _ _` mp_tac >>
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> strip_tac >>
+  `step_inst_base inst (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
+   OK (s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T))` by
+    metis_tac[SIMP_RULE (srw_ss()) [] decode_base_static_ok] >>
+  qexistsl_tac [`m`, `s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T)`, `out`] >>
+  simp[] >> gen_tac >>
+  qpat_assum `!v. pure_decode_run _ _` (qspec_then `v` mp_tac) >>
+  disch_then (mp_tac o MATCH_MP (SPEC_ALL pure_decode_run_static)) >>
+  simp[venom_state_fupdcanon]
+QED
+
 Theorem store_slots_readonly_edge_static:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i /\
@@ -166,6 +213,13 @@ Proof
     (irule slots_static_ghost >> simp[MEM] >> metis_tac[]) >>
   drule_all (SRULE[MEM] slots_static_ptr_safe) >> strip_tac >>
   drule (SRULE[MEM] slots_static_checks) >> strip_tac >>
+  Q.SUBGOAL_THEN
+    `revert_forward_at bb s.vs_inst_idx \/
+     (i.inst_opcode = MLOAD \/ i.inst_opcode = ILOAD \/ i.inst_opcode = SHA3) /\
+       decode_abort_prefix_at bb (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) \/
+     mem_safe_step fuel ctx i (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))` ASSUME_TAC
+  >- metis_tac[SIMP_RULE (srw_ss()) [] decode_read_prefix_static] >>
+  qpat_x_assum `revert_forward_at _ _ \/ _ /\ decode_abort_prefix_at bb s \/ _` kall_tac >>
   `gas_events_step fuel ctx func.fn_name i
      (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) = [] /\
    gas_count_step fuel ctx i

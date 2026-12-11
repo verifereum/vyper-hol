@@ -98,7 +98,9 @@ Theorem gas_origin_ptr_edge_common_fuel:
     step_inst fuel ctx inst s = middle /\
     marks = MAP (\key. key IN explicit)
       (gas_events_step fuel ctx func.fn_name inst s) /\
-    (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s) /\
+    (revert_forward_at bb s.vs_inst_idx \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+     mem_safe_step fuel ctx inst s) /\
     ptr_safe_step D lo fuel ctx func PG G tn inst s /\
     ((?t. middle = OK t /\ ~is_terminator inst.inst_opcode /\
           ~t.vs_halted /\

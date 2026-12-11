@@ -6,13 +6,23 @@ Ancestors
   rawReachableFmp ctxLookupAgree o1PassContract lowerDloadDefs
   ptrDiscipline arithmetic words list
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem raw_safe_rq_upto_intro:
+  EVERY (\f. fn_ptr_ok P f /\ fn_ptr_ok P (reachable_fn f)) ctx.ctx_functions /\
+  fmp_free_ctx ctx /\ mem_inv dload_headroom_ok ctx vs /\
+  w2n vs.vs_initial_fmp <= w2n vs.vs_fmp /\ code_layout_valid vs /\
+  (!stk PG G tn fn inst s.
+    frame_reachable vs ctx stk PG G tn fn inst s /\ request_cut k s ==>
+    (!fuel. ptr_inst_ok D 0 fuel ctx fn G tn inst s) /\
+    inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
+    dalloca_no_wrap inst s) ==>
+  raw_safe_rq_upto D 0 k ctx vs
 Proof
   strip_tac >> simp[raw_safe_rq_upto_def] >> conj_tac
   >- (simp[ptr_discipline_rq_upto_def] >> conj_tac
       >- (qexists_tac `P` >> simp[]) >>
-      rpt gen_tac >> strip_tac >> first_x_assum drule_all >> strip_tac >>
-      first_x_assum (qspec_then `0` mp_tac) >> simp[ptr_inst_ok_def]) >>
+      rpt gen_tac >> strip_tac >> drule decodeStopReachTheory.frame_reachable_while_unrestricted >>
+      strip_tac >> first_x_assum drule_all >> strip_tac >>
+      first_x_assum (qspec_then `0` mp_tac) >> simp[ptr_inst_ok_def, ptr_state_ok_def]) >>
   conj_tac
   >- (simp[taint_within_rq_upto_def] >> rpt strip_tac >>
       first_x_assum drule_all >> strip_tac >>
@@ -21,7 +31,8 @@ Proof
   first_x_assum drule_all >> strip_tac >> simp[] >> conj_tac
   >- (simp[raw_mem_ok_def] >> conj_tac
       >- (`dload_headroom_ok ctx fn inst s` by fs[mem_inv_raw_reachable] >>
-          fs[dload_headroom_ok_def] >> decide_tac) >>
+          fs[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+          decide_tac) >>
       Cases_on `ctx_has_dalloca ctx`
       >- (first_x_assum (qspec_then `0` mp_tac) >>
           simp[ptr_inst_ok_def, allocas_below_fmp_def]) >>
@@ -39,18 +50,4 @@ Proof
   pure_rewrite_tac[inst_dload_in_section_def] >>
   disch_then (qspecl_then [`op`, `off`] mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> gvs[] >> decide_tac
-QED
-*)
-Theorem raw_safe_rq_upto_intro:
-  EVERY (\f. fn_ptr_ok P f /\ fn_ptr_ok P (reachable_fn f)) ctx.ctx_functions /\
-  fmp_free_ctx ctx /\ mem_inv dload_headroom_ok ctx vs /\
-  w2n vs.vs_initial_fmp <= w2n vs.vs_fmp /\ code_layout_valid vs /\
-  (!stk PG G tn fn inst s.
-    frame_reachable vs ctx stk PG G tn fn inst s /\ request_cut k s ==>
-    (!fuel. ptr_inst_ok D 0 fuel ctx fn G tn inst s) /\
-    inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\
-    dalloca_no_wrap inst s) ==>
-  raw_safe_rq_upto D 0 k ctx vs
-Proof
-  cheat
 QED

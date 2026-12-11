@@ -239,10 +239,11 @@ Inductive lower_budget_path:
       bp_taint := step_taint i p.bp_state t p.bp_taint |> /\
     active_inst q.bp_fn j q.bp_state /\
     (checked ==>
-      (in_revert_forward p.bp_fn p.bp_state \/
-       mem_safe_step fuel ctx i p.bp_state) /\
-      ptr_safe_step D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
-        p.bp_taint i p.bp_state) ==>
+      in_decode_abort_prefix p.bp_fn p.bp_state \/
+      ((in_revert_forward p.bp_fn p.bp_state \/
+        mem_safe_step fuel ctx i p.bp_state) /\
+       ptr_safe_step D lo fuel ctx p.bp_fn p.bp_params p.bp_prov
+         p.bp_taint i p.bp_state)) ==>
     lower_budget_path checked (D,lo,explicit,ctx) root
       (h ++ [BudgetStep (LENGTH h) p i fuel (OK t) q])
       (marks ++ MAP (\key. key IN explicit)

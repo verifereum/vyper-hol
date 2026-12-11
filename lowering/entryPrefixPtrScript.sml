@@ -11,20 +11,6 @@ Proof
   rw[vars_pc_only_def] >> pop_assum (SUBST1_TAC o SYM) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
-  conj_tac
-  >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
-      simp[access_ok_def, taint_ok_def] >>
-      simp[source_memory_write_ranges_def, source_memory_read_ranges_def,
-           mk_inst_def, op_taint_def] >>
-      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def, jump_to_def]) >>
-  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def,
-       is_terminator_def]
-QED
-*)
 Theorem ptr_safe_jump_exact_continuation:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME (mk_inst id JMP [Label lbl] []) /\
@@ -34,7 +20,17 @@ Theorem ptr_safe_jump_exact_continuation:
     (entry_taint_vars fn (jump_to lbl s) tn) (jump_to lbl s) ==>
   ptr_safe_run D lo fuel ctx fn PG G tn s
 Proof
-  cheat
+  strip_tac >>
+  simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
+  Cases_on `decode_stop G tn fn s` >> simp[] >>
+  conj_tac
+  >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
+      simp[access_ok_def, taint_ok_def] >>
+      simp[source_memory_write_ranges_def, source_memory_read_ranges_def,
+           mk_inst_def, op_taint_def] >>
+      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def, jump_to_def]) >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, mk_inst_def,
+       is_terminator_def]
 QED
 
 Theorem entry_taint_vars_frame:

@@ -319,7 +319,6 @@ Resume prefix_loop_index_slot_pair[observations]:
   asm_rewrite_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume prefix_loop_index_slot_pair[continuation]:
   asm_rewrite_tac[] >>
   conj_tac >- SET_TAC[] >>
@@ -354,6 +353,7 @@ Resume prefix_loop_index_slot_pair[continuation]:
   `ctx_has_dalloca ctx ==> allocas_below_fmp (a with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp a` mp_tac >>
      simp[NoAsms, allocas_below_fmp_def] >> metis_tac[]) >>
+  IF_CASES_TAC >- simp[] >>
   irule (Q.INST [`p` |-> `p`, `iid` |-> `aid+1`] prefix_loop_slot_zero_block) >>
   simp[eval_op_inst_idx, allocas_from_def] >>
   conj_tac >- fs[allocas_from_def] >>
@@ -365,10 +365,6 @@ Resume prefix_loop_index_slot_pair[continuation]:
   asm_rewrite_tac[] >>
   simp[ghostPcTransportPtrTheory.step_taint_inst_idx,mk_inst_def,ADD1] >>
   fs[mk_inst_def]
-QED
-*)
-Resume prefix_loop_index_slot_pair[continuation]:
-  cheat
 QED
 
 Finalise prefix_loop_index_slot_pair

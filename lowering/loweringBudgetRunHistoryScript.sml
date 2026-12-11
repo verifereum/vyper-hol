@@ -162,47 +162,6 @@ Proof
   simp[Abbr`saved`, Abbr`callee_point`, Abbr`entered`, gas_events_step_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  completeInduct_on `fuel` >> rpt gen_tac >>
-  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
-  rpt strip_tac >>
-  rename1 `frame_run fuel ctx func s = IntRet result_ret result_state` >>
-  Cases_on `get_instruction bb s.vs_inst_idx`
-  >- (qpat_x_assum `frame_run _ _ _ _ = _` mp_tac >>
-      simp[frame_run_def, block_run_def, Once exec_block_def]) >>
-  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
-  `active_inst func inst s` by
-    (irule lookup_instruction_active >> simp[]) >>
-  `ptr_safe_block D lo fuel ctx func p.bp_params p.bp_prov
-     p.bp_taint bb s` by
-    (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[ptr_safe_run_def]) >>
-  `ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov
-     p.bp_taint inst s` by metis_tac[ptr_safe_block_head] >>
-  qspecl_then [`fuel`, `ctx`, `func`, `s`, `bb`, `inst`]
-    mp_tac mem_safe_run_head >> simp[] >> disch_tac >>
-  qpat_x_assum `frame_run _ _ _ _ = _` mp_tac >>
-  simp[frame_run_def, block_run_def] >>
-  once_rewrite_tac[exec_block_def] >> simp[] >>
-  Cases_on `step_inst fuel ctx inst s` >> simp[]
-  >~ [`step_inst _ _ _ _ = IntRet _ _`]
-  >- (strip_tac >> gvs[] >>
-      rename1 `step_inst fuel ctx inst p.bp_state = IntRet returned final_state` >>
-      qspecl_then [`fuel`, `ctx`, `p.bp_fn`, `p.bp_params`, `p.bp_prov`,
-        `p.bp_taint`, `bb`, `p.bp_state`, `inst`, `returned`, `final_state`]
-        assume_tac ghost_block_intret >>
-      simp[Once gas_events_block_def, ghost_run_def] >>
-      qmatch_goalsub_abbrev_tac `lower_budget_path _ _ _ _ _ restored` >>
-      qexists_tac `h ++ [BudgetReturn (LENGTH h) p inst fuel returned
-        final_state bound restored]` >>
-      irule lower_budget_path_ret >> simp[Abbr`restored`] >>
-      metis_tac[in_revert_forward_def]) >>
-  rename1 `step_inst fuel ctx inst s = OK mid` >>
-  Cases_on `is_terminator inst.inst_opcode` >> simp[]
-  >- suspend "term" >> suspend "within"
-QED
-*)
 Theorem lower_budget_checked_return:
   !fuel ctx func bb s ret finish.
     lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
@@ -236,10 +195,53 @@ Theorem lower_budget_checked_return:
              bp_state := (bound with vs_inst_idx :=
                SUC frame.cf_state.vs_inst_idx) |>
 Proof
-  cheat
+  completeInduct_on `fuel` >> rpt gen_tac >>
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >>
+  rename1 `frame_run fuel ctx func s = IntRet result_ret result_state` >>
+  Cases_on `get_instruction bb s.vs_inst_idx`
+  >- (qpat_x_assum `frame_run _ _ _ _ = _` mp_tac >>
+      simp[frame_run_def, block_run_def, Once exec_block_def]) >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  `active_inst func inst s` by
+    (irule lookup_instruction_active >> simp[]) >>
+  `ptr_safe_block D lo fuel ctx func p.bp_params p.bp_prov
+     p.bp_taint bb s` by
+    (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[ptr_safe_run_def]) >>
+  `~decode_abort_prefix_at bb s` by
+    (strip_tac >>
+     `?t. exec_block fuel ctx bb s = Abort Revert_abort t` by
+       metis_tac[fragExecMemTheory.decode_abort_prefix_exec_block] >>
+     qpat_x_assum `frame_run _ _ _ _ = IntRet _ _` mp_tac >>
+     simp[frame_run_def, block_run_def]) >>
+  `~decode_stop p.bp_prov p.bp_taint func s` by
+    fs[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+  `ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov
+     p.bp_taint inst s` by metis_tac[ptr_safe_block_head] >>
+  qspecl_then [`fuel`, `ctx`, `func`, `s`, `bb`, `inst`]
+    mp_tac mem_safe_run_head >> simp[] >> disch_tac >>
+  qpat_x_assum `frame_run _ _ _ _ = _` mp_tac >>
+  simp[frame_run_def, block_run_def] >>
+  once_rewrite_tac[exec_block_def] >> simp[] >>
+  Cases_on `step_inst fuel ctx inst s` >> simp[]
+  >~ [`step_inst _ _ _ _ = IntRet _ _`]
+  >- (strip_tac >> gvs[] >>
+      rename1 `step_inst fuel ctx inst p.bp_state = IntRet returned final_state` >>
+      qspecl_then [`fuel`, `ctx`, `p.bp_fn`, `p.bp_params`, `p.bp_prov`,
+        `p.bp_taint`, `bb`, `p.bp_state`, `inst`, `returned`, `final_state`]
+        assume_tac ghost_block_intret >>
+      simp[Once gas_events_block_def, ghost_run_def] >>
+      qmatch_goalsub_abbrev_tac `lower_budget_path _ _ _ _ _ restored` >>
+      qexists_tac `h ++ [BudgetReturn (LENGTH h) p inst fuel returned
+        final_state bound restored]` >>
+      irule lower_budget_path_ret >> simp[Abbr`restored`] >>
+      metis_tac[in_revert_forward_def]) >>
+  rename1 `step_inst fuel ctx inst s = OK mid` >>
+  Cases_on `is_terminator inst.inst_opcode` >> simp[]
+  >- suspend "term" >> suspend "within"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume lower_budget_checked_return[term]:
   Cases_on `mid.vs_halted` >> simp[] >> strip_tac >>
   Cases_on `fuel`
@@ -277,9 +279,7 @@ Resume lower_budget_checked_return[term]:
      qexistsl_tac [`target`, `phi`] >> simp[Abbr`entered`]) >>
   suspend "block_return"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume lower_budget_checked_return[block_return]:
   qabbrev_tac `next_point = p with <|
     bp_state := entered;
@@ -322,9 +322,7 @@ Resume lower_budget_checked_return[block_return]:
      `next_point`, `frame`, `stack`, `bound`, `caller_next`] mp_tac) >>
   simp[Abbr`next_point`] >> suspend "block_return_finish"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume lower_budget_checked_return[block_return_finish]:
   qspecl_then [`rest_fuel`, `ctx`, `func`, `mid`, `target`, `phi`,
     `returned`, `final_state`] mp_tac gas_events_blocks_frame_return >>
@@ -344,9 +342,7 @@ Resume lower_budget_checked_return[block_return_finish]:
     simp[Once gas_events_block_def] >>
   simp[Abbr`step_marks`, Abbr`entered`, APPEND_ASSOC]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume lower_budget_checked_return[within]:
   strip_tac >>
   `mid.vs_current_bb = s.vs_current_bb` by
@@ -374,9 +370,7 @@ Resume lower_budget_checked_return[within]:
      >- suspend "within_invoke" >> suspend "within_step") >>
   suspend "within_continue"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume lower_budget_checked_return[within_step]:
   qspecl_then [`fuel`, `ctx`, `p.bp_params`, `p.bp_prov`, `p.bp_taint`,
     `inst`, `s`, `mid`] assume_tac ghost_step_non_invoke >>
@@ -386,9 +380,7 @@ Resume lower_budget_checked_return[within_step]:
   simp[Abbr`next_point`, Abbr`next_state`] >>
   metis_tac[in_revert_forward_def]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume lower_budget_checked_return[within_continue]:
   `ptr_safe_run D lo fuel ctx func next_point.bp_params
     next_point.bp_prov next_point.bp_taint next_state` by
@@ -413,9 +405,7 @@ Resume lower_budget_checked_return[within_continue]:
      `next_point`, `frame`, `stack`, `bound`, `caller_next`] mp_tac) >>
   simp[Abbr`next_point`] >> suspend "within_finish"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume lower_budget_checked_return[within_finish]:
   `ghost_run fuel ctx func p.bp_params p.bp_prov p.bp_taint s =
    ghost_run fuel ctx func p.bp_params
@@ -432,9 +422,7 @@ Resume lower_budget_checked_return[within_finish]:
     simp[Once gas_events_block_def] >>
   simp[Abbr`step_marks`, APPEND_ASSOC]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume lower_budget_checked_return[within_invoke]:
   `mem_safe_step fuel ctx inst s` by
     (Cases_on `revert_forward_at bb s.vs_inst_idx` >> fs[] >>
@@ -459,11 +447,8 @@ Resume lower_budget_checked_return[within_invoke]:
     simp[Abbr`before`, Abbr`after`, lower_budget_point_component_equality] >>
   simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise lower_budget_checked_return
-*)
 
 Theorem lower_budget_checked_invoke:
   !D lo explicit ctx root h marks p func bb s fuel inst mid following.
