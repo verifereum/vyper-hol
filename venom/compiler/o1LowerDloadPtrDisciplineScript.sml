@@ -34,7 +34,10 @@ Proof
   fs[EVERY_MEM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem ptr_discipline_inst_opcode_exclusions:
+  ptr_discipline lo C vs /\ MEM fn C.ctx_functions /\
+  MEM inst (fn_insts fn) /\ ~ctx_has_dalloca C ==>
+  ~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM; DALLOCA]
 Proof
   strip_tac >>
   `inst.inst_opcode <> DALLOCA` by
@@ -49,12 +52,4 @@ Proof
   drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
   `MEM alloc (fn_insts fn)` by metis_tac[MEM_FILTER, MEM] >>
   fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]
-QED
-*)
-Theorem ptr_discipline_inst_opcode_exclusions:
-  ptr_discipline lo C vs /\ MEM fn C.ctx_functions /\
-  MEM inst (fn_insts fn) /\ ~ctx_has_dalloca C ==>
-  ~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM; DALLOCA]
-Proof
-  cheat
 QED
