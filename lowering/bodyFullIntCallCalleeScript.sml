@@ -42,7 +42,7 @@ Ancestors venomInstProps bodyFullShadowBodyInv sourceUnitExecution[qualified,ign
   intCallMaterializeFull memoryValueEncoding moduleLowering venomInst o1PassContract o1PipelineCompose unitShapeDefs entryStateRel stmtSimReturn stateRelProj
   accountsRelProps[qualified,ignore_grammar] vyperTypeContract vyperTypeInitialState vyperTypeEvalProofs vyperTypeInvariants vyperContext externalBodyFrame vyperTypeValues[qualified] vyperValueOperation[qualified]
   bodyFullPredsMods[qualified] exprSimHypsDefs[qualified]
-  alist[qualified]
+  alist[qualified] fmpRestoreEraseProps[qualified,ignore_grammar]
 
 Theorem intcall_callee_compile_tables_mods[local]:
   contract_inv mods exps ctx cenv cx /\ contract_inv mods exps ctx ce cx' /\
@@ -64,26 +64,31 @@ QED
 Definition intcall_ghost_opcodes_def:
   intcall_ghost_opcodes ctx <=>
     !fn inst. MEM fn ctx.ctx_functions /\ MEM inst (fn_insts fn) ==>
-      inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DRET
+      inst.inst_opcode <> DRET /\ (inst.inst_opcode = SETFMP ==> ctx_has_dalloca ctx)
 End
 
-(* TEMPORARILY CHEATED - scratch break count, window r7 2007592, pointer gate proof cannot exclude SETFMP
+Theorem selected_pre_fmp_opcodes[local]:
+  contract_inv mods exps ctx cenv cx ==> intcall_ghost_opcodes ctx
 Proof
-  strip_tac >>
-  `lowering_context_ok ctx` by
-    (qpat_x_assum `body_inv tops ctx cenv cx`
-       (ACCEPT_TAC o MATCH_MP contract_inv_lowering_context o
-        MATCH_MP bodySimTheory.body_inv_contract)) >>
-  fs[vyperCompilerTheory.lowering_context_ok_def] >>
+  strip_tac >> drule_then mp_tac contract_inv_lowering_context >>
+  simp[vyperCompilerTheory.lowering_context_ok_def] >> strip_tac >>
   drule ptrOkCheckTheory.ptr_ok_check_sound >>
-  simp[listTheory.EVERY_MEM, intcall_ghost_opcodes_def,
-       ptrDisciplineTheory.fn_ptr_ok_def] >> metis_tac[]
+  simp[listTheory.EVERY_MEM, intcall_ghost_opcodes_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule >> simp[ptrDisciplineTheory.fn_ptr_ok_def] >>
+  strip_tac >>
+  qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >>
+  strip_tac >> gvs[] >>
+  drule_all fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_restore >> strip_tac >>
+  simp[ptrDisciplineTheory.ctx_has_dalloca_def, listTheory.EXISTS_MEM] >>
+  metis_tac[listTheory.MEM_FILTER, listTheory.MEM]
 QED
-*)
+
 Theorem intcall_callee_pre_fmp_context[local]:
   body_inv tops ctx cenv cx ==> intcall_ghost_opcodes ctx
 Proof
-  cheat
+  strip_tac >> drule bodySimTheory.body_inv_contract >>
+  metis_tac[selected_pre_fmp_opcodes]
 QED
 
 Theorem intcall_callee_src_at_storage_trace_frame[local]:
@@ -582,7 +587,7 @@ QED
 Theorem intcall_callee_protected_ordinary_step:
   step_inst fuel ctx inst s = OK u /\
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-  (inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx) /\ inst.inst_opcode <> SETFMP /\
+  ((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==> ctx_has_dalloca ctx) /\
   inst.inst_opcode <> DRET /\
   ~in_revert_forward fn s /\ lo <= x /\
   ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
@@ -595,11 +600,12 @@ Theorem intcall_callee_protected_ordinary_step:
 Proof
   strip_tac >>
   `step_inst_base inst s = OK u` by gvs[venomExecSemanticsTheory.step_inst_non_invoke] >>
-  `inst.inst_opcode = DALLOCA ==>
+  `(inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==>
      x < w2n s.vs_fmp /\ u.vs_initial_fmp = s.vs_initial_fmp /\
      u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next` by
-    (strip_tac >>
-     `ctx_has_dalloca ctx` by metis_tac[] >>
+    (disch_tac >>
+     `ctx_has_dalloca ctx` by
+       (qpat_assum `_ ==> ctx_has_dalloca ctx` (drule_then ACCEPT_TAC)) >>
      `allocas_below_fmp s` by
        (drule ptrSafeRunTheory.ptr_safe_step_inst_ok >>
         simp[ptrSafeRunTheory.ptr_inst_ok_def]) >>
@@ -609,11 +615,13 @@ Proof
      conj_tac >-
        (drule ctxLookupAgreeHelpersTheory.step_inst_base_initial_fmp >> simp[]) >>
      irule venomMemProofsTheory.step_inst_base_preserves_alloca_fields >>
-     qexists_tac `inst` >> simp[]) >>
+     qexists_tac `inst` >> simp[] >>
+     qpat_x_assum `_ = DALLOCA \/ _ = SETFMP` strip_assume_tac >> simp[]) >>
   conj_tac >-
     (reverse (Cases_on `inst.inst_opcode = DALLOCA`)
      >- metis_tac[intcall_callee_base_protected_sites] >>
-     res_tac >>
+     `x < w2n s.vs_fmp /\ u.vs_initial_fmp = s.vs_initial_fmp /\
+      u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next` by fs[] >>
      `!v w. inst.inst_outputs = [v] /\ lookup_var v u = SOME w ==> x < w2n w` by
        (rpt strip_tac >>
         gvs[venomExecSemanticsTheory.step_inst_base_opcode_eqs, AllCaseEqs(),
@@ -628,12 +636,12 @@ Proof
   conj_tac >- (drule lowerDloadMaskBoundsTheory.ld_step_taint_bound >> simp[]) >>
   `x < s.vs_alloca_next` by fs[ptr_byte_frame_inv_def] >>
   `x NOTIN new_site_bytes s u` by
-    (reverse (Cases_on `inst.inst_opcode = DALLOCA`)
-     >- metis_tac[taintAgreeTheory.step_inst_base_new_site_bytes_frontier] >>
-     qpat_assum `inst.inst_opcode = DALLOCA ==> x < _ /\ _`
-       (drule_then strip_assume_tac) >>
-     simp[ptrDisciplineTheory.new_site_bytes_def, finite_mapTheory.FLOOKUP_DEF] >>
-     decide_tac) >>
+    (Cases_on `inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP`
+     >- (`u.vs_allocas = s.vs_allocas /\ x < w2n s.vs_fmp` by fs[] >>
+         simp[ptrDisciplineTheory.new_site_bytes_def, finite_mapTheory.FLOOKUP_DEF,
+              arithmeticTheory.NOT_LESS_EQUAL] >>
+         rpt (pop_assum kall_tac) >> metis_tac[]) >>
+     fs[] >> metis_tac[taintAgreeTheory.step_inst_base_new_site_bytes_frontier]) >>
   `access_ok lo G fn inst s` by
     metis_tac[ptrSafeRunTheory.ptr_safe_step_inst_ok, ptrSafeRunTheory.ptr_inst_ok_def] >>
   `x NOTIN range_bytes (source_memory_write_ranges inst s)` by
@@ -2171,12 +2179,12 @@ Theorem intcall_ghost_current_opcode[local]:
   intcall_ghost_opcodes ctx /\
   MEM func ctx.ctx_functions /\ lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst ==>
-  inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DRET
+  inst.inst_opcode <> DRET /\ (inst.inst_opcode = SETFMP ==> ctx_has_dalloca ctx)
 Proof
   strip_tac >>
   `MEM inst (fn_insts func)` by
     (simp[fn_insts_def] >> irule venomFnInstsProofsTheory.mem_fn_insts_blocks >>
-     qexists_tac `bb` >> gvs[get_instruction_def] >> metis_tac[lookup_block_MEM, listTheory.EL_MEM]) >>
+     qexists_tac `bb` >> gvs[get_instruction_def] >> metis_tac[venomExecProofsTheory.lookup_block_MEM, listTheory.EL_MEM]) >>
   fs[intcall_ghost_opcodes_def] >>
   metis_tac[]
 QED
@@ -2201,8 +2209,8 @@ QED
 Theorem intcall_callee_protected_ghost_run_rules:
   (!fuel ctx PG G tn inst s D lo func x u.
     step_inst fuel ctx inst s = OK u /\ ~is_terminator inst.inst_opcode /\
-    inst.inst_opcode <> INVOKE /\ (inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx) /\
-    inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DRET /\
+    inst.inst_opcode <> INVOKE /\ ((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==> ctx_has_dalloca ctx) /\
+    inst.inst_opcode <> DRET /\
     ~in_revert_forward func s /\ lo <= x /\
     ptr_safe_step D lo fuel ctx func PG G tn inst s /\
     ptr_byte_frame_inv (ctx,x) G s /\
@@ -2216,7 +2224,8 @@ Theorem intcall_callee_protected_ghost_run_rules:
     (!b sz. MEM (SOME (b,sz)) PG ==> x < b \/ b + sz <= x) /\
     (!v. op_taint tn (Var v) SUBSET count 32) /\ x NOTIN tn.t_mem /\
     intcall_ghost_opcodes ctx /\
-    (inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx) /\ inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DRET /\
+    ((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==> ctx_has_dalloca ctx) /\
+    inst.inst_opcode <> DRET /\
     ptr_safe_step D lo fuel ctx func PG G tn inst s /\
     ~in_revert_forward func s /\ ~is_terminator inst.inst_opcode /\
     step_inst fuel ctx inst s = OK u ==>
@@ -2288,7 +2297,7 @@ Resume intcall_callee_protected_ghost_run_rules[block]:
   qpat_x_assum `!fuel ctx PG G tn inst s D lo func x u. _` kall_tac >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   `~in_revert_forward func s` by
-    (CCONTR_TAC >> fs[in_revert_forward_def] >>
+    (CCONTR_TAC >> fs[contextCodegenRelTheory.in_revert_forward_def] >>
      Cases_on `exec_block fuel ctx bb s` >> gvs[ptrSafeRunTheory.block_run_def] >>
      metis_tac[stepWriteFootprintForwardTheory.revert_forward_at_no_normal]) >>
   Cases_on `get_instruction bb s.vs_inst_idx`
@@ -2296,13 +2305,16 @@ Resume intcall_callee_protected_ghost_run_rules[block]:
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
   `ptr_safe_step D lo fuel ctx func PG G tn inst s` by
     metis_tac[ptrSafeRunTheory.ptr_safe_block_head] >>
-  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DRET` by
+  `inst.inst_opcode <> DRET /\ (inst.inst_opcode = SETFMP ==> ctx_has_dalloca ctx)` by
     metis_tac[intcall_ghost_current_opcode] >>
-  `(inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx)` by
-    (strip_tac >> simp[ptrDisciplineTheory.ctx_has_dalloca_def, listTheory.EXISTS_MEM] >>
-     qexists_tac `func` >> simp[] >> qexists_tac `inst` >> simp[fn_insts_def] >>
-     irule venomFnInstsProofsTheory.mem_fn_insts_blocks >>
-     qexists_tac `bb` >> gvs[get_instruction_def] >> metis_tac[lookup_block_MEM, listTheory.EL_MEM]) >>
+  `((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==>
+      ctx_has_dalloca ctx)` by
+    (strip_tac
+     >- (simp[ptrDisciplineTheory.ctx_has_dalloca_def, listTheory.EXISTS_MEM] >>
+         qexists_tac `func` >> simp[] >> qexists_tac `inst` >> simp[fn_insts_def] >>
+         irule venomFnInstsProofsTheory.mem_fn_insts_blocks >>
+         qexists_tac `bb` >> gvs[get_instruction_def] >> metis_tac[venomExecProofsTheory.lookup_block_MEM, listTheory.EL_MEM]) >>
+     simp[]) >>
   Cases_on `step_inst fuel ctx inst s`
   >~ [`step_inst fuel ctx inst s = OK u`]
   >- (Cases_on `is_terminator inst.inst_opcode`
@@ -3822,20 +3834,6 @@ Proof
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
   qpat_assum `cenv.ce_modules = mods` (pure_rewrite_tac o single o SYM) >>
   simp[NoAsms] >> first_assum ACCEPT_TAC
-QED
-
-(* TEMPORARILY CHEATED - scratch break count, window r8 2007877, selected callee guard proof cannot exclude SETFMP
-Proof
-  strip_tac >> drule_then mp_tac contract_inv_lowering_context >>
-  simp[vyperCompilerTheory.lowering_context_ok_def] >> strip_tac >>
-  drule ptrOkCheckTheory.ptr_ok_check_sound >>
-  simp[listTheory.EVERY_MEM, intcall_ghost_opcodes_def, ptrDisciplineTheory.fn_ptr_ok_def] >> metis_tac[]
-QED
-*)
-Theorem selected_pre_fmp_opcodes[local]:
-  contract_inv mods exps ctx cenv cx ==> intcall_ghost_opcodes ctx
-Proof
-  cheat
 QED
 
 Theorem selected_entered_byte_frame[local]:
