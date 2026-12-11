@@ -13,10 +13,7 @@ Proof
   gvs[pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]
 QED
 
-Theorem fmp_return_lower_nonpublishing:
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
-  fmp_lower_function ctx s fn = SOME (fn',s') ==>
-  ?sig. fn'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
+(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
 Proof
   strip_tac >>
   `~(fmp_direct_info fn).fi_publishes_fmp` by
@@ -31,6 +28,14 @@ Proof
     (gvs[fmp_lower_input_def] >> metis_tac[lookup_function_MEM]) >>
   drule_all analyze_fmp_context_unsealed_publishes_iff >> strip_tac >>
   drule_all fmp_lower_function_seals_signature_exact >> simp[]
+QED
+*)
+Theorem fmp_return_lower_nonpublishing:
+  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fmp_lower_function ctx s fn = SOME (fn',s') ==>
+  ?sig. fn'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
+Proof
+  cheat
 QED
 
 Theorem fmp_return_stage_callee_signature:

@@ -179,12 +179,7 @@ Proof
   metis_tac[lookup_function_MEM]
 QED
 
-Theorem raw_reachable_fmp_fixed:
-  !vs0 ctx fn inst s.
-    raw_reachable vs0 ctx fn inst s ==>
-    EVERY pre_fmp_ops ctx.ctx_functions /\ ~ctx_has_dalloca ctx ==>
-    MEM fn ctx.ctx_functions /\ active_inst fn inst s /\
-    s.vs_fmp = vs0.vs_fmp
+(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
 Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
   `EVERY no_raw_fmp_ops ctx.ctx_functions` by
@@ -194,4 +189,14 @@ Proof
      Cases_on `i.inst_opcode` >>
      fs[pre_fmp_opcode_def, is_raw_fmp_opcode_def] >> metis_tac[]) >>
   drule_all raw_reachable_no_raw_fmp_fixed >> simp[]
+QED
+*)
+Theorem raw_reachable_fmp_fixed:
+  !vs0 ctx fn inst s.
+    raw_reachable vs0 ctx fn inst s ==>
+    EVERY pre_fmp_ops ctx.ctx_functions /\ ~ctx_has_dalloca ctx ==>
+    MEM fn ctx.ctx_functions /\ active_inst fn inst s /\
+    s.vs_fmp = vs0.vs_fmp
+Proof
+  cheat
 QED

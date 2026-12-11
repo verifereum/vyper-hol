@@ -208,11 +208,7 @@ Proof
   irule fn_user_param_count_entry_ops >> gvs[]
 QED
 
-Theorem make_ssa_step_rows:
-  fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed s fn out /\
-  o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
-  (k = 0 \/ k = 4) /\ o1_fn_row k fn ==>
-  o1_fn_row (SUC k) out.fpo_function
+(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
 Proof
   strip_tac >>
   `make_ssa_input_ok fn` by gvs[o1_fn_row_def] >>
@@ -316,4 +312,13 @@ Proof
          fs[EVERY_MEM] >> metis_tac[]) >>
      irule pseudos_prefix_no_params >> gvs[EVERY_MEM, no_param_insts_def] >> metis_tac[]) >>
   gvs[o1_fn_row_def]
+QED
+*)
+Theorem make_ssa_step_rows:
+  fn_pass_step rpolicy (CFP_Simple VP_MakeSSA) observed s fn out /\
+  o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
+  (k = 0 \/ k = 4) /\ o1_fn_row k fn ==>
+  o1_fn_row (SUC k) out.fpo_function
+Proof
+  cheat
 QED

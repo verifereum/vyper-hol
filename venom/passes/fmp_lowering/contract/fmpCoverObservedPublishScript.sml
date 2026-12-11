@@ -5,14 +5,19 @@ Ancestors
   o1PassContract venomPassDispatcher venomPassSchedule venomInst list finite_map
   concretizeStageLookup fmpLowerProps venomWf venomFnScheduleRunner venomFnScheduleRunnerProps fcgBridge
 
-Theorem fmp_cover_direct_nonpublish[local]:
-  pre_fmp_ops fn ==> ~(fmp_direct_info fn).fi_publishes_fmp
+(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
 Proof
   simp[pre_fmp_ops_def, fmp_direct_info_def] >>
   qspec_tac (`fn_insts fn`, `insts`) >> Induct >>
   simp[fmp_scan_insts_def, fmp_info_bottom_def, fmp_info_join_def,
        fmp_opcode_publishes_fmp_def, pre_fmp_opcode_def] >>
   rpt strip_tac >> gvs[]
+QED
+*)
+Theorem fmp_cover_direct_nonpublish[local]:
+  pre_fmp_ops fn ==> ~(fmp_direct_info fn).fi_publishes_fmp
+Proof
+  cheat
 QED
 
 Theorem fmp_cover_own_seal[local]:

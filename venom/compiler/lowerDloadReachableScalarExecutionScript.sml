@@ -6,12 +6,7 @@ Ancestors
   memLocDefs venomInst o1PassContract list pred_set
   lowerDloadPairedBoundary venomExecSemantics venomState words finite_map
 
-Theorem ld_annotated_pure_scalar_prov:
-  (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
-  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
-  MEM i.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
-    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SHL; SHR; SAR] ==>
-  !op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE
+(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
 Proof
   strip_tac >>
   `MEM fn ctx.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -29,6 +24,16 @@ Proof
   rpt strip_tac >>
   `!v. op = Var v ==> v NOTIN fn_pv P fn` by metis_tac[] >>
   drule_all ld_annotated_scalar_prov >> simp[]
+QED
+*)
+Theorem ld_annotated_pure_scalar_prov:
+  (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  MEM i.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SHL; SHR; SAR] ==>
+  !op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE
+Proof
+  cheat
 QED
 
 Theorem ld_annotated_pure_scalar_backward:

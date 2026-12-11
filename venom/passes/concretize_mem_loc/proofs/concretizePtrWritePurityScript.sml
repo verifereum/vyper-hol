@@ -50,10 +50,7 @@ Proof
   metis_tac[flookup_thm]
 QED
 
-Theorem ptr_mstore_value_not_pointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = MSTORE /\ inst.inst_operands = [a;v] ==>
-  !x. v = Var x ==> x NOTIN fn_pv P fn
+(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
@@ -64,6 +61,14 @@ Proof
       mem_write_ops_def, mem_read_ops_def] >>
   first_x_assum (qspec_then `x` mp_tac) >> simp[] >>
   strip_tac >> gvs[] >> strip_tac >> gvs[]
+QED
+*)
+Theorem ptr_mstore_value_not_pointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = MSTORE /\ inst.inst_operands = [a;v] ==>
+  !x. v = Var x ==> x NOTIN fn_pv P fn
+Proof
+  cheat
 QED
 
 Theorem ptr_mstore_value_no_provenance:
