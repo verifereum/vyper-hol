@@ -13,7 +13,8 @@ Ancestors
   o1PassContract fmpLowerDefs venomPassDispatcher
   fmpStepBridge fmpStepShape fmpStepStructural fmpStepRestrictions fmpStepLayout
   fmpWfDefs callLayoutDefs fmpAnalysisDefs fcgDefs venomWf venomInst
-  fmpStepMakeSsa list rich_list
+  fmpStepMakeSsa fmpRestoreEraseShape fmpRestoreEraseSsa fmpRestoreEraseProps
+  fmpRestoreCheck list rich_list
 
 (* Why it holds (intuition, not a prescribed proof).
 
@@ -34,8 +35,11 @@ Proof
   simp[o1_step_contract_def] >> rpt strip_tac >>
   drule_all fmp_fn_pass_step_input >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>
+  `o1_fn_shape (strip_ctx_dalloca_restores observed.cu_context)
+      (strip_dalloca_restores fn)` by simp[fmp_strip_ctx_shape_fn, fmp_strip_o1_fn_shape] >>
+  drule fmp_strip_supply_covers >> strip_tac >>
   rpt conj_tac
-  >- (simp[o1_fn_shape_def] >> rpt conj_tac
+  >- (once_rewrite_tac[GSYM fmp_strip_ctx_shape_fn] >> simp[o1_fn_shape_def] >> rpt conj_tac
       >- metis_tac[fmp_lower_function_wf_function]
       >- metis_tac[fmp_lower_function_inst_wf, o1_fn_shape_def]
       >- metis_tac[fmp_lower_function_fn_shape_ok]
@@ -47,7 +51,7 @@ Proof
       >- metis_tac[fmp_lower_function_dalloca_nonopaque]
       >- metis_tac[fmp_lower_function_entry_restrictions] >>
       metis_tac[SRULE[] fmp_lower_function_nonentry_restrictions])
-  >- metis_tac[fmp_lower_function_fresh_names]
+  >- (irule fmp_strip_fresh_names >> metis_tac[fmp_lower_function_fresh_names])
   >- simp[label_map_sources_ok_def] >>
   metis_tac[fmp_lower_function_inst_ok]
 QED
@@ -269,14 +273,29 @@ Proof
   irule o1_step_contract_at_preserve >> simp[fmp_step_contract] >>
   rpt strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
   drule_all fmp_fn_pass_step_input >> strip_tac >>
+  drule fmp_strip_supply_covers >> strip_tac >>
+  `o1_fn_shape (strip_ctx_dalloca_restores observed.cu_context)
+     (strip_dalloca_restores fn)` by simp[fmp_strip_ctx_shape_fn, fmp_strip_o1_fn_shape] >>
   `wf_function out.fpo_function /\ first_block_no_phi out.fpo_function` by
-    metis_tac[fmp_lower_function_wf_function,
-              fmp_lower_function_first_block_no_phi, o1_fn_shape_def] >>
+    (drule_all fmp_lower_function_wf_function >> strip_tac >>
+     `wf_function (strip_dalloca_restores fn) /\
+      first_block_no_phi (strip_dalloca_restores fn)` by fs[o1_fn_shape_def] >>
+     drule_all fmp_lower_function_first_block_no_phi >> simp[]) >>
   drule fmp_lower_function_canonical_param_prefix >> strip_tac >>
   drule_all canonical_param_prefix_pseudos >> strip_tac >>
+  `pre_fmp_syntax_ok fn /\ make_ssa_input_ok fn /\ wf_function fn` by
+    fs[o1_fn_row_def, o1_fn_shape_def] >>
+  drule_all fmp_strip_make_ssa_input_ok >> strip_tac >>
+  `EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode)
+      (fn_insts (strip_dalloca_restores fn))` by
+    (simp[EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER] >>
+     fs[pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >> strip_tac >>
+     gvs[pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]) >>
   `make_ssa_input_ok out.fpo_function` by
-    (drule fmp_lower_function_make_ssa_input_ok >> disch_then irule >>
-     fs[o1_fn_row_def]) >>
+    metis_tac[fmp_lower_function_make_ssa_input_ok] >>
+  `EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (strip_dalloca_restores fn))` by
+    (fs[o1_fn_row_def, EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER] >> metis_tac[]) >>
   fs[o1_fn_row_def] >> metis_tac[fmp_lower_function_no_alloca]
 QED
 *)
