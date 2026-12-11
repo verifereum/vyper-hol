@@ -13,6 +13,7 @@ Ancestors
   venomInstIdsProps unitShapeDefs
   fmpStageOpBase fmpStageControl fmpStageRel fmpLowerDefs fmpLowerProps fmpStepLayout fcgBridge
   fmpAnalysisDefs fmpAnalysisProps fmpWfDefs o1PassContract contextCodegenRel
+  fmpRestoreErase fmpRestoreEraseShape fmpRestoreEraseProps
   fmpEntryRootPhase makeSsaCurrentLiveTransport fmpReclaimDefs
   venomInst venomExecSemantics venomWf list rich_list finite_map words arithmetic
 
@@ -67,7 +68,7 @@ Proof
   `?bb' k. lookup_block s.vs_current_bb fn'.fn_blocks = SOME bb' /\
      k = t.vs_inst_idx /\ k < LENGTH bb'.bb_instructions /\
      ((fmp_stage_root infos ctx fn = NONE /\ EL k bb'.bb_instructions = inst) \/
-      ?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([EL k bb'.bb_instructions],sp'))` by
+      ?sp sp'. fmp_lower_inst infos (strip_ctx_dalloca_restores ctx) runner sp inst = SOME ([EL k bb'.bb_instructions],sp'))` by
     (drule_all fmp_stage_invoke_at >> strip_tac >>
      drule_all fmp_invoke_root_offset >> strip_tac >>
      `j = t.vs_inst_idx` by
@@ -118,7 +119,7 @@ Theorem call_witness_target[local]:
   inst.inst_opcode = INVOKE /\
   MEM inst' (fn_insts fn') /\ inst'.inst_id = inst.inst_id ==>
   (fmp_stage_root infos ctx fn = NONE /\ inst' = inst) \/
-  ?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([inst'],sp')
+  ?sp sp'. fmp_lower_inst infos (strip_ctx_dalloca_restores ctx) runner sp inst = SOME ([inst'],sp')
 Proof
   strip_tac >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -148,18 +149,28 @@ Theorem call_lowered_resolve[local]:
     FLOOKUP infos nm = SOME (fmp_info_of_signature sig) /\
     MEM fn ctx.ctx_functions
 Proof
-  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
-  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _`
-    (strip_assume_tac o SRULE [fmp_lower_function_with_info_def, AllCaseEqs()]) >>
-  `IS_SOME (fmp_resolve_invoke infos ctx inst)` by
+  strip_tac >>
+  qabbrev_tac `efn = strip_dalloca_restores fn` >>
+  qabbrev_tac `ectx = strip_ctx_dalloca_restores ctx` >>
+  `efn.fn_fmp_signature = NONE` by simp[Abbr `efn`, strip_dalloca_restores_def] >>
+  `MEM inst (fn_insts efn)` by
+    simp[Abbr `efn`, strip_dalloca_restores_insts, MEM_FILTER] >>
+  fs[fmp_stage_lowered_def] >>
+  `fmp_lower_input infos ectx efn` by
+    gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  `IS_SOME (fmp_resolve_invoke infos ectx inst)` by
     (gvs[fmp_lower_input_def, fmp_lower_blocks_shape_def,
          fmp_lower_insts_shape_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
-     `fmp_lower_inst_shape infos ctx inst` by metis_tac[] >>
+     `fmp_lower_inst_shape infos ectx inst` by metis_tac[] >>
      gvs[fmp_lower_inst_shape_def]) >>
-  Cases_on `fmp_resolve_invoke infos ctx inst` >> gvs[] >>
+  Cases_on `fmp_resolve_invoke infos ectx inst` >> gvs[] >>
   PairCases_on `x` >> drule fmp_resolve_invoke_some >> strip_tac >>
-  gvs[decode_invoke_def] >>
-  metis_tac[lookup_function_MEM, fmp_lower_input_def]
+  qpat_x_assum `lookup_function name ectx.ctx_functions = _`
+    mp_tac >>
+  simp[Abbr `ectx`, strip_ctx_dalloca_restores_def, lookup_function_map] >>
+  Cases_on `lookup_function name ctx.ctx_functions` >>
+  strip_tac >> gvs[decode_invoke_def, strip_dalloca_restores_def] >>
+  metis_tac[lookup_function_MEM]
 QED
 
 Theorem call_witness_decode[local]:
@@ -167,7 +178,7 @@ Theorem call_witness_decode[local]:
   MEM inst (fn_insts fn) /\ inst.inst_opcode = INVOKE /\
   decode_invoke inst = SOME (nm,ops) /\
   ((fmp_stage_root infos ctx fn = NONE /\ inst' = inst) \/
-   ?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([inst'],sp')) ==>
+   ?sp sp'. fmp_lower_inst infos (strip_ctx_dalloca_restores ctx) runner sp inst = SOME ([inst'],sp')) ==>
   ?callee sig.
     lookup_function nm ctx.ctx_functions = SOME callee /\
     callee.fn_fmp_signature = SOME sig /\
@@ -180,12 +191,17 @@ Proof
   drule_all call_lowered_resolve >> strip_tac >>
   `sig.fms_has_fmp_param ==> IS_SOME (fmp_stage_root infos ctx fn)` by
     (strip_tac >>
-     `analyze_fmp_context ctx = SOME infos` by gvs[fmp_stage_lowered_def] >>
+     `analyze_fmp_context (strip_ctx_dalloca_restores ctx) = SOME infos` by
+       fs[fmp_stage_lowered_def] >>
      `?info. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp` by
-       (irule call_needs_caller >> simp[] >>
-        reverse conj_tac >- metis_tac[] >>
-        qexistsl [`fmp_info_of_signature sig`,`inst`,`nm`,`ops`] >>
-        simp[fmp_info_of_signature_def]) >>
+       (mp_tac (Q.INST [`ctx` |-> `strip_ctx_dalloca_restores ctx`,
+                       `fn` |-> `strip_dalloca_restores fn`,
+                       `ci` |-> `fmp_info_of_signature sig`]
+             call_needs_caller) >>
+        `MEM (strip_dalloca_restores fn) (strip_ctx_dalloca_restores ctx).ctx_functions` by
+          (simp[strip_ctx_dalloca_restores_def, MEM_MAP] >> qexists_tac `fn` >> simp[]) >>
+        simp[strip_dalloca_restores_insts, MEM_FILTER, fmp_info_of_signature_def] >>
+        simp[strip_dalloca_restores_def]) >>
      drule_all fmp_stage_root_exists >> strip_tac >> simp[]) >>
   qexistsl [`callee`,`sig`] >> simp[] >>
   qpat_x_assum `_ \/ _` strip_assume_tac >- gvs[] >>
@@ -217,7 +233,7 @@ Proof
   `(EL idx bb.bb_instructions).inst_opcode = INVOKE` by simp[] >>
   drule_all fmp_stage_invoke_at >> strip_tac >>
   `fmp_stage_root infos ctx fn = NONE /\ EL j bb'.bb_instructions = inst \/
-   ?sp sp'. fmp_lower_inst infos ctx runner sp inst =
+   ?sp sp'. fmp_lower_inst infos (strip_ctx_dalloca_restores ctx) runner sp inst =
      SOME ([EL j bb'.bb_instructions],sp')` by metis_tac[] >>
   qpat_assum `fmp_stage_lowered infos ctx runner _ _`
     (mp_then (Pos hd) (qspecl_then [`ops`,`nm`,`EL j bb'.bb_instructions`,`inst`] mp_tac)
@@ -251,21 +267,15 @@ Proof
   conj_tac >- (Cases >> simp[]) >> Cases >> simp[] >> Cases >> simp[]
 QED
 
-Theorem fmp_stage_touch_agrees:
+Triviality fmp_stage_inst_touch_agrees:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\
-  wf_function fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE ==>
-  fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn
+  wf_function fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
+  MEM inst (fn_insts fn) ==>
+  (case fmp_callee_info infos inst of SOME c => c.fi_needs_fmp | NONE => F) =
+  (case fmp_callee_info infos2 inst of SOME c => c.fi_needs_fmp | NONE => F)
 Proof
-  strip_tac >> simp[fmp_entry_touch_blocks_def] >>
-  irule filter_predicates_agree >> simp[] >> rpt strip_tac >>
-  rename1 `MEM bb fn.fn_blocks` >>
-  Cases_on `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` >> simp[EXISTS_MEM] >>
-  `!inst. MEM inst bb.bb_instructions ==>
-    (case fmp_callee_info infos inst of SOME c => c.fi_needs_fmp | NONE => F) =
-    (case fmp_callee_info infos2 inst of SOME c => c.fi_needs_fmp | NONE => F)`
-    suffices_by metis_tac[] >>
-  rpt strip_tac >>
+  strip_tac >>
   Cases_on `inst.inst_opcode <> INVOKE`
   >- simp[fmp_callee_info_def, fmp_invoke_target_def] >>
   Cases_on `decode_invoke inst`
@@ -273,8 +283,6 @@ Proof
          fmp_invoke_target_def] >> Cases_on `h` >>
       fs[decode_invoke_def, fmp_callee_info_def, fmp_invoke_target_def]) >>
   rename1 `decode_invoke inst = SOME p` >> PairCases_on `p` >>
-  `MEM inst (fn_insts fn)` by
-    (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   fs[] >>
   qpat_assum `fmp_stage_lowered infos ctx runner fn fn'`
     (fn th => drule_all (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
@@ -287,6 +295,41 @@ Proof
   Cases_on `fmp_callee_info infos inst` >>
   Cases_on `fmp_callee_info infos2 inst` >>
   gvs[] >> fs[runner_argument_count]
+QED
+
+Theorem fmp_stage_touch_agrees:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\
+  wf_function fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE ==>
+  fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn
+Proof
+  strip_tac >> simp[fmp_entry_touch_blocks_def] >>
+  irule filter_predicates_agree >> simp[] >> rpt strip_tac >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  Cases_on `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` >> simp[EXISTS_MEM] >>
+  `!inst. MEM inst bb.bb_instructions ==> MEM inst (fn_insts fn)` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  metis_tac[fmp_stage_inst_touch_agrees]
+QED
+
+Triviality fmp_stage_erased_touch_agrees:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_lowered infos2 ctx2 runner2 fn fn' /\
+  wf_function fn /\ fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE ==>
+  fmp_entry_touch_blocks infos (strip_dalloca_restores fn) =
+  fmp_entry_touch_blocks infos2 (strip_dalloca_restores fn)
+Proof
+  strip_tac >> simp[fmp_entry_touch_blocks_def] >>
+  irule filter_predicates_agree >> simp[] >> rpt strip_tac >>
+  qabbrev_tac `efn = strip_dalloca_restores fn` >>
+  rename1 `MEM bb efn.fn_blocks` >>
+  Cases_on `MEM bb.bb_label (cfg_analyze efn).cfg_dfs_pre` >> simp[EXISTS_MEM] >>
+  `!inst. MEM inst bb.bb_instructions ==> MEM inst (fn_insts fn)` by
+    (rpt strip_tac >>
+     `MEM inst (fn_insts efn)` by
+       (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+     fs[Abbr `efn`, strip_dalloca_restores_insts, MEM_FILTER]) >>
+  metis_tac[fmp_stage_inst_touch_agrees]
 QED
 
 Triviality collect_invokes_target:
@@ -319,38 +362,72 @@ Proof
   Cases_on `FLOOKUP infos x` >> simp[]
 QED
 
-Theorem fmp_stage_root_iff_touch:
+Triviality fmp_stage_root_iff_erased_touch:
   fmp_stage_lowered infos ctx runner fn fn' /\
   wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE ==>
-  (IS_SOME (fmp_stage_root infos ctx fn) <=> fmp_entry_touch_blocks infos fn <> [])
+  (IS_SOME (fmp_stage_root infos ctx fn) <=> fmp_entry_touch_blocks infos (strip_dalloca_restores fn) <> [])
 Proof
   strip_tac >>
-  `analyze_fmp_context ctx = SOME infos /\ lookup_function fn.fn_name ctx.ctx_functions = SOME fn` by
-    gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def, fmp_lower_input_def, AllCaseEqs()] >>
-  `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  qabbrev_tac `efn = strip_dalloca_restores fn` >>
+  qabbrev_tac `ectx = strip_ctx_dalloca_restores ctx` >>
+  `analyze_fmp_context ectx = SOME infos /\ lookup_function fn.fn_name ctx.ctx_functions = SOME fn` by
+    fs[fmp_stage_lowered_def] >>
+  `MEM efn ectx.ctx_functions` by
+    (simp[Abbr `efn`, Abbr `ectx`, strip_ctx_dalloca_restores_def, MEM_MAP] >>
+     metis_tac[lookup_function_MEM]) >>
+  `wf_function efn /\ efn.fn_name = fn.fn_name /\ efn.fn_fmp_signature = NONE` by
+    simp[Abbr `efn`, fmp_strip_wf_function, strip_dalloca_restores_def] >>
+  `all_reachable efn` by
+    (qpat_x_assum `all_reachable fn` mp_tac >>
+     simp[Abbr `efn`, cfgWfTheory.all_reachable_def, fn_reachable_def,
+          fmp_strip_cfg, fmp_strip_entry_label] >>
+     simp[strip_dalloca_restores_def, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> gvs[] >> first_x_assum drule >> simp[]) >>
   drule analyze_fmp_context_valid >> simp[fmp_info_valid_def] >> strip_tac >>
-  `?targets info. fmp_function_targets ctx fn = SOME targets /\
+  `?targets info. fmp_function_targets ectx efn = SOME targets /\
     FLOOKUP infos fn.fn_name = SOME info /\
-    fmp_join_target_info infos targets (fmp_direct_info fn) = SOME info` by metis_tac[] >>
-  `fmp_collect_invokes (fn_insts fn) = SOME targets` by
+    fmp_join_target_info infos targets (fmp_direct_info efn) = SOME info` by metis_tac[] >>
+  `fmp_collect_invokes (fn_insts efn) = SOME targets` by
     gvs[fmp_function_targets_def, AllCaseEqs()] >>
   `IS_SOME (fmp_stage_root infos ctx fn) <=> info.fi_needs_fmp` by
     (reverse eq_tac >- metis_tac[fmp_stage_root_exists, optionTheory.IS_SOME_EXISTS] >>
      simp[fmp_stage_root_def] >> Cases_on `info.fi_needs_fmp` >> simp[]) >>
-  `!bb. MEM bb fn.fn_blocks ==> MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
+  `!bb. MEM bb efn.fn_blocks ==> MEM bb.bb_label (cfg_analyze efn).cfg_dfs_pre` by
     (rpt strip_tac >> irule current_all_labels_dfs_pre >>
      simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
   drule fmp_join_target_info_needs_iff >> simp[] >> disch_then (fn th => once_rewrite_tac[th]) >>
   simp[fmp_direct_info_def, scan_insts_needs_fmp, fmp_entry_touch_blocks_def,
        FILTER_EQ_NIL, EVERY_MEM, EXISTS_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
   `!nm. MEM nm targets <=>
-    ?bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\
+    ?bb i. MEM bb efn.fn_blocks /\ MEM i bb.bb_instructions /\
            fmp_invoke_target i = SOME (SOME nm)` by
     (qpat_assum `fmp_collect_invokes _ = _`
        (mp_then Any mp_tac collect_invokes_target) >>
      simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   simp[callee_info_needs_iff] >>
   metis_tac[]
+QED
+
+Theorem fmp_stage_root_iff_touch:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  wf_function fn /\ all_reachable fn /\ fn.fn_fmp_signature = NONE ==>
+  (IS_SOME (fmp_stage_root infos ctx fn) <=> fmp_entry_touch_blocks infos fn <> [])
+Proof
+  strip_tac >> drule_all fmp_stage_root_iff_erased_touch >> disch_then SUBST1_TAC >>
+  `wf_function (strip_dalloca_restores fn)` by simp[fmp_strip_wf_function] >>
+  `erase_dalloca_restores infos fn = strip_dalloca_restores fn` by
+    fs[fmp_stage_lowered_def] >>
+  Cases_on `fmp_entry_touch_blocks infos fn` >>
+  Cases_on `fmp_entry_touch_blocks infos (strip_dalloca_restores fn)` >>
+  simp[]
+  >- (`MEM h (fmp_entry_touch_blocks infos (strip_dalloca_restores fn))` by simp[] >>
+      fs[fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM, strip_dalloca_restores_def, MEM_MAP] >>
+      `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
+        (irule current_all_labels_dfs_pre >> simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
+      gvs[MEM_FILTER, FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
+  `MEM h (fmp_entry_touch_blocks infos fn)` by simp[] >>
+  drule_all fmpStageControlSeedPhiTheory.fmp_control_touch_or_after_use >>
+  simp[fmp_entry_after_use_def]
 QED
 
 Theorem fmp_stage_has_root_agrees:
@@ -370,8 +447,9 @@ Theorem fmp_stage_entry_roots_agree:
   fmp_stage_roots infos ctx fn = fmp_stage_roots infos2 ctx2 fn
 Proof
   strip_tac >>
-  `fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn` by
-    metis_tac[fmp_stage_touch_agrees] >>
+  `fmp_entry_touch_blocks infos (strip_dalloca_restores fn) =
+   fmp_entry_touch_blocks infos2 (strip_dalloca_restores fn)` by
+    metis_tac[fmp_stage_erased_touch_agrees] >>
   `IS_SOME (fmp_stage_root infos ctx fn) = IS_SOME (fmp_stage_root infos2 ctx2 fn)` by
     metis_tac[fmp_stage_has_root_agrees] >>
   `fmp_stage_root infos ctx fn = fmp_stage_root infos2 ctx2 fn` by
@@ -379,7 +457,8 @@ Proof
      simp[fmp_stage_root_def] >> rpt (COND_CASES_TAC >> simp[]) >>
      Cases_on `split_fmp_entry fn` >> Cases_on `fn.fn_blocks` >>
      simp[] >> rename1 `split_fmp_entry _ = SOME root` >> Cases_on `root` >> simp[]) >>
-  `fmp_entry_root_blocks infos fn = fmp_entry_root_blocks infos2 fn` by
+  `fmp_entry_root_blocks infos (strip_dalloca_restores fn) =
+   fmp_entry_root_blocks infos2 (strip_dalloca_restores fn)` by
     metis_tac[fmp_entry_roots_same_touch] >>
   simp[fmp_stage_roots_def]
 QED
@@ -486,7 +565,7 @@ Proof
     decode_invoke inst' = SOME (nm,ops ++ if sig.fms_has_fmp_param then [Var runner] else []) /\
     (sig.fms_has_fmp_param ==> lookup_var runner t = SOME (n2w lo))` by
     (`(fmp_stage_root infos ctx fn = NONE /\ inst' = inst) \/
-      ?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([inst'],sp')` by
+      ?sp sp'. fmp_lower_inst infos (strip_ctx_dalloca_restores ctx) runner sp inst = SOME ([inst'],sp')` by
        metis_tac[call_witness_target] >>
      qpat_assum `fmp_stage_lowered infos ctx runner _ _`
        (mp_then (Pos hd) (qspecl_then [`ops`,`nm`,`inst'`,`inst`] mp_tac)
@@ -498,7 +577,7 @@ Proof
         drule_all call_consumes_runner >> metis_tac[]) >>
      metis_tac[]) >>
   `(fmp_stage_root infos_a observed.cu_context fn = NONE /\ inst' = inst) \/
-   ?sp sp'. fmp_lower_inst infos_a observed.cu_context runner_a sp inst =
+   ?sp sp'. fmp_lower_inst infos_a (strip_ctx_dalloca_restores observed.cu_context) runner_a sp inst =
      SOME ([inst'],sp')` by
     metis_tac[call_witness_target] >>
   qpat_assum `fmp_stage_lowered infos_a _ _ _ _`
@@ -568,8 +647,9 @@ Theorem fmp_stage_entry_phase_agrees:
   fmp_stage_entry_phase infos2 ctx2 fn lbl idx
 Proof
   strip_tac >>
-  `fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos2 fn` by
-    metis_tac[fmp_stage_touch_agrees] >>
+  `fmp_entry_touch_blocks infos (strip_dalloca_restores fn) =
+   fmp_entry_touch_blocks infos2 (strip_dalloca_restores fn)` by
+    metis_tac[fmp_stage_erased_touch_agrees] >>
   `fmp_stage_roots infos ctx fn = fmp_stage_roots infos2 ctx2 fn` by
     metis_tac[fmp_stage_entry_roots_agree] >>
   simp[fmp_stage_entry_phase_def, fmp_stage_root_at_def,
