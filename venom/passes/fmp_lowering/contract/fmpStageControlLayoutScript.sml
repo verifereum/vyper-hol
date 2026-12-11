@@ -3,7 +3,7 @@ Theory fmpStageControlLayout
 Ancestors
   fmpStageRel fmpStepLayout fmpLowerIndexedProps fmpLowerProps fmpLowerDefs
   fmpStageControlWalk fmpStepOpaque
-  venomPassDispatcher
+  venomPassDispatcher fmpRestoreErase
   fmpReclaimDefs fmpWfDefs venomInst venomWf list rich_list finite_map
 
 Theorem fmp_control_fresh_runner[local]:
@@ -60,6 +60,10 @@ Theorem fmp_control_rewrite:
     (!v. MEM v (fn_ir_vars fn) ==> MEM v s1.irs_used_vars)
 Proof
   simp[fmp_stage_lowered_def] >> rpt strip_tac >>
+  qabbrev_tac `efn = strip_dalloca_restores fn` >>
+  qabbrev_tac `ectx = strip_ctx_dalloca_restores ctx` >>
+  `efn.fn_fmp_signature = NONE /\ efn.fn_name = fn.fn_name` by
+    simp[Abbr `efn`, strip_dalloca_restores_def] >>
   `!labels s0 roots s1 cfg ends. fmp_make_entry_roots cfg ends runner s0 labels = SOME (roots,s1) ==>
        s1.irs_used_vars = s0.irs_used_vars` by
     (Induct >> simp[fmp_make_entry_roots_def, AllCaseEqs()] >> rpt strip_tac >>
@@ -80,13 +84,13 @@ Proof
          (fn lemma => qpat_assum `fmp_make_entry_roots _ _ _ _ _ = SOME _`
            (assume_tac o MATCH_MP lemma)) >> fs[]) >>
   simp[fmp_stage_plan_def] >>
-  qmatch_asmsub_abbrev_tac `fmp_make_root_layout ctx fn info runner s1 =
+  qmatch_asmsub_abbrev_tac `fmp_make_root_layout ectx efn info runner s1 =
      SOME (FmpRootLayout (LENGTH users) rt newretpc layout_out)` >>
-  qmatch_asmsub_abbrev_tac `fmp_lower_blocks infos ctx runner blocks_in
-      (fmp_plan_to_alist fn plan) fn.fn_blocks = SOME (FmpBlocksResult blocks [] blocks_out)` >>
-  qmatch_asmsub_abbrev_tac `fmp_install_root ctx fn (FmpRootLayout _ _ _ _) blocks =
+  qmatch_asmsub_abbrev_tac `fmp_lower_blocks infos ectx runner blocks_in
+      (fmp_plan_to_alist efn plan) efn.fn_blocks = SOME (FmpBlocksResult blocks [] blocks_out)` >>
+  qmatch_asmsub_abbrev_tac `fmp_install_root ectx efn (FmpRootLayout _ _ _ _) blocks =
       SOME (installed,_)` >>
-  qmatch_asmsub_abbrev_tac `fmp_install_entry_roots (THE (fn_entry_label fn)) roots_out installed` >>
+  qmatch_asmsub_abbrev_tac `fmp_install_entry_roots (THE (fn_entry_label efn)) roots_out installed` >>
   map_every qexists_tac [`rt`, `newretpc`, `s1`, `layout_out`] >>
   TRY (qmatch_goalsub_rename_tac `fmp_make_entry_roots _ _ _ _ _ = SOME _` >>
        qexists_tac `blocks_in`) >>
