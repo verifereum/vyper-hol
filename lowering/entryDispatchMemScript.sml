@@ -115,25 +115,6 @@ Proof
   imp_res_tac new_block_props >> gvs[same_blocks_def, arithmeticTheory.ADD1]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> gen_tac >>
-  `step_inst n ctx (mk_inst id EQ [mid; Lit (n2w sel)] [name]) ss =
-     OK (update_var name (bool_to_word (m = n2w sel)) ss)` by
-    (simp[step_inst_non_invoke, mk_inst_def] >>
-     irule (SRULE [mk_inst_def] step_EQ) >> simp[eval_operand_def]) >>
-  `mem_safe_run n ctx fn ss <=>
-     (revert_forward_at bb ss.vs_inst_idx \/
-       mem_safe_step n ctx (mk_inst id EQ [mid; Lit (n2w sel)] [name]) ss) /\
-     mem_safe_run n ctx fn
-       (update_var name (bool_to_word (m = n2w sel)) ss
-         with vs_inst_idx := SUC ss.vs_inst_idx)` by
-    (irule mem_safe_run_step >> goal_assum (drule_at Any) >>
-     simp[mk_inst_def, is_terminator_def]) >>
-  gvs[] >> disj2_tac >> simp[mem_safe_step_non_invoke, mk_inst_def] >>
-  disj1_tac >> irule below_frontier_no_ranges >> simp[]
-QED
-*)
 Theorem selector_eq_safe[local]:
   lookup_block ss.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb ss.vs_inst_idx =
@@ -144,7 +125,18 @@ Theorem selector_eq_safe[local]:
       with vs_inst_idx := SUC ss.vs_inst_idx)) ==>
   !n. mem_safe_run n ctx fn ss
 Proof
-  cheat
+  strip_tac >> gen_tac >>
+  `step_inst n ctx (mk_inst id EQ [mid; Lit (n2w sel)] [name]) ss =
+     OK (update_var name (bool_to_word (m = n2w sel)) ss)` by
+    (simp[step_inst_non_invoke, mk_inst_def] >>
+     irule (SRULE [mk_inst_def] step_EQ) >> simp[eval_operand_def]) >>
+  qspecl_then [`n`, `ctx`, `fn`, `ss`, `bb`,
+               `mk_inst id EQ [mid; Lit (n2w sel)] [name]`,
+               `update_var name (bool_to_word (m = n2w sel)) ss`]
+    mp_tac mem_safe_run_step >>
+  simp[mk_inst_def, is_terminator_def] >> disch_then SUBST1_TAC >>
+  disj2_tac >> simp[mem_safe_step_non_invoke, mk_inst_def] >>
+  disj1_tac >> irule below_frontier_no_ranges >> simp[]
 QED
 
 Theorem selector_clause_safe_control[local]:

@@ -428,7 +428,23 @@ QED
    forwarding after a failed call.  raw_unit_memory_ok exempts the pair
    (revert_forward_pair), so it is memory-safe wherever p points; the run exits
    at the copy's abort or at the REVERT. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem revert_forward_frag_mem:
+  !ctx st st' id1 id2 p rds P Q R.
+    st'.cs_current_bb = st.cs_current_bb /\
+    st'.cs_current_insts = st.cs_current_insts ++
+      [mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] [];
+       mk_inst id2 REVERT [p; rds] []] /\
+    (!s. P s ==>
+       (?a s1.
+          step_inst_base (mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] []) s =
+            Abort a s1 /\ R (Abort a s1)) \/
+       (?s1 a s2.
+          step_inst_base (mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] []) s =
+            OK s1 /\
+          step_inst_base (mk_inst id2 REVERT [p; rds] [])
+            (s1 with vs_inst_idx := SUC s.vs_inst_idx) = Abort a s2 /\
+          R (Abort a s2))) ==>
+    frag_exec_mem ctx st st' P Q R
 Proof
   rw[frag_exec_mem_def] >> disj2_tac >>
   drule_all fn_has_code_same_block >> strip_tac >>
@@ -459,34 +475,15 @@ Proof
   `mem_safe_run 0 ctx fn s <=>
    (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx i1 s) /\
    mem_safe_run 0 ctx fn t` by
-    (unabbrev_all_tac >> irule mem_safe_run_step >> gvs[is_terminator_def]) >>
+    (qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `i1`, `s1`]
+       mp_tac mem_safe_run_step >>
+     simp[is_terminator_def, Abbr `t`]) >>
   qspecl_then [`0`, `ctx`, `fn`, `t`, `bb`, `i2`, `Abort a s2`] mp_tac
     run_from_step_exit_forward >>
   `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx` by
     simp[Abbr `t`] >>
   gvs[] >> strip_tac >>
   qexists_tac `0` >> simp[exit_result_def]
-QED
-*)
-Theorem revert_forward_frag_mem:
-  !ctx st st' id1 id2 p rds P Q R.
-    st'.cs_current_bb = st.cs_current_bb /\
-    st'.cs_current_insts = st.cs_current_insts ++
-      [mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] [];
-       mk_inst id2 REVERT [p; rds] []] /\
-    (!s. P s ==>
-       (?a s1.
-          step_inst_base (mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] []) s =
-            Abort a s1 /\ R (Abort a s1)) \/
-       (?s1 a s2.
-          step_inst_base (mk_inst id1 RETURNDATACOPY [p; Lit 0w; rds] []) s =
-            OK s1 /\
-          step_inst_base (mk_inst id2 REVERT [p; rds] [])
-            (s1 with vs_inst_idx := SUC s.vs_inst_idx) = Abort a s2 /\
-          R (Abort a s2))) ==>
-    frag_exec_mem ctx st st' P Q R
-Proof
-  cheat
 QED
 
 (* ===== Leaf template ===== *)
