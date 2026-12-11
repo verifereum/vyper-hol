@@ -938,11 +938,11 @@ val extend_static_quote = ``\bbs b0 a mids bk r v.
      ~MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]) /\
   (b0 <> bk ==>
     ~MEM (HD bbs) (bk::mids) /\
-    let targets = bk.bb_label INSERT set (MAP (\b. b.bb_label) mids) in
     !b j lbl. MEM b bbs /\ j < LENGTH b.bb_instructions /\
       MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
       MEM lbl (get_successors (EL j b.bb_instructions)) ==>
-      (lbl IN targets <=> ^extend_region_quote b0 a mids bk r b j))``;
+      (lbl IN (bk.bb_label INSERT set (MAP (\b. b.bb_label) mids)) <=>
+       ^extend_region_quote b0 a mids bk r b j))``;
 
 Theorem every_drop_index_extend[local]:
   EVERY P (DROP n xs) /\ n <= j /\ j < LENGTH xs ==> P (EL j xs)
@@ -1091,7 +1091,7 @@ Theorem extend_cursor_opcodes[local]:
 Proof
   BETA_TAC >> strip_tac >> drule_all extend_cursor_fetch >> strip_tac >>
   Cases_on `b = b0` >> Cases_on `b = bk` >> fs[] >>
-  rpt conj_tac >> (simp[] ORELSE metis_tac[])
+  rpt conj_tac >> simp[]
 QED
 
 Theorem extend_enter_control[local]:
@@ -1232,8 +1232,8 @@ Theorem extend_next_observations[local]:
   ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
   ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
   ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
-  step_inst fuel ctx i s = OK u ==>
-  let t = u with vs_inst_idx := SUC s.vs_inst_idx in
+  step_inst fuel ctx i s = OK u /\
+  t = u with vs_inst_idx := SUC s.vs_inst_idx ==>
   (^extend_protected_quote fn b0 a mids bk r t <=>
     ^extend_at_quote fn b0 a s \/
     (^extend_protected_quote fn b0 a mids bk r s /\ ~(^extend_at_quote fn bk r s))) /\
@@ -1246,7 +1246,7 @@ Theorem extend_next_observations[local]:
   (^extend_protected_quote fn b0 a mids bk r s /\ ~(^extend_at_quote fn bk r s) ==>
     ^extend_clean_quote v i /\ lookup_var v t = lookup_var v s)
 Proof
-  CONV_TAC (RAND_CONV (REWR_CONV LET_THM)) >> BETA_TAC >> strip_tac >>
+  BETA_TAC >> strip_tac >> qpat_x_assum `t = u with vs_inst_idx := _` SUBST_ALL_TAC >>
   qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
   `step_inst_base i s = OK u` by metis_tac[step_inst_non_invoke] >>
   drule_all step_inst_base_preserves_all >> strip_tac >>
@@ -1444,7 +1444,7 @@ Proof
           fs[lookup_var_def, lower_event_allocates_def, lower_event_consumes_def,
              lower_event_sets_fmp_def]) >>
       qpat_x_assum `if is_terminator _ then _ else _` mp_tac >> simp[] >> strip_tac >>
-      drule_all (BETA_RULE extend_next_observations) >> simp[LET_THM] >> strip_tac >>
+      drule_all (BETA_RULE extend_next_observations) >> simp[] >> strip_tac >>
       rpt conj_tac >> strip_tac >>
       fs[lower_event_allocates_def, lower_event_consumes_def, lower_event_sets_fmp_def] >>
       metis_tac[]) >> simp[]
