@@ -486,10 +486,10 @@ val () = app (fn (label, e) =>
    membership after aliases, imports and selectors; topic arrays stay closed. *)
 val origins = translate "constant_origin.json";
 val () = contains "case-sensitive Hex membership"
-  ``VariableDecl Private (Constant (Literal (BaseT BoolT) (BoolL F)))
+  ``VariableDecl Private (Constant (Literal (BaseT BoolT) (BoolL F)) NONE)
       "FOUND" (BaseT BoolT) NONE`` origins;
 val () = contains "forward closed-container reference"
-  ``VariableDecl Private (Constant (Literal (BaseT BoolT) (BoolL T)))
+  ``VariableDecl Private (Constant (Literal (BaseT BoolT) (BoolL T)) NONE)
       "FORWARD" (BaseT BoolT) NONE`` origins;
 (* Check the actual translated call, since check_contract accepts both the
    declaration bound 2 and the compiler's reference-position bound 4. *)
@@ -519,7 +519,7 @@ Theorem constant_origin_translation = origins;
 Theorem constant_origin_contract_checked = checked "constant_origin.json";
 val imported_origins = translate "constant_origin_import/main.json";
 val () = contains "imported Hex alias retains spelling"
-  ``VariableDecl Private (Constant (Literal (BaseT BoolT) (BoolL F)))
+  ``VariableDecl Private (Constant (Literal (BaseT BoolT) (BoolL F)) NONE)
       "FOUND" (BaseT BoolT) NONE`` imported_origins;
 Theorem constant_origin_import_raw_log_reference_bound =
   check_raw_log_topics 1 imported_origins;

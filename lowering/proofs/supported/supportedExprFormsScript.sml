@@ -179,7 +179,7 @@ Definition supported_place_root_def:
       SOME (vis, Storage, ty, SOME slot) => supported_storage_type tops ty
     | SOME (vis, Transient, ty, SOME slot) => supported_storage_type tops ty
     | SOME (vis, Immutable, ty, offset) => supported_value_type tops ty
-    | SOME (vis, Constant e, ty, slot) => T
+    | SOME (vis, Constant e _, ty, slot) => T
     | SOME _ => F
     | NONE =>
         (case supported_hashmap_decl tops id of

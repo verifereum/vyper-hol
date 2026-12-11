@@ -15,7 +15,7 @@ Theorem module_consts_env_mods_key:
   !src tops acc s id r.
     ALOOKUP (module_consts_env_mods src tops acc) (s,id) = SOME r ==>
     ALOOKUP acc (s,id) = SOME r \/
-    (s = src /\ ?v e ty slot. MEM (VariableDecl v (Constant e) id ty slot) tops)
+    (s = src /\ ?v e gb ty slot. MEM (VariableDecl v (Constant e gb) id ty slot) tops)
 Proof
   Induct_on `tops` >> simp[module_consts_env_mods_def] >>
   Cases_on `h` >> simp[module_consts_env_mods_def] >>
@@ -30,7 +30,7 @@ Theorem consts_env_mods_acc_key[local]:
   !mods acc s id r.
     ALOOKUP (consts_env_mods_acc mods acc) (s,id) = SOME r ==>
     ALOOKUP acc (s,id) = SOME r \/
-    (?tops. MEM (s,tops) mods /\ ?v e ty slot. MEM (VariableDecl v (Constant e) id ty slot) tops)
+    (?tops. MEM (s,tops) mods /\ ?v e gb ty slot. MEM (VariableDecl v (Constant e gb) id ty slot) tops)
 Proof
   Induct >> simp[consts_env_mods_acc_def] >>
   simp[pairTheory.FORALL_PROD, consts_env_mods_acc_def] >>
@@ -48,7 +48,7 @@ QED
 
 Theorem consts_env_mods_key:
   !mods s id r. ALOOKUP (consts_env_mods mods) (s,id) = SOME r ==>
-    ?tops. MEM (s,tops) mods /\ ?v e ty slot. MEM (VariableDecl v (Constant e) id ty slot) tops
+    ?tops. MEM (s,tops) mods /\ ?v e gb ty slot. MEM (VariableDecl v (Constant e gb) id ty slot) tops
 Proof
   rw[consts_env_mods_def] >> drule consts_env_mods_acc_key >>
   simp[] >> metis_tac[consts_env_modules_order_mem]
