@@ -182,42 +182,6 @@ Proof
   metis_tac[prov_sites_op]
 QED
 
-Theorem reclaim_operand_origin[local]:
-  MEM id (fmp_operand_bases env op) ==>
-  ?u. op = Var u /\ MEM id (fmp_bases env u)
-Proof
-  Cases_on `op` >> simp[fmp_operand_bases_def]
-QED
-
-Theorem reclaim_generated_origin[local]:
-  ~MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] /\
-  MEM id (fmp_generated_bases env inst) ==>
-  is_pointer_preserving_op inst.inst_opcode /\
-  ?u. MEM (Var u) inst.inst_operands /\ MEM id (fmp_bases env u)
-Proof
-  strip_tac >>
-  Cases_on `inst.inst_opcode = ASSIGN`
-  >- (gvs[fmp_generated_bases_def, is_pointer_preserving_op_def] >>
-      Cases_on `inst.inst_operands` >> gvs[] >>
-      rename1 `MEM id (case rest of [] => _ | _ => _)` >>
-      Cases_on `rest` >> gvs[] >> metis_tac[reclaim_operand_origin]) >>
-  Cases_on `inst.inst_opcode = PHI`
-  >- (gvs[fmp_generated_bases_def, is_pointer_preserving_op_def,
-          mem_foldl_list_union, MEM_MAP] >>
-      metis_tac[reclaim_operand_origin]) >>
-  Cases_on `inst.inst_opcode = ADD \/ inst.inst_opcode = SUB` >>
-  gvs[fmp_generated_bases_def] >>
-  Cases_on `inst.inst_operands` >> gvs[] >>
-  rename1 `inst.inst_operands = lhs::rest` >>
-  Cases_on `rest` >> gvs[] >>
-  rename1 `inst.inst_operands = lhs::rhs::tail` >>
-  Cases_on `tail` >> gvs[] >>
-  Cases_on `fmp_operand_bases env lhs = []` >>
-  Cases_on `fmp_operand_bases env rhs = []` >>
-  gvs[fmp_arithmetic_bases_def, is_pointer_preserving_op_def] >>
-  metis_tac[reclaim_operand_origin]
-QED
-
 Theorem reclaim_transfer_support[local]:
   MEM inst (fn_insts fn) /\
   ~MEM inst.inst_opcode [ALLOCA; BUMP] /\
@@ -1358,7 +1322,7 @@ Proof
   drule_all source_phi_analysis_prefix >> simp[]
 QED
 
-Theorem source_liveness_before[local]:
+Theorem source_liveness_before:
   wf_function fn /\ MEM l (cfg_analyze fn).cfg_dfs_pre /\
   lookup_block l fn.fn_blocks = SOME bb /\ k < LENGTH bb.bb_instructions /\
   EL k bb.bb_instructions = i ==>
@@ -1374,7 +1338,7 @@ Proof
   disch_then irule >> goal_assum (drule_at Any) >> simp[inst_defs_def]
 QED
 
-Theorem source_step_live_origin[local]:
+Theorem source_step_live_origin:
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
   fn_static_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\

@@ -70,15 +70,6 @@ Proof
   metis_tac[arithmeticTheory.NOT_LESS]
 QED
 
-Theorem dalloca_base_output_member[local]:
-  fmp_base_output j = SOME v ==> MEM v j.inst_outputs
-Proof
-  simp[fmp_base_output_def, fmp_single_output_def] >>
-  Cases_on `j.inst_opcode = BUMP` >> simp[] >>
-  Cases_on `j.inst_outputs` >> simp[] >>
-  Cases_on `t` >> simp[] >> Cases_on `t'` >> simp[]
-QED
-
 Theorem dalloca_base_transfer_exact[local]:
   ssa_form fn /\ MEM inst (fn_insts fn) /\ MEM j (fn_insts fn) /\
   inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
@@ -91,7 +82,7 @@ Proof
    rename1 `fmp_base_output j = SOME v` >>
    Cases_on `v = out`
    >- (`j = inst` by
-         (drule dalloca_base_output_member >> strip_tac >>
+         (drule fmp_base_output_member >> strip_tac >>
           irule ssa_unique_output >> conj_tac
           >- (qexists_tac `fn` >> simp[]) >>
           qexists_tac `out` >> gvs[]) >>
