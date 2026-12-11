@@ -206,7 +206,39 @@ QED
 
 (* The only semantic oracle in this compiled-loop boundary is the located
    element load.  In particular it does not assume any loop transitions. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rest_word_compiled_search:
+  compile_array_membership_loop needleop arrop lenop stride off
+    (context$compile_ptr_load ctor imm loc) bound_opt is_in cs = (out,ct) /\
+  fn_has_code cs ct fn /\ loc <> LocCalldata /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  sm.cs_next_var <= cs.cs_next_var /\
+  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
+  (!z. needleop = Var z \/ arrop = Var z \/ lenop = Var z ==> not_fresh_at cs z) /\
+  len < dimword (:256) /\
+  (case bound_opt of NONE => T | SOME cap => len <= cap /\ cap < dimword (:256)) /\
+  (!h cl cm v i p.
+    rest_word_loop_prefix needleop arrop lenop stride off bound_opt cs = (h,cl) /\
+    context$compile_ptr_load ctor imm loc h.rw_addr cl = (v,cm) /\ i < len /\
+    rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
+      needleop needle lenop len p /\
+    eval_operand arrop p = SOME baseword /\
+    eval_operand h.rw_addr p = SOME (baseword + n2w (off + i * stride)) ==>
+    ?q. run_inst_seq (emitted_insts cl cm) p = OK q /\
+        eval_operand v q = SOME (elem i) /\
+        (memory ==> run_inst_seq_mem_ok (emitted_insts cl cm) p)) /\
+  rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
+    needleop needle lenop len s /\ eval_operand arrop s = SOME baseword /\
+  s.vs_current_bb = cs.cs_current_bb /\
+  s.vs_inst_idx = LENGTH cs.cs_current_insts /\ ~s.vs_halted ==>
+  ?t. gas_marked_path memory execctx fn s 0 (OK t) /\
+    t.vs_current_bb = ct.cs_current_bb /\
+    t.vs_inst_idx = LENGTH ct.cs_current_insts /\ ~t.vs_halted /\
+    rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
+      needleop needle lenop len t /\ eval_operand arrop t = SOME baseword /\
+    eval_operand out t = SOME (bool_to_word
+      (if is_in then (?j. j < len /\ elem j = needle)
+       else ~(?j. j < len /\ elem j = needle)))
 Proof
   strip_tac >> drule_all exprSimBopRestWordLayoutTheory.rest_word_ptr_loop_layout_safe >>
   disch_then (qx_choose_then `h` (qx_choose_then `cl`
@@ -394,40 +426,3 @@ Resume rest_word_compiled_search[body]:
 QED
 
 Finalise rest_word_compiled_search
-*)
-Theorem rest_word_compiled_search:
-  compile_array_membership_loop needleop arrop lenop stride off
-    (context$compile_ptr_load ctor imm loc) bound_opt is_in cs = (out,ct) /\
-  fn_has_code cs ct fn /\ loc <> LocCalldata /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  sm.cs_next_var <= cs.cs_next_var /\
-  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
-  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
-  (!z. needleop = Var z \/ arrop = Var z \/ lenop = Var z ==> not_fresh_at cs z) /\
-  len < dimword (:256) /\
-  (case bound_opt of NONE => T | SOME cap => len <= cap /\ cap < dimword (:256)) /\
-  (!h cl cm v i p.
-    rest_word_loop_prefix needleop arrop lenop stride off bound_opt cs = (h,cl) /\
-    context$compile_ptr_load ctor imm loc h.rw_addr cl = (v,cm) /\ i < len /\
-    rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
-      needleop needle lenop len p /\
-    eval_operand arrop p = SOME baseword /\
-    eval_operand h.rw_addr p = SOME (baseword + n2w (off + i * stride)) ==>
-    ?q. run_inst_seq (emitted_insts cl cm) p = OK q /\
-        eval_operand v q = SOME (elem i) /\
-        (memory ==> run_inst_seq_mem_ok (emitted_insts cl cm) p)) /\
-  rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
-    needleop needle lenop len s /\ eval_operand arrop s = SOME baseword /\
-  s.vs_current_bb = cs.cs_current_bb /\
-  s.vs_inst_idx = LENGTH cs.cs_current_insts /\ ~s.vs_halted ==>
-  ?t. gas_marked_path memory execctx fn s 0 (OK t) /\
-    t.vs_current_bb = ct.cs_current_bb /\
-    t.vs_inst_idx = LENGTH ct.cs_current_insts /\ ~t.vs_halted /\
-    rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
-      needleop needle lenop len t /\ eval_operand arrop t = SOME baseword /\
-    eval_operand out t = SOME (bool_to_word
-      (if is_in then (?j. j < len /\ elem j = needle)
-       else ~(?j. j < len /\ elem j = needle)))
-Proof
-  cheat
-QED
