@@ -96,7 +96,7 @@ def main():
         for stem in stems + checker_stems:
             # Compile with relative paths so the exported AST is reproducible.
             result = run([
-                str(python), "-I", "-m", "vyper", "--experimental-codegen",
+                str(python), "-I", str(repo / "tools/vyper_annotated_ast.py"), "--experimental-codegen",
                 "--evm-version", "prague", "-O", "none",
                 "--disable-bytecode-metadata", "-f", "annotated_ast,layout",
                 f"{stem}.vy"

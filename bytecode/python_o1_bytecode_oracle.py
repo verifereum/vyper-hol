@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import platform
+import sys
 from importlib.metadata import version
 from pathlib import Path
 
@@ -50,6 +51,10 @@ def canonical_hex(value: str, field: str, source: Path) -> str:
 
 
 def main() -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    from vyper_annotated_ast import install_annotated_ast_export
+
+    install_annotated_ast_export()
     args = parse_args()
     if platform.python_version() != args.expected_python:
         raise RuntimeError(
