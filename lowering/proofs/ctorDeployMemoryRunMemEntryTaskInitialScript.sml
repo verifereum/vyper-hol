@@ -151,18 +151,6 @@ Proof
   drule_all gas_path_mem_then >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `gas_variant vs (deploy_entry_state prog cplan tops es with vs_outcomes := vs.vs_outcomes)` by
-    fs[gas_variant_def, venomStateTheory.venom_state_component_equality] >>
-  drule_all deploy_unit_run_entry_canonical >> strip_tac >> gvs[] >>
-  drule_all lowered_unit_entry_facts >> strip_tac >>
-  conj_tac
-  >- (irule alloca_frontier_inv_from_entry >> simp[] >> metis_tac[]) >>
-  drule deploy_imm_alloca_budget_ok >> decide_tac
-QED
-*)
 Theorem ctor_task_entry_frontier:
   deploy_phases policy tops (deploy_bc,runtime_bc)
     (rpolicy,dunit,dout,prog,cplan) /\
@@ -172,7 +160,15 @@ Theorem ctor_task_entry_frontier:
     dunit.cu_context func vs /\
   imm_len tops + unit_alloca_budget dunit.cu_context < dimword (:256)
 Proof
-  cheat
+  strip_tac >>
+  `gas_variant vs (deploy_entry_state prog cplan tops es with vs_outcomes := vs.vs_outcomes)` by
+    fs[gas_variant_def, venomStateTheory.venom_state_component_equality] >>
+  drule_all deploy_unit_run_entry_canonical >> strip_tac >> gvs[] >>
+  drule_all lowered_unit_entry_facts >> strip_tac >>
+  conj_tac
+  >- (irule alloca_frontier_inv_from_entry >> simp[] >> metis_tac[]) >>
+  drule deploy_imm_alloca_budget_ok >>
+  simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
 QED
 
 Theorem ctor_task_source_payable:
@@ -299,18 +295,6 @@ Proof
   full_simp_tac bool_ss [RIGHT_ADD_DISTRIB, MULT_LEFT_1] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `lowering_context_ok dunit.cu_context /\
-   dunit.cu_context.ctx_entry = SOME "__deploy"` by
-    (gvs[deploy_phases_def] >>
-     metis_tac[lower_vyper_deploy_unit_context_ok, lower_vyper_deploy_unit_entry]) >>
-  drule_all lowered_unit_entry_facts >> strip_tac >> conj_tac
-  >- (irule ctor_task_frontier_at_entry_function >> simp[] >> metis_tac[]) >>
-  drule deploy_imm_alloca_budget_ok >> decide_tac
-QED
-*)
 Theorem ctor_task_fixed_frontier_direct:
   deploy_phases policy tops (deploy_bc,runtime_bc)
     (rpolicy,dunit,dout,prog,cplan) /\
@@ -319,7 +303,15 @@ Theorem ctor_task_fixed_frontier_direct:
   alloca_frontier_inv_from (imm_len tops) dunit.cu_context func site fixed /\
   imm_len tops + unit_alloca_budget dunit.cu_context < dimword (:256)
 Proof
-  cheat
+  strip_tac >>
+  `lowering_context_ok dunit.cu_context /\
+   dunit.cu_context.ctx_entry = SOME "__deploy"` by
+    (gvs[deploy_phases_def] >>
+     metis_tac[lower_vyper_deploy_unit_context_ok, lower_vyper_deploy_unit_entry]) >>
+  drule_all lowered_unit_entry_facts >> strip_tac >> conj_tac
+  >- (irule ctor_task_frontier_at_entry_function >> simp[] >> metis_tac[]) >>
+  drule deploy_imm_alloca_budget_ok >>
+  simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
 QED
 
 Theorem ctor_task_package_payable:
