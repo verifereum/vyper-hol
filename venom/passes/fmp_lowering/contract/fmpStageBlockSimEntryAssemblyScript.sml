@@ -2583,6 +2583,38 @@ Proof
   mp_tac (Q.INST [`marked` |-> `F`] fmp_stage_block_entry_layout_core) >> simp[]
 QED
 
+Theorem fmp_stage_block_entry_layout_with_marks:
+  fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+  fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C' = SOME eom /\
+  (C.ctx_entry = SOME fn.fn_name ==>
+    !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom) /\
+  o1_fn_shape C fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
+  fn.fn_fmp_signature = NONE /\ wf_function fn' /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  (?names. callee_first names C.ctx_functions) /\
+  (!infos ctx runner rl rp.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    (fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name)) /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
+  ?u n t1 next_lo bt. enters_block fn' (jump_to lbl tb) u /\ n <= 1 /\
+    lookup_block lbl fn'.fn_blocks = SOME bt /\
+    (n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions) /\
+    (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
+      SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
+    (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
+    fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG
+      (entry_prov fn (jump_to lbl sb) G)
+      (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
+Proof
+  mp_tac (Q.INST [`marked` |-> `T`] fmp_stage_block_entry_layout_core) >> simp[]
+QED
+
 Theorem fmp_stage_block_entry_prefix_core[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
