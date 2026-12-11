@@ -365,8 +365,8 @@ Theorem fmp_lowered_entry_roots_layout:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn = SOME (entry,rp) ==>
   ?labels roots s0 s1 blocks.
-    fmp_entry_root_blocks infos fn = SOME labels /\
-    fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom runner s0 labels =
+    fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME labels /\
+    fmp_make_entry_roots (cfg_analyze (erase_dalloca_restores fn)) fn.fn_bb_eom runner s0 labels =
       SOME (roots,s1) /\
     MAP (\bb. bb.bb_label) blocks = fn_labels fn /\
     fn'.fn_blocks = fmp_install_entry_roots entry roots blocks
