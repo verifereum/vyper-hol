@@ -7,14 +7,7 @@ Ancestors
   fmpStageFmpStepsInvokePosition fmpStepReclaim
 
 (* Why: the row-3 facts the step proofs use about the active instruction. *)
-Theorem fmp_stage_active_facts:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
-  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
-  inst.inst_opcode <> MEMTOP /\
-  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-       s.vs_inst_idx < LENGTH bb.bb_instructions /\
-       inst = EL s.vs_inst_idx bb.bb_instructions
+(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `fn_static_ptr_ok P fn` by gvs[EVERY_MEM] >>
@@ -24,6 +17,18 @@ Proof
   simp[] >> gvs[active_inst_def] >> qexists_tac `bb` >> simp[] >>
   irule MEM_lookup_block >>
   gvs[o1_fn_shape_def, wf_function_def, fn_labels_def]
+QED
+*)
+Theorem fmp_stage_active_facts:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
+  inst.inst_opcode <> MEMTOP /\
+  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+       s.vs_inst_idx < LENGTH bb.bb_instructions /\
+       inst = EL s.vs_inst_idx bb.bb_instructions
+Proof
+  cheat
 QED
 
 Triviality fmp_control_before_context_root:

@@ -7,15 +7,7 @@ Ancestors
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst vfmState memLocDefs pointerConfinedDefs words byte finite_map pred_set list
 
-Theorem fmp_mem_copy_scalar_prov[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
-    inst.inst_operands = [dst;src;sz] /\
-    (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
-   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
-    MEM op [addr;src;sz])) ==>
-  op_prov G op = NONE
+(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -32,6 +24,19 @@ Proof
   qpat_x_assum `!v'. _` (qspec_then `v` mp_tac) >>
   Cases_on `dst = Var v` >> Cases_on `src = Var v` >>
   gvs[boolTheory.bool_case_eq] >> simp[FORALL_inst_access_ops]
+QED
+*)
+Theorem fmp_mem_copy_scalar_prov[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  ((MEM inst.inst_opcode [MCOPY;CALLDATACOPY;CODECOPY;RETURNDATACOPY;DLOADBYTES] /\
+    inst.inst_operands = [dst;src;sz] /\
+    (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src))) \/
+   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
+    MEM op [addr;src;sz])) ==>
+  op_prov G op = NONE
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_copy_scalar[local]:

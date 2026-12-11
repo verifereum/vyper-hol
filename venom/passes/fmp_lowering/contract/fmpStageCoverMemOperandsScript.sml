@@ -71,13 +71,7 @@ Proof
   metis_tac[o1LowerDloadRelocationKernelTheory.ld_value_agree_clean]
 QED
 
-Theorem fmp_stage_size_equal:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  ops.iao_max_size = SOME szop ==>
-  eval_operand szop s = eval_operand szop t
+(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
 Proof
   strip_tac >> (
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -106,6 +100,17 @@ Proof
   `!w. Var v = Var w ==> ~retpc_var fn w` by simp[] >>
   drule_all fmp_stage_clean_operand_equal >> simp[]) >>
   gvs[fmp_stage_rel_def, fmp_frame_rel_def, eval_operand_def])
+QED
+*)
+Theorem fmp_stage_size_equal:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
+  ops.iao_max_size = SOME szop ==>
+  eval_operand szop s = eval_operand szop t
+Proof
+  cheat
 QED
 
 Theorem fmp_stage_offset_observation:

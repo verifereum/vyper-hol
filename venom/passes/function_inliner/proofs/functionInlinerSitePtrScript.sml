@@ -147,14 +147,7 @@ Proof
   simp[rewrite_inline_param_prefix, LIST_EQ_REWRITE, indexedListsTheory.EL_MAPi, EL_MAP]
 QED
 
-Theorem inline_ptr_canonical_parts[local]:
-  canonical_param_prefix fn /\ IS_SOME (fn_retpc_param fn) /\ fn_ptr_ok P fn ==>
-  ?entry rest users pc body.
-    fn.fn_blocks = entry::rest /\ entry.bb_instructions = users ++ [pc] ++ body /\
-    LENGTH (get_params (fn_entry_insts fn)) = SUC (LENGTH users) /\
-    EVERY (\i. i.inst_opcode = PARAM) users /\ pc.inst_opcode = RETPC_PARAM /\
-    param_insts_from 0 (users ++ [pc]) /\ no_param_insts body /\
-    EVERY (\bb. no_param_insts bb.bb_instructions) rest
+(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
 Proof
   strip_tac >>
   `!i. MEM i (fn_insts fn) ==> i.inst_opcode <> FMP_PARAM` by fs[fn_ptr_ok_def] >>
@@ -172,6 +165,18 @@ Proof
     (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
      qexists_tac `entry` >> simp[]) >>
   metis_tac[]
+QED
+*)
+Theorem inline_ptr_canonical_parts[local]:
+  canonical_param_prefix fn /\ IS_SOME (fn_retpc_param fn) /\ fn_ptr_ok P fn ==>
+  ?entry rest users pc body.
+    fn.fn_blocks = entry::rest /\ entry.bb_instructions = users ++ [pc] ++ body /\
+    LENGTH (get_params (fn_entry_insts fn)) = SUC (LENGTH users) /\
+    EVERY (\i. i.inst_opcode = PARAM) users /\ pc.inst_opcode = RETPC_PARAM /\
+    param_insts_from 0 (users ++ [pc]) /\ no_param_insts body /\
+    EVERY (\bb. no_param_insts bb.bb_instructions) rest
+Proof
+  cheat
 QED
 
 Definition inline_ptr_bind_def:

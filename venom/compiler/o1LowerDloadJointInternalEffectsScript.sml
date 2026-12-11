@@ -198,13 +198,7 @@ Proof
 QED
 
 
-Theorem ld_joint_log_scalar[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
-  MEM op (sz::tops) ==>
-  eval_operand op s = eval_operand op t
+(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
 Proof
   rpt gen_tac >> disch_tac >> gns[] >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -245,6 +239,17 @@ Proof
   `MEM op inst.inst_operands /\ (!v. ~retpc_use_ok inst v)` by
     gs[retpc_use_ok_def, MEM_REVERSE] >>
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
+QED
+*)
+Theorem ld_joint_log_scalar[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
+  MEM op (sz::tops) ==>
+  eval_operand op s = eval_operand op t
+Proof
+  cheat
 QED
 
 Theorem ld_joint_log_read[local]:

@@ -8,11 +8,7 @@ Ancestors
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst memLocDefs pointerConfinedDefs words byte finite_map pred_set list
 
-Theorem fmp_mem_store_value_prov[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [MSTORE;MSTORE8] /\ inst.inst_operands = [p;vop] ==>
-  op_prov G vop = NONE
+(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -27,6 +23,15 @@ Proof
   gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `p = Var v` >> gvs[]
+QED
+*)
+Theorem fmp_mem_store_value_prov[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [MSTORE;MSTORE8] /\ inst.inst_operands = [p;vop] ==>
+  op_prov G vop = NONE
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_store_operands:

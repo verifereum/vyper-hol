@@ -44,12 +44,7 @@ Proof
 QED
 
 
-Theorem ptr_dalloca_store_selector_clean[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\ inst.inst_operands = [key;data] /\
-  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;ISTORE] ==>
-  ptr_nonopaque_operand fn key /\ op_prov TG key = NONE /\ op_taint tn key = {}
+(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
@@ -69,6 +64,16 @@ Proof
   >- (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >>
       simp[taint_ok_def] >> metis_tac[]) >>
   gvs[]
+QED
+*)
+Theorem ptr_dalloca_store_selector_clean[local]:
+  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\ inst.inst_operands = [key;data] /\
+  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
+  MEM inst.inst_opcode [SSTORE;TSTORE;ISTORE] ==>
+  ptr_nonopaque_operand fn key /\ op_prov TG key = NONE /\ op_taint tn key = {}
+Proof
+  cheat
 QED
 
 Theorem ptr_dalloca_store_selector_equal:

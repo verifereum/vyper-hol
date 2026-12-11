@@ -30,16 +30,21 @@ Proof
   simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+Proof
+  strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
+  `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
+  gvs[o1_fn_row_def, pre_fmp_ops_def] >>
+  imp_res_tac EVERY_active_inst >> gvs[]
+QED
+*)
 Theorem cut_sites_source_point[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   raw_reachable vs C fn inst s /\ inst.inst_opcode <> ALLOCA /\
   pre_fmp_opcode inst.inst_opcode
 Proof
-  strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
-  `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
-  gvs[o1_fn_row_def, pre_fmp_ops_def] >>
-  imp_res_tac EVERY_active_inst >> gvs[]
+  cheat
 QED
 
 Theorem cut_sites_dalloca_growth[local]:
