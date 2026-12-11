@@ -141,7 +141,11 @@ Proof
   metis_tac[entered_active_non_phi]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2006363 proof
+Theorem guarded_source_mul_scalar[local]:
+  guarded_frame_reachable vs C stk PG G tn fn inst s /\
+  inliner_guarded_site_inv D C vs ist /\ active_inst fn inst s /\
+  inst.inst_opcode = MUL /\ MEM b inst.inst_operands ==>
+  op_prov G b = NONE /\ (!v. b = Var v ==> ~retpc_var fn v)
 Proof
   strip_tac >> drule guarded_frame_reachable_plain >> strip_tac >>
   fs[inliner_guarded_site_inv_def] >>
@@ -151,7 +155,10 @@ Proof
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   drule_all frame_reachable_prov_support >> strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     `inst.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   conj_tac
   >- (irule ld_scalar_no_provenance >>
       qexistsl_tac [`P`, `inst`, `fn_pv P fn`] >>
@@ -159,15 +166,6 @@ Proof
   gen_tac >> disch_tac >> gvs[] >>
   irule ld_active_operand_non_retpc >> simp[retpc_use_ok_def] >>
   qexistsl_tac [`inst`,`s`] >> simp[retpc_use_ok_def]
-QED
-*)
-Theorem guarded_source_mul_scalar[local]:
-  guarded_frame_reachable vs C stk PG G tn fn inst s /\
-  inliner_guarded_site_inv D C vs ist /\ active_inst fn inst s /\
-  inst.inst_opcode = MUL /\ MEM b inst.inst_operands ==>
-  op_prov G b = NONE /\ (!v. b = Var v ==> ~retpc_var fn v)
-Proof
-  cheat
 QED
 
 Theorem guarded_target_control_shape[local]:
