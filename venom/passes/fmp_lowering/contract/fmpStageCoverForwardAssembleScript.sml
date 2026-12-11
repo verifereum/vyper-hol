@@ -96,7 +96,7 @@ Proof
   `!k. p <= k /\ k <= j ==>
     pos k = (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn)
              then fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions k +
-                    (case fmp_entry_root_blocks infos fn of
+                    (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                        SOME labels => if MEM lbl labels then 1 else 0 | NONE => 0)
              else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
                     (fmp_stage_root infos ctx fn) lbl bb.bb_instructions k)` by
@@ -121,9 +121,9 @@ Proof
      simp[Abbr `pos`] >>
      drule_all fmpStageControlTheory.fmp_control_source_root >>
      disch_then (fn th => pure_once_rewrite_tac[th]) >>
-     Cases_on `fmp_entry_root_blocks infos fn` >>
+     Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >>
      simp[fmp_stage_tidx_def] >>
-     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+     rename1 `fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels` >>
      Cases_on `MEM lbl labels` >> simp[] >>
      drule_all fmp_cover_interval_opcode >> strip_tac >>
      `~is_param_opcode (EL k bb.bb_instructions).inst_opcode /\
@@ -156,7 +156,8 @@ Proof
        (Induct >> simp[] >> strip_tac >>
         `p <= h+p /\ h+p <= j /\ h <= j-p` by decide_tac >>
         `~((lbl,h+p) IN FDOM (fmp_stage_plan infos ctx fn)) /\
-           (EL (h+p) bb.bb_instructions).inst_opcode <> DALLOCA` by
+           (EL (h+p) bb.bb_instructions).inst_opcode <> DALLOCA /\
+           (EL (h+p) bb.bb_instructions).inst_opcode <> SETFMP` by
           (conj_tac >- metis_tac[fmp_cover_interval_point] >>
            drule_all fmp_cover_interval_opcode >> strip_tac >> gvs[]) >>
         `fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions (SUC (h+p)) =
