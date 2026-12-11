@@ -425,6 +425,8 @@ Triviality concretize_reached_create_size:
     eval_operand sz s = eval_operand sz t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `i.inst_opcode <> SETFMP` by
+    (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` mp_tac >> strip_tac >> simp[]) >>
   drule create_size_operand_scalar >> strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   rename1 `frame_reachable v CT stk PG G un fnT i t` >>
