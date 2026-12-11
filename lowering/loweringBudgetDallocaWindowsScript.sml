@@ -940,7 +940,7 @@ val extend_static_quote = ``\bbs b0 a mids bk r v.
     ~MEM (HD bbs) (bk::mids) /\
     !b j lbl. MEM b bbs /\ j < LENGTH b.bb_instructions /\
       MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
-      MEM lbl (get_successors (EL j b.bb_instructions)) ==>
+      MEM lbl (extend_window_targets (EL j b.bb_instructions)) ==>
       (lbl IN (bk.bb_label INSERT set (MAP (\b. b.bb_label) mids)) <=>
        ^extend_region_quote b0 a mids bk r b j))``;
 
@@ -1020,12 +1020,12 @@ Proof
   Cases_on `b = b0`
   >- (Cases_on `a < j`
       >- (gvs[] >> `SUC a <= j` by decide_tac >>
-          qpat_x_assum `EVERY (\i. EVERY _ (get_successors i)) (DROP _ _)` mp_tac >>
+          qpat_x_assum `EVERY (\i. EVERY _ (extend_window_targets i)) (DROP _ _)` mp_tac >>
           strip_tac >> drule_all every_drop_index_extend >>
           simp[EVERY_MEM] >> metis_tac[]) >>
       gvs[] >> `j <> a` by (strip_tac >> gvs[]) >>
       `j < a /\ a <= LENGTH b.bb_instructions` by decide_tac >>
-      qpat_x_assum `EVERY (\i. EVERY _ (get_successors i)) (TAKE _ _)` mp_tac >>
+      qpat_x_assum `EVERY (\i. EVERY _ (extend_window_targets i)) (TAKE _ _)` mp_tac >>
       strip_tac >> drule_all every_take_index_extend >>
       simp[EVERY_MEM] >> metis_tac[]) >>
   Cases_on `MEM b mids` >> simp[]
@@ -1167,6 +1167,21 @@ Proof
   metis_tac[lookup_block_label]
 QED
 
+Theorem extend_step_target[local]:
+  MEM i.inst_opcode [JMP; JNZ; DJMP] /\ step_inst fuel ctx i s = OK t ==>
+  MEM t.vs_current_bb (extend_window_targets i)
+Proof
+  strip_tac >> fs[] >>
+  gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs(),
+      jump_to_def, extend_window_targets_def, get_successors_def,
+      is_terminator_def, get_label_def, DROP] >>
+  drule extract_labels_all_labels >> strip_tac >>
+  drule_all extract_labels_eq_map >> strip_tac >>
+  `FILTER IS_SOME (MAP get_label label_ops) = MAP get_label label_ops` by
+    simp[FILTER_EQ_ID, EVERY_MAP] >>
+  fs[MAP_MAP_o]
+QED
+
 Theorem extend_jump_protected[local]:
   ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
   ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
@@ -1185,10 +1200,8 @@ Proof
   rename1 `lookup_block t.vs_current_bb fn.fn_blocks = SOME dest` >>
   `MEM i.inst_opcode [JMP; JNZ; DJMP]` by
      (simp[] >> metis_tac[step_inst_ok_terminator_jump]) >>
-  `MEM t.vs_current_bb (get_successors i)` by
-    (`step_inst_base i s = OK u` by
-       (Cases_on `i.inst_opcode = INVOKE` >> fs[step_inst_non_invoke, is_terminator_def]) >>
-     metis_tac[step_inst_base_term_succs]) >>
+  `MEM t.vs_current_bb (extend_window_targets i)` by
+    metis_tac[extend_step_target] >>
   drule_all (BETA_RULE extend_entered_protected) >> strip_tac >>
   `EVERY (\b. MEM b fn.fn_blocks) (bk::mids)` by simp[] >>
   drule_all extend_target_member >> strip_tac >>

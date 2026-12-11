@@ -184,8 +184,10 @@ Proof
   drule_all (Q.INST [`n` |-> `n + 6`, `i` |-> `effect`, `p` |-> `q`]
     lower_budget_window_index_next) >> strip_tac >>
   `?ws. eval_operands effect.inst_operands q.bp_state = SOME ws` by
-    (qpat_x_assum `step_inst_base effect q.bp_state = _` mp_tac >>
-     fs[MEM, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+    (qpat_assum `MEM effect.inst_opcode [CREATE; CREATE2]`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+     qpat_x_assum `step_inst_base effect q.bp_state = _` mp_tac >>
+     simp[step_inst_base_opcode_eqs, AllCaseEqs()] >>
      rpt strip_tac >> fs[eval_operands_def]) >>
   `p.bp_state.vs_inst_idx = SUC (LENGTH prefix + 4) /\
     LENGTH prefix + 4 < LENGTH bb.bb_instructions` by fs[] >>
