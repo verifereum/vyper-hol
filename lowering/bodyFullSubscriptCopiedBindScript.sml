@@ -23,18 +23,6 @@ Ancestors
   bodyFullAssignAttrStorageSource[qualified] bodyCreateOperandReplay[qualified]
   gasOutcomeFullBindMods gasOutcomeFullBindLandsMods[qualified] gasExemptCertMods
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  qpat_x_assum `compile_expr _ _ (Subscript _ _ _) _ = _` mp_tac >>
-  simp[Once (cj 1 compile_expr_raw_def), compile_expr_body_def,
-       compile_subscript_def, lower_value_def,
-       exprCallBoundsTheory.expr_child_callback_def,
-       comp_bind_def, comp_return_def, expr_size_def, expr_type_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-*)
 Theorem compile_expr_copied_array_subscript[local]:
   compile_expr cenv ty (Subscript ann obj idx) sa = (vv,sb) /\
   place_type cenv obj = ValPT (ArrayT et bd) /\
@@ -57,7 +45,14 @@ Theorem compile_expr_copied_array_subscript[local]:
          (if (case bd of Fixed _ => F | Dynamic _ => T)
           then [vv_operand cvv; iop; Lit 1w] else []))
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `compile_expr _ _ (Subscript _ _ _) _ = _` mp_tac >>
+  simp[Once (cj 1 compile_expr_raw_def), compile_expr_body_def,
+       compile_subscript_def, lower_value_def,
+       exprCallBoundsTheory.expr_child_callback_def,
+       comp_bind_def, comp_return_def, expr_size_def, expr_type_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem copied_array_suffix_extends[local]:
@@ -447,7 +442,8 @@ Resume subscript_copied_bind_caller_frames[base_success]:
            CONJ path o CONJ no_phi)))) >>
      simp[] >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qpat_x_assum `cvv = LocatedValue _ _` SUBST_ALL_TAC >>
-  fs[contextTheory.vv_location_def, contextTheory.vv_operand_def, contextTheory.mk_ptr_def] >>
+  fs[contextTheory.vv_location_def, contextTheory.vv_operand_def,
+     contextTheory.vv_refs_def, contextTheory.mk_ptr_def] >>
   irule gasOutcomeFullBindLandsModsTheory.gas_outcome_full_mods_bind_lands >>
   rpt conj_tac
   >~ [`gas_marked_exec _ _ _ _ _ _ _ _`]
@@ -590,13 +586,14 @@ Resume subscript_copied_bind_caller_frames[index_success]:
        (assume_tac o cj 1 o REWRITE_RULE [wb_frame_def]) >>
      irule exprSimPropsTheory.pure_frame_trans >> simp[] >>
      qexistsl [`mid`,`sc`,`u`] >> simp[]) >>
-  first_assum irule >> rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
-  goal_assum (drule_at (Pat `compile_expr ce ty obj sa = _`)) >>
-  goal_assum (drule_at (Pat `compile_snapshot_vv ce T bvv sm = _`)) >>
-  rpt (goal_assum (drule_at Any)) >> simp[contextTheory.mk_ptr_def] >>
-  qexistsl [`t`,`u`] >> simp[contextTheory.mk_ptr_def] >>
-  qpat_assum `vv_own _ _ _ _ _ _ _ (LocatedValue _ (mk_ptr _ _)) _`
-    (ACCEPT_TAC o REWRITE_RULE [contextTheory.mk_ptr_def])
+  qpat_assum `!st sa sm sc si sb bvv iop dst s0 G0 tn0 gs raw mid saved s ic u
+                 key fin z Gi tni q w. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
+    (qspecl_then [`st0`,`sa`,`sm`,`sc`,`si`,`sb`,`bvv`,`iop`,`dst`,`s0`,`G0`,`tn0`,
+                  `gas_explicit marks s0.vs_gas_readings`,`tv`,`mid`,`saved`,`t`,
+                  `gas_explicit imarks u.vs_gas_readings`,`u`,`v`,`fin`,`it`,
+                  `Gi`,`tni`,`q`,`w`] mp_tac) >>
+  impl_tac >- fs[contextTheory.mk_ptr_def] >>
+  disch_then ACCEPT_TAC
 QED
 
 Finalise subscript_copied_bind_caller_frames

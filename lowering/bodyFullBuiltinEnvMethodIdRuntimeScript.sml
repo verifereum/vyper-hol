@@ -152,9 +152,14 @@ Proof
        (irule_at Any) >>
      simp[] >> irule gas_shadow_stmt_lower_value_env) >>
   `fn_has_code shadow_sa ss shadow_func` by
-    (`cs_extends shadow_sa ss` by metis_tac[cj 2 compile_expr_grows] >>
-     `cs_extends ss shadow_sb` by metis_tac[fragExecTheory.cs_appends_def] >>
-     metis_tac[fragExecTheory.fn_has_code_split]) >>
+    (`cs_extends shadow_sa ss` by
+       (qpat_assum `lower_value _ _ _ _ shadow_sa = (x,ss)`
+          (mp_tac o MATCH_MP (cj 2 compile_expr_grows)) >> simp[]) >>
+     `cs_extends ss shadow_sb` by
+       (qpat_assum `cs_appends (compile_method_id_runtime _ _ _)`
+          (qspecl_then [`ss`, `op`, `shadow_sb`] mp_tac o
+           REWRITE_RULE [fragExecTheory.cs_appends_def]) >> simp[]) >>
+     drule_all fragExecTheory.fn_has_code_split >> simp[]) >>
   qpat_x_assum `expr_sim_full _ _ _ _ e es`
     (mp_tac o REWRITE_RULE [expr_sim_full_def]) >>
   disch_then (qspecl_then [`st0`, `sa`, `sm`, `shadow_sa`, `ss`, `x`,

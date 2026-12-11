@@ -806,11 +806,14 @@ Resume subscript_array_framed_code_full[fixed_selection]:
      (impl_tac >- simp[]) >> disch_tac >>
      drule_all body_full_path_alloca_history >> simp[]) >>
   irule gas_outcome_full_mods_no_exempt >>
-  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`) code_array_selected_outcome_tail >>
+  simp_tac (srw_ss()) [contextTheory.mk_ptr_def] >>
+  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+    (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def] code_array_selected_outcome_tail) >>
   simp[ignore_bind_def,bind_def,return_def] >>
   qexistsl_tac [`tnf`, `sf`, `Gf`] >>
   simp[] >> rpt strip_tac >>
-  asm "child_post" (qspec_then `H` mp_tac) >> simp[]
+  irule (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def] vv_post_mk_ptr_refs) >>
+  asm "child_post" (qspec_then `H` mp_tac) >> simp[contextTheory.mk_ptr_def]
 QED
 
 Resume subscript_array_framed_code_full[dynamic_selection]:
@@ -1027,11 +1030,14 @@ Resume subscript_array_framed_code_full[dynamic_selection]:
      (impl_tac >- simp[]) >> disch_tac >>
      drule_all body_full_path_alloca_history >> simp[]) >>
   irule gas_outcome_full_mods_no_exempt >>
-  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`) code_array_selected_outcome_tail >>
+  simp_tac (srw_ss()) [contextTheory.mk_ptr_def] >>
+  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+    (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def] code_array_selected_outcome_tail) >>
   simp[ignore_bind_def,bind_def,return_def] >>
   qexistsl_tac [`tnf`, `sf`, `Gf`] >>
   simp[] >> rpt strip_tac >>
-  asm "child_post" (qspec_then `H` mp_tac) >> simp[]
+  irule (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def] vv_post_mk_ptr_refs) >>
+  asm "child_post" (qspec_then `H` mp_tac) >> simp[contextTheory.mk_ptr_def]
 QED
 
 Resume subscript_array_framed_code_full[rejected_selection]:

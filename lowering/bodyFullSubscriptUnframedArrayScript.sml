@@ -650,11 +650,11 @@ Resume subscript_unframed_array_vv_full[copied_dynamic]:
   once_rewrite_tac[GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   simp[mk_ptr_def, vv_location_def, vv_operand_def, post_value_type_def] >>
   irule (SIMP_RULE (srw_ss()) [mk_ptr_def, vv_location_def, vv_operand_def,
-                               post_value_type_def] subscript_dynamic_value_select_full) >>
+                               post_value_type_def] subscript_dynamic_value_select_refs_full) >>
   simp[] >>
   qexistsl [`w`,`b`,`Var q`,`ArrayT et (Dynamic n)`,`0`,`iop`,`si`,`si`,`psz`] >>
   fs[GSYM mk_ptr_def, elem_size_in_location_def, is_slot_addressed_def, word_scale_def,
-     valueEncodingTheory.type_memory_size_def]
+     valueEncodingTheory.type_memory_size_def, venomStateTheory.eval_operand_def]
 QED
 
 Finalise subscript_unframed_array_vv_full
