@@ -446,7 +446,30 @@ Theorem lower_budget_headroom_history_certificate:
         lower_event_consumes (EL (pair n) h) ==>
       ?fn ai pre op sz post. lower_alloc_record h n fn ai pre op sz post)
 Proof
-  cheat
+  strip_tac >>
+  `!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
+       lower_history_window h q n` by
+    (rpt strip_tac >> drule_all lower_budget_alloc_event >> strip_tac >>
+     drule_all lower_budget_path_at_base_step >> strip_tac >>
+     `MEM p.bp_fn ctx.ctx_functions` by
+       metis_tac[lower_budget_path_current_fn_mem] >>
+     `ALL_DISTINCT (fn_labels p.bp_fn)` by metis_tac[] >>
+     `raw_call_dalloca_window p.bp_fn i p.bp_state \/
+      create_copy_dalloca_window p.bp_fn i p.bp_state \/
+      create_blueprint_dalloca_window p.bp_fn i p.bp_state \/
+      extend_dalloca_window p.bp_fn i p.bp_state` by metis_tac[]
+     >- metis_tac[lower_budget_raw_call_recorded_window]
+     >- metis_tac[lower_budget_create_copy_recorded_window]
+     >- metis_tac[lower_budget_blueprint_recorded_window] >>
+     metis_tac[lower_budget_extend_recorded_window]) >>
+  `!r. r < LENGTH h /\ lower_event_sets_fmp (EL r h) ==>
+       ?a. lower_history_restored h a r` by
+    (rpt strip_tac >> drule_all lower_budget_setfmp_recorded_restore >> simp[]) >>
+  drule_all lower_history_pairs_from_recorded_windows >>
+  disch_then (qx_choose_then `pair` strip_assume_tac) >>
+  `!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==> pair n < LENGTH h` by
+    (fs[lower_history_current_def] >> metis_tac[]) >>
+  qexists_tac `pair` >> metis_tac[]
 QED
 
 Theorem lower_budget_dynamic_history_certificate:
