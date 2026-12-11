@@ -6,12 +6,6 @@ Ancestors
 Libs
   BasicProvers
 
-Definition array_is_mutable_def[simp]:
-  array_is_mutable (DynArrayV _) = T ∧
-  array_is_mutable (SArrayV _) = T ∧
-  array_is_mutable (TupleV _) = F
-End
-
 Definition array_is_dynamic_def[simp]:
   array_is_dynamic (DynArrayV _) = T ∧
   array_is_dynamic (SArrayV _) = F ∧
@@ -25,7 +19,7 @@ End
 (* ============================================================
    array_set: extract the resulting array_value from array_set_index
 
-   When array_is_mutable a ∧ valid_index tv a k, we have:
+   When valid_index tv a k, we have:
      array_set_index tv a k v = INL (ArrayV (array_set tv a k v))
 
    This lets the simplifier eliminate case expressions over
@@ -79,7 +73,7 @@ Proof
 QED
 
 Theorem array_set_index_valid:
-  ∀tv a i v. array_is_mutable a ∧ valid_index tv a i ⇒ ∃a'. array_set_index tv a i v = INL (ArrayV a')
+  ∀tv a i v. valid_index tv a i ⇒ ∃a'. array_set_index tv a i v = INL (ArrayV a')
 Proof
   rpt gen_tac \\ simp[valid_index_def] \\ strip_tac
   \\ drule integerTheory.NUM_POSINT_EXISTS \\ strip_tac \\ gvs[]
@@ -244,7 +238,7 @@ QED
 
 Theorem assign_subscripts_array_replace:
   ∀tv a k v.
-    array_is_mutable a ∧ valid_index tv a k ⇒
+    valid_index tv a k ⇒
     assign_subscripts tv (ArrayV a) [ValueSubscript (IntV k)] (Replace v) =
     array_set_index tv a k v
 Proof
@@ -262,7 +256,7 @@ QED
 
 Theorem assign_array_read_same:
   ∀tv av i v.
-    array_is_mutable av ∧ valid_index tv av i ⇒
+    valid_index tv av i ⇒
     ∃av'. assign_subscripts tv (ArrayV av) [ValueSubscript (IntV i)] (Replace v) =
             INL (ArrayV av') ∧
           array_index tv av' i = SOME v
@@ -275,16 +269,6 @@ Proof
   qexists_tac `av'` >>
   simp[Once assign_subscripts_def, assign_subscripts_def] >>
   metis_tac[array_index_after_set_same]
-QED
-
-Theorem array_set_index_is_mutable:
-  ∀tv a i v a'.
-    array_set_index tv a i v = INL (ArrayV a') ⇒
-    array_is_mutable a'
-Proof
-  rpt gen_tac >> Cases_on `a` >>
-  FULL_SIMP_TAC (srw_ss()) [array_set_index_def, LET_THM, array_is_mutable_def] >>
-  rpt (PURE_TOP_CASE_TAC >> FULL_SIMP_TAC (srw_ss()) [array_is_mutable_def])
 QED
 
 Theorem valid_index_after_set_index:
@@ -300,7 +284,7 @@ QED
 (* Key theorem: array_set_index returns INL (ArrayV (array_set ...)) *)
 Theorem array_set_index_INL:
   ∀tv a k v.
-    array_is_mutable a ∧ valid_index tv a k ⇒
+    valid_index tv a k ⇒
     array_set_index tv a k v = INL (ArrayV (array_set tv a k v))
 Proof
   rpt strip_tac >>
@@ -310,19 +294,9 @@ Proof
 QED
 
 (* Properties of array_set *)
-Theorem array_set_is_mutable:
-  ∀tv a k v.
-    array_is_mutable a ∧ valid_index tv a k ⇒
-    array_is_mutable (array_set tv a k v)
-Proof
-  rpt strip_tac >>
-  drule_all array_set_index_INL >>
-  metis_tac[array_set_index_is_mutable]
-QED
-
 Theorem array_set_valid_index:
   ∀tv a k v j.
-    array_is_mutable a ∧ valid_index tv a k ∧ valid_index tv a j ⇒
+    valid_index tv a k ∧ valid_index tv a j ⇒
     valid_index tv (array_set tv a k v) j
 Proof
   rpt strip_tac >>
@@ -333,7 +307,7 @@ QED
 
 Theorem array_set_length:
   ∀tv a k v.
-    array_is_mutable a ∧ valid_index tv a k ⇒
+    valid_index tv a k ⇒
     array_length tv (array_set tv a k v) = array_length tv a
 Proof
   rpt strip_tac >>
@@ -344,7 +318,7 @@ QED
 
 Theorem array_set_index_same:
   ∀tv a k v.
-    array_is_mutable a ∧ valid_index tv a k ⇒
+    valid_index tv a k ⇒
     array_index tv (array_set tv a k v) k = SOME v
 Proof
   rpt strip_tac >>
@@ -355,7 +329,7 @@ QED
 
 Theorem array_set_index_other:
   ∀tv a k v j.
-    array_is_mutable a ∧ valid_index tv a k ∧ j ≠ k ⇒
+    valid_index tv a k ∧ j ≠ k ⇒
     array_index tv (array_set tv a k v) j = array_index tv a j
 Proof
   rpt strip_tac >>
@@ -415,7 +389,7 @@ QED
 (* assign_subscripts with Replace reduces to INL (ArrayV (array_set ...)) *)
 Theorem assign_subscripts_replace_INL:
   ∀tv a k v.
-    array_is_mutable a ∧ valid_index tv a k ⇒
+    valid_index tv a k ⇒
     assign_subscripts tv (ArrayV a) [ValueSubscript (IntV k)] (Replace v) =
     INL (ArrayV (array_set tv a k v))
 Proof
@@ -435,16 +409,10 @@ val assign_subscripts_update_ss =
    make_array_value properties — abstract characterization
 
    These lemmas let callers reason about make_array_value results
-   (mutability, length) without expanding into the sparse SArrayV
+   (length) without expanding into the sparse SArrayV
    representation, preventing unwanted interaction with
    array_set_sarray / insert_sarray_def.
    ============================================================ *)
-
-Theorem make_array_value_is_mutable:
-  ∀t n vs. array_is_mutable (make_array_value t (Fixed n) vs)
-Proof
-  simp[make_array_value_def]
-QED
 
 Theorem make_array_value_length:
   ∀t n vs. array_length (ArrayTV t (Fixed n)) (make_array_value t (Fixed n) vs) = n

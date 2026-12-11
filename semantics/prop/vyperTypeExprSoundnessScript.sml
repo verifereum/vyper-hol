@@ -105,7 +105,11 @@ Definition target_path_step_type_def:
           attribute_type env.type_defs (StructT s) id = SOME field_ty
     | _ => F) /\
   (target_path_step_type env (Type (BaseT b)) sb next_vt <=> F) /\
-  (target_path_step_type env (Type (TupleT ts)) sb next_vt <=> F) /\
+  (target_path_step_type env (Type (TupleT ts)) sb next_vt <=>
+    case sb of
+    | ValueSubscript (IntV i) =>
+        0 <= i /\ Num i < LENGTH ts /\ next_vt = Type (EL (Num i) ts)
+    | _ => F) /\
   (target_path_step_type env (Type (FlagT name)) sb next_vt <=> F) /\
   (target_path_step_type env (Type NoneT) sb next_vt <=> F)
 End
