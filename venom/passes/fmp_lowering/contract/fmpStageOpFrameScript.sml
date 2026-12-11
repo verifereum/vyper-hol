@@ -84,7 +84,7 @@ Proof
        fmp_apply_effect_def] >> gvs[]
 QED
 
-Triviality fmp_frame_covers_live_step:
+Theorem fmp_frame_covers_live_step:
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
   fn_static_ptr_ok P fn /\ fn_inst_wf fn /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
