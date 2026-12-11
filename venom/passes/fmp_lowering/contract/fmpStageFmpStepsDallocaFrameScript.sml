@@ -8,14 +8,16 @@ Ancestors
   livenessDefs venomWf fmpStageDallocaInput fmpRestoreEraseShape fmpRestoreErase
   fmpRestoreEraseProps
 
-Theorem fmp_dalloca_frame:
- fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
- frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+Theorem fmp_dalloca_frame_at:
+ wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ all_reachable fn /\
+ MEM s.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
+ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ active_inst fn inst s /\
+ (!v b z. MEM v (live_vars_at live s.vs_current_bb eidx) /\
+    FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b + z <= w2n s.vs_fmp) /\
  ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
  step_inst k C inst s = OK s1 /\
  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
- eb = fmp_frame_base raw0 stk /\
  fmp_stage_lowered infos ctx runner fn fn' /\
  fmp_stage_root infos ctx fn = SOME (rl,rp) /\
  ~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp) /\
@@ -52,9 +54,6 @@ Theorem fmp_dalloca_frame:
    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
 Proof
   strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn /\ all_reachable fn` by
-    fs[o1PassContractTheory.o1_fn_shape_def, o1PassContractTheory.make_ssa_input_ok_def] >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
     metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
   `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
@@ -80,13 +79,10 @@ Proof
   qpat_x_assum `erased = strip_dalloca_restores fn` SUBST_ALL_TAC >>
   qpat_x_assum `eidx = fmp_erased_index _ _` SUBST_ALL_TAC >>
   qpat_x_assum `live = liveness_analyze _` SUBST_ALL_TAC >>
-  drule_all fmp_dalloca_ledger_step >> strip_tac >>
+  drule_all fmp_dalloca_ledger_step_at >>
+  disch_then (qspec_then `PG` strip_assume_tac) >>
   `EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned] /\
    ~MEM runner (fn_ir_vars fn)` by fs[] >>
-  `EVERY wf_function C.ctx_functions` by
-    gvs[fmp_stage_ctx_def, o1PassContractTheory.o1_ctx_shape_def,
-        o1PassContractTheory.o1_fn_shape_def, EVERY_MEM] >>
-  drule_all fmp_source_erased_reachable >> strip_tac >>
   `inst.inst_opcode <> SETFMP` by simp[] >>
   qabbrev_tac `live = live_vars_at (liveness_analyze (strip_dalloca_restores fn))
     s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)` >>
@@ -400,10 +396,13 @@ Proof
      qpat_x_assum `!ys top floor. _ ==> EVERY _ ys` irule >>
      simp[] >> qexists `head_x.fr_lo` >> gvs[]) >>
   `fmp_reclaim_states infos' (strip_dalloca_restores fn) = SOME states` by metis_tac[] >>
-  `fn_inst_wf fn` by fs[o1PassContractTheory.o1_fn_shape_def] >>
   `fmp_is_reclaim_point infos' inst` by simp[fmpReclaimDefsTheory.fmp_is_reclaim_point_def] >>
+  `MEM inst (fn_insts fn)` by
+    (simp[venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> qexists `bb` >>
+     simp[] >> metis_tac[EL_MEM]) >>
   `MEM inst (fn_insts (strip_dalloca_restores fn))` by
-    fs[strip_dalloca_restores_insts, MEM_FILTER] >>
+    (pure_rewrite_tac[strip_dalloca_restores_insts, MEM_FILTER] >>
+     conj_tac >- simp[] >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `!i p live en st. MEM i (fn_insts (strip_dalloca_restores fn)) ==> _`
     (qspecl_then [`inst`, `(s.vs_current_bb,fmp_erased_index bb.bb_instructions s.vs_inst_idx)`,
       `liveness_analyze (strip_dalloca_restores fn)`, `env`, `st`] mp_tac) >>
@@ -455,4 +454,76 @@ Proof
   qpat_assum `!floor base. fmp_frontier_rel floor base lo _ ==> _`
     (drule_then strip_assume_tac) >>
   simp[fmp_stage_frontier_def]
+QED
+
+Theorem fmp_dalloca_frame:
+ fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+ frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+ ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
+ step_inst k C inst s = OK s1 /\
+ fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
+ fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
+ eb = fmp_frame_base raw0 stk /\
+ fmp_stage_lowered infos ctx runner fn fn' /\
+ fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+ ~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp) /\
+ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+ erased = strip_dalloca_restores fn /\
+ eidx = fmp_erased_index bb.bb_instructions s.vs_inst_idx /\
+ live = liveness_analyze erased /\
+ fmp_base_analyze (fn_insts erased) = SOME env /\
+ fmp_reclaim_states infos erased = SOME states /\
+ df_at NONE states s.vs_current_bb eidx = SOME st /\
+ MAP (\r. r.fr_mark) regions =
+   SND (fmp_pop_at infos erased live env (s.vs_current_bb,eidx) inst st) /\
+ fmp_ledger_ok (fn_insts fn) env t lo regions /\
+ EVERY (\r. elo <= r.fr_lo) regions /\
+ fmp_ledger_link sm eb lo regions /\ fmp_frame_covers sm env eb lo
+   (DRESTRICT G (set (live_vars_at live s.vs_current_bb eidx))) /\
+ ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
+ EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned;runner] /\
+ EVERY (\v. ~MEM v (MAP (\r. r.fr_mark) regions))
+   [plus31;mask;aligned;runner;out] /\
+ w2n s.vs_fmp + z < dimword (:256) /\ lo+z < dimword (:256) /\
+ s1 = update_var out s.vs_fmp
+   (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
+ t1 = (update_var runner (n2w (lo+z))
+   (update_var out (n2w lo)
+    (update_var aligned a (update_var mask m (update_var plus31 p t)))))
+   with vs_inst_idx := j /\
+ j = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+   (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions
+   (SUC s.vs_inst_idx) /\
+ sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) ==>
+ fmp_frame_rel sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
+   (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
+   (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
+Proof
+  strip_tac >>
+  qpat_x_assum `erased = strip_dalloca_restores fn` SUBST_ALL_TAC >>
+  qpat_x_assum `eidx = fmp_erased_index _ _` SUBST_ALL_TAC >>
+  qpat_x_assum `live = liveness_analyze _` SUBST_ALL_TAC >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `wf_function fn /\ fn_inst_wf fn /\ all_reachable fn` by
+    fs[o1PassContractTheory.o1_fn_shape_def, o1PassContractTheory.make_ssa_input_ok_def] >>
+  `EVERY wf_function C.ctx_functions` by
+    gvs[fmp_stage_ctx_def, o1PassContractTheory.o1_ctx_shape_def,
+        o1PassContractTheory.o1_fn_shape_def, EVERY_MEM] >>
+  drule_all fmp_source_erased_reachable >> strip_tac >>
+  drule_all fmp_stage_frame_sites >> simp[] >> strip_tac >>
+  `!v b z. MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+       s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) /\
+       FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b + z <= w2n s.vs_fmp` by
+    (rpt strip_tac >> rename1 `FLOOKUP G v = SOME (b,width)` >>
+     qpat_assum `!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z /\ MEM v _ ==> _`
+       (qspecl_then [`v`, `b`, `width`] mp_tac) >> fs[]) >>
+  mp_tac (Q.INST [`erased` |-> `strip_dalloca_restores fn`,
+    `eidx` |-> `fmp_erased_index bb.bb_instructions s.vs_inst_idx`,
+    `live` |-> `liveness_analyze (strip_dalloca_restores fn)`]
+    fmp_dalloca_frame_at) >>
+  simp[] >>
+  (impl_tac >-
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `~(s.vs_current_bb = rl /\ _)` mp_tac >> simp[NoAsms])) >>
+  simp[]
 QED
