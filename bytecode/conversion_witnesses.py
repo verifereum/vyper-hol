@@ -32,7 +32,8 @@ def prepare(repo: Path, output: Path, *, check: bool) -> None:
     sources = sorted((corpus / "checker-sources").glob("*.vy"))
     for source in sources:
         raw = output / (source.stem + ".raw.json")
-        raw.write_text(run(["vyper", "-f", "annotated_ast,layout", str(source)]))
+        raw.write_text(run([str(repo / "tools/vyper_annotated_ast.py"),
+                             "-f", "annotated_ast,layout", str(source)]))
         generated = output / (source.stem + ".json")
         run(["python3", str(repo / "tests/sanitize_check_contract_json.py"),
              str(raw), str(generated), "--replace", str(source.parent) + "/="])

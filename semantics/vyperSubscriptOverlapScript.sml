@@ -415,7 +415,7 @@ End
 
 Definition constant_decl_def:
   constant_decl id [] = F ∧
-  constant_decl id (VariableDecl _ (Constant _) id' _ _ :: tls) =
+  constant_decl id (VariableDecl _ (Constant _ _) id' _ _ :: tls) =
     (id' = id ∨ constant_decl id tls) ∧
   constant_decl id (_ :: tls) = constant_decl id tls
 End

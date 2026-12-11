@@ -118,7 +118,8 @@ def export(source: Path):
     """The witness-suite export of one source, or None if Vyper rejects it."""
     source = source.resolve()  # the sanitizer strips the absolute directory
     stem = source.with_suffix("")
-    raw = run(["vyper", "-f", "annotated_ast,layout", str(source)])
+    raw = run([str(ROOT / "tools/vyper_annotated_ast.py"),
+                             "-f", "annotated_ast,layout", str(source)])
     if raw.returncode != 0:
         return [vyper_error(raw.stderr)]
     raw_path = stem.with_suffix(".raw.json")
