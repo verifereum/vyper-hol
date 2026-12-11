@@ -3,7 +3,16 @@ Ancestors
   fmpStepPredicateTransport fmpStepRewriteOrigin fmpStepBridge
   fmpEntryRootPhase fmpLowerDefs fmpLowerProps o1PassContract o1ComposeSupport
   venomPassDispatcher venomInstProps venomWf venomLayout venomState venomInst callLayoutDefs
-  fmpWfDefs venomPassSchedule finite_map words list
+  fmpWfDefs venomPassSchedule fmpRestoreErase fmpRestoreEraseShape finite_map words list
+
+Triviality pre_fmp_no_initial:
+  pre_fmp_syntax_ok fn /\
+  MEM i (fn_insts fn) ==> i.inst_opcode <> INITIAL_FMP
+Proof
+  simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  strip_tac >> first_x_assum drule >>
+  Cases_on `i.inst_opcode` >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+QED
 
 (* Proof before the SETFMP redraft - scratch break count, job 1997960 proof
 Proof
@@ -58,7 +67,7 @@ Proof
       drule_all fmp_entry_seed_bounds >> simp[w2n_n2w])
   >~ [`fmp_lower_inst`]
   >- (rpt strip_tac >>
-      `i.inst_opcode <> INITIAL_FMP` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >>
+      drule_all pre_fmp_no_initial >> strip_tac >>
       gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, EVERY_MEM, MEM_APPEND])
   >~ [`fmp_emit_restores`]
   >- (simp[EVERY_MEM] >> rpt strip_tac >>
@@ -70,7 +79,7 @@ Proof
       >~ [`OPTION_TO_LIST pc`] >>
       Cases_on `pc` >> gvs[OPTION_TO_LIST_def] >>
       imp_res_tac split_fmp_entry_retpc_opcode >> fs[]) >>
-  fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
+  simp[EVERY_MEM] >> rpt strip_tac >> drule_all pre_fmp_no_initial >> simp[]
 QED
 *)
 Theorem fmp_lower_function_root_room[local]:
@@ -116,6 +125,14 @@ Proof
         gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
      metis_tac[]) >>
   drule fmp_fn_pass_step_result >> strip_tac >>
+  `pre_fmp_syntax_ok (strip_dalloca_restores src)` by
+    metis_tac[fmp_strip_pre_fmp_syntax] >>
+  `(fn_is_context_entry (strip_ctx_dalloca_restores observed.cu_context)
+      (strip_dalloca_restores src) ==>
+    !lbl bound. FLOOKUP (strip_dalloca_restores src).fn_bb_eom lbl = SOME bound ==>
+       bound <= eom)` by
+    (fs[strip_ctx_dalloca_restores_def, strip_dalloca_restores_def,
+        fn_is_context_entry_def] >> metis_tac[]) >>
   drule_all fmp_lower_function_root_room >> simp[EVERY_MEM] >>
   metis_tac[]
 QED
