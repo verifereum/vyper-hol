@@ -7,42 +7,6 @@ Ancestors
   frameJointTaint frameDemandOwnership frameDemandLastWrite frameOriginReachable frameJointTrace frameJointTransition
   frameActivationSeparation frameActivationCache frameIncomingArgument venomInst o1PassContract cfgWf venomWf finite_map list arithmetic
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `joint_config_reachable vs0 C
-    (JointConfig stk PG G tn fn inst s oms om hs h)` by
-    (drule frameJointTraceTheory.joint_trace_reachable_at >> disch_then (qspec_then `m` mp_tac) >> simp[]) >>
-  `joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h` by
-    gvs[joint_config_reachable_def] >>
-  `origin_frame_reachable vs0 C stk PG G tn fn inst s oms om` by
-    metis_tac[joint_origin_history_erasure] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    metis_tac[origin_frame_erasure] >>
-  `access_ok lo G fn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
-    d owner aid (b,sz)` by metis_tac[LESS_EQ_REFL] >>
-  `?q'. joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h)
-    (EL m es) q'` by
-    (drule joint_trace_edge_at >> disch_then (qspec_then `m` mp_tac) >> simp[] >>
-     metis_tac[]) >>
-  `byte IN joint_writes (JointConfig stk PG G tn fn inst s oms om hs h) (EL m es)`
-    by metis_tac[] >>
-  `m <= LENGTH es` by decide_tac >>
-  `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
-  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
-  `ctx_has_dalloca C ==>
-     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
-  `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
-    (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
-  drule_all joint_write_owner_identity_upto >> strip_tac >>
-  drule_all origin_frame_current_lookup >> strip_tac >>
-  Cases_on `tag`
-  >- suspend "local"
-  >- suspend "incoming"
-  >> suspend "dynamic"
-QED
-*)
 Theorem joint_write_past_owner_generator:
   joint_trace vs0 C q0 es qs q /\ o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C q /\
   EVERY ssa_form C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
@@ -62,10 +26,45 @@ Theorem joint_write_past_owner_generator:
       (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner)
       mems instc
 Proof
-  cheat
+  strip_tac >>
+  `joint_config_reachable vs0 C
+    (JointConfig stk PG G tn fn inst s oms om hs h)` by
+    (drule frameJointTraceTheory.joint_trace_reachable_at >> disch_then (qspec_then `m` mp_tac) >> simp[]) >>
+  `joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h` by
+    gvs[joint_config_reachable_def] >>
+  `origin_frame_reachable vs0 C stk PG G tn fn inst s oms om` by
+    metis_tac[joint_origin_history_erasure] >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    metis_tac[origin_frame_erasure] >>
+  `activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
+    d owner aid (b,sz)` by metis_tac[LESS_EQ_REFL] >>
+  `?q'. joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h)
+    (EL m es) q'` by
+    (drule joint_trace_edge_at >> disch_then (qspec_then `m` mp_tac) >> simp[] >>
+     metis_tac[]) >>
+  `byte IN joint_writes (JointConfig stk PG G tn fn inst s oms om hs h) (EL m es)`
+    by metis_tac[] >>
+  `m <= LENGTH es` by decide_tac >>
+  `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
+  `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `source_memory_write_ranges inst s <> []` by
+    (strip_tac >> drule frameWriteOwnershipTheory.joint_writes_source_subset >>
+     simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
+     qexists_tac `byte` >> simp[]) >>
+  drule_all_then strip_assume_tac frame_reachable_write_while >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
+  `ctx_has_dalloca C ==>
+     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+  `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
+    (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
+  drule_all joint_write_owner_identity_upto >> strip_tac >>
+  drule_all origin_frame_current_lookup >> strip_tac >>
+  Cases_on `tag`
+  >- suspend "local"
+  >- suspend "incoming"
+  >> suspend "dynamic"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume joint_write_past_owner_generator[local]:
   rename1 `FLOOKUP om v = SOME (OriginLocal localid,(b,sz))` >>
   `FLOOKUP s.vs_allocas localid = SOME (b,sz)` by
@@ -91,9 +90,7 @@ Resume joint_write_past_owner_generator[local]:
   qexists_tac `m` >>
   goal_assum (drule_at (Pat `EL _ _ = JointConfig _ _ _ _ _ _ _ _ _ _ _`)) >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume joint_write_past_owner_generator[incoming]:
   `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
   `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by
@@ -120,19 +117,14 @@ Resume joint_write_past_owner_generator[incoming]:
   goal_assum (drule_at (Pat `EL _ _ = JointConfig _ _ _ _ _ _ _ _ _ _ _`)) >>
   simp[] >> decide_tac
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume joint_write_past_owner_generator[dynamic]:
   drule_all origin_frame_dynamic_site_upto >> strip_tac >>
   `b + sz <= w2n vs0.vs_initial_fmp` by metis_tac[] >>
   qpat_x_assum `_ <= FST _` mp_tac >> simp[] >> decide_tac
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise joint_write_past_owner_generator
-*)
 
 Theorem allocation_birth_next_depth[local]:
   joint_transition C p ev q /\ allocation_birth C p ev d owner aid site ==>
