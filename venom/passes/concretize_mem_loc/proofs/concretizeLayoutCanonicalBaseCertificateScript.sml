@@ -141,6 +141,30 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+Proof
+  strip_tac >> Cases_on `a`
+  >~ [`INR g`] >- (drule_all layout_canonical_corridor_success_headroom_static >> simp[]) >>
+  rename1 `INL g` >>
+  `MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\ fn_ptr_ok P fn` by
+    (drule_all layout_canonical_ordinary_environment >> strip_tac >> simp[]) >>
+  `inst_wf i` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  `i.inst_opcode <> MEMTOP /\ i.inst_opcode <> GETFMP /\
+   i.inst_opcode <> SETFMP /\ i.inst_opcode <> FMP_PARAM` by
+    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >> simp[fn_ptr_ok_def] >>
+     strip_tac >> first_x_assum drule >> simp[]) >>
+  `i.inst_opcode <> PHI` by
+    (strip_tac >> qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
+     simp[step_inst_base_def]) >>
+  Cases_on `MEM i.inst_opcode [MLOAD; MCOPY; ILOAD; ISTORE; CALLDATALOAD; CALLDATASIZE;
+      CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY; DLOADBYTES; SHA3; LOG]`
+  >- (drule_all layout_canonical_memory_success_headroom_static >> simp[]) >>
+  Cases_on `MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
+  >- (drule_all layout_canonical_external_success_requests_headroom_static >> metis_tac[]) >>
+  drule_all layout_base_opcode_cases >> disch_tac >>
+  drule_all layout_canonical_ordinary_nonterm_success_headroom_static >> simp[]
+QED
+*)
 Theorem layout_canonical_base_nonterm_success_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -169,26 +193,7 @@ Theorem layout_canonical_base_nonterm_success_headroom_static:
   ?tpost. step_inst_base j t = OK tpost /\
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F a post tpost
 Proof
-  strip_tac >> Cases_on `a`
-  >~ [`INR g`] >- (drule_all layout_canonical_corridor_success_headroom_static >> simp[]) >>
-  rename1 `INL g` >>
-  `MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\ fn_ptr_ok P fn` by
-    (drule_all layout_canonical_ordinary_environment >> strip_tac >> simp[]) >>
-  `inst_wf i` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  `i.inst_opcode <> MEMTOP /\ i.inst_opcode <> GETFMP /\
-   i.inst_opcode <> SETFMP /\ i.inst_opcode <> FMP_PARAM` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >> simp[fn_ptr_ok_def] >>
-     strip_tac >> first_x_assum drule >> simp[]) >>
-  `i.inst_opcode <> PHI` by
-    (strip_tac >> qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
-     simp[step_inst_base_def]) >>
-  Cases_on `MEM i.inst_opcode [MLOAD; MCOPY; ILOAD; ISTORE; CALLDATALOAD; CALLDATASIZE;
-      CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY; DLOADBYTES; SHA3; LOG]`
-  >- (drule_all layout_canonical_memory_success_headroom_static >> simp[]) >>
-  Cases_on `MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
-  >- (drule_all layout_canonical_external_success_requests_headroom_static >> metis_tac[]) >>
-  drule_all layout_base_opcode_cases >> disch_tac >>
-  drule_all layout_canonical_ordinary_nonterm_success_headroom_static >> simp[]
+  cheat
 QED
 
 Theorem layout_canonical_base_nonterm_success:

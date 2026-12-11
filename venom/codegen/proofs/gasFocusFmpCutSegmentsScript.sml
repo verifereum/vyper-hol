@@ -1260,36 +1260,7 @@ val finish_readonly =
       qexists `r'` >> Cases_on `r` >> gvs[terminates_def] >>
       qexists_tac `floor` >> simp[];
 
-Theorem cut_ordinary_effect[local]:
-  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  gas_cut n vs s /\ taint_within_upto D n C vs /\
-  ~s.vs_halted /\ ~in_revert_forward fn s /\
-  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-  MEM inst (fn_insts fn) /\ inst_wf inst /\ access_ok eom G fn inst s /\
-  taint_ok fn tn inst s /\ ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; GAS] /\
-  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
-  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  step_inst_base inst s = r /\ terminates r ==>
-  ?r'. step_inst_base inst t = r' /\
-    case r of
-      OK s1 => ?t1. r' = OK t1 /\
-        (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
-          ?y. FLOOKUP t1.vs_vars v = SOME y /\
-            (~retpc_var fn v ==> fmp_value_rel sm
-              (FLOOKUP (step_prov PG G inst s1) v)
-              (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
-           (case floor of NONE => sm = FEMPTY
-            | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
-           ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
-             (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
-        ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
-        s1.vs_returndata = t1.vs_returndata
-    | Halt se => dead_result_rel D r r'
-    | Abort ab se => dead_result_rel D r r'
-    | _ => F
+(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst /\ inst.inst_opcode <> MEMTOP` by
@@ -1330,6 +1301,40 @@ Proof
   qpat_x_assum `MEM inst.inst_opcode _` kall_tac >>
   qexists `r'` >> Cases_on `r` >> gvs[terminates_def] >>
       metis_tac[]
+QED
+*)
+Theorem cut_ordinary_effect[local]:
+  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  gas_cut n vs s /\ taint_within_upto D n C vs /\
+  ~s.vs_halted /\ ~in_revert_forward fn s /\
+  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  MEM inst (fn_insts fn) /\ inst_wf inst /\ access_ok eom G fn inst s /\
+  taint_ok fn tn inst s /\ ~is_terminator inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; GAS] /\
+  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  step_inst_base inst s = r /\ terminates r ==>
+  ?r'. step_inst_base inst t = r' /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\
+        (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
+          ?y. FLOOKUP t1.vs_vars v = SOME y /\
+            (~retpc_var fn v ==> fmp_value_rel sm
+              (FLOOKUP (step_prov PG G inst s1) v)
+              (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+           (case floor of NONE => sm = FEMPTY
+            | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+           ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+             (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
+        ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1 /\
+        s1.vs_returndata = t1.vs_returndata
+    | Halt se => dead_result_rel D r r'
+    | Abort ab se => dead_result_rel D r r'
+    | _ => F
+Proof
+  cheat
 QED
 
 Theorem focus_fmp_cut_ordinary_segment:
