@@ -7,14 +7,20 @@ Ancestors
 
 val copies = ``[PARAM; ASSIGN; NOP; ASSERT; ASSERT_UNREACHABLE]``;
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem fmp_copy_assert_operand[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+  MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   drule fmp_stage_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    metis_tac[fn_static_ptr_ok_def] >>
+    (irule fmp_static_use_retained >> fs[MEM]) >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by
     (Cases_on `op` >>
      gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
@@ -25,21 +31,10 @@ Proof
      `opaque_use_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
      gvs[] >> drule_all opaque_use_ok_retpc_use >>
      gvs[retpc_use_ok_def, MEM]) >>
-  `inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >>
   simp[fmp_value_rel_def, ld_value_agree_scalar] >>
   metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
-QED
-*)
-Theorem fmp_copy_assert_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
-  MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
-Proof
-  cheat
 QED
 
 Theorem fmp_copy_assign_operand[local]:
@@ -52,7 +47,7 @@ Theorem fmp_copy_assign_operand[local]:
     (~retpc_var fn out ==> fmp_value_rel sm (op_prov G op) (op_taint tn op) x y)
 Proof
   strip_tac >> Cases_on `!v. op = Var v ==> ~retpc_var fn v`
-  >- (`inst.inst_opcode <> PHI /\ MEM op inst.inst_operands` by simp[] >>
+  >- (`inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI /\ MEM op inst.inst_operands` by simp[] >>
       drule_all fmp_stage_operand >> metis_tac[]) >>
   gvs[] >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `retpc_var fn out` by

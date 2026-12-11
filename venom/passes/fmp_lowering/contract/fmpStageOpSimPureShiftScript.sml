@@ -6,14 +6,21 @@ Ancestors
   venomExecSemantics venomState venomInst pointerConfinedDefs
   finite_map list pred_set words memLocDefs arithmetic
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem fmp_shift_operand[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [SHL; SHR; SAR] /\ MEM op inst.inst_operands /\
+  eval_operand op s = SOME x ==>
+  ?y. eval_operand op t = SOME y /\
+      word_agree_except (op_taint tn op) x y
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   drule fmp_stage_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    metis_tac[fn_static_ptr_ok_def] >>
+    (irule fmp_static_use_retained >> fs[MEM]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >>
      gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
@@ -25,21 +32,9 @@ Proof
        gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      gvs[] >> drule_all unitShapeDefsTheory.opaque_use_ok_retpc_use >>
      gvs[unitShapeDefsTheory.retpc_use_ok_def, MEM]) >>
-  `inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >>
   simp[fmp_value_rel_def, ld_value_agree_scalar]
-QED
-*)
-Theorem fmp_shift_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [SHL; SHR; SAR] /\ MEM op inst.inst_operands /\
-  eval_operand op s = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      word_agree_except (op_taint tn op) x y
-Proof
-  cheat
 QED
 
 Theorem fmp_shift_operands[local]:
