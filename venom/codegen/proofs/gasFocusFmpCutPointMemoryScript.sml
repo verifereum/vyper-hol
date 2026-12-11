@@ -49,11 +49,12 @@ Theorem focus_fmp_cut_fetched_opcode:
   active_inst fn inst s /\ active_inst fn' ti t /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C4.ctx_functions = SOME fn' ==>
-  (inst.inst_opcode = SETFMP /\ MEM inst.inst_id (dalloca_restore_ids fn)) \/
+  (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
   fmp_inserted_op ti.inst_opcode \/
   (inst.inst_opcode = INVOKE /\ ti.inst_opcode = INVOKE) \/ (~MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] /\ ti = inst)
 Proof
-  strip_tac >>
+  strip_tac >> Cases_on `inst.inst_opcode = SETFMP`
+  >- simp[pre_fmp_ops_def] >>
   `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst` by metis_tac[active_inst_block_lookup] >>
@@ -122,7 +123,7 @@ Proof
          gvs[fmp_inserted_op_def, Abbr `d`, Abbr `q`] >> rw[] >> gvs[]) >>
       gvs[get_instruction_def]) >>
   `pre_fmp_opcode inst.inst_opcode` by
-    (fs[pre_fmp_ops_def, EVERY_MEM] >>
+    (fs[pre_fmp_ops_def, pre_fmp_syntax_ok_def, EVERY_MEM] >>
      metis_tac[active_inst_mem_fn_insts]) >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by gvs[] >>

@@ -10,7 +10,7 @@ Ancestors
 Theorem fmp_stage_active_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
-  (pre_fmp_opcode inst.inst_opcode \/ MEM inst.inst_id (dalloca_restore_ids fn)) /\
+  (pre_fmp_opcode inst.inst_opcode \/ (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)) /\
   inst.inst_opcode <> ALLOCA /\
   inst.inst_opcode <> MEMTOP /\
   ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -19,9 +19,11 @@ Theorem fmp_stage_active_facts:
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `fn_static_ptr_ok P fn` by gvs[EVERY_MEM] >>
-  `pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
-   inst.inst_opcode <> MEMTOP` by
-    (gvs[pre_fmp_ops_def, fn_static_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `(pre_fmp_opcode inst.inst_opcode \/
+    (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)) /\
+   inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> MEMTOP` by
+    (gvs[pre_fmp_ops_def, pre_fmp_syntax_ok_def, fn_static_ptr_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
   simp[] >> gvs[active_inst_def] >> qexists_tac `bb` >> simp[] >>
   irule MEM_lookup_block >>
   gvs[o1_fn_shape_def, wf_function_def, fn_labels_def]

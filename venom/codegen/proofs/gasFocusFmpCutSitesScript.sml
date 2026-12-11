@@ -35,12 +35,12 @@ Theorem cut_sites_source_point[local]:
   EVERY pre_fmp_ops C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   raw_reachable vs C fn inst s /\ inst.inst_opcode <> ALLOCA /\
-  (pre_fmp_opcode inst.inst_opcode \/ MEM inst.inst_id (dalloca_restore_ids fn))
+  (pre_fmp_opcode inst.inst_opcode \/ (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
 Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
   gvs[o1_fn_row_def, pre_fmp_ops_def] >>
-  imp_res_tac EVERY_active_inst >> gvs[]
+  metis_tac[pre_fmp_syntax_ok_def, EVERY_MEM, active_inst_mem_fn_insts]
 QED
 
 Theorem cut_sites_dalloca_growth[local]:

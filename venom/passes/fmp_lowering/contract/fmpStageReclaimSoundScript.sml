@@ -51,7 +51,7 @@ Theorem fmp_source_opcodes[local]:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   inst.inst_opcode <> ALLOCA /\
   (pre_fmp_opcode inst.inst_opcode \/
-   MEM inst.inst_id (dalloca_restore_ids fn))
+   (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
 Proof
   strip_tac >>
   `o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions` by
@@ -62,7 +62,8 @@ Proof
   `MEM inst (fn_insts fn)` by
     (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
-  gvs[o1_fn_row_def, pre_fmp_ops_def, EVERY_MEM]
+  gvs[o1_fn_row_def, pre_fmp_ops_def, pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Theorem fmp_eval_phis_frontier[local]:

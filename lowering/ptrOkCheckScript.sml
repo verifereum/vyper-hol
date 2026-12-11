@@ -215,7 +215,7 @@ Theorem fn_ptr_ok_check_sound_aux[local]:
     set ar = alloca_roots fn /\
     fn.fn_forced_alloc_positions = FEMPTY /\
     (!inst. MEM inst (fn_insts fn) ==>
-            (MEM inst.inst_id (dalloca_restore_ids fn) \/
+            (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn \/
              inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
             phi_check pv inst /\ write_excl_check pva pvo inst /\
             pv_def_check (PL fn.fn_name) ar pv inst) ==>

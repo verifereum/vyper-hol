@@ -8,7 +8,8 @@ Ancestors
 
 Theorem simplify_cfg_source_seed_free_flow:
   o1_fn_shape C f /\ fn_defs_reach_uses f /\
-  EVERY (\i. raw_opcode_ok i.inst_opcode \/ MEM i.inst_id (dalloca_restore_ids f))
+  EVERY (\i. raw_opcode_ok i.inst_opcode \/
+             (i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok f))
     (fn_insts f) /\
   label_flow_ok C /\ MEM f C.ctx_functions /\
   (!i. MEM i (fn_insts f) ==> ~MEM (Label "code_end") i.inst_operands) ==>

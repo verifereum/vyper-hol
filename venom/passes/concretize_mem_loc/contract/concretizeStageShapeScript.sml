@@ -697,7 +697,7 @@ QED
 Theorem concretize_step_pre_fmp_ops:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   pre_fmp_ops fn /\
-  (dalloca_restore_ids fn <> [] ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) ==>
+  (EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) ==>
   pre_fmp_ops out.fpo_function
 Proof
   strip_tac >>
@@ -726,7 +726,7 @@ QED
 
 Theorem concretize_stage_fmp_free:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  EVERY (\fn. dalloca_restore_ids fn <> [] ==>
+  EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) (fn_insts fn) ==>
                affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fmp_free_ctx C ==>
   fmp_free_ctx C'
@@ -815,7 +815,7 @@ Theorem concretize_stage_shape:
   o1_ctx_shape C /\
   reserved_intervals_wf C.ctx_global_reserved /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  EVERY (\fn. dalloca_restore_ids fn <> [] ==>
+  EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) (fn_insts fn) ==>
                affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
   fmp_free_ctx C /\ EVERY make_ssa_input_ok C.ctx_functions /\
   callee_first names C.ctx_functions ==>

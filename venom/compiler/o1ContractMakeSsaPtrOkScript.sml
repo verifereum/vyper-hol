@@ -1025,7 +1025,7 @@ QED
 
 Theorem mssa_ok_inst:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) ==>
-  (inst.inst_opcode = SETFMP /\ MEM inst.inst_id (dalloca_restore_ids fn)) \/
+  (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
   (inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
   inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
   inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\
@@ -1036,9 +1036,7 @@ Theorem mssa_ok_inst:
    !l. ~MEM (Label l) inst.inst_operands) /\
   ptr_use_ok P (fn_pv P fn) inst)
 Proof
-  rewrite_tac [fn_ptr_ok_def] >> strip_tac >>
-  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP /\ _`
-    drule >> simp[]
+  simp[fn_ptr_ok_def] >> metis_tac[]
 QED
 
 Theorem mssa_ok_write:
@@ -1055,7 +1053,7 @@ Theorem mssa_target_inst:
   fn_ptr_ok P fn /\ mssa_inst_origin orig fn inst' /\
   (!v. MEM (Var v) inst'.inst_operands ==>
        (v IN pv' <=> orig v IN fn_pv P fn)) ==>
-  (inst'.inst_opcode = SETFMP /\ MEM inst'.inst_id (dalloca_restore_ids fn)) \/
+  (inst'.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
   (inst'.inst_opcode <> MEMTOP /\ inst'.inst_opcode <> DRET /\
   inst'.inst_opcode <> GETFMP /\ inst'.inst_opcode <> SETFMP /\
   inst'.inst_opcode <> RETFMP /\ inst'.inst_opcode <> FMP_PARAM /\

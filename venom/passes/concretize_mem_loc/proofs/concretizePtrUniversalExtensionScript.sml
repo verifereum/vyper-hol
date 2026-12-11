@@ -249,7 +249,7 @@ Theorem ptr_paired_universal_excluded[local]:
     [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP;
      PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID] /\
   (a.po_inst.inst_opcode = SETFMP ==>
-   MEM a.po_inst.inst_id (dalloca_restore_ids a.po_fn))
+   pre_fmp_syntax_ok a.po_fn)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
