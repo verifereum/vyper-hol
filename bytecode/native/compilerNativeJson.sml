@@ -103,6 +103,23 @@ structure compilerNativeJson = struct
       handle ListPair.UnequalLengths => raise Fail "import/source count mismatch"
   in main :: kept end
 
+  fun has_shift_call (node as JSON.OBJECT fields) = let
+    open JSONUtil
+    fun string_field key text =
+      testField key (fn JSON.STRING value => value = text | _ => false)
+    val shift_call = string_field "ast_type" "Call" node andalso
+      testField "func" (fn callee =>
+        string_field "ast_type" "Name" callee andalso
+        string_field "id" "shift" callee andalso
+        testField "type" (string_field "typeclass" "builtin_function") callee) node
+  in
+    shift_call orelse
+    List.exists (fn (key, child) => key <> "folded_value" andalso has_shift_call child)
+      fields
+  end
+    | has_shift_call (JSON.ARRAY nodes) = List.exists has_shift_call nodes
+    | has_shift_call _ = false
+
   (* The program's one module, as memoryStoreWitnessLib.program, or a linked
      unit's modules, each annotated with its slots, with its exports: what to
      print about it, and its compilation. *)
@@ -116,6 +133,12 @@ structure compilerNativeJson = struct
       case RunTestML.translate_annotated_ast (JsonImportCV.encode annotated_ast) of
         RunTestML.Pair (RunTestML.Num 1, result) => result
       | _ => raise Reject "frontend rejected the annotated AST"
+    val () =
+      if (JSONUtil.testField "ast" has_shift_call json orelse
+          JSONUtil.testField "imports" has_shift_call json) andalso
+         compilerNativeML.has_rejected_expr (to_compiler (cv_fst translated))
+      then raise Reject "frontend rejected an expression (runtime shift() is unsupported)"
+      else ()
     val sources = normalize_sources
       (remove_interface_sources annotated_ast (cv_list (cv_fst translated)))
   in case sources of
