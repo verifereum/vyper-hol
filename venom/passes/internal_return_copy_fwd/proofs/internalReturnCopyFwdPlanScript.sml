@@ -1275,7 +1275,14 @@ Proof
   gvs[ircf_fwd_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1995101 and 1996366
+Theorem ircf_redirect_log_scalars:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
+  ircf_no_dst_write_alias fn /\ MEM bb fn.fn_blocks /\
+  ircf_block_plan fn bb bb2 /\ fn_ptr_ok P fn /\
+  MEM inst (fn_insts fn) /\ inst.inst_opcode = LOG /\
+  inst.inst_operands = Lit tc :: REVERSE (off :: len :: topics) ==>
+  ircf_redirect_op fn bb bb2 len = len /\
+  MAP (ircf_redirect_op fn bb bb2) topics = topics
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
@@ -1288,18 +1295,6 @@ Proof
      metis_tac[ircf_redirect_changed_fn_pv]) >>
   conj_tac >- metis_tac[MEM] >>
   irule LIST_EQ >> simp[EL_MAP] >> metis_tac[EL_MEM, MEM]
-QED
-*)
-Theorem ircf_redirect_log_scalars:
-  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
-  ircf_no_dst_write_alias fn /\ MEM bb fn.fn_blocks /\
-  ircf_block_plan fn bb bb2 /\ fn_ptr_ok P fn /\
-  MEM inst (fn_insts fn) /\ inst.inst_opcode = LOG /\
-  inst.inst_operands = Lit tc :: REVERSE (off :: len :: topics) ==>
-  ircf_redirect_op fn bb bb2 len = len /\
-  MAP (ircf_redirect_op fn bb bb2) topics = topics
-Proof
-  cheat
 QED
 
 Theorem ircf_redirect_changed_position:
