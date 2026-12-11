@@ -41,7 +41,27 @@ Proof
        unit_shape_ok_def, entry_fn_first_def, internal_termination_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+Theorem run_deploy_lowering_source_unit_ok_mode:
+  !has_constructor rpolicy runtime_bytecode immutables_len constructor_args
+   data_size ctor_internal_fns cenv body is_payable is_nonreentrant nkey
+   use_transient unit.
+    run_deploy_lowering has_constructor rpolicy runtime_bytecode immutables_len
+      constructor_args data_size ctor_internal_fns cenv body is_payable
+      is_nonreentrant nkey use_transient "__deploy" = SOME unit /\
+    (has_constructor ==>
+      cenv_static_mode_ok static cenv /\ cenv.ce_return_pc = NONE /\
+      ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+      (static ==> ~EXISTS stmt_has_extend body)) /\
+    (~has_constructor ==> ctor_internal_fns = []) /\
+    EVERY (internal_fn_shape_mode_ok static) ctor_internal_fns /\
+    EVERY (\d. internal_label_ok (FST d))
+      (internal_fn_descriptors ctor_internal_fns) /\
+    ALL_DISTINCT (MAP FST (internal_fn_descriptors ctor_internal_fns)) ==>
+    o1_source_unit_ok unit /\
+    EVERY (\inst. ~is_param_opcode inst.inst_opcode)
+      (fn_insts (HD unit.cu_context.ctx_functions)) /\
+    (static ==> EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
+      unit.cu_context.ctx_functions)
 Proof
   rpt gen_tac >> strip_tac >>
   rename1 `~supported_stmts_expr_exists (expr_shape_root_mode static) ss` >>
@@ -77,7 +97,9 @@ Proof
                       (SND (SND d))) (internal_fn_descriptors ctor_internal_fns)
            segs)`
     by (strip_tac >> irule entry_unit_no_dalloca_mode >>
-        qexists_tac `static` >> fs[]) >>
+        qexists_tac `static` >>
+        qpat_x_assum `EVERY (\bb. EVERY (\i. _ \/ _) bb.bb_instructions) entry_blocks`
+          mp_tac >> asm_simp_tac bool_ss [EVERY_MEM]) >>
   qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   qpat_x_assum `all_blocks st1 = _`
     (assume_tac o REWRITE_RULE[all_blocks_def]) >>
@@ -86,40 +108,21 @@ Proof
   conj_tac
   >- (irule deploy_unit_reservation_shape >> qexists_tac `[]` >>
       irule entry_unit_source_ok_mode >> simp[deploy_label_names] >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+      rpt conj_tac >> gs[] >>
       qexists_tac `static` >> simp[] >> Cases_on `static` >> simp[] >>
       drule lowering_context_fn_ptr_ok >>
       simp[install_immutable_reservation_def, mk_venom_context_def]) >>
   simp[install_immutable_reservation_def, mk_venom_context_def] >>
   simp[fn_insts_def, mk_raw_function_def, EVERY_MEM,
        MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
-  rpt strip_tac >> gvs[EVERY_MEM] >> res_tac >>
-  gvs[lowered_inst_mode_ok_def]
-QED
-*)
-Theorem run_deploy_lowering_source_unit_ok_mode:
-  !has_constructor rpolicy runtime_bytecode immutables_len constructor_args
-   data_size ctor_internal_fns cenv body is_payable is_nonreentrant nkey
-   use_transient unit.
-    run_deploy_lowering has_constructor rpolicy runtime_bytecode immutables_len
-      constructor_args data_size ctor_internal_fns cenv body is_payable
-      is_nonreentrant nkey use_transient "__deploy" = SOME unit /\
-    (has_constructor ==>
-      cenv_static_mode_ok static cenv /\ cenv.ce_return_pc = NONE /\
-      ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-      (static ==> ~EXISTS stmt_has_extend body)) /\
-    (~has_constructor ==> ctor_internal_fns = []) /\
-    EVERY (internal_fn_shape_mode_ok static) ctor_internal_fns /\
-    EVERY (\d. internal_label_ok (FST d))
-      (internal_fn_descriptors ctor_internal_fns) /\
-    ALL_DISTINCT (MAP FST (internal_fn_descriptors ctor_internal_fns)) ==>
-    o1_source_unit_ok unit /\
-    EVERY (\inst. ~is_param_opcode inst.inst_opcode)
-      (fn_insts (HD unit.cu_context.ctx_functions)) /\
-    (static ==> EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
-      unit.cu_context.ctx_functions)
-Proof
-  cheat
+  rpt strip_tac >>
+  qpat_x_assum `EVERY (\bb. EVERY (\i. _ \/ _) bb.bb_instructions) entry_blocks`
+    (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  disch_then drule >> BETA_TAC >> disch_then drule >>
+  simp[lowered_inst_mode_ok_def, lowered_restore_ok_def, is_param_opcode_def] >>
+  strip_tac >>
+  qpat_x_assum `is_param_opcode inst.inst_opcode` mp_tac >>
+  simp[is_param_opcode_def]
 QED
 
 Theorem run_deploy_lowering_source_unit_ok:
