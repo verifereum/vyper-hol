@@ -16,10 +16,8 @@ Proof
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     simp[fn_ptr_ok_def] >> strip_tac >>
-     qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
-       (qspec_then `inst` mp_tac) >> fs[MEM] >>
+    (`inst.inst_opcode <> SETFMP` by fs[MEM] >>
+     drule_all fn_ptr_ok_non_setfmp >> fs[MEM] >>
      simp[ptr_use_ok_def, is_pointer_preserving_op_def,
           mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
   conj_tac
