@@ -1,6 +1,6 @@
 Theory o1OpcodePassPreservation
 Ancestors
-  venomPassDispatcher venomPassSchedule venomInst list
+  venomPassDispatcher venomPassSchedule venomInst list fmpRestoreEraseProps
   o1DretOpcodePreservation o1ConcretizeOpcodePreservation
   o1FmpOpcodePreservation o1DloadOpcodePreservation
   o1SimpleStructuralOpcodes
@@ -18,7 +18,10 @@ Proof
       simp[GSYM EVERY_MEM] >> drule_all lower_dload_function_supply_opcode_absence >> simp[])
   >- (qpat_x_assum `!i. _` (assume_tac o SRULE [GSYM EVERY_MEM]) >>
       simp[GSYM EVERY_MEM] >> drule_all concretize_function_fuel_in_context_opcode_absence >> simp[])
-  >- (qpat_x_assum `!i. _` (assume_tac o SRULE [GSYM EVERY_MEM]) >>
+  >- (drule fmp_lower_function_with_restores_strip >> strip_tac >>
+      `EVERY (\j. j.inst_opcode <> op) (fn_insts (strip_dalloca_restores f))` by
+        (simp[EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER] >>
+         metis_tac[]) >>
       simp[GSYM EVERY_MEM] >> drule_all fmp_lower_function_opcode_absence >> simp[])
   >- (metis_tac[make_ssa_current_fn_opcode_absence])
   >- metis_tac[simplify_cfg_fn_with_labels_opcode_absence, pairTheory.FST]

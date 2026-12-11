@@ -394,10 +394,11 @@ Proof
         venomPassDispatcherTheory.fn_pass_abi_effect_def,
         venomInstTheory.fn_static_layout_eq_def] >>
   `no_raw_fmp_ops out4.fpo_function` by
-    (Cases_on
-       `fmp_lower_function observed4.cu_context out3.fpo_supply
-          out3.fpo_function` >>
-     gvs[] >> PairCases_on `x` >> gvs[] >>
+    (qpat_x_assum `execute_configured_fn_pass _ (CFP_Simple VP_FmpLowering) _ _ _ = _`
+       mp_tac >>
+     simp[venomPassDispatcherTheory.execute_configured_fn_pass_def, AllCaseEqs()] >>
+     strip_tac >> gvs[] >>
+     drule venomPassDispatcherTheory.fmp_lower_function_with_restores_strip >>
      metis_tac[fmp_lower_function_success_no_raw]) >>
   `o1_fn_structural_output out4.fpo_function` by
     simp[o1_fn_structural_output_def] >>
