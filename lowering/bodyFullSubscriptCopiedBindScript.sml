@@ -51,7 +51,11 @@ Theorem compile_expr_copied_array_subscript[local]:
       (is_signed_type (expr_type idx))
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc)
       si = (dst,sb) /\
-    vv = LocatedValue ann (mk_ptr dst loc)
+    vv = LocatedValue ann
+      ((mk_ptr dst loc) with ptr_refs :=
+         vv_refs cvv ++
+         (if (case bd of Fixed _ => F | Dynamic _ => T)
+          then [vv_operand cvv; iop; Lit 1w] else []))
 Proof
   cheat
 QED
@@ -85,7 +89,11 @@ Theorem copied_array_cuts:
       (is_signed_type (expr_type idx))
       (compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc)
       si = (dst,sb) /\
-    vv = LocatedValue ann (mk_ptr dst loc) /\
+    vv = LocatedValue ann
+      ((mk_ptr dst loc) with ptr_refs :=
+         vv_refs cvv ++
+         (if (case bd of Fixed _ => F | Dynamic _ => T)
+          then [vv_operand cvv; iop; Lit 1w] else [])) /\
     compile_expr (gas_shadow_env T ce) ty (gas_shadow_expr obj) sha = (bvv,shm) /\
     compile_snapshot_vv ce T bvv shm = (cvv,shc) /\
     lower_value compile_expr (gas_shadow_env T ce) ty (gas_shadow_expr idx) shc = (iop,shi) /\
@@ -257,7 +265,10 @@ Theorem subscript_copied_bind_caller_frames:
        lower_value compile_expr ce ty idx sc = (iop,si) /\
        compile_expr ce ty (Subscript ann obj idx) sa = (vv,sb) /\
        cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
-       vv = LocatedValue ann (mk_ptr dst LocMemory) /\
+       vv = LocatedValue ann
+         ((mk_ptr dst LocMemory) with ptr_refs :=
+            (if (case bd of Fixed _ => F | Dynamic _ => T)
+             then [Var q; iop; Lit 1w] else [])) /\
        compile_array_subscript (Var q) iop
          (case bd of Fixed _ => F | Dynamic _ => T)
          (case bd of Fixed n => n | Dynamic _ => 0)

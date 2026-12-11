@@ -81,7 +81,10 @@ Theorem subscript_copied_bind_caller_frames_prefix:
        lower_value compile_expr ce ty idx sc = (iop,si) /\
        compile_expr ce ty (Subscript ann obj idx) sa = (vv,sb) /\
        cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
-       vv = LocatedValue ann (mk_ptr dst LocMemory) /\
+       vv = LocatedValue ann
+         ((mk_ptr dst LocMemory) with ptr_refs :=
+            (if (case bd of Fixed _ => F | Dynamic _ => T)
+             then [Var q; iop; Lit 1w] else [])) /\
        compile_array_subscript (Var q) iop
          (case bd of Fixed _ => F | Dynamic _ => T)
          (case bd of Fixed n => n | Dynamic _ => 0)
@@ -225,7 +228,10 @@ Theorem subscript_copied_bind_prefix:
        lower_value compile_expr ce ty idx sc = (iop,si) /\
        compile_expr ce ty (Subscript ann obj idx) sa = (vv,sb) /\
        cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
-       vv = LocatedValue ann (mk_ptr dst LocMemory) /\
+       vv = LocatedValue ann
+         ((mk_ptr dst LocMemory) with ptr_refs :=
+            (if (case bd of Fixed _ => F | Dynamic _ => T)
+             then [Var q; iop; Lit 1w] else [])) /\
        compile_array_subscript (Var q) iop
          (case bd of Fixed _ => F | Dynamic _ => T)
          (case bd of Fixed n => n | Dynamic _ => 0)
