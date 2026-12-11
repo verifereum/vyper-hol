@@ -15512,27 +15512,6 @@ Proof
   simp[rets_scoped_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round8 proof
-Proof
-  rpt gen_tac >> strip_tac >>
-  `state_insts (initial_compile_state lbl) = [] /\
-   MAP (\bb. bb.bb_label) (all_blocks (initial_compile_state lbl)) =
-     [lbl]`
-    by simp[initial_compile_state_def, state_insts_def, all_blocks_def] >>
-  qpat_x_assum `shape_mode_extends static _ _ _ _` mp_tac >>
-  rewrite_tac[shape_mode_extends_def] >> strip_tac >>
-  drule state_insts_cs_extends >>
-  drule block_labels_cs_extends >>
-  asm_rewrite_tac [] >> rpt strip_tac >>
-  qpat_x_assum `MAP _ (all_blocks (initial_compile_state _)) = _` kall_tac >>
-  qpat_x_assum `state_insts (initial_compile_state _) = _` kall_tac >>
-  fs[state_insts_def, EVERY_FLAT, EVERY_MAP] >>
-  Cases_on `all_blocks st` >> gvs[] >>
-  qpat_x_assum `EVERY (lowered_inst_mode_ok static F) _` mp_tac >>
-  qpat_x_assum `_ ++ _ = added_insts _ _` (fn th => rewrite_tac[GSYM th]) >>
-  simp[EVERY_FLAT, EVERY_MAP]
-QED
-*)
 Theorem initial_entry_blocks_shape_mode:
   !lbl st. shape_mode_extends static F jump_label_ok (initial_compile_state lbl) st ==>
     all_blocks st <> [] /\
@@ -15541,14 +15520,26 @@ Theorem initial_entry_blocks_shape_mode:
     EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
        ~static /\ lowered_restore_ok (all_blocks st) inst) bb.bb_instructions) (all_blocks st)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `s = initial_compile_state lbl` >>
+  `s.cs_blocks = [] /\ s.cs_current_bb = lbl /\ s.cs_current_insts = [] /\
+   MAP (\bb. bb.bb_label) (all_blocks s) = [lbl]` by
+    simp[Abbr `s`, initial_compile_state_def, all_blocks_def] >>
+  fs[shape_mode_extends_def] >>
+  drule cs_extends_block_stream >> simp[] >>
+  disch_then (qx_choosel_then [`insts`, `tail`] strip_assume_tac) >>
+  `added_labels s st = MAP (\bb. bb.bb_label) tail` by
+    (drule block_labels_cs_extends >> simp[]) >>
+  `~EXISTS (\bb. internal_label_ok bb.bb_label) tail` by
+    (qpat_x_assum `EVERY (\l. ~internal_label_ok l) (added_labels s st)` mp_tac >>
+     asm_rewrite_tac[EVERY_MAP, combinTheory.o_DEF] >>
+     simp[EVERY_MEM, EXISTS_MEM]) >>
+  `fn_suffix (all_blocks st) = all_blocks st` by simp[Once fn_suffix_def] >>
+  qpat_x_assum `EVERY (\i. _ \/ _) (added_insts s st)` mp_tac >>
+  qpat_x_assum `EVERY jump_label_ok (added_labels s st)` mp_tac >>
+  simp[EVERY_APPEND, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round9 proof
-Proof
-  ACCEPT_TAC (Q.SPEC `"__entry"` initial_entry_blocks_shape_mode)
-QED
-*)
 Theorem runtime_entry_blocks_shape_mode:
   !st. shape_mode_extends static F jump_label_ok (initial_compile_state "__entry") st ==>
     all_blocks st <> [] /\
@@ -15557,7 +15548,7 @@ Theorem runtime_entry_blocks_shape_mode:
     EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
        ~static /\ lowered_restore_ok (all_blocks st) inst) bb.bb_instructions) (all_blocks st)
 Proof
-  cheat
+  ACCEPT_TAC (Q.SPEC `"__entry"` initial_entry_blocks_shape_mode)
 QED
 
 Theorem runtime_fallback_shape_mode:
@@ -18769,13 +18760,6 @@ Proof
     (Q.INST [`static` |-> `T`] compile_internal_fn_bodies_shape_mode))
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round16 proof
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
-    [lowered_inst_mode_ok_static, shape_mode_extends_static]
-    (Q.INST [`static` |-> `T`] initial_entry_blocks_shape_mode))
-QED
-*)
 Theorem initial_entry_blocks_shape:
   !lbl st. shape_extends F jump_label_ok (initial_compile_state lbl) st ==>
     all_blocks st <> [] /\
@@ -18783,16 +18767,12 @@ Theorem initial_entry_blocks_shape:
     EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) (all_blocks st))) /\
     EVERY (\bb. EVERY (lowered_inst_ok F) bb.bb_instructions) (all_blocks st)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`lbl`, `st`] (Q.INST [`static` |-> `T`] initial_entry_blocks_shape_mode)) >>
+  simp[lowered_inst_mode_ok_static, shape_mode_extends_static, EVERY_MEM] >>
+  metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round17 proof
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
-    [lowered_inst_mode_ok_static, shape_mode_extends_static]
-    (Q.INST [`static` |-> `T`] runtime_entry_blocks_shape_mode))
-QED
-*)
 Theorem runtime_entry_blocks_shape:
   !st. shape_extends F jump_label_ok (initial_compile_state "__entry") st ==>
     all_blocks st <> [] /\
@@ -18800,7 +18780,10 @@ Theorem runtime_entry_blocks_shape:
     EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) (all_blocks st))) /\
     EVERY (\bb. EVERY (lowered_inst_ok F) bb.bb_instructions) (all_blocks st)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPEC `st` (Q.INST [`static` |-> `T`] runtime_entry_blocks_shape_mode)) >>
+  simp[lowered_inst_mode_ok_static, shape_mode_extends_static, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Theorem runtime_fallback_shape:
