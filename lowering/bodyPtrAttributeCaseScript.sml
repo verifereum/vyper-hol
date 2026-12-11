@@ -6,22 +6,6 @@ Ancestors
   exprLoweringProps exprSimAttributeProps exprLowering context compileEnv loweringStateRelDefs venomState ptrDiscipline ptrSafeRun finite_map list arithmetic
 
 (* Ordinary post transport is kept separate from the counted ghost edge. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
-  `!z. vv_operand vv = Var z ==> not_fresh_at sm z` by
-    metis_tac[cj 1 compiler_compile_var] >>
-  simp[] >> conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
-      simp[not_fresh_at_def, toString_11]) >>
-  qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
-  irule literal_operand_frame >>
-  reverse conj_tac >- simp[update_var_def] >>
-  qexists_tac `sm` >> simp[] >>
-  rw[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  gvs[not_fresh_at_def] >> metis_tac[LESS_EQ_REFL]
-QED
-*)
 Theorem attribute_add_vv_post:
   compile_expr cenv ty e sa = (vv,sm) /\ local_ptrs_reserved cenv sa /\
   sa.cs_next_var <= sm.cs_next_var /\
@@ -35,7 +19,18 @@ Theorem attribute_add_vv_post:
     (update_var (STRING #"%" (toString sm.cs_next_var)) (w + n2w off) s
       with vs_inst_idx := n) = SOME w
 Proof
-  cheat
+  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
+  `!z. vv_operand vv = Var z ==> not_fresh_at sm z` by
+    metis_tac[cj 1 compiler_compile_var] >>
+  simp[] >> conj_tac
+  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
+      simp[not_fresh_at_def, toString_11]) >>
+  qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
+  irule literal_operand_frame >>
+  reverse conj_tac >- simp[update_var_def] >>
+  qexists_tac `sm` >> simp[] >>
+  rw[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
+  gvs[not_fresh_at_def] >> metis_tac[LESS_EQ_REFL]
 QED
 
 Theorem attribute_add_path_post_ptr:
