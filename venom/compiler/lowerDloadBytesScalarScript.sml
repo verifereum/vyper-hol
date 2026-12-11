@@ -28,7 +28,8 @@ Proof
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[EL_MEM]) >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   drule_all ld_bytes_scalars_not_pointer >> strip_tac >>
   `ld_op_prov AG off = NONE` by
     metis_tac[ld_annotated_scalar_prov] >>
