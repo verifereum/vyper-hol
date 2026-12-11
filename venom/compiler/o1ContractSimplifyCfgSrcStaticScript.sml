@@ -8,7 +8,7 @@ Ancestors
   simplifyCfgStaticInterface simplifyCfgLabelProps simplifyCfgCollapseSemantics
   simplifyCfgLocalShape ctxLookupAgreeHelpers pointerConfinedProps
   simplifyCfgCorrectness cfgWf o1PassContract fmpRestoreCheck
-  fmpRestoreEraseProps venomInstIdsProps
+  fmpRestoreEraseProps venomInstIdsProps simplifyCfgDataflow venomWfProps
 
 Theorem fix_phis_in_block_no_phi_identity:
   no_phis bb ==> fix_phis_in_block actual_preds bb = bb
@@ -1002,4 +1002,64 @@ Proof
      simplifyCfgShapeCoreTheory.fn_shape_ok_scfg_shape] >>
   fs[EVERY_MEM, no_phis_def, fn_insts_def, MEM_fn_insts_blocks_iff] >>
   metis_tac[]
+QED
+
+Theorem remove_unreachable_pre_fmp_syntax_ok[local]:
+  wf_function f /\ fn_defs_reach_uses f /\ pre_fmp_syntax_ok f ==>
+  pre_fmp_syntax_ok (remove_unreachable_blocks f)
+Proof
+  strip_tac >>
+  qabbrev_tac `g = remove_unreachable_blocks f` >>
+  `wf_function g /\ all_reachable g /\ fn_defs_reach_uses g` by
+    simp[Abbr `g`, remove_unreachable_blocks_wf,
+         remove_unreachable_blocks_reachable, remove_unreachable_blocks_defs_reach_uses] >>
+  `!i. MEM i (fn_insts g) ==> MEM i (fn_insts f)` by
+    (simp[Abbr `g`, fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     metis_tac[remove_unreachable_blocks_member]) >>
+  irule pre_fmp_syntax_ok_intro >>
+  rpt strip_tac >>
+  rename1 `MEM inst (fn_insts g)` >>
+  `MEM inst (fn_insts f)` by simp[] >>
+  `inst.inst_opcode = SETFMP` by metis_tac[pre_fmp_syntax_ok_opcode] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >> simp[] >>
+  qexists_tac `alloc` >> simp[] >>
+  `?bb. MEM bb g.fn_blocks /\ MEM inst bb.bb_instructions` by
+    (fs[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  `def_on_all_paths g bb (SOME inst) v` by
+    (qpat_assum `fn_defs_reach_uses g`
+       (mp_tac o Q.SPECL [`bb`, `inst`] o REWRITE_RULE[fn_defs_reach_uses_def]) >>
+     simp[]) >>
+  `fn_reachable g bb.bb_label` by fs[all_reachable_def] >>
+  drule_all def_on_all_paths_first_witness >> strip_tac >>
+  `MEM di (fn_insts g)` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  `!d. MEM d (fn_insts f) /\ MEM v d.inst_outputs ==> d = alloc` by
+    (rpt strip_tac >>
+     qpat_assum `FILTER _ (fn_insts f) = [alloc]`
+       (mp_tac o Q.AP_TERM `MEM d`) >> simp[MEM_FILTER]) >>
+  `set (FILTER (\d. MEM v d.inst_outputs) (fn_insts g)) = {alloc}` by
+    (simp[EXTENSION, MEM_FILTER] >> metis_tac[]) >>
+  `ALL_DISTINCT (fn_insts g)` by
+    metis_tac[wf_function_def, fn_inst_ids_distinct_all_distinct, ALL_DISTINCT_MAP] >>
+  `ALL_DISTINCT (FILTER (\d. MEM v d.inst_outputs) (fn_insts g))` by
+    simp[FILTER_ALL_DISTINCT] >>
+  qspecl_then [`FILTER (\d. MEM v d.inst_outputs) (fn_insts g)`, `alloc`]
+    mp_tac LIST_TO_SET_SING >> asm_rewrite_tac[]
+QED
+
+Theorem simplify_cfg_pre_walk_pre_fmp_syntax_ok:
+  o1_fn_shape C f /\ simplify_cfg_fn_ok f /\
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
+  pre_fmp_syntax_ok f ==>
+  pre_fmp_syntax_ok (simplify_cfg_fn f)
+Proof
+  strip_tac >>
+  `wf_function f` by fs[o1_fn_shape_def] >>
+  `fn_defs_reach_uses f` by fs[simplify_cfg_fn_ok_def] >>
+  `EVERY no_phis f.fn_blocks` by
+    (fs[EVERY_MEM, no_phis_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  irule simplify_cfg_pre_fmp_syntax_ok >>
+  simp[pre_fmp_syntax_ok_no_ret_ops] >> conj_tac
+  >- metis_tac[reachable_fn_no_phi_cleanup, remove_unreachable_pre_fmp_syntax_ok] >>
+  fs[o1_fn_shape_def, scfg_static_def, simplifyCfgShapeCoreTheory.fn_shape_ok_scfg_shape]
 QED

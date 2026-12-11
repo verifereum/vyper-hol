@@ -24,6 +24,7 @@ Ancestors
   o1DftStageSsa dftContractGas
   o1ComposeSupport o1PassContract o1ContractTheorems o1ScheduleDecomp
   o1FnScheduleDecompHelpers o1DretDesugarContract o1ContractSimplifyCfg
+  o1ContractSimplifyCfgSrcStatic
   ctxLookupAgree ptrDiscipline ptrDisciplineAgree unitMemInv
   unitTransformDefs unitShapeDefs venomPipelineDriver venomPipelineRunner
   venomPipelineRunnerProps venomPassDispatcherProps venomFnScheduleRunner venomPassSchedule
@@ -600,10 +601,16 @@ Proof
         MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
        metis_tac[simplify_cfg_stage_functions] >>
      asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
-     drule_all source_pre_fmp_syntax_ok >>
-     simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, simplifyCfgDefsTheory.simplify_cfg_fn_def] >> strip_tac >>
-     irule simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_opcodes >>
-     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+     `pre_fmp_syntax_ok x` by metis_tac[source_pre_fmp_syntax_ok] >>
+     `EVERY (\i. i.inst_opcode <> PHI) (fn_insts x)` by
+       (fs[o1_source_unit_ok_def, EVERY_MEM] >> rpt strip_tac >>
+        res_tac >> gvs[raw_opcode_ok_def]) >>
+     `simplify_cfg_fn_ok x` by
+       (irule simplify_cfg_fn_ok_no_phi >>
+        fs[o1_ctx_shape_def, o1_fn_shape_def, unit_defs_reach_uses_def, EVERY_MEM] >>
+        metis_tac[]) >>
+     irule simplify_cfg_pre_walk_pre_fmp_syntax_ok >> simp[] >>
+     qexists_tac `unit.cu_context` >> fs[o1_ctx_shape_def, EVERY_MEM]) >>
   `EVERY fmp_sig_no_param unit'.cu_context.ctx_functions` by
     (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
                      `pass` |-> `CFP_Simple VP_SimplifyCFG`,
