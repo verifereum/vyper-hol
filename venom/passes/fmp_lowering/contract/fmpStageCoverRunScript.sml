@@ -1,6 +1,7 @@
 (* Residual straight-line runs and revert-forward tails for FMP coverage. *)
 Theory fmpStageCoverRun
 Ancestors
+  fmpStageRelWithMarks
   fmpStageCoverInv fmpStageRel fmpStageCoverMem fmpStageCoverBack lowerDloadPtrRawReachable
   runInstsProps instIdxIndep analysisSimDefs venomInstProps venomExecSemantics
   venomExecProps venomState venomInst ptrDiscipline contextCodegenRel list rich_list words
@@ -64,10 +65,10 @@ QED
 Theorem fmp_cov_prefix_next:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\
+  ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
     is_terminator inst.inst_opcode) /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t1 ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\
@@ -85,6 +86,7 @@ Theorem fmp_cov_prefix_next:
     (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   rpt strip_tac >>
+  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   `!i. t.vs_inst_idx < i /\ i < t.vs_inst_idx +
          (t1.vs_inst_idx - t.vs_inst_idx) ==>

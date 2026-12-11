@@ -1,5 +1,6 @@
 Theory requestCutFmpCursor
 Ancestors
+  fmpStageRelWithMarks
   fmpStageBlockSimCode
   fmpStageCoverInv fmpStageCoverMem fmpStageOpSteps fmpStageOpBase
   fmpStageControl fmpCoverInvokeIndex fmpStageRel fmpReclaimDefs fmpAnalysisDefs
@@ -68,14 +69,18 @@ Theorem fmp_external_point_origin[local]:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D CT sm (w2n vt.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\
+  inst.inst_opcode <> SETFMP /\
   lookup_function fn.fn_name CT.ctx_functions = SOME fn' /\
   active_inst fn' ti t /\ MEM ti.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] ==>
   ti = inst /\ ~in_revert_forward fn s
 Proof
   strip_tac >>
   `~fmp_inserted_op ti.inst_opcode /\ ti.inst_opcode <> INVOKE` by
-    fs[fmp_inserted_op_def] >>
-  drule_all fmpStageOpCodeTheory.fmp_stage_active_facts >> strip_tac >>
+    (qpat_assum `MEM ti.inst_opcode _` mp_tac >>
+     simp[NoAsms, fmp_inserted_op_def, DISJ_IMP_THM]) >>
+  drule_all fmpStageOpCodeTheory.fmp_stage_active_facts >>
+  qpat_assum `inst.inst_opcode <> SETFMP`
+    (fn th => disch_then (strip_assume_tac o SIMP_RULE bool_ss [th])) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   drule_all fmp_cov_frame_pos >>
@@ -100,37 +105,48 @@ Proof
        (fn th => simp_tac bool_ss [get_instruction_def, th, optionTheory.SOME_11]) >>
      disch_then (ACCEPT_TAC o SYM)) >>
   pop_assum $ mk_asm "target_fetch" >>
-  qabbrev_tac `root = if fn_is_context_entry ctx0 fn then
-        case (fmp_stage_root infos ctx0 fn, fmp_entry_root_blocks infos fn) of
-          (SOME (entry,p), SOME labels) =>
-            if MEM lbl labels then
-              SOME (lbl, if lbl = entry then p else phi_prefix_length bb.bb_instructions)
-            else NONE
-        | _ => NONE
+  qabbrev_tac `root = if fn_is_context_entry ctx0 fn /\
+                         IS_SOME (fmp_stage_root infos ctx0 fn) then
+        case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
+          NONE => NONE
+        | SOME labels => if MEM lbl labels then
+            SOME (lbl, if fn_entry_label fn = SOME lbl then
+              LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
+              else phi_prefix_length bb.bb_instructions)
+          else NONE
       else fmp_stage_root infos ctx0 fn` >>
   `!j. pos j = fmp_stage_tidx plan root lbl bb.bb_instructions j` by
-    (`!ls key (f:string -> num). alist$ALOOKUP (MAP (\l. (l,f l)) ls) key =
-                    if MEM key ls then SOME (f key) else NONE` by
-       (Induct >> simp[alistTheory.ALOOKUP_def] >> metis_tac[]) >>
-     qunabbrev_tac `root` >> qunabbrev_tac `pos` >> gen_tac >>
+    (qunabbrev_tac `pos` >> gen_tac >>
      Cases_on `fmp_stage_root infos ctx0 fn`
-     >- simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
-     rename1 `fmp_stage_root infos ctx0 fn = SOME x` >> PairCases_on `x` >>
-     reverse (Cases_on `fn_is_context_entry ctx0 fn`)
-     >- (Cases_on `lbl = x0` >>
-         simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def,
-              fmp_stage_tidx_def]) >>
-     Cases_on `fmp_entry_root_blocks infos fn`
-     >- simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
-     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
-     qpat_x_assum `!ls key f. _`
-       (qspecl_then [`labels`, `lbl`, `\l. if l = x0 then x1 else
-          case lookup_block l fn.fn_blocks of
-            SOME b => phi_prefix_length b.bb_instructions | NONE => 0`] mp_tac) >>
-     simp[fmp_stage_root_at_def, fmp_stage_roots_def] >>
-     Cases_on `MEM lbl labels` >> simp[]) >>
+     >- simp[Abbr `root`, fmp_stage_root_at_def, fmp_stage_roots_def,
+             alistTheory.ALOOKUP_def] >>
+     Cases_on `fn_is_context_entry ctx0 fn`
+     >- (drule_all fmp_control_source_root >>
+         disch_then (qspec_then `infos` SUBST1_TAC) >>
+         Cases_on `FLOOKUP infos fn.fn_name`
+         >- (qpat_x_assum `fmp_stage_root _ _ _ = SOME _` mp_tac >>
+             simp[fmp_stage_root_def]) >>
+         rename1 `FLOOKUP infos fn.fn_name = SOME info` >>
+         `fn.fn_fmp_signature = NONE /\ info.fi_needs_fmp /\
+          IS_SOME (split_fmp_entry fn)` by
+           (qpat_x_assum `fmp_stage_root _ _ _ = SOME _` mp_tac >>
+            Cases_on `info.fi_needs_fmp` >> simp[fmp_stage_root_def] >>
+            Cases_on `split_fmp_entry fn` >> Cases_on `fn.fn_blocks` >> simp[]) >>
+         Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >>
+         simp[Abbr `root`]) >>
+     simp[Abbr `root`, fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
+     PairCases_on `x` >> Cases_on `lbl = x0` >>
+     simp[fmp_stage_tidx_def, alistTheory.ALOOKUP_def]) >>
   Cases_on `(~restored /\ n = 1) \/ MEM inst.inst_opcode [DALLOCA; RETPC_PARAM]`
-  >- (`pos idx + n < pos (SUC idx)` by
+  >- (`(EL idx bb.bb_instructions).inst_opcode <> SETFMP` by
+        (strip_tac >>
+         `inst.inst_opcode = SETFMP` by metis_tac[] >>
+         `(lbl,idx) IN FDOM (fmp_stage_plan infos ctx0 fn)` by
+           (Cases_on `(lbl,idx) IN FDOM (fmp_stage_plan infos ctx0 fn)` >>
+            fs[Abbr `n`, Abbr `plan`]) >>
+         drule_all fmp_stage_plan_point >>
+         simp[fmp_is_reclaim_point_def, fmp_callee_info_def, fmp_invoke_target_def]) >>
+      `pos idx + n < pos (SUC idx)` by
         simp[Abbr `pos`, Abbr `n`, fmp_cov_tidx_lt] >>
       `pos idx <= t.vs_inst_idx /\ t.vs_inst_idx < pos (SUC idx)` by
         (qpat_assum `pos idx + n < pos (SUC idx)` mp_tac >>
@@ -141,11 +157,12 @@ Proof
       `?b. lookup_block lbl fn'.fn_blocks = SOME b /\
            t.vs_inst_idx < LENGTH b.bb_instructions /\
            fmp_inserted_op (EL t.vs_inst_idx b.bb_instructions).inst_opcode` by
-        (irule fmp_stage_inserted_at >>
-         qexistsl_tac [`C`, `CT`, `D`, `bb`, `ctx0`, `eom`, `fmp`, `fn`, `idx`,
-                       `infos`, `plan`, `root`, `rp`, `runner`, `vs`, `vt`] >>
+        (irule fmpStageCoverMemAssembleTheory.fmp_cover_inserted_from_root_structural >>
+         conj_tac >- simp[fmp_inserted_op_def] >>
+         qexistsl_tac [`bb`, `ctx0`, `fn`, `idx`, `infos`, `runner`] >>
+         qunabbrev_tac `root` >> qunabbrev_tac `plan` >>
          qpat_x_assum `!j. pos j = _` (fn th => rewrite_tac[GSYM th]) >>
-         qunabbrev_tac `n` >> Cases_on `idx = 0` >> gvs[Abbr `plan`, Abbr `root`]) >>
+         qunabbrev_tac `n` >> Cases_on `idx = 0` >> gvs[]) >>
       `ti = EL t.vs_inst_idx b.bb_instructions` by
         (asm "target_fetch" irule >> simp[]) >>
       metis_tac[]) >>
@@ -153,37 +170,11 @@ Proof
     (Cases_on `restored` >> Cases_on `(lbl,idx) IN FDOM plan` >> fs[Abbr `n`]) >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (`(EL idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
-      qabbrev_tac `call_root = if fn_is_context_entry ctx0 fn /\
-                                  IS_SOME (fmp_stage_root infos ctx0 fn) then
-          (case fmp_entry_root_blocks infos fn of
-             NONE => NONE
-           | SOME labels => if MEM lbl labels then
-               SOME (lbl, if fn_entry_label fn = SOME lbl then
-                 LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
-                 else phi_prefix_length bb.bb_instructions) else NONE)
-        else fmp_stage_root infos ctx0 fn` >>
-      `pos idx = fmp_stage_tidx plan call_root lbl bb.bb_instructions idx` by
-        (qpat_x_assum `!j. pos j = _` kall_tac >>
-         qunabbrev_tac `call_root` >> qunabbrev_tac `pos` >>
-         Cases_on `fmp_stage_root infos ctx0 fn`
-         >- simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
-         rename1 `fmp_stage_root infos ctx0 fn = SOME x` >> PairCases_on `x` >>
-         reverse (Cases_on `fn_is_context_entry ctx0 fn`)
-         >- (Cases_on `lbl = x0` >>
-             simp[fmp_stage_root_at_def, fmp_stage_roots_def,
-                  alistTheory.ALOOKUP_def, fmp_stage_tidx_def]) >>
-         drule_all (Q.INST [`infos` |-> `infos`] fmp_control_source_root) >>
-         disch_then (fn th => simp[th]) >>
-         qpat_x_assum `fmp_stage_root infos ctx0 fn = SOME _` mp_tac >>
-         simp[fmp_stage_root_def, AllCaseEqs()] >>
-         rpt strip_tac >>
-         qpat_x_assum `case FLOOKUP infos fn.fn_name of NONE => F | SOME info => _` mp_tac >>
-         Cases_on `fmp_entry_root_blocks infos fn` >>
-         Cases_on `FLOOKUP infos fn.fn_name` >> simp[]) >>
       drule_all fmp_stage_invoke_inst >>
       disch_then (qx_choose_then `callbb` strip_assume_tac) >>
-      qunabbrev_tac `call_root` >> qunabbrev_tac `n` >> qunabbrev_tac `plan` >>
-      qpat_x_assum `pos idx = _` (fn th => RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [GSYM th])) >>
+      qunabbrev_tac `root` >> qunabbrev_tac `n` >> qunabbrev_tac `plan` >>
+      qpat_x_assum `!j. pos j = _`
+        (fn th => RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [GSYM th])) >>
       `ti = EL (pos idx + (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx0 fn) then 1 else 0))
                 callbb.bb_instructions` by
         (asm "target_fetch" irule >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
@@ -194,6 +185,8 @@ Proof
     pre_fmp_opcode (EL idx bb.bb_instructions).inst_opcode` by
     (qpat_x_assum `inst = EL idx bb.bb_instructions` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      fs[]) >>
+  `bb_well_formed bb` by
+    (fs[o1_fn_shape_def, wf_function_def] >> metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
   drule_all fmpStageOpCodeTheory.fmp_stage_kept_inst_at >>
   disch_then (qx_choosel_then [`keepbb`, `j`] strip_assume_tac) >>
   `j = pos idx + n` by fs[Abbr `pos`, Abbr `n`, Abbr `plan`] >>
@@ -231,6 +224,7 @@ Proof
         (qpat_x_assum `!k. fmp_target_run _ _ _ _ _ _` (qspec_then `0` mp_tac) >>
          simp[] >> strip_tac >> drule fmp_target_run_zero >> simp[]) >>
       qpat_x_assum `t1 = t` SUBST_ALL_TAC >>
+      drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
       drule_all fmp_external_point_origin >> strip_tac >> gvs[] >>
       qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`s`,`sm`,`lo`,`ts`,`restored`] >> simp[] >>
       fs[fmp_stage_rel_def,ld_shared_agree_def] >> metis_tac[LIST_REL_LENGTH]) >>
