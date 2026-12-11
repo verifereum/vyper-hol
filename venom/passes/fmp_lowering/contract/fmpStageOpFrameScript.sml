@@ -200,7 +200,7 @@ Proof
   PairCases_on `p` >> gvs[fmp_entry_snapshot_def] >> metis_tac[]
 QED
 
-Triviality fmp_ordinary_allocation_dead:
+Theorem fmp_ordinary_allocation_dead:
   ssa_form fn /\ MEM inst (fn_insts fn) /\
   fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
   ~MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] /\
@@ -221,7 +221,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality fmp_ordinary_frontier_suc:
+Theorem fmp_ordinary_frontier_suc:
   fmp_stage_frontier infos fn erased env live sm seed raw_base lo regions raw_fmp /\
   (!id. ~fmp_allocation_live env (fn_insts erased) live id ==>
         ~fmp_allocation_live env (fn_insts erased) live' id) ==>
