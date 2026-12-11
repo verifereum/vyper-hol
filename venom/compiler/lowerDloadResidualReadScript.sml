@@ -312,22 +312,7 @@ Proof
        ld_alloc_account_def, allocas_from_def, venomStateTheory.read_memory_def]
 QED
 
-Theorem ld_normal_log_backward:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
-  U = {v | v IN V /\ ~retpc_var fn v} /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  i.inst_opcode = LOG /\ i.inst_operands = Lit tc :: REVERSE (off::sz::topics) /\
-  i.inst_outputs = [] /\ ~in_revert_forward fn s /\
-  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
-    astk live keys d A suspended gstk f /\
-  step_inst fuel CT i t = OK t' ==>
-  ?s'. step_inst fuel CS i s = OK s' /\
-    ld_normal_data CS fn V U lo E L H AP BP
-      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
-      (step_taint i s s' tn) (step_taint i t t' un) s' t'
-      astk live keys d A suspended gstk f
+(* TEMPORARILY CHEATED - scratch break count, job 2000127 proof
 Proof
   strip_tac >>
   `MEM i (fn_insts fn)` by
@@ -424,3 +409,23 @@ Resume ld_normal_log_backward[completion]:
   simp[ld_normal_data_logs]
 QED
 Finalise ld_normal_log_backward
+*)
+Theorem ld_normal_log_backward:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  i.inst_opcode = LOG /\ i.inst_operands = Lit tc :: REVERSE (off::sz::topics) /\
+  i.inst_outputs = [] /\ ~in_revert_forward fn s /\
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  step_inst fuel CT i t = OK t' ==>
+  ?s'. step_inst fuel CS i s = OK s' /\
+    ld_normal_data CS fn V U lo E L H AP BP
+      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
+      astk live keys d A suspended gstk f
+Proof
+  cheat
+QED

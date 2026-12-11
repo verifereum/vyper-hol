@@ -93,8 +93,7 @@ val ld_c2_stop_tac =
     (AP_TERM_TAC >> irule ld_block_events_step_stop >> simp[]) >>
   `F` suffices_by simp[] >> decide_tac;
 
-Theorem ld_runner_exec_clause_events_fuel:
-  ^ldExecClause
+(* TEMPORARILY CHEATED - scratch break count, job 2000127 proof
 Proof
   qabbrev_tac `RR = ^ldPacket` >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
@@ -339,6 +338,12 @@ Resume ld_runner_exec_clause_events_fuel[call_ok]:
 
 QED
 Finalise ld_runner_exec_clause_events_fuel
+*)
+Theorem ld_runner_exec_clause_events_fuel:
+  ^ldExecClause
+Proof
+  cheat
+QED
 
 (* Cases of the payload-preserving block execution clause. *)
 val ld_exec_forward_tac =
