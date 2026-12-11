@@ -4,7 +4,7 @@ Ancestors
   fmpLowerReclaimPlan fmpReclaimDefs fmpRestoreErase fmpLowerDefs
   fmpEntryRootPhase fmpAnalysisDefs dfAnalyzeProps cfgAnalysisProps
   cfgHelpers cfgDefs venomWf venomInst venomExecSemantics venomExecProofs
-  list arithmetic relation
+  fmpRestoreEraseShape list rich_list arithmetic relation
 
 (* A change to the cut requires an erased restore strictly inside the kept
    PHI prefix. Its erased coordinate counts only the retained instructions. *)
@@ -164,4 +164,79 @@ Proof
     (irule fmp_reclaim_stack_at_dalloca_free_prefix >> simp[] >>
      metis_tac[]) >>
   gvs[fmp_restore_point_ok_def]
+QED
+
+Theorem fmp_control_touch_or_after_use:
+  wf_function (strip_dalloca_restores fn) /\
+  erase_dalloca_restores infos fn = strip_dalloca_restores fn /\
+  MEM bb (fmp_entry_touch_blocks infos fn) ==>
+  MEM bb.bb_label (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
+  (MEM bb.bb_label (fmp_entry_after_use infos (strip_dalloca_restores fn)) \/
+   EXISTS (\b. b.bb_label = bb.bb_label)
+     (fmp_entry_touch_blocks infos (strip_dalloca_restores fn)))
+Proof
+  strip_tac >>
+  fs[fmp_entry_touch_blocks_def, MEM_FILTER, EXISTS_MEM] >>
+  qabbrev_tac `efn = strip_dalloca_restores fn` >>
+  qabbrev_tac `kept = FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions` >>
+  qabbrev_tac `eb = bb with bb_instructions := kept` >>
+  `MEM eb efn.fn_blocks /\ eb.bb_label = bb.bb_label` by
+    (simp[Abbr `efn`, Abbr `eb`, Abbr `kept`, strip_dalloca_restores_def, MEM_MAP] >>
+     metis_tac[]) >>
+  `?entry eentry. entry_block fn = SOME entry /\ entry_block efn = SOME eentry /\
+     eentry.bb_label = entry.bb_label` by
+    (Cases_on `fn.fn_blocks` >> fs[Abbr `efn`, strip_dalloca_restores_def, entry_block_def]) >>
+  `RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) entry.bb_label bb.bb_label` by
+    (qpat_assum `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` mp_tac >>
+     simp[IgnAsm `MEM _ (cfg_analyze fn).cfg_dfs_pre`,
+          cfg_analyze_dfs_pre, cfg_analyze_succs] >>
+     disch_then (irule o MATCH_MP dfs_pre_walk_sound_thm)) >>
+  `RTC (\a b. MEM b (cfg_succs_of (cfg_analyze efn) a)) eentry.bb_label bb.bb_label` by
+    (irule RTC_MONOTONE >> simp[] >>
+     qexists_tac `\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)` >>
+     simp[Abbr `efn`, fmp_strip_cfg_edge]) >>
+  `MEM bb.bb_label (cfg_analyze efn).cfg_dfs_pre` by
+    (mp_tac (Q.INST [`P` |-> `\l. MEM l (cfg_analyze efn).cfg_dfs_pre`,
+                     `R` |-> `\a b. MEM b (cfg_succs_of (cfg_analyze efn) a)`]
+              (INST_TYPE [alpha |-> ``:string``] RTC_lifts_invariants)) >>
+     BETA_TAC >>
+     impl_tac
+     >- (rpt strip_tac >>
+         mp_tac (Q.SPECL [`efn`, `x`] cfg_dfs_pre_succs_closed) >>
+         simp[EVERY_MEM]) >>
+     disch_then (qspecl_then [`eentry.bb_label`, `bb.bb_label`] mp_tac) >> simp[] >>
+     drule cfg_analyze_preorder_entry_first >>
+     Cases_on `(cfg_analyze efn).cfg_dfs_pre` >> simp[]) >>
+  simp[] >>
+  Cases_on `MEM bb.bb_label (fmp_entry_after_use infos efn)` >> simp[] >>
+  qexists_tac `eb` >> simp[] >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (qpat_x_assum `MEM inst bb.bb_instructions`
+        (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+      qpat_x_assum `inst = EL _ _` SUBST_ALL_TAC >>
+      `?env states v. fmp_base_analyze (fn_insts efn) = SOME env /\
+        fmp_reclaim_states infos efn = SOME states /\
+        fmp_restore_point_ok infos efn (liveness_analyze efn) env states bb.bb_label
+          (fmp_erased_index bb.bb_instructions n) kept v` by
+        (qpat_assum `MEM bb fn.fn_blocks` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+         rename1 `bb = EL bidx fn.fn_blocks` >>
+         `MEM (bidx,n) (certified_dalloca_restores infos fn)` by
+           (irule fmp_erased_restore_certified >> metis_tac[]) >>
+         drule fmp_certified_restore_point >>
+         rw[Abbr `efn`, Abbr `kept`] >> gvs[] >> metis_tac[]) >>
+      drule_all fmp_before_use_reachable_empty >> strip_tac >>
+      CCONTR_TAC >>
+      `!j. j < LENGTH eb.bb_instructions ==>
+        (EL j eb.bb_instructions).inst_opcode <> DALLOCA` by
+        (rpt strip_tac >>
+         qpat_x_assum `~(?i. MEM i eb.bb_instructions /\ _)` mp_tac >>
+         simp[] >> qexists_tac `EL j eb.bb_instructions` >>
+         simp[EL_MEM, fmp_opcode_needs_fmp_def]) >>
+      `fmp_erased_index bb.bb_instructions n <= LENGTH eb.bb_instructions` by
+        simp[Abbr `eb`, Abbr `kept`, fmp_erased_index_le] >>
+      `?s. df_at NONE states eb.bb_label (fmp_erased_index bb.bb_instructions n) = SOME s /\
+            s.frs_stack = []` by
+        (irule fmp_reclaim_stack_at_dalloca_free_prefix >> simp[] >> metis_tac[]) >>
+      fs[Abbr `eb`, fmp_restore_point_ok_def]) >>
+  qexists_tac `inst` >> fs[Abbr `eb`, Abbr `kept`, MEM_FILTER, fmp_callee_info_def, fmp_invoke_target_def]
 QED

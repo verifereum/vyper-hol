@@ -675,7 +675,7 @@ QED
    ones, which row 3 has none of) sits in the target block at the control
    map's index, past its point's restore if it has one.  Before the root
    the target's prefix is the source's user parameters. *)
-Theorem fmp_control_tidx_unexpanded[local]:
+Theorem fmp_control_tidx_unexpanded:
   (!j. j < idx ==> (lbl,j) NOTIN FDOM plan /\
       (EL j insts).inst_opcode <> SETFMP /\ (EL j insts).inst_opcode <> DALLOCA) /\
   (!rl rp. root = SOME (rl,rp) /\ lbl = rl ==> idx < rp) ==>
@@ -1002,4 +1002,23 @@ Proof
   Cases_on `oldpc` >> gvs[OPTION_TO_LIST_def, EL_APPEND_EQN] >>
   `idx = LENGTH users` by decide_tac >> gvs[] >>
   drule split_fmp_entry_retpc_opcode >> simp[]
+QED
+
+Theorem fmp_root_retpc:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  fmp_stage_root infos ctx fn = SOME (rl,rp) /\
+  split_fmp_entry fn = SOME (FmpEntryLayout users retpc rest) /\
+  ~fn_is_context_entry ctx fn ==> retpc <> NONE
+Proof
+  strip_tac >>
+  `?info. FLOOKUP infos fn.fn_name = SOME info /\ fn.fn_fmp_signature = NONE /\
+          info.fi_needs_fmp` by
+    (qpat_x_assum `fmp_stage_root _ _ _ = SOME _` mp_tac >>
+     simp[fmp_stage_root_def, AllCaseEqs()] >>
+     Cases_on `FLOOKUP infos fn.fn_name` >> simp[] >> metis_tac[]) >>
+  drule fmp_control_rewrite >> disch_then (qspec_then `info` mp_tac) >>
+  simp[] >> strip_tac >>
+  qpat_assum `split_fmp_entry fn = SOME _`
+    (assume_tac o MATCH_MP fmp_split_entry_strip) >>
+  Cases_on `retpc` >> fs[fmp_make_root_layout_def, fmp_strip_context_entry] >> gvs[]
 QED
