@@ -2,7 +2,7 @@
 Theory fmpStepLayout
 Ancestors
   fmpLowerDefs fmpLowerProps fmpStepTraversal fmpStepReclaim
-  list rich_list finite_map venomInst arithmetic o1PassContract irSupply
+  list rich_list finite_map venomInst arithmetic o1PassContract irSupply callLayoutDefs
 
 Theorem split_fmp_entry_from_reconstruct:
   split_fmp_entry_from k acc insts = SOME (FmpEntryLayout users retpc suffix) ==>
@@ -59,6 +59,15 @@ Proof
   `MEM (EL n prefix).inst_opcode [PARAM; RETPC_PARAM; FMP_PARAM]` by
     (fs[EVERY_EL] >> first_x_assum (qspec_then `n` mp_tac) >> simp[]) >>
   gvs[EL_APPEND1]
+QED
+
+Theorem fmp_split_tail_no_param:
+  !xs k acc.
+    split_fmp_entry_from k acc xs = SOME (FmpEntryLayout users retpc tail) ==>
+    no_param_insts tail
+Proof
+  Induct >> simp[split_fmp_entry_from_def, no_param_insts_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >> metis_tac[no_param_insts_def]
 QED
 
 Theorem split_fmp_entry_parameter_prefix:

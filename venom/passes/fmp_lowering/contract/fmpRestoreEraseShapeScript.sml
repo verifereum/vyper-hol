@@ -2,7 +2,7 @@ Theory fmpRestoreEraseShape
 Ancestors
   fmpRestoreErase fmpRestoreEraseProps fmpRestoreCheck fmpStepList fmpStepChunk
   o1PassContract unitShapeDefs dretDesugarDefs venomFnScheduleRunner irSupply
-  venomWfProps venomWf venomInst callLayoutDefs
+  venomWfProps venomWf venomInst callLayoutDefs fmpStepSupply
   list rich_list
 
 Theorem fmp_strip_fn_labels[simp]:
@@ -37,6 +37,27 @@ Theorem fmp_strip_pre_fmp_syntax:
 Proof
   rw[pre_fmp_syntax_ok_def, strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >>
   metis_tac[]
+QED
+
+Theorem fmp_strip_has_source_var:
+  pre_fmp_syntax_ok fn /\ MEM v (fn_ir_vars fn) ==>
+  MEM v (fn_ir_vars (strip_dalloca_restores fn))
+Proof
+  `!g. MEM v (fn_ir_vars g) <=> ?i. MEM i (fn_insts g) /\
+      (MEM v i.inst_outputs \/ MEM v (inst_uses i))` by
+    (simp[fn_ir_vars_member, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  strip_tac >>
+  qpat_assum `!g. MEM v (fn_ir_vars g) <=> _` (fn th =>
+    qpat_assum `MEM v (fn_ir_vars fn)` (mp_tac o REWRITE_RULE [th])) >>
+  disch_then (qx_choose_then `i` (fn th => map_every assume_tac (CONJUNCTS th))) >>
+  simp[strip_dalloca_restores_insts, MEM_FILTER] >>
+  Cases_on `i.inst_opcode = SETFMP`
+  >- (drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+      fs[inst_uses_def, MEM_operand_vars_eq_Var] >>
+      qexists_tac `alloc` >> simp[] >>
+      qpat_assum `FILTER _ _ = [alloc]` (mp_tac o AP_TERM ``MEM (alloc:instruction)``) >>
+      simp[MEM_FILTER]) >>
+  qexists_tac `i` >> simp[]
 QED
 
 Theorem fmp_strip_fn_ids_distinct:

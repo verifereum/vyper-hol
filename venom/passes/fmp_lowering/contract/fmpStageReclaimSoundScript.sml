@@ -976,27 +976,6 @@ Proof
   metis_tac[fmp_ready_nonphi_input]
 QED
 
-Theorem fmp_reclaim_stack_at_dalloca_free_prefix[local]:
-  !n start. wf_function fn /\ fmp_reclaim_states infos fn = SOME states /\
-  fmp_base_analyze (fn_insts fn) = SOME env /\ MEM bb fn.fn_blocks /\
-  n <= LENGTH bb.bb_instructions /\
-  (!j. j < n ==> (EL j bb.bb_instructions).inst_opcode <> DALLOCA) /\
-  df_at NONE states bb.bb_label 0 = SOME start /\ start.frs_stack = [] ==>
-  ?st. df_at NONE states bb.bb_label n = SOME st /\ st.frs_stack = []
-Proof
-  Induct >> rpt strip_tac >- metis_tac[] >>
-  `n <= LENGTH bb.bb_instructions /\ n < LENGTH bb.bb_instructions` by simp[] >>
-  `!j. j < n ==> (EL j bb.bb_instructions).inst_opcode <> DALLOCA` by simp[] >>
-  first_x_assum drule_all >> strip_tac >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    fs[wf_function_def, fn_labels_def] >>
-  drule_all fmp_reclaim_states_df_at_suc >> strip_tac >>
-  `(EL n bb.bb_instructions).inst_opcode <> DALLOCA` by simp[] >>
-  gvs[fmp_transfer_def, fmp_reclaim_step_def, fmp_pop_at_def, fmp_pop_prefix_def] >>
-  Cases_on `fmp_clears_marks infos (EL n bb.bb_instructions)` >>
-  simp[fmp_apply_effect_def, fmp_empty_reclaim_state_def]
-QED
-
 Theorem fmp_reclaim_edge_before_touch[local]:
   wf_function fn /\ all_reachable fn /\
   fmp_reclaim_states infos fn = SOME states /\

@@ -389,15 +389,6 @@ Proof
   decide_tac
 QED
 
-Triviality fmp_split_tail_no_param:
-  !xs k acc.
-    split_fmp_entry_from k acc xs = SOME (FmpEntryLayout users retpc tail) ==>
-    no_param_insts tail
-Proof
-  Induct >> simp[split_fmp_entry_from_def, no_param_insts_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >> metis_tac[no_param_insts_def]
-QED
-
 Theorem fmp_control_entry_prefix:
   split_fmp_entry fn = SOME (FmpEntryLayout users retpc tail) /\
   fn_entry_label fn = SOME lbl /\ lookup_block lbl fn.fn_blocks = SOME bb ==>
