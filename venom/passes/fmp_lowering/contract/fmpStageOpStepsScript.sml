@@ -132,10 +132,13 @@ Theorem fmp_stage_op_step:
     | _ => F
 Proof
   strip_tac >>
-  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by fs[] >>
+  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM; SETFMP]` by fs[] >>
   `~F ==> ~is_terminator inst.inst_opcode` by simp[] >>
   drule_all fmp_stage_target_inst >> strip_tac >>
-  drule_all fmp_stage_active_facts >> strip_tac >>
+  `pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
+    inst.inst_opcode <> MEMTOP` by
+    (drule_all fmp_stage_active_facts >> fs[MEM]) >>
+  `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI]` by fs[] >>
   qexistsl_tac [`inst`] >> simp[] >>
   drule_all fmp_stage_op_class >> strip_tac
   >- (drule_all fmp_stage_sim_scalar >> strip_tac >>
@@ -172,11 +175,12 @@ Theorem fmp_stage_halt_step:
     | _ => F
 Proof
   strip_tac >>
-  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
+  `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM; SETFMP]` by
     (fs[] >> rpt strip_tac >> gvs[is_terminator_def]) >>
   `~T ==> ~is_terminator inst.inst_opcode` by simp[] >>
   drule_all fmp_stage_target_inst >> strip_tac >>
-  drule_all fmp_stage_active_facts >> strip_tac >>
+  `pre_fmp_opcode inst.inst_opcode` by
+    (drule_all fmp_stage_active_facts >> fs[MEM]) >>
   `MEM inst.inst_opcode [STOP; RETURN; REVERT; SINK; SELFDESTRUCT; INVALID]` by
     (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   drule_all fmp_stage_sim_halt >> strip_tac >> metis_tac[]
