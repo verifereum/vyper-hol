@@ -4447,23 +4447,39 @@ Proof
   simp[ci_mono_compile_store_memory, ci_mono_comp_return]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem ci_mono_merge_else_edge[local]:
+  ∀xs ys st. ci_mono st (SND (merge_else_edge xs ys st))
 Proof
-  strip_tac >> simp[compile_expr_body_def, LET_THM] >>
-  rpt (irule ci_mono_uncurry >> reverse conj_tac
-       >- simp[ci_mono_lower_value_cfn, ci_mono_fresh_var,
-               ci_mono_fresh_label, ci_mono_emit_inst, ci_mono_new_block,
-               ci_mono_compile_ifexp_arm]
-       >> rpt gen_tac >> BETA_TAC) >>
-  IF_CASES_TAC >> simp[ci_mono_refl]
+  Induct_on `xs` >> Cases_on `ys` >>
+  simp[merge_else_edge_def, ci_mono_comp_return] >>
+  rpt gen_tac >> ci_mono_chain_tac [ci_mono_fresh_var, ci_mono_emit_inst]
 QED
-*)
+
+Theorem ci_mono_merge_then_edge[local]:
+  ∀vs xs st. ci_mono st (SND (merge_then_edge vs xs st))
+Proof
+  Induct_on `vs` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, ci_mono_comp_return] >>
+  rpt gen_tac >>
+  rename1 `merge_then_edge (v::vs) (x::xs) _` >>
+  Cases_on `v` >> simp[merge_then_edge_def] >>
+  ci_mono_chain_tac [ci_mono_emit_inst]
+QED
+
 Theorem ci_mono_compile_expr_ifexp[local]:
   (∀ce ty e s. ci_mono s (SND (f ce ty e s))) ⇒
   ci_mono st (SND (compile_expr_body f g h cenv ty
     (IfExp ann cond_e then_e else_e) st))
 Proof
-  cheat
+  strip_tac >> Cases_on `is_word_type ann` >>
+  simp[compile_expr_body_def, expr_type_def, LET_THM] >>
+  rpt (irule ci_mono_uncurry >> reverse conj_tac
+       >- ci_mono_chain_tac [ci_mono_lower_value_cfn, ci_mono_fresh_var,
+               ci_mono_fresh_label, ci_mono_emit_inst, ci_mono_new_block,
+               ci_mono_emit_void, ci_mono_compile_ifexp_arm,
+               ci_mono_merge_else_edge, ci_mono_merge_then_edge]
+       >> rpt gen_tac >> BETA_TAC) >>
+  simp[ci_mono_refl]
 QED
 
 Theorem ci_mono_compile_expr_structlit[local]:
@@ -4814,25 +4830,21 @@ Proof
   simp[ci_mono_compile_copy_memory, ci_mono_comp_return]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
-  irule ci_mono_uncurry >> reverse conj_tac
-  >- simp[ci_mono_lower_value_cfn] >>
-  rpt gen_tac >> BETA_TAC >> IF_CASES_TAC >- simp[ci_mono_refl] >>
-  IF_CASES_TAC
-  >- simp[ci_mono_as_ptr_val, ci_mono_compile_bytestring_widen_copy] >>
-  IF_CASES_TAC
-  >- simp[ci_mono_as_ptr_val, ci_mono_compile_type_convert] >>
-  Cases_on `ret_ty` >>
-  simp[ci_mono_as_stack_val, ci_mono_compile_type_convert]
-QED
-*)
 Theorem ci_mono_type_builtin_convert[local]:
   (∀ce t e s. ci_mono s (SND (f ce t e s))) ⇒
   ci_mono st (SND (compile_type_builtin_dispatch_body f cenv vv_ty ty Convert ret_ty args st))
 Proof
-  cheat
+  strip_tac >> simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
+  irule ci_mono_uncurry >> reverse conj_tac >- simp[] >>
+  rpt gen_tac >> BETA_TAC >>
+  irule ci_mono_uncurry >> reverse conj_tac >- simp[ci_mono_unwrap_value] >>
+  rpt gen_tac >> BETA_TAC >> IF_CASES_TAC >- simp[ci_mono_refl] >>
+  IF_CASES_TAC
+  >- simp[ci_mono_as_ptr_val, ci_mono_compile_bytestring_widen_copy] >>
+  IF_CASES_TAC
+  >- (irule ci_mono_uncurry >> simp[ci_mono_compile_type_convert, ci_mono_refl]) >>
+  Cases_on `ret_ty` >>
+  simp[ci_mono_as_stack_val, ci_mono_compile_type_convert]
 QED
 
 Theorem ci_mono_type_builtin_constants[local]:
