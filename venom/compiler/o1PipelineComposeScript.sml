@@ -191,7 +191,8 @@ Proof
       `EVERY all_reachable C.ctx_functions /\
        EVERY fn_defs_reach_uses C.ctx_functions` by
         fs[EVERY_MEM, make_ssa_input_ok_def] >>
-      drule_all concretizeStageShapeTheory.concretize_stage_shape >> strip_tac >>
+      drule_all concretizeStageShapeTheory.concretize_stage_max_live_eom >>
+      strip_tac >>
       fs[fmp_variant_room_def] >>
       metis_tac[concretize_stage_revert_payload])
   >- (irule make_ssa_stage_revert_payload >>
