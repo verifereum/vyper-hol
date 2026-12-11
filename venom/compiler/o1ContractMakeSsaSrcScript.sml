@@ -67,7 +67,7 @@ QED
 
 (* ===== Static rows ===== *)
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1997779 proof
 Proof
   rw[fmp_free_ctx_def, EVERY_MEM] >>
   drule_all make_ssa_src_stage_fn >> strip_tac >>
@@ -90,9 +90,27 @@ QED
 *)
 Theorem make_ssa_src_stage_fmp_free:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ fmp_free_ctx C ==> fmp_free_ctx C'
+  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
+  fmp_free_ctx C ==> fmp_free_ctx C'
 Proof
-  cheat
+  rw[fmp_free_ctx_def, EVERY_MEM] >>
+  drule_all make_ssa_src_stage_fn >> strip_tac >>
+  first_x_assum drule >> strip_tac
+  >- (drule make_ssa_current_fn_metadata >> simp[fn_fmp_convention_eq_def]) >>
+  drule_all make_ssa_current_fn_kept_opcodes >> strip_tac >>
+  fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
+  Cases_on `kept_opcode inst.inst_opcode`
+  >- (`MEM inst.inst_opcode
+        (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn)))` by
+        (simp_tac bool_ss [MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
+      `MEM inst.inst_opcode
+        (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn')))` by
+        metis_tac[] >>
+      qpat_x_assum `MEM _ (FILTER _ (MAP _ (fn_insts fn')))` mp_tac >>
+      simp_tac bool_ss [MEM_FILTER, MEM_MAP] >> rpt strip_tac >>
+      metis_tac[]) >>
+  gvs[kept_opcode_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem make_ssa_src_stage_callee_first:

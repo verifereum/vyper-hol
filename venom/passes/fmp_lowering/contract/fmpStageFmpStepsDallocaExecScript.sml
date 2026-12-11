@@ -198,15 +198,20 @@ Theorem fmp_dalloca_frame_witness:
                 s.vs_current_bb seed /\
               fmp_frontier_rel seed raw0 lo s.vs_fmp /\
               EVERY (\r. seed <= r.fr_lo) regions) /\
-    fmp_base_analyze (fn_insts fn) = SOME env /\
-    fmp_reclaim_states infos fn = SOME states /\
-    df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
-    MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos fn
-      (liveness_analyze fn) env (s.vs_current_bb,s.vs_inst_idx) inst st) /\
+    fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+    fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+    df_at NONE states s.vs_current_bb
+      (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
+    MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos
+      (strip_dalloca_restores fn) (liveness_analyze (strip_dalloca_restores fn))
+      env (s.vs_current_bb,fmp_erased_index bb.bb_instructions s.vs_inst_idx)
+      inst st) /\
     fmp_ledger_ok (fn_insts fn) env t lo regions /\
     EVERY (\r. fmp_frame_lo fmp0 ts <= r.fr_lo) regions /\
     fmp_ledger_link sm (fmp_frame_base raw0 stk) lo regions /\
-    fmp_frame_covers sm env (fmp_frame_base raw0 stk) lo G /\
+    fmp_frame_covers sm env (fmp_frame_base raw0 stk) lo
+      (DRESTRICT G (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+        s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)))) /\
     (!i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs)
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -417,15 +422,20 @@ Theorem fmp_dalloca_execution:
     fmp_stage_root infos ctx fn = SOME (rl,rp) /\
     ~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp) /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    fmp_base_analyze (fn_insts fn) = SOME env /\
-    fmp_reclaim_states infos fn = SOME states /\
-    df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
-    MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos fn
-      (liveness_analyze fn) env (s.vs_current_bb,s.vs_inst_idx) inst st) /\
+    fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+    fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+    df_at NONE states s.vs_current_bb
+      (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
+    MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos
+      (strip_dalloca_restores fn) (liveness_analyze (strip_dalloca_restores fn))
+      env (s.vs_current_bb,fmp_erased_index bb.bb_instructions s.vs_inst_idx)
+      inst st) /\
     fmp_ledger_ok (fn_insts fn) env t lo regions /\
     EVERY (\r. fmp_frame_lo fmp0 ts <= r.fr_lo) regions /\
     fmp_ledger_link sm (fmp_frame_base raw0 stk) lo regions /\
-    fmp_frame_covers sm env (fmp_frame_base raw0 stk) lo G /\
+    fmp_frame_covers sm env (fmp_frame_base raw0 stk) lo
+      (DRESTRICT G (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+        s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)))) /\
     t.vs_inst_idx+4 = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
       (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions
       (SUC s.vs_inst_idx)

@@ -7,7 +7,7 @@ Ancestors
   o1ContractSimplifyCfgSrcFrame simplifyCfgFramePrefixes simplifyCfgMergeSemantics
   venomExecProofs venomInst venomWf o1PassContract unitShapeDefs unitTransformDefs list allocaFrontierBound ptrDiscipline
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2005677 proof
 Proof
   strip_tac >>
   drule_all inl_reach_aligned_source >> strip_tac >>
@@ -23,7 +23,12 @@ Theorem inl_reach_prefix_source:
   wf_function s.rc_fn /\ MEM s.rc_inst (fn_insts s.rc_fn) /\
   label_positions_ok s.rc_inst /\ pre_fmp_opcode s.rc_inst.inst_opcode
 Proof
-  cheat
+  strip_tac >>
+  drule_all inl_reach_aligned_source >> strip_tac >>
+  `fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
+  drule_all inl_reach_source_shape >> strip_tac >> simp[] >>
+  fs[reachable_ctx_def, MEM_FILTER, fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, batch c48a3664 repeated tactic-timeout

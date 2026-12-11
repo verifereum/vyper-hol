@@ -123,7 +123,7 @@ Proof
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1997779 proof
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -149,11 +149,28 @@ Theorem ld_joint_scalar_no_provenance:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   active_inst fn inst s /\ ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE] /\
+  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE; SETFMP] /\
   mem_read_ops inst = NONE /\ mem_write_ops inst = NONE ==>
   !op. MEM op inst.inst_operands ==> op_prov H op = NONE
 Proof
-  cheat
+  strip_tac >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
+  qpat_x_assum `ptr_discipline_upto _ _ _ _`
+    (strip_assume_tac o MATCH_MP ptr_discipline_upto_fn_ptr_ok) >>
+  drule frame_reachable_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
+  `MEM inst (fn_insts fn)` by
+    (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+     metis_tac[MEM_EL]) >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+  `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
+    fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
+  rpt strip_tac >>
+  `op_prov G op = NONE` by (irule ld_scalar_no_provenance >> metis_tac[]) >>
+  drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
+  simp[occurrence_param_ok_def]
 QED
 
 Theorem ld_joint_scalar_operands_clean:
@@ -161,7 +178,7 @@ Theorem ld_joint_scalar_operands_clean:
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE] /\
+  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE; SETFMP] /\
   mem_read_ops inst = NONE /\ mem_write_ops inst = NONE /\
   (!tn s op. taint_ok fn tn inst s /\ MEM op inst.inst_operands ==>
     op_taint tn op = {}) /\

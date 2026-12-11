@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsRetpcFrameCore
 Ancestors
+  venomPassDispatcher
   fmpStageRel venomState finite_map list
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -88,8 +89,8 @@ Theorem fmp_retpc_frame_reconstruct:
   fmp_stage_lowered infos ctx runner fn fn' /\
   s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
   t.vs_inst_idx = fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb insts s.vs_inst_idx /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn)
-    s.vs_current_bb s.vs_inst_idx) G tv s t /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    s.vs_current_bb (fmp_erased_index insts s.vs_inst_idx)) G tv s t /\
   fmp_params_rel sm PG s t /\
   s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
   s.vs_block_ctx = t.vs_block_ctx /\
@@ -102,9 +103,9 @@ Theorem fmp_retpc_frame_reconstruct:
     (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
   (case root of NONE => lo = elo | SOME (rl,rp) =>
     ?env states st stack.
-      fmp_base_analyze (fn_insts fn) = SOME env /\
-      fmp_reclaim_states infos fn = SOME states /\
-      df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
+      fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+      fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+      df_at NONE states s.vs_current_bb (fmp_erased_index insts s.vs_inst_idx) = SOME st /\
       stack = st.frs_stack /\ fmp_frame_covers sm env eb lo G /\
       (if s.vs_current_bb = rl /\ s.vs_inst_idx < rp then
          lo = elo /\ stack = [] /\
@@ -126,15 +127,15 @@ Theorem fmp_retpc_frame_reconstruct:
      t1 = update_var pc t.vs_return_pc_token
        (update_var runner (n2w lo) t) with vs_inst_idx := ti)) /\
   ti = fmp_stage_tidx plan (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb insts (SUC s.vs_inst_idx) /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn)
-    s.vs_current_bb (SUC s.vs_inst_idx)) G1 tv1 s2 t1 /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    s.vs_current_bb (fmp_erased_index insts (SUC s.vs_inst_idx))) G1 tv1 s2 t1 /\
   fmp_params_rel sm PG s2 t1 /\
   (!rl rp env states st.
     root = SOME (rl,rp) /\
-    fmp_base_analyze (fn_insts fn) = SOME env /\
-    fmp_reclaim_states infos fn = SOME states /\
-    df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st ==>
-    (?st1. df_at NONE states s.vs_current_bb (SUC s.vs_inst_idx) = SOME st1 /\
+    fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+    fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+    df_at NONE states s.vs_current_bb (fmp_erased_index insts s.vs_inst_idx) = SOME st ==>
+    (?st1. df_at NONE states s.vs_current_bb (fmp_erased_index insts (SUC s.vs_inst_idx)) = SOME st1 /\
            st1.frs_stack = []) /\
     fmp_frame_covers sm env eb lo G1 /\
     fmp_ledger_ok (fn_insts fn) env t1 lo [] /\

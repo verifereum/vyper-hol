@@ -44,7 +44,7 @@ Theorem focus_fmp_selected_root_pin:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
   lookup_function name C.ctx_functions = SOME fn /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn ==>
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn ==>
   ?fn' infos0 ctx0 runner0.
     lookup_function name C'.ctx_functions = SOME fn' /\
     fn_entry_label fn' = fn_entry_label fn /\

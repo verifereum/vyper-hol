@@ -11,7 +11,7 @@ Theorem focus_fmp_cut_entry_static:
   C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
   first_block_no_phi fn /\ first_block_no_preds fn /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ o1_ctx_shape C4 /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ o1_ctx_shape C4 /\
   o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
   max_live_eom C4 = SOME eom /\ fmp_variant_room (SOME fmp) C4 v /\
   (!l end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\

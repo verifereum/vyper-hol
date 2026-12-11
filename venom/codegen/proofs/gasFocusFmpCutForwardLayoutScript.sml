@@ -185,7 +185,7 @@ QED
    equation and its covered supply transport the three pre-copy comparisons. *)
 Theorem cut_forward_pair[local]:
   fmp_lower_function actual sp fn = SOME (fn',sp') /\
-  ir_supply_covers_fn sp fn /\ pre_fmp_ops fn /\ fn.fn_fmp_signature = NONE /\
+  ir_supply_covers_fn sp fn /\ pre_fmp_syntax_ok fn /\ fn.fn_fmp_signature = NONE /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
   lookup_block lbl fn'.fn_blocks = SOME bb' /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions) /\
@@ -235,7 +235,7 @@ QED
 Proof
   CONV_TAC (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV)) >>
   strip_tac >> simp[] >>
-  `pre_fmp_ops fn` by fs[o1_fn_row_def] >>
+  `pre_fmp_syntax_ok fn` by fs[o1_fn_row_def] >>
   `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
   `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
@@ -266,7 +266,7 @@ Proof
   simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 *)
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1999243 proof
 Proof
   CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
   `pre_fmp_ops fn` by fs[o1_fn_row_def] >>
@@ -318,5 +318,34 @@ Theorem focus_fmp_cut_forward_layout:
       fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
       get_instruction bb' (q+h) = get_instruction bb (p+h)
 Proof
-  cheat
+  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
+  `pre_fmp_syntax_ok fn` by fs[o1_fn_row_def] >>
+  `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
+    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
+    (rpt gen_tac >> disch_tac >> drule_all focus_fmp_selected_root_pin >> strip_tac >>
+     `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
+     `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >>
+     fs[o1_fn_shape_def] >> metis_tac[]) >>
+  drule_all (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
+    cut_forward_fetches) >> strip_tac >>
+  qexists `bb'` >> simp[] >>
+  drule_all ctx_pass_stage_lookup >> strip_tac >>
+  drule fmp_fn_pass_step_result >> strip_tac >>
+  `ir_supply_covers_fn s fn` by
+    (irule ir_supply_covers_unit_member >> qexists `observed` >>
+     gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)` by
+    (irule all_distinct_flat_map_member >>
+     qexists `MAP (\b. b.bb_instructions) fn'.fn_blocks` >>
+     simp[MAP_MAP_o, combinTheory.o_DEF] >>
+     fs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def, MEM_MAP] >>
+     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+  `fmp_lower_function observed.cu_context s fn = SOME (fn',out.fpo_supply)` by
+    metis_tac[optionTheory.SOME_11] >>
+  irule cut_forward_pair >> simp[] >>
+  goal_assum (drule_at Any) >>
+  goal_assum (drule_at Any) >>
+  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED

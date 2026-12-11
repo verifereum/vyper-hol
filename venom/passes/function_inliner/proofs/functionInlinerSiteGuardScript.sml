@@ -418,11 +418,11 @@ Proof
       gvs[dalloca_no_wrap_def] >>
       simp[update_var_def, word_add_n2w, w2n_n2w, w2n_add_2]) >>
   `t.vs_fmp = s.vs_fmp` by
-    (irule taintAgreeTheory.step_inst_base_OK_fmp_frame >> qexists_tac `i` >> fs[pre_fmp_opcode_def]) >>
+    (irule taintAgreeTheory.step_inst_base_OK_fmp_frame >> qexists_tac `i` >> fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2004798 proof
 Proof
   simp[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
   metis_tac[active_inst_mem_fn_insts]
@@ -432,7 +432,8 @@ Theorem inl_active_pre_fmp:
   fmp_free_ctx C /\ MEM fn C.ctx_functions /\ active_inst fn i s ==>
   pre_fmp_opcode i.inst_opcode
 Proof
-  cheat
+  simp[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  metis_tac[active_inst_mem_fn_insts]
 QED
 
 Theorem guarded_pre_fmp_step:

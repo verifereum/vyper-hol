@@ -3,6 +3,7 @@ Theory fmpStageControlLayout
 Ancestors
   fmpStageRel fmpStepLayout fmpLowerIndexedProps fmpLowerProps fmpLowerDefs
   fmpStageControlWalk fmpStepOpaque
+  venomPassDispatcher
   fmpReclaimDefs fmpWfDefs venomInst venomWf list rich_list finite_map
 
 Theorem fmp_control_fresh_runner[local]:
@@ -37,23 +38,23 @@ Theorem fmp_control_rewrite:
   fn.fn_fmp_signature = NONE /\
   FLOOKUP infos fn.fn_name = SOME info /\
   (info.fi_needs_fmp \/ info.fi_publishes_fmp) ==>
-  ?plan users oldpc suffix root newpc s0 layout_s s1 s2 blocks out roots.
-    analyze_fmp_reclaims infos ctx fn = SOME plan /\
-    fmp_reclaim_input fn plan /\
-    fmp_stage_plan infos ctx fn = plan /\
-    split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
-    fmp_make_root_layout ctx fn info runner s0 =
+  ?efn ectx plan users oldpc suffix root newpc s0 layout_s s1 s2 blocks out roots.
+    efn = strip_dalloca_restores fn /\ ectx = strip_ctx_dalloca_restores ctx /\
+    analyze_fmp_reclaims infos ectx efn = SOME plan /\
+    fmp_reclaim_input efn plan /\
+    split_fmp_entry efn = SOME (FmpEntryLayout users oldpc suffix) /\
+    fmp_make_root_layout ectx efn info runner s0 =
       SOME (FmpRootLayout (LENGTH users) root newpc layout_s) /\
-    (if fn_is_context_entry ctx fn /\ info.fi_needs_fmp then
-       ?labels. fmp_entry_root_blocks infos fn = SOME labels /\
-         fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom
+    (if fn_is_context_entry ectx efn /\ info.fi_needs_fmp then
+       ?labels. fmp_entry_root_blocks infos efn = SOME labels /\
+         fmp_make_entry_roots (cfg_analyze efn) efn.fn_bb_eom
            runner layout_s labels = SOME (roots,s1)
      else roots = FEMPTY /\ s1 = layout_s) /\
-    fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
+    fmp_lower_blocks infos ectx runner s1 (fmp_plan_to_alist efn plan) efn.fn_blocks =
       SOME (FmpBlocksResult blocks [] s2) /\
-    fmp_install_root ctx fn (FmpRootLayout (LENGTH users) root newpc s2) blocks =
+    fmp_install_root ectx efn (FmpRootLayout (LENGTH users) root newpc s2) blocks =
       SOME (out,s2) /\
-    fn'.fn_blocks = fmp_install_entry_roots (THE (fn_entry_label fn)) roots out /\
+    fn'.fn_blocks = fmp_install_entry_roots (THE (fn_entry_label efn)) roots out /\
     (newpc = NONE <=> oldpc = NONE) /\
     MEM runner s1.irs_used_vars /\
     (!v. MEM v (fn_ir_vars fn) ==> MEM v s1.irs_used_vars)

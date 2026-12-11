@@ -14,6 +14,7 @@
  *)
 Theory fmpStageFmpStepsInvokePosition
 Ancestors
+  venomPassDispatcher
   fmpStageControl fmpStageControlWalk fmpStageRel fmpLowerDefs
   fmpLowerIndexedProps fmpWfDefs fmpStepLayout callLayoutDefs venomInst
   fmpEntryRootPhase fmpStepContract venomExecProofs finite_map list rich_list arithmetic
@@ -89,7 +90,7 @@ QED
 Theorem fmp_stage_entry_roots_defined:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) ==>
-  ?roots. fmp_entry_root_blocks infos fn = SOME roots
+  ?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots
 Proof
   simp[optionTheory.IS_SOME_EXISTS, fmp_stage_root_def, AllCaseEqs()] >>
   strip_tac >>
@@ -108,7 +109,7 @@ Theorem fmp_stage_entry_root_at_active:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn_is_context_entry ctx fn /\
   fmp_stage_root infos ctx fn = SOME (entry,rp) /\
-  fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots /\
+  fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ MEM lbl roots /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
   ~MEM (EL idx bb.bb_instructions).inst_opcode [PHI; PARAM; RETPC_PARAM; FMP_PARAM] ==>
   ?pos. fmp_stage_root_at infos ctx fn lbl = SOME (lbl,pos) /\ pos <= idx
@@ -311,14 +312,8 @@ Theorem fmp_stage_invoke_at:
   ?bb' j.
     lookup_block lbl fn'.fn_blocks = SOME bb' /\
     j = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (if fn_is_context_entry ctx fn then NONE
-           else fmp_stage_root infos ctx fn)
+          (fmp_stage_root_at infos ctx fn lbl)
           lbl bb.bb_instructions idx +
-        (if fn_is_context_entry ctx fn /\
-            fmp_stage_root infos ctx fn <> NONE /\
-            (?roots. fmp_entry_root_blocks infos fn = SOME roots /\
-                     MEM lbl roots)
-         then 1 else 0) +
         (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
     j < LENGTH bb'.bb_instructions /\
     ((fmp_stage_root infos ctx fn = NONE /\
@@ -413,26 +408,12 @@ Theorem fmp_stage_invoke_lowered_at[local]:
   ?bb' j. lookup_block lbl fn'.fn_blocks = SOME bb' /\
     j.inst_opcode = INVOKE /\ j.inst_id = (EL i bb.bb_instructions).inst_id /\
     fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
-        case fmp_entry_root_blocks infos fn of
-          NONE => NONE
-        | SOME labels =>
-            if ~MEM lbl labels then NONE
-            else if fn_entry_label fn = SOME lbl then fmp_stage_root infos ctx fn
-            else SOME (lbl,phi_prefix_length bb.bb_instructions)
-      else fmp_stage_root infos ctx fn)
+      (fmp_stage_root_at infos ctx fn lbl)
       lbl bb.bb_instructions i +
       (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0)
       < LENGTH bb'.bb_instructions /\
     EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-      (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE then
-        case fmp_entry_root_blocks infos fn of
-          NONE => NONE
-        | SOME labels =>
-            if ~MEM lbl labels then NONE
-            else if fn_entry_label fn = SOME lbl then fmp_stage_root infos ctx fn
-            else SOME (lbl,phi_prefix_length bb.bb_instructions)
-      else fmp_stage_root infos ctx fn)
+      (fmp_stage_root_at infos ctx fn lbl)
       lbl bb.bb_instructions i +
       (if (lbl,i) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0))
       bb'.bb_instructions = j
@@ -491,7 +472,7 @@ Theorem fmp_invoke_root_offset:
     (if fn_is_context_entry ctx fn then NONE else fmp_stage_root infos ctx fn)
     lbl bb.bb_instructions idx +
   (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
-      (?roots. fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots)
+      (?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ MEM lbl roots)
    then 1 else 0)
 Proof
   strip_tac >>

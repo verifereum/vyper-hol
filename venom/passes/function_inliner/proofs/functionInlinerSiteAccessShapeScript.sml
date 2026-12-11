@@ -36,7 +36,7 @@ Proof
   Cases_on `topics` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2005992 proof
 Proof
   strip_tac >>
   `ti.inst_opcode <> DRET` by
@@ -60,5 +60,17 @@ Theorem inline_site_access_range_descriptor:
   len <> 0 ==>
   ?tops. (if writing then mem_write_ops ti else mem_read_ops ti) = SOME tops
 Proof
-  cheat
+  strip_tac >>
+  `ti.inst_opcode <> DRET` by
+    (drule active_inst_mem_fn_insts >> strip_tac >>
+     fs[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+     metis_tac[fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM]) >>
+  Cases_on `writing` >> gvs[]
+  >- (Cases_on `mem_write_ops ti` >> gvs[] >>
+      drule_all (SIMP_RULE (srw_ss()) []
+        (Q.INST [`ops` |-> `inst.inst_operands`] source_memory_write_ranges_nonwriter)) >>
+      disch_then (qspec_then `t` assume_tac) >> fs[]) >>
+  Cases_on `mem_read_ops ti` >> gvs[] >>
+  drule_all source_memory_read_ranges_nonreader >>
+  disch_then (qspec_then `t` assume_tac) >> fs[]
 QED

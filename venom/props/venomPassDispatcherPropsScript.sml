@@ -1,10 +1,31 @@
 Theory venomPassDispatcherProps
 Ancestors
-  venomPassDispatcher
+  venomPassDispatcher fmpRestoreErase
   makeSsaCurrentProps cfgNormSupplyProofs singleUseExpansionSupplyProofs
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
-  dretDesugarProofs dftStructural
+  dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
+
+Theorem strip_dalloca_restores_insts[local]:
+  fn_insts (strip_dalloca_restores fn) =
+  FILTER (\i. i.inst_opcode <> SETFMP) (fn_insts fn)
+Proof
+  `!blocks. fn_insts_blocks (MAP (\bb. bb with bb_instructions :=
+      FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions) blocks) =
+    FILTER (\i. i.inst_opcode <> SETFMP) (fn_insts_blocks blocks)`
+    by (Induct >> simp[fn_insts_blocks_def, FILTER_APPEND_DISTRIB]) >>
+  simp[strip_dalloca_restores_def, fn_insts_def]
+QED
+
+Theorem strip_dalloca_restores_scan[local]:
+  fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
+Proof
+  simp[fcgDefsTheory.fcg_scan_function_def, strip_dalloca_restores_insts] >>
+  Induct_on `fn_insts fn` >>
+  simp[fcgDefsTheory.get_invoke_targets_def] >> strip_tac >>
+  Cases_on `h.inst_opcode = SETFMP` >>
+  gvs[fcgDefsTheory.get_invoke_targets_def]
+QED
 
 Theorem fn_identity_metadata_eq_call_abi[local]:
   fn_identity_metadata_eq after before ==>
@@ -56,7 +77,7 @@ QED
 
 
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1995101 proof
 Proof
   Cases_on `pass` >> rename1 `CFP_Simple tag` >> Cases_on `tag` >>
   gvs[execute_configured_fn_pass_def, venomPassScheduleTheory.fn_pass_tag_def,
@@ -90,7 +111,34 @@ Theorem execute_configured_fn_pass_effects:
   execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
   fn_pass_effects_hold (fn_pass_tag pass) fn out
 Proof
-  cheat
+  Cases_on `pass` >> rename1 `CFP_Simple tag` >> Cases_on `tag` >>
+  gvs[execute_configured_fn_pass_def, venomPassScheduleTheory.fn_pass_tag_def,
+      fn_pass_effects_hold_def, fn_metadata_effect_holds_def,
+      fn_static_layout_effect_holds_def, fn_abi_effect_holds_def,
+      fn_pass_metadata_effect_def, fn_pass_static_layout_effect_def,
+      fn_pass_abi_effect_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  imp_res_tac concretize_function_fuel_metadata_transition >>
+  imp_res_tac concretize_function_fuel_in_context_metadata_transition >>
+  imp_res_tac concretize_function_fuel_sets_eom >>
+  imp_res_tac concretize_function_fuel_in_context_sets_eom >>
+  imp_res_tac dft_fn_metadata >>
+  imp_res_tac cfg_norm_function_supply_metadata >>
+  imp_res_tac dret_desugar_function_metadata >>
+  imp_res_tac fmp_lower_function_with_restores_strip >>
+  imp_res_tac fmp_lower_function_preserves_nonfmp_metadata >>
+  imp_res_tac fmp_lower_function_success_has_signature >>
+  imp_res_tac lower_dload_function_supply_metadata >>
+  imp_res_tac make_ssa_current_fn_metadata >>
+  imp_res_tac simplify_cfg_fn_with_labels_metadata >>
+  imp_res_tac sue_expand_function_supply_structural >>
+  gvs[dft_fn_metadata, fn_identity_metadata_eq_call_abi,
+      strip_dalloca_restores_def,
+      venomInstTheory.fn_identity_metadata_eq_def,
+      venomInstTheory.fn_static_input_eq_def,
+      venomInstTheory.fn_static_layout_eq_def,
+      venomInstTheory.fn_fmp_convention_eq_def] >>
+  Cases_on `lower_dload_invalidates_layout fn` >> gvs[]
 QED
 
 Definition runner_refines_current_dispatch_def:
@@ -106,7 +154,7 @@ Proof
   simp[runner_refines_current_dispatch_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1996411 proof
 Proof
   Cases_on `pass` >> rename1 `CFP_Simple tag` >> Cases_on `tag` >>
   gvs[execute_configured_fn_pass_def, introduces_no_invoke_edges_def,
@@ -139,7 +187,32 @@ Theorem execute_configured_fn_pass_introduces_no_invoke_edges:
   execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
   introduces_no_invoke_edges fn out.fpo_function
 Proof
-  cheat
+  Cases_on `pass` >> rename1 `CFP_Simple tag` >> Cases_on `tag` >>
+  gvs[execute_configured_fn_pass_def, introduces_no_invoke_edges_def,
+      AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  imp_res_tac concretize_function_fuel_invoke_targets >>
+  imp_res_tac concretize_function_fuel_in_context_invoke_targets >>
+  imp_res_tac cfg_norm_function_supply_invoke_labels_subset >>
+  imp_res_tac dft_fn_invoke_subset >>
+  imp_res_tac dret_desugar_function_invoke_targets >>
+  imp_res_tac fmp_lower_function_with_restores_strip >>
+  imp_res_tac fmp_lower_function_invoke_targets_subset >>
+  imp_res_tac lower_dload_function_supply_invoke_targets >>
+  imp_res_tac make_ssa_current_fn_invoke_targets_subset >>
+  imp_res_tac simplify_cfg_fn_with_labels_invoke_subset >>
+  imp_res_tac sue_expand_function_supply_structural >>
+  gvs[dft_fn_invoke_subset, strip_dalloca_restores_scan,
+      simplify_cfg_fn_with_labels_invoke_subset,
+      simplify_cfg_invoke_subset_def,
+      simplify_cfg_fn_invoke_labels_def,
+      sue_fn_invoke_labels_eq_scan,
+      listTheory.EVERY_MEM]
+  >- (`simplify_cfg_invoke_subset
+         (FST (simplify_cfg_fn_with_labels fn)) fn` by
+        simp[simplify_cfg_fn_with_labels_invoke_subset] >>
+      gvs[simplify_cfg_invoke_subset_def,
+          simplify_cfg_fn_invoke_labels_def])
 QED
 
 Theorem execute_configured_fn_pass_o1_suffix_no_raw_fmp_ops:

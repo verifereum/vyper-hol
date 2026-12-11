@@ -1,6 +1,7 @@
 (* Predicate-parametric assembly of the inserted-index classification. *)
 Theory fmpStageCoverMemAssemble
 Ancestors
+  venomPassDispatcher
   fmpStageCoverMemWalk fmpStageCoverMemRoot fmpStageControl fmpStageControlLayout
   fmpStageControlWalk fmpStageRel fmpStepLayout fmpLowerDefs
   fmpLowerProps fmpReclaimDefs fmpWfDefs venomInst venomWf
@@ -8,6 +9,7 @@ Ancestors
 
 Theorem fmp_cover_walk_interval[local]:
   fmp_lower_indexed infos ctx runner lbl 0 s rs xs = SOME (out,left,s') /\
+  EVERY (\inst. inst.inst_opcode <> SETFMP) xs /\
   ALL_DISTINCT (MAP FST rs) /\
   (!j b. MEM ((lbl,j),b) rs <=> FLOOKUP plan (lbl,j) = SOME b) /\
   P ASSIGN /\ P ADD /\ P NOT /\ P AND /\ P BUMP /\ P RETPC_PARAM /\
@@ -49,7 +51,7 @@ Proof
 QED
 
 Theorem fmp_cover_root_splice[local]:
-  EVERY (\x. x.inst_opcode <> DALLOCA) (users ++ old) /\
+  EVERY (\x. ~MEM x.inst_opcode [DALLOCA; SETFMP]) (users ++ old) /\
   (!j. j < LENGTH users + LENGTH old ==> FLOOKUP plan (lbl,j) = NONE) /\
   LENGTH middle = LENGTH old + 1 /\ EVERY (\x. P x.inst_opcode) middle /\
   (!k h. k < LENGTH (users ++ old ++ suffix) /\
@@ -267,7 +269,7 @@ Theorem fmp_cover_inserted_from_root_structural:
    else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -282,7 +284,7 @@ Theorem fmp_cover_inserted_from_root_structural:
   i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -297,7 +299,7 @@ Theorem fmp_cover_inserted_from_root_structural:
   (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -652,7 +654,7 @@ Theorem fmp_cover_inserted_from_root:
        if fn.fn_fmp_signature = NONE /\
           (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                          info.fi_needs_fmp /\
-                         fmp_entry_root_blocks infos fn = SOME labels /\
+                         fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
                          MEM lbl labels)
        then SOME (lbl,
               if fn_entry_label fn = SOME lbl then

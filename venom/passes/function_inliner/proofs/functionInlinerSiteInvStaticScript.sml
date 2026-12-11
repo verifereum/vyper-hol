@@ -4,20 +4,15 @@ Ancestors
   functionInlinerDefs functionInlinerContract o1PassContract ptrDiscipline
   unitShapeDefs fmpLowerProps fcgDefs venomInst venomWf list words pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
-Proof
-  simp[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
-  Cases_on `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = JMP \/ inst.inst_opcode = PHI`
-  >- gvs[pre_fmp_opcode_def] >>
-  drule inline_one_site_opcode_origin >> simp[] >> metis_tac[]
-QED
-*)
-Theorem inline_one_site_pre_fmp_ops:
+Theorem inline_one_site_pre_fmp_syntax_ok:
   inline_one_site caller callee site ist = SOME (out,ist') /\
-  pre_fmp_ops caller /\ pre_fmp_ops callee ==>
-  pre_fmp_ops out
+  pre_fmp_syntax_ok caller /\ pre_fmp_syntax_ok callee ==>
+  pre_fmp_syntax_ok out
 Proof
-  cheat
+  simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
+  Cases_on `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = JMP \/ inst.inst_opcode = PHI`
+  >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+  drule inline_one_site_opcode_origin >> simp[] >> metis_tac[]
 QED
 
 Theorem inline_at_site_fmp_free_eom:
@@ -31,7 +26,7 @@ Proof
   simp[EVERY_MEM] >> strip_tac >> gen_tac >> strip_tac >>
   drule_all inline_at_site_function_origin >> strip_tac >- gvs[] >>
   drule inline_one_site_fmp_metadata >> strip_tac >>
-  drule inline_one_site_pre_fmp_ops >> gvs[]
+  drule inline_one_site_pre_fmp_syntax_ok >> gvs[]
 QED
 
 (* Reachable shape already supplies an entry, and the full context has

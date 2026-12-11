@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsEntryLayout
 Ancestors
+  venomPassDispatcher
   fmpStageRel venomExecSemantics irSupply venomFnScheduleRunner
   venomFnScheduleRunnerProps contextCodegenRel
   fmpStageOpBase fmpStageOpBaseActual fmpStepBridge concretizeStageLookup
@@ -94,7 +95,7 @@ Theorem fmp_entry_initial_prefix:
   fn.fn_fmp_signature = NONE /\ fn_is_context_entry ctx fn /\
   entry_fn_no_params fn /\ fn_entry_label fn = SOME lbl /\
   fmp_stage_root infos ctx fn = SOME (lbl,0) /\
-  fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots ==>
+  fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ MEM lbl roots ==>
   ?bb id bound tail.
     lookup_block lbl fn'.fn_blocks = SOME bb /\
     bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner] :: tail

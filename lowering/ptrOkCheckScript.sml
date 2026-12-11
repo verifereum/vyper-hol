@@ -206,7 +206,7 @@ Proof
   Cases_on `op` >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round2 proof
+(* Proof before the SETFMP redraft - scratch break count, round2 proof
 Proof
   rpt gen_tac >> strip_tac >>
   `!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
@@ -254,13 +254,47 @@ Theorem fn_ptr_ok_check_sound_aux[local]:
     set ar = alloca_roots fn /\
     fn.fn_forced_alloc_positions = FEMPTY /\
     (!inst. MEM inst (fn_insts fn) ==>
-            (MEM inst.inst_id (dalloca_restore_ids fn) \/
+            (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn \/
              inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
             phi_check pv inst /\ write_excl_check pva pvo inst /\
             pv_def_check (PL fn.fn_name) ar pv inst) ==>
     fn_ptr_ok (\nm. set (PL nm)) fn
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
+             MEM inst (fn_insts fn)` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  simp[fn_ptr_ok_def, fn_pv_def, affine_pointer_ops_def,
+       phi_pv_all_var_def] >>
+  rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> first_x_assum drule >>
+      simp[inst_ptr_ok_check_def] >> strip_tac >> conj_tac
+      >- (rpt strip_tac >> fs[EVERY_MEM] >> res_tac >> fs[]) >>
+      conj_tac
+      >- (rpt strip_tac >>
+          `EXISTS (\op. case op of Var v => MEM v pv | _ => F)
+             inst.inst_operands` by
+            (simp[EXISTS_MEM] >> qexists `Var v` >> simp[]) >>
+          `EVERY (\op. case op of Label _ => F | _ => T)
+             inst.inst_operands` by gvs[] >>
+          fs[EVERY_MEM] >> res_tac >> fs[]) >>
+      irule ptr_use_ok_check_sound >> simp[])
+  >- (rpt gen_tac >> strip_tac >>
+      `affine_check pv inst` by metis_tac[] >>
+      gvs[affine_check_def] >> rpt strip_tac >> gvs[])
+  >- (rpt gen_tac >> strip_tac >>
+      `phi_check pv inst` by metis_tac[] >>
+      gvs[phi_check_def, EXISTS_MEM, EVERY_MEM, PULL_EXISTS] >>
+      first_x_assum drule >> simp[] >> strip_tac >> rpt strip_tac
+      >- (first_x_assum drule >> simp[]) >>
+      first_x_assum drule >> Cases_on `op` >> simp[])
+  >- (rpt gen_tac >> strip_tac >>
+      `write_excl_check pva pvo inst` by metis_tac[] >>
+      gvs[write_excl_check_def]) >>
+  rpt gen_tac >> strip_tac >>
+  `pv_def_check (PL fn.fn_name) ar pv inst` by metis_tac[] >>
+  drule_all pv_def_check_sound >> qpat_x_assum `set ar = _` (SUBST1_TAC o SYM) >>
+  simp[]
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, round1 proof

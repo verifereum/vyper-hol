@@ -16,7 +16,7 @@ Ancestors
 
 (* IntRet is allocation-free. Before FmpLowering only the plain RET can
    produce this result, so the callee does not adopt an FMP on return. *)
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2005677 proof
 Proof
   strip_tac >>
   `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
@@ -49,7 +49,27 @@ Theorem inl_fit_ret_source:
   step_inst_base i s = IntRet ret s /\ inliner_allocation_fits vs C i s /\
   ?ops pc. i.inst_operands = ops ++ [pc]
 Proof
-  cheat
+  strip_tac >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  drule occ_frame_reachable_projection >> strip_tac >>
+  drule_all frame_reachable_prefix_stack >> strip_tac >>
+  `MEM fn C.ctx_functions` by
+    metis_tac[occ_frame_reachable_annotation] >>
+  `pre_fmp_opcode i.inst_opcode` by
+    (fs[fmp_free_ctx_def, EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
+     metis_tac[active_inst_mem_fn_insts]) >>
+  `i.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
+  `step_inst_base i s = IntRet ret send` by fs[step_inst_non_invoke] >>
+  `i.inst_opcode = RET` by
+    (drule step_inst_base_intret_opcodes >> fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+  `i.inst_operands <> []` by (strip_tac >> fs[step_inst_base_opcode_eqs,eval_operands_def]) >>
+  `?ops pc. i.inst_operands = ops ++ [pc]` by
+    (qexistsl_tac [`FRONT i.inst_operands`,`LAST i.inst_operands`] >> simp[APPEND_FRONT_LAST]) >>
+  `send = s /\ ret.iret_adopt_fmp = NONE` by
+    (qpat_x_assum `step_inst_base i s = _` mp_tac >>
+     asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs, AllCaseEqs()] >>
+     strip_tac >> gvs[]) >>
+  simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >> metis_tac[]
 QED
 
 Theorem inl_fit_ret_source_pop:

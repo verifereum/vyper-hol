@@ -597,32 +597,6 @@ Proof
   Cases_on `fn_pass_tag pass` >> gvs[fn_pass_abi_effect_def]
 QED
 
-(* Before FmpLowering no instruction reads or writes the FMP state other
-   than through DALLOCA, and none is one of FmpLowering's own (INITIAL_FMP
-   reads vs_initial_fmp, which the lowering moves).  The source has none
-   of these (raw_opcode_ok) and the earlier passes add none. *)
-Definition pre_fmp_opcode_def:
-  pre_fmp_opcode op <=>
-    ~MEM op [DRET; GETFMP; SETFMP; RETFMP; INITIAL_FMP; BUMP; FMP_PARAM]
-End
-
-Definition pre_fmp_ops_def:
-  pre_fmp_ops fn <=>
-    EVERY (\inst. pre_fmp_opcode inst.inst_opcode \/
-                  MEM inst.inst_id (dalloca_restore_ids fn)) (fn_insts fn)
-End
-
-Definition pre_fmp_syntax_ok_def:
-  pre_fmp_syntax_ok fn <=>
-    EVERY (\inst. pre_fmp_opcode inst.inst_opcode \/
-      (inst.inst_opcode = SETFMP /\ inst.inst_outputs = [] /\
-       ?v. inst.inst_operands = [Var v] /\
-           case FILTER (\def. MEM v def.inst_outputs) (fn_insts fn) of
-             [allocation] => allocation.inst_opcode = DALLOCA /\
-                             allocation.inst_outputs = [v]
-           | _ => F)) (fn_insts fn)
-End
-
 (* The per-function stage rows: what a run may assume of the function it
    is given and must establish of the one it returns, where the stage
    table o1_inv below cannot reach, since the walk runs each pass on one
@@ -643,8 +617,7 @@ End
    CFGNormalization needs none of these of it.  Row 6 also has every block reachable,
    as stage row 6 does: SingleUseExpansion keeps SSA only then.  Up to
    row 4 (MakeSSA's second run) the function is a valid MakeSSA input,
-   and up to row 3 (FmpLowering) it has no FMP operation but DALLOCA and
-   no FmpLowering output opcode (pre_fmp_ops). *)
+   and up to row 3 (FmpLowering) it satisfies pre_fmp_syntax_ok. *)
 Definition o1_fn_row_def:
   o1_fn_row (k : num) fn <=>
     (3 <= k ==> EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn)) /\
@@ -820,7 +793,7 @@ End
    unit_fmp_unsealed) and no earlier pass adds one. *)
 Definition fmp_free_ctx_def:
   fmp_free_ctx C <=>
-    EVERY (\fn. fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn)
+    EVERY (\fn. fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn)
       C.ctx_functions
 End
 

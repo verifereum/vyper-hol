@@ -20,7 +20,7 @@ Proof
    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM, o1_fn_shape_def, wf_function_def, fn_labels_def]) >>
-  `pre_fmp_ops callee` by
+  `pre_fmp_syntax_ok callee` by
     (fs[o1_pre_def, EVERY_MEM, o1_fn_row_def] >> metis_tac[lookup_function_MEM]) >>
   drule_all focus_fmp_selected_root_pin >>
   disch_then (qx_choose_then `callee'` (qx_choose_then `ci`
@@ -40,7 +40,7 @@ Proof
   (metis_tac[])
 QED
 *)
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1998931 proof
 Proof
   strip_tac >>
   fs[fmp_stage_rel_def] >>
@@ -94,7 +94,7 @@ Theorem focus_fmp_cut_invoke_saved_site:
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_pre 3 C3 C4 /\
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   lookup_function nm C3.ctx_functions = SOME callee /\
-  callee.fn_fmp_signature = NONE /\
+  callee.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok callee /\
   active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>
@@ -121,5 +121,48 @@ Theorem focus_fmp_cut_invoke_saved_site:
     fmp_stage_lowered ci cc cr callee callee' /\
     (fn_is_context_entry cc callee <=> C3.ctx_entry = SOME nm)
 Proof
-  cheat
+  strip_tac >>
+  fs[fmp_stage_rel_def] >>
+  conj_tac >- (simp[fmp_saved_rel_def] >> metis_tac[]) >>
+  `ALL_DISTINCT (fn_labels fn)` by
+    (fs[o1_ctx_shape_def, EVERY_MEM] >>
+     metis_tac[lookup_function_MEM, o1_fn_shape_def, wf_function_def]) >>
+  `pre_fmp_syntax_ok callee` by
+    (fs[o1_pre_def, EVERY_MEM, o1_fn_row_def] >> metis_tac[lookup_function_MEM]) >>
+  mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `fn` |-> `callee`,
+                  `name` |-> `nm`] focus_fmp_selected_root_pin) >>
+  simp[] >>
+  disch_then (qx_choosel_then [`callee'`, `ci`, `cc`, `cr`] strip_assume_tac) >>
+  drule_all active_inst_block_lookup >>
+  simp[get_instruction_def, AllCaseEqs()] >> strip_tac >>
+  qhdtm_x_assum `fmp_frame_rel` mp_tac >>
+  simp[fmp_frame_rel_def] >>
+  disch_then (qx_choosel_then [`infos`, `ctx`, `runner`] strip_assume_tac) >>
+  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
+  drule_all fmp_stage_invoke_at >> strip_tac >>
+  drule_all (Q.INST [`plan` |-> `fmp_stage_plan infos ctx fn`] fmp_invoke_root_offset) >>
+  strip_tac >>
+  `j = t.vs_inst_idx` by (fs[] >> decide_tac) >>
+  qpat_x_assum `j = t.vs_inst_idx` SUBST_ALL_TAC >>
+  `MEM bb' fn'.fn_blocks /\ bb'.bb_label = t.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `active_inst fn' (EL t.vs_inst_idx bb'.bb_instructions) t /\
+   MEM (EL t.vs_inst_idx bb'.bb_instructions) (fn_insts fn')` by
+    (conj_tac
+     >- (pure_rewrite_tac[active_inst_def] >> qexists_tac `bb'` >>
+         rpt (CONJ_TAC >- first_assum ACCEPT_TAC) >> REFL_TAC) >>
+     pure_rewrite_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     qexists_tac `bb'` >> conj_tac >- first_assum ACCEPT_TAC >>
+     irule EL_MEM >> first_assum ACCEPT_TAC) >>
+  `(EL t.vs_inst_idx bb'.bb_instructions).inst_opcode = INVOKE /\
+   (EL t.vs_inst_idx bb'.bb_instructions).inst_id = ivk.inst_id` by
+    (Cases_on `EL t.vs_inst_idx bb'.bb_instructions = ivk` >- simp[] >>
+     TRY (qpat_assum `EL t.vs_inst_idx bb'.bb_instructions = _`
+       (fn eq => qpat_assum `EL s.vs_inst_idx bb.bb_instructions = ivk`
+         (fn src => qpat_assum `EL t.vs_inst_idx bb'.bb_instructions <> ivk`
+           (mp_tac o REWRITE_RULE [eq,src]))) >> simp[] >> NO_TAC) >>
+     drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]) >>
+  qexistsl_tac [`bb'`, `infos`, `ctx`, `runner`, `ci`, `cc`, `cr`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  metis_tac[]
 QED

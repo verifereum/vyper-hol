@@ -234,7 +234,7 @@ Proof
 QED
 
 (* The expansion keeps the FMP signature and the pre-FmpLowering opcodes. *)
-(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2005992 proof
 Proof
   rw[fmp_free_ctx_def, EVERY_MEM] >>
   drule_all lower_dload_stage_fn >> strip_tac >>
@@ -253,7 +253,16 @@ Theorem lower_dload_stage_fmp_free:
     ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
     fmp_free_ctx C ==> fmp_free_ctx C'
 Proof
-  cheat
+  rw[fmp_free_ctx_def, EVERY_MEM] >>
+  drule_all lower_dload_stage_fn >> strip_tac >>
+  first_x_assum drule >> strip_tac
+  >- gvs[lower_dload_function_supply_def, AllCaseEqs()] >>
+  fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
+  drule_all lower_dload_function_supply_member >> strip_tac >>
+  `EVERY (\j. pre_fmp_opcode j.inst_opcode) ys` by
+    (drule lower_dload_inst_supply_opcodes >> disch_then irule >>
+     simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 (* Every INVOKE of an output function is one of its input's, so the
@@ -370,7 +379,7 @@ QED
 
 (* One run takes function row 1 to row 2: it keeps a valid MakeSSA
    input, adds no raw FMP operation and keeps the FMP convention. *)
-(* TEMPORARILY CHEATED - scratch break count, job 2006363 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2006363 proof
 Proof
   strip_tac >>
   `MEM fn observed.cu_context.ctx_functions` by
@@ -394,7 +403,21 @@ Theorem lower_dload_fn_row:
   o1_ctx_shape observed.cu_context /\ o1_fn_row 1 fn ==>
   o1_fn_row 2 out.fpo_function
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn observed.cu_context.ctx_functions` by
+    (gvs[fn_pass_step_def] >>
+     metis_tac[lookup_unique_function_member]) >>
+  `fn_inst_ids_distinct fn /\ fn_inst_wf fn` by
+    gvs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >>
+  gvs[o1_fn_row_def] >> conj_tac
+  >- metis_tac[lower_dload_fn_pass_step_make_ssa_input_ok]
+  >> (drule lower_dload_step_supply >> strip_tac >>
+      fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
+      drule_all lower_dload_function_supply_member >> strip_tac >>
+      `EVERY (\j. pre_fmp_opcode j.inst_opcode) ys` by
+        (drule lower_dload_inst_supply_opcodes >> disch_then irule >>
+         simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
+      fs[EVERY_MEM] >> metis_tac[])
 QED
 
 Theorem o1_contract_lower_dload:

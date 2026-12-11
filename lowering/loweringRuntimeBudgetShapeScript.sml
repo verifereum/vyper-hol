@@ -36,23 +36,6 @@ Proof
   metis_tac[venomInstTheory.lookup_function_MEM, COND_CLAUSES]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
-Proof
-  strip_tac >>
-  drule vyperLoweringCorrectTheory.lower_vyper_runtime_unit_fn_ptr_ok >>
-  simp[listTheory.EVERY_MEM, ptrDisciplineTheory.fn_ptr_ok_def] >>
-  metis_tac[]
-QED
-*)
-Theorem supported_runtime_context_fmp_guards:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops ==>
-  !fn i. MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) ==>
-    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET
-Proof
-  cheat
-QED
-
 Theorem budget_path_context_event_pred[local]:
   !checked cfg root h marks q.
     lower_budget_path checked cfg root h marks q ==>

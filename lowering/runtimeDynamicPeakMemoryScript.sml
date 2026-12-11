@@ -52,7 +52,7 @@ Proof
   simp[dalloca_no_wrap_def] >> rpt strip_tac >> res_tac
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2000127 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2000127 proof
 Proof
   strip_tac >>
   `fn_ptr_ok_check (ctx_ptr_param_list ctx) fn` by
@@ -67,9 +67,18 @@ QED
 *)
 Theorem raw_fmp_opcode_guards[local]:
   lowering_context_ok ctx /\ MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
-  i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET
+  i.inst_opcode <> DRET /\
+  (i.inst_opcode = SETFMP ==> pre_fmp_syntax_ok fn)
 Proof
-  cheat
+  strip_tac >>
+  `fn_ptr_ok_check (ctx_ptr_param_list ctx) fn` by
+    (fs[lowering_context_ok_def, ptr_ok_check_def, EVERY_MEM] >> metis_tac[]) >>
+  pop_assum mp_tac >>
+  simp[fn_ptr_ok_check_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  simp[EVERY_MEM] >> strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
+  simp[inst_ptr_ok_check_def] >> metis_tac[]
 QED
 
 Theorem raw_context_no_dret[local]:

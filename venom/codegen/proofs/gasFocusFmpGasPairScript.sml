@@ -17,7 +17,7 @@ Proof
      simp[fmp_is_reclaim_point_def, fmp_callee_info_def, fmp_invoke_target_def]) >>
   drule fmp_stage_kept_inst >>
   disch_then drule >> disch_then drule >>
-  simp[pre_fmp_opcode_def] >>
+  simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   disch_then (qx_choose_then `target_bb` strip_assume_tac) >>
   qexists `target_bb` >> gvs[get_instruction_def]
 QED

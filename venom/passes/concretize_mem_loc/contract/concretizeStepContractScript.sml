@@ -135,7 +135,7 @@ QED
    with a static layout is returned as it is, and the rewrite keeps the
    blocks' shape and adds no FMP operation, so the output is still a
    MakeSSA input with pre-FmpLowering opcodes; the FMP convention is kept. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1996411 proof
 Proof
   simp[o1_step_contract_at_def, o1_fn_row_def] >> rpt strip_tac >>
   `o1_fn_shape observed.cu_context fn` by
@@ -155,5 +155,17 @@ QED
 Theorem concretize_step_contract_at:
   o1_step_contract_at 2 rpolicy (CFP_Simple VP_ConcretizeMemLoc)
 Proof
-  cheat
+  simp[o1_step_contract_at_def, o1_fn_row_def] >> rpt strip_tac >>
+  `o1_fn_shape observed.cu_context fn` by
+    (fs[fn_pass_step_def, o1_ctx_shape_def, EVERY_MEM] >>
+     drule lookup_unique_function_member >> strip_tac >> metis_tac[]) >>
+  `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_def] >>
+  `make_ssa_input_ok out.fpo_function` by
+    metis_tac[concretize_step_make_ssa_input_ok] >>
+  `pre_fmp_syntax_ok out.fpo_function` by metis_tac[concretize_step_pre_fmp_syntax_ok] >>
+  qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+  simp[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  simp[label_map_sources_ok_def] >>
+  drule_all concretize_context_success_contract >> simp[]
 QED

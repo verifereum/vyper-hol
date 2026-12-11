@@ -11,7 +11,7 @@ Theorem fmp_mem_operand_range:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\ MEM op inst.inst_operands /\
   (!v. op = Var v ==> ~retpc_var fn v) /\
   op_taint tn op = {} /\ eval_operand op s = SOME x /\
   (len <> 0 /\ (eom < w2n x+len \/ op_prov G op <> NONE) ==>

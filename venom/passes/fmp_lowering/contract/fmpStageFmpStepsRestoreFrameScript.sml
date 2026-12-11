@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsRestoreFrame
 Ancestors
+  venomPassDispatcher
   fmpStageRel fmpLowerSequenceExec venomState finite_map list
 
 (* Reconstruct the same lowering witness after its point's restore.  The
@@ -76,18 +77,21 @@ Theorem fmp_restore_postroot_frame:
   t1 = ((update_var runner (n2w cut) t) with
           vs_inst_idx := SUC t.vs_inst_idx) /\
   fmp_env_rel sm' fn
-    (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+    (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) s.vs_current_bb
+      (fmp_erased_index insts s.vs_inst_idx))
     G tv s t1 /\ fmp_params_rel sm' PG s t1 /\
   (!b z c id. FLOOKUP sm' (b,z) = SOME (c,id) ==>
     (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
-  fmp_base_analyze (fn_insts fn) = SOME env /\
-  fmp_reclaim_states infos fn = SOME states /\
-  df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+  df_at NONE states s.vs_current_bb (fmp_erased_index insts s.vs_inst_idx) = SOME st /\
   fmp_frame_covers sm' env eb cut G /\
   fmp_ledger_ok (fn_insts fn) env t1 cut ks /\
   MAP (\r. r.fr_mark) ks =
-    SND (fmp_pop_at infos fn (liveness_analyze fn) env
-      (s.vs_current_bb,s.vs_inst_idx) (EL s.vs_inst_idx insts) st) /\
+    SND (fmp_pop_at infos (strip_dalloca_restores fn)
+      (liveness_analyze (strip_dalloca_restores fn)) env
+      (s.vs_current_bb,fmp_erased_index insts s.vs_inst_idx)
+      (EL s.vs_inst_idx insts) st) /\
   EVERY (\r. elo <= r.fr_lo) ks /\ fmp_ledger_link sm' eb cut ks /\
   (~fn_is_context_entry ctx fn ==> fmp_frontier_rel elo eb cut s.vs_fmp) /\
   (fn_is_context_entry ctx fn ==>

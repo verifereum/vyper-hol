@@ -7,7 +7,7 @@ Ancestors
   stackPlanTypes cfgTransformProps simplifyCfgInvariant simplifyCfgRoundSemantics
   simplifyCfgStaticInterface simplifyCfgLabelProps simplifyCfgCollapseSemantics
   simplifyCfgLocalShape ctxLookupAgreeHelpers pointerConfinedProps
-  simplifyCfgCorrectness cfgWf o1PassContract
+  simplifyCfgCorrectness cfgWf o1PassContract fmpRestoreCheck
 
 Theorem fix_phis_in_block_no_phi_identity:
   no_phis bb ==> fix_phis_in_block actual_preds bb = bb
@@ -693,7 +693,7 @@ Proof
   Cases_on `i.inst_opcode` >> simp[is_terminator_def, mem_write_ops_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1995101 proof
 Proof
   strip_tac >>
   `ptr_roots P f = ptr_roots P g` by metis_tac[ptr_roots_data_eq] >>
@@ -749,9 +749,52 @@ Theorem fn_ptr_ok_data_transfer:
   EVERY (\i. is_terminator i.inst_opcode ==>
        i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP /\
        i.inst_outputs = [] /\ ptr_use_ok P (fn_pv P g) i) (fn_insts g) /\
+  (pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok g) /\
   fn_ptr_ok P f ==> fn_ptr_ok P g
 Proof
-  cheat
+  strip_tac >>
+  `ptr_roots P f = ptr_roots P g` by metis_tac[ptr_roots_data_eq] >>
+  `alloca_roots f = alloca_roots g` by metis_tac[alloca_roots_data_eq] >>
+  `!r. pointer_derived_vars f r = pointer_derived_vars g r` by
+    metis_tac[pointer_derived_vars_data_eq] >>
+  `fn_pv P f = fn_pv P g` by metis_tac[fn_pv_data_eq] >>
+  fs[fn_ptr_ok_def] >> conj_tac
+  >- (gen_tac >> disch_tac >> Cases_on `is_terminator inst.inst_opcode`
+      >- (fs[EVERY_MEM] >>
+          qpat_x_assum `!i. MEM i (fn_insts g) ==> is_terminator _ ==> _`
+            (qspec_then `inst` mp_tac) >> simp[] >> strip_tac >>
+          drule_all terminator_ptr_static_rows >> simp[]) >>
+      `MEM inst (fn_insts f)` by (fs[EXTENSION, MEM_FILTER] >> metis_tac[]) >>
+      metis_tac[]) >>
+  conj_tac
+  >- (fs[affine_pointer_ops_def, fn_insts_blocks_flat,
+          MEM_FLAT, MEM_MAP] >> rpt strip_tac >>
+      `~is_terminator inst.inst_opcode` by
+        (fs[is_terminator_def] >> metis_tac[]) >>
+      `MEM inst (fn_insts g)` by
+        (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+      `MEM inst (fn_insts f)` by
+        (fs[EXTENSION, MEM_FILTER] >> metis_tac[]) >>
+      fs[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  conj_tac
+  >- (qpat_x_assum `EVERY (\i. i.inst_opcode <> PHI) _` mp_tac >>
+      simp[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff,
+           phi_pv_all_var_def] >> metis_tac[]) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `~is_terminator inst.inst_opcode` by
+        (Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+         `inst.inst_opcode <> DRET /\ inst.inst_opcode <> RETFMP` by
+           (fs[EVERY_MEM] >> metis_tac[]) >>
+         drule_all terminator_ptr_static_rows >> simp[]) >>
+      `MEM inst (fn_insts f)` by
+        (fs[EXTENSION, MEM_FILTER] >> metis_tac[]) >> metis_tac[]) >>
+  rpt strip_tac >>
+  `~is_terminator inst.inst_opcode` by
+    (strip_tac >> `inst.inst_outputs = []` by (fs[EVERY_MEM] >> metis_tac[]) >>
+     fs[]) >>
+  `MEM inst (fn_insts f)` by
+    (fs[EXTENSION, MEM_FILTER] >> metis_tac[]) >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
@@ -843,7 +886,7 @@ Proof
   fs[EVERY_MEM, no_phis_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1997779 proof
 Proof
   strip_tac >>
   `!f. (simplify_cfg_fn f).fn_eom = f.fn_eom /\
@@ -871,7 +914,21 @@ Theorem simplify_cfg_ctx_static_rows:
   ~ctx_has_dalloca C' /\ fmp_free_ctx C' /\
   (!lo. fixed_region_reserved lo C ==> fixed_region_reserved lo C')
 Proof
-  cheat
+  strip_tac >>
+  `!f. (simplify_cfg_fn f).fn_eom = f.fn_eom /\
+       (simplify_cfg_fn f).fn_fmp_signature = f.fn_fmp_signature` by
+    metis_tac[simplify_cfg_fn_metadata, fn_static_layout_eq_def,
+              fn_fmp_convention_eq_def] >>
+  `!f. EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts f) ==>
+       EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts (simplify_cfg_fn f))` by
+    (gen_tac >> strip_tac >> simp[simplify_cfg_fn_def] >>
+     ho_match_mp_tac simplify_cfg_fn_with_labels_opcodes >> simp[]) >>
+  `!f. pre_fmp_syntax_ok f ==> pre_fmp_syntax_ok (simplify_cfg_fn f)` by
+    (rw[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, simplify_cfg_fn_def] >>
+     irule simplify_cfg_fn_with_labels_opcodes >>
+     simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+  fs[EVERY_MAP, EVERY_MEM, ctx_has_dalloca_def, EXISTS_MEM,
+     fmp_free_ctx_def, fixed_region_reserved_def, MEM_MAP] >> metis_tac[]
 QED
 
 Theorem simplify_cfg_fn_shape_ptr_ok:

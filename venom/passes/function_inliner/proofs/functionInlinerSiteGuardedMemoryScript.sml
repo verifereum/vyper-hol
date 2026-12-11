@@ -137,7 +137,7 @@ Theorem guarded_memory_return_fields[local]:
 Proof
   strip_tac >>
   `ret.iret_adopt_fmp = NONE` by
-    (drule (CONJUNCT1 run_defs_adopt_fmp_none) >> fs[pre_fmp_opcode_def]) >>
+    (drule (CONJUNCT1 run_defs_adopt_fmp_none) >> fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   drule return_bind_allocation_frame >> strip_tac >> simp[] >>
   drule bind_outputs_initial_fmp >>
   drule ptrDisciplineEmptyTaintTheory.bind_outputs_allocation_frame >>

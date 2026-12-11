@@ -171,6 +171,7 @@ QED
 Theorem fmp_entry_block_phis:
   fmp_stage_lowered infos ctx runner fn fn' /\
   MEM bb fn.fn_blocks /\
+  bb_well_formed bb /\
   lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
   bb.bb_label <> (HD fn.fn_blocks).bb_label ==>
   ?bb'. lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
@@ -364,8 +365,8 @@ Theorem fmp_lowered_entry_roots_layout:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn = SOME (entry,rp) ==>
   ?labels roots s0 s1 blocks.
-    fmp_entry_root_blocks infos fn = SOME labels /\
-    fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom runner s0 labels =
+    fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
+    fmp_make_entry_roots (cfg_analyze (strip_dalloca_restores fn)) fn.fn_bb_eom runner s0 labels =
       SOME (roots,s1) /\
     MAP (\bb. bb.bb_label) blocks = fn_labels fn /\
     fn'.fn_blocks = fmp_install_entry_roots entry roots blocks
@@ -644,7 +645,8 @@ Theorem fmp_entry_jump_forget_runner:
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
   fmp_stage_root_at infos ctx fn lbl = NONE /\
-  ~MEM lbl (fmp_entry_after_use infos fn) /\ enters_block fn (jump_to lbl sb) s1 ==>
+  ~MEM lbl (fmp_entry_after_use infos (strip_dalloca_restores fn)) /\
+  enters_block fn (jump_to lbl sb) s1 ==>
   fmp_locked_floor C' fmp0 raw0 fn s1 fmp0 [] [] NONE
 Proof
   strip_tac >> drule enters_block_control_labels >> simp[jump_to_def] >> strip_tac >>

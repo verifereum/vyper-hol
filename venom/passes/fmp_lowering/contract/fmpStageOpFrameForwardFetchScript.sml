@@ -1,5 +1,6 @@
 Theory fmpStageOpFrameForwardFetch
 Ancestors
+  venomPassDispatcher
   fmpStageCoverForwardInterval
   fmpStageControl fmpStageOpBase fmpStageRel fmpStepReclaim
   lowerDloadPtrForward o1PassContract contextCodegenRel venomExecSemantics
@@ -33,7 +34,7 @@ Theorem fmp_forward_fetch_static[local]:
          fmp_stage_tidx (fmp_stage_plan infos ctx fn)
            NONE lbl bb.bb_instructions p +
          (if fmp_stage_root infos ctx fn <> NONE /\
-             (?labels. fmp_entry_root_blocks infos fn = SOME labels /\
+             (?labels. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
                        MEM lbl labels)
           then 1 else 0)
        else

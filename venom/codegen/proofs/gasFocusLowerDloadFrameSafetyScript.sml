@@ -419,10 +419,10 @@ Proof
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `pre_fmp_opcode inst.inst_opcode` by
     (fs[o1_safe_upto_def,o1_ptr_safe_upto_def,fmp_free_ctx_def,
-        pre_fmp_ops_def,EVERY_MEM] >> metis_tac[]) >>
+        fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,EVERY_MEM] >> metis_tac[]) >>
   `inst.inst_opcode = RET` by
     (drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >>
-     fs[pre_fmp_opcode_def]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   simp[] >> metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_ret_endpoint]
 QED
 
@@ -4916,9 +4916,9 @@ Resume ld_frame_actual_occurrence[singleton_exhaustive]:
        (qspec_then `f.lf_fn` (mp_tac o BETA_RULE) o
         REWRITE_RULE[fmp_free_ctx_def,EVERY_MEM]) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-     qpat_assum `pre_fmp_ops f.lf_fn`
+     qpat_assum `pre_fmp_syntax_ok f.lf_fn`
        (qspec_then `inst` (mp_tac o BETA_RULE) o
-        REWRITE_RULE[pre_fmp_ops_def,EVERY_MEM]) >>
+        REWRITE_RULE[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,EVERY_MEM]) >>
      disch_then irule >> first_assum ACCEPT_TAC) >>
   `inst.inst_opcode <> MEMTOP` by
     (qpat_assum `fn_ptr_ok P f.lf_fn`
@@ -4936,7 +4936,7 @@ Resume ld_frame_actual_occurrence[singleton_exhaustive]:
   rpt (qpat_x_assum `inst.inst_opcode <> _` mp_tac) >>
   rpt (qpat_x_assum `~MEM inst.inst_opcode _` mp_tac) >>
   POP_ASSUM_LIST (K ALL_TAC) >>
-  Cases_on `inst.inst_opcode` >> simp[pre_fmp_opcode_def,is_terminator_def]
+  Cases_on `inst.inst_opcode` >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def,is_terminator_def]
 QED
 
 Finalise ld_frame_actual_occurrence[local]

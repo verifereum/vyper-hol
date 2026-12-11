@@ -10,7 +10,7 @@ Theory concretizeStageShape
 Ancestors
   concretizeStepStructure concretizeStepShape o1PassContract stackPlanGen concretizeMemLocDefs venomPassDispatcher venomPassSchedule venomFnScheduleRunner cfgWf
   staticLayoutFoldProofs staticLayoutDefs passSharedDefs venomWf passSimulationDefs list rich_list combin venomInst
-  passTransform
+  passTransform fmpRestoreCheck ptrDiscipline pointerConfinedDefs
 
 Theorem concretize_inst_positions_outputs[local]:
   (inst.inst_opcode = ALLOCA ==>
@@ -683,18 +683,22 @@ Proof
   Cases_on `fn.fn_eom`
   >- (gvs[execute_configured_fn_pass_concretize, AllCaseEqs()] >>
       drule_all concretize_function_fresh_positions >> strip_tac >> gvs[] >>
-      fs[pre_fmp_ops_def, apply_context_concretize_layout_def,
+      fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, apply_context_concretize_layout_def,
          apply_concretize_layout_def] >>
       simp[fn_insts_def] >> REWRITE_TAC[GSYM fn_insts_def] >>
       ho_match_mp_tac concretize_positions_opcode_every >>
-      conj_tac >- first_assum ACCEPT_TAC >> simp[pre_fmp_opcode_def]) >>
+      conj_tac >- first_assum ACCEPT_TAC >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `fn_has_static_layout fn` by fs[fn_has_static_layout_def] >>
   qpat_x_assum `execute_configured_fn_pass _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss()) [concretize_function_fuel_in_context_def] >>
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
 QED
 *)
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem concretize_step_pre_fmp_syntax_ok:
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
+  pre_fmp_syntax_ok fn /\
+  (EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) ==>
+  pre_fmp_syntax_ok out.fpo_function
 Proof
   strip_tac >>
   `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
@@ -712,36 +716,30 @@ Proof
         by (Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >>
             simp[fn_insts_def, apply_context_concretize_layout_def,
                  apply_concretize_layout_def]) >>
-      simp[pre_fmp_ops_def] >>
+      simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
       ho_match_mp_tac concretize_positions_opcode_every >>
-      simp[GSYM pre_fmp_ops_def, pre_fmp_opcode_def]) >>
+      simp[GSYM fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
   simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
   strip_tac >> gvs[]
 QED
-*)
-Theorem concretize_step_pre_fmp_ops:
-  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  pre_fmp_ops fn ==>
-  pre_fmp_ops out.fpo_function
-Proof
-  cheat
-QED
 
 Theorem concretize_stage_fmp_free:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) (fn_insts fn) ==>
+               affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fmp_free_ctx C ==>
   fmp_free_ctx C'
 Proof
   strip_tac >> simp[fmp_free_ctx_def, EVERY_MEM] >> gen_tac >> disch_tac >>
   drule_all concretize_stage_member >> strip_tac >> gvs[] >>
-  `f.fn_fmp_signature = NONE /\ pre_fmp_ops f /\ f.fn_eom = NONE`
+  `f.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok f /\ f.fn_eom = NONE`
     by (gvs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   conj_tac
   >- (gvs[fn_pass_step_def, fn_pass_effects_hold_def,
           fn_abi_effect_holds_def, fn_pass_abi_effect_def,
           fn_pass_tag_def, fn_fmp_convention_eq_def]) >>
-  irule concretize_step_pre_fmp_ops >> metis_tac[]
+  irule concretize_step_pre_fmp_syntax_ok >> metis_tac[]
 QED
 
 Theorem concretize_stage_callee_first:
@@ -817,6 +815,8 @@ Theorem concretize_stage_shape:
   o1_ctx_shape C /\
   reserved_intervals_wf C.ctx_global_reserved /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) (fn_insts fn) ==>
+               affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
   fmp_free_ctx C /\ EVERY make_ssa_input_ok C.ctx_functions /\
   callee_first names C.ctx_functions ==>
   fmp_free_ctx C' /\ EVERY make_ssa_input_ok C'.ctx_functions /\

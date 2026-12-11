@@ -10,7 +10,7 @@ Ancestors
 
 (* The saved target frame is already past the current point's restore. *)
 Theorem fmp_return_tidx_suc:
-  (EL idx insts).inst_opcode <> DALLOCA /\
+  ~MEM (EL idx insts).inst_opcode [DALLOCA; SETFMP] /\
   (!rl rp. root = SOME (rl,rp) /\ lbl = rl ==> rp <> SUC idx) ==>
   fmp_stage_tidx plan root lbl insts (SUC idx) =
     SUC (fmp_stage_tidx plan root lbl insts idx +

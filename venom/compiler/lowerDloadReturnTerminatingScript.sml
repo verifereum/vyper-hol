@@ -9,7 +9,7 @@ Ancestors
 Libs
   lowerDloadReturnPackageLib
 
-(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2004798 proof
 Proof
   strip_tac >>
   drule_all ld_point_alignment_static >> strip_tac >>
@@ -55,7 +55,41 @@ Theorem ld_return_point_terminal_static:
   step_inst_base ti t = IntRet rt u ==>
   ^ld_probe_terminal lo P C C' vs0 stk fn cs fs f0 A0 Sigma names rt u
 Proof
-  cheat
+  strip_tac >>
+  drule_all ld_point_alignment_static >> strip_tac >>
+  qpat_x_assum `^ld_probe_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
+  `ti = EL h X` by metis_tac[optionTheory.SOME_11] >>
+  `o1_ctx_shape C` by fs[] >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
+    (drule_all ld_sync_fn_shape >> metis_tac[o1_fn_shape_components]) >>
+  `is_terminator ti.inst_opcode` by
+    (drule step_inst_base_intret_opcodes >> strip_tac >> gvs[is_terminator_def]) >>
+  `inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES` by
+    (Cases_on `inst.inst_opcode = DLOAD \/ inst.inst_opcode = DLOADBYTES`
+     >- (`~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
+           fs[is_terminator_def] >>
+         drule_all ld_envelope_nonterminal >>
+         simp[EVERY_EL] >> disch_then (qspec_then `h` mp_tac) >> gvs[]) >> fs[]) >>
+  `X = [inst]` by (drule_all ld_envelope_ordinary >> simp[]) >>
+  `h = 0` by fs[] >>
+  `ti = inst /\ t0 = t` by fs[ld_prefix_zero] >>
+  qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
+  qpat_x_assum `t0 = t` SUBST_ALL_TAC >>
+  qpat_x_assum `inst = EL h X` kall_tac >>
+  `MEM fn C.ctx_functions` by
+    (drule ld_sync_source >> strip_tac >>
+     drule_all ld_frame_reachable_certificate >> simp[]) >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `pre_fmp_opcode inst.inst_opcode` by
+    (fs[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  `inst.inst_opcode = RET` by
+    (drule step_inst_base_intret_opcodes >> strip_tac >>
+     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+  `ptr_discipline lo C vs0` by fs[] >>
+  drule_all ld_sync_ret_effect >> strip_tac >>
+  irule ld_return_terminal_package >> goal_assum (drule_at Any) >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Theorem ld_return_point_terminal:

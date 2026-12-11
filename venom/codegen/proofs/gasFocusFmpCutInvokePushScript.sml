@@ -312,7 +312,8 @@ Theorem selected_invoke_entry[local]:
   (!k. k < LENGTH args ==>
        fmp_value_rel sm (EL k (MAP (op_prov G) ops)) {} (EL k args) (EL k ys)) /\
   extra = (if IS_SOME (fmp_stage_root ci cc callee) then [Var r] else []) /\
-  (IS_SOME (fmp_stage_root ci cc callee) ==> lookup_var r t = SOME (n2w lo)) ==>
+  (IS_SOME (fmp_stage_root ci cc callee) ==>
+    lookup_var r t = SOME (n2w lo) /\ lo <= w2n s.vs_fmp) ==>
   ?args' cs'. eval_operands (ops ++ extra) t = SOME args' /\
     setup_callee callee' args' t = SOME cs' /\ enters_block callee' cs' cs' /\
     fmp_stage_rel D C4 sm fmp0 raw0 eom F
@@ -360,7 +361,7 @@ Theorem focus_fmp_cut_invoke_push:
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_pre 3 C3 C4 /\
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   lookup_function nm C3.ctx_functions = SOME callee /\ C3.ctx_entry <> SOME nm /\
-  fn.fn_fmp_signature = NONE /\ callee.fn_fmp_signature = NONE /\
+  fn.fn_fmp_signature = NONE /\ callee.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok callee /\
   active_inst fn ivk s /\ ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\ taint_ok fn tn ivk s /\
   eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\

@@ -41,7 +41,7 @@ Theorem fmp_stage_op_class[local]:
   MEM op [SLOAD; TLOAD; SSTORE; TSTORE; ISTORE; LOG] \/
   MEM op [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]
 Proof
-  Cases_on `op` >> simp[is_terminator_def, pre_fmp_opcode_def]
+  Cases_on `op` >> simp[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem fmp_stage_op_finish[local]:
@@ -49,7 +49,7 @@ Theorem fmp_stage_op_finish[local]:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ step_inst k' C' inst t = r' /\
   (case r of
@@ -114,7 +114,7 @@ Theorem fmp_stage_op_step:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\ ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   step_inst k C inst s = r /\ terminates r ==>
@@ -178,7 +178,7 @@ Proof
   drule_all fmp_stage_target_inst >> strip_tac >>
   drule_all fmp_stage_active_facts >> strip_tac >>
   `MEM inst.inst_opcode [STOP; RETURN; REVERT; SINK; SELFDESTRUCT; INVALID]` by
-    (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, pre_fmp_opcode_def]) >>
+    (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   drule_all fmp_stage_sim_halt >> strip_tac >> metis_tac[]
 QED
 

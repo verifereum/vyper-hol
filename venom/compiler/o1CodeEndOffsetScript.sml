@@ -37,7 +37,7 @@ Theorem o1_pipeline_code_end_offset_ok:
 Proof
   rpt strip_tac >>
   `fmp_free_ctx unit.cu_context` by (irule source_fmp_free >> fs[]) >>
-  `EVERY pre_fmp_ops unit.cu_context.ctx_functions` by
+  `EVERY pre_fmp_syntax_ok unit.cu_context.ctx_functions` by
     (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY no_raw_fmp_ops unit.cu_context.ctx_functions /\
    ~ctx_has_dalloca unit.cu_context` by

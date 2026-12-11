@@ -18,7 +18,8 @@ Proof
 QED
 
 Theorem fmp_actual_step_witness[local]:
-  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out ==>
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
+  pre_fmp_syntax_ok fn ==>
   ?infos runner.
     fmp_stage_lowered infos observed.cu_context runner fn out.fpo_function /\
     !i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs
@@ -38,14 +39,14 @@ Theorem fmp_stage_actual_witness:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   MEM fn C.ctx_functions /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   ?infos0 ctx0 runner0.
     fmp_stage_lowered infos0 ctx0 runner0 fn fn' /\
     (fn_is_context_entry ctx0 fn <=> C.ctx_entry = SOME fn.fn_name) /\
     !i. MEM i (fn_insts fn) ==> ~MEM runner0 i.inst_outputs
 Proof
   strip_tac >>
-  `fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn` by
+  `fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn` by
     (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def,
          fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   simp[] >>

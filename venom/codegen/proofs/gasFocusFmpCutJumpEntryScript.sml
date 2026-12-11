@@ -70,7 +70,7 @@ Theorem focus_fmp_cut_jump_entry:
     (o1_walk_view rpolicy 3) C C' /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
   make_ssa_input_ok fn /\ first_block_no_preds fn /\ opaque_use_ok fn /\
   (C.ctx_entry = SOME fn.fn_name ==> entry_fn_no_params fn) /\
@@ -351,7 +351,7 @@ QED
 Theorem focus_fmp_cut_jump_segment:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_fn_shape C fn /\ o1_ctx_shape C' /\ ssa_form fn /\ make_ssa_input_ok fn /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ opaque_use_ok fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ opaque_use_ok fn /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   callee_first names C.ctx_functions /\
@@ -391,7 +391,7 @@ Proof
      simp[jump_to_def, venom_state_component_equality]) >>
   qpat_x_assum `dst = lbl` SUBST_ALL_TAC >>
   `pre_fmp_opcode bi.inst_opcode /\ ~MEM bi.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-    fs[pre_fmp_opcode_def] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   `~T ==> ~is_terminator bi.inst_opcode` by simp[] >>
   drule_all fmp_stage_target_inst_from_layout >> strip_tac >> simp[] >>
   drule_all focus_fmp_selected_root_pin >>

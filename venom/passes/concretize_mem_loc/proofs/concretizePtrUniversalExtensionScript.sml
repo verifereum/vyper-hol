@@ -4,6 +4,7 @@
  *)
 Theory concretizePtrUniversalExtension
 Ancestors
+  fmpRestoreCheck
   concretizePtrAffineFamily concretizePtrComparisonFamily concretizePtrIloadFamily concretizePtrByteStoreFamily concretizePtrBufferCopyFamily concretizePtrExtcodecopyFamily concretizePtrStorageWriteFamily concretizePtrHashLogFamily concretizePtrCallFamily concretizePtrCreateFamily
   concretizePtrStorageReadProducer concretizePtrPairedJump
   concretizePtrOperationalOpcodes concretizePtrPairedPrefix
@@ -237,7 +238,7 @@ Proof
   gvs[APPEND_ASSOC, ptr_gap_scan_fields, ptr_observe_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (ptr_paired_universal_excluded)
+(* Proof before the SETFMP redraft - scratch break count, job 2001736 proof (ptr_paired_universal_excluded)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
@@ -268,10 +269,30 @@ Theorem ptr_paired_universal_excluded[local]:
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt ==>
   ~MEM a.po_inst.inst_opcode
-    [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP;
-     PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID]
+    [MEMTOP; GETFMP; FMP_PARAM; DRET; RETFMP;
+     PHI; NOP; RETURN; REVERT; STOP; SINK; SELFDESTRUCT; INVALID] /\
+  (a.po_inst.inst_opcode = SETFMP ==>
+   pre_fmp_syntax_ok a.po_fn)
 Proof
-  cheat
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule ptr_paired_prefix_transcript >> strip_tac >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule ptr_structural_trace_source >> strip_tac >>
+  drule ptr_chrono_history_reachable >>
+  simp[ptr_observation_reachable_def] >> strip_tac >>
+  drule ptr_frame_context_membership >> strip_tac >>
+  drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >>
+  strip_tac >>
+  `~MEM a.po_inst.inst_opcode
+    [MEMTOP; GETFMP; SETFMP; FMP_PARAM; DRET; RETFMP; NOP]` by
+    (fs[ptr_discipline_def, EVERY_MEM, fn_ptr_ok_def, MEM] >> metis_tac[]) >>
+  simp[MEM] >> rpt strip_tac >> gvs[] >>
+  `at.po_inst = a.po_inst` by simp[concretize_positions_unchanged] >>
+  qpat_x_assum `at.po_inst = concretize_inst_with_positions _ _` kall_tac >>
+  qpat_x_assum `ptr_chrono_step C' at zt` mp_tac >>
+  simp[Once ptr_chrono_step_cases, ptr_observe_def,
+       ptr_observation_component_equality, is_terminator_def,
+       step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()]
 QED
 
 Theorem ptr_paired_universal_normalize_immediate[local]:

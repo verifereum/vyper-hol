@@ -17,14 +17,16 @@ Ancestors
 
 Theorem pop_saved_cut_bounds[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  raw0 = w2n vs.vs_fmp /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\ raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
   frame_reachable vs C (f::stk) PG G tn fn inst s /\ gas_cut n vs s ==>
   EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) (f::stk) /\
   !g. MEM g (f::stk) ==>
-    (!v b z. FLOOKUP g.cf_prov v = SOME (b,z) /\ 0 < z ==>
-             b < w2n g.cf_state.vs_fmp) /\
+    (!v b z. FLOOKUP g.cf_prov v = SOME (b,z) /\ 0 < z /\
+       MEM v (live_vars_at (liveness_analyze g.cf_fn)
+         g.cf_state.vs_current_bb g.cf_state.vs_inst_idx) ==>
+       b < w2n g.cf_state.vs_fmp) /\
     (!k b z. k < LENGTH g.cf_params /\ EL k g.cf_params = SOME (b,z) /\ 0 < z ==>
              b < w2n g.cf_state.vs_fmp)
 Proof
@@ -176,7 +178,7 @@ QED
 *)
 Theorem pop_resume_caller[local]:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
-  o1_ctx_shape C /\ fmp_free_ctx C /\ ssa_form fn /\ pre_fmp_ops fn /\
+  o1_ctx_shape C /\ fmp_free_ctx C /\ ssa_form fn /\ pre_fmp_syntax_ok fn /\
   frame_reachable vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -357,7 +359,7 @@ Proof
   `MEM f.cf_fn C.ctx_functions` by
     (qpat_assum `frame_reachable _ _ stk _ _ _ _ _ _`
        (mp_tac o MATCH_MP frame_reachable_raw_certificate) >> simp[]) >>
-  `ssa_form f.cf_fn /\ pre_fmp_ops f.cf_fn` by
+  `ssa_form f.cf_fn /\ pre_fmp_syntax_ok f.cf_fn` by
     (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
@@ -423,7 +425,7 @@ Proof
      metis_tac[o1_fn_shape_def, o1_fn_row_def, DECIDE ``3 <= 4``]) >>
   `active_inst fn' rinst t` by
     (irule fmpStageOpCodeTheory.fmp_stage_target_inst_from_layout >>
-     simp[MEM, pre_fmp_opcode_def] >> metis_tac[]) >>
+     simp[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
   drule_all fmp_focus_ret_point >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `q` (qx_choose_then `jr`
@@ -443,7 +445,7 @@ Proof
   `MEM f.cf_fn C.ctx_functions` by
     (qpat_assum `frame_reachable _ _ stk _ _ _ _ _ _`
        (mp_tac o MATCH_MP frame_reachable_raw_certificate) >> simp[]) >>
-  `ssa_form f.cf_fn /\ pre_fmp_ops f.cf_fn` by
+  `ssa_form f.cf_fn /\ pre_fmp_syntax_ok f.cf_fn` by
     (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>

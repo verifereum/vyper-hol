@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutFrameSupport
 Ancestors
+  fmpRestoreCheck
   concretizeStageStatic ptrStaticDiscipline lowerDloadPtrSupport contextActiveInstProps
   ctxLookupAgreeHelpers frameAllocationHistory allocaFrontierBound
   o1SafeUpto o1PassContract unitMemInv unitTransformDefs
@@ -71,7 +72,7 @@ Proof
   simp[FDOM_DRESTRICT] >> gvs[SUBSET_DEF] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2005677 proof
 Proof
   strip_tac >>
   `?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
@@ -113,11 +114,42 @@ Theorem focus_concretize_cut_frame_support_ptr_safe:
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> static_mem_ok eom ctx fn inst s)
     C' vs /\
   frame_reachable vs C' stk PG G tn fn inst s /\ gas_cut n vs s ==>
-  (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  (?P. fn_static_ptr_ok P fn /\
+       (ptr_use_static_ok P (fn_pv P fn) inst \/
+        (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)) /\
        FDOM G SUBSET fn_pv P fn) /\
   allocas_from eom s /\ (ctx_has_dalloca C' ==> allocas_below_fmp s)
 Proof
-  cheat
+  strip_tac >>
+  `?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
+    (gvs[o1_ptr_safe_upto_def, ptr_discipline_upto_def,
+         EVERY_MEM] >> metis_tac[fn_ptr_ok_static]) >>
+  drule_all concretize_stage_static_ptr_ok >> strip_tac >>
+  `MEM fn C'.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
+    (drule static_frame_prov_supported >>
+     disch_then (qspec_then `P` mp_tac) >> impl_tac
+     >- metis_tac[EVERY_MEM]
+     >> simp[]) >>
+  conj_tac
+  >- (qexists `P` >> simp[] >>
+      `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >> simp[] >>
+      `MEM inst (fn_insts fn)` by
+        metis_tac[lowerDloadPtrRawReachableTheory.frame_reachable_raw,
+                  contextRawReachableTheory.raw_reachable_active, active_inst_mem_fn_insts] >>
+      metis_tac[fn_static_ptr_ok_def]) >>
+  `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
+  `!ai. MEM ai (fn_insts fn) ==> ai.inst_opcode <> ALLOCA` by
+    gvs[o1_fn_row_def, EVERY_MEM] >>
+  `vs.vs_allocas = FEMPTY` by gvs[o1_initial_state_ok_def] >>
+  `!id off sz. FLOOKUP s.vs_allocas id <> SOME (off,sz)` by
+    metis_tac[frame_reachable_current_allocation_syntax] >>
+  `raw_reachable vs C' fn inst s` by
+    metis_tac[lowerDloadPtrRawReachableTheory.frame_reachable_raw] >>
+  `static_mem_ok eom C' fn inst s` by
+    (qpat_x_assum `mem_inv _ _ _` mp_tac >>
+     simp[mem_inv_raw_reachable] >> metis_tac[]) >>
+  simp[allocas_from_def, allocas_below_fmp_def] >>
+  metis_tac[static_mem_ok_def]
 QED
 
 Theorem focus_concretize_cut_frame_support:
@@ -128,7 +160,9 @@ Theorem focus_concretize_cut_frame_support:
   mem_inv (\ctx fn inst s. gas_cut n vs s ==> static_mem_ok eom ctx fn inst s)
     C' vs /\
   frame_reachable vs C' stk PG G tn fn inst s /\ gas_cut n vs s ==>
-  (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  (?P. fn_static_ptr_ok P fn /\
+       (ptr_use_static_ok P (fn_pv P fn) inst \/
+        (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)) /\
        FDOM G SUBSET fn_pv P fn) /\
   allocas_from eom s /\ (ctx_has_dalloca C' ==> allocas_below_fmp s)
 Proof

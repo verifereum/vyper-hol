@@ -100,7 +100,7 @@ Theorem focus_fmp_retpc_point:
     (o1_walk_view rpolicy 3) C C' /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   o1_fn_shape C fn /\ fn.fn_fmp_signature = NONE /\
-  pre_fmp_ops fn /\ all_reachable fn /\
+  pre_fmp_syntax_ok fn /\ all_reachable fn /\
   active_inst fn inst s /\ inst.inst_opcode = RETPC_PARAM /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = OK s1 ==>

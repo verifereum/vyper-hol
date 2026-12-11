@@ -27,7 +27,7 @@ Proof
   metis_tac[inl_fit_caller_namespace, inl_site_layout_def, LET_THM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2005677 proof
 Proof
   strip_tac >>
   `MEM i (fn_insts site.site_callee)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -69,7 +69,36 @@ Theorem inl_reach_clone_ret_static:
   ?ops pc. i.inst_operands = ops ++ [pc] /\
     EVERY (\a. ~is_label_op a) ops /\ LENGTH ops = LENGTH call.inst_outputs
 Proof
-  cheat
+  strip_tac >>
+  `MEM i (fn_insts site.site_callee)` by metis_tac[active_inst_mem_fn_insts] >>
+  `MEM site.site_callee (reachable_ctx C).ctx_functions /\
+   MEM site.site_caller (reachable_ctx C).ctx_functions /\
+   (?args. call.inst_operands = Label site.site_callee.fn_name::args) /\
+   call.inst_opcode = INVOKE /\
+   lookup_block site.site_block.bb_label site.site_caller.fn_blocks = SOME site.site_block` by
+    (fs[inl_site_layout_def, LET_THM] >> metis_tac[optionTheory.SOME_11]) >>
+  `MEM site.site_callee C.ctx_functions` by fs[reachable_ctx_def, MEM_FILTER] >>
+  `i.inst_opcode = RET` by
+    (fs[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+     `pre_fmp_opcode i.inst_opcode` by metis_tac[] >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+  `MEM call (fn_insts site.site_caller)` by
+    metis_tac[fragFuelTheory.lookup_block_get_instruction_fn_insts] >>
+  `MEM i (fn_return_insts site.site_callee)` by
+    fs[fn_return_insts_def, fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       MEM_FILTER, is_raw_return_opcode_def] >>
+  `label_positions_ok i /\ ALL_DISTINCT call.inst_outputs /\
+   raw_return_user_arity i = SOME (LENGTH call.inst_outputs)` by
+    (fs[inliner_shape_ok_def, LET_THM, EVERY_MEM] >> metis_tac[]) >>
+  simp[] >>
+  `i.inst_operands <> []` by
+    (Cases_on `i.inst_operands` >> gvs[raw_return_user_arity_def]) >>
+  `?ops pc. i.inst_operands = ops ++ [pc]` by
+    (qspec_then `i.inst_operands` mp_tac (INST_TYPE [alpha |-> ``:operand``] SNOC_CASES) >>
+     simp[SNOC_APPEND] >> metis_tac[]) >>
+  `EVERY (\a. ~is_label_op a) i.inst_operands` by
+    metis_tac[inline_da_clone_return_operands] >>
+  gvs[raw_return_user_arity_def]
 QED
 
 Theorem inl_reach_clone_ret_source_step:

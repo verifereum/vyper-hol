@@ -173,7 +173,7 @@ QED
 (* Why it holds: the source RET has nonempty, defined operands, so it
    returns IntRet; the target steps the same rinst, so the value lists
    have equal length.  The target INVOKE's outputs add [runner] only when
-   the callee publishes its fmp, which no row-3 callee does (pre_fmp_ops
+   the callee publishes its fmp, which no row-3 callee does (pre_fmp_syntax_ok
    excludes RETFMP and DRET), so the binds succeed together. *)
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
 Proof

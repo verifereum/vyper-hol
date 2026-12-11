@@ -87,7 +87,7 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1995101 proof
 Proof
   rpt conj_tac >> rpt gen_tac >> strip_tac
   >- metis_tac[run_defs_no_adopt_fmp]
@@ -111,10 +111,19 @@ Theorem run_defs_adopt_fmp_none:
      EVERY (\i. pre_fmp_opcode i.inst_opcode) bb.bb_instructions ==>
      ret.iret_adopt_fmp = NONE) /\
   (!fuel ctx fn s ret t.
-     run_blocks fuel ctx fn s = IntRet ret t /\ pre_fmp_ops fn ==>
+     run_blocks fuel ctx fn s = IntRet ret t /\ pre_fmp_syntax_ok fn ==>
      ret.iret_adopt_fmp = NONE)
 Proof
-  cheat
+  rpt conj_tac >> rpt gen_tac >> strip_tac
+  >- metis_tac[run_defs_no_adopt_fmp]
+  >- (`EVERY (\i. i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET)
+         bb.bb_instructions` by
+        (fs[EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
+      metis_tac[run_defs_no_adopt_fmp]) >>
+  `EVERY (\i. i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET)
+     (fn_insts fn)` by
+    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
+  metis_tac[run_defs_no_adopt_fmp]
 QED
 
 (* The callee's frame starts at the caller's vs_fmp, and an INVOKE whose
@@ -179,7 +188,7 @@ Proof
   metis_tac[lookup_function_MEM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1996411 proof
 Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
   `EVERY no_raw_fmp_ops ctx.ctx_functions` by
@@ -194,9 +203,16 @@ QED
 Theorem raw_reachable_fmp_fixed:
   !vs0 ctx fn inst s.
     raw_reachable vs0 ctx fn inst s ==>
-    EVERY pre_fmp_ops ctx.ctx_functions /\ ~ctx_has_dalloca ctx ==>
+    EVERY pre_fmp_syntax_ok ctx.ctx_functions /\ ~ctx_has_dalloca ctx ==>
     MEM fn ctx.ctx_functions /\ active_inst fn inst s /\
     s.vs_fmp = vs0.vs_fmp
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  `EVERY no_raw_fmp_ops ctx.ctx_functions` by
+    (fs[EVERY_MEM, no_raw_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
+        ctx_has_dalloca_def, EXISTS_MEM] >> rpt strip_tac >>
+     rename1 `MEM i (fn_insts f)` >> res_tac >>
+     Cases_on `i.inst_opcode` >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def, is_raw_fmp_opcode_def] >> metis_tac[]) >>
+  drule_all raw_reachable_no_raw_fmp_fixed >> simp[]
 QED

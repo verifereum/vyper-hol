@@ -514,7 +514,7 @@ QED
 Theorem focus_fmp_codecopy_inst[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
-  pre_fmp_ops fn /\ inst = EL idx bb.bb_instructions /\
+  pre_fmp_syntax_ok fn /\ inst = EL idx bb.bb_instructions /\
   lookup_block lbl fn'.fn_blocks = SOME bt /\ get_instruction bt i = SOME ti /\
   ti.inst_opcode = CODECOPY /\
   i = fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
@@ -550,7 +550,7 @@ Proof
       drule_all fmp_stage_invoke_inst >> simp[focus_fmp_codecopy_tidx] >>
       strip_tac >> gvs[get_instruction_def, Abbr `k`, Abbr `q`]) >>
   `pre_fmp_opcode (EL idx bb.bb_instructions).inst_opcode` by
-    (fs[pre_fmp_ops_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[EL_MEM, lookup_block_member_label]) >>
   `(EL idx bb.bb_instructions).inst_opcode <> DALLOCA /\
    (EL idx bb.bb_instructions).inst_opcode <> INVOKE /\
@@ -1318,7 +1318,7 @@ Finalise focus_opt_ld_external_effect[local]
 Theorem focus_opt_ld_data_next[local]:
   ^focus_opt_ld_row lo P C C' vs Sigma names gn ti t
     stk PG G tn fn inst s t0 A f fs N [inst] p h /\
-  o1_ctx_shape C /\ pre_fmp_ops fn /\ o1_safe_upto D lo n C vs /\
+  o1_ctx_shape C /\ pre_fmp_syntax_ok fn /\ o1_safe_upto D lo n C vs /\
   ~in_revert_forward fn s /\
   (MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
                          SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD] \/
@@ -1351,11 +1351,11 @@ Proof
   `!a. a IN FRANGE f.lf_H ==> a IN FDOM A` by metis_tac[ld_global_selected, MEM] >>
   `EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
     LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) fs` by fs[EVERY_DEF] >>
-  `pre_fmp_opcode inst.inst_opcode` by fs[pre_fmp_ops_def, EVERY_MEM] >>
+  `pre_fmp_opcode inst.inst_opcode` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;SELFBALANCE;
       EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD;NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` by
     (qpat_assum `_ \/ _` mp_tac >> qpat_assum `pre_fmp_opcode _` mp_tac >>
-     simp[NoAsms, pre_fmp_opcode_def, MEM] >> metis_tac[NoAsms]) >>
+     simp[NoAsms, fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM] >> metis_tac[NoAsms]) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (qpat_assum `MEM inst.inst_opcode (BLOCKHASH::_)` mp_tac >>
      pure_rewrite_tac[MEM] >> strip_tac >> simp[is_terminator_def]) >>
@@ -1894,7 +1894,7 @@ Theorem focus_opt_ld_cut_rows[local]:
     ^focus_opt_ld_R lo P C C' vs Sigma names gn ti t \/ ^focus_opt_ld_W C' gn ti t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `EVERY pre_fmp_ops C.ctx_functions` by
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
   `ctx_has_dalloca C' ==> ctx_has_dalloca C` by
     metis_tac[lowerDloadPtrStaticTheory.lower_dload_stage_no_dalloca] >>
@@ -2081,7 +2081,7 @@ Resume focus_opt_ld_cut_rows[singleton]:
   >- (drule_all (BETA_RULE focus_opt_ld_simple_next) >> disch_then ACCEPT_TAC) >>
   `MEM source C.ctx_functions` by
     metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
-  `pre_fmp_ops source` by metis_tac[EVERY_MEM] >>
+  `pre_fmp_syntax_ok source` by metis_tac[EVERY_MEM] >>
   `MEM inst (fn_insts source)` by metis_tac[active_inst_mem_fn_insts] >>
   Cases_on `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;
                          SELFBALANCE;EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD] \/
@@ -4053,7 +4053,7 @@ QED
    point, and root installation cannot split this pair. *)
 
 Theorem focus_c4_code_end_seed_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_ops f /\
+  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
   MEM j (fn_insts g) /\ j.inst_opcode = ADD /\
   j.inst_operands = [op; Label "code_end"] ==>
   MEM j (fn_insts f)
@@ -4084,15 +4084,15 @@ Proof
   drule_all fmp_lower_blocks_origin >> strip_tac
   >- (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
       `pre_fmp_opcode src_inst.inst_opcode` by
-        (fs[pre_fmp_ops_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
+        (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
          metis_tac[]) >>
-      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, pre_fmp_opcode_def] >>
+      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
       metis_tac[fn_insts_def, fn_insts_blocks_MEM]) >>
   gvs[mk_inst_def]
 QED
 
 Theorem focus_c4_protected_uses_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_ops f /\
+  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
   middle_code_end_lifetime f /\ code_end_var f x ==>
   !j. MEM j (fn_insts g) /\ (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
       MEM j (fn_insts f)
@@ -4109,7 +4109,7 @@ QED
 
 Theorem focus_c4_code_end_var_backward[local]:
   !g x. code_end_var g x ==> !infos ctx runner f.
-    fmp_stage_lowered infos ctx runner f g /\ pre_fmp_ops f /\
+    fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\
     middle_code_end_lifetime f ==> code_end_var f x
 Proof
   Induct_on `code_end_var` >> rpt strip_tac
@@ -4124,7 +4124,7 @@ QED
 Theorem focus_c4_lowered_lifetime[local]:
   fmp_stage_lowered infos ctx runner f g /\
   (fn_is_context_entry ctx f ==> entry_fn_no_params f) /\
-  wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_ops f /\
+  wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_syntax_ok f /\
   middle_code_end_lifetime f ==> middle_code_end_lifetime g
 Proof
   strip_tac >> simp[middle_code_end_lifetime_def] >> gen_tac >> strip_tac >>
@@ -4141,7 +4141,7 @@ Proof
       `?i. i < LENGTH b.bb_instructions /\ d = EL i b.bb_instructions` by
         metis_tac[MEM_EL] >>
       `pre_fmp_opcode d.inst_opcode /\ ~MEM d.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-        simp[pre_fmp_opcode_def] >>
+        simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
       drule_all fmp_stage_kept_inst >> strip_tac >>
       simp[fn_insts_def, fn_insts_blocks_MEM] >>
       metis_tac[EL_MEM, lookup_block_MEM]) >>

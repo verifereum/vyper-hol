@@ -5,7 +5,7 @@ Ancestors
   venomPassDispatcher venomInstProps venomWf venomLayout venomState venomInst callLayoutDefs
   fmpWfDefs venomPassSchedule finite_map words list
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1997960 proof
 Proof
   strip_tac >>
   drule fmp_lower_function_every >>
@@ -41,14 +41,43 @@ QED
 *)
 Theorem fmp_lower_function_root_room[local]:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
-  pre_fmp_ops fn /\
+  pre_fmp_syntax_ok fn /\
   (fn_is_context_entry ctx fn ==>
    !lbl bound. FLOOKUP fn.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
   initial_fmp_value spill eom <= w2n (fmp : bytes32) ==>
   EVERY (\i. !bound. i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
     initial_fmp_value spill (w2n bound) <= w2n fmp) (fn_insts fn')
 Proof
-  cheat
+  strip_tac >>
+  drule fmp_lower_function_every >>
+  disch_then (qspec_then
+    `\i. !bound. i.inst_opcode = INITIAL_FMP /\ i.inst_operands = [Lit bound] ==>
+       initial_fmp_value spill (w2n bound) <= w2n fmp` mp_tac) >>
+  simp[] >> disch_then irule >> rpt conj_tac
+  >~ [`fmp_make_entry_roots`]
+  >- (rpt strip_tac >>
+      drule_all fmp_make_entry_roots_bound >>
+      disch_then (qspec_then `eom` mp_tac) >>
+      simp[EVERY_MEM] >> strip_tac >> gvs[] >>
+      `bound' <= eom` by
+        (first_x_assum irule >> rpt strip_tac >>
+         qpat_assum `!lbl b. FLOOKUP _ lbl = SOME b ==> b <= eom` drule >> simp[]) >>
+      drule_all fmp_entry_seed_bounds >> simp[w2n_n2w])
+  >~ [`fmp_lower_inst`]
+  >- (rpt strip_tac >>
+      `i.inst_opcode <> INITIAL_FMP` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >>
+      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, EVERY_MEM, MEM_APPEND])
+  >~ [`fmp_emit_restores`]
+  >- (simp[EVERY_MEM] >> rpt strip_tac >>
+      drule_all fmp_emit_restores_assign_origin >> strip_tac >> gvs[mk_inst_def])
+  >~ [`fmp_make_root_layout`]
+  >- (simp[fmp_make_root_layout_def, AllCaseEqs()] >> rpt strip_tac >>
+      gvs[OPTION_TO_LIST_def, set_param_index_def, mk_inst_def] >>
+      (imp_res_tac split_fmp_entry_retpc_opcode >> fs[])
+      >~ [`OPTION_TO_LIST pc`] >>
+      Cases_on `pc` >> gvs[OPTION_TO_LIST_def] >>
+      imp_res_tac split_fmp_entry_retpc_opcode >> fs[]) >>
+  fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem fmp_stage_installed_root_room_by_end:
@@ -83,7 +112,7 @@ Proof
      strip_tac >>
      qpat_assum `!n. n < LENGTH C.ctx_functions ==> _` (qspec_then `j` mp_tac) >>
      simp[Abbr `src`] >> metis_tac[]) >>
-  `pre_fmp_ops src` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+  `pre_fmp_syntax_ok src` by fs[fmp_free_ctx_def, EVERY_MEM] >>
   `fn_is_context_entry observed.cu_context src ==>
     !lbl bound. FLOOKUP src.fn_bb_eom lbl = SOME bound ==> bound <= eom` by
     (simp[fn_is_context_entry_def] >> strip_tac >>

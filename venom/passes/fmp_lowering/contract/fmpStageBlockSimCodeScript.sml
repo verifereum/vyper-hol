@@ -151,7 +151,7 @@ Proof
 QED
 
 Theorem fmp_code_empty_index[local]:
-  !idx. idx <= LENGTH xs /\ EVERY (\i. i.inst_opcode <> DALLOCA) xs ==>
+  !idx. idx <= LENGTH xs /\ EVERY (\i. ~MEM i.inst_opcode [DALLOCA; SETFMP]) xs ==>
   fmp_stage_tidx FEMPTY NONE lbl xs idx = idx
 Proof
   Induct >> simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>

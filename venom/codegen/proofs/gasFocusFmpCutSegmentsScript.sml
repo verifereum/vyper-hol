@@ -123,7 +123,7 @@ Proof
   `DROP idx bb.bb_instructions = inst :: DROP (SUC idx) bb.bb_instructions` by
     simp[DROP_CONS_EL] >>
   `~MEM inst.inst_opcode [DALLOCA; DRET; GETFMP; SETFMP; RETFMP; INVOKE]` by
-    fs[pre_fmp_opcode_def] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   qpat_x_assum `DROP idx bb.bb_instructions = _` SUBST_ALL_TAC >>
   drule_all fmpStageControlWalkTheory.fmp_control_walk_kept_head >>
   simp[GSYM (Abbr `plan`)] >> strip_tac >>
@@ -861,7 +861,7 @@ Theorem cut_ordinary_stage_suc[local]:
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   active_inst fn inst s /\ fn_static_ptr_ok P fn /\ fn_inst_wf fn /\
-  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\ pre_fmp_ops fn /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\ pre_fmp_syntax_ok fn /\
   EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base raw0 stk) PG /\
   step_inst k C inst s = OK s1 /\ step_inst_base inst t = OK t1 /\
   (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
@@ -1063,7 +1063,7 @@ Proof
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
   `wf_function fn /\ (C.ctx_entry = SOME fn.fn_name ==> entry_fn_no_params fn)` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `pre_fmp_ops fn /\ all_reachable fn` by
+  `pre_fmp_syntax_ok fn /\ all_reachable fn` by
     fs[o1_fn_row_def, make_ssa_input_ok_def, EVERY_MEM] >>
   drule_all focus_fmp_selected_root_pin >> strip_tac >>
   drule_all focus_fmp_gas_pair >> disch_then (qspec_then `C` strip_assume_tac) >>
@@ -1096,7 +1096,7 @@ Proof
   simp[run_insts_def, arithmeticTheory.ADD1]
 QED
 *)
-(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2004798 proof
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
@@ -1189,7 +1189,71 @@ Theorem focus_fmp_cut_gas_segment:
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
       (u with vs_inst_idx := SUC t.vs_inst_idx) ts
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `wf_function fn /\ (C.ctx_entry = SOME fn.fn_name ==> entry_fn_no_params fn)` by
+    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  `pre_fmp_syntax_ok fn /\ all_reachable fn` by
+    fs[o1_fn_row_def, make_ssa_input_ok_def, EVERY_MEM] >>
+  drule_all focus_fmp_selected_root_pin >> strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        s.vs_inst_idx < LENGTH bb.bb_instructions /\
+        EL s.vs_inst_idx bb.bb_instructions = inst` by
+    (fs[contextCodegenRelTheory.active_inst_def] >> qexists `bb` >> simp[] >>
+     irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
+  `~is_terminator inst.inst_opcode /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM] /\
+   pre_fmp_opcode inst.inst_opcode` by simp[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+  drule_all cut_ordinary_kept_fetch >> strip_tac >>
+  `s.vs_gas_readings = t.vs_gas_readings` by
+    (fs[fmp_stage_rel_def] >> metis_tac[ld_shared_gas_readings]) >>
+  `?out x rs. inst.inst_outputs = [out] /\
+     s1 = update_var out x (s with vs_gas_readings := rs) /\
+     !k'. step_inst k' C' inst t = OK (update_var out x (t with vs_gas_readings := rs))` by
+    (Cases_on `t.vs_gas_readings` >> gvs[] >>
+     qpat_x_assum `step_inst k C inst s = OK s1` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_gas_def, AllCaseEqs()] >>
+     strip_tac >> qexists `out` >> simp[]
+     >- (qexistsl [`0w`,`[]`] >> gvs[venom_state_component_equality, update_var_def]) >>
+     rename1 `t.vs_gas_readings = x::rs` >>
+     qexistsl [`x`,`rs`] >> gvs[]) >>
+  qabbrev_tac `u = update_var out x (t with vs_gas_readings := rs)` >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `MEM inst (fn_insts fn)` by
+    (simp[fn_insts_def, fn_insts_blocks_MEM] >> qexists `bb` >> simp[] >> metis_tac[MEM_EL]) >>
+  `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
+    metis_tac[all_reachable_def, fn_reachable_in_cfg_dfs_pre] >>
+  `!infos ctx runner rl rp.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\ runner <> out` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!infos ctx runner rl rp. _ ==> _`
+       (drule_all_then strip_assume_tac) >>
+     conj_tac >- simp[] >>
+     qpat_x_assum `!j. MEM j (fn_insts fn) ==> _` (qspec_then `inst` mp_tac) >> simp[]) >>
+  `u = update_var out x (t with vs_gas_readings := rs)` by simp[Abbr `u`] >>
+  drule_all cut_gas_stage_suc >> strip_tac >>
+  `DROP t.vs_inst_idx bb'.bb_instructions = inst::DROP (t.vs_inst_idx+1) bb'.bb_instructions` by
+    (qpat_x_assum `get_instruction bb' _ = _` mp_tac >>
+     simp[get_instruction_def, AllCaseEqs(), DROP_CONS_EL, ADD1]) >>
+  `fn'.fn_name = fn.fn_name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
+  qexistsl [`fn'`,`bb`,`bb'`,`DROP (t.vs_inst_idx+1) bb'.bb_instructions`,`u`] >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- simp[get_instruction_def] >>
+  ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (gen_tac >> pure_rewrite_tac[fmp_target_run_def] >> qexistsl [`fn'`,`bb'`,`u`] >>
+     ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac >-
+       (qpat_x_assum `get_instruction bb' _ = _` mp_tac >>
+        simp[get_instruction_def, AllCaseEqs()]) >>
+     reverse conj_tac >- simp[NoAsms, arithmeticTheory.ADD1] >>
+     qpat_assum `DROP t.vs_inst_idx _ = _` (fn th => pure_once_rewrite_tac[th]) >>
+     qpat_assum `!k'. step_inst k' C' inst t = OK u` (qspec_then `k'` (fn th => simp[NoAsms, run_insts_def, th]))) >>
+  conj_tac >- (gen_tac >> simp[Once gas_events_step_def]) >>
+  conj_tac >- (gen_tac >> simp[Once gas_events_step_def]) >>
+  first_assum ACCEPT_TAC
 QED
 
 val ordinary_pure = ``[CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;
@@ -1212,7 +1276,7 @@ Theorem cut_ordinary_class[local]:
   MEM op ^ordinary_pure \/ MEM op ^ordinary_memory \/
   MEM op ^ordinary_shared \/ MEM op ^ordinary_external
 Proof
-  Cases_on `op` >> simp[is_terminator_def, pre_fmp_opcode_def]
+  Cases_on `op` >> simp[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem cut_ordinary_assign_operand[local]:
@@ -1260,7 +1324,7 @@ val finish_readonly =
       qexists `r'` >> Cases_on `r` >> gvs[terminates_def] >>
       qexists_tac `floor` >> simp[];
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2005677 proof
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst /\ inst.inst_opcode <> MEMTOP` by
@@ -1334,10 +1398,48 @@ Theorem cut_ordinary_effect[local]:
     | Abort ab se => dead_result_rel D r r'
     | _ => F
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_static_ok P (fn_pv P fn) inst /\ inst.inst_opcode <> MEMTOP` by
+    metis_tac[fn_static_ptr_ok_def] >>
+  `fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts` by
+    metis_tac[fmp_stage_point_rel_def] >>
+  `s.vs_returndata = t.vs_returndata` by fs[fmp_stage_rel_def] >>
+  `inst.inst_opcode <> PHI /\ inst.inst_opcode <> RET /\
+   inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by
+    (fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[is_terminator_def]) >>
+  `inst.inst_opcode <> ASSIGN ==> !v. MEM (Var v) inst.inst_operands ==>
+     ~retpc_var fn v` by metis_tac[ordinary_operand_not_retpc] >>
+
+  drule_all cut_ordinary_class >>
+  disch_then (DISJ_CASES_THEN2 assume_tac
+    (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN assume_tac)))
+  >- (`(inst.inst_opcode <> ASSIGN ==> !op x.
+         MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
+         ?y. eval_operand op t = SOME y /\
+            fmp_value_rel sm (op_prov G op) (op_taint tn op) x y) /\
+       (inst.inst_opcode = ASSIGN ==> !op x out.
+         inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\
+         eval_operand op s = SOME x ==> ?y. eval_operand op t = SOME y /\
+         (~retpc_var fn out ==> fmp_value_rel sm (op_prov G op) (op_taint tn op) x y))` by
+        (conj_tac
+         >- (rpt strip_tac >> `!v. op = Var v ==> ~retpc_var fn v` by metis_tac[] >>
+             drule_all fmp_stage_operand_point >> simp[]) >>
+         rpt strip_tac >> drule_all cut_ordinary_assign_operand >> simp[]) >>
+      drule_all focus_fmp_cut_pure_effect >> finish_readonly)
+  >- (`inst.inst_opcode <> ASSIGN` by (strip_tac >> gvs[MEM]) >>
+      `!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v` by metis_tac[] >>
+      drule_all focus_fmp_cut_memory_effect >> finish_readonly)
+  >- (drule_all focus_fmp_cut_shared_effect >> strip_tac >>
+      qpat_x_assum `MEM inst.inst_opcode _` kall_tac >>
+      qexists_tac `r'` >> Cases_on `r` >> gvs[terminates_def] >>
+      qexists_tac `floor` >> simp[]) >>
+  drule_all focus_fmp_cut_external_effect >> strip_tac >>
+  qpat_x_assum `MEM inst.inst_opcode _` kall_tac >>
+  qexists `r'` >> Cases_on `r` >> gvs[terminates_def] >>
+      metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
+(* Proof before the SETFMP redraft - scratch break count, job 2005992 proof
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
@@ -1458,5 +1560,86 @@ Theorem focus_fmp_cut_ordinary_segment:
     | Abort ab se => dead_result_rel D r r'
     | _ => F
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
+  `wf_function fn /\ fn_inst_wf fn /\
+   (C.ctx_entry = SOME fn.fn_name ==> entry_fn_no_params fn)` by
+    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  `pre_fmp_syntax_ok fn /\ make_ssa_input_ok fn /\
+   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)` by
+    (qpat_assum `EVERY (o1_fn_row 3) C.ctx_functions`
+       (qspec_then `fn` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[o1_fn_row_def]) >>
+  drule_all o1_ctx_shape_active_lookup >> strip_tac >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `MEM inst bb.bb_instructions` by metis_tac[MEM_EL] >>
+  `MEM inst (fn_insts fn) /\ inst_wf inst` by
+    metis_tac[unitLabelMapIdentityTheory.fn_insts_MEM, fn_inst_wf_def] >>
+  `inst.inst_opcode <> INVOKE` by fs[MEM] >>
+  `step_inst_base inst s = r` by fs[step_inst_non_invoke] >>
+  `fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts` by
+    metis_tac[fmp_stage_point_rel_def] >>
+  Cases_on `inst.inst_opcode = GAS`
+  >- (`?s1. r = OK s1` by
+        (qpat_x_assum `step_inst_base inst s = r` (SUBST_ALL_TAC o SYM) >>
+         qpat_x_assum `terminates (step_inst_base _ _)` mp_tac >>
+         namedCases_on `inst.inst_outputs` ["", "out outs"]
+         >- simp[step_inst_base_opcode_eqs, exec_gas_def, terminates_def] >>
+         Cases_on `outs`
+         >- (Cases_on `s.vs_gas_readings` >>
+             simp[step_inst_base_opcode_eqs, exec_gas_def]) >>
+         simp[step_inst_base_opcode_eqs, exec_gas_def, terminates_def]) >>
+      `step_inst k C inst s = OK s1` by fs[] >>
+      drule_all focus_fmp_cut_gas_segment >> strip_tac >>
+      rename1 `DROP t.vs_inst_idx btgt.bb_instructions = inst::tail` >>
+      `?v. step_inst_base inst t = OK v /\
+           (v with vs_inst_idx := SUC t.vs_inst_idx) =
+           (u with vs_inst_idx := SUC t.vs_inst_idx)` by
+        (qpat_assum `!k'. fmp_target_run k' _ _ _ _ _` (qspec_then `0` mp_tac) >>
+         rewrite_tac[fmp_target_run_def] >>
+         disch_then (qx_choosel_then [`tf`,`tb`,`v`] strip_assume_tac) >>
+         `tf = fn' /\ tb = btgt` by metis_tac[optionTheory.SOME_11] >>
+         `EL t.vs_inst_idx btgt.bb_instructions = inst` by
+           (mp_tac (Q.ISPECL [`t.vs_inst_idx`,`btgt.bb_instructions`] listTheory.HD_DROP) >>
+            fs[]) >>
+         qexists `v` >>
+         Cases_on `step_inst_base inst t` >>
+         gvs[run_insts_def, step_inst_non_invoke, arithmeticTheory.ADD1]) >>
+      qexistsl [`fn'`,`bb'`,`btgt`,`tail`,`OK v`] >> simp[step_inst_non_invoke]) >>
+  `pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA` by
+    fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; GAS] /\
+   ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP; PHI] /\
+   ~is_alloca_op inst.inst_opcode` by
+    (fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> Cases_on `inst.inst_opcode` >>
+     simp[NoAsms, is_alloca_op_def] >> metis_tac[]) >>
+  drule_all focus_fmp_selected_root_pin >> strip_tac >>
+  `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM]` by fs[MEM] >>
+  drule_all cut_ordinary_kept_fetch >> strip_tac >>
+  `t.vs_inst_idx < LENGTH bb'.bb_instructions /\ EL t.vs_inst_idx bb'.bb_instructions = inst` by
+    fs[get_instruction_def, AllCaseEqs()] >>
+  `DROP t.vs_inst_idx bb'.bb_instructions = inst::DROP (t.vs_inst_idx+1) bb'.bb_instructions` by
+    (drule DROP_EL_CONS >> simp[]) >>
+  drule_all cut_ordinary_effect >> strip_tac >>
+  qexistsl [`fn'`,`bb`,`bb'`,`DROP (t.vs_inst_idx+1) bb'.bb_instructions`,`r'`] >>
+  simp[step_inst_non_invoke] >>
+  Cases_on `r` >> fs[terminates_def] >>
+  conj_tac
+  >- (simp[fmp_target_run_def, run_insts_def, step_inst_non_invoke, arithmeticTheory.ADD1]) >>
+  `MEM s.vs_current_bb (cfg_analyze fn).cfg_dfs_pre` by
+    metis_tac[make_ssa_input_ok_def, all_reachable_def, fn_reachable_in_cfg_dfs_pre] >>
+  `!infos ctx runner rl rp.
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+    ~MEM runner inst.inst_outputs` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!infos ctx runner rl rp. _ ==> _` (drule_all_then strip_assume_tac) >>
+     simp[]) >>
+  `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP; PHI]` by simp[] >>
+  `step_inst_base inst t = OK t1` by simp[] >>
+  irule cut_ordinary_stage_suc >> simp[] >>
+  rpt (goal_assum (drule_at Any)) >> metis_tac[]
 QED

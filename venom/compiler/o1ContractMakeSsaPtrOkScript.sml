@@ -9,7 +9,7 @@ Ancestors
   makeSsaCurrentCfg makeSsaCurrentOrigin makeSsaCurrentWfSsa
   makeSsaCurrentInputOk makeSsaCurrentNonDegenerate
   allocaRemapSSA mem2varBlockSimHelpers
-  venomWfProps
+  venomWfProps fmpRestoreCheck
 
 Definition mssa_inst_origin_def:
   mssa_inst_origin orig fn inst' <=>
@@ -1023,7 +1023,7 @@ Proof
   qpat_x_assum `ops'.iao_ofst = _` (fn th => rewrite_tac [th])
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1995101 proof
 Proof
   rewrite_tac [fn_ptr_ok_def] >> strip_tac >>
   qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP /\ _`
@@ -1032,7 +1032,8 @@ QED
 *)
 Theorem mssa_ok_inst:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) ==>
-  inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
+  (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
+  (inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
   inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
   inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\
   ((inst.inst_opcode = ISTORE \/ inst.inst_opcode = ILOAD) ==>
@@ -1040,9 +1041,9 @@ Theorem mssa_ok_inst:
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
    (?v. MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn) ==>
    !l. ~MEM (Label l) inst.inst_operands) /\
-  ptr_use_ok P (fn_pv P fn) inst
+  ptr_use_ok P (fn_pv P fn) inst)
 Proof
-  cheat
+  simp[fn_ptr_ok_def] >> metis_tac[]
 QED
 
 Theorem mssa_ok_write:
@@ -1059,7 +1060,8 @@ Theorem mssa_target_inst:
   fn_ptr_ok P fn /\ mssa_inst_origin orig fn inst' /\
   (!v. MEM (Var v) inst'.inst_operands ==>
        (v IN pv' <=> orig v IN fn_pv P fn)) ==>
-  inst'.inst_opcode <> MEMTOP /\ inst'.inst_opcode <> DRET /\
+  (inst'.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
+  (inst'.inst_opcode <> MEMTOP /\ inst'.inst_opcode <> DRET /\
   inst'.inst_opcode <> GETFMP /\ inst'.inst_opcode <> SETFMP /\
   inst'.inst_opcode <> RETFMP /\ inst'.inst_opcode <> FMP_PARAM /\
   ((inst'.inst_opcode = ISTORE \/ inst'.inst_opcode = ILOAD) ==>
@@ -1067,7 +1069,7 @@ Theorem mssa_target_inst:
   ((inst'.inst_opcode = ADD \/ inst'.inst_opcode = SUB) /\
    (?v. MEM (Var v) inst'.inst_operands /\ v IN pv') ==>
    !l. ~MEM (Label l) inst'.inst_operands) /\
-  ptr_use_ok P pv' inst'
+  ptr_use_ok P pv' inst')
 Proof
   strip_tac >>
   qpat_x_assum `mssa_inst_origin _ _ _`

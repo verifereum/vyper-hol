@@ -13,7 +13,7 @@
  *)
 Theory fmpStageControl
 Ancestors
-  fmpStageRel o1PassContract fmpLowerDefs fmpReclaimDefs fmpWfDefs venomInst
+  fmpStageRel o1PassContract fmpRestoreCheck venomPassDispatcher fmpLowerDefs fmpReclaimDefs fmpWfDefs venomInst
   finite_map list rich_list fmpStepLayout fmpLowerProps
   fmpStageControlWalk fmpStageControlLayout callLayoutDefs
 
@@ -92,13 +92,17 @@ Theorem fmp_stage_tidx_code:
   idx <= LENGTH bb.bb_instructions /\
   (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
            bb.bb_label = rl ==> rp <= idx) ==>
-  ?bb' restores sp code leftover sp'.
+  ?bb' ectx efn eidx plan restores sp code leftover sp'.
     lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
+    ectx = strip_ctx_dalloca_restores ctx /\
+    efn = strip_dalloca_restores fn /\
+    eidx = fmp_erased_index bb.bb_instructions idx /\
+    analyze_fmp_reclaims infos ectx efn = SOME plan /\
     (!j b. MEM ((bb.bb_label,j),b) restores <=>
-           idx <= j /\
-           FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,j) = SOME b) /\
-    fmp_lower_indexed infos ctx runner bb.bb_label idx sp restores
-      (DROP idx bb.bb_instructions) = SOME (code,leftover,sp') /\
+           eidx <= j /\ FLOOKUP plan (bb.bb_label,j) = SOME b) /\
+    fmp_lower_indexed infos ectx runner bb.bb_label eidx sp restores
+      (DROP eidx (FILTER (\i. i.inst_opcode <> SETFMP)
+        bb.bb_instructions)) = SOME (code,leftover,sp') /\
     (?n xs.
        n = (if bb.bb_label = THE (fn_entry_label fn) then
               LENGTH (FILTER (\i. is_param_opcode i.inst_opcode)
@@ -108,7 +112,7 @@ Theorem fmp_stage_tidx_code:
          (if fn_is_context_entry ctx fn /\
              (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                 info.fi_needs_fmp /\
-                fmp_entry_root_blocks infos fn = SOME labels /\
+                fmp_entry_root_blocks infos efn = SOME labels /\
                 MEM bb.bb_label labels)
           then TAKE n bb'.bb_instructions ++ DROP (SUC n) bb'.bb_instructions
           else bb'.bb_instructions) /\
@@ -314,7 +318,7 @@ Theorem fmp_stage_unlowered:
   ~(fn.fn_fmp_signature = NONE /\
     ?info. FLOOKUP infos fn.fn_name = SOME info /\
            (info.fi_needs_fmp \/ info.fi_publishes_fmp)) ==>
-  fn'.fn_blocks = fn.fn_blocks /\
+  fn'.fn_blocks = (strip_dalloca_restores fn).fn_blocks /\
   fmp_stage_plan infos ctx fn = FEMPTY /\ fmp_stage_root infos ctx fn = NONE
 Proof
   simp[fmp_stage_lowered_def] >> strip_tac >>
@@ -328,6 +332,7 @@ QED
    next point is one further on, unless the root comes in between. *)
 Theorem fmp_stage_tidx_suc:
   ~((lbl,idx) IN FDOM plan) /\ (EL idx insts).inst_opcode <> DALLOCA /\
+  (EL idx insts).inst_opcode <> SETFMP /\
   (!rl rp. root = SOME (rl,rp) /\ lbl = rl ==> rp <> SUC idx) ==>
   fmp_stage_tidx plan root lbl insts (SUC idx) =
     SUC (fmp_stage_tidx plan root lbl insts idx)
@@ -372,7 +377,8 @@ Proof
 QED
 
 Theorem fmp_control_tidx_lower:
-  idx <= fmp_stage_tidx plan root lbl xs idx
+  LENGTH (FILTER (\i. i.inst_opcode <> SETFMP) (TAKE idx xs)) <=
+  fmp_stage_tidx plan root lbl xs idx
 Proof
   pure_rewrite_tac[fmp_stage_tidx_def] >>
   `idx <= SUM (GENLIST (\j. (if (lbl,j) IN FDOM plan then 1 else 0) +
@@ -426,7 +432,8 @@ Theorem fmp_control_source_root:
     if fn.fn_fmp_signature = NONE /\
        (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                      info.fi_needs_fmp /\
-                     fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels) /\
+                     fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
+                     MEM lbl labels) /\
        IS_SOME (split_fmp_entry fn)
     then SOME (lbl,
       if fn_entry_label fn = SOME lbl then
@@ -631,7 +638,8 @@ Theorem fmp_control_kept_suffix[local]:
         (if fn_is_context_entry ctx fn /\
             (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                            info.fi_needs_fmp /\
-                           fmp_entry_root_blocks infos fn = SOME labels /\
+                           fmp_entry_root_blocks infos (strip_dalloca_restores fn) =
+                             SOME labels /\
                            MEM bb.bb_label labels) /\
             (if fn_entry_label fn = SOME bb.bb_label then
                LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
@@ -718,9 +726,9 @@ Proof
   >- (Cases_on `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
         bb.bb_label = rl ==> rp <= idx`
       >- (drule fmp_control_kept_suffix >>
-          simp[pre_fmp_opcode_def] >>
+          simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
           disch_then (qspecl_then [`idx`, `bb`] mp_tac) >>
-          gvs[pre_fmp_opcode_def]) >>
+          gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
       gvs[NOT_FORALL_THM] >>
       `idx < rp` by decide_tac >>
       drule fmp_control_kept_prefix >>
@@ -774,7 +782,8 @@ Theorem fmp_stage_kept_inst:
       (if fn_is_context_entry ctx fn /\ fn.fn_fmp_signature = NONE /\
           (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
              info.fi_needs_fmp /\
-             fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels) /\
+             fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
+             MEM lbl labels) /\
           (if fn_entry_label fn = SOME lbl then
              LENGTH (FILTER (\j. is_param_opcode j.inst_opcode)
                             bb.bb_instructions)
@@ -842,7 +851,7 @@ Proof
       qexists_tac `bb'` >> simp[fmp_stage_tidx_def]) >>
   `~MEM (EL idx bb.bb_instructions).inst_opcode
      [DALLOCA; DRET; GETFMP; SETFMP; RETFMP; INVOKE]` by
-    fs[pre_fmp_opcode_def] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   drule_all fmp_control_kept_suffix >> strip_tac >>
   `fn_is_context_entry ctx fn /\
      (?info labels. FLOOKUP infos fn.fn_name = SOME info /\

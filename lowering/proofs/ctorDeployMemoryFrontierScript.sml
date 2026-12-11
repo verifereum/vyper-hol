@@ -218,7 +218,7 @@ Theorem lowered_unit_raw_memory_ok_from:
     lookup_function name ctx.ctx_functions = SOME fn /\
     fn_entry_label fn = SOME lbl /\
     vs.vs_alloca_next = k /\ k + unit_alloca_budget ctx < dimword (:256) /\
-    ~ctx_has_dalloca ctx /\ EVERY pre_fmp_ops ctx.ctx_functions /\
+    ~ctx_has_dalloca ctx /\ EVERY pre_fmp_syntax_ok ctx.ctx_functions /\
     w2n vs.vs_initial_fmp <= w2n vs.vs_fmp /\
     (!fuel. mem_safe_blocks fuel ctx fn
               (vs with <| vs_prev_bb := NONE; vs_current_bb := lbl;

@@ -1,6 +1,7 @@
 (* INVOKE identity at its post-restore control position. *)
 Theory fmpCoverInvokeIndex
 Ancestors
+  venomPassDispatcher
   fmpStageControl fmpStageControlWalk fmpLowerIndexedProps fmpLowerDefs
   fmpStageRel fmpStepRewrite venomInst venomFnInstsProofs o1PassContract
   finite_map list rich_list arithmetic
@@ -96,7 +97,7 @@ Theorem fmp_stage_invoke_inst:
     fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -113,7 +114,7 @@ Theorem fmp_stage_invoke_inst:
     (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -130,7 +131,7 @@ Theorem fmp_stage_invoke_inst:
     (EL (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos fn of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then

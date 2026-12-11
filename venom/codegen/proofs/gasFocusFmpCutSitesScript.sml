@@ -30,7 +30,7 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1999798 proof
 Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
@@ -40,11 +40,15 @@ QED
 *)
 Theorem cut_sites_source_point[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   raw_reachable vs C fn inst s /\ inst.inst_opcode <> ALLOCA /\
-  pre_fmp_opcode inst.inst_opcode
+  (pre_fmp_opcode inst.inst_opcode \/ (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
 Proof
-  cheat
+  strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
+  `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
+  gvs[o1_fn_row_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
+  metis_tac[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, active_inst_mem_fn_insts]
 QED
 
 Theorem cut_sites_dalloca_growth[local]:
@@ -69,19 +73,24 @@ Theorem cut_sites_invariant[local]:
     frame_reachable vs C stk PG G tn fn inst s ==>
     !n raw0.
       o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+      EVERY pre_fmp_syntax_ok C.ctx_functions /\
       raw0 = w2n vs.vs_fmp /\
       (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                    dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
       (raw0 <= fmp_frame_base raw0 stk /\
        fmp_frame_base raw0 stk <= w2n s.vs_fmp /\
        EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
-       prov_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= w2n s.vs_fmp) G /\
+       prov_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= w2n s.vs_fmp)
+         (DRESTRICT G (set (live_vars_at (liveness_analyze fn)
+           s.vs_current_bb s.vs_inst_idx))) /\
        param_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= fmp_frame_base raw0 stk) PG) /\
       (!pre f rest. stk = pre ++ f::rest ==>
        raw0 <= fmp_frame_base raw0 rest /\
        fmp_frame_base raw0 rest <= w2n f.cf_state.vs_fmp /\
        EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) rest /\
-       prov_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= w2n f.cf_state.vs_fmp) f.cf_prov /\
+       prov_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= w2n f.cf_state.vs_fmp)
+         (DRESTRICT f.cf_prov (set (live_vars_at (liveness_analyze f.cf_fn)
+           f.cf_state.vs_current_bb f.cf_state.vs_inst_idx))) /\
        param_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= fmp_frame_base raw0 rest) f.cf_params)
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
@@ -180,7 +189,7 @@ Resume cut_sites_invariant[ret]:
   drule_all cut_sites_source_point >> strip_tac >>
   `ret.iret_adopt_fmp = NONE` by
     (irule (CONJUNCT1 run_defs_adopt_fmp_none) >>
-     simp[GSYM CONJ_ASSOC] >> gvs[pre_fmp_opcode_def] >> metis_tac[]) >>
+     simp[GSYM CONJ_ASSOC] >> gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
   `s'.vs_fmp = f.cf_state.vs_fmp` by
     (drule bind_outputs_allocation_frame >>
      simp[adopt_return_fmp_def, merge_callee_state_def]) >>
@@ -196,6 +205,7 @@ Finalise cut_sites_invariant[local]
 
 Theorem focus_fmp_frame_sites_upto:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
@@ -203,7 +213,8 @@ Theorem focus_fmp_frame_sites_upto:
   raw0 <= fmp_frame_base raw0 stk /\
   fmp_frame_base raw0 stk <= w2n s.vs_fmp /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
-  (!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
+  (!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z /\
+      MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx) ==>
       raw0 <= b /\ b + z <= w2n s.vs_fmp) /\
   EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
               b + z <= fmp_frame_base raw0 stk) PG

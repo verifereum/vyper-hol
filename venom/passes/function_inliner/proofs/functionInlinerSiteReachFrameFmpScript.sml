@@ -36,7 +36,7 @@ Proof
       simp[SORTED_DEF, EVERY_MEM, MEM_MAP] >> metis_tac[lookup_function_MEM]) >>
   rpt strip_tac >> gvs[] >>
   `pre_fmp_opcode i.inst_opcode` by metis_tac[inl_active_pre_fmp] >>
-  `i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET` by fs[pre_fmp_opcode_def] >>
+  `i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET` by fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   drule_all (CONJUNCT1 run_defs_adopt_fmp_none) >> strip_tac >>
   `s'.vs_fmp = f.cf_state.vs_fmp` by
     (drule bind_outputs_allocation_frame >> simp[adopt_return_fmp_def, merge_callee_state_def]) >>

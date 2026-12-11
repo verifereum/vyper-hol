@@ -5,7 +5,7 @@ Ancestors
   o1PassContract venomPassDispatcher venomPassSchedule venomInst list finite_map
   concretizeStageLookup fmpLowerProps venomWf venomFnScheduleRunner venomFnScheduleRunnerProps fcgBridge
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1996411 proof
 Proof
   simp[pre_fmp_ops_def, fmp_direct_info_def] >>
   qspec_tac (`fn_insts fn`, `insts`) >> Induct >>
@@ -15,14 +15,18 @@ Proof
 QED
 *)
 Theorem fmp_cover_direct_nonpublish[local]:
-  pre_fmp_ops fn ==> ~(fmp_direct_info fn).fi_publishes_fmp
+  pre_fmp_syntax_ok fn ==> ~(fmp_direct_info fn).fi_publishes_fmp
 Proof
-  cheat
+  simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmp_direct_info_def] >>
+  qspec_tac (`fn_insts fn`, `insts`) >> Induct >>
+  simp[fmp_scan_insts_def, fmp_info_bottom_def, fmp_info_join_def,
+       fmp_opcode_publishes_fmp_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+  rpt strip_tac >> gvs[]
 QED
 
 Theorem fmp_cover_own_seal[local]:
   fmp_lower_function ctx sp fn = SOME (fn',sp') /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn ==>
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn ==>
   ?sig. fn'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
 Proof
   strip_tac >>
@@ -51,7 +55,7 @@ Proof
      irule listTheory.LIST_REL_mono >> first_assum (irule_at Any) >> metis_tac[]) >>
   drule_all listTheory.LIST_REL_MEM_IMP_R >> strip_tac >>
   rename1 `MEM src C.ctx_functions` >>
-  `src.fn_fmp_signature = NONE /\ pre_fmp_ops src` by
+  `src.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok src` by
     (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def,
          fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   gvs[] >> drule fmp_fn_pass_step_result >> strip_tac >>

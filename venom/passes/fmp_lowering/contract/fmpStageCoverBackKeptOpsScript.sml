@@ -228,13 +228,13 @@ Proof
   >~ [`inst.inst_opcode = RETPC_PARAM`] >- gvs[]
   >~ [`inst.inst_opcode = PHI`] >- gvs[]
   >~ [`inst.inst_opcode = PARAM`] >- gvs[]
-  >~ [`inst.inst_opcode = DRET`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = GETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = SETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = RETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = INITIAL_FMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = BUMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = FMP_PARAM`] >- gvs[pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = DRET`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = GETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = SETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = RETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = INITIAL_FMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = BUMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = FMP_PARAM`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
   >~ [`inst.inst_opcode = DELEGATECALL`] >-
     (fs[step_inst_non_invoke] >> Cases_on `step_inst_base inst t` >>
      gvs[terminates_def, step_inst_base_opcode_eqs, exec_delegatecall_def,
@@ -558,7 +558,7 @@ Proof
   ho_match_mp_tac kept_operand_defined >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999793 tactic-timeout
+(* Proof before the SETFMP redraft - scratch break count, job 1999793 tactic-timeout
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode` by
@@ -579,5 +579,11 @@ Theorem fmp_stage_back_kept_nonparam:
   (!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)) ==>
   terminates (step_inst k C inst s)
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode` by
+    (fs[o1_fn_shape_def, fn_inst_wf_def, fn_shape_ok_def,
+        fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]) >>
+  `s.vs_labels = t.vs_labels` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
+  irule fmp_stage_back_kept_nonparam_point >> gvs[] >>
+  qexistsl_tac [`C'`, `k'`, `t`] >> simp[]
 QED

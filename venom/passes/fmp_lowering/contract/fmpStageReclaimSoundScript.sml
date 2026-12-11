@@ -28,7 +28,7 @@ Ancestors
   concretizeAnalysisRoots fmpAliasProps fmpAliasDefs livenessTransferProofs
   ctxLookupAgreeHelpers pointerClosure pointerConfinedDefs pred_set
   dftCommutation
-  fmpReclaimDefs venomExecProofs While basePtrProofs
+  fmpReclaimDefs fmpRestoreCheck venomExecProofs While basePtrProofs
   fnBlockPlanStaticOffsetLive fnPlanLineageLiveness fnBlockPlanStatic
   pair indexedLists livenessDefs venomFnInstsProofs fnLineageStatic
   fmpLowerReclaimPlan venomWfProps removeUnusedProofs
@@ -46,7 +46,7 @@ Proof
   drule_all mem_inv_frame_reachable >> simp[static_mem_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1995101 proof
 Proof
   strip_tac >>
   `o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions` by
@@ -63,9 +63,21 @@ QED
 Theorem fmp_source_opcodes[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
-  inst.inst_opcode <> ALLOCA /\ pre_fmp_opcode inst.inst_opcode
+  inst.inst_opcode <> ALLOCA /\
+  (pre_fmp_opcode inst.inst_opcode \/
+   (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
 Proof
-  cheat
+  strip_tac >>
+  `o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions` by
+    gvs[fmp_stage_ctx_def, o1_pre_def] >>
+  drule_all lowerDloadPtrRawReachableTheory.frame_reachable_raw_certificate >>
+  strip_tac >>
+  `o1_fn_row 3 fn` by gvs[EVERY_MEM] >>
+  `MEM inst (fn_insts fn)` by
+    (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
+     metis_tac[MEM_EL]) >>
+  gvs[o1_fn_row_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Theorem fmp_eval_phis_frontier[local]:
@@ -91,7 +103,7 @@ Theorem fmp_source_return[local]:
 Proof
   strip_tac >> gvs[step_inst_non_invoke] >>
   drule step_inst_base_intret_opcodes >>
-  gvs[pre_fmp_opcode_def] >> strip_tac >>
+  gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> strip_tac >>
   gvs[step_inst_base_def, AllCaseEqs()]
 QED
 
@@ -112,7 +124,7 @@ Theorem fmp_source_nonalloc_frontier:
   t.vs_fmp = s.vs_fmp
 Proof
   strip_tac >> irule allocation_free_step_fmp_ok >>
-  gvs[allocation_free_opcode_def, pre_fmp_opcode_def] >> metis_tac[]
+  gvs[allocation_free_opcode_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]
 QED
 
 Theorem fmp_source_dalloca[local]:
@@ -187,7 +199,9 @@ Theorem fmp_frame_sites_invariant[local]:
   (w2n fmp <= fmp_frame_base (w2n fmp) stk /\
    fmp_frame_base (w2n fmp) stk <= w2n s.vs_fmp /\
    EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
-   prov_sites (\(b,z). 0 < z ==> w2n fmp <= b /\ b + z <= w2n s.vs_fmp) G /\
+   prov_sites (\(b,z). 0 < z ==> w2n fmp <= b /\ b + z <= w2n s.vs_fmp)
+     (DRESTRICT G (set (live_vars_at (liveness_analyze fn)
+       s.vs_current_bb s.vs_inst_idx))) /\
    param_sites (\(b,z). 0 < z ==> w2n fmp <= b /\
                   b + z <= fmp_frame_base (w2n fmp) stk) PG) /\
   (!pre f rest. stk = pre ++ f::rest ==>
@@ -195,7 +209,9 @@ Theorem fmp_frame_sites_invariant[local]:
    fmp_frame_base (w2n fmp) rest <= w2n f.cf_state.vs_fmp /\
    EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) rest /\
    prov_sites (\(b,z). 0 < z ==> w2n fmp <= b /\
-                     b + z <= w2n f.cf_state.vs_fmp) f.cf_prov /\
+                     b + z <= w2n f.cf_state.vs_fmp)
+     (DRESTRICT f.cf_prov (set (live_vars_at (liveness_analyze f.cf_fn)
+       f.cf_state.vs_current_bb f.cf_state.vs_inst_idx))) /\
    param_sites (\(b,z). 0 < z ==> w2n fmp <= b /\
                   b + z <= fmp_frame_base (w2n fmp) rest) f.cf_params)
 Proof
@@ -301,7 +317,8 @@ Theorem fmp_stage_frame_sites:
   w2n fmp <= fmp_frame_base (w2n fmp) stk /\
   fmp_frame_base (w2n fmp) stk <= w2n s.vs_fmp /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
-  (!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
+  (!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z /\
+     MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx) ==>
      w2n fmp <= b /\ b + z <= w2n s.vs_fmp) /\
   EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
                b + z <= fmp_frame_base (w2n fmp) stk) PG
@@ -417,7 +434,7 @@ Proof
   disch_then irule >> goal_assum drule
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+(* Proof before the SETFMP redraft - scratch break count, job 1996411 proof
 Proof
   simp[fmp_base_analyze_def] >> strip_tac >> gvs[] >>
   rpt strip_tac >>
@@ -431,10 +448,16 @@ QED
 Theorem reclaim_analyze_support[local]:
   fmp_base_analyze (fn_insts fn) = SOME env /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  pre_fmp_ops fn ==>
+  pre_fmp_syntax_ok fn ==>
   !v id. MEM id (fmp_bases env v) ==> v IN fn_pv P fn
 Proof
-  cheat
+  simp[fmp_base_analyze_def] >> strip_tac >> gvs[] >>
+  rpt strip_tac >>
+  drule_at (Pos last) reclaim_iter_support >>
+  disch_then (qspecl_then [`fn`, `P`] mp_tac) >>
+  impl_tac
+  >- (gvs[fmp_bases_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def,
+           EVERY_MEM] >> metis_tac[]) >> simp[]
 QED
 
 Theorem reclaim_arithmetic_member[local]:
@@ -516,7 +539,7 @@ QED
 Theorem fmp_stage_covers_step:
   fmp_base_analyze (fn_insts fn) = SOME env /\ fn_static_ptr_ok P fn /\
   fn_inst_wf fn /\ EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  pre_fmp_ops fn /\
+  pre_fmp_syntax_ok fn /\
   wf_function fn /\ active_inst fn inst s /\
   ~is_terminator inst.inst_opcode /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; PHI] /\
