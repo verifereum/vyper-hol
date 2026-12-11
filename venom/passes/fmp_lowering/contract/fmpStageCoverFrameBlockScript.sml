@@ -1,7 +1,9 @@
 (* Coverage across a block edge, starting from a restored related point. *)
 Theory fmpStageCoverFrameBlock
 Ancestors
-  fmpStageCoverInv fmpStageCoverBack fmpStageBlockSim fmpStageOpSteps
+  fmpRestoreEraseShape
+  fmpStageRelWithMarks
+  fmpStageCoverInv fmpStageCoverBack
   fmpStageOpBase fmpStageRel fmpStepLayout fmpLowerDefs
   fmpStageBlockSimEntryAssembly frameCfgBoundary fmpStageBlockSimCode fmpStageOpCode
   ptrDiscipline contextCodegenRel o1PassContract passSimulationDefs
@@ -17,7 +19,7 @@ Theorem fmp_cov_block_point:
   enters_block fn' t2 t3 /\ active_inst fn' ti' t3 /\
   frame_reachable vs C stk PG G tn fn ti s /\ active_inst fn ti s /\
   ~s.vs_halted /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' ==>
@@ -28,12 +30,13 @@ Theorem fmp_cov_block_point:
       SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
     frame_reachable vs C stk PG G1 tn1 fn inst s1 /\
     active_inst fn inst s1 /\
-    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk PG G1 tn1 fn s1 next_lo u ts /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     fmp_cov_stack C' stk ts stk'
 Proof
   strip_tac >>
+  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   `MEM ti.inst_opcode [JMP; JNZ; DJMP]` by
     metis_tac[step_ok_terminator_jump, MEM] >>
   `terminates (step_inst fuel C' ti t)` by simp[terminates_def] >>
@@ -54,8 +57,10 @@ Proof
   drule_all fmp_cov_frame_pos >> strip_tac >>
   `fn_labels fn' = fn_labels fn` by
     (fs[fmp_stage_lowered_def] >>
-     irule fmp_lower_function_preserves_labels >>
-     qexistsl_tac [`ctx`, `sp`, `sp'`] >> simp[fmp_lower_function_def]) >>
+     `fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
+         (strip_dalloca_restores fn) = SOME (fn',sp')` by
+       simp[fmp_lower_function_def] >>
+     drule fmp_lower_function_preserves_labels >> simp[]) >>
   `MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
     (fs[enters_block_def, jump_to_def] >>
      metis_tac[lookup_block_mem_fn_labels, fn_labels_def]) >>
@@ -65,13 +70,13 @@ Proof
      (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
        SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
      (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
-     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+     fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
        stk PG (entry_prov fn (jump_to lbl s) G)
        (entry_taint_vars fn (jump_to lbl s) tn) fn s1 next_lo t1 ts` by
     (mp_tac (Q.INST [`k` |-> `fuel`, `lbl` |-> `lbl`,
                      `bi` |-> `ti`, `sb` |-> `s`, `tb` |-> `t`,
                      `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`]
-              fmp_stage_block_entry_prefix) >>
+              fmp_stage_block_entry_prefix_with_marks) >>
      impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      metis_tac[]) >>
   `u = t3` by gvs[enters_block_def] >>
