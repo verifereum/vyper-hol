@@ -11,7 +11,8 @@
  *)
 Theory fmpStageCoverCall
 Ancestors
-  fmpStageCoverBack fmpCoverSavedOutputs
+  fmpStageCoverBack fmpCoverSavedOutputs fmpCoverInvokeIndex[qualified]
+  fmpStageBlockSimCode[qualified] fmpStageRunnerFacts[qualified]
   fnFrameBoundaryInvoke
   fmpStageOpBase fmpStageRel o1PassContract ptrDiscipline contextCodegenRel
   unitTransformDefs passSimulationDefs venomExecSemantics venomState venomInst
@@ -245,59 +246,19 @@ Proof
      `wf_function f.cf_fn` by
        (fs[fmp_stage_ctx_def, o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
         metis_tac[]) >>
-     `ALL_DISTINCT (fn_labels f.cf_fn)` by fs[wf_function_def] >>
-     drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
-     `?infos ctx runner.
-         fmp_stage_lowered infos ctx runner f.cf_fn fc' /\
-         tc.vs_current_bb = f.cf_state.vs_current_bb /\
-         tc.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx f.cf_fn)
-           (fmp_stage_root_at infos ctx f.cf_fn f.cf_state.vs_current_bb)
-           f.cf_state.vs_current_bb bb.bb_instructions f.cf_state.vs_inst_idx +
-           (if (f.cf_state.vs_current_bb,f.cf_state.vs_inst_idx) IN
-                FDOM (fmp_stage_plan infos ctx f.cf_fn) then 1 else 0)` by
-       (qhdtm_x_assum `fmp_stage_rel` mp_tac >>
-        simp[fmp_stage_rel_def, fmp_saved_rel_def] >> strip_tac >>
-        qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ T f.cf_fn _ _ _ _ f.cf_state tc`
-          mp_tac >> simp[fmp_frame_rel_def] >> metis_tac[]) >>
-     `f.cf_state.vs_inst_idx < LENGTH bb.bb_instructions /\
-      (EL f.cf_state.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE /\
-      EL f.cf_state.vs_inst_idx bb.bb_instructions = f.cf_inst` by
-       fs[get_instruction_def, AllCaseEqs()] >>
+     `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
+      (fmp_frame_lo fmp0 ts) lc T f.cf_fn fc' f.cf_params f.cf_prov
+      f.cf_tvar f.cf_state tc` by
+       (qhdtm_assum `fmp_stage_rel`
+          (strip_assume_tac o SRULE [fmp_stage_rel_def, fmp_saved_rel_def]) >>
+        gvs[]) >>
+     drule_all fmpCoverInvokeIndexTheory.fmp_frame_invoke_at >> strip_tac >>
      `ALL_DISTINCT (fn_labels fc')` by
-       (drule_all fmpStageRunnerFactsTheory.fmp_stage_lowered_shape >> simp[]) >>
-     `fmp_stage_tidx (fmp_stage_plan infos ctx f.cf_fn)
-        (fmp_stage_root_at infos ctx f.cf_fn f.cf_state.vs_current_bb)
-        f.cf_state.vs_current_bb bb.bb_instructions f.cf_state.vs_inst_idx =
-      fmp_stage_tidx (fmp_stage_plan infos ctx f.cf_fn)
-        (if fn_is_context_entry ctx f.cf_fn /\
-            IS_SOME (fmp_stage_root infos ctx f.cf_fn)
-         then case fmp_entry_root_blocks infos f.cf_fn of
-           NONE => NONE
-         | SOME labels => if MEM f.cf_state.vs_current_bb labels then
-             SOME (f.cf_state.vs_current_bb,
-               if fn_entry_label f.cf_fn = SOME f.cf_state.vs_current_bb then
-                 LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
-               else phi_prefix_length bb.bb_instructions) else NONE
-         else fmp_stage_root infos ctx f.cf_fn)
-        f.cf_state.vs_current_bb bb.bb_instructions f.cf_state.vs_inst_idx` by
-       (Cases_on `fmp_stage_root infos ctx f.cf_fn`
-        >- simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
-        Cases_on `x` >> reverse (Cases_on `fn_is_context_entry ctx f.cf_fn`)
-        >- (rename1 `fmp_stage_root infos ctx f.cf_fn = SOME (rl,rp)` >>
-            Cases_on `f.cf_state.vs_current_bb = rl` >>
-            simp[fmp_stage_root_at_def, fmp_stage_roots_def,
-                 alistTheory.ALOOKUP_def, fmp_stage_tidx_def]) >>
-        drule_all fmpStageControlTheory.fmp_control_source_root >>
-        disch_then (fn th => simp[th]) >>
-        qpat_x_assum `fmp_stage_root infos ctx f.cf_fn = SOME _` mp_tac >>
-        simp[fmp_stage_root_def, AllCaseEqs()] >>
-        rpt strip_tac >> Cases_on `fmp_entry_root_blocks infos f.cf_fn` >>
-        Cases_on `FLOOKUP infos f.cf_fn.fn_name` >> gvs[]) >>
-     drule_all fmpCoverInvokeIndexTheory.fmp_stage_invoke_inst >> strip_tac >>
-     `?target. lookup_block tc.vs_current_bb fc'.fn_blocks = SOME target /\
-          get_instruction target tc.vs_inst_idx = SOME ivk'` by
-       metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup] >>
-     gvs[get_instruction_def, AllCaseEqs()]) >>
+       (qpat_assum `fmp_frame_rel _ _ _ _ _ _ T f.cf_fn fc' _ _ _ f.cf_state tc`
+          (strip_assume_tac o SIMP_RULE bool_ss [fmp_frame_rel_def, LET_THM]) >>
+        drule_all fmpStageRunnerFactsTheory.fmp_stage_lowered_shape >>
+        fs[wf_function_def]) >>
+     metis_tac[fmpStageBlockSimCodeTheory.active_inst_unique]) >>
   `ivk'.inst_outputs = f.cf_inst.inst_outputs` by
     (drule_all fmp_cover_saved_outputs >> simp[]) >>
   `s.vs_labels = t.vs_labels` by
