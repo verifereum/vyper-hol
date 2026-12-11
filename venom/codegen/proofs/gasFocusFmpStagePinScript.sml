@@ -4,42 +4,10 @@ Theory gasFocusFmpStagePin
 Ancestors
   fmpStageOpBaseRoot concretizeStageLookup ctxLookupAgreeHelpers
   fmpStageRel fmpStepBridge fmpStepLayout fmpStepSupply fmpLowerDefs
+  fmpRestoreEraseShape fmpRestoreErase fmpStageFmpStepsInvokePosition
   fmpWfDefs venomInst venomWf venomFnScheduleRunner
   venomFnScheduleRunnerProps irSupply o1PassContract list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  drule lookup_function_selected_name >> disch_then (SUBST_ALL_TAC o SYM) >>
-  drule_all ctx_pass_stage_lookup >> strip_tac >>
-  rename1 `fn_pass_step _ _ observed sp fn out` >>
-  `ir_supply_covers_fn sp fn` by
-    (irule ir_supply_covers_unit_member >> qexists `observed` >>
-     gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
-  `!j. MEM j (fn_insts fn) ==> ~MEM (FST (fresh_ir_var sp)) j.inst_outputs` by
-    (qpat_x_assum `ir_supply_covers_fn sp fn` mp_tac >>
-     simp[ir_supply_covers_fn_def, list_subset_def] >> strip_tac >>
-     Cases_on `fresh_ir_var sp` >>
-     drule_all fresh_ir_var_outside_function >> strip_tac >>
-     simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[fn_ir_vars_member]) >>
-  drule fmp_fn_pass_step_result >> strip_tac >>
-  drule fmp_lower_function_preserves_entry_label >> strip_tac >>
-  Cases_on `analyze_fmp_context observed.cu_context` >>
-  gvs[fmp_lower_function_def] >>
-  rename1 `analyze_fmp_context observed.cu_context = SOME infos0` >>
-  rename1 `lookup_function _ C'.ctx_functions = SOME fn'` >>
-  `fmp_stage_lowered infos0 observed.cu_context (FST (fresh_ir_var sp)) fn fn'` by
-    (simp[fmp_stage_lowered_def] >> metis_tac[]) >>
-  `fn_is_context_entry observed.cu_context fn <=> C.ctx_entry = SOME fn.fn_name` by
-    simp[fn_is_context_entry_def] >>
-  qexistsl [`infos0`, `observed.cu_context`, `FST (fresh_ir_var sp)`] >>
-  simp[] >> rpt gen_tac >> strip_tac >>
-  imp_res_tac fmp_stage_lowered_root_fingerprint >>
-  Cases_on `fmp_stage_root infos0 observed.cu_context fn` >> gvs[] >>
-  Cases_on `fn_is_context_entry ctx fn` >>
-  Cases_on `fn_is_context_entry observed.cu_context fn` >> gvs[]
-QED
-*)
 Theorem focus_fmp_selected_root_pin:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -64,10 +32,11 @@ Proof
     (irule ir_supply_covers_unit_member >> qexists `observed` >>
      gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  drule fmp_lower_function_preserves_entry_label >> strip_tac >>
-  Cases_on `analyze_fmp_context observed.cu_context` >>
+  drule fmp_fn_pass_step_lookup >> strip_tac >>
+  drule fmp_lower_function_preserves_entry_label >> simp[] >> strip_tac >>
+  Cases_on `analyze_fmp_context (strip_ctx_dalloca_restores observed.cu_context)` >>
   gvs[fmp_lower_function_def] >>
-  rename1 `analyze_fmp_context observed.cu_context = SOME infos0` >>
+  rename1 `analyze_fmp_context (strip_ctx_dalloca_restores observed.cu_context) = SOME infos0` >>
   qabbrev_tac `fn' = out.fpo_function` >>
   `fmp_stage_lowered infos0 observed.cu_context (FST (fresh_ir_var sp)) fn fn'` by
     (simp[fmp_stage_lowered_def] >> qexistsl [`sp`, `out.fpo_supply`] >> simp[]) >>
@@ -78,8 +47,8 @@ Proof
   (* Freshness uses the alternate witness's supply, not the selected one. *)
   reverse conj_tac
   >- (qpat_assum `fmp_stage_lowered infos ctx runner fn fn'`
-        (strip_assume_tac o REWRITE_RULE [fmp_stage_lowered_def]) >>
-      rename1 `fmp_lower_function_with_info infos ctx supply fn = SOME _` >>
+        (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_stage_lowered_def, LET_THM]) >>
+      rename1 `ir_supply_covers_fn supply fn` >>
       qpat_x_assum `runner = _` SUBST_ALL_TAC >>
       qpat_assum `ir_supply_covers_fn supply fn`
         (strip_assume_tac o REWRITE_RULE [ir_supply_covers_fn_def, list_subset_def]) >>
@@ -92,29 +61,24 @@ Proof
   imp_res_tac fmp_stage_lowered_root_fingerprint >>
   Cases_on `fn_is_context_entry ctx fn` >>
   Cases_on `fn_is_context_entry observed.cu_context fn` >> gvs[]
-  >- (`?labels. fmp_entry_root_blocks infos fn = SOME labels` by
-       (Cases_on `FLOOKUP infos fn.fn_name` >> fs[fmp_stage_root_def] >>
-        rename1 `FLOOKUP infos fn.fn_name = SOME info` >>
-        Cases_on `info.fi_needs_fmp` >> fs[] >>
-        Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
-        qpat_assum `fmp_stage_lowered infos ctx runner fn fn'`
-          (strip_assume_tac o REWRITE_RULE [fmp_stage_lowered_def]) >>
-        qpat_x_assum `fmp_lower_function_with_info infos ctx _ fn = SOME _` mp_tac >>
-        simp[fmp_lower_function_with_info_def, AllCaseEqs()]) >>
+  >- (`IS_SOME (fmp_stage_root infos ctx fn)` by simp[] >>
+      drule_all fmp_stage_entry_roots_defined >> strip_tac >>
+      rename1 `fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels` >>
+      qabbrev_tac `efn = strip_dalloca_restores fn` >>
       (* The chosen root labels belong to real blocks, without a CFG well-formedness premise. *)
-      `!lbl. cfg_succs_of (cfg_analyze fn) lbl <> [] ==>
-             ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+      `!lbl. cfg_succs_of (cfg_analyze efn) lbl <> [] ==>
+             ?bb. MEM bb efn.fn_blocks /\ bb.bb_label = lbl` by
         (simp[cfgHelpersTheory.cfg_analyze_succs, cfgDefsTheory.fmap_lookup_list_def] >>
-         gen_tac >> Cases_on `lbl IN FDOM (build_succs fn.fn_blocks)`
+         gen_tac >> Cases_on `lbl IN FDOM (build_succs efn.fn_blocks)`
          >- (fs[cfgHelpersTheory.fdom_build_succs, MEM_MAP] >> metis_tac[]) >>
          simp[finite_mapTheory.FLOOKUP_DEF]) >>
-      `?bb. MEM bb fn.fn_blocks /\ MEM bb.bb_label labels` by
-        (qpat_x_assum `fmp_entry_root_blocks infos fn = SOME labels` mp_tac >>
-         Cases_on `fn.fn_blocks`
+      `?bb. MEM bb efn.fn_blocks /\ MEM bb.bb_label labels` by
+        (qpat_x_assum `fmp_entry_root_blocks infos efn = SOME labels` mp_tac >>
+         Cases_on `efn.fn_blocks`
          >- simp[fmp_entry_root_blocks_def] >>
          asm_simp_tac std_ss [fmp_entry_root_blocks_def, list_case_def, LET_THM] >>
-         rename1 `fn.fn_blocks = entry::tail` >>
-         qmatch_goalsub_abbrev_tac `MAP (\bb. cfg_succs_of (cfg_analyze fn) bb.bb_label) touch` >>
+         rename1 `efn.fn_blocks = entry::tail` >>
+         qmatch_goalsub_abbrev_tac `MAP (\bb. cfg_succs_of (cfg_analyze efn) bb.bb_label) touch` >>
          qmatch_goalsub_abbrev_tac `MEM entry.bb_label after_use` >>
          qmatch_goalsub_abbrev_tac `roots = ([]:string list)` >>
          Cases_on `roots = []`
@@ -123,19 +87,21 @@ Proof
          qpat_x_assum `roots = labels` (SUBST_ALL_TAC o SYM) >>
          `?lbl. MEM lbl roots` by metis_tac[rich_listTheory.NIL_NO_MEM] >>
          `EXISTS (\bb. bb.bb_label = lbl) touch \/
-          EXISTS (\succ. MEM succ after_use) (cfg_succs_of (cfg_analyze fn) lbl)` by
+          EXISTS (\succ. MEM succ after_use) (cfg_succs_of (cfg_analyze efn) lbl)` by
             fs[Abbr `roots`, MEM_FILTER]
          >- (qpat_x_assum `EXISTS _ touch` mp_tac >>
              simp[Abbr `touch`, EXISTS_MEM, MEM_FILTER] >> metis_tac[]) >>
-         `cfg_succs_of (cfg_analyze fn) lbl <> []` by
+         `cfg_succs_of (cfg_analyze efn) lbl <> []` by
            (strip_tac >> fs[]) >>
          metis_tac[MEM]) >>
+      `?bb. MEM bb fn.fn_blocks /\ MEM bb.bb_label labels` by
+        (gvs[Abbr `efn`, strip_dalloca_restores_def, MEM_MAP] >> metis_tac[]) >>
       `FILTER (\bb. MEM bb.bb_label labels) fn.fn_blocks <> []` by
         (simp[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
       Cases_on `fmp_stage_root infos0 observed.cu_context fn` >>
       Cases_on `FILTER (\bb. MEM bb.bb_label labels) fn.fn_blocks` >> gvs[]) >>
   Cases_on `fmp_stage_root infos0 observed.cu_context fn` >> gvs[] >>
-  Cases_on `fmp_entry_root_blocks infos0 fn` >> gvs[] >>
-  rename1 `fmp_entry_root_blocks infos0 fn = SOME labels0` >>
+  Cases_on `fmp_entry_root_blocks infos0 (strip_dalloca_restores fn)` >> gvs[] >>
+  rename1 `fmp_entry_root_blocks infos0 (strip_dalloca_restores fn) = SOME labels0` >>
   Cases_on `FILTER (\bb. MEM bb.bb_label labels0) fn.fn_blocks` >> gvs[]
 QED
