@@ -256,9 +256,9 @@ Finalise constants_env_preserves_lookup_not_key[local]
 
 Theorem constants_env_head_constant_type[local]:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src)
-    ((VariableDecl vis (Constant e) id ty init)::ts))) /\
+    ((VariableDecl vis (Constant e gb) id ty init)::ts))) /\
   constants_env cx am addr src
-    ((VariableDecl vis (Constant e) id ty init)::ts) acc = SOME cenv ==>
+    ((VariableDecl vis (Constant e gb) id ty init)::ts) acc = SOME cenv ==>
   ?tv v. FLOOKUP cenv id = SOME (tv,v) /\
          evaluate_type (get_tenv cx) ty = SOME tv
 Proof
@@ -276,7 +276,7 @@ QED
 Theorem constants_env_contains_constant_type[local]:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel src) ts)) /\
   constants_env cx am addr src ts acc = SOME cenv /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
   ?tv v. FLOOKUP cenv id = SOME (tv,v) /\
          evaluate_type (get_tenv cx) ty = SOME tv
 Proof
@@ -285,9 +285,9 @@ Proof
   qid_spec_tac `cenv` >> qid_spec_tac `acc` >>
   Induct_on `ts` >- simp[] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `h = VariableDecl vis (Constant e) id ty init`
+  Cases_on `h = VariableDecl vis (Constant e gb) id ty init`
   >- (gvs[] >> metis_tac[SRULE [] constants_env_head_constant_type]) >>
-  `MEM (VariableDecl vis (Constant e) id ty init) ts` by gvs[] >>
+  `MEM (VariableDecl vis (Constant e gb) id ty init) ts` by gvs[] >>
   qpat_x_assum `MEM _ (h::ts)` kall_tac >>
   Cases_on `h` >>
   gvs[constants_env_def, constants_env_trace_def, toplevel_vtype_keys_toplevel_def] >>
@@ -366,7 +366,7 @@ Theorem evaluate_module_constants_contains_constant_type[local]:
   ALL_DISTINCT (MAP FST mods) /\
   ALL_DISTINCT (contract_keys toplevel_vtype_keys_toplevel mods) /\
   ALOOKUP mods src = SOME ts /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts /\
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
   evaluate_module_constants cx am addr mods = SOME am_c ==>
   ?tv v. FLOOKUP (get_source_immutables src
     (case ALOOKUP am_c.immutables addr of SOME m => m | NONE => []))
@@ -410,7 +410,7 @@ QED
 Theorem evaluate_all_constants_contains_constant_type[local]:
   contract_namespaces_ok F mods /\
   ALOOKUP mods src = SOME ts /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts /\
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
   evaluate_all_constants cx am addr mods = SOME am_c ==>
   ?tv v. FLOOKUP (get_source_immutables src
     (case ALOOKUP am_c.immutables addr of SOME m => m | NONE => []))
@@ -527,7 +527,7 @@ Proof
       id = id_str) \/
    (?ts vis e id_str init.
       ALOOKUP mods src = SOME ts /\
-      MEM (VariableDecl vis (Constant e) id_str ty init) ts /\
+      MEM (VariableDecl vis (Constant e gb) id_str ty init) ts /\
       id = id_str)` by
     metis_tac[build_contract_type_artifact_bare_globals_sound] >>
   gvs[]

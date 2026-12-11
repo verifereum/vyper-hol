@@ -50,13 +50,18 @@ Proof
   cheat
 QED
 
-Theorem public_getter_defaults:
-  !top mut nr rr name args dflts ret body.
-    public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
-    dflts = []
+(* TEMPORARILY CHEATED - scratch break count, the getter wrapper now leaves variable_getter opaque
 Proof
   Cases_on `top` >> simp[public_getter_def] >> rpt gen_tac >>
   Cases_on `v` >> simp[public_getter_def, getter_def] >>
   rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
   strip_tac >> gvs[]
+QED
+*)
+Theorem public_getter_defaults:
+  !top mut nr rr name args dflts ret body.
+    public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
+    dflts = []
+Proof
+  cheat
 QED

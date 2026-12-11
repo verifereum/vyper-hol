@@ -959,7 +959,7 @@ val () = if aconv (rhs (concl (bossLib.EVAL
    reentrant, constant and immutable declarations (g37/g38/g39 controls). *)
 Theorem translated_public_variable_getter_flag:
   (case translate_toplevel ni im ec tc nr_default
-     (JTL_VariableDecl name ty ann T imm trans reentrant const_val) of
+     (JTL_VariableDecl name ty ann T imm trans reentrant const_val getter_base) of
      SOME (VariableDecl vis _ _ _ _) => vis
    | _ => Private) =
   Public (nr_default /\ ~reentrant /\ ~imm /\ const_val = NONE)

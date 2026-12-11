@@ -252,7 +252,7 @@ QED
 
 Definition const_decl_names_def:
   const_decl_names [] = [] /\
-  const_decl_names (VariableDecl vis (Constant e) id ty slot :: ts) =
+  const_decl_names (VariableDecl vis (Constant e _) id ty slot :: ts) =
     id :: const_decl_names ts /\
   const_decl_names (_ :: ts) = const_decl_names ts
 End
@@ -603,7 +603,7 @@ Definition const_prefix_syntax_def:
   const_prefix_syntax E pre <=>
     MAP FST E = const_decl_names pre /\
     (!id r. ALOOKUP E id = SOME r ==>
-      ?vis init ty slot. MEM (VariableDecl vis (Constant init) id ty slot) pre /\
+      ?vis init gb ty slot. MEM (VariableDecl vis (Constant init gb) id ty slot) pre /\
         expr_type r = ty)
 End
 
