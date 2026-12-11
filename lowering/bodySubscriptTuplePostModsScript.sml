@@ -73,36 +73,36 @@ Theorem tuple_subscript_selected_post_mods:
   ghost_inv_at_mods (DF H) lo d cenv cx ee G' tn' t /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' ==>
     vv_post_mods H ctx func cenv cx (Subscript (EL k tys) obj (Literal ity (IntL (&k))))
-      es sa sb s0 ee raw' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) t /\
+      es sa sb s0 ee raw' (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t /\
     vv_store_bound cx
       (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
       (lowered_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
-      ee raw' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) t /\
+      ee raw' (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx ee G' tn' t /\
     ptr_vv_ok cx (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
-      raw' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) ee G' tn' t /\
+      raw' (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) ee G' tn' t /\
     (!v. raw' = Value v /\
          ~is_word_type (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k))))) /\
          ~is_bytestring_type (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k))))) ==>
            vv_own cenv cx (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
-             sa sb ee raw' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) t /\
-           (!t' p. LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv)) = LocatedValue t' p ==>
+             sa sb ee raw' (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t /\
+           (!t' p. LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv) = LocatedValue t' p ==>
                    p.ptr_location = LocMemory)) /\
-    (cenv.ce_is_ctor /\ vv_location (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) = SOME LocCode ==>
+    (cenv.ce_is_ctor /\ vv_location (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) = SOME LocCode ==>
      ?v. read_result cx raw' ee = (INL v,ee) /\
          !rt a. evaluate_type (get_tenv cx)
                   (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k))))) = SOME rt /\
-                eval_operand (vv_operand (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv)))) t = SOME a ==>
+                eval_operand (vv_operand (LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv))) t = SOME a ==>
                 w2n a + type_memory_size rt <= lo /\
                 (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
                        val_in_memory rt v (w2n a) mem)) /\
-    (!t' op. LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv)) = StackValue t' op /\
+    (!t' op. LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv) = StackValue t' op /\
              ~is_word_type (post_value_type cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k))))) ==>
              ptr_buf_ok cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) op G' t) /\
-    (!t' p. LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv)) = LocatedValue t' p /\
+    (!t' p. LocatedValue (EL k tys) ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv) = LocatedValue t' p /\
             p.ptr_location = LocMemory ==>
             ptr_buf_ok cenv (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) p.ptr_operand G' t) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'

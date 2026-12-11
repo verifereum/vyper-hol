@@ -149,7 +149,7 @@ Theorem code_array_selected_outcome_tail[local]:
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
       (it,Gi,tni) [] (OK sf,Gf,tnf) /\
     vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 fin child
-      (LocatedValue et (mk_ptr out LocCode)) sf /\
+      (LocatedValue et ((mk_ptr out LocCode) with ptr_refs := refs)) sf /\
     ghost_inv_at (DF H) lo d cenv cx fin Gf tnf sf) /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 Gf tnf /\
   sf.vs_current_bb = sb.cs_current_bb /\
@@ -161,24 +161,24 @@ Theorem code_array_selected_outcome_tail[local]:
     (fin,it,Gi,tni)
     (\H res' ee G tn t'. ?tv'. res' = INL tv' /\
       vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 ee tv'
-        (LocatedValue et (mk_ptr out LocCode)) t' /\
+        (LocatedValue et ((mk_ptr out LocCode) with ptr_refs := refs)) t' /\
       vv_store_bound cx (expr_type (Subscript et obj idx))
         (lowered_value_type cenv (Subscript et obj idx)) ee tv'
-        (LocatedValue et (mk_ptr out LocCode)) t' /\
+        (LocatedValue et ((mk_ptr out LocCode) with ptr_refs := refs)) t' /\
       t'.vs_current_bb = sb.cs_current_bb /\
       t'.vs_inst_idx = LENGTH sb.cs_current_insts /\ alloca_history func t' /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t') /\
       s0.vs_alloca_next <= t'.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t' /\
       ptr_vv_ok cx (expr_type (Subscript et obj idx)) tv'
-        (LocatedValue et (mk_ptr out LocCode)) ee G tn t' /\
+        (LocatedValue et ((mk_ptr out LocCode) with ptr_refs := refs)) ee G tn t' /\
       (!v'. tv' = Value v' /\ ~is_word_type (expr_type (Subscript et obj idx)) /\
         ~is_bytestring_type (expr_type (Subscript et obj idx)) ==>
         vv_own cenv cx (expr_type (Subscript et obj idx)) sa sb ee (Value v')
-          (LocatedValue et (mk_ptr out LocCode)) t' /\
-        (mk_ptr out LocCode).ptr_location = LocMemory) /\
-      ((mk_ptr out LocCode).ptr_location = LocMemory ==>
-        ptr_buf_ok cenv (Subscript et obj idx) (mk_ptr out LocCode).ptr_operand G t') /\
+          (LocatedValue et ((mk_ptr out LocCode) with ptr_refs := refs)) t' /\
+        ((mk_ptr out LocCode) with ptr_refs := refs).ptr_location = LocMemory) /\
+      (((mk_ptr out LocCode) with ptr_refs := refs).ptr_location = LocMemory ==>
+        ptr_buf_ok cenv (Subscript et obj idx) ((mk_ptr out LocCode) with ptr_refs := refs).ptr_operand G t') /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) R
 Proof
   strip_tac >> irule gas_outcome_full_pure >>

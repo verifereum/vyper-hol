@@ -264,8 +264,8 @@ Theorem attr_step[local]:
     gas_path_mem ctx func t 0 (OK u) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv'
-         (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u) /\
-    vv_store_bound cx ann ann ee tv' (LocatedValue ann (mk_ptr dst (vv_loc bvv))) u /\
+         (LocatedValue ann ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) u) /\
+    vv_store_bound cx ann ann ee tv' (LocatedValue ann ((mk_ptr dst (vv_loc bvv)) with ptr_refs := vv_refs bvv)) u /\
     u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next
