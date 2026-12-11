@@ -82,7 +82,17 @@ Proof
   simp[Once ptrSafeRunTheory.ghost_blocks_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_safe_run_jump_no_phi:
+  !fuel D lo ctx fn PG G tn s bb inst lbl target.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+    step_inst_base inst s = OK (jump_to lbl s) /\ ~s.vs_halted /\
+    lookup_block lbl fn.fn_blocks = SOME target /\
+    phi_prefix_length target.bb_instructions = 0 ==>
+    (ptr_safe_run D lo (SUC fuel) ctx fn PG G tn s <=>
+     ptr_safe_step D lo (SUC fuel) ctx fn PG G tn inst s /\
+     ptr_safe_run D lo fuel ctx fn PG G tn (jump_to lbl s))
 Proof
   rpt strip_tac >>
   `step_inst (SUC fuel) ctx inst s = OK (jump_to lbl s)` by
@@ -97,25 +107,16 @@ Proof
      Cases_on `h.inst_opcode = PHI` >>
      gvs[venomExecSemanticsTheory.eval_phis_def,
          venomExecSemanticsTheory.phi_prefix_length_def]) >>
+  `~decode_stop G tn fn s` by
+    (strip_tac >> drule_all fragExecMemTheory.decode_stop_head_opcode >>
+     Cases_on `inst.inst_opcode` >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def,
+        venomInstTheory.is_terminator_def]) >>
   simp[ptrSafeRunTheory.ptr_safe_run_def,
        Once ptrSafeRunTheory.ptr_safe_block_def] >>
   gvs[venomStateTheory.jump_to_def] >>
   simp[Once ptrSafeRunTheory.ptr_safe_blocks_def]
-QED
-*)
-Theorem ptr_safe_run_jump_no_phi:
-  !fuel D lo ctx fn PG G tn s bb inst lbl target.
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx = SOME inst /\
-    is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-    step_inst_base inst s = OK (jump_to lbl s) /\ ~s.vs_halted /\
-    lookup_block lbl fn.fn_blocks = SOME target /\
-    phi_prefix_length target.bb_instructions = 0 ==>
-    (ptr_safe_run D lo (SUC fuel) ctx fn PG G tn s <=>
-     ptr_safe_step D lo (SUC fuel) ctx fn PG G tn inst s /\
-     ptr_safe_run D lo fuel ctx fn PG G tn (jump_to lbl s))
-Proof
-  cheat
 QED
 
 Theorem finite_ptr_continuation_chain:
