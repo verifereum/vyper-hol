@@ -390,7 +390,52 @@ Proof
   strip_tac >> qexists_tac `q` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+(* The copy consumes only the source operand. Forget the reference list
+   in the simulation witness, but retain the pointer's buffer provenance. *)
+Theorem bytes_ifexp_ref_free_witness[local]:
+  vv_post H ctx func ce cx e es origin sa s0 ee tvv vv s ==>
+  ?clean. vv_refs clean = [] /\ vv_operand clean = vv_operand vv /\
+    (!sm. unwrap_value ce clean sm = unwrap_value ce vv sm) /\
+    vv_post H ctx func ce cx e es origin sa s0 ee tvv clean s
+Proof
+  Cases_on `vv`
+  >- (strip_tac >> goal_assum (drule_at (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+      simp[vv_refs_def]) >>
+  strip_tac >> rename1 `LocatedValue t p` >>
+  qexists_tac `LocatedValue t (p with ptr_refs := [])` >>
+  simp[vv_refs_def, vv_operand_def, unwrap_value_def] >>
+  pop_assum mp_tac >>
+  simp[vv_post_def, vv_at_def, vv_holds_def, vv_own_def, vv_place_ptr_def,
+       vv_storage_live_def] >>
+  rpt strip_tac >> first_assum irule >> simp[]
+QED
+
+Theorem compile_bytes_ifexp_post_path_fields:
+  local_ptrs_rel func ce es.scopes s0 /\
+  (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
+  expr_body_pre ce cx env e es /\
+  eval_expr cx e es = (INL tvv,ee) /\
+  read_result cx tvv ee = (INL v,ee) /\
+  is_bytestring_type (expr_type e) /\ ~is_word_type (expr_type e) /\
+  ~same_memory_layout ce (lowered_value_type ce e) (expr_type e) /\
+  compile_expr ce ty e sc = (vv,sa) /\
+  compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv sa = (op,sb) /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved ce sc /\ local_ptrs_reserved ce origin /\ local_ptrs_reserved ce sa /\
+  origin.cs_next_var <= sa.cs_next_var /\ origin.cs_next_id <= sa.cs_next_id /\
+  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  vv_post H ctx func ce cx e es origin sa s0 ee tvv vv s /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  ?q. gas_marked_path F ctx func s 0 (OK q) /\
+    expr_post H ctx func ce cx (IfExp (expr_type e) c a b)
+      es origin sb s0 ee v op q /\
+    vv_at ce cx (expr_type e) origin sb ee tvv
+      (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q /\
+    ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
+    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient /\
+    q.vs_requests = s.vs_requests /\ q.vs_call_ctx = s.vs_call_ctx
 Proof
   strip_tac >>
   `post_value_type ce e = expr_type e` by simp[] >>
@@ -424,8 +469,13 @@ Proof
   drule_all literal_alloc_buffer_counted >> strip_tac >>
   `!x. vv_operand vv = Var x ==> not_fresh_at sa x` by
     metis_tac[cj 1 compiler_compile_var] >>
-  `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
+  drule bytes_ifexp_ref_free_witness >> strip_tac >>
+  `unwrap_value ce clean sm = (src,sn)` by simp[] >>
+  `!x. vv_operand clean = Var x ==> not_fresh_at sm x` by
     metis_tac[not_fresh_at_mono] >>
+  `eval_operand (vv_operand clean) u = eval_operand (vv_operand clean) s` by
+    (asm_rewrite_tac[] >> Cases_on `vv_operand vv` >>
+     fs[eval_operand_def]) >>
   `!n b k. local_region ce ee.scopes u n b k <=> local_region ce ee.scopes s n b k` by
     (rpt gen_tac >> eq_tac
      >- (strip_tac >> irule local_region_frame >>
@@ -433,8 +483,8 @@ Proof
          qexistsl_tac [`sa`, `ee.scopes`, `u`] >> simp[] >> metis_tac[]) >>
      strip_tac >> irule local_region_frame_fwd >>
      qexistsl_tac [`s`, `sa`, `ee.scopes`] >> simp[] >> metis_tac[]) >>
-  `vv_post H ctx func ce cx e es origin sm s0 ee tvv vv u` by
-    (irule vv_post_alloc_mono_frame >> simp[] >> qexistsl_tac [`s`, `sa`] >> simp[] >>
+  `vv_post H ctx func ce cx e es origin sm s0 ee tvv clean u` by
+    (irule exprSimVVFrameTheory.vv_post_alloc_mono_frame >> simp[] >> qexistsl_tac [`s`, `sa`] >> simp[] >>
      conj_tac
      >- (rpt strip_tac >>
          `not_fresh_at sa q` by
@@ -444,15 +494,11 @@ Proof
               (qspecl_then [`id`, `id`, `q`, `sz`, `sz`] mp_tac) >> simp[]) >>
          qpat_x_assum `!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s`
            (qspec_then `q` mp_tac) >> simp[]) >>
-     conj_tac
-     >- (rpt strip_tac >>
-         `not_fresh_at sa x` by
-           (irule not_fresh_at_mono >> qexists_tac `origin` >> simp[]) >>
-         qpat_x_assum `!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s`
-           (qspec_then `x` mp_tac) >> simp[]) >>
-     Cases_on `vv_operand vv` >> simp[eval_operand_def] >>
-     qpat_x_assum `!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s` irule >>
-     qpat_x_assum `!x. vv_operand vv = Var x ==> not_fresh_at sa x` irule >> simp[]) >>
+     rpt strip_tac >>
+     `not_fresh_at sa x` by
+       (irule not_fresh_at_mono >> qexists_tac `origin` >> simp[]) >>
+     qpat_x_assum `!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s`
+       (qspec_then `x` mp_tac) >> simp[]) >>
   `origin.cs_next_var <= sm.cs_next_var /\ origin.cs_next_id <= sm.cs_next_id` by decide_tac >>
   `local_ptrs_reserved ce sm` by metis_tac[local_ptrs_reserved_next_var] >>
   qpat_assum `vv_post H _ _ _ _ _ es origin sm s0 _ _ _ u`
@@ -587,36 +633,6 @@ Resume compile_bytes_ifexp_post_path_fields[post]:
 QED
 
 Finalise compile_bytes_ifexp_post_path_fields
-*)
-Theorem compile_bytes_ifexp_post_path_fields:
-  local_ptrs_rel func ce es.scopes s0 /\
-  (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
-  expr_body_pre ce cx env e es /\
-  eval_expr cx e es = (INL tvv,ee) /\
-  read_result cx tvv ee = (INL v,ee) /\
-  is_bytestring_type (expr_type e) /\ ~is_word_type (expr_type e) /\
-  ~same_memory_layout ce (lowered_value_type ce e) (expr_type e) /\
-  compile_expr ce ty e sc = (vv,sa) /\
-  compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv sa = (op,sb) /\
-  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
-  local_ptrs_reserved ce sc /\ local_ptrs_reserved ce origin /\ local_ptrs_reserved ce sa /\
-  origin.cs_next_var <= sa.cs_next_var /\ origin.cs_next_id <= sa.cs_next_id /\
-  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
-  vv_post H ctx func ce cx e es origin sa s0 ee tvv vv s /\
-  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?q. gas_marked_path F ctx func s 0 (OK q) /\
-    expr_post H ctx func ce cx (IfExp (expr_type e) c a b)
-      es origin sb s0 ee v op q /\
-    vv_at ce cx (expr_type e) origin sb ee tvv
-      (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q /\
-    ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
-    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    q.vs_accounts = s.vs_accounts /\ q.vs_transient = s.vs_transient /\
-    q.vs_requests = s.vs_requests /\ q.vs_call_ctx = s.vs_call_ctx
-Proof
-  cheat
-QED
 
 Theorem compile_bytes_ifexp_post_path:
   local_ptrs_rel func ce es.scopes s0 /\

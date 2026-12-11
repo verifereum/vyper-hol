@@ -2,7 +2,7 @@
 Theory exprSimBopRestWordIterate
 Ancestors
   exprSimBopRestWordLoopPath exprSimBopRestWordLoadSafety exprSimVVFrame
-  freshWrites exprSimBopRestWordLoop venomExecSemantics
+  freshWrites exprSimBopRestWordLoop venomExecSemantics ssaOperandFrame[qualified]
 
 (* All arithmetic temporaries are fresh at the operand compiler endpoint.
    Keep that endpoint fixed while framing each write, rather than rebasing
@@ -109,18 +109,6 @@ Definition rest_word_search_rep_def:
     eval_operand lenop s = SOME (n2w len)
 End
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  simp[rest_word_search_rep_def] >> strip_tac >> conj_tac
-  >- (rpt strip_tac >> irule vv_post_update_var >> simp[] >>
-      qpat_x_assum `!H. P H ==> _` (drule_then assume_tac) >>
-      goal_assum (drule_at Any) >> simp[]) >>
-  Cases_on `needleop` >> Cases_on `lenop` >>
-  gvs[venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def,
-      venomStateTheory.update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-  metis_tac[]
-QED
-*)
 Theorem rest_word_search_rep_update:
   rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
     needleop needle lenop len s /\
@@ -132,7 +120,12 @@ Theorem rest_word_search_rep_update:
   rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
     needleop needle lenop len (update_var x w s)
 Proof
-  cheat
+  simp[rest_word_search_rep_def] >> strip_tac >> conj_tac
+  >- (rpt strip_tac >> irule vv_post_update_var >>
+      qpat_x_assum `!H. P H ==> _` (drule_then (irule_at Any)) >>
+      simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+      irule ssaOperandFrameTheory.eval_operand_update_var_avoids >> metis_tac[]) >>
+  simp[ssaOperandFrameTheory.eval_operand_update_var_avoids]
 QED
 
 Theorem rest_word_search_rep_control:
@@ -151,7 +144,19 @@ Proof
        venomStateTheory.jump_to_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rest_word_search_rep_load:
+  context$compile_ptr_load ctor imm loc addr cl = (op,cm) /\
+  loc <> LocCalldata /\ sm.cs_next_var <= cl.cs_next_var /\
+  rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
+    needleop needle lenop len s /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
+  (!z. needleop = Var z ==> not_fresh_at cl z) /\
+  (!z. lenop = Var z ==> not_fresh_at cl z) /\
+  run_inst_seq (emitted_insts cl cm) s = OK t ==>
+  rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
+    needleop needle lenop len t
 Proof
   Cases_on `loc` >> Cases_on `ctor` >> Cases_on `imm` >>
   simp[contextTheory.compile_ptr_load_def, contextTheory.compile_imm_load_word_def,
@@ -174,23 +179,6 @@ Proof
   simp[loweringStateRelDefsTheory.not_fresh_at_def] >>
   irule rest_word_search_rep_update >>
   simp[loweringStateRelDefsTheory.not_fresh_at_def]
-QED
-*)
-Theorem rest_word_search_rep_load:
-  context$compile_ptr_load ctor imm loc addr cl = (op,cm) /\
-  loc <> LocCalldata /\ sm.cs_next_var <= cl.cs_next_var /\
-  rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
-    needleop needle lenop len s /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
-  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
-  (!z. needleop = Var z ==> not_fresh_at cl z) /\
-  (!z. lenop = Var z ==> not_fresh_at cl z) /\
-  run_inst_seq (emitted_insts cl cm) s = OK t ==>
-  rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
-    needleop needle lenop len t
-Proof
-  cheat
 QED
 
 (* Boundary check: freshness and the tested register come from the SAME
