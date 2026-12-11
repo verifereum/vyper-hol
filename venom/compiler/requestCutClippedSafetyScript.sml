@@ -135,14 +135,143 @@ Proof
   rpt strip_tac >> gvs[halt_state_def, set_returndata_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality decode_stop_outcome_update:
+  decode_stop G tn fn (s with vs_outcomes := os) <=> decode_stop G tn fn s
+Proof
+  simp[decode_stop_def, decode_prefix_reloc_ok_def, lookup_var_def,
+       decodeAbortDefsTheory.in_decode_abort_prefix_def, decode_abort_prefix_at_outcome_update]
+QED
+
+Triviality guarded_frame_reachable_outcome_suffix:
+  !Q vs C stk PG G tn fn inst s.
+  frame_reachable_while Q
+    vs C stk PG G tn fn inst s ==>
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  (!G tn fn i s. Q G tn fn i (s with vs_outcomes := s.vs_outcomes ++ tail) <=>
+                 Q G tn fn i s) ==>
+  frame_reachable_while Q
+    (vs with vs_outcomes := vs.vs_outcomes ++ tail) C
+    (MAP (\f. f with cf_state := (f.cf_state with
+       vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk)
+    PG G tn fn inst (s with vs_outcomes := s.vs_outcomes ++ tail)
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac >> rpt gen_tac >>
+  strip_tac >> strip_tac >> fs[]
+  >- (irule frame_reachable_while_entry >> simp[] >>
+      drule enters_block_outcome_suffix >>
+      disch_then (qspec_then `tail` assume_tac) >> fs[] >> metis_tac[])
+  >- (rename1 `step_inst fuel C i s = OK t` >>
+      `s.vs_outcomes = [] ==> t.vs_outcomes = []` by
+        (drule_all noninvoke_recorded_oracle_effect >> strip_tac >> simp[]) >>
+      mp_tac (Q.INST [`inst` |-> `i`, `r` |-> `OK t`]
+        step_inst_noninvoke_success_outcome_suffix) >> simp[exec_result_map_def] >>
+      disch_tac >>
+      drule step_taint_outcome_suffix >>
+      disch_then (qspecl_then [`tn`, `tail`, `i`] assume_tac) >>
+      mp_tac (Q.SPECL [`Q`,
+        `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
+        `MAP (\f. f with cf_state := (f.cf_state with
+          vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk`,
+        `PG`, `G`, `tn`, `fn`, `i`, `inst'`,
+        `s with vs_outcomes := s.vs_outcomes ++ tail`,
+        `t with vs_outcomes := t.vs_outcomes ++ tail`, `fuel`]
+        frame_reachable_while_next) >>
+      fs[active_inst_def] >> metis_tac[])
+  >- (rename1 `step_inst fuel C i s = OK t` >>
+      `i.inst_opcode <> INVOKE` by (strip_tac >> fs[is_terminator_def]) >>
+      mp_tac (Q.INST [`inst` |-> `i`, `r` |-> `OK t`]
+        step_inst_noninvoke_success_outcome_suffix) >> simp[exec_result_map_def] >>
+      disch_tac >>
+      drule enters_block_outcome_suffix >> disch_then (qspec_then `tail` assume_tac) >>
+      rename1 `enters_block fn t u` >>
+      mp_tac (Q.SPECL [`Q`,
+        `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
+        `MAP (\f. f with cf_state := (f.cf_state with
+          vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk`,
+        `PG`, `G`, `tn`, `fn`, `i`, `inst'`,
+        `s with vs_outcomes := s.vs_outcomes ++ tail`,
+        `t with vs_outcomes := t.vs_outcomes ++ tail`,
+        `u with vs_outcomes := u.vs_outcomes ++ tail`, `fuel`] frame_reachable_while_block) >>
+      fs[active_inst_def] >> metis_tac[])
+  >- (rename1 `setup_callee callee args s = SOME cs` >>
+      `setup_callee callee args (s with vs_outcomes := s.vs_outcomes ++ tail) =
+         SOME (cs with vs_outcomes := cs.vs_outcomes ++ tail)` by
+        (drule calleeTransportTheory.setup_callee_oracle >>
+         simp[setup_callee_outcome_update]) >>
+      imp_res_tac enters_block_outcome_suffix >>
+      irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  rename1 `step_inst fuel C i s = IntRet ret t` >>
+  `i.inst_opcode <> INVOKE` by metis_tac[ptrSafeRunTheory.step_inst_intret_not_invoke] >>
+  `step_inst fuel C i (s with vs_outcomes := s.vs_outcomes ++ tail) =
+    IntRet ret (t with vs_outcomes := t.vs_outcomes ++ tail)` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `r` |-> `IntRet ret t`]
+       step_inst_noninvoke_success_outcome_suffix) >> simp[exec_result_map_def]) >>
+  drule calleeTransportTheory.bind_outputs_oracle >> strip_tac >>
+  `s'.vs_outcomes = t.vs_outcomes` by
+    (fs[adopt_return_fmp_def, merge_callee_state_def, AllCaseEqs()] >> metis_tac[]) >>
+  mp_tac (Q.SPECL [`Q`,
+    `vs with vs_outcomes := vs.vs_outcomes ++ tail`, `C`,
+    `f with cf_state := (f.cf_state with vs_outcomes := f.cf_state.vs_outcomes ++ tail)`,
+    `MAP (\f. f with cf_state := (f.cf_state with
+      vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk`,
+    `PG`, `G`, `tn`, `fn`, `i`, `s with vs_outcomes := s.vs_outcomes ++ tail`,
+    `ret`, `t with vs_outcomes := t.vs_outcomes ++ tail`,
+    `s' with vs_outcomes := s'.vs_outcomes ++ tail`, `inst'`, `fuel`] frame_reachable_while_ret) >>
+  simp[merge_callee_outcomes_update, bind_outputs_outcome_update,
+       adopt_return_outcomes_update] >>
+  fs[active_inst_def] >> metis_tac[]
+QED
+
+Triviality guarded_frame_reachable_clipped_oracle:
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  vs.vs_outcomes = short ++ tail /\
+  LENGTH short + LENGTH vs.vs_requests <= k /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    (vs with vs_outcomes := short) C stk PG G tn fn i s ==>
+  request_cut k s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C
+    (MAP (\f. f with cf_state := (f.cf_state with
+      vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk)
+    PG G tn fn i (s with vs_outcomes := s.vs_outcomes ++ tail)
+Proof
+  strip_tac >>
+  `!Q v C stk PG G tn fn i s. frame_reachable_while Q v C stk PG G tn fn i s ==>
+     frame_reachable v C stk PG G tn fn i s` by
+    (ho_match_mp_tac frame_reachable_while_ind >>
+     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
+  `frame_reachable (vs with vs_outcomes := short) C stk PG G tn fn i s` by
+    metis_tac[] >>
+  drule_all frame_reachable_clipped_oracle >> strip_tac >> simp[] >>
+  drule guarded_frame_reachable_outcome_suffix >>
+  disch_then (qspec_then `tail` mp_tac) >> simp[decode_stop_outcome_update] >>
+  `vs with vs_outcomes := short ++ tail = vs` by
+    simp[venom_state_component_equality] >>
+  simp[]
+QED
+
+Theorem raw_safe_rq_upto_clipped_oracle:
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  vs.vs_outcomes = short ++ tail /\
+  LENGTH short + LENGTH vs.vs_requests <= k /\
+  EVERY wf_function C.ctx_functions /\
+  C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME f /\
+  fn_entry_label f = SOME lbl /\ raw_safe_rq_upto D lo k C vs ==>
+  ptr_discipline lo C (vs with vs_outcomes := short) /\
+  taint_within D C (vs with vs_outcomes := short) /\
+  mem_inv raw_mem_ok C (vs with vs_outcomes := short) /\
+  mem_inv dload_offset_ok C (vs with vs_outcomes := short) /\
+  mem_inv (\ctx fn i s. inst_dload_in_section i s) C (vs with vs_outcomes := short)
 Proof
   strip_tac >> fs[raw_safe_rq_upto_def] >> rpt conj_tac
   >- (fs[ptr_discipline_def, ptr_discipline_rq_upto_def] >>
       qexists_tac `P` >> simp[] >> rpt gen_tac >> strip_tac >>
-      drule_all frame_reachable_clipped_oracle >> strip_tac >>
-      qpat_x_assum `!stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s /\ request_cut k s ==> _` drule >>
-      simp[request_cut_safety_outcome_update])
+      drule_all guarded_frame_reachable_clipped_oracle >> strip_tac >>
+      `request_cut k (s with vs_outcomes := s.vs_outcomes ++ tail)` by
+        simp[request_cut_safety_outcome_update] >>
+      qpat_x_assum `!stk PG G tn fn i s.
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs C stk PG G tn fn i s /\ request_cut k s ==> _` drule_all >>
+      simp[request_cut_safety_outcome_update, ptr_state_ok_def, decode_stop_outcome_update])
   >- (fs[taint_within_def, taint_within_rq_upto_def] >> conj_tac
       >- (rpt strip_tac >>
           drule_all frame_reachable_clipped_oracle >> strip_tac >>
@@ -176,22 +305,6 @@ Proof
   drule_all raw_reachable_clipped_oracle >> strip_tac >>
   qpat_x_assum `!fn i s. raw_reachable vs C fn i s /\ request_cut k s ==> _` drule >>
   simp[request_cut_safety_outcome_update]
-QED
-*)
-Theorem raw_safe_rq_upto_clipped_oracle:
-  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
-  vs.vs_outcomes = short ++ tail /\
-  LENGTH short + LENGTH vs.vs_requests <= k /\
-  EVERY wf_function C.ctx_functions /\
-  C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME f /\
-  fn_entry_label f = SOME lbl /\ raw_safe_rq_upto D lo k C vs ==>
-  ptr_discipline lo C (vs with vs_outcomes := short) /\
-  taint_within D C (vs with vs_outcomes := short) /\
-  mem_inv raw_mem_ok C (vs with vs_outcomes := short) /\
-  mem_inv dload_offset_ok C (vs with vs_outcomes := short) /\
-  mem_inv (\ctx fn i s. inst_dload_in_section i s) C (vs with vs_outcomes := short)
-Proof
-  cheat
 QED
 
 Theorem request_cut_clipped_pre_walk:
