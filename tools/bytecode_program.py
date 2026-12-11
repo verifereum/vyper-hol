@@ -184,11 +184,8 @@ class Program:
         calls = [f for f in self.internals
                  if f.returns == [ty] and (not target or base not in f.write_bases)]
         if calls and self.rng.random() < 0.3:
-            for _ in range(3):
-                call = self.internal_call(self.rng.choice(calls), env, depth,
-                                          simple_arguments=target)
-                if not target or f"{base}.pop()" not in call:
-                    return call
+            return self.internal_call(self.rng.choice(calls), env, depth,
+                                      simple_arguments=target)
         if ty == "uint256":
             dyns = [f"self.{n}" for n, t in self.storage.items() if t == DARRAY]
             dyns += [n for n, t in env.items() if t == DARRAY and n.startswith("v")]
@@ -224,11 +221,12 @@ class Program:
     def order_interaction(self, ty: str, env: dict[str, str], depth: int) -> str | None:
         if self.interaction_budget <= 0 or (ty not in INT_TYPES and ty != "bool"):
             return None
-        calls = [f for f in self.internals
-                 if f.returns_write and not f.write.append and f.returns == [ty]]
         if ty == "bool":
             calls = [f for f in self.internals
                      if f.returns_write and not f.write.append and f.returns[0] in SCALARS]
+        else:
+            calls = [f for f in self.internals
+                     if f.returns_write and not f.write.append and f.returns == [ty]]
         if not calls:
             return None
         function = self.rng.choice(calls)
@@ -370,18 +368,18 @@ class Program:
         return targets
 
     def overlapping_assignment(self, env: dict[str, str], depth: int) -> str | None:
+        def compatible(function: Internal, base: str, key: str, value: str) -> bool:
+            return (not function.write.append and base not in function.write_bases
+                    and function.returns == [key] and function.write.value_type == value)
+
         names = [name for name, (key, value) in self.maps.items()
-                 if any(not f.write.append and f"self.{name}" not in f.write_bases
-                        and f.returns == [key] and f.write.value_type == value
-                        for f in self.internals)]
+                 if any(compatible(f, f"self.{name}", key, value) for f in self.internals)]
         if not names:
             return None
         name = self.rng.choice(names)
         base = f"self.{name}"
         key, value = self.maps[name]
-        functions = [f for f in self.internals
-                     if not f.write.append and base not in f.write_bases
-                     and f.returns == [key] and f.write.value_type == value]
+        functions = [f for f in self.internals if compatible(f, base, key, value)]
         function = self.rng.choice(functions)
         self.record_write(base)
         call = self.internal_call(function, env, depth, simple_arguments=True)

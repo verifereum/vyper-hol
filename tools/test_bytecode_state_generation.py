@@ -171,14 +171,16 @@ class RandomProgramShapeTests(unittest.TestCase):
             if interaction is None:
                 continue
             token, left, right, required_read = interaction
-            for name, target in reads.items():
-                pairs = ((True, left, right, 1), (False, right, left, 0))
-                for call_first, call, read, read_position in pairs:
-                    if required_read is not None and read_position != required_read:
-                        continue
-                    if RandomProgramShapeTests.internal_call_name(call) == name \
-                            and ast.dump(read) == target:
-                        found.add((token, call_first))
+            pairs = ((True, left, right, 1), (False, right, left, 0))
+            for call_first, call, read, read_position in pairs:
+                if required_read is not None and read_position != required_read:
+                    continue
+                name = RandomProgramShapeTests.internal_call_name(call)
+                if name is None:
+                    continue
+                target = reads.get(name)
+                if target is not None and ast.dump(read) == target:
+                    found.add((token, call_first))
         return found
 
     def assert_interaction(self, token, call_first):
