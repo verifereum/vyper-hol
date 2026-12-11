@@ -1,6 +1,6 @@
 Theory frameReadOwnership
 Ancestors
-  concretizeLayoutCutSafe o1SafeUpto
+  concretizeLayoutCutSafe o1SafeUpto decodeStopReach
   frameDemandOwnership frameJointDemand frameJointTrace frameOriginHistory
   frameOriginReachable frameJointTransition ptrDiscipline memLocDefs finite_map list pred_set
 
@@ -16,34 +16,63 @@ Proof
   strip_tac >> qexistsl_tac [`ops`,`v`,`b`,`sz`] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality active_inst_in_window:
+  active_inst fn inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+       lookup_block s.vs_current_bb fn.fn_blocks = SOME b) ==>
+  get_instruction bb s.vs_inst_idx = SOME inst
 Proof
-  strip_tac >> Cases_on `byte < lo` >> simp[] >>
-  Cases_on `in_revert_forward current s` >> simp[] >>
-  `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
-  `joint_config_reachable vs0 ctx (EL j (q0::qs))` by
-    (drule joint_trace_prefix_reachable >> strip_tac >>
-     Cases_on `j` >> gvs[EVERY_EL] >>
-     rename1 `SUC k <= LENGTH qs` >> `k < LENGTH qs` by decide_tac >> metis_tac[]) >>
-  `frame_reachable vs0 ctx stk PG G tn current inst s` by
-    (gvs[joint_config_reachable_def] >>
-     drule joint_origin_history_erasure >> strip_tac >>
-     metis_tac[origin_frame_erasure]) >>
-  `gas_cut ncut vs0 s` by
-    (drule_all trace_config_gas_cut >> gvs[joint_state_def]) >>
-  `access_ok lo G current inst s` by metis_tac[ptr_discipline_upto_at] >>
-  `byte IN range_bytes (source_memory_read_ranges inst s)` by
-    gvs[joint_reads_def] >>
-  `lo <= byte` by decide_tac >>
-  drule_all access_ok_read_site >> strip_tac >>
-  `(ctx_has_dalloca ctx ==> FST (b,sz) < w2n vs0.vs_initial_fmp)` by
-    (simp[] >> strip_tac >> res_tac >> decide_tac) >>
-  `(ctx_has_dalloca ctx ==>
-     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s)` by simp[] >>
-  drule_all joint_provenance_birth_upto >> strip_tac >>
-  qexistsl_tac [`ops`,`v`,`b`,`sz`,`d`,`owner`,`aid`,`t`] >> simp[]
+  simp[contextCodegenRelTheory.active_inst_def, venomInstTheory.get_instruction_def] >> metis_tac[optionTheory.SOME_11]
 QED
-*)
+
+Triviality pure_decode_run_reads_nothing:
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
+  source_memory_read_ranges inst s = []
+Proof
+  Cases_on `n` >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  simp[venomInstTheory.get_instruction_def] >>
+  strip_tac >>
+  gvs[rich_listTheory.DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,
+      decodeAbortDefsTheory.decode_fault_at_def,
+      decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def,
+      contextCodegenRelTheory.source_memory_read_ranges_def]
+QED
+
+Triviality reachable_read_discipline:
+  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  byte IN range_bytes (source_memory_read_ranges inst s) ==>
+  (decode_stop G tn fn s /\ decode_read_at fn inst s) \/ access_ok lo G fn inst s
+Proof
+  strip_tac >>
+  `active_inst fn inst s` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `source_memory_read_ranges inst s <> []` by
+    (strip_tac >> gvs[range_bytes_def]) >>
+  Cases_on `decode_stop G tn fn s`
+  >- (disj1_tac >> simp[] >>
+      mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+                      `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
+      impl_tac >- simp[] >>
+      strip_tac >>
+      `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by
+        (fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+         gvs[contextCodegenRelTheory.source_memory_read_ranges_def]) >>
+      gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def,
+          decodeAbortDefsTheory.decode_read_at_def] >>
+      metis_tac[active_inst_in_window]) >>
+  disj2_tac >>
+  drule_then strip_assume_tac frame_reachable_until_decode
+  >- metis_tac[ptr_discipline_upto_at] >>
+  drule_all_then assume_tac active_inst_in_window >>
+  metis_tac[pure_decode_run_reads_nothing]
+QED
+
 Theorem joint_read_owner_birth_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
   ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
@@ -58,7 +87,31 @@ Theorem joint_read_owner_birth_upto:
       d <= activation_depth (EL i (q0::qs)) /\
       activation_cache (EL i (q0::qs)) d owner aid (b,sz))
 Proof
-  cheat
+  strip_tac >> Cases_on `byte < lo` >> simp[] >>
+  Cases_on `in_revert_forward current s` >> simp[] >>
+  `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
+  `joint_config_reachable vs0 ctx (EL j (q0::qs))` by
+    (drule joint_trace_prefix_reachable >> strip_tac >>
+     Cases_on `j` >> gvs[EVERY_EL] >>
+     rename1 `SUC k <= LENGTH qs` >> `k < LENGTH qs` by decide_tac >> metis_tac[]) >>
+  `frame_reachable vs0 ctx stk PG G tn current inst s` by
+    (gvs[joint_config_reachable_def] >>
+     drule joint_origin_history_erasure >> strip_tac >>
+     metis_tac[origin_frame_erasure]) >>
+  `gas_cut ncut vs0 s` by
+    (drule_all trace_config_gas_cut >> gvs[joint_state_def]) >>
+  `byte IN range_bytes (source_memory_read_ranges inst s)` by
+    gvs[joint_reads_def] >>
+  drule_all_then strip_assume_tac reachable_read_discipline
+  >- simp[] >> disj2_tac >>
+  `lo <= byte` by decide_tac >>
+  drule_all access_ok_read_site >> strip_tac >>
+  `(ctx_has_dalloca ctx ==> FST (b,sz) < w2n vs0.vs_initial_fmp)` by
+    (simp[] >> strip_tac >> res_tac >> decide_tac) >>
+  `(ctx_has_dalloca ctx ==>
+     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s)` by simp[] >>
+  drule_all joint_provenance_birth_upto >> strip_tac >>
+  qexistsl_tac [`ops`,`v`,`b`,`sz`,`d`,`owner`,`aid`,`t`] >> simp[]
 QED
 
 Theorem joint_read_owner_birth:
