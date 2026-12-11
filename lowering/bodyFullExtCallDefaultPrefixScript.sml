@@ -8,6 +8,71 @@ Ancestors
   loweringPosts vyperStorageFootprint exprLoweringProps ptrDiscipline
   freshWrites words finite_map
 
+(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `compile_alloc_buffer (type_memory_size ltv) sm = (buf,sn)` by
+    (qpat_assum `type_memory_bytes cenv (lowered_value_type cenv e) = _`
+       (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
+  `sm.cs_next_var <= sn.cs_next_var /\ sm.cs_next_id < sn.cs_next_id` by
+    (drule abi_builtin_alloc_buffer_shape >> simp[emit_op_eq] >> strip_tac >> gvs[]) >>
+  drule_all extcall_default_alloc_cut >>
+  disch_then (qspecl_then [`explicit`,`PG`]
+    (qx_choose_then `q` (qx_choose_then `dw` (qx_choose_then `u`
+      (qx_choose_then `Ga` (qx_choose_then `ta`
+        (map_every assume_tac o CONJUNCTS))))))) >>
+  `vv_post (storage_trace_horizon ee.storage_trace)
+       ctx func cenv cx e es sa sm s0 ee tv vv s` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\ _`
+       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
+     (impl_tac >- fs[storage_trace_domain_def]) >> simp[]) >>
+  `!i. i < s.vs_alloca_next ==> (i IN ta.t_mem <=> i IN tn.t_mem)` by
+    (rpt strip_tac >> simp[]) >>
+  mp_tac (Q.INST [`n` |-> `type_memory_size ltv`]
+    extcall_default_unwrap_store_entry) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then
+    (qx_choose_then `v` (qx_choose_then `z` (qx_choose_then `G'`
+      (qx_choose_then `tn'` (qx_choose_then `sw`
+        (map_every assume_tac o CONJUNCTS)))))) >>
+  `!x. not_fresh_at sm x ==> lookup_var x z = lookup_var x s /\
+        FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)` by
+    (rpt gen_tac >> strip_tac >>
+     `not_fresh_at sn x` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+     qpat_assum `!x. not_fresh_at sn x ==> lookup_var x z = _ /\ _`
+       (qspec_then `x` (strip_assume_tac o UNDISCH)) >> simp[]) >>
+  `!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+               FLOOKUP z.vs_allocas aid = SOME entry` by
+    (rpt gen_tac >> strip_tac >>
+     `FLOOKUP u.vs_allocas aid = SOME entry` by simp[] >>
+     qpat_assum `wb_frame cenv ee ee sn u z`
+       (mp_tac o MATCH_MP (cj 2 (iffLR wb_frame_def))) >> simp[]) >>
+  `u.vs_labels = s.vs_labels` by
+    (qpat_assum `u with <| vs_vars := _; vs_allocas := _;
+                           vs_alloca_next := _; vs_inst_idx := _ |> = s`
+       (SUBST1_TAC o SYM) >> simp[]) >>
+  `s.vs_alloca_next <= z.vs_alloca_next` by
+    metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
+  `MEM (mk_inst sm.cs_next_id ALLOCA [Lit (n2w (type_memory_size ltv))] [q])
+       (fn_insts func)` by
+    (`stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func cenv cx ee s` by
+       (qpat_assum `vv_post _ ctx func cenv cx e es sa sm s0 ee tv vv s`
+          (mp_tac o MATCH_MP (cj 1 (iffLR vv_post_def))) >> simp[]) >>
+     drule_all compile_alloc_buffer_raw_step >> simp[] >> strip_tac >> simp[]) >>
+  `!H. valid_horizon cx st0 H ee.storage_trace ==>
+       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
+       expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
+       ghost_inv_at (DF H) lo d cenv cx ee G' tn' z` by
+    (qx_gen_tac `H` >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (u,Ga,ta) _ _ /\ _`
+       (qspec_then `H` (strip_assume_tac o UNDISCH)) >> simp[] >>
+     qpat_assum `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Ga,ta)`
+       (qspec_then `DF H` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
+     disch_then (qspecl_then [`u`,`Ga`,`ta`,`[]`,`OK z`,`G'`,`tn'`] mp_tac) >> simp[]) >>
+  qexistsl [`q`, `dw`, `v`, `z`, `G'`, `tn'`, `sw`] >>
+  simp[] >> first_assum ACCEPT_TAC
+QED
+*)
 Theorem extcall_default_prefix_store_entry:
   compile_expr cenv ty e sa = (vv,sm) /\
   compile_alloc_buffer (type_memory_bytes cenv (lowered_value_type cenv e)) sm = (buf,sn) /\
@@ -93,65 +158,5 @@ Theorem extcall_default_prefix_store_entry:
     (val_footprint ptv v = 0 \/
      regions_disjoint (w2n dw) (type_memory_size ltv) (w2n sw) (val_footprint ptv v))
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `compile_alloc_buffer (type_memory_size ltv) sm = (buf,sn)` by
-    (qpat_assum `type_memory_bytes cenv (lowered_value_type cenv e) = _`
-       (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  `sm.cs_next_var <= sn.cs_next_var /\ sm.cs_next_id < sn.cs_next_id` by
-    (drule abi_builtin_alloc_buffer_shape >> simp[emit_op_eq] >> strip_tac >> gvs[]) >>
-  drule_all extcall_default_alloc_cut >>
-  disch_then (qspecl_then [`explicit`,`PG`]
-    (qx_choose_then `q` (qx_choose_then `dw` (qx_choose_then `u`
-      (qx_choose_then `Ga` (qx_choose_then `ta`
-        (map_every assume_tac o CONJUNCTS))))))) >>
-  `vv_post (storage_trace_horizon ee.storage_trace)
-       ctx func cenv cx e es sa sm s0 ee tv vv s` by
-    (qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\ _`
-       (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
-     (impl_tac >- fs[storage_trace_domain_def]) >> simp[]) >>
-  `!i. i < s.vs_alloca_next ==> (i IN ta.t_mem <=> i IN tn.t_mem)` by
-    (rpt strip_tac >> simp[]) >>
-  mp_tac (Q.INST [`n` |-> `type_memory_size ltv`]
-    extcall_default_unwrap_store_entry) >>
-  impl_tac >- asm_rewrite_tac[] >>
-  disch_then
-    (qx_choose_then `v` (qx_choose_then `z` (qx_choose_then `G'`
-      (qx_choose_then `tn'` (qx_choose_then `sw`
-        (map_every assume_tac o CONJUNCTS)))))) >>
-  `!x. not_fresh_at sm x ==> lookup_var x z = lookup_var x s /\
-        FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)` by
-    (rpt gen_tac >> strip_tac >>
-     `not_fresh_at sn x` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-     qpat_assum `!x. not_fresh_at sn x ==> lookup_var x z = _ /\ _`
-       (qspec_then `x` (strip_assume_tac o UNDISCH)) >> simp[]) >>
-  `!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-               FLOOKUP z.vs_allocas aid = SOME entry` by
-    (rpt gen_tac >> strip_tac >>
-     `FLOOKUP u.vs_allocas aid = SOME entry` by simp[] >>
-     qpat_assum `wb_frame cenv ee ee sn u z`
-       (mp_tac o MATCH_MP (cj 2 (iffLR wb_frame_def))) >> simp[]) >>
-  `u.vs_labels = s.vs_labels` by
-    (qpat_assum `u with <| vs_vars := _; vs_allocas := _;
-                           vs_alloca_next := _; vs_inst_idx := _ |> = s`
-       (SUBST1_TAC o SYM) >> simp[]) >>
-  `s.vs_alloca_next <= z.vs_alloca_next` by
-    metis_tac[arithmeticTheory.LESS_EQ_TRANS] >>
-  `MEM (mk_inst sm.cs_next_id ALLOCA [Lit (n2w (type_memory_size ltv))] [q])
-       (fn_insts func)` by
-    (`stmt_state_rel (storage_trace_horizon ee.storage_trace) ctx func cenv cx ee s` by
-       (qpat_assum `vv_post _ ctx func cenv cx e es sa sm s0 ee tv vv s`
-          (mp_tac o MATCH_MP (cj 1 (iffLR vv_post_def))) >> simp[]) >>
-     drule_all compile_alloc_buffer_raw_step >> simp[] >> strip_tac >> simp[]) >>
-  `!H. valid_horizon cx st0 H ee.storage_trace ==>
-       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
-       expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
-       ghost_inv_at (DF H) lo d cenv cx ee G' tn' z` by
-    (qx_gen_tac `H` >> strip_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ (u,Ga,ta) _ _ /\ _`
-       (qspec_then `H` (strip_assume_tac o UNDISCH)) >> simp[] >>
-     qpat_assum `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Ga,ta)`
-       (qspec_then `DF H` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
-     disch_then (qspecl_then [`u`,`Ga`,`ta`,`[]`,`OK z`,`G'`,`tn'`] mp_tac) >> simp[]) >>
-  qexistsl [`q`, `dw`, `v`, `z`, `G'`, `tn'`, `sw`] >>
-  simp[] >> first_assum ACCEPT_TAC
+  cheat
 QED

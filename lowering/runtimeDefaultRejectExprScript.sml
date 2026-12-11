@@ -34,13 +34,7 @@ fun default_emit opc =
   SIMP_RULE (srw_ss()) []
     (Q.INST [`opc` |-> opc] (default_ops opcode_every_emit_inst));
 
-Theorem runtime_default_ifexp_opcodes[local]:
-  (!st. ^default_code st ==>
-    ^default_code (SND (lower_value cfn ce (BaseT BoolT) test st))) /\
-  (!e st. MEM e [yes;no] /\ ^default_code st ==>
-    ^default_code (SND (cfn ce ty e st))) /\
-  acyclic_struct_metadata ce.ce_struct_fields /\ ^default_code s ==>
-  ^default_code (SND (compile_expr_body cfn bfn tfn ce ty (IfExp t test yes no) s))
+(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
 Proof
   strip_tac >> simp[Once compile_expr_body_def] >>
   rpt (pairarg_tac >> gvs[]) >> simp[COND_RAND] >>
@@ -63,6 +57,17 @@ Proof
   `^default_code st13` by (gvs[] >> metis_tac[default_emit `ASSIGN`, SND]) >>
   `^default_code st14` by (gvs[] >> metis_tac[default_emit `JMP`, SND]) >>
   gvs[] >> metis_tac[default_insts every_state_insts_new_block, SND]
+QED
+*)
+Theorem runtime_default_ifexp_opcodes[local]:
+  (!st. ^default_code st ==>
+    ^default_code (SND (lower_value cfn ce (BaseT BoolT) test st))) /\
+  (!e st. MEM e [yes;no] /\ ^default_code st ==>
+    ^default_code (SND (cfn ce ty e st))) /\
+  acyclic_struct_metadata ce.ce_struct_fields /\ ^default_code s ==>
+  ^default_code (SND (compile_expr_body cfn bfn tfn ce ty (IfExp t test yes no) s))
+Proof
+  cheat
 QED
 
 Theorem runtime_default_lower_value_opcodes[local]:

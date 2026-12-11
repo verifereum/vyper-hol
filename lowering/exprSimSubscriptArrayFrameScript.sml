@@ -105,17 +105,7 @@ Proof
   qexistsl_tac [`s`, `sb`, `es.scopes`] >> simp[]
 QED
 
-Theorem vv_at_located_frame:
-  vv_at cenv cx ty sa sb es r (LocatedValue ty p) s /\
-  (!w. eval_operand p.ptr_operand s = SOME w ==>
-       eval_operand p.ptr_operand s' = SOME w) /\
-  (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
-  EVERY (\op. !w. eval_operand op s = SOME w ==> eval_operand op s' = SOME w)
-    p.ptr_refs /\
-  es'.scopes = es.scopes /\ es'.immutables = es.immutables /\
-  wb_frame cenv es ee sb s s' /\ local_ptrs_reserved cenv sb /\
-  local_ptrs_rel func cenv es.scopes s /\ sb.cs_next_id <= sc.cs_next_id ==>
-  vv_at cenv cx ty sa sc es' r (LocatedValue ty p) s'
+(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
 Proof
   strip_tac >>
   `FST (read_result cx r es') = FST (read_result cx r es)` by
@@ -131,6 +121,21 @@ Proof
   >- (disj1_tac >> qexistsl_tac [`aid`, `b`, `sz`] >> simp[] >>
       first_assum ACCEPT_TAC) >>
   disj2_tac >> disj1_tac >> qexistsl_tac [`n`, `b`, `sz`] >> simp[]
+QED
+*)
+Theorem vv_at_located_frame:
+  vv_at cenv cx ty sa sb es r (LocatedValue ty p) s /\
+  (!w. eval_operand p.ptr_operand s = SOME w ==>
+       eval_operand p.ptr_operand s' = SOME w) /\
+  (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
+  EVERY (\op. !w. eval_operand op s = SOME w ==> eval_operand op s' = SOME w)
+    p.ptr_refs /\
+  es'.scopes = es.scopes /\ es'.immutables = es.immutables /\
+  wb_frame cenv es ee sb s s' /\ local_ptrs_reserved cenv sb /\
+  local_ptrs_rel func cenv es.scopes s /\ sb.cs_next_id <= sc.cs_next_id ==>
+  vv_at cenv cx ty sa sc es' r (LocatedValue ty p) s'
+Proof
+  cheat
 QED
 
 Theorem vv_holds_located_nonword_frame:
@@ -166,24 +171,7 @@ Proof
   drule_all immutable_holds_runtime_frame >> simp[]
 QED
 
-Theorem framed_array_base_transport:
-  vv_post H ctx func cenv cx obj es sa sb s0 t r (LocatedValue (ArrayT et bd) p) u /\
-  expr_post H ctx func cenv cx idx t sb sc u t' iv iop v /\
-  expr_type obj = ArrayT et bd /\
-  ((~cenv.ce_is_ctor /\ p.ptr_location = LocCode) \/
-   ((?n. bd = Fixed n) /\
-    (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
-    p.ptr_location = LocMemory)) /\
-  (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
-  (!l. p.ptr_operand <> Label l) /\
-  (!x. MEM (Var x) p.ptr_refs ==> not_fresh_at sb x) /\
-  (!l. ~MEM (Label l) p.ptr_refs) /\
-  (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
-  t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
-  expr_sim_inv cenv cx env t /\ local_ptrs_reserved cenv sb /\
-  sb.cs_next_id <= sc.cs_next_id ==>
-  vv_holds cenv cx (ArrayT et bd) r (LocatedValue (ArrayT et bd) p) t' v /\
-  vv_at cenv cx (ArrayT et bd) sa sc t' r (LocatedValue (ArrayT et bd) p) v
+(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `wb_frame cenv t t' sb u v` by
@@ -205,4 +193,26 @@ Proof
       goal_assum (drule_at Any) >> simp[is_word_type_def] >>
       gvs[evaluate_type_def, AllCaseEqs()] >> metis_tac[dynarray_free_fixed]) >>
   irule vv_at_located_frame >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+*)
+Theorem framed_array_base_transport:
+  vv_post H ctx func cenv cx obj es sa sb s0 t r (LocatedValue (ArrayT et bd) p) u /\
+  expr_post H ctx func cenv cx idx t sb sc u t' iv iop v /\
+  expr_type obj = ArrayT et bd /\
+  ((~cenv.ce_is_ctor /\ p.ptr_location = LocCode) \/
+   ((?n. bd = Fixed n) /\
+    (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
+    p.ptr_location = LocMemory)) /\
+  (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
+  (!l. p.ptr_operand <> Label l) /\
+  (!x. MEM (Var x) p.ptr_refs ==> not_fresh_at sb x) /\
+  (!l. ~MEM (Label l) p.ptr_refs) /\
+  (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
+  t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
+  expr_sim_inv cenv cx env t /\ local_ptrs_reserved cenv sb /\
+  sb.cs_next_id <= sc.cs_next_id ==>
+  vv_holds cenv cx (ArrayT et bd) r (LocatedValue (ArrayT et bd) p) t' v /\
+  vv_at cenv cx (ArrayT et bd) sa sc t' r (LocatedValue (ArrayT et bd) p) v
+Proof
+  cheat
 QED

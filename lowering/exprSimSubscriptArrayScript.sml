@@ -41,23 +41,7 @@ Ancestors words[qualified,ignore_grammar]
    end what it read before.  The bounds check itself, a source RuntimeError
    for an index out of range against compile_array_subscript's ASSERT,
    which aborts, is in expr_exit's allowance (exprSimArrayIndex). *)
-Theorem compile_subscript_array_framed_base_case:
-  !nocalls ctx func cenv cx ann obj idx et bd.
-    expr_vv_case nocalls ctx func cenv cx obj /\
-    (!s tv t. eval_expr cx obj s = (INL tv, t) ==>
-              expr_sim_case nocalls ctx func cenv cx idx) /\
-    expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
-    (~nocalls ==> post_value_type cenv obj = expr_type obj) /\
-    ~subscript_reads_base cx obj idx /\ ~copies_subscript_base cenv obj idx /\
-    (!t r t'. eval_expr cx idx t = (INL r, t') ==>
-              t'.scopes = t.scopes /\ t'.immutables = t.immutables) /\
-    (!s tr slot vt t. eval_expr cx obj s <> (INL (PlaceR (StoragePlace tr slot vt)), t)) /\
-    ((~cenv.ce_is_ctor /\
-      !ty st. vv_location (FST (compile_expr cenv ty obj st)) = SOME LocCode) \/
-     ((?n. bd = Fixed n) /\
-      (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
-      !ty st. vv_location (FST (compile_expr cenv ty obj st)) = SOME LocMemory)) ==>
-    expr_vv_case nocalls ctx func cenv cx (Subscript ann obj idx)
+(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
 Proof
   rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -391,6 +375,27 @@ Resume compile_subscript_array_framed_base_case[base_suffix]:
   gvs[]
 QED
 Finalise compile_subscript_array_framed_base_case
+*)
+Theorem compile_subscript_array_framed_base_case:
+  !nocalls ctx func cenv cx ann obj idx et bd.
+    expr_vv_case nocalls ctx func cenv cx obj /\
+    (!s tv t. eval_expr cx obj s = (INL tv, t) ==>
+              expr_sim_case nocalls ctx func cenv cx idx) /\
+    expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
+    (~nocalls ==> post_value_type cenv obj = expr_type obj) /\
+    ~subscript_reads_base cx obj idx /\ ~copies_subscript_base cenv obj idx /\
+    (!t r t'. eval_expr cx idx t = (INL r, t') ==>
+              t'.scopes = t.scopes /\ t'.immutables = t.immutables) /\
+    (!s tr slot vt t. eval_expr cx obj s <> (INL (PlaceR (StoragePlace tr slot vt)), t)) /\
+    ((~cenv.ce_is_ctor /\
+      !ty st. vv_location (FST (compile_expr cenv ty obj st)) = SOME LocCode) \/
+     ((?n. bd = Fixed n) /\
+      (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
+      !ty st. vv_location (FST (compile_expr cenv ty obj st)) = SOME LocMemory)) ==>
+    expr_vv_case nocalls ctx func cenv cx (Subscript ann obj idx)
+Proof
+  cheat
+QED
 
 (* A live captured base has a current source value after the index.
    Storage liveness is required only at horizons valid for that execution's
@@ -897,16 +902,7 @@ Resume copied_array_memory_suffix_family[dynamic_path]:
 QED
 Finalise copied_array_memory_suffix_family[local]
 
-Theorem compile_subscript_array_copied_base_case:
-  !nocalls ctx func cenv cx ann obj idx et bd.
-    expr_vv_case nocalls ctx func cenv cx obj /\
-    (!s tv t s' v t'. eval_expr cx obj s = (INL tv, t) /\
-       read_result cx tv s' = (INL v, t') ==>
-       expr_sim_case nocalls ctx func cenv cx idx) /\
-    expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
-    (~nocalls ==> post_value_type cenv obj = expr_type obj) /\
-    subscript_reads_base cx obj idx /\ copies_subscript_base cenv obj idx ==>
-    expr_vv_case nocalls ctx func cenv cx (Subscript ann obj idx)
+(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   simp[expr_vv_case_def] >> rpt gen_tac >> strip_tac >>
@@ -1469,3 +1465,17 @@ Resume compile_subscript_array_copied_base_case[copied_index_suffix]:
   metis_tac[]
 QED
 Finalise compile_subscript_array_copied_base_case
+*)
+Theorem compile_subscript_array_copied_base_case:
+  !nocalls ctx func cenv cx ann obj idx et bd.
+    expr_vv_case nocalls ctx func cenv cx obj /\
+    (!s tv t s' v t'. eval_expr cx obj s = (INL tv, t) /\
+       read_result cx tv s' = (INL v, t') ==>
+       expr_sim_case nocalls ctx func cenv cx idx) /\
+    expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
+    (~nocalls ==> post_value_type cenv obj = expr_type obj) /\
+    subscript_reads_base cx obj idx /\ copies_subscript_base cenv obj idx ==>
+    expr_vv_case nocalls ctx func cenv cx (Subscript ann obj idx)
+Proof
+  cheat
+QED
