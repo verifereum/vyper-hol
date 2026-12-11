@@ -2,7 +2,7 @@
 Theory fmpStepBridge
 Ancestors
   fmpStepShape venomFnScheduleRunnerProps venomFnScheduleRunner
-  venomPassDispatcher o1PassContract irSupply list
+  venomPassDispatcher o1PassContract irSupply list venomInst fmpAnalysisProps
 
 Theorem ir_supply_covers_unit_member:
   ir_supply_covers_unit s unit /\ MEM fn unit.cu_context.ctx_functions ==>
@@ -25,6 +25,17 @@ Theorem fmp_fn_pass_step_result:
 Proof
   simp[fn_pass_step_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   metis_tac[venomPassDispatcherTheory.fmp_lower_function_with_restores_strip]
+QED
+
+Theorem fmp_fn_pass_step_lookup:
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed s fn out ==>
+  lookup_function fn.fn_name observed.cu_context.ctx_functions = SOME fn
+Proof
+  simp[fn_pass_step_def] >> strip_tac >>
+  Cases_on `lookup_function fn.fn_name observed.cu_context.ctx_functions`
+  >- metis_tac[lookup_function_not_mem, lookup_unique_function_member, MEM_MAP] >>
+  metis_tac[lookup_function_MEM, fmpAnalysisPropsTheory.lookup_function_name,
+            lookup_unique_function_unique]
 QED
 
 Theorem fmp_fn_pass_step_input:

@@ -25,6 +25,7 @@ Theorem fmp_actual_step_witness[local]:
     !i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs
 Proof
   strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
+  drule fmp_fn_pass_step_lookup >> strip_tac >>
   `ir_supply_covers_fn sp fn` by
     (irule ir_supply_covers_unit_member >> qexists `observed` >>
      gvs[fn_pass_step_def] >>
@@ -57,7 +58,7 @@ Proof
   `ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
      (o1_walk_view rpolicy 3) C C'` by gvs[fmp_stage_ctx_def] >>
   drule_all ctx_pass_stage_lookup >> strip_tac >> gvs[] >>
-  drule fmp_actual_step_witness >> strip_tac >>
+  drule_all fmp_actual_step_witness >> strip_tac >>
   qexistsl [`infos`, `observed.cu_context`, `runner`] >>
   simp[fn_is_context_entry_def]
 QED
