@@ -239,12 +239,14 @@ Proof
     (`~MEM runner (fn_ir_vars fn)` by metis_tac[fmp_stage_runner_fresh] >>
      fs[fmpStepSupplyTheory.fn_ir_vars_member, venomInstTheory.fn_insts_def,
         o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `fmp_is_reclaim_point infos (EL s.vs_inst_idx bb.bb_instructions)` by
+    simp[fmpReclaimDefsTheory.fmp_is_reclaim_point_def] >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >> simp[] >>
   qexists_tac `regions` >> simp[] >>
   Cases_on `fn_is_context_entry ctx fn` >> gvs[]
-  >- (drule_all fmp_dalloca_postpop_frontier >> strip_tac >>
+  >- (drule_all fmp_postpop_frontier >> strip_tac >>
       qexists_tac `seed` >> simp[]) >>
-  drule_all fmp_dalloca_postpop_frontier >> simp[]
+  drule_all fmp_postpop_frontier >> simp[]
 QED
 
 Theorem fmp_dalloca_target_run:

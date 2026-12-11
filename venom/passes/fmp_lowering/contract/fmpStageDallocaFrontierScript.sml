@@ -157,10 +157,9 @@ Proof
   simp[]
 QED
 
-(* A stale restore head would be dead at this DALLOCA, but the ledger
-   describes the kept suffix and its head cannot be dead. *)
-Theorem fmp_dalloca_postpop_frontier:
-  pre_fmp_syntax_ok fn /\ fn_inst_wf fn /\ inst.inst_opcode = DALLOCA /\
+(* The kept suffix has no dead head after reclaiming. *)
+Theorem fmp_postpop_frontier:
+  pre_fmp_syntax_ok fn /\ fn_inst_wf fn /\ fmp_is_reclaim_point infos inst /\
   fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
   df_at NONE states lbl k = SOME st /\
   MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos (strip_dalloca_restores fn)
@@ -178,8 +177,7 @@ Proof
     (fs[fn_inst_wf_fn_insts] >> simp[strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >>
      metis_tac[pre_fmp_syntax_ok_opcode, EVERY_MEM]) >>
   drule_all fmp_reclaim_enabled >> strip_tac >>
-  `fmp_is_reclaim_point infos inst` by simp[fmp_is_reclaim_point_def] >>
-  fs[fmp_pop_at_def] >>
+  fs[fmp_pop_at_def, ASSUME ``fmp_is_reclaim_point infos inst``] >>
   qmatch_asmsub_abbrev_tac `_ = SND (fmp_pop_prefix is_dead _)` >>
   `~is_dead r.fr_mark` by metis_tac[fmp_pop_prefix_maximal, NOT_CONS_NIL, HD] >>
   gvs[Abbr `is_dead`, fmp_mark_dead_def, fmp_dalloca_query_strip, fmp_ledger_ok_def]

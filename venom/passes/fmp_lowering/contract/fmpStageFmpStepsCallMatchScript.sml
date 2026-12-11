@@ -9,7 +9,8 @@
 Theory fmpStageFmpStepsCallMatch
 Ancestors
   fmpStageFmpStepsCallAbi
-  fmpStageFmpStepsInvokePosition fmpStageRunnerFacts dftGasToListReachBoundary
+  fmpStageFmpStepsInvokePosition fmpStageRunnerFacts fmpStageDallocaFrontier
+  dftGasToListReachBoundary
   venomInstIdsProps unitShapeDefs
   fmpStageOpBase fmpStageControl fmpStageRel fmpLowerDefs fmpLowerProps fmpStepLayout fcgBridge
   fmpAnalysisDefs fmpAnalysisProps fmpWfDefs o1PassContract contextCodegenRel
@@ -530,6 +531,49 @@ Proof
      qexistsl_tac [`bb`, `ctx`, `fn`, `fn'`, `infos`, `p0`, `runner`] >>
      gvs[]) >>
   decide_tac
+QED
+
+Theorem fmp_invoke_frontier_le:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
+  wf_function fn /\ fn_inst_wf fn /\ all_reachable fn /\ wf_function fn' /\
+  fn.fn_fmp_signature = NONE /\ active_inst fn inst s /\ active_inst fn' inst' t /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+  decode_invoke inst' = SOME (nm,ops ++ extra) /\ extra <> [] ==>
+  lo <= w2n s.vs_fmp
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn') /\ fn_inst_ids_distinct fn'` by
+    fs[wf_function_def] >>
+  drule_all call_frame_witness >> strip_tac >>
+  `MEM inst (fn_insts fn) /\ MEM inst' (fn_insts fn')` by
+    metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        s.vs_inst_idx < LENGTH bb.bb_instructions /\
+        EL s.vs_inst_idx bb.bb_instructions = inst` by
+    (fs[active_inst_def] >> metis_tac[venomExecProofsTheory.wf_lookup_block]) >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ T _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
+  rename1 `fmp_stage_lowered fi fc fr fn fn'` >>
+  `(fmp_stage_root fi fc fn = NONE /\ inst' = inst) \/
+    ?sp sp'. fmp_lower_inst fi (strip_ctx_dalloca_restores fc) fr sp inst =
+      SOME ([inst'],sp')` by metis_tac[call_witness_target] >>
+  qpat_assum `fmp_stage_lowered fi fc fr fn fn'`
+    (mp_then (Pos hd) (qspecl_then [`ops`,`nm`,`inst'`,`inst`] mp_tac)
+       call_witness_decode) >>
+  (impl_tac >- metis_tac[]) >> strip_tac >>
+  `sig.fms_has_fmp_param` by
+    (Cases_on `sig.fms_has_fmp_param` >> fs[]) >>
+  `IS_SOME (fmp_stage_root fi fc fn)` by fs[] >>
+  drule_all call_consumes_runner >> strip_tac >>
+  `fmp_is_reclaim_point fi inst` by
+    fs[fmp_is_reclaim_point_def, fmp_callee_info_def, fmp_invoke_target_def,
+       decode_invoke_def, AllCaseEqs(), fmp_info_of_signature_def] >>
+  `pre_fmp_syntax_ok fn` by
+    fs[fmp_stage_lowered_def, LET_THM] >>
+  Cases_on `fmp_stage_roots fi fc fn` >> gs[] >>
+  Cases_on `fn_is_context_entry fc fn` >> gvs[] >>
+  drule_all fmp_postpop_frontier >>
+  simp[fmpLowerSequenceExecTheory.fmp_frontier_rel_def]
 QED
 
 Theorem call_match_witnesses[local]:
