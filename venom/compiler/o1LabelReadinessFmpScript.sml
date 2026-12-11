@@ -80,3 +80,4 @@ Proof
        ~MEM (Label "runtime_begin") i.inst_operands` by
     (simp[strip_dalloca_restores_insts, MEM_FILTER] >> metis_tac[]) >>
   drule (Q.INST [`l` |-> `"runtime_begin"`] fmp_function_no_label) >> simp[]
+QED
