@@ -182,6 +182,16 @@ val cut_fields = ``
     (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
          FDOM G SUBSET fn_pv P fn)``;
 
+Triviality cut_fields_static:
+  ^cut_fields ==>
+  !stk PG G tn fn inst s.
+    frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
+    ?P. fn_static_ptr_ok P fn
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >> first_x_assum drule_all >>
+  strip_tac >> qexists_tac `P` >> simp[]
+QED
+
 val cut_block_fields = ``
   !stk PG G tn fn inst s.
     frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
@@ -345,6 +355,7 @@ Proof
   qpat_x_assum `u = t` SUBST_ALL_TAC >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  drule cut_fields_static >> strip_tac >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
   `opaque_use_ok fn` by fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
   `C3.ctx_entry = SOME fn.fn_name ==>
@@ -515,6 +526,7 @@ Proof
   qpat_x_assum `u = t` SUBST_ALL_TAC >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  drule cut_fields_static >> strip_tac >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
   `?m l. fmp_stage_rel D C4 m (w2n root4.vs_initial_fmp) (w2n fmp) eom T
            stk PG G tn fn s l t ts` by
@@ -758,6 +770,7 @@ Proof
   qpat_x_assum `u = t` SUBST_ALL_TAC >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  drule cut_fields_static >> strip_tac >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
   `w2n root3.vs_fmp = w2n fmp` by simp[] >>
   `?m l. fmp_stage_rel D C4 m (w2n root4.vs_initial_fmp) (w2n fmp) eom T
@@ -970,6 +983,9 @@ Triviality cut_matched_restore_next:
   o1_ctx_shape C3 /\ EVERY (o1_fn_row 3) C3.ctx_functions /\
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   ssa_form fn /\ fn.fn_fmp_signature = NONE /\ wf_function fn /\
+  EVERY ssa_form C3.ctx_functions /\ fmp_free_ctx C3 /\
+  (!stk PG G tn fn inst s. frame_reachable root3 C3 stk PG G tn fn inst s /\
+    gas_cut n root3 s ==> ?P. fn_static_ptr_ok P fn) /\
   w2n root3.vs_fmp = w2n fmp /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
@@ -1054,6 +1070,9 @@ Triviality cut_matched_dalloca_next:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   o1_ctx_shape C3 /\ o1_pre 3 C3 C4 /\ fmp_free_ctx C3 /\
   callee_first names C3.ctx_functions /\
+  EVERY ssa_form C3.ctx_functions /\
+  (!stk PG G tn fn inst s. frame_reachable root3 C3 stk PG G tn fn inst s /\
+    gas_cut n root3 s ==> ?P. fn_static_ptr_ok P fn) /\
   w2n root3.vs_fmp = w2n fmp /\
   (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
   frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
@@ -1154,6 +1173,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  drule cut_fields_static >> strip_tac >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
   `opaque_use_ok fn` by fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
@@ -1319,6 +1339,7 @@ Proof
   qpat_x_assum `u = t` SUBST_ALL_TAC >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  drule cut_fields_static >> strip_tac >>
   `opaque_use_ok fn /\ all_reachable fn` by
     fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, make_ssa_input_ok_def] >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
@@ -1405,7 +1426,7 @@ Theorem cut_frame_coverage:
     frame_reachable root4 C4 stk' PG' G' tn' fn' ti t /\ gas_cut n root4 t ==>
     ^cut_matched \/ ^cut_tail
 Proof
-  strip_tac >>
+  strip_tac >> drule cut_fields_static >> strip_tac >>
   `!g. MEM g C4.ctx_functions ==> lookup_function g.fn_name C4.ctx_functions = SOME g` by
     (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
      metis_tac[venomInstPropsTheory.lookup_function_self]) >>

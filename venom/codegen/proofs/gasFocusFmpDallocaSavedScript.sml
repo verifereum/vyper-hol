@@ -5,6 +5,20 @@ Ancestors fmpStageFmpStepsDallocaSaved[qualified]
   o1PassContract o1SafeUpto lowerDloadPtrRawReachable unitTransformDefs
   venomState venomInst finite_map list pair words
 
+Triviality dalloca_saved_fmp_bound:
+  !stk ts hi. fmp_saved_rel C' sm fmp0 raw0 stk ts /\
+      fmp_frame_base raw0 stk <= hi ==>
+      EVERY (\f. w2n f.cf_state.vs_fmp <= hi) stk
+Proof
+  Induct >> simp[] >> map_every qx_gen_tac [`saved`, `ts`, `hi`] >>
+  namedCases_on `ts` ["", "point rest"] >> simp[fmp_saved_rel_def] >>
+  PairCases_on `point` >>
+  simp[fmp_saved_rel_def, fmp_frame_base_def] >> rpt strip_tac >>
+  first_x_assum irule >> conj_tac
+  >- (fs[fmp_frame_rel_def] >> decide_tac) >>
+  qexists_tac `rest` >> simp[]
+QED
+
 Theorem focus_fmp_dalloca_saved_upto:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   raw0 = w2n vs.vs_fmp /\
@@ -19,8 +33,10 @@ Theorem focus_fmp_dalloca_saved_upto:
 Proof
   strip_tac >> Cases_on `z = 0` >> simp[]
   >- gvs[fmp_stage_rel_def] >>
-  drule_all focus_fmp_frame_sites_upto >> strip_tac >>
-  gvs[fmp_stage_rel_def] >> irule fmpStageFmpStepsDallocaSavedTheory.fmp_dalloca_saved_extend >> simp[] >>
+  gvs[fmp_stage_rel_def] >>
+  `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk` by
+    (drule dalloca_saved_fmp_bound >> simp[] >> fs[fmp_frame_rel_def]) >>
+  irule fmpStageFmpStepsDallocaSavedTheory.fmp_dalloca_saved_extend >> simp[] >>
   conj_tac
   >- (rpt gen_tac >> Cases_on `k` >> Cases_on `v` >> strip_tac >>
       simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> gvs[] >>

@@ -382,6 +382,19 @@ Proof
   simp[]
 QED
 
+Triviality fmp_cut_event_static:
+  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+     gas_cut n vs s ==>
+     access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+     (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+          ptr_use_static_ok P (fn_pv P fn) inst)) ==>
+  !stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+     gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >> first_x_assum drule_all >>
+  strip_tac >> qexists_tac `P` >> simp[]
+QED
+
 (* Pending completed pieces use their source semantic fuel.  The target
    fuel is independent, and the next consumer can increase it. *)
 Theorem fmp_cut_event_completed[local]:
@@ -476,7 +489,8 @@ Theorem fmp_cut_event_completed[local]:
         run_blocks m C4 fn4 p = IntRet ret4 te /\
         gas_events_blocks m C4 fn4 p = gas_events_blocks k C fn s)
 Proof
-  strip_tac >> ho_match_mp_tac decorated_step_strongind >>
+  strip_tac >> drule fmp_cut_event_static >> strip_tac >>
+  ho_match_mp_tac decorated_step_strongind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
   >- (rpt strip_tac >>
       gvs[decoration_at_def, decoration_consumes_def, joint_transition_ordinary] >>
@@ -485,8 +499,8 @@ Proof
       drule_all fmp_cut_event_point >> strip_tac >>
       `EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
                          b + z <= fmp_frame_base (w2n vs.vs_fmp) stk) PG` by
-        ((drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`) focus_fmp_frame_sites_upto >>
-         disch_then (qspecl_then [`w2n vs.vs_fmp`, `n`] mp_tac) >> simp[] >> (metis_tac[]))) >>
+        (irule (cj 5 focus_fmp_frame_sites_upto) >>
+         rpt (goal_assum (drule_at Any)) >> simp[]) >>
       `terminates (OK post)` by simp[terminates_def] >>
       `i.inst_opcode <> PHI` by (strip_tac >> fs[step_inst_base_opcode_eqs]) >>
       `post.vs_current_bb = s.vs_current_bb` by
@@ -1000,6 +1014,7 @@ Theorem fmp_cut_event_prefix:
 Proof
   disch_then (fn th =>
     strip_assume_tac (MATCH_MP fmp_cut_event_completed th) >> strip_assume_tac th) >>
+  drule fmp_cut_event_static >> strip_tac >>
   ho_match_mp_tac decorated_prefix_strongind >>
   rpt conj_tac >> rpt gen_tac >> strip_tac
   >- (rpt strip_tac >> gvs[decoration_at_def] >>

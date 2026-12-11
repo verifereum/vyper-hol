@@ -20,7 +20,8 @@ Proof
 QED
 
 Theorem fmp_source_certified_analysis:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ fmp_free_ctx C /\
   MEM fn C.ctx_functions ==>
   ?infos env states.
     fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
@@ -32,9 +33,8 @@ Proof
      (o1_walk_view rpolicy 3) C C' /\
    ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
    fn.fn_fmp_signature = NONE` by
-    gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
-        ctx_distinct_fn_names_def, ctx_fn_names_def,
-        o1_inv_def, o1_static_inv_def, fmp_free_ctx_def, EVERY_MEM] >>
+    gvs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def,
+        ctx_fn_names_def, fmp_free_ctx_def, EVERY_MEM] >>
   drule_all lookup_function_self >> strip_tac >>
   drule_all ctx_pass_stage_lookup >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>

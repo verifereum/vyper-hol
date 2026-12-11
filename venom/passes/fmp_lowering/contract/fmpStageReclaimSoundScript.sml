@@ -39,6 +39,7 @@ Ancestors
   fmpLedgerProps[qualified]
   venomInstProofs1 dftGasInvCallPartner dftGasInvSSAProbe occurrenceOrigin
   passSimulationProofs fmpStepStructural rich_list fmpReclaimProps fmpAnalysisDefs
+  o1SafeUpto concretizeLayoutCutSafe gasOracleReplay
 
 Theorem fmp_source_memory:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -52,15 +53,13 @@ Proof
 QED
 
 Theorem fmp_source_opcodes[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   inst.inst_opcode <> ALLOCA /\
   (pre_fmp_opcode inst.inst_opcode \/
    (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
 Proof
   strip_tac >>
-  `o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions` by
-    gvs[fmp_stage_ctx_def, o1_pre_def] >>
   drule_all lowerDloadPtrRawReachableTheory.frame_reachable_raw_certificate >>
   strip_tac >>
   `o1_fn_row 3 fn` by gvs[EVERY_MEM] >>
@@ -1175,26 +1174,24 @@ Definition source_saved_sites_def[local]:
 End
 
 Theorem source_sites_static[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions ==>
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\ MEM fn C.ctx_functions ==>
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ all_reachable fn /\
   first_block_no_phi fn /\ pre_fmp_syntax_ok fn /\
-  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\ ?P. fn_static_ptr_ok P fn
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)
 Proof
-  simp[fmp_stage_ctx_def, o1_ctx_shape_def, o1_fn_shape_def, o1_pre_def,
-       o1_fn_row_def, o1_inv_def, o1_static_inv_def, EVERY_MEM] >>
+  simp[o1_ctx_shape_def, o1_fn_shape_def, o1_fn_row_def, EVERY_MEM] >>
   rpt strip_tac >> res_tac >> fs[make_ssa_input_ok_def] >> metis_tac[]
 QED
 
 Theorem source_sites_active_member[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  o1_ctx_shape C /\
   frame_reachable vs C stk PG G tn fn inst s ==> MEM fn C.ctx_functions
 Proof
-  strip_tac >>
-  `o1_ctx_shape C` by fs[fmp_stage_ctx_def] >>
-  drule_all frame_reachable_raw_certificate >> simp[]
+  strip_tac >> drule_all frame_reachable_raw_certificate >> simp[]
 QED
 
-Theorem source_sites_erased_static[local]:
+Theorem source_sites_erased_static:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ all_reachable fn ==>
   wf_function (strip_dalloca_restores fn) /\ fn_inst_wf (strip_dalloca_restores fn) /\
   ssa_form (strip_dalloca_restores fn) /\ all_reachable (strip_dalloca_restores fn)
@@ -1607,14 +1604,16 @@ Proof
 QED
 
 Theorem source_restore_sites[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+  erase_dalloca_restores infos fn = strip_dalloca_restores fn /\
   wf_function fn /\ active_inst fn i s /\
-  source_frame_sites (w2n fmp) stk PG G fn s /\ source_saved_sites (w2n fmp) stk /\
+  source_frame_sites lo stk PG G fn s /\ source_saved_sites lo stk /\
   i.inst_opcode = SETFMP /\ step_inst fuel C i s = OK t ==>
-  source_frame_sites (w2n fmp) stk PG (step_prov PG G i t) fn
+  source_frame_sites lo stk PG (step_prov PG G i t) fn
     (t with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
-  strip_tac >> drule_all fmp_source_certified_analysis >> strip_tac >>
+  strip_tac >>
   drule_all source_erased_active_step >> strip_tac >>
   rename1 `EL s.vs_inst_idx bb.bb_instructions = i` >>
   `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SETFMP` by simp[] >>
@@ -1624,10 +1623,10 @@ Proof
   pure_rewrite_tac[source_frame_sites_def, LET_THM] >> BETA_TAC >> strip_tac >>
   qpat_assum `!infos env states. _` drule_all >> strip_tac >>
   `source_index fn s = fmp_erased_index bb.bb_instructions s.vs_inst_idx` by simp[source_index_def] >>
-  `fmp_source_site_cuts (strip_dalloca_restores fn) env (fmp_frame_base (w2n fmp) stk)
+  `fmp_source_site_cuts (strip_dalloca_restores fn) env (fmp_frame_base lo stk)
      (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) s.vs_current_bb
       (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s (m::ms)` by gvs[source_live_def] >>
-  `?a. lookup_var m s = SOME a /\ fmp_frame_base (w2n fmp) stk <= w2n a /\
+  `?a. lookup_var m s = SOME a /\ fmp_frame_base lo stk <= w2n a /\
        !v b z. MEM v (source_live fn s) /\ FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
                b+z <= w2n a` by
     (simp[source_live_def] >> irule fmp_source_cuts_dead_head >> metis_tac[]) >>
@@ -1811,7 +1810,7 @@ Proof
 QED
 
 Theorem source_return_adopt_none[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn i s /\ active_inst fn i s /\
   step_inst fuel C i s = IntRet ret se ==> ret.iret_adopt_fmp = NONE
 Proof
@@ -1995,9 +1994,15 @@ QED
 Theorem fmp_frame_sites_with_cuts[local]:
   !vs C stk PG G tn fn inst s.
   frame_reachable vs C stk PG G tn fn inst s ==>
-  !rpolicy D C' vs' fmp eom.
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom ==>
-  source_frame_sites (w2n fmp) stk PG G fn s /\ source_saved_sites (w2n fmp) stk
+  !rpolicy C' n.
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
+  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+    gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
+  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
+                dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
+  source_frame_sites (w2n vs.vs_fmp) stk PG G fn s /\ source_saved_sites (w2n vs.vs_fmp) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
   >- suspend "entry"
@@ -2013,7 +2018,6 @@ Resume fmp_frame_sites_with_cuts[entry]:
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   drule_all source_sites_static >> strip_tac >>
   drule fmp_enters_block_frontier >> strip_tac >>
-  `s.vs_fmp = fmp` by fs[fmp_stage_ctx_def] >>
   simp[source_frame_sites_def, fmp_frame_base_def, source_live_sites_def, param_sites_def] >>
   rpt gen_tac >> strip_tac >>
   `fn_entry_label fn = SOME
@@ -2023,35 +2027,52 @@ QED
 
 Resume fmp_frame_sites_with_cuts[next]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >> simp[] >>
-  drule_all source_sites_active_member >> strip_tac >>
+  `gas_cut n vs s` by
+    (irule gas_cut_readings_mono >> first_assum (irule_at Any) >> simp[] >>
+     irule step_inst_noninvoke_readings_le >> metis_tac[]) >>
+  qpat_x_assum `!rpolicy C' n. _` (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >> simp[] >>
+  drule_all frame_reachable_raw_certificate >> strip_tac >>
   drule_all source_sites_static >> strip_tac >>
+  drule_all fmp_source_certified_analysis >> strip_tac >>
   Cases_on `inst.inst_opcode = SETFMP`
   >- (irule source_restore_sites >> simp[] >> metis_tac[]) >>
   drule_all fmp_source_opcodes >> strip_tac >> fs[] >>
-  drule_all fmp_source_memory >> strip_tac >>
-  drule_all fmp_source_certified_analysis >> strip_tac >>
+  qpat_assum `!fn inst s. raw_reachable _ _ _ _ _ /\ _ ==> _` drule_all >> strip_tac >>
+  qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+    drule_all >> strip_tac >>
   irule source_retained_sites >> simp[] >> metis_tac[]
 QED
 
 Resume fmp_frame_sites_with_cuts[block]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >> simp[] >>
-  drule_all source_sites_active_member >> strip_tac >>
-  drule_all source_sites_static >> strip_tac >>
-  drule_all source_sites_erased_static >> strip_tac >>
   `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> SETFMP` by
     (conj_tac >- (disch_tac >> fs[is_terminator_def]) >>
      conj_tac >> disch_tac >> fs[is_terminator_def]) >>
+  `gas_cut n vs s` by
+    (irule gas_cut_readings_mono >> first_assum (irule_at Any) >>
+     drule enters_block_readings >> strip_tac >> simp[] >>
+     irule step_inst_noninvoke_readings_le >> metis_tac[]) >>
+  qpat_x_assum `!rpolicy C' n. _` (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >> simp[] >>
+  drule_all source_sites_active_member >> strip_tac >>
+  drule_all source_sites_static >> strip_tac >>
+  drule_all source_sites_erased_static >> strip_tac >>
   drule_all fmp_source_opcodes >> strip_tac >> fs[] >>
   drule_all fmp_source_nonalloc_frontier >> strip_tac >>
   drule_all fmp_source_certified_analysis >> strip_tac >>
+  qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+    drule_all >> strip_tac >>
   irule source_block_sites >> simp[] >> metis_tac[]
 QED
 
 Resume fmp_frame_sites_with_cuts[call]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
+  `gas_cut n vs s` by
+    (drule enters_block_readings >> drule gas_setup_callee_readings >>
+     rpt strip_tac >> gvs[gas_cut_def]) >>
+  qpat_x_assum `!rpolicy C' n. _` (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   reverse conj_tac >- simp[source_saved_sites_cons] >>
   drule_all source_sites_active_member >> strip_tac >>
   drule_all source_sites_static >> strip_tac >>
@@ -2063,7 +2084,7 @@ Resume fmp_frame_sites_with_cuts[call]:
   drule dftRunRelTheory.dft_setup_callee_entry >> strip_tac >>
   qpat_x_assum `source_frame_sites _ _ _ _ _ _` mp_tac >>
   pure_rewrite_tac[source_frame_sites_def, LET_THM] >> BETA_TAC >> strip_tac >>
-  `w2n fmp <= w2n s.vs_fmp` by decide_tac >>
+  `w2n vs.vs_fmp <= w2n s.vs_fmp` by decide_tac >>
   drule_all source_call_params >> strip_tac >>
   simp[fmp_frame_base_def, source_live_sites_def] >>
   rpt gen_tac >> strip_tac >>
@@ -2072,12 +2093,16 @@ QED
 
 Resume fmp_frame_sites_with_cuts[ret]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
+  `LENGTH s'.vs_gas_readings <= LENGTH s.vs_gas_readings` by
+    (drule_all return_readings_le >> simp[]) >>
+  `gas_cut n vs s` by
+    (irule gas_cut_readings_mono >> qexists `s'` >> gvs[gas_cut_def]) >>
+  qpat_x_assum `!rpolicy C' n. _` (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   fs[source_saved_sites_cons] >>
   drule_all source_return_adopt_none >> strip_tac >>
   drule_all fmp_return_caller_frontier >> strip_tac >>
   drule_all source_return_vars >> strip_tac >>
-  `o1_ctx_shape C` by fs[fmp_stage_ctx_def] >>
   drule_all frame_reachable_raw_certificate >> strip_tac >>
   `MEM f.cf_fn C.ctx_functions` by fs[frame_stack_prefix_def] >>
   drule_all source_sites_static >> strip_tac >>
@@ -2088,6 +2113,71 @@ Resume fmp_frame_sites_with_cuts[ret]:
 QED
 
 Finalise fmp_frame_sites_with_cuts[local]
+
+Theorem fmp_frame_sites_invariant_upto:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  !rpolicy C' n.
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
+  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+    gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
+  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
+                dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
+  (w2n vs.vs_fmp <= fmp_frame_base (w2n vs.vs_fmp) stk /\
+   fmp_frame_base (w2n vs.vs_fmp) stk <= w2n s.vs_fmp /\
+   EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
+   prov_sites (\(b,z). 0 < z ==> w2n vs.vs_fmp <= b /\ b + z <= w2n s.vs_fmp)
+     (DRESTRICT G (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+       s.vs_current_bb
+       (fmp_erased_index
+         (case lookup_block s.vs_current_bb fn.fn_blocks of
+            SOME bb => bb.bb_instructions | NONE => []) s.vs_inst_idx)))) /\
+   param_sites (\(b,z). 0 < z ==> w2n vs.vs_fmp <= b /\
+                  b + z <= fmp_frame_base (w2n vs.vs_fmp) stk) PG) /\
+  (!pre f rest. stk = pre ++ f::rest ==>
+   w2n vs.vs_fmp <= fmp_frame_base (w2n vs.vs_fmp) rest /\
+   fmp_frame_base (w2n vs.vs_fmp) rest <= w2n f.cf_state.vs_fmp /\
+   EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) rest /\
+   prov_sites (\(b,z). 0 < z ==> w2n vs.vs_fmp <= b /\
+                     b + z <= w2n f.cf_state.vs_fmp)
+     (DRESTRICT f.cf_prov (set (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
+       f.cf_state.vs_current_bb
+       (fmp_erased_index
+         (case lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks of
+            SOME bb => bb.bb_instructions | NONE => []) f.cf_state.vs_inst_idx)))) /\
+   param_sites (\(b,z). 0 < z ==> w2n vs.vs_fmp <= b /\
+                  b + z <= fmp_frame_base (w2n vs.vs_fmp) rest) f.cf_params)
+Proof
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule fmp_frame_sites_with_cuts >>
+  disch_then (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  simp[source_live_sites_restrict] >> conj_tac
+  >- fs[source_frame_sites_def, source_live_def, source_index_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `source_saved_sites _ _` (mp_tac o REWRITE_RULE [source_saved_sites_def]) >>
+  disch_then (qspecl_then [`pre`,`f`,`rest`] mp_tac) >>
+  simp[source_frame_sites_def, source_live_def, source_index_def]
+QED
+
+Theorem fmp_stage_site_inputs[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom ==>
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\ vs.vs_fmp = fmp /\
+  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s ==>
+       ?P. fn_static_ptr_ok P fn) /\
+  (!fn inst s. raw_reachable vs C fn inst s ==> dalloca_no_wrap inst s)
+Proof
+  strip_tac >>
+  gvs[fmp_stage_ctx_def, o1_pre_def, o1_inv_def, o1_static_inv_def] >>
+  conj_tac
+  >- (rpt strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
+      fs[EVERY_MEM] >> metis_tac[]) >>
+  fs[mem_inv_raw_reachable, static_mem_ok_def] >> metis_tac[]
+QED
 
 Theorem fmp_frame_sites_invariant[local]:
   !vs C stk PG G tn fn inst s.
@@ -2120,13 +2210,11 @@ Theorem fmp_frame_sites_invariant[local]:
                   b + z <= fmp_frame_base (w2n fmp) rest) f.cf_params)
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  drule fmp_frame_sites_with_cuts >> disch_then drule >> strip_tac >>
-  simp[source_live_sites_restrict] >> conj_tac
-  >- fs[source_frame_sites_def, source_live_def, source_index_def] >>
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `source_saved_sites _ _` (mp_tac o REWRITE_RULE [source_saved_sites_def]) >>
-  disch_then (qspecl_then [`pre`,`f`,`rest`] mp_tac) >>
-  simp[source_frame_sites_def, source_live_def, source_index_def]
+  drule fmp_stage_site_inputs >> strip_tac >>
+  drule fmp_frame_sites_invariant_upto >>
+  disch_then (qspecl_then [`rpolicy`, `C'`, `SUC (LENGTH vs.vs_gas_readings)`] mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  asm_rewrite_tac[]
 QED
 
 
@@ -2145,7 +2233,10 @@ Theorem fmp_source_frame_cut_witness:
         (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s st.frs_stack
 Proof
   strip_tac >>
-  drule fmp_frame_sites_with_cuts >> disch_then drule >> strip_tac >>
+  drule fmp_stage_site_inputs >> strip_tac >>
+  drule fmp_frame_sites_with_cuts >>
+  disch_then (qspecl_then [`rpolicy`, `C'`, `SUC (LENGTH vs.vs_gas_readings)`] mp_tac) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
   qpat_x_assum `source_frame_sites _ _ _ _ _ _` mp_tac >>
   simp[source_frame_sites_def, source_live_def, source_index_def] >>
   strip_tac >> first_x_assum drule_all >> simp[]
