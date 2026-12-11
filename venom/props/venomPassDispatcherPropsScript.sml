@@ -1,21 +1,10 @@
 Theory venomPassDispatcherProps
 Ancestors
-  venomPassDispatcher fmpRestoreErase
+  venomPassDispatcher fmpRestoreErase fmpRestoreEraseProps
   makeSsaCurrentProps cfgNormSupplyProofs singleUseExpansionSupplyProofs
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
-
-Theorem strip_dalloca_restores_insts[local]:
-  fn_insts (strip_dalloca_restores fn) =
-  FILTER (\i. i.inst_opcode <> SETFMP) (fn_insts fn)
-Proof
-  `!blocks. fn_insts_blocks (MAP (\bb. bb with bb_instructions :=
-      FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions) blocks) =
-    FILTER (\i. i.inst_opcode <> SETFMP) (fn_insts_blocks blocks)`
-    by (Induct >> simp[fn_insts_blocks_def, FILTER_APPEND_DISTRIB]) >>
-  simp[strip_dalloca_restores_def, fn_insts_def]
-QED
 
 Theorem strip_dalloca_restores_scan[local]:
   fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
