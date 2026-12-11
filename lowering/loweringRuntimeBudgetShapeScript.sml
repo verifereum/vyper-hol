@@ -92,25 +92,31 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
+Theorem budget_path_context_event_pred[local]:
+  !checked cfg root h marks q.
+    lower_budget_path checked cfg root h marks q ==>
+    !D lo explicit ctx pred.
+      cfg = (D,lo,explicit,ctx) /\
+      MEM root.bp_fn ctx.ctx_functions /\
+      EVERY (\f. MEM f.cf_fn ctx.ctx_functions) root.bp_stack /\
+      (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==> pred i) ==>
+      MEM q.bp_fn ctx.ctx_functions /\
+      EVERY (\f. MEM f.cf_fn ctx.ctx_functions) q.bp_stack /\
+      EVERY (\ev. case ev of
+        BudgetStep n p i fuel ret r => pred i
+      | BudgetCall n p i fn s r => pred i
+      | BudgetReturn n p i fuel ret se s r => pred i) h
 Proof
   ho_match_mp_tac lower_budget_path_ind >> rpt conj_tac >>
-  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
-  >- simp[EVERY_MEM] >>
-  qpat_x_assum `(_,_,_,_) = (_,_,_,_)`
-    (strip_assume_tac o REWRITE_RULE [pairTheory.PAIR_EQ]) >>
-  BasicProvers.var_eq_tac >>
-  qpat_x_assum `!D lo explicit ctx. _`
-    (drule_all o SIMP_RULE (srw_ss()) [pairTheory.PAIR_EQ]) >> strip_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  gvs[EVERY_APPEND, EVERY_MEM] >>
+  qpat_x_assum `!P. _ ==> MEM _ ctx.ctx_functions /\ _ /\ _`
+    (qspec_then `pred` drule_all) >> strip_tac >>
   imp_res_tac active_inst_mem_fn_insts >>
-  fs[EVERY_MEM, MEM_APPEND]
-  >- (rpt strip_tac >> gvs[] >> metis_tac[])
-  >- (rpt strip_tac >> gvs[] >> metis_tac[])
-  >- (drule venomInstTheory.lookup_function_MEM >> strip_tac >>
-      rpt strip_tac >> gvs[] >> metis_tac[]) >>
-  rpt strip_tac >> gvs[] >> metis_tac[]
+  gvs[] >> rpt conj_tac >> rpt strip_tac >> gvs[] >>
+  metis_tac[venomInstTheory.lookup_function_MEM, COND_CLAUSES]
 QED
-*)
+
 Theorem budget_path_context_fmp_guards[local]:
   !checked cfg root h marks q.
     lower_budget_path checked cfg root h marks q ==>
@@ -125,16 +131,16 @@ Theorem budget_path_context_fmp_guards[local]:
       (!n p i fuel ret se t r. MEM (BudgetReturn n p i fuel ret se t r) h ==>
         i.inst_opcode <> DRET)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  drule budget_path_context_event_pred >>
+  disch_then (qspecl_then [`D`, `lo`, `explicit`, `ctx`,
+                       `\i. i.inst_opcode <> DRET`] mp_tac) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >> strip_tac >>
+  asm_rewrite_tac[] >> rpt strip_tac >>
+  qpat_x_assum `EVERY _ h` (drule o REWRITE_RULE [EVERY_MEM]) >>
+  simp[]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  rpt gen_tac >> strip_tac >> drule budget_path_context_fmp_guards >>
-  disch_then (qspecl_then [`D`, `lo`, `explicit`, `ctx`] mp_tac) >>
-  simp[] >> strip_tac >> metis_tac[EL_MEM]
-QED
-*)
 Theorem lower_budget_path_fmp_guards:
   !checked D lo explicit ctx root h marks q.
     lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
@@ -146,5 +152,26 @@ Theorem lower_budget_path_fmp_guards:
        n < LENGTH h /\ EL n h = BudgetReturn n p i fuel ret se t r ==>
        i.inst_opcode <> DRET)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >> drule budget_path_context_fmp_guards >>
+  disch_then (qspecl_then [`D`, `lo`, `explicit`, `ctx`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[EL_MEM]
+QED
+
+Theorem lower_budget_path_no_setfmp:
+  lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
+  MEM root.bp_fn ctx.ctx_functions /\
+  EVERY (\f. MEM f.cf_fn ctx.ctx_functions) root.bp_stack /\
+  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> SETFMP) ==>
+  EVERY (\e. ~lower_event_sets_fmp e) h
+Proof
+  strip_tac >> drule budget_path_context_event_pred >>
+  disch_then (qspecl_then [`D`, `lo`, `explicit`, `ctx`,
+    `\i. i.inst_opcode <> SETFMP`] mp_tac) >>
+  impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >> strip_tac >>
+  simp[EVERY_MEM] >>
+  rpt strip_tac >>
+  Cases_on `e` >> fs[lower_event_sets_fmp_def] >>
+  qpat_x_assum `EVERY _ h` (drule o REWRITE_RULE [EVERY_MEM]) >>
+  simp[]
 QED

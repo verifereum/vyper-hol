@@ -6,6 +6,7 @@ Ancestors
   fmpLowerSequenceExec contextCodegenRel venomInst venomLayout venomState
   compileVyper vyperCompiler vyperLoweringCorrect o1PassContract
   contextRawReachable ctxLookupAgreeHelpers venomExecProofs ptrDiscipline unitTransformDefs
+  fmpRestoreCheck venomInstIdsProps venomFnInstsProofs venomWf indexedLists
   stepWriteFootprintBase dallocaBounds
   compileEnv arithmetic list rich_list words finite_map
 
@@ -69,6 +70,31 @@ Theorem raw_fmp_opcode_guards[local]:
   i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET
 Proof
   cheat
+QED
+
+Theorem raw_context_no_dret[local]:
+  lowering_context_ok ctx /\ MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+  i.inst_opcode <> DRET
+Proof
+  strip_tac >>
+  `fn_ptr_ok_check (ctx_ptr_param_list ctx) fn /\ wf_function fn` by
+    (fs[lowering_context_ok_def, ptr_ok_check_def, EVERY_MEM] >> metis_tac[]) >>
+  `MEM i.inst_id (dalloca_restore_ids fn) ==> i.inst_opcode = SETFMP` by
+    (`!id. MEM id (dalloca_restore_ids fn) ==>
+         ?j. MEM j (fn_insts fn) /\ j.inst_id = id /\ j.inst_opcode = SETFMP` by
+       (simp[dalloca_restore_ids_def, LET_THM] >>
+        COND_CASES_TAC >> simp[] >>
+        BasicProvers.TOP_CASE_TAC >>
+        simp[MEM_MAP, MEM_FILTER, MEM_FLAT, fn_insts_def,
+             fn_insts_blocks_flat, pairTheory.EXISTS_PROD, PULL_EXISTS] >>
+        rpt strip_tac >> gvs[MEM_MAPi] >> metis_tac[EL_MEM]) >>
+     fs[wf_function_def] >> metis_tac[fn_inst_ids_distinct_inj]) >>
+  qpat_x_assum `fn_ptr_ok_check _ fn` mp_tac >>
+  simp[fn_ptr_ok_check_def] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+  simp[EVERY_MEM] >> strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
+  simp[inst_ptr_ok_check_def] >> strip_tac >> res_tac >> gvs[]
 QED
 
 Theorem raw_started_state[local]:
@@ -188,25 +214,6 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  match_mp_tac (Q.INST [`ctx` |-> `ctx`, `fn` |-> `fn`, `vs0` |-> `vs0`]
-    raw_reachable_dalloca_headroom_from_peak) >> simp[] >> strip_tac >>
-  mp_tac (Q.INST [`fmp` |-> `vs0.vs_initial_fmp`, `lo` |-> `lo`]
-    raw_started_state) >> impl_tac >- simp[] >> strip_tac >>
-  qpat_x_assum `!entry name lbl entered root h marks q i. _`
-    (qspecl_then [`entry`, `name`, `lbl`, `entered`, `root`, `h`, `marks`, `q`, `i`]
-      mp_tac) >> simp[] >> strip_tac >>
-  `MEM entry ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
-    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET` by
-    metis_tac[raw_fmp_opcode_guards] >>
-  mp_tac (Q.INST [`ctx` |-> `ctx`, `lo` |-> `lo`]
-    lower_budget_path_completed_peak) >>
-  impl_tac >- (fs[] >> metis_tac[]) >> simp[]
-QED
-*)
 Theorem raw_dalloca_headroom_from_history:
   lowering_context_ok ctx /\ ~vs0.vs_halted /\
   vs0.vs_fmp = vs0.vs_initial_fmp /\ w2n vs0.vs_initial_fmp < 2 ** 254 /\
@@ -230,43 +237,25 @@ Theorem raw_dalloca_headroom_from_history:
         ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)) ==>
   !fn i s. raw_reachable vs0 ctx fn i s ==> dalloca_fmp_headroom i s
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`ctx` |-> `ctx`, `fn` |-> `fn`, `vs0` |-> `vs0`]
+    raw_reachable_dalloca_headroom_from_peak) >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`fmp` |-> `vs0.vs_initial_fmp`, `lo` |-> `lo`]
+    raw_started_state) >> impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `!entry name lbl entered root h marks q i. _`
+    (qspecl_then [`entry`, `name`, `lbl`, `entered`, `root`, `h`, `marks`, `q`, `i`]
+      mp_tac) >> simp[] >> strip_tac >>
+  `MEM entry ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> DRET` by metis_tac[raw_context_no_dret] >>
+  mp_tac (Q.INST [`ctx` |-> `ctx`, `lo` |-> `lo`]
+    lower_budget_path_completed_peak) >>
+  impl_tac >- (fs[] >> metis_tac[]) >> simp[]
 QED
 
 (* A recorder prefix can include one larger, unpaired reservation at its
    end. The current-site condition excludes one immediately before another
    DALLOCA, so only completed, outcome-charged allocations contribute there. *)
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >>
-  drule lower_budget_path_count_le_outcomes >> strip_tac >>
-  `lower_history_count h <= 2 ** 64` by decide_tac >>
-  qspecl_then [`F`, `D`, `lo`, `explicit`, `ctx`, `root`, `h`, `marks`, `q`]
-    mp_tac lower_budget_path_fmp_guards >>
-  (impl_tac >- asm_rewrite_tac[EVERY_DEF]) >> strip_tac >>
-  `?charge. !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    ?fn ai pre op sz post.
-      lower_alloc_record h a fn ai pre op sz post /\
-      charge a = venomLayout$ceil32 (w2n sz)` by
-    (simp[GSYM SKOLEM_THM, RIGHT_EXISTS_IMP_THM] >> metis_tac[]) >>
-  drule_all lower_budget_history_allocation_charge_bound >> strip_tac >>
-  `w2n root.bp_state.vs_initial_fmp +
-     SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
-       (GENLIST I (LENGTH h)))) < dimword (:256)` by metis_tac[] >>
-  drule lower_budget_path_fmp_envelope >>
-  disch_then (qspec_then `charge` mp_tac) >>
-  (impl_tac >- (asm_rewrite_tac[] >> metis_tac[])) >> strip_tac >>
-  simp[fmp_frontier_rel_def] >> rpt strip_tac
-  >- (`lower_history_count h * 2 ** 64 <= 2 ** 64 * 2 ** 64` by simp[] >>
-      qpat_x_assum `!i. active_inst _ _ _ /\ _ ==> _`
-        (qspec_then `i` mp_tac) >> simp[] >> strip_tac >> fs[] >> decide_tac) >>
-  qspecl_then [`F`, `D`, `lo`, `explicit`, `ctx`, `root`, `h`, `marks`, `q`,
-    `pair`] mp_tac lower_budget_history_fmp_nowrap >>
-  (impl_tac >- (asm_rewrite_tac[] >> metis_tac[])) >>
-  simp[contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM] >>
-  disch_then (qspecl_then [`i`, `op`, `sz`] mp_tac) >> asm_rewrite_tac[]
-QED
-*)
 Theorem lower_budget_path_peak_memory:
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
   root.bp_stack = [] /\
@@ -295,31 +284,42 @@ Theorem lower_budget_path_peak_memory:
     !op sz. i.inst_operands = [op] /\ eval_operand op q.bp_state = SOME sz ==>
       w2n q.bp_state.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
 Proof
-  cheat
+  strip_tac >>
+  drule lower_budget_path_count_le_outcomes >> strip_tac >>
+  `lower_history_count h <= 2 ** 64` by decide_tac >>
+  qspecl_then [`F`, `D`, `lo`, `explicit`, `ctx`, `root`, `h`, `marks`, `q`]
+    mp_tac lower_budget_path_fmp_guards >>
+  (impl_tac >- asm_rewrite_tac[EVERY_DEF]) >> strip_tac >>
+  `?charge. !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+    ?fn ai pre op sz post.
+      lower_alloc_record h a fn ai pre op sz post /\
+      charge a = venomLayout$ceil32 (w2n sz)` by
+    (simp[GSYM SKOLEM_THM, RIGHT_EXISTS_IMP_THM] >> metis_tac[]) >>
+  `!n p i fuel t r.
+    n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r ==>
+    i.inst_opcode <> SETFMP` by
+    (fs[EVERY_EL] >> metis_tac[lower_event_sets_fmp_def]) >>
+  drule_all lower_budget_history_allocation_charge_bound >> strip_tac >>
+  `w2n root.bp_state.vs_initial_fmp +
+     SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
+       (GENLIST I (LENGTH h)))) < dimword (:256)` by metis_tac[] >>
+  drule lower_budget_path_fmp_envelope >>
+  disch_then (qspec_then `charge` mp_tac) >>
+  (impl_tac >- (asm_rewrite_tac[] >> metis_tac[])) >> strip_tac >>
+  simp[fmp_frontier_rel_def] >> rpt strip_tac
+  >- (`lower_history_count h * 2 ** 64 <= 2 ** 64 * 2 ** 64` by simp[] >>
+      qpat_x_assum `!i. active_inst _ _ _ /\ _ ==> _`
+        (qspec_then `i` mp_tac) >> simp[] >> strip_tac >> fs[] >> decide_tac) >>
+  qspecl_then [`F`, `D`, `lo`, `explicit`, `ctx`, `root`, `h`, `marks`, `q`,
+    `pair`] mp_tac lower_budget_history_fmp_nowrap >>
+  (impl_tac >- (asm_rewrite_tac[] >> metis_tac[])) >>
+  simp[contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM] >>
+  disch_then (qspecl_then [`i`, `op`, `sz`] mp_tac) >> asm_rewrite_tac[]
 QED
 
 (* The compiler site proof supplies these three recorder facts at the raw
    prefix. Neither the invocation projection nor the arithmetic uses a
    memory-checked gas path. *)
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  mp_tac (Q.INST [`lo` |-> `cp_fmp`] raw_started_state) >>
-  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
-  qpat_x_assum `!entry name lbl entered root h marks q. _`
-    (qspecl_then [`entry`, `name`, `lbl`, `entered`, `root`, `h`, `marks`, `q`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
-  `MEM entry ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
-    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET` by
-    metis_tac[raw_fmp_opcode_guards] >>
-  mp_tac (Q.INST [`ctx` |-> `ctx`, `lo` |-> `cp_fmp`]
-    lower_budget_path_peak_memory) >>
-  (impl_tac >- (fs[] >> first_assum ACCEPT_TAC)) >> simp[] >> strip_tac >>
-  qpat_x_assum `!i. active_inst _ i _ /\ _ ==> _`
-    (qspec_then `i` mp_tac) >> simp[]
-QED
-*)
 Theorem raw_dynamic_peak_memory_from_history:
   lowering_context_ok ctx /\
   ~vs0.vs_halted /\ vs0.vs_initial_fmp = fmp /\ vs0.vs_fmp = fmp /\
@@ -354,5 +354,21 @@ Theorem raw_dynamic_peak_memory_from_history:
        i.inst_operands = [sz_op] /\ eval_operand sz_op s = SOME sz ==>
        w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`lo` |-> `cp_fmp`] raw_started_state) >>
+  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  qpat_x_assum `!entry name lbl entered root h marks q. _`
+    (qspecl_then [`entry`, `name`, `lbl`, `entered`, `root`, `h`, `marks`, `q`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  `MEM entry ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> DRET` by metis_tac[raw_context_no_dret] >>
+  `EVERY (\e. ~lower_event_sets_fmp e) h` by
+    (drule lower_budget_path_no_setfmp >> fs[] >> disch_then irule >>
+     first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`ctx` |-> `ctx`, `lo` |-> `cp_fmp`]
+    lower_budget_path_peak_memory) >>
+  (impl_tac >- (fs[] >> first_assum ACCEPT_TAC)) >> simp[] >> strip_tac >>
+  qpat_x_assum `!i. active_inst _ i _ /\ _ ==> _`
+    (qspec_then `i` mp_tac) >> simp[]
 QED
