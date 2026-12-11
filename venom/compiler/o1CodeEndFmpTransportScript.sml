@@ -1090,8 +1090,7 @@ Theorem fmp_codecopy_coverage_reflect[local]:
     s.vs_labels = t.vs_labels
 Proof
   rw[fmp_cov_def]
-  >- (drule_then assume_tac fmp_stage_rel_with_marks_imp >>
-      Cases_on `t.vs_inst_idx = t1.vs_inst_idx`
+  >- (Cases_on `t.vs_inst_idx = t1.vs_inst_idx`
       >- (`t1 = t` by
             (qpat_x_assum `!k. fmp_target_run _ _ _ _ _ _` (qspec_then `0` mp_tac) >>
              simp[] >> strip_tac >> drule fmp_target_run_zero >> simp[]) >>

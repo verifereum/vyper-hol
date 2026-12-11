@@ -55,7 +55,7 @@ Theorem fmp_restore_postroot_frame_at_for:
             fmp_frontier_rel seed raw0 cut s.vs_fmp /\
             EVERY (\r. seed <= r.fr_lo) ks /\
             (with_marks ==> fmp_ledger_source_marks seed raw0 s ks)) ==>
-  if with_marks then fmp_frame_rel_with_marks sm' fmp0 raw0 eb elo cut T fn fn' PG G tv s t1
+  if with_marks then fmp_frame_rel sm' fmp0 raw0 eb elo cut T fn fn' PG G tv s t1
   else fmp_frame_rel sm' fmp0 raw0 eb elo cut T fn fn' PG G tv s t1
 Proof
   rpt strip_tac >>
@@ -66,7 +66,7 @@ Proof
       (EL s.vs_inst_idx insts) st) = st.frs_stack` by
     simp[fmp_pop_at_def, fmp_is_reclaim_point_def, fmp_callee_info_def,
          fmp_invoke_target_def] >>
-  Cases_on `with_marks` >> simp[fmp_frame_rel_def, fmp_frame_rel_with_marks_def] >>
+  Cases_on `with_marks` >> simp[fmp_frame_rel_def, fmp_frame_rel_def] >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >>
   gvs[update_var_def, fmp_stage_frontier_def] >>
   (Cases_on `fn_is_context_entry ctx fn`

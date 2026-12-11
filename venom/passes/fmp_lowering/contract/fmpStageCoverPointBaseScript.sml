@@ -56,7 +56,7 @@ Theorem fmp_cov_endpoint_next:
   ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo u ts /\
   fmp_cov_stack C' stk ts stk' /\
   lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
@@ -97,7 +97,7 @@ Theorem fmp_cov_endpoint_zero:
   active_inst fn inst s /\ ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo u ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\

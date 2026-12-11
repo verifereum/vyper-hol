@@ -1526,12 +1526,6 @@ Proof
   simp[source_frame_sites_def, EVERY_MEM] >> metis_tac[LESS_EQ_TRANS]
 QED
 
-Definition fmp_ledger_source_marks_def:
-  fmp_ledger_source_marks seed raw_base s regions <=>
-    !r. MEM r regions ==> ?u. lookup_var r.fr_mark s = SOME u /\
-                             fmp_frontier_rel seed raw_base r.fr_lo u
-End
-
 Theorem fmp_ledger_source_marks_nil[simp]:
   fmp_ledger_source_marks seed raw_base s []
 Proof

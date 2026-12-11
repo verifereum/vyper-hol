@@ -53,14 +53,14 @@ Theorem fmp_retpc_frame_marks:
   split_fmp_entry fn = SOME (FmpEntryLayout users (SOME inst) tail) /\
   s.vs_current_bb = (HD fn.fn_blocks).bb_label /\ s.vs_inst_idx = SUC (LENGTH users) /\
   fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t ==>
-  fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t
 Proof
   strip_tac >>
   `?bb. lookup_block (HD fn.fn_blocks).bb_label fn.fn_blocks = SOME bb` by
     (Cases_on `fn.fn_blocks` >> fs[split_fmp_entry_def, lookup_block_def, FIND_thm]) >>
   qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM]) >>
-  PURE_REWRITE_TAC [fmp_frame_rel_with_marks_def, LET_THM] >>
+  PURE_REWRITE_TAC [fmp_frame_rel_def, LET_THM] >>
   qexistsl [`infos`, `ctx`, `runner`] >>
   qpat_assum `s.vs_current_bb = (HD fn.fn_blocks).bb_label` (fn hl =>
     qpat_assum `s.vs_inst_idx = SUC (LENGTH users)` (fn hi =>
@@ -201,17 +201,16 @@ Theorem fmp_stage_retpc_step_with_marks:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = RETPC_PARAM /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>
   ?s1 n t1.
     r = OK s1 /\ 1 <= n /\ n <= 2 /\
     (!k'. fmp_target_run k' C' fn.fn_name t n t1) /\
-    fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
       (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo t1 ts
 Proof
   strip_tac >>
-  drule fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   qpat_assum `fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
@@ -225,14 +224,14 @@ Proof
   drule_all fmp_retpc_source_step >> strip_tac >>
   `s1 = update_var pc s.vs_return_pc_token s` by fs[] >>
   qexistsl [`s1`, `n`, `t1`] >> simp[] >>
-  qpat_x_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_stage_rel_with_marks_def]) >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_stage_rel_def]) >>
   qpat_x_assum
     `fmp_stage_rel _ _ _ _ _ _ _ _ _ (step_prov _ _ _ _) _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [fmp_stage_rel_def]) >>
   qpat_x_assum `?fn'. lookup_function _ _ = SOME fn' /\ fmp_frame_rel _ _ _ _ _ _ _ _ fn' _ _ _ _ _`
     strip_assume_tac >>
-  gvs[] >> simp[fmp_stage_rel_with_marks_def] >>
+  gvs[] >> simp[fmp_stage_rel_def] >>
   (conj_tac >-
     (irule fmp_retpc_frame_marks >>
      fs[update_var_def] >>

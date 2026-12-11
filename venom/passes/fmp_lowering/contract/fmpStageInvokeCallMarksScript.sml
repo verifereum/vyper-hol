@@ -10,9 +10,9 @@ Triviality fmp_callee_entry_marks:
   C.ctx_entry <> SOME fn.fn_name /\ wf_function fn /\
   fn_entry_label fn = SOME s.vs_current_bb /\ s.vs_inst_idx = 0 /\
   fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t ==>
-  fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG G tv s t
 Proof
-  simp[fmp_frame_rel_def, fmp_frame_rel_with_marks_def] >> strip_tac >>
+  simp[fmp_frame_rel_def, fmp_frame_rel_def] >> strip_tac >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >>
   qpat_x_assum `s.vs_current_bb = t.vs_current_bb` (assume_tac o SYM) >>
   gvs[] >>
@@ -36,7 +36,7 @@ Theorem fmp_stage_invoke_call_with_marks:
   lookup_function nm C.ctx_functions = SOME callee /\
   eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
   enters_block callee cs s1 /\ active_inst callee inst s1 /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' ivk' t ==>
   ?ops' callee' args' cs' t1.
@@ -45,7 +45,7 @@ Theorem fmp_stage_invoke_call_with_marks:
     eval_operands ops' t = SOME args' /\
     setup_callee callee' args' t = SOME cs' /\
     enters_block callee' cs' t1 /\
-    fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F
+    fmp_stage_rel D C' sm fmp0 raw0 eom F
       (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
           cf_prov := G; cf_tvar := tn.t_var |> :: stk)
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee s1
@@ -53,7 +53,7 @@ Theorem fmp_stage_invoke_call_with_marks:
 Proof
   strip_tac >>
   `fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts` by
-    metis_tac[fmp_stage_rel_with_marks_imp] >>
+    metis_tac[] >>
   drule_all fmp_call_match >>
   disch_then (qx_choosel_then [`callee'`, `infos_c`, `ctx_c`, `runner_c`, `extra`]
     (EVERY o map assume_tac o CONJUNCTS)) >>
@@ -71,8 +71,8 @@ Proof
     (strip_assume_tac o SRULE [fmp_stage_rel_def, fmp_frame_base_def, fmp_frame_lo_def]) >>
   `C.ctx_entry <> SOME callee.fn_name` by metis_tac[] >>
   drule_all fmp_callee_entry_marks >> strip_tac >>
-  qpat_x_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o SRULE [fmp_stage_rel_with_marks_def]) >>
-  simp[fmp_stage_rel_with_marks_def, fmp_frame_base_def, fmp_frame_lo_def,
-       fmp_saved_rel_with_marks_def] >> metis_tac[]
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_rel_def]) >>
+  simp[fmp_stage_rel_def, fmp_frame_base_def, fmp_frame_lo_def,
+       fmp_saved_rel_def] >> metis_tac[]
 QED

@@ -86,7 +86,6 @@ Proof
   strip_tac >> drule_all fmp_stage_entry_with_marks >>
   disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bb'`, `fn'`]
     (map_every assume_tac o CONJUNCTS)) >>
-  drule fmpStageRelWithMarksTheory.fmp_stage_rel_with_marks_imp >> strip_tac >>
   qexistsl_tac [`n`, `t1`, `lo`, `bb'`, `fn'`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 

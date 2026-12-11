@@ -200,7 +200,7 @@ Theorem fmp_restore_idle_frame_for:
                      s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
                   sm elo eb lo regions s.vs_fmp /\
                 (with_marks ==> fmp_ledger_source_marks elo eb s regions)))) ==>
-  if with_marks then fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
+  if with_marks then fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
   else fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
 Proof
   strip_tac >>
@@ -210,7 +210,7 @@ Proof
   `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
     metis_tac[venomExecProofsTheory.lookup_block_MEM,
               venomExecProofsTheory.lookup_block_label] >>
-  Cases_on `with_marks` >> simp[fmp_frame_rel_def, fmp_frame_rel_with_marks_def] >>
+  Cases_on `with_marks` >> simp[fmp_frame_rel_def, fmp_frame_rel_def] >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >> gvs[] >>
   (conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[])) >>
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>

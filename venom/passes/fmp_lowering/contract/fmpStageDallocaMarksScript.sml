@@ -12,11 +12,11 @@ Triviality fmp_stage_dalloca_step_core:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
-  (if marked then fmp_stage_rel_with_marks else fmp_stage_rel) D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  (if marked then fmp_stage_rel else fmp_stage_rel) D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>
   ?s1 t1.
     r = OK s1 /\ (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
-    (if marked then fmp_stage_rel_with_marks else fmp_stage_rel) D C'
+    (if marked then fmp_stage_rel else fmp_stage_rel) D C'
       (if w2n s1.vs_fmp = w2n s.vs_fmp then sm
        else sm |+ ((w2n s.vs_fmp, w2n s1.vs_fmp - w2n s.vs_fmp),
                   (lo, inst.inst_id)))
@@ -27,7 +27,7 @@ Triviality fmp_stage_dalloca_step_core:
 Proof
   strip_tac >>
   `fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts` by
-    (Cases_on `marked` >> fs[fmp_stage_rel_with_marks_imp]) >>
+    (Cases_on `marked` >> fs[]) >>
   drule_all fmp_dalloca_execution >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn /\ all_reachable fn` by fs[o1_fn_shape_def, make_ssa_input_ok_def] >>
@@ -56,11 +56,11 @@ Proof
      qpat_assum `fmp_frame_lo fmp0 ts <= lo` mp_tac >> decide_tac) >>
   qabbrev_tac `sm1 = if z=0 then sm else
     sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))` >>
-  `(if marked then fmp_frame_rel_with_marks else fmp_frame_rel) sm fmp0 raw0
+  `(if marked then fmp_frame_rel else fmp_frame_rel) sm fmp0 raw0
     (fmp_frame_base raw0 stk) (fmp_frame_lo fmp0 ts) lo T
     fn fn' PG G tn.t_var s t` by
-    (Cases_on `marked` >> gvs[fmp_stage_rel_with_marks_def]) >>
-  `(if marked then fmp_frame_rel_with_marks else fmp_frame_rel) sm1 fmp0 raw0
+    (Cases_on `marked` >> gvs[fmp_stage_rel_def]) >>
+  `(if marked then fmp_frame_rel else fmp_frame_rel) sm1 fmp0 raw0
     (fmp_frame_base raw0 stk) (fmp_frame_lo fmp0 ts) (lo+z) F fn fn' PG
     (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
     (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1` by
@@ -69,7 +69,7 @@ Proof
             drule fmp_dalloca_frame >> disch_then irule] >>
      rpt conj_tac >> rpt (goal_assum (drule_at Any)) >>
      gvs[Abbr `sm1`] >> metis_tac[]) >>
-  `(if marked then fmp_saved_rel_with_marks else fmp_saved_rel) C' sm1 fmp0 raw0 stk ts` by
+  `(if marked then fmp_saved_rel else fmp_saved_rel) C' sm1 fmp0 raw0 stk ts` by
     (Cases_on `marked` >> simp[Abbr `sm1`] >>
      FIRST [irule fmp_dalloca_saved_with_marks, irule fmp_dalloca_saved] >> metis_tac[]) >>
   qabbrev_tac `snext = s1 with vs_inst_idx := SUC s.vs_inst_idx` >>
@@ -119,7 +119,7 @@ Proof
   qpat_assum `Abbrev (snext = _)`
     (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   Cases_on `marked` >>
-  PURE_REWRITE_TAC [COND_CLAUSES, fmp_stage_rel_def, fmp_stage_rel_with_marks_def] >>
+  PURE_REWRITE_TAC [COND_CLAUSES, fmp_stage_rel_def, fmp_stage_rel_def] >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE [COND_CLAUSES]) >>
   (rpt conj_tac
    >- first_assum ACCEPT_TAC
@@ -155,11 +155,11 @@ Theorem fmp_stage_dalloca_step_with_marks:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>
   ?s1 t1.
     r = OK s1 /\ (!k'. fmp_target_run k' C' fn.fn_name t 4 t1) /\
-    fmp_stage_rel_with_marks D C'
+    fmp_stage_rel D C'
       (if w2n s1.vs_fmp = w2n s.vs_fmp then sm
        else sm |+ ((w2n s.vs_fmp, w2n s1.vs_fmp - w2n s.vs_fmp),
                   (lo, inst.inst_id)))

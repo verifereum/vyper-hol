@@ -103,7 +103,7 @@ Theorem fmp_cov_point_alloc:
     frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     ~s.vs_halted /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
-    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
       stk PG G tn fn s lo u ts /\ fmp_cov_stack C' stk ts stk' /\
     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
     (!i. SUC t.vs_inst_idx <= i /\ i < u.vs_inst_idx ==>
@@ -118,7 +118,7 @@ Theorem fmp_cov_point_alloc:
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' ==>
@@ -133,7 +133,6 @@ Proof
                    stk PG G tn fn inst s sm lo ts restored bb'.
                    _ ==> fmp_cov _ _ _ _ _ _ _ _ _ _`
     (mk_asm "endpoint_cover") >>
-  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `ALL_DISTINCT (fn_labels fn)` by
@@ -162,8 +161,8 @@ Proof
   `s1.vs_current_bb = s.vs_current_bb` by
     metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
   `t1.vs_current_bb = t.vs_current_bb` by
-    (qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
-       (mp_then Any mp_tac fmp_cov_frame_pos o MATCH_MP fmp_stage_rel_with_marks_imp) >>
+    (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
+       (mp_then Any mp_tac fmp_cov_frame_pos) >>
      simp[] >> metis_tac[]) >>
   `t1.vs_inst_idx = t.vs_inst_idx + 4` by
     (qpat_assum `!k. fmp_target_run k _ _ t 4 t1`

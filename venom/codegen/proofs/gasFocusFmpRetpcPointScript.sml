@@ -104,14 +104,14 @@ Theorem focus_fmp_retpc_point:
   o1_fn_shape C fn /\ fn.fn_fmp_signature = NONE /\
   pre_fmp_syntax_ok fn /\ all_reachable fn /\
   active_inst fn inst s /\ inst.inst_opcode = RETPC_PARAM /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = OK s1 ==>
   ?n t1 fn' bb'.
     (n = 1 \/ n = 2) /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
     (!fuel. fmp_target_run fuel C' fn.fn_name t n t1) /\
-    fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
       (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo t1 ts /\
     (if n = 1 then TAKE n (DROP t.vs_inst_idx bb'.bb_instructions) = [inst]
@@ -120,7 +120,6 @@ Theorem focus_fmp_retpc_point:
         set_param_index (SUC s.vs_inst_idx) inst])
 Proof
   strip_tac >>
-  drule_then assume_tac fmp_stage_rel_with_marks_imp >>
   `MEM inst (fn_insts fn)` by
     (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
@@ -239,7 +238,7 @@ Proof
            (drule_then strip_assume_tac) >> simp[]) >>
      qexistsl [`ctx`, `infos`, `runner`, `t`] >>
      simp[] >> metis_tac[]) >>
-  `fmp_frame_rel_with_marks sm fmp0 raw0 (fmp_frame_base raw0 stk) (fmp_frame_lo fmp0 ts)
+  `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk) (fmp_frame_lo fmp0 ts)
      lo F fn fn' PG (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
      (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1` by
     (irule fmpStageRetpcMarksTheory.fmp_retpc_frame_marks >>
@@ -269,10 +268,10 @@ Proof
   `step_taint inst s s1 tn = tn with t_var := set_var_taint tn.t_var inst.inst_outputs {}` by
     (qpat_assum `OK s1 = _` (SUBST1_TAC o SRULE []) >>
      simp[lowerDloadSafetyRetpcEffectsTheory.ld_retpc_taint]) >>
-  qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_with_marks_def]) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
   Cases_on `fmp_stage_root infos ctx fn = NONE` >>
-  fs[fmp_stage_rel_with_marks_def, update_var_def,
+  fs[fmp_stage_rel_def, update_var_def,
      fmpStageFmpStepsRetpcStateTheory.fmp_retpc_shared_write] >>
   gvs[] >> qexists_tac `floor` >> simp[]
 QED

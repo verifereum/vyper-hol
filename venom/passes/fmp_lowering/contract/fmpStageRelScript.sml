@@ -305,6 +305,12 @@ Definition fmp_stage_frontier_def:
       (!b z. FLOOKUP sm (b,z) <> SOME (r.fr_lo,r.fr_site))
 End
 
+Definition fmp_ledger_source_marks_def:
+  fmp_ledger_source_marks seed raw_base s regions <=>
+    !r. MEM r regions ==> ?u. lookup_var r.fr_mark s = SOME u /\
+                             fmp_frontier_rel seed raw_base r.fr_lo u
+End
+
 (* Why: one frame of fn, source state s and target state t of fn', with
    entry fmp eb, entry runner elo and runner lo.  With restored = F, t is
    at the start of the source point's restores; with restored = T (an
@@ -377,10 +383,12 @@ Definition fmp_frame_rel_def:
                    ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
                           fmp_stage_frontier infos fn erased env (live_vars_at live lbl eidx)
                             sm seed raw0 lo regions s.vs_fmp /\
-                          EVERY (\r. seed <= r.fr_lo) regions
+                          EVERY (\r. seed <= r.fr_lo) regions /\
+                          fmp_ledger_source_marks seed raw0 s regions
                  else
                    fmp_stage_frontier infos fn erased env (live_vars_at live lbl eidx)
-                     sm elo eb lo regions s.vs_fmp)))
+                     sm elo eb lo regions s.vs_fmp /\
+                   fmp_ledger_source_marks elo eb s regions)))
 End
 
 Theorem fmp_frame_frontier_le:

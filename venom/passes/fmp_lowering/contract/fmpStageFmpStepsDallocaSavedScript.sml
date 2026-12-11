@@ -54,11 +54,11 @@ Proof
 QED
 
 Theorem fmp_dalloca_frame_extend[local]:
-  (if marked then fmp_frame_rel_with_marks else fmp_frame_rel) sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
+  (if marked then fmp_frame_rel else fmp_frame_rel) sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
   (!k v. FLOOKUP sm k = SOME v ==>
      FLOOKUP (sm |+ ((b,z),(c,id))) k = SOME v) /\
   w2n s.vs_fmp <= b /\ lo <= c ==>
-  (if marked then fmp_frame_rel_with_marks else fmp_frame_rel) (sm |+ ((b,z),(c,id))) fmp0 raw0 eb elo lo
+  (if marked then fmp_frame_rel else fmp_frame_rel) (sm |+ ((b,z),(c,id))) fmp0 raw0 eb elo lo
     restored fn fn' PG G tv s t
 Proof
   strip_tac >>
@@ -86,7 +86,7 @@ Proof
     (rpt gen_tac >> strip_tac >> irule fmp_dalloca_frontier_extend >>
      simp[] >> qexists_tac `t` >> simp[]) >>
   Cases_on `marked` >>
-  gvs[fmp_frame_rel_def, fmp_frame_rel_with_marks_def] >>
+  gvs[fmp_frame_rel_def, fmp_frame_rel_def] >>
   qexistsl_tac [`infos`,`ctx`,`runner`] >> simp[] >>
   (conj_tac >- (irule fmp_dalloca_env_extend >> qexists `sm` >> simp[])) >>
   (conj_tac >- (irule fmp_dalloca_params_extend >> qexists `sm` >> simp[])) >>
@@ -105,16 +105,16 @@ QED
 
 Theorem fmp_dalloca_saved_extend_core:
   !stk ts.
-  (if marked then fmp_saved_rel_with_marks else fmp_saved_rel) C' sm fmp0 raw0 stk ts /\
+  (if marked then fmp_saved_rel else fmp_saved_rel) C' sm fmp0 raw0 stk ts /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= b) stk /\
   fmp_frame_lo fmp0 ts <= c /\
   (!k v. FLOOKUP sm k = SOME v ==>
      FLOOKUP (sm |+ ((b,z),(c,id))) k = SOME v) ==>
-  (if marked then fmp_saved_rel_with_marks else fmp_saved_rel) C' (sm |+ ((b,z),(c,id))) fmp0 raw0 stk ts
+  (if marked then fmp_saved_rel else fmp_saved_rel) C' (sm |+ ((b,z),(c,id))) fmp0 raw0 stk ts
 Proof
   Cases_on `marked` >> Induct >> Cases_on `ts` >>
-  simp[fmp_saved_rel_def, fmp_saved_rel_with_marks_def] >>
-  PairCases_on `h` >> simp[fmp_saved_rel_def, fmp_saved_rel_with_marks_def] >>
+  simp[fmp_saved_rel_def, fmp_saved_rel_def] >>
+  PairCases_on `h` >> simp[fmp_saved_rel_def, fmp_saved_rel_def] >>
   gen_tac >> strip_tac >>
   gvs[EVERY_DEF, fmp_frame_lo_def] >>
   (conj_tac >-
@@ -124,8 +124,8 @@ Proof
      ] >> simp[])) >>
   first_x_assum irule >> simp[] >>
   FIRST [qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac,
-         qpat_x_assum `fmp_frame_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac] >>
-  simp[fmp_frame_rel_def, fmp_frame_rel_with_marks_def] >> rpt strip_tac >> decide_tac
+         qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac] >>
+  simp[fmp_frame_rel_def, fmp_frame_rel_def] >> rpt strip_tac >> decide_tac
 QED
 
 Theorem fmp_dalloca_saved_extend:
@@ -143,21 +143,21 @@ QED
 Triviality fmp_dalloca_saved_core:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  (if marked then fmp_stage_rel_with_marks else fmp_stage_rel) D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  (if marked then fmp_saved_rel_with_marks else fmp_saved_rel) C'
+  (if marked then fmp_stage_rel else fmp_stage_rel) D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
+  (if marked then fmp_saved_rel else fmp_saved_rel) C'
     (if z = 0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id)))
     fmp0 raw0 stk ts
 Proof
   strip_tac >>
   `fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts` by
-    (Cases_on `marked` >> fs[fmp_stage_rel_with_marks_imp]) >>
+    (Cases_on `marked` >> fs[]) >>
   Cases_on `z = 0` >> simp[]
-  >- (Cases_on `marked` >> gvs[fmp_stage_rel_def, fmp_stage_rel_with_marks_def]) >>
+  >- (Cases_on `marked` >> gvs[fmp_stage_rel_def, fmp_stage_rel_def]) >>
   `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk` by
     (drule_all fmp_stage_frame_sites >> simp[]) >>
-  `(if marked then fmp_saved_rel_with_marks else fmp_saved_rel)
+  `(if marked then fmp_saved_rel else fmp_saved_rel)
       C' sm fmp0 raw0 stk ts` by
-    (Cases_on `marked` >> gvs[fmp_stage_rel_def, fmp_stage_rel_with_marks_def]) >>
+    (Cases_on `marked` >> gvs[fmp_stage_rel_def, fmp_stage_rel_def]) >>
   irule (Q.INST [`marked` |-> `marked`] fmp_dalloca_saved_extend_core) >>
   fs[fmp_stage_rel_def] >> conj_tac
   >- (rpt gen_tac >> Cases_on `k` >> Cases_on `v` >> strip_tac >>
@@ -182,8 +182,8 @@ QED
 Theorem fmp_dalloca_saved_with_marks:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  fmp_saved_rel_with_marks C'
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
+  fmp_saved_rel C'
     (if z = 0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id)))
     fmp0 raw0 stk ts
 Proof

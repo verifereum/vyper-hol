@@ -34,7 +34,7 @@ Theorem fmp_cov_point_restored_next[local]:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
   (MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' ==>
@@ -42,7 +42,6 @@ Theorem fmp_cov_point_restored_next[local]:
     (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   `inst.inst_opcode <> SETFMP` by (strip_tac >> fs[MEM, is_terminator_def]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
@@ -109,7 +108,7 @@ Theorem fmp_cov_point_next:
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' ==>
@@ -117,7 +116,6 @@ Theorem fmp_cov_point_next:
     (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   drule_all fmp_stage_active_facts >>
@@ -143,7 +141,7 @@ Proof
             fmpAnalysisDefsTheory.fmp_invoke_target_def, is_terminator_def] >> gvs[]) >>
       `fmp_cov D C C' vs vs' fmp eom stk' fn'
          (t2 with vs_inst_idx := SUC t.vs_inst_idx) \/
-       (?sm1 lo1. fmp_stage_rel_with_marks D C' sm1 (w2n vs'.vs_initial_fmp)
+       (?sm1 lo1. fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp)
           (w2n fmp) eom T stk PG G tn fn s lo1 t ts)` by
         (mp_tac fmp_cov_point_restore >>
          impl_tac >- (simp[] >> fs[arithmeticTheory.ADD_COMM]) >>
@@ -210,15 +208,15 @@ Resume fmp_cov_point_next[unrestored]:
   irule fmp_cov_point_ordinary >>
   conj_tac >-
     (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-     qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _`
-       (assume_tac o MATCH_MP fmp_stage_rel_with_marks_imp) >>
+     qpat_assum `fmp_stage_rel _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _`
+       (assume_tac) >>
      drule_all fmp_cov_target_labels >> strip_tac >>
      drule_all_then ACCEPT_TAC fmp_cov_endpoint_zero) >>
   conj_tac >- (qexistsl_tac [`fuel`, `ti`] >> simp[]) >>
   simp[] >>
   conj_tac >- (qexists_tac `ti'` >> fs[]) >>
   conj_tac >- (qexists_tac `rpolicy` >> first_assum ACCEPT_TAC) >>
-  qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (irule_at Any) >>
   simp[] >>
   qexistsl_tac [`runner`, `inst`, `infos`, `ctx`] >> simp[] >>

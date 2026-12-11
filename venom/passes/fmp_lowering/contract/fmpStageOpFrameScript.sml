@@ -502,7 +502,7 @@ Theorem fmp_stage_op_frame_locked_for:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~is_terminator inst.inst_opcode /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
-  (if with_marks then fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts
+  (if with_marks then fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts
    else fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts) /\
   step_inst k C inst s = OK s1 /\
   (!v. ~MEM v inst.inst_outputs ==>
@@ -539,7 +539,7 @@ Theorem fmp_stage_op_frame_locked_for:
   t1.vs_prev_hashes = t.vs_prev_hashes /\
   t1.vs_initial_fmp = t.vs_initial_fmp /\ t1.vs_fmp = t.vs_fmp ==>
   if with_marks then
-    fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
     (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
     (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
     (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
@@ -566,13 +566,13 @@ Proof
                     `k` |-> `eidx`, `i` |-> `inst`] source_liveness_before) >>
   strip_tac >>
   `~MEM inst.inst_opcode [PHI; RETPC_PARAM]` by fs[] >>
-  fs[fmp_stage_rel_def, fmp_stage_rel_with_marks_def] >>
+  fs[fmp_stage_rel_def, fmp_stage_rel_def] >>
   `fmp_locked_floor C' fmp0 raw0 fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
      lo stk ts floor` by
     (irule fmp_locked_floor_ordinary_suc >> simp[] >> rpt strip_tac >>
      irule fmp_entry_phase_ordinary_suc >>
      metis_tac[fmp_ordinary_root_boundary, MEM]) >>
-  simp[fmp_stage_rel_def, fmp_stage_rel_with_marks_def] >>
+  simp[fmp_stage_rel_def, fmp_stage_rel_def] >>
   (conj_tac >- gvs[]) >>
   (reverse (rpt conj_tac)
    >- gvs[o1LowerDloadSharedTheory.ld_shared_agree_def]
@@ -580,7 +580,7 @@ Proof
   TRY (qpat_assum `fmp0 = w2n vs'.vs_initial_fmp` (SUBST1_TAC o SYM) >>
        qpat_assum `raw0 = w2n fmp` (SUBST1_TAC o SYM) >>
        first_assum ACCEPT_TAC >> NO_TAC) >>
-  fs[fmp_frame_rel_def, fmp_frame_rel_with_marks_def] >>
+  fs[fmp_frame_rel_def, fmp_frame_rel_def] >>
   `fmp_stage_tidx (fmp_stage_plan infos ctx fn)
     (fmp_stage_root_at infos ctx fn s.vs_current_bb)
     s.vs_current_bb (case lookup_block s.vs_current_bb fn.fn_blocks of

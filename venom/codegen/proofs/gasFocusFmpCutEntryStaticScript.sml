@@ -25,7 +25,7 @@ Theorem focus_fmp_cut_entry_static:
     lookup_block lbl fn'.fn_blocks = SOME bb /\
     (!k. fmp_target_run k C4 name
       (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) p t) /\
-    fmp_stage_rel_with_marks D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
       [] [] FEMPTY entry_taint fn s seed t [] /\
     ((p = 0 /\ t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) \/
      (p = 1 /\ ?id bound runner tail.

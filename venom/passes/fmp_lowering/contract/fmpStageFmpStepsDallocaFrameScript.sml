@@ -16,7 +16,7 @@ Theorem fmp_dalloca_frame_at_core:
     FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b + z <= w2n s.vs_fmp) /\
  inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
  step_inst k C inst s = OK s1 /\
- (if marked then fmp_frame_rel_with_marks else fmp_frame_rel) sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
+ (if marked then fmp_frame_rel else fmp_frame_rel) sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
  fmp_stage_lowered infos ctx runner fn fn' /\
  fmp_stage_root infos ctx fn = SOME (rl,rp) /\
@@ -49,7 +49,7 @@ Theorem fmp_dalloca_frame_at_core:
    (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions
    (SUC s.vs_inst_idx) /\
  sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) ==>
- (if marked then fmp_frame_rel_with_marks else fmp_frame_rel) sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
+ (if marked then fmp_frame_rel else fmp_frame_rel) sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
    (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
 Proof
@@ -68,8 +68,8 @@ Proof
     fs[venomWfTheory.wf_function_def, venomInstTheory.fn_labels_def] >>
   FIRST [qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
            (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM]),
-         qpat_x_assum `fmp_frame_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-           (strip_assume_tac o SRULE [fmp_frame_rel_with_marks_def, LET_THM])] >>
+         qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+           (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM])] >>
   `!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm1 k = SOME v` by
     (qx_gen_tac `key` >> qx_gen_tac `value` >>
      PairCases_on `key` >> PairCases_on `value` >> strip_tac >>
@@ -448,7 +448,7 @@ Proof
      irule fmp_ledger_source_marks_frame >> qexistsl [`regions`, `s`] >>
      simp[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
      fs[MEM_MAP] >> metis_tac[]) >>
-  simp[fmp_frame_rel_def, fmp_frame_rel_with_marks_def] >>
+  simp[fmp_frame_rel_def, fmp_frame_rel_def] >>
   qexistsl [`infos`, `ctx`, `runner`] >>
   gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
   conj_tac
@@ -530,7 +530,7 @@ Triviality fmp_dalloca_frame_core:
  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
  ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
  step_inst k C inst s = OK s1 /\
- (if marked then fmp_frame_rel_with_marks else fmp_frame_rel) sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
+ (if marked then fmp_frame_rel else fmp_frame_rel) sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
  eb = fmp_frame_base raw0 stk /\
  fmp_stage_lowered infos ctx runner fn fn' /\
@@ -564,7 +564,7 @@ Triviality fmp_dalloca_frame_core:
    (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions
    (SUC s.vs_inst_idx) /\
  sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) ==>
- (if marked then fmp_frame_rel_with_marks else fmp_frame_rel) sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
+ (if marked then fmp_frame_rel else fmp_frame_rel) sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
    (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
 Proof
@@ -648,7 +648,7 @@ Theorem fmp_dalloca_frame_with_marks:
  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
  ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
  step_inst k C inst s = OK s1 /\
- fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
+ fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
  eb = fmp_frame_base raw0 stk /\
  fmp_stage_lowered infos ctx runner fn fn' /\
@@ -682,7 +682,7 @@ Theorem fmp_dalloca_frame_with_marks:
    (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions
    (SUC s.vs_inst_idx) /\
  sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) ==>
- fmp_frame_rel_with_marks sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
+ fmp_frame_rel sm1 fmp0 raw0 eb elo (lo+z) F fn fn' PG
    (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
 Proof

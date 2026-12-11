@@ -4539,7 +4539,6 @@ Proof
                               `csm`,`clo`,`cu`,`cts`,`cr`,`cbb`] strip_assume_tac)
             assume_tac))
         >- (disj1_tac >>
-            drule_then assume_tac fmp_stage_rel_with_marks_imp >>
             qexistsl_tac [`cstk`,`cpg`,`cg`,`ctn`,`cfn`,`ci`,`cs`,
                           `csm`,`clo`,`cu`,`cts`,`cr`,`cbb`] >> simp[]) >>
         disj2_tac >> first_assum ACCEPT_TAC) >>

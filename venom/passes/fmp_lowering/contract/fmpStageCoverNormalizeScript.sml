@@ -11,7 +11,7 @@ Theorem fmp_cov_from_endpoint:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo u ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\
@@ -31,7 +31,7 @@ Proof
       active_inst fn inst0 s0 /\ ~s0.vs_halted /\
       (restored0 ==> MEM inst0.inst_opcode [DALLOCA; INVOKE] \/
                      is_terminator inst0.inst_opcode) /\
-      fmp_stage_rel_with_marks D C' sm0 (w2n vs'.vs_initial_fmp)
+      fmp_stage_rel D C' sm0 (w2n vs'.vs_initial_fmp)
         (w2n fmp) eom restored0 stk PG G0 tn0 fn s0 lo u ts ==>
       ?G1 tn1 inst1 s1 sm1 restored1.
         frame_reachable vs C stk PG G1 tn1 fn inst1 s1 /\
@@ -39,7 +39,7 @@ Proof
         inst1.inst_opcode <> SETFMP /\
         (restored1 ==> MEM inst1.inst_opcode [DALLOCA; INVOKE] \/
                        is_terminator inst1.inst_opcode) /\
-        fmp_stage_rel_with_marks D C' sm1 (w2n vs'.vs_initial_fmp)
+        fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp)
           (w2n fmp) eom restored1 stk PG G1 tn1 fn s1 lo u ts`
     suffices_by
       (disch_then (qspecl_then [`LENGTH (fn_insts fn) - s.vs_inst_idx`,
@@ -77,10 +77,10 @@ Proof
        metis_tac[frame_reachable_next] >>
      `~(post with vs_inst_idx := SUC s0.vs_inst_idx).vs_halted` by
        simp[Abbr `post`] >>
-     `fmp_stage_rel_with_marks D C' sm0 (w2n vs'.vs_initial_fmp)
+     `fmp_stage_rel D C' sm0 (w2n vs'.vs_initial_fmp)
        (w2n fmp) eom F stk PG G0 tn0 fn s0 lo u ts` by
        (qpat_assum `~restored0` (fn th =>
-          qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ restored0 _ _ _ _ _ _ _ _ _`
+          qpat_assum `fmp_stage_rel _ _ _ _ _ _ restored0 _ _ _ _ _ _ _ _ _`
             (ACCEPT_TAC o PURE_REWRITE_RULE [EQF_INTRO th]))) >>
      drule_all (SRULE [] (Q.INST
        [`fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`]

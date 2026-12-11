@@ -110,7 +110,6 @@ Proof
         (qpat_x_assum `!k. fmp_target_run _ _ _ _ _ _` (qspec_then `0` mp_tac) >>
          simp[] >> strip_tac >> drule fmp_target_run_zero >> simp[]) >>
       qpat_x_assum `t1 = t` SUBST_ALL_TAC >>
-      drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
       drule_all fmp_external_point_origin >> strip_tac >> gvs[] >>
       qexistsl_tac [`stk`,`PG`,`G`,`tn`,`fn`,`s`,`sm`,`lo`,`ts`,`restored`] >> simp[] >>
       fs[fmp_stage_rel_def,ld_shared_agree_def] >> metis_tac[LIST_REL_LENGTH]) >>

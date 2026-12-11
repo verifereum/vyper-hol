@@ -47,7 +47,7 @@ Theorem fmp_cov_point_ordinary:
     frame_reachable vs C stk PG G tn fn inst s /\
     active_inst fn inst s /\ ~s.vs_halted /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
-    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
       stk PG G tn fn s lo u ts /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     fmp_cov_stack C' stk ts stk' /\ active_inst fn' ti' u ==>
@@ -65,7 +65,7 @@ Theorem fmp_cov_point_ordinary:
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> RETPC_PARAM /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\
@@ -80,7 +80,6 @@ Theorem fmp_cov_point_ordinary:
     (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `pre_fmp_opcode inst.inst_opcode /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\
@@ -158,7 +157,7 @@ Proof
   first_x_assum drule >> strip_tac >>
   first_x_assum (qspec_then `F` irule) >> simp[] >>
   conj_tac >- metis_tac[] >>
-  qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ (_ with vs_inst_idx := _) _ _ _`
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ (_ with vs_inst_idx := _) _ _ _`
     (irule_at Any) >> simp[] >> metis_tac[]
 QED
 

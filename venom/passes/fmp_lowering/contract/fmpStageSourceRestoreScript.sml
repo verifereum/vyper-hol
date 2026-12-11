@@ -118,7 +118,7 @@ Proof
 QED
 
 Triviality marked_frame_restrict:
-  fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
   (!v x b z. FLOOKUP s.vs_vars v = SOME x /\
      MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
        s.vs_current_bb
@@ -130,10 +130,10 @@ Triviality marked_frame_restrict:
   (!k b z. k < LENGTH s.vs_params /\ k < LENGTH PG /\
      EL k PG = SOME (b,z) /\ 0 < z ==>
      FLOOKUP (DRESTRICT sm keep) (b,z) = FLOOKUP sm (b,z)) ==>
-  fmp_frame_rel_with_marks (DRESTRICT sm keep) fmp0 raw0 eb elo lo restored
+  fmp_frame_rel (DRESTRICT sm keep) fmp0 raw0 eb elo lo restored
     fn fn' PG G tv s t
 Proof
-  rw[fmp_frame_rel_with_marks_def] >>
+  rw[fmp_frame_rel_def] >>
   `!b z c id. FLOOKUP (DRESTRICT sm keep) (b,z) = SOME (c,id) ==>
     (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)` by
     (simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> rpt strip_tac >> res_tac >> simp[]) >>
@@ -156,7 +156,7 @@ Proof
 QED
 
 Theorem fmp_saved_rel_with_marks_drestrict:
-  fmp_saved_rel_with_marks C' sm fmp0 raw0 stk ts /\
+  fmp_saved_rel C' sm fmp0 raw0 stk ts /\
   (!f v x b z. MEM f stk /\ FLOOKUP f.cf_state.vs_vars v = SOME x /\
      MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
        f.cf_state.vs_current_bb
@@ -168,12 +168,12 @@ Theorem fmp_saved_rel_with_marks_drestrict:
   (!f k b z. MEM f stk /\ k < LENGTH f.cf_state.vs_params /\
      k < LENGTH f.cf_params /\ EL k f.cf_params = SOME (b,z) /\
      0 < z ==> FLOOKUP (DRESTRICT sm keep) (b,z) = FLOOKUP sm (b,z)) ==>
-  fmp_saved_rel_with_marks C' (DRESTRICT sm keep) fmp0 raw0 stk ts
+  fmp_saved_rel C' (DRESTRICT sm keep) fmp0 raw0 stk ts
 Proof
   qid_spec_tac `ts` >> Induct_on `stk` >>
-  Cases_on `ts` >> simp[fmp_saved_rel_with_marks_def] >>
-  rpt strip_tac >> rename1 `fmp_saved_rel_with_marks _ _ _ _ (_ :: _) (saved :: _)` >>
-  PairCases_on `saved` >> gvs[fmp_saved_rel_with_marks_def] >>
+  Cases_on `ts` >> simp[fmp_saved_rel_def] >>
+  rpt strip_tac >> rename1 `fmp_saved_rel _ _ _ _ (_ :: _) (saved :: _)` >>
+  PairCases_on `saved` >> gvs[fmp_saved_rel_def] >>
   conj_tac
   >- (irule marked_frame_restrict >> metis_tac[]) >>
   first_x_assum irule >> metis_tac[MEM]
@@ -226,12 +226,12 @@ Triviality source_restore_frame:
               (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s st.frs_stack) /\
   step_inst k C inst s = OK s1 /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_frame_rel_with_marks sm fmp0 raw0 (fmp_frame_base raw0 stk)
+  fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
     elo lo F fn fn' PG G tn.t_var s t /\
   fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp ==>
   ?r a. inst.inst_operands = [Var r.fr_mark] /\ inst.inst_outputs = [] /\
     lookup_var r.fr_mark s = SOME a /\ raw0 <= w2n a /\
-    fmp_frame_rel_with_marks
+    fmp_frame_rel
       (DRESTRICT sm {key | FST key + SND key <= w2n a /\
                            sm ' key <> (r.fr_lo,r.fr_site)})
       fmp0 raw0 (fmp_frame_base raw0 stk) elo lo F fn fn' PG G tn.t_var
@@ -254,8 +254,8 @@ Proof
      qexists `bb` >> simp[] >>
      metis_tac[venomExecProofsTheory.wf_lookup_block]) >>
   pop_assum strip_assume_tac >>
-  qpat_x_assum `fmp_frame_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o SRULE [fmp_frame_rel_with_marks_def, LET_THM]) >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM]) >>
   drule_all source_restore_real_root >> strip_tac >>
   `?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp)` by
     fs[optionTheory.IS_SOME_EXISTS, pairTheory.EXISTS_PROD] >>
@@ -362,7 +362,7 @@ Proof
      simp[fmp_stage_frontier_def] >> disj2_tac >>
      qexistsl_tac [`block'`, `s.vs_inst_idx`] >>
      fs[venomInstTheory.get_instruction_def, oEL_THM]) >>
-  simp[fmp_frame_rel_with_marks_def] >> qexistsl_tac [`infos`, `ctx`, `runner`] >>
+  simp[fmp_frame_rel_def] >> qexistsl_tac [`infos`, `ctx`, `runner`] >>
   gvs[lookup_var_def, fmp_frame_covers_drestrict, fmp_ledger_link_drestrict,
       fmp_env_rel_def, fmp_params_rel_def, Abbr `live`] >>
   conj_tac >-
@@ -406,9 +406,9 @@ Theorem fmp_stage_source_restore_stutter_at:
      (!b z. MEM (SOME (b,z)) f.cf_params /\ 0 < z ==>
         b + z <= fmp_frame_base raw0 stk)) /\
   step_inst k C inst s = OK s1 /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
   ?r. inst.inst_operands = [Var r.fr_mark] /\
-    fmp_stage_rel_with_marks D C'
+    fmp_stage_rel D C'
       (DRESTRICT sm {key | FST key + SND key <= w2n s1.vs_fmp /\
                            sm ' key <> (r.fr_lo,r.fr_site)})
       fmp0 raw0 eom F stk PG
@@ -416,15 +416,15 @@ Theorem fmp_stage_source_restore_stutter_at:
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo t ts
 Proof
   strip_tac >>
-  qpat_x_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o SRULE [fmp_stage_rel_with_marks_def]) >>
+  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_stage_rel_def]) >>
   drule_all source_restore_frame >> strip_tac >>
   drule_all fmp_source_restore_effect >>
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
   qexists `r` >> simp[] >>
   qabbrev_tac `keep = {key | FST key + SND key <= w2n a /\
                             sm ' key <> (r.fr_lo,r.fr_site)}` >>
-  `fmp_saved_rel_with_marks C' (DRESTRICT sm keep) fmp0 raw0 stk ts` by
+  `fmp_saved_rel C' (DRESTRICT sm keep) fmp0 raw0 stk ts` by
     (irule fmp_saved_rel_with_marks_drestrict >> simp[] >>
      conj_tac
      >- (rpt strip_tac >>
@@ -460,7 +460,7 @@ Proof
       fmp_sites_ok (DRESTRICT sm keep) seed raw0 lo a` by
     (simp[Abbr `keep`] >> metis_tac[fmp_source_restore_cut_map]) >>
   `fmp_sites_ok (DRESTRICT sm keep) fmp0 raw0 lo a` by res_tac >>
-  gvs[fmp_stage_rel_with_marks_def, ld_shared_agree_def] >>
+  gvs[fmp_stage_rel_def, ld_shared_agree_def] >>
   qexists `floor` >> simp[] >> conj_tac
   >- (Cases_on `floor` >> fs[]) >>
   irule ld_memory_agree_mono >> goal_assum (drule_at Any) >>
@@ -473,9 +473,9 @@ Theorem fmp_stage_source_restore_stutter:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = SETFMP /\
   step_inst k C inst s = OK s1 /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
   ?r. inst.inst_operands = [Var r.fr_mark] /\
-    fmp_stage_rel_with_marks D C'
+    fmp_stage_rel D C'
       (DRESTRICT sm {key | FST key + SND key <= w2n s1.vs_fmp /\
                            sm ' key <> (r.fr_lo,r.fr_site)})
       fmp0 raw0 eom F stk PG

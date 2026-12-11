@@ -59,7 +59,7 @@ Triviality fmp_return_caller_frame:
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   (if marked then
-     fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t
+     fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t
    else fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t) /\
   ret.iret_adopt_fmp = NONE /\ ret'.iret_adopt_fmp = NONE /\
   ret'.iret_values = ret.iret_values /\
@@ -69,7 +69,7 @@ Triviality fmp_return_caller_frame:
   ?j t1. active_inst fn' j t /\ j.inst_outputs = inst.inst_outputs /\
     bind_outputs j.inst_outputs ret'.iret_values
       (adopt_return_fmp ret' (merge_callee_state t te)) = SOME t1 /\
-    (if marked then fmp_frame_rel_with_marks else fmp_frame_rel)
+    (if marked then fmp_frame_rel else fmp_frame_rel)
       sm fmp0 raw0 eb elo lo F fn fn' PG
       (DRESTRICT G (COMPL (set inst.inst_outputs)))
       (DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
@@ -79,13 +79,8 @@ Proof
   Cases_on `marked` >> simp[] >>
   (strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   drule_all fmp_return_caller_source_facts >> strip_tac >>
-  FIRST
-    [qpat_assum `fmp_frame_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-       (fn th =>
-         (assume_tac (MATCH_MP fmp_frame_rel_with_marks_imp th) >>
-          strip_assume_tac (SRULE [fmp_frame_rel_with_marks_def, LET_THM] th))),
-     qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-       (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM])] >>
+  qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM]) >>
   drule_all fmp_return_saved_invoke_boundary >> strip_tac >>
   `EVERY wf_function C.ctx_functions` by
     gvs[fmp_stage_ctx_def, o1PassContractTheory.o1_ctx_shape_def,
@@ -171,7 +166,7 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- metis_tac[] >>
-  simp[fmp_frame_rel_def, fmp_frame_rel_with_marks_def] >>
+  simp[fmp_frame_rel_def, fmp_frame_rel_def] >>
   qexistsl_tac [`infos`,`ctx`,`runner`] >>
   `s1.vs_current_bb = s.vs_current_bb /\ t1.vs_current_bb = t.vs_current_bb /\
    s1.vs_prev_bb = t1.vs_prev_bb /\ s1.vs_call_ctx = t1.vs_call_ctx /\
@@ -339,7 +334,7 @@ Triviality fmp_return_caller_with_marks:
   frame_reachable vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
   ret.iret_adopt_fmp = NONE /\ ret'.iret_adopt_fmp = NONE /\
   ret'.iret_values = ret.iret_values /\
   bind_outputs inst.inst_outputs ret.iret_values
@@ -348,7 +343,7 @@ Triviality fmp_return_caller_with_marks:
   ?j t1. active_inst fn' j t /\ j.inst_outputs = inst.inst_outputs /\
     bind_outputs j.inst_outputs ret'.iret_values
       (adopt_return_fmp ret' (merge_callee_state t te)) = SOME t1 /\
-    fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo F fn fn' PG
+    fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
       (DRESTRICT G (COMPL (set inst.inst_outputs)))
       (DRESTRICT tn.t_var (COMPL (set inst.inst_outputs)))
       (s1 with vs_inst_idx := SUC s.vs_inst_idx)
@@ -360,9 +355,9 @@ QED
 Triviality fmp_return_saved_with_marks_restrict:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\
-  fmp_saved_rel_with_marks C' sm fmp0 raw0 stk ts /\
+  fmp_saved_rel C' sm fmp0 raw0 stk ts /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= cut) stk ==>
-  fmp_saved_rel_with_marks C' (DRESTRICT sm {key | FST key < cut}) fmp0 raw0 stk ts
+  fmp_saved_rel C' (DRESTRICT sm {key | FST key < cut}) fmp0 raw0 stk ts
 Proof
   strip_tac >> irule fmp_saved_rel_with_marks_drestrict >> simp[] >> conj_tac
   >- (rpt strip_tac >> `b < cut` suffices_by simp[FLOOKUP_DRESTRICT] >>
@@ -381,7 +376,7 @@ Theorem fmp_stage_invoke_return_with_marks:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C (f::stk) PG G tn fn rinst s /\
   active_inst fn rinst s /\ ~s.vs_halted /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
+  fmp_stage_rel D C' sm fmp0 raw0 eom T (f::stk) PG G tn fn s lo t
     ((tc,lc)::ts) /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' rinst' t /\
@@ -398,7 +393,7 @@ Theorem fmp_stage_invoke_return_with_marks:
     active_inst fc' ivk' tc /\
     bind_outputs ivk'.inst_outputs ret'.iret_values
       (adopt_return_fmp ret' (merge_callee_state tc t_end)) = SOME t' /\
-    fmp_stage_rel_with_marks D C'
+    fmp_stage_rel D C'
       (DRESTRICT sm {key | FST key < w2n f.cf_state.vs_fmp})
       fmp0 raw0 eom F stk f.cf_params
       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
@@ -410,7 +405,6 @@ Proof
   strip_tac >>
   `s.vs_call_ctx = f.cf_state.vs_call_ctx` by
     (drule ptr_reachable_stack_call_ctx >> simp[]) >>
-  drule fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_stage_ret_exec >> strip_tac >> gvs[] >>
   `?tn0. tn0.t_var = f.cf_tvar /\
     frame_reachable vs C stk f.cf_params f.cf_prov tn0
@@ -421,16 +415,16 @@ Proof
     (mp_tac (Q.INST [`pre` |-> `[]`, `rest` |-> `stk`,
                       `inst` |-> `rinst`] fmp_stage_saved_facts) >>
      simp[] >> metis_tac[]) >>
-  `fmp_saved_rel_with_marks C' (DRESTRICT sm {key | FST key < w2n f.cf_state.vs_fmp})
+  `fmp_saved_rel C' (DRESTRICT sm {key | FST key < w2n f.cf_state.vs_fmp})
       (w2n vs'.vs_initial_fmp) (w2n fmp) (f::stk) ((tc,lc)::ts)` by
     (irule fmp_return_saved_with_marks_restrict >> simp[] >>
-     conj_tac >- fs[fmp_stage_rel_with_marks_def] >> metis_tac[]) >>
-  fs[fmp_saved_rel_with_marks_def] >>
+     conj_tac >- fs[fmp_stage_rel_def] >> metis_tac[]) >>
+  fs[fmp_saved_rel_def] >>
   drule_at (Pos (el 2)) fmp_return_caller_with_marks >> simp[] >>
   disch_then drule_all >>
   disch_then (qspec_then `t` strip_assume_tac) >>
   qexistsl_tac [`j`,`t1`] >> simp[] >>
-  simp[fmp_stage_rel_with_marks_def] >>
+  simp[fmp_stage_rel_def] >>
   qspec_then `\u. u with vs_vars := FEMPTY` mp_tac
     venomInstProofs1Theory.bind_outputs_preserves >>
   simp[update_var_def] >> disch_then imp_res_tac >>

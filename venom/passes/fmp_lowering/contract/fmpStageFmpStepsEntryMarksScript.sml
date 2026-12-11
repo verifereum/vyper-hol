@@ -22,7 +22,7 @@ Theorem fmp_stage_entry_with_marks:
     (!k. fmp_target_run k C' name
            (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
                         vs_inst_idx := 0 |>) n t1) /\
-    fmp_stage_rel_with_marks D C' FEMPTY (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel D C' FEMPTY (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       [] [] FEMPTY entry_taint fn s1 lo t1 [] /\
     ((n = 0 /\ t1 = (vs' with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) \/
      (n = 1 /\ ?id bound runner tail.

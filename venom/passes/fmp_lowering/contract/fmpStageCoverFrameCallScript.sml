@@ -12,7 +12,7 @@ Theorem fmp_cov_call_point:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
   ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\ active_inst fn' ti t /\
@@ -23,7 +23,7 @@ Theorem fmp_cov_call_point:
   ?stk1 PG1 G1 tn1 fn1 inst1 s1.
     frame_reachable vs C stk1 PG1 G1 tn1 fn1 inst1 s1 /\
     active_inst fn1 inst1 s1 /\ ~s1.vs_halted /\
-    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk1 PG1 G1 tn1 fn1 s1 lo t1 ((t,lo)::ts) /\
     lookup_function fn1.fn_name C'.ctx_functions = SOME callee' /\
     fmp_cov_stack C' stk1 ((t,lo)::ts)
@@ -39,7 +39,7 @@ Proof
     [`fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`,
      `ivk'` |-> `ti`] fmp_stage_invoke_call_with_marks)) >>
   strip_tac >>
-  rename1 `fmp_stage_rel_with_marks _ _ _ _ _ _ F _ _ _ _ _ _ _ t2 _` >>
+  rename1 `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ t2 _` >>
   gvs[] >>
   `t2 = t1` by
     (gvs[enters_block_def] >> metis_tac[]) >>

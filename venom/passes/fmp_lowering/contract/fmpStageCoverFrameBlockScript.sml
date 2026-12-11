@@ -19,7 +19,7 @@ Theorem fmp_cov_block_point:
   enters_block fn' t2 t3 /\ active_inst fn' ti' t3 /\
   frame_reachable vs C stk PG G tn fn ti s /\ active_inst fn ti s /\
   ~s.vs_halted /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' ==>
@@ -30,13 +30,12 @@ Theorem fmp_cov_block_point:
       SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
     frame_reachable vs C stk PG G1 tn1 fn inst s1 /\
     active_inst fn inst s1 /\
-    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk PG G1 tn1 fn s1 next_lo u ts /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     fmp_cov_stack C' stk ts stk'
 Proof
   strip_tac >>
-  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   `MEM ti.inst_opcode [JMP; JNZ; DJMP]` by
     metis_tac[step_ok_terminator_jump, MEM] >>
   `terminates (step_inst fuel C' ti t)` by simp[terminates_def] >>
@@ -70,7 +69,7 @@ Proof
      (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
        SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
      (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
-     fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
        stk PG (entry_prov fn (jump_to lbl s) G)
        (entry_taint_vars fn (jump_to lbl s) tn) fn s1 next_lo t1 ts` by
     (mp_tac (Q.INST [`k` |-> `fuel`, `lbl` |-> `lbl`,

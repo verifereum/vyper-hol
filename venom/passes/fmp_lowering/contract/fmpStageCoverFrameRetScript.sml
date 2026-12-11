@@ -19,7 +19,7 @@ Theorem fmp_cov_ret_point:
   active_inst fn' ri t /\
   frame_reachable vs C stk PG G tn fn ri s /\ active_inst fn ri s /\
   ~s.vs_halted /\ ri.inst_opcode = RET /\
-  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts (g::stk') /\
@@ -30,14 +30,13 @@ Theorem fmp_cov_ret_point:
   ?stk0 PG0 G0 tn0 fn0 inst0 s0 sm0 lo0 ts0.
     frame_reachable vs C stk0 PG0 G0 tn0 fn0 inst0 s0 /\
     active_inst fn0 inst0 s0 /\ ~s0.vs_halted /\
-    fmp_stage_rel_with_marks D C' sm0 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel D C' sm0 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk0 PG0 G0 tn0 fn0 s0 lo0
       (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) ts0 /\
     lookup_function fn0.fn_name C'.ctx_functions = SOME g.cf_fn /\
     fmp_cov_stack C' stk0 ts0 stk'
 Proof
   rpt strip_tac >>
-  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   Cases_on `stk` >> fs[fmp_cov_stack_def] >>
   Cases_on `ts` >> fs[fmp_cov_stack_def] >>
   rename1 `fmp_cov_stack C' (f::fs) (p::ps) (g::stk')` >>
@@ -58,8 +57,8 @@ Proof
       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
     (irule frame_reachable_ret >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels g.cf_fn)` by
-    (qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
-       (assume_tac o MATCH_MP fmp_stage_rel_with_marks_imp) >>
+    (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
+       (assume_tac) >>
      qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _` kall_tac >>
      drule_all fmp_cov_target_labels >> simp[]) >>
   `ivk' = g.cf_inst` by

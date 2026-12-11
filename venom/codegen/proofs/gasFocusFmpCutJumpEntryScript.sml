@@ -156,7 +156,7 @@ Theorem focus_fmp_cut_jump_segment:
   ~sb.vs_halted /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   ptr_use_static_ok P (fn_pv P fn) bi /\ FDOM G SUBSET fn_pv P fn /\
   taint_ok fn tn bi sb /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\
   enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
   active_inst fn' bi tb /\
@@ -168,12 +168,11 @@ Theorem focus_fmp_cut_jump_segment:
     (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
       SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
     (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
-    fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
       (entry_prov fn (jump_to lbl sb) G)
       (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
 Proof
   strip_tac >>
-  drule_then assume_tac fmp_stage_rel_with_marks_imp >>
   `wf_function fn /\ wf_function fn'` by
     (gvs[o1_fn_shape_def, o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM]) >>

@@ -29,7 +29,7 @@ Theorem fmp_stage_restore_for:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
-  (if with_marks then fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts
+  (if with_marks then fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts
    else fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts) ==>
   ?n t1 lo'.
     (!k. fmp_target_run k C' fn.fn_name t n t1) /\ lo' <= lo /\
@@ -39,7 +39,7 @@ Theorem fmp_stage_restore_for:
        lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
        (EL t.vs_inst_idx bb'.bb_instructions).inst_opcode = ASSIGN) /\
     (if with_marks then
-       fmp_stage_rel_with_marks D C'
+       fmp_stage_rel D C'
       (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < lo'})
       fmp0 raw0 eom T stk PG G tn fn s lo' t1 ts
      else
@@ -50,8 +50,8 @@ Proof
   DISJ_CASES_TAC (Q.SPEC `with_marks` BOOL_CASES_AX) >>
   qpat_assum `with_marks = _` (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
   strip_tac >>
-  TRY (qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (assume_tac o MATCH_MP fmp_stage_rel_with_marks_imp)) >>
+  TRY (qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (assume_tac)) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
     gvs[o1_fn_shape_def, venomWfTheory.wf_function_def,
@@ -61,13 +61,13 @@ Proof
         inst = EL s.vs_inst_idx bb.bb_instructions` by
     (gvs[contextCodegenRelTheory.active_inst_def] >>
      metis_tac[venomExecPropsTheory.MEM_lookup_block]) >>
-  (qpat_x_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-      (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_with_marks_def]) ORELSE
+  (qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+      (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) ORELSE
    qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
       (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def])) >>
   `fmp_saved_rel C' sm fmp0 raw0 stk ts` by fs[fmp_stage_rel_def] >>
-  (qpat_x_assum `fmp_frame_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-     (mp_tac o REWRITE_RULE [fmp_frame_rel_with_marks_def, LET_THM]) ORELSE
+  (qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+     (mp_tac o REWRITE_RULE [fmp_frame_rel_def, LET_THM]) ORELSE
    qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
      (mp_tac o REWRITE_RULE [fmp_frame_rel_def, LET_THM])) >>
   simp[] >> strip_tac >>
@@ -225,7 +225,7 @@ Proof
         (simp[NoAsms, Abbr `sm'`] >>
          qpat_assum `raw0 = w2n fmp` SUBST1_TAC >>
          irule fmp_restore_saved_rel >> gvs[Abbr `elo`] >> metis_tac[]) >>
-      `with_marks ==> fmp_saved_rel_with_marks C' sm' fmp0 raw0 stk ts` by
+      `with_marks ==> fmp_saved_rel C' sm' fmp0 raw0 stk ts` by
         (strip_tac >> simp[NoAsms, Abbr `sm'`] >>
          irule fmp_saved_rel_with_marks_drestrict >>
          rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
@@ -291,7 +291,7 @@ Proof
               (mp_tac o Q.SPEC `LAST ps` o REWRITE_RULE [EVERY_MEM]) >> simp[LAST_MEM]) >>
          simp[Abbr `cut`] >> qpat_assum `regions = ps ++ ks` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
          drule_all fmp_restore_frontier_cut >> simp[]) >>
-      `if with_marks then fmp_frame_rel_with_marks sm' fmp0 raw0 eb elo cut T fn fn' PG G tn.t_var s t1
+      `if with_marks then fmp_frame_rel sm' fmp0 raw0 eb elo cut T fn fn' PG G tn.t_var s t1
         else fmp_frame_rel sm' fmp0 raw0 eb elo cut T fn fn' PG G tn.t_var s t1` by
         (mp_tac (Q.INST [`ctx` |-> `ctx`, `env` |-> `env`, `infos` |-> `infos`,
            `insts` |-> `bb.bb_instructions`, `ks` |-> `ks`, `lo` |-> `lo`,
@@ -492,11 +492,11 @@ Proof
       pop_assum (SUBST1_TAC o SYM) >>
       qpat_assum `fmp0 = w2n vs'.vs_initial_fmp` (SUBST1_TAC o SYM) >>
       qpat_assum `raw0 = w2n fmp` (SUBST1_TAC o SYM) >>
-      simp[NoAsms, fmp_stage_rel_def, fmp_stage_rel_with_marks_def] >>
+      simp[NoAsms, fmp_stage_rel_def, fmp_stage_rel_def] >>
       conj_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
       conj_tac
       >- (qexists_tac `fn'` >> conj_tac >- first_assum ACCEPT_TAC >>
-          qpat_x_assum `if with_marks then fmp_frame_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _
+          qpat_x_assum `if with_marks then fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _
                        else fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
           simp[NoAsms, Abbr `eb`, Abbr `elo`] >>
           qpat_assum `raw0 = w2n fmp` (pure_rewrite_tac o single o SYM) >>
@@ -505,7 +505,7 @@ Proof
                  qpat_assum `~with_marks` (fn th => simp[NoAsms, th])]) >>
       conj_tac
       >- (first_assum ACCEPT_TAC ORELSE
-          qpat_assum `with_marks ==> fmp_saved_rel_with_marks C' sm' fmp0 raw0 stk ts`
+          qpat_assum `with_marks ==> fmp_saved_rel C' sm' fmp0 raw0 stk ts`
             (drule_then ACCEPT_TAC)) >>
       simp[NoAsms, Abbr `t1`, update_var_def] >> conj_tac
       >- (qexists_tac `floor'` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -516,7 +516,7 @@ Proof
       conj_tac >> first_assum ACCEPT_TAC
    ) >>
      `if with_marks then
-          fmp_frame_rel_with_marks sm (w2n vs'.vs_initial_fmp) (w2n s.vs_initial_fmp)
+          fmp_frame_rel sm (w2n vs'.vs_initial_fmp) (w2n s.vs_initial_fmp)
         (fmp_frame_base (w2n s.vs_initial_fmp) stk)
         (fmp_frame_lo (w2n vs'.vs_initial_fmp) ts) lo T
         fn fn' PG G tn.t_var s t
@@ -547,7 +547,7 @@ Proof
         simp[NoAsms]) >>
      `DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < lo} = sm` by
        metis_tac[fmpStageFmpStepsLedgerRestrictTheory.fmp_restrict_identity] >>
-     qexistsl [`0`, `t`, `lo`] >> simp[fmp_stage_rel_def, fmp_stage_rel_with_marks_def] >>
+     qexistsl [`0`, `t`, `lo`] >> simp[fmp_stage_rel_def, fmp_stage_rel_def] >>
      reverse conj_tac >- metis_tac[] >>
      `wf_function fn` by fs[o1_fn_shape_def] >>
      drule_all fmp_restore_idle_bound >> strip_tac >>
@@ -562,7 +562,7 @@ Theorem fmp_stage_restore_with_marks:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
   ?n t1 lo'.
     (!k. fmp_target_run k C' fn.fn_name t n t1) /\ lo' <= lo /\
     n <= 1 /\
@@ -570,7 +570,7 @@ Theorem fmp_stage_restore_with_marks:
      ?fn' bb'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
        lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
        (EL t.vs_inst_idx bb'.bb_instructions).inst_opcode = ASSIGN) /\
-    fmp_stage_rel_with_marks D C'
+    fmp_stage_rel D C'
       (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < lo'})
       fmp0 raw0 eom T stk PG G tn fn s lo' t1 ts
 Proof

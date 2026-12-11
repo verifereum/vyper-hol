@@ -640,7 +640,7 @@ Theorem focus_fmp_cut_restore_prefix:
                dalloca_no_wrap inst s) /\
   frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   active_inst fn inst s /\ ~s.vs_halted /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
   ?fn' bb bb' infos ctx runner i d u cut.
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     fmp_stage_lowered infos ctx runner fn fn' /\
@@ -661,7 +661,7 @@ Theorem focus_fmp_cut_restore_prefix:
          EL i bb'.bb_instructions = mk_inst id ASSIGN [Var target] [runner] /\
          lookup_var target t = SOME value /\
          u = (update_var runner value t) with vs_inst_idx := SUC i) /\
-    fmp_stage_rel_with_marks D C'
+    fmp_stage_rel D C'
       (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut})
       fmp0 raw0 eom T stk PG G tn fn s cut u ts
 Proof
@@ -679,20 +679,20 @@ Proof
   `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
     metis_tac[venomExecProofsTheory.lookup_block_MEM,
               venomExecProofsTheory.lookup_block_label] >>
-  drule_then (assume_tac o cj 3 o REWRITE_RULE [fmp_stage_rel_def])
-    fmp_stage_rel_with_marks_imp >>
-  qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_with_marks_def]) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (assume_tac o cj 3 o REWRITE_RULE [fmp_stage_rel_def]) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
   qabbrev_tac `eb = fmp_frame_base raw0 stk` >>
   qabbrev_tac `elo = fmp_frame_lo fmp0 ts` >>
-  qpat_assum `fmp_frame_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [fmp_frame_rel_with_marks_def]) >>
+  qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [fmp_frame_rel_def]) >>
   simp[] >> strip_tac >>
   qpat_x_assum `s.vs_current_bb = t.vs_current_bb` (assume_tac o SYM) >>
   Cases_on `FLOOKUP (fmp_stage_plan infos ctx fn) (s.vs_current_bb,s.vs_inst_idx)`
   >- (`~((s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn))` by
         metis_tac[FLOOKUP_DEF, optionTheory.NOT_SOME_NONE] >>
-      `fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t` by
+      `fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t` by
         (mp_tac (SIMP_RULE bool_ss [COND_CLAUSES]
            (Q.INST [`with_marks` |-> `T`, `tv` |-> `tn.t_var`]
              fmp_restore_idle_frame_for)) >>
@@ -705,9 +705,9 @@ Proof
         (irule fmp_restore_target_run_zero >> qexistsl [`bb'`, `fn'`] >> simp[]) >>
       `DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < lo} = sm` by
         metis_tac[fmp_restrict_identity] >>
-      `fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts` by
+      `fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts` by
         (unabbrev_all_tac >> qpat_x_assum `raw0 = _` SUBST_ALL_TAC >>
-         simp[fmp_stage_rel_with_marks_def] >> qexists `floor` >> simp[]) >>
+         simp[fmp_stage_rel_def] >> qexists `floor` >> simp[]) >>
       qpat_x_assum `raw0 = _` SUBST_ALL_TAC >>
       qexistsl [`bb'`, `infos`, `ctx`, `runner`, `0`, `t`, `lo`] >> simp[]) >>
   rename1 `FLOOKUP _ _ = SOME target` >>
@@ -913,7 +913,7 @@ Proof
        `s` |-> `s`] cut_restore_saved_bounds) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
-  `fmp_saved_rel_with_marks C' sm' fmp0 raw0 stk ts` by
+  `fmp_saved_rel C' sm' fmp0 raw0 stk ts` by
     (simp[NoAsms, Abbr `sm'`] >> irule fmp_saved_rel_with_marks_drestrict >>
      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
        (rpt strip_tac >>
@@ -973,7 +973,7 @@ Proof
      qpat_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _` drule >> simp[NoAsms]) >>
   `EVERY (\r. elo <= r.fr_lo) ks` by
     (qpat_x_assum `EVERY (\r. elo <= r.fr_lo) (ps ++ ks)` mp_tac >> simp[NoAsms, EVERY_APPEND]) >>
-  `fmp_frame_rel_with_marks sm' fmp0 raw0 eb elo cut T fn fn' PG G tn.t_var s t1` by
+  `fmp_frame_rel sm' fmp0 raw0 eb elo cut T fn fn' PG G tn.t_var s t1` by
     (mp_tac (SIMP_RULE bool_ss [COND_CLAUSES]
        (Q.INST [`with_marks` |-> `T`,
        `ctx` |-> `ctx`, `env` |-> `env`, `infos` |-> `infos`,
@@ -1191,8 +1191,8 @@ Proof
      (first_assum ACCEPT_TAC ORELSE
       (qpat_x_assum `fmp_locked_floor _ _ _ _ _ lo _ _ _` mp_tac >>
        simp[NoAsms, fmp_locked_floor_def, fmp_entry_snapshot_def]))) >>
-  `fmp_stage_rel_with_marks D C' sm' fmp0 raw0 eom T stk PG G tn fn s cut t1 ts` by
-    (simp[NoAsms, fmp_stage_rel_with_marks_def] >>
+  `fmp_stage_rel D C' sm' fmp0 raw0 eom T stk PG G tn fn s cut t1 ts` by
+    (simp[NoAsms, fmp_stage_rel_def] >>
      conj_tac
      >- (qpat_assum `!base. fmp_sites_ok sm base _ _ _ ==> _` irule >> first_assum ACCEPT_TAC) >>
      conj_tac

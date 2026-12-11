@@ -22,7 +22,7 @@ Triviality fmp_context_entry_frame:
     ~fmp_stage_before_root infos ctx fn lbl 0 /\ idx = 1 /\
     fmp_entry_floor_witness infos ctx runner fn fn' (w2n v.vs_initial_fmp) lbl seed /\
     FLOOKUP vars runner = SOME (n2w seed))) ==>
-  fmp_frame_rel_with_marks FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
+  fmp_frame_rel FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
     (w2n fmp) (w2n v.vs_initial_fmp) seed F fn fn' [] FEMPTY entry_taint.t_var
     (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
               vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)
@@ -39,7 +39,7 @@ Proof
      qpat_x_assum `fmp_stage_root _ _ _ = NONE \/ _` strip_assume_tac >>
      gvs[fmp_stage_roots_def] >>
      drule_all fmp_stage_entry_analysis >> simp[]) >>
-  simp[fmp_frame_rel_with_marks_def] >>
+  simp[fmp_frame_rel_def] >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >>
   qpat_x_assum `fmp_stage_root_at _ _ _ _ = NONE /\ _ \/ _` strip_assume_tac
   >- (gvs[o1_initial_state_ok_def, fmp_stage_tidx_def, fmp_erased_index_def,
@@ -66,13 +66,13 @@ Triviality fmp_context_entry_rel:
                vs_current_bb := lbl; vs_inst_idx := idx|>) /\
   w2n v.vs_initial_fmp <= seed /\ seed <= w2n fmp /\
   fmp_locked_floor C4 (w2n v.vs_initial_fmp) (w2n fmp) fn s seed [] [] floor /\
-  fmp_frame_rel_with_marks FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
+  fmp_frame_rel FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
     (w2n fmp) (w2n v.vs_initial_fmp) seed F fn fn' [] FEMPTY entry_taint.t_var s t ==>
-  fmp_stage_rel_with_marks D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
+  fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
     [] [] FEMPTY entry_taint fn s seed t []
 Proof
   strip_tac >>
-  gvs[fmp_stage_rel_with_marks_def, fmp_sites_ok_def, fmp_saved_rel_with_marks_def,
+  gvs[fmp_stage_rel_def, fmp_sites_ok_def, fmp_saved_rel_def,
        fmp_frame_base_def, fmp_frame_lo_def, fmp_ld_sites_def,
        FMAP_MAP2_FEMPTY, ld_memory_agree_empty, o1_initial_state_ok_def] >>
   conj_tac
@@ -100,7 +100,7 @@ Theorem fmp_run_context_entry_with_marks:
     lookup_block lbl fn'.fn_blocks = SOME bb /\
     (!k. fmp_target_run k C4 fn.fn_name
       (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) p t) /\
-    fmp_stage_rel_with_marks D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
       [] [] FEMPTY entry_taint fn s seed t [] /\
     ((p = 0 /\ t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) \/
      (p = 1 /\ ?id bound runner tail.
@@ -131,14 +131,14 @@ Proof
       `t0 = v with <|vs_vars := v.vs_vars; vs_prev_bb := NONE;
                      vs_current_bb := lbl; vs_inst_idx := 0|>` by
         simp[Abbr `t0`, venom_state_component_equality] >>
-      `fmp_frame_rel_with_marks FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
+      `fmp_frame_rel FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
         (w2n fmp) (w2n v.vs_initial_fmp) (w2n v.vs_initial_fmp)
         F fn fn' [] FEMPTY entry_taint.t_var s t0` by
         (qpat_assum `s = _` SUBST1_TAC >>
          qpat_assum `t0 = _` SUBST1_TAC >>
          irule (SRULE [] fmp_context_entry_frame) >> simp[] >>
          qexistsl_tac [`ctx`, `infos`, `runner`] >> gvs[]) >>
-      `fmp_stage_rel_with_marks D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
+      `fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
         [] [] FEMPTY entry_taint fn s (w2n v.vs_initial_fmp) t0 []` by
         (mp_tac (Q.INST [`idx` |-> `0`, `floor` |-> `NONE:num option`, `t` |-> `t0`,
                          `vars` |-> `v.vs_vars`, `seed` |-> `w2n v.vs_initial_fmp`]
@@ -174,13 +174,13 @@ Proof
   `t1 = v with <|vs_vars := v.vs_vars |+ (runner,n2w seed); vs_prev_bb := NONE;
                  vs_current_bb := lbl; vs_inst_idx := 1|>` by
     simp[Abbr `t0`, update_var_def, venom_state_component_equality] >>
-  `fmp_frame_rel_with_marks FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
+  `fmp_frame_rel FEMPTY (w2n v.vs_initial_fmp) (w2n fmp)
     (w2n fmp) (w2n v.vs_initial_fmp) seed F fn fn' [] FEMPTY entry_taint.t_var s t1` by
     (qpat_assum `s = _` SUBST1_TAC >>
      qpat_assum `t1 = v with <|vs_vars := _; vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1|>` SUBST1_TAC >>
      irule (SRULE [] fmp_context_entry_frame) >> simp[] >>
      qexistsl_tac [`ctx`, `infos`, `runner`] >> gvs[FLOOKUP_UPDATE]) >>
-  `fmp_stage_rel_with_marks D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
+  `fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
     [] [] FEMPTY entry_taint fn s seed t1 []` by
     (mp_tac (Q.INST [`idx` |-> `1`, `t` |-> `t1`,
                      `vars` |-> `v.vs_vars |+ (runner,n2w seed)`] fmp_context_entry_rel |> SRULE[]) >>
@@ -227,6 +227,5 @@ Proof
   mp_tac fmp_run_context_entry_with_marks >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`bb`, `p`, `t`, `seed`]
     (map_every assume_tac o CONJUNCTS)) >>
-  drule fmp_stage_rel_with_marks_imp >> strip_tac >>
   qexistsl_tac [`bb`, `p`, `t`, `seed`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

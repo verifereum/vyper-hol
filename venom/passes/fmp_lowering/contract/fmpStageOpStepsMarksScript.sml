@@ -33,7 +33,7 @@ Theorem fmp_stage_op_finish[local]:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~is_terminator inst.inst_opcode /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
-  (if with_marks then fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts
+  (if with_marks then fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts
          else fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts) /\
   step_inst k C inst s = r /\ step_inst k' C' inst t = r' /\
   (case r of
@@ -77,7 +77,7 @@ Theorem fmp_stage_op_finish[local]:
   case r of
     OK s1 =>
       ?t1. r' = OK t1 /\
-        (if with_marks then fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG
+        (if with_marks then fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
           (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
           (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
           (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
@@ -103,7 +103,7 @@ Theorem fmp_stage_op_step_for:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\ ~is_terminator inst.inst_opcode /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
-  (if with_marks then fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts
+  (if with_marks then fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts
          else fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts) /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   step_inst k C inst s = r /\ terminates r ==>
@@ -112,7 +112,7 @@ Theorem fmp_stage_op_step_for:
     case r of
       OK s1 =>
         ?t1. r' = OK t1 /\
-          (if with_marks then fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG
+          (if with_marks then fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
             (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
             (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
             (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
@@ -126,7 +126,7 @@ Theorem fmp_stage_op_step_for:
 Proof
   strip_tac >>
   `fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts` by
-    (Cases_on `with_marks` >> fs[] >> drule fmp_stage_rel_with_marks_imp >> simp[]) >>
+    (Cases_on `with_marks` >> fs[] >> simp[]) >>
   `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM; SETFMP]` by fs[] >>
   `~F ==> ~is_terminator inst.inst_opcode` by simp[] >>
   drule_all fmp_stage_target_inst >> strip_tac >>
@@ -154,7 +154,7 @@ Theorem fmp_stage_op_step_with_marks:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\ ~is_terminator inst.inst_opcode /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
-  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   step_inst k C inst s = r /\ terminates r ==>
   ?inst' k' r'.
@@ -162,7 +162,7 @@ Theorem fmp_stage_op_step_with_marks:
     case r of
       OK s1 =>
         ?t1. r' = OK t1 /\
-          fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom F stk PG
+          fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
             (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
             (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
             (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
