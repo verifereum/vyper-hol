@@ -29,7 +29,42 @@ Proof
   simp[step_writes_def, source_memory_write_ranges_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+Theorem concretize_clean_value_local_complete:
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
+  joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
+  EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+  EL c es = SOME (OriginOrdinary fuel post) /\
+  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
+    (birth::ids) ((rp,rv)::anns) /\
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  clean_value_shape inst /\ ~MEM inst.inst_opcode [ADD; SUB; EQ; LT; GT] /\
+  inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
+  relocation_env s t /\
+  local_rel (\u. F)
+    (guarded_ptr (retpc_var fn)
+      (activation_lookup (0:num) (concretize_positions C')
+        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
+    (guarded_bytes (retpc_var fn) rv tn)
+    (joint_relocation_demand lo (concretize_positions C') q0 es qs c)
+    (\s t. dead_result_rel D (Halt s) (Halt t)) s t /\
+  relocation_taint_le
+    (joint_relocation_demand lo (concretize_positions C') q0 es qs c) tn un ==>
+  ?tpost. step_inst_base inst t = OK tpost /\
+    local_rel (\u. F)
+      (guarded_ptr (retpc_var fn)
+        (activation_lookup (0:num) (concretize_positions C')
+          (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) (origin_set rv [v] NONE))
+      (guarded_bytes (retpc_var fn) (origin_set rv [v] NONE)
+        (step_taint inst s post tn))
+      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
+      (\s t. dead_result_rel D (Halt s) (Halt t)) post tpost /\
+    step_prov PG (SND o_f rv) inst post = SND o_f (origin_set rv [v] NONE) /\
+    relocation_taint_le
+      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
+      (step_taint inst s post tn) (step_taint inst t tpost un) /\
+    relocation_env post tpost
 Proof
   strip_tac >>
   `frame_reachable vs0 C stk PG G tn fn inst s` by
@@ -109,43 +144,3 @@ Resume concretize_clean_value_local_complete[mul]:
 QED
 
 Finalise concretize_clean_value_local_complete
-*)
-Theorem concretize_clean_value_local_complete:
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
-  EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
-  EL c es = SOME (OriginOrdinary fuel post) /\
-  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
-    (birth::ids) ((rp,rv)::anns) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  clean_value_shape inst /\ ~MEM inst.inst_opcode [ADD; SUB; EQ; LT; GT] /\
-  inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
-  relocation_env s t /\
-  local_rel (\u. F)
-    (guarded_ptr (retpc_var fn)
-      (activation_lookup (0:num) (concretize_positions C')
-        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
-    (guarded_bytes (retpc_var fn) rv tn)
-    (joint_relocation_demand lo (concretize_positions C') q0 es qs c)
-    (\s t. dead_result_rel D (Halt s) (Halt t)) s t /\
-  relocation_taint_le
-    (joint_relocation_demand lo (concretize_positions C') q0 es qs c) tn un ==>
-  ?tpost. step_inst_base inst t = OK tpost /\
-    local_rel (\u. F)
-      (guarded_ptr (retpc_var fn)
-        (activation_lookup (0:num) (concretize_positions C')
-          (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) (origin_set rv [v] NONE))
-      (guarded_bytes (retpc_var fn) (origin_set rv [v] NONE)
-        (step_taint inst s post tn))
-      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      (\s t. dead_result_rel D (Halt s) (Halt t)) post tpost /\
-    step_prov PG (SND o_f rv) inst post = SND o_f (origin_set rv [v] NONE) /\
-    relocation_taint_le
-      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      (step_taint inst s post tn) (step_taint inst t tpost un) /\
-    relocation_env post tpost
-Proof
-  cheat
-QED

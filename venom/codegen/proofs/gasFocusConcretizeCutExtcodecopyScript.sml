@@ -58,7 +58,12 @@ Proof
   irule ptr_payload_write_content >> simp[LENGTH_TAKE]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+Theorem ptr_focus_extcodecopy_operands[local]:
+  fn_ptr_ok P f /\ ptr_static_support P f TG /\ opaque_use_ok f /\
+  MEM inst (fn_insts f) /\ taint_ok f tn inst s /\
+  inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [a;d;r;n] ==>
+  EVERY (ptr_nonopaque_operand f) [a;d;r;n] /\
+  EVERY (\op. op_prov TG op = NONE /\ op_taint tn op = {}) [a;r;n]
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand f) inst.inst_operands` by
@@ -80,16 +85,6 @@ Proof
      Cases_on `FLOOKUP TG s'` >> simp[] >>
      metis_tac[ptr_static_support_def]) >>
   gvs[]
-QED
-*)
-Theorem ptr_focus_extcodecopy_operands[local]:
-  fn_ptr_ok P f /\ ptr_static_support P f TG /\ opaque_use_ok f /\
-  MEM inst (fn_insts f) /\ taint_ok f tn inst s /\
-  inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [a;d;r;n] ==>
-  EVERY (ptr_nonopaque_operand f) [a;d;r;n] /\
-  EVERY (\op. op_prov TG op = NONE /\ op_taint tn op = {}) [a;r;n]
-Proof
-  cheat
 QED
 
 Theorem ptr_focus_extcodecopy_post[local]:

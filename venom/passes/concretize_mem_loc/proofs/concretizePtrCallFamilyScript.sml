@@ -21,7 +21,13 @@ Ancestors
   concretizePtrReturnTransport concretizePtrValueTransport finite_map pred_set
   concretizePtrPrefixWriteAttach
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem ptr_call_scalar_not_pointer[local]:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  ((inst.inst_opcode = CALL /\ pre = [gas; addr; value]) \/
+   (inst.inst_opcode = STATICCALL /\ pre = [gas; addr])) /\
+  inst.inst_operands = pre ++ [aop; azop; rop; rzop] /\
+  MEM (Var v) (pre ++ [azop; rzop]) ==>
+  v NOTIN fn_pv P fn
 Proof
   strip_tac >> strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
@@ -34,17 +40,6 @@ Proof
   gvs[AllCaseEqs()] >>
   fs[MEM] >> gvs[] >>
   rpt strip_tac >> gvs[]
-QED
-*)
-Theorem ptr_call_scalar_not_pointer[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  ((inst.inst_opcode = CALL /\ pre = [gas; addr; value]) \/
-   (inst.inst_opcode = STATICCALL /\ pre = [gas; addr])) /\
-  inst.inst_operands = pre ++ [aop; azop; rop; rzop] /\
-  MEM (Var v) (pre ++ [azop; rzop]) ==>
-  v NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ptr_call_operand_transport:

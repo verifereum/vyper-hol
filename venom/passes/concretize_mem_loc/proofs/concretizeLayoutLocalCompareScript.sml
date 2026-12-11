@@ -126,7 +126,11 @@ Proof
   tautLib.TAUT_TAC
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+Theorem disciplined_compare_vars[local]:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  (inst.inst_opcode = EQ \/ inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
+  MEM (Var w) inst.inst_operands /\ w IN fn_pv P fn ==>
+  ?u v. inst.inst_operands = [Var u; Var v]
 Proof
   strip_tac >> (
   `ptr_use_ok P (fn_pv P fn) inst` by
@@ -136,15 +140,6 @@ Proof
   first_x_assum (qspec_then `w` mp_tac) >>
   gvs[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
   metis_tac[])
-QED
-*)
-Theorem disciplined_compare_vars[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  (inst.inst_opcode = EQ \/ inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
-  MEM (Var w) inst.inst_operands /\ w IN fn_pv P fn ==>
-  ?u v. inst.inst_operands = [Var u; Var v]
-Proof
-  cheat
 QED
 
 Theorem concretize_compare_local_complete_headroom_static:

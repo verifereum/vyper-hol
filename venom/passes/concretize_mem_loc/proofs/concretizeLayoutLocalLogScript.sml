@@ -59,7 +59,15 @@ Proof
   qpat_x_assum `REVERSE rest = _` (mp_tac o AP_TERM ``LENGTH``) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997960 and 1998829
+Theorem log_scalar_agreement[local]:
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\ inst.inst_opcode = LOG /\
+  inst.inst_operands = Lit tc :: REVERSE (opd::opn::tops) /\
+  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
+  s.vs_labels = t.vs_labels /\
+  local_rel (\u. F) (guarded_ptr (retpc_var fn) L rv)
+    (guarded_bytes (retpc_var fn) rv tn) R Obs s t ==>
+  !op. MEM op (opn::tops) ==> eval_operand op s = eval_operand op t
 Proof
   strip_tac >> rpt strip_tac >>
   `!v. op = Var v ==> FLOOKUP rv v = NONE` by
@@ -82,19 +90,6 @@ Proof
   disch_then irule >> simp[] >>
   conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
   qexists_tac `inst` >> simp[MEM_REVERSE] >> fs[] >> metis_tac[]
-QED
-*)
-Theorem log_scalar_agreement[local]:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\ inst.inst_opcode = LOG /\
-  inst.inst_operands = Lit tc :: REVERSE (opd::opn::tops) /\
-  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
-  s.vs_labels = t.vs_labels /\
-  local_rel (\u. F) (guarded_ptr (retpc_var fn) L rv)
-    (guarded_bytes (retpc_var fn) rv tn) R Obs s t ==>
-  !op. MEM op (opn::tops) ==> eval_operand op s = eval_operand op t
-Proof
-  cheat
 QED
 
 Theorem log_read_clean[local]:

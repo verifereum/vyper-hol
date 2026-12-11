@@ -119,7 +119,18 @@ Proof
   simp[] >> first_x_assum irule >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+Theorem ld_joint_mstore_operands[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = MSTORE /\ inst.inst_operands = [p;vop] /\
+  eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
+  ?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
+    word_agree_except (op_taint tn vop) v w /\
+    ((w2n x=w2n y /\ (w2n x+32<=lo \/
+       dyn_floor C vs<=w2n x /\ w2n x+32<=dimword (:256))) \/
+     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+32 <= z /\
+       w2n x = b+j /\ w2n y = c+j))
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -185,22 +196,6 @@ Proof
     (irule lower_dload_translate_endpoint >> simp[] >>
      qexists_tac `z` >> simp[]) >>
   disj2_tac >> qexistsl_tac [`x'`,`b`,`c`,`z`,`w2n x-b`] >> simp[]
-QED
-*)
-Theorem ld_joint_mstore_operands[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = MSTORE /\ inst.inst_operands = [p;vop] /\
-  eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
-  ?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
-    word_agree_except (op_taint tn vop) v w /\
-    ((w2n x=w2n y /\ (w2n x+32<=lo \/
-       dyn_floor C vs<=w2n x /\ w2n x+32<=dimword (:256))) \/
-     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+32 <= z /\
-       w2n x = b+j /\ w2n y = c+j))
-Proof
-  cheat
 QED
 
 Theorem ld_joint_mstore_step:

@@ -42,7 +42,11 @@ Proof
   eq_tac >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999793 tactic-timeout
+Theorem dload_sha3_size_clean[local]:
+  i.inst_opcode = SHA3 /\ i.inst_operands = [a;sz] /\
+  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
+  taint_ok f tn i s ==>
+  op_prov G sz = NONE /\ op_taint tn a = {} /\ op_taint tn sz = {}
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P f) i` by
@@ -55,15 +59,6 @@ Proof
   conj_tac
   >- (Cases_on `sz` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]) >>
   gvs[taint_ok_def] >> metis_tac[]
-QED
-*)
-Theorem dload_sha3_size_clean[local]:
-  i.inst_opcode = SHA3 /\ i.inst_operands = [a;sz] /\
-  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
-  taint_ok f tn i s ==>
-  op_prov G sz = NONE /\ op_taint tn a = {} /\ op_taint tn sz = {}
-Proof
-  cheat
 QED
 
 Theorem dload_sha3_slice[local]:

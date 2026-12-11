@@ -45,7 +45,12 @@ Proof
   fs[relocation_env_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997960 and 1998829
+Theorem calldatacopy_scalar_origin_free[local]:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  MEM inst.inst_opcode [CALLDATACOPY;CODECOPY;DLOADBYTES;RETURNDATACOPY] /\ inst.inst_operands = [opd;ops;opn] /\
+  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
+  MEM op [ops;opn] ==>
+  !v. op = Var v ==> FLOOKUP rv v = NONE
 Proof
   rpt strip_tac >> spose_not_then assume_tac >>
   `v IN fn_pv P fn` by metis_tac[] >>
@@ -56,16 +61,6 @@ Proof
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
   Cases_on `opd = Var v` >> Cases_on `ops = Var v` >>
   Cases_on `opn = Var v` >> gvs[]
-QED
-*)
-Theorem calldatacopy_scalar_origin_free[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM inst.inst_opcode [CALLDATACOPY;CODECOPY;DLOADBYTES;RETURNDATACOPY] /\ inst.inst_operands = [opd;ops;opn] /\
-  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
-  MEM op [ops;opn] ==>
-  !v. op = Var v ==> FLOOKUP rv v = NONE
-Proof
-  cheat
 QED
 
 Theorem calldatacopy_scalar_agreement:

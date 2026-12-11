@@ -28,7 +28,11 @@ Proof
   fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+Theorem ld_annotated_guard_scalar:
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  MEM i.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] ==>
+  !op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -47,15 +51,6 @@ Proof
   rpt strip_tac >>
   `!v. op = Var v ==> v NOTIN fn_pv P fn` by metis_tac[] >>
   drule_all ld_annotated_scalar_prov >> simp[]
-QED
-*)
-Theorem ld_annotated_guard_scalar:
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  MEM i.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] ==>
-  !op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE
-Proof
-  cheat
 QED
 
 Theorem ld_normal_guard_backward:
@@ -276,7 +271,19 @@ Proof
   metis_tac[ld_update_var_definedness]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem ld_annotated_residual_read_operands:
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  ptr_discipline lo CS vs0 /\ opaque_use_ok fn /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  MEM i.inst_opcode [BYTE; SIGNEXTEND; BUMP; DALLOCA;
+    CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID; COINBASE;
+    TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE; BLOBBASEFEE;
+    BLOCKHASH; BLOBHASH; CALLDATASIZE; CALLDATALOAD; RETURNDATASIZE; CODESIZE;
+    BALANCE; SELFBALANCE; EXTCODESIZE; EXTCODEHASH; SLOAD; TLOAD] ==>
+  !op. MEM op i.inst_operands ==>
+    (!v. op = Var v ==> v IN V /\ ~retpc_var fn v) /\
+    ld_op_prov AG op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -306,23 +313,6 @@ Proof
   >- (qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
       simp[MEM] >> strip_tac >> simp[]) >>
   simp[]
-QED
-*)
-Theorem ld_annotated_residual_read_operands:
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo CS vs0 /\ opaque_use_ok fn /\
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  MEM i.inst_opcode [BYTE; SIGNEXTEND; BUMP; DALLOCA;
-    CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID; COINBASE;
-    TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE; BLOBBASEFEE;
-    BLOCKHASH; BLOBHASH; CALLDATASIZE; CALLDATALOAD; RETURNDATASIZE; CODESIZE;
-    BALANCE; SELFBALANCE; EXTCODESIZE; EXTCODEHASH; SLOAD; TLOAD] ==>
-  !op. MEM op i.inst_operands ==>
-    (!v. op = Var v ==> v IN V /\ ~retpc_var fn v) /\
-    ld_op_prov AG op = NONE /\ op_taint tn op = {}
-Proof
-  cheat
 QED
 
 Theorem ld_normal_residual_update_complete:
@@ -812,7 +802,15 @@ Proof
   dxrule ld_storage_restore_normalize >> disch_then SUBST_ALL_TAC >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+Theorem ld_annotated_storage_operands:
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  ptr_discipline lo CS vs0 /\ opaque_use_ok fn /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  MEM i.inst_opcode [SSTORE; TSTORE] /\ i.inst_operands = [a;v] ==>
+  (!op. MEM op i.inst_operands ==>
+    (!w. op = Var w ==> w IN V /\ ~retpc_var fn w) /\ ld_op_prov AG op = NONE) /\
+  op_taint tn a = {}
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -837,19 +835,6 @@ Proof
       drule_all ld_annotated_scalar_prov >> simp[]) >>
   `MEM i.inst_opcode [MSTORE; SSTORE; TSTORE; ISTORE]` by fs[MEM] >>
   drule_all ld_taint_store_address_clean >> simp[]
-QED
-*)
-Theorem ld_annotated_storage_operands:
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ptr_discipline lo CS vs0 /\ opaque_use_ok fn /\
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  MEM i.inst_opcode [SSTORE; TSTORE] /\ i.inst_operands = [a;v] ==>
-  (!op. MEM op i.inst_operands ==>
-    (!w. op = Var w ==> w IN V /\ ~retpc_var fn w) /\ ld_op_prov AG op = NONE) /\
-  op_taint tn a = {}
-Proof
-  cheat
 QED
 
 Theorem ld_normal_storage_write_backward:

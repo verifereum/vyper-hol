@@ -16,7 +16,12 @@ Proof
   simp[SUBSET_DEF] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+Theorem shift_operand_nonpointer:
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
+  MEM inst.inst_opcode [SHL; SHR; SAR] /\
+  MEM (Var w) inst.inst_operands ==>
+  FLOOKUP rv w = NONE /\ ~retpc_var fn w
 Proof
   strip_tac >> conj_tac
   >- (spose_not_then assume_tac >>
@@ -29,16 +34,6 @@ Proof
       gvs[MEM] >>
       simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def]) >>
   strip_tac >> drule_all disciplined_retpc_operand_use >> gvs[MEM]
-QED
-*)
-Theorem shift_operand_nonpointer:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
-  MEM inst.inst_opcode [SHL; SHR; SAR] /\
-  MEM (Var w) inst.inst_operands ==>
-  FLOOKUP rv w = NONE /\ ~retpc_var fn w
-Proof
-  cheat
 QED
 
 Theorem shift_count_clean:

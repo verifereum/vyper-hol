@@ -5,7 +5,11 @@ Ancestors
   venomState venomInst codegenRel memLocDefs pointerConfinedDefs
   list pred_set arithmetic words finite_map
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999793 tactic-timeout
+Theorem dload_store_payload:
+  (i.inst_opcode = MSTORE \/ i.inst_opcode = MSTORE8 \/ i.inst_opcode = ISTORE) /\
+  i.inst_operands = [a;v] /\ MEM i (fn_insts f) /\
+  fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f ==>
+  op_prov G v = NONE
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ptr_use_ok P (fn_pv P f) i` by
@@ -18,15 +22,6 @@ Proof
      qpat_x_assum `!v'. _` (qspec_then `u` mp_tac) >>
      gvs[] >> Cases_on `a = Var u` >> gvs[]) >>
   Cases_on `v` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
-QED
-*)
-Theorem dload_store_payload:
-  (i.inst_opcode = MSTORE \/ i.inst_opcode = MSTORE8 \/ i.inst_opcode = ISTORE) /\
-  i.inst_operands = [a;v] /\ MEM i (fn_insts f) /\
-  fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f ==>
-  op_prov G v = NONE
-Proof
-  cheat
 QED
 
 Theorem dload_store_region:
