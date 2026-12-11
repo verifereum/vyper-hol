@@ -52,7 +52,18 @@ Proof
   first_x_assum irule >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+Theorem ld_ptr_use_scalar_index:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode <> INVOKE /\
+  ~is_pointer_preserving_op inst.inst_opcode /\
+  ~MEM inst.inst_opcode [LT;GT;EQ] /\
+  mem_read_ops inst = SOME rd /\ mem_write_ops inst = SOME wr /\
+  rd.iao_ofst = EL ri inst.inst_operands /\
+  wr.iao_ofst = EL wi inst.inst_operands /\
+  i < LENGTH inst.inst_operands /\ ri < LENGTH inst.inst_operands /\
+  wi < LENGTH inst.inst_operands /\ i <> ri /\ i <> wi /\
+  EL i inst.inst_operands = Var v ==>
+  v NOTIN fn_pv P fn
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
@@ -73,22 +84,6 @@ Proof
   `i = ri` by
     (irule (INST_TYPE [``:'a`` |-> ``:operand``] ld_filter_unique_index) >>
      qexistsl_tac [`Var v`,`inst.inst_operands`] >> simp[]) >> fs[]
-QED
-*)
-Theorem ld_ptr_use_scalar_index:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode <> INVOKE /\
-  ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT;GT;EQ] /\
-  mem_read_ops inst = SOME rd /\ mem_write_ops inst = SOME wr /\
-  rd.iao_ofst = EL ri inst.inst_operands /\
-  wr.iao_ofst = EL wi inst.inst_operands /\
-  i < LENGTH inst.inst_operands /\ ri < LENGTH inst.inst_operands /\
-  wi < LENGTH inst.inst_operands /\ i <> ri /\ i <> wi /\
-  EL i inst.inst_operands = Var v ==>
-  v NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ld_oracle_call_scalar_index:

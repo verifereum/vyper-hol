@@ -91,7 +91,18 @@ Proof
   Cases_on `addr = Var v` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1998931 and 1999038
+Theorem ld_annotated_payload_operands:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  MEM i.inst_opcode [CALLDATACOPY; CODECOPY; RETURNDATACOPY; EXTCODECOPY] /\
+  i.inst_operands = (if i.inst_opcode = EXTCODECOPY then [addr;dst;off;sz]
+                     else [dst;off;sz]) /\ ~in_revert_forward fn s /\
+  ld_owned_vars U E AG BH tn un s t /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN U) ==>
+  (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
+  (!op. MEM op (if i.inst_opcode = EXTCODECOPY then [addr;off;sz]
+                else [off;sz]) ==> eval_operand op s = eval_operand op t)
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -117,22 +128,6 @@ Proof
   `ld_op_prov AG op = NONE` by metis_tac[ld_annotated_scalar_prov] >>
   drule ld_owned_operand_clean >> disch_then (qspec_then `op` mp_tac) >>
   simp[] >> metis_tac[]
-QED
-*)
-Theorem ld_annotated_payload_operands:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  MEM i.inst_opcode [CALLDATACOPY; CODECOPY; RETURNDATACOPY; EXTCODECOPY] /\
-  i.inst_operands = (if i.inst_opcode = EXTCODECOPY then [addr;dst;off;sz]
-                     else [dst;off;sz]) /\ ~in_revert_forward fn s /\
-  ld_owned_vars U E AG BH tn un s t /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN U) ==>
-  (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
-  (!op. MEM op (if i.inst_opcode = EXTCODECOPY then [addr;off;sz]
-                else [off;sz]) ==> eval_operand op s = eval_operand op t)
-Proof
-  cheat
 QED
 
 Theorem ld_normal_payload_copy_backward:

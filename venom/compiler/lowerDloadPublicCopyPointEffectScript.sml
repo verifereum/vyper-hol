@@ -10,7 +10,13 @@ Ancestors
   finite_map pred_set list words arithmetic
 
 (* Non-address operands of a public write cannot carry selected pointers. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem ld_public_copy_scalar_nonpointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  ((MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY] /\
+    inst.inst_operands = [dst;src;len] /\ MEM op [src;len]) \/
+   (inst.inst_opcode = EXTCODECOPY /\
+    inst.inst_operands = [addr;dst;src;len] /\ MEM op [addr;src;len])) /\
+  op = Var v ==> v NOTIN fn_pv P fn
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
@@ -23,17 +29,6 @@ Proof
   gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
   rpt strip_tac >> gvs[] >>
   Cases_on `dst = Var v` >> gvs[AllCaseEqs()]
-QED
-*)
-Theorem ld_public_copy_scalar_nonpointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  ((MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY] /\
-    inst.inst_operands = [dst;src;len] /\ MEM op [src;len]) \/
-   (inst.inst_opcode = EXTCODECOPY /\
-    inst.inst_operands = [addr;dst;src;len] /\ MEM op [addr;src;len])) /\
-  op = Var v ==> v NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ld_public_copy_scalar_equal:

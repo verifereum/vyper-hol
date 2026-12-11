@@ -30,7 +30,8 @@ Ancestors
    map is empty.  The first block has no PHI (first_block_no_phi), so the
    inserted root keeps the PHI prefix of bb_well_formed. *)
 
-(* TEMPORARILY CHEATED - scratch break count, c2 replay 2008203 metis_tac[fmp_lower_function_wf_function]
+Theorem fmp_step_contract:
+  o1_step_contract rpolicy (CFP_Simple VP_FmpLowering)
 Proof
   simp[o1_step_contract_def] >> rpt strip_tac >>
   drule_all fmp_fn_pass_step_input >> strip_tac >>
@@ -54,12 +55,6 @@ Proof
   >- (irule fmp_strip_fresh_names >> metis_tac[fmp_lower_function_fresh_names])
   >- simp[label_map_sources_ok_def] >>
   metis_tac[fmp_lower_function_inst_ok]
-QED
-*)
-Theorem fmp_step_contract:
-  o1_step_contract rpolicy (CFP_Simple VP_FmpLowering)
-Proof
-  cheat
 QED
 
 (* The step contract of FmpLowering's walk run: it adds no ALLOCA, so the
@@ -268,7 +263,8 @@ Proof
   fs[EVERY_MEM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+Theorem fmp_step_contract_at:
+  o1_step_contract_at 3 rpolicy (CFP_Simple VP_FmpLowering)
 Proof
   irule o1_step_contract_at_preserve >> simp[fmp_step_contract] >>
   rpt strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
@@ -297,10 +293,4 @@ Proof
   `EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (strip_dalloca_restores fn))` by
     (fs[o1_fn_row_def, EVERY_MEM, strip_dalloca_restores_insts, MEM_FILTER] >> metis_tac[]) >>
   fs[o1_fn_row_def] >> metis_tac[fmp_lower_function_no_alloca]
-QED
-*)
-Theorem fmp_step_contract_at:
-  o1_step_contract_at 3 rpolicy (CFP_Simple VP_FmpLowering)
-Proof
-  cheat
 QED

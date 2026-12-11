@@ -95,7 +95,15 @@ Proof
   gvs[access_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+Theorem ld_joint_copy_scalar_operand:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  (inst.inst_opcode = MCOPY \/ inst.inst_opcode = CALLDATACOPY \/
+   inst.inst_opcode = CODECOPY \/ inst.inst_opcode = RETURNDATACOPY) /\
+  inst.inst_operands = [dst;src;sz] /\
+  (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src)) ==>
+  eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -127,19 +135,6 @@ Proof
   `MEM op inst.inst_operands /\ (!v. ~retpc_use_ok inst v)` by
     gvs[retpc_use_ok_def] >>
   metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc]
-QED
-*)
-Theorem ld_joint_copy_scalar_operand:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  (inst.inst_opcode = MCOPY \/ inst.inst_opcode = CALLDATACOPY \/
-   inst.inst_opcode = CODECOPY \/ inst.inst_opcode = RETURNDATACOPY) /\
-  inst.inst_operands = [dst;src;sz] /\
-  (op = sz \/ (inst.inst_opcode <> MCOPY /\ op = src)) ==>
-  eval_operand op s = eval_operand op t
-Proof
-  cheat
 QED
 
 Theorem ld_joint_mcopy_operands:

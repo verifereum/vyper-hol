@@ -27,7 +27,14 @@ Proof
   metis_tac[ld_data_load_inputs_untainted, MEM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+Theorem ld_joint_dloadbytes_inputs_clean:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;src;sz] ==>
+  !op. MEM op [src;sz] ==>
+    op_prov H op = NONE /\ op_taint tn op = {} /\
+    eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -69,16 +76,4 @@ Proof
   gvs[] >>
   drule ld_joint_operand_clean >>
   disch_then irule >> simp[]
-QED
-*)
-Theorem ld_joint_dloadbytes_inputs_clean:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;src;sz] ==>
-  !op. MEM op [src;sz] ==>
-    op_prov H op = NONE /\ op_taint tn op = {} /\
-    eval_operand op s = eval_operand op t
-Proof
-  cheat
 QED
