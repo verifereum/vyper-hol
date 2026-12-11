@@ -436,7 +436,7 @@ Proof
 QED
 
 (* Relate the checked layout to the raw entry named by the source root. *)
-Theorem fmp_control_raw_root_layout[local]:
+Theorem fmp_control_raw_root_layout:
   erase_dalloca_restores infos fn = strip_dalloca_restores fn /\
   wf_function (strip_dalloca_restores fn) /\
   FLOOKUP infos fn.fn_name = SOME info /\
