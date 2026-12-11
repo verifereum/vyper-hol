@@ -4762,15 +4762,19 @@ Theorem append_recheck_scalar_emit[local]:
            OK (update_var out w s)) /\
   (!D out. ptr_inst_ok D lo 0 ctx func G tn
              (mk_inst a.cs_next_id opc args [out]) s) /\
-  (!out. let i = mk_inst a.cs_next_id opc args [out];
-             u = update_var out w s;
-             Gf = step_prov PG G i u;
-             tf = step_taint i s u tn in
-    op_taint tf (Var out) = {} /\ op_prov Gf (Var out) = NONE /\
-    tf.t_mem = tn.t_mem /\ tf.t_stor = tn.t_stor /\
-    tf.t_trans = tn.t_trans /\ tf.t_imm = tn.t_imm /\
-    (!x. x <> out ==> FLOOKUP Gf x = FLOOKUP G x /\
-                        op_taint tf (Var x) = op_taint tn (Var x))) ==>
+  (!out.
+    op_taint (step_taint (mk_inst a.cs_next_id opc args [out]) s (update_var out w s) tn)
+      (Var out) = {} /\
+    op_prov (step_prov PG G (mk_inst a.cs_next_id opc args [out]) (update_var out w s))
+      (Var out) = NONE /\
+    (step_taint (mk_inst a.cs_next_id opc args [out]) s (update_var out w s) tn).t_mem = tn.t_mem /\
+    (step_taint (mk_inst a.cs_next_id opc args [out]) s (update_var out w s) tn).t_stor = tn.t_stor /\
+    (step_taint (mk_inst a.cs_next_id opc args [out]) s (update_var out w s) tn).t_trans = tn.t_trans /\
+    (step_taint (mk_inst a.cs_next_id opc args [out]) s (update_var out w s) tn).t_imm = tn.t_imm /\
+    (!x. x <> out ==>
+      FLOOKUP (step_prov PG G (mk_inst a.cs_next_id opc args [out]) (update_var out w s)) x = FLOOKUP G x /\
+      op_taint (step_taint (mk_inst a.cs_next_id opc args [out]) s (update_var out w s) tn)
+        (Var x) = op_taint tn (Var x))) ==>
   ?t Gf tf.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,Gf,tf)) /\
@@ -4813,7 +4817,8 @@ Proof
      (impl_tac >- simp[]) >> strip_tac >>
      gvs[Abbr `t`, Abbr `Gf`, Abbr `tf`, Abbr `i`, Abbr `u`]) >>
   qexistsl_tac [`t`,`Gf`,`tf`] >>
-  qpat_assum `!out. let _ = _ in _` (qspec_then `out` mp_tac) >>
+  qpat_assum `!out. op_taint (step_taint _ _ _ _) _ = _ /\ _`
+    (qspec_then `out` mp_tac) >>
   simp[Abbr `Gf`, Abbr `tf`, Abbr `i`, Abbr `u`] >> metis_tac[]
 QED
 
@@ -5732,31 +5737,6 @@ Proof
   metis_tac[exprOperandVarTheory.compiler_ci_mono_not_fresh]
 QED
 
-Theorem append_array_child_mem_ptr[local]:
-  expr_sim_inv_mods mods ce cx env es /\
-  place_ptr_rel ce cx s (PlaceR (MemoryPlace id path)) b loc
-    (Type (ArrayT et bd)) /\
-  evaluate_type (get_tenv cx) et = SOME etv /\ Num i < bound_length bd /\ 0 <= i ==>
-  place_ptr_rel ce cx s (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV i)])))
-    ((if (case bd of Dynamic _ => T | _ => F) then b + n2w 32 else b) +
-      (n2w (Num i)) * n2w (type_memory_bytes ce et)) loc (Type et)
-Proof
-  strip_tac >>
-  `type_memory_bytes ce et = type_memory_size etv` by
-    (irule typedMemoryCopyTheory.typed_copy_memory_size >>
-     qexists_tac `get_tenv cx` >>
-     fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def] >> metis_tac[]) >>
-  `evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV etv bd)` by
-    fs[place_ptr_rel_def, evaluate_type_def, AllCaseEqs()] >>
-  `?k. mem_step_offset (ArrayTV etv bd) (ValueSubscript (IntV i)) = SOME (k,etv) /\
-       ((if (case bd of Dynamic _ => T | _ => F) then b + n2w 32 else b) +
-        n2w (Num i) * n2w (type_memory_bytes ce et)) = b + n2w k` by
-    (Cases_on `bd` >> fs[vyperASTTheory.bound_length_def] >>
-     simp[loweringPostsTheory.mem_step_offset_def, wordsTheory.word_mul_n2w,
-          GSYM wordsTheory.WORD_ADD_ASSOC, wordsTheory.word_add_n2w]) >>
-  metis_tac[targetSubscriptMemoryTheory.place_ptr_rel_memory_step]
-QED
-
 (* The projected array suffix does not expose the variables allocated for
    the base and index. Keep the sn frame from the same finite run. *)
 Theorem append_array_suffix_capture_full[local]:
@@ -6652,9 +6632,15 @@ Proof
   `t.vs_labels = t2.vs_labels` by metis_tac[] >>
   drule_all_then strip_assume_tac append_array_old_capture_frame >>
   `valid_horizon cx st0 H mid1.storage_trace` by metis_tac[gasOutcomeFullTheory.valid_horizon_append] >>
+  `P H src mid1 G1 tn1 t1` by
+    (qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> _`
+       (qspec_then `H` mp_tac) >> simp[]) >>
   `Q H src mid2 G' tn' t` by
-    (qpat_assum `!H J tj u. _ ==> Q H src mid2 J tj u` irule >>
-     rpt conj_tac >> first_assum ACCEPT_TAC ORELSE metis_tac[]) >>
+    (qpat_assum `!H J tj u. _ ==> Q H src mid2 J tj u`
+       (qspecl_then [`H`,`G'`,`tn'`,`t`] match_mp_tac) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- (qexists_tac `extra` >> first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule_all_then strip_assume_tac append_array_capture_post >>
   qexists_tac `tag` >> simp[PULL_EXISTS] >>
   qpat_x_assum `(case bd of Fixed _ => _ | Dynamic _ => _)` mp_tac >>
@@ -7709,15 +7695,6 @@ Proof
 QED
 
 Theorem append_reference_index_join[local]:
-  let ip = \H v ee G tn t.
-    expr_post H ctx func cenv cx e mid sm sn t1 ee v iop t /\
-    expr_store_bound cx (post_value_type cenv e) v iop t /\
-    t.vs_current_bb = sn.cs_current_bb /\ t.vs_inst_idx = LENGTH sn.cs_current_insts /\
-    alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-    t1.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-    ptr_val_ok cx (post_value_type cenv e) v iop G tn t /\
-    (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e iop G t) /\
-    ghost_kept_at lo cenv mid sm G1 tn1 t1 G tn in
   contract_inv cenv.ce_modules exps ctx cenv cx /\
   module_body_inv cenv.ce_modules cenv.ce_module tops cenv cx /\
   shadow_body_inv_mods cenv.ce_modules exps ctx shadow_ctx /\
@@ -7758,7 +7735,15 @@ Theorem append_reference_index_join[local]:
       (INL v,mid2 with gas_obs := tail)) /\
     storage_trace_domain cx st0 mid2.storage_trace /\ mid2.gas_obs = [] /\
     ~t2.vs_halted /\ t2.vs_labels = t1.vs_labels /\
-    (!H. valid_horizon cx st0 H mid2.storage_trace ==> ip H v mid2 G2 tn2 t2) ==>
+    (!H. valid_horizon cx st0 H mid2.storage_trace ==>
+      expr_post H ctx func cenv cx e mid sm sn t1 mid2 v iop t2 /\
+      expr_store_bound cx (post_value_type cenv e) v iop t2 /\
+      t2.vs_current_bb = sn.cs_current_bb /\ t2.vs_inst_idx = LENGTH sn.cs_current_insts /\
+      alloca_history func t2 /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t2) /\
+      t1.vs_alloca_next <= t2.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx mid2 G2 tn2 t2 /\
+      ptr_val_ok cx (post_value_type cenv e) v iop G2 tn2 t2 /\
+      (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e iop G2 t2) /\
+      ghost_kept_at lo cenv mid sm G1 tn1 t1 G2 tn2) ==>
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
       (next v) (mid2,t2,G2,tn2) Q
       (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
@@ -7768,7 +7753,7 @@ Theorem append_reference_index_join[local]:
     (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
       (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
-  simp_tac std_ss [LET_THM] >> strip_tac >>
+  strip_tac >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
   `eval_target_reference cx bt (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
@@ -8198,7 +8183,7 @@ Resume append_nested_target_reference_core[subscript]:
       qpat_x_assum `(case SND (SND rb) of NONE => _ | SOME _ => _) ==> _` mp_tac >>
       simp[] >> strip_tac >>
       drule_all_then strip_assume_tac append_target_array_capture_code >>
-      irule (SIMP_RULE std_ss [LET_THM] append_reference_index_join) >>
+      irule append_reference_index_join >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
       >- (gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
           simp[storage_trace_frame_extend_place,storage_trace_frame_return])
@@ -8286,7 +8271,7 @@ Resume append_nested_target_reference_core[subscript]:
      pure_rewrite_tac[target_post_def,value_type_place_def] >> strip_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `(case SND (SND rb) of NONE => _ | SOME _ => _) ==> _` mp_tac >>
   simp[] >> (impl_tac >- metis_tac[]) >> strip_tac >>
-  irule (SIMP_RULE std_ss [LET_THM] append_reference_index_join) >>
+  irule append_reference_index_join >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (gen_tac >> BETA_TAC >> irule storage_trace_frame_bind_all >>
       simp[storage_trace_frame_extend_place,storage_trace_frame_return])
@@ -9425,8 +9410,9 @@ Proof
     (qspec_then `tv` mp_tac) >> simp[] >>
   disch_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `w` strip_assume_tac)) >>
   qexists_tac `w` >> simp[]
-  >- (disj1_tac >> qexistsl_tac [`aid`,`b`,`sz`] >> simp[] >>
-      (first_assum ACCEPT_TAC ORELSE decide_tac)) >>
+  >- (`aid < sr.cs_next_id` by decide_tac >>
+      disj1_tac >> qexistsl_tac [`aid`,`b`,`sz`] >> simp[] >>
+      first_assum ACCEPT_TAC) >>
   disj2_tac >> disj1_tac >> qexistsl_tac [`n`,`b`,`sz`] >> simp[]
 QED
 
