@@ -1,7 +1,7 @@
 (* Actual covered pass witness for backwards prefix transport. *)
 Theory fmpStageCoverForwardActual
 Ancestors
-  fmpStageRel fmpStepBridge fmpStepLayout concretizeStageLookup
+  fmpStageRel fmpStepBridge fmpStepLayout fmpRestoreEraseShape concretizeStageLookup
   venomPassDispatcher
   fmpLowerProps fmpLowerDefs venomFnScheduleRunner
   venomFnScheduleRunnerProps irSupply o1PassContract venomWf venomInst venomFnInstsProofs list
@@ -43,11 +43,14 @@ Theorem fmp_stage_target_block_ids_distinct:
   ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)
 Proof
   strip_tac >> drule_all fmp_stage_covered_lowering >> strip_tac >>
+  drule fmp_strip_supply_covers >> strip_tac >>
+  `fn_inst_ids_distinct (strip_dalloca_restores fn)` by
+    metis_tac[o1_fn_shape_def, wf_function_def, fmp_strip_fn_ids_distinct] >>
   `ALL_DISTINCT (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions)
      fn'.fn_blocks))` by
     (irule fmp_lower_function_ids_distinct >>
      goal_assum (drule_at Any) >>
-     gvs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def,
+     gvs[fn_inst_ids_distinct_def,
          ir_supply_covers_fn_def, fn_ir_inst_ids_def, block_ir_inst_ids_def,
          EVERY_FLAT, EVERY_MAP]) >>
   irule all_distinct_flat_map_member >>
