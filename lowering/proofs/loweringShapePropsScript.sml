@@ -17008,91 +17008,23 @@ Proof
   drule ptr_ok_check_sound >> simp[EVERY_MEM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round13 proof
+Theorem lowered_fn_raw_opcodes_with_restores[local]:
+  !static b fn.
+  (static \/ ?P. fn_ptr_ok P fn) /\
+  EVERY (\inst. lowered_inst_mode_ok static b inst \/
+                 ~static /\ lowered_restore_ok fn.fn_blocks inst) (fn_insts fn) ==>
+  EVERY (\inst. raw_opcode_ok inst.inst_opcode \/
+                 (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)) (fn_insts fn)
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `insts = FLAT (MAP (\bb. bb.bb_instructions) (entry ++ FLAT segs))` >>
-  qabbrev_tac `ifns = MAP2 (\d seg. mk_internal_function (FST d) seg
-                                     (FST (SND d)) (SND (SND d))) descs segs` >>
-  `!inst. MEM inst (fn_insts (mk_raw_function entry_label entry)) ==>
-          MEM inst insts`
-    by (rw[fn_insts_def, mk_raw_function_fields, MEM_fn_insts_blocks_iff,
-           Abbr `insts`, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
-  `fn_shape_ok (mk_raw_function entry_label entry) /\
-   EVERY (lowered_inst_mode_ok static F) (fn_insts (mk_raw_function entry_label entry)) /\
-   first_block_no_preds (mk_raw_function entry_label entry)`
-    by (match_mp_tac
-          (Q.SPECL [`F`, `mk_raw_function entry_label entry`, `insts`]
-             lowered_fn_ok_mode) >>
-        gs[mk_raw_function_fields] >>
-        gvs[fn_insts_def, MEM_fn_insts_blocks_iff, mk_raw_function_fields,
-            EVERY_MEM, lowered_inst_mode_ok_def] >> metis_tac[]) >>
-  `!seg bb inst.
-      MEM seg segs /\ MEM bb seg /\ MEM inst bb.bb_instructions /\
-      inst.inst_opcode = RET ==>
-      ?front x. inst.inst_operands = front ++ [Var x] /\
-                opaque_out RETPC_PARAM (HD seg).bb_instructions x`
-    by (qpat_assum `LIST_REL (internal_segment_mode_ok _) descs segs`
-          (fn th =>
-            let
-              val [mode,descs,segs] = snd (strip_comb (concl th))
-              val rule = INST [``static : bool`` |-> rand mode]
-                rets_scoped_segments_mode
-            in mp_tac (SPECL [descs,segs,``entry : basic_block list``] rule) end) >>
-        asm_rewrite_tac[]) >>
-  `!i. MEM i (FLAT (MAP (\bb. bb.bb_instructions) (FLAT segs))) ==>
-       MEM i insts`
-    by simp[Abbr `insts`, MAP_APPEND, FLAT_APPEND] >>
-  `!fn. MEM fn ifns ==>
-        fn_shape_ok fn /\ EVERY (lowered_inst_mode_ok static T) (fn_insts fn) /\
-        first_block_no_preds fn`
-    by (rpt gen_tac >> strip_tac >>
-        match_mp_tac (Q.SPECL [`descs`, `segs`, `insts`, `fn`] internal_fns_ok_mode) >>
-        rpt conj_tac >> TRY (FIRST_ASSUM ACCEPT_TAC) >>
-        qpat_assum `Abbrev (ifns = _)`
-          (fn eq => qpat_assum `MEM fn ifns`
-            (ACCEPT_TAC o SUBS [PURE_REWRITE_RULE [markerTheory.Abbrev_def] eq]))) >>
-  `entry_fn_no_ret (mk_raw_function entry_label entry)`
-    by (simp[contextCodegenRelTheory.entry_fn_no_ret_def,
-             mk_raw_function_fields, EVERY_MEM] >>
-        rpt strip_tac >> fs[EVERY_MEM, lowered_inst_mode_ok_def] >> res_tac) >>
-  `get_params (HD entry).bb_instructions = []`
-    by (Cases_on `entry` >> fs[] >> rename1 `get_params bb0.bb_instructions` >>
-        Cases_on `bb0.bb_instructions` >>
-        fs[stackPlanGenTheory.get_params_def, lowered_inst_mode_ok_def]) >>
-  `EVERY (\inst. raw_opcode_ok inst.inst_opcode)
-     (fn_insts (mk_raw_function entry_label entry))`
-    by fs[EVERY_MEM, lowered_inst_mode_ok_def] >>
-  `EVERY fn_shape_ok ifns /\ EVERY first_block_no_preds ifns`
-    by fs[EVERY_MEM] >>
-  `EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode) (fn_insts fn))
-     ifns`
-    by (simp[EVERY_MEM] >> rpt strip_tac >> res_tac >>
-        fs[EVERY_MEM, lowered_inst_mode_ok_def]) >>
-  `!fn. MEM fn ifns ==>
-        EVERY (\inst. ~MEM inst.inst_opcode [STOP; RETURN]) (fn_insts fn)`
-    by (rpt strip_tac >> res_tac >> fs[EVERY_MEM, lowered_inst_mode_ok_def]) >>
-  `!fn. MEM fn (mk_raw_function entry_label entry :: ifns) ==>
-        !inst x. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
-                 MEM x inst.inst_outputs ==> ~gas_var fn x /\ ~retpc_var fn x` by
-    (rpt (FIRST [gen_tac, disch_then (map_every assume_tac o CONJUNCTS)]) >>
-     `EVERY (lowered_inst_mode_ok static (fn <> mk_raw_function entry_label entry))
-        (fn_insts fn)` by (Cases_on `fn = mk_raw_function entry_label entry` >> gvs[]) >>
-     `~static /\ LENGTH inst.inst_outputs = 1` by
-       (fs[EVERY_MEM] >> res_tac >> gvs[lowered_inst_mode_ok_def]) >>
-     `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)` by
-       (fs[EVERY_MEM, lowered_inst_mode_ok_def, raw_opcode_ok_def] >> metis_tac[]) >>
-     qpat_x_assum `static \/ _` mp_tac >>
-     simp[Abbr `ifns`] >>
-     strip_tac >>
-     `fn_ptr_ok P fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
-     metis_tac[dalloca_output_not_opaque]) >>
-  simp[o1_source_unit_ok_def, unit_shape_ok_def, entry_fn_first_def,
-       mk_venom_context_def, internal_termination_ok_def,
-       mk_raw_function_fields, EVERY_MEM] >>
-  fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]
+  rpt gen_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
+  qpat_x_assum `!i. MEM i (fn_insts fn) ==> _ \/ _` drule >>
+  strip_tac >> fs[lowered_inst_mode_ok_def, lowered_restore_ok_def] >>
+  qpat_x_assum `fn_ptr_ok P fn` (mp_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+  strip_tac >>
+  qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` drule >>
+  simp[]
 QED
-*)
+
 Theorem entry_unit_source_ok_mode:
   !entry_label entry descs segs data.
     ~jump_label_ok entry_label /\ ~reserved_label entry_label /\
@@ -17129,7 +17061,145 @@ Theorem entry_unit_source_ok_mode:
              (SOME entry_label);
          cu_data_segment := data |>
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qabbrev_tac `insts = FLAT (MAP (\bb. bb.bb_instructions) (entry ++ FLAT segs))` >>
+  qabbrev_tac `ifns = MAP2 (\d seg. mk_internal_function (FST d) seg
+                                     (FST (SND d)) (SND (SND d))) descs segs` >>
+  `!inst. MEM inst (fn_insts (mk_raw_function entry_label entry)) ==>
+          MEM inst insts`
+    by (rw[fn_insts_def, mk_raw_function_fields, MEM_fn_insts_blocks_iff,
+           Abbr `insts`, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+  `!inst. MEM inst (fn_insts (mk_raw_function entry_label entry)) ==>
+           inst.inst_opcode <> RET` by
+    (simp[fn_insts_def, MEM_fn_insts_blocks_iff, mk_raw_function_fields] >>
+     rpt strip_tac >>
+     qpat_x_assum `EVERY (\bb. EVERY _ bb.bb_instructions) entry`
+       (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then drule >> BETA_TAC >> disch_then drule >>
+     simp[lowered_inst_mode_ok_def, lowered_restore_ok_def]) >>
+  `fn_shape_ok (mk_raw_function entry_label entry) /\
+   EVERY (\inst. lowered_inst_mode_ok static F inst \/
+          ~static /\ lowered_restore_ok entry inst)
+     (fn_insts (mk_raw_function entry_label entry)) /\
+   first_block_no_preds (mk_raw_function entry_label entry)`
+    by (match_mp_tac
+          (REWRITE_RULE [mk_raw_function_fields]
+            (Q.SPECL [`F`, `mk_raw_function entry_label entry`, `insts`]
+               lowered_fn_ok_with_restores)) >>
+        asm_rewrite_tac[] >> rpt conj_tac >> metis_tac[]) >>
+  `!seg bb inst.
+      MEM seg segs /\ MEM bb seg /\ MEM inst bb.bb_instructions /\
+      inst.inst_opcode = RET ==>
+      ?front x. inst.inst_operands = front ++ [Var x] /\
+                opaque_out RETPC_PARAM (HD seg).bb_instructions x`
+    by (qpat_assum `LIST_REL (internal_segment_mode_ok _) descs segs`
+          (fn th =>
+            let
+              val [mode,descs,segs] = snd (strip_comb (concl th))
+              val rule = INST [``static : bool`` |-> rand mode]
+                rets_scoped_segments_mode
+            in mp_tac (SPECL [descs,segs,``entry : basic_block list``] rule) end) >>
+        asm_rewrite_tac[]) >>
+  `!i. MEM i (FLAT (MAP (\bb. bb.bb_instructions) (FLAT segs))) ==>
+       MEM i insts`
+    by simp[Abbr `insts`, MAP_APPEND, FLAT_APPEND] >>
+  `!fn. MEM fn ifns ==>
+        fn_shape_ok fn /\ EVERY (\inst. lowered_inst_mode_ok static T inst \/
+                           ~static /\ lowered_restore_ok fn.fn_blocks inst) (fn_insts fn) /\
+        first_block_no_preds fn`
+    by (rpt gen_tac >> strip_tac >>
+        match_mp_tac (Q.SPECL [`descs`, `segs`, `insts`, `fn`] internal_fns_ok_mode) >>
+        rpt conj_tac >> TRY (FIRST_ASSUM ACCEPT_TAC) >>
+        qpat_assum `Abbrev (ifns = _)`
+          (fn eq => qpat_assum `MEM fn ifns`
+            (ACCEPT_TAC o SUBS [PURE_REWRITE_RULE [markerTheory.Abbrev_def] eq]))) >>
+  `entry_fn_no_ret (mk_raw_function entry_label entry)`
+    by (qpat_assum `!i. MEM i (fn_insts (mk_raw_function entry_label entry)) ==>
+                        i.inst_opcode <> RET` mp_tac >>
+        rpt (pop_assum kall_tac) >>
+        simp[contextCodegenRelTheory.entry_fn_no_ret_def, EVERY_MEM,
+             fn_insts_def, MEM_fn_insts_blocks_iff, mk_raw_function_fields] >>
+        metis_tac[]) >>
+  `!i. MEM i (HD entry).bb_instructions ==> ~is_param_opcode i.inst_opcode`
+    by (rpt strip_tac >>
+        `MEM (HD entry) entry` by (Cases_on `entry` >> fs[]) >>
+        qpat_x_assum `EVERY (\bb. EVERY _ bb.bb_instructions) entry`
+          (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+        disch_then drule >> BETA_TAC >> disch_then drule >>
+        disch_then strip_assume_tac >>
+        gvs[lowered_inst_mode_ok_def, lowered_restore_ok_def, is_param_opcode_def]) >>
+  `get_params (HD entry).bb_instructions = []`
+    by (Cases_on `(HD entry).bb_instructions` >>
+        fs[stackPlanGenTheory.get_params_def]) >>
+  `!fn. MEM fn (mk_raw_function entry_label entry :: ifns) ==>
+        static \/ ?P. fn_ptr_ok P fn`
+    by (rpt strip_tac >>
+        qpat_assum `static \/ ?P. EVERY (fn_ptr_ok P) _` strip_assume_tac
+        >- simp[] >>
+        rename1 `EVERY (fn_ptr_ok P) _` >>
+        disj2_tac >> qexists_tac `P` >>
+        qpat_assum `EVERY (fn_ptr_ok P) _` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+        disch_then drule >> simp[]) >>
+  `!fn. MEM fn (mk_raw_function entry_label entry :: ifns) ==>
+        EVERY (\inst. raw_opcode_ok inst.inst_opcode \/
+                       (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)) (fn_insts fn)`
+    by (gen_tac >> disch_tac >>
+        qpat_assum `!f. MEM f (mk_raw_function entry_label entry :: ifns) ==> static \/ _`
+          (fn gate =>
+            qpat_assum `MEM fn (mk_raw_function entry_label entry :: ifns)`
+              (assume_tac o MATCH_MP (Q.SPEC `fn` gate))) >>
+        Cases_on `fn = mk_raw_function entry_label entry`
+        >- (qpat_assum `fn = mk_raw_function entry_label entry` SUBST_ALL_TAC >>
+            match_mp_tac
+              (Q.SPECL [`static`, `F`, `mk_raw_function entry_label entry`]
+                 lowered_fn_raw_opcodes_with_restores) >>
+            CONJ_TAC >- first_assum ACCEPT_TAC >>
+            PURE_REWRITE_TAC [mk_raw_function_fields] >>
+            first_assum ACCEPT_TAC) >>
+        `MEM fn ifns` by fs[] >>
+        qpat_assum `!f. MEM f ifns ==> fn_shape_ok f /\ _` drule >>
+        disch_then strip_assume_tac >>
+        match_mp_tac
+          (Q.SPECL [`static`, `T`, `fn`] lowered_fn_raw_opcodes_with_restores) >>
+        asm_rewrite_tac[]) >>
+  `EVERY fn_shape_ok ifns /\ EVERY first_block_no_preds ifns` by fs[EVERY_MEM] >>
+  `!fn. MEM fn ifns ==>
+        EVERY (\inst. ~MEM inst.inst_opcode [STOP; RETURN]) (fn_insts fn)`
+    by (gen_tac >> disch_tac >> simp[EVERY_MEM] >> gen_tac >> disch_tac >>
+        qpat_assum `!f. MEM f ifns ==> fn_shape_ok f /\ _` drule >>
+        disch_then (mp_tac o REWRITE_RULE [EVERY_MEM] o CONJUNCT1 o CONJUNCT2) >>
+        BETA_TAC >> disch_then drule >> disch_then strip_assume_tac >>
+        gvs[lowered_inst_mode_ok_def, lowered_restore_ok_def]) >>
+  `!fn. MEM fn (mk_raw_function entry_label entry :: ifns) ==>
+        !inst x. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
+                 MEM x inst.inst_outputs ==> ~gas_var fn x /\ ~retpc_var fn x` by
+    (rpt (FIRST [gen_tac, disch_then (map_every assume_tac o CONJUNCTS)]) >>
+     `EVERY (\i. lowered_inst_mode_ok static
+                   (fn <> mk_raw_function entry_label entry) i \/
+                  ~static /\ lowered_restore_ok fn.fn_blocks i) (fn_insts fn)`
+       by (Cases_on `fn = mk_raw_function entry_label entry` >>
+           gvs[mk_raw_function_fields] >> metis_tac[]) >>
+     `~static /\ LENGTH inst.inst_outputs = 1` by
+       (fs[EVERY_MEM] >>
+        qpat_x_assum `!i. MEM i (fn_insts fn) ==> _ \/ _` drule >>
+        simp[lowered_inst_mode_ok_def, lowered_restore_ok_def]) >>
+     `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)` by
+       (simp[EVERY_MEM] >> rpt strip_tac >>
+        qpat_x_assum `EVERY (\i. _ \/ _) (fn_insts fn)`
+          (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+        disch_then drule >>
+        simp[lowered_inst_mode_ok_def, raw_opcode_ok_def, lowered_restore_ok_def]) >>
+     `?P. fn_ptr_ok P fn` by
+       (qpat_assum `!f. MEM f (mk_raw_function entry_label entry :: ifns) ==> static \/ _`
+          (fn gate =>
+            qpat_assum `MEM fn (mk_raw_function entry_label entry :: ifns)`
+              (mp_tac o MATCH_MP (Q.SPEC `fn` gate))) >>
+        asm_rewrite_tac[]) >>
+     drule_all dalloca_output_not_opaque >> simp[]) >>
+  simp[o1_source_unit_ok_def, unit_shape_ok_def, entry_fn_first_def,
+       mk_venom_context_def, internal_termination_ok_def,
+       mk_raw_function_fields, EVERY_MEM] >>
+  fs[EVERY_MEM] >> rpt conj_tac >> metis_tac[]
 QED
 
 (* Shaped code has no DALLOCA, and packaging adds none. *)
