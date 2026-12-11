@@ -51,7 +51,21 @@ Theorem fmp_dalloca_size_agree:
   inst.inst_opcode = DALLOCA /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME sz ==> eval_operand op t = SOME sz
 Proof
-  cheat
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `op_taint tn op = {}` by metis_tac[fmp_dalloca_operand_untainted] >>
+  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    metis_tac[fmp_static_use_retained, EVERY_MEM] >>
+  `op_prov G op = NONE` by metis_tac[fmp_dalloca_operand_noprov] >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    (gen_tac >> disch_tac >>
+     irule ordinary_operand_not_retpc >>
+     conj_tac >- gvs[o1PassContractTheory.o1_fn_shape_def,
+                     unitShapeDefsTheory.fn_shape_ok_def] >>
+     qexists_tac `inst` >> gvs[]) >>
+  `inst.inst_opcode <> PHI` by simp[] >>
+  drule_all fmp_mem_operand_clean >> simp[]
 QED
 
 Theorem fmp_dalloca_not_before_root:
