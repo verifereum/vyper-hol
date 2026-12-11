@@ -299,7 +299,7 @@ Definition fmp_stage_frontier_def:
     ?r rs block idx bb restore.
       regions = r::rs /\
       fmp_frontier_rel seed raw_base r.fr_lo raw_fmp /\
-      LLOOKUP fn.fn_blocks block = SOME bb /\
+      oEL block fn.fn_blocks = SOME bb /\
       get_instruction bb idx = SOME restore /\
       MEM (block,idx) (certified_dalloca_restores infos fn) /\
       restore.inst_operands = [Var r.fr_mark] /\
@@ -391,7 +391,7 @@ Theorem fmp_frame_frontier_le:
   (lo = elo /\ eb < elo) \/
   ?infos r block idx bb restore.
     r.fr_hi = lo /\ r.fr_lo <= w2n s.vs_fmp /\
-    LLOOKUP fn.fn_blocks block = SOME bb /\
+    oEL block fn.fn_blocks = SOME bb /\
     get_instruction bb idx = SOME restore /\
     MEM (block,idx) (certified_dalloca_restores infos fn) /\
     restore.inst_operands = [Var r.fr_mark]
@@ -401,7 +401,16 @@ Proof
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
   Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
   gvs[fmp_stage_frontier_def] >>
-  metis_tac[fmp_frontier_rel_le]
+  rpt (qpat_x_assum `fmp_frontier_rel _ _ _ _ \/ _` strip_assume_tac) >>
+  gvs[fmp_ledger_ok_def] >>
+  imp_res_tac fmp_frontier_rel_le >> gvs[] >>
+  `elo <= w2n s.vs_fmp \/ eb < elo` by decide_tac >> gvs[] >>
+  qpat_assum `oEL _ _.fn_blocks = SOME _` mp_tac >>
+  qpat_assum `get_instruction _ _ = SOME _` mp_tac >>
+  qpat_assum `MEM (_,_) (certified_dalloca_restores _ _)` mp_tac >>
+  qpat_assum `_.inst_operands = [Var _.fr_mark]` mp_tac >>
+  qpat_assum `fmp_frontier_rel _ _ _ _` (mp_tac o MATCH_MP fmp_frontier_rel_le) >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
 (* Why: the saved caller frames, innermost first, each with its target
