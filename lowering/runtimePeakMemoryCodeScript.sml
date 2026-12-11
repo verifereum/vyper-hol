@@ -56,8 +56,10 @@ Definition emits_dalloca_regions_def:
          bb.bb_instructions = prefix ++ chunk ++ suffix /\
          j = LENGTH prefix + k /\ k < LENGTH chunk /\ window chunk k) \/
       (?mids bk r. extend_restore_ok (all_blocks st') bb j mids bk r /\
-        (bb <> bk ==> EVERY (\b. b.bb_label IN
-          compiler_labels_future st.cs_next_label) (bk::mids)))) /\
+        (bb <> bk ==>
+          EVERY (\b. b.bb_label IN
+            compiler_labels_future st.cs_next_label) (bk::mids) /\
+          EVERY (\b. MEM b st'.cs_blocks) (bb::mids)))) /\
     (!bk r. MEM bk (all_blocks st') /\ r < LENGTH bk.bb_instructions /\
         (~MEM bk (all_blocks st) /\
          (bk.bb_label = st.cs_current_bb ==> LENGTH st.cs_current_insts <= r)) /\
@@ -65,8 +67,10 @@ Definition emits_dalloca_regions_def:
       ?b0 a mids. extend_restore_ok (all_blocks st') b0 a mids bk r /\
         (b0.bb_label = st.cs_current_bb /\ LENGTH st.cs_current_insts <= a \/
          b0.bb_label IN compiler_labels_future st.cs_next_label) /\
-        (b0 <> bk ==> EVERY (\b. b.bb_label IN
-          compiler_labels_future st.cs_next_label) (bk::mids)))
+        (b0 <> bk ==>
+          EVERY (\b. b.bb_label IN
+            compiler_labels_future st.cs_next_label) (bk::mids) /\
+          EVERY (\b. MEM b st'.cs_blocks) (b0::mids)))
 End
 
 Theorem dalloca_windows_empty[simp]:
