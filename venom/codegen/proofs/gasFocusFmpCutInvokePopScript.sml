@@ -17,14 +17,16 @@ Ancestors
 
 Theorem pop_saved_cut_bounds[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  raw0 = w2n vs.vs_fmp /\
+  EVERY pre_fmp_ops C.ctx_functions /\ raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
   frame_reachable vs C (f::stk) PG G tn fn inst s /\ gas_cut n vs s ==>
   EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) (f::stk) /\
   !g. MEM g (f::stk) ==>
-    (!v b z. FLOOKUP g.cf_prov v = SOME (b,z) /\ 0 < z ==>
-             b < w2n g.cf_state.vs_fmp) /\
+    (!v b z. FLOOKUP g.cf_prov v = SOME (b,z) /\ 0 < z /\
+       MEM v (live_vars_at (liveness_analyze g.cf_fn)
+         g.cf_state.vs_current_bb g.cf_state.vs_inst_idx) ==>
+       b < w2n g.cf_state.vs_fmp) /\
     (!k b z. k < LENGTH g.cf_params /\ EL k g.cf_params = SOME (b,z) /\ 0 < z ==>
              b < w2n g.cf_state.vs_fmp)
 Proof
