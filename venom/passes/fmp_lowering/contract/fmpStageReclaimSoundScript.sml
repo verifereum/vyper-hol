@@ -2218,6 +2218,34 @@ Proof
 QED
 
 
+Theorem fmp_source_frame_cut_witness_upto:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\ fmp_free_ctx C /\
+  (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
+    gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn) /\
+  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
+                dalloca_no_wrap inst s) /\
+  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states ==>
+  ?st.
+    df_at NONE states s.vs_current_bb
+      (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
+    fmp_source_site_cuts (strip_dalloca_restores fn) env
+      (fmp_frame_base (w2n vs.vs_fmp) stk)
+      (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) s.vs_current_bb
+        (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s st.frs_stack
+Proof
+  strip_tac >> drule fmp_frame_sites_with_cuts >>
+  disch_then (qspecl_then [`rpolicy`, `C'`, `n`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qpat_x_assum `source_frame_sites _ _ _ _ _ _` mp_tac >>
+  simp[source_frame_sites_def, source_live_def, source_index_def] >>
+  strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
 Theorem fmp_source_frame_cut_witness:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\
@@ -2232,14 +2260,10 @@ Theorem fmp_source_frame_cut_witness:
       (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) s.vs_current_bb
         (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s st.frs_stack
 Proof
-  strip_tac >>
-  drule fmp_stage_site_inputs >> strip_tac >>
-  drule fmp_frame_sites_with_cuts >>
-  disch_then (qspecl_then [`rpolicy`, `C'`, `SUC (LENGTH vs.vs_gas_readings)`] mp_tac) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  qpat_x_assum `source_frame_sites _ _ _ _ _ _` mp_tac >>
-  simp[source_frame_sites_def, source_live_def, source_index_def] >>
-  strip_tac >> first_x_assum drule_all >> simp[]
+  strip_tac >> drule fmp_stage_site_inputs >> strip_tac >>
+  mp_tac (Q.INST [`n` |-> `SUC (LENGTH vs.vs_gas_readings)`]
+    fmp_source_frame_cut_witness_upto) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem fmp_stage_frame_sites:
