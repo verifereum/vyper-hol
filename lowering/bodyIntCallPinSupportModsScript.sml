@@ -63,19 +63,25 @@ Proof
   simp[compile_store_memory_def, typed_copy_module_pin, type_memory_bytes_module_pin]
 QED
 
-Theorem compile_ifexp_arm_module_pin:
-  !ce src ret_ty arm_ty vv.
-    compile_ifexp_arm (ce with ce_module := src) ret_ty arm_ty vv =
-    compile_ifexp_arm ce ret_ty arm_ty vv
+Theorem same_memory_layout_module_pin:
+  same_memory_layout (ce with ce_module := src) arm_ty ret_ty =
+  same_memory_layout ce arm_ty ret_ty
 Proof
-  rpt gen_tac >>
   `(!ce t u. punnable (ce with ce_module := src) t u = punnable ce t u) /\
     (!ce ts us. punnable_list (ce with ce_module := src) ts us =
                 punnable_list ce ts us)` by
     (ho_match_mp_tac punnable_ind >>
      rpt conj_tac >> rpt gen_tac >> TRY (DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
      once_rewrite_tac[punnable_def] >> fs[type_memory_bytes_module_pin]) >>
-  simp[compile_ifexp_arm_def, same_memory_layout_def, type_memory_bytes_module_pin,
+  simp[same_memory_layout_def, type_memory_bytes_module_pin]
+QED
+
+Theorem compile_ifexp_arm_module_pin:
+  !ce src ret_ty arm_ty vv.
+    compile_ifexp_arm (ce with ce_module := src) ret_ty arm_ty vv =
+    compile_ifexp_arm ce ret_ty arm_ty vv
+Proof
+  simp[compile_ifexp_arm_def, same_memory_layout_module_pin, type_memory_bytes_module_pin,
        unwrap_value_module_pin, compile_store_memory_module_pin]
 QED
 

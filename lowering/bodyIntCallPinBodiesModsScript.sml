@@ -1,7 +1,7 @@
 Theory bodyIntCallPinBodiesMods
 Ancestors
   exprLowering compileEnv vyperAST list pair
-  boolChainOpsCong exprLoweringEquations
+  boolChainOpsCong exprLoweringEquations bodyIntCallPinSupportMods
 Libs dep_rewrite
 
 Theorem compile_concat_module_pin_cong:
@@ -147,15 +147,6 @@ Proof
   dep_rewrite.DEP_REWRITE_TAC [compile_expr_body_builtin_default] >> fs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> Cases_on `e` >>
-  FIRST [
-    rename1 `compile_expr_body _ _ _ _ _ (Builtin _ _ _) _ = _` >>
-      irule compile_expr_body_builtin_pin >> simp[],
-    simp[compile_expr_body_def]]
-QED
-*)
 Theorem compile_expr_body_module_pin_cong:
   (!ty e. f (ce with ce_module := src) ty e = g ce ty e) /\
   (!ty e. lower_value f (ce with ce_module := src) ty e = lower_value g ce ty e) /\
@@ -182,5 +173,10 @@ Theorem compile_expr_body_module_pin_cong:
   compile_expr_body f b t (ce with ce_module := src) ty e st =
   compile_expr_body g b' t' ce ty e st
 Proof
-  cheat
+  strip_tac >> Cases_on `e` >>
+  FIRST [
+    rename1 `compile_expr_body _ _ _ _ _ (Builtin _ _ _) _ = _` >>
+      irule compile_expr_body_builtin_pin >> simp[],
+    simp[compile_expr_body_def, ifexp_arm_refs_def,
+         same_memory_layout_module_pin]]
 QED
