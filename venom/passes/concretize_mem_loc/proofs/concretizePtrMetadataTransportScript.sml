@@ -102,7 +102,10 @@ Proof
   first_x_assum (qspec_then `func'` mp_tac) >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem ptr_suffix_step_mems[local]:
+  MEM pass (DROP 3 o1_fn_passes) /\
+  fn_pass_step rpolicy pass observed s fn out ==>
+  out.fpo_function.fn_mems_used = fn.fn_mems_used
 Proof
   simp[o1_fn_passes_def] >> strip_tac >>
   gvs[fn_pass_step_def] >>
@@ -116,14 +119,6 @@ Proof
             ptr_dft_mems, cfg_norm_function_supply_mems_used,
             ptr_cfg_simplify_iter_mems, simplify_cfg_fn_with_labels_def,
             pairTheory.FST]
-QED
-*)
-Theorem ptr_suffix_step_mems[local]:
-  MEM pass (DROP 3 o1_fn_passes) /\
-  fn_pass_step rpolicy pass observed s fn out ==>
-  out.fpo_function.fn_mems_used = fn.fn_mems_used
-Proof
-  cheat
 QED
 
 Theorem ptr_suffix_steps_mems[local]:

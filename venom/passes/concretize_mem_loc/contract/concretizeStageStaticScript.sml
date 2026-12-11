@@ -9,7 +9,7 @@
  *)
 Theory concretizeStageStatic
 Ancestors
-  o1PassContract ptrDiscipline unitMemInv stackPlanGen concretizeMemLocDefs
+  o1PassContract ptrDiscipline unitMemInv stackPlanGen concretizeMemLocDefs concretizeStageShape
   venomPassDispatcher cfgWf
   concretizePtrStagePairedBridge concretizePtrHistoryCoverage
   concretizePtrUniversalExtension concretizePtrCoverageStaticMem
@@ -172,7 +172,10 @@ Proof
   irule pointer_derived_vars_closed >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2003625 proof
+Theorem concretize_fn_pass_static_ptr_ok:
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
+  fn_static_ptr_ok P fn ==>
+  fn_static_ptr_ok P out.fpo_function
 Proof
   strip_tac >>
   `!inst. MEM inst (fn_insts out.fpo_function) ==>
@@ -184,9 +187,20 @@ Proof
     metis_tac[concretize_fn_pass_fn_name] >>
   `fn_pv P out.fpo_function SUBSET fn_pv P fn` by
     metis_tac[concretize_fn_pass_fn_pv] >>
+  `pre_fmp_syntax_ok fn ==> pre_fmp_syntax_ok out.fpo_function` by
+    (strip_tac >> qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+     simp[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
+     strip_tac >> gvs[] >>
+     drule_all concretize_function_in_context_pre_fmp_syntax_ok >> simp[]) >>
   fs[fn_static_ptr_ok_def] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >>
-      gvs[ptr_use_static_ok_def, SUBSET_DEF] >> metis_tac[]) >>
+  >- (gen_tac >> strip_tac >>
+      qpat_x_assum `!i. MEM i (fn_insts out.fpo_function) ==> _`
+        (drule_then strip_assume_tac)
+      >- (qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
+            (drule_then strip_assume_tac)
+          >- simp[] >>
+          fs[ptr_use_static_ok_def, SUBSET_DEF] >> metis_tac[]) >>
+      fs[ptr_use_static_ok_def, is_pointer_preserving_op_def]) >>
   fs[affine_pointer_ops_def, GSYM fn_pv_def, SUBSET_DEF] >>
   rpt gen_tac >> strip_tac >>
   `MEM inst (fn_insts out.fpo_function)` by
@@ -197,14 +211,6 @@ Proof
     (gvs[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
      metis_tac[]) >>
   metis_tac[]
-QED
-*)
-Theorem concretize_fn_pass_static_ptr_ok:
-  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  fn_static_ptr_ok P fn ==>
-  fn_static_ptr_ok P out.fpo_function
-Proof
-  cheat
 QED
 
 (* Row 3's syntactic pointer fact: ConcretizeMemLoc keeps fn_static_ptr_ok

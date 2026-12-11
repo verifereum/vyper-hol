@@ -67,7 +67,12 @@ Proof
   metis_tac[pointer_derived_vars_roots, ptr_roots_finite, fn_pv_def, SUBSET_DEF]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem ptr_static_invoke_params:
+  ptr_static_support P fn G /\ fn_ptr_ok P fn /\
+  MEM callinst (fn_insts fn) /\ callinst.inst_opcode = INVOKE /\
+  decode_invoke callinst = SOME (nm,ops) /\
+  lookup_function nm ctx.ctx_functions = SOME callee ==>
+  ptr_params_ok P callee (MAP (op_prov G) ops)
 Proof
   strip_tac >>
   `callee.fn_name = nm` by
@@ -79,16 +84,6 @@ Proof
     (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
   gvs[ptr_use_ok_def, ptr_params_ok_def] >> rpt strip_tac >> gvs[EL_MAP] >>
   Cases_on `EL k ops` >> gvs[op_prov_def, ptr_static_support_def] >> metis_tac[]
-QED
-*)
-Theorem ptr_static_invoke_params:
-  ptr_static_support P fn G /\ fn_ptr_ok P fn /\
-  MEM callinst (fn_insts fn) /\ callinst.inst_opcode = INVOKE /\
-  decode_invoke callinst = SOME (nm,ops) /\
-  lookup_function nm ctx.ctx_functions = SOME callee ==>
-  ptr_params_ok P callee (MAP (op_prov G) ops)
-Proof
-  cheat
 QED
 
 Theorem ptr_frame_static_invariant:

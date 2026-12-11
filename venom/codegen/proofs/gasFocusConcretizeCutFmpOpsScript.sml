@@ -15,7 +15,12 @@ Ancestors
   o1FrameLockstep ptrTaintClean lowerDloadPtrScalar
 
 (* These instructions do not accept a displaced fixed-allocation pointer. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem cut_fmp_scalar_operands[local]:
+  fn_ptr_ok P f /\ opaque_use_ok f /\ MEM inst (fn_insts f) /\
+  taint_ok f tn inst s /\ ptr_static_support P f TG /\
+  MEM inst.inst_opcode [INITIAL_FMP; BUMP; DALLOCA] ==>
+  EVERY (\op. ptr_nonopaque_operand f op /\ op_prov TG op = NONE /\
+              op_taint tn op = {}) inst.inst_operands
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand f) inst.inst_operands` by
@@ -32,16 +37,6 @@ Proof
       Cases_on `FLOOKUP TG s'` >> gvs[ptr_static_support_def] >> metis_tac[]) >>
   qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
   simp[taint_ok_def] >> fs[MEM] >> metis_tac[]
-QED
-*)
-Theorem cut_fmp_scalar_operands[local]:
-  fn_ptr_ok P f /\ opaque_use_ok f /\ MEM inst (fn_insts f) /\
-  taint_ok f tn inst s /\ ptr_static_support P f TG /\
-  MEM inst.inst_opcode [INITIAL_FMP; BUMP; DALLOCA] ==>
-  EVERY (\op. ptr_nonopaque_operand f op /\ op_prov TG op = NONE /\
-              op_taint tn op = {}) inst.inst_operands
-Proof
-  cheat
 QED
 
 (* BUMP binds two words but does not move the frame field. DALLOCA binds

@@ -64,20 +64,15 @@ Proof
        fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
-Proof
-  simp[fn_ptr_ok_def] >> rpt strip_tac >>
-  qpat_x_assum `!inst. MEM inst _ ==> _` (qspec_then `inst` mp_tac) >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem ptr_reverse_no_labels[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
   MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn ==>
   !l. ~MEM (Label l) inst.inst_operands
 Proof
-  cheat
+  simp[fn_ptr_ok_def] >> rpt strip_tac >>
+  qpat_x_assum `!inst. MEM inst _ ==> _` (qspec_then `inst` mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem ptr_reverse_step[local]:

@@ -33,7 +33,11 @@ Proof
   pure_once_rewrite_tac[step_inst_base_def] >> asm_rewrite_tac[opcode_case_def] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1998931 and 1999038
+Theorem extcodecopy_scalar_origin_free[local]:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [opa;opd;ops;opn] /\
+  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\ MEM op [opa;ops;opn] ==>
+  !v. op = Var v ==> FLOOKUP rv v = NONE
 Proof
   rpt strip_tac >> spose_not_then assume_tac >>
   `v IN fn_pv P fn` by metis_tac[] >>
@@ -43,15 +47,6 @@ Proof
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
   Cases_on `opa = Var v` >> Cases_on `opd = Var v` >>
   Cases_on `ops = Var v` >> Cases_on `opn = Var v` >> gvs[]
-QED
-*)
-Theorem extcodecopy_scalar_origin_free[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [opa;opd;ops;opn] /\
-  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\ MEM op [opa;ops;opn] ==>
-  !v. op = Var v ==> FLOOKUP rv v = NONE
-Proof
-  cheat
 QED
 
 Theorem joint_extcodecopy_scalar_agreement:

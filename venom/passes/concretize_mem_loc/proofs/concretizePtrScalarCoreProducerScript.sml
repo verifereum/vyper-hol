@@ -17,7 +17,15 @@ Ancestors concretizePtrReturnTransport concretizePtrRequestHistory concretizePtr
   frameRelocationGuardedValues
   memLocDefs venomState venomInst finite_map list pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+Theorem ptr_scalar_core_operand_discipline:
+  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\
+  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
+  MEM inst.inst_opcode
+    [MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD; SLT; SGT;
+     ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] ==>
+  EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE /\
+              (inst.inst_opcode <> MUL ==> op_taint tn op = {})) inst.inst_operands
 Proof
   strip_tac >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
@@ -39,19 +47,6 @@ Proof
   strip_tac >>
   `retpc_use_ok inst s'` by metis_tac[opaque_use_ok_retpc_use] >>
   fs[retpc_use_ok_def, MEM] >> gvs[]
-QED
-*)
-Theorem ptr_scalar_core_operand_discipline:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\
-  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
-  MEM inst.inst_opcode
-    [MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD; SLT; SGT;
-     ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] ==>
-  EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE /\
-              (inst.inst_opcode <> MUL ==> op_taint tn op = {})) inst.inst_operands
-Proof
-  cheat
 QED
 
 Theorem ptr_mixed_mul_execution[local]:
