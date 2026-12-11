@@ -11,7 +11,7 @@ Theorem inline_one_site_pre_fmp_ops:
 Proof
   simp[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
   Cases_on `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = JMP \/ inst.inst_opcode = PHI`
-  >- gvs[pre_fmp_opcode_def] >>
+  >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   drule inline_one_site_opcode_origin >> simp[] >> metis_tac[]
 QED
 

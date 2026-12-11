@@ -365,7 +365,7 @@ Proof
   `~MEM ti.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
    ti.inst_opcode <> PHI` by (fs[MEM] >> simp[]) >>
   `!v. MEM (Var v) ti.inst_operands ==> IS_SOME (lookup_var v s)` by simp[] >>
-  `pre_fmp_opcode ti.inst_opcode` by (fs[MEM, pre_fmp_opcode_def] >> simp[]) >>
+  `pre_fmp_opcode ti.inst_opcode` by (fs[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> simp[]) >>
   `terminates (step_inst fuel C4 ti t)` by simp[passSimulationDefsTheory.terminates_def] >>
   `terminates (step_inst fuel C3 ti s)` by
     (drule_all fmp_stage_back_kept_nonparam_point >> simp[NoAsms]) >>
@@ -637,7 +637,7 @@ Proof
     (`MEM ti.inst_opcode [RET; RETFMP; DRET]` by metis_tac[step_inst_intret_opcodes] >>
      `pre_fmp_opcode ti.inst_opcode` by
        (fs[pre_fmp_ops_def, EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
-     fs[pre_fmp_opcode_def, MEM]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM]) >>
   namedCases_on `stk` ["", "f' xs"] >- fs[fmp_cov_stack_def] >>
   Cases_on `ts` >- fs[fmp_cov_stack_def] >>
   rename1 `fmp_cov_stack C4 (f'::xs) (p::ps) (f::stk')` >>
@@ -2115,7 +2115,7 @@ Resume cut_frame_coverage[ret]:
      drule_all (Q.INST [`infos` |-> `infos`, `ctx` |-> `ctx`,
                        `idx` |-> `s.vs_inst_idx`] fmp_stage_kept_inst) >>
      strip_tac >> gvs[get_instruction_def]) >>
-  `inst.inst_opcode = RET` by fs[pre_fmp_opcode_def, MEM] >>
+  `inst.inst_opcode = RET` by fs[fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM] >>
   qpat_x_assum `inst = ti` SUBST_ALL_TAC >>
   qpat_x_assum `stk = f'::xs` SUBST_ALL_TAC >>
   Cases_on `ts` >- fs[fmp_cov_stack_def] >>

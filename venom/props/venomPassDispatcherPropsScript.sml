@@ -1,20 +1,30 @@
 Theory venomPassDispatcherProps
 Ancestors
-  venomPassDispatcher
+  venomPassDispatcher fmpRestoreErase
   makeSsaCurrentProps cfgNormSupplyProofs singleUseExpansionSupplyProofs
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
 
-Theorem erase_dalloca_restores_insts:
-  fn_insts (erase_dalloca_restores fn) =
-  FILTER (\inst. ~MEM inst.inst_id (dalloca_restore_ids fn)) (fn_insts fn)
+Theorem strip_dalloca_restores_insts[local]:
+  fn_insts (strip_dalloca_restores fn) =
+  FILTER (\i. i.inst_opcode <> SETFMP) (fn_insts fn)
 Proof
-  `!blocks ids. fn_insts_blocks (MAP (\bb. bb with bb_instructions :=
-    FILTER (\i. ~MEM i.inst_id ids) bb.bb_instructions) blocks) =
-    FILTER (\i. ~MEM i.inst_id ids) (fn_insts_blocks blocks)`
-    by (Induct >> simp[fn_insts_blocks_def, listTheory.FILTER_APPEND_DISTRIB]) >>
-  simp[erase_dalloca_restores_def, fn_insts_def]
+  `!blocks. fn_insts_blocks (MAP (\bb. bb with bb_instructions :=
+      FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions) blocks) =
+    FILTER (\i. i.inst_opcode <> SETFMP) (fn_insts_blocks blocks)`
+    by (Induct >> simp[fn_insts_blocks_def, FILTER_APPEND_DISTRIB]) >>
+  simp[strip_dalloca_restores_def, fn_insts_def]
+QED
+
+Theorem strip_dalloca_restores_scan[local]:
+  fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
+Proof
+  simp[fcgDefsTheory.fcg_scan_function_def, strip_dalloca_restores_insts] >>
+  Induct_on `fn_insts fn` >>
+  simp[fcgDefsTheory.get_invoke_targets_def] >> strip_tac >>
+  Cases_on `h.inst_opcode = SETFMP` >>
+  gvs[fcgDefsTheory.get_invoke_targets_def]
 QED
 
 Theorem fn_identity_metadata_eq_call_abi[local]:
@@ -85,6 +95,7 @@ Proof
   imp_res_tac dft_fn_metadata >>
   imp_res_tac cfg_norm_function_supply_metadata >>
   imp_res_tac dret_desugar_function_metadata >>
+  imp_res_tac fmp_lower_function_with_restores_strip >>
   imp_res_tac fmp_lower_function_preserves_nonfmp_metadata >>
   imp_res_tac fmp_lower_function_success_has_signature >>
   imp_res_tac lower_dload_function_supply_metadata >>
@@ -92,6 +103,7 @@ Proof
   imp_res_tac simplify_cfg_fn_with_labels_metadata >>
   imp_res_tac sue_expand_function_supply_structural >>
   gvs[dft_fn_metadata, fn_identity_metadata_eq_call_abi,
+      strip_dalloca_restores_def,
       venomInstTheory.fn_identity_metadata_eq_def,
       venomInstTheory.fn_static_input_eq_def,
       venomInstTheory.fn_static_layout_eq_def,
@@ -125,12 +137,13 @@ Proof
   imp_res_tac cfg_norm_function_supply_invoke_labels_subset >>
   imp_res_tac dft_fn_invoke_subset >>
   imp_res_tac dret_desugar_function_invoke_targets >>
+  imp_res_tac fmp_lower_function_with_restores_strip >>
   imp_res_tac fmp_lower_function_invoke_targets_subset >>
   imp_res_tac lower_dload_function_supply_invoke_targets >>
   imp_res_tac make_ssa_current_fn_invoke_targets_subset >>
   imp_res_tac simplify_cfg_fn_with_labels_invoke_subset >>
   imp_res_tac sue_expand_function_supply_structural >>
-  gvs[dft_fn_invoke_subset,
+  gvs[dft_fn_invoke_subset, strip_dalloca_restores_scan,
       simplify_cfg_fn_with_labels_invoke_subset,
       simplify_cfg_invoke_subset_def,
       simplify_cfg_fn_invoke_labels_def,

@@ -11,7 +11,7 @@ Proof
   simp[pre_fmp_ops_def, fmp_direct_info_def] >>
   qspec_tac (`fn_insts fn`, `insts`) >> Induct >>
   simp[fmp_scan_insts_def, fmp_info_bottom_def, fmp_info_join_def,
-       fmp_opcode_publishes_fmp_def, pre_fmp_opcode_def] >>
+       fmp_opcode_publishes_fmp_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   rpt strip_tac >> gvs[]
 QED
 

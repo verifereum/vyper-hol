@@ -191,6 +191,6 @@ Proof
      qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
      qpat_assum `ptr_use_static_ok _ _ _` (irule_at Any) >>
      qpat_assum `o1_fn_shape C fn` (irule_at Any) >>
-     gvs[pre_fmp_opcode_def]) >>
+     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   gvs[lowered_mem_fact_def, lowered_mem_ok_def]
 QED

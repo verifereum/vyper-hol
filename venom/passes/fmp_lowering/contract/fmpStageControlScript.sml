@@ -94,14 +94,14 @@ Theorem fmp_stage_tidx_code:
            bb.bb_label = rl ==> rp <= idx) ==>
   ?bb' ectx efn eidx plan restores sp code leftover sp'.
     lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\
-    ectx = erase_ctx_dalloca_restores ctx /\
-    efn = erase_dalloca_restores fn /\
-    eidx = fmp_erased_index fn bb.bb_instructions idx /\
+    ectx = strip_ctx_dalloca_restores ctx /\
+    efn = strip_dalloca_restores fn /\
+    eidx = fmp_erased_index bb.bb_instructions idx /\
     analyze_fmp_reclaims infos ectx efn = SOME plan /\
     (!j b. MEM ((bb.bb_label,j),b) restores <=>
            eidx <= j /\ FLOOKUP plan (bb.bb_label,j) = SOME b) /\
     fmp_lower_indexed infos ectx runner bb.bb_label eidx sp restores
-      (DROP eidx (FILTER (\i. ~MEM i.inst_id (dalloca_restore_ids fn))
+      (DROP eidx (FILTER (\i. i.inst_opcode <> SETFMP)
         bb.bb_instructions)) = SOME (code,leftover,sp') /\
     (?n xs.
        n = (if bb.bb_label = THE (fn_entry_label fn) then
@@ -318,7 +318,7 @@ Theorem fmp_stage_unlowered:
   ~(fn.fn_fmp_signature = NONE /\
     ?info. FLOOKUP infos fn.fn_name = SOME info /\
            (info.fi_needs_fmp \/ info.fi_publishes_fmp)) ==>
-  fn'.fn_blocks = (erase_dalloca_restores fn).fn_blocks /\
+  fn'.fn_blocks = (strip_dalloca_restores fn).fn_blocks /\
   fmp_stage_plan infos ctx fn = FEMPTY /\ fmp_stage_root infos ctx fn = NONE
 Proof
   simp[fmp_stage_lowered_def] >> strip_tac >>
@@ -432,7 +432,7 @@ Theorem fmp_control_source_root:
     if fn.fn_fmp_signature = NONE /\
        (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                      info.fi_needs_fmp /\
-                     fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME labels /\
+                     fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
                      MEM lbl labels) /\
        IS_SOME (split_fmp_entry fn)
     then SOME (lbl,
@@ -638,7 +638,7 @@ Theorem fmp_control_kept_suffix[local]:
         (if fn_is_context_entry ctx fn /\
             (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                            info.fi_needs_fmp /\
-                           fmp_entry_root_blocks infos (erase_dalloca_restores fn) =
+                           fmp_entry_root_blocks infos (strip_dalloca_restores fn) =
                              SOME labels /\
                            MEM bb.bb_label labels) /\
             (if fn_entry_label fn = SOME bb.bb_label then
@@ -726,9 +726,9 @@ Proof
   >- (Cases_on `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) /\
         bb.bb_label = rl ==> rp <= idx`
       >- (drule fmp_control_kept_suffix >>
-          simp[pre_fmp_opcode_def] >>
+          simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
           disch_then (qspecl_then [`idx`, `bb`] mp_tac) >>
-          gvs[pre_fmp_opcode_def]) >>
+          gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
       gvs[NOT_FORALL_THM] >>
       `idx < rp` by decide_tac >>
       drule fmp_control_kept_prefix >>
@@ -782,7 +782,7 @@ Theorem fmp_stage_kept_inst:
       (if fn_is_context_entry ctx fn /\ fn.fn_fmp_signature = NONE /\
           (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
              info.fi_needs_fmp /\
-             fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME labels /\
+             fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
              MEM lbl labels) /\
           (if fn_entry_label fn = SOME lbl then
              LENGTH (FILTER (\j. is_param_opcode j.inst_opcode)
@@ -851,7 +851,7 @@ Proof
       qexists_tac `bb'` >> simp[fmp_stage_tidx_def]) >>
   `~MEM (EL idx bb.bb_instructions).inst_opcode
      [DALLOCA; DRET; GETFMP; SETFMP; RETFMP; INVOKE]` by
-    fs[pre_fmp_opcode_def] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   drule_all fmp_control_kept_suffix >> strip_tac >>
   `fn_is_context_entry ctx fn /\
      (?info labels. FLOOKUP infos fn.fn_name = SOME info /\

@@ -118,8 +118,8 @@ Theorem focus_fmp_dalloca_active_upto:
   fmp_stage_root infos ctx fn = SOME (rl,rp) /\
   ~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  erased = erase_dalloca_restores fn /\
-  eidx = fmp_erased_index fn bb.bb_instructions s.vs_inst_idx /\
+  erased = strip_dalloca_restores fn /\
+  eidx = fmp_erased_index bb.bb_instructions s.vs_inst_idx /\
   live = liveness_analyze erased /\
   fmp_base_analyze (fn_insts erased) = SOME env /\
   fmp_reclaim_states infos erased = SOME states /\

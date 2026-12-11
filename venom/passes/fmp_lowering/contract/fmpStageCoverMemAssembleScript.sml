@@ -269,7 +269,7 @@ Theorem fmp_cover_inserted_from_root_structural:
    else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -284,7 +284,7 @@ Theorem fmp_cover_inserted_from_root_structural:
   i < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -299,7 +299,7 @@ Theorem fmp_cover_inserted_from_root_structural:
   (i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
 
           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-             (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
+             (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                 NONE => NONE
               | SOME labels =>
                   if MEM lbl labels then
@@ -654,7 +654,7 @@ Theorem fmp_cover_inserted_from_root:
        if fn.fn_fmp_signature = NONE /\
           (?info labels. FLOOKUP infos fn.fn_name = SOME info /\
                          info.fi_needs_fmp /\
-                         fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME labels /\
+                         fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
                          MEM lbl labels)
        then SOME (lbl,
               if fn_entry_label fn = SOME lbl then

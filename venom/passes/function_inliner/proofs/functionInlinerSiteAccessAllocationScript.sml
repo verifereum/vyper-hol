@@ -108,7 +108,7 @@ Proof
       drule setup_callee_frame >> drule setup_callee_initial_fmp >> simp[]) >>
   drule_all inl_guarded_active_pre_fmp >> strip_tac >>
   `ret.iret_adopt_fmp = NONE` by
-    (fs[pre_fmp_opcode_def] >> metis_tac[CONJUNCT1 run_defs_no_adopt_fmp]) >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[CONJUNCT1 run_defs_no_adopt_fmp]) >>
   fs[adopt_return_fmp_def] >>
   drule bind_outputs_initial_fmp >> drule bind_outputs_allocation_frame >> simp[]
 QED

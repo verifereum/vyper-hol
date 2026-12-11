@@ -2611,7 +2611,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
                   drule (SIMP_RULE (srw_ss()) [update_var_def]
                     (Q.ISPEC `\s:venom_state. s.vs_fmp` bind_outputs_preserves)) >>
                   simp[adopt_return_fmp_def]) >>
-              gvs[step_inst_non_invoke, pre_fmp_opcode_def] >>
+              gvs[step_inst_non_invoke, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
               drule_all step_inst_base_OK_fmp_frame >> simp[]) >>
            rpt gen_tac >> disch_then (mp_then Any
              (CONJUNCTS_THEN2 assume_tac

@@ -69,7 +69,7 @@ Resume simplify_cfg_stage_safe_upto[fmp]:
   >- metis_tac[simplify_cfg_fn_metadata, fn_fmp_convention_eq_def] >>
   simp[pre_fmp_ops_def, simplify_cfg_fn_def] >>
   irule simplify_cfg_fn_with_labels_opcodes >>
-  fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
+  fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Finalise simplify_cfg_stage_safe_upto

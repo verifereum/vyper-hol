@@ -21,7 +21,7 @@ Proof
           EXISTS_OR_THM] >> metis_tac[]) >>
   rpt strip_tac >>
   gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs(),
-      pre_fmp_opcode_def, is_raw_fmp_opcode_def] >>
+      fmpRestoreCheckTheory.pre_fmp_opcode_def, is_raw_fmp_opcode_def] >>
   Cases_on `info.fi_publishes_fmp` >> gvs[MEM_APPEND]
 QED
 
@@ -37,7 +37,7 @@ Proof
   >- gvs[fmp_lower_inst_def, is_raw_fmp_opcode_def] >>
   irule same_after_nonassign_chunk_replace >> simp[] >>
   reverse conj_tac
-  >- (gvs[fmp_lower_inst_def, AllCaseEqs(), pre_fmp_opcode_def,
+  >- (gvs[fmp_lower_inst_def, AllCaseEqs(), fmpRestoreCheckTheory.pre_fmp_opcode_def,
           is_raw_fmp_opcode_def, mk_inst_def]) >>
   qexists `V` >> simp[] >>
   simp[EXTENSION] >> rpt strip_tac >>
@@ -479,7 +479,7 @@ Proof
            (fn th => drule th) >>
          simp[Abbr `safe`, EVERY_MEM] >> metis_tac[])
      >- (gvs[Abbr `safe`, fmp_lower_inst_def, AllCaseEqs(),
-             pre_fmp_opcode_def, mk_inst_def]) >>
+             fmpRestoreCheckTheory.pre_fmp_opcode_def, mk_inst_def]) >>
      metis_tac[]) >>
   `EVERY safe code` by
     (qpat_assum `!xs k s rs ys rs' s'. fmp_lower_indexed _ _ _ _ _ _ _ _ = _ /\ _ ==> _`

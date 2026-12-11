@@ -104,11 +104,11 @@ Proof
   >- metis_tac[run_defs_no_adopt_fmp]
   >- (`EVERY (\i. i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET)
          bb.bb_instructions` by
-        (fs[EVERY_MEM, pre_fmp_opcode_def] >> metis_tac[]) >>
+        (fs[EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
       metis_tac[run_defs_no_adopt_fmp]) >>
   `EVERY (\i. i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET)
      (fn_insts fn)` by
-    (fs[pre_fmp_ops_def, EVERY_MEM, pre_fmp_opcode_def] >> metis_tac[]) >>
+    (fs[pre_fmp_ops_def, EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
   metis_tac[run_defs_no_adopt_fmp]
 QED
 
@@ -187,6 +187,6 @@ Proof
         ctx_has_dalloca_def, EXISTS_MEM] >> rpt strip_tac >>
      rename1 `MEM i (fn_insts f)` >> res_tac >>
      Cases_on `i.inst_opcode` >>
-     fs[pre_fmp_opcode_def, is_raw_fmp_opcode_def] >> metis_tac[]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def, is_raw_fmp_opcode_def] >> metis_tac[]) >>
   drule_all raw_reachable_no_raw_fmp_fixed >> simp[]
 QED

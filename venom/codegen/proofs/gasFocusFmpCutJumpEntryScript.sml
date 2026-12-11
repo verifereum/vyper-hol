@@ -391,7 +391,7 @@ Proof
      simp[jump_to_def, venom_state_component_equality]) >>
   qpat_x_assum `dst = lbl` SUBST_ALL_TAC >>
   `pre_fmp_opcode bi.inst_opcode /\ ~MEM bi.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-    fs[pre_fmp_opcode_def] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   `~T ==> ~is_terminator bi.inst_opcode` by simp[] >>
   drule_all fmp_stage_target_inst_from_layout >> strip_tac >> simp[] >>
   drule_all focus_fmp_selected_root_pin >>

@@ -18,7 +18,7 @@ Ancestors
 Theorem fmp_entry_lowered_analysis[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE ==>
-  ?states. fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states
+  ?states. fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states
 Proof
   simp[fmp_stage_lowered_def] >> rpt strip_tac >>
   gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>

@@ -90,7 +90,7 @@ QED
 Theorem fmp_stage_entry_roots_defined:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) ==>
-  ?roots. fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME roots
+  ?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots
 Proof
   simp[optionTheory.IS_SOME_EXISTS, fmp_stage_root_def, AllCaseEqs()] >>
   strip_tac >>
@@ -109,7 +109,7 @@ Theorem fmp_stage_entry_root_at_active:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn_is_context_entry ctx fn /\
   fmp_stage_root infos ctx fn = SOME (entry,rp) /\
-  fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME roots /\ MEM lbl roots /\
+  fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ MEM lbl roots /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
   ~MEM (EL idx bb.bb_instructions).inst_opcode [PHI; PARAM; RETPC_PARAM; FMP_PARAM] ==>
   ?pos. fmp_stage_root_at infos ctx fn lbl = SOME (lbl,pos) /\ pos <= idx
@@ -472,7 +472,7 @@ Theorem fmp_invoke_root_offset:
     (if fn_is_context_entry ctx fn then NONE else fmp_stage_root infos ctx fn)
     lbl bb.bb_instructions idx +
   (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
-      (?roots. fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME roots /\ MEM lbl roots)
+      (?roots. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME roots /\ MEM lbl roots)
    then 1 else 0)
 Proof
   strip_tac >>

@@ -73,7 +73,7 @@ Proof
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def,
         pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>
   `inst.inst_opcode = RET` by
-    (drule step_inst_base_intret_opcodes >> strip_tac >> gvs[pre_fmp_opcode_def]) >>
+    (drule step_inst_base_intret_opcodes >> strip_tac >> gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `u = t` by
     (qpat_assum `step_inst_base inst t = _` mp_tac >>
      once_rewrite_tac[step_inst_base_def] >> simp[AllCaseEqs()] >>

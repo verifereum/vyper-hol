@@ -160,7 +160,7 @@ Resume ld_request_runner_exec_conditional[ret]:
   `i.inst_opcode = RET` by
     (drule step_inst_intret_opcodes >>
      fs[no_dret_def, EVERY_MEM] >> strip_tac >>
-     gvs[pre_fmp_opcode_def]) >>
+     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   drule_all (ld_whole ld_runner_ret_endpoint) >> strip_tac >>
   fs[Abbr `RR`] >> metis_tac[]
 QED

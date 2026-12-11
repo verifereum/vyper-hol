@@ -41,7 +41,7 @@ Theorem fmp_stage_op_class[local]:
   MEM op [SLOAD; TLOAD; SSTORE; TSTORE; ISTORE; LOG] \/
   MEM op [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]
 Proof
-  Cases_on `op` >> simp[is_terminator_def, pre_fmp_opcode_def]
+  Cases_on `op` >> simp[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem fmp_stage_op_finish[local]:
@@ -178,7 +178,7 @@ Proof
   drule_all fmp_stage_target_inst >> strip_tac >>
   drule_all fmp_stage_active_facts >> strip_tac >>
   `MEM inst.inst_opcode [STOP; RETURN; REVERT; SINK; SELFDESTRUCT; INVALID]` by
-    (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, pre_fmp_opcode_def]) >>
+    (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   drule_all fmp_stage_sim_halt >> strip_tac >> metis_tac[]
 QED
 

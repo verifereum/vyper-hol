@@ -601,26 +601,8 @@ QED
    than through DALLOCA, and none is one of FmpLowering's own (INITIAL_FMP
    reads vs_initial_fmp, which the lowering moves).  The source has none
    of these (raw_opcode_ok) and the earlier passes add none. *)
-Definition pre_fmp_opcode_def:
-  pre_fmp_opcode op <=>
-    ~MEM op [DRET; GETFMP; SETFMP; RETFMP; INITIAL_FMP; BUMP; FMP_PARAM]
-End
-
 Definition pre_fmp_ops_def:
-  pre_fmp_ops fn <=>
-    EVERY (\inst. pre_fmp_opcode inst.inst_opcode \/
-                  MEM inst.inst_id (dalloca_restore_ids fn)) (fn_insts fn)
-End
-
-Definition pre_fmp_syntax_ok_def:
-  pre_fmp_syntax_ok fn <=>
-    EVERY (\inst. pre_fmp_opcode inst.inst_opcode \/
-      (inst.inst_opcode = SETFMP /\ inst.inst_outputs = [] /\
-       ?v. inst.inst_operands = [Var v] /\
-           case FILTER (\def. MEM v def.inst_outputs) (fn_insts fn) of
-             [allocation] => allocation.inst_opcode = DALLOCA /\
-                             allocation.inst_outputs = [v]
-           | _ => F)) (fn_insts fn)
+  pre_fmp_ops fn <=> pre_fmp_syntax_ok fn
 End
 
 (* The per-function stage rows: what a run may assume of the function it

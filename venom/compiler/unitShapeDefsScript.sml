@@ -434,7 +434,7 @@ Definition o1_source_unit_ok_def:
   o1_source_unit_ok unit <=>
     unit_shape_ok unit /\
     EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode \/
-                            MEM inst.inst_id (dalloca_restore_ids fn))
+                            (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
                       (fn_insts fn))
           unit.cu_context.ctx_functions /\
     internal_termination_ok unit.cu_context /\

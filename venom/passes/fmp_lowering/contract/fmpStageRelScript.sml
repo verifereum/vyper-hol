@@ -42,7 +42,7 @@ Ancestors
   fmpReclaimDefs fmpAliasDefs fmpAnalysisDefs livenessDefs analysisSimDefs
   o1LowerDloadRelocationKernel o1LowerDloadShared ptrDiscipline
   o1PassContract venomPassSchedule venomCompilerTypes unitShapeDefs
-  venomPassDispatcher fmpRestoreCheck rich_list
+  venomPassDispatcher fmpRestoreErase rich_list
   passSimulationDefs contextCodegenRel venomExecSemantics venomState
   venomInst cfgDefs alist finite_map words list relation arithmetic
 
@@ -151,36 +151,31 @@ End
    variable that output threads. *)
 Definition fmp_stage_lowered_def:
   fmp_stage_lowered infos ctx runner fn fn' <=>
-    let erased = erase_dalloca_restores fn in
-    let erased_ctx = erase_ctx_dalloca_restores ctx in
+    let erased = strip_dalloca_restores fn in
+    let erased_ctx = strip_ctx_dalloca_restores ctx in
     lookup_function fn.fn_name ctx.ctx_functions = SOME fn /\
     pre_fmp_ops fn /\
     analyze_fmp_context erased_ctx = SOME infos /\
+    erase_dalloca_restores infos fn = erased /\
     ?sp sp'. ir_supply_covers_fn sp fn /\
              fmp_lower_function_with_info infos erased_ctx sp erased =
                SOME (fn',sp') /\
              runner = FST (fresh_ir_var sp)
 End
 
-Definition fmp_erased_index_def:
-  fmp_erased_index fn insts idx =
-    LENGTH (FILTER (\i. ~MEM i.inst_id (dalloca_restore_ids fn))
-      (TAKE idx insts))
-End
-
 (* The pass computes its plan on the erased function. Keep its points
    in raw coordinates for the stage relation. *)
 Definition fmp_stage_plan_def:
   fmp_stage_plan infos ctx fn =
-    case analyze_fmp_reclaims infos (erase_ctx_dalloca_restores ctx)
-           (erase_dalloca_restores fn) of
+    case analyze_fmp_reclaims infos (strip_ctx_dalloca_restores ctx)
+           (strip_dalloca_restores fn) of
       NONE => FEMPTY
     | SOME plan =>
         alist_to_fmap (FLAT (MAP (\bb.
           FLAT (MAPi (\idx i.
-            if MEM i.inst_id (dalloca_restore_ids fn) then [] else
+            if i.inst_opcode = SETFMP then [] else
               case FLOOKUP plan
-                (bb.bb_label,fmp_erased_index fn bb.bb_instructions idx) of
+                (bb.bb_label,fmp_erased_index bb.bb_instructions idx) of
                 NONE => []
               | SOME mark => [((bb.bb_label,idx),mark)])
             bb.bb_instructions)) fn.fn_blocks))
@@ -222,7 +217,7 @@ Definition fmp_stage_roots_def:
             else case lookup_block lbl fn.fn_blocks of
                    SOME bb => phi_prefix_length bb.bb_instructions
                  | NONE => 0))
-            (case fmp_entry_root_blocks infos (erase_dalloca_restores fn) of
+            (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                SOME labels => labels | NONE => [])
         else [(entry,rp)]
 End
@@ -234,7 +229,7 @@ End
 
 Definition fmp_stage_entry_phase_def:
   fmp_stage_entry_phase infos ctx fn lbl idx =
-    fmp_entry_phase infos (erase_dalloca_restores fn) lbl
+    fmp_entry_phase infos (strip_dalloca_restores fn) lbl
       (case fmp_stage_root_at infos ctx fn lbl of
          SOME (rl,rp) => rp <= idx
        | NONE => F)
@@ -299,13 +294,14 @@ End
 (* A certified source restore can leave its dead region at the top
    of the target ledger until FmpLowering's next reclaim point. *)
 Definition fmp_stage_frontier_def:
-  fmp_stage_frontier fn erased env live sm seed raw_base lo regions raw_fmp <=>
+  fmp_stage_frontier infos fn erased env live sm seed raw_base lo regions raw_fmp <=>
     fmp_frontier_rel seed raw_base lo raw_fmp \/
-    ?r rs restore.
+    ?r rs block idx bb restore.
       regions = r::rs /\
       fmp_frontier_rel seed raw_base r.fr_lo raw_fmp /\
-      MEM restore (fn_insts fn) /\
-      MEM restore.inst_id (dalloca_restore_ids fn) /\
+      LLOOKUP fn.fn_blocks block = SOME bb /\
+      get_instruction bb idx = SOME restore /\
+      MEM (block,idx) (certified_dalloca_restores infos fn) /\
       restore.inst_operands = [Var r.fr_mark] /\
       ~fmp_allocation_live env (fn_insts erased) live r.fr_site /\
       (!b z. FLOOKUP sm (b,z) <> SOME (r.fr_lo,r.fr_site))
@@ -326,8 +322,8 @@ Definition fmp_frame_rel_def:
       let idx = s.vs_inst_idx in
       let insts = (case lookup_block lbl fn.fn_blocks of
                      SOME bb => bb.bb_instructions | NONE => []) in
-      let erased = erase_dalloca_restores fn in
-      let eidx = fmp_erased_index fn insts idx in
+      let erased = strip_dalloca_restores fn in
+      let eidx = fmp_erased_index insts idx in
       let live = liveness_analyze erased in
       let plan = fmp_stage_plan infos ctx fn in
       let roots = fmp_stage_roots infos ctx fn in
@@ -358,7 +354,7 @@ Definition fmp_frame_rel_def:
            fmp_reclaim_states infos erased = SOME states /\
            df_at NONE states lbl eidx = SOME st /\
            stack = (if restored /\
-                       ~MEM (EL idx insts).inst_id (dalloca_restore_ids fn)
+                       (EL idx insts).inst_opcode <> SETFMP
                     then SND (fmp_pop_at infos erased live env
                                 (lbl,eidx) (EL idx insts) st)
                     else st.frs_stack) /\
@@ -381,11 +377,11 @@ Definition fmp_frame_rel_def:
                 fmp_ledger_link sm eb lo regions /\
                 (if fn_is_context_entry ctx fn then
                    ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
-                          fmp_stage_frontier fn erased env (live_vars_at live lbl eidx)
+                          fmp_stage_frontier infos fn erased env (live_vars_at live lbl eidx)
                             sm seed raw0 lo regions s.vs_fmp /\
                           EVERY (\r. seed <= r.fr_lo) regions
                  else
-                   fmp_stage_frontier fn erased env (live_vars_at live lbl eidx)
+                   fmp_stage_frontier infos fn erased env (live_vars_at live lbl eidx)
                      sm elo eb lo regions s.vs_fmp)))
 End
 
@@ -393,17 +389,19 @@ Theorem fmp_frame_frontier_le:
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
   lo <= w2n s.vs_fmp \/
   (lo = elo /\ eb < elo) \/
-  ?r restore.
+  ?infos r block idx bb restore.
     r.fr_hi = lo /\ r.fr_lo <= w2n s.vs_fmp /\
-    MEM restore (fn_insts fn) /\
-    MEM restore.inst_id (dalloca_restore_ids fn) /\
+    LLOOKUP fn.fn_blocks block = SOME bb /\
+    get_instruction bb idx = SOME restore /\
+    MEM (block,idx) (certified_dalloca_restores infos fn) /\
     restore.inst_operands = [Var r.fr_mark]
 Proof
   simp[fmp_frame_rel_def] >> strip_tac >>
   Cases_on `fn_is_context_entry ctx fn` >> gvs[] >>
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
   Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
-  gvs[] >> metis_tac[fmp_frontier_rel_le]
+  gvs[fmp_stage_frontier_def] >>
+  metis_tac[fmp_frontier_rel_le]
 QED
 
 (* Why: the saved caller frames, innermost first, each with its target

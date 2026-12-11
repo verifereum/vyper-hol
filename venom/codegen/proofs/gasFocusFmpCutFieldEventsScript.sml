@@ -636,7 +636,7 @@ Proof
           (drule_all_then strip_assume_tac) fmp_cut_event_point) >>
       `ie'.inst_opcode = RET` by
         (`MEM ie' (fn_insts callee)` by metis_tac[active_inst_mem_fn_insts] >>
-         drule step_inst_intret_opcodes >> fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM]) >>
+         drule step_inst_intret_opcodes >> fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM]) >>
       qpat_assum `fmp_stage_rel D C4 sme _ _ _ T (_::_) _ Ge tne callee sr le te _`
         (mp_then (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
           (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`) o SRULE [])
@@ -709,7 +709,7 @@ Proof
          CASE_TAC >> simp[] >> metis_tac[]) >>
       `active_inst fn4 i u` by
         (`pre_fmp_opcode i.inst_opcode /\ ~MEM i.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-           fs[MEM, pre_fmp_opcode_def] >>
+           fs[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
          `~T ==> ~is_terminator i.inst_opcode` by simp[] >>
          drule_all fmp_stage_target_inst_from_layout >> simp[]) >>
       drule_all fmp_cut_event_restore_fetch >> strip_tac >>
@@ -784,7 +784,7 @@ Proof
       drule_all fmp_cut_event_point >> strip_tac >>
       `i.inst_opcode = RET` by
         (`MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-         drule step_inst_intret_opcodes >> fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM]) >>
+         drule step_inst_intret_opcodes >> fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM]) >>
       drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`)
         focus_fmp_cut_restore_prefix >>
       disch_then (qspecl_then [`vs`, `rp`, `n`, `i`, `C`] mp_tac) >>
@@ -794,7 +794,7 @@ Proof
         (qx_choosel_then [`ret_idx`, `jr`] (MAP_EVERY assume_tac o CONJUNCTS)))) >>
       `active_inst fn4 i u` by
         (`pre_fmp_opcode i.inst_opcode /\ ~MEM i.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-           fs[pre_fmp_opcode_def] >>
+           fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
          `~T ==> ~is_terminator i.inst_opcode` by simp[] >>
          drule_all fmp_stage_target_inst_from_layout >> simp[]) >>
       `qe = JointConfig stk PG G tn fn i s oms om hs h` by
@@ -1009,7 +1009,7 @@ Proof
       drule_all fmp_cut_event_point >> strip_tac >>
       `pre_fmp_opcode i.inst_opcode /\
        ~MEM i.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM] /\
-       ~is_terminator i.inst_opcode` by fs[pre_fmp_opcode_def, is_terminator_def] >>
+       ~is_terminator i.inst_opcode` by fs[fmpRestoreCheckTheory.pre_fmp_opcode_def, is_terminator_def] >>
       `active_inst fn4 i t` by (irule fmp_stage_target_inst_from_layout >> simp[] >> metis_tac[]) >>
       `MEM fn4 C4.ctx_functions` by metis_tac[lookup_function_MEM] >>
       `ALL_DISTINCT (fn_labels fn4)` by

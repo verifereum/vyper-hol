@@ -47,7 +47,7 @@ Proof
   `i.inst_opcode = RET` by
     (fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
      `pre_fmp_opcode i.inst_opcode` by metis_tac[] >>
-     fs[pre_fmp_opcode_def]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `MEM call (fn_insts site.site_caller)` by
     metis_tac[fragFuelTheory.lookup_block_get_instruction_fn_insts] >>
   `MEM i (fn_return_insts site.site_callee)` by

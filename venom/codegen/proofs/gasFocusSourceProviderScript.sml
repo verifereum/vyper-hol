@@ -1355,7 +1355,7 @@ Proof
   `MEM inst.inst_opcode [BLOCKHASH;BLOBHASH;CALLDATALOAD;BALANCE;SELFBALANCE;
       EXTCODESIZE;EXTCODEHASH;SLOAD;TLOAD;NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` by
     (qpat_assum `_ \/ _` mp_tac >> qpat_assum `pre_fmp_opcode _` mp_tac >>
-     simp[NoAsms, pre_fmp_opcode_def, MEM] >> metis_tac[NoAsms]) >>
+     simp[NoAsms, fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM] >> metis_tac[NoAsms]) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (qpat_assum `MEM inst.inst_opcode (BLOCKHASH::_)` mp_tac >>
      pure_rewrite_tac[MEM] >> strip_tac >> simp[is_terminator_def]) >>
@@ -4086,7 +4086,7 @@ Proof
       `pre_fmp_opcode src_inst.inst_opcode` by
         (fs[pre_fmp_ops_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
          metis_tac[]) >>
-      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, pre_fmp_opcode_def] >>
+      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
       metis_tac[fn_insts_def, fn_insts_blocks_MEM]) >>
   gvs[mk_inst_def]
 QED
@@ -4141,7 +4141,7 @@ Proof
       `?i. i < LENGTH b.bb_instructions /\ d = EL i b.bb_instructions` by
         metis_tac[MEM_EL] >>
       `pre_fmp_opcode d.inst_opcode /\ ~MEM d.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-        simp[pre_fmp_opcode_def] >>
+        simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
       drule_all fmp_stage_kept_inst >> strip_tac >>
       simp[fn_insts_def, fn_insts_blocks_MEM] >>
       metis_tac[EL_MEM, lookup_block_MEM]) >>

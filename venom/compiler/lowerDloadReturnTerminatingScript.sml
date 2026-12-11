@@ -46,7 +46,7 @@ Proof
      metis_tac[]) >>
   `inst.inst_opcode = RET` by
     (drule step_inst_base_intret_opcodes >> strip_tac >>
-     gvs[o1PassContractTheory.pre_fmp_opcode_def]) >>
+     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `ptr_discipline lo C vs0` by fs[] >>
   drule_all ld_sync_ret_effect >> strip_tac >>
   irule ld_return_terminal_package >> goal_assum (drule_at Any) >>

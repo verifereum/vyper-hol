@@ -305,7 +305,7 @@ Theorem source_pre_fmp_ops:
 Proof
   rw[o1_source_unit_ok_def, pre_fmp_ops_def, EVERY_MEM] >>
   `raw_opcode_ok inst.inst_opcode` by metis_tac[] >>
-  Cases_on `inst.inst_opcode` >> fs[raw_opcode_ok_def, pre_fmp_opcode_def]
+  Cases_on `inst.inst_opcode` >> fs[raw_opcode_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem source_fmp_free:
@@ -529,7 +529,7 @@ Proof
      drule_all source_pre_fmp_ops >>
      simp[pre_fmp_ops_def, simplifyCfgDefsTheory.simplify_cfg_fn_def] >> strip_tac >>
      irule simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_opcodes >>
-     fs[pre_fmp_opcode_def]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `EVERY fmp_sig_no_param unit'.cu_context.ctx_functions` by
     (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
                      `pass` |-> `CFP_Simple VP_SimplifyCFG`,

@@ -687,7 +687,7 @@ Proof
          apply_concretize_layout_def] >>
       simp[fn_insts_def] >> REWRITE_TAC[GSYM fn_insts_def] >>
       ho_match_mp_tac concretize_positions_opcode_every >>
-      conj_tac >- first_assum ACCEPT_TAC >> simp[pre_fmp_opcode_def]) >>
+      conj_tac >- first_assum ACCEPT_TAC >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `fn_has_static_layout fn` by fs[fn_has_static_layout_def] >>
   qpat_x_assum `execute_configured_fn_pass _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac (srw_ss()) [concretize_function_fuel_in_context_def] >>
@@ -718,7 +718,7 @@ Proof
                  apply_concretize_layout_def]) >>
       simp[pre_fmp_ops_def] >>
       ho_match_mp_tac concretize_positions_opcode_every >>
-      simp[GSYM pre_fmp_ops_def, pre_fmp_opcode_def]) >>
+      simp[GSYM pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
   simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
   strip_tac >> gvs[]

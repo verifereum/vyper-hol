@@ -64,10 +64,10 @@ Theorem fmp_focus_ret_point:
 Proof
   strip_tac >>
   `active_inst fn' inst t` by
-    (irule fmp_stage_target_inst_from_layout >> simp[MEM, pre_fmp_opcode_def] >>
+    (irule fmp_stage_target_inst_from_layout >> simp[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
      qexistsl_tac [`C'`, `D`, `G`, `PG`, `eom`, `fmp0`, `fn`, `lo`,
                    `raw0`, `T`, `s`, `sm`, `stk`, `tn`, `ts`] >>
-     fs[MEM, pre_fmp_opcode_def]) >>
+     fs[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `step_inst_base inst s = IntRet ir s1` by
     (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> gvs[step_inst_non_invoke]) >>
   `?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> []` by

@@ -39,7 +39,7 @@ Theorem fmp_control_rewrite:
   FLOOKUP infos fn.fn_name = SOME info /\
   (info.fi_needs_fmp \/ info.fi_publishes_fmp) ==>
   ?efn ectx plan users oldpc suffix root newpc s0 layout_s s1 s2 blocks out roots.
-    efn = erase_dalloca_restores fn /\ ectx = erase_ctx_dalloca_restores ctx /\
+    efn = strip_dalloca_restores fn /\ ectx = strip_ctx_dalloca_restores ctx /\
     analyze_fmp_reclaims infos ectx efn = SOME plan /\
     fmp_reclaim_input efn plan /\
     split_fmp_entry efn = SOME (FmpEntryLayout users oldpc suffix) /\

@@ -867,7 +867,7 @@ Resume ld_focus_actual_raw_safety[singleton_data_external]:
         `~MEM inst.inst_opcode (LOG::_)`, `~MEM inst.inst_opcode (MLOAD::_)`,
         `~MEM inst.inst_opcode (MSTORE::_)`, `~MEM inst.inst_opcode (CODECOPY::_)`] >>
      POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `inst.inst_opcode` >> simp[pre_fmp_opcode_def, is_terminator_def])
+     Cases_on `inst.inst_opcode` >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def, is_terminator_def])
   >- suspend "singleton_data"
   >- suspend "singleton_external"
   >> suspend "singleton_obs_read"

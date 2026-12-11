@@ -10,7 +10,7 @@ Theorem fmp_return_scan_nonpublishing:
 Proof
   Induct >> simp[fmp_scan_insts_def, fmp_info_bottom_def,
     fmp_info_join_def] >> rpt strip_tac >>
-  gvs[pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]
+  gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def, fmp_opcode_publishes_fmp_def]
 QED
 
 Theorem fmp_return_lower_nonpublishing:

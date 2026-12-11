@@ -54,9 +54,9 @@ Theorem fmp_call_actual_witness:
     lookup_function name C'.ctx_functions = SOME fn' /\
     fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
     out.fpo_function = fn' /\
-    analyze_fmp_context (erase_ctx_dalloca_restores observed.cu_context) = SOME infos /\
-    fmp_lower_function_with_info infos (erase_ctx_dalloca_restores observed.cu_context)
-      sp (erase_dalloca_restores fn) =
+    analyze_fmp_context (strip_ctx_dalloca_restores observed.cu_context) = SOME infos /\
+    fmp_lower_function_with_info infos (strip_ctx_dalloca_restores observed.cu_context)
+      sp (strip_dalloca_restores fn) =
       SOME (fn',out.fpo_supply) /\
     fmp_stage_lowered infos observed.cu_context (FST (fresh_ir_var sp)) fn fn' /\
     observed.cu_context.ctx_entry = C.ctx_entry /\

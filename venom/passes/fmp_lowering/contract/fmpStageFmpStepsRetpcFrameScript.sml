@@ -121,8 +121,8 @@ Theorem fmp_retpc_frame_preserves:
   fmp_stage_lowered infos ctx runner fn fn' /\
   s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
   t.vs_inst_idx = fmp_stage_tidx plan root s.vs_current_bb insts s.vs_inst_idx /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
-    s.vs_current_bb (fmp_erased_index fn insts s.vs_inst_idx)) G tn.t_var s t /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    s.vs_current_bb (fmp_erased_index insts s.vs_inst_idx)) G tn.t_var s t /\
   fmp_params_rel sm PG s t /\
   s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
   s.vs_block_ctx = t.vs_block_ctx /\
@@ -135,14 +135,14 @@ Theorem fmp_retpc_frame_preserves:
     (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
   (case root of NONE => lo = elo | SOME (rl,rp) =>
     ?env states st stack.
-      fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env /\
-      fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
+      fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+      fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
       df_at NONE states s.vs_current_bb
-        (fmp_erased_index fn insts s.vs_inst_idx) = SOME st /\
+        (fmp_erased_index insts s.vs_inst_idx) = SOME st /\
       stack = st.frs_stack /\
       fmp_frame_covers sm env eb lo
-        (DRESTRICT G (set (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
-           s.vs_current_bb (fmp_erased_index fn insts s.vs_inst_idx)))) /\
+        (DRESTRICT G (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+           s.vs_current_bb (fmp_erased_index insts s.vs_inst_idx)))) /\
       (if s.vs_current_bb = rl /\ s.vs_inst_idx < rp then
          lo = elo /\ stack = [] /\
          (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
@@ -317,8 +317,8 @@ Theorem fmp_retpc_preserves:
   fmp_stage_lowered infos ctx runner fn fn' /\
   s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
   t.vs_inst_idx = fmp_stage_tidx plan root s.vs_current_bb insts s.vs_inst_idx /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
-    s.vs_current_bb (fmp_erased_index fn insts s.vs_inst_idx)) G tn.t_var s t /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    s.vs_current_bb (fmp_erased_index insts s.vs_inst_idx)) G tn.t_var s t /\
   fmp_params_rel sm PG s t /\
   s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
   s.vs_block_ctx = t.vs_block_ctx /\
@@ -331,14 +331,14 @@ Theorem fmp_retpc_preserves:
     (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
   (case root of NONE => lo = elo | SOME (rl,rp) =>
     ?env states st stack.
-      fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env /\
-      fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
+      fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+      fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
       df_at NONE states s.vs_current_bb
-        (fmp_erased_index fn insts s.vs_inst_idx) = SOME st /\
+        (fmp_erased_index insts s.vs_inst_idx) = SOME st /\
       stack = st.frs_stack /\
       fmp_frame_covers sm env eb lo
-        (DRESTRICT G (set (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
-           s.vs_current_bb (fmp_erased_index fn insts s.vs_inst_idx)))) /\
+        (DRESTRICT G (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+           s.vs_current_bb (fmp_erased_index insts s.vs_inst_idx)))) /\
       (if s.vs_current_bb = rl /\ s.vs_inst_idx < rp then
          lo = elo /\ stack = [] /\
          (fn_is_context_entry ctx fn ==> fmp0 = elo) /\

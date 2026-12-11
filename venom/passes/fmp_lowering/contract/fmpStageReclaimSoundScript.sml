@@ -88,7 +88,7 @@ Theorem fmp_source_return[local]:
 Proof
   strip_tac >> gvs[step_inst_non_invoke] >>
   drule step_inst_base_intret_opcodes >>
-  gvs[pre_fmp_opcode_def] >> strip_tac >>
+  gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> strip_tac >>
   gvs[step_inst_base_def, AllCaseEqs()]
 QED
 
@@ -109,7 +109,7 @@ Theorem fmp_source_nonalloc_frontier:
   t.vs_fmp = s.vs_fmp
 Proof
   strip_tac >> irule allocation_free_step_fmp_ok >>
-  gvs[allocation_free_opcode_def, pre_fmp_opcode_def] >> metis_tac[]
+  gvs[allocation_free_opcode_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]
 QED
 
 Theorem fmp_source_dalloca[local]:
@@ -430,7 +430,7 @@ Proof
   drule_at (Pos last) reclaim_iter_support >>
   disch_then (qspecl_then [`fn`, `P`] mp_tac) >>
   impl_tac
-  >- (gvs[fmp_bases_def, pre_fmp_ops_def, pre_fmp_opcode_def,
+  >- (gvs[fmp_bases_def, pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def,
            EVERY_MEM] >> metis_tac[]) >> simp[]
 QED
 

@@ -247,7 +247,7 @@ Proof
   drule_all lower_dload_function_supply_member >> strip_tac >>
   `EVERY (\j. pre_fmp_opcode j.inst_opcode) ys` by
     (drule lower_dload_inst_supply_opcodes >> disch_then irule >>
-     simp[pre_fmp_opcode_def] >> metis_tac[]) >>
+     simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
@@ -383,7 +383,7 @@ Proof
       drule_all lower_dload_function_supply_member >> strip_tac >>
       `EVERY (\j. pre_fmp_opcode j.inst_opcode) ys` by
         (drule lower_dload_inst_supply_opcodes >> disch_then irule >>
-         simp[pre_fmp_opcode_def] >> metis_tac[]) >>
+         simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
       fs[EVERY_MEM] >> metis_tac[])
 QED
 

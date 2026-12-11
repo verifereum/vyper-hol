@@ -422,7 +422,7 @@ Proof
         pre_fmp_ops_def,EVERY_MEM] >> metis_tac[]) >>
   `inst.inst_opcode = RET` by
     (drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >>
-     fs[pre_fmp_opcode_def]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   simp[] >> metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_ret_endpoint]
 QED
 
@@ -4936,7 +4936,7 @@ Resume ld_frame_actual_occurrence[singleton_exhaustive]:
   rpt (qpat_x_assum `inst.inst_opcode <> _` mp_tac) >>
   rpt (qpat_x_assum `~MEM inst.inst_opcode _` mp_tac) >>
   POP_ASSUM_LIST (K ALL_TAC) >>
-  Cases_on `inst.inst_opcode` >> simp[pre_fmp_opcode_def,is_terminator_def]
+  Cases_on `inst.inst_opcode` >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def,is_terminator_def]
 QED
 
 Finalise ld_frame_actual_occurrence[local]

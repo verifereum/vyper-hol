@@ -228,13 +228,13 @@ Proof
   >~ [`inst.inst_opcode = RETPC_PARAM`] >- gvs[]
   >~ [`inst.inst_opcode = PHI`] >- gvs[]
   >~ [`inst.inst_opcode = PARAM`] >- gvs[]
-  >~ [`inst.inst_opcode = DRET`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = GETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = SETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = RETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = INITIAL_FMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = BUMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = FMP_PARAM`] >- gvs[pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = DRET`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = GETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = SETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = RETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = INITIAL_FMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = BUMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = FMP_PARAM`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
   >~ [`inst.inst_opcode = DELEGATECALL`] >-
     (fs[step_inst_non_invoke] >> Cases_on `step_inst_base inst t` >>
      gvs[terminates_def, step_inst_base_opcode_eqs, exec_delegatecall_def,

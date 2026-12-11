@@ -87,7 +87,7 @@ Theorem fmp_restore_lowered_code:
       (if fn_is_context_entry ctx fn then
          if (?info labels.
                FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp /\
-               fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME labels /\
+               fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
                MEM bb.bb_label labels)
          then SOME (bb.bb_label,
                 if fn_entry_label fn = SOME bb.bb_label then

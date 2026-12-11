@@ -81,7 +81,7 @@ Proof
     metis_tac[MEM] >>
   drule_all fmp_cov_control_point >> strip_tac >>
   `inst = ri /\ ri.inst_opcode = RET` by
-    (fs[MEM, pre_fmp_opcode_def] >> gvs[]) >>
+    (fs[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> gvs[]) >>
   qpat_x_assum `inst = ri` SUBST_ALL_TAC >>
   drule_all fmp_cov_ret_point >> strip_tac >>
   irule fmp_cov_of_point >> metis_tac[]

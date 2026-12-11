@@ -694,7 +694,7 @@ Proof
       Cases_on `i.inst_opcode = INVOKE`
       >- (gvs[fmp_lower_inst_def, AllCaseEqs(), MEM_APPEND] >>
           BasicProvers.EVERY_CASE_TAC >> fs[]) >>
-      gvs[fmp_lower_inst_def, pre_fmp_opcode_def, AllCaseEqs()]) >>
+      gvs[fmp_lower_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, AllCaseEqs()]) >>
   drule_all fmp_lower_inst_var_operand_origin >> strip_tac >> gvs[] >>
   gvs[fmp_lower_inst_def, AllCaseEqs()]
 QED
@@ -1009,7 +1009,7 @@ Proof
   map_every (fn (i,idx) =>
     mp_tac (Q.INST [`inst` |-> i, `idx` |-> idx, `fn` |-> `f`,
                     `fn'` |-> `g`] fmp_stage_kept_inst) >>
-    impl_tac >- gvs[pre_fmp_opcode_def] >> strip_tac)
+    impl_tac >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> strip_tac)
       [(`d`, `p`), (`j`, `SUC p`)] >>
   gvs[] >>
   qabbrev_tac `k = fmp_stage_tidx (fmp_stage_plan infos ctx f)
@@ -1252,7 +1252,7 @@ Proof
        `pre_fmp_opcode src_inst.inst_opcode` by
          (fs[pre_fmp_ops_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
           metis_tac[]) >>
-       gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, pre_fmp_opcode_def] >>
+       gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
        metis_tac[]) >>
    gvs[mk_inst_def] >>
    rename1 `MEM (restore_point,restore_base) (fmp_plan_to_alist f plan)` >>
@@ -1300,7 +1300,7 @@ Proof
         `pre_fmp_opcode src_inst.inst_opcode` by
           (fs[pre_fmp_ops_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
            metis_tac[]) >>
-        gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, pre_fmp_opcode_def] >>
+        gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
         metis_tac[]) >>
     gvs[mk_inst_def] >>
     rename1 `MEM (restore_point,restore_base) (fmp_plan_to_alist f plan)` >>
@@ -1373,7 +1373,7 @@ Proof
       `?i. i < LENGTH b.bb_instructions /\ d = EL i b.bb_instructions` by
         metis_tac[MEM_EL] >>
       `pre_fmp_opcode d.inst_opcode /\ ~MEM d.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
-        simp[pre_fmp_opcode_def] >>
+        simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
       drule_all fmp_stage_kept_inst >> strip_tac >>
       simp[fn_insts_def, fn_insts_blocks_MEM] >>
       metis_tac[EL_MEM, lookup_block_MEM]) >>
@@ -1623,7 +1623,7 @@ Proof
   (* Push the state map through opcode dispatch, keeping external primitives opaque. *)
   `!inst s p i e. good inst /\ inst.inst_opcode <> INVOKE ==>
     step_inst_base inst (U p i e s) = exec_result_map (U p i e) (step_inst_base inst s)` by
-    (rpt gen_tac >> Cases_on `inst.inst_opcode` >> simp[Abbr `good`, pre_fmp_opcode_def] >>
+    (rpt gen_tac >> Cases_on `inst.inst_opcode` >> simp[Abbr `good`, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
      (fn g =>
        let
          val equations = CONJUNCTS step_inst_base_opcode_eqs
@@ -1700,7 +1700,7 @@ Proof
      `step_inst_base inst (U p i e s) = exec_result_map (U p i e) (step_inst_base inst s)` by simp[] >>
      Cases_on `step_inst_base inst s` >> simp[Abbr `R`, instIdxIndepTheory.exec_result_map_def] >>
      drule opcodeClassTheory.step_inst_base_intret_opcodes >> strip_tac >>
-     gvs[Abbr `good`, pre_fmp_opcode_def] >>
+     gvs[Abbr `good`, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
      gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
   `(!fuel ctx inst s. !p i e.
        EVERY (\g. EVERY good (fn_insts g)) ctx.ctx_functions /\ good inst ==>

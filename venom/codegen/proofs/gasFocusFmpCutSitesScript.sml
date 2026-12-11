@@ -181,7 +181,7 @@ Resume cut_sites_invariant[ret]:
   drule_all cut_sites_source_point >> strip_tac >>
   `ret.iret_adopt_fmp = NONE` by
     (irule (CONJUNCT1 run_defs_adopt_fmp_none) >>
-     simp[GSYM CONJ_ASSOC] >> gvs[pre_fmp_opcode_def] >> metis_tac[]) >>
+     simp[GSYM CONJ_ASSOC] >> gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
   `s'.vs_fmp = f.cf_state.vs_fmp` by
     (drule bind_outputs_allocation_frame >>
      simp[adopt_return_fmp_def, merge_callee_state_def]) >>

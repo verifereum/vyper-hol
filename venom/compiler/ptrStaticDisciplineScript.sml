@@ -48,7 +48,7 @@ End
 Definition fn_static_ptr_ok_def:
   fn_static_ptr_ok P fn <=>
     (!inst. MEM inst (fn_insts fn) ==>
-            MEM inst.inst_id (dalloca_restore_ids fn) \/
+            (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
             inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
             inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
             inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM /\

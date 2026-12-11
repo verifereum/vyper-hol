@@ -24,10 +24,10 @@ Theorem fmp_call_pending_root:
   ?users pc tail bb rest plan states env.
     split_fmp_entry fn = SOME (FmpEntryLayout users pc tail) /\
     fn.fn_blocks = bb::rest /\ rl = bb.bb_label /\ rp = SUC (LENGTH users) /\
-    analyze_fmp_reclaims infos (erase_ctx_dalloca_restores ctx)
-      (erase_dalloca_restores fn) = SOME plan /\
-    fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
-    fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env
+    analyze_fmp_reclaims infos (strip_ctx_dalloca_restores ctx)
+      (strip_dalloca_restores fn) = SOME plan /\
+    fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+    fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env
 Proof
   simp[fmp_stage_root_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
   gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def,
@@ -56,8 +56,8 @@ Theorem fmp_call_initial_analysis:
   fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
   0 < rp /\ fn_entry_label fn = SOME rl /\
   ?env states st.
-    fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env /\
-    fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
+    fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+    fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
     df_at NONE states rl 0 = SOME st /\ st.frs_stack = []
 Proof
   strip_tac >> drule_all fmp_call_pending_root >> strip_tac >> gvs[] >>

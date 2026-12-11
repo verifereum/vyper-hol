@@ -47,7 +47,7 @@ Proof
   `ti.inst_opcode <> DRET` by
     (drule active_inst_mem_fn_insts >> strip_tac >>
      fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
-     metis_tac[pre_fmp_opcode_def, MEM]) >>
+     metis_tac[fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM]) >>
   Cases_on `writing` >> gvs[]
   >- (Cases_on `mem_write_ops ti` >> gvs[] >>
       drule_all (SIMP_RULE (srw_ss()) []

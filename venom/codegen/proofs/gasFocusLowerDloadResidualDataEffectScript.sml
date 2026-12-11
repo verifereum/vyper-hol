@@ -51,7 +51,7 @@ Proof
     (qpat_x_assum `pre_fmp_ops fn` mp_tac >> simp[pre_fmp_ops_def, EVERY_MEM] >>
      disch_then (qspec_then `inst` mp_tac) >>
      qpat_x_assum `MEM inst.inst_opcode _` mp_tac >>
-     simp[MEM, pre_fmp_opcode_def] >> metis_tac[]) >>
+     simp[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (qpat_assum `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` mp_tac >>
      pure_rewrite_tac[MEM] >> strip_tac >> simp[is_terminator_def]) >>

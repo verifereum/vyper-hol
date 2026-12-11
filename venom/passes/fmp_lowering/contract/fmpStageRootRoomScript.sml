@@ -31,7 +31,7 @@ Proof
       drule_all fmp_entry_seed_bounds >> simp[w2n_n2w])
   >~ [`fmp_lower_inst`]
   >- (rpt strip_tac >>
-      `i.inst_opcode <> INITIAL_FMP` by fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM] >>
+      `i.inst_opcode <> INITIAL_FMP` by fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >>
       gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, EVERY_MEM, MEM_APPEND])
   >~ [`fmp_emit_restores`]
   >- (simp[EVERY_MEM] >> rpt strip_tac >>
@@ -43,7 +43,7 @@ Proof
       >~ [`OPTION_TO_LIST pc`] >>
       Cases_on `pc` >> gvs[OPTION_TO_LIST_def] >>
       imp_res_tac split_fmp_entry_retpc_opcode >> fs[]) >>
-  fs[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
+  fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem fmp_stage_installed_root_room_by_end:

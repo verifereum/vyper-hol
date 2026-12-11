@@ -17,7 +17,7 @@ Proof
   `o1PassContract$pre_fmp_opcode i.inst_opcode` by
     (fs[o1PassContractTheory.pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>
   Cases_on `i.inst_opcode` >>
-  gvs[is_raw_fmp_opcode_def, o1PassContractTheory.pre_fmp_opcode_def]
+  gvs[is_raw_fmp_opcode_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem dload_ptr_instruction_exclusions:

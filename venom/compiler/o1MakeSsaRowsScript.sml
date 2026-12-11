@@ -233,13 +233,13 @@ Proof
       `pre_fmp_ops out.fpo_function` by
         (drule make_ssa_current_fn_opcodes >>
          disch_then (qspec_then `\lbl op. pre_fmp_opcode op` mp_tac) >>
-         simp[pre_fmp_opcode_def] >> impl_tac
+         simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> impl_tac
          >- (qpat_x_assum `pre_fmp_ops fn` mp_tac >>
              rpt (pop_assum kall_tac) >>
-             simp[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM, fn_insts_def,
+             simp[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM, fn_insts_def,
                   MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
          rpt (pop_assum kall_tac) >>
-         simp[pre_fmp_ops_def, pre_fmp_opcode_def, EVERY_MEM, fn_insts_def,
+         simp[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM, fn_insts_def,
               MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
       rewrite_tac[make_ssa_input_ok_def] >> asm_rewrite_tac[]) >>
   (* k = 4 *)

@@ -283,10 +283,10 @@ Theorem fmp_ordinary_root_transport[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fmp_stage_roots infos ctx fn <> [] /\
   fmp_sites_ok sm fmp0 (w2n fmp) lo s.vs_fmp /\
-  erased = erase_dalloca_restores fn /\
+  erased = strip_dalloca_restores fn /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  eidx = fmp_erased_index fn bb.bb_instructions s.vs_inst_idx /\
-  eidx1 = fmp_erased_index fn bb.bb_instructions (SUC s.vs_inst_idx) /\
+  eidx = fmp_erased_index bb.bb_instructions s.vs_inst_idx /\
+  eidx1 = fmp_erased_index bb.bb_instructions (SUC s.vs_inst_idx) /\
   live = liveness_analyze erased /\
   fmp_base_analyze (fn_insts erased) = SOME env /\
   fmp_reclaim_states infos erased = SOME states /\
@@ -309,10 +309,10 @@ Theorem fmp_ordinary_root_transport[local]:
        fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions /\
        (if fn_is_context_entry ctx fn then
           ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 s.vs_current_bb seed /\
-            fmp_stage_frontier fn erased env (live_vars_at live s.vs_current_bb eidx)
+            fmp_stage_frontier infos fn erased env (live_vars_at live s.vs_current_bb eidx)
               sm seed (w2n fmp) lo regions s.vs_fmp /\
             EVERY (\r. seed <= r.fr_lo) regions
-        else fmp_stage_frontier fn erased env (live_vars_at live s.vs_current_bb eidx)
+        else fmp_stage_frontier infos fn erased env (live_vars_at live s.vs_current_bb eidx)
                sm (fmp_frame_lo fmp0 ts) (fmp_frame_base (w2n fmp) stk)
                lo regions s.vs_fmp)) /\
   s1.vs_current_bb = s.vs_current_bb /\ s1.vs_params = s.vs_params /\
@@ -339,10 +339,10 @@ Theorem fmp_ordinary_root_transport[local]:
          fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions /\
        (if fn_is_context_entry ctx fn then
           ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 s1.vs_current_bb seed /\
-            fmp_stage_frontier fn erased env (live_vars_at live s1.vs_current_bb eidx1)
+            fmp_stage_frontier infos fn erased env (live_vars_at live s1.vs_current_bb eidx1)
               sm seed (w2n fmp) lo regions s.vs_fmp /\
             EVERY (\r. seed <= r.fr_lo) regions
-        else fmp_stage_frontier fn erased env (live_vars_at live s1.vs_current_bb eidx1)
+        else fmp_stage_frontier infos fn erased env (live_vars_at live s1.vs_current_bb eidx1)
                sm (fmp_frame_lo fmp0 ts) (fmp_frame_base (w2n fmp) stk)
                lo regions s.vs_fmp))
 Proof
@@ -359,7 +359,7 @@ Proof
      qpat_x_assum `bb.bb_label = s.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
      irule fmp_ordinary_analysis_suc >>
      gvs[o1_fn_shape_def, wf_function_def, fn_labels_def,
-         pre_fmp_ops_def, EVERY_MEM, pre_fmp_opcode_def] >>
+         pre_fmp_ops_def, EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
      metis_tac[]) >>
   qexists_tac `st'` >> simp[] >>
   Cases_on `fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx`

@@ -425,7 +425,7 @@ Proof
      metis_tac[o1_fn_shape_def, o1_fn_row_def, DECIDE ``3 <= 4``]) >>
   `active_inst fn' rinst t` by
     (irule fmpStageOpCodeTheory.fmp_stage_target_inst_from_layout >>
-     simp[MEM, pre_fmp_opcode_def] >> metis_tac[]) >>
+     simp[MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[]) >>
   drule_all fmp_focus_ret_point >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `q` (qx_choose_then `jr`

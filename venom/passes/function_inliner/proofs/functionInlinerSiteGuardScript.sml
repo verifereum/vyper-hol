@@ -418,7 +418,7 @@ Proof
       gvs[dalloca_no_wrap_def] >>
       simp[update_var_def, word_add_n2w, w2n_n2w, w2n_add_2]) >>
   `t.vs_fmp = s.vs_fmp` by
-    (irule taintAgreeTheory.step_inst_base_OK_fmp_frame >> qexists_tac `i` >> fs[pre_fmp_opcode_def]) >>
+    (irule taintAgreeTheory.step_inst_base_OK_fmp_frame >> qexists_tac `i` >> fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   simp[]
 QED
 

@@ -36,7 +36,7 @@ Proof
   `i.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
   `step_inst_base i s = IntRet ret send` by fs[step_inst_non_invoke] >>
   `i.inst_opcode = RET` by
-    (drule step_inst_base_intret_opcodes >> fs[pre_fmp_opcode_def]) >>
+    (drule step_inst_base_intret_opcodes >> fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `i.inst_operands <> []` by (strip_tac >> fs[step_inst_base_opcode_eqs,eval_operands_def]) >>
   `?ops pc. i.inst_operands = ops ++ [pc]` by
     (qexistsl_tac [`FRONT i.inst_operands`,`LAST i.inst_operands`] >> simp[APPEND_FRONT_LAST]) >>

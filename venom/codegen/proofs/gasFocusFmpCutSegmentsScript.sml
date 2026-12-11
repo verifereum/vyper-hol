@@ -123,7 +123,7 @@ Proof
   `DROP idx bb.bb_instructions = inst :: DROP (SUC idx) bb.bb_instructions` by
     simp[DROP_CONS_EL] >>
   `~MEM inst.inst_opcode [DALLOCA; DRET; GETFMP; SETFMP; RETFMP; INVOKE]` by
-    fs[pre_fmp_opcode_def] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   qpat_x_assum `DROP idx bb.bb_instructions = _` SUBST_ALL_TAC >>
   drule_all fmpStageControlWalkTheory.fmp_control_walk_kept_head >>
   simp[GSYM (Abbr `plan`)] >> strip_tac >>
@@ -1133,7 +1133,7 @@ Proof
     (fs[contextCodegenRelTheory.active_inst_def] >> qexists `bb` >> simp[] >>
      irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
   `~is_terminator inst.inst_opcode /\ ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM] /\
-   pre_fmp_opcode inst.inst_opcode` by simp[is_terminator_def, pre_fmp_opcode_def] >>
+   pre_fmp_opcode inst.inst_opcode` by simp[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   drule_all cut_ordinary_kept_fetch >> strip_tac >>
   `s.vs_gas_readings = t.vs_gas_readings` by
     (fs[fmp_stage_rel_def] >> metis_tac[ld_shared_gas_readings]) >>
@@ -1207,7 +1207,7 @@ Theorem cut_ordinary_class[local]:
   MEM op ^ordinary_pure \/ MEM op ^ordinary_memory \/
   MEM op ^ordinary_shared \/ MEM op ^ordinary_external
 Proof
-  Cases_on `op` >> simp[is_terminator_def, pre_fmp_opcode_def]
+  Cases_on `op` >> simp[is_terminator_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem cut_ordinary_assign_operand[local]:
@@ -1294,7 +1294,7 @@ Proof
   `s.vs_returndata = t.vs_returndata` by fs[fmp_stage_rel_def] >>
   `inst.inst_opcode <> PHI /\ inst.inst_opcode <> RET /\
    inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by
-    (fs[pre_fmp_opcode_def] >> metis_tac[is_terminator_def]) >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> metis_tac[is_terminator_def]) >>
   `inst.inst_opcode <> ASSIGN ==> !v. MEM (Var v) inst.inst_operands ==>
      ~retpc_var fn v` by metis_tac[ordinary_operand_not_retpc] >>
 
@@ -1415,7 +1415,7 @@ Proof
   `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; GAS] /\
    ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP; PHI] /\
    ~is_alloca_op inst.inst_opcode` by
-    (fs[pre_fmp_opcode_def] >> Cases_on `inst.inst_opcode` >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> Cases_on `inst.inst_opcode` >>
      simp[NoAsms, is_alloca_op_def] >> metis_tac[]) >>
   drule_all focus_fmp_selected_root_pin >> strip_tac >>
   `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM]` by fs[MEM] >>

@@ -10,13 +10,13 @@ Theorem fmp_restore_idle_plan:
   fn.fn_fmp_signature = NONE /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\
   MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
-  fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states ==>
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states ==>
   FLOOKUP (fmp_stage_plan infos ctx fn) (bb.bb_label,k) =
-    if MEM (EL k bb.bb_instructions).inst_id (dalloca_restore_ids fn) then NONE
+    if (EL k bb.bb_instructions).inst_opcode = SETFMP then NONE
     else FLOOKUP
-      (fmp_candidate_plan infos (erase_ctx_dalloca_restores ctx)
-        (erase_dalloca_restores fn) states)
-      (bb.bb_label,fmp_erased_index fn bb.bb_instructions k)
+      (fmp_candidate_plan infos (strip_ctx_dalloca_restores ctx)
+        (strip_dalloca_restores fn) states)
+      (bb.bb_label,fmp_erased_index bb.bb_instructions k)
 Proof
   simp[fmp_stage_lowered_def] >> strip_tac >>
   qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _` mp_tac >>
@@ -29,16 +29,16 @@ QED
 Theorem fmp_restore_idle_pop:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
-  fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
-  fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
   MEM bb fn.fn_blocks /\ k < LENGTH bb.bb_instructions /\
-  ~MEM (EL k bb.bb_instructions).inst_id (dalloca_restore_ids fn) /\
-  df_at NONE states bb.bb_label (fmp_erased_index fn bb.bb_instructions k) = SOME st /\
+  (EL k bb.bb_instructions).inst_opcode <> SETFMP /\
+  df_at NONE states bb.bb_label (fmp_erased_index bb.bb_instructions k) = SOME st /\
   ~((bb.bb_label,k) IN FDOM (fmp_stage_plan infos ctx fn)) ==>
-  SND (fmp_pop_at infos (erase_dalloca_restores fn)
-         (liveness_analyze (erase_dalloca_restores fn)) env
-         (bb.bb_label,fmp_erased_index fn bb.bb_instructions k)
+  SND (fmp_pop_at infos (strip_dalloca_restores fn)
+         (liveness_analyze (strip_dalloca_restores fn)) env
+         (bb.bb_label,fmp_erased_index bb.bb_instructions k)
          (EL k bb.bb_instructions) st) = st.frs_stack
 Proof
   strip_tac >> drule_all fmp_restore_idle_plan >> strip_tac >>
@@ -128,8 +128,8 @@ Theorem fmp_restore_idle_frame:
   s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
   t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
     (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions s.vs_inst_idx /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
-    s.vs_current_bb (fmp_erased_index fn bb.bb_instructions s.vs_inst_idx)) G tv s t /\ fmp_params_rel sm PG s t /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G tv s t /\ fmp_params_rel sm PG s t /\
   s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
   s.vs_block_ctx = t.vs_block_ctx /\ s.vs_data_section = t.vs_data_section /\
   s.vs_labels = t.vs_labels /\ s.vs_code = t.vs_code /\
@@ -144,13 +144,13 @@ Theorem fmp_restore_idle_frame:
     (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
   (case fmp_stage_roots infos ctx fn of [] => lo = elo
    | _ => ?env states st.
-     fmp_base_analyze (fn_insts (erase_dalloca_restores fn)) = SOME env /\
-     fmp_reclaim_states infos (erase_dalloca_restores fn) = SOME states /\
+     fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+     fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
      df_at NONE states s.vs_current_bb
-       (fmp_erased_index fn bb.bb_instructions s.vs_inst_idx) = SOME st /\
+       (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
      fmp_frame_covers sm env eb lo
-       (DRESTRICT G (set (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
-          s.vs_current_bb (fmp_erased_index fn bb.bb_instructions s.vs_inst_idx)))) /\
+       (DRESTRICT G (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+          s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)))) /\
      (if fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx then
         lo = elo /\ st.frs_stack = [] /\
         (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
@@ -167,14 +167,14 @@ Theorem fmp_restore_idle_frame:
           (if fn_is_context_entry ctx fn then
             ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0
                      s.vs_current_bb seed /\
-                   fmp_stage_frontier fn (erase_dalloca_restores fn) env
-                     (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
-                        s.vs_current_bb (fmp_erased_index fn bb.bb_instructions s.vs_inst_idx))
+                   fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
+                     (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+                        s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
                      sm seed raw0 lo regions s.vs_fmp /\
                    EVERY (\r. seed <= r.fr_lo) regions
-           else fmp_stage_frontier fn (erase_dalloca_restores fn) env
-                  (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
-                     s.vs_current_bb (fmp_erased_index fn bb.bb_instructions s.vs_inst_idx))
+           else fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
+                  (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+                     s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
                   sm elo eb lo regions s.vs_fmp))) ==>
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
 Proof
