@@ -472,7 +472,7 @@ Theorem fmp_invoke_root_offset:
     (if fn_is_context_entry ctx fn then NONE else fmp_stage_root infos ctx fn)
     lbl bb.bb_instructions idx +
   (if fn_is_context_entry ctx fn /\ fmp_stage_root infos ctx fn <> NONE /\
-      (?roots. fmp_entry_root_blocks infos fn = SOME roots /\ MEM lbl roots)
+      (?roots. fmp_entry_root_blocks infos (erase_dalloca_restores fn) = SOME roots /\ MEM lbl roots)
    then 1 else 0)
 Proof
   strip_tac >>
