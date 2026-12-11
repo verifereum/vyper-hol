@@ -204,6 +204,22 @@ Proof
   rw[lowered_mem_ok_def, EVERY_MEM] >> res_tac >> fs[]
 QED
 
+Theorem bounded_inst_mem_reads_disjoint:
+  EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp <= off)
+    (inst_mem_ranges inst s) /\
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
+  source_memory_reads_disjoint cp inst s
+Proof
+  simp[source_memory_reads_disjoint_def, inst_mem_ranges_def,
+       EVERY_APPEND, EVERY_MEM, FORALL_PROD] >> rpt strip_tac >>
+  rename1 `MEM (off,len) (source_memory_read_ranges inst s)` >>
+  Cases_on `len = 0` >> simp[] >>
+  `off + len <= eom \/ fmp <= off` by metis_tac[] >>
+  rpt strip_tac >>
+  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
+QED
+
 Theorem lowered_reads_disjoint:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
   ~decode_read_at fn inst s /\

@@ -938,45 +938,35 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[frame_sim_rf_observation_def] >> rpt strip_tac >>
-  `fn_entry_state g s0` by gvs[fn_entry_state_def] >>
-  `?inst s. frame_reach C2 g s0 inst s /\ ~in_revert_forward g s /\
-     mem_corr inst s inst' s' /\ (P g s ==> P h s')` by metis_tac[] >>
-  `inst_mem_ranges inst s <> []` by gvs[mem_corr_def] >>
-  `?inst0 s1. frame_reach C1 f s0 inst0 s1 /\ ~in_revert_forward f s1 /\
-     mem_corr inst0 s1 inst s /\ (P f s1 ==> P g s)` by metis_tac[] >>
-  metis_tac[mem_corr_trans]
-QED
-*)
 Theorem frame_sim_rf_observation_trans:
   frame_sim_rf_observation P L C1 C2 f g /\
   frame_sim_rf_observation P L C2 C3 g h /\
   fn_entry_label f = fn_entry_label g ==>
   frame_sim_rf_observation P L C1 C3 f h
 Proof
-  cheat
-QED
-
-
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[frame_sim_rf_def] >> rpt strip_tac >>
+  simp[frame_sim_rf_observation_def] >> rpt strip_tac >>
   `fn_entry_state g s0` by gvs[fn_entry_state_def] >>
-  `?inst s. frame_reach C2 g s0 inst s /\ ~in_revert_forward g s /\
-     mem_corr inst s inst' s'` by metis_tac[] >>
+  `?inst s. frame_reach C2 g s0 inst s /\ ~mem_check_exempt g inst s /\
+     mem_corr inst s inst' s' /\ (P g s ==> P h s')` by metis_tac[] >>
   `inst_mem_ranges inst s <> []` by gvs[mem_corr_def] >>
-  `?inst0 s1. frame_reach C1 f s0 inst0 s1 /\ ~in_revert_forward f s1 /\
-     mem_corr inst0 s1 inst s` by metis_tac[] >>
+  `?inst0 s1. frame_reach C1 f s0 inst0 s1 /\ ~mem_check_exempt f inst0 s1 /\
+     mem_corr inst0 s1 inst s /\ (P f s1 ==> P g s)` by metis_tac[] >>
   metis_tac[mem_corr_trans]
 QED
-*)
+
+
 Theorem frame_sim_rf_trans:
   frame_sim_rf L C1 C2 f g /\ frame_sim_rf L C2 C3 g h /\
   fn_entry_label f = fn_entry_label g ==> frame_sim_rf L C1 C3 f h
 Proof
-  cheat
+  simp[frame_sim_rf_def] >> rpt strip_tac >>
+  `fn_entry_state g s0` by gvs[fn_entry_state_def] >>
+  `?inst s. frame_reach C2 g s0 inst s /\ ~mem_check_exempt g inst s /\
+     mem_corr inst s inst' s'` by metis_tac[] >>
+  `inst_mem_ranges inst s <> []` by gvs[mem_corr_def] >>
+  `?inst0 s1. frame_reach C1 f s0 inst0 s1 /\ ~mem_check_exempt f inst0 s1 /\
+     mem_corr inst0 s1 inst s` by metis_tac[] >>
+  metis_tac[mem_corr_trans]
 QED
 
 Theorem mem_corr_closed_rf_intro:
@@ -994,16 +984,6 @@ Proof
   rw[mem_corr_closed_rf_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[frame_origin_def] >>
-  `frame_sim_rf vs.vs_labels C C' fn fn'` by metis_tac[] >>
-  fs[frame_sim_rf_def] >>
-  first_x_assum (qspecl_then [`s0`, `inst'`, `s'`] mp_tac) >>
-  simp[] >> strip_tac >>
-  metis_tac[frame_reach_raw_reachable]
-QED
-*)
 Theorem frame_origin_rf_correspondence:
   frame_origin vs C C' fn' inst' s' /\
   (!nm fn fn'. lookup_function nm C.ctx_functions = SOME fn /\
@@ -1014,10 +994,23 @@ Theorem frame_origin_rf_correspondence:
   ?fn inst s. raw_reachable vs C fn inst s /\ ~in_revert_forward fn s /\
               ~decode_read_at fn inst s /\ mem_corr inst s inst' s'
 Proof
-  cheat
+  rw[frame_origin_def] >>
+  `frame_sim_rf vs.vs_labels C C' fn fn'` by metis_tac[] >>
+  fs[frame_sim_rf_def] >>
+  first_x_assum (qspecl_then [`s0`, `inst'`, `s'`] mp_tac) >>
+  simp[mem_check_exempt_def] >> strip_tac >>
+  metis_tac[frame_reach_raw_reachable]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem frame_sim_rf_mem_inv:
+  LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\
+                     fn_entry_label fn' = fn_entry_label fn /\
+                     frame_sim vs.vs_labels C C' fn fn' /\
+                     frame_sim_rf vs.vs_labels C C' fn fn')
+           C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  mem_corr_closed_rf M /\ mem_inv M C vs ==>
+  mem_inv M C' vs
 Proof
   strip_tac >>
   `!nm fn fn'. lookup_function nm C.ctx_functions = SOME fn /\
@@ -1038,42 +1031,24 @@ Proof
       strip_tac >> metis_tac[]) >>
   rpt strip_tac >>
   drule_all frame_sim_raw_origins >> strip_tac >>
-  Cases_on `inst_mem_ranges inst s = [] \/ in_revert_forward fn' s`
+  Cases_on `inst_mem_ranges inst s = [] \/ mem_check_exempt fn' inst s`
   >- (drule frame_origin_correspondence >> strip_tac >>
       irule mem_corr_closed_rf_transfer >>
       first_assum (irule_at Any) >> simp[] >>
-      first_assum (irule_at Any) >> simp[] >> metis_tac[]) >>
-  fs[] >> drule_all frame_origin_rf_correspondence >> strip_tac >>
+      first_assum (irule_at Any) >> simp[] >> metis_tac[mem_check_exempt_def]) >>
+  fs[mem_check_exempt_def] >> drule_all frame_origin_rf_correspondence >> strip_tac >>
   irule mem_corr_closed_rf_transfer >>
   first_assum (irule_at Any) >> simp[] >>
-  first_assum (irule_at Any) >> simp[] >> metis_tac[]
-QED
-*)
-Theorem frame_sim_rf_mem_inv:
-  LIST_REL (\fn fn'. fn'.fn_name = fn.fn_name /\
-                     fn_entry_label fn' = fn_entry_label fn /\
-                     frame_sim vs.vs_labels C C' fn fn' /\
-                     frame_sim_rf vs.vs_labels C C' fn fn')
-           C.ctx_functions C'.ctx_functions /\
-  C'.ctx_entry = C.ctx_entry /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  mem_corr_closed_rf M /\ mem_inv M C vs ==>
-  mem_inv M C' vs
-Proof
-  cheat
+  first_assum (irule_at Any) >> simp[] >> metis_tac[mem_check_exempt_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[mem_corr_closed_rf_def, mem_corr_def, raw_mem_ok_def,
-     inst_mem_ok_in_fn_def, in_revert_forward_def,
-     REWRITE_RULE [GSYM inst_mem_ranges_def] inst_mem_below_frontiers_def] >>
-  fs[] >> metis_tac[]
-QED
-*)
 Theorem mem_corr_closed_rf_raw_mem_ok:
   mem_corr_closed_rf raw_mem_ok
 Proof
-  cheat
+  rw[mem_check_exempt_def, mem_corr_closed_rf_def, mem_corr_def, raw_mem_ok_def,
+     inst_mem_ok_in_fn_def, in_revert_forward_def,
+     REWRITE_RULE [GSYM inst_mem_ranges_def] inst_mem_below_frontiers_def] >>
+  fs[] >> metis_tac[]
 QED
 
 (* mem_corr keeps the gas readings, so a fact guarded by a condition on
@@ -1088,44 +1063,22 @@ Proof
   `M ctx fn i0 s0` by gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[mem_corr_closed_rf_def, mem_corr_def, static_mem_ok_def] >> fs[] >>
-  metis_tac[]
-QED
-*)
 Theorem mem_corr_closed_rf_static_mem_ok:
   mem_corr_closed_rf (static_mem_ok eom)
 Proof
-  cheat
+  rw[mem_check_exempt_def, mem_corr_closed_rf_def, mem_corr_def, static_mem_ok_def] >> fs[] >>
+  metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[mem_corr_closed_rf_def, mem_corr_def, lowered_mem_fact_def,
-     lowered_mem_ok_def] >> fs[] >> metis_tac[]
-QED
-*)
 Theorem mem_corr_closed_rf_lowered_mem_fact:
   mem_corr_closed_rf (lowered_mem_fact eom)
 Proof
-  cheat
+  rw[mem_check_exempt_def, mem_corr_closed_rf_def, mem_corr_def, lowered_mem_fact_def,
+     lowered_mem_ok_def] >> fs[] >> metis_tac[]
 QED
 
 (* A selected safe occurrence supplies codegen's local memory ranges
    without a whole-run memory invariant. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rpt strip_tac >>
-  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
-     ctx7 fn7 inst7 s7` by metis_tac[static_mem_ok_lowered] >>
-  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
-     ctx9 fn9 inst9 s9` by
-    (fs[lowered_mem_ok_def] >> metis_tac[]) >>
-  drule generate_context_plan_spill_gap >> strip_tac >>
-  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
-QED
-*)
 Theorem static_codegen_ranges:
   generate_context_plan ctx9 = SOME cpl /\
   static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
@@ -1138,7 +1091,19 @@ Theorem static_codegen_ranges:
   source_memory_reads_disjoint cpl inst9 s9 /\
   context_source_memory_writes_disjoint cpl inst9 s9
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `inst_mem_ranges inst9 s9 = []`
+  >- fs[inst_mem_ranges_def, source_memory_reads_disjoint_def,
+        context_source_memory_writes_disjoint_def] >>
+  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp ctx7 fn7 inst7 s7` by
+    metis_tac[static_mem_ok_lowered] >>
+  `EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     cpl.cp_initial_fmp <= off) (inst_mem_ranges inst9 s9)` by
+    gvs[lowered_mem_ok_def] >>
+  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp ctx9 fn9 inst9 s9` by
+    simp[lowered_mem_ok_def] >>
+  drule generate_context_plan_spill_gap >> strip_tac >>
+  metis_tac[bounded_inst_mem_reads_disjoint, lowered_writes_disjoint]
 QED
 
 Theorem mem_corr_static_codegen_ranges:
