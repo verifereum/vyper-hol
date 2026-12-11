@@ -1,28 +1,11 @@
 Theory fmpStageOpFrameForwardFetch
 Ancestors
   venomPassDispatcher
-  fmpStageCoverForwardInterval
+  fmpStageCoverForwardInterval fmpRestoreErase
   fmpStageControl fmpStageOpBase fmpStageRel fmpStepReclaim
   lowerDloadPtrForward o1PassContract contextCodegenRel venomExecSemantics
   venomExecProofs venomInst venomWf list
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> `p <= j` by metis_tac[revert_forward_pair_def, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
-  `p <= p` by simp[] >> drule_all fmp_cover_interval_fetch >> strip_tac >>
-  qexists_tac `bb'` >> simp[] >> rpt strip_tac >>
-  `p <= p+h /\ p+h <= j` by decide_tac >>
-  `?b. lookup_block lbl fn'.fn_blocks = SOME b /\
-    get_instruction b
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-        lbl bb.bb_instructions (p+h)) = SOME (EL (p+h) bb.bb_instructions)` by
-    (irule fmp_cover_interval_fetch >> metis_tac[]) >>
-  `b = bb'` by metis_tac[optionTheory.SOME_11] >>
-  drule_all fmp_cover_interval_tidx >> disch_tac >>
-  `p+h < LENGTH bb.bb_instructions` by metis_tac[fmp_cover_interval_opcode] >>
-  gvs[get_instruction_def, arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem fmp_forward_fetch_static[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\
   (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
@@ -49,7 +32,7 @@ Proof
     if fn_is_context_entry ctx fn then
       fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions k +
       (if fmp_stage_root infos ctx fn <> NONE /\
-          (?labels. fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels)
+          (?labels. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\ MEM lbl labels)
        then 1 else 0)
     else fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
        lbl bb.bb_instructions k` >>
@@ -61,7 +44,7 @@ Proof
      simp[Abbr `pos`] >>
      Cases_on `fn_is_context_entry ctx fn` >> simp[] >>
      Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
-     Cases_on `fmp_entry_root_blocks infos fn` >> simp[]) >>
+     Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >> simp[]) >>
   `!h. h <= j-p ==> pos (p+h) = pos p + h` by
     (reverse (Cases_on `fn_is_context_entry ctx fn`)
      >- (simp[Abbr `pos`] >>
@@ -72,7 +55,8 @@ Proof
        (Induct >> simp[] >> strip_tac >>
         `p <= h+p /\ h+p <= j /\ h <= j-p` by decide_tac >>
         `~((lbl,h+p) IN FDOM (fmp_stage_plan infos ctx fn)) /\
-           (EL (h+p) bb.bb_instructions).inst_opcode <> DALLOCA` by
+           (EL (h+p) bb.bb_instructions).inst_opcode <> DALLOCA /\
+           (EL (h+p) bb.bb_instructions).inst_opcode <> SETFMP` by
           (conj_tac >- metis_tac[fmp_cover_interval_point] >>
            drule_all fmp_cover_interval_opcode >> strip_tac >> gvs[]) >>
         `fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions (SUC (h+p)) =
@@ -97,22 +81,6 @@ Proof
   simp[arithmeticTheory.ADD_COMM, get_instruction_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[Once fmp_stage_rel_def] >> strip_tac >>
-  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[fmp_frame_rel_def] >> strip_tac >>
-  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
-    (rpt gen_tac >> strip_tac >>
-     drule_all fmp_stage_witness_pin >> strip_tac >>
-     gvs[o1_fn_shape_def]) >>
-  drule_all fmp_forward_fetch_static >> strip_tac >>
-  qexists_tac `bb'` >> gvs[arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem fmp_forward_fetch:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -155,7 +123,7 @@ Proof
         simp[fmp_stage_root_def, AllCaseEqs()]) >>
      `fmp_stage_root_at infos ctx fn lbl =
         if fmp_stage_root infos ctx fn <> NONE /\
-           (?labels. fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels)
+           (?labels. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\ MEM lbl labels)
         then SOME (lbl, if fn_entry_label fn = SOME lbl then
            LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
            else phi_prefix_length bb.bb_instructions) else NONE` by
@@ -165,7 +133,7 @@ Proof
         Cases_on `info.fi_needs_fmp` >> Cases_on `IS_SOME (split_fmp_entry fn)` >> simp[]) >>
      qpat_x_assum `fmp_stage_root _ _ _ <> NONE <=> _` kall_tac >>
      qabbrev_tac `hit = (fmp_stage_root infos ctx fn <> NONE /\
-           (?labels. fmp_entry_root_blocks infos fn = SOME labels /\ MEM lbl labels))` >>
+           (?labels. fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\ MEM lbl labels))` >>
      reverse (Cases_on `hit`) >- fs[] >>
      `fmp_stage_root infos ctx fn <> NONE` by fs[markerTheory.Abbrev_def] >>
      (* At a selected root, the copy is already at or past the insertion cut. *)

@@ -1,11 +1,10 @@
 Theory fmpStageFmpStepsCallEntry
 Ancestors
   venomPassDispatcher
-  fmpStageFmpStepsCallAnalysis
-  fmpStageRunnerFacts fmpStageRel fmpStageReclaimFresh fmpStepLayout fmpStepStructural
+  fmpStageFmpStepsCallAnalysis fmpStageRunnerFacts fmpStageRel fmpStageReclaimFresh fmpStepLayout fmpStepStructural
   fmpStageControl fmpLowerDefs fmpReclaimDefs fmpLowerReclaimPlan
   finite_map list words venomExecProofs venomExecSemantics contextCodegenRel
-  o1PassContract venomInst
+  o1PassContract venomInst fmpRestoreEraseShape fmpStageControlLayout
 
 Theorem fmp_call_entry_sites:
   fmp_sites_ok sm fmp0 raw0 lo raw ==>
@@ -55,7 +54,7 @@ Proof
   >- (simp[fmp_stage_tidx_def] >> rpt strip_tac >>
       qpat_x_assum `!b z c id. _ ==> (w2n s.vs_fmp <= b <=> _) /\ _`
         drule >> simp[]) >>
-  rename1 `fmp_stage_root infos ctx fn = SOME rr` >> PairCases_on `rr` >>
+  PairCases_on `x` >>
   drule_all fmp_call_initial_analysis >> strip_tac >> gvs[] >>
   simp[fmp_stage_tidx_def, fmp_frame_covers_def] >>
   metis_tac[]
@@ -88,32 +87,27 @@ Proof
    fn_entry_label fn' = SOME ct.vs_current_bb` by
     metis_tac[fmp_call_setup_entry] >>
   `cs.vs_current_bb = ct.vs_current_bb` by metis_tac[optionTheory.SOME_11] >>
-  (* Rebase the frontier at the caller's current raw FMP and runner. *)
-  drule fmp_frame_frontier_le >> strip_tac >>
   drule fmp_call_entry_sites >> strip_tac >>
   qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[Once fmp_frame_rel_def] >> strip_tac >>
   pure_rewrite_tac[fmp_frame_rel_def, LET_THM] >>
   qexistsl [`infos`, `ctx`, `runner`] >>
-  qpat_x_assum `setup_callee fn args s = SOME cs` mp_tac >>
-  Cases_on `NULL fn.fn_blocks` >> simp[setup_callee_def] >>
-  disch_then (SUBST_ALL_TAC o SYM) >>
-  qpat_x_assum `setup_callee fn' argst t = SOME ct` mp_tac >>
-  Cases_on `NULL fn'.fn_blocks` >> simp[setup_callee_def] >>
-  disch_then (SUBST_ALL_TAC o SYM) >>
-  simp[fmp_env_rel_def, fmp_frame_covers_def,
-       fmpLowerSequenceExecTheory.fmp_frontier_rel_def] >>
-  Cases_on `fmp_stage_root infos ctx fn`
-  >- (simp[fmp_stage_roots_def, fmp_stage_root_at_def, fmp_stage_tidx_def] >>
-      rpt strip_tac >>
-      qpat_assum `!b z c id. _ ==> (w2n s.vs_fmp <= b <=> _) /\ _`
-        drule >> simp[]) >>
-  (* A callee root is pending: index zero is strictly before it. *)
-  rename1 `fmp_stage_root infos ctx fn = SOME rr` >> PairCases_on `rr` >>
-  drule_all fmp_call_initial_analysis >> strip_tac >> gvs[] >>
-  simp[fmp_stage_roots_def, fmp_stage_root_at_def, fmp_stage_tidx_def,
-       fmp_stage_before_root_def, fmp_frame_covers_def] >>
-  rpt strip_tac >>
-  qpat_assum `!b z c id. _ ==> (w2n s.vs_fmp <= b <=> _) /\ _`
-    drule >> simp[]
+  imp_res_tac calleeTransportTheory.setup_callee_shared_fields >>
+  `cs.vs_fmp = s.vs_fmp` by
+    (qpat_x_assum `setup_callee fn args s = SOME cs` mp_tac >>
+     simp[setup_callee_def, AllCaseEqs()] >>
+     disch_then (fn th => simp[GSYM th])) >>
+  gvs[fmp_env_rel_def, fmp_frame_covers_def, fmpRestoreEraseTheory.fmp_erased_index_def] >>
+  conj_tac >- (
+    Cases_on `fmp_stage_root infos ctx fn` >> simp[fmp_stage_tidx_def,
+      fmp_stage_roots_def, fmp_stage_root_at_def] >>
+    PairCases_on `x` >> drule_all fmp_call_initial_analysis >> strip_tac >>
+    gvs[alistTheory.ALOOKUP_def]) >>
+  conj_tac >- (rpt strip_tac >>
+    qpat_assum `!b z c id. _ ==> (w2n s.vs_fmp <= b <=> _) /\ _` drule >>
+    simp[]) >>
+  Cases_on `fmp_stage_root infos ctx fn` >> simp[fmp_stage_roots_def] >>
+  PairCases_on `x` >> drule_all fmp_call_initial_analysis >> strip_tac >>
+  gvs[fmp_stage_before_root_def, fmp_stage_root_at_def, fmp_stage_roots_def,
+      alistTheory.ALOOKUP_def, fmpLowerSequenceExecTheory.fmp_frontier_rel_def] >> metis_tac[]
 QED
