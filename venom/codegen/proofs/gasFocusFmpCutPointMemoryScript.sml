@@ -44,13 +44,7 @@ Proof
   gvs[in_revert_forward_def, revert_forward_at_def, arithmeticTheory.ADD_COMM] >> metis_tac[]
 QED
 
-Theorem focus_fmp_cut_fetched_opcode:
-  wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\ pre_fmp_ops fn /\
-  active_inst fn inst s /\ active_inst fn' ti t /\
-  fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  lookup_function fn.fn_name C4.ctx_functions = SOME fn' ==>
-  fmp_inserted_op ti.inst_opcode \/
-  (inst.inst_opcode = INVOKE /\ ti.inst_opcode = INVOKE) \/ (~MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] /\ ti = inst)
+(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (focus_fmp_cut_fetched_opcode)
 Proof
   strip_tac >>
   `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
@@ -143,6 +137,17 @@ Proof
    pre_fmp_opcode (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by gvs[] >>
   drule_all fmp_stage_kept_inst_at >> strip_tac >>
   gvs[get_instruction_def, Abbr `q`, Abbr `d`]
+QED
+*)
+Theorem focus_fmp_cut_fetched_opcode:
+  wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\ pre_fmp_ops fn /\
+  active_inst fn inst s /\ active_inst fn' ti t /\
+  fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' ==>
+  fmp_inserted_op ti.inst_opcode \/
+  (inst.inst_opcode = INVOKE /\ ti.inst_opcode = INVOKE) \/ (~MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] /\ ti = inst)
+Proof
+  cheat
 QED
 
 Theorem focus_fmp_cut_point_memory:

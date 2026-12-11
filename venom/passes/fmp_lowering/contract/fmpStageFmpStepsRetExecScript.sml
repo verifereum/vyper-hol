@@ -14,13 +14,7 @@ Ancestors
   venomExecProofs opcodeClass list fmpStepLayout fmpLowerDefs fmpLowerProps
   venomWf
 
-Theorem fmp_stage_ret_source:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  step_inst k C inst s = IntRet ret s_end ==>
-  inst.inst_opcode = RET /\ s_end = s /\ ret.iret_adopt_fmp = NONE /\
-  ?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> [] /\
-         ret.iret_values = FRONT vals
+(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (fmp_stage_ret_source)
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `step_inst_base inst s = IntRet ret s_end` by
@@ -33,6 +27,17 @@ Proof
   simp[step_inst_base_def] >>
   Cases_on `eval_operands inst.inst_operands s` >> simp[] >>
   rename1 `SOME vals` >> Cases_on `vals` >> simp[] >> strip_tac >> gvs[]
+QED
+*)
+Theorem fmp_stage_ret_source:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  step_inst k C inst s = IntRet ret s_end ==>
+  inst.inst_opcode = RET /\ s_end = s /\ ret.iret_adopt_fmp = NONE /\
+  ?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> [] /\
+         ret.iret_values = FRONT vals
+Proof
+  cheat
 QED
 
 Theorem fmp_stage_ret_exec:

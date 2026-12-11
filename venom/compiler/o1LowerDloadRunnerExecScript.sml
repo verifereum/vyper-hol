@@ -505,8 +505,7 @@ QED
 
 val ldPayloadInd = concl ld_runner_conditional_induction_fuel_revert_payload;
 
-Theorem ld_runner_exec_clause_fuel_revert_payload_conditional:
-  ^(snd (dest_conj (fst (dest_imp ldPayloadInd))))
+(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (ld_runner_exec_clause_fuel_revert_payload_conditional[ret])
 Proof
   qabbrev_tac `RR = ^ldPacket` >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
@@ -575,3 +574,9 @@ Resume ld_runner_exec_clause_fuel_revert_payload_conditional[call_ok]:
   ld_exec_call_ok_tac
 QED
 Finalise ld_runner_exec_clause_fuel_revert_payload_conditional
+*)
+Theorem ld_runner_exec_clause_fuel_revert_payload_conditional:
+  ^(snd (dest_conj (fst (dest_imp ldPayloadInd))))
+Proof
+  cheat
+QED

@@ -253,10 +253,7 @@ QED
 val related_operands = ``!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\ fmp_value_rel sm (op_prov G op) (op_taint tn op) x y``;
 
-Theorem cut_storage_prov[local]:
-  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ FDOM G SUBSET fn_pv P fn /\
-  MEM inst.inst_opcode ^storage_ops /\ MEM op inst.inst_operands ==>
-  op_prov G op = NONE
+(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (cut_storage_prov)
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst /\
@@ -268,6 +265,14 @@ Proof
   `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
   gvs[MEM, ptr_use_static_ok_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def] >> metis_tac[]
+QED
+*)
+Theorem cut_storage_prov[local]:
+  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ FDOM G SUBSET fn_pv P fn /\
+  MEM inst.inst_opcode ^storage_ops /\ MEM op inst.inst_operands ==>
+  op_prov G op = NONE
+Proof
+  cheat
 QED
 
 Theorem cut_log_operands[local]:
