@@ -36,6 +36,7 @@ Ancestors
   fmpEntryRootPhase makeSsaCurrentLiveTransport relation
   fmpRestoreEraseProps fmpRestoreErasePlan fmpLowerReclaimPlan o1FrameLockstep
   fmpSourceRestoreCertificate fmpSourceErasedPoint fmpSourceSiteCuts fmpRestoreEraseShape
+  fmpLedgerProps[qualified]
   venomInstProofs1 dftGasInvCallPartner dftGasInvSSAProbe occurrenceOrigin
   passSimulationProofs fmpStepStructural rich_list fmpReclaimProps fmpAnalysisDefs
 
@@ -1564,6 +1565,39 @@ Proof
   simp[source_frame_sites_def, EVERY_MEM] >> metis_tac[LESS_EQ_TRANS]
 QED
 
+Definition fmp_ledger_source_marks_def:
+  fmp_ledger_source_marks seed raw_base s regions <=>
+    !r. MEM r regions ==> ?u. lookup_var r.fr_mark s = SOME u /\
+                             fmp_frontier_rel seed raw_base r.fr_lo u
+End
+
+Theorem fmp_ledger_source_marks_nil[simp]:
+  fmp_ledger_source_marks seed raw_base s []
+Proof
+  simp[fmp_ledger_source_marks_def]
+QED
+
+Theorem fmp_ledger_source_marks_frame:
+  fmp_ledger_source_marks seed raw_base s regions /\
+  (!r. MEM r kept ==> MEM r regions /\
+                     lookup_var r.fr_mark t = lookup_var r.fr_mark s) ==>
+  fmp_ledger_source_marks seed raw_base t kept
+Proof
+  simp[fmp_ledger_source_marks_def] >> metis_tac[]
+QED
+
+Theorem fmp_ledger_source_marks_push:
+  fmp_ledger_source_marks seed raw_base t kept /\
+  lookup_var out t = SOME s.vs_fmp /\
+  fmp_frontier_rel seed raw_base lo s.vs_fmp ==>
+  fmp_ledger_source_marks seed raw_base t
+    (<| fr_mark := out; fr_site := site; fr_lo := lo; fr_hi := hi |> :: kept)
+Proof
+  rw[fmp_ledger_source_marks_def]
+  >- (qexists_tac `s.vs_fmp` >> simp[fmpLedgerPropsTheory.fmp_region_accessors]) >>
+  first_x_assum drule >> simp[]
+QED
+
 Theorem source_restore_state[local]:
   i.inst_opcode = SETFMP /\ i.inst_operands = [Var m] /\ i.inst_outputs = [] /\
   lookup_var m s = SOME a /\ step_inst fuel C i s = OK t ==>
@@ -1571,6 +1605,41 @@ Theorem source_restore_state[local]:
 Proof
   strip_tac >> gvs[step_inst_non_invoke, step_inst_base_def, eval_operand_def,
      step_prov_def, set_prov_def, DRESTRICT_UNIV]
+QED
+
+Theorem fmp_source_restore_effect:
+  i.inst_opcode = SETFMP /\ i.inst_operands = [Var m] /\ i.inst_outputs = [] /\
+  lookup_var m s = SOME a /\ step_inst fuel C i s = OK t ==>
+  t = s with vs_fmp := a /\ step_prov PG G i t = G /\
+  (step_taint i s t tn).t_var = tn.t_var /\
+  (step_taint i s t tn).t_stor = tn.t_stor /\
+  (step_taint i s t tn).t_trans = tn.t_trans /\
+  (step_taint i s t tn).t_imm = tn.t_imm /\
+  tn.t_mem SUBSET (step_taint i s t tn).t_mem
+Proof
+  strip_tac >> drule_all source_restore_state >> strip_tac >>
+  simp[step_taint_def, set_var_taint_def, DRESTRICT_UNIV, adopt_reset_def,
+       store_taint_def, imm_taint_def, mem_taint_def, step_writes_def,
+       codegenRelTheory.source_memory_write_ranges_def, range_bytes_def,
+       written_taint_def] >>
+  simp[pred_setTheory.SUBSET_DEF]
+QED
+
+Theorem fmp_source_restore_mark:
+  fmp_ledger_source_marks seed raw_base s (r::rs) /\
+  i.inst_opcode = SETFMP /\ i.inst_operands = [Var r.fr_mark] /\
+  i.inst_outputs = [] /\ step_inst fuel C i s = OK t ==>
+  fmp_frontier_rel seed raw_base r.fr_lo t.vs_fmp /\
+  fmp_ledger_source_marks seed raw_base (t with vs_inst_idx := SUC s.vs_inst_idx) (r::rs)
+Proof
+  strip_tac >>
+  `?a. lookup_var r.fr_mark s = SOME a /\ fmp_frontier_rel seed raw_base r.fr_lo a` by
+    (qpat_assum `fmp_ledger_source_marks _ _ _ _`
+       (qspec_then `r` mp_tac o REWRITE_RULE [fmp_ledger_source_marks_def]) >>
+     simp[]) >>
+  drule_all source_restore_state >> strip_tac >> simp[] >>
+  irule fmp_ledger_source_marks_frame >> qexistsl_tac [`r::rs`, `s`] >>
+  simp[lookup_var_def]
 QED
 
 Theorem source_restore_sites[local]:
