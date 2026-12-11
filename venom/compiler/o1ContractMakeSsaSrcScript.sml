@@ -200,7 +200,12 @@ QED
 (* The headroom bound reads only the frontier, the initial free-memory
    pointer and the DLOAD count, which the stage keeps; and the stage adds
    no DALLOCA. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem make_ssa_src_stage_headroom:
+  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
+  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  mem_inv dload_headroom_ok C vs ==>
+  mem_inv dload_headroom_ok C' vs
 Proof
   strip_tac >>
   qabbrev_tac `k = ctx_dload_count C` >>
@@ -217,7 +222,7 @@ Proof
      drule_all make_ssa_current_fn_no_dalloca >>
      metis_tac[MEM_EL]) >>
   qabbrev_tac `Q = \ctx:venom_context fn:ir_function inst:instruction s.
-     s.vs_alloca_next + 32 * k < dimword (:256) /\
+     s.vs_alloca_next + 32 * k < 2 ** 254 /\
      (d ==> s.vs_alloca_next + 32 * k <= w2n s.vs_initial_fmp)` >>
   `mem_inv Q C vs` by
     (irule mem_inv_mono >> qexists_tac `dload_headroom_ok` >>
@@ -233,16 +238,6 @@ Proof
   irule mem_inv_mono >> goal_assum (drule_at Any) >>
   simp[dload_headroom_ok_def, Abbr `Q`] >>
   fs[ctx_has_dalloca_def]
-QED
-*)
-Theorem make_ssa_src_stage_headroom:
-  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
-  o1_ctx_shape C /\ EVERY make_ssa_input_ok C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  mem_inv dload_headroom_ok C vs ==>
-  mem_inv dload_headroom_ok C' vs
-Proof
-  cheat
 QED
 
 (* Each function of the output is MakeSSA's run on the input function of
