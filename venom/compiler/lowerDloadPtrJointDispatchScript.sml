@@ -9,7 +9,11 @@ Ancestors
   lowerDloadPtrTerminalClosure lowerDloadPtrJointShift lowerDloadPtrJointEnvironmentRead
   lowerDloadPtrJointGas lowerDloadPtrJointIdentity lowerDloadPtrJointExternalCall
   lowerDloadPtrJointCreate lowerDloadPtrJointDelegate lowerDloadPtrJointEntry
-  lowerDloadPtrJointDalloca
+  lowerDloadPtrJointDalloca lowerDloadPtrRestore o1ContractLowerDloadMem
+  lowerDloadSourceInterface fmpRestoreEraseProps frameRelocationCleanOperands
+  lowerDloadPtrRawReachable lowerDloadPtrStatic lowerDloadPtrJointNext
+  lowerDloadPtrBlockEntry o1PassContract unitShapeDefs
+  ptrDiscipline venomInst venomWf venomState finite_map list
 
 (* These are quotation abbreviations only, not HOL definitions. Keeping the
    normal existential literally identical at entry and exit avoids drifting
@@ -228,20 +232,30 @@ val final_covered = ``\i n emitted. (^covered_shift) i n emitted \/
     COINBASE; TIMESTAMP; NUMBER; PREVRANDAO; GASLIMIT; BASEFEE; BLOBBASEFEE;
     CALLDATASIZE; RETURNDATASIZE; BLOCKHASH; BLOBHASH; CALLDATALOAD;
     BALANCE; SELFBALANCE; EXTCODESIZE; EXTCODEHASH; CODESIZE; INITIAL_FMP] \/
-  i.inst_opcode = GAS \/ MEM i.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE]``;
+  i.inst_opcode = GAS \/ MEM i.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE] \/
+  i.inst_opcode = SETFMP``;
 
 Theorem dload_joint_dispatch_residual_classification:
   !i n emitted. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
     SUC n <= LENGTH emitted ==>
     (~((^final_covered) i n emitted) <=>
       ~(SUC n < LENGTH emitted) /\
-      MEM i.inst_opcode [MEMTOP; PHI; GETFMP; SETFMP; FMP_PARAM])
+      MEM i.inst_opcode [MEMTOP; PHI; GETFMP; FMP_PARAM])
 Proof
   rpt gen_tac >> Cases_on `i.inst_opcode` >>
   simp[venomInstTheory.is_terminator_def] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, c2 replay 2008203 dload_joint_dispatch_actual_residual finish
+Theorem dload_joint_dispatch_actual_residual:
+  o1_src_inv D C vs /\ o1_ctx_shape C /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  frame_reachable vs C cs PG G tn f i s /\
+  dload_control_match q f g s t i emitted n /\ j = EL n emitted /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  ~((^final_covered) i n emitted) /\
+  step_inst fuel C' j t = OK t1 ==>
+  i.inst_opcode = DELEGATECALL /\
+  ~(SUC n < LENGTH emitted)
 Proof
   strip_tac >>
   `MEM f C.ctx_functions` by
@@ -272,19 +286,117 @@ Proof
      metis_tac[dload_non_success_instruction_exclusions, listTheory.MEM]) >>
   gvs[listTheory.MEM, venomInstTheory.is_raw_fmp_opcode_def]
 QED
-*)
-Theorem dload_joint_dispatch_actual_residual:
-  o1_src_inv D C vs /\ o1_ctx_shape C /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  frame_reachable vs C cs PG G tn f i s /\
-  dload_control_match q f g s t i emitted n /\ j = EL n emitted /\
-  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
-  ~((^final_covered) i n emitted) /\
-  step_inst fuel C' j t = OK t1 ==>
-  i.inst_opcode = DELEGATECALL /\
-  ~(SUC n < LENGTH emitted)
+
+Theorem dload_joint_tracked_restore_next_static[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+  dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
+  ptr_discipline lo C vs /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  ALL_DISTINCT (fn_labels g) /\
+  (^normal) (\i n emitted. i.inst_opcode = SETFMP) ds PH H un g j t /\
+  frame_reachable vs C' ds PH H un g j t /\
+  active_inst g j t /\ ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
+  step_inst fuel C' j t = OK t1 /\
+  active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  (^normal) (\i n emitted. T) ds PH
+    (step_prov PH H j t1) (step_taint j t t1 un) g next
+    (t1 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  cheat
+  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
+  CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
+  `emitted = [i] /\ n = 0 /\ j = i` by
+    (drule lowerDloadPtrRelTheory.dload_control_match_expansion >> strip_tac >>
+     qpat_x_assum `lower_dload_inst_supply _ _ = _` mp_tac >>
+     simp[lowerDloadDefsTheory.lower_dload_inst_supply_def] >>
+     rpt strip_tac >> gnvs[] >> `n = 0` by decide_tac >> gvs[]) >>
+  gnvs[lowerDloadPtrPhaseTheory.dload_prefix_zero] >>
+  qpat_x_assum `t = t0 /\ H = H0 /\ un = un0` strip_assume_tac >>
+  qpat_x_assum `t = t0` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `H = H0` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `un = un0` (SUBST_ALL_TAC o SYM) >>
+  `active_inst f i s` by fs[lowerDloadPtrRelTheory.dload_control_match_def] >>
+  `MEM i (fn_insts f) /\ MEM i (fn_insts g)` by
+    metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  `MEM f C.ctx_functions` by
+    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+       (mp_tac o MATCH_MP frame_reachable_raw_certificate) >> simp[]) >>
+  `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
+  `fn_ptr_ok P g` by (drule_all lower_dload_function_supply_fn_ptr_ok >> simp[]) >>
+  `pre_fmp_syntax_ok f /\ pre_fmp_syntax_ok g` by
+    metis_tac[ld_fn_ptr_excluded_opcodes] >>
+  `?v alloc. i.inst_outputs = [] /\ i.inst_operands = [Var v] /\
+     FILTER (\a. MEM v a.inst_outputs) (fn_insts f) = [alloc] /\
+     alloc.inst_opcode = DALLOCA /\ alloc.inst_outputs = [v]` by
+    (irule pre_fmp_syntax_ok_restore >> simp[]) >>
+  `?v alloc. i.inst_outputs = [] /\ i.inst_operands = [Var v] /\
+     FILTER (\a. MEM v a.inst_outputs) (fn_insts g) = [alloc] /\
+     alloc.inst_opcode = DALLOCA /\ alloc.inst_outputs = [v]` by
+    (irule pre_fmp_syntax_ok_restore >> simp[]) >>
+  gvs[] >>
+  rename1 `FILTER (\a. MEM v a.inst_outputs) (fn_insts f) = [source_alloc]` >>
+  `ctx_has_dalloca C` by
+    (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
+     qexists_tac `f` >> simp[] >> qexists_tac `source_alloc` >>
+     `MEM source_alloc (FILTER (\a. MEM v a.inst_outputs) (fn_insts f))` by simp[] >>
+     fs[MEM_FILTER]) >>
+  `EVERY (\g. ALL_DISTINCT (fn_labels g)) C.ctx_functions` by
+    (simp[EVERY_MEM] >> rpt strip_tac >>
+     drule_all o1_ctx_shape_function_wf >> simp[wf_function_def]) >>
+  `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions` by
+    (drule_all lower_dload_stage_labels_distinct >> simp[]) >>
+  `mem_inv raw_mem_ok C vs` by fs[o1_src_inv_def] >>
+  `mem_inv raw_mem_ok C' vs` by
+    (drule_all lower_dload_stage_mem_static >> simp[]) >>
+  `w2n vs.vs_initial_fmp <= w2n s.vs_fmp` by
+    metis_tac[frame_raw_fmp_floor] >>
+  `!site. FLOOKUP G v = SOME site ==> w2n vs.vs_initial_fmp <= FST site` by
+    (mp_tac (Q.SPECL [`vs`,`C`,`cs`,`PG`,`G`,`tn`,`f`,`i`,`s`]
+       frame_unique_dalloca_prov_floor) >> simp[] >> strip_tac >>
+     first_x_assum (qspecl_then [`v`,`source_alloc`] mp_tac) >> simp[]) >>
+  `!site. FLOOKUP H v = SOME site ==> w2n vs.vs_initial_fmp <= FST site` by
+    (rename1 `FILTER (\a. MEM v a.inst_outputs) (fn_insts g) = [target_alloc]` >>
+     mp_tac (Q.SPECL [`vs`,`C'`,`ds`,`PH`,`H`,`un`,`g`,`i`,`t`]
+       frame_unique_dalloca_prov_floor) >> simp[] >> strip_tac >>
+     first_x_assum (qspecl_then [`v`,`target_alloc`] mp_tac) >> simp[]) >>
+  `opaque_use_ok f` by fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, fn_shape_ok_def] >>
+  `v IN (set (fn_ir_vars f) DIFF {v | retpc_var f v})` by
+    (irule dload_original_nonopaque_operands >> simp[] >> qexists_tac `i` >> simp[]) >>
+  `taint_ok f tn i s` by
+    (qpat_assum `ptr_discipline lo C vs` (mp_tac o REWRITE_RULE [ptr_discipline_def]) >>
+     strip_tac >> first_x_assum drule >> simp[]) >>
+  `op_taint tn (Var v) = {}` by
+    (drule taint_ok_operand_exclusion >> simp[]) >>
+  fs[dyn_floor_def] >>
+  `v IN (set (fn_ir_vars f) DIFF {v | retpc_var f v})` by simp[] >>
+  drule_all dload_boundary_restore_step >>
+  disch_then (qspec_then `C` mp_tac) >> strip_tac >>
+  qabbrev_tac `s1 = s with vs_fmp := w` >>
+  `s1.vs_current_bb = s.vs_current_bb /\ s1.vs_prev_bb = s.vs_prev_bb /\
+   s1.vs_inst_idx = s.vs_inst_idx /\ s1.vs_call_ctx = s.vs_call_ctx` by simp[Abbr `s1`] >>
+  `t1.vs_current_bb = t.vs_current_bb /\ t1.vs_prev_bb = t.vs_prev_bb /\
+   t1.vs_inst_idx = t.vs_inst_idx /\ t1.vs_allocas = t.vs_allocas` by
+    (qpat_assum `t1 = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) g.fn_blocks)` by fs[fn_labels_def] >>
+  `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by simp[] >>
+  drule_all dload_singleton_reachable_next_fields >> strip_tac >>
+  `step_prov PG G i s1 = G /\ step_prov PH H i t1 = H` by
+    simp[step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
+  `dload_boundary_core (w2n vs.vs_initial_fmp) lo fs
+    (set (fn_ir_vars f) DIFF {v | retpc_var f v})
+    (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
+    PG PH G H (step_taint i s s1 tn) (step_taint i t t1 un)
+    (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+    (t1 with vs_inst_idx := SUC t.vs_inst_idx) cs ds` by
+    (irule dload_boundary_core_index_update >> simp[]) >>
+  qexistsl [`cs`,`PG`,`G`,`step_taint i s s1 tn`,`f`,`i'`,
+            `s1 with vs_inst_idx := SUC s.vs_inst_idx`,`q`,`emitted'`,`0`,`0`,
+            `t1 with vs_inst_idx := SUC t.vs_inst_idx`,
+            `H`,`step_taint i t t1 un`,`fs`] >>
+  fs[lowerDloadPtrPhaseTheory.dload_prefix_zero, EL, Abbr `s1`, lookup_var_def] >>
+  gen_tac >> strip_tac >>
+  qpat_x_assum `!k. k < SUC (LENGTH ds) ==> _` (qspec_then `k` mp_tac) >>
+  Cases_on `k` >> simp[]
 QED
 
 val dload_joint_covered_environment_next_header = ``
@@ -329,6 +441,9 @@ Proof
   >- normal_row (SRULE [] dload_joint_tracked_environment_read_next_static)
   >- normal_row (SRULE [] dload_joint_tracked_gas_next_static)
   >- normal_row (SRULE [] dload_joint_tracked_identity_next_static)
+  >- normal_row (SRULE []
+       (CONV_RULE (REDEPTH_CONV (REWR_CONV LET_THM ORELSEC BETA_CONV))
+          dload_joint_tracked_restore_next_static))
   >> disj2_tac >> irule dload_terminal_mode_next >>
   simp[] >> rpt (first_assum (irule_at Any)) >> simp[]
 QED
