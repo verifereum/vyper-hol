@@ -4060,7 +4060,7 @@ Theorem focus_c4_code_end_seed_origin[local]:
 Proof
   strip_tac >> drule_all o1CodeEndFmpTransportTheory.fmp_stage_lowered_inst_origin >>
   disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choosel_then [`sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
+    (qx_choosel_then [`ef`, `ec`, `sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
        `root`, `newpc`, `s2`, `plan`, `roots`, `s3`, `blocks`, `s4`]
        (map_every assume_tac o CONJUNCTS)))
   >- simp[fn_insts_def] >>
@@ -4083,11 +4083,15 @@ Proof
   pure_rewrite_tac[fn_insts_blocks_MEM] >> strip_tac >>
   drule_all fmp_lower_blocks_origin >> strip_tac
   >- (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
-      `pre_fmp_opcode src_inst.inst_opcode` by
-        (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
-         metis_tac[]) >>
-      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
-      metis_tac[fn_insts_def, fn_insts_blocks_MEM]) >>
+      `MEM src_inst (fn_insts ef)` by
+        (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+      `MEM src_inst (fn_insts f)` by
+        (qpat_assum `ef = strip_dalloca_restores f` (fn th =>
+           qpat_assum `MEM src_inst (fn_insts ef)`
+             (mp_tac o REWRITE_RULE
+               [th, fmpRestoreErasePropsTheory.strip_dalloca_restores_insts])) >>
+         simp[MEM_FILTER]) >>
+      gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def]) >>
   gvs[mk_inst_def]
 QED
 
