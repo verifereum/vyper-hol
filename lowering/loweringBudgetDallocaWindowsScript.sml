@@ -1343,3 +1343,56 @@ Proof
        (mp_tac o MATCH_MP lower_budget_path_saved_invokes) >> simp[]) >>
   qexists_tac `f` >> simp[]
 QED
+
+val extend_live_quote = ``\A P v h q n.
+  P q /\ n < LENGTH h /\
+  (?p i f t p'. EL n h = BudgetStep n p i f (OK t) p' /\
+    i.inst_opcode = DALLOCA /\ A p /\
+    q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
+    lookup_var v q.bp_state = SOME p.bp_state.vs_fmp) /\
+  !j. n < j /\ j < LENGTH h ==> ^extend_inner_quote j (EL j h)``;
+
+Theorem extend_snoc_index[local]:
+  (j < LENGTH h ==> EL j (h ++ [e]) = EL j h) /\
+  EL (LENGTH h) (h ++ [e]) = e /\
+  LENGTH (h ++ [e]) = SUC (LENGTH h)
+Proof
+  simp[GSYM SNOC_APPEND, EL_SNOC, EL_LENGTH_SNOC]
+QED
+
+Theorem extend_live_start[local]:
+  A p /\ P q /\ ^extend_start_quote v (LENGTH h) p e q ==>
+  ^extend_live_quote A P v (h ++ [e]) q (LENGTH h)
+Proof
+  simp[extend_snoc_index] >> metis_tac[]
+QED
+
+Theorem extend_live_middle[local]:
+  ^extend_live_quote A P v h p n /\ P q /\
+  ^extend_middle_quote v (LENGTH h) p e q ==>
+  ^extend_live_quote A P v (h ++ [e]) q n
+Proof
+  BETA_TAC >> strip_tac >> simp[extend_snoc_index] >> conj_tac
+  >- metis_tac[] >>
+  gen_tac >> strip_tac >> Cases_on `j = LENGTH h`
+  >- (gvs[extend_snoc_index] >> metis_tac[]) >>
+  `j < LENGTH h` by decide_tac >> simp[extend_snoc_index] >> metis_tac[]
+QED
+
+Theorem extend_live_finish[local]:
+  ^extend_live_quote A P v h p n /\ ^extend_finish_quote v (LENGTH h) p e q ==>
+  lower_history_restored (h ++ [e]) n (LENGTH h)
+Proof
+  BETA_TAC >> strip_tac >> simp[extend_snoc_index, lower_history_restored_def] >>
+  rpt (goal_assum (drule_at Any)) >> metis_tac[extend_snoc_index]
+QED
+
+Theorem extend_restore_prefix[local]:
+  lower_history_restored pre n r ==> lower_history_restored (pre ++ suffix) n r
+Proof
+  simp[lower_history_restored_def] >> strip_tac >>
+  `n < LENGTH pre /\ r < LENGTH pre + LENGTH suffix` by decide_tac >>
+  simp[EL_APPEND_EQN] >> rpt (goal_assum (drule_at Any)) >>
+  gen_tac >> strip_tac >> `j < LENGTH pre` by decide_tac >>
+  simp[EL_APPEND_EQN] >> metis_tac[]
+QED
