@@ -1,7 +1,8 @@
 (* Progress over kept instructions, including revert-forward tails. *)
 Theory fmpStageCoverPointOrdinary
 Ancestors
-  fmpCoverInvokeIndex
+  fmpStageRelWithMarks
+  fmpStageFmpStepsInvokePosition fmpStageOpStepsMarks
   fmpStageCoverInv fmpStageCoverBack fmpStageCoverMem
   fmpStageOpSteps fmpStageOpBase fmpStageControl fmpStageRel
   o1PassContract ptrDiscipline contextCodegenRel lowerDloadPtrRawReachable
@@ -46,7 +47,7 @@ Theorem fmp_cov_point_ordinary:
     frame_reachable vs C stk PG G tn fn inst s /\
     active_inst fn inst s /\ ~s.vs_halted /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
-    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
       stk PG G tn fn s lo u ts /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     fmp_cov_stack C' stk ts stk' /\ active_inst fn' ti' u ==>
@@ -63,8 +64,8 @@ Theorem fmp_cov_point_ordinary:
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  ~s.vs_halted /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> RETPC_PARAM /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+  ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> RETPC_PARAM /\
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\
@@ -78,56 +79,50 @@ Theorem fmp_cov_point_ordinary:
   fmp_cov D C C' vs vs' fmp eom stk' fn'
     (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  rpt strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `pre_fmp_opcode inst.inst_opcode /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\
    inst = EL s.vs_inst_idx bb.bb_instructions` by
-    (drule_all fmpStageOpCodeTheory.fmp_stage_active_facts >> strip_tac >>
+    (drule_all fmpStageOpCodeTheory.fmp_stage_active_facts >>
+     qpat_assum `inst.inst_opcode <> SETFMP`
+       (fn th => disch_then (strip_assume_tac o SIMP_RULE bool_ss [th])) >>
      metis_tac[optionTheory.SOME_11]) >>
   `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
         get_instruction bt t.vs_inst_idx = SOME ti` by
     metis_tac[active_inst_block_lookup] >>
-  (* INVOKE and the kept instructions have different fetch lemmas. *)
   Cases_on `inst.inst_opcode = INVOKE`
-  >- (`!lbl bb idx. lookup_block lbl fn.fn_blocks = SOME bb ==>
-         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions idx =
-         fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-           (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn)
-            then case fmp_entry_root_blocks infos fn of
-                   NONE => NONE
-                 | SOME labels => if MEM lbl labels then
-                     SOME (lbl, if fn_entry_label fn = SOME lbl then
-                       LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode) bb.bb_instructions)
-                       else phi_prefix_length bb.bb_instructions) else NONE
-            else fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx` by
-        (rpt strip_tac >>
-         Cases_on `fmp_stage_root infos ctx fn`
-         >- simp[fmp_stage_root_at_def,fmp_stage_roots_def,alistTheory.ALOOKUP_def] >>
-         Cases_on `x` >> reverse (Cases_on `fn_is_context_entry ctx fn`)
-         >- (rename1 `fmp_stage_root infos ctx fn = SOME (rl,rp)` >>
-             Cases_on `lbl = rl` >>
-             simp[fmp_stage_root_at_def,fmp_stage_roots_def,
-                  alistTheory.ALOOKUP_def,fmp_stage_tidx_def]) >>
-         drule_all fmp_control_source_root >> disch_then (fn th => simp[th]) >>
-         qpat_x_assum `fmp_stage_root infos ctx fn = SOME _` mp_tac >>
-         simp[fmp_stage_root_def,AllCaseEqs()] >>
-         rpt strip_tac >> Cases_on `fmp_entry_root_blocks infos fn` >>
-         Cases_on `FLOOKUP infos fn.fn_name` >> gvs[]) >>
-      `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
-      drule_all fmp_stage_invoke_inst >> strip_tac >>
-      qpat_x_assum `!lbl bb idx. _ ==> _`
-        (qspecl_then [`s.vs_current_bb`,`bb`,`s.vs_inst_idx`] mp_tac) >>
-      (impl_tac >- simp[]) >>
-      disch_then (fn th =>
-        qpat_x_assum `(EL (fmp_stage_tidx _ _ _ _ _ + _) _).inst_opcode = INVOKE`
-          (mp_tac o PURE_REWRITE_RULE [GSYM th])) >>
-      gvs[get_instruction_def]) >>
+  >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
+      drule_all fmp_stage_invoke_at >>
+      disch_then (qx_choosel_then [`ib`, `j`] (map_every assume_tac o CONJUNCTS)) >>
+      `bt = ib` by metis_tac[optionTheory.SOME_11] >>
+      `j = t.vs_inst_idx` by asm_simp_tac bool_ss [arithmeticTheory.ADD_0] >>
+      `get_instruction ib j = SOME ti` by metis_tac[] >>
+      `ti = EL j ib.bb_instructions` by
+        (qpat_assum `j < LENGTH ib.bb_instructions` (fn bound =>
+           qpat_assum `get_instruction ib j = SOME ti`
+             (ACCEPT_TAC o SYM o SIMP_RULE bool_ss
+               [get_instruction_def, bound, optionTheory.SOME_11]))) >>
+      qpat_x_assum `fmp_stage_root _ _ _ = NONE /\ _ \/ _` strip_assume_tac
+      >- gvs[] >>
+      drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]) >>
+  `bb_well_formed bb` by
+    (fs[o1_fn_shape_def, wf_function_def] >>
+     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+  `?b j. lookup_block s.vs_current_bb fn'.fn_blocks = SOME b /\
+         j = t.vs_inst_idx /\ j < LENGTH b.bb_instructions /\
+         EL j b.bb_instructions = EL s.vs_inst_idx bb.bb_instructions` by
+    (qpat_x_assum `inst = EL _ _` SUBST_ALL_TAC >>
+     drule_all fmpStageOpCodeTheory.fmp_stage_kept_inst_at >>
+     disch_then (qx_choosel_then [`kb`, `j`] strip_assume_tac) >>
+     qexistsl_tac [`kb`, `j`] >> asm_simp_tac bool_ss [arithmeticTheory.ADD_0]) >>
   `ti = inst` by
-    (qpat_x_assum `inst = EL _ _` (SUBST_ALL_TAC) >>
-     drule_all fmpStageOpCodeTheory.fmp_stage_kept_inst_at >> strip_tac >>
-     gvs[get_instruction_def]) >>
+    (`get_instruction b j = SOME ti` by metis_tac[optionTheory.SOME_11] >>
+     qpat_assum `j < LENGTH b.bb_instructions` (fn bound =>
+       qpat_assum `get_instruction b j = SOME ti`
+         (assume_tac o SIMP_RULE bool_ss [get_instruction_def, bound, optionTheory.SOME_11])) >>
+     metis_tac[]) >>
   qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
   `inst.inst_opcode <> PHI` by
     (strip_tac >> qpat_x_assum `step_inst fuel C' inst t = OK t2` mp_tac >>
@@ -150,10 +145,11 @@ Proof
   `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI]` by simp[] >>
   `terminates (step_inst fuel C inst s)` by
     (irule fmp_stage_back_kept >> metis_tac[]) >>
+  `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP]` by simp[] >>
   `step_inst fuel C inst s = step_inst fuel C inst s` by simp[] >>
   `w2n vs'.vs_initial_fmp = w2n vs'.vs_initial_fmp /\
    w2n fmp = w2n fmp` by simp[] >>
-  drule_all fmp_stage_op_step >> strip_tac >>
+  drule_all fmp_stage_op_step_with_marks >> strip_tac >>
   `inst' = inst` by
     (drule_all active_inst_block_lookup >> strip_tac >> gvs[]) >>
   `r' = OK t2` by metis_tac[step_inst_non_invoke] >>
@@ -162,7 +158,7 @@ Proof
   first_x_assum drule >> strip_tac >>
   first_x_assum (qspec_then `F` irule) >> simp[] >>
   conj_tac >- metis_tac[] >>
-  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ (_ with vs_inst_idx := _) _ _ _`
+  qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ (_ with vs_inst_idx := _) _ _ _`
     (irule_at Any) >> simp[] >> metis_tac[]
 QED
 
