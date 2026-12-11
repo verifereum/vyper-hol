@@ -312,7 +312,8 @@ Theorem selected_invoke_entry[local]:
   (!k. k < LENGTH args ==>
        fmp_value_rel sm (EL k (MAP (op_prov G) ops)) {} (EL k args) (EL k ys)) /\
   extra = (if IS_SOME (fmp_stage_root ci cc callee) then [Var r] else []) /\
-  (IS_SOME (fmp_stage_root ci cc callee) ==> lookup_var r t = SOME (n2w lo)) ==>
+  (IS_SOME (fmp_stage_root ci cc callee) ==>
+    lookup_var r t = SOME (n2w lo) /\ lo <= w2n s.vs_fmp) ==>
   ?args' cs'. eval_operands (ops ++ extra) t = SOME args' /\
     setup_callee callee' args' t = SOME cs' /\ enters_block callee' cs' cs' /\
     fmp_stage_rel D C4 sm fmp0 raw0 eom F

@@ -277,20 +277,28 @@ Theorem fmp_ordinary_root_transport[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] /\
   step_inst k C inst s = OK s1 /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   fmp_stage_roots infos ctx fn <> [] /\
   fmp_sites_ok sm fmp0 (w2n fmp) lo s.vs_fmp /\
-  fmp_base_analyze (fn_insts fn) = SOME env /\
-  fmp_reclaim_states infos fn = SOME states /\
-  df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
-  fmp_frame_covers sm env (fmp_frame_base (w2n fmp) stk) lo G /\
+  erased = erase_dalloca_restores fn /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  eidx = fmp_erased_index fn bb.bb_instructions s.vs_inst_idx /\
+  eidx1 = fmp_erased_index fn bb.bb_instructions (SUC s.vs_inst_idx) /\
+  live = liveness_analyze erased /\
+  fmp_base_analyze (fn_insts erased) = SOME env /\
+  fmp_reclaim_states infos erased = SOME states /\
+  df_at NONE states s.vs_current_bb eidx = SOME st /\
+  fmp_frame_covers sm env (fmp_frame_base (w2n fmp) stk) lo
+    (DRESTRICT G (set (live_vars_at live s.vs_current_bb eidx))) /\
   (if fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx then
      lo = fmp_frame_lo fmp0 ts /\ st.frs_stack = [] /\
      (fn_is_context_entry ctx fn ==> fmp0 = fmp_frame_lo fmp0 ts) /\
      (~fn_is_context_entry ctx fn ==>
+       fmp_frontier_rel (fmp_frame_lo fmp0 ts)
+         (fmp_frame_base (w2n fmp) stk) lo s.vs_fmp /\
        LENGTH s.vs_params = LENGTH (fn_user_param_insts fn) /\
        LENGTH s.vs_params < LENGTH t.vs_params /\
        EL (LENGTH s.vs_params) t.vs_params = n2w (fmp_frame_lo fmp0 ts))
@@ -299,21 +307,27 @@ Theorem fmp_ordinary_root_transport[local]:
        MAP (\r. r.fr_mark) regions = st.frs_stack /\
        EVERY (\r. fmp_frame_lo fmp0 ts <= r.fr_lo) regions /\
        fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions /\
-       (fn_is_context_entry ctx fn ==>
+       (if fn_is_context_entry ctx fn then
           ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 s.vs_current_bb seed /\
-            fmp_frontier_rel seed (w2n fmp) lo s.vs_fmp /\
-            EVERY (\r. seed <= r.fr_lo) regions)) /\
+            fmp_stage_frontier fn erased env (live_vars_at live s.vs_current_bb eidx)
+              sm seed (w2n fmp) lo regions s.vs_fmp /\
+            EVERY (\r. seed <= r.fr_lo) regions
+        else fmp_stage_frontier fn erased env (live_vars_at live s.vs_current_bb eidx)
+               sm (fmp_frame_lo fmp0 ts) (fmp_frame_base (w2n fmp) stk)
+               lo regions s.vs_fmp)) /\
   s1.vs_current_bb = s.vs_current_bb /\ s1.vs_params = s.vs_params /\
   t1.vs_params = t.vs_params /\
   (!v. ~MEM v inst.inst_outputs ==>
     FLOOKUP t1.vs_vars v = FLOOKUP t.vs_vars v) ==>
-  ?st'. df_at NONE states s1.vs_current_bb (SUC s.vs_inst_idx) = SOME st' /\
+  ?st'. df_at NONE states s1.vs_current_bb eidx1 = SOME st' /\
     fmp_frame_covers sm env (fmp_frame_base (w2n fmp) stk) lo
-      (step_prov PG G inst s1) /\
+      (DRESTRICT (step_prov PG G inst s1) (set (live_vars_at live s1.vs_current_bb eidx1))) /\
     (if fmp_stage_before_root infos ctx fn s1.vs_current_bb (SUC s.vs_inst_idx) then
        lo = fmp_frame_lo fmp0 ts /\ st'.frs_stack = [] /\
        (fn_is_context_entry ctx fn ==> fmp0 = fmp_frame_lo fmp0 ts) /\
        (~fn_is_context_entry ctx fn ==>
+         fmp_frontier_rel (fmp_frame_lo fmp0 ts)
+           (fmp_frame_base (w2n fmp) stk) lo s.vs_fmp /\
          LENGTH s1.vs_params = LENGTH (fn_user_param_insts fn) /\
          LENGTH s1.vs_params < LENGTH t1.vs_params /\
          EL (LENGTH s1.vs_params) t1.vs_params = n2w (fmp_frame_lo fmp0 ts))
@@ -323,10 +337,14 @@ Theorem fmp_ordinary_root_transport[local]:
          MAP (\r. r.fr_mark) regions = st'.frs_stack /\
          EVERY (\r. fmp_frame_lo fmp0 ts <= r.fr_lo) regions /\
          fmp_ledger_link sm (fmp_frame_base (w2n fmp) stk) lo regions /\
-       (fn_is_context_entry ctx fn ==>
+       (if fn_is_context_entry ctx fn then
           ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 s1.vs_current_bb seed /\
-            fmp_frontier_rel seed (w2n fmp) lo s.vs_fmp /\
-            EVERY (\r. seed <= r.fr_lo) regions))
+            fmp_stage_frontier fn erased env (live_vars_at live s1.vs_current_bb eidx1)
+              sm seed (w2n fmp) lo regions s.vs_fmp /\
+            EVERY (\r. seed <= r.fr_lo) regions
+        else fmp_stage_frontier fn erased env (live_vars_at live s1.vs_current_bb eidx1)
+               sm (fmp_frame_lo fmp0 ts) (fmp_frame_base (w2n fmp) stk)
+               lo regions s.vs_fmp))
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >> fs[] >>
   `fmp_stage_before_root infos ctx fn s.vs_current_bb (SUC s.vs_inst_idx) <=>
