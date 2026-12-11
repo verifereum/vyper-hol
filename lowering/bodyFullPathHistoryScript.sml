@@ -8,12 +8,15 @@ Theorem body_full_edge_alloca_history[local]:
   fn_inst_ids_distinct func /\ alloca_history func s /\ alloca_inv s ==>
   alloca_history func u /\ alloca_inv u
 Proof
-  strip_tac >> drule gas_origin_ptr_edge_common_fuel >> strip_tac >>
+  strip_tac >> drule gas_origin_ptr_edge_common_fuel >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`fuel`, `bb`, `inst`, `middle`]
+      (REPEAT_TCL CONJUNCTS_THEN assume_tac))) >>
+  qpat_x_assum `revert_forward_at _ _ \/ _` kall_tac >>
+  qpat_x_assum `(?t. middle = OK t /\ _) \/ _` strip_assume_tac >>
   gvs[exit_result_def]
-  >~ [`OK u = step_inst fuel ctx inst s`]
-  >- (qpat_x_assum `OK _ = _` (assume_tac o SYM) >> gvs[exit_result_def])
-  >~ [`OK u = step_inst fuel ctx inst s`]
-  >- (qpat_x_assum `OK _ = _` (assume_tac o SYM) >> gvs[exit_result_def]) >>
+  >>~- ([`OK u = step_inst fuel ctx inst s`],
+    qpat_x_assum `OK _ = _` (assume_tac o SYM) >> gvs[exit_result_def]) >>
   drule_all alloca_history_step >> simp[] >> strip_tac >>
   drule_all alloca_inv_step_inst_proof >> strip_tac
   >>~- ([`alloca_history func (_ with vs_inst_idx := phi_prefix_length _)`],
