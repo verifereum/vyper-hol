@@ -3995,21 +3995,16 @@ Proof
   gvs[same_blocks_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  qpat_x_assum `vv_post H ctx _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  asm_rewrite_tac[vv_post_def, vv_holds_def, vv_at_def, vv_own_def,
-                  vv_storage_live_def, vv_place_ptr_def]
-QED
-*)
 Theorem vv_post_pointer_cong:
   p.ptr_operand = q.ptr_operand /\ p.ptr_location = q.ptr_location /\
   p.ptr_refs = q.ptr_refs /\
   vv_post H ctx func cenv cx e es sa sb s0 es' r (LocatedValue ty p) t ==>
   vv_post H ctx func cenv cx e es sa sb s0 es' r (LocatedValue ty q) t
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `vv_post H ctx _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  asm_rewrite_tac[vv_post_def, vv_holds_def, vv_at_def, vv_own_def,
+                  vv_storage_live_def, vv_place_ptr_def]
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
