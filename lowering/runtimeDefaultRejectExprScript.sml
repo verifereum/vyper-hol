@@ -30,35 +30,6 @@ fun default_insts th =
   SIMP_RULE (srw_ss()) []
     (Q.INST [`P` |-> `\i. ^default_opcode i.inst_opcode`] (SPEC_ALL th));
 
-fun default_emit opc =
-  SIMP_RULE (srw_ss()) []
-    (Q.INST [`opc` |-> opc] (default_ops opcode_every_emit_inst));
-
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> simp[Once compile_expr_body_def] >>
-  rpt (pairarg_tac >> gvs[]) >> simp[COND_RAND] >>
-  `^default_code st1` by (gvs[] >> metis_tac[SND]) >>
-  `^default_code st2` by (gvs[] >> metis_tac[default_insts every_state_insts_fresh_var, SND]) >>
-  `^default_code st3` by (gvs[] >> metis_tac[default_insts every_state_insts_fresh_label, SND]) >>
-  `^default_code st4` by (gvs[] >> metis_tac[default_insts every_state_insts_fresh_label, SND]) >>
-  `^default_code st5` by (gvs[] >> metis_tac[default_insts every_state_insts_fresh_label, SND]) >>
-  `^default_code st6` by (gvs[] >> metis_tac[default_emit `JNZ`, SND]) >>
-  `^default_code st7` by (gvs[] >> metis_tac[default_insts every_state_insts_new_block, SND]) >>
-  `^default_code st7a` by (gvs[] >> metis_tac[SND]) >>
-  `^default_code st8` by
-    (gvs[] >> metis_tac[default_ops runtime_default_ifexp_arm_opcodes, SND]) >>
-  `^default_code st9` by (gvs[] >> metis_tac[default_emit `ASSIGN`, SND]) >>
-  `^default_code st10` by (gvs[] >> metis_tac[default_emit `JMP`, SND]) >>
-  `^default_code st11` by (gvs[] >> metis_tac[default_insts every_state_insts_new_block, SND]) >>
-  `^default_code st11a` by (gvs[] >> metis_tac[SND]) >>
-  `^default_code st12` by
-    (gvs[] >> metis_tac[default_ops runtime_default_ifexp_arm_opcodes, SND]) >>
-  `^default_code st13` by (gvs[] >> metis_tac[default_emit `ASSIGN`, SND]) >>
-  `^default_code st14` by (gvs[] >> metis_tac[default_emit `JMP`, SND]) >>
-  gvs[] >> metis_tac[default_insts every_state_insts_new_block, SND]
-QED
-*)
 Theorem runtime_default_ifexp_opcodes[local]:
   (!st. ^default_code st ==>
     ^default_code (SND (lower_value cfn ce (BaseT BoolT) test st))) /\
@@ -67,7 +38,21 @@ Theorem runtime_default_ifexp_opcodes[local]:
   acyclic_struct_metadata ce.ce_struct_fields /\ ^default_code s ==>
   ^default_code (SND (compile_expr_body cfn bfn tfn ce ty (IfExp t test yes no) s))
 Proof
-  cheat
+  strip_tac >> qpat_x_assum `^default_code s` mp_tac >> qid_spec_tac `s` >>
+  fs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  Cases_on `is_word_type t` >>
+  simp[compile_expr_body_def, vyperASTTheory.expr_type_def, LET_THM] >>
+  rpt (ho_match_mp_tac (REWRITE_RULE [comp_bind_def, LET_THM] every_state_insts_bind)
+       >> conj_tac
+       >- simp[every_state_insts_fresh_var, every_state_insts_fresh_label,
+               every_state_insts_new_block, every_state_insts_return,
+               every_state_insts_ignore_bind, default_ops opcode_every_emit_inst,
+               default_ops opcode_every_emit_void,
+               default_ops opcode_every_merge_else_edge,
+               default_ops opcode_every_merge_then_edge,
+               default_ops runtime_default_ifexp_arm_opcodes] >>
+       gen_tac >> BETA_TAC) >>
+  simp[]
 QED
 
 Theorem runtime_default_lower_value_opcodes[local]:

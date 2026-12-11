@@ -91,31 +91,26 @@ Proof
   qexistsl_tac [`st2`, `b`] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem cs_appends_merge_else_edge[local]:
+  !xs ys. cs_appends (merge_else_edge xs ys)
 Proof
-  strip_tac >> rpt gen_tac >>
-  simp_tac (srw_ss()) [compile_expr_body_def, LET_THM] >>
-  map_every qid_spec_tac [`b`, `x`, `a`] >>
-  ho_match_mp_tac first_emission_pair_let >>
-  (conj_tac >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >> gen_tac) >>
-  ho_match_mp_tac first_emission_pair_let >>
-  (conj_tac >- metis_tac[first_emission_fresh] >> gen_tac) >>
-  ntac 3 (ho_match_mp_tac first_emission_pair_let >>
-          (conj_tac >- metis_tac[first_emission_counters] >> gen_tac)) >>
-  rewrite_tac[state_pair_let_bind] >>
-  ho_match_mp_tac first_emission_strong >>
-  ho_match_mp_tac first_emission_strong_bind >> conj_tac
-  >- (rpt strip_tac >> imp_res_tac first_emission_emit_helpers >> gvs[]) >>
-  `!ce rt at vv. cs_appends (compile_ifexp_arm ce rt at vv)` by
-    (rw[cs_appends_def] >> metis_tac[compile_ifexp_arm_labels, pairTheory.SND]) >>
-  gen_tac >> BETA_TAC >> rewrite_tac[GSYM cs_appends_def] >>
-  rpt (FIRST [simp[cs_appends_emit_helpers, cs_appends_prims] >> NO_TAC,
-              irule cs_appends_bind >> conj_tac, gen_tac] >>
-       BETA_TAC >> CONV_TAC (DEPTH_CONV ETA_CONV)) >>
-  rw[cs_appends_def] >> Cases_on `is_word_type (expr_type (IfExp t c et ee))` >>
-  gvs[cs_extends_refl]
+  Induct >> Cases_on `ys` >> simp[merge_else_edge_def, cs_appends_return] >>
+  gen_tac >> irule cs_appends_bind >> reverse conj_tac
+  >- (IF_CASES_TAC >>
+      simp[cs_appends_return, cs_appends_bind, cs_appends_ignore_bind,
+           cs_appends_prims, cs_appends_emit_helpers]) >>
+  simp[cs_appends_bind, cs_appends_return]
 QED
-*)
+
+Theorem cs_appends_merge_then_edge[local]:
+  !vs xs. cs_appends (merge_then_edge vs xs)
+Proof
+  Induct >- simp[merge_then_edge_def, cs_appends_return] >>
+  Cases_on `h` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, cs_appends_return,
+       cs_appends_ignore_bind, cs_appends_emit_helpers]
+QED
+
 Theorem first_emission_expr_ifexp[local]:
   (!ce ty e a x b. f ce ty e a = (x,b) ==>
     cs_extends a b /\
@@ -134,7 +129,29 @@ Theorem first_emission_expr_ifexp[local]:
      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI))
 Proof
-  cheat
+  strip_tac >> rpt gen_tac >>
+  simp_tac (srw_ss()) [compile_expr_body_def, vyperASTTheory.expr_type_def, LET_THM] >>
+  map_every qid_spec_tac [`b`, `x`, `a`] >>
+  ho_match_mp_tac first_emission_pair_let >>
+  (conj_tac >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >> gen_tac) >>
+  ho_match_mp_tac first_emission_pair_let >>
+  (conj_tac >- metis_tac[first_emission_fresh] >> gen_tac) >>
+  ntac 3 (ho_match_mp_tac first_emission_pair_let >>
+          (conj_tac >- metis_tac[first_emission_counters] >> gen_tac)) >>
+  rewrite_tac[state_pair_let_bind] >>
+  ho_match_mp_tac first_emission_strong >>
+  ho_match_mp_tac first_emission_strong_bind >> conj_tac
+  >- (rpt strip_tac >> imp_res_tac first_emission_emit_helpers >> gvs[]) >>
+  `!ce rt at vv. cs_appends (compile_ifexp_arm ce rt at vv)` by
+    (rw[cs_appends_def] >> metis_tac[compile_ifexp_arm_labels, pairTheory.SND]) >>
+  gen_tac >> BETA_TAC >> rewrite_tac[GSYM cs_appends_def] >>
+  Cases_on `is_word_type t` >> simp[] >>
+  rpt (FIRST [simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return,
+                  cs_appends_merge_else_edge, cs_appends_merge_then_edge] >> NO_TAC,
+              irule cs_appends_bind >> conj_tac,
+              irule cs_appends_ignore_bind >> conj_tac, gen_tac] >>
+       BETA_TAC >> CONV_TAC (DEPTH_CONV ETA_CONV)) >>
+  rw[cs_appends_def, cs_extends_refl]
 QED
 
 Theorem first_emission_expr_child_callback[local]:
