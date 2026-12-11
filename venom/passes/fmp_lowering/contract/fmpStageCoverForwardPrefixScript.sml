@@ -5,11 +5,13 @@ Ancestors
   fmpStageRel fmpStepBridge fmpStepLayout fmpStepRewrite
   fmpLowerDefs fmpLowerProps fmpLowerSequenceExec lowerDloadPtrForward contextCodegenRel
   simplifyCfgFrameRf fmpStageControlLayout fmpStepOpaque callLayoutDefs
-  irSupply venomFnScheduleRunner o1PassContract venomInst list rich_list pred_set
+  irSupply venomFnScheduleRunner o1PassContract venomInst fmpRestoreEraseProps
+  list rich_list pred_set
 
 Theorem fmp_prefix_chunk_outputs[local]:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\
-  MEM v s.irs_used_vars /\ v <> runner /\ pre_fmp_opcode inst.inst_opcode ==>
+  MEM v s.irs_used_vars /\ v <> runner /\
+  (pre_fmp_opcode inst.inst_opcode \/ inst.inst_opcode = SETFMP) ==>
   ((?i. MEM i out /\ MEM v i.inst_outputs) <=> MEM v inst.inst_outputs)
 Proof
   Cases_on `inst.inst_opcode = DALLOCA`
@@ -27,13 +29,19 @@ QED
 
 Theorem fmp_prefix_chunk_same_after[local]:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\
-  pre_fmp_opcode inst.inst_opcode /\
+  (pre_fmp_opcode inst.inst_opcode \/ inst.inst_opcode = SETFMP) /\
   (!v. v IN V ==> MEM v s.irs_used_vars /\ v <> runner) /\
   (!v. a = Var v ==> v IN V) /\ (!v. b = Var v ==> v IN V) ==>
   same_after_assigns (REVERSE out ++ tail) a b =
   same_after_assigns (inst::tail) a b
 Proof
-  rpt strip_tac >> Cases_on `inst.inst_opcode = ASSIGN`
+  disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (`a <> Var runner /\ b <> Var runner` by metis_tac[] >>
+      gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
+      Cases_on `a` >> Cases_on `b` >>
+      gvs[same_after_assigns_def, step_back_assign_def]) >>
+  fs[] >> Cases_on `inst.inst_opcode = ASSIGN`
   >- gvs[fmp_lower_inst_def, is_raw_fmp_opcode_def] >>
   irule same_after_nonassign_chunk_replace >> simp[] >>
   reverse conj_tac
@@ -43,8 +51,8 @@ Proof
   simp[EXTENSION] >> rpt strip_tac >>
   Cases_on `x IN V` >> simp[] >>
   `MEM x s.irs_used_vars /\ x <> runner` by metis_tac[] >>
-  drule_all fmp_prefix_chunk_outputs >> simp[] >>
-  simp[MEM_MAP] >> metis_tac[]
+  mp_tac (Q.INST [`v` |-> `x`] fmp_prefix_chunk_outputs) >>
+  simp[MEM_MAP, PULL_EXISTS] >> metis_tac[]
 QED
 
 Theorem fmp_prefix_back_closed[local]:
@@ -117,7 +125,7 @@ QED
 Theorem fmp_prefix_indexed_same_after[local]:
   !xs k s restores out leftover s' tail a b.
   fmp_lower_indexed infos ctx runner label k s restores xs = SOME (out,leftover,s') /\
-  EVERY (\i. pre_fmp_opcode i.inst_opcode) xs /\
+  EVERY (\i. pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP) xs /\
   (!i v. MEM i xs /\ MEM (Var v) i.inst_operands ==> v IN V) /\
   (!v. v IN V ==> MEM v s.irs_used_vars /\ v <> runner) /\
   (!v. a = Var v ==> v IN V) /\ (!v. b = Var v ==> v IN V) ==>
@@ -152,7 +160,7 @@ QED
 
 Theorem fmp_prefix_indexed_endpoint[local]:
   fmp_lower_indexed infos ctx runner label k s rs xs = SOME (code,left,s') /\
-  EVERY (\i. pre_fmp_opcode i.inst_opcode) xs /\
+  EVERY (\i. pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP) xs /\
   (!i v. MEM i xs /\ MEM (Var v) i.inst_operands ==> v IN V) /\
   (!v. v IN V ==> MEM v s.irs_used_vars /\ v <> runner) /\
   p < LENGTH xs /\ (EL p xs).inst_opcode = RETURNDATACOPY /\
@@ -553,12 +561,16 @@ Proof
      rename1 `split_fmp_entry fn = SOME layout` >> Cases_on `layout` >> simp[]) >>
   drule_all fmp_make_root_layout_prefix >> strip_tac >>
   drule_all fmp_prefix_blocks_walk >> strip_tac >>
-  `EVERY (\i. pre_fmp_opcode i.inst_opcode) bb.bb_instructions /\
+  `EVERY (\i. pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP) bb.bb_instructions /\
    (!i v. MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==>
       v IN set (fn_ir_vars fn))` by
     (`MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
      conj_tac
-     >- (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+     >- (simp[EVERY_MEM] >> rpt strip_tac >>
+         irule pre_fmp_syntax_ok_opcode >>
+         qexists_tac `fn` >>
+         simp[fn_insts_def, fn_insts_blocks_MEM] >>
+         qexists_tac `bb` >> simp[]) >>
      rpt strip_tac >> simp[fn_ir_vars_def, MEM_FLAT, MEM_MAP] >>
      qexists `block_ir_vars bb` >> conj_tac
      >- (qexists `bb` >> simp[]) >>
@@ -651,20 +663,32 @@ Proof
      rpt strip_tac >> gvs[mk_inst_def] >> first_x_assum drule >> simp[]) >>
   qabbrev_tac `safe = \i. i.inst_opcode = ASSIGN /\ i.inst_outputs <> [runner] ==>
                           ~MEM (Var runner) i.inst_operands` >>
+  `!i s head s'.
+     fmp_lower_inst infos ctx runner s i = SOME (head,s') /\
+     (pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP) /\
+     ~MEM (Var runner) i.inst_operands ==> EVERY safe head` by
+    (rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
+     Cases_on `i.inst_opcode = SETFMP` >>
+     gvs[Abbr `safe`, fmp_lower_inst_def, AllCaseEqs(),
+         fmpRestoreCheckTheory.pre_fmp_opcode_def, mk_inst_def]) >>
   `!xs k s rs ys rs' s'.
      fmp_lower_indexed infos ctx runner lbl k s rs xs = SOME (ys,rs',s') /\
-     EVERY (\i. pre_fmp_opcode i.inst_opcode) xs /\
+     EVERY (\i. pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP) xs /\
      EVERY (\i. ~MEM (Var runner) i.inst_operands) xs ==> EVERY safe ys` by
     (Induct >> simp[fmp_lower_indexed_def,
                     fmpLowerIndexedPropsTheory.fmp_lower_indexed_cons] >>
-     rpt strip_tac >> gvs[] >>
-     rpt conj_tac
-     >- (qpat_assum `!bases s rcode s'. fmp_emit_restores _ _ _ = _ ==> _`
-           (fn th => drule th) >>
-         simp[Abbr `safe`, EVERY_MEM] >> metis_tac[])
-     >- (gvs[Abbr `safe`, fmp_lower_inst_def, AllCaseEqs(),
-             fmpRestoreCheckTheory.pre_fmp_opcode_def, mk_inst_def]) >>
-     metis_tac[]) >>
+     rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
+     gvs[] >>
+     `EVERY safe prefix` by
+       (qpat_assum `!bases s rcode s'. fmp_emit_restores _ _ _ = _ ==> _`
+          (fn th => drule th) >> simp[Abbr `safe`, EVERY_MEM] >> metis_tac[]) >>
+     `EVERY safe head` by
+       (qpat_assum `!i s head s'. fmp_lower_inst _ _ _ _ _ = _ /\ _ ==> _` irule >>
+        qpat_assum `fmp_lower_inst _ _ _ _ h = SOME (head,_)` (irule_at Any) >>
+        simp[]) >>
+     simp[] >>
+     qpat_assum `!k s rs ys rs' s'. fmp_lower_indexed _ _ _ _ _ _ _ _ = _ ==> _` irule >>
+     qpat_assum `fmp_lower_indexed _ _ _ _ (SUC _) _ _ _ = _` (irule_at Any)) >>
   `EVERY safe code` by
     (qpat_assum `!xs k s rs ys rs' s'. fmp_lower_indexed _ _ _ _ _ _ _ _ = _ /\ _ ==> _`
        (fn th => drule th) >> simp[] >>
