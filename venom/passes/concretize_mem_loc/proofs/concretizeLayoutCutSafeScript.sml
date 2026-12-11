@@ -160,11 +160,6 @@ Proof
   drule_all layout_cut_safe_frame >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[ptr_discipline_upto_def] >> metis_tac[]
-QED
-*)
 Theorem ptr_discipline_upto_at:
   ptr_discipline_upto lo n C vs0 /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -173,7 +168,7 @@ Theorem ptr_discipline_upto_at:
    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ allocas_from lo s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
-  cheat
+  simp[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]
 QED
 
 (* The per-state pointer facts at a configuration on the trace. *)

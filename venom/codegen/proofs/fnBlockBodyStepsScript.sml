@@ -1676,27 +1676,6 @@ Proof
   drule body_inv_not_in_rf_reloc >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all body_inv_inst_reloc >> strip_tac >>
-  drule body_inv_facts_reloc >> strip_tac >> unpack_inv_reloc >>
-  `codegen_memory_obligations Inv ctx cpl` by
-    fs[codegen_context_obligations_def] >>
-  pop_assum (mp_tac o REWRITE_RULE [codegen_memory_obligations_def]) >>
-  disch_then (qspecl_then [`fn`, `inst`, `vs`] assume_tac) >>
-  rpt conj_tac
-  >- (first_x_assum (qspecl_then [`vs`, `0`] mp_tac) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac)
-  >- (first_x_assum (qspecl_then [`vs`, `0`] mp_tac) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac)
-  >- (rpt strip_tac >>
-      first_x_assum (qspecl_then [`vs1`, `fuel`] mp_tac) >>
-      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac >> res_tac)
-QED
-*)
 Theorem body_inv_memory_reloc:
   body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
@@ -1709,7 +1688,23 @@ Theorem body_inv_memory_reloc:
     (!fuel vs1. step_inst fuel ctx inst vs = OK vs1 ==>
                 context_spill_step_safe cpl vs vs1)
 Proof
-  cheat
+  strip_tac >> drule_all body_inv_inst_reloc >> strip_tac >>
+  drule body_inv_facts_reloc >> strip_tac >> unpack_inv_reloc >>
+  `codegen_memory_obligations Inv ctx cpl` by
+    fs[codegen_context_obligations_def] >>
+  pop_assum (mp_tac o REWRITE_RULE [codegen_memory_obligations_def]) >>
+  disch_then (qspecl_then [`fn`, `inst`, `vs`] assume_tac) >>
+  rpt conj_tac
+  >- (first_x_assum (qspecl_then [`vs`, `0`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >> simp[])
+  >- (first_x_assum (qspecl_then [`vs`, `0`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac)
+  >- (rpt strip_tac >>
+      first_x_assum (qspecl_then [`vs1`, `fuel`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >> res_tac)
 QED
 
 Theorem body_inv_memory:
