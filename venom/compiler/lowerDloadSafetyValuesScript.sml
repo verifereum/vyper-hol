@@ -222,21 +222,19 @@ Proof
   simp[ld_vars_def, SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
-Proof
-  simp[fn_ptr_ok_def, ptr_use_ok_def] >> metis_tac[optionTheory.NOT_NONE_SOME]
-QED
-*)
 Theorem ld_ptr_use_scalar:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode <> INVOKE /\
   ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT; GT; EQ] /\
+  ~MEM inst.inst_opcode [LT; GT; EQ; SETFMP] /\
   mem_write_ops inst = NONE /\ mem_read_ops inst = NONE /\
   MEM (Var v) inst.inst_operands ==>
   v NOTIN fn_pv P fn
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
+  fs[ptr_use_ok_def, MEM] >> metis_tac[optionTheory.NOT_NONE_SOME]
 QED
 
 Theorem ld_vars_numeric_operands_equal:
