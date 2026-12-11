@@ -72,27 +72,6 @@ QED
 
 (* Allocating a new buffer extends the allocation map, rather than leaving
    it equal.  Existing value ownership only needs preservation of entries. *)
-Theorem materialize_vv_at_alloc_frame:
-  vv_at cenv cx ty sa sm es tv vv s /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-     FLOOKUP t.vs_allocas aid = SOME entry) /\
-  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-  (!n b sz. local_region cenv es.scopes s n b sz <=>
-     local_region cenv es.scopes t n b sz) /\
-  sm.cs_next_id <= sn.cs_next_id ==>
-  vv_at cenv cx ty sa sn es tv vv t
-Proof
-  Cases_on `vv` >>
-  simp[vv_at_def, vv_operand_def, expr_val_at_def] >>
-  rpt strip_tac >> gvs[]
-  >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-        disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >>
-        metis_tac[])
-  >>~- ([`local_region cenv es.scopes s n b sz`],
-        disj2_tac >> disj1_tac >> qexistsl [`n`, `b`, `sz`] >> simp[])
-  >> metis_tac[]
-QED
-
 (* Transport the incoming captured value over allocation, before unwrap.
    The allocation may extend the map; it does not change existing bytes. *)
 Theorem materialize_vv_post_alloc_storage_frame:
@@ -105,6 +84,7 @@ Theorem materialize_vv_post_alloc_storage_frame:
      FLOOKUP t.vs_allocas aid = SOME entry) /\
   (!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s) /\
   eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) /\
   local_ptrs_reserved cenv sm /\
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
   sm.cs_next_id <= sn.cs_next_id ==>
@@ -123,7 +103,7 @@ Proof
   `vv_holds cenv cx (post_value_type cenv e) tv vv es' t` by
     (irule exprSimVVFrameTheory.vv_holds_vars_frame >> qexists_tac `s` >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sn es' tv vv t` by
-    (irule materialize_vv_at_alloc_frame >> qexistsl [`s`, `sm`] >> simp[]) >>
+    (irule vv_at_alloc_mono_frame >> qexistsl [`s`, `sm`] >> simp[]) >>
   `vv_place_ptr cenv cx es' t tv vv` by
     (irule vv_place_ptr_vars_frame >> qexists_tac `s` >> simp[] >>
      rpt strip_tac >> fs[local_ptrs_reserved_def] >> metis_tac[]) >>
@@ -262,38 +242,6 @@ Proof
   Cases_on `vv` >>
   simp[vv_post_def, vv_holds_def, vv_operand_def, expr_val_rel_def] >>
   metis_tac[]
-QED
-
-Theorem materialize_alloc_vv_sim:
-  compile_alloc_buffer n sm = (buf,mid) /\
-  fn_has_code sm mid func /\ fn_inst_ids_distinct func /\
-  vv_post H ctx func ce cx e es sa sm s0 es' tv vv r /\
-  local_ptrs_reserved ce sm /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  sm.cs_next_id <= mid.cs_next_id /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  n < dimword (:256) ==>
-  ?u w. frag_exec ctx sm mid (\z. z = r) (\z. z = u) R /\
-    vv_post H ctx func ce cx e es sa mid s0 es' tv vv u /\
-    eval_operand buf.buf_operand u = SOME w /\
-    FLOOKUP u.vs_allocas sm.cs_next_id = SOME (w2n w,n) /\
-    w2n w + n < dimword (:256) /\
-    u.vs_memory = r.vs_memory /\ sm.cs_next_id < mid.cs_next_id /\
-    (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x r) /\
-    (!aid entry. FLOOKUP r.vs_allocas aid = SOME entry ==>
-       FLOOKUP u.vs_allocas aid = SOME entry) /\
-    (!name b len. local_region ce es'.scopes u name b len ==>
-       regions_disjoint (w2n w) n b len) /\
-    (?p. buf.buf_operand = Var p /\ not_fresh_at mid p)
-Proof
-  strip_tac >> drule materialize_vv_post_operand >> strip_tac >>
-  `stmt_state_rel H ctx func ce cx es' r` by gvs[vv_post_def] >>
-  drule_all alloc_buffer_source_frag >>
-  disch_then (qspec_then `R` strip_assume_tac) >>
-  `vv_post H ctx func ce cx e es sa mid s0 es' tv vv u` by
-    (irule materialize_vv_post_alloc_storage_frame >> simp[] >>
-     qexistsl [`r`, `sm`] >> simp[]) >>
-  qexistsl [`u`, `w'`] >> simp[] >> metis_tac[]
 QED
 
 Theorem materialize_compile_trace:
@@ -515,155 +463,4 @@ Proof
   disch_then (qspec_then `R` assume_tac) >>
   irule frag_exec_conseq >>
   goal_assum (drule_at Any) >> simp[]
-QED
-
-Theorem compile_materialize_vv_owned_sim:
-  compile_materialize_vv ce (lowered_value_type ce e) vv sm = (dst,sb) /\
-  expr_body_pre ce cx env e es_pre /\
-  vv_post H ctx func ce cx e es sa sm s0 es' tvv vv r /\
-  stmt_state_rel H0 ctx func ce cx es s0 /\
-  MAP FDOM es.scopes = MAP FDOM es'.scopes /\
-  local_ptrs_reserved ce sa /\ local_ptrs_reserved ce sm /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  read_result cx tvv es' = (INL v,es') /\
-  ~is_word_type (expr_type e) /\
-  evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\
-  value_has_type tv v /\ val_wf tv v /\
-  (!tvt. evaluate_type (get_tenv cx) (post_value_type ce e) = SOME tvt /\
-         ~is_word_type (post_value_type ce e) ==>
-         type_memory_bytes ce (post_value_type ce e) = type_memory_size tvt /\
-         type_memory_size tvt < 2 ** 64) /\
-  type_memory_bytes ce (lowered_value_type ce e) = type_memory_size tv /\
-  type_memory_size tv < 2 ** 64 /\
-  type_memory_size tv + 64 < dimword (:256) ==>
-  frag_exec ctx sm sb (\s. s = r)
-    (\s. stmt_state_rel H ctx func ce cx es' s /\
-      wb_frame ce es es' sa s0 s /\
-      expr_val_rel cx (lowered_value_type ce e) v dst s /\
-      expr_val_at ce cx (lowered_value_type ce e) sa sb es' v dst s /\
-      sm.cs_next_id < sb.cs_next_id /\
-      ?w. eval_operand dst s = SOME w /\
-        FLOOKUP s.vs_allocas sm.cs_next_id = SOME (w2n w,type_memory_size tv) /\
-        val_in_memory tv v (w2n w) s.vs_memory /\
-        (!name b len. local_region ce es'.scopes s name b len ==>
-           w2n w + type_memory_size tv <= b \/ b + len <= w2n w)) R
-Proof
-  strip_tac >> drule materialize_compile_trace >> strip_tac >>
-  `ci_mono sm mid /\ ci_mono mid su /\ ci_mono su sb` by
-    metis_tac[exprLoweringPropsTheory.ci_mono_compile_alloc_buffer,
-      exprLoweringPropsTheory.ci_mono_unwrap_value,
-      exprLoweringPropsTheory.ci_mono_compile_store_memory, pairTheory.SND] >>
-  `cs_extends sm mid /\ cs_extends mid su /\ cs_extends su sb` by
-    gvs[exprLoweringPropsTheory.ci_mono_def] >>
-  `cs_extends mid sb` by metis_tac[cs_extends_trans] >>
-  `fn_has_code sm mid func /\ fn_has_code mid sb func` by
-    (irule fn_has_code_split >> simp[]) >>
-  `fn_has_code mid su func /\ fn_has_code su sb func` by
-    (irule fn_has_code_split >> simp[]) >>
-  `sm.cs_next_id <= mid.cs_next_id` by gvs[exprLoweringPropsTheory.ci_mono_def] >>
-  `type_memory_bytes ce (lowered_value_type ce e) < dimword (:256)` by decide_tac >>
-  drule_all materialize_alloc_vv_sim >>
-  disch_then (qspec_then `R` strip_assume_tac) >>
-  `local_ptrs_reserved ce mid` by
-    (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >>
-     qexists_tac `sm` >> gvs[exprLoweringPropsTheory.ci_mono_def]) >>
-  `sa.cs_next_id <= mid.cs_next_id /\
-   (!x. vv_operand vv = Var x ==> not_fresh_at mid x)` by
-    (gvs[exprLoweringPropsTheory.ci_mono_def] >> metis_tac[not_fresh_at_mono]) >>
-  `lookup_var p u = SOME w` by gvs[venomStateTheory.eval_operand_def] >>
-  drule_all materialize_unwrap_owned_sim >>
-  disch_then (qspec_then `R` assume_tac) >>
-  qpat_x_assum `frag_exec ctx sm mid _ _ R`
-    (mp_then Any irule frag_exec_then) >> simp[] >>
-  qpat_x_assum `frag_exec ctx mid su _ _ R`
-    (mp_then Any irule frag_exec_then) >> simp[] >>
-  qx_gen_tac `z` >> strip_tac >>
-  suspend "store_continuation"
-QED
-
-Resume compile_materialize_vv_owned_sim[store_continuation]:
-  `sa.cs_next_var <= mid.cs_next_var` by
-    (gvs[exprLoweringPropsTheory.ci_mono_def] >> decide_tac) >>
-  drule_all materialize_rebase_post >> strip_tac >>
-  `local_ptrs_reserved ce su /\ not_fresh_at su p /\
-   sa.cs_next_var <= su.cs_next_var /\ sm.cs_next_id < sb.cs_next_id` by
-    (gvs[exprLoweringPropsTheory.ci_mono_def] >>
-     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var,
-               not_fresh_at_mono, arithmeticTheory.LESS_EQ_TRANS,
-               arithmeticTheory.LESS_LESS_EQ_TRANS]) >>
-  `!x. src = Var x ==> not_fresh_at su x` by
-    (rpt strip_tac >> irule exprOperandVarTheory.compiler_unwrap_value_var >>
-     qexistsl [`ce`, `src`, `mid`, `vv`] >> simp[] >>
-     Cases_on `vv` >> gvs[vv_operand_def]) >>
-  `!name b len. local_region ce es'.scopes z name b len ==>
-     w2n w + type_memory_size tv <= b \/ b + len <= w2n w` by
-    (rpt strip_tac >>
-     qpat_x_assum `!name b len. local_region _ _ u _ _ _ ==> _` mp_tac >>
-     disch_then (qspecl_then [`name`, `b`, `len`] mp_tac) >>
-     `local_region ce es'.scopes u name b len` by
-       (qpat_assum `expr_post _ _ _ _ _ _ es' _ _ u _ _ _ _`
-          (mp_then Any strip_assume_tac expr_post_frame) >>
-        irule exprSimPropsTheory.local_region_frame >>
-        conj_tac
-        >- (qexists_tac `func` >>
-            gvs[vv_post_def, exprLoweringPropsTheory.stmt_state_rel_def,
-                state_rel_def]) >>
-        qexistsl [`mid`, `es'.scopes`, `z`] >>
-        gvs[wb_frame_def, not_fresh_at_def]) >>
-     simp[regions_disjoint_def]) >>
-  `!name b len. local_region ce es.scopes s0 name b len ==>
-     w2n w + type_memory_size tv <= b \/ b + len <= w2n w` by
-    (rpt strip_tac >>
-     qpat_x_assum `!name b len. local_region _ _ z _ _ _ ==> _` irule >>
-     qexists_tac `name` >> irule exprSimPropsTheory.local_region_frame_fwd >>
-     qexistsl [`s0`, `sa`, `es.scopes`] >>
-     drule expr_post_frame >> simp[wb_frame_def]) >>
-  drule_all buffer_alloc_code >> strip_tac >>
-  `?inst. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
-          inst.inst_id = sm.cs_next_id` by
-    (goal_assum (drule_at Any) >> simp[venomInstTheory.mk_inst_def]) >>
-  `compile_store_memory ce src (Var p) (lowered_value_type ce e)
-     (lowered_value_type ce e) su = ((),sb)` by metis_tac[] >>
-  drule_all materialize_store_owned_post_sim >>
-  disch_then (qspec_then `R` mp_tac) >>
-  disch_then (mp_then Any irule frag_exec_conseq) >>
-  simp[] >> metis_tac[]
-QED
-Finalise compile_materialize_vv_owned_sim
-
-Theorem compile_materialize_vv_sim:
-  compile_materialize_vv ce (lowered_value_type ce e) vv sm = (dst,sb) /\
-  expr_body_pre ce cx env e es_pre /\
-  vv_post H ctx func ce cx e es sa sm s0 es' tvv vv r /\
-  stmt_state_rel H0 ctx func ce cx es s0 /\
-  MAP FDOM es.scopes = MAP FDOM es'.scopes /\
-  local_ptrs_reserved ce sa /\ local_ptrs_reserved ce sm /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  read_result cx tvv es' = (INL v,es') /\
-  ~is_word_type (expr_type e) /\
-  evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\
-  value_has_type tv v /\ val_wf tv v /\
-  (!tvt. evaluate_type (get_tenv cx) (post_value_type ce e) = SOME tvt /\
-         ~is_word_type (post_value_type ce e) ==>
-         type_memory_bytes ce (post_value_type ce e) = type_memory_size tvt /\
-         type_memory_size tvt < 2 ** 64) /\
-  type_memory_bytes ce (lowered_value_type ce e) = type_memory_size tv /\
-  type_memory_size tv < 2 ** 64 /\
-  type_memory_size tv + 64 < dimword (:256) ==>
-  frag_exec ctx sm sb (\s. s = r)
-    (\s. stmt_state_rel H ctx func ce cx es' s /\
-      wb_frame ce es es' sa s0 s /\
-      expr_val_rel cx (lowered_value_type ce e) v dst s /\
-      expr_val_at ce cx (lowered_value_type ce e) sa sb es' v dst s /\
-      ?w. eval_operand dst s = SOME w /\
-        FLOOKUP s.vs_allocas sm.cs_next_id = SOME (w2n w,type_memory_size tv) /\
-        val_in_memory tv v (w2n w) s.vs_memory) R
-Proof
-  strip_tac >> drule_all compile_materialize_vv_owned_sim >>
-  disch_then (qspec_then `R` mp_tac) >>
-  disch_then (mp_then Any irule frag_exec_conseq) >> simp[] >> metis_tac[]
 QED

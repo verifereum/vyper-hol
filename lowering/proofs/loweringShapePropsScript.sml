@@ -344,7 +344,8 @@ Definition value_shape_ok_def:
   value_shape_ok st (StackValue ty op) = plain_operand st op /\
   value_shape_ok st (LocatedValue ty p) =
     (plain_operand st p.ptr_operand /\
-     !b. p.ptr_buf = SOME b ==> plain_operand st b.buf_operand)
+     (!b. p.ptr_buf = SOME b ==> plain_operand st b.buf_operand) /\
+     EVERY (plain_operand st) p.ptr_refs)
 End
 
 Definition loop_ctx_shape_ok_def:

@@ -3545,7 +3545,7 @@ Proof
        (qpat_assum `!h. stmt_state_rel h ctx func cenv cx mid t ==> stmt_state_rel h ctx func cenv cx mid at` irule >>
         qpat_assum `vv_post H ctx func cenv cx e esi si ci s mid tv vv t` mp_tac >>
         simp[loweringPostsTheory.vv_post_def, NoAsms]) >>
-     irule exprSimIfExpWidenedAdapterTheory.vv_post_alloc_mono_frame >>
+     irule exprSimVVFrameTheory.vv_post_alloc_mono_frame >>
      simp[] >> qexistsl_tac [`t`,`ci`] >>
      simp[venomStateTheory.contract_storage_def,
           venomStateTheory.contract_transient_def,

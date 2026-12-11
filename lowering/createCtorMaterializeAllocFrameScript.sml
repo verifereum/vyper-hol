@@ -17,6 +17,7 @@ Theorem ctor_materialize_alloc_vv_frame:
   MAP FDOM es.scopes = MAP FDOM ee.scopes /\
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
   (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
   storage_trace_domain cx st0 ee.storage_trace /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     vv_post H ctx func ce cx e es sa sm s0 ee pv vv s /\

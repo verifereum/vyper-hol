@@ -3992,6 +3992,7 @@ QED
 
 Theorem vv_post_pointer_cong:
   p.ptr_operand = q.ptr_operand /\ p.ptr_location = q.ptr_location /\
+  p.ptr_refs = q.ptr_refs /\
   vv_post H ctx func cenv cx e es sa sb s0 es' r (LocatedValue ty p) t ==>
   vv_post H ctx func cenv cx e es sa sb s0 es' r (LocatedValue ty q) t
 Proof

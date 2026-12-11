@@ -7,29 +7,6 @@ Ancestors
 (* All arithmetic temporaries are fresh at the operand compiler endpoint.
    Keep that endpoint fixed while framing each write, rather than rebasing
    the operand post to a later endpoint which would make temporaries old. *)
-Theorem rest_word_vv_address_frame:
-  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  ~not_fresh_at sm mulvar /\ ~not_fresh_at sm totalvar /\
-  ~not_fresh_at sm addrvar /\
-  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) ==>
-  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv
-    (update_var addrvar (baseword + n2w (off + i * stride))
-      (if 0 < off then update_var totalvar (n2w (off + i * stride))
-          (update_var mulvar (n2w (i * stride)) s)
-       else update_var mulvar (n2w (i * stride)) s))
-Proof
-  strip_tac >>
-  `vv_post H ctx func cenv cx e es sa sm s0 es' tv vv
-     (update_var mulvar (n2w (i * stride)) s)` by
-    (irule vv_post_update_var >> simp[] >> goal_assum (drule_at Any) >> simp[]) >>
-  Cases_on `0 < off` >> simp[] >>
-  irule vv_post_update_var >> simp[] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  irule vv_post_update_var >> simp[] >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-
 Theorem rest_word_vv_post_jump:
   vv_post H ctx func cenv cx e es sa sb s0 es' tv vv (jump_to lbl s) <=>
   vv_post H ctx func cenv cx e es sa sb s0 es' tv vv s
@@ -138,6 +115,7 @@ Theorem rest_word_search_rep_update:
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
   ~not_fresh_at sm x /\
   (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
   needleop <> Var x /\ lenop <> Var x ==>
   rest_word_search_rep P ctx func cenv cx e es sa sm s0 es' tv vv
     needleop needle lenop len (update_var x w s)
@@ -175,6 +153,7 @@ Theorem rest_word_search_rep_load:
     needleop needle lenop len s /\
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
   (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
   (!z. needleop = Var z ==> not_fresh_at cl z) /\
   (!z. lenop = Var z ==> not_fresh_at cl z) /\
   run_inst_seq (emitted_insts cl cm) s = OK t ==>
@@ -236,6 +215,7 @@ Theorem rest_word_compiled_search:
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
   sm.cs_next_var <= cs.cs_next_var /\
   (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
   (!z. needleop = Var z \/ arrop = Var z \/ lenop = Var z ==> not_fresh_at cs z) /\
   len < dimword (:256) /\
   (case bound_opt of NONE => T | SOME cap => len <= cap /\ cap < dimword (:256)) /\

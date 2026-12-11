@@ -6,71 +6,6 @@ Ancestors
   bodyPtrDefs decoderGhostFramePtr ptrDiscipline venomInst venomMemDefs
 
 (* Allocation extends the site map, unlike the variable-only frame. *)
-Theorem vv_at_alloc_map_frame:
-  vv_at cenv cx ty sa sb es raw vv s /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-               FLOOKUP q.vs_allocas aid = SOME entry) /\
-  eval_operand (vv_operand vv) q = eval_operand (vv_operand vv) s /\
-  (!n b sz. local_region cenv es.scopes q n b sz <=>
-            local_region cenv es.scopes s n b sz) /\
-  sb.cs_next_id <= sm.cs_next_id ==>
-  vv_at cenv cx ty sa sm es raw vv q
-Proof
-  Cases_on `vv` >>
-  simp[vv_at_def, vv_operand_def, expr_val_at_def] >>
-  rpt strip_tac >> gvs[]
-  >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-        disj1_tac >> qexistsl_tac [`aid`, `b`, `sz`] >> simp[] >>
-        rpt strip_tac >>
-        qpat_x_assum `!n lb lsz. local_region _ _ s _ _ _ ==> _` drule >> simp[])
-  >>~- ([`local_region cenv es.scopes s n b sz`],
-        disj2_tac >> disj1_tac >> qexistsl_tac [`n`, `b`, `sz`] >> simp[])
-  >> metis_tac[]
-QED
-
-Theorem vv_post_alloc_map_frame:
-  post_value_type cenv e = expr_type e /\
-  vv_post H ctx fn cenv cx e es sa sb s0 es' raw vv s /\
-  stmt_state_rel H ctx fn cenv cx es' q /\
-  q.vs_memory = s.vs_memory /\
-  contract_storage q = contract_storage s /\
-  contract_transient q = contract_transient s /\
-  eval_operand (vv_operand vv) q = eval_operand (vv_operand vv) s /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-               FLOOKUP q.vs_allocas aid = SOME entry) /\
-  (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x s) /\
-  (!n b sz. local_region cenv es'.scopes q n b sz <=>
-            local_region cenv es'.scopes s n b sz) /\
-  sb.cs_next_id <= sc.cs_next_id ==>
-  vv_post H ctx fn cenv cx e es sa sc s0 es' raw vv q
-Proof
-  strip_tac >>
-  `vv_holds cenv cx (expr_type e) raw vv es' q` by
-    (irule vv_holds_vars_frame >> simp[] >> qexists_tac `s` >> gvs[vv_post_def]) >>
-  `vv_at cenv cx (expr_type e) sa sc es' raw vv q` by
-    (irule vv_at_alloc_map_frame >> simp[] >>
-     qexistsl_tac [`s`, `sb`] >> gvs[vv_post_def]) >>
-  `locals_kept cenv es es' s0 q` by
-    (irule locals_kept_mem_tail >> qexists_tac `s` >> gvs[vv_post_def]) >>
-  `~expr_has_effect e ==> pure_frame cenv fn es sa s0 q` by
-    (strip_tac >> irule pure_frame_mem_tail >> qexists_tac `s` >>
-     gvs[vv_post_def]) >>
-  `?v. read_result cx raw es' = (INL v,es')` by
-    (qpat_x_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[vv_post_def] >> strip_tac >>
-     Cases_on `vv` >> gvs[vv_holds_def] >>
-     BasicProvers.every_case_tac >>
-     gvs[storage_holds_def, immutable_holds_def]) >>
-  `vv_place_ptr cenv cx es' q raw vv` by
-    (irule vv_place_ptr_region_frame >> conj_tac >- metis_tac[] >>
-     qexists_tac `s` >>
-     gvs[vv_post_def]) >>
-  gvs[vv_post_def] >>
-  conj_tac
-  >- (Cases_on `vv` >> gvs[vv_storage_live_def, vv_operand_def]) >>
-  rpt strip_tac >> metis_tac[]
-QED
-
 Theorem alloca_step_contracts:
   n < dimword (:256) /\
   step_inst_base (mk_inst id ALLOCA [Lit (n2w n)] [out]) s = OK u ==>
@@ -109,43 +44,6 @@ Proof
   drule_all literal_alloc_buffer_run >> strip_tac >>
   drule compile_alloc_buffer_insts >> strip_tac >>
   gvs[emitted_insts_def, listTheory.DROP_APPEND, run_inst_seq_def]
-QED
-
-Theorem compile_alloc_buffer_vv_post:
-  !ctx fn cenv cx e es sa sb s0 es' raw vv s n buf sc out u.
-    post_value_type cenv e = expr_type e /\
-  vv_post H ctx fn cenv cx e es sa sb s0 es' raw vv s /\
-    fn_inst_ids_distinct fn /\ local_ptrs_reserved cenv sa /\
-    sa.cs_next_var <= sb.cs_next_var /\
-    (!x. vv_operand vv = Var x ==> not_fresh_at sb x) /\
-    compile_alloc_buffer n sb = (buf,sc) /\ fn_has_code sb sc fn /\
-    buf.buf_operand = Var out /\ n < dimword (:256) /\
-    step_inst_base (mk_inst sb.cs_next_id ALLOCA [Lit (n2w n)] [out]) s = OK u ==>
-    vv_post H ctx fn cenv cx e es sa sc s0 es' raw vv u
-Proof
-  rpt strip_tac >>
-  `stmt_state_rel H ctx fn cenv cx es' s` by gvs[vv_post_def] >>
-  `local_ptrs_reserved cenv sb` by
-    (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
-  drule_all compile_alloc_buffer_raw_resources >> strip_tac >>
-  drule compile_alloc_buffer_parts >> strip_tac >>
-  `eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s` by
-    (irule alloca_step_operand_preserved >> simp[] >>
-     rpt strip_tac >> metis_tac[]) >>
-  `!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s` by
-    metis_tac[stmtFragPtrTheory.not_fresh_at_mono] >>
-  `!name b sz. local_region cenv es'.scopes u name b sz <=>
-                local_region cenv es'.scopes s name b sz` by
-    (rpt gen_tac >> eq_tac
-     >- (strip_tac >> irule local_region_frame >>
-         conj_tac
-         >- (qexists_tac `fn` >> gvs[stmt_state_rel_def, state_rel_def]) >>
-         qexistsl_tac [`sa`, `es'.scopes`, `u`] >> simp[]) >>
-     strip_tac >> irule local_region_frame_fwd >>
-     qexistsl_tac [`s`, `sa`, `es'.scopes`] >> simp[]) >>
-  drule_all alloca_step_contracts >> strip_tac >>
-  irule vv_post_alloc_map_frame >> simp[] >>
-  qexistsl_tac [`s`, `sb`] >> simp[]
 QED
 
 Theorem vv_at_memory_footprint:

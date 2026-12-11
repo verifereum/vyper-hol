@@ -22,6 +22,8 @@ Theorem extcall_direct_saved_advance:
        ptr_buf_ok ce e (vv_operand saved) G s) /\
   (!x. vv_operand saved = Var x ==> not_fresh_at front x) /\
   (!l. vv_operand saved <> Label l) /\
+  (!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at front x) /\
+  (!l. MEM (Label l) (vv_refs saved) ==> FLOOKUP t.vs_labels l = FLOOKUP s.vs_labels l) /\
   ss.cs_next_var <= front.cs_next_var /\ ss.cs_next_id <= front.cs_next_id /\
   local_ptrs_reserved ce front /\
   wb_frame ce ee ee front s t /\ ghost_kept_at lo ce ee front G tn s Gnext tt /\

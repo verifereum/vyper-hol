@@ -37,6 +37,7 @@ Theorem captured_memory_base_transport:
   ptr_buf_ok cenv obj p.ptr_operand G0 u /\
   ghost_kept_at lo cenv t sb G0 tn0 u G tn /\
   (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
+  EVERY (\op. eval_operand op v = eval_operand op u) p.ptr_refs /\
   (!l. p.ptr_operand <> Label l) /\
   (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
   t'.scopes = t.scopes /\ t'.immutables = t.immutables /\

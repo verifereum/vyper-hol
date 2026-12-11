@@ -1513,6 +1513,7 @@ Theorem compile_materialize_vv_owned_path:
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
   fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
   (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
   read_result cx tvv es' = (INL v,es') /\
   ~is_word_type (expr_type e) /\
   evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\

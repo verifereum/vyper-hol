@@ -47,29 +47,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem reason_head_vv_at_own:
-  vv_at cenv cx ty sa sm es tv vv s /\
-  vv_own cenv cx ty sa sm es tv vv s /\
-  (!x k. vv_operand vv = Var x /\ k < 3 ==>
-    x <> STRING #"%" (toString (v+k))) /\
-  (!k. k < 3 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (v+k)))) /\
-  run_inst_seq (reason_head id v M) s = OK t ==>
-  vv_at cenv cx ty sa sm es tv vv t /\
-  vv_own cenv cx ty sa sm es tv vv t
-Proof
-  strip_tac >>
-  drule_all reason_head_operand_frame >> strip_tac >>
-  drule_all reason_head_local_regions >> strip_tac >>
-  `!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-    FLOOKUP t.vs_allocas aid = SOME entry` by
-    (`run_inst_seq (revert_reason_prefix id v M) s = OK t` by
-       fs[reason_head_def, revert_reason_prefix_def] >>
-     drule revert_reason_prefix_allocation_frame >> simp[]) >>
-  conj_tac
-  >- (irule vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sm`] >> simp[]) >>
-  irule vv_own_alloc_mono_frame >> qexistsl_tac [`s`, `sm`] >> simp[]
-QED
-
 Theorem reason_head_vv_storage_live:
   vv_storage_live H cx vv es s /\
   (!x k. vv_operand vv = Var x /\ k < 3 ==>
@@ -301,7 +278,8 @@ Theorem reason_head_vv_post:
   (!rt val. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
     read_result cx tv ee = (INL val,ee) ==> value_has_type rt val) /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
-  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf ==>
+  inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
+  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) ==>
   vv_post H ctx func cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >>

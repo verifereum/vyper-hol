@@ -110,6 +110,8 @@ Theorem vv_at_located_frame:
   (!w. eval_operand p.ptr_operand s = SOME w ==>
        eval_operand p.ptr_operand s' = SOME w) /\
   (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
+  EVERY (\op. !w. eval_operand op s = SOME w ==> eval_operand op s' = SOME w)
+    p.ptr_refs /\
   es'.scopes = es.scopes /\ es'.immutables = es.immutables /\
   wb_frame cenv es ee sb s s' /\ local_ptrs_reserved cenv sb /\
   local_ptrs_rel func cenv es.scopes s /\ sb.cs_next_id <= sc.cs_next_id ==>
@@ -174,6 +176,8 @@ Theorem framed_array_base_transport:
     p.ptr_location = LocMemory)) /\
   (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
   (!l. p.ptr_operand <> Label l) /\
+  (!x. MEM (Var x) p.ptr_refs ==> not_fresh_at sb x) /\
+  (!l. ~MEM (Label l) p.ptr_refs) /\
   (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
   t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
   expr_sim_inv cenv cx env t /\ local_ptrs_reserved cenv sb /\

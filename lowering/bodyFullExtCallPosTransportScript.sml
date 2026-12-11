@@ -176,6 +176,7 @@ Theorem extcall_request_saved_memory_endpoint:
       (LocatedValue (lowered_value_type cenv e) p) t) /\
   ptr_buf_ok cenv e p.ptr_operand G1 t /\ ci_mono sm sb /\
   (!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
+  EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs /\
   (pure_frame cenv func mid sm t u \/
    (?env (H0:(bool # bytes32 # type_value) list # num list) (H1:(bool # bytes32 # type_value) list # num list) ctx.
       expr_sim_inv_mods mods cenv cx env mid /\

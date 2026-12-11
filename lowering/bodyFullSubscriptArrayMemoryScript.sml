@@ -451,7 +451,7 @@ Resume subscript_array_framed_memory_full[linked_memory_place]:
     (rpt gen_tac >> disch_then SUBST_ALL_TAC >>
      `vv_own cenv cx (ArrayT et (Fixed n)) sa st2 mid (Value v)
         (LocatedValue (ArrayT et (Fixed n)) p) it` by
-       (irule exprSimIfExpWidenedAdapterTheory.vv_own_alloc_mono_frame >>
+       (irule exprSimVVFrameTheory.vv_own_alloc_mono_frame >>
         qexistsl [`s`,`sm`] >> simp[contextTheory.vv_operand_def] >>
         qpat_x_assum `wb_frame cenv mid fin sm s it` mp_tac >>
         simp[wb_frame_def,compileEnvTheory.is_word_type_def,compileEnvTheory.is_bytestring_type_def]) >>

@@ -13,6 +13,8 @@ Theorem target_saved_value_region_frame:
   local_ptrs_rel func cenv es.scopes s /\
   (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
   (!l. vv_operand vv <> Label l) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
+  (!l. ~MEM (Label l) (vv_refs vv)) /\
   sm.cs_next_id <= sb.cs_next_id ==>
   (vv_at cenv cx ty sa sm es r vv s ==>
    vv_at cenv cx ty sa sb es r vv u) /\
@@ -273,6 +275,8 @@ Theorem target_saved_post_transport_frame:
   ee = es1 with <|gas_obs := gs; outcomes := os; requests := rq; logs := lg; storage_trace := st|> /\
   (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
   (!l. vv_operand vv <> Label l) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
+  (!l. ~MEM (Label l) (vv_refs vv)) /\
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
   sm.cs_next_id <= sb.cs_next_id /\
   stmt_state_rel H ctx func cenv cx es s0 /\
@@ -328,23 +332,4 @@ Proof
       conj_tac >- (drule target_saved_operand_exists >> simp[]) >>
       Cases_on `vv` >> gvs[get_storage_def]) >>
   simp[exprSimPropsTheory.locals_kept_refl]
-QED
-
-Theorem target_saved_post_transport:
-  vv_post H ctx func cenv cx e es sa sm s0 es1 r vv s /\
-  target_post H ctx func cenv cx es1 sm sb s ee pv vt op u /\
-  ee = es1 with <|gas_obs := gs; outcomes := os; requests := rq; logs := lg; storage_trace := st|> /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
-  (!l. vv_operand vv <> Label l) /\
-  sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  sm.cs_next_id <= sb.cs_next_id /\
-  stmt_state_rel H ctx func cenv cx es s0 /\
-  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
-  vv_storage_live H cx vv es1 s ==>
-  vv_post H ctx func cenv cx e ee sa sb u ee r vv u /\
-  wb_frame cenv es ee sa s0 u
-Proof
-  strip_tac >> irule target_saved_post_transport_frame >>
-  rpt (CHANGED_TAC (first_assum (irule_at Any))) >>
-  fs[target_post_def,wb_frame_def] >> first_assum ACCEPT_TAC
 QED

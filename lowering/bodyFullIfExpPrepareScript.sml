@@ -294,7 +294,7 @@ Proof
   `eval_operand (vv_operand vv) z' = eval_operand (vv_operand vv) z` by
     (Cases_on `vv_operand vv` >> simp[eval_operand_def] >> metis_tac[]) >>
   `vv_own ce cx t sa sm ee (Value v) vv z'` by
-    (irule exprSimIfExpWidenedAdapterTheory.vv_own_alloc_mono_frame >>
+    (irule exprSimVVFrameTheory.vv_own_alloc_mono_frame >>
      qpat_assum `vv_own ce cx t sa sm ee (Value v) vv z` (irule_at Any) >>
      simp[] >> fs[wb_frame_def]) >>
   Cases_on `vv` >> gvs[vv_location_def]

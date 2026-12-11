@@ -247,64 +247,6 @@ QED
 
 Finalise ifexp_widened_call_copy_semantic_frame
 
-Theorem ifexp_widened_call_alloc_vv_post_frame:
-  compile_ifexp_arm cenv t (lowered_value_type cenv e) vv sm = (op,sb) /\
-  vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
-  stmt_state_rel H ctx func cenv cx ee u /\
-  u.vs_memory = s.vs_memory /\
-  contract_storage u = contract_storage s /\
-  contract_transient u = contract_transient s /\
-  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
-  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-    FLOOKUP u.vs_allocas aid = SOME entry) /\
-  (!n b sz. local_region cenv ee.scopes u n b sz <=>
-            local_region cenv ee.scopes s n b sz) /\
-  sm.cs_next_id <= sn.cs_next_id ==>
-  vv_post H ctx func cenv cx e es sa sn s0 ee tv vv u
-Proof
-  strip_tac >>
-  qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
-  `vv_holds cenv cx (post_value_type cenv e) tv vv ee u` by
-    (irule exprSimVVFrameTheory.vv_holds_vars_frame >>
-     goal_assum (drule_at Any) >> simp[]) >>
-  `vv_at cenv cx (post_value_type cenv e) sa sn ee tv vv u` by
-    (Cases_on `vv` >>
-     fs[vv_at_def, vv_operand_def, expr_val_at_def] >>
-     rpt strip_tac >> gvs[]
-     >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-           disj1_tac >> qexistsl_tac [`aid`, `b`, `sz`] >> simp[] >>
-           metis_tac[]) >>
-     metis_tac[]) >>
-  `post_value_type cenv e <> expr_type e ==>
-    vv_own cenv cx (post_value_type cenv e) sa sn ee tv vv u` by
-    (strip_tac >> Cases_on `vv` >>
-     fs[vv_own_def, vv_operand_def, expr_val_own_def] >>
-     rpt strip_tac >> gvs[]
-     >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-           disj1_tac >> qexistsl_tac [`aid`, `b`, `sz`] >> simp[] >>
-           metis_tac[]) >>
-     metis_tac[]) >>
-  `locals_kept cenv es ee s0 u` by
-    (irule exprSimPropsTheory.locals_kept_mem_tail >> goal_assum (drule_at Any) >> simp[]) >>
-  `vv_storage_live H cx vv ee s ==> vv_storage_live H cx vv ee u` by
-    (Cases_on `vv` >> fs[vv_operand_def]) >>
-  `~expr_has_effect e ==> pure_frame cenv func es sa s0 u` by
-    (strip_tac >> irule exprSimPropsTheory.pure_frame_mem_tail >> qexists_tac `s` >> simp[]) >>
-  `?v. read_result cx tv ee = (INL v,ee)` by
-    (Cases_on `vv` >- gvs[vv_holds_def] >>
-     rename1 `LocatedValue result_ty result_ptr` >>
-     gvs[vv_holds_def] >>
-     Cases_on `result_ptr.ptr_location` >> gvs[storage_holds_def, immutable_holds_def] >>
-     metis_tac[]) >>
-  `vv_place_ptr cenv cx ee u tv vv` by
-    (irule vv_place_ptr_region_frame >> conj_tac
-     >- (qexists_tac `v` >> asm_rewrite_tac[]) >>
-     qexists_tac `s` >> asm_rewrite_tac[]) >>
-  simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
-QED
-
 Theorem ifexp_widened_call_alloc_resources_frame:
   compile_ifexp_arm cenv t (lowered_value_type cenv e) vv sm = (op,sb) /\
   ~is_word_type t /\ post_value_type cenv e = lowered_value_type cenv e /\
@@ -790,7 +732,7 @@ Proof
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     vv_post H ctx func cenv cx e es1 sa sm u ee tva vv za` by
     (rpt strip_tac >>
-     irule ifexp_widened_call_alloc_vv_post_frame >>
+     irule vv_post_alloc_mono_frame >>
      simp[] >> qexistsl_tac [`op`, `z`, `sb`, `sm`, `t`] >>
      asm "arm_compile" assume_tac >> simp[ci_mono_def] >>
      rpt strip_tac >> first_x_assum irule >>

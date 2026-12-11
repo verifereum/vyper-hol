@@ -539,7 +539,7 @@ Resume subscript_unframed_array_vv_full[copied_layout]:
   `vv_own cenv cx (ArrayT et bd) sa si fin (Value saved) cvv z` by
     (irule exprSimCalldataSliceTheory.vv_own_start_mono >>
      qexists `sm` >> simp[] >>
-     irule exprSimIfExpWidenedAdapterTheory.vv_own_alloc_mono_frame >>
+     irule exprSimVVFrameTheory.vv_own_alloc_mono_frame >>
      metis_tac[]) >>
   drule_then strip_assume_tac vyperTypeValuesTheory.evaluate_type_ArrayT_cases >>
   qpat_x_assum `atv = ArrayTV _ _` SUBST_ALL_TAC >>

@@ -356,6 +356,7 @@ Theorem ifexp_widen_vv_post_alloc_frame:
   contract_storage u = contract_storage s /\
   contract_transient u = contract_transient s /\
   eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op u = eval_operand op s) (vv_refs vv) /\
   (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
   (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
     FLOOKUP u.vs_allocas aid = SOME entry) /\

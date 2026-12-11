@@ -9,6 +9,7 @@ Theorem emit_binop_vv_post:
   vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
   (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
   emit_op opc [left;right] sm = (Var out,sn) ==>
   vv_post H ctx func cenv cx e es sa sn s0 es' tv vv
     ((update_var out w s) with vs_inst_idx := SUC s.vs_inst_idx)

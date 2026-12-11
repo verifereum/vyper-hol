@@ -11,7 +11,8 @@ Theorem rest_word_membership_tail_vv_frame[local]:
   vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv u /\
   membership_loop_frame sm (gu:(string, num # num) fmap) tu u gt tt t /\
   local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) ==>
+  (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) ==>
   vv_post H ctx fn cenv cx e es sa sm s0 ee tv vv t
 Proof
   strip_tac >>
@@ -126,6 +127,7 @@ Theorem rest_word_membership_tail_full_frame:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x. needleop = Var x \/ vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
   (!H. guard H ==>
     t.vs_current_bb = ct.cs_current_bb /\
     t.vs_inst_idx = LENGTH ct.cs_current_insts /\

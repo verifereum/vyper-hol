@@ -91,6 +91,7 @@ Theorem keyword_packing_row_endpoint[local]:
   (!tag p. sv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
     ptr_buf_ok cenv e p.ptr_operand Gp u) /\
   (!x. vv_operand sv = Var x ==> not_fresh_at ss x) /\
+  (!x. MEM (Var x) (vv_refs sv) ==> not_fresh_at ss x) /\
   wb_frame cenv pos ee ss u t /\
   ghost_kept_at lo cenv pos ss Gp tp u G tn /\
   (!x w. not_fresh_at ss x /\ lookup_var x u = SOME w ==>

@@ -18,6 +18,7 @@ Theorem structlit_child_add_full:
   w2n a + off < dimword(:256) /\ off + n <= capacity /\
   local_ptrs_reserved ce si /\ si.cs_next_var <= sm.cs_next_var /\
   (!p. vv_operand vv = Var p ==> not_fresh_at sm p) /\
+  (!p. MEM (Var p) (vv_refs vv) ==> not_fresh_at sm p) /\
   (!p sz. ce.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at si p) /\
   (!p sz. ce.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at si p) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>

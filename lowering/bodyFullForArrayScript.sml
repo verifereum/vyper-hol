@@ -1035,7 +1035,8 @@ Theorem for_nonslot_array_length_frame_transport:
     ci_mono sa0 saL /\ local_ptrs_reserved c sa0 /\ local_ptrs_reserved c saL /\
     (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x) /\
     (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x) /\
-    (!x. vv_operand vv = Var x ==> not_fresh_at saL x) ==>
+    (!x. vv_operand vv = Var x ==> not_fresh_at saL x) /\
+    (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at saL x) ==>
     stmt_state_rel H ctx func c cx ee t /\ storage_well_formed_on cx ee (FST H) /\
     ghost_inv_at (DF H) lo d c cx ee G' tn' t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\

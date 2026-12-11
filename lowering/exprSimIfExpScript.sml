@@ -279,26 +279,6 @@ Proof
   qexists_tac `len` >> simp[] >> decide_tac
 QED
 
-Theorem ifexp_vv_at_alloc_frame[local]:
-  vv_at cenv cx ty sa sb es raw vv s /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-               FLOOKUP q.vs_allocas aid = SOME entry) /\
-  eval_operand (vv_operand vv) q = eval_operand (vv_operand vv) s /\
-  (!n b sz. local_region cenv es.scopes q n b sz <=>
-            local_region cenv es.scopes s n b sz) /\
-  sb.cs_next_id <= sm.cs_next_id ==>
-  vv_at cenv cx ty sa sm es raw vv q
-Proof
-  Cases_on `vv` >>
-  simp[vv_at_def, vv_operand_def, expr_val_at_def] >>
-  rpt strip_tac >> gvs[]
-  >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-        disj1_tac >> qexistsl_tac [`aid`, `b`, `sz`] >> simp[] >>
-        metis_tac[])
-  >>~- ([`local_region cenv es.scopes s n b sz`],
-        disj2_tac >> disj1_tac >> qexistsl_tac [`n`, `b`, `sz`] >> simp[])
-QED
-
 Theorem ifexp_vv_own_alloc_frame[local]:
   vv_own cenv cx ty sa sb es raw vv s /\
   (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
@@ -518,7 +498,8 @@ Theorem ifexp_alloc_preserves_post:
     origin.cs_next_var <= sa.cs_next_var /\ sz < dimword (:256) /\
     MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
       [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
-    (!x. vv_operand vv = Var x ==> not_fresh_at sa x) ==>
+    (!x. vv_operand vv = Var x ==> not_fresh_at sa x) /\
+    (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sa x) ==>
     ?q w. run_inst_seq (emitted_insts sa sm) s = OK q /\
       vv_post H ctx func cenv cx e es origin sm s0 es' raw vv q /\
       eval_operand buf.buf_operand q = SOME w /\
@@ -541,7 +522,7 @@ Proof
              local_region cenv es'.scopes s n b len` by
     (drule_all ifexp_alloc_local_regions >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) origin sm es' raw vv t` by
-    (irule ifexp_vv_at_alloc_frame >> qexistsl_tac [`s`, `sa`] >>
+    (irule vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sa`] >>
      fs[vv_post_def] >> decide_tac) >>
   `post_value_type cenv e <> expr_type e ==>
    vv_own cenv cx (post_value_type cenv e) origin sm es' raw vv t` by
@@ -1740,6 +1721,7 @@ Theorem ifexp_arm_alloc_path[local]:
   MEM (mk_inst sa.cs_next_id ALLOCA [Lit (n2w sz)]
     [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func) /\
   (!x. vv_operand vv = Var x ==> not_fresh_at sa x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sa x) /\
   fn_has_code sa sm func /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>

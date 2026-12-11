@@ -615,12 +615,14 @@ QED
 Theorem extcall_tuple_saved_region[local]:
   vv_at ce cx ty origin end_st ee raw saved s /\
   eval_operand (vv_operand saved) q = eval_operand (vv_operand saved) s /\
+  (!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at cut x) /\
+  (!l. MEM (Label l) (vv_refs saved) ==> FLOOKUP q.vs_labels l = FLOOKUP s.vs_labels l) /\
   wb_frame ce ee ee cut s q /\ local_ptrs_reserved ce cut /\
   local_ptrs_rel fn ce ee.scopes s /\ end_st.cs_next_id <= end_st'.cs_next_id ==>
   vv_at ce cx ty origin end_st' ee raw saved q
 Proof
   strip_tac >>
-  irule bodyPtrIfExpAllocSourceTheory.vv_at_alloc_map_frame >>
+  irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
   goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
   conj_tac >- (rpt strip_tac >> metis_tac[exprSimSubscriptArrayFrameTheory.local_region_wb_frame]) >>
   fs[wb_frame_def]
@@ -701,6 +703,8 @@ Theorem extcall_tuple_saved_entry:
        ptr_buf_ok ce e (vv_operand saved) G s) /\
   (!x. vv_operand saved = Var x ==> not_fresh_at cut x) /\
   (!l. vv_operand saved <> Label l) /\
+  (!x. MEM (Var x) (vv_refs saved) ==> not_fresh_at cut x) /\
+  (!l. MEM (Label l) (vv_refs saved) ==> FLOOKUP q.vs_labels l = FLOOKUP s.vs_labels l) /\
   wb_frame ce ee ee cut s q /\ ghost_kept_at lo ce ee cut G tn s Gq tq /\
   end_st.cs_next_var <= cut.cs_next_var /\ end_st.cs_next_id <= cut.cs_next_id /\
   local_ptrs_reserved ce cut /\ local_ptrs_rel fn ce ee.scopes s /\

@@ -74,12 +74,14 @@ End
 
 Definition rb_ptr_ok_def:
   rb_ptr_ok p <=> rb_operand_ok p.ptr_operand /\
-    (case p.ptr_buf of NONE => T | SOME b => rb_buffer_ok b)
+    (case p.ptr_buf of NONE => T | SOME b => rb_buffer_ok b) /\
+    EVERY rb_operand_ok p.ptr_refs
 End
 
 Definition rb_ptr_ok_for_def:
   rb_ptr_ok_for source_checks p <=> (rb_operand_ok_for source_checks) p.ptr_operand /\
-    (case p.ptr_buf of NONE => T | SOME b => (rb_buffer_ok_for source_checks) b)
+    (case p.ptr_buf of NONE => T | SOME b => (rb_buffer_ok_for source_checks) b) /\
+    EVERY (rb_operand_ok_for source_checks) p.ptr_refs
 End
 
 Definition rb_value_ok_def:
