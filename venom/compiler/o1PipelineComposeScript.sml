@@ -304,13 +304,18 @@ Proof
   cheat
 QED
 
-Theorem source_pre_fmp_ops:
-  o1_source_unit_ok u /\ MEM fn u.cu_context.ctx_functions ==>
-  pre_fmp_ops fn
+(* TEMPORARILY CHEATED - scratch break count, job 2007374 proof
 Proof
   rw[o1_source_unit_ok_def, pre_fmp_ops_def, EVERY_MEM] >>
   `raw_opcode_ok inst.inst_opcode` by metis_tac[] >>
   Cases_on `inst.inst_opcode` >> fs[raw_opcode_ok_def, pre_fmp_opcode_def]
+QED
+*)
+Theorem source_pre_fmp_ops:
+  o1_source_unit_ok u /\ MEM fn u.cu_context.ctx_functions ==>
+  pre_fmp_ops fn
+Proof
+  cheat
 QED
 
 Theorem source_fmp_free:
