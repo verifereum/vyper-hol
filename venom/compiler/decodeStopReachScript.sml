@@ -268,3 +268,65 @@ Proof
     `bb.bb_instructions`, `s.vs_inst_idx`] EVERY_DROP)) >>
   metis_tac[pure_decode_run_requires_assert]
 QED
+
+Triviality decode_window_step_fields:
+  (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  step_inst fuel C inst s = OK t ==>
+  t.vs_allocas = s.vs_allocas /\ t.vs_initial_fmp = s.vs_initial_fmp /\
+  t.vs_fmp = s.vs_fmp /\ t.vs_gas_readings = s.vs_gas_readings
+Proof
+  strip_tac >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def, step_inst_non_invoke] >>
+  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
+      exec_read1_def, AllCaseEqs(), LET_THM, update_var_def]
+QED
+
+Theorem frame_reachable_decode_stop_fields:
+  !vs C stk PG G tn fn inst s.
+    frame_reachable vs C stk PG G tn fn inst s ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s \/
+    ?G0 tn0 i0 s0 bb n.
+      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C stk PG G0 tn0 fn i0 s0 /\ decode_stop G0 tn0 fn s0 /\
+      s.vs_allocas = s0.vs_allocas /\ s.vs_initial_fmp = s0.vs_initial_fmp /\
+      s.vs_fmp = s0.vs_fmp /\ s.vs_gas_readings = s0.vs_gas_readings /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+           lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+      pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s
+Proof
+  ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
+  >- (rpt strip_tac >> disj1_tac >> irule frame_reachable_while_entry >>
+      metis_tac[])
+  >- (rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      rename1 `step_inst fuel C inst s = OK post` >>
+      Cases_on `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                  vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s`
+      >- (disj1_tac >> irule frame_reachable_while_next >> metis_tac[]) >>
+      disj2_tac >>
+      `?G0 tn0 i0 s0.
+         frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+           vs C stk PG G0 tn0 fn i0 s0 /\ decode_stop G0 tn0 fn s0 /\
+         s.vs_allocas = s0.vs_allocas /\ s.vs_initial_fmp = s0.vs_initial_fmp /\
+         s.vs_fmp = s0.vs_fmp /\ s.vs_gas_readings = s0.vs_gas_readings` by
+        metis_tac[] >>
+      mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+        `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
+      (impl_tac >- metis_tac[]) >>
+      disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+      `post.vs_allocas = s.vs_allocas /\ post.vs_initial_fmp = s.vs_initial_fmp /\
+       post.vs_fmp = s.vs_fmp /\ post.vs_gas_readings = s.vs_gas_readings` by
+        metis_tac[decode_window_step_fields] >>
+      qpat_x_assum `!C fuel t. step_inst fuel C inst s = OK t ==> _`
+        (qspecl_then [`C`, `fuel`, `post`] mp_tac) >> simp[] >> strip_tac >>
+      qexistsl_tac [`G0`, `tn0`, `i0`, `s0`, `bb`, `n`] >> simp[]) >>
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> disj1_tac
+  >- (irule frame_reachable_while_block >> metis_tac[decode_frame_window])
+  >- (irule frame_reachable_while_call >> metis_tac[decode_frame_window]) >>
+  irule frame_reachable_while_ret >>
+  metis_tac[decode_frame_window, step_inst_non_invoke,
+            opcodeClassTheory.step_inst_base_no_intret]
+QED
