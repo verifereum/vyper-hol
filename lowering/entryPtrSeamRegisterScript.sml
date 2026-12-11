@@ -946,7 +946,6 @@ Proof
   drule_all decoderWorldFramePtrTheory.decoder_run_world_frame >> strip_tac >>
   qexistsl_tac [`t with vs_inst_idx := LENGTH sb.cs_current_insts`, `H`, `u`] >>
   simp[GSYM fresh_vars_wrt_def, instIdxIndepTheory.eval_op_inst_idx] >>
-  conj_tac >- gvs[fresh_vars_wrt_def] >>
   `s with vs_inst_idx := LENGTH sa.cs_current_insts = s` by
     simp[venom_state_component_equality] >>
   metis_tac[]
