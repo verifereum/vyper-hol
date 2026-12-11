@@ -1,6 +1,8 @@
 (* Source progress and the residual-run coverage constructor. *)
 Theory fmpStageCoverPointBase
 Ancestors
+  fmpStageRelWithMarks
+  fmpStageCoverNormalize
   fmpStageCoverInv fmpStageOpBase fmpStageRel
   o1LowerDloadReadiness o1PassContract ptrDiscipline contextCodegenRel
   venomStepProps venomInstProps venomExecSemantics venomExecProps venomWf
@@ -49,11 +51,12 @@ Theorem fmp_cov_endpoint_next:
   step_inst fuel C' ti t = OK t2 /\ 0 < n /\
   (!k. fmp_target_run k C' fn.fn_name t n u) /\
   t.vs_current_bb = u.vs_current_bb /\ u.vs_inst_idx = t.vs_inst_idx + n /\
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo u ts /\
   fmp_cov_stack C' stk ts stk' /\
   lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
@@ -78,22 +81,23 @@ Proof
   `!k. fmp_target_run k C' fn.fn_name
       (t2 with vs_inst_idx := SUC t.vs_inst_idx) (n-1) u` by
     (first_x_assum irule >> metis_tac[]) >>
-  simp[fmp_cov_def] >> disj1_tac >>
-  qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `sm`, `lo`,
-                 `u`, `ts`, `restored`, `bb'`] >>
-  simp[] >>
-  gvs[] >>
   `n + t.vs_inst_idx - SUC t.vs_inst_idx = n - 1` by decide_tac >>
-  pop_assum SUBST1_TAC >> simp[]
+  `SUC t.vs_inst_idx <= u.vs_inst_idx` by decide_tac >>
+  `lookup_block u.vs_current_bb fn'.fn_blocks = SOME bb'` by metis_tac[] >>
+  irule fmp_cov_from_endpoint >>
+  conj_tac >- (qexists_tac `rpolicy` >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`G`,`PG`,`bb'`,`fn`,`inst`,`lo`,`restored`,
+                `s`,`sm`,`stk`,`tn`,`ts`,`u`] >> simp[]
 QED
 
 (* Coverage at an already related, active target endpoint. *)
 Theorem fmp_cov_endpoint_zero:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo u ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\
@@ -105,9 +109,9 @@ Proof
   strip_tac >>
   `u.vs_inst_idx < LENGTH bb.bb_instructions` by
     fs[get_instruction_def] >>
-  simp[fmp_cov_def] >> disj1_tac >>
-  qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `sm`, `lo`,
-                 `u`, `ts`, `restored`] >>
-  simp[fmp_target_run_def, analysisSimDefsTheory.run_insts_def] >>
-  fs[]
+  irule fmp_cov_from_endpoint >>
+  conj_tac >- (qexists_tac `rpolicy` >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`G`,`PG`,`bb`,`fn`,`inst`,`lo`,`restored`,
+                `s`,`sm`,`stk`,`tn`,`ts`,`u`] >>
+  simp[fmp_target_run_def, analysisSimDefsTheory.run_insts_def]
 QED
