@@ -104,7 +104,7 @@ Definition fmp_stage_rel_with_marks_def:
     s.vs_returndata = t.vs_returndata /\ s.vs_halted = t.vs_halted
 End
 
-Triviality fmp_frame_rel_with_marks_imp:
+Theorem fmp_frame_rel_with_marks_imp:
   fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t
 Proof
