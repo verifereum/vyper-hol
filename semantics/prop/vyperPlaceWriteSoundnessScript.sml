@@ -14,12 +14,14 @@ Definition runtime_place_assignable_def:
   runtime_place_assignable st (ImmutablePlace src id path) = T
 End
 
-(* Mutable edges are arrays and struct fields. NoneTV is permitted at the
-   endpoint; it must not be confused with an invalid path. *)
+(* Mutable edges are array elements, tuple members and struct fields. NoneTV
+   is permitted at the endpoint; it must not be confused with an invalid path. *)
 Definition mutable_place_path_def:
   mutable_place_path tv [] = T /\
   mutable_place_path (ArrayTV tv bd) (ValueSubscript (IntV i)::path) =
     mutable_place_path tv path /\
+  mutable_place_path (TupleTV tvs) (ValueSubscript (IntV i)::path) =
+    (0 <= i /\ Num i < LENGTH tvs /\ mutable_place_path (EL (Num i) tvs) path) /\
   mutable_place_path (StructTV fields) (AttrSubscript id::path) =
     (case ALOOKUP fields id of NONE => F | SOME tv => mutable_place_path tv path) /\
   mutable_place_path tv path = F

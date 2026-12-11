@@ -343,7 +343,9 @@ Theorem array_set_index_preserves_type:
   !tv av i v r.
     array_set_index tv av i v = INL r /\
     value_has_type tv (ArrayV av) /\
-    value_has_type (case tv of ArrayTV t _ => t | _ => NoneTV) v ==>
+    value_has_type (case tv of ArrayTV t _ => t | _ =>
+      (case subscript_type tv (ValueSubscript (IntV i)) of
+         SOME t => t | NONE => NoneTV)) v ==>
     value_has_type tv r
 Proof
   rpt gen_tac >> strip_tac >>
