@@ -6,7 +6,14 @@ Ancestors
   finite_map venomInst loweringShapeDefs stackPlanTypes
 
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem runtime_sym_value_refs[local]:
+  runtime_sym_value vv ==> EVERY (\op. ~is_label_operand op) (vv_refs vv)
+Proof
+  Cases_on `vv` >> simp[runtime_sym_value_def, vv_refs_def]
+QED
+
+Theorem runtime_sym_attribute:
+  runtime_sym_attribute_clause tops
 Proof
   rewrite_tac[runtime_sym_attribute_clause_def] >>
   map_every qx_gen_tac [`cfn`,`ce`,`rt`,`ty`,`base_e`,`fld`,`s`,`v`,`s'`] >>
@@ -27,13 +34,7 @@ Proof
   simp[] >> disch_then drule_all >> strip_tac >>
   drule runtime_sym_value_operand >> strip_tac >>
   drule_at (Pos last) runtime_sym_emit_op >> simp[is_label_operand_def] >>
-  simp[runtime_sym_value_def, mk_ptr_def]
-QED
-*)
-Theorem runtime_sym_attribute:
-  runtime_sym_attribute_clause tops
-Proof
-  cheat
+  simp[runtime_sym_value_def, mk_ptr_def, runtime_sym_value_refs]
 QED
 
 
@@ -77,7 +78,32 @@ Proof
   qpat_assum `!a b. lower_value _ _ _ _ _ = _ ==> _` drule_all >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem runtime_sym_subscript_step:
+  (!st value next. EVERY runtime_sym_inst (state_insts st) /\
+     cfn ce ty be st = (value,next) ==>
+     EVERY runtime_sym_inst (state_insts next) /\ runtime_sym_value value) /\
+  (!kt st op next. EVERY runtime_sym_inst (state_insts st) /\
+     lower_value cfn ce kt key st = (op,next) ==>
+     EVERY runtime_sym_inst (state_insts next) /\ ~is_label_operand op) /\
+  (!op b s out s'. EVERY runtime_sym_inst (state_insts s) /\
+     ~is_label_operand op /\ compile_keccak256_key op b s = (out,s') ==>
+     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand out) /\
+  (!bop key s out s'. EVERY runtime_sym_inst (state_insts s) /\
+     ~is_label_operand bop /\ ~is_label_operand key /\
+     compile_mapping_subscript bop key s = (out,s') ==>
+     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand out) /\
+  (!bop off s out s'. EVERY runtime_sym_inst (state_insts s) /\
+     ~is_label_operand bop /\ compile_tuple_subscript bop off s = (out,s') ==>
+     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand out) /\
+  (!ce loc bop idx dyn count ws sz signed s out s'.
+     runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
+     ~is_label_operand bop /\ ~is_label_operand idx /\
+     compile_array_subscript bop idx dyn count ws sz signed
+       (compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc) s = (out,s') ==>
+     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand out) ==>
+  runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
+  compile_subscript cfn ce rt ty be key s = (v,s') ==>
+  EVERY runtime_sym_inst (state_insts s') /\ runtime_sym_value v
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "base_safe")
     (CONJUNCTS_THEN2 (mk_asm "key_safe") strip_assume_tac)) >> strip_tac >>
@@ -98,6 +124,8 @@ Proof
      >- (strip_tac >> drule_all runtime_sym_snapshot_vv >> simp[]) >>
      strip_tac >> metis_tac[]) >>
   drule runtime_sym_value_operand >> strip_tac >>
+  `EVERY (\op. ~is_label_operand op) (vv_refs bv)` by
+    simp[runtime_sym_value_refs] >>
   simp[NoAsms] >>
   suspend "branches"
 QED
@@ -128,54 +156,43 @@ Resume runtime_sym_subscript_step[branches]:
        rpt gen_tac >> strip_tac >>
        qpat_assum `!st hop hs. _ /\ lower_mapping_key _ _ _ _ st = (hop,hs) ==> _`
          (drule_at (Pos last)) >> asm_rewrite_tac[]) >>
-   Cases_on `t` >> simp[NoAsms] >>
-   CONV_TAC (DEPTH_CONV (ETA_CONV ORELSEC HO_REWR_CONV (GSYM comp_bind_assoc))) >> strip_tac >>
-   irule runtime_sym_locate_sequence >>
-   goal_assum (drule_at (Pos last)) >>
-   rpt gen_tac >> strip_tac
-   >>~- ([`place_type ce be = ValPT (TupleT _)`], metis_tac[])
-   >>~- ([`place_type ce be = ValPT (StructT _)`], metis_tac[]) >>
-   irule runtime_sym_operand_sequence >>
-   goal_assum (drule_at (Pos last)) >>
-   (conj_tac >- (simp[NoAsms] >> rpt gen_tac >> strip_tac >>
-     qpat_x_assum `!ce loc bop idx dyn count ws sz signed s out s'. _`
-       (drule_at (Pos last)) >> asm_rewrite_tac[]) >>
-   rpt gen_tac >> strip_tac >>
+   Cases_on `t` >> simp[NoAsms]
+   >~ [`comp_bind (compile_tuple_subscript _ _) _ bs = (v,s') ==> _`]
+   >- suspend "tuple"
+   >~ [`comp_bind (compile_tuple_subscript _ _) _ bs = (v,s') ==> _`]
+   >- suspend "tuple"
+   >> suspend "array")
+QED
+
+Resume runtime_sym_subscript_step[tuple]:
+  markerLib.RESUME_TAC >>
+  (simp[NoAsms, comp_bind_def, comp_return_def] >>
+   pairarg_tac >> pop_assum (fn th => assume_tac th >> simp[NoAsms, th]) >>
+   strip_tac >>
+   qpat_x_assum `LocatedValue _ _ = v` (SUBST_ALL_TAC o SYM) >>
+   qpat_x_assum `_ = s'` (SUBST_ALL_TAC o SYM) >>
+   qpat_assum `!bop off s out s'. _ /\ _ /\
+     compile_tuple_subscript bop off s = (out,s') ==> _` drule_all >>
+   simp[NoAsms, runtime_sym_value_def, mk_ptr_def] >> strip_tac >>
+   asm_rewrite_tac[])
+QED
+
+Resume runtime_sym_subscript_step[array]:
+  markerLib.RESUME_TAC >>
+  (simp[NoAsms, comp_bind_def, comp_return_def] >>
+   Cases_on `lower_value cfn ce ty key bs` >> simp[NoAsms] >>
    asm "key_safe" (drule_at (Pat `lower_value _ _ _ _ _ = _`)) >>
-   disch_then irule >> FIRST_ASSUM ACCEPT_TAC))
+   asm_rewrite_tac[] >> strip_tac >>
+   pairarg_tac >> pop_assum (fn th => assume_tac th >> simp[NoAsms, th]) >>
+   strip_tac >>
+   qpat_x_assum `LocatedValue _ _ = v` (SUBST_ALL_TAC o SYM) >>
+   qpat_x_assum `_ = s'` (SUBST_ALL_TAC o SYM) >>
+   qpat_assum `!ce loc bop idx dyn count ws sz signed s out s'. _` drule_all >>
+   simp[NoAsms, runtime_sym_value_def, mk_ptr_def, EVERY_APPEND, COND_RAND,
+        is_label_operand_def] >> asm_rewrite_tac[COND_ID])
 QED
 
 Finalise runtime_sym_subscript_step
-*)
-Theorem runtime_sym_subscript_step:
-  (!st value next. EVERY runtime_sym_inst (state_insts st) /\
-     cfn ce ty be st = (value,next) ==>
-     EVERY runtime_sym_inst (state_insts next) /\ runtime_sym_value value) /\
-  (!kt st op next. EVERY runtime_sym_inst (state_insts st) /\
-     lower_value cfn ce kt key st = (op,next) ==>
-     EVERY runtime_sym_inst (state_insts next) /\ ~is_label_operand op) /\
-  (!op b s out s'. EVERY runtime_sym_inst (state_insts s) /\
-     ~is_label_operand op /\ compile_keccak256_key op b s = (out,s') ==>
-     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand out) /\
-  (!bop key s out s'. EVERY runtime_sym_inst (state_insts s) /\
-     ~is_label_operand bop /\ ~is_label_operand key /\
-     compile_mapping_subscript bop key s = (out,s') ==>
-     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand out) /\
-  (!bop off s out s'. EVERY runtime_sym_inst (state_insts s) /\
-     ~is_label_operand bop /\ compile_tuple_subscript bop off s = (out,s') ==>
-     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand out) /\
-  (!ce loc bop idx dyn count ws sz signed s out s'.
-     runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
-     ~is_label_operand bop /\ ~is_label_operand idx /\
-     compile_array_subscript bop idx dyn count ws sz signed
-       (compile_ptr_load ce.ce_is_ctor ce.ce_imm_alloca loc) s = (out,s') ==>
-     EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand out) ==>
-  runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
-  compile_subscript cfn ce rt ty be key s = (v,s') ==>
-  EVERY runtime_sym_inst (state_insts s') /\ runtime_sym_value v
-Proof
-  cheat
-QED
 
 Theorem runtime_sym_subscript:
   runtime_sym_lower_value_clause tops /\
