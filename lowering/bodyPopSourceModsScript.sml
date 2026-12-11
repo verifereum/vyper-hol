@@ -91,13 +91,12 @@ Proof
   simp[type_path_offset_def]
 QED
 
-Triviality mutable_path_dynarray_len_untupled_mods:
+Triviality mem_path_dynarray_len_at_mods:
   expr_sim_inv_mods mods cenv cx env es /\
   cenv.ce_var_type id = SOME root_ty /\
   evaluate_type (get_tenv cx) root_ty = SOME root_tv /\
-  mutable_place_path root_tv path /\
   mem_path_offset root_tv path = SOME (k,ArrayTV etv (Dynamic n)) ==>
-  dynarray_len_untupled cenv id k
+  dynarray_len_at cenv id k
 Proof
   strip_tac >>
   `tuple_place_no_tuple_step root_tv path` by metis_tac[tuple_place_mutable_path_barrier] >>
@@ -178,7 +177,7 @@ Proof
   `stmt_state_rel H ctx func cenv cx (mid with scopes := scopes') u` by
     (drule_all pop_path_stmt_state_rel >> simp[]) >>
   `dynarray_len_untupled cenv id k` by
-    (irule mutable_path_dynarray_len_untupled_mods >> metis_tac[]) >>
+    (irule mem_path_dynarray_len_at_mods >> metis_tac[]) >>
   `wb_frame cenv mid (mid with scopes := scopes') sm s u` by
     (qspecl_then [`func`, `cenv`, `mid`, `mid with scopes := scopes'`, `s`, `u`,
                   `id`, `w2n b`, `sz`, `k`, `n2w (LENGTH vs - 1)`, `sm`, `entry`,

@@ -441,7 +441,7 @@ Theorem checker_subscript_pure_place[local]:
   checker_env_ok tops env /\ supported_pure_expr tops e2 /\
   type_place_expr env e1 = SOME vt /\ supported_place_expr tops e1 /\
   check_value_type (type_env tops) vt /\
-  subscript_vtype vt (expr_type e2) = SOME (Type ty) ==>
+  subscript_vtype vt e2 = SOME (Type ty) ==>
   supported_pure_expr tops (Subscript ty e1 e2) /\ checker_agg_ok tops ty
 Proof
   strip_tac >> simp[supported_pure_expr_def] >>

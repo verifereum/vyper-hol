@@ -2626,7 +2626,7 @@ QED
 Theorem extend_target_hashmap_place_sound:
   env_consistent env cx st /\
   well_formed_vtype env.type_defs (HashMapT kt leaf) /\
-  subscript_vtype (HashMapT kt leaf) (expr_type e) = SOME out /\
+  subscript_vtype (HashMapT kt leaf) e = SOME out /\
   extend_place cx (HashMapRef tr slot kt leaf) (ValueSubscript v) st = (res,st') ==>
   no_type_error_result res /\
   case res of INL pv => eval_result_typed (env,cx,st') pv out | INR err => T
@@ -2648,7 +2648,8 @@ Theorem extend_target_subscript_place_sound:
   well_formed_vtype env.type_defs bvt /\
   eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
   (case pv of Value _ => F | _ => T) /\
-  subscript_vtype bvt (expr_type e) = SOME out /\ expr_result_typed env e (Value v) /\
+  subscript_vtype bvt e = SOME out /\ expr_result_typed env e (Value v) /\
+  (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
   extend_place cx pv (ValueSubscript v) st = (res,st') ==>
   no_type_error_result res /\
   case res of INL q => eval_result_typed (env,cx,st') q out | INR err => T

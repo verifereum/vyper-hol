@@ -177,7 +177,7 @@ Theorem select_projection_subscript_sound:
   env_consistent env cx st /\ state_well_typed st /\
   eval_result_typed (env,cx,st) bp bvt /\ live_memory_result st bp /\
   well_formed_vtype env.type_defs bvt /\ vtype_annotation_ok bvt ct /\
-  subscript_vtype bvt (expr_type ie) = SOME out /\
+  subscript_vtype bvt ie = SOME out /\ subscript_index_matches ct ie idx /\
   value_runtime_typed env (expr_type ie) idx /\
   select_result cx ct bp (ValueSubscript idx) st = (res,st') ==>
   st' = st with storage_trace := st'.storage_trace /\ no_type_error_result res /\
@@ -2028,8 +2028,9 @@ QED
 (* Assignability is an additional proved SCC conclusion. The original typing
    and public compatibility contracts keep their original preconditions. *)
 Theorem subscript_vtype_result_step_type:
-  subscript_vtype bvt (expr_type e) = SOME out /\
-  value_runtime_typed env (expr_type e) key ==>
+  subscript_vtype bvt e = SOME out /\
+  value_runtime_typed env (expr_type e) key /\
+  (case bvt of Type ty => subscript_index_matches ty e key | _ => T) ==>
   target_path_step_type env bvt (ValueSubscript key) out
 Proof
   strip_tac >> Cases_on `bvt` >> gvs[subscript_vtype_def]
