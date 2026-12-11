@@ -15632,7 +15632,26 @@ QED
 
 (* The runtime block stream: entry code (dispatch, external bodies,
    fallback) followed by one segment per internal function. *)
-(* TEMPORARILY CHEATED - scratch break count, round10 proof
+Theorem compile_generate_runtime_shape_mode:
+  !selectors external_fns internal_fns fallback_fn bucket_count
+   fn_metadata_bytes dense_buckets entry_info st1.
+    compile_generate_runtime selectors external_fns internal_fns fallback_fn
+      Linear bucket_count fn_metadata_bytes dense_buckets entry_info
+      (initial_compile_state "__entry") = ((), st1) /\
+    EVERY (\(sel, lbl, z). isPREFIX "fn_" lbl) selectors /\
+    EVERY (external_fn_shape_mode_ok static) external_fns /\
+    (fallback_shape_mode_ok static) fallback_fn /\
+    EVERY (internal_fn_shape_mode_ok static) internal_fns /\
+    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) ==>
+    shape_state st1 /\
+    ?entry_blocks segs.
+      all_blocks st1 = entry_blocks ++ FLAT segs /\
+      entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__entry" /\
+      EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry_blocks)) /\
+      EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
+        ~static /\ lowered_restore_ok entry_blocks inst) bb.bb_instructions)
+        entry_blocks /\
+      LIST_REL (internal_segment_mode_ok static) (internal_fn_descriptors internal_fns) segs
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all runtime_entry_prefix_shape_mode >> strip_tac >>
@@ -15659,30 +15678,6 @@ Proof
   gvs[] >>
   rename1 `LIST_REL (internal_segment_mode_ok static) _ runtime_segs` >>
   qexistsl_tac [`all_blocks entry_st`, `runtime_segs`] >> simp[]
-QED
-*)
-Theorem compile_generate_runtime_shape_mode:
-  !selectors external_fns internal_fns fallback_fn bucket_count
-   fn_metadata_bytes dense_buckets entry_info st1.
-    compile_generate_runtime selectors external_fns internal_fns fallback_fn
-      Linear bucket_count fn_metadata_bytes dense_buckets entry_info
-      (initial_compile_state "__entry") = ((), st1) /\
-    EVERY (\(sel, lbl, z). isPREFIX "fn_" lbl) selectors /\
-    EVERY (external_fn_shape_mode_ok static) external_fns /\
-    (fallback_shape_mode_ok static) fallback_fn /\
-    EVERY (internal_fn_shape_mode_ok static) internal_fns /\
-    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) ==>
-    shape_state st1 /\
-    ?entry_blocks segs.
-      all_blocks st1 = entry_blocks ++ FLAT segs /\
-      entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__entry" /\
-      EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry_blocks)) /\
-      EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
-        ~static /\ lowered_restore_ok entry_blocks inst) bb.bb_instructions)
-        entry_blocks /\
-      LIST_REL (internal_segment_mode_ok static) (internal_fn_descriptors internal_fns) segs
-Proof
-  cheat
 QED
 
 (* ===== Grouped/default-argument generators ===== *)
@@ -16287,7 +16282,22 @@ Resume grouped_runtime_entry_prefix_shape_mode[dispatch]:
 QED
 Finalise grouped_runtime_entry_prefix_shape_mode
 
-(* TEMPORARILY CHEATED - scratch break count, round11 proof
+Theorem compile_generate_grouped_runtime_shape_mode:
+  !groups internal_fns fallback_fn st1.
+    compile_generate_grouped_runtime groups internal_fns fallback_fn
+      (initial_compile_state "__entry") = ((),st1) /\
+    EVERY (external_group_shape_mode_ok static) groups /\ (fallback_shape_mode_ok static) fallback_fn /\
+    EVERY (internal_fn_shape_mode_ok static) internal_fns /\
+    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) ==>
+    shape_state st1 /\
+    ?entry_blocks segs.
+      all_blocks st1 = entry_blocks ++ FLAT segs /\
+      entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__entry" /\
+      EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry_blocks)) /\
+      EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
+        ~static /\ lowered_restore_ok entry_blocks inst) bb.bb_instructions)
+        entry_blocks /\
+      LIST_REL (internal_segment_mode_ok static) (internal_fn_descriptors internal_fns) segs
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all grouped_runtime_entry_prefix_shape_mode >> strip_tac >>
@@ -16308,26 +16318,6 @@ Proof
   drule_all compile_internal_fn_bodies_shape_mode >> strip_tac >> gvs[] >>
   rename1 `LIST_REL (internal_segment_mode_ok static) _ runtime_segs` >>
   qexistsl_tac [`all_blocks entry_st`, `runtime_segs`] >> simp[]
-QED
-*)
-Theorem compile_generate_grouped_runtime_shape_mode:
-  !groups internal_fns fallback_fn st1.
-    compile_generate_grouped_runtime groups internal_fns fallback_fn
-      (initial_compile_state "__entry") = ((),st1) /\
-    EVERY (external_group_shape_mode_ok static) groups /\ (fallback_shape_mode_ok static) fallback_fn /\
-    EVERY (internal_fn_shape_mode_ok static) internal_fns /\
-    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) ==>
-    shape_state st1 /\
-    ?entry_blocks segs.
-      all_blocks st1 = entry_blocks ++ FLAT segs /\
-      entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__entry" /\
-      EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry_blocks)) /\
-      EVERY (\bb. EVERY (\inst. lowered_inst_mode_ok static F inst \/
-        ~static /\ lowered_restore_ok entry_blocks inst) bb.bb_instructions)
-        entry_blocks /\
-      LIST_REL (internal_segment_mode_ok static) (internal_fn_descriptors internal_fns) segs
-Proof
-  cheat
 QED
 
 (* ===== Source side conditions from supported_program ===== *)
@@ -18821,13 +18811,6 @@ Proof
     (Q.INST [`static` |-> `T`] runtime_entry_prefix_shape_mode))
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round18 proof
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
-    [lowered_inst_mode_ok_static, external_fn_shape_mode_ok_static, internal_fn_shape_mode_ok_static, fallback_shape_mode_ok_static, internal_segment_mode_ok_static]
-    (Q.INST [`static` |-> `T`] compile_generate_runtime_shape_mode))
-QED
-*)
 Theorem compile_generate_runtime_shape:
   !selectors external_fns internal_fns fallback_fn bucket_count
    fn_metadata_bytes dense_buckets entry_info st1.
@@ -18848,7 +18831,13 @@ Theorem compile_generate_runtime_shape:
         entry_blocks /\
       LIST_REL internal_segment_ok (internal_fn_descriptors internal_fns) segs
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`selectors`, `external_fns`, `internal_fns`, `fallback_fn`, `bucket_count`,
+     `fn_metadata_bytes`, `dense_buckets`, `entry_info`, `st1`]
+    (Q.INST [`static` |-> `T`] compile_generate_runtime_shape_mode)) >>
+  fs[lowered_inst_mode_ok_static, internal_fn_shape_mode_ok_static,
+     fallback_shape_mode_ok_static, internal_segment_mode_ok_static,
+     external_fn_shape_mode_ok_static, EVERY_MEM]
 QED
 
 Theorem compile_create_kwarg_allocas_shape:
@@ -18979,13 +18968,6 @@ Proof
     (Q.INST [`static` |-> `T`] grouped_runtime_entry_prefix_shape_mode))
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round19 proof
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
-    [lowered_inst_mode_ok_static, internal_fn_shape_mode_ok_static, fallback_shape_mode_ok_static, internal_segment_mode_ok_static, external_group_shape_mode_ok_static]
-    (Q.INST [`static` |-> `T`] compile_generate_grouped_runtime_shape_mode))
-QED
-*)
 Theorem compile_generate_grouped_runtime_shape:
   !groups internal_fns fallback_fn st1.
     compile_generate_grouped_runtime groups internal_fns fallback_fn
@@ -19001,7 +18983,12 @@ Theorem compile_generate_grouped_runtime_shape:
       EVERY (\bb. EVERY (lowered_inst_ok F) bb.bb_instructions) entry_blocks /\
       LIST_REL internal_segment_ok (internal_fn_descriptors internal_fns) segs
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`groups`, `internal_fns`, `fallback_fn`, `st1`]
+    (Q.INST [`static` |-> `T`] compile_generate_grouped_runtime_shape_mode)) >>
+  fs[lowered_inst_mode_ok_static, internal_fn_shape_mode_ok_static,
+     fallback_shape_mode_ok_static, internal_segment_mode_ok_static,
+     external_group_shape_mode_ok_static, EVERY_MEM]
 QED
 
 Theorem runtime_bodies_shape_ok_func_defaults:
