@@ -44,7 +44,7 @@ Theory ptrSafeRun
 Ancestors
   list finite_map venomExecSemantics venomExecProofs venomInstProofs
   venomInst venomState contextCodegenRel contextCodegenRelProps
-  ptrDiscipline decodeAbortDefs rich_list
+  ptrDiscipline decodeAbortDefs decodeStopReach rich_list
 
 (* Whole-block source continuation retains the original entry root. *)
 Theorem frame_reachable_exec_block_successor:

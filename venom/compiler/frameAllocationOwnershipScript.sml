@@ -2,7 +2,7 @@ Theory frameAllocationOwnership
 Ancestors
   concretizeLayoutCutSafe o1SafeUpto gasOracleReplay
   frameOriginCache frameOriginHistory frameOriginUpdates frameOriginReachable
-  ptrDiscipline venomExecSemantics venomState venomMemProps
+  ptrDiscipline decodeStopReach venomExecSemantics venomState venomMemProps
   ptrDisciplineEmptyTaint contextCodegenRel removeUnusedSsaProofs
   venomInst venomWf finite_map list
 

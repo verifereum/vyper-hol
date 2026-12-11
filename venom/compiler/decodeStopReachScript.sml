@@ -52,7 +52,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality decode_frame_window:
+Theorem decode_frame_window:
   active_inst fn inst s /\
   (decode_stop G tn fn s \/
    ?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -94,7 +94,7 @@ Proof
   gvs[step_inst_non_invoke] >> metis_tac[]
 QED
 
-Triviality frame_reachable_until_decode:
+Theorem frame_reachable_until_decode:
   !vs C stk PG G tn fn inst s.
   frame_reachable vs C stk PG G tn fn inst s ==>
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
