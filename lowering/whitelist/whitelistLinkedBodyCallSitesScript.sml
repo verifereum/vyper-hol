@@ -27,7 +27,7 @@ QED
 
 Theorem module_const_mods_constant[local]:
   !src tops acc.
-    (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
+    (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
        constant_expr mods e) /\ EVERY (constant_expr mods o SND) acc ==>
     EVERY (constant_expr mods o SND) (module_consts_env_mods src tops acc)
 Proof
@@ -43,7 +43,7 @@ QED
 Theorem const_mods_acc_constant[local]:
   !ordered acc.
     (!src tops vis e id ty slot. MEM (src,tops) ordered /\
-       MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
+       MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
        constant_expr mods e) /\ EVERY (constant_expr mods o SND) acc ==>
     EVERY (constant_expr mods o SND) (consts_env_mods_acc ordered acc)
 Proof

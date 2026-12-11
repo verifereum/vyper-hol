@@ -28,7 +28,7 @@ QED
 
 Triviality module_consts_env_imported_acc:
   !decls acc.
-    (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) decls ==>
+    (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) decls ==>
         constant_expr mods e /\ imported_expr_refs_ok e /\ P (fold_const_expr e)) /\
     EVERY (P o SND) acc ==>
     EVERY (P o SND) (module_consts_env decls acc)

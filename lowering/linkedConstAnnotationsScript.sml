@@ -9,9 +9,9 @@ Ancestors
 Triviality checked_const_replacement_type:
   check_contract dep layouts addr mods = SOME art /\
   (!src name r. ALOOKUP consts (src,name) = SOME r ==>
-    ?tops vis init ty slot.
+    ?tops vis init gb ty slot.
       ALOOKUP mods src = SOME tops /\
-      MEM (VariableDecl vis (Constant init) name ty slot) tops /\
+      MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\
       expr_type r = ty) /\
   env.bare_globals = art.cta_bare_globals /\
   env.toplevel_vtypes = art.cta_toplevel_vtypes /\
@@ -44,11 +44,11 @@ Triviality checked_module_const_replacements:
   !decls cenv.
     (!tl. MEM tl decls ==> ?tops. ALOOKUP mods src = SOME tops /\ MEM tl tops) /\
     (!s name r. ALOOKUP cenv (s,name) = SOME r ==>
-      ?tops vis init ty slot. ALOOKUP mods s = SOME tops /\
-        MEM (VariableDecl vis (Constant init) name ty slot) tops /\ expr_type r = ty) ==>
+      ?tops vis init gb ty slot. ALOOKUP mods s = SOME tops /\
+        MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\ expr_type r = ty) ==>
     !s name r. ALOOKUP (module_consts_env_mods src decls cenv) (s,name) = SOME r ==>
-      ?tops vis init ty slot. ALOOKUP mods s = SOME tops /\
-        MEM (VariableDecl vis (Constant init) name ty slot) tops /\ expr_type r = ty
+      ?tops vis init gb ty slot. ALOOKUP mods s = SOME tops /\
+        MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\ expr_type r = ty
 Proof
   strip_tac >> Induct >> simp[module_consts_env_mods_def] >>
   rpt gen_tac >> strip_tac >>
@@ -88,11 +88,11 @@ Triviality checked_const_replacements:
   !units cenv.
     (!src tops. MEM (src,tops) units ==> ALOOKUP mods src = SOME tops) /\
     (!s name r. ALOOKUP cenv (s,name) = SOME r ==>
-      ?tops vis init ty slot. ALOOKUP mods s = SOME tops /\
-        MEM (VariableDecl vis (Constant init) name ty slot) tops /\ expr_type r = ty) ==>
+      ?tops vis init gb ty slot. ALOOKUP mods s = SOME tops /\
+        MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\ expr_type r = ty) ==>
     !s name r. ALOOKUP (consts_env_mods_acc units cenv) (s,name) = SOME r ==>
-      ?tops vis init ty slot. ALOOKUP mods s = SOME tops /\
-        MEM (VariableDecl vis (Constant init) name ty slot) tops /\ expr_type r = ty
+      ?tops vis init gb ty slot. ALOOKUP mods s = SOME tops /\
+        MEM (VariableDecl vis (Constant init gb) name ty slot) tops /\ expr_type r = ty
 Proof
   strip_tac >> Induct >> simp[consts_env_mods_acc_def] >>
   Cases >> simp[consts_env_mods_acc_def, FORALL_PROD] >>

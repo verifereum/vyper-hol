@@ -14,7 +14,7 @@ Theorem checked_ordered_const_inputs_mods:
                      FLOOKUP (get_source_immutables s ini) n = NONE)) /\
   (!s ts vis e id ty slot.
      MEM (s,ts) (constants_order mods) /\
-     MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+     MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
      constant_expr mods e)
 Proof
   strip_tac >> conj_tac
@@ -38,8 +38,8 @@ QED
 Theorem consts_env_mods_acc_range:
   (!base src ts out prefix.
      constants_fold_module mods base src ts FEMPTY = SOME out /\
-     (!vis e id ty slot.
-        MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+     (!vis e gb id ty slot.
+        MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
         constant_expr mods e) /\
      (!s n. declared_constant mods s n /\
             IS_SOME (FLOOKUP (get_source_immutables s base) n) ==>
@@ -54,7 +54,7 @@ Theorem consts_env_mods_acc_range:
   !rest base last prefix.
     constants_fold mods base rest = SOME last /\
     (!src ts vis e id ty slot.
-       MEM (src,ts) rest /\ MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+       MEM (src,ts) rest /\ MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
        constant_expr mods e) /\
     (!s n. declared_constant mods s n /\
            IS_SOME (FLOOKUP (get_source_immutables s base) n) ==>
@@ -104,7 +104,7 @@ Theorem module_consts_env_mods_prefix:
       constant_expr [] (fold_const_expr (subst_consts_expr_mods prefix e))) ==>
     !out prefix.
       constants_fold_module mods base src ts m = SOME out /\
-      (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+      (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
          constant_expr mods e) /\
       (!s n. declared_constant mods s n /\
              IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src m base)) n) ==>

@@ -1151,7 +1151,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (well_typed_expr (artifact_env art mods src) replacement) ⇒
   (ALOOKUP mods src = SOME tops) ⇒
   (MEM
-          (VariableDecl (Public getter_guard) (Constant initializer)
+          (VariableDecl (Public getter_guard) (Constant initializer gb)
              tx.function_name const_ty slot) tops) ⇒
   (expr_type replacement = const_ty) ⇒
   (constant_expr mods replacement) ⇒
@@ -1162,7 +1162,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (constant_value mods (account_immutables am tx.target) replacement =
         SOME const_value) ⇒
   (top =
-        VariableDecl (Public getter_guard) (Constant initializer)
+        VariableDecl (Public getter_guard) (Constant initializer gb)
           tx.function_name const_ty slot) ⇒
   (well_typed_expr entry_types replacement) ⇒
   (well_formed_type entry_types.type_defs const_ty) ⇒
@@ -2097,7 +2097,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (well_typed_expr (artifact_env art mods src) replacement) ⇒
   (ALOOKUP mods src = SOME tops) ⇒
   (MEM
-          (VariableDecl (Public getter_guard) (Constant initializer)
+          (VariableDecl (Public getter_guard) (Constant initializer gb)
              tx.function_name const_ty slot) tops) ⇒
   (expr_type replacement = const_ty) ⇒
   (constant_expr mods replacement) ⇒
@@ -2108,7 +2108,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (constant_value mods (account_immutables am tx.target) replacement =
         SOME const_value) ⇒
   (top =
-        VariableDecl (Public getter_guard) (Constant initializer)
+        VariableDecl (Public getter_guard) (Constant initializer gb)
           tx.function_name const_ty slot) ⇒
   (well_typed_expr entry_types replacement) ⇒
   (well_formed_type entry_types.type_defs const_ty) ⇒
