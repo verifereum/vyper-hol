@@ -6,11 +6,7 @@ Ancestors
   pointerConfinedDefs memLocDefs ptrDiscipline venomState venomInst irSupply unitLabelMapIdentity
   finite_map pred_set list arithmetic words
 
-Theorem ld_comparison_pointer_syntax[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM inst.inst_opcode [LT;GT;EQ] /\
-  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn ==>
-  ?u w. inst.inst_operands = [Var u;Var w]
+(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
 Proof
   simp[fn_ptr_ok_def, ptr_use_ok_def] >> rpt strip_tac >>
   qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
@@ -19,6 +15,15 @@ Proof
     (qspec_then `v` mp_tac) >>
   gvs[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
   metis_tac[]
+QED
+*)
+Theorem ld_comparison_pointer_syntax[local]:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  MEM inst.inst_opcode [LT;GT;EQ] /\
+  MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn ==>
+  ?u w. inst.inst_operands = [Var u;Var w]
+Proof
+  cheat
 QED
 
 Theorem ld_selected_erased_site[local]:

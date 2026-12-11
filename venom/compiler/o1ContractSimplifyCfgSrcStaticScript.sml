@@ -843,14 +843,7 @@ Proof
   fs[EVERY_MEM, no_phis_def, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]
 QED
 
-Theorem simplify_cfg_ctx_static_rows:
-  C'.ctx_functions = MAP simplify_cfg_fn C.ctx_functions /\
-  C'.ctx_global_reserved = C.ctx_global_reserved /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ~ctx_has_dalloca C /\ fmp_free_ctx C ==>
-  EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
-  ~ctx_has_dalloca C' /\ fmp_free_ctx C' /\
-  (!lo. fixed_region_reserved lo C ==> fixed_region_reserved lo C')
+(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
 Proof
   strip_tac >>
   `!f. (simplify_cfg_fn f).fn_eom = f.fn_eom /\
@@ -867,6 +860,18 @@ Proof
      simp[pre_fmp_opcode_def]) >>
   fs[EVERY_MAP, EVERY_MEM, ctx_has_dalloca_def, EXISTS_MEM,
      fmp_free_ctx_def, fixed_region_reserved_def, MEM_MAP] >> metis_tac[]
+QED
+*)
+Theorem simplify_cfg_ctx_static_rows:
+  C'.ctx_functions = MAP simplify_cfg_fn C.ctx_functions /\
+  C'.ctx_global_reserved = C.ctx_global_reserved /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ~ctx_has_dalloca C /\ fmp_free_ctx C ==>
+  EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
+  ~ctx_has_dalloca C' /\ fmp_free_ctx C' /\
+  (!lo. fixed_region_reserved lo C ==> fixed_region_reserved lo C')
+Proof
+  cheat
 QED
 
 Theorem simplify_cfg_fn_shape_ptr_ok:

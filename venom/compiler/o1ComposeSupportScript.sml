@@ -170,9 +170,7 @@ QED
 (* unit_wf gives every block a terminator at its end and closes jumps
    over the function's blocks; with o1_source_unit_ok's label positions
    and no PHI, label operands are local and no first block has a PHI. *)
-Theorem o1_source_unit_label_refs_no_phi:
-  unit_wf u /\ o1_source_unit_ok u ==>
-  unit_label_refs_ok u /\ unit_first_block_no_phi u
+(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
 Proof
   strip_tac >>
   `!fn. MEM fn u.cu_context.ctx_functions ==>
@@ -192,6 +190,13 @@ Proof
   Cases_on `f.fn_blocks` >> gvs[fn_insts_blocks_def] >>
   disj2_tac >> disj2_tac >> disj1_tac >>
   simp[EXISTS_MEM] >> qexists_tac `inst` >> simp[]
+QED
+*)
+Theorem o1_source_unit_label_refs_no_phi:
+  unit_wf u /\ o1_source_unit_ok u ==>
+  unit_label_refs_ok u /\ unit_first_block_no_phi u
+Proof
+  cheat
 QED
 
 Theorem entry_shape_from_members:

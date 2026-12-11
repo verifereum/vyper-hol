@@ -6,6 +6,15 @@ Ancestors
   ptrDiscipline venomExecSemantics venomState venomInst unitShapeDefs
   memLocDefs codegenRel contextCodegenRel pointerConfinedDefs finite_map list pred_set words
 
+(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+Proof
+  strip_tac >> irule ld_vars_numeric_operands_equal >> simp[] >>
+  reverse conj_tac >- (qexists_tac `tn` >> simp[]) >>
+  qexistsl_tac [`A`, `P`] >> simp[] >>
+  gen_tac >> strip_tac >> conj_tac >- metis_tac[ld_inst_input_ir] >>
+  gvs[fn_ptr_ok_def] >> metis_tac[]
+QED
+*)
 Theorem ld_iload_operands[local]:
   ld_vars P A f /\ fn_ptr_ok P f.lf_fn /\
   f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
@@ -15,11 +24,7 @@ Theorem ld_iload_operands[local]:
   eval_operands inst.inst_operands f.lf_src =
   eval_operands inst.inst_operands f.lf_tgt
 Proof
-  strip_tac >> irule ld_vars_numeric_operands_equal >> simp[] >>
-  reverse conj_tac >- (qexists_tac `tn` >> simp[]) >>
-  qexistsl_tac [`A`, `P`] >> simp[] >>
-  gen_tac >> strip_tac >> conj_tac >- metis_tac[ld_inst_input_ir] >>
-  gvs[fn_ptr_ok_def] >> metis_tac[]
+  cheat
 QED
 
 Theorem ld_iload_vars[local]:

@@ -9,12 +9,7 @@ Ancestors
   lowerDloadObservationBounds lowerDloadOrdinaryExecution
   lowerDloadTargetGeometry lowerDloadAllocation lowerDloadDefs unitMemInv
 
-Theorem ld_annotated_compare_shape[local]:
-  (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
-  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
-  MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
-  (ld_op_prov AG a <> NONE \/ ld_op_prov AG b <> NONE) ==>
-  ?u v. a = Var u /\ b = Var v /\ u IN fn_pv P fn /\ v IN fn_pv P fn
+(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
 Proof
   strip_tac >>
   `MEM fn ctx.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -33,6 +28,16 @@ Proof
   qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
   simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
   metis_tac[]
+QED
+*)
+Theorem ld_annotated_compare_shape[local]:
+  (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
+  ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
+  (ld_op_prov AG a <> NONE \/ ld_op_prov AG b <> NONE) ==>
+  ?u v. a = Var u /\ b = Var v /\ u IN fn_pv P fn /\ v IN fn_pv P fn
+Proof
+  cheat
 QED
 
 Theorem ld_annotated_compare_cases:

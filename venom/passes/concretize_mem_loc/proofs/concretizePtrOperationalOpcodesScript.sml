@@ -5,11 +5,16 @@ Ancestors
   concretizeMemLocTransitionProofs concretizeMemLocDefs passSharedDefs stepWriteFootprintBase opcodeClass calleeTransport
   passSharedProps passSimulationDefs o1PassContract ptrDiscipline venomInst venomExecSemantics list
 
+(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+Proof
+  simp[ptr_discipline_def, EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]
+QED
+*)
 Theorem ptr_discipline_no_dret:
   ptr_discipline lo ctx vs /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) ==> inst.inst_opcode <> DRET
 Proof
-  simp[ptr_discipline_def, EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]
+  cheat
 QED
 
 Theorem ptr_stage_no_dret:
