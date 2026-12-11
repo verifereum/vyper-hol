@@ -917,7 +917,8 @@ Proof
      `MEM inst (fn_insts fn)` by
        (irule lookup_block_fn_insts >> qexists_tac `h` >>
         qexists_tac `"__entry"` >> simp[venomInstTheory.lookup_block_def, listTheory.FIND_thm]) >>
-     metis_tac[raw_opcode_ok_def, listTheory.MEM]) >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
   conj_tac
   >- (qexists_tac `SUC fuel` >>
       simp[run_context_def, run_function_def] >>
