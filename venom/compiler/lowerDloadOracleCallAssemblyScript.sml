@@ -55,7 +55,9 @@ QED
 (* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >>
+     strip_tac >> fs[mem_read_ops_def]) >>
   qpat_x_assum `fn_ptr_ok _ _` kall_tac >> disch_tac >>
   qpat_x_assum `ptr_use_ok _ _ _`
     (mp_tac o REWRITE_RULE [ptr_use_ok_def]) >>

@@ -24,11 +24,8 @@ Proof
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `fn_ptr_ok P fn` by metis_tac[] >>
   `!v. op = Var v ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     pure_rewrite_tac[fn_ptr_ok_def] >> strip_tac >>
-     first_x_assum (qspec_then `i` mp_tac) >>
-     simp[] >> qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
-     simp[MEM] >> metis_tac[]) >>
+    (`i.inst_opcode <> SETFMP` by fs[MEM] >>
+     drule_all fn_ptr_ok_non_setfmp >> fs[MEM] >> metis_tac[]) >>
   drule_all ld_annotated_scalar_prov >> simp[]
 QED
 *)
