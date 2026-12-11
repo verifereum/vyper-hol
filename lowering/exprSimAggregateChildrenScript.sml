@@ -1019,6 +1019,7 @@ Theorem buffer_loop_memory_vv_post:
   storage_well_formed_on cx es' (FST H) /\
   p.ptr_location = LocMemory /\
   eval_operand p.ptr_operand r = SOME (n2w b) /\
+  EVERY (\op. IS_SOME (eval_operand op r)) p.ptr_refs /\
   ci_mono sa sm /\ ci_mono sm sb /\ sa.cs_next_id < sm.cs_next_id /\
   b + sz < dimword (:256) /\
   (!name lb len. local_region ce es'.scopes r name lb len ==>

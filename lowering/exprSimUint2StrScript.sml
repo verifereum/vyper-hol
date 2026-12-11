@@ -2771,7 +2771,7 @@ Theorem u2s_alloc_vv_path:
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   ?t. gas_marked_path F ctx fn s 0 (OK t) /\
       vv_post H ctx func cenv cx e es sa sb s es (Value (StringV (num_to_dec_string X)))
-        (LocatedValue (expr_type e) <|ptr_operand := out; ptr_location := LocMemory|>) t /\
+        (LocatedValue (expr_type e) (mk_ptr out LocMemory)) t /\
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       ~t.vs_halted /\
       t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
@@ -2825,7 +2825,7 @@ Theorem u2s_alloc_vv_exit:
   val_wf tv (StringV (num_to_dec_string X)) /\
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   ?t. vv_post H ctx func cenv cx e es sa sb s es (Value (StringV (num_to_dec_string X)))
-        (LocatedValue (expr_type e) <|ptr_operand := out; ptr_location := LocMemory|>) t /\
+        (LocatedValue (expr_type e) (mk_ptr out LocMemory)) t /\
       t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       ~t.vs_halted /\
       (!fuel r. run_from fuel ctx fn t = r /\ (!err. r <> Error err) ==>
@@ -2852,7 +2852,7 @@ Theorem u2s_alloc_vv_frag:
   val_footprint tv (StringV (num_to_dec_string X)) <= 32+LENGTH (num_to_dec_string X) ==>
   frag_exec ctx sa sb (\t. t = s)
     (\t. vv_post H ctx func cenv cx e es sa sb s es (Value (StringV (num_to_dec_string X)))
-        (LocatedValue (expr_type e) <|ptr_operand := out; ptr_location := LocMemory|>) t) R
+        (LocatedValue (expr_type e) (mk_ptr out LocMemory)) t) R
 Proof
   strip_tac >>
   `0 < n` by (Cases_on `num_to_dec_string X` >> gvs[] >> decide_tac) >> simp[frag_exec_def] >> rpt strip_tac >>
