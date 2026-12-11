@@ -16,7 +16,9 @@ Theorem static_invoke_prov_supported[local]:
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    metis_tac[fn_static_ptr_ok_def] >>
+    (fs[fn_static_ptr_ok_def] >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (drule_then mp_tac) >>
+     simp[]) >>
   gvs[ptr_use_static_ok_def] >> rpt strip_tac >> gvs[EL_MAP] >>
   spose_not_then assume_tac >>
   `op_prov G (EL k ops) = NONE` by
@@ -97,7 +99,9 @@ Proof
       `MEM inst (fn_insts fn)` by
         metis_tac[lowerDloadPtrRawReachableTheory.frame_reachable_raw,
                   contextRawReachableTheory.raw_reachable_active, active_inst_mem_fn_insts] >>
-      metis_tac[fn_static_ptr_ok_def]) >>
+      fs[fn_static_ptr_ok_def] >>
+      qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (drule_then strip_assume_tac) >>
+      simp[]) >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
   `!ai. MEM ai (fn_insts fn) ==> ai.inst_opcode <> ALLOCA` by
     gvs[o1_fn_row_def, EVERY_MEM] >>
