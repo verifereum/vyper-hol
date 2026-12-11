@@ -445,37 +445,34 @@ Proof
   metis_tac[reason_alloc_operand]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  qpat_x_assum `COND _ _ _ = _` mp_tac >> IF_CASES_TAC
-  >- (strip_tac >> gvs[reason_result_shape_def]) >>
-  pop_assum kall_tac >> IF_CASES_TAC
-  >- (simp[oneline as_ptr_val_def, AllCaseEqs()] >>
-      strip_tac >> gvs[reason_result_shape_def, mk_ptr_def] >>
-      metis_tac[reason_widen_copy_operand]) >>
-  pop_assum kall_tac >> IF_CASES_TAC
-  >- (simp[oneline as_ptr_val_def, AllCaseEqs()] >>
-      strip_tac >> gvs[reason_result_shape_def, mk_ptr_def] >>
-      metis_tac[reason_convert_operand]) >>
-  pop_assum kall_tac >> strip_tac >> Cases_on `rt` >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  qpat_x_assum `as_stack_val _ _ = _` mp_tac >>
-  qmatch_goalsub_abbrev_tac `as_stack_val vt res` >>
-  Cases_on `res` >> gvs[as_stack_val_def, markerTheory.Abbrev_def] >> strip_tac >>
-  gvs[reason_result_shape_def] >>
-  first_x_assum drule >> strip_tac >>
-  metis_tac[reason_convert_operand]
-QED
-*)
 Theorem reason_type_builtin_convert[local]:
   (!sa op sb. lower_value f cenv (expr_type (HD args)) (HD args) sa = (op,sb)
                ==> !l. op <> Label l) /\
   compile_type_builtin_dispatch_body f cenv vt ty Convert rt args sa = (vv,sb) ==>
   reason_result_shape vt LocMemory vv
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `f cenv (expr_type (HD args)) (HD args) sa` >>
+  rename1 `f _ _ _ _ = (src,st0)` >>
+  Cases_on `unwrap_value cenv src st0` >>
+  rename1 `unwrap_value _ _ _ = (x,st1)` >>
+  `!l. x <> Label l` by
+    (first_x_assum irule >> qexistsl_tac [`sa`,`st1`] >>
+     simp[lower_value_def, comp_bind_def]) >>
+  qpat_x_assum `compile_type_builtin_dispatch_body _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_type_builtin_dispatch_body_def] >>
+  IF_CASES_TAC >- (strip_tac >> gvs[reason_result_shape_def]) >>
+  IF_CASES_TAC
+  >- (simp[oneline as_ptr_val_def, AllCaseEqs()] >> strip_tac >>
+      gvs[reason_result_shape_def, mk_ptr_def] >>
+      metis_tac[reason_widen_copy_operand]) >>
+  IF_CASES_TAC
+  >- (pairarg_tac >> simp[] >> strip_tac >>
+      gvs[reason_result_shape_def, mk_ptr_def] >>
+      metis_tac[reason_convert_operand]) >>
+  Cases_on `rt` >> simp[oneline as_stack_val_def, AllCaseEqs()] >>
+  strip_tac >> gvs[reason_result_shape_def] >>
+  metis_tac[reason_convert_operand]
 QED
 
 Theorem reason_compile_named_modular[local]:
