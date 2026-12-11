@@ -13607,6 +13607,74 @@ QED
 
 Finalise stage_extend_typed_copy_shape[local]
 
+Theorem extend_scratch_stable[local]:
+  shape_mode_stable static
+    (\st. ?v allocation. scratch = Var v /\ allocation.inst_opcode = DALLOCA /\
+      allocation.inst_outputs = [v] /\
+      MEM allocation (FLAT (MAP (\bb. bb.bb_instructions) (fn_suffix (all_blocks st)))))
+Proof
+  rw[shape_mode_stable_def, shape_mode_extends_def] >>
+  drule_all fn_suffix_insts_extends >> strip_tac >>
+  qexists_tac `allocation` >> simp[]
+QED
+
+Theorem compile_alloc_dynamic_scratch_shape[local]:
+  shape_mode_stable F R ==>
+  shape_mode_step F internal compiler_label
+    (\st. R st /\ plain_operand st size_op) (compile_alloc_dynamic size_op)
+    (\scratch st. (R st /\ plain_operand st scratch) /\
+       ?v allocation. scratch = Var v /\ allocation.inst_opcode = DALLOCA /\
+         allocation.inst_outputs = [v] /\
+         MEM allocation (FLAT (MAP (\bb. bb.bb_instructions) (fn_suffix (all_blocks st)))))
+Proof
+  strip_tac >>
+  drule (Q.GENL [`internal`, `size_op`] compile_alloc_dynamic_shape) >>
+  simp[shape_mode_step_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `compile_alloc_dynamic size_op st = (scratch, st')` >>
+  first_x_assum (qspecl_then [`internal`, `size_op`, `st`, `scratch`, `st'`] mp_tac) >>
+  simp[] >> strip_tac >>
+  drule compile_alloc_dynamic_result >> strip_tac >> simp[] >>
+  qexists_tac `mk_inst st.cs_next_id DALLOCA [size_op] ["%" ++ toString st.cs_next_var]` >>
+  simp[mk_inst_def, MEM_FLAT] >>
+  qexists_tac `st'.cs_current_insts` >>
+  simp[mk_inst_def, MEM_MAP, all_blocks_def] >>
+  qexists_tac `<|bb_label := st'.cs_current_bb; bb_instructions := st'.cs_current_insts|>` >>
+  simp[fn_suffix_last_mem, mk_inst_def]
+QED
+
+Theorem stage_extend_source_scratch_shape[local]:
+  shape_mode_step F internal compiler_label (\st. plain_operand st src)
+    (stage_extend_source cenv src src_ty elem_ty)
+    (\scratch st. ?v allocation. scratch = Var v /\ allocation.inst_opcode = DALLOCA /\
+       allocation.inst_outputs = [v] /\
+       MEM allocation (FLAT (MAP (\bb. bb.bb_instructions) (fn_suffix (all_blocks st)))))
+Proof
+  simp[stage_extend_source_def, LET_THM] >>
+  stmt_bind `\n st. plain_operand st n /\ plain_operand st src` `len_op`
+    (stmt_frame_emit `\st. plain_operand st src`) >>
+  stmt_bind `\n st. plain_operand st n /\ plain_operand st src` `size_op`
+    (stmt_frame_emit `\st. plain_operand st len_op`) >>
+  stmt_bind `\n st. plain_operand st src /\ plain_operand st n` `total_op`
+    append_emit >>
+  qabbrev_tac `allocated = \scratch st.
+    ?v allocation. scratch = Var v /\ allocation.inst_opcode = DALLOCA /\
+      allocation.inst_outputs = [v] /\
+      MEM allocation (FLAT (MAP (\bb. bb.bb_instructions) (fn_suffix (all_blocks st))))` >>
+  `!scratch. shape_mode_stable F (allocated scratch)`
+    by simp[Abbr `allocated`, extend_scratch_stable] >>
+  stmt_bind `\ptr st. ((plain_operand st src /\ plain_operand st total_op) /\
+      plain_operand st ptr) /\ allocated ptr st` `scratch`
+    (irule shape_step_conseq_mode >> irule_at Any compile_alloc_dynamic_scratch_shape >>
+     qexists_tac `\st. plain_operand st src /\ plain_operand st total_op` >>
+     simp[Abbr `allocated`, shape_stable_conj_mode, stmt_shape_stable_plain_mode]) >>
+  stmt_sequence `\u st. allocated scratch st`
+    (IF_CASES_TAC
+     >- append_framed `allocated scratch` compile_copy_memory_dynamic_shape_mode >>
+     append_framed `allocated scratch` stage_extend_typed_copy_shape) >>
+  irule shape_step_return_mode >> simp[Abbr `allocated`]
+QED
+
 Theorem stage_extend_source_shape[local]:
   shape_mode_step F internal compiler_label (\st. plain_operand st src)
     (stage_extend_source cenv src src_ty elem_ty) (\ptr st. plain_operand st ptr)
@@ -13629,22 +13697,52 @@ Proof
   irule shape_step_return_mode >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round4 proof
+Theorem stage_extend_source_ready_shape[local]:
+  shape_mode_step F internal compiler_label (\st. plain_operand st src)
+    (stage_extend_source cenv src src_ty elem_ty)
+    (\scratch st. plain_operand st scratch /\
+       ?v allocation. scratch = Var v /\ allocation.inst_opcode = DALLOCA /\
+         allocation.inst_outputs = [v] /\
+         MEM allocation (FLAT (MAP (\bb. bb.bb_instructions) (fn_suffix (all_blocks st)))))
+Proof
+  mp_tac stage_extend_source_shape >> mp_tac stage_extend_source_scratch_shape >>
+  simp[shape_mode_step_def] >> metis_tac[]
+QED
+
+Theorem compile_extend_array_shape:
+  shape_mode_step F internal compiler_label
+    (\st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\ value_shape_ok st src_vv)
+    (compile_extend_array cenv dst loc elem_ty cap src_ty src_vv) (\u st. T)
 Proof
   simp[compile_extend_array_def] >>
+  qabbrev_tac `allocated = \scratch st.
+    ?v allocation. scratch = Var v /\ allocation.inst_opcode = DALLOCA /\
+      allocation.inst_outputs = [v] /\
+      MEM allocation (FLAT (MAP (\bb. bb.bb_instructions) (fn_suffix (all_blocks st))))` >>
+  `!static scratch. shape_mode_stable static (allocated scratch)`
+    by simp[Abbr `allocated`, extend_scratch_stable] >>
+  `!static scratch. shape_mode_stable static (\st. allocated scratch st)`
+    by simp[SF ETA_ss] >>
   stmt_bind `\op st. plain_operand st op /\ (cenv_shape_mode_ok F st cenv /\ plain_operand st dst)` `src`
     (append_framed `\st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst` unwrap_value_shape_mode) >>
-  stmt_bind `\op st. plain_operand st op /\ (cenv_shape_mode_ok F st cenv /\ plain_operand st dst)` `staged`
-    (append_framed `\st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst` stage_extend_source_shape) >>
-  stmt_bind `\len st. plain_operand st len /\ (cenv_shape_mode_ok F st cenv /\
-         plain_operand st dst /\ plain_operand st staged)` `dst_len`
-    (append_framed `\st. plain_operand st dst /\ plain_operand st staged` compile_ptr_load_cenv_shape_mode) >>
+  stmt_bind `\op st. (plain_operand st op /\ allocated op st) /\
+        (cenv_shape_mode_ok F st cenv /\ plain_operand st dst)` `staged`
+    (simp[Abbr `allocated`] >>
+     append_framed `\st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst`
+       stage_extend_source_ready_shape) >>
+  irule shape_step_bind_mode >>
+  qexists_tac `\len st. plain_operand st len /\ (cenv_shape_mode_ok F st cenv /\
+         plain_operand st dst /\ plain_operand st staged /\ allocated staged st)` >>
+  reverse conj_tac
+  >- (append_framed `\st. plain_operand st dst /\ plain_operand st staged /\ allocated staged st`
+        compile_ptr_load_cenv_shape_mode) >>
+  qx_gen_tac `dst_len` >> BETA_TAC >>
   stmt_bind `\len st. plain_operand st len /\ (cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\
-        plain_operand st staged /\ plain_operand st dst_len)` `src_len` append_emit >>
+        plain_operand st staged /\ allocated staged st /\ plain_operand st dst_len)` `src_len` append_emit >>
   stmt_bind `\len st. plain_operand st len /\ (cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\
-        plain_operand st staged /\ plain_operand st dst_len /\ plain_operand st src_len)` `total_op` append_emit >>
+        plain_operand st staged /\ allocated staged st /\ plain_operand st dst_len /\ plain_operand st src_len)` `total_op` append_emit >>
   qabbrev_tac `live = \st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\
-      plain_operand st staged /\ plain_operand st dst_len /\ plain_operand st src_len /\
+      plain_operand st staged /\ allocated staged st /\ plain_operand st dst_len /\ plain_operand st src_len /\
       plain_operand st total_op` >>
   stmt_bind `\fits st. plain_operand st fits /\ live st` `fits` (simp[Abbr `live`] >> append_emit) >>
   stmt_sequence `\u st. live st` (simp[Abbr `live`] >> append_void) >>
@@ -13659,9 +13757,16 @@ Resume compile_extend_array_shape[addresses]:
     (simp[Abbr `live`] >> append_emit) >>
   stmt_bind `\p st. plain_operand st p /\ (plain_operand st src_data /\ live st)` `dst_start`
     (simp[Abbr `live`] >> append_emit) >>
-  stmt_sequence `\u st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\ plain_operand st total_op`
+  stmt_sequence `\u st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\
+       plain_operand st total_op /\ plain_operand st staged /\ allocated staged st`
     (simp[Abbr `live`] >> suspend "copy") >>
-  irule shape_step_conseq_mode >> irule_at Any compile_ptr_store_cenv_shape_mode >> simp[]
+  stmt_sequence `\u st. plain_operand st staged /\ allocated staged st`
+    (append_framed `\st. plain_operand st staged /\ allocated staged st`
+       compile_ptr_store_cenv_shape_mode) >>
+  Cases_on `staged`
+  >~ [`emit_void SETFMP [Var _]`] >-
+    (simp[Abbr `allocated`] >> irule shape_step_emit_restore) >>
+  simp[Abbr `allocated`, shape_mode_step_def]
 QED
 
 Resume compile_extend_array_shape[copy]:
@@ -13669,33 +13774,31 @@ Resume compile_extend_array_shape[copy]:
   >~ [`compile_copy_memory_dynamic _ _ _`] >-
     (stmt_bind `\n st. plain_operand st n /\ plain_operand st dst_start /\
          plain_operand st src_data /\ cenv_shape_mode_ok F st cenv /\
-         plain_operand st dst /\ plain_operand st total_op` `bytes_op` append_emit >>
+         plain_operand st dst /\ plain_operand st total_op /\
+         plain_operand st staged /\ allocated staged st` `bytes_op` append_emit >>
      append_framed `\st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\
-         plain_operand st total_op` compile_copy_memory_dynamic_shape_mode)
+         plain_operand st total_op /\
+         plain_operand st staged /\ allocated staged st` compile_copy_memory_dynamic_shape_mode)
   >~ [`compile_word_copy_loop_base _ _ _ _ _ _ _`] >-
     (stmt_bind `\n st. plain_operand st n /\ plain_operand st dst_start /\
          plain_operand st src_data /\ cenv_shape_mode_ok F st cenv /\
-         plain_operand st dst /\ plain_operand st total_op` `words_op` append_emit >>
+         plain_operand st dst /\ plain_operand st total_op /\
+         plain_operand st staged /\ allocated staged st` `words_op` append_emit >>
      stmt_sequence `\u st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\
-         plain_operand st total_op`
+         plain_operand st total_op /\
+         plain_operand st staged /\ allocated staged st`
        (append_framed `\st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\
-          plain_operand st total_op` compile_word_copy_loop_base_shape_mode >>
+          plain_operand st total_op /\
+         plain_operand st staged /\ allocated staged st` compile_word_copy_loop_base_shape_mode >>
         simp[cenv_shape_mode_ok_def] >> metis_tac[]) >>
      irule shape_step_return_mode >> simp[])
-  >~ [`emit_void INVALID []`] >- append_void >>
+  >~ [`emit_void INVALID []`] >- (append_void) >>
   append_framed `\st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\
-      plain_operand st total_op` (cj 3 compile_store_slots_shape_mode)
+      plain_operand st total_op /\
+         plain_operand st staged /\ allocated staged st` (cj 3 compile_store_slots_shape_mode)
 QED
 
 Finalise compile_extend_array_shape[local]
-*)
-Theorem compile_extend_array_shape[local]:
-  shape_mode_step F internal compiler_label
-    (\st. cenv_shape_mode_ok F st cenv /\ plain_operand st dst /\ value_shape_ok st src_vv)
-    (compile_extend_array cenv dst loc elem_ty cap src_ty src_vv) (\u st. T)
-Proof
-  cheat
-QED
 
 Theorem compile_extend_shape:
   !bt e cenv lctx ty internal.
