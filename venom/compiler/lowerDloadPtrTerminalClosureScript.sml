@@ -3,17 +3,105 @@ Ancestors
   lowerDloadPtrTerminal contextCodegenRel list lowerDloadPtrRawReachable venomInst
   ctxLookupAgree lowerDloadPtrAggregate lowerDloadPtrRel lowerDloadPtrCall ptrDiscipline venomState venomExecSemantics
 
+Triviality decode_window_preserves_fmp:
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  step_inst fuel C inst s = OK t ==>
+  t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp
+Proof
+  Cases_on `inst.inst_opcode` >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def, step_inst_non_invoke] >>
+  rpt strip_tac >>
+  drule venomInstProofs1Theory.step_inst_base_preserves_all >>
+  simp[venomInstTheory.is_alloca_op_def, venomInstTheory.is_ext_call_op_def,
+       is_terminator_def]
+QED
+
+Triviality frame_reachable_fmp_bound:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  (!stk PG G tn fn inst s.
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG G tn fn inst s ==>
+     w2n s.vs_initial_fmp <= w2n s.vs_fmp) ==>
+  w2n s.vs_initial_fmp <= w2n s.vs_fmp
+Proof
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
+  >- metis_tac[frame_reachable_while_entry]
+  >- (rpt gen_tac >> strip_tac >>
+      rename1 `step_inst fuel C inst s = OK post` >>
+      Cases_on `pure_decode_opcode inst.inst_opcode \/
+                MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`
+      >- (drule_all_then strip_assume_tac decode_window_preserves_fmp >>
+          simp[] >> metis_tac[]) >>
+      `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT`
+        by fs[] >>
+      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+      strip_tac >>
+      drule_all_then assume_tac
+        (BETA_RULE (Q.SPEC `\G tn fn inst s. ~decode_stop G tn fn s`
+                    frame_reachable_while_next)) >>
+      metis_tac[])
+  >- (rpt gen_tac >> strip_tac >>
+      `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+        (Cases_on `inst.inst_opcode` >>
+         gvs[is_terminator_def, decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def]) >>
+      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+      strip_tac >>
+      drule_all_then assume_tac
+        (BETA_RULE (Q.SPEC `\G tn fn inst s. ~decode_stop G tn fn s`
+                    frame_reachable_while_block)) >>
+      metis_tac[])
+  >- (rpt gen_tac >> strip_tac >>
+      `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+        fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+           decodeAbortDefsTheory.operand_only_opcode_def] >>
+      drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+      strip_tac >>
+      drule_all_then assume_tac
+        (BETA_RULE (Q.SPEC `\G tn fn inst s. ~decode_stop G tn fn s`
+                    frame_reachable_while_call)) >>
+      metis_tac[])
+  >> rpt gen_tac >> strip_tac >>
+  rename1 `step_inst fuel C inst s = IntRet r post` >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    (Cases_on `inst.inst_opcode = INVOKE`
+     >- simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def] >>
+     `step_inst_base inst s = IntRet r post` by fs[step_inst_non_invoke] >>
+     drule opcodeClassTheory.step_inst_base_intret_opcodes >>
+     strip_tac >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  strip_tac >>
+  drule_all_then assume_tac
+    (BETA_RULE (Q.SPEC `\G tn fn inst s. ~decode_stop G tn fn s`
+                frame_reachable_while_ret)) >>
+  metis_tac[]
+QED
+
 (* In a program with DALLOCA, every target ALLOCA site of a boundary state
    lies below the initial free memory pointer: the target sites lie below
    the target frontier, which the memory match keeps below the floor, the
    source's initial free memory pointer. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem dload_boundary_allocas_below_fmp:
+  dload_boundary_core (dyn_floor C vs) lo fs V Ws PG PH G H tn un s t cs ds /\
+  frame_reachable vs C cs PG G tn f i s /\ ptr_discipline lo C vs /\
+  o1_ctx_shape C /\ ctx_has_dalloca C ==>
+  allocas_below_fmp t
 Proof
   strip_tac >>
-  `allocas_below_fmp s` by
-    (qpat_x_assum `ptr_discipline lo C vs` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >>
-     first_x_assum (drule_at (Pat `frame_reachable`)) >> simp[]) >>
+  `w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
+    (drule frame_reachable_fmp_bound >>
+     disch_then irule >> fs[ptr_discipline_def, allocas_below_fmp_def] >>
+     metis_tac[]) >>
   `s.vs_initial_fmp = vs.vs_initial_fmp` by
     (`raw_reachable vs C f i s` by
        (irule lowerDloadPtrRawReachableTheory.frame_reachable_raw >>
@@ -35,7 +123,7 @@ Proof
     (fs[dload_table_stack_def] >>
      qpat_x_assum `!k. k < LENGTH fs ==> _` (qspec_then `0` mp_tac) >>
      simp[]) >>
-  simp[allocas_below_fmp_def] >> conj_tac >- fs[allocas_below_fmp_def] >>
+  simp[allocas_below_fmp_def] >> conj_tac >- fs[] >>
   rpt strip_tac >>
   qpat_x_assum `dload_live_layout _ _ _ _` mp_tac >>
   simp[dload_live_layout_def] >> strip_tac >>
@@ -44,15 +132,6 @@ Proof
     (qspecl_then [`0`,`aid`,`b`,`sz`] mp_tac) >>
   `0 < LENGTH fs` by gvs[dload_table_stack_def] >>
   simp[] >> strip_tac >> gvs[] >> decide_tac
-QED
-*)
-Theorem dload_boundary_allocas_below_fmp:
-  dload_boundary_core (dyn_floor C vs) lo fs V Ws PG PH G H tn un s t cs ds /\
-  frame_reachable vs C cs PG G tn f i s /\ ptr_discipline lo C vs /\
-  o1_ctx_shape C /\ ctx_has_dalloca C ==>
-  allocas_below_fmp t
-Proof
-  cheat
 QED
 
 (* The terminal slice's steps (the RETURNDATACOPY that enters it and its
