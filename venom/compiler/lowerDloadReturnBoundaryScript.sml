@@ -8,7 +8,7 @@ Ancestors
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) i` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `op_taint tn op = {}` by
     (drule ld_taint_operand_clean >> simp[]) >>
   simp[] >> Cases_on `op` >> simp[ld_op_prov_def] >>
