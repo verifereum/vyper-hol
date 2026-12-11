@@ -645,7 +645,8 @@ Theorem fmp_entry_jump_forget_runner:
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
   fmp_stage_root_at infos ctx fn lbl = NONE /\
-  ~MEM lbl (fmp_entry_after_use infos fn) /\ enters_block fn (jump_to lbl sb) s1 ==>
+  ~MEM lbl (fmp_entry_after_use infos (erase_dalloca_restores fn)) /\
+  enters_block fn (jump_to lbl sb) s1 ==>
   fmp_locked_floor C' fmp0 raw0 fn s1 fmp0 [] [] NONE
 Proof
   strip_tac >> drule enters_block_control_labels >> simp[jump_to_def] >> strip_tac >>
