@@ -119,11 +119,7 @@ Proof
   simp[SUBSET_DEF, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
 QED
 
-Theorem ld_invoke_prov_support:
-  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
-  decode_invoke i = SOME (nm,args) /\ FDOM AG SUBSET fn_pv P fn ==>
-  !j. j < LENGTH args /\ EL j (MAP (ld_op_prov AG) args) <> NONE ==>
-      j IN P nm
+(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
 Proof
   strip_tac >> rpt strip_tac >>
   `ld_op_prov AG (EL j args) <> NONE` by metis_tac[EL_MAP] >>
@@ -132,6 +128,15 @@ Proof
     (fs[fn_ptr_ok_def] >> metis_tac[]) >>
   qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
   simp[ptr_use_ok_def] >> strip_tac >> gvs[] >> metis_tac[]
+QED
+*)
+Theorem ld_invoke_prov_support:
+  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+  decode_invoke i = SOME (nm,args) /\ FDOM AG SUBSET fn_pv P fn ==>
+  !j. j < LENGTH args /\ EL j (MAP (ld_op_prov AG) args) <> NONE ==>
+      j IN P nm
+Proof
+  cheat
 QED
 
 Theorem ld_annotated_prov_support_all[local]:

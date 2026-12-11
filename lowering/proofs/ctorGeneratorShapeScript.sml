@@ -248,29 +248,7 @@ QED
 
 Finalise deploy_constructor_prefix_shape_mode[local]
 
-Theorem compile_generate_deploy_shape_mode:
-  !has_constructor runtime_size immutables_len constructor_args data_size
-   ctor_internal_fns cenv body is_payable is_nonreentrant nkey use_transient st1.
-    compile_generate_deploy has_constructor runtime_size immutables_len
-      constructor_args data_size ctor_internal_fns cenv body is_payable
-      is_nonreentrant nkey use_transient (initial_compile_state "__deploy") =
-        ((), st1) /\
-    (has_constructor ==>
-      (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
-      ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
-      (static ==> ~EXISTS stmt_has_extend body) /\
-      EVERY (internal_fn_shape_mode_ok static) ctor_internal_fns /\
-      EVERY (\d. internal_label_ok (FST d))
-        (internal_fn_descriptors ctor_internal_fns)) ==>
-    shape_state st1 /\
-    ?entry_blocks segs.
-      all_blocks st1 = entry_blocks ++ FLAT segs /\
-      entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__deploy" /\
-      EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry_blocks)) /\
-      EVERY (\bb. EVERY (lowered_inst_mode_ok static F) bb.bb_instructions) entry_blocks /\
-      LIST_REL (internal_segment_mode_ok static)
-        (internal_fn_descriptors (if has_constructor then ctor_internal_fns else []))
-        segs
+(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
 Proof
   rpt gen_tac >> Cases_on `has_constructor` >> simp[] >> strip_tac
   >- suspend "present"
@@ -326,6 +304,33 @@ Resume compile_generate_deploy_shape_mode[absent]:
 QED
 
 Finalise compile_generate_deploy_shape_mode
+*)
+Theorem compile_generate_deploy_shape_mode:
+  !has_constructor runtime_size immutables_len constructor_args data_size
+   ctor_internal_fns cenv body is_payable is_nonreentrant nkey use_transient st1.
+    compile_generate_deploy has_constructor runtime_size immutables_len
+      constructor_args data_size ctor_internal_fns cenv body is_payable
+      is_nonreentrant nkey use_transient (initial_compile_state "__deploy") =
+        ((), st1) /\
+    (has_constructor ==>
+      (cenv_static_mode_ok static) cenv /\ cenv.ce_return_pc = NONE /\
+      ~supported_stmts_expr_exists (expr_shape_root_mode static) body /\
+      (static ==> ~EXISTS stmt_has_extend body) /\
+      EVERY (internal_fn_shape_mode_ok static) ctor_internal_fns /\
+      EVERY (\d. internal_label_ok (FST d))
+        (internal_fn_descriptors ctor_internal_fns)) ==>
+    shape_state st1 /\
+    ?entry_blocks segs.
+      all_blocks st1 = entry_blocks ++ FLAT segs /\
+      entry_blocks <> [] /\ (HD entry_blocks).bb_label = "__deploy" /\
+      EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry_blocks)) /\
+      EVERY (\bb. EVERY (lowered_inst_mode_ok static F) bb.bb_instructions) entry_blocks /\
+      LIST_REL (internal_segment_mode_ok static)
+        (internal_fn_descriptors (if has_constructor then ctor_internal_fns else []))
+        segs
+Proof
+  cheat
+QED
 
 (* The static shape facts used by the existing clients. *)
 

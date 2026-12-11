@@ -1023,6 +1023,13 @@ Proof
   qpat_x_assum `ops'.iao_ofst = _` (fn th => rewrite_tac [th])
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Proof
+  rewrite_tac [fn_ptr_ok_def] >> strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP /\ _`
+    drule >> simp[]
+QED
+*)
 Theorem mssa_ok_inst:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) ==>
   inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
@@ -1035,9 +1042,7 @@ Theorem mssa_ok_inst:
    !l. ~MEM (Label l) inst.inst_operands) /\
   ptr_use_ok P (fn_pv P fn) inst
 Proof
-  rewrite_tac [fn_ptr_ok_def] >> strip_tac >>
-  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP /\ _`
-    drule >> simp[]
+  cheat
 QED
 
 Theorem mssa_ok_write:

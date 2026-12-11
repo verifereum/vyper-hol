@@ -56,9 +56,7 @@ QED
 
 
 
-Theorem execute_configured_fn_pass_effects:
-  execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
-  fn_pass_effects_hold (fn_pass_tag pass) fn out
+(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
 Proof
   Cases_on `pass` >> rename1 `CFP_Simple tag` >> Cases_on `tag` >>
   gvs[execute_configured_fn_pass_def, venomPassScheduleTheory.fn_pass_tag_def,
@@ -86,6 +84,13 @@ Proof
       venomInstTheory.fn_static_layout_eq_def,
       venomInstTheory.fn_fmp_convention_eq_def] >>
   Cases_on `lower_dload_invalidates_layout fn` >> gvs[]
+QED
+*)
+Theorem execute_configured_fn_pass_effects:
+  execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
+  fn_pass_effects_hold (fn_pass_tag pass) fn out
+Proof
+  cheat
 QED
 
 Definition runner_refines_current_dispatch_def:

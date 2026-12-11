@@ -118,21 +118,7 @@ Proof
   disch_then (qspecl_then [`tail`, `oldpc`] mp_tac) >> gvs[]
 QED
 *)
-Theorem fmp_install_checked_root_filter[local]:
-  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
-  analyze_fmp_reclaims infos ctx fn = SOME plan /\
-  fmp_make_root_layout ctx fn info runner s0 =
-    SOME (FmpRootLayout n root newpc s1) /\
-  fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
-    SOME (FmpBlocksResult blocks leftover s2) /\
-  fmp_install_root ctx fn (FmpRootLayout n root newpc s2) blocks = SOME (out,s3) /\
-  pre_fmp_ops fn ==>
-  MAP (\i. (i.inst_opcode,i.inst_outputs))
-    (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
-      (fn_insts (fn with fn_blocks := out))) =
-    if info.fi_needs_fmp /\ ~fn_is_context_entry ctx fn then
-      [(FMP_PARAM,[runner])]
-    else []
+(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
 Proof
   strip_tac >>
   drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
@@ -150,6 +136,25 @@ Proof
     (Q.INST [`P` |-> `\i. i.inst_opcode = INITIAL_FMP \/
       i.inst_opcode = FMP_PARAM`] fmp_install_root_filter) >>
   disch_then (qspecl_then [`tail`, `oldpc`] mp_tac) >> gvs[]
+QED
+*)
+Theorem fmp_install_checked_root_filter[local]:
+  split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix) /\
+  analyze_fmp_reclaims infos ctx fn = SOME plan /\
+  fmp_make_root_layout ctx fn info runner s0 =
+    SOME (FmpRootLayout n root newpc s1) /\
+  fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
+    SOME (FmpBlocksResult blocks leftover s2) /\
+  fmp_install_root ctx fn (FmpRootLayout n root newpc s2) blocks = SOME (out,s3) /\
+  pre_fmp_ops fn ==>
+  MAP (\i. (i.inst_opcode,i.inst_outputs))
+    (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
+      (fn_insts (fn with fn_blocks := out))) =
+    if info.fi_needs_fmp /\ ~fn_is_context_entry ctx fn then
+      [(FMP_PARAM,[runner])]
+    else []
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count

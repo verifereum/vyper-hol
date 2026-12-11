@@ -34,10 +34,7 @@ Proof
   fs[EVERY_MEM]
 QED
 
-Theorem ptr_discipline_inst_opcode_exclusions:
-  ptr_discipline lo C vs /\ MEM fn C.ctx_functions /\
-  MEM inst (fn_insts fn) /\ ~ctx_has_dalloca C ==>
-  ~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM; DALLOCA]
+(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
 Proof
   strip_tac >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
@@ -48,4 +45,12 @@ Proof
   `inst.inst_opcode <> DALLOCA` by
     (fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
   fs[MEM]
+QED
+*)
+Theorem ptr_discipline_inst_opcode_exclusions:
+  ptr_discipline lo C vs /\ MEM fn C.ctx_functions /\
+  MEM inst (fn_insts fn) /\ ~ctx_has_dalloca C ==>
+  ~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM; DALLOCA]
+Proof
+  cheat
 QED

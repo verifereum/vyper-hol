@@ -27,6 +27,9 @@ Definition dalloca_restore_ids_def:
                     allocation.inst_outputs = [v] /\
                     (if base_lbl = lbl then base_idx < idx
                      else dominates dom base_lbl lbl) /\
+                    ~EXISTS (\phi_inst. phi_inst.inst_opcode = PHI /\
+                      EXISTS (\op. MEM allocation.inst_id
+                        (fmp_operand_bases env op)) phi_inst.inst_operands) insts /\
                     ~fmp_allocation_live env non_restores
                       (live_vars_at live lbl (SUC idx)) allocation.inst_id /\
                     EVERY (\(other_lbl,offset,other).

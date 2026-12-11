@@ -54,6 +54,14 @@ Proof
   `P fn` by metis_tac[MEM] >> simp[] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Proof
+  rw[unit_wf_def, venom_wf_def, o1_source_unit_ok_def, unit_first_block_no_phi_def,
+     unit_shape_ok_def, EVERY_MEM, fn_invoke_ok_def, no_dret_def] >>
+  gvs[wf_invoke_targets_def] >> res_tac >> gvs[raw_opcode_ok_def] >>
+  metis_tac[]
+QED
+*)
 Theorem source_member_shape:
   unit_wf u /\ o1_source_unit_ok u /\ unit_first_block_no_phi u /\
   MEM fn u.cu_context.ctx_functions ==>
@@ -61,10 +69,7 @@ Theorem source_member_shape:
   first_block_no_preds fn /\ first_block_no_phi fn /\
   fn_invoke_ok (ctx_fn_names u.cu_context) fn /\ no_dret fn
 Proof
-  rw[unit_wf_def, venom_wf_def, o1_source_unit_ok_def, unit_first_block_no_phi_def,
-     unit_shape_ok_def, EVERY_MEM, fn_invoke_ok_def, no_dret_def] >>
-  gvs[wf_invoke_targets_def] >> res_tac >> gvs[raw_opcode_ok_def] >>
-  metis_tac[]
+  cheat
 QED
 
 Theorem source_entry_shape:

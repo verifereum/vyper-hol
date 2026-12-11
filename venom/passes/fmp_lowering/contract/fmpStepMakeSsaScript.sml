@@ -346,11 +346,12 @@ QED
 
 (* Without DRET or RETFMP the function does not publish, so the rewrite
    branch is taken because it needs the runner, and installs a root. *)
-Theorem fmp_pre_fmp_ops_not_publishing[local]:
+Theorem fmp_info_not_publishing[local]:
   fmp_info_valid ctx infos /\
   lookup_function fn.fn_name ctx.ctx_functions = SOME fn /\
   fn.fn_fmp_signature = NONE /\ FLOOKUP infos fn.fn_name = SOME info /\
-  pre_fmp_ops fn ==> ~info.fi_publishes_fmp
+  EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode) (fn_insts fn) ==>
+  ~info.fi_publishes_fmp
 Proof
   strip_tac >>
   `MEM fn ctx.ctx_functions` by
@@ -360,13 +361,13 @@ Proof
     `!fn. MEM fn ctx.ctx_functions /\ fn.fn_fmp_signature = NONE ==> _`
     (qspec_then `fn` mp_tac) >> simp[] >> strip_tac >> gvs[] >>
   drule fmp_join_target_info_publishes_iff >> simp[] >> strip_tac >>
-  `!insts. EVERY (\i. pre_fmp_opcode i.inst_opcode) insts ==>
+  `!insts. EVERY (\i. ~fmp_opcode_publishes_fmp i.inst_opcode) insts ==>
            ~(fmp_scan_insts insts).fi_publishes_fmp` by
     (Induct >>
      simp[fmp_scan_insts_def, fmp_info_bottom_def, fmp_info_join_def,
-          fmp_opcode_publishes_fmp_def, pre_fmp_opcode_def] >>
+          fmp_opcode_publishes_fmp_def] >>
      rpt strip_tac >> gvs[]) >>
-  gvs[fmp_direct_info_def, pre_fmp_ops_def]
+  gvs[fmp_direct_info_def]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -586,7 +587,7 @@ Proof
   drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def]
   >- (disj1_tac >> simp[ir_function_component_equality]) >>
   `~info.fi_publishes_fmp` by
-    (irule fmp_pre_fmp_ops_not_publishing >> gvs[fmp_lower_input_def] >>
+    (irule fmp_info_not_publishing >> gvs[fmp_lower_input_def] >>
      metis_tac[]) >>
   gvs[] >> disj2_tac >>
   qpat_x_assum `fmp_signature_syntax_wf _ _` kall_tac >>
@@ -1443,7 +1444,7 @@ Proof
                    (qspecl_then [`bb`, `EL j' bb.bb_instructions`] mp_tac) >>
                  simp[EL_MEM] >> NO_TAC) >>
             `~info.fi_publishes_fmp` by
-              (irule fmp_pre_fmp_ops_not_publishing >> gvs[fmp_lower_input_def] >> metis_tac[]) >>
+              (irule fmp_info_not_publishing >> gvs[fmp_lower_input_def] >> metis_tac[]) >>
             gvs[] >>
             qpat_assum `!ii p r t info n root pc u walk bs left w dst d. _ ==> dst = bs`
               (drule_all_then SUBST_ALL_TAC) >>

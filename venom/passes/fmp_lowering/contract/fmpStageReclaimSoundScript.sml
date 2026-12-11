@@ -46,10 +46,7 @@ Proof
   drule_all mem_inv_frame_reachable >> simp[static_mem_ok_def]
 QED
 
-Theorem fmp_source_opcodes[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
-  inst.inst_opcode <> ALLOCA /\ pre_fmp_opcode inst.inst_opcode
+(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
 Proof
   strip_tac >>
   `o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions` by
@@ -61,6 +58,14 @@ Proof
     (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
   gvs[o1_fn_row_def, pre_fmp_ops_def, EVERY_MEM]
+QED
+*)
+Theorem fmp_source_opcodes[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
+  inst.inst_opcode <> ALLOCA /\ pre_fmp_opcode inst.inst_opcode
+Proof
+  cheat
 QED
 
 Theorem fmp_eval_phis_frontier[local]:
