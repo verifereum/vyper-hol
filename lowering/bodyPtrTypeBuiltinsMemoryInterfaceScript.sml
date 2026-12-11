@@ -38,33 +38,12 @@ Proof
   goal_assum (drule_at Any) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> Cases_on `dst` >> fs[is_bytestring_type_def] >>
-  simp[compile_type_builtin_dispatch_body_def]
-QED
-*)
-Theorem memory_convert_dispatch:
-  is_bytestring_type (expr_type e) /\ is_bytestring_type dst /\
-  ~is_word_type dst /\ lower_value cfn cenv (expr_type e) e sa = (x,s1) ==>
-  compile_type_builtin_dispatch_body cfn cenv ann ty Convert dst [e] sa =
-    if type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv dst
-    then as_ptr_val ann LocMemory (compile_bytestring_widen_copy
-      (type_memory_bytes cenv dst) x (type_memory_bytes cenv (lowered_value_type cenv e)) s1)
-    else as_ptr_val ann LocMemory
-      (compile_type_convert x (mk_convert_op (expr_type e) dst) s1)
-Proof
-  cheat
-QED
-
 (* Interface audit (C1.C.B.4.4.1).
    Valid memory conversions are dynamic Bytes -> dynamic Bytes/String and
    String -> String/dynamic Bytes. Same-kind casts require destination bound
    strictly below annotation bound; cross-kind casts permit either order.
-   memory_convert_shapes identifies the common ConvBytestringCast operation;
-   memory_convert_dispatch records the real lowered-size split. In particular
-   annotation narrowing may still select copy if an internal-call result has
-   a smaller lowered capacity. convert_outer_lowered_type and
+   memory_convert_shapes identifies the common ConvBytestringCast operation.
+   convert_outer_lowered_type and
    convert_outer_buffer_restrict isolate the outer buffer obligation.
 
    Child context required by the eventual continuation:
