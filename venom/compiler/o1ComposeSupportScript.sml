@@ -77,15 +77,19 @@ Proof
   strip_tac >>
   `entry_fn_no_params fn` by metis_tac[unit_entry_no_params_def] >>
   `entry_fn_no_ret fn /\
-   EVERY (\inst. raw_opcode_ok inst.inst_opcode) (fn_insts fn)` by
+   EVERY (\inst. inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET)
+     (fn_insts fn)` by
     (fs[o1_source_unit_ok_def, unit_shape_ok_def, entry_fn_first_def] >>
      drule unit_wf_distinct_fn_names >>
      simp[ctx_fn_names_def] >> strip_tac >>
-     gvs[MEM_MAP, EVERY_MEM] >> metis_tac[]) >>
+     gvs[MEM_MAP, EVERY_MEM] >>
+     rpt strip_tac >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _`
+       (qspec_then `fn` mp_tac) >>
+     simp[raw_opcode_ok_def] >> qexists_tac `inst` >> simp[]) >>
   simp[entry_fn_no_return_def] >>
   fs[contextCodegenRelTheory.entry_fn_no_ret_def, EVERY_MEM, fn_insts_def,
-     fn_insts_blocks_MEM,
-     raw_opcode_ok_def] >>
+     fn_insts_blocks_MEM] >>
   metis_tac[]
 QED
 *)
@@ -146,12 +150,12 @@ QED
 
 Theorem source_fn_label_refs_ok[local]:
   wf_function fn /\ EVERY inst_shape_ok (fn_insts fn) /\
-  EVERY (\inst. raw_opcode_ok inst.inst_opcode) (fn_insts fn) ==>
+  EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) ==>
   fn_label_refs_ok fn
 Proof
   rw[fn_label_refs_ok_def, EVERY_MEM] >>
   `label_positions_ok inst /\ inst.inst_opcode <> PHI` by
-    (res_tac >> fs[inst_shape_ok_def, raw_opcode_ok_def]) >>
+    (res_tac >> fs[inst_shape_ok_def]) >>
   drule_all label_positions_ok_label >> strip_tac
   >~ [`l = "code_end"`] >- gvs[reserved_label_def]
   >~ [`l = "runtime_begin"`] >- gvs[reserved_label_def] >>
@@ -175,21 +179,24 @@ Proof
   strip_tac >>
   `!fn. MEM fn u.cu_context.ctx_functions ==>
         wf_function fn /\ fn_shape_ok fn /\
-        EVERY (\inst. raw_opcode_ok inst.inst_opcode) (fn_insts fn)` by
+        EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn)` by
     (rpt strip_tac >>
      gvs[unit_wf_def, venom_wf_def, o1_source_unit_ok_def, unit_shape_ok_def,
-         EVERY_MEM] >> metis_tac[]) >>
+         EVERY_MEM] >>
+     rpt strip_tac >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
   conj_tac
   >- (simp[unit_label_refs_ok_def, EVERY_MEM] >> rpt strip_tac >>
       irule source_fn_label_refs_ok >> gvs[fn_shape_ok_def] >> metis_tac[]) >>
   simp[unit_first_block_no_phi_def, EVERY_MEM, first_block_no_phi_def] >>
   rpt strip_tac >> rename1 `MEM f u.cu_context.ctx_functions` >>
-  first_x_assum drule >>
-  rw[wf_function_def, fn_has_entry_def, fn_insts_def, EVERY_MEM,
-     raw_opcode_ok_def] >>
-  Cases_on `f.fn_blocks` >> gvs[fn_insts_blocks_def] >>
-  disj2_tac >> disj2_tac >> disj1_tac >>
-  simp[EXISTS_MEM] >> qexists_tac `inst` >> simp[]
+  `wf_function f /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)` by
+    metis_tac[] >>
+  `f.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+  `MEM inst (fn_insts f)` by
+    (Cases_on `f.fn_blocks` >> gvs[fn_insts_def, fn_insts_blocks_def]) >>
+  gvs[EVERY_MEM] >> res_tac
 QED
 *)
 Theorem o1_source_unit_label_refs_no_phi:

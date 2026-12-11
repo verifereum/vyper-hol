@@ -21,10 +21,12 @@ Theorem strip_dalloca_restores_scan[local]:
   fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
 Proof
   simp[fcgDefsTheory.fcg_scan_function_def, strip_dalloca_restores_insts] >>
-  Induct_on `fn_insts fn` >>
-  simp[fcgDefsTheory.get_invoke_targets_def] >> strip_tac >>
+  Q.SPEC_TAC (`fn_insts fn`, `insts`) >>
+  Induct >> simp[fcgDefsTheory.get_invoke_targets_def] >> strip_tac >>
   Cases_on `h.inst_opcode = SETFMP` >>
-  gvs[fcgDefsTheory.get_invoke_targets_def]
+  simp[fcgDefsTheory.get_invoke_targets_def] >>
+  Cases_on `h.inst_opcode = INVOKE` >>
+  simp[CaseEq "list", CaseEq "operand"]
 QED
 
 Theorem fn_identity_metadata_eq_call_abi[local]:
