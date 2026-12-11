@@ -916,45 +916,67 @@ Proof
   metis_tac[CARD_LIST_TO_SET, LESS_EQ_TRANS]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
+Theorem lower_history_pair_consumes:
+  EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\
+  a < LENGTH h /\ lower_event_allocates (EL a h) /\ pair a < LENGTH h ==>
+  lower_event_consumes (EL (pair a) h)
 Proof
-  rpt gen_tac >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac kall_tac)) o
-    REWRITE_RULE [lower_history_pairs_def]) >>
+  strip_tac >>
+  qpat_x_assum `lower_history_pairs h pair`
+    (qspec_then `a` mp_tac o CONJUNCT1 o
+     REWRITE_RULE [lower_history_pairs_def]) >>
+  simp[] >> strip_tac >>
+  gs[lower_history_restored_def] >>
+  qpat_x_assum `EVERY _ h` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  disch_then (qspec_then `pair a` mp_tac) >>
+  simp[lower_event_sets_fmp_def]
+QED
+
+Theorem lower_budget_pairs_count:
+  !h pair.
+    EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair ==>
+    LENGTH (FILTER lower_event_allocates h) <= SUC (lower_history_count h)
+Proof
+  rpt gen_tac >> strip_tac >>
   qabbrev_tac `allocs = FILTER (\a. lower_event_allocates (EL a h))
     (GENLIST I (LENGTH h))` >>
   qabbrev_tac `effects = FILTER (\a. lower_event_consumes (EL a h))
     (GENLIST I (LENGTH h)) ++ [LENGTH h]` >>
   `ALL_DISTINCT allocs` by
     simp[Abbr`allocs`, FILTER_ALL_DISTINCT, ALL_DISTINCT_GENLIST] >>
+  `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+       pair a = LENGTH h \/ pair a < LENGTH h` by
+    (qpat_assum `lower_history_pairs h pair`
+       (mp_tac o CONJUNCT1 o REWRITE_RULE [lower_history_pairs_def]) >>
+     simp[lower_history_restored_def] >> metis_tac[]) >>
   `INJ pair (set allocs) (set effects)` by
     (simp_tac (srw_ss())
        [INJ_DEF, Abbr`allocs`, Abbr`effects`, MEM_FILTER, MEM_GENLIST] >>
+     conj_tac
+     >- (qx_gen_tac `a` >> strip_tac >>
+         metis_tac[lower_history_pair_consumes]) >>
      rpt strip_tac >>
-     metis_tac[prim_recTheory.LESS_REFL]) >>
+     qpat_x_assum `lower_history_pairs h pair`
+       (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac kall_tac) o
+        CONJUNCT2 o REWRITE_RULE [lower_history_pairs_def]) >>
+     metis_tac[]) >>
   qspecl_then [`pair`, `allocs`, `effects`] mp_tac lower_budget_inj_list_length >>
   simp[Abbr`allocs`, Abbr`effects`, lower_budget_filter_indices_length,
        lower_history_count_def]
 QED
-*)
-Theorem lower_budget_pairs_count:
-  !h pair.
-    EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair ==>
-    LENGTH (FILTER lower_event_allocates h) <= SUC (lower_history_count h)
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
+Theorem lower_budget_paired_alloc_count:
+  lower_history_pairs h pair ==>
+  LENGTH (FILTER (\a. lower_event_allocates (EL a h) /\
+    pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h)) (GENLIST I (LENGTH h))) <= lower_history_count h
 Proof
   strip_tac >>
   qpat_x_assum `lower_history_pairs h pair`
-    (CONJUNCTS_THEN2 assume_tac
-      (CONJUNCTS_THEN2 assume_tac kall_tac) o
-      REWRITE_RULE [lower_history_pairs_def]) >>
+    (assume_tac o CONJUNCT1 o CONJUNCT2 o
+     REWRITE_RULE [lower_history_pairs_def]) >>
   qabbrev_tac `allocs = FILTER (\a. lower_event_allocates (EL a h) /\
-    pair a < LENGTH h) (GENLIST I (LENGTH h))` >>
+    pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h))
+    (GENLIST I (LENGTH h))` >>
   qabbrev_tac `effects = FILTER (\a. lower_event_consumes (EL a h))
     (GENLIST I (LENGTH h))` >>
   `ALL_DISTINCT allocs` by
@@ -962,34 +984,12 @@ Proof
   `INJ pair (set allocs) (set effects)` by
     (simp_tac (srw_ss())
        [INJ_DEF, Abbr`allocs`, Abbr`effects`, MEM_FILTER, MEM_GENLIST] >>
-     rpt strip_tac >>
-     metis_tac[prim_recTheory.LESS_REFL]) >>
+     metis_tac[]) >>
   qspecl_then [`pair`, `allocs`, `effects`] mp_tac lower_budget_inj_list_length >>
   simp[Abbr`allocs`, Abbr`effects`, lower_budget_filter_indices_length,
        lower_history_count_def]
 QED
-*)
-Theorem lower_budget_paired_alloc_count:
-  lower_history_pairs h pair ==>
-  LENGTH (FILTER (\a. lower_event_allocates (EL a h) /\
-    pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h)) (GENLIST I (LENGTH h))) <= lower_history_count h
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule lower_budget_paired_alloc_count >> strip_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
-  `FILTER (\a. lower_event_allocates (EL a h) /\ pair a < LENGTH h)
-     (GENLIST I (LENGTH h)) =
-   FILTER (\a. lower_event_allocates (EL a h)) (GENLIST I (LENGTH h))` by
-    (rw[FILTER_EQ, MEM_GENLIST] >>
-     fs[lower_history_current_def] >> metis_tac[]) >>
-  fs[lower_budget_filter_indices_length]
-QED
-*)
 Theorem lower_budget_completed_pairs_count:
   !h pair q.
     EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q ==>
@@ -998,7 +998,20 @@ Theorem lower_budget_completed_pairs_count:
     (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
       LENGTH (FILTER lower_event_allocates h) <= lower_history_count h)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule lower_budget_paired_alloc_count >>
+  `FILTER (\a. lower_event_allocates (EL a h) /\ pair a < LENGTH h /\
+                 lower_event_consumes (EL (pair a) h)) (GENLIST I (LENGTH h)) =
+   FILTER (\a. lower_event_allocates (EL a h) /\ pair a < LENGTH h)
+     (GENLIST I (LENGTH h))` by
+    (rw[FILTER_EQ, MEM_GENLIST] >> metis_tac[lower_history_pair_consumes]) >>
+  simp[] >> strip_tac >> rpt strip_tac >>
+  `FILTER (\a. lower_event_allocates (EL a h) /\ pair a < LENGTH h)
+     (GENLIST I (LENGTH h)) =
+   FILTER (\a. lower_event_allocates (EL a h)) (GENLIST I (LENGTH h))` by
+    (rw[FILTER_EQ, MEM_GENLIST] >>
+     fs[lower_history_current_def] >> metis_tac[]) >>
+  fs[lower_budget_filter_indices_length]
 QED
 
 Theorem lower_budget_path_forget_checks:
