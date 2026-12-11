@@ -105,7 +105,7 @@ Proof
   strip_tac >> qpat_x_assum `mask = _` SUBST_ALL_TAC >>
   `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
-    (drule fmpStagePointRangesTheory.fmp_mem_frontier_bound >> strip_tac >>
+    (drule fmp_mem_frontier_bound >> strip_tac >>
      metis_tac[fmpStagePointRangesTheory.fmp_mem_geometry_locked]) >>
   `ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
     ((tn.t_mem DIFF {i | a<=i /\ i<a+32}) UNION {a+k | k<32 /\ k IN m})
@@ -139,7 +139,7 @@ Proof
   strip_tac >> qpat_x_assum `mask = _` SUBST_ALL_TAC >>
   `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
-    (drule fmpStagePointRangesTheory.fmp_mem_frontier_bound >> strip_tac >>
+    (drule fmp_mem_frontier_bound >> strip_tac >>
      metis_tac[fmpStagePointRangesTheory.fmp_mem_geometry_locked]) >>
   `ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
     (tn.t_mem DIFF {i | a<=i /\ i<a+LENGTH [(w2w v : word8)]})

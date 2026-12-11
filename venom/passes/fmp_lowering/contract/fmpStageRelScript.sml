@@ -413,6 +413,19 @@ Proof
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
+Triviality fmp_frame_frontier_bound:
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
+  lo = elo \/ lo < dimword (:256)
+Proof
+  simp[fmp_frame_rel_def] >> strip_tac >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
+  Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
+  gvs[] >> Cases_on `fn_is_context_entry ctx fn` >> gvs[] >>
+  Cases_on `regions` >> gvs[fmp_stage_frontier_def, fmp_ledger_ok_def] >>
+  drule fmp_frontier_rel_le >> strip_tac >> disj2_tac >>
+  irule LESS_EQ_LESS_TRANS >> goal_assum (drule_at Any) >> simp[w2n_lt]
+QED
+
 (* Why: the saved caller frames, innermost first, each with its target
    state at the INVOKE and its runner there, which is its callee's entry
    runner. *)
@@ -428,6 +441,17 @@ Definition fmp_saved_rel_def:
   (fmp_saved_rel C' sm fmp0 raw0 [] (_::_) <=> F) /\
   (fmp_saved_rel C' sm fmp0 raw0 (_::_) [] <=> F)
 End
+
+Triviality fmp_saved_rel_frontier_bound:
+  !ts stk. fmp0 < dimword (:256) /\ fmp_saved_rel C' sm fmp0 raw0 stk ts ==>
+  fmp_frame_lo fmp0 ts < dimword (:256)
+Proof
+  Induct >> simp[fmp_frame_lo_def] >>
+  map_every qx_gen_tac [`saved`, `stk`] >>
+  Cases_on `stk` >> PairCases_on `saved` >>
+  gvs[fmp_saved_rel_def, fmp_frame_lo_def] >>
+  metis_tac[fmp_frame_frontier_bound]
+QED
 
 Definition fmp_entry_snapshot_def:
   (fmp_entry_snapshot fn s lo [] [] = SOME (fn,s,lo)) /\
@@ -465,7 +489,8 @@ Definition fmp_memory_ceiling_def:
 End
 
 Theorem fmp_entry_after_use_has_no_root:
-  fn_is_context_entry ctx fn /\ MEM lbl (fmp_entry_after_use infos fn) ==>
+  fn_is_context_entry ctx fn /\
+  MEM lbl (fmp_entry_after_use infos (strip_dalloca_restores fn)) ==>
   fmp_stage_entry_phase infos ctx fn lbl idx = FmpAfterUse /\
   fmp_stage_root_at infos ctx fn lbl = NONE
 Proof
@@ -474,7 +499,7 @@ Proof
        fmp_stage_roots_def] >>
   Cases_on `fmp_stage_root infos ctx fn` >> simp[alistTheory.ALOOKUP_def] >>
   rename1 `SOME p` >> PairCases_on `p` >>
-  Cases_on `fmp_entry_root_blocks infos fn` >>
+  Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >>
   simp[alistTheory.ALOOKUP_def, alistTheory.ALOOKUP_NONE, MAP_MAP_o, combinTheory.o_DEF] >>
   metis_tac[fmp_entry_roots_before_use]
 QED
@@ -486,7 +511,9 @@ Theorem fmp_entry_lock_successor:
   fmp_stage_entry_phase infos ctx fn next next_idx = FmpAfterUse /\
   fmp_stage_root_at infos ctx fn next = NONE
 Proof
-  strip_tac >> irule fmp_entry_after_use_has_no_root >> simp[] >>
+  strip_tac >>
+  drule fmp_strip_cfg_edge >> strip_tac >>
+  irule fmp_entry_after_use_has_no_root >> simp[] >>
   fs[fmp_stage_entry_phase_def, fmp_entry_phase_def, AllCaseEqs(), EXISTS_MEM]
   >- (irule fmp_entry_after_use_closed >> qexists_tac `lbl` >> simp[RTC_SINGLE]) >>
   metis_tac[fmp_entry_touch_locks]
@@ -548,6 +575,19 @@ Definition fmp_stage_rel_def:
     ld_shared_agree D s.vs_call_ctx.cc_address tn s t /\
     s.vs_returndata = t.vs_returndata /\ s.vs_halted = t.vs_halted
 End
+
+Theorem fmp_mem_frontier_bound:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
+  lo < dimword (:256)
+Proof
+  simp[fmp_stage_rel_def] >> strip_tac >>
+  drule fmp_frame_frontier_bound >> strip_tac >> simp[] >>
+  irule fmp_saved_rel_frontier_bound >> conj_tac
+  >- (fs[fmp_frame_rel_def] >>
+      qpat_x_assum `w2n t.vs_initial_fmp = fmp0` (SUBST1_TAC o SYM) >>
+      simp[w2n_lt]) >>
+  qexistsl_tac [`C'`, `raw0`, `sm`, `stk`] >> simp[]
+QED
 
 Definition fmp_stage_point_rel_def:
   fmp_stage_point_rel inst D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts <=>

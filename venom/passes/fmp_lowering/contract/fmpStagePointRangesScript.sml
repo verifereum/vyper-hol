@@ -21,15 +21,6 @@ Proof
   fs[fmp_variant_room_def]
 QED
 
-Theorem fmp_mem_frontier_bound:
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  lo < dimword (:256)
-Proof
-  simp[fmp_stage_rel_def] >> strip_tac >>
-  drule_then assume_tac fmp_frame_frontier_le >>
-  qspec_then `s.vs_fmp` assume_tac w2n_lt >> decide_tac
-QED
-
 Theorem fmp_mem_value_clean:
   fmp_value_rel sm NONE {} x y ==> x = y
 Proof
