@@ -15411,43 +15411,52 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round7 proof
+Theorem fn_suffix_at_entry[local]:
+  !prefix bb tail.
+    internal_label_ok bb.bb_label /\
+    EVERY (\b. ~internal_label_ok b.bb_label) tail ==>
+    fn_suffix (prefix ++ bb :: tail) = bb :: tail
 Proof
-  rpt gen_tac >> strip_tac >>
-  `all_blocks s = all_blocks st ++
-     [<| bb_label := name; bb_instructions := [] |>]`
-    by gvs[new_block_def, all_blocks_def] >>
-  `state_insts s = state_insts st` by gvs[state_insts_def] >>
-  fs[shape_mode_extends_def, compileEnvTheory.cs_extends_def] >>
-  qexists_tac `REVERSE new ++
-    [<| bb_label := t.cs_current_bb;
-        bb_instructions := t.cs_current_insts |>]` >>
-  `all_blocks t = all_blocks st ++ (REVERSE new ++
-    [<| bb_label := t.cs_current_bb;
-        bb_instructions := t.cs_current_insts |>])`
-    by gvs[new_block_def, all_blocks_def] >>
-  simp[] >>
-  gvs[internal_segment_mode_ok_def, added_insts_def, added_labels_def,
-      state_insts_def, DROP_APPEND, EVERY_FLAT, EVERY_MAP] >>
-  Cases_on `new = []` >>
-  gvs[new_block_def, arithmeticTheory.ADD_COMM] >>
-  `0 < LENGTH new` by (Cases_on `new` >> gvs[]) >>
-  `1 - LENGTH new = 0` by simp[] >>
-  Cases_on `REVERSE new` >> gvs[] >>
-  qmatch_asmsub_abbrev_tac `DROP k t.cs_current_insts` >>
-  `k = 0` by (simp[Abbr `k`] >> decide_tac) >>
-  gvs[DROP_1] >>
-  metis_tac[HD_REVERSE, HD]
+  Induct >> rpt strip_tac
+  >- (`~EXISTS (\b. internal_label_ok b.bb_label) tail`
+        by gvs[EVERY_MEM, EXISTS_MEM] >>
+      simp[fn_suffix_def]) >>
+  simp[Once fn_suffix_def, EXISTS_APPEND] >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+  first_x_assum irule >> simp[]
 QED
-*)
+
 Theorem internal_segment_new_block_mode:
   !st old s name t has_ret_buf rc.
     new_block name st = (old,s) /\
+    (~static ==> internal_label_ok name) /\
     shape_mode_extends static T compiler_label s t ==>
     ?seg. all_blocks t = all_blocks st ++ seg /\
           (internal_segment_mode_ok static) (name,has_ret_buf,rc) seg
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `REVERSE s.cs_blocks = all_blocks st /\ s.cs_current_bb = name /\
+    s.cs_current_insts = []` by gvs[new_block_def, all_blocks_def] >>
+  `all_blocks s = all_blocks st ++
+    [<| bb_label := name; bb_instructions := [] |>]` by simp[all_blocks_def] >>
+  qpat_x_assum `shape_mode_extends _ _ _ _ _` mp_tac >>
+  simp[shape_mode_extends_def] >> strip_tac >>
+  drule cs_extends_block_stream >>
+  disch_then (qx_choosel_then [`insts`, `tail`] strip_assume_tac) >>
+  qabbrev_tac `bb = <| bb_label := name; bb_instructions := insts |>` >>
+  `all_blocks t = all_blocks st ++ (bb :: tail)` by simp[Abbr `bb`] >>
+  `added_labels s t = MAP (\b. b.bb_label) tail` by
+    (drule block_labels_cs_extends >>
+     simp[MAP_APPEND, Abbr `bb`] >>
+     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND_11] >> simp[]) >>
+  `~static ==> fn_suffix (all_blocks t) = bb :: tail` by
+    (strip_tac >> asm_rewrite_tac[] >> irule fn_suffix_at_entry >>
+     fs[Abbr `bb`, EVERY_MAP, combinTheory.o_DEF]) >>
+  qexists_tac `bb :: tail` >>
+  qpat_x_assum `EVERY (\i. _ \/ _) (added_insts s t)` mp_tac >>
+  Cases_on `static` >>
+  fs[internal_segment_mode_ok_def, Abbr `bb`, EVERY_APPEND, EVERY_FLAT, EVERY_MAP,
+     combinTheory.o_DEF]
 QED
 
 (* From compile_internal_function_shape: new_block fn_lbl starts each
@@ -15484,6 +15493,7 @@ Proof
   first_x_assum drule >> simp[] >> strip_tac >>
   rename1 `(cenv_static_mode_ok static) cenv` >>
   rename1 `compile_internal_function cenv params has_ret_buf` >>
+  `~static ==> internal_label_ok s.cs_current_bb` by simp[] >>
   drule_all internal_segment_new_block_mode >>
   disch_then (qspecl_then [`has_ret_buf`, `cenv.ce_returns_count`]
     strip_assume_tac) >>
@@ -18740,7 +18750,7 @@ Theorem internal_segment_new_block:
     ?seg. all_blocks t = all_blocks st ++ seg /\
           internal_segment_ok (name,has_ret_buf,rc) seg
 Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
+  ACCEPT_TAC (SIMP_RULE bool_ss
     [shape_mode_extends_static, internal_segment_mode_ok_static]
     (Q.INST [`static` |-> `T`] internal_segment_new_block_mode))
 QED
