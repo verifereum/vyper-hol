@@ -70,5 +70,10 @@ QED
 Theorem fn_ptr_ok_static:
   fn_ptr_ok P fn ==> fn_static_ptr_ok P fn
 Proof
-  rw[fn_ptr_ok_def, fn_static_ptr_ok_def] >> metis_tac[ptr_use_ok_static]
+  rw[fn_ptr_ok_def, fn_static_ptr_ok_def] >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _`
+    (drule_then strip_assume_tac) >>
+  simp[] >>
+  drule_then assume_tac ptr_use_ok_static >> simp[] >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
