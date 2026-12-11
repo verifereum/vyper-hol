@@ -626,7 +626,18 @@ Theorem active_inst_dalloca_regions:
   raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
   create_blueprint_dalloca_window fn i s \/ extend_dalloca_window fn i s
 Proof
-  cheat
+  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+   i = EL s.vs_inst_idx bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  qpat_x_assum `function_dalloca_windows _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [function_dalloca_windows_def]) >>
+  first_x_assum (qspecl_then [`bb`, `s.vs_inst_idx`] mp_tac) >>
+  (impl_tac >- fs[]) >>
+  simp[dalloca_region_at_def] >> strip_tac >>
+  metis_tac[raw_call_dalloca_chunk_to_window, create_copy_dalloca_chunk_to_window,
+            create_blueprint_dalloca_chunk_to_window, ADD_COMM,
+            loweringCallBudgetHistoryTheory.extend_dalloca_window_def]
 QED
 
 Theorem active_inst_dalloca_windows_with_blueprint:
