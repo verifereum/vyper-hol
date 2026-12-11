@@ -6,7 +6,7 @@ Ancestors
   fmpLowerDefs fmpRestoreErase fmpRestoreEraseCertified fmpReclaimProps o1PassContract venomWf
   venomInst venomInstProps venomExecProps indexedLists list arithmetic
 
-Theorem unsealed_fmp_lowering_reclaim_analysis[local]:
+Theorem unsealed_fmp_lowering_reclaim_analysis:
   fmp_lower_function_with_info infos ctx s fn = SOME result /\
   fn.fn_fmp_signature = NONE ==>
   ?env states. fmp_base_analyze (fn_insts fn) = SOME env /\

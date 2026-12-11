@@ -1,5 +1,6 @@
 Theory fmpStageBlockSimEntryAssembly
 Ancestors
+  fmpSourceRestoreCertificate[qualified] fmpRestoreErase[qualified]
   fmpStageRel fmpStageBlockSimEntryPhis fmpStageBlockSimEntryLedger
   fmpStageBlockSimEntryShape words
   contextCodegenRel venomExecProofs fmpEntryRootPhase fmpStageFmpStepsLive
@@ -20,9 +21,11 @@ Theorem fmp_entry_lowered_analysis[local]:
   fn.fn_fmp_signature = NONE ==>
   ?states. fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states
 Proof
-  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
-  gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  metis_tac[analyze_fmp_reclaims_candidate]
+  simp[fmp_stage_lowered_def] >> strip_tac >>
+  `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+    simp[fmpRestoreEraseTheory.strip_dalloca_restores_def] >>
+  drule_all fmpSourceRestoreCertificateTheory.unsealed_fmp_lowering_reclaim_analysis >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem fmp_entry_effect_cases[local]:
