@@ -1,7 +1,6 @@
 (* Progress of coverage from a related source point. *)
 Theory fmpStageCoverPoint
 Ancestors
-  fmpStageRelWithMarks
   fmpStageOpCode
   fmpCoverInvokeIndex
   fmpStageCoverPointBase fmpStageCoverRestore fmpStageCoverPointAlloc

@@ -2,7 +2,6 @@
 Theory fmpStageCoverFrameBlock
 Ancestors
   fmpRestoreEraseShape
-  fmpStageRelWithMarks
   fmpStageCoverInv fmpStageCoverBack
   fmpStageOpBase fmpStageRel fmpStepLayout fmpLowerDefs
   fmpStageBlockSimEntryAssembly frameCfgBoundary fmpStageBlockSimCode fmpStageOpCode
@@ -75,7 +74,7 @@ Proof
     (mp_tac (Q.INST [`k` |-> `fuel`, `lbl` |-> `lbl`,
                      `bi` |-> `ti`, `sb` |-> `s`, `tb` |-> `t`,
                      `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`]
-              fmp_stage_block_entry_prefix_with_marks) >>
+              fmp_stage_block_entry_prefix) >>
      impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
      metis_tac[]) >>
   `u = t3` by gvs[enters_block_def] >>

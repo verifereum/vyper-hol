@@ -1,7 +1,6 @@
 (* Restored DALLOCA progress; the shared coverage boundaries are parameters. *)
 Theory fmpStageCoverPointAlloc
 Ancestors
-  fmpStageRelWithMarks
   fmpStageCoverInv fmpStageCoverBack fmpStageCoverMem
   fmpStageDallocaMarks fmpStageOpBase fmpStageControl fmpStageRel
   o1PassContract ptrDiscipline venomStepProps venomInstProps venomExecSemantics venomState
@@ -153,7 +152,7 @@ Proof
     (irule fmp_stage_back_fmp_ops >> simp[] >> metis_tac[]) >>
   mp_tac (Q.INST [`fmp0` |-> `w2n vs'.vs_initial_fmp`,
                   `raw0` |-> `w2n fmp`, `k` |-> `fuel`,
-                  `r` |-> `step_inst fuel C inst s`] fmp_stage_dalloca_step_with_marks) >>
+                  `r` |-> `step_inst fuel C inst s`] fmp_stage_dalloca_step) >>
   (impl_tac >- simp[]) >> strip_tac >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     simp[is_terminator_def] >>

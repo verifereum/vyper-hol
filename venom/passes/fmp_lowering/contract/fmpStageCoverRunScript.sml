@@ -1,7 +1,6 @@
 (* Residual straight-line runs and revert-forward tails for FMP coverage. *)
 Theory fmpStageCoverRun
 Ancestors
-  fmpStageRelWithMarks
   fmpStageCoverInv fmpStageRel fmpStageCoverMem fmpStageCoverBack lowerDloadPtrRawReachable
   runInstsProps instIdxIndep analysisSimDefs venomInstProps venomExecSemantics
   venomExecProps venomState venomInst ptrDiscipline contextCodegenRel list rich_list words

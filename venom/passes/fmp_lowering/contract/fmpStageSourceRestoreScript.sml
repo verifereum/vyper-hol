@@ -1,6 +1,6 @@
 Theory fmpStageSourceRestore
 Ancestors
-  fmpStageRelWithMarks fmpStageControl fmpStageOpBase
+  fmpStageControl fmpStageOpBase
   fmpStageDallocaInput fmpStageDallocaFrontier fmpStageFmpStepsInvokePosition
   fmpStageFmpStepsLedgerRestrict fmpStageFmpStepsLedgerSaved
   fmpSourceRestoreCertificate fmpSourceSiteCuts fmpRestoreEraseCertified

@@ -13,7 +13,7 @@ Ancestors
   fmpReclaimDefs fmpAnalysisDefs fmpLowerDefs analysisSimDefs
   passSimulationDefs venomExecSemantics venomExecProps venomWf venomState
   venomInst finite_map words list rich_list fmpStageControlWalk fmpLowerIndexedProps
-  fmpStageRelWithMarks fmpStageOpCode venomExecProofs
+  fmpStageOpCode venomExecProofs
   fmpCoverInvokeIndex fmpStageBlockSimCode fmpRestoreEraseShape fmpRestoreErase
 
 (* The target's call stack mirrors the source's: each saved target frame

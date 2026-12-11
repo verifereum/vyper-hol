@@ -2,7 +2,7 @@
 Theory fmpStageCoverNormalize
 Ancestors
   fmpStageCoverInv fmpStageCoverBack fmpStageOpBase fmpStageSourceRestore
-  fmpStageRelWithMarks fmpRestoreEraseProps fmpRestoreRuntime
+  fmpStageRel fmpRestoreEraseProps fmpRestoreRuntime
   o1LowerDloadReadiness o1PassContract ptrDiscipline contextCodegenRel venomExecSemantics
   venomFnInstsProofs venomInst venomState finite_map words list
 

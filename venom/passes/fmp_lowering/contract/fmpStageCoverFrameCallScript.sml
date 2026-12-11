@@ -1,7 +1,7 @@
 (* Coverage at a call boundary, given a restored related source point. *)
 Theory fmpStageCoverFrameCall
 Ancestors
-  fmpStageInvokeCallMarks
+  fmpStageFmpSteps
   fmpStageCoverInv fmpStageCoverCall fmpStageRel
   ptrDiscipline contextCodegenRel ctxLookupAgreeHelpers
   o1ContractSimplifyCfgSrcFrame o1PassLift o1PassContract
@@ -37,7 +37,7 @@ Proof
     strip_assume_tac) >>
   drule_all (SRULE [] (Q.INST
     [`fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`,
-     `ivk'` |-> `ti`] fmp_stage_invoke_call_with_marks)) >>
+     `ivk'` |-> `ti`] fmp_stage_invoke_call)) >>
   strip_tac >>
   rename1 `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ t2 _` >>
   gvs[] >>

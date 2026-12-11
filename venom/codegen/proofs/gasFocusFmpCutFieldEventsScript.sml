@@ -15,7 +15,7 @@ Ancestors concretizeLayoutStageSimulation[qualified] frameDecoratedPrefix frameF
   gasFocusFmpCutInvokePush gasFocusFmpCutInvokePop frameInvokeReturn
   gasFocusFmpJumpPoint gasFocusFmpRetPoint gasFocusFmpCutJumpEntry gasFocusFmpGasPair
   gasFocusFmpCutEntryStatic gasFocusFmpStagePin fmpStepStructural unitTransformDefs words
-  fmpStageRelWithMarks fmpStageSourceRestore fmpStageReclaimSound[qualified]
+  fmpStageSourceRestore fmpStageReclaimSound[qualified]
   fmpStageFmpStepsRestoreIdle fmpRestoreEraseProps
   venomExecSemantics venomInst venomState list rich_list arithmetic finite_map
 

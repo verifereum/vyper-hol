@@ -17,8 +17,8 @@ Ancestors
   fmpStageOpCode
   fmpStageBlockSimEntryShape fmpStageBlockSimEntryAssembly cfgHelpers fnFrameStepsPhi
   fmpStageOpSteps fmpStageFmpSteps fmpStageRetStep fmpStageBlockSimCode fmpStageControl
-  fmpStageOpBase fmpStageRel fmpStageRelWithMarks
-  fmpStageSourceRestore fmpStageOpStepsMarks fmpStageFmpStepsRestoreMarks
+  fmpStageOpBase fmpStageRel
+  fmpStageSourceRestore
   fmpStageRetpcMarks fmpStageDallocaMarks
   ptrStaticDiscipline o1PassContract ptrDiscipline
   contextCodegenRel fmpReclaimDefs fmpAnalysisDefs passSimulationDefs
@@ -601,7 +601,7 @@ Proof
   drule_all block_step_facts >> strip_tac >>
   `?q. step_inst k C inst s = q` by simp[] >>
   `terminates q` by gvs[] >>
-  drule_all fmp_stage_restore_with_marks >>
+  drule_all fmp_stage_restore >>
   disch_then (qx_choosel_then [`n1`, `t1`, `lo1`] strip_assume_tac) >>
   imp_res_tac fmp_stage_rel_cur >>
   `active_inst fn' inst t1` by
@@ -725,7 +725,7 @@ Proof
   `~is_terminator inst.inst_opcode` by gvs[is_terminator_def] >>
   `?q. step_inst k C inst s = q` by simp[] >>
   `terminates q` by gvs[] >>
-  drule_all fmp_stage_restore_with_marks >>
+  drule_all fmp_stage_restore >>
   disch_then (qx_choosel_then [`n1`, `t1`, `lo1`] strip_assume_tac) >>
   imp_res_tac fmp_stage_rel_cur >>
   drule_all fmp_stage_invoke_target >> strip_tac >>
@@ -905,10 +905,10 @@ Proof
           rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[]) >>
       disch_then ACCEPT_TAC) >>
   Cases_on `inst.inst_opcode = DALLOCA`
-  >- (drule_all fmp_stage_restore_with_marks >>
+  >- (drule_all fmp_stage_restore >>
       disch_then (qx_choosel_then [`n1`, `t1`, `lo1`] strip_assume_tac) >>
       imp_res_tac fmp_stage_rel_cur >>
-      drule_all fmp_stage_dalloca_step_with_marks >>
+      drule_all fmp_stage_dalloca_step >>
       disch_then (qx_choosel_then [`s1`, `t3`] strip_assume_tac) >>
       qpat_x_assum `q = OK _` SUBST_ALL_TAC >>
       drule_all source_next_active >> strip_tac >>
@@ -946,7 +946,7 @@ Proof
           rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[]) >>
       disch_then ACCEPT_TAC) >>
   (`~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP]` by simp[] >>
-      drule_all fmp_stage_op_step_with_marks >> strip_tac >>
+      drule_all fmp_stage_op_step >> strip_tac >>
       `active_inst fn' inst t` by
         (irule fmp_stage_target_inst >> simp[] >> metis_tac[]) >>
       `inst' = inst` by metis_tac[active_inst_unique] >>

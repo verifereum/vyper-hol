@@ -3,7 +3,7 @@ Theory gasFocusFmpDallocaActive
 Ancestors
   gasFocusFmpCutSites gasFocusFmpDallocaLedger
   fmpStageFmpStepsDallocaFrame fmpStageFmpStepsLive fmpStageOpFrame
-  fmpStageReclaimSound fmpStageRel fmpStageRelWithMarks fmpLowerSequenceExec
+  fmpStageReclaimSound fmpStageRel fmpLowerSequenceExec
   o1LowerDloadRelocationKernel o1PassContract dftContractGas
   fmpSourceErasedPoint fmpStageFmpStepsRetpcErasedLive fmpRestoreEraseShape
   fmpRestoreEraseProps fmpRestoreErase fmpStepStack fmpStepAnalysis fmpStepSupply
@@ -95,10 +95,10 @@ Proof
      metis_tac[]) >>
   `EVERY (\v. ~MEM v (MAP (\r. r.fr_mark) regions)) [plus31;mask;aligned;runner;out]` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
-  mp_tac (SIMP_RULE bool_ss [COND_CLAUSES] (Q.INST [
-    `marked` |-> `T`, `tn` |-> `tn`, `t` |-> `t`, `t1` |-> `t1`,
+  mp_tac (Q.INST [
+    `tn` |-> `tn`, `t` |-> `t`, `t1` |-> `t1`,
     `p` |-> `sz + 31w`, `m` |-> `~31w`, `a` |-> `n2w z : 256 word`]
-      fmp_dalloca_frame_at_core)) >>
+      fmp_dalloca_frame_at) >>
   impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[])) >>
   fs[]
 QED

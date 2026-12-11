@@ -1,5 +1,5 @@
 Theory fmpStageFmpStepsDallocaSaved
-Ancestors fmpStageRel fmpStageRelWithMarks fmpStageReclaimSound fmpLedgerProps
+Ancestors fmpStageRel fmpStageReclaimSound fmpLedgerProps
   o1LowerDloadRelocationKernel finite_map list
 
 Theorem fmp_dalloca_value_extend:
@@ -54,11 +54,11 @@ Proof
 QED
 
 Theorem fmp_dalloca_frame_extend[local]:
-  (if marked then fmp_frame_rel else fmp_frame_rel) sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
   (!k v. FLOOKUP sm k = SOME v ==>
      FLOOKUP (sm |+ ((b,z),(c,id))) k = SOME v) /\
   w2n s.vs_fmp <= b /\ lo <= c ==>
-  (if marked then fmp_frame_rel else fmp_frame_rel) (sm |+ ((b,z),(c,id))) fmp0 raw0 eb elo lo
+  fmp_frame_rel (sm |+ ((b,z),(c,id))) fmp0 raw0 eb elo lo
     restored fn fn' PG G tv s t
 Proof
   strip_tac >>
@@ -85,8 +85,7 @@ Proof
       seed raw_base lo regions s.vs_fmp` by
     (rpt gen_tac >> strip_tac >> irule fmp_dalloca_frontier_extend >>
      simp[] >> qexists_tac `t` >> simp[]) >>
-  Cases_on `marked` >>
-  gvs[fmp_frame_rel_def, fmp_frame_rel_def] >>
+  gvs[fmp_frame_rel_def] >>
   qexistsl_tac [`infos`,`ctx`,`runner`] >> simp[] >>
   (conj_tac >- (irule fmp_dalloca_env_extend >> qexists `sm` >> simp[])) >>
   (conj_tac >- (irule fmp_dalloca_params_extend >> qexists `sm` >> simp[])) >>
@@ -103,31 +102,6 @@ Proof
   IF_CASES_TAC >> gvs[] >> qexists_tac `seed` >> simp[]
 QED
 
-Theorem fmp_dalloca_saved_extend_core:
-  !stk ts.
-  (if marked then fmp_saved_rel else fmp_saved_rel) C' sm fmp0 raw0 stk ts /\
-  EVERY (\f. w2n f.cf_state.vs_fmp <= b) stk /\
-  fmp_frame_lo fmp0 ts <= c /\
-  (!k v. FLOOKUP sm k = SOME v ==>
-     FLOOKUP (sm |+ ((b,z),(c,id))) k = SOME v) ==>
-  (if marked then fmp_saved_rel else fmp_saved_rel) C' (sm |+ ((b,z),(c,id))) fmp0 raw0 stk ts
-Proof
-  Cases_on `marked` >> Induct >> Cases_on `ts` >>
-  simp[fmp_saved_rel_def, fmp_saved_rel_def] >>
-  PairCases_on `h` >> simp[fmp_saved_rel_def, fmp_saved_rel_def] >>
-  gen_tac >> strip_tac >>
-  gvs[EVERY_DEF, fmp_frame_lo_def] >>
-  (conj_tac >-
-    (FIRST [
-       irule (SIMP_RULE (srw_ss()) [] (Q.INST [`marked` |-> `T`] fmp_dalloca_frame_extend)),
-       irule (SIMP_RULE (srw_ss()) [] (Q.INST [`marked` |-> `F`] fmp_dalloca_frame_extend))
-     ] >> simp[])) >>
-  first_x_assum irule >> simp[] >>
-  FIRST [qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac,
-         qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac] >>
-  simp[fmp_frame_rel_def, fmp_frame_rel_def] >> rpt strip_tac >> decide_tac
-QED
-
 Theorem fmp_dalloca_saved_extend:
   !stk ts.
   fmp_saved_rel C' sm fmp0 raw0 stk ts /\
@@ -137,37 +111,18 @@ Theorem fmp_dalloca_saved_extend:
      FLOOKUP (sm |+ ((b,z),(c,id))) k = SOME v) ==>
   fmp_saved_rel C' (sm |+ ((b,z),(c,id))) fmp0 raw0 stk ts
 Proof
-  mp_tac (Q.INST [`marked` |-> `F`] fmp_dalloca_saved_extend_core) >> simp[]
+  Induct >> Cases_on `ts` >>
+  simp[fmp_saved_rel_def, fmp_saved_rel_def] >>
+  PairCases_on `h` >> simp[fmp_saved_rel_def, fmp_saved_rel_def] >>
+  gen_tac >> strip_tac >>
+  gvs[EVERY_DEF, fmp_frame_lo_def] >>
+  (conj_tac >-
+    (irule fmp_dalloca_frame_extend >> simp[])) >>
+  first_x_assum irule >> simp[] >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[fmp_frame_rel_def, fmp_frame_rel_def] >> rpt strip_tac >> decide_tac
 QED
 
-Triviality fmp_dalloca_saved_core:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  (if marked then fmp_stage_rel else fmp_stage_rel) D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  (if marked then fmp_saved_rel else fmp_saved_rel) C'
-    (if z = 0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id)))
-    fmp0 raw0 stk ts
-Proof
-  strip_tac >>
-  `fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts` by
-    (Cases_on `marked` >> fs[]) >>
-  Cases_on `z = 0` >> simp[]
-  >- (Cases_on `marked` >> gvs[fmp_stage_rel_def, fmp_stage_rel_def]) >>
-  `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk` by
-    (drule_all fmp_stage_frame_sites >> simp[]) >>
-  `(if marked then fmp_saved_rel else fmp_saved_rel)
-      C' sm fmp0 raw0 stk ts` by
-    (Cases_on `marked` >> gvs[fmp_stage_rel_def, fmp_stage_rel_def]) >>
-  irule (SIMP_RULE bool_ss [COND_ID] fmp_dalloca_saved_extend_core) >>
-  fs[fmp_stage_rel_def] >> conj_tac
-  >- (rpt gen_tac >> Cases_on `k` >> Cases_on `v` >> strip_tac >>
-      simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> gvs[] >>
-      gvs[fmp_sites_ok_def] >>
-      qpat_x_assum `!b z c id. FLOOKUP sm _ = _ ==> _` drule >>
-      simp[] >> decide_tac) >>
-  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[fmp_frame_rel_def] >> rpt strip_tac >> simp[]
-QED
 Theorem fmp_dalloca_saved:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -176,16 +131,21 @@ Theorem fmp_dalloca_saved:
     (if z = 0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id)))
     fmp0 raw0 stk ts
 Proof
-  mp_tac (Q.INST [`marked` |-> `F`] fmp_dalloca_saved_core) >> simp[]
-QED
-
-Theorem fmp_dalloca_saved_with_marks:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts ==>
-  fmp_saved_rel C'
-    (if z = 0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id)))
-    fmp0 raw0 stk ts
-Proof
-  mp_tac (Q.INST [`marked` |-> `T`] fmp_dalloca_saved_core) >> simp[]
+  strip_tac >>
+  Cases_on `z = 0` >> simp[]
+  >- gvs[fmp_stage_rel_def] >>
+  `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk` by
+    (drule_all fmp_stage_frame_sites >> simp[]) >>
+  `fmp_saved_rel
+      C' sm fmp0 raw0 stk ts` by
+    gvs[fmp_stage_rel_def] >>
+  irule fmp_dalloca_saved_extend >>
+  fs[fmp_stage_rel_def] >> conj_tac
+  >- (rpt gen_tac >> Cases_on `k` >> Cases_on `v` >> strip_tac >>
+      simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> gvs[] >>
+      gvs[fmp_sites_ok_def] >>
+      qpat_x_assum `!b z c id. FLOOKUP sm _ = _ ==> _` drule >>
+      simp[] >> decide_tac) >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[fmp_frame_rel_def] >> rpt strip_tac >> simp[]
 QED

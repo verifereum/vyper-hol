@@ -3,7 +3,7 @@
 Theory gasFocusFmpCutJumpEntry
 Ancestors
   fmpStageOpCode gasFocusFmpJumpPoint gasFocusFmpStagePin fmpStageBlockSimEntryAssembly
-  fmpStageBlockSimEntryShape fnFrameStepsPhi fmpStageRel fmpStageRelWithMarks o1LowerDloadShared
+  fmpStageBlockSimEntryShape fnFrameStepsPhi fmpStageRel o1LowerDloadShared
   o1PassContract contextCodegenRel ptrDiscipline ptrStaticDiscipline
   venomWfProps venomWf venomInst venomExecProofs venomExecSemantics venomState
   finite_map list passSimulationDefs words
@@ -198,6 +198,6 @@ Proof
     `lbl` |-> `lbl`, `fmp0` |-> `fmp0`, `raw0` |-> `raw0`,
     `PG` |-> `PG`, `G` |-> `G`, `tn` |-> `tn`, `D` |-> `D`,
     `sm` |-> `sm`, `stk` |-> `stk`, `ts` |-> `ts`]
-    fmp_stage_block_entry_layout_with_marks) >>
+    fmp_stage_block_entry_layout) >>
   impl_tac >- (simp[] >> rpt conj_tac >> metis_tac[]) >> simp[]
 QED

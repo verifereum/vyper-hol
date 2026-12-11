@@ -1,6 +1,6 @@
 Theory fmpStageRetpcMarks
 Ancestors
-  fmpStageRelWithMarks fmpStageFmpStepsRetpcControl fmpStageFmpStepsRetpcFrame
+  fmpStageFmpStepsRetpcControl fmpStageFmpStepsRetpcFrame
   fmpStageFmpStepsRetpcPreservation fmpStageReclaimFresh fmpRestoreEraseEntry
   fmpRestoreEraseShape fmpSourceErasedPoint fmpStageOpBase fmpStageRel
   fmpReclaimDefs fmpLowerReclaimPlan fmpStageReclaimSound fmpStepLayout fmpRestoreErase fmpLowerDefs

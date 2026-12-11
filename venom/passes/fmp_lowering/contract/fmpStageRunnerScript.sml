@@ -30,8 +30,8 @@ Ancestors
   reachableFnSim
   frameGasEvents
   concretizeLayoutEntryFlags
-  o1PassContract venomPassSchedule venomCompilerTypes fmpStageRel fmpStageRelWithMarks
-  fmpStageInvokeCallMarks fmpStageFmpStepsRetCaller fmpStageFmpStepsEntryMarks
+  o1PassContract venomPassSchedule venomCompilerTypes fmpStageRel
+  fmpStageFmpStepsRetCaller
   fmpStageRunnerFacts fmpStageRunnerJump fmpStageFmpSteps fmpStageOpSteps fmpStageBlockSim
   fmpStageBlockSimCode
   fmpStageOpBase o1LowerDloadSourceEntry o1PassLift runInstsProps
@@ -160,7 +160,7 @@ Proof
   `?names. callee_first names C.ctx_functions` by
     metis_tac[fmp_stage_ctx_live] >>
   `C.ctx_entry <> SOME nm` by metis_tac[fmp_invoke_not_entry] >>
-  drule_all (unw fmp_stage_invoke_call_with_marks) >> strip_tac >>
+  drule_all (unw fmp_stage_invoke_call) >> strip_tac >>
   `callee.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
   `frame_reachable vs C
      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
@@ -217,7 +217,7 @@ Proof
        `<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
            cf_prov := G; cf_tvar := tn.t_var |>`] frame_reachable_ret) >>
      simp[] >> disch_then irule >> metis_tac[]) >>
-  drule_all (fmp_stage_invoke_return_with_marks
+  drule_all (fmp_stage_invoke_return
     |> Q.INST [`f` |->
          `<| cf_fn := fc0; cf_inst := ic0; cf_state := sc0;
              cf_params := pc0; cf_prov := gc0; cf_tvar := vc0 |>`]
@@ -456,7 +456,7 @@ Proof
   `enters_block fn s1 s1` by fs[] >>
   `frame_reachable vs C [] [] FEMPTY entry_taint fn i s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
-  drule_all (unw fmp_stage_entry_with_marks) >>
+  drule_all (unw fmp_stage_entry) >>
   disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bb'`, `fnT`]
     (map_every assume_tac o CONJUNCTS)) >>
   drule fmp_stage_rel_lowered >> strip_tac >>

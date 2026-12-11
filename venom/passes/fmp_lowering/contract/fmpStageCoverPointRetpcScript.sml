@@ -1,7 +1,6 @@
 (* RETPC expansion progress; packaging interfaces are hypotheses. *)
 Theory fmpStageCoverPointRetpc
 Ancestors
-  fmpStageRelWithMarks
   fmpStageCoverInv fmpStageCoverBack fmpStageCoverMem
   fmpStageRetpcMarks fmpStageFmpStepsRetpcControl fmpStageOpBase fmpStageControl fmpStageRel
   ptrDiscipline contextCodegenRel venomStepProps venomExecSemantics

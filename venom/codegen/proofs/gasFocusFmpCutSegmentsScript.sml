@@ -17,7 +17,7 @@ Ancestors
   fmpStageReclaimSound ptrStaticDiscipline arithmetic
   gasFocusFmpCutPureEffect gasFocusFmpCutMemoryEffect gasFocusFmpCutSharedEffect
   gasFocusFmpCutExternalEffect fmpStageOpBase fmpStageOpCode frameViewFacts passSimulationDefs
-  fmpStageRelWithMarks fmpRestoreEraseShape fmpRestoreErasePlan fmpRestoreEraseProps
+  fmpRestoreEraseShape fmpRestoreErasePlan fmpRestoreEraseProps
   fmpSourceErasedPoint fmpStageFmpStepsRetpcErasedLive[qualified]
 
 (* Ordinary instructions have no reclaim prefix, so the related target cursor

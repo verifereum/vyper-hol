@@ -2,7 +2,7 @@
 Theory gasFocusFmpCutInvokePush
 Ancestors fmpStageCallArity[qualified] contextActiveInstProps
   gasFocusFmpCutInvokeSite gasFocusFmpStagePin fmpStageFmpStepsInvokePosition
-  fmpStageFmpStepsCallAbi fmpStageRel fmpStageRelWithMarks fmpLowerDefs fmpAnalysisDefs
+  fmpStageFmpStepsCallAbi fmpStageRel fmpLowerDefs fmpAnalysisDefs
   fmpAnalysisProps fcgBridge fcgDefs concretizeStageLookup fmpStepBridge
   venomPassSchedule venomFnScheduleRunner venomFnScheduleRunnerProps
   dftGasToListReachBoundary venomInstIdsProps venomExecProofs

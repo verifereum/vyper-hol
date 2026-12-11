@@ -1,6 +1,5 @@
 Theory fmpStageFmpStepsRestoreIdle
 Ancestors
-  fmpStageRelWithMarks
   venomPassDispatcher fmpRestoreCheck
   fmpStageRel fmpRestoreErasePlan fmpRestoreEraseShape fmpRestoreErase
   fmpLowerReclaimPlan fmpLowerDefs fmpReclaimDefs venomExecProps

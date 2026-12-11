@@ -1,6 +1,6 @@
 Theory requestCutFmpCursor
 Ancestors
-  fmpStageRelWithMarks fmpStageKeptPointOrigin
+  fmpStageKeptPointOrigin
   fmpStageBlockSimCode
   fmpStageCoverInv fmpStageCoverMem fmpStageOpSteps fmpStageOpBase
   fmpStageControl fmpCoverInvokeIndex fmpStageRel fmpReclaimDefs fmpAnalysisDefs

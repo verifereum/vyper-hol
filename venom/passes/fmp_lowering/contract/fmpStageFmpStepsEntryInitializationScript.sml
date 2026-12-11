@@ -7,7 +7,7 @@ Ancestors
   fmpLowerSequenceExec o1PassContract o1LowerDloadShared
   o1LowerDloadRelocationKernel unitTransformDefs ptrDiscipline
   fmpEntryRootPhase fmpStepShape fmpStepRestrictions venomLayout venomInst
-  irSupply relation fmpRestoreErase fmpStageRelWithMarks
+  irSupply relation fmpRestoreErase
 
 Triviality fmp_context_entry_frame:
   o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
@@ -85,7 +85,7 @@ Proof
   simp[ld_shared_agree_def]
 QED
 
-Theorem fmp_run_context_entry_with_marks:
+Theorem fmp_run_context_entry:
   lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
   fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
   first_block_no_preds fn /\
@@ -198,34 +198,4 @@ Proof
      simp[fmp_entry_floor_witness_def] >> strip_tac >> gvs[get_instruction_def] >>
      gvs[mk_inst_def]) >>
   gvs[update_var_def, venom_state_component_equality]
-QED
-
-Theorem fmp_run_context_entry:
-  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
-  fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
-  first_block_no_preds fn /\
-  entry_fn_no_params fn' /\ fmp_stage_lowered infos ctx runner fn fn' /\
-  fn_is_context_entry ctx fn /\
-  o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
-  max_live_eom C4 = SOME eom /\ fmp_variant_room (SOME fmp) C4 v /\
-  (!l end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) /\
-  s = (v with <|vs_fmp := fmp; vs_initial_fmp := fmp;
-               vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) ==>
-  ?bb p t seed.
-    lookup_block lbl fn'.fn_blocks = SOME bb /\
-    (!k. fmp_target_run k C4 fn.fn_name
-      (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) p t) /\
-    fmp_stage_rel D C4 FEMPTY (w2n v.vs_initial_fmp) (w2n fmp) eom F
-      [] [] FEMPTY entry_taint fn s seed t [] /\
-    ((p = 0 /\ t = (v with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) \/
-     (p = 1 /\ ?id bound runner tail.
-        bb.bb_instructions = mk_inst id INITIAL_FMP [Lit bound] [runner]::tail /\
-        t = (update_var runner (n2w (initial_fmp_value (w2n v.vs_initial_fmp) (w2n bound))) v)
-            with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 1|>))
-Proof
-  strip_tac >>
-  mp_tac fmp_run_context_entry_with_marks >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choosel_then [`bb`, `p`, `t`, `seed`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`bb`, `p`, `t`, `seed`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

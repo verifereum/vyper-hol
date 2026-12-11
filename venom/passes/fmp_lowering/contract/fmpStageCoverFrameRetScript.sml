@@ -4,8 +4,7 @@
    resumed caller is not halted. *)
 Theory fmpStageCoverFrameRet
 Ancestors
-  fmpStageRelWithMarks
-  fmpStageCoverInv fmpStageCoverCall fmpStageFmpStepsRetCaller fmpStageOpBase
+  fmpStageCoverInv fmpStageCoverCall fmpStageFmpSteps fmpStageOpBase
   fmpStageRel ptrDiscipline o1PassContract contextCodegenRel
   lowerDloadPtrRawReachable o1ContractSimplifyCfgSrcFrame o1PassLift
   simplifyCfgAvailability unitTransformDefs passSimulationDefs venomExecSemantics venomState
@@ -47,7 +46,7 @@ Proof
   strip_tac >>
   drule_all (SRULE [] (Q.INST [`k` |-> `0`, `rinst'` |-> `ri`,
     `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`]
-    fmp_stage_invoke_return_with_marks)) >>
+    fmp_stage_invoke_return)) >>
   strip_tac >>
   qpat_x_assum `!k'. step_inst _ _ _ _ = _` (qspec_then `fuel` assume_tac) >>
   gvs[] >>

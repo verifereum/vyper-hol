@@ -1,7 +1,6 @@
 (* Source progress and the residual-run coverage constructor. *)
 Theory fmpStageCoverPointBase
 Ancestors
-  fmpStageRelWithMarks
   fmpStageCoverNormalize
   fmpStageCoverInv fmpStageOpBase fmpStageRel
   o1LowerDloadReadiness o1PassContract ptrDiscipline contextCodegenRel

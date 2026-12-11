@@ -2,7 +2,6 @@
    Restoring at a control point is a zero-step normalization. *)
 Theory fmpStageCoverFramePoint
 Ancestors
-  fmpStageRelWithMarks
   fmpStageCoverNormalize
   fmpStageBlockSimCode
   fmpCoverInvokeIndex

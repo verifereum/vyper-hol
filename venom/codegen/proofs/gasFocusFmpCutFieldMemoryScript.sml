@@ -21,7 +21,7 @@ Ancestors
   gasFocusFmpCutSourceReturn gasFocusFmpCutInvokePop gasFocusFmpCutPointMemory
   concretizePtrCoverageStaticMemReachability fmpStageFmpStepsEntryState
   fmpStageBlockSimCode fmpStageOpCode gasFocusFmpCutInvokeSite
-  fmpStageRelWithMarks fmpStageSourceRestore fmpStageReclaimSound[qualified]
+  fmpStageSourceRestore fmpStageReclaimSound[qualified]
   fmpRestoreEraseProps fmpRestoreRuntime venomFnInstsProofs venomInstProps
 
 Triviality cut_normalize_point:

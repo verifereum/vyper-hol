@@ -1,9 +1,8 @@
 (* Zero/one-step normalization at a restore-relevant source point. *)
 Theory fmpStageCoverRestore
 Ancestors
-  fmpStageRelWithMarks
   fmpStageBlockSimCode
-  fmpStageCoverPointBase fmpStageFmpStepsRestoreMarks fmpStageCoverInv fmpStageRel
+  fmpStageCoverPointBase fmpStageFmpSteps fmpStageCoverInv fmpStageRel
   venomExecSemantics venomState venomInst finite_map words list
 
 Theorem fmp_cov_point_restore:
@@ -38,7 +37,7 @@ Theorem fmp_cov_point_restore:
     (w2n fmp) eom T stk PG G tn fn s lo1 t ts)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule fmp_stage_restore_with_marks >> simp[] >>
+  drule fmp_stage_restore >> simp[] >>
   disch_then drule_all >> strip_tac >>
   Cases_on `n = 0`
   >- (disj2_tac >> `t1 = t` by metis_tac[fmp_target_run_zero] >>

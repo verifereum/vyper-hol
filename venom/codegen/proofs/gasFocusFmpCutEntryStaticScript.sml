@@ -2,7 +2,7 @@
 Theory gasFocusFmpCutEntryStatic
 Ancestors
   gasFocusFmpStagePin fmpStageFmpStepsEntryInitialization
-  fmpStageRelWithMarks o1PassContract o1LowerDloadSourceEntry
+  fmpStageRel o1PassContract o1LowerDloadSourceEntry
   venomState venomInst unitTransformDefs finite_map words list venomLayout
 
 Theorem focus_fmp_cut_entry_static:
@@ -50,7 +50,7 @@ Proof
                   `ctx` |-> `ctx`, `infos` |-> `infos`, `runner` |-> `runner`,
                   `fn` |-> `fn`, `fn'` |-> `fn'`, `C4` |-> `C4`,
                   `D` |-> `D`, `eom` |-> `eom`]
-    fmp_run_context_entry_with_marks) >>
+    fmp_run_context_entry) >>
   impl_tac >- (gvs[venom_state_component_equality] >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`bb`, `p`, `t`, `seed`]
     (map_every assume_tac o CONJUNCTS)) >>

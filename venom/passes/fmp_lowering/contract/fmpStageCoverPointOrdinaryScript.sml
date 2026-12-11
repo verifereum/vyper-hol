@@ -1,8 +1,7 @@
 (* Progress over kept instructions, including revert-forward tails. *)
 Theory fmpStageCoverPointOrdinary
 Ancestors
-  fmpStageRelWithMarks
-  fmpStageFmpStepsInvokePosition fmpStageOpStepsMarks
+  fmpStageFmpStepsInvokePosition
   fmpStageCoverInv fmpStageCoverBack fmpStageCoverMem
   fmpStageOpSteps fmpStageOpBase fmpStageControl fmpStageRel
   o1PassContract ptrDiscipline contextCodegenRel lowerDloadPtrRawReachable
@@ -148,7 +147,7 @@ Proof
   `step_inst fuel C inst s = step_inst fuel C inst s` by simp[] >>
   `w2n vs'.vs_initial_fmp = w2n vs'.vs_initial_fmp /\
    w2n fmp = w2n fmp` by simp[] >>
-  drule_all fmp_stage_op_step_with_marks >> strip_tac >>
+  drule_all fmp_stage_op_step >> strip_tac >>
   `inst' = inst` by
     (drule_all active_inst_block_lookup >> strip_tac >> gvs[]) >>
   `r' = OK t2` by metis_tac[step_inst_non_invoke] >>

@@ -1,6 +1,5 @@
 Theory fmpStageFmpStepsRestoreFrame
 Ancestors
-  fmpStageRelWithMarks
   venomPassDispatcher
   fmpStageRel fmpLowerSequenceExec fmpStageFmpStepsLedgerRestrict
   fmpReclaimDefs fmpAnalysisDefs fmpRestoreErase livenessDefs

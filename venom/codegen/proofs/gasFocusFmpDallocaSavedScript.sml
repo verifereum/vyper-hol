@@ -1,7 +1,7 @@
 (* The allocation extends the site map above every suspended frame. *)
 Theory gasFocusFmpDallocaSaved
 Ancestors fmpStageFmpStepsDallocaSaved[qualified]
-  gasFocusFmpCutSites fmpStageRel fmpStageRelWithMarks o1LowerDloadRelocationKernel
+  gasFocusFmpCutSites fmpStageRel o1LowerDloadRelocationKernel
   o1PassContract o1SafeUpto lowerDloadPtrRawReachable unitTransformDefs
   venomState venomInst finite_map list pair words
 
@@ -36,8 +36,7 @@ Proof
   gvs[fmp_stage_rel_def, fmp_stage_rel_def] >>
   `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk` by
     (drule dalloca_saved_fmp_bound >> simp[] >> fs[fmp_frame_rel_def]) >>
-  irule (SIMP_RULE bool_ss [COND_CLAUSES]
-    (Q.INST [`marked` |-> `T`] fmpStageFmpStepsDallocaSavedTheory.fmp_dalloca_saved_extend_core)) >>
+  irule fmpStageFmpStepsDallocaSavedTheory.fmp_dalloca_saved_extend >>
   simp[] >>
   conj_tac
   >- (rpt gen_tac >> Cases_on `k` >> Cases_on `v` >> strip_tac >>

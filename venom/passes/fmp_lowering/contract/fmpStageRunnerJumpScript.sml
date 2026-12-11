@@ -2,7 +2,7 @@ Theory fmpStageRunnerJump
 Ancestors
   fmpStageBlockSimEntryAssembly fmpStageBlockSimCode fmpStageOpCode
   fmpStageRunnerFacts fmpStageOpBase concretizeLayoutEntryFlags
-  o1LowerDloadSourceEntry o1PassContract fmpStageRel fmpStageRelWithMarks contextCodegenRel
+  o1LowerDloadSourceEntry o1PassContract fmpStageRel contextCodegenRel
   ptrDiscipline venomExecProofs venomExecSemantics venomWf venomState venomInst
   analysisSimDefs passSimulationDefs unitTransformDefs words list
 
@@ -43,7 +43,7 @@ Proof
   drule_all ld_terminating_run_entry >> strip_tac >>
   drule_all_then
     (qx_choosel_then [`u`,`n`,`t1`,`next_lo`,`bt`] (MAP_EVERY assume_tac o CONJUNCTS))
-    (unw fmp_stage_block_entry_prefix_with_marks) >>
+    (unw fmp_stage_block_entry_prefix) >>
   `frame_reachable vs C stk PG (entry_prov fn (jump_to lbl sb) G)
      (entry_taint_vars fn (jump_to lbl sb) tn) fn i s1` by
     (irule frame_reachable_block >> simp[] >>

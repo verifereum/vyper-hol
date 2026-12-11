@@ -13,7 +13,7 @@
  *)
 Theory fmpStageCoverStep
 Ancestors
-  fmpStageFmpStepsEntryMarks fmpRestoreEraseShape
+  fmpStageFmpSteps fmpRestoreEraseShape
   fmpStageBlockSimCode fmpStageCoverRun fmpStageCoverPoint fmpStageCoverFramePoint
   o1LowerDloadSourceEntry
   fmpStageCoverInv fmpStageCoverCall
@@ -61,7 +61,7 @@ Proof
      simp[fmp_strip_wf_function, fmp_strip_first_block_no_phi]) >>
   gvs[] >>
   drule_all fmp_stage_back_entry >> strip_tac >>
-  drule_all fmp_stage_entry_with_marks >>
+  drule_all fmp_stage_entry >>
   disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bt`, `target_fn`]
     (map_every assume_tac o CONJUNCTS)) >>
   `target_fn = fn'` by gvs[] >>
