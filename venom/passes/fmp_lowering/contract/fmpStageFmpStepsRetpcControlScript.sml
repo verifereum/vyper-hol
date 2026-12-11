@@ -30,7 +30,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem fmp_retpc_lowered_info[local]:
+Theorem fmp_retpc_lowered_info:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE ==>
   canonical_param_prefix fn /\ ?info. FLOOKUP infos fn.fn_name = SOME info

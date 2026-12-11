@@ -1,5 +1,6 @@
 Theory gasFocusFmpRetpcPoint
 Ancestors
+  fmpStageFmpStepsRetpcErasedLive[qualified] lowerDloadSafetyRetpcEffects[qualified]
   gasFocusFmpStagePin fmpStageFmpStepsRetpcControl
   fmpStageFmpStepsRetpcPreservation fmpStageFmpStepsRetpcFrame
   fmpStageFmpStepsRetpcLayout fmpStageFmpStepsRetpcPrefix
@@ -140,10 +141,7 @@ Proof
      `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >>
      fs[] >> metis_tac[MEM]) >>
   `canonical_param_prefix fn /\ ?info. FLOOKUP infos fn.fn_name = SOME info` by
-    (qpat_x_assum `fmp_stage_lowered infos ctx runner fn fn'` mp_tac >>
-     simp[fmp_stage_lowered_def] >> strip_tac >>
-     gvs[fmp_lower_function_with_info_def, fmp_lower_input_def, AllCaseEqs()] >>
-     goal_assum ACCEPT_TAC) >>
+    (drule_all fmp_retpc_lowered_info >> simp[]) >>
   drule_all fmp_retpc_user_arity >> strip_tac >>
   drule_all fmp_retpc_split_location >> strip_tac >>
   qpat_x_assum `pc' = SOME inst` SUBST_ALL_TAC >>
@@ -211,12 +209,21 @@ Proof
     (Cases_on `fmp_stage_root infos ctx fn = NONE`
      >- (fs[] >>
          `fmp_env_rel sm fn
-            (live_vars_at (liveness_analyze fn) s.vs_current_bb (SUC s.vs_inst_idx))
+            (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+              s.vs_current_bb (fmp_erased_index entry.bb_instructions (SUC s.vs_inst_idx)))
             (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
             (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1` by
-           (qpat_assum `t1 = _` SUBST1_TAC >> qpat_assum `s1 = _` SUBST1_TAC >>
-            irule fmpStageFmpStepsRetpcStateTheory.fmp_retpc_env_step >>
-            rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
+           (drule_all fmpStageFmpStepsRetpcStateTheory.fmp_retpc_prov >>
+            strip_tac >>
+            qpat_assum `t1 = _` SUBST1_TAC >> qpat_assum `s1 = _` SUBST1_TAC >>
+            simp[Once lowerDloadSafetyRetpcEffectsTheory.ld_retpc_taint] >>
+            irule fmpStageFmpStepsRetpcStateTheory.fmp_retpc_env_next >>
+            first_assum (irule_at Any) >> simp[] >>
+            qx_gen_tac `live_var` >> strip_tac >>
+            mp_tac (Q.INST [`s` |-> `s`, `bb` |-> `entry`, `inst` |-> `inst`,
+                            `pc` |-> `pc`, `v` |-> `live_var`]
+                 fmpStageFmpStepsRetpcErasedLiveTheory.fmp_retpc_erased_live_back) >>
+            fs[] >> metis_tac[]) >>
          simp[fmp_frame_rel_def] >> qexistsl [`infos`, `ctx`, `runner`] >>
          gvs[fmp_stage_roots_def, update_var_def, fmp_params_rel_def] >>
          rpt gen_tac >> disch_tac >>
