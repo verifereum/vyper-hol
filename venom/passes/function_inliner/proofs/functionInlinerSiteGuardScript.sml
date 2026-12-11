@@ -426,7 +426,7 @@ Theorem inl_active_pre_fmp:
   fmp_free_ctx C /\ MEM fn C.ctx_functions /\ active_inst fn i s ==>
   pre_fmp_opcode i.inst_opcode
 Proof
-  simp[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
+  simp[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   metis_tac[active_inst_mem_fn_insts]
 QED
 

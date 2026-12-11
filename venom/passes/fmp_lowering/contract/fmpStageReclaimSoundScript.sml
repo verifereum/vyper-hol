@@ -62,7 +62,7 @@ Proof
   `MEM inst (fn_insts fn)` by
     (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
-  gvs[o1_fn_row_def, pre_fmp_ops_def, pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  gvs[o1_fn_row_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   metis_tac[]
 QED
 
@@ -423,7 +423,7 @@ QED
 Theorem reclaim_analyze_support[local]:
   fmp_base_analyze (fn_insts fn) = SOME env /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  pre_fmp_ops fn ==>
+  pre_fmp_syntax_ok fn ==>
   !v id. MEM id (fmp_bases env v) ==> v IN fn_pv P fn
 Proof
   simp[fmp_base_analyze_def] >> strip_tac >> gvs[] >>
@@ -431,7 +431,7 @@ Proof
   drule_at (Pos last) reclaim_iter_support >>
   disch_then (qspecl_then [`fn`, `P`] mp_tac) >>
   impl_tac
-  >- (gvs[fmp_bases_def, pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def,
+  >- (gvs[fmp_bases_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def,
            EVERY_MEM] >> metis_tac[]) >> simp[]
 QED
 
@@ -514,7 +514,7 @@ QED
 Theorem fmp_stage_covers_step:
   fmp_base_analyze (fn_insts fn) = SOME env /\ fn_static_ptr_ok P fn /\
   fn_inst_wf fn /\ EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  pre_fmp_ops fn /\
+  pre_fmp_syntax_ok fn /\
   wf_function fn /\ active_inst fn inst s /\
   ~is_terminator inst.inst_opcode /\
   ~MEM inst.inst_opcode [INVOKE; DALLOCA; PHI] /\

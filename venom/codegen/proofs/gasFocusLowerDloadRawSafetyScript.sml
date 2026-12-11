@@ -155,7 +155,7 @@ Theorem ld_focus_actual_raw_safety:
     dload_headroom_ok C' fn inst s
 Proof
   strip_tac >> drule_all ld_focus_stage_suppliers >> strip_tac >>
-  `EVERY pre_fmp_ops C.ctx_functions` by
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
   `ctx_has_dalloca C' ==> ctx_has_dalloca C` by
     metis_tac[lower_dload_stage_no_dalloca] >>
@@ -553,7 +553,7 @@ Resume ld_focus_actual_raw_safety[singleton_residual]:
   drule ld_sync_active >> simp[HD] >> strip_tac >>
   `MEM inst (fn_insts source)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM source C.ctx_functions` by metis_tac[ld_sync_head] >>
-  `pre_fmp_ops source` by fs[EVERY_MEM] >>
+  `pre_fmp_syntax_ok source` by fs[EVERY_MEM] >>
   `ld_global lo A (f::fs)` by simp[] >>
   `s.vs_gas_readings = t.vs_gas_readings` by metis_tac[] >>
   qpat_assum `o1_ptr_safe_upto _ _ _ _ _`
@@ -844,7 +844,7 @@ Resume ld_focus_actual_raw_safety[singleton_fresh_pack]:
 QED
 
 Resume ld_focus_actual_raw_safety[singleton_data_external]:
-  `pre_fmp_opcode inst.inst_opcode` by fs[pre_fmp_ops_def, EVERY_MEM] >>
+  `pre_fmp_opcode inst.inst_opcode` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `fn_ptr_ok P source` by metis_tac[ld_sync_ptr_ok] >>
   `inst.inst_opcode <> MEMTOP` by fs[fn_ptr_ok_def] >>
   `step_inst_base inst t = OK u` by metis_tac[step_inst_non_invoke] >>

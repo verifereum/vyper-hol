@@ -149,7 +149,7 @@ Theorem fmp_cut_event_point[local]:
   active_inst fn inst s ==>
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   o1_fn_shape C fn /\ wf_function fn /\ ssa_form fn /\
-  make_ssa_input_ok fn /\ pre_fmp_ops fn /\ all_reachable fn /\
+  make_ssa_input_ok fn /\ pre_fmp_syntax_ok fn /\ all_reachable fn /\
   fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\ ~s.vs_halted /\
   access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
   (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
@@ -164,7 +164,7 @@ Proof
    fn.fn_fmp_signature = NONE` by fs[o1_ctx_shape_def, fmp_free_ctx_def,EVERY_MEM] >>
   `wf_function fn /\ opaque_use_ok fn` by
     fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
-  `make_ssa_input_ok fn /\ pre_fmp_ops fn` by fs[o1_fn_row_def] >>
+  `make_ssa_input_ok fn /\ pre_fmp_syntax_ok fn` by fs[o1_fn_row_def] >>
   `all_reachable fn` by fs[make_ssa_input_ok_def] >>
   `~s.vs_halted` by metis_tac[frame_reachable_not_halted] >>
   simp[] >>
@@ -180,7 +180,7 @@ Proof
 QED
 
 Theorem fmp_cut_event_active_index[local]:
-  active_inst fn i s /\ wf_function fn /\ pre_fmp_ops fn /\
+  active_inst fn i s /\ wf_function fn /\ pre_fmp_syntax_ok fn /\
   fn.fn_fmp_signature = NONE /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C4.ctx_functions = SOME fn4 /\
@@ -203,7 +203,7 @@ Proof
     (simp[fn_insts_def] >> irule venomFnInstsProofsTheory.mem_fn_insts_blocks >>
      qexists_tac `bb` >> simp[EL_MEM]) >>
   `pre_fmp_opcode (EL last bb.bb_instructions).inst_opcode` by
-    fs[pre_fmp_ops_def, EVERY_MEM] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `(EL last bb.bb_instructions).inst_opcode <> DALLOCA /\
    (EL last bb.bb_instructions).inst_opcode <> INVOKE /\
    (EL last bb.bb_instructions).inst_opcode <> RETPC_PARAM` by
@@ -232,7 +232,7 @@ Proof
 QED
 
 Theorem fmp_cut_event_silent_successor[local]:
-  o1_ctx_shape C4 /\ wf_function fn /\ pre_fmp_ops fn /\
+  o1_ctx_shape C4 /\ wf_function fn /\ pre_fmp_syntax_ok fn /\
   fn.fn_fmp_signature = NONE /\ active_inst fn j s1 /\
   lookup_function fn.fn_name C4.ctx_functions = SOME fn4 /\
   lookup_block t.vs_current_bb fn4.fn_blocks = SOME bb4 /\
@@ -330,7 +330,7 @@ QED
 Theorem fmp_cut_event_jump_cursor[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering) (o1_walk_view rpolicy 3) C C' /\
   o1_fn_shape C fn /\ o1_ctx_shape C' /\ ssa_form fn /\ make_ssa_input_ok fn /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ opaque_use_ok fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ opaque_use_ok fn /\
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   callee_first names C.ctx_functions /\
@@ -636,7 +636,7 @@ Proof
           (drule_all_then strip_assume_tac) fmp_cut_event_point) >>
       `ie'.inst_opcode = RET` by
         (`MEM ie' (fn_insts callee)` by metis_tac[active_inst_mem_fn_insts] >>
-         drule step_inst_intret_opcodes >> fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM]) >>
+         drule step_inst_intret_opcodes >> fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM]) >>
       qpat_assum `fmp_stage_rel D C4 sme _ _ _ T (_::_) _ Ge tne callee sr le te _`
         (mp_then (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
           (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`) o SRULE [])
@@ -784,7 +784,7 @@ Proof
       drule_all fmp_cut_event_point >> strip_tac >>
       `i.inst_opcode = RET` by
         (`MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-         drule step_inst_intret_opcodes >> fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM]) >>
+         drule step_inst_intret_opcodes >> fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM]) >>
       drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`)
         focus_fmp_cut_restore_prefix >>
       disch_then (qspecl_then [`vs`, `rp`, `n`, `i`, `C`] mp_tac) >>
@@ -1241,7 +1241,7 @@ Proof
   `o1_fn_shape C3 fn` by fs[EVERY_MEM] >>
   `wf_function fn /\ entry_fn_no_params fn /\ first_block_no_phi fn /\ first_block_no_preds fn` by
     fs[o1_fn_shape_def] >>
-  `ALL_DISTINCT (fn_labels fn) /\ fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn` by
+  `ALL_DISTINCT (fn_labels fn) /\ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn` by
     fs[wf_function_def, fmp_free_ctx_def, EVERY_MEM] >>
   drule_all focus_fmp_selected_root_pin >>
   disch_then (qx_choose_then `fn4` (qx_choose_then `infos` (qx_choose_then `ctx`

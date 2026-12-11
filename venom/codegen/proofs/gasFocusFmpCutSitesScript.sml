@@ -32,15 +32,15 @@ QED
 
 Theorem cut_sites_source_point[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  EVERY pre_fmp_ops C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   raw_reachable vs C fn inst s /\ inst.inst_opcode <> ALLOCA /\
   (pre_fmp_opcode inst.inst_opcode \/ (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn))
 Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
-  gvs[o1_fn_row_def, pre_fmp_ops_def] >>
-  metis_tac[pre_fmp_syntax_ok_def, EVERY_MEM, active_inst_mem_fn_insts]
+  gvs[o1_fn_row_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
+  metis_tac[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, active_inst_mem_fn_insts]
 QED
 
 Theorem cut_sites_dalloca_growth[local]:
@@ -65,7 +65,7 @@ Theorem cut_sites_invariant[local]:
     frame_reachable vs C stk PG G tn fn inst s ==>
     !n raw0.
       o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-      EVERY pre_fmp_ops C.ctx_functions /\
+      EVERY pre_fmp_syntax_ok C.ctx_functions /\
       raw0 = w2n vs.vs_fmp /\
       (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                    dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
@@ -197,7 +197,7 @@ Finalise cut_sites_invariant[local]
 
 Theorem focus_fmp_frame_sites_upto:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  EVERY pre_fmp_ops C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\

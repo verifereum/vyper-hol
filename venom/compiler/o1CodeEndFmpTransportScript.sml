@@ -122,7 +122,7 @@ Proof
   Cases_on `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE`
   >- (drule_all fmp_stage_invoke_inst >> gvs[get_instruction_def]) >>
   `pre_fmp_opcode (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by
-    fs[pre_fmp_ops_def, EVERY_MEM] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   mp_tac (Q.INST [`inst` |-> `EL s.vs_inst_idx bb.bb_instructions`,
                   `idx` |-> `s.vs_inst_idx`, `lbl` |-> `s.vs_current_bb`]
             fmp_stage_kept_inst) >>
@@ -875,7 +875,7 @@ Proof
        MEM j (fn_insts_blocks f.fn_blocks)` by
     (drule (REWRITE_RULE [Once (GSYM AND_IMP_INTRO)] fmp_lower_blocks_protected) >>
      disch_then (qspecl_then [`x`, `d`] mp_tac) >>
-     fs[pre_fmp_ops_def, fn_insts_def, EVERY_MEM] >> metis_tac[]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_insts_def, EVERY_MEM] >> metis_tac[]) >>
   `!i. MEM i (OPTION_TO_LIST oldpc) ==>
        MEM i (fn_insts_blocks f.fn_blocks) /\ i.inst_opcode = RETPC_PARAM` by
     (qpat_assum `split_fmp_entry f = _` (fn layout =>
@@ -902,7 +902,7 @@ QED
 *)
 Theorem fmp_lowered_protected_origin:
   fmp_stage_lowered infos ctx runner f g /\
-  pre_fmp_ops f /\ MEM d (fn_insts f) /\ MEM x d.inst_outputs /\ d.inst_opcode = ADD /\
+  pre_fmp_syntax_ok f /\ MEM d (fn_insts f) /\ MEM x d.inst_outputs /\ d.inst_opcode = ADD /\
   (!i. MEM i (fn_insts f) /\ MEM x i.inst_outputs ==> i = d) /\
   (!i. MEM i (fn_insts f) /\ MEM (Var x) i.inst_operands ==> i.inst_opcode = CODECOPY) /\
   MEM j (fn_insts g) /\ (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
@@ -950,7 +950,7 @@ Proof
        MEM j (fn_insts_blocks f.fn_blocks)` by
     (drule (REWRITE_RULE [Once (GSYM AND_IMP_INTRO)] fmp_lower_blocks_protected) >>
      disch_then (qspecl_then [`x`, `d`] mp_tac) >>
-     fs[pre_fmp_ops_def, fn_insts_def, EVERY_MEM] >> metis_tac[]) >>
+     fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_insts_def, EVERY_MEM] >> metis_tac[]) >>
   `!i. MEM i (OPTION_TO_LIST oldpc) ==>
        MEM i (fn_insts_blocks f.fn_blocks) /\ i.inst_opcode = RETPC_PARAM` by
     (qpat_assum `split_fmp_entry f = _` (fn layout =>
@@ -1250,7 +1250,7 @@ Proof
   (drule_all fmp_lower_blocks_origin >> strip_tac
    >- (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
        `pre_fmp_opcode src_inst.inst_opcode` by
-         (fs[pre_fmp_ops_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
+         (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
           metis_tac[]) >>
        gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
        metis_tac[]) >>
@@ -1263,7 +1263,7 @@ Proof
 QED
 *)
 Theorem fmp_code_end_inst_origin[local]:
-  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_ops f /\ ssa_form f /\
+  fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
   MEM j (fn_insts g) /\
   ((j.inst_opcode = ADD /\ ?op. j.inst_operands = [op; Label "code_end"]) \/
    (j.inst_opcode = ASSIGN /\ ?y. j.inst_operands = [Var y] /\ code_end_var f y)) ==>
@@ -1298,7 +1298,7 @@ Proof
     >~ [`fmp_lower_inst _ _ _ _ _ = SOME _`]
     >- (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
         `pre_fmp_opcode src_inst.inst_opcode` by
-          (fs[pre_fmp_ops_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
+          (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
            metis_tac[]) >>
         gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
         metis_tac[]) >>
@@ -1312,7 +1312,7 @@ QED
 
 Theorem fmp_code_end_var_backward:
   !g x. code_end_var g x ==> !infos ctx runner f.
-    fmp_stage_lowered infos ctx runner f g /\ pre_fmp_ops f /\ ssa_form f ==>
+    fmp_stage_lowered infos ctx runner f g /\ pre_fmp_syntax_ok f /\ ssa_form f ==>
     code_end_var f x
 Proof
   Induct_on `code_end_var` >> rpt strip_tac
@@ -1329,7 +1329,7 @@ QED
 Theorem fmp_lowered_protected_lifetime[local]:
   fmp_stage_lowered infos ctx runner f g /\
   (fn_is_context_entry ctx f ==> entry_fn_no_params f) /\
-  wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_ops f /\ ssa_form f /\
+  wf_function f /\ fn_inst_ids_distinct g /\ pre_fmp_syntax_ok f /\ ssa_form f /\
   (!x. code_end_var f x ==>
     ?d op. MEM d (fn_insts f) /\ d.inst_opcode = ADD /\
       d.inst_operands = [op; Label "code_end"] /\ d.inst_outputs = [x] /\
@@ -1549,7 +1549,7 @@ Proof
     pre_fmp_opcode j.inst_opcode /\ j.inst_opcode <> DALLOCA /\
     j.inst_opcode <> ALLOCA` >>
   `EVERY (\g. EVERY good (fn_insts g)) C.ctx_functions` by
-    (fs[Abbr `good`, o1_pre_def, o1_fn_row_def, pre_fmp_ops_def,
+    (fs[Abbr `good`, o1_pre_def, o1_fn_row_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
         no_raw_fmp_ops_def, EVERY_MEM] >>
      rpt strip_tac >> metis_tac[is_raw_fmp_opcode_def]) >>
   `!s p i e. (U p i e s).vs_call_ctx = s.vs_call_ctx` by simp[Abbr `U`] >>

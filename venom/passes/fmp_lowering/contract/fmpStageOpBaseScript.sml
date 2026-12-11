@@ -27,7 +27,7 @@ Theorem fmp_stage_frame_facts:
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
   o1_fn_shape C fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
   access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
   ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions

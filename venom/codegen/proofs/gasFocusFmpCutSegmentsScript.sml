@@ -861,7 +861,7 @@ Theorem cut_ordinary_stage_suc[local]:
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   active_inst fn inst s /\ fn_static_ptr_ok P fn /\ fn_inst_wf fn /\
-  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\ pre_fmp_ops fn /\
+  EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\ pre_fmp_syntax_ok fn /\
   EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base raw0 stk) PG /\
   step_inst k C inst s = OK s1 /\ step_inst_base inst t = OK t1 /\
   (!v x. MEM v inst.inst_outputs /\ FLOOKUP s1.vs_vars v = SOME x ==>
@@ -1063,7 +1063,7 @@ Proof
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
   `wf_function fn /\ (C.ctx_entry = SOME fn.fn_name ==> entry_fn_no_params fn)` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `pre_fmp_ops fn /\ all_reachable fn` by
+  `pre_fmp_syntax_ok fn /\ all_reachable fn` by
     fs[o1_fn_row_def, make_ssa_input_ok_def, EVERY_MEM] >>
   drule_all focus_fmp_selected_root_pin >> strip_tac >>
   drule_all focus_fmp_gas_pair >> disch_then (qspec_then `C` strip_assume_tac) >>
@@ -1124,7 +1124,7 @@ Proof
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
   `wf_function fn /\ (C.ctx_entry = SOME fn.fn_name ==> entry_fn_no_params fn)` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `pre_fmp_ops fn /\ all_reachable fn` by
+  `pre_fmp_syntax_ok fn /\ all_reachable fn` by
     fs[o1_fn_row_def, make_ssa_input_ok_def, EVERY_MEM] >>
   drule_all focus_fmp_selected_root_pin >> strip_tac >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -1367,7 +1367,7 @@ Proof
   `wf_function fn /\ fn_inst_wf fn /\
    (C.ctx_entry = SOME fn.fn_name ==> entry_fn_no_params fn)` by
     fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `pre_fmp_ops fn /\ make_ssa_input_ok fn /\
+  `pre_fmp_syntax_ok fn /\ make_ssa_input_ok fn /\
    EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn)` by
     (qpat_assum `EVERY (o1_fn_row 3) C.ctx_functions`
        (qspec_then `fn` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[o1_fn_row_def]) >>
@@ -1411,7 +1411,7 @@ Proof
          gvs[run_insts_def, step_inst_non_invoke, arithmeticTheory.ADD1]) >>
       qexistsl [`fn'`,`bb'`,`btgt`,`tail`,`OK v`] >> simp[step_inst_non_invoke]) >>
   `pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA` by
-    fs[pre_fmp_ops_def, EVERY_MEM] >>
+    fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; GAS] /\
    ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; SETFMP; PHI] /\
    ~is_alloca_op inst.inst_opcode` by

@@ -419,7 +419,7 @@ Proof
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `pre_fmp_opcode inst.inst_opcode` by
     (fs[o1_safe_upto_def,o1_ptr_safe_upto_def,fmp_free_ctx_def,
-        pre_fmp_ops_def,EVERY_MEM] >> metis_tac[]) >>
+        fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,EVERY_MEM] >> metis_tac[]) >>
   `inst.inst_opcode = RET` by
     (drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >>
      fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
@@ -4916,9 +4916,9 @@ Resume ld_frame_actual_occurrence[singleton_exhaustive]:
        (qspec_then `f.lf_fn` (mp_tac o BETA_RULE) o
         REWRITE_RULE[fmp_free_ctx_def,EVERY_MEM]) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-     qpat_assum `pre_fmp_ops f.lf_fn`
+     qpat_assum `pre_fmp_syntax_ok f.lf_fn`
        (qspec_then `inst` (mp_tac o BETA_RULE) o
-        REWRITE_RULE[pre_fmp_ops_def,EVERY_MEM]) >>
+        REWRITE_RULE[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,EVERY_MEM]) >>
      disch_then irule >> first_assum ACCEPT_TAC) >>
   `inst.inst_opcode <> MEMTOP` by
     (qpat_assum `fn_ptr_ok P f.lf_fn`

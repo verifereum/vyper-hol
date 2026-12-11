@@ -267,7 +267,7 @@ QED
 Theorem fmp_restore_active_bound:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE /\
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\ pre_fmp_ops fn /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\ pre_fmp_syntax_ok fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
   EXISTS (\i. i.inst_opcode <> SETFMP)
     (DROP idx bb.bb_instructions) ==>

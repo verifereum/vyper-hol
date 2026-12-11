@@ -35,7 +35,7 @@ Theorem fmp_stage_saved_facts:
     MEM f.cf_fn C.ctx_functions /\ MEM f.cf_inst (fn_insts f.cf_fn) /\
     o1_fn_shape C f.cf_fn /\ ssa_form f.cf_fn /\
     make_ssa_input_ok f.cf_fn /\ f.cf_fn.fn_fmp_signature = NONE /\
-    pre_fmp_ops f.cf_fn /\
+    pre_fmp_syntax_ok f.cf_fn /\
     EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts f.cf_fn) /\
     access_ok eom f.cf_prov f.cf_fn f.cf_inst f.cf_state /\
     taint_ok f.cf_fn tn0 f.cf_inst f.cf_state /\

@@ -45,7 +45,7 @@ Proof
 QED
 
 Theorem focus_fmp_cut_fetched_opcode:
-  wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\ pre_fmp_ops fn /\
+  wf_function fn /\ ALL_DISTINCT (fn_labels fn') /\ pre_fmp_syntax_ok fn /\
   active_inst fn inst s /\ active_inst fn' ti t /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C4.ctx_functions = SOME fn' ==>
@@ -54,7 +54,7 @@ Theorem focus_fmp_cut_fetched_opcode:
   (inst.inst_opcode = INVOKE /\ ti.inst_opcode = INVOKE) \/ (~MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] /\ ti = inst)
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = SETFMP`
-  >- simp[pre_fmp_ops_def] >>
+  >- simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
   `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst` by metis_tac[active_inst_block_lookup] >>
@@ -123,7 +123,7 @@ Proof
          gvs[fmp_inserted_op_def, Abbr `d`, Abbr `q`] >> rw[] >> gvs[]) >>
       gvs[get_instruction_def]) >>
   `pre_fmp_opcode inst.inst_opcode` by
-    (fs[pre_fmp_ops_def, pre_fmp_syntax_ok_def, EVERY_MEM] >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
      metis_tac[active_inst_mem_fn_insts]) >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by gvs[] >>
@@ -155,7 +155,7 @@ Theorem focus_fmp_cut_point_memory:
   active_inst fn inst s /\ active_inst fn' ti t /\
   inst.inst_opcode <> SETFMP /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  wf_function fn /\ make_ssa_input_ok fn /\ pre_fmp_ops fn /\
+  wf_function fn /\ make_ssa_input_ok fn /\ pre_fmp_syntax_ok fn /\
   fn.fn_fmp_signature = NONE /\ ptr_use_static_ok P (fn_pv P fn) inst /\
   FDOM G SUBSET fn_pv P fn /\ taint_ok fn tn inst s /\ access_ok eom G fn inst s /\
   (!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
@@ -182,7 +182,7 @@ Proof
   >- (irule cut_point_quiet >> simp[]) >>
   qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
   `pre_fmp_opcode inst.inst_opcode` by
-    (fs[pre_fmp_ops_def, EVERY_MEM] >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
      metis_tac[active_inst_mem_fn_insts]) >>
   Cases_on `MEM inst.inst_opcode [INVOKE; PHI]`
   >- (irule cut_point_quiet >> simp[]) >>

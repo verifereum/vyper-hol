@@ -243,7 +243,7 @@ Proof
   drule_all lower_dload_stage_fn >> strip_tac >>
   first_x_assum drule >> strip_tac
   >- gvs[lower_dload_function_supply_def, AllCaseEqs()] >>
-  fs[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
+  fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
   drule_all lower_dload_function_supply_member >> strip_tac >>
   `EVERY (\j. pre_fmp_opcode j.inst_opcode) ys` by
     (drule lower_dload_inst_supply_opcodes >> disch_then irule >>
@@ -379,7 +379,7 @@ Proof
   gvs[o1_fn_row_def] >> conj_tac
   >- metis_tac[lower_dload_fn_pass_step_make_ssa_input_ok]
   >> (drule lower_dload_step_supply >> strip_tac >>
-      fs[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
+      fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
       drule_all lower_dload_function_supply_member >> strip_tac >>
       `EVERY (\j. pre_fmp_opcode j.inst_opcode) ys` by
         (drule lower_dload_inst_supply_opcodes >> disch_then irule >>

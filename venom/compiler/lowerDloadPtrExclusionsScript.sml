@@ -15,7 +15,7 @@ Proof
     EXISTS_MEM, EVERY_MEM] >> rpt strip_tac
   >- metis_tac[o1_fn_shape_def, no_dret_def] >>
   `fmpRestoreCheck$pre_fmp_opcode i.inst_opcode` by
-    (fs[o1PassContractTheory.pre_fmp_ops_def, pre_fmp_syntax_ok_def, EVERY_MEM] >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
      metis_tac[]) >>
   Cases_on `i.inst_opcode` >>
   gvs[is_raw_fmp_opcode_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]

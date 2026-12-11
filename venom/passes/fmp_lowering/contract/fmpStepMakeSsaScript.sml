@@ -446,7 +446,7 @@ Proof
   drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def]
   >- (disj1_tac >> simp[ir_function_component_equality]) >>
   `~info.fi_publishes_fmp` by
-    (irule fmp_pre_fmp_ops_not_publishing >> gvs[fmp_lower_input_def] >>
+    (irule fmp_pre_fmp_syntax_ok_not_publishing >> gvs[fmp_lower_input_def] >>
      metis_tac[]) >>
   gvs[] >> disj2_tac >>
   Cases_on `root_layout` >> gvs[] >>

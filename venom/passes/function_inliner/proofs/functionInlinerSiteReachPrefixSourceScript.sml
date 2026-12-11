@@ -17,7 +17,7 @@ Proof
   drule_all inl_reach_aligned_source >> strip_tac >>
   `fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>
   drule_all inl_reach_source_shape >> strip_tac >> simp[] >>
-  fs[reachable_ctx_def, MEM_FILTER, fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
+  fs[reachable_ctx_def, MEM_FILTER, fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   metis_tac[]
 QED
 

@@ -299,11 +299,11 @@ Proof
   metis_tac[raw_opcode_ok_not_raw_fmp]
 QED
 
-Theorem source_pre_fmp_ops:
+Theorem source_pre_fmp_syntax_ok:
   o1_source_unit_ok u /\ MEM fn u.cu_context.ctx_functions ==>
-  pre_fmp_ops fn
+  pre_fmp_syntax_ok fn
 Proof
-  rw[o1_source_unit_ok_def, pre_fmp_ops_def, EVERY_MEM] >>
+  rw[o1_source_unit_ok_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `raw_opcode_ok inst.inst_opcode` by metis_tac[] >>
   Cases_on `inst.inst_opcode` >> fs[raw_opcode_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
@@ -313,7 +313,7 @@ Theorem source_fmp_free:
   fmp_free_ctx unit.cu_context
 Proof
   rw[fmp_free_ctx_def, unit_fmp_unsealed_def, EVERY_MEM] >>
-  metis_tac[source_pre_fmp_ops]
+  metis_tac[source_pre_fmp_syntax_ok]
 QED
 
 Theorem fmp_free_ctx_prune:
@@ -521,13 +521,13 @@ Proof
          simp[] >> metis_tac[]) >>
      simp[EVERY_MEM] >> metis_tac[source_no_raw_fmp_ops]) >>
      simp[]) >>
-  `EVERY pre_fmp_ops unit'.cu_context.ctx_functions` by
+  `EVERY pre_fmp_syntax_ok unit'.cu_context.ctx_functions` by
     (`unit'.cu_context.ctx_functions =
         MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
        metis_tac[simplify_cfg_stage_functions] >>
      asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
-     drule_all source_pre_fmp_ops >>
-     simp[pre_fmp_ops_def, simplifyCfgDefsTheory.simplify_cfg_fn_def] >> strip_tac >>
+     drule_all source_pre_fmp_syntax_ok >>
+     simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, simplifyCfgDefsTheory.simplify_cfg_fn_def] >> strip_tac >>
      irule simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_opcodes >>
      fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `EVERY fmp_sig_no_param unit'.cu_context.ctx_functions` by

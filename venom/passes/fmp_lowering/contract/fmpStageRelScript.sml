@@ -154,7 +154,7 @@ Definition fmp_stage_lowered_def:
     let erased = strip_dalloca_restores fn in
     let erased_ctx = strip_ctx_dalloca_restores ctx in
     lookup_function fn.fn_name ctx.ctx_functions = SOME fn /\
-    pre_fmp_ops fn /\
+    pre_fmp_syntax_ok fn /\
     analyze_fmp_context erased_ctx = SOME infos /\
     erase_dalloca_restores infos fn = erased /\
     ?sp sp'. ir_supply_covers_fn sp fn /\

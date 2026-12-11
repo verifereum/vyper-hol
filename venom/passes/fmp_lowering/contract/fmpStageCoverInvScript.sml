@@ -200,7 +200,7 @@ Proof
     >- (drule_all fmp_stage_invoke_inst >> strip_tac >>
         irule fmp_cov_quiet >> gvs[get_instruction_def]) >>
     `pre_fmp_opcode (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by
-      fs[pre_fmp_ops_def, EVERY_MEM] >>
+      fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
     mp_tac (Q.INST [`inst` |-> `EL s.vs_inst_idx bb.bb_instructions`,
                     `idx` |-> `s.vs_inst_idx`, `lbl` |-> `s.vs_current_bb`]
               fmp_stage_kept_inst) >>
@@ -374,7 +374,7 @@ Proof
         (asm "target_fetch" irule >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
       qpat_x_assum `ti = _` SUBST1_TAC >> irule fmp_cov_quiet >>
       disj2_tac >> pure_rewrite_tac[MEM] >> disj1_tac >> FIRST_ASSUM ACCEPT_TAC) >>
-  `pre_fmp_opcode inst.inst_opcode` by fs[pre_fmp_ops_def, EVERY_MEM] >>
+  `pre_fmp_opcode inst.inst_opcode` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by fs[] >>
   drule_all fmp_stage_kept_inst >> strip_tac >>
   (* The kept-fetch supplier compares the prefix against the rootless

@@ -78,7 +78,7 @@ Proof
   first_x_assum drule >> strip_tac
   >- (drule make_ssa_current_fn_metadata >> simp[fn_fmp_convention_eq_def]) >>
   drule_all make_ssa_current_fn_kept_opcodes >> strip_tac >>
-  fs[pre_fmp_ops_def, EVERY_MEM] >> rpt strip_tac >>
+  fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
   Cases_on `kept_opcode inst.inst_opcode`
   >- (`MEM inst.inst_opcode
         (FILTER kept_opcode (MAP (\i. i.inst_opcode) (fn_insts fn)))` by

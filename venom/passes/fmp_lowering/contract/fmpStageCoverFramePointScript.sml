@@ -245,7 +245,7 @@ Proof
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_all fmp_cov_frame_pos >> strip_tac >>
   qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` drule >> strip_tac >>
-  `pre_fmp_opcode inst.inst_opcode` by fs[pre_fmp_ops_def, EVERY_MEM] >>
+  `pre_fmp_opcode inst.inst_opcode` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `inst.inst_opcode = ti.inst_opcode /\
    (ti.inst_opcode <> INVOKE ==> inst = ti)` by
     (mp_tac (Q.INST [`lbl` |-> `s.vs_current_bb`, `idx` |-> `s.vs_inst_idx`]
@@ -367,7 +367,7 @@ Proof
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_all fmp_cov_frame_pos >> strip_tac >>
   qpat_assum `!bb. lookup_block _ _ = _ ==> _` (drule_then assume_tac) >>
-  `pre_fmp_opcode inst.inst_opcode` by fs[pre_fmp_ops_def, EVERY_MEM] >>
+  `pre_fmp_opcode inst.inst_opcode` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `inst.inst_opcode = ti.inst_opcode /\ (ti.inst_opcode <> INVOKE ==> inst = ti)` by
     (irule fmp_stage_control_inst >> asm_simp_tac bool_ss [] >>
      qexistsl_tac [`C`,`C'`,`D`,`bb`,`bt`,`ctx`,`eom`,`fmp`,`fn`,`fn'`,

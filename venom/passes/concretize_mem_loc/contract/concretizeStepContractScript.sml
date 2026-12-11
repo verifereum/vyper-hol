@@ -145,7 +145,7 @@ Proof
   `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_def] >>
   `make_ssa_input_ok out.fpo_function` by
     metis_tac[concretize_step_make_ssa_input_ok] >>
-  `pre_fmp_ops out.fpo_function` by metis_tac[concretize_step_pre_fmp_ops] >>
+  `pre_fmp_syntax_ok out.fpo_function` by metis_tac[concretize_step_pre_fmp_syntax_ok] >>
   qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
   simp[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
   strip_tac >> gvs[] >>

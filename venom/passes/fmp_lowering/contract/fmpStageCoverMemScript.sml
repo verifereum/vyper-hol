@@ -47,7 +47,7 @@ Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `inst.inst_opcode <> DRET /\ inst.inst_opcode <> PHI` by
-    (fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
   `!op y. MEM op inst.inst_operands /\ eval_operand op t = SOME y ==>
      ?x. eval_operand op s = SOME x` by
     (rpt strip_tac >> Cases_on `op`

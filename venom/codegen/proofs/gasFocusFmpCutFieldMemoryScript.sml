@@ -40,7 +40,7 @@ Triviality cut_target_entry:
   C3.ctx_entry = SOME name /\ lookup_function name C3.ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl /\ wf_function fn /\ entry_fn_no_params fn /\
   first_block_no_phi fn /\ first_block_no_preds fn /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ o1_ctx_shape C4 /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ o1_ctx_shape C4 /\
   o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
   max_live_eom C4 = SOME eom /\ fmp_variant_room (SOME fmp) C4 v /\
   (!l end_bound. FLOOKUP fn.fn_bb_eom l = SOME end_bound ==> end_bound <= eom) ==>
@@ -155,7 +155,7 @@ Proof
   `MEM src C3.ctx_functions /\ src.fn_name = name` by
     metis_tac[lookup_function_MEM, lookup_function_selected_name] >>
   `wf_function src /\ first_block_no_phi src /\ first_block_no_preds src /\
-    entry_fn_no_params src /\ src.fn_fmp_signature = NONE /\ pre_fmp_ops src` by
+    entry_fn_no_params src /\ src.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok src` by
     (fs[o1_ctx_shape_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
   drule_all cut_target_entry >>
   disch_then (qspec_then `D` strip_assume_tac) >> gvs[] >>
@@ -198,7 +198,7 @@ Theorem cut_source_points:
   ^cut_fields /\ gas_cut n root3 s ==>
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   o1_fn_shape C3 fn /\ o1_fn_row 3 fn /\ fn_inst_wf fn /\ wf_function fn /\
-  make_ssa_input_ok fn /\ pre_fmp_ops fn /\ fn.fn_fmp_signature = NONE /\
+  make_ssa_input_ok fn /\ pre_fmp_syntax_ok fn /\ fn.fn_fmp_signature = NONE /\
   (!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
        IS_SOME (lookup_var v s)) /\
   access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
@@ -218,7 +218,7 @@ Proof
   `MEM fn C3.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `o1_fn_shape C3 fn /\ o1_fn_row 3 fn /\ fn.fn_fmp_signature = NONE` by
     (fs[o1_ctx_shape_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
-  `wf_function fn /\ fn_inst_wf fn /\ make_ssa_input_ok fn /\ pre_fmp_ops fn` by
+  `wf_function fn /\ fn_inst_wf fn /\ make_ssa_input_ok fn /\ pre_fmp_syntax_ok fn` by
     fs[o1_fn_shape_def, o1_fn_row_def] >>
   `!v. inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
        IS_SOME (lookup_var v s)` by
@@ -636,7 +636,7 @@ Proof
   `ti.inst_opcode = RET` by
     (`MEM ti.inst_opcode [RET; RETFMP; DRET]` by metis_tac[step_inst_intret_opcodes] >>
      `pre_fmp_opcode ti.inst_opcode` by
-       (fs[pre_fmp_ops_def, EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
+       (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
      fs[fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM]) >>
   namedCases_on `stk` ["", "f' xs"] >- fs[fmp_cov_stack_def] >>
   Cases_on `ts` >- fs[fmp_cov_stack_def] >>
@@ -948,7 +948,7 @@ QED
 Triviality cut_matched_retpc_next:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
-  o1_fn_shape C3 fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ all_reachable fn /\
+  o1_fn_shape C3 fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ all_reachable fn /\
   wf_function fn /\ active_inst fn inst s /\ inst.inst_opcode = RETPC_PARAM /\ ~s.vs_halted /\
   frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s /\
   fmp_stage_rel D C4 sm (w2n root4.vs_initial_fmp) (w2n fmp) eom F
@@ -1010,7 +1010,7 @@ Proof
   `opaque_use_ok fn` by fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode` by
-    (fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, pre_fmp_ops_def,
+    (fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
         fn_inst_wf_def, EVERY_MEM] >>
      metis_tac[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff]) >>
   `ALL_DISTINCT (fn_labels fn')` by
@@ -1177,7 +1177,7 @@ Proof
   `w2n root3.vs_fmp = w2n fmp` by simp[] >>
   `pre_fmp_opcode inst.inst_opcode /\ inst_wf inst /\ inst_shape_ok inst` by
     (`MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-     fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, pre_fmp_ops_def,
+     fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
          fn_inst_wf_def, EVERY_MEM] >>
      metis_tac[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff]) >>
   `^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_matched) \/
@@ -1477,7 +1477,7 @@ Resume cut_frame_coverage[next]:
          strip_tac >>
          `pre_fmp_opcode (EL s.vs_inst_idx bs.bb_instructions).inst_opcode` by
            (drule active_inst_mem_fn_insts >> disch_tac >>
-            qpat_assum `pre_fmp_ops fn` (mp_tac o REWRITE_RULE [pre_fmp_ops_def, EVERY_MEM]) >>
+            qpat_assum `pre_fmp_syntax_ok fn` (mp_tac o REWRITE_RULE [fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM]) >>
             simp[]) >>
          `~MEM (EL s.vs_inst_idx bs.bb_instructions).inst_opcode
                 [DALLOCA; INVOKE; RETPC_PARAM]` by
@@ -1500,8 +1500,8 @@ Resume cut_frame_coverage[next]:
       reverse (Cases_on `si.inst_opcode = RETPC_PARAM`)
       >- (`pre_fmp_opcode si.inst_opcode` by
             (drule active_inst_mem_fn_insts >> disch_tac >>
-             qpat_assum `pre_fmp_ops fn`
-               (mp_tac o REWRITE_RULE [pre_fmp_ops_def, EVERY_MEM]) >> simp[]) >>
+             qpat_assum `pre_fmp_syntax_ok fn`
+               (mp_tac o REWRITE_RULE [fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM]) >> simp[]) >>
           `~MEM si.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by simp[] >>
           `si = EL s.vs_inst_idx bs.bb_instructions` by simp[Abbr `si`] >>
           drule_all (Q.INST [`infos` |-> `rest_infos`, `ctx` |-> `rest_ctx`,
@@ -1749,7 +1749,7 @@ Resume cut_frame_coverage[next]:
       `is_terminator inst.inst_opcode` by fs[] >>
       `pre_fmp_opcode inst.inst_opcode` by
         (drule active_inst_mem_fn_insts >> disch_tac >>
-         qpat_assum `pre_fmp_ops fn` (mp_tac o REWRITE_RULE [pre_fmp_ops_def, EVERY_MEM]) >>
+         qpat_assum `pre_fmp_syntax_ok fn` (mp_tac o REWRITE_RULE [fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM]) >>
          metis_tac[]) >>
       `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
         (simp[NoAsms] >> rpt strip_tac >> fs[is_terminator_def]) >>
@@ -1816,7 +1816,7 @@ Resume cut_frame_coverage[block]:
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_all cut_aligned_layout >> strip_tac >>
   `pre_fmp_opcode inst.inst_opcode` by
-    (qpat_assum `pre_fmp_ops fn` (mp_tac o REWRITE_RULE [pre_fmp_ops_def, EVERY_MEM]) >>
+    (qpat_assum `pre_fmp_syntax_ok fn` (mp_tac o REWRITE_RULE [fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM]) >>
      metis_tac[active_inst_mem_fn_insts]) >>
   `inst = ti` by
     (Cases_on `MEM inst.inst_opcode [DALLOCA; RETPC_PARAM]`
@@ -1962,7 +1962,7 @@ Resume cut_frame_coverage[call]:
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_all cut_aligned_layout >> strip_tac >>
   `pre_fmp_opcode inst.inst_opcode` by
-    (qpat_assum `pre_fmp_ops fn` (mp_tac o REWRITE_RULE [pre_fmp_ops_def, EVERY_MEM]) >>
+    (qpat_assum `pre_fmp_syntax_ok fn` (mp_tac o REWRITE_RULE [fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM]) >>
      metis_tac[active_inst_mem_fn_insts]) >>
   `inst.inst_opcode = INVOKE` by
     (CCONTR_TAC >>
@@ -2094,7 +2094,7 @@ Resume cut_frame_coverage[ret]:
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_all cut_aligned_layout >> strip_tac >>
   `pre_fmp_opcode inst.inst_opcode` by
-    (qpat_assum `pre_fmp_ops fn` (mp_tac o REWRITE_RULE [pre_fmp_ops_def, EVERY_MEM]) >>
+    (qpat_assum `pre_fmp_syntax_ok fn` (mp_tac o REWRITE_RULE [fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM]) >>
      metis_tac[active_inst_mem_fn_insts]) >>
   `inst = ti` by
     (Cases_on `MEM inst.inst_opcode [DALLOCA; RETPC_PARAM]`
@@ -2195,7 +2195,7 @@ QED
 Proof
   strip_tac >>
   rewrite_tac[mem_inv_raw_reachable] >> conj_tac
-  >- (`src.fn_fmp_signature = NONE /\ pre_fmp_ops src` by
+  >- (`src.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok src` by
         (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
       drule_all focus_fmp_selected_root_pin >> strip_tac >>
       `C4.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >> metis_tac[]) >>
@@ -2244,7 +2244,7 @@ Theorem focus_fmp_cut_target_memory_fields:
 Proof
   strip_tac >>
   rewrite_tac[mem_inv_raw_reachable] >> conj_tac
-  >- (`src.fn_fmp_signature = NONE /\ pre_fmp_ops src` by
+  >- (`src.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok src` by
         (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
       drule_all focus_fmp_selected_root_pin >> strip_tac >>
       `C4.ctx_entry = SOME name` by fs[ctx_pass_stage_def] >> metis_tac[]) >>

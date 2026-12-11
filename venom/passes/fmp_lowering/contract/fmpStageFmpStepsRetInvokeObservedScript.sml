@@ -14,13 +14,13 @@ Proof
 QED
 
 Theorem fmp_return_lower_nonpublishing:
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   ?sig. fn'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
 Proof
   strip_tac >>
   `~(fmp_direct_info fn).fi_publishes_fmp` by
-    (gvs[pre_fmp_ops_def, fmp_direct_info_def] >>
+    (gvs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmp_direct_info_def] >>
      irule fmp_return_scan_nonpublishing >> simp[]) >>
   `?infos info. analyze_fmp_context ctx = SOME infos /\
      fmp_lower_input infos ctx fn /\
@@ -40,7 +40,7 @@ Theorem fmp_return_stage_callee_signature:
     fn'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
 Proof
   strip_tac >> drule_all ctx_pass_stage_lookup >> strip_tac >>
-  `fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn` by
+  `fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn` by
     (gvs[fmp_free_ctx_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM]) >>
   drule fmp_fn_pass_step_result >> strip_tac >>

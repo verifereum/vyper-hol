@@ -15,7 +15,7 @@ Ancestors
    the source FMP saved by the innermost caller. *)
 Theorem cut_restore_saved_bounds[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  EVERY pre_fmp_ops C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
   frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
@@ -65,7 +65,7 @@ Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
   `wf_function fn` by metis_tac[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `all_reachable fn /\ pre_fmp_ops fn` by
+  `all_reachable fn /\ pre_fmp_syntax_ok fn` by
     gvs[o1_fn_row_def, make_ssa_input_ok_def] >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
     gvs[wf_function_def, fn_labels_def] >>
@@ -121,7 +121,7 @@ Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
   `wf_function fn` by metis_tac[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `all_reachable fn /\ pre_fmp_ops fn` by
+  `all_reachable fn /\ pre_fmp_syntax_ok fn` by
     gvs[o1_fn_row_def, make_ssa_input_ok_def] >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
     gvs[wf_function_def, fn_labels_def] >>

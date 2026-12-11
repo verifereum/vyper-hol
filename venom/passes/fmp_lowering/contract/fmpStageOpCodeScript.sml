@@ -22,7 +22,7 @@ Proof
   `(pre_fmp_opcode inst.inst_opcode \/
     (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)) /\
    inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> MEMTOP` by
-    (gvs[pre_fmp_ops_def, pre_fmp_syntax_ok_def, fn_static_ptr_ok_def, EVERY_MEM] >>
+    (gvs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_static_ptr_ok_def, EVERY_MEM] >>
      metis_tac[]) >>
   simp[] >> gvs[active_inst_def] >> qexists_tac `bb` >> simp[] >>
   irule MEM_lookup_block >>

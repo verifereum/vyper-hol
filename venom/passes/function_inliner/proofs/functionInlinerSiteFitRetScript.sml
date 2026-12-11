@@ -31,7 +31,7 @@ Proof
   `MEM fn C.ctx_functions` by
     metis_tac[occ_frame_reachable_annotation] >>
   `pre_fmp_opcode i.inst_opcode` by
-    (fs[fmp_free_ctx_def, EVERY_MEM, pre_fmp_ops_def] >>
+    (fs[fmp_free_ctx_def, EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
      metis_tac[active_inst_mem_fn_insts]) >>
   `i.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
   `step_inst_base i s = IntRet ret send` by fs[step_inst_non_invoke] >>

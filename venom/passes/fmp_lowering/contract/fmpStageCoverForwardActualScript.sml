@@ -10,14 +10,14 @@ Theorem fmp_stage_covered_lowering:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   MEM fn C.ctx_functions /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   ?ctx sp sp'.
     fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
       (strip_dalloca_restores fn) = SOME (fn',sp') /\
     ir_supply_covers_fn sp fn /\ o1_fn_shape C fn
 Proof
   strip_tac >>
-  `fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\ o1_fn_shape C fn` by
+  `fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ o1_fn_shape C fn` by
     (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def,
          fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   simp[] >>

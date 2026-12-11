@@ -105,7 +105,7 @@ QED
 *)
 Theorem focus_fmp_dalloca_active_upto:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  EVERY pre_fmp_ops C.ctx_functions /\ raw0 = w2n vs.vs_fmp /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\ raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
   frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
@@ -179,7 +179,7 @@ Proof
     (qpat_assum `fmp_stage_root infos ctx fn = SOME _`
        (mp_tac o SRULE [fmp_stage_root_def, AllCaseEqs()]) >>
      rpt strip_tac >> gvs[]) >>
-  `pre_fmp_ops fn` by
+  `pre_fmp_syntax_ok fn` by
     (drule_all lowerDloadPtrRawReachableTheory.frame_reachable_raw_certificate >>
      strip_tac >> fs[EVERY_MEM, o1_fn_row_def]) >>
   `MEM inst (fn_insts fn)` by

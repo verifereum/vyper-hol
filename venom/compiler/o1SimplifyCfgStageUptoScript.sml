@@ -67,9 +67,9 @@ Resume simplify_cfg_stage_safe_upto[fmp]:
   fs[fmp_free_ctx_def, EVERY_MAP, EVERY_MEM] >>
   rpt gen_tac >> strip_tac >> gvs[MEM_MAP] >> conj_tac
   >- metis_tac[simplify_cfg_fn_metadata, fn_fmp_convention_eq_def] >>
-  simp[pre_fmp_ops_def, simplify_cfg_fn_def] >>
+  simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, simplify_cfg_fn_def] >>
   irule simplify_cfg_fn_with_labels_opcodes >>
-  fs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
+  fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Finalise simplify_cfg_stage_safe_upto

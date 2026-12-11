@@ -71,7 +71,7 @@ Proof
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `pre_fmp_opcode inst.inst_opcode` by
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def,
-        pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>
+        fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `inst.inst_opcode = RET` by
     (drule step_inst_base_intret_opcodes >> strip_tac >> gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `u = t` by

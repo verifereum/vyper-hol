@@ -20,7 +20,7 @@ Libs
 
 Theorem ld_focus_noninvoke_body_next:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ EVERY pre_fmp_ops C.ctx_functions /\ o1_safe_upto D lo n C vs /\
+  code_layout_valid vs /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   gn = ld_image (HD frames) /\
@@ -158,7 +158,7 @@ Resume ld_focus_noninvoke_body_next[storage]:
   ordinary_body_case ld_focus_storage_write_body_next
 QED
 Resume ld_focus_noninvoke_body_next[residual]:
-  `pre_fmp_ops fn` by (drule ld_sync_head >> simp[] >> metis_tac[EVERY_MEM]) >>
+  `pre_fmp_syntax_ok fn` by (drule ld_sync_head >> simp[] >> metis_tac[EVERY_MEM]) >>
   qpat_x_assum `MEM inst.inst_opcode _ \/ MEM inst.inst_opcode _`
     (let fun effect th fact = assume_tac fact >>
            drule_all (REWRITE_RULE [HD, TL, NOT_CONS_NIL]

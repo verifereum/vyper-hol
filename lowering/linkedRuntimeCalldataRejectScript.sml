@@ -2580,13 +2580,13 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            reachability in the cleared-outcome model. *)
         `o1_source_unit_ok unit` by
           (drule_all_then (ACCEPT_TAC o CONJUNCT1) lower_vyper_runtime_unit_source_unit_ok_mods) >>
-        `!f. MEM f unit.cu_context.ctx_functions ==> pre_fmp_ops f` by
-          (rpt strip_tac >> drule_all_then ACCEPT_TAC source_pre_fmp_ops) >>
-        `pre_fmp_ops fn` by
+        `!f. MEM f unit.cu_context.ctx_functions ==> pre_fmp_syntax_ok f` by
+          (rpt strip_tac >> drule_all_then ACCEPT_TAC source_pre_fmp_syntax_ok) >>
+        `pre_fmp_syntax_ok fn` by
           (qpat_assum `lookup_function "__entry" _ = SOME fn`
              (mp_then Any assume_tac lookup_function_MEM) >>
-           qpat_assum `!f. MEM f _ ==> pre_fmp_ops f` irule >> first_assum ACCEPT_TAC) >>
-        `!C f. ( !g. MEM g C.ctx_functions ==> pre_fmp_ops g) /\ pre_fmp_ops f /\
+           qpat_assum `!f. MEM f _ ==> pre_fmp_syntax_ok f` irule >> first_assum ACCEPT_TAC) >>
+        `!C f. ( !g. MEM g C.ctx_functions ==> pre_fmp_syntax_ok g) /\ pre_fmp_syntax_ok f /\
             ctx_has_dalloca C ==>
             !D lo xp PG x X tx0 ms y Y ty0.
               gas_origin_ptr_edge (D,lo,xp,C,f,PG) (x,X,tx0) ms (OK y,Y,ty0) ==>
@@ -2603,7 +2603,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
               Cases_on `i.inst_opcode = INVOKE`
               >- (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
                   once_rewrite_tac[step_inst_def] >> simp[AllCaseEqs()] >> strip_tac >>
-                  `pre_fmp_ops callee_fn` by metis_tac[lookup_function_MEM] >>
+                  `pre_fmp_syntax_ok callee_fn` by metis_tac[lookup_function_MEM] >>
                   `ret.iret_adopt_fmp = NONE` by
                     (qpat_assum `run_blocks _ _ _ _ = IntRet _ _`
                        (mp_then Any irule (List.last (CONJUNCTS run_defs_adopt_fmp_none))) >>
@@ -2619,7 +2619,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              gas_origin_ptr_edge_common_fuel) >>
            `MEM inst (fn_insts f)` by drule_all_then ACCEPT_TAC lookup_block_get_instruction_fn_insts >>
            `pre_fmp_opcode inst.inst_opcode` by
-             (qpat_assum `pre_fmp_ops f` (mp_tac o REWRITE_RULE [pre_fmp_ops_def,EVERY_MEM]) >>
+             (qpat_assum `pre_fmp_syntax_ok f` (mp_tac o REWRITE_RULE [fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,EVERY_MEM]) >>
               disch_then drule >> simp[]) >>
            `dalloca_no_wrap inst x` by
              (Cases_on `inst.inst_opcode = DALLOCA`
@@ -2637,8 +2637,8 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            (first_assum ACCEPT_TAC ORELSE first_assum (ACCEPT_TAC o SYM))) >>
         `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
           case (cx,st,out) of ((D,lo,xp,C,f,PG),(x,X,tx0),(r,Y,ty0)) =>
-            !y. r = OK y /\ (!g. MEM g C.ctx_functions ==> pre_fmp_ops g) /\
-                pre_fmp_ops f /\ ctx_has_dalloca C ==> w2n x.vs_fmp <= w2n y.vs_fmp` by
+            !y. r = OK y /\ (!g. MEM g C.ctx_functions ==> pre_fmp_syntax_ok g) /\
+                pre_fmp_syntax_ok f /\ ctx_has_dalloca C ==> w2n x.vs_fmp <= w2n y.vs_fmp` by
           (qpat_x_assum `!C f. _ ==> !D lo xp PG x X tx0 ms y Y ty0. _`
              (fn th => rpt (pop_assum kall_tac) >> assume_tac th) >>
            ho_match_mp_tac gas_origin_ptr_path_ind >> simp[exit_result_def] >>

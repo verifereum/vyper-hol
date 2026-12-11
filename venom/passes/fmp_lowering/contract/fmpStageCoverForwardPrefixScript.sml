@@ -279,7 +279,7 @@ Proof
   drule_all fmp_prefix_blocks_walk >> strip_tac >>
   `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
   `EVERY (\i. pre_fmp_opcode i.inst_opcode) bb.bb_instructions` by
-    (fs[pre_fmp_ops_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `!i v. MEM i bb.bb_instructions /\ MEM (Var v) i.inst_operands ==>
       v IN set (fn_ir_vars fn)` by
     (rpt strip_tac >> simp[fn_ir_vars_def, MEM_FLAT, MEM_MAP] >>
@@ -331,7 +331,7 @@ QED
 *)
 Theorem fmp_prefix_function_same_after:
   fmp_lower_function ctx sp fn = SOME (fn',sp') /\
-  ir_supply_covers_fn sp fn /\ pre_fmp_ops fn /\ fn.fn_fmp_signature = NONE /\
+  ir_supply_covers_fn sp fn /\ pre_fmp_syntax_ok fn /\ fn.fn_fmp_signature = NONE /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
   lookup_block lbl fn'.fn_blocks = SOME bb' /\
   get_instruction bb p = SOME inst /\ inst.inst_opcode = RETURNDATACOPY /\
@@ -374,7 +374,7 @@ Proof
       v IN set (fn_ir_vars fn))` by
     (`MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
      conj_tac
-     >- (fs[pre_fmp_ops_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+     >- (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
      rpt strip_tac >> simp[fn_ir_vars_def, MEM_FLAT, MEM_MAP] >>
      qexists `block_ir_vars bb` >> conj_tac
      >- (qexists `bb` >> simp[]) >>

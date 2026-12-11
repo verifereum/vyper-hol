@@ -683,7 +683,7 @@ Proof
   Cases_on `fn.fn_eom`
   >- (gvs[execute_configured_fn_pass_concretize, AllCaseEqs()] >>
       drule_all concretize_function_fresh_positions >> strip_tac >> gvs[] >>
-      fs[pre_fmp_ops_def, apply_context_concretize_layout_def,
+      fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, apply_context_concretize_layout_def,
          apply_concretize_layout_def] >>
       simp[fn_insts_def] >> REWRITE_TAC[GSYM fn_insts_def] >>
       ho_match_mp_tac concretize_positions_opcode_every >>
@@ -694,11 +694,11 @@ Proof
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
 QED
 *)
-Theorem concretize_step_pre_fmp_ops:
+Theorem concretize_step_pre_fmp_syntax_ok:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
-  pre_fmp_ops fn /\
+  pre_fmp_syntax_ok fn /\
   (EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) ==>
-  pre_fmp_ops out.fpo_function
+  pre_fmp_syntax_ok out.fpo_function
 Proof
   strip_tac >>
   `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
@@ -716,9 +716,9 @@ Proof
         by (Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >>
             simp[fn_insts_def, apply_context_concretize_layout_def,
                  apply_concretize_layout_def]) >>
-      simp[pre_fmp_ops_def] >>
+      simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
       ho_match_mp_tac concretize_positions_opcode_every >>
-      simp[GSYM pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+      simp[GSYM fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
   simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
   strip_tac >> gvs[]
@@ -733,13 +733,13 @@ Theorem concretize_stage_fmp_free:
 Proof
   strip_tac >> simp[fmp_free_ctx_def, EVERY_MEM] >> gen_tac >> disch_tac >>
   drule_all concretize_stage_member >> strip_tac >> gvs[] >>
-  `f.fn_fmp_signature = NONE /\ pre_fmp_ops f /\ f.fn_eom = NONE`
+  `f.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok f /\ f.fn_eom = NONE`
     by (gvs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   conj_tac
   >- (gvs[fn_pass_step_def, fn_pass_effects_hold_def,
           fn_abi_effect_holds_def, fn_pass_abi_effect_def,
           fn_pass_tag_def, fn_fmp_convention_eq_def]) >>
-  irule concretize_step_pre_fmp_ops >> metis_tac[]
+  irule concretize_step_pre_fmp_syntax_ok >> metis_tac[]
 QED
 
 Theorem concretize_stage_callee_first:

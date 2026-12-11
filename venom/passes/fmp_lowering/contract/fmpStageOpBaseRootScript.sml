@@ -106,7 +106,7 @@ Proof
   drule_all fmp_make_root_layout_filter >> strip_tac >>
   `EVERY (\bb. EVERY (\i. i.inst_opcode <> INITIAL_FMP /\
     i.inst_opcode <> FMP_PARAM) bb.bb_instructions) fn.fn_blocks` by
-    (gvs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, fn_insts_def,
+    (gvs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, fn_insts_def,
          EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]) >>
   drule_all fmp_lower_blocks_root_free >> strip_tac >>
   drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
@@ -127,7 +127,7 @@ Theorem fmp_install_checked_root_filter[local]:
   fmp_lower_blocks infos ctx runner s1 (fmp_plan_to_alist fn plan) fn.fn_blocks =
     SOME (FmpBlocksResult blocks leftover s2) /\
   fmp_install_root ctx fn (FmpRootLayout n root newpc s2) blocks = SOME (out,s3) /\
-  pre_fmp_ops fn ==>
+  pre_fmp_syntax_ok fn ==>
   MAP (\i. (i.inst_opcode,i.inst_outputs))
     (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
       (fn_insts (fn with fn_blocks := out))) =
@@ -140,7 +140,7 @@ Proof
   drule_all fmp_make_root_layout_filter >> strip_tac >>
   `EVERY (\bb. EVERY (\i. i.inst_opcode <> INITIAL_FMP /\
     i.inst_opcode <> FMP_PARAM) bb.bb_instructions) fn.fn_blocks` by
-    (gvs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, fn_insts_def,
+    (gvs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, fn_insts_def,
          EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]) >>
   drule_all fmp_lower_blocks_root_free >> strip_tac >>
   drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
@@ -160,7 +160,7 @@ Proof
     (strip_assume_tac o SRULE [fmp_lower_function_with_info_def, AllCaseEqs()]) >>
   gvs[] >> drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def]
   >- (gvs[fmp_stage_root_def, fn_insts_def, FILTER_EQ_NIL,
-          pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
+          fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
   Cases_on `root_layout` >> gvs[] >>
   `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
     (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
@@ -171,7 +171,7 @@ Proof
 QED
 *)
 Theorem fmp_stage_lowered_root_fingerprint:
-  fn.fn_fmp_signature = NONE /\ pre_fmp_ops fn /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   fmp_stage_lowered infos ctx runner fn fn' ==>
   MAP (\i. (i.inst_opcode,i.inst_outputs))
     (FILTER (\i. i.inst_opcode = INITIAL_FMP \/ i.inst_opcode = FMP_PARAM)
@@ -195,7 +195,7 @@ Proof
     (strip_assume_tac o SRULE [AllCaseEqs()])) >>
   gvs[] >> drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def]
   >- (gvs[fmp_stage_root_def, fn_insts_def, FILTER_EQ_NIL,
-          pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
+          fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
   qpat_x_assum `fmp_signature_syntax_wf _ _` kall_tac >>
   qpat_x_assum `fmp_checked_seal _ _ _ _ = _` kall_tac >>
   `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
@@ -215,7 +215,7 @@ Proof
   gvs[] >>
   `EVERY (\bb. EVERY (\i. i.inst_opcode <> INITIAL_FMP /\
     i.inst_opcode <> FMP_PARAM) bb.bb_instructions) fn.fn_blocks` by
-    (gvs[pre_fmp_ops_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, fn_insts_def,
+    (gvs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, fn_insts_def,
          EVERY_MEM, fn_insts_blocks_MEM] >> metis_tac[]) >>
   drule_all fmp_lower_blocks_root_free >> strip_tac >>
   `!lbl. IS_SOME (FLOOKUP roots lbl) <=> MEM lbl labels` by

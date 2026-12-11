@@ -185,7 +185,7 @@ QED
    equation and its covered supply transport the three pre-copy comparisons. *)
 Theorem cut_forward_pair[local]:
   fmp_lower_function actual sp fn = SOME (fn',sp') /\
-  ir_supply_covers_fn sp fn /\ pre_fmp_ops fn /\ fn.fn_fmp_signature = NONE /\
+  ir_supply_covers_fn sp fn /\ pre_fmp_syntax_ok fn /\ fn.fn_fmp_signature = NONE /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
   lookup_block lbl fn'.fn_blocks = SOME bb' /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions) /\
@@ -235,7 +235,7 @@ QED
 Proof
   CONV_TAC (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV)) >>
   strip_tac >> simp[] >>
-  `pre_fmp_ops fn` by fs[o1_fn_row_def] >>
+  `pre_fmp_syntax_ok fn` by fs[o1_fn_row_def] >>
   `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
   `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
@@ -285,7 +285,7 @@ Theorem focus_fmp_cut_forward_layout:
       get_instruction bb' (q+h) = get_instruction bb (p+h)
 Proof
   CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
-  `pre_fmp_ops fn` by fs[o1_fn_row_def] >>
+  `pre_fmp_syntax_ok fn` by fs[o1_fn_row_def] >>
   `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
   `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>

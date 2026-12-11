@@ -156,7 +156,7 @@ Resume ld_request_runner_exec_conditional[ret]:
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
   `pre_fmp_opcode i.inst_opcode /\ no_dret fn` by
     (fs[fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM,
-        o1_fn_shape_def, pre_fmp_ops_def] >> metis_tac[]) >>
+        o1_fn_shape_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >> metis_tac[]) >>
   `i.inst_opcode = RET` by
     (drule step_inst_intret_opcodes >>
      fs[no_dret_def, EVERY_MEM] >> strip_tac >>

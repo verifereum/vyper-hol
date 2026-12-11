@@ -359,7 +359,7 @@ Proof
      qpat_x_assum `bb.bb_label = s.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
      irule fmp_ordinary_analysis_suc >>
      gvs[o1_fn_shape_def, wf_function_def, fn_labels_def,
-         pre_fmp_ops_def, EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+         fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
      metis_tac[]) >>
   qexists_tac `st'` >> simp[] >>
   Cases_on `fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx`

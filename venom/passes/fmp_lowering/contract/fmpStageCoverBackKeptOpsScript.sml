@@ -571,7 +571,7 @@ Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode` by
     (fs[o1_fn_shape_def, fn_inst_wf_def, fn_shape_ok_def,
-        pre_fmp_ops_def, EVERY_MEM] >> metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]) >>
+        fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]) >>
   `s.vs_labels = t.vs_labels` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   irule fmp_stage_back_kept_nonparam_point >> gvs[] >>
   qexistsl_tac [`C'`, `k'`, `t`] >> simp[]

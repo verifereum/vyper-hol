@@ -20,7 +20,7 @@ Proof
    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM, o1_fn_shape_def, wf_function_def, fn_labels_def]) >>
-  `pre_fmp_ops callee` by
+  `pre_fmp_syntax_ok callee` by
     (fs[o1_pre_def, EVERY_MEM, o1_fn_row_def] >> metis_tac[lookup_function_MEM]) >>
   drule_all focus_fmp_selected_root_pin >>
   disch_then (qx_choose_then `callee'` (qx_choose_then `ci`
@@ -46,7 +46,7 @@ Theorem focus_fmp_cut_invoke_saved_site:
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_pre 3 C3 C4 /\
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   lookup_function nm C3.ctx_functions = SOME callee /\
-  callee.fn_fmp_signature = NONE /\ pre_fmp_ops callee /\
+  callee.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok callee /\
   active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>
@@ -79,7 +79,7 @@ Proof
   `ALL_DISTINCT (fn_labels fn)` by
     (fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM, o1_fn_shape_def, wf_function_def]) >>
-  `pre_fmp_ops callee` by
+  `pre_fmp_syntax_ok callee` by
     (fs[o1_pre_def, EVERY_MEM, o1_fn_row_def] >> metis_tac[lookup_function_MEM]) >>
   mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `fn` |-> `callee`,
                   `name` |-> `nm`] focus_fmp_selected_root_pin) >>

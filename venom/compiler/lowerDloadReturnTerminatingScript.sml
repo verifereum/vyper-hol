@@ -42,7 +42,7 @@ Proof
      drule_all ld_frame_reachable_certificate >> simp[]) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `pre_fmp_opcode inst.inst_opcode` by
-    (fs[fmp_free_ctx_def, o1PassContractTheory.pre_fmp_ops_def, EVERY_MEM] >>
+    (fs[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
      metis_tac[]) >>
   `inst.inst_opcode = RET` by
     (drule step_inst_base_intret_opcodes >> strip_tac >>
