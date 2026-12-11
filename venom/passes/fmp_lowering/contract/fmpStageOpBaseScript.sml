@@ -220,7 +220,7 @@ Proof
           word_agree_except_def])
 QED
 
-Triviality stage_operand_erased_live:
+Theorem stage_operand_erased_live:
   wf_function fn /\ make_ssa_input_ok fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions /\
   inst = EL idx bb.bb_instructions /\ inst.inst_opcode <> SETFMP /\

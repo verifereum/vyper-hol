@@ -3,6 +3,7 @@ Theory gasFocusFmpDallocaRun
 Ancestors
   fmpStageFmpStepsDallocaExec fmpStageDallocaInput fmpStageFmpStepsDallocaCode
   fmpStageFmpStepsInvokePosition fmpStageFmpStepsLive fmpStageControl fmpStageRel
+  fmpStageOpBase fmpRestoreEraseShape fmpRestoreErasePlan
   fmpLowerSequenceExec fmpStepSupply fmpLowerDefs
   ptrStaticDiscipline ptrDiscipline o1PassContract o1LowerDloadRelocationKernel
   livenessProofs venomWfProps cfgWf cfgHelpers
@@ -160,12 +161,9 @@ Proof
      drule_all fmp_dalloca_operand_noprov >> strip_tac >>
      Cases_on `size_op` >> gvs[eval_operand_def, op_prov_def, op_taint_def] >>
      rename1 `lookup_var v s = SOME sz` >>
-     `fn_reachable fn s.vs_current_bb` by
-       (fs[make_ssa_input_ok_def, all_reachable_def] >> metis_tac[]) >>
-     `MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)` by
-       (drule live_vars_at_uses >> simp[] >> disch_then irule >>
-        simp[fn_reachable_in_cfg_dfs_pre] >>
-        irule operand_var_in_inst_uses >> simp[]) >>
+     `MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+          s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))` by
+       (irule stage_operand_erased_live >> simp[]) >>
      qpat_x_assum `fmp_env_rel _ _ _ _ _ _ _` mp_tac >>
      simp[fmp_env_rel_def, lookup_var_def] >>
      disch_then (qspec_then `v` mp_tac) >>
@@ -190,8 +188,16 @@ Proof
   drule fmp_stage_tidx_code >>
   disch_then (qspecl_then [`s.vs_inst_idx`, `bb`] mp_tac) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
-  `DROP s.vs_inst_idx bb.bb_instructions = inst::DROP (SUC s.vs_inst_idx) bb.bb_instructions`
-    by metis_tac[DROP_CONS_EL] >>
+  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> SETFMP` by simp[] >>
+  drule_all fmp_erased_index_insts >> strip_tac >>
+  `(s.vs_current_bb,eidx) IN FDOM plan <=>
+     (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)` by
+    (gvs[] >> drule_all fmp_stage_plan_lookup >>
+     disch_then (qspec_then `s.vs_inst_idx` mp_tac) >>
+     simp[] >> metis_tac[flookup_thm]) >>
+  `DROP eidx (FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions) =
+    inst :: DROP (SUC eidx) (FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions)` by
+    simp[Once DROP_CONS_EL] >>
   `?plus31 mask aligned ai ni mi bi tail.
      DROP (if (s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)
            then 1 else 0) code =
@@ -202,8 +208,11 @@ Proof
      ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
      ~MEM plus31 (fn_ir_vars fn) /\ ~MEM mask (fn_ir_vars fn) /\
      ~MEM aligned (fn_ir_vars fn)` by
-    (irule fmp_dalloca_indexed_suffix >> simp[] >>
-     qexistsl [`ctx`, `infos`, `inst`, `DROP (SUC s.vs_inst_idx) bb.bb_instructions`,
+    (qpat_assum `(s.vs_current_bb,eidx) IN FDOM plan <=> _`
+       (fn th => once_rewrite_tac[GSYM th]) >>
+     irule fmp_dalloca_indexed_suffix >> simp[] >>
+     qexistsl [`ectx`, `infos`, `inst`,
+       `DROP (SUC eidx) (FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions)`,
                `leftover`, `restores`, `sp`, `sp'`] >> gvs[]) >>
   (* The layout theorem supplies a suffix of xs, with the local context-entry
      root erased if one was installed. The planned restore is skipped first. *)
@@ -216,7 +225,7 @@ Proof
      [PHI; PARAM; RETPC_PARAM; FMP_PARAM]` by simp[] >>
   qabbrev_tac `has_root = (fn_is_context_entry ctx fn /\
     (?info labels. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp /\
-       fmp_entry_root_blocks infos fn = SOME labels /\ MEM s.vs_current_bb labels))` >>
+       fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\ MEM s.vs_current_bb labels))` >>
   (* The extra root contributes the same offset at the current and next
      source indices. Outside the context entry, pos already counts it. *)
   `!j. s.vs_inst_idx <= j ==>
@@ -293,7 +302,8 @@ Proof
                    AllCaseEqs(), NULL_EQ_NIL, FIND_thm]) >>
             fs[fmp_stage_lowered_def] >>
             `?initial_supply final_supply.
-              fmp_lower_function ctx initial_supply fn = SOME (fn',final_supply)` by
+              fmp_lower_function (strip_ctx_dalloca_restores ctx) initial_supply
+                (strip_dalloca_restores fn) = SOME (fn',final_supply)` by
               (simp[fmp_lower_function_def] >> metis_tac[]) >>
             pop_assum strip_assume_tac >>
             drule fmpStepContractTheory.fmp_lower_function_canonical_param_prefix >> strip_tac >>
