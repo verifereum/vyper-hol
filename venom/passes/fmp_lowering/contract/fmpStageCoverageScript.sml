@@ -22,8 +22,8 @@
  *)
 Theory fmpStageCoverage
 Ancestors
-  fmpStageCoverStep fmpStageCoverFrame fmpStageCoverInv fmpStageCoverCall fmpStageCoverBack fmpStageCoverMem fmpStageBlockSim fmpStageFmpSteps
-  fmpStageOpSteps fmpStageOpBase fmpStageControl fmpStageRel
+  fmpStageCoverStep fmpStageCoverFrame fmpStageCoverInv
+  fmpStageRel fmpRestoreEraseShape
   concretizePtrCoverageStaticMemReachability ctxLookupAgreeHelpers
   concretizeStageLookup o1ContractSimplifyCfgSrcFrame fmpStageOpBaseActual
   fmpStepLayout fmpLowerDefs unitMemInv ptrDiscipline
@@ -56,7 +56,8 @@ Theorem fmp_stage_lowered_entry_label[local]:
   fn_entry_label fn' = fn_entry_label fn
 Proof
   rw[fmp_stage_lowered_def] >>
-  `fmp_lower_function ctx sp fn = SOME (fn',sp')` by
+  `fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
+      (strip_dalloca_restores fn) = SOME (fn',sp')` by
     simp[fmp_lower_function_def] >>
   drule fmp_lower_function_preserves_entry_label >> simp[]
 QED
@@ -106,8 +107,11 @@ Proof
   rpt strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   `active_inst fn inst s` by metis_tac[scfg_frame_reachable_active] >>
-  `fmp_cov D C C' vs vs' fmp eom stk fn s` by metis_tac[fmp_stage_coverage] >>
-  metis_tac[fmp_cov_mem]
+  `fmp_cov D C C' vs vs' fmp eom stk fn s` by
+    (qpat_assum `fmp_stage_ctx rpolicy D C C' vs vs' fmp eom`
+       (mp_tac o MATCH_MP fmp_stage_coverage) >>
+     disch_then (drule_then ACCEPT_TAC)) >>
+  drule_all_then ACCEPT_TAC fmp_cov_mem
 QED
 
 Theorem fmp_lowering_stage_lowered_mem:
@@ -123,5 +127,7 @@ Theorem fmp_lowering_stage_lowered_mem:
   fmp_variant_room (SOME fmp) C' vs' /\ max_live_eom C = SOME eom ==>
   mem_inv (lowered_mem_fact eom) C' vs'
 Proof
-  simp[o1_run_state_ok_def] >> metis_tac[fmp_lowering_stage_lowered_mem_static]
+  simp[o1_run_state_ok_def] >> strip_tac >>
+  irule fmp_lowering_stage_lowered_mem_static >> simp[] >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
 QED
