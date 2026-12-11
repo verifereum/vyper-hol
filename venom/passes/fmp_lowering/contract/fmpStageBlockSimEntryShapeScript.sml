@@ -171,6 +171,7 @@ QED
 Theorem fmp_entry_block_phis:
   fmp_stage_lowered infos ctx runner fn fn' /\
   MEM bb fn.fn_blocks /\
+  bb_well_formed bb /\
   lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
   bb.bb_label <> (HD fn.fn_blocks).bb_label ==>
   ?bb'. lookup_block bb.bb_label fn'.fn_blocks = SOME bb' /\

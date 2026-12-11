@@ -57,6 +57,7 @@ QED
 Theorem fmp_stage_kept_inst_at:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
+  bb_well_formed bb /\
   idx < LENGTH bb.bb_instructions /\
   (EL idx bb.bb_instructions).inst_opcode <> DALLOCA /\
   (EL idx bb.bb_instructions).inst_opcode <> INVOKE /\
