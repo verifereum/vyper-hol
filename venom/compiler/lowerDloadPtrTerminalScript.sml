@@ -589,18 +589,13 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[ptr_discipline_def] >> metis_tac[]
-QED
-*)
 Theorem ptr_discipline_reachable_safety:
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C cs PG G tn f i s /\ ~decode_stop G tn f s /\
   ptr_discipline lo C vs ==>
   access_ok lo G f i s /\ taint_ok f tn i s
 Proof
-  cheat
+  simp[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]
 QED
 
 (* The supply witnesses here are the block/prefix fields of actual control;

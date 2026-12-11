@@ -11,22 +11,6 @@ Ancestors
   lowerDloadPtrReplay venomInst venomState irSupply unitTransformDefs
   finite_map pred_set list words arithmetic
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all ld_sync_fresh_charge >> strip_tac >>
-  drule ld_sync_frontier >> strip_tac >>
-  `dload_headroom_ok C fn inst s` by
-    (irule ld_sync_source_mem_inv >> metis_tac[]) >>
-  `t0.vs_alloca_next + 32 <= s.vs_alloca_next + 32 * ctx_dload_count C` by decide_tac >>
-  qpat_x_assum `dload_headroom_ok _ _ _ _` mp_tac >>
-  simp[dload_headroom_ok_def, GSYM ctx_has_dalloca_def, dyn_floor_def] >>
-  IF_CASES_TAC >> simp[] >> strip_tac >-
-    (`s.vs_initial_fmp = vs.vs_initial_fmp` by
-       (drule ld_sync_source >> metis_tac[frame_reachable_initial_fmp]) >>
-     gvs[] >> decide_tac) >>
-  decide_tac
-QED
-*)
 Theorem ld_private_fresh_limit[local]:
   ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
   o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
@@ -35,7 +19,19 @@ Theorem ld_private_fresh_limit[local]:
   t0.vs_alloca_next + 32 < dimword (:256) /\
   t0.vs_alloca_next + 32 <= dyn_floor C vs
 Proof
-  cheat
+  strip_tac >> drule_all ld_sync_fresh_charge >> strip_tac >>
+  drule ld_sync_frontier >> strip_tac >>
+  `dload_headroom_ok C fn inst s` by
+    (irule ld_sync_source_mem_inv >> metis_tac[]) >>
+  `t0.vs_alloca_next + 32 <= s.vs_alloca_next + 32 * ctx_dload_count C` by decide_tac >>
+  qpat_x_assum `dload_headroom_ok _ _ _ _` mp_tac >>
+  simp[dload_headroom_ok_def, GSYM ctx_has_dalloca_def, dyn_floor_def,
+       wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  IF_CASES_TAC >> simp[] >> strip_tac >-
+    (`s.vs_initial_fmp = vs.vs_initial_fmp` by
+       (drule ld_sync_source >> metis_tac[frame_reachable_initial_fmp]) >>
+     gvs[] >> decide_tac) >>
+  decide_tac
 QED
 
 Theorem ld_private_reset_position[local]:
