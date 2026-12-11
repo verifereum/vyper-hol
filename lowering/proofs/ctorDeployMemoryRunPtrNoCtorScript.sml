@@ -19,7 +19,19 @@ fun opcode_eq opc =
     (fn th => aconv (rhs (fst (dest_imp (snd (strip_forall (concl th)))))) opc)
     (CONJUNCTS step_inst_base_opcode_eqs));
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem simple_deploy_entry_ptr_safe:
+  !D lo ctx szword s.
+    s.vs_allocas = FEMPTY /\ lo <= s.vs_alloca_next /\
+    s.vs_alloca_next < dimword (:256) /\ ~ctx_has_dalloca ctx ==>
+    !fuel. ptr_safe_blocks D lo fuel ctx
+      (mk_raw_function "__deploy"
+        [<| bb_label := "__deploy"; bb_instructions :=
+           [mk_inst 0 ALLOCA [Lit szword] ["%0"];
+            mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit szword] [];
+            mk_inst 2 RETURN [Var "%0"; Lit szword] []] |>])
+      [] FEMPTY entry_taint
+      (s with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
+                 vs_inst_idx := 0 |>)
 Proof
   rpt gen_tac >> strip_tac >> Cases >- simp[Once ptr_safe_blocks_def] >>
   qabbrev_tac `i0 = mk_inst 0 ALLOCA [Lit szword] ["%0"]` >>
@@ -56,6 +68,7 @@ Proof
   `~is_terminator i0.inst_opcode` by
     simp[Abbr `i0`, mk_inst_def, is_terminator_def] >>
   drule_all ptr_safe_block_step >> disch_then (fn th => rewrite_tac [th]) >>
+  IF_CASES_TAC >- simp[allocas_from_def, Abbr `t0`] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
       simp[Abbr `i0`, mk_inst_def, access_ok_def, taint_ok_def,
@@ -119,6 +132,7 @@ Proof
   (* the CODECOPY *)
   qpat_assum `get_instruction bb 1 = _`
     (fn th => simp[Once ptr_safe_block_def, th]) >>
+  IF_CASES_TAC >- fs[allocas_from_def, finite_mapTheory.FLOOKUP_UPDATE, AllCaseEqs()] >>
   Cases_on `FLOOKUP s.vs_labels "runtime_begin"` >> simp[is_terminator_def] >>
   qmatch_goalsub_abbrev_tac `ptr_safe_block _ _ _ _ _ _ _ _ _ (t2 with vs_inst_idx := 2)` >>
   `step_inst n ctx i1 t1 = OK t2` by simp[Abbr `t2`] >>
@@ -161,24 +175,7 @@ Proof
      rw[] >~ [`Lit szword`] >- (Cases_on `op` >> gvs[]) >>
      gvs[entry_taint_def, step_taint_def, store_taint_def, imm_taint_def,
          adopt_reset_def, ret_taint_def, eval_operand_def]) >>
-  simp[] >> BasicProvers.every_case_tac >> gvs[]
-QED
-*)
-Theorem simple_deploy_entry_ptr_safe:
-  !D lo ctx szword s.
-    s.vs_allocas = FEMPTY /\ lo <= s.vs_alloca_next /\
-    s.vs_alloca_next < dimword (:256) /\ ~ctx_has_dalloca ctx ==>
-    !fuel. ptr_safe_blocks D lo fuel ctx
-      (mk_raw_function "__deploy"
-        [<| bb_label := "__deploy"; bb_instructions :=
-           [mk_inst 0 ALLOCA [Lit szword] ["%0"];
-            mk_inst 1 CODECOPY [Var "%0"; Label "runtime_begin"; Lit szword] [];
-            mk_inst 2 RETURN [Var "%0"; Lit szword] []] |>])
-      [] FEMPTY entry_taint
-      (s with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
-                 vs_inst_idx := 0 |>)
-Proof
-  cheat
+  fs[ptr_safe_step_def, ptr_inst_ok_def] >> BasicProvers.every_case_tac >> gvs[]
 QED
 
 Theorem deploy_no_ctor_run_ptr_safe:
