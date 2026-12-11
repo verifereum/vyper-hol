@@ -48,7 +48,7 @@ Proof
   fs[] >> metis_tac[optionTheory.SOME_11]
 QED
 
-Theorem fmp_retpc_frame_marks[local]:
+Theorem fmp_retpc_frame_marks:
   wf_function fn /\ inst.inst_opcode = RETPC_PARAM /\
   split_fmp_entry fn = SOME (FmpEntryLayout users (SOME inst) tail) /\
   s.vs_current_bb = (HD fn.fn_blocks).bb_label /\ s.vs_inst_idx = SUC (LENGTH users) /\
