@@ -78,32 +78,15 @@ Proof
   rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
   simp[EVERY_MEM] >> strip_tac >>
   qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
-  simp[inst_ptr_ok_check_def] >> metis_tac[]
+  Cases_on `i.inst_opcode = SETFMP` >>
+  simp[inst_ptr_ok_check_def]
 QED
 
 Theorem raw_context_no_dret[local]:
   lowering_context_ok ctx /\ MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
   i.inst_opcode <> DRET
 Proof
-  strip_tac >>
-  `fn_ptr_ok_check (ctx_ptr_param_list ctx) fn /\ wf_function fn` by
-    (fs[lowering_context_ok_def, ptr_ok_check_def, EVERY_MEM] >> metis_tac[]) >>
-  `MEM i.inst_id (dalloca_restore_ids fn) ==> i.inst_opcode = SETFMP` by
-    (`!id. MEM id (dalloca_restore_ids fn) ==>
-         ?j. MEM j (fn_insts fn) /\ j.inst_id = id /\ j.inst_opcode = SETFMP` by
-       (simp[dalloca_restore_ids_def, LET_THM] >>
-        COND_CASES_TAC >> simp[] >>
-        BasicProvers.TOP_CASE_TAC >>
-        simp[MEM_MAP, MEM_FILTER, MEM_FLAT, fn_insts_def,
-             fn_insts_blocks_flat, pairTheory.EXISTS_PROD, PULL_EXISTS] >>
-        rpt strip_tac >> gvs[MEM_MAPi] >> metis_tac[EL_MEM]) >>
-     fs[wf_function_def] >> metis_tac[fn_inst_ids_distinct_inj]) >>
-  qpat_x_assum `fn_ptr_ok_check _ fn` mp_tac >>
-  simp[fn_ptr_ok_check_def] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  simp[EVERY_MEM] >> strip_tac >>
-  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
-  simp[inst_ptr_ok_check_def] >> strip_tac >> res_tac >> gvs[]
+  metis_tac[raw_fmp_opcode_guards]
 QED
 
 Theorem raw_started_state[local]:
