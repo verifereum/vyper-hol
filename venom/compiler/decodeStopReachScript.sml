@@ -357,3 +357,16 @@ Proof
      strip_tac >> gvs[]) >>
   simp[decodeAbortDefsTheory.decode_abort_prefix_at_def]
 QED
+
+Theorem frame_reachable_while_unrestricted:
+  !Q vs ctx stk PG G tn fn inst s.
+    frame_reachable_while Q vs ctx stk PG G tn fn inst s ==>
+    frame_reachable vs ctx stk PG G tn fn inst s
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
+  >- metis_tac[frame_reachable_entry]
+  >- metis_tac[frame_reachable_next]
+  >- metis_tac[frame_reachable_block]
+  >- metis_tac[frame_reachable_call] >>
+  metis_tac[frame_reachable_ret]
+QED
