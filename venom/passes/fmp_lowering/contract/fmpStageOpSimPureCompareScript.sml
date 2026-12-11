@@ -24,21 +24,10 @@ Proof
        gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      gvs[] >> drule_all unitShapeDefsTheory.opaque_use_ok_retpc_use >>
      gvs[unitShapeDefsTheory.retpc_use_ok_def, MEM]) >>
-  `inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
-Proof
-  strip_tac >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    metis_tac[fn_static_ptr_ok_def] >>
-  Cases_on `p` >> Cases_on `q` >>
-  gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
-      mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def, MEM] >>
-  metis_tac[]
-QED
-*)
 Theorem fmp_compare_variable_operands[local]:
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\
   MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [LT;GT;EQ] /\
@@ -46,7 +35,13 @@ Theorem fmp_compare_variable_operands[local]:
   (op_prov G p <> NONE \/ op_prov G q <> NONE) ==>
   ?u w. p = Var u /\ q = Var w /\ (u IN FDOM G \/ w IN FDOM G)
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    (irule fmp_static_use_retained >> fs[MEM]) >>
+  Cases_on `p` >> Cases_on `q` >>
+  gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
+      mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def, MEM] >>
+  metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -108,12 +103,8 @@ Proof
       b <= w2n y /\ w2n y <= b+z` by
     (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
      gvs[access_ok_def, MEM] >> metis_tac[]) >>
-  (* The site endpoints only need the current frame's frontier bound;
-     they do not depend on which bases witness that bound. *)
-  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo <= w2n s.vs_fmp` by
-    (qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
-     simp[] >> drule fmp_frame_frontier_le >> simp[]) >>
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp` by fs[fmp_stage_rel_def] >>
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
   `z <> 0` by decide_tac >>
   gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer,
       FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>

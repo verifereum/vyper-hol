@@ -68,7 +68,7 @@ Proof
        gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      gvs[] >> drule_all unitShapeDefsTheory.opaque_use_ok_retpc_use >>
      gvs[unitShapeDefsTheory.retpc_use_ok_def]) >>
-  `inst.inst_opcode <> PHI` by gvs[] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[] >>
   drule_all fmp_stage_operand >> simp[]
 QED
 

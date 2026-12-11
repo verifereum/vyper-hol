@@ -5,7 +5,7 @@ Ancestors
   fmpEntryRootPhase o1ComposeSupport venomPassDispatcher venomPassSchedule
   o1LowerDloadAddressArithmetic o1LowerDloadRelocationKernel
   o1LowerDloadJointRelation ptrDiscipline contextCodegenRel venomWf venomInst
-  venomState words finite_map pred_set list
+  venomState words finite_map pred_set list memLocDefs
 
 Theorem fmp_mem_raw_bounds:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -88,7 +88,9 @@ Theorem fmp_mem_write_operand_range_point:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >> irule fmp_mem_operand_range_point >>
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_write_ops_def]) >>
+  irule fmp_mem_operand_range_point >>
   goal_assum (drule_at Any) >> simp[] >> rpt strip_tac >>
   gvs[access_ok_def] >> metis_tac[]
 QED
@@ -107,7 +109,9 @@ Theorem fmp_mem_read_operand_range_point:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >> irule fmp_mem_operand_range_point >>
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by (spose_not_then assume_tac >> fs[mem_read_ops_def]) >>
+  irule fmp_mem_operand_range_point >>
   goal_assum (drule_at Any) >> simp[] >> rpt strip_tac >>
   gvs[access_ok_def] >> metis_tac[]
 QED
