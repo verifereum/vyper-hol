@@ -386,7 +386,7 @@ Datatype:
 End
 
 Datatype:
-  variable_mutability = Constant expr | Immutable | Transient | Storage
+  variable_mutability = Constant expr (expr option) | Immutable | Transient | Storage
 End
 
 Type argument = “:identifier # type”;
@@ -514,7 +514,7 @@ Theorem base_type_CASE_rator =
     (Option.valOf (TypeBase.read {Thy="vyperAST",Tyop="base_type"}));
 
 Definition is_Constant_def[simp]:
-  is_Constant (Constant _) = T ∧
+  is_Constant (Constant _ _) = T ∧
   is_Constant _ = F
 End
 

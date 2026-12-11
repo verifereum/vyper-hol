@@ -54,7 +54,8 @@ def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
                                  f"and remove it from {rejects_file.name}")
             continue
         raw = output / (stem + ".raw.json")
-        raw.write_text(run(["vyper", "-f", "annotated_ast,layout", str(source)]))
+        raw.write_text(run([str(repo / "tools/vyper_annotated_ast.py"),
+                             "-f", "annotated_ast,layout", str(source)]))
         run(["python3", str(repo / "tests/sanitize_check_contract_json.py"),
              str(raw), str(output / (stem + ".json")), "--replace",
              str(source.parent) + "/="])
