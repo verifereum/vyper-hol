@@ -164,18 +164,12 @@ QED
 
 (* A dynamic access starts at or above the initial free-memory pointer, so
    at or above any fmp below it. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[static_mem_ok_def, lowered_mem_ok_def, EVERY_MEM, FORALL_PROD] >>
-  Cases_on `in_revert_forward fn s` >> fs[] >>
-  rpt strip_tac >> first_x_assum drule >> rpt strip_tac >> fs[]
-QED
-*)
 Theorem static_mem_ok_lowered:
   static_mem_ok eom ctx fn inst s /\ fmp <= w2n s.vs_initial_fmp ==>
   lowered_mem_ok eom fmp ctx fn inst s
 Proof
-  cheat
+  rw[static_mem_ok_def, lowered_mem_ok_def, EVERY_MEM, FORALL_PROD] >>
+  metis_tac[LESS_EQ_TRANS]
 QED
 
 (* ===== Transport along a simulation of reachable states ===== *)
@@ -210,6 +204,22 @@ Proof
   rw[lowered_mem_ok_def, EVERY_MEM] >> res_tac >> fs[]
 QED
 
+Theorem bounded_inst_mem_reads_disjoint:
+  EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp <= off)
+    (inst_mem_ranges inst s) /\
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
+  source_memory_reads_disjoint cp inst s
+Proof
+  simp[source_memory_reads_disjoint_def, inst_mem_ranges_def,
+       EVERY_APPEND, EVERY_MEM, FORALL_PROD] >> rpt strip_tac >>
+  rename1 `MEM (off,len) (source_memory_read_ranges inst s)` >>
+  Cases_on `len = 0` >> simp[] >>
+  `off + len <= eom \/ fmp <= off` by metis_tac[] >>
+  rpt strip_tac >>
+  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
+QED
+
 Theorem lowered_reads_disjoint:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
   ~decode_read_at fn inst s /\
@@ -225,23 +235,27 @@ Proof
   Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality decode_read_at_no_writes:
+  decode_read_at fn inst s ==> source_memory_write_ranges inst s = []
 Proof
-  rw[context_source_memory_writes_disjoint_def, EVERY_MEM, FORALL_PROD] >>
-  rename1 `MEM (off,len) (source_memory_write_ranges inst s)` >>
-  `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
-  drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
-  disj2_tac >> rpt strip_tac >>
-  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
+  simp[decodeAbortDefsTheory.decode_read_at_def] >>
+  strip_tac >> gvs[source_memory_write_ranges_def]
 QED
-*)
+
 Theorem lowered_writes_disjoint:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
   (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
        eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
   context_source_memory_writes_disjoint cp inst s
 Proof
-  cheat
+  rw[context_source_memory_writes_disjoint_def, EVERY_MEM, FORALL_PROD] >>
+  rename1 `MEM (off,len) (source_memory_write_ranges inst s)` >>
+  `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
+  `~decode_read_at fn inst s` by
+    (strip_tac >> drule_then (fn th => fs[th]) decode_read_at_no_writes) >>
+  drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
+  disj2_tac >> rpt strip_tac >>
+  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
 QED
 
 Theorem generated_plan_lowered_memory_disjoint:
@@ -277,20 +291,6 @@ Proof
   rpt strip_tac >> res_tac >> metis_tac[NOT_LESS_EQUAL]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[context_spill_step_safe_def, context_spill_byte_def] >>
-  CCONTR_TAC >>
-  fs[step_write_footprint_def] >>
-  first_x_assum (qspecl_then [`fn`,`inst`,`s`,`s'`,`fuel`,`i`] mp_tac) >>
-  impl_tac >- simp[] >>
-  strip_tac >>
-  `MEM (off,len) (inst_mem_ranges inst2 s2)` by simp[inst_mem_ranges_def] >>
-  `lowered_mem_ok eom fmp ctx fn2 inst2 s2` by res_tac >>
-  `r.sr_spill_base < r.sr_spill_end` by decide_tac >>
-  drule_all lowered_mem_ok_range >> res_tac >> decide_tac
-QED
-*)
 Theorem lowered_spill_step_safe[local]:
   step_write_footprint ctx vs /\
   (!fn inst s. raw_reachable vs ctx fn inst s ==>
@@ -301,7 +301,18 @@ Theorem lowered_spill_step_safe[local]:
   step_inst fuel ctx inst s = OK s' ==>
   context_spill_step_safe cp s s'
 Proof
-  cheat
+  rw[context_spill_step_safe_def, context_spill_byte_def] >>
+  CCONTR_TAC >>
+  fs[step_write_footprint_def] >>
+  first_x_assum (qspecl_then [`fn`,`inst`,`s`,`s'`,`fuel`,`i`] mp_tac) >>
+  impl_tac >- simp[] >>
+  strip_tac >>
+  `MEM (off,len) (inst_mem_ranges inst2 s2)` by simp[inst_mem_ranges_def] >>
+  `lowered_mem_ok eom fmp ctx fn2 inst2 s2` by res_tac >>
+  `r.sr_spill_base < r.sr_spill_end` by decide_tac >>
+  `~decode_read_at fn2 inst2 s2` by
+    (strip_tac >> drule_then (fn th => fs[th]) decode_read_at_no_writes) >>
+  drule_all lowered_mem_ok_range >> res_tac >> decide_tac
 QED
 
 (* TOP-LEVEL: the lowered phase, spill regions inside the gap [eom, fmp)

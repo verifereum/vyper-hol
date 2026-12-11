@@ -228,6 +228,27 @@ Proof
   >> first_x_assum irule >> metis_tac[]
 QED
 
+Triviality frame_reachable_static_sites:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  ~ctx_has_dalloca C ==>
+  frame_sites (\site. F) stk PG G s /\ saved_sites (\site. F) stk
+Proof
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
+  >- simp[frame_sites_def, param_sites_def, prov_sites_def, saved_sites_def]
+  >- (rpt strip_tac >> gvs[] >>
+      `inst.inst_opcode <> DALLOCA` by metis_tac[frame_reachable_dalloca] >>
+      metis_tac[frame_sites_step])
+  >- (rpt strip_tac >> gvs[] >>
+      `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> ALLOCA` by
+        (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def]) >>
+      `s'.vs_allocas = s.vs_allocas` by
+        (gvs[step_inst_non_invoke] >> metis_tac[step_inst_base_preserves_allocas]) >>
+      metis_tac[frame_sites_transport, frame_sites_entry])
+  >- (rpt strip_tac >> gvs[saved_sites_def] >> metis_tac[frame_sites_call]) >>
+  rpt strip_tac >> gvs[saved_sites_def] >> metis_tac[frame_sites_return]
+QED
+
 Theorem ld_frame_reachable_prov_site_bound:
   frame_reachable vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -238,8 +259,8 @@ Proof
   `alloca_inv s /\ EVERY (\f. alloca_inv f.cf_state) stk` by
     metis_tac[ld_frame_reachable_empty_alloca_inv] >>
   `cache_has_site s (b,sz) \/ saved_has_site stk (b,sz)` by
-    (irule frame_provenance_owner >> qexistsl_tac [`G`, `PG`, `C`, `fn`,
-       `inst`, `0`, `tn`, `v`, `vs`] >> simp[]) >>
+    (drule_all_then strip_assume_tac frame_reachable_static_sites >>
+     fs[frame_sites_def, prov_sites_def] >> metis_tac[]) >>
   drule frame_reachable_occurrence_lift >> strip_tac >>
   drule ld_occ_saved_frontiers >> strip_tac >>
   gvs[cache_has_site_def, saved_has_site_def]
@@ -253,13 +274,18 @@ Proof
               venomMemDefsTheory.alloca_next_valid_def] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_reachable_access_read_byte_bound:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  lo <= vs.vs_alloca_next /\ ~in_revert_forward fn s /\
+  access_ok lo G fn inst s /\
+  MEM (off,len) (source_memory_read_ranges inst s) /\
+  off <= i /\ i < off + len ==>
+  i < s.vs_alloca_next
 Proof
   strip_tac >>
   `vs.vs_alloca_next <= s.vs_alloca_next` by
     metis_tac[ld_frame_reachable_current_initial_frontier] >>
-  `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s` by
-    metis_tac[ptr_discipline_def] >>
   Cases_on `off + len <= lo` >- decide_tac >>
   `len <> 0 /\ lo < off + len` by decide_tac >>
   gvs[access_ok_def] >>
@@ -269,14 +295,24 @@ Proof
   `b + sz <= s.vs_alloca_next` by
     (irule ld_frame_reachable_prov_site_bound >> metis_tac[]) >> decide_tac
 QED
-*)
+
 Theorem ld_frame_reachable_read_byte_bound:
-  frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
   MEM (off,len) (source_memory_read_ranges inst s) /\
   off <= i /\ i < off + len ==>
   i < s.vs_alloca_next
 Proof
-  cheat
+  strip_tac >>
+  `!Q vs C stk PG G tn fn inst s.
+    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    frame_reachable vs C stk PG G tn fn inst s` by
+    (ho_match_mp_tac frame_reachable_while_ind >>
+     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
+  first_x_assum (drule_then assume_tac) >>
+  `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s` by
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
+  irule ld_frame_reachable_access_read_byte_bound >> metis_tac[]
 QED

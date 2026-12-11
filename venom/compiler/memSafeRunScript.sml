@@ -482,23 +482,20 @@ Proof
   rw[revert_forward_at_def, revert_forward_pair_def] >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem mem_safe_point_mem:
+  !ctx fn inst s.
+    mem_safe_point ctx fn inst s ==> inst_mem_ok_in_fn fn inst s
 Proof
+  rpt gen_tac >>
+  Cases_on `decode_read_at fn inst s` >- simp[inst_mem_ok_in_fn_def] >>
   rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
   `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
-    metis_tac[mem_safe_run_head] >>
+    metis_tac[mem_safe_run_head, decodeAbortDefsTheory.decode_read_at_def] >>
   pop_assum strip_assume_tac >> simp[inst_mem_ok_in_fn_def]
   >~ [`mem_safe_step 0 ctx inst s`]
   >- (pop_assum mp_tac >> simp[Once mem_safe_step_def] >>
       metis_tac[inst_mem_below_frontier_frontiers]) >>
   metis_tac[]
-QED
-*)
-Theorem mem_safe_point_mem:
-  !ctx fn inst s.
-    mem_safe_point ctx fn inst s ==> inst_mem_ok_in_fn fn inst s
-Proof
-  cheat
 QED
 
 (* Entering a block on a run that is safe at every fuel. *)
@@ -557,21 +554,6 @@ Proof
   metis_tac[mem_safe_enters_block]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rpt gen_tac >> simp[mem_safe_point_def] >> strip_tac >>
-  `ALL_DISTINCT (fn_labels callee)` by
-    (drule lookup_function_MEM >> fs[EVERY_MEM]) >>
-  drule_all active_inst_lookup >> strip_tac >>
-  rename1 `get_instruction bb s.vs_inst_idx = SOME ivk` >>
-  `~revert_forward_at bb s.vs_inst_idx` by
-    (strip_tac >> drule_all revert_forward_at_opcode >> simp[]) >>
-  `!fuel. mem_safe_step fuel ctx ivk s` by metis_tac[mem_safe_run_head] >>
-  `!fuel. mem_safe_blocks fuel ctx callee cs` by
-    metis_tac[mem_safe_step_invoke] >>
-  metis_tac[mem_safe_point_entry]
-QED
-*)
 Theorem mem_safe_point_callee[local]:
   !ctx caller inv s nm ops callee args cs.
     EVERY (\fn. ALL_DISTINCT (fn_labels fn)) ctx.ctx_functions /\
@@ -581,7 +563,19 @@ Theorem mem_safe_point_callee[local]:
     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs ==>
     fn_entry_inv mem_safe_point ctx callee cs
 Proof
-  cheat
+  rpt gen_tac >> simp[mem_safe_point_def] >> strip_tac >>
+  `ALL_DISTINCT (fn_labels callee)` by
+    (drule lookup_function_MEM >> fs[EVERY_MEM]) >>
+  drule_all active_inst_lookup >> strip_tac >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME ivk` >>
+  `~revert_forward_at bb s.vs_inst_idx` by
+    (strip_tac >> drule_all revert_forward_at_opcode >> simp[]) >>
+  `!fuel. mem_safe_step fuel ctx ivk s` by
+    (gen_tac >> qspecl_then [`fuel`, `ctx`, `caller`, `s`, `bb`, `ivk`]
+       mp_tac mem_safe_run_head >> simp[]) >>
+  `!fuel. mem_safe_blocks fuel ctx callee cs` by
+    metis_tac[mem_safe_step_invoke] >>
+  metis_tac[mem_safe_point_entry]
 QED
 
 (* Every successor the reachability clauses allow is the next state of the
@@ -597,22 +591,20 @@ Proof
   metis_tac[mem_safe_point_callee]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
-  `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
-    metis_tac[mem_safe_run_head] >>
-  pop_assum strip_assume_tac
-  >- (drule_all revert_forward_at_opcode >> rw[] >> simp[]) >>
-  pop_assum mp_tac >> simp[Once mem_safe_step_def]
-QED
-*)
 Theorem mem_safe_point_dalloca_no_wrap:
   !ctx fn inst s.
     ctx_has_dalloca ctx /\ mem_safe_point ctx fn inst s ==>
     dalloca_no_wrap inst s
 Proof
-  cheat
+  rpt gen_tac >>
+  Cases_on `inst.inst_opcode <> DALLOCA` >- simp[dalloca_no_wrap_def] >>
+  rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
+  `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
+    (qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `inst`]
+       mp_tac mem_safe_run_head >> simp[]) >>
+  pop_assum strip_assume_tac
+  >- (drule_all revert_forward_at_opcode >> simp[]) >>
+  qpat_x_assum `mem_safe_step _ _ _ _` mp_tac >> simp[Once mem_safe_step_def]
 QED
 
 Theorem mem_safe_blocks_raw_dalloca_no_wrap:
@@ -680,21 +672,19 @@ QED
 
 (* ===== DLOAD offsets ===== *)
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
-  `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
-    metis_tac[mem_safe_run_head] >>
-  pop_assum strip_assume_tac
-  >- (drule_all revert_forward_at_opcode >> rw[] >> simp[]) >>
-  pop_assum mp_tac >> simp[Once mem_safe_step_def]
-QED
-*)
 Theorem mem_safe_point_dload:
   !ctx fn inst s.
     mem_safe_point ctx fn inst s ==> inst_dload_in_section inst s
 Proof
-  cheat
+  rpt gen_tac >>
+  Cases_on `~(inst.inst_opcode = DLOAD \/ inst.inst_opcode = DLOADBYTES)`
+  >- (simp[inst_dload_in_section_def] >> metis_tac[]) >>
+  rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
+  `~revert_forward_at bb s.vs_inst_idx` by
+    (strip_tac >> drule_all revert_forward_at_opcode >> simp[]) >>
+  qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `inst`]
+    mp_tac mem_safe_run_head >> simp[] >>
+  simp[Once mem_safe_step_def]
 QED
 
 (* A step that continues the run leaves the code and the data section

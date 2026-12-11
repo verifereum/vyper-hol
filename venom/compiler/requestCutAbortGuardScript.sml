@@ -5,9 +5,23 @@ Ancestors
   opcodeClass venomExecSemantics venomInst venomState words list pair
   decodeAbortDefs decodeAbortProps
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem request_cut_paired_memory_guard:
+  inst_shape_ok inst /\ inst.inst_opcode <> DRET /\ ~in_revert_forward fn9 t /\
+  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
+    r.sr_spill_end <= w2n t.vs_initial_fmp) /\
+  mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
+  (inv_memory_observation inst.inst_opcode ==>
+    raw_reachable v7 C7 fn inst u /\ LENGTH u.vs_requests <= k /\
+    ~in_revert_forward fn u /\ u.vs_initial_fmp = t.vs_initial_fmp /\
+    (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t)) ==>
+  (decode_read_at fn inst u \/ source_memory_reads_disjoint cpl inst t) /\
+  context_source_memory_writes_disjoint cpl inst t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `decode_read_at fn inst u`
+  >- gvs[decode_read_at_def, MEM, context_source_memory_writes_disjoint_def,
+         codegenRelTheory.source_memory_write_ranges_def,
+         memLocDefsTheory.mem_write_ops_def] >>
   `EVERY (\(off,len). len = 0 \/ off + len <= eom \/
       w2n t.vs_initial_fmp <= off) (inst_mem_ranges inst t)` by
     (Cases_on `inv_memory_observation inst.inst_opcode`
@@ -26,20 +40,5 @@ Proof
      simp[]) >>
   `lowered_mem_ok eom (w2n t.vs_initial_fmp) C7 fn9 inst t` by
     simp[lowered_mem_ok_def] >>
-  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
-QED
-*)
-Theorem request_cut_paired_memory_guard:
-  inst_shape_ok inst /\ inst.inst_opcode <> DRET /\ ~in_revert_forward fn9 t /\
-  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
-    r.sr_spill_end <= w2n t.vs_initial_fmp) /\
-  mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
-  (inv_memory_observation inst.inst_opcode ==>
-    raw_reachable v7 C7 fn inst u /\ LENGTH u.vs_requests <= k /\
-    ~in_revert_forward fn u /\ u.vs_initial_fmp = t.vs_initial_fmp /\
-    (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t)) ==>
-  (decode_read_at fn inst u \/ source_memory_reads_disjoint cpl inst t) /\
-  context_source_memory_writes_disjoint cpl inst t
-Proof
-  cheat
+  simp[] >> metis_tac[bounded_inst_mem_reads_disjoint, lowered_writes_disjoint]
 QED
