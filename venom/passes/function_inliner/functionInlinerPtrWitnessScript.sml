@@ -331,23 +331,19 @@ Proof
   EVAL_TAC
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
-Proof
-  strip_tac >> CCONTR_TAC >> fs[fn_ptr_ok_def] >>
-  qpat_x_assum `!i. MEM i _ ==> _` (drule_then strip_assume_tac) >>
-  qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-  simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_read_ops_def,
-       mem_write_ops_def] >>
-  metis_tac[]
-QED
-*)
 Theorem witness_mixed_eq_refutes_fn_ptr_ok:
   MEM inst (fn_insts fn) /\ inst.inst_opcode = EQ /\
   inst.inst_operands = [Var x; Var y] /\
   x IN fn_pv P fn /\ y NOTIN fn_pv P fn ==>
   ~fn_ptr_ok P fn
 Proof
-  cheat
+  strip_tac >> disch_tac >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fn_ptr_ok_non_setfmp >>
+  disch_then (mp_tac o cj 8) >>
+  simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_read_ops_def,
+       mem_write_ops_def] >>
+  metis_tac[]
 QED
 
 Theorem inliner_revert_pruning_breaks_ptr_ok:

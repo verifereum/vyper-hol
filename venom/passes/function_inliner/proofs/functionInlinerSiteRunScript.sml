@@ -1141,7 +1141,11 @@ Proof
   fs[occurrence_annotation_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
+Theorem inl_fit_immutable_operand_prov:
+  frame_reachable vs C stk PG G tn fn i s /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\ active_inst fn i s /\
+  MEM i.inst_opcode [ILOAD;ISTORE] ==>
+  !op. MEM op i.inst_operands ==> op_prov G op = NONE
 Proof
   strip_tac >> gen_tac >> disch_tac >>
   drule frame_reachable_prov_support >> disch_then (qspec_then `P` mp_tac) >>
@@ -1150,19 +1154,9 @@ Proof
   `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G v = NONE` >>
   `v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` (mp_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
-     strip_tac >> qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
-     fs[MEM] >> metis_tac[]) >>
+    (`i.inst_opcode <> SETFMP` by fs[MEM] >>
+     drule_all fn_ptr_ok_non_setfmp >> fs[MEM] >> metis_tac[]) >>
   fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
-QED
-*)
-Theorem inl_fit_immutable_operand_prov:
-  frame_reachable vs C stk PG G tn fn i s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ active_inst fn i s /\
-  MEM i.inst_opcode [ILOAD;ISTORE] ==>
-  !op. MEM op i.inst_operands ==> op_prov G op = NONE
-Proof
-  cheat
 QED
 
 Theorem inl_fit_storage_operand_prov:

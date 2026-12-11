@@ -194,7 +194,34 @@ Proof
   gvs[lift_result_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem m2v_reachable_suffix_sim[local]:
+  !n ctx name fn vs G tn inst bb fuel s1 s2.
+    n = LENGTH bb.bb_instructions - s1.vs_inst_idx /\
+    ctx.ctx_entry = SOME name /\
+    lookup_function name ctx.ctx_functions = SOME fn /\
+    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
+    o1_initial_state_ok vs /\
+    ptr_discipline vs.vs_alloca_next ctx vs /\
+    raw_unit_memory_ok ctx vs /\
+    m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
+    m2v_promo_sizes_bounded fn /\ m2v_return_size_bounded fn /\
+    EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
+    frame_reachable vs ctx [] [] G tn fn inst s1 /\
+    MEM bb fn.fn_blocks /\ bb.bb_label = s1.vs_current_bb /\
+    s1.vs_inst_idx <= LENGTH bb.bb_instructions /\
+    (!i j. revert_forward_pair bb i j ==>
+      ~(i < s1.vs_inst_idx /\ s1.vs_inst_idx <= j)) /\
+    s2.vs_inst_idx = s1.vs_inst_idx /\
+    m2v_inv_noix fn s1 s2 /\ m2v_non32_ok fn s1 s2 /\
+    m2v_ao_undef_sync fn s1 s2 /\
+    m2v_pvars_set fn bb s1.vs_inst_idx s2 ==>
+    (?e. exec_block fuel ctx bb s1 = Error e) \/
+    lift_result
+      (\s t. m2v_inv_noix fn s t /\ m2v_non32_ok fn s t /\
+             m2v_ao_undef_sync fn s t)
+      (m2v_public_rel fn) (m2v_public_rel fn)
+      (exec_block fuel ctx bb s1)
+      (exec_block fuel ctx (m2v_bt fn bb) s2)
 Proof
   Induct_on `n` >> rpt gen_tac >> strip_tac
   >- (disj1_tac >> once_rewrite_tac[exec_block_def] >>
@@ -244,9 +271,9 @@ Resume m2v_reachable_suffix_sim[ordinary]:
      `MEM fn ctx.ctx_functions` by
        (fs[lookup_function_def] >> metis_tac[FIND_MEM]) >>
      fs[EVERY_MEM] >>
-     qpat_x_assum `!f. MEM f ctx.ctx_functions ==> _`
-       (qspec_then `fn` mp_tac) >>
-     simp[fn_ptr_ok_def] >> metis_tac[]) >>
+     `fn_ptr_ok P fn` by metis_tac[] >>
+     rpt strip_tac >> `x.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `ssa_form fn` by fs[wf_ssa_def] >>
   `s1.vs_alloca_next = s2.vs_alloca_next` by fs[m2v_inv_noix_def] >>
   `EL s1.vs_inst_idx bb.bb_instructions = inst` by
@@ -446,38 +473,6 @@ Resume m2v_reachable_suffix_sim[terminal32]:
   pop_assum mp_tac >> simp[m2v_public_rel_def, m2v_inv_noix_def, m2v_equiv_def]
 QED
 Finalise m2v_reachable_suffix_sim[local]
-*)
-Theorem m2v_reachable_suffix_sim[local]:
-  !n ctx name fn vs G tn inst bb fuel s1 s2.
-    n = LENGTH bb.bb_instructions - s1.vs_inst_idx /\
-    ctx.ctx_entry = SOME name /\
-    lookup_function name ctx.ctx_functions = SOME fn /\
-    wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    o1_initial_state_ok vs /\
-    ptr_discipline vs.vs_alloca_next ctx vs /\
-    raw_unit_memory_ok ctx vs /\
-    m2v_promotable_wf fn /\ m2v_fresh_names_disjoint fn /\
-    m2v_promo_sizes_bounded fn /\ m2v_return_size_bounded fn /\
-    EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-    frame_reachable vs ctx [] [] G tn fn inst s1 /\
-    MEM bb fn.fn_blocks /\ bb.bb_label = s1.vs_current_bb /\
-    s1.vs_inst_idx <= LENGTH bb.bb_instructions /\
-    (!i j. revert_forward_pair bb i j ==>
-      ~(i < s1.vs_inst_idx /\ s1.vs_inst_idx <= j)) /\
-    s2.vs_inst_idx = s1.vs_inst_idx /\
-    m2v_inv_noix fn s1 s2 /\ m2v_non32_ok fn s1 s2 /\
-    m2v_ao_undef_sync fn s1 s2 /\
-    m2v_pvars_set fn bb s1.vs_inst_idx s2 ==>
-    (?e. exec_block fuel ctx bb s1 = Error e) \/
-    lift_result
-      (\s t. m2v_inv_noix fn s t /\ m2v_non32_ok fn s t /\
-             m2v_ao_undef_sync fn s t)
-      (m2v_public_rel fn) (m2v_public_rel fn)
-      (exec_block fuel ctx bb s1)
-      (exec_block fuel ctx (m2v_bt fn bb) s2)
-Proof
-  cheat
-QED
 
 (* Actual block entry is after parallel PHI evaluation. A forwarding copy
    and its final REVERT must be consumed together before synchronization
