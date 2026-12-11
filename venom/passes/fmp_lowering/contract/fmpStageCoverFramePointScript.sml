@@ -165,7 +165,7 @@ Proof
   Cases_on `MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] \/ inst.inst_opcode = INVOKE`
   >- (qabbrev_tac `root = if fn_is_context_entry ctx fn /\
                                   IS_SOME (fmp_stage_root infos ctx fn) then
-          (case fmp_entry_root_blocks infos fn of
+          (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
              NONE => NONE
            | SOME labels => if MEM lbl labels then
                SOME (lbl, if fn_entry_label fn = SOME lbl then
@@ -186,7 +186,7 @@ Proof
          qpat_x_assum `fmp_stage_root infos ctx fn = SOME _` mp_tac >>
          simp[fmp_stage_root_def, AllCaseEqs()] >> rpt strip_tac >>
          qpat_x_assum `case FLOOKUP infos fn.fn_name of NONE => F | SOME info => _` mp_tac >>
-         Cases_on `fmp_entry_root_blocks infos fn` >>
+         Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >>
          Cases_on `FLOOKUP infos fn.fn_name` >> simp[]) >>
       Cases_on `inst.inst_opcode = INVOKE`
       >- (`(EL idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
@@ -414,7 +414,7 @@ Proof
      `~((lbl,idx) IN FDOM plan)` by
        (strip_tac >>
         qabbrev_tac `root = if fn_is_context_entry ctx fn then
-          case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos fn) of
+          case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos (strip_dalloca_restores fn)) of
             (SOME (entry,p), SOME labels) => if MEM lbl labels then
               SOME (lbl, if lbl = entry then p else phi_prefix_length bb.bb_instructions)
               else NONE
@@ -433,9 +433,9 @@ Proof
            >- (Cases_on `lbl = rp0` >>
                simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def,
                     fmp_stage_tidx_def]) >>
-           Cases_on `fmp_entry_root_blocks infos fn`
+           Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)`
            >- simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
-           rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+           rename1 `fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels` >>
            qpat_x_assum `!ls key p. _`
              (qspecl_then [`labels`, `lbl`, `\l. if l = rp0 then rp1 else
                case lookup_block l fn.fn_blocks of

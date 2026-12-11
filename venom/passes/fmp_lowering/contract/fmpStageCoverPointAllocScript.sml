@@ -168,7 +168,7 @@ Proof
   qabbrev_tac `idx = s.vs_inst_idx` >>
   qabbrev_tac `plan = fmp_stage_plan infos ctx fn` >>
   qabbrev_tac `root = if fn_is_context_entry ctx fn then
-      case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos fn) of
+      case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos (strip_dalloca_restores fn)) of
         (SOME (entry,p), SOME labels) =>
           if MEM lbl labels then
             SOME (lbl, if lbl = entry then p else phi_prefix_length bb.bb_instructions)
@@ -191,7 +191,7 @@ Proof
             else NONE` by
            (Induct >> simp[alistTheory.ALOOKUP_def] >> gen_tac >>
             Cases_on `h = lbl` >> simp[]) >>
-         Cases_on `fmp_entry_root_blocks infos fn` >> simp[alistTheory.ALOOKUP_def] >>
+         Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >> simp[alistTheory.ALOOKUP_def] >>
          IF_CASES_TAC >> simp[]) >>
      Cases_on `lbl = entry` >> simp[alistTheory.ALOOKUP_def, fmp_stage_tidx_def]) >>
   qabbrev_tac `r = if (lbl,idx) IN FDOM plan then 1 else 0` >>

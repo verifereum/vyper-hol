@@ -20,7 +20,7 @@ Ancestors
   contextCodegenRel unitMemInv venomExecSemantics venomState venomInst
   finite_map words list fmpStageCoverMemOperands lowerDloadRangeTransport
   fmpStageCoverForwardAssemble fmpStageCoverForwardBoundary
-  fmpStageCoverMemAssemble fmpStageCoverMemRoot
+  fmpStageCoverMemAssemble fmpStageCoverMemRoot fmpRestoreEraseProps
 
 (* Each of these has no memory range and is neither a terminator nor an
    INVOKE. *)
@@ -91,7 +91,8 @@ Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `inst.inst_opcode <> DRET /\ inst.inst_opcode <> PHI` by
-    (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
+    (drule_all pre_fmp_syntax_ok_opcode >> strip_tac >>
+     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `!op y. MEM op inst.inst_operands /\ eval_operand op t = SOME y ==>
      ?x. eval_operand op s = SOME x` by
     (rpt strip_tac >> Cases_on `op`
@@ -116,8 +117,8 @@ Proof
     (fs[inst_mem_ranges_def] >> metis_tac[]) >>
   `fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y` by
     metis_tac[fmp_stage_offset_observation, optionTheory.SOME_11] >>
-  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo <= w2n s.vs_fmp` by
-    (fs[fmp_stage_rel_def] >> metis_tac[fmp_frame_frontier_le]) >>
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp` by fs[fmp_stage_rel_def] >>
   `len <> 0 /\ (eom < w2n x + len \/ op_prov G ops.iao_ofst <> NONE) ==>
     ?b z. op_prov G ops.iao_ofst = SOME (b,z) /\
           b <= w2n x /\ w2n x + len <= b+z` by
@@ -125,7 +126,7 @@ Proof
      `?v b z. ops.iao_ofst = Var v /\ FLOOKUP G v = SOME (b,z) /\
                b <= w2n x /\ len + w2n x <= b+z` by metis_tac[] >>
      gvs[op_prov_def]) >>
-  gvs[] >> drule fmp_value_range_covered >>
+  gvs[] >> drule fmp_value_range_covered_bounded >>
   disch_then drule >> disch_then drule >>
   disch_then (qspecl_then [`len`, `eom`] mp_tac) >> simp[]
 QED
@@ -183,7 +184,7 @@ Theorem fmp_stage_inserted_at:
   plan = fmp_stage_plan infos ctx fn /\
   root =
     (if fn_is_context_entry ctx fn then
-       case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos fn) of
+       case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos (strip_dalloca_restores fn)) of
          (SOME (entry,p), SOME labels) =>
            if MEM lbl labels then
              SOME (lbl, if lbl = entry then p
@@ -205,7 +206,7 @@ Proof
   (* Identify the position of the entry root with the parameter prefix. *)
   `root =
     if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-      (case fmp_entry_root_blocks infos fn of
+      (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
          NONE => NONE
        | SOME labels =>
            if MEM lbl labels then
@@ -218,8 +219,8 @@ Proof
     (Cases_on `fn_is_context_entry ctx fn` >> simp[] >>
      Cases_on `fmp_stage_root infos ctx fn` >> simp[] >>
      rename1 `fmp_stage_root infos ctx fn = SOME rp` >> PairCases_on `rp` >>
-     Cases_on `fmp_entry_root_blocks infos fn` >> simp[] >>
-     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+     Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >> simp[] >>
+     rename1 `fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels` >>
      Cases_on `MEM lbl labels` >> simp[] >>
      `?users pc tail entry rest.
           split_fmp_entry fn = SOME (FmpEntryLayout users pc tail) /\

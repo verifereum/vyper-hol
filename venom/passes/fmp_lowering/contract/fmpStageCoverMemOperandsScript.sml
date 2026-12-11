@@ -142,8 +142,8 @@ QED
 
 (* Safety consequence of relocating a range; unlike slice transport this
    needs no memory agreement and returns only the target coverage bound. *)
-Theorem fmp_value_range_covered:
-  fmp_sites_ok sm fmp0 raw0 lo raw /\ lo <= w2n raw /\
+Theorem fmp_value_range_covered_bounded:
+  fmp_sites_ok sm fmp0 raw0 lo raw /\ lo < dimword (:256) /\
   fmp_value_rel sm h {} x y /\
   (len <> 0 /\ (eom < w2n x + len \/ h <> NONE) ==>
     ?b z. h = SOME (b,z) /\ b <= w2n x /\ w2n x + len <= b+z) ==>
@@ -165,4 +165,17 @@ Proof
     (irule lower_dload_translate_endpoint >> simp[] >>
      qexists_tac `z` >> simp[]) >>
   simp[]
+QED
+
+Theorem fmp_value_range_covered:
+  fmp_sites_ok sm fmp0 raw0 lo raw /\ lo <= w2n raw /\
+  fmp_value_rel sm h {} x y /\
+  (len <> 0 /\ (eom < w2n x + len \/ h <> NONE) ==>
+    ?b z. h = SOME (b,z) /\ b <= w2n x /\ w2n x + len <= b+z) ==>
+  len = 0 \/ w2n y + len <= eom \/ fmp0 <= w2n y
+Proof
+  strip_tac >> irule fmp_value_range_covered_bounded >> simp[] >>
+  `lo < dimword (:256)` by metis_tac[w2n_lt, LESS_EQ_LESS_TRANS] >>
+  qexistsl_tac [`h`, `lo`, `raw`, `raw0`, `sm`, `x`] >>
+  metis_tac[ADD_COMM]
 QED

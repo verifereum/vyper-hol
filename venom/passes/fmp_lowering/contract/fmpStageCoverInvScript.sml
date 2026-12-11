@@ -13,7 +13,7 @@ Ancestors
   fmpReclaimDefs fmpAnalysisDefs fmpLowerDefs analysisSimDefs
   passSimulationDefs venomExecSemantics venomExecProps venomWf venomState
   venomInst finite_map words list rich_list fmpStageControlWalk fmpLowerIndexedProps
-  fmpCoverInvokeIndex fmpStageBlockSimCode
+  fmpCoverInvokeIndex fmpStageBlockSimCode fmpRestoreEraseShape fmpRestoreErase
 
 (* The target's call stack mirrors the source's: each saved target frame
    is the state ts saved at the matching source call, active in the
@@ -84,7 +84,8 @@ Theorem fmp_cov_target_distinct[local]:
   ALL_DISTINCT (fn_labels fn')
 Proof
   rw[fmp_stage_lowered_def] >>
-  `fmp_lower_function ctx sp fn = SOME (fn',sp')` by
+  `fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
+      (strip_dalloca_restores fn) = SOME (fn',sp')` by
     simp[fmp_lower_function_def] >>
   drule fmp_lower_function_preserves_labels >> simp[]
 QED
@@ -462,7 +463,7 @@ Proof
        (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions idx =
      fmp_stage_tidx (fmp_stage_plan infos ctx fn)
        (if fn_is_context_entry ctx fn then
-          case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos fn) of
+          case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos (strip_dalloca_restores fn)) of
             (SOME (entry,p), SOME labels) =>
               if MEM lbl labels then
                 SOME (lbl, if lbl = entry then p else phi_prefix_length bb.bb_instructions)
@@ -480,9 +481,9 @@ Proof
      >- (Cases_on `lbl = rp0` >>
          simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def,
               fmp_stage_tidx_def]) >>
-     Cases_on `fmp_entry_root_blocks infos fn`
+     Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)`
      >- simp[fmp_stage_root_at_def, fmp_stage_roots_def, alistTheory.ALOOKUP_def] >>
-     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+     rename1 `fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels` >>
      qpat_x_assum `!ls key pos. _`
        (qspecl_then [`labels`, `lbl`, `\l. if l = rp0 then rp1 else
           case lookup_block l fn.fn_blocks of
@@ -522,15 +523,25 @@ Proof
   pop_assum $ mk_asm "target_fetch" >>
   Cases_on `(~restored /\ r = 1) \/ MEM inst.inst_opcode [DALLOCA; RETPC_PARAM]`
   >- (qabbrev_tac `root = if fn_is_context_entry ctx fn then
-        case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos fn) of
+        case (fmp_stage_root infos ctx fn, fmp_entry_root_blocks infos (strip_dalloca_restores fn)) of
           (SOME (entry,p), SOME labels) =>
             if MEM lbl labels then
               SOME (lbl, if lbl = entry then p else phi_prefix_length bb.bb_instructions)
             else NONE
         | _ => NONE
       else fmp_stage_root infos ctx fn` >>
+      `inst.inst_opcode <> SETFMP` by
+        (strip_tac >> gvs[Abbr `r`] >>
+         qpat_assum `(if _ then 1 else 0) = 1` mp_tac >>
+         IF_CASES_TAC >> simp[] >>
+         fs[Abbr `plan`] >> drule_all fmp_stage_plan_point >>
+         simp[fmp_is_reclaim_point_def, fmp_callee_info_def, fmp_invoke_target_def]) >>
       `pos idx + r < pos (SUC idx)` by
-        simp[Abbr `pos`, Abbr `r`, fmp_cov_tidx_lt] >>
+        (mp_tac (Q.INST [`plan` |-> `plan`, `root` |-> `fmp_stage_root_at infos ctx fn lbl`,
+                         `lbl` |-> `lbl`, `insts` |-> `bb.bb_instructions`, `idx` |-> `idx`]
+                  fmp_cov_tidx_lt) >>
+         simp[Abbr `pos`, Abbr `r`, arithmeticTheory.ADD_COMM] >>
+         metis_tac[]) >>
       `pos idx <= t.vs_inst_idx /\ t.vs_inst_idx < pos (SUC idx)` by
         (Cases_on `restored` >> fs[] >> decide_tac) >>
       `(t.vs_inst_idx = pos idx + r ==> MEM inst.inst_opcode [DALLOCA; RETPC_PARAM])` by
@@ -569,7 +580,7 @@ Proof
   >- (`(EL idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
       qabbrev_tac `root = if fn_is_context_entry ctx fn /\
                                   IS_SOME (fmp_stage_root infos ctx fn) then
-          (case fmp_entry_root_blocks infos fn of
+          (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
              NONE => NONE
            | SOME labels => if MEM lbl labels then
                SOME (lbl, if fn_entry_label fn = SOME lbl then
@@ -591,7 +602,7 @@ Proof
          simp[fmp_stage_root_def, AllCaseEqs()] >>
          rpt strip_tac >>
          qpat_x_assum `case FLOOKUP infos fn.fn_name of NONE => F | SOME info => _` mp_tac >>
-         Cases_on `fmp_entry_root_blocks infos fn` >>
+         Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >>
          Cases_on `FLOOKUP infos fn.fn_name` >> simp[]) >>
       drule_all fmp_stage_invoke_inst >> strip_tac >>
       qunabbrev_tac `root` >> qunabbrev_tac `r` >> qunabbrev_tac `plan` >>
@@ -625,7 +636,7 @@ Proof
          LENGTH (FILTER (\j. is_param_opcode j.inst_opcode) bb.bb_instructions)
          else phi_prefix_length bb.bb_instructions` >>
      reverse (Cases_on `?info labels. FLOOKUP infos fn.fn_name = SOME info /\
-                  info.fi_needs_fmp /\ fmp_entry_root_blocks infos fn = SOME labels /\
+                  info.fi_needs_fmp /\ fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
                   MEM lbl labels`)
      >- (qunabbrev_tac `pos` >> simp[]) >>
      `?layout. split_fmp_entry fn = SOME layout` by
