@@ -308,13 +308,8 @@ End
 
 Definition public_getter_def:
   public_getter (VariableDecl (Public nr) mut id typ slot) =
-    (let ne = TopLevelName typ (NONE, id) in
-     if ~is_ArrayT typ then
-       SOME (View, nr, F, id, [], [], typ, [Return (SOME ne)])
-     else
-       let (gm, gn, args, dflts, ret, body) =
-         getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type typ)) in
-       SOME (gm, gn, F, id, args, dflts, ret, body)) /\
+    (let (gm, gn, args, dflts, ret, body) = variable_getter nr NONE id typ mut in
+     SOME (gm, gn, F, id, args, dflts, ret, body)) /\
   public_getter (HashMapDecl (Public nr) tr id kt vt slot) =
     (let (gm, gn, args, dflts, ret, body) =
        getter nr (TopLevelName NoneT (NONE, id)) kt vt in

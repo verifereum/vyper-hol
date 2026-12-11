@@ -63,11 +63,7 @@ Definition lookup_function_def:
   (if id = name ∧ vis = fv then SOME (fm, nr, args, dflts, ret, body)
    else lookup_function src_id_opt name vis ts) ∧
   lookup_function src_id_opt name External (VariableDecl (Public nr) mut id typ _ :: ts) =
-  (if id = name then
-    let ne = TopLevelName typ (src_id_opt, id) in
-    if ¬is_ArrayT typ
-    then SOME (View, nr, [], [], typ, [Return (SOME ne)])
-    else SOME $ getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type typ))
+  (if id = name then SOME (variable_getter nr src_id_opt id typ mut)
    else lookup_function src_id_opt name External ts) ∧
   lookup_function src_id_opt name External (HashMapDecl (Public nr) _ id kt vt _ :: ts) =
   (if id = name then SOME $ getter nr (TopLevelName NoneT (src_id_opt, id)) kt vt
@@ -2259,7 +2255,7 @@ End
    runtime storage). *)
 Definition constants_env_trace_def:
   constants_env_trace _ _ _ _ [] acc = (SOME acc, []) ∧
-  constants_env_trace cx am addr src_id_opt ((VariableDecl vis (Constant e) id typ _)::ts) acc =
+  constants_env_trace cx am addr src_id_opt ((VariableDecl vis (Constant e _) id typ _)::ts) acc =
     (case evaluate_type (get_tenv cx) typ of
      | NONE => (NONE, [])
      | SOME tv =>
