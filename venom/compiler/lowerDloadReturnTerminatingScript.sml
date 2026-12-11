@@ -5,7 +5,7 @@ Ancestors
   lowerDloadOracleCallAssembly
   lowerDloadReturnAlignment lowerDloadEnvelopeControl lowerDloadSafetyAmbient
   lowerDloadSafetyLocations lowerDloadSafetyRelation lowerDloadSafetyKernel opcodeClass ptrDiscipline
-  o1PassContract venomExecSemantics venomInst list
+  o1PassContract venomExecSemantics venomInst list fmpRestoreEraseProps
 Libs
   lowerDloadReturnPackageLib
 
@@ -75,12 +75,12 @@ Proof
     (drule ld_sync_source >> strip_tac >>
      drule_all ld_frame_reachable_certificate >> simp[]) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `pre_fmp_opcode inst.inst_opcode` by
-    (fs[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
-     metis_tac[]) >>
+  `pre_fmp_syntax_ok fn` by
+    (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   `inst.inst_opcode = RET` by
-    (drule step_inst_base_intret_opcodes >> strip_tac >>
-     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+    (drule_all pre_fmp_syntax_ok_opcode >>
+     drule step_inst_base_intret_opcodes >> strip_tac >>
+     simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `ptr_discipline lo C vs0` by fs[] >>
   drule_all ld_sync_ret_effect >> strip_tac >>
   irule ld_return_terminal_package >> goal_assum (drule_at Any) >>

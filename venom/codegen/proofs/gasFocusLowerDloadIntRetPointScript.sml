@@ -4,7 +4,7 @@ Ancestors
   gasFocusLowerDloadReturn o1SafeUpto lowerDloadEnvelopeControl contextActiveInstProps
   lowerDloadSafetyLocations lowerDloadSafetyAmbient lowerDloadSafetyRelation
   lowerDloadSafetyKernel lowerDloadOracleCallAssembly
-  o1ContractLowerDload o1PassContract opcodeClass
+  o1ContractLowerDload o1PassContract opcodeClass fmpRestoreEraseProps
   venomExecSemantics venomInst finite_map list
 Libs
   lowerDloadReturnPackageLib
@@ -61,7 +61,34 @@ Proof
   qexistsl_tac [`sf`, `rs`, `e`] >> simp[FLOOKUP_DRESTRICT]
 QED
 *)
-(* TEMPORARILY CHEATED - scratch break count, c2 replay 2008203 metis_tac[]
+Theorem ld_focus_point_intret_terminal:
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
+  ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
+  gn = ld_image (HD frames) /\
+  ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
+  ld_prefix C' gn X p h t0 t /\
+  lookup_block t.vs_current_bb gn.fn_blocks = SOME bb /\
+  ld_return_cont C fn cs s /\
+  s.vs_gas_readings = t0.vs_gas_readings /\
+  t0.vs_gas_readings = t.vs_gas_readings /\
+  EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
+             LENGTH s.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) frames /\
+  get_instruction bb t.vs_inst_idx = SOME ti /\
+  step_inst_base ti t = IntRet rt u /\ gas_cut n vs u ==>
+  inst.inst_opcode = RET /\ ti = inst /\ t0 = t /\
+  ?sf rs e.
+    run_blocks sf C fn cs = IntRet rs e /\
+    step_inst 0 C inst s = IntRet rs e /\
+    step_inst 0 C' inst t0 = IntRet rt u /\
+    rs.iret_values = rt.iret_values /\
+    rs.iret_adopt_fmp = NONE /\ rt.iret_adopt_fmp = NONE /\
+    ld_memory lo A tn e u /\ ld_nonghost tn e u /\ e = s /\ u = t0 /\
+    (!a. a IN ld_slots A fs ==>
+         FLOOKUP (DRESTRICT A (ld_slots A fs)) a = FLOOKUP A a) /\
+    e.vs_gas_readings = u.vs_gas_readings /\
+    EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
+               LENGTH e.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) frames
 Proof
   BETA_TAC >> strip_tac >>
   drule ld_sync_source >> strip_tac >>
@@ -94,11 +121,13 @@ Proof
   `MEM fn C.ctx_functions` by
     (drule_all ld_frame_reachable_certificate >> disch_then (ACCEPT_TAC o CONJUNCT1)) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `pre_fmp_opcode inst.inst_opcode` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def,
-        fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `pre_fmp_syntax_ok fn` by
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
+     metis_tac[]) >>
   `inst.inst_opcode = RET` by
-    (drule step_inst_base_intret_opcodes >> strip_tac >> gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+    (drule_all pre_fmp_syntax_ok_opcode >>
+     drule step_inst_base_intret_opcodes >> strip_tac >>
+     simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `u = t` by
     (qpat_assum `step_inst_base inst t = _` mp_tac >>
      once_rewrite_tac[step_inst_base_def] >> simp[AllCaseEqs()] >>
@@ -111,36 +140,4 @@ Proof
   drule_all ld_focus_ret_correlated_terminal >>
   disch_then (qspec_then `C'` strip_assume_tac) >>
   qexistsl_tac [`sf`, `rs`, `e`] >> simp[FLOOKUP_DRESTRICT]
-QED
-*)
-Theorem ld_focus_point_intret_terminal:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
-  ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
-  gn = ld_image (HD frames) /\
-  ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
-  ld_prefix C' gn X p h t0 t /\
-  lookup_block t.vs_current_bb gn.fn_blocks = SOME bb /\
-  ld_return_cont C fn cs s /\
-  s.vs_gas_readings = t0.vs_gas_readings /\
-  t0.vs_gas_readings = t.vs_gas_readings /\
-  EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
-             LENGTH s.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) frames /\
-  get_instruction bb t.vs_inst_idx = SOME ti /\
-  step_inst_base ti t = IntRet rt u /\ gas_cut n vs u ==>
-  inst.inst_opcode = RET /\ ti = inst /\ t0 = t /\
-  ?sf rs e.
-    run_blocks sf C fn cs = IntRet rs e /\
-    step_inst 0 C inst s = IntRet rs e /\
-    step_inst 0 C' inst t0 = IntRet rt u /\
-    rs.iret_values = rt.iret_values /\
-    rs.iret_adopt_fmp = NONE /\ rt.iret_adopt_fmp = NONE /\
-    ld_memory lo A tn e u /\ ld_nonghost tn e u /\ e = s /\ u = t0 /\
-    (!a. a IN ld_slots A fs ==>
-         FLOOKUP (DRESTRICT A (ld_slots A fs)) a = FLOOKUP A a) /\
-    e.vs_gas_readings = u.vs_gas_readings /\
-    EVERY (\g. g.lf_src.vs_gas_readings = g.lf_tgt.vs_gas_readings /\
-               LENGTH e.vs_gas_readings <= LENGTH g.lf_src.vs_gas_readings) frames
-Proof
-  cheat
 QED
