@@ -868,8 +868,8 @@ QED
 Theorem compile_expr_ifexp:
   !cenv ty t c a b st vv st'.
     compile_expr cenv ty (IfExp t c a b) st = (vv, st') ==>
-    ?cond_op s1 rv s2 tl s3 el s4 xl s5 s6 x6 s7 av s7a aop s8 s9 s10 x10 s11 bv s11a bop
-     s12 s13 s14 x14.
+    ?cond_op s1 rv s2 tl s3 el s4 xl s5 s6 x6 s7 av s7a aop s8 s9 tx s9a s10 x10 s11 bv
+     s11a bop s12 s13 trefs erefs n vs s13a s14 s14a x14.
       lower_value compile_expr cenv (BaseT BoolT) c st = (cond_op, s1) /\
       fresh_var s1 = (rv, s2) /\
       fresh_label "then" s2 = (tl, s3) /\ fresh_label "else" s3 = (el, s4) /\
@@ -879,15 +879,28 @@ Theorem compile_expr_ifexp:
       compile_expr cenv ty a s7 = (av, s7a) /\
       compile_ifexp_arm cenv t (lowered_value_type cenv a) av s7a = (aop, s8) /\
       emit_inst ASSIGN [aop] [rv] s8 = ((), s9) /\
-      emit_inst JMP [Label xl] [] s9 = ((), s10) /\
+      (if is_word_type t then tx = xl /\ s9a = s9
+       else fresh_label "then_merge" s9 = (tx, s9a)) /\
+      emit_inst JMP [Label tx] [] s9a = ((), s10) /\
       new_block el s10 = (x10, s11) /\
       compile_expr cenv ty b s11 = (bv, s11a) /\
       compile_ifexp_arm cenv t (lowered_value_type cenv b) bv s11a = (bop, s12) /\
       emit_inst ASSIGN [bop] [rv] s12 = ((), s13) /\
-      emit_inst JMP [Label xl] [] s13 = ((), s14) /\
-      new_block xl s14 = (x14, st') /\
+      trefs = ifexp_arm_refs cenv t (lowered_value_type cenv a) av /\
+      erefs = ifexp_arm_refs cenv t (lowered_value_type cenv b) bv /\
+      n = MAX (LENGTH trefs) (LENGTH erefs) /\
+      merge_else_edge (pad_refs (Lit 0w) n trefs) (pad_refs (Lit 0w) n erefs) s13 =
+        (vs, s13a) /\
+      emit_inst JMP [Label xl] [] s13a = ((), s14) /\
+      (if is_word_type t then s14a = s14
+       else ?x14a s14b s14c.
+              new_block tx s14 = (x14a, s14b) /\
+              merge_then_edge vs (pad_refs (Lit 0w) n trefs) s14b = ((), s14c) /\
+              emit_inst JMP [Label xl] [] s14c = ((), s14a)) /\
+      new_block xl s14a = (x14, st') /\
       vv = if is_word_type t then StackValue t (Var rv)
-           else LocatedValue t (mk_ptr (Var rv) LocMemory)
+           else LocatedValue t ((mk_ptr (Var rv) LocMemory) with
+                  ptr_refs := merged_refs (pad_refs (Lit 0w) n trefs) vs)
 Proof
   cheat
 QED
@@ -1285,28 +1298,44 @@ Theorem compile_expr_ifexp_states:
        lower_value compile_expr cenv ty e sa = (op, sb) ==>
        cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var /\
        sa.cs_next_id <= sb.cs_next_id) ==>
-    ?cond_op s1 rv tl el xl s5 s6 x6 s7 av s7a aop s8 s9 s10 x10 s11 bv s11a bop s12 s13
-     s14 x14.
+    ?cond_op s1 rv tl el xl s5 s6 x6 s7 av s7a aop s8 s9 tx s9a s10 x10 s11 bv
+     s11a bop s12 s13 trefs erefs n vs s13a s14 s14a x14.
       lower_value compile_expr cenv (BaseT BoolT) c st = (cond_op, s1) /\
       emit_inst JNZ [cond_op; Label tl; Label el] [] s5 = ((), s6) /\
       new_block tl s6 = (x6, s7) /\
       compile_expr cenv ty a s7 = (av, s7a) /\
       compile_ifexp_arm cenv t (lowered_value_type cenv a) av s7a = (aop, s8) /\
       emit_inst ASSIGN [aop] [rv] s8 = ((), s9) /\
-      emit_inst JMP [Label xl] [] s9 = ((), s10) /\
+      (if is_word_type t then tx = xl /\ s9a = s9
+       else fresh_label "then_merge" s9 = (tx, s9a)) /\
+      emit_inst JMP [Label tx] [] s9a = ((), s10) /\
       new_block el s10 = (x10, s11) /\
       compile_expr cenv ty b s11 = (bv, s11a) /\
       compile_ifexp_arm cenv t (lowered_value_type cenv b) bv s11a = (bop, s12) /\
       emit_inst ASSIGN [bop] [rv] s12 = ((), s13) /\
-      emit_inst JMP [Label xl] [] s13 = ((), s14) /\
-      new_block xl s14 = (x14, st') /\
+      trefs = ifexp_arm_refs cenv t (lowered_value_type cenv a) av /\
+      erefs = ifexp_arm_refs cenv t (lowered_value_type cenv b) bv /\
+      n = MAX (LENGTH trefs) (LENGTH erefs) /\
+      merge_else_edge (pad_refs (Lit 0w) n trefs) (pad_refs (Lit 0w) n erefs) s13 =
+        (vs, s13a) /\
+      emit_inst JMP [Label xl] [] s13a = ((), s14) /\
+      (if is_word_type t then s14a = s14
+       else ?x14a s14b s14c.
+              new_block tx s14 = (x14a, s14b) /\
+              merge_then_edge vs (pad_refs (Lit 0w) n trefs) s14b = ((), s14c) /\
+              emit_inst JMP [Label xl] [] s14c = ((), s14a)) /\
+      new_block xl s14a = (x14, st') /\
       vv = (if is_word_type t then StackValue t (Var rv)
-            else LocatedValue t (mk_ptr (Var rv) LocMemory)) /\
+            else LocatedValue t ((mk_ptr (Var rv) LocMemory) with
+                   ptr_refs := merged_refs (pad_refs (Lit 0w) n trefs) vs)) /\
       s5.cs_current_bb = s1.cs_current_bb /\
       s5.cs_current_insts = s1.cs_current_insts /\
       s7.cs_current_bb = tl /\ s11.cs_current_bb = el /\
       st'.cs_current_bb = xl /\ s7.cs_current_insts = [] /\
       s11.cs_current_insts = [] /\ st'.cs_current_insts = [] /\
+      s9a.cs_current_bb = s9.cs_current_bb /\
+      s9a.cs_current_insts = s9.cs_current_insts /\
+      cs_extends s9 s9a /\ cs_extends s13 s13a /\ cs_extends s14 s14a /\
       cs_extends st s1 /\ cs_extends s1 s5 /\ cs_extends s7 s8 /\
       cs_extends s7 s11 /\ cs_extends s11 s12 /\ cs_extends s11 st' /\
       cs_extends s1 st' /\
@@ -1374,20 +1403,39 @@ Theorem ifexp_root_code_layout:
     cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id) /\
   (!e sa sb op. (e = a \/ e = b) /\ lower_value compile_expr cenv ty e sa = (op,sb) ==>
     cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id) ==>
-  ?cop sc sj sn tl el xl rv se av sea aop sx sy sz.
+  ?cop sc sj sn tl el xl rv se av sea aop sx sy sz
+   sjmp tx s13 s13a s14 trefs erefs n vs.
     lower_value compile_expr cenv (BaseT BoolT) c st = (cop,sc) /\
     emit_inst JNZ [cop; Label tl; Label el] [] sj = ((),sn) /\
     sj.cs_current_bb = sc.cs_current_bb /\ sj.cs_current_insts = sc.cs_current_insts /\
     compile_expr cenv ty (if sel then a else b) se = (av,sea) /\
     compile_ifexp_arm cenv t (lowered_value_type cenv (if sel then a else b)) av sea = (aop,sx) /\
     emit_inst ASSIGN [aop] [rv] sx = ((),sy) /\
-    emit_inst JMP [Label xl] [] sy = ((),sz) /\
+    (if sel then
+       (if is_word_type t then sjmp = sy else fresh_label "then_merge" sy = (tx,sjmp))
+     else sy = s13 /\ sjmp = s13a /\ sz = s14) /\
+    (if sel then trefs else erefs) =
+      ifexp_arm_refs cenv t (lowered_value_type cenv (if sel then a else b)) av /\
+    n = MAX (LENGTH trefs) (LENGTH erefs) /\
+    merge_else_edge (pad_refs (Lit 0w) n trefs) (pad_refs (Lit 0w) n erefs) s13 =
+      (vs,s13a) /\
+    emit_inst JMP [Label (if sel then tx else xl)] [] sjmp = ((),sz) /\
+    (if is_word_type t then tx = xl
+     else ?old sm sm' sm''.
+       new_block tx s14 = (old,sm) /\
+       sm.cs_current_bb = tx /\ sm.cs_current_insts = [] /\
+       merge_then_edge vs (pad_refs (Lit 0w) n trefs) sm = ((),sm') /\
+       emit_inst JMP [Label xl] [] sm' = ((),sm'') /\
+       fn_has_code sm sm' func /\ fn_has_code sm' sm'' func) /\
+    sy.cs_next_var <= s13.cs_next_var /\ not_fresh_at sx rv /\
     se.cs_current_bb = (if sel then tl else el) /\ se.cs_current_insts = [] /\
     st'.cs_current_bb = xl /\ st'.cs_current_insts = [] /\
     vv = (if is_word_type t then StackValue t (Var rv)
-          else LocatedValue t (mk_ptr (Var rv) LocMemory)) /\
+          else LocatedValue t ((mk_ptr (Var rv) LocMemory) with
+                 ptr_refs := merged_refs (pad_refs (Lit 0w) n trefs) vs)) /\
     fn_has_code st sc func /\ fn_has_code sj sn func /\
     fn_has_code se sx func /\ fn_has_code sx sy func /\ fn_has_code sy sz func /\
+    fn_has_code sy sjmp func /\ fn_has_code sjmp sz func /\
     local_ptrs_reserved cenv se /\ cs_extends sc st' /\ cs_extends se sx /\
     st.cs_next_var <= sc.cs_next_var /\ st.cs_next_id <= sc.cs_next_id /\
     sc.cs_next_var <= se.cs_next_var /\ sc.cs_next_id <= se.cs_next_id /\
