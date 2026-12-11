@@ -1,7 +1,65 @@
 Theory fmpEntryRootPhase
 Ancestors
   fmpLowerDefs fmpAnalysisDefs cfgDefs cfgHelpers irSupply venomInst relation
-  fmpAlignment venomLayout words arithmetic list rich_list finite_map
+  fmpAlignment fmpRestoreErase venomLayout words arithmetic list rich_list finite_map
+
+Triviality fmp_strip_bb_succ:
+  MEM next (bb_succs bb) ==>
+  MEM next (bb_succs (bb with bb_instructions :=
+    FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions))
+Proof
+  `!is. (case is of [] => [] | h::t =>
+      REVERSE (nub (get_successors (LAST (h::t))))) =
+    if is = [] then [] else REVERSE (nub (get_successors (LAST is)))` by
+    (Cases >> simp[]) >>
+  mp_tac (Q.ISPEC `bb.bb_instructions` SNOC_CASES) >>
+  strip_tac >> asm_simp_tac (srw_ss()) [bb_succs_def, FILTER_SNOC] >>
+  rename1 `bb.bb_instructions = SNOC last rest` >>
+  Cases_on `last.inst_opcode = SETFMP` >>
+  asm_simp_tac (srw_ss()) [get_successors_def, is_terminator_def]
+QED
+
+Triviality fmp_strip_succ_fold:
+  !bbs raw stripped.
+    (MEM next (fmap_lookup_list raw lbl) ==>
+       MEM next (fmap_lookup_list stripped lbl)) ==>
+    MEM next (fmap_lookup_list
+      (FOLDL (\m bb. m |+ (bb.bb_label, bb_succs bb)) raw bbs) lbl) ==>
+    MEM next (fmap_lookup_list
+      (FOLDL (\m bb. m |+ (bb.bb_label, bb_succs bb)) stripped
+        (MAP (\bb. bb with bb_instructions :=
+          FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions) bbs)) lbl)
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum match_mp_tac >>
+  simp[fmap_lookup_list_update] >>
+  metis_tac[fmp_strip_bb_succ]
+QED
+
+Triviality fmp_init_succs_empty:
+  !bbs m.
+    MEM next (fmap_lookup_list
+      (FOLDL (\m bb. m |+ (bb.bb_label, [])) m bbs) lbl) ==>
+    MEM next (fmap_lookup_list m lbl)
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  first_x_assum drule >>
+  simp[fmap_lookup_list_update] >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem fmp_strip_cfg_edge:
+  MEM next (cfg_succs_of (cfg_analyze fn) lbl) ==>
+  MEM next (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) lbl)
+Proof
+  qspecl_then [`fn.fn_blocks`, `init_succs fn.fn_blocks`,
+    `init_succs ((strip_dalloca_restores fn).fn_blocks)`] mp_tac
+    (Q.INST [`next` |-> `next:string`, `lbl` |-> `lbl:string`]
+      fmp_strip_succ_fold) >>
+  `~MEM next (fmap_lookup_list (init_succs fn.fn_blocks) lbl)` by
+    (simp[init_succs_def] >>
+     metis_tac[fmp_init_succs_empty, fmap_lookup_list_fempty, MEM]) >>
+  simp[cfg_analyze_succs, build_succs_def, strip_dalloca_restores_def]
+QED
 
 Definition fmp_entry_touch_blocks_def:
   fmp_entry_touch_blocks infos fn =
