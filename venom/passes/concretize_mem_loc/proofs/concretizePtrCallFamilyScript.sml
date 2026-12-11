@@ -25,7 +25,7 @@ Ancestors
 Proof
   strip_tac >> strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `fn_ptr_ok _ _` kall_tac >>
   fs[ptr_use_ok_def] >>
   qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>

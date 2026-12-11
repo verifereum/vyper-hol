@@ -65,7 +65,8 @@ Proof
   `!v. op = Var v ==> FLOOKUP rv v = NONE` by
     (rpt strip_tac >> spose_not_then assume_tac >>
      `v IN fn_pv P fn` by metis_tac[] >>
-     `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+     `ptr_use_ok P (fn_pv P fn) inst` by
+       (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
      drule_all log_read_descriptor >> strip_tac >>
      fs[ptr_use_ok_def, is_pointer_preserving_op_def] >>
      qpat_x_assum `!u. MEM (Var u) _ /\ _ ==> _`

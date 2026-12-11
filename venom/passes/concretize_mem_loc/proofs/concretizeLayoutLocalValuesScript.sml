@@ -48,7 +48,9 @@ Proof
     (rpt strip_tac >>
      `~MEM inst.inst_opcode [ADD; SUB; EQ; LT; GT; MUL]` by fs[] >>
      drule_all nonpointer_clean_classification >> strip_tac >>
-     `~MEM inst.inst_opcode [EQ; LT; GT; ASSIGN; PHI; RET; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by fs[] >>
+     `inst.inst_opcode <> SETFMP` by
+       fs[clean_value_shape_def, frameRelocationScalarStepsTheory.scalar_binary_opcode_def] >>
+     `~MEM inst.inst_opcode [EQ; LT; GT; ASSIGN; PHI; RET; SETFMP; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by fs[] >>
      drule_all nonpointer_operand_clean >> simp[]) >>
   `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
          joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
@@ -72,7 +74,7 @@ Resume concretize_clean_value_local_complete[mul]:
      >- (spose_not_then assume_tac >>
          `w IN fn_pv P fn` by metis_tac[] >>
          `ptr_use_ok P (fn_pv P fn) inst` by
-           (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+           (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
          fs[ptr_use_ok_def] >>
          qpat_x_assum `!v. MEM (Var v) _ /\ _ ==> _`
            (qspec_then `w` mp_tac) >>
