@@ -10,7 +10,11 @@ Ancestors concretizePtrDallocaScalarReads[qualified]
   concretizeStepStructure contextCodegenRel arithmetic passSharedDefs
 
 (* Scalar reads cannot use a runtime pointer for their address/key. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1999895 proof
+Theorem cut_scalar_read_clean[local]:
+  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\
+  MEM inst.inst_opcode [ILOAD;SLOAD;TLOAD] /\ inst.inst_operands = [op] ==>
+  ptr_nonopaque_operand fn op /\ op_prov G op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
@@ -27,15 +31,6 @@ Proof
       metis_tac[]) >>
   qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
   gvs[taint_ok_def, MEM]
-QED
-*)
-Theorem cut_scalar_read_clean[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\ FDOM G SUBSET fn_pv P fn /\
-  MEM inst.inst_opcode [ILOAD;SLOAD;TLOAD] /\ inst.inst_operands = [op] ==>
-  ptr_nonopaque_operand fn op /\ op_prov G op = NONE /\ op_taint tn op = {}
-Proof
-  cheat
 QED
 
 Theorem cut_unary_mask_demands[local]:
