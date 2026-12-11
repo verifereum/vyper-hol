@@ -1,7 +1,8 @@
 (* INVOKE identity at its post-restore control position. *)
 Theory fmpCoverInvokeIndex
 Ancestors
-  venomPassDispatcher
+  lowerDloadPtrRawReachable[qualified] venomWf[qualified] venomExecProps[qualified]
+  venomPassDispatcher contextCodegenRel
   fmpStageControl fmpStageFmpStepsInvokePosition fmpLowerDefs
   fmpStageRel fmpStepRewrite venomInst venomFnInstsProofs o1PassContract
   finite_map list rich_list arithmetic
@@ -87,4 +88,30 @@ Proof
   drule_all fmp_stage_invoke_at >> strip_tac >>
   qexists_tac `bb'` >> gvs[Abbr `plan`] >>
   drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]
+QED
+
+Theorem fmp_frame_invoke_at:
+  wf_function fn /\ active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t ==>
+  ?j. active_inst fn' j t /\ j.inst_opcode = INVOKE /\ j.inst_id = inst.inst_id
+Proof
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[venomWfTheory.wf_function_def] >>
+  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
+  fs[get_instruction_def, AllCaseEqs()] >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ T _ _ _ _ _ _ _` mp_tac >>
+  simp[fmp_frame_rel_def] >> strip_tac >>
+  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by simp[] >>
+  `?target j.
+    lookup_block s.vs_current_bb fn'.fn_blocks = SOME target /\
+    j = t.vs_inst_idx /\ j < LENGTH target.bb_instructions /\
+    (EL j target.bb_instructions).inst_opcode = INVOKE /\
+    (EL j target.bb_instructions).inst_id = inst.inst_id` by
+    (drule_all fmp_stage_invoke_at >> strip_tac >>
+     qexistsl_tac [`bb'`, `j`] >> simp[] >>
+     drule_all fmp_lower_invoke_inst >> strip_tac >> gvs[]) >>
+  `MEM target fn'.fn_blocks /\ target.bb_label = t.vs_current_bb` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label] >>
+  qexists_tac `EL j target.bb_instructions` >>
+  simp[active_inst_def] >> qexists_tac `target` >> gvs[]
 QED
