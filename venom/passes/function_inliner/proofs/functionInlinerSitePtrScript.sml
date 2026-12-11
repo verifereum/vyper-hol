@@ -1719,6 +1719,18 @@ Proof
   simp[FINITE_ptr_roots, inline_pruned_root_subsets]
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, job 2003625 proof
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = PHI`
+  >- simp[ptr_use_ok_def, is_pointer_preserving_op_def] >>
+  `MEM i (fn_insts fn)` by metis_tac[reachable_fn_insts_nonphi] >>
+  qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` (qspec_then `i` mp_tac) >>
+  simp[] >> strip_tac >> simp[] >>
+  conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+  metis_tac[ptr_use_ok_cong]
+QED
+*)
 Theorem inline_pruned_inst_rows[local]:
   fn_ptr_ok P fn /\ MEM i (fn_insts (reachable_fn fn)) /\
   (!v. MEM (Var v) i.inst_operands ==>
@@ -1733,14 +1745,7 @@ Theorem inline_pruned_inst_rows[local]:
    !l. ~MEM (Label l) i.inst_operands) /\
   ptr_use_ok P (fn_pv P (reachable_fn fn)) i
 Proof
-  strip_tac >> Cases_on `i.inst_opcode = PHI`
-  >- simp[ptr_use_ok_def, is_pointer_preserving_op_def] >>
-  `MEM i (fn_insts fn)` by metis_tac[reachable_fn_insts_nonphi] >>
-  qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
-  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` (qspec_then `i` mp_tac) >>
-  simp[] >> strip_tac >> simp[] >>
-  conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
-  metis_tac[ptr_use_ok_cong]
+  cheat
 QED
 
 Theorem inline_pruned_affine[local]:

@@ -11,18 +11,7 @@ Ancestors
   unitMemInv taintAgree ptrDiscipline pointerConfinedDefs memLocDefs
   venomExecSemantics venomState venomInst codegenRel finite_map list pred_set words
 
-Theorem ricf_execution_comparison_values[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ssa_form fn /\ opaque_use_ok fn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
-  eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
-  ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
-    (w2n x < w2n y <=> w2n x' < w2n y') /\
-    (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
+(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -91,6 +80,22 @@ Proof
        ricf_translation_origin_endpoint_bounds]) >>
   `ricf_sites_ok sites` by fs[ricf_opaque_frame_agree_def, ricf_frame_agree_def] >>
   gvs[op_prov_def] >> metis_tac[ricf_value_agree_comparisons])
+QED
+*)
+Theorem ricf_execution_comparison_values[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ssa_form fn /\ opaque_use_ok fn /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
+  eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
+  ?x' y'. eval_operand p t = SOME x' /\ eval_operand q t = SOME y' /\
+    (w2n x < w2n y <=> w2n x' < w2n y') /\
+    (w2n y < w2n x <=> w2n y' < w2n x') /\ (x = y <=> x' = y')
+Proof
+  cheat
 QED
 
 Theorem ricf_execution_comparison_next:

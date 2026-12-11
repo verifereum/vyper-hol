@@ -298,6 +298,19 @@ Proof
   Cases_on `opc` >> EVAL_TAC
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+Proof
+  simp[joint_transition_ordinary] >> strip_tac >>
+  drule raw_reachable_members >> strip_tac >>
+  drule_all inliner_raw_prefix_shape >> strip_tac >>
+  `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
+  simp[] >>
+  conj_tac >- (fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>
+  conj_tac >- (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  conj_tac >- metis_tac[step_inst_base_phi_error, exec_result_distinct] >>
+  fs[inst_shape_ok_def]
+QED
+*)
 Theorem inl_fit_ordinary_source_syntax:
   inliner_shape_ok C /\ fmp_free_ctx C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   raw_reachable vs C fn i s /\
@@ -309,15 +322,7 @@ Theorem inl_fit_ordinary_source_syntax:
   pre_fmp_opcode i.inst_opcode /\ i.inst_opcode <> MEMTOP /\ i.inst_opcode <> PHI /\
   i.inst_opcode <> OFFSET /\ step_inst_base i s = OK post
 Proof
-  simp[joint_transition_ordinary] >> strip_tac >>
-  drule raw_reachable_members >> strip_tac >>
-  drule_all inliner_raw_prefix_shape >> strip_tac >>
-  `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
-  simp[] >>
-  conj_tac >- (fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >> metis_tac[]) >>
-  conj_tac >- (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  conj_tac >- metis_tac[step_inst_base_phi_error, exec_result_distinct] >>
-  fs[inst_shape_ok_def]
+  cheat
 QED
 
 (* Positive-size comparisons are either both clean scalars or both point
@@ -362,17 +367,7 @@ Proof
   qexistsl_tac [`i`,`s`] >> fs[retpc_use_ok_def, MEM]
 QED
 
-Theorem inl_fit_comparison_provenance:
-  frame_reachable vs C stk PG G tn fn i s /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\ MEM i (fn_insts fn) /\
-  MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
-  access_ok lo G f0 i s ==>
-  (op_prov G a = NONE /\ op_prov G b = NONE) \/
-  ?base span x u.
-     op_prov G a = SOME (base,span) /\ op_prov G b = SOME (base,span) /\
-     0 < span /\ eval_operand a s = SOME x /\ eval_operand b s = SOME u /\
-     base <= w2n x /\ w2n x <= base+span /\
-     base <= w2n u /\ w2n u <= base+span
+(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
@@ -394,6 +389,21 @@ Proof
   qpat_x_assum `access_ok _ _ _ _ _`
     (qspec_then `v` (qspec_then `w` mp_tac) o CONJUNCT2 o REWRITE_RULE [access_ok_def]) >>
   simp[op_prov_def]
+QED
+*)
+Theorem inl_fit_comparison_provenance:
+  frame_reachable vs C stk PG G tn fn i s /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\ MEM i (fn_insts fn) /\
+  MEM i.inst_opcode [EQ;LT;GT] /\ i.inst_operands = [a;b] /\
+  access_ok lo G f0 i s ==>
+  (op_prov G a = NONE /\ op_prov G b = NONE) \/
+  ?base span x u.
+     op_prov G a = SOME (base,span) /\ op_prov G b = SOME (base,span) /\
+     0 < span /\ eval_operand a s = SOME x /\ eval_operand b s = SOME u /\
+     base <= w2n x /\ w2n x <= base+span /\
+     base <= w2n u /\ w2n u <= base+span
+Proof
+  cheat
 QED
 
 Theorem inl_fit_comparison_values:

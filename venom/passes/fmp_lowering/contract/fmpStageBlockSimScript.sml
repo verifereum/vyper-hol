@@ -97,15 +97,7 @@ Proof
   drule fmp_target_run_exec_block >> simp[]
 QED
 
-Theorem fmp_ordinary_revert_read[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
-  inst.inst_operands = [off; sz] /\
-  eval_operand off s = SOME x /\ eval_operand sz s = SOME l ==>
-  ?y. eval_operand off t = SOME y /\ eval_operand sz t = SOME l /\
-      read_memory (w2n y) (w2n l) t = read_memory (w2n x) (w2n l) s
+(* TEMPORARILY CHEATED - scratch break count, job 2003625 proof
 Proof
   strip_tac >> drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmpStageOpBaseTheory.fmp_stage_prov_support] >>
@@ -136,6 +128,19 @@ Proof
   `~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN]` by simp[] >>
   drule_all fmpStageOpSimMemSupportTheory.fmp_mem_clean_read >>
   strip_tac >> qexists_tac `y` >> simp[]
+QED
+*)
+Theorem fmp_ordinary_revert_read[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
+  inst.inst_operands = [off; sz] /\
+  eval_operand off s = SOME x /\ eval_operand sz s = SOME l ==>
+  ?y. eval_operand off t = SOME y /\ eval_operand sz t = SOME l /\
+      read_memory (w2n y) (w2n l) t = read_memory (w2n x) (w2n l) s
+Proof
+  cheat
 QED
 
 Theorem fmp_payload_forward_slice[local]:

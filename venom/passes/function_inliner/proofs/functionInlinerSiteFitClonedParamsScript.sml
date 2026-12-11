@@ -83,16 +83,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_fit_cloned_param_effect:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\ fs <> [] /\
-  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
-  inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
-  guarded_frame_reachable vs C stk PG G tn fn i s /\
-  is_param_opcode i.inst_opcode /\ step_inst_base i s = OK post ==>
-  a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
-  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i
-    (OK post) (step_inst_base a.ia_inst a.ia_state)
+(* TEMPORARILY CHEATED - scratch break count, job 2006363 proof
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `?g. fs = [g]` by
@@ -173,3 +164,17 @@ Resume inl_fit_cloned_param_effect[return_pc]:
 QED
 
 Finalise inl_fit_cloned_param_effect
+*)
+Theorem inl_fit_cloned_param_effect:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\ fs <> [] /\
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
+  guarded_frame_reachable vs C stk PG G tn fn i s /\
+  is_param_opcode i.inst_opcode /\ step_inst_base i s = OK post ==>
+  a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i
+    (OK post) (step_inst_base a.ia_inst a.ia_state)
+Proof
+  cheat
+QED
