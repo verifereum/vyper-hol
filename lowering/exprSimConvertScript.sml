@@ -63,22 +63,6 @@ QED
 
 (* A non-bytestring conversion selects ConvToFlag for flags and
    mk_convert_op for all other target types. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt strip_tac >>
-  qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
-  simp[Once lower_value_def, comp_bind_def] >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def] >>
-  CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  simp[lower_value_child_call, vyperASTTheory.expr_size_def,
-       listTheory.list_size_def] >>
-  Cases_on `t` >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  rw[] >> gvs[as_stack_val_pair, unwrap_value_def, comp_return_def]
-QED
-*)
 Theorem lower_value_convert:
   !cenv ty ann t e1 sa op sb.
     ~is_bytestring_type (expr_type e1) /\
@@ -90,7 +74,21 @@ Theorem lower_value_convert:
         (case t of FlagT name => ConvToFlag (cenv.ce_flag_n_members (nsid_to_string name))
                  | _ => mk_convert_op (expr_type e1) t) s1 = (op, sb)
 Proof
-  cheat
+  rpt strip_tac >>
+  Cases_on `compile_expr cenv (expr_type e1) e1 sa` >>
+  rename1 `compile_expr _ _ _ _ = (src,st0)` >>
+  Cases_on `unwrap_value cenv src st0` >>
+  rename1 `unwrap_value _ _ _ = (x,s1)` >>
+  qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
+  simp[Once lower_value_def, comp_bind_def] >>
+  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
+  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
+       compile_type_builtin_dispatch_body_def] >>
+  simp[vyperASTTheory.expr_size_def, listTheory.list_size_def] >>
+  simp[lower_value_def, comp_bind_def] >>
+  Cases_on `t` >> simp[] >>
+  simp[exprBopLoweringTheory.as_stack_val_pair, unwrap_value_def, comp_return_def] >>
+  pairarg_tac >> simp[]
 QED
 
 (* ===== Evaluating convert ===== *)

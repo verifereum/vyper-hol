@@ -2568,23 +2568,6 @@ QED
 Finalise dynamic_empty_scalar_convert
 
 (* New public proof-only boundary for the capacity-zero producer branch. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt strip_tac >>
-  `~is_bytestring_type t` by metis_tac[is_word_type_not_bytestring] >>
-  qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
-  simp[Once lower_value_def, comp_bind_def] >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def] >>
-  CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  simp[exprBopLoweringTheory.lower_value_child_call, vyperASTTheory.expr_size_def,
-       listTheory.list_size_def] >>
-  Cases_on `t` >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  rw[] >> gvs[exprBopLoweringTheory.as_stack_val_pair, unwrap_value_def, comp_return_def]
-QED
-*)
 Theorem lower_value_dynamic_convert:
   !cenv ty ann t e1 sa op sb.
     lower_value compile_expr cenv ty (TypeBuiltin ann Convert t [e1]) sa =
@@ -2597,7 +2580,23 @@ Theorem lower_value_dynamic_convert:
        then op = Lit 0w /\ sb = s1
        else compile_type_convert x (mk_convert_op (expr_type e1) t) s1 = (op,sb))
 Proof
-  cheat
+  rpt strip_tac >>
+  `~is_bytestring_type t` by metis_tac[is_word_type_not_bytestring] >>
+  Cases_on `compile_expr cenv (expr_type e1) e1 sa` >>
+  rename1 `compile_expr _ _ _ _ = (src,st0)` >>
+  Cases_on `unwrap_value cenv src st0` >>
+  rename1 `unwrap_value _ _ _ = (x,s1)` >>
+  qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
+  simp[Once lower_value_def, comp_bind_def] >>
+  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
+  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
+       compile_type_builtin_dispatch_body_def] >>
+  simp[vyperASTTheory.expr_size_def, listTheory.list_size_def] >>
+  simp[lower_value_def, comp_bind_def] >>
+  IF_CASES_TAC >- simp[unwrap_value_def, comp_return_def] >>
+  Cases_on `t` >> gvs[] >>
+  simp[exprBopLoweringTheory.as_stack_val_pair, unwrap_value_def, comp_return_def] >>
+  pairarg_tac >> simp[]
 QED
 
 Theorem dynamic_continuation_summary:

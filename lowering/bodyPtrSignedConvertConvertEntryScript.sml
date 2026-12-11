@@ -15,11 +15,6 @@ Proof
      well_typed_type_builtin_args_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  simp[compile_type_builtin_dispatch_body_def]
-QED
-*)
 Theorem zero_capacity_convert_dispatch:
   is_bytestring_type (expr_type e) /\ is_word_type typ /\
   (lowered_value_type cenv e = BaseT (BytesT (Dynamic 0)) \/
@@ -28,7 +23,10 @@ Theorem zero_capacity_convert_dispatch:
   compile_type_builtin_dispatch_body compile_expr cenv ann ty Convert typ [e] sa =
     (StackValue ann (Lit 0w),sb)
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
+  simp[compile_type_builtin_dispatch_body_def, lower_value_def, comp_bind_def] >>
+  rpt (pairarg_tac >> simp[])
 QED
 
 Theorem signed_convert_body_entry:

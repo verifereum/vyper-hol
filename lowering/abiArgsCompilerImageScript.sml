@@ -694,22 +694,19 @@ Proof
   metis_tac[abi_image_alloc_not_label]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  gvs[oneline as_stack_val_def, oneline as_ptr_val_def, AllCaseEqs(),
-      vv_operand_def, mk_ptr_def] >>
-  metis_tac[abi_image_convert_label, abi_image_widen_copy_not_label]
-QED
-*)
 Theorem abi_image_type_builtin_convert_label:
   compile_type_builtin_dispatch_body f ce vt ty Convert rt args sa = (vv,sb) /\
   vv_operand vv = Label l ==>
   ?sm. lower_value f ce (expr_type (HD args)) (HD args) sa = (Label l,sm) /\
        sb.cs_blocks = sm.cs_blocks
 Proof
-  cheat
+  simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
+  pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[lower_value_def, comp_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  gvs[oneline as_stack_val_def, oneline as_ptr_val_def, AllCaseEqs(),
+      vv_operand_def, mk_ptr_def] >>
+  metis_tac[abi_image_convert_label, abi_image_widen_copy_not_label]
 QED
 
 Theorem abi_image_type_builtin_label:
