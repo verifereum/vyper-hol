@@ -16812,6 +16812,66 @@ Proof
 QED
 
 (* One packaged function whose entry label no block jumps to. *)
+Theorem lowered_fn_ok_with_restores[local]:
+  !b fn insts.
+    fn.fn_blocks <> [] /\ (HD fn.fn_blocks).bb_label = fn.fn_name /\
+    ~reserved_label fn.fn_name /\ ~jump_label_ok fn.fn_name /\
+    EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) fn.fn_blocks)) /\
+    EVERY (\bb. EVERY (\i. lowered_inst_mode_ok static b i \/
+                      ~static /\ lowered_restore_ok fn.fn_blocks i) bb.bb_instructions) fn.fn_blocks /\
+    opaque_insts_ok insts /\
+    (!inst. MEM inst (fn_insts fn) ==> MEM inst insts) /\
+    (!i x. MEM i insts /\ MEM x i.inst_outputs /\
+           opaque_out RETPC_PARAM insts x ==> i.inst_opcode = RETPC_PARAM) /\
+    (!i j x. MEM i insts /\ MEM j insts /\ i.inst_opcode = RETPC_PARAM /\
+             MEM x i.inst_outputs /\ MEM x j.inst_outputs ==> i = j) /\
+    (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = RET ==>
+            ?front x. inst.inst_operands = front ++ [Var x] /\
+                      opaque_out RETPC_PARAM (HD fn.fn_blocks).bb_instructions x) ==>
+    fn_shape_ok fn /\ EVERY (\i. lowered_inst_mode_ok static b i \/
+                      ~static /\ lowered_restore_ok fn.fn_blocks i) (fn_insts fn) /\
+    first_block_no_preds fn
+Proof
+  rpt gen_tac >> strip_tac >>
+  `EVERY (\i. lowered_inst_mode_ok static b i \/
+                 ~static /\ lowered_restore_ok fn.fn_blocks i) (fn_insts fn)`
+    by (gvs[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  `!i. MEM i (fn_insts fn) ==>
+       EVERY jump_label_ok (get_successors i) /\ inst_shape_ok i /\
+       i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_x_assum `EVERY (\i. _ \/ _) (fn_insts fn)`
+       (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then drule >> BETA_TAC >> strip_tac
+     >- (conj_tac
+         >- (simp[EVERY_MEM] >> rpt strip_tac >>
+             drule_all get_successors_jump_label_ok_mode >> simp[]) >>
+         fs[lowered_inst_mode_ok_def, raw_opcode_ok_def]) >>
+     gvs[lowered_restore_ok_def, get_successors_def, is_terminator_def,
+         inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
+         stackPlanTypesTheory.is_label_operand_def]) >>
+  `EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks`
+    by (Cases_on `fn.fn_blocks` >> gvs[EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
+        metis_tac[jump_label_ok_names]) >>
+  rpt conj_tac
+  >- (gs[fn_shape_ok_def, fn_entry_label_def, entry_block_def, NULL_EQ] >>
+      conj_tac >- metis_tac[opaque_insts_ok_opaque_use_ok] >>
+      conj_tac
+      >- (match_mp_tac (Q.SPECL [`insts`, `fn`] opaque_insts_ok_retpc_shape_ok) >>
+          asm_rewrite_tac[] >> metis_tac[]) >>
+      simp[EVERY_MEM] >> metis_tac[])
+  >- simp[] >>
+  simp[first_block_no_preds_def, EVERY_MEM] >> rpt strip_tac >>
+  rename1 `MEM bb fn.fn_blocks` >>
+  Cases_on `bb.bb_instructions` >> gvs[bb_succs_def, MEM_nub, MEM_REVERSE] >>
+  rename1 `LAST (i::is)` >>
+  `MEM (LAST (i::is)) (i::is)` by simp[MEM_LAST] >>
+  `MEM (LAST (i::is)) (fn_insts fn)`
+    by (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+        qexists_tac `bb` >> asm_rewrite_tac[]) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem lowered_fn_ok_mode:
   !b fn insts.
     fn.fn_blocks <> [] /\ (HD fn.fn_blocks).bb_label = fn.fn_name /\
@@ -16832,31 +16892,9 @@ Theorem lowered_fn_ok_mode:
 Proof
   rpt gen_tac >> strip_tac >>
   `EVERY (lowered_inst_mode_ok static b) (fn_insts fn)`
-    by (gvs[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >>
-        metis_tac[]) >>
-  `EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks`
-    by (Cases_on `fn.fn_blocks` >> gvs[EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
-        metis_tac[jump_label_ok_names]) >>
-  rpt conj_tac
-  >- (gs[fn_shape_ok_def, fn_entry_label_def, entry_block_def, NULL_EQ] >>
-      conj_tac >- metis_tac[opaque_insts_ok_opaque_use_ok] >>
-      conj_tac >-
-        (`!i. MEM i (fn_insts fn) ==>
-              i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET`
-           by (rpt strip_tac >>
-               qpat_x_assum `EVERY (lowered_inst_mode_ok static _) (fn_insts _)`
-                 (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-               disch_then drule >>
-               simp[lowered_inst_mode_ok_def, raw_opcode_ok_def]) >>
-         match_mp_tac (Q.SPECL [`insts`, `fn`] opaque_insts_ok_retpc_shape_ok) >>
-         ASM_REWRITE_TAC[]) >>
-      gvs[EVERY_MEM, lowered_inst_mode_ok_def])
-  >- simp[]
-  >> simp[first_block_no_preds_def, EVERY_MEM] >> rpt strip_tac >>
-  rename1 `MEM bb fn.fn_blocks` >>
-  `EVERY (lowered_inst_mode_ok static b) bb.bb_instructions`
-    by (gvs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all bb_succs_jump_label_ok_mode >> metis_tac[]
+    by (gvs[EVERY_MEM, fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
+  mp_tac (Q.SPECL [`b`, `fn`, `insts`] lowered_fn_ok_with_restores) >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem LIST_REL_MEM_MAP2[local]:
@@ -16867,25 +16905,6 @@ Proof
   Induct_on `xs` >> Cases_on `ys` >> rw[MAP2] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round12 proof
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all LIST_REL_MEM_MAP2 >> strip_tac >> gvs[] >>
-  PairCases_on `x` >> fs[internal_segment_mode_ok_def] >>
-  `internal_label_ok x0` by (fs[EVERY_MEM] >> res_tac >> fs[]) >>
-  `~jump_label_ok x0` by metis_tac[jump_label_ok_names] >>
-  `~reserved_label x0` by metis_tac[internal_label_not_reserved] >>
-  match_mp_tac
-    (Q.SPECL [`T`, `mk_internal_function x0 y x1 x2`, `insts`] lowered_fn_ok_mode) >>
-  gs[mk_internal_function_metadata] >> rpt conj_tac
-  >~ [`EVERY jump_label_ok _`] >- gvs[jump_label_ok_def, EVERY_MEM]
-  >> rw[fn_insts_def, MEM_fn_insts_blocks_iff, mk_internal_function_metadata] >>
-  gvs[MEM_FLAT, MEM_MAP, PULL_EXISTS]
-  >- metis_tac[] >>
-  gvs[opaque_out_def, MEM_fn_insts_blocks_iff, MEM_FLAT, MEM_MAP,
-      PULL_EXISTS] >> metis_tac[]
-QED
-*)
 Theorem internal_fns_ok_mode:
   !descs segs insts fn.
     LIST_REL (internal_segment_mode_ok static) descs segs /\
@@ -16910,7 +16929,22 @@ Theorem internal_fns_ok_mode:
       (fn_insts fn) /\
     first_block_no_preds fn
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all LIST_REL_MEM_MAP2 >> strip_tac >> gvs[] >>
+  PairCases_on `x` >> fs[internal_segment_mode_ok_def] >>
+  `internal_label_ok x0` by (fs[EVERY_MEM] >> res_tac >> fs[]) >>
+  `~jump_label_ok x0` by metis_tac[jump_label_ok_names] >>
+  `~reserved_label x0` by metis_tac[internal_label_not_reserved] >>
+  match_mp_tac
+    (Q.SPECL [`T`, `mk_internal_function x0 y x1 x2`, `insts`]
+       lowered_fn_ok_with_restores) >>
+  gs[mk_internal_function_metadata] >> rpt conj_tac
+  >~ [`EVERY jump_label_ok _`] >- gvs[jump_label_ok_def, EVERY_MEM]
+  >> rw[fn_insts_def, MEM_fn_insts_blocks_iff, mk_internal_function_metadata] >>
+  gvs[MEM_FLAT, MEM_MAP, PULL_EXISTS]
+  >- metis_tac[] >>
+  gvs[opaque_out_def, MEM_fn_insts_blocks_iff, MEM_FLAT, MEM_MAP,
+      PULL_EXISTS] >> metis_tac[]
 QED
 
 (* ===== The packaged unit ===== *)
@@ -19132,13 +19166,6 @@ Proof
     (Q.INST [`static` |-> `T`] lowered_fn_ok_mode))
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round20 proof
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE
-    [lowered_inst_mode_ok_static, internal_segment_mode_ok_static]
-    (Q.INST [`static` |-> `T`] internal_fns_ok_mode))
-QED
-*)
 Theorem internal_fns_ok:
   !descs segs insts fn.
     LIST_REL internal_segment_ok descs segs /\
@@ -19160,7 +19187,11 @@ Theorem internal_fns_ok:
     fn_shape_ok fn /\ EVERY (lowered_inst_ok T) (fn_insts fn) /\
     first_block_no_preds fn
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`descs`, `segs`, `insts`, `fn`]
+    (Q.INST [`static` |-> `T`] internal_fns_ok_mode)) >>
+  fs[lowered_inst_mode_ok_static, internal_segment_mode_ok_static, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, round21 proof
