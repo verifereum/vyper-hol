@@ -63,7 +63,11 @@ Proof
   Cases_on `topics` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999895 proof
+Theorem ptr_log_scalar_vars:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc::rest /\
+  REVERSE rest = addr::szop::topics ==>
+  !v. MEM (Var v) (szop::topics) ==> v NOTIN fn_pv P fn
 Proof
   strip_tac >>
   drule_all ptr_log_read_descriptor >> strip_tac >>
@@ -85,15 +89,6 @@ Proof
   simp[FILTER_APPEND_DISTRIB] >>
   Cases_on `szop = Var v` >> simp[] >>
   fs[MEM, FILTER_EQ_NIL, EXISTS_MEM]
-QED
-*)
-Theorem ptr_log_scalar_vars:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc::rest /\
-  REVERSE rest = addr::szop::topics ==>
-  !v. MEM (Var v) (szop::topics) ==> v NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ptr_log_scalar_evaluations[local]:

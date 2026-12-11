@@ -6,7 +6,15 @@ Ancestors
   unitLabelMapIdentity pointerConfinedDefs memLocDefs finite_map list
 
 (* Current taint safety and tagged support suffice at the selected operand. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+Theorem ptr_focus_jump_scalar:
+  ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
+  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  opaque_use_ok a.po_fn /\ MEM a.po_inst.inst_opcode [JNZ; DJMP] /\
+  MEM cond a.po_inst.inst_operands ==>
+  ptr_nonopaque_operand a.po_fn cond /\ op_prov TG cond = NONE /\
+  op_taint a.po_taint cond = {}
 Proof
   strip_tac >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
@@ -34,17 +42,4 @@ Proof
     (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
   fs[MEM] >> gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
     mem_write_ops_def, mem_read_ops_def] >> metis_tac[]
-QED
-*)
-Theorem ptr_focus_jump_scalar:
-  ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
-  opaque_use_ok a.po_fn /\ MEM a.po_inst.inst_opcode [JNZ; DJMP] /\
-  MEM cond a.po_inst.inst_operands ==>
-  ptr_nonopaque_operand a.po_fn cond /\ op_prov TG cond = NONE /\
-  op_taint a.po_taint cond = {}
-Proof
-  cheat
 QED
