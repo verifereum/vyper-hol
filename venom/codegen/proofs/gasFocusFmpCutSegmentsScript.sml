@@ -2,7 +2,7 @@
 Theory gasFocusFmpCutSegments
 Ancestors
   gasFocusFmpDallocaRun gasFocusFmpDallocaSaved gasFocusFmpDallocaActive
-  fmpStageFmpStepsDallocaShared fmpStageFmpStepsDallocaExec fmpStageFmpStepsDallocaFloor
+  fmpStageFmpStepsDallocaShared fmpStageFmpStepsDallocaExec fmpStageDallocaInput fmpStageFmpStepsDallocaFloor
   gasFocusFmpCutSites
   fmpStageFmpStepsInvokePosition lowerDloadPtrRawReachable
   fmpLowerSequenceExec fmpStageRel o1PassContract unitShapeDefs

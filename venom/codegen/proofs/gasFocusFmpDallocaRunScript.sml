@@ -1,7 +1,7 @@
 (* Execute the DALLOCA expansion at the restored point of a fixed lowering. *)
 Theory gasFocusFmpDallocaRun
 Ancestors
-  fmpStageFmpStepsDallocaExec fmpStageFmpStepsDallocaCode
+  fmpStageFmpStepsDallocaExec fmpStageDallocaInput fmpStageFmpStepsDallocaCode
   fmpStageFmpStepsInvokePosition fmpStageFmpStepsLive fmpStageControl fmpStageRel
   fmpLowerSequenceExec fmpStepSupply fmpLowerDefs
   ptrStaticDiscipline ptrDiscipline o1PassContract o1LowerDloadRelocationKernel
