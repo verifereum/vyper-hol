@@ -125,34 +125,27 @@ Theorem raw_no_dalloca_implies_no_setfmp[local]:
   MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
   i.inst_opcode <> SETFMP
 Proof
-  strip_tac >>
+  rpt strip_tac >>
   `fn_ptr_ok_check (ctx_ptr_param_list ctx) fn` by
     (fs[lowering_context_ok_def, ptr_ok_check_def, EVERY_MEM] >> metis_tac[]) >>
-  qabbrev_tac `points = FLAT (MAP (\bb.
-    MAPi (\idx inst. (bb.bb_label,idx,inst)) bb.bb_instructions) fn.fn_blocks)` >>
-  `!lbl k inst. MEM (lbl,k,inst) points ==> inst.inst_opcode <> DALLOCA` by
-    (simp[Abbr`points`, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-     rpt strip_tac >> gvs[MEM_MAPi] >>
-     fs[ctx_has_dalloca_def, EXISTS_MEM, venomInstTheory.fn_insts_def, fn_insts_blocks_flat,
-        MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-     metis_tac[EL_MEM]) >>
-  `dalloca_restore_ids fn = []` by
-    (pure_rewrite_tac[dalloca_restore_ids_def, LET_THM] >> BETA_TAC >>
-     qpat_assum `Abbrev (points = _)`
-       (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     COND_CASES_TAC >> simp[] >>
-     BasicProvers.TOP_CASE_TAC >>
-     simp[FILTER_EQ_NIL, EVERY_MEM, pairTheory.FORALL_PROD] >>
-     rpt strip_tac >>
-     qpat_x_assum `case _.inst_operands of [] => F | _ => _` mp_tac >>
-     BasicProvers.EVERY_CASE_TAC >> fs[] >>
-     metis_tac[MEM_FILTER, MEM]) >>
-  qpat_x_assum `fn_ptr_ok_check _ fn` mp_tac >>
-  simp[fn_ptr_ok_check_def] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  simp[EVERY_MEM] >> strip_tac >>
-  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
-  simp[inst_ptr_ok_check_def]
+  `pre_fmp_syntax_ok fn` by
+    (qpat_x_assum `fn_ptr_ok_check _ fn` mp_tac >>
+    simp[fn_ptr_ok_check_def] >>
+    rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
+    simp[EVERY_MEM] >> strip_tac >>
+    qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` drule >>
+    simp[inst_ptr_ok_check_def]) >>
+  `?allocation. MEM allocation (fn_insts fn) /\
+                allocation.inst_opcode = DALLOCA` by
+    (qpat_x_assum `pre_fmp_syntax_ok fn` mp_tac >>
+     simp[pre_fmp_syntax_ok_def, EVERY_MEM] >>
+     disch_then (qspec_then `i` mp_tac) >>
+     simp[pre_fmp_opcode_def] >>
+     BasicProvers.EVERY_CASE_TAC >> fs[] >> strip_tac >>
+     rename1 `FILTER (\d. MEM v d.inst_outputs) (fn_insts fn) = [allocation]` >>
+     `MEM allocation (FILTER (\d. MEM v d.inst_outputs) (fn_insts fn))` by simp[] >>
+     fs[MEM_FILTER] >> metis_tac[]) >>
+  fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]
 QED
 
 Theorem supported_runtime_budget_allocation_shape:
