@@ -634,7 +634,21 @@ Proof
          pending_frame_extend_storage_array])
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem pending_call_free_statements:
+  (!cx s st res st'. ~supported_stmt_expr_exists constructor_call_root s /\
+    eval_stmt cx s st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx ss st res st'. ~supported_stmts_expr_exists constructor_call_root ss /\
+    eval_stmts cx ss st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx it st res st'. ~supported_iterator_exists constructor_call_root it /\
+    eval_iterator cx it st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx tyv nm body cur vs st res st'. ~supported_stmts_expr_exists constructor_call_root body /\
+    eval_for cx tyv nm body cur vs st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
+  (!cx e st res st'. eval_expr cx e st = (res,st') ==> T) /\
+  (!cx es st res st'. eval_exprs cx es st = (res,st') ==> T) /\
+  (!cx t st res st'. eval_base_place cx t st = (res,st') ==> T) /\
+  (!cx t st res st'. eval_target_place cx t st = (res,st') ==> T) /\
+  (!cx t v st res st'. assign_tuple_targets cx t v st = (res,st') ==> T) /\
+  (!cx ts vs st res st'. assign_tuple_target_list cx ts vs st = (res,st') ==> T)
 Proof
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >> simp[] >>
   rpt strip_tac >>
@@ -652,9 +666,12 @@ Proof
   >>~- ([`state_rel_frame _ (bind (eval_target_reference _ _) _)`],
     match_mp_tac pending_frame_bind >> conj_tac
     >- simp[pending_frame_target_reference] >>
+    qmatch_goalsub_rename_tac `target_argument_rechecks cx target rhs` >>
+    Cases_on `target_argument_rechecks cx target rhs` >>
     simp[pairTheory.FORALL_PROD, pairTheory.UNCURRY, pending_frame_bind,
       pending_frame_reads, pending_call_free_expression_frames,
-      pending_frame_recheck, pending_frame_append_place, pending_frame_extend_array_place])
+      pending_frame_primitives, pending_frame_recheck, pending_frame_append_place,
+      pending_frame_extend_array_place])
   >~ [`finally`]
   >- (match_mp_tac pending_frame_bind_guarded >> conj_tac
       >- simp[pending_call_free_expression_frames] >>
@@ -731,23 +748,4 @@ Proof
        gen_tac >> BETA_TAC) >>
   simp[pending_frame_primitives, pending_frame_write_place]
 
-QED
-*)
-Theorem pending_call_free_statements:
-  (!cx s st res st'. ~supported_stmt_expr_exists constructor_call_root s /\
-    eval_stmt cx s st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx ss st res st'. ~supported_stmts_expr_exists constructor_call_root ss /\
-    eval_stmts cx ss st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx it st res st'. ~supported_iterator_exists constructor_call_root it /\
-    eval_iterator cx it st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx tyv nm body cur vs st res st'. ~supported_stmts_expr_exists constructor_call_root body /\
-    eval_for cx tyv nm body cur vs st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
-  (!cx e st res st'. eval_expr cx e st = (res,st') ==> T) /\
-  (!cx es st res st'. eval_exprs cx es st = (res,st') ==> T) /\
-  (!cx t st res st'. eval_base_place cx t st = (res,st') ==> T) /\
-  (!cx t st res st'. eval_target_place cx t st = (res,st') ==> T) /\
-  (!cx t v st res st'. assign_tuple_targets cx t v st = (res,st') ==> T) /\
-  (!cx ts vs st res st'. assign_tuple_target_list cx ts vs st = (res,st') ==> T)
-Proof
-  cheat
 QED
