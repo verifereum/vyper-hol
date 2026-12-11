@@ -150,6 +150,7 @@ Theorem focus_fmp_cut_fetched_opcode:
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = SETFMP`
   >- simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
+  disj2_tac >>
   `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst` by metis_tac[active_inst_block_lookup] >>
@@ -168,7 +169,7 @@ Proof
       qabbrev_tac `lbl = s.vs_current_bb` >>
       qabbrev_tac `root = if fn_is_context_entry ctx fn /\
                             IS_SOME (fmp_stage_root infos ctx fn) then
-           (case fmp_entry_root_blocks infos fn of
+           (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
               NONE => NONE
             | SOME labels =>
                 if MEM lbl labels then
@@ -193,7 +194,7 @@ Proof
              gvs[Abbr `root`, fmp_stage_root_def, AllCaseEqs(), lookup_block_def, FIND_thm] >>
              rename1 `split_fmp_entry fn = SOME layout` >> Cases_on `layout` >>
              gvs[AllCaseEqs(), FIND_thm] >>
-             Cases_on `fmp_entry_root_blocks infos fn` >> gvs[] >>
+             Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >> gvs[] >>
              rename1 `FLOOKUP infos fn.fn_name = SOME info` >>
              Cases_on `info.fi_needs_fmp` >> gvs[]) >>
          Cases_on `fmp_stage_root infos ctx fn` >>
@@ -212,7 +213,12 @@ Proof
          qpat_assum `Abbrev (root = _)` (fn th => PURE_REWRITE_TAC[GSYM (REWRITE_RULE[markerTheory.Abbrev_def] th)]) >>
          `q + d < fmp_stage_tidx (fmp_stage_plan infos ctx fn)
             (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions (SUC s.vs_inst_idx)` by
-           simp[Abbr `q`, Abbr `d`, fmp_cov_tidx_lt] >>
+           (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> SETFMP` by
+              metis_tac[] >>
+            mp_tac (Q.INST [`idx` |-> `s.vs_inst_idx`, `insts` |-> `bb.bb_instructions`,
+              `plan` |-> `fmp_stage_plan infos ctx fn`, `lbl` |-> `lbl`,
+              `root` |-> `fmp_stage_root_at infos ctx fn lbl`] fmp_cov_tidx_lt) >>
+            simp[Abbr `q`, Abbr `d`, arithmeticTheory.ADD_COMM]) >>
          Cases_on `restored` >>
          Cases_on `(lbl,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)` >>
          gvs[fmp_inserted_op_def, Abbr `d`, Abbr `q`] >> rw[] >> gvs[]) >>
@@ -238,6 +244,10 @@ Proof
    (EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> INVOKE /\
    (EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> RETPC_PARAM /\
    pre_fmp_opcode (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by gvs[] >>
+  `bb_well_formed bb` by
+    (qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb`
+       (assume_tac o MATCH_MP venomExecProofsTheory.lookup_block_MEM) >>
+     fs[wf_function_def]) >>
   drule_all fmp_stage_kept_inst_at >> strip_tac >>
   gvs[get_instruction_def, Abbr `q`, Abbr `d`]
 QED
@@ -307,9 +317,8 @@ Proof
   Cases_on `in_revert_forward fn s`
   >- (drule_all cut_point_forward >> simp[lowered_mem_fact_def, lowered_mem_ok_def]) >>
   drule_all focus_fmp_cut_fetched_opcode >>
-  disch_then (DISJ_CASES_THEN assume_tac)
-  >- (irule cut_point_quiet >> simp[]) >>
-  pop_assum strip_assume_tac
+  disch_then (REPEAT_TCL DISJ_CASES_THEN STRIP_ASSUME_TAC)
+  >- (irule cut_point_quiet >> simp[])
   >- (irule cut_point_quiet >> simp[]) >>
   qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
   `pre_fmp_opcode inst.inst_opcode` by
