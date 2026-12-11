@@ -274,7 +274,9 @@ Resume concretize_istore_demand_execution_headroom_static[origins]:
   >- (strip_tac >>
       `MEM (Var v) inst.inst_operands` by metis_tac[] >>
       drule_all disciplined_retpc_operand_use >> simp[]) >>
-  `v NOTIN fn_pv Q fn` by (fs[fn_ptr_ok_def] >> metis_tac[]) >> metis_tac[]
+  `MEM (Var v) inst.inst_operands` by metis_tac[] >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fn_ptr_ok_non_setfmp >> strip_tac >> metis_tac[]
 QED
 Resume concretize_istore_demand_execution_headroom_static[erasure]:
   Cases_on `opd` >> gvs[op_prov_def] >> rename1 `FLOOKUP G u` >>
