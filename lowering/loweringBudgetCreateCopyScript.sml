@@ -405,6 +405,7 @@ QED
 *)
 Theorem lower_budget_headroom_history_certificate:
   root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
+  fn_entry_label root.bp_fn = SOME start.vs_current_bb /\
   enters_block root.bp_fn start root.bp_state /\
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
   LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\

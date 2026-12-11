@@ -52,12 +52,21 @@ Definition emits_dalloca_regions_def:
         (~MEM bb (all_blocks st) /\
          (bb.bb_label = st.cs_current_bb ==> LENGTH st.cs_current_insts <= j)) /\
         (EL j bb.bb_instructions).inst_opcode = DALLOCA ==>
-      dalloca_region_at window (all_blocks st') bb j) /\
+      (?prefix chunk suffix k.
+         bb.bb_instructions = prefix ++ chunk ++ suffix /\
+         j = LENGTH prefix + k /\ k < LENGTH chunk /\ window chunk k) \/
+      (?mids bk r. extend_restore_ok (all_blocks st') bb j mids bk r /\
+        (bb <> bk ==> EVERY (\b. b.bb_label IN
+          compiler_labels_future st.cs_next_label) (bk::mids)))) /\
     (!bk r. MEM bk (all_blocks st') /\ r < LENGTH bk.bb_instructions /\
         (~MEM bk (all_blocks st) /\
          (bk.bb_label = st.cs_current_bb ==> LENGTH st.cs_current_insts <= r)) /\
         (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
-      ?b0 a mids. extend_restore_ok (all_blocks st') b0 a mids bk r)
+      ?b0 a mids. extend_restore_ok (all_blocks st') b0 a mids bk r /\
+        (b0.bb_label = st.cs_current_bb /\ LENGTH st.cs_current_insts <= a \/
+         b0.bb_label IN compiler_labels_future st.cs_next_label) /\
+        (b0 <> bk ==> EVERY (\b. b.bb_label IN
+          compiler_labels_future st.cs_next_label) (bk::mids)))
 End
 
 Theorem dalloca_windows_empty[simp]:

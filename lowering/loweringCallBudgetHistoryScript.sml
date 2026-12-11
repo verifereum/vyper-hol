@@ -87,8 +87,9 @@ Definition extend_restore_ok_def:
       (if b0 = bk then mids = [] /\ a < r
        else
          b0.bb_label NOTIN targets /\ ~MEM (HD bbs) (bk::mids) /\
+         EVERY (\i. EVERY (\lbl. lbl IN targets) (get_successors i)) tail /\
          EVERY (\bb. EVERY (\i. EVERY (\lbl. lbl IN targets)
-           (get_successors i)) bb.bb_instructions) (b0::mids) /\
+           (get_successors i)) bb.bb_instructions) mids /\
          EVERY (\i. EVERY (\lbl. lbl NOTIN targets) (get_successors i))
            (TAKE a b0.bb_instructions) /\
          (!bb. MEM bb bbs /\ ~MEM bb (b0::mids) ==>
