@@ -449,6 +449,34 @@ Proof
   metis_tac[]
 QED
 
+Theorem run_inst_seq_mem_safe_append_last:
+  !code s.
+    run_inst_seq_mem_ok code s /\
+    EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> DALLOCA) code /\
+    (!u. run_inst_seq code s = OK u ==> mem_safe_step 0 ctx final_inst u) ==>
+    !pre i post u. code ++ [final_inst] = pre ++ i::post /\
+      run_inst_seq pre s = OK u ==> mem_safe_step 0 ctx i u
+Proof
+  Induct
+  >- (simp[run_inst_seq_mem_ok_def, run_inst_seq_def] >>
+      rpt strip_tac >>
+      `pre = [] /\ i = final_inst` suffices_by
+        (strip_tac >> gvs[run_inst_seq_def]) >>
+      Cases_on `pre` >> gvs[] >> Cases_on `t` >> gvs[]) >>
+  rpt gen_tac >> strip_tac >> Cases
+  >- fs[run_inst_seq_def, run_inst_seq_mem_ok_def, mem_safe_step_non_invoke] >>
+  simp[run_inst_seq_def] >> rpt strip_tac >>
+  Cases_on `step_inst_base h s` >> gvs[run_inst_seq_mem_ok_def] >>
+  qpat_assum `!s0. run_inst_seq_mem_ok code s0 /\ _ ==> _`
+    (qspec_then `v` mp_tac) >>
+  simp[] >>
+  impl_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!u. run_inst_seq (h::code) s = OK u ==> _` irule >>
+      simp[run_inst_seq_def]) >>
+  disch_then (qspecl_then [`t`, `i`, `post`, `u`] mp_tac) >> simp[]
+QED
+
 Theorem run_inst_seq_gas_origin_ptr_path_mem_safe:
   !code s t G tn G' tn' ctx func bb.
     ~s.vs_halted /\
