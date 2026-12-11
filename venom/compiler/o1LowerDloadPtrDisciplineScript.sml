@@ -4,13 +4,6 @@ Theory o1LowerDloadPtrDiscipline
 Ancestors
   o1SafeUpto ptrDiscipline list
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rewrite_tac[ptr_discipline_def] >> strip_tac >> asm_rewrite_tac[] >>
-  qexists_tac `P` >> asm_rewrite_tac[] >>
-  fs[EVERY_MEM]
-QED
-*)
 Theorem ptr_discipline_fn_ptr_ok:
   ptr_discipline lo ctx vs ==>
   lo <= vs.vs_alloca_next /\
@@ -23,16 +16,11 @@ Theorem ptr_discipline_fn_ptr_ok:
         allocas_from lo s /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 Proof
-  cheat
+  rewrite_tac[ptr_discipline_def] >> strip_tac >> asm_rewrite_tac[] >>
+  qexists_tac `P` >> asm_rewrite_tac[] >>
+  fs[EVERY_MEM, ptr_state_ok_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rewrite_tac[ptr_discipline_upto_def] >> strip_tac >> asm_rewrite_tac[] >>
-  qexists_tac `P` >> asm_rewrite_tac[] >>
-  fs[EVERY_MEM]
-QED
-*)
 Theorem ptr_discipline_upto_fn_ptr_ok:
   ptr_discipline_upto lo n ctx vs ==>
   lo <= vs.vs_alloca_next /\
@@ -45,7 +33,9 @@ Theorem ptr_discipline_upto_fn_ptr_ok:
         allocas_from lo s /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 Proof
-  cheat
+  rewrite_tac[ptr_discipline_upto_def] >> strip_tac >> asm_rewrite_tac[] >>
+  qexists_tac `P` >> asm_rewrite_tac[] >>
+  fs[EVERY_MEM, ptr_state_ok_def] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
@@ -67,4 +57,18 @@ Theorem ptr_discipline_inst_opcode_exclusions:
   ~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM; DALLOCA]
 Proof
   cheat
+QED
+
+Theorem ptr_discipline_upto_nonwindow:
+  ptr_discipline_upto lo n C vs /\
+  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+  (ctx_has_dalloca C ==> allocas_below_fmp s)
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  fs[ptr_discipline_upto_def, ptr_state_ok_def] >>
+  metis_tac[]
 QED

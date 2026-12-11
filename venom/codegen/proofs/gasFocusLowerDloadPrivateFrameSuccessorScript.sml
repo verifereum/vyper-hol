@@ -11,22 +11,6 @@ Ancestors
   lowerDloadPtrReplay venomInst venomState irSupply unitTransformDefs
   finite_map pred_set list words arithmetic
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all ld_sync_fresh_charge >> strip_tac >>
-  drule ld_sync_frontier >> strip_tac >>
-  `dload_headroom_ok C fn inst s` by
-    (irule ld_sync_source_mem_inv >> metis_tac[]) >>
-  `t0.vs_alloca_next + 32 <= s.vs_alloca_next + 32 * ctx_dload_count C` by decide_tac >>
-  qpat_x_assum `dload_headroom_ok _ _ _ _` mp_tac >>
-  simp[dload_headroom_ok_def, GSYM ctx_has_dalloca_def, dyn_floor_def] >>
-  IF_CASES_TAC >> simp[] >> strip_tac >-
-    (`s.vs_initial_fmp = vs.vs_initial_fmp` by
-       (drule ld_sync_source >> metis_tac[frame_reachable_initial_fmp]) >>
-     gvs[] >> decide_tac) >>
-  decide_tac
-QED
-*)
 Theorem ld_private_fresh_limit[local]:
   ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
   o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
@@ -35,7 +19,19 @@ Theorem ld_private_fresh_limit[local]:
   t0.vs_alloca_next + 32 < dimword (:256) /\
   t0.vs_alloca_next + 32 <= dyn_floor C vs
 Proof
-  cheat
+  strip_tac >> drule_all ld_sync_fresh_charge >> strip_tac >>
+  drule ld_sync_frontier >> strip_tac >>
+  `dload_headroom_ok C fn inst s` by
+    (irule ld_sync_source_mem_inv >> metis_tac[]) >>
+  `t0.vs_alloca_next + 32 <= s.vs_alloca_next + 32 * ctx_dload_count C` by decide_tac >>
+  qpat_x_assum `dload_headroom_ok _ _ _ _` mp_tac >>
+  simp[dload_headroom_ok_def, GSYM ctx_has_dalloca_def, dyn_floor_def,
+       wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  IF_CASES_TAC >> simp[] >> strip_tac >-
+    (`s.vs_initial_fmp = vs.vs_initial_fmp` by
+       (drule ld_sync_source >> metis_tac[frame_reachable_initial_fmp]) >>
+     gvs[] >> decide_tac) >>
+  decide_tac
 QED
 
 Theorem ld_private_reset_position[local]:
@@ -109,12 +105,16 @@ Proof
   strip_tac >> suspend "ghost"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_focus_private_frame_successor[ghost]:
   `mem_inv dload_headroom_ok C vs /\ ptr_discipline_upto lo n C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `taint_ok fn tn inst s` by
-    (drule_all (cj 2 concretizeLayoutCutSafeTheory.ptr_discipline_upto_at) >> simp[]) >>
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `dload_offset_ok C fn inst s` by
     (`raw_reachable vs C fn inst s` by metis_tac[ld_frame_raw_reachable] >>
      qpat_assum `o1_safe_upto _ _ _ _ _`
@@ -152,10 +152,6 @@ Resume ld_focus_private_frame_successor[ghost]:
   (impl_tac >- simp[]) >>
   disch_then (qx_choose_then `r1` (qx_choose_then `i` (qx_choose_then `Y` strip_assume_tac))) >>
   suspend "reset"
-QED
-*)
-Resume ld_focus_private_frame_successor[ghost]:
-  cheat
 QED
 
 Resume ld_focus_private_frame_successor[offset]:

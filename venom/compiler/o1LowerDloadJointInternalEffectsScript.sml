@@ -138,7 +138,15 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_joint_istore_step[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = ISTORE /\ step_inst fuel C inst s = OK s1 ==>
+  ?t1. step_inst fuel C' inst t = OK t1 /\
+    ld_memory_agree sites lo (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
+    ld_dyn_agree (dyn_floor C vs) (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
+    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1
 Proof
   strip_tac >>
   qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
@@ -158,7 +166,13 @@ Proof
     fs[ld_joint_boundary_def] >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `access_ok lo G fn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `w2n x+32 <= lo` by
     (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
      gvs[access_ok_def, source_memory_write_ranges_def, mem_write_ops_def,
@@ -187,19 +201,6 @@ Proof
     (irule ld_shared_istore >> simp[]) >>
   gvs[step_taint_def, store_taint_def, imm_taint_def, adopt_reset_def,
       ld_shared_agree_def]
-QED
-*)
-Theorem ld_joint_istore_step[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = ISTORE /\ step_inst fuel C inst s = OK s1 ==>
-  ?t1. step_inst fuel C' inst t = OK t1 /\
-    ld_memory_agree sites lo (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
-    ld_dyn_agree (dyn_floor C vs) (mem_taint tn inst s s1) s1.vs_memory t1.vs_memory /\
-    ld_shared_agree D s.vs_call_ctx.cc_address (step_taint inst s s1 tn) s1 t1
-Proof
-  cheat
 QED
 
 
@@ -257,7 +258,16 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_joint_log_read[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
+  LENGTH tops = w2n tc /\ eval_operand p s = SOME x /\
+  eval_operand sz s = SOME l /\ eval_operands tops s = SOME topics ==>
+  ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
+    eval_operands tops t = SOME topics /\
+    read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t
 Proof
   strip_tac >>
   `!op. MEM op (sz::tops) ==> eval_operand op s = eval_operand op t` by
@@ -273,7 +283,13 @@ Proof
   `eval_operands tops t = SOME topics` by metis_tac[] >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `taint_ok fn tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `op_taint tn p = {}` by
     (qpat_assum `taint_ok _ _ _ _` mp_tac >>
      gvs[taint_ok_def, MEM_REVERSE] >> metis_tac[]) >>
@@ -301,20 +317,6 @@ Proof
     fs[ld_joint_boundary_def] >>
   qexists_tac `y` >> simp[] >> irule ld_memory_agree_clean_slice >>
   metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
-Theorem ld_joint_log_read[local]:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: REVERSE (p::sz::tops) /\
-  LENGTH tops = w2n tc /\ eval_operand p s = SOME x /\
-  eval_operand sz s = SOME l /\ eval_operands tops s = SOME topics ==>
-  ?y. eval_operand p t = SOME y /\ eval_operand sz t = SOME l /\
-    eval_operands tops t = SOME topics /\
-    read_memory (w2n x) (w2n l) s = read_memory (w2n y) (w2n l) t
-Proof
-  cheat
 QED
 
 Theorem ld_eval_operands_defined:

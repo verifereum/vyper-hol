@@ -190,20 +190,21 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_LESS_TRANS]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[ptr_discipline_def] >> strip_tac >>
-  qexists_tac `P` >> simp[] >> rpt gen_tac >> strip_tac >>
-  drule_all ld_frame_reachable_allocas_floor >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  metis_tac[ld_access_ok_raise_floor]
-QED
-*)
 Theorem ld_ptr_discipline_raise_floor:
   ptr_discipline l C vs0 /\ l <= L /\ L <= vs0.vs_alloca_next /\
   allocas_from L vs0 ==> ptr_discipline L C vs0
 Proof
-  cheat
+  simp[ptr_discipline_def] >> strip_tac >>
+  qexists_tac `P` >> simp[] >> rpt gen_tac >> strip_tac >>
+  `!Q vs C stk PG G tn fn inst s.
+    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    frame_reachable vs C stk PG G tn fn inst s` by
+    (ho_match_mp_tac frame_reachable_while_ind >>
+     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
+  first_x_assum (drule_then assume_tac) >>
+  drule_all ld_frame_reachable_allocas_floor >> strip_tac >>
+  first_x_assum (drule_at (Pat `frame_reachable_while`)) >> strip_tac >>
+  metis_tac[ptr_state_ok_def, ld_access_ok_raise_floor]
 QED
 
 Theorem ld_o1_src_inv_frontier_discipline_static:

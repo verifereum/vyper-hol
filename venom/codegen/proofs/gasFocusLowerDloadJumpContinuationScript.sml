@@ -9,7 +9,45 @@ Ancestors
 Libs
   lowerDloadReturnPackageLib
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_focus_successful_jump_entry:
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
+  ld_return_cont C fn cs s /\
+  EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
+             LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (f::fs) /\
+  inst.inst_opcode = JMP /\ step_inst k C' inst t = OK q /\ ~q.vs_halted /\
+  lookup_block q.vs_current_bb (ld_image f).fn_blocks = SOME bb' /\
+  eval_phis q bb'.bb_instructions = OK tp /\
+  run_block_non_phis m C' bb'
+    (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = z /\
+  ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v)) ==>
+  ?lbl H' G' ni s1 g Y.
+    q = jump_to lbl t /\ step_inst k C inst s = OK (jump_to lbl s) /\
+    enters_block fn (jump_to lbl s) s1 /\
+    g = f with <|lf_src := s1;
+                 lf_tgt := tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions;
+                 lf_H := H'; lf_tv := (entry_taint_vars fn (jump_to lbl s) tn).t_var|> /\
+    ld_sync lo P C vs stk PG G' (entry_taint_vars fn (jump_to lbl s) tn)
+      fn ni s1 (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
+      A (g::fs) N /\
+    ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (g::fs) /\
+    ld_image g = ld_image f /\
+    ld_envelope g.lf_supply fn s1 s1.vs_inst_idx Y
+      (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_inst_idx /\
+    ld_prefix C' (ld_image f) Y
+      (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_inst_idx 0
+      (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
+      (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions) /\
+    lookup_block (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_current_bb
+      (ld_image f).fn_blocks = SOME bb' /\
+    0 < LENGTH Y /\
+    get_instruction bb' (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_inst_idx =
+      SOME (HD Y) /\
+    ld_return_cont C fn cs s1 /\ gas_cut n vs s1 /\
+    s1.vs_gas_readings = (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_gas_readings /\
+    EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
+               LENGTH s1.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (g::fs)
 Proof
   CONV_TAC (LAND_CONV (DEPTH_CONV BETA_CONV)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -27,7 +65,13 @@ Proof
   `s.vs_gas_readings = t.vs_gas_readings /\ s.vs_halted = t.vs_halted` by fs[ld_nonghost_def] >>
   `gas_cut n vs s` by fs[gas_cut_def] >>
   `taint_ok fn tn inst s` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `lookup_block t1.vs_current_bb (ld_image f).fn_blocks = SOME bb'` by
     (drule eval_phis_preserves_current_bb >> simp[Abbr `t1`]) >>
   `?ti. get_instruction bb' t1.vs_inst_idx = SOME ti` by
@@ -72,47 +116,4 @@ Proof
      simp[EVERY_DEF]) >>
   qexistsl_tac [`lbl`,`H'`,`G'`,`ni`,`s1`,`g`,`Y`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-QED
-*)
-Theorem ld_focus_successful_jump_entry:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
-  ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
-  ld_return_cont C fn cs s /\
-  EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
-             LENGTH s.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (f::fs) /\
-  inst.inst_opcode = JMP /\ step_inst k C' inst t = OK q /\ ~q.vs_halted /\
-  lookup_block q.vs_current_bb (ld_image f).fn_blocks = SOME bb' /\
-  eval_phis q bb'.bb_instructions = OK tp /\
-  run_block_non_phis m C' bb'
-    (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions) = z /\
-  ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v)) ==>
-  ?lbl H' G' ni s1 g Y.
-    q = jump_to lbl t /\ step_inst k C inst s = OK (jump_to lbl s) /\
-    enters_block fn (jump_to lbl s) s1 /\
-    g = f with <|lf_src := s1;
-                 lf_tgt := tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions;
-                 lf_H := H'; lf_tv := (entry_taint_vars fn (jump_to lbl s) tn).t_var|> /\
-    ld_sync lo P C vs stk PG G' (entry_taint_vars fn (jump_to lbl s) tn)
-      fn ni s1 (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
-      A (g::fs) N /\
-    ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (g::fs) /\
-    ld_image g = ld_image f /\
-    ld_envelope g.lf_supply fn s1 s1.vs_inst_idx Y
-      (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_inst_idx /\
-    ld_prefix C' (ld_image f) Y
-      (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_inst_idx 0
-      (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
-      (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions) /\
-    lookup_block (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_current_bb
-      (ld_image f).fn_blocks = SOME bb' /\
-    0 < LENGTH Y /\
-    get_instruction bb' (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_inst_idx =
-      SOME (HD Y) /\
-    ld_return_cont C fn cs s1 /\ gas_cut n vs s1 /\
-    s1.vs_gas_readings = (tp with vs_inst_idx := phi_prefix_length bb'.bb_instructions).vs_gas_readings /\
-    EVERY (\a. a.lf_src.vs_gas_readings = a.lf_tgt.vs_gas_readings /\
-               LENGTH s1.vs_gas_readings <= LENGTH a.lf_src.vs_gas_readings) (g::fs)
-Proof
-  cheat
 QED
