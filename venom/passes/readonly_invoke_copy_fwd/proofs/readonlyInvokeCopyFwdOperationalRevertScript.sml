@@ -8,7 +8,17 @@ Ancestors
   venomExecSemantics venomExecProofs venomExecProps venomState venomInst
   finite_map words list pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+Theorem ricf_operational_revert_forward:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  in_revert_forward fn s /\ ricf_block_edit bb bb' /\
+  ricf_frame_agree D X sites PG G tn s t /\
+  terminates (exec_block fuel C bb s) ==>
+  ?reason se. exec_block fuel C bb s = Abort reason se /\
+    !fuel' C'. ?te. exec_block fuel' C' bb' t = Abort reason te
 Proof
   strip_tac >>
   `revert_forward_at bb s.vs_inst_idx` by gvs[in_revert_forward_def] >>
@@ -42,7 +52,9 @@ Resume ricf_operational_revert_forward[copy]:
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`inst.inst_opcode = RETURNDATACOPY` by gvs[revert_forward_pair_def] >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   qpat_assum `revert_forward_pair _ _ _`
     (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
@@ -116,18 +128,3 @@ Resume ricf_operational_revert_forward[copy]:
 QED
 
 Finalise ricf_operational_revert_forward
-*)
-Theorem ricf_operational_revert_forward:
-  frame_reachable vs C stk PG G tn fn inst s /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ptr_discipline lo C vs /\ vs.vs_allocas = FEMPTY /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  in_revert_forward fn s /\ ricf_block_edit bb bb' /\
-  ricf_frame_agree D X sites PG G tn s t /\
-  terminates (exec_block fuel C bb s) ==>
-  ?reason se. exec_block fuel C bb s = Abort reason se /\
-    !fuel' C'. ?te. exec_block fuel' C' bb' t = Abort reason te
-Proof
-  cheat
-QED
