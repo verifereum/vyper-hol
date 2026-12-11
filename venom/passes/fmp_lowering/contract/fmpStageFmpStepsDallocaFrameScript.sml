@@ -4,48 +4,10 @@ Ancestors
   fmpLowerReclaimPlan fmpLowerSequenceExec fmpLedgerProps fmpAliasProps
   fmpReclaimDefs fmpAnalysisDefs venomState finite_map words list
   fmpStageFmpStepsDallocaData fmpStageFmpStepsDallocaLedger
+  fmpStageFmpStepsRetpcErasedLive fmpSourceErasedPoint fmpStageFmpStepsLive
+  livenessDefs venomWf fmpStageDallocaInput fmpRestoreEraseShape fmpRestoreErase
+  fmpRestoreEraseProps
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
- strip_tac >>
- drule_all fmp_stage_frame_facts >> strip_tac >>
- `wf_function fn` by gvs[o1PassContractTheory.o1_fn_shape_def] >>
- `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
-   metis_tac[simplifyCfgDefsTheory.lookup_block_member_label] >>
- `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  inst = EL s.vs_inst_idx bb.bb_instructions` by
-   (fs[contextCodegenRelTheory.active_inst_def] >>
-    imp_res_tac venomExecProofsTheory.wf_lookup_block >> gvs[]) >>
- `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-   fs[venomWfTheory.wf_function_def, venomInstTheory.fn_labels_def] >>
- qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-   (strip_assume_tac o SIMP_RULE (srw_ss()) [fmp_frame_rel_def, LET_THM]) >>
- `!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm1 k = SOME v` by
-   (qx_gen_tac `key` >> qx_gen_tac `value` >>
-    PairCases_on `key` >> PairCases_on `value` >> strip_tac >>
-    Cases_on `z=0` >> gvs[] >> simp[FLOOKUP_UPDATE] >>
-    IF_CASES_TAC >> gvs[fmp_sites_ok_def] >>
-    qpat_x_assum `!b z c id. FLOOKUP sm _ = _ ==> 0 < z /\ _` drule >>
-    simp[] >> decide_tac) >>
- `w2n s1.vs_fmp = w2n s.vs_fmp + z` by
-   simp[update_var_def, wordsTheory.w2n_n2w] >>
- drule_all fmp_dalloca_ledger_step >> strip_tac >>
- `EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned] /\
-  ~MEM runner (fn_ir_vars fn)` by fs[] >>
- drule_all fmp_dalloca_env_updates >> strip_tac >>
- drule_all fmp_dalloca_params_updates >> strip_tac >>
- simp[fmp_frame_rel_def] >> qexistsl [`infos`,`ctx`,`runner`] >>
- gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
- rpt conj_tac
- >- (gvs[fmp_frontier_rel_def] >> simp[wordsTheory.w2n_n2w] >> decide_tac)
- >- (rpt gen_tac >> Cases_on `z=0` >- (simp[] >> metis_tac[]) >>
-     simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> gvs[] >> metis_tac[])
- >- (strip_tac >> gvs[] >> decide_tac) >>
- qexists_tac `<|fr_mark := out;
-                fr_site := (EL s.vs_inst_idx bb.bb_instructions).inst_id;
-                fr_lo := lo; fr_hi := lo+z|> :: regions` >> simp[]
-QED
-*)
 Theorem fmp_dalloca_frame:
  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -115,37 +77,41 @@ Proof
      simp[] >> decide_tac) >>
   `w2n s1.vs_fmp = w2n s.vs_fmp + z` by
     simp[update_var_def, wordsTheory.w2n_n2w] >>
+  qpat_x_assum `erased = strip_dalloca_restores fn` SUBST_ALL_TAC >>
+  qpat_x_assum `eidx = fmp_erased_index _ _` SUBST_ALL_TAC >>
+  qpat_x_assum `live = liveness_analyze _` SUBST_ALL_TAC >>
   drule_all fmp_dalloca_ledger_step >> strip_tac >>
   `EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned] /\
    ~MEM runner (fn_ir_vars fn)` by fs[] >>
-  drule_all fmp_dalloca_env_updates >> strip_tac >>
+  `EVERY wf_function C.ctx_functions` by
+    gvs[fmp_stage_ctx_def, o1PassContractTheory.o1_ctx_shape_def,
+        o1PassContractTheory.o1_fn_shape_def, EVERY_MEM] >>
+  drule_all fmp_source_erased_reachable >> strip_tac >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  qabbrev_tac `live = live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)` >>
+  qabbrev_tac `live' = live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    s.vs_current_bb (fmp_erased_index bb.bb_instructions (SUC s.vs_inst_idx))` >>
+  `!v. MEM v live' /\ ~MEM v inst.inst_outputs ==> MEM v live` by
+    (rpt strip_tac >> fs[Abbr `live`, Abbr `live'`] >>
+     mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `inst`,
+       `s` |-> `s`, `bb` |-> `bb`, `v` |-> `v`] fmp_kept_erased_live_back) >>
+     fs[]) >>
+  `!v. MEM v live' /\ v <> out ==> MEM v live` by fs[] >>
+  `!v. MEM v live' ==> MEM v (fn_ir_vars fn)` by
+    (rpt strip_tac >> fs[Abbr `live'`] >>
+     drule fmp_live_ir_vars >> metis_tac[fmp_strip_ir_vars_subset]) >>
+  `fmp_env_rel sm fn live G tn.t_var s t` by gvs[Abbr `live`] >>
+  drule_all fmp_dalloca_env_updates_at >> strip_tac >>
+  qunabbrev_tac `live'` >> qunabbrev_tac `live` >>
   drule_all fmp_dalloca_params_updates >> strip_tac >>
   `MEM inst (fn_insts fn)` by
     (simp[venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> qexists `bb` >>
      simp[] >> metis_tac[EL_MEM]) >>
-  (* Lowering needs a runner under either witness of this DALLOCA. *)
-  `!xs. MEM inst xs ==> (fmp_scan_insts xs).fi_needs_fmp` by
-    (Induct >> simp[fmp_scan_insts_def, fmp_info_bottom_def, fmp_info_join_def] >>
-     rw[] >> gvs[fmp_opcode_needs_fmp_def]) >>
-  (* DALLOCA puts the current block past the root under either witness. *)
   `!xs co vr. fmp_stage_lowered xs co vr fn fn' ==>
      ?l p. fmp_stage_root xs co fn = SOME (l,p)` by
     (rpt strip_tac >>
-     `fmp_info_valid co xs /\ fmp_lower_input xs co fn` by
-       (qpat_assum `fmp_stage_lowered xs co vr fn fn'`
-          (strip_assume_tac o REWRITE_RULE [fmp_stage_lowered_def]) >>
-        qpat_x_assum `fmp_lower_function_with_info xs co _ fn = SOME _` mp_tac >>
-        simp[fmpLowerDefsTheory.fmp_lower_function_with_info_def]) >>
-     `MEM fn co.ctx_functions` by
-       (fs[fmpLowerDefsTheory.fmp_lower_input_def] >>
-        metis_tac[venomInstTheory.lookup_function_MEM]) >>
-     `?targets info. fmp_function_targets co fn = SOME targets /\
-         FLOOKUP xs fn.fn_name = SOME info /\
-         fmp_join_target_info xs targets (fmp_direct_info fn) = SOME info` by
-       metis_tac[fmpAnalysisDefsTheory.fmp_info_valid_def] >>
-     `info.fi_needs_fmp` by
-       (drule fmpAnalysisPropsTheory.fmp_join_target_info_needs_iff >>
-        simp[fmpAnalysisDefsTheory.fmp_direct_info_def]) >>
+     drule_all fmp_dalloca_lowered_needs >> strip_tac >>
      drule_all fmpStageFmpStepsInvokePositionTheory.fmp_stage_root_exists >> simp[]) >>
   `!xs co vr. fmp_stage_lowered xs co vr fn fn' ==>
      fmp_stage_roots xs co fn <> [] /\
@@ -169,7 +135,7 @@ Proof
             fmp_stage_entry_phase xs co fn lbl (SUC idx) = FmpAfterUse` by
            (rpt (pop_assum kall_tac) >> rpt gen_tac >>
             simp[fmp_stage_entry_phase_def, fmpEntryRootPhaseTheory.fmp_entry_phase_def] >>
-            Cases_on `MEM lbl (fmp_entry_after_use xs fn)` >> simp[] >>
+            Cases_on `MEM lbl (fmp_entry_after_use xs (strip_dalloca_restores fn))` >> simp[] >>
             Cases_on `fmp_stage_root_at xs co fn lbl` >> simp[] >>
             rename1 `fmp_stage_root_at xs co fn lbl = SOME root` >>
             PairCases_on `root` >> simp[] >>
@@ -187,7 +153,7 @@ Proof
   `!xs co vr. fmp_stage_lowered xs co vr fn fn' ==>
      ?l p labels. fmp_stage_root xs co fn = SOME (l,p) /\
        (fn_is_context_entry co fn ==>
-          fmp_entry_root_blocks xs fn = SOME labels /\
+          fmp_entry_root_blocks xs (strip_dalloca_restores fn) = SOME labels /\
           FILTER (\b. MEM b.bb_label labels) fn.fn_blocks <> [])` by
     (rpt gen_tac >> disch_tac >>
      `?l p. fmp_stage_root xs co fn = SOME (l,p)` by metis_tac[] >>
@@ -195,30 +161,37 @@ Proof
      reverse (Cases_on `fn_is_context_entry co fn`)
      >- (qexistsl [`root_lbl`, `root_idx`, `[]`] >> simp[]) >>
      `IS_SOME (fmp_stage_root xs co fn)` by simp[] >>
-     `?labels. fmp_entry_root_blocks xs fn = SOME labels` by
+     `?labels. fmp_entry_root_blocks xs (strip_dalloca_restores fn) = SOME labels` by
        metis_tac[fmpStageFmpStepsInvokePositionTheory.fmp_stage_entry_roots_defined] >>
      qexistsl [`root_lbl`, `root_idx`, `labels`] >> simp[] >>
-     `!P. FILTER P (cfg_analyze fn).cfg_dfs_pre <> [] ==>
-          ?lbl. MEM lbl (FILTER P (cfg_analyze fn).cfg_dfs_pre) /\
+     `!P. FILTER P (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre <> [] ==>
+          ?lbl. MEM lbl (FILTER P (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre) /\
                 MEM lbl (fn_labels fn)` by
        (qx_gen_tac `pred` >> strip_tac >>
-        qexists `HD (FILTER pred (cfg_analyze fn).cfg_dfs_pre)` >>
+        qexists `HD (FILTER pred (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre)` >>
         conj_asm1_tac >- simp[rich_listTheory.HEAD_MEM] >>
-        irule dfAnalyzePropsTheory.cfg_dfs_pre_subset_fn_labels >> fs[MEM_FILTER]) >>
+        mp_tac (Q.SPECL [`strip_dalloca_restores fn`,
+                `HD (FILTER pred (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre)`]
+          dfAnalyzePropsTheory.cfg_dfs_pre_subset_fn_labels) >>
+        fs[MEM_FILTER, fmp_strip_wf_function]) >>
      `?lbl. MEM lbl labels /\ MEM lbl (fn_labels fn)` by
-       (Cases_on `fn.fn_blocks` >>
-        qpat_x_assum `fmp_entry_root_blocks xs fn = SOME labels` mp_tac >>
+       (Cases_on `(strip_dalloca_restores fn).fn_blocks` >>
+        qpat_x_assum `fmp_entry_root_blocks xs (strip_dalloca_restores fn) = SOME labels` mp_tac >>
         simp[fmpLowerDefsTheory.fmp_entry_root_blocks_def, AllCaseEqs()] >>
-        strip_tac >> gvs[] >> TRY (simp[venomInstTheory.fn_labels_def] >> NO_TAC) >>
-        first_x_assum irule >> simp[]) >>
+        strip_tac >> gvs[]
+        >- (once_rewrite_tac[GSYM fmp_strip_fn_labels] >>
+            pure_rewrite_tac[venomInstTheory.fn_labels_def] >>
+            qpat_assum `(strip_dalloca_restores fn).fn_blocks = _` SUBST1_TAC >>
+            simp[]) >>
+        qpat_assum `!P. FILTER P _ <> [] ==> _` irule >> simp[]) >>
      fs[venomInstTheory.fn_labels_def, MEM_MAP, FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]) >>
   (* The common lowered function fixes its entry convention and runner. *)
   `fn_is_context_entry ctx fn = fn_is_context_entry ctx' fn /\ runner = runner'` by
     (`?l p labels. fmp_stage_root infos ctx fn = SOME (l,p) /\
-        (fn_is_context_entry ctx fn ==> fmp_entry_root_blocks infos fn = SOME labels /\
+        (fn_is_context_entry ctx fn ==> fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\
           FILTER (\b. MEM b.bb_label labels) fn.fn_blocks <> [])` by metis_tac[] >>
      `?l' p' labels'. fmp_stage_root infos' ctx' fn = SOME (l',p') /\
-        (fn_is_context_entry ctx' fn ==> fmp_entry_root_blocks infos' fn = SOME labels' /\
+        (fn_is_context_entry ctx' fn ==> fmp_entry_root_blocks infos' (strip_dalloca_restores fn) = SOME labels' /\
           FILTER (\b. MEM b.bb_label labels') fn.fn_blocks <> [])` by metis_tac[] >>
      qpat_assum `fmp_stage_lowered infos ctx runner fn fn'`
        (mp_then Any mp_tac fmpStageOpBaseRootTheory.fmp_stage_lowered_root_fingerprint) >>
@@ -231,15 +204,20 @@ Proof
      Cases_on `FILTER (\b. MEM b.bb_label labels') fn.fn_blocks` >> gvs[]) >>
   `fn_inst_ids_distinct fn'` by
     (qpat_assum `fmp_stage_lowered infos ctx runner fn fn'`
-       (strip_assume_tac o SRULE [fmp_stage_lowered_def]) >>
-     `fmp_lower_function ctx sp fn = SOME (fn',sp')` by
+       (strip_assume_tac o SRULE [fmp_stage_lowered_def, LET_THM]) >>
+     `fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
+        (strip_dalloca_restores fn) = SOME (fn',sp')` by
        simp[fmpLowerDefsTheory.fmp_lower_function_def] >>
-     `EVERY (\bb. EVERY (\i. i.inst_id < sp.irs_next_inst) bb.bb_instructions) fn.fn_blocks` by
-       fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-          irSupplyTheory.fn_ir_inst_ids_def, irSupplyTheory.block_ir_inst_ids_def,
-          EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF] >>
-     fs[venomWfTheory.wf_function_def, venomWfTheory.fn_inst_ids_distinct_def] >>
-     drule_all fmpStepLayoutTheory.fmp_lower_function_ids_distinct >> simp[]) >>
+     drule fmp_strip_supply_covers >> strip_tac >>
+     `fn_inst_ids_distinct (strip_dalloca_restores fn)` by
+       metis_tac[venomWfTheory.wf_function_def, fmp_strip_fn_ids_distinct] >>
+     simp[venomWfTheory.fn_inst_ids_distinct_def] >>
+     irule fmpStepLayoutTheory.fmp_lower_function_ids_distinct >>
+     goal_assum (drule_at Any) >>
+     fs[venomWfTheory.fn_inst_ids_distinct_def,
+        venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+        irSupplyTheory.fn_ir_inst_ids_def, irSupplyTheory.block_ir_inst_ids_def,
+        EVERY_FLAT, EVERY_MAP]) >>
   (* Match lowered INVOKEs by identifier and recover the two ABI flags
      from the operand and output counts, not from equality of info maps. *)
   `!xs co vr i. fmp_stage_lowered xs co vr fn fn' /\ MEM i (fn_insts fn) /\
@@ -267,9 +245,9 @@ Proof
        (mp_then Any mp_tac fmpStageFmpStepsInvokePositionTheory.fmp_stage_invoke_at) >>
      disch_then (drule_at Any) >> simp[] >>
      disch_then (qspec_then `b.bb_label` mp_tac) >> simp[] >> strip_tac >>
-     qmatch_asmsub_abbrev_tac `fmp_lower_inst xs co vr _ _ = SOME ([EL at ys],_)` >>
+     qmatch_asmsub_abbrev_tac `fmp_lower_inst xs (strip_ctx_dalloca_restores co) vr _ _ = SOME ([EL at ys],_)` >>
      rename1 `lookup_block b.bb_label fn'.fn_blocks = SOME b'` >>
-     qpat_assum `fmp_lower_inst xs co vr _ _ = SOME _`
+     qpat_assum `fmp_lower_inst xs (strip_ctx_dalloca_restores co) vr _ _ = SOME _`
        (mp_then Any mp_tac fmpStageFmpStepsInvokePositionTheory.fmp_lower_invoke_inst) >>
      simp[] >> strip_tac >>
      drule fmpLowerDefsTheory.fmp_resolve_invoke_some >> strip_tac >>
@@ -316,26 +294,27 @@ Proof
          first_x_assum irule >> qexistsl [`LENGTH i1.inst_outputs`, `LENGTH i.inst_outputs`] >> gvs[]) >>
      simp[fmpReclaimDefsTheory.fmp_callee_info_def, fmpAnalysisDefsTheory.fmp_invoke_target_def]) >>
   (* Root placement and reclamation use only the two ABI flags observed above. *)
-  `fmp_entry_touch_blocks infos fn = fmp_entry_touch_blocks infos' fn` by
-    (`!bs. (!b. MEM b bs ==> MEM b fn.fn_blocks) ==>
-       FILTER (\b. MEM b.bb_label (cfg_analyze fn).cfg_dfs_pre /\
+  qabbrev_tac `erased = strip_dalloca_restores fn` >>
+  `fmp_entry_touch_blocks infos erased = fmp_entry_touch_blocks infos' erased` by
+    (`!bs. (!b. MEM b bs ==> MEM b erased.fn_blocks) ==>
+       FILTER (\b. MEM b.bb_label (cfg_analyze erased).cfg_dfs_pre /\
          EXISTS (\i. fmp_opcode_needs_fmp i.inst_opcode \/
            case fmp_callee_info infos i of SOME c => c.fi_needs_fmp | NONE => F) b.bb_instructions) bs =
-       FILTER (\b. MEM b.bb_label (cfg_analyze fn).cfg_dfs_pre /\
+       FILTER (\b. MEM b.bb_label (cfg_analyze erased).cfg_dfs_pre /\
          EXISTS (\i. fmp_opcode_needs_fmp i.inst_opcode \/
            case fmp_callee_info infos' i of SOME c => c.fi_needs_fmp | NONE => F) b.bb_instructions) bs` by
        (Induct >> simp[] >> gen_tac >> strip_tac >>
-        `MEM h fn.fn_blocks` by simp[] >>
-        `!i. MEM i h.bb_instructions ==> MEM i (fn_insts fn)` by
+        `MEM h erased.fn_blocks` by simp[] >>
+        `!i. MEM i h.bb_instructions ==> MEM i (fn_insts erased)` by
           (simp[venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> rpt strip_tac >> qexists `h` >> simp[]) >>
         `EXISTS (\i. fmp_opcode_needs_fmp i.inst_opcode \/
              case fmp_callee_info infos i of SOME c => c.fi_needs_fmp | NONE => F) h.bb_instructions =
          EXISTS (\i. fmp_opcode_needs_fmp i.inst_opcode \/
              case fmp_callee_info infos' i of SOME c => c.fi_needs_fmp | NONE => F) h.bb_instructions` by
-           (irule EXISTS_CONG >> simp[] >> metis_tac[]) >>
+           (irule EXISTS_CONG >> simp[] >> fs[Abbr `erased`, strip_dalloca_restores_insts, MEM_FILTER] >> metis_tac[]) >>
         simp[]) >>
      qpat_assum `!bs. _ ==> FILTER _ _ = FILTER _ _`
-       (qspec_then `fn.fn_blocks` mp_tac) >> simp[fmpEntryRootPhaseTheory.fmp_entry_touch_blocks_def]) >>
+       (qspec_then `erased.fn_blocks` mp_tac) >> simp[fmpEntryRootPhaseTheory.fmp_entry_touch_blocks_def]) >>
   `fn_is_context_entry ctx fn ==> fmp_stage_roots infos ctx fn = fmp_stage_roots infos' ctx' fn` by
     (strip_tac >>
      `fn_is_context_entry ctx' fn` by metis_tac[] >>
@@ -344,52 +323,56 @@ Proof
        (qpat_x_assum `fmp_stage_root infos ctx fn = SOME _` mp_tac >>
         qpat_x_assum `fmp_stage_root infos' ctx' fn = SOME _` mp_tac >>
         simp[fmp_stage_root_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
-     `fmp_entry_root_blocks infos fn = fmp_entry_root_blocks infos' fn` by
+     `fmp_entry_root_blocks infos erased = fmp_entry_root_blocks infos' erased` by
        (irule fmpEntryRootPhaseTheory.fmp_entry_roots_same_touch >> first_assum ACCEPT_TAC) >>
-     simp[fmp_stage_roots_def]) >>
-  `!i p live en st. MEM i (fn_insts fn) ==>
-       fmp_pop_at infos fn live en p i st = fmp_pop_at infos' fn live en p i st /\
-       fmp_transfer infos fn live en p i (SOME st) =
-       fmp_transfer infos' fn live en p i (SOME st)` by
+     simp[fmp_stage_roots_def, Abbr `erased`]) >>
+  `!i p live en st. MEM i (fn_insts erased) ==>
+       fmp_pop_at infos erased live en p i st = fmp_pop_at infos' erased live en p i st /\
+       fmp_transfer infos erased live en p i (SOME st) =
+       fmp_transfer infos' erased live en p i (SOME st)` by
     (rpt gen_tac >> disch_tac >>
-     qpat_assum `!i. MEM i (fn_insts fn) ==> _ /\ _` (drule_then strip_assume_tac) >>
+     `MEM i (fn_insts fn)` by
+       fs[Abbr `erased`, strip_dalloca_restores_insts, MEM_FILTER] >>
+     qpat_assum `!i. MEM i (fn_insts fn) ==> _ /\ _`
+       (drule_then strip_assume_tac) >>
      simp[fmpReclaimDefsTheory.fmp_transfer_def, fmpReclaimDefsTheory.fmp_reclaim_step_def,
           fmpReclaimDefsTheory.fmp_apply_effect_def, fmpReclaimDefsTheory.fmp_clears_marks_def,
           fmpReclaimDefsTheory.fmp_pop_at_def, fmpReclaimDefsTheory.fmp_is_reclaim_point_def]) >>
-  `!i p live en a. MEM i (fn_insts fn) ==>
-       fmp_transfer infos fn live en p i a = fmp_transfer infos' fn live en p i a` by
+  `!i p live en a. MEM i (fn_insts erased) ==>
+       fmp_transfer infos erased live en p i a = fmp_transfer infos' erased live en p i a` by
     (map_every qx_gen_tac [`ix`, `point`, `live_at`, `en`, `incoming`] >>
      disch_tac >> Cases_on `incoming`
      >- simp[fmpReclaimDefsTheory.fmp_transfer_def, fmpReclaimDefsTheory.fmp_reclaim_step_def] >>
      metis_tac[]) >>
-  `fmp_reclaim_states infos fn = fmp_reclaim_states infos' fn` by
-    (`!xs lbl k st m live en. (!i. MEM i xs ==> MEM i (fn_insts fn)) ==>
-        fmp_fold_forward (fmp_transfer infos fn live en) lbl xs k st m =
-        fmp_fold_forward (fmp_transfer infos' fn live en) lbl xs k st m` by
+  `fmp_reclaim_states infos erased = fmp_reclaim_states infos' erased` by
+    (`!xs lbl k st m live en. (!i. MEM i xs ==> MEM i (fn_insts erased)) ==>
+        fmp_fold_forward (fmp_transfer infos erased live en) lbl xs k st m =
+        fmp_fold_forward (fmp_transfer infos' erased live en) lbl xs k st m` by
        (Induct >> simp[fmpReclaimDefsTheory.fmp_fold_forward_def] >>
         rpt gen_tac >> strip_tac >>
-        `MEM h (fn_insts fn)` by metis_tac[] >> simp[]) >>
+        `MEM h (fn_insts erased)` by metis_tac[] >> simp[]) >>
      `!en live entry cfg st lbl.
-        fmp_fold_at (fmp_transfer infos fn live en) entry cfg fn.fn_blocks st lbl =
-        fmp_fold_at (fmp_transfer infos' fn live en) entry cfg fn.fn_blocks st lbl` by
+        fmp_fold_at (fmp_transfer infos erased live en) entry cfg erased.fn_blocks st lbl =
+        fmp_fold_at (fmp_transfer infos' erased live en) entry cfg erased.fn_blocks st lbl` by
        (rpt gen_tac >> simp[fmpReclaimDefsTheory.fmp_fold_at_def] >>
         first_x_assum irule >>
-        Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >>
+        Cases_on `lookup_block lbl erased.fn_blocks` >> simp[] >>
         rpt strip_tac >> simp[venomInstTheory.fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
         qexists `x` >> simp[] >> metis_tac[simplifyCfgDefsTheory.lookup_block_member_label]) >>
      `!en live entry cfg.
-        fmp_process_block (fmp_transfer infos fn live en) entry cfg fn.fn_blocks =
-        fmp_process_block (fmp_transfer infos' fn live en) entry cfg fn.fn_blocks` by
+        fmp_process_block (fmp_transfer infos erased live en) entry cfg erased.fn_blocks =
+        fmp_process_block (fmp_transfer infos' erased live en) entry cfg erased.fn_blocks` by
        (simp[FUN_EQ_THM, fmpReclaimDefsTheory.fmp_process_block_def]) >>
      `!en live entry cfg st.
-        fmp_populate (fmp_transfer infos fn live en) entry cfg fn.fn_blocks st =
-        fmp_populate (fmp_transfer infos' fn live en) entry cfg fn.fn_blocks st` by
+        fmp_populate (fmp_transfer infos erased live en) entry cfg erased.fn_blocks st =
+        fmp_populate (fmp_transfer infos' erased live en) entry cfg erased.fn_blocks st` by
        simp[fmpReclaimDefsTheory.fmp_populate_def] >>
-     `!fuel live en. fmp_reclaim_analyze_fuel fuel infos fn live en =
-                       fmp_reclaim_analyze_fuel fuel infos' fn live en` by
-       (rpt gen_tac >> Cases_on `entry_block fn` >>
+     `!fuel live en. fmp_reclaim_analyze_fuel fuel infos erased live en =
+                       fmp_reclaim_analyze_fuel fuel infos' erased live en` by
+       (rpt gen_tac >> Cases_on `entry_block erased` >>
         simp[fmpReclaimDefsTheory.fmp_reclaim_analyze_fuel_def]) >>
      pure_rewrite_tac[fmpReclaimDefsTheory.fmp_reclaim_states_def] >> simp[]) >>
+  qunabbrev_tac `erased` >>
   `fmp_stage_roots infos ctx fn <> [] /\
    ~fmp_stage_before_root infos ctx fn s.vs_current_bb (SUC s.vs_inst_idx)` by metis_tac[] >>
   `fmp_stage_roots infos' ctx' fn <> [] /\
@@ -416,7 +399,15 @@ Proof
      conj_tac >- decide_tac >>
      qpat_x_assum `!ys top floor. _ ==> EVERY _ ys` irule >>
      simp[] >> qexists `head_x.fr_lo` >> gvs[]) >>
-  `fmp_reclaim_states infos' fn = SOME states` by metis_tac[] >>
+  `fmp_reclaim_states infos' (strip_dalloca_restores fn) = SOME states` by metis_tac[] >>
+  `fn_inst_wf fn` by fs[o1PassContractTheory.o1_fn_shape_def] >>
+  `fmp_is_reclaim_point infos' inst` by simp[fmpReclaimDefsTheory.fmp_is_reclaim_point_def] >>
+  `MEM inst (fn_insts (strip_dalloca_restores fn))` by
+    fs[strip_dalloca_restores_insts, MEM_FILTER] >>
+  qpat_x_assum `!i p live en st. MEM i (fn_insts (strip_dalloca_restores fn)) ==> _`
+    (qspecl_then [`inst`, `(s.vs_current_bb,fmp_erased_index bb.bb_instructions s.vs_inst_idx)`,
+      `liveness_analyze (strip_dalloca_restores fn)`, `env`, `st`] mp_tac) >>
+  simp[] >> strip_tac >>
   `fn_is_context_entry ctx fn ==>
      ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 s.vs_current_bb seed /\
             fmp_frontier_rel seed raw0 lo s.vs_fmp /\ EVERY (\r. seed <= r.fr_lo) regions` by
@@ -424,11 +415,19 @@ Proof
      `fn_is_context_entry ctx' fn` by metis_tac[] >>
      qpat_x_assum `case fmp_stage_roots infos' ctx' fn of [] => _ | _::_ => _` mp_tac >>
      Cases_on `fmp_stage_roots infos' ctx' fn` >> gvs[] >> strip_tac >>
+     `fmp_frontier_rel seed (w2n s.vs_initial_fmp) lo s.vs_fmp` by
+       (drule_all fmpStageDallocaFrontierTheory.fmp_postpop_frontier >> simp[]) >>
      qexists `seed` >> simp[] >> conj_tac
      >- (qpat_x_assum `fmp_entry_floor_witness infos' ctx' _ _ _ _ _ _` mp_tac >>
          simp[fmp_entry_floor_witness_def, fmp_stage_root_at_def]) >>
      qpat_assum `!xs ys top floor. _ ==> EVERY _ ys`
        (qspecl_then [`regions'`, `regions`, `lo`, `seed`] mp_tac) >> simp[]) >>
+  `~fn_is_context_entry ctx fn ==> fmp_frontier_rel elo eb lo s.vs_fmp` by
+    (strip_tac >>
+     `~fn_is_context_entry ctx' fn` by metis_tac[] >>
+     qpat_x_assum `case fmp_stage_roots infos' ctx' fn of [] => _ | _::_ => _` mp_tac >>
+     Cases_on `fmp_stage_roots infos' ctx' fn` >> gvs[] >> strip_tac >>
+     drule_all fmpStageDallocaFrontierTheory.fmp_postpop_frontier >> simp[]) >>
   `!floor base. fmp_frontier_rel floor base lo s.vs_fmp ==>
        floor <= lo /\ fmp_frontier_rel floor base (lo+z) s1.vs_fmp` by
     (simp[fmp_frontier_rel_def] >> decide_tac) >>
@@ -449,10 +448,11 @@ Proof
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
   qexists `<|fr_mark := out; fr_site := (EL s.vs_inst_idx bb.bb_instructions).inst_id;
             fr_lo := lo; fr_hi := lo+z|> :: regions` >> simp[] >>
-  strip_tac >>
-  qpat_x_assum `fn_is_context_entry _ fn ==> ?seed. fmp_entry_floor_witness infos ctx _ _ _ _ _ seed /\ _`
-    (drule_then (qx_choose_then `seed` strip_assume_tac)) >>
+  Cases_on `fn_is_context_entry ctx' fn` >> fs[]
+  >- (qpat_assum `!floor base. fmp_frontier_rel floor base lo _ ==> _`
+        (drule_then strip_assume_tac) >>
+      qexists `seed` >> simp[fmp_stage_frontier_def]) >>
   qpat_assum `!floor base. fmp_frontier_rel floor base lo _ ==> _`
     (drule_then strip_assume_tac) >>
-  qexists `seed` >> simp[]
+  simp[fmp_stage_frontier_def]
 QED
