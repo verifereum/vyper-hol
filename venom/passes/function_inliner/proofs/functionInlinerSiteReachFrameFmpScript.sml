@@ -2,7 +2,7 @@ Theory functionInlinerSiteReachFrameFmp
 Ancestors
   functionInlinerSiteGuard fmpRestoreEraseProps fmpRestoreCheck
   o1PassContract rawReachableFmp
-  ptrDisciplineEmptyTaint ctxLookupAgreeHelpers
+  ptrDisciplineEmptyTaint frameReachableAssignAlias
   contextActiveInstProps contextCodegenRel venomExecProofs venomExecProps
   venomExecSemantics dftGasInvCallPartner venomInstProofs unitShapeDefs
   venomState venomInst unitTransformDefs sorting words
@@ -95,15 +95,6 @@ Proof
   strip_tac >> fs[lookup_var_def] >> metis_tac[]
 QED
 
-Theorem inl_guarded_saved_invoke[local]:
-  !vs C stk PG G tn fn i s. guarded_frame_reachable vs C stk PG G tn fn i s ==>
-    EVERY (\f. f.cf_inst.inst_opcode = INVOKE /\
-      MEM f.cf_inst (fn_insts f.cf_fn)) stk
-Proof
-  ho_match_mp_tac guarded_frame_reachable_ind >> simp[] >>
-  metis_tac[active_inst_mem_fn_insts]
-QED
-
 Theorem inl_guarded_stack_restore_floor[local]:
   !vs C stk PG G tn fn i s. guarded_frame_reachable vs C stk PG G tn fn i s ==>
     !lo. fmp_free_ctx C /\ (lo = 0 \/ vs.vs_vars = FEMPTY /\ lo <= w2n vs.vs_fmp) ==>
@@ -129,7 +120,10 @@ Proof
       drule setup_callee_frame >> drule setup_callee_props >>
       simp[FDOM_EQ_EMPTY]) >>
   rpt strip_tac >> res_tac >> fs[] >>
-  drule inl_guarded_saved_invoke >> simp[] >> strip_tac >>
+  drule guarded_frame_reachable_plain >>
+  disch_then (strip_assume_tac o MATCH_MP frame_alias_reachable_invariant) >>
+  `f.cf_inst.inst_opcode = INVOKE /\ MEM f.cf_inst (fn_insts f.cf_fn)` by
+    (fs[] >> metis_tac[active_inst_mem_fn_insts]) >>
   drule_all inl_guarded_active_pre_fmp >> strip_tac >>
   `i.inst_opcode <> RETFMP /\ i.inst_opcode <> DRET` by
     fs[pre_fmp_opcode_def] >>
@@ -152,20 +146,6 @@ Proof
   fs[inl_restore_floor_def] >> decide_tac
 QED
 
-Theorem inl_guarded_initial_fields[local]:
-  !vs C stk PG G tn fn i s. guarded_frame_reachable vs C stk PG G tn fn i s ==>
-    s.vs_initial_fmp = vs.vs_initial_fmp /\
-    EVERY (\f. f.cf_state.vs_initial_fmp = vs.vs_initial_fmp) stk
-Proof
-  ho_match_mp_tac guarded_frame_reachable_ind >> rpt conj_tac >>
-  rpt gen_tac >> strip_tac >> simp[]
-  >- (drule enters_block_initial_fmp >> simp[])
-  >- metis_tac[step_inst_initial_fmp]
-  >- metis_tac[step_inst_initial_fmp, enters_block_initial_fmp]
-  >- metis_tac[setup_callee_initial_fmp, enters_block_initial_fmp] >>
-  drule bind_outputs_initial_fmp >> fs[]
-QED
-
 Theorem inl_guarded_prefix_fmp:
   !vs C stk PG G tn fn i s.
     guarded_frame_reachable vs C stk PG G tn fn i s ==>
@@ -175,7 +155,8 @@ Theorem inl_guarded_prefix_fmp:
                 w2n vs.vs_initial_fmp <= w2n f.cf_state.vs_fmp) stk
 Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
-  drule inl_guarded_initial_fields >> strip_tac >> simp[] >>
+  drule guarded_frame_reachable_plain >>
+  disch_then (strip_assume_tac o MATCH_MP frame_reachable_initial_fmp) >> simp[] >>
   drule inl_guarded_stack_restore_floor >>
   disch_then (qspec_then `w2n vs.vs_initial_fmp` mp_tac) >>
   impl_tac >- simp[] >>
