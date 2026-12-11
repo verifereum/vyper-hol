@@ -4,16 +4,15 @@ Ancestors
   typedCopyOriginPtrBase placeTypedCopyRecursivePath fragGasOriginPtr fragGasSeqPtr
   bodyPtrDefs ptrSafeRun ptrDiscipline typedMemoryCopy representationCleanPtr
   compileEnv emitHelper loweringStateRelDefs robustCopyTransportPtr
-  ghostPcTransportPtr instIdxIndep
+  ghostPcTransportPtr instIdxIndep memSafeRun[qualified]
 
 (* A single checked emitted instruction, with its concrete ghosts. *)
-Theorem typed_copy_emit_inst_origin_ptr_path:
+Theorem typed_copy_emit_inst_origin_ptr_path_mem_safe:
   emit_inst opc args outs sa = ((),sb) /\ fn_has_code sa sb func /\
   opc <> INVOKE /\ opc <> GAS /\ opc <> DALLOCA /\ ~is_terminator opc /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  inst_mem_below_frontier (mk_inst sa.cs_next_id opc args outs) s /\
-  inst_dload_in_section (mk_inst sa.cs_next_id opc args outs) s /\
+  memSafeRun$mem_safe_step 0 ctx (mk_inst sa.cs_next_id opc args outs) s /\
   ptr_inst_ok D lo 0 ctx func G tn (mk_inst sa.cs_next_id opc args outs) s /\
   step_inst_base (mk_inst sa.cs_next_id opc args outs) s = OK u ==>
   gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
@@ -30,9 +29,9 @@ Proof
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
      step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)` by
-    (mp_tac (straight_line_origin_ptr_edge |> Q.INST
+    (mp_tac (straight_line_origin_ptr_edge_mem_safe |> Q.INST
        [`i` |-> `mk_inst sa.cs_next_id opc args outs`]) >>
-     simp[venomInstTheory.mk_inst_def, unitTransformDefsTheory.dalloca_no_wrap_def] >>
+     simp[venomInstTheory.mk_inst_def] >>
      disch_then irule >> simp[]) >>
   `~u.vs_halted` by
     ( `step_inst 0 ctx (mk_inst sa.cs_next_id opc args outs) s = OK u` by
@@ -42,6 +41,26 @@ Proof
   drule (cj 2 gas_origin_ptr_path_rules) >>
   simp[] >> disch_then irule >>
   irule (cj 1 gas_origin_ptr_path_rules) >> simp[]
+QED
+
+Theorem typed_copy_emit_inst_origin_ptr_path:
+  emit_inst opc args outs sa = ((),sb) /\ fn_has_code sa sb func /\
+  opc <> INVOKE /\ opc <> GAS /\ opc <> DALLOCA /\ ~is_terminator opc /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  inst_mem_below_frontier (mk_inst sa.cs_next_id opc args outs) s /\
+  inst_dload_in_section (mk_inst sa.cs_next_id opc args outs) s /\
+  ptr_inst_ok D lo 0 ctx func G tn (mk_inst sa.cs_next_id opc args outs) s /\
+  step_inst_base (mk_inst sa.cs_next_id opc args outs) s = OK u ==>
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
+     step_prov PG G (mk_inst sa.cs_next_id opc args outs) u,
+     step_taint (mk_inst sa.cs_next_id opc args outs) s u tn)
+Proof
+  strip_tac >>
+  `memSafeRun$mem_safe_step 0 ctx (mk_inst sa.cs_next_id opc args outs) s` by
+    gvs[memSafeRunTheory.mem_safe_step_non_invoke, venomInstTheory.mk_inst_def] >>
+  drule_all typed_copy_emit_inst_origin_ptr_path_mem_safe >> simp[]
 QED
 
 (* Package the emitted dynamic-array payload loop; the shared loop theorem
@@ -625,11 +644,14 @@ QED
 
 Finalise typed_copy_origin_ptr_dyn_data_path
 
-Theorem typed_copy_origin_ptr_dyn_read_path:
+Theorem typed_copy_origin_ptr_dyn_read_path_bounded:
   emit_op MLOAD [Var xs] a = (Var lv,b) /\
   not_fresh_at a xs /\ lookup_var xs s = SOME sw /\
   ptr_covers G tn xs s 32 /\
-  w2n sw + 32 < dimword (:256) /\ w2n sw + 32 <= s.vs_alloca_next /\
+  w2n sw + 32 < dimword (:256) /\
+  (w2n sw + 32 <= s.vs_alloca_next \/
+   ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= w2n sw /\
+   w2n sw + 32 <= w2n s.vs_fmp) /\
   (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
      mem_word_at (w2n sw) mem = n2w N) /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
@@ -654,7 +676,7 @@ Theorem typed_copy_origin_ptr_dyn_read_path:
     (!p n. not_fresh_at a p /\ ptr_covers G tn p s n ==>
        ptr_covers Gf tnf p t n)
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `!i. w2n sw <= i /\ i < w2n sw + 32 ==> i NOTIN tn.t_mem` by
     (drule robust_mem_word_at_clean >> simp[]) >>
   `mem_word_at (w2n sw) s.vs_memory = n2w N` by
@@ -707,15 +729,17 @@ Proof
      simp[compileEnvTheory.compile_state_component_equality]) >>
   `fn_has_code a (b with cs_next_var := a.cs_next_var) func` by
     gvs[fragExecTheory.fn_has_code_def, fragExecTheory.emitted_blocks_def] >>
-  `inst_mem_below_frontier inst s /\ inst_dload_in_section inst s` by
-    simp[Abbr `inst`, unitTransformDefsTheory.inst_mem_below_frontier_def,
+  `memSafeRun$mem_safe_step 0 ctx inst s` by
+    gvs[Abbr `inst`, memSafeRunTheory.mem_safe_step_non_invoke,
+         unitTransformDefsTheory.inst_mem_below_frontier_def,
+         unitTransformDefsTheory.inst_mem_below_frontiers_def,
          codegenRelTheory.source_memory_write_ranges_def,
          contextCodegenRelTheory.source_memory_read_ranges_def,
          venomStateTheory.eval_operand_def, venomInstTheory.mk_inst_def] >>
   `gas_origin_ptr_path cx (s,G,tn) []
      (OK (u with vs_inst_idx := SUC s.vs_inst_idx),gf,tf)` by
     (simp[NoAsms, Abbr `cx`, Abbr `gf`, Abbr `tf`, Abbr `inst`] >>
-     irule typed_copy_emit_inst_origin_ptr_path >>
+     irule typed_copy_emit_inst_origin_ptr_path_mem_safe >>
      simp[venomInstTheory.is_terminator_def] >>
      gvs[]) >>
   qexistsl [`u with vs_inst_idx := SUC s.vs_inst_idx`, `gf`, `tf`] >>
@@ -746,6 +770,40 @@ Proof
   gvs[ptr_covers_def, op_taint_def, venomStateTheory.lookup_var_def,
       finite_mapTheory.FLOOKUP_DRESTRICT, finite_mapTheory.FLOOKUP_UPDATE] >>
   Cases_on `lv = p` >> gvs[]
+QED
+
+Theorem typed_copy_origin_ptr_dyn_read_path:
+  emit_op MLOAD [Var xs] a = (Var lv,b) /\
+  not_fresh_at a xs /\ lookup_var xs s = SOME sw /\
+  ptr_covers G tn xs s 32 /\
+  w2n sw + 32 < dimword (:256) /\ w2n sw + 32 <= s.vs_alloca_next /\
+  (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+     mem_word_at (w2n sw) mem = n2w N) /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  fn_has_code a b func /\ fn_inst_ids_distinct func /\ ~s.vs_halted /\
+  s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts ==>
+  ?t Gf tnf.
+    gas_origin_ptr_path
+      (<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>,
+       lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
+    ~t.vs_halted /\ t.vs_current_bb = b.cs_current_bb /\
+    t.vs_inst_idx = LENGTH b.cs_current_insts /\
+    t.vs_alloca_next = s.vs_alloca_next /\
+    eval_operand (Var lv) t = SOME (n2w N) /\ FLOOKUP Gf lv = NONE /\
+    op_taint tnf (Var lv) = {} /\ t.vs_memory = s.vs_memory /\
+    tnf.t_mem = tn.t_mem /\ tnf.t_imm = tn.t_imm /\
+    tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\
+    typed_copy_state_frame a off len s t /\
+    (!p. not_fresh_at a p ==>
+       lookup_var p t = lookup_var p s /\ FLOOKUP Gf p = FLOOKUP G p /\
+       op_taint tnf (Var p) = op_taint tn (Var p)) /\
+    (!p n. not_fresh_at a p /\ ptr_covers G tn p s n ==>
+       ptr_covers Gf tnf p t n)
+Proof
+  strip_tac >>
+  irule typed_copy_origin_ptr_dyn_read_path_bounded >>
+  simp[] >> rpt (goal_assum (drule_at Any)) >> simp[]
 QED
 
 (* The bulk suffix copies just the live payload, including its taint. *)
