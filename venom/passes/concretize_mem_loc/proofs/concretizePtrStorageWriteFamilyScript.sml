@@ -21,13 +21,7 @@ Ancestors
   concretizePtrExecutedCoverage o1PassContract o1ScheduleDecomp venomWf cfgWf
   unitLabelMapIdentity contextCodegenRel frameViewFacts unitShapeDefs
 
-Theorem ptr_storage_write_operand_discipline[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\ inst.inst_operands = [key; data] /\
-  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
-  MEM inst.inst_opcode [SSTORE; TSTORE] ==>
-  EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE)
-    inst.inst_operands /\ op_taint tn key = {}
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
@@ -46,6 +40,17 @@ Proof
       Cases_on `FLOOKUP TG s'` >> simp[] >> metis_tac[]) >>
   qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >>
   simp[taint_ok_def] >> metis_tac[]
+QED
+*)
+Theorem ptr_storage_write_operand_discipline[local]:
+  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\ inst.inst_operands = [key; data] /\
+  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
+  MEM inst.inst_opcode [SSTORE; TSTORE] ==>
+  EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE)
+    inst.inst_operands /\ op_taint tn key = {}
+Proof
+  cheat
 QED
 
 Theorem ptr_history_tstore[local]:

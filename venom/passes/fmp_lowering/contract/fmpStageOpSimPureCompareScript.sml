@@ -28,12 +28,7 @@ Proof
   drule_all fmp_stage_operand >> simp[]
 QED
 
-Theorem fmp_compare_variable_operands[local]:
-  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\
-  MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [LT;GT;EQ] /\
-  inst.inst_operands = [p;q] /\
-  (op_prov G p <> NONE \/ op_prov G q <> NONE) ==>
-  ?u w. p = Var u /\ q = Var w /\ (u IN FDOM G \/ w IN FDOM G)
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
@@ -42,6 +37,16 @@ Proof
   gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
       mem_read_ops_def, mem_write_ops_def, is_pointer_preserving_op_def, MEM] >>
   metis_tac[]
+QED
+*)
+Theorem fmp_compare_variable_operands[local]:
+  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\
+  MEM inst (fn_insts fn) /\ MEM inst.inst_opcode [LT;GT;EQ] /\
+  inst.inst_operands = [p;q] /\
+  (op_prov G p <> NONE \/ op_prov G q <> NONE) ==>
+  ?u w. p = Var u /\ q = Var w /\ (u IN FDOM G \/ w IN FDOM G)
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count

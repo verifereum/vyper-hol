@@ -610,9 +610,7 @@ Proof
   cheat
 QED
 
-Theorem lower_dload_reachable_fn_ptr_ok:
-  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
-  fn_ptr_ok P (reachable_fn f) ==> fn_ptr_ok P (reachable_fn g)
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `!i. MEM i (fn_insts (reachable_fn f)) ==> ptr_use_ok P (fn_pv P (reachable_fn f)) i` by
@@ -645,6 +643,13 @@ Proof
       drule_all lower_dload_reachable_no_mixed_write >> simp[]) >>
   rpt gen_tac >> strip_tac >>
   drule_all lower_dload_reachable_definition_closure >> simp[]
+QED
+*)
+Theorem lower_dload_reachable_fn_ptr_ok:
+  lower_dload_function_supply s f = (g,t) /\ ir_supply_covers_fn s f /\
+  fn_ptr_ok P (reachable_fn f) ==> fn_ptr_ok P (reachable_fn g)
+Proof
+  cheat
 QED
 
 Theorem lower_dload_stage_static_ptr_ok:

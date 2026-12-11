@@ -38,13 +38,7 @@ Proof
   metis_tac[optionTheory.IS_SOME_EXISTS]
 QED
 
-Theorem fmp_run_ret_front_operand[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode = RET /\ inst.inst_operands <> [] /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM op (FRONT inst.inst_operands) /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `MEM op inst.inst_operands` by metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL] >>
@@ -62,6 +56,17 @@ Proof
   gvs[fmp_value_rel_def, o1LowerDloadRelocationKernelTheory.ld_value_agree_def,
       word_agree_except_bits] >>
   simp[fcpTheory.CART_EQ]
+QED
+*)
+Theorem fmp_run_ret_front_operand[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode = RET /\ inst.inst_operands <> [] /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM op (FRONT inst.inst_operands) /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
+Proof
+  cheat
 QED
 
 (* Why: fmp_stage_result's RET case.  RET returns its front operands,

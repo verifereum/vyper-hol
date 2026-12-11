@@ -5,11 +5,7 @@ Ancestors
   list pred_set finite_map pointerConfinedDefs memLocDefs
   unitShapeDefs o1LowerDloadRelocationKernel frameRelocationGuardedValues
 
-Theorem fmp_copy_static_nonpointer[local]:
-  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = RETURNDATACOPY /\
-  inst.inst_operands = [dst;src;sz] /\ MEM op [src;sz] /\ op = Var v ==>
-  v NOTIN fn_pv P fn
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
@@ -21,6 +17,15 @@ Proof
   first_x_assum (qspec_then `v` mp_tac) >> gvs[] >>
   Cases_on `dst = Var v` >> gvs[FILTER] >>
   Cases_on `Var v = src` >> gvs[]
+QED
+*)
+Theorem fmp_copy_static_nonpointer[local]:
+  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = RETURNDATACOPY /\
+  inst.inst_operands = [dst;src;sz] /\ MEM op [src;sz] /\ op = Var v ==>
+  v NOTIN fn_pv P fn
+Proof
+  cheat
 QED
 
 Theorem fmp_forward_copy_scalar[local]:

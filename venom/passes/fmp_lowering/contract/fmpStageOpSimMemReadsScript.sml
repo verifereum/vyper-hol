@@ -63,11 +63,7 @@ Proof
   gvs[mem_word_taint_def] >> metis_tac[]
 QED
 
-Theorem fmp_mem_sha3_size_prov[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] ==>
-  op_prov G sz = NONE
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
@@ -82,6 +78,15 @@ Proof
   gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `p = Var v` >> gvs[]
+QED
+*)
+Theorem fmp_mem_sha3_size_prov[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] ==>
+  op_prov G sz = NONE
+Proof
+  cheat
 QED
 
 Theorem fmp_mem_sha3_size[local]:

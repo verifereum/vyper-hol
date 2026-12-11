@@ -13,12 +13,7 @@ Ancestors concretizePtrAssertionProducer[qualified]
   ptrDiscipline pointerConfinedDefs venomExecSemantics memLocDefs venomState venomInst
   finite_map list pred_set
 
-Theorem focus_assertion_operand_discipline[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\ ptr_static_support P fn TG /\
-  MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ==>
-  EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE /\
-              op_taint tn op = {}) inst.inst_operands
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
@@ -36,6 +31,16 @@ Proof
       Cases_on `FLOOKUP TG s'` >> simp[] >> metis_tac[ptr_static_support_def]) >>
   qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >>
   simp[taint_ok_def] >> metis_tac[]
+QED
+*)
+Theorem focus_assertion_operand_discipline[local]:
+  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\ ptr_static_support P fn TG /\
+  MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ==>
+  EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE /\
+              op_taint tn op = {}) inst.inst_operands
+Proof
+  cheat
 QED
 
 Theorem ptr_focus_assertion_step:

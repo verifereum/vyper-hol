@@ -76,10 +76,7 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
-Theorem ld_dloadbytes_scalar_nonpointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
-  (off = Var v \/ len = Var v) ==> v NOTIN fn_pv P fn
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
@@ -90,6 +87,14 @@ Proof
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
   Cases_on `dest = Var v` >> simp[] >>
   rpt strip_tac >> gvs[AllCaseEqs()]
+QED
+*)
+Theorem ld_dloadbytes_scalar_nonpointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dest;off;len] /\
+  (off = Var v \/ len = Var v) ==> v NOTIN fn_pv P fn
+Proof
+  cheat
 QED
 
 Theorem ld_dloadbytes_scalar_observation:

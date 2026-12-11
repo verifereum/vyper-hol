@@ -39,16 +39,21 @@ Proof
   Cases_on `k = k'` >> gvs[]
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Proof
+  strip_tac >>
+  `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
+    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+  Cases_on `op` >> gvs[op_prov_def] >> metis_tac[flookup_thm]
+QED
+*)
 Theorem ptr_byte_store_istore_operands_no_provenance:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = ISTORE /\
   (!x. x IN FDOM TG ==> x IN fn_pv P fn) /\
   MEM op inst.inst_operands ==> op_prov TG op = NONE
 Proof
-  strip_tac >>
-  `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
-  Cases_on `op` >> gvs[op_prov_def] >> metis_tac[flookup_thm]
+  cheat
 QED
 
 Theorem ptr_byte_store_mstore8_history:

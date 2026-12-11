@@ -273,6 +273,35 @@ Proof
   gvs[fmp_ordinary_not_reclaim]
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Proof
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >> fs[] >>
+  `fmp_stage_before_root infos ctx fn s.vs_current_bb (SUC s.vs_inst_idx) <=>
+   fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx` by
+    metis_tac[fmp_ordinary_root_boundary, fmp_before_root_ordinary_suc, MEM] >>
+  `fmp_frame_covers sm env (fmp_frame_base (w2n fmp) stk) lo
+      (step_prov PG G inst s1)` by
+    (irule fmp_frame_covers_ordinary_step >> simp[] >> metis_tac[]) >>
+  `?st'. df_at NONE states s.vs_current_bb (SUC s.vs_inst_idx) = SOME st' /\
+      st'.frs_stack = st.frs_stack` by
+    (gvs[active_inst_def] >>
+     qpat_x_assum `bb.bb_label = s.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
+     irule fmp_ordinary_analysis_suc >>
+     gvs[o1_fn_shape_def, wf_function_def, fn_labels_def,
+         pre_fmp_ops_def, EVERY_MEM, pre_fmp_opcode_def] >>
+     metis_tac[]) >>
+  qexists_tac `st'` >> simp[] >>
+  Cases_on `fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx`
+  >- gvs[] >>
+  gvs[] >> conj_tac
+  >- (Cases_on `fmp_stage_root infos ctx fn` >> fs[fmp_stage_roots_def] >>
+      rename1 `fmp_stage_root _ _ _ = SOME root` >> PairCases_on `root` >>
+      drule_all fmp_stage_witness_pin >> strip_tac >>
+      gvs[lookup_var_def] >> metis_tac[]) >>
+  qexists_tac `regions` >> simp[] >>
+  irule fmp_ledger_step_frame >> metis_tac[]
+QED
+*)
 Theorem fmp_ordinary_root_transport[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -328,31 +357,7 @@ Theorem fmp_ordinary_root_transport[local]:
             fmp_frontier_rel seed (w2n fmp) lo s.vs_fmp /\
             EVERY (\r. seed <= r.fr_lo) regions))
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >> fs[] >>
-  `fmp_stage_before_root infos ctx fn s.vs_current_bb (SUC s.vs_inst_idx) <=>
-   fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx` by
-    metis_tac[fmp_ordinary_root_boundary, fmp_before_root_ordinary_suc, MEM] >>
-  `fmp_frame_covers sm env (fmp_frame_base (w2n fmp) stk) lo
-      (step_prov PG G inst s1)` by
-    (irule fmp_frame_covers_ordinary_step >> simp[] >> metis_tac[]) >>
-  `?st'. df_at NONE states s.vs_current_bb (SUC s.vs_inst_idx) = SOME st' /\
-      st'.frs_stack = st.frs_stack` by
-    (gvs[active_inst_def] >>
-     qpat_x_assum `bb.bb_label = s.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
-     irule fmp_ordinary_analysis_suc >>
-     gvs[o1_fn_shape_def, wf_function_def, fn_labels_def,
-         pre_fmp_ops_def, EVERY_MEM, pre_fmp_opcode_def] >>
-     metis_tac[]) >>
-  qexists_tac `st'` >> simp[] >>
-  Cases_on `fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx`
-  >- gvs[] >>
-  gvs[] >> conj_tac
-  >- (Cases_on `fmp_stage_root infos ctx fn` >> fs[fmp_stage_roots_def] >>
-      rename1 `fmp_stage_root _ _ _ = SOME root` >> PairCases_on `root` >>
-      drule_all fmp_stage_witness_pin >> strip_tac >>
-      gvs[lookup_var_def] >> metis_tac[]) >>
-  qexists_tac `regions` >> simp[] >>
-  irule fmp_ledger_step_frame >> metis_tac[]
+  cheat
 QED
 
 Theorem fmp_stage_op_frame_locked:

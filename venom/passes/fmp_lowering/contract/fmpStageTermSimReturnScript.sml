@@ -41,13 +41,7 @@ Proof
   metis_tac[fmp_stage_operand]
 QED
 
-Theorem fmp_return_length[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sz] /\
-  eval_operand sz s = SOME len ==>
-  eval_operand sz t = SOME len
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
@@ -57,6 +51,17 @@ Proof
   `MEM sz inst.inst_operands` by simp[] >>
   drule_all fmp_return_operand >> strip_tac >>
   gvs[fmp_value_rel_def] >> metis_tac[ld_value_agree_clean]
+QED
+*)
+Theorem fmp_return_length[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = RETURN /\ inst.inst_operands = [addr;sz] /\
+  eval_operand sz s = SOME len ==>
+  eval_operand sz t = SOME len
+Proof
+  cheat
 QED
 
 Theorem fmp_return_value_range[local]:

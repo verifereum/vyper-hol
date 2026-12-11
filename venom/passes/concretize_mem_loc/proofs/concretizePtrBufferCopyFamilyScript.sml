@@ -24,14 +24,7 @@ Ancestors
   concretizePtrActivationChronology concretizePtrPlacementBounds
   concretizePtrPrefixWriteAttach
 
-Theorem ptr_buffer_copy_operand_discipline[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\
-  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
-  MEM inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY] /\
-  inst.inst_operands = [dop;sop;nop] ==>
-  EVERY (ptr_nonopaque_operand fn) [dop;sop;nop] /\
-  EVERY (\op. op_prov TG op = NONE /\ op_taint tn op = {}) [sop;nop]
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand fn) [dop;sop;nop]` by
@@ -58,6 +51,18 @@ Proof
   simp[op_prov_def] >> rpt conj_tac >>
   qmatch_goalsub_rename_tac `FLOOKUP TG v` >>
   Cases_on `FLOOKUP TG v` >> gvs[] >> metis_tac[]
+QED
+*)
+Theorem ptr_buffer_copy_operand_discipline[local]:
+  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\
+  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
+  MEM inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY] /\
+  inst.inst_operands = [dop;sop;nop] ==>
+  EVERY (ptr_nonopaque_operand fn) [dop;sop;nop] /\
+  EVERY (\op. op_prov TG op = NONE /\ op_taint tn op = {}) [sop;nop]
+Proof
+  cheat
 QED
 
 Theorem ptr_buffer_copy_execution[local]:

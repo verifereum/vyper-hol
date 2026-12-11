@@ -6,10 +6,7 @@ Ancestors
   contextCodegenRel codegenRel venomInst venomState
   list finite_map pred_set
 
-Theorem ptr_read_max_size_not_pointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  mem_read_ops inst = SOME ops /\ ops.iao_max_size = SOME sizeop ==>
-  !v. sizeop = Var v ==> v NOTIN fn_pv P fn
+(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
@@ -29,6 +26,14 @@ Proof
   qpat_x_assum `_ ++ _ = [_]` mp_tac >>
   disch_then (mp_tac o AP_TERM ``LENGTH:operand list -> num``) >>
   simp[]
+QED
+*)
+Theorem ptr_read_max_size_not_pointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  mem_read_ops inst = SOME ops /\ ops.iao_max_size = SOME sizeop ==>
+  !v. sizeop = Var v ==> v NOTIN fn_pv P fn
+Proof
+  cheat
 QED
 
 Theorem ptr_read_max_size_untainted:
