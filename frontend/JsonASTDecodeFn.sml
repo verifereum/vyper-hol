@@ -1288,14 +1288,19 @@ fun source_fields fields =
 
 fun same_written_expr (JSON.OBJECT left, JSON.OBJECT right) =
     let
-      val left = source_fields left
-      val right = source_fields right
-      fun matches (key, value) =
-        case List.find (fn (name, _) => name = key) right of
-          SOME (_, other) => same_written_expr (value, other)
-        | NONE => false
+      fun same_fields ([], right) = List.null right
+        | same_fields ((key, value) :: left, right) =
+            let
+              fun has_key (name, _) = name = key
+              val (left_values, left_rest) = List.partition has_key left
+              val (right_values, right_rest) = List.partition has_key right
+            in
+              ListPair.allEq same_written_expr
+                (value :: List.map snd left_values, List.map snd right_values)
+              andalso same_fields (left_rest, right_rest)
+            end
     in
-      length left = length right andalso List.all matches left
+      same_fields (source_fields left, source_fields right)
     end
   | same_written_expr (JSON.ARRAY left, JSON.ARRAY right) =
       ListPair.allEq same_written_expr (left, right)
@@ -1305,14 +1310,6 @@ fun same_written_expr (JSON.OBJECT left, JSON.OBJECT right) =
   | same_written_expr (JSON.FLOAT x, JSON.FLOAT y) = Real.== (x, y)
   | same_written_expr (JSON.STRING x, JSON.STRING y) = (x = y)
   | same_written_expr _ = false
-
-val is_array_decl = field "target" $ field "type" $ achoose "array declaration" [
-  JSONDecode.map (fn typeclass =>
-     List.exists (fn name => typeclass = name)
-       ["static_array", "$SArray", "dynamic_array"]) (field "typeclass" string),
-  JSONDecode.map (fn name => name = "DynArray") (field "name" string),
-  succeed false
-]
 
 val getter_base_field = JSONDecode.map
   (fn value => JSONUtil.findField value "getter_base") raw
@@ -1386,14 +1383,19 @@ val json_toplevel : term decoder =
       fieldD "annotation" ast_type JTA_None_tm,
       tuple4 (field "is_public" bool, field "is_immutable" bool,
               field "is_transient" bool, fieldD "is_reentrant" bool false),
-      tuple2 (field "is_constant" bool, is_array_decl)
-    )) (fn ((name, ty), ann, (public, immutable, transient, reentrant), (constant, array)) =>
-      JSONDecode.map (fn (value, getter_base) =>
-        mk_JTL_VariableDecl (name, ty, ann, public, immutable, transient,
-                            reentrant, value, getter_base)) $
-      tuple2 (if constant then JSONDecode.map SOME (field "value" json_expr)
-              else succeed NONE,
-              decode_getter_base (constant andalso public andalso array))),
+      field "is_constant" bool
+    )) (fn ((name, ty), ann, (public, immutable, transient, reentrant), constant) =>
+      let
+        val (head, _) = strip_comb ty
+        val array = aconv head JT_StaticArray_tm orelse aconv head JT_DynArray_tm
+      in
+        JSONDecode.map (fn (value, getter_base) =>
+          mk_JTL_VariableDecl (name, ty, ann, public, immutable, transient,
+                              reentrant, value, getter_base)) $
+        tuple2 (if constant then JSONDecode.map SOME (field "value" json_expr)
+                else succeed NONE,
+                decode_getter_base (constant andalso public andalso array))
+      end),
 
   (* EventDef — detect indexed(type) annotations *)
   let
