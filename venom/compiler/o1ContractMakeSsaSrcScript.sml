@@ -296,19 +296,6 @@ Proof
   gvs[LIST_REL_CONS2] >> first_x_assum irule >> metis_tac[]
 QED
 
-Theorem affine_pointer_ops_empty_roots[local]:
-  affine_pointer_ops fn (ptr_roots P fn) ==>
-  affine_pointer_ops fn (ptr_roots (K {}) fn)
-Proof
-  strip_tac >>
-  `ptr_roots (K {}) fn SUBSET ptr_roots P fn` by
-    simp[ptr_roots_def, SUBSET_DEF] >>
-  `pointer_derived_vars fn (ptr_roots (K {}) fn) SUBSET
-    pointer_derived_vars fn (ptr_roots P fn)` by
-    (irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
-  fs[affine_pointer_ops_def, SUBSET_DEF] >> metis_tac[]
-QED
-
 Theorem make_ssa_stage_src_rows_initial:
   !rpolicy D view C C' vs names.
     ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
