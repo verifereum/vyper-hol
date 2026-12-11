@@ -253,6 +253,28 @@ Proof
               venomMemDefsTheory.alloca_next_valid_def] >> decide_tac
 QED
 
+Theorem ld_frame_reachable_access_read_byte_bound:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  lo <= vs.vs_alloca_next /\ ~in_revert_forward fn s /\
+  access_ok lo G fn inst s /\
+  MEM (off,len) (source_memory_read_ranges inst s) /\
+  off <= i /\ i < off + len ==>
+  i < s.vs_alloca_next
+Proof
+  strip_tac >>
+  `vs.vs_alloca_next <= s.vs_alloca_next` by
+    metis_tac[ld_frame_reachable_current_initial_frontier] >>
+  Cases_on `off + len <= lo` >- decide_tac >>
+  `len <> 0 /\ lo < off + len` by decide_tac >>
+  gvs[access_ok_def] >>
+  qpat_x_assum `!off len. MEM (off,len) (source_memory_read_ranges inst s) /\ _ ==> _`
+    (qspecl_then [`off`, `len`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `b + sz <= s.vs_alloca_next` by
+    (irule ld_frame_reachable_prov_site_bound >> metis_tac[]) >> decide_tac
+QED
+
 Theorem ld_frame_reachable_read_byte_bound:
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
@@ -269,16 +291,7 @@ Proof
     (ho_match_mp_tac frame_reachable_while_ind >>
      rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
   first_x_assum (drule_then assume_tac) >>
-  `vs.vs_alloca_next <= s.vs_alloca_next` by
-    metis_tac[ld_frame_reachable_current_initial_frontier] >>
   `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s` by
     (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
-  Cases_on `off + len <= lo` >- decide_tac >>
-  `len <> 0 /\ lo < off + len` by decide_tac >>
-  gvs[access_ok_def] >>
-  qpat_x_assum `!off len. MEM (off,len) (source_memory_read_ranges inst s) /\ _ ==> _`
-    (qspecl_then [`off`, `len`] mp_tac) >>
-  simp[] >> strip_tac >>
-  `b + sz <= s.vs_alloca_next` by
-    (irule ld_frame_reachable_prov_site_bound >> metis_tac[]) >> decide_tac
+  irule ld_frame_reachable_access_read_byte_bound >> metis_tac[]
 QED
