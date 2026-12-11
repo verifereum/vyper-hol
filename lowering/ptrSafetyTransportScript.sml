@@ -164,35 +164,6 @@ QED
 
 (* ===== The check along a run ===== *)
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
-      ONCE_REWRITE_TAC [ptr_safe_step_def] >> strip_tac >>
-      conj_tac >- metis_tac[ptr_inst_ok_lower_bound_transport] >>
-      Cases_on `inst.inst_opcode = INVOKE` >> gvs[] >>
-      BasicProvers.every_case_tac >> gvs[] >>
-      metis_tac[setup_callee_allocas_from])
-  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-      qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
-      ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-      Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
-      rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
-      Cases_on `step_inst fuel ctx inst s` >> simp[] >>
-      rename1 `step_inst fuel ctx inst s = OK s'` >>
-      `allocas_from lo s' /\ lo <= s'.vs_alloca_next` by
-        metis_tac[step_inst_allocas_from] >>
-      Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
-      rpt strip_tac >> gvs[allocas_from_def] >> metis_tac[])
-  >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  qpat_x_assum `ptr_safe_blocks _ _ _ _ _ _ _ _ _` mp_tac >>
-  ONCE_REWRITE_TAC [ptr_safe_blocks_def] >>
-  BasicProvers.every_case_tac >> gvs[] >> rpt strip_tac >>
-  first_x_assum irule >> simp[] >>
-  drule_all eval_phis_allocas_from >> strip_tac >>
-  gvs[allocas_from_def] >> metis_tac[]
-QED
-*)
 Theorem ptr_safe_lower_bound_transport:
   (!D lo0 fuel ctx fn PG G tn inst s lo.
      ptr_safe_step D lo0 fuel ctx fn PG G tn inst s /\ lo0 <= lo /\
@@ -207,7 +178,35 @@ Theorem ptr_safe_lower_bound_transport:
      allocas_from lo s /\ lo <= s.vs_alloca_next ==>
      ptr_safe_blocks D lo fuel ctx fn PG G tn s)
 Proof
-  cheat
+  ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
+      ONCE_REWRITE_TAC [ptr_safe_step_def] >> strip_tac >>
+      conj_tac >- metis_tac[ptr_inst_ok_lower_bound_transport] >>
+      Cases_on `inst.inst_opcode = INVOKE` >> gvs[] >>
+      BasicProvers.every_case_tac >> gvs[] >>
+      metis_tac[setup_callee_allocas_from])
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
+      ONCE_REWRITE_TAC [ptr_safe_block_def] >>
+      Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+                decode_stop G tn fn s` >> simp[] >>
+      Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
+      rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+      Cases_on `step_inst fuel ctx inst s` >> simp[]
+      >~ [`step_inst fuel ctx inst s = OK _`]
+      >- (rename1 `step_inst fuel ctx inst s = OK u` >>
+          `allocas_from lo u /\ lo <= u.vs_alloca_next` by
+            metis_tac[step_inst_allocas_from] >>
+          Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+          rpt strip_tac >> gvs[allocas_from_def] >> metis_tac[]) >>
+      metis_tac[])
+  >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `ptr_safe_blocks _ _ _ _ _ _ _ _ _` mp_tac >>
+  ONCE_REWRITE_TAC [ptr_safe_blocks_def] >>
+  BasicProvers.every_case_tac >> gvs[] >> rpt strip_tac >>
+  first_x_assum irule >> simp[] >>
+  drule_all eval_phis_allocas_from >> strip_tac >>
+  gvs[allocas_from_def] >> metis_tac[]
 QED
 
 Theorem ptr_safe_run_lower_bound_transport:

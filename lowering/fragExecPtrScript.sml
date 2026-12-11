@@ -34,16 +34,6 @@ Proof
   gvs[stor_taint_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rpt strip_tac >>
-  `ptr_inst_ok (cx_dead H cx) 0 fuel ctx fn G tn
-     (mk_inst id STOP [] []) s` by metis_tac[ptr_inst_ok_stop] >>
-  simp[ptr_safe_run_def, Once ptr_safe_block_def,
-       ptr_safe_step_def, step_inst_non_invoke] >>
-  PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> simp[mk_inst_def]
-QED
-*)
 Theorem ptr_safe_run_stop:
   !cx ctx fn PG G tn s bb id fuel.
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -51,7 +41,13 @@ Theorem ptr_safe_run_stop:
     stor_taint_ok H cx tn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
     ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s
 Proof
-  cheat
+  rpt strip_tac >>
+  `ptr_inst_ok (cx_dead H cx) 0 fuel ctx fn G tn
+     (mk_inst id STOP [] []) s` by metis_tac[ptr_inst_ok_stop] >>
+  simp[ptr_safe_run_def, Once ptr_safe_block_def,
+       ptr_safe_step_def, step_inst_non_invoke] >>
+  PURE_ONCE_REWRITE_TAC[step_inst_base_def] >> simp[mk_inst_def] >>
+  fs[ptr_inst_ok_def]
 QED
 
 (* ALLOCA records precisely the site chosen by the operational step. *)
@@ -224,7 +220,19 @@ Proof
        FLOOKUP_DEF, pred_setTheory.EXTENSION] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_safe_run_copy_return:
+  !cx ctx fn PG G tn s bb id dst src n fuel.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx =
+      SOME (mk_inst id MCOPY [Var dst; Var src; Lit n] []) /\
+    get_instruction bb (s.vs_inst_idx + 1) =
+      SOME (mk_inst (id + 1) RETURN [Var dst; Lit n] []) /\
+    ptr_covers G tn dst s (w2n n) /\
+    ptr_covers G tn src s (w2n n) /\
+    (!w i. lookup_var src s = SOME w /\ w2n w <= i /\
+           i < w2n w + w2n n ==> i NOTIN tn.t_mem) /\
+    stor_taint_ok H cx tn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+    ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s
 Proof
   rpt strip_tac >>
   `ptr_inst_ok (cx_dead H cx) 0 fuel ctx fn G tn
@@ -263,27 +271,20 @@ Proof
   PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
   pure_rewrite_tac[instruction_accessors, instruction_accfupds, combinTheory.K_THM,
                    opcode_case_def] >>
-  simp[eval_operand_def]
-QED
-*)
-Theorem ptr_safe_run_copy_return:
-  !cx ctx fn PG G tn s bb id dst src n fuel.
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx =
-      SOME (mk_inst id MCOPY [Var dst; Var src; Lit n] []) /\
-    get_instruction bb (s.vs_inst_idx + 1) =
-      SOME (mk_inst (id + 1) RETURN [Var dst; Lit n] []) /\
-    ptr_covers G tn dst s (w2n n) /\
-    ptr_covers G tn src s (w2n n) /\
-    (!w i. lookup_var src s = SOME w /\ w2n w <= i /\
-           i < w2n w + w2n n ==> i NOTIN tn.t_mem) /\
-    stor_taint_ok H cx tn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s
-Proof
-  cheat
+  simp[eval_operand_def] >> fs[ptr_inst_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_safe_run_store_return_word:
+  !cx ctx fn PG G tn s bb id p v w fuel.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx =
+      SOME (mk_inst id MSTORE [Var p; v] []) /\
+    get_instruction bb (s.vs_inst_idx + 1) =
+      SOME (mk_inst (id + 1) RETURN [Var p; Lit 32w] []) /\
+    ptr_covers G tn p s 32 /\ eval_operand v s = SOME w /\
+    op_taint tn v = {} /\ stor_taint_ok H cx tn s /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+    ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s
 Proof
   rpt strip_tac >>
   `ptr_inst_ok (cx_dead H cx) 0 fuel ctx fn G tn
@@ -324,22 +325,7 @@ Proof
   PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
   pure_rewrite_tac[instruction_accessors, instruction_accfupds, combinTheory.K_THM,
                    opcode_case_def] >>
-  simp[eval_operand_def]
-QED
-*)
-Theorem ptr_safe_run_store_return_word:
-  !cx ctx fn PG G tn s bb id p v w fuel.
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx =
-      SOME (mk_inst id MSTORE [Var p; v] []) /\
-    get_instruction bb (s.vs_inst_idx + 1) =
-      SOME (mk_inst (id + 1) RETURN [Var p; Lit 32w] []) /\
-    ptr_covers G tn p s 32 /\ eval_operand v s = SOME w /\
-    op_taint tn v = {} /\ stor_taint_ok H cx tn s /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s
-Proof
-  cheat
+  simp[eval_operand_def] >> fs[ptr_inst_ok_def]
 QED
 
 Theorem frag_exec_ptr_seq:
@@ -464,7 +450,17 @@ Proof
   Cases_on `operand = Lit 0w` >> gvs[op_taint_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_safe_run_copy_return_zero:
+  !cx ctx fn PG G tn s bb id dst src a b fuel.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx =
+      SOME (mk_inst id MCOPY [dst; src; Lit 0w] []) /\
+    get_instruction bb (s.vs_inst_idx + 1) =
+      SOME (mk_inst (id + 1) RETURN [dst; Lit 0w] []) /\
+    eval_operand dst s = SOME a /\ eval_operand src s = SOME b /\
+    op_taint tn dst = {} /\ op_taint tn src = {} /\
+    stor_taint_ok H cx tn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+    ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s
 Proof
   rpt strip_tac >>
   `ptr_inst_ok (cx_dead H cx) 0 fuel ctx fn G tn
@@ -503,25 +499,26 @@ Proof
   PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
   pure_rewrite_tac[instruction_accessors, instruction_accfupds, combinTheory.K_THM,
                    opcode_case_def] >>
-  simp[eval_operand_def]
-QED
-*)
-Theorem ptr_safe_run_copy_return_zero:
-  !cx ctx fn PG G tn s bb id dst src a b fuel.
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx =
-      SOME (mk_inst id MCOPY [dst; src; Lit 0w] []) /\
-    get_instruction bb (s.vs_inst_idx + 1) =
-      SOME (mk_inst (id + 1) RETURN [dst; Lit 0w] []) /\
-    eval_operand dst s = SOME a /\ eval_operand src s = SOME b /\
-    op_taint tn dst = {} /\ op_taint tn src = {} /\
-    stor_taint_ok H cx tn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    ptr_safe_run (cx_dead H cx) 0 fuel ctx fn PG G tn s
-Proof
-  cheat
+  simp[eval_operand_def] >> fs[ptr_inst_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_safe_run_raw_return_halt:
+  !cx ctx func PG G tn s bb id src len data w n.
+    lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx =
+      SOME (mk_inst id MLOAD [Var src] [len]) /\
+    get_instruction bb (s.vs_inst_idx+1) =
+      SOME (mk_inst (id+1) ADD [Var src; Lit 32w] [data]) /\
+    get_instruction bb (s.vs_inst_idx+2) =
+      SOME (mk_inst (id+2) RETURN [Var data; Var len] []) /\
+    src <> len /\ src <> data /\ len <> data /\ ~s.vs_halted /\
+    lookup_var src s = SOME w /\ ptr_covers G tn src s (32+n) /\
+    n < dimword (:256) /\ w2n w + 32 + n <= dimword (:256) /\
+    mem_word_at (w2n w) s.vs_memory = n2w n /\
+    (!i. w2n w <= i /\ i < w2n w+32+n ==> i NOTIN tn.t_mem) /\
+    stor_taint_ok H cx tn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+    !fuel. ptr_safe_run (cx_dead H cx) 0 fuel ctx func PG G tn s /\
+           ?ss. run_from fuel ctx func s = Halt ss
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >>
   qabbrev_tac `i1 = mk_inst id MLOAD [Var src] [len]` >>
@@ -657,7 +654,7 @@ Proof
           step_inst_non_invoke] >>
      PURE_ONCE_REWRITE_TAC[step_inst_base_def] >>
      gvs[mk_inst_def, eval_operand_def, lookup_var_def, update_var_def,
-          FLOOKUP_UPDATE]) >>
+          FLOOKUP_UPDATE] >> fs[ptr_inst_ok_def]) >>
   qunabbrev_tac `i1` >> qunabbrev_tac `i2` >> gvs[mk_inst_def] >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def, ptr_safe_step_def,
        is_terminator_def, ghost_step_def, ADD1] >>
@@ -665,26 +662,6 @@ Proof
   simp[Once ptr_safe_block_def, ptr_safe_step_def,
        is_terminator_def, ghost_step_def, ADD1] >>
   gvs[ptr_safe_run_def, Abbr `s2`, Abbr `t2`,
-      Abbr `G2`, Abbr `tn2`, Abbr `G1`, Abbr `tn1`, update_var_def]
-QED
-*)
-Theorem ptr_safe_run_raw_return_halt:
-  !cx ctx func PG G tn s bb id src len data w n.
-    lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx =
-      SOME (mk_inst id MLOAD [Var src] [len]) /\
-    get_instruction bb (s.vs_inst_idx+1) =
-      SOME (mk_inst (id+1) ADD [Var src; Lit 32w] [data]) /\
-    get_instruction bb (s.vs_inst_idx+2) =
-      SOME (mk_inst (id+2) RETURN [Var data; Var len] []) /\
-    src <> len /\ src <> data /\ len <> data /\ ~s.vs_halted /\
-    lookup_var src s = SOME w /\ ptr_covers G tn src s (32+n) /\
-    n < dimword (:256) /\ w2n w + 32 + n <= dimword (:256) /\
-    mem_word_at (w2n w) s.vs_memory = n2w n /\
-    (!i. w2n w <= i /\ i < w2n w+32+n ==> i NOTIN tn.t_mem) /\
-    stor_taint_ok H cx tn s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    !fuel. ptr_safe_run (cx_dead H cx) 0 fuel ctx func PG G tn s /\
-           ?ss. run_from fuel ctx func s = Halt ss
-Proof
-  cheat
+      Abbr `G2`, Abbr `tn2`, Abbr `G1`, Abbr `tn1`, update_var_def] >>
+  fs[ptr_inst_ok_def, allocas_from_def, allocas_below_fmp_def]
 QED
