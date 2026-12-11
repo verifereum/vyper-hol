@@ -49,6 +49,7 @@ Theorem focus_fmp_cut_fetched_opcode:
   active_inst fn inst s /\ active_inst fn' ti t /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C4.ctx_functions = SOME fn' ==>
+  (inst.inst_opcode = SETFMP /\ MEM inst.inst_id (dalloca_restore_ids fn)) \/
   fmp_inserted_op ti.inst_opcode \/
   (inst.inst_opcode = INVOKE /\ ti.inst_opcode = INVOKE) \/ (~MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] /\ ti = inst)
 Proof

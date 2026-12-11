@@ -65,19 +65,24 @@ Theorem cut_sites_invariant[local]:
     frame_reachable vs C stk PG G tn fn inst s ==>
     !n raw0.
       o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+      EVERY pre_fmp_ops C.ctx_functions /\
       raw0 = w2n vs.vs_fmp /\
       (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                    dalloca_no_wrap inst s) /\ gas_cut n vs s ==>
       (raw0 <= fmp_frame_base raw0 stk /\
        fmp_frame_base raw0 stk <= w2n s.vs_fmp /\
        EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
-       prov_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= w2n s.vs_fmp) G /\
+       prov_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= w2n s.vs_fmp)
+         (DRESTRICT G (set (live_vars_at (liveness_analyze fn)
+           s.vs_current_bb s.vs_inst_idx))) /\
        param_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= fmp_frame_base raw0 stk) PG) /\
       (!pre f rest. stk = pre ++ f::rest ==>
        raw0 <= fmp_frame_base raw0 rest /\
        fmp_frame_base raw0 rest <= w2n f.cf_state.vs_fmp /\
        EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) rest /\
-       prov_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= w2n f.cf_state.vs_fmp) f.cf_prov /\
+       prov_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= w2n f.cf_state.vs_fmp)
+         (DRESTRICT f.cf_prov (set (live_vars_at (liveness_analyze f.cf_fn)
+           f.cf_state.vs_current_bb f.cf_state.vs_inst_idx))) /\
        param_sites (\(b,z). 0 < z ==> raw0 <= b /\ b + z <= fmp_frame_base raw0 rest) f.cf_params)
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
@@ -192,6 +197,7 @@ Finalise cut_sites_invariant[local]
 
 Theorem focus_fmp_frame_sites_upto:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY pre_fmp_ops C.ctx_functions /\
   raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
@@ -199,7 +205,8 @@ Theorem focus_fmp_frame_sites_upto:
   raw0 <= fmp_frame_base raw0 stk /\
   fmp_frame_base raw0 stk <= w2n s.vs_fmp /\
   EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk /\
-  (!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
+  (!v b z. FLOOKUP G v = SOME (b,z) /\ 0 < z /\
+      MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx) ==>
       raw0 <= b /\ b + z <= w2n s.vs_fmp) /\
   EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
               b + z <= fmp_frame_base raw0 stk) PG
