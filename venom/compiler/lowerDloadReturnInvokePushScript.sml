@@ -306,8 +306,8 @@ Proof
   `!j k. j < k /\ k < LENGTH (fc::f::fs) ==>
     list_precedes (EL j (fc::f::fs)).lf_fn.fn_name
       (EL k (fc::f::fs)).lf_fn.fn_name names` by
-    (mp_tac (Q.INST [`frames` |-> `f::fs`] ld_order_fresh_push) >>
-     (impl_tac >- (fs[Abbr `Stable`] >> metis_tac[])) >> simp[]) >>
+    (mp_tac (Q.INST [`frames:ld_frame list` |-> `(f:ld_frame)::fs`] ld_order_fresh_push) >>
+     (impl_tac >- (gvs[Abbr `Stable`] >> first_assum ACCEPT_TAC)) >> simp[]) >>
   `!g. MEM g (f::fs) ==> FRANGE g.lf_H SUBSET FDOM A /\
       (!a. MEM (SOME a) g.lf_Q ==> a IN FDOM A)` by
     (qpat_assum `ld_global lo A (f::fs)` mp_tac >>
