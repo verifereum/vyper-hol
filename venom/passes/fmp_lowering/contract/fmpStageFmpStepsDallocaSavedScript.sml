@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsDallocaSaved
-Ancestors fmpStageRel fmpStageReclaimSound o1LowerDloadRelocationKernel finite_map list
+Ancestors fmpStageRel fmpStageReclaimSound fmpLedgerProps
+  o1LowerDloadRelocationKernel finite_map list
 
 Theorem fmp_dalloca_value_extend:
   (!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm' k = SOME v) /\
@@ -29,7 +30,30 @@ Proof
   irule fmp_dalloca_value_extend >> qexists_tac `sm` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
+(* A restore witness is only needed when it leaves a gap between the raw
+   frontier and the saved runner. The new mapping starts above that gap. *)
+Theorem fmp_dalloca_frontier_extend[local]:
+  fmp_ledger_ok (fn_insts fn) env t lo regions /\ lo <= c /\
+  fmp_stage_frontier infos fn erased env live sm seed raw_base lo regions raw_fmp ==>
+  fmp_stage_frontier infos fn erased env live (sm |+ ((b,z),(c,id)))
+    seed raw_base lo regions raw_fmp
+Proof
+  rewrite_tac[fmp_stage_frontier_def] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (DISJ_CASES_THEN2 assume_tac
+      (qx_choose_then `r` (qx_choose_then `rs`
+       (qx_choose_then `pos` (qx_choose_then `idx`
+        (qx_choose_then `bb` (qx_choose_then `restore` strip_assume_tac)))))))))
+  >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `r.fr_lo = lo`
+  >- (disj1_tac >> gvs[]) >>
+  `r.fr_lo < lo` by (gvs[fmp_ledger_ok_def] >> decide_tac) >>
+  disj2_tac >> qexistsl [`r`, `rs`, `pos`, `idx`, `bb`, `restore`] >>
+  simp[FLOOKUP_UPDATE] >> rpt gen_tac >> IF_CASES_TAC >> simp[] >>
+  decide_tac
+QED
+
+(* Previous proof for the single-root relation:
 Proof
   simp[fmp_frame_rel_def] >> strip_tac >> gvs[] >>
   qexistsl_tac [`infos`,`ctx`,`runner`] >> simp[] >>
@@ -65,8 +89,8 @@ Proof
      FLOOKUP sm (b',z') = SOME (c',id')` by
     (rpt gen_tac >> Cases_on `b = b' /\ z = z'` >>
      gvs[FLOOKUP_UPDATE] >> decide_tac) >>
-  `!env. fmp_frame_covers sm env eb lo G ==>
-         fmp_frame_covers (sm |+ ((b,z),(c,id))) env eb lo G` by
+  `!env prov. fmp_frame_covers sm env eb lo prov ==>
+         fmp_frame_covers (sm |+ ((b,z),(c,id))) env eb lo prov` by
     (simp[fmp_frame_covers_def] >> metis_tac[]) >>
   `!regions. fmp_ledger_link sm eb lo regions ==>
              fmp_ledger_link (sm |+ ((b,z),(c,id))) eb lo regions` by
@@ -76,15 +100,28 @@ Proof
        (qpat_assum `!a d e i. FLOOKUP (_ |+ _) _ = _ /\ _ ==> _`
           irule >> simp[]) >>
      first_x_assum (qspecl_then [`b'`,`z'`,`c'`,`id'`] mp_tac) >> simp[]) >>
+  `!infos erased env live seed raw_base regions.
+    fmp_ledger_ok (fn_insts fn) env t lo regions /\
+    fmp_stage_frontier infos fn erased env live sm seed raw_base lo regions s.vs_fmp ==>
+    fmp_stage_frontier infos fn erased env live (sm |+ ((b,z),(c,id)))
+      seed raw_base lo regions s.vs_fmp` by
+    (rpt gen_tac >> strip_tac >> irule fmp_dalloca_frontier_extend >>
+     simp[] >> qexists_tac `t` >> simp[]) >>
   gvs[fmp_frame_rel_def] >>
   qexistsl_tac [`infos`,`ctx`,`runner`] >> simp[] >>
   conj_tac >- (irule fmp_dalloca_env_extend >> qexists_tac `sm` >> simp[]) >>
   conj_tac >- (irule fmp_dalloca_params_extend >> qexists_tac `sm` >> simp[]) >>
+  conj_tac >- (first_assum ACCEPT_TAC) >>
   conj_tac
-  >- (simp[FLOOKUP_UPDATE] >> rpt gen_tac >> IF_CASES_TAC
-      >- (gvs[] >> decide_tac) >> metis_tac[]) >>
+  >- (map_every qx_gen_tac [`b'`,`z'`,`c'`,`id'`] >>
+      Cases_on `(b',z') = (b,z)` >> gvs[FLOOKUP_UPDATE]
+      >- (strip_tac >>
+          qpat_assum `!u n v site. FLOOKUP sm (u,n) = SOME (v,site) ==> _` drule >>
+          simp[]) >>
+      strip_tac >> gvs[] >> decide_tac) >>
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
-  IF_CASES_TAC >> gvs[] >> qexists_tac `regions` >> simp[]
+  IF_CASES_TAC >> gvs[] >> qexists_tac `regions` >> simp[] >>
+  IF_CASES_TAC >> gvs[] >> qexists_tac `seed` >> simp[]
 QED
 
 Theorem fmp_dalloca_saved_extend:
@@ -115,7 +152,8 @@ Theorem fmp_dalloca_saved:
 Proof
   strip_tac >> Cases_on `z = 0` >> simp[]
   >- gvs[fmp_stage_rel_def] >>
-  drule_all fmp_stage_frame_sites >> strip_tac >>
+  `EVERY (\f. w2n f.cf_state.vs_fmp <= w2n s.vs_fmp) stk` by
+    (drule_all fmp_stage_frame_sites >> simp[]) >>
   gvs[fmp_stage_rel_def] >> irule fmp_dalloca_saved_extend >>
   simp[] >> conj_tac
   >- (rpt gen_tac >> Cases_on `k` >> Cases_on `v` >> strip_tac >>
