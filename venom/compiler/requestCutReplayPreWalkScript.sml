@@ -108,14 +108,19 @@ Proof
   rw[ctx_rq_upto_def] >> metis_tac[request_agree_except_trans]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem raw_safe_rq_upto_ctx_agree:
+  ctx_agree R C C' /\ C'.ctx_entry = C.ctx_entry /\
+  (!entry. C.ctx_entry = SOME entry ==> R entry) /\
+  (!fn. MEM fn C'.ctx_functions ==> MEM fn C.ctx_functions) /\
+  raw_safe_rq_upto D lo k C vs ==>
+  raw_safe_rq_upto D lo k C' vs
 Proof
   strip_tac >> fs[raw_safe_rq_upto_def] >>
   conj_tac
   >- (fs[ptr_discipline_rq_upto_def] >> conj_tac
       >- (qexists_tac `P` >> fs[EVERY_MEM]) >>
       rpt gen_tac >> strip_tac >>
-      drule_all frame_reachable_ctx_agree_back >> strip_tac >>
+      drule_all frame_reachable_while_ctx_agree_back >> strip_tac >>
       first_x_assum drule_all >> strip_tac >> simp[] >>
       strip_tac >> first_x_assum irule >>
       fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
@@ -127,16 +132,6 @@ Proof
   rpt strip_tac >>
   `raw_reachable vs C fn inst s` by metis_tac[raw_reachable_ctx_agree, ctx_agree_sym] >>
   metis_tac[raw_mem_ok_ctx_free, dload_offset_ok_ctx_free]
-QED
-*)
-Theorem raw_safe_rq_upto_ctx_agree:
-  ctx_agree R C C' /\ C'.ctx_entry = C.ctx_entry /\
-  (!entry. C.ctx_entry = SOME entry ==> R entry) /\
-  (!fn. MEM fn C'.ctx_functions ==> MEM fn C.ctx_functions) /\
-  raw_safe_rq_upto D lo k C vs ==>
-  raw_safe_rq_upto D lo k C' vs
-Proof
-  cheat
 QED
 
 Theorem ctx_rq_upto_ctx_agree:
