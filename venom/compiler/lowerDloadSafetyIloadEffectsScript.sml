@@ -19,7 +19,8 @@ Proof
   reverse conj_tac >- (qexists_tac `tn` >> simp[]) >>
   qexistsl_tac [`A`, `P`] >> simp[] >>
   gen_tac >> strip_tac >> conj_tac >- metis_tac[ld_inst_input_ir] >>
-  gvs[fn_ptr_ok_def] >> metis_tac[]
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fn_ptr_ok_non_setfmp >> simp[]
 QED
 
 Theorem ld_iload_vars[local]:
@@ -49,7 +50,8 @@ Proof
   `op_prov f.lf_H op1 = NONE` by
     (irule ld_vars_nonpointer_provenance >> simp[] >>
      qexistsl_tac [`A`, `P`] >> simp[] >>
-     gvs[fn_ptr_ok_def] >> metis_tac[MEM]) >>
+     `inst.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `word_agree_except (mem_word_taint tn.t_mem (w2n addr))
     (mload (w2n addr) f.lf_src) (mload (w2n addr) f.lf_tgt)` by
     (irule ld_memory_mload_access >> simp[] >>
