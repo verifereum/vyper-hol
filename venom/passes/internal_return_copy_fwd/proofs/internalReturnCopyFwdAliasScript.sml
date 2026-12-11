@@ -6,7 +6,7 @@ Ancestors
   venomMemProps basePtrProofs o1FrameLockstep ssaAvailablePred venomExecProofs venomWf rangeAnalysisProofs contextCodegenRel
   tailMergeStep venomInstProofs1 ptrDisciplineControl venomInstProps relation
   singleUseExpansionSupplySim occurrenceOrigin unitShapeDefs o1LowerDloadOccurrence occurrenceGeometry
-  lowerDloadDescriptorObservation frameAllocationHistory
+  lowerDloadDescriptorObservation frameAllocationHistory decodeStopReach
 
 Definition ircf_size_coherent_def:
   ircf_size_coherent fn s <=>
@@ -1930,7 +1930,14 @@ Proof
   simp[] >> metis_tac[bind_return_current_bb]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ircf_completed_bases_frames_reachable:
+  !vs C stk PG G tn fn inst s.
+    frame_reachable vs C stk PG G tn fn inst s ==>
+    EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
+    EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+    ptr_discipline lo C vs ==>
+    ircf_completed_bases fn s /\
+    EVERY (\f. ircf_completed_bases f.cf_fn f.cf_state) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
   >- (rpt strip_tac >> simp[] >>
@@ -1938,11 +1945,27 @@ Proof
   >- (rpt strip_tac >>
       `ircf_completed_bases fn s /\ EVERY (\f. ircf_completed_bases f.cf_fn f.cf_state) stk`
         by metis_tac[] >>
-      simp[] >> irule ircf_completed_bases_next >>
+      simp[] >>
+      rename1 `step_inst fuel C inst s = OK post` >>
       `ircf_alias_frames C stk fn inst s G` by
         metis_tac[ircf_alias_frames_reachable] >>
-      gvs[ircf_alias_frames_def] >>
-      metis_tac[EVERY_MEM, ptr_discipline_def])
+      drule_then strip_assume_tac ircf_alias_frames_current >>
+      `wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn` by metis_tac[EVERY_MEM] >>
+      Cases_on `inst.inst_opcode = MCOPY`
+      >- (`~(pure_decode_opcode inst.inst_opcode \/
+              MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+            fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+               decodeAbortDefsTheory.operand_only_opcode_def] >>
+          drule_all_then strip_assume_tac frame_reachable_nonwindow_ptr_state_ok >>
+          irule ircf_completed_bases_next >> simp[] >>
+          qexistsl_tac [`C`, `G`, `fuel`, `inst`, `lo`] >> simp[]) >>
+      `ircf_completed_bases fn (s with vs_inst_idx := SUC s.vs_inst_idx)` by
+        (irule ircf_completed_bases_noncopy_suc >>
+         gvs[active_inst_def] >> qexists_tac `bb` >> simp[] >>
+         irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
+      irule ircf_completed_bases_submap >>
+      qexists_tac `s with vs_inst_idx := SUC s.vs_inst_idx` >>
+      simp[] >> metis_tac[step_preserves_control_flow, step_inst_noninvoke_allocas_submap])
   >- (rpt strip_tac >>
       `ircf_completed_bases fn s /\ EVERY (\f. ircf_completed_bases f.cf_fn f.cf_state) stk`
         by metis_tac[] >>
@@ -1959,18 +1982,6 @@ Proof
   gvs[ircf_alias_frames_def, ircf_alias_saved_def] >>
   simp[] >> irule ircf_completed_bases_return >>
   metis_tac[EVERY_MEM]
-QED
-*)
-Theorem ircf_completed_bases_frames_reachable:
-  !vs C stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s ==>
-    EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
-    EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
-    ptr_discipline lo C vs ==>
-    ircf_completed_bases fn s /\
-    EVERY (\f. ircf_completed_bases f.cf_fn f.cf_state) stk
-Proof
-  cheat
 QED
 
 Theorem ircf_completed_bases_reachable:
