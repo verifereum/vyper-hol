@@ -152,6 +152,7 @@ Theorem focus_fmp_cut_point_memory:
   lookup_function fn.fn_name C.ctx_functions = SOME fn /\
   lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
   active_inst fn inst s /\ active_inst fn' ti t /\
+  inst.inst_opcode <> SETFMP /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   wf_function fn /\ make_ssa_input_ok fn /\ pre_fmp_ops fn /\
   fn.fn_fmp_signature = NONE /\ ptr_use_static_ok P (fn_pv P fn) inst /\
