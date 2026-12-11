@@ -105,12 +105,16 @@ Proof
   strip_tac >> suspend "ghost"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ld_focus_private_frame_successor[ghost]:
   `mem_inv dload_headroom_ok C vs /\ ptr_discipline_upto lo n C vs` by
     fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `taint_ok fn tn inst s` by
-    (drule_all (cj 2 concretizeLayoutCutSafeTheory.ptr_discipline_upto_at) >> simp[]) >>
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `dload_offset_ok C fn inst s` by
     (`raw_reachable vs C fn inst s` by metis_tac[ld_frame_raw_reachable] >>
      qpat_assum `o1_safe_upto _ _ _ _ _`
@@ -148,10 +152,6 @@ Resume ld_focus_private_frame_successor[ghost]:
   (impl_tac >- simp[]) >>
   disch_then (qx_choose_then `r1` (qx_choose_then `i` (qx_choose_then `Y` strip_assume_tac))) >>
   suspend "reset"
-QED
-*)
-Resume ld_focus_private_frame_successor[ghost]:
-  cheat
 QED
 
 Resume ld_focus_private_frame_successor[offset]:
