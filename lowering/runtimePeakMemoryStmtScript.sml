@@ -695,12 +695,6 @@ Proof
   peak_stage_tac [peak_stage_ctx]
 QED
 
-Theorem peak_bind_return_left[local]:
-  comp_bind (comp_return x) f = f x
-Proof
-  simp[FUN_EQ_THM, comp_bind_def, comp_return_def]
-QED
-
 Theorem peak_stage_bool_ops[local]:
   (!env aty ex. peak_expr_stage {} {} (cfn env aty ex)) ==>
   !es t p. exit IN t ==> peak_expr_stage t p (compile_bool_chain_ops cfn ce aand v exit es)
@@ -710,7 +704,7 @@ Proof
   Cases_on `es` >-
     (simp[compile_bool_chain_ops_def] >> peak_stage_tac [peak_stage_lower_value]) >>
   Cases_on `aand` >>
-  simp[compile_bool_chain_ops_def, comp_ignore_bind_def, comp_bind_assoc, peak_bind_return_left] >>
+  simp[compile_bool_chain_ops_def, comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
   peak_stage_tac [peak_stage_lower_value]
 QED
 
@@ -2116,7 +2110,7 @@ Theorem peak_stmt_stage_slot_loop[local]:
 Proof
   strip_tac >>
   simp[begin_slot_loop_def, end_slot_loop_def, comp_ignore_bind_def,
-       comp_bind_assoc, peak_bind_return_left] >> peak_stmt_stage_tac []
+       comp_bind_assoc, fragFuelTheory.comp_bind_return] >> peak_stmt_stage_tac []
 QED
 
 Theorem peak_stmt_stage_slot_loop_clear[local]:
@@ -2442,11 +2436,11 @@ Theorem peak_stmt_stage_augassign[local]:
 Proof
   peak_stmt_gate_setup [] >> simp[Once compile_stmt_def] >>
   irule peak_stmt_bind >> reverse conj_tac >- simp[] >>
-  qx_gen_tac `ref_result` >> simp[peak_bind_return_left] >>
+  qx_gen_tac `ref_result` >> simp[fragFuelTheory.comp_bind_return] >>
   Cases_on `FST (SND ref_result)` >> simp[]
   >- simp[peak_stmt_stage_emit, peak_extend_window_targets_mk_inst] >>
   rename1 `FST (SND ref_result) = SOME l` >> Cases_on `l` >>
-  peak_stmt_stage_tac [peak_bind_return_left]
+  peak_stmt_stage_tac [fragFuelTheory.comp_bind_return]
 QED
 
 Theorem peak_stmt_stage_append[local]:

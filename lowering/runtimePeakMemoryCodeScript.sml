@@ -1752,12 +1752,6 @@ Proof
   irule peak_copy_stage_keep_ignore >> simp[peak_copy_stage_branch_ops]
 QED
 
-Theorem peak_copy_bind_return[local]:
-  comp_bind (comp_return x) f = f x
-Proof
-  simp[FUN_EQ_THM, comp_bind_def, comp_return_def]
-QED
-
 Theorem peak_slot_loop_expand[local]:
   (do loop <- begin_slot_loop prefix nwords;
       copy_body (FST loop);
@@ -1782,7 +1776,7 @@ Theorem peak_slot_loop_expand[local]:
    od)
 Proof
   simp[begin_slot_loop_def, end_slot_loop_def, comp_ignore_bind_def,
-       comp_bind_assoc, peak_copy_bind_return]
+       comp_bind_assoc, fragFuelTheory.comp_bind_return]
 QED
 
 Theorem peak_slot_loop_copy_action[local]:
@@ -2087,7 +2081,7 @@ Theorem peak_extend_array_split[local]:
 Proof
   simp[compile_extend_array_def, stage_extend_source_def, peak_extend_size_def,
        peak_extend_stage_copy_def, peak_extend_stage_body_def, peak_extend_finish_copy_def,
-       comp_ignore_bind_def, comp_bind_assoc, peak_copy_bind_return]
+       comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return]
 QED
 
 Theorem peak_extend_prefix_action[local,simp]:
