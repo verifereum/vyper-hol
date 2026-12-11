@@ -221,18 +221,6 @@ Proof
 QED
 
 (* Observed bytes below the dynamic region lie in a live cache. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `?stk PG G tn fn inst s oms om hs h.
-     EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h` by
-    (Cases_on `EL j (q0::qs)` >> simp[]) >>
-  `a IN joint_reads (EL j (q0::qs)) /\ ~in_revert_forward fn s` by
-    gvs[joint_observed_read_def, joint_read_exempt_def] >>
-  drule_all joint_read_owner_birth_above_upto >> strip_tac >>
-  first_x_assum (qspec_then `j` mp_tac) >> simp[] >> metis_tac[]
-QED
-*)
 Theorem joint_observed_read_cached_upto:
   joint_trace vs0 C q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
   ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca C ==> a < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
@@ -240,7 +228,17 @@ Theorem joint_observed_read_cached_upto:
   ?d owner aid b sz. activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
     b <= a /\ a < b + sz
 Proof
-  cheat
+  strip_tac >>
+  `?stk PG G tn fn inst s oms om hs h.
+     EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h` by
+    (Cases_on `EL j (q0::qs)` >> simp[]) >>
+  `a IN joint_reads (EL j (q0::qs)) /\
+   ~in_revert_forward fn s /\ ~decode_read_at fn inst s` by
+    gvs[joint_observed_read_def, joint_read_exempt_def,
+        contextCodegenRelTheory.mem_check_exempt_def] >>
+  `~(decode_stop G tn fn s /\ decode_read_at fn inst s)` by simp[] >>
+  drule_all joint_read_owner_birth_above_upto >> strip_tac >>
+  first_x_assum (qspec_then `j` mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem joint_observed_read_cached:
