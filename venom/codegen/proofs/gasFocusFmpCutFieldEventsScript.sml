@@ -145,7 +145,7 @@ Theorem fmp_cut_event_point[local]:
   (!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
      access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
      (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-          ptr_use_static_ok P (fn_pv P fn) inst)) /\
+          (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))) /\
   ~vs.vs_halted /\
   frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   active_inst fn inst s ==>
@@ -155,7 +155,7 @@ Theorem fmp_cut_event_point[local]:
   fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\ ~s.vs_halted /\
   access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
   (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-       ptr_use_static_ok P (fn_pv P fn) inst)
+       (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))
 Proof
   strip_tac >>
   drule_all frame_reachable_raw_certificate >> strip_tac >>
@@ -360,7 +360,7 @@ Triviality fmp_cut_event_static:
      gas_cut n vs s ==>
      access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
      (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-          ptr_use_static_ok P (fn_pv P fn) inst)) ==>
+          (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))) ==>
   !stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s /\
      gas_cut n vs s ==> ?P. fn_static_ptr_ok P fn
 Proof
@@ -378,7 +378,7 @@ Theorem fmp_cut_event_completed[local]:
   (!stk PG G tn fn inst s. frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
      access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
      (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-          ptr_use_static_ok P (fn_pv P fn) inst)) /\
+          (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))) /\
   taint_within_upto D n C3 vs /\
   (!stk PG G tn fn inst s.
     frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
@@ -522,6 +522,8 @@ Proof
             `DRESTRICT sm {key | FST key + SND key <= w2n post.vs_fmp /\
                                  sm ' key <> (r.fr_lo,r.fr_site)}`, `lo`, `t`] >>
           simp[gas_events_step_plain]) >>
+      qpat_assum `i.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ i`
+        (drule_then assume_tac) >>
       Cases_on `i.inst_opcode = DALLOCA`
       >- (drule_at (Pat `fmp_stage_rel_with_marks _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`)
             focus_fmp_cut_restore_prefix >>
@@ -658,6 +660,9 @@ Proof
          drule step_inst_intret_opcodes >>
          simp[NoAsms, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
          disch_then (REPEAT_TCL DISJ_CASES_THEN (fn th => simp[th]))) >>
+      `ie'.inst_opcode <> SETFMP` by simp[] >>
+      qpat_assum `ie'.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ ie'`
+        (drule_then assume_tac) >>
       qpat_assum `fmp_stage_rel_with_marks D C4 sme _ _ _ T (_::_) _ Ge tne callee sr le te _`
         (mp_then (Pat `fmp_stage_rel_with_marks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
           (drule_at (Pat `frame_reachable _ _ _ _ _ _ _ _ _`) o SRULE [])
@@ -720,6 +725,9 @@ Proof
       simp[] >> (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
       `terminates (OK post)` by simp[terminates_def] >>
       drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
+      `i.inst_opcode <> SETFMP` by fs[MEM] >>
+      qpat_assum `i.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ i`
+        (drule_then assume_tac) >>
       drule_all focus_fmp_jump_point >> strip_tac >>
       `i.inst_opcode <> INVOKE /\ i.inst_opcode <> GAS` by fs[] >>
       `qe = JointConfig stk PG G tn fn i s oms om hs h` by
@@ -815,6 +823,9 @@ Proof
       disch_then (qspecl_then [`vs`, `rp`, `n`, `i`, `C`] mp_tac) >>
       simp[] >> (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
       drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
+      `i.inst_opcode <> SETFMP` by simp[] >>
+      qpat_assum `i.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ i`
+        (drule_then assume_tac) >>
       drule_all fmp_focus_ret_point >>
       disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
         (qx_choosel_then [`ret_idx`, `jr`] (MAP_EVERY assume_tac o CONJUNCTS)))) >>
@@ -910,6 +921,9 @@ Proof
         metis_tac[lowerDloadNormalJumpTheory.ld_successful_terminator_branch] >>
       `C3.ctx_entry = SOME fn.fn_name ==>
         !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom` by metis_tac[] >>
+      `i.inst_opcode <> SETFMP` by fs[MEM] >>
+      qpat_assum `i.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ i`
+        (drule_then assume_tac) >>
       mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `fn` |-> `fn`, `fn'` |-> `fn4`,
           `P` |-> `P`, `bi` |-> `i`, `inst` |-> `inst'`, `vs` |-> `vs`, `v` |-> `v`,
           `eom` |-> `eom`, `sb` |-> `si`, `tb` |-> `te`, `s1` |-> `s1`,
@@ -983,7 +997,7 @@ Theorem fmp_cut_event_prefix:
   (!stk PG G tn fn inst s. frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
      access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
      (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-          ptr_use_static_ok P (fn_pv P fn) inst)) /\
+          (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))) /\
   taint_within_upto D n C3 vs /\
   (!stk PG G tn fn inst s.
     frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
@@ -1198,6 +1212,9 @@ Resume fmp_cut_event_prefix[run_next]:
   `fn4.fn_name = fn.fn_name` by metis_tac[lookup_function_name] >>
   `C3.ctx_entry = SOME fn.fn_name ==>
     !l ending. FLOOKUP fn.fn_bb_eom l = SOME ending ==> ending <= eom` by metis_tac[] >>
+  `i.inst_opcode <> SETFMP` by fs[MEM] >>
+  qpat_assum `i.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ i`
+    (drule_then assume_tac) >>
   mp_tac (Q.INST [`C` |-> `C3`, `C'` |-> `C4`, `fn` |-> `fn`, `fn'` |-> `fn4`,
       `P` |-> `P`, `bi` |-> `i`, `inst` |-> `inst'`, `vs` |-> `vs`, `v` |-> `v`,
       `eom` |-> `eom`, `sb` |-> `si`, `tb` |-> `te`, `s1` |-> `s1`,
@@ -1241,7 +1258,7 @@ Theorem focus_fmp_cut_prefix_events_fields:
     frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>
     access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
     (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-         ptr_use_static_ok P (fn_pv P fn) inst)) /\
+         (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))) /\
   taint_within_upto D n C3 vs /\
   (!stk PG G tn fn inst s.
     frame_reachable vs C3 stk PG G tn fn inst s /\ gas_cut n vs s ==>

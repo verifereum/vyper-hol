@@ -341,7 +341,7 @@ val cut_fields = ``
     frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
     access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
     allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
-    (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+    (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
          FDOM G SUBSET fn_pv P fn)``;
 
 Triviality cut_fields_static:
@@ -398,7 +398,7 @@ Theorem cut_source_points:
        IS_SOME (lookup_var v s)) /\
   access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
   allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
-  (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+  (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
        FDOM G SUBSET fn_pv P fn)
 Proof
   strip_tac >>
@@ -517,6 +517,8 @@ Proof
   qpat_x_assum `u = t` SUBST_ALL_TAC >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  qpat_assum `inst.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ inst`
+    (drule_then assume_tac) >>
   drule cut_fields_static >> strip_tac >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
   `opaque_use_ok fn` by fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
@@ -701,6 +703,8 @@ Proof
   qpat_x_assum `u = t` SUBST_ALL_TAC >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  qpat_assum `inst.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ inst`
+    (drule_then assume_tac) >>
   drule cut_fields_static >> strip_tac >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
   `?m l. fmp_stage_rel_with_marks D C4 m (w2n root4.vs_initial_fmp) (w2n fmp) eom T
@@ -957,6 +961,8 @@ Proof
   qpat_x_assum `u = t` SUBST_ALL_TAC >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  qpat_assum `inst.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ inst`
+    (drule_then assume_tac) >>
   drule cut_fields_static >> strip_tac >>
   drule cut_fields_static >> strip_tac >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
@@ -1394,6 +1400,8 @@ Proof
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_then assume_tac fmp_stage_rel_with_marks_imp >>
   drule_all cut_source_points >> strip_tac >>
+  qpat_assum `inst.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ inst`
+    (drule_then assume_tac) >>
   drule cut_fields_static >> strip_tac >>
   `ssa_form fn` by metis_tac[lookup_function_MEM, EVERY_MEM] >>
   `opaque_use_ok fn` by fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
@@ -1568,6 +1576,8 @@ Proof
   qpat_x_assum `u = t` SUBST_ALL_TAC >>
   `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
   drule_all cut_source_points >> strip_tac >>
+  qpat_assum `inst.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ inst`
+    (drule_then assume_tac) >>
   drule cut_fields_static >> strip_tac >>
   `opaque_use_ok fn /\ all_reachable fn` by
     fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def, make_ssa_input_ok_def] >>
@@ -2667,6 +2677,8 @@ Proof
       qpat_x_assum `t = u` SUBST_ALL_TAC >>
       `root3.vs_vars = FEMPTY /\ ~root3.vs_halted` by fs[o1_initial_state_ok_def] >>
       drule_all cut_source_points >> strip_tac >>
+      qpat_assum `inst.inst_opcode <> SETFMP ==> ptr_use_static_ok _ _ inst`
+        (drule_then assume_tac) >>
       drule fmp_stage_rel_with_marks_imp >> strip_tac >>
       drule_all focus_fmp_cut_point_memory >> simp[NoAsms]) >>
   drule_all focus_fmp_cut_tail_observation >>

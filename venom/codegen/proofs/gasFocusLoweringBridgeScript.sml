@@ -3,7 +3,7 @@ Ancestors
   gasFocusConcretizeCutFrameAccess gasFocusConcretizeCutFrameSupport
   gasFocusConcretizeCutTaintWithin gasFocusLayoutStaticPrefixEvents
   gasFocusFmpCutFieldMemory gasFocusFmpCutFieldEvents concretizeStageShape
-  concretizeStageBlockEnd
+  concretizeStageBlockEnd o1LowerDloadClosure ptrDiscipline pointerConfinedDefs list
   o1ComposeSupport gasFocusConcretizeCutCoverage o1PassContract o1SafeUpto
   unitTransformDefs lowerDloadDefs unitMemInv venomPassSchedule venomPassDispatcher
 
@@ -54,6 +54,14 @@ Proof
   `EVERY (\fn. fn.fn_eom = NONE) C2.ctx_functions /\ fmp_free_ctx C2` by
     fs[o1_ptr_safe_upto_def] >>
   drule_all_then assume_tac concretize_stage_ssa_form >>
+  `EVERY (\fn. EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn)
+       (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) C2.ctx_functions` by
+    (qpat_assum `o1_ptr_safe_upto D lo n C2 root3`
+       (strip_assume_tac o REWRITE_RULE [o1_ptr_safe_upto_def, ptr_discipline_upto_def]) >>
+     simp[EVERY_MEM] >> rpt strip_tac >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule affine_pointer_ops_empty_roots >>
+     qexists_tac `P` >> fs[fn_ptr_ok_def]) >>
   drule_all_then assume_tac concretize_stage_fmp_free >>
   drule_all_then assume_tac concretize_stage_callee_first >>
   `max_live_eom C4 = SOME eom` by
@@ -74,12 +82,12 @@ Proof
       frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
       access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
       allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
-      (?P. fn_static_ptr_ok P fn /\ ptr_use_static_ok P (fn_pv P fn) inst /\
+      (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
            FDOM G SUBSET fn_pv P fn)` by
     (rpt gen_tac >> strip_tac >>
      drule_all_then strip_assume_tac focus_concretize_cut_frame_access >>
      drule_all_then strip_assume_tac focus_concretize_cut_frame_support_ptr_safe >>
-     simp[] >> goal_assum drule >> simp[]) >>
+     simp[] >> qexists_tac `P` >> simp[] >> metis_tac[]) >>
   qabbrev_tac `s3 = root3 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
   qabbrev_tac `s4 = root4 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
   `s3 = root3 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
@@ -113,7 +121,7 @@ Proof
       frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
       access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
       (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-           ptr_use_static_ok P (fn_pv P fn) inst)` by metis_tac[] >>
+           (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))` by metis_tac[] >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `C3` |-> `C3`, `C4` |-> `C4`,
     `v` |-> `root4`, `vs` |-> `root3`, `fmp` |-> `fmp`, `eom` |-> `eom`,
     `D` |-> `D`, `n` |-> `n`, `names` |-> `names`, `name` |-> `nm`,
