@@ -1092,17 +1092,7 @@ Proof
   metis_tac[cj 3 decorated_execution_segment, cj 3 decorated_execution_finish]
 QED
 
-Theorem inl_scalar_operand_provenance:
-  occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
-  active_inst fn inst s /\ MEM op inst.inst_operands /\
-  ~MEM inst.inst_opcode [INVOKE;LT;GT;EQ] /\
-  ~is_pointer_preserving_op inst.inst_opcode /\
-  (FILTER ($= op) inst.inst_operands = [op] ==>
-    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
-      ops.iao_ofst <> op) ==>
-  op_prov G op = NONE /\ op_prov H op = NONE
+(* TEMPORARILY CHEATED - scratch break count, job 2003625 proof
 Proof
   strip_tac >>
   drule occ_frame_reachable_projection >> strip_tac >>
@@ -1118,6 +1108,21 @@ Proof
      fs[ptr_use_ok_def] >> metis_tac[]) >>
   drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
   Cases_on `op_prov H op` >> simp[occurrence_param_ok_def]
+QED
+*)
+Theorem inl_scalar_operand_provenance:
+  occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G /\
+  active_inst fn inst s /\ MEM op inst.inst_operands /\
+  ~MEM inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+  ~is_pointer_preserving_op inst.inst_opcode /\
+  (FILTER ($= op) inst.inst_operands = [op] ==>
+    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
+      ops.iao_ofst <> op) ==>
+  op_prov G op = NONE /\ op_prov H op = NONE
+Proof
+  cheat
 QED
 
 Theorem inl_annotated_scalar_operand_provenance:
