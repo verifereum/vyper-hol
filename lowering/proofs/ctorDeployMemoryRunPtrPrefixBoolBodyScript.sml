@@ -1733,7 +1733,6 @@ Resume prefix_bool_body_paired[trace_apply]:
   metis_tac[isPREFIX_TRANS]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume prefix_bool_body_paired[terminal_block]:
   qpat_x_assum `ptr_safe_block D lo f ctx fn PG (EL N gs) _ _ _ ==> _` irule >>
   `get_instruction bb (k+N) = SOME (EL N insns)` by
@@ -1756,11 +1755,9 @@ Resume prefix_bool_body_paired[terminal_block]:
   qpat_x_assum `Abbrev (insns = _)` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >>
   Cases_on `w2n w < 2` >> simp[] >> rpt strip_tac >>
-  simp[Once ptr_safe_block_def] >> simp[is_terminator_def]
-QED
-*)
-Resume prefix_bool_body_paired[terminal_block]:
-  cheat
+  simp[Once ptr_safe_block_def] >> simp[is_terminator_def] >>
+  qpat_assum `!f. _ /\ _` (qspec_then `f` strip_assume_tac) >>
+  fs[ptr_safe_step_def, ptr_inst_ok_def]
 QED
 
 Finalise prefix_bool_body_paired
