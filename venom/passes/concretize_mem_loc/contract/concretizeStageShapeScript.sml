@@ -10,7 +10,7 @@ Theory concretizeStageShape
 Ancestors
   concretizeStepStructure concretizeStepShape o1PassContract stackPlanGen concretizeMemLocDefs venomPassDispatcher venomPassSchedule venomFnScheduleRunner cfgWf
   staticLayoutFoldProofs staticLayoutDefs passSharedDefs venomWf passSimulationDefs list rich_list combin venomInst
-  passTransform fmpRestoreCheck ptrDiscipline pointerConfinedDefs
+  passTransform fmpRestoreCheck fmpRestoreEraseProps ptrDiscipline pointerConfinedDefs
 
 Theorem concretize_inst_positions_outputs[local]:
   (inst.inst_opcode = ALLOCA ==>
@@ -694,34 +694,75 @@ Proof
   IF_CASES_TAC >> simp[] >> strip_tac >> gvs[]
 QED
 *)
+Theorem concretize_positions_dalloca_definition[local]:
+  FILTER (\i. MEM v i.inst_outputs) insts = [alloc] /\
+  alloc.inst_opcode = DALLOCA ==>
+  FILTER (\i. MEM v i.inst_outputs)
+    (FILTER (\i. i.inst_opcode <> NOP)
+      (MAP (concretize_inst_with_positions p) insts)) = [alloc]
+Proof
+  strip_tac >>
+  qpat_x_assum `FILTER _ _ = [_]`
+    (strip_assume_tac o REWRITE_RULE [FILTER_EQ_CONS]) >>
+  gvs[MAP_APPEND, FILTER_APPEND, concretize_inst_with_positions_def] >>
+  `!l. FILTER (\i. MEM v i.inst_outputs) l = [] ==>
+       FILTER (\i. MEM v i.inst_outputs)
+         (FILTER (\i. i.inst_opcode <> NOP)
+           (MAP (concretize_inst_with_positions p) l)) = []` by
+    (simp[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER, MEM_MAP] >>
+     metis_tac[concretizeStepRetpcTheory.concretize_positions_outputs]) >>
+  simp[]
+QED
+
+Theorem concretize_positions_pre_fmp_syntax_ok[local]:
+  pre_fmp_syntax_ok fn ==>
+  pre_fmp_syntax_ok (concretize_function_with_positions p fn)
+Proof
+  strip_tac >> simp[pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  rpt strip_tac >>
+  drule concretizeStepRetpcTheory.concretize_positions_fn_preimage >>
+  disch_then (qx_choose_then `oldi` strip_assume_tac) >> gvs[] >>
+  Cases_on `oldi.inst_opcode = ALLOCA`
+  >- (simp[concretize_inst_with_positions_def] >> rpt CASE_TAC >>
+      simp[pre_fmp_opcode_def, mk_assign_inst_def, mk_nop_inst_def]) >>
+  simp[concretize_inst_with_positions_def] >>
+  Cases_on `oldi.inst_opcode = SETFMP`
+  >- (drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+      simp[concretize_positions_insts] >>
+      drule_all concretize_positions_dalloca_definition >> simp[]) >>
+  qpat_x_assum `pre_fmp_syntax_ok fn` mp_tac >>
+  simp[pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  disch_then (qspec_then `oldi` mp_tac) >> simp[]
+QED
+
+Theorem concretize_function_in_context_pre_fmp_syntax_ok:
+  concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' /\
+  pre_fmp_syntax_ok fn ==>
+  pre_fmp_syntax_ok fn'
+Proof
+  strip_tac >>
+  Cases_on `fn.fn_eom`
+  >- (drule_all concretize_function_fresh_positions >> strip_tac >>
+      `fn_insts fn' =
+       fn_insts (concretize_function_with_positions layout.cl_positions fn)`
+        by (Cases_on `ctx.ctx_entry = SOME fn.fn_name` >>
+            simp[fn_insts_def, apply_context_concretize_layout_def,
+                 apply_concretize_layout_def]) >>
+      mp_tac (Q.INST [`p` |-> `layout.cl_positions`]
+        concretize_positions_pre_fmp_syntax_ok) >>
+      simp[pre_fmp_syntax_ok_def]) >>
+  gvs[concretize_function_fuel_in_context_def, fn_has_static_layout_def]
+QED
+
 Theorem concretize_step_pre_fmp_syntax_ok:
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
   pre_fmp_syntax_ok fn /\
   (EXISTS (\i. i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) (fn_insts fn) ==> affine_pointer_ops fn (ptr_roots (K {}) fn)) ==>
   pre_fmp_syntax_ok out.fpo_function
 Proof
-  strip_tac >>
-  `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
-     observed.cu_context observed.cu_context.ctx_global_reserved fn =
-   SOME out.fpo_function`
-    by (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
-        simp[fn_pass_step_def, execute_configured_fn_pass_concretize] >>
-        Cases_on `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
-          observed.cu_context observed.cu_context.ctx_global_reserved fn` >>
-        simp[] >> strip_tac >> gvs[]) >>
-  Cases_on `fn.fn_eom`
-  >- (drule_all concretize_function_fresh_positions >> strip_tac >>
-      `fn_insts out.fpo_function =
-       fn_insts (concretize_function_with_positions layout.cl_positions fn)`
-        by (Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >>
-            simp[fn_insts_def, apply_context_concretize_layout_def,
-                 apply_concretize_layout_def]) >>
-      simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
-      ho_match_mp_tac concretize_positions_opcode_every >>
-      simp[GSYM fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
-  qpat_x_assum `concretize_function_fuel_in_context _ _ _ _ = _` mp_tac >>
-  simp[concretize_function_fuel_in_context_def, fn_has_static_layout_def] >>
-  strip_tac >> gvs[]
+  simp[fn_pass_step_def, execute_configured_fn_pass_concretize, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  drule_all concretize_function_in_context_pre_fmp_syntax_ok >> simp[]
 QED
 
 Theorem concretize_stage_fmp_free:
@@ -739,7 +780,8 @@ Proof
   >- (gvs[fn_pass_step_def, fn_pass_effects_hold_def,
           fn_abi_effect_holds_def, fn_pass_abi_effect_def,
           fn_pass_tag_def, fn_fmp_convention_eq_def]) >>
-  irule concretize_step_pre_fmp_syntax_ok >> metis_tac[]
+  irule concretize_step_pre_fmp_syntax_ok >>
+  fs[EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem concretize_stage_callee_first:
