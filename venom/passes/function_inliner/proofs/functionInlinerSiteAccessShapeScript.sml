@@ -36,23 +36,6 @@ Proof
   Cases_on `topics` >> gvs[]
 QED
 
-(* Proof before the SETFMP redraft - scratch break count, job 2005992 proof
-Proof
-  strip_tac >>
-  `ti.inst_opcode <> DRET` by
-    (drule active_inst_mem_fn_insts >> strip_tac >>
-     fs[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
-     metis_tac[pre_fmp_opcode_def, MEM]) >>
-  Cases_on `writing` >> gvs[]
-  >- (Cases_on `mem_write_ops ti` >> gvs[] >>
-      drule_all (SIMP_RULE (srw_ss()) []
-        (Q.INST [`ops` |-> `inst.inst_operands`] source_memory_write_ranges_nonwriter)) >>
-      disch_then (qspec_then `t` assume_tac) >> fs[]) >>
-  Cases_on `mem_read_ops ti` >> gvs[] >>
-  drule_all source_memory_read_ranges_nonreader >>
-  disch_then (qspec_then `t` assume_tac) >> fs[]
-QED
-*)
 Theorem inline_site_access_range_descriptor:
   fmp_free_ctx C /\ MEM fn C.ctx_functions /\ active_inst fn ti t /\
   MEM (off,len) ((if writing then source_memory_write_ranges
@@ -62,9 +45,8 @@ Theorem inline_site_access_range_descriptor:
 Proof
   strip_tac >>
   `ti.inst_opcode <> DRET` by
-    (drule active_inst_mem_fn_insts >> strip_tac >>
-     fs[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
-     metis_tac[fmpRestoreCheckTheory.pre_fmp_opcode_def, MEM]) >>
+    (drule_all inl_active_pre_fmp >>
+     strip_tac >> gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   Cases_on `writing` >> gvs[]
   >- (Cases_on `mem_write_ops ti` >> gvs[] >>
       drule_all (SIMP_RULE (srw_ss()) []
