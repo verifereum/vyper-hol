@@ -149,10 +149,19 @@ Proof
   simp[rewrite_inline_param_prefix, LIST_EQ_REWRITE, indexedListsTheory.EL_MAPi, EL_MAP]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+Theorem inline_ptr_canonical_parts[local]:
+  canonical_param_prefix fn /\ IS_SOME (fn_retpc_param fn) /\ fn_ptr_ok P fn ==>
+  ?entry rest users pc body.
+    fn.fn_blocks = entry::rest /\ entry.bb_instructions = users ++ [pc] ++ body /\
+    LENGTH (get_params (fn_entry_insts fn)) = SUC (LENGTH users) /\
+    EVERY (\i. i.inst_opcode = PARAM) users /\ pc.inst_opcode = RETPC_PARAM /\
+    param_insts_from 0 (users ++ [pc]) /\ no_param_insts body /\
+    EVERY (\bb. no_param_insts bb.bb_instructions) rest
 Proof
   strip_tac >>
-  `!i. MEM i (fn_insts fn) ==> i.inst_opcode <> FMP_PARAM` by fs[fn_ptr_ok_def] >>
+  `!i. MEM i (fn_insts fn) ==> i.inst_opcode <> FMP_PARAM` by
+    (rpt strip_tac >> `i.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   qpat_x_assum `canonical_param_prefix fn`
     (strip_assume_tac o REWRITE_RULE [canonical_param_prefix_iff])
   >- (gvs[fn_entry_insts_def, entry_block_def] >>
@@ -167,18 +176,6 @@ Proof
     (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >>
      qexists_tac `entry` >> simp[]) >>
   metis_tac[]
-QED
-*)
-Theorem inline_ptr_canonical_parts[local]:
-  canonical_param_prefix fn /\ IS_SOME (fn_retpc_param fn) /\ fn_ptr_ok P fn ==>
-  ?entry rest users pc body.
-    fn.fn_blocks = entry::rest /\ entry.bb_instructions = users ++ [pc] ++ body /\
-    LENGTH (get_params (fn_entry_insts fn)) = SUC (LENGTH users) /\
-    EVERY (\i. i.inst_opcode = PARAM) users /\ pc.inst_opcode = RETPC_PARAM /\
-    param_insts_from 0 (users ++ [pc]) /\ no_param_insts body /\
-    EVERY (\bb. no_param_insts bb.bb_instructions) rest
-Proof
-  cheat
 QED
 
 Definition inline_ptr_bind_def:
@@ -802,23 +799,20 @@ Proof
   simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999895 proof
-Proof
-  strip_tac >>
-  `j.inst_opcode <> RETFMP /\ ptr_use_ok P (fn_pv P fn) j` by fs[fn_ptr_ok_def] >>
-  gvs[] >>
-  qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-  simp[ptr_use_ok_def, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
-       memLocDefsTheory.mem_write_ops_def, memLocDefsTheory.mem_read_ops_def] >>
-  metis_tac[]
-QED
-*)
 Theorem inline_ptr_return_nonpointer[local]:
   fn_ptr_ok P fn /\ MEM j (fn_insts fn) /\
   (j.inst_opcode = RET \/ j.inst_opcode = RETFMP) /\ MEM (Var x) j.inst_operands ==>
   x NOTIN fn_pv P fn
 Proof
-  cheat
+  strip_tac >>
+  `j.inst_opcode <> RETFMP /\ ptr_use_ok P (fn_pv P fn) j` by
+    (`j.inst_opcode <> SETFMP` by gvs[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
+  gvs[] >>
+  qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
+  simp[ptr_use_ok_def, pointerConfinedDefsTheory.is_pointer_preserving_op_def,
+       memLocDefsTheory.mem_write_ops_def, memLocDefsTheory.mem_read_ops_def] >>
+  metis_tac[]
 QED
 
 Theorem inline_ptr_binding_origin[local]:
@@ -895,7 +889,24 @@ QED
 (* Roots in the caller are unchanged. Allocations become fresh roots; a
    callee pointer parameter contributes only if its actual is reached from A. *)
 
-(* TEMPORARILY CHEATED - scratch break count, job 2000127 proof
+Theorem inline_one_site_ptr_closure:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
+  call = EL i (EL b caller.fn_blocks).bb_instructions /\
+  decode_invoke call = SOME (callee.fn_name,users) /\
+  canonical_param_prefix callee /\ IS_SOME (fn_retpc_param callee) /\
+  fn_ptr_ok P caller /\ fn_ptr_ok P callee /\
+  LENGTH (fn_entry_insts callee) < dimword (:256) /\
+  LENGTH users + 1 = LENGTH (get_params (fn_entry_insts callee)) /\
+  (!j v. MEM j (fn_insts caller) /\ (MEM v j.inst_outputs \/ MEM (Var v) j.inst_operands) ==>
+    !s. v <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+  A SUBSET ptr_roots P out ==>
+  pointer_derived_vars out A =
+    pointer_derived_vars caller (A INTER ptr_roots P caller) UNION
+    IMAGE (STRCAT (inline_prefix ist.is_inline_count))
+      (pointer_derived_vars callee (inline_ptr_splice_seeds P callee
+        (STRCAT (inline_prefix ist.is_inline_count)) A users
+        (pointer_derived_vars caller (A INTER ptr_roots P caller))))
 Proof
   strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
@@ -930,7 +941,9 @@ Proof
      qexists_tac `P` >> simp[INTER_SUBSET]) >>
   `MEM call (fn_insts caller) /\ call.inst_opcode = INVOKE` by
     metis_tac[inline_ptr_call_insts] >>
-  `ptr_use_ok P (fn_pv P caller) call` by fs[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P caller) call` by
+    (`call.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `!u k. u IN V /\ k < LENGTH users /\ EL k users = Var u ==> k IN P callee.fn_name` by
     (qpat_x_assum `ptr_use_ok _ _ _` mp_tac >> simp[ptr_use_ok_def] >> metis_tac[SUBSET_DEF]) >>
   `!u x. u IN V ==> (inline_ptr_binding_edge callee args u x <=>
@@ -967,28 +980,6 @@ Proof
       metis_tac[]) >>
   qpat_x_assum `A SUBSET _` mp_tac >>
   simp[SUBSET_DEF, Abbr `B`, inline_ptr_splice_seeds_def] >> metis_tac[]
-QED
-*)
-Theorem inline_one_site_ptr_closure:
-  inline_one_site caller callee site ist = SOME (out,ist') /\
-  find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i) /\
-  call = EL i (EL b caller.fn_blocks).bb_instructions /\
-  decode_invoke call = SOME (callee.fn_name,users) /\
-  canonical_param_prefix callee /\ IS_SOME (fn_retpc_param callee) /\
-  fn_ptr_ok P caller /\ fn_ptr_ok P callee /\
-  LENGTH (fn_entry_insts callee) < dimword (:256) /\
-  LENGTH users + 1 = LENGTH (get_params (fn_entry_insts callee)) /\
-  (!j v. MEM j (fn_insts caller) /\ (MEM v j.inst_outputs \/ MEM (Var v) j.inst_operands) ==>
-    !s. v <> STRCAT (inline_prefix ist.is_inline_count) s) /\
-  A SUBSET ptr_roots P out ==>
-  pointer_derived_vars out A =
-    pointer_derived_vars caller (A INTER ptr_roots P caller) UNION
-    IMAGE (STRCAT (inline_prefix ist.is_inline_count))
-      (pointer_derived_vars callee (inline_ptr_splice_seeds P callee
-        (STRCAT (inline_prefix ist.is_inline_count)) A users
-        (pointer_derived_vars caller (A INTER ptr_roots P caller))))
-Proof
-  cheat
 QED
 
 Theorem inline_ptr_map_var[local]:
