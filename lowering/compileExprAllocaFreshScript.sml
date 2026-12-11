@@ -487,17 +487,27 @@ Proof
             alloca_suffix_store_memory, alloca_suffix_return])
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem alloca_suffix_merge_else_edge[local]:
+  !xs ys a. alloca_suffix k a (SND (merge_else_edge xs ys a))
 Proof
-  strip_tac >> simp[compile_expr_body_def] >>
-  rpt (ho_match_mp_tac alloca_suffix_pair_bind_floor >>
-       simp[alloca_suffix_lower_value, alloca_suffix_fresh_var,
-            alloca_suffix_fresh_label, alloca_suffix_emit_inst,
-            alloca_suffix_new_block, alloca_suffix_ifexp_arm] >>
-       rpt strip_tac) >>
-  IF_CASES_TAC >> simp[alloca_suffix_refl]
+  Induct_on `xs` >> Cases_on `ys` >> simp[merge_else_edge_def] >>
+  rpt gen_tac >> ho_match_mp_tac alloca_suffix_bind >> conj_tac
+  >- (gen_tac >> IF_CASES_TAC >> simp[] >>
+      ho_match_mp_tac alloca_suffix_bind >> simp[] >>
+      rpt gen_tac >> ho_match_mp_tac alloca_suffix_ignore_bind >>
+      simp[alloca_suffix_emit_inst]) >>
+  rpt gen_tac >> ho_match_mp_tac alloca_suffix_bind >> simp[]
 QED
-*)
+
+Theorem alloca_suffix_merge_then_edge[local]:
+  !vs xs a. alloca_suffix k a (SND (merge_then_edge vs xs a))
+Proof
+  Induct_on `vs` >> Cases_on `xs` >> simp[merge_then_edge_def] >>
+  rpt gen_tac >> rename1 `merge_then_edge (v::vs) (x::xs) _` >>
+  Cases_on `v` >> simp[merge_then_edge_def] >>
+  ho_match_mp_tac alloca_suffix_ignore_bind >> simp[alloca_suffix_emit_inst]
+QED
+
 Theorem alloca_suffix_expr_ifexp[local]:
   (!ce ty e a. k <= a.cs_next_var ==>
     alloca_suffix k a (SND (cfn ce ty e a))) /\
@@ -505,7 +515,16 @@ Theorem alloca_suffix_expr_ifexp[local]:
   alloca_suffix k a
     (SND (compile_expr_body cfn bfn tfn ce ty (IfExp ann cond te ee) a))
 Proof
-  cheat
+  strip_tac >> Cases_on `is_word_type ann` >>
+  simp[compile_expr_body_def, vyperASTTheory.expr_type_def] >>
+  rpt (ho_match_mp_tac alloca_suffix_pair_bind_floor >>
+       simp[alloca_suffix_lower_value, alloca_suffix_emit_inst,
+            alloca_suffix_ifexp_arm, alloca_suffix_merge_else_edge] >>
+       rpt strip_tac) >>
+  simp[alloca_suffix_refl] >>
+  ho_match_mp_tac alloca_suffix_ignore_bind >> simp[] >>
+  gen_tac >> ho_match_mp_tac alloca_suffix_ignore_bind >>
+  simp[alloca_suffix_merge_then_edge]
 QED
 
 Theorem alloca_suffix_struct_lit_all[local]:
@@ -816,24 +835,6 @@ Proof
        alloca_suffix_return]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> simp[compile_subscript_def] >>
-  irule alloca_suffix_bind_floor >> simp[] >>
-  rpt strip_tac >> irule alloca_suffix_bind_floor >>
-  simp[alloca_suffix_snapshot_vv, alloca_suffix_return, COND_RATOR,
-       COND_RAND] >>
-  rpt strip_tac >> Cases_on `place_type cenv be`
-  >- (simp[] >> rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
-                    simp[alloca_suffix_mapping_key, alloca_suffix_mapping_subscript])) >>
-  rename1 `ValPT bt` >> Cases_on `bt` >>
-  simp[compile_tuple_subscript_def] >>
-  rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
-       simp[alloca_suffix_emit_op, alloca_suffix_return,
-            alloca_suffix_lower_value, alloca_suffix_array_subscript,
-            alloca_suffix_ptr_load])
-QED
-*)
 Theorem alloca_suffix_subscript_all[local]:
   (!ce ty e a. k <= a.cs_next_var ==>
     alloca_suffix k a (SND (cfn ce ty e a))) /\
@@ -841,7 +842,22 @@ Theorem alloca_suffix_subscript_all[local]:
   alloca_suffix k a
     (SND (compile_subscript cfn cenv rt ty be ie a))
 Proof
-  cheat
+  strip_tac >> rewrite_tac[compile_subscript_def] >>
+  ho_match_mp_tac alloca_suffix_bind_floor >> simp[] >>
+  rpt strip_tac >> ho_match_mp_tac alloca_suffix_bind_floor >>
+  simp[] >> conj_tac
+  >- (Cases_on `copies_subscript_base cenv be ie` >>
+      simp[alloca_suffix_snapshot_vv]) >>
+  rpt strip_tac >> Cases_on `place_type cenv be` >> simp[]
+  >- (rpt (ho_match_mp_tac alloca_suffix_bind_floor >>
+           simp[alloca_suffix_mapping_key, alloca_suffix_mapping_subscript] >>
+           rpt strip_tac)) >>
+  rename1 `ValPT bt` >> Cases_on `bt` >>
+  simp[compile_tuple_subscript_def] >>
+  rpt (ho_match_mp_tac alloca_suffix_bind_floor >>
+       simp[alloca_suffix_emit_op, alloca_suffix_lower_value,
+            alloca_suffix_array_subscript, alloca_suffix_ptr_load] >>
+       rpt strip_tac)
 QED
 
 Theorem alloca_stage_memory[local]:
@@ -2713,17 +2729,6 @@ Proof
        irule alloca_suffix_bind_floor)
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> simp[compile_type_builtin_dispatch_body_def] >>
-  ho_match_mp_tac alloca_suffix_pair_bind_floor >>
-  simp[alloca_suffix_lower_value] >> rpt strip_tac >>
-  rpt IF_CASES_TAC >> Cases_on `rt` >>
-  simp[alloca_suffix_refl, exprBopLoweringTheory.as_ptr_val_pair,
-       exprBopLoweringTheory.as_stack_val_pair,
-       alloca_suffix_bytestring_widen_copy, alloca_suffix_type_convert]
-QED
-*)
 Theorem alloca_suffix_type_convert_branch[local]:
   (!ce ty e a. k <= a.cs_next_var ==>
     alloca_suffix k a (SND (cfn ce ty e a))) /\
@@ -2731,7 +2736,19 @@ Theorem alloca_suffix_type_convert_branch[local]:
   alloca_suffix k a
     (SND (compile_type_builtin_dispatch_body cfn ce vt ty Convert rt es a))
 Proof
-  cheat
+  strip_tac >> simp[compile_type_builtin_dispatch_body_def] >>
+  ho_match_mp_tac alloca_suffix_pair_bind_floor >> simp[] >>
+  rpt strip_tac >> ho_match_mp_tac alloca_suffix_pair_bind_floor >>
+  simp[alloca_suffix_unwrap_value] >> rpt strip_tac >>
+  IF_CASES_TAC >- simp[alloca_suffix_refl] >>
+  IF_CASES_TAC
+  >- simp[exprBopLoweringTheory.as_ptr_val_pair,
+          alloca_suffix_bytestring_widen_copy] >>
+  IF_CASES_TAC
+  >- (ho_match_mp_tac alloca_suffix_pair_bind_floor >>
+      simp[alloca_suffix_type_convert, alloca_suffix_refl]) >>
+  Cases_on `rt` >>
+  simp[exprBopLoweringTheory.as_stack_val_pair, alloca_suffix_type_convert]
 QED
 
 Theorem alloca_suffix_extract32_load[local]:
