@@ -110,20 +110,20 @@ Theorem gas_path_mem_edge_continue[local]:
   ?fuel'. run_from fuel' ctx fn s = out /\
     (mem_safe_run fuel ctx fn t ==> mem_safe_run fuel' ctx fn s)
 Proof
-  rw[gas_path_mem_edge_def] >> gvs[fragExecTheory.exit_result_def]
+  strip_tac >>
+  qpat_x_assum `gas_path_mem_edge _ _ _ _ _` (mp_tac o REWRITE_RULE [gas_path_mem_edge_def]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`fuel'`, `bb`, `inst`, `middle`]
+      (map_every assume_tac o CONJUNCTS))) >>
+  qpat_x_assum `revert_forward_at _ _ \/ _` mp_tac >>
+  qpat_x_assum `(?t. _ /\ ~is_terminator _ /\ _) \/ _` strip_assume_tac >>
+  gvs[fragExecTheory.exit_result_def] >> disch_tac
   >- suspend "within"
   >- suspend "enter"
   >- suspend "jump"
-  >- (Cases_on `step_inst fuel' ctx inst s` >>
-      gvs[fragExecTheory.exit_result_def])
-  >- suspend "within_check"
-  >- suspend "enter_check"
-  >- suspend "jump_check"
-  >> (Cases_on `step_inst fuel' ctx inst s` >>
-      gvs[fragExecTheory.exit_result_def])
+  >> Cases_on `step_inst fuel' ctx inst s` >> gvs[fragExecTheory.exit_result_def]
 QED
 Resume gas_path_mem_edge_continue[within]:
-  all_tac >> (
   `step_inst (fuel' + fuel) ctx inst s = OK t'` by
     (irule (cj 1 fuel_mono) >> simp[] >> qexists_tac `fuel'` >> simp[]) >>
   `t'.vs_current_bb = s.vs_current_bb` by
@@ -140,21 +140,29 @@ Resume gas_path_mem_edge_continue[within]:
      asm_simp_tac (srw_ss()) []) >>
   qexists_tac `fuel' + fuel` >> conj_tac >- metis_tac[] >>
   `revert_forward_at bb s.vs_inst_idx \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
    mem_safe_step (fuel' + fuel) ctx inst s` by
-    (irule edge_check_mono >> qexists_tac `fuel'` >> simp[]) >>
+    (Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s`
+     >- simp[] >>
+     fs[] >> irule edge_check_mono >> qexists_tac `fuel'` >> gvs[]) >>
   drule_all mem_safe_run_step >> strip_tac >>
   strip_tac >>
   `mem_safe_run (fuel' + fuel) ctx fn
      (t' with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule mem_safe_run_fuel_mono_up >> simp[] >>
      qexists_tac `fuel` >> simp[]) >>
-  metis_tac[])
+  metis_tac[]
 QED
 Resume gas_path_mem_edge_continue[enter]:
-  all_tac >> (
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (qpat_assum `is_terminator inst.inst_opcode` mp_tac >>
+     Cases_on `inst.inst_opcode` >> fs[venomInstTheory.is_terminator_def]) >>
   `step_inst (SUC (fuel' + fuel)) ctx inst s = OK t'` by
     (irule (cj 1 fuel_mono) >> simp[] >> qexists_tac `fuel'` >> simp[]) >>
-
+  (SUBGOAL_THEN
+    ``revert_forward_at bb s.vs_inst_idx \/
+       mem_safe_step (SUC (fuel' + fuel)) ctx inst s`` assume_tac
+   >- (irule edge_check_mono >> qexists_tac `fuel'` >> fs[])) >>
   `run_from (fuel' + fuel) ctx fn
      (entered with vs_inst_idx := phi_prefix_length target.bb_instructions) =
    run_from fuel ctx fn
@@ -173,67 +181,15 @@ Resume gas_path_mem_edge_continue[enter]:
      (entered with vs_inst_idx := phi_prefix_length target.bb_instructions)` by
     (irule mem_safe_run_fuel_mono_up >> simp[] >>
      qexists_tac `fuel` >> simp[]) >>
-  metis_tac[])
-QED
-Resume gas_path_mem_edge_continue[within_check]:
-  `step_inst (fuel' + fuel) ctx inst s = OK t'` by
-    (irule (cj 1 fuel_mono) >> simp[] >> qexists_tac `fuel'` >> simp[]) >>
-  `t'.vs_current_bb = s.vs_current_bb` by
-    metis_tac[step_preserves_control_flow] >>
-  `run_from (fuel' + fuel) ctx fn
-     (t' with vs_inst_idx := SUC s.vs_inst_idx) =
-   run_from fuel ctx fn (t' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `fuel` >> simp[]) >>
-  `run_from (fuel' + fuel) ctx fn s =
-   run_from (fuel' + fuel) ctx fn
-     (t' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (simp_tac (srw_ss()) [run_from_def] >>
-     CONV_TAC (LHS_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
-     asm_simp_tac (srw_ss()) []) >>
-  qexists_tac `fuel' + fuel` >> conj_tac >- metis_tac[] >>
-  `revert_forward_at bb s.vs_inst_idx \/
-   mem_safe_step (fuel' + fuel) ctx inst s` by
-    (irule edge_check_mono >> qexists_tac `fuel'` >> simp[]) >>
-  drule_all mem_safe_run_step >> strip_tac >> strip_tac >>
-  `mem_safe_run (fuel' + fuel) ctx fn
-     (t' with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule mem_safe_run_fuel_mono_up >> simp[] >>
-     qexists_tac `fuel` >> simp[]) >>
-  metis_tac[]
-QED
-Resume gas_path_mem_edge_continue[enter_check]:
-  `mem_safe_step (SUC (fuel' + fuel)) ctx inst s` by
-    (irule (cj 1 mem_safe_fuel_mono_up) >> simp[] >>
-     qexists_tac `fuel'` >> simp[]) >>
-  `step_inst (SUC (fuel' + fuel)) ctx inst s = OK t'` by
-    (irule (cj 1 fuel_mono) >> simp[] >> qexists_tac `fuel'` >> simp[]) >>
-
-  `run_from (fuel' + fuel) ctx fn
-     (entered with vs_inst_idx := phi_prefix_length target.bb_instructions) =
-   run_from fuel ctx fn
-     (entered with vs_inst_idx := phi_prefix_length target.bb_instructions)` by
-    (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `fuel` >> simp[]) >>
-  `run_from (SUC (fuel' + fuel)) ctx fn s =
-     run_from (fuel' + fuel) ctx fn
-       (entered with vs_inst_idx := phi_prefix_length target.bb_instructions) /\
-   (mem_safe_run (fuel' + fuel) ctx fn
-       (entered with vs_inst_idx := phi_prefix_length target.bb_instructions) ==>
-    mem_safe_run (SUC (fuel' + fuel)) ctx fn s)` by
-    (irule mem_jump_boundary >> simp[] >> metis_tac[ADD_COMM]) >>
-  qexists_tac `SUC (fuel' + fuel)` >> conj_tac >- metis_tac[] >> strip_tac >>
-  `mem_safe_run (fuel' + fuel) ctx fn
-     (entered with vs_inst_idx := phi_prefix_length target.bb_instructions)` by
-    (irule mem_safe_run_fuel_mono_up >> simp[] >>
-     qexists_tac `fuel` >> simp[]) >>
   metis_tac[]
 QED
 Resume gas_path_mem_edge_continue[jump]:
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (qpat_assum `is_terminator inst.inst_opcode` mp_tac >>
+     Cases_on `inst.inst_opcode` >> fs[venomInstTheory.is_terminator_def]) >>
   qexists_tac `SUC fuel` >>
-  irule mem_safe_run_jump_result >> metis_tac[]
-QED
-Resume gas_path_mem_edge_continue[jump_check]:
-  qexists_tac `SUC fuel` >>
-  irule mem_safe_run_jump_result >> metis_tac[]
+  irule mem_safe_run_jump_result >> simp[] >>
+  qexists_tac `fuel'` >> fs[]
 QED
 Finalise gas_path_mem_edge_continue[local]
 
