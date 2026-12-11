@@ -59,7 +59,7 @@ QED
 
 Theorem constant_public_getter_typing_mods:
   external_getter_tuple src
-    (VariableDecl (Public vis) (Constant init) name ty slot) =
+    (VariableDecl (Public vis) (Constant init gb) name ty slot) =
     SOME (mut,nr,args,[]:expr list,ret,fbody) /\
   ALOOKUP E (src,name) = SOME r /\ expr_type r = ty /\
   well_typed_expr env r /\ constant_expr mods r /\

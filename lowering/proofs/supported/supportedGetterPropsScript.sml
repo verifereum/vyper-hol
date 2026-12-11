@@ -196,7 +196,7 @@ QED
 
 Theorem checked_constant_replacement_lookup:
   source_typing_ok tops am tx /\
-  MEM (VariableDecl vis (Constant init) name ty slot) tops ==>
+  MEM (VariableDecl vis (Constant init gb) name ty slot) tops ==>
   ?r. ALOOKUP (module_consts_env tops []) name = SOME r /\ expr_type r = ty
 Proof
   strip_tac >> fs[source_typing_ok_def] >>
@@ -299,8 +299,8 @@ QED
 Theorem public_constant_getter_body_support[local]:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   supported_program tops /\ source_typing_ok tops am tx /\
-  MEM (VariableDecl (Public vis) (Constant init) name ty slot) tops /\
-  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init) name ty slot) =
+  MEM (VariableDecl (Public vis) (Constant init gb) name ty slot) tops /\
+  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init gb) name ty slot) =
     SOME (mut,nr,args,[],ret,fbody) /\ ALL_DISTINCT (MAP FST args) ==>
   supported_function_body tops External args
     (subst_consts_stmts (module_consts_env tops []) fbody)
@@ -523,7 +523,7 @@ Proof
 QED
 
 Theorem constant_public_getter_typing[local]:
-  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init) name ty slot) =
+  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init gb) name ty slot) =
     SOME (mut,nr,args,[]:expr list,ret,fbody) /\
   ALOOKUP E name = SOME r /\ expr_type r = ty /\
   well_typed_expr env r /\ constant_expr [(NONE,tops)] r /\

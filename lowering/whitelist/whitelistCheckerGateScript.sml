@@ -143,7 +143,7 @@ Triviality checker_variable_decl_facts:
   supported_place_root tops (NONE,id) /\ build_hashmap_info tops (NONE,id) = NONE /\
   ((mut = Storage \/ mut = Transient) ==> supported_storage_value tops (NONE,id) ty) /\
   (mut = Immutable ==> supported_immutable_type tops (NONE,id) = SOME ty) /\
-  (!e. mut = Constant e ==> supported_constant_type tops (NONE,id) = SOME ty)
+  (!e gb. mut = Constant e gb ==> supported_constant_type tops (NONE,id) = SOME ty)
 Proof
   strip_tac >> drule_all supported_variable_decl_distinct_mem >>
   drule_all build_hashmap_info_variable >>
@@ -405,7 +405,7 @@ QED
 
 Triviality checker_const_imm_header:
   check_toplevel_decl [(NONE, tops)] art NONE (VariableDecl vis mut id ty init) /\
-  (mut = Immutable \/ ?e. mut = Constant e) ==>
+  (mut = Immutable \/ ?e gb. mut = Constant e gb) ==>
   supported_declaration_header tops (VariableDecl vis mut id ty init)
 Proof
   rpt strip_tac >> gvs[] >> drule checker_supported_declaration_header >> simp[]

@@ -7,7 +7,7 @@ Ancestors
 
 Theorem checked_constant_initializer_member[local]:
   check_contract mode layouts addr mods = SOME art /\
-  MEM (src,tops) mods /\ MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
+  MEM (src,tops) mods /\ MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
   constant_expr mods e
 Proof
   strip_tac >>
@@ -22,7 +22,7 @@ QED
 Theorem folded_constant_keys[local]:
   !mods imms src ts acc out.
     constants_fold_module mods imms src ts acc = SOME out /\
-    (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+    (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
       declared_constant mods src id) /\
     (!id. id IN FDOM acc ==> declared_constant mods src id) ==>
     !id. id IN FDOM out ==> declared_constant mods src id

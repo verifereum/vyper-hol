@@ -295,7 +295,7 @@ QED
 Theorem bare_global_variable_decl:
   !ts id. is_bare_global_decl id ts ==>
     ?vis mut ty slot. MEM (VariableDecl vis mut id ty slot) ts /\
-                      (mut = Immutable \/ ?e. mut = Constant e)
+                      (mut = Immutable \/ ?e gb. mut = Constant e gb)
 Proof
   Induct >> simp[is_bare_global_decl_def] >> Cases >>
   simp[is_bare_global_decl_def] >>

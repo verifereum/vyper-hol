@@ -8,7 +8,7 @@ Theorem constants_fold_module_key_invariant:
   !mods imms src tops acc out (P : string -> bool).
     constants_fold_module mods imms src tops acc = SOME out /\
     (!id. id IN FDOM acc ==> P id) /\
-    (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
+    (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
        P id) ==>
     !id. id IN FDOM out ==> P id
 Proof
@@ -131,7 +131,7 @@ Triviality fold_submap_transport:
     constants_fold_module mods ref src ts acc = SOME env /\
     env SUBMAP get_source_immutables src ref /\
     (!id. id IN FDOM acc ==> declared_constant mods src id) /\
-    (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+    (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
       declared_constant mods src id) /\
     (!id. declared_constant mods src id ==>
       FLOOKUP (get_source_immutables src dst) id =
