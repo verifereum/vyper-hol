@@ -37,6 +37,8 @@ val inline_site_reach_source_tac =
     (SPEC_ALL inline_site_reach_back))) >>
   disch_then (mp_tac o CONJUNCT1) >> disch_then drule_all >> strip_tac;
 
+val _ = temp_clear_overloads_on "tops";
+
 Theorem inline_site_checked_range_back:
   inline_at_site reach callee site_id C.ctx_functions ist = (fns, ist') /\
   MEM callee (reachable_ctx C).ctx_functions /\
