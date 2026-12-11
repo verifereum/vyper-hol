@@ -4,6 +4,7 @@ Ancestors
   fmpStepRewriteOrigin fmpStepRetpcShape fmpLowerDefs
   fmpAnalysisProps venomInst unitLabelMapIdentity list rich_list
   fmpStepPredicateTransport fmpStepRestrictionClosure venomPassDispatcher
+  fmpRestoreEraseProps
 
 Theorem fmp_inst_all_label_origin[local]:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\
@@ -74,5 +75,9 @@ Theorem fmp_pass_no_runtime_begin:
 Proof
   rpt gen_tac >> strip_tac >>
   gvs[fn_pass_step_def, execute_configured_fn_pass_def, AllCaseEqs()] >>
-  metis_tac[fmp_function_no_label]
+  drule fmp_lower_function_with_restores_strip >> strip_tac >>
+  `!i. MEM i (fn_insts (strip_dalloca_restores fn)) ==>
+       ~MEM (Label "runtime_begin") i.inst_operands` by
+    (simp[strip_dalloca_restores_insts, MEM_FILTER] >> metis_tac[]) >>
+  drule (Q.INST [`l` |-> `"runtime_begin"`] fmp_function_no_label) >> simp[]
 QED
