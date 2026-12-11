@@ -475,7 +475,7 @@ Proof
      `fn_insts g = fn_insts h` by simp[venomInstTheory.fn_insts_def] >>
      `alloca_roots g = alloca_roots h` by simp[pointerConfinedDefsTheory.alloca_roots_def] >>
      `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
-     simp[fn_ptr_ok_def, fn_pv_def,
+     simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
           pointerConfinedDefsTheory.phi_pv_all_var_def,
           pointerConfinedDefsTheory.affine_pointer_ops_def]) >>
   `ptr_discipline lo B vs` by
