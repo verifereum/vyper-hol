@@ -48,7 +48,7 @@ Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
   gvs[o1_fn_row_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >>
-  metis_tac[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, active_inst_mem_fn_insts]
+  metis_tac[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM, contextActiveInstPropsTheory.active_inst_mem_fn_insts]
 QED
 
 Theorem cut_sites_dalloca_growth[local]:
