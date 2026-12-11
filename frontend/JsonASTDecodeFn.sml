@@ -1386,15 +1386,21 @@ val json_toplevel : term decoder =
       field "is_constant" bool
     )) (fn ((name, ty), ann, (public, immutable, transient, reentrant), constant) =>
       let
-        val (head, _) = strip_comb ty
-        val array = aconv head JT_StaticArray_tm orelse aconv head JT_DynArray_tm
+        val (ty_head, _) = strip_comb ty
+        val (ann_head, _) = strip_comb ann
+        val array =
+          if aconv ann JTA_None_tm then
+            aconv ty_head JT_StaticArray_tm orelse aconv ty_head JT_DynArray_tm
+          else
+            aconv ann_head JTA_StaticArray_tm orelse aconv ann_head JTA_DynArray_tm
       in
         JSONDecode.map (fn (value, getter_base) =>
           mk_JTL_VariableDecl (name, ty, ann, public, immutable, transient,
                               reentrant, value, getter_base)) $
         tuple2 (if constant then JSONDecode.map SOME (field "value" json_expr)
                 else succeed NONE,
-                decode_getter_base (constant andalso public andalso array))
+                decode_getter_base (constant andalso not immutable andalso
+                                    not transient andalso public andalso array))
       end),
 
   (* EventDef — detect indexed(type) annotations *)
