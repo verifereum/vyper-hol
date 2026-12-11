@@ -7,6 +7,8 @@ Ancestors
   fnFrameBoundaryEntryParams concretizeAnalysisRoots fnPlanLineageDemand
   unitShapeDefs venomInst fcgDefs words pred_set list o1ContractMakeSsaPtrOk pointerClosure simplifyCfgPhiRepair venomWfProps pointerConfinedDefs venomExecSemantics pointerConfinedProps o1LowerDloadClosure venomWf simplifyCfgDefs simplifyCfgShape o1PassContract venomExecProofs arithmetic functionInlinerOrigin functionInlinerSiteLayout
 
+  fmpRestoreEraseProps fmpRestoreCheck venomInstIdsProps
+
 Definition inline_ptr_fields_def:
   inline_ptr_fields i =
     (i.inst_opcode,
@@ -1719,33 +1721,80 @@ Proof
   simp[FINITE_ptr_roots, inline_pruned_root_subsets]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2003625 proof
+Theorem inline_pruned_inst_ids_distinct[local]:
+  fn_inst_ids_distinct fn ==> fn_inst_ids_distinct (reachable_fn fn)
 Proof
-  strip_tac >> Cases_on `i.inst_opcode = PHI`
-  >- simp[ptr_use_ok_def, is_pointer_preserving_op_def] >>
-  `MEM i (fn_insts fn)` by metis_tac[reachable_fn_insts_nonphi] >>
-  qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
-  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _` (qspec_then `i` mp_tac) >>
-  simp[] >> strip_tac >> simp[] >>
-  conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
-  metis_tac[ptr_use_ok_cong]
+  `!l i. (reachable_inst fn l i).inst_id = i.inst_id` by
+    rw[reachable_inst_def] >>
+  simp[fn_inst_ids_distinct_def, reachable_fn_def, MAP_MAP_o, combinTheory.o_DEF] >>
+  qspec_tac (`fn.fn_blocks`, `blocks`) >> Induct >> rw[FILTER] >>
+  fs[ALL_DISTINCT_APPEND, MEM_FLAT, MEM_MAP, MEM_FILTER] >> metis_tac[]
 QED
-*)
-Theorem inline_pruned_inst_rows[local]:
-  fn_ptr_ok P fn /\ MEM i (fn_insts (reachable_fn fn)) /\
-  (!v. MEM (Var v) i.inst_operands ==>
-       (v IN fn_pv P (reachable_fn fn) <=> v IN fn_pv P fn)) ==>
-  i.inst_opcode <> MEMTOP /\ i.inst_opcode <> DRET /\
-  i.inst_opcode <> GETFMP /\ i.inst_opcode <> SETFMP /\
-  i.inst_opcode <> RETFMP /\ i.inst_opcode <> FMP_PARAM /\
-  ((i.inst_opcode = ISTORE \/ i.inst_opcode = ILOAD) ==>
-   !v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P (reachable_fn fn)) /\
-  ((i.inst_opcode = ADD \/ i.inst_opcode = SUB) /\
-   (?v. MEM (Var v) i.inst_operands /\ v IN fn_pv P (reachable_fn fn)) ==>
-   !l. ~MEM (Label l) i.inst_operands) /\
-  ptr_use_ok P (fn_pv P (reachable_fn fn)) i
+
+Theorem inline_pruned_restore_def_reachable[local]:
+  fn_defs_reach_uses fn /\ MEM bb fn.fn_blocks /\
+  fn_reachable fn bb.bb_label /\ MEM i bb.bb_instructions /\
+  i.inst_opcode <> PHI /\ MEM (Var v) i.inst_operands /\
+  FILTER (\d. MEM v d.inst_outputs) (fn_insts fn) = [alloc] /\
+  alloc.inst_opcode = DALLOCA ==>
+  MEM alloc (fn_insts (reachable_fn fn))
 Proof
-  cheat
+  strip_tac >>
+  `def_on_all_paths fn bb (SOME i) v` by metis_tac[fn_defs_reach_uses_def] >>
+  `!di db. MEM db fn.fn_blocks /\ MEM di db.bb_instructions /\
+     MEM v di.inst_outputs ==> di = alloc` by
+    (rpt strip_tac >>
+     `MEM di (fn_insts fn)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     qpat_x_assum `FILTER _ (fn_insts fn) = [alloc]`
+       (mp_tac o Q.AP_TERM `MEM di`) >> simp[MEM_FILTER]) >>
+  qpat_x_assum `fn_reachable fn bb.bb_label` mp_tac >>
+  simp[fn_reachable_def] >> strip_tac >> drule rtc_to_fn_path >> strip_tac >>
+  `fn_entry_label fn = SOME (HD path)` by simp[] >>
+  drule_all mssa_def_on_path >> strip_tac
+  >- (`fn_reachable fn db.bb_label` by
+        metis_tac[inline_pruned_path_endpoint] >>
+      `EL di db.bb_instructions = alloc` by metis_tac[EL_MEM] >>
+      irule reachable_fn_mem_inst >> simp[] >> qexists_tac `db` >> simp[] >> metis_tac[EL_MEM]) >>
+  rename1 `k < LENGTH bb.bb_instructions` >>
+  `EL k bb.bb_instructions = alloc` by metis_tac[EL_MEM] >>
+  irule reachable_fn_mem_inst >> simp[] >> qexists_tac `bb` >>
+  simp[fn_reachable_def] >> metis_tac[EL_MEM]
+QED
+
+Theorem inline_pruned_pre_fmp_syntax_ok[local]:
+  wf_function fn /\ fn_defs_reach_uses fn /\ pre_fmp_syntax_ok fn ==>
+  pre_fmp_syntax_ok (reachable_fn fn)
+Proof
+  strip_tac >> irule pre_fmp_syntax_ok_intro >> rpt strip_tac >>
+  qpat_assum `MEM i (fn_insts (reachable_fn fn))`
+    (strip_assume_tac o REWRITE_RULE [MEM_reachable_fn_insts]) >>
+  rename1 `MEM src bb.bb_instructions` >>
+  `MEM src (fn_insts fn)` by metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff] >>
+  `src.inst_opcode = SETFMP` by
+    metis_tac[reachable_inst_fields, pre_fmp_syntax_ok_opcode] >>
+  `i = src` by gvs[reachable_inst_def] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >> simp[] >>
+  qexists_tac `alloc` >> simp[] >>
+  `MEM alloc (fn_insts (reachable_fn fn))` by
+    (irule inline_pruned_restore_def_reachable >> simp[] >>
+     qexistsl_tac [`bb`, `src`, `v`] >> simp[]) >>
+  `set (FILTER (\d. MEM v d.inst_outputs) (fn_insts (reachable_fn fn))) = {alloc}` by
+    (simp[EXTENSION, MEM_FILTER] >> qx_gen_tac `d` >> eq_tac >> strip_tac
+     >- (drule reachable_fn_insts_mem >> strip_tac >>
+         rename1 `MEM sd (fn_insts fn)` >>
+         qpat_x_assum `FILTER _ (fn_insts fn) = [alloc]`
+           (mp_tac o Q.AP_TERM `MEM sd`) >>
+         simp[MEM_FILTER] >> disch_tac >>
+         `MEM v sd.inst_outputs` by metis_tac[reachable_inst_fields] >>
+         `sd = alloc` by metis_tac[] >>
+         gvs[reachable_inst_def]) >>
+     gvs[]) >>
+  `ALL_DISTINCT (fn_insts (reachable_fn fn))` by
+    metis_tac[wf_function_def, inline_pruned_inst_ids_distinct,
+              fn_inst_ids_distinct_all_distinct, ALL_DISTINCT_MAP] >>
+  qspecl_then [`FILTER (\d. MEM v d.inst_outputs) (fn_insts (reachable_fn fn))`,
+               `alloc`] mp_tac LIST_TO_SET_SING >>
+  asm_simp_tac (srw_ss()) [FILTER_ALL_DISTINCT]
 QED
 
 Theorem inline_pruned_affine[local]:
@@ -1847,7 +1896,18 @@ Proof
     metis_tac[inline_pruned_pv_subset, SUBSET_DEF, inline_pruned_operand_pv] >>
   simp[Once fn_ptr_ok_def] >>
   conj_tac >- fs[fn_ptr_ok_def, reachable_fn_def] >>
-  conj_tac >- metis_tac[inline_pruned_inst_rows] >>
+  conj_tac
+  >- (rpt strip_tac >> Cases_on `inst.inst_opcode = SETFMP`
+      >- (`MEM inst (fn_insts fn)` by (irule reachable_fn_insts_nonphi >> simp[]) >>
+          qpat_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+          `pre_fmp_syntax_ok fn` by metis_tac[] >>
+          simp[] >> irule inline_pruned_pre_fmp_syntax_ok >> simp[]) >>
+      Cases_on `inst.inst_opcode = PHI`
+      >- simp[ptr_use_ok_def, is_pointer_preserving_op_def] >>
+      `MEM inst (fn_insts fn)` by metis_tac[reachable_fn_insts_nonphi] >>
+      drule_all fn_ptr_ok_non_setfmp >> strip_tac >> asm_rewrite_tac[] >>
+      conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+      metis_tac[ptr_use_ok_cong]) >>
   simp[inline_pruned_affine] >>
   conj_tac >- (irule inline_pruned_phi_rows >> simp[] >> first_assum ACCEPT_TAC) >>
   conj_tac >- metis_tac[inline_pruned_writes] >>
