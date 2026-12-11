@@ -495,9 +495,20 @@ Definition lower_history_window_def:
     lower_history_restore_pending h q a
 End
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
+Theorem lower_history_pairs_before_allocation:
+  EVERY (\e. ~lower_event_sets_fmp e) h /\
+  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+    ^lower_history_window_quote h q a) ==>
+  ?pair. lower_history_pairs h pair /\
+    (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
+      !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+        pair a < LENGTH h) /\
+    (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+      ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)
 Proof
   BETA_TAC >> strip_tac >>
+  `!n. n < LENGTH h ==> ~lower_event_sets_fmp (EL n h)` by
+    fs[EVERY_EL] >>
   qpat_x_assum `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==> ?b. _` mp_tac >>
   CONV_TAC (LAND_CONV (SIMP_CONV pure_ss [GSYM RIGHT_EXISTS_IMP_THM, SKOLEM_THM])) >>
   disch_then (qx_choose_then `pair` assume_tac) >>
@@ -514,7 +525,7 @@ Proof
   qexists_tac `pair` >>
   REWRITE_TAC [lower_history_pairs_def] >>
   rpt conj_tac >> rpt strip_tac
-  >- metis_tac[LESS_OR_EQ]
+  >- metis_tac[LESS_OR_EQ, LESS_LESS_EQ_TRANS]
   >- metis_tac[]
   >- metis_tac[]
   >- (qpat_x_assum `!a. _ ==> a < pair a /\ _ /\ _ /\ _ /\ _ /\ _`
@@ -528,42 +539,13 @@ Proof
                     `ep`,`ei`,`ef`,`et`,`eq`,`ws`] >>
       simp[] >>
       qpat_x_assum `?f f' f'' f''' f''''. !j. _` strip_assume_tac >>
-      rpt strip_tac >> first_x_assum drule_all >> strip_tac >> metis_tac[])
+      rpt strip_tac >> first_x_assum drule_all >> strip_tac >>
+      metis_tac[LESS_TRANS])
+  >- metis_tac[]
   >- metis_tac[LESS_OR_EQ] >>
   metis_tac[]
 QED
-*)
-Theorem lower_history_pairs_before_allocation:
-  EVERY (\e. ~lower_event_sets_fmp e) h /\
-  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    ^lower_history_window_quote h q a) ==>
-  ?pair. lower_history_pairs h pair /\
-    (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
-      !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-        pair a < LENGTH h) /\
-    (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-      ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  BETA_TAC >> strip_tac >>
-  dxrule_then strip_assume_tac (BETA_RULE lower_history_pairs_before_allocation) >>
-  qexists_tac `pair` >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  rewrite_tac[lower_history_current_def] >>
-  qx_gen_tac `i` >> strip_tac >>
-  conj_tac
-  >- (map_every qx_gen_tac [`op`, `sz`] >> strip_tac >>
-      qpat_assum `!i op sz. _ ==> w2n sz <= _`
-        (qspecl_then [`i`, `op`, `sz`] mp_tac) >> simp[]) >>
-  qpat_assum `!i. _ ==> !a. _ ==> pair a < LENGTH h`
-    (qspec_then `i` mp_tac) >> simp[]
-QED
-*)
 Theorem lower_history_pairs_from_windows:
   EVERY (\e. ~lower_event_sets_fmp e) h /\
   (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
@@ -576,7 +558,15 @@ Theorem lower_history_pairs_from_windows:
     (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
       ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)
 Proof
-  cheat
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`h` |-> `h`, `q` |-> `q`]
+    lower_history_pairs_before_allocation)) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  qexists_tac `pair` >>
+  simp[lower_history_current_def, lower_history_current_size_ok_def] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `!i op sz. _ ==> w2n sz <= _` mp_tac >> simp[]
 QED
 
 (* TEMPORARILY CHEATED - draft extend allocation-window text

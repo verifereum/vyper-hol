@@ -219,7 +219,14 @@ Proof
   asm_simp_tac bool_ss [] >> metis_tac[]
 QED
 
-Theorem lower_budget_create_copy_recorded_window:
+val strict_history_window_quote =
+  let
+    val (left,right) = dest_eq (snd (strip_forall (concl lower_history_window_def)))
+  in
+    list_mk_abs (snd (strip_comb left), fst (boolSyntax.dest_disj right))
+  end
+
+Theorem lower_budget_create_copy_strict_window[local]:
   root.bp_stack = [] /\ enters_block root.bp_fn start root.bp_state /\
   lower_budget_path F (D,lo,explicit,ctx) root h marks last /\
   account_code_lengths_ok root.bp_state.vs_accounts /\
@@ -227,9 +234,9 @@ Theorem lower_budget_create_copy_recorded_window:
   n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) q /\
   i.inst_opcode = DALLOCA /\ ALL_DISTINCT (fn_labels p.bp_fn) /\
   create_copy_dalloca_window p.bp_fn i p.bp_state ==>
-  lower_history_window h last n
+  ^strict_history_window_quote h last n
 Proof
-  strip_tac >>
+  BETA_TAC >> strip_tac >>
   drule_all lower_budget_create_copy_alloc_record >> strip_tac >>
   drule create_copy_dalloca_window_parts >> strip_tac >>
   drule_all lower_budget_path_at_base_step >> strip_tac >>
@@ -239,7 +246,6 @@ Proof
      (i :: middle)` by fs[EVERY_MEM, is_terminator_def] >>
   `DROP p.bp_state.vs_inst_idx bb.bb_instructions = (i :: middle) ++ effect :: suffix`
     by simp[] >>
-  pure_rewrite_tac[lower_history_window_def] >> BETA_TAC >> disj1_tac >>
   Cases_on `n + 6 < LENGTH h`
   >- (mp_tac lower_budget_create_copy_effect_record >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -292,6 +298,20 @@ Proof
     (Cases_on `j - n` >> fs[] >> metis_tac[EL_MEM]) >>
   fs[EVERY_MEM] >> rpt (goal_assum (drule_at Any)) >>
   metis_tac[lower_event_allocates_def, lower_event_consumes_def, MEM]
+QED
+
+Theorem lower_budget_create_copy_recorded_window:
+  root.bp_stack = [] /\ enters_block root.bp_fn start root.bp_state /\
+  lower_budget_path F (D,lo,explicit,ctx) root h marks last /\
+  account_code_lengths_ok root.bp_state.vs_accounts /\
+  outcomes_accounts_typed (SOME root.bp_state.vs_outcomes) /\
+  n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) q /\
+  i.inst_opcode = DALLOCA /\ ALL_DISTINCT (fn_labels p.bp_fn) /\
+  create_copy_dalloca_window p.bp_fn i p.bp_state ==>
+  lower_history_window h last n
+Proof
+  pure_rewrite_tac[lower_history_window_def] >>
+  mp_tac lower_budget_create_copy_strict_window >> BETA_TAC >> tautLib.TAUT_TAC
 QED
 
 (* At a live DALLOCA, any prior Blueprint reservation has already reached
@@ -429,29 +449,6 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >> match_mp_tac lower_history_pairs_from_recorded_windows >>
-  conj_tac
-  >- (rpt strip_tac >> drule_all lower_budget_alloc_event >> strip_tac >>
-      drule_all lower_budget_path_at_base_step >> strip_tac >>
-      `MEM p.bp_fn ctx.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
-      `ALL_DISTINCT (fn_labels p.bp_fn)` by metis_tac[] >>
-      `raw_call_dalloca_window p.bp_fn i p.bp_state \/
-       create_copy_dalloca_window p.bp_fn i p.bp_state` by metis_tac[]
-      >- metis_tac[lower_budget_raw_call_recorded_window] >>
-      metis_tac[lower_budget_create_copy_recorded_window]) >>
-  rpt strip_tac >>
-  `MEM q.bp_fn ctx.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
-  `ALL_DISTINCT (fn_labels q.bp_fn)` by metis_tac[] >>
-  `raw_call_dalloca_window q.bp_fn i q.bp_state \/
-   create_copy_dalloca_window q.bp_fn i q.bp_state` by metis_tac[] >>
-  `w2n sz < 2 ** 64` by
-    metis_tac[lower_budget_raw_call_current_size, lower_budget_create_copy_size,
-              listTheory.CONS_11, optionTheory.SOME_11] >>
-  decide_tac
-QED
-*)
 Theorem lower_budget_dynamic_history_certificate:
   root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
   enters_block root.bp_fn start root.bp_state /\
@@ -469,5 +466,33 @@ Theorem lower_budget_dynamic_history_certificate:
     (!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
       ?fn ai pre op sz post. lower_alloc_record h n fn ai pre op sz post)
 Proof
-  cheat
+  strip_tac >> match_mp_tac (BETA_RULE lower_history_pairs_from_windows) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (rpt strip_tac >> drule_all lower_budget_alloc_event >> strip_tac >>
+      drule_all lower_budget_path_at_base_step >> strip_tac >>
+      `MEM p.bp_fn ctx.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
+      `ALL_DISTINCT (fn_labels p.bp_fn)` by metis_tac[] >>
+      `raw_call_dalloca_window p.bp_fn i p.bp_state \/
+       create_copy_dalloca_window p.bp_fn i p.bp_state` by metis_tac[]
+      >- (mp_tac (BETA_RULE (Q.INST [`n` |-> `a`, `ai` |-> `i`,
+              `last` |-> `q`, `af` |-> `fuel`, `post` |-> `t`, `aq` |-> `q'`]
+            lower_budget_raw_call_event_window)) >>
+          impl_tac
+          >- (qpat_x_assum `raw_call_dalloca_window _ _ _`
+                (assume_tac o BETA_RULE o PURE_REWRITE_RULE [raw_call_dalloca_window_def]) >>
+              rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          simp[]) >>
+      mp_tac (BETA_RULE (Q.INST [`n` |-> `a`, `last` |-> `q`, `q` |-> `q'`]
+        lower_budget_create_copy_strict_window)) >>
+      simp[]) >>
+  rpt strip_tac >>
+  `MEM q.bp_fn ctx.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
+  `ALL_DISTINCT (fn_labels q.bp_fn)` by metis_tac[] >>
+  `raw_call_dalloca_window q.bp_fn i q.bp_state \/
+   create_copy_dalloca_window q.bp_fn i q.bp_state` by metis_tac[] >>
+  `w2n sz < 2 ** 64` by
+    metis_tac[lower_budget_raw_call_current_size, lower_budget_create_copy_size,
+              listTheory.CONS_11, optionTheory.SOME_11] >>
+  decide_tac
 QED
