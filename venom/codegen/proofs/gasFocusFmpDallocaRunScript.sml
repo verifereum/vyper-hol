@@ -117,7 +117,9 @@ Theorem focus_fmp_dalloca_restored_run:
      then 1 else 0) /\
   lookup_var runner t = SOME (n2w lo) /\
   fmp_frontier_rel fmp0 raw0 lo s.vs_fmp /\ s.vs_labels = t.vs_labels /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
+  fmp_env_rel sm fn
+    (live_vars_at (liveness_analyze (erase_dalloca_restores fn))
+      s.vs_current_bb (fmp_erased_index fn bb.bb_instructions s.vs_inst_idx))
     G tn.t_var s t ==>
   ?op out sz plus31 mask aligned ai ni mi bi bb' tail t1.
     inst.inst_operands = [op] /\ inst.inst_outputs = [out] /\

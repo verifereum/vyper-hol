@@ -32,9 +32,10 @@ QED
 
 Theorem cut_sites_source_point[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY pre_fmp_ops C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
   raw_reachable vs C fn inst s /\ inst.inst_opcode <> ALLOCA /\
-  pre_fmp_opcode inst.inst_opcode
+  (pre_fmp_opcode inst.inst_opcode \/ MEM inst.inst_id (dalloca_restore_ids fn))
 Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
