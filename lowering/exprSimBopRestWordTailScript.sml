@@ -167,7 +167,41 @@ QED
 
 (* Shared fixed/dynamic semantic consumer; the representation endpoint sm
    remains the operand endpoint even when cs follows the dynamic header. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rest_word_located_search:
+  compile_array_membership_loop needleop (vv_operand vv) lenop
+    (word_scale loc) (case bd of Fixed _ => 0 | Dynamic _ => word_scale loc)
+    (context$compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc)
+    ocap is_in cs = (out,ct) /\
+  fn_has_code cs ct fn /\
+  (!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s) /\ P H0 /\
+  read_result cx tv es' = (INL (ArrayV av), es') /\
+  loc = (case vv_location vv of SOME l => l | NONE => LocMemory) /\ loc <> LocCalldata /\
+  post_value_type cenv e = ArrayT ty bd /\
+  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME (ArrayTV et bd) /\
+  is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME et /\
+  value_has_type (ArrayTV et bd) (ArrayV av) /\ value_has_type et needle /\
+  eval_operand needleop s = SOME (typed_val_to_w256 et needle) /\
+  eval_operand (vv_operand vv) s = SOME baseword /\
+  eval_operand lenop s = SOME (n2w len) /\ len = array_length (ArrayTV et bd) av /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  sm.cs_next_var <= cs.cs_next_var /\
+  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
+  (!z. needleop = Var z \/ vv_operand vv = Var z \/ lenop = Var z ==> not_fresh_at cs z) /\
+  len < dimword (:256) /\
+  (case bd of Fixed _ => ocap = NONE
+   | Dynamic _ => ?c. ocap = SOME c /\ len <= c /\ c < dimword (:256)) /\
+  s.vs_current_bb = cs.cs_current_bb /\
+  s.vs_inst_idx = LENGTH cs.cs_current_insts /\ ~s.vs_halted ==>
+  ?t. gas_marked_path memory execctx fn s 0 (OK t) /\
+      t.vs_current_bb = ct.cs_current_bb /\
+      t.vs_inst_idx = LENGTH ct.cs_current_insts /\ ~t.vs_halted /\
+      (!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' tv vv t) /\
+      eval_operand needleop t = SOME (typed_val_to_w256 et needle) /\
+      eval_operand (vv_operand vv) t = SOME baseword /\
+      eval_operand out t = SOME (bool_to_word
+        (if is_in then evaluate_in_array (ArrayTV et bd) needle av
+         else ~evaluate_in_array (ArrayTV et bd) needle av))
 Proof
   strip_tac >>
   qabbrev_tac `elem = \i. typed_val_to_w256 et
@@ -212,45 +246,6 @@ Proof
     (Cases_on `bd` >> gvs[]) >>
   drule_all rest_word_compiled_search >>
   simp[rest_word_search_rep_def] >> metis_tac[]
-QED
-*)
-Theorem rest_word_located_search:
-  compile_array_membership_loop needleop (vv_operand vv) lenop
-    (word_scale loc) (case bd of Fixed _ => 0 | Dynamic _ => word_scale loc)
-    (context$compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc)
-    ocap is_in cs = (out,ct) /\
-  fn_has_code cs ct fn /\
-  (!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s) /\ P H0 /\
-  read_result cx tv es' = (INL (ArrayV av), es') /\
-  loc = (case vv_location vv of SOME l => l | NONE => LocMemory) /\ loc <> LocCalldata /\
-  post_value_type cenv e = ArrayT ty bd /\
-  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME (ArrayTV et bd) /\
-  is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME et /\
-  value_has_type (ArrayTV et bd) (ArrayV av) /\ value_has_type et needle /\
-  eval_operand needleop s = SOME (typed_val_to_w256 et needle) /\
-  eval_operand (vv_operand vv) s = SOME baseword /\
-  eval_operand lenop s = SOME (n2w len) /\ len = array_length (ArrayTV et bd) av /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  sm.cs_next_var <= cs.cs_next_var /\
-  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
-  (!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z) /\
-  (!z. needleop = Var z \/ vv_operand vv = Var z \/ lenop = Var z ==> not_fresh_at cs z) /\
-  len < dimword (:256) /\
-  (case bd of Fixed _ => ocap = NONE
-   | Dynamic _ => ?c. ocap = SOME c /\ len <= c /\ c < dimword (:256)) /\
-  s.vs_current_bb = cs.cs_current_bb /\
-  s.vs_inst_idx = LENGTH cs.cs_current_insts /\ ~s.vs_halted ==>
-  ?t. gas_marked_path memory execctx fn s 0 (OK t) /\
-      t.vs_current_bb = ct.cs_current_bb /\
-      t.vs_inst_idx = LENGTH ct.cs_current_insts /\ ~t.vs_halted /\
-      (!H. P H ==> vv_post H ctx func cenv cx e es sa sm s0 es' tv vv t) /\
-      eval_operand needleop t = SOME (typed_val_to_w256 et needle) /\
-      eval_operand (vv_operand vv) t = SOME baseword /\
-      eval_operand out t = SOME (bool_to_word
-        (if is_in then evaluate_in_array (ArrayTV et bd) needle av
-         else ~evaluate_in_array (ArrayTV et bd) needle av))
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs

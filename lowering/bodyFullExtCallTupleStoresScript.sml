@@ -612,15 +612,6 @@ QED
 
 (* The old value's region bounds and the frame's byte cutoff are separate:
    the allocation map keeps all existing rows, not only protected ones. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
-  goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
-  conj_tac >- (rpt strip_tac >> metis_tac[exprSimSubscriptArrayFrameTheory.local_region_wb_frame]) >>
-  fs[wb_frame_def]
-QED
-*)
 Theorem extcall_tuple_saved_region[local]:
   vv_at ce cx ty origin end_st ee raw saved s /\
   eval_operand (vv_operand saved) q = eval_operand (vv_operand saved) s /\
@@ -630,7 +621,30 @@ Theorem extcall_tuple_saved_region[local]:
   local_ptrs_rel fn ce ee.scopes s /\ end_st.cs_next_id <= end_st'.cs_next_id ==>
   vv_at ce cx ty origin end_st' ee raw saved q
 Proof
-  cheat
+  strip_tac >>
+  `!n b sz. local_region ce ee.scopes q n b sz <=>
+             local_region ce ee.scopes s n b sz` by
+    metis_tac[exprSimSubscriptArrayFrameTheory.local_region_wb_frame] >>
+  Cases_on `saved`
+  >- (irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
+      qexistsl_tac [`s`,`end_st`] >> fs[vv_refs_def, wb_frame_def]) >>
+  rename1 `vv_at _ _ _ _ _ _ _ (LocatedValue tag p) s` >>
+  reverse (Cases_on `p.ptr_location = LocMemory`) >- fs[vv_at_def] >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs` by fs[vv_at_def] >>
+  `EVERY (\op. eval_operand op q = eval_operand op s) p.ptr_refs` by
+    (rw[listTheory.EVERY_MEM] >>
+     qpat_assum `EVERY _ p.ptr_refs` (assume_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+     Cases_on `op` >> fs[eval_operand_def, vv_refs_def]
+     >- (rename1 `MEM (Var x) p.ptr_refs` >>
+         `not_fresh_at cut x` by metis_tac[] >>
+         `IS_SOME (lookup_var x s)` by
+           (qpat_assum `!e. MEM e p.ptr_refs ==> IS_SOME (eval_operand e s)`
+              (fn th => qpat_assum `MEM (Var x) p.ptr_refs`
+                (ACCEPT_TAC o REWRITE_RULE [eval_operand_def] o MATCH_MP th))) >>
+         Cases_on `lookup_var x s` >> gvs[wb_frame_def] >> metis_tac[]) >>
+     metis_tac[]) >>
+  irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
+  qexistsl_tac [`s`,`end_st`] >> fs[vv_refs_def, wb_frame_def]
 QED
 
 (* For footprint transport we can lower the protected row cutoff further
