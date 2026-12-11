@@ -221,7 +221,7 @@ Proof
         (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
-      conj_tac >- metis_tac[ptr_discipline_upto_at] >>
+      conj_tac >- (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
       qpat_x_assum `_ ==> EVERY _ _` irule >> simp[]) >>
   `LENGTH s'.vs_gas_readings <= LENGTH s.vs_gas_readings` by
     (drule_all return_readings_le >> simp[]) >>
@@ -263,7 +263,7 @@ Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
   >- (rpt strip_tac >>
       drule_all frame_reachable_while_entry >>
-      metis_tac[ptr_discipline_upto_at])
+      (fs[ptr_discipline_upto_def] >> metis_tac[]))
   >- (rpt gen_tac >> strip_tac >> strip_tac >>
       Cases_on `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
         vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s`
@@ -272,7 +272,7 @@ Proof
              vs0 ctx stk PG (step_prov PG G inst s') (step_taint inst s s' tn)
              fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
             (irule frame_reachable_while_next >> metis_tac[]) >>
-          metis_tac[ptr_discipline_upto_at]) >>
+          (fs[ptr_discipline_upto_def] >> metis_tac[])) >>
       `decode_stop G tn fn s \/ ?bb n.
          lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
          (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
@@ -299,7 +299,7 @@ Proof
          fn inst' entered` by
         (irule frame_reachable_while_block >> simp[] >>
          qexistsl_tac [`fuel`, `inst`, `s`] >> simp[]) >>
-      metis_tac[ptr_discipline_upto_at])
+      (fs[ptr_discipline_upto_def] >> metis_tac[]))
   >- (rpt strip_tac >>
       rename1 `enters_block callee cs entered` >>
       rename1 `active_inst callee callee_inst entered` >>
@@ -315,7 +315,7 @@ Proof
          (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY)
          callee callee_inst entered` by
         (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
-      metis_tac[ptr_discipline_upto_at]) >>
+      (fs[ptr_discipline_upto_def] >> metis_tac[])) >>
   rpt strip_tac >>
   `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
      vs0 ctx (f::stk) PG G tn fn inst s /\ ~decode_stop G tn fn s` by
@@ -328,7 +328,7 @@ Proof
      (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
      f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
     (irule frame_reachable_while_ret >> metis_tac[]) >>
-  metis_tac[ptr_discipline_upto_at]
+  (fs[ptr_discipline_upto_def] >> metis_tac[])
 QED
 
 Theorem frame_reachable_caches_below_upto:
@@ -411,7 +411,7 @@ Proof
     (drule frame_reachable_while_not_decode_stop >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `allocas_below_fmp s` by metis_tac[ptr_discipline_upto_at] >>
+  `allocas_below_fmp s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
   `s.vs_initial_fmp = vs0.vs_initial_fmp` by metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
   gvs[allocas_below_fmp_def]
 QED

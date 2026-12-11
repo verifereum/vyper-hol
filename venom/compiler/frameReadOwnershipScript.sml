@@ -68,7 +68,7 @@ Proof
       metis_tac[active_inst_in_window]) >>
   disj2_tac >>
   drule_then strip_assume_tac frame_reachable_until_decode
-  >- metis_tac[ptr_discipline_upto_at] >>
+  >- (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   drule_all_then assume_tac active_inst_in_window >>
   metis_tac[pure_decode_run_reads_nothing]
 QED
