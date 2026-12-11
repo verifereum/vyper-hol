@@ -320,7 +320,7 @@ QED
 Theorem checked_constant_decl_typed[local]:
   check_contract mode layouts target mods = SOME artifact /\
   ALOOKUP mods src = SOME ts /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
   assignable_type (type_env_all_modules mods) ty /\
   well_typed_expr (artifact_env artifact mods src) e /\
   expr_type e = ty /\ constant_expr mods e
@@ -1495,7 +1495,7 @@ Theorem constants_fold_module_reference_independence[local]:
   !mods ref src ts refacc.
     !out a b acc.
     constants_fold_module mods ref src ts refacc = SOME out /\
-    (!vis e id ty init. MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+    (!vis e gb id ty init. MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
        constant_expr mods e) /\
     (!id. declared_constant mods src id ==>
        FLOOKUP (get_source_immutables src ref) id = NONE) /\
