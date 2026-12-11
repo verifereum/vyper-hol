@@ -107,12 +107,16 @@ Proof
   disch_then (qspecl_then [`LENGTH a.po_stack - j`,`aid`] mp_tac) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem cut_live_owner_bounds[local]:
+  ptr_observation_reachable vs C a /\ ptr_discipline_upto lo n C vs /\
+  gas_cut n vs a.po_state /\ ctx_has_dalloca C /\ d <= LENGTH a.po_stack /\
+  FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) ==>
+  lo <= b /\ b + sz <= w2n vs.vs_initial_fmp
 Proof
   strip_tac >> fs[ptr_observation_reachable_def] >>
   drule frame_reachable_initial_fmp >> strip_tac >>
   Cases_on `d = LENGTH a.po_stack`
-  >- (drule_all ptr_discipline_upto_at >> strip_tac >>
+  >- (drule_all frame_reachable_allocas_upto >> strip_tac >>
       fs[ptr_owner_view_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   drule_all frame_reachable_saved_allocas_from >> strip_tac >>
   drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
@@ -122,15 +126,6 @@ Proof
    allocas_below_fmp (EL j a.po_stack).cf_state /\
    (EL j a.po_stack).cf_state.vs_initial_fmp = vs.vs_initial_fmp` by fs[EVERY_EL] >>
   fs[ptr_owner_view_def, Abbr `j`, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
-QED
-*)
-Theorem cut_live_owner_bounds[local]:
-  ptr_observation_reachable vs C a /\ ptr_discipline_upto lo n C vs /\
-  gas_cut n vs a.po_state /\ ctx_has_dalloca C /\ d <= LENGTH a.po_stack /\
-  FLOOKUP (ptr_owner_view d a).cf_state.vs_allocas aid = SOME (b,sz) ==>
-  lo <= b /\ b + sz <= w2n vs.vs_initial_fmp
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count
