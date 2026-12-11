@@ -1218,7 +1218,7 @@ Theorem target_subscript_typed_outcome[local]:
   (!H tr slot tv. valid_horizon cx st0 H es.storage_trace /\
      pv = PlaceR (StoragePlace tr slot tv) ==>
      storage_read_live H tr (get_storage cx es tr) slot tv) /\
-  subscript_vtype bvt e = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\ (!ts. bvt <> Type (TupleT ts)) /\
   well_formed_vtype (get_tenv cx) vt /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME itv /\ value_has_type itv key /\
   expr_sim_inv cenv cx env es /\
