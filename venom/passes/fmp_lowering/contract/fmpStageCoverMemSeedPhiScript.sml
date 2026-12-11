@@ -1,45 +1,48 @@
 (* The seed is inserted at the same PHI cutoff in the raw and walked code. *)
 Theory fmpStageCoverMemSeedPhi
 Ancestors
-  fmpStageControl fmpStageControlSeedPhi fmpStageControlWalk
-  fmpRestoreErasePlan fmpRestoreErase fmpLowerIndexedProps
-  fmpStepRewriteOrigin fmpLowerDefs fmpReclaimDefs fmpAnalysisDefs
+  fmpStageControlSeedPhi fmpStageControlWalk fmpRestoreErasePlan fmpRestoreErase
+  fmpLowerIndexedProps fmpLowerSequenceExec fmpStepTraversal fmpStepReclaim
+  fmpStepRewriteOrigin fmpLowerDefs fmpAnalysisDefs makeSsaCurrentLockstepShape
   venomWf venomInst venomExecSemantics venomExecProofs list finite_map arithmetic
 
-Theorem fmp_cover_walk_phi_prefix[local]:
+(* Calculate the isolated all-PHI segment, without inspecting its suffix. *)
+Theorem fmp_cover_walk_all_phi[local]:
   !xs k s restores code leftover s'.
     fmp_lower_indexed infos ctx runner lbl k s restores xs = SOME (code,leftover,s') /\
-    (!j base. j < phi_prefix_length xs ==> ~MEM ((lbl,k+j),base) restores) ==>
-    TAKE (phi_prefix_length xs) code = TAKE (phi_prefix_length xs) xs /\
-    phi_prefix_length code = phi_prefix_length xs
+    EVERY (\i. i.inst_opcode = PHI) xs /\
+    (!j base. j < LENGTH xs ==> ~MEM ((lbl,k+j),base) restores) ==>
+    code = xs /\ leftover = restores
 Proof
-  Induct >- simp[fmp_lower_indexed_def, phi_prefix_length_def] >>
-  rpt gen_tac >> simp[fmp_lower_indexed_cons] >> strip_tac >> gvs[] >>
-  Cases_on `h.inst_opcode = PHI`
-  >- (`bases = []` by
-        (drule fmp_select_point_restores_once >> strip_tac >>
-         qpat_x_assum `!j base. j < phi_prefix_length (h::xs) ==> _`
-           (qspec_then `0` mp_tac) >>
-         simp[phi_prefix_length_def] >>
-         Cases_on `bases` >> gvs[] >> metis_tac[]) >>
-      gvs[fmp_emit_restores_def] >>
-      drule fmp_lower_inst_phi >> simp[] >> strip_tac >> gvs[] >>
-      simp[phi_prefix_length_def] >>
-      first_x_assum drule >> (impl_tac >-
-        (map_every qx_gen_tac [`j`,`target`] >> strip_tac >> strip_tac >>
-         drule fmp_select_point_restores_once >> strip_tac >>
-         `SUC j + k = j + SUC k` by decide_tac >>
-         `MEM ((lbl,SUC j + k),target) restores` by metis_tac[] >>
-         qpat_x_assum `!j base. j < phi_prefix_length (h::xs) ==> _`
-           (qspecl_then [`SUC j`,`target`] mp_tac) >>
-         simp[phi_prefix_length_def])) >> simp[]) >>
-  drule fmp_lower_inst_phi >> simp[] >> strip_tac >>
-  `head <> []` by
-    (drule fmp_control_inst_length >> Cases_on `head` >> simp[] >>
-     Cases_on `h.inst_opcode = DALLOCA` >> simp[]) >>
+  Induct >- simp[fmp_lower_indexed_def] >>
+  rpt gen_tac >> simp[] >> strip_tac >>
+  `fmp_select_point_restores (lbl,k) restores = ([],restores)` by
+    (irule fmp_select_point_restores_absent >>
+     qpat_x_assum `!j base. j < SUC _ ==> _` (qspec_then `0` mp_tac) >> simp[]) >>
+  fs[fmp_lower_indexed_cons, fmp_emit_restores_def] >> gvs[] >>
+  drule fmp_lower_inst_phi >> simp[] >> strip_tac >> gvs[] >>
+  first_x_assum drule >> simp[] >>
+  impl_tac
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_x_assum `!j base. j < SUC _ ==> _`
+        (qspec_then `SUC j` mp_tac) >> simp[ADD_CLAUSES]) >>
+  simp[]
+QED
+
+Theorem fmp_cover_walk_zero_phi[local]:
+  fmp_lower_indexed infos ctx runner lbl k s restores xs = SOME (code,leftover,s') /\
+  phi_prefix_length xs = 0 ==> phi_prefix_length code = 0
+Proof
+  Cases_on `xs` >- simp[fmp_lower_indexed_def, phi_prefix_length_def] >>
+  simp[fmp_lower_indexed_cons, phi_prefix_length_def] >>
+  strip_tac >> gvs[] >>
+  `h.inst_opcode <> PHI` by (strip_tac >> gvs[]) >>
   drule fmp_emit_restores_not_phi >> strip_tac >>
   Cases_on `prefix` >> gvs[phi_prefix_length_def] >>
-  Cases_on `head` >> gvs[phi_prefix_length_def]
+  drule fmp_lower_inst_phi >> simp[] >> strip_tac >>
+  drule fmp_control_inst_length >>
+  Cases_on `head` >> simp[phi_prefix_length_def] >>
+  Cases_on `h.inst_opcode = DALLOCA` >> gvs[phi_prefix_length_def]
 QED
 
 Theorem fmp_cover_erase_take_phi[local]:
@@ -51,17 +54,6 @@ Proof
   gen_tac >> Cases >> simp[phi_prefix_length_def, fmp_erased_index_def] >>
   Cases_on `h.inst_opcode = PHI` >> simp[] >>
   strip_tac >> first_x_assum drule >> simp[fmp_erased_index_def]
-QED
-
-Theorem fmp_cover_phi_plan_absent[local]:
-  lookup_block lbl fn.fn_blocks = SOME bb /\ j < phi_prefix_length bb.bb_instructions ==>
-  FLOOKUP (fmp_stage_plan infos ctx fn) (lbl,j) = NONE
-Proof
-  strip_tac >> Cases_on `FLOOKUP (fmp_stage_plan infos ctx fn) (lbl,j)` >> simp[] >>
-  `(lbl,j) IN FDOM (fmp_stage_plan infos ctx fn)` by fs[FLOOKUP_DEF] >>
-  drule_all fmp_stage_plan_point >> strip_tac >>
-  `(EL j bb.bb_instructions).inst_opcode = PHI` by metis_tac[phi_prefix_length_el_phi] >>
-  fs[fmp_is_reclaim_point_def, fmp_callee_info_def, fmp_invoke_target_def]
 QED
 
 Theorem fmp_cover_seed_phi_prefix:
@@ -81,20 +73,40 @@ Theorem fmp_cover_seed_phi_prefix:
   (!j. j < phi_prefix_length bb.bb_instructions ==>
        FLOOKUP (fmp_stage_plan infos ctx fn) (lbl,j) = NONE)
 Proof
-  strip_tac >>
-  `!j. j < phi_prefix_length bb.bb_instructions ==>
-       FLOOKUP (fmp_stage_plan infos ctx fn) (lbl,j) = NONE` by
-    metis_tac[fmp_cover_phi_plan_absent] >>
-  drule_all fmp_control_seed_phi_strip >> strip_tac >>
-  drule fmp_cover_walk_phi_prefix >> simp[] >> (impl_tac >-
-    (map_every qx_gen_tac [`j`,`target`] >> strip_tac >>
-     `j < LENGTH bb.bb_instructions` by
-       (irule LESS_LESS_EQ_TRANS >> qexists_tac `phi_prefix_length bb.bb_instructions` >>
-        simp[phi_prefix_length_le]) >>
-     `(EL j bb.bb_instructions).inst_opcode = PHI` by metis_tac[phi_prefix_length_el_phi] >>
-     `j <= phi_prefix_length bb.bb_instructions` by decide_tac >>
-     `fmp_erased_index bb.bb_instructions j = j` by simp[fmp_cover_erase_take_phi] >>
-     `FLOOKUP (fmp_stage_plan infos ctx fn) (lbl,j) = NONE` by simp[] >>
-     drule_all fmp_stage_plan_lookup >> disch_then (qspec_then `j` mp_tac) >> simp[])) >>
-  simp[fmp_cover_erase_take_phi]
+  strip_tac >> drule_all fmp_control_seed_phi_strip >> strip_tac >>
+  qabbrev_tac `raw = bb.bb_instructions` >>
+  qabbrev_tac `kept = FILTER (\i. i.inst_opcode <> SETFMP) raw` >>
+  qabbrev_tac `p = phi_prefix_length raw` >>
+  `!j. j < p ==> FLOOKUP plan (lbl,j) = NONE` by
+    (gen_tac >> strip_tac >> Cases_on `FLOOKUP plan (lbl,j)` >> simp[] >>
+     `(EL j kept).inst_opcode = PHI` by metis_tac[phi_prefix_length_el_phi] >>
+     drule_all analyze_fmp_reclaims_position >>
+     simp[fmp_strip_lookup_block] >> metis_tac[fmp_reclaim_point_not_prefix]) >>
+  `!j. j < p ==> FLOOKUP (fmp_stage_plan infos ctx fn) (lbl,j) = NONE` by
+    (gen_tac >> strip_tac >>
+     `p <= LENGTH raw` by simp[Abbr `p`, phi_prefix_length_le] >>
+     `j < LENGTH raw /\ j <= p` by decide_tac >>
+     `(EL j raw).inst_opcode = PHI` by metis_tac[phi_prefix_length_el_phi] >>
+     `fmp_erased_index raw j = j` by gvs[fmp_cover_erase_take_phi] >>
+     drule_all fmp_stage_plan_lookup >> disch_then (qspec_then `j` mp_tac) >> simp[Abbr `raw`]) >>
+  qabbrev_tac `pre = TAKE p kept` >>
+  qabbrev_tac `post = DROP p kept` >>
+  `p <= LENGTH kept` by metis_tac[phi_prefix_length_le] >>
+  `LENGTH pre = p` by simp[Abbr `pre`] >>
+  `EVERY (\i. i.inst_opcode = PHI) pre` by
+    (simp[Abbr `pre`, EVERY_EL, EL_TAKE] >> metis_tac[phi_prefix_length_el_phi]) >>
+  `!j base. j < LENGTH pre ==> ~MEM ((lbl,0+j),base) rs` by simp[] >>
+  `phi_prefix_length post = 0` by
+    (simp[Abbr `post`] >>
+     qpat_assum `phi_prefix_length kept = p` (once_rewrite_tac o single o GSYM) >>
+     simp[phi_prefix_length_drop]) >>
+  `fmp_lower_indexed infos (strip_ctx_dalloca_restores ctx) runner lbl 0 s rs (pre ++ post) =
+   SOME (code,left,s')` by simp[Abbr `pre`, Abbr `post`] >>
+  drule fmp_lower_indexed_append >> strip_tac >>
+  drule_all fmp_cover_walk_all_phi >> disch_then (CONJUNCTS_THEN SUBST_ALL_TAC) >>
+  drule_all fmp_cover_walk_zero_phi >> strip_tac >>
+  `TAKE p code = pre /\ phi_prefix_length code = p` by
+    simp[TAKE_APPEND1, phi_prefix_length_prepend] >>
+  `pre = TAKE p raw` by simp[Abbr `pre`, Abbr `kept`, Abbr `p`, fmp_cover_erase_take_phi] >>
+  metis_tac[]
 QED
