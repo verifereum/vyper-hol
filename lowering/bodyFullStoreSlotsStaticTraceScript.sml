@@ -46,6 +46,7 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `fuel` (qx_choose_then `bb` (qx_choose_then `i`
       (qx_choose_then `middle` (REPEAT_TCL CONJUNCTS_THEN assume_tac)))))) >>
+  qpat_x_assum `revert_forward_at _ _ \/ _` kall_tac >>
   `MEM i (frag_code sa sb)` by metis_tac[frag_observer_code_provenance] >>
   `i.inst_opcode <> INVOKE` by metis_tac[frag_observer_off_cut_opcodes] >>
   `step_inst 0 ctx i a = middle` by metis_tac[step_inst_non_invoke] >>
