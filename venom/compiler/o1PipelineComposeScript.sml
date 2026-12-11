@@ -18,7 +18,7 @@
  *)
 Theory o1PipelineCompose
 Ancestors
-  o1LabelFlowStaticContracts fmpStageRootRoom
+  o1LabelFlowStaticContracts fmpStageRootRoom fmpRestoreEraseProps
   o1ContractMakeSsa o1ContractLowerDloadSim concretizeStageSim
   o1ContractFmpLowering o1ContractSue o1ContractCfgNorm
   o1DftStageSsa dftContractGas
@@ -289,28 +289,38 @@ Proof
 QED
 
 (* The source's only FMP operations are its DALLOCAs. *)
-(* TEMPORARILY CHEATED - scratch break count, job 2007175 proof
-Proof
-  rw[o1_source_unit_ok_def, ctx_has_dalloca_def, no_raw_fmp_ops_def,
-     EVERY_MEM, EXISTS_MEM] >>
-  metis_tac[raw_opcode_ok_not_raw_fmp]
-QED
-*)
 Theorem source_no_raw_fmp_ops:
   o1_source_unit_ok u /\ ~ctx_has_dalloca u.cu_context /\
   MEM fn u.cu_context.ctx_functions ==>
   no_raw_fmp_ops fn
 Proof
-  cheat
+  rw[no_raw_fmp_ops_def, EVERY_MEM] >>
+  fs[o1_source_unit_ok_def, ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >>
+  `inst.inst_opcode <> DALLOCA` by metis_tac[] >>
+  qpat_x_assum `!f. _ ==> !i. _ ==> raw_opcode_ok i.inst_opcode \/ _`
+    (qspec_then `fn` mp_tac) >> simp[] >>
+  disch_then (qspec_then `inst` mp_tac) >> simp[] >> strip_tac
+  >- metis_tac[raw_opcode_ok_not_raw_fmp] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `MEM alloc (fn_insts fn)` by
+    (qpat_x_assum `FILTER _ (fn_insts fn) = [alloc]`
+      (mp_tac o Q.AP_TERM `MEM alloc`) >> simp[MEM_FILTER]) >>
+  metis_tac[]
 QED
 
 Theorem source_pre_fmp_syntax_ok:
   o1_source_unit_ok u /\ MEM fn u.cu_context.ctx_functions ==>
   pre_fmp_syntax_ok fn
 Proof
-  rw[o1_source_unit_ok_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  strip_tac >> CCONTR_TAC >>
+  `!i. MEM i (fn_insts fn) ==> raw_opcode_ok i.inst_opcode` by
+    (fs[o1_source_unit_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `~pre_fmp_syntax_ok fn` mp_tac >>
+  simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  rpt strip_tac >>
   `raw_opcode_ok inst.inst_opcode` by metis_tac[] >>
-  Cases_on `inst.inst_opcode` >> fs[raw_opcode_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  Cases_on `inst.inst_opcode` >>
+  fs[raw_opcode_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem source_fmp_free:
@@ -350,19 +360,19 @@ Proof
 QED
 
 (* The pre-walk's input invariant: the source has no PHI. *)
-(* TEMPORARILY CHEATED - scratch break count, window r5 2007452, source guard proof fails in metis_tac
-Proof
-  rw[o1_pre_walk_inv_def, o1_source_unit_ok_def, unit_defs_reach_uses_def,
-     raw_opcode_ok_def] >>
-  gvs[EVERY_MEM] >> metis_tac[]
-QED
-*)
 Theorem o1_source_pre_walk_inv:
   o1_source_unit_ok unit /\ unit_defs_reach_uses unit /\
   o1_src_inv D unit.cu_context vs ==>
   o1_pre_walk_inv D unit.cu_context vs
 Proof
-  cheat
+  simp[o1_pre_walk_inv_def, o1_source_unit_ok_def, unit_defs_reach_uses_def,
+       EVERY_MEM] >>
+  rpt strip_tac >>
+  rename1 `MEM fn unit.cu_context.ctx_functions` >>
+  rename1 `MEM inst (fn_insts fn)` >>
+  qpat_x_assum `!f. _ ==> !i. _ ==> raw_opcode_ok i.inst_opcode \/ _`
+    (mp_tac o Q.SPEC `inst` o UNDISCH o Q.SPEC `fn`) >>
+  simp[raw_opcode_ok_def]
 QED
 
 (* ===== One pre-walk schedule ===== *)

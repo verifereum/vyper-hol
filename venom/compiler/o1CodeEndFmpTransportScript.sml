@@ -52,35 +52,18 @@ Proof
     (gvs[taint_ok_def] >> metis_tac[MEM]) >>
   `~retpc_var fn x` by
     (irule ordinary_operand_not_retpc >> simp[] >> qexists_tac `inst` >> simp[]) >>
-  `fmp_env_rel sm fn
-     (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)
-     G tn.t_var s t /\ s.vs_labels = t.vs_labels /\
-   ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
-    (fs[fmp_stage_rel_def, fmp_frame_rel_def] >> metis_tac[]) >>
+  `s.vs_labels = t.vs_labels /\ ld_shared_agree D s.vs_call_ctx.cc_address tn s t`
+    by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   `LENGTH s.vs_requests = LENGTH t.vs_requests` by
     (fs[o1LowerDloadSharedTheory.ld_shared_agree_def] >> metis_tac[LIST_REL_LENGTH]) >>
-  `inst.inst_opcode <> PHI /\ MEM (Var x) inst.inst_operands /\
+  `inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
+   MEM (Var x) inst.inst_operands /\
    (!v. Var x = Var v ==> ~retpc_var fn v)` by simp[] >>
-  drule_all fmp_env_operand_at >>
+  drule_all fmp_stage_operand_point >>
   simp[fmp_value_rel_def] >> strip_tac >>
   metis_tac[ld_value_agree_clean]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    (gvs[EVERY_MEM, fn_static_ptr_ok_def] >> metis_tac[]) >>
-  `wf_function fn /\ opaque_use_ok fn` by
-    fs[o1_fn_shape_def, fn_shape_ok_def] >>
-  `inst.inst_opcode <> PHI /\ MEM (Var x) inst.inst_operands` by simp[] >>
-  `?w. eval_operand (Var x) s = SOME w` by
-    (drule_all fmp_stage_src_defined >>
-     Cases_on `lookup_var x s` >> gvs[eval_operand_def]) >>
-  drule_all fmp_codecopy_source_equal_at >> simp[]
-QED
-*)
 Theorem fmp_codecopy_source_equal[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -88,7 +71,17 @@ Theorem fmp_codecopy_source_equal[local]:
   inst.inst_opcode = CODECOPY /\ inst.inst_operands = [dst; Var x; sz] ==>
   eval_operand (Var x) s = eval_operand (Var x) t
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    (irule fmp_static_use_retained >> gvs[EVERY_MEM]) >>
+  `wf_function fn /\ opaque_use_ok fn` by
+    fs[o1_fn_shape_def, fn_shape_ok_def] >>
+  `inst.inst_opcode <> PHI /\ MEM (Var x) inst.inst_operands` by simp[] >>
+  `?w. eval_operand (Var x) s = SOME w` by
+    (drule_all fmp_stage_src_defined >>
+     Cases_on `lookup_var x s` >> gvs[eval_operand_def]) >>
+  drule_all fmp_codecopy_source_equal_at >> simp[]
 QED
 
 (* At a CODECOPY the coverage cursor is past every inserted instruction. *)

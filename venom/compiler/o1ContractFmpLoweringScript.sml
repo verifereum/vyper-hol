@@ -12,7 +12,7 @@ Ancestors
   fmpStageRunner fmpStageCoverage list
   o1RequestContract fcgDefs ctxLookupAgreeHelpers fmpAnalysisProps
   fmpStageFmpStepsCallAbi ctxSealAgree
-  fmpStageRel ptrDiscipline passSimulationDefs
+  fmpStageRel ptrDiscipline passSimulationDefs fmpRestoreEraseProps
 
 (* The analysis gives an FMP-free function with sealed F/F callees no
    need and no publication. *)
@@ -92,30 +92,6 @@ Proof
 QED
 
 (* One function of the stage, given its callees' outputs are sealed F/F. *)
-(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
-Proof
-  strip_tac >>
-  `MEM (EL i C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
-  qabbrev_tac `fn = EL i C.ctx_functions` >>
-  `!name. MEM name (fn_invoke_targets fn) ==>
-          ?g'. lookup_function name C'.ctx_functions = SOME g'`
-    by metis_tac[stage_callee_resolves] >>
-  `EVERY (\fn. fn.fn_fmp_signature = NONE /\ no_raw_fmp_ops fn)
-     C.ctx_functions` by simp[] >>
-  fs[ctx_pass_stage_def, LIST_REL_EL_EQN] >>
-  first_x_assum drule >> strip_tac >>
-  gvs[fn_pass_step_def, AllCaseEqs(), EVERY_MEM] >>
-  `fn.fn_fmp_signature = NONE /\ no_raw_fmp_ops fn` by metis_tac[] >>
-  drule fmp_lower_function_seal_only >> simp[] >> impl_tac
-  >- (rpt strip_tac >>
-      `?g'. lookup_function name C'.ctx_functions = SOME g'` by metis_tac[] >>
-      fs[o1_walk_view_def, walk_view_def] >>
-      first_x_assum drule_all >> strip_tac >> gvs[] >>
-      drule fn_steps_from_fn_steps >> strip_tac >>
-      drule fmp_call_later_signature >> metis_tac[]) >>
-  simp[]
-QED
-*)
 Theorem fmp_stage_step[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -131,7 +107,29 @@ Theorem fmp_stage_step[local]:
     EL i C.ctx_functions with fn_fmp_signature :=
       SOME <| fms_has_fmp_param := F; fms_publishes := F |>
 Proof
-  cheat
+  strip_tac >>
+  `MEM (EL i C.ctx_functions) C.ctx_functions` by simp[EL_MEM] >>
+  qabbrev_tac `fn = EL i C.ctx_functions` >>
+  `!name. MEM name (fn_invoke_targets fn) ==>
+          ?g'. lookup_function name C'.ctx_functions = SOME g'`
+    by metis_tac[stage_callee_resolves] >>
+  `EVERY (\fn. fn.fn_fmp_signature = NONE /\ no_raw_fmp_ops fn)
+     C.ctx_functions` by simp[] >>
+  fs[ctx_pass_stage_def, LIST_REL_EL_EQN] >>
+  first_x_assum drule >> strip_tac >>
+  gvs[fn_pass_step_def, AllCaseEqs(), EVERY_MEM] >>
+  `fn.fn_fmp_signature = NONE /\ no_raw_fmp_ops fn` by metis_tac[] >>
+  drule fmp_lower_function_with_restores_strip >>
+  simp[strip_dalloca_restores_no_raw] >> strip_tac >>
+  drule fmp_lower_function_seal_only >> simp[] >> impl_tac
+  >- (rpt strip_tac >>
+      `?g'. lookup_function name C'.ctx_functions = SOME g'` by metis_tac[] >>
+      drule_all fmp_call_walk_signature >> strip_tac >>
+      `!g. (strip_dalloca_restores g).fn_name = g.fn_name` by
+        simp[fmpRestoreEraseTheory.strip_dalloca_restores_def] >>
+      gvs[fmpRestoreEraseTheory.strip_ctx_dalloca_restores_def, lookup_function_map,
+          fmpRestoreEraseTheory.strip_dalloca_restores_def] >> metis_tac[]) >>
+  simp[]
 QED
 
 Theorem fmp_lowering_stage_sealed:
