@@ -908,3 +908,438 @@ Proof
   `b < j /\ b < LENGTH h` by decide_tac >>
   qexists_tac `b` >> simp[]
 QED
+
+(* An Extend window is a region of instruction cursors, not a list of
+   blocks visited in order. In particular a jump can revisit a mid block. *)
+val extend_region_quote = ``\(b0:basic_block) a mids bk r b j.
+  if b0 = bk then b = b0 /\ a < j /\ j <= r
+  else (b = b0 /\ a < j) \/ MEM b mids \/ (b = bk /\ j <= r)``;
+
+val extend_clean_quote = ``\v (i:instruction).
+  ~MEM v i.inst_outputs /\
+  ~MEM i.inst_opcode
+    [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+     INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI]``;
+
+val extend_static_quote = ``\bbs b0 a mids bk r v.
+  MEM b0 bbs /\ MEM bk bbs /\ EVERY (\b. MEM b bbs) mids /\
+  a < LENGTH b0.bb_instructions /\ r < LENGTH bk.bb_instructions /\
+  (EL a b0.bb_instructions).inst_opcode = DALLOCA /\
+  (EL a b0.bb_instructions).inst_outputs = [v] /\
+  (EL r bk.bb_instructions).inst_opcode = SETFMP /\
+  (EL r bk.bb_instructions).inst_operands = [Var v] /\
+  ~MEM bk mids /\ ~MEM b0 mids /\
+  (b0 = bk ==> a < r) /\
+  (!b j. j < LENGTH b.bb_instructions /\
+     ^extend_region_quote b0 a mids bk r b j /\ ~(b = bk /\ j = r) ==>
+     ^extend_clean_quote v (EL j b.bb_instructions)) /\
+  (!b j. j < LENGTH b.bb_instructions /\
+     ^extend_region_quote b0 a mids bk r b j /\ (b0 = bk \/ b = bk) ==>
+     ~MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP]) /\
+  (b0 <> bk ==>
+    ~MEM (HD bbs) (bk::mids) /\
+    let targets = bk.bb_label INSERT set (MAP (\b. b.bb_label) mids) in
+    !b j lbl. MEM b bbs /\ j < LENGTH b.bb_instructions /\
+      MEM (EL j b.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
+      MEM lbl (get_successors (EL j b.bb_instructions)) ==>
+      (lbl IN targets <=> ^extend_region_quote b0 a mids bk r b j))``;
+
+Theorem every_drop_index_extend[local]:
+  EVERY P (DROP n xs) /\ n <= j /\ j < LENGTH xs ==> P (EL j xs)
+Proof
+  simp[EVERY_EL, LENGTH_DROP] >> strip_tac >>
+  first_x_assum (qspec_then `j - n` mp_tac) >>
+  `j - n < LENGTH xs - n /\ j - n + n = j` by decide_tac >> simp[EL_DROP]
+QED
+
+Theorem every_take_index_extend[local]:
+  EVERY P (TAKE n xs) /\ j < n /\ n <= LENGTH xs ==> P (EL j xs)
+Proof
+  strip_tac >> `j < LENGTH (TAKE n xs)` by simp[LENGTH_TAKE] >>
+  fs[EVERY_EL] >> first_x_assum (qspec_then `j` mp_tac) >> simp[EL_TAKE]
+QED
+
+Theorem every_slice_index_extend[local]:
+  EVERY P (TAKE (r - SUC a) (DROP (SUC a) xs)) /\
+  a < j /\ j < r /\ r <= LENGTH xs ==> P (EL j xs)
+Proof
+  strip_tac >>
+  `j - SUC a < r - SUC a /\ r - SUC a <= LENGTH (DROP (SUC a) xs) /\
+   j - SUC a + SUC a = j /\ j < LENGTH xs` by (simp[LENGTH_DROP] >> decide_tac) >>
+  drule_all every_take_index_extend >> simp[EL_DROP]
+QED
+
+Theorem every_flat_map_index_extend[local]:
+  EVERY P (FLAT (MAP (\b. b.bb_instructions) xs)) /\ MEM b xs /\
+  j < LENGTH b.bb_instructions ==> P (EL j b.bb_instructions)
+Proof
+  simp[EVERY_FLAT, EVERY_MAP, EVERY_MEM] >> metis_tac[EL_MEM]
+QED
+
+Theorem extend_static_region[local]:
+  extend_restore_ok bbs b0 a mids bk r ==>
+  ?v. ^extend_static_quote bbs b0 a mids bk r v
+Proof
+  simp[extend_restore_ok_def] >> strip_tac >> qexists_tac `v` >>
+  Cases_on `b0 = bk` >> gvs[EVERY_APPEND]
+  >- (conj_tac
+      >- (qpat_x_assum `EVERY (\i. i.inst_opcode <> JMP /\ _) _` kall_tac >>
+          gen_tac >> strip_tac >>
+          `j < r /\ r <= LENGTH b0.bb_instructions` by decide_tac >>
+          drule_all every_slice_index_extend >> simp[]) >>
+      gen_tac >> strip_tac >> Cases_on `j = r` >> gvs[] >>
+      `j < r /\ r <= LENGTH b0.bb_instructions` by decide_tac >>
+      drule_all every_slice_index_extend >> simp[]) >>
+  `!b j. MEM b mids /\ j < LENGTH b.bb_instructions ==>
+     ^extend_clean_quote v (EL j b.bb_instructions)` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all every_flat_map_index_extend >> simp[]) >>
+  `~MEM bk mids /\ ~MEM b0 mids` by
+    (conj_tac >> strip_tac
+     >- (first_x_assum (qspecl_then [`bk`,`r`] mp_tac) >> simp[]) >>
+     fs[MEM_MAP] >> metis_tac[]) >>
+  simp[] >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> gvs[]
+      >- (`SUC a <= j` by decide_tac >>
+          qpat_x_assum `EVERY (\i. ~MEM v i.inst_outputs /\ _) (DROP _ _)` mp_tac >>
+          strip_tac >> drule_all every_drop_index_extend >> simp[])
+      >- (rename1 `(EL r restore_block.bb_instructions).inst_opcode = SETFMP` >>
+          `j < r /\ r <= LENGTH restore_block.bb_instructions` by decide_tac >>
+          qpat_x_assum `EVERY (\i. ~MEM v i.inst_outputs /\ _) (TAKE _ _)` mp_tac >>
+          strip_tac >> drule_all every_take_index_extend >> simp[]) >>
+      qpat_assum `!b j. MEM b mids /\ j < LENGTH _ ==> _`
+        (qspecl_then [`b`,`j`] mp_tac) >> simp[]) >>
+  `!j. j < LENGTH bk.bb_instructions /\ j <= r ==>
+      ~MEM (EL j bk.bb_instructions).inst_opcode [JMP; JNZ; DJMP]` by
+    (gen_tac >> strip_tac >> Cases_on `j = r` >> gvs[] >>
+     `j < r /\ r <= LENGTH bk.bb_instructions` by decide_tac >>
+     qpat_x_assum `EVERY (\i. i.inst_opcode <> JMP /\ _) (TAKE _ _)` mp_tac >>
+     strip_tac >> drule_all every_take_index_extend >> simp[]) >>
+  fs[] >> rpt gen_tac >> disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
+  `~(b = bk /\ j <= r)` by metis_tac[] >>
+  Cases_on `b = b0`
+  >- (Cases_on `a < j`
+      >- (gvs[] >> `SUC a <= j` by decide_tac >>
+          qpat_x_assum `EVERY (\i. EVERY _ (get_successors i)) (DROP _ _)` mp_tac >>
+          strip_tac >> drule_all every_drop_index_extend >>
+          simp[EVERY_MEM] >> metis_tac[]) >>
+      gvs[] >> `j <> a` by (strip_tac >> gvs[]) >>
+      `j < a /\ a <= LENGTH b.bb_instructions` by decide_tac >>
+      qpat_x_assum `EVERY (\i. EVERY _ (get_successors i)) (TAKE _ _)` mp_tac >>
+      strip_tac >> drule_all every_take_index_extend >>
+      simp[EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `MEM b mids` >> simp[]
+  >- (qpat_x_assum `EVERY (\bb. EVERY _ bb.bb_instructions) mids` mp_tac >>
+      simp[EVERY_MEM] >> metis_tac[EL_MEM]) >>
+  qpat_x_assum `!bb. MEM bb bbs /\ _ ==> EVERY _ _`
+    (qspec_then `b` mp_tac) >> simp[EVERY_MEM] >> metis_tac[EL_MEM]
+QED
+
+val extend_at_quote = ``\fn b j s.
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\ s.vs_inst_idx = j``;
+
+val extend_protected_quote = ``\fn b0 a mids bk r s.
+  ?b. lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
+      ^extend_region_quote b0 a mids bk r b s.vs_inst_idx``;
+
+Theorem extend_region_next[local]:
+  ~MEM bk mids /\ ~MEM b0 mids /\ (b0 = bk ==> a < r) ==>
+  (^extend_region_quote b0 a mids bk r b (SUC j) <=>
+   (b = b0 /\ j = a) \/
+   (^extend_region_quote b0 a mids bk r b j /\ ~(b = bk /\ j = r)))
+Proof
+  simp[] >> strip_tac >> Cases_on `b0 = bk` >>
+  Cases_on `b = b0` >> Cases_on `b = bk` >> gvs[] >>
+  Cases_on `MEM b mids` >> gvs[] >> decide_tac
+QED
+
+Theorem extend_cursor_next[local]:
+  ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
+  s'.vs_current_bb = s.vs_current_bb /\ s'.vs_inst_idx = SUC s.vs_inst_idx ==>
+  (^extend_protected_quote fn b0 a mids bk r s' <=>
+   ^extend_at_quote fn b0 a s \/
+   (^extend_protected_quote fn b0 a mids bk r s /\
+    ~(^extend_at_quote fn bk r s)))
+Proof
+  BETA_TAC >> strip_tac >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks` >> simp[] >>
+  drule_all (BETA_RULE extend_region_next) >> simp[]
+QED
+
+Theorem extend_cursor_fetch[local]:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s ==>
+  ?b. lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
+      MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb /\
+      s.vs_inst_idx < LENGTH b.bb_instructions /\
+      i = EL s.vs_inst_idx b.bb_instructions
+Proof
+  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
+  qexists_tac `bb` >> fs[get_instruction_def, AllCaseEqs()] >>
+  metis_tac[lookup_block_label, lookup_block_MEM]
+QED
+
+Theorem extend_cursor_opcodes[local]:
+  ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s ==>
+  ((^extend_at_quote fn b0 a s) ==>
+    i.inst_opcode = DALLOCA /\ i.inst_outputs = [v]) /\
+  ((^extend_at_quote fn bk r s) ==>
+    i.inst_opcode = SETFMP /\ i.inst_operands = [Var v] /\
+    ^extend_protected_quote fn b0 a mids bk r s) /\
+  ((^extend_protected_quote fn b0 a mids bk r s) /\
+    ~(^extend_at_quote fn bk r s) ==> ^extend_clean_quote v i)
+Proof
+  BETA_TAC >> strip_tac >> drule_all extend_cursor_fetch >> strip_tac >>
+  Cases_on `b = b0` >> Cases_on `b = bk` >> fs[] >>
+  rpt conj_tac >> (simp[] ORELSE metis_tac[])
+QED
+
+Theorem extend_enter_control[local]:
+  enters_block fn s t ==>
+  t.vs_current_bb = s.vs_current_bb /\
+  ?b. lookup_block t.vs_current_bb fn.fn_blocks = SOME b /\
+      t.vs_inst_idx = phi_prefix_length b.bb_instructions
+Proof
+  rw[enters_block_def] >> drule eval_phis_only_updates_vs_vars >>
+  disch_then (once_rewrite_tac o single) >> simp[]
+QED
+
+Theorem extend_enter_head_not_phi[local]:
+  enters_block fn s t /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
+  (!i. 0 < LENGTH b.bb_instructions /\ i = EL 0 b.bb_instructions ==>
+    i.inst_opcode <> PHI) ==>
+  t.vs_inst_idx = 0 /\ t.vs_vars = s.vs_vars
+Proof
+  strip_tac >> `t.vs_current_bb = s.vs_current_bb` by metis_tac[extend_enter_control] >>
+  qpat_x_assum `enters_block _ _ _` mp_tac >> simp[enters_block_def] >>
+  Cases_on `b.bb_instructions` >> fs[eval_phis_def, phi_prefix_length_def] >>
+  strip_tac >> gvs[eval_phis_def, phi_prefix_length_def]
+QED
+
+Theorem extend_entered_protected[local]:
+  ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
+  enters_block fn s t /\ lookup_block t.vs_current_bb fn.fn_blocks = SOME b ==>
+  (^extend_protected_quote fn b0 a mids bk r t <=> b0 <> bk /\ MEM b (bk::mids)) /\
+  (b0 <> bk /\ MEM b (bk::mids) ==> t.vs_vars = s.vs_vars)
+Proof
+  BETA_TAC >> strip_tac >> drule extend_enter_control >> strip_tac >> gvs[] >>
+  `b = b0 ==> t.vs_inst_idx <= a` by
+    (strip_tac >> gvs[] >> CCONTR_TAC >>
+     `a < phi_prefix_length b.bb_instructions` by decide_tac >>
+     drule phi_prefix_length_el_phi >> simp[]) >>
+  Cases_on `b0 = bk` >> fs[]
+  >- metis_tac[NOT_LESS_EQUAL] >>
+  Cases_on `MEM b (bk::mids)`
+  >- (`!i. 0 < LENGTH b.bb_instructions /\ i = EL 0 b.bb_instructions ==>
+         i.inst_opcode <> PHI` by
+       (gen_tac >> strip_tac >> Cases_on `b = bk /\ r = 0`
+        >- gvs[] >>
+        qpat_assum `!x j. _ ==> ~MEM v _ /\ _`
+          (qspecl_then [`b`,`0`] mp_tac) >>
+        (impl_tac >- (fs[] >> metis_tac[])) >> metis_tac[]) >>
+      drule_all extend_enter_head_not_phi >> strip_tac >> fs[]) >>
+  fs[] >> metis_tac[NOT_LESS_EQUAL]
+QED
+
+Theorem extend_function_entry_outside[local]:
+  ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
+  ALL_DISTINCT (fn_labels fn) /\ fn_entry_label fn = SOME s.vs_current_bb /\
+  enters_block fn s t ==>
+  ~(^extend_protected_quote fn b0 a mids bk r t)
+Proof
+  BETA_TAC >> strip_tac >> drule extend_enter_control >> strip_tac >>
+  `b = HD fn.fn_blocks` by
+    (qpat_x_assum `fn_entry_label _ = _` mp_tac >>
+     simp[fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
+     strip_tac >> `MEM (HD fn.fn_blocks) fn.fn_blocks` by
+       (Cases_on `fn.fn_blocks` >> gvs[]) >>
+     metis_tac[MEM_lookup_block, fn_labels_def, optionTheory.SOME_11]) >>
+  drule_all (BETA_RULE extend_entered_protected) >> fs[] >> metis_tac[]
+QED
+
+Theorem extend_target_member[local]:
+  ALL_DISTINCT (fn_labels fn) /\ EVERY (\b. MEM b fn.fn_blocks) ts /\
+  lookup_block lbl fn.fn_blocks = SOME b ==>
+  (MEM lbl (MAP (\b. b.bb_label) ts) <=> MEM b ts)
+Proof
+  rw[fn_labels_def, EVERY_MEM, MEM_MAP] >> eq_tac >> strip_tac
+  >- metis_tac[MEM_lookup_block, optionTheory.SOME_11] >>
+  metis_tac[lookup_block_label]
+QED
+
+Theorem extend_jump_protected[local]:
+  ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
+  is_terminator i.inst_opcode /\ step_inst fuel ctx i s = OK u /\
+  ~u.vs_halted /\ enters_block fn u t ==>
+  (^extend_protected_quote fn b0 a mids bk r s <=>
+   ^extend_protected_quote fn b0 a mids bk r t) /\
+  (^extend_protected_quote fn b0 a mids bk r s ==>
+    t.vs_vars = u.vs_vars /\ ^extend_clean_quote v i)
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all (BETA_RULE extend_cursor_opcodes) >> strip_tac >>
+  `~(^extend_at_quote fn bk r s)` by (BETA_TAC >> strip_tac >> fs[is_terminator_def]) >>
+  drule_all extend_cursor_fetch >> strip_tac >>
+  qpat_assum `enters_block _ _ _` (strip_assume_tac o MATCH_MP extend_enter_control) >>
+  rename1 `lookup_block t.vs_current_bb fn.fn_blocks = SOME dest` >>
+  `MEM i.inst_opcode [JMP; JNZ; DJMP]` by
+     (simp[] >> metis_tac[step_inst_ok_terminator_jump]) >>
+  `MEM t.vs_current_bb (get_successors i)` by
+    (`step_inst_base i s = OK u` by
+       (Cases_on `i.inst_opcode = INVOKE` >> fs[step_inst_non_invoke, is_terminator_def]) >>
+     metis_tac[step_inst_base_term_succs]) >>
+  drule_all (BETA_RULE extend_entered_protected) >> strip_tac >>
+  `EVERY (\b. MEM b fn.fn_blocks) (bk::mids)` by simp[] >>
+  drule_all extend_target_member >> strip_tac >>
+  Cases_on `b0 = bk`
+  >- (simp[] >> CCONTR_TAC >> fs[] >>
+      qpat_assum `!j. _ ==> _ <> JMP /\ _`
+        (qspec_then `s.vs_inst_idx` mp_tac) >> gvs[]) >>
+  qpat_x_assum `b0 <> bk ==> _ /\ _` mp_tac >> simp[] >> strip_tac >>
+  qpat_assum `!b j lbl. _ ==> _`
+    (qspecl_then [`b`,`s.vs_inst_idx`,`t.vs_current_bb`] mp_tac) >>
+  fs[] >> metis_tac[]
+QED
+
+Theorem extend_base_dalloca_binding[local]:
+  i.inst_opcode = DALLOCA /\ i.inst_outputs = [v] /\
+  step_inst_base i s = OK t ==> lookup_var v t = SOME s.vs_fmp
+Proof
+  strip_tac >> gvs[step_inst_base_opcode_eqs, AllCaseEqs(), lookup_var_def,
+    update_var_def, finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
+Theorem extend_base_setfmp_binding[local]:
+  i.inst_opcode = SETFMP /\ i.inst_operands = [Var v] /\
+  step_inst_base i s = OK t /\ lookup_var v s = SOME old ==>
+  eval_operands i.inst_operands s = SOME [old] /\ t.vs_fmp = old
+Proof
+  strip_tac >> gvs[step_inst_base_opcode_eqs, AllCaseEqs(), eval_operands_def, eval_operand_def]
+QED
+
+Theorem extend_protected_opcode_exclusions[local]:
+  ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
+  ^extend_protected_quote fn b0 a mids bk r s ==>
+  ~MEM i.inst_opcode [DALLOCA; INVOKE; RET; RETFMP; DRET]
+Proof
+  BETA_TAC >> strip_tac >> drule_all (BETA_RULE extend_cursor_opcodes) >>
+  Cases_on `^extend_at_quote fn bk r s` >> fs[] >> metis_tac[]
+QED
+
+Theorem extend_next_observations[local]:
+  ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel ctx i s = OK u ==>
+  let t = u with vs_inst_idx := SUC s.vs_inst_idx in
+  (^extend_protected_quote fn b0 a mids bk r t <=>
+    ^extend_at_quote fn b0 a s \/
+    (^extend_protected_quote fn b0 a mids bk r s /\ ~(^extend_at_quote fn bk r s))) /\
+  (^extend_at_quote fn b0 a s ==>
+    i.inst_opcode = DALLOCA /\ lookup_var v t = SOME s.vs_fmp) /\
+  (^extend_at_quote fn bk r s ==>
+    i.inst_opcode = SETFMP /\
+    (!old. lookup_var v s = SOME old ==>
+      eval_operands i.inst_operands s = SOME [old] /\ u.vs_fmp = old /\ t.vs_fmp = old)) /\
+  (^extend_protected_quote fn b0 a mids bk r s /\ ~(^extend_at_quote fn bk r s) ==>
+    ^extend_clean_quote v i /\ lookup_var v t = lookup_var v s)
+Proof
+  CONV_TAC (RAND_CONV (REWR_CONV LET_THM)) >> BETA_TAC >> strip_tac >>
+  qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `step_inst_base i s = OK u` by metis_tac[step_inst_non_invoke] >>
+  drule_all step_inst_base_preserves_all >> strip_tac >>
+  drule_all (BETA_RULE extend_cursor_opcodes) >> strip_tac >>
+  `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx` by simp[Abbr `t`] >>
+  conj_tac >- (drule_all (BETA_RULE extend_cursor_next) >> simp[]) >>
+  rpt conj_tac >> strip_tac
+  >- (fs[] >> simp[Abbr `t`, lookup_var_def] >> metis_tac[extend_base_dalloca_binding, lookup_var_def])
+  >- (fs[Abbr `t`] >> metis_tac[extend_base_setfmp_binding]) >>
+  fs[] >> `lookup_var v u = lookup_var v s` by metis_tac[] >>
+  fs[Abbr `t`, lookup_var_def]
+QED
+
+Theorem extend_invoke_next_outside[local]:
+  ^extend_static_quote fn.fn_blocks b0 a mids bk r v /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn call_inst s /\
+  call_inst.inst_opcode = INVOKE /\
+  t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx ==>
+  ~(^extend_protected_quote fn b0 a mids bk r t)
+Proof
+  BETA_TAC >> strip_tac >> disch_tac >>
+  drule_all (BETA_RULE extend_cursor_opcodes) >> strip_tac >>
+  drule_all (BETA_RULE extend_cursor_next) >> strip_tac >>
+  `call_inst.inst_opcode <> DALLOCA /\
+   call_inst.inst_opcode <> INVOKE \/ call_inst.inst_opcode = DALLOCA` by
+     (fs[] >> metis_tac[]) >> fs[]
+QED
+
+Theorem extend_intret_opcode[local]:
+  i.inst_opcode <> INVOKE /\ step_inst fuel ctx i s = IntRet ret se ==>
+  MEM i.inst_opcode [RET; RETFMP; DRET]
+Proof
+  strip_tac >> simp[] >> metis_tac[step_inst_non_invoke, step_inst_base_intret_opcodes]
+QED
+
+val extend_A_quote = ``\fn b0 a p.
+  p.bp_fn = fn /\ ^extend_at_quote fn b0 a p.bp_state``;
+val extend_R_quote = ``\fn bk r p.
+  p.bp_fn = fn /\ ^extend_at_quote fn bk r p.bp_state``;
+val extend_P_quote = ``\fn b0 a mids bk r p.
+  p.bp_fn = fn /\ ^extend_protected_quote fn b0 a mids bk r p.bp_state``;
+
+val extend_start_quote = ``\v n p e q.
+  p.bp_fn = q.bp_fn /\ p.bp_stack = q.bp_stack /\
+  lookup_var v q.bp_state = SOME p.bp_state.vs_fmp /\
+  ?i fuel t. e = BudgetStep n p i fuel (OK t) q /\ i.inst_opcode = DALLOCA``;
+val extend_inner_quote = ``\n e.
+  (?p i f t q. e = BudgetStep n p i f (OK t) q) /\
+  ~lower_event_allocates e /\ ~lower_event_consumes e /\ ~lower_event_sets_fmp e``;
+val extend_middle_quote = ``\v n p e q.
+  p.bp_fn = q.bp_fn /\ p.bp_stack = q.bp_stack /\
+  lookup_var v q.bp_state = lookup_var v p.bp_state /\ ^extend_inner_quote n e``;
+val extend_finish_quote = ``\v n p e q.
+  ?i fuel t. e = BudgetStep n p i fuel (OK t) q /\ i.inst_opcode = SETFMP /\
+    !old. lookup_var v p.bp_state = SOME old ==>
+      eval_operands i.inst_operands p.bp_state = SOME [old] /\
+      t.vs_fmp = old /\ q.bp_state.vs_fmp = old``;
+
+(* Raw snoc inversion, independent of the static window witness. *)
+Theorem extend_snoc_cases[local]:
+  root.bp_stack = [] /\
+  lower_budget_path F (D,lo,explicit,ctx) root h marks p /\
+  lower_budget_path F (D,lo,explicit,ctx) root (h ++ [e]) marks' q ==>
+  (?i fuel t. e = BudgetStep (LENGTH h) p i fuel (OK t) q /\
+    p.bp_fn = q.bp_fn /\ p.bp_stack = q.bp_stack /\
+    active_inst p.bp_fn i p.bp_state /\ step_inst fuel ctx i p.bp_state = OK t /\
+    (if is_terminator i.inst_opcode then
+       ~t.vs_halted /\ enters_block p.bp_fn t q.bp_state
+     else i.inst_opcode <> INVOKE /\
+       q.bp_state = t with vs_inst_idx := SUC p.bp_state.vs_inst_idx)) \/
+  (?i callee cs. e = BudgetCall (LENGTH h) p i callee cs q /\
+    active_inst p.bp_fn i p.bp_state /\ i.inst_opcode = INVOKE /\
+    q.bp_fn = callee /\ fn_entry_label callee = SOME cs.vs_current_bb /\
+    enters_block callee cs q.bp_state) \/
+  (?i fuel ret se s' f. e = BudgetReturn (LENGTH h) p i fuel ret se s' q /\
+    active_inst p.bp_fn i p.bp_state /\ step_inst fuel ctx i p.bp_state = IntRet ret se /\
+    q.bp_fn = f.cf_fn /\ f.cf_inst.inst_opcode = INVOKE /\
+    active_inst f.cf_fn f.cf_inst f.cf_state /\
+    q.bp_state.vs_current_bb = f.cf_state.vs_current_bb /\
+    q.bp_state.vs_inst_idx = SUC f.cf_state.vs_inst_idx)
+Proof
+  strip_tac >>
+  `!m p'. lower_budget_path F (D,lo,explicit,ctx) root h m p' ==> p' = p` by
+    metis_tac[lower_budget_path_history_unique] >>
+  qpat_x_assum `lower_budget_path _ _ _ (_ ++ [_]) _ _` mp_tac >>
+  pure_once_rewrite_tac[lower_budget_path_cases] >> strip_tac >>
+  full_simp_tac pure_ss [pairTheory.PAIR_EQ, GSYM SNOC_APPEND, SNOC_11, NOT_SNOC_NIL] >>
+  qpat_x_assum `!m p'. lower_budget_path _ _ _ _ m p' ==> _` drule >>
+  strip_tac >> gvs[]
+  >- gvs[setup_callee_def, fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
+  drule ld_invoke_bind_control >> strip_tac >>
+  `active_inst f.cf_fn f.cf_inst f.cf_state /\ f.cf_inst.inst_opcode = INVOKE` by
+    (qpat_assum `lower_budget_path F _ root h _ p`
+       (mp_tac o MATCH_MP lower_budget_path_saved_invokes) >> simp[]) >>
+  qexists_tac `f` >> simp[]
+QED
