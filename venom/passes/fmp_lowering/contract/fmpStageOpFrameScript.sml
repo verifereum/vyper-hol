@@ -251,7 +251,7 @@ Theorem fmp_ordinary_control_suc[local]:
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   active_inst fn inst s /\ ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] ==>
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP] ==>
   fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn s.vs_current_bb)
     s.vs_current_bb
     (case lookup_block s.vs_current_bb fn.fn_blocks of
