@@ -40,7 +40,8 @@ Proof
   `j = i` by gvs[concretize_positions_unchanged] >>
   gvs[is_terminator_def] >>
   `i.inst_opcode <> DRET /\ i.inst_opcode <> RETFMP` by
-    metis_tac[fn_ptr_ok_def] >>
+    (`i.inst_opcode <> SETFMP` by (strip_tac >> fs[is_terminator_def]) >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `active_inst fn i s` by fs[decoration_at_def] >>
   mp_tac (Q.INST [`r` |-> `step_inst_base i s`] terminal_exit_cases) >>
   (impl_tac >- simp[]) >> strip_tac
