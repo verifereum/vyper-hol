@@ -272,7 +272,10 @@ Proof
   rw[] >> fs[] >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem inliner_site_inv_stage_inv:
+  inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C /\
+  mem_inv (\ctx fn inst s. s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254) C vs ==>
+  inliner_stage_inv D C vs
 Proof
   strip_tac >> drule inliner_site_inv_wf >> strip_tac >>
   fs[inliner_site_inv_def] >>
@@ -283,11 +286,4 @@ Proof
      drule raw_reachable_initial_fmp >> strip_tac >>
      fs[ctx_has_dalloca_def] >> res_tac >> decide_tac) >>
   simp[inliner_stage_inv_def, o1_src_inv_def] >> metis_tac[]
-QED
-*)
-Theorem inliner_site_inv_stage_inv:
-  inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C ==>
-  inliner_stage_inv D C vs
-Proof
-  cheat
 QED

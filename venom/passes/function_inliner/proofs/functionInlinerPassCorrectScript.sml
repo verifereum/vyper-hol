@@ -112,7 +112,7 @@ Theorem function_inliner_pass_correct:
 Proof
   simp[function_inliner_pass_correct_stmt_def, LET_THM] >>
   inliner_pass_loop_tac >>
-  simp[] >> irule inliner_site_inv_stage_inv >> metis_tac[]
+  simp[] >> irule inliner_site_inv_stage_inv >> simp[] >> metis_tac[]
 QED
 
 Theorem function_inliner_revert_payload:
