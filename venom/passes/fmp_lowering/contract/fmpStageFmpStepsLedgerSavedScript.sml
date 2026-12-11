@@ -14,6 +14,16 @@ Ancestors
   fmpStageFmpStepsLedgerRestrict fmpStageFmpStepsRetSource
   fmpStageRel fmpStageReclaimSound ptrDiscipline finite_map list pred_set
 
+Theorem fmp_restore_saved_lower:
+  !stk ts. fmp_saved_rel C' sm fmp0 raw0 stk ts ==>
+  fmp0 <= fmp_frame_lo fmp0 ts
+Proof
+  Induct >> Cases_on `ts` >> simp[fmp_saved_rel_def, fmp_frame_lo_def] >>
+  PairCases_on `h` >> simp[fmp_saved_rel_def, fmp_frame_lo_def] >>
+  rpt strip_tac >> first_x_assum drule >>
+  gvs[fmp_frame_rel_def] >> decide_tac
+QED
+
 Theorem fmp_saved_source_bounds:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s ==>
