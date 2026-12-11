@@ -72,7 +72,7 @@ Proof
   `MEM inst (fn_insts fn)` by
     (simp[fn_insts_def, fn_insts_blocks_MEM] >> qexists `bb` >> simp[] >> metis_tac[EL_MEM]) >>
   `?info. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp` by
-    metis_tac[fmpStageFmpStepsDallocaExecTheory.fmp_dalloca_lowered_needs] >>
+    metis_tac[fmpStageDallocaInputTheory.fmp_dalloca_lowered_needs] >>
   `?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp)` by metis_tac[fmp_stage_root_exists] >>
   `!parent ivk ps nm ops child' sig.
       MEM parent C.ctx_functions /\ active_inst parent ivk ps /\

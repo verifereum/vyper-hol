@@ -2,25 +2,10 @@ Theory fmpStageFmpStepsDallocaExec
 Ancestors
   fmpStageFmpStepsLive fmpStageFmpStepsInvokePosition
   fmpStageFmpStepsRestorePosition fmpStageRel fmpStageOpBase fmpStageReclaimSound fmpStageControl
+  fmpStageDallocaInput
   fmpStageFmpStepsDallocaCode fmpStageOpSimMemSupport
   fmpLowerSequenceExec ptrStaticDiscipline unitMemInv frameViewFacts
   venomExecSemantics venomState words list finite_map passSimulationDefs
-
-Theorem fmp_dalloca_source:
-  inst.inst_opcode = DALLOCA /\ dalloca_no_wrap inst s /\
-  step_inst k C inst s = r /\ terminates r ==>
-  ?size_op sz out s1.
-    inst.inst_operands = [size_op] /\ inst.inst_outputs = [out] /\
-    eval_operand size_op s = SOME sz /\ r = OK s1 /\
-    s1 = update_var out s.vs_fmp
-      (s with vs_fmp := n2w (w2n s.vs_fmp + ceil32 (w2n sz))) /\
-    w2n s.vs_fmp + ceil32 (w2n sz) < dimword (:256)
-Proof
-  strip_tac >>
-  gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(), terminates_def] >>
-  gvs[unitTransformDefsTheory.dalloca_no_wrap_def] >>
-  simp[GSYM word_add_n2w, WORD_ADD_COMM]
-QED
 
 Theorem fmp_dalloca_operand_untainted:
   taint_ok fn tn inst s /\ inst.inst_opcode = DALLOCA /\
@@ -67,28 +52,6 @@ Theorem fmp_dalloca_size_agree:
   eval_operand op s = SOME sz ==> eval_operand op t = SOME sz
 Proof
   cheat
-QED
-
-Theorem fmp_dalloca_lowered_needs:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fn.fn_fmp_signature = NONE /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = DALLOCA ==>
-  ?info. FLOOKUP infos fn.fn_name = SOME info /\ info.fi_needs_fmp
-Proof
-  strip_tac >>
-  `fmp_info_valid ctx infos /\ fmp_lower_input infos ctx fn` by
-    gvs[fmp_stage_lowered_def, fmpLowerDefsTheory.fmp_lower_function_with_info_def,
-        AllCaseEqs()] >>
-  `MEM fn ctx.ctx_functions` by
-    (gvs[fmpLowerDefsTheory.fmp_lower_input_def] >>
-     metis_tac[venomInstTheory.lookup_function_MEM]) >>
-  `?targets info. fmp_function_targets ctx fn = SOME targets /\
-    FLOOKUP infos fn.fn_name = SOME info /\
-    fmp_join_target_info infos targets (fmp_direct_info fn) = SOME info` by
-      metis_tac[fmpAnalysisDefsTheory.fmp_info_valid_def] >>
-  drule fmpAnalysisPropsTheory.fmp_join_target_info_needs_iff >>
-  simp[fmpAnalysisDefsTheory.fmp_direct_info_def] >>
-  metis_tac[fmp_scan_dalloca_needs]
 QED
 
 Theorem fmp_dalloca_not_before_root:

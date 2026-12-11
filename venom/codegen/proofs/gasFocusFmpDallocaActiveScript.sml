@@ -149,7 +149,7 @@ Proof
   (* DALLOCA puts the current block past the root under either witness. *)
   `!xs co vr. fmp_stage_lowered xs co vr fn fn' ==>
      ?l p. fmp_stage_root xs co fn = SOME (l,p)` by
-    (rpt strip_tac >> drule_all fmpStageFmpStepsDallocaExecTheory.fmp_dalloca_lowered_needs >> strip_tac >>
+    (rpt strip_tac >> drule_all fmpStageDallocaInputTheory.fmp_dalloca_lowered_needs >> strip_tac >>
      drule_all fmpStageFmpStepsInvokePositionTheory.fmp_stage_root_exists >> simp[]) >>
   `!xs co vr. fmp_stage_lowered xs co vr fn fn' ==>
      fmp_stage_roots xs co fn <> [] /\
@@ -548,7 +548,7 @@ Proof
   (* DALLOCA puts the current block past the root under either witness. *)
   `!xs co vr. fmp_stage_lowered xs co vr fn fn' ==>
      ?l p. fmp_stage_root xs co fn = SOME (l,p)` by
-    (rpt strip_tac >> drule_all fmpStageFmpStepsDallocaExecTheory.fmp_dalloca_lowered_needs >> strip_tac >>
+    (rpt strip_tac >> drule_all fmpStageDallocaInputTheory.fmp_dalloca_lowered_needs >> strip_tac >>
      drule_all fmpStageFmpStepsInvokePositionTheory.fmp_stage_root_exists >> simp[]) >>
   `!xs co vr. fmp_stage_lowered xs co vr fn fn' ==>
      fmp_stage_roots xs co fn <> [] /\

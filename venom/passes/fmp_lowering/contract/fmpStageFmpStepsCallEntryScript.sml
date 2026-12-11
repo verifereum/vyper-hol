@@ -1,6 +1,7 @@
 Theory fmpStageFmpStepsCallEntry
 Ancestors
   venomPassDispatcher
+  fmpStageFmpStepsCallAnalysis
   fmpStageRunnerFacts fmpStageRel fmpStageReclaimFresh fmpStepLayout fmpStepStructural
   fmpStageControl fmpLowerDefs fmpReclaimDefs fmpLowerReclaimPlan
   finite_map list words venomExecProofs venomExecSemantics contextCodegenRel
@@ -17,25 +18,6 @@ Proof
   strip_tac >> decide_tac
 QED
 
-Theorem fmp_call_pending_root:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  ~fn_is_context_entry ctx fn /\
-  fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-  ?users pc tail bb rest plan states env.
-    split_fmp_entry fn = SOME (FmpEntryLayout users pc tail) /\
-    fn.fn_blocks = bb::rest /\ rl = bb.bb_label /\ rp = SUC (LENGTH users) /\
-    analyze_fmp_reclaims infos (strip_ctx_dalloca_restores ctx)
-      (strip_dalloca_restores fn) = SOME plan /\
-    fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
-    fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env
-Proof
-  simp[fmp_stage_root_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def,
-      AllCaseEqs()] >>
-  imp_res_tac fmpLowerReclaimPlanTheory.analyze_fmp_reclaims_candidate >>
-  gvs[fmp_reclaim_states_def, AllCaseEqs()] >> metis_tac[]
-QED
-
 Theorem fmp_call_setup_entry:
   first_block_no_phi fn /\ setup_callee fn args s = SOME cs ==>
   (enters_block fn cs s1 <=> s1 = cs) /\
@@ -48,22 +30,6 @@ Proof
   simp[enters_block_def, lookup_block_def, FIND_thm,
        eval_phis_no_phis, no_phis_phi_prefix_length_zero,
        fn_entry_label_def, entry_block_def]
-QED
-
-Theorem fmp_call_initial_analysis:
-  fmp_stage_lowered infos ctx runner fn fn' /\ wf_function fn /\
-  ~fn_is_context_entry ctx fn /\
-  fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-  0 < rp /\ fn_entry_label fn = SOME rl /\
-  ?env states st.
-    fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
-    fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
-    df_at NONE states rl 0 = SOME st /\ st.frs_stack = []
-Proof
-  strip_tac >> drule_all fmp_call_pending_root >> strip_tac >> gvs[] >>
-  `entry_block fn = SOME bb` by simp[entry_block_def] >>
-  drule_all reclaim_fresh_entry >> strip_tac >>
-  simp[fn_entry_label_def, entry_block_def] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
