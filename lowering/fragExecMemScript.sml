@@ -119,6 +119,18 @@ Proof
       decodeAbortDefsTheory.decode_fault_at_def]
 QED
 
+Theorem mem_safe_run_head_check:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\ mem_safe_run fuel ctx fn s ==>
+  revert_forward_at bb s.vs_inst_idx \/
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+  mem_safe_step fuel ctx inst s
+Proof
+  strip_tac >>
+  qpat_x_assum `mem_safe_run _ _ _ _` mp_tac >>
+  simp[mem_safe_run_def, Once mem_safe_block_def]
+QED
+
 (* ===== Definition ===== *)
 
 (* frag_exec, where a run from the end transfers to a run from the start
