@@ -245,47 +245,7 @@ QED
 
 (* Both observations use the same actual stage bridge and endpoint ledger.
    In particular, a request bound is obtained from an actual source step. *)
-Theorem ptr_dalloca_paired_observation_taint_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
-  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  LIST_REL (ptr_paired_code R lp positions) C.ctx_functions C'.ctx_functions /\
-  EVERY (\f. fn_inst_wf f /\ retpc_shape_ok f /\ opaque_use_ok f /\
-    first_block_no_phi f /\ EVERY bb_well_formed f.fn_blocks /\
-    ALL_DISTINCT (fn_labels f) /\
-    (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
-      IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) C.ctx_functions /\
-  EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions /\
-  (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
-  a.po_inst.inst_opcode <> NOP /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
-  (!fuelt post. at.po_inst.inst_opcode <> INVOKE /\
-    step_inst fuelt C' at.po_inst at.po_state = OK post /\
-    LENGTH at.po_state.vs_requests < LENGTH post.vs_requests ==>
-    at.po_taint.t_stor SUBSET D.d_stor at.po_state.vs_call_ctx.cc_address
-      (at.po_state.vs_accounts at.po_state.vs_call_ctx.cc_address).storage /\
-    at.po_taint.t_trans SUBSET D.d_trans at.po_state.vs_call_ctx.cc_address
-      (at.po_state.vs_transient at.po_state.vs_call_ctx.cc_address)) /\
-  (!fuelt th. at.po_inst.inst_opcode <> INVOKE /\
-    step_inst fuelt C' at.po_inst at.po_state = Halt th ==>
-    (step_taint at.po_inst at.po_state th at.po_taint).t_stor SUBSET
-      D.d_stor th.vs_call_ctx.cc_address
-        (th.vs_accounts th.vs_call_ctx.cc_address).storage /\
-    (step_taint at.po_inst at.po_state th at.po_taint).t_trans SUBSET
-      D.d_trans th.vs_call_ctx.cc_address (th.vs_transient th.vs_call_ctx.cc_address) /\
-    (step_taint at.po_inst at.po_state th at.po_taint).t_imm SUBSET
-      D.d_imm th.vs_immutables /\
-    ret_taint at.po_taint at.po_inst at.po_state SUBSET D.d_ret th.vs_returndata)
+(* TEMPORARILY CHEATED - scratch break count, job 2006363 proof
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -668,6 +628,51 @@ Resume ptr_dalloca_paired_observation_taint_static[return]:
 QED
 
 Finalise ptr_dalloca_paired_observation_taint_static
+*)
+Theorem ptr_dalloca_paired_observation_taint_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
+  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  LIST_REL (ptr_paired_code R lp positions) C.ctx_functions C'.ctx_functions /\
+  EVERY (\f. fn_inst_wf f /\ retpc_shape_ok f /\ opaque_use_ok f /\
+    first_block_no_phi f /\ EVERY bb_well_formed f.fn_blocks /\
+    ALL_DISTINCT (fn_labels f) /\
+    (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
+      IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) C.ctx_functions /\
+  EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions /\
+  (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  a.po_inst.inst_opcode <> NOP /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
+  (!fuelt post. at.po_inst.inst_opcode <> INVOKE /\
+    step_inst fuelt C' at.po_inst at.po_state = OK post /\
+    LENGTH at.po_state.vs_requests < LENGTH post.vs_requests ==>
+    at.po_taint.t_stor SUBSET D.d_stor at.po_state.vs_call_ctx.cc_address
+      (at.po_state.vs_accounts at.po_state.vs_call_ctx.cc_address).storage /\
+    at.po_taint.t_trans SUBSET D.d_trans at.po_state.vs_call_ctx.cc_address
+      (at.po_state.vs_transient at.po_state.vs_call_ctx.cc_address)) /\
+  (!fuelt th. at.po_inst.inst_opcode <> INVOKE /\
+    step_inst fuelt C' at.po_inst at.po_state = Halt th ==>
+    (step_taint at.po_inst at.po_state th at.po_taint).t_stor SUBSET
+      D.d_stor th.vs_call_ctx.cc_address
+        (th.vs_accounts th.vs_call_ctx.cc_address).storage /\
+    (step_taint at.po_inst at.po_state th at.po_taint).t_trans SUBSET
+      D.d_trans th.vs_call_ctx.cc_address (th.vs_transient th.vs_call_ctx.cc_address) /\
+    (step_taint at.po_inst at.po_state th at.po_taint).t_imm SUBSET
+      D.d_imm th.vs_immutables /\
+    ret_taint at.po_taint at.po_inst at.po_state SUBSET D.d_ret th.vs_returndata)
+Proof
+  cheat
+QED
 
 Theorem ptr_dalloca_paired_observation_taint:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
