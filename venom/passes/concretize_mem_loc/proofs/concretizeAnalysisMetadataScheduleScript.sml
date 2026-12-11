@@ -65,7 +65,7 @@ QED
 Proof
   simp[concretize_observation_suffix] >> strip_tac >>
   gvs[fn_pass_step_def, AllCaseEqs(), dft_fn_mems_used] >>
-  metis_tac[fmp_lower_function_mems_used, make_ssa_current_fn_mems_used,
+  metis_tac[fmp_lower_function_with_restores_mems_used, make_ssa_current_fn_mems_used,
     simplify_cfg_fn_with_labels_mems_used, sue_expand_function_supply_mems_used,
     cfg_norm_function_supply_mems_used]
 QED

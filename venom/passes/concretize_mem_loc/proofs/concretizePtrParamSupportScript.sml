@@ -76,7 +76,7 @@ Proof
      Induct >> simp[lookup_function_def, FIND_thm] >>
      rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[lookup_function_def]) >>
   `ptr_use_ok P (fn_pv P fn) callinst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
   gvs[ptr_use_ok_def, ptr_params_ok_def] >> rpt strip_tac >> gvs[EL_MAP] >>
   Cases_on `EL k ops` >> gvs[op_prov_def, ptr_static_support_def] >> metis_tac[]
 QED
