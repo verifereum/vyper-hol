@@ -14,7 +14,7 @@ Theorem fmp_dalloca_frame_at:
  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ active_inst fn inst s /\
  (!v b z. MEM v (live_vars_at live s.vs_current_bb eidx) /\
     FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b + z <= w2n s.vs_fmp) /\
- ~s.vs_halted /\ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
+ inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
  step_inst k C inst s = OK s1 /\
  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t /\
  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\
