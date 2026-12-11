@@ -126,21 +126,7 @@ Proof
   gvs[MAX_DEF] >> IF_CASES_TAC >> gvs[] >> decide_tac
 QED
 
-Theorem lower_budget_path_completed_peak:
-  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
-  root.bp_stack = [] /\
-  root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
-  w2n root.bp_state.vs_initial_fmp < 2 ** 254 /\
-  LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  LENGTH root.bp_state.vs_outcomes < 2 ** 64 /\
-  lower_history_pairs h pair /\
-  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==> pair a < LENGTH h) /\
-  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post) /\
-  MEM root.bp_fn ctx.ctx_functions /\
-  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
-    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET) ==>
-  w2n q.bp_state.vs_fmp <= w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   drule lower_budget_path_count_le_outcomes >> strip_tac >>
@@ -181,7 +167,46 @@ Proof
   (impl_tac >- (fs[Abbr `allocs`] >> metis_tac[])) >>
   strip_tac >> fs[Abbr `allocs`] >> decide_tac
 QED
+*)
+Theorem lower_budget_path_completed_peak:
+  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+  root.bp_stack = [] /\
+  root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
+  w2n root.bp_state.vs_initial_fmp < 2 ** 254 /\
+  LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  LENGTH root.bp_state.vs_outcomes < 2 ** 64 /\
+  lower_history_pairs h pair /\
+  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==> pair a < LENGTH h) /\
+  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
+      lower_event_consumes (EL (pair a) h) ==>
+    ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post) /\
+  MEM root.bp_fn ctx.ctx_functions /\
+  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> DRET) ==>
+  w2n q.bp_state.vs_fmp <= w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - draft extend allocation-window text
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  match_mp_tac (Q.INST [`ctx` |-> `ctx`, `fn` |-> `fn`, `vs0` |-> `vs0`]
+    raw_reachable_dalloca_headroom_from_peak) >> simp[] >> strip_tac >>
+  mp_tac (Q.INST [`fmp` |-> `vs0.vs_initial_fmp`, `lo` |-> `lo`]
+    raw_started_state) >> impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `!entry name lbl entered root h marks q i. _`
+    (qspecl_then [`entry`, `name`, `lbl`, `entered`, `root`, `h`, `marks`, `q`, `i`]
+      mp_tac) >> simp[] >> strip_tac >>
+  `MEM entry ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET` by
+    metis_tac[raw_fmp_opcode_guards] >>
+  mp_tac (Q.INST [`ctx` |-> `ctx`, `lo` |-> `lo`]
+    lower_budget_path_completed_peak) >>
+  impl_tac >- (fs[] >> metis_tac[]) >> simp[]
+QED
+*)
 Theorem raw_dalloca_headroom_from_history:
   lowering_context_ok ctx /\ ~vs0.vs_halted /\
   vs0.vs_fmp = vs0.vs_initial_fmp /\ w2n vs0.vs_initial_fmp < 2 ** 254 /\
@@ -200,55 +225,18 @@ Theorem raw_dalloca_headroom_from_history:
     i.inst_opcode = DALLOCA /\ active_inst q.bp_fn i q.bp_state ==>
     ?pair. lower_history_pairs h pair /\
       (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==> pair a < LENGTH h) /\
-      (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+      (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
+          lower_event_consumes (EL (pair a) h) ==>
         ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)) ==>
   !fn i s. raw_reachable vs0 ctx fn i s ==> dalloca_fmp_headroom i s
 Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  match_mp_tac (Q.INST [`ctx` |-> `ctx`, `fn` |-> `fn`, `vs0` |-> `vs0`]
-    raw_reachable_dalloca_headroom_from_peak) >> simp[] >> strip_tac >>
-  mp_tac (Q.INST [`fmp` |-> `vs0.vs_initial_fmp`, `lo` |-> `lo`]
-    raw_started_state) >> impl_tac >- simp[] >> strip_tac >>
-  qpat_x_assum `!entry name lbl entered root h marks q i. _`
-    (qspecl_then [`entry`, `name`, `lbl`, `entered`, `root`, `h`, `marks`, `q`, `i`]
-      mp_tac) >> simp[] >> strip_tac >>
-  `MEM entry ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
-    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET` by
-    metis_tac[raw_fmp_opcode_guards] >>
-  mp_tac (Q.INST [`ctx` |-> `ctx`, `lo` |-> `lo`]
-    lower_budget_path_completed_peak) >>
-  impl_tac >- (fs[] >> metis_tac[]) >> simp[]
+  cheat
 QED
 
 (* A recorder prefix can include one larger, unpaired reservation at its
    end. The current-site condition excludes one immediately before another
    DALLOCA, so only completed, outcome-charged allocations contribute there. *)
-Theorem lower_budget_path_peak_memory:
-  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
-  root.bp_stack = [] /\
-  root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
-  w2n root.bp_state.vs_initial_fmp < 2 ** 254 /\
-  cp_fmp <= w2n root.bp_state.vs_initial_fmp /\
-  LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  LENGTH root.bp_state.vs_outcomes < 2 ** 64 /\
-  lower_history_pairs h pair /\ lower_history_current h pair q /\
-  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    ?fn ai pre op sz post.
-      lower_alloc_record h a fn ai pre op sz post) /\
-  MEM root.bp_fn ctx.ctx_functions /\
-  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
-    i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET) ==>
-  q.bp_state.vs_initial_fmp = root.bp_state.vs_initial_fmp /\
-  w2n q.bp_state.vs_initial_fmp <= w2n q.bp_state.vs_fmp /\
-  fmp_frontier_rel cp_fmp (w2n root.bp_state.vs_initial_fmp)
-    (cp_fmp + (w2n q.bp_state.vs_fmp - w2n root.bp_state.vs_initial_fmp))
-    q.bp_state.vs_fmp /\
-  (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
-    w2n q.bp_state.vs_fmp <=
-      w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64 /\
-    !op sz. i.inst_operands = [op] /\ eval_operand op q.bp_state = SOME sz ==>
-      w2n q.bp_state.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   drule lower_budget_path_count_le_outcomes >> strip_tac >>
@@ -278,40 +266,42 @@ Proof
   simp[contractABITheory.ceil32_def, fmpAlignmentTheory.ceil32_div_mul, MULT_COMM] >>
   disch_then (qspecl_then [`i`, `op`, `sz`] mp_tac) >> asm_rewrite_tac[]
 QED
+*)
+Theorem lower_budget_path_peak_memory:
+  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+  root.bp_stack = [] /\
+  root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
+  w2n root.bp_state.vs_initial_fmp < 2 ** 254 /\
+  cp_fmp <= w2n root.bp_state.vs_initial_fmp /\
+  LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  LENGTH root.bp_state.vs_outcomes < 2 ** 64 /\
+  EVERY (\e. ~lower_event_sets_fmp e) h /\
+  lower_history_pairs h pair /\ lower_history_current h pair q /\
+  lower_history_current_size_ok q /\
+  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+    ?fn ai pre op sz post.
+      lower_alloc_record h a fn ai pre op sz post) /\
+  MEM root.bp_fn ctx.ctx_functions /\
+  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> DRET) ==>
+  q.bp_state.vs_initial_fmp = root.bp_state.vs_initial_fmp /\
+  w2n q.bp_state.vs_initial_fmp <= w2n q.bp_state.vs_fmp /\
+  fmp_frontier_rel cp_fmp (w2n root.bp_state.vs_initial_fmp)
+    (cp_fmp + (w2n q.bp_state.vs_fmp - w2n root.bp_state.vs_initial_fmp))
+    q.bp_state.vs_fmp /\
+  (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
+    w2n q.bp_state.vs_fmp <=
+      w2n root.bp_state.vs_initial_fmp + 2 ** 64 * 2 ** 64 /\
+    !op sz. i.inst_operands = [op] /\ eval_operand op q.bp_state = SOME sz ==>
+      w2n q.bp_state.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
+Proof
+  cheat
+QED
 
 (* The compiler site proof supplies these three recorder facts at the raw
    prefix. Neither the invocation projection nor the arithmetic uses a
    memory-checked gas path. *)
-Theorem raw_dynamic_peak_memory_from_history:
-  lowering_context_ok ctx /\
-  ~vs0.vs_halted /\ vs0.vs_initial_fmp = fmp /\ vs0.vs_fmp = fmp /\
-  cp_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
-  LENGTH vs0.vs_outcomes < 2 ** 64 /\
-  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  (!entry name lbl entered root h marks q.
-    ctx.ctx_entry = SOME name /\
-    lookup_function name ctx.ctx_functions = SOME entry /\
-    fn_entry_label entry = SOME lbl /\
-    enters_block entry
-      (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
-      entered /\
-    root = <| bp_stack := []; bp_params := []; bp_prov := FEMPTY;
-              bp_taint := entry_taint; bp_fn := entry; bp_state := entered |> /\
-    lower_budget_path F (D,cp_fmp,explicit,ctx) root h marks q ==>
-    ?pair. lower_history_pairs h pair /\ lower_history_current h pair q /\
-      (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-        ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)) ==>
-  !fn i s.
-    raw_reachable vs0 ctx fn i s ==>
-    s.vs_initial_fmp = fmp /\
-    w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
-    fmp_frontier_rel cp_fmp (w2n fmp)
-      (cp_fmp + (w2n s.vs_fmp - w2n fmp)) s.vs_fmp /\
-    (i.inst_opcode = DALLOCA ==>
-     w2n s.vs_fmp <= w2n fmp + 2 ** 64 * 2 ** 64 /\
-     !sz_op sz.
-       i.inst_operands = [sz_op] /\ eval_operand sz_op s = SOME sz ==>
-       w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   mp_tac (Q.INST [`lo` |-> `cp_fmp`] raw_started_state) >>
@@ -328,4 +318,41 @@ Proof
   (impl_tac >- (fs[] >> first_assum ACCEPT_TAC)) >> simp[] >> strip_tac >>
   qpat_x_assum `!i. active_inst _ i _ /\ _ ==> _`
     (qspec_then `i` mp_tac) >> simp[]
+QED
+*)
+Theorem raw_dynamic_peak_memory_from_history:
+  lowering_context_ok ctx /\
+  ~vs0.vs_halted /\ vs0.vs_initial_fmp = fmp /\ vs0.vs_fmp = fmp /\
+  cp_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  LENGTH vs0.vs_outcomes < 2 ** 64 /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> SETFMP) /\
+  (!entry name lbl entered root h marks q.
+    ctx.ctx_entry = SOME name /\
+    lookup_function name ctx.ctx_functions = SOME entry /\
+    fn_entry_label entry = SOME lbl /\
+    enters_block entry
+      (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |>)
+      entered /\
+    root = <| bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+              bp_taint := entry_taint; bp_fn := entry; bp_state := entered |> /\
+    lower_budget_path F (D,cp_fmp,explicit,ctx) root h marks q ==>
+    ?pair. lower_history_pairs h pair /\ lower_history_current h pair q /\
+      lower_history_current_size_ok q /\
+      (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+        ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)) ==>
+  !fn i s.
+    raw_reachable vs0 ctx fn i s ==>
+    s.vs_initial_fmp = fmp /\
+    w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
+    fmp_frontier_rel cp_fmp (w2n fmp)
+      (cp_fmp + (w2n s.vs_fmp - w2n fmp)) s.vs_fmp /\
+    (i.inst_opcode = DALLOCA ==>
+     w2n s.vs_fmp <= w2n fmp + 2 ** 64 * 2 ** 64 /\
+     !sz_op sz.
+       i.inst_operands = [sz_op] /\ eval_operand sz_op s = SOME sz ==>
+       w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
+Proof
+  cheat
 QED

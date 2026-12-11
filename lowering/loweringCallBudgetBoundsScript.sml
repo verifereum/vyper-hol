@@ -7,18 +7,7 @@ Ancestors
   ptrSafeRun opcodeClass venomExecSemantics venomState
 
 
-Theorem lower_budget_history_charge_from_bounds:
-  lower_history_pairs h pair /\ lower_history_current h pair q /\
-  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
-       pair a < LENGTH h ==> charge a <= 2 ** 64) /\
-  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-       charge a <= 2 ** 255 + 2 ** 64) ==>
-  SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
-    (GENLIST I (LENGTH h)))) <=
-    lower_history_count h * 2 ** 64 + (2 ** 255 + 2 ** 64) /\
-  (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
-    SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
-      (GENLIST I (LENGTH h)))) <= lower_history_count h * 2 ** 64)
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   drule_all lower_budget_completed_pairs_count >> strip_tac >>
@@ -76,6 +65,22 @@ Proof
           MEM_FILTER, MEM_GENLIST] >>
      fs[lower_history_current_def] >> metis_tac[]) >>
   metis_tac[]
+QED
+*)
+Theorem lower_budget_history_charge_from_bounds:
+  EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q /\
+  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
+       pair a < LENGTH h ==> charge a <= 2 ** 64) /\
+  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+       charge a <= 2 ** 255 + 2 ** 64) ==>
+  SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
+    (GENLIST I (LENGTH h)))) <=
+    lower_history_count h * 2 ** 64 + (2 ** 255 + 2 ** 64) /\
+  (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
+    SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
+      (GENLIST I (LENGTH h)))) <= lower_history_count h * 2 ** 64)
+Proof
+  cheat
 QED
 
 (* Successful recorded steps retain the root call context, including across
@@ -148,15 +153,7 @@ Proof
   `n = LENGTH h` by decide_tac >> gvs[EL_APPEND_EQN]
 QED
 
-Theorem lower_budget_completed_charge_from_records:
-  lower_history_pairs h pair /\
-  lower_alloc_record h a fn ai pre op sz post /\
-  pair a < LENGTH h /\
-  LENGTH pre.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  (!n p i fuel t r.
-    n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r ==>
-    step_inst fuel ctx i p.bp_state = OK t) ==>
-  ceil32 (w2n sz) <= 2 ** 64
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   `a < LENGTH h /\ lower_event_allocates (EL a h)` by
@@ -190,15 +187,21 @@ Proof
       fmpAlignmentTheory.ceil32_div_mul, MULT_COMM] >>
   decide_tac
 QED
-
-Theorem lower_budget_completed_allocation_charge_bound:
-  lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
-  root.bp_stack = [] /\
-  LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
+*)
+Theorem lower_budget_completed_charge_from_records:
   lower_history_pairs h pair /\
   lower_alloc_record h a fn ai pre op sz post /\
-  pair a < LENGTH h ==>
+  pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h) /\
+  LENGTH pre.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  (!n p i fuel t r.
+    n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r ==>
+    step_inst fuel ctx i p.bp_state = OK t) ==>
   ceil32 (w2n sz) <= 2 ** 64
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   drule_all lower_budget_path_charge_facts >> strip_tac >>
@@ -210,26 +213,20 @@ Proof
     step_inst fuel ctx i p.bp_state = OK t` by metis_tac[] >>
   drule_all lower_budget_completed_charge_from_records >> simp[]
 QED
-
-Theorem lower_budget_history_allocation_charge_bound:
+*)
+Theorem lower_budget_completed_allocation_charge_bound:
   lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
   root.bp_stack = [] /\
   LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  lower_history_pairs h pair /\ lower_history_current h pair q /\
-  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    ?fn ai pre op sz post.
-      lower_alloc_record h a fn ai pre op sz post /\
-      charge a = ceil32 (w2n sz)) ==>
-  SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
-    (GENLIST I (LENGTH h)))) <=
-      lower_history_count h * 2 ** 64 + (2 ** 255 + 2 ** 64) /\
-  (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
-    SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
-      (GENLIST I (LENGTH h)))) <= lower_history_count h * 2 ** 64) /\
-  (!initial. initial < 2 ** 254 /\ lower_history_count h <= 2 ** 64 ==>
-    initial + SUM (MAP charge
-      (FILTER (\a. lower_event_allocates (EL a h))
-        (GENLIST I (LENGTH h)))) < dimword (:256))
+  lower_history_pairs h pair /\
+  lower_alloc_record h a fn ai pre op sz post /\
+  pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h) ==>
+  ceil32 (w2n sz) <= 2 ** 64
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   `!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
@@ -255,6 +252,29 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt strip_tac >>
   drule_all dalloca_split_budget >> decide_tac
+QED
+*)
+Theorem lower_budget_history_allocation_charge_bound:
+  lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
+  root.bp_stack = [] /\
+  LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q /\
+  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+    ?fn ai pre op sz post.
+      lower_alloc_record h a fn ai pre op sz post /\
+      charge a = ceil32 (w2n sz)) ==>
+  SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
+    (GENLIST I (LENGTH h)))) <=
+      lower_history_count h * 2 ** 64 + (2 ** 255 + 2 ** 64) /\
+  (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
+    SUM (MAP charge (FILTER (\a. lower_event_allocates (EL a h))
+      (GENLIST I (LENGTH h)))) <= lower_history_count h * 2 ** 64) /\
+  (!initial. initial < 2 ** 254 /\ lower_history_count h <= 2 ** 64 ==>
+    initial + SUM (MAP charge
+      (FILTER (\a. lower_event_allocates (EL a h))
+        (GENLIST I (LENGTH h)))) < dimword (:256))
+Proof
+  cheat
 QED
 
 (* Successful non-call instructions either retain, reclaim, or charge FMP. *)
@@ -494,34 +514,7 @@ Proof
      simp[ADD_COMM]
 QED
 
-Theorem lower_budget_history_fmp_nowrap:
-  !checked D lo explicit ctx root h marks q pair.
-    lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
-    root.bp_stack = [] /\
-    root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
-    w2n root.bp_state.vs_initial_fmp < 2 ** 254 /\
-    LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
-    lower_history_count h <= 2 ** 64 /\
-    lower_history_pairs h pair /\ lower_history_current h pair q /\
-    (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-      ?fn ai pre op sz post.
-        lower_alloc_record h a fn ai pre op sz post) /\
-    (!n p i fuel t r.
-      n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r /\
-      i.inst_opcode = SETFMP ==>
-      w2n root.bp_state.vs_initial_fmp <= w2n t.vs_fmp /\
-      w2n t.vs_fmp <= w2n p.bp_state.vs_fmp) /\
-    (!n p i fuel ret s_end s' r.
-      n < LENGTH h /\ EL n h = BudgetReturn n p i fuel ret s_end s' r ==>
-      i.inst_opcode <> DRET) ==>
-    q.bp_state.vs_initial_fmp = root.bp_state.vs_initial_fmp /\
-    w2n q.bp_state.vs_initial_fmp <= w2n q.bp_state.vs_fmp /\
-    (!i sz_op sz.
-      active_inst q.bp_fn i q.bp_state /\
-      i.inst_opcode = DALLOCA /\
-      i.inst_operands = [sz_op] /\
-      eval_operand sz_op q.bp_state = SOME sz ==>
-      w2n q.bp_state.vs_fmp + ceil32 (w2n sz) < dimword (:256))
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   rpt gen_tac >> strip_tac >>
   `?charge. !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
@@ -549,5 +542,38 @@ Proof
   strip_tac >>
   qspecl_then [`w2n root.bp_state.vs_initial_fmp`, `lower_history_count h`]
     mp_tac dalloca_split_budget >> simp[] >> strip_tac >> fs[] >> decide_tac
+QED
+*)
+Theorem lower_budget_history_fmp_nowrap:
+  !checked D lo explicit ctx root h marks q pair.
+    lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
+    root.bp_stack = [] /\
+    root.bp_state.vs_fmp = root.bp_state.vs_initial_fmp /\
+    w2n root.bp_state.vs_initial_fmp < 2 ** 254 /\
+    LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
+    lower_history_count h <= 2 ** 64 /\
+    EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q /\
+    lower_history_current_size_ok q /\
+    (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+      ?fn ai pre op sz post.
+        lower_alloc_record h a fn ai pre op sz post) /\
+    (!n p i fuel t r.
+      n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r /\
+      i.inst_opcode = SETFMP ==>
+      w2n root.bp_state.vs_initial_fmp <= w2n t.vs_fmp /\
+      w2n t.vs_fmp <= w2n p.bp_state.vs_fmp) /\
+    (!n p i fuel ret s_end s' r.
+      n < LENGTH h /\ EL n h = BudgetReturn n p i fuel ret s_end s' r ==>
+      i.inst_opcode <> DRET) ==>
+    q.bp_state.vs_initial_fmp = root.bp_state.vs_initial_fmp /\
+    w2n q.bp_state.vs_initial_fmp <= w2n q.bp_state.vs_fmp /\
+    (!i sz_op sz.
+      active_inst q.bp_fn i q.bp_state /\
+      i.inst_opcode = DALLOCA /\
+      i.inst_operands = [sz_op] /\
+      eval_operand sz_op q.bp_state = SOME sz ==>
+      w2n q.bp_state.vs_fmp + ceil32 (w2n sz) < dimword (:256))
+Proof
+  cheat
 QED
 

@@ -476,19 +476,26 @@ val lower_history_window_quote = “\h q a.
             ~lower_event_consumes (EL j h) /\
             ~lower_event_allocates (EL j h) /\ ~is_terminator ji.inst_opcode”;
 
-Definition lower_history_window_def:
-  lower_history_window h q a <=> ^lower_history_window_quote h q a
+Definition lower_history_restore_pending_def:
+  lower_history_restore_pending h q a <=>
+    a < LENGTH h /\ lower_event_allocates (EL a h) /\
+    (!i. active_inst q.bp_fn i q.bp_state ==> i.inst_opcode <> DALLOCA) /\
+    !j. a < j /\ j < LENGTH h ==>
+      ?jp ji jf jt jq.
+        EL j h = BudgetStep j jp ji jf (OK jt) jq /\
+        ~lower_event_allocates (EL j h) /\
+        ~lower_event_consumes (EL j h) /\
+        ~lower_event_sets_fmp (EL j h)
 End
 
-Theorem lower_history_pairs_before_allocation:
-  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    ^lower_history_window_quote h q a) ==>
-  ?pair. lower_history_pairs h pair /\
-    (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
-      !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-        pair a < LENGTH h) /\
-    (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-      ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)
+Definition lower_history_window_def:
+  lower_history_window h q a <=>
+    ^lower_history_window_quote h q a \/
+    (?r. lower_history_restored h a r) \/
+    lower_history_restore_pending h q a
+End
+
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   BETA_TAC >> strip_tac >>
   qpat_x_assum `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==> ?b. _` mp_tac >>
@@ -525,16 +532,22 @@ Proof
   >- metis_tac[LESS_OR_EQ] >>
   metis_tac[]
 QED
-
-Theorem lower_history_pairs_from_windows:
+*)
+Theorem lower_history_pairs_before_allocation:
+  EVERY (\e. ~lower_event_sets_fmp e) h /\
   (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    ^lower_history_window_quote h q a) /\
-  (!i op sz. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA /\
-     i.inst_operands = [op] /\ eval_operand op q.bp_state = SOME sz ==>
-     w2n sz <= 2 ** 255 + 2 ** 64) ==>
-  ?pair. lower_history_pairs h pair /\ lower_history_current h pair q /\
+    ^lower_history_window_quote h q a) ==>
+  ?pair. lower_history_pairs h pair /\
+    (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
+      !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+        pair a < LENGTH h) /\
     (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
       ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   BETA_TAC >> strip_tac >>
   dxrule_then strip_assume_tac (BETA_RULE lower_history_pairs_before_allocation) >>
@@ -550,19 +563,39 @@ Proof
   qpat_assum `!i. _ ==> !a. _ ==> pair a < LENGTH h`
     (qspec_then `i` mp_tac) >> simp[]
 QED
-
-Theorem lower_history_pairs_from_recorded_windows:
+*)
+Theorem lower_history_pairs_from_windows:
+  EVERY (\e. ~lower_event_sets_fmp e) h /\
   (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-    lower_history_window h q a) /\
+    ^lower_history_window_quote h q a) /\
   (!i op sz. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA /\
      i.inst_operands = [op] /\ eval_operand op q.bp_state = SOME sz ==>
      w2n sz <= 2 ** 255 + 2 ** 64) ==>
   ?pair. lower_history_pairs h pair /\ lower_history_current h pair q /\
+    lower_history_current_size_ok q /\
     (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
       ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)
 Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - draft extend allocation-window text
+Proof
   pure_rewrite_tac[lower_history_window_def] >>
   ACCEPT_TAC lower_history_pairs_from_windows
+QED
+*)
+Theorem lower_history_pairs_from_recorded_windows:
+  (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+    lower_history_window h q a) /\
+  (!r. r < LENGTH h /\ lower_event_sets_fmp (EL r h) ==>
+    ?a. lower_history_restored h a r) ==>
+  ?pair. lower_history_pairs h pair /\ lower_history_current h pair q /\
+    (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
+        pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h) ==>
+      ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)
+Proof
+  cheat
 QED
 
 val raw_call_window_quote = “\fn i s.
@@ -666,7 +699,7 @@ Theorem lower_budget_raw_call_recorded_window:
   lower_history_window h last n
 Proof
   pure_rewrite_tac[raw_call_dalloca_window_def, lower_history_window_def] >>
-  ACCEPT_TAC lower_budget_raw_call_event_window
+  mp_tac lower_budget_raw_call_event_window >> tautLib.TAUT_TAC
 QED
 
 Theorem lower_budget_alloc_event:

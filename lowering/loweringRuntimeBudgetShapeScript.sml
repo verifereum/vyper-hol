@@ -35,6 +35,24 @@ Proof
   metis_tac[venomInstTheory.lookup_function_MEM, COND_CLAUSES]
 QED
 
+(* TEMPORARILY CHEATED - draft extend allocation-window text
+Proof
+  rpt gen_tac >> strip_tac >>
+  `!f. MEM f unit.cu_context.ctx_functions ==>
+    ~EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)` by
+    (fs[ctx_has_dalloca_def, EVERY_MEM] >> first_assum ACCEPT_TAC) >>
+  drule budget_path_context_shape >>
+  disch_then (qspecl_then [`D`, `lo`, `explicit`, `unit.cu_context`] mp_tac) >>
+  (impl_tac >- (gvs[] >> metis_tac[venomInstTheory.lookup_function_MEM])) >>
+  strip_tac >>
+  `!i. active_inst q.bp_fn i q.bp_state ==> i.inst_opcode <> DALLOCA` by
+    metis_tac[budget_context_active_no_dalloca] >>
+  `!n. n < LENGTH h ==> ~lower_event_allocates (EL n h)` by
+    (gvs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[EL_MEM]) >>
+  simp[] >> qexists_tac `K 0` >>
+  simp[lower_history_pairs_def, lower_history_current_def] >> metis_tac[]
+QED
+*)
 Theorem supported_runtime_budget_allocation_shape:
   !tops rpolicy unit vs D lo explicit name fn lbl entered p h marks q.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -54,20 +72,7 @@ Theorem supported_runtime_budget_allocation_shape:
       (!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
         ?f i s op sz t. lower_alloc_record h n f i s op sz t))
 Proof
-  rpt gen_tac >> strip_tac >>
-  `!f. MEM f unit.cu_context.ctx_functions ==>
-    ~EXISTS (\i. i.inst_opcode = DALLOCA) (fn_insts f)` by
-    (fs[ctx_has_dalloca_def, EVERY_MEM] >> first_assum ACCEPT_TAC) >>
-  drule budget_path_context_shape >>
-  disch_then (qspecl_then [`D`, `lo`, `explicit`, `unit.cu_context`] mp_tac) >>
-  (impl_tac >- (gvs[] >> metis_tac[venomInstTheory.lookup_function_MEM])) >>
-  strip_tac >>
-  `!i. active_inst q.bp_fn i q.bp_state ==> i.inst_opcode <> DALLOCA` by
-    metis_tac[budget_context_active_no_dalloca] >>
-  `!n. n < LENGTH h ==> ~lower_event_allocates (EL n h)` by
-    (gvs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[EL_MEM]) >>
-  simp[] >> qexists_tac `K 0` >>
-  simp[lower_history_pairs_def, lower_history_current_def] >> metis_tac[]
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
@@ -87,21 +92,7 @@ Proof
   cheat
 QED
 
-Theorem budget_path_context_fmp_guards[local]:
-  !checked cfg root h marks q.
-    lower_budget_path checked cfg root h marks q ==>
-    !D lo explicit ctx.
-      cfg = (D,lo,explicit,ctx) /\
-      MEM root.bp_fn ctx.ctx_functions /\
-      EVERY (\f. MEM f.cf_fn ctx.ctx_functions) root.bp_stack /\
-      (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
-        i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET) ==>
-      MEM q.bp_fn ctx.ctx_functions /\
-      EVERY (\f. MEM f.cf_fn ctx.ctx_functions) q.bp_stack /\
-      (!n p i fuel t r. MEM (BudgetStep n p i fuel (OK t) r) h ==>
-        i.inst_opcode <> SETFMP) /\
-      (!n p i fuel ret se t r. MEM (BudgetReturn n p i fuel ret se t r) h ==>
-        i.inst_opcode <> DRET)
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   ho_match_mp_tac lower_budget_path_ind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
@@ -119,22 +110,41 @@ Proof
       rpt strip_tac >> gvs[] >> metis_tac[]) >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
+*)
+Theorem budget_path_context_fmp_guards[local]:
+  !checked cfg root h marks q.
+    lower_budget_path checked cfg root h marks q ==>
+    !D lo explicit ctx.
+      cfg = (D,lo,explicit,ctx) /\
+      MEM root.bp_fn ctx.ctx_functions /\
+      EVERY (\f. MEM f.cf_fn ctx.ctx_functions) root.bp_stack /\
+      (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+        i.inst_opcode <> DRET) ==>
+      MEM q.bp_fn ctx.ctx_functions /\
+      EVERY (\f. MEM f.cf_fn ctx.ctx_functions) q.bp_stack /\
+      (!n p i fuel ret se t r. MEM (BudgetReturn n p i fuel ret se t r) h ==>
+        i.inst_opcode <> DRET)
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - draft extend allocation-window text
+Proof
+  rpt gen_tac >> strip_tac >> drule budget_path_context_fmp_guards >>
+  disch_then (qspecl_then [`D`, `lo`, `explicit`, `ctx`] mp_tac) >>
+  simp[] >> strip_tac >> metis_tac[EL_MEM]
+QED
+*)
 Theorem lower_budget_path_fmp_guards:
   !checked D lo explicit ctx root h marks q.
     lower_budget_path checked (D,lo,explicit,ctx) root h marks q /\
     MEM root.bp_fn ctx.ctx_functions /\
     EVERY (\f. MEM f.cf_fn ctx.ctx_functions) root.bp_stack /\
     (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
-       i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET) ==>
-    (!n p i fuel t r.
-       n < LENGTH h /\ EL n h = BudgetStep n p i fuel (OK t) r ==>
-       i.inst_opcode <> SETFMP) /\
+       i.inst_opcode <> DRET) ==>
     (!n p i fuel ret se t r.
        n < LENGTH h /\ EL n h = BudgetReturn n p i fuel ret se t r ==>
        i.inst_opcode <> DRET)
 Proof
-  rpt gen_tac >> strip_tac >> drule budget_path_context_fmp_guards >>
-  disch_then (qspecl_then [`D`, `lo`, `explicit`, `ctx`] mp_tac) >>
-  simp[] >> strip_tac >> metis_tac[EL_MEM]
+  cheat
 QED

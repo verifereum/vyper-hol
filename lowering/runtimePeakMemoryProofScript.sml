@@ -9,27 +9,7 @@ Ancestors
   o1PassContract venomLayout venomState venomInst venomExecSemantics
   ptrDiscipline finite_map words arithmetic list
 
-Theorem raw_dynamic_peak_memory_from_windows:
-  lowering_context_ok ctx /\
-  account_code_lengths_ok vs.vs_accounts /\ ~vs.vs_halted /\
-  raw_variant fmp vs0 vs /\
-  cp_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
-  LENGTH vs0.vs_outcomes < 2 ** 64 /\
-  outcomes_accounts_typed (SOME vs0.vs_outcomes) /\
-  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
-    i.inst_opcode = DALLOCA ==>
-      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s) ==>
-  !fn i s. raw_reachable vs0 ctx fn i s ==>
-    s.vs_initial_fmp = fmp /\
-    w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
-    fmp_frontier_rel cp_fmp (w2n fmp)
-      (cp_fmp + (w2n s.vs_fmp - w2n fmp)) s.vs_fmp /\
-    (i.inst_opcode = DALLOCA ==>
-     w2n s.vs_fmp <= w2n fmp + 2 ** 64 * 2 ** 64 /\
-     !sz_op sz.
-       i.inst_operands = [sz_op] /\ eval_operand sz_op s = SOME sz ==>
-       w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   `vs0.vs_accounts = vs.vs_accounts /\ ~vs0.vs_halted /\
@@ -58,19 +38,35 @@ Proof
     fs[]) >>
   simp[]
 QED
-
-Theorem raw_headroom_from_dalloca_windows:
-  lowering_context_ok ctx /\ account_code_lengths_ok vi.vs_accounts /\
-  ~vi.vs_halted /\ vi.vs_fmp = vi.vs_initial_fmp /\
-  w2n vi.vs_initial_fmp < 2 ** 254 /\
-  LENGTH vi.vs_outcomes < 2 ** 64 /\
-  outcomes_accounts_typed (SOME vi.vs_outcomes) /\
-  LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64 /\
+*)
+Theorem raw_dynamic_peak_memory_from_windows:
+  lowering_context_ok ctx /\
+  account_code_lengths_ok vs.vs_accounts /\ ~vs.vs_halted /\
+  raw_variant fmp vs0 vs /\
+  cp_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  LENGTH vs0.vs_outcomes < 2 ** 64 /\
+  outcomes_accounts_typed (SOME vs0.vs_outcomes) /\
+  LENGTH vs0.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  (!fn i. MEM fn ctx.ctx_functions /\ MEM i (fn_insts fn) ==>
+    i.inst_opcode <> SETFMP) /\
   (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
     i.inst_opcode = DALLOCA ==>
-      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s) ==>
-  !fn i s. raw_reachable vi ctx fn i s ==> dalloca_fmp_headroom i s
+      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s) ==>
+  !fn i s. raw_reachable vs0 ctx fn i s ==>
+    s.vs_initial_fmp = fmp /\
+    w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
+    fmp_frontier_rel cp_fmp (w2n fmp)
+      (cp_fmp + (w2n s.vs_fmp - w2n fmp)) s.vs_fmp /\
+    (i.inst_opcode = DALLOCA ==>
+     w2n s.vs_fmp <= w2n fmp + 2 ** 64 * 2 ** 64 /\
+     !sz_op sz.
+       i.inst_operands = [sz_op] /\ eval_operand sz_op s = SOME sz ==>
+       w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   mp_tac (Q.INST [`vs0` |-> `vi`, `lo` |-> `w2n vi.vs_initial_fmp`]
@@ -96,4 +92,19 @@ Proof
        lower_budget_headroom_history_certificate) >>
      fs[]) >>
   simp[]
+QED
+*)
+Theorem raw_headroom_from_dalloca_windows:
+  lowering_context_ok ctx /\ account_code_lengths_ok vi.vs_accounts /\
+  ~vi.vs_halted /\ vi.vs_fmp = vi.vs_initial_fmp /\
+  w2n vi.vs_initial_fmp < 2 ** 254 /\
+  LENGTH vi.vs_outcomes < 2 ** 64 /\
+  outcomes_accounts_typed (SOME vi.vs_outcomes) /\
+  LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  (!fn. MEM fn ctx.ctx_functions ==>
+    function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+      create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k) fn) ==>
+  !fn i s. raw_reachable vi ctx fn i s ==> dalloca_fmp_headroom i s
+Proof
+  cheat
 QED

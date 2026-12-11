@@ -239,7 +239,7 @@ Proof
      (i :: middle)` by fs[EVERY_MEM, is_terminator_def] >>
   `DROP p.bp_state.vs_inst_idx bb.bb_instructions = (i :: middle) ++ effect :: suffix`
     by simp[] >>
-  pure_rewrite_tac[lower_history_window_def] >> BETA_TAC >>
+  pure_rewrite_tac[lower_history_window_def] >> BETA_TAC >> disj1_tac >>
   Cases_on `n + 6 < LENGTH h`
   >- (mp_tac lower_budget_create_copy_effect_record >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -360,7 +360,7 @@ Proof
     (simp[lower_alloc_record_def] >>
      qexistsl_tac [`p`, `fuel`, `q`] >>
      asm_rewrite_tac[] >> decide_tac) >>
-  pure_rewrite_tac[lower_history_window_def] >> BETA_TAC >>
+  pure_rewrite_tac[lower_history_window_def] >> BETA_TAC >> disj1_tac >>
   qexists_tac `b` >>
   (rpt conj_tac
    >- decide_tac
@@ -382,23 +382,7 @@ Proof
   metis_tac[lower_event_allocates_def, lower_event_consumes_def, MEM]
 QED
 
-Theorem lower_budget_headroom_history_certificate:
-  root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
-  enters_block root.bp_fn start root.bp_state /\
-  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
-  LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
-  account_code_lengths_ok root.bp_state.vs_accounts /\
-  outcomes_accounts_typed (SOME root.bp_state.vs_outcomes) /\
-  (!fn. MEM fn ctx.ctx_functions ==> ALL_DISTINCT (fn_labels fn)) /\
-  (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
-    i.inst_opcode = DALLOCA ==>
-      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
-      create_blueprint_dalloca_window fn i s) /\
-  active_inst q.bp_fn current q.bp_state /\ current.inst_opcode = DALLOCA ==>
-  ?pair. lower_history_pairs h pair /\
-    (!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==> pair n < LENGTH h) /\
-    (!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
-      ?fn ai pre op sz post. lower_alloc_record h n fn ai pre op sz post)
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >>
   `!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
@@ -418,8 +402,8 @@ Proof
   drule (BETA_RULE lower_history_pairs_before_allocation) >>
   metis_tac[]
 QED
-
-Theorem lower_budget_dynamic_history_certificate:
+*)
+Theorem lower_budget_headroom_history_certificate:
   root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
   enters_block root.bp_fn start root.bp_state /\
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
@@ -429,10 +413,22 @@ Theorem lower_budget_dynamic_history_certificate:
   (!fn. MEM fn ctx.ctx_functions ==> ALL_DISTINCT (fn_labels fn)) /\
   (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
     i.inst_opcode = DALLOCA ==>
-      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s) ==>
-  ?pair. lower_history_pairs h pair /\ lower_history_current h pair q /\
-    (!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
+      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
+      create_blueprint_dalloca_window fn i s \/ extend_dalloca_window fn i s) /\
+  (!fn bk r. MEM fn ctx.ctx_functions /\ MEM bk fn.fn_blocks /\
+      r < LENGTH bk.bb_instructions /\ (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+    ?b0 a mids. extend_restore_ok fn.fn_blocks b0 a mids bk r) /\
+  active_inst q.bp_fn current q.bp_state /\ current.inst_opcode = DALLOCA ==>
+  ?pair. lower_history_pairs h pair /\
+    (!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==> pair n < LENGTH h) /\
+    (!n. n < LENGTH h /\ lower_event_allocates (EL n h) /\
+        lower_event_consumes (EL (pair n) h) ==>
       ?fn ai pre op sz post. lower_alloc_record h n fn ai pre op sz post)
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - draft extend allocation-window text
 Proof
   strip_tac >> match_mp_tac lower_history_pairs_from_recorded_windows >>
   conj_tac
@@ -453,4 +449,24 @@ Proof
     metis_tac[lower_budget_raw_call_current_size, lower_budget_create_copy_size,
               listTheory.CONS_11, optionTheory.SOME_11] >>
   decide_tac
+QED
+*)
+Theorem lower_budget_dynamic_history_certificate:
+  root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
+  enters_block root.bp_fn start root.bp_state /\
+  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+  LENGTH root.bp_state.vs_call_ctx.cc_calldata < 2 ** 64 /\
+  account_code_lengths_ok root.bp_state.vs_accounts /\
+  outcomes_accounts_typed (SOME root.bp_state.vs_outcomes) /\
+  (!fn. MEM fn ctx.ctx_functions ==> ALL_DISTINCT (fn_labels fn)) /\
+  EVERY (\e. ~lower_event_sets_fmp e) h /\
+  (!fn i s. MEM fn ctx.ctx_functions /\ active_inst fn i s /\
+    i.inst_opcode = DALLOCA ==>
+      raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s) ==>
+  ?pair. lower_history_pairs h pair /\ lower_history_current h pair q /\
+    lower_history_current_size_ok q /\
+    (!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
+      ?fn ai pre op sz post. lower_alloc_record h n fn ai pre op sz post)
+Proof
+  cheat
 QED

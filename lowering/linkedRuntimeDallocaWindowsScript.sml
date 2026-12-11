@@ -12,8 +12,8 @@ Theorem lower_vyper_runtime_unit_dalloca_windows_mods:
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) /\
   lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
-  !fn bb. MEM fn unit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
-    dalloca_windows window bb.bb_instructions
+  !fn. MEM fn unit.cu_context.ctx_functions ==>
+    function_dalloca_windows window fn
 Proof
 (* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>

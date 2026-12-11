@@ -1,6 +1,7 @@
 (* Block-local allocation windows in the runtime compiler's emitted code. *)
 Theory runtimePeakMemoryCode
 Ancestors
+  loweringShapeDefs loweringStateRelDefs stmtLowering
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
   dallocaCreateGeometry loweringBudgetAccountCodes
@@ -15,6 +16,48 @@ Definition dalloca_windows_def:
       ?prefix chunk suffix k.
         insts = prefix ++ chunk ++ suffix /\
         j = LENGTH prefix + k /\ k < LENGTH chunk /\ window chunk k
+End
+
+Definition dalloca_region_at_def:
+  dalloca_region_at window bbs bb j <=>
+    (?prefix chunk suffix k.
+       bb.bb_instructions = prefix ++ chunk ++ suffix /\
+       j = LENGTH prefix + k /\ k < LENGTH chunk /\ window chunk k) \/
+    (?mids bk r. extend_restore_ok bbs bb j mids bk r)
+End
+
+Definition function_dalloca_windows_def:
+  function_dalloca_windows window fn <=>
+    (!bb j. MEM bb fn.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+        (EL j bb.bb_instructions).inst_opcode = DALLOCA ==>
+      dalloca_region_at window fn.fn_blocks bb j) /\
+    (!bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+        (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 a mids. extend_restore_ok fn.fn_blocks b0 a mids bk r)
+End
+
+(* Statement compilation certifies newly emitted instructions. A later
+   compilation step may keep the witnesses by using only its enclosing
+   loop targets and labels fresh at that step. *)
+Definition emits_dalloca_regions_def:
+  emits_dalloca_regions window lc m <=>
+    !st x st'. compile_state_ok st /\ m st = (x,st') /\
+      EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+        (get_successors i)) (state_insts st) /\
+      (case lc of NoLoop => T
+       | InLoop brk cont =>
+           brk NOTIN compiler_labels_future st.cs_next_label /\
+           cont NOTIN compiler_labels_future st.cs_next_label) ==>
+    (!bb j. MEM bb (all_blocks st') /\ j < LENGTH bb.bb_instructions /\
+        (~MEM bb (all_blocks st) /\
+         (bb.bb_label = st.cs_current_bb ==> LENGTH st.cs_current_insts <= j)) /\
+        (EL j bb.bb_instructions).inst_opcode = DALLOCA ==>
+      dalloca_region_at window (all_blocks st') bb j) /\
+    (!bk r. MEM bk (all_blocks st') /\ r < LENGTH bk.bb_instructions /\
+        (~MEM bk (all_blocks st) /\
+         (bk.bb_label = st.cs_current_bb ==> LENGTH st.cs_current_insts <= r)) /\
+        (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 a mids. extend_restore_ok (all_blocks st') b0 a mids bk r)
 End
 
 Theorem dalloca_windows_empty[simp]:
@@ -561,6 +604,16 @@ Proof
   `compiler_dalloca_windows window sd` by
     gvs[compiler_dalloca_windows_def, dalloca_windows_append] >>
   metis_tac[dalloca_windows_check_create_result, preserves_dalloca_windows_def]
+QED
+
+Theorem active_inst_dalloca_regions:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ i.inst_opcode = DALLOCA /\
+  function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+    create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k) fn ==>
+  raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
+  create_blueprint_dalloca_window fn i s \/ extend_dalloca_window fn i s
+Proof
+  cheat
 QED
 
 Theorem active_inst_dalloca_windows_with_blueprint:

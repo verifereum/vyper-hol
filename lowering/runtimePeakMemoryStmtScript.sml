@@ -97,14 +97,14 @@ Theorem dalloca_windows_compile_stmt_mutual[local]:
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmt_expr_exists blueprint_create_root s) /\
     ~supported_stmt_expr_exists short_builtin_args s ==>
-    preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
+    emits_dalloca_regions window lc (compile_stmt ce lc ty s)) /\
    (!ce lc ty ss.
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
     (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
     ~supported_stmts_expr_exists short_builtin_args ss ==>
-    preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
+    emits_dalloca_regions window lc (compile_stmts ce lc ty ss)))
 Proof
 (* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >> ho_match_mp_tac compile_stmt_ind >>
@@ -140,7 +140,7 @@ Theorem dalloca_windows_compile_stmts:
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
         ~supported_stmts_expr_exists blueprint_create_root ss) /\
   ~supported_stmts_expr_exists short_builtin_args ss ==>
-  preserves_dalloca_windows window (compile_stmts ce lc ty ss)
+  emits_dalloca_regions window lc (compile_stmts ce lc ty ss)
 Proof
 (* TEMPORARILY CHEATED - open after the source move, restored by its lane
   metis_tac[dalloca_windows_compile_stmt_mutual]
