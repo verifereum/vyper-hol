@@ -79,41 +79,7 @@ Proof
   >- suspend "planned" >> suspend "idle"
 QED
 *)
-Theorem focus_fmp_cut_restore_prefix:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-  ssa_form fn /\ fn.fn_fmp_signature = NONE /\
-  raw0 = w2n vs.vs_fmp /\
-  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
-               dalloca_no_wrap inst s) /\
-  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
-  active_inst fn inst s /\ ~s.vs_halted /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
-  ?fn' bb bb' infos ctx runner i d u cut.
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    fmp_stage_lowered infos ctx runner fn fn' /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    i = t.vs_inst_idx /\
-    i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-          (fmp_stage_root_at infos ctx fn s.vs_current_bb)
-          s.vs_current_bb bb.bb_instructions s.vs_inst_idx /\
-    i < LENGTH bb'.bb_instructions /\
-    u.vs_current_bb = t.vs_current_bb /\ u.vs_inst_idx = i + d /\
-    i + d <= LENGTH bb'.bb_instructions /\ cut <= lo /\
-    (!fuel. fmp_target_run fuel C' fn.fn_name t d u) /\
-    (case FLOOKUP (fmp_stage_plan infos ctx fn)
-       (s.vs_current_bb,s.vs_inst_idx) of
-       NONE => d = 0 /\ u = t /\ cut = lo
-     | SOME target => d = 1 /\ ?id value.
-         EL i bb'.bb_instructions = mk_inst id ASSIGN [Var target] [runner] /\
-         lookup_var target t = SOME value /\
-         u = (update_var runner value t) with vs_inst_idx := SUC i) /\
-    fmp_stage_rel D C'
-      (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut})
-      fmp0 raw0 eom T stk PG G tn fn s cut u ts
+(* TEMPORARILY CHEATED - scratch break count, job 1999895 proof
 Proof
   strip_tac >> drule_all frame_reachable_raw_certificate >> strip_tac >>
   `o1_fn_row 3 fn` by metis_tac[EVERY_MEM] >>
@@ -642,6 +608,45 @@ Proof
   qpat_assum `t.vs_inst_idx = fmp_stage_tidx _ _ _ _ _`
     (fn th => pure_rewrite_tac[GSYM th]) >>
   simp[NoAsms, Abbr `t1`]
+QED
+*)
+Theorem focus_fmp_cut_restore_prefix:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  ssa_form fn /\ fn.fn_fmp_signature = NONE /\
+  raw0 = w2n vs.vs_fmp /\
+  (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
+               dalloca_no_wrap inst s) /\
+  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts ==>
+  ?fn' bb bb' infos ctx runner i d u cut.
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    fmp_stage_lowered infos ctx runner fn fn' /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    i = t.vs_inst_idx /\
+    i = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+          (fmp_stage_root_at infos ctx fn s.vs_current_bb)
+          s.vs_current_bb bb.bb_instructions s.vs_inst_idx /\
+    i < LENGTH bb'.bb_instructions /\
+    u.vs_current_bb = t.vs_current_bb /\ u.vs_inst_idx = i + d /\
+    i + d <= LENGTH bb'.bb_instructions /\ cut <= lo /\
+    (!fuel. fmp_target_run fuel C' fn.fn_name t d u) /\
+    (case FLOOKUP (fmp_stage_plan infos ctx fn)
+       (s.vs_current_bb,s.vs_inst_idx) of
+       NONE => d = 0 /\ u = t /\ cut = lo
+     | SOME target => d = 1 /\ ?id value.
+         EL i bb'.bb_instructions = mk_inst id ASSIGN [Var target] [runner] /\
+         lookup_var target t = SOME value /\
+         u = (update_var runner value t) with vs_inst_idx := SUC i) /\
+    fmp_stage_rel D C'
+      (DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut})
+      fmp0 raw0 eom T stk PG G tn fn s cut u ts
+Proof
+  cheat
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count

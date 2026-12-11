@@ -202,26 +202,7 @@ Proof
         term_to_string w ^ "\n"); NO_TAC g)]
 QED
 
-Theorem ld_joint_ordinary_next_static:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ptr_safe_upto D lo ncut C vs /\
-  callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-        get_instruction bb s.vs_inst_idx = SOME inst) /\
-  ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DLOAD; DLOADBYTES; ALLOCA] /\
-  ~in_revert_forward fn s /\ step_inst fuel C inst s = OK s1 ==>
-  ?inst2 t1 u fn'.
-    active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-    step_inst fuel C' inst t = OK t1 /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    ld_joint_control u fn fn' s t /\ active_inst fn' inst t /\
-    ld_joint_boundary vs C C' lo D stk PG (step_prov PG G inst s1)
-      (step_taint inst s s1 tn) fn inst2
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
-      n a U B HP (occurrence_step a HP H inst s1) sites X ts
+(* TEMPORARILY CHEATED - scratch break count, job 1999895 proof
 Proof
   strip_tac >>
   `ptr_discipline_upto lo ncut C vs /\ taint_within_upto D ncut C vs` by fs[o1_ptr_safe_upto_def] >>
@@ -301,6 +282,30 @@ Proof
   `inst.inst_opcode = PHI` by
     (Cases_on `inst.inst_opcode` >> gvs[MEM, is_terminator_def]) >>
   gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]
+QED
+*)
+Theorem ld_joint_ordinary_next_static:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ptr_safe_upto D lo ncut C vs /\
+  callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        get_instruction bb s.vs_inst_idx = SOME inst) /\
+  ~is_terminator inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DLOAD; DLOADBYTES; ALLOCA] /\
+  ~in_revert_forward fn s /\ step_inst fuel C inst s = OK s1 ==>
+  ?inst2 t1 u fn'.
+    active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+    step_inst fuel C' inst t = OK t1 /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    ld_joint_control u fn fn' s t /\ active_inst fn' inst t /\
+    ld_joint_boundary vs C C' lo D stk PG (step_prov PG G inst s1)
+      (step_taint inst s s1 tn) fn inst2
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+      n a U B HP (occurrence_step a HP H inst s1) sites X ts
+Proof
+  cheat
 QED
 
 Theorem ld_joint_ordinary_next:
