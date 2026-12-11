@@ -12,23 +12,8 @@ Ancestors
   fmpStageOpCode ptrStaticDiscipline
   o1PassContract contextCodegenRel venomExecSemantics venomState venomInst
   venomExecProofs opcodeClass list fmpStepLayout fmpLowerDefs fmpLowerProps
-  venomWf
+  venomWf fmpRestoreCheck
 
-(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (fmp_stage_ret_source)
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `step_inst_base inst s = IntRet ret s_end` by
-    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
-     simp[Once step_inst_def] >> IF_CASES_TAC >> simp[AllCaseEqs()]) >>
-  drule step_inst_base_intret_opcodes >> strip_tac >>
-  `inst.inst_opcode = RET` by
-    (gvs[EVERY_MEM, fn_static_ptr_ok_def] >> metis_tac[]) >>
-  qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
-  simp[step_inst_base_def] >>
-  Cases_on `eval_operands inst.inst_operands s` >> simp[] >>
-  rename1 `SOME vals` >> Cases_on `vals` >> simp[] >> strip_tac >> gvs[]
-QED
-*)
 Theorem fmp_stage_ret_source:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -37,7 +22,19 @@ Theorem fmp_stage_ret_source:
   ?vals. eval_operands inst.inst_operands s = SOME vals /\ vals <> [] /\
          ret.iret_values = FRONT vals
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `inst.inst_opcode <> DRET /\ inst.inst_opcode <> RETFMP` by
+    (qpat_x_assum `pre_fmp_syntax_ok fn` mp_tac >>
+     simp[pre_fmp_syntax_ok_def, pre_fmp_opcode_def, EVERY_MEM] >>
+     disch_then (drule_then strip_assume_tac) >> fs[]) >>
+  `step_inst_base inst s = IntRet ret s_end` by
+    (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
+     simp[Once step_inst_def] >> IF_CASES_TAC >> simp[AllCaseEqs()]) >>
+  `inst.inst_opcode = RET` by metis_tac[step_inst_base_intret_opcodes] >>
+  qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
+  simp[step_inst_base_def] >>
+  Cases_on `eval_operands inst.inst_operands s` >> simp[] >>
+  rename1 `SOME vals` >> Cases_on `vals` >> simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem fmp_stage_ret_exec:
