@@ -13452,12 +13452,9 @@ Theorem vyper_call_correct_mods_singleton:
   ^(singleton_equivalence vyper_call_correct_mods
       e2eCorrectnessTheory.vyper_call_correct)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   simp[compile_vyper_mods_singleton,
        source_typing_ok_mods_singleton, call_state_rel_mods_singleton,
        call_within_mods_singleton, calldata_result_rel_mods_singleton]
-*)
-  cheat
 QED
 
 Theorem e2e_deploy_gas_sufficient_mods_single_frame:
