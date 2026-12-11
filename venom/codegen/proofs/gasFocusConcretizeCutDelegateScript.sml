@@ -363,7 +363,8 @@ Proof
          qpat_assum `opaque_use_ok _` (mp_tac o REWRITE_RULE [opaque_use_ok_def]) >>
          disch_then (qspecl_then [`a.po_inst`,`v`] mp_tac) >>
          gvs[retpc_use_ok_def, MEM]) >>
-     fs[fn_ptr_ok_def, ptr_static_support_def] >> metis_tac[]) >>
+     conj_tac >- (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
+     fs[ptr_static_support_def]) >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn a.po_state at.po_state /\
    ptr_history_content a.po_taint a.po_state at.po_state` by
     fs[ptr_paired_sample_def] >>
