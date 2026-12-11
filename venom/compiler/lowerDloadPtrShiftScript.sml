@@ -8,7 +8,8 @@ Ancestors
 (* TEMPORARILY CHEATED - scratch break count, job 1999793 tactic-timeout
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   conj_asm1_tac
   >- (Cases_on `a` >>
       gvs[MEM, ptr_use_ok_def, is_pointer_preserving_op_def,

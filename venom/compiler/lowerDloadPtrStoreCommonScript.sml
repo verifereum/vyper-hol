@@ -8,7 +8,9 @@ Ancestors
 (* TEMPORARILY CHEATED - scratch break count, job 1999793 tactic-timeout
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     qpat_assum `i.inst_opcode = MSTORE \/ _` strip_assume_tac >> simp[]) >>
   `!u. v = Var u ==> u NOTIN fn_pv P f` by
     (qpat_x_assum `_ \/ _` strip_assume_tac >>
      gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
