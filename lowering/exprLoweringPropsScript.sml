@@ -4447,7 +4447,7 @@ Proof
   simp[ci_mono_compile_store_memory, ci_mono_comp_return]
 QED
 
-Theorem ci_mono_merge_else_edge[local]:
+Theorem ci_mono_merge_else_edge:
   ∀xs ys st. ci_mono st (SND (merge_else_edge xs ys st))
 Proof
   Induct_on `xs` >> Cases_on `ys` >>
@@ -4455,7 +4455,7 @@ Proof
   rpt gen_tac >> ci_mono_chain_tac [ci_mono_fresh_var, ci_mono_emit_inst]
 QED
 
-Theorem ci_mono_merge_then_edge[local]:
+Theorem ci_mono_merge_then_edge:
   ∀vs xs st. ci_mono st (SND (merge_then_edge vs xs st))
 Proof
   Induct_on `vs` >> Cases_on `xs` >>

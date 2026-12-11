@@ -441,54 +441,70 @@ Proof
             exprSafeOperandTheory.safe_operand_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compiler_counter_of_ci_mono[local]:
+  ci_mono s t ==> s.cs_next_var <= t.cs_next_var
 Proof
-  strip_tac >>
-  `!ce ty e s. ci_mono s (SND (lower_value cfn ce ty e s))` by
-    metis_tac[ci_mono_lower_value_cfn] >>
-  qpat_x_assum `compile_expr_body _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[Once compile_expr_body_def, LET_THM] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  Cases_on `is_word_type ann` >>
-  simp[vyperASTTheory.expr_type_def,
-       contextTheory.vv_operand_def, contextTheory.mk_ptr_def] >>
-  rpt strip_tac >> gvs[] >>
-  `!ce t e s r s'. cfn ce t e s = (r,s') ==> s.cs_next_var <= s'.cs_next_var` by
-    (rpt strip_tac >>
-     qpat_x_assum `!ce ty e s. ci_mono s (SND (cfn ce ty e s))`
-       (qspecl_then [`ce`, `t`, `e`, `s`] mp_tac) >>
-     simp[ci_mono_def]) >>
-  qpat_x_assum `!ce ty e s. ci_mono s (SND (cfn ce ty e s))` kall_tac >>
-  qpat_x_assum `lower_value _ _ _ cond _ = _` kall_tac >>
-  gvs[fresh_var_def, fresh_id_def, fresh_label_def, emit_inst_def, emit_def,
-      new_block_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      contextTheory.vv_operand_def, contextTheory.mk_ptr_def] >>
-  qmatch_asmsub_abbrev_tac `cfn cenv ty te sthen` >>
-  qmatch_asmsub_abbrev_tac `cfn cenv ty ee selse` >>
-  `sthen.cs_next_var <= st7a.cs_next_var` by
-    (first_assum (qspecl_then [`cenv`, `ty`, `te`, `sthen`, `then_vv`, `st7a`]
-                    mp_tac) >> simp[]) >>
-  `selse.cs_next_var <= st11a.cs_next_var` by
-    (first_assum (qspecl_then [`cenv`, `ty`, `ee`, `selse`, `else_vv`, `st11a`]
-                    mp_tac) >> simp[]) >>
-  `st7a.cs_next_var <= st8.cs_next_var` by
-    (qspecl_then [`cenv`, `expr_type (IfExp ann cond te ee)`,
-                  `lowered_value_type cenv te`, `then_vv`, `st7a`] mp_tac
-       ci_mono_compile_ifexp_arm >> simp[ci_mono_def]) >>
-  `st11a.cs_next_var <= st12.cs_next_var` by
-    (qspecl_then [`cenv`, `expr_type (IfExp ann cond te ee)`,
-                  `lowered_value_type cenv ee`, `else_vv`, `st11a`] mp_tac
-       ci_mono_compile_ifexp_arm >> simp[ci_mono_def]) >>
-  gvs[Abbr `sthen`, Abbr `selse`, loweringStateRelDefsTheory.not_fresh_at_def,
-      ASCIInumbersTheory.toString_11]
+  simp[ci_mono_def]
 QED
-*)
+
+Theorem compiler_counter_pair_step[local]:
+  m s = (a,t) ==> s.cs_next_var <= (SND (m s)).cs_next_var ==>
+  s.cs_next_var <= t.cs_next_var
+Proof
+  simp[]
+QED
+
 Theorem compiler_ifexp_var:
   (!ce ty e s. ci_mono s (SND (cfn ce ty e s))) /\
   compile_expr_body cfn bfn tfn cenv ty (IfExp ann cond te ee) sa = (vv,sb) ==>
   !x. vv_operand vv = Var x ==> not_fresh_at sb x
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `compile_expr_body _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[Once compile_expr_body_def, LET_THM, vyperASTTheory.expr_type_def] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  disch_tac >>
+  `not_fresh_at st2 result_var` by
+    (drule exprSafeOperandTheory.fresh_var_safe_operand >>
+     simp[exprSafeOperandTheory.safe_operand_def]) >>
+  let
+    val step = fn pat =>
+      qpat_assum pat (mp_tac o MATCH_MP compiler_counter_pair_step) >>
+      impl_tac
+    val prim_step = fn pat =>
+      step pat >- simp[compiler_counter_primitives, compiler_counter_emit] >>
+      disch_tac
+    val arm_step = fn pat =>
+      step pat >- (irule compiler_counter_of_ci_mono >>
+                   simp[ci_mono_compile_ifexp_arm]) >> disch_tac
+  in
+    map_every prim_step
+      [`fresh_label _ st2 = _`, `fresh_label _ st3 = _`,
+       `fresh_label _ st4 = _`, `emit_inst _ _ _ st5 = _`,
+       `new_block _ st6 = _`] >>
+    step `cfn _ _ _ st7 = _` >- (irule compiler_counter_of_ci_mono >> simp[]) >>
+    disch_tac >> arm_step `compile_ifexp_arm _ _ _ _ st7a = _` >>
+    prim_step `emit_inst _ _ _ st8 = _` >>
+    step `_ st9 = (then_exit,st9a)` >-
+      (IF_CASES_TAC >> simp[compiler_counter_return, compiler_counter_primitives]) >>
+    disch_tac >>
+    map_every prim_step [`emit_inst _ _ _ st9a = _`, `new_block _ st10 = _`] >>
+    step `cfn _ _ _ st11 = _` >- (irule compiler_counter_of_ci_mono >> simp[]) >>
+    disch_tac >> arm_step `compile_ifexp_arm _ _ _ _ st11a = _` >>
+    prim_step `emit_inst _ _ _ st12 = _` >>
+    step `merge_else_edge _ _ st13 = _` >- (irule compiler_counter_of_ci_mono >> simp[ci_mono_merge_else_edge]) >>
+    disch_tac >> prim_step `emit_inst _ _ _ st13a = _` >>
+    step `_ st14 = ((),st14a)` >-
+      (IF_CASES_TAC >>
+       simp[compiler_counter_return, compiler_counter_ignore_bind,
+            ci_mono_merge_then_edge, compiler_counter_of_ci_mono, compiler_counter_primitives,
+            compiler_counter_emit]) >>
+    disch_tac >> prim_step `new_block _ st14a = _`
+  end >>
+  `not_fresh_at st15 result_var` by
+    (irule not_fresh_at_mono >> qexists `st2` >> simp[] >> decide_tac) >>
+  Cases_on `is_word_type ann` >>
+  gvs[contextTheory.vv_operand_def, contextTheory.mk_ptr_def]
 QED
 
 (* The existing safe-input theorem handles Lit and Var. Labels need only a
@@ -551,12 +567,13 @@ Proof
   metis_tac[ci_mono_compile_zero_words, ci_mono_def, pairTheory.SND]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compiler_type_builtin_var:
+  (!ce ty e s vv s'. cfn ce ty e s = (vv,s') ==>
+     !x. vv_operand vv = Var x ==> not_fresh_at s' x) /\
+  compile_type_builtin_dispatch_body cfn cenv vt ty tb rt args sa = (vv,sb) ==>
+  !x. vv_operand vv = Var x ==> not_fresh_at sb x
 Proof
   strip_tac >>
-  `!ce ty e s op s'. lower_value cfn ce ty e s = (op,s') ==>
-     !x. op = Var x ==> not_fresh_at s' x` by
-    metis_tac[compiler_lower_value_var] >>
   qpat_x_assum `compile_type_builtin_dispatch_body _ _ _ _ _ _ _ _ = _` mp_tac >>
   Cases_on `tb` >>
   simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
@@ -567,7 +584,11 @@ Proof
      gvs[contextTheory.vv_operand_def, contextTheory.base_ptr_def] >>
      metis_tac[compiler_empty_complex_var])
   >~ [`compile_type_convert _ _ _`] >-
-    (Cases_on `is_bytestring_type (expr_type (HD args)) /\ is_word_type rt /\
+    (`!x. vv_operand src_vv = Var x ==> not_fresh_at st0 x` by metis_tac[] >>
+     `!x. v = Var x ==> not_fresh_at st1 x` by
+       (drule_at (Pos hd) compiler_unwrap_value_var >>
+        Cases_on `src_vv` >> gvs[contextTheory.vv_operand_def]) >>
+     Cases_on `is_bytestring_type (expr_type (HD args)) /\ is_word_type rt /\
                (lowered_value_type cenv (HD args) = BaseT (BytesT (Dynamic 0)) \/
                 lowered_value_type cenv (HD args) = BaseT (StringT 0))` >>
      pop_assum (fn th => REWRITE_TAC [th])
@@ -583,14 +604,12 @@ Proof
      pop_assum (fn th => REWRITE_TAC [th])
      >- (simp[oneline as_ptr_val_def, AllCaseEqs()] >>
          rpt strip_tac >> gvs[contextTheory.vv_operand_def, contextTheory.mk_ptr_def] >>
-         `!x. v = Var x ==> not_fresh_at st1 x` by metis_tac[] >>
          metis_tac[compiler_type_convert_var]) >>
      Cases_on `rt` >> simp[] >>
      qmatch_goalsub_abbrev_tac `as_stack_val vt result` >>
      Cases_on `result` >> gvs[as_stack_val_def, markerTheory.Abbrev_def] >>
      rpt strip_tac >>
      gvs[contextTheory.vv_operand_def] >>
-     `!x. v = Var x ==> not_fresh_at st1 x` by metis_tac[] >>
      metis_tac[compiler_type_convert_var])
   >~ [`lower_abi_encode _ _ _ _`] >-
     (qmatch_goalsub_abbrev_tac `as_ptr_val vt LocMemory result` >>
@@ -613,15 +632,6 @@ Proof
      drule_all exprSafeOperandBuiltinsTheory.compile_clamp_basetype_safe_operand >>
      simp[exprSafeOperandTheory.safe_operand_def]) >>
   rpt strip_tac >> gvs[contextTheory.vv_operand_def]
-QED
-*)
-Theorem compiler_type_builtin_var:
-  (!ce ty e s vv s'. cfn ce ty e s = (vv,s') ==>
-     !x. vv_operand vv = Var x ==> not_fresh_at s' x) /\
-  compile_type_builtin_dispatch_body cfn cenv vt ty tb rt args sa = (vv,sb) ==>
-  !x. vv_operand vv = Var x ==> not_fresh_at sb x
-Proof
-  cheat
 QED
 
 Theorem compiler_attribute_var:
@@ -2534,7 +2544,18 @@ Proof
   Cases_on `ty` >> simp[comp_bind_def, LET_THM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compiler_expr_body_reserved_cong:
+  (!ce ty e s. ci_mono s (SND (f ce ty e s))) /\
+  (!ty e s. local_ptrs_reserved ce s ==> f ce ty e s = g ce ty e s) /\
+  (!n ty e s. local_ptrs_reserved ce s ==>
+     f (cenv_without_defaults ce n) ty e s =
+     g (cenv_without_defaults ce n) ty e s) /\
+  (!rt ty bi args s. local_ptrs_reserved ce s ==>
+     bf ce rt ty bi args s = bg ce rt ty bi args s) /\
+  (!vt ty tb rt args s. local_ptrs_reserved ce s ==>
+     tf ce vt ty tb rt args s = tg ce vt ty tb rt args s) /\
+  local_ptrs_reserved ce sa ==>
+  compile_expr_body f bf tf ce ty e sa = compile_expr_body g bg tg ce ty e sa
 Proof
   strip_tac >> Cases_on `e`
   >~ [`IfExp _ _ _ _`] >- suspend "ifexp"
@@ -2695,39 +2716,27 @@ Resume compiler_expr_body_reserved_cong[ifexp]:
   `!ty e s. local_ptrs_reserved ce s ==>
      lower_value f ce ty e s = lower_value g ce ty e s` by
     (rpt strip_tac >> irule compiler_lower_value_reserved_cong >> simp[]) >>
-  `!ty e s. local_ptrs_reserved ce s ==>
-     ci_mono s (SND (lower_value g ce ty e s))` by
-    (rpt strip_tac >> metis_tac[ci_mono_lower_value_cfn]) >>
   qpat_x_assum `!rt ty bi args s. _ ==> bf _ _ _ _ _ _ = _` kall_tac >>
   qpat_x_assum `!vt ty tb rt args s. _ ==> tf _ _ _ _ _ _ _ = _` kall_tac >>
-  simp[NoAsms, compile_expr_body_def, LET_THM] >>
-  rpt (ho_match_mp_tac compiler_reserved_pair_cong >>
-       (conj_tac >- simp[]) >>
-       (conj_tac >- simp[ci_mono_lower_value_cfn, ci_mono_fresh_var,
-                         ci_mono_fresh_label, ci_mono_new_block, ci_mono_emit_inst,
-                         ci_mono_compile_ifexp_arm]) >>
-       (reverse conj_tac >- simp[]) >>
-       rpt gen_tac >> disch_tac) >>
+  simp[NoAsms, compile_expr_body_def, LET_THM, vyperASTTheory.expr_type_def] >>
+  let
+    val mono_rules = [ci_mono_lower_value_cfn, ci_mono_fresh_var,
+      ci_mono_fresh_label, ci_mono_new_block, ci_mono_emit_inst,
+      ci_mono_compile_ifexp_arm, ci_mono_comp_return]
+    val peel = ho_match_mp_tac compiler_reserved_pair_cong >>
+      (conj_tac >- simp[]) >>
+      (conj_tac >- (simp mono_rules >> IF_CASES_TAC >> simp mono_rules)) >>
+      (reverse conj_tac >- simp[]) >>
+      rpt gen_tac >> disch_tac
+  in
+    (* Stop before lowering the else arm: equality of its callback pair
+       makes the entire remaining computation identical. *)
+    ntac 13 peel
+  end >>
   simp[]
 QED
 
 Finalise compiler_expr_body_reserved_cong
-*)
-Theorem compiler_expr_body_reserved_cong:
-  (!ce ty e s. ci_mono s (SND (f ce ty e s))) /\
-  (!ty e s. local_ptrs_reserved ce s ==> f ce ty e s = g ce ty e s) /\
-  (!n ty e s. local_ptrs_reserved ce s ==>
-     f (cenv_without_defaults ce n) ty e s =
-     g (cenv_without_defaults ce n) ty e s) /\
-  (!rt ty bi args s. local_ptrs_reserved ce s ==>
-     bf ce rt ty bi args s = bg ce rt ty bi args s) /\
-  (!vt ty tb rt args s. local_ptrs_reserved ce s ==>
-     tf ce vt ty tb rt args s = tg ce vt ty tb rt args s) /\
-  local_ptrs_reserved ce sa ==>
-  compile_expr_body f bf tf ce ty e sa = compile_expr_body g bg tg ce ty e sa
-Proof
-  cheat
-QED
 
 (* Guard erasure is an interface consequence, not a second body induction. *)
 Theorem compiler_guarded_builtin_body:
