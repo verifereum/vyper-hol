@@ -304,6 +304,30 @@ Proof
 QED
 
 (* The checks and the recorded origin use this same concrete step. *)
+Theorem straight_line_origin_ptr_edge_mem_safe:
+  ~s.vs_halted /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+  mem_safe_step 0 ctx i s /\
+  ptr_inst_ok D lo 0 ctx func G tn i s /\
+  step_inst_base i s = OK u ==>
+  gas_origin_ptr_edge (D, lo, explicit, ctx, func, PG) (s, G, tn)
+    (if i.inst_opcode = GAS then [(func.fn_name, i.inst_id) IN explicit] else [])
+    (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
+     step_prov PG G i u, step_taint i s u tn)
+Proof
+  strip_tac >>
+  `step_inst 0 ctx i s = OK u` by simp[step_inst_non_invoke] >>
+  `~u.vs_halted` by metis_tac[step_preserves_halted] >>
+  PURE_REWRITE_TAC[gas_origin_ptr_edge_def] >> conj_tac
+  >- (rewrite_tac[gas_origin_edge_def] >> conj_tac >- simp[] >>
+      qexistsl_tac [`0`, `bb`, `i`, `OK u`] >>
+      Cases_on `i.inst_opcode = GAS` >> simp[gas_events_step_def]) >>
+  drule_all straight_line_ptr_edge >>
+  Cases_on `i.inst_opcode = GAS` >> simp[]
+QED
+
 Theorem straight_line_origin_ptr_edge:
   ~s.vs_halted /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
@@ -318,16 +342,8 @@ Theorem straight_line_origin_ptr_edge:
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx),
      step_prov PG G i u, step_taint i s u tn)
 Proof
-  strip_tac >>
-  `step_inst 0 ctx i s = OK u` by simp[step_inst_non_invoke] >>
-  `~u.vs_halted` by metis_tac[step_preserves_halted] >>
-  PURE_REWRITE_TAC[gas_origin_ptr_edge_def] >> conj_tac
-  >- (rewrite_tac[gas_origin_edge_def] >> conj_tac >- simp[] >>
-      qexistsl_tac [`0`, `bb`, `i`, `OK u`] >>
-      Cases_on `i.inst_opcode = GAS` >>
-      simp[gas_events_step_def, mem_safe_step_non_invoke]) >>
-  drule_all straight_line_ptr_edge >>
-  Cases_on `i.inst_opcode = GAS` >> simp[]
+  strip_tac >> irule straight_line_origin_ptr_edge_mem_safe >>
+  simp[mem_safe_step_non_invoke] >> goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem sha_origin_abort_edge[local]:
