@@ -262,7 +262,12 @@ Proof
    qpat_x_assum `!op. _` (qspec_then `op` mp_tac) >> simp[])
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_create_family_endpoint_taint[local]:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ptr_discipline lo C vs /\
+  MEM a.po_inst.inst_opcode [DELEGATECALL; CREATE; CREATE2] ==>
+  taint_ok a.po_fn a.po_taint a.po_inst a.po_state
 Proof
   strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
@@ -272,16 +277,16 @@ Proof
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
-  fs[ptr_discipline_def] >> metis_tac[]
-QED
-*)
-Theorem ptr_create_family_endpoint_taint[local]:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ptr_discipline lo C vs ==>
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state
-Proof
-  cheat
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> rpt strip_tac >> gvs[]) >>
+  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (irule decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     qexistsl [`C`, `a.po_params`, `a.po_stack`, `vs`] >> simp[]) >>
+  simp[]
 QED
 
 Theorem ptr_create_family_input_bytes_static[local]:
@@ -310,7 +315,7 @@ Theorem ptr_create_family_input_bytes_static[local]:
 Proof
   strip_tac >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (irule ptr_create_family_endpoint_taint >> rpt (goal_assum (drule_at Any))) >>
+    (drule ptr_create_family_endpoint_taint >> fs[MEM]) >>
   `!j. j < n ==> w2n x + j NOTIN a.po_taint.t_mem` by
     (drule_all ptr_create_family_taint >> strip_tac >> metis_tac[]) >>
   simp[read_memory_def, venom_returndata_read_byte] >>
@@ -479,7 +484,7 @@ Theorem ptr_create_family_delegate_endpoint_execution_static[local]:
 Proof
   strip_tac >> drule ptr_paired_prefix_endpoint >> strip_tac >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (irule ptr_create_family_endpoint_taint >> rpt (goal_assum (drule_at Any))) >>
+    (drule ptr_create_family_endpoint_taint >> fs[MEM]) >>
   `MEM a.po_inst.inst_opcode [DELEGATECALL; CREATE; CREATE2]` by simp[] >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
       a.po_state at.po_state /\
@@ -550,7 +555,7 @@ Proof
   strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (irule ptr_create_family_endpoint_taint >> rpt (goal_assum (drule_at Any))) >>
+    (drule ptr_create_family_endpoint_taint >> fs[MEM]) >>
   `MEM a.po_inst.inst_opcode [DELEGATECALL; CREATE; CREATE2]` by fs[MEM] >>
   `ptr_mixed_vars births positions TG a.po_taint a.po_fn at.po_fn
       a.po_state at.po_state /\

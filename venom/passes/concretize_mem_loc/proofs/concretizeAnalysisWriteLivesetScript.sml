@@ -8,29 +8,6 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisStoreMark concret
   concretizeMemLocDefs venomWf finite_map list arithmetic
   contextCodegenRel frameJointTrace unitTransformDefs frameJointTransition frameAllocationOwnership
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `vs0.vs_allocas = FEMPTY` by gvs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  `joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h` by
-    gvs[joint_config_reachable_def] >>
-  `origin_frame_reachable vs0 C stk PG G tn fn inst s oms om` by
-    metis_tac[joint_origin_history_erasure] >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    metis_tac[origin_frame_erasure] >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
-  `ctx_has_dalloca C ==>
-     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
-  `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
-    (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
-  drule_all joint_write_owner_identity_upto >> strip_tac >>
-  drule_all origin_frame_current_lookup >> strip_tac >>
-  Cases_on `tag`
-  >- suspend "local"
-  >- suspend "incoming"
-  >> suspend "dynamic"
-QED
-*)
 Theorem concretize_write_owner_liveset_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -51,10 +28,32 @@ Theorem concretize_write_owner_liveset_headroom_static:
     (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner)
     (cfg_analyze owner)) (Allocation aid) = SOME addrs /\ MEM p addrs
 Proof
-  cheat
+  strip_tac >>
+  `vs0.vs_allocas = FEMPTY` by gvs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `joint_origin_history vs0 C stk PG G tn fn inst s oms om hs h` by
+    gvs[joint_config_reachable_def] >>
+  `origin_frame_reachable vs0 C stk PG G tn fn inst s oms om` by
+    metis_tac[joint_origin_history_erasure] >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    metis_tac[origin_frame_erasure] >>
+  `source_memory_write_ranges inst s <> []` by
+    (strip_tac >> drule frameWriteOwnershipTheory.joint_writes_source_subset >>
+     simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
+     qexists_tac `byte` >> simp[]) >>
+  drule_all_then strip_assume_tac frame_reachable_write_while >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
+  `ctx_has_dalloca C ==>
+     ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
+  `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by
+    (strip_tac >> drule_all joint_config_cache_below_upto >> simp[]) >>
+  drule_all joint_write_owner_identity_upto >> strip_tac >>
+  drule_all origin_frame_current_lookup >> strip_tac >>
+  Cases_on `tag`
+  >- suspend "local"
+  >- suspend "incoming"
+  >> suspend "dynamic"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume concretize_write_owner_liveset_headroom_static[local]:
   rename1 `FLOOKUP om v = SOME (OriginLocal localid,(b,sz))` >>
   `FLOOKUP s.vs_allocas localid = SOME (b,sz)` by
@@ -86,9 +85,7 @@ Resume concretize_write_owner_liveset_headroom_static[local]:
   irule ml_mark_stores_live_write_at >>
   goal_assum (drule_at (Pat `MEM _ fn.fn_blocks`)) >> simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume concretize_write_owner_liveset_headroom_static[incoming]:
   `ctx_has_dalloca C ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by
     (strip_tac >> `b + sz <= w2n vs0.vs_initial_fmp` by metis_tac[] >>
@@ -121,19 +118,14 @@ Resume concretize_write_owner_liveset_headroom_static[incoming]:
   goal_assum (drule_at (Pat `ml_iterate_fuel _ _ _ _ _ _ _ _ _ = _`)) >>
   simp[ptr_incr_ssort_ordered, enumeralTheory.OL]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume concretize_write_owner_liveset_headroom_static[dynamic]:
   drule_all origin_frame_dynamic_site_upto >> strip_tac >>
   `b + sz <= w2n vs0.vs_initial_fmp` by metis_tac[] >>
   qpat_x_assum `_ <= FST _` mp_tac >> simp[] >> decide_tac
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise concretize_write_owner_liveset_headroom_static
-*)
 
 Theorem concretize_write_owner_liveset:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

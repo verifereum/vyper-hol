@@ -315,33 +315,33 @@ Proof
   simp[] >> drule_all ptr_paired_identity_write_reflection_upto >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> fs[ptr_observation_reachable_def] >>
-  Cases_on `d = LENGTH obs.po_stack`
-  >- (simp[ptr_owner_view_def] >> metis_tac[ptr_discipline_upto_at]) >>
-  drule_all frame_reachable_saved_allocas_from >> strip_tac >>
-  `LENGTH obs.po_stack - d - 1 < LENGTH obs.po_stack` by decide_tac >>
-  fs[EVERY_EL, ptr_owner_view_def]
-QED
-*)
 Theorem ptr_cut_owner_allocas_from:
   ptr_observation_reachable vs C obs /\ ptr_discipline_upto lo n C vs /\
   gas_cut n vs obs.po_state /\ d <= LENGTH obs.po_stack ==>
   allocas_from lo (ptr_owner_view d obs).cf_state
 Proof
-  cheat
+  strip_tac >> fs[ptr_observation_reachable_def] >>
+  Cases_on `d = LENGTH obs.po_stack`
+  >- (simp[ptr_owner_view_def] >> metis_tac[frame_reachable_allocas_upto]) >>
+  drule_all frame_reachable_saved_allocas_from >> strip_tac >>
+  `LENGTH obs.po_stack - d - 1 < LENGTH obs.po_stack` by decide_tac >>
+  fs[EVERY_EL, ptr_owner_view_def]
 QED
 
 (* With no DALLOCA it is enough to bound the active frontier: saved
    allocations lie below it, so the cut need not be queried at saved states. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_cut_owner_below_floor:
+  ptr_observation_reachable vs C obs /\ ptr_discipline_upto lo n C vs /\
+  gas_cut n vs obs.po_state /\ alloca_frontier_upto n C vs /\
+  vs.vs_allocas = FEMPTY /\ d <= LENGTH obs.po_stack /\
+  FLOOKUP (ptr_owner_view d obs).cf_state.vs_allocas aid = SOME (b,sz) ==>
+  b + sz <= dyn_floor C vs
 Proof
   strip_tac >> fs[ptr_observation_reachable_def] >>
   Cases_on `ctx_has_dalloca C` >> simp[dyn_floor_def]
   >- (drule frame_reachable_initial_fmp >> strip_tac >>
       Cases_on `d = LENGTH obs.po_stack`
-      >- (`allocas_below_fmp obs.po_state` by metis_tac[ptr_discipline_upto_at] >>
+      >- (`allocas_below_fmp obs.po_state` by metis_tac[frame_reachable_allocas_upto] >>
           fs[ptr_owner_view_def, allocas_below_fmp_def] >> metis_tac[]) >>
       drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
       qabbrev_tac `j = LENGTH obs.po_stack - d - 1` >>
@@ -367,16 +367,6 @@ Proof
         simp[ptr_alloc_table_ok_def] >> metis_tac[]) >>
      drule_all ptr_active_alloc_frontier >> fs[Abbr `states`] >> gvs[]) >>
   decide_tac
-QED
-*)
-Theorem ptr_cut_owner_below_floor:
-  ptr_observation_reachable vs C obs /\ ptr_discipline_upto lo n C vs /\
-  gas_cut n vs obs.po_state /\ alloca_frontier_upto n C vs /\
-  vs.vs_allocas = FEMPTY /\ d <= LENGTH obs.po_stack /\
-  FLOOKUP (ptr_owner_view d obs).cf_state.vs_allocas aid = SOME (b,sz) ==>
-  b + sz <= dyn_floor C vs
-Proof
-  cheat
 QED
 
 (* Keep the actual relocation and ledger pair, so clients can separately

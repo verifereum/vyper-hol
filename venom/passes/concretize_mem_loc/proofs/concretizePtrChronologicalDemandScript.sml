@@ -115,29 +115,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all ptr_chrono_fresh_write_index >> strip_tac >>
-  qpat_x_assum `h = _` kall_tac >>
-  `~in_revert_forward (EL k h).po_fn (EL k h).po_state` by
-    (`k < LENGTH h` by decide_tac >> fs[EVERY_EL]) >>
-  qpat_assum `ptr_discipline _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
-  fs[ptr_observation_reachable_def] >>
-  `access_ok lo (EL k h).po_prov (EL k h).po_fn (EL k h).po_inst (EL k h).po_state` by
-    metis_tac[] >>
-  `x IN range_bytes (source_memory_write_ranges (EL k h).po_inst (EL k h).po_state)` by
-    fs[ptr_chrono_write_def] >>
-  drule_all ptr_write_byte_selected_site >> strip_tac >>
-  qexistsl [`k`,`v`,`b`,`sz`] >> simp[ptr_observation_reachable_def] >>
-  `MEM (Var v) (EL k h).po_inst.inst_operands` by
-    (drule ptr_write_op_operand >> simp[]) >>
-  `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
-    (gvs[EVERY_MEM] >> metis_tac[]) >>
-  irule (PURE_REWRITE_RULE [pairTheory.FST]
-    (Q.INST [`site` |-> `(b,sz)`] ptr_frame_operand_seed)) >>
-  rpt conj_tac >> metis_tac[]
-QED
-*)
 Theorem ptr_chrono_initializing_writer_seed:
   ptr_chrono_history vs0 ctx h endpoint /\
   h = pre ++ [a] ++ tail /\ tail <> [] /\
@@ -169,7 +146,29 @@ Theorem ptr_chrono_initializing_writer_seed:
           (EL n (EL k h).po_stack).cf_fn) mems (EL n (EL k h).po_stack).cf_inst) \/
      dyn_floor ctx vs0 <= b)
 Proof
-  cheat
+  strip_tac >> drule_all ptr_chrono_fresh_write_index >> strip_tac >>
+  qpat_x_assum `h = _` kall_tac >>
+  `~in_revert_forward (EL k h).po_fn (EL k h).po_state` by
+    (`k < LENGTH h` by decide_tac >> fs[EVERY_EL]) >>
+  qpat_assum `ptr_discipline _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
+  fs[ptr_observation_reachable_def] >>
+  `x IN range_bytes (source_memory_write_ranges (EL k h).po_inst (EL k h).po_state)` by
+    fs[ptr_chrono_write_def] >>
+  `source_memory_write_ranges (EL k h).po_inst (EL k h).po_state <> []` by
+    (strip_tac >> fs[range_bytes_def]) >>
+  drule_all_then strip_assume_tac concretizeLayoutCutSafeTheory.frame_reachable_write_while >>
+  `access_ok lo (EL k h).po_prov (EL k h).po_fn (EL k h).po_inst (EL k h).po_state` by
+    (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _` drule >>
+     strip_tac >> gvs[ptr_state_ok_def]) >>
+  drule_all ptr_write_byte_selected_site >> strip_tac >>
+  qexistsl [`k`,`v`,`b`,`sz`] >> simp[ptr_observation_reachable_def] >>
+  `MEM (Var v) (EL k h).po_inst.inst_operands` by
+    (drule ptr_write_op_operand >> simp[]) >>
+  `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
+    (gvs[EVERY_MEM] >> metis_tac[]) >>
+  irule (PURE_REWRITE_RULE [pairTheory.FST]
+    (Q.INST [`site` |-> `(b,sz)`] ptr_frame_operand_seed)) >>
+  rpt conj_tac >> metis_tac[]
 QED
 
 (* An allocating seed is in the writer activation or a suspended ancestor at
