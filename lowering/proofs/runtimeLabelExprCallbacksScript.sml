@@ -72,21 +72,24 @@ Proof
   simp[rb_step_return_for]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rb_value_refs_for[local]:
+  rb_value_ok_for source_checks vv ==>
+  EVERY (rb_operand_ok_for source_checks) (vv_refs vv)
+Proof
+  Cases_on `vv` >> simp[rb_value_ok_for_def, rb_ptr_ok_for_def, vv_refs_def]
+QED
+
+Theorem rb_compile_attribute_for:
+  (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty e) ==>
+  (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_attribute cfn ce ret_ty ty e fld)
 Proof
   strip_tac >> pure_rewrite_tac[compile_attribute_def] >>
   irule rb_step_bind_for >> qexists_tac `(rb_value_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[] >> gen_tac >> strip_tac >>
   pure_rewrite_tac[LET_THM] >> BETA_TAC >>
   irule rb_bind_emit_op_for >> BETA_TAC >>
-  simp[rb_value_operand_for, rb_step_return_for, rb_value_ok_for_def, rb_mk_ptr_for]
-QED
-*)
-Theorem rb_compile_attribute_for:
-  (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty e) ==>
-  (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_attribute cfn ce ret_ty ty e fld)
-Proof
-  cheat
+  simp[rb_value_operand_for, rb_step_return_for, rb_value_ok_for_def,
+       rb_ptr_ok_for_def, mk_ptr_def, rb_value_refs_for]
 QED
 
 Theorem rb_compile_make_tuple_for:
@@ -241,7 +244,11 @@ Proof
   simp[rb_lower_value_for, rb_compile_bytestring_hash_for]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem rb_compile_subscript_for:
+  (rb_env_ok_for source_checks) ce /\ (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty be) /\
+  (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce (expr_type ie) ie) /\
+  (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty ie) ==>
+  (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_subscript cfn ce ret_ty ty be ie)
 Proof
   strip_tac >> pure_rewrite_tac[compile_subscript_def] >>
   irule rb_step_bind_for >> qexists_tac `(rb_value_ok_for source_checks)` >> BETA_TAC >>
@@ -268,7 +275,7 @@ Resume rb_compile_subscript_for[tuple]:
   markerLib.RESUME_TAC >>
   (irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
    simp[rb_compile_tuple_subscript_for, rb_value_operand_for, rb_step_return_for,
-        rb_value_ok_for_def, rb_mk_ptr_for])
+        rb_value_ok_for_def, rb_ptr_ok_for_def, mk_ptr_def, rb_value_refs_for])
 QED
 
 Resume rb_compile_subscript_for[array]:
@@ -276,20 +283,14 @@ Resume rb_compile_subscript_for[array]:
   (irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
    reverse conj_tac >- simp[rb_lower_value_for] >> gen_tac >> strip_tac >>
    irule rb_step_bind_for >> qexists_tac `(rb_operand_ok_for source_checks)` >> BETA_TAC >>
-   conj_tac >- simp[rb_step_return_for, rb_value_ok_for_def, rb_mk_ptr_for] >>
+   conj_tac
+   >- simp[rb_step_return_for, rb_value_ok_for_def, rb_ptr_ok_for_def,
+           mk_ptr_def, EVERY_APPEND, COND_RAND, rb_value_refs_for,
+           rb_value_operand_for] >>
    irule rb_compile_array_subscript_for >> simp[rb_value_operand_for] >>
    gen_tac >> strip_tac >> irule rb_compile_ptr_load_for >> gvs[rb_env_ok_for_def])
 QED
 Finalise rb_compile_subscript_for
-*)
-Theorem rb_compile_subscript_for:
-  (rb_env_ok_for source_checks) ce /\ (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty be) /\
-  (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce (expr_type ie) ie) /\
-  (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn ce ty ie) ==>
-  (rb_step_for source_checks) (rb_value_ok_for source_checks) (compile_subscript cfn ce ret_ty ty be ie)
-Proof
-  cheat
-QED
 
 Theorem rb_ext_call_arg_value_for[local]:
   !vv. (rb_value_ok_for source_checks) vv ==> (rb_value_ok_for source_checks) (ext_call_arg_value ty vv)
