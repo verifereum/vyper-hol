@@ -260,7 +260,7 @@ End
 Theorem checked_const_decl_typed:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods src = SOME ts /\
-  MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+  MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
   assignable_type (type_env_all_modules mods) ty /\
   well_typed_expr (artifact_env artifact mods src) e /\
   expr_type e = ty /\ constant_expr mods e
@@ -291,7 +291,7 @@ QED
 
 Theorem const_decl_names_MEM:
   !ts id. MEM id (const_decl_names ts) <=>
-    ?vis e ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts
+    ?vis e gb ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts
 Proof
   Induct >> simp[const_decl_names_def] >> Cases_on `h` >>
   simp[const_decl_names_def] >> rename1 `VariableDecl vis mut` >>
@@ -324,7 +324,7 @@ QED
 Theorem constants_fold_module_prefix_refs:
   !pre A B vis e id ty slot rest ety n.
   constants_fold_module mods imms NONE
-    (pre ++ VariableDecl vis (Constant e) id ty slot :: rest) A = SOME B /\
+    (pre ++ VariableDecl vis (Constant e gb) id ty slot :: rest) A = SOME B /\
   MEM (ety,n) (const_local_refs e) ==>
   IS_SOME (FLOOKUP (get_source_immutables NONE imms) n) \/
   n IN FDOM A \/ MEM n (const_decl_names pre)
@@ -402,7 +402,7 @@ QED
 Theorem checked_const_initializer_prefix_names:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods NONE = SOME tops /\
-  tops = pre ++ VariableDecl vis (Constant e) id ty slot :: rest /\
+  tops = pre ++ VariableDecl vis (Constant e gb) id ty slot :: rest /\
   MEM (ety,n) (const_local_refs e) ==>
   MEM n (const_decl_names pre)
 Proof
@@ -478,7 +478,7 @@ QED
 Theorem checked_constant_reference_annotation:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods src = SOME ts /\
-  MEM (VariableDecl vis (Constant init) id ty slot) ts /\
+  MEM (VariableDecl vis (Constant init gb) id ty slot) ts /\
   constant_expr mods e /\ well_typed_expr (artifact_env artifact mods current_src) e /\
   MEM (ann,id) (const_local_refs e) /\ src = NONE ==> ann = ty
 Proof
@@ -496,12 +496,12 @@ QED
 Theorem checked_const_initializer_prefix:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods NONE = SOME tops /\
-  tops = pre ++ VariableDecl vis (Constant e) id ty slot :: rest ==>
+  tops = pre ++ VariableDecl vis (Constant e gb) id ty slot :: rest ==>
   constant_expr mods e /\ expr_type e = ty /\
   well_typed_expr (artifact_env artifact mods NONE) e /\
   (!ety n. MEM (ety,n) (const_local_refs e) ==>
     MEM n (const_decl_names pre) /\
-    ?v init slot'. MEM (VariableDecl v (Constant init) n ety slot') pre)
+    ?v init gb' slot'. MEM (VariableDecl v (Constant init gb') n ety slot') pre)
 Proof
   strip_tac >>
   `MEM (VariableDecl vis (Constant e) id ty slot) tops` by simp[] >>
@@ -583,7 +583,7 @@ QED
 Theorem checked_constant_name_fold:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods NONE = SOME tops /\
-  MEM (VariableDecl vis (Constant init) id ty slot) tops /\
+  MEM (VariableDecl vis (Constant init gb) id ty slot) tops /\
   FLOOKUP A id = SOME (tv,v) ==>
   constant_value mods (merge_constant_imms NONE A imms)
     (TopLevelName ann (NONE,id)) = SOME v
@@ -610,7 +610,7 @@ End
 Theorem checked_const_prefix_replacements:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods NONE = SOME tops /\
-  tops = pre ++ VariableDecl vis (Constant e) id ty slot :: rest /\
+  tops = pre ++ VariableDecl vis (Constant e gb) id ty slot :: rest /\
   const_prefix_syntax E pre /\
   const_acc_agrees mods (merge_constant_imms NONE A imms) E A ==>
   const_replacements_ok mods (merge_constant_imms NONE A imms) E (const_local_refs e) /\
@@ -648,7 +648,7 @@ QED
 
 Theorem const_prefix_syntax_snoc:
   const_prefix_syntax E pre /\ expr_type r = ty ==>
-  const_prefix_syntax (E ++ [(id,r)]) (pre ++ [VariableDecl vis (Constant init) id ty slot])
+  const_prefix_syntax (E ++ [(id,r)]) (pre ++ [VariableDecl vis (Constant init gb) id ty slot])
 Proof
   rw[const_prefix_syntax_def, MAP_APPEND, const_decl_names_append, const_decl_names_def] >>
   gvs[ALOOKUP_APPEND, AllCaseEqs()] >> metis_tac[MEM_APPEND, MEM]
@@ -657,7 +657,7 @@ QED
 Theorem checked_const_acc_step:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods NONE = SOME tops /\
-  tops = pre ++ VariableDecl vis (Constant e) id ty slot :: rest /\
+  tops = pre ++ VariableDecl vis (Constant e gb) id ty slot :: rest /\
   const_prefix_syntax E pre /\
   const_acc_agrees mods (merge_constant_imms NONE A imms) E A /\
   evaluate_type (type_env_all_modules mods) ty = SOME tv /\
@@ -665,7 +665,7 @@ Theorem checked_const_acc_step:
   const_acc_agrees mods (merge_constant_imms NONE (A |+ (id,(tv,v))) imms)
     (E ++ [(id,fold_const_expr (subst_consts_expr E e))]) (A |+ (id,(tv,v))) /\
   const_prefix_syntax (E ++ [(id,fold_const_expr (subst_consts_expr E e))])
-    (pre ++ [VariableDecl vis (Constant e) id ty slot])
+    (pre ++ [VariableDecl vis (Constant e gb) id ty slot])
 Proof
   strip_tac >> drule_all checked_const_initializer_prefix >> strip_tac >>
   drule_all checked_const_prefix_replacements >> strip_tac >>
@@ -758,8 +758,8 @@ Theorem checked_module_consts_env_replacement:
   ALOOKUP mods NONE = SOME tops /\
   constants_fold_module mods imms NONE tops FEMPTY = SOME A /\
   ALOOKUP (module_consts_env tops []) id = SOME r ==>
-  ?vis init ty slot tv v.
-    MEM (VariableDecl vis (Constant init) id ty slot) tops /\
+  ?vis init gb ty slot tv v.
+    MEM (VariableDecl vis (Constant init gb) id ty slot) tops /\
     expr_type r = ty /\ FLOOKUP A id = SOME (tv,v) /\
     constant_expr mods r /\ const_local_refs r = [] /\
     evaluate_type (type_env_all_modules mods) ty = SOME tv /\
@@ -4161,7 +4161,7 @@ QED
 Theorem checked_const_prefix_subst_typed[local]:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods NONE = SOME tops /\
-  tops = pre ++ VariableDecl vis (Constant e) id ty slot :: rest /\
+  tops = pre ++ VariableDecl vis (Constant e gb) id ty slot :: rest /\
   const_prefix_syntax E pre /\ no_neg_exp_expr (subst_consts_expr E e) /\
   (!n r. ALOOKUP E n = SOME r ==>
     well_typed_expr (artifact_env artifact mods NONE) r /\ constant_expr mods r) ==>
@@ -4322,7 +4322,7 @@ Theorem checked_module_consts_env_replacement_annotation:
   check_contract mode layouts addr mods = SOME artifact /\
   ALOOKUP mods NONE = SOME tops /\
   ALOOKUP (module_consts_env tops []) id = SOME r ==>
-  ?vis init ty slot. MEM (VariableDecl vis (Constant init) id ty slot) tops /\
+  ?vis init gb ty slot. MEM (VariableDecl vis (Constant init gb) id ty slot) tops /\
     expr_type r = ty
 Proof
   strip_tac >>
@@ -5266,7 +5266,7 @@ QED
 
 Theorem overlap_constant_decl_MEM[local]:
   !ts id. vyperSubscriptOverlap$constant_decl id ts <=>
-    ?vis e ty init. MEM (VariableDecl vis (Constant e) id ty init) ts
+    ?vis e gb ty init. MEM (VariableDecl vis (Constant e gb) id ty init) ts
 Proof
   Induct >> simp[vyperSubscriptOverlapTheory.constant_decl_def] >>
   Cases_on `h` >> simp[vyperSubscriptOverlapTheory.constant_decl_def] >>
