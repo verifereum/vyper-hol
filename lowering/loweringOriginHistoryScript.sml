@@ -59,8 +59,8 @@ Resume lower_budget_checked_edge[next]:
     metis_tac[pairTheory.FST, pairTheory.SND] >>
   Cases_on `current.inst_opcode = INVOKE`
   >- (`mem_safe_step fuel ctx current p.bp_state` by
-        (Cases_on `revert_forward_at bb p.bp_state.vs_inst_idx` >> fs[] >>
-         drule_all revert_forward_at_opcode >> simp[]) >>
+        (qpat_assum `revert_forward_at _ _ \/ _` strip_assume_tac >>
+         gvs[] >> drule_all revert_forward_at_opcode >> simp[]) >>
       qspecl_then [`D`, `lo`, `explicit`, `ctx`, `root`, `h`, `prefix`, `p`,
         `p.bp_fn`, `bb`, `p.bp_state`, `fuel`, `current`, `mid`, `following`]
         mp_tac lower_budget_checked_invoke >> simp[]) >>
@@ -70,7 +70,8 @@ Resume lower_budget_checked_edge[next]:
   qmatch_goalsub_abbrev_tac `lower_budget_path _ _ _ _ _ endpoint` >>
   qexists_tac `h ++ [BudgetStep (LENGTH h) p current fuel (OK mid) endpoint]` >>
   irule lower_budget_path_next >> simp[Abbr`endpoint`] >>
-  metis_tac[in_revert_forward_def]
+  simp[in_revert_forward_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+  metis_tac[]
 QED
 
 Resume lower_budget_checked_edge[block]:
@@ -81,8 +82,16 @@ Resume lower_budget_checked_edge[block]:
     (rewrite_tac[enters_block_def] >> qexistsl_tac [`target`, `phi`] >> simp[]) >>
   qmatch_goalsub_abbrev_tac `lower_budget_path _ _ _ _ _ endpoint` >>
   qexists_tac `h ++ [BudgetStep (LENGTH h) p current fuel (OK mid) endpoint]` >>
-  irule lower_budget_path_block >> simp[Abbr`endpoint`] >>
-  metis_tac[in_revert_forward_def]
+  `~MEM current.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (qpat_assum `is_terminator current.inst_opcode` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     Cases_on `current.inst_opcode` >> simp[is_terminator_def]) >>
+  `in_revert_forward p.bp_fn p.bp_state \/ mem_safe_step fuel ctx current p.bp_state` by
+    (qpat_assum `revert_forward_at _ _ \/ _` (strip_assume_tac o SRULE []) >>
+     gvs[] >> simp[in_revert_forward_def] >> qexists_tac `bb` >> simp[]) >>
+  irule lower_budget_path_block >> simp[Abbr`endpoint`] >> rpt conj_tac >>
+  FIRST [qexists_tac `following` >> simp[],
+         qexists_tac `phi with vs_inst_idx := phi_prefix_length target.bb_instructions` >> simp[]]
 QED
 
 Resume lower_budget_checked_edge[jump]:
@@ -108,10 +117,16 @@ Resume lower_budget_checked_edge[jump]:
   qexists_tac `h ++ [BudgetStep (LENGTH h) p current fuel
     (OK (jump_to label p.bp_state)) endpoint]` >>
   `~(jump_to label p.bp_state).vs_halted` by simp[jump_to_def] >>
-  irule lower_budget_path_block >> simp[Abbr`endpoint`] >>
-  conj_tac >- metis_tac[in_revert_forward_def] >>
-  conj_tac >- (qexists_tac `following` >> simp[]) >>
-  qexists_tac `jump_to label p.bp_state` >> simp[]
+  `~MEM current.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (qpat_assum `is_terminator current.inst_opcode` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     Cases_on `current.inst_opcode` >> simp[is_terminator_def]) >>
+  `in_revert_forward p.bp_fn p.bp_state \/ mem_safe_step fuel ctx current p.bp_state` by
+    (qpat_assum `revert_forward_at _ _ \/ _` (strip_assume_tac o SRULE []) >>
+     gvs[] >> simp[in_revert_forward_def] >> qexists_tac `bb` >> simp[]) >>
+  irule lower_budget_path_block >> simp[Abbr`endpoint`] >> rpt conj_tac >>
+  FIRST [qexists_tac `following` >> simp[],
+         qexists_tac `jump_to label p.bp_state` >> simp[]]
 QED
 
 Finalise lower_budget_checked_edge
