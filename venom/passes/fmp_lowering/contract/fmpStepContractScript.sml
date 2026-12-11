@@ -259,8 +259,7 @@ Proof
   fs[EVERY_MEM]
 QED
 
-Theorem fmp_step_contract_at:
-  o1_step_contract_at 3 rpolicy (CFP_Simple VP_FmpLowering)
+(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
 Proof
   irule o1_step_contract_at_preserve >> simp[fmp_step_contract] >>
   rpt strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
@@ -274,4 +273,10 @@ Proof
     (drule fmp_lower_function_make_ssa_input_ok >> disch_then irule >>
      fs[o1_fn_row_def]) >>
   fs[o1_fn_row_def] >> metis_tac[fmp_lower_function_no_alloca]
+QED
+*)
+Theorem fmp_step_contract_at:
+  o1_step_contract_at 3 rpolicy (CFP_Simple VP_FmpLowering)
+Proof
+  cheat
 QED

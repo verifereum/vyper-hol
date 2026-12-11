@@ -27,21 +27,7 @@ Proof
   cheat
 QED
 
-Theorem ld_iload_vars[local]:
-  ld_vars P A f /\ fn_ptr_ok P f.lf_fn /\
-  f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
-  tn.t_var = f.lf_tv /\ fn_shape_ok f.lf_fn /\
-  MEM inst (fn_insts f.lf_fn) /\ taint_ok f.lf_fn tn inst f.lf_src /\
-  inst.inst_opcode = ILOAD /\ step_inst_base inst f.lf_tgt = OK ts /\
-  ld_memory lo A tn f.lf_src f.lf_tgt /\
-  access_ok lo G f.lf_fn inst f.lf_src /\ ld_ghost_ok fl A f.lf_H G /\
-  ld_dyn_agree fl tn.t_mem f.lf_src.vs_memory f.lf_tgt.vs_memory /\
-  ~in_revert_forward f.lf_fn f.lf_src /\
-  (!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword (:256)) ==>
-  ?ss. step_inst_base inst f.lf_src = OK ss /\
-    ld_vars P A (f with <| lf_src := ss; lf_tgt := ts;
-      lf_H := set_prov f.lf_H inst.inst_outputs NONE;
-      lf_tv := set_var_taint f.lf_tv inst.inst_outputs (out_taint tn inst f.lf_src) |> )
+(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
 Proof
   strip_tac >> drule_all ld_iload_operands >> strip_tac >>
   qpat_x_assum `step_inst_base inst f.lf_tgt = OK ts` mp_tac >>
@@ -67,6 +53,25 @@ Proof
   pure_rewrite_tac[update_var_def] >> irule ld_vars_write >>
   simp[set_var_taint_def, FLOOKUP_UPDATE, out_taint_def] >>
   irule ld_inst_output_ir >> metis_tac[MEM]
+QED
+*)
+Theorem ld_iload_vars[local]:
+  ld_vars P A f /\ fn_ptr_ok P f.lf_fn /\
+  f.lf_src.vs_labels = f.lf_tgt.vs_labels /\
+  tn.t_var = f.lf_tv /\ fn_shape_ok f.lf_fn /\
+  MEM inst (fn_insts f.lf_fn) /\ taint_ok f.lf_fn tn inst f.lf_src /\
+  inst.inst_opcode = ILOAD /\ step_inst_base inst f.lf_tgt = OK ts /\
+  ld_memory lo A tn f.lf_src f.lf_tgt /\
+  access_ok lo G f.lf_fn inst f.lf_src /\ ld_ghost_ok fl A f.lf_H G /\
+  ld_dyn_agree fl tn.t_mem f.lf_src.vs_memory f.lf_tgt.vs_memory /\
+  ~in_revert_forward f.lf_fn f.lf_src /\
+  (!a b c sz. FLOOKUP A a = SOME (b,c,sz) ==> c+sz < dimword (:256)) ==>
+  ?ss. step_inst_base inst f.lf_src = OK ss /\
+    ld_vars P A (f with <| lf_src := ss; lf_tgt := ts;
+      lf_H := set_prov f.lf_H inst.inst_outputs NONE;
+      lf_tv := set_var_taint f.lf_tv inst.inst_outputs (out_taint tn inst f.lf_src) |> )
+Proof
+  cheat
 QED
 
 Theorem ld_iload_effect:

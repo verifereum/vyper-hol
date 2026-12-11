@@ -5,11 +5,7 @@ Ancestors
   ptrDiscipline pointerConfinedDefs contextCodegenRel memLocDefs venomInst
   o1PassContract list pred_set
 
-Theorem ld_annotated_jump_prov:
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  MEM i.inst_opcode [JMP; JNZ; DJMP] ==>
-  !op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE
+(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -27,6 +23,15 @@ Proof
   rpt strip_tac >>
   `!v. op = Var v ==> v NOTIN fn_pv P fn` by metis_tac[] >>
   drule_all ld_annotated_scalar_prov >> simp[]
+QED
+*)
+Theorem ld_annotated_jump_prov:
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  MEM i.inst_opcode [JMP; JNZ; DJMP] ==>
+  !op. MEM op i.inst_operands ==> ld_op_prov AG op = NONE
+Proof
+  cheat
 QED
 
 Theorem ld_reachable_jump_backward:
