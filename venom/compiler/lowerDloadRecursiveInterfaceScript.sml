@@ -4571,8 +4571,7 @@ Proof
   `j = i` by
     (drule o1ContractLowerDloadTheory.lower_dload_inst_supply_control >>
      disch_then irule >> fs[is_terminator_def]) >>
-  `~MEM i.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM]` by
-    (drule_all lowerDloadSourceInterfaceTheory.ld_ctx_ptr_excluded_opcodes >> simp[]) >>
+  drule_all lowerDloadSourceInterfaceTheory.ld_ctx_ptr_excluded_opcodes >> strip_tac >>
   `i.inst_opcode = RET` by
     (qpat_assum `MEM j.inst_opcode _` mp_tac >>
      qpat_assum `~MEM i.inst_opcode _` mp_tac >>
