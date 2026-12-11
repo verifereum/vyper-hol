@@ -4,7 +4,7 @@ Theory fmpStageControlErasedWalk
 Ancestors
   fmpStageControlLayout fmpStageControlWalk fmpRestoreErasePlan
   fmpRestoreEraseShape venomExecProofs venomFnScheduleRunner
-  venomInst list combinatorics
+  venomInst list
 
 Theorem fmp_control_erased_walk_cut:
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -80,11 +80,15 @@ Proof
     (qpat_assum `cut = SUM _` SUBST1_TAC >>
      qmatch_goalsub_abbrev_tac `GENLIST width eidx` >>
      `LENGTH (GENLIST width eidx) <= SUM (GENLIST width eidx)` suffices_by simp[] >>
-     irule list_length_le_sum >> simp[EVERY_MEM, MEM_GENLIST, Abbr `width`] >>
-     rpt strip_tac >> gvs[] >>
-     qmatch_goalsub_rename_tac `EL point kept` >>
-     Cases_on `(bb.bb_label,point) IN FDOM plan` >>
-     Cases_on `(EL point kept).inst_opcode = DALLOCA` >> simp[]) >>
+     `EVERY (\n. 0 < n) (GENLIST width eidx)` by
+       (simp[EVERY_MEM, MEM_GENLIST, Abbr `width`] >>
+        rpt strip_tac >> gvs[] >>
+        qmatch_goalsub_rename_tac `EL point kept` >>
+        Cases_on `(bb.bb_label,point) IN FDOM plan` >>
+        Cases_on `(EL point kept).inst_opcode = DALLOCA` >> simp[]) >>
+     pop_assum mp_tac >>
+     qspec_tac (`GENLIST width eidx`, `widths`) >>
+     Induct >> simp[] >> rpt strip_tac >> fs[] >> decide_tac) >>
   drule fmp_control_walk_suffix >> simp[] >>
   disch_then (qspecl_then [`plan`, `eidx`] mp_tac) >> simp[] >>
   disch_then (qx_choosel_then [`suffix_rs`, `suffix_sp`] strip_assume_tac) >>
