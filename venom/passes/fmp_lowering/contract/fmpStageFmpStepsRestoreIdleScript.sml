@@ -3,7 +3,7 @@ Ancestors
   venomPassDispatcher fmpRestoreCheck
   fmpStageRel fmpRestoreErasePlan fmpRestoreEraseShape fmpRestoreErase
   fmpLowerReclaimPlan fmpLowerDefs fmpReclaimDefs venomExecProps
-  venomInst finite_map list pair
+  fmpStageOpCode fmpRestoreEraseProps venomWf venomInst finite_map list rich_list pair arithmetic
 
 Theorem fmp_restore_idle_plan:
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -223,4 +223,55 @@ Proof
   Cases_on `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SETFMP` >> gvs[] >>
   Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
   gvs[] >> rpt strip_tac >> first_x_assum drule >> simp[]
+QED
+
+Triviality restore_idle_tidx_mono:
+  !j i. i <= j ==>
+    fmp_stage_tidx plan root lbl insts i <= fmp_stage_tidx plan root lbl insts j
+Proof
+  Induct >> simp[] >> gen_tac >> strip_tac >>
+  Cases_on `i = SUC j` >> simp[] >>
+  `i <= j` by decide_tac >>
+  first_x_assum drule >> strip_tac >>
+  irule LESS_EQ_TRANS >> goal_assum (drule_at Any) >>
+  simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>
+  Cases_on `root` >> simp[] >>
+  rename1 `SOME r` >> PairCases_on `r` >> simp[] >>
+  rw[] >> fs[] >> decide_tac
+QED
+
+Theorem fmp_restore_idle_bound:
+  wf_function fn /\ pre_fmp_syntax_ok fn /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions ==>
+  ?target. lookup_block lbl fn'.fn_blocks = SOME target /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
+      lbl bb.bb_instructions idx <= LENGTH target.bb_instructions
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `bb_well_formed bb` by fs[wf_function_def, EVERY_MEM] >>
+  qabbrev_tac `last = PRE (LENGTH bb.bb_instructions)` >>
+  `last < LENGTH bb.bb_instructions /\ idx <= last` by
+    (simp[Abbr `last`] >> decide_tac) >>
+  `EL last bb.bb_instructions = LAST bb.bb_instructions` by
+    fs[bb_well_formed_def, LAST_EL, Abbr `last`, PRE_SUB1] >>
+  `MEM (EL last bb.bb_instructions) (fn_insts fn)` by
+    (simp[fn_insts_def] >> irule venomFnInstsProofsTheory.mem_fn_insts_blocks >>
+     qexists_tac `bb` >> fs[bb_well_formed_def, LAST_MEM]) >>
+  drule_all pre_fmp_syntax_ok_opcode >> strip_tac
+  >- (`(EL last bb.bb_instructions).inst_opcode <> DALLOCA /\
+        (EL last bb.bb_instructions).inst_opcode <> INVOKE /\
+        (EL last bb.bb_instructions).inst_opcode <> RETPC_PARAM` by
+       (fs[bb_well_formed_def] >>
+        Cases_on `(LAST bb.bb_instructions).inst_opcode` >> gvs[is_terminator_def]) >>
+      drule_all (Q.INST [`idx` |-> `last`] fmp_stage_kept_inst_at) >> strip_tac >>
+      qexists_tac `bb'` >> simp[] >>
+      mp_tac (Q.SPECL [`last`, `idx`]
+        (Q.INST [`plan` |-> `fmp_stage_plan infos ctx fn`,
+          `root` |-> `fmp_stage_root_at infos ctx fn lbl`, `lbl` |-> `lbl`,
+          `insts` |-> `bb.bb_instructions`] restore_idle_tidx_mono)) >>
+      simp[] >> Cases_on `(lbl,last) IN FDOM (fmp_stage_plan infos ctx fn)` >>
+      gvs[] >> decide_tac) >>
+  gvs[bb_well_formed_def, is_terminator_def]
 QED
