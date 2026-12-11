@@ -236,31 +236,13 @@ val check_ptr_witness = simp[ptr_inst_ok_def] >> eval_ptr_witness >>
   rpt conj_tac >> TRY (simp[] >> rpt gen_tac >>
     Cases_on `op` >> simp[] >> rw[] >> gvs[] >> NO_TAC);
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality m2v_witness_no_decode_stop:
+  ~decode_stop G tn m2v_witness_access s
 Proof
-  eval_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >>
-  simp[set_byte_bit_field_insert, byte_index_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >>
-  simp[set_byte_bit_field_insert, byte_index_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >>
-  ONCE_REWRITE_TAC [ptr_safe_block_def] >>
-  eval_ptr_witness >> check_ptr_witness >> simp[]
+  irule decodeStopReachTheory.decode_stop_without_assert >>
+  simp[m2v_witness_access_def, mk_raw_function_def, mk_inst_def]
 QED
-*)
+
 Theorem m2v_witness_ptr_safe[local]:
   ptr_safe_blocks
     <| d_stor := (\a s. UNIV); d_trans := (\a s. UNIV);
@@ -268,7 +250,34 @@ Theorem m2v_witness_ptr_safe[local]:
     0 2 (mk_venom_context [m2v_witness_access] (SOME "main"))
     m2v_witness_access [] FEMPTY entry_taint (init_venom_state "entry")
 Proof
-  cheat
+  (let
+    val eq = Q.INST [`fn` |-> `m2v_witness_access`] (SPEC_ALL ptr_safe_block_def)
+    val ordinary = PURE_REWRITE_RULE [m2v_witness_no_decode_stop, AND_CLAUSES, COND_CLAUSES] eq
+    val expanded = PURE_REWRITE_RULE [EVAL ``m2v_witness_access``] ordinary
+  in
+    markerLib.assume_named_tac "ordinary_block" (GEN_ALL expanded)
+  end) >>
+  eval_ptr_witness >>
+  markerLib.label_assum "ordinary_block" (ONCE_REWRITE_TAC o single) >>
+  eval_ptr_witness >> check_ptr_witness >>
+  markerLib.label_assum "ordinary_block" (ONCE_REWRITE_TAC o single) >>
+  eval_ptr_witness >> check_ptr_witness >>
+  markerLib.label_assum "ordinary_block" (ONCE_REWRITE_TAC o single) >>
+  eval_ptr_witness >> check_ptr_witness >>
+  markerLib.label_assum "ordinary_block" (ONCE_REWRITE_TAC o single) >>
+  eval_ptr_witness >>
+  simp[set_byte_bit_field_insert, byte_index_def] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  markerLib.label_assum "ordinary_block" (ONCE_REWRITE_TAC o single) >>
+  eval_ptr_witness >>
+  simp[set_byte_bit_field_insert, byte_index_def] >>
+  eval_ptr_witness >> check_ptr_witness >>
+  markerLib.label_assum "ordinary_block" (ONCE_REWRITE_TAC o single) >>
+  eval_ptr_witness >> check_ptr_witness >>
+  markerLib.label_assum "ordinary_block" (ONCE_REWRITE_TAC o single) >>
+  eval_ptr_witness >> check_ptr_witness >>
+  markerLib.label_assum "ordinary_block" (ONCE_REWRITE_TAC o single) >>
+  eval_ptr_witness >> check_ptr_witness >> simp[]
 QED
 
 Theorem m2v_witness_ptr_structure[local]:

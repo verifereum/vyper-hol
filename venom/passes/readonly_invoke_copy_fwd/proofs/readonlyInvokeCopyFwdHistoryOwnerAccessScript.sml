@@ -38,14 +38,6 @@ QED
 
 (* The stage discipline supplies access_ok at the actual source state.
    In revert-forward mode it supplies no ordinary byte bound. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> Cases_on `in_revert_forward fn s` >> simp[] >>
-  `access_ok lo G fn (EL j (EL b fn.fn_blocks).bb_instructions) s` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
-  metis_tac[ricf_located_event_source_write_range_exclusion, arithmeticTheory.ADD_SYM]
-QED
-*)
 Theorem ricf_located_event_reachable_source_write_exclusion:
   ricf_located_event ctx0 fn log round b es prefix e current /\
   ssa_form fn /\ ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
@@ -69,7 +61,24 @@ Theorem ricf_located_event_reachable_source_write_exclusion:
       (EL j (EL b fn.fn_blocks).bb_instructions) s) /\ k < z ==>
     ~(off <= sb+k /\ sb+k < off+len))
 Proof
-  cheat
+  strip_tac >> Cases_on `in_revert_forward fn s` >> simp[] >>
+  rpt strip_tac >>
+  qabbrev_tac `inst = EL j (EL b fn.fn_blocks).bb_instructions` >>
+  `active_inst fn inst s` by
+    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     PURE_ONCE_REWRITE_TAC [frame_reachable_cases] >>
+     strip_tac >> gvs[]) >>
+  `source_memory_write_ranges inst s <> []` by metis_tac[MEM] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
+     strip_tac >> simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+  qpat_x_assum `Abbrev _` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  mp_tac ricf_located_event_source_write_range_exclusion >>
+  impl_tac >- (asm_rewrite_tac []) >>
+  disch_then (qspecl_then [`off`, `len`, `k`] mp_tac) >> simp[]
 QED
 
 (* The owner call boundary is the imported, exported theorem

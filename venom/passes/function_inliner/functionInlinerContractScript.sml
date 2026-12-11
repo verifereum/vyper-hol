@@ -129,7 +129,8 @@ Definition function_inliner_pass_correct_stmt_def:
       let C' = function_inliner_ctx threshold C in
       o1_run_state_ok vs /\ dead_wf D /\
       inliner_stage_inv D C vs /\ inliner_input_guard C /\
-      inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' ==>
+      inlined_allocas_fit vs C' /\ inlined_dallocas_fit vs C' /\
+      mem_inv (\ctx fn inst s. s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254) C' vs ==>
       ctx_sim D C C' vs vs /\ inliner_stage_inv D C' vs
 End
 

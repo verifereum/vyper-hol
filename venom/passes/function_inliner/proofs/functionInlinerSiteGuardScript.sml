@@ -380,16 +380,25 @@ Proof
   simp[inliner_guarded_site_inv_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem inliner_guarded_site_inv_full:
+  !D C vs ist.
+    inliner_guarded_site_inv D C vs ist /\
+    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C ==>
+    inliner_site_inv D C vs ist
 Proof
   rpt gen_tac >> strip_tac >> fs[inliner_guarded_site_inv_def] >>
   `EVERY wf_function C.ctx_functions` by fs[inliner_shape_ok_def, LET_THM] >>
   `!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s ==>
      guarded_frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[frame_reachable_guarded] >>
+  `!Q vs C stk PG G tn fn inst s.
+     frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+     frame_reachable vs C stk PG G tn fn inst s` by
+    (ho_match_mp_tac frame_reachable_while_ind >>
+     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
   `ptr_discipline lo C vs /\ inliner_uncut_rfp_checked lo C vs` by
     (fs[inliner_guarded_access_def] >>
-     simp[ptr_discipline_def, inliner_uncut_rfp_checked_def] >> conj_tac
+     simp[ptr_discipline_def, ptr_state_ok_def, inliner_uncut_rfp_checked_def] >> conj_tac
      >- (qexists_tac `P` >> simp[] >> metis_tac[])
      >> metis_tac[]) >>
   `!fn inst s. raw_reachable vs C fn inst s ==>
@@ -405,15 +414,6 @@ Proof
         metis_tac[]) >>
      metis_tac[]) >>
   simp[inliner_site_inv_def, mem_inv_raw_reachable] >> metis_tac[]
-QED
-*)
-Theorem inliner_guarded_site_inv_full:
-  !D C vs ist.
-    inliner_guarded_site_inv D C vs ist /\
-    inlined_frames_fit vs C /\ inlined_dallocas_fit vs C ==>
-    inliner_site_inv D C vs ist
-Proof
-  cheat
 QED
 
 Theorem inl_noninvoke_fmp_step:

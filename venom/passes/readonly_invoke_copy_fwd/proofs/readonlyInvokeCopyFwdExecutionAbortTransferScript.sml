@@ -40,25 +40,6 @@ Proof
   metis_tac[ricf_opaque_frame_operand_defined]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
-  `op_taint tn op = {}` by
-    (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
-  Cases_on `eval_operand op s`
-  >- (drule ricf_abort_frame_observations >> strip_tac >>
-      qpat_x_assum `!op. IS_SOME _ <=> _` (qspec_then `op` mp_tac) >>
-      Cases_on `eval_operand op t` >> simp[]) >>
-  rename1 `eval_operand op s = SOME x` >>
-  `eval_operand op t = SOME x` by
-    (drule ricf_execution_nonaddress_operand >> disch_then irule >>
-     fs[MEM] >> simp[is_pointer_preserving_op_def] >> metis_tac[]) >> simp[]
-QED
-*)
 Theorem ricf_abort_scalar[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
@@ -70,7 +51,26 @@ Theorem ricf_abort_scalar[local]:
       ops.iao_ofst <> op) ==>
   eval_operand op s = eval_operand op t
 Proof
-  cheat
+  strip_tac >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
+     metis_tac[occ_frame_reachable_projection]) >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `MEM inst.inst_opcode [RETURNDATACOPY;CREATE;CREATE2;CALL]` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+  `op_taint tn op = {}` by
+    (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
+  Cases_on `eval_operand op s`
+  >- (drule ricf_abort_frame_observations >> strip_tac >>
+      qpat_x_assum `!op. IS_SOME _ <=> _` (qspec_then `op` mp_tac) >>
+      Cases_on `eval_operand op t` >> simp[]) >>
+  rename1 `eval_operand op s = SOME x` >>
+  `eval_operand op t = SOME x` by
+    (drule ricf_execution_nonaddress_operand >> disch_then irule >>
+     fs[MEM] >> simp[is_pointer_preserving_op_def] >> metis_tac[]) >> simp[]
 QED
 
 Theorem ricf_abort_observer[local]:

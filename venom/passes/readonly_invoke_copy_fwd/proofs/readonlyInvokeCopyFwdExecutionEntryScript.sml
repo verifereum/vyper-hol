@@ -57,14 +57,25 @@ Proof
   qexists_tac `y::ys` >> gvs[eval_operands_def, ricf_opaque_params_cons]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ricf_execution_unchanged_call_args[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H certificates E sites maps targets tn /\
+  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+  eval_operands ops s = SOME args ==>
+  ?args'. eval_operands ops t = SOME args' /\
+    ricf_opaque_params_agree sites (MAP (op_prov G) ops) args args'
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s /\ MEM inst (fn_insts fn)` by
-    metis_tac[ptr_discipline_def, active_inst_mem_fn_insts] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `inst.inst_opcode = INVOKE` mp_tac >> simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `!op. MEM op ops ==> op_taint tn op = {} /\
     !v. op = Var v ==> ~retpc_var fn v` by
     (qx_gen_tac `op` >> strip_tac >>
@@ -81,18 +92,6 @@ Proof
   drule ricf_opaque_clean_args >>
   disch_then (qspecl_then [`ops`,`args`] mp_tac) >> simp[] >>
   disch_then irule >> rpt strip_tac >> metis_tac[]
-QED
-*)
-Theorem ricf_execution_unchanged_call_args[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H certificates E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
-  eval_operands ops s = SOME args ==>
-  ?args'. eval_operands ops t = SOME args' /\
-    ricf_opaque_params_agree sites (MAP (op_prov G) ops) args args'
-Proof
-  cheat
 QED
 
 Theorem ricf_opaque_call_stack[local]:
