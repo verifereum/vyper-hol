@@ -304,13 +304,7 @@ Resume ld_request_runner_exec_conditional[ret]:
      drule occ_frame_reachable_annotation >> simp[]) >>
   `MEM i (fn_insts fn)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-  `pre_fmp_opcode i.inst_opcode /\ no_dret fn` by
-    (fs[fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM,
-        o1_fn_shape_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >> metis_tac[]) >>
-  `i.inst_opcode = RET` by
-    (drule step_inst_intret_opcodes >>
-     fs[no_dret_def, EVERY_MEM] >> strip_tac >>
-     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+  `i.inst_opcode = RET` by (drule_all ld_fmp_free_intret_ret >> simp[]) >>
   drule_all (ld_whole ld_runner_ret_endpoint) >> strip_tac >>
   fs[Abbr `RR`] >> metis_tac[]
 QED

@@ -4,7 +4,7 @@ Ancestors
   o1LowerDloadRunner o1LowerDloadNonCallContinuation
   o1LowerDloadRunnerEndpoints o1LowerDloadUnchangedFetch
   o1LowerDloadRunnerBoundary o1ContractSimplifyCfg o1ContractSimplifyCfgSrcFrame o1PassContract ptrDiscipline o1SafeUpto
-  dretDesugarDefs opcodeClass o1PassLift
+  dretDesugarDefs fmpRestoreEraseProps opcodeClass o1PassLift
   o1LowerDloadJointRelation o1LowerDloadOccurrence
   passSimulationDefs venomExecSemantics venomExecProps venomInstProps
   venomInst venomWf contextCodegenRel list
@@ -13,6 +13,21 @@ val ldExecClause = snd (dest_conj (fst (dest_imp
   (concl ld_runner_conditional_induction_events_fuel))));
 val ldPacket = fst (strip_comb (fst (dest_imp
   (concl ld_runner_packet_terminates))));
+
+Theorem ld_fmp_free_intret_ret:
+  fmp_free_ctx C /\ o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+  MEM i (fn_insts fn) /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel C i s = IntRet ir se ==>
+  i.inst_opcode = RET
+Proof
+  strip_tac >>
+  `pre_fmp_syntax_ok fn /\ no_dret fn` by
+    fs[fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
+  drule_all pre_fmp_syntax_ok_opcode >> strip_tac >>
+  drule step_inst_intret_opcodes >>
+  fs[no_dret_def, EVERY_MEM] >> strip_tac >>
+  gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+QED
 
 Theorem ld_joint_current_bb[local]:
   ld_joint_boundary vs C C' lo D stk PG G tn fn i s t
@@ -525,13 +540,7 @@ Resume ld_runner_exec_clause_events_fuel[ret]:
      drule occ_frame_reachable_annotation >> simp[]) >>
   `MEM i (fn_insts fn)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-  `pre_fmp_opcode i.inst_opcode /\ no_dret fn` by
-    (fs[fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM,
-        o1_fn_shape_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >> metis_tac[]) >>
-  `i.inst_opcode = RET` by
-    (drule step_inst_intret_opcodes >>
-     fs[no_dret_def, EVERY_MEM] >> strip_tac >>
-     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+  `i.inst_opcode = RET` by (drule_all ld_fmp_free_intret_ret >> simp[]) >>
   drule_all ld_runner_ret_endpoint >> strip_tac >>
   `gas_events_block fuel C fn.fn_name bb s = []` by
     simp[Once gas_events_block_def, gas_events_step_def] >>
@@ -672,13 +681,7 @@ val ld_exec_ret_tac =
      drule occ_frame_reachable_annotation >> simp[]) >>
   `MEM i (fn_insts fn)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-  `pre_fmp_opcode i.inst_opcode /\ no_dret fn` by
-    (fs[fmp_free_ctx_def, o1_ctx_shape_def, EVERY_MEM,
-        o1_fn_shape_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def] >> metis_tac[]) >>
-  `i.inst_opcode = RET` by
-    (drule step_inst_intret_opcodes >>
-     fs[no_dret_def, EVERY_MEM] >> strip_tac >>
-     gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+  `i.inst_opcode = RET` by (drule_all ld_fmp_free_intret_ret >> simp[]) >>
   drule_all (SRULE [] (Q.INST
     [`ncut` |-> `SUC (LENGTH vs.vs_gas_readings)`] ld_runner_ret_endpoint)) >> strip_tac >>
   fs[Abbr `RR`] >> metis_tac[];
