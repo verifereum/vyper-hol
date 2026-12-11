@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import unittest
 
-from bytecode_program import Internal, Program, Write, generated_deployment, generated_source, plan_calls
+from bytecode_program import SARRAY, Internal, Program, Write, generated_deployment, generated_source, plan_calls
 from bytecode_state_fuzz import ROOT, RUNNER, ReferenceClient, run_program
 
 
@@ -204,12 +204,15 @@ class RandomProgramShapeTests(unittest.TestCase):
             write_bases = self.transitive_writes(source)
             for line in source.splitlines():
                 target = re.match(
-                    r"\s+self\.([ms]\d+)\[.*\] "
+                    r"\s+(self\.([ms]\d+)\[.*\]) "
                     r"(?:\+=|-=|\*=|//=|%=|&=|\|=|\^=) (.*)", line)
                 if target:
-                    base, rhs = f"self.{target[1]}", target[2]
-                    dynamic_augmented |= target[1] in dynamic
-                    for callee in re.findall(r"self\.(g\d+)\(", rhs):
+                    base, rhs = f"self.{target[2]}", target[3]
+                    dynamic_augmented |= target[2] in dynamic
+                    callees = re.findall(r"self\.(g\d+)\(", rhs)
+                    if callees:
+                        self.assertNotRegex(target[1], r"self\.g\d+\(")
+                    for callee in callees:
                         self.assertNotIn(base, write_bases[callee], line)
         self.assertTrue(dynamic_augmented, "no storage DynArray augmented element target")
 
@@ -275,6 +278,35 @@ def f8():
         self.assertIn(("+", True), found)
         self.assertNotIn(("len", True), found)
         self.assertNotIn(("+", False), found)
+
+    def test_array_literal_indices_are_in_bounds(self):
+        for source in self.sources:
+            arrays = {name: 2 if ty == SARRAY else 3
+                      for name, ty in re.findall(r"(?m)^(s\d+): (uint256\[2\]|DynArray\[uint256, 3\])$",
+                                                 source)}
+            python_source = re.sub(r"(?m)^(\s*for\s+[a-z]\d+):\s*uint256(\s+in\s+)",
+                                   r"\1\2", source)
+            for node in ast.walk(ast.parse(python_source)):
+                if type(node) is not ast.Subscript or type(node.value) is not ast.Attribute \
+                        or type(node.value.value) is not ast.Name or node.value.value.id != "self" \
+                        or node.value.attr not in arrays or type(node.slice) is not ast.Constant \
+                        or type(node.slice.value) is not int:
+                    continue
+                self.assertTrue(0 <= node.slice.value < arrays[node.value.attr],
+                                f"out-of-range index in {ast.unparse(node)}")
+
+    def test_budget_is_not_spent_on_discarded_divisor(self):
+        program = Program(random.Random("20261202:192"))
+        source = program.generate()
+        self.assertEqual(program.interaction_budget, 0)
+        self.assertTrue(self.find_interactions(source))
+
+    def test_write_bases_include_only_called_internals(self):
+        program = Program(random.Random("20261202:20"))
+        source = program.generate()
+        actual = self.transitive_writes(source)
+        for function in program.internals:
+            self.assertEqual(function.write_bases, frozenset(actual[function.name]), function.name)
 
     def test_guaranteed_writes_are_not_identity(self):
         for source in self.sources:

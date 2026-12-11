@@ -174,13 +174,15 @@ class Program:
             for name, array_type in self.storage.items():
                 if array_type in (SARRAY, DARRAY):
                     base = f"self.{name}"
-                    index = (self.subscript(base, "uint256", env, depth - 1)
-                             if depth > 0 else self.literal("uint256"))
+                    index = (self.subscript(base, "uint256", env, depth - 1,
+                                            capacity=2 if array_type == SARRAY else 3)
+                             if depth > 0 else
+                             str(self.rng.randrange(2 if array_type == SARRAY else 3)))
                     reads.append(f"{base}[{index}]")
         return self.rng.choice(reads) if reads else None
 
     def subscript(self, base: str, ty: str, env: dict[str, str], depth: int,
-                  *, target: bool = False) -> str:
+                  *, target: bool = False, capacity: int | None = None) -> str:
         calls = [f for f in self.internals
                  if f.returns == [ty] and (not target or base not in f.write_bases)]
         if calls and self.rng.random() < 0.3:
@@ -190,18 +192,26 @@ class Program:
             dyns = [f"self.{n}" for n, t in self.storage.items() if t == DARRAY]
             dyns += [n for n, t in env.items() if t == DARRAY and n.startswith("v")]
             dyns = [d for d in dyns if not target or d != base]
-            if dyns and self.rng.random() < 0.05:
+            if dyns and self.rng.random() < 0.01:
                 dynamic = self.rng.choice(dyns)
                 self.record_write(dynamic)
                 return f"{dynamic}.pop()"
-        return self.literal(ty) if target else self.expr(ty, env, depth)
+        if target and capacity is not None:
+            return str(self.rng.randrange(capacity))
+        index = self.literal(ty) if target else self.expr(ty, env, depth)
+        if capacity is not None and index.isdigit():
+            return str(int(index) % capacity)
+        return index
 
-    def int_operation(self, ty: str, left: str, right: str,
-                      divisor: str | None = None) -> str:
+    def int_operator(self, ty: str) -> str:
         _, signed = INT_TYPES[ty]
         ops = ["+", "-", "*", "//", "%", "min", "max"]
         ops += [] if signed else ["&", "|", "^"]
-        op = self.rng.choice(ops)
+        return self.rng.choice(ops)
+
+    def int_operation(self, ty: str, left: str, right: str,
+                      divisor: str | None = None, *, op: str | None = None) -> str:
+        op = self.int_operator(ty) if op is None else op
         if op in ("min", "max"):
             return f"{op}({left}, {right})"
         if op in ("//", "%"):
@@ -305,7 +315,7 @@ class Program:
                 a = rng.choice(arrays)
                 if self.type_of(a, env) == DARRAY:
                     mutable = a.startswith("self.") or a.startswith("v")
-                    if mutable and rng.random() < 0.02:
+                    if mutable and rng.random() < 0.001:
                         self.record_write(a)
                         return f"{a}[{a}.pop()]"
                     if mutable and rng.random() < 0.25:
@@ -313,7 +323,8 @@ class Program:
                         return f"{a}.pop()"
                     if rng.random() < 0.4:
                         return f"len({a})"
-                return f"{a}[{self.subscript(a, 'uint256', env, depth - 1)}]"
+                capacity = 2 if self.type_of(a, env) == SARRAY else 3
+                return f"{a}[{self.subscript(a, 'uint256', env, depth - 1, capacity=capacity)}]"
         if ty in (SARRAY, DARRAY):
             n = 2 if ty == SARRAY else rng.randint(0, 3)
             return "[" + ", ".join(self.expr("uint256", env, depth - 1) for _ in range(n)) + "]"
@@ -326,7 +337,9 @@ class Program:
             if INT_TYPES[ty][1] and rng.random() < 0.1:
                 return f"-{anchor}"
             divisor = rng.choice(["1", "3", "7"] + names)
-            return self.int_operation(ty, anchor, sub(), divisor)
+            op = self.int_operator(ty)
+            right = divisor if op in ("//", "%") else sub()
+            return self.int_operation(ty, anchor, right, divisor, op=op)
         if ty == "bool":
             choice = rng.randrange(4)
             if choice == 0:
@@ -363,7 +376,8 @@ class Program:
         for name, array_type in self.storage.items():
             if array_type in (SARRAY, DARRAY):
                 base = f"self.{name}"
-                index = self.subscript(base, "uint256", env, depth, target=True)
+                index = self.subscript(base, "uint256", env, depth, target=True,
+                                       capacity=2 if array_type == SARRAY else 3)
                 targets.append(Target(f"{base}[{index}]", "uint256"))
         return targets
 
@@ -415,7 +429,8 @@ class Program:
                         (base[5:] in self.storage and
                          self.storage[base[5:]] in (SARRAY, DARRAY, SNAPSHOT_ARRAY)))
                     rhs_call = (self.effect_call(target.ty, env, 1, exclude_base=base)
-                                if storage_element else None)
+                                if storage_element and not re.search(r"self\.g\d+\(", target.text)
+                                else None)
                     rhs = rhs_call or self.expr(target.ty, env, 0 if storage_element else 2)
                     out.append(f"{pad}{target.text} {rng.choice(ops)} {rhs}")
             elif choice == 3:
@@ -537,7 +552,8 @@ class Program:
             env = {**env, local: previous.returns[0]}
         body += self.block(env, 1, 1, None if expose is not None else returns)
         self.lines += self.ended(body, returns, env, expose)
-        write_bases = frozenset(self.active_writes.union(*(f.write_bases for f in self.internals)))
+        called = [f for f in self.internals if f"self.{f.name}(" in "\n".join(body)]
+        write_bases = frozenset(self.active_writes.union(*(f.write_bases for f in called)))
         self.internals.append(Internal(fname, args, returns, write, write_bases, expose))
 
     def generate(self) -> str:
