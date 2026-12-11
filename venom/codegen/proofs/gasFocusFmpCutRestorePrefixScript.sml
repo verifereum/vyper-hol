@@ -15,11 +15,14 @@ Ancestors
    the source FMP saved by the innermost caller. *)
 Theorem cut_restore_saved_bounds[local]:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  EVERY pre_fmp_ops C.ctx_functions /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
   frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s ==>
   !f. MEM f stk ==>
-    (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z ==>
+    (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z /\
+       MEM v (live_vars_at (liveness_analyze f.cf_fn)
+         f.cf_state.vs_current_bb f.cf_state.vs_inst_idx) ==>
        b + z <= fmp_frame_base (w2n vs.vs_fmp) stk) /\
     (!k b z. k < LENGTH f.cf_params /\ EL k f.cf_params = SOME (b,z) /\ 0 < z ==>
        b + z <= fmp_frame_base (w2n vs.vs_fmp) stk)
