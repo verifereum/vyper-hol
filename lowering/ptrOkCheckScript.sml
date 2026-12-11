@@ -267,7 +267,9 @@ Proof
   simp[fn_ptr_ok_def, fn_pv_def, affine_pointer_ops_def,
        phi_pv_all_var_def] >>
   rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> first_x_assum drule >>
+  >- (rpt gen_tac >> strip_tac >>
+      Cases_on `inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn` >> simp[] >>
+      first_x_assum drule >>
       simp[inst_ptr_ok_check_def] >> strip_tac >> conj_tac
       >- (rpt strip_tac >> fs[EVERY_MEM] >> res_tac >> fs[]) >>
       conj_tac
@@ -297,7 +299,8 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round1 proof
+Theorem fn_ptr_ok_check_sound:
+  !PL fn. fn_ptr_ok_check PL fn ==> fn_ptr_ok (\nm. set (PL nm)) fn
 Proof
   rpt gen_tac >> simp_tac std_ss [fn_ptr_ok_check_def, LET_THM] >>
   Cases_on `pv_closure fn (opcode_root_list ALLOCA fn ++
@@ -321,12 +324,6 @@ Proof
   imp_res_tac pv_closure_set >>
   conj_tac >- fs[EVERY_MEM] >>
   rpt conj_tac >> metis_tac[]
-QED
-*)
-Theorem fn_ptr_ok_check_sound:
-  !PL fn. fn_ptr_ok_check PL fn ==> fn_ptr_ok (\nm. set (PL nm)) fn
-Proof
-  cheat
 QED
 
 (* With no PHIs, reachable_inst is the identity, and for a well-formed
