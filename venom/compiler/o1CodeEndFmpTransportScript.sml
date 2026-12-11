@@ -18,7 +18,7 @@ Ancestors
   fmpLowerDefs fmpStepOpaque fmpStepLayout fmpStepRewriteOrigin
   fmpStepReclaim fmpLowerProps fmpStageControlWalk fmpLowerIndexedProps irSupply
   fmpStepSupply fmpStepRetpcShape venomFnInstsProofs venomFnScheduleRunner
-  fmpStageOpBaseActual venomExecProofs
+  fmpStageOpBaseActual venomExecProofs fmpRestoreEraseProps
 
 Theorem fmp_codecopy_source_nonpointer[local]:
   ptr_use_static_ok P pv inst /\ inst.inst_opcode = CODECOPY /\
@@ -792,19 +792,20 @@ QED
 Theorem fmp_stage_lowered_inst_origin:
   fmp_stage_lowered infos ctx runner f g /\ MEM j (fn_insts g) ==>
     MEM j (fn_insts_blocks f.fn_blocks) \/
-    ?sp s1 info users oldpc suffix root newpc s2 plan roots s3 blocks s4.
+    ?ef ec sp s1 info users oldpc suffix root newpc s2 plan roots s3 blocks s4.
+      ef = strip_dalloca_restores f /\ ec = strip_ctx_dalloca_restores ctx /\
       ir_supply_covers_fn sp f /\ fresh_ir_var sp = (runner,s1) /\
-      split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix) /\
-      fmp_make_root_layout ctx f info runner s1 =
+      split_fmp_entry ef = SOME (FmpEntryLayout users oldpc suffix) /\
+      fmp_make_root_layout ec ef info runner s1 =
         SOME (FmpRootLayout (LENGTH users) root newpc s2) /\
-      analyze_fmp_reclaims infos ctx f = SOME plan /\
-      (if fn_is_context_entry ctx f /\ info.fi_needs_fmp then
-         case fmp_entry_root_blocks infos f of
+      analyze_fmp_reclaims infos ec ef = SOME plan /\
+      (if fn_is_context_entry ec ef /\ info.fi_needs_fmp then
+         case fmp_entry_root_blocks infos ef of
            NONE => NONE
          | SOME labels =>
-             fmp_make_entry_roots (cfg_analyze f) f.fn_bb_eom runner s2 labels
+             fmp_make_entry_roots (cfg_analyze ef) ef.fn_bb_eom runner s2 labels
        else SOME (FEMPTY,s2)) = SOME (roots,s3) /\
-      fmp_lower_blocks infos ctx runner s3 (fmp_plan_to_alist f plan) f.fn_blocks =
+      fmp_lower_blocks infos ec runner s3 (fmp_plan_to_alist ef plan) ef.fn_blocks =
         SOME (FmpBlocksResult blocks [] s4) /\
       (MEM j (fn_insts_blocks blocks) \/
        MEM j (OPTION_TO_LIST root) \/ MEM j (OPTION_TO_LIST newpc) \/
@@ -816,32 +817,45 @@ Proof
      rpt gen_tac >> strip_tac >>
      rename1 `MEM bb bs` >> Cases_on `FLOOKUP roots bb.bb_label` >>
      gvs[MEM_APPEND] >> metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP]) >>
-  simp[fmp_stage_lowered_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  strip_tac >> gvs[fn_insts_def] >>
-  drule fmp_checked_seal_some >> strip_tac >> gvs[fmp_seal_def, fn_insts_def] >>
-  `?users oldpc suffix. split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix)` by
+  simp[fmp_stage_lowered_def] >> strip_tac >>
+  qpat_x_assum `erase_dalloca_restores _ _ = _` kall_tac >>
+  qabbrev_tac `ef = strip_dalloca_restores f` >>
+  qabbrev_tac `ec = strip_ctx_dalloca_restores ctx` >>
+  `!i. MEM i (fn_insts_blocks ef.fn_blocks) ==>
+       MEM i (fn_insts_blocks f.fn_blocks)` by
+    simp[Abbr `ef`, GSYM fn_insts_def, strip_dalloca_restores_insts, MEM_FILTER] >>
+  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = SOME _` mp_tac >>
+  simp[NoAsms, fmp_lower_function_with_info_def, AllCaseEqs()] >> strip_tac
+  >~ [`ef.fn_fmp_signature = SOME _`]
+  >- metis_tac[fn_insts_def] >>
+  drule fmp_checked_seal_some >> strip_tac >>
+  gvs[fn_insts_def, fmp_seal_def] >>
+  `?users oldpc suffix. split_fmp_entry ef = SOME (FmpEntryLayout users oldpc suffix)` by
     (qpat_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
+     simp[NoAsms, fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
   drule_all fmp_make_root_layout_prefix >> strip_tac >> gvs[] >>
   drule_all fmp_lower_blocks_checked_entry_prefix >> strip_tac >>
   `entry.bb_instructions = users ++ OPTION_TO_LIST oldpc ++ tail` by
     (Cases_on `oldpc` >> fs[callLayoutDefsTheory.OPTION_TO_LIST_def]) >>
   qpat_x_assum `blocks = entry::rest` SUBST_ALL_TAC >>
-  rename1 `fresh_ir_var sp = (runner,s1)` >>
-  rename1 `fmp_make_root_layout ctx f info runner s1 =
-     SOME (FmpRootLayout (LENGTH users) root newpc s2)` >>
+  qmatch_asmsub_abbrev_tac `fmp_install_entry_roots _ root_map installed` >>
+  qmatch_asmsub_abbrev_tac `fmp_lower_blocks infos ec runner walk_supply
+    (fmp_plan_to_alist ef plan) ef.fn_blocks = SOME (FmpBlocksResult _ [] _)` >>
+  `MEM j (fn_insts_blocks (entry::rest)) \/ MEM j (OPTION_TO_LIST root) \/
+   MEM j (OPTION_TO_LIST retpc) \/ ?label. FLOOKUP root_map label = SOME j` by
+    (qpat_x_assum `!entry roots bs. _` drule >>
+     disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+     >- (drule_all (SRULE [fn_insts_def] fmp_install_root_instruction_origin) >>
+         strip_tac >> simp[]) >>
+     metis_tac[]) >>
   disj2_tac >>
-  qexistsl_tac [`sp`, `s1`, `info`, `root`, `newpc`, `s2`] >>
-  (TRY (rename1 `fmp_make_entry_roots _ _ runner s2 _ = SOME (roots,walk)` >>
-        qexistsl_tac [`roots`, `walk`])) >>
-  simp[] >>
-  (TRY (qmatch_goalsub_rename_tac `?(rs:string |-> instruction). _` >>
-        qexists_tac `FEMPTY` >> simp[])) >>
-  qpat_x_assum `!entry roots bs. _` drule >>
-  (disch_then (DISJ_CASES_THEN2 assume_tac (strip_assume_tac))
-   >- (drule_all (SRULE [fn_insts_def] fmp_install_root_instruction_origin) >>
-       strip_tac >> simp[]) >> gvs[FLOOKUP_EMPTY] >> metis_tac[])
+  qexistsl_tac [`sp`, `s1`, `info`, `root`, `retpc`, `s2`] >>
+  W (fn (_, goal) =>
+    if type_of (fst (dest_exists goal)) = ``:string |-> instruction`` then
+      qexistsl_tac [`root_map`, `walk_supply`]
+    else all_tac) >>
+  qexistsl_tac [`entry::rest`, `s4`] >>
+  gvs[FLOOKUP_EMPTY, Abbr `root_map`, Abbr `walk_supply`] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - v0.5.0b3 repin break count
@@ -982,12 +996,17 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_stage_lowered_inst_origin >>
   disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choosel_then [`sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
+    (qx_choosel_then [`ef`, `ec`, `sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
        `root`, `newpc`, `s2`, `plan`, `roots`, `s3`, `blocks`, `s4`]
        (map_every assume_tac o CONJUNCTS)))
   >- simp[fn_insts_def] >>
   RULE_ASSUM_TAC (REWRITE_RULE [fn_insts_def]) >>
   PURE_REWRITE_TAC[fn_insts_def] >>
+  `!i. MEM i (fn_insts_blocks ef.fn_blocks) ==>
+       MEM i (fn_insts_blocks f.fn_blocks) /\ i.inst_opcode <> SETFMP` by
+    (pure_rewrite_tac[GSYM fn_insts_def] >>
+     qpat_assum `ef = strip_dalloca_restores f` (fn th =>
+       simp[th, strip_dalloca_restores_insts, MEM_FILTER])) >>
   `MEM x (fn_ir_vars f)` by
     (fs[fn_ir_vars_member, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `MEM x sp.irs_used_vars` by
@@ -1010,26 +1029,32 @@ Proof
      simp[fmp_make_entry_roots_def, fresh_inst_id_def, AllCaseEqs(), FLOOKUP_EMPTY] >>
      rpt strip_tac >> gvs[FLOOKUP_UPDATE, AllCaseEqs(), mk_inst_def] >>
      first_x_assum drule >> simp[] >> metis_tac[]) >>
-  `!point. ~MEM (point,x) (fmp_plan_to_alist f plan)` by
+  `!point. ~MEM (point,x) (fmp_plan_to_alist ef plan)` by
     (rpt strip_tac >>
      `FLOOKUP plan point = SOME x` by metis_tac[MEM_fmp_plan_to_alist] >>
      drule_all analyze_fmp_reclaims_output >> strip_tac >>
      fs[fn_insts_def] >>
      `inst = d` by metis_tac[] >> gvs[]) >>
+  `!i. MEM i (fn_insts_blocks ef.fn_blocks) ==>
+       pre_fmp_opcode i.inst_opcode /\ (MEM x i.inst_outputs ==> i = d) /\
+       (MEM (Var x) i.inst_operands ==> i.inst_opcode = CODECOPY)` by
+    (rpt strip_tac >> metis_tac[REWRITE_RULE [fn_insts_def] pre_fmp_syntax_ok_opcode]) >>
   `!j. MEM j (fn_insts_blocks blocks) /\
        (MEM x j.inst_outputs \/ MEM (Var x) j.inst_operands) ==>
        MEM j (fn_insts_blocks f.fn_blocks)` by
     (drule (REWRITE_RULE [Once (GSYM AND_IMP_INTRO)] fmp_lower_blocks_protected) >>
-     disch_then (qspecl_then [`x`, `d`] mp_tac) >>
-     fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_insts_def, EVERY_MEM] >> metis_tac[]) >>
+     disch_then (qspecl_then [`x`, `d`] mp_tac) >> simp[] >> metis_tac[]) >>
   `!i. MEM i (OPTION_TO_LIST oldpc) ==>
        MEM i (fn_insts_blocks f.fn_blocks) /\ i.inst_opcode = RETPC_PARAM` by
-    (qpat_assum `split_fmp_entry f = _` (fn layout =>
-       POP_ASSUM_LIST (K ALL_TAC) >> assume_tac layout) >>
-     drule split_fmp_entry_reconstruct >> strip_tac >>
-     Cases_on `oldpc` >>
-     fs[callLayoutDefsTheory.OPTION_TO_LIST_def, fn_insts_blocks_MEM] >>
-     metis_tac[MEM, MEM_APPEND, split_fmp_entry_retpc_opcode]) >>
+    (`!i. MEM i (OPTION_TO_LIST oldpc) ==>
+         MEM i (fn_insts_blocks ef.fn_blocks) /\ i.inst_opcode = RETPC_PARAM` by
+       (qpat_assum `split_fmp_entry ef = _` (fn layout =>
+          POP_ASSUM_LIST (K ALL_TAC) >> assume_tac layout) >>
+        drule split_fmp_entry_reconstruct >> strip_tac >>
+        Cases_on `oldpc` >>
+        fs[callLayoutDefsTheory.OPTION_TO_LIST_def, fn_insts_blocks_MEM] >>
+        metis_tac[MEM, MEM_APPEND, split_fmp_entry_retpc_opcode]) >>
+     metis_tac[]) >>
   `!i. MEM i (OPTION_TO_LIST oldpc) ==>
        ~MEM x i.inst_outputs /\ ~MEM (Var x) i.inst_operands` by
     (qx_gen_tac `old` >> strip_tac >>
@@ -1386,7 +1411,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all fmp_stage_lowered_inst_origin >>
   disch_then (DISJ_CASES_THEN2 assume_tac
-    (qx_choosel_then [`sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
+    (qx_choosel_then [`ef`, `ec`, `sp`, `s1`, `info`, `users`, `oldpc`, `suffix`,
        `root`, `newpc`, `s2`, `plan`, `roots`, `s3`, `blocks`, `s4`]
        (map_every assume_tac o CONJUNCTS)))
   >- simp[fn_insts_def] >>
@@ -1403,7 +1428,10 @@ Proof
      simp[AllCaseEqs(), FLOOKUP_EMPTY] >> strip_tac >> gvs[FLOOKUP_EMPTY] >>
      drule_all fmpEntryRootPhaseTheory.fmp_make_entry_roots_bound >> strip_tac >>
      gvs[]) >>
-  fs[fn_insts_def] >>
+  `!i. MEM i (fn_insts ef) ==>
+       MEM i (fn_insts f) /\ i.inst_opcode <> SETFMP` by
+    (qpat_assum `ef = strip_dalloca_restores f` (fn th =>
+       simp[th, strip_dalloca_restores_insts, MEM_FILTER])) >>
   qpat_x_assum `MEM j (fn_insts_blocks blocks)` mp_tac >>
   pure_rewrite_tac[fn_insts_blocks_MEM] >>
   strip_tac >>
@@ -1411,16 +1439,17 @@ Proof
     drule_all fmp_lower_blocks_origin >> strip_tac
     >~ [`fmp_lower_inst _ _ _ _ _ = SOME _`]
     >- (rename1 `fmp_lower_inst _ _ _ _ src_inst = SOME _` >>
-        `pre_fmp_opcode src_inst.inst_opcode` by
-          (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
-           metis_tac[]) >>
+        `MEM src_inst (fn_insts ef)` by
+          (simp[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+        `pre_fmp_opcode src_inst.inst_opcode` by metis_tac[pre_fmp_syntax_ok_opcode] >>
         gvs[fmp_lower_inst_def, AllCaseEqs(), mk_inst_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
         metis_tac[]) >>
     gvs[mk_inst_def] >>
-    rename1 `MEM (restore_point,restore_base) (fmp_plan_to_alist f plan)` >>
+    rename1 `MEM (restore_point,restore_base) (fmp_plan_to_alist ef plan)` >>
     `FLOOKUP plan restore_point = SOME restore_base` by
       metis_tac[MEM_fmp_plan_to_alist] >>
     drule_all analyze_fmp_reclaims_output >> strip_tac >>
+    `MEM inst (fn_insts f)` by metis_tac[] >>
     drule_all code_end_var_def_inst >> simp[])
 QED
 
