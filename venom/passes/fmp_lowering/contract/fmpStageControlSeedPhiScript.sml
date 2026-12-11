@@ -240,3 +240,26 @@ Proof
       fs[Abbr `eb`, fmp_restore_point_ok_def]) >>
   qexists_tac `inst` >> fs[Abbr `eb`, Abbr `kept`, MEM_FILTER, fmp_callee_info_def, fmp_invoke_target_def]
 QED
+
+Theorem fmp_control_after_use_strip:
+  wf_function (strip_dalloca_restores fn) /\
+  erase_dalloca_restores infos fn = strip_dalloca_restores fn /\
+  MEM lbl (fmp_entry_after_use infos fn) ==>
+  MEM lbl (fmp_entry_after_use infos (strip_dalloca_restores fn))
+Proof
+  strip_tac >>
+  qpat_x_assum `MEM lbl (fmp_entry_after_use infos fn)`
+    (strip_assume_tac o REWRITE_RULE [fmp_entry_after_use_reach]) >>
+  `MEM succ (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) bb.bb_label)` by
+    metis_tac[fmp_strip_cfg_edge] >>
+  `RTC (\a b. MEM b (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) a)) succ lbl` by
+    (irule RTC_MONOTONE >> goal_assum (drule_at Any) >>
+     simp[fmp_strip_cfg_edge]) >>
+  drule_all fmp_control_touch_or_after_use >> strip_tac
+  >- (irule fmp_entry_after_use_closed >>
+      qexists_tac `bb.bb_label` >> simp[] >>
+      irule RTC_TRANS >> qexists_tac `succ` >> simp[RTC_SINGLE]) >>
+  `MEM succ (fmp_entry_after_use infos (strip_dalloca_restores fn))` by
+    (fs[EXISTS_MEM] >> metis_tac[fmp_entry_touch_locks]) >>
+  metis_tac[fmp_entry_after_use_closed]
+QED

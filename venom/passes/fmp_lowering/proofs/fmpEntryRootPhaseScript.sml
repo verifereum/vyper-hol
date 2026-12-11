@@ -109,7 +109,7 @@ Proof
   simp[fmp_entry_after_use_def]
 QED
 
-Triviality fmp_entry_after_use_reach:
+Theorem fmp_entry_after_use_reach:
   MEM lbl (fmp_entry_after_use infos fn) <=>
   ?bb succ.
     MEM bb (fmp_entry_touch_blocks infos fn) /\
