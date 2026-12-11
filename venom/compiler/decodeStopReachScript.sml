@@ -52,7 +52,7 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality decode_frame_window:
+Theorem decode_frame_window:
   active_inst fn inst s /\
   (decode_stop G tn fn s \/
    ?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -94,7 +94,7 @@ Proof
   gvs[step_inst_non_invoke] >> metis_tac[]
 QED
 
-Triviality frame_reachable_until_decode:
+Theorem frame_reachable_until_decode:
   !vs C stk PG G tn fn inst s.
   frame_reachable vs C stk PG G tn fn inst s ==>
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -236,4 +236,35 @@ Proof
    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by fs[] >>
   drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
   fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]
+QED
+
+Triviality pure_decode_run_requires_assert:
+  !insts s.
+    EVERY (\i. i.inst_opcode <> ASSERT) insts ==> ~pure_decode_run insts s
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def,
+                 decodeAbortDefsTheory.decode_fault_at_def] >>
+  metis_tac[]
+QED
+
+Theorem decode_stop_without_assert:
+  EVERY (\bb. EVERY (\i. i.inst_opcode <> ASSERT) bb.bb_instructions)
+    fn.fn_blocks ==> ~decode_stop G tn fn s
+Proof
+  strip_tac >> strip_tac >>
+  gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+  drule venomExecPropsTheory.lookup_block_MEM >> strip_tac >>
+  qpat_x_assum `EVERY _ fn.fn_blocks`
+    (mp_tac o BETA_RULE o ONCE_REWRITE_RULE [EVERY_MEM]) >>
+  disch_then (drule_then assume_tac) >>
+  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+            MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
+                [MLOAD; ILOAD; SHA3]`
+  >- (gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
+          decodeAbortDefsTheory.read_window_anchored_def, EVERY_EL] >>
+      res_tac >> fs[]) >>
+  fs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> fs[] >>
+  drule (BETA_RULE (Q.ISPECL [`\i. i.inst_opcode <> ASSERT`,
+    `bb.bb_instructions`, `s.vs_inst_idx`] EVERY_DROP)) >>
+  metis_tac[pure_decode_run_requires_assert]
 QED
