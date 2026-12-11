@@ -58,19 +58,15 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality pure_decode_flip:
+  pure_decode_opcode (flip_operands inst).inst_opcode <=> pure_decode_opcode inst.inst_opcode
 Proof
   Cases_on `inst.inst_operands` >> simp[flip_operands_def] >>
   Cases_on `t` >> simp[flip_operands_def] >>
   Cases_on `t'` >> simp[flip_operands_def] >>
-  Cases_on `inst.inst_opcode` >>
-  simp[is_comparator_def, flip_comparison_opcode_def, pure_decode_opcode_def, operand_only_opcode_def]
-QED
-*)
-Triviality pure_decode_flip:
-  pure_decode_opcode (flip_operands inst).inst_opcode <=> pure_decode_opcode inst.inst_opcode
-Proof
-  cheat
+  Cases_on `is_comparator inst.inst_opcode` >> simp[] >>
+  fs[is_comparator_def] >>
+  gvs[flip_comparison_opcode_def, pure_decode_opcode_def, operand_only_opcode_def]
 QED
 
 Triviality read_assert_nonflippable:
