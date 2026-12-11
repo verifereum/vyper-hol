@@ -67,23 +67,19 @@ Proof
   strip_tac >> simp[] >> irule dload_storage_agree_update >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2001670 tactic-timeout
-Proof
-  strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
-  `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P f` by
-    (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-         mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
-  Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
-QED
-*)
 Theorem dload_storage_operand_prov[local]:
   MEM i.inst_opcode [SLOAD;TLOAD;SSTORE;TSTORE] /\
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   MEM op i.inst_operands ==>
   op_prov G op = NONE
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[listTheory.MEM]) >>
+  `!v. MEM (Var v) i.inst_operands ==> v NOTIN fn_pv P f` by
+    (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+         mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
+  Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem storage_read_step_success[local]:

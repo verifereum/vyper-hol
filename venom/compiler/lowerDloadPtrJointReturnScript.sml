@@ -2,7 +2,7 @@ Theory lowerDloadPtrJointReturn
 Ancestors lowerDloadPtrJointCall lowerDloadPtrNormalReturn
   lowerDloadPtrTerminalClosure lowerDloadPtrPhase o1ContractSimplifyCfg
   o1ContractSimplifyCfgSrcFrame o1PassContract o1ContractLowerDload lowerDloadPtrRawReachable unitShapeDefs ptrDiscipline venomWf
-  lowerDloadPtrStatic lowerDloadPtrRel lowerDloadDefs venomInst contextCodegenRel
+  lowerDloadPtrStatic lowerDloadPtrRel lowerDloadSourceInterface lowerDloadDefs venomInst contextCodegenRel
   venomExecSemantics venomState list rich_list pred_set finite_map option
 
 Theorem dload_return_phase_zero[local]:
@@ -120,7 +120,9 @@ val dload_joint_return_closed_static_header =
         s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s``]
       dload_joint_return_closed_header)));
 
-(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (dload_joint_return_closed_static[normal])
+Theorem dload_joint_return_closed_static:
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    (dload_joint_return_closed_static_header))))
 Proof
   strip_tac >- suspend "normal" >>
   metis_tac[dload_terminal_mode_no_return]
@@ -138,7 +140,8 @@ Resume dload_joint_return_closed_static[normal]:
           fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
   `ri.inst_opcode = RET` by
-    (drule step_inst_intret_opcodes >> gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (drule_all ld_fn_ptr_excluded_opcodes >> strip_tac >>
+     drule step_inst_intret_opcodes >> fs[]) >>
   `tend = t` by
     (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >>
      simp[step_inst_non_invoke, step_inst_base_opcode_eqs, AllCaseEqs()] >>
@@ -147,7 +150,8 @@ Resume dload_joint_return_closed_static[normal]:
 QED
 
 Resume dload_joint_return_closed_static[origins]:
-  `ptr_use_ok P (fn_pv P f) ri` by gvs[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) ri` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `taint_ok f tn ri s` by
     (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
      simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
@@ -215,13 +219,6 @@ Resume dload_joint_return_closed_static[pop]:
 QED
 
 Finalise dload_joint_return_closed_static
-*)
-Theorem dload_joint_return_closed_static:
-  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
-    (dload_joint_return_closed_static_header))))
-Proof
-  cheat
-QED
 
 Theorem dload_joint_return_closed:
   ^dload_joint_return_closed_header
