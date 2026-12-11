@@ -361,7 +361,7 @@ Theorem focus_fmp_cut_invoke_push:
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_pre 3 C3 C4 /\
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   lookup_function nm C3.ctx_functions = SOME callee /\ C3.ctx_entry <> SOME nm /\
-  fn.fn_fmp_signature = NONE /\ callee.fn_fmp_signature = NONE /\
+  fn.fn_fmp_signature = NONE /\ callee.fn_fmp_signature = NONE /\ pre_fmp_ops callee /\
   active_inst fn ivk s /\ ~s.vs_halted /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\ taint_ok fn tn ivk s /\
   eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
