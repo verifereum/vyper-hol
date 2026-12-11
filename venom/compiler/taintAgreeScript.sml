@@ -3243,8 +3243,9 @@ Proof
   `inst.inst_opcode <> MEMTOP /\ inst.inst_opcode <> DRET /\
    inst.inst_opcode <> GETFMP /\ inst.inst_opcode <> SETFMP /\
    inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> FMP_PARAM` by
-    (drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_fn_ptr_ok >>
-     strip_tac >> fs[EVERY_MEM] >>
+    (qpat_assum `ptr_discipline lo C vs`
+       (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
+     fs[EVERY_MEM] >>
      `fn_ptr_ok P fn` by metis_tac[] >>
      qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
      qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
