@@ -27,7 +27,6 @@ Theorem dalloca_windows_store_slots[local]:
      preserves_dalloca_windows window
        (compile_copy_elements_to_slots cenv src slot elem n tr))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   ho_match_mp_tac compile_store_slots_ind >> rpt conj_tac >>
   rpt gen_tac >> rpt strip_tac >>
   simp[Once compile_store_slots_def, compile_memory_to_storage_def,
@@ -37,9 +36,7 @@ Proof
   windows_tac [dalloca_windows_word_copy, compile_memory_to_storage_def,
        compile_memory_to_transient_def, compile_word_copy_loop_def,
        compile_word_copy_loop_op_def] >> gvs[] >>
-  metis_tac[]
-*)
-  cheat
+  windows_tac [begin_slot_loop_def, end_slot_loop_def]
 QED
 
 Theorem dalloca_windows_imm_store_words[local]:
