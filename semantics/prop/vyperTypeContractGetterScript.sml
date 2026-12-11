@@ -56,10 +56,7 @@ End
 
 Definition external_getter_tuple_def:
   external_getter_tuple src (VariableDecl (Public getter_nr) mut id typ init) =
-    (if ~is_ArrayT typ then
-       SOME (View,getter_nr,[],[],typ,[Return (SOME (TopLevelName typ (src,id)))])
-     else
-       SOME (getter getter_nr (TopLevelName typ (src,id)) (BaseT (UintT 256)) (Type (ArrayT_type typ)))) /\
+    SOME (variable_getter getter_nr src id typ mut) /\
   external_getter_tuple src (HashMapDecl (Public getter_nr) is_transient id kt vt init) =
     SOME (getter getter_nr (TopLevelName NoneT (src,id)) kt vt) /\
   external_getter_tuple _ _ = NONE
