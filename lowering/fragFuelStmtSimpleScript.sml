@@ -675,7 +675,9 @@ Proof
   qexistsl_tac [`Wv`, `E`] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem fuel_ok_compile_extend_array[local]:
+  !cenv dst loc elem cap src_ty src_vv Wv E.
+    fuel_ok Wv {} E (compile_extend_array cenv dst loc elem cap src_ty src_vv)
 Proof
   rpt gen_tac >> simp_tac std_ss [compile_extend_array_def, LET_THM] >>
   ntac 3 (match_mp_tac fuel_ok_bind0 >> conj_tac
@@ -689,15 +691,10 @@ Proof
   ntac 4 (match_mp_tac stmt_count_bind_keep >> conj_tac
     >- simp[fuel_ok_emit_op, is_terminator_def] >> gen_tac >> BETA_TAC) >>
   match_mp_tac fuel_okS_ignore_bind_keep >>
-  simp[stmt_count_next_stable, fuel_okS_of_ok, fuel_ok_compile_ptr_store,
-       fuel_okS_extend_copy]
-QED
-*)
-Theorem fuel_ok_compile_extend_array[local]:
-  !cenv dst loc elem cap src_ty src_vv Wv E.
-    fuel_ok Wv {} E (compile_extend_array cenv dst loc elem cap src_ty src_vv)
-Proof
-  cheat
+  simp[stmt_count_next_stable, fuel_okS_extend_copy] >>
+  match_mp_tac stmt_count_ignore_bind_keep >>
+  simp[fuel_ok_compile_ptr_store, fuel_okS_of_ok, fuel_ok_emit_void_any,
+       is_terminator_def]
 QED
 
 Theorem fuel_ok_stmt_extend[local]:
