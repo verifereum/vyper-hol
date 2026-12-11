@@ -115,6 +115,65 @@ Proof
   Cases_on `r` >> simp[exit_result_def] >> rpt strip_tac >> simp[exit_result_def]
 QED
 
+Triviality decode_step_fmp_update:
+  (decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\ step_inst_base inst s = OK t ==>
+  step_inst_base inst (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
+  OK (t with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)
+Proof
+  `!op s. eval_operand op
+       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
+       eval_operand op s` by
+    (Cases >> simp[eval_operand_def, lookup_var_def]) >>
+  `!ops s. eval_operands ops
+       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
+       eval_operands ops s` by
+    (Induct >> simp[eval_operands_def]) >>
+  strip_tac >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+  gvs[venomExecSemanticsTheory.step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def,
+      exec_pure3_def, exec_read1_def, AllCaseEqs(), LET_THM,
+      mload_def, read_memory_def, update_var_def, venom_state_fupdcanon]
+QED
+
+Triviality pure_decode_run_fmp_update:
+  !xs s. pure_decode_run xs s ==>
+    pure_decode_run xs
+      (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac
+  >- (disj1_tac >> gvs[decodeAbortDefsTheory.decode_fault_at_def] >>
+      Cases_on `c` >> fs[eval_operand_def, lookup_var_def]) >>
+  `step_inst_base h (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
+   OK (s' with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
+    (irule decode_step_fmp_update >> simp[]) >>
+  disj2_tac >> simp[] >>
+  qpat_x_assum `!s. _` drule >> strip_tac >>
+  qexists_tac `s' with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>` >>
+  fs[venom_state_fupdcanon]
+QED
+
+Triviality decode_abort_prefix_fmp_update:
+  decode_abort_prefix_at bb s ==>
+  decode_abort_prefix_at bb
+    (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)
+Proof
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
+  IF_CASES_TAC >> simp[]
+  >- (strip_tac >>
+      qabbrev_tac `inst = EL s.vs_inst_idx bb.bb_instructions` >>
+      `step_inst_base inst (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
+       OK (s' with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
+        (irule decode_step_fmp_update >> fs[]) >>
+      qexistsl_tac [`m`, `s' with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>`, `out`] >>
+      fs[venom_state_fupdcanon] >> gen_tac >>
+      first_x_assum (qspec_then `v` (mp_tac o MATCH_MP (SPEC_ALL pure_decode_run_fmp_update))) >>
+      simp[update_var_def, venom_state_fupdcanon]) >>
+  strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [venom_state_fupdcanon] pure_decode_run_fmp_update) >> simp[]
+QED
+
 Theorem gas_origin_edge_fmp_update_under_transport:
   (!fuel inst s. MEM inst (fn_insts fn) ==>
      raw_fmp_result_rel p i e (step_inst fuel ctx inst s)
@@ -145,9 +204,11 @@ Proof
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>))` by
     metis_tac[] >>
   `memory ==> revert_forward_at bb s.vs_inst_idx \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    decode_abort_prefix_at bb (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) \/
     mem_safe_step fuel ctx inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
-    metis_tac[] >>
+    metis_tac[decode_abort_prefix_fmp_update] >>
   gvs[]
   >- (qexists_tac `fuel` >> simp[])
   >- (qexists_tac `Halt (t with <|vs_fmp := p; vs_initial_fmp := i;
@@ -239,9 +300,11 @@ Proof
     metis_tac[] >>
   (SUBGOAL_THEN
     ``revert_forward_at bb s.vs_inst_idx \/
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      decode_abort_prefix_at bb (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) \/
       mem_safe_step fuel ctx inst
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)``
-    assume_tac >- metis_tac[]) >>
+    assume_tac >- metis_tac[decode_abort_prefix_fmp_update]) >>
   `ptr_safe_step D lo fuel ctx fn PG G tn inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
     metis_tac[] >>
