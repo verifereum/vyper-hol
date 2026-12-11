@@ -58,14 +58,18 @@ Theorem fmp_dalloca_frame:
  fmp_stage_root infos ctx fn = SOME (rl,rp) /\
  ~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp) /\
  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
- fmp_base_analyze (fn_insts fn) = SOME env /\
- fmp_reclaim_states infos fn = SOME states /\
- df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
- MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos fn
-   (liveness_analyze fn) env (s.vs_current_bb,s.vs_inst_idx) inst st) /\
+ erased = erase_dalloca_restores fn /\
+ eidx = fmp_erased_index fn bb.bb_instructions s.vs_inst_idx /\
+ live = liveness_analyze erased /\
+ fmp_base_analyze (fn_insts erased) = SOME env /\
+ fmp_reclaim_states infos erased = SOME states /\
+ df_at NONE states s.vs_current_bb eidx = SOME st /\
+ MAP (\r. r.fr_mark) regions =
+   SND (fmp_pop_at infos erased live env (s.vs_current_bb,eidx) inst st) /\
  fmp_ledger_ok (fn_insts fn) env t lo regions /\
  EVERY (\r. elo <= r.fr_lo) regions /\
- fmp_ledger_link sm eb lo regions /\ fmp_frame_covers sm env eb lo G /\
+ fmp_ledger_link sm eb lo regions /\ fmp_frame_covers sm env eb lo
+   (DRESTRICT G (set (live_vars_at live s.vs_current_bb eidx))) /\
  ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
  EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned;runner] /\
  EVERY (\v. ~MEM v (MAP (\r. r.fr_mark) regions))

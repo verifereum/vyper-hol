@@ -105,7 +105,7 @@ QED
 *)
 Theorem focus_fmp_dalloca_active_upto:
   o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  raw0 = w2n vs.vs_fmp /\
+  EVERY pre_fmp_ops C.ctx_functions /\ raw0 = w2n vs.vs_fmp /\
   (!fn inst s. raw_reachable vs C fn inst s /\ gas_cut n vs s ==>
                dalloca_no_wrap inst s) /\
   frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
@@ -118,12 +118,17 @@ Theorem focus_fmp_dalloca_active_upto:
   fmp_stage_root infos ctx fn = SOME (rl,rp) /\
   ~(s.vs_current_bb = rl /\ s.vs_inst_idx < rp) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  fmp_base_analyze (fn_insts fn) = SOME env /\ fmp_reclaim_states infos fn = SOME states /\
-  df_at NONE states s.vs_current_bb s.vs_inst_idx = SOME st /\
-  MAP (\r. r.fr_mark) regions = SND (fmp_pop_at infos fn
-    (liveness_analyze fn) env (s.vs_current_bb,s.vs_inst_idx) inst st) /\
+  erased = erase_dalloca_restores fn /\
+  eidx = fmp_erased_index fn bb.bb_instructions s.vs_inst_idx /\
+  live = liveness_analyze erased /\
+  fmp_base_analyze (fn_insts erased) = SOME env /\
+  fmp_reclaim_states infos erased = SOME states /\
+  df_at NONE states s.vs_current_bb eidx = SOME st /\
+  MAP (\r. r.fr_mark) regions =
+    SND (fmp_pop_at infos erased live env (s.vs_current_bb,eidx) inst st) /\
   fmp_ledger_ok (fn_insts fn) env t lo regions /\ EVERY (\r. elo <= r.fr_lo) regions /\
-  fmp_ledger_link sm eb lo regions /\ fmp_frame_covers sm env eb lo G /\
+  fmp_ledger_link sm eb lo regions /\ fmp_frame_covers sm env eb lo
+    (DRESTRICT G (set (live_vars_at live s.vs_current_bb eidx))) /\
   ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
   EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned;runner] /\
   w2n s.vs_fmp + z < dimword (:256) /\ lo+z < dimword (:256) /\
