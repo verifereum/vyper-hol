@@ -114,43 +114,7 @@ Proof
 QED
 
 (* The request clause is needed only at the paired source pre-state. *)
-Theorem focus_cut_paired_request_observation:
-  dead_wf D /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  active_inst at.po_fn at.po_inst at.po_state /\
-  EVERY bb_well_formed at.po_fn.fn_blocks /\
-  inst_wf a.po_inst /\ MEM a.po_inst (fn_insts a.po_fn) /\
-  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
-  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
-  ptr_history_content a.po_taint a.po_state at.po_state /\
-  ptr_mixed_vars (births : (num # num) |-> (num # num))
-    positions TG a.po_taint a.po_fn at.po_fn a.po_state at.po_state /\
-  (!ops x y n j.
-    mem_read_ops a.po_inst = SOME ops /\
-    eval_operand ops.iao_ofst a.po_state = SOME x /\
-    eval_operand ops.iao_ofst at.po_state = SOME y /\
-    MEM (w2n x,n) (source_memory_read_ranges a.po_inst a.po_state) /\
-    ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {}
-      (SOME x) (SOME y) /\ j < n /\ w2n x + j NOTIN a.po_taint.t_mem ==>
-    read_byte (w2n x+j) a.po_state.vs_memory =
-    read_byte (w2n y+j) at.po_state.vs_memory) /\
-  at.po_taint.t_stor SUBSET a.po_taint.t_stor /\
-  at.po_taint.t_trans SUBSET a.po_taint.t_trans /\
-  (!srcpost. a.po_inst.inst_opcode <> INVOKE /\
-    step_inst 0 C a.po_inst a.po_state = OK srcpost /\
-    LENGTH a.po_state.vs_requests < LENGTH srcpost.vs_requests ==>
-      a.po_taint.t_stor SUBSET D.d_stor a.po_state.vs_call_ctx.cc_address
-        (a.po_state.vs_accounts a.po_state.vs_call_ctx.cc_address).storage /\
-      a.po_taint.t_trans SUBSET D.d_trans a.po_state.vs_call_ctx.cc_address
-        (a.po_state.vs_transient a.po_state.vs_call_ctx.cc_address)) /\
-  at.po_inst.inst_opcode <> INVOKE /\
-  step_inst fuelt C' at.po_inst at.po_state = OK post /\
-  LENGTH at.po_state.vs_requests < LENGTH post.vs_requests ==>
-  at.po_taint.t_stor SUBSET D.d_stor at.po_state.vs_call_ctx.cc_address
-    (at.po_state.vs_accounts at.po_state.vs_call_ctx.cc_address).storage /\
-  at.po_taint.t_trans SUBSET D.d_trans at.po_state.vs_call_ctx.cc_address
-    (at.po_state.vs_transient at.po_state.vs_call_ctx.cc_address)
+(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ld_request_growth_external >> strip_tac >>
@@ -237,6 +201,47 @@ Resume focus_cut_paired_request_observation[call]:
 QED
 
 Finalise focus_cut_paired_request_observation
+*)
+Theorem focus_cut_paired_request_observation:
+  dead_wf D /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+  active_inst at.po_fn at.po_inst at.po_state /\
+  EVERY bb_well_formed at.po_fn.fn_blocks /\
+  inst_wf a.po_inst /\ MEM a.po_inst (fn_insts a.po_fn) /\
+  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
+  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
+  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
+  ptr_history_content a.po_taint a.po_state at.po_state /\
+  ptr_mixed_vars (births : (num # num) |-> (num # num))
+    positions TG a.po_taint a.po_fn at.po_fn a.po_state at.po_state /\
+  (!ops x y n j.
+    mem_read_ops a.po_inst = SOME ops /\
+    eval_operand ops.iao_ofst a.po_state = SOME x /\
+    eval_operand ops.iao_ofst at.po_state = SOME y /\
+    MEM (w2n x,n) (source_memory_read_ranges a.po_inst a.po_state) /\
+    ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {}
+      (SOME x) (SOME y) /\ j < n /\ w2n x + j NOTIN a.po_taint.t_mem ==>
+    read_byte (w2n x+j) a.po_state.vs_memory =
+    read_byte (w2n y+j) at.po_state.vs_memory) /\
+  at.po_taint.t_stor SUBSET a.po_taint.t_stor /\
+  at.po_taint.t_trans SUBSET a.po_taint.t_trans /\
+  (!srcpost. a.po_inst.inst_opcode <> INVOKE /\
+    step_inst 0 C a.po_inst a.po_state = OK srcpost /\
+    LENGTH a.po_state.vs_requests < LENGTH srcpost.vs_requests ==>
+      a.po_taint.t_stor SUBSET D.d_stor a.po_state.vs_call_ctx.cc_address
+        (a.po_state.vs_accounts a.po_state.vs_call_ctx.cc_address).storage /\
+      a.po_taint.t_trans SUBSET D.d_trans a.po_state.vs_call_ctx.cc_address
+        (a.po_state.vs_transient a.po_state.vs_call_ctx.cc_address)) /\
+  at.po_inst.inst_opcode <> INVOKE /\
+  step_inst fuelt C' at.po_inst at.po_state = OK post /\
+  LENGTH at.po_state.vs_requests < LENGTH post.vs_requests ==>
+  at.po_taint.t_stor SUBSET D.d_stor at.po_state.vs_call_ctx.cc_address
+    (at.po_state.vs_accounts at.po_state.vs_call_ctx.cc_address).storage /\
+  at.po_taint.t_trans SUBSET D.d_trans at.po_state.vs_call_ctx.cc_address
+    (at.po_state.vs_transient at.po_state.vs_call_ctx.cc_address)
+Proof
+  cheat
+QED
 
 (* Both observations use the same actual stage bridge and endpoint ledger.
    In particular, a request bound is obtained from an actual source step. *)

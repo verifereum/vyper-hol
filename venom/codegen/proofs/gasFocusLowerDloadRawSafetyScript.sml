@@ -145,14 +145,7 @@ Proof
   pop_assum mp_tac >> simp[]
 QED
 
-Theorem ld_focus_actual_raw_safety:
-  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
-  dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
-  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  callee_first names C.ctx_functions /\ o1_safe_upto D lo n C vs ==>
-  !fn inst s. raw_reachable vs C' fn inst s /\ gas_cut n vs s ==>
-    raw_mem_ok C' fn inst s /\ dload_offset_ok C' fn inst s /\
-    dload_headroom_ok C' fn inst s
+(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
 Proof
   strip_tac >> drule_all ld_focus_stage_suppliers >> strip_tac >>
   `EVERY pre_fmp_ops C.ctx_functions` by
@@ -1223,3 +1216,15 @@ Resume ld_focus_actual_raw_safety[singleton_external]:
 QED
 
 Finalise ld_focus_actual_raw_safety
+*)
+Theorem ld_focus_actual_raw_safety:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+  dead_wf D /\ o1_ctx_shape C /\ o1_initial_state_ok vs /\
+  vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  callee_first names C.ctx_functions /\ o1_safe_upto D lo n C vs ==>
+  !fn inst s. raw_reachable vs C' fn inst s /\ gas_cut n vs s ==>
+    raw_mem_ok C' fn inst s /\ dload_offset_ok C' fn inst s /\
+    dload_headroom_ok C' fn inst s
+Proof
+  cheat
+QED

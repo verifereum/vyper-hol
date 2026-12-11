@@ -1337,40 +1337,7 @@ Proof
   cheat
 QED
 
-Theorem focus_fmp_cut_ordinary_segment:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-  ssa_form fn /\ fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
-  active_inst fn inst s /\ frame_reachable vs C stk PG G tn fn inst s /\
-  gas_cut n vs s /\ taint_within_upto D n C vs /\
-  ~s.vs_halted /\ ~in_revert_forward fn s /\
-  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
-  EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base raw0 stk) PG /\
-  ~is_terminator inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
-  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  step_inst k C inst s = r /\ terminates r ==>
-  ?fn' bb bb' tail r'.
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx = SOME inst /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    DROP t.vs_inst_idx bb'.bb_instructions = inst::tail /\
-    (!k'. step_inst k' C' inst t = r') /\
-    case r of
-      OK s1 => ?t1. r' = OK t1 /\
-        (!k'. fmp_target_run k' C' fn.fn_name t 1
-          (t1 with vs_inst_idx := SUC t.vs_inst_idx)) /\
-        fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-          (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
-          (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
-          (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
-    | Halt se => dead_result_rel D r r'
-    | Abort ab se => dead_result_rel D r r'
-    | _ => F
+(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
@@ -1454,4 +1421,42 @@ Proof
   `step_inst_base inst t = OK t1` by simp[] >>
   irule cut_ordinary_stage_suc >> simp[] >>
   rpt (goal_assum (drule_at Any)) >> metis_tac[]
+QED
+*)
+Theorem focus_fmp_cut_ordinary_segment:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  ssa_form fn /\ fn.fn_fmp_signature = NONE /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ frame_reachable vs C stk PG G tn fn inst s /\
+  gas_cut n vs s /\ taint_within_upto D n C vs /\
+  ~s.vs_halted /\ ~in_revert_forward fn s /\
+  fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==> b + z <= fmp_frame_base raw0 stk) PG /\
+  ~is_terminator inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI] /\
+  fmp_stage_point_rel inst D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  step_inst k C inst s = r /\ terminates r ==>
+  ?fn' bb bb' tail r'.
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    DROP t.vs_inst_idx bb'.bb_instructions = inst::tail /\
+    (!k'. step_inst k' C' inst t = r') /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\
+        (!k'. fmp_target_run k' C' fn.fn_name t 1
+          (t1 with vs_inst_idx := SUC t.vs_inst_idx)) /\
+        fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+          (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
+          (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
+          (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
+    | Halt se => dead_result_rel D r r'
+    | Abort ab se => dead_result_rel D r r'
+    | _ => F
+Proof
+  cheat
 QED

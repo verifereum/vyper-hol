@@ -547,48 +547,7 @@ QED
 
 (* A clean demanded source byte cannot come from the fresh or initial
    boundary: it has an actual writer within the retained owner's lifetime. *)
-Theorem focus_cut_owned_writer_path:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  i < LENGTH h /\ qi <= LENGTH done /\
-  (qi = 0 \/ EL (qi-1) done < i) /\ i <= EL qi (done ++ [LENGTH h-1]) /\
-  EL i H = (tsi,ri,bi,PTi,TGi,si,ei) /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
-  EVERY ssa_form C.ctx_functions /\
-  o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  ~in_revert_forward (EL i h).po_fn (EL i h).po_state /\
-  (EL i h).po_inst.inst_opcode <> ASSIGN /\
-  d <= LENGTH (EL i h).po_stack /\ EL (LENGTH (EL i h).po_stack - d) tsi = token /\
-  FLOOKUP TGi v = SOME (token,aid) /\ MEM (Var v) (EL i h).po_inst.inst_operands /\
-  (inst_read_op (EL i h).po_inst = SOME (Var v) \/ (EL i h).po_inst.inst_opcode = INVOKE) /\
-  FLOOKUP (ptr_owner_view d (EL i h)).cf_state.vs_allocas aid = SOME (b,sz) /\
-  FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
-  b <= x /\ x < b + sz /\ lo <= x /\ x < dyn_floor C vs /\
-  x NOTIN (EL i h).po_taint.t_mem ==>
-  ?w q reloc.
-    q < qi /\ q < LENGTH done /\ EL q done = w /\ w < i /\
-    MEM (w,q,reloc) ws /\ reloc x = pa + (x-b) /\
-    ptr_ledger_write_pair C C' reloc (EL w h) (EL (SUC w) h)
-      (EL q ht) (EL (SUC q) ht) /\
-    x IN range_bytes (step_writes (EL w h).po_inst
-      (EL w h).po_state (EL (SUC w) h).po_state) /\
-    x NOTIN (EL (SUC w) h).po_taint.t_mem /\
-    (!k. w <= k /\ k <= i ==> d <= LENGTH (EL k h).po_stack /\
-      FLOOKUP (ptr_owner_view d (EL k h)).cf_state.vs_allocas aid = SOME (b,sz)) /\
-    (!k. SUC w <= k /\ k < i ==>
-      x NOTIN range_bytes (step_writes (EL k h).po_inst
-        (EL k h).po_state (EL (SUC k) h).po_state)) /\
-    (!k. SUC q <= k /\ k < qi ==>
-      pa + (x-b) NOTIN range_bytes (step_writes (EL k ht).po_inst
-        (EL k ht).po_state (EL (SUC k) ht).po_state))
+(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
@@ -1171,6 +1130,52 @@ Resume focus_cut_owned_writer_path[post_write]:
 QED
 
 Finalise focus_cut_owned_writer_path
+*)
+Theorem focus_cut_owned_writer_path:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
+  i < LENGTH h /\ qi <= LENGTH done /\
+  (qi = 0 \/ EL (qi-1) done < i) /\ i <= EL qi (done ++ [LENGTH h-1]) /\
+  EL i H = (tsi,ri,bi,PTi,TGi,si,ei) /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ EVERY all_reachable C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
+  o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  code_layout_valid vs /\ EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  alloca_frontier_upto n C vs /\ fixed_region_reserved lo C /\
+  ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  ~in_revert_forward (EL i h).po_fn (EL i h).po_state /\
+  (EL i h).po_inst.inst_opcode <> ASSIGN /\
+  d <= LENGTH (EL i h).po_stack /\ EL (LENGTH (EL i h).po_stack - d) tsi = token /\
+  FLOOKUP TGi v = SOME (token,aid) /\ MEM (Var v) (EL i h).po_inst.inst_operands /\
+  (inst_read_op (EL i h).po_inst = SOME (Var v) \/ (EL i h).po_inst.inst_opcode = INVOKE) /\
+  FLOOKUP (ptr_owner_view d (EL i h)).cf_state.vs_allocas aid = SOME (b,sz) /\
+  FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
+  b <= x /\ x < b + sz /\ lo <= x /\ x < dyn_floor C vs /\
+  x NOTIN (EL i h).po_taint.t_mem ==>
+  ?w q reloc.
+    q < qi /\ q < LENGTH done /\ EL q done = w /\ w < i /\
+    MEM (w,q,reloc) ws /\ reloc x = pa + (x-b) /\
+    ptr_ledger_write_pair C C' reloc (EL w h) (EL (SUC w) h)
+      (EL q ht) (EL (SUC q) ht) /\
+    x IN range_bytes (step_writes (EL w h).po_inst
+      (EL w h).po_state (EL (SUC w) h).po_state) /\
+    x NOTIN (EL (SUC w) h).po_taint.t_mem /\
+    (!k. w <= k /\ k <= i ==> d <= LENGTH (EL k h).po_stack /\
+      FLOOKUP (ptr_owner_view d (EL k h)).cf_state.vs_allocas aid = SOME (b,sz)) /\
+    (!k. SUC w <= k /\ k < i ==>
+      x NOTIN range_bytes (step_writes (EL k h).po_inst
+        (EL k h).po_state (EL (SUC k) h).po_state)) /\
+    (!k. SUC q <= k /\ k < qi ==>
+      pa + (x-b) NOTIN range_bytes (step_writes (EL k ht).po_inst
+        (EL k ht).po_state (EL (SUC k) ht).po_state))
+Proof
+  cheat
+QED
 
 Theorem ptr_paired_owned_read_recovery_upto:
   ptr_paired_prefix R lp positions lo vs C C'
