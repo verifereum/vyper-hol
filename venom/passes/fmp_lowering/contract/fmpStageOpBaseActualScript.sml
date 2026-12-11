@@ -18,7 +18,8 @@ Proof
 QED
 
 Theorem fmp_actual_step_witness[local]:
-  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out ==>
+  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
+  pre_fmp_ops fn ==>
   ?infos runner.
     fmp_stage_lowered infos observed.cu_context runner fn out.fpo_function /\
     !i. MEM i (fn_insts fn) ==> ~MEM runner i.inst_outputs
