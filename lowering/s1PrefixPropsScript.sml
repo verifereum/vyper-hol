@@ -121,6 +121,29 @@ Proof
   drule_all revert_forward_at_opcode >> simp[]
 QED
 
+Triviality decode_prefix_no_events:
+  !n s. n = LENGTH bb.bb_instructions - s.vs_inst_idx /\
+    decode_abort_prefix_at bb s ==> gas_events_block fuel ctx owner bb s = []
+Proof
+  completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
+  Cases_on `get_instruction bb s.vs_inst_idx`
+  >- simp[Once gas_events_block_def] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
+  simp[Once gas_events_block_def, gas_events_step_def] >>
+  Cases_on `step_inst fuel ctx inst s` >> simp[] >>
+  rename1 `step_inst fuel ctx inst s = OK post` >>
+  `decode_abort_prefix_at bb (post with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `!fuel ctx t. step_inst fuel ctx inst s = OK t ==> _`
+       (qspecl_then [`fuel`,`ctx`,`post`] mp_tac) >> simp[]) >>
+  `LENGTH bb.bb_instructions - SUC s.vs_inst_idx < n` by
+    fs[get_instruction_def] >>
+  qpat_x_assum `!m. m < _ ==> _`
+    (qspec_then `LENGTH bb.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
+  simp[] >> disch_then (qspec_then `post with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  simp[]
+QED
+
 Theorem checked_run_focus:
   (!D lo fuel ctx func PG G tn inst s.
      ~s.vs_halted /\ ptr_safe_step D lo fuel ctx func PG G tn inst s /\
@@ -204,9 +227,17 @@ Resume checked_run_focus[step]:
   qexists_tac `(func,PG,G,tn,s)` >> simp[gas_origin_ptr_focus_nil]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume checked_run_focus[block]:
   rpt gen_tac >> strip_tac >> strip_tac >>
+  Cases_on `decode_stop G tn func s`
+  >- (`?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
+        metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+      `decode_abort_prefix_at bb s` by
+        gvs[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+      `gas_events_block fuel ctx func.fn_name bb s = []` by
+        (irule decode_prefix_no_events >> simp[]) >>
+      simp[] >>
+      qexists_tac `(func,PG,G,tn,s)` >> simp[gas_origin_ptr_focus_nil]) >>
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- gvs[Once exec_block_def, exit_result_def] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
@@ -223,12 +254,8 @@ Resume checked_run_focus[block]:
       simp[Once exec_block_def] >>
     fs[exit_result_def] >>
     `inst.inst_opcode = INVOKE ==> mem_safe_step fuel ctx inst s` by
-      metis_tac[invoke_step_checked] >>
+      (strip_tac >> fs[] >> metis_tac[invoke_step_checked]) >>
     metis_tac[])
-QED
-*)
-Resume checked_run_focus[block]:
-  cheat
 QED
 
 Resume checked_run_focus[blocks]:
@@ -286,7 +313,7 @@ Resume checked_run_focus[continue]:
         case exec_block fuel ctx bb next_at of
           OK t => if t.vs_halted then [] else gas_events_blocks fuel ctx func t
         | _ => [])) focus` by
-    (qpat_x_assum `!i t. _ /\ _ /\ ~is_terminator _ ==> _`
+    (qpat_x_assum `!i t. _ /\ _ /\ _ /\ ~is_terminator _ ==> _`
        (qspecl_then [`inst`, `next`] mp_tac) >>
      simp[Abbr `next_g`, Abbr `next_tn`]) >>
   `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn)
@@ -357,12 +384,12 @@ Proof
     (qx_choose_then `fuel` (qx_choose_then `bb` (qx_choose_then `inst`
       (qx_choose_then `middle` (map_every assume_tac o CONJUNCTS)))))) >>
   qpat_x_assum `(?t. middle = OK t /\ ~is_terminator _ /\ _) \/ _` strip_assume_tac >>
-  gvs[exit_result_def]
+  gvs[exit_result_def, is_terminator_def]
   >>~- ([`is_terminator inst.inst_opcode`],
         Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, gas_events_step_def] >>
         metis_tac[gas_origin_ptr_focus_nil]) >>
   `inst.inst_opcode = INVOKE ==> mem_safe_step fuel ctx inst s` by
-    metis_tac[invoke_step_checked] >>
+    (strip_tac >> gvs[] >> metis_tac[invoke_step_checked]) >>
   irule (cj 1 checked_run_focus) >> simp[] >>
   qexists_tac `bb` >> simp[]
 QED
@@ -426,7 +453,7 @@ Proof
   fs[is_terminator_def] >>
   `inst.inst_opcode <> INVOKE /\ ~revert_forward_at bb s.vs_inst_idx` by
     (fs[] >> rpt strip_tac >> drule_all revert_forward_at_opcode >> fs[]) >>
-  `mem_safe_step fuel ctx inst s` by metis_tac[] >>
+  `mem_safe_step fuel ctx inst s` by (fs[] >> metis_tac[]) >>
   (conj_tac
    >- metis_tac[ptr_safe_step_inst_ok, ptr_inst_ok_fuel] >>
    fs[mem_safe_step_non_invoke])
