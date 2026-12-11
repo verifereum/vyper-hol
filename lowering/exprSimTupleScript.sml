@@ -110,7 +110,17 @@ Definition tuple_offset_def:
     SUM (TAKE k (MAP (elem_size_in_location cenv loc) tys))
 End
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compile_expr_tuple_subscript:
+  !cenv ty ann obj idx tys st vv st'.
+    compile_expr cenv ty (Subscript ann obj idx) st = (vv, st') /\
+    expr_type obj = TupleT tys /\
+    place_type cenv obj = ValPT (TupleT tys) ==>
+    ?bvv st1 p.
+      compile_expr cenv ty obj st = (bvv, st1) /\
+      emit_op ADD [vv_operand bvv;
+                   Lit (n2w (tuple_offset cenv tys (vv_loc bvv)
+                               (literal_int_index idx)))] st1 = (p, st') /\
+      vv = LocatedValue ann ((mk_ptr p (vv_loc bvv)) with ptr_refs := vv_refs bvv)
 Proof
   rpt gen_tac >> strip_tac >>
   `~copies_subscript_base cenv obj idx` by
@@ -123,21 +133,6 @@ Proof
        vyperASTTheory.expr_type_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   gvs[comp_return_def, vv_loc_def, tuple_offset_def]
-QED
-*)
-Theorem compile_expr_tuple_subscript:
-  !cenv ty ann obj idx tys st vv st'.
-    compile_expr cenv ty (Subscript ann obj idx) st = (vv, st') /\
-    expr_type obj = TupleT tys /\
-    place_type cenv obj = ValPT (TupleT tys) ==>
-    ?bvv st1 p.
-      compile_expr cenv ty obj st = (bvv, st1) /\
-      emit_op ADD [vv_operand bvv;
-                   Lit (n2w (tuple_offset cenv tys (vv_loc bvv)
-                               (literal_int_index idx)))] st1 = (p, st') /\
-      vv = LocatedValue ann (mk_ptr p (vv_loc bvv))
-Proof
-  cheat
 QED
 
 Theorem map_elem_size_in_location[local]:
@@ -1343,7 +1338,7 @@ Theorem tuple_summary_ok[local]:
          ?tv. res = INL tv /\
          vv_post H ctx func cenv cx
            (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) es sa sb s0
-           ee tv (LocatedValue (EL k tys) (mk_ptr p (vv_loc bvv))) t /\
+           ee tv (LocatedValue (EL k tys) ((mk_ptr p (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t /\
          t.vs_current_bb = sb.cs_current_bb /\
          t.vs_inst_idx = LENGTH sb.cs_current_insts) R
 Proof
@@ -1422,6 +1417,10 @@ Proof
   qpat_x_assum `Abbrev (t1 = _)`
     (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   gvs[] >>
+  irule vv_post_mk_ptr_refs >> conj_tac
+  >- (qpat_x_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ bvv t1` mp_tac >>
+      Cases_on `bvv` >>
+      simp[vv_post_def, vv_at_def, vv_loc_def, vv_location_def, vv_refs_def]) >>
   irule tuple_vv_post >> simp[] >>
   conj_tac >- metis_tac[] >>
   qexistsl_tac [`btv`, `vs`] >> simp[]

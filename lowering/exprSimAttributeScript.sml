@@ -65,16 +65,6 @@ open gasContextTheory gasOutcomeTheory gasSummaryTheory gasSummaryComposeTheory
    and transient storage, bytes elsewhere. *)
 
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt gen_tac >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
-       compile_attribute_def, comp_bind_def, comp_return_def,
-       vyperASTTheory.expr_size_def, vyperASTTheory.expr_type_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  gvs[comp_return_def, vv_loc_def, attr_offset_def]
-QED
-*)
 Theorem compile_expr_attribute:
   !cenv ty ann obj fld st vv st'.
     compile_expr cenv ty (Attribute ann obj fld) st = (vv, st') ==>
@@ -83,9 +73,14 @@ Theorem compile_expr_attribute:
       emit_op ADD [vv_operand bvv;
                    Lit (n2w (attr_offset cenv (expr_type obj) (vv_loc bvv)
                                fld))] st1 = (p, st') /\
-      vv = LocatedValue ann (mk_ptr p (vv_loc bvv))
+      vv = LocatedValue ann ((mk_ptr p (vv_loc bvv)) with ptr_refs := vv_refs bvv)
 Proof
-  cheat
+  rpt gen_tac >>
+  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
+       compile_attribute_def, comp_bind_def, comp_return_def,
+       vyperASTTheory.expr_size_def, vyperASTTheory.expr_type_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  gvs[comp_return_def, vv_loc_def, attr_offset_def]
 QED
 
 Theorem eval_expr_attribute:
@@ -817,7 +812,7 @@ Theorem attr_summary_ok[local]:
       (\res ee t. !H. valid_horizon cx st0 H ee.storage_trace ==>
          ?tv. res = INL tv /\
          vv_post H ctx func cenv cx (Attribute ann obj fld) es sa sb s0 ee tv
-           (LocatedValue ann (mk_ptr p (vv_loc bvv))) t /\
+           (LocatedValue ann ((mk_ptr p (vv_loc bvv)) with ptr_refs := vv_refs bvv)) t /\
          t.vs_current_bb = sb.cs_current_bb /\
          t.vs_inst_idx = LENGTH sb.cs_current_insts) R
 Proof
@@ -899,6 +894,10 @@ Proof
   `vv_place_ptr cenv cx fe t1 tv2 (LocatedValue ann (mk_ptr p (vv_loc bvv)))` by
     fs[] >>
   drule select_result_memory_place >> strip_tac >> gvs[] >>
+  irule vv_post_mk_ptr_refs >> conj_tac
+  >- (qpat_x_assum `vv_post H _ _ _ _ obj _ _ _ _ _ _ bvv t1` mp_tac >>
+      Cases_on `bvv` >>
+      simp[vv_post_def, vv_at_def, vv_loc_def, vv_location_def, vv_refs_def]) >>
   irule attr_vv_post >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> gvs[]

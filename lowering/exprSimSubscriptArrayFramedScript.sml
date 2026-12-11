@@ -185,20 +185,6 @@ Proof
 QED
 
 (* Expose the two child intervals and the bounds/element tail once. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  qpat_x_assum `~copies_subscript_base _ _ _` (fn th =>
-    qpat_x_assum `compile_expr _ _ (Subscript _ _ _) _ = _` mp_tac >>
-    simp[th, Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
-         compile_subscript_def, lower_value_def,
-         exprCallBoundsTheory.expr_child_callback_def,
-         comp_bind_def, comp_return_def,
-         vyperASTTheory.expr_size_def, vyperASTTheory.expr_type_def]) >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-*)
 Theorem compile_expr_array_subscript:
   compile_expr cenv ty (Subscript ann obj idx) st = (vv, st') /\
   place_type cenv obj = ValPT (ArrayT et bd) /\
@@ -214,9 +200,22 @@ Theorem compile_expr_array_subscript:
       (is_signed_type (expr_type idx))
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc)
       st2 = (dst, st') /\
-    vv = LocatedValue ann (mk_ptr dst loc)
+    vv = LocatedValue ann
+      ((mk_ptr dst loc) with ptr_refs :=
+         vv_refs bvv ++
+         (if (case bd of Fixed _ => F | Dynamic _ => T)
+          then [vv_operand bvv; iop; Lit 1w] else []))
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `~copies_subscript_base _ _ _` (fn th =>
+    qpat_x_assum `compile_expr _ _ (Subscript _ _ _) _ = _` mp_tac >>
+    simp[th, Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
+         compile_subscript_def, lower_value_def,
+         exprCallBoundsTheory.expr_child_callback_def,
+         comp_bind_def, comp_return_def,
+         vyperASTTheory.expr_size_def, vyperASTTheory.expr_type_def]) >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 
