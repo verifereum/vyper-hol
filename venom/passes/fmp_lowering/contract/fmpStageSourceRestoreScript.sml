@@ -154,7 +154,7 @@ Proof
   fs[fmp_stage_frontier_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[]
 QED
 
-Triviality marked_saved_restrict:
+Theorem fmp_saved_rel_with_marks_drestrict:
   fmp_saved_rel_with_marks C' sm fmp0 raw0 stk ts /\
   (!f v x b z. MEM f stk /\ FLOOKUP f.cf_state.vs_vars v = SOME x /\
      MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
@@ -375,7 +375,7 @@ Proof
                             sm ' key <> (r.fr_lo,r.fr_site)}` >>
   `fmp_saved_rel_with_marks C' (DRESTRICT sm keep) fmp0 raw0 stk ts` by
     (drule fmp_saved_source_bounds >> disch_then drule >> strip_tac >>
-     irule marked_saved_restrict >> simp[] >>
+     irule fmp_saved_rel_with_marks_drestrict >> simp[] >>
      conj_tac
      >- (rpt strip_tac >>
          qpat_assum `!b z. _ ==> FLOOKUP (DRESTRICT sm keep) _ = _` irule >>
