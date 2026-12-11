@@ -2304,7 +2304,12 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_lowering_code_end_run_contract:
+  o1_stage_contract rpolicy D (EL 3 o1_fn_passes)
+    (o1_walk_view rpolicy 3) (o1_pre 3)
+    (\C s. o1_inv D 3 C s /\ EVERY no_raw_fmp_ops C.ctx_functions /\
+      code_end_offset_ok (raw_reachable s) C)
+    (\C s. o1_inv D 4 C s /\ code_end_offset_ok (raw_reachable s) C)
 Proof
   simp[o1_stage_contract_def] >> rpt gen_tac >> strip_tac >>
   `EL 3 o1_fn_passes = CFP_Simple VP_FmpLowering` by EVAL_TAC >>
@@ -2334,20 +2339,11 @@ Proof
      qexistsl_tac [`C`, `static_mem_ok eom`] >> simp[] >>
      rpt strip_tac >> drule fn_seal_eq_fields >>
      fs[static_mem_ok_def, lowered_mem_fact_def, lowered_mem_ok_def,
-        in_revert_forward_def, EVERY_MEM, FORALL_PROD] >> metis_tac[]) >>
+        mem_check_exempt_def, in_revert_forward_def,
+        decodeAbortDefsTheory.decode_read_at_def, EVERY_MEM, FORALL_PROD] >> metis_tac[]) >>
   `EVERY make_ssa_input_ok C'.ctx_functions` by
     (fs[o1_pre_def, EVERY_MEM, o1_fn_row_def] >> metis_tac[]) >>
   drule code_end_offset_ok_seal_eq >>
   disch_then (qspec_then `s` mp_tac) >>
   simp[o1_lowered_inv_def, pass_fuel_def]
-QED
-*)
-Theorem fmp_lowering_code_end_run_contract:
-  o1_stage_contract rpolicy D (EL 3 o1_fn_passes)
-    (o1_walk_view rpolicy 3) (o1_pre 3)
-    (\C s. o1_inv D 3 C s /\ EVERY no_raw_fmp_ops C.ctx_functions /\
-      code_end_offset_ok (raw_reachable s) C)
-    (\C s. o1_inv D 4 C s /\ code_end_offset_ok (raw_reachable s) C)
-Proof
-  cheat
 QED
