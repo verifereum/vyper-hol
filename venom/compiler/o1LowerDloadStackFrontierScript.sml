@@ -228,6 +228,27 @@ Proof
   >> first_x_assum irule >> metis_tac[]
 QED
 
+Triviality frame_reachable_static_sites:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  ~ctx_has_dalloca C ==>
+  frame_sites (\site. F) stk PG G s /\ saved_sites (\site. F) stk
+Proof
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
+  >- simp[frame_sites_def, param_sites_def, prov_sites_def, saved_sites_def]
+  >- (rpt strip_tac >> gvs[] >>
+      `inst.inst_opcode <> DALLOCA` by metis_tac[frame_reachable_dalloca] >>
+      metis_tac[frame_sites_step])
+  >- (rpt strip_tac >> gvs[] >>
+      `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> ALLOCA` by
+        (Cases_on `inst.inst_opcode` >> gvs[is_terminator_def]) >>
+      `s'.vs_allocas = s.vs_allocas` by
+        (gvs[step_inst_non_invoke] >> metis_tac[step_inst_base_preserves_allocas]) >>
+      metis_tac[frame_sites_transport, frame_sites_entry])
+  >- (rpt strip_tac >> gvs[saved_sites_def] >> metis_tac[frame_sites_call]) >>
+  rpt strip_tac >> gvs[saved_sites_def] >> metis_tac[frame_sites_return]
+QED
+
 Theorem ld_frame_reachable_prov_site_bound:
   frame_reachable vs C stk PG G tn fn inst s /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -238,8 +259,8 @@ Proof
   `alloca_inv s /\ EVERY (\f. alloca_inv f.cf_state) stk` by
     metis_tac[ld_frame_reachable_empty_alloca_inv] >>
   `cache_has_site s (b,sz) \/ saved_has_site stk (b,sz)` by
-    (irule frame_provenance_owner >> qexistsl_tac [`G`, `PG`, `C`, `fn`,
-       `inst`, `0`, `tn`, `v`, `vs`] >> simp[]) >>
+    (drule_all_then strip_assume_tac frame_reachable_static_sites >>
+     fs[frame_sites_def, prov_sites_def] >> metis_tac[]) >>
   drule frame_reachable_occurrence_lift >> strip_tac >>
   drule ld_occ_saved_frontiers >> strip_tac >>
   gvs[cache_has_site_def, saved_has_site_def]
