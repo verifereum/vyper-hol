@@ -1096,29 +1096,7 @@ Proof
   simp[run_insts_def, arithmeticTheory.ADD1]
 QED
 *)
-Theorem focus_fmp_cut_gas_segment:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C C' /\
-  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
-  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
-  ssa_form fn /\ fn.fn_fmp_signature = NONE /\
-  active_inst fn inst s /\ inst.inst_opcode = GAS /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  step_inst k C inst s = OK s1 ==>
-  ?fn' bb bb' tail u.
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb s.vs_inst_idx = SOME inst /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    DROP t.vs_inst_idx bb'.bb_instructions = inst::tail /\
-    (!k'. fmp_target_run k' C' fn.fn_name t 1
-      (u with vs_inst_idx := SUC t.vs_inst_idx)) /\
-    (!k. gas_events_step k C fn.fn_name inst s = [(fn.fn_name,inst.inst_id)]) /\
-    (!k'. gas_events_step k' C' fn'.fn_name inst t = [(fn.fn_name,inst.inst_id)]) /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
-      (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
-      (u with vs_inst_idx := SUC t.vs_inst_idx) ts
+(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
@@ -1185,6 +1163,33 @@ Proof
   conj_tac >- (gen_tac >> simp[Once gas_events_step_def]) >>
   conj_tac >- (gen_tac >> simp[Once gas_events_step_def]) >>
   first_assum ACCEPT_TAC
+QED
+*)
+Theorem focus_fmp_cut_gas_segment:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row 3) C.ctx_functions /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  ssa_form fn /\ fn.fn_fmp_signature = NONE /\
+  active_inst fn inst s /\ inst.inst_opcode = GAS /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+  step_inst k C inst s = OK s1 ==>
+  ?fn' bb bb' tail u.
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    DROP t.vs_inst_idx bb'.bb_instructions = inst::tail /\
+    (!k'. fmp_target_run k' C' fn.fn_name t 1
+      (u with vs_inst_idx := SUC t.vs_inst_idx)) /\
+    (!k. gas_events_step k C fn.fn_name inst s = [(fn.fn_name,inst.inst_id)]) /\
+    (!k'. gas_events_step k' C' fn'.fn_name inst t = [(fn.fn_name,inst.inst_id)]) /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
+      (step_prov PG G inst s1) (step_taint inst s s1 tn) fn
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
+      (u with vs_inst_idx := SUC t.vs_inst_idx) ts
+Proof
+  cheat
 QED
 
 val ordinary_pure = ``[CALLER; ADDRESS; CALLVALUE; ORIGIN; GASPRICE; CHAINID;

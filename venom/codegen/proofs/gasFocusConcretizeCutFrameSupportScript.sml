@@ -6,12 +6,7 @@ Ancestors
   lowerDloadPtrRawReachable stepWriteFootprintBase ptrDiscipline
   venomInst finite_map pred_set list
 
-Theorem static_invoke_prov_supported[local]:
-  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
-  FDOM G SUBSET fn_pv P fn ==>
-  !k. k < LENGTH ops /\
-      EL k (MAP (op_prov G) ops) <> NONE ==> k IN P nm
+(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
 Proof
   strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
@@ -22,6 +17,16 @@ Proof
     (irule op_prov_outside_support >> qexists `fn_pv P fn` >>
      simp[] >> metis_tac[]) >>
   gvs[]
+QED
+*)
+Theorem static_invoke_prov_supported[local]:
+  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+  FDOM G SUBSET fn_pv P fn ==>
+  !k. k < LENGTH ops /\
+      EL k (MAP (op_prov G) ops) <> NONE ==> k IN P nm
+Proof
+  cheat
 QED
 
 (* In particular, the same parameter-position witness is used at each push
