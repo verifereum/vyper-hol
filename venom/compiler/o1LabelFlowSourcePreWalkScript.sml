@@ -45,7 +45,20 @@ Proof
   metis_tac[simplify_cfg_fn_codecopy_runtime_begin]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+Theorem o1_pre_walk_seed_free_flow:
+  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
+    SOME (unit', s') /\
+  o1_ctx_shape unit.cu_context /\
+  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s /\
+  o1_source_unit_ok unit /\ unit_defs_reach_uses unit /\
+  unit_fmp_unsealed unit /\ label_flow_ok unit.cu_context /\
+  (!f i. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) ==>
+    ~MEM (Label "code_end") i.inst_operands) ==>
+  !f i. MEM f unit'.cu_context.ctx_functions /\ MEM i (fn_insts f) ==>
+    ~MEM (Label "code_end") i.inst_operands /\
+    i.inst_opcode <> CODESIZE /\
+    (i.inst_opcode = CODECOPY ==>
+     ?dst sz. i.inst_operands = [dst; Label "runtime_begin"; sz])
 Proof
   strip_tac >> drule o1_pre_walk_runs >> strip_tac >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `pass` |-> `CFP_Simple VP_SimplifyCFG`,
@@ -67,22 +80,4 @@ Proof
   qexists_tac `unit.cu_context` >>
   gvs[o1_ctx_shape_def, o1_source_unit_ok_def, unit_defs_reach_uses_def,
       EVERY_MEM] >> metis_tac[]
-QED
-*)
-Theorem o1_pre_walk_seed_free_flow:
-  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
-    SOME (unit', s') /\
-  o1_ctx_shape unit.cu_context /\
-  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s /\
-  o1_source_unit_ok unit /\ unit_defs_reach_uses unit /\
-  unit_fmp_unsealed unit /\ label_flow_ok unit.cu_context /\
-  (!f i. MEM f unit.cu_context.ctx_functions /\ MEM i (fn_insts f) ==>
-    ~MEM (Label "code_end") i.inst_operands) ==>
-  !f i. MEM f unit'.cu_context.ctx_functions /\ MEM i (fn_insts f) ==>
-    ~MEM (Label "code_end") i.inst_operands /\
-    i.inst_opcode <> CODESIZE /\
-    (i.inst_opcode = CODECOPY ==>
-     ?dst sz. i.inst_operands = [dst; Label "runtime_begin"; sz])
-Proof
-  cheat
 QED
