@@ -1421,7 +1421,7 @@ Theorem target_subscript_continuation:
        lookup_scopes id ee.scopes = SOME entry /\
        evaluate_subscripts entry.type entry.value path = INL v)) /\
   type_place_target env bt = SOME bvt /\
-  subscript_vtype bvt e = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\ (!ts. bvt <> Type (TupleT ts)) /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
   lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
   target_subscript_suffix cenv e rb ix sn = (op,sb) /\
@@ -1618,7 +1618,7 @@ Theorem target_subscript_local_live_continuation:
     expr_vv_case nocalls ctx func cenv cx e) /\
   target_root bt = NameTarget id /\
   type_place_target env bt = SOME bvt /\
-  subscript_vtype bvt e = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\ (!ts. bvt <> Type (TupleT ts)) /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
   lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
   target_subscript_suffix cenv e rb ix sn = (op,sb) /\
@@ -1665,7 +1665,7 @@ Theorem target_subscript_local_pop_continuation:
     expr_vv_case nocalls ctx func cenv cx e) /\
   target_root bt = NameTarget id /\
   type_place_target env bt = SOME bvt /\
-  subscript_vtype bvt e = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\ (!ts. bvt <> Type (TupleT ts)) /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
   lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
   target_subscript_suffix cenv e rb ix sn = (op,sb) /\
