@@ -1,6 +1,7 @@
 (* Block-local allocation windows in the runtime compiler's emitted code. *)
 Theory runtimePeakMemoryCode
 Ancestors
+  loweringShapeDefs loweringStateRelDefs stmtLowering
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
   dallocaCreateGeometry loweringBudgetAccountCodes
@@ -15,6 +16,63 @@ Definition dalloca_windows_def:
       ?prefix chunk suffix k.
         insts = prefix ++ chunk ++ suffix /\
         j = LENGTH prefix + k /\ k < LENGTH chunk /\ window chunk k
+End
+
+Definition dalloca_region_at_def:
+  dalloca_region_at window bbs bb j <=>
+    (?prefix chunk suffix k.
+       bb.bb_instructions = prefix ++ chunk ++ suffix /\
+       j = LENGTH prefix + k /\ k < LENGTH chunk /\ window chunk k) \/
+    (?mids bk r. extend_restore_ok bbs bb j mids bk r)
+End
+
+Definition function_dalloca_windows_def:
+  function_dalloca_windows window fn <=>
+    (!bb j. MEM bb fn.fn_blocks /\ j < LENGTH bb.bb_instructions /\
+        (EL j bb.bb_instructions).inst_opcode = DALLOCA ==>
+      dalloca_region_at window fn.fn_blocks bb j) /\
+    (!bk r. MEM bk fn.fn_blocks /\ r < LENGTH bk.bb_instructions /\
+        (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 a mids. extend_restore_ok fn.fn_blocks b0 a mids bk r)
+End
+
+(* Statement compilation certifies newly emitted instructions. A later
+   compilation step may keep the witnesses by using only its enclosing
+   loop targets and labels fresh at that step. *)
+Definition emits_dalloca_regions_def:
+  emits_dalloca_regions window ce lc m <=>
+    !st x st'. compile_state_ok st /\ m st = (x,st') /\
+      EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+        (get_successors i)) (state_insts st) /\
+      (!lbl. ce.ce_ctor_exit_label = SOME lbl ==>
+        lbl NOTIN compiler_labels_future st.cs_next_label) /\
+      (case lc of NoLoop => T
+       | InLoop brk cont =>
+           brk NOTIN compiler_labels_future st.cs_next_label /\
+           cont NOTIN compiler_labels_future st.cs_next_label) ==>
+    (!bb j. MEM bb (all_blocks st') /\ j < LENGTH bb.bb_instructions /\
+        (~MEM bb (all_blocks st) /\
+         (bb.bb_label = st.cs_current_bb ==> LENGTH st.cs_current_insts <= j)) /\
+        (EL j bb.bb_instructions).inst_opcode = DALLOCA ==>
+      (?prefix chunk suffix k.
+         bb.bb_instructions = prefix ++ chunk ++ suffix /\
+         j = LENGTH prefix + k /\ k < LENGTH chunk /\ window chunk k) \/
+      (?mids bk r. extend_restore_ok (all_blocks st') bb j mids bk r /\
+        (bb <> bk ==>
+          EVERY (\b. b.bb_label IN
+            compiler_labels_future st.cs_next_label) (bk::mids) /\
+          EVERY (\b. MEM b st'.cs_blocks) (bb::mids)))) /\
+    (!bk r. MEM bk (all_blocks st') /\ r < LENGTH bk.bb_instructions /\
+        (~MEM bk (all_blocks st) /\
+         (bk.bb_label = st.cs_current_bb ==> LENGTH st.cs_current_insts <= r)) /\
+        (EL r bk.bb_instructions).inst_opcode = SETFMP ==>
+      ?b0 a mids. extend_restore_ok (all_blocks st') b0 a mids bk r /\
+        (b0.bb_label = st.cs_current_bb /\ LENGTH st.cs_current_insts <= a \/
+         b0.bb_label IN compiler_labels_future st.cs_next_label) /\
+        (b0 <> bk ==>
+          EVERY (\b. b.bb_label IN
+            compiler_labels_future st.cs_next_label) (bk::mids) /\
+          EVERY (\b. MEM b st'.cs_blocks) (b0::mids)))
 End
 
 Theorem dalloca_windows_empty[simp]:
@@ -561,6 +619,108 @@ Proof
   `compiler_dalloca_windows window sd` by
     gvs[compiler_dalloca_windows_def, dalloca_windows_append] >>
   metis_tac[dalloca_windows_check_create_result, preserves_dalloca_windows_def]
+QED
+
+Theorem extend_restore_excludes_effect[local]:
+  extend_restore_ok bbs b0 a mids bk r /\
+  a < j /\ j < LENGTH b0.bb_instructions /\
+  MEM (EL j b0.bb_instructions).inst_opcode
+    [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  (!k. a < k /\ k <= j ==> (EL k b0.bb_instructions).inst_opcode <> SETFMP) ==>
+  F
+Proof
+  strip_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [loweringCallBudgetHistoryTheory.extend_restore_ok_def, LET_THM]) >>
+  `j - SUC a < LENGTH (DROP (SUC a) b0.bb_instructions) /\
+   j - SUC a + SUC a = j` by (simp[] >> decide_tac) >>
+  Cases_on `b0 = bk` >> FULL_SIMP_TAC bool_ss [EVERY_APPEND]
+  >- (`j < r` by (CCONTR_TAC >> fs[] >> metis_tac[NOT_LESS]) >>
+      qpat_x_assum `EVERY (\i. ~MEM _ i.inst_outputs /\ _) (TAKE _ _)`
+        (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+      disch_then (qspec_then `j - SUC a` mp_tac) >>
+      fs[EL_TAKE, EL_DROP] >> metis_tac[]) >>
+  qpat_x_assum `EVERY (\i. ~MEM _ i.inst_outputs /\ _) (DROP _ _)`
+    (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  disch_then (qspec_then `j - SUC a` mp_tac) >>
+  fs[EL_DROP] >> metis_tac[]
+QED
+
+Theorem strict_chunks_exclude_restores:
+  function_dalloca_windows
+    (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k) fn /\
+  (!bb. MEM bb fn.fn_blocks ==>
+    dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+      create_copy_dalloca_chunk chunk k) bb.bb_instructions) /\
+  MEM i (fn_insts fn) ==> i.inst_opcode <> SETFMP
+Proof
+  strip_tac >> strip_tac >>
+  drule venomFnInstsProofsTheory.fn_insts_mem_block >> strip_tac >>
+  qpat_x_assum `MEM i bb.bb_instructions`
+    (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  qpat_x_assum `function_dalloca_windows _ _`
+    (mp_tac o CONJUNCT2 o REWRITE_RULE [function_dalloca_windows_def]) >>
+  disch_then (qspecl_then [`bb`, `n`] mp_tac) >>
+  impl_tac >- fs[] >> strip_tac >>
+  `MEM b0 fn.fn_blocks /\ a < LENGTH b0.bb_instructions /\
+   (EL a b0.bb_instructions).inst_opcode = DALLOCA` by
+    (fs[loweringCallBudgetHistoryTheory.extend_restore_ok_def] >> metis_tac[]) >>
+  qpat_x_assum `!bb. _ ==> dalloca_windows _ _`
+    (drule_then (mp_tac o BETA_RULE o Q.SPEC `a` o REWRITE_RULE [dalloca_windows_def])) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choosel_then [`prefix`, `chunk`, `suffix`, `k`]
+    (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
+  `?m. k < m /\ m < LENGTH chunk /\
+      MEM (EL m chunk).inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+      !l. k < l /\ l <= m ==> (EL l chunk).inst_opcode <> SETFMP` by
+    (Cases_on `raw_call_dalloca_chunk chunk k`
+     >- (gvs[raw_call_dalloca_chunk_def] >> qexists_tac `3` >>
+         simp[mk_inst_def] >> rpt strip_tac >>
+         `l = 2 \/ l = 3` by decide_tac >> gvs[mk_inst_def]) >>
+     `create_copy_dalloca_chunk chunk k` by metis_tac[] >>
+     drule create_copy_dalloca_chunk_opcodes >> strip_tac >>
+     `LENGTH chunk = 12` by
+       (qpat_assum `MAP _ chunk = _`
+          (mp_tac o AP_TERM ``LENGTH:opcode list -> num``) >> simp[]) >>
+     qexists_tac `11` >> simp[] >>
+     `!l. l < 12 ==> (EL l chunk).inst_opcode = EL l (MAP (\i. i.inst_opcode) chunk)` by
+       simp[EL_MAP] >>
+     conj_tac >- fs[] >> rpt strip_tac >>
+     `l = 6 \/ l = 7 \/ l = 8 \/ l = 9 \/ l = 10 \/ l = 11` by decide_tac >>
+     gvs[]) >>
+  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`, `bk` |-> `bb`, `r` |-> `n`,
+    `j` |-> `LENGTH (prefix:instruction list) + m`] extend_restore_excludes_effect) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt conj_tac
+     >- decide_tac
+     >- (simp[] >> decide_tac)
+     >- (fs[EL_APPEND_EQN] >> metis_tac[]) >>
+     qx_gen_tac `j` >> strip_tac >>
+     `LENGTH prefix <= j /\ j < LENGTH prefix + LENGTH chunk /\
+      k < j - LENGTH prefix /\ j - LENGTH prefix <= m` by decide_tac >>
+     simp[EL_APPEND_EQN] >> metis_tac[]) >>
+  simp[]
+QED
+
+Theorem active_inst_dalloca_regions:
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ i.inst_opcode = DALLOCA /\
+  function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+    create_copy_dalloca_chunk chunk k \/ create_blueprint_dalloca_chunk chunk k) fn ==>
+  raw_call_dalloca_window fn i s \/ create_copy_dalloca_window fn i s \/
+  create_blueprint_dalloca_window fn i s \/ extend_dalloca_window fn i s
+Proof
+  strip_tac >> drule_all active_inst_block_lookup >> strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+   i = EL s.vs_inst_idx bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  qpat_x_assum `function_dalloca_windows _ _`
+    (assume_tac o CONJUNCT1 o REWRITE_RULE [function_dalloca_windows_def]) >>
+  first_x_assum (qspecl_then [`bb`, `s.vs_inst_idx`] mp_tac) >>
+  (impl_tac >- fs[]) >>
+  simp[dalloca_region_at_def] >> strip_tac >>
+  metis_tac[raw_call_dalloca_chunk_to_window, create_copy_dalloca_chunk_to_window,
+            create_blueprint_dalloca_chunk_to_window, ADD_COMM,
+            loweringCallBudgetHistoryTheory.extend_dalloca_window_def]
 QED
 
 Theorem active_inst_dalloca_windows_with_blueprint:
