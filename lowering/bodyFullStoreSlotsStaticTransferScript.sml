@@ -153,8 +153,10 @@ Proof
   strip_tac >>
   gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
       decodeAbortDefsTheory.operand_only_opcode_def] >>
-  gvs[step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, exec_pure3_def,
-      exec_read1_def, AllCaseEqs(), LET_THM, mload_def]
+  gvs[step_inst_base_opcode_eqs] >>
+  gvs[exec_pure1_def, exec_pure2_def, exec_pure3_def, exec_read1_def,
+      LET_THM, mload_def] >>
+  gvs[AllCaseEqs()]
 QED
 
 Triviality pure_decode_run_static:
