@@ -1,10 +1,8 @@
 name: bytecode-fuzz
 
-# Random programs compiled natively and by the patched pinned Vyper
-# (tools/bytecode_fuzz.py). Each scheduled run uses a new seed, its run number;
-# a divergence or runner error fails the run and keeps the programs as an
-# artefact. Byte mismatches outside supported_program are reported as
-# `outside` and don't fail it.
+# To regenerate a run's corpus, use its commit and the `seed` and `generated`
+# values from the fuzz summary as `--seed` and `--count`.
+# Byte mismatches outside supported_program are reported as `outside` and don't fail the run.
 on:
   schedule:
     - cron: '23 4 * * *'
@@ -68,13 +66,4 @@ jobs:
         run: |
           PATH="$RUNNER_TEMP/vyper-patched/venv/bin:$PATH" \
             python3 tools/bytecode_fuzz.py --count "$COUNT" --seed "$SEED" \
-            --jobs "$(nproc)" --minimize --out "$RUNNER_TEMP/fuzz"
-
-      - name: Upload the programs that did not pass
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: bytecode-fuzz-${{ github.run_number }}
-          path: ${{ runner.temp }}/fuzz
-          if-no-files-found: ignore
-          retention-days: 30
+            --jobs "$(nproc)" --out "$RUNNER_TEMP/fuzz"
