@@ -7,6 +7,20 @@ Ancestors
   fmpLowerProps fmpReclaimDefs fmpWfDefs venomInst venomWf
   list rich_list finite_map
 
+Theorem fmp_cover_tidx_no_setfmp[local]:
+  EVERY (\inst. inst.inst_opcode <> SETFMP) xs /\ n <= LENGTH xs ==>
+  fmp_stage_tidx plan NONE lbl xs n =
+    SUM (GENLIST (\j. (if (lbl,j) IN FDOM plan then 1 else 0) +
+                      (if (EL j xs).inst_opcode = DALLOCA then 4 else 1)) n)
+Proof
+  Induct_on `n` >- simp[fmp_stage_tidx_def] >>
+  strip_tac >>
+  `(EL n xs).inst_opcode <> SETFMP` by fs[EVERY_EL] >>
+  `n <= LENGTH xs` by decide_tac >>
+  first_x_assum (drule_then assume_tac) >>
+  fs[fmp_stage_tidx_def, GENLIST, SUM_SNOC]
+QED
+
 Theorem fmp_cover_walk_interval[local]:
   fmp_lower_indexed infos ctx runner lbl 0 s rs xs = SOME (out,left,s') /\
   EVERY (\inst. inst.inst_opcode <> SETFMP) xs /\
@@ -21,33 +35,66 @@ Theorem fmp_cover_walk_interval[local]:
    MEM (EL idx xs).inst_opcode [DALLOCA; RETPC_PARAM]) ==>
   i < LENGTH out /\ P (EL i out).inst_opcode
 Proof
-  rpt strip_tac >>
+  strip_tac >>
   drule fmp_control_walk_suffix >>
   disch_then (qspecl_then [`plan`, `idx`] mp_tac) >> simp[] >>
   strip_tac >>
   `DROP idx xs = EL idx xs :: DROP (SUC idx) xs` by simp[DROP_CONS_EL] >>
   qpat_x_assum `DROP idx xs = _` SUBST_ALL_TAC >>
-  qmatch_asmsub_abbrev_tac `SOME (tail,left,s')` >>
+  `idx <= LENGTH xs /\ SUC idx <= LENGTH xs` by decide_tac >>
   `fmp_stage_tidx plan NONE lbl xs (SUC idx) =
    fmp_stage_tidx plan NONE lbl xs idx +
-   (if (lbl,idx) IN FDOM plan then 1 else 0) +
-   (if (EL idx xs).inst_opcode = DALLOCA then 4 else 1)` by
-    simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>
-  `i - fmp_stage_tidx plan NONE lbl xs idx < LENGTH tail /\
-   P (EL (i - fmp_stage_tidx plan NONE lbl xs idx) tail).inst_opcode` by
+   ((if (lbl,idx) IN FDOM plan then 1 else 0) +
+    (if (EL idx xs).inst_opcode = DALLOCA then 4 else 1))` by
+    simp[fmp_cover_tidx_no_setfmp, GENLIST, SUM_SNOC] >>
+  qmatch_asmsub_abbrev_tac `SOME (tail,left,s')` >>
+  `DROP (fmp_stage_tidx plan NONE lbl xs idx) out = tail` by
+    simp[fmp_cover_tidx_no_setfmp, Abbr `tail`] >>
+  qabbrev_tac `pos = fmp_stage_tidx plan NONE lbl xs idx` >>
+  `i - pos < LENGTH tail /\ P (EL (i - pos) tail).inst_opcode` by
     (drule fmp_cover_walk_chunk >>
-     disch_then (qspecl_then [`i - fmp_stage_tidx plan NONE lbl xs idx`, `plan`, `P`] mp_tac) >>
-     simp[] >> (impl_tac >- (conj_tac >- (Cases_on `(EL idx xs).inst_opcode = DALLOCA` >>
-       Cases_on `(lbl,idx) IN FDOM plan` >> gvs[]) >> strip_tac >>
-       `i = fmp_stage_tidx plan NONE lbl xs idx +
-         (if (lbl,idx) IN FDOM plan then 1 else 0)` by
-         (Cases_on `(lbl,idx) IN FDOM plan` >> gvs[]) >> fs[])) >> simp[]) >>
-  gvs[fmp_stage_tidx_def, Abbr `tail`] >>
-  qmatch_asmsub_abbrev_tac `P (EL (i - pos) (DROP pos out)).inst_opcode` >>
-  `i - pos + pos = i` by fs[] >>
-  `EL (i-pos) (DROP pos out) = EL i out` by
-    (qspecl_then [`i-pos`, `pos`, `out`] mp_tac listTheory.EL_DROP >> simp[]) >>
-  fs[]
+     disch_then (qspecl_then [`i - pos`, `plan`, `P`] mp_tac) >>
+     simp[] >>
+     (impl_tac >-
+        (Cases_on `(lbl,idx) IN FDOM plan` >>
+         Cases_on `(EL idx xs).inst_opcode = DALLOCA` >> fs[])) >>
+     simp[]) >>
+  qpat_x_assum `DROP pos out = tail` (SUBST_ALL_TAC o SYM) >>
+  `i < LENGTH out` by (fs[LENGTH_DROP] >> decide_tac) >>
+  `i - pos + pos = i` by decide_tac >>
+  fs[listTheory.EL_DROP]
+QED
+
+(* Once the unchanged prefix is passed, erased instructions in the suffix
+   can stop the index from growing, but cannot take it below the cutoff. *)
+Theorem fmp_cover_tidx_prefix[local]:
+  EVERY (\x. ~MEM x.inst_opcode [DALLOCA; SETFMP]) prefix /\
+  (!j. j < LENGTH prefix ==> FLOOKUP plan (lbl,j) = NONE) ==>
+  (!n. n <= LENGTH prefix ==>
+       fmp_stage_tidx plan NONE lbl (prefix ++ suffix) n = n) /\
+  (!n. LENGTH prefix <= n ==>
+       LENGTH prefix <= fmp_stage_tidx plan NONE lbl (prefix ++ suffix) n)
+Proof
+  strip_tac >> conj_tac
+  >- (Induct >- simp[fmp_stage_tidx_def] >> strip_tac >>
+      `n < LENGTH prefix` by decide_tac >>
+      `fmp_stage_tidx plan NONE lbl (prefix ++ suffix) n = n` by fs[] >>
+      `FLOOKUP plan (lbl,n) = NONE` by fs[] >>
+      `~((lbl,n) IN FDOM plan)` by fs[FLOOKUP_DEF] >>
+      `~MEM (EL n (prefix ++ suffix)).inst_opcode [DALLOCA; SETFMP]` by
+        (simp[EL_APPEND1] >> fs[EVERY_EL]) >>
+      `fmp_stage_tidx plan NONE lbl (prefix ++ suffix) (SUC n) =
+       SUC (fmp_stage_tidx plan NONE lbl (prefix ++ suffix) n)` by
+        (irule fmp_stage_tidx_suc >> fs[]) >>
+      fs[]) >>
+  rpt strip_tac >>
+  `EVERY (\x. x.inst_opcode <> SETFMP) prefix` by fs[EVERY_MEM] >>
+  `LENGTH prefix <= fmp_erased_index (prefix ++ suffix) n` by
+    simp[fmpRestoreErasePlanTheory.fmp_erased_index_kept_prefix] >>
+  `fmp_erased_index (prefix ++ suffix) n <=
+   fmp_stage_tidx plan NONE lbl (prefix ++ suffix) n` by
+    simp[fmpRestoreEraseTheory.fmp_erased_index_def, fmp_control_tidx_lower] >>
+  decide_tac
 QED
 
 Theorem fmp_cover_root_splice[local]:
@@ -78,32 +125,18 @@ Proof
   qabbrev_tac `q = \n. fmp_stage_tidx plan NONE lbl (users ++ old ++ suffix) n` >>
   `!n. fmp_stage_tidx plan (SOME (lbl,rp)) lbl (users ++ old ++ suffix) n =
     q n + (if rp <= n then 1 else 0)` by simp[Abbr `q`, fmp_stage_tidx_def] >>
-  `!n. n <= q n` by
-    (Induct >- simp[Abbr `q`, fmp_stage_tidx_def] >>
-     `q (SUC n) = q n + (if (lbl,n) IN FDOM plan then 1 else 0) +
-       (if (EL n (users ++ old ++ suffix)).inst_opcode = DALLOCA then 4 else 1)` by
-       simp[NoAsms, Abbr `q`, fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>
-     Cases_on `(lbl,n) IN FDOM plan` >>
-     Cases_on `(EL n (users ++ old ++ suffix)).inst_opcode = DALLOCA` >> fs[]) >>
-  `!n. n <= rp ==> q n = n` by
-    (Induct >- simp[Abbr `q`, fmp_stage_tidx_def] >> strip_tac >>
-     `n < LENGTH (users ++ old)` by fs[Abbr `rp`] >>
-     `(EL n (users ++ old ++ suffix)).inst_opcode <> DALLOCA` by
-       (qpat_x_assum `EVERY _ (users ++ old)` mp_tac >>
-        pure_rewrite_tac[EVERY_EL] >> disch_then (qspec_then `n` mp_tac) >>
-        simp[GSYM APPEND_ASSOC, EL_APPEND1]) >>
-     `FLOOKUP plan (lbl,n) = NONE` by fs[Abbr `rp`] >>
-     `q n = n` by fs[] >>
-     `~((lbl,n) IN FDOM plan)` by fs[FLOOKUP_DEF] >>
-     `q (SUC n) = q n + (if (lbl,n) IN FDOM plan then 1 else 0) +
-       (if (EL n (users ++ old ++ suffix)).inst_opcode = DALLOCA then 4 else 1)` by
-       simp[NoAsms, Abbr `q`, fmp_stage_tidx_def, GENLIST, SUM_SNOC] >> fs[]) >>
-  `idx <= q idx` by fs[] >>
-  `idx <= i` by (Cases_on `idx = 0` >> fs[]) >>
+  `(!n. n <= rp ==> q n = n) /\ (!n. rp <= n ==> rp <= q n)` by
+    (unabbrev_all_tac >>
+     BETA_TAC >> pure_rewrite_tac[GSYM LENGTH_APPEND, listTheory.APPEND_ASSOC] >>
+     irule fmp_cover_tidx_prefix >> simp[]) >>
+  `q 0 = 0` by simp[Abbr `q`, fmp_stage_tidx_def] >>
+  `q idx <= i` by (Cases_on `idx = 0` >> fs[]) >>
   Cases_on `i < LENGTH users`
-  >- (`idx < rp /\ SUC idx <= rp` by fs[Abbr `rp`] >>
+  >- (`i < rp` by fs[Abbr `rp`] >>
+      `idx < rp` by (spose_not_then assume_tac >> `rp <= q idx` by fs[] >> decide_tac) >>
+      `SUC idx <= rp` by decide_tac >>
       `q idx = idx /\ q (SUC idx) = SUC idx` by fs[] >>
-      `i = idx` by (Cases_on `rp <= SUC idx` >> fs[Abbr `rp`]) >>
+      `i = idx` by (Cases_on `rp <= SUC idx` >> fs[] >> decide_tac) >>
       `i < LENGTH (users ++ old ++ tail) /\
        P (EL i (users ++ old ++ tail)).inst_opcode` by
         (qpat_x_assum `!k h. _` (qspecl_then [`idx`, `i`] mp_tac) >>
