@@ -77,7 +77,14 @@ Proof
   simp[occurrence_sites_step_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, batch 6f99eb51 repeated tactic-timeout
+Theorem ricf_execution_log_scalar[local]:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = LOG /\
+  inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
+  MEM op (sizeop::tops) /\ eval_operand op s = SOME x ==>
+  eval_operand op t = SOME x
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -89,7 +96,7 @@ Proof
     metis_tac[frame_reachable_prov_support] >>
   `fn_ptr_ok P fn /\ taint_ok fn tn inst s /\ MEM inst (fn_insts fn)` by
     metis_tac[EVERY_MEM, ptr_discipline_def, active_inst_mem_fn_insts] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >>
      rename1 `FLOOKUP G vv` >> Cases_on `FLOOKUP G vv` >> simp[] >>
@@ -109,18 +116,6 @@ Proof
   drule_all ricf_opaque_frame_operand >> strip_tac >>
   gvs[ricf_opaque_value_agree_def, ricf_is_zero_prov_def,
     ricf_value_agree_def, ld_value_agree_def, word_agree_except_empty]
-QED
-*)
-Theorem ricf_execution_log_scalar[local]:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = LOG /\
-  inst.inst_operands = Lit tc :: REVERSE (addr::sizeop::tops) /\
-  MEM op (sizeop::tops) /\ eval_operand op s = SOME x ==>
-  eval_operand op t = SOME x
-Proof
-  cheat
 QED
 
 Theorem ricf_execution_log_operands_next:

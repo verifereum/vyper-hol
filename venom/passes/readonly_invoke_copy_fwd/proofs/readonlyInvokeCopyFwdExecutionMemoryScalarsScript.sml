@@ -9,7 +9,17 @@ Ancestors
   internalReturnCopyFwdSim ptrDiscipline pointerConfinedDefs memLocDefs frameViewFacts
   venomExecProps venomState finite_map list pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
+Theorem ricf_execution_nonaddress_no_provenance:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets rt /\
+  ptr_discipline lo C vs /\ active_inst fn inst s /\
+  MEM op inst.inst_operands /\
+  ~is_pointer_preserving_op inst.inst_opcode /\
+  ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET;SETFMP] /\
+  (FILTER ($= op) inst.inst_operands = [op] ==>
+    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
+      ops.iao_ofst <> op) ==>
+  op_prov G op = NONE
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -21,28 +31,14 @@ Proof
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G vv` >>
      Cases_on `FLOOKUP G vv` >> simp[] >>
      `vv IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
      fs[MEM] >> gvs[ptr_use_ok_def] >> metis_tac[]) >>
   simp[]
-QED
-*)
-Theorem ricf_execution_nonaddress_no_provenance:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets rt /\
-  ptr_discipline lo C vs /\ active_inst fn inst s /\
-  MEM op inst.inst_operands /\
-  ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET] /\
-  (FILTER ($= op) inst.inst_operands = [op] ==>
-    !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
-      ops.iao_ofst <> op) ==>
-  op_prov G op = NONE
-Proof
-  cheat
 QED
 
 Theorem ricf_execution_nonaddress_value:
@@ -51,7 +47,7 @@ Theorem ricf_execution_nonaddress_value:
   ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM op inst.inst_operands /\
   ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET] /\
+  ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET;SETFMP] /\
   (FILTER ($= op) inst.inst_operands = [op] ==>
     !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
       ops.iao_ofst <> op) /\ eval_operand op s = SOME x ==>
@@ -79,7 +75,7 @@ Theorem ricf_execution_nonaddress_operand:
   ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM op inst.inst_operands /\ op_taint rt op = {} /\
   ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET] /\
+  ~MEM inst.inst_opcode [LT;GT;EQ;INVOKE;RET;RETFMP;DRET;SETFMP] /\
   (FILTER ($= op) inst.inst_operands = [op] ==>
     !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
       ops.iao_ofst <> op) /\ eval_operand op s = SOME x ==>

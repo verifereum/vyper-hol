@@ -15,7 +15,17 @@ Ancestors
   venomExecSemantics venomExecProofs venomExecProps venomInstProofs venomState venomInst
   finite_map words list pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
+Theorem ricf_execution_revert_forward:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H certificates E sites maps targets tn /\
+  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
+  ptr_discipline lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  in_revert_forward fn s /\ ricf_block_edit bb bb' /\
+  terminates (exec_block fuel C bb s) ==>
+  ?reason se. exec_block fuel C bb s = Abort reason se /\
+    !fuel' C'. ?te. exec_block fuel' C' bb' t = Abort reason te
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -55,7 +65,9 @@ Resume ricf_execution_revert_forward[copy]:
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`inst.inst_opcode = RETURNDATACOPY` by gvs[revert_forward_pair_def] >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   qpat_assum `revert_forward_pair _ _ _`
     (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
@@ -136,21 +148,6 @@ Resume ricf_execution_revert_forward[copy]:
 QED
 
 Finalise ricf_execution_revert_forward
-*)
-Theorem ricf_execution_revert_forward:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H certificates E sites maps targets tn /\
-  o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ vs.vs_allocas = FEMPTY /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  in_revert_forward fn s /\ ricf_block_edit bb bb' /\
-  terminates (exec_block fuel C bb s) ==>
-  ?reason se. exec_block fuel C bb s = Abort reason se /\
-    !fuel' C'. ?te. exec_block fuel' C' bb' t = Abort reason te
-Proof
-  cheat
-QED
 
 Theorem ricf_execution_point_revert_forward:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets

@@ -68,52 +68,6 @@ QED
 
 (* The observed callee exit may have its NOPs removed.  Restore the actual
    caller from that exact exit; only the callee's ignored index is erased. *)
-(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
-Proof
-  simp[ricf_execution_return_def] >> strip_tac >>
-  `frame_reachable vs C (f::stk) PG G tn fn inst sr` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
-  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
-  `inst.inst_opcode <> INVOKE` by
-    (strip_tac >>
-     qpat_x_assum `step_inst sfuel C inst sr = _` mp_tac >>
-     simp[Once step_inst_def, AllCaseEqs(), bind_outputs_def]) >>
-  `inst.inst_opcode = RET` by
-    (qpat_x_assum `step_inst sfuel C inst sr = _` mp_tac >>
-     simp[step_inst_non_invoke] >> strip_tac >>
-     drule step_inst_base_intret_opcodes >> simp[]) >>
-  drule_all ricf_execution_ret_boundary >>
-  disch_then (qspec_then `Ct` strip_assume_tac) >>
-  `rawte = tr` by
-    (qpat_x_assum `step_inst tfuel Ct inst tr = _` mp_tac >>
-     qpat_x_assum `step_inst sfuel Ct inst tr = _` mp_tac >>
-     simp[step_inst_non_invoke]) >>
-  `execution_equiv {} tr te` by metis_tac[] >>
-  `occ_frame_reachable vs C (f::stk) PG G tn fn inst sr
-    n a (u::U) B HP H` by
-    fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-  drule_all ricf_analyzed_origins_return >> strip_tac >>
-  `s'.vs_current_bb =
-    (adopt_return_fmp ret (merge_callee_state f.cf_state se)).vs_current_bb` by
-    (irule bind_outputs_preserves >> simp[update_var_def] >> metis_tac[]) >>
-  `s'.vs_current_bb = f.cf_state.vs_current_bb` by
-    gvs[adopt_return_fmp_def, merge_callee_state_def] >>
-  drule_all ricf_history_certificates_return >> strip_tac >>
-  drule_all ricf_execution_ret_restore >>
-  disch_then (qspec_then `Ct` strip_assume_tac) >>
-  `set (ricf_live_ledger (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
-      (ricf_phase_pop certificates)) SUBSET set (ricf_phase_pop certificates)` by
-    simp[ricf_live_ledger_subset] >>
-  drule_all ricf_execution_certificates_subset >> strip_tac >>
-  qexistsl_tac [`t'`,`n`,`history`,`certificates`] >> simp[] >> gvs[]
-QED
-*)
 Theorem ricf_execution_return_resume:
   ricf_execution_return vs C Ct mid_of log_of D a (u::U) B0 E0 outer_history outer_certificates current
     (sites::maps) (caller::targets) (f::stk) PG G tn fn ret se te /\
@@ -150,5 +104,49 @@ Theorem ricf_execution_return_resume:
         (ricf_phase_pop certificates)) E0 sites maps targets
       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
 Proof
-  cheat
+  simp[ricf_execution_return_def] >> strip_tac >>
+  `frame_reachable vs C (f::stk) PG G tn fn inst sr` by
+    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
+     metis_tac[occ_frame_reachable_projection]) >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
+    metis_tac[ptr_discipline_fn_ptr_ok] >>
+  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _ \/ _` drule >>
+     disch_then strip_assume_tac >> fs[]) >>
+  `inst.inst_opcode <> INVOKE` by
+    (strip_tac >>
+     qpat_x_assum `step_inst sfuel C inst sr = _` mp_tac >>
+     simp[Once step_inst_def, AllCaseEqs(), bind_outputs_def]) >>
+  `inst.inst_opcode = RET` by
+    (qpat_x_assum `step_inst sfuel C inst sr = _` mp_tac >>
+     simp[step_inst_non_invoke] >> strip_tac >>
+     drule step_inst_base_intret_opcodes >> simp[]) >>
+  drule_all ricf_execution_ret_boundary >>
+  disch_then (qspec_then `Ct` strip_assume_tac) >>
+  `rawte = tr` by
+    (qpat_x_assum `step_inst tfuel Ct inst tr = _` mp_tac >>
+     qpat_x_assum `step_inst sfuel Ct inst tr = _` mp_tac >>
+     simp[step_inst_non_invoke]) >>
+  `execution_equiv {} tr te` by metis_tac[] >>
+  `occ_frame_reachable vs C (f::stk) PG G tn fn inst sr
+    n a (u::U) B HP H` by
+    fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
+  drule_all ricf_analyzed_origins_return >> strip_tac >>
+  `s'.vs_current_bb =
+    (adopt_return_fmp ret (merge_callee_state f.cf_state se)).vs_current_bb` by
+    (irule bind_outputs_preserves >> simp[update_var_def] >> metis_tac[]) >>
+  `s'.vs_current_bb = f.cf_state.vs_current_bb` by
+    gvs[adopt_return_fmp_def, merge_callee_state_def] >>
+  drule_all ricf_history_certificates_return >> strip_tac >>
+  drule_all ricf_execution_ret_restore >>
+  disch_then (qspec_then `Ct` strip_assume_tac) >>
+  `set (ricf_live_ledger (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)
+      (ricf_phase_pop certificates)) SUBSET set (ricf_phase_pop certificates)` by
+    simp[ricf_live_ledger_subset] >>
+  drule_all ricf_execution_certificates_subset >> strip_tac >>
+  qexistsl_tac [`t'`,`n`,`history`,`certificates`] >> simp[] >> gvs[]
 QED

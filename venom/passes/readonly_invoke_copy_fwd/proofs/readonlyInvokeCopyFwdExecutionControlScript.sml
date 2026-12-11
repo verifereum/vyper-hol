@@ -12,7 +12,13 @@ Ancestors
   venomExecProofs venomExecSemantics venomState venomInst
   finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005992 proof
+Theorem ricf_execution_jnz_condition:
+  ricf_execution_invariant vs C D stk PG G tn fn inst s t
+    n a U B HP H ledger E sites maps targets tn /\
+  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = JNZ /\ MEM cond inst.inst_operands /\
+  eval_operand cond s = SOME value ==>
+  eval_operand cond t = SOME value
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -24,7 +30,8 @@ Proof
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `op_prov G cond = NONE` by
     (irule ld_scalar_no_provenance >>
      qexistsl_tac [`P`,`inst`,`fn_pv P fn`] >>
@@ -43,17 +50,6 @@ Proof
     (irule ld_value_agree_clean >> qexists_tac `sites` >>
      gvs[ricf_opaque_value_agree_def, ricf_is_zero_prov_def,
        ricf_value_agree_def]) >> gvs[]
-QED
-*)
-Theorem ricf_execution_jnz_condition:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = JNZ /\ MEM cond inst.inst_operands /\
-  eval_operand cond s = SOME value ==>
-  eval_operand cond t = SOME value
-Proof
-  cheat
 QED
 
 Theorem ricf_execution_revert:
