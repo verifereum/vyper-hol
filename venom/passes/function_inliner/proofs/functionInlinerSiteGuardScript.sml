@@ -1,5 +1,6 @@
 Theory functionInlinerSiteGuard
 Ancestors
+  fmpRestoreEraseProps
   taintAgree[qualified,ignore_grammar] contextActiveInstProps
   o1PassContract venomExecProofs venomInstProofs1 allocaFrontierBound
   functionInlinerSiteInv functionInlinerContract ptrDiscipline unitTransformDefs
@@ -422,23 +423,13 @@ Proof
   simp[]
 QED
 
-(* Proof before the SETFMP redraft - scratch break count, job 2004798 proof
-Proof
-  simp[fmp_free_ctx_def, pre_fmp_ops_def, EVERY_MEM] >>
-  metis_tac[active_inst_mem_fn_insts]
-QED
-*)
-(* TEMPORARILY CHEATED - scratch break count, c2 replay 2009364 metis_tac[active_inst_mem_fn_insts]
-Proof
-  simp[fmp_free_ctx_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
-  metis_tac[active_inst_mem_fn_insts]
-QED
-*)
 Theorem inl_active_pre_fmp:
   fmp_free_ctx C /\ MEM fn C.ctx_functions /\ active_inst fn i s ==>
-  pre_fmp_opcode i.inst_opcode
+  pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP
 Proof
-  cheat
+  simp[fmp_free_ctx_def, EVERY_MEM] >>
+  metis_tac[active_inst_mem_fn_insts,
+            fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode]
 QED
 
 Theorem guarded_pre_fmp_step:
@@ -451,7 +442,7 @@ QED
 
 Theorem inl_guarded_active_pre_fmp:
   guarded_frame_reachable vs C stk PG G tn fn i s /\ fmp_free_ctx C ==>
-  pre_fmp_opcode i.inst_opcode
+  pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP
 Proof
   strip_tac >> drule_then strip_assume_tac guarded_frame_reachable_members >>
   metis_tac[inl_active_pre_fmp]
