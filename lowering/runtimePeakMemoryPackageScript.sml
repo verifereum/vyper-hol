@@ -29,7 +29,8 @@ Theorem dalloca_windows_packaged_stmts:
     window
     (compile_stmts env lc rt fbody)
 Proof
-  cheat
+  strip_tac >> irule dalloca_windows_compile_stmts_no_extend >>
+  fs[compile_env_blueprint_free_def, compile_env_builtin_arity_def]
 QED
 
 Theorem runtime_blueprint_free_internal[local]:

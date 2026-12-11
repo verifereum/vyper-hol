@@ -4,7 +4,7 @@ Ancestors
   runtimePeakMemoryControl runtimePeakMemoryExprDispatch runtimePeakMemoryExpr
   runtimePeakMemoryStmtOps runtimePeakMemoryBuiltins runtimePeakMemoryArity runtimePeakMemorySourceGate
   runtimePeakMemoryCode runtimePeakMemoryAbi
-  entryStatementStoreCode stmtLowering exprLowering supportedStmtTraverse
+  entryStatementStoreCode stmtLowering exprLowering loweringShapeProps supportedStmtTraverse
   supportedExprTraverse compileEnv context emitHelper venomInst vyperAST list fragFuel
 
 Theorem dalloca_windows_bind_declare_local:
@@ -87,6 +87,117 @@ val compile_stmt_windows_tac =
     irule dalloca_windows_lower_value,
     irule dalloca_windows_compile_expr >> simp[],
     irule dalloca_windows_compile_place >> simp[]]);
+
+Theorem dalloca_windows_stmt_mapping_key[local]:
+  preserves_dalloca_windows window (cfn cenv (expr_type e) e) ==>
+  preserves_dalloca_windows window (lower_mapping_key cfn cenv kt e)
+Proof
+  strip_tac >> simp[lower_mapping_key_def, compile_bytestring_hash_def] >>
+  windows_tac []
+QED
+
+Theorem dalloca_windows_stmt_target_reference[local]:
+  !target. (!ct e. supported_target_exists ($= e) target ==>
+     preserves_dalloca_windows window (cfn cenv ct e)) ==>
+  preserves_dalloca_windows window (compile_target_reference cfn cenv target)
+Proof
+  `(!e:expr. T) /\
+   (!target. (!ct e. supported_target_exists ($= e) target ==>
+      preserves_dalloca_windows window (cfn cenv ct e)) ==>
+    preserves_dalloca_windows window (compile_target_reference cfn cenv target))`
+    suffices_by simp[] >>
+  ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
+  simp[compile_target_reference_def, supported_expr_exists_def] >> rpt strip_tac >>
+  windows_tac [dalloca_windows_indexing, dalloca_windows_stmt_mapping_key] >>
+  FIRST [irule dalloca_windows_lower_value, irule dalloca_windows_stmt_mapping_key] >>
+  first_assum irule >>
+  disj2_tac >> irule supported_expr_exists_root >> simp[]
+QED
+
+Theorem dalloca_windows_stmt_recheck_target[local]:
+  !checks. preserves_dalloca_windows window (compile_recheck_target cenv checks)
+Proof
+  Induct >> simp[compile_recheck_target_def, dalloca_windows_return] >>
+  PairCases >> simp[compile_recheck_target_def] >> windows_tac []
+QED
+
+Theorem dalloca_windows_stmt_clear_slot_words[local]:
+  !n off. opc <> DALLOCA ==>
+    preserves_dalloca_windows window (clear_slot_words opc slot off n)
+Proof
+  Induct >> simp[clear_slot_words_def, dalloca_windows_return] >>
+  rpt strip_tac >> windows_tac []
+QED
+
+Theorem dalloca_windows_stmt_store_empty_slots[local]:
+  (!cenv slot ty opc. opc <> DALLOCA ==>
+    preserves_dalloca_windows window (compile_store_empty_slots cenv slot ty opc)) /\
+  (!cenv slot tys off opc. opc <> DALLOCA ==>
+    preserves_dalloca_windows window (compile_clear_slot_members cenv slot tys off opc))
+Proof
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp[Once compile_store_empty_slots_def] >>
+  windows_tac [dalloca_windows_stmt_clear_slot_words, begin_slot_loop_def, end_slot_loop_def] >>
+  gvs[] >> first_assum irule >> simp[]
+QED
+
+Theorem dalloca_windows_compile_stmt_no_extend_mutual[local]:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) ==>
+  ((!ce lc ty s.
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_stmt_expr_exists blueprint_create_root s) /\
+    ~supported_stmt_expr_exists short_builtin_args s /\
+    ~stmt_has_extend s ==>
+    preserves_dalloca_windows window (compile_stmt ce lc ty s)) /\
+   (!ce lc ty ss.
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
+    (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_stmts_expr_exists blueprint_create_root ss) /\
+    ~supported_stmts_expr_exists short_builtin_args ss /\
+    ~EXISTS stmt_has_extend ss ==>
+    preserves_dalloca_windows window (compile_stmts ce lc ty ss)))
+Proof
+  strip_tac >> ho_match_mp_tac compile_stmt_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
+  gvs[stmt_has_extend_def, supported_stmt_expr_exists_def,
+      supported_assignment_exists_def, supported_assert_exists_def,
+      supported_raise_exists_def, supported_iterator_exists_def,
+      supported_expr_exists_def, supported_exprs_exists_every] >>
+  simp[Once compile_stmt_def] >>
+  compile_stmt_windows_tac >>
+  simp[dalloca_windows_stmt_store_empty_slots,
+       dalloca_windows_stmt_recheck_target] >>
+  (* Append compiles the full reference, including its index expressions. *)
+  TRY (irule dalloca_windows_stmt_target_reference >> rpt strip_tac >>
+       irule dalloca_windows_compile_expr >> simp[] >>
+       metis_tac[supported_target_contains_expr] >> NO_TAC) >>
+  (* Custom errors, logs, and tuple assignment need per-member exclusions. *)
+  TRY (qpat_assum `MEM _ _` (K ALL_TAC) >>
+       fs[EVERY_MEM] >> metis_tac[dalloca_windows_supported_tuple_member] >> NO_TAC) >>
+  (* List cons is in a live block; a declaration preserves the defaults. *)
+  FIRST [qmatch_goalsub_rename_tac `block_is_terminated _` >> metis_tac[],
+         qmatch_goalsub_rename_tac `compile_env_blueprint_free _` >>
+         `compile_env_blueprint_free ce` by metis_tac[] >>
+         fs[compile_env_blueprint_free_def]]
+QED
+
+Theorem dalloca_windows_compile_stmts_no_extend:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        compile_env_blueprint_free ce) /\ compile_env_builtin_arity ce /\
+  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+        ~supported_stmts_expr_exists blueprint_create_root ss) /\
+  ~supported_stmts_expr_exists short_builtin_args ss /\
+  ~EXISTS stmt_has_extend ss ==>
+  preserves_dalloca_windows window (compile_stmts ce lc ty ss)
+Proof
+  metis_tac[dalloca_windows_compile_stmt_no_extend_mutual]
+QED
 
 Theorem dalloca_windows_compile_stmt_mutual[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
