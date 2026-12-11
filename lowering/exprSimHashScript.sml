@@ -2557,14 +2557,6 @@ Proof
   qexistsl [`a`, `t`] >> simp[expr_exit_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >> irule vv_post_frame_intro >>
-  simp[vv_holds_def, vv_at_def, read_result_def, return_def] >>
-  disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >>
-  first_assum ACCEPT_TAC
-QED
-*)
 Theorem vv_post_allocated_memory_intro:
   post_value_type cenv e = expr_type e /\
   ~is_word_type (expr_type e) /\
@@ -2584,7 +2576,10 @@ Theorem vv_post_allocated_memory_intro:
   vv_post H ctx func cenv cx e es sa sb s0 es' (Value v)
     (LocatedValue (expr_type e) p) s
 Proof
-  cheat
+  strip_tac >> irule vv_post_frame_intro >>
+  simp[vv_holds_def, vv_at_def, read_result_def, return_def] >>
+  disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >>
+  first_assum ACCEPT_TAC
 QED
 
 (* Forced base-typed operands have the corresponding value type. *)
@@ -3801,7 +3796,7 @@ Proof
   irule (SRULE [vyperASTTheory.expr_type_def]
     (Q.INST [`e` |-> `Builtin (BaseT (BytesT (Dynamic 4))) MethodId [e]`]
       vv_post_allocated_memory_intro)) >>
-  simp[vyperASTTheory.expr_type_def, is_word_type_def,
+  simp[contextTheory.mk_ptr_def, vyperASTTheory.expr_type_def, is_word_type_def,
        vyperValueTheory.evaluate_type_def, expr_has_effect_thm] >>
   conj_tac
   >- (qexistsl [`sp.cs_next_id`, `w2n p`, `64`] >>

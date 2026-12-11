@@ -2802,7 +2802,7 @@ Proof
   qexists_tac `t` >>
   conj_tac >- (irule u2s_path_then >> qexists_tac `ready` >> simp[]) >>
   reverse conj_tac >- gvs[u2s_layout_def, u2s_end_def] >>
-  irule vv_post_allocated_memory_intro >> simp[] >>
+  irule vv_post_allocated_memory_intro >> simp[contextTheory.mk_ptr_def] >>
   qexistsl_tac [`sa.cs_next_id`, `b`, `sz + n`] >> simp[] >>
   qpat_x_assum `u2s_safe H _ _ _ _ _ _ _ _ _ _ _ t` mp_tac >>
   simp_tac (srw_ss()) [u2s_safe_def] >> rpt strip_tac >>
@@ -3048,7 +3048,6 @@ Proof
   reverse conj_tac >- metis_tac[expr_post_frame] >>
   irule (u2s_alloc_vv_frag |> Q.INST
     [`e` |-> `Builtin (BaseT (StringT n)) (Uint2Str n) [e]`]
-    |> ONCE_REWRITE_RULE [vv_post_located_mk_ptr]
     |> SRULE [vyperASTTheory.expr_type_def]) >>
   simp[vyperASTTheory.expr_type_def, is_word_type_def,
        vyperValueTheory.evaluate_type_def] >>
@@ -3143,7 +3142,6 @@ Proof
   mp_tac (u2s_alloc_vv_path |> Q.INST
     [`e` |-> `Builtin (BaseT (StringT n)) (Uint2Str n) [e]`, `op` |-> `x`,
      `sa` |-> `sm`, `fn` |-> `func`, `es` |-> `es'`, `tv` |-> `BaseTV (StringT n)`]
-    |> ONCE_REWRITE_RULE [vv_post_located_mk_ptr]
     |> SRULE [vyperASTTheory.expr_type_def]) >>
   impl_tac
   >- (simp[is_word_type_def, vyperValueTheory.evaluate_type_def,
