@@ -624,6 +624,16 @@ Proof
   simp[inliner_call_path_def] >> metis_tac[TC_CASES2_E]
 QED
 
+Theorem raw_prefix_no_setfmp:
+  raw_reachable vs C fn i s /\ ctx_wf C /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions ==> i.inst_opcode <> SETFMP
+Proof
+  strip_tac >> `MEM fn (reachable_ctx C).ctx_functions` by
+    metis_tac[raw_prefix_in_reachable_ctx] >>
+  drule raw_reachable_members >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem reachable_ctx_wf_of_ctx_wf:
   ctx_wf C ==> ctx_wf (reachable_ctx C)
 Proof
@@ -3007,7 +3017,10 @@ Proof
       `~is_label_operand (EL k' (FILTER (\op. ~is_label_op op)
          (TAKE (LENGTH i.inst_operands - 1) i.inst_operands)))` by
         (imp_res_tac EL_MEM >> fs[MEM_FILTER, inline_label_test_eq]) >>
-      fs[inst_wf_def, inst_shape_ok_def, label_positions_ok_def, is_read0_opcode_def]) >>
+      qabbrev_tac `op = EL k' (FILTER (\op. ~is_label_op op)
+        (TAKE (LENGTH i.inst_operands - 1) i.inst_operands))` >>
+      mp_tac (Q.INST [`id` |-> `0`, `v` |-> `EL k' outs`] inline_assign_syntax) >>
+      simp[mk_inst_def]) >>
   `i with <| inst_opcode := JMP; inst_operands := [Label r]; inst_outputs := [] |> =
    mk_inst i.inst_id JMP [Label r] []` by
       simp[mk_inst_def, instruction_component_equality] >>
