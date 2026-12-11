@@ -88,30 +88,14 @@ val compile_stmt_windows_tac =
     irule dalloca_windows_compile_expr >> simp[],
     irule dalloca_windows_compile_place >> simp[]]);
 
-Theorem dalloca_windows_stmt_mapping_key[local]:
-  preserves_dalloca_windows window (cfn cenv (expr_type e) e) ==>
-  preserves_dalloca_windows window (lower_mapping_key cfn cenv kt e)
-Proof
-  strip_tac >> simp[lower_mapping_key_def, compile_bytestring_hash_def] >>
-  windows_tac []
-QED
-
-Theorem dalloca_windows_stmt_target_reference[local]:
-  !target. (!ct e. supported_target_exists ($= e) target ==>
-     preserves_dalloca_windows window (cfn cenv ct e)) ==>
+Theorem dalloca_windows_target_reference_from_ptr[local]:
+  preserves_dalloca_windows window (compile_get_target_ptr cfn cenv target) ==>
   preserves_dalloca_windows window (compile_target_reference cfn cenv target)
 Proof
-  `(!e:expr. T) /\
-   (!target. (!ct e. supported_target_exists ($= e) target ==>
-      preserves_dalloca_windows window (cfn cenv ct e)) ==>
-    preserves_dalloca_windows window (compile_target_reference cfn cenv target))`
-    suffices_by simp[] >>
-  ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
-  simp[compile_target_reference_def, supported_expr_exists_def] >> rpt strip_tac >>
-  windows_tac [dalloca_windows_indexing, dalloca_windows_stmt_mapping_key] >>
-  FIRST [irule dalloca_windows_lower_value, irule dalloca_windows_stmt_mapping_key] >>
-  first_assum irule >>
-  disj2_tac >> irule supported_expr_exists_root >> simp[]
+  rw[dalloca_windows_result_state] >>
+  qpat_x_assum `!st. _ ==> _` (qspec_then `st` mp_tac) >>
+  Cases_on `compile_target_reference cfn cenv target st` >>
+  simp[compile_get_target_ptr_def, comp_bind_def, comp_return_def]
 QED
 
 Theorem dalloca_windows_stmt_recheck_target[local]:
@@ -170,19 +154,15 @@ Proof
   simp[Once compile_stmt_def] >>
   compile_stmt_windows_tac >>
   simp[dalloca_windows_stmt_store_empty_slots,
-       dalloca_windows_stmt_recheck_target] >>
-  (* Append compiles the full reference, including its index expressions. *)
-  TRY (irule dalloca_windows_stmt_target_reference >> rpt strip_tac >>
-       irule dalloca_windows_compile_expr >> simp[] >>
-       metis_tac[supported_target_contains_expr] >> NO_TAC) >>
-  (* Custom errors, logs, and tuple assignment need per-member exclusions. *)
-  TRY (qpat_assum `MEM _ _` (K ALL_TAC) >>
-       fs[EVERY_MEM] >> metis_tac[dalloca_windows_supported_tuple_member] >> NO_TAC) >>
-  (* List cons is in a live block; a declaration preserves the defaults. *)
-  FIRST [qmatch_goalsub_rename_tac `block_is_terminated _` >> metis_tac[],
-         qmatch_goalsub_rename_tac `compile_env_blueprint_free _` >>
-         `compile_env_blueprint_free ce` by metis_tac[] >>
-         fs[compile_env_blueprint_free_def]]
+       dalloca_windows_stmt_recheck_target]
+  >~ [`preserves_dalloca_windows _ (compile_target_reference _ _ _) (* g *)`] >-
+    (irule dalloca_windows_target_reference_from_ptr >>
+     irule dalloca_windows_compile_place >> simp[])
+  >>~- ([`?cs. ~block_is_terminated cs (* g *)`], metis_tac[])
+  >>~- ([`compile_env_blueprint_free _ (* g *)`],
+    (`compile_env_blueprint_free ce` by metis_tac[] >>
+     fs[compile_env_blueprint_free_def])) >>
+  fs[EVERY_MEM] >> metis_tac[dalloca_windows_supported_tuple_member]
 QED
 
 Theorem dalloca_windows_compile_stmts_no_extend:
