@@ -299,7 +299,37 @@ Proof
   MATCH_MP_TAC ptr_paired_prefix_write_attach >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
+Theorem ptr_focus_delegate_step:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
+    a.po_fn a.po_inst a.po_state /\
+  o1_ctx_shape C /\ EVERY ssa_form C.ctx_functions /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  (!ai. MEM ai (fn_insts a.po_fn) /\ ai.inst_opcode = ALLOCA ==>
+        ?p. FLOOKUP (lp a.po_fn) (Allocation ai.inst_id) = SOME p) /\
+  a.po_inst.inst_opcode = DELEGATECALL /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
+  ~in_revert_forward a.po_fn a.po_state /\
+  access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+  ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
+  (!aid p sz. FLOOKUP positions (Allocation aid) = SOME (p,sz) ==>
+              p + sz < dimword(:256)) /\
+  ptr_chrono_step C' at zt /\
+  (!ops x y n.
+     mem_read_ops a.po_inst = SOME ops /\ inst_read_op a.po_inst = SOME ops.iao_ofst /\
+     MEM ops.iao_ofst a.po_inst.inst_operands /\
+     eval_operand ops.iao_ofst a.po_state = SOME x /\
+     eval_operand ops.iao_ofst at.po_state = SOME y /\
+     MEM (w2n x,n) (source_memory_read_ranges a.po_inst a.po_state) /\
+     ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {} (SOME x) (SOME y) ==>
+     !j. j < n /\ w2n x + j NOTIN a.po_taint.t_mem ==>
+       read_byte (w2n x+j) a.po_state.vs_memory = read_byte (w2n y+j) at.po_state.vs_memory) ==>
+  ?z TG' ws'. ptr_paired_prefix R lp positions lo vs C C'
+    (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+    tokens registry births PT TG' saved entries
+    (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -415,38 +445,3 @@ Resume ptr_focus_delegate_step[owner]:
 QED
 
 Finalise ptr_focus_delegate_step
-*)
-Theorem ptr_focus_delegate_step:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
-    a.po_fn a.po_inst a.po_state /\
-  o1_ctx_shape C /\ EVERY ssa_form C.ctx_functions /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  (!ai. MEM ai (fn_insts a.po_fn) /\ ai.inst_opcode = ALLOCA ==>
-        ?p. FLOOKUP (lp a.po_fn) (Allocation ai.inst_id) = SOME p) /\
-  a.po_inst.inst_opcode = DELEGATECALL /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
-  ~in_revert_forward a.po_fn a.po_state /\
-  access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-  ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
-  (!aid p sz. FLOOKUP positions (Allocation aid) = SOME (p,sz) ==>
-              p + sz < dimword(:256)) /\
-  ptr_chrono_step C' at zt /\
-  (!ops x y n.
-     mem_read_ops a.po_inst = SOME ops /\ inst_read_op a.po_inst = SOME ops.iao_ofst /\
-     MEM ops.iao_ofst a.po_inst.inst_operands /\
-     eval_operand ops.iao_ofst a.po_state = SOME x /\
-     eval_operand ops.iao_ofst at.po_state = SOME y /\
-     MEM (w2n x,n) (source_memory_read_ranges a.po_inst a.po_state) /\
-     ptr_lookup_transport births positions (op_prov TG ops.iao_ofst) {} (SOME x) (SOME y) ==>
-     !j. j < n /\ w2n x + j NOTIN a.po_taint.t_mem ==>
-       read_byte (w2n x+j) a.po_state.vs_memory = read_byte (w2n y+j) at.po_state.vs_memory) ==>
-  ?z TG' ws'. ptr_paired_prefix R lp positions lo vs C C'
-    (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
-    tokens registry births PT TG' saved entries
-    (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws'
-Proof
-  cheat
-QED
