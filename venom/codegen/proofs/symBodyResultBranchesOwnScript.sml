@@ -2,6 +2,7 @@
 Theory symBodyResultBranchesOwn
 Ancestors
   symBodyTerminalOwn symBodyStaticFacts fnBlockBody fnBlockBodySteps
+  symFnSimSpec
 
 (* Parse-time abbreviation for the three expanded result clauses. *)
 val _ = Parse.temp_overload_on ("result_body_clauses",
@@ -14,7 +15,8 @@ val _ = Parse.temp_overload_on ("result_body_clauses",
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -74,7 +76,8 @@ Theorem sym_body_nonok_selected_own:
         ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                  (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
           venom_asm_terminal_rel vs1 as1 /\
-          sym_terminal (sym_steps_mode allow_own prog env own n ss))) ==>
+          (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+           sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs1))) ==>
   result_body_clauses allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
     as ss (block_rest fuel ctx fn bb vs)
 Proof
@@ -93,7 +96,7 @@ Proof
       drule_all sym_body_halt_step_own_kernel >> simp[])
   >- (Cases_on `inst.inst_opcode = INVOKE`
       >- (qpat_x_assum `inst.inst_opcode = INVOKE ==> _` mp_tac >> simp[] >> metis_tac[]) >>
-      drule_all sym_body_abort_step_own_kernel >> simp[]) >>
+      drule_all sym_body_abort_step_own_kernel >> simp[] >> metis_tac[]) >>
   drule_all sym_body_ret_step_own_kernel >> simp[]
 QED
 

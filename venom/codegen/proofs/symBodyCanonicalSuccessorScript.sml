@@ -16,7 +16,8 @@ val _ = Parse.temp_overload_on ("jump_clauses",
     (!a vs'. res = Abort a vs' ==>
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
-               venom_asm_terminal_rel vs' as' /\ sym_terminal (steps n ss)) /\
+               venom_asm_terminal_rel vs' as' /\ (sym_terminal (steps n ss) \/
+        sym_decode_abort F lo o2pc prog env [] ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\

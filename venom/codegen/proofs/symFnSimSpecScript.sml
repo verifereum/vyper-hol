@@ -2,10 +2,9 @@
  * The function-level statements of the label-discipline proof at one fixed
  * fuel: fnSimSpec's gen_fn_sim_at_simple and gen_fn_frame_sim_at_simple with the symbolic
  * run added.  The symbolic run starts from a state related to the concrete
- * one and takes the same n steps: it ends where the concrete run halts,
- * reverts or faults, and at an internal return it is OK, related, and holds
- * the returned values as words above the caller's symbolic stack.  The
- * control leaves (INVOKE, RET, JMP, JNZ) and the fuel induction share them.
+ * one and takes the same n steps to a terminal result or internal return.
+ * A decoder abort can instead carry a paired prefix to the protected read.
+ * An internal return holds the returned words above the caller's stack.
  *
  * TOP-LEVEL:
  *   sym_fn_sim_at        - gen_fn_sim_at_simple with the symbolic run
@@ -14,6 +13,7 @@
 
 Theory symFnSimSpec
 Ancestors
+  asmOwnProtectedWithin asmOwnProtectedTrace asmSymWithin stackOpSim
   asmSymOwnStep codegenSymOwnRel fnPlanPlaceRevertPostamble
   fnSimSpec codegenSymRel asmSymBridge asmSymSem frameRel codegenRel
   contextCodegenRelProps fnPlanLineage codegen venomExecSemantics venomState
@@ -26,6 +26,48 @@ Ancestors
    symbolic state holds the return label ret (Lab ret 0, ret a code label of
    the program) and the parameters as words above the caller's symbolic
    stack srest; its memory labels lie in spill regions. *)
+Definition sym_decode_abort_def:
+  sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs' <=>
+    a = Revert_abort /\ vs'.vs_returndata = [] /\
+    ?nc cut scut.
+      asm_steps lo o2pc prog nc as = AsmOK cut /\
+      sym_steps_mode allow_own prog env own nc ss = SymOK scut /\
+      cut.as_requests = vs'.vs_requests /\
+      !target_code. (~allow_own \/ target_code = own) ==>
+        asm_own_protected_trace prog env target_code vs'.vs_requests 1 scut /\
+        sym_protected_within (sym_gas_ok (2 * dimword (:256))) prog env target_code 1
+          (SUC (SUC (LENGTH (FLAT (MAP fn_insts ctx.ctx_functions))) *
+            (LENGTH prog + 8))) scut
+End
+
+Theorem sym_decode_abort_canonical[simp]:
+  sym_decode_abort F lo o2pc prog env own ctx as ss a vs' <=>
+  sym_decode_abort F lo o2pc prog env [] ctx as ss a vs'
+Proof
+  simp[sym_decode_abort_def, sym_steps_mode_def]
+QED
+
+Theorem sym_decode_abort_prepend:
+  asm_steps lo o2pc prog n as = AsmOK as1 /\
+  sym_steps_mode allow_own prog env own n ss = SymOK ss1 /\
+  sym_decode_abort allow_own lo o2pc prog env own ctx as1 ss1 a vs' ==>
+  sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs'
+Proof
+  simp[sym_decode_abort_def] >> strip_tac >> simp[] >>
+  qexistsl_tac [`n + nc`,`cut`,`scut`] >>
+  simp[asm_steps_add, sym_steps_mode_add] >> first_assum ACCEPT_TAC
+QED
+
+Theorem sym_decode_abort_prepend_canonical:
+  asm_steps lo o2pc prog n as = AsmOK as1 /\
+  sym_steps prog env n ss = SymOK ss1 /\
+  sym_decode_abort F lo o2pc prog env [] ctx as1 ss1 a vs' ==>
+  sym_decode_abort F lo o2pc prog env [] ctx as ss a vs'
+Proof
+  MATCH_ACCEPT_TAC (SRULE [sym_steps_mode_def]
+    (Q.INST [`allow_own` |-> `F`, `own` |-> `[]`] sym_decode_abort_prepend))
+QED
+
 Definition sym_fn_sim_at_def:
   sym_fn_sim_at fuel <=>
     !rpolicy unit cp prog ctx lo o2pc i r fn vs as Inv ra pc_ret rest
@@ -72,7 +114,8 @@ Definition sym_fn_sim_at_def:
          ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                   (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                  venom_asm_terminal_rel vs' as' /\
-                 sym_terminal (sym_steps prog env n ss)) /\
+                 (sym_terminal (sym_steps prog env n ss) \/
+                  sym_decode_abort F lo o2pc prog env [] ctx as ss a vs')) /\
       (!rv vs'. run_blocks fuel ctx fn vs = IntRet rv vs' ==>
          ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                  as'.as_pc = pc_ret /\
@@ -134,7 +177,8 @@ Definition sym_fn_sim_at_own_def:
          ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                   (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                  venom_asm_terminal_rel vs' as' /\
-                 sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+                 (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                  sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
       (!rv vs'. run_blocks fuel ctx fn vs = IntRet rv vs' ==>
          ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                  as'.as_pc = pc_ret /\
@@ -216,7 +260,8 @@ Definition sym_fn_frame_sim_at_def:
          ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                   (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                  venom_asm_terminal_rel vs' as' /\
-                 sym_terminal (sym_steps prog env n ss)) /\
+                 (sym_terminal (sym_steps prog env n ss) \/
+                  sym_decode_abort F lo o2pc prog env [] ctx as ss a vs')) /\
       (!rv vs'. run_blocks fuel ctx fn vs = IntRet rv vs' ==>
          ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                  as'.as_pc = pc_ret /\
@@ -301,7 +346,8 @@ Definition sym_fn_frame_sim_at_own_def:
          ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                   (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                  venom_asm_terminal_rel vs' as' /\
-                 sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+                 (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                  sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
       (!rv vs'. run_blocks fuel ctx fn vs = IntRet rv vs' ==>
          ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                  as'.as_pc = pc_ret /\

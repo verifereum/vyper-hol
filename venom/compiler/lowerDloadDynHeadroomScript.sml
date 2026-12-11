@@ -20,5 +20,6 @@ Proof
      metis_tac[]) >>
   fs[dload_headroom_ok_def, dyn_floor_def, ctx_has_dalloca_def] >>
   rw[] >> fs[] >>
-  TRY (qpat_x_assum `s.vs_initial_fmp = _` SUBST_ALL_TAC) >> decide_tac
+  gvs[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED

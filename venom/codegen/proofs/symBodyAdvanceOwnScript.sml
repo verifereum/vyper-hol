@@ -1,8 +1,10 @@
 (* Advance a nonterminator using only the selected INVOKE outcomes. *)
 Theory symBodyAdvanceOwn
 Ancestors
+  decodeReadGuard
   symBodyOrdinaryOwn symBodyStaticFacts fnBlockBody fnBlockBodyClasses
   fnBlockBodySteps venomInstProps
+  symFnSimSpec
 
 Theorem sym_body_nonterm_prefix_selected_own:
   body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
@@ -15,6 +17,10 @@ Theorem sym_body_nonterm_prefix_selected_own:
   (inst.inst_opcode = LOG ==>
     ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   (if allow_own then label_flow_own_ok ctx else label_flow_ok ctx) /\
   code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\ asm_static_wf prog /\
   (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
@@ -49,7 +55,8 @@ Theorem sym_body_nonterm_prefix_selected_own:
         ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                  (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
           venom_asm_terminal_rel vs1 as1 /\
-          sym_terminal (sym_steps_mode allow_own prog env own n ss))) ==>
+          (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+           sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs1))) ==>
   ?prefix' rest' ps' vs' as1 ss1 n.
     body_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs

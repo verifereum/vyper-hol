@@ -133,6 +133,59 @@ Proof
   simp[]
 QED
 
+Triviality decode_step_ok_outcomes_append:
+  step_inst_base inst s = OK u ==>
+  step_inst_base inst (s with vs_outcomes := s.vs_outcomes ++ tail) =
+    OK (u with vs_outcomes := u.vs_outcomes ++ tail)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`r` |-> `OK u`] step_inst_base_success_outcome_suffix) >>
+  simp[instIdxIndepTheory.exec_result_map_def]
+QED
+
+Triviality pure_decode_run_outcomes_append:
+  !xs s tail. pure_decode_run xs s ==>
+    pure_decode_run xs (s with vs_outcomes := s.vs_outcomes ++ tail)
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac
+  >- fs[decodeAbortDefsTheory.decode_fault_at_def] >>
+  `step_inst_base h (s with vs_outcomes := s.vs_outcomes ++ tail) =
+    OK (s' with vs_outcomes := s'.vs_outcomes ++ tail)` by
+    (irule decode_step_ok_outcomes_append >> simp[]) >>
+  disj2_tac >> simp[] >>
+  qpat_x_assum `!s tail. _` (drule_then (qspec_then `tail` mp_tac)) >>
+  simp[venom_state_component_equality]
+QED
+
+Triviality decode_read_at_outcomes_append:
+  decode_read_at func inst s ==>
+  !tail. decode_read_at func inst (s with vs_outcomes := s.vs_outcomes ++ tail)
+Proof
+  simp[decodeAbortDefsTheory.decode_read_at_def] >> strip_tac >> gen_tac >>
+  goal_assum (drule_at Any) >> simp[] >>
+  qpat_x_assum `get_instruction _ _ = SOME _` mp_tac >>
+  simp[get_instruction_def, AllCaseEqs()] >> strip_tac >>
+  qpat_x_assum `decode_abort_prefix_at bb s` mp_tac >>
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> strip_tac >>
+  `step_inst_base inst (s with vs_outcomes := s.vs_outcomes ++ tail) =
+    OK (s' with vs_outcomes := s'.vs_outcomes ++ tail)` by
+    (irule decode_step_ok_outcomes_append >> fs[]) >>
+  qexistsl_tac [`m`, `s' with vs_outcomes := s'.vs_outcomes ++ tail`, `out`] >>
+  simp[] >> gen_tac >>
+  first_x_assum (qspec_then `v` (mp_tac o
+    MATCH_MP (SPEC_ALL pure_decode_run_outcomes_append))) >>
+  simp[update_var_def, venom_state_fupdcanon]
+QED
+
+Triviality decode_read_at_outcomes_clip:
+  decode_read_at fn inst (s with vs_outcomes := TAKE n s.vs_outcomes) ==>
+  decode_read_at fn inst s
+Proof
+  disch_then (mp_tac o MATCH_MP (SPEC_ALL decode_read_at_outcomes_append)) >>
+  disch_then (qspec_then `DROP n s.vs_outcomes` mp_tac) >> simp[TAKE_DROP]
+QED
+
 Theorem clipped_invariants_request_cut:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   EVERY wf_function C.ctx_functions /\
@@ -155,7 +208,7 @@ Proof
         drule_all >> strip_tac >>
       qpat_x_assum `!fn i s. raw_reachable _ C fn i s ==> lowered_mem_fact _ C fn i s`
         drule >> simp[lowered_mem_fact_def, lowered_mem_ok_def, in_revert_forward_def,
-                      inst_mem_ranges_def]) >>
+                      inst_mem_ranges_def] >> metis_tac[decode_read_at_outcomes_clip]) >>
   strip_tac >> fs[code_end_offset_ok_def] >> rpt strip_tac >>
   qpat_x_assum `!fn i s. raw_reachable v C fn i s /\ request_cut k s ==> _`
     drule_all >> strip_tac >>

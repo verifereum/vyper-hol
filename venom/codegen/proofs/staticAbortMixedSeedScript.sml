@@ -1,6 +1,8 @@
 (* Seed the mixed certificate using the stopped execution at the real entry. *)
 Theory staticAbortMixedSeed
 Ancestors
+  decodeReadProtected asmOwnProtectedTrace asmOwnCodeInvariant symFrameBoundaryPairing
+  fnStaticAbortBoundary fnPlanPlaceRevertPostamble decodeAbortDefs
   codegenStaticAbortCutSim staticAbortGeneratedStaticRows staticAbortGeneratedRevertRows
   codegenAsmOpt[qualified] codegenAsmStaticWf codegenEntrySim codegenSymRel
   contextStaticAbortRel asmDataEnv asmSymBridge asmSymSem asmOptimizer
@@ -16,7 +18,6 @@ val seed_names_conv = REDEPTH_CONV
 fun closed_rows th = PURE_REWRITE_RULE [DIFF_EMPTY] (CONV_RULE seed_names_conv th);
 
 fun use_generated_rows_tac static_rows revert_rows =
-  qpat_x_assum `in_static_abort_prefix _ _ \/ in_revert_forward _ _` DISJ_CASES_TAC >>
   (drule_all (closed_rows static_rows) ORELSE
    drule_all (closed_rows revert_rows)) >>
   disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
@@ -115,7 +116,8 @@ Theorem codegen_entry_abort_mixed_seed:
   s.as_pc = 0 /\ s.as_code = bytes /\
   asm_static_wf prog /\ asm_static_wf prog /\
   FILTER is_data_inst prog = FILTER is_data_inst prog /\
-  ((?n out.
+  ((!target_code. asm_own_protected_trace prog env0 target_code req_bound 1 (sym_init s)) \/
+   (?n out.
       (run n start = AsmRevert out \/ run n start = AsmFault out) /\
       sym_terminal (sym_steps prog env0 n (sym_init s)) /\
       out.as_requests <<= req_bound) \/
@@ -210,8 +212,27 @@ Proof
   drule_all codegen_entry_abort_stopped >>
   disch_then (DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN
     (REPEAT_TCL CONJUNCTS_THEN assume_tac)))
-  >- (disj1_tac >> qexistsl [`n`,`out`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >>
+  >- (disj2_tac >> disj1_tac >> qexistsl [`n`,`out`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?instC. decode_read_at fnC instC cvsC`
+  >- (disj1_tac >> gen_tac >>
+      `cut.as_code = assemble prog ++ vs.vs_data_section` by
+        (drule asm_steps_code_preserved >> simp[]) >>
+      `sym_frame_inv_own (SND (compute_label_offsets prog)) prog env0
+        (assemble prog ++ vs.vs_data_section) unit.cu_context cp fnC retC srestC labsC psC cut sc` by
+        simp[sym_frame_inv_canonical_own] >>
+      qhdtm_assum `body_inv_abort`
+        (strip_assume_tac o REWRITE_RULE [body_inv_abort_reloc_canonical]) >>
+      `code_labels_agree prog (SND (compute_label_offsets prog))` by simp[] >>
+      `asm_own_protected_trace prog env0 target_code vs'.vs_requests 1 sc` by
+        (drule_all (SIMP_RULE bool_ss [COND_CLAUSES]
+          (Q.INST [`allow_own` |-> `F`, `target_code` |-> `target_code`]
+            decode_abort_cut_protected_trace)) >> simp[]) >>
+      irule asm_own_protected_trace_prepend >>
+      qexistsl_tac [`nc`,`sc`] >> simp[] >>
+      drule (Q.INST [`allow_own` |-> `T`, `own` |-> `target_code`] sym_steps_mode_ok) >>
+      simp[sym_steps_mode_def]) >>
+  disj2_tac >> disj2_tac >>
+  `in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC` by metis_tac[] >>
   `asm_sym_rel prog env0 cut sc` by fs[sym_frame_inv_def] >>
   `cut.as_pc = sc.sym_base.as_pc /\ LENGTH cut.as_stack = LENGTH sc.sym_stack /\
    cut.as_call_ctx = sc.sym_base.as_call_ctx /\ cut.as_requests = sc.sym_base.as_requests` by
@@ -312,7 +333,8 @@ Theorem codegen_entry_abort_mixed_seed_own:
   s.as_pc = 0 /\ s.as_code = vs.vs_code /\
   asm_static_wf prog /\ asm_static_wf prog /\
   FILTER is_data_inst prog = FILTER is_data_inst prog /\
-  ((?n out.
+  (asm_own_protected_trace prog env vs.vs_code req_bound 1 (sym_init s) \/
+   (?n out.
       (asm_steps lo otp prog n s = AsmRevert out \/
        asm_steps lo otp prog n s = AsmFault out) /\
       sym_terminal (sym_steps_own prog env vs.vs_code n (sym_init s)) /\
@@ -404,8 +426,16 @@ Proof
   drule_all codegen_entry_abort_stopped_own >>
   disch_then (DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN
     (REPEAT_TCL CONJUNCTS_THEN assume_tac)))
-  >- (disj1_tac >> qexistsl [`n`,`out`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >>
+  >- (disj2_tac >> disj1_tac >> qexistsl [`n`,`out`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `?instC. decode_read_at fnC instC cvsC`
+  >- (disj1_tac >>
+      `asm_own_protected_trace prog env vs.vs_code vs'.vs_requests 1 sc` by
+        (drule_all (SIMP_RULE bool_ss [COND_CLAUSES]
+          (Q.INST [`allow_own` |-> `T`, `target_code` |-> `vs.vs_code`, `own` |-> `vs.vs_code`]
+            decode_abort_cut_protected_trace)) >> simp[]) >>
+      irule asm_own_protected_trace_prepend >> qexistsl_tac [`nc`,`sc`] >> simp[]) >>
+  disj2_tac >> disj2_tac >>
+  `in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC` by metis_tac[] >>
   `asm_sym_rel_own lo prog env vs.vs_code cut sc` by fs[sym_frame_inv_own_def] >>
   `cut.as_pc = sc.sym_base.as_pc /\ LENGTH cut.as_stack = LENGTH sc.sym_stack /\
    cut.as_call_ctx = sc.sym_base.as_call_ctx /\ cut.as_requests = sc.sym_base.as_requests` by

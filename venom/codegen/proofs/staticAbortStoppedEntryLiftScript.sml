@@ -1,5 +1,6 @@
 Theory staticAbortStoppedEntryLift
 Ancestors
+  decodeAbortDefs
   staticAbortStoppedInvokeCut symFrameBoundary fnEntryPlan fnEntryStep
   fnEntryParams fnBlockStepHelpers fnStaticAbortBoundary symFnStep
   fnPlanPlaceFnRegion fnPlanLineage contextStaticAbortRel unitShapeDefs
@@ -44,7 +45,8 @@ Theorem stopped_entry_lift_mode:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. block_rest fuel ctx fn bb vs = IntRet rv vs' ==>
        ?n out ss'. asm_steps lo o2pc prog n ast = AsmOK out /\
@@ -110,7 +112,8 @@ Theorem stopped_entry_lift_mode:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. run_blocks (SUC fuel) ctx fn vs = IntRet rv vs' ==>
        ?n out ss'. asm_steps lo o2pc prog n ast = AsmOK out /\
@@ -220,7 +223,8 @@ Resume stopped_entry_lift_mode[abort]:
   pop_assum strip_assume_tac >>
   disj2_tac >> qexistsl_tac [`n + nc`, `cut`, `sc`] >>
   simp[asm_steps_add, sym_steps_mode_add] >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]
+  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
+  disj2_tac >> disj2_tac >> qexists_tac `instC` >> first_assum ACCEPT_TAC
 QED
 
 Resume stopped_entry_lift_mode[return]:
@@ -266,7 +270,8 @@ Theorem stopped_entry_lift:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. block_rest fuel ctx fn bb vs = IntRet rv vs' ==>
        ?n out ss'. asm_steps lo o2pc prog n ast = AsmOK out /\
@@ -332,7 +337,8 @@ Theorem stopped_entry_lift:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. run_blocks (SUC fuel) ctx fn vs = IntRet rv vs' ==>
        ?n out ss'. asm_steps lo o2pc prog n ast = AsmOK out /\

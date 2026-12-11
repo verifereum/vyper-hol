@@ -1,5 +1,6 @@
 Theory fnStaticAbortBody
 Ancestors
+  decodeAbortReplay decodeAbortDefs codegenRel
   fnStaticAbortJump fnStaticAbortInvoke fnStaticAbortInstSteps
   fnStaticAbortBodyFacts fnStaticAbortBoundary fnBlockBody fnBlockBodySteps
   fnBlockBodyHelpers unitShapeDefs
@@ -43,6 +44,19 @@ Proof
   drule_all body_plan_inv_inst >> strip_tac >>
   `vs.vs_inst_idx = k` by fs[body_inv_abort_def] >>
   `get_instruction bb vs.vs_inst_idx = SOME inst` by simp[] >>
+  Cases_on `decode_read_at fn inst vs`
+  >- (drule body_inv_abort_plan >>
+      disch_then (strip_assume_tac o REWRITE_RULE [body_plan_inv_reloc_specialize]) >>
+      mp_tac (Q.INST [`q` |-> `NONE`, `d` |-> `LENGTH bb.bb_instructions - k`] body_decode_read_empty_revert_reloc) >>
+      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> REFL_TAC) >>
+      disch_then (qx_choosel_then [`source_post`,`n`,`outasm`]
+        (map_every assume_tac o CONJUNCTS)) >>
+      qpat_assum `exec_block fuel ctx bb vs = _`
+        (fn th => simp_tac bool_ss [block_rest_def, th]) >>
+      simp_tac (srw_ss()) [body_result_abort_def] >>
+      qexistsl_tac [`n`,`outasm`] >> simp[] >>
+      qpat_assum `venom_asm_terminal_rel source_post outasm`
+        (ACCEPT_TAC o cj 6 o REWRITE_RULE [venom_asm_terminal_rel_def])) >>
   `LENGTH (compute_operands inst) <= 16` by metis_tac[body_operands_le_16] >>
   `inst.inst_opcode = LOG ==>
    ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4` by
@@ -104,7 +118,9 @@ Proof
          >- (drule_all body_abort_invoke_step >> simp[]) >>
          Cases_on `inst.inst_opcode = GAS`
          >- (drule_all body_abort_gas_ok >> simp[]) >>
-         drule_all body_abort_ordinary_ok >> simp[]) >>
+         mp_tac (SPEC_ALL body_abort_ordinary_ok) >>
+         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+         simp[]) >>
       drule_all body_inv_abort_advance >> strip_tac >>
       qpat_x_assum `!m. m < d ==> _`
         (qspec_then `LENGTH bb.bb_instructions - SUC k` mp_tac) >>

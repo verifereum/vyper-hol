@@ -1,8 +1,10 @@
 Theory staticAbortStoppedBodyCut
 Ancestors
-  fnStaticAbortBoundary fnBlockBody symBlockBody contextStaticAbortRel
+  codegenSymOwnRel
+  decodeAbortDefs decodeAbortBlock
+  fnStaticAbortBoundary fnBlockBody contextStaticAbortRel
   staticAbortExec staticAbortDefs contextCodegenRel asmSem asmSymSem asmSplice
-  asmSpliceOwn asmSymBridge codegenSymRel venomExecSemantics venomExecProps venomInst unitShapeDefs
+  asmSpliceOwn asmSymBridge codegenSymRel venomExecSemantics venomExecProps venomInst venomState unitShapeDefs
   o1LowerDloadRequestForward o1LowerDloadForwardInversion stepWriteFootprintForward
   list rich_list
 
@@ -25,7 +27,8 @@ Theorem stopped_body_cut_observation_mode:
     asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     (if allow_own then sym_frame_inv_own lo prog env own
       else sym_frame_inv prog env) ctx cpl fn ret srest labs0 ps ast ss /\
-    (in_static_abort_prefix fn vs \/ in_revert_forward fn vs) ==>
+    (in_static_abort_prefix fn vs \/ in_revert_forward fn vs \/
+     (?inst. decode_read_at fn inst vs)) ==>
     ((!vs'. block_rest fuel ctx fn bb vs = Halt vs' ==>
        ?n out. asm_steps lo o2pc prog n ast = AsmHalt out /\
          venom_asm_terminal_rel vs' out /\ sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
@@ -45,7 +48,8 @@ Theorem stopped_body_cut_observation_mode:
             raC pcretC restC memC /\
           (if allow_own then sym_frame_inv_own lo prog env own
       else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
      (!rv vs'. block_rest fuel ctx fn bb vs = IntRet rv vs' ==>
        ?n out ss'. asm_steps lo o2pc prog n ast = AsmOK out /\
@@ -65,6 +69,18 @@ Proof
   `lookup_block vs.vs_current_bb fn.fn_blocks = SOME bb /\
    fn_frame_inv ctx cpl lo fn ra rest mem0 ps vs ast` by
     (Cases_on `allow_own` >> fs[body_inv_abort_def, body_inv_abort_reloc_def]) >>
+  Cases_on `?inst. decode_read_at fn inst vs`
+  >- (pop_assum strip_assume_tac >> drule_all decode_read_exec_block >>
+      disch_then (qspecl_then [`fuel`,`ctx`]
+        (qx_choose_then `post` (map_every assume_tac o CONJUNCTS))) >>
+      `post.vs_requests = vs.vs_requests` by
+        (qpat_assum `post = _` (mp_tac o AP_TERM ``venom_state_vs_requests``) >>
+         simp[revert_state_def, set_returndata_def]) >>
+      gvs[block_rest_def] >>
+      drule static_abort_frame_cut >> strip_tac >>
+      disj2_tac >> qexistsl_tac [`0`,`ast`,`ss`] >>
+      simp[asm_steps_def, sym_steps_mode_def, sym_steps_own_def, sym_steps_def] >>
+      rpt (first_assum (irule_at Any)) >> simp[] >> metis_tac[]) >>
   `(!v. exec_block fuel ctx bb vs <> OK v) /\
    (!rv v. exec_block fuel ctx bb vs <> IntRet rv v) /\
    (!v. exec_block fuel ctx bb vs <> Halt v)` by
@@ -131,7 +147,8 @@ Theorem stopped_body_cut_observation:
       ctx /\ sym_unit_static_ok unit /\
     asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
     sym_frame_inv prog env ctx cpl fn ret srest labs0 ps ast ss /\
-    (in_static_abort_prefix fn vs \/ in_revert_forward fn vs) ==>
+    (in_static_abort_prefix fn vs \/ in_revert_forward fn vs \/
+     (?inst. decode_read_at fn inst vs)) ==>
     ((!vs'. block_rest fuel ctx fn bb vs = Halt vs' ==>
        ?n out. asm_steps lo o2pc prog n ast = AsmHalt out /\
          venom_asm_terminal_rel vs' out /\ sym_terminal (sym_steps prog env n ss)) /\
@@ -149,7 +166,8 @@ Theorem stopped_body_cut_observation:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
      (!rv vs'. block_rest fuel ctx fn bb vs = IntRet rv vs' ==>
        ?n out ss'. asm_steps lo o2pc prog n ast = AsmOK out /\

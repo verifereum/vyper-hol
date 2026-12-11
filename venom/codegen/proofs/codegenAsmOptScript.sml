@@ -27,6 +27,7 @@ Ancestors
   codegenEntrySymbolicOwn codegenSymbolicTerminalOwn codegenSymRel symFnStep
   fnPlanPlaceRevertPostamble venomExecProps venomInst fragExec finite_map list
   asmRelocDataEnv
+  symFnSimSpec asmOptProtectedAbort asmOwnProtectedTrace decodeSuffixOwn
 
 (* ===== Static facts ===== *)
 
@@ -113,6 +114,22 @@ Proof
   qexists_tac `n'` >> metis_tac[sym_result_rel_trans]
 QED
 
+Theorem asm_opt_transfer_decode_abort[local]:
+  asm_opt_finalizer rp p = SOME q /\ asm_static_wf p /\
+  start.as_pc = 0 /\ env = asm_data_env q start.as_code /\
+  (~allow_own \/ start.as_code = own) /\
+  sym_decode_abort allow_own lo o2pc p env own ctx src (sym_init start) a vs' ==>
+  ?n out. asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n start =
+    AsmRevert out /\ a = Revert_abort /\ out.as_returndata = vs'.vs_returndata
+Proof
+  simp[sym_decode_abort_def] >> strip_tac >>
+  `asm_own_protected_trace p env start.as_code vs'.vs_requests 1 (sym_init start)` by
+    (irule asm_own_protected_trace_prepend >>
+     qexistsl_tac [`nc`,`scut`] >> reverse conj_tac >- metis_tac[] >>
+     irule decode_steps_own >> simp[] >> qexistsl_tac [`allow_own`,`own`] >> gvs[]) >>
+  drule_all asm_opt_finalizer_protected_abort >> simp[] >> metis_tac[]
+QED
+
 (* TOP-LEVEL: codegen_correct for the optimized assembly prog'. The Venom
    state vs holds the unoptimized layout (vs_code and vs_labels for prog)
    and the entry assembly state relates to it; the EVM frame es runs the
@@ -147,10 +164,13 @@ Proof
   qabbrev_tac `s' = s with as_code := assemble prog' ++ x` >>
   `s.as_pc = 0 /\ s.as_code = assemble prog ++ x` by
     simp[Abbr`s`, entry_asm_state_def] >>
-  (* label discipline of the unoptimized run, once the Venom run ends *)
+  qabbrev_tac `env = asm_data_env prog (assemble prog ++ x)` >>
   `(?v. run_context fuel unit.cu_context vs = Halt v) \/
    (?a v. run_context fuel unit.cu_context vs = Abort a v) ==>
-   label_disciplined (asm_data_env prog (assemble prog ++ x)) prog s` by
+   label_disciplined env prog s \/
+   (?a v. run_context fuel unit.cu_context vs = Abort a v /\
+     sym_decode_abort F (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+       prog env [] unit.cu_context s (sym_init s) a v)` by
     (strip_tac >>
      qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`, `s`,
                   `asm_data_env prog (assemble prog ++ x)`] mp_tac
@@ -158,7 +178,7 @@ Proof
      (impl_tac >- (rpt conj_tac >> fs[] >>
                    metis_tac[asmDataEnvTheory.asm_data_env_header_fdom,
                              asm_data_env_ok_asm_data_env])) >>
-     simp[]) >>
+     simp[Abbr `env`]) >>
   `asm_static_wf prog'` by
     (qpat_x_assum `asm_refines _ _` mp_tac >>
      simp[asm_refines_def] >> strip_tac >>
@@ -173,6 +193,23 @@ Proof
   Cases_on `frame_resource_starved es res0 res1` >> simp[] >>
   qspecl_then [`n'`, `prog'`, `x`, `es`, `s'`, `es`, `res0`, `res1`]
     (assume_tac o Q.GEN `n'`) asm_frame_run >>
+  Cases_on `?a v. run_context fuel unit.cu_context vs = Abort a v /\
+    sym_decode_abort F (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+      prog env [] unit.cu_context s (sym_init s) a v`
+  >- (pop_assum (qx_choosel_then [`a`,`v`] strip_assume_tac) >>
+      `asm_static_wf prog` by
+        metis_tac[codegen_context_obligations_def, codegen_asm_static_wf] >>
+      `FILTER is_data_inst prog' = FILTER is_data_inst prog` by fs[asm_refines_def] >>
+      `s'.as_pc = 0 /\ sym_init s' = sym_init s` by simp[Abbr `s'`, sym_init_def] >>
+      `env = asm_data_env prog' s'.as_code` by
+        (simp[Abbr `s'`, Abbr `env`] >> irule asm_data_env_agree >> simp[]) >>
+      `sym_decode_abort F (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+        prog env [] unit.cu_context s (sym_init s') a v` by
+        (qpat_assum `sym_init s' = _` (pure_once_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
+      drule_all (SRULE [] (Q.INST [`allow_own` |-> `F`] asm_opt_transfer_decode_abort)) >> simp[] >>
+      disch_then (qx_choosel_then [`n'`,`out`] strip_assume_tac) >>
+      qpat_assum `!n'. _` (qspec_then `n'` mp_tac) >>
+      simp[venom_frame_rel_def] >> metis_tac[]) >>
   `!n r0.
      asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
        prog n s = r0 /\ sym_terminal (asm_result_sym r0) /\
@@ -235,7 +272,10 @@ Theorem codegen_entry_own_terminals[local]:
              asm_steps lo (build_offset_to_pc prog) prog n s = AsmRevert a) \/
            (e = ExHalt_abort /\
              asm_steps lo (build_offset_to_pc prog) prog n s = AsmFault a)) /\
-      venom_asm_terminal_rel vs' a /\ label_disciplined_own env s.as_code prog s)
+      venom_asm_terminal_rel vs' a /\
+      (label_disciplined_own env s.as_code prog s \/
+       sym_decode_abort T lo (build_offset_to_pc prog) prog env s.as_code
+         unit.cu_context s (sym_init s) e vs'))
 Proof
   strip_tac >>
   drule_all codegen_entry_selection >> strip_tac >>
@@ -330,6 +370,16 @@ Proof
   Cases_on `frame_resource_starved es res0 res1` >> simp[] >>
   qspecl_then [`n'`, `prog'`, `vs.vs_data_section`, `es`, `s`, `es`, `res0`, `res1`]
     (assume_tac o Q.GEN `n'`) asm_frame_run >>
+  Cases_on `?a v. run_context fuel unit.cu_context vs = Abort a v /\
+    sym_decode_abort T lo (build_offset_to_pc prog) prog env s.as_code
+      unit.cu_context s (sym_init s) a v`
+  >- (pop_assum (qx_choosel_then [`a`,`v`] strip_assume_tac) >>
+      `env = asm_data_env prog' s.as_code` by simp[Abbr `env`] >>
+      drule_all (SRULE [] (Q.INST [`allow_own` |-> `T`, `start` |-> `s`,
+        `own` |-> `s.as_code`] asm_opt_transfer_decode_abort)) >> simp[] >>
+      disch_then (qx_choosel_then [`n'`,`out`] strip_assume_tac) >>
+      qpat_assum `!n'. _` (qspec_then `n'` mp_tac) >>
+      simp[venom_frame_rel_def] >> metis_tac[]) >>
   Cases_on `run_context fuel unit.cu_context vs` >>
   gvs[venom_frame_rel_def, run_context_not_ok] >>
   rpt (first_x_assum (drule_then strip_assume_tac)) >>

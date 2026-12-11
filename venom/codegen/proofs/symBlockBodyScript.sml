@@ -11,6 +11,7 @@
  *)
 Theory symBlockBody
 Ancestors
+  decodeReadGuard
   symFrameBoundary symFrameControl symFrameInvoke symFrameInst symFnSimSpec
   symBodyCanonicalSelected symBodyCanonicalSuccessor
   codegenSymRel fnBlockBody fnBlockBodySteps fnSimSpec asmSymBridge
@@ -33,7 +34,8 @@ Definition sym_body_result_def:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps prog env n ss)) /\
+               (sym_terminal (sym_steps prog env n ss) \/
+                sym_decode_abort F lo o2pc prog env [] ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -64,7 +66,8 @@ Definition sym_body_result_own_def:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -116,7 +119,8 @@ Theorem sym_body_result_abort:
      ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
       (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
      venom_asm_terminal_rel vs as' /\
-     sym_terminal (sym_steps prog env n ss)) ==>
+     (sym_terminal (sym_steps prog env n ss) \/
+      sym_decode_abort F lo o2pc prog env [] ctx as ss a vs)) ==>
   sym_body_result lo o2pc prog env cp ctx fn mem0 pc_ret rest srest labs0
     as ss (Abort a vs)
 Proof
@@ -159,7 +163,8 @@ Proof
   disch_then assume_tac >>
   gvs[sym_body_result_def] >> rpt conj_tac >> rpt strip_tac >>
   first_x_assum drule >> strip_tac >>
-  qexistsl_tac [`n' + n`, `as'`] >> simp[] >> metis_tac[]
+  qexistsl_tac [`n' + n`, `as'`] >> simp[] >>
+  metis_tac[sym_decode_abort_prepend_canonical]
 QED
 
 Theorem sym_body_result_exec:
@@ -199,6 +204,10 @@ Theorem sym_body_ordinary_ok:
   (inst.inst_opcode = LOG ==>
      ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   label_flow_ok ctx /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
   asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   sym_frame_inv prog env ctx cpl fn ret srest labs0 ps as ss ==>
@@ -705,6 +714,10 @@ Theorem sym_body_nonterm_prefix:
     ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   LENGTH (compute_operands inst) <= 16 /\
   (inst.inst_opcode = LOG ==>
     ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\

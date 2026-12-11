@@ -29,7 +29,9 @@ Theorem fmp_stage_frame_facts:
   o1_fn_shape C fn /\ ssa_form fn /\ make_ssa_input_ok fn /\
   fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s) ==>
+   access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
   ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions
 Proof
   strip_tac >>

@@ -15,7 +15,7 @@ Ancestors
   simplifyCfgRoundSemantics simplifyCfgGeneratedSubst
   analysisSimProofsBase simplifyCfgFramePrefixes simplifyCfgFixupRuns unitMemInv
   venomExecSemantics venomExecProofs venomInst venomState venomWf
-  o1PassLift contextCodegenRel codegenRel list rich_list
+  o1PassLift contextCodegenRel codegenRel list rich_list simplifyCfgReadWindow
 
 Theorem scfg_chain_iprefix_segment_observation:
   scfg_chain_hyp fn a b /\ fn_entry_state fn s0 /\ ~s.vs_halted /\
@@ -540,11 +540,12 @@ Proof
   `?bb. lookup_block s'.vs_current_bb (remove_unreachable_blocks fn).fn_blocks = SOME bb` by
     (fs[active_inst_def] >>
      metis_tac[MEM_lookup_block, remove_unreachable_blocks_wf, wf_function_def, fn_labels_def]) >>
-  qexistsl_tac [`inst'`, `s'`] >> simp[mem_corr_refl] >>
-  strip_tac >> fs[in_revert_forward_def] >>
   `lookup_block s'.vs_current_bb fn.fn_blocks = SOME bb` by
     metis_tac[simplifyCfgRestrictionTheory.scfg_restriction_lookup_back] >>
-  metis_tac[optionTheory.SOME_11]
+  qexistsl_tac [`inst'`, `s'`] >> simp[mem_corr_refl] >>
+  qpat_x_assum `~mem_check_exempt _ _ _` mp_tac >>
+  gvs[mem_check_exempt_def, in_revert_forward_def,
+      decodeAbortDefsTheory.decode_read_at_def]
 QED
 
 Theorem scfg_fix_phis_snapshot_nonassign_reach:
@@ -681,7 +682,8 @@ Proof
   `frame_reach C fn s0 inst' s'` by
     (irule scfg_fix_all_phis_frame_reach_back >> simp[]) >>
   qexistsl_tac [`inst'`,`s'`] >> simp[mem_corr_refl] >>
-  metis_tac[scfg_fix_all_phis_revert_forward]
+  fs[mem_check_exempt_def] >>
+  metis_tac[scfg_fix_all_phis_revert_forward, scfg_fix_all_phis_decode_read]
 QED
 
 Theorem scfg_cleanup_frame_sim_rf:
@@ -722,7 +724,8 @@ Proof
   drule_all scfg_chain_rooted_segment_observation >>
   disch_then (qx_choose_then `u1` strip_assume_tac) >>
   qexistsl_tac [`j`, `u1`] >> simp[] >>
-  metis_tac[scfg_chain_segment_revert_forward]
+  fs[mem_check_exempt_def] >>
+  metis_tac[scfg_chain_segment_revert_forward, scfg_chain_segment_decode_read]
 QED
 
 Theorem scfg_bypass_frame_sim_rf:
@@ -735,7 +738,8 @@ Proof
   `active_inst fn i u` by metis_tac[frame_reach_active] >>
   drule_all scfg_bypass_image_observations >> strip_tac >>
   qexistsl_tac [`i`, `u`] >> gvs[] >>
-  metis_tac[scfg_bypass_aligned_revert_forward]
+  fs[mem_check_exempt_def] >>
+  metis_tac[scfg_bypass_aligned_revert_forward, scfg_bypass_aligned_decode_read]
 QED
 
 Theorem scfg_try_bypass_frame_sim_rf:

@@ -198,6 +198,7 @@ QED
 
 Theorem lowered_mem_ok_range[local]:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
+  ~decode_read_at fn inst s /\
   MEM (off,len) (inst_mem_ranges inst s) ==>
   len = 0 \/ off + len <= eom \/ fmp <= off
 Proof
@@ -206,6 +207,7 @@ QED
 
 Theorem lowered_reads_disjoint:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
+  ~decode_read_at fn inst s /\
   (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
        eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
   source_memory_reads_disjoint cp inst s
@@ -237,7 +239,7 @@ Theorem generated_plan_lowered_memory_disjoint:
   eom = cp.cp_max_static_eom /\ cp.cp_initial_fmp = w2n s.vs_initial_fmp /\
   lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s /\
   ~in_revert_forward fn s ==>
-  source_memory_reads_disjoint cp inst s /\
+  (decode_read_at fn inst s \/ source_memory_reads_disjoint cp inst s) /\
   context_source_memory_writes_disjoint cp inst s
 Proof
   strip_tac >> drule generate_context_plan_spill_gap >> strip_tac >>
@@ -316,7 +318,7 @@ Theorem static_mem_ok_codegen_disjoint:
   static_mem_ok eom ctx fn inst s /\ fmp <= w2n s.vs_initial_fmp /\
   ~in_revert_forward fn s /\
   (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
-  source_memory_reads_disjoint cp inst s /\
+  (decode_read_at fn inst s \/ source_memory_reads_disjoint cp inst s) /\
   context_source_memory_writes_disjoint cp inst s
 Proof
   metis_tac[static_mem_ok_lowered, lowered_reads_disjoint, lowered_writes_disjoint]

@@ -1,5 +1,6 @@
 Theory staticAbortStoppedBodySequential
 Ancestors
+  decodeAbortDefs unitMemInv
   staticAbortProtectedOrdinary staticAbortProtectedGas staticAbortProtectedTerminal
   fnStaticAbortBodyFacts fnBlockBodyClasses fnBlockBody fnBlockBodySteps
   fnStaticAbortBoundary symBlockBody contextStaticAbortRel staticAbortDefs
@@ -27,7 +28,8 @@ Theorem stopped_body_sequential_case_mode:
          raC pcretC restC memC /\
        (if allow_own then sym_frame_inv_own lo prog env own
       else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !R. R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss res.
     (!vs'. res = Halt vs' ==>
@@ -84,6 +86,10 @@ Theorem stopped_body_sequential_case_mode:
   (if allow_own then sym_frame_inv_own lo prog env own
       else sym_frame_inv prog env) ctx cpl fn ret srest labs0 ps ast ss /\
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode ==>
   R rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss
@@ -215,7 +221,8 @@ Theorem stopped_body_sequential_case:
          dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
          raC pcretC restC memC /\
        sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !R. R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss res.
     (!vs'. res = Halt vs' ==>
@@ -267,6 +274,10 @@ Theorem stopped_body_sequential_case:
   asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
   sym_frame_inv prog env ctx cpl fn ret srest labs0 ps ast ss /\
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode ==>
   R rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss

@@ -977,8 +977,8 @@ QED
 
 Theorem mem_corr_closed_rf_transfer:
   mem_corr_closed_rf M /\ M ctx fn inst s /\ mem_corr inst s inst' s' /\
-  (inst_mem_ranges inst' s' = [] \/ in_revert_forward fn' s' \/
-   ~in_revert_forward fn s) ==>
+  (inst_mem_ranges inst' s' = [] \/ mem_check_exempt fn' inst' s' \/
+   ~mem_check_exempt fn inst s) ==>
   M ctx' fn' inst' s'
 Proof
   rw[mem_corr_closed_rf_def] >> metis_tac[]
@@ -989,9 +989,10 @@ Theorem frame_origin_rf_correspondence:
   (!nm fn fn'. lookup_function nm C.ctx_functions = SOME fn /\
                lookup_function nm C'.ctx_functions = SOME fn' ==>
                frame_sim_rf vs.vs_labels C C' fn fn') /\
+  ~decode_read_at fn' inst' s' /\
   inst_mem_ranges inst' s' <> [] /\ ~in_revert_forward fn' s' ==>
   ?fn inst s. raw_reachable vs C fn inst s /\ ~in_revert_forward fn s /\
-              mem_corr inst s inst' s'
+              ~decode_read_at fn inst s /\ mem_corr inst s inst' s'
 Proof
   rw[frame_origin_def] >>
   `frame_sim_rf vs.vs_labels C C' fn fn'` by metis_tac[] >>
@@ -1082,6 +1083,7 @@ Theorem static_codegen_ranges:
   generate_context_plan ctx9 = SOME cpl /\
   static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
   cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
+  (inst_mem_ranges inst9 s9 = [] \/ ~decode_read_at fn7 inst7 s7) /\
   ~in_revert_forward fn7 s7 /\
   (inst_mem_ranges inst9 s9 = [] \/
    inst_mem_ranges inst9 s9 = inst_mem_ranges inst7 s7) /\
@@ -1103,6 +1105,7 @@ Theorem mem_corr_static_codegen_ranges:
   generate_context_plan ctx9 = SOME cpl /\
   static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
   cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
+  (inst_mem_ranges inst9 s9 = [] \/ ~decode_read_at fn7 inst7 s7) /\
   ~in_revert_forward fn7 s7 /\
   mem_corr inst7 s7 inst9 s9 /\
   ~in_revert_forward fn9 s9 ==>

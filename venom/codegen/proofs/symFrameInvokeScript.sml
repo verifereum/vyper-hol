@@ -364,7 +364,8 @@ Theorem sym_invoke_enter_callee_paired:
     (!a vs'. run_blocks fuel ctx callee cvs = Abort a vs' ==>
       ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
         (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
-        venom_asm_terminal_rel vs' as' /\ sym_terminal (sym_steps prog env n scas)) /\
+        venom_asm_terminal_rel vs' as' /\ (sym_terminal (sym_steps prog env n scas) \/
+        sym_decode_abort F lo o2pc prog env [] ctx cas scas a vs')) /\
     (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
       ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
         as'.as_pc = st.as_pc + LENGTH (execute_plan cp.cp_initial_fmp (iops ++ rops)) + 3 /\
@@ -526,7 +527,8 @@ Theorem sym_invoke_source_abort:
   step_inst fuel ctx inst vs = Abort a vs' ==>
   ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n st = AsmRevert as') \/
            (a = ExHalt_abort /\ asm_steps lo o2pc prog n st = AsmFault as')) /\
-    venom_asm_terminal_rel vs' as' /\ sym_terminal (sym_steps prog env n ss)
+    venom_asm_terminal_rel vs' as' /\ (sym_terminal (sym_steps prog env n ss) \/
+        sym_decode_abort F lo o2pc prog env [] ctx st ss a vs')
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all fnFrameBoundaryInvokeTheory.invoke_source_abort >> strip_tac >>
@@ -789,7 +791,8 @@ Theorem sym_invoke_frame_sim_deep:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps prog env n ss))
+               (sym_terminal (sym_steps prog env n ss) \/
+                sym_decode_abort F lo o2pc prog env [] ctx as ss a vs'))
 Proof
   rpt gen_tac >> strip_tac >> conj_tac
   >- (rpt gen_tac >> strip_tac >> drule_all sym_invoke_source_ok >> simp[]) >>

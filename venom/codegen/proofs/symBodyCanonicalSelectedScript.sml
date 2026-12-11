@@ -4,6 +4,7 @@ Ancestors
   symBodyAdvanceOwn symBodyResultBranchesOwn symFrameBoundaryPairing
   asmOwnCodeInvariant asmSymOwnStep fnBlockBodySteps frameRel contextCodegenRel
   codegenSymRel asmSymBridge
+  symFnSimSpec
 
 Theorem sym_body_canonical_facts:
   body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
@@ -67,7 +68,8 @@ val _ = Parse.temp_overload_on ("selected_canonical_invoke",
     (!a vs1. step_inst fuel ctx inst vs = Abort a vs1 ==>
       ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
-        venom_asm_terminal_rel vs1 as1 /\ sym_terminal (sym_steps prog env n ss))``);
+        venom_asm_terminal_rel vs1 as1 /\ (sym_terminal (sym_steps prog env n ss) \/
+        sym_decode_abort F lo o2pc prog env [] ctx as ss a vs1))``);
 
 (* The two forms of the result packet differ only in the symbolic run and relation. *)
 val _ = Parse.temp_overload_on ("body_result_clauses",
@@ -78,7 +80,8 @@ val _ = Parse.temp_overload_on ("body_result_clauses",
     (!a vs'. res = Abort a vs' ==>
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
-               venom_asm_terminal_rel vs' as' /\ sym_terminal (run n)) /\
+               venom_asm_terminal_rel vs' as' /\ (sym_terminal (run n) \/
+                sym_decode_abort F lo o2pc prog env [] ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -107,6 +110,10 @@ Theorem sym_body_nonterm_prefix_selected_canonical:
     ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   LENGTH (compute_operands inst) <= 16 /\
   (inst.inst_opcode = LOG ==>
     ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\

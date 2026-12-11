@@ -1,6 +1,7 @@
 (* Relocated body client preparation. INVOKE is an explicit selected-outcome cut. *)
 Theory symBodyOwnPrepare
 Ancestors
+  decodeReadProtected decodeAbortDefs
   symBlockBodyOwnCore symBodyAdvanceOwn symBodyJumpContinueOwn
   symBodyResultBranchesOwn symBodyStaticFacts symBodyAlgebra
   symFnSimSpec fnBlockBody fnBlockBodySteps
@@ -16,7 +17,8 @@ val _ = Parse.temp_overload_on ("own_body_result",
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -90,7 +92,8 @@ val _ = Parse.temp_overload_on ("own_invoke_outcomes",
       ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
         venom_asm_terminal_rel vs1 as1 /\
-        sym_terminal (sym_steps_mode allow_own prog env own n ss))``);
+        (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+         sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs1))``);
 val _ = Parse.temp_overload_on ("own_invoke_cut",
   ``\allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
@@ -134,6 +137,10 @@ Theorem own_nonterm_advance:
       ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   LENGTH (compute_operands inst) <= 16 /\
   (inst.inst_opcode = LOG ==>
     ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
@@ -168,7 +175,8 @@ Proof
   simp_tac (srw_ss()) [] >> strip_tac >>
   drule_all sym_body_runs_prefix_mode >> disch_then assume_tac >>
   rpt conj_tac >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
-  qexistsl [`n + n'`, `as'`] >> simp[] >> metis_tac[]
+  qexistsl [`n + n'`, `as'`] >> simp[] >>
+  metis_tac[sym_decode_abort_prepend]
 QED
 
 Theorem own_nonterm_successor[local]:
@@ -180,6 +188,10 @@ Theorem own_nonterm_successor[local]:
     ps_dfs_after ps_after pc0 Inv ra pc_ret rest mem0 env own ret srest labs0 (k,prefix_ops,rest_ops,ps,vs,as,ss) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   LENGTH (compute_operands inst) <= 16 /\
   (inst.inst_opcode = LOG ==> ?tc args. inst.inst_operands = Lit tc::args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 ==>
@@ -302,6 +314,11 @@ Proof
   >- (disj1_tac >> pop_assum strip_assume_tac >>
       drule_all (SRULE [] own_revert_result) >> simp[]) >>
   pop_assum (assume_tac o REWRITE_RULE [NOT_EXISTS_THM]) >>
+  reverse (Cases_on `decode_read_at fn (EL k bb.bb_instructions) vs ==>
+    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+      (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+      (inst_mem_ranges (EL k bb.bb_instructions) vs)`)
+  >- (disj1_tac >> suspend "decode") >>
   Cases_on `?vs1. step_inst fuel ctx (EL k bb.bb_instructions) vs = OK vs1`
   >- (pop_assum strip_assume_tac >>
       Cases_on `is_terminator (EL k bb.bb_instructions).inst_opcode`
@@ -313,6 +330,20 @@ Proof
    step_inst fuel ctx (EL k bb.bb_instructions) vs` by simp[] >>
   drule_all (SRULE [] own_nonok_result) >> simp[]
 QED
+
+Resume sym_body_own_branches_given_invoke[decode]:
+  `decode_read_at fn (EL k bb.bb_instructions) vs` by fs[] >>
+  drule body_inv_plan_reloc >> strip_tac >>
+  `ctx = unit.cu_context /\ o2pc = build_offset_to_pc prog /\ code_labels_agree prog lo` by
+    fs[body_plan_inv_reloc_def] >>
+  qpat_x_assum `ctx = _` SUBST_ALL_TAC >>
+  qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
+  drule_all decode_body_read_cut >>
+  disch_then (qspec_then `fuel` (qx_choosel_then [`post`,`n`,`out`] strip_assume_tac)) >>
+  simp[] >> qexistsl_tac [`n`,`out`] >> simp[]
+QED
+
+Finalise sym_body_own_branches_given_invoke
 
 Theorem sym_body_own_nonterm_application_given_invoke:
   own_invoke_cut allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch

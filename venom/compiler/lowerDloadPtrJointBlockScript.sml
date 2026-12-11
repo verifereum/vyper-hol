@@ -116,8 +116,17 @@ Resume dload_joint_block_closed_static[normal]:
     (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
   `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
   `taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+       (mp_then Any mp_tac lowerDloadReturnBranchTheory.frame_reachable_while_not_decode_stop) >>
+     impl_tac
+     >- (qpat_assum `i.inst_opcode = JMP \/ _` mp_tac >>
+         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+              decodeAbortDefsTheory.operand_only_opcode_def] >>
+         strip_tac >> gvs[]) >>
+     strip_tac >>
+     qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+     simp[ptr_discipline_def] >> strip_tac >>
+     first_x_assum drule >> simp[ptr_state_ok_def]) >>
   `o1_fn_shape C f` by
     (qpat_x_assum `o1_ctx_shape C` mp_tac >>
      simp[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>

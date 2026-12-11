@@ -5,9 +5,10 @@ Ancestors
   gasFocusVisitSiteProjection dftPacketNativeSlice dftPacketClosedRowNative
   gasFocusGasPreEdge gasFocusPlainGasPreEdge gasFocusFalseCodegenContext
   gasFocusOptLabelFlow gasFocusOptStaticAssembly codegenAsmProgOk
-  dftFinitePacket dftGasFromListTraceDefs
+  dftFinitePacket dftGasFromListTraceDefs dftPacketCurrentCutDecode decodeAbortDefs cfgNormCursorDecodeRead dftContractGas
+  dftGasInvMemoryRanges ctxLookupAgree contextPlanLayoutProps
   o1ContractCfgNormJointCursors frameJointTrace frameJointTransition
-  o1ContractCfgNormCursors cfgNormSupplySim stateFrame
+  o1ContractCfgNormCursors o1ContractCfgNormCursorProjection cfgNormSupplySim stateFrame
   fnFramePrefixDriver fnFrameSymbolicPrefix codegenEntryRel fnPlanPlaceRevertPostamble
   o1PipelineCorrect o1SafeUpto o1PassContract o1PassLift unitMemInv
   venomPipelineRunner venomPassSchedule irSupply fcgDefs
@@ -1177,6 +1178,23 @@ Proof
     (fn th => mp_tac (MATCH_MP (Q.SPECL [`C8`,`q`,`r`] cover_cfg_cursor_inst) th)) >>
   disch_then (qspecl_then [`inst9`,`s9`] mp_tac) >>
   simp[]
+QED
+
+Triviality cover_ordinary_ranges_disjoint:
+  generate_context_plan C = SOME cpl /\
+  EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+          cpl.cp_initial_fmp <= off) (inst_mem_ranges inst s) ==>
+  source_memory_reads_disjoint cpl inst s
+Proof
+  strip_tac >> drule generate_context_plan_spill_gap >> strip_tac >>
+  simp[source_memory_reads_disjoint_def,EVERY_MEM,pairTheory.FORALL_PROD] >>
+  rpt strip_tac >>
+  rename1 `MEM (off,len) (source_memory_read_ranges inst s)` >>
+  `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
+  qpat_x_assum `EVERY _ (inst_mem_ranges inst s)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  disch_then drule >> simp[] >> strip_tac >> simp[] >>
+  disj2_tac >> rpt strip_tac >>
+  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
 QED
 
 Triviality cover_memory_observation:
@@ -2407,6 +2425,96 @@ Resume focus_packet_coverage_for[guard]:
   drule_all_then assume_tac cover_cfg_joint_inst >>
   `inv_memory_observation inst8.inst_opcode` by
     (qpat_assum `inst8 = inst9` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  `lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
+   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
+   EVERY (\x. is_pseudo x.inst_opcode) ps /\ EVERY (\x. ~is_pseudo x.inst_opcode) xs` by
+    (qpat_assum `FLOOKUP acts p = SOME (sf,fn8,inc,entry,order,res,nrest)` (fn act =>
+      qpat_assum `!a e bb bt ps xs ys row_order in_state h0 body_entry count front closed brest.
+        FLOOKUP blocks (a,e) = _ ==> _` (fn row =>
+        qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,rho',in_state,h0,body_entry,count',front,closed,brest)`
+          (strip_assume_tac o SRULE [act] o MATCH_MP row))) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `q < LENGTH xs /\ EL q xs = inst8 /\
+   z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs` by
+    (qpat_x_assum `(IS_SOME body_entry /\ _) \/ _`
+      (DISJ_CASES_THEN (MAP_EVERY assume_tac o CONJUNCTS))
+     >- (conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >-
+           (qpat_assum `inv_memory_observation inst8.inst_opcode \/ _ ==> EL q xs = inst8`
+             (fn th => qpat_assum `inv_memory_observation inst8.inst_opcode`
+               (fn obs => ACCEPT_TAC (MP th (DISJ1 obs (rand (lhand (concl th)))))))) >>
+         first_assum ACCEPT_TAC) >>
+    `is_pseudo inst8.inst_opcode` by
+      (qpat_assum `get_instruction bt s8.vs_inst_idx = SOME inst8` mp_tac >>
+       qpat_assum `bt.bb_instructions = ps ++ ys` (fn layout =>
+         qpat_assum `s8.vs_inst_idx < LENGTH ps` (fn idx =>
+           simp[NoAsms,get_instruction_def,EL_APPEND_EQN,layout,idx])) >>
+       disch_then (SUBST1_TAC o SYM) >>
+       qpat_assum `EVERY (\x. is_pseudo x.inst_opcode) ps` (mp_tac o SRULE [EVERY_EL]) >>
+       disch_then irule >> first_assum ACCEPT_TAC) >>
+    qpat_assum `is_pseudo inst8.inst_opcode` mp_tac >>
+    qpat_assum `inv_memory_observation inst8.inst_opcode` mp_tac >>
+    POP_ASSUM_LIST (K all_tac) >> Cases_on `inst8.inst_opcode` >>
+    simp[is_pseudo_def,dftGasInvCrossingProbeTheory.inv_memory_observation_def]) >>
+  `EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) = inst8` by
+    (drule_all dft_packet_cut_instruction >> disch_then SUBST1_TAC >>
+     first_assum ACCEPT_TAC) >>
+  Cases_on `decode_read_at sf inst8 v`
+  >- (`wf_function sf` by
+        (qpat_assum `!a sf tf inc entry order res nrest. FLOOKUP acts a = _ ==> MEM sf _ /\ _`
+          (drule_then (assume_tac o CONJUNCT1)) >>
+         qpat_assum `o1_ctx_shape (stage 7)` mp_tac >>
+         qpat_assum `MEM sf (stage 7).ctx_functions` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >> metis_tac[o1_ctx_shape_wf_functions,EVERY_MEM]) >>
+      `active_inst sf inst8 v` by
+        (qpat_assum `decode_read_at sf inst8 v` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >>
+         simp[decode_read_at_def,active_inst_def,get_instruction_def,AllCaseEqs()] >>
+         metis_tac[venomExecPropsTheory.lookup_block_MEM,
+                   venomExecPropsTheory.lookup_block_label]) >>
+      `MEM inst8 bb.bb_instructions` by
+        (qpat_assum `bb.bb_instructions = ps ++ xs` SUBST1_TAC >>
+         qpat_assum `EL q xs = inst8` (SUBST1_TAC o SYM) >>
+         simp[NoAsms,MEM_APPEND] >> disj2_tac >> irule EL_MEM >> first_assum ACCEPT_TAC) >>
+      drule_all_then assume_tac dft_packet_active_block >>
+      `lookup_block v.vs_current_bb sf.fn_blocks = SOME bb` by
+        (qpat_assum `v.vs_current_bb = bb.bb_label` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+      `?pre rows. levels = pre ++ [(sf,rows ++ [(bb,d,z)],NONE)]` by
+        (qpat_assum `FLOOKUP acts p = SOME _` (fn act =>
+           qpat_assum `FLOOKUP blocks (p,d) = SOME _` (fn block =>
+            qpat_assum `MAP _ cuts = REVERSE _` (fn order =>
+             qpat_assum `LENGTH cuts = LENGTH levels` (fn length =>
+              first_assum (fn rows =>
+                let
+                  val normalize = CONV_RULE (DEPTH_CONV BETA_CONV) o
+                    PURE_REWRITE_RULE [pairTheory.pair_CASE_def]
+                in
+                  ACCEPT_TAC (MATCH_MP (normalize dft_packet_final_cut_rows)
+                    (LIST_CONJ [act,block,order,length,normalize rows]))
+                end)))))) >>
+      rename1 `levels = prefix_levels ++ [(sf,rows ++ [(bb,d,z)],NONE)]` >>
+      `?reason post.
+        run_blocks fuel (stage 7) root_sf R = Abort reason post /\
+        gas_events_blocks fuel (stage 7) root_sf R = Ecut` by
+        (qpat_assum `levels_ok fuel (stage 7) levels _ _ root_sf R [] 0` (fn th =>
+           let
+             val (_,args) = strip_comb (concl th)
+             val stop = Q.SPECL [`fuel`, `stage 7`, `row_eval`, `plan_eval`, `call_setup`,
+               `rooted_eval`, `plan_ok`, `levels_ok`, `levels`, `paths`, `incoming`,
+               `root_sf`, `R`, `prefix_levels`, `sf`, `rows`, `bb`, `d`, `z`, `Ecut`, `v`, `inst8`]
+               dft_packet_rooted_decode_read_stop
+           in
+             mp_tac (INST [``paths:(num # num) list list`` |-> List.nth (args,3),
+                           ``incoming:num list`` |-> List.nth (args,4)] stop)
+           end) >>
+         impl_tac >-
+           (qpat_assum `events = Ecut` (SUBST1_TAC o SYM) >>
+            rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then ACCEPT_TAC) >>
+      irule cover_taken_at_fuel >> qexists_tac `fuel` >>
+      qpat_assum `gas_events_blocks fuel (stage 7) root_sf R = Ecut` SUBST1_TAC >>
+      qpat_assum `sites = Ecut ++ er` SUBST1_TAC >>
+      simp[NoAsms,IS_PREFIX_APPEND] >> first_assum ACCEPT_TAC) >>
   (fn (asl,goal) =>
     let
       val supplier = CONV_RULE (DEPTH_CONV BETA_CONV)
@@ -2428,6 +2536,77 @@ Resume focus_packet_coverage_for[guard]:
       (qx_choose_then `gE` (qx_choose_then `gK` (qx_choose_then `gmr`
         (qx_choose_then `ger` (qx_choose_then `gkr`
           (map_every assume_tac o CONJUNCTS)))))))))))) >>
+  `gq = q /\ gz = z` by
+    (qpat_assum `(IS_SOME body_entry' /\ _) \/ _` mp_tac >>
+     qpat_assum `(IS_SOME body_entry /\ _) \/ _` mp_tac >>
+     qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,rho',in_state,h0,body_entry,count',front,closed,brest)` mp_tac >>
+     qpat_assum `FLOOKUP blocks (p,d) = SOME (bb',bt',ps',xs',ys',rho'',in_state',h0',body_entry',count'',front',closed',brest')` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >> gvs[] >>
+     fs[optionTheory.IS_SOME_EXISTS]) >>
+  qabbrev_tac `orders = \a. OPTION_MAP (\(_,_,_,_,o1,_,_). o1)
+    (FLOOKUP acts a)` >>
+  qabbrev_tac `call_idx = \a e cid. OPTION_MAP FST (FLOOKUP calls (a,e,cid))` >>
+  qabbrev_tac `cut_prefix = \a e q.
+    (\(bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest).
+       DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs)
+    (THE (FLOOKUP blocks (a,e)))` >>
+  `cuts = gcuts` by
+    ((fn (asl,goal) =>
+        mp_tac (Q.INST [`orders` |-> `orders`, `call_idx` |-> `call_idx`,
+               `cut_prefix` |-> `cut_prefix`, `d0` |-> `d`,
+               `q0` |-> `q`, `z0` |-> `z`,
+               `paths` |-> `REVERSE (GENLIST (\i. DROP i p) (SUC (LENGTH p)))`]
+          (PART_MATCH rand cover_cut_paths_unique goal)) (asl,goal)) >>
+     impl_tac >-
+       (conj_tac >- first_assum ACCEPT_TAC >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        conj_tac >>
+        (rpt gen_tac >> strip_tac >>
+         qmatch_asmsub_abbrev_tac `EL i cs = (a,ds,e,q',z')` >>
+         qpat_assum `!i a ds e q z. i < LENGTH cs /\ EL i cs = _ ==> _`
+           (qspecl_then [`i`,`a`,`ds`,`e`,`q'`,`z'`] mp_tac) >>
+         impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+         conj_tac
+         >- (qexistsl [`orderi`,`later`] >>
+             qpat_assum `FLOOKUP acts a = SOME (sfi,tfi,inci,enti,orderi,resi,nresti)`
+               (fn th => simp_tac (srw_ss()) [Abbr `orders`, th]) >>
+             conj_tac
+             >- (qpat_assum `!a sf tf inc entry order res nrest.
+                   FLOOKUP acts a = _ ==> _`
+                   (qspecl_then [`a`,`sfi`,`tfi`,`inci`,`enti`,`orderi`,`resi`,`nresti`] mp_tac) >>
+                 impl_tac >- first_assum ACCEPT_TAC >>
+                 disch_then (fn th => PURE_ONCE_REWRITE_TAC [List.nth (CONJUNCTS th, 5)]) >>
+                 simp_tac (srw_ss()) [ALL_DISTINCT_GENLIST]) >>
+             qpat_assum `orderi = ds ++ e::later`
+               (fn th => simp_tac (srw_ss()) [th])) >>
+         qpat_assum `MAP _ cs = REVERSE _` (fn paths =>
+           qpat_assum `if SUC i = LENGTH cs then _ else _`
+             (mp_tac o PURE_REWRITE_RULE [paths])) >>
+         Cases_on `SUC i = LENGTH cs`
+         >- (qpat_assum `SUC i = LENGTH cs` (fn th =>
+               PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
+             qpat_assum `gq = q` (fn qeq =>
+               qpat_assum `gz = z` (fn zeq =>
+                 simp_tac (srw_ss()) [qeq,zeq]))) >>
+         qpat_assum `~(SUC i = LENGTH cs)` (fn th =>
+           PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
+         disch_then (qx_choose_then `cid`
+           (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS))) >>
+         qexists `cid` >>
+         qpat_assum `FLOOKUP calls (a,e,cid) = SOME _` (fn call =>
+           qpat_assum `FLOOKUP blocks (a,e) = SOME _` (fn row =>
+             simp_tac (srw_ss()) [Abbr `call_idx`, Abbr `cut_prefix`, call,row])) >>
+         conj_tac
+         >- (qpat_assum `EL (SUC i) (REVERSE _) = (e,cid)::a`
+               (fn th => simp_tac (srw_ss()) [th])) >>
+         qpat_assum `z' = DROP _ _ ++ TAKE q' _`
+           (fn th => simp_tac (srw_ss()) [th]))) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  `gM = Mcut` by
+    (qpat_assum `gM = FLAT (MAP _ gcuts)` SUBST1_TAC >>
+     qpat_assum `Mcut = FLAT (MAP _ cuts)` SUBST1_TAC >>
+     qpat_assum `cuts = gcuts` SUBST1_TAC >> REFL_TAC) >>
   qpat_x_assum `(~in_revert_forward fn9 s9 /\ _) \/
     _ <= LENGTH gM \/ _` mp_tac >>
   qpat_assum `Abbrev (n = MIN _ _)` (fn th =>
@@ -2436,79 +2615,162 @@ Resume focus_packet_coverage_for[guard]:
     (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN2 assume_tac assume_tac)))
   >- (qpat_assum `(inst9.inst_opcode <> INVOKE /\ _) \/ (fin = asm_opt_finalizer /\ _)` mp_tac >>
       qpat_assum `~in_revert_forward fn9 s9 /\ _` mp_tac >>
+      Cases_on `decode_read_at fn8 inst8 s8`
+      >- (rpt strip_tac
+          >~ [`~source_memory_reads_disjoint cpl inst9 s9`]
+          >- (`gE = Ecut` by
+                (qpat_assum `gE = FLAT (MAP _ gcuts)` SUBST1_TAC >>
+                 qpat_assum `Ecut = FLAT (MAP _ cuts)` SUBST1_TAC >>
+                 qpat_assum `cuts = gcuts` SUBST1_TAC >> REFL_TAC) >>
+              `sf' = sf /\ gi = inst8` by
+                (qpat_assum `FLOOKUP acts p = SOME (sf,_,_,_,_,_,_)` mp_tac >>
+                 qpat_assum `FLOOKUP acts p = SOME (sf',_,_,_,_,_,_)` mp_tac >>
+                 qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,_,_,_,_,_,_,_,_,_,_,_,_)` mp_tac >>
+                 qpat_assum `FLOOKUP blocks (p,d) = SOME (bb',_,_,_,_,_,_,_,_,_,_,_,_)` mp_tac >>
+                 qpat_assum `gi = EL _ _` mp_tac >>
+                 qpat_assum `EL (LENGTH z) (DROP _ _) = inst8` mp_tac >>
+                 qpat_assum `gz = z` mp_tac >>
+                 POP_ASSUM_LIST (K all_tac) >> simp[] >> rpt strip_tac >> gvs[]) >>
+              `glevels = levels` by
+                (irule LIST_EQ >>
+                 `LENGTH glevels = LENGTH levels` by
+                   (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
+                    qpat_assum `LENGTH gcuts = LENGTH glevels` mp_tac >>
+                    qpat_assum `cuts = gcuts` (SUBST1_TAC o SYM) >>
+                    POP_ASSUM_LIST (K all_tac) >> simp[]) >>
+                 rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                 rpt strip_tac >> rename1 `EL i glevels = EL i levels` >>
+                 `i < LENGTH cuts /\ i < LENGTH gcuts` by
+                   (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
+                    qpat_assum `LENGTH gcuts = LENGTH glevels` mp_tac >>
+                    qpat_assum `LENGTH glevels = LENGTH levels` mp_tac >>
+                    qpat_assum `i < LENGTH glevels` mp_tac >>
+                    POP_ASSUM_LIST (K all_tac) >> simp[]) >>
+                 Cases_on `EL i cuts` >>
+                 rename1 `EL i cuts = descriptor` >> PairCases_on `descriptor` >>
+                 `EL i gcuts = (descriptor0,descriptor1,descriptor2,descriptor3,descriptor4)` by
+                   (qpat_assum `cuts = gcuts` (SUBST1_TAC o SYM) >>
+                    first_assum ACCEPT_TAC) >>
+                 qpat_assum `!i a ds e q z. i < LENGTH cuts /\ EL i cuts = _ ==> _`
+                   (qspecl_then [`i`,`descriptor0`,`descriptor1`,`descriptor2`,
+                                 `descriptor3`,`descriptor4`] mp_tac) >>
+                 impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+                 disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+                 qpat_assum `!i a ds e q z. i < LENGTH gcuts /\ EL i gcuts = _ ==> _`
+                   (qspecl_then [`i`,`descriptor0`,`descriptor1`,`descriptor2`,
+                                 `descriptor3`,`descriptor4`] mp_tac) >>
+                 impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+                 disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+                 qpat_assum `EL i glevels = _` mp_tac >>
+                 qpat_assum `EL i levels = _` mp_tac >>
+                 qpat_assum `cuts = gcuts` SUBST1_TAC >>
+                 (fn (asl,goal) => (POP_ASSUM_LIST (map_every mp_tac o List.filter
+                     (fn th => can (match_term ``FLOOKUP fmap key = SOME value``) (concl th))) >>
+                   simp[pairTheory.pair_CASE_def] >> rpt strip_tac >> gvs[]) (asl,goal))) >>
+              `raw_reachable R (stage 7) sf inst8 v /\
+               lowered_mem_fact cpl.cp_max_static_eom (stage 7) sf inst8 v /\
+               (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf v) /\
+               (!op. MEM op inst8.inst_operands ==> eval_operand op v = eval_operand op s8) /\
+               v.vs_initial_fmp = s8.vs_initial_fmp` by
+                (qpat_assum `!raw F u. LIST_REL _ raw_slots raw ==> _`
+                   (qspecl_then [`raw`,`fuel`,`v`] mp_tac) >>
+                 impl_tac >- first_assum ACCEPT_TAC >>
+                 impl_tac >-
+                   (qpat_assum `gM = Mcut` SUBST1_TAC >>
+                    qpat_assum `glevels = levels` SUBST1_TAC >>
+                    qpat_assum `gE = Ecut` SUBST1_TAC >>
+                    qpat_assum `events = Ecut` (SUBST1_TAC o SYM) >>
+                    qpat_assum `Abbrev (R = root_entry with vs_gas_readings := raw ++ [0w])`
+                      (fn th =>
+                        simp_tac (srw_ss()) [TAKE_DROP,APPEND_ASSOC,
+                          GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+                    qpat_assum `Abbrev (n = MIN _ _)`
+                      (fn th => PURE_REWRITE_TAC [
+                         GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+                    conj_tac >- first_assum ACCEPT_TAC >>
+                    conj_tac >-
+                      (qpat_assum `~(n <= LENGTH Mcut)` mp_tac >>
+                       qpat_assum `Abbrev (n = MIN _ _)` mp_tac >>
+                       POP_ASSUM_LIST (K all_tac) >>
+                       simp[markerTheory.Abbrev_def,arithmeticTheory.MIN_DEF] >> decide_tac) >>
+                    first_assum ACCEPT_TAC) >>
+                 qpat_assum `sf' = sf` SUBST1_TAC >>
+                 qpat_assum `gi = inst8` SUBST1_TAC >>
+                 qpat_assum `Abbrev (R = root_entry with vs_gas_readings := raw ++ [0w])`
+                   (fn th => PURE_REWRITE_TAC [TAKE_DROP,APPEND_ASSOC,
+                     GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+                 strip_tac >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+                 qpat_assum `inv_memory_observation inst8.inst_opcode ==> _` mp_tac >>
+                 qpat_assum `inv_memory_observation inst8.inst_opcode` mp_tac >>
+                 POP_ASSUM_LIST (K all_tac) >> simp[]) >>
+              drule cfg_norm_joint_cursor_decode_read >>
+              disch_then (drule_then strip_assume_tac) >>
+              `MEM inst8.inst_opcode [MLOAD; ILOAD; SHA3]` by
+                (qpat_assum `decode_read_at fn8 inst8 s8` mp_tac >>
+                 POP_ASSUM_LIST (K all_tac) >> simp[decode_read_at_def]) >>
+              `~in_revert_forward fn8 s8` by
+                (qpat_assum `decode_read_at fn8 inst8 s8` mp_tac >>
+                 POP_ASSUM_LIST (K all_tac) >>
+                 simp[decode_read_at_def,in_revert_forward_def] >> strip_tac >>
+                 CCONTR_TAC >> gvs[] >>
+                 drule_all_then mp_tac revert_forward_at_opcode >> simp[]) >>
+              `inst_mem_ranges inst8 v = inst_mem_ranges inst8 s8` by
+                (irule inv_non_dret_ranges_cong >>
+                 conj_tac >- first_assum ACCEPT_TAC >>
+                 qpat_assum `MEM inst8.inst_opcode [MLOAD; ILOAD; SHA3]` mp_tac >>
+                 POP_ASSUM_LIST (K all_tac) >> simp[] >> strip_tac >> simp[]) >>
+              `mem_corr inst8 s8 inst9 s9` by
+                (qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` mp_tac >>
+                 POP_ASSUM_LIST (K all_tac) >>
+                 Cases_on `current` >> simp[cfg_norm_joint_cursors_def] >> strip_tac >>
+                 qpat_assum `EVERY _ schedules` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+                 disch_then drule >> simp[] >>
+                 disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
+                 drule_all cfg_norm_cursors_projection >> simp[]) >>
+              `cpl.cp_initial_fmp <= w2n v.vs_initial_fmp` by
+                (drule raw_reachable_initial_fmp >> strip_tac >>
+                 drule generate_context_plan_spill_gap >> strip_tac >>
+                 qpat_assum `v.vs_initial_fmp = R.vs_initial_fmp` SUBST1_TAC >>
+                 simp[NoAsms,Abbr `R`] >>
+                 qpat_assum `root_entry = _` SUBST1_TAC >>
+                 simp[NoAsms] >>
+                 qpat_assum `n2w cpl.cp_initial_fmp = vs0.vs_initial_fmp`
+                   (PURE_REWRITE_TAC o single o SYM) >>
+                 qpat_assum `cpl.cp_initial_fmp < dimword (:256)` mp_tac >>
+                 POP_ASSUM_LIST (K all_tac) >> simp[LESS_MOD]) >>
+              `EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                       cpl.cp_initial_fmp <= off) (inst_mem_ranges inst9 s9)` by
+                (qpat_assum `mem_corr inst8 s8 inst9 s9` mp_tac >>
+                 qpat_assum `lowered_mem_fact _ _ sf inst8 v` mp_tac >>
+                 qpat_assum `~in_revert_forward fn8 s8 ==> _` mp_tac >>
+                 qpat_assum `~in_revert_forward fn8 s8` mp_tac >>
+                 qpat_assum `~decode_read_at sf inst8 v` mp_tac >>
+                 qpat_assum `inst_mem_ranges inst8 v = inst_mem_ranges inst8 s8` mp_tac >>
+                 qpat_assum `cpl.cp_initial_fmp <= w2n v.vs_initial_fmp` mp_tac >>
+                 POP_ASSUM_LIST (K all_tac) >>
+                 simp[mem_corr_def,lowered_mem_fact_def,lowered_mem_ok_def,EVERY_MEM,pairTheory.FORALL_PROD] >>
+                 rpt strip_tac >> gvs[] >> first_x_assum drule >> decide_tac) >>
+              drule_all cover_ordinary_ranges_disjoint >>
+              qpat_assum `~source_memory_reads_disjoint cpl inst9 s9` mp_tac >>
+              POP_ASSUM_LIST (K all_tac) >> simp[])
+          >- (qpat_assum `inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==> _`
+                mp_tac >>
+              qpat_assum `inst9.inst_opcode <> INVOKE` mp_tac >>
+              qpat_assum `~is_terminator inst9.inst_opcode` mp_tac >>
+              qpat_assum `~context_source_memory_writes_disjoint cpl inst9 s9` mp_tac >>
+              POP_ASSUM_LIST (K all_tac) >> simp[]) >>
+          qpat_assum `fin = asm_opt_finalizer ==> !dst x sz src off. _` mp_tac >>
+          qpat_assum `fin = asm_opt_finalizer` SUBST1_TAC >>
+          qpat_assum `~(w2n _ < _)` mp_tac >>
+          qpat_assum `FLOOKUP asm_lo "code_end" = SOME _` mp_tac >>
+          qpat_assum `eval_operand (Var _) s9 = SOME _` mp_tac >>
+          qpat_assum `code_end_var fn9 _` mp_tac >>
+          qpat_assum `inst9.inst_operands = _` mp_tac >>
+          qpat_assum `inst9.inst_opcode = CODECOPY` mp_tac >>
+          POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+      pop_assum mp_tac >>
       POP_ASSUM_LIST (K all_tac) >> metis_tac[])
-  >- (`gq = q /\ gz = z` by
-        (qpat_assum `(IS_SOME body_entry' /\ _) \/ _` mp_tac >>
-         qpat_assum `(IS_SOME body_entry /\ _) \/ _` mp_tac >>
-         qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,rho',in_state,h0,body_entry,count',front,closed,brest)` mp_tac >>
-         qpat_assum `FLOOKUP blocks (p,d) = SOME (bb',bt',ps',xs',ys',rho'',in_state',h0',body_entry',count'',front',closed',brest')` mp_tac >>
-         POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >> gvs[] >>
-         fs[optionTheory.IS_SOME_EXISTS]) >>
-      qabbrev_tac `orders = \a. OPTION_MAP (\(_,_,_,_,o1,_,_). o1)
-        (FLOOKUP acts a)` >>
-      qabbrev_tac `call_idx = \a e cid. OPTION_MAP FST (FLOOKUP calls (a,e,cid))` >>
-      qabbrev_tac `cut_prefix = \a e q.
-        (\(bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest).
-           DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs)
-        (THE (FLOOKUP blocks (a,e)))` >>
-      `cuts = gcuts` by
-        ((fn (asl,goal) =>
-            mp_tac (Q.INST [`orders` |-> `orders`, `call_idx` |-> `call_idx`,
-                   `cut_prefix` |-> `cut_prefix`, `d0` |-> `d`,
-                   `q0` |-> `q`, `z0` |-> `z`,
-                   `paths` |-> `REVERSE (GENLIST (\i. DROP i p) (SUC (LENGTH p)))`]
-              (PART_MATCH rand cover_cut_paths_unique goal)) (asl,goal)) >>
-         impl_tac >-
-           (conj_tac >- first_assum ACCEPT_TAC >>
-            conj_tac >- first_assum ACCEPT_TAC >>
-            conj_tac >>
-            (rpt gen_tac >> strip_tac >>
-             qmatch_asmsub_abbrev_tac `EL i cs = (a,ds,e,q',z')` >>
-             qpat_assum `!i a ds e q z. i < LENGTH cs /\ EL i cs = _ ==> _`
-               (qspecl_then [`i`,`a`,`ds`,`e`,`q'`,`z'`] mp_tac) >>
-             impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-             disch_then (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)) >>
-             conj_tac
-             >- (qexistsl [`orderi`,`later`] >>
-                 qpat_assum `FLOOKUP acts a = SOME (sfi,tfi,inci,enti,orderi,resi,nresti)`
-                   (fn th => simp_tac (srw_ss()) [Abbr `orders`, th]) >>
-                 conj_tac
-                 >- (qpat_assum `!a sf tf inc entry order res nrest.
-                       FLOOKUP acts a = _ ==> _`
-                       (qspecl_then [`a`,`sfi`,`tfi`,`inci`,`enti`,`orderi`,`resi`,`nresti`] mp_tac) >>
-                     impl_tac >- first_assum ACCEPT_TAC >>
-                     disch_then (fn th => PURE_ONCE_REWRITE_TAC [List.nth (CONJUNCTS th, 5)]) >>
-                     simp_tac (srw_ss()) [ALL_DISTINCT_GENLIST]) >>
-                 qpat_assum `orderi = ds ++ e::later`
-                   (fn th => simp_tac (srw_ss()) [th])) >>
-             qpat_assum `MAP _ cs = REVERSE _` (fn paths =>
-               qpat_assum `if SUC i = LENGTH cs then _ else _`
-                 (mp_tac o PURE_REWRITE_RULE [paths])) >>
-             Cases_on `SUC i = LENGTH cs`
-             >- (qpat_assum `SUC i = LENGTH cs` (fn th =>
-                   PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
-                 qpat_assum `gq = q` (fn qeq =>
-                   qpat_assum `gz = z` (fn zeq =>
-                     simp_tac (srw_ss()) [qeq,zeq]))) >>
-             qpat_assum `~(SUC i = LENGTH cs)` (fn th =>
-               PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
-             disch_then (qx_choose_then `cid`
-               (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS))) >>
-             qexists `cid` >>
-             qpat_assum `FLOOKUP calls (a,e,cid) = SOME _` (fn call =>
-               qpat_assum `FLOOKUP blocks (a,e) = SOME _` (fn row =>
-                 simp_tac (srw_ss()) [Abbr `call_idx`, Abbr `cut_prefix`, call,row])) >>
-             conj_tac
-             >- (qpat_assum `EL (SUC i) (REVERSE _) = (e,cid)::a`
-                   (fn th => simp_tac (srw_ss()) [th])) >>
-             qpat_assum `z' = DROP _ _ ++ TAKE q' _`
-               (fn th => simp_tac (srw_ss()) [th]))) >>
-         DISCH_THEN ACCEPT_TAC) >>
-      `gM = Mcut` by
-        (qpat_assum `gM = FLAT (MAP _ gcuts)` SUBST1_TAC >>
-         qpat_assum `Mcut = FLAT (MAP _ cuts)` SUBST1_TAC >>
-         qpat_assum `cuts = gcuts` SUBST1_TAC >> REFL_TAC) >>
-      qpat_assum `n <= LENGTH gM` mp_tac >>
+  >- (qpat_assum `n <= LENGTH gM` mp_tac >>
       qpat_assum `~(n <= LENGTH Mcut)` mp_tac >>
       qpat_assum `gM = Mcut` (fn th => simp_tac (srw_ss()) [th]))
   >- (qpat_assum `LENGTH gM < n /\ in_revert_forward fn9 s9` mp_tac >>

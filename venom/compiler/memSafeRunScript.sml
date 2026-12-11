@@ -236,7 +236,9 @@ Theorem mem_safe_block_step:
     get_instruction bb s.vs_inst_idx = SOME inst /\
     step_inst fuel ctx inst s = OK s' /\ ~is_terminator inst.inst_opcode ==>
     (mem_safe_block fuel ctx bb s <=>
-     (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s) /\
+     (revert_forward_at bb s.vs_inst_idx \/
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+      mem_safe_step fuel ctx inst s) /\
      mem_safe_block fuel ctx bb (s' with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   rw[Once mem_safe_block_def]
@@ -249,7 +251,9 @@ Theorem mem_safe_run_step:
     get_instruction bb s.vs_inst_idx = SOME inst /\
     step_inst fuel ctx inst s = OK s' /\ ~is_terminator inst.inst_opcode ==>
     (mem_safe_run fuel ctx fn s <=>
-     (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s) /\
+     (revert_forward_at bb s.vs_inst_idx \/
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+      mem_safe_step fuel ctx inst s) /\
      mem_safe_run fuel ctx fn (s' with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   rpt strip_tac >>
@@ -266,6 +270,7 @@ Theorem mem_safe_run_head:
   !fuel ctx fn s bb inst.
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
+  ~(MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s) /\
     mem_safe_run fuel ctx fn s ==>
     revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s
 Proof

@@ -1,5 +1,6 @@
 Theory staticAbortStoppedBodyInvoke
 Ancestors
+  decodeAbortDefs
   staticAbortStoppedInvokeCut staticAbortStoppedInvokeReturn
   fnBlockBody fnBlockBodySteps fnStaticAbortBodyFacts fnBlockBodyClasses
   fnStaticAbortBoundary symBlockBody contextStaticAbortRel
@@ -26,7 +27,8 @@ Theorem stopped_body_invoke_case_mode:
          dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
          raC pcretC restC memC /\
        (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !R. R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss res.
     (!vs'. res = Halt vs' ==>
@@ -280,7 +282,8 @@ Theorem stopped_body_invoke_case:
          dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
          raC pcretC restC memC /\
        sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !R. R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss res.
     (!vs'. res = Halt vs' ==>

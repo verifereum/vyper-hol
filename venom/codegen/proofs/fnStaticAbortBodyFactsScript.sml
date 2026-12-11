@@ -14,7 +14,7 @@ Theorem body_inv_abort_memory_reloc:
       ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs ==>
-  source_memory_reads_disjoint cpl inst vs /\
+  (decode_read_at fn inst vs \/ source_memory_reads_disjoint cpl inst vs) /\
   context_source_memory_writes_disjoint cpl inst vs /\
   (!fuel vs1. step_inst fuel ctx inst vs = OK vs1 ==>
      context_spill_step_safe cpl vs vs1)
@@ -42,7 +42,7 @@ Theorem body_inv_abort_memory:
       ra pc_ret rest mem0 /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs ==>
-  source_memory_reads_disjoint cpl inst vs /\
+  (decode_read_at fn inst vs \/ source_memory_reads_disjoint cpl inst vs) /\
   context_source_memory_writes_disjoint cpl inst vs /\
   (!fuel vs1. step_inst fuel ctx inst vs = OK vs1 ==>
      context_spill_step_safe cpl vs vs1)

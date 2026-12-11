@@ -64,7 +64,8 @@ Theorem sym_body_invoke_step_pointwise:
       ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
                (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
         venom_asm_terminal_rel vs' as' /\
-        sym_terminal (sym_steps_mode allow_own prog env own n scas)) /\
+        (sym_terminal (sym_steps_mode allow_own prog env own n scas) \/
+         sym_decode_abort allow_own lo o2pc prog env own ctx cas scas a vs')) /\
     (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
       ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
         as'.as_pc = cpc /\ as'.as_stack = REVERSE rv.iret_values ++ crest /\
@@ -115,7 +116,8 @@ Theorem sym_body_invoke_step_pointwise:
       ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
         venom_asm_terminal_rel vs1 as1 /\
-        sym_terminal (sym_steps_mode allow_own prog env own n ss))
+        (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+         sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs1))
 Proof
   strip_tac >>
   drule body_inv_facts_reloc >> strip_tac >>
@@ -132,20 +134,24 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  irule sym_invoke_frame_sim_deep_pointwise >>
-  rpt (goal_assum (drule_at Any)) >> simp[] >>
-  conj_tac >- metis_tac[asm_sym_steps_mode_sim] >>
-  conj_tac >-
-    (rpt gen_tac >> strip_tac >> irule body_callee_placed_reloc >>
-     rpt (goal_assum (drule_at Any)) >> simp[] >>
-     qexistsl_tac [`Inv`, `rpolicy`, `unit`] >> gvs[]) >>
-  conj_tac >- (qexists_tac `r` >> simp[]) >>
-  conj_tac >-
-    (qexistsl_tac [`Inv`, `rpolicy`, `unit`] >> gvs[] >>
-     conj_tac >- first_assum ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
-  rpt (goal_assum (drule_at Any)) >> simp[] >>
-  gvs[] >> rpt (goal_assum (drule_at Any)) >> simp[] >>
+  match_mp_tac (Q.SPECL
+    [`allow_own`, `own`, `fuel`, `rpolicy`, `unit`, `cpl`, `prog`, `ctx`,
+     `lo`, `o2pc`, `Inv`, `liveness`, `dfg`, `cfg`, `fn`, `inst`,
+     `live_vars_at liveness bb.bb_label (k + 1)`, `bb_is_halting bb`,
+     `k + 1 < LENGTH bb.bb_instructions /\
+      is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode`, `bb.bb_label`,
+     `spill_base`, `ps`, `vs`, `as`, `ops`, `ps'`, `r`, `ra`, `rest`, `mem0`,
+     `nm`, `arg_ops`, `env`, `ret`, `srest`, `labs0`, `ss`]
+    sym_invoke_frame_sim_deep_pointwise) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (rpt strip_tac >>
+      drule_at (Pat `sym_steps_mode`) asm_sym_steps_mode_sim >>
+      disch_then irule >> rpt conj_tac >> first_assum ACCEPT_TAC)
+  >- (rpt strip_tac >> irule body_callee_placed_reloc >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`Inv`, `ctx`, `rpolicy`, `unit`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  POP_ASSUM_LIST (K all_tac) >>
-  simp[generate_inst_plan_cfg_unit] >> metis_tac[]
+  POP_ASSUM_LIST (K all_tac) >> simp[generate_inst_plan_cfg_unit]
 QED

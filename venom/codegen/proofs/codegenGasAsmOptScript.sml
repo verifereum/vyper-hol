@@ -3,10 +3,9 @@
  * codegen_no_returndatacopy and codegen_gas_sufficient with prog' =
  * asm_opt_finalizer's output in place of prog, under
  * codegen_correct_asm_opt's hypotheses.  The unoptimized program's bounded
- * run (codegen_entry_asm_bounded_run) carries over to prog' at c times the
- * steps (asm_refines_run_bounded, from the optimizer's step-bounded
- * refinement), and the program-generic frame lemmas of asmFrameSurplus
- * turn that into the bounds on the optimized frame.
+ * run (codegen_entry_asm_bounded_run) supplies the optimizer's step bound.
+ * Decoder cuts carry a bounded protected trace through the optimizer
+ * instead. The frame lemmas of asmFrameSurplus apply to either bound.
  *
  * TOP-LEVEL:
  *   codegen_gas_surplus_asm_opt - S7g's surplus bound for the optimized code
@@ -25,6 +24,53 @@ Ancestors
   vfmDecreasesGas frameGas frameStep
   codegenSymOwnRel fnPlanPlaceRevertPostamble
   asmOptFinalizerOwn asmRelocDataEnv asmSymOwnStep asmSymOwnCode codegenEntrySim venomInst
+  asmOwnProtectedReplay asmOwnProtectedWithin asmOptProtectedBound
+  asmSymBridge codegenSymRel symFnSimSpec venomInstProps words arithmetic asmWf
+
+Overload cut_gas[local] = ``2 * dimword (:256)``
+
+Overload cut_suffix_steps[local] = ``\ctx prog.
+  SUC (SUC (LENGTH (FLAT (MAP fn_insts ctx.ctx_functions))) * (LENGTH prog + 8))``
+
+Triviality codegen_cut_protected_within:
+  asm_static_wf p /\ code_labels_agree p lo /\
+  (~allow_own ==> lo = SND (compute_label_offsets p)) /\
+  (allow_own ==> target_code = b.as_code) /\
+  asm_sym_rel_own lo p env b.as_code b (sym_init b) /\
+  asm_run_bounded lo (build_offset_to_pc p) p cut_gas N b /\
+  sym_decode_abort allow_own lo (build_offset_to_pc p) p env b.as_code
+    ctx b (sym_init b) a out ==>
+  sym_protected_within (sym_gas_ok cut_gas) p env target_code 1
+    (N + 1 + cut_suffix_steps ctx p) (sym_init b)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `sym_decode_abort _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp_tac bool_ss [sym_decode_abort_def] >> strip_tac >>
+  `sym_steps_own p env target_code nc (sym_init b) = SymOK scut /\ nc < N /\
+   (!j t. j < nc /\ sym_steps_own p env target_code j (sym_init b) = SymOK t ==>
+     t.sym_base.as_pc < LENGTH p /\ sym_gas_ok cut_gas (EL t.sym_base.as_pc p) t.sym_stack)` by
+    (Cases_on `allow_own`
+     >- (fs[sym_steps_mode_def] >> drule_all asm_run_bounded_own_prefix >> simp[]) >>
+     fs[sym_steps_mode_def] >> qpat_x_assum `lo = _` SUBST_ALL_TAC >>
+     `asm_sym_rel p env b (sym_init b)` by
+       (mp_tac (Q.INST [`cs` |-> `b`, `own` |-> `b.as_code`, `ss` |-> `sym_init b`]
+          asm_sym_rel_own_canonical) >> simp[]) >>
+     drule_all asm_run_bounded_canonical_prefix >>
+     disch_then (CONJUNCTS_THEN2 assume_tac (qspec_then `target_code` strip_assume_tac)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `sym_protected_within (sym_gas_ok cut_gas) p env target_code 1
+     (cut_suffix_steps ctx p) scut` by
+    (qpat_assum `!target_code. _ ==> _` (qspec_then `target_code` mp_tac) >>
+     impl_tac >- metis_tac[] >> simp[]) >>
+  irule sym_protected_within_mono >> qexists_tac `nc + cut_suffix_steps ctx p` >>
+  conj_tac >- decide_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `sym_gas_ok cut_gas`,
+    `n` |-> `nc`, `k` |-> `cut_suffix_steps ctx p`, `h` |-> `1`,
+    `t` |-> `scut`, `own` |-> `target_code`, `s` |-> `sym_init b`]
+    sym_protected_within_prepend)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
+QED
 
 (* The optimized program's run from the entry assembly state is bounded,
    uniformly in the entry state. *)
@@ -61,40 +107,82 @@ Proof
         fs[codegen_context_obligations_def] >>
       metis_tac[codegen_asm_static_wf]) >>
   drule_all asm_refines_run_bounded >>
-  disch_then (qx_choose_then `c` assume_tac) >>
+  disch_then (qx_choose_then `c_within` assume_tac) >>
   qspecl_then [`rpolicy`, `unit`, `cplan`, `prog`, `fuel`, `M`] mp_tac
     codegen_entry_asm_bounded_run >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`N`, `H`] assume_tac) >>
-  qexistsl_tac [`c * N`, `H`] >> rpt gen_tac >> strip_tac >>
-  `asm_static_wf prog'` by
+  drule_all asm_opt_finalizer_protected_within >>
+  disch_then (qx_choose_then `c_prot` assume_tac) >>
+  qabbrev_tac `B = N + 1 + cut_suffix_steps unit.cu_context prog` >>
+  qexistsl_tac [`MAX c_within c_prot * B`, `cut_gas`] >> rpt gen_tac >> strip_tac >>
+  `asm_static_wf prog' /\ FILTER is_data_inst prog' = FILTER is_data_inst prog` by
     (qpat_x_assum `asm_refines _ _` mp_tac >> simp[asm_refines_def]) >>
   conj_tac >- metis_tac[asm_static_wf_frame_prog_ok] >>
   qabbrev_tac `x = vs.vs_data_section` >>
   `as.as_pc = 0` by fs[codegenEntrySimTheory.codegen_asm_entry_rel_def] >>
   (* the unoptimized run is bounded and uses its labels as labels *)
-  `(?v. run_context fuel unit.cu_context vs = Halt v) \/
-   (?a v. run_context fuel unit.cu_context vs = Abort a v)` by
+  SUBGOAL_THEN ``(?v. run_context fuel unit.cu_context vs = Halt v) \/
+   (?a v. run_context fuel unit.cu_context vs = Abort a v)`` ASSUME_TAC
+  >-
     (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`,
                   `as`] mp_tac codegen_entry_asm_sim_state >>
      impl_tac >- simp[] >> strip_tac >>
      fs[venom_run_bounded_def, terminates_def] >>
      Cases_on `run_context fuel unit.cu_context vs` >>
      fs[run_context_not_ok]) >>
-  `label_disciplined (asm_data_env prog (assemble prog ++ x)) prog as` by
+  qabbrev_tac `env = asm_data_env prog (assemble prog ++ x)` >>
+  SUBGOAL_THEN ``label_disciplined env prog as \/
+   (?a out. run_context fuel unit.cu_context vs = Abort a out /\
+     sym_decode_abort F (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+       prog env [] unit.cu_context as (sym_init as) a out)`` ASSUME_TAC
+  >-
     (qspecl_then [`fuel`, `rpolicy`, `unit`, `cplan`, `prog`, `Inv`, `vs`,
                   `as`, `asm_data_env prog (assemble prog ++ x)`] mp_tac
        codegen_label_disciplined >>
      (impl_tac >- (rpt conj_tac >> fs[] >>
                    metis_tac[asmDataEnvTheory.asm_data_env_header_fdom,
                              asm_data_env_ok_asm_data_env])) >>
-     simp[]) >>
+     simp[Abbr `env`]) >>
   `asm_run_bounded (SND (compute_label_offsets prog))
      (build_offset_to_pc prog) prog H N as` by
     (qpat_x_assum `!Inv vs as. _` irule >> simp[] >> metis_tac[]) >>
-  (* so is the optimized one, c times as long *)
-  qpat_x_assum `!H k s x. _` (qspecl_then [`H`, `N`, `as`, `x`] mp_tac) >>
-  simp[]
+  `asm_run_bounded (SND (compute_label_offsets prog))
+     (build_offset_to_pc prog) prog cut_gas N as` by
+    metis_tac[asm_run_bounded_word_bound] >>
+  qabbrev_tac `target_code = assemble prog' ++ x` >>
+  qabbrev_tac `target = as with as_code := target_code` >>
+  `target.as_pc = 0 /\ target.as_code = target_code /\ sym_init target = sym_init as` by
+    simp[Abbr `target`, sym_init_def] >>
+  qpat_x_assum `label_disciplined _ _ _ \/ _` strip_assume_tac
+  >- (irule asm_run_bounded_mono >> qexists_tac `c_within * N` >> conj_tac
+      >- (irule LESS_MONO_MULT2 >> simp[MAX_LE, Abbr `B`]) >>
+      qpat_assum `!H k s x. _` (qspecl_then [`cut_gas`, `N`, `as`, `x`] mp_tac) >>
+      fs[Abbr `target`, Abbr `target_code`, Abbr `env`]) >>
+  `asm_data_env_lo_ok (SND (compute_label_offsets prog)) prog env as.as_code` by
+    simp[Abbr `env`, asm_data_env_lo_ok_canonical, asm_data_env_ok_asm_data_env] >>
+  `asm_sym_rel_own (SND (compute_label_offsets prog)) prog env as.as_code as (sym_init as)` by
+    simp[asm_sym_rel_own_init] >>
+  `asm_data_env prog' target_code = env` by
+    (simp[Abbr `target_code`, Abbr `env`, EQ_SYM_EQ] >>
+     irule asm_data_env_agree >> simp[]) >>
+  `asm_data_env_lo_ok (SND (compute_label_offsets prog')) prog' env target_code` by
+    metis_tac[asm_data_env_lo_ok_canonical, asm_data_env_ok_asm_data_env] >>
+  `asm_sym_rel_own (SND (compute_label_offsets prog')) prog' env target_code target (sym_init as)` by
+    metis_tac[asm_sym_rel_own_init] >>
+  `sym_protected_within (sym_gas_ok cut_gas) prog env target_code 1 B (sym_init as)` by
+    (mp_tac (Q.INST [`allow_own` |-> `F`, `p` |-> `prog`, `b` |-> `as`,
+      `lo` |-> `SND (compute_label_offsets prog)`, `ctx` |-> `unit.cu_context`]
+       codegen_cut_protected_within) >> simp[Abbr `B`]) >>
+  `sym_protected_within (sym_gas_ok cut_gas) prog' env target_code 1
+    (c_prot * B) (sym_init as)` by (first_x_assum irule >> simp[]) >>
+  irule asm_run_bounded_mono >> qexists_tac `c_prot * B` >> conj_tac
+  >- (irule LESS_MONO_MULT2 >> simp[MAX_LE]) >>
+  irule asm_protected_within_run_bounded >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- simp[code_labels_agree_refl] >>
+  qexistsl_tac [`env`,`1`,`target_code`,`sym_init as`] >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 (* TOP-LEVEL: codegen_gas_surplus for the optimized program. *)
@@ -268,12 +356,15 @@ Proof
   disch_then assume_tac >>
   qspecl_then [`prog`, `prog'`] mp_tac asm_refines_run_bounded_own >>
   (impl_tac >- simp[]) >>
-  disch_then (qx_choose_then `c` assume_tac) >>
+  disch_then (qx_choose_then `c_within` assume_tac) >>
   qspecl_then [`rpolicy`, `unit`, `cplan`, `prog`, `fuel`, `M`] mp_tac
     codegen_entry_asm_bounded_run_reloc >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`N`, `H`] assume_tac) >>
-  qexistsl_tac [`c * N`, `H`] >> rpt gen_tac >> strip_tac >>
+  drule_all asm_opt_finalizer_protected_within >>
+  disch_then (qx_choose_then `c_prot` assume_tac) >>
+  qabbrev_tac `B = N + 1 + cut_suffix_steps unit.cu_context prog` >>
+  qexistsl_tac [`MAX c_within c_prot * B`, `cut_gas`] >> rpt gen_tac >> strip_tac >>
   conj_tac >- metis_tac[asm_static_wf_frame_prog_ok] >>
   qabbrev_tac `lo = lo_reloc prog prog'` >>
   qabbrev_tac `env = asm_data_env prog' as.as_code` >>
@@ -283,8 +374,9 @@ Proof
     (simp[Abbr `lo`, Abbr `env`] >> irule lo_reloc_data_env >> simp[]) >>
   `asm_data_env_lo_ok (SND (compute_label_offsets prog')) prog' env as.as_code` by
     simp[Abbr `env`, asm_data_env_lo_ok_canonical, asm_data_env_ok_asm_data_env] >>
-  `(?v. run_context fuel unit.cu_context vs = Halt v) \/
-   (?a v. run_context fuel unit.cu_context vs = Abort a v)` by
+  SUBGOAL_THEN ``(?v. run_context fuel unit.cu_context vs = Halt v) \/
+   (?a v. run_context fuel unit.cu_context vs = Abort a v)`` ASSUME_TAC
+  >-
     (drule_all codegen_entry_selection >> strip_tac >>
      `lookup_function fe.fn_name unit.cu_context.ctx_functions = SOME fe` by
        simp[lookup_function_def, listTheory.FIND_thm] >>
@@ -294,7 +386,11 @@ Proof
        (rpt gen_tac >> irule run_context_not_int_ret >> rpt strip_tac >> gvs[]) >>
      fs[venom_run_bounded_def, terminates_def] >>
      Cases_on `run_context fuel unit.cu_context vs` >> fs[run_context_not_ok]) >>
-  `label_disciplined_own env as.as_code prog as` by
+  SUBGOAL_THEN ``label_disciplined_own env as.as_code prog as \/
+   (?a out. run_context fuel unit.cu_context vs = Abort a out /\
+     sym_decode_abort T lo (build_offset_to_pc prog) prog env as.as_code
+       unit.cu_context as (sym_init as) a out)`` ASSUME_TAC
+  >-
     (qspecl_then [`T`, `lo`, `as.as_code`, `fuel`, `rpolicy`, `unit`,
       `cplan`, `prog`, `Inv`, `vs`, `as`, `env`] mp_tac
         codegen_label_disciplined_mode >> simp[]) >>
@@ -302,10 +398,30 @@ Proof
     (qpat_x_assum `!lo Inv vs as. _`
       (qspecl_then [`lo`, `Inv`, `vs`, `as`] mp_tac) >> simp[]) >>
   `as.as_pc = 0` by fs[codegen_asm_entry_rel_reloc_def] >>
-  qpat_x_assum `!H k s env lo lo'. _`
-    (qspecl_then [`H`, `N`, `as`, `env`, `lo`, `SND (compute_label_offsets prog')`]
-      mp_tac) >>
-  simp[code_labels_agree_refl]
+  `asm_run_bounded lo (build_offset_to_pc prog) prog cut_gas N as` by
+    metis_tac[asm_run_bounded_word_bound] >>
+  qpat_x_assum `label_disciplined_own _ _ _ _ \/ _` strip_assume_tac
+  >- (irule asm_run_bounded_mono >> qexists_tac `c_within * N` >> conj_tac
+      >- (irule LESS_MONO_MULT2 >> simp[MAX_LE, Abbr `B`]) >>
+      qpat_assum `!H k s env lo lo'. _`
+        (qspecl_then [`cut_gas`,`N`,`as`,`env`,`lo`,`SND (compute_label_offsets prog')`]
+          mp_tac) >> simp[code_labels_agree_refl]) >>
+  `asm_sym_rel_own lo prog env as.as_code as (sym_init as) /\
+   asm_sym_rel_own (SND (compute_label_offsets prog')) prog' env as.as_code as (sym_init as)` by
+    simp[asm_sym_rel_own_init] >>
+  `sym_protected_within (sym_gas_ok cut_gas) prog env as.as_code 1 B (sym_init as)` by
+    (mp_tac (Q.INST [`allow_own` |-> `T`, `p` |-> `prog`, `b` |-> `as`,
+        `ctx` |-> `unit.cu_context`, `target_code` |-> `as.as_code`]
+       codegen_cut_protected_within) >> simp[Abbr `B`]) >>
+  `sym_protected_within (sym_gas_ok cut_gas) prog' env as.as_code 1
+    (c_prot * B) (sym_init as)` by (first_x_assum irule >> simp[]) >>
+  irule asm_run_bounded_mono >> qexists_tac `c_prot * B` >> conj_tac
+  >- (irule LESS_MONO_MULT2 >> simp[MAX_LE]) >>
+  irule asm_protected_within_run_bounded >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- simp[code_labels_agree_refl] >>
+  qexistsl_tac [`env`,`1`,`as.as_code`,`sym_init as`] >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem codegen_gas_surplus_asm_opt_own:

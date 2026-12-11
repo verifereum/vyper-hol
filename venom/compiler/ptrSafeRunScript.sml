@@ -44,7 +44,7 @@ Theory ptrSafeRun
 Ancestors
   list finite_map venomExecSemantics venomExecProofs venomInstProofs
   venomInst venomState contextCodegenRel contextCodegenRelProps
-  ptrDiscipline
+  ptrDiscipline decodeAbortDefs rich_list
 
 (* Whole-block source continuation retains the original entry root. *)
 Theorem frame_reachable_exec_block_successor:
@@ -478,6 +478,7 @@ QED
 Theorem ptr_safe_block_head:
   !D lo fuel ctx fn PG G tn bb s inst.
     get_instruction bb s.vs_inst_idx = SOME inst /\
+  ~(lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_stop G tn fn s) /\
     ptr_safe_block D lo fuel ctx fn PG G tn bb s ==>
     ptr_safe_step D lo fuel ctx fn PG G tn inst s
 Proof
@@ -489,8 +490,10 @@ Theorem ptr_safe_block_step:
     get_instruction bb s.vs_inst_idx = SOME inst /\
     step_inst fuel ctx inst s = OK s' /\ ~is_terminator inst.inst_opcode ==>
     (ptr_safe_block D lo fuel ctx fn PG G tn bb s <=>
-     ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
-     ptr_safe_block D lo fuel ctx fn PG
+     if lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_stop G tn fn s
+     then allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)
+     else ptr_safe_step D lo fuel ctx fn PG G tn inst s /\
+          ptr_safe_block D lo fuel ctx fn PG
        (FST (ghost_step fuel ctx PG G tn inst s))
        (SND (ghost_step fuel ctx PG G tn inst s)) bb
        (s' with vs_inst_idx := SUC s.vs_inst_idx))
@@ -903,7 +906,7 @@ QED
 Theorem ptr_point_next[local]:
   !D lo ctx stk fn PG G tn inst s s' f0.
     ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s /\
-    ptr_point D lo ctx stk fn PG G tn s /\
+    ptr_point D lo ctx stk fn PG G tn s /\ ~decode_stop G tn fn s /\
     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
     step_inst f0 ctx inst s = OK s' ==>
     ptr_point D lo ctx stk fn PG (step_prov PG G inst s')
@@ -986,6 +989,12 @@ Theorem ptr_point_call[local]:
 Proof
   rpt gen_tac >> simp[ptr_point_def] >> strip_tac >>
   drule_all active_inst_lookup >> strip_tac >>
+  `~decode_stop G tn caller s` by
+    (spose_not_then assume_tac >>
+     gvs[decode_stop_def, in_decode_abort_prefix_def,
+         decode_abort_prefix_at_def, get_instruction_def, DROP_CONS_EL,
+         pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
+         operand_only_opcode_def]) >>
   `!fuel. ptr_safe_block D lo fuel ctx caller PG G tn bb s` by
     (gen_tac >> qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`
        (qspec_then `fuel` mp_tac) >> simp[ptr_safe_run_def]) >>
@@ -1083,7 +1092,9 @@ Theorem frame_reachable_ptr_point[local]:
                                vs_inst_idx := 0 |>)) ==>
       MEM fn ctx.ctx_functions /\
       EVERY (\f. MEM f.cf_fn ctx.ctx_functions) stk /\
-      ptr_point D lo ctx stk fn PG G tn s
+      (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs0 ctx stk PG G tn fn inst s ==>
+       ptr_point D lo ctx stk fn PG G tn s)
 Proof
   Induct_on `frame_reachable` >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
   rpt gen_tac >> strip_tac
@@ -1104,7 +1115,9 @@ Theorem ptr_point_inst_ok[local]:
   !D lo ctx stk fn PG G tn inst s fuel.
     ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s /\
     ptr_point D lo ctx stk fn PG G tn s ==>
-    ptr_inst_ok D lo fuel ctx fn G tn inst s
+    (~decode_stop G tn fn s ==> ptr_inst_ok D lo fuel ctx fn G tn inst s) /\
+    (decode_stop G tn fn s ==>
+     allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s))
 Proof
   rw[ptr_point_def] >> drule_all active_inst_lookup >> strip_tac >>
   first_x_assum (qspec_then `fuel` mp_tac) >> simp[ptr_safe_run_def] >>

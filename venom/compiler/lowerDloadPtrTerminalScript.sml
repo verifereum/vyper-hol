@@ -585,7 +585,9 @@ Proof
 QED
 
 Theorem ptr_discipline_reachable_safety:
-  ptr_discipline lo C vs /\ frame_reachable vs C cs PG G tn f i s ==>
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C cs PG G tn f i s /\ ~decode_stop G tn f s /\
+  ptr_discipline lo C vs ==>
   access_ok lo G f i s /\ taint_ok f tn i s
 Proof
   simp[ptr_discipline_def] >> metis_tac[]

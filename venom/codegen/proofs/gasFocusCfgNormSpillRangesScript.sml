@@ -12,6 +12,7 @@ Theorem focus_cfg_norm_pre_edge_ranges:
     (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
   generate_context_plan C9 = SOME cpl /\
   ~in_revert_forward fn9 s9 /\
+  (inst_mem_ranges inst9 s9 = [] \/ ~decode_read_at fn8 inst8 s8) /\
   ((inst_mem_ranges inst9 s9 <> [] /\
     inst_mem_ranges inst9 s9 = inst_mem_ranges inst8 s8 /\
     ~in_revert_forward fn8 s8) ==>

@@ -6,7 +6,7 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   o1CodeEndSimplifyCfgTransport[qualified,ignore_grammar]
   o1CodeEndSsaTransport[qualified,ignore_grammar]
   o1CodeEndSueTransport[qualified,ignore_grammar]
-  gasFocusSourceStages gasFocusRootCursor gasFocusCurrentCut
+  gasFocusSourceStages gasFocusRootCursor gasFocusCurrentCut decodeAbortDefs
   stackPlanGen[qualified] fmpAlignment
   gasFocusConcretizeCutFrameAccess gasFocusConcretizeCutTaintWithin
   gasFocusConcretizeCutFrameSupport gasFocusLayoutStaticPrefixEvents
@@ -6050,6 +6050,9 @@ Theorem focus_source_cut_provider_for:
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
+    (IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode /\
+     decode_read_at sf src_inst u ==>
+      decode_read_at fn8 inst8 s8 \/ inst_mem_ranges inst8 s8 = []) /\
     (inv_memory_observation inst8.inst_opcode ==>
       (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
       u.vs_initial_fmp = s8.vs_initial_fmp)))) /\
@@ -6306,7 +6309,28 @@ Proof
       disch_then ACCEPT_TAC) >>
   mp_tac focus_current_visit_cut >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
+  let
+    fun copy_witnesses th (asl,g) =
+      let
+        val vars = map (variant (free_varsl (g::asl))) (fst (strip_exists (concl th)))
+      in
+        (List.foldr (fn (v,k) => X_CHOOSE_THEN v k)
+          (MAP_EVERY assume_tac o CONJUNCTS) vars th >> MAP_EVERY EXISTS_TAC vars) (asl,g)
+      end
+  in
+    disch_then copy_witnesses >>
+    ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+    disch_then (fn guard => first_assum (fn th => mp_tac (MATCH_MP th guard))) >>
+    disch_then copy_witnesses
+  end >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  map_every qx_gen_tac [`raw`,`fuel`,`u`] >> disch_tac >> disch_tac >>
+  qpat_assum `!raw F u. LIST_REL _ _ raw ==> _`
+    (qspecl_then [`raw`,`fuel`,`u`] mp_tac) >>
+  (ntac 2 (impl_tac >- first_assum ACCEPT_TAC)) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+    (disch_tac >> disj1_tac >> first_x_assum irule >> first_assum ACCEPT_TAC))
 QED
 
 Theorem focus_source_cut_provider:
@@ -6539,6 +6563,9 @@ Theorem focus_source_cut_provider:
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
+    (IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode /\
+     decode_read_at sf src_inst u ==>
+      decode_read_at fn8 inst8 s8 \/ inst_mem_ranges inst8 s8 = []) /\
     (inv_memory_observation inst8.inst_opcode ==>
       (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
       u.vs_initial_fmp = s8.vs_initial_fmp)))) /\

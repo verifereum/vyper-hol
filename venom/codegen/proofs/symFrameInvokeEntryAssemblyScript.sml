@@ -12,7 +12,7 @@ Ancestors
 (* Parametric in execution, relation and frame: the canonical adapter uses
    sym_steps/asm_sym_rel/sym_frame_inv directly, without own-data bounds. *)
 Theorem sym_invoke_enter_callee_paired_local:
-  !run rel frame fuel ctx cp callee Inv cvs prog o2pc args rest srest lo st
+  !run rel frame abort_cut fuel ctx cp callee Inv cvs prog o2pc args rest srest lo st
    inst arg_ops nm nl ps dfg ops fn ra mem0 vs base r ret ss.
   (!j cas ret_off saved ret_lbl scas saved_sym cpc.
     j < LENGTH ctx.ctx_functions /\ EL j ctx.ctx_functions = callee /\
@@ -33,7 +33,8 @@ Theorem sym_invoke_enter_callee_paired_local:
     (!a vs'. run_blocks fuel ctx callee cvs = Abort a vs' ==>
       ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
         (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
-        venom_asm_terminal_rel vs' as' /\ sym_terminal (run n scas)) /\
+        venom_asm_terminal_rel vs' as' /\ (sym_terminal (run n scas) \/
+        abort_cut cas scas a vs')) /\
     (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
       ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
         as'.as_pc = cpc /\ as'.as_stack = REVERSE rv.iret_values ++ (saved ++ rest) /\
@@ -127,7 +128,8 @@ Theorem sym_invoke_enter_callee_paired_local:
     (!a vs'. run_blocks fuel ctx callee cvs = Abort a vs' ==>
       ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
         (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
-        venom_asm_terminal_rel vs' as' /\ sym_terminal (run n scas)) /\
+        venom_asm_terminal_rel vs' as' /\ (sym_terminal (run n scas) \/
+        abort_cut cas scas a vs')) /\
     (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
       ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
         as'.as_pc = st.as_pc + LENGTH (execute_plan cp.cp_initial_fmp (iops ++ rops)) + 3 /\
@@ -257,7 +259,8 @@ Theorem sym_invoke_enter_callee_paired_own:
       ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
         (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
         venom_asm_terminal_rel vs' as' /\
-        sym_terminal (sym_steps_mode allow_own prog env own n scas)) /\
+        (sym_terminal (sym_steps_mode allow_own prog env own n scas) \/
+         sym_decode_abort allow_own lo o2pc prog env own ctx cas scas a vs')) /\
     (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
       ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
         as'.as_pc = st.as_pc + LENGTH (execute_plan cp.cp_initial_fmp (iops ++ rops)) + 3 /\

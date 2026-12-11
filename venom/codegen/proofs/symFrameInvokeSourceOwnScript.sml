@@ -2,6 +2,7 @@
 Theory symFrameInvokeSourceOwn
 Ancestors
   symFrameInvokeEntryAssembly symFrameInvokeTerminalSource symFrameInvokeReturnSource symFrameInvokeCalleePointwise
+  symFnSimSpec
 
 Theorem sym_invoke_frame_sim_deep_own:
   !allow_own own fuel rpolicy unit cp prog ctx lo o2pc Inv liveness dfg cfg fn inst
@@ -117,7 +118,8 @@ Theorem sym_invoke_frame_sim_deep_own:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss))
+               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs'))
 Proof
   rpt gen_tac >> strip_tac >>
   drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)

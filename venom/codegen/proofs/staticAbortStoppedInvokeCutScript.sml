@@ -1,5 +1,6 @@
 Theory staticAbortStoppedInvokeCut
 Ancestors
+  decodeAbortDefs
   staticAbortStoppedInvokeEntry symFnSimSpec fnStaticAbortInvoke
   symFrameInvoke fnFrameBoundaryInvoke fnFrameDeepInvoke
   contextStaticAbortRel fnStaticAbortBodyFacts fnBlockBodySteps
@@ -63,7 +64,8 @@ Theorem stopped_invoke_abort_boundary_mode:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. run_blocks fuel ctx fn vs = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n ast = AsmOK as' /\
@@ -101,7 +103,8 @@ Theorem stopped_invoke_abort_boundary_mode:
        dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
        raC pcretC restC memC /\
      (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-     (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+     (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+      (?instC. decode_read_at fnC instC cvsC)) /\
      cut.as_requests = vs1.vs_requests)
 Proof
   ntac 2 gen_tac >> strip_tac >> drule_all invoke_source_abort >> strip_tac >>
@@ -215,7 +218,8 @@ Theorem stopped_invoke_abort_boundary:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. run_blocks fuel ctx fn vs = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n ast = AsmOK as' /\
@@ -253,7 +257,8 @@ Theorem stopped_invoke_abort_boundary:
        dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
        raC pcretC restC memC /\
      sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-     (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+     (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+      (?instC. decode_read_at fnC instC cvsC)) /\
      cut.as_requests = vs1.vs_requests)
 Proof
   ACCEPT_TAC (Q.SPECL [`F`, `[]`] stopped_invoke_abort_boundary_mode |>

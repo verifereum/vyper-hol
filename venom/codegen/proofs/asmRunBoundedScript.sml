@@ -111,6 +111,75 @@ Proof
   first_x_assum irule >> simp[]
 QED
 
+Triviality asm_run_bounded_weaken:
+  (!i stk. asm_inst_gas_ok H i stk ==> asm_inst_gas_ok H' i stk) ==>
+  !k s. asm_run_bounded lo o2pc prog H k s ==>
+        asm_run_bounded lo o2pc prog H' k s
+Proof
+  strip_tac >> Induct >- simp[asm_run_bounded_def] >>
+  simp[Once asm_run_bounded_def] >> rpt strip_tac >>
+  simp[Once asm_run_bounded_def] >>
+  Cases_on `asm_step lo o2pc (EL s.as_pc prog) s` >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem asm_run_bounded_mono_H:
+  H <= H' /\ asm_run_bounded lo o2pc prog H k s ==>
+  asm_run_bounded lo o2pc prog H' k s
+Proof
+  strip_tac >> irule asm_run_bounded_weaken >>
+  qexists_tac `H` >> simp[] >>
+  simp[asm_inst_gas_ok_def] >> rpt gen_tac >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  fs[EVERY_MEM, pairTheory.FORALL_PROD] >> rpt strip_tac >>
+  first_x_assum drule >> decide_tac
+QED
+
+Theorem asm_run_bounded_word_bound:
+  asm_run_bounded lo o2pc prog H k s ==>
+  asm_run_bounded lo o2pc prog (2 * dimword (:256)) k s
+Proof
+  strip_tac >> irule asm_run_bounded_weaken >>
+  qexists_tac `H` >> simp[asm_inst_gas_ok_def, asm_mem_ranges_bounded] >>
+  metis_tac[]
+QED
+
+Theorem asm_run_bounded_after_ok:
+  !n k s t.
+    asm_run_bounded lo o2pc prog H k s /\
+    asm_steps lo o2pc prog n s = AsmOK t ==>
+    n < k /\ asm_run_bounded lo o2pc prog H (k - n) t
+Proof
+  Induct >- (Cases >> simp[asm_steps_def, asm_run_bounded_def]) >>
+  Cases >> simp[asm_run_bounded_def, Once asm_steps_def] >>
+  rpt strip_tac >>
+  Cases_on `asm_step lo o2pc (EL s.as_pc prog) s` >> gvs[] >>
+  first_x_assum drule_all >> simp[]
+QED
+
+Theorem asm_run_bounded_prepend:
+  !n s.
+    asm_steps lo o2pc prog n s = AsmOK t /\
+    (!j b. j < n /\ asm_steps lo o2pc prog j s = AsmOK b ==>
+       asm_inst_gas_ok H (EL b.as_pc prog) b.as_stack) /\
+    asm_run_bounded lo o2pc prog H k t ==>
+    asm_run_bounded lo o2pc prog H (n + k) s
+Proof
+  Induct >- simp[asm_steps_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!j b. _ ==> _` (qspecl_then [`0`,`s`] mp_tac) >>
+  simp[asm_steps_def] >> strip_tac >>
+  qpat_x_assum `asm_steps _ _ _ (SUC n) s = _` mp_tac >>
+  simp[Once asm_steps_def] >>
+  Cases_on `s.as_pc < LENGTH prog` >> simp[] >>
+  Cases_on `asm_step lo o2pc (EL s.as_pc prog) s` >> simp[] >> strip_tac >>
+  simp[arithmeticTheory.ADD_CLAUSES, Once asm_run_bounded_def] >>
+  once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
+  first_x_assum irule >> simp[] >>
+  rpt strip_tac >> qpat_assum `!j b. _ ==> _` (qspec_then `SUC j` irule) >>
+  qexists_tac `j` >> simp[Once asm_steps_def]
+QED
+
 (* The CALL families expose the same two ranges, after their value slot. *)
 Theorem asm_inst_gas_ok_call_ranges:
   asm_inst_gas_ok H (AsmOp name) stk /\

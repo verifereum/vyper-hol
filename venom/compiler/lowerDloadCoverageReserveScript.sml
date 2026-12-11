@@ -58,5 +58,6 @@ Proof
   POP_ASSUM_LIST (K ALL_TAC) >>
   rewrite_tac[dload_headroom_ok_def, dyn_floor_def, GSYM ctx_has_dalloca_def] >>
   Cases_on `ctx_has_dalloca C` >> asm_rewrite_tac[] >>
-  rpt strip_tac >> res_tac >> fs[] >> decide_tac
+  rpt strip_tac >> res_tac >> fs[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED

@@ -57,7 +57,16 @@ Proof
   drule_all body_inv_static_reloc >> strip_tac >>
   drule body_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
   drule_all body_inv_not_in_rf_reloc >> strip_tac >>
-  drule_all body_inv_memory_reloc >> strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (strip_tac >>
+     qpat_x_assum `decode_read_at fn inst vs`
+       (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_read_at_def]) >>
+     fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
+     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
+         venomExecSemanticsTheory.step_inst_non_invoke]) >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_memory_reloc >>
   `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>
   drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> strip_tac >>
@@ -94,7 +103,16 @@ Proof
   drule_all body_inv_static_reloc >> strip_tac >>
   drule body_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
   drule_all body_inv_not_in_rf_reloc >> strip_tac >>
-  drule_all body_inv_memory_reloc >> strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (strip_tac >>
+     qpat_x_assum `decode_read_at fn inst vs`
+       (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_read_at_def]) >>
+     fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
+     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
+         venomExecSemanticsTheory.step_inst_non_invoke]) >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_memory_reloc >>
   `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>
   drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> strip_tac >>

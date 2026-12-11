@@ -4,6 +4,7 @@
 Theory symFrameInvokeTerminalSource
 Ancestors
   symFrameInvokeSupport symFrameInvokePrefixOwn fnFrameBoundaryInvoke symFrameInvokeCalleePointwise
+  symFnSimSpec
 
 Theorem sym_invoke_source_halt_own:
   !allow_own own fuel Inv unit cp prog ctx lo o2pc liveness dfg cfg fn inst nl halting term label
@@ -149,7 +150,8 @@ Theorem sym_invoke_source_abort_own:
   ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n st = AsmRevert as') \/
            (a = ExHalt_abort /\ asm_steps lo o2pc prog n st = AsmFault as')) /\
     venom_asm_terminal_rel vs' as' /\
-    sym_terminal (sym_steps_mode allow_own prog env own n ss)
+    (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+     sym_decode_abort allow_own lo o2pc prog env own ctx st ss a vs')
 Proof
   rpt gen_tac >> strip_tac >>
   drule_at (Pat `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)

@@ -18,7 +18,7 @@ Ancestors
   venomInst irSupply cfgNormSupplySim contextCodegenRel venomExecSemantics
   venomExecProofs venomStepProps ctxLookupAgreeHelpers o1ContractCfgNormStep
   o1PassContract unitMemInv unitShapeDefs venomRetProps o1ComposeSupport
-  venomWfProps staticAbortDefs cfgNormSupplyScan
+  venomWfProps staticAbortDefs cfgNormSupplyScan cfgNormReadWindow
 
 Theorem supply_active_terminator_exec_block:
   st.vs_inst_idx < LENGTH bb.bb_instructions /\
@@ -1364,6 +1364,61 @@ Proof
   irule supply_body_cursor_projection >> simp[] >> metis_tac[]
 QED
 
+Theorem supply_frame_body_observations[local]:
+  wf_function fn /\ fn_inst_wf fn /\
+  EVERY label_positions_ok (fn_insts fn) /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
+  build_split_block_supply s pred target = (split,repls,s') /\
+  insert_split_supply s fn pred target = (fn',s') /\
+  supply_frame_body C fn fn' s pred target split repls s0 inst' v /\
+  inst_mem_ranges inst' v <> [] ==>
+  ?inst a. frame_reach C fn s0 inst a /\ mem_corr inst a inst' v /\
+    (in_revert_forward fn a ==> in_revert_forward fn' v) /\
+    (decode_read_at fn inst a ==> decode_read_at fn' inst' v) /\
+    (in_static_abort_prefix fn a \/ ~P a.vs_requests ==>
+      in_static_abort_prefix fn' v \/ ~P v.vs_requests)
+Proof
+  strip_tac >> drule_all supply_frame_body_witness >> strip_tac >>
+  `MEM inst bb.bb_instructions /\ a.vs_inst_idx < LENGTH bb.bb_instructions` by
+    (gvs[active_inst_def] >>
+     `bb' = bb` by metis_tac[same_label_same_block] >>
+     gvs[] >> metis_tac[listTheory.EL_MEM]) >>
+  `inst_wf inst /\ label_positions_ok inst /\
+   EVERY label_positions_ok bb.bb_instructions` by
+    (drule_all EVERY_fn_block >>
+     gvs[fn_inst_wf_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+    (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
+  `~MEM split.bb_label (fn_labels fn)` by metis_tac[supply_split_label_not_old] >>
+  `split.bb_label <> bb.bb_label` by
+    (gvs[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
+  `lookup_block bb.bb_label fn'.fn_blocks =
+     SOME (supply_block_image pred target split repls bb)` by
+    (irule insert_split_supply_image_lookup >> metis_tac[]) >>
+  `in_static_abort_prefix fn a ==> in_static_abort_prefix fn' v` by
+    (strip_tac >> gvs[in_static_abort_prefix_def] >>
+     simp[] >> conj_tac
+     >- gvs[supply_state_agree_def, stateFrameTheory.execution_frame_def] >>
+     gvs[static_abort_at_def] >>
+     metis_tac[supply_block_image_static_abort_pair]) >>
+  `a.vs_requests = v.vs_requests` by
+    gvs[supply_state_agree_def, stateFrameTheory.execution_frame_def] >>
+  `~MEM inst.inst_opcode [PHI; JMP; JNZ]` by
+    (strip_tac >> `inst_mem_ranges inst' v = []` by
+       (irule supply_inst_mem_ranges_empty >> gvs[]) >> gvs[]) >>
+  `inst' = inst` by
+    (gvs[] >> irule supply_block_image_index_unchanged >> simp[]) >>
+  `mem_corr inst a inst' v` by
+    (gvs[] >> metis_tac[supply_unchanged_inst_projection]) >>
+  qexistsl [`inst`, `a`] >> simp[] >> rpt conj_tac
+  >- (simp[contextCodegenRelTheory.in_revert_forward_def] >> strip_tac >> gvs[] >>
+      irule supply_block_image_revert_forward_at >> metis_tac[])
+  >- (strip_tac >> irule cfg_norm_image_decode_read >>
+      qexistsl_tac [`a`, `bb`, `fn`, `pred`, `repls`, `split`, `target`] >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem supply_frame_body_projection_rf_observation_under_requests:
   wf_function fn /\ fn_inst_wf fn /\
   EVERY label_positions_ok (fn_insts fn) /\
@@ -1378,53 +1433,9 @@ Theorem supply_frame_body_projection_rf_observation_under_requests:
     (in_static_abort_prefix fn a \/ ~P a.vs_requests ==>
       in_static_abort_prefix fn' v \/ ~P v.vs_requests)
 Proof
-  strip_tac >> drule_all supply_frame_body_witness >> strip_tac >>
-  `MEM inst bb.bb_instructions /\ a.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (gvs[active_inst_def] >>
-     `bb' = bb` by metis_tac[same_label_same_block] >>
-     gvs[] >> metis_tac[listTheory.EL_MEM]) >>
-  `inst_wf inst /\ label_positions_ok inst /\
-   EVERY label_positions_ok bb.bb_instructions` by
-    (drule_all EVERY_fn_block >>
-     gvs[fn_inst_wf_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
-  `~in_revert_forward fn a` by
-    (strip_tac >> gvs[contextCodegenRelTheory.in_revert_forward_def] >>
-     `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
-       (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
-     gvs[] >>
-     `~MEM split.bb_label (fn_labels fn)` by metis_tac[supply_split_label_not_old] >>
-     `split.bb_label <> bb.bb_label` by
-       (gvs[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
-     `lookup_block bb.bb_label fn'.fn_blocks =
-        SOME (supply_block_image pred target split repls bb)` by
-       (irule insert_split_supply_image_lookup >> metis_tac[]) >>
-     `revert_forward_at (supply_block_image pred target split repls bb) v.vs_inst_idx` by
-       (irule supply_block_image_revert_forward_at >> metis_tac[]) >> metis_tac[]) >>
-  `in_static_abort_prefix fn a ==> in_static_abort_prefix fn' v` by
-    (strip_tac >> gvs[in_static_abort_prefix_def] >>
-     `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
-       (irule MEM_lookup_block >> gvs[wf_function_def, fn_labels_def]) >>
-     gvs[] >>
-     `~MEM split.bb_label (fn_labels fn)` by metis_tac[supply_split_label_not_old] >>
-     `split.bb_label <> bb.bb_label` by
-       (gvs[fn_labels_def, listTheory.MEM_MAP] >> metis_tac[]) >>
-     `lookup_block bb.bb_label fn'.fn_blocks =
-        SOME (supply_block_image pred target split repls bb)` by
-       (irule insert_split_supply_image_lookup >> metis_tac[]) >>
-     simp[] >> conj_tac
-     >- gvs[supply_state_agree_def, stateFrameTheory.execution_frame_def] >>
-     gvs[static_abort_at_def] >>
-     metis_tac[supply_block_image_static_abort_pair]) >>
-  `a.vs_requests = v.vs_requests` by
-    gvs[supply_state_agree_def, stateFrameTheory.execution_frame_def] >>
-  `~MEM inst.inst_opcode [PHI; JMP; JNZ]` by
-    (strip_tac >> `inst_mem_ranges inst' v = []` by
-       (irule supply_inst_mem_ranges_empty >> gvs[]) >> gvs[]) >>
-  `inst' = inst` by
-    (gvs[] >> irule supply_block_image_index_unchanged >> simp[]) >>
-  `mem_corr inst a inst' v` by
-    (gvs[] >> metis_tac[supply_unchanged_inst_projection]) >>
-  qexistsl [`inst`, `a`] >> simp[] >> metis_tac[]
+  strip_tac >>
+  drule_all supply_frame_body_observations >> disch_then (qspec_then `P` strip_assume_tac) >>
+  metis_tac[]
 QED
 
 Theorem supply_frame_body_projection_rf_observation:
@@ -1525,7 +1536,8 @@ Proof
   `supply_frame_phase C fn fn' s pred target split repls s0 inst' observed` by
     metis_tac[supply_frame_reach_phase] >>
   gvs[supply_frame_phase_def]
-  >- (irule supply_frame_body_projection_rf_observation_under_requests >> metis_tac[]) >>
+  >- (drule_all supply_frame_body_observations >> disch_then (qspec_then `P` strip_assume_tac) >>
+      qexistsl_tac [`inst`, `a`] >> gvs[mem_check_exempt_def] >> metis_tac[]) >>
   drule supply_frame_split_witness >> strip_tac >>
   `MEM inst'.inst_opcode [ASSIGN; JMP]` by
     (drule_all supply_split_index_shape >> gvs[] >> metis_tac[]) >>
@@ -1556,18 +1568,9 @@ Theorem insert_split_supply_frame_sim_rf:
   insert_split_supply s fn pred target = (fn',s') ==>
   frame_sim_rf L C C' fn fn'
 Proof
-  strip_tac >> simp[frame_sim_rf_def] >> rpt strip_tac >>
-  `frame_reach C fn' s0 inst' s''` by
-    metis_tac[supply_frame_reach_ctx_back] >>
-  `supply_frame_phase C fn fn' s pred target split repls s0 inst' s''` by
-    metis_tac[supply_frame_reach_phase] >>
-  gvs[supply_frame_phase_def]
-  >- (irule supply_frame_body_projection_rf >> metis_tac[]) >>
-  drule supply_frame_split_witness >> strip_tac >>
-  `MEM inst'.inst_opcode [ASSIGN; JMP]` by
-    (drule_all supply_split_index_shape >> gvs[] >> metis_tac[]) >>
-  `inst_mem_ranges inst' s'' = []` by
-    (irule supply_inst_mem_ranges_empty >> gvs[]) >> gvs[]
+  strip_tac >> irule frame_sim_rf_observation_forget >>
+  qexists_tac `in_static_abort_prefix` >>
+  irule insert_split_supply_frame_sim_rf_observation >> metis_tac[]
 QED
 
 Theorem insert_split_supply_fn_bisim:
@@ -2312,8 +2315,8 @@ Proof
       Cases_on `lookup_function name C'.ctx_functions` >> simp[] >>
       strip_tac >> metis_tac[]) >>
   rpt strip_tac >>
-  Cases_on `inst_mem_ranges inst s = [] \/ in_revert_forward fn' s`
-  >- gvs[lowered_mem_fact_def, lowered_mem_ok_def] >>
+  Cases_on `inst_mem_ranges inst s = [] \/ mem_check_exempt fn' inst s`
+  >- gvs[mem_check_exempt_def, lowered_mem_fact_def, lowered_mem_ok_def] >>
   drule_all frame_sim_raw_origins >> strip_tac >>
   qpat_x_assum `frame_origin _ _ _ _ _ _` mp_tac >>
   rw[frame_origin_def] >> rename1 `fn_entry_state src s0` >>
@@ -2327,7 +2330,8 @@ Proof
     metis_tac[frame_reach_raw_reachable] >>
   `(in_static_abort_prefix src src_state \/ ~P src_state.vs_requests) \/
    lowered_mem_fact eom C src src_inst src_state` by metis_tac[] >>
-  metis_tac[mem_corr_closed_rf_lowered_mem_fact, mem_corr_closed_rf_transfer]
+  fs[mem_check_exempt_def, mem_corr_def, lowered_mem_fact_def, lowered_mem_ok_def] >>
+  metis_tac[]
 QED
 
 Theorem frame_sim_rf_observation_mem_inv_lowered_abort:

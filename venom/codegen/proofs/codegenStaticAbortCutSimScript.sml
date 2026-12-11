@@ -1,5 +1,6 @@
 Theory codegenStaticAbortCutSim
 Ancestors
+  decodeAbortDefs
   staticAbortStoppedBody staticAbortStoppedEntryLift staticAbortStoppedNonentryLift
   codegenLabelDisciplined codegenEntrySim codegenEntryFacts contextStaticAbortRel
   fnStaticAbortBoundary symFnSimSpec venomExecSemantics list
@@ -28,7 +29,8 @@ Theorem stopped_fn_simulations_mode:
          dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
          raC pcretC restC memC /\
        (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !R. R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss res.
     (!vs'. res = Halt vs' ==>
@@ -180,7 +182,8 @@ Theorem stopped_fn_simulations:
          dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
          raC pcretC restC memC /\
        sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !R. R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss res.
     (!vs'. res = Halt vs' ==>
@@ -339,7 +342,8 @@ Theorem codegen_entry_abort_stopped:
         hC promisedC dfsC blockC dfsafterC afterC prefixC restopsC kC psC pcC
         cvsC cut Inv raC pcretC restC memC /\
       sym_frame_inv prog env unit.cu_context cp fnC retC srestC labsC psC cut sc /\
-      (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+      (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+       (?instC. decode_read_at fnC instC cvsC)) /\
       cut.as_requests = vs'.vs_requests)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -420,7 +424,8 @@ Theorem codegen_entry_abort_stopped_own:
         hC promisedC dfsC blockC dfsafterC afterC prefixC restopsC kC psC pcC
         cvsC cut Inv raC pcretC restC memC /\
       sym_frame_inv_own lo prog env vs.vs_code unit.cu_context cp fnC retC srestC labsC psC cut sc /\
-      (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+      (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+       (?instC. decode_read_at fnC instC cvsC)) /\
       cut.as_requests = vs'.vs_requests)
 Proof
   rpt gen_tac >> strip_tac >>

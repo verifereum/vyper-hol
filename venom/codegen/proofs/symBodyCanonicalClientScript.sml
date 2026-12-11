@@ -2,6 +2,7 @@
 Theory symBodyCanonicalClient
 Ancestors
   symBodyCanonicalPrepare symBodyInvokeCanonical
+  symFnSimSpec
 
 (* Parse-time abbreviations for the existing expanded client contracts only. *)
 val _ = Parse.temp_overload_on ("can_A",
@@ -27,7 +28,8 @@ val _ = Parse.temp_overload_on ("can_R",
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps prog env n ss)) /\
+               (sym_terminal (sym_steps prog env n ss) \/
+                sym_decode_abort F lo o2pc prog env [] ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\

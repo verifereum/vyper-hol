@@ -1,6 +1,7 @@
 Theory staticAbortStoppedObservationPrefix
 Ancestors
-  fnStaticAbortBodyFacts symBlockBody contextStaticAbortRel staticAbortDefs
+  decodeAbortDefs
+  fnStaticAbortBodyFacts contextStaticAbortRel staticAbortDefs
   contextCodegenRel asmSem asmSymSem asmSymBridge codegenSymRel stackOpSim
 
 val _ = Parse.hide "cp";
@@ -24,7 +25,8 @@ Theorem stopped_abort_observation_prefix_mode:
          raC pcretC restC memC /\
        (if allow_own then sym_frame_inv_own lo prog env own
         else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !rpolicy unit cpl prog ctx lo o2pc Inv env n ast0 ast1 ss0 ss1 vs'.
     asm_steps lo o2pc prog n ast0 = AsmOK ast1 /\
@@ -59,7 +61,8 @@ Theorem stopped_abort_observation_prefix:
          dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
          raC pcretC restC memC /\
        sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !rpolicy unit cpl prog ctx lo o2pc Inv env n ast0 ast1 ss0 ss1 vs'.
     asm_steps lo o2pc prog n ast0 = AsmOK ast1 /\
@@ -92,7 +95,8 @@ Theorem stopped_result_observation_prefix_mode:
             raC pcretC restC memC /\
           (if allow_own then sym_frame_inv_own lo prog env own
         else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n out ss'. asm_steps lo o2pc prog n ast = AsmOK out /\
@@ -147,7 +151,8 @@ Theorem stopped_result_observation_prefix:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n out ss'. asm_steps lo o2pc prog n ast = AsmOK out /\

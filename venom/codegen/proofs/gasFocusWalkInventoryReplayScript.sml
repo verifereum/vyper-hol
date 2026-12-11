@@ -1,5 +1,6 @@
 Theory gasFocusWalkInventoryReplay
 Ancestors
+  decodeAbortDefs
   gasFocusUniformStop gasFocusPacketCoverage gasFocusJointProgress
   gasFocusOwnSetup gasFocusFalseCodegenContext gasFocusPlainFrameInitialStatic[qualified]
   fnPlanPlaceRevertPostamble asmSpliceOwn codegenLabelDisciplined asmSymOwnStep
@@ -4434,12 +4435,15 @@ Theorem focus_selected_guard_and_bound:
              inst_dload_in_section src_inst u /\
              code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
            (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
+           (IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode /\
+            decode_read_at sf src_inst u ==>
+             decode_read_at fn8 inst8 s8 \/ inst_mem_ranges inst8 s8 = []) /\
            (inv_memory_observation inst8.inst_opcode ==>
              (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
              u.vs_initial_fmp = s8.vs_initial_fmp)) /\
          ((~in_revert_forward fn9 s9 /\
            (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
-            source_memory_reads_disjoint cpl inst9 s9 /\
+            (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
             context_source_memory_writes_disjoint cpl inst9 s9) /\
            (fin = asm_opt_finalizer ==>
             !dst x sz src off.

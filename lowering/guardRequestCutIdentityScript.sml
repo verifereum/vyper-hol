@@ -80,6 +80,13 @@ Theorem request_cut_trace_memory:
 Proof
   strip_tac >>
   drule_all request_cut_trace_config >> strip_tac >>
+  `ALL_DISTINCT (fn_labels fn1)` by
+    (drule_all raw_reachable_wf >> simp[wf_function_def]) >>
+  `~decode_read_at fn1 inst1 s1` by
+    (irule joint_trace_call_not_decode_read >> conj_tac >- simp[] >>
+     qexistsl_tac [`ctx`, `G`, `G1`, `PG`, `PG1`, `evs`, `h`, `h1`, `hs`,
+       `hs1`, `j`, `fn`, `inst`, `t`, `om`, `om1`, `oms`, `oms1`,
+       `q0`, `qs`, `stk`, `stk1`, `tn`, `tn1`, `vs0`] >> simp[]) >>
   drule generate_context_plan_spill_gap >> strip_tac >> gvs[] >>
   `s1.vs_initial_fmp = n2w cplan.cp_initial_fmp` by
     metis_tac[raw_reachable_initial_fmp] >>

@@ -1,7 +1,8 @@
 (* Ordinary symbolic progress before either relaxed-memory abort cut. *)
 Theory staticAbortProtectedOrdinary
 Ancestors
-  fnStaticAbortBodyFacts symBlockBody symFrameInst codegenSymRel
+  decodeReadGuard frameRel
+  fnStaticAbortBodyFacts symFrameInst codegenSymRel
   fnBlockBodySteps fnStaticAbortBoundary unitShapeDefs
   symBodyStaticFacts symFrameInstOwn symFrameBoundaryPairing fnPlanPlace
 
@@ -18,6 +19,10 @@ Theorem sym_body_abort_protected_ordinary_ok_reloc:
     block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
     ra pc_ret rest mem0 /\
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
@@ -56,7 +61,11 @@ Proof
   drule_all body_plan_inv_step_reloc >> strip_tac >>
   drule_all body_plan_inv_static_reloc >> strip_tac >>
   drule body_plan_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
-  drule_all body_inv_abort_memory_reloc >> strip_tac >>
+  drule_all body_inv_abort_memory_reloc >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `generate_context_plan ctx = SOME cpl /\
+   n2w cpl.cp_initial_fmp = vs.vs_initial_fmp` by
+    fs[body_plan_inv_reloc_def, fn_frame_inv_def] >>
+  drule_all decode_read_guard_disjoint >> strip_tac >>
   `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>
   drule body_plan_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> strip_tac >>
@@ -126,6 +135,10 @@ Theorem sym_body_abort_protected_ordinary_ok:
     block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
     ra pc_ret rest mem0 /\
   ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\

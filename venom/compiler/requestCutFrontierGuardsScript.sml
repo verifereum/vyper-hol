@@ -3,7 +3,7 @@ Ancestors
   requestCutStoppedObservation requestCutRetainedGuard requestCutRetainedCodeEnd
   requestCutCfgFrontierGuard requestCutCfgCodeEnd frameJointTransition
   codegenEntrySim unitMemInv codegenSymRel o1PassContract contextCodegenRel
-  dftGasOracleDefs dftRunRel dftDefs staticAbortDefs venomInst venomState
+  dftGasOracleDefs dftRunRel dftDefs staticAbortDefs decodeAbortDefs venomInst venomState
   venomExecSemantics venomWf asmIR finite_map words list
 
 (* At or before the request cut, a stopped check either leads into the
@@ -47,10 +47,15 @@ Theorem request_cut_frontier_guards_reloc:
   (inv_memory_observation inst9.inst_opcode /\ in_static_abort_prefix fn8 s8 /\
    !p d fn i t. ev_reachable orc initial C7 p d fn i t ==>
      ?ws. raw_reachable v7 C7 fn i (t with vs_gas_readings := ws)) \/
-  (source_memory_reads_disjoint cpl inst9 s9 /\
-   context_source_memory_writes_disjoint cpl inst9 s9 /\ inst9.inst_opcode <> INVOKE /\
-   ?post. step_inst 0 C9 inst9 s9 = Halt post \/
-          ?a. step_inst 0 C9 inst9 s9 = Abort a post)
+  (context_source_memory_writes_disjoint cpl inst9 s9 /\
+   ((~source_memory_reads_disjoint cpl inst9 s9 /\
+     ?fn7 u ws. raw_reachable v7 C7 fn7 inst8 (u with vs_gas_readings := ws) /\
+      ~in_revert_forward fn7 u /\ fn8 = dft_fn fn7 /\
+      u.vs_current_bb = s8.vs_current_bb /\ ev_reachable orc initial C7 p d fn7 inst8 u /\
+      decode_read_at fn7 inst8 u) \/
+    (source_memory_reads_disjoint cpl inst9 s9 /\ inst9.inst_opcode <> INVOKE /\
+     ?post. step_inst 0 C9 inst9 s9 = Halt post \/
+            ?a. step_inst 0 C9 inst9 s9 = Abort a post)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `inst_mem_ranges inst9 s9 <> [] \/
@@ -67,18 +72,26 @@ Proof
 QED
 
 Resume request_cut_frontier_guards_reloc[paired]:
-  `source_memory_reads_disjoint cpl inst9 s9 /\
-   context_source_memory_writes_disjoint cpl inst9 s9` by
-    (mp_tac request_cut_retained_memory_guard >>
-     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>
-     disch_then ACCEPT_TAC) >>
-  disj2_tac >> simp[] >>
-  qpat_x_assum `(inst9.inst_opcode <> INVOKE /\ _) \/ _` mp_tac >> simp[] >>
-  disch_then (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac) >>
-  `FLOOKUP initial.vs_labels "code_end" = SOME (n2w off)` by metis_tac[] >>
-  mp_tac request_cut_retained_code_end_at >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[])) >>
-  simp[]
+  `(decode_read_at fn7 inst8 u \/ source_memory_reads_disjoint cpl inst9 s9) /\
+   context_source_memory_writes_disjoint cpl inst9 s9` suffices_by
+    (disch_then (CONJUNCTS_THEN assume_tac) >>
+     disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+     Cases_on `source_memory_reads_disjoint cpl inst9 s9`
+     >- (disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+         qpat_x_assum `(inst9.inst_opcode <> INVOKE /\ _) \/ _` mp_tac >>
+         asm_simp_tac bool_ss [] >>
+         disch_then (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac) >>
+         `FLOOKUP initial.vs_labels "code_end" = SOME (n2w off)` by metis_tac[] >>
+         `code_end_offset_ok
+           (\ctx fn i s. raw_reachable v7 ctx fn i s /\ LENGTH s.vs_requests <= k) C7` by
+           metis_tac[] >>
+         mp_tac request_cut_retained_code_end_at >>
+         (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+         metis_tac[]) >>
+     `decode_read_at fn7 inst8 u` by metis_tac[] >>
+     disj1_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`fn7`, `u`, `ws`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule request_cut_retained_memory_guard >> simp[] >> metis_tac[]
 QED
 
 Finalise request_cut_frontier_guards_reloc

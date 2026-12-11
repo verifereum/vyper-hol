@@ -9,8 +9,10 @@ Theorem ptr_discipline_fn_ptr_ok:
   lo <= vs.vs_alloca_next /\
   ?P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       !stk PG G tn fn inst s.
-        frame_reachable vs ctx stk PG G tn fn inst s ==>
-        access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs ctx stk PG G tn fn inst s ==>
+        (~decode_stop G tn fn s ==>
+         access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
         allocas_from lo s /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 Proof
@@ -24,8 +26,10 @@ Theorem ptr_discipline_upto_fn_ptr_ok:
   lo <= vs.vs_alloca_next /\
   ?P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       !stk PG G tn fn inst s.
-        frame_reachable vs ctx stk PG G tn fn inst s /\ gas_cut n vs s ==>
-        access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs ctx stk PG G tn fn inst s /\ gas_cut n vs s ==>
+        (~decode_stop G tn fn s ==>
+         access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
         allocas_from lo s /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 Proof

@@ -140,8 +140,15 @@ Proof
     suspend "supply" >>
   `fn_ptr_ok P f` by fs[EVERY_MEM] >>
   `taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+       (mp_then Any mp_tac lowerDloadReturnBranchTheory.frame_reachable_while_not_decode_stop) >>
+     impl_tac
+     >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+              decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+     strip_tac >>
+     qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+     simp[ptr_discipline_def] >> strip_tac >>
+     first_x_assum drule >> simp[ptr_state_ok_def]) >>
   `!v. off = Var v ==> v IN (set (fn_ir_vars f) DIFF {v | retpc_var f v})` by
     suspend "operand" >>
   `off <> Var av` by

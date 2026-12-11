@@ -2,10 +2,9 @@
  * frame_sim_rf from a lockstep: when every state a frame of fn' reaches
  * is related by a lockstep R to one a frame of fn reaches, and the
  * position map carries revert-forward instructions of fn to ones of fn',
- * a memory-touching output state outside a revert forwarding is paired
+ * and paired decode reads transfer, a nonexempt memory-touching output state is paired
  * (unpaired output states are ASSIGN or NOP, which touch no memory), so
- * its input state touches the same memory, and sits outside a revert
- * forwarding too.
+ * its input state touches the same memory and is also nonexempt.
  *)
 Theory makeSsaCurrentLockstepRf
 Ancestors
@@ -29,7 +28,10 @@ Theorem lockstep_frame_sim_rf:
   (!l bb bb' k.
      lookup_block l fn.fn_blocks = SOME bb /\
      lookup_block l fn'.fn_blocks = SOME bb' /\
-     revert_forward_at bb k ==> revert_forward_at bb' (pos l k)) ==>
+     revert_forward_at bb k ==> revert_forward_at bb' (pos l k)) /\
+  (!inst s sg inst' s'.
+     R T (inst,s) sg (inst',s') /\ decode_read_at fn inst s ==>
+     decode_read_at fn' inst' s') ==>
   frame_sim_rf L C C' fn fn'
 Proof
   rw[frame_sim_rf_def] >>
@@ -42,11 +44,16 @@ Proof
      gvs[inst_mem_ranges_def, source_memory_read_ranges_def,
          source_memory_write_ranges_def]) >>
   gvs[] >>
+  `~decode_read_at fn inst s` by
+    (strip_tac >> qpat_x_assum `~mem_check_exempt _ _ _` mp_tac >>
+     simp[mem_check_exempt_def] >> metis_tac[]) >>
   qexistsl [`inst`, `s`] >> simp[] >>
   drule_all lockstep_paired_mem_ranges >> strip_tac >>
   fs[state_rel_def, execution_frame_def, venom_state_component_equality] >>
+  simp[mem_check_exempt_def] >>
   conj_tac
-  >- (strip_tac >> qpat_x_assum `~in_revert_forward fn' s'` mp_tac >>
+  >- (strip_tac >> qpat_x_assum `~mem_check_exempt fn' inst' s'` mp_tac >>
+      simp[mem_check_exempt_def] >> disj1_tac >>
       fs[in_revert_forward_def, active_inst_def] >>
       `?b'. lookup_block s.vs_current_bb fn'.fn_blocks = SOME b'` by
         metis_tac[lookup_block_MEM_some] >>

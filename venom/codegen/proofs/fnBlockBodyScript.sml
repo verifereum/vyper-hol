@@ -12,6 +12,7 @@
 
 Theory fnBlockBody
 Ancestors
+  decodeAbortReplay decodeAbortDefs
   fnBlockPlanStatic fnAliasStep fnFrameStepsRevertForwardDeep
   fnLineageStatic fnPlanPrefix fnSimSpec fnFrameSteps fnFrameBoundary gasFrameSim
   genFrameSim fnPlanPlace fnPlanCover fnPlanLineage frameRel
@@ -217,6 +218,17 @@ Proof
      disch_then (qspecl_then [`fn`, `inst`, `vs`] mp_tac) >> simp[]) >>
   `get_instruction bb vs.vs_inst_idx = SOME inst` by
     (qpat_assum `vs.vs_inst_idx = k` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  Cases_on `decode_read_at fn inst vs`
+  >- (drule body_inv_plan_reloc >> strip_tac >>
+      mp_tac (Q.INST [`ast` |-> `as`] body_decode_read_empty_revert_reloc) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then (qx_choosel_then [`source_post`,`n`,`outasm`]
+        (map_every assume_tac o CONJUNCTS)) >>
+      qpat_assum `exec_block fuel ctx bb vs = _`
+        (fn th => simp_tac bool_ss [block_rest_def, th]) >>
+      simp_tac (srw_ss()) [body_result_def] >>
+      qexistsl_tac [`n`,`outasm`] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      simp[]) >>
   qspecl_then [`fn`, `inst`] mp_tac body_operands_le_16 >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   `inst.inst_opcode = LOG ==>
@@ -341,7 +353,7 @@ Resume body_run_resource_at_lo[ordinary]:
          strip_tac >> qexistsl_tac [`ops`, `ps'`, `rest'`, `n`, `as1`] >>
          simp[] >> Cases_on `q` >> fs[cost_le_def, execute_plan_append] >> decide_tac) >>
      mp_tac (SPEC_ALL body_ordinary_ok_reloc) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
      strip_tac >> qexistsl_tac [`ops`, `ps'`, `rest'`, `n`, `as1`] >>
      simp[] >> Cases_on `q` >> fs[cost_le_def, execute_plan_append] >> decide_tac) >>
   suspend "advance"

@@ -5,14 +5,14 @@ Ancestors
   asmFinalizerPrefixPeephole asmSymSemWithin asmOptimizer asmWf symbolResolve
   list rich_list
 
-Theorem swap_prefix_straight[local]:
+Theorem swap_prefix_straight:
   isPREFIX "SWAP" name ==> asm_straight_plain (AsmOp name)
 Proof
   strip_tac >> BETA_TAC >> simp[swap_prefix_plain] >>
   conj_tac >> strip_tac >> gvs[] >> EVAL_TAC
 QED
 
-Theorem commutative_straight[local]:
+Theorem commutative_straight:
   asm_commutative_op (AsmOp name) ==> asm_straight_plain (AsmOp name)
 Proof
   strip_tac >> BETA_TAC >> simp[commutative_plain] >>

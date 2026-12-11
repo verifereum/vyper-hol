@@ -83,7 +83,8 @@ Theorem codegen_entry_blocks_sym_sim_own_conditional:
         asm_steps lo (build_offset_to_pc prog) prog n as = AsmRevert as') \/
         (a = ExHalt_abort /\ asm_steps lo (build_offset_to_pc prog) prog n as = AsmFault as')) /\
         venom_asm_terminal_rel vs' as' /\
-        sym_terminal (sym_steps_mode allow_own prog env own n (sym_init as)))
+        (sym_terminal (sym_steps_mode allow_own prog env own n (sym_init as)) \/
+         sym_decode_abort allow_own lo (build_offset_to_pc prog) prog env own unit.cu_context as (sym_init as) a vs'))
 Proof
   rpt gen_tac >> strip_tac >>
   `?r rs. cp.cp_regions = r :: rs /\
@@ -130,7 +131,10 @@ Theorem codegen_entry_terminal_own_conditional:
     asm_data_env_lo_ok lo prog env own /\ vs.vs_code = own /\
     ((?vs'. run_context fuel unit.cu_context vs = Halt vs') \/
      (?a vs'. run_context fuel unit.cu_context vs = Abort a vs')) ==>
-    ?n. sym_terminal (sym_steps_mode allow_own prog env own n (sym_init as))
+    (?n. sym_terminal (sym_steps_mode allow_own prog env own n (sym_init as))) \/
+    (?a vs'. run_context fuel unit.cu_context vs = Abort a vs' /\
+      sym_decode_abort allow_own lo (build_offset_to_pc prog) prog env own
+        unit.cu_context as (sym_init as) a vs')
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all codegen_entry_selection >> strip_tac >>

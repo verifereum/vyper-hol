@@ -98,8 +98,15 @@ Proof
     by (
       `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
       `access_ok lo G f i s /\ taint_ok f tn i s` by
-        (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-         simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+        (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+           (mp_then Any mp_tac lowerDloadReturnBranchTheory.frame_reachable_while_not_decode_stop) >>
+         impl_tac
+         >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+                  decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+         strip_tac >>
+         qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+         simp[ptr_discipline_def] >> strip_tac >>
+         first_x_assum drule >> simp[ptr_state_ok_def]) >>
       `s.vs_labels = t0.vs_labels` by
         (drule dload_boundary_environment >> metis_tac[dload_equal_environment_code]) >>
       `opaque_use_ok f` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>

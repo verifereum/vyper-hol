@@ -1,5 +1,6 @@
 Theory staticAbortStoppedNonentryLift
 Ancestors
+  decodeAbortDefs
   symFnStep fnStaticAbortBoundary contextStaticAbortRel fnBlockStepHelpers
   fnPlanLineage venomExecProofs venomExecSemantics unitShapeDefs symFnSimSpec
   contextCodegenRel list
@@ -34,7 +35,8 @@ Theorem stopped_nonentry_lift_mode:
           dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
           raC pcretC restC memC /\
         (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-        (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+        (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+         (?instC. decode_read_at fnC instC cvsC)) /\
         cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. res = IntRet rv vs' ==>
       ?n out sout. asm_steps lo o2pc prog n ast = AsmOK out /\
@@ -208,7 +210,8 @@ Resume stopped_nonentry_lift_mode[abort]:
   disj2_tac >> pop_assum strip_assume_tac >>
   qexists_tac `nc + n` >>
   goal_assum (drule_at (Pat `(if allow_own then body_inv_abort_reloc else body_inv_abort)`)) >>
-  goal_assum (drule_at (Pat `(if allow_own then sym_frame_inv_own _ _ _ _ else sym_frame_inv _ _)`)) >> simp[]
+  goal_assum (drule_at (Pat `(if allow_own then sym_frame_inv_own _ _ _ _ else sym_frame_inv _ _)`)) >> simp[] >>
+  disj2_tac >> disj2_tac >> qexists_tac `instC` >> first_assum ACCEPT_TAC
 QED
 
 Finalise stopped_nonentry_lift_mode
@@ -234,7 +237,8 @@ Theorem stopped_nonentry_lift:
           dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
           raC pcretC restC memC /\
         sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-        (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+        (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+         (?instC. decode_read_at fnC instC cvsC)) /\
         cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. res = IntRet rv vs' ==>
       ?n out sout. asm_steps lo o2pc prog n ast = AsmOK out /\

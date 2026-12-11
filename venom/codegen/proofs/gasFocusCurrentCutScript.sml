@@ -1,5 +1,6 @@
 Theory gasFocusCurrentCut
 Ancestors
+  decodeAbortDefs dftPacketCurrentCutDecode
   gasFocusCurrentCursor dftFinitePacketReachability dftGasInvForwardActive
   dftFinitePacket dftRunRel dftGasInvCrossingProbe dftGasFromListTraceDefs
   memSafeRun unitMemInv o1SafeUpto stepWriteFootprintBase contextRawReachable contextCodegenRel codegenSymRel
@@ -152,6 +153,9 @@ Theorem focus_current_visit_cut:
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
+    (IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode /\
+     decode_read_at sf src_inst u ==>
+      decode_read_at fn8 inst8 s8) /\
     (inv_memory_observation inst8.inst_opcode ==>
       (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
       u.vs_initial_fmp = s8.vs_initial_fmp))))
@@ -363,5 +367,24 @@ Proof
     (fn th => PURE_ONCE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   qpat_assum `gs ++ tail = raw ++ [0w]` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  strip_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >> simp[]
+  strip_tac >>
+  `inv_memory_observation inst8.inst_opcode /\ decode_read_at sf inst8 u ==>
+    decode_read_at fn8 inst8 s8` by
+    (strip_tac >>
+     qspecl_then [`N`,`(stage:num -> venom_context) 7`,`(stage:num -> venom_context) 8`,
+       `root_sf`,`root_tf`,`root_entry`,`j`,`obs`,`acts`,`blocks`,`calls`,`ms_tab`,`es_tab`,
+       `ks_tab`,`rooted_eval`,`p`,`d`,`stk`,`PG`,`G`,`tn`,`fn8`,`inst8`,`s8`,
+       `oms`,`om`,`hs`,`h`,`raw_slots`,`sites`,`unused`,`sf`,`inc`,`entry`,
+       `live_order`,`bb`,`bt`,`ps`,`xs`,`ys`,`sched`,`in_state`,`h0`,`be`,`hbe`,`done`,
+       `q`,`z`,`cuts`,`levels`,`Mcut`,`fuel`,`gs`,`tail`,`Ecut`,`u`]
+       mp_tac dft_packet_rooted_current_cut_decode_read >>
+     (impl_tac >-
+       (ntac 9 (conj_tac >- first_assum ACCEPT_TAC) >>
+        conj_tac >-
+          (qpat_assum `!i ai ds ei qi zi. _` mp_tac >>
+           pure_rewrite_tac [pairTheory.pair_CASE_def] >> simp_tac bool_ss []) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then irule >> first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+    (simp[NoAsms] >> first_assum ACCEPT_TAC))
 QED

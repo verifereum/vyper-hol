@@ -141,7 +141,8 @@ Theorem codegen_entry_blocks_sym_sim:
         (build_offset_to_pc prog) prog n as = AsmRevert as') \/
         (a = ExHalt_abort /\ asm_steps (SND (compute_label_offsets prog))
         (build_offset_to_pc prog) prog n as = AsmFault as')) /\ venom_asm_terminal_rel vs' as' /\
-        sym_terminal (sym_steps prog env n (sym_init as)))
+        (sym_terminal (sym_steps prog env n (sym_init as)) \/
+         sym_decode_abort F (SND (compute_label_offsets prog)) (build_offset_to_pc prog) prog env [] unit.cu_context as (sym_init as) a vs'))
 Proof
   rpt gen_tac >> strip_tac >>
   gvs[codegen_asm_entry_rel_def] >>
@@ -207,8 +208,11 @@ Theorem codegen_label_disciplined_mode:
     ((?vs'. run_context fuel unit.cu_context vs = Halt vs') \/
      (?a vs'. run_context fuel unit.cu_context vs = Abort a vs'))
     ==>
-    if allow_own then label_disciplined_own env own prog as
-    else label_disciplined env prog as
+    (if allow_own then label_disciplined_own env own prog as
+     else label_disciplined env prog as) \/
+    (?a vs'. run_context fuel unit.cu_context vs = Abort a vs' /\
+      sym_decode_abort allow_own lo (build_offset_to_pc prog) prog env own
+        unit.cu_context as (sym_init as) a vs')
 Proof
   rpt gen_tac >> rewrite_tac[codegen_asm_entry_rel_reloc_def] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -216,8 +220,9 @@ Proof
   `asm_static_wf prog`
     by metis_tac[codegen_context_obligations_def, codegen_asm_static_wf] >>
   drule_all codegen_entry_terminal_own_conditional >>
-  disch_then (qx_choose_then `n` assume_tac) >>
-  metis_tac[sym_steps_mode_terminal_disciplined]
+  disch_then (DISJ_CASES_THEN2 (qx_choose_then `n` assume_tac) assume_tac)
+  >- (disj1_tac >> drule_all sym_steps_mode_terminal_disciplined >> simp[]) >>
+  disj2_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem codegen_label_disciplined:
@@ -235,12 +240,15 @@ Theorem codegen_label_disciplined:
     ((?vs'. run_context fuel unit.cu_context vs = Halt vs') \/
      (?a vs'. run_context fuel unit.cu_context vs = Abort a vs'))
     ==>
-    label_disciplined env prog as
+    label_disciplined env prog as \/
+    (?a vs'. run_context fuel unit.cu_context vs = Abort a vs' /\
+      sym_decode_abort F (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
+        prog env [] unit.cu_context as (sym_init as) a vs')
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `asm_static_wf prog`
     by metis_tac[codegen_context_obligations_def, codegen_asm_static_wf] >>
-  qspec_then `F` (MATCH_MP_TAC o SRULE [codegen_asm_entry_rel_reloc_def])
+  qspec_then `F` (MATCH_MP_TAC o SRULE [codegen_asm_entry_rel_reloc_def, sym_decode_abort_canonical])
     codegen_label_disciplined_mode >>
   metis_tac[codegen_asm_entry_rel_def, asm_data_env_lo_ok_canonical,
             fnPlanPlaceRevertPostambleTheory.code_labels_agree_refl]

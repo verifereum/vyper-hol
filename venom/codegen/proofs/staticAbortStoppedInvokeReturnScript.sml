@@ -1,5 +1,6 @@
 Theory staticAbortStoppedInvokeReturn
 Ancestors
+  decodeAbortDefs
   fcgAnalysisProps
   staticAbortStoppedInvokeEntry symFnSimSpec fnStaticAbortInvoke
   symFrameInvoke fnFrameBoundaryInvoke fnFrameDeepInvoke
@@ -66,7 +67,8 @@ Theorem stopped_invoke_normal_return_mode:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. run_blocks fuel ctx fn vs = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n ast = AsmOK as' /\
@@ -390,7 +392,8 @@ Theorem stopped_invoke_normal_return:
             dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
             raC pcretC restC memC /\
           sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+          (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+           (?instC. decode_read_at fnC instC cvsC)) /\
           cut.as_requests = vs'.vs_requests)) /\
     (!rv vs'. run_blocks fuel ctx fn vs = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n ast = AsmOK as' /\

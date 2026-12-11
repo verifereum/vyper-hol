@@ -1,6 +1,7 @@
 (* Canonical client preparation; INVOKE is an explicit selected-outcome cut. *)
 Theory symBodyCanonicalPrepare
 Ancestors
+  decodeReadProtected decodeAbortDefs
   symBodyOrdinaryOwn symBodyTerminalOwn symBodyStaticFacts symBodyJumpPointwise
   symBodyJumpOwn symBodySuccessorPointwise symBlockBodyOwnCore symBodyAlgebra
   symBodyCanonicalSelected symBodyCanonicalSuccessor symFrameBoundaryPairing symFnSimSpec fnBlockBodySteps fnBlockBodyClasses
@@ -31,7 +32,8 @@ val _ = Parse.temp_overload_on ("can_R",
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps prog env n ss)) /\
+               (sym_terminal (sym_steps prog env n ss) \/
+                sym_decode_abort F lo o2pc prog env [] ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -114,13 +116,18 @@ Proof
   drule_all (SRULE [sym_steps_mode_def] (Q.SPEC `F` sym_body_runs_prefix_mode)) >>
   disch_then assume_tac >>
   rpt conj_tac >> rpt strip_tac >> first_x_assum drule >> strip_tac >>
-  qexistsl [`n + n'`, `as'`] >> simp[] >> metis_tac[]
+  qexistsl [`n + n'`, `as'`] >> simp[] >>
+  metis_tac[sym_decode_abort_prepend_canonical]
 QED
 
 Theorem can_nonterm_prefix[local]:
   can_invoke_cut /\ can_A k prefix_ops rest_ops ps vs as ss /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   LENGTH (compute_operands inst) <= 16 /\
   (inst.inst_opcode = LOG ==> ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
   step_inst fuel ctx inst vs = OK vs1 ==>
@@ -163,6 +170,11 @@ Proof
   Cases_on `?j. revert_forward_pair bb k j`
   >- suspend "revert" >>
   `!j. ~revert_forward_pair bb k j` by metis_tac[] >>
+  reverse (Cases_on `decode_read_at fn (EL k bb.bb_instructions) vs ==>
+    EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+      (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+      (inst_mem_ranges (EL k bb.bb_instructions) vs)`)
+  >- (disj1_tac >> suspend "decode") >>
   Cases_on `?vs1. step_inst fuel ctx (EL k bb.bb_instructions) vs = OK vs1`
   >- (pop_assum strip_assume_tac >>
       Cases_on `is_terminator (EL k bb.bb_instructions).inst_opcode`
@@ -197,6 +209,19 @@ Resume sym_body_canonical_branches_given_invoke[jump]:
   drule (BETA_RULE sym_body_terminator_canonical) >>
   disch_then (drule_at (Pat `step_inst _ _ _ _ = OK _`)) >>
   disch_then (drule_at (Pat `sym_frame_inv`)) >> simp[]
+QED
+
+Resume sym_body_canonical_branches_given_invoke[decode]:
+  `decode_read_at fn (EL k bb.bb_instructions) vs` by fs[] >>
+  drule body_inv_plan_reloc >> strip_tac >>
+  `ctx = unit.cu_context /\ o2pc = build_offset_to_pc prog /\ code_labels_agree prog lo` by
+    fs[body_plan_inv_reloc_def] >>
+  qpat_x_assum `ctx = _` SUBST_ALL_TAC >>
+  qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
+  qpat_x_assum `lo = SND _` SUBST_ALL_TAC >>
+  drule_all (SRULE [COND_CLAUSES] (Q.INST [`allow_own` |-> `F`, `own` |-> `vs.vs_code`] decode_body_read_cut)) >>
+  disch_then (qspec_then `fuel` (qx_choosel_then [`post`,`n`,`out`] strip_assume_tac)) >>
+  simp[] >> qexistsl_tac [`n`,`out`] >> simp[]
 QED
 
 Finalise sym_body_canonical_branches_given_invoke

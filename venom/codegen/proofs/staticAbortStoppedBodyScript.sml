@@ -1,5 +1,7 @@
 Theory staticAbortStoppedBody
 Ancestors
+  codegenSymOwnRel
+  decodeAbortDefs
   staticAbortStoppedBodyCut staticAbortStoppedObservationPrefix
   staticAbortStoppedBodySequential staticAbortStoppedBodyInvoke staticAbortStoppedBodyTerminator
   staticAbortStoppedInvokeCut staticAbortStoppedInvokeReturn
@@ -31,7 +33,8 @@ Theorem stopped_block_body_from_lower_fuel_mode:
          dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
          raC pcretC restC memC /\
        (if allow_own then sym_frame_inv_own lo prog env own else sym_frame_inv prog env) ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !R. R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss res.
     (!vs'. res = Halt vs' ==>
@@ -182,19 +185,23 @@ Proof
   measureInduct_on `(\(bb,k). LENGTH bb.bb_instructions - k) (bb,k)` >>
   rpt gen_tac >> disch_then SUBST_ALL_TAC >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `in_static_abort_prefix fn vs \/ in_revert_forward fn vs`
+  Cases_on `in_static_abort_prefix fn vs \/ in_revert_forward fn vs \/
+            (?inst. decode_read_at fn inst vs)`
   >- suspend "cut"
   >> suspend "protected"
 QED
 
 Resume stopped_block_body_from_lower_fuel_mode[cut]:
   mp_tac (Q.SPECL [`allow_own`, `own`] stopped_body_cut_observation_mode) >>
-  disch_then drule_all >> simp[Abbr `R`, Abbr `A`]
+  disch_then (drule_at (Pat `(if allow_own then body_inv_abort_reloc else body_inv_abort)`)) >>
+  disch_then (drule_at (Pat `(if allow_own then sym_frame_inv_own _ _ _ _ else sym_frame_inv _ _)`)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  simp[Abbr `R`, Abbr `A`]
 QED
 
 Resume stopped_block_body_from_lower_fuel_mode[protected]:
-  qpat_x_assum `~(_ \/ _)`
-    (strip_assume_tac o REWRITE_RULE[DE_MORGAN_THM]) >>
+  qpat_x_assum `~(_ \/ _ \/ _)`
+    (strip_assume_tac o REWRITE_RULE[DE_MORGAN_THM, NOT_EXISTS_THM]) >>
   `vs.vs_inst_idx = k` by
     (Cases_on `allow_own` >> fs[body_inv_abort_def, body_inv_abort_reloc_def]) >>
   Cases_on `k < LENGTH bb.bb_instructions`
@@ -245,6 +252,9 @@ Resume stopped_block_body_from_lower_fuel_mode[terminator]:
 QED
 
 Resume stopped_block_body_from_lower_fuel_mode[sequential]:
+  `~decode_read_at fn (EL k bb.bb_instructions) vs` by
+    (strip_tac >> qpat_x_assum `~(?inst. decode_read_at fn inst vs)` mp_tac >>
+     simp[] >> qexists_tac `EL k bb.bb_instructions` >> first_assum ACCEPT_TAC) >>
   qspec_then `A` mp_tac (Q.INST [`inst` |-> `EL k bb.bb_instructions`]
     (Q.SPECL [`allow_own`, `own`] stopped_body_sequential_case_mode)) >>
   (impl_tac >- simp[Abbr `A`]) >>
@@ -281,7 +291,8 @@ Theorem stopped_block_body_from_lower_fuel:
          dfsafterC afterC prefixC restopsC kC psC pcC cvsC cut Inv
          raC pcretC restC memC /\
        sym_frame_inv prog env ctx cpl fnC retC srestC labsC psC cut sc /\
-       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC) /\
+       (in_static_abort_prefix fnC cvsC \/ in_revert_forward fnC cvsC \/
+        (?instC. decode_read_at fnC instC cvsC)) /\
        cut.as_requests = vs'.vs_requests)) ==>
   !R. R = (\rpolicy unit cpl prog ctx lo o2pc Inv env fn mem0 pc_ret rest srest labs0 ast ss res.
     (!vs'. res = Halt vs' ==>

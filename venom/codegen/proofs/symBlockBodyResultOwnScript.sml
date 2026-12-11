@@ -34,7 +34,8 @@ Theorem sym_body_result_abort_own:
     ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
      (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
     venom_asm_terminal_rel vs as' /\
-    sym_terminal (sym_steps_mode allow_own prog env own n ss)) ==>
+    (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+     sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs)) ==>
   sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
     as ss (Abort a vs)
 Proof
@@ -70,7 +71,8 @@ Proof
   strip_tac >> drule_all sym_body_runs_prefix_mode >> disch_then assume_tac >>
   gvs[sym_body_result_own_def] >> rpt conj_tac >> rpt strip_tac >>
   first_x_assum drule >> strip_tac >>
-  qexistsl [`n' + n`, `as'`] >> simp[] >> metis_tac[]
+  qexistsl [`n' + n`, `as'`] >> simp[] >>
+  metis_tac[sym_decode_abort_prepend]
 QED
 
 Theorem sym_body_result_exec_own:

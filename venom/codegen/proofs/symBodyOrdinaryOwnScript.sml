@@ -1,6 +1,7 @@
 (* Ordinary and GAS body prefixes at supplied offsets and fixed own code. *)
 Theory symBodyOrdinaryOwn
 Ancestors
+  decodeReadGuard frameRel
   symFrameInstOwn symFrameControlDischargeOwn fnBlockBodySteps codegenSymRel
   codegenSymOwnRel unitShapeDefs stackPlanGen planExec venomInst
 
@@ -16,6 +17,10 @@ Theorem sym_body_ordinary_ok_own_kernel:
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
   inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
   ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
+  (decode_read_at fn inst vs ==>
+   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     (w2n vs.vs_initial_fmp <= off /\ off + len <= w2n vs.vs_fmp))
+     (inst_mem_ranges inst vs)) /\
   LENGTH (compute_operands inst) <= 16 /\
   (inst.inst_opcode = LOG ==>
      ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
@@ -54,7 +59,11 @@ Proof
   drule_all body_inv_static_reloc >> strip_tac >>
   drule body_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
   drule_all body_inv_not_in_rf_reloc >> strip_tac >>
-  drule_all body_inv_memory_reloc >> strip_tac >>
+  drule_all body_inv_memory_reloc >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `generate_context_plan ctx = SOME cpl /\
+   n2w cpl.cp_initial_fmp = vs.vs_initial_fmp` by
+    fs[body_inv_reloc_def, fn_frame_inv_def] >>
+  drule_all decode_read_guard_disjoint >> strip_tac >>
   `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>
   drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> strip_tac >>
@@ -123,7 +132,10 @@ Proof
   drule_all body_inv_step_reloc >> strip_tac >>
   drule_all body_inv_static_reloc >> strip_tac >>
   drule_all body_inv_not_in_rf_reloc >> strip_tac >>
-  drule_all body_inv_memory_reloc >> strip_tac >>
+  `~decode_read_at fn inst vs` by simp[decodeAbortDefsTheory.decode_read_at_def] >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_memory_reloc >>
   `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>
   drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> strip_tac >>

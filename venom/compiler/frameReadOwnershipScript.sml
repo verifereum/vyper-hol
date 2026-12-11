@@ -21,7 +21,7 @@ Theorem joint_read_owner_birth_upto:
   ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) ==>
-  byte < lo \/ in_revert_forward current s \/
+  byte < lo \/ in_revert_forward current s \/ (decode_stop G tn current s /\ decode_read_at current inst s) \/
   ?ops v b sz d owner aid t.
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
@@ -61,7 +61,7 @@ Theorem joint_read_owner_birth:
   ptr_discipline lo ctx vs0 /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) ==>
-  byte < lo \/ in_revert_forward current s \/
+  byte < lo \/ in_revert_forward current s \/ (decode_stop G tn current s /\ decode_read_at current inst s) \/
   ?ops v b sz d owner aid t.
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
@@ -81,7 +81,7 @@ Theorem joint_read_owner_birth_above_upto:
   ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  ~in_revert_forward current s ==>
+  ~in_revert_forward current s /\ ~(decode_stop G tn current s /\ decode_read_at current inst s) ==>
   ?ops v b sz d owner aid t.
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
@@ -98,6 +98,7 @@ Theorem joint_read_owner_birth_above:
   ptr_discipline lo ctx vs0 /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
+  ~(decode_stop G tn current s /\ decode_read_at current inst s) /\
   ~in_revert_forward current s ==>
   ?ops v b sz d owner aid t.
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
@@ -110,5 +111,5 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`ncut` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
     joint_read_owner_birth_above_upto) >>
-  simp[ptr_discipline_upto_whole]
+  fs[ptr_discipline_upto_whole]
 QED

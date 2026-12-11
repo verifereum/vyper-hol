@@ -3,6 +3,7 @@ Theory symBodySuccessorPointwise
 Ancestors
   symBodyAlgebra fnBlockBodySteps fnPlanLineage codegenSymOwnRel
   frameRel contextCodegenRel codegenRel venomExecSemantics
+  symFnSimSpec
 
 (* Parse-time abbreviations only: exports contain the expanded clauses. *)
 val _ = Parse.temp_overload_on ("successor_entry_facts",
@@ -38,7 +39,8 @@ val _ = Parse.temp_overload_on ("successor_body_clauses",
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -98,5 +100,5 @@ Proof
   drule_all sym_body_runs_prefix_mode >> disch_then assume_tac >>
   rpt conj_tac >> rpt strip_tac >>
   first_x_assum drule >> strip_tac >>
-  qexistsl [`n + n'`, `as'`] >> simp[] >> metis_tac[]
+  qexistsl [`n + n'`, `as'`] >> simp[] >> metis_tac[sym_decode_abort_prepend]
 QED

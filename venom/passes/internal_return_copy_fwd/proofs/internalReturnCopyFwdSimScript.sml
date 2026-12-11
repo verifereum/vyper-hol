@@ -23,7 +23,7 @@ Theory internalReturnCopyFwdSim
 Ancestors
   internalReturnCopyFwdPlan internalReturnCopyFwdDefs invokeCopyFwdCommonDefs contextActiveInstProps
   internalReturnCopyFwdAlias reachableFnSim
-  taintAgree o1LowerDloadShared o1PassContract ptrDiscipline passSharedDefs
+  taintAgree decodeStopReach o1LowerDloadShared o1PassContract ptrDiscipline passSharedDefs decodeAbortDefs
   venomExecSemantics venomInst venomWf venomState finite_map pred_set list
   rangeAnalysisProofs stepWriteFootprintBase o1LowerDloadOccurrence occurrenceGeometry
   venomExecProps fnRunFields ptrTaintClean internalReturnCopyFwdAbort
@@ -1503,7 +1503,10 @@ Theorem ircf_unchanged_nonassign_step:
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions = inst /\
   ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
-  access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
+  ~in_revert_forward fn s /\
   taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = r /\ terminates r ==>
   (!s'. r = OK s' ==> ?t'. step_inst_base inst t = OK t' /\
@@ -1546,7 +1549,10 @@ Theorem ircf_unchanged_nonassign_ok:
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions = inst /\
   ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
-  access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
+  ~in_revert_forward fn s /\
   taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = OK s' ==>
   ?t'. step_inst_base inst t = OK t' /\
@@ -2186,7 +2192,10 @@ Theorem ircf_ordinary_nonassign_abort:
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   ~is_terminator inst.inst_opcode /\
   ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
-  access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
+  ~in_revert_forward fn s /\
   taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = Abort reason s' ==>
   ?t'. step_inst_base ti t = Abort reason t'
@@ -2235,7 +2244,10 @@ Theorem ircf_ordinary_nonassign_step:
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   ~is_terminator inst.inst_opcode /\
   ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
-  access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
+  ~in_revert_forward fn s /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s) s t /\
   taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   step_inst_base inst s = r /\ terminates r ==>
@@ -2295,7 +2307,9 @@ Theorem ircf_ordinary_nonassign_next:
   inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE /\
   ~is_terminator inst.inst_opcode /\
   ptr_discipline lo C vs /\ taint_within D C vs /\ dead_wf D /\
-  access_ok lo G fn inst s /\ ~in_revert_forward fn s /\
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\ ~in_revert_forward fn s /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s UNION
     ircf_gam_stk fn_meta rma C stk) s t /\
   taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
@@ -2324,7 +2338,19 @@ Proof
   `MEM bb fn.fn_blocks /\ ircf_block_plan fn bb (ircf_tbb fn_meta rma C fn bb)` by
     metis_tac[ircf_tbb_def, ircf_transform_block_plan,
       venomExecPropsTheory.lookup_block_MEM] >>
-  metis_tac[ircf_cross_block_plan_base]
+  `access_ok lo G fn inst s` by
+    (Cases_on `pure_decode_opcode inst.inst_opcode \/
+               MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`
+     >- metis_tac[] >>
+     drule occ_frame_reachable_projection >> strip_tac >>
+     drule_all frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
+  qpat_x_assum `ircf_gam_cur _ _ _ _ (s' with vs_inst_idx := _) = _` SUBST1_TAC >>
+  mp_tac (Q.INST [`gam` |-> `ircf_gam_cur fn_meta rma C fn s UNION
+      ircf_gam_stk fn_meta rma C stk`,
+      `i` |-> `s.vs_inst_idx`, `bb2` |-> `ircf_tbb fn_meta rma C fn bb`,
+      `X` |-> `ircf_dead (ircf_dst_ids fn_meta rma C) s stk`] ircf_cross_block_plan_base) >>
+  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC)) >>
+  simp[]
 QED
 
 Theorem ircf_assign_next:
@@ -2442,6 +2468,9 @@ Theorem ircf_noninvoke_next:
   inst = EL s.vs_inst_idx bb.bb_instructions /\
   ti = EL s.vs_inst_idx (ircf_tbb fn_meta rma C fn bb).bb_instructions /\
   inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
   ~in_revert_forward fn s /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s UNION
     ircf_gam_stk fn_meta rma C stk) s t /\
@@ -2683,6 +2712,12 @@ Proof
   `MEM inst.inst_opcode [STOP; RETURN; SINK; SELFDESTRUCT]` by
     metis_tac[opcodeClassTheory.step_inst_base_halt_opcodes, MEM] >>
   `inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> INVOKE` by fs[MEM] >>
+  `(pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s)` by
+    (qpat_assum `MEM inst.inst_opcode [STOP; RETURN; SINK; SELFDESTRUCT]`
+       (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
   Cases_on `ti = inst`
   >- (qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
       `terminates (Halt sh)` by simp[passSimulationDefsTheory.terminates_def] >>
@@ -2733,6 +2768,11 @@ Theorem ircf_terminal_abort:
 Proof
   strip_tac >>
   `inst.inst_opcode <> ASSIGN` by (strip_tac >> gvs[is_terminator_def]) >>
+  `(pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s)` by
+    (Cases_on `inst.inst_opcode` >>
+     gvs[is_terminator_def, MEM, pure_decode_opcode_def, operand_only_opcode_def]) >>
   Cases_on `ti = inst`
   >- (qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
       `terminates (Abort reason se)` by simp[passSimulationDefsTheory.terminates_def] >>
@@ -3016,6 +3056,191 @@ Proof
   disch_then drule_all >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
+Triviality ircf_reachable_while_projection:
+  !Q vs C stk PG G tn fn inst s.
+    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    frame_reachable vs C stk PG G tn fn inst s
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >>
+  rpt strip_tac >> metis_tac[frame_reachable_rules]
+QED
+
+Triviality ircf_decode_prefix_identity:
+  decode_prefix_reloc_ok G tn fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  taint_agree D X tn s t ==>
+  if s.vs_inst_idx < LENGTH bb.bb_instructions /\
+     MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+  then
+    ?m t' out.
+      read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+      step_inst_base (EL s.vs_inst_idx bb.bb_instructions) t = OK t' /\
+      (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+      !v. pure_decode_run
+        (TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+        (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+  else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
+Proof
+  strip_tac >>
+  qpat_x_assum `decode_prefix_reloc_ok G tn fn s` mp_tac >>
+  simp[decode_prefix_reloc_ok_def] >> disch_then (qspecl_then
+    [`\v. case FLOOKUP G v of NONE => 0 | SOME (b,n) => b`, `t`] mp_tac) >>
+  impl_tac >-
+    (conj_tac >- (rpt strip_tac >> fs[]) >>
+     conj_tac >- (rpt strip_tac >> fs[]) >>
+     conj_tac >-
+       (rpt strip_tac >>
+        `lookup_var v s = lookup_var v t` by
+          (mp_tac (Q.INST [`op` |-> `Var v`] taint_agree_operand_clean) >>
+           simp[eval_operand_def]) >>
+        Cases_on `lookup_var v t` >> simp[] >>
+        Cases_on `FLOOKUP G v` >> fs[reloc_var_val_def] >>
+        rename1 `FLOOKUP G v = SOME site` >> PairCases_on `site` >>
+        fs[reloc_var_val_def,wordsTheory.WORD_ADD_SUB]) >>
+     conj_tac >-
+       (rpt strip_tac >> metis_tac[taint_agree_operand_defined,eval_operand_def]) >>
+     drule taint_agree_frame >>
+     disch_then (fn th =>
+       let
+         val fields = [``\u:venom_state. u.vs_labels``, ``\u:venom_state. u.vs_call_ctx``,
+                       ``\u:venom_state. u.vs_returndata``, ``\u:venom_state. u.vs_code``,
+                       ``\u:venom_state. u.vs_data_section``]
+       in
+         simp (map (fn field => SIMP_RULE (srw_ss()) [] (AP_TERM field th)) fields)
+       end)) >>
+  disch_then ACCEPT_TAC
+QED
+
+Triviality ircf_pure_decode_plan_inst:
+  wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
+  fn_inst_ids_distinct fn /\ ircf_no_dst_write_alias fn /\
+  MEM bb fn.fn_blocks /\ ircf_block_plan fn bb tb /\
+  i < LENGTH bb.bb_instructions /\
+  (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
+   (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+  EL i tb.bb_instructions = EL i bb.bb_instructions
+Proof
+  strip_tac >>
+  `i NOTIN ircf_fwds bb tb` by
+    gvs[ircf_fwds_def,pure_decode_opcode_def,operand_only_opcode_def] >>
+  CCONTR_TAC >> drule_all ircf_block_plan_changed_opcode >>
+  gvs[pure_decode_opcode_def,operand_only_opcode_def]
+QED
+
+Triviality ircf_decode_read_updates_output:
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  inst.inst_outputs = [out] /\ step_inst_base inst s = OK u ==>
+  IS_SOME (eval_operands inst.inst_operands s) /\
+  (?w. u = update_var out w s)
+Proof
+  simp[] >> strip_tac >>
+  gvs[step_inst_base_opcode_eqs,exec_read1_def,eval_operands_def,AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Triviality ircf_decode_read_redirect_updates_output:
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  inst.inst_outputs = [out] /\ step_inst_base inst s = OK u /\
+  IS_SOME (eval_operands (MAP redirect inst.inst_operands) t) ==>
+  ?w. step_inst_base (inst with inst_operands := MAP redirect inst.inst_operands) t =
+      OK (update_var out w t)
+Proof
+  simp[] >> strip_tac >>
+  gvs[step_inst_base_opcode_eqs,exec_read1_def,eval_operands_def,AllCaseEqs()]
+  >- (Cases_on `eval_operand (redirect op1) t` >> fs[] >> metis_tac[])
+  >- (Cases_on `eval_operand (redirect op1) t` >> fs[] >> metis_tac[]) >>
+  Cases_on `eval_operand (redirect op_offset) t` >>
+  Cases_on `eval_operand (redirect op_size) t` >> fs[] >> metis_tac[]
+QED
+
+Triviality ircf_pure_decode_exec_block:
+  !instrs s k C bb.
+    pure_decode_run instrs s /\
+    s.vs_inst_idx + LENGTH instrs <= LENGTH bb.bb_instructions /\
+    (!j. j < LENGTH instrs /\
+       (pure_decode_opcode (EL j instrs).inst_opcode \/ (EL j instrs).inst_opcode = ASSERT) ==>
+       EL (s.vs_inst_idx + j) bb.bb_instructions = EL j instrs) ==>
+    ?post. exec_block k C bb s = Abort Revert_abort post
+Proof
+  Induct >> simp[pure_decode_run_def] >> rpt gen_tac >> strip_tac
+  >- (`h.inst_opcode = ASSERT` by fs[decode_fault_at_def] >>
+      `get_instruction bb s.vs_inst_idx = SOME h` by
+        (simp[get_instruction_def] >> first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+      once_rewrite_tac[exec_block_def] >>
+      fs[decode_fault_at_def,step_inst_non_invoke,step_inst_base_opcode_eqs]) >>
+  `get_instruction bb s.vs_inst_idx = SOME h` by
+    (simp[get_instruction_def] >> first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `h.inst_opcode <> INVOKE /\ ~is_terminator h.inst_opcode` by
+    gvs[pure_decode_opcode_def,operand_only_opcode_def,is_terminator_def] >>
+  once_rewrite_tac[exec_block_def] >>
+  simp[step_inst_non_invoke] >> first_x_assum irule >>
+  simp[arithmeticTheory.ADD_CLAUSES] >> rpt strip_tac >>
+  first_x_assum (qspec_then `SUC j` mp_tac) >> simp[arithmeticTheory.ADD_CLAUSES]
+QED
+
+Triviality ircf_decode_read_exec_block:
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  step_inst_base inst s = OK u /\
+  pure_decode_run instrs (u with vs_inst_idx := SUC s.vs_inst_idx) /\
+  SUC s.vs_inst_idx + LENGTH instrs <= LENGTH bb.bb_instructions /\
+  (!j. j < LENGTH instrs /\
+       (pure_decode_opcode (EL j instrs).inst_opcode \/ (EL j instrs).inst_opcode = ASSERT) ==>
+       EL (SUC s.vs_inst_idx + j) bb.bb_instructions = EL j instrs) ==>
+  ?post. exec_block k C bb s = Abort Revert_abort post
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode` by
+    gvs[is_terminator_def] >>
+  once_rewrite_tac[exec_block_def] >>
+  simp[step_inst_non_invoke] >>
+  irule ircf_pure_decode_exec_block >>
+  qexists_tac `instrs` >>
+  qpat_assum `!j. j < LENGTH instrs /\ _ ==> _` mp_tac >>
+  simp[arithmeticTheory.ADD_COMM]
+QED
+
+Triviality ircf_decode_read_window_exec_block:
+  get_instruction tb s.vs_inst_idx = SOME inst /\
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  step_inst_base inst s = OK u /\
+  read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+  pure_decode_run
+    (TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+    (u with vs_inst_idx := SUC s.vs_inst_idx) /\
+  LENGTH tb.bb_instructions = LENGTH bb.bb_instructions /\
+  (!i. SUC s.vs_inst_idx <= i /\ i <= m /\
+       (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
+        (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+       EL i tb.bb_instructions = EL i bb.bb_instructions) ==>
+  ?post. exec_block k C tb s = Abort Revert_abort post
+Proof
+  strip_tac >>
+  `s.vs_inst_idx < m /\ m < LENGTH bb.bb_instructions` by
+    fs[read_window_anchored_def] >>
+  irule ircf_decode_read_exec_block >>
+  qexistsl_tac [`inst`,`TAKE (m - s.vs_inst_idx)
+    (DROP (SUC s.vs_inst_idx) bb.bb_instructions)`,`u`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (PURE_REWRITE_TAC [LENGTH_TAKE_EQ,LENGTH_DROP] >>
+      gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+      `j < m - s.vs_inst_idx /\ j + SUC s.vs_inst_idx < LENGTH bb.bb_instructions` by
+        (qpat_assum `j < (if _ then _ else _)` mp_tac >>
+         IF_CASES_TAC >> simp[] >> decide_tac) >>
+      qpat_assum `pure_decode_opcode _ \/ _` mp_tac >>
+      qpat_assum `j < m - s.vs_inst_idx` (fn th =>
+        qpat_assum `j + SUC s.vs_inst_idx < LENGTH bb.bb_instructions` (fn bound =>
+          simp_tac bool_ss [EL_TAKE,EL_DROP,th,bound])) >>
+      disch_then assume_tac >>
+      qpat_assum `!i. SUC s.vs_inst_idx <= i /\ _ ==> _`
+        (qspec_then `j + SUC s.vs_inst_idx` mp_tac) >>
+      impl_tac >- (conj_tac >- decide_tac >> conj_tac >- decide_tac >>
+                   first_assum ACCEPT_TAC) >>
+      simp_tac bool_ss [Q.SPECL [`SUC s.vs_inst_idx`,`j`] arithmeticTheory.ADD_COMM])
+  >- (PURE_REWRITE_TAC [LENGTH_TAKE_EQ,LENGTH_DROP] >>
+      IF_CASES_TAC >> fs[] >> decide_tac)
+QED
+
 Theorem ircf_exec_block_sim_from_terminal:
   ((!D lo vs C fn_meta rma k stk PG G tn fn s t bb inst.
     o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
@@ -3032,6 +3257,9 @@ Theorem ircf_exec_block_sim_from_terminal:
     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
     ircf_cross tn (ircf_gam_cur fn_meta rma C fn s UNION
       ircf_gam_stk fn_meta rma C stk) s t /\
+    (pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+      access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
     terminates (step_inst k C inst s) /\
     (!u. step_inst k C inst s = OK u ==>
       is_terminator inst.inst_opcode) ==>
@@ -3070,7 +3298,8 @@ Theorem ircf_exec_block_sim_from_terminal:
     fn_sim_below D vs C (ircf_transform_ctx fn_meta rma C)
       (ircf_R D fn_meta rma C) (ircf_R_ret_reachable vs D fn_meta rma C) (SUC k) /\
     MEM fn C.ctx_functions /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
     s.vs_current_bb = t.vs_current_bb /\ s.vs_inst_idx = t.vs_inst_idx /\
@@ -3089,6 +3318,16 @@ Proof
   map_every qid_spec_tac [`inst`, `t`, `tn`, `G`] >>
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
   rpt strip_tac >> gvs[] >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[ircf_reachable_while_projection] >>
+  Cases_on `decode_stop G tn fn s` >- suspend "decode_stop" >>
+  `ptr_state_ok lo G tn fn inst s` by
+    (qpat_assum `ptr_discipline lo C vs`
+       (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
+     qpat_x_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+       (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >>
+     simp[]) >>
+  `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by fs[ptr_state_ok_def] >>
   Cases_on `inst.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s`
   >- (asm "forward" irule >> goal_assum (drule_at Any) >> simp[] >>
       metis_tac[]) >>
@@ -3143,7 +3382,8 @@ Resume ircf_exec_block_sim_from_terminal[continue]:
      rw[] >> simp[mk_nop_inst_def, is_terminator_def]) >>
   `?h t1 G1 tn1.
      step_inst h (ircf_transform_ctx fn_meta rma C) ti t = OK t1 /\
-     frame_reachable vs C stk PG G1 tn1 fn
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG G1 tn1 fn
        (EL (SUC s.vs_inst_idx) bb.bb_instructions)
        (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
      taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C)
@@ -3228,6 +3468,159 @@ Resume ircf_exec_block_sim_from_terminal[join]:
   once_rewrite_tac[exec_block_def] >>
   simp[] >> gvs[]
 QED
+Resume ircf_exec_block_sim_from_terminal[decode_stop]:
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+   get_instruction bb s.vs_inst_idx = SOME inst` by simp[] >>
+  `decode_abort_prefix_at bb s /\ decode_prefix_reloc_ok G tn fn s` by
+    gvs[decode_stop_def, in_decode_abort_prefix_def] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\ EL s.vs_inst_idx bb.bb_instructions = inst` by
+    fs[get_instruction_def] >>
+  `wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ wf_ssa fn /\
+   fn_inst_ids_distinct fn /\ ircf_no_dst_write_alias fn /\ MEM bb fn.fn_blocks` by
+    (qpat_assum `MEM fn C.ctx_functions` mp_tac >>
+     qpat_assum `o1_ctx_shape C` mp_tac >>
+     qpat_assum `EVERY wf_ssa C.ctx_functions` mp_tac >>
+     qpat_assum `EVERY ircf_no_dst_write_alias C.ctx_functions` mp_tac >>
+     qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[EVERY_MEM,o1_ctx_shape_def,o1_fn_shape_def,wf_function_def] >>
+     metis_tac[venomExecPropsTheory.lookup_block_MEM,wf_ssa_def]) >>
+  qabbrev_tac `tb = ircf_tbb fn_meta rma C fn bb` >>
+  `ircf_block_plan fn bb tb` by
+    simp[Abbr `tb`,ircf_tbb_def,ircf_transform_block_plan] >>
+  `LENGTH tb.bb_instructions = LENGTH bb.bb_instructions` by
+    fs[ircf_block_plan_def] >>
+  drule_all_then assume_tac ircf_decode_prefix_identity >>
+  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` >>
+  qpat_x_assum `decode_abort_prefix_at bb s` mp_tac >>
+  qpat_x_assum `if _ then _ else pure_decode_run _ t` mp_tac >>
+  qpat_assum `EL s.vs_inst_idx bb.bb_instructions = inst` (fn ins =>
+    qpat_assum `s.vs_inst_idx < LENGTH bb.bb_instructions` (fn idx =>
+      PURE_REWRITE_TAC [decode_abort_prefix_at_def,ins,idx])) >>
+  (qpat_assum `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+      (fn th => simp_tac bool_ss [th]) ORELSE
+   qpat_assum `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+      (fn th => simp_tac bool_ss [th])) >>
+  rpt strip_tac
+  >- (rename1 `step_inst_base inst s = OK s1` >>
+      rename1 `step_inst_base inst t = OK t1` >>
+      rename1 `!v. pure_decode_run _ (update_var out v t1 with vs_inst_idx := _)` >>
+      rename1 `!v. pure_decode_run _ (update_var source_out v s1 with vs_inst_idx := _)` >>
+      `source_out = out` by
+        (qpat_assum `inst.inst_outputs = [source_out]` mp_tac >>
+         qpat_assum `inst.inst_outputs = [out]` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >> simp[]) >>
+      pop_assum SUBST_ALL_TAC >>
+      rename1 `read_window_anchored bb.bb_instructions s.vs_inst_idx source_end` >>
+      (qpat_assum `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` (fn opcode =>
+         qpat_assum `inst.inst_outputs = [out]` (fn outputs =>
+           let
+             fun info step = MATCH_MP ircf_decode_read_updates_output
+               (LIST_CONJ [opcode,outputs,step])
+           in
+             qpat_assum `step_inst_base inst s = OK s1` (strip_assume_tac o info) >>
+             qpat_assum `step_inst_base inst t = OK t1` (strip_assume_tac o info)
+           end))) >>
+      `EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
+       EVERY ssa_form C.ctx_functions` by
+        (qpat_assum `o1_ctx_shape C` mp_tac >>
+         qpat_assum `EVERY wf_ssa C.ctx_functions` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >>
+         simp[EVERY_MEM,o1_ctx_shape_def,o1_fn_shape_def] >>
+         metis_tac[wf_ssa_def]) >>
+      `ircf_alias_boundary fn s G` by
+        (drule ircf_alias_frames_reachable >> impl_tac >- simp[] >>
+         disch_then (strip_assume_tac o MATCH_MP ircf_alias_frames_current)) >>
+      `s.vs_inst_idx NOTIN ircf_fwds bb tb /\ inst.inst_opcode <> ASSIGN` by
+        gvs[ircf_fwds_def] >>
+      qabbrev_tac `redirect = ircf_redirect_op fn bb (ircf_tbb fn_meta rma C fn bb)` >>
+      `IS_SOME (eval_operands (MAP redirect inst.inst_operands) t)` by
+        (qpat_assum `Abbrev (redirect = _)`
+           (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+         irule ircf_redirect_operands_defined_forward >>
+         rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+         qexistsl_tac [`D`,`G`,`PG`,`ircf_dead (ircf_dst_ids fn_meta rma C) s stk`,
+                       `s`,`stk`,`tn`,`vs`] >>
+         qpat_assum `Abbrev (tb = _)` (fn th =>
+           PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+         rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+           qpat_assum `EL s.vs_inst_idx bb.bb_instructions = inst` (ACCEPT_TAC o SYM)]) >>
+      qabbrev_tac `ti = inst with inst_operands := MAP redirect inst.inst_operands` >>
+      `get_instruction tb t.vs_inst_idx = SOME ti` by
+        (`inst.inst_opcode <> MCOPY` by fs[] >>
+         qpat_assum `s.vs_inst_idx = t.vs_inst_idx` (SUBST1_TAC o SYM) >>
+         drule_all ircf_block_plan_fetch_noncopy >>
+         qpat_assum `Abbrev (tb = _)` (fn th =>
+           simp[Abbr `ti`,Abbr `redirect`,
+             GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)])) >>
+      `?w. step_inst_base ti t = OK (update_var out w t)` by
+        (simp[Abbr `ti`] >> drule_all ircf_decode_read_redirect_updates_output >>
+         simp[]) >>
+      rename1 `step_inst_base ti t = OK (update_var out actual t)` >>
+      `MEM ti.inst_opcode [MLOAD; ILOAD; SHA3]` by
+        (qpat_assum `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` mp_tac >>
+         simp[NoAsms,Abbr `ti`]) >>
+      `?post. exec_block k C bb s = Abort Revert_abort post` by
+        (irule ircf_decode_read_window_exec_block >>
+         qexistsl_tac [`bb`,`inst`,`source_end`,`s1`] >>
+         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >>
+         qpat_assum `!v. pure_decode_run _ (update_var out v s1 with vs_inst_idx := _)`
+           (qspec_then `w` mp_tac) >>
+         fs[update_var_def,finite_mapTheory.FUPDATE_EQ]) >>
+      rename1 `!v. pure_decode_run
+        (TAKE (target_end - s.vs_inst_idx) _) (update_var out v t1 with vs_inst_idx := _)` >>
+      `pure_decode_run
+         (TAKE (target_end - t.vs_inst_idx) (DROP (SUC t.vs_inst_idx) bb.bb_instructions))
+         (update_var out actual t with vs_inst_idx := SUC t.vs_inst_idx)` by
+        (qpat_assum `!v. pure_decode_run _ (update_var out v t1 with vs_inst_idx := _)`
+           (qspec_then `actual` mp_tac) >>
+         fs[update_var_def,finite_mapTheory.FUPDATE_EQ]) >>
+      `read_window_anchored bb.bb_instructions t.vs_inst_idx target_end` by
+        (qpat_assum `s.vs_inst_idx = t.vs_inst_idx` (SUBST1_TAC o SYM) >>
+         first_assum ACCEPT_TAC) >>
+      `!i. SUC t.vs_inst_idx <= i /\ i <= target_end /\
+           (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
+            (EL i bb.bb_instructions).inst_opcode = ASSERT) ==>
+           EL i tb.bb_instructions = EL i bb.bb_instructions` by
+        (gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+         mp_tac (Q.INST [`fn` |-> `fn`,`bb` |-> `bb`,`tb` |-> `tb`,
+                         `i` |-> `i`] ircf_pure_decode_plan_inst) >>
+         impl_tac >-
+           (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+            qpat_assum `i <= target_end` mp_tac >>
+            qpat_assum `read_window_anchored bb.bb_instructions t.vs_inst_idx target_end` mp_tac >>
+            POP_ASSUM_LIST (K all_tac) >>
+            simp[read_window_anchored_def] >> decide_tac) >>
+         disch_then ACCEPT_TAC) >>
+      `?post. exec_block k (ircf_transform_ctx fn_meta rma C) tb t =
+         Abort Revert_abort post` by
+        (irule ircf_decode_read_window_exec_block >>
+         qexistsl_tac [`bb`,`ti`,`target_end`,`update_var out actual t`] >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      qexists_tac `k` >>
+      simp[Abbr `tb`,block_step_rel_def,fn_run_rel_def,dead_result_rel_def]) >>
+  `?post. exec_block k C bb s = Abort Revert_abort post` by
+    (irule ircf_pure_decode_exec_block >>
+     qexists_tac `DROP s.vs_inst_idx bb.bb_instructions` >>
+     simp[LENGTH_DROP,EL_DROP,arithmeticTheory.ADD_COMM]) >>
+  `?post. exec_block k (ircf_transform_ctx fn_meta rma C) tb t =
+      Abort Revert_abort post` by
+    (irule ircf_pure_decode_exec_block >>
+     qexists_tac `DROP s.vs_inst_idx bb.bb_instructions` >>
+     simp[LENGTH_DROP,EL_DROP,arithmeticTheory.ADD_COMM] >>
+     gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     `j + t.vs_inst_idx < LENGTH bb.bb_instructions` by
+       (qpat_assum `j < LENGTH bb.bb_instructions - t.vs_inst_idx` mp_tac >> decide_tac) >>
+     qpat_assum `pure_decode_opcode _ \/ _`
+       (fn th => assume_tac (SIMP_RULE (srw_ss()) [EL_DROP,ASSUME
+         ``j + t.vs_inst_idx < LENGTH bb.bb_instructions``] th)) >>
+     mp_tac (Q.INST [`fn` |-> `fn`,`bb` |-> `bb`,`tb` |-> `tb`,
+                     `i` |-> `j + t.vs_inst_idx`] ircf_pure_decode_plan_inst) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  qexists_tac `k` >>
+  simp[Abbr `tb`,block_step_rel_def,fn_run_rel_def,dead_result_rel_def]
+QED
 Finalise ircf_exec_block_sim_from_terminal
 
 Theorem ircf_runner_noninvoke_nonok:
@@ -3247,6 +3640,9 @@ Theorem ircf_runner_noninvoke_nonok:
   taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
   ircf_cross tn (ircf_gam_cur fn_meta rma C fn s UNION
     ircf_gam_stk fn_meta rma C stk) s t /\
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
   terminates (step_inst k C inst s) /\
   (!u. step_inst k C inst s = OK u ==>
        u.vs_halted \/ is_terminator inst.inst_opcode) /\
@@ -3521,6 +3917,9 @@ Theorem ircf_runner_terminal:
     taint_agree D (ircf_dead (ircf_dst_ids fn_meta rma C) s stk) tn s t /\
     ircf_cross tn (ircf_gam_cur fn_meta rma C fn s UNION
       ircf_gam_stk fn_meta rma C stk) s t /\
+    (pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+      access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
     terminates (step_inst k C inst s) /\
     (!u. step_inst k C inst s = OK u ==> is_terminator inst.inst_opcode)
     ==> ?m. block_step_rel D vs C (ircf_R D fn_meta rma C)
@@ -3577,7 +3976,7 @@ Proof
       simp[block_step_rel_def] >> metis_tac[]) >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (irule ircf_runner_invoke_nonok >> simp[] >> metis_tac[]) >>
-  irule ircf_runner_noninvoke_nonok >> simp[] >> metis_tac[]
+  irule ircf_runner_noninvoke_nonok >> simp[] >> qexistsl_tac [`G`,`lo`,`tn`] >> fs[listTheory.MEM] >> metis_tac[]
 QED
 
 Theorem ircf_R_ret_execution_transport:
@@ -3788,6 +4187,18 @@ Proof
      metis_tac[venomExecPropsTheory.lookup_block_MEM,
        venomExecPropsTheory.lookup_block_label]) >>
   drule_all ircf_runner_entry >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn (EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions) s1` by
+    (irule frame_reachable_after_nonwindow_while_not_decode_stop >>
+     reverse conj_tac >- (first_x_assum irule >> fs[]) >>
+     qexists_tac `bb` >>
+     qpat_assum `s1 = sp with vs_inst_idx := _` SUBST1_TAC >>
+     simp[NoAsms] >>
+     reverse conj_tac >- metis_tac[] >>
+     gen_tac >> strip_tac >>
+     `(EL i bb.bb_instructions).inst_opcode = PHI` by
+       (irule venomExecProofsTheory.phi_prefix_length_el_phi >> fs[]) >>
+     simp[pure_decode_opcode_def, operand_only_opcode_def]) >>
   gvs[] >> simp[run_block_def] >>
   mp_tac ircf_exec_block_sim_from_terminal >>
   (impl_tac >- metis_tac[ircf_runner_terminal, ircf_runner_forward]) >>
