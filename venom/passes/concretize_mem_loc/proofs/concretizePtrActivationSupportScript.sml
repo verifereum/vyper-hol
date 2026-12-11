@@ -84,7 +84,17 @@ Proof
   simp[merge_callee_state_allocas]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_frame_table_support_invariant:
+  !vs0 ctx stk PG G tn fn inst s.
+    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    ptr_discipline lo ctx vs0 ==>
+    MEM fn ctx.ctx_functions /\
+    (!site. ptr_site_supported
+      (pointer_derived_vars fn (ptr_frame_site_roots (dyn_floor ctx vs0) fn s.vs_allocas PG site)) G site) /\
+    EVERY (\f. MEM f.cf_fn ctx.ctx_functions /\ !site. ptr_site_supported
+      (pointer_derived_vars f.cf_fn
+        (ptr_frame_site_roots (dyn_floor ctx vs0) f.cf_fn f.cf_state.vs_allocas f.cf_params site))
+      f.cf_prov site) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
   >- (rpt strip_tac >> simp[ptr_site_supported_def] >> metis_tac[lookup_function_MEM])
@@ -98,7 +108,7 @@ Proof
         (strip_tac >>
          `ctx_has_dalloca ctx` by
            (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-         `allocas_below_fmp s` by (fs[ptr_discipline_def] >> metis_tac[]) >>
+         `allocas_below_fmp s` by metis_tac[concretizeLayoutCutSafeTheory.frame_reachable_allocas] >>
          `s.vs_initial_fmp = vs0.vs_initial_fmp` by
            metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
          fs[dyn_floor_def, allocas_below_fmp_def] >> rfs[]) >>
@@ -118,21 +128,6 @@ Proof
   qpat_x_assum `ptr_discipline _ _ _ ==> _` (drule_then strip_assume_tac) >>
   `s'.vs_allocas = f.cf_state.vs_allocas` by metis_tac[ptr_return_allocas] >>
   fs[] >> metis_tac[ptr_site_support_restrict]
-QED
-*)
-Theorem ptr_frame_table_support_invariant:
-  !vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-    ptr_discipline lo ctx vs0 ==>
-    MEM fn ctx.ctx_functions /\
-    (!site. ptr_site_supported
-      (pointer_derived_vars fn (ptr_frame_site_roots (dyn_floor ctx vs0) fn s.vs_allocas PG site)) G site) /\
-    EVERY (\f. MEM f.cf_fn ctx.ctx_functions /\ !site. ptr_site_supported
-      (pointer_derived_vars f.cf_fn
-        (ptr_frame_site_roots (dyn_floor ctx vs0) f.cf_fn f.cf_state.vs_allocas f.cf_params site))
-      f.cf_prov site) stk
-Proof
-  cheat
 QED
 
 Theorem ptr_frame_current_table_support:
