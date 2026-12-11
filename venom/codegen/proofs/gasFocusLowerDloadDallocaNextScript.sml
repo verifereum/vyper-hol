@@ -77,7 +77,6 @@ Proof
   suspend "advance"
 QED
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_dalloca_body_next[advance]:
   drule ld_sync_active >> simp[] >> strip_tac >>
   drule ld_sync_control >> strip_tac >>
@@ -111,9 +110,7 @@ Resume ld_focus_dalloca_body_next[advance]:
     (drule ld_sync_ordinary_advance >> metis_tac[]) >>
   suspend "package"
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Resume ld_focus_dalloca_body_next[package]:
   `g.lf_serial = f.lf_serial /\ g.lf_fn = f.lf_fn /\
    g.lf_Q = f.lf_Q /\ g.lf_supply = f.lf_supply /\
@@ -175,8 +172,5 @@ Resume ld_focus_dalloca_body_next[package]:
   ntac 7 (conj_tac >- first_assum ACCEPT_TAC) >>
   simp[]
 QED
-*)
 
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise ld_focus_dalloca_body_next
-*)
