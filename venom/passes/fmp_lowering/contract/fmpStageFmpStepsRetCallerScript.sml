@@ -6,7 +6,7 @@ Ancestors
   fmpStageFmpStepsRetInvokeCode fmpStageFmpStepsRetBind
   fmpStageFmpStepsRetAnalysis fmpStageFmpStepsRetFresh
   fmpStageFmpStepsRetExec fmpStageFmpStepsRetSource
-  fmpStageFmpStepsLedgerRestrict ptrDisciplineCallCtx
+  fmpStageFmpStepsLedgerRestrict fmpStageSourceRestore ptrDisciplineCallCtx
   dftGasInvCallPartner frameHistoryCfg simplifyCfgPhiSemantics
   venomWfProps contextCodegenRel fmpReclaimDefs fmpAnalysisDefs list finite_map
   fmpStageFmpStepsRetpcErasedLive fmpSourceErasedPoint fmpRestoreErase
@@ -355,71 +355,6 @@ Triviality fmp_return_caller_with_marks:
       (t1 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   mp_tac (Q.INST [`marked` |-> `T`] fmp_return_caller_frame) >> simp[]
-QED
-
-Triviality fmp_frame_rel_with_marks_drestrict:
-  fmp_frame_rel_with_marks sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t /\
-  (!v x b z. FLOOKUP s.vs_vars v = SOME x /\
-     MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
-       s.vs_current_bb
-       (fmp_erased_index
-         (case lookup_block s.vs_current_bb fn.fn_blocks of
-            SOME bb => bb.bb_instructions | NONE => []) s.vs_inst_idx)) /\
-     ~retpc_var fn v /\ FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
-     FLOOKUP (DRESTRICT sm keep) (b,z) = FLOOKUP sm (b,z)) /\
-  (!k b z. k < LENGTH s.vs_params /\ k < LENGTH PG /\
-     EL k PG = SOME (b,z) /\ 0 < z ==>
-     FLOOKUP (DRESTRICT sm keep) (b,z) = FLOOKUP sm (b,z)) ==>
-  fmp_frame_rel_with_marks (DRESTRICT sm keep) fmp0 raw0 eb elo lo restored
-    fn fn' PG G tv s t
-Proof
-  rw[fmp_frame_rel_with_marks_def] >>
-  qexistsl [`infos`, `ctx`, `runner`] >> simp[] >>
-  `!b z c id. FLOOKUP (DRESTRICT sm keep) (b,z) = SOME (c,id) ==>
-    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)` by
-    (simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> rpt strip_tac >>
-     first_x_assum drule >> simp[]) >>
-  `!b z c id. FLOOKUP (DRESTRICT sm keep) (b,z) = SOME (c,id) ==>
-    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo)` by
-    (simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> rpt strip_tac >>
-     first_x_assum drule >> simp[]) >>
-  conj_tac >- (irule fmp_env_rel_transport >> metis_tac[]) >>
-  conj_tac >- (irule fmp_params_rel_transport >> metis_tac[]) >>
-  Cases_on `fmp_stage_roots infos ctx fn` >> gvs[]
-  >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- metis_tac[fmp_frame_covers_drestrict] >>
-  IF_CASES_TAC >> gvs[] >>
-  qexists `regions` >> simp[] >>
-  conj_tac >- simp[fmp_ledger_link_drestrict] >>
-  Cases_on `fn_is_context_entry ctx fn` >> fs[] >>
-  rpt (qexists_tac `seed`) >> simp[] >>
-  qpat_assum `fmp_stage_frontier _ _ _ _ _ sm _ _ _ _ _`
-    (fn th => POP_ASSUM_LIST (K ALL_TAC) >> mp_tac th) >>
-  simp[fmp_stage_frontier_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[]
-QED
-
-Triviality fmp_saved_rel_with_marks_drestrict:
-  fmp_saved_rel_with_marks C' sm fmp0 raw0 stk ts /\
-  (!f v x b z. MEM f stk /\ FLOOKUP f.cf_state.vs_vars v = SOME x /\
-     MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
-       f.cf_state.vs_current_bb
-       (fmp_erased_index
-         (case lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks of
-            SOME bb => bb.bb_instructions | NONE => []) f.cf_state.vs_inst_idx)) /\
-     ~retpc_var f.cf_fn v /\ FLOOKUP f.cf_prov v = SOME (b,z) /\
-     0 < z ==> FLOOKUP (DRESTRICT sm keep) (b,z) = FLOOKUP sm (b,z)) /\
-  (!f k b z. MEM f stk /\ k < LENGTH f.cf_state.vs_params /\
-     k < LENGTH f.cf_params /\ EL k f.cf_params = SOME (b,z) /\
-     0 < z ==> FLOOKUP (DRESTRICT sm keep) (b,z) = FLOOKUP sm (b,z)) ==>
-  fmp_saved_rel_with_marks C' (DRESTRICT sm keep) fmp0 raw0 stk ts
-Proof
-  qid_spec_tac `ts` >> Induct_on `stk` >>
-  Cases_on `ts` >> simp[fmp_saved_rel_with_marks_def] >>
-  rpt strip_tac >> PairCases_on `h` >> gvs[fmp_saved_rel_with_marks_def] >>
-  conj_tac
-  >- (irule fmp_frame_rel_with_marks_drestrict >> metis_tac[]) >>
-  first_x_assum irule >> metis_tac[MEM]
 QED
 
 Triviality fmp_return_saved_with_marks_restrict:
