@@ -104,9 +104,9 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem concretize_stage_allocation_free:
+Theorem concretize_stage_allocation_free_sources:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ptr_discipline lo C vs /\ ~ctx_has_dalloca C ==>
+  (!fn. MEM fn C.ctx_functions ==> ?P. fn_ptr_ok P fn) /\ ~ctx_has_dalloca C ==>
   EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
                       (fn_insts fn)) C'.ctx_functions
 Proof
@@ -117,8 +117,8 @@ Proof
     (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
   qabbrev_tac `src = EL n C.ctx_functions` >>
   `MEM src C.ctx_functions` by simp[Abbr `src`, EL_MEM] >>
-  `?P. fn_ptr_ok P src` by
-    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `!fn. MEM fn C.ctx_functions ==> _`
+    (qspec_then `src` mp_tac) >> simp[] >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (fn_insts src)` by
     (fs[ctx_has_dalloca_def, EXISTS_MEM, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (\i. allocation_free_opcode i.inst_opcode) (fn_insts out.fpo_function)`
@@ -138,6 +138,18 @@ Proof
            (qspec_then `inst` mp_tac) >> simp[]) >>
       drule_all no_dalloca_excludes_restore >> simp[]) >>
   drule_all fn_ptr_ok_non_setfmp >> simp[allocation_free_opcode_def]
+QED
+
+Theorem concretize_stage_allocation_free:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  ptr_discipline lo C vs /\ ~ctx_has_dalloca C ==>
+  EVERY (\fn. EVERY (\inst. allocation_free_opcode inst.inst_opcode)
+                      (fn_insts fn)) C'.ctx_functions
+Proof
+  strip_tac >>
+  `!fn. MEM fn C.ctx_functions ==> ?P. fn_ptr_ok P fn` by
+    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+  drule_all concretize_stage_allocation_free_sources >> simp[]
 QED
 
 Theorem concretize_stage_output_taint:
