@@ -9,7 +9,35 @@ Ancestors
   o1PassContract unitShapeDefs lowerDloadOracleCallAssembly o1LowerDloadShared
   lowerDloadSafetyRelation lowerDloadSafetyAmbient
 
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
+Theorem ld_focus_invoke_correlated_setup:
+  o1_ctx_shape C /\
+  (!g. MEM g C.ctx_functions ==>
+    lookup_function g.fn_name C'.ctx_functions =
+      SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))) /\
+  taint_ok fn tn inst s /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
+  ld_global lo A (f::fs) /\
+  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
+  lookup_function nm C'.ctx_functions = SOME calleeT /\
+  eval_operands ops t = SOME argsT /\
+  setup_callee calleeT argsT t = SOME ct ==>
+  ?callee argsS cs.
+    lookup_function nm C.ctx_functions = SOME callee /\ callee.fn_name = nm /\
+    eval_operands ops s = SOME argsS /\ setup_callee callee argsS s = SOME cs /\
+    calleeT = FST (lower_dload_function_supply (Sigma nm) callee) /\
+    cs.vs_current_bb = ct.vs_current_bb /\ cs.vs_prev_bb = ct.vs_prev_bb /\
+    ld_memory lo A (tn with t_var := FEMPTY) cs ct /\
+    ld_nonghost (tn with t_var := FEMPTY) cs ct /\
+    ld_vars P A <|lf_serial := N; lf_supply := Sigma nm; lf_fn := callee;
+      lf_src := cs; lf_tgt := ct; lf_H := FEMPTY;
+      lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
+    (!a. MEM (SOME a) (MAP (op_prov f.lf_H) ops) ==> a IN FDOM A) /\
+    (!j a. j < LENGTH ops /\ EL j (MAP (op_prov f.lf_H) ops) = SOME a ==>
+      j IN P nm) /\
+    cs.vs_gas_readings = ct.vs_gas_readings /\
+    cs.vs_gas_readings = s.vs_gas_readings /\
+    ct.vs_gas_readings = t.vs_gas_readings
 Proof
   strip_tac >>
   drule ld_sync_active >> simp[] >> strip_tac >>
@@ -58,38 +86,6 @@ Proof
       metis_tac[ld_global_selected, MEM, finite_mapTheory.FRANGE_FLOOKUP]) >>
   rpt strip_tac >> irule ld_arguments_permission >>
   qexistsl_tac [`A`,`a`,`ops`,`f`,`inst`] >> simp[] >>
-  drule ld_sync_ptr_ok >> simp[] >> strip_tac >> gvs[fn_ptr_ok_def]
-QED
-*)
-Theorem ld_focus_invoke_correlated_setup:
-  o1_ctx_shape C /\
-  (!g. MEM g C.ctx_functions ==>
-    lookup_function g.fn_name C'.ctx_functions =
-      SOME (FST (lower_dload_function_supply (Sigma g.fn_name) g))) /\
-  taint_ok fn tn inst s /\
-  s.vs_gas_readings = t.vs_gas_readings /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ld_global lo A (f::fs) /\
-  inst.inst_opcode = INVOKE /\ decode_invoke inst = SOME (nm,ops) /\
-  lookup_function nm C'.ctx_functions = SOME calleeT /\
-  eval_operands ops t = SOME argsT /\
-  setup_callee calleeT argsT t = SOME ct ==>
-  ?callee argsS cs.
-    lookup_function nm C.ctx_functions = SOME callee /\ callee.fn_name = nm /\
-    eval_operands ops s = SOME argsS /\ setup_callee callee argsS s = SOME cs /\
-    calleeT = FST (lower_dload_function_supply (Sigma nm) callee) /\
-    cs.vs_current_bb = ct.vs_current_bb /\ cs.vs_prev_bb = ct.vs_prev_bb /\
-    ld_memory lo A (tn with t_var := FEMPTY) cs ct /\
-    ld_nonghost (tn with t_var := FEMPTY) cs ct /\
-    ld_vars P A <|lf_serial := N; lf_supply := Sigma nm; lf_fn := callee;
-      lf_src := cs; lf_tgt := ct; lf_H := FEMPTY;
-      lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
-    (!a. MEM (SOME a) (MAP (op_prov f.lf_H) ops) ==> a IN FDOM A) /\
-    (!j a. j < LENGTH ops /\ EL j (MAP (op_prov f.lf_H) ops) = SOME a ==>
-      j IN P nm) /\
-    cs.vs_gas_readings = ct.vs_gas_readings /\
-    cs.vs_gas_readings = s.vs_gas_readings /\
-    ct.vs_gas_readings = t.vs_gas_readings
-Proof
-  cheat
+  drule ld_sync_ptr_ok >> simp[] >> strip_tac >>
+  irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]
 QED
