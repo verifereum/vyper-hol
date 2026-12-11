@@ -238,13 +238,6 @@ Proof
            (drule_then strip_assume_tac) >> simp[]) >>
      qexistsl [`ctx`, `infos`, `runner`, `t`] >>
      simp[] >> metis_tac[]) >>
-  `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk) (fmp_frame_lo fmp0 ts)
-     lo F fn fn' PG (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
-     (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1` by
-    (irule fmpStageRetpcMarksTheory.fmp_retpc_frame_marks >>
-     conj_tac >- simp[] >>
-     conj_tac >- fs[update_var_def] >>
-     conj_tac >- (qexistsl [`inst`, `tail`, `users`] >> simp[]) >> simp[]) >>
   (* The lock uses the outermost saved source state, or an independent
      entry lowering of the active function when there is no saved caller. *)
   `fmp_locked_floor C' fmp0 raw0 fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)

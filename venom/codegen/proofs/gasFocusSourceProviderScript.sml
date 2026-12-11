@@ -4529,20 +4529,7 @@ Proof
      `C4` |-> `(stage:num -> venom_context) 4`,
      `root3` |-> `V`, `eom` |-> `cpl.cp_max_static_eom`]
     focus_opt_fmp_bound_from_cover) >>
-  (impl_tac >-
-    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     conj_tac >-
-       (rpt gen_tac >> strip_tac >>
-        qpat_assum `!stk' PG' G' tn' fn' ti t. frame_reachable root4 _ _ _ _ _ _ _ _ /\ _ ==> _`
-          (drule_all_then (DISJ_CASES_THEN2
-            (qx_choosel_then [`cstk`,`cpg`,`cg`,`ctn`,`cfn`,`ci`,`cs`,
-                              `csm`,`clo`,`cu`,`cts`,`cr`,`cbb`] strip_assume_tac)
-            assume_tac))
-        >- (disj1_tac >>
-            qexistsl_tac [`cstk`,`cpg`,`cg`,`ctn`,`cfn`,`ci`,`cs`,
-                          `csm`,`clo`,`cu`,`cts`,`cr`,`cbb`] >> simp[]) >>
-        disj2_tac >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then assume_tac >>
   `root4 = vs0 with vs_gas_readings := L` by simp[Abbr `root4`] >>
   `code_end_offset_ok

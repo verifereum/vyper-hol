@@ -886,7 +886,7 @@ Proof
   Cases_on `inst.inst_opcode = PHI`
   >- gvs[venomExecProofsTheory.step_inst_phi_error, terminates_def] >>
   Cases_on `inst.inst_opcode = RETPC_PARAM`
-  >- (drule_all fmp_stage_retpc_step_with_marks >>
+  >- (drule_all fmp_stage_retpc_step >>
       disch_then (qx_choosel_then [`s1`, `n1`, `t1`] strip_assume_tac) >>
       qpat_x_assum `q = OK _` SUBST_ALL_TAC >>
       drule_all source_next_active >> strip_tac >>

@@ -158,7 +158,7 @@ Proof
   `(if marked then fmp_saved_rel else fmp_saved_rel)
       C' sm fmp0 raw0 stk ts` by
     (Cases_on `marked` >> gvs[fmp_stage_rel_def, fmp_stage_rel_def]) >>
-  irule (Q.INST [`marked` |-> `marked`] fmp_dalloca_saved_extend_core) >>
+  irule (SIMP_RULE bool_ss [COND_ID] fmp_dalloca_saved_extend_core) >>
   fs[fmp_stage_rel_def] >> conj_tac
   >- (rpt gen_tac >> Cases_on `k` >> Cases_on `v` >> strip_tac >>
       simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> gvs[] >>

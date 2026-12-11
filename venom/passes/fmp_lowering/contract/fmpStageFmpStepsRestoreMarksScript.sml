@@ -50,8 +50,6 @@ Proof
   DISJ_CASES_TAC (Q.SPEC `with_marks` BOOL_CASES_AX) >>
   qpat_assum `with_marks = _` (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
   strip_tac >>
-  TRY (qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (assume_tac)) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
     gvs[o1_fn_shape_def, venomWfTheory.wf_function_def,
@@ -61,15 +59,10 @@ Proof
         inst = EL s.vs_inst_idx bb.bb_instructions` by
     (gvs[contextCodegenRelTheory.active_inst_def] >>
      metis_tac[venomExecPropsTheory.MEM_lookup_block]) >>
-  (qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-      (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) ORELSE
-   qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-      (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def])) >>
-  `fmp_saved_rel C' sm fmp0 raw0 stk ts` by fs[fmp_stage_rel_def] >>
-  (qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-     (mp_tac o REWRITE_RULE [fmp_frame_rel_def, LET_THM]) ORELSE
-   qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-     (mp_tac o REWRITE_RULE [fmp_frame_rel_def, LET_THM])) >>
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [fmp_frame_rel_def, LET_THM]) >>
   simp[] >> strip_tac >>
   (Cases_on `(s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn)`
    >- (
@@ -272,7 +265,7 @@ Proof
          qpat_assum `fmp_ledger_source_marks seed _ s regions` (pure_rewrite_tac o single) >>
          qpat_assum `regions = ps ++ ks` (fn th => simp[NoAsms, th, MEM_APPEND])) >>
       `~fn_is_context_entry ctx fn ==> fmp_frontier_rel elo eb cut s.vs_fmp /\
-         (with_marks ==> fmp_ledger_source_marks elo eb s ks)` by
+         fmp_ledger_source_marks elo eb s ks` by
         (strip_tac >> qpat_x_assum `if fn_is_context_entry ctx fn then _ else _` mp_tac >>
          simp[] >> strip_tac >> simp[Abbr `cut`] >>
          qpat_assum `regions = ps ++ ks` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
@@ -281,7 +274,7 @@ Proof
         ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0 s.vs_current_bb seed /\
                seed <= cut /\ fmp_frontier_rel seed raw0 cut s.vs_fmp /\
                EVERY (\r. seed <= r.fr_lo) ks /\
-               (with_marks ==> fmp_ledger_source_marks seed raw0 s ks)` by
+               fmp_ledger_source_marks seed raw0 s ks` by
         (strip_tac >> qpat_x_assum `if fn_is_context_entry ctx fn then _ else _` mp_tac >>
          simp[] >> strip_tac >> qexists_tac `seed` >>
          `EVERY (\r. seed <= r.fr_lo) (ps ++ ks)` by simp[EVERY_APPEND] >>
@@ -325,7 +318,7 @@ Proof
              rpt strip_tac >>
              qpat_assum `fn_is_context_entry ctx fn ==> ?seed. _` drule >>
              strip_tac >> qexists_tac `seed` >> simp[]) >>
-         simp[]) >>
+         simp[NoAsms, COND_ID]) >>
       `(case floor of NONE => sm' = FEMPTY
         | SOME seed => fmp_sites_ok sm' seed raw0 cut s.vs_fmp)` by
         (qpat_x_assum `case floor of NONE => sm = FEMPTY | SOME _ => _` mp_tac >>

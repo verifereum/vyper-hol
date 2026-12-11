@@ -1646,10 +1646,10 @@ Theorem fmp_entry_jump_frame_erased_core[local]:
     (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u /\
   (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
      ~MEM v i.inst_outputs) ==> lookup_var v u = lookup_var v tb) /\
-  (marked ==> !v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
+  (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
      ~MEM v i.inst_outputs) ==> lookup_var v s = lookup_var v sb) /\
   fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
-  (if marked then fmp_frame_rel else fmp_frame_rel) sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
   (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
     fmp_stage_root_at infos ctx fn lbl = NONE /\
     fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions
@@ -1668,21 +1668,18 @@ Theorem fmp_entry_jump_frame_erased_core[local]:
     fmp_frame_covers sm env eb lo (DRESTRICT (entry_prov fn (jump_to lbl sb) G)
       (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) lbl
         (fmp_erased_index bb.bb_instructions (phi_prefix_length bb.bb_instructions)))))) ==>
-  (if marked then fmp_frame_rel else fmp_frame_rel) sm fmp0 raw0 eb elo lo F fn fn' PG
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
     (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u
 Proof
-  Cases_on `marked` >> PURE_REWRITE_TAC [COND_CLAUSES] >>
-  (strip_tac >>
+  strip_tac >>
   qpat_assum `lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb` (fn th =>
-    FIRST [qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-             (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM, th]),
-           qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-             (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM, th])]) >>
+    qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+             (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM, th])) >>
   qpat_x_assum `!ii cc rr. fmp_stage_lowered ii cc rr fn fn' ==> _` drule >> strip_tac >>
   qpat_x_assum `s = _` (strip_assume_tac o SRULE [venom_state_component_equality, jump_to_def]) >>
   qpat_x_assum `u = _` (strip_assume_tac o SRULE [venom_state_component_equality, jump_to_def]) >>
   `fmp_params_rel sm PG s u` by fs[fmp_params_rel_def] >>
-  simp[fmp_frame_rel_def, fmp_frame_rel_def] >> qexistsl [`infos`, `ctx`, `runner`] >> simp[] >>
+  simp[fmp_frame_rel_def] >> qexistsl [`infos`, `ctx`, `runner`] >> simp[] >>
   conj_tac >- (rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
   conj_tac >- (rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
   Cases_on `fmp_stage_roots infos ctx fn` >> simp[] >>
@@ -1734,14 +1731,12 @@ Proof
     qpat_assum `phi_prefix_length ebb.bb_instructions = _` (fn hp =>
     qpat_assum `epb.bb_label = _` (fn hs =>
       RULE_ASSUM_TAC (PURE_REWRITE_RULE [hl, hp, hs])))) >>
-  `(!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
-     ~MEM v i.inst_outputs) ==> lookup_var v s = lookup_var v sb) ==>
-   !seed base. fmp_ledger_source_marks seed base sb regions ==>
+  `!seed base. fmp_ledger_source_marks seed base sb regions ==>
      fmp_ledger_source_marks seed base s (TAKE (LENGTH st'.frs_stack) regions)` by
     (rpt strip_tac >> irule fmp_ledger_source_marks_frame >>
      qexistsl [`regions`, `sb`] >> simp[] >>
      rpt strip_tac >- metis_tac[rich_listTheory.MEM_TAKE] >>
-     first_x_assum irule >> rpt strip_tac >>
+     qpat_assum `!v. _ ==> lookup_var v s = lookup_var v sb` irule >> rpt strip_tac >>
      `MEM r.fr_mark st'.frs_stack` by metis_tac[MEM_MAP] >>
      `!i. MEM i (fn_insts (strip_dalloca_restores fn)) ==> MEM i (fn_insts fn)` by
        simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
@@ -1760,18 +1755,17 @@ Proof
             irule >> first_assum ACCEPT_TAC) >>
       `EVERY (\r. seed <= r.fr_lo) (TAKE (LENGTH st'.frs_stack) regions)` by
         (irule rich_listTheory.EVERY_TAKE >> first_assum ACCEPT_TAC) >>
-      simp[] >> metis_tac[]) >>
+      simp[] >> qpat_assum `!seed base. fmp_ledger_source_marks seed base sb regions ==> _` irule >>
+      first_assum ACCEPT_TAC) >>
   `fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
     (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) lbl
       (phi_prefix_length bb.bb_instructions))
     sm elo eb lo (TAKE (LENGTH st'.frs_stack) regions) sb.vs_fmp` by
     (qpat_x_assum `!seed raw_base. fmp_stage_frontier _ _ _ _ _ _ _ _ _ _ _ ==> _` irule >>
      first_assum ACCEPT_TAC) >>
-  simp[] >> metis_tac[])
+  simp[] >> qpat_assum `!seed base. fmp_ledger_source_marks seed base sb regions ==> _` irule >>
+  first_assum ACCEPT_TAC
 QED
-
-val fmp_entry_jump_frame_erased =
-  SIMP_RULE bool_ss [COND_CLAUSES] (Q.INST [`marked` |-> `F`] fmp_entry_jump_frame_erased_core);
 
 Theorem fmp_entry_frame_from_geometry:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
@@ -1822,12 +1816,15 @@ Proof
   `!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
          ~MEM v i.inst_outputs) ==> lookup_var v t1 = lookup_var v tb` by
     (qpat_assum `!v. _ ==> FLOOKUP _ _ = _` mp_tac >> simp[lookup_var_def, jump_to_def]) >>
+  `!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
+        ~MEM v i.inst_outputs) ==> lookup_var v s1 = lookup_var v sb` by
+    (rpt strip_tac >> irule fmp_entry_source_phi_lookup >> metis_tac[]) >>
   qexists `t1` >> simp[] >>
   qpat_x_assum `sb.vs_current_bb = tb.vs_current_bb` kall_tac >>
   qpat_x_assum `epb.bb_instructions = FILTER _ _` kall_tac >>
   qpat_x_assum `ebb.bb_instructions = FILTER _ _` kall_tac >>
   qpat_assum `MEM _ [JMP; JNZ; DJMP]` (assume_tac o SRULE []) >>
-  irule fmp_entry_jump_frame_erased >> simp[] >> qexists `tb` >> simp[] >>
+  irule fmp_entry_jump_frame_erased_core >> simp[] >> qexists `tb` >> simp[] >>
   reverse conj_tac
   >- (map_every qx_gen_tac [`infos1`, `ctx1`, `runner1`] >> strip_tac >>
       qpat_assum `!infos ctx runner. _`
@@ -1973,67 +1970,6 @@ Proof
   qpat_x_assum `ld_memory_agree _ _ _ _ _` mp_tac >>
   simp[ld_memory_agree_def, fmp_memory_ceiling_def] >>
   metis_tac[MIN_LE, LESS_LESS_EQ_TRANS]
-QED
-
-Theorem fmp_entry_jump_keep_frame:
-  wf_function fn /\ ssa_form fn /\
-  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  MEM pb fn.fn_blocks /\ MEM bb fn.fn_blocks /\
-  pb.bb_label = sb.vs_current_bb /\ bb.bb_label = lbl /\
-  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
-  MEM (EL sb.vs_inst_idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
-  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
-  lbl <> (HD fn.fn_blocks).bb_label /\
-  s = (jump_to lbl sb) with <|vs_vars := s.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-  u = (jump_to lbl tb) with <|vs_vars := u.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) lbl
-    (phi_prefix_length bb.bb_instructions)) (entry_prov fn (jump_to lbl sb) G)
-    (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u /\
-  (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
-     ~MEM v i.inst_outputs) ==> lookup_var v u = lookup_var v tb) /\
-  fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
-  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
-    fmp_stage_root_at infos ctx fn lbl = NONE /\
-    (fmp_stage_roots infos ctx fn <> [] ==>
-     ~fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx /\
-     ~fmp_stage_before_root infos ctx fn lbl (phi_prefix_length bb.bb_instructions))) ==>
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
-    (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u
-Proof
-  strip_tac >>
-  qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM]) >>
-  drule_all fmp_entry_phi_env_erased >> strip_tac >>
-  qpat_x_assum `sb.vs_current_bb = tb.vs_current_bb` kall_tac >>
-  qpat_assum `MEM _ [JMP; JNZ; DJMP]` (assume_tac o SRULE []) >>
-  irule fmp_entry_jump_frame_erased >> simp[] >> qexists `tb` >> simp[] >>
-  reverse conj_tac
-  >- (map_every qx_gen_tac [`infos1`, `ctx1`, `runner1`] >> strip_tac >>
-      qpat_assum `!infos ctx runner. _` (qspecl_then [`infos1`, `ctx1`, `runner1`] mp_tac) >>
-      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-      drule_all (Q.INST [`lbl` |-> `lbl`, `bb` |-> `bb`] fmp_entry_phi_tidx_roots) >>
-      disch_then (qspecl_then [`infos1`, `ctx1`] mp_tac) >> simp[] >> metis_tac[]) >>
-  rpt gen_tac >> strip_tac >>
-  drule_all fmp_entry_lowered_inst_wf >> strip_tac >>
-  drule_all fmp_entry_erased_jump_points >> strip_tac >>
-  `LENGTH epb.bb_instructions = SUC (fmp_erased_index pb.bb_instructions sb.vs_inst_idx)` by
-    (Cases_on `epb.bb_instructions` >> fs[]) >>
-  `df_at NONE states epb.bb_label (fmp_erased_index pb.bb_instructions sb.vs_inst_idx) = SOME st` by
-    (qpat_assum `epb.bb_label = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  `wf_function (strip_dalloca_restores fn)` by
-    simp[fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
-  drule_all fmp_entry_reclaim_last_reachable >> strip_tac >>
-  `MEM sb.vs_current_bb (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre /\
-   MEM lbl (cfg_analyze (strip_dalloca_restores fn)).cfg_dfs_pre` by
-    (conj_asm1_tac >- metis_tac[] >>
-     drule cfg_dfs_pre_succs_closed >> simp[EVERY_MEM]) >>
-  qpat_x_assum `epb.bb_instructions = FILTER _ _` kall_tac >>
-  qpat_x_assum `ebb.bb_instructions = FILTER _ _` kall_tac >>
-  irule fmp_entry_restricted_cover_jump >> (metisTools.METIS_TAC [])
 QED
 
 Triviality fmp_entry_jump_memory:
@@ -2231,7 +2167,7 @@ Theorem fmp_stage_block_entry_layout_core[local]:
     (fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name)) /\
   frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  (if marked then fmp_stage_rel else fmp_stage_rel) D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn sb lo tb ts /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1 ==>
@@ -2241,7 +2177,7 @@ Theorem fmp_stage_block_entry_layout_core[local]:
     (n = 0 \/ ?id bound runner. get_instruction bt u.vs_inst_idx =
       SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
     (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
-    (if marked then fmp_stage_rel else fmp_stage_rel) D C' sm fmp0 raw0 eom F stk PG
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG
       (entry_prov fn (jump_to lbl sb) G)
       (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
 Proof
@@ -2269,13 +2205,6 @@ Proof
     (qpat_assum `pb.bb_label = _` (SUBST1_TAC o SYM) >>
      irule bb_succs_in_cfg_succs >> fs[venomWfTheory.wf_function_def]) >>
   qpat_x_assum `bb.bb_label = lbl` (SUBST_ALL_TAC o SYM) >>
-  `fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T stk PG G tn fn sb lo tb ts` by
-    (Cases_on `marked` >> fs[] >> metis_tac[]) >>
-  `(if marked then fmp_frame_rel else fmp_frame_rel) sm (w2n vs'.vs_initial_fmp) (w2n fmp)
-    (fmp_frame_base (w2n fmp) stk) (fmp_frame_lo (w2n vs'.vs_initial_fmp) ts)
-    lo T fn fn' PG G tn.t_var sb tb` by
-    (Cases_on `marked` >> fs[fmp_stage_rel_def, fmp_stage_rel_def] >>
-     metis_tac[optionTheory.SOME_11]) >>
   qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o SRULE [fmp_stage_rel_def]) >>
   `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >>
@@ -2320,7 +2249,7 @@ Proof
       ~MEM v i.inst_outputs) ==> lookup_var v s1 = lookup_var v sb` by
     (rpt strip_tac >> irule fmp_entry_source_phi_lookup >> metis_tac[]) >>
   `!next_lo.
-      (if marked then fmp_frame_rel else fmp_frame_rel) sm (w2n vs'.vs_initial_fmp) (w2n fmp)
+      fmp_frame_rel sm (w2n vs'.vs_initial_fmp) (w2n fmp)
         (fmp_frame_base (w2n fmp) stk) (fmp_frame_lo (w2n vs'.vs_initial_fmp) ts)
         next_lo F fn fn' PG (entry_prov fn (jump_to bb.bb_label sb) G)
         (entry_taint_vars fn (jump_to bb.bb_label sb) tn).t_var s1 u /\
@@ -2332,14 +2261,14 @@ Proof
         (n = 0 \/ n + u.vs_inst_idx < LENGTH bb'.bb_instructions) /\
         (n = 0 \/ ?id bound r. get_instruction bb' u.vs_inst_idx =
           SOME (mk_inst id INITIAL_FMP [Lit bound] [r])) /\ (!kf. fmp_target_run kf C' fn.fn_name u n t1) /\
-        (if marked then fmp_stage_rel else fmp_stage_rel) D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F stk PG
+        fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F stk PG
           (entry_prov fn (jump_to bb.bb_label sb) G)
           (entry_taint_vars fn (jump_to bb.bb_label sb) tn) fn s1 lo1 t1 ts` by
     (gen_tac >> DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
      qexistsl_tac [`0`, `u`, `next_lo`] >> simp[] >>
      irule (Q.INST [`bb'` |-> `bb'`, `fn'` |-> `fn'`, `bb` |-> `bb`,
-        `T` |-> `T`, `sb` |-> `sb`, `tb` |-> `tb`, `lo` |-> `lo`, `marked` |-> `marked`]
-        fmp_entry_jump_no_init_core) >>
+        `T` |-> `T`, `sb` |-> `sb`, `tb` |-> `tb`, `lo` |-> `lo`]
+        (SIMP_RULE bool_ss [COND_ID] fmp_entry_jump_no_init_core)) >>
      qexistsl_tac [`bb`, `bb'`, `fn'`, `lo`, `tb`] >> fs[]) >>
   `(!infos1 ctx1 runner1. fmp_stage_lowered infos1 ctx1 runner1 fn fn' ==>
      fmp_stage_root_at infos1 ctx1 fn bb.bb_label = NONE /\
@@ -2347,12 +2276,12 @@ Proof
         ~fmp_stage_before_root infos1 ctx1 fn sb.vs_current_bb sb.vs_inst_idx /\
         ~fmp_stage_before_root infos1 ctx1 fn bb.bb_label
           (phi_prefix_length bb.bb_instructions))) ==>
-     (if marked then fmp_frame_rel else fmp_frame_rel) sm (w2n vs'.vs_initial_fmp) (w2n fmp)
+     fmp_frame_rel sm (w2n vs'.vs_initial_fmp) (w2n fmp)
        (fmp_frame_base (w2n fmp) stk) (fmp_frame_lo (w2n vs'.vs_initial_fmp) ts)
        lo F fn fn' PG (entry_prov fn (jump_to bb.bb_label sb) G)
        (entry_taint_vars fn (jump_to bb.bb_label sb) tn).t_var s1 u` by
     (strip_tac >> simp[] >>
-     irule (Q.INST [`marked` |-> `marked`] fmp_entry_jump_frame_erased_core) >>
+     irule fmp_entry_jump_frame_erased_core >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      qexistsl [`bb`, `pb`, `tb`] >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -2400,7 +2329,7 @@ Proof
          >- (qexists_tac `sm` >> simp[]) >>
          qexistsl_tac [`lo`, `sb`] >> simp[]) >>
       first_x_assum (qspec_then `lo` irule) >> simp[] >>
-      qpat_assum `(!a b c. _) ==> (if marked then fmp_frame_rel else fmp_frame_rel) _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
+      qpat_assum `(!a b c. _) ==> fmp_frame_rel _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
       first_assum ACCEPT_TAC) >>
   rename1 `fmp_stage_root infos ctx fn = SOME ft` >> PairCases_on `ft` >>
   `fn_is_context_entry ctx fn <=> C.ctx_entry = SOME fn.fn_name` by metis_tac[] >>
@@ -2464,7 +2393,7 @@ Proof
                    simp[fmp_stage_entry_phase_def, fmp_entry_phase_def] >>
                  simp[fmp_stage_before_root_def]) >>
               first_x_assum (qspec_then `lo` irule) >> fs[] >>
-              qpat_assum `(!a b c. _) ==> (if marked then fmp_frame_rel else fmp_frame_rel) _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
+              qpat_assum `(!a b c. _) ==> fmp_frame_rel _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
               first_assum ACCEPT_TAC) >>
           `~MEM bb.bb_label (fmp_entry_after_use infos (strip_dalloca_restores fn))` by
             (qpat_x_assum `MEM bb.bb_label (fmp_entry_after_use infos fn) <=> _`
@@ -2494,7 +2423,7 @@ Proof
               simp[]) >>
           simp[fmp_frame_base_def, fmp_frame_lo_def] >>
           simp[] >>
-          irule (Q.INST [`marked` |-> `marked`] fmp_entry_jump_drop_frame_erased_core) >>
+          irule fmp_entry_jump_drop_frame_erased >>
           simp[fmp_frame_base_def, fmp_frame_lo_def] >>
           qexistsl_tac [`G`,`bb`,`ctx`,`infos`,`bb.bb_label`,`lo`,`runner`,`sb`,`tb`,`tn`] >>
           qpat_assum `fmp_frame_rel _ _ _ _ _ _ T _ _ _ _ _ sb tb`
@@ -2510,9 +2439,8 @@ Proof
       `initial_fmp_value (w2n vs'.vs_initial_fmp) eom <= w2n fmp` by
         fs[fmp_variant_room_def] >>
       drule_all (SIMP_RULE bool_ss [] (Q.INST [`s` |-> `s1`, `u` |-> `u`,
-         `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`, `marked` |-> `marked`]
-         fmp_entry_jump_reinitialize_layout_erased_core)) >>
-      disch_then (qspec_then `marked` strip_assume_tac) >>
+         `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`]
+         fmp_entry_jump_reinitialize_layout_erased)) >> strip_tac >>
       `bt = bb'` by
         (qpat_assum `lookup_block bb.bb_label fn'.fn_blocks = SOME bb'`
            (fn th => fs[th])) >>
@@ -2547,7 +2475,7 @@ Proof
      >- (qexists_tac `sm` >> simp[]) >>
      qexistsl_tac [`lo`, `sb`] >> simp[]) >>
   first_x_assum (qspec_then `lo` irule) >> simp[] >>
-  qpat_assum `(!a b c. _) ==> (if marked then fmp_frame_rel else fmp_frame_rel) _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
+  qpat_assum `(!a b c. _) ==> fmp_frame_rel _ _ _ _ _ _ F _ _ _ _ _ s1 u` irule >>
   first_assum ACCEPT_TAC
 QED
 
@@ -2580,7 +2508,7 @@ Theorem fmp_stage_block_entry_layout:
       (entry_prov fn (jump_to lbl sb) G)
       (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
 Proof
-  mp_tac (Q.INST [`marked` |-> `F`] fmp_stage_block_entry_layout_core) >> simp[]
+  MATCH_ACCEPT_TAC fmp_stage_block_entry_layout_core
 QED
 
 Theorem fmp_stage_block_entry_layout_with_marks:
@@ -2612,7 +2540,7 @@ Theorem fmp_stage_block_entry_layout_with_marks:
       (entry_prov fn (jump_to lbl sb) G)
       (entry_taint_vars fn (jump_to lbl sb) tn) fn s1 next_lo t1 ts
 Proof
-  mp_tac (Q.INST [`marked` |-> `T`] fmp_stage_block_entry_layout_core) >> simp[]
+  MATCH_ACCEPT_TAC fmp_stage_block_entry_layout_core
 QED
 
 Theorem fmp_stage_block_entry_prefix_core[local]:
@@ -2667,7 +2595,7 @@ Proof
      `tn` |-> `tn`, `fn` |-> `fn`, `fn'` |-> `fn'`, `bi` |-> `bi`,
      `sb` |-> `sb`, `lo` |-> `lo`, `tb` |-> `tb`, `ts` |-> `ts`,
      `sm` |-> `sm`, `k` |-> `k`, `lbl` |-> `lbl`, `s1` |-> `s1`,
-     `inst` |-> `inst`, `marked` |-> `marked`]
+     `inst` |-> `inst`]
     fmp_stage_block_entry_layout_core) >>
   impl_tac >- (simp[] >> rpt conj_tac >> metis_tac[]) >>
   metis_tac[]

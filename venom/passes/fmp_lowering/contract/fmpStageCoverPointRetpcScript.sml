@@ -177,7 +177,7 @@ Proof
   `terminates (step_inst 0 C inst s)` by
     (irule fmp_stage_back_fmp_ops >> simp[] >> metis_tac[]) >>
   mp_tac (Q.INST [`fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n fmp`,
-    `k` |-> `0`, `r` |-> `step_inst 0 C inst s`] fmp_stage_retpc_step_with_marks) >>
+    `k` |-> `0`, `r` |-> `step_inst 0 C inst s`] fmp_stage_retpc_step) >>
   impl_tac >- simp[] >>
   disch_then (qx_choosel_then [`s1`, `n`, `u`] strip_assume_tac) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by

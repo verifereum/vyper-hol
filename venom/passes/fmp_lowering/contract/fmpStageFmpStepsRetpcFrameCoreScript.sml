@@ -151,6 +151,6 @@ Proof
   qpat_x_assum `SOME _ = fmp_stage_root _ _ _` (fn th => fs[GSYM th]) >>
   gvs[fmp_stage_before_root_def, fmp_stage_root_at_def, fmp_stage_roots_def] >>
   conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  gvs[fmp_frame_covers_def, FLOOKUP_DRESTRICT] >>
+  gvs[fmp_frame_covers_def, FLOOKUP_DRESTRICT, fmp_ledger_source_marks_def] >>
   rpt strip_tac >> first_x_assum drule >> simp[]
 QED

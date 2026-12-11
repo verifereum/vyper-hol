@@ -90,7 +90,7 @@ Theorem fmp_stage_op_finish[local]:
   | _ => F
 Proof
   strip_tac >> Cases_on `r` >> fs[] >> gvs[] >>
-  irule fmp_stage_op_frame_locked_for >> simp[] >> metis_tac[]
+  irule (SIMP_RULE bool_ss [COND_ID] fmp_stage_op_frame_locked_for) >> simp[] >> metis_tac[]
 QED
 
 (* Why: the target runs the same instruction (fmp_stage_kept_inst, at the

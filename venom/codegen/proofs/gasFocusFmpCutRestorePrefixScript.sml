@@ -693,9 +693,7 @@ Proof
   >- (`~((s.vs_current_bb,s.vs_inst_idx) IN FDOM (fmp_stage_plan infos ctx fn))` by
         metis_tac[FLOOKUP_DEF, optionTheory.NOT_SOME_NONE] >>
       `fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var s t` by
-        (mp_tac (SIMP_RULE bool_ss [COND_CLAUSES]
-           (Q.INST [`with_marks` |-> `T`, `tv` |-> `tn.t_var`]
-             fmp_restore_idle_frame_for)) >>
+        (mp_tac (Q.INST [`tv` |-> `tn.t_var`] fmp_restore_idle_frame_for) >>
          impl_tac >- (rpt conj_tac >> simp[] >> metis_tac[]) >>
          DISCH_THEN ACCEPT_TAC) >>
       drule_all fmp_restore_idle_bound_strict >> strip_tac >>
@@ -974,16 +972,13 @@ Proof
   `EVERY (\r. elo <= r.fr_lo) ks` by
     (qpat_x_assum `EVERY (\r. elo <= r.fr_lo) (ps ++ ks)` mp_tac >> simp[NoAsms, EVERY_APPEND]) >>
   `fmp_frame_rel sm' fmp0 raw0 eb elo cut T fn fn' PG G tn.t_var s t1` by
-    (mp_tac (SIMP_RULE bool_ss [COND_CLAUSES]
-       (Q.INST [`with_marks` |-> `T`,
-       `ctx` |-> `ctx`, `env` |-> `env`, `infos` |-> `infos`,
+    (mp_tac (Q.INST [`ctx` |-> `ctx`, `env` |-> `env`, `infos` |-> `infos`,
        `insts` |-> `bb.bb_instructions`, `ks` |-> `ks`, `lo` |-> `lo`,
        `plan` |-> `fmp_stage_plan infos ctx fn`, `rl` |-> `rl`, `rp` |-> `rp`,
        `runner` |-> `runner`, `st` |-> `st`, `states` |-> `states`, `t` |-> `t`,
        `sm'` |-> `sm'`, `fmp0` |-> `fmp0`, `raw0` |-> `raw0`, `eb` |-> `eb`,
        `elo` |-> `elo`, `cut` |-> `cut`, `fn` |-> `fn`, `fn'` |-> `fn'`,
-       `PG` |-> `PG`, `G` |-> `G`, `tv` |-> `tn.t_var`, `s` |-> `s`, `t1` |-> `t1`]
-       fmp_restore_postroot_frame_at_for)) >>
+       `PG` |-> `PG`, `G` |-> `G`, `tv` |-> `tn.t_var`, `s` |-> `s`, `t1` |-> `t1`] fmp_restore_postroot_frame_at_for) >>
      impl_tac >-
        (qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb`
           (fn th => pure_rewrite_tac[th, optionTheory.option_case_def]) >>

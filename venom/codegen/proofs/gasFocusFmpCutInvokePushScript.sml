@@ -391,22 +391,6 @@ Proof
      goal_assum $ drule_at Any >> simp[]) >>
   `s1 = cs /\ fn_entry_label callee = SOME s1.vs_current_bb /\ s1.vs_inst_idx = 0` by
     metis_tac[fmp_call_setup_entry] >>
-  `fmp_frame_rel sm fmp0 raw0 (w2n s.vs_fmp) lo lo F
-    callee callee' (MAP (op_prov G) ops) FEMPTY FEMPTY s1 ct` by
-    (qpat_x_assum `s1 = cs` SUBST_ALL_TAC >>
-     qpat_assum `fmp_frame_rel _ _ _ _ _ _ F callee _ _ _ _ _ _`
-       (strip_assume_tac o SIMP_RULE bool_ss [fmp_frame_rel_def, LET_THM]) >>
-     simp[fmp_frame_rel_def] >> qexistsl_tac [`infos`, `ctx`, `runner`] >>
-     qpat_x_assum `cs.vs_current_bb = ct.vs_current_bb` (assume_tac o SYM) >>
-     gvs[] >>
-     Cases_on `fmp_stage_root infos ctx callee`
-     >- (fs[fmp_stage_roots_def] >> rpt strip_tac >> res_tac >> simp[]) >>
-     rename1 `fmp_stage_root infos ctx callee = SOME root` >> PairCases_on `root` >>
-     `~fn_is_context_entry ctx callee` by metis_tac[] >>
-     drule_all fmp_call_initial_analysis >> strip_tac >>
-     fs[fmp_stage_roots_def, fmp_stage_before_root_def, fmp_stage_root_at_def,
-        alistTheory.ALOOKUP_def] >> gvs[] >>
-     rpt strip_tac >> res_tac >> simp[]) >>
   `fmp_stage_rel D C4 sm fmp0 raw0 eom F
       (<|cf_fn := fn; cf_inst := ivk; cf_state := s;
          cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
@@ -414,14 +398,7 @@ Proof
       callee s1 lo ct ((t,lo)::ts)` by
     (irule fmp_stage_call_push >>
      `~t.vs_halted` by fs[fmp_stage_rel_def] >> gvs[setup_callee_def]) >>
-  qexistsl [`ys ++ zs`,`ct`] >> simp[] >>
-  qpat_assum `fmp_stage_rel _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
-  qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
-  simp[fmp_stage_rel_def, fmp_frame_base_def, fmp_frame_lo_def,
-       fmp_saved_rel_def] >> gvs[] >>
-  qexists_tac `floor'` >> simp[]
+  qexistsl [`ys ++ zs`,`ct`] >> simp[]
 QED
 
 Theorem focus_fmp_cut_invoke_push:

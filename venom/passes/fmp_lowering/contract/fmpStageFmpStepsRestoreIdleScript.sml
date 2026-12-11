@@ -194,14 +194,13 @@ Theorem fmp_restore_idle_frame_for:
                         s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
                      sm seed raw0 lo regions s.vs_fmp /\
                    EVERY (\r. seed <= r.fr_lo) regions /\
-                   (with_marks ==> fmp_ledger_source_marks seed raw0 s regions)
+                   fmp_ledger_source_marks seed raw0 s regions
            else fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
                   (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
                      s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
                   sm elo eb lo regions s.vs_fmp /\
-                (with_marks ==> fmp_ledger_source_marks elo eb s regions)))) ==>
-  if with_marks then fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
-  else fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
+                fmp_ledger_source_marks elo eb s regions))) ==>
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
 Proof
   strip_tac >>
   `fmp_stage_roots infos ctx fn <> [] ==> fn.fn_fmp_signature = NONE` by
@@ -210,7 +209,7 @@ Proof
   `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb` by
     metis_tac[venomExecProofsTheory.lookup_block_MEM,
               venomExecProofsTheory.lookup_block_label] >>
-  Cases_on `with_marks` >> simp[fmp_frame_rel_def, fmp_frame_rel_def] >>
+  simp[fmp_frame_rel_def] >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >> gvs[] >>
   (conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[])) >>
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
@@ -227,69 +226,6 @@ Proof
   Cases_on `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SETFMP` >> gvs[] >>
   Cases_on `fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` >>
   gvs[] >> rpt strip_tac >> first_x_assum drule >> simp[]
-QED
-
-Theorem fmp_restore_idle_frame:
-  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  ~((s.vs_current_bb,s.vs_inst_idx) IN
-       FDOM (fmp_stage_plan infos ctx fn)) /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  s.vs_current_bb = t.vs_current_bb /\ s.vs_prev_bb = t.vs_prev_bb /\
-  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-    (fmp_stage_root_at infos ctx fn s.vs_current_bb) s.vs_current_bb bb.bb_instructions s.vs_inst_idx /\
-  fmp_env_rel sm fn (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
-    s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G tv s t /\ fmp_params_rel sm PG s t /\
-  s.vs_call_ctx = t.vs_call_ctx /\ s.vs_tx_ctx = t.vs_tx_ctx /\
-  s.vs_block_ctx = t.vs_block_ctx /\ s.vs_data_section = t.vs_data_section /\
-  s.vs_labels = t.vs_labels /\ s.vs_code = t.vs_code /\
-  s.vs_prev_hashes = t.vs_prev_hashes /\
-  w2n s.vs_initial_fmp = raw0 /\ w2n t.vs_initial_fmp = fmp0 /\
-  (fn_is_context_entry ctx fn /\
-   (fmp_stage_roots infos ctx fn = [] \/
-    fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx) ==>
-     fmp_frontier_rel fmp0 raw0 lo s.vs_fmp) /\
-  elo <= lo /\ eb <= w2n s.vs_fmp /\
-  (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
-    (eb <= b <=> elo <= c) /\ (b < eb ==> c + z <= elo /\ b + z <= eb)) /\
-  (case fmp_stage_roots infos ctx fn of [] => lo = elo
-   | _ => ?env states st.
-     fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
-     fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
-     df_at NONE states s.vs_current_bb
-       (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
-     fmp_frame_covers sm env eb lo
-       (DRESTRICT G (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
-          s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)))) /\
-     (if fmp_stage_before_root infos ctx fn s.vs_current_bb s.vs_inst_idx then
-        lo = elo /\ st.frs_stack = [] /\
-        (fn_is_context_entry ctx fn ==> fmp0 = elo) /\
-        (~fn_is_context_entry ctx fn ==>
-          fmp_frontier_rel elo eb lo s.vs_fmp /\
-          LENGTH s.vs_params = LENGTH (fn_user_param_insts fn) /\
-          LENGTH s.vs_params < LENGTH t.vs_params /\
-          EL (LENGTH s.vs_params) t.vs_params = n2w elo)
-      else lookup_var runner t = SOME (n2w lo) /\
-        ?regions. fmp_ledger_ok (fn_insts fn) env t lo regions /\
-          MAP (\r. r.fr_mark) regions = st.frs_stack /\
-          EVERY (\r. elo <= r.fr_lo) regions /\
-          fmp_ledger_link sm eb lo regions /\
-          (if fn_is_context_entry ctx fn then
-            ?seed. fmp_entry_floor_witness infos ctx runner fn fn' fmp0
-                     s.vs_current_bb seed /\
-                   fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
-                     (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
-                        s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
-                     sm seed raw0 lo regions s.vs_fmp /\
-                   EVERY (\r. seed <= r.fr_lo) regions
-           else fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
-                  (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
-                     s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx))
-                  sm elo eb lo regions s.vs_fmp))) ==>
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t
-Proof
-  mp_tac (Q.INST [`with_marks` |-> `F`] fmp_restore_idle_frame_for) >> simp[]
 QED
 
 Triviality restore_idle_tidx_mono:
