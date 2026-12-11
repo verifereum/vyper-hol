@@ -4,7 +4,11 @@ Ancestors
   lowerDloadPairedBoundary lowerDloadOwnership ptrDiscipline memLocDefs venomExecSemantics
   venomState venomInst finite_map pred_set list pointerConfinedDefs
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+Theorem ld_ret_operand_scalar:
+  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ i.inst_opcode = RET /\
+  FDOM AG SUBSET fn_pv P fn /\ taint_ok fn tn i s /\
+  MEM op i.inst_operands ==>
+  ld_op_prov AG op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) i` by
@@ -18,15 +22,6 @@ Proof
      simp[ptr_use_ok_def, is_pointer_preserving_op_def,
           mem_read_ops_def, mem_write_ops_def] >> metis_tac[]) >>
   metis_tac[FLOOKUP_DEF, SUBSET_DEF]
-QED
-*)
-Theorem ld_ret_operand_scalar:
-  fn_ptr_ok P fn /\ MEM i (fn_insts fn) /\ i.inst_opcode = RET /\
-  FDOM AG SUBSET fn_pv P fn /\ taint_ok fn tn i s /\
-  MEM op i.inst_operands ==>
-  ld_op_prov AG op = NONE /\ op_taint tn op = {}
-Proof
-  cheat
 QED
 
 Theorem ld_owned_operands_clean:

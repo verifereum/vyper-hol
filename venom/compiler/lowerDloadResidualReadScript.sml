@@ -191,7 +191,22 @@ Proof
   drule ld_normal_data_memory >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999895 proof
+Theorem ld_normal_sha3_backward:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  i.inst_opcode = SHA3 /\ i.inst_operands = [off;sz] /\
+  ~in_revert_forward fn s /\
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  step_inst fuel CT i t = OK t' ==>
+  ?s'. step_inst fuel CS i s = OK s' /\
+    ld_normal_data CS fn V U lo E L H AP BP
+      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
+      astk live keys d A suspended gstk f
 Proof
   strip_tac >>
   `MEM i (fn_insts fn)` by
@@ -229,7 +244,8 @@ QED
 Resume ld_normal_sha3_backward[size_scalar]:
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!v. sz = Var v ==> v NOTIN fn_pv P fn` by
     (rpt strip_tac >>
      qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
@@ -279,26 +295,6 @@ Resume ld_normal_sha3_backward[read_fields]:
 QED
 
 Finalise ld_normal_sha3_backward
-*)
-Theorem ld_normal_sha3_backward:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
-  U = {v | v IN V /\ ~retpc_var fn v} /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  i.inst_opcode = SHA3 /\ i.inst_operands = [off;sz] /\
-  ~in_revert_forward fn s /\
-  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
-    astk live keys d A suspended gstk f /\
-  step_inst fuel CT i t = OK t' ==>
-  ?s'. step_inst fuel CS i s = OK s' /\
-    ld_normal_data CS fn V U lo E L H AP BP
-      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
-      (step_taint i s s' tn) (step_taint i t t' un) s' t'
-      astk live keys d A suspended gstk f
-Proof
-  cheat
-QED
 
 Theorem ld_normal_data_logs:
   ld_normal_data CS fn V U lo E L H AP BP AG BH tn un
@@ -312,7 +308,22 @@ Proof
        ld_alloc_account_def, allocas_from_def, venomStateTheory.read_memory_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2000127 proof
+Theorem ld_normal_log_backward:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  i.inst_opcode = LOG /\ i.inst_operands = Lit tc :: REVERSE (off::sz::topics) /\
+  i.inst_outputs = [] /\ ~in_revert_forward fn s /\
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  step_inst fuel CT i t = OK t' ==>
+  ?s'. step_inst fuel CS i s = OK s' /\
+    ld_normal_data CS fn V U lo E L H AP BP
+      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
+      astk live keys d A suspended gstk f
 Proof
   strip_tac >>
   `MEM i (fn_insts fn)` by
@@ -350,7 +361,8 @@ QED
 Resume ld_normal_log_backward[scalar]:
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   rpt strip_tac >>
   `!v. op = Var v ==> v NOTIN fn_pv P fn` by
     (rpt strip_tac >>
@@ -409,23 +421,3 @@ Resume ld_normal_log_backward[completion]:
   simp[ld_normal_data_logs]
 QED
 Finalise ld_normal_log_backward
-*)
-Theorem ld_normal_log_backward:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
-  U = {v | v IN V /\ ~retpc_var fn v} /\
-  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
-  i.inst_opcode = LOG /\ i.inst_operands = Lit tc :: REVERSE (off::sz::topics) /\
-  i.inst_outputs = [] /\ ~in_revert_forward fn s /\
-  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
-    astk live keys d A suspended gstk f /\
-  step_inst fuel CT i t = OK t' ==>
-  ?s'. step_inst fuel CS i s = OK s' /\
-    ld_normal_data CS fn V U lo E L H AP BP
-      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
-      (step_taint i s s' tn) (step_taint i t t' un) s' t'
-      astk live keys d A suspended gstk f
-Proof
-  cheat
-QED
