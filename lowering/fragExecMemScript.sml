@@ -104,6 +104,27 @@ Proof
   strip_tac >> irule decode_abort_prefix_exec_block >> metis_tac[optionTheory.SOME_11]
 QED
 
+Triviality pure_decode_run_requires_assert:
+  !xs s. pure_decode_run xs s ==> ?i. MEM i xs /\ i.inst_opcode = ASSERT
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def,
+                 decodeAbortDefsTheory.decode_fault_at_def] >> metis_tac[]
+QED
+
+Theorem decode_abort_prefix_requires_assert:
+  decode_abort_prefix_at bb s ==>
+  ?i. MEM i (DROP s.vs_inst_idx bb.bb_instructions) /\ i.inst_opcode = ASSERT
+Proof
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> IF_CASES_TAC >>
+  strip_tac
+  >- (fs[decodeAbortDefsTheory.read_window_anchored_def] >>
+      qexists_tac `EL m bb.bb_instructions` >>
+      `m - s.vs_inst_idx < LENGTH bb.bb_instructions - s.vs_inst_idx` by decide_tac >>
+      `(m - s.vs_inst_idx) + s.vs_inst_idx = m` by decide_tac >>
+      simp[MEM_EL] >> qexists_tac `m - s.vs_inst_idx` >> simp[EL_DROP]) >>
+  metis_tac[pure_decode_run_requires_assert]
+QED
+
 Theorem decode_stop_head_opcode:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\ decode_stop G tn fn s ==>
