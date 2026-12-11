@@ -258,22 +258,6 @@ Proof
   drule emit_void_terminated >> simp[is_terminator_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt gen_tac >> simp[compile_type_builtin_dispatch_body_def] >>
-  pairarg_tac >> simp[] >> IF_CASES_TAC
-  >- (rpt strip_tac >> gvs[] >> first_x_assum drule >> simp[]) >>
-  IF_CASES_TAC
-  >- (simp[oneline as_ptr_val_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-      drule compile_bytestring_widen_copy_open >> simp[]) >>
-  IF_CASES_TAC
-  >- (simp[oneline as_ptr_val_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-      drule_all compile_type_convert_open >> simp[]) >>
-  Cases_on `rty` >>
-  simp[oneline as_stack_val_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
-  drule_all compile_type_convert_open >> simp[]
-QED
-*)
 Theorem compile_type_dispatch_convert_open:
   !cfn cenv vty ty rty args sa vv sb.
     (!v st. lower_value cfn cenv (expr_type (HD args)) (HD args) sa = (v,st) ==>
@@ -281,7 +265,25 @@ Theorem compile_type_dispatch_convert_open:
     compile_type_builtin_dispatch_body cfn cenv vty ty Convert rty args sa = (vv,sb) ==>
     ~block_is_terminated sb
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  Cases_on `cfn cenv (expr_type (HD args)) (HD args) sa` >>
+  rename1 `cfn _ _ _ _ = (src,st0)` >>
+  Cases_on `unwrap_value cenv src st0` >>
+  rename1 `unwrap_value cenv src st0 = (op,st1)` >>
+  `~block_is_terminated st1` by
+    (first_x_assum irule >> simp[lower_value_def, comp_bind_def]) >>
+  qpat_x_assum `compile_type_builtin_dispatch_body _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_type_builtin_dispatch_body_def] >> IF_CASES_TAC
+  >- (strip_tac >> gvs[]) >>
+  IF_CASES_TAC
+  >- (simp[oneline as_ptr_val_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+      drule compile_bytestring_widen_copy_open >> simp[]) >>
+  IF_CASES_TAC
+  >- (pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+      drule_all compile_type_convert_open >> simp[]) >>
+  Cases_on `rty` >>
+  simp[oneline as_stack_val_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  drule_all compile_type_convert_open >> simp[]
 QED
 
 Theorem compile_type_dispatch_constant_open:

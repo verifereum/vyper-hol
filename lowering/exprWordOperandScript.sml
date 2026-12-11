@@ -136,19 +136,6 @@ Proof
     ci_mono_compile_ifexp_arm >> simp[ci_mono_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  simp[compile_expr_body_def, expr_type_def, LET_THM] >>
-  strip_tac >> rpt (pairarg_tac >> gvs[]) >>
-  gvs[word_result_ok_def] >>
-  imp_res_tac fresh_var_safe_operand >>
-  irule safe_operand_mono >> goal_assum (drule_at Any) >>
-  rpt (qpat_x_assum `!ce t e s r s'. _` (fn th => imp_res_tac th)) >>
-  imp_res_tac compile_ifexp_arm_grows >>
-  gvs[fresh_label_def, emit_inst_def, fresh_id_def, emit_def,
-      new_block_def, comp_bind_def, comp_ignore_bind_def, comp_return_def]
-QED
-*)
 Theorem word_compile_expr_ifexp:
   (!ce t e s r s'. lower_value f ce t e s = (r,s') ==>
                    s.cs_next_var <= s'.cs_next_var) /\
@@ -158,7 +145,16 @@ Theorem word_compile_expr_ifexp:
   compile_expr_body f g h cenv ty (IfExp ann cond_e then_e else_e) sa = (vv,sb) ==>
   word_result_ok sb vv
 Proof
-  cheat
+  simp[compile_expr_body_def, expr_type_def, LET_THM] >> strip_tac >>
+  gvs[ifexp_arm_refs_def, pad_refs_def, merge_else_edge_def, comp_return_def] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  gvs[word_result_ok_def] >>
+  imp_res_tac fresh_var_safe_operand >>
+  irule safe_operand_mono >> goal_assum (drule_at Any) >>
+  rpt (qpat_x_assum `!ce t e s r s'. _` (fn th => imp_res_tac th)) >>
+  imp_res_tac compile_ifexp_arm_grows >>
+  gvs[fresh_label_def, emit_inst_def, fresh_id_def, emit_def,
+      new_block_def, comp_bind_def, comp_ignore_bind_def, comp_return_def]
 QED
 
 Theorem word_type_builtin_nonconvert:
@@ -181,7 +177,16 @@ Proof
   gvs[is_word_type_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem word_type_builtin_convert:
+  (!e t s op s'. MEM e args /\ well_typed_expr env e /\
+       is_word_type (expr_type e) /\ lower_value f cenv t e s = (op,s') ==>
+       safe_operand s' op) /\
+  (!id t. FLOOKUP env.var_types id = SOME t ==>
+          well_formed_type env.type_defs t) /\
+  well_typed_expr env (TypeBuiltin vt Convert rt args) /\
+  is_word_type vt /\
+  compile_type_builtin_dispatch_body f cenv vt ty Convert rt args sa = (vv,sb) ==>
+  word_result_ok sb vv
 Proof
   simp[well_typed_expr_def, well_typed_type_builtin_args_def,
        type_builtin_result_ok_def] >>
@@ -199,7 +204,13 @@ Proof
      gvs[is_bytestring_type_def, is_word_type_def]) >>
   qpat_x_assum `compile_type_builtin_dispatch_body _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[compile_type_builtin_dispatch_body_def, LET_THM] >>
-  strip_tac >> rpt (pairarg_tac >> gvs[]) >>
+  Cases_on `f cenv (expr_type arg) arg sa` >>
+  rename1 `f cenv (expr_type arg) arg sa = (src,st0)` >>
+  Cases_on `unwrap_value cenv src st0` >>
+  rename1 `unwrap_value cenv src st0 = (v,st1)` >>
+  `lower_value f cenv (expr_type arg) arg sa = (v,st1)` by
+    simp[lower_value_def, comp_bind_def] >>
+  simp[] >> strip_tac >>
   qpat_x_assum `COND _ _ _ = _` mp_tac >> IF_CASES_TAC
   >- (strip_tac >> gvs[word_result_ok_def]) >>
   pop_assum kall_tac >> strip_tac >> Cases_on `rt` >> gvs[is_word_type_def]
@@ -215,20 +226,6 @@ Proof
   rpt strip_tac >> irule compile_type_convert_word_safe >>
   goal_assum (drule_at Any) >> qexists_tac `env.type_defs` >>
   simp[] >> metis_tac[]
-QED
-*)
-Theorem word_type_builtin_convert:
-  (!e t s op s'. MEM e args /\ well_typed_expr env e /\
-       is_word_type (expr_type e) /\ lower_value f cenv t e s = (op,s') ==>
-       safe_operand s' op) /\
-  (!id t. FLOOKUP env.var_types id = SOME t ==>
-          well_formed_type env.type_defs t) /\
-  well_typed_expr env (TypeBuiltin vt Convert rt args) /\
-  is_word_type vt /\
-  compile_type_builtin_dispatch_body f cenv vt ty Convert rt args sa = (vv,sb) ==>
-  word_result_ok sb vv
-Proof
-  cheat
 QED
 
 Theorem word_builtin_scalar:
