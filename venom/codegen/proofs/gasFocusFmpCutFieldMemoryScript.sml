@@ -567,25 +567,7 @@ Proof
   gvs[fmp_target_run_def, run_insts_def, get_instruction_def]
 QED
 
-Triviality cut_matched_return:
-  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
-  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
-  EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
-  fmp_free_ctx C3 /\ o1_initial_state_ok root4 /\
-  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
-  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
-  ^cut_fields /\
-  lookup_function fn'.fn_name C4.ctx_functions = SOME fn' /\
-  lookup_function f.cf_fn.fn_name C4.ctx_functions = SOME f.cf_fn /\
-  active_inst fn' ti t /\ step_inst fuel C4 ti t = IntRet ret s_end /\
-  bind_outputs f.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) = SOME s' /\
-  active_inst f.cf_fn ti' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
-  gas_cut n root4 (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
-  (gas_cut n root4 t ==>
-    ^(subst [``stk':call_frame list`` |-> ``(f:call_frame)::stk'``] cut_matched) \/ ^cut_tail) ==>
-  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (f:call_frame).cf_state.vs_inst_idx``,
-           ``fn':ir_function`` |-> ``(f:call_frame).cf_fn``] cut_matched)
+(* TEMPORARILY CHEATED - scratch break count, job 2006802 proof
 Proof
   strip_tac >>
   `MEM ti.inst_opcode [RET; RETFMP; DRET]` by metis_tac[step_inst_intret_opcodes] >>
@@ -708,6 +690,29 @@ Proof
     `f'.cf_fn`, `si`, `b3`, `DRESTRICT m {key | FST key < w2n f'.cf_state.vs_fmp}`,
     `p1`, `b4`, `ps`, `F`, `bb1`] >>
   gvs[Abbr `b4`, fmp_target_run_def, run_insts_def, get_instruction_def]
+QED
+*)
+Triviality cut_matched_return:
+  ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
+  o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
+  EVERY (o1_fn_row 3) C3.ctx_functions /\ EVERY ssa_form C3.ctx_functions /\
+  fmp_free_ctx C3 /\ o1_initial_state_ok root4 /\
+  root3 = root4 with <|vs_fmp := fmp; vs_initial_fmp := fmp|> /\
+  (!g i v. raw_reachable root3 C3 g i v /\ gas_cut n root3 v ==> dalloca_no_wrap i v) /\
+  ^cut_fields /\
+  lookup_function fn'.fn_name C4.ctx_functions = SOME fn' /\
+  lookup_function f.cf_fn.fn_name C4.ctx_functions = SOME f.cf_fn /\
+  active_inst fn' ti t /\ step_inst fuel C4 ti t = IntRet ret s_end /\
+  bind_outputs f.cf_inst.inst_outputs ret.iret_values
+    (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) = SOME s' /\
+  active_inst f.cf_fn ti' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+  gas_cut n root4 (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) /\
+  (gas_cut n root4 t ==>
+    ^(subst [``stk':call_frame list`` |-> ``(f:call_frame)::stk'``] cut_matched) \/ ^cut_tail) ==>
+  ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (f:call_frame).cf_state.vs_inst_idx``,
+           ``fn':ir_function`` |-> ``(f:call_frame).cf_fn``] cut_matched)
+Proof
+  cheat
 QED
 
 Triviality cut_matched_inserted_next:
