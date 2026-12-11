@@ -2,22 +2,32 @@
 from __future__ import annotations
 
 from argparse import Namespace
+import ast
 from hashlib import file_digest
 import json
 import os
 from pathlib import Path
+import random
+import re
 import signal
 import subprocess
 import tempfile
 import unittest
 
-from bytecode_program import generated_deployment, generated_source, plan_calls
+from bytecode_program import Internal, Program, Write, generated_deployment, generated_source, plan_calls
 from bytecode_state_fuzz import ROOT, RUNNER, ReferenceClient, run_program
 
 
 FAMILY_PREFIXES = ("state_sequence_", "state_stress_", "state_shape_")
 HELLO_SOURCE = "@external\ndef hello() -> uint256:\n    return 17\n"
 NATIVE_RUNNER = Path(os.environ.get("VYPER_STATE_RUNNER", str(RUNNER))).resolve()
+BINARY_TOKENS = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.FloorDiv: "//",
+                 ast.Mod: "%", ast.BitAnd: "&", ast.BitOr: "|", ast.BitXor: "^"}
+COMPARISON_TOKENS = {ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">=",
+                     ast.Eq: "==", ast.NotEq: "!="}
+BOOLEAN_TOKENS = {ast.And: "and", ast.Or: "or"}
+WRAPPED_INTERACTIONS = {"min", "max", "unsafe_add", "unsafe_sub", "unsafe_mul"}
+UNARY_INTERACTIONS = {"len", "keccak256", "convert"}
 
 
 class FamilyRotationTests(unittest.TestCase):
@@ -48,6 +58,263 @@ class FamilyRotationTests(unittest.TestCase):
         self.assertEqual([call["function"] for call in plan],
                          ["state_fund", "state_send", "state_create",
                           "state_sequence_seed", "state_sequence_update"])
+
+
+class RandomProgramShapeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        indices = list(range(5000)) + [5925]
+        cls.sources = [Program(random.Random(f"20261202:{index}")).generate()
+                       for index in indices]
+        cls.interactions = [cls.find_interactions(source) for source in cls.sources]
+
+    def assert_pattern(self, pattern):
+        self.assertTrue(any(re.search(pattern, source, re.MULTILINE) for source in self.sources),
+                        pattern)
+
+    @staticmethod
+    def writers(source):
+        result = {}
+        lines = source.splitlines()
+        for index, line in enumerate(lines):
+            function = re.search(r"def (g\d+)\(", line)
+            if function is None:
+                continue
+            statement = next(line.strip() for line in lines[index + 1:] if line.strip())
+            if ".append(" in statement:
+                target = statement.split(".append(", 1)[0]
+            else:
+                target = statement.split(" = ", 1)[0]
+                if not target.startswith("self.") or statement == f"{target} = {target}":
+                    continue
+            result[function[1]] = target
+        return result
+
+    @staticmethod
+    def transitive_writes(source):
+        writes, calls = {}, {}
+        current = None
+        for line in source.splitlines():
+            function = re.match(r"def (g\d+)\(", line)
+            if function:
+                current = function[1]
+                writes[current], calls[current] = set(), set()
+                continue
+            if current is None:
+                continue
+            if line and not line.startswith(" "):
+                current = None
+                continue
+            calls[current].update(re.findall(r"self\.(g\d+)\(", line))
+            assignment = re.match(
+                r"\s*(?:v\d+,\s*)?self\.([ms]\d+)(?:\[.*\])?\s+"
+                r"(?:=|\+=|-=|\*=|//=|%=|&=|\|=|\^=)", line)
+            if assignment:
+                writes[current].add(f"self.{assignment[1]}")
+            for dynamic in re.finditer(r"self\.([ms]\d+)\.(?:append|pop)\(", line):
+                writes[current].add(f"self.{dynamic[1]}")
+        for _ in range(len(writes)):
+            for name, callees in calls.items():
+                for callee in callees:
+                    writes[name] |= writes[callee]
+        return writes
+
+    @staticmethod
+    def internal_call_name(node):
+        if type(node) is not ast.Call:
+            return None
+        function = node.func
+        if type(function) is ast.Attribute and type(function.value) is ast.Name \
+                and function.value.id == "self" and re.fullmatch(r"g\d+", function.attr):
+            return function.attr
+        return None
+
+    @staticmethod
+    def interaction_operands(node, selectors):
+        if type(node) is ast.BinOp and type(node.op) in BINARY_TOKENS:
+            return BINARY_TOKENS[type(node.op)], node.left, node.right, None
+        if type(node) is ast.Compare and len(node.ops) == 1 \
+                and type(node.ops[0]) in COMPARISON_TOKENS:
+            return COMPARISON_TOKENS[type(node.ops[0])], node.left, node.comparators[0], None
+        if type(node) is ast.BoolOp and len(node.values) == 2:
+            return BOOLEAN_TOKENS[type(node.op)], *node.values, None
+        if type(node) is not ast.Call or type(node.func) is not ast.Name:
+            return None
+        token = node.func.id
+        if token in WRAPPED_INTERACTIONS and len(node.args) == 2:
+            return token, *node.args, None
+        if token not in UNARY_INTERACTIONS or not node.args:
+            return None
+        selected = node.args[0]
+        selector = RandomProgramShapeTests.internal_call_name(selected)
+        if selector not in selectors or len(selected.args) != 2:
+            return None
+        return token, *selected.args, selectors[selector]
+
+    @staticmethod
+    def find_interactions(source):
+        reads = {name: ast.dump(ast.parse(target, mode="eval").body)
+                 for name, target in RandomProgramShapeTests.writers(source).items()}
+        found = set()
+        python_source = re.sub(r"(?m)^(\s*for\s+[a-z]\d+):\s*uint256(\s+in\s+)",
+                               r"\1\2", source)
+        tree = ast.parse(python_source)
+        selectors = {}
+        for node in tree.body:
+            if type(node) is not ast.FunctionDef or type(node.body[-1]) is not ast.Return:
+                continue
+            value = node.body[-1].value
+            if type(value) is ast.Name and re.fullmatch(r"a\d+", value.id):
+                selectors[node.name] = int(value.id[1:])
+        for node in ast.walk(tree):
+            interaction = RandomProgramShapeTests.interaction_operands(node, selectors)
+            if interaction is None:
+                continue
+            token, left, right, required_read = interaction
+            for name, target in reads.items():
+                pairs = ((True, left, right, 1), (False, right, left, 0))
+                for call_first, call, read, read_position in pairs:
+                    if required_read is not None and read_position != required_read:
+                        continue
+                    if RandomProgramShapeTests.internal_call_name(call) == name \
+                            and ast.dump(read) == target:
+                        found.add((token, call_first))
+        return found
+
+    def assert_interaction(self, token, call_first):
+        self.assertTrue(any((token, call_first) in found for found in self.interactions),
+                        (token, call_first))
+
+    def test_augmented_assignment_operators_and_targets(self):
+        for operator in ("+=", "-=", "*=", "//=", "%=", "&=", "|=", "^="):
+            with self.subTest(operator=operator):
+                self.assert_pattern(rf"^\s+\S+.*{re.escape(operator)} ")
+        for pattern in (r"^\s+v\d+ [+*%/,&|^|-]+= ",
+                        r"^\s+self\.s\d+ [+*%/,&|^|-]+= ",
+                        r"^\s+self\.m\d+\[.*\] [+*%/,&|^|-]+= ",
+                        r"^\s+self\.s\d+\[.*\] [+*%/,&|^|-]+= ",
+                        r"^\s+self\.m\d+\[.*\] [+*%/,&|^|-]+= self\.g\d+\(",
+                        r"^\s+self\.s\d+\[.*\] [+*%/,&|^|-]+= self\.g\d+\("):
+            self.assert_pattern(pattern)
+        dynamic_augmented = False
+        for source in self.sources:
+            dynamic = set(re.findall(r"(?m)^(s\d+): DynArray\[", source))
+            write_bases = self.transitive_writes(source)
+            for line in source.splitlines():
+                target = re.match(
+                    r"\s+self\.([ms]\d+)\[.*\] "
+                    r"(?:\+=|-=|\*=|//=|%=|&=|\|=|\^=) (.*)", line)
+                if target:
+                    base, rhs = f"self.{target[1]}", target[2]
+                    dynamic_augmented |= target[1] in dynamic
+                    for callee in re.findall(r"self\.(g\d+)\(", rhs):
+                        self.assertNotIn(base, write_bases[callee], line)
+        self.assertTrue(dynamic_augmented, "no storage DynArray augmented element target")
+
+    def test_calls_in_subscripts_arguments_and_nested_calls(self):
+        self.assert_pattern(r"^\s+self\.[ms]\d+\[self\.g\d+\(.*\)\] =")
+        self.assert_pattern(r"= .*self\.[ms]\d+\[self\.g\d+\(")
+        self.assert_pattern(r"self\.g\d+\([^)]*self\.[sm]\d+")
+        self.assert_pattern(r"self\.g\d+\([^)]*self\.g\d+\(")
+
+    def test_order_interactions_cover_operators_in_both_positions(self):
+        operators = ["+", "-", "*", "//", "%", "&", "|", "^",
+                     "<", "<=", ">", ">=", "==", "!=", "and", "or"]
+        wrapped = ["min", "max", "unsafe_add", "unsafe_sub", "unsafe_mul",
+                   "len", "keccak256", "convert"]
+        for token in operators + wrapped:
+            for call_first in (True, False):
+                with self.subTest(token=token, call_first=call_first):
+                    self.assert_interaction(token, call_first)
+
+    def test_pop_append_and_snapshot_read(self):
+        self.assert_pattern(r"self\.s\d+.*\.pop\(\).*[-+*/%&|^]")
+        self.assert_pattern(r"self\.s\d+\[[^]]*\.pop\(\)")
+        self.assert_pattern(r"self\.g\d+\([^)]*self\.s\d+[^)]*\.pop\(\)")
+        self.assert_pattern(r"self\.s\d+\.append\(self\.g\d+\(")
+        self.assert_pattern(r"self\.(s\d+)\[0\]\[self\.\1\.pop\(\)\[0\]\]")
+        for source in self.sources:
+            self.assertNotRegex(source, r"\ba\d+\.pop\(\)")
+        self.assert_pattern(r"len\(a\d+\)|a\d+\[")
+        overlap_reads = sum(bool(re.search(r"self\.(s\d+)\[0\]\[self\.\1\.pop\(\)\[0\]\]", source)
+                                 or re.search(r"((?:self\.)?[a-z]\d+)\[\1\.pop\(\)\]", source))
+                            for source in self.sources)
+        self.assertLessEqual(overlap_reads, len(self.sources) // 20)
+
+    def test_exhausted_depth_storage_reads_use_leaf_indices(self):
+        program = Program(random.Random(0))
+        program.maps["m1"] = ("uint256", "uint256")
+        program.internals = [Internal("g2", [], ["uint256"], Write("self.s1", "uint256"),
+                                      frozenset({"self.s1"}))]
+        for seed in range(100):
+            program.rng.seed(seed)
+            read = program.storage_read("uint256", {}, 0)
+            self.assertTrue(read.startswith("self.m1["), read)
+            self.assertNotIn("self.g2(", read)
+
+    def test_interaction_audit_requires_direct_operands_and_a_load(self):
+        source = """@internal
+def g3() -> uint256:
+    self.s1 = 1
+    return self.s1
+@external
+def f4():
+    v5: uint256 = (len(self.s2) + (self.g3() + self.s1))
+    self.s1 = (3 + self.g3())
+@internal
+def g6(a0: uint256, a1: uint256) -> uint256:
+    v7: uint256 = 0
+    return a0
+@external
+def f8():
+    v9: uint256 = len(self.g6(self.g3(), self.s1))
+"""
+        found = self.find_interactions(source)
+        self.assertIn(("+", True), found)
+        self.assertNotIn(("len", True), found)
+        self.assertNotIn(("+", False), found)
+
+    def test_guaranteed_writes_are_not_identity(self):
+        for source in self.sources:
+            for function in re.finditer(r"@internal\ndef g\d+\([^)]*\)(?: -> [^:]+)?:\n    ([^\n]+)",
+                                        source):
+                statement = function[1]
+                target, separator, value = statement.partition(" = ")
+                self.assertFalse(separator and target == value, statement)
+
+    def test_internal_writes_tuples_and_defaults(self):
+        self.assert_pattern(r"@internal\ndef g\d+\([^)]*\) -> \([^)]*,[^)]*\):")
+        self.assert_pattern(r"^\s+v\d+, self\.s\d+ = self\.g\d+\(")
+        self.assert_pattern(r"^\s+self\.m\d+\[.*\] =")
+        self.assert_pattern(r"^\s+self\.s\d+\[0\] =")
+        self.assert_pattern(r"^\s+self\.s\d+\.append\(")
+        self.assert_pattern(r"^\s+v\d+: .* = self\.g\d+\(")
+        self.assert_pattern(r"^\s+self\.m\d+\[self\.g\d+\(.*\)\] = self\.[sm]\d+")
+        default = re.compile(r"def (g\d+)\(a0: [^,]+ = [^)]+\):")
+        for source in self.sources:
+            function = default.search(source)
+            if function and re.search(rf"self\.{function[1]}\(\)", source) \
+                    and re.search(rf"self\.{function[1]}\([^)]+", source):
+                break
+        else:
+            self.fail("no defaulted internal function called with and without its default")
+
+    def test_order_interactions_are_common_and_targets_do_not_overlap_their_base(self):
+        interactive = sum(bool(found) for found in self.interactions)
+        for source in self.sources:
+            write_bases = self.transitive_writes(source)
+            for line in source.splitlines():
+                target = re.match(
+                    r"\s+self\.([ms]\d+)\[(.*)\] "
+                    r"(?:=|\+=|-=|\*=|//=|%=|&=|\|=|\^=)", line)
+                if target:
+                    base, index = f"self.{target[1]}", target[2]
+                    for callee in re.findall(r"self\.(g\d+)\(", index):
+                        self.assertNotIn(base, write_bases[callee], line)
+                    self.assertNotIn(f"{base}.pop()", index)
+                self.assertIsNone(re.match(r"\s*self\.(s\d+)\[[^]]*self\.\1\.pop\(\)", line))
+        self.assertGreaterEqual(interactive / len(self.sources), 0.15)
+        self.assertLessEqual(interactive / len(self.sources), 0.35)
 
 
 @unittest.skipUnless(os.environ.get("VYPER_STATE_VYPER"),
