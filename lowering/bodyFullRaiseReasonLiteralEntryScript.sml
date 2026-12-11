@@ -32,7 +32,6 @@ Theorem reason_literal_entry_source_family:
       ptr_val_ok cx (BaseT (StringT ml)) (StringV str) (Var p) Gf tnf
         (t with vs_inst_idx := LENGTH sb.cs_current_insts)
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
   `LENGTH str <= ml` by
     (drule expr_body_pre_mods_well_typed >>
@@ -75,11 +74,8 @@ Proof
     (irule literal_ptr_string_representation >> simp[] >>
      qexists_tac `tn with t_mem := tn.t_mem UNION dirty'` >> simp[]) >>
   conj_tac >- suspend "source" >> suspend "pointer"
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume reason_literal_entry_source_family[pointer]:
   `lookup_var p t = SOME (n2w b)` by
     (qpat_assum `!x. not_fresh_at sh x ==> _` drule >> simp[]) >>
@@ -90,9 +86,7 @@ Resume reason_literal_entry_source_family[pointer]:
   simp[lookup_var_def, w2n_n2w, evaluate_type_def] >>
   rpt strip_tac >> gvs[] >> decide_tac
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume reason_literal_entry_source_family[source]:
   qpat_assum `!H. valid_horizon _ _ H _ ==> _`
     (drule_then strip_assume_tac) >>
@@ -119,9 +113,8 @@ Resume reason_literal_entry_source_family[source]:
      goal_assum (drule_at Any) >> gvs[]) >>
   drule expr_post_of_vv_post_memory >> gvs[base_ptr_def, expr_type_def, is_word_type_def]
 QED
-*)
 
-(* Finalise reason_literal_entry_source_family *)
+Finalise reason_literal_entry_source_family
 
 Theorem reason_literal_message_full_entry:
   compile_bytelike_literal (MAP (n2w o ORD) str) ml sa = (buf,sb) /\
