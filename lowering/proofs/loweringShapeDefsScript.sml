@@ -456,6 +456,51 @@ Proof
   IF_CASES_TAC >> simp[]
 QED
 
+Theorem fn_suffix_last_append_insts:
+  !bbs bb extra.
+    FLAT (MAP (\b. b.bb_instructions)
+      (fn_suffix (bbs ++ [bb with bb_instructions := bb.bb_instructions ++ extra]))) =
+    FLAT (MAP (\b. b.bb_instructions) (fn_suffix (bbs ++ [bb]))) ++ extra
+Proof
+  Induct >> simp[fn_suffix_def] >> rpt gen_tac >>
+  simp[fn_suffix_def, EXISTS_APPEND] >>
+  IF_CASES_TAC >> simp[MAP_APPEND, FLAT_APPEND, APPEND_ASSOC]
+QED
+
+Theorem fn_suffix_insts_extends:
+  cs_extends st st' /\ EVERY (\l. ~internal_label_ok l) (added_labels st st') ==>
+  ?extra. FLAT (MAP (\b. b.bb_instructions) (fn_suffix (all_blocks st'))) =
+          FLAT (MAP (\b. b.bb_instructions) (fn_suffix (all_blocks st))) ++ extra
+Proof
+  strip_tac >> drule cs_extends_block_stream >> strip_tac >>
+  `added_labels st st' = MAP (\b. b.bb_label) tail` by
+    (drule block_labels_cs_extends >>
+     simp[all_blocks_def, MAP_APPEND] >>
+     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND_11] >> simp[]) >>
+  `EVERY (\b. ~internal_label_ok b.bb_label) tail` by fs[EVERY_MAP] >>
+  qexists_tac `insts ++ FLAT (MAP (\b. b.bb_instructions) tail)` >>
+  `all_blocks st' =
+    (REVERSE st.cs_blocks ++
+      [<|bb_label := st.cs_current_bb; bb_instructions := st.cs_current_insts|>
+         with bb_instructions := st.cs_current_insts ++ insts]) ++ tail` by simp[] >>
+  pop_assum SUBST1_TAC >>
+  qspecl_then [`REVERSE st.cs_blocks`,
+    `<|bb_label := st.cs_current_bb; bb_instructions := st.cs_current_insts|>`,
+    `insts`] mp_tac fn_suffix_last_append_insts >>
+  simp[fn_suffix_append, MAP_APPEND, FLAT_APPEND, all_blocks_def, APPEND_ASSOC]
+QED
+
+Theorem lowered_restore_ok_suffix[local]:
+  cs_extends st st' /\ EVERY (\l. ~internal_label_ok l) (added_labels st st') /\
+  lowered_restore_ok (fn_suffix (all_blocks st)) inst ==>
+  lowered_restore_ok (fn_suffix (all_blocks st')) inst
+Proof
+  strip_tac >> drule_all fn_suffix_insts_extends >> strip_tac >>
+  fs[lowered_restore_ok_def] >>
+  qexistsl_tac [`allocation`, `prefix`, `between`, `suffix ++ extra`] >>
+  simp[APPEND_ASSOC]
+QED
+
 Theorem fn_suffix_nonempty:
   !bbs. bbs <> [] ==> fn_suffix bbs <> []
 Proof
@@ -571,7 +616,10 @@ Proof
        added_labels_def, DROP_LENGTH_NIL, DROP_LENGTH_TOO_LONG]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round6 tactic-timeout
+Theorem shape_extends_trans_mode:
+  !internal LP st1 st2 st3.
+    shape_mode_extends static internal LP st1 st2 /\ shape_mode_extends static internal LP st2 st3 ==>
+    shape_mode_extends static internal LP st1 st3
 Proof
   rpt gen_tac >> simp[shape_mode_extends_def] >> strip_tac >>
   `cs_extends st1 st3` by metis_tac[cs_extends_trans] >>
@@ -585,16 +633,15 @@ Proof
         gvs[]) >>
   `added_labels st1 st3 = added_labels st1 st2 ++ added_labels st2 st3`
     by (imp_res_tac block_labels_cs_extends >> gvs[]) >>
-  simp[] >> rpt strip_tac >> gvs[] >>
-  metis_tac[not_fresh_at_mono]
-QED
-*)
-Theorem shape_extends_trans_mode:
-  !internal LP st1 st2 st3.
-    shape_mode_extends static internal LP st1 st2 /\ shape_mode_extends static internal LP st2 st3 ==>
-    shape_mode_extends static internal LP st1 st3
-Proof
-  cheat
+  simp[] >> rpt conj_tac
+  >- (gvs[EVERY_MEM] >> rpt strip_tac
+      >- (qpat_x_assum `!i. MEM i (added_insts st1 st2) ==> _`
+            (drule_then strip_assume_tac) >>
+          simp[] >> DISJ2_TAC >> irule lowered_restore_ok_suffix >>
+          qexists_tac `st2` >> simp[EVERY_MEM]) >>
+      qpat_x_assum `!i. MEM i (added_insts st2 st3) ==> _`
+        (drule_then ACCEPT_TAC)) >>
+  rpt strip_tac >> gvs[] >> metis_tac[not_fresh_at_mono]
 QED
 
 Theorem plain_operand_mono_mode:
