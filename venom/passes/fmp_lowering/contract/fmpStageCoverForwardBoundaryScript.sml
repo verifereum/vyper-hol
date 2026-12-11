@@ -19,7 +19,7 @@ Proof
   simp[Once same_after_assigns_def] >> simp[Once same_after_assigns_def, AllCaseEqs()]
 QED
 
-Triviality fmp_copy_prefix_erased:
+Theorem fmp_copy_prefix_erased:
   pre_fmp_syntax_ok fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
   get_instruction bb p = SOME inst /\ inst.inst_opcode = RETURNDATACOPY /\
   same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>

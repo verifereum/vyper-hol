@@ -2,6 +2,7 @@
 Theory gasFocusFmpCutForwardLayout
 Ancestors
   gasFocusFmpStagePin fmpStageCoverForwardInterval fmpStageCoverForwardPrefix
+  fmpStageCoverForwardBoundary fmpRestoreErase fmpRestoreEraseShape
   fmpStageRel fmpStepBridge fmpStepSupply concretizeStageLookup lowerDloadPtrForward
   contextCodegenRel ctxLookupAgreeHelpers venomFnScheduleRunner
   venomFnScheduleRunnerProps irSupply o1PassContract venomWf venomWfProps
@@ -60,7 +61,7 @@ Proof
                               NONE lbl bb.bb_instructions k` >>
   qabbrev_tac `pos = \k.
     if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-      width k + (case fmp_entry_root_blocks infos fn of
+      width k + (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                    SOME labels => if MEM lbl labels then 1 else 0 | NONE => 0)
     else fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
            lbl bb.bb_instructions k` >>
@@ -80,10 +81,10 @@ Proof
        (simp[Abbr `pos`, fmp_stage_root_at_def, fmp_stage_roots_def,
              alistTheory.ALOOKUP_def, fmp_stage_tidx_def] >>
         Cases_on `rl = lbl` >> simp[]) >>
-     Cases_on `fmp_entry_root_blocks infos fn` >-
+     Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >-
        simp[Abbr `pos`, Abbr `width`, fmp_stage_root_at_def, fmp_stage_roots_def,
             alistTheory.ALOOKUP_def] >>
-     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+     rename1 `fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels` >>
      `!ls (f:string -> num). ALOOKUP (MAP (\l. (l,f l)) ls) lbl =
         if MEM lbl ls then SOME (f lbl) else NONE` by
        (Induct >> simp[alistTheory.ALOOKUP_def] >> rpt gen_tac >> IF_CASES_TAC >> simp[]) >>
@@ -184,7 +185,7 @@ QED
 (* The unchanged middle slice resolves to source operands; the actual pass
    equation and its covered supply transport the three pre-copy comparisons. *)
 Theorem cut_forward_pair[local]:
-  fmp_lower_function actual sp fn = SOME (fn',sp') /\
+  fmp_lower_function (strip_ctx_dalloca_restores actual) sp (strip_dalloca_restores fn) = SOME (fn',sp') /\
   ir_supply_covers_fn sp fn /\ pre_fmp_syntax_ok fn /\ fn.fn_fmp_signature = NONE /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
   lookup_block lbl fn'.fn_blocks = SOME bb' /\
@@ -220,7 +221,17 @@ Proof
          (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
          same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
          same_after_assigns (REVERSE (TAKE q bb'.bb_instructions)) a b` by
-    (rpt strip_tac >> drule_all fmp_prefix_function_same_after >> simp[]) >>
+    (rpt strip_tac >>
+     drule_all fmp_copy_prefix_erased >> strip_tac >>
+     rename1 `get_instruction ebb erased_p = SOME icopy` >>
+     `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+       simp[strip_dalloca_restores_def] >>
+     irule fmp_prefix_function_same_after >>
+     conj_tac >- simp[] >>
+     qexistsl_tac [`ebb`, `strip_ctx_dalloca_restores actual`, `strip_dalloca_restores fn`,
+       `fn'`, `icopy`, `lbl`, `erased_p`, `sp`, `sp'`] >>
+     simp[fmp_strip_pre_fmp_syntax, fmp_strip_supply_covers] >>
+     rpt strip_tac >> irule fmp_strip_has_source_var >> simp[] >> res_tac) >>
   rewrite_tac[revert_forward_pair_def] >>
   `q < q+(j-p)` by decide_tac >> simp[] >> conj_tac
   >- (rpt strip_tac >>
@@ -342,7 +353,8 @@ Proof
      simp[MAP_MAP_o, combinTheory.o_DEF] >>
      fs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def, MEM_MAP] >>
      metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
-  `fmp_lower_function observed.cu_context s fn = SOME (fn',out.fpo_supply)` by
+  `fmp_lower_function (strip_ctx_dalloca_restores observed.cu_context) s
+      (strip_dalloca_restores fn) = SOME (fn',out.fpo_supply)` by
     metis_tac[optionTheory.SOME_11] >>
   irule cut_forward_pair >> simp[] >>
   goal_assum (drule_at Any) >>
