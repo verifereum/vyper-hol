@@ -1,9 +1,27 @@
 Theory bodyPtrAttributeCase
 Ancestors
   bodyPtrAttributeAdd bodyPtrAttributeFields exprSimAttribute exprSimVVFrame
-  exprSimFieldLayout vyperStoragePlaceRegion
+  exprSimFieldLayout vyperStoragePlaceRegion loweringPosts
   exprOperandVar freshWrites ASCIInumbers emitHelperProps bodyPtrDefs
   exprLoweringProps exprSimAttributeProps exprLowering context compileEnv loweringStateRelDefs venomState ptrDiscipline ptrSafeRun finite_map list arithmetic
+
+(* Only the guarded definedness check in vv_at depends on ptr_refs. *)
+Theorem located_post_erase_refs[local]:
+  vv_post H ctx func cenv cx e es sa sb s0 es' tv (LocatedValue ty p) s <=>
+  vv_post H ctx func cenv cx e es sa sb s0 es' tv
+    (LocatedValue ty (p with ptr_refs := [])) s /\
+  (p.ptr_location = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs)
+Proof
+  simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def, vv_place_ptr_def,
+       AC CONJ_ASSOC CONJ_COMM]
+QED
+
+Theorem eval_operand_defined_update_var[local]:
+  IS_SOME (eval_operand op s) ==>
+  IS_SOME (eval_operand op (update_var x v s))
+Proof
+  Cases_on `op` >> simp[eval_operand_def, lookup_var_update_var] >> rw[]
+QED
 
 (* Ordinary post transport is kept separate from the counted ghost edge. *)
 Theorem attribute_add_vv_post:
@@ -22,15 +40,21 @@ Proof
   strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
   `!z. vv_operand vv = Var z ==> not_fresh_at sm z` by
     metis_tac[cj 1 compiler_compile_var] >>
-  simp[] >> conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
-      simp[not_fresh_at_def, toString_11]) >>
-  qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
-  irule literal_operand_frame >>
-  reverse conj_tac >- simp[update_var_def] >>
-  qexists_tac `sm` >> simp[] >>
-  rw[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  gvs[not_fresh_at_def] >> metis_tac[LESS_EQ_REFL]
+  qabbrev_tac `x = STRING #"%" (toString sm.cs_next_var)` >>
+  `~not_fresh_at sm x` by simp[Abbr `x`, not_fresh_at_def, toString_11] >>
+  simp[] >> reverse conj_tac
+  >- (`vv_operand vv <> Var x` by metis_tac[] >>
+      qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
+      Cases_on `vv_operand vv` >> gvs[eval_operand_def, lookup_var_update_var]) >>
+  Cases_on `vv`
+  >- (irule vv_post_update_var >> simp[vv_refs_def] >> qexists_tac `sm` >> simp[]) >>
+  qhdtm_x_assum `vv_post`
+    (strip_assume_tac o ONCE_REWRITE_RULE [located_post_erase_refs]) >>
+  once_rewrite_tac[located_post_erase_refs] >> reverse conj_tac
+  >- (simp[EVERY_MEM] >> rpt strip_tac >> irule eval_operand_defined_update_var >>
+      fs[EVERY_MEM]) >>
+  irule vv_post_update_var >> simp[vv_refs_def, vv_operand_def] >>
+  qexists_tac `sm` >> fs[vv_operand_def]
 QED
 
 Theorem attribute_add_path_post_ptr:
