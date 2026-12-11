@@ -9,31 +9,6 @@ Ancestors
 val _ = Parse.hide "body";
 val _ = Parse.hide "tops";
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  rpt gen_tac >> strip_tac >>
-  `blueprint_create_root =
-    (\e. ?ty raw salted rof order es d.
-       e = Call ty (CreateTarget (CreateFromBlueprint raw) salted rof order) es d)` by
-    simp[FUN_EQ_THM, blueprint_create_root_def] >>
-  `runtime_blueprint_free tops` by (fs[runtime_blueprint_free_def] >> first_assum ACCEPT_TAC) >>
-  mp_tac (Q.INST [`source_tops` |-> `tops`, `policy` |-> `rpolicy`]
-    lower_vyper_runtime_unit_dalloca_windows) >>
-  impl_tac >- asm_rewrite_tac[] >>
-  strip_tac >>
-  `!fn. MEM fn unit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by
-    (drule lower_vyper_runtime_unit_context_entry >>
-     simp[lowering_context_ok_def, EVERY_MEM] >> metis_tac[]) >>
-  `lowering_context_ok unit.cu_context` by
-    metis_tac[lower_vyper_runtime_unit_context_entry] >>
-  `account_code_lengths_ok vs.vs_accounts /\ ~vs.vs_halted` by
-    (fs[source_typing_ok_def, initial_venom_state_rel_def] >>
-     metis_tac[initial_account_codes_after_transfer]) >>
-  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`] raw_dynamic_peak_memory_from_windows) >>
-  impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows]) >>
-  simp[]
-QED
-*)
 Theorem lower_vyper_runtime_unit_dynamic_peak_memory_bound:
   !tops rpolicy (unit:compilation_unit) (cp_fmp:num) am tx
    (fmp:bytes32) vs vs0.
@@ -79,7 +54,35 @@ Theorem lower_vyper_runtime_unit_dynamic_peak_memory_bound:
          i.inst_operands = [sz_op] /\ eval_operand sz_op s = SOME sz ==>
          w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256))
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `blueprint_create_root =
+    (\e. ?ty raw salted rof order es d.
+       e = Call ty (CreateTarget (CreateFromBlueprint raw) salted rof order) es d)` by
+    simp[FUN_EQ_THM, blueprint_create_root_def] >>
+  `runtime_blueprint_free tops` by (fs[runtime_blueprint_free_def] >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`source_tops` |-> `tops`, `policy` |-> `rpolicy`]
+    lower_vyper_runtime_unit_dalloca_windows) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  strip_tac >>
+  `!fn. MEM fn unit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by
+    (drule lower_vyper_runtime_unit_context_entry >>
+     simp[lowering_context_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `lowering_context_ok unit.cu_context` by
+    metis_tac[lower_vyper_runtime_unit_context_entry] >>
+  `account_code_lengths_ok vs.vs_accounts /\ ~vs.vs_halted` by
+    (fs[source_typing_ok_def, initial_venom_state_rel_def] >>
+     metis_tac[initial_account_codes_after_transfer]) >>
+  `!fn. MEM fn unit.cu_context.ctx_functions ==>
+    function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+      create_copy_dalloca_chunk chunk k) fn` by
+    (mp_tac (Q.INST [`source_tops` |-> `tops`, `policy` |-> `rpolicy`,
+       `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k`]
+       lower_vyper_runtime_unit_dalloca_windows_for) >> simp[]) >>
+  `!fn i. MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) ==>
+       i.inst_opcode <> SETFMP` by metis_tac[strict_chunks_exclude_restores] >>
+  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`] raw_dynamic_peak_memory_from_windows) >>
+  impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows]) >>
+  simp[]
 QED
 
 (* TEMPORARILY CHEATED - draft extend allocation-window text

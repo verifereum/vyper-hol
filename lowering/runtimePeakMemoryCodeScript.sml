@@ -621,6 +621,87 @@ Proof
   metis_tac[dalloca_windows_check_create_result, preserves_dalloca_windows_def]
 QED
 
+Theorem extend_restore_excludes_effect[local]:
+  extend_restore_ok bbs b0 a mids bk r /\
+  a < j /\ j < LENGTH b0.bb_instructions /\
+  MEM (EL j b0.bb_instructions).inst_opcode
+    [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  (!k. a < k /\ k <= j ==> (EL k b0.bb_instructions).inst_opcode <> SETFMP) ==>
+  F
+Proof
+  strip_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [loweringCallBudgetHistoryTheory.extend_restore_ok_def, LET_THM]) >>
+  `j - SUC a < LENGTH (DROP (SUC a) b0.bb_instructions) /\
+   j - SUC a + SUC a = j` by (simp[] >> decide_tac) >>
+  Cases_on `b0 = bk` >> FULL_SIMP_TAC bool_ss [EVERY_APPEND]
+  >- (`j < r` by (CCONTR_TAC >> fs[] >> metis_tac[NOT_LESS]) >>
+      qpat_x_assum `EVERY (\i. ~MEM _ i.inst_outputs /\ _) (TAKE _ _)`
+        (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+      disch_then (qspec_then `j - SUC a` mp_tac) >>
+      fs[EL_TAKE, EL_DROP] >> metis_tac[]) >>
+  qpat_x_assum `EVERY (\i. ~MEM _ i.inst_outputs /\ _) (DROP _ _)`
+    (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  disch_then (qspec_then `j - SUC a` mp_tac) >>
+  fs[EL_DROP] >> metis_tac[]
+QED
+
+Theorem strict_chunks_exclude_restores:
+  function_dalloca_windows
+    (\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k) fn /\
+  (!bb. MEM bb fn.fn_blocks ==>
+    dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+      create_copy_dalloca_chunk chunk k) bb.bb_instructions) /\
+  MEM i (fn_insts fn) ==> i.inst_opcode <> SETFMP
+Proof
+  strip_tac >> strip_tac >>
+  drule venomFnInstsProofsTheory.fn_insts_mem_block >> strip_tac >>
+  qpat_x_assum `MEM i bb.bb_instructions`
+    (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+  qpat_x_assum `function_dalloca_windows _ _`
+    (mp_tac o CONJUNCT2 o REWRITE_RULE [function_dalloca_windows_def]) >>
+  disch_then (qspecl_then [`bb`, `n`] mp_tac) >>
+  impl_tac >- fs[] >> strip_tac >>
+  `MEM b0 fn.fn_blocks /\ a < LENGTH b0.bb_instructions /\
+   (EL a b0.bb_instructions).inst_opcode = DALLOCA` by
+    (fs[loweringCallBudgetHistoryTheory.extend_restore_ok_def] >> metis_tac[]) >>
+  qpat_x_assum `!bb. _ ==> dalloca_windows _ _`
+    (drule_then (mp_tac o BETA_RULE o Q.SPEC `a` o REWRITE_RULE [dalloca_windows_def])) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choosel_then [`prefix`, `chunk`, `suffix`, `k`]
+    (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
+  `?m. k < m /\ m < LENGTH chunk /\
+      MEM (EL m chunk).inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+      !l. k < l /\ l <= m ==> (EL l chunk).inst_opcode <> SETFMP` by
+    (Cases_on `raw_call_dalloca_chunk chunk k`
+     >- (gvs[raw_call_dalloca_chunk_def] >> qexists_tac `3` >>
+         simp[mk_inst_def] >> rpt strip_tac >>
+         `l = 2 \/ l = 3` by decide_tac >> gvs[mk_inst_def]) >>
+     `create_copy_dalloca_chunk chunk k` by metis_tac[] >>
+     drule create_copy_dalloca_chunk_opcodes >> strip_tac >>
+     `LENGTH chunk = 12` by
+       (qpat_assum `MAP _ chunk = _`
+          (mp_tac o AP_TERM ``LENGTH:opcode list -> num``) >> simp[]) >>
+     qexists_tac `11` >> simp[] >>
+     `!l. l < 12 ==> (EL l chunk).inst_opcode = EL l (MAP (\i. i.inst_opcode) chunk)` by
+       simp[EL_MAP] >>
+     conj_tac >- fs[] >> rpt strip_tac >>
+     `l = 6 \/ l = 7 \/ l = 8 \/ l = 9 \/ l = 10 \/ l = 11` by decide_tac >>
+     gvs[]) >>
+  mp_tac (Q.INST [`bbs` |-> `fn.fn_blocks`, `bk` |-> `bb`, `r` |-> `n`,
+    `j` |-> `LENGTH (prefix:instruction list) + m`] extend_restore_excludes_effect) >>
+  impl_tac >-
+    (asm_rewrite_tac[] >> rpt conj_tac
+     >- decide_tac
+     >- (simp[] >> decide_tac)
+     >- (fs[EL_APPEND_EQN] >> metis_tac[]) >>
+     qx_gen_tac `j` >> strip_tac >>
+     `LENGTH prefix <= j /\ j < LENGTH prefix + LENGTH chunk /\
+      k < j - LENGTH prefix /\ j - LENGTH prefix <= m` by decide_tac >>
+     simp[EL_APPEND_EQN] >> metis_tac[]) >>
+  simp[]
+QED
+
 Theorem active_inst_dalloca_regions:
   ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ i.inst_opcode = DALLOCA /\
   function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
