@@ -575,6 +575,89 @@ Proof
   ACCEPT_TAC lower_history_pairs_from_windows
 QED
 *)
+(* The endpoints in the recorded certificate have a common clean interior,
+ * whether they charge a consuming instruction, restore, or are pending. *)
+val recorded_interior_quote = “\h a b.
+  !j. a < j /\ j < b ==>
+    ?jp ji jf jt jq.
+      EL j h = BudgetStep j jp ji jf (OK jt) jq /\
+      ~lower_event_consumes (EL j h) /\
+      ~lower_event_allocates (EL j h) /\ ~lower_event_sets_fmp (EL j h)”;
+
+Theorem recorded_restore_properties[local]:
+  lower_history_restored h a r ==>
+  a < r /\ r < LENGTH h /\ lower_event_allocates (EL a h) /\
+  lower_event_sets_fmp (EL r h) /\ ~lower_event_consumes (EL r h) /\
+  ^recorded_interior_quote h a r
+Proof
+  simp[lower_history_restored_def] >> strip_tac >>
+  simp[lower_event_allocates_def, lower_event_sets_fmp_def,
+       lower_event_consumes_def] >> metis_tac[]
+QED
+
+Theorem recorded_restore_unique[local]:
+  lower_history_restored h a b /\ lower_history_restored h a r ==> b = r
+Proof
+  strip_tac >>
+  qpat_assum `lower_history_restored h a b`
+    (mp_tac o MATCH_MP recorded_restore_properties) >>
+  qpat_assum `lower_history_restored h a r`
+    (mp_tac o MATCH_MP recorded_restore_properties) >>
+  simp[] >> rpt strip_tac >>
+  `b = r \/ b < r \/ r < b` by decide_tac >> metis_tac[]
+QED
+
+Theorem recorded_legacy_no_restore_interior[local]:
+  (!r. r < LENGTH h /\ lower_event_sets_fmp (EL r h) ==>
+    ?a. lower_history_restored h a r) /\
+  lower_event_allocates (EL a h) /\ b <= LENGTH h /\
+  (!r. ~lower_history_restored h a r) /\
+  (!j. a < j /\ j < b ==> ~lower_event_allocates (EL j h)) /\
+  a < j /\ j < b ==>
+  ~lower_event_sets_fmp (EL j h)
+Proof
+  rpt strip_tac >>
+  `j < LENGTH h` by decide_tac >>
+  `?c. lower_history_restored h c j` by metis_tac[] >>
+  drule recorded_restore_properties >> BETA_TAC >> strip_tac >>
+  `c = a \/ c < a \/ a < c` by decide_tac >>
+  `a < c ==> c < b` by decide_tac >> metis_tac[]
+QED
+
+val recorded_endpoint_quote = “\h q a b.
+  a < b /\ b <= LENGTH h /\
+  (!r. lower_history_restored h a r ==> b = r) /\
+  (b < LENGTH h ==> lower_history_restored h a b \/
+     (lower_event_consumes (EL b h) /\ ^lower_history_geometry_quote h a b)) /\
+  (b = LENGTH h ==> !i. active_inst q.bp_fn i q.bp_state ==>
+                                      i.inst_opcode <> DALLOCA) /\
+  ^recorded_interior_quote h a b”;
+
+Theorem recorded_window_endpoint[local]:
+  (!r. r < LENGTH h /\ lower_event_sets_fmp (EL r h) ==>
+    ?a. lower_history_restored h a r) /\
+  a < LENGTH h /\ lower_event_allocates (EL a h) /\
+  lower_history_window h q a ==>
+  ?b. ^recorded_endpoint_quote h q a b
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `?r. lower_history_restored h a r`
+  >- (gvs[] >> qexists_tac `r` >>
+      drule recorded_restore_properties >> BETA_TAC >> strip_tac >>
+      `r <= LENGTH h /\ r <> LENGTH h` by decide_tac >>
+      simp[] >> metis_tac[recorded_restore_unique]) >>
+  qpat_x_assum `lower_history_window h q a` mp_tac >>
+  simp[lower_history_window_def] >> strip_tac >-
+    (qexists_tac `b` >> simp[] >>
+     `!j. a < j /\ j < b ==> ~lower_event_allocates (EL j h)` by
+       metis_tac[] >>
+     rpt strip_tac >>
+     `~lower_event_sets_fmp (EL j h)` by
+       metis_tac[recorded_legacy_no_restore_interior] >>
+     metis_tac[]) >>
+  qexists_tac `LENGTH h` >> fs[lower_history_restore_pending_def] >>
+  metis_tac[]
+QED
+
 Theorem lower_history_pairs_from_recorded_windows:
   (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
     lower_history_window h q a) /\
@@ -585,7 +668,57 @@ Theorem lower_history_pairs_from_recorded_windows:
         pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h) ==>
       ?fn ai pre op sz post. lower_alloc_record h a fn ai pre op sz post)
 Proof
-  cheat
+  strip_tac >>
+  `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+       ?b. ^recorded_endpoint_quote h q a b` by
+    (rpt strip_tac >> irule recorded_window_endpoint >> simp[]) >>
+  pop_assum mp_tac >>
+  CONV_TAC (LAND_CONV (BINDER_CONV (HO_REWR_CONV (GSYM RIGHT_EXISTS_IMP_THM)))) >>
+  CONV_TAC (LAND_CONV (HO_REWR_CONV SKOLEM_THM)) >>
+  disch_then (qx_choose_then `pair` (mp_tac o BETA_RULE)) >> strip_tac >>
+  `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+       a < pair a /\ pair a <= LENGTH h /\
+       !j. a < j /\ j < pair a ==> ~lower_event_allocates (EL j h)` by
+    (rpt gen_tac >> strip_tac >> first_x_assum drule_all >> metis_tac[]) >>
+  `!a b. a < LENGTH h /\ b < LENGTH h /\
+         lower_event_allocates (EL a h) /\ lower_event_allocates (EL b h) /\
+         pair a = pair b ==> a = b` by
+    (rpt strip_tac >>
+     `a = b \/ a < b \/ b < a` by decide_tac >> metis_tac[]) >>
+  qexists_tac `pair` >>
+  conj_tac >-
+    (rewrite_tac[lower_history_pairs_def] >> rpt conj_tac >> rpt strip_tac
+     >- (first_x_assum drule_all >> strip_tac >> metis_tac[LESS_OR_EQ])
+     >- metis_tac[]
+     >- metis_tac[]
+     >- (qpat_assum `!a. _ ==> a < pair a /\ _ /\ _ /\ _ /\ _ /\ _`
+           (qspec_then `a` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
+         qpat_x_assum `pair a < LENGTH h ==> _` mp_tac >>
+         (impl_tac >- simp[]) >>
+         disch_then (DISJ_CASES_THEN2 ASSUME_TAC
+           (CONJUNCTS_THEN2 ASSUME_TAC ASSUME_TAC))
+         >- metis_tac[recorded_restore_properties] >>
+         qpat_x_assum `?fn ai pre op sz post ap af aq ep ei ef et eq ws. _`
+           (qx_choosel_then
+             [`fn`,`ai`,`pre`,`op`,`sz`,`post`,`ap`,`af`,`aq`,
+              `ep`,`ei`,`ef`,`et`,`eq`,`ws`]
+             (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
+         qexistsl_tac [`fn`,`ai`,`pre`,`op`,`sz`,`post`,`ap`,`af`,`aq`,
+                      `ep`,`ei`,`ef`,`et`,`eq`,`ws`] >> simp[])
+     >- (`?a. lower_history_restored h a r` by metis_tac[] >>
+         qexists_tac `a` >> simp[] >>
+         `a < LENGTH h /\ lower_event_allocates (EL a h)` by
+           metis_tac[recorded_restore_properties, LESS_TRANS] >>
+         metis_tac[])) >>
+  conj_tac
+  >- (rewrite_tac[lower_history_current_def] >> rpt strip_tac >>
+      qpat_assum `!a. _ ==> a < pair a /\ _ /\ _ /\ _ /\ _ /\ _`
+        (qspec_then `a` mp_tac) >> simp[] >>
+      metis_tac[LESS_OR_EQ]) >>
+  rpt strip_tac >>
+  qpat_assum `!a. _ ==> a < pair a /\ _ /\ _ /\ _ /\ _ /\ _`
+    (qspec_then `a` mp_tac) >> simp[] >>
+  metis_tac[recorded_restore_properties]
 QED
 
 val raw_call_window_quote = “\fn i s.
