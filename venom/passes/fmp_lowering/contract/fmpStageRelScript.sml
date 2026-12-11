@@ -153,6 +153,8 @@ Definition fmp_stage_lowered_def:
   fmp_stage_lowered infos ctx runner fn fn' <=>
     let erased = erase_dalloca_restores fn in
     let erased_ctx = erase_ctx_dalloca_restores ctx in
+    lookup_function fn.fn_name ctx.ctx_functions = SOME fn /\
+    pre_fmp_ops fn /\
     analyze_fmp_context erased_ctx = SOME infos /\
     ?sp sp'. ir_supply_covers_fn sp fn /\
              fmp_lower_function_with_info infos erased_ctx sp erased =

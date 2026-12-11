@@ -46,7 +46,7 @@ Theorem focus_fmp_cut_invoke_saved_site:
   o1_ctx_shape C3 /\ o1_ctx_shape C4 /\ o1_pre 3 C3 C4 /\
   lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
   lookup_function nm C3.ctx_functions = SOME callee /\
-  callee.fn_fmp_signature = NONE /\
+  callee.fn_fmp_signature = NONE /\ pre_fmp_ops callee /\
   active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\
   fmp_stage_rel D C4 sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>

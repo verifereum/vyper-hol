@@ -10,7 +10,8 @@ Ancestors
 Theorem fmp_stage_active_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>
-  pre_fmp_opcode inst.inst_opcode /\ inst.inst_opcode <> ALLOCA /\
+  (pre_fmp_opcode inst.inst_opcode \/ MEM inst.inst_id (dalloca_restore_ids fn)) /\
+  inst.inst_opcode <> ALLOCA /\
   inst.inst_opcode <> MEMTOP /\
   ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
        s.vs_inst_idx < LENGTH bb.bb_instructions /\
