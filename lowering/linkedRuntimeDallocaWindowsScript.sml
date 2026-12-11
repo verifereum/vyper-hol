@@ -72,20 +72,20 @@ Proof
   simp[update_cenv_nonreentrant_def, update_cenv_ret_abi_def, linked_compile_env_exit]
 QED
 
-Theorem linked_runtime_internal_regions[local]:
+Theorem linked_internal_package_regions:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
   EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt).
     !st. compile_state_ok st ==> peak_target_region_step window {} {} st
       (SND (compile_internal_function ce ps buf nr key tr vw ctor im ss rt st)))
-    (MAP (set_internal_package_target target o package_internal_fn_unit mods tr keys F 0) fs)
+    (MAP (set_internal_package_target target o package_internal_fn_unit mods tr keys mode ilen) fs)
 Proof
   strip_tac >> mp_tac (Q.INST [`window` |-> `window`] linked_runtime_stmt_regions) >>
   asm_rewrite_tac[] >> strip_tac >>
   simp[EVERY_MAP, EVERY_MEM] >> qx_gen_tac `f` >> PairCases_on `f` >>
   simp[combinTheory.o_DEF, package_internal_fn_unit_def, set_internal_package_target_def] >>
-  rpt strip_tac >> irule runtime_region_internal_body >>
+  rpt strip_tac >> irule packaged_region_internal_body >>
   simp[update_cenv_nonreentrant_def, linked_compile_env_exit]
 QED
 
@@ -163,12 +163,12 @@ Proof
        runtime_group_unit_package_rows) >>
      strip_tac >> qexists_tac `rows` >> fs[EVERY_MAP] >>
      conj_tac
-     >- (irule (SIMP_RULE (srw_ss()) [EVERY_MAP] linked_runtime_internal_regions) >> simp[]) >>
+     >- (irule (SIMP_RULE (srw_ss()) [EVERY_MAP] linked_internal_package_regions) >> simp[]) >>
      irule linked_runtime_fallback_regions >> simp[]) >>
   irule runtime_ordinary_package_region_windows >>
   goal_assum (drule_at (Pat `run_lowering _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
   goal_assum (drule_at (Pat `MEM _ _`)) >>
   simp[linked_runtime_selector_labels, runtime_linked_internal_descriptor_labels] >>
-  metis_tac[linked_runtime_external_regions, linked_runtime_internal_regions,
+  metis_tac[linked_runtime_external_regions, linked_internal_package_regions,
             linked_runtime_fallback_regions]
 QED

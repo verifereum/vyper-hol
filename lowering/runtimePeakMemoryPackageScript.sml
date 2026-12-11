@@ -13,7 +13,7 @@ Ancestors
   groupedEntryCounters[qualified] entryCompileIntervals[qualified]
   fragExec exprLoweringProps
 
-Theorem runtime_packaged_stmt_target_step[local]:
+Theorem runtime_packaged_stmt_target_step:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
@@ -117,7 +117,7 @@ Proof
   simp[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[zip_snd_mem]
 QED
 
-Theorem runtime_packaged_body_target_step[local]:
+Theorem runtime_packaged_body_target_step:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
   (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
@@ -493,10 +493,11 @@ QED
 (* Compose runtime scaffolding using primitive rules that exclude both
    DALLOCA and SETFMP. *)
 val [runtime_step_refl, _, _, runtime_step_mono, _, runtime_step_return,
-     runtime_step_get, _, _, runtime_step_fresh, runtime_step_block,
-     _, runtime_step_emit] = CONJUNCTS peak_target_region_step_rules;
+     runtime_step_get, runtime_step_var, runtime_step_id, runtime_step_fresh,
+     runtime_step_block, runtime_step_instruction, runtime_step_emit] =
+  CONJUNCTS peak_target_region_step_rules;
 
-Theorem runtime_step_bind_result[local]:
+Theorem runtime_step_bind_result:
   peak_target_region_step w a {} s (SND (m s)) /\
   (!l. l IN p ==> label_external s l) /\
   (compile_state_ok (SND (m s)) /\
@@ -536,7 +537,7 @@ Proof
   irule runtime_step_bind_result >> simp[]
 QED
 
-Theorem runtime_step_fresh_bind[local]:
+Theorem runtime_step_fresh_bind:
   compile_state_ok s /\ (!l. l IN p ==> label_external s l) /\
   (!k t. compile_state_ok t /\ k NOTIN p /\
         (!l. l IN k INSERT p ==> label_external t l) ==>
@@ -558,7 +559,7 @@ Proof
   simp[] >> qexistsl_tac [`k`, `t`, `suffix`] >> metis_tac[]
 QED
 
-Theorem runtime_step_open_block[local]:
+Theorem runtime_step_open_block:
   compile_state_ok s /\ l IN a /\ l IN p /\
   (!k. k IN p ==> label_external s k) /\
   (!t. compile_state_ok t /\ (!k. k IN p DELETE l ==> label_external t k) ==>
@@ -592,7 +593,7 @@ fun runtime_region_tac facts =
     irule runtime_bind, irule runtime_ignore,
     COND_CASES_TAC, BasicProvers.TOP_CASE_TAC]);
 
-Theorem runtime_region_alloc_buffer[local]:
+Theorem runtime_region_alloc_buffer:
   compile_state_ok s ==>
   peak_target_region_step w a {} s (SND (compile_alloc_buffer n s))
 Proof
@@ -608,6 +609,20 @@ Proof
   runtime_region_tac []
 QED
 
+Theorem packaged_region_abi_load_helpers[local]:
+  (opc = CALLDATALOAD \/ opc = DLOAD) /\ compile_state_ok s ==>
+  peak_target_region_step w a {} s (SND (compile_abi_clamp_basetype v clamp s)) /\
+  peak_target_region_step w a {} s (SND (compile_getelemptr_abi src dyn off opc bop hi s)) /\
+  peak_target_region_step w a {} s (SND (compile_abi_decode_dyn_elem_ptr opc bop src srcptr hi sz s)) /\
+  peak_target_region_step w a {} s (SND (compile_abi_arg_ptr_guard opc src srcptr s))
+Proof
+  Cases_on `clamp` >> disch_then strip_assume_tac >> gvs[] >>
+  simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
+       compile_abi_bytes_clamp_def, compile_abi_arg_ptr_guard_def,
+       compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+  runtime_region_tac [runtime_region_abi_addr_range]
+QED
+
 Theorem runtime_region_abi_helpers[local]:
   compile_state_ok s ==>
   peak_target_region_step w a {} s (SND (compile_abi_clamp_basetype v clamp s)) /\
@@ -615,11 +630,23 @@ Theorem runtime_region_abi_helpers[local]:
   peak_target_region_step w a {} s (SND (compile_abi_decode_dyn_elem_ptr CALLDATALOAD bop src srcptr hi sz s)) /\
   peak_target_region_step w a {} s (SND (compile_abi_arg_ptr_guard CALLDATALOAD src srcptr s))
 Proof
-  Cases_on `clamp` >>
-  simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
-       compile_abi_bytes_clamp_def, compile_abi_arg_ptr_guard_def,
-       compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
-  runtime_region_tac [runtime_region_abi_addr_range]
+  mp_tac (Q.INST [`opc` |-> `CALLDATALOAD`] packaged_region_abi_load_helpers) >> simp[]
+QED
+
+Theorem packaged_region_abi_load_decode[local]:
+  (!dst src opc bop hi info a s. (opc = CALLDATALOAD \/ opc = DLOAD) /\ compile_state_ok s ==>
+    peak_target_region_step w a {} s (SND (compile_abi_decode_to_buf dst src opc bop hi info s))) /\
+  (!dst src opc bop hi elems off vo a s. (opc = CALLDATALOAD \/ opc = DLOAD) /\ compile_state_ok s ==>
+    peak_target_region_step w a {} s (SND (compile_abi_decode_complex_elems dst src opc bop hi elems off vo s))) /\
+  (!dst src opc bop hi ei asz msz ip cnt a s. (opc = CALLDATALOAD \/ opc = DLOAD) /\ compile_state_ok s ==>
+    peak_target_region_step w a {} s (SND (compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt s)))
+Proof
+  ho_match_mp_tac compile_abi_decode_to_buf_ind >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac >> gvs[] >>
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_static_def] >>
+  runtime_region_tac [runtime_region_abi_addr_range, packaged_region_abi_load_helpers,
+                      runtime_region_alloc_buffer] >>
+  first_assum irule >> fs[DE_MORGAN_THM]
 QED
 
 Theorem runtime_region_calldata_decode[local]:
@@ -630,12 +657,19 @@ Theorem runtime_region_calldata_decode[local]:
   (!dst src opc bop hi ei asz msz ip cnt a s. opc = CALLDATALOAD /\ compile_state_ok s ==>
     peak_target_region_step w a {} s (SND (compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt s)))
 Proof
-  ho_match_mp_tac compile_abi_decode_to_buf_ind >>
-  rpt conj_tac >> rpt gen_tac >> rpt strip_tac >> gvs[] >>
-  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_static_def] >>
-  runtime_region_tac [runtime_region_abi_addr_range, runtime_region_abi_helpers,
-                      runtime_region_alloc_buffer] >>
-  first_assum irule >> fs[DE_MORGAN_THM]
+  mp_tac packaged_region_abi_load_decode >> simp[]
+QED
+
+Theorem packaged_region_decode_args_load:
+  !args ce off opc hi adj a s.
+    (opc = CALLDATALOAD \/ opc = DLOAD) /\ compile_state_ok s ==>
+    peak_target_region_step w a {} s
+      (SND (compile_decode_args ce args off opc hi adj s))
+Proof
+  Induct >> simp[compile_decode_args_def, runtime_step_return] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_decode_args_def] >>
+  rpt gen_tac >> rpt strip_tac >> gvs[] >>
+  runtime_region_tac [packaged_region_abi_load_helpers, packaged_region_abi_load_decode]
 QED
 
 Theorem runtime_region_decode_args[local]:
@@ -643,9 +677,7 @@ Theorem runtime_region_decode_args[local]:
     peak_target_region_step w a {} s
       (SND (compile_decode_args ce args off CALLDATALOAD hi adj s))
 Proof
-  Induct >> simp[compile_decode_args_def, runtime_step_return] >>
-  gen_tac >> PairCases_on `h` >> simp[compile_decode_args_def] >>
-  runtime_region_tac [runtime_region_abi_helpers, runtime_region_calldata_decode]
+  mp_tac packaged_region_decode_args_load >> simp[]
 QED
 
 Theorem runtime_region_positional_args[local]:
@@ -688,7 +720,7 @@ Proof
   rpt (pairarg_tac >> gvs[]) >> simp[]
 QED
 
-Theorem runtime_region_locking[local]:
+Theorem runtime_region_locking:
   compile_state_ok s ==>
   peak_target_region_step w a {} s (SND (compile_nonreentrant_lock key tr view s)) /\
   peak_target_region_step w a {} s (SND (compile_nonreentrant_unlock key tr view s))
@@ -754,14 +786,28 @@ Proof
   runtime_region_tac [runtime_region_guarded_body]
 QED
 
-Theorem runtime_region_internal_body:
+Theorem runtime_region_internal_immutable_base[local]:
+  compile_state_ok s ==>
+  peak_target_region_step w {} {} s
+    (SND ((if ctor_mode /\ ilen > 0 then
+             do alloc_result <- compile_fixed_region_with_id ilen;
+                return (SOME (SND alloc_result).buf_operand)
+             od
+           else return NONE) s))
+Proof
+  strip_tac >> IF_CASES_TAC >> simp[compile_fixed_region_with_id_def, runtime_step_return] >>
+  runtime_region_tac [runtime_step_var, runtime_step_id, runtime_step_instruction,
+                      emitHelperPropsTheory.mk_inst_opcode]
+QED
+
+Theorem packaged_region_internal_body:
   ce.ce_ctor_exit_label = NONE /\
   (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
     env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
     peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
   !st. compile_state_ok st ==>
     peak_target_region_step window {} {} st
-      (SND (compile_internal_function ce params buf nr key tr view F 0 fbody ret st))
+      (SND (compile_internal_function ce params buf nr key tr view ctor_mode ilen fbody ret st))
 Proof
   rpt strip_tac >> simp[compile_internal_function_def, fragFuelTheory.comp_bind_return] >>
   (irule runtime_bind >> simp[] >> reverse conj_tac >- runtime_region_tac []) >>
@@ -770,6 +816,8 @@ Proof
   rpt strip_tac >>
   (irule runtime_bind >> simp[runtime_step_emit, peak_extend_window_targets_mk_inst]) >>
   rpt strip_tac >>
+  (irule runtime_bind >> simp[runtime_region_internal_immutable_base]) >>
+  rpt strip_tac >>
   irule runtime_step_bind_result >> simp[runtime_region_materialize_params] >>
   strip_tac >>
   runtime_region_tac [runtime_region_locking, runtime_region_alloc_buffer,
@@ -777,6 +825,18 @@ Proof
   fs[runtime_step_return, runtime_region_alloc_buffer, runtime_step_emit,
      runtime_step_get, peak_extend_window_targets_mk_inst,
      loweringRuntimeOpcodesTheory.materialize_internal_params_defaults, runtime_materialize_exit]
+QED
+
+Theorem runtime_region_internal_body[local]:
+  ce.ce_ctor_exit_label = NONE /\
+  (!env ty st. env.ce_func_defaults = ce.ce_func_defaults /\
+    env.ce_ctor_exit_label = NONE /\ compile_state_ok st ==>
+    peak_target_region_step window {} {} st (SND (compile_stmts env NoLoop ty fbody st))) ==>
+  !st. compile_state_ok st ==>
+    peak_target_region_step window {} {} st
+      (SND (compile_internal_function ce params buf nr key tr view F 0 fbody ret st))
+Proof
+  ACCEPT_TAC (Q.INST [`ctor_mode` |-> `F`, `ilen` |-> `0`] packaged_region_internal_body)
 QED
 
 Theorem runtime_region_no_reserved[local]:
@@ -1393,7 +1453,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem runtime_region_step_slice_windows[local]:
+Theorem runtime_region_step_slice_windows:
   compile_state_ok a /\ a.cs_current_insts = [] /\
   peak_target_region_step window allowed binds a b /\
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
@@ -1424,7 +1484,7 @@ Proof
   metis_tac[runtime_region_slice_restore]
 QED
 
-Theorem runtime_future_label_prefix[local]:
+Theorem runtime_future_label_prefix:
   k IN compiler_labels_future n ==> isPREFIX "@" k
 Proof
   simp[compiler_labels_future_def] >> strip_tac >> gvs[fresh_label_output_def]
@@ -1493,7 +1553,7 @@ Proof
   qexistsl_tac [`start`, `{}`, `fin`, `{}`] >> simp[]
 QED
 
-Theorem runtime_internal_region_segments[local]:
+Theorem runtime_internal_region_segments:
   !ints mid r fin.
     compile_internal_fn_bodies ints mid = (r,fin) /\
     compile_state_ok mid /\
@@ -1530,7 +1590,7 @@ Proof
   qexists_tac `seg::segs` >> fs[APPEND_ASSOC]
 QED
 
-Theorem runtime_extract_region_segments[local]:
+Theorem runtime_extract_region_segments:
   all_blocks st = entry ++ FLAT segs /\
   LIST_REL
     (\d seg. seg <> [] /\ (HD seg).bb_label = FST d /\
@@ -1587,7 +1647,7 @@ Proof
   fs[combinTheory.o_DEF, internal_fn_label_def]
 QED
 
-Theorem runtime_internal_descriptor_labels[local]:
+Theorem runtime_internal_descriptor_labels:
   EVERY (\d. isPREFIX "internal " (FST d))
     (internal_fn_descriptors
       (MAP (set_internal_package_target target o package_internal_fn source_tops tr keys ctor_mode ilen) fs))

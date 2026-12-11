@@ -3,6 +3,7 @@
 Theory linkedDeployDallocaWindows
 Ancestors
   runtimePeakMemoryStmtAll runtimePeakMemoryRuntime deployPeakMemoryBound
+  linkedRuntimeDallocaWindows runtimePeakMemoryPackage
   runtimePeakMemoryCode compileUnit compileVyper moduleLowering
   vyperCompiler stmtLowering compileEnv venomInst list pair option
 
@@ -14,24 +15,20 @@ Theorem lower_vyper_deploy_unit_dalloca_windows_mods:
   !fn. MEM fn unit.cu_context.ctx_functions ==>
     function_dalloca_windows window fn
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   strip_tac >>
-  `!ce lc ty ss. preserves_dalloca_windows window (compile_stmts ce lc ty ss)` by
-    (qspec_then `window` mp_tac (GEN_ALL dalloca_windows_compile_stmts_all) >>
-     simp[]) >>
-  `!has sz ilen args data_size ints ce ss pay nr key tr.
-     preserves_dalloca_windows window
-       (compile_generate_deploy has sz ilen args data_size ints ce ss pay nr key tr)` by
-    (rpt gen_tac >> irule dalloca_windows_generate_deploy >>
-     simp[EVERY_MEM] >> disch_tac >> qx_gen_tac `pkg` >> PairCases_on `pkg` >>
-     simp[] >> strip_tac >> irule dalloca_windows_internal_function >> simp[]) >>
   qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
-  simp[lower_vyper_deploy_unit_mods_def] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[bool_case_eq] >>
-  rpt strip_tac >>
-  irule run_deploy_lowering_dalloca_windows >>
-  qpat_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = SOME _`
-    (irule_at Any) >> qexists_tac `fn` >> simp[]
-*)
-  cheat
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  Cases_on `r2` >> simp[lower_vyper_deploy_unit_mods_def, AllCaseEqs()]
+  >- (simp[set_constructor_package_target_def] >>
+      rpt strip_tac >> irule run_deploy_lowering_without_constructor_windows >>
+      rpt (goal_assum (drule_at Any))) >>
+  pairarg_tac >> simp[] >>
+  rpt strip_tac >> irule run_deploy_lowering_region_windows >>
+  goal_assum (drule_at (Pat `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
+  simp[runtime_linked_internal_descriptor_labels, linked_internal_package_regions] >>
+  irule deploy_constructor_entry_region >> reverse conj_tac
+  >- (simp[loweringStateRelDefsTheory.compile_state_ok_def, initial_compile_state_def,
+           loweringStateRelDefsTheory.bound_labels_def, pred_setTheory.DISJOINT_ALT] >>
+      strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+  drule_all dalloca_windows_compile_stmt_targets_all >> simp[]
 QED
