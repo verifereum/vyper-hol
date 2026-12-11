@@ -145,10 +145,12 @@ Proof
   rpt strip_tac >>
   simp[fmp_frame_rel_def] >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >>
-  gvs[update_var_def, fmp_stage_roots_def]
+  gvs[update_var_def, fmp_stage_roots_def, fmp_stage_frontier_def,
+      lookup_var_def, FLOOKUP_UPDATE]
   >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
   qpat_x_assum `SOME _ = fmp_stage_root _ _ _` (fn th => fs[GSYM th]) >>
-  gvs[fmp_stage_before_root_def, fmp_stage_root_at_def,
-      fmp_stage_roots_def, lookup_var_def, FLOOKUP_UPDATE] >>
+  gvs[fmp_stage_before_root_def, fmp_stage_root_at_def, fmp_stage_roots_def] >>
+  conj_tac >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
+  gvs[fmp_frame_covers_def, FLOOKUP_DRESTRICT] >>
   rpt strip_tac >> first_x_assum drule >> simp[]
 QED
