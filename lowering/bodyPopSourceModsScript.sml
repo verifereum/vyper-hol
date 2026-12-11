@@ -176,7 +176,7 @@ Proof
     (drule_all pop_path_local_ptrs_rel >> simp[]) >>
   `stmt_state_rel H ctx func cenv cx (mid with scopes := scopes') u` by
     (drule_all pop_path_stmt_state_rel >> simp[]) >>
-  `dynarray_len_untupled cenv id k` by
+  `dynarray_len_at cenv id k` by
     (irule mem_path_dynarray_len_at_mods >> metis_tac[]) >>
   `wb_frame cenv mid (mid with scopes := scopes') sm s u` by
     (qspecl_then [`func`, `cenv`, `mid`, `mid with scopes := scopes'`, `s`, `u`,
