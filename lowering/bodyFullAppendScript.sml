@@ -4822,7 +4822,7 @@ Proof
            targetPlaceSimTheory.immutable_root_def,targetPlaceSimTheory.target_root_def] >>
       rpt strip_tac >>
       first_x_assum drule_all >> strip_tac >>
-      rename1 `subscript_vtype base_vt (expr_type key) = SOME vt` >>
+      rename1 `subscript_vtype base_vt key = SOME vt` >>
       Cases_on `base_vt` >> gvs[exprLoweringTheory.value_type_place_def,
           allocLimitsTheory.target_place_type_def,vyperTypeSystemTheory.subscript_vtype_def,AllCaseEqs()] >>
       rename1 `subscript_vtype (Type ty) _ = _` >> Cases_on `ty` >>

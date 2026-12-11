@@ -182,7 +182,7 @@ Proof
 QED
 
 Theorem target_subscript_index_post_type:
-  well_typed_expr env e /\ subscript_vtype bvt (expr_type e) = SOME vt ==>
+  well_typed_expr env e /\ subscript_vtype bvt e = SOME vt ==>
   post_value_type cenv e = expr_type e
 Proof
   strip_tac >>
@@ -282,7 +282,7 @@ Theorem target_subscript_ordinary_cont_full[local]:
   target_pre_mods mods cenv cx env (SubscriptTarget bt e) es /\
   subscript_tail_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cenv cx env bt e es /\
-  well_typed_expr env e /\ subscript_vtype bvt (expr_type e) = SOME vt /\
+  well_typed_expr env e /\ subscript_vtype bvt e = SOME vt /\
   type_place_target env bt = SOME bvt /\
   type_place_target env (SubscriptTarget bt e) = SOME vt /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
@@ -1393,7 +1393,7 @@ Finalise target_subscript_prehash_extension_outcome[local]
    is evaluated on the source side only, and the slot run starts at sm. *)
 Theorem target_subscript_prehash_cont_full[local]:
   target_pre_mods mods cenv cx env (SubscriptTarget bt e) es /\
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
   SND (SND rb) = SOME (MapPT kt mvt) /\ is_bytestring_type kt /\
   bytestring_literal_hash e = SOME h /\
@@ -2096,7 +2096,7 @@ Resume immutable_target_subscript_sim_full[tail]:
   `expr_body_pre_mods mods cenv cx env e ix` by
     (simp[Abbr `ix`] >> metis_tac[]) >>
   `is_int_type (expr_type e) /\ ty = et` by
-    (qpat_assum `subscript_vtype (Type (ArrayT et bd)) (expr_type e) = SOME (Type ty)` mp_tac >>
+    (qpat_assum `subscript_vtype (Type (ArrayT et bd)) e = SOME (Type ty)` mp_tac >>
      simp_tac (srw_ss()) [subscript_vtype_def,AllCaseEqs()]) >>
   `is_word_type (expr_type e)` by
     (Cases_on `expr_type e` >> gvs[is_int_type_def] >>

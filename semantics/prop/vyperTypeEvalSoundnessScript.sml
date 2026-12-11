@@ -86,7 +86,8 @@ Theorem type_sound_captured_indices_transport[local]:
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
     eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
     (case pv of Value _ => F | _ => T) /\
-    subscript_vtype bvt (expr_type e) = SOME out /\
+    subscript_vtype bvt e = SOME out /\
+    (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
     expr_result_typed env e (Value v)) anc /\
   state_well_typed st /\ state_well_typed st' /\ typed_scope_transition st st' /\
   vyperImmutableMetadataFrame$immutable_metadata_frame st st' ==>
@@ -94,7 +95,8 @@ Theorem type_sound_captured_indices_transport[local]:
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
     eval_result_typed (env,cx,st') pv bvt /\ live_memory_result st' pv /\
     (case pv of Value _ => F | _ => T) /\
-    subscript_vtype bvt (expr_type e) = SOME out /\
+    subscript_vtype bvt e = SOME out /\
+    (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
     expr_result_typed env e (Value v)) anc
 Proof
   Induct_on `anc` >- simp[] >>
@@ -109,7 +111,8 @@ Theorem type_sound_recheck_captured_indices[local]:
     sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
     eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
     (case pv of Value _ => F | _ => T) /\
-    subscript_vtype bvt (expr_type e) = SOME out /\
+    subscript_vtype bvt e = SOME out /\
+    (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
     expr_result_typed env e (Value v)) anc /\
   recheck_target_indices cx anc st = (r,st') ==>
   st' = st /\ no_type_error_result r /\
@@ -270,7 +273,8 @@ Theorem type_sound_reference_induction_strengthen[local]:
        sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
        eval_result_typed (env,cx,st') p bvt /\ live_memory_result st' p /\
        (case p of Value _ => F | _ => T) /\
-       subscript_vtype bvt (expr_type idx) = SOME out /\
+       subscript_vtype bvt idx = SOME out /\
+       (case bvt of Type ct => subscript_index_matches ct idx v | _ => T) /\
        expr_result_typed env idx (Value v)) ancestors)) /\ g /\ h /\ i) ==>
   a /\ b /\ c /\ d /\ e /\ f /\ (!cx bt. B cx bt) /\ g /\ h /\ i
 Proof

@@ -234,7 +234,7 @@ Theorem locals_kept_pop_store:
   !func cenv es es' s0 u id b sz k w entry entry' hnew.
     local_ptrs_rel func cenv es.scopes s0 /\
     local_region cenv es.scopes s0 id b sz /\ k + 32 <= sz /\
-    dynarray_len_untupled cenv id k /\
+    dynarray_len_at cenv id k /\
     u.vs_memory = (mstore (b + k) w s0).vs_memory /\
     MAP FDOM es'.scopes = MAP FDOM es.scopes /\
     lookup_scopes id es.scopes = SOME entry /\
@@ -295,7 +295,7 @@ Theorem locals_kept_live_pop:
   !func cenv es es' s0 u id b sz k w entry entry' hnew path arr etv n.
     local_ptrs_rel func cenv es.scopes s0 /\
     local_region cenv es.scopes s0 id b sz /\ k + 32 <= sz /\
-    dynarray_len_untupled cenv id k /\
+    dynarray_len_at cenv id k /\
     u.vs_memory = (mstore (b + k) w s0).vs_memory /\
     MAP FDOM es'.scopes = MAP FDOM es.scopes /\
     lookup_scopes id es.scopes = SOME entry /\

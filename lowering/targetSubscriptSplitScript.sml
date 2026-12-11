@@ -1218,7 +1218,7 @@ Theorem target_subscript_typed_outcome[local]:
   (!H tr slot tv. valid_horizon cx st0 H es.storage_trace /\
      pv = PlaceR (StoragePlace tr slot tv) ==>
      storage_read_live H tr (get_storage cx es tr) slot tv) /\
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\
   well_formed_vtype (get_tenv cx) vt /\
   evaluate_type (get_tenv cx) (expr_type e) = SOME itv /\ value_has_type itv key /\
   expr_sim_inv cenv cx env es /\
@@ -1304,7 +1304,7 @@ Theorem target_subscript_source_readiness[local]:
   eval_base_place cx bt es = (INL pv,mid) /\
   bind (eval_expr cx e) (read_result cx) mid = (res,fin) /\
   target_post H ctx func cenv cx es0 sa sn s0 fin pv bvt rb s /\
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\
   valid_horizon cx st0 H mid.storage_trace ==>
   (!id path. pv = PlaceR (MemoryPlace id path) ==>
     ?entry av. lookup_scopes id fin.scopes = SOME entry /\
@@ -1421,7 +1421,7 @@ Theorem target_subscript_continuation:
        lookup_scopes id ee.scopes = SOME entry /\
        evaluate_subscripts entry.type entry.value path = INL v)) /\
   type_place_target env bt = SOME bvt /\
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
   lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
   target_subscript_suffix cenv e rb ix sn = (op,sb) /\
@@ -1618,7 +1618,7 @@ Theorem target_subscript_local_live_continuation:
     expr_vv_case nocalls ctx func cenv cx e) /\
   target_root bt = NameTarget id /\
   type_place_target env bt = SOME bvt /\
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
   lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
   target_subscript_suffix cenv e rb ix sn = (op,sb) /\
@@ -1665,7 +1665,7 @@ Theorem target_subscript_local_pop_continuation:
     expr_vv_case nocalls ctx func cenv cx e) /\
   target_root bt = NameTarget id /\
   type_place_target env bt = SOME bvt /\
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\
   compile_get_target_ptr compile_expr cenv bt sa = (rb,sm) /\
   lower_value compile_expr cenv (expr_type e) e sm = (ix,sn) /\
   target_subscript_suffix cenv e rb ix sn = (op,sb) /\
@@ -1764,7 +1764,7 @@ QED
 Theorem target_subscript_literal_mapping_outcome[local]:
   target_pre cenv cx env (SubscriptTarget bt e) es /\
   type_place_target env bt = SOME bvt /\
-  subscript_vtype bvt (expr_type e) = SOME vt /\
+  subscript_vtype bvt e = SOME vt /\
   SND (SND rb) = SOME (MapPT kt mvt) /\ is_bytestring_type kt /\
   bytestring_literal_hash e = SOME h /\
   compile_mapping_subscript (FST rb) (Lit h) sm = (dst,sb) /\
@@ -1888,7 +1888,7 @@ Proof
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     metis_tac[target_subscript_base_admissible] >>
   `?bvt. type_place_target env bt = SOME bvt /\
-          subscript_vtype bvt (expr_type e) = SOME vt` by
+          subscript_vtype bvt e = SOME vt` by
     fs[type_place_target_SubscriptTarget] >>
   drule target_subscript_compile_decompose >>
   disch_then (qx_choosel_then [`rb`, `sm`] (map_every assume_tac o CONJUNCTS)) >>
@@ -1973,7 +1973,7 @@ Proof
   `gas_admissible (eval_base_place cx bt) target_res_ok es` by
     metis_tac[target_subscript_base_admissible] >>
   `?bvt. type_place_target env bt = SOME bvt /\
-          subscript_vtype bvt (expr_type e) = SOME vt` by
+          subscript_vtype bvt e = SOME vt` by
     fs[type_place_target_SubscriptTarget] >>
   drule target_subscript_compile_decompose >>
   disch_then (qx_choosel_then [`rb`, `sm`] (map_every assume_tac o CONJUNCTS)) >>
