@@ -19,12 +19,17 @@ Proof
   metis_tac[pairTheory.PAIR, pairTheory.SND]
 QED
 
-Theorem append_source_children_trace[local]:
-  (SND (eval_stmt cx (Append target e) es)).storage_trace =
+Triviality array_mutation_child_trace:
+  (!p v st. (SND (mutate p v st)).storage_trace = st.storage_trace) ==>
+  (SND (bind (eval_target_reference cx target) (\(pv,ancestors).
+    bind (get_place pv) (\p. bind (eval_expr cx e) (\tv.
+      bind (read_result cx tv) (\v.
+        ignore_bind (if target_argument_rechecks cx target e then
+          recheck_target_indices cx ancestors else return ()) (mutate p v))))) es)).storage_trace =
   (SND (bind (eval_target_place cx target)
     (\p. bind (eval_expr cx e) (read_result cx)) es)).storage_trace
 Proof
-  simp[Once evaluate_def, eval_target_place_eq, eval_base_place_def, bind_def] >>
+  strip_tac >> simp[eval_target_place_eq, eval_base_place_def, bind_def] >>
   Cases_on `eval_target_reference cx target es` >>
   rename1 `eval_target_reference cx target es = (ref_res,ref_st)` >>
   Cases_on `ref_res` >> simp[bind_def, return_def] >>
@@ -52,6 +57,17 @@ Proof
   Cases_on `recheck_res` >> gvs[ignore_bind_def, bind_def] >>
   rename1 `get_place captured0 ref_st = (INL p,place_st)` >>
   Cases_on `append_place cx p v read_st` >>
+  drule append_place_trace_unchanged >> simp[]
+QED
+
+Theorem append_source_children_trace[local]:
+  (SND (eval_stmt cx (Append target e) es)).storage_trace =
+  (SND (bind (eval_target_place cx target)
+    (\p. bind (eval_expr cx e) (read_result cx)) es)).storage_trace
+Proof
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [evaluate_def])) >>
+  irule array_mutation_child_trace >>
+  rpt gen_tac >> Cases_on `append_place cx p v st` >>
   drule append_place_trace_unchanged >> simp[]
 QED
 
@@ -91,4 +107,27 @@ Proof
   qpat_assum `!marks p mid G1 tn1 t. _ ==> _ /\ _`
     (qspecl_then [`marks`,`v`,`mid`,`G1`,`tn1`,`t`] mp_tac) >>
   simp[]
+QED
+
+Theorem gas_prefix_full_extend_children:
+  gas_prefix_full P cx st0 (eval_stmt cx (Extend target e)) (es,s,G,tn) <=>
+  gas_prefix_full P cx st0
+    (bind (eval_target_place cx target) (\p. eval_expr cx e)) (es,s,G,tn)
+Proof
+  irule gas_prefix_full_trace_cong >> gen_tac >>
+  `(SND (eval_stmt cx (Extend target e) st)).storage_trace =
+   (SND (bind (eval_target_place cx target)
+      (\p. bind (eval_expr cx e) (read_result cx)) st)).storage_trace` by
+    (CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [evaluate_def])) >>
+     irule array_mutation_child_trace >>
+     qx_genl_tac [`p`,`v`,`before_finish`] >>
+     Cases_on `extend_array_place cx p v before_finish` >>
+     drule extend_array_place_trace_unchanged >> simp[]) >>
+  simp[bind_def] >> Cases_on `eval_target_place cx target st` >>
+  rename1 `eval_target_place cx target st = (res,mid)` >>
+  Cases_on `res` >> simp[bind_def] >>
+  Cases_on `eval_expr cx e mid` >> rename1 `eval_expr cx e mid = (res,after_rhs)` >>
+  Cases_on `res` >> simp[bind_def] >>
+  rename1 `eval_expr cx e mid = (INL raw,after_rhs)` >>
+  Cases_on `read_result cx raw after_rhs` >> drule read_result_state >> simp[]
 QED
