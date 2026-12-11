@@ -1015,8 +1015,8 @@ Theorem add_toplevel_static_maps_bare_globals_sound:
   (?vis id typ init.
      tl = VariableDecl vis Immutable id typ init /\
      k = (src,id) /\ ty = typ) \/
-  (?vis e id typ init.
-     tl = VariableDecl vis (Constant e) id typ init /\
+  (?vis e gb id typ init.
+     tl = VariableDecl vis (Constant e gb) id typ init /\
      k = (src,id) /\ ty = typ)
 Proof
   Cases_on `tl` >>
@@ -1077,8 +1077,8 @@ Theorem add_module_static_maps_bare_globals_sound:
   (?tl vis id typ init.
      MEM tl tls /\ tl = VariableDecl vis Immutable id typ init /\
      k = (src,id) /\ ty = typ) \/
-  (?tl vis e id typ init.
-     MEM tl tls /\ tl = VariableDecl vis (Constant e) id typ init /\
+  (?tl vis e gb id typ init.
+     MEM tl tls /\ tl = VariableDecl vis (Constant e gb) id typ init /\
      k = (src,id) /\ ty = typ)
 Proof
   qid_spec_tac `art` >> Induct_on `tls` >- rw[add_module_static_maps_def] >>
@@ -1142,8 +1142,8 @@ Theorem add_contract_static_maps_bare_globals_sound:
   (?src tls tl vis id typ init.
      MEM (src,tls) mods /\ MEM tl tls /\ tl = VariableDecl vis Immutable id typ init /\
      k = (src,id) /\ ty = typ) \/
-  (?src tls tl vis e id typ init.
-     MEM (src,tls) mods /\ MEM tl tls /\ tl = VariableDecl vis (Constant e) id typ init /\
+  (?src tls tl vis e gb id typ init.
+     MEM (src,tls) mods /\ MEM tl tls /\ tl = VariableDecl vis (Constant e gb) id typ init /\
      k = (src,id) /\ ty = typ)
 Proof
   qid_spec_tac `art` >> Induct_on `mods` >- rw[] >>
@@ -1205,8 +1205,8 @@ Theorem build_contract_type_artifact_bare_globals_sound:
   (?ts vis id_str init.
      ALOOKUP mods src = SOME ts /\ MEM (VariableDecl vis Immutable id_str ty init) ts /\
      id = id_str) \/
-  (?ts vis e id_str init.
-     ALOOKUP mods src = SOME ts /\ MEM (VariableDecl vis (Constant e) id_str ty init) ts /\
+  (?ts vis e gb id_str init.
+     ALOOKUP mods src = SOME ts /\ MEM (VariableDecl vis (Constant e gb) id_str ty init) ts /\
      id = id_str)
 Proof
   rw[build_contract_type_artifact_def] >>
@@ -1372,7 +1372,7 @@ Proof
 QED
 
 Theorem is_bare_global_decl_MEM_Constant[local]:
-  MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
   is_bare_global_decl id ts
 Proof
   Induct_on `ts` >- rw[is_bare_global_decl_def] >>
@@ -1439,7 +1439,7 @@ QED
 Theorem distinct_toplevel_keys_no_tail_Constant_same_id[local]:
   ALL_DISTINCT
     (FLAT (MAP (toplevel_vtype_keys_toplevel (src : num option)) (h::ts))) /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts /\
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts /\
   MEM ((src : num option),id)
       (toplevel_vtype_keys_toplevel src h) ==>
   F
@@ -1493,7 +1493,7 @@ QED
 
 Theorem find_var_decl_by_name_NONE_Constant:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (src : num option)) ts)) /\
-  MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
   find_var_decl_by_name id ts = NONE
 Proof
   Induct_on `ts` >- rw[find_var_decl_by_name_def] >>
@@ -1697,7 +1697,7 @@ Proof
 QED
 
 Theorem add_toplevel_static_maps_bare_globals_complete_Constant[local]:
-  FLOOKUP (add_toplevel_static_maps F src (VariableDecl vis (Constant e) id ty init) art).cta_bare_globals
+  FLOOKUP (add_toplevel_static_maps F src (VariableDecl vis (Constant e gb) id ty init) art).cta_bare_globals
     (src,id) = SOME ty
 Proof
   rw[add_toplevel_static_maps_def, FLOOKUP_UPDATE]
@@ -1751,7 +1751,7 @@ QED
 
 Theorem add_module_static_maps_bare_globals_complete_Constant[local]:
   ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (src : num option)) tls)) /\
-  MEM (VariableDecl vis (Constant e) id ty init) tls ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) tls ==>
   FLOOKUP (add_module_static_maps F src tls art).cta_bare_globals (src,id) = SOME ty
 Proof
   qid_spec_tac `art` >>
@@ -1822,7 +1822,7 @@ QED
 
 Theorem fold_static_maps_constant_complete[local]:
   ALL_DISTINCT (contract_keys toplevel_vtype_keys_toplevel mods) /\ MEM (src,tls) mods /\
-  MEM (VariableDecl vis (Constant e) id ty init) tls ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) tls ==>
   FLOOKUP (FOLDL (\art (src,tls). add_module_static_maps F src tls art) art mods).cta_bare_globals
     (src,id) = SOME ty
 Proof
@@ -1848,7 +1848,7 @@ QED
 
 Theorem add_contract_static_maps_bare_globals_complete_MEM_Constant[local]:
   contract_namespaces_ok F mods /\ MEM (src,tls) mods /\
-  MEM (VariableDecl vis (Constant e) id ty init) tls ==>
+  MEM (VariableDecl vis (Constant e gb) id ty init) tls ==>
   FLOOKUP (FOLDL (\art (src,tls). add_module_static_maps F src tls art) art mods).cta_bare_globals
     (src,id) = SOME ty
 Proof
@@ -1860,7 +1860,7 @@ Theorem build_contract_type_artifact_bare_globals_complete:
   contract_namespaces_ok F mods /\
   ALOOKUP mods src = SOME ts /\
   MEM (VariableDecl vis mut id ty init) ts /\
-  (mut = Immutable \/ ?e. mut = Constant e) ==>
+  (mut = Immutable \/ ?e gb. mut = Constant e gb) ==>
   FLOOKUP (build_contract_type_artifact F mods).cta_bare_globals
     (src,id) = SOME ty
 Proof
@@ -2065,7 +2065,7 @@ QED
 Theorem var_allocated_bare_global:
   contract_namespaces_ok F mods /\ ALOOKUP mods (src : num option) = SOME ts /\
   MEM (VariableDecl vis mut id ty init) ts /\
-  (mut = Immutable \/ ?e. mut = Constant e) ==>
+  (mut = Immutable \/ ?e gb. mut = Constant e gb) ==>
   var_allocated layouts addr mods (src,id)
 Proof
   strip_tac >>
@@ -2386,7 +2386,7 @@ Proof
       irule contract_namespaces_ok_module_toplevel_vtype_keys >>
       metis_tac[ALOOKUP_MEM]) >>
     metis_tac[]) >>
-  `check_toplevel_decl mods art src (VariableDecl vis (Constant e) id ty init)` by
+  `check_toplevel_decl mods art src (VariableDecl vis (Constant e gb) id ty init)` by
     metis_tac[check_contract_toplevel_decl_MEM] >>
   gvs[check_toplevel_decl_def] >>
   metis_tac[assignable_type_not_NoneT]
@@ -2597,7 +2597,7 @@ Theorem check_contract_bare_global_toplevel_vtype:
   check_contract mode (checker_layouts : ('checker_addr, ((num option # string), num) alist # ((num option # string), num) alist) alist) checker_addr mods = SOME art /\
   ALOOKUP mods src = SOME ts /\
   MEM (VariableDecl vis mut id ty init) ts /\
-  (mut = Immutable \/ ?e. mut = Constant e) ==>
+  (mut = Immutable \/ ?e gb. mut = Constant e gb) ==>
   FLOOKUP art.cta_toplevel_vtypes (src,id) = SOME (Type ty)
 Proof
   strip_tac >>
@@ -2646,7 +2646,7 @@ Proof
       >- (qexists `src` >>
           irule contract_namespaces_ok_module_toplevel_vtype_keys >>
           metis_tac[ALOOKUP_MEM]) >> metis_tac[]) >>
-  `check_toplevel_decl mods art src (VariableDecl vis (Constant e) id ty init)` by
+  `check_toplevel_decl mods art src (VariableDecl vis (Constant e gb) id ty init)` by
     (drule check_contract_toplevel_decl_MEM_checked >>
          disch_then irule >> metis_tac[]) >>
   gvs[check_toplevel_decl_def] >> metis_tac[assignable_type_not_NoneT]

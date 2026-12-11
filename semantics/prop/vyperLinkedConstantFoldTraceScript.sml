@@ -8,7 +8,7 @@ Theorem constants_fold_module_key_origin[local]:
   !mods imms src ts acc out id.
     constants_fold_module mods imms src ts acc = SOME out /\ id IN FDOM out ==>
     id IN FDOM acc \/
-    ?vis e ty init. MEM (VariableDecl vis (Constant e) id ty init) ts
+    ?vis e gb ty init. MEM (VariableDecl vis (Constant e gb) id ty init) ts
 Proof
   ho_match_mp_tac constants_fold_module_ind >>
   rw[constants_fold_module_def] >>
