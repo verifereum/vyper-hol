@@ -40,10 +40,12 @@ End
    compilation step may keep the witnesses by using only its enclosing
    loop targets and labels fresh at that step. *)
 Definition emits_dalloca_regions_def:
-  emits_dalloca_regions window lc m <=>
+  emits_dalloca_regions window ce lc m <=>
     !st x st'. compile_state_ok st /\ m st = (x,st') /\
       EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
         (get_successors i)) (state_insts st) /\
+      (!lbl. ce.ce_ctor_exit_label = SOME lbl ==>
+        lbl NOTIN compiler_labels_future st.cs_next_label) /\
       (case lc of NoLoop => T
        | InLoop brk cont =>
            brk NOTIN compiler_labels_future st.cs_next_label /\
