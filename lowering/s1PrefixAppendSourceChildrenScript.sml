@@ -131,3 +131,17 @@ Proof
   rename1 `eval_expr cx e mid = (INL raw,after_rhs)` >>
   Cases_on `read_result cx raw after_rhs` >> drule read_result_state >> simp[]
 QED
+
+Theorem eval_target_place_success_reference:
+  eval_target_place cx target es = (INL p,mid) ==>
+  ?pv ancestors st.
+    eval_target_reference cx target es = (INL (pv,ancestors),st) /\
+    get_place pv st = (INL p,mid)
+Proof
+  simp[eval_target_place_eq, eval_base_place_def] >>
+  Cases_on `eval_target_reference cx target es` >>
+  rename1 `eval_target_reference cx target es = (res,st)` >>
+  Cases_on `res` >> simp[bind_def, return_def] >>
+  rename1 `eval_target_reference cx target es = (INL captured,st)` >>
+  Cases_on `captured` >> simp[bind_def, return_def]
+QED
