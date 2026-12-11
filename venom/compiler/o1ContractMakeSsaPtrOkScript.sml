@@ -9,7 +9,7 @@ Ancestors
   makeSsaCurrentCfg makeSsaCurrentOrigin makeSsaCurrentWfSsa
   makeSsaCurrentInputOk makeSsaCurrentNonDegenerate
   allocaRemapSSA mem2varBlockSimHelpers
-  venomWfProps fmpRestoreCheck
+  venomWfProps fmpRestoreCheck fmpRestoreEraseProps makeSsaCurrentRestore
 
 Definition mssa_inst_origin_def:
   mssa_inst_origin orig fn inst' <=>
@@ -1023,13 +1023,6 @@ Proof
   qpat_x_assum `ops'.iao_ofst = _` (fn th => rewrite_tac [th])
 QED
 
-(* Proof before the SETFMP redraft - scratch break count, job 1995101 proof
-Proof
-  rewrite_tac [fn_ptr_ok_def] >> strip_tac >>
-  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> MEMTOP /\ _`
-    drule >> simp[]
-QED
-*)
 Theorem mssa_ok_inst:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) ==>
   (inst.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
@@ -1056,28 +1049,6 @@ Proof
   qpat_x_assum `!inst ops v. _` drule_all >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, c2 replay 2008203 drule_all mssa_renamed_use
-Proof
-  strip_tac >>
-  qpat_x_assum `mssa_inst_origin _ _ _`
-    (strip_assume_tac o REWRITE_RULE [mssa_inst_origin_def])
-  >- (drule_all mssa_ok_inst >> strip_tac >>
-      drule_all mssa_renamed_use >> strip_tac >>
-      qpat_x_assum `MAP _ inst'.inst_operands = _` (SUBST_ALL_TAC o SYM) >>
-      qpat_x_assum `inst'.inst_opcode = _` (SUBST_ALL_TAC o SYM) >>
-      rpt conj_tac
-      >- first_assum ACCEPT_TAC
-      >- first_assum ACCEPT_TAC
-      >- first_assum ACCEPT_TAC
-      >- first_assum ACCEPT_TAC
-      >- first_assum ACCEPT_TAC
-      >- first_assum ACCEPT_TAC
-      >- (rpt strip_tac >> metis_tac[mssa_map_var_mem])
-      >- (rpt strip_tac >> metis_tac[mssa_map_var_mem, mssa_map_label_member])
-      >> first_assum ACCEPT_TAC)
-  >> gvs[ptr_use_ok_def, is_pointer_preserving_op_def]
-QED
-*)
 Theorem mssa_target_inst:
   fn_ptr_ok P fn /\ mssa_inst_origin orig fn inst' /\
   (!v. MEM (Var v) inst'.inst_operands ==>
@@ -1093,7 +1064,19 @@ Theorem mssa_target_inst:
    !l. ~MEM (Label l) inst'.inst_operands) /\
   ptr_use_ok P pv' inst')
 Proof
-  cheat
+  strip_tac >>
+  qpat_x_assum `mssa_inst_origin _ _ _`
+    (strip_assume_tac o REWRITE_RULE [mssa_inst_origin_def])
+  >- (Cases_on `inst.inst_opcode = SETFMP`
+      >- (drule_all mssa_ok_inst >> simp[]) >>
+      disj2_tac >> drule_all fn_ptr_ok_non_setfmp >> strip_tac >>
+      drule_all mssa_renamed_use >> strip_tac >>
+      qpat_x_assum `MAP _ inst'.inst_operands = _` (SUBST_ALL_TAC o SYM) >>
+      qpat_x_assum `inst'.inst_opcode = _` (SUBST_ALL_TAC o SYM) >>
+      asm_rewrite_tac[] >> conj_tac
+      >- (rpt strip_tac >> metis_tac[mssa_map_var_mem])
+      >> (rpt strip_tac >> metis_tac[mssa_map_var_mem, mssa_map_label_member]))
+  >> gvs[ptr_use_ok_def, is_pointer_preserving_op_def]
 QED
 
 Theorem mssa_phi_output_pv:
@@ -1248,7 +1231,54 @@ Proof
       metis_tac[listTheory.MEM])
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+Theorem make_ssa_current_fn_pre_fmp_syntax_ok:
+  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  first_block_no_preds fn /\ first_block_no_phi fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') /\ pre_fmp_syntax_ok fn ==>
+  pre_fmp_syntax_ok fn'
+Proof
+  strip_tac >>
+  drule_all mssa_origin >> strip_tac >>
+  drule_all mssa_wf_ssa >> strip_tac >>
+  irule pre_fmp_syntax_ok_intro >> rpt strip_tac >>
+  `i.inst_opcode <> PHI /\ i.inst_opcode <> NOP /\ i.inst_opcode <> ASSIGN` by
+    (rpt strip_tac >> fs[pre_fmp_opcode_def]) >>
+  `?src. MEM src (fn_insts fn) /\ src.inst_opcode = i.inst_opcode /\
+    MAP orig i.inst_outputs = src.inst_outputs /\
+    MAP (\op. case op of Var u => Var (orig u) | _ => op) i.inst_operands =
+      src.inst_operands` by
+    (qpat_x_assum `!ins. MEM ins (fn_insts fn') ==> _` drule >>
+     simp[mssa_inst_origin_def] >> metis_tac[]) >>
+  `i.inst_opcode = SETFMP` by metis_tac[pre_fmp_syntax_ok_opcode] >>
+  `src.inst_opcode = SETFMP` by simp[] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `?w. i.inst_operands = [Var w]` by
+    (Cases_on `i.inst_operands` >> fs[] >>
+     rename1 `_ = h::t` >> Cases_on `h` >> gvs[]) >>
+  `i.inst_outputs = []` by fs[] >>
+  `MEM (Var w) i.inst_operands` by simp[] >>
+  drule_all make_ssa_current_fn_restore_alloc >> strip_tac >>
+  rename1 `di.inst_opcode = DALLOCA` >>
+  `mssa_inst_origin orig fn di` by metis_tac[] >>
+  `di.inst_outputs = [w]` by
+    (mp_tac (Q.INST [`inst'` |-> `di`] mssa_root_output) >>
+     simp[] >> strip_tac >> gvs[]) >>
+  simp[] >> qexists_tac `di` >> asm_rewrite_tac[] >>
+  `LENGTH (FILTER (\j. MEM w j.inst_outputs) (fn_insts fn')) <= 1` by
+    (irule ssa_outputs_single_def >> fs[wf_ssa_def, ssa_form_def]) >>
+  `MEM di (FILTER (\j. MEM w j.inst_outputs) (fn_insts fn'))` by simp[listTheory.MEM_FILTER] >>
+  Cases_on `FILTER (\j. MEM w j.inst_outputs) (fn_insts fn')` >>
+  gvs[] >> rename1 `SUC (LENGTH rest) <= 1` >>
+  `LENGTH rest = 0` by decide_tac >> fs[]
+QED
+
+Theorem make_ssa_current_fn_ptr_ok:
+  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  first_block_no_preds fn /\ first_block_no_phi fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') /\ fn_ptr_ok P fn ==>
+  fn_ptr_ok P fn' /\ fn_ptr_ok P (reachable_fn fn')
 Proof
   strip_tac >>
   `reachable_fn fn' = fn'` by
@@ -1274,19 +1304,14 @@ Proof
       `mssa_inst_origin orig fn inst` by metis_tac[] >>
       `!v. MEM (Var v) inst.inst_operands ==>
            (v IN fn_pv P fn' <=> orig v IN fn_pv P fn)` by metis_tac[] >>
-      drule_all mssa_target_inst >> disch_then ACCEPT_TAC)
+      Cases_on `inst.inst_opcode = SETFMP`
+      >- (`pre_fmp_syntax_ok fn` by
+            (drule_all mssa_target_inst >> simp[]) >>
+          disj1_tac >> simp[] >>
+          drule_all make_ssa_current_fn_pre_fmp_syntax_ok >> simp[]) >>
+      drule_all mssa_target_inst >> asm_rewrite_tac[])
   >- (irule mssa_affine >> metis_tac[])
   >- (irule mssa_phi_all_var >> metis_tac[])
   >- (rpt strip_tac >> drule_at Any mssa_write_disjoint >> metis_tac[]) >>
   rpt strip_tac >> irule mssa_pv_definition >> metis_tac[]
-QED
-*)
-Theorem make_ssa_current_fn_ptr_ok:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
-  first_block_no_preds fn /\ first_block_no_phi fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  make_ssa_current_fn s fn = (fn',s') /\ fn_ptr_ok P fn ==>
-  fn_ptr_ok P fn' /\ fn_ptr_ok P (reachable_fn fn')
-Proof
-  cheat
 QED
