@@ -2,9 +2,11 @@
    Restoring at a control point is a zero-step normalization. *)
 Theory fmpStageCoverFramePoint
 Ancestors
+  fmpStageRelWithMarks
+  fmpStageCoverNormalize
   fmpStageBlockSimCode
   fmpCoverInvokeIndex
-  fmpStageCoverInv fmpStageCoverMem fmpStageFmpSteps fmpStageOpBase
+  fmpStageCoverInv fmpStageCoverMem fmpStageFmpStepsRestoreIdle fmpStageOpBase
   fmpStageControl fmpStageRel lowerDloadPtrRawReachable
   o1ContractSimplifyCfgSrcFrame o1PassLift o1PassContract ptrDiscipline
   contextCodegenRel codegenRel fmpStepLayout fmpReclaimDefs
@@ -14,7 +16,7 @@ Ancestors
 Theorem fmp_cov_of_point:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\ active_inst fn' ti t ==>
@@ -29,18 +31,20 @@ Proof
   drule_all scfg_frame_reachable_entry_root >> strip_tac >>
   `~s.vs_halted` by
     (drule supply_frame_reach_not_halted >> fs[fn_entry_state_def]) >>
+  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   drule_all active_inst_block_lookup >> strip_tac >>
-  simp[fmp_cov_def] >> disj1_tac >>
-  qexistsl [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `sm`, `lo`,
-            `t`, `ts`, `F`] >>
+  irule fmp_cov_from_endpoint >>
+  conj_tac >- (qexists_tac `rpolicy` >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`G`,`PG`,`bb`,`fn`,`inst`,`lo`,`F`,
+                `s`,`sm`,`stk`,`tn`,`ts`,`t`] >>
   fs[fmp_target_run_def, run_insts_def, get_instruction_def]
 QED
 
 Theorem fmp_cov_of_initial_prefix:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo u ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   fmp_cov_stack C' stk ts stk' /\
@@ -69,14 +73,16 @@ Proof
      qpat_assum `!k. fmp_target_run _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [fmp_target_run_def] o Q.SPEC `0`) >>
      gvs[update_var_def, venom_state_component_equality]) >>
-  pure_rewrite_tac[fmp_cov_def] >> disj1_tac >>
-  qexistsl_tac [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`,
-                `sm`, `lo`, `u`, `ts`, `F`, `bb`] >>
-  simp[] >>
-  Cases_on `n = 0` >> gvs[] >>
-  `n = 1` by decide_tac >> gvs[] >>
+  `u.vs_inst_idx - t.vs_inst_idx = n` by decide_tac >>
+  `t.vs_inst_idx <= u.vs_inst_idx` by decide_tac >>
+  irule fmp_cov_from_endpoint >>
+  conj_tac >- (qexists_tac `rpolicy` >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`G`,`PG`,`bb`,`fn`,`inst`,`lo`,`F`,
+                `s`,`sm`,`stk`,`tn`,`ts`,`u`] >> simp[] >>
   rpt strip_tac >>
-  `i = t.vs_inst_idx` by decide_tac >>
+  `i = t.vs_inst_idx /\ 0 < n` by decide_tac >>
+  qpat_x_assum `n = 0 \/ _` strip_assume_tac
+  >- fs[] >>
   gvs[get_instruction_def, fmp_inserted_op_def, mk_inst_def]
 QED
 
@@ -86,8 +92,8 @@ Theorem fmp_cov_control_raw[local]:
   MEM ti.inst_opcode [JMP; JNZ; DJMP; INVOKE; RET; RETFMP; DRET] ==>
   ?stk PG G tn fn inst s sm lo ts restored.
     frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    ~s.vs_halted /\
-    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
+    ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
+    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
       stk PG G tn fn s lo t ts /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     fmp_cov_stack C' stk ts stk'
@@ -102,6 +108,7 @@ Proof
           qpat_x_assum `t1 = t` SUBST_ALL_TAC >>
           qexistsl [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `sm`, `lo`, `ts`, `restored`] >>
           asm_rewrite_tac[]) >>
+      drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
       drule_all fmp_cov_target_labels >> strip_tac >>
       drule_all active_inst_block_lookup >> strip_tac >>
       qpat_x_assum `!i. _ <= i /\ _ ==> _` (qspec_then `t.vs_inst_idx` mp_tac) >>
@@ -199,7 +206,9 @@ Proof
           qpat_x_assum `ti = _` SUBST1_TAC >> simp[]) >>
       `MEM (EL idx bb.bb_instructions).inst_opcode [DALLOCA; RETPC_PARAM]` by
         (qpat_assum `inst = _` (SUBST1_TAC o SYM) >> fs[]) >>
-      `pos idx + r < pos (SUC idx)` by simp[Abbr `pos`, Abbr `r`, fmp_cov_tidx_lt] >>
+      `pos idx + r < pos (SUC idx)` by
+        (qunabbrev_tac `pos` >> qunabbrev_tac `r` >>
+         irule (cj 1 fmp_cov_tidx_lt) >> fs[MEM]) >>
       `?b. lookup_block lbl fn'.fn_blocks = SOME b /\
            pos idx + r < LENGTH b.bb_instructions /\
            fmp_inserted_op (EL (pos idx + r) b.bb_instructions).inst_opcode` by
@@ -218,12 +227,18 @@ Proof
       simp[NoAsms, fmp_inserted_op_def, DISJ_IMP_THM]) >>
   `~MEM inst.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
     (qpat_assum `~(MEM inst.inst_opcode _ \/ _)` mp_tac >> simp[NoAsms]) >>
+  `bb_well_formed bb` by
+    (`o1_fn_shape C fn` by fs[fmp_stage_ctx_def, o1_ctx_shape_def, EVERY_MEM] >>
+     fs[o1_fn_shape_def, wf_function_def] >>
+     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
   `?b j. lookup_block lbl fn'.fn_blocks = SOME b /\ j = pos idx + r /\
           j < LENGTH b.bb_instructions /\ EL j b.bb_instructions = inst` by
     (qunabbrev_tac `r` >> qunabbrev_tac `pos` >> qunabbrev_tac `plan` >>
      qpat_assum `inst = _` SUBST1_TAC >>
      irule fmpStageOpCodeTheory.fmp_stage_kept_inst_at >>
-     rpt conj_tac >> TRY (qexists_tac `runner`) >> gvs[]) >>
+     qpat_assum `inst = EL idx bb.bb_instructions`
+       (fn th => pure_rewrite_tac[GSYM th]) >>
+     fs[MEM] >> qexists_tac `runner` >> first_assum ACCEPT_TAC) >>
   `ti = EL j b.bb_instructions` by (asm "target_fetch" irule >> simp[]) >>
   metis_tac[]
 QED
@@ -374,7 +389,7 @@ Theorem fmp_cov_control_point:
   ?stk PG G tn fn inst s sm lo ts.
     frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
     ~s.vs_halted /\
-    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
       stk PG G tn fn s lo t ts /\
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     fmp_cov_stack C' stk ts stk' /\
@@ -382,6 +397,11 @@ Theorem fmp_cov_control_point:
     (ti.inst_opcode <> INVOKE ==> inst = ti)
 Proof
   strip_tac >> drule_all fmp_cov_control_raw >> strip_tac >>
+  drule_all fmp_stage_rel_with_marks_imp >> strip_tac >>
+  `pre_fmp_opcode inst.inst_opcode` by
+    (drule_all fmpStageOpCodeTheory.fmp_stage_active_facts >>
+     disch_then (mp_tac o CONJUNCT1) >>
+     qpat_assum `inst.inst_opcode <> SETFMP` (fn th => simp_tac bool_ss [th])) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   drule_all fmp_cov_target_labels >> strip_tac >>
   `ALL_DISTINCT (fn_labels fn)` by fs[o1_fn_shape_def, wf_function_def] >>
@@ -394,15 +414,15 @@ Proof
   `s.vs_inst_idx < LENGTH bb.bb_instructions /\
    inst = EL s.vs_inst_idx bb.bb_instructions` by
     fs[get_instruction_def, AllCaseEqs()] >>
-  `fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  `fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
      stk PG G tn fn s lo t ts` by
     (Cases_on `restored` >- FIRST_ASSUM ACCEPT_TAC >>
-     qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+     qpat_x_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_with_marks_def]) >>
      FULL_SIMP_TAC bool_ss [optionTheory.SOME_11] >>
      qpat_x_assum `_ = (fn':ir_function)` SUBST_ALL_TAC >>
-     qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ F _ _ _ _ _ _ _`
-       (strip_assume_tac o SIMP_RULE bool_ss [fmp_frame_rel_def, LET_THM]) >>
+     qpat_x_assum `fmp_frame_rel_with_marks _ _ _ _ _ _ F _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE bool_ss [fmp_frame_rel_with_marks_def, LET_THM]) >>
      qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb`
        (fn th => RULE_ASSUM_TAC (SIMP_RULE bool_ss [th, optionTheory.option_case_def,
            arithmeticTheory.ADD_0]) >> assume_tac th) >>
@@ -465,21 +485,36 @@ Proof
         qpat_x_assum `MEM ti.inst_opcode _` mp_tac >>
         qpat_x_assum `fmp_inserted_op ti.inst_opcode` mp_tac >>
         simp[NoAsms, fmp_inserted_op_def, DISJ_IMP_THM]) >>
-     (* No plan entry: the idle constructor changes only the restore flag. *)
-     simp[fmp_stage_rel_def] >> reverse conj_tac >- (qexists_tac `floor` >> simp[]) >>
-     unabbrev_all_tac >> irule fmpStageFmpStepsRestoreIdleTheory.fmp_restore_idle_frame >>
-     asm_simp_tac bool_ss [GSYM fn_labels_def] >>
-     conj_tac
-     >- (rpt gen_tac >> disch_tac >>
-         qpat_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> _` drule >>
-         simp[]) >>
-     qexistsl_tac [`bb`, `ctx`, `infos`, `runner`] >>
-     qpat_x_assum `s.vs_current_bb = t.vs_current_bb` (SUBST1_TAC o SYM) >>
-     asm_simp_tac bool_ss []) >>
+     `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+       (fs[Abbr `lbl`] >>
+        metis_tac[venomExecProofsTheory.lookup_block_MEM,
+                  venomExecProofsTheory.lookup_block_label]) >>
+     simp[fmp_stage_rel_with_marks_def] >>
+     reverse conj_tac >- (qexists_tac `floor` >> simp[]) >>
+     simp[fmp_frame_rel_with_marks_def, LET_THM] >>
+     qexistsl_tac [`infos`, `ctx`, `runner`] >>
+     qpat_assum `lookup_block lbl fn.fn_blocks = SOME bb` (mk_asm "source_block") >>
+     qunabbrev_tac `pos` >> qunabbrev_tac `plan` >>
+     qunabbrev_tac `lbl` >> qunabbrev_tac `idx` >>
+     qpat_x_assum `s.vs_current_bb = t.vs_current_bb` (SUBST_ALL_TAC o SYM) >>
+     asm "source_block" (fn th => PURE_REWRITE_TAC [th, optionTheory.option_case_def]) >>
+     qpat_x_assum `MEM ti.inst_opcode _` kall_tac >>
+     Cases_on `fmp_stage_roots infos ctx fn` >> fs[]
+     >- (rpt strip_tac >> res_tac >> fs[]) >>
+     conj_tac >- (rpt strip_tac >> res_tac >> fs[]) >>
+     `SND (fmp_pop_at infos (strip_dalloca_restores fn)
+        (liveness_analyze (strip_dalloca_restores fn)) env
+        (s.vs_current_bb,fmp_erased_index bb.bb_instructions s.vs_inst_idx)
+        (EL s.vs_inst_idx bb.bb_instructions) st) = st.frs_stack` by
+       (qpat_assum `bb.bb_label = s.vs_current_bb` (fn th => pure_rewrite_tac[GSYM th]) >>
+        irule fmpStageFmpStepsRestoreIdleTheory.fmp_restore_idle_pop >>
+        simp[GSYM fn_labels_def] >> metis_tac[]) >>
+     simp[]) >>
   qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ restored _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _`
+    (assume_tac o MATCH_MP fmp_stage_rel_with_marks_imp) >>
   drule_all fmp_cov_frame_pos >> strip_tac >>
   qpat_assum `!bb. lookup_block _ _ = _ ==> _` (drule_then assume_tac) >>
-  `pre_fmp_opcode inst.inst_opcode` by fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
   `inst.inst_opcode = ti.inst_opcode /\ (ti.inst_opcode <> INVOKE ==> inst = ti)` by
     (irule fmp_stage_control_inst >> asm_simp_tac bool_ss [] >>
      qexistsl_tac [`C`,`C'`,`D`,`bb`,`bt`,`ctx`,`eom`,`fmp`,`fn`,`fn'`,
