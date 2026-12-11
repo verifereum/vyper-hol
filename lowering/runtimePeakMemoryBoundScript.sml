@@ -85,7 +85,15 @@ Proof
   simp[]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
+Theorem lower_vyper_runtime_unit_raw_headroom:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
+  initial_venom_state_rel tops am tx vi /\
+  vi.vs_fmp = vi.vs_initial_fmp /\ w2n vi.vs_initial_fmp < 2 ** 254 /\
+  LENGTH vi.vs_outcomes < 2 ** 64 /\
+  outcomes_accounts_typed (SOME vi.vs_outcomes) /\
+  LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64 ==>
+  !fn i s. raw_reachable vi unit.cu_context fn i s ==> dalloca_fmp_headroom i s
 Proof
   strip_tac >>
   `lowering_context_ok unit.cu_context` by
@@ -101,19 +109,5 @@ Proof
   `!fn. MEM fn unit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by
     fs[lowering_context_ok_def, EVERY_MEM] >>
   mp_tac (Q.INST [`ctx` |-> `unit.cu_context`] raw_headroom_from_dalloca_windows) >>
-  impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows_with_blueprint]) >>
   simp[]
-QED
-*)
-Theorem lower_vyper_runtime_unit_raw_headroom:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  source_typing_ok tops am tx /\ source_deployment_rel tops am tx /\
-  initial_venom_state_rel tops am tx vi /\
-  vi.vs_fmp = vi.vs_initial_fmp /\ w2n vi.vs_initial_fmp < 2 ** 254 /\
-  LENGTH vi.vs_outcomes < 2 ** 64 /\
-  outcomes_accounts_typed (SOME vi.vs_outcomes) /\
-  LENGTH vi.vs_call_ctx.cc_calldata < 2 ** 64 ==>
-  !fn i s. raw_reachable vi unit.cu_context fn i s ==> dalloca_fmp_headroom i s
-Proof
-  cheat
 QED

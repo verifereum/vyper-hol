@@ -81,27 +81,18 @@ Proof
   simp[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[zip_snd_mem]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
+Theorem classify_external_extend_free[local]:
+  runtime_extend_free source_tops /\
+  MEM (mut,nr,rr,name,args,ds,ret,ss) (FST (classify_functions source_tops)) ==>
+  ~EXISTS stmt_has_extend ss
 Proof
-  strip_tac >>
-  Cases_on `!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1` >>
-  fs[] >>
-  (simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
-  qx_gen_tac `e` >> PairCases_on `e` >> strip_tac >>
-  imp_res_tac classify_external_blueprint_free >>
-  imp_res_tac classify_external_builtin_arity >>
-  mp_tac (Q.INST [`mut` |-> `e0`, `nr` |-> `e1`, `rr` |-> `e2`,
-    `name` |-> `e3`, `args` |-> `e4`, `ds` |-> `e5`, `ret` |-> `e6`,
-    `fbody` |-> `e7`] dalloca_windows_external_env) >> (impl_tac >- simp[]) >> strip_tac >>
-  simp[package_external_fn_def, set_external_package_target_def,
-       runtime_external_package_windows_def] >>
-  irule dalloca_windows_external_function_body >>
-  rpt strip_tac >> irule dalloca_windows_packaged_stmts >> simp[] >>
-  qexists_tac `FST (SND (set_external_package_target target
-    (package_external_fn source_tops tr keys (e0,e1,e2,e3,e4,e5,e6,e7))))` >>
-  gvs[package_external_fn_def, set_external_package_target_def])
+  strip_tac >> drule classify_functions_external_source >> strip_tac >>
+  gvs[constSubstTheory.subst_consts_fn_def] >>
+  pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
+  metis_tac[runtime_extend_free_def, public_getter_has_no_extend,
+            function_visibility_distinct]
 QED
-*)
+
 Theorem dalloca_windows_packaged_externals[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -112,10 +103,34 @@ Theorem dalloca_windows_packaged_externals[local]:
     (MAP (set_external_package_target target o package_external_fn source_tops tr keys)
       (FST (classify_functions source_tops)))
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1` >>
+  fs[] >>
+  (simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF] >>
+  qx_gen_tac `e` >> PairCases_on `e` >> strip_tac >>
+  drule_all_then assume_tac classify_external_extend_free >>
+  imp_res_tac classify_external_blueprint_free >>
+  imp_res_tac classify_external_builtin_arity >>
+  mp_tac (Q.INST [`mut` |-> `e0`, `nr` |-> `e1`, `rr` |-> `e2`,
+    `name` |-> `e3`, `args` |-> `e4`, `ds` |-> `e5`, `ret` |-> `e6`,
+    `fbody` |-> `e7`] dalloca_windows_external_env) >> (impl_tac >- simp[]) >> strip_tac >>
+  simp[package_external_fn_def, set_external_package_target_def,
+       runtime_external_package_windows_def] >>
+  irule dalloca_windows_external_function_body >>
+  rpt strip_tac >> irule dalloca_windows_packaged_stmts >> fs[combinTheory.o_DEF] >>
+  qexists_tac `FST (SND (set_external_package_target target
+    (package_external_fn source_tops tr keys (e0,e1,e2,e3,e4,e5,e6,e7))))` >>
+  gvs[package_external_fn_def, set_external_package_target_def])
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
+Theorem dalloca_windows_packaged_groups[local]:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  runtime_extend_free source_tops /\
+  check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+    runtime_blueprint_free source_tops) ==>
+  EVERY (runtime_external_group_windows window)
+    (MAP (package_external_group source_tops target tr keys) (FST (classify_functions source_tops)))
 Proof
   strip_tac >>
   mp_tac (Q.INST [`target` |-> `target`, `tr` |-> `tr`, `keys` |-> `keys`]
@@ -127,6 +142,7 @@ Proof
   fs[] >>
   (simp[EVERY_MAP, EVERY_MEM] >>
   qx_gen_tac `e` >> PairCases_on `e` >> strip_tac >>
+  drule_all_then assume_tac classify_external_extend_free >>
   imp_res_tac classify_external_blueprint_free >>
   imp_res_tac classify_external_builtin_arity >>
   mp_tac (Q.INST [`mut` |-> `e0`, `nr` |-> `e1`, `rr` |-> `e2`,
@@ -137,7 +153,7 @@ Proof
       simp[runtime_external_group_windows_def]) >>
   simp[runtime_external_group_windows_def, package_external_fn_def,
        set_external_package_target_def] >> conj_tac
-  >- (rpt strip_tac >> irule dalloca_windows_packaged_stmts >> simp[] >>
+  >- (rpt strip_tac >> irule dalloca_windows_packaged_stmts >> fs[combinTheory.o_DEF] >>
       qexists_tac `FST (SND (set_external_package_target target
         (package_external_fn source_tops tr keys (e0,e1,e2,e3,e4,e5,e6,e7))))` >>
       gvs[package_external_fn_def, set_external_package_target_def]) >>
@@ -145,45 +161,7 @@ Proof
   fs[package_external_fn_def, set_external_package_target_def, EVERY_MEM] >>
   metis_tac[group_spec_default_mem])
 QED
-*)
-Theorem dalloca_windows_packaged_groups[local]:
-  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
-  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
-  runtime_extend_free source_tops /\
-  check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
-    runtime_blueprint_free source_tops) ==>
-  EVERY (runtime_external_group_windows window)
-    (MAP (package_external_group source_tops target tr keys) (FST (classify_functions source_tops)))
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >>
-  fs[] >> simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF, MEM_order_internals] >>
-  qx_gen_tac `e` >> PairCases_on `e` >> strip_tac >>
-  imp_res_tac classify_internal_builtin_arity >>
-  simp[package_internal_fn_def, set_internal_package_target_def] >>
-  irule dalloca_windows_internal_function >>
-  rpt strip_tac >> irule dalloca_windows_packaged_stmts >>
-  simp[GSYM LEFT_EXISTS_AND_THM] >>
-  qmatch_goalsub_abbrev_tac
-    `update_cenv_nonreentrant (base_env with <|ce_is_ctor := _; ce_raw_return := _|>) _ _ _ _` >>
-  qexists_tac `base_env` >>
-  simp[update_cenv_nonreentrant_def, Abbr `base_env`] >>
-  conj_tac
-  >- (conj_tac >- metis_tac[build_compile_env_builtin_arity] >>
-      disch_tac >>
-      qpat_assum `(?chunk. create_blueprint_dalloca_chunk chunk 1 /\ ~window chunk 1) ==> _`
-        (fn th => drule th >> strip_tac) >>
-      irule build_compile_env_blueprint_free >> metis_tac[]) >>
-  disch_tac >>
-  qpat_assum `(?chunk. create_blueprint_dalloca_chunk chunk 1 /\ ~window chunk 1) ==> _`
-    (fn th => drule th >> strip_tac) >>
-  drule_all classify_internal_blueprint_free >> simp[]
-QED
-*)
 Theorem dalloca_windows_packaged_internals:
   check_contract F layouts addr [(NONE, source_tops)] = SOME art /\
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -203,31 +181,34 @@ Theorem dalloca_windows_packaged_internals:
     (MAP (set_internal_package_target target o package_internal_fn source_tops tr keys ctor_mode ilen)
       (order_internals order (FST (SND (classify_functions source_tops)))))
 Proof
-  cheat
+  strip_tac >>
+  fs[] >> simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF, MEM_order_internals] >>
+  qx_gen_tac `e` >> PairCases_on `e` >> strip_tac >>
+  `~EXISTS stmt_has_extend e7` by
+    (gvs[MEM_classify_internal, constSubstTheory.subst_consts_fn_def] >>
+     RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM NOT_EXISTS]) >>
+     pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >> metis_tac[]) >>
+  imp_res_tac classify_internal_builtin_arity >>
+  simp[package_internal_fn_def, set_internal_package_target_def] >>
+  irule dalloca_windows_internal_function >>
+  rpt strip_tac >> irule dalloca_windows_packaged_stmts >>
+  fs[GSYM LEFT_EXISTS_AND_THM, combinTheory.o_DEF] >>
+  qmatch_goalsub_abbrev_tac
+    `update_cenv_nonreentrant (base_env with <|ce_is_ctor := _; ce_raw_return := _|>) _ _ _ _` >>
+  qexists_tac `base_env` >>
+  simp[update_cenv_nonreentrant_def, Abbr `base_env`] >>
+  conj_tac
+  >- (conj_tac >- metis_tac[build_compile_env_builtin_arity] >>
+      disch_tac >>
+      qpat_assum `(?chunk. create_blueprint_dalloca_chunk chunk 1 /\ ~window chunk 1) ==> _`
+        (fn th => drule th >> strip_tac) >>
+      irule build_compile_env_blueprint_free >> metis_tac[]) >>
+  disch_tac >>
+  qpat_assum `(?chunk. create_blueprint_dalloca_chunk chunk 1 /\ ~window chunk 1) ==> _`
+    (fn th => drule th >> strip_tac) >>
+  drule_all classify_internal_blueprint_free >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >>
-  Cases_on `!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1` >>
-  fs[] >>
-  (TRY (drule runtime_blueprint_free_internal >> strip_tac) >>
-  Cases_on `FST (SND (SND (classify_functions source_tops)))`
-  >- simp[package_fallback_fn_def, set_fallback_package_target_def] >>
-  rename1 `SOME src` >> PairCases_on `src` >>
-  imp_res_tac classify_fallback_blueprint_free >>
-  imp_res_tac classify_fallback_builtin_arity >>
-  imp_res_tac build_compile_env_blueprint_free >>
-  imp_res_tac build_compile_env_builtin_arity >>
-  simp[package_fallback_fn_def, set_fallback_package_target_def] >>
-  irule dalloca_windows_fallback_body >>
-  rpt strip_tac >> irule dalloca_windows_packaged_stmts >> simp[] >>
-  qexists_tac `build_compile_env source_tops External src0 src3 src4 src6 src7 tr` >>
-  Cases_on `src6 = NoneT` >>
-  gvs[update_cenv_ret_abi_def, update_cenv_nonreentrant_def] >>
-  metis_tac[build_compile_env_blueprint_free, build_compile_env_builtin_arity])
-QED
-*)
 Theorem dalloca_windows_packaged_fallback[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -242,7 +223,29 @@ Theorem dalloca_windows_packaged_fallback[local]:
        window
        (compile_fallback_body ce pay nr key ut vw fbody rt))
 Proof
-  cheat
+  strip_tac >>
+  Cases_on `!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1` >>
+  fs[] >>
+  (TRY (drule runtime_blueprint_free_internal >> strip_tac) >>
+  Cases_on `FST (SND (SND (classify_functions source_tops)))`
+  >- simp[package_fallback_fn_def, set_fallback_package_target_def] >>
+  rename1 `SOME src` >> PairCases_on `src` >>
+  `~EXISTS stmt_has_extend src7` by
+    (drule classify_functions_fallback_mem >> strip_tac >>
+     gvs[constSubstTheory.subst_consts_fn_def] >>
+     pure_rewrite_tac[GSYM NOT_EXISTS, subst_consts_stmt_has_extend] >>
+     metis_tac[runtime_extend_free_def, function_visibility_distinct]) >>
+  imp_res_tac classify_fallback_blueprint_free >>
+  imp_res_tac classify_fallback_builtin_arity >>
+  imp_res_tac build_compile_env_blueprint_free >>
+  imp_res_tac build_compile_env_builtin_arity >>
+  simp[package_fallback_fn_def, set_fallback_package_target_def] >>
+  irule dalloca_windows_fallback_body >>
+  rpt strip_tac >> irule dalloca_windows_packaged_stmts >> fs[combinTheory.o_DEF] >>
+  qexists_tac `build_compile_env source_tops External src0 src3 src4 src6 src7 tr` >>
+  Cases_on `src6 = NoneT` >>
+  gvs[update_cenv_ret_abi_def, update_cenv_nonreentrant_def] >>
+  metis_tac[build_compile_env_blueprint_free, build_compile_env_builtin_arity])
 QED
 
 Theorem run_lowering_dalloca_windows:
@@ -289,7 +292,6 @@ Proof
      ~supported_stmts_expr_exists blueprint_create_root ss /\
      EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds` by
     (disch_tac >>
-     qpat_assum `_ ==> runtime_blueprint_free _` (fn th => drule th >> strip_tac) >>
      drule runtime_blueprint_free_internal >> simp[]) >>
   qpat_x_assum `lower_vyper_runtime_unit _ _ = _` mp_tac >>
   simp[lower_vyper_runtime_unit_def] >> pairarg_tac >> gvs[AllCaseEqs()] >>
@@ -326,15 +328,6 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-                                  create_copy_dalloca_chunk chunk k`]
-    lower_vyper_runtime_unit_dalloca_windows_for) >>
-  simp[]
-QED
-*)
 Theorem lower_vyper_runtime_unit_dalloca_windows:
   lower_vyper_runtime_unit source_tops policy = SOME unit /\
   runtime_extend_free source_tops /\
@@ -343,5 +336,43 @@ Theorem lower_vyper_runtime_unit_dalloca_windows:
     dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
                                 create_copy_dalloca_chunk chunk k) bb.bb_instructions
 Proof
-  cheat
+  strip_tac >>
+  qmatch_goalsub_abbrev_tac `dalloca_windows window _` >>
+  `!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1` by
+    simp[Abbr `window`] >>
+  `!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5` by
+    simp[Abbr `window`] >>
+  `!mut nr rr name args ds ret ss.
+     MEM (FunctionDecl Internal mut nr rr name args ds ret ss) source_tops ==>
+     ~EXISTS stmt_has_extend ss` by
+    metis_tac[runtime_extend_free_def, function_visibility_distinct] >>
+  fs[source_typing_ok_def] >>
+  `(?chunk. create_blueprint_dalloca_chunk chunk 1 /\ ~window chunk 1) ==>
+   !mut nr rr name args ds ret ss.
+     MEM (FunctionDecl Internal mut nr rr name args ds ret ss) source_tops ==>
+     ~supported_stmts_expr_exists blueprint_create_root ss /\
+     EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds` by
+    (disch_tac >>
+     drule runtime_blueprint_free_internal >> simp[]) >>
+  qpat_x_assum `lower_vyper_runtime_unit _ _ = _` mp_tac >>
+  simp[lower_vyper_runtime_unit_def] >> pairarg_tac >> gvs[AllCaseEqs()] >>
+  rpt strip_tac >>
+  FIRST (map (drule o REWRITE_RULE [GSYM AND_IMP_INTRO])
+    [run_grouped_lowering_dalloca_windows, run_lowering_dalloca_windows]) >>
+  disch_then (qspecl_then [`window`, `fn`, `bb`] mp_tac) >>
+  (impl_tac >-
+    (simp[] >>
+     FIRST [irule dalloca_windows_generate_grouped_runtime,
+            irule dalloca_windows_generate_runtime] >>
+     rpt conj_tac >>
+     qpat_assum `classify_functions _ = _` (fn eq =>
+       FIRST (map (irule o REWRITE_RULE
+         [eq, pairTheory.FST, pairTheory.SND, runtime_external_package_windows_eq,
+          NOT_FORALL_THM, NOT_IMP] o Q.INST_TYPE [`:'a` |-> `:160 word`])
+         [dalloca_windows_packaged_groups, dalloca_windows_packaged_internals,
+          dalloca_windows_packaged_fallback, dalloca_windows_packaged_externals])) >>
+     simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     rename1 `check_contract F _ _ _ = SOME checked` >>
+     map_every qexists_tac [`tx.target`, `checked`, `am.layouts`] >> simp[])) >>
+  simp[]
 QED
