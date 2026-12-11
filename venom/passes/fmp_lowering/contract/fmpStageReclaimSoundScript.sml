@@ -2166,6 +2166,27 @@ Proof
 QED
 
 
+Theorem fmp_source_frame_cut_witness:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states ==>
+  ?st.
+    df_at NONE states s.vs_current_bb
+      (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
+    fmp_source_site_cuts (strip_dalloca_restores fn) env
+      (fmp_frame_base (w2n fmp) stk)
+      (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) s.vs_current_bb
+        (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s st.frs_stack
+Proof
+  strip_tac >>
+  drule fmp_frame_sites_with_cuts >> disch_then drule >> strip_tac >>
+  qpat_x_assum `source_frame_sites _ _ _ _ _ _` mp_tac >>
+  simp[source_frame_sites_def, source_live_def, source_index_def] >>
+  strip_tac >> first_x_assum drule_all >> simp[]
+QED
+
 Theorem fmp_stage_frame_sites:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s ==>

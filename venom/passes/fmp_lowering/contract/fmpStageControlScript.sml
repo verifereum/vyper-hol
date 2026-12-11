@@ -1022,3 +1022,75 @@ Proof
     (assume_tac o MATCH_MP fmp_split_entry_strip) >>
   Cases_on `retpc` >> fs[fmp_make_root_layout_def, fmp_strip_context_entry] >> gvs[]
 QED
+
+Triviality fmp_stage_tidx_erase_step:
+  (EL idx insts).inst_opcode = SETFMP /\
+  (!rl rp. root = SOME (rl,rp) /\ lbl = rl ==> rp <> SUC idx) ==>
+  fmp_stage_tidx plan root lbl insts (SUC idx) =
+  fmp_stage_tidx plan root lbl insts idx
+Proof
+  strip_tac >> simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>
+  Cases_on `root` >> simp[] >>
+  rename1 `SOME pt` >> PairCases_on `pt` >>
+  simp[] >> rw[] >> fs[] >> decide_tac
+QED
+
+Theorem fmp_stage_source_restore_index:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  idx < LENGTH bb.bb_instructions /\
+  (EL idx bb.bb_instructions).inst_opcode = SETFMP ==>
+  fmp_erased_index bb.bb_instructions (SUC idx) = fmp_erased_index bb.bb_instructions idx /\
+  (lbl,idx) NOTIN FDOM (fmp_stage_plan infos ctx fn) /\
+  fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
+    lbl bb.bb_instructions (SUC idx) =
+  fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
+    lbl bb.bb_instructions idx /\
+  fmp_stage_before_root infos ctx fn lbl (SUC idx) =
+    fmp_stage_before_root infos ctx fn lbl idx /\
+  fmp_stage_entry_phase infos ctx fn lbl (SUC idx) =
+    fmp_stage_entry_phase infos ctx fn lbl idx
+Proof
+  strip_tac >>
+  `(lbl,idx) NOTIN FDOM (fmp_stage_plan infos ctx fn)` by
+    (Cases_on `analyze_fmp_reclaims infos (strip_ctx_dalloca_restores ctx)
+       (strip_dalloca_restores fn)`
+     >- simp[fmp_stage_plan_def] >>
+     drule_all fmp_stage_plan_lookup >>
+     disch_then (qspec_then `idx` mp_tac) >> simp[FLOOKUP_DEF]) >>
+  `!rl rp. fmp_stage_root_at infos ctx fn lbl = SOME (rl,rp) ==> rp <> SUC idx` by
+    (reverse (Cases_on `fn_is_context_entry ctx fn`)
+     >- (Cases_on `fmp_stage_root infos ctx fn`
+         >- simp[fmp_stage_roots_def, fmp_stage_root_at_def, alistTheory.ALOOKUP_def] >>
+         rename1 `fmp_stage_root _ _ _ = SOME root` >> PairCases_on `root` >>
+         Cases_on `lbl = root0` >>
+         simp[fmp_stage_roots_def, fmp_stage_root_at_def, alistTheory.ALOOKUP_def] >>
+         strip_tac >>
+         `(EL idx bb.bb_instructions).inst_opcode = RETPC_PARAM` by
+           (irule fmp_stage_root_crossing >> simp[] >> metis_tac[]) >>
+         fs[]) >>
+     drule_all fmp_control_source_root >>
+     disch_then (qspec_then `infos` SUBST1_TAC) >>
+     IF_CASES_TAC >> simp[] >>
+     Cases_on `fn_entry_label fn = SOME lbl` >> simp[]
+     >- (`FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions = []` by
+           (simp[FILTER_EQ_NIL, EVERY_MEM] >> rpt strip_tac >>
+            fs[entry_fn_no_params_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
+            metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+         simp[]) >>
+     strip_tac >>
+     `idx < phi_prefix_length bb.bb_instructions` by decide_tac >>
+     drule venomExecProofsTheory.phi_prefix_length_el_phi >> simp[]) >>
+  simp[fmp_erased_index_suc] >>
+  conj_tac >- (irule fmp_stage_tidx_erase_step >> simp[] >> metis_tac[]) >>
+  Cases_on `fmp_stage_root_at infos ctx fn lbl`
+  >- simp[fmp_stage_before_root_def, fmp_stage_entry_phase_def] >>
+  rename1 `fmp_stage_root_at _ _ _ _ = SOME p` >> PairCases_on `p` >>
+  `p1 <= SUC idx <=> p1 <= idx` by
+    (`p1 <> SUC idx` by metis_tac[] >> decide_tac) >>
+  simp[fmp_stage_before_root_def, fmp_stage_entry_phase_def] >>
+  `SUC idx < p1 <=> idx < p1` by
+    (`p1 <> SUC idx` by metis_tac[] >> decide_tac) >>
+  simp[]
+QED

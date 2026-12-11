@@ -7,7 +7,7 @@ Ancestors
   fmpLowerSequenceExec o1PassContract o1LowerDloadShared
   o1LowerDloadRelocationKernel unitTransformDefs ptrDiscipline
   fmpEntryRootPhase fmpStepShape fmpStepRestrictions venomLayout venomInst
-  irSupply relation
+  irSupply relation fmpRestoreErase
 
 Triviality fmp_context_entry_frame:
   o1_initial_state_ok v /\ v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
@@ -32,8 +32,8 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `fmp_stage_roots infos ctx fn <> [] ==>
      ?env states st.
-       fmp_base_analyze (fn_insts fn) = SOME env /\
-       fmp_reclaim_states infos fn = SOME states /\
+       fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+       fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
        df_at NONE states lbl 0 = SOME st /\ st.frs_stack = []` by
     (strip_tac >>
      qpat_x_assum `fmp_stage_root _ _ _ = NONE \/ _` strip_assume_tac >>
@@ -42,19 +42,19 @@ Proof
   simp[fmp_frame_rel_def] >>
   qexistsl_tac [`infos`, `ctx`, `runner`] >>
   qpat_x_assum `fmp_stage_root_at _ _ _ _ = NONE /\ _ \/ _` strip_assume_tac
-  >- (gvs[o1_initial_state_ok_def, fmp_stage_tidx_def,
+  >- (gvs[o1_initial_state_ok_def, fmp_stage_tidx_def, fmp_erased_index_def,
             fmp_env_rel_def, fmp_params_rel_def, fmp_value_rel_def,
             ld_value_agree_def, word_agree_except_def, lookup_var_def,
             fmp_frontier_rel_def, fmp_frame_covers_def, fmp_ledger_link_def] >>
       Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >> metis_tac[])
   >> `fmp_stage_roots infos ctx fn <> []` by
        (strip_tac >> fs[fmp_stage_root_at_def]) >>
-  gvs[o1_initial_state_ok_def, fmp_stage_tidx_def,
+  gvs[o1_initial_state_ok_def, fmp_stage_tidx_def, fmp_erased_index_def,
       fmp_env_rel_def, fmp_params_rel_def, fmp_value_rel_def,
       ld_value_agree_def, word_agree_except_def, lookup_var_def,
       fmp_frontier_rel_def, fmp_frame_covers_def, fmp_ledger_link_def] >>
   Cases_on `fmp_stage_roots infos ctx fn` >> gvs[] >>
-  qexists_tac `seed` >> simp[]
+  qexists_tac `seed` >> simp[fmp_stage_frontier_def, fmp_frontier_rel_def]
 QED
 
 Triviality fmp_context_entry_rel:
