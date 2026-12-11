@@ -2,7 +2,7 @@ Theory fmpRestoreEraseShape
 Ancestors
   fmpRestoreErase fmpRestoreEraseProps fmpRestoreCheck fmpStepList fmpStepChunk
   o1PassContract unitShapeDefs dretDesugarDefs venomFnScheduleRunner irSupply
-  venomWfProps venomWf venomInst
+  venomWfProps venomWf venomInst callLayoutDefs
   list rich_list
 
 Theorem fmp_strip_fn_labels[simp]:
@@ -16,6 +16,20 @@ Theorem fmp_strip_entry_label[simp]:
 Proof
   Cases_on `fn.fn_blocks` >>
   simp[strip_dalloca_restores_def, fn_entry_label_def, entry_block_def]
+QED
+
+Theorem fmp_strip_fn_name[simp]:
+  (strip_dalloca_restores fn).fn_name = fn.fn_name
+Proof
+  simp[strip_dalloca_restores_def]
+QED
+
+Theorem fmp_strip_user_params[simp]:
+  fn_user_param_insts (strip_dalloca_restores fn) = fn_user_param_insts fn
+Proof
+  Cases_on `fn.fn_blocks` >>
+  simp[fn_user_param_insts_def, fn_entry_insts_def, entry_block_def,
+       strip_dalloca_restores_def, rich_listTheory.FILTER_FILTER, SF CONJ_ss]
 QED
 
 Theorem fmp_strip_pre_fmp_syntax:
