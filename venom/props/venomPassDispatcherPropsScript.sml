@@ -1,30 +1,21 @@
 Theory venomPassDispatcherProps
 Ancestors
-  venomPassDispatcher fmpRestoreErase
+  venomPassDispatcher fmpRestoreErase fmpRestoreEraseProps
   makeSsaCurrentProps cfgNormSupplyProofs singleUseExpansionSupplyProofs
   simplifyCfgLabelProps lowerDloadSupplyProofs
   concretizeMemLocTransitionProofs fmpLowerProps fmpLowerInvokeProps
   dretDesugarProofs dftStructural venomInst list fmpRestoreCheck
 
-Theorem strip_dalloca_restores_insts[local]:
-  fn_insts (strip_dalloca_restores fn) =
-  FILTER (\i. i.inst_opcode <> SETFMP) (fn_insts fn)
-Proof
-  `!blocks. fn_insts_blocks (MAP (\bb. bb with bb_instructions :=
-      FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions) blocks) =
-    FILTER (\i. i.inst_opcode <> SETFMP) (fn_insts_blocks blocks)`
-    by (Induct >> simp[fn_insts_blocks_def, FILTER_APPEND_DISTRIB]) >>
-  simp[strip_dalloca_restores_def, fn_insts_def]
-QED
-
 Theorem strip_dalloca_restores_scan[local]:
   fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
 Proof
   simp[fcgDefsTheory.fcg_scan_function_def, strip_dalloca_restores_insts] >>
-  Induct_on `fn_insts fn` >>
-  simp[fcgDefsTheory.get_invoke_targets_def] >> strip_tac >>
+  Q.SPEC_TAC (`fn_insts fn`, `insts`) >>
+  Induct >> simp[fcgDefsTheory.get_invoke_targets_def] >> strip_tac >>
   Cases_on `h.inst_opcode = SETFMP` >>
-  gvs[fcgDefsTheory.get_invoke_targets_def]
+  simp[fcgDefsTheory.get_invoke_targets_def] >>
+  Cases_on `h.inst_opcode = INVOKE` >>
+  simp[CaseEq "list", CaseEq "operand"]
 QED
 
 Theorem fn_identity_metadata_eq_call_abi[local]:
