@@ -30,7 +30,8 @@ Ancestors
   reachableFnSim
   frameGasEvents
   concretizeLayoutEntryFlags
-  o1PassContract venomPassSchedule venomCompilerTypes fmpStageRel
+  o1PassContract venomPassSchedule venomCompilerTypes fmpStageRel fmpStageRelWithMarks
+  fmpStageInvokeCallMarks fmpStageFmpStepsRetCaller fmpStageFmpStepsEntryMarks
   fmpStageRunnerFacts fmpStageRunnerJump fmpStageFmpSteps fmpStageOpSteps fmpStageBlockSim
   fmpStageBlockSimCode
   fmpStageOpBase o1LowerDloadSourceEntry o1PassLift runInstsProps
@@ -63,11 +64,12 @@ QED
 Theorem fmp_target_wf[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom b stk PG G tn fn s lo t ts /\
+  fmp_stage_rel_with_marks D C' sm fmp0 raw0 eom b stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' ==>
   wf_function fn /\ ALL_DISTINCT (fn_labels fn')
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >> drule fmp_stage_rel_with_marks_imp >> strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn` by fs[o1_fn_shape_def] >>
   drule fmp_stage_rel_lowered >> strip_tac >> gvs[] >>
   drule_all fmp_stage_lowered_shape >> gvs[wf_function_def]
@@ -128,7 +130,7 @@ Theorem fmp_runner_call[local]:
   lookup_function nm C.ctx_functions = SOME callee /\
   eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
   terminates (run_blocks k C callee cs) /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' ivk' t ==>
@@ -138,7 +140,7 @@ Theorem fmp_runner_call[local]:
       (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
           cf_prov := G; cf_tvar := tn.t_var |> :: stk)
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee cinst cs1 /\
-    fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
           cf_prov := G; cf_tvar := tn.t_var |> :: stk)
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee cs1
@@ -159,7 +161,7 @@ Proof
   `?names. callee_first names C.ctx_functions` by
     metis_tac[fmp_stage_ctx_live] >>
   `C.ctx_entry <> SOME nm` by metis_tac[fmp_invoke_not_entry] >>
-  drule_all (unw fmp_stage_invoke_call) >> strip_tac >>
+  drule_all (unw fmp_stage_invoke_call_with_marks) >> strip_tac >>
   `callee.fn_name = nm` by metis_tac[lookup_function_selected_name] >>
   `frame_reachable vs C
      (<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
@@ -178,7 +180,7 @@ Theorem fmp_runner_return[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
   ivk.inst_opcode = INVOKE /\
-  fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+  fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
   active_inst fn' ivk' t /\
@@ -196,7 +198,7 @@ Theorem fmp_runner_return[local]:
     active_inst fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     frame_reachable vs C stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs)))
       tn1 fn next (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-    fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel_with_marks D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn
       (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
@@ -216,7 +218,7 @@ Proof
        `<| cf_fn := fn; cf_inst := ivk; cf_state := s; cf_params := PG;
            cf_prov := G; cf_tvar := tn.t_var |>`] frame_reachable_ret) >>
      simp[] >> disch_then irule >> metis_tac[]) >>
-  drule_all (fmp_stage_invoke_return
+  drule_all (fmp_stage_invoke_return_with_marks
     |> Q.INST [`f` |->
          `<| cf_fn := fc0; cf_inst := ic0; cf_state := sc0;
              cf_params := pc0; cf_prov := gc0; cf_tvar := vc0 |>`]
@@ -232,7 +234,7 @@ Theorem fmp_runner_sim[local]:
       fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ ~s.vs_halted /\
       frame_reachable vs C stk PG G tn fn ivk s /\ active_inst fn ivk s /\
       ivk.inst_opcode = INVOKE /\
-      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
+      fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
         stk PG G tn fn s lo t ts /\
       lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
       active_inst fn' inv' t /\
@@ -247,7 +249,7 @@ Theorem fmp_runner_sim[local]:
               frame_reachable vs C stk PG
                 (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn next
                 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
-              fmp_stage_rel D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+              fmp_stage_rel_with_marks D C' sm1 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
                 stk PG (DRESTRICT G (COMPL (set ivk.inst_outputs))) tn1 fn
                 (s1 with vs_inst_idx := SUC s.vs_inst_idx) lo
                 (t1 with vs_inst_idx := SUC t.vs_inst_idx) ts
@@ -262,7 +264,7 @@ Theorem fmp_runner_sim[local]:
       fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
       enters_block fn s0 s1 /\ active_inst fn inst s1 /\
       frame_reachable vs C stk PG G tn fn inst s1 /\
-      fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+      fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
         stk PG G tn fn s1 lo t1 ts /\
       lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
       enters_block fn' t0 tp /\
@@ -333,7 +335,7 @@ Proof
   `!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
      frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
      ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
-     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T stk PG G tn fn s lo t ts /\
+     fmp_stage_rel_with_marks D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T stk PG G tn fn s lo t ts /\
      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
      step_inst k C inv s = Abort Revert_abort se /\
      step_inst k C' inv' t = Abort Revert_abort te ==>
@@ -455,9 +457,10 @@ Proof
   `enters_block fn s1 s1` by fs[] >>
   `frame_reachable vs C [] [] FEMPTY entry_taint fn i s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
-  drule_all (unw fmp_stage_entry) >>
+  drule_all (unw fmp_stage_entry_with_marks) >>
   disch_then (qx_choosel_then [`n`, `t1`, `lo`, `bb'`, `fnT`]
     (map_every assume_tac o CONJUNCTS)) >>
+  drule fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule fmp_stage_rel_lowered >> strip_tac >>
   drule_all fmp_stage_lowered_shape >> strip_tac >>
   `C'.ctx_entry = SOME name` by gvs[fmp_stage_ctx_def, ctx_pass_stage_def] >>

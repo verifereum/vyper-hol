@@ -2,7 +2,7 @@ Theory fmpStageRunnerJump
 Ancestors
   fmpStageBlockSimEntryAssembly fmpStageBlockSimCode fmpStageOpCode
   fmpStageRunnerFacts fmpStageOpBase concretizeLayoutEntryFlags
-  o1LowerDloadSourceEntry o1PassContract fmpStageRel contextCodegenRel
+  o1LowerDloadSourceEntry o1PassContract fmpStageRel fmpStageRelWithMarks contextCodegenRel
   ptrDiscipline venomExecProofs venomExecSemantics venomWf venomState venomInst
   analysisSimDefs passSimulationDefs unitTransformDefs words list
 
@@ -17,7 +17,7 @@ Theorem fmp_runner_jump:
   ?ns1 ninst nG ntn nsm nlo tp n nt1 nbb.
     enters_block fn se ns1 /\ active_inst fn ninst ns1 /\
     frame_reachable vs C stk PG nG ntn fn ninst ns1 /\
-    fmp_stage_rel D C' nsm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
+    fmp_stage_rel_with_marks D C' nsm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk PG nG ntn fn ns1 nlo nt1 ts /\
     enters_block fn' te tp /\ n <= 1 /\
     (!m. fmp_target_run m C' fn.fn_name tp n nt1) /\
@@ -32,6 +32,7 @@ Proof
   `~sb.vs_halted` by metis_tac[concretizeLayoutEntryFlagsTheory.layout_reachable_frame_flags] >>
   `terminates (step_inst kb C bi sb)` by simp[terminates_def] >>
   `MEM bi.inst_opcode [JMP; JNZ; DJMP]` by simp[] >>
+  drule fmp_stage_rel_with_marks_imp >> strip_tac >>
   drule_all (unw fmp_stage_jump_step) >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `wf_function fn` by fs[o1_fn_shape_def] >>
@@ -43,21 +44,21 @@ Proof
   drule_all ld_terminating_run_entry >> strip_tac >>
   drule_all_then
     (qx_choosel_then [`u`,`n`,`t1`,`next_lo`,`bt`] (MAP_EVERY assume_tac o CONJUNCTS))
-    (unw fmp_stage_block_entry) >>
+    (unw fmp_stage_block_entry_prefix_with_marks) >>
   `frame_reachable vs C stk PG (entry_prov fn (jump_to lbl sb) G)
      (entry_taint_vars fn (jump_to lbl sb) tn) fn i s1` by
     (irule frame_reachable_block >> simp[] >>
      qexistsl_tac [`kb`,`bi`,`sb`] >> simp[is_terminator_def]) >>
   `t1.vs_current_bb = lbl /\ u.vs_current_bb = lbl` by
-    (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ s1 next_lo t1 _`
-       (strip_assume_tac o MATCH_MP fmp_stage_rel_lowered) >>
+    (qpat_assum `fmp_stage_rel_with_marks _ _ _ _ _ _ F _ _ _ _ _ s1 next_lo t1 _`
+       (strip_assume_tac o MATCH_MP fmp_stage_rel_lowered o MATCH_MP fmp_stage_rel_with_marks_imp) >>
      fs[enters_block_def, jump_to_def] >>
      imp_res_tac eval_phis_preserves_current_bb >>
      qpat_x_assum `s1 = _` SUBST_ALL_TAC >> fs[]) >>
   qexistsl_tac [`s1`,`i`,`entry_prov fn (jump_to lbl sb) G`,
     `entry_taint_vars fn (jump_to lbl sb) tn`,`sm`,`next_lo`,`u`,`n`,`t1`,`bt`] >>
   simp[jump_to_def] >> gen_tac >>
-  (qpat_x_assum `n = 0 \/ _` strip_assume_tac
+  (qpat_x_assum `n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions` strip_assume_tac
    >- (qpat_x_assum `n = 0` SUBST_ALL_TAC >>
        qpat_assum `!kf. fmp_target_run kf _ _ _ 0 _`
          (qspec_then `m` (SUBST1_TAC o MATCH_MP fmp_target_run_zero)) >>
