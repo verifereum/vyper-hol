@@ -814,6 +814,38 @@ Proof
   irule ir_supply_covers_unit_member >> fs[fn_pass_step_def] >> metis_tac[]
 QED
 
+Theorem fmp_label_flow_strip_code_end[local]:
+  code_end_var (strip_dalloca_restores f) x <=> code_end_var f x
+Proof
+  `!f x. code_end_var f x ==> code_end_var (strip_dalloca_restores f) x`
+    suffices_by
+    (strip_tac >> eq_tac
+     >- (strip_tac >> irule o1LabelFlowRetentionTheory.code_end_var_instruction_subset >>
+         qexists_tac `strip_dalloca_restores f` >>
+         simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER]) >>
+     simp[]) >>
+  ho_match_mp_tac code_end_var_ind >> rpt strip_tac >>
+  rename1 `MEM inst (fn_insts f)` >>
+  `MEM inst (fn_insts (strip_dalloca_restores f))` by
+    simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+  metis_tac[code_end_var_rules]
+QED
+
+Theorem fmp_label_flow_strip_lifetime[local]:
+  middle_code_end_lifetime f ==> middle_code_end_lifetime (strip_dalloca_restores f)
+Proof
+  simp[middle_code_end_lifetime_def, fmp_label_flow_strip_code_end] >>
+  strip_tac >> qx_gen_tac `x` >> strip_tac >> first_x_assum drule >> strip_tac >>
+  qexistsl [`d`, `op`] >>
+  simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+  simp[fmpRestoreEraseTheory.strip_dalloca_restores_def, MEM_MAP, PULL_EXISTS,
+       MEM_FILTER] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!bb j. _ ==> _` drule_all >> strip_tac >>
+  simp[FILTER_APPEND_DISTRIB] >>
+  qexistsl [`FILTER (\i. i.inst_opcode <> SETFMP) pre`,
+            `FILTER (\i. i.inst_opcode <> SETFMP) post`] >> simp[]
+QED
+
 Theorem focus_label_flow_fmp_step[local]:
   fn_pass_step rp (CFP_Simple VP_FmpLowering) observed s f out /\
   o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
@@ -823,7 +855,14 @@ Theorem focus_label_flow_fmp_step[local]:
 Proof
   strip_tac >> drule_all focus_label_flow_step_shape >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  `wf_function f` by fs[o1_fn_shape_def] >>
+  `wf_function (strip_dalloca_restores f)` by
+    metis_tac[o1_fn_shape_def, fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
+  drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
+  drule fmp_label_flow_strip_lifetime >> strip_tac >>
+  `label_flow_ok (C with ctx_functions := [strip_dalloca_restores f])` by
+    (fs[label_flow_ok_def, fmp_label_flow_strip_code_end,
+        fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+     metis_tac[]) >>
   drule_all fmp_label_flow_function >> simp[]
 QED
 
@@ -970,7 +1009,10 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_all focus_label_flow_step_shape >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  `wf_function f` by fs[o1_fn_shape_def] >>
+  `wf_function (strip_dalloca_restores f)` by
+    metis_tac[o1_fn_shape_def, fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
+  drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
+  drule fmp_label_flow_strip_lifetime >> strip_tac >>
   drule_all (SIMP_RULE bool_ss []
     (Q.INST [`check_plain_flow` |-> `F`] fmp_label_flow_function_track_strict)) >>
   strip_tac >> simp[] >>
