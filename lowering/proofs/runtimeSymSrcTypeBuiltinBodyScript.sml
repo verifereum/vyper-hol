@@ -52,7 +52,12 @@ Proof
   simp[SIMP_RULE bool_ss [combinTheory.o_DEF] EVERY_FST_ZIP]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem runtime_sym_type_builtin_body:
+  runtime_sym_generator_contracts tops /\
+  (!e t. expr_size e < list_size expr_size args ==>
+     runtime_sym_expr_contract tops cfn ce t e) ==>
+  runtime_sym_type_builtin_contract tops
+    (compile_type_builtin_dispatch_body cfn) ce vt ty tb rt args
 Proof
   strip_tac >> pure_rewrite_tac[runtime_sym_type_builtin_contract_def] >>
   rpt gen_tac >> strip_tac >>
@@ -125,22 +130,26 @@ Resume runtime_sym_type_builtin_body[convert]:
     metis_tac[runtime_sym_convert_selection] >>
   `~supported_expr_exists is_self_code (HD args)` by
     gvs[supported_exprs_exists_every, EVERY_MEM] >>
-  drule runtime_sym_generators_lower_value >>
-  simp[runtime_sym_lower_value_clause_def] >> strip_tac >>
   drule runtime_sym_generators_context >>
   disch_then (assume_tac o cj 4 o SRULE [runtime_sym_context_clauses_def]) >>
   drule runtime_sym_generators_expr_primitive >>
   disch_then (assume_tac o cj 6 o SRULE [runtime_sym_expr_primitive_clauses_def]) >>
   qpat_x_assum `compile_type_builtin_dispatch_body _ _ _ _ _ _ _ _ = _` mp_tac >>
   simp[NoAsms, compile_type_builtin_dispatch_body_def] >>
-  pairarg_tac >> simp[] >> strip_tac >>
-  `EVERY runtime_sym_inst (state_insts st1) /\ ~is_label_operand v'` by
-    (first_x_assum (drule_at_then (Pat `lower_value _ _ _ _ _ = _`) mp_tac) >> simp[]) >>
-  qpat_x_assum `!cfn ce ty e s op s'. _` kall_tac >>
+  Cases_on `cfn ce (expr_type (HD args)) (HD args) s` >> simp[NoAsms] >>
+  rename1 `cfn ce (expr_type (HD args)) (HD args) s = (src,st0)` >>
+  Cases_on `unwrap_value ce src st0` >> simp[NoAsms] >>
+  rename1 `unwrap_value ce src st0 = (v',st1)` >>
+  `runtime_sym_expr_contract tops cfn ce (expr_type (HD args)) (HD args)` by
+    simp[] >>
+  `EVERY runtime_sym_inst (state_insts st0) /\ runtime_sym_value src` by
+    (qpat_x_assum `runtime_sym_expr_contract _ _ _ _ _`
+       (mp_tac o SRULE [runtime_sym_expr_contract_def]) >>
+     disch_then (drule_at (Pat `cfn _ _ _ _ = _`)) >> simp[]) >>
+  drule_all runtime_sym_unwrap_value >> strip_tac >>
   qpat_x_assum `!e t. expr_size e < _ ==> _` kall_tac >>
   qpat_x_assum `!e t. MEM e args ==> _` kall_tac >>
   qpat_x_assum `runtime_sym_generator_contracts _` kall_tac >>
-  qpat_x_assum `COND _ _ _ = _` mp_tac >>
   IF_CASES_TAC >> simp[]
   >- (disch_then (CONJUNCTS_THEN2 (SUBST_ALL_TAC o SYM) (SUBST_ALL_TAC o SYM)) >>
       simp[runtime_sym_value_def, is_label_operand_def]) >>
@@ -151,11 +160,16 @@ Resume runtime_sym_type_builtin_body[convert]:
       strip_tac >> gvs[] >>
       first_x_assum (drule_all_then strip_assume_tac) >>
       simp[runtime_sym_value_def, mk_ptr_def]) >>
-  IF_CASES_TAC >> simp[] >>
+  IF_CASES_TAC >> simp[]
+  >- (pairarg_tac >> simp[] >>
+      disch_then (CONJUNCTS_THEN2 (SUBST_ALL_TAC o SYM) (SUBST_ALL_TAC o SYM)) >>
+      first_x_assum (drule_all_then strip_assume_tac) >>
+      Cases_on `src` >>
+      gvs[runtime_sym_value_def, memory_refs_def, vv_refs_def, vv_location_def,
+          mk_ptr_def, COND_RAND]) >>
   Cases_on `rt` >> simp[] >>
-  FIRST [qmatch_goalsub_abbrev_tac `as_ptr_val vt LocMemory cv`,
-         qmatch_goalsub_abbrev_tac `as_stack_val vt cv`] >>
-  Cases_on `cv` >> simp[as_stack_val_def, as_ptr_val_def] >>
+  qmatch_goalsub_abbrev_tac `as_stack_val vt cv` >>
+  Cases_on `cv` >> simp[as_stack_val_def] >>
   disch_then (CONJUNCTS_THEN2 (SUBST_ALL_TAC o SYM) (SUBST_ALL_TAC o SYM)) >>
   qpat_x_assum `Abbrev _` (assume_tac o SYM o SRULE [markerTheory.Abbrev_def]) >>
   first_x_assum (drule_all_then strip_assume_tac) >>
@@ -222,13 +236,3 @@ Resume runtime_sym_type_builtin_body[decode]:
   simp[runtime_sym_value_def, mk_ptr_def]
 QED
 Finalise runtime_sym_type_builtin_body
-*)
-Theorem runtime_sym_type_builtin_body:
-  runtime_sym_generator_contracts tops /\
-  (!e t. expr_size e < list_size expr_size args ==>
-     runtime_sym_expr_contract tops cfn ce t e) ==>
-  runtime_sym_type_builtin_contract tops
-    (compile_type_builtin_dispatch_body cfn) ce vt ty tb rt args
-Proof
-  cheat
-QED
