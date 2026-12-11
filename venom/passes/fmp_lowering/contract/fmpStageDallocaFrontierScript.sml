@@ -36,7 +36,7 @@ QED
 
 (* In well-formed pre-FMP code, no instruction creates a capture or
    disables reclamation. This invariant is independent of the mark stack. *)
-Theorem fmp_guard_fold_forward[local]:
+Theorem fmp_guard_fold_forward:
   !is n acc m.
     P acc /\ FEVERY (P o SND) m /\
     (!p i a. MEM i is /\ P a ==> P (transfer p i a)) ==>
@@ -49,7 +49,7 @@ Proof
   metis_tac[FEVERY_STRENGTHEN_THM, combinTheory.o_THM, SND]
 QED
 
-Theorem fmp_guard_fold_at[local]:
+Theorem fmp_guard_fold_at:
   FEVERY (P o SND) st.ds_boundary /\ P NONE /\ P seed /\
   (!a b. P a /\ P b ==> P (fmp_reclaim_option_join a b)) /\
   (!p i a. MEM i (fn_insts fn) /\ P a ==> P (transfer p i a)) ==>
@@ -93,7 +93,7 @@ Proof
   irule (DISCH_ALL (CONJUNCT1 (UNDISCH fmp_guard_fold_at))) >> asm_rewrite_tac[]
 QED
 
-Theorem fmp_guard_populate[local]:
+Theorem fmp_guard_populate:
   P NONE /\ P seed /\
   (!a b. P a /\ P b ==> P (fmp_reclaim_option_join a b)) /\
   (!p i a. MEM i (fn_insts fn) /\ P a ==> P (transfer p i a)) /\

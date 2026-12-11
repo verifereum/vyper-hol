@@ -7,7 +7,7 @@ Ancestors
   fmpLowerSequenceExec fmpStepSupply
   fmpStageOpBase fmpStageControl fmpStepLayout
   fmpStageRunnerFacts lowerDloadPtrLiveFrames ctxLookupAgreeHelpers o1LowerDloadStackFunctions
-  fmpStageReclaimSound fmpLowerDefs fmpLowerReclaimPlan
+  fmpStageReclaimSound fmpStageDallocaFrontier[qualified] fmpLowerDefs fmpLowerReclaimPlan
   o1FrameLockstep livenessProofs venomWfProps
   livenessDefs livenessTransferProofs o1PassContract unitShapeDefs
   venomWf venomInst venomExecSemantics venomState
@@ -879,37 +879,6 @@ QED
 (* A point invariant can use weaker syntax than full instruction WF.
    Successful lowering supplies singleton DALLOCA outputs, which are
    the only output-arity checks needed by the reclaim guard. *)
-Theorem fmp_entry_fold_invariant[local]:
-  !is n acc m. P acc /\ FEVERY (P o SND) m /\
-    (!p i a. MEM i is /\ P a ==> P (transfer p i a)) ==>
-  P (FST (fmp_fold_forward transfer lbl is n acc m)) /\
-  FEVERY (P o SND) (SND (fmp_fold_forward transfer lbl is n acc m))
-Proof
-  Induct >> simp[fmpReclaimDefsTheory.fmp_fold_forward_def] >>
-  rpt gen_tac >> strip_tac
-  >- metis_tac[FEVERY_STRENGTHEN_THM, combinTheory.o_THM, pairTheory.SND] >>
-  first_x_assum irule >>
-  metis_tac[FEVERY_STRENGTHEN_THM, combinTheory.o_THM, pairTheory.SND]
-QED
-
-Theorem fmp_entry_block_invariant[local]:
-  P NONE /\ P seed /\ (!a b. P a /\ P b ==> P (fmp_reclaim_option_join a b)) /\
-  (!p i a. MEM i (fn_insts fn) /\ P a ==> P (transfer p i a)) /\
-  FEVERY (P o SND) st.ds_boundary ==>
-  P (FST (fmp_fold_at transfer (SOME (entry,seed)) cfg fn.fn_blocks st lbl)) /\
-  FEVERY (P o SND)
-    (SND (fmp_fold_at transfer (SOME (entry,seed)) cfg fn.fn_blocks st lbl))
-Proof
-  strip_tac >> simp[fmpReclaimDefsTheory.fmp_fold_at_def] >>
-  irule fmp_entry_fold_invariant >> conj_tac
-  >- (simp[fmpReclaimDefsTheory.fmp_joined_def] >>
-      irule dfAnalyzeProofsTheory.df_joined_val_P >>
-      fs[FEVERY_ALL_FLOOKUP] >> metis_tac[]) >>
-  Cases_on `lookup_block lbl fn.fn_blocks` >> simp[FEVERY_STRENGTHEN_THM] >>
-  rpt strip_tac >> first_x_assum irule >>
-  simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[lookup_block_mem]
-QED
-
 Theorem fmp_entry_process_invariant[local]:
   P NONE /\ P seed /\ (!a b. P a /\ P b ==> P (fmp_reclaim_option_join a b)) /\
   (!p i a. MEM i (fn_insts fn) /\ P a ==> P (transfer p i a)) /\
@@ -918,30 +887,12 @@ Theorem fmp_entry_process_invariant[local]:
   FEVERY (P o SND) st'.ds_boundary /\ FEVERY (P o SND) st'.ds_inst
 Proof
   strip_tac >>
-  drule_all (DISCH_ALL (CONJUNCT1 (UNDISCH fmp_entry_block_invariant))) >>
+  drule_all (DISCH_ALL (CONJUNCT1 (UNDISCH fmpStageDallocaFrontierTheory.fmp_guard_fold_at))) >>
   strip_tac >> simp[fmpReclaimDefsTheory.fmp_process_block_def, COND_RAND, COND_RATOR] >>
   disj2_tac >>
   irule (CONJUNCT2 FEVERY_STRENGTHEN_THM) >> simp[] >>
   first_x_assum irule >> simp[dfAnalyzeDefsTheory.df_boundary_def] >>
   Cases_on `FLOOKUP st.ds_boundary lbl` >> fs[FEVERY_ALL_FLOOKUP] >> metis_tac[]
-QED
-
-Theorem fmp_entry_populate_invariant[local]:
-  P NONE /\ P seed /\ (!a b. P a /\ P b ==> P (fmp_reclaim_option_join a b)) /\
-  (!p i a. MEM i (fn_insts fn) /\ P a ==> P (transfer p i a)) /\
-  FEVERY (P o SND) st.ds_boundary /\ FEVERY (P o SND) st.ds_inst ==>
-  FEVERY (P o SND)
-    (fmp_populate transfer (SOME (entry,seed)) cfg fn.fn_blocks st).ds_inst
-Proof
-  strip_tac >> simp[fmpReclaimDefsTheory.fmp_populate_def] >>
-  `!xs acc. FEVERY (P o SND) acc.ds_inst ==>
-    FEVERY (P o SND) (FOLDL (\a l. a with ds_inst := FUNION
-      (SND (fmp_fold_at transfer (SOME (entry,seed)) cfg fn.fn_blocks st l))
-      a.ds_inst) acc xs).ds_inst` suffices_by simp[] >>
-  Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
-  simp[] >> irule fevery_funion >> simp[] >>
-  irule (DISCH_ALL (CONJUNCT2 (UNDISCH fmp_entry_block_invariant))) >>
-  asm_rewrite_tac[]
 QED
 
 Theorem fmp_entry_analysis_invariant[local]:
@@ -961,7 +912,7 @@ Proof
      strip_tac >> first_x_assum drule >> simp[]) >>
   pop_assum mp_tac >> simp[fmpReclaimDefsTheory.fmp_reclaim_analyze_fuel_def] >>
   Cases_on `entry_block fn` >> simp[] >> strip_tac >> gvs[] >>
-  irule fmp_entry_populate_invariant >> simp[] >>
+  irule fmpStageDallocaFrontierTheory.fmp_guard_populate >> simp[] >>
   qmatch_goalsub_abbrev_tac `SND (wl_iterate_fuel fuel changed process deps wl init)` >>
   qabbrev_tac `Q = \s : fmp_reclaim_state option df_state.
     FEVERY (P o SND) s.ds_boundary /\ FEVERY (P o SND) s.ds_inst` >>
@@ -1126,37 +1077,6 @@ Proof
   disch_then (fn th => once_rewrite_tac[th]) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[fmp_frame_rel_def] >> strip_tac >>
-  `?states. fmp_reclaim_states infos fn = SOME states` by
-    metis_tac[fmp_entry_lowered_analysis] >>
-  `?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_env_rel sm fn (live_vars_at (liveness_analyze fn) lbl
-      (phi_prefix_length bb.bb_instructions))
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn).t_var s1 t1 /\
-    t1 = (jump_to lbl tb) with <|vs_vars := t1.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
-    (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
-      ~MEM v i.inst_outputs) ==>
-      FLOOKUP t1.vs_vars v = FLOOKUP (jump_to lbl tb).vs_vars v)` by
-    (irule fmp_entry_jump_phis >> simp[] >> metis_tac[]) >>
-  `s1 = (jump_to lbl sb) with <|vs_vars := s1.vs_vars;
-      vs_inst_idx := phi_prefix_length bb.bb_instructions|>` by
-    (irule fmp_entry_state_frame >> qexists `fn` >>
-     fs[jump_to_def]) >>
-  qpat_x_assum `!infos ctx runner. _` drule >> strip_tac >>
-  qexists `t1` >> simp[] >> simp[fmp_frame_rel_def] >>
-  qexistsl [`infos`,`ctx`,`runner`] >>
-  gns[venom_state_component_equality, jump_to_def, fmp_params_rel_def] >>
-  conj_tac >- (rpt gen_tac >> strip_tac >>
-    qpat_x_assum `!b z c id. _` drule >> simp[]) >>
-  suspend "root"
-QED
-*)
 Theorem fmp_entry_jump_rootless_floor:
   wf_function fn /\ all_reachable fn /\ first_block_no_preds fn /\
   fn_inst_ids_distinct fn' /\ fn.fn_fmp_signature = NONE /\
@@ -1861,75 +1781,6 @@ Proof
   goal_assum (drule_at Any)
 QED
 
-(*
-Resume fmp_entry_frame_from_geometry[root]:
-  Cases_on `fmp_stage_root infos ctx fn` >- gvs[] >>
-  rename1 `fmp_stage_root infos ctx fn = SOME p` >> PairCases_on `p` >>
-  rename1 `fmp_stage_root infos ctx fn = SOME (rl,rp)` >>
-  gns[] >>
-  `~(tb.vs_current_bb = rl /\ sb.vs_inst_idx < rp)` by
-    (strip_tac >> gns[] >>
-     `rp <= sb.vs_inst_idx` by
-       (irule fmp_entry_jump_past_root >>
-        qexistsl [`pb`, `ctx`, `fn`, `fn'`, `infos`, `rl`, `runner`] >>
-        simp[]) >> decide_tac) >>
-  qpat_x_assum `?env st. _` strip_assume_tac >>
-  qpat_x_assum `if _ then _ else _` mp_tac >>
-  asm_rewrite_tac[] >> strip_tac >>
-  `pb.bb_label = tb.vs_current_bb /\ bb.bb_label = lbl` by
-    (conj_tac >-
-      (qpat_x_assum `lookup_block _ _ = SOME pb` mp_tac >>
-       rewrite_tac[lookup_block_def] >> disch_then (mp_then Any mp_tac FIND_P) >> simp[]) >>
-     qpat_x_assum `lookup_block _ _ = SOME bb` mp_tac >>
-     rewrite_tac[lookup_block_def] >> disch_then (mp_then Any mp_tac FIND_P) >> simp[]) >>
-  `?st' regions'.
-    df_at NONE states lbl (phi_prefix_length bb.bb_instructions) = SOME st' /\
-    fmp_ledger_ok (fn_insts fn) env t1 lo regions' /\
-    MAP (\r. r.fr_mark) regions' = st'.frs_stack /\
-    EVERY (\r. elo <= r.fr_lo) regions' /\
-    fmp_ledger_link sm eb lo regions'` by
-    (qpat_assum `bb.bb_label = lbl` (fn th => once_rewrite_tac[GSYM th]) >>
-     irule fmp_entry_jump_ledger >>
-     simp[] >> conj_tac >-
-       (qexistsl [`sb.vs_inst_idx`, `infos`, `pb`, `regions`, `st`, `tb`] >>
-        simp[lookup_var_def]) >>
-     qexistsl [`fmp0`, `raw0`, `sb.vs_fmp`] >> simp[]) >>
-  qexistsl [`env`, `st'`] >> simp[] >>
-  conj_tac >- (irule fmp_stage_covers_phis >> simp[jump_to_def] >> metis_tac[]) >>
-  reverse conj_tac >- (qexists `regions'` >> simp[]) >>
-  `FLOOKUP t1.vs_vars runner = FLOOKUP tb.vs_vars runner` by
-    (qpat_x_assum `!v. _` irule >> rpt strip_tac >>
-     qpat_x_assum `lbl <> rl /\ _` strip_assume_tac >>
-     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _` (qspec_then `i` mp_tac) >>
-     impl_tac >- (simp[fn_insts_def, fn_insts_blocks_MEM] >>
-                  qexists `bb` >> simp[]) >> simp[]) >>
-  gns[lookup_var_def]
-QED
-*)
-
-(* Finalise fmp_entry_frame_from_geometry *)
-
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn /\ fn_inst_wf fn` by fs[o1_fn_shape_def] >>
-  `pb.bb_label = sb.vs_current_bb` by
-    (qpat_x_assum `lookup_block _ _ = SOME pb` mp_tac >>
-     rewrite_tac[lookup_block_def] >>
-     disch_then (mp_then Any mp_tac FIND_P) >> simp[]) >>
-  qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[fmp_stage_rel_def] >> strip_tac >> gns[] >>
-  `?t1. enters_block fn' (jump_to lbl tb) t1 /\
-    fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
-      (fmp_frame_lo fmp0 ts) lo F fn fn' PG
-      (entry_prov fn (jump_to lbl sb) G)
-      (entry_taint_vars fn (jump_to lbl sb) tn).t_var s1 t1` by
-    (irule fmp_entry_frame_from_geometry >>
-     simp[o1_fn_shape_def] >> suspend "witness") >>
-  suspend "shared"
-QED
-*)
 Theorem fmp_entry_stage_from_geometry:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -2057,39 +1908,6 @@ Proof
   simp[ld_memory_agree_def, fmp_memory_ceiling_def] >>
   metis_tac[MIN_LE, LESS_LESS_EQ_TRANS]
 QED
-
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-(*
-Resume fmp_entry_stage_from_geometry[witness]:
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `!infos ctx runner. _` drule >> strip_tac >>
-  simp[] >> rpt gen_tac >> strip_tac >>
-  drule_all fmp_stage_witness_pin >> strip_tac >>
-  gns[o1_fn_shape_def]
-QED
-*)
-*)
-(*
-Resume fmp_entry_stage_from_geometry[witness]:
-  cheat
-QED
-*)
-
-(*
-Resume fmp_entry_stage_from_geometry[shared]:
-  `s1 = (jump_to lbl sb) with <|vs_vars := s1.vs_vars;
-    vs_inst_idx := phi_prefix_length bb.bb_instructions|>` by
-    (irule fmp_entry_state_frame >> qexists `fn` >> simp[jump_to_def]) >>
-  `t1 = (jump_to lbl tb) with <|vs_vars := t1.vs_vars;
-    vs_inst_idx := phi_prefix_length bb'.bb_instructions|>` by
-    (irule fmp_entry_state_frame >> qexists `fn'` >> simp[jump_to_def]) >>
-  qexists `t1` >> simp[] >>
-  gns[venom_state_component_equality, jump_to_def, ptrDisciplineTheory.entry_taint_vars_def,
-      o1LowerDloadSharedTheory.ld_shared_agree_def]
-QED
-*)
-
-(* Finalise fmp_entry_stage_from_geometry *)
 
 Theorem fmp_entry_jump_keep_frame:
   wf_function fn /\ ssa_form fn /\
