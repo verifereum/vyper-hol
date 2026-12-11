@@ -56,7 +56,7 @@ Ancestors
   lowerDloadDefs ptrDiscipline ptrStaticDiscipline staticLayoutDefs venomState stateEquiv
   passSimulationDefs vfmState extCallOracle finite_map cfgWf dretDesugarDefs
   fcgDefs callLayoutDefs list rich_list
-  venomLayout arithmetic
+  venomLayout fmpRestoreCheck arithmetic
 
 (* ===== Equivalence up to dead bytes ===== *)
 
@@ -607,7 +607,20 @@ Definition pre_fmp_opcode_def:
 End
 
 Definition pre_fmp_ops_def:
-  pre_fmp_ops fn <=> EVERY (\inst. pre_fmp_opcode inst.inst_opcode) (fn_insts fn)
+  pre_fmp_ops fn <=>
+    EVERY (\inst. pre_fmp_opcode inst.inst_opcode \/
+                  MEM inst.inst_id (dalloca_restore_ids fn)) (fn_insts fn)
+End
+
+Definition pre_fmp_syntax_ok_def:
+  pre_fmp_syntax_ok fn <=>
+    EVERY (\inst. pre_fmp_opcode inst.inst_opcode \/
+      (inst.inst_opcode = SETFMP /\ inst.inst_outputs = [] /\
+       ?v. inst.inst_operands = [Var v] /\
+           case FILTER (\def. MEM v def.inst_outputs) (fn_insts fn) of
+             [allocation] => allocation.inst_opcode = DALLOCA /\
+                             allocation.inst_outputs = [v]
+           | _ => F)) (fn_insts fn)
 End
 
 (* The per-function stage rows: what a run may assume of the function it
@@ -641,7 +654,7 @@ Definition o1_fn_row_def:
     (5 <= k /\ k <= 7 ==> wf_ssa fn) /\
     (k = 6 ==> all_reachable fn) /\
     (k <= 4 ==> make_ssa_input_ok fn) /\
-    (k <= 3 ==> pre_fmp_ops fn)
+    (k <= 3 ==> pre_fmp_syntax_ok fn)
 End
 
 (* The step contract of the k-th walk run: the step contract, with row k
