@@ -22,7 +22,15 @@ fun opcode_eq opc =
 
 (* A block that starts with the non-payable check reverts at its ASSERT when
    the call carries value, and every step up to it is pointer-safe. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem nonpayable_check_ptr_safe:
+  !D lo ctx fn bb rest s j0 j1 j2 v0 v1.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    bb.bb_instructions =
+      mk_inst j0 CALLVALUE [] [v0] :: mk_inst j1 ISZERO [Var v0] [v1] ::
+      mk_inst j2 ASSERT [Var v1] [] :: rest /\
+    s.vs_call_ctx.cc_callvalue <> 0w /\ s.vs_allocas = FEMPTY /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+    !fuel. ptr_safe_blocks D lo fuel ctx fn [] FEMPTY entry_taint s
 Proof
   rpt gen_tac >> strip_tac >> Cases >- simp[Once ptr_safe_blocks_def] >>
   qabbrev_tac `i0 = mk_inst j0 CALLVALUE [] [v0]` >>
@@ -55,6 +63,7 @@ Proof
     simp[Abbr `t0`, get_instruction_def] >>
   `~is_terminator i0.inst_opcode` by simp[is_terminator_def] >>
   drule_all ptr_safe_block_step >> disch_then (fn th => rewrite_tac [th]) >>
+  IF_CASES_TAC >- simp[allocas_from_def, Abbr `t0`] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
            allocas_from_def, source_memory_read_ranges_def,
@@ -84,6 +93,7 @@ Proof
     simp[get_instruction_def] >>
   `~is_terminator i1.inst_opcode` by simp[is_terminator_def] >>
   drule_all ptr_safe_block_step >> disch_then (fn th => rewrite_tac [th]) >>
+  IF_CASES_TAC >- simp[allocas_from_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
            allocas_from_def, source_memory_read_ranges_def,
@@ -108,23 +118,11 @@ Proof
   `get_instruction bb t2'.vs_inst_idx = SOME i2` by
     simp[get_instruction_def] >>
   simp[Once ptr_safe_block_def] >>
+  IF_CASES_TAC >- simp[allocas_from_def] >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        allocas_from_def, source_memory_read_ranges_def,
        source_memory_write_ranges_def, op_taint_def] >>
   rpt strip_tac >> gvs[]
-QED
-*)
-Theorem nonpayable_check_ptr_safe:
-  !D lo ctx fn bb rest s j0 j1 j2 v0 v1.
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    bb.bb_instructions =
-      mk_inst j0 CALLVALUE [] [v0] :: mk_inst j1 ISZERO [Var v0] [v1] ::
-      mk_inst j2 ASSERT [Var v1] [] :: rest /\
-    s.vs_call_ctx.cc_callvalue <> 0w /\ s.vs_allocas = FEMPTY /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-    !fuel. ptr_safe_blocks D lo fuel ctx fn [] FEMPTY entry_taint s
-Proof
-  cheat
 QED
 
 Theorem deploy_ctor_prefix_fail_run_ptr_safe_fields:
