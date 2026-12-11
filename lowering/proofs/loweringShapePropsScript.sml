@@ -17320,7 +17320,23 @@ Proof
   rw[shape_state_def, shape_base_state_def, state_insts_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round14 proof
+Theorem run_lowering_source_unit_ok_mode:
+  !selectors external_fns internal_fns fallback_fn rpolicy bucket_count
+   fn_metadata_bytes dense_buckets entry_info unit.
+    run_lowering selectors external_fns internal_fns fallback_fn rpolicy
+      bucket_count fn_metadata_bytes dense_buckets entry_info "__entry" =
+      SOME unit /\
+    EVERY (\(sel, lbl, z). isPREFIX "fn_" lbl) selectors /\
+    EVERY (external_fn_shape_mode_ok static) external_fns /\
+    (fallback_shape_mode_ok static) fallback_fn /\
+    EVERY (internal_fn_shape_mode_ok static) internal_fns /\
+    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
+    ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns)) ==>
+    o1_source_unit_ok unit /\
+    EVERY (\inst. ~is_param_opcode inst.inst_opcode)
+      (fn_insts (HD unit.cu_context.ctx_functions)) /\
+    (static ==> EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
+       unit.cu_context.ctx_functions)
 Proof
   rpt gen_tac >> strip_tac >>
   `lowering_policy_ok rpolicy`
@@ -17337,7 +17353,7 @@ Proof
     by (simp[fn_insts_def, mk_raw_function_fields, EVERY_MEM,
              MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
         rpt strip_tac >> gvs[EVERY_MEM] >> res_tac >>
-        gvs[lowered_inst_mode_ok_def]) >>
+        gvs[lowered_inst_mode_ok_def, lowered_restore_ok_def, is_param_opcode_def]) >>
   `opaque_insts_ok
      (FLAT (MAP (\bb. bb.bb_instructions) (entry_blocks ++ FLAT segs)))`
     by (fs[shape_state_def, shape_base_state_def, state_insts_def]) >>
@@ -17371,28 +17387,24 @@ Proof
       MAP2 (\d seg. mk_internal_function (FST d) seg (FST (SND d))
                       (SND (SND d))) (internal_fn_descriptors internal_fns) segs)`
     by (strip_tac >> irule entry_unit_no_dalloca_mode >>
-        qexists_tac `static` >> fs[]) >>
+        qexists_tac `static` >>
+        qpat_x_assum `EVERY (\bb. EVERY (\i. _ \/ _) bb.bb_instructions) entry_blocks`
+          mp_tac >> asm_simp_tac bool_ss [EVERY_MEM]) >>
   qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   qpat_x_assum `all_blocks st1 = _` (assume_tac o REWRITE_RULE [all_blocks_def]) >>
   gs[run_lowering_def, extract_context_with_internals_def] >>
   strip_tac >> gvs[] >>
   conj_tac >-
-   (irule lowered_unit_source_ok_mode >> gs[] >> rpt conj_tac >>
-    TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+   (irule lowered_unit_source_ok_mode >> gs[] >> rpt conj_tac >> gs[] >>
     qexists_tac `static` >> simp[] >> Cases_on `static` >> simp[] >>
     drule lowering_context_fn_ptr_ok >> simp[mk_venom_context_def]) >>
   fs[mk_venom_context_def]
 QED
-*)
-Theorem run_lowering_source_unit_ok_mode:
-  !selectors external_fns internal_fns fallback_fn rpolicy bucket_count
-   fn_metadata_bytes dense_buckets entry_info unit.
-    run_lowering selectors external_fns internal_fns fallback_fn rpolicy
-      bucket_count fn_metadata_bytes dense_buckets entry_info "__entry" =
-      SOME unit /\
-    EVERY (\(sel, lbl, z). isPREFIX "fn_" lbl) selectors /\
-    EVERY (external_fn_shape_mode_ok static) external_fns /\
-    (fallback_shape_mode_ok static) fallback_fn /\
+
+Theorem run_grouped_lowering_source_unit_ok_mode:
+  !groups internal_fns fallback_fn rpolicy unit.
+    run_grouped_lowering groups internal_fns fallback_fn rpolicy "__entry" = SOME unit /\
+    EVERY (external_group_shape_mode_ok static) groups /\ (fallback_shape_mode_ok static) fallback_fn /\
     EVERY (internal_fn_shape_mode_ok static) internal_fns /\
     EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
     ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns)) ==>
@@ -17401,11 +17413,6 @@ Theorem run_lowering_source_unit_ok_mode:
       (fn_insts (HD unit.cu_context.ctx_functions)) /\
     (static ==> EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
        unit.cu_context.ctx_functions)
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - scratch break count, round15 proof
 Proof
   rpt gen_tac >> strip_tac >>
   drule run_grouped_lowering_policy >> strip_tac >>
@@ -17418,7 +17425,7 @@ Proof
     by (simp[fn_insts_def, mk_raw_function_fields, EVERY_MEM,
              MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
         rpt strip_tac >> gvs[EVERY_MEM] >> res_tac >>
-        gvs[lowered_inst_mode_ok_def]) >>
+        gvs[lowered_inst_mode_ok_def, lowered_restore_ok_def, is_param_opcode_def]) >>
   `opaque_insts_ok
      (FLAT (MAP (\bb. bb.bb_instructions) (entry_blocks ++ FLAT segs)))`
     by (fs[shape_state_def, shape_base_state_def, state_insts_def]) >>
@@ -17451,33 +17458,18 @@ Proof
       MAP2 (\d seg. mk_internal_function (FST d) seg (FST (SND d))
                       (SND (SND d))) (internal_fn_descriptors internal_fns) segs)`
     by (strip_tac >> irule entry_unit_no_dalloca_mode >>
-        qexists_tac `static` >> fs[]) >>
+        qexists_tac `static` >>
+        qpat_x_assum `EVERY (\bb. EVERY (\i. _ \/ _) bb.bb_instructions) entry_blocks`
+          mp_tac >> asm_simp_tac bool_ss [EVERY_MEM]) >>
   qpat_x_assum `run_grouped_lowering _ _ _ _ _ = _` mp_tac >>
   qpat_x_assum `all_blocks st1 = _` (assume_tac o REWRITE_RULE [all_blocks_def]) >>
   gs[run_grouped_lowering_def, extract_context_with_internals_def] >>
   strip_tac >> gvs[] >>
   conj_tac >-
-   (irule lowered_unit_source_ok_mode >> gs[] >> rpt conj_tac >>
-    TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+   (irule lowered_unit_source_ok_mode >> gs[] >> rpt conj_tac >> gs[] >>
     qexists_tac `static` >> simp[] >> Cases_on `static` >> simp[] >>
     drule lowering_context_fn_ptr_ok >> simp[mk_venom_context_def]) >>
   fs[mk_venom_context_def]
-QED
-*)
-Theorem run_grouped_lowering_source_unit_ok_mode:
-  !groups internal_fns fallback_fn rpolicy unit.
-    run_grouped_lowering groups internal_fns fallback_fn rpolicy "__entry" = SOME unit /\
-    EVERY (external_group_shape_mode_ok static) groups /\ (fallback_shape_mode_ok static) fallback_fn /\
-    EVERY (internal_fn_shape_mode_ok static) internal_fns /\
-    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors internal_fns) /\
-    ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns)) ==>
-    o1_source_unit_ok unit /\
-    EVERY (\inst. ~is_param_opcode inst.inst_opcode)
-      (fn_insts (HD unit.cu_context.ctx_functions)) /\
-    (static ==> EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DALLOCA) (fn_insts fn))
-       unit.cu_context.ctx_functions)
-Proof
-  cheat
 QED
 
 (* ===== Source side: selectors and internal names ===== *)
@@ -19264,12 +19256,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round21 proof
-Proof
-  mp_tac (Q.INST [`static` |-> `T`] entry_unit_source_ok_mode) >>
-  simp_tac bool_ss [lowered_inst_mode_ok_static, internal_segment_mode_ok_static]
-QED
-*)
 Theorem entry_unit_source_ok:
   !entry_label entry descs segs data.
     ~jump_label_ok entry_label /\ ~reserved_label entry_label /\
@@ -19300,7 +19286,9 @@ Theorem entry_unit_source_ok:
              (SOME entry_label);
          cu_data_segment := data |>
 Proof
-  cheat
+  mp_tac (Q.INST [`static` |-> `T`] entry_unit_source_ok_mode) >>
+  simp_tac (bool_ss ++ ETA_ss)
+    [lowered_inst_mode_ok_static, internal_segment_mode_ok_static]
 QED
 
 Theorem entry_unit_no_dalloca:
@@ -19316,12 +19304,6 @@ Proof
   simp_tac bool_ss [lowered_inst_mode_ok_static, internal_segment_mode_ok_static]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round22 proof
-Proof
-  mp_tac (Q.INST [`static` |-> `T`] lowered_unit_source_ok_mode) >>
-  simp_tac bool_ss [lowered_inst_mode_ok_static, internal_segment_mode_ok_static]
-QED
-*)
 Theorem lowered_unit_source_ok:
   !entry descs segs data.
     entry <> [] /\ (HD entry).bb_label = "__entry" /\
@@ -19351,7 +19333,9 @@ Theorem lowered_unit_source_ok:
              (SOME "__entry");
          cu_data_segment := data |>
 Proof
-  cheat
+  mp_tac (Q.INST [`static` |-> `T`] lowered_unit_source_ok_mode) >>
+  simp_tac (bool_ss ++ ETA_ss)
+    [lowered_inst_mode_ok_static, internal_segment_mode_ok_static]
 QED
 
 Theorem package_internal_blocks_segments:
