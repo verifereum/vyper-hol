@@ -54,6 +54,28 @@ Proof
   strip_tac >> gvs[] >> metis_tac[]
 QED
 
+Theorem pre_fmp_syntax_ok_intro:
+  (!i. MEM i (fn_insts fn) /\ ~pre_fmp_opcode i.inst_opcode ==>
+    i.inst_opcode = SETFMP /\ i.inst_outputs = [] /\
+    ?v alloc.
+      i.inst_operands = [Var v] /\
+      FILTER (\d. MEM v d.inst_outputs) (fn_insts fn) = [alloc] /\
+      alloc.inst_opcode = DALLOCA /\ alloc.inst_outputs = [v]) ==>
+  pre_fmp_syntax_ok fn
+Proof
+  strip_tac >> simp[pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  rpt strip_tac >> Cases_on `pre_fmp_opcode inst.inst_opcode` >> simp[] >>
+  first_x_assum drule_all >> rpt strip_tac >> gvs[]
+QED
+
+Theorem pre_fmp_syntax_ok_opcode:
+  pre_fmp_syntax_ok fn /\ MEM i (fn_insts fn) ==>
+  pre_fmp_opcode i.inst_opcode \/ i.inst_opcode = SETFMP
+Proof
+  simp[pre_fmp_syntax_ok_def, EVERY_MEM] >> strip_tac >>
+  first_x_assum drule >> metis_tac[]
+QED
+
 Theorem fmp_scan_insts_flags[local]:
   fmp_scan_insts insts =
     <|fi_needs_fmp := EXISTS (\i. fmp_opcode_needs_fmp i.inst_opcode) insts;

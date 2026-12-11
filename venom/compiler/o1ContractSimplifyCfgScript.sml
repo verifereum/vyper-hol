@@ -309,6 +309,8 @@ Proof
     metis_tac[simplify_cfg_stage_functions] >>
   `C'.ctx_global_reserved = C.ctx_global_reserved` by
     fs[ctx_pass_stage_def] >>
+  `?P. EVERY (\f. fn_ptr_ok P (reachable_fn f)) C.ctx_functions` by
+    (fs[o1_src_inv_def, ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (\fn. fn.fn_eom = NONE) C'.ctx_functions /\
    fmp_free_ctx C' /\
    (!lo. fixed_region_reserved lo C ==> fixed_region_reserved lo C')` by
@@ -317,9 +319,8 @@ Proof
      rpt conj_tac >> rpt strip_tac >> gvs[MEM_MAP]
      >- metis_tac[simplify_cfg_fn_metadata, fn_static_layout_eq_def]
      >- metis_tac[simplify_cfg_fn_metadata, fn_fmp_convention_eq_def]
-     >- (simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, simplify_cfg_fn_def] >>
-         irule simplify_cfg_fn_with_labels_opcodes >>
-         fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def, EVERY_MEM] >> metis_tac[]) >>
+     >- (irule simplify_cfg_fn_shape_pre_fmp_syntax_ok >>
+         fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
      metis_tac[]) >> simp[] >>
   gen_tac >> strip_tac >> simp[EVERY_MAP, EVERY_MEM] >>
   gen_tac >> strip_tac >> irule simplify_cfg_fn_shape_ptr_ok >>

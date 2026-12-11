@@ -21,7 +21,9 @@ Theorem simplify_cfg_source_seed_free_flow:
 Proof
   strip_tac >>
   `EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)` by
-    (gvs[EVERY_MEM, raw_opcode_ok_def] >> metis_tac[]) >>
+    (fs[EVERY_MEM] >> rpt strip_tac >>
+     qpat_x_assum `!i. MEM i (fn_insts f) ==> raw_opcode_ok _ \/ _` drule >>
+     simp[raw_opcode_ok_def]) >>
   `EVERY no_phis f.fn_blocks` by
     (gvs[no_phis_def, EVERY_MEM, fn_insts_def,
          MEM_fn_insts_blocks_iff] >> metis_tac[]) >>
