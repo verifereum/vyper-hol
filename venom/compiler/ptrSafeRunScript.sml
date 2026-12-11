@@ -475,11 +475,6 @@ Proof
   rw[Once ghost_blocks_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[Once ptr_safe_block_def] >> gvs[]
-QED
-*)
 Theorem ptr_safe_block_head:
   !D lo fuel ctx fn PG G tn bb s inst.
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -487,7 +482,10 @@ Theorem ptr_safe_block_head:
     ptr_safe_block D lo fuel ctx fn PG G tn bb s ==>
     ptr_safe_step D lo fuel ctx fn PG G tn inst s
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  fs[Once ptr_safe_block_def]
 QED
 
 Theorem ptr_safe_block_step:
@@ -506,11 +504,6 @@ Proof
   rw[Once ptr_safe_block_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[Once ptr_safe_block_def]
-QED
-*)
 Theorem ptr_safe_block_terminator:
   !D lo fuel ctx fn PG G tn bb s inst s'.
     get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -521,7 +514,16 @@ Theorem ptr_safe_block_terminator:
      ptr_safe_blocks D lo fuel ctx fn PG (entry_prov fn s' G)
        (entry_taint_vars fn s' tn) s')
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `~(lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     decode_stop G tn fn s)` by
+    (strip_tac >> Cases_on `inst.inst_opcode` >> gvs[is_terminator_def] >>
+     gvs[decode_stop_def, in_decode_abort_prefix_def,
+         decode_abort_prefix_at_def, get_instruction_def, DROP_CONS_EL,
+         pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
+         operand_only_opcode_def]) >>
+  Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
+  fs[Once ptr_safe_block_def]
 QED
 
 Theorem ptr_safe_blocks_block:
@@ -661,7 +663,16 @@ Proof
 QED
 
 (* With less fuel the run is a prefix of the same path. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_safe_fuel_mono_down:
+  (!D lo n ctx fn PG G tn inst s m.
+     ptr_safe_step D lo m ctx fn PG G tn inst s /\ n <= m ==>
+     ptr_safe_step D lo n ctx fn PG G tn inst s) /\
+  (!D lo n ctx fn PG G tn bb s m.
+     ptr_safe_block D lo m ctx fn PG G tn bb s /\ n <= m ==>
+     ptr_safe_block D lo n ctx fn PG G tn bb s) /\
+  (!D lo n ctx fn PG G tn s m.
+     ptr_safe_blocks D lo m ctx fn PG G tn s /\ n <= m ==>
+     ptr_safe_blocks D lo n ctx fn PG G tn s)
 Proof
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
@@ -673,6 +684,11 @@ Proof
       Cases_on `get_instruction bb s.vs_inst_idx`
       >- simp[Once ptr_safe_block_def] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+      Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+                decode_stop G tn fn s`
+      >- (qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
+          simp[Once ptr_safe_block_def] >>
+          simp[Once ptr_safe_block_def]) >>
       `ptr_safe_step D lo m ctx fn PG G tn inst s` by
         metis_tac[ptr_safe_block_head] >>
       Cases_on `step_inst n ctx inst s`
@@ -705,20 +721,6 @@ Proof
   >- (rename1 `eval_phis _ _ = OK s_phi` >> metis_tac[ptr_safe_blocks_block]) >>
   simp[Once ptr_safe_blocks_def]
 QED
-*)
-Theorem ptr_safe_fuel_mono_down:
-  (!D lo n ctx fn PG G tn inst s m.
-     ptr_safe_step D lo m ctx fn PG G tn inst s /\ n <= m ==>
-     ptr_safe_step D lo n ctx fn PG G tn inst s) /\
-  (!D lo n ctx fn PG G tn bb s m.
-     ptr_safe_block D lo m ctx fn PG G tn bb s /\ n <= m ==>
-     ptr_safe_block D lo n ctx fn PG G tn bb s) /\
-  (!D lo n ctx fn PG G tn s m.
-     ptr_safe_blocks D lo m ctx fn PG G tn s /\ n <= m ==>
-     ptr_safe_blocks D lo n ctx fn PG G tn s)
-Proof
-  cheat
-QED
 
 Theorem ptr_safe_run_fuel_mono_down:
   !D lo m n ctx fn PG G tn s.
@@ -731,7 +733,19 @@ Proof
 QED
 
 (* With more fuel a run that does not fail is the same run. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_safe_fuel_mono_up:
+  (!D lo n ctx fn PG G tn inst s m.
+     ptr_safe_step D lo n ctx fn PG G tn inst s /\
+     (!e. step_inst n ctx inst s <> Error e) /\ n <= m ==>
+     ptr_safe_step D lo m ctx fn PG G tn inst s) /\
+  (!D lo n ctx fn PG G tn bb s m.
+     ptr_safe_block D lo n ctx fn PG G tn bb s /\
+     (!e. block_run n ctx fn bb s <> Error e) /\ n <= m ==>
+     ptr_safe_block D lo m ctx fn PG G tn bb s) /\
+  (!D lo n ctx fn PG G tn s m.
+     ptr_safe_blocks D lo n ctx fn PG G tn s /\
+     (!e. run_blocks n ctx fn s <> Error e) /\ n <= m ==>
+     ptr_safe_blocks D lo m ctx fn PG G tn s)
 Proof
   ho_match_mp_tac ptr_safe_defs_ind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >>
@@ -746,13 +760,18 @@ Proof
       Cases_on `get_instruction bb s.vs_inst_idx`
       >- simp[Once ptr_safe_block_def] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+      Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+                decode_stop G tn fn s`
+      >- (qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
+          simp[Once ptr_safe_block_def] >>
+          simp[Once ptr_safe_block_def]) >>
       `!e. step_inst n ctx inst s <> Error e` by metis_tac[block_run_head] >>
       `step_inst m ctx inst s = step_inst n ctx inst s` by
         metis_tac[cj 1 fuel_mono] >>
       `ptr_safe_step D lo n ctx fn PG G tn inst s` by
         metis_tac[ptr_safe_block_head] >>
       `ptr_safe_step D lo m ctx fn PG G tn inst s` by
-        (first_x_assum irule >> simp[]) >>
+        (first_x_assum irule >> simp[] >> metis_tac[]) >>
       Cases_on `step_inst n ctx inst s`
       >~ [`step_inst n ctx inst s = OK s'`]
       >- (Cases_on `is_terminator inst.inst_opcode`
@@ -787,23 +806,6 @@ Proof
            <> Error e` by metis_tac[run_blocks_block_run] >>
       metis_tac[ptr_safe_blocks_block]) >>
   simp[Once ptr_safe_blocks_def]
-QED
-*)
-Theorem ptr_safe_fuel_mono_up:
-  (!D lo n ctx fn PG G tn inst s m.
-     ptr_safe_step D lo n ctx fn PG G tn inst s /\
-     (!e. step_inst n ctx inst s <> Error e) /\ n <= m ==>
-     ptr_safe_step D lo m ctx fn PG G tn inst s) /\
-  (!D lo n ctx fn PG G tn bb s m.
-     ptr_safe_block D lo n ctx fn PG G tn bb s /\
-     (!e. block_run n ctx fn bb s <> Error e) /\ n <= m ==>
-     ptr_safe_block D lo m ctx fn PG G tn bb s) /\
-  (!D lo n ctx fn PG G tn s m.
-     ptr_safe_blocks D lo n ctx fn PG G tn s /\
-     (!e. run_blocks n ctx fn s <> Error e) /\ n <= m ==>
-     ptr_safe_blocks D lo m ctx fn PG G tn s)
-Proof
-  cheat
 QED
 
 (* A safe run that does not fail is safe at every fuel. *)
@@ -1096,25 +1098,42 @@ Proof
   simp[frames_ok_def] >> disch_then drule_all >> simp[]
 QED
 
-(* Every frame_reachable state of a unit whose entry run is safe at every
-   fuel is on a safe run, with the ghost frame_reachable gives it. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality guarded_reachable_ptr_point:
+  !Q vs0 ctx stk PG G tn fn inst s.
+    frame_reachable_while Q vs0 ctx stk PG G tn fn inst s ==>
+    !D lo.
+      (!g tt f i st. Q g tt f i st ==> ~decode_stop g tt f st) /\
+      EVERY (\f. ALL_DISTINCT (fn_labels f)) ctx.ctx_functions /\
+      (!name efn lbl.
+         ctx.ctx_entry = SOME name /\
+         lookup_function name ctx.ctx_functions = SOME efn /\
+         fn_entry_label efn = SOME lbl ==>
+         !fuel. ptr_safe_blocks D lo fuel ctx efn [] FEMPTY entry_taint
+                  (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                               vs_inst_idx := 0 |>)) ==>
+      MEM fn ctx.ctx_functions /\
+      EVERY (\f. MEM f.cf_fn ctx.ctx_functions) stk /\
+      ptr_point D lo ctx stk fn PG G tn s
 Proof
-  Induct_on `frame_reachable` >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
-  rpt gen_tac >> strip_tac
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac
   >- (conj_tac >- metis_tac[lookup_function_MEM] >> simp[] >>
       irule ptr_point_entry >> metis_tac[])
-  >- (first_x_assum (qspecl_then [`D`, `lo`] mp_tac) >> simp[] >> strip_tac >>
-      irule ptr_point_next >> fs[EVERY_MEM] >> metis_tac[])
-  >- (first_x_assum (qspecl_then [`D`, `lo`] mp_tac) >> simp[] >> strip_tac >>
-      irule ptr_point_block >> fs[EVERY_MEM] >> metis_tac[])
-  >- (first_x_assum (qspecl_then [`D`, `lo`] mp_tac) >> simp[] >> strip_tac >>
+  >- (first_x_assum (qspecl_then [`D`, `lo`] mp_tac) >> simp[] >>
+      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+      fs[] >> irule ptr_point_next >> fs[EVERY_MEM] >> metis_tac[])
+  >- (first_x_assum (qspecl_then [`D`, `lo`] mp_tac) >> simp[] >>
+      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+      fs[] >> irule ptr_point_block >> fs[EVERY_MEM] >> metis_tac[])
+  >- (first_x_assum (qspecl_then [`D`, `lo`] mp_tac) >> simp[] >>
+      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
       conj_tac >- metis_tac[lookup_function_MEM] >>
-      irule ptr_point_call >> fs[EVERY_MEM] >> metis_tac[]) >>
-  first_x_assum (qspecl_then [`D`, `lo`] mp_tac) >> simp[] >> strip_tac >>
-  irule ptr_point_ret >> fs[EVERY_MEM] >> metis_tac[]
+      fs[] >> irule ptr_point_call >> fs[EVERY_MEM] >> metis_tac[]) >>
+  first_x_assum (qspecl_then [`D`, `lo`] mp_tac) >> simp[] >>
+      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  fs[] >> irule ptr_point_ret >> fs[EVERY_MEM] >> metis_tac[]
 QED
-*)
+
 Theorem frame_reachable_ptr_point[local]:
   !vs0 ctx stk PG G tn fn inst s.
     frame_reachable vs0 ctx stk PG G tn fn inst s ==>
@@ -1133,16 +1152,17 @@ Theorem frame_reachable_ptr_point[local]:
          vs0 ctx stk PG G tn fn inst s ==>
        ptr_point D lo ctx stk fn PG G tn s)
 Proof
-  cheat
+  `!vs0 ctx stk PG G tn fn inst s.
+      frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+      MEM fn ctx.ctx_functions /\ EVERY (\f. MEM f.cf_fn ctx.ctx_functions) stk` by
+    (ho_match_mp_tac frame_reachable_ind >>
+     simp[] >> rpt strip_tac >> gvs[] >> metis_tac[lookup_function_MEM]) >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  first_x_assum drule >> strip_tac >> simp[] >> strip_tac >>
+  drule_then (qspecl_then [`D`, `lo`] mp_tac)
+    guarded_reachable_ptr_point >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[ptr_point_def] >> drule_all active_inst_lookup >> strip_tac >>
-  first_x_assum (qspec_then `fuel` mp_tac) >> simp[ptr_safe_run_def] >>
-  metis_tac[ptr_safe_block_head, ptr_safe_step_inst_ok]
-QED
-*)
 Theorem ptr_point_inst_ok[local]:
   !D lo ctx stk fn PG G tn inst s fuel.
     ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s /\
@@ -1151,7 +1171,9 @@ Theorem ptr_point_inst_ok[local]:
     (decode_stop G tn fn s ==>
      allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s))
 Proof
-  cheat
+  rw[ptr_point_def] >> drule_all active_inst_lookup >> strip_tac >>
+  first_x_assum (qspec_then `fuel` mp_tac) >> simp[ptr_safe_run_def] >>
+  simp[Once ptr_safe_block_def] >> metis_tac[ptr_safe_step_inst_ok]
 QED
 
 (* The bridge: a unit whose functions and their reachable parts are
@@ -1159,36 +1181,6 @@ QED
    the pointer discipline and keeps its taint within D.  Distinct labels are needed: the reachability rules
    take any block with the current label (active_inst), the run takes the
    first (lookup_block). *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rpt gen_tac >> strip_tac >>
-  `!stk PG G tn f inst s.
-     frame_reachable vs ctx stk PG G tn f inst s ==>
-     active_inst f inst s /\ !fuel. ptr_inst_ok D lo fuel ctx f G tn inst s` by
-    (rpt gen_tac >> strip_tac >>
-     drule frame_reachable_ptr_point >>
-     disch_then (qspecl_then [`D`, `lo`] mp_tac) >>
-     impl_tac >- (simp[] >> rpt strip_tac >> gvs[]) >>
-     strip_tac >>
-     `ALL_DISTINCT (fn_labels f)` by fs[EVERY_MEM] >>
-     `active_inst f inst s` by
-       (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
-        simp[Once frame_reachable_cases] >> rw[] >> simp[]) >>
-     metis_tac[ptr_point_inst_ok]) >>
-  conj_tac
-  >- (simp[ptr_discipline_def] >> qexists_tac `P` >>
-      conj_tac >- fs[EVERY_MEM] >>
-      rpt gen_tac >> strip_tac >> first_x_assum drule >>
-      simp[ptr_inst_ok_def]) >>
-  simp[taint_within_def] >> conj_tac
-  >- (rpt gen_tac >> strip_tac >> first_x_assum drule >>
-      disch_then (qspec_then `fuel` mp_tac o CONJUNCT2) >>
-      simp[ptr_inst_ok_def]) >>
-  rpt gen_tac >> simp[final_taint_def] >> strip_tac >>
-  first_x_assum drule >> disch_then (qspec_then `fuel` mp_tac o CONJUNCT2) >>
-  simp[ptr_inst_ok_def]
-QED
-*)
 Theorem ptr_safe_ptr_discipline:
   !D lo P ctx vs name fn lbl.
     ctx.ctx_entry = SOME name /\
@@ -1203,5 +1195,56 @@ Theorem ptr_safe_ptr_discipline:
     lo <= vs.vs_alloca_next ==>
     ptr_discipline lo ctx vs /\ taint_within D ctx vs
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `!nm f l. ctx.ctx_entry = SOME nm /\
+       lookup_function nm ctx.ctx_functions = SOME f /\
+       fn_entry_label f = SOME l ==>
+       !fuel. ptr_safe_blocks D lo fuel ctx f [] FEMPTY entry_taint
+         (vs with <| vs_prev_bb := NONE; vs_current_bb := l; vs_inst_idx := 0 |>)` by
+    (rpt strip_tac >> gvs[]) >>
+  `!stk PG G tn f inst s. frame_reachable_while
+       (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx stk PG G tn f inst s ==>
+       active_inst f inst s /\
+       !fuel. (~decode_stop G tn f s ==> ptr_inst_ok D lo fuel ctx f G tn inst s) /\
+              (decode_stop G tn f s ==> allocas_from lo s /\
+                (ctx_has_dalloca ctx ==> allocas_below_fmp s))` by
+    (rpt gen_tac >> strip_tac >>
+     drule_then (qspecl_then [`D`, `lo`] mp_tac)
+       guarded_reachable_ptr_point >> simp[] >> strip_tac >>
+     `active_inst f inst s` by
+       (qpat_x_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _` mp_tac >>
+        simp[Once frame_reachable_while_cases] >> metis_tac[]) >>
+     `ALL_DISTINCT (fn_labels f)` by fs[EVERY_MEM] >>
+     metis_tac[ptr_point_inst_ok]) >>
+  conj_tac
+  >- (simp[ptr_discipline_def] >> qexists_tac `P` >>
+      conj_tac >- fs[EVERY_MEM] >>
+      rpt gen_tac >> strip_tac >>
+      rename1 `frame_reachable_while _ vs ctx stk PG G tn func inst s` >>
+      qpat_x_assum `!stk PG G tn f inst s. _ ==> _` drule >>
+      disch_then (qspec_then `0` mp_tac o CONJUNCT2) >>
+      Cases_on `decode_stop G tn func s` >>
+      simp[ptr_inst_ok_def, ptr_state_ok_def]) >>
+  simp[taint_within_def, final_taint_def] >> rpt strip_tac >>
+  rename1 `frame_reachable vs ctx stack params ghost taints func op pre` >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs ctx stack params ghost taints func op pre /\
+   ~decode_stop ghost taints func pre` by
+    (irule frame_reachable_while_not_decode_stop >> simp[] >>
+     `MEM op.inst_opcode [CALL; STATICCALL; CREATE; CREATE2; DELEGATECALL;
+                          STOP; RETURN; SINK; SELFDESTRUCT]` by
+       (spose_not_then assume_tac >> fs[MEM] >>
+        `(?post. step_inst fuel ctx op pre = OK post /\
+             LENGTH pre.vs_requests < LENGTH post.vs_requests) \/
+         (?post. step_inst fuel ctx op pre = Halt post)` by metis_tac[] >>
+        pop_assum strip_assume_tac
+        >- (drule_all_then strip_assume_tac
+              oracleExecPropsTheory.step_inst_noninvoke_oracle >> fs[]) >>
+        drule opcodeClassTheory.step_inst_halt_opcodes >> simp[]) >>
+     gvs[pure_decode_opcode_def, operand_only_opcode_def]) >>
+  drule_then (qspecl_then [`D`, `lo`] mp_tac) frame_reachable_ptr_point >>
+  simp[] >> strip_tac >>
+  `ALL_DISTINCT (fn_labels func)` by fs[EVERY_MEM] >>
+  drule_all_then (qspec_then `fuel` mp_tac) ptr_point_inst_ok >>
+  simp[ptr_inst_ok_def] >> metis_tac[]
 QED
