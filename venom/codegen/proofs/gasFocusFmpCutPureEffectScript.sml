@@ -382,9 +382,19 @@ Proof
   simp[] >> strip_tac >> imp_res_tac fmp_mem_value_clean >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem cut_binary_value[local]:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  MEM inst.inst_opcode ^binops /\ inst.inst_operands = [p;q] /\
+  eval_operand p s = SOME x /\ eval_operand q s = SOME y /\
+  fmp_value_rel sm (op_prov G p) (op_taint tn p) x x' /\
+  fmp_value_rel sm (op_prov G q) (op_taint tn q) y y' ==>
+  fmp_value_rel sm (out_prov PG G inst s1) (out_taint tn inst s)
+    ((^bin_eval) x y) ((^bin_eval) x' y')
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM, MEM_APPEND] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
   `MEM p inst.inst_operands /\ MEM q inst.inst_operands` by simp[] >>
   Cases_on `MEM inst.inst_opcode ^affine \/ MEM inst.inst_opcode ^comparisons`
@@ -415,20 +425,6 @@ Proof
      pure_rewrite_tac[MEM_APPEND, MEM] >> metis_tac[]) >>
   `op_taint tn p = {}` by metis_tac[cut_shift_amount] >>
   irule cut_shift_value >> simp[] >> metis_tac[]
-QED
-*)
-Theorem cut_binary_value[local]:
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
-  MEM inst.inst_opcode ^binops /\ inst.inst_operands = [p;q] /\
-  eval_operand p s = SOME x /\ eval_operand q s = SOME y /\
-  fmp_value_rel sm (op_prov G p) (op_taint tn p) x x' /\
-  fmp_value_rel sm (op_prov G q) (op_taint tn q) y y' ==>
-  fmp_value_rel sm (out_prov PG G inst s1) (out_taint tn inst s)
-    ((^bin_eval) x y) ((^bin_eval) x' y')
-Proof
-  cheat
 QED
 
 Theorem cut_exec_binary_ok[local]:
@@ -482,31 +478,6 @@ val assign_operands = ``!op x out. inst.inst_operands = [op] /\ inst.inst_output
   eval_operand op s = SOME x ==> ?y. eval_operand op t = SOME y /\
     (~retpc_var fn out ==> fmp_value_rel sm (op_prov G op) (op_taint tn op) x y)``;
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
-Proof
-  strip_tac >> Cases_on `inst.inst_opcode = ASSIGN`
-  >- (irule cut_assign_step >> simp[]) >>
-  Cases_on `inst.inst_opcode = PARAM`
-  >- (`fmp_params_rel sm PG s t` by gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
-      drule_all cut_param_step >> metis_tac[]) >>
-  `^operands_related` by fs[] >>
-  Cases_on `MEM inst.inst_opcode ^binops`
-  >- (drule_all cut_binary_step >> metis_tac[]) >>
-  `MEM inst.inst_opcode (^reads ++ ^clean_scalars)` by gvs[MEM] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
-  `^operands_equal` by
-    (`MEM inst.inst_opcode ^clean_in` by simp[MEM_APPEND] >>
-     rpt gen_tac >> strip_tac >> drule_all cut_scalar_operands_equal >> simp[]) >>
-  `?out x. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
-     step_inst_base inst t = OK (update_var out x t)` by
-    (Cases_on `MEM inst.inst_opcode ^reads`
-     >- (drule_all cut_context_read >> simp[]) >>
-     `MEM inst.inst_opcode ^clean_scalars` by fs[MEM_APPEND] >>
-     drule_all cut_clean_step >> simp[]) >>
-  qexistsl [`out`,`x`,`x`] >> simp[] >>
-  strip_tac >> irule cut_clean_output >> simp[MEM_APPEND]
-QED
-*)
 Theorem cut_pure_update[local]:
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -520,15 +491,49 @@ Theorem cut_pure_update[local]:
     (~retpc_var fn out ==> fmp_value_rel sm (out_prov PG G inst s1)
       (out_taint tn inst s) x y)
 Proof
-  cheat
+  strip_tac >> Cases_on `inst.inst_opcode = ASSIGN`
+  >- (irule cut_assign_step >> simp[]) >>
+  Cases_on `inst.inst_opcode = PARAM`
+  >- (`fmp_params_rel sm PG s t` by gvs[fmp_stage_rel_def, fmp_frame_rel_def] >>
+      drule_all cut_param_step >> metis_tac[]) >>
+  `^operands_related` by fs[] >>
+  Cases_on `MEM inst.inst_opcode ^binops`
+  >- (drule_all cut_binary_step >> metis_tac[]) >>
+  `MEM inst.inst_opcode (^reads ++ ^clean_scalars)` by gvs[MEM] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM, MEM_APPEND] >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
+  `^operands_equal` by
+    (`MEM inst.inst_opcode ^clean_in` by simp[MEM_APPEND] >>
+     rpt gen_tac >> strip_tac >> drule_all cut_scalar_operands_equal >> simp[]) >>
+  `?out x. inst.inst_outputs = [out] /\ s1 = update_var out x s /\
+     step_inst_base inst t = OK (update_var out x t)` by
+    (Cases_on `MEM inst.inst_opcode ^reads`
+     >- (drule_all cut_context_read >> simp[]) >>
+     `MEM inst.inst_opcode ^clean_scalars` by fs[MEM_APPEND] >>
+     drule_all cut_clean_step >> simp[]) >>
+  qexistsl [`out`,`x`,`x`] >> simp[] >>
+  strip_tac >> irule cut_clean_output >> simp[MEM_APPEND]
 QED
 
 (* This is the local effect only: advancing the instruction index and
    rebuilding the frame relation are responsibilities of the segment step. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1999895 proof
+Theorem focus_fmp_cut_pure_effect:
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst_wf inst /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+  MEM inst.inst_opcode ^pure_ops /\
+  (inst.inst_opcode <> ASSIGN ==> ^operands_related) /\
+  (inst.inst_opcode = ASSIGN ==> ^assign_operands) /\
+  step_inst_base inst s = r /\ passSimulationDefs$terminates r ==>
+  ?r'. step_inst_base inst t = r' /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\ ^cut_data
+    | Abort ab s1 => dead_result_rel D r r'
+    | _ => F
 Proof
   strip_tac >> Cases_on `MEM inst.inst_opcode ^idle`
-  >- (`ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
+  >- (`inst.inst_opcode <> SETFMP` by fs[MEM] >>
+      `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fn_static_ptr_ok_def] >>
       `inst.inst_opcode <> ASSIGN` by gvs[MEM] >>
       `^operands_related` by fs[] >>
       `^operands_equal` by
@@ -550,21 +555,4 @@ Proof
   pure_rewrite_tac[TypeBase.case_def_of ``:exec_result``] >> BETA_TAC >>
   qexists `update_var out y t` >> conj_tac >- simp[] >>
   irule cut_pure_data >> metis_tac[]
-QED
-*)
-Theorem focus_fmp_cut_pure_effect:
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst_wf inst /\ access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
-  MEM inst.inst_opcode ^pure_ops /\
-  (inst.inst_opcode <> ASSIGN ==> ^operands_related) /\
-  (inst.inst_opcode = ASSIGN ==> ^assign_operands) /\
-  step_inst_base inst s = r /\ passSimulationDefs$terminates r ==>
-  ?r'. step_inst_base inst t = r' /\
-    case r of
-      OK s1 => ?t1. r' = OK t1 /\ ^cut_data
-    | Abort ab s1 => dead_result_rel D r r'
-    | _ => F
-Proof
-  cheat
 QED
