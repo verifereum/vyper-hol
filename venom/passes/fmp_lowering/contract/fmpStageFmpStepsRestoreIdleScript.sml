@@ -240,13 +240,13 @@ Proof
   rw[] >> fs[] >> decide_tac
 QED
 
-Theorem fmp_restore_idle_bound:
+Theorem fmp_restore_idle_bound_strict:
   wf_function fn /\ pre_fmp_syntax_ok fn /\
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions ==>
   ?target. lookup_block lbl fn'.fn_blocks = SOME target /\
     fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
-      lbl bb.bb_instructions idx <= LENGTH target.bb_instructions
+      lbl bb.bb_instructions idx < LENGTH target.bb_instructions
 Proof
   strip_tac >>
   `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
@@ -274,4 +274,16 @@ Proof
       simp[] >> Cases_on `(lbl,last) IN FDOM (fmp_stage_plan infos ctx fn)` >>
       gvs[] >> decide_tac) >>
   gvs[bb_well_formed_def, is_terminator_def]
+QED
+
+Theorem fmp_restore_idle_bound:
+  wf_function fn /\ pre_fmp_syntax_ok fn /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ idx < LENGTH bb.bb_instructions ==>
+  ?target. lookup_block lbl fn'.fn_blocks = SOME target /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)
+      lbl bb.bb_instructions idx <= LENGTH target.bb_instructions
+Proof
+  strip_tac >> drule_all fmp_restore_idle_bound_strict >> strip_tac >>
+  qexists_tac `target` >> simp[] >> decide_tac
 QED
