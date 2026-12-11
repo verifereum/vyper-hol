@@ -54,21 +54,28 @@ Proof
   metis_tac[immutable_holds_memory_cong]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem vv_at_alloc_mono_frame:
+  vv_at cenv cx ty sa sm es tv vv s /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP t.vs_allocas aid = SOME entry) /\
+  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) /\
+  (!n b sz. local_region cenv es.scopes t n b sz <=>
+            local_region cenv es.scopes s n b sz) /\
+  sm.cs_next_id <= sn.cs_next_id ==>
+  vv_at cenv cx ty sa sn es tv vv t
 Proof
   Cases_on `vv` >>
-  simp[vv_at_def, vv_operand_def, expr_val_at_def] >>
+  simp[vv_at_def, vv_operand_def, vv_refs_def, expr_val_at_def] >>
   rpt strip_tac >> gvs[]
+  >~ [`EVERY (\op. IS_SOME (eval_operand op t)) _`]
+  >- (fs[EVERY_MEM] >> metis_tac[])
   >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
         disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >>
-        rpt strip_tac >>
-        `local_region cenv es.scopes s n lb lsz` by metis_tac[] >>
-        qpat_x_assum `!n lb lsz. local_region _ _ s _ _ _ ==> b + sz <= lb \/ _` drule >> simp[])
-  >>~- ([`local_region cenv es.scopes s n b sz`],
-        disj2_tac >> disj1_tac >> qexistsl [`n`, `b`, `sz`] >> simp[])
-  >> metis_tac[]
+        metis_tac[]) >>
+  metis_tac[]
 QED
-*)
+
 Theorem vv_at_vars_frame:
   vv_at cenv cx ty sa sm es tv vv s /\
   t.vs_allocas = s.vs_allocas /\
@@ -81,7 +88,8 @@ Theorem vv_at_vars_frame:
   sm.cs_next_id <= sn.cs_next_id ==>
   vv_at cenv cx ty sa sn es tv vv t
 Proof
-  cheat
+  strip_tac >> irule vv_at_alloc_mono_frame >> qexistsl_tac [`s`, `sm`] >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem vv_own_vars_frame:
@@ -126,7 +134,16 @@ Proof
   disj2_tac >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem vv_post_vars_frame:
+  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
+  (t with vs_vars := s.vs_vars) = s /\
+  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) /\
+  (!x w. not_fresh_at sa x /\ lookup_var x s = SOME w ==>
+    lookup_var x t = SOME w) /\
+  local_ptrs_reserved cenv sa /\ sm.cs_next_id <= sn.cs_next_id /\
+  stmt_state_rel H ctx func cenv cx es' t ==>
+  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv t
 Proof
   strip_tac >>
   `t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas` by
@@ -174,22 +191,14 @@ Proof
     (irule_at Any) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
-*)
-Theorem vv_post_vars_frame:
-  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
-  (t with vs_vars := s.vs_vars) = s /\
-  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) /\
-  (!x w. not_fresh_at sa x /\ lookup_var x s = SOME w ==>
-    lookup_var x t = SOME w) /\
-  local_ptrs_reserved cenv sa /\ sm.cs_next_id <= sn.cs_next_id /\
-  stmt_state_rel H ctx func cenv cx es' t ==>
-  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv t
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem vv_post_update_var:
+  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
+  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
+  sm.cs_next_id <= sn.cs_next_id /\ ~not_fresh_at sm x /\
+  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
+  EVERY (\op. eval_operand op (update_var x w s) = eval_operand op s) (vv_refs vv) ==>
+  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv (update_var x w s)
 Proof
   strip_tac >>
   `!z. not_fresh_at sm z ==> z <> x` by metis_tac[] >>
@@ -208,42 +217,6 @@ Proof
   irule vv_post_vars_frame >> asm_rewrite_tac[] >>
   qexistsl_tac [`s`, `sm`] >>
   simp[update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE]
-QED
-*)
-Theorem vv_post_update_var:
-  vv_post H ctx func cenv cx e es sa sm s0 es' tv vv s /\
-  local_ptrs_reserved cenv sa /\ sa.cs_next_var <= sm.cs_next_var /\
-  sm.cs_next_id <= sn.cs_next_id /\ ~not_fresh_at sm x /\
-  (!z. vv_operand vv = Var z ==> not_fresh_at sm z) /\
-  EVERY (\op. eval_operand op (update_var x w s) = eval_operand op s) (vv_refs vv) ==>
-  vv_post H ctx func cenv cx e es sa sn s0 es' tv vv (update_var x w s)
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  Cases_on `vv` >>
-  simp[vv_at_def, vv_operand_def, expr_val_at_def] >>
-  rpt strip_tac >> gvs[]
-  >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-        disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >>
-        metis_tac[]) >>
-  metis_tac[]
-QED
-*)
-Theorem vv_at_alloc_mono_frame:
-  vv_at cenv cx ty sa sm es tv vv s /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-    FLOOKUP t.vs_allocas aid = SOME entry) /\
-  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) /\
-  (!n b sz. local_region cenv es.scopes t n b sz <=>
-            local_region cenv es.scopes s n b sz) /\
-  sm.cs_next_id <= sn.cs_next_id ==>
-  vv_at cenv cx ty sa sn es tv vv t
-Proof
-  cheat
 QED
 
 Theorem vv_own_alloc_mono_frame:
@@ -265,7 +238,23 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem vv_post_alloc_mono_frame:
+  vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
+  stmt_state_rel H ctx func ce cx ee u /\
+  u.vs_memory = s.vs_memory /\
+  contract_storage u = contract_storage s /\
+  contract_transient u = contract_transient s /\
+  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op u = eval_operand op s) (vv_refs vv) /\
+  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP u.vs_allocas aid = SOME entry) /\
+  (!n b sz. local_region ce ee.scopes u n b sz <=>
+            local_region ce ee.scopes s n b sz) /\
+  sm.cs_next_id <= sn.cs_next_id /\
+  (!id q sz w. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var q) sz) /\
+    lookup_var q s = SOME w ==> lookup_var q u = SOME w) ==>
+  vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
 Proof
   strip_tac >>
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -288,25 +277,4 @@ Proof
     (irule vv_place_ptr_vars_frame >> qexists_tac `s` >> simp[] >>
      first_assum ACCEPT_TAC) >>
   simp[vv_post_def] >> rpt strip_tac >> metis_tac[]
-QED
-*)
-Theorem vv_post_alloc_mono_frame:
-  vv_post H ctx func ce cx e es sa sm s0 ee tv vv s /\
-  stmt_state_rel H ctx func ce cx ee u /\
-  u.vs_memory = s.vs_memory /\
-  contract_storage u = contract_storage s /\
-  contract_transient u = contract_transient s /\
-  eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
-  EVERY (\op. eval_operand op u = eval_operand op s) (vv_refs vv) /\
-  (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
-  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-    FLOOKUP u.vs_allocas aid = SOME entry) /\
-  (!n b sz. local_region ce ee.scopes u n b sz <=>
-            local_region ce ee.scopes s n b sz) /\
-  sm.cs_next_id <= sn.cs_next_id /\
-  (!id q sz w. FLOOKUP ce.ce_vars id = SOME (PtrVar (Var q) sz) /\
-    lookup_var q s = SOME w ==> lookup_var q u = SOME w) ==>
-  vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
-Proof
-  cheat
 QED
