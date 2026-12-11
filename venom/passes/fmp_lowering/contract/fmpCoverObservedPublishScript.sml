@@ -1,45 +1,10 @@
 Theory fmpCoverObservedPublish
 Ancestors
-  fmpStageFmpStepsCallAbi
+  fmpStageFmpStepsCallAbi fmpStageFmpStepsRetInvokeObserved
   fmpStageOpBaseActual fmpStageRel fmpStepBridge fmpAnalysisProps fmpAnalysisDefs fmpLowerDefs
+  fmpRestoreCheck fmpRestoreErase fmpRestoreEraseShape fmpRestoreEraseProps
   o1PassContract venomPassDispatcher venomPassSchedule venomInst list finite_map
   concretizeStageLookup fmpLowerProps venomWf venomFnScheduleRunner venomFnScheduleRunnerProps fcgBridge
-
-(* Proof before the SETFMP redraft - scratch break count, job 1996411 proof
-Proof
-  simp[pre_fmp_ops_def, fmp_direct_info_def] >>
-  qspec_tac (`fn_insts fn`, `insts`) >> Induct >>
-  simp[fmp_scan_insts_def, fmp_info_bottom_def, fmp_info_join_def,
-       fmp_opcode_publishes_fmp_def, pre_fmp_opcode_def] >>
-  rpt strip_tac >> gvs[]
-QED
-*)
-Theorem fmp_cover_direct_nonpublish[local]:
-  pre_fmp_syntax_ok fn ==> ~(fmp_direct_info fn).fi_publishes_fmp
-Proof
-  simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmp_direct_info_def] >>
-  qspec_tac (`fn_insts fn`, `insts`) >> Induct >>
-  simp[fmp_scan_insts_def, fmp_info_bottom_def, fmp_info_join_def,
-       fmp_opcode_publishes_fmp_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
-  rpt strip_tac >> gvs[]
-QED
-
-Theorem fmp_cover_own_seal[local]:
-  fmp_lower_function ctx sp fn = SOME (fn',sp') /\
-  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn ==>
-  ?sig. fn'.fn_fmp_signature = SOME sig /\ ~sig.fms_publishes
-Proof
-  strip_tac >>
-  `~(fmp_direct_info fn).fi_publishes_fmp` by
-    metis_tac[fmp_cover_direct_nonpublish] >>
-  gvs[fmp_lower_function_def, AllCaseEqs()] >>
-  `MEM fn ctx.ctx_functions` by
-    (gvs[fmp_lower_function_with_info_def, fmp_lower_input_def, AllCaseEqs()] >>
-     metis_tac[lookup_function_MEM]) >>
-  gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  drule_all analyze_fmp_context_unsealed_publishes_iff >> strip_tac >>
-  gvs[fmp_checked_seal_def, fmp_seal_def, AllCaseEqs()]
-QED
 
 Theorem fmp_cover_output_nonpublish[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -59,7 +24,10 @@ Proof
     (gvs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def,
          fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   gvs[] >> drule fmp_fn_pass_step_result >> strip_tac >>
-  metis_tac[fmp_cover_own_seal]
+  `(strip_dalloca_restores src).fn_fmp_signature = NONE` by
+    simp[strip_dalloca_restores_def] >>
+  drule fmp_strip_pre_fmp_syntax >> strip_tac >>
+  metis_tac[fmp_return_lower_nonpublishing]
 QED
 
 Theorem fmp_cover_actual_nonpublish:
@@ -69,7 +37,7 @@ Theorem fmp_cover_actual_nonpublish:
   ?infos ctx runner.
     fmp_stage_lowered infos ctx runner fn fn' /\
     (!i callee info args. MEM i (fn_insts fn) /\
-       fmp_resolve_invoke infos ctx i = SOME (callee,info,args) ==>
+       fmp_resolve_invoke infos (strip_ctx_dalloca_restores ctx) i = SOME (callee,info,args) ==>
        ~info.fi_publishes_fmp)
 Proof
   strip_tac >>
@@ -81,14 +49,24 @@ Proof
       (o1_walk_view rpolicy 3) C C'` by gvs[fmp_stage_ctx_def] >>
   drule_all ctx_pass_stage_lookup >> strip_tac >> gvs[] >>
   drule fmp_fn_pass_step_result >> strip_tac >>
+  drule fmp_fn_pass_step_lookup >> strip_tac >>
   `ir_supply_covers_fn s fn` by
     (irule ir_supply_covers_unit_member >> qexists `observed` >>
      gvs[fn_pass_step_def] >>
      metis_tac[lookup_unique_function_member]) >>
+  `pre_fmp_syntax_ok fn` by
+    (fs[fmp_stage_ctx_def, o1_inv_def, o1_static_inv_def, fmp_free_ctx_def, EVERY_MEM] >>
+     metis_tac[]) >>
   gvs[fmp_lower_function_def, AllCaseEqs()] >>
   qexistsl [`infos`, `observed.cu_context`, `FST (fresh_ir_var s)`] >>
-  conj_tac >- (simp[fmp_stage_lowered_def] >> metis_tac[]) >>
+  conj_tac >- (simp[fmp_stage_lowered_def] >>
+                qexistsl_tac [`s`, `out.fpo_supply`] >> simp[]) >>
   rpt strip_tac >> drule fmp_resolve_invoke_some >> strip_tac >>
+  `!g. (strip_dalloca_restores g).fn_name = g.fn_name` by
+    simp[strip_dalloca_restores_def] >>
+  `?raw_callee. lookup_function name observed.cu_context.ctx_functions = SOME raw_callee /\
+     callee = strip_dalloca_restores raw_callee` by
+    gvs[strip_ctx_dalloca_restores_def, lookup_function_map] >>
   `i.inst_opcode = INVOKE` by
     (gvs[fmp_resolve_invoke_def, AllCaseEqs()] >> metis_tac[]) >>
   `MEM name (fn_invoke_targets fn)` by
@@ -100,11 +78,11 @@ Proof
     (Cases_on `lookup_function name C.ctx_functions` >>
      gvs[ctx_fn_names_def] >> metis_tac[lookup_function_not_mem]) >>
   drule_all ctx_pass_stage_lookup >> strip_tac >>
-  `fn_steps rpolicy (DROP 4 o1_fn_passes) fn' callee` by
+  `fn_steps rpolicy (DROP 4 o1_fn_passes) fn' raw_callee` by
     (qpat_x_assum `o1_walk_view rpolicy 3 C' fn observed`
        (assume_tac o REWRITE_RULE [o1_walk_view_def]) >>
      drule_all walk_view_fn_steps >> strip_tac >> gvs[]) >>
   drule fmp_call_later_signature >> strip_tac >>
   drule_all fmp_cover_output_nonpublish >> strip_tac >>
-  gvs[fmp_info_of_signature_def]
+  gvs[fmp_info_of_signature_def, strip_dalloca_restores_def]
 QED

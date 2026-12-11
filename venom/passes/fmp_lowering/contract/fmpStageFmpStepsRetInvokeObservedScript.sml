@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsRetInvokeObserved
 Ancestors
+  fmpRestoreEraseShape fmpRestoreEraseProps fmpRestoreErase
   fmpStageFmpStepsCallAbi fmpStageRel fmpStepBridge concretizeStageLookup fmpLowerProps
   fmpAnalysisProps venomPassDispatcher venomPassSchedule o1PassContract
   venomInst fmpAnalysisDefs fmpLowerDefs list
@@ -37,8 +38,11 @@ Theorem fmp_return_lower_nonpublishing:
 Proof
   strip_tac >>
   `~(fmp_direct_info fn).fi_publishes_fmp` by
-    (gvs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, fmp_direct_info_def] >>
-     irule fmp_return_scan_nonpublishing >> simp[]) >>
+    (drule fmp_direct_info_strip_dalloca_restores >>
+     disch_then (once_rewrite_tac o single o SYM) >>
+     simp[fmp_direct_info_def] >> irule fmp_return_scan_nonpublishing >>
+     simp[strip_dalloca_restores_insts, EVERY_MEM, MEM_FILTER] >>
+     rpt strip_tac >> drule_all pre_fmp_syntax_ok_opcode >> simp[]) >>
   `?infos info. analyze_fmp_context ctx = SOME infos /\
      fmp_lower_input infos ctx fn /\
      FLOOKUP infos fn.fn_name = SOME info` by
@@ -61,6 +65,9 @@ Proof
     (gvs[fmp_free_ctx_def, EVERY_MEM] >>
      metis_tac[lookup_function_MEM]) >>
   drule fmp_fn_pass_step_result >> strip_tac >>
+  `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+    simp[strip_dalloca_restores_def] >>
+  drule fmp_strip_pre_fmp_syntax >> strip_tac >>
   drule_all fmp_return_lower_nonpublishing >> metis_tac[]
 QED
 
