@@ -31,7 +31,13 @@ Proof
   rpt gen_tac >> simp[] >> strip_tac >>
   `fmp_sig_no_param out.fpo_function` by
     (drule fmpStepBridgeTheory.fmp_fn_pass_step_result >> strip_tac >>
-     drule_all fmp_lower_function_no_param >> simp[]) >>
+     gvs[fmpRestoreErasePropsTheory.strip_dalloca_restores_no_raw] >>
+     `!g. fmp_sig_no_param (strip_dalloca_restores g) = fmp_sig_no_param g` by
+       simp[fmp_sig_no_param_def, fmpRestoreEraseTheory.strip_dalloca_restores_def] >>
+     drule fmp_lower_function_no_param >> impl_tac
+     >- (asm_simp_tac (srw_ss()) [fmpRestoreEraseTheory.strip_ctx_dalloca_restores_def,
+           listTheory.EVERY_MAP, combinTheory.o_DEF] >> fs[listTheory.EVERY_MEM]) >>
+     simp[]) >>
   `o1_fn_shape observed.cu_context out.fpo_function /\
    o1_fn_row 4 out.fpo_function` by
     (mp_tac (Q.INST [`rpolicy` |-> `rp`] fmp_step_contract_at) >>
