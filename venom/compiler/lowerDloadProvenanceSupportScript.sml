@@ -129,7 +129,7 @@ Proof
   `ld_op_prov AG (EL j args) <> NONE` by metis_tac[EL_MAP] >>
   drule_all ld_op_support >> strip_tac >>
   `ptr_use_ok P (fn_pv P fn) i` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
   simp[ptr_use_ok_def] >> strip_tac >> gvs[] >> metis_tac[]
 QED

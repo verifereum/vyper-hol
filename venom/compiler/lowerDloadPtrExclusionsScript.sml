@@ -25,7 +25,9 @@ Theorem dload_ptr_instruction_exclusions:
   !P f i. fn_ptr_ok P f /\ MEM i (fn_insts f) ==>
     ~MEM i.inst_opcode [MEMTOP;FMP_PARAM]
 Proof
-  simp[fn_ptr_ok_def, MEM] >> metis_tac[]
+  simp[fn_ptr_ok_def, MEM] >> rpt strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts f) ==> _ \/ _`
+    (qspec_then `i` mp_tac) >> simp[]
 QED
 
 Theorem dload_non_success_instruction_exclusions:

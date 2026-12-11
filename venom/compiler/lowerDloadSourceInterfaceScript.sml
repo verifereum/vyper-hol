@@ -8,7 +8,9 @@ Theorem ld_fn_ptr_excluded_opcodes:
   ~MEM i.inst_opcode [MEMTOP; DRET; GETFMP; RETFMP; FMP_PARAM] /\
   (i.inst_opcode = SETFMP ==> pre_fmp_syntax_ok fn)
 Proof
-  simp[fn_ptr_ok_def] >> metis_tac[]
+  simp[fn_ptr_ok_def, MEM] >> strip_tac >>
+  qpat_x_assum `!inst. MEM inst (fn_insts fn) ==> _ \/ _`
+    (qspec_then `i` mp_tac) >> simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem ld_ctx_ptr_excluded_opcodes:
