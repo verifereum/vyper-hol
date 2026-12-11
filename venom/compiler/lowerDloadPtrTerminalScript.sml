@@ -267,31 +267,6 @@ QED
 
 (* All scalar/shape/success premises above now come from the actual source
    contract and phase-zero control, rather than a new terminal assumption. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `MEM f C.ctx_functions` by
-    (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
-  `MEM i (fn_insts f)` by
-    (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
-     simp[dload_control_match_def, active_inst_def, fn_insts_def,
-          fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
-  `fn_inst_wf f /\ opaque_use_ok f` by
-    (qpat_x_assum `o1_ctx_shape C` mp_tac >>
-     simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
-     first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
-  `inst_wf i` by
-    (gvs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `i.inst_outputs = []` by gvs[inst_wf_def] >>
-  `taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >>
-     first_x_assum drule >> simp[]) >>
-  irule dload_copy_boundary_terminal_fields >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
-QED
-*)
 Theorem dload_actual_copy_terminal_fields:
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -317,7 +292,28 @@ Theorem dload_actual_copy_terminal_fields:
       (step_prov PG G i s') (step_prov PH H i t')
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
 Proof
-  cheat
+  strip_tac >>
+  `MEM f C.ctx_functions` by
+    (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
+  `MEM i (fn_insts f)` by
+    (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
+     simp[dload_control_match_def, active_inst_def, fn_insts_def,
+          fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
+  `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
+  `fn_inst_wf f /\ opaque_use_ok f` by
+    (qpat_x_assum `o1_ctx_shape C` mp_tac >>
+     simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
+     first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
+  `inst_wf i` by
+    (gvs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `i.inst_outputs = []` by gvs[inst_wf_def] >>
+  `taint_ok f tn i s` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     (impl_tac >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[])) >>
+     fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
+  irule dload_copy_boundary_terminal_fields >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
 (* Success reflection is independent of opaque-variable ghost matching. *)
@@ -600,36 +596,6 @@ QED
 
 (* The supply witnesses here are the block/prefix fields of actual control;
    unlike the discarded candidate, no source non-forwarding is assumed. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `MEM f C.ctx_functions` by
-    (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
-  `MEM i (fn_insts f)` by
-    (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-     metis_tac[EL_MEM]) >>
-  `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
-  `opaque_use_ok f` by
-    (qpat_x_assum `o1_ctx_shape C` mp_tac >>
-     simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
-     first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
-  `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (drule_all ptr_discipline_reachable_safety >> simp[]) >>
-  `in_revert_forward f s ==> in_revert_forward g t` by
-    (strip_tac >> irule lower_dload_terminal_forward_guard >>
-     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  conj_tac
-  >- (irule dload_terminal_revert_access >> metis_tac[]) >>
-  `!v. MEM (Var v) i.inst_operands ==>
-    v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
-    (rpt strip_tac >> irule dload_terminal_operand_origin >> metis_tac[MEM]) >>
-  `source_memory_read_ranges i t = memory_range_of_operands dst sz t` by
-    simp[source_memory_read_ranges_def] >>
-  `DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem` by simp[] >>
-  drule_all dload_terminal_revert_taint >>
-  simp[taint_ok_def] >> metis_tac[]
-QED
-*)
 Theorem dload_actual_terminal_revert_safety:
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -650,7 +616,35 @@ Theorem dload_actual_terminal_revert_safety:
   DISJOINT (range_bytes (memory_range_of_operands dst sz t)) un.t_mem ==>
   access_ok lo H g i t /\ taint_ok g un i t
 Proof
-  cheat
+  strip_tac >>
+  `MEM f C.ctx_functions` by
+    (drule frame_reachable_raw_certificate >> simp[] >> strip_tac >> simp[]) >>
+  `MEM i (fn_insts f)` by
+    (gvs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
+     metis_tac[EL_MEM]) >>
+  `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
+  `opaque_use_ok f` by
+    (qpat_x_assum `o1_ctx_shape C` mp_tac >>
+     simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
+     first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
+  `access_ok lo G f i s /\ taint_ok f tn i s` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     (impl_tac >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[])) >>
+     fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
+  `in_revert_forward f s ==> in_revert_forward g t` by
+    (strip_tac >> irule lower_dload_terminal_forward_guard >>
+     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  conj_tac
+  >- (irule dload_terminal_revert_access >> metis_tac[]) >>
+  `!v. MEM (Var v) i.inst_operands ==>
+    v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
+    (rpt strip_tac >> irule dload_terminal_operand_origin >> metis_tac[MEM]) >>
+  `source_memory_read_ranges i t = memory_range_of_operands dst sz t` by
+    simp[source_memory_read_ranges_def] >>
+  `DISJOINT (range_bytes (source_memory_read_ranges i t)) un.t_mem` by simp[] >>
+  drule_all dload_terminal_revert_taint >>
+  simp[taint_ok_def] >> metis_tac[]
 QED
 
 Theorem dload_terminal_assign_taint:
@@ -1266,7 +1260,6 @@ Proof
   suspend "malformed"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume dload_indexed_terminal_safety[malformed]:
   `source_memory_read_ranges (EL k mid) t = []` by
     (simp[source_memory_read_ranges_def] >>
@@ -1286,7 +1279,10 @@ Resume dload_indexed_terminal_safety[malformed]:
      simp[o1_ctx_shape_def, EVERY_MEM] >> strip_tac >>
      first_x_assum drule >> simp[o1_fn_shape_def, fn_shape_ok_def]) >>
   `taint_ok f tn (EL k mid) s` by
-    (drule_all ptr_discipline_reachable_safety >> simp[]) >>
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     (impl_tac >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[])) >>
+     fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   `!v. MEM (Var v) (EL k mid).inst_operands ==>
        v IN set (fn_ir_vars f) DIFF {v | retpc_var f v}` by
     (rpt strip_tac >> irule dload_terminal_operand_origin >> simp[] >>
@@ -1295,10 +1291,6 @@ Resume dload_indexed_terminal_safety[malformed]:
     simp[range_bytes_def] >>
   drule_all dload_terminal_revert_taint >>
   simp[taint_ok_def]
-QED
-*)
-Resume dload_indexed_terminal_safety[malformed]:
-  cheat
 QED
 Finalise dload_indexed_terminal_safety
 

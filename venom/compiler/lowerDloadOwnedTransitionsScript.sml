@@ -109,11 +109,21 @@ Resume ld_owned_endpoint_next_static[align]:
 QED
 Finalise ld_owned_endpoint_next_static
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_owned_control_entry_static:
+  ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
+  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
+  ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
+  fn' = ld_image f /\ MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
+  step_inst fuel C' inst t = OK q /\ ~q.vs_halted /\
+  enters_block fn' q t1 /\ active_inst fn' ti t1 ==>
+  ^ld_owned lo P C C' vs0 Sigma names fn' ti t1
 Proof
   strip_tac >> qmatch_goalsub_abbrev_tac `Goal` >>
   `taint_ok fn tn inst s` by
-    (drule ld_sync_source >> strip_tac >> fs[ptr_discipline_def] >> metis_tac[]) >>
+    (drule ld_sync_source >> strip_tac >> drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     (impl_tac >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[])) >>
+     fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   `enters_block (ld_image f) q t1 /\ active_inst (ld_image f) ti t1` by metis_tac[] >>
   `o1_ctx_shape C /\ ld_global lo A (f::fs) /\
    EVERY (\f. f.lf_supply = Sigma f.lf_fn.fn_name) (f::fs) /\
@@ -133,18 +143,6 @@ Proof
     `A`,`g::fs`,`N`,`X`,`t1.vs_inst_idx`,`0`] >>
   qpat_x_assum `MEM inst.inst_opcode [JMP; JNZ; DJMP]` kall_tac >>
   gvs[] >> metis_tac[]
-QED
-*)
-Theorem ld_owned_control_entry_static:
-  ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
-  fn' = ld_image f /\ MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
-  step_inst fuel C' inst t = OK q /\ ~q.vs_halted /\
-  enters_block fn' q t1 /\ active_inst fn' ti t1 ==>
-  ^ld_owned lo P C C' vs0 Sigma names fn' ti t1
-Proof
-  cheat
 QED
 
 Theorem ld_owned_endpoint_next:

@@ -28,26 +28,6 @@ Proof
   Cases >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `inst.inst_operands = Label nm::ops` by
-    gvs[decode_invoke_def, AllCaseEqs()] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
-  `!op. MEM op ops ==> op_taint tn op = {}` by
-    (gvs[taint_ok_def] >> metis_tac[]) >>
-  `!v. MEM (Var v) ops ==> MEM v (fn_ir_vars fn)` by
-    metis_tac[ld_active_operand_ir_var, MEM] >>
-  `!v. MEM (Var v) ops ==> ~retpc_var fn v` by
-    (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
-     simp[] >> qexistsl_tac [`inst`,`s`] >>
-     simp[retpc_use_ok_def] >> metis_tac[MEM]) >>
-  irule ld_env_operands_value >>
-  metis_tac[ld_joint_environment, ld_joint_labels]
-QED
-*)
 Theorem ld_joint_invoke_arguments:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
@@ -58,7 +38,28 @@ Theorem ld_joint_invoke_arguments:
     !k. k < LENGTH ops ==> ld_value_agree sites (op_prov H (EL k ops)) {}
       (EL k args) (EL k args')
 Proof
-  cheat
+  strip_tac >>
+  `inst.inst_operands = Label nm::ops` by
+    gvs[decode_invoke_def, AllCaseEqs()] >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
+  `taint_ok fn tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
+  `!op. MEM op ops ==> op_taint tn op = {}` by
+    (gvs[taint_ok_def] >> metis_tac[]) >>
+  `!v. MEM (Var v) ops ==> MEM v (fn_ir_vars fn)` by
+    metis_tac[ld_active_operand_ir_var, MEM] >>
+  `!v. MEM (Var v) ops ==> ~retpc_var fn v` by
+    (gen_tac >> disch_tac >> irule ld_active_operand_non_retpc >>
+     simp[] >> qexistsl_tac [`inst`,`s`] >>
+     simp[retpc_use_ok_def] >> metis_tac[MEM]) >>
+  irule ld_env_operands_value >>
+  metis_tac[ld_joint_environment, ld_joint_labels]
 QED
 
 Theorem ld_joint_boundary_call_invariant:

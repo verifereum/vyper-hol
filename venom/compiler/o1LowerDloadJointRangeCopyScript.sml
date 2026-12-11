@@ -51,16 +51,6 @@ Proof
   disj2_tac >> qexistsl_tac [`x'`,`b`,`c`,`z`,`w2n x-b`] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  drule ld_joint_operand_range >> disch_then irule >> simp[] >> rpt strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_def] >>
-  gvs[access_ok_def] >> metis_tac[]
-QED
-*)
 Theorem ld_joint_write_operand_range:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
@@ -75,7 +65,20 @@ Theorem ld_joint_write_operand_range:
      (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+len<=z /\
                     w2n x=b+j /\ w2n y=c+j))
 Proof
-  cheat
+  strip_tac >>
+  drule ld_joint_operand_range >> disch_then irule >> simp[] >> rpt strip_tac >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
+  `access_ok lo G fn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       (qpat_x_assum `mem_write_ops inst = SOME ops` mp_tac >>
+        Cases_on `inst.inst_opcode` >>
+        simp[mem_write_ops_def, decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
+  gvs[access_ok_def] >> metis_tac[]
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count
@@ -155,7 +158,23 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_joint_mcopy_operands:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
+  inst.inst_opcode = MCOPY /\ inst.inst_operands = [dst;src;sz] /\
+  eval_operand dst s = SOME d /\ eval_operand src s = SOME r /\
+  eval_operand sz s = SOME l ==>
+  ?d' r'. eval_operand dst t = SOME d' /\ eval_operand src t = SOME r' /\
+    eval_operand sz t = SOME l /\
+    (w2n l=0 \/ (w2n d=w2n d' /\ (w2n d+w2n l<=lo \/
+       dyn_floor C vs<=w2n d /\ w2n d+w2n l<=dimword (:256))) \/
+     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n l<=z /\
+                    w2n d=b+j /\ w2n d'=c+j)) /\
+    (w2n l=0 \/ (w2n r=w2n r' /\ (w2n r+w2n l<=lo \/
+       dyn_floor C vs<=w2n r /\ w2n r+w2n l<=dimword (:256))) \/
+     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n l<=z /\
+                    w2n r=b+j /\ w2n r'=c+j))
 Proof
   strip_tac >>
   `eval_operand sz s = eval_operand sz t` by
@@ -163,7 +182,13 @@ Proof
   `eval_operand sz t = SOME l` by metis_tac[] >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `taint_ok fn tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `op_taint tn dst = {} /\ op_taint tn src = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   `!v. ~retpc_use_ok inst v` by simp[retpc_use_ok_def] >>
@@ -184,27 +209,6 @@ Proof
      simp[mem_read_ops_def, source_memory_read_ranges_def,
           eval_operand_def] >> metis_tac[]) >>
   metis_tac[]
-QED
-*)
-Theorem ld_joint_mcopy_operands:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
-  inst.inst_opcode = MCOPY /\ inst.inst_operands = [dst;src;sz] /\
-  eval_operand dst s = SOME d /\ eval_operand src s = SOME r /\
-  eval_operand sz s = SOME l ==>
-  ?d' r'. eval_operand dst t = SOME d' /\ eval_operand src t = SOME r' /\
-    eval_operand sz t = SOME l /\
-    (w2n l=0 \/ (w2n d=w2n d' /\ (w2n d+w2n l<=lo \/
-       dyn_floor C vs<=w2n d /\ w2n d+w2n l<=dimword (:256))) \/
-     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n l<=z /\
-                    w2n d=b+j /\ w2n d'=c+j)) /\
-    (w2n l=0 \/ (w2n r=w2n r' /\ (w2n r+w2n l<=lo \/
-       dyn_floor C vs<=w2n r /\ w2n r+w2n l<=dimword (:256))) \/
-     (?id b c z j. FLOOKUP sites id = SOME (b,c,z) /\ j+w2n l<=z /\
-                    w2n r=b+j /\ w2n r'=c+j))
-Proof
-  cheat
 QED
 
 Theorem ld_mem_taint_mcopy:

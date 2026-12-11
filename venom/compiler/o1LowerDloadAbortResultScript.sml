@@ -24,13 +24,23 @@ Proof
   simp[dead_result_rel_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_joint_revert_payload:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline lo C vs /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
+  step_inst fuel C inst s = Abort reason s1 ==>
+  ?t1. step_inst fuel C' inst t = Abort reason t1 /\ t1.vs_returndata = s1.vs_returndata
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source,
       o1LowerDloadOccurrenceTheory.occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     (impl_tac >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[])) >>
+     fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   qpat_x_assum `step_inst fuel C inst s = _` mp_tac >>
   simp[step_inst_non_invoke] >>
   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
@@ -58,17 +68,6 @@ Proof
   `read_memory (w2n off) (w2n sz) s = read_memory (w2n y) (w2n sz) t` by
     (irule LIST_EQ >> simp[o1LowerDloadRangeTransportTheory.ld_read_memory_length]) >>
   fs[revert_state_def, set_returndata_def, read_memory_def]
-QED
-*)
-Theorem ld_joint_revert_payload:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline lo C vs /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
-  step_inst fuel C inst s = Abort reason s1 ==>
-  ?t1. step_inst fuel C' inst t = Abort reason t1 /\ t1.vs_returndata = s1.vs_returndata
-Proof
-  cheat
 QED
 
 Theorem ld_joint_revert_result:
