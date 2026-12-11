@@ -195,7 +195,12 @@ QED
 
 (* With DALLOCA, every cache of a reachable frame and its callers lies below
    the dynamic region. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem frame_reachable_saved_below_fmp_upto:
+  !vs0 ctx stk PG G tn fn inst s.
+    frame_reachable vs0 ctx stk PG G tn fn inst s ==>
+    ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+    ctx_has_dalloca ctx ==>
+    EVERY (\f. allocas_below_fmp f.cf_state) stk
 Proof
   ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> strip_tac >> gvs[]
@@ -211,6 +216,11 @@ Proof
   >- (`gas_cut ncut vs0 s` by
         (drule enters_block_readings >> drule gas_setup_callee_readings >>
          rpt strip_tac >> gvs[gas_cut_def]) >>
+      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+            vs0 ctx stk PG G tn fn inst s` by
+        (drule frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
       conj_tac >- metis_tac[ptr_discipline_upto_at] >>
       qpat_x_assum `_ ==> EVERY _ _` irule >> simp[]) >>
   `LENGTH s'.vs_gas_readings <= LENGTH s.vs_gas_readings` by
@@ -220,21 +230,118 @@ Proof
      qexists_tac `s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx` >> simp[]) >>
   qpat_x_assum `_ ==> _ /\ _` mp_tac >> simp[]
 QED
-*)
-Theorem frame_reachable_saved_below_fmp_upto:
+
+Triviality decode_window_preserves_allocation_cut:
+  (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+  step_inst fuel ctx inst s = OK post ==>
+  allocas_below_fmp post = allocas_below_fmp s /\
+  post.vs_gas_readings = s.vs_gas_readings
+Proof
+  strip_tac >>
+  `step_inst_base inst s = OK post` by metis_tac[step_inst_non_invoke] >>
+  `~is_alloca_op inst.inst_opcode /\ ~is_ext_call_op inst.inst_opcode /\
+   inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> SETFMP /\
+   inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> GAS` by
+    (fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     gvs[is_alloca_op_def, is_ext_call_op_def]) >>
+  drule_all_then assume_tac venomInstProofs1Theory.step_inst_base_preserves_fmp_ordinary >>
+  drule_then assume_tac ctxLookupAgreeHelpersTheory.step_inst_base_initial_fmp >>
+  drule_all_then assume_tac oracleExecPropsTheory.step_inst_base_gas_readings >>
+  simp[allocas_below_fmp_def] >>
+  metis_tac[venomMemPropsTheory.step_inst_base_preserves_allocas]
+QED
+
+Triviality frame_reachable_current_below_fmp_upto:
   !vs0 ctx stk PG G tn fn inst s.
     frame_reachable vs0 ctx stk PG G tn fn inst s ==>
     ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
-    ctx_has_dalloca ctx ==>
-    EVERY (\f. allocas_below_fmp f.cf_state) stk
+    ctx_has_dalloca ctx ==> allocas_below_fmp s
 Proof
-  cheat
+  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
+  >- (rpt strip_tac >>
+      drule_all frame_reachable_while_entry >>
+      metis_tac[ptr_discipline_upto_at])
+  >- (rpt gen_tac >> strip_tac >> strip_tac >>
+      Cases_on `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s`
+      >- (gvs[] >>
+          `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+             vs0 ctx stk PG (step_prov PG G inst s') (step_taint inst s s' tn)
+             fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
+            (irule frame_reachable_while_next >> metis_tac[]) >>
+          metis_tac[ptr_discipline_upto_at]) >>
+      `decode_stop G tn fn s \/ ?bb n.
+         lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+         (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+           lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+         pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s` by
+        (drule_then strip_assume_tac frame_reachable_until_decode >>
+         gvs[] >> metis_tac[]) >>
+      `allocas_below_fmp s' = allocas_below_fmp s /\
+       s'.vs_gas_readings = s.vs_gas_readings` by
+        (irule decode_window_preserves_allocation_cut >>
+         qexistsl_tac [`ctx`, `fuel`, `inst`] >> simp[] >>
+         mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+                         `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
+         impl_tac >- metis_tac[] >> simp[]) >>
+      fs[gas_cut_def, allocas_below_fmp_def] >> metis_tac[])
+  >- (rpt strip_tac >>
+      rename1 `enters_block fn s' entered` >>
+      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+        (drule_then strip_assume_tac frame_reachable_until_decode >>
+         metis_tac[decode_frame_window]) >>
+      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs0 ctx stk PG (entry_prov fn s' G) (entry_taint_vars fn s' tn)
+         fn inst' entered` by
+        (irule frame_reachable_while_block >> simp[] >>
+         qexistsl_tac [`fuel`, `inst`, `s`] >> simp[]) >>
+      metis_tac[ptr_discipline_upto_at])
+  >- (rpt strip_tac >>
+      rename1 `enters_block callee cs entered` >>
+      rename1 `active_inst callee callee_inst entered` >>
+      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+        (drule frame_reachable_while_not_decode_stop >>
+         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+              decodeAbortDefsTheory.operand_only_opcode_def]) >>
+      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs0 ctx
+         (<|cf_fn := fn; cf_inst := inst; cf_state := s; cf_params := PG;
+            cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+         (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY)
+         callee callee_inst entered` by
+        (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+      metis_tac[ptr_discipline_upto_at]) >>
+  rpt strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs0 ctx (f::stk) PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (drule_then strip_assume_tac frame_reachable_until_decode >>
+     metis_tac[decode_frame_window, step_inst_non_invoke,
+               opcodeClassTheory.step_inst_base_no_intret]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs0 ctx stk f.cf_params
+     (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+     (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+     f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
+    (irule frame_reachable_while_ret >> metis_tac[]) >>
+  metis_tac[ptr_discipline_upto_at]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem frame_reachable_caches_below_upto:
+  frame_reachable vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  ctx_has_dalloca ctx ==>
+  !k aid b sz.
+    k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
+    FLOOKUP (SND (EL k ((fn,s.vs_allocas)::
+      MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk))) aid = SOME (b,sz) ==>
+    b + sz <= w2n s.vs_initial_fmp
 Proof
   strip_tac >>
-  `allocas_below_fmp s` by metis_tac[ptr_discipline_upto_at] >>
+  drule_all_then assume_tac frame_reachable_current_below_fmp_upto >>
   drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
   drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
   rpt gen_tac >> Cases_on `k` >> simp[]
@@ -245,18 +352,6 @@ Proof
   fs[allocas_below_fmp_def] >>
   `FLOOKUP (EL n stk).cf_state.vs_allocas aid = SOME (b,sz)` by gvs[EL_MAP] >>
   metis_tac[]
-QED
-*)
-Theorem frame_reachable_caches_below_upto:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
-  ctx_has_dalloca ctx ==>
-  !k aid b sz.
-    k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
-    FLOOKUP (SND (EL k ((fn,s.vs_allocas)::
-      MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk))) aid = SOME (b,sz) ==>
-    b + sz <= w2n s.vs_initial_fmp
-Proof
-  cheat
 QED
 
 Theorem frame_reachable_caches_below:
@@ -302,15 +397,6 @@ QED
 
 (* DALLOCA allocates at the free memory pointer, which a disciplined run
    keeps at or above the initial one. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `b = s.vs_fmp` by metis_tac[resolved_dalloca_output] >>
-  `allocas_below_fmp s` by metis_tac[ptr_discipline_upto_at] >>
-  `s.vs_initial_fmp = vs0.vs_initial_fmp` by metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
-  gvs[allocas_below_fmp_def]
-QED
-*)
 Theorem frame_dalloca_floor_upto:
   frame_reachable vs0 ctx stk PG G tn fn inst s /\ ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
   ctx_has_dalloca ctx /\ inst.inst_opcode = DALLOCA /\
@@ -318,7 +404,16 @@ Theorem frame_dalloca_floor_upto:
   lookup_var out s' = SOME b ==>
   w2n vs0.vs_initial_fmp <= w2n b
 Proof
-  cheat
+  strip_tac >>
+  `b = s.vs_fmp` by metis_tac[resolved_dalloca_output] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs0 ctx stk PG G tn fn inst s` by
+    (drule frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `allocas_below_fmp s` by metis_tac[ptr_discipline_upto_at] >>
+  `s.vs_initial_fmp = vs0.vs_initial_fmp` by metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  gvs[allocas_below_fmp_def]
 QED
 
 Theorem frame_dalloca_floor:
