@@ -1353,7 +1353,7 @@ Resume intcall_args_defaults_scope_with_code_addr[call]:
   sg `well_typed_exprs (defaults_env tenv) es`
   >- (qpat_x_assum `well_typed_expr _ (Call _ _ _ _)` mp_tac >>
       Cases_on `target` >> simp[Once well_typed_expr_def]
-      >- (rename1 `IntCall key` >> PairCases_on `key` >>
+      >- (rename1 `IntCall _ key` >> PairCases_on `key` >>
           simp[Once well_typed_expr_def])
       >> rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >>
       simp[Once well_typed_expr_def]) >>
@@ -1428,8 +1428,8 @@ Resume intcall_args_defaults_scope_with_code_addr[call]:
     >- (rpt strip_tac >> gvs[bind_def, return_def, raise_def, AllCaseEqs()] >>
         drule vyperCallFrameTheory.eval_raw_call_success_value >> simp[]) >>
     intcall_args_scope_steps [intcall_args_eval_raw_call_scope])
-  >>~- ([`eval_expr cx (Call _ (IntCall _) _ _)`],
-    rename1 `IntCall key` >> PairCases_on `key` >>
+  >>~- ([`eval_expr cx (Call _ (IntCall _ _) _ _)`],
+    rename1 `IntCall _ key` >> PairCases_on `key` >>
     irule intcall_args_internal_scope >> first_assum ACCEPT_TAC)
   >>~- ([`eval_expr cx (Call _ (Send _) _ _)`],
     simp_tac bool_ss [evaluate_def, ignore_bind_def] >>
@@ -1614,7 +1614,7 @@ Proof
    (?ty n args. e = Builtin ty (Concat n) args) \/
    (?ann ensure method_id tys args.
       e = TypeBuiltin ann (AbiEncode ensure method_id) tys args) \/
-   (?ann fid args dret. e = Call ann (IntCall fid) args dret)` by
+   (?ann abstract fid args dret. e = Call ann (IntCall abstract fid) args dret)` by
     (qpat_x_assum `lowered_value_type cenv e <> expr_type e` mp_tac >>
      Cases_on `e` >> simp[lowered_value_type_def]
      >~ [`Literal t l`]
@@ -7898,7 +7898,7 @@ Proof
      map_every (fn q => qpat_assum q SUBST1_TAC) [`ds = _`, `cxd = _`] >>
      irule intcall_args_defaults_source_cong >>
      conj_tac >- (qexistsl [`args`,`mut`,`nr`,`ret`,`ss`,`tops`] >> simp[]) >>
-     conj_tac >- (qexistsl [`ann`,`dflt`,`es`,`tenv`] >> simp[]) >>
+     conj_tac >- (qexistsl [`abstract`,`ann`,`dflt`,`es`,`tenv`] >> simp[]) >>
      qexistsl [`caller_src`,`caller_tops`,`cenv`,`ctx`,`exps`] >> simp[]) >>
   `EVERY (\e. expr_body_pre_mods mods cd cxd ed e ee) ds` by simp[EVERY_MEM] >>
   drule_all_then (map_every assume_tac o CONJUNCTS) intcall_args_default_scope_replay >>
@@ -8410,7 +8410,7 @@ Proof
     (rpt strip_tac >> irule bodyFullIfExpReachTheory.body_inv_no_phi_mods >>
      rpt (first_assum (irule_at Any)) >> simp[]) >>
   `EVERY (\e. expr_body_pre_mods mods cenv cx tenv e es0) es` by
-    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (IntCall _) es _) _` mp_tac >>
+    (qpat_assum `expr_body_pre_mods _ _ _ _ (Call _ (IntCall _ _) es _) _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      disch_then (strip_assume_tac o SIMP_RULE (srw_ss())
        [Once well_typed_expr_def, Once byte_widths_expr_def,
@@ -9450,7 +9450,7 @@ Proof
                 POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
              `~not_fresh_at sa p` suffices_by simp[] >>
              irule args_compile_expr_alloca_interval >>
-             qexistsl_tac [`ann`,`cenv`,`dflt`,`es`,`func`,
+             qexistsl_tac [`abstract`,`ann`,`cenv`,`dflt`,`es`,`func`,
                            `backing`,`name`,`sm`,`src`,`ty`,`vv`] >>
              rpt conj_tac >> first_assum ACCEPT_TAC) >>
          qpat_x_assum `!aid b len. FLOOKUP u.vs_allocas aid = SOME (b,len) ==> _`
