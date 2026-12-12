@@ -6815,7 +6815,7 @@ Resume append_mapping_reference_key_run[finish]:
         (drule_then strip_assume_tac) >> fs[expr_post_def]) >>
   metis_tac[valid_horizon_frame,storage_trace_frame_extend_place]
 QED
-Finalise append_mapping_reference_key_run
+Finalise append_mapping_reference_key_run[local]
 
 Theorem append_mapping_literal_read[local]:
   expr_body_pre_mods mods cenv cx env e mid /\
@@ -7002,7 +7002,7 @@ Resume append_mapping_reference_literal_run[finish]:
         (drule_then strip_assume_tac) >> fs[target_post_def]) >>
   metis_tac[valid_horizon_frame,storage_trace_frame_extend_place]
 QED
-Finalise append_mapping_reference_literal_run
+Finalise append_mapping_reference_literal_run[local]
 
 Theorem append_mapping_extension_ptr_ok[local]:
   extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v) mid =
@@ -7533,7 +7533,7 @@ Resume append_reference_capture_model[array]:
   disj2_tac >> qexistsl_tac [`tr`,`slot`,`etv`,`bt`,`init`,`seen`,`extra`] >> simp[]
 QED
 
-Finalise append_reference_capture_model
+Finalise append_reference_capture_model[local]
 
 (* A linked index only consumes its own gas marks. These replay equations
  * expose its concrete endpoint without re-running either source prefix. *)
@@ -8283,7 +8283,7 @@ Resume append_nested_target_reference_core[attribute]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise append_nested_target_reference_core
+Finalise append_nested_target_reference_core[local]
 
 (* Declaration evidence is independent of the current source and machine
  * states. Keep it alongside the observations on the very same tags. *)

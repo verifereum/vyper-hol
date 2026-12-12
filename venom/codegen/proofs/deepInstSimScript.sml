@@ -2992,14 +2992,6 @@ Proof
     (qspec_then `LENGTH (execute_plan initial_fmp ops)` mp_tac) >> simp[]
 QED
 
-(*
-Resume initial_fmp_inst_ok_sim_marked_count[canonical]:
-  cheat
-QED
-*)
-
-(* Finalise initial_fmp_inst_ok_sim_marked_count *)
-
 Theorem initial_fmp_inst_ok_sim_marked:
   !fuel ctx lo o2pc prog liveness dfg cfg fn inst next_liveness is_halting
    next_is_term bb_label base ps vs as ops ps' initial_fmp.
@@ -3252,14 +3244,6 @@ Proof
     (qspec_then `1 + LENGTH (execute_plan initial_fmp [SOPop 1])` mp_tac) >>
   simp[execute_plan_def, exec_stack_op_def]
 QED
-
-(*
-Resume initial_fmp_inst_ok_sim_marked[canonical]:
-  cheat
-QED
-*)
-
-(* Finalise initial_fmp_inst_ok_sim_marked *)
 
 (* The BUMP case of gen_inst_ok_sim_marked. *)
 Theorem bump_inst_ok_sim_marked_count:

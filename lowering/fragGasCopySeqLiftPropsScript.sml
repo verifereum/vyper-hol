@@ -22,20 +22,24 @@ Proof
   gvs[allocas_from_def] >> metis_tac[]
 QED
 
-Theorem run_inst_seq_allocas_from[local]:
+Theorem run_inst_seq_allocas_from:
   !code s t.
+    EVERY (\i. i.inst_opcode <> INVOKE) code /\
     allocas_from lo s /\
-    EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA) code /\
+    (lo <= s.vs_alloca_next \/ EVERY (\i. i.inst_opcode <> ALLOCA) code) /\
     run_inst_seq code s = OK t ==>
-    allocas_from lo t
+    allocas_from lo t /\ (lo <= s.vs_alloca_next ==> lo <= t.vs_alloca_next)
 Proof
   Induct >> simp[run_inst_seq_def] >> rpt gen_tac >> strip_tac >>
   Cases_on `step_inst_base h s` >> gvs[] >>
   rename1 `step_inst_base h s = OK u` >>
-  first_x_assum irule >> simp[] >> qexists_tac `u` >> simp[] >>
-  `u.vs_allocas = s.vs_allocas` by
-    metis_tac[venomMemPropsTheory.step_inst_base_preserves_allocas] >>
-  gvs[allocas_from_def] >> metis_tac[]
+  `lo <= s.vs_alloca_next ==> allocas_from lo u /\ lo <= u.vs_alloca_next` by
+    (strip_tac >> metis_tac[step_inst_allocas_from, step_inst_non_invoke]) >>
+  `h.inst_opcode <> ALLOCA ==> allocas_from lo u /\ u.vs_alloca_next = s.vs_alloca_next` by
+    (strip_tac >> drule_all venomMemPropsTheory.step_inst_base_preserves_allocas >>
+     drule_all venomMemPropsTheory.step_inst_base_preserves_alloca_next >>
+     simp[allocas_from_def]) >>
+  first_x_assum (qspecl_then [`u`,`t`] mp_tac) >> metis_tac[]
 QED
 
 (* A checked straight-line run without GAS, ALLOCA or calls, checked at the
@@ -61,7 +65,8 @@ Theorem run_inst_seq_origin_ptr_lift:
 Proof
   strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA) code /\
-   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by
+   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code /\
+   EVERY (\i. i.inst_opcode <> INVOKE) code /\ EVERY (\i. i.inst_opcode <> ALLOCA) code` by
     fs[EVERY_MEM] >>
   reverse conj_tac >- metis_tac[run_inst_seq_allocas_from] >>
   `FILTER (\i. i.inst_opcode = GAS) code = []` by

@@ -1679,22 +1679,6 @@ Proof
   qexists_tac `out` >> simp[out_prov_def] >> decide_tac
 QED
 
-Theorem source_retained_bound_hits[local]:
-  (i.inst_opcode = DALLOCA ==>
-    ?out. i.inst_outputs = [out] /\ lookup_var out t = SOME s.vs_fmp /\
-          !b z. out_prov PG G i t = SOME (b,z) ==> b = w2n s.vs_fmp /\ b+z = w2n t.vs_fmp) /\
-  (!v b z. MEM v live' /\ FLOOKUP (step_prov PG G i t) v = SOME (b,z) ==>
-     (i.inst_opcode = DALLOCA /\ i.inst_outputs = [v] /\ out_prov PG G i t = SOME (b,z)) \/
-     MEM (SOME (b,z)) PG \/
-     ?u. MEM u live /\ FLOOKUP G u = SOME (b,z) /\
-         !id. MEM id (fmp_bases env u) ==> MEM id (fmp_bases env v)) ==>
-  !v b z. MEM v live' /\ FLOOKUP (step_prov PG G i t) v = SOME (b,z) /\ 0 < z ==>
-    b = w2n s.vs_fmp /\ b+z = w2n t.vs_fmp \/ MEM (SOME (b,z)) PG \/
-    ?u. MEM u live /\ FLOOKUP G u = SOME (b,z)
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >> first_x_assum drule_all >> metis_tac[]
-QED
-
 Theorem source_retained_sites[local]:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\ all_reachable fn /\
   pre_fmp_syntax_ok fn /\ EVERY (\j. j.inst_opcode <> ALLOCA) (fn_insts fn) /\

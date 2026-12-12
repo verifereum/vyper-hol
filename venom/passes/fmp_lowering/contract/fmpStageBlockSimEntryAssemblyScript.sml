@@ -30,8 +30,8 @@ QED
 
 Theorem fmp_entry_live_changed[local]:
   liveness_changed bbs l st u <=>
-    let n = LENGTH (liveness_instrs bbs l) in
-    set (df_at [] u l n) <> set (df_at [] st l n) \/
+    set (df_at [] u l (LENGTH (liveness_instrs bbs l))) <>
+    set (df_at [] st l (LENGTH (liveness_instrs bbs l))) \/
     set (df_at [] u l 0) <> set (df_at [] st l 0)
 Proof
   Cases_on `lookup_block l bbs` >>
@@ -45,12 +45,16 @@ Theorem fmp_entry_live_queue_preds[local]:
     (df_at [] st s 0 <> [] \/
      df_at [] st s (LENGTH (liveness_instrs bbs s)) <> []) ==>
     lv_processed st l) ==>
-  let p = wl_step (liveness_changed bbs) (liveness_block bbs cfg)
-                  (cfg_preds_of cfg) (h::t,st) in
-  !l s. ~MEM l (FST p) /\ MEM l (cfg_preds_of cfg s) /\
-    (df_at [] (SND p) s 0 <> [] \/
-     df_at [] (SND p) s (LENGTH (liveness_instrs bbs s)) <> []) ==>
-    lv_processed (SND p) l
+  !l s. ~MEM l (FST (wl_step (liveness_changed bbs) (liveness_block bbs cfg)
+                          (cfg_preds_of cfg) (h::t,st))) /\
+    MEM l (cfg_preds_of cfg s) /\
+    (df_at [] (SND (wl_step (liveness_changed bbs) (liveness_block bbs cfg)
+                            (cfg_preds_of cfg) (h::t,st))) s 0 <> [] \/
+     df_at [] (SND (wl_step (liveness_changed bbs) (liveness_block bbs cfg)
+                            (cfg_preds_of cfg) (h::t,st)))
+       s (LENGTH (liveness_instrs bbs s)) <> []) ==>
+    lv_processed (SND (wl_step (liveness_changed bbs) (liveness_block bbs cfg)
+                              (cfg_preds_of cfg) (h::t,st))) l
 Proof
   strip_tac >>
   Cases_on `liveness_changed bbs h st (liveness_block bbs cfg h st)` >>
@@ -95,7 +99,7 @@ Proof
       strip_tac >> conj_tac
       >- (irule livenessConvergenceProofsTheory.lv_queue_step >>
           simp[cfgAnalysisPropsTheory.cfg_edge_symmetry_uncond]) >>
-      match_mp_tac (SIMP_RULE bool_ss [LET_THM] fmp_entry_live_queue_preds) >>
+      match_mp_tac fmp_entry_live_queue_preds >>
       simp[] >> first_assum ACCEPT_TAC) >>
   simp[liveness_recompute_def, livenessTerminationProofsTheory.liveness_recompute_queue_empty,
        livenessConvergenceProofsTheory.lv_queue_consistent_def] >>
@@ -264,12 +268,15 @@ Theorem fmp_entry_live_compare_step[local]:
   (!l i. i <= LENGTH (liveness_instrs fn.fn_blocks l) ==>
     set (df_at [] st l (fmp_erased_index (liveness_instrs fn.fn_blocks l) i)) SUBSET
     set (df_at [] (liveness_recompute fn) l i)) ==>
-  let p = wl_step (liveness_changed efn.fn_blocks)
-                    (liveness_block efn.fn_blocks (cfg_analyze efn))
-                    (cfg_preds_of (cfg_analyze efn)) (h::t,st) in
-  EVERY (lv_processed (liveness_recompute fn)) (FST p) /\
+  EVERY (lv_processed (liveness_recompute fn))
+    (FST (wl_step (liveness_changed efn.fn_blocks)
+                  (liveness_block efn.fn_blocks (cfg_analyze efn))
+                  (cfg_preds_of (cfg_analyze efn)) (h::t,st))) /\
   (!l i. i <= LENGTH (liveness_instrs fn.fn_blocks l) ==>
-    set (df_at [] (SND p) l (fmp_erased_index (liveness_instrs fn.fn_blocks l) i)) SUBSET
+    set (df_at [] (SND (wl_step (liveness_changed efn.fn_blocks)
+                              (liveness_block efn.fn_blocks (cfg_analyze efn))
+                              (cfg_preds_of (cfg_analyze efn)) (h::t,st)))
+           l (fmp_erased_index (liveness_instrs fn.fn_blocks l) i)) SUBSET
     set (df_at [] (liveness_recompute fn) l i))
 Proof
   simp[worklistDefsTheory.wl_step_def] >> strip_tac >>
@@ -868,19 +875,18 @@ Proof
 QED
 
 Theorem fmp_entry_erased_jump_stack[local]:
-  let erased = strip_dalloca_restores fn in
   wf_function fn /\
-  fmp_reclaim_states infos erased = SOME states /\
-  fmp_base_analyze (fn_insts erased) = SOME env /\
-  MEM epb erased.fn_blocks /\ MEM ebb erased.fn_blocks /\
-  MEM ebb.bb_label (cfg_succs_of (cfg_analyze erased) epb.bb_label) /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  MEM epb (strip_dalloca_restores fn).fn_blocks /\ MEM ebb (strip_dalloca_restores fn).fn_blocks /\
+  MEM ebb.bb_label (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) epb.bb_label) /\
   LENGTH epb.bb_instructions = SUC eidx /\
   EL eidx epb.bb_instructions = bi /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   df_at NONE states epb.bb_label eidx = SOME st ==>
   ?st' ks. df_at NONE states ebb.bb_label (phi_prefix_length ebb.bb_instructions) = SOME st' /\
-    SND (fmp_pop_at infos erased (liveness_analyze erased) env
-           (epb.bb_label,eidx) bi st) = st'.frs_stack ++ ks
+    SND (fmp_pop_at infos (strip_dalloca_restores fn)
+      (liveness_analyze (strip_dalloca_restores fn)) env (epb.bb_label,eidx) bi st) = st'.frs_stack ++ ks
 Proof
   simp[] >> strip_tac >>
   qpat_assum `EL eidx epb.bb_instructions = bi` (SUBST1_TAC o SYM) >>
@@ -896,8 +902,10 @@ Theorem fmp_entry_process_invariant[local]:
   P NONE /\ P seed /\ (!a b. P a /\ P b ==> P (fmp_reclaim_option_join a b)) /\
   (!p i a. MEM i (fn_insts fn) /\ P a ==> P (transfer p i a)) /\
   FEVERY (P o SND) st.ds_boundary /\ FEVERY (P o SND) st.ds_inst ==>
-  let st' = fmp_process_block transfer (SOME (entry,seed)) cfg fn.fn_blocks lbl st in
-  FEVERY (P o SND) st'.ds_boundary /\ FEVERY (P o SND) st'.ds_inst
+  FEVERY (P o SND)
+    (fmp_process_block transfer (SOME (entry,seed)) cfg fn.fn_blocks lbl st).ds_boundary /\
+  FEVERY (P o SND)
+    (fmp_process_block transfer (SOME (entry,seed)) cfg fn.fn_blocks lbl st).ds_inst
 Proof
   strip_tac >>
   drule_all (DISCH_ALL (CONJUNCT1 (UNDISCH fmpStageDallocaFrontierTheory.fmp_guard_fold_at))) >>
@@ -936,7 +944,7 @@ Proof
   >- (simp[dfAnalyzeDefsTheory.init_df_state_def, FEVERY_ALL_FLOOKUP] >>
       metis_tac[dfAnalyzeProofsTheory.foldl_fempty_val]) >>
   rpt gen_tac >> strip_tac >>
-  irule (SIMP_RULE bool_ss [LET_THM] fmp_entry_process_invariant) >> simp[]
+  irule fmp_entry_process_invariant >> simp[]
 QED
 
 Theorem fmp_entry_enabled_from_shape[local]:
@@ -1001,18 +1009,18 @@ QED
 (* With reclamation enabled, a certified-restore delay cannot survive a
    restored jump: its ledger head would be a dead mark in the kept suffix. *)
 Theorem fmp_entry_jump_frontier[local]:
-  let erased = strip_dalloca_restores fn in
-  let live = liveness_analyze erased in
   st.frs_can_reclaim /\ st.frs_captures = [] /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   MAP (\r. r.fr_mark) regions =
-    SND (fmp_pop_at infos erased live env (pl,eidx) bi st) /\
+    SND (fmp_pop_at infos (strip_dalloca_restores fn)
+      (liveness_analyze (strip_dalloca_restores fn)) env (pl,eidx) bi st) /\
   fmp_ledger_ok (fn_insts fn) env t lo regions /\
-  fmp_stage_frontier infos fn erased env (live_vars_at live pl eidx)
+  fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
+    (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) pl eidx)
     sm seed raw_base lo regions raw_fmp ==>
   fmp_frontier_rel seed raw_base lo raw_fmp
 Proof
-  SIMP_TAC bool_ss [LET_THM] >> strip_tac >>
+  strip_tac >>
   qpat_x_assum `fmp_stage_frontier _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[fmp_stage_frontier_def] >> disch_then (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac) >>
   `fmp_is_reclaim_point infos bi` by
@@ -1032,21 +1040,20 @@ Proof
 QED
 
 Theorem fmp_entry_erased_jump_ledger[local]:
-  let erased = strip_dalloca_restores fn in
-  let live = liveness_analyze erased in
   wf_function fn /\ ssa_form fn /\ MEM bb fn.fn_blocks /\
   fmp_stage_lowered infos ctx runner fn fn' /\
-  fmp_reclaim_states infos erased = SOME states /\
-  fmp_base_analyze (fn_insts erased) = SOME env /\
-  MEM epb erased.fn_blocks /\ MEM ebb erased.fn_blocks /\
-  MEM ebb.bb_label (cfg_succs_of (cfg_analyze erased) epb.bb_label) /\
+  fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+  fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+  MEM epb (strip_dalloca_restores fn).fn_blocks /\ MEM ebb (strip_dalloca_restores fn).fn_blocks /\
+  MEM ebb.bb_label (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) epb.bb_label) /\
   LENGTH epb.bb_instructions = SUC eidx /\
   EL eidx epb.bb_instructions = bi /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   df_at NONE states epb.bb_label eidx = SOME st /\
   fmp_ledger_ok (fn_insts fn) env t lo regions /\
   MAP (\r. r.fr_mark) regions =
-    SND (fmp_pop_at infos erased live env (epb.bb_label,eidx) bi st) /\
+    SND (fmp_pop_at infos (strip_dalloca_restores fn)
+      (liveness_analyze (strip_dalloca_restores fn)) env (epb.bb_label,eidx) bi st) /\
   EVERY (\r. elo <= r.fr_lo) regions /\
   fmp_ledger_link sm eb lo regions /\
   fmp_sites_ok sm fmp0 raw0 lo raw_fmp /\
@@ -1060,15 +1067,17 @@ Theorem fmp_entry_erased_jump_ledger[local]:
     fmp_ledger_link sm eb lo regions' /\
     regions' = TAKE (LENGTH st'.frs_stack) regions /\
     (!seed raw_base.
-      fmp_stage_frontier infos fn erased env (live_vars_at live epb.bb_label eidx)
+      fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
+        (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) epb.bb_label eidx)
         sm seed raw_base lo regions raw_fmp ==>
-      fmp_stage_frontier infos fn erased env
-        (live_vars_at live ebb.bb_label (phi_prefix_length ebb.bb_instructions))
+      fmp_stage_frontier infos fn (strip_dalloca_restores fn) env
+        (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+           ebb.bb_label (phi_prefix_length ebb.bb_instructions))
         sm seed raw_base lo regions' raw_fmp)
 Proof
-  SIMP_TAC bool_ss [LET_THM] >> strip_tac >>
+  strip_tac >>
   drule_all fmp_entry_lowered_reclaim_guard >> strip_tac >>
-  drule_all (SIMP_RULE bool_ss [LET_THM] fmp_entry_erased_jump_stack) >> strip_tac >>
+  drule_all fmp_entry_erased_jump_stack >> strip_tac >>
   `!i. MEM i (fn_insts (strip_dalloca_restores fn)) ==> MEM i (fn_insts fn)` by
     simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
   `MAP (\r. r.fr_mark) regions = st'.frs_stack ++ ks` by metis_tac[] >>
@@ -1076,7 +1085,7 @@ Proof
   qexists `st'` >> simp[] >>
   rpt strip_tac >>
   simp[fmp_stage_frontier_def] >> disj1_tac >>
-  drule_all (SIMP_RULE bool_ss [LET_THM] fmp_entry_jump_frontier) >> simp[]
+  drule_all fmp_entry_jump_frontier >> simp[]
 QED
 
 Theorem fmp_entry_state_frame[local]:
@@ -1514,31 +1523,6 @@ Proof
   drule_all fmp_entry_jump_reinitialize_layout >> metis_tac[]
 QED
 
-Theorem fmp_entry_lowered_inst_wf[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\ fmp_stage_roots infos ctx fn <> [] ==>
-  fn_inst_wf fn
-Proof
-  strip_tac >>
-  `fn.fn_fmp_signature = NONE` by
-    (Cases_on `fn.fn_fmp_signature` >> fs[fmp_stage_roots_def, fmp_stage_root_def]) >>
-  qpat_x_assum `fmp_stage_lowered _ _ _ _ _` (strip_assume_tac o SRULE [fmp_stage_lowered_def, LET_THM]) >>
-  qabbrev_tac `efn = strip_dalloca_restores fn` >>
-  `efn.fn_fmp_signature = NONE` by simp[Abbr `efn`, fmpRestoreEraseTheory.strip_dalloca_restores_def] >>
-  `fn_inst_wf efn` by
-    (CCONTR_TAC >> fs[fmp_lower_function_with_info_def, fmpReclaimDefsTheory.analyze_fmp_reclaims_def, AllCaseEqs()]) >>
-  simp[fn_inst_wf_def] >> rpt strip_tac >>
-  `MEM inst (fn_insts fn)` by metis_tac[fn_insts_def, fn_insts_blocks_MEM] >>
-  Cases_on `inst.inst_opcode = SETFMP`
-  >- (fs[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
-      first_x_assum drule >>
-      simp[inst_wf_def, fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
-      strip_tac >> Cases_on `inst.inst_operands` >> fs[] >>
-      Cases_on `h` >> fs[] >> Cases_on `t` >> fs[]) >>
-  `MEM inst (fn_insts efn)` by
-    simp[Abbr `efn`, fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
-  fs[fn_inst_wf_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
-QED
-
 (* Reclaim population fills point states for every block, but it does not
    change the boundary map produced by the reachable-block worklist. *)
 Theorem fmp_entry_unreachable_boundary[local]:
@@ -1575,30 +1559,6 @@ Proof
   simp[worklistDefsTheory.wl_step_def, Abbr `dep`, Abbr `wl`, COND_RAND, COND_RATOR,
        EVERY_APPEND] >>
   metis_tac[cfg_dfs_pre_succs_closed]
-QED
-
-Theorem fmp_entry_reclaim_last_reachable[local]:
-  wf_function fn /\ MEM bb fn.fn_blocks /\ LENGTH bb.bb_instructions = SUC k /\
-  fmp_reclaim_states infos fn = SOME states /\
-  fmp_base_analyze (fn_insts fn) = SOME env /\
-  df_at NONE states bb.bb_label k = SOME st ==>
-  MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by fs[wf_function_def, fn_labels_def] >>
-  `k < LENGTH bb.bb_instructions` by simp[] >>
-  `?exit_st. df_at NONE states bb.bb_label (LENGTH bb.bb_instructions) = SOME exit_st` by
-    (drule_all fmp_reclaim_states_df_at_suc >>
-     simp[fmpReclaimDefsTheory.fmp_transfer_def, fmpReclaimDefsTheory.fmp_reclaim_step_def] >>
-     pairarg_tac >> simp[] >> metis_tac[]) >>
-  `?entry. entry_block fn = SOME entry` by
-    (drule fmp_reclaim_states_populate >> metis_tac[]) >>
-  drule_all fmp_reclaim_states_df_at_exit >> strip_tac >>
-  drule_all fmp_reclaim_states_stable >> strip_tac >>
-  qpat_x_assum `df_at NONE states bb.bb_label (LENGTH _) = FST _`
-    (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
-  drule_all fmp_process_block_stable >> strip_tac >>
-  metis_tac[fmp_entry_unreachable_boundary, optionTheory.NOT_SOME_NONE]
 QED
 
 Theorem fmp_entry_source_phi_lookup[local]:
@@ -1697,7 +1657,7 @@ Proof
     (fn th => PURE_REWRITE_TAC [EQT_INTRO th, COND_CLAUSES]) >>
   Cases_on `fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx` >>
   pop_assum (PURE_REWRITE_TAC o (fn th => [th, COND_CLAUSES])) >> strip_tac
-  >- (drule_all (SIMP_RULE bool_ss [LET_THM] fmp_entry_erased_jump_stack) >> strip_tac >>
+  >- (drule_all fmp_entry_erased_jump_stack >> strip_tac >>
       `st'.frs_stack = []` by metis_tac[APPEND_eq_NIL] >>
       qexistsl [`env`, `states`, `st'`] >> simp[] >>
       qpat_assum `ebb.bb_label = _` (fn hl =>
@@ -1715,7 +1675,7 @@ Proof
        (epb.bb_label,fmp_erased_index pb.bb_instructions sb.vs_inst_idx)
        (EL sb.vs_inst_idx pb.bb_instructions) st)` by
     (qpat_assum `epb.bb_label = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  drule_all (SIMP_RULE bool_ss [LET_THM] fmp_entry_erased_jump_ledger) >> strip_tac >>
+  drule_all fmp_entry_erased_jump_ledger >> strip_tac >>
   qpat_assum `ebb.bb_label = _` (fn hl =>
     qpat_assum `phi_prefix_length ebb.bb_instructions = _` (fn hp =>
     qpat_assum `epb.bb_label = _` (fn hs =>
