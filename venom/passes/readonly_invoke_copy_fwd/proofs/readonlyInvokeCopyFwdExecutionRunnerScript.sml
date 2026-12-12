@@ -18,14 +18,11 @@ Ancestors
   finite_map list pred_set
 
 Theorem ricf_execution_recursive_return:
-  fn_sim_below D vs C Ct
-    (ricf_execution_boundary vs C mid_of log_of D a (u::U) B0 E0 outer_history outer_certificates current
-      (sites::maps) (caller::targets))
+  fn_sim_below D vs C Ct R
     (ricf_execution_return vs C Ct mid_of log_of D a (u::U) B0 E0 outer_history outer_certificates current
       (sites::maps) (caller::targets)) (SUC k) /\
   MEM fn C.ctx_functions /\ lookup_function fn.fn_name Ct.ctx_functions = SOME fn' /\
-  ricf_execution_boundary vs C mid_of log_of D a (u::U) B0 E0 outer_history outer_certificates current
-    (sites::maps) (caller::targets) (f::stk) PG FEMPTY tn0 fn cs ct /\
+  R (f::stk) PG FEMPTY tn0 fn cs ct /\
   block_reach vs C (f::stk) PG FEMPTY tn0 fn cs /\
   run_blocks k C fn cs = IntRet ret se /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
@@ -187,6 +184,9 @@ Proof
    active_inst f.cf_fn next (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
     gvs[] >>
   mp_tac (Q.INST [`a` |-> `n`, `B0` |-> `B`, `E0` |-> `E`,
+    `R` |-> `ricf_execution_boundary vs C mid_of log_of D n (u::U) B E
+      (ricf_phase_push f history) (ricf_phase_push f certificates)
+      sites (sites::maps) (t::targets)`,
     `outer_history` |-> `ricf_phase_push f history`,
     `outer_certificates` |-> `ricf_phase_push f certificates`,
     `current` |-> `sites`, `caller` |-> `t`, `fn` |-> `callee`,
