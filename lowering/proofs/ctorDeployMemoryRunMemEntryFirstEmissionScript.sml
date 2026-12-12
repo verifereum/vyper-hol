@@ -5417,7 +5417,7 @@ Proof
       drule_at (Pos last) ctor_guarded_real_system_expr_first_emission >>
       disch_then irule >> gvs[] >> metis_tac[])
   >~ [`Send _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_send_expr_first_emission >> disch_then irule >> metis_tac[])
-  >~ [`IntCall _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_int_call_expr_first_emission >> disch_then irule >> metis_tac[])
+  >~ [`IntCall _ _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_int_call_expr_first_emission >> disch_then irule >> metis_tac[])
   >~ [`RawCallTarget _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_raw_call_expr_first_emission >> disch_then irule >> metis_tac[])
   >~ [`RawCallCalldataTarget _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_raw_call_calldata_expr_first_emission >> disch_then irule >> metis_tac[])
   >~ [`CreateTarget _ _ _ _`] >- (rpt gen_tac >> strip_tac >> drule_at (Pos last) ctor_guarded_create_call_expr_first_emission >> disch_then irule >> metis_tac[])
