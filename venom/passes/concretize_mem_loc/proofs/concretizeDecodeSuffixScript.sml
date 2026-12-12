@@ -189,3 +189,57 @@ Proof
   simp[step_inst_non_invoke] >>
   metis_tac[step_inst_base_no_halt, step_inst_base_oracle]
 QED
+
+Theorem pure_decode_run_of_take[local]:
+  !xs n s. pure_decode_run (TAKE n xs) s ==> pure_decode_run xs s
+Proof
+  Induct >> simp[pure_decode_run_def] >>
+  rpt gen_tac >> Cases_on `n` >>
+  simp[pure_decode_run_def] >> metis_tac[]
+QED
+
+Theorem ptr_chrono_decode_abort_successor:
+  ptr_chrono_step C a b /\ ALL_DISTINCT (fn_labels a.po_fn) /\
+  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
+  decode_abort_prefix_at bb a.po_state ==>
+  lookup_block b.po_state.vs_current_bb b.po_fn.fn_blocks = SOME bb /\
+  pure_decode_run (DROP b.po_state.vs_inst_idx bb.bb_instructions) b.po_state
+Proof
+  strip_tac >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_x_assum `ptr_chrono_step C a b` mp_tac >>
+     simp[Once ptr_chrono_step_cases, ptr_observe_def] >>
+     strip_tac >> gvs[]) >>
+  drule_all forwarding_active_lookup >> strip_tac >>
+  drule_all decodeStopReachTheory.decode_abort_window >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE` by
+    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
+  qpat_x_assum `ptr_chrono_step C a b` mp_tac >>
+  simp[Once ptr_chrono_step_cases, ptr_observe_def] >>
+  strip_tac >> gvs[step_inst_non_invoke] >>
+  imp_res_tac opcodeClassTheory.step_inst_base_no_intret >> gvs[] >>
+  drule step_inst_base_preserves_all >> simp[] >> strip_tac >>
+  simp[] >> metis_tac[pure_decode_run_of_take]
+QED
+
+Theorem ptr_chrono_pure_decode_successor:
+  ptr_chrono_step C a b /\ ALL_DISTINCT (fn_labels a.po_fn) /\
+  lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
+  pure_decode_run (DROP a.po_state.vs_inst_idx bb.bb_instructions) a.po_state ==>
+  lookup_block b.po_state.vs_current_bb b.po_fn.fn_blocks = SOME bb /\
+  pure_decode_run (DROP b.po_state.vs_inst_idx bb.bb_instructions) b.po_state
+Proof
+  strip_tac >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_x_assum `ptr_chrono_step C a b` mp_tac >>
+     simp[Once ptr_chrono_step_cases, ptr_observe_def] >> strip_tac >> gvs[]) >>
+  drule_all forwarding_active_lookup >> strip_tac >>
+  drule_all decode_suffix_pure_head >>
+  disch_then (assume_tac o CONJUNCT1) >>
+  `~MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  `decode_abort_prefix_at bb a.po_state` by
+    gvs[decode_abort_prefix_at_def, get_instruction_def] >>
+  drule_all ptr_chrono_decode_abort_successor >> simp[]
+QED
