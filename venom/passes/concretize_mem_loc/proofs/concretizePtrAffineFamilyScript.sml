@@ -66,6 +66,9 @@ QED
 Theorem ptr_paired_prefix_affine_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -190,37 +193,34 @@ Resume ptr_paired_prefix_affine_static[shape]:
      wf_function_def, fn_inst_wf_def, EVERY_MEM, fn_insts_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_paired_prefix_affine_static[operands]:
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def,
         EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
-  `!stk PG G tn fn inst s. frame_reachable vs C stk PG G tn fn inst s ==>
-     taint_ok fn tn inst s` by (fs[ptr_discipline_def] >> metis_tac[]) >>
+  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   `op_taint a.po_taint x = {} /\ op_taint a.po_taint y = {} /\
    (a.po_inst.inst_opcode = ADD ==> op_prov TG x = NONE \/ op_prov TG y = NONE) /\
    (a.po_inst.inst_opcode = SUB ==> op_prov TG y = NONE)` by
-    (irule ptr_owned_affine_conditions >> simp[] >>
-     conj_tac >- fs[MEM] >>
-     goal_assum (drule_at (Pos last)) >> simp[] >>
-     qexists_tac `P` >> simp[] >> metis_tac[]) >> simp[] >>
+    (irule ptr_owned_affine_conditions_at_step >> fs[MEM] >>
+     qexistsl_tac [`C`, `P`, `PT`, `births`, `h`, `lo`, `registry`,
+                   `saved`, `tokens`, `vs`] >> fs[MEM]) >> simp[] >>
   `opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> simp[] >> fs[MEM]) >>
   qpat_x_assum `EVERY (ptr_nonopaque_operand _) _` mp_tac >> simp[]
 QED
-*)
-Resume ptr_paired_prefix_affine_static[operands]:
-  cheat
-QED
 Finalise ptr_paired_prefix_affine_static
 
 Theorem ptr_paired_prefix_affine:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\
@@ -265,6 +265,9 @@ Theorem ptr_paired_affine_prefix_normalize_static:
   (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt /\ MEM a.po_inst.inst_opcode [ADD; SUB] ==>
@@ -318,6 +321,9 @@ Theorem ptr_paired_affine_prefix_normalize:
   (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt /\ MEM a.po_inst.inst_opcode [ADD; SUB] ==>
