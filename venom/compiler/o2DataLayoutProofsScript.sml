@@ -373,3 +373,17 @@ Proof
   irule unit_result_rel_dead_result_rel >>
   drule frame_result_rel_unit >> simp[unit_result_rel_with_labels]
 QED
+
+Theorem eval_operand_relabeled:
+  labels_relabeled unit rels s s' /\
+  (!l. op = Label l ==>
+       l = "code_end" \/ ?ds. MEM ds unit.cu_data_segment /\ ds.ds_label = l) ==>
+  eval_operand op s' = eval_operand op s
+Proof
+  Cases_on `op` >> simp[labels_relabeled_def, eval_operand_def] >>
+  rpt strip_tac
+  >- (qpat_assum `s' = s with vs_labels := s'.vs_labels`
+        (fn th => CONV_TAC (LHS_CONV (ONCE_REWRITE_CONV [th]))) >>
+      simp[lookup_var_def]) >>
+  metis_tac[]
+QED
