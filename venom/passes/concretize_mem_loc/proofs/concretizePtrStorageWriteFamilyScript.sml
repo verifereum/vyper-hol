@@ -245,7 +245,6 @@ Resume ptr_paired_prefix_storage_write_static[shape]:
      wf_function_def, fn_inst_wf_def, EVERY_MEM, fn_insts_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_paired_prefix_storage_write_static[operands]:
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
@@ -255,15 +254,18 @@ Resume ptr_paired_prefix_storage_write_static[operands]:
   `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by
     (rpt strip_tac >> irule ptr_source_tagged_var_support >>
      rpt (goal_assum (drule_at Any))) >>
-  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (fs[MEM] >> rpt strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   drule_all ptr_storage_write_operand_discipline >> simp[]
-QED
-*)
-Resume ptr_paired_prefix_storage_write_static[operands]:
-  cheat
 QED
 
 Resume ptr_paired_prefix_storage_write_static[fields]:

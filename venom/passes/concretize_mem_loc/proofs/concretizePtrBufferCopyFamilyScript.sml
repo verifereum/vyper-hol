@@ -281,7 +281,28 @@ Proof
   simp[ptr_paired_write_def, EL_APPEND_EQN] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_paired_prefix_buffer_copy_static[local]:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\
+  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
+  MEM a.po_inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY] /\
+  ~in_revert_forward a.po_fn a.po_state /\
+  ptr_chrono_step C' at zt ==>
+  ?z TG' extra.
+    ptr_paired_prefix R lp positions lo vs C C'
+      (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
+      tokens registry births PT TG' saved entries
+      (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls (ws ++ extra)
 Proof
   strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -321,8 +342,12 @@ Proof
      `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by
        (rpt strip_tac >> irule ptr_source_tagged_var_support >>
         rpt (goal_assum (drule_at Any))) >>
-     `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-       (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+     `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+        MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       (fs[MEM] >> rpt strip_tac >>
+        gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
      `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
        (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
      drule_all ptr_buffer_copy_operand_discipline >> simp[]) >>
@@ -440,9 +465,12 @@ Proof
   `ptr_paired_cursor lp z zt` by
     (drule ptr_ordinary_next_cursor >> disch_then irule >>
      simp[Abbr `z`, ptr_ledger_next_def, ptr_observe_def]) >>
-  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+  `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (fs[MEM] >> rpt strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def,
         EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>
@@ -474,32 +502,6 @@ Proof
   qpat_assum `ptr_paired_prefix _ _ _ _ _ _ _ h a ht at _ _ _ _ _ _ _ _ _ _ _`
     (irule_at Any) >>
   fs[] >> simp[Abbr `z`, ptr_ledger_next_def, ptr_observe_def] >> metis_tac[]
-QED
-*)
-Theorem ptr_paired_prefix_buffer_copy_static[local]:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  MEM a.po_inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY] /\
-  ~in_revert_forward a.po_fn a.po_state /\
-  ptr_chrono_step C' at zt ==>
-  ?z TG' extra.
-    ptr_paired_prefix R lp positions lo vs C C'
-      (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
-      tokens registry births PT TG' saved entries
-      (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls (ws ++ extra)
-Proof
-  cheat
 QED
 
 

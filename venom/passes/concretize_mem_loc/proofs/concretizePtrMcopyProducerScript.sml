@@ -216,11 +216,16 @@ Resume ptr_mcopy_write_producer_static[certificate]:
   suspend "classify"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_mcopy_write_producer_static[classify]:
-  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (fs[MEM] >> rpt strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
@@ -293,10 +298,6 @@ Resume ptr_mcopy_write_producer_static[classify]:
   >- (qpat_x_assum `w2n d + w2n n <= lo \/ _` (assume_tac o REWRITE_RULE [DISJ_EQ_IMP]) >>
       suspend "fixed") >>
   suspend "owned"
-QED
-*)
-Resume ptr_mcopy_write_producer_static[classify]:
-  cheat
 QED
 
 Resume ptr_mcopy_write_producer_static[fixed]:
