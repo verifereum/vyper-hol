@@ -15,7 +15,15 @@ QED
 Theorem target_map_step:
   compile_get_target_ptr compile_expr ce bt st = ((op, loc, SOME (MapPT kt vt)), st1) ==>
   compile_get_target_ptr compile_expr ce (SubscriptTarget bt key) st =
-    (do hashed <- lower_mapping_key compile_expr ce kt key;
+    (do hashed <-
+          (if is_bytestring_type kt then
+             case bytestring_literal_hash key of
+               SOME h => return (Lit h)
+             | NONE =>
+                 do ptr <- lower_value compile_expr ce (expr_type key) key;
+                    compile_bytestring_hash ptr
+                 od
+           else lower_value compile_expr ce (expr_type key) key);
         slot <- compile_mapping_subscript op hashed;
         return (slot, loc, SOME (value_type_place vt))
      od) st1
@@ -27,7 +35,8 @@ Proof
   simp[Once compile_target_reference_def, comp_bind_def, comp_return_def, LET_THM] >>
   Cases_on `lower_mapping_key compile_expr ce kt key st0` >>
   rename1 `lower_mapping_key _ _ _ _ _ = (hashed,st2)` >>
-  Cases_on `compile_mapping_subscript op hashed st2` >> simp[]
+  Cases_on `compile_mapping_subscript op hashed st2` >>
+  gvs[GSYM lower_mapping_key_def]
 QED
 
 Definition target_test_state_def:
@@ -115,10 +124,16 @@ Theorem target_bytestring_key_hash:
     ((target_test_env ce (Type t)) with
       ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
     (SubscriptTarget (TopLevelNameTarget (NONE,"m")) key) =
-  (do h <- lower_mapping_key compile_expr
-           ((target_test_env ce (Type t)) with
-             ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
-           (BaseT (StringT 10)) key;
+  (do h <-
+        (case bytestring_literal_hash key of
+           SOME hash => return (Lit hash)
+         | NONE =>
+             do ptr <- lower_value compile_expr
+                  ((target_test_env ce (Type t)) with
+                    ce_hashmap_info := (\n. SOME (T, BaseT (StringT 10), Type t)))
+                  (expr_type key) key;
+                compile_bytestring_hash ptr
+             od);
       p <- compile_mapping_subscript (Lit 7w) h;
       return (p, SOME LocTransient, SOME (ValPT t))
    od)
