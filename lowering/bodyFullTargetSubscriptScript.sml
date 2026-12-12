@@ -190,13 +190,13 @@ Proof
   >- (gvs[] >> rename1 `Call ity (IntCall fid) args drv` >>
       PairCases_on `fid` >> fs[well_typed_expr_def, expr_type_def] >>
       qpat_assum `well_formed_type env.type_defs ity` mp_tac >>
-      qpat_assum `subscript_vtype bvt ity = SOME vt` mp_tac >>
+      qpat_assum `subscript_vtype bvt (Call ity (IntCall _) _ _) = SOME vt` mp_tac >>
       rpt (pop_assum kall_tac) >> rpt strip_tac >>
       `is_int_type ity \/ hashmap_key_type ity` by
         (Cases_on `bvt`
          >- (rename1 `Type bty` >> Cases_on `bty` >>
-             gvs[subscript_vtype_def, AllCaseEqs()]) >>
-         gvs[subscript_vtype_def, AllCaseEqs()]) >>
+             gvs[subscript_vtype_def, expr_type_def, AllCaseEqs()]) >>
+         gvs[subscript_vtype_def, expr_type_def, AllCaseEqs()]) >>
       Cases_on `ity` >>
       gvs[is_int_type_def, hashmap_key_type_def, post_value_type_def,
           is_word_type_def, is_bytestring_type_def] >>
