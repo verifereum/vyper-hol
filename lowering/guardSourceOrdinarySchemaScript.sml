@@ -94,7 +94,7 @@ val finite_prefix_labels =
   ["Pass", "Continue", "Break", "Return_NONE", "Return_SOME",
    "RaiseBare", "RaiseUnreachable", "RaiseReason", "RaiseCustomError",
    "AssertBare", "AssertUnreachable", "AssertReason", "AssertCustomError",
-   "Log", "AnnAssign", "Append", "Assign_Base", "Assign_Tuple", "AugAssign",
+   "Log", "AnnAssign", "Append", "Extend", "Assign_Base", "Assign_Tuple", "AugAssign",
    "If", "For", "Expr", "Stmts_nil", "Stmts_cons", "Iterator_Array",
    "Iterator_Range", "For_nil", "For_cons", "Expr_Name", "Expr_TopLevelName",
    "Expr_FlagMember", "Expr_IfExp", "Expr_Literal", "Expr_StructLit",

@@ -486,6 +486,57 @@ Proof
   Cases_on `prim` >> simp[compile_load_memory_def, gas_shadow_compiles_return]
 QED
 
+Theorem gas_shadow_compiles_begin_slot_loop:
+  gas_shadow_compiles (begin_slot_loop prefix cnt) (begin_slot_loop prefix cnt)
+Proof
+  simp[begin_slot_loop_def, comp_ignore_bind_def] >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_fresh_label, gas_shadow_compiles_fresh_var,
+               gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block] >>
+       gen_tac) >>
+  simp[gas_shadow_compiles_return]
+QED
+
+Theorem gas_shadow_compiles_end_slot_loop:
+  gas_shadow_compiles (end_slot_loop slot_loop) (end_slot_loop slot_loop)
+Proof
+  PairCases_on `slot_loop` >> simp[end_slot_loop_def, comp_ignore_bind_def] >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block] >>
+       gen_tac) >>
+  simp[gas_shadow_compiles_return]
+QED
+
+Theorem gas_shadow_compiles_clear_slot_words[local]:
+  !n slot off.
+    gas_shadow_compiles (clear_slot_words opc slot off n)
+      (clear_slot_words opc slot off n)
+Proof
+  Induct >> simp[clear_slot_words_def, comp_ignore_bind_def, gas_shadow_compiles_return] >>
+  rpt gen_tac >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_emit_void] >> gen_tac) >>
+  simp[]
+QED
+
+Theorem gas_shadow_compiles_store_empty_slots:
+  (!cenv dst ty opc.
+    gas_shadow_compiles (compile_store_empty_slots cenv dst ty opc)
+      (compile_store_empty_slots (gas_shadow_env sd cenv) dst ty opc)) /\
+  (!cenv dst tys off opc.
+    gas_shadow_compiles (compile_clear_slot_members cenv dst tys off opc)
+      (compile_clear_slot_members (gas_shadow_env sd cenv) dst tys off opc))
+Proof
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >> rpt gen_tac >>
+  rpt strip_tac >> once_rewrite_tac[compile_store_empty_slots_def] >>
+  simp[LET_THM, comp_ignore_bind_def, gas_shadow_compiles_return] >>
+  rpt CASE_TAC >> gvs[gas_shadow_compiles_emit_void, gas_shadow_compiles_clear_slot_words] >>
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp[gas_shadow_compiles_begin_slot_loop, gas_shadow_compiles_emit_void,
+               gas_shadow_compiles_lit_byte_offset] >> gen_tac) >>
+  simp[gas_shadow_compiles_end_slot_loop]
+QED
+
 Theorem gas_shadow_compiles_store_slots:
   (!cenv src slot ty tr.
      gas_shadow_compiles (compile_store_slots cenv src slot ty tr)
@@ -507,6 +558,7 @@ Proof
        >- simp[gas_shadow_compiles_fresh_label, gas_shadow_compiles_fresh_var,
                gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block,
                gas_shadow_compiles_emit_void, gas_shadow_compiles_return,
+               gas_shadow_compiles_begin_slot_loop,
                gas_shadow_compiles_bind, gas_shadow_compiles_lit_byte_offset,
                gas_shadow_compiles_memory_to_storage,
                gas_shadow_compiles_memory_to_transient,
@@ -514,7 +566,8 @@ Proof
                gas_shadow_compiles_word_copy_loop_base,
                compile_bytestring_word_count_def]
        >> gen_tac >> BETA_TAC) >>
-  simp[gas_shadow_compiles_emit_void, gas_shadow_compiles_return]
+  simp[gas_shadow_compiles_emit_void, gas_shadow_compiles_return,
+       gas_shadow_compiles_end_slot_loop]
 QED
 
 Theorem gas_shadow_compiles_iload_to_memory:

@@ -21,7 +21,7 @@ Theorem tuple_exact_shadow_code:
       (gas_shadow_expr e) shadow_sa = (op,shadow_su) /\
     fn_has_code sa su func /\ fn_has_code shadow_sa shadow_su shadow_func /\
     gas_shadow_state su shadow_su /\
-    (if is_memory_view e /\ vv_location vv = SOME LocMemory /\
+    (if vv_location vv = SOME LocMemory /\
         EXISTS (\t. ~is_word_type t) tys /\
         0 < SUM (MAP (type_memory_bytes cenv) tys) then
        comp_bind (compile_alloc_buffer (SUM (MAP (type_memory_bytes cenv) tys)))
@@ -80,8 +80,7 @@ Proof
   map_every (fn pat => qpat_x_assum pat SUBST_ALL_TAC)
     [`c = cenv`, `svv = vv`, `sop = op`, `shadow_c = gas_shadow_env T cenv`] >>
   RULE_ASSUM_TAC (SIMP_RULE (srw_ss())
-    [gasShadowCompileStmtBaseTheory.gas_shadow_is_memory_view,
-     gasShadowCompileBaseTheory.type_memory_bytes_gas_shadow_env,
+    [gasShadowCompileBaseTheory.type_memory_bytes_gas_shadow_env,
      gasShadowCompileStmtBaseTheory.compile_tuple_load_all_gas_shadow_env]) >>
   qpat_assum `(if _ then _ else _) su = (staged,sl)` (fn stage =>
     let val f = rator (lhs (concl stage)) in

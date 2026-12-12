@@ -58,7 +58,7 @@ Proof
      irule bodyIntCallPinActionsModsTheory.lower_value_module_pin_cong >>
      simp[unwrap_value_module_pin]) >>
   once_rewrite_tac[compile_expr_body_def] >>
-  rewrite_tac[compile_subscript_def, copies_subscript_base_def] >>
+  rewrite_tac[compile_subscript_def, copies_subscript_base_def, lower_mapping_key_def] >>
   qpat_assum `!cty. f _ cty e1 = _` (fn th => rewrite_tac[th]) >>
   qpat_assum `!vv. compile_snapshot_vv _ T vv = _` (fn th => rewrite_tac[th]) >>
   qpat_assum `!loc. elem_size_in_location _ loc = _` (fn th => rewrite_tac[th]) >>

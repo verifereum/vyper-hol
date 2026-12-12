@@ -132,7 +132,9 @@ fun READING_WALK facts unfolds =
       READING_IH, READING_INTRO, conj_tac,
       CONV_TAC (at unfold), CONV_TAC (at (CHANGED_CONV evalWalkLib.head_conv)),
       CHANGED_TAC (simp_tac (srw_ss()) reading_primitives),
-      evalWalkLib.HEAD_CASE_TAC, evalWalkLib.NORMALISE_IH_TAC READING_IH])
+      evalWalkLib.HEAD_CASE_TAC, evalWalkLib.NORMALISE_IH_TAC READING_IH,
+      qmatch_asmsub_rename_tac `eval_target_reference _ _ _ = (INL reference,_)` >>
+        PairCases_on `reference` >> simp_tac bool_ss [FST, SND]])
   end;
 
 (* Leaves that return directly, without another evaluator call. *)
@@ -292,6 +294,60 @@ QED
 
 val reading_base = reading_place_operations :: reading_base;
 
+Theorem reading_recheck_target_index[local]:
+  recheck_target_index cx pv sb st = (INR ^missing_exc,st') ==> st'.gas_obs = []
+Proof
+  Cases_on `pv` >> READING_WALK reading_base [recheck_target_index_def]
+QED
+
+Theorem reading_recheck_target_indices[local]:
+  !st st'. recheck_target_indices cx ancestors st = (INR ^missing_exc,st') ==>
+    st'.gas_obs = []
+Proof
+  Induct_on `ancestors` >- simp[recheck_target_indices_def, return_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[recheck_target_indices_def, AllCaseEqs()] >>
+  metis_tac[reading_recheck_target_index]
+QED
+
+Theorem reading_extend_storage_array[local]:
+  !slot st st'. extend_storage_array cx tr slot tv vs st =
+    (INR ^missing_exc,st') ==> st'.gas_obs = []
+Proof
+  Induct_on `vs` >- simp[extend_storage_array_def, return_def] >>
+  simp[extend_storage_array_def, AllCaseEqs()] >>
+  metis_tac[reading_state_operations]
+QED
+
+Theorem reading_extend_array_write[local]:
+  (case (tv,old) of
+     (ArrayTV _ (Dynamic n), ArrayV (DynArrayV xs)) =>
+       ignore_bind (check (LENGTH xs + LENGTH vs <= n) "extend full array")
+         (write_place cx p (ArrayV (DynArrayV (xs ++ vs))))
+   | _ => raise (Error (TypeError "extend target"))) st =
+     (INR ^missing_exc,st') ==> st'.gas_obs = []
+Proof
+  rpt BasicProvers.TOP_CASE_TAC >> simp[raise_def] >>
+  READING_WALK reading_base []
+QED
+
+Theorem reading_extend_array_place[local]:
+  extend_array_place cx p v st = (INR ^missing_exc,st') ==> st'.gas_obs = []
+Proof
+  map_every qid_spec_tac [`v`, `p`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt READING_INTRO >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
+  simp_tac bool_ss [raise_def, sumTheory.INR_11, vyperStateTheory.exception_11,
+    vyperValueOperationTheory.error_distinct,
+    GSYM vyperValueOperationTheory.error_distinct,
+    pairTheory.PAIR_EQ, IMP_CLAUSES]
+  >- READING_WALK (reading_extend_storage_array :: reading_base) [] >>
+  READING_WALK (reading_extend_array_write :: reading_base) []
+QED
+
+val reading_base =
+  reading_recheck_target_indices :: reading_extend_array_place :: reading_base;
+
 Theorem reading_call_primitives[local]:
   (frame_call_value cx vo st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
   (precompile_call_success bt vs st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
@@ -392,6 +448,7 @@ Theorem evaluate_missing_reading_state:
   (!cx g v st st'. assign_tuple_targets cx g v st = (INR ^missing_exc,st') ==> st'.gas_obs = []) /\
   (!cx gs vs st st'. assign_tuple_target_list cx gs vs st = (INR ^missing_exc,st') ==> st'.gas_obs = [])
 Proof
+  pure_rewrite_tac[eval_base_place_reference_bridge] >>
   ho_match_mp_tac evaluate_ind >>
   map_every (fn n => conj_tac >- suspend ("c" ^ Int.toString n))
     (List.tabulate (60, fn n => n + 1)) >> suspend "c61"
@@ -463,7 +520,10 @@ Resume evaluate_missing_reading_state[c21]:
   PairCases_on `results` >> gvs[] >> READING_IH
 QED
 Resume evaluate_missing_reading_state[c22]:
-  READING_CONSTRUCTOR_TAC
+  READING_CONSTRUCTOR_TAC >>
+  qmatch_asmsub_rename_tac `eval_iterator _ _ _ = (INL iterated,_)` >>
+  PairCases_on `iterated` >>
+  fs[] >> READING_IH
 QED
 Resume evaluate_missing_reading_state[c23]:
   READING_CONSTRUCTOR_TAC
@@ -484,7 +544,7 @@ Resume evaluate_missing_reading_state[c28]:
   READING_CONSTRUCTOR_TAC >> metis_tac[]
 QED
 Resume evaluate_missing_reading_state[c29]:
-  READING_CONSTRUCTOR_TAC
+  READING_CONSTRUCTOR_TAC >> metis_tac[]
 QED
 Resume evaluate_missing_reading_state[c30]:
   READING_CONSTRUCTOR_TAC

@@ -15,19 +15,10 @@ Ancestors
   venomWf ptrDiscipline venomExecSemantics list pointerConfinedDefs memLocDefs
   unitShapeDefs unitTransformDefs o1LowerDloadEnvironment
   o1LowerDloadRelocationKernel o1LowerDloadShared finite_map pred_set
+  lowerDloadPtrJointScalar lowerDloadSourceInterface fmpRestoreEraseProps
+  fmpRestoreRuntime frameRelocationCleanOperands contextActiveInstProps venomLayout venomState
 
-Theorem ld_dalloca_success_iff[local]:
-  inst.inst_opcode = DALLOCA ==>
-  (step_inst fuel C inst s = OK s1 <=>
-   ?sop out sz. inst.inst_operands = [sop] /\ inst.inst_outputs = [out] /\
-     eval_operand sop s = SOME sz /\
-     s1 = update_var out s.vs_fmp
-            (s with vs_fmp := s.vs_fmp + n2w (ceil32 (w2n sz))))
-Proof
-  strip_tac >> simp[step_inst_non_invoke] >>
-  asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-  simp[AllCaseEqs()] >> metis_tac[]
-QED
+Overload ceil32[local] = “venomLayout$ceil32”
 
 Theorem ld_env_dalloca_update[local]:
   ld_env_agree sites fn H tn s t /\ inst.inst_opcode = DALLOCA /\
@@ -124,7 +115,7 @@ Proof
      s1 = update_var out s.vs_fmp
             (s with vs_fmp := s.vs_fmp + n2w (ceil32 (w2n sz)))` by
     (qpat_x_assum `step_inst fuel C inst s = OK s1` mp_tac >>
-     simp[ld_dalloca_success_iff]) >>
+     simp[lowerDloadPtrDallocaTheory.dalloca_step_success]) >>
   `eval_operand sop t = SOME sz` by metis_tac[MEM] >>
   `(step_taint inst s s1 tn).t_var = tn.t_var |+ (out,{})` by
     simp[step_taint_def, set_var_taint_def, out_taint_def] >>
@@ -141,7 +132,7 @@ Proof
   qexists_tac `update_var out t.vs_fmp
     (t with vs_fmp := t.vs_fmp + n2w (ceil32 (w2n sz)))` >>
   qexistsl_tac [`u`,`fn'`] >>
-  conj_tac >- (simp[ld_dalloca_success_iff] >> metis_tac[]) >>
+  conj_tac >- (simp[lowerDloadPtrDallocaTheory.dalloca_step_success] >> metis_tac[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -202,6 +193,91 @@ Proof
         term_to_string w ^ "\n"); NO_TAC g)]
 QED
 
+Theorem ld_joint_restore_next[local]:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ wf_function fn /\ pre_fmp_syntax_ok fn /\
+  ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
+  active_inst fn inst s /\ inst.inst_opcode = SETFMP /\
+  step_inst fuel C inst s = OK s1 /\
+  active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  ?t1 u fn'. step_inst fuel C' inst t = OK t1 /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    ld_joint_control u fn fn' s t /\ active_inst fn' inst t /\
+    ld_joint_boundary vs C C' lo D stk PG (step_prov PG G inst s1)
+      (step_taint inst s s1 tn) fn inst2
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+      (t1 with vs_inst_idx := SUC t.vs_inst_idx)
+      n a U B HP (occurrence_step a HP H inst s1) sites X ts
+Proof
+  strip_tac >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
+    metis_tac[ld_joint_source] >>
+  `FLOOKUP H v = NONE` by
+    (drule occ_frame_unique_dalloca_unselected >> strip_tac >> metis_tac[]) >>
+  `MEM v (fn_ir_vars fn) /\ ~retpc_var fn v` by
+    (mp_tac (Q.INST [`f` |-> `fn`, `i` |-> `inst`] dload_original_nonopaque_operands) >>
+     simp[] >> disch_then (qspec_then `v` mp_tac) >> simp[]) >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[occ_frame_reachable_projection] >>
+  `taint_ok fn tn inst s` by
+    (qpat_assum `ptr_discipline_upto _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
+     first_x_assum drule >> simp[]) >>
+  `op_taint tn (Var v) = {}` by (drule taint_ok_operand_exclusion >> simp[]) >>
+  `eval_operand (Var v) t = eval_operand (Var v) s` by
+    (sym_tac >> drule ld_joint_operand_clean >>
+     disch_then (qspec_then `Var v` mp_tac) >> simp[op_prov_def]) >>
+  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode` by
+    simp[is_terminator_def] >>
+  drule_all setfmp_var_execution >> strip_tac >>
+  `?w. lookup_var v s = SOME w /\ s1 = s with vs_fmp := w` by
+    (qpat_x_assum `step_inst fuel C inst s = OK s1` mp_tac >>
+     simp[step_inst_non_invoke]) >>
+  `lookup_var v t = SOME w` by fs[eval_operand_def] >>
+  `occ_frame_reachable vs C stk PG (step_prov PG G inst s1)
+      (step_taint inst s s1 tn) fn inst2
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) n a U B HP
+      (occurrence_step a HP H inst s1)` by
+    (drule_all occ_frame_reachable_next >> simp[occurrence_sites_step_def]) >>
+  `occurrence_annotation_ok (dyn_floor C vs) n a U B HP
+      (occurrence_step a HP H inst s1) stk PG (step_prov PG G inst s1)
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (`occurrence_annotation_ok (dyn_floor C vs) n a U B HP H stk PG G s` by
+       fs[ld_joint_boundary_def] >>
+     drule occurrence_annotation_next >>
+     disch_then (qspecl_then [`s1`,`inst`,`SUC s.vs_inst_idx`,`fuel`,`C`] mp_tac) >>
+     simp[occurrence_sites_step_def]) >>
+  `occurrence_step a HP H inst s1 = H` by
+    simp[occurrence_step_def, set_prov_def, DRESTRICT_UNIV] >>
+  `step_taint inst s s1 tn =
+    tn with t_mem := tn.t_mem UNION {b | w2n s.vs_fmp <= b /\ b < w2n w}` by
+    (drule_all setfmp_var_taint >> simp[]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks)` by
+    fs[wf_function_def, fn_labels_def] >>
+  `active_inst fn inst2 (s with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_x_assum `active_inst fn inst2 _` mp_tac >> simp[active_inst_def]) >>
+  `~MEM inst.inst_opcode [DLOAD; DLOADBYTES]` by simp[] >>
+  qhdtm_assum `ld_joint_boundary`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def]) >>
+  qhdtm_assum `ld_joint_frame`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_frame_def]) >>
+  drule_all ld_joint_control_unchanged_next >> strip_tac >>
+  qexistsl_tac [`t with vs_fmp := w`,`u`,`fn'`] >>
+  simp[step_inst_non_invoke] >>
+  qpat_x_assum `s1 = _` SUBST_ALL_TAC >>
+  rewrite_tac[ld_joint_boundary_def] >> fs[] >> rpt conj_tac
+  >- (qexists_tac `u` >>
+      fs[ld_joint_frame_def, ld_env_agree_def, ld_params_agree_def,
+         ld_joint_local_fields_def, ld_joint_allocas_def] >>
+      qpat_x_assum `ld_joint_control _ _ _ (_ with vs_inst_idx := _) _` mp_tac >>
+      simp[ld_joint_control_def] >> strip_tac >> gvs[] >> metis_tac[])
+  >~ [`ld_memory_agree _ _ _ _ _`]
+  >- (irule ld_memory_agree_mono >> qexists_tac `tn.t_mem` >> simp[]) >>
+  gvs[ld_dyn_agree_def, ld_shared_agree_def]
+QED
+
 Theorem ld_joint_ordinary_next_static:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ptr_safe_upto D lo ncut C vs /\
@@ -236,12 +312,15 @@ Proof
   `?inst2. active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule ld_nonterminator_successor >>
      drule_all step_preserves_control_flow >> simp[] >> metis_tac[]) >>
-  `~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; SETFMP; RETFMP; FMP_PARAM]` by
+  `~MEM inst.inst_opcode [MEMTOP; DRET; GETFMP; RETFMP; FMP_PARAM] /\
+   (inst.inst_opcode = SETFMP ==> pre_fmp_syntax_ok fn)` by
     (`?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
        metis_tac[ptr_discipline_upto_fn_ptr_ok] >>
-     fs[EVERY_MEM] >> first_x_assum drule >>
-     simp[fn_ptr_ok_def] >> strip_tac >> first_x_assum drule >> simp[MEM]) >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     drule_all ld_fn_ptr_excluded_opcodes >> simp[]) >>
   qexists_tac `inst2` >> simp[] >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (irule ld_joint_restore_next >> simp[] >> qexists_tac `ncut` >> simp[]) >>
   Cases_on `inst.inst_opcode = DALLOCA`
   >- (irule ld_joint_dalloca_next_static >> simp[] >> qexists_tac `ncut` >> simp[]) >>
   Cases_on `MEM inst.inst_opcode [ADD; SUB]`

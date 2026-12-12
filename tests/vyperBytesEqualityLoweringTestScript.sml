@@ -30,16 +30,16 @@ in
     term_to_string shape)
 end;
 
-Theorem hex_bytes_equality_uses_runtime_hash = lower_equality "HexBytes" ``
-  \code. case code of
-  | [(SHA3, _, [left]); (SHA3, _, [right]); (EQ, [lhs; rhs], _)] =>
-      left <> right /\ lhs = Var left /\ rhs = Var right
-  | _ => F``;
-
 (* Keccak-256 of b"a" (0x61). *)
-Theorem bytes_equality_uses_literal_hash = lower_equality "Bytes" ``
+val literal_hash_shape = ``
   \code. case code of
   | [(SHA3, _, [left]); (EQ, [lhs; rhs], _)] =>
       lhs = Var left /\
       rhs = Lit 0x3ac225168df54212a25c1c01fd35bebfea408fdac2e31ddd6f80a4bbf9a5f1cbw
   | _ => F``;
+
+Theorem hex_bytes_equality_uses_literal_hash =
+  lower_equality "HexBytes" literal_hash_shape;
+
+Theorem bytes_equality_uses_literal_hash =
+  lower_equality "Bytes" literal_hash_shape;

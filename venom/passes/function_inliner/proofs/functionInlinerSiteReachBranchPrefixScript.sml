@@ -40,7 +40,7 @@ Proof
     (strip_tac >> reverse conj_tac >- (fs[MEM] >> metis_tac[]) >>
      strip_tac >> drule_all inl_reach_prefix_source >> strip_tac >>
      `MEM s.rc_inst.inst_opcode [PARAM;RETPC_PARAM]` by
-       (Cases_on `s.rc_inst.inst_opcode` >> fs[is_param_opcode_def,pre_fmp_opcode_def]) >>
+       (Cases_on `s.rc_inst.inst_opcode` >> fs[is_param_opcode_def,fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
      drule_all inl_reach_prefix_clone_param_opcode >> strip_tac >> fs[is_terminator_def]) >>
   drule_all inl_reach_aligned_branch_match >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_reach_aligned_branch_phi_inputs >> simp[LET_THM] >>

@@ -186,74 +186,41 @@ Proof
   FIRST [fa (base @ helpers)] >> simp[is_terminator_def]
 QED
 
+Theorem fuel_ok_lower_mapping_key[local]:
+  (!c t e Wv E. fuel_ok Wv {} E (cfn c t e)) ==>
+  !cenv kt e Wv E. fuel_ok Wv {} E (lower_mapping_key cfn cenv kt e)
+Proof
+  rpt strip_tac >> simp_tac std_ss [lower_mapping_key_def] >>
+  fa (lv :: base @ helpers)
+QED
+
+Theorem fuel_ok_compile_target_reference[local]:
+  (!c t e Wv E. fuel_ok Wv {} E (cfn c t e)) ==>
+  !cenv tgt Wv E. fuel_ok Wv {} E (compile_target_reference cfn cenv tgt)
+Proof
+  strip_tac >> gen_tac >> measureInduct_on `base_assignment_target_size tgt` >>
+  Cases_on `tgt` >> rpt gen_tac
+  >- (simp_tac std_ss [compile_target_reference_def] >> fa [])
+  >- (simp_tac std_ss [compile_target_reference_def] >> fa [])
+  >- (rename1 `SubscriptTarget bt idx_e` >>
+      first_x_assum (qspec_then `bt` mp_tac) >>
+      impl_tac >- simp[expr_size_def] >> strip_tac >>
+      simp_tac std_ss [Once compile_target_reference_def] >>
+      fa (lv :: fuel_ok_lower_mapping_key :: base @ helpers) >>
+      simp[is_terminator_def]) >>
+  rename1 `AttributeTarget bt fld` >>
+  first_x_assum (qspec_then `bt` mp_tac) >>
+  impl_tac >- simp[expr_size_def] >> strip_tac >>
+  simp_tac std_ss [Once compile_target_reference_def] >>
+  fa (base @ helpers) >> simp[is_terminator_def]
+QED
+
 Theorem fuel_ok_compile_get_target_ptr:
   !cfn. (!c t e Wv E. fuel_ok Wv {} E (cfn c t e)) ==>
     !cenv tgt Wv E. fuel_ok Wv {} E (compile_get_target_ptr cfn cenv tgt)
 Proof
-  gen_tac >> strip_tac >> gen_tac >> measureInduct_on `base_assignment_target_size tgt` >>
-  Cases_on `tgt` >> rpt gen_tac
-  >- (simp_tac std_ss [compile_get_target_ptr_def] >> 
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa (lv :: base @ helpers)])
-  >- (simp_tac std_ss [compile_get_target_ptr_def] >> 
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa (lv :: base @ helpers)])
-  >- (rename1 `SubscriptTarget bt idx_e` >>
-      first_x_assum (qspec_then `bt` mp_tac) >>
-      impl_tac >- simp[expr_size_def] >> strip_tac >>
-      simp_tac std_ss [compile_get_target_ptr_def] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa1 (lv :: base @ helpers)] >>
-      FIRST [fa (lv :: base @ helpers)] >> simp[is_terminator_def]) >>
-  rename1 `AttributeTarget bt fld` >>
-  first_x_assum (qspec_then `bt` mp_tac) >>
-  impl_tac >- simp[expr_size_def] >> strip_tac >>
-  simp_tac std_ss [compile_get_target_ptr_def] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa (lv :: base @ helpers)] >> simp[is_terminator_def]
+  rpt strip_tac >> simp_tac std_ss [compile_get_target_ptr_def] >>
+  fuel_auto [fuel_ok_compile_target_reference]
 QED
 
 (* ===== Materialising ===== *)
@@ -466,19 +433,9 @@ Theorem fuel_ok_compile_subscript:
       fuel_ok Wv {} E (compile_subscript cfn cenv ret_ty ty base_e idx_e)
 Proof
   rpt strip_tac >> simp_tac std_ss [compile_subscript_def] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa1 (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >>
-  FIRST [fa (lv :: fuel_ok_compile_snapshot_vv :: base @ helpers)] >> simp[is_terminator_def]
+  let val rules = lv :: fuel_ok_lower_mapping_key :: fuel_ok_compile_snapshot_vv :: base @ helpers in
+    fa1 rules >> fa1 rules >> fa1 rules >> fa rules
+  end >> simp[is_terminator_def]
 QED
 
 Theorem fuel_ok_compile_attribute:

@@ -85,7 +85,8 @@ Proof
     (qpat_assum `!src id ty. _ ==> cenv.ce_module_var_type _ = _` (drule_then ACCEPT_TAC)) >>
   qexistsl [`ts`,`off`] >>
   qpat_assum `ts = _` (fn th => simp[IgnAsm `ts = _`, GSYM th, supported_immutable_type_def,
-       compile_get_target_ptr_def]) >> gvs[]
+       compile_get_target_ptr_def, compile_target_reference_def, LET_THM,
+       comp_bind_def, comp_return_def, FUN_EQ_THM]) >> gvs[]
 QED
 
 Theorem assign_post_value_type_mods[local]:

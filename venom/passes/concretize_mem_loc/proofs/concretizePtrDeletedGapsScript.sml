@@ -21,7 +21,12 @@ QED
 Theorem ptr_fresh_layout_total:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  ?layout. fn' = apply_context_concretize_layout ctx layout fn /\
+  ?layout.
+    fn' =
+      (if ctx.ctx_entry = SOME fn.fn_name then
+         (apply_context_concretize_layout ctx layout fn) with
+           fn_bb_eom := concretize_entry_block_ends fuel ctx reserved layout fn
+       else apply_context_concretize_layout ctx layout fn) /\
     (!i. MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
       ?p. FLOOKUP layout.cl_positions (Allocation i.inst_id) = SOME p) /\
     (!i. MEM i (fn_insts fn) ==>
@@ -31,13 +36,13 @@ Proof
   strip_tac >> drule_all ptr_fresh_layout_representation >> strip_tac >>
   qexists_tac `layout` >> simp[] >>
   `!i. MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
-    ?p. FLOOKUP layout.cl_positions (Allocation i.inst_id) = SOME p` by
+       ?p. FLOOKUP layout.cl_positions (Allocation i.inst_id) = SOME p` by
     (rpt strip_tac >>
      drule_all static_alloca_items_ALLOCA_exact >> strip_tac >>
      Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
      gvs[] >>
      `layout.cl_positions = completed` by metis_tac[ptr_mk_layout_positions] >>
-     gvs[]
+     simp[]
      >- (drule_all (cj 2 complete_alloc_positions_with_imports_success) >> metis_tac[]) >>
      drule (cj 2 complete_alloc_positions_success) >> metis_tac[]) >>
   metis_tac[ptr_positioned_nop_iff]

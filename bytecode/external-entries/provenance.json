@@ -1,8 +1,8 @@
 {
   "fixtures": {
     "base_dom1": {
-      "deploy_sha256": "84e5ff56a6d5d7350f176e4f93c4642026392c5b1d0f24f3574db32bab17b39e",
-      "runtime_sha256": "f5bd5111b8847e6589b14aa914f5eefa0bfdc8ca9530d098c902fa49cd4f5d6f",
+      "deploy_sha256": "d1920573de4ce90acefd22f4967f215728d3f2c6bb69d54375d312bc91e283a3",
+      "runtime_sha256": "58799f96e032a0ad7c063212a45e59cc708febfa24cbe1759d409a42277ff4e1",
       "source": "sources/base_dom1.vy",
       "source_sha256": "06acf0ec3ee91577797f37c6df055ad4fc3c58ebacbfbd0bc1db4f450f670572"
     },
@@ -49,8 +49,8 @@
       "source_sha256": "e801754065cf2c177c467e1b86960967a366db341ce20c728e12d44fff6a0808"
     },
     "dflt_one_lit": {
-      "deploy_sha256": "257b75b5b481c8f2959a9206e556d36324795da8fa805db8d814baa228abfaf5",
-      "runtime_sha256": "3c8b7862df3b5b7f9868282d93c6675f96b39cc41e7864e17120d030bd83b24c",
+      "deploy_sha256": "362eb700591b3cd247602b1d8a888343aa8523694963875fd2d9574834962e30",
+      "runtime_sha256": "9756d7b01fa6cf7bcb409794c59b3a205b2bebaf4c9647dbb799255508449840",
       "source": "sources/dflt_one_lit.vy",
       "source_sha256": "debd1fb722d058540873f64dd89070890f20267ae27b857b089a377872f04354"
     },
@@ -133,8 +133,8 @@
       "source_sha256": "dd8b8b7dbc69dc004482fc2349a0aff9ff71aa9be71783520c7dcbc108386ab8"
     },
     "nr_internal_return": {
-      "deploy_sha256": "5bef80847450b52194ab185910a16ef61e30b072d52f7adf38a68ed9c6a065e4",
-      "runtime_sha256": "a51969362d5e81dc6aee4fc4f6e1732f662af1f70c0d2c1759a6f1967811cb27",
+      "deploy_sha256": "5fbc1092aff54c580de94da380c56954e124095195c3674bad4271b3795fe234",
+      "runtime_sha256": "877ffd304f1e2e59dc455fe013d4ecc93828fc4bdeaced4634c1388a7a87d0ff",
       "source": "sources/nr_internal_return.vy",
       "source_sha256": "304a370b06e3d8b8e9450363d720306d81085d392ff84700f7a589f081f97ccc"
     },
@@ -226,6 +226,6 @@
       567
     ]
   },
-  "vyper_commit": "577d2534356903076bb79b5b15ebd4d772994693",
-  "vyper_version": "0.5.0b1"
+  "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "vyper_version": "0.5.0b3"
 }

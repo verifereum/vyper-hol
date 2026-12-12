@@ -70,7 +70,7 @@ Theorem ld_joint_nonaddress_no_provenance:
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   active_inst fn inst s /\ MEM op inst.inst_operands /\
   inst.inst_opcode <> INVOKE /\ ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT;GT;EQ] /\
+  ~MEM inst.inst_opcode [LT;GT;EQ;SETFMP] /\
   (FILTER ($= op) inst.inst_operands = [op] ==>
     !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
       ops.iao_ofst <> op) ==>
@@ -83,11 +83,8 @@ Proof
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >>
-     `MEM inst (fn_insts fn)` by
-       (fs[active_inst_def, fn_insts_def,
-           o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-     metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     fs[EVERY_MEM, MEM] >> metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G vv` >>
      Cases_on `FLOOKUP G vv` >> simp[] >>
@@ -104,7 +101,7 @@ Theorem ld_joint_nonaddress_operand:
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ MEM op inst.inst_operands /\
   inst.inst_opcode <> INVOKE /\ ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT;GT;EQ] /\ op_taint tn op = {} /\
+  ~MEM inst.inst_opcode [LT;GT;EQ;SETFMP] /\ op_taint tn op = {} /\
   (!v. ~retpc_use_ok inst v) /\
   (FILTER ($= op) inst.inst_operands = [op] ==>
     !ops. mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops ==>
@@ -122,7 +119,7 @@ Theorem ld_joint_scalar_no_provenance:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   active_inst fn inst s /\ ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE] /\
+  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE; SETFMP] /\
   mem_read_ops inst = NONE /\ mem_write_ops inst = NONE ==>
   !op. MEM op inst.inst_operands ==> op_prov H op = NONE
 Proof
@@ -137,11 +134,13 @@ Proof
     (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM, MEM]) >>
   `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
     fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
   rpt strip_tac >>
-  `op_prov G op = NONE` by (irule ld_scalar_no_provenance >> metis_tac[]) >>
+  `op_prov G op = NONE` by
+    (irule ld_scalar_no_provenance >>
+     qexistsl_tac [`P`,`inst`,`fn_pv P fn`] >> fs[MEM]) >>
   drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
   simp[occurrence_param_ok_def]
 QED
@@ -151,7 +150,7 @@ Theorem ld_joint_scalar_operands_clean:
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   ~is_pointer_preserving_op inst.inst_opcode /\
-  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE] /\
+  ~MEM inst.inst_opcode [LT; GT; EQ; INVOKE; SETFMP] /\
   mem_read_ops inst = NONE /\ mem_write_ops inst = NONE /\
   (!tn s op. taint_ok fn tn inst s /\ MEM op inst.inst_operands ==>
     op_taint tn op = {}) /\

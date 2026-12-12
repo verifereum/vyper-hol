@@ -21,7 +21,7 @@ Theorem focus_source_stages_cut_for:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   dead_wf D /\
@@ -65,6 +65,7 @@ Proof
                 vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>))` by
     (qpat_assum `MAP project _ = _` (mp_tac o Q.AP_TERM `LENGTH`) >>
      simp[Abbr `n`, venom_state_component_equality] >> decide_tac) >>
+  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   drule_all_then strip_assume_tac focus_source_c2_prefix >>
   qabbrev_tac `V4 = vs0 with vs_gas_readings := L` >>
   qabbrev_tac `V2 = vs0 with <|vs_gas_readings := L; vs_fmp := fmp; vs_initial_fmp := fmp|>` >>
@@ -118,16 +119,8 @@ Proof
     (drule generate_context_plan_spill_gap >> simp[]) >>
   `max_live_eom (stage 3) = SOME cpl.cp_max_static_eom /\
    max_live_eom (stage 4) = SOME cpl.cp_max_static_eom` by metis_tac[] >>
-  `V4.vs_initial_fmp = n2w cpl.cp_initial_fmp` by metis_tac[] >>
-  `cpl.cp_max_static_eom <= w2n V4.vs_initial_fmp` by
-    (qspecl_then [`out.po_unit.cu_context`, `cpl`, `V4`] mp_tac
-       generate_context_plan_eom_room >>
-     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then (drule_then ACCEPT_TAC)) >>
-  qpat_x_assum `V4.vs_initial_fmp = n2w _` kall_tac >>
   `w2n V4.vs_initial_fmp <= w2n fmp` by simp[] >>
-  `fmp_variant_room (SOME fmp) (stage 4) V4` by
-    gvs[fmp_variant_room_def] >>
+  `fmp_variant_room (SOME fmp) (stage 4) V4` by fs[fmp_variant_room_def] >>
   `n <= LENGTH (gas_events_blocks f2 (stage 2) fn2
     (V2 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>)) /\
    TAKE n (gas_events_blocks f2 (stage 2) fn2
@@ -171,7 +164,7 @@ Theorem focus_source_stages_cut:
   unit.cu_context.ctx_entry = SOME nm /\
   lookup_function nm unit.cu_context.ctx_functions = SOME entryfn /\
   fn_entry_label entryfn = SOME lbl /\
-  w2n vs0.vs_initial_fmp <= w2n fmp /\ w2n fmp < 2 ** 254 /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\ w2n fmp < 2 ** 254 /\
   unit_alloca_budget unit.cu_context +
     32 * ctx_dload_count unit.cu_context <= w2n fmp /\
   dead_wf D /\

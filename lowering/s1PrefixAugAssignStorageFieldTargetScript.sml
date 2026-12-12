@@ -10,7 +10,7 @@ Theorem storage_field_target_no_outcome[local]:
   EVERY (\ob. !rq oc. ob = StorageOutcome rq oc ==> computed_precompile rq)
     (DROP (LENGTH st.storage_trace) ee.storage_trace)
 Proof
-  simp[evaluate_def, bind_def] >>
+  simp[Once eval_target_place_eq, eval_base_place_eqs, bind_assoc, bind_def] >>
   namedCases_on `lookup_global cx src id st` ["result mid"] >>
   drule lookup_global_no_outcome >>
   Cases_on `result` >> simp[]

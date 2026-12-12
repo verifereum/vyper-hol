@@ -39,6 +39,7 @@ Theorem static_abort_chunk_progress:
   ops = pre ++ emit ++ post /\ prefix_wf lo n pre /\
   prefix_end_len lo n pre = m /\
   generate_emit_ops inst topics ps6 = (emit,ps7) /\
+  (inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound]) /\
   static_abort_emit_io inst a b /\ a <= m /\ h + a = m + b /\
   prefix_wf lo h post /\ prefix_end_len lo h post = n' /\
   s.as_stack = top ++ rest /\ LENGTH top = n /\

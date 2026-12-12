@@ -19,7 +19,7 @@ Theorem inl_fit_retained_param_effect:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `i.inst_opcode = PARAM \/ i.inst_opcode = RETPC_PARAM` by
-    (Cases_on `i.inst_opcode` >> fs[is_param_opcode_def, pre_fmp_opcode_def]) >>
+    (Cases_on `i.inst_opcode` >> fs[is_param_opcode_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   `?idx v. i.inst_operands = [Lit idx] /\ i.inst_outputs = [v]` by
     (irule ld_normal_parameter_shape >> fs[]) >>
   qhdtm_x_assum `inl_site_boundary`

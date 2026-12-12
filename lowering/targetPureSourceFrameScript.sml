@@ -203,11 +203,11 @@ Proof
   measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >>
   rpt gen_tac
   >~ [`TopLevelNameTarget p`]
-  >- (PairCases_on `p` >> simp[supported_target_pure_def, Once evaluate_def] >>
+  >- (PairCases_on `p` >> simp[supported_target_pure_def, Once eval_base_place_eqs, Once evaluate_def] >>
       rpt strip_tac >> drule lookup_global_state >> strip_tac >>
       gvs[evaluation_state_component_equality]) >>
   simp[supported_target_pure_def, supported_expr_exists_def,
-       Once evaluate_def] >> rpt strip_tac
+       Once eval_base_place_eqs, Once evaluate_def] >> rpt strip_tac
   >- (gvs[bind_def, get_scopes_def, type_check_def, assert_def,
           ignore_bind_def, return_def, raise_def, AllCaseEqs()]) >>
   gvs[bind_def, AllCaseEqs()] >>

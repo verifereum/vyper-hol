@@ -45,7 +45,8 @@ Theorem generate_emit_ops_stack_update:
      (SND (generate_emit_ops inst tc ps)) with ps_stack := stk)
 Proof
   rpt gen_tac >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP` >- simp[generate_emit_ops_def] >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (simp[generate_emit_ops_def] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
   Cases_on `inst.inst_opcode = BUMP` >- simp[generate_emit_ops_def] >>
   simp[generate_emit_ops_def] >>
   Cases_on `venom_to_evm_name inst.inst_opcode` >> simp[] >>
@@ -56,11 +57,11 @@ Proof
   Cases_on `inst.inst_opcode = DJMP` >- simp[] >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (simp[] >> Cases_on `HD inst.inst_operands` >>
-      simp[fresh_label_def]) >>
+      simp[fresh_label_def, plan_state_component_equality]) >>
   Cases_on `inst.inst_opcode = RET` >- simp[] >>
   Cases_on `inst.inst_opcode = ASSERT` >- simp[] >>
   Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
-  >- simp[fresh_label_def] >>
+  >- simp[fresh_label_def, plan_state_component_equality] >>
   Cases_on `inst.inst_opcode = LOG` >- simp[] >>
   Cases_on `inst.inst_opcode = ISTORE` >> simp[]
 QED
@@ -658,7 +659,8 @@ Theorem generate_emit_ops_cleanup_frame:
       <|ps_cleanup_height := ch; ps_cleanup_promised := promised|>)
 Proof
   rpt gen_tac >>
-  Cases_on `inst.inst_opcode = INITIAL_FMP` >- simp[generate_emit_ops_def] >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP`
+  >- (simp[generate_emit_ops_def] >> rpt (BasicProvers.TOP_CASE_TAC >> simp[])) >>
   Cases_on `inst.inst_opcode = BUMP` >- simp[generate_emit_ops_def] >>
   simp[generate_emit_ops_def] >>
   Cases_on `venom_to_evm_name inst.inst_opcode` >> simp[] >>

@@ -39,7 +39,8 @@ Proof
     metis_tac[frame_reachable_prov_support] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   rpt strip_tac >>
   `MEM op inst.inst_operands` by metis_tac[MEM_FRONT_NOT_NIL] >>

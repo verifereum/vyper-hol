@@ -158,6 +158,7 @@ Theorem placed_static_emit_rows:
     ~is_terminator inst.inst_opcode /\
     ~MEM inst.inst_opcode [INVOKE;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2;
                            SSTORE;TSTORE;LOG] /\
+    (inst.inst_opcode = INITIAL_FMP ==> ?bound. inst.inst_operands = [Lit bound]) /\
     static_abort_emit_io inst nin nout /\ nin<=H /\
     static_abort_emit_labels lo invmap p fmp b inst emit /\
     (inst.inst_opcode=ASSERT ==>
@@ -193,7 +194,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule (SIMP_RULE bool_ss [] pending_static_emit_rows) >>
   disch_then (qspecl_then [`fmp`, `nout`, `nin`] (mp_tac o CONJUNCT1)) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
+  (impl_tac >- simp[]) >>
   disch_then strip_assume_tac
   >- suspend "straight"
   >- suspend "push"

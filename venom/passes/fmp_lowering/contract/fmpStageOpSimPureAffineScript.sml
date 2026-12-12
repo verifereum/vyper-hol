@@ -68,7 +68,7 @@ Proof
        gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      gvs[] >> drule_all unitShapeDefsTheory.opaque_use_ok_retpc_use >>
      gvs[unitShapeDefsTheory.retpc_use_ok_def]) >>
-  `inst.inst_opcode <> PHI` by gvs[] >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[] >>
   drule_all fmp_stage_operand >> simp[]
 QED
 
@@ -239,8 +239,10 @@ Theorem fmp_stage_sim_affine:
                (~retpc_var fn v ==>
                 fmp_value_rel sm (FLOOKUP (step_prov PG G inst s1) v)
                   (op_taint (step_taint inst s s1 tn) (Var v)) x y)) /\
-        ld_memory_agree (fmp_ld_sites sm) eom
-          (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory /\
+        (?floor. fmp_locked_floor C' fmp0 raw0 fn s lo stk ts floor /\
+          (case floor of NONE => sm = FEMPTY | SOME seed => fmp_sites_ok sm seed raw0 lo s.vs_fmp) /\
+          ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
+            (step_taint inst s s1 tn).t_mem s1.vs_memory t1.vs_memory) /\
         ld_shared_agree D s.vs_call_ctx.cc_address
           (step_taint inst s s1 tn) s1 t1 /\
         s1.vs_returndata = t1.vs_returndata /\
@@ -277,7 +279,10 @@ Proof
   qexistsl [`k`,`OK t1`] >>
   simp_tac (srw_ss()) [] >>
   conj_tac >- simp[Abbr `t1`] >>
-  irule fmp_affine_update_post >>
-  fs[fmp_stage_rel_def] >>
-  qexistsl [`x`,`y`] >> simp[Abbr `t1`] >> gvs[]
+  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
+  mp_tac (Q.INST [`eom` |-> `fmp_memory_ceiling eom floor`,
+                  `s1` |-> `update_var out x s`] fmp_affine_update_post) >>
+  impl_tac >- (simp[Abbr `t1`] >> gvs[]) >>
+  strip_tac >> gvs[] >> qexists_tac `floor` >> simp[]
 QED

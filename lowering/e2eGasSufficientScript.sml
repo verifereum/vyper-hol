@@ -691,18 +691,17 @@ Proof
     suspend "streams" >>
   drule_all call_gas_uniform_fuel >>
   disch_then (qx_choose_then `fuel` assume_tac) >>
-  `cplan.cp_initial_fmp < 2 ** 254` by
-    (fs[stackPlanGenTheory.generate_context_plan_def] >>
-     drule stackPlanGenTheory.generate_context_plan_with_headroom >> simp[]) >>
-  `w2n vs.vs_initial_fmp < 2 ** 254` by
-    (fs[wordsTheory.w2n_n2w, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
-  drule callDynamicMemoryTheory.call_source_raw_fmp >>
-  disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
+  mp_tac (Q.INST [`tops` |-> `tops`, `rpolicy` |-> `rpolicy`,
+    `unit` |-> `unit`, `out` |-> `out`, `cplan` |-> `cplan`, `prog` |-> `prog`,
+    `prog'` |-> `prog'`, `es` |-> `es`] raw_fmp_choice_own_room) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  qpat_assum `vs = opt_entry_state_own _ _ _ _`
+    (fn eq => disch_then (qx_choose_then `fmp`
+      (strip_assume_tac o REWRITE_RULE [GSYM eq]))) >>
+  `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   qabbrev_tac `D = <| d_stor := K (K UNIV); d_trans := K (K UNIV);
                       d_imm := K UNIV; d_ret := K UNIV |>` >>
   `dead_wf D` by simp[Abbr `D`, dead_wf_def] >>
-  `fmp_variant_room (SOME fmp) out.po_unit.cu_context vs` by
-    (rewrite_tac[fmp_variant_room_def] >> metis_tac[generate_context_plan_eom_room]) >>
   `!vi. raw_variant fmp vi vs ==>
     o1_pre_walk_inv D unit.cu_context vi /\
     mem_inv (\ctx fn i s. inst_dload_in_section i s /\
@@ -1017,14 +1016,16 @@ Proof
                 (assume_tac o cj 3 o MATCH_MP branch))) >>
          fs[]) >>
      drule callDynamicMemoryTheory.call_state_rel_calldata_bound >> simp[]) >>
-  `cplan.cp_initial_fmp < 2 ** 254` by
-    (fs[stackPlanGenTheory.generate_context_plan_def] >>
-     drule stackPlanGenTheory.generate_context_plan_with_headroom >> simp[]) >>
-  `w2n vs.vs_initial_fmp < 2 ** 254` by
-    (fs[wordsTheory.w2n_n2w, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
-     decide_tac) >>
-  drule callDynamicMemoryTheory.call_source_raw_fmp >>
-  disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
+  mp_tac (Q.INST [`tops` |-> `tops`, `rpolicy` |-> `rpolicy`, `unit` |-> `unit`,
+                   `out` |-> `out`, `cplan` |-> `cplan`, `prog` |-> `prog`,
+                   `prog'` |-> `prog`, `es` |-> `add_frame_gas g' es`]
+    raw_fmp_choice_own_room) >>
+  PURE_REWRITE_TAC [opt_entry_state_own_identity] >>
+  qpat_assum `Abbrev (vs = _)`
+    (fn th => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `fmp` strip_assume_tac) >>
+  `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   `!vi. raw_variant fmp vi vs ==>
         raw_unit_memory_ok unit.cu_context vi /\
         ptr_discipline 0 unit.cu_context vi /\
@@ -1045,9 +1046,6 @@ Proof
        (qspecl_then [`D`, `vs`, `fmp`] mp_tac) >>
      impl_tac >- (simp[] >> metis_tac[]) >> simp[]) >>
   (* S4's input state, for the codegen obligations *)
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
   `o1_lowered_inv out.po_unit.cu_context vs` by
     (Cases_on `tx.is_static`
      >- (qspecl_then [`D`, `0`, `rpolicy`, `unit`, `out`, `vs`,
@@ -1068,11 +1066,11 @@ Proof
      impl_tac >- (simp[] >> metis_tac[]) >> strip_tac >>
      qpat_x_assum `_ ==> ctx_sim _ _ _ _ _ /\ _` mp_tac >>
      impl_tac >- metis_tac[] >> simp[]) >>
-  drule_all o1_pipeline_memory_obligations >> strip_tac >>
+  drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
   qpat_x_assum `prog = _` kall_tac >>
   qpat_x_assum `!g' Inv vs es. _` irule >> simp[] >>
-  qexistsl_tac [`Inv`, `vs`] >> simp[]
+  qexistsl_tac [`raw_reachable vs`, `vs`] >> simp[]
 QED
 
 
@@ -1198,9 +1196,7 @@ Theorem deploy_gas_optimized_result:
   reserved_intervals_wf dunit.cu_context.ctx_global_reserved /\
   EVERY (\fn. fn.fn_eom = NONE) dunit.cu_context.ctx_functions /\
   fixed_region_reserved (imm_len tops) dunit.cu_context /\
-  (!eom. max_live_eom dout.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp) /\
-  w2n vs.vs_initial_fmp <= w2n fmp /\
+  fmp_variant_room (SOME fmp) dout.po_unit.cu_context vs /\
   (!vi. raw_variant fmp vi vs ==>
     ?(H : (bool # bytes32 # type_value) list # num list) obs efuel.
       raw_unit_memory_ok dunit.cu_context vi /\
@@ -1371,11 +1367,10 @@ Proof
                `prog`, `prog'`, `cplan`, `es`] mp_tac deploy_raw_fmp_exists >>
   impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (qx_choose_then `fmp` strip_assume_tac) >>
-  `w2n vs.vs_initial_fmp <= w2n fmp` by metis_tac[] >>
-  `fmp_variant_room (SOME fmp) dout.po_unit.cu_context vs` by
-    (pure_rewrite_tac[fmp_variant_room_def] >> conj_tac
-     >- (rpt strip_tac >> irule generate_context_plan_eom_room >> metis_tac[])
-     >> metis_tac[]) >>
+  `w2n (opt_deploy_entry_state_own prog prog' cplan tops es).vs_initial_fmp <= w2n fmp` by
+    fs[fmp_variant_room_def] >>
+  `w2n vs.vs_initial_fmp <= w2n fmp` by
+    gvs[fmp_variant_room_def, wordsTheory.w2n_n2w] >>
   `lowering_context_ok dunit.cu_context` by metis_tac[deploy_unit_context_ok] >>
   `!obs. deploy_storage_ok tops am tx vs.vs_outcomes obs` by simp[] >>
   `(!obs. ~deploy_source_exempt tops
@@ -1567,9 +1562,10 @@ Proof
                `prog`, `prog`, `cplan`, `add_frame_gas g' es`] mp_tac
     deploy_raw_fmp_exists >>
   impl_tac >- fs[] >> disch_then (qx_choose_then `fmp` strip_assume_tac) >>
-  `w2n vs.vs_initial_fmp <= w2n fmp` by
+  `fmp_variant_room (SOME fmp) dout.po_unit.cu_context vs` by
     (qpat_assum `vs = opt_deploy_entry_state_own _ _ _ _ _` SUBST1_TAC >>
      FIRST_ASSUM ACCEPT_TAC) >>
+  `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   `cplan.cp_initial_fmp MOD dimword (:256) <= w2n fmp` by
     (qpat_assum `w2n vs.vs_initial_fmp <= w2n fmp` mp_tac >>
      qpat_assum `vs.vs_initial_fmp = _`
@@ -1606,9 +1602,6 @@ Proof
           metis_tac[deploy_venom_result_rel_terminates]) >>
        simp[Abbr `Du`, taint_within_def]) >> simp[]) >>
   (* S4's input state, picked before its dead set *)
-  `!eom. max_live_eom dout.po_unit.cu_context = SOME eom ==>
-         eom <= w2n vs.vs_initial_fmp` by
-    metis_tac[generate_context_plan_eom_room] >>
   `ALOOKUP am.sources tx.target = NONE` by fs[deploy_state_rel_def] >>
   `!obs. ~deploy_source_exempt tops
      (load_contract (SOME vs.vs_outcomes) obs am tx [(NONE,tops)] [])` by

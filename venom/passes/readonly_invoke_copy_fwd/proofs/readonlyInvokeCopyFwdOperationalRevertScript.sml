@@ -52,7 +52,9 @@ Resume ricf_operational_revert_forward[copy]:
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`inst.inst_opcode = RETURNDATACOPY` by gvs[revert_forward_pair_def] >>
+     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
   qpat_assum `revert_forward_pair _ _ _`
     (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>

@@ -253,6 +253,10 @@ Proof
     gvs[constant_expr_def, const_local_refs_def, declared_constant_def]) >>
   gvs[constant_expr_def, const_local_refs_def, supported_pure_expr_def,
       well_typed_expr_def, expr_type_def] >> rpt strip_tac >> gvs[]
+  >- (rename1 `expr_type arm = ArrayT ty bd` >>
+      qpat_x_assum `!m. _` (qspec_then `expr_size arm` mp_tac) >>
+      (impl_tac >- decide_tac) >>
+      disch_then (qspec_then `arm` mp_tac) >> simp[] >> metis_tac[])
   >- (Cases_on `l` >> gvs[well_typed_literal_def])
   >- (Cases_on `b` >>
       gvs[constant_builtin_def, well_typed_builtin_app_def,
@@ -263,11 +267,13 @@ Proof
         gvs[constant_binop_def, well_typed_binop_def, is_numeric_type_def,
             is_int_type_def, is_flag_type_def, is_bool_type_def]) >>
       all_tac >>~- ([`well_typed_builtin_app _ (MakeArray _ _) _`],
-        Cases_on `o'` >> Cases_on `b'` >> gvs[well_typed_builtin_app_def]) >>
+        Cases_on `o'` >> Cases_on `b'` >> gvs[well_typed_builtin_app_def])
+      >- (rename1 `constant_builtin (Acc item)` >> Cases_on `item` >>
+          gvs[constant_builtin_def, account_item_type_def]) >>
       rename1 `const_local_exprs [arg] = []` >>
       qpat_x_assum `!m. _` (qspec_then `expr_size arg` mp_tac) >>
       (impl_tac >- decide_tac) >>
-      disch_then (qspec_then `arg` mp_tac) >> simp[] >>
+      disch_then (qspec_then `arg` mp_tac) >> simp_tac bool_ss [] >>
       disch_then (qspecl_then [`env`, `ty`, `bd`] mp_tac) >>
       gvs[const_local_refs_def, well_typed_expr_def, supported_pure_expr_def]) >>
   Cases_on `t0` >> Cases_on `l` >>

@@ -47,6 +47,29 @@ Proof
   conj_tac >- simp[vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
   conj_tac >- simp[] >> strip_tac >>
   drule_all assign_local_identity_rhs_all_tails >> strip_tac >>
+  `?vtyp. cenv.ce_var_type id = SOME vtyp /\
+          evaluate_type (get_tenv cx) vtyp = SOME ent.type` by
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
+     fs[env_consistent_def, env_scopes_consistent_def, IS_SOME_EXISTS] >>
+     metis_tac[]) >>
+  `has_length_word vtyp` by
+    (Cases_on `ty` >> fs[has_length_word_def, compileEnvTheory.is_bytestring_type_def]
+     >- (drule abiValueEncodingTheory.evaluate_type_base_result >> strip_tac >>
+         qpat_assum `ent.type = BaseTV _` (fn eq =>
+           qpat_assum `evaluate_type _ vtyp = _`
+             (SUBST1_TAC o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_BaseTV_result o
+              REWRITE_RULE [eq])) >>
+         simp[has_length_word_def]) >>
+     rename1 `ArrayT et bd` >> Cases_on `bd` >>
+     fs[has_length_word_def, compileEnvTheory.is_bytestring_type_def] >>
+     drule vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> strip_tac >>
+     qpat_assum `ent.type = ArrayTV _ _` (fn eq =>
+       qpat_assum `evaluate_type _ vtyp = _`
+         (strip_assume_tac o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_ArrayTV_result o
+          REWRITE_RULE [eq])) >>
+     simp[has_length_word_def]) >>
+  `(case cenv.ce_var_type id of NONE => T | SOME tv => has_length_word tv)` by simp[] >>
   drule_all assign_local_empty_code_parts >> strip_tac >>
   qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC >>
   `ent = entry` by metis_tac[find_containing_scope_lookup, SOME_11] >>

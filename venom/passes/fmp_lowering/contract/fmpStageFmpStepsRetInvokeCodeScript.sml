@@ -1,5 +1,7 @@
 Theory fmpStageFmpStepsRetInvokeCode
 Ancestors
+  contextActiveInstProps[qualified] mem2varProofs[qualified]
+  fmpCoverInvokeIndex fmpCoverInvokeOrigin fmpCoverObservedPublish
   fmpStageControl fmpStageOpBase fmpStageRel fmpLowerDefs
   o1PassContract contextCodegenRel venomExecSemantics venomInst
   fmpStageFmpStepsInvokePosition fmpStageFmpStepsRetInvokeObserved
@@ -32,36 +34,14 @@ Theorem fmp_return_saved_invoke_code:
       j.inst_id = inst.inst_id /\ j.inst_outputs = inst.inst_outputs
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `lookup_function fn.fn_name C.ctx_functions = SOME fn` by
-    (irule venomInstPropsTheory.lookup_function_self >> simp[] >>
-     gvs[fmp_stage_ctx_def, o1_ctx_shape_def, ctx_wf_def,
-         ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
-   fn_inst_ids_distinct fn` by
-    gvs[o1_fn_shape_def, wf_function_def, fn_labels_def] >>
-  drule_all fmp_frame_invoke_position >> strip_tac >>
-  `?observed sp out. fn_pass_step rp (CFP_Simple VP_FmpLowering)
-      observed sp fn out /\ out.fpo_function = fn' /\
-      ctx_fn_names observed.cu_context = ctx_fn_names C /\
-      o1_walk_view rp 3 C' fn observed` by
-    (drule_all fmpStageFmpStepsCallAbiTheory.fmp_call_actual_witness >>
-     strip_tac >> gvs[] >> metis_tac[]) >>
-  drule fmp_fn_pass_step_result >> strip_tac >>
-  `!i name args callee sig.
-    MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
-    i.inst_operands = Label name::args /\
-    lookup_function name observed.cu_context.ctx_functions = SOME callee /\
-    callee.fn_fmp_signature = SOME sig ==> ~sig.fms_publishes` by
-    (rpt strip_tac >>
-     `MEM name (fn_invoke_targets fn)` by
-       (simp[invoke_target_instruction] >> metis_tac[]) >>
-     drule_all fmp_return_observed_callee_nonpublishing >> simp[]) >>
-  drule fmp_return_function_origin >>
-  disch_then (qspec_then `j` mp_tac) >>
-  simp[] >> strip_tac >>
-  `j.inst_outputs = inst.inst_outputs` by
-    metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >>
-  qexists `j` >> simp[]
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  drule_all fmp_frame_invoke_at >> strip_tac >>
+  drule_all fmp_cover_actual_nonpublish >> strip_tac >>
+  `MEM j (fn_insts fn')` by
+    metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+  drule_all fmp_cover_invoke_origin >> strip_tac >>
+  `i = inst` by metis_tac[mem2varProofsTheory.wf_fn_inst_id_inj] >>
+  qexists_tac `j` >> simp[]
 QED
 
 Theorem fmp_return_saved_invoke_boundary:
@@ -117,28 +97,10 @@ Proof
 QED
 
 Theorem fmp_return_saved_invoke_nonclearing:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  fmp_stage_root infos ctx fn = SOME (rl,rp) /\ wf_function fn /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\
-  idx < LENGTH bb.bb_instructions /\ EL idx bb.bb_instructions = inst /\
-  inst.inst_opcode = INVOKE /\ t.vs_current_bb = lbl /\
-  t.vs_inst_idx = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-    (fmp_stage_root infos ctx fn) lbl bb.bb_instructions idx +
-    (if (lbl,idx) IN FDOM (fmp_stage_plan infos ctx fn) then 1 else 0) /\
-  active_inst fn' j t /\ j.inst_outputs = inst.inst_outputs ==>
+  inst.inst_opcode = INVOKE /\
+  (?sp sp'. fmp_lower_inst infos ctx runner sp inst = SOME ([j],sp')) /\
+  j.inst_outputs = inst.inst_outputs ==>
   ~fmp_clears_marks infos inst
 Proof
-  strip_tac >>
-  `fn_labels fn' = fn_labels fn` by
-    metis_tac[fmpStageRunnerFactsTheory.fmp_stage_lowered_shape] >>
-  `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
-    gvs[wf_function_def, fn_labels_def] >>
-  gvs[] >> drule_all fmp_stage_invoke_at >> strip_tac >- gvs[] >>
-  gvs[active_inst_def] >> rename1 `MEM active_bb fn'.fn_blocks` >>
-  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME active_bb` by
-    (irule venomExecPropsTheory.MEM_lookup_block >>
-     gvs[fn_labels_def]) >>
-  gvs[] >>
-  irule fmp_return_invoke_local_nonclearing >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+  strip_tac >> metis_tac[fmp_return_invoke_local_nonclearing]
 QED

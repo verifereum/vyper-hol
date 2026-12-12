@@ -2,7 +2,7 @@
 Theory e2eDeployRawFmp
 Ancestors linkedDeployEntry[qualified]
   e2eDeployDefs ctorDeployDefs ctorDeployInitcode ctorDeployInitcodeAsm
-  deployUnitExecution compileVyper o1PassContract lowerDloadDefs e2eEntry
+  deployUnitExecution compileVyper o1PassContract lowerDloadDefs e2eEntry deployRawVariant
   asmOptimizer vyperTypeContractSoundness vyperCompiler stackPlanGen list arithmetic
   ctorDeployEntryTransport ctorDeployBodyJoint ctorDeployShape deployUnitExecutionTransport
   deployDynamicMemory loweringShapeSource ptrDiscipline callTrace unitTransformDefs venomState
@@ -49,22 +49,19 @@ Theorem deploy_raw_fmp_exists:
     deploy_phases policy tops (assemble prog, runtime_bc)
       (rpolicy, dunit, dout, prog, cplan) ==>
     ?fmp:bytes32.
-      w2n (opt_deploy_entry_state_own prog prog' cplan tops es).vs_initial_fmp <=
-        w2n fmp /\
+      fmp_variant_room (SOME fmp) dout.po_unit.cu_context
+        (opt_deploy_entry_state_own prog prog' cplan tops es) /\
       w2n fmp < 2 ** 254 /\
       imm_len tops + unit_alloca_budget dunit.cu_context +
         32 * ctx_dload_count dunit.cu_context <= w2n fmp
 Proof
   rpt gen_tac >>
   disch_then (strip_assume_tac o REWRITE_RULE [deploy_phases_def]) >>
-  `cplan.cp_initial_fmp < 2 ** 254` by
-    (fs[generate_context_plan_def] >>
-     drule generate_context_plan_with_headroom >> simp[]) >>
-  simp[opt_deploy_entry_state_own_def] >>
-  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
-    linkedDeployEntryTheory.deploy_raw_fmp_exists_mods) >>
+  mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+    `C` |-> `dout.po_unit.cu_context`] deploy_raw_fmp_exists_mods_room) >>
   simp[compileUnitTheory.lower_vyper_deploy_unit_mods_singleton,
-       immSectionDeadTheory.imm_len_mods_singleton]
+       immSectionDeadTheory.imm_len_mods_singleton,
+       fmp_variant_room_def, opt_deploy_entry_state_own_def]
 QED
 
 Theorem selected_raw_entry_fields[local]:
@@ -142,6 +139,7 @@ Proof
       drule_all deploy_no_ctor_correct_with >> strip_tac >>
       `~deploy_dalloca_form_occurs expr_raw_shape_root tops` by
         simp[deploy_dalloca_form_occurs_def] >>
+      `~deploy_has_extend tops` by simp[deploy_has_extend_def] >>
       drule_all deploy_unit_no_dalloca_static >> strip_tac >>
       drule_all deploy_unit_o1_shape_ok >> strip_tac >>
       drule_all deploy_certificate_raw_fmp_transport >>
@@ -171,13 +169,11 @@ Proof
   `ctx_has_dalloca dunit.cu_context ==>
     !fn inst st. raw_reachable vs dunit.cu_context fn inst st ==> dalloca_fmp_headroom inst st` by
     (strip_tac >>
-     `deploy_dalloca_form_occurs expr_raw_shape_root tops` by
-       metis_tac[deploy_unit_no_dalloca_static] >>
-     qspecl_then [`fin`, `policy`, `tops`, `runtime_bc`, `rpolicy`,
+     qspecl_then [`policy`, `tops`, `runtime_bc`, `rpolicy`,
        `dunit`, `dout`, `prog`, `prog'`, `cplan`, `am`, `tx`, `es`,
        `opt_deploy_entry_state_own prog prog' cplan tops es`, `vs`, `fmp`]
-       mp_tac deploy_entry_raw_headroom >>
-     impl_tac >- fs[deploy_source_ok_def] >> metis_tac[]) >>
+       mp_tac deploy_raw_variant_headroom >>
+     impl_tac >- fs[deploy_source_ok_def] >> simp[]) >>
   `ctx_has_dalloca dunit.cu_context ==>
     imm_len tops + unit_alloca_budget dunit.cu_context <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254` by

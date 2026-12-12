@@ -12,7 +12,7 @@
 Theory fnFrameDeepInst
 Ancestors
   deepInstSim asmFrame asmRunBounded venomRunBounded fnFrameTerminalHalt
-  deepResidualSim fnPlanPrefix genFrameSim frameRel contextCodegenRel
+  deepResidualSim fnPlanPrefix genFrameSim frameRel contextCodegenRel contextCodegenRelProps
   codegenRel blockSimHelpers unitShapeDefs genBlockSim mixedPrefixSim
   stackPlanGen stackPlanTypes planExec asmSem venomExecSemantics venomState
   venomInst fcgDefs livenessDefs dfgDefs cfgDefs
@@ -39,7 +39,8 @@ Theorem frame_inst_local_setup:
       (frame_view fn ra vs with vs_memory := ast.as_memory)
       (frame_view fn ra vs' with vs_memory := m') /\
     EVERY (\(off,len). len = 0 \/ off + len <= final.ps_alloc.sa_spill_base \/
-      final.ps_alloc.sa_next_offset <= off)
+      final.ps_alloc.sa_next_offset <= off \/
+      final.ps_alloc.sa_next_offset <= final.ps_alloc.sa_spill_base)
       (source_memory_read_ranges inst (frame_view fn ra vs with vs_memory := ast.as_memory)) /\
     (inst_create_size_ok inst vs ==>
      inst_create_size_ok inst (frame_view fn ra vs with vs_memory := ast.as_memory))
@@ -127,6 +128,7 @@ Theorem gen_inst_frame_sim_deep_reloc:
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
     o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\
+    (inst.inst_opcode = INITIAL_FMP ==> cp.cp_initial_fmp < dimword (:256)) /\
     (* GAS is excluded: context_venom_asm_rel leaves GAS readings unrelated
        to Venom's GAS value.  The function-level proof handles GAS, as it
        does INVOKE. *)
@@ -239,8 +241,13 @@ Proof
   rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
   gen_tac >> strip_tac >>
   drule_all frame_inst_local_setup >> strip_tac >>
-  `n2w cplan.cp_initial_fmp = vs.vs_initial_fmp` by
-    fs[fn_frame_inv_def] >>
+  `n2w cplan.cp_initial_fmp = vs.vs_initial_fmp` by fs[fn_frame_inv_def] >>
+  `inst.inst_opcode = INITIAL_FMP ==> w2n vs.vs_initial_fmp = cplan.cp_initial_fmp` by
+    (strip_tac >> qpat_x_assum `n2w _ = vs.vs_initial_fmp` (SUBST1_TAC o SYM) >>
+     simp[wordsTheory.w2n_n2w]) >>
+  `!bound. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] ==>
+     (n2w (initial_fmp_value cplan.cp_initial_fmp (w2n bound)) : bytes32) =
+     n2w (initial_fmp_value (w2n vs.vs_initial_fmp) (w2n bound))` by simp[] >>
   `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` by
     (simp[] >> rpt conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
   fs[] >>
@@ -263,6 +270,7 @@ Theorem gen_inst_frame_sim_deep_count_reloc:
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
     o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
+    (inst.inst_opcode = INITIAL_FMP ==> cp.cp_initial_fmp < dimword (:256)) /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     source_memory_reads_disjoint cp inst vs /\
     context_source_memory_writes_disjoint cp inst vs /\
@@ -334,8 +342,13 @@ Proof
   rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
   gen_tac >> strip_tac >>
   drule_all frame_inst_local_setup >> strip_tac >>
-  `n2w cplan.cp_initial_fmp = vs.vs_initial_fmp` by
-    fs[fn_frame_inv_def] >>
+  `n2w cplan.cp_initial_fmp = vs.vs_initial_fmp` by fs[fn_frame_inv_def] >>
+  `inst.inst_opcode = INITIAL_FMP ==> w2n vs.vs_initial_fmp = cplan.cp_initial_fmp` by
+    (strip_tac >> qpat_x_assum `n2w _ = vs.vs_initial_fmp` (SUBST1_TAC o SYM) >>
+     simp[wordsTheory.w2n_n2w]) >>
+  `!bound. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [Lit bound] ==>
+     (n2w (initial_fmp_value cplan.cp_initial_fmp (w2n bound)) : bytes32) =
+     n2w (initial_fmp_value (w2n vs.vs_initial_fmp) (w2n bound))` by simp[] >>
   `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` by
     (simp[] >> rpt conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
   fs[] >>
@@ -358,6 +371,7 @@ Theorem gen_inst_frame_sim_deep:
     lo = SND (compute_label_offsets prog) /\
     o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\
+    (inst.inst_opcode = INITIAL_FMP ==> cp.cp_initial_fmp < dimword (:256)) /\
     (* GAS is excluded: context_venom_asm_rel leaves GAS readings unrelated
        to Venom's GAS value.  The function-level proof handles GAS, as it
        does INVOKE. *)
@@ -468,7 +482,7 @@ Theorem gen_inst_frame_sim_deep:
          asmRunBounded$create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  irule gen_inst_frame_sim_deep_reloc >> rpt conj_tac >> goal_assum (drule_at Any) >> gvs[] >> metis_tac[]
+  drule_all gen_inst_frame_sim_deep_reloc >> simp[]
 QED
 
 Theorem gen_inst_frame_sim_deep_count:
@@ -477,6 +491,7 @@ Theorem gen_inst_frame_sim_deep_count:
     lo = SND (compute_label_offsets prog) /\
     o2pc = build_offset_to_pc prog /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
+    (inst.inst_opcode = INITIAL_FMP ==> cp.cp_initial_fmp < dimword (:256)) /\
     (ef_read0 inst.inst_opcode ==> inst.inst_operands = []) /\
     source_memory_reads_disjoint cp inst vs /\
     context_source_memory_writes_disjoint cp inst vs /\
@@ -546,5 +561,5 @@ Theorem gen_inst_frame_sim_deep_count:
         (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  irule gen_inst_frame_sim_deep_count_reloc >> rpt conj_tac >> goal_assum (drule_at Any) >> gvs[] >> metis_tac[]
+  drule_all gen_inst_frame_sim_deep_count_reloc >> simp[]
 QED

@@ -78,6 +78,7 @@ Resume outcomes_free_stmt_stmts_size[stmt]:
   >~ [`compile_stmt _ _ _ (Assign _ _)`] >- suspend "assign"
   >~ [`compile_stmt _ _ _ (AugAssign _ _ _ _)`] >- (rpt strip_tac >> use_expr (UNDISCH outcomes_free_stmt_augassign) >> simp[] >> metis_tac[])
   >~ [`compile_stmt _ _ _ (Append _ _)`] >- (rpt strip_tac >> use_expr (UNDISCH outcomes_free_stmt_append) >> simp[] >> metis_tac[])
+  >~ [`compile_stmt _ _ _ (Extend _ _)`] >- (rpt strip_tac >> use_expr (UNDISCH outcomes_free_stmt_extend) >> simp[] >> metis_tac[])
   >~ [`compile_stmt _ _ _ (Assert _ _)`] >- (rpt strip_tac >> use_expr (UNDISCH outcomes_free_stmt_assert) >> simp[] >> metis_tac[])
   >~ [`compile_stmt _ _ _ (Raise _)`] >- (rpt strip_tac >> use_expr (UNDISCH outcomes_free_stmt_raise) >> simp[] >> metis_tac[])
   >~ [`compile_stmt _ _ _ (Return _)`] >- suspend "return"

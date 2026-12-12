@@ -18,7 +18,8 @@ Proof
   rpt strip_tac >>
   gvs[GSYM EVERY_NOT_EXISTS, combinTheory.o_DEF, SF ETA_ss,
       EXISTS_MEM, EVERY_MEM] >>
-  Cases_on `bi` >> gvs[constant_builtin_def, is_self_code_def] >> res_tac
+  Cases_on `bi` >> gvs[constant_builtin_def, is_self_code_def] >> res_tac >>
+  Cases_on `a` >> gvs[constant_builtin_def, is_self_code_def]
 QED
 
 Theorem runtime_sym_checked_constant_replacements:

@@ -163,6 +163,8 @@ Definition resolve_json_stmt_def:
       (resolve_json_expr decls e)) ∧
   (resolve_json_stmt decls (JS_Append bt e) =
     JS_Append (resolve_json_base_target decls bt) (resolve_json_expr decls e)) ∧
+  (resolve_json_stmt decls (JS_Extend bt e) =
+    JS_Extend (resolve_json_base_target decls bt) (resolve_json_expr decls e)) ∧
   (resolve_json_stmt decls s = s) ∧
   (resolve_json_stmts decls [] = []) ∧
   (resolve_json_stmts decls (s :: ss) =

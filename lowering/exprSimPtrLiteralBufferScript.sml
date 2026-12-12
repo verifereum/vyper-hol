@@ -201,6 +201,67 @@ Proof
   eq_tac >> simp[] >> decide_tac
 QED
 
+Theorem literal_chunks_then_header_ptr:
+  compile_store_byte_chunks (Var p) bs 32 sm = ((),sh) /\
+  not_fresh_at sm p /\ lookup_var p s = SOME (n2w b) /\
+  FLOOKUP G p = SOME (b,cap) /\ 32+32*word_size (LENGTH bs) <= cap /\
+  op_taint tn (Var p) = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  b+cap < dimword (:256) ==>
+  ?t G' tn'.
+    run_inst_seq (emitted_insts sm sh ++
+      [mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) s = OK t /\
+    inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sh ++
+      [mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) s G' tn' /\
+    tn'.t_mem = tn.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
+    tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!v. not_fresh_at sm v ==> FLOOKUP G' v = FLOOKUP G v /\
+       FLOOKUP tn'.t_var v = FLOOKUP tn.t_var v)
+Proof
+  strip_tac >>
+  `b+32+32*word_size (LENGTH bs) < dimword (:256) /\ b < dimword (:256)` by decide_tac >>
+  drule literal_chunks_ptr >>
+  disch_then (qspecl_then [`fn`, `ctx`, `PG`, `D`, `p`, `s`, `b`, `G`, `tn`, `b`, `cap`] mp_tac) >>
+  simp[GSYM arithmeticTheory.ADD_ASSOC] >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts sm sh) s = OK u` >>
+  rename1 `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sm sh) s G1 tn1` >>
+  drule literal_chunks_functional >>
+  disch_then (qspecl_then [`p`, `s`, `b`, `u`] mp_tac) >> simp[] >> strip_tac >>
+  qabbrev_tac `v = u with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sm sh)` >>
+  `lookup_var p u = SOME (n2w b) /\ lookup_var p v = SOME (n2w b) /\
+    FLOOKUP G1 p = SOME (b,cap) /\ op_taint tn1 (Var p) = {}` by
+    (qpat_assum `!x. not_fresh_at sm x ==> lookup_var x u = _ /\ _`
+       (qspec_then `p` strip_assume_tac) >>
+     fs[Abbr `v`, lookup_var_def, op_taint_def]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp v` by
+    (strip_tac >> `allocas_below_fmp s` by simp[] >>
+     qpat_assum `u with <|vs_memory := _; vs_vars := _|> = s`
+       (mp_tac o AP_TERM ``\z:venom_state. (z.vs_allocas,z.vs_initial_fmp,z.vs_fmp)``) >>
+     fs[Abbr `v`, allocas_below_fmp_def] >> strip_tac >> simp[] >> first_assum ACCEPT_TAC) >>
+  qabbrev_tac `i = mk_inst id MSTORE [Var p; Lit (n2w (LENGTH bs))] []` >>
+  `step_inst_base i u = OK (mstore b (n2w (LENGTH bs)) u) /\
+   step_inst_base i v = OK (mstore b (n2w (LENGTH bs)) v)` by
+    simp[Abbr `i`, mk_inst_def, step_inst_base_opcode_eqs, exec_write2_def, eval_operand_def,
+         w2n_n2w] >>
+  `ptr_covers G1 tn1 p v 32` by (simp[ptr_covers_def, w2n_n2w] >> decide_tac) >>
+  qabbrev_tac `tn2 = tn1 with t_mem := tn1.t_mem DIFF {n | b <= n /\ n < b+32}` >>
+  `inst_seq_ptr D 0 ctx fn PG G1 tn1 [i] v G1 tn2` by
+    (qpat_assum `lookup_var p v = _`
+       (mp_tac o MATCH_MP (Q.INST [`G` |-> `G1`, `tn` |-> `tn1`,
+                                  `w` |-> `n2w (LENGTH (bs:word8 list))`] literal_mstore_ghost)) >>
+     fs[w2n_n2w, Abbr `i`, inst_seq_ptr_def, literal_mstore_ptr_inst_ok, Abbr `tn2`] >>
+     strip_tac >> simp[]) >>
+  qexistsl_tac [`mstore b (n2w (LENGTH bs)) u`, `G1`, `tn2`] >>
+  conj_tac
+  >- (drule run_inst_seq_append >>
+      disch_then (qspec_then `[i]` (fn th => rewrite_tac[th])) >>
+      simp[run_inst_seq_def] >> simp[Abbr `i`, mk_inst_def, is_terminator_def]) >>
+  conj_tac
+  >- (irule literal_inst_seq_ptr_append >> conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`G1`, `tn1`, `u`] >> simp[Abbr `v`]) >>
+  simp[Abbr `tn2`, EXTENSION] >> gen_tac >>
+  Cases_on `x IN tn.t_mem` >> simp[] >> decide_tac
+QED
+
 Theorem literal_ptr_bytelike_alloca_mem:
   !bs sa buf sb func.
     compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
@@ -284,28 +345,24 @@ Proof
 QED
 
 
-Theorem literal_ptr_bytelike_shape:
-  compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) ==>
+Theorem compile_bytelike_literal_shape:
+  compile_bytelike_literal bs ml sa = (buf,sb) ==>
   ?sm sh p.
-    compile_alloc_buffer (32+32*word_size (LENGTH bs)) sa = (buf,sm) /\
-    emit_void MSTORE [Var p; Lit (n2w (LENGTH bs))] sm = ((),sh) /\
-    compile_store_byte_chunks (Var p) bs 32 sh = ((),sb) /\
+    compile_alloc_buffer (32+32*word_size ml) sa = (buf,sm) /\
+    compile_store_byte_chunks (Var p) bs 32 sm = ((),sh) /\
+    emit_void MSTORE [Var p; Lit (n2w (LENGTH bs))] sh = ((),sb) /\
     buf.buf_operand = Var p /\ p = STRING #"%" (toString sa.cs_next_var) /\
     ~not_fresh_at sa p /\ not_fresh_at sm p /\ not_fresh_at sh p /\
     (!x. not_fresh_at sa x ==> not_fresh_at sh x) /\
     emitted_insts sa sm =
-      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]] /\
+      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size ml))] [p]] /\
     emitted_insts sa sb =
-      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size (LENGTH bs)))] [p];
-       mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []] ++
-      emitted_insts sh sb /\
-    sa.cs_next_id < sm.cs_next_id /\
-    EVERY (\i. ~is_terminator i.inst_opcode)
-      (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-       emitted_insts sh sb)
+      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size ml))] [p]] ++
+      emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []] /\
+    sa.cs_next_id < sm.cs_next_id /\ sm.cs_next_id <= sb.cs_next_id /\
+    sa.cs_next_var <= sb.cs_next_var
 Proof
-  strip_tac >> drule literal_bytelike_counted_shape >> strip_tac >>
-  qpat_x_assum `compile_bytelike_literal _ _ _ = _` mp_tac >>
   simp_tac (bool_ss ++ pairSimps.PAIR_ss)
     [compile_bytelike_literal_def, LET_THM, comp_bind_def, comp_ignore_bind_def,
      GSYM word_size_def] >>
@@ -314,17 +371,56 @@ Proof
   pairarg_tac >> asm_simp_tac (bool_ss ++ pairSimps.PAIR_ss) [comp_return_def] >>
   strip_tac >> gvs[] >>
   rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
-  rename1 `emit_void MSTORE _ sm = (u,sh)` >> Cases_on `u` >>
-  rename1 `compile_store_byte_chunks _ _ _ sh = (u,sb)` >> Cases_on `u` >>
-  drule_all literal_ptr_buffer_prefix_shape >> strip_tac >>
+  rename1 `compile_store_byte_chunks _ _ _ sm = ((),sh)` >>
+  rename1 `emit_void MSTORE _ sh = ((),sb)` >>
   drule literal_payload_chunks_shape >> strip_tac >>
+  drule emitHelperPropsTheory.emitted_insts_emit_void >> strip_tac >>
+  `ci_mono sm sh` by
+    metis_tac[ci_mono_compile_store_byte_chunks, pairTheory.SND] >>
+  `buf.buf_operand = Var (STRING #"%" (toString sa.cs_next_var)) /\
+   sm.cs_next_var = sa.cs_next_var + 1 /\ sm.cs_next_id = sa.cs_next_id + 1 /\
+   emitted_insts sa sm =
+     [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size ml))]
+       [STRING #"%" (toString sa.cs_next_var)]] /\
+   sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm` by
+    (qpat_x_assum `compile_alloc_buffer _ _ = _` mp_tac >>
+     simp[compile_alloc_buffer_def, emit_op_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, fresh_id_def, fresh_var_def, emit_def] >>
+     strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+     simp[emitted_insts_def, rich_listTheory.DROP_APPEND1]) >>
   `emitted_insts sa sh = emitted_insts sa sm ++ emitted_insts sm sh` by
     (irule emitted_insts_append >> simp[]) >>
   `emitted_insts sa sb = emitted_insts sa sh ++ emitted_insts sh sb` by
-    (irule emitted_insts_append >> simp[] >> metis_tac[same_blocks_trans]) >>
-  gvs[] >> conj_tac
-  >- (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
-  fs[EVERY_MEM] >> metis_tac[]
+    (irule emitted_insts_append >> simp[APPEND_ASSOC]) >>
+  qexists_tac `sh` >>
+  gvs[ci_mono_def, not_fresh_at_def, APPEND_ASSOC] >> rpt strip_tac >>
+  decide_tac
+QED
+
+Theorem literal_ptr_bytelike_shape:
+  compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) ==>
+  ?sm sh p.
+    compile_alloc_buffer (32+32*word_size (LENGTH bs)) sa = (buf,sm) /\
+    compile_store_byte_chunks (Var p) bs 32 sm = ((),sh) /\
+    emit_void MSTORE [Var p; Lit (n2w (LENGTH bs))] sh = ((),sb) /\
+    buf.buf_operand = Var p /\ p = STRING #"%" (toString sa.cs_next_var) /\
+    ~not_fresh_at sa p /\ not_fresh_at sm p /\ not_fresh_at sh p /\
+    (!x. not_fresh_at sa x ==> not_fresh_at sh x) /\
+    emitted_insts sa sm =
+      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]] /\
+    emitted_insts sa sb =
+      [mk_inst sa.cs_next_id ALLOCA [Lit (n2w (32+32*word_size (LENGTH bs)))] [p]] ++
+      emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []] /\
+    sa.cs_next_id < sm.cs_next_id /\
+    EVERY (\i. ~is_terminator i.inst_opcode)
+      (emitted_insts sm sh ++
+       [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []])
+Proof
+  strip_tac >> drule literal_bytelike_counted_shape >> strip_tac >>
+  drule compile_bytelike_literal_shape >> strip_tac >>
+  qexistsl_tac [`sm`, `sh`, `p`] >>
+  fs[EVERY_MEM, MEM_APPEND]
 QED
 
 Theorem literal_bytelike_ptr_run:
@@ -403,31 +499,33 @@ Resume literal_bytelike_ptr_run[payload]:
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   `b+32+32*word_size (LENGTH bs) < dimword (:256)` by decide_tac >>
   `?t G' tn'.
-    run_inst_seq (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-      emitted_insts sh sb) uh = OK t /\
+    run_inst_seq (emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh = OK t /\
     inst_seq_ptr D 0 ctx fn PG Ga ta
-      (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-       emitted_insts sh sb) uh G' tn' /\
+      (emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) uh G' tn' /\
     tn'.t_mem = ta.t_mem DIFF {i | b <= i /\ i < b+32+32*word_size (LENGTH bs)} /\
     tn'.t_stor = ta.t_stor /\ tn'.t_trans = ta.t_trans /\ tn'.t_imm = ta.t_imm /\
-    (!v. not_fresh_at sh v ==> FLOOKUP G' v = FLOOKUP Ga v /\
+    (!v. not_fresh_at sm v ==> FLOOKUP G' v = FLOOKUP Ga v /\
       FLOOKUP tn'.t_var v = FLOOKUP ta.t_var v)` by
-    (irule literal_header_chunks_ptr >> simp[] >> metis_tac[]) >>
+    (irule literal_chunks_then_header_ptr >> simp[] >> metis_tac[]) >>
   drule run_inst_seq_inst_idx >>
   disch_then (qspecl_then [`u`, `SUC s.vs_inst_idx`] assume_tac) >>
   Cases_on `run_inst_seq
-    (mk_inst sm.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] [] ::
-      emitted_insts sh sb) u` >>
+    (emitted_insts sm sh ++
+      [mk_inst sh.cs_next_id MSTORE [Var p; Lit (n2w (LENGTH bs))] []]) u` >>
   fs[Abbr `uh`, run_inst_seq_inst_idx, exec_result_map_def] >>
   `b+32+32*word_size (LENGTH bs) < dimword (:256)` by decide_tac >>
   qpat_x_assum `run_inst_seq _ (u with vs_inst_idx := _) = _` kall_tac >>
   qpat_x_assum `lookup_var p (u with vs_inst_idx := _) = _` kall_tac >>
-  drule_all literal_header_chunks_functional >> strip_tac >>
+  drule_all literal_chunks_then_header_functional >> strip_tac >>
   suspend "assemble"
 QED
 
 Resume literal_bytelike_ptr_run[assemble]:
-  qexistsl_tac [`u`, `v`, `b`, `sh`, `G'`, `tn'`] >>
+  `!x. not_fresh_at sa x ==> not_fresh_at sm x` by
+    metis_tac[ci_mono_compile_alloc_buffer, ci_mono_def, not_fresh_at_mono, pairTheory.SND] >>
+  qexistsl_tac [`u`, `v`, `b`, `sm`, `G'`, `tn'`] >>
   simp[] >>
   conj_tac
   >- (PURE_ONCE_REWRITE_TAC[run_inst_seq_def] >>
@@ -440,7 +538,7 @@ Resume literal_bytelike_ptr_run[assemble]:
   conj_tac >- (qpat_x_assum `v with <|vs_vars := _; vs_memory := _|> = u` mp_tac >> simp[]) >>
   conj_tac >- metis_tac[arithmeticTheory.ADD_ASSOC, arithmeticTheory.ADD_COMM] >>
   conj_tac
-  >- (qpat_x_assum `!v. not_fresh_at sh v ==> _` (qspec_then `p` mp_tac) >>
+  >- (qpat_x_assum `!v. not_fresh_at sm v ==> _` (qspec_then `p` mp_tac) >>
       simp[op_taint_def, Abbr `ta`, FLOOKUP_UPDATE]) >>
   simp[Abbr `ta`, Abbr `Ga`] >>
   conj_tac
@@ -784,7 +882,7 @@ Theorem literal_ptr_nonmemory_step[local]:
   (i.inst_opcode = ALLOCA \/ i.inst_opcode = ADD \/ i.inst_opcode = MSTORE) /\
   step_inst_base i s = OK t ==>
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_accounts = s.vs_accounts /\
-  t.vs_transient = s.vs_transient
+  t.vs_transient = s.vs_transient /\ t.vs_immutables = s.vs_immutables
 Proof
   strip_tac >>
   qpat_x_assum `step_inst_base i s = OK t` mp_tac
@@ -806,7 +904,7 @@ Theorem literal_ptr_nonmemory_seq[local]:
     EVERY (\i. i.inst_opcode = ALLOCA \/ i.inst_opcode = ADD \/ i.inst_opcode = MSTORE) code /\
     run_inst_seq code s = OK t ==>
     t.vs_call_ctx = s.vs_call_ctx /\ t.vs_accounts = s.vs_accounts /\
-    t.vs_transient = s.vs_transient
+    t.vs_transient = s.vs_transient /\ t.vs_immutables = s.vs_immutables
 Proof
   Induct >> simp[run_inst_seq_def] >> rpt gen_tac >> strip_tac >>
   rename1 `run_inst_seq code _ = _` >>
@@ -843,11 +941,11 @@ Proof
   simp[mk_inst_def]
 QED
 
-Theorem literal_bytelike_ptr_nonmemory_frame:
+Theorem literal_bytelike_ptr_static_frame:
   compile_bytelike_literal bs (LENGTH bs) sa = (buf,sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_accounts = s.vs_accounts /\
-  t.vs_transient = s.vs_transient
+  t.vs_transient = s.vs_transient /\ t.vs_immutables = s.vs_immutables
 Proof
   strip_tac >> drule literal_ptr_bytelike_shape >> strip_tac >>
   drule literal_ptr_chunks_nonmemory_shape >> strip_tac >>

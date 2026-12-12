@@ -309,8 +309,10 @@ QED
 Resume body_append_case_prefix[top_cut]:
   ntac 2 (qpat_x_assum `compile_get_target_ptr _ _ _ _ = _` mp_tac) >>
   Cases_on `FLOOKUP cenv.ce_module_vars nid` >>
-  simp[gasShadowTheory.gas_shadow_expr_def, compile_get_target_ptr_def, comp_return_def] >>
-  Cases_on `x` >> simp[comp_return_def]
+  simp[gasShadowTheory.gas_shadow_expr_def, compile_get_target_ptr_def,
+       compile_target_reference_def, comp_bind_def, comp_return_def, LET_THM] >>
+  rename1 `_ = SOME binding` >> Cases_on `binding` >>
+  simp[comp_bind_def, comp_return_def, LET_THM]
 QED
 
 Resume body_append_case_prefix[top_rhs_code]:
@@ -325,10 +327,19 @@ Resume body_append_case_prefix[place_admissible]:
   >- simp[target_place_res_ok_def] >>
   rename1 `eval_target_place cx t _ = (INR ex,ee)` >>
   drule_then assume_tac eval_target_place_no_control >>
-  qpat_assum `gas_admissible (eval_stmt _ _) _ _`
-    (mp_tac o REWRITE_RULE [gas_admissible_def]) >>
-  disch_then (qspec_then `gs` mp_tac) >>
-  simp[Once evaluate_def, bind_def] >>
+  `eval_stmt cx (Append t e) (es with gas_obs := gs) = (INR ex,ee)` by
+    (qpat_x_assum `eval_target_place cx t _ = _` mp_tac >>
+     pure_rewrite_tac[eval_target_place_eq, eval_base_place_def] >>
+     once_rewrite_tac[evaluate_def] >>
+     Cases_on `eval_target_reference cx t (es with gas_obs := gs)` >>
+     rename1 `eval_target_reference cx t _ = (ref_res,ref_st)` >>
+     Cases_on `ref_res` >> simp[bind_def, return_def] >>
+     rename1 `eval_target_reference cx t _ = (INL captured,ref_st)` >>
+     PairCases_on `captured` >> simp[bind_def, return_def] >>
+     Cases_on `get_place captured0 ref_st` >>
+     rename1 `get_place captured0 ref_st = (place_res,place_st)` >>
+     Cases_on `place_res` >> simp[bind_def]) >>
+  `stmt_res_ok lctx (INR ex)` by metis_tac[gas_admissible_result] >>
   gvs[stmt_res_ok_def, target_place_res_ok_def, no_control_exc_def]
 QED
 

@@ -23,8 +23,7 @@ Theorem typed_copy_origin_ptr_sarray_fast_path:
   w2n dw + N * type_memory_size dtv < dimword (:256) /\
   (N * type_memory_size stv = 0 \/
     w2n sw + N * type_memory_size stv <= s.vs_alloca_next) /\
-  (N * type_memory_size dtv = 0 \/
-    w2n dw + N * type_memory_size dtv <= s.vs_alloca_next) /\
+  copy_range_below_frontiers ctx s (w2n dw) (N * type_memory_size dtv) /\
   (w2n sw + N * type_memory_size stv <= w2n dw \/
     w2n dw + N * type_memory_size dtv <= w2n sw) /\
   ptr_covers G tn xs s (N * type_memory_size stv) /\
@@ -134,12 +133,13 @@ Resume typed_copy_origin_ptr_sarray_fast_path[path]:
   `ptr_inst_ok
       <| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
          d_ret := K {} |> lo 0 ctx func G tn inst s` by suspend "pointer" >>
-  `inst_mem_below_frontier inst s /\ inst_dload_in_section inst s` by
-    (simp[Abbr `inst`, unitTransformDefsTheory.inst_mem_below_frontier_def,
-          memSafeRunTheory.inst_dload_in_section_def, venomInstTheory.mk_inst_def,
-          contextCodegenRelTheory.source_memory_read_ranges_def, source_memory_write_ranges_def,
-          sized_source_write_range_def,
-          venomStateTheory.eval_operand_def]) >>
+  `mem_safe_step 0 ctx inst s` by
+    (simp[Abbr `inst`] >> irule copy_range_below_frontiers_mcopy >>
+     qexistsl_tac [`dw`, `n2w n`, `sw`] >>
+     simp[venomStateTheory.eval_operand_def, wordsTheory.w2n_n2w,
+          Abbr `n`] >>
+     qpat_x_assum `_ = 0 \/ _ <= s.vs_alloca_next` mp_tac >>
+     simp[copy_range_below_frontiers_def]) >>
   `gas_origin_ptr_edge
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {};
           d_ret := K {} |>,lo,explicit,ctx,func,PG)
@@ -148,10 +148,7 @@ Resume typed_copy_origin_ptr_sarray_fast_path[path]:
     (`inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
        inst.inst_opcode <> GAS` by
        simp[Abbr `inst`, venomInstTheory.mk_inst_def, venomInstTheory.is_terminator_def] >>
-     `ctx_has_dalloca ctx ==> dalloca_no_wrap inst s` by
-       simp[unitTransformDefsTheory.dalloca_no_wrap_def, Abbr `inst`,
-            venomInstTheory.mk_inst_def] >>
-     drule_all straight_line_origin_ptr_edge >>
+     drule_all straight_line_origin_ptr_edge_mem_safe >>
      disch_then (qspecl_then [`explicit`, `PG`] mp_tac) >> simp[Abbr `tf`]) >>
   `~sc.vs_halted` by
     simp[Abbr `sc`, venomExecSemanticsTheory.mcopy_def,
@@ -233,8 +230,7 @@ Theorem typed_copy_origin_ptr_sarray_slow_path:
   w2n dw + N * type_memory_size dtv < dimword (:256) /\
   (N * type_memory_size stv = 0 \/
    w2n sw + N * type_memory_size stv <= s.vs_alloca_next) /\
-  (N * type_memory_size dtv = 0 \/
-   w2n dw + N * type_memory_size dtv <= s.vs_alloca_next) /\
+  copy_range_below_frontiers ctx s (w2n dw) (N * type_memory_size dtv) /\
   (w2n sw + N * type_memory_size stv <= w2n dw \/
    w2n dw + N * type_memory_size dtv <= w2n sw) /\
   ptr_covers G tn xs s (N * type_memory_size stv) /\

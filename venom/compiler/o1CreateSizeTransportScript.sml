@@ -425,6 +425,8 @@ Triviality concretize_reached_create_size:
     eval_operand sz s = eval_operand sz t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `i.inst_opcode <> SETFMP` by
+    (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` mp_tac >> strip_tac >> simp[]) >>
   drule create_size_operand_scalar >> strip_tac >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   rename1 `frame_reachable v CT stk PG G un fnT i t` >>
@@ -624,9 +626,10 @@ Proof
     (fn th => map_every
       (fn n => assume_tac (SIMP_RULE (srw_ss()) [o1_fn_passes_def] (Q.SPEC n th)))
       [`1`, `6`]) >>
-  `fmp_variant_room (SOME fmp) (stage 4) clip7 /\ eom <= w2n clip.vs_initial_fmp` by
-    (fs[fmp_variant_room_def, o1_fn_passes_def] >>
-     metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  `fmp_variant_room (SOME fmp) (stage 4) clip7` by
+    fs[fmp_variant_room_def, o1_fn_passes_def, Abbr `clip7`] >>
+  `eom <= w2n clip.vs_initial_fmp` by
+    (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by
     simp[fmp_stage_ctx_def, o1_pre_def] >>
   drule_all fmp_reached_create_size >>

@@ -452,19 +452,96 @@ Theorem ret_region_dfs_cleanup_physical:
     case cfg_preds_of cfg bb.bb_label of
       [pred] =>
         if LENGTH (cfg_succs_of cfg pred) <= 1 then ([],ps1)
-        else (case lookup_block pred fn.fn_blocks of
-          NONE => ([],ps1)
-        | SOME pred_bb =>
-          popmany_plan (MAP Var (FILTER (\v. ~MEM v
-            (input_vars_from pred bb.bb_instructions (live_vars_at lv bb.bb_label 0)))
-            (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))) ps1)
+        else
+          (case lookup_block pred fn.fn_blocks of
+             NONE => ([],ps1)
+           | SOME pred_bb =>
+               (\inputs layout.
+                  popmany_plan
+                    (FILTER (\op. IS_SOME (stack_get_depth op ps1.ps_stack))
+                      (FILTER (\op. case op of
+                           Var v => ~MEM v inputs /\ ~MEM v layout
+                         | _ => F) (REVERSE ps1.ps_stack) ++
+                       MAP Var (FILTER (\v. ~MEM v inputs) layout)))
+                    ps1)
+                 (input_vars_from pred bb.bb_instructions
+                   (live_vars_at lv bb.bb_label 0))
+                 (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))
     | _ => ([],ps1)
 Proof
   strip_tac >>
-  `~ps1.ps_cleanup_promised` by metis_tac[ret_region_dfs_params_unpromised] >>
-  `!n. ~cleanup_elision_safe ps1.ps_cleanup_height ps1.ps_cleanup_growth cfg fn bb n` by
-    metis_tac[inventory_ret_cleanup_not_safe] >>
-  simp[clean_stack_plan_def, LET_THM]
+  `!k b p n. lookup_block k fn.fn_blocks = SOME b /\ cfg_path cfg k target ==>
+     ~cleanup_elision_safe p.ps_cleanup_height p.ps_cleanup_growth cfg fn b n`
+    by metis_tac[inventory_ret_cleanup_not_safe] >>
+  (* Inactive cleanup is identity; active unsafe cleanup only pops. *)
+  `!b p os q.
+     ~p.ps_cleanup_promised /\
+     (!n. ~cleanup_elision_safe p.ps_cleanup_height p.ps_cleanup_growth cfg fn b n) /\
+     clean_stack_plan lv cfg fn b p = (os,q) ==>
+     ~q.ps_cleanup_promised` by
+    (rpt strip_tac >> Cases_on `cfg_preds_of cfg b.bb_label`
+     >- gvs[clean_stack_plan_def] >>
+     rename1 `_ = pred::rest` >> Cases_on `rest` >-
+       (Cases_on `LENGTH (cfg_succs_of cfg pred) <= 1`
+        >- gvs[clean_stack_plan_def] >>
+        Cases_on `lookup_block pred fn.fn_blocks`
+        >- gvs[clean_stack_plan_def] >>
+        `1 < LENGTH (cfg_succs_of cfg pred)` by decide_tac >>
+        drule_all inventory_cleanup_promised >> simp[]) >>
+     gvs[clean_stack_plan_def]) >>
+  `!k b p os q.
+     lookup_block k fn.fn_blocks = SOME b /\ cfg_path cfg k target /\
+     ~p.ps_cleanup_promised /\
+     generate_block_plan lv dfg cfg fn b p = SOME (os,q) ==>
+     ~q.ps_cleanup_promised` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_x_assum `generate_block_plan _ _ _ _ _ _ = _` mp_tac >>
+     simp[generate_block_plan_def, LET_THM] >> pairarg_tac >>
+     rename1 `(if b = HD fn.fn_blocks then _ else _) = (_,after_params)` >>
+     `~after_params.ps_cleanup_promised` by
+       (gvs[AllCaseEqs()] >> metis_tac[prepare_params_plan_promised, SND]) >>
+     simp[] >> pairarg_tac >>
+     rename1 `(if LENGTH _ = 1 then _ else _) = (_,after_cleanup)` >>
+     `~after_cleanup.ps_cleanup_promised` by (gvs[AllCaseEqs()] >> metis_tac[]) >>
+     simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+     drule generate_block_insts_plan_promised >> simp[]) >>
+  (* A RET-reaching successor forces its parent block to reach RET as well. *)
+  `(!wl seen p. dfs_aux_call lv dfg cfg fn
+      (init_cleanup_plan_state ch growth spill_base ctr) wl seen p ==>
+      LENGTH wl <= 1 /\
+      (!l. MEM l wl /\ cfg_path cfg l target ==> ~p.ps_cleanup_promised)) /\
+   (!ss sp succs seen p. dfs_succs_call lv dfg cfg fn
+      (init_cleanup_plan_state ch growth spill_base ctr) ss sp succs seen p ==>
+      !l. MEM l succs /\ cfg_path cfg l target ==> ~p.ps_cleanup_promised)` by
+    (ho_match_mp_tac dfs_aux_call_ind >> rpt conj_tac
+     >- simp[init_cleanup_plan_state_def]
+     >- (rpt strip_tac >> rename1 `LENGTH (head::tail) <= 1` >>
+         Cases_on `tail` >> gvs[])
+     >- (rpt strip_tac >> rename1 `LENGTH (head::tail) <= 1` >>
+         Cases_on `tail` >> gvs[])
+     >- (rpt strip_tac >> drule_all cfg_path_predecessor_closed >>
+         strip_tac >> gvs[] >> metis_tac[])
+     >- (rpt strip_tac >> rename1 `LENGTH (head::tail) <= 1` >>
+         Cases_on `tail` >> gvs[])
+     >- (rpt strip_tac >> gvs[] >> metis_tac[])
+     >> rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  `~ps.ps_cleanup_promised` by (gvs[dfs_block_state_def] >> metis_tac[MEM]) >>
+  `~ps1.ps_cleanup_promised` by
+    (Cases_on `bb = HD fn.fn_blocks` >> gvs[] >>
+     metis_tac[prepare_params_plan_promised, SND]) >>
+  `!n. ~cleanup_elision_safe ps1.ps_cleanup_height ps1.ps_cleanup_growth cfg fn bb n`
+    by metis_tac[] >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >- simp[clean_stack_plan_def] >>
+  rename1 `_ = pred::rest` >>
+  Cases_on `rest` >-
+    (Cases_on `LENGTH (cfg_succs_of cfg pred) <= 1`
+     >- simp[clean_stack_plan_def] >>
+     Cases_on `lookup_block pred fn.fn_blocks` >- simp[clean_stack_plan_def] >>
+     rename1 `lookup_block pred fn.fn_blocks = SOME pred_bb` >>
+     drule inventory_cleanup_branch >> simp[] >>
+     disch_then (qspecl_then [`ps1`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+     gvs[]) >>
+  simp[clean_stack_plan_def]
 QED
 
 Theorem ret_region_dfs_cleanup_every:
@@ -2982,20 +3059,19 @@ Theorem regional_clean_stack_spilled:
   clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
   qs.ps_spilled = ps.ps_spilled
 Proof
-  strip_tac >> qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
   simp[clean_stack_plan_def, LET_THM] >>
   Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[] >>
   rename1 `_ = pred::rest` >> Cases_on `rest` >> simp[]
   >- (IF_CASES_TAC >> simp[] >>
       Cases_on `lookup_block pred fn.fn_blocks` >> simp[] >>
+      IF_CASES_TAC >> simp[] >>
       IF_CASES_TAC >> simp[]
-      >- (strip_tac >> gvs[]) >>
-      IF_CASES_TAC >> simp[]
-      >- (pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-          metis_tac[rf_popmany_spilled, SND]) >>
-      strip_tac >> metis_tac[rf_popmany_spilled, SND]) >>
-  rename1 `rest = more::tail` >>
-  Cases_on `tail` >> simp[]
+      >- (qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
+          pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+          metis_tac[fnPlanLineageInventoryTheory.popmany_plan_spilled_unchanged, SND]) >>
+      strip_tac >>
+      metis_tac[fnPlanLineageInventoryTheory.popmany_plan_spilled_unchanged, SND]) >>
+  rename1 `rest = more::tail` >> Cases_on `tail` >> simp[]
 QED
 
 Theorem regional_mark_dead_filter[local]:
@@ -3187,44 +3263,46 @@ Theorem regional_clean_stack_protected_ownership:
   (MEM (Var v) ps.ps_stack \/ Var v IN FDOM ps.ps_spilled) ==>
   MEM (Var v) qs.ps_stack \/ Var v IN FDOM qs.ps_spilled
 Proof
-  rpt gen_tac >> disch_tac >>
-  `qs.ps_spilled = ps.ps_spilled` by metis_tac[regional_clean_stack_spilled] >>
-  Cases_on `Var v IN FDOM ps.ps_spilled` >- simp[] >>
-  fs[] >>
-  `MEM (Var v) ps.ps_stack` by metis_tac[] >>
+  reverse strip_tac
+  >- (disj2_tac >> drule regional_clean_stack_spilled >> simp[]) >>
+  disj1_tac >>
   `ALL_DISTINCT (FILTER (\op. op <> dead_stack_marker) ps.ps_stack)` by
-    gvs[generated_plan_state_wf_marked_def] >>
+    fs[generated_plan_state_wf_marked_def] >>
+  `Var v <> dead_stack_marker` by simp[dead_stack_marker_def] >>
   qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
   simp[clean_stack_plan_def, LET_THM] >>
-  Cases_on `cfg_preds_of cfg bb.bb_label`
-  >- (simp[] >> strip_tac >> gvs[]) >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[]
+  >- (strip_tac >> gvs[]) >>
   rename1 `_ = pred::rest` >> Cases_on `rest` >> simp[]
-  >- (IF_CASES_TAC >- (simp[] >> strip_tac >> gvs[]) >>
-      Cases_on `lookup_block pred fn.fn_blocks`
-      >- (simp[] >> strip_tac >> gvs[]) >> simp[] >>
-      `MEM v (input_vars_from pred bb.bb_instructions
-         (live_vars_at lv bb.bb_label 0))` by metis_tac[] >>
-      `input_vars_from pred bb.bb_instructions
-         (live_vars_at lv bb.bb_label 0) <> []` by
-        (strip_tac >> gvs[]) >>
-      simp[NULL_EQ] >>
-      IF_CASES_TAC
+  >- (IF_CASES_TAC >> simp[]
+      >- (strip_tac >> gvs[]) >>
+      Cases_on `lookup_block pred fn.fn_blocks` >> simp[]
+      >- (strip_tac >> gvs[]) >>
+      qabbrev_tac `inputs = input_vars_from pred bb.bb_instructions
+                            (live_vars_at lv bb.bb_label 0)` >>
+      `MEM v inputs` by
+        (qpat_x_assum `!p. _` (qspec_then `pred` mp_tac) >> simp[Abbr `inputs`]) >>
+      qmatch_goalsub_abbrev_tac
+        `FILTER (\op. IS_SOME (stack_get_depth op ps.ps_stack)) requests` >>
+      `~MEM (Var v) requests` by simp[Abbr `requests`, MEM_FILTER, MEM_MAP] >>
+      qmatch_goalsub_abbrev_tac `NULL physical` >>
+      `~MEM (Var v) physical` by simp[Abbr `physical`, MEM_FILTER] >>
+      IF_CASES_TAC >> simp[]
+      >- (strip_tac >> gvs[]) >>
+      qmatch_goalsub_abbrev_tac `mark_dead_stack retained _` >>
+      `~MEM (Var v) retained` by simp[Abbr `retained`, MEM_FILTER] >>
+      `!victims. ~MEM (Var v) victims ==>
+         MEM (Var v) (SND (popmany_plan victims ps)).ps_stack` by
+        (rpt strip_tac >> irule regional_popmany_marked_survives >> simp[]) >>
+      IF_CASES_TAC >> simp[]
       >- (qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
-          `~MEM (Var v) victims` by
-            (simp[Abbr `victims`, MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
-          `MEM (Var v) (SND (popmany_plan victims ps)).ps_stack` by
-            (irule regional_popmany_marked_survives >>
-             simp[dead_stack_marker_def]) >>
-          pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-          simp[mark_dead_stack_def, MEM_MAP] >>
-          qexists_tac `Var v` >> simp[] >>
-          simp[MEM_FILTER, MEM_MAP] >> metis_tac[]) >>
+          `~MEM (Var v) victims` by simp[Abbr `victims`, MEM_FILTER] >>
+          qpat_x_assum `!vs. ~MEM _ vs ==> _` (qspec_then `victims` mp_tac) >>
+          simp[] >> pairarg_tac >> simp[] >> rpt strip_tac >> gvs[] >>
+          simp[mark_dead_stack_def, MEM_MAP] >> qexists_tac `Var v` >> simp[]) >>
       strip_tac >>
-      qmatch_asmsub_abbrev_tac `popmany_plan victims ps` >>
-      `MEM (Var v) (SND (popmany_plan victims ps)).ps_stack` by
-        (irule regional_popmany_marked_survives >>
-         simp[dead_stack_marker_def, Abbr `victims`, MEM_MAP, MEM_FILTER] >>
-         metis_tac[]) >> gvs[]) >>
+      qpat_x_assum `!victims. ~MEM _ victims ==> _` (qspec_then `physical` mp_tac) >>
+      simp[]) >>
   rename1 `rest = more::tail` >> Cases_on `tail` >> simp[] >>
   strip_tac >> gvs[]
 QED
@@ -3237,25 +3315,34 @@ Theorem regional_clean_stack_nonmarker_origin:
 Proof
   strip_tac >>
   `ALL_DISTINCT (FILTER (\op. op <> dead_stack_marker) ps.ps_stack)` by
-    gvs[generated_plan_state_wf_marked_def] >>
+    fs[generated_plan_state_wf_marked_def] >>
+  `!victims. MEM op (SND (popmany_plan victims ps)).ps_stack ==>
+             MEM op ps.ps_stack` by metis_tac[regional_popmany_marked_inventory] >>
+  qpat_x_assum `MEM op qs.ps_stack` mp_tac >>
   qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
   simp[clean_stack_plan_def, LET_THM] >>
   Cases_on `cfg_preds_of cfg bb.bb_label` >> simp[] >>
   rename1 `_ = pred::rest` >> Cases_on `rest` >> simp[]
   >- (IF_CASES_TAC >> simp[] >>
       Cases_on `lookup_block pred fn.fn_blocks` >> simp[] >>
+      IF_CASES_TAC >> simp[] >>
       IF_CASES_TAC >> simp[]
-      >- (strip_tac >> gvs[MEM_MAP, combinTheory.K_DEF]) >>
-      IF_CASES_TAC >> simp[]
-      >- (qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
-          pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-          drule regional_popmany_marked_inventory >>
-          disch_then (qspec_then `victims` mp_tac) >>
-          gvs[mark_dead_stack_def, MEM_MAP] >> metis_tac[]) >>
-      strip_tac >> drule regional_popmany_marked_inventory >>
-      metis_tac[SND]) >>
-  rename1 `rest = more::tail` >> Cases_on `tail` >> simp[] >>
-  strip_tac >> gvs[]
+      >- (qmatch_goalsub_abbrev_tac `mark_dead_stack retained _` >>
+          qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
+          qpat_x_assum `!vs. MEM _ _ ==> _` (qspec_then `victims` mp_tac) >>
+          pairarg_tac >> simp[] >> rpt strip_tac >> gvs[] >>
+          rename1 `MEM op (mark_dead_stack retained popped.ps_stack)` >>
+          `MEM op (FILTER (\x. x <> dead_stack_marker)
+                          (mark_dead_stack retained popped.ps_stack))` by
+            simp[MEM_FILTER] >>
+          qpat_x_assum `MEM op (FILTER _ (mark_dead_stack _ _))` mp_tac >>
+          pure_once_rewrite_tac[regional_mark_dead_filter] >>
+          simp[MEM_FILTER] >> strip_tac >> first_x_assum irule >> simp[]) >>
+      qmatch_goalsub_abbrev_tac `popmany_plan victims ps` >>
+      strip_tac >>
+      qpat_x_assum `!vs. MEM _ _ ==> _` (qspec_then `victims` mp_tac) >>
+      simp[]) >>
+  rename1 `rest = more::tail` >> Cases_on `tail` >> simp[]
 QED
 
 Theorem regional_clean_stack_identity_predicate:
@@ -4086,29 +4173,25 @@ Theorem regional_ret_cleanup_marker_free:
   clean_stack_plan lv cfg fn bb ps = (ops,qs) ==>
   ~MEM dead_stack_marker qs.ps_stack
 Proof
-  strip_tac >> gvs[] >>
-  `!height growth n. ~cleanup_elision_safe height growth (cfg_analyze fn) fn bb n` by
-    metis_tac[ret_reaching_cleanup_not_safe] >>
-  qpat_x_assum `clean_stack_plan _ _ _ _ _ = _` mp_tac >>
-  simp[clean_stack_plan_def, LET_THM] >>
-  Cases_on `cfg_preds_of (cfg_analyze fn) bb.bb_label` >> simp[] >-
-    (strip_tac >> gvs[]) >>
-  rename1 `cfg_preds_of (cfg_analyze fn) bb.bb_label = pred::rest` >>
-  Cases_on `rest` >> simp[] >-
-    (IF_CASES_TAC >> simp[] >- (strip_tac >> gvs[]) >>
-     Cases_on `lookup_block pred fn.fn_blocks` >> simp[] >-
-       (strip_tac >> gvs[]) >>
+  strip_tac >>
+  `!n. ~cleanup_elision_safe ps.ps_cleanup_height ps.ps_cleanup_growth cfg fn bb n`
+    by metis_tac[inventory_ret_cleanup_not_safe] >>
+  Cases_on `cfg_preds_of cfg bb.bb_label` >- gvs[clean_stack_plan_def] >>
+  rename1 `_ = pred::rest` >>
+  Cases_on `rest` >-
+    (Cases_on `LENGTH (cfg_succs_of cfg pred) <= 1`
+     >- gvs[clean_stack_plan_def] >>
+     Cases_on `lookup_block pred fn.fn_blocks` >- gvs[clean_stack_plan_def] >>
      rename1 `lookup_block pred fn.fn_blocks = SOME pred_bb` >>
-     strip_tac >>
-     `EVERY (\op. op <> dead_stack_marker) ps.ps_stack` by
-       simp[EVERY_MEM] >>
-     drule inventory_popmany_every >>
-     disch_then (qspec_then `MAP Var
-       (FILTER (\v. ~MEM v (input_vars_from pred bb.bb_instructions
-          (live_vars_at lv bb.bb_label 0)))
-         (live_vars_at lv pred (LENGTH pred_bb.bb_instructions)))` mp_tac) >>
+     drule inventory_cleanup_branch >> simp[] >>
+     disch_then (qspecl_then [`ps`, `pred_bb`, `lv`, `fn`] mp_tac) >>
+     gvs[] >> strip_tac >>
+     qmatch_asmsub_abbrev_tac `popmany_plan items ps` >>
+     `EVERY (\op. op <> dead_stack_marker) (SND (popmany_plan items ps)).ps_stack`
+       by (irule inventory_popmany_every >> simp[EVERY_MEM]) >>
+     qpat_x_assum `(ops,qs) = popmany_plan _ _` (assume_tac o SYM) >>
      gvs[EVERY_MEM]) >>
-  strip_tac >> gvs[]
+  gvs[clean_stack_plan_def]
 QED
 
 Theorem regional_dfs_block_marker_free:

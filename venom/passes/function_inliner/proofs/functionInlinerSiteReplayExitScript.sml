@@ -203,7 +203,7 @@ Proof
   disch_then (qspecl_then [`x`, `op`] mp_tac) >> simp[] >> strip_tac >>
   qexists_tac `y` >> simp[] >>
   simp[inl_exit_scalar_use_def] >> rpt strip_tac >>
-  `~MEM i.inst_opcode [INVOKE;LT;GT;EQ] /\ ~is_pointer_preserving_op i.inst_opcode` by
+  `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\ ~is_pointer_preserving_op i.inst_opcode` by
     fs[inl_exit_opcode_def, MEM, is_pointer_preserving_op_def] >>
   drule_all inl_scalar_operand_provenance >> strip_tac >>
   fs[inl_value_agree_def, word_agree_except_empty]

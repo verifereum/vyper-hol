@@ -506,9 +506,9 @@ Proof
   strip_tac >> simp[compile_bytelike_literal_def] >>
   irule bound_labels_bind >> simp[bound_labels_alloc_buffer] >>
   rpt strip_tac >> irule bound_labels_ignore_bind >>
-  simp[bound_labels_emit_void] >> rpt strip_tac >>
+  simp[bound_labels_store_byte_chunks] >> rpt strip_tac >>
   irule bound_labels_ignore_bind >>
-  simp[bound_labels_store_byte_chunks, comp_return_def]
+  simp[bound_labels_emit_void, comp_return_def]
 QED
 
 Theorem bound_labels_literal_vv:
@@ -749,7 +749,8 @@ Proof
   qx_gen_tac `bvv` >> rpt strip_tac >>
   qabbrev_tac `loc = case vv_location bvv of NONE => LocMemory | SOME l => l` >>
   Cases_on `place_type ce base_e` >> simp[] >>
-  rpt (FIRST [CHANGED_TAC (simp[bound_labels_tuple_subscript,
+  rpt (FIRST [CHANGED_TAC (simp[lower_mapping_key_def, bound_labels_bytestring_hash,
+    bound_labels_tuple_subscript,
     bound_labels_mapping_subscript, bound_labels_keccak256_key,
     bound_labels_lower_value, bound_labels_array_subscript,
     bound_labels_ptr_load, comp_return_def]),
@@ -859,6 +860,38 @@ Proof
     conj_tac, gen_tac, strip_tac])
 QED
 
+Theorem bound_labels_target_reference[local]:
+  !target. (!ty e t. EVERY P (MAP (\bb. bb.bb_label) (all_blocks t)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks (SND (cfn ce ty e t))))) ==>
+  !s. (!l. compiler_label l ==> P l) /\
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+    (SND (compile_target_reference cfn ce target s))))
+Proof
+  measureInduct_on `base_assignment_target_size target` >>
+  Cases_on `target` >> rpt strip_tac >>
+  simp[Once compile_target_reference_def, LET_THM]
+  >- (rpt CASE_TAC >> simp[comp_return_def])
+  >- (rpt CASE_TAC >> simp[comp_return_def]) >>
+  irule bound_labels_bind >> reverse conj_tac
+  >- (rpt strip_tac >> first_x_assum irule >> simp[])
+  >- (simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.UNCURRY,
+       pairTheory.FST, pairTheory.SND, LET_THM] >>
+      map_every qx_gen_tac [`base_op`, `loc_opt`, `pt`, `ancestors`, `st`] >>
+      Cases_on `pt` >> simp[] >> rpt CASE_TAC >>
+      rpt (FIRST [CHANGED_TAC (simp[lower_mapping_key_def,
+        bound_labels_lower_value, bound_labels_bytestring_hash,
+        bound_labels_mapping_subscript, bound_labels_tuple_subscript,
+        bound_labels_array_subscript, bound_labels_ptr_load, comp_return_def]),
+        irule bound_labels_bind, conj_tac, gen_tac, strip_tac,
+        CASE_TAC, IF_CASES_TAC]))
+  >- (rpt strip_tac >> first_x_assum irule >> simp[]) >>
+  simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.UNCURRY,
+    pairTheory.FST, pairTheory.SND, LET_THM] >>
+  rpt strip_tac >> irule bound_labels_bind >>
+  simp[bound_labels_emit_op, comp_return_def]
+QED
+
 Theorem bound_labels_get_target_ptr:
   !target. (!ty e t. EVERY P (MAP (\bb. bb.bb_label) (all_blocks t)) ==>
     EVERY P (MAP (\bb. bb.bb_label) (all_blocks (SND (cfn ce ty e t))))) ==>
@@ -867,20 +900,8 @@ Theorem bound_labels_get_target_ptr:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_get_target_ptr cfn ce target s))))
 Proof
-  measureInduct_on `base_assignment_target_size target` >>
-  Cases_on `target` >> rpt strip_tac >>
-  simp[Once compile_get_target_ptr_def]
-  >- (rpt CASE_TAC >> simp[comp_return_def])
-  >- (rpt CASE_TAC >> simp[comp_return_def]) >>
-  irule bound_labels_bind >> reverse conj_tac
-  >- (simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>
-  simp[] >> rpt strip_tac >>
-  rpt (FIRST [CHANGED_TAC (simp[bound_labels_lower_value,
-    bound_labels_keccak256_key, bound_labels_mapping_subscript,
-    bound_labels_array_subscript, bound_labels_ptr_load,
-    bound_labels_emit_op, comp_return_def]),
-    irule bound_labels_bind, conj_tac, gen_tac, strip_tac,
-    CASE_TAC, IF_CASES_TAC])
+  rpt strip_tac >> simp[compile_get_target_ptr_def] >>
+  irule bound_labels_bind >> simp[bound_labels_target_reference, comp_return_def]
 QED
 
 Theorem bound_labels_lower_value_with_loc:
@@ -2333,6 +2354,57 @@ Proof
   simp[comp_return_def, bound_labels_unwrap_value]
 QED
 
+Theorem bound_labels_recheck_target[local]:
+  !checks ce s. EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+      (SND (compile_recheck_target ce checks s))))
+Proof
+  Induct >> simp[compile_recheck_target_def, comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_recheck_target_def] >>
+  rpt strip_tac >> irule bound_labels_bind >> simp[bound_labels_ptr_load] >>
+  rpt strip_tac >> irule bound_labels_bind >> simp[bound_labels_emit_op] >>
+  rpt strip_tac >> irule bound_labels_ignore_bind >>
+  simp[bound_labels_emit_void]
+QED
+
+Theorem bound_labels_bind_return[local]:
+  comp_bind (comp_return v) f = f v
+Proof
+  simp[FUN_EQ_THM, comp_bind_def, comp_return_def]
+QED
+
+val bound_slots_rws = [begin_slot_loop_def, end_slot_loop_def,
+  comp_ignore_bind_def, comp_bind_assoc, bound_labels_bind_return, bound_labels_new_block,
+  cj 4 bound_labels_primitives, bound_labels_emit_op, bound_labels_emit_void,
+  bound_labels_emit_inst, cj 1 bound_labels_primitives];
+
+fun bound_slot_steps extra =
+  rpt (FIRST [CHANGED_TAC (simp (bound_slots_rws @ extra)),
+    gen_tac, strip_tac, irule bound_labels_fresh_label_bind,
+    irule bound_labels_bind, irule bound_labels_ignore_bind,
+    conj_tac, IF_CASES_TAC]);
+
+Theorem bound_labels_store_empty_slots[local]:
+  (!ce dst ty op s. (!l. compiler_label l ==> P l) /\
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+      (SND (compile_store_empty_slots ce dst ty op s))))) /\
+  (!ce dst tys off op s. (!l. compiler_label l ==> P l) /\
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+      (SND (compile_clear_slot_members ce dst tys off op s)))))
+Proof
+  `!n op slot off s. EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+     EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+       (SND (clear_slot_words op slot off n s))))` by
+    (Induct >> simp[clear_slot_words_def, comp_return_def] >>
+     bound_slot_steps []) >>
+  ho_match_mp_tac compile_store_empty_slots_ind >> rpt conj_tac >>
+  rpt strip_tac >> once_rewrite_tac[compile_store_empty_slots_def] >>
+  simp[LET_THM] >> rpt (CASE_TAC >> gvs[]) >>
+  bound_slot_steps [] >> gvs[]
+QED
+
 Theorem bound_labels_stmt_assign[local]:
   (!l. compiler_label l ==> P l) /\
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
@@ -2342,10 +2414,11 @@ Proof
   strip_tac >> simp[compile_stmt_def] >>
   rpt (FIRST [CHANGED_TAC (simp[cj 1 bound_labels_expr_mutual,
     bound_labels_unwrap_value, bound_labels_emit_void, bound_labels_snapshot_vv,
-    bound_labels_assign_value, bound_labels_store_at_loc, comp_return_def]),
+    bound_labels_assign_value, bound_labels_store_at_loc,
+    cj 1 bound_labels_store_empty_slots, bound_labels_get_target_ptr,
+    comp_return_def, pairTheory.ELIM_UNCURRY]),
     gen_tac, strip_tac, irule bound_labels_bind,
-    irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC, CASE_TAC]) >>
-  irule bound_labels_get_target_ptr >> simp[bound_labels_expr_mutual]
+    irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC, CASE_TAC])
 QED
 
 Theorem bound_labels_stmt_augassign[local]:
@@ -2469,12 +2542,46 @@ Theorem bound_labels_stmt_append[local]:
     (SND (compile_stmt ce lc rt (Append target e) s))))
 Proof
   strip_tac >> simp[compile_stmt_def] >>
-  rpt (FIRST [CHANGED_TAC (simp[bound_labels_dynarray_append,
-    bound_labels_alloc_buffer, bound_labels_store_memory, comp_return_def]),
-    gen_tac, strip_tac, irule bound_labels_bind,
-    irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC]) >>
-  FIRST [irule bound_labels_get_target_ptr, irule bound_labels_lower_value] >>
-  simp[bound_labels_expr_mutual]
+  bound_slot_steps [bound_labels_target_reference, bound_labels_expr_mutual,
+    bound_labels_dynarray_append, bound_labels_alloc_buffer, bound_labels_store_memory,
+    bound_labels_recheck_target, bound_labels_lower_value, pairTheory.ELIM_UNCURRY]
+QED
+
+Theorem bound_labels_stage_extend_source[local]:
+  (!l. compiler_label l ==> P l) /\
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+    (SND (stage_extend_source ce src src_ty elem_ty s))))
+Proof
+  strip_tac >> simp[stage_extend_source_def] >>
+  bound_slot_steps [bound_labels_alloc_dynamic, bound_labels_copy_memory_dynamic,
+    cj 1 bound_labels_memory_typed]
+QED
+
+Theorem bound_labels_extend_array[local]:
+  (!l. compiler_label l ==> P l) /\
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+    (SND (compile_extend_array ce dst loc elem cap src_ty src_vv s))))
+Proof
+  Cases_on `loc` >> strip_tac >> simp[compile_extend_array_def] >>
+  bound_slot_steps [bound_labels_unwrap_value, bound_labels_stage_extend_source,
+    bound_labels_ptr_load, bound_labels_ptr_store, cj 3 bound_labels_store_slots,
+    bound_labels_copy_memory_dynamic, bound_labels_word_copy]
+QED
+
+Theorem bound_labels_stmt_extend[local]:
+  (!l. compiler_label l ==> P l) /\
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+  EVERY P (MAP (\bb. bb.bb_label) (all_blocks
+    (SND (compile_stmt ce lc rt (Extend target e) s))))
+Proof
+  strip_tac >> simp[compile_stmt_def, pairTheory.ELIM_UNCURRY] >>
+  irule bound_labels_bind >>
+  simp[bound_labels_target_reference, bound_labels_expr_mutual] >>
+  rpt strip_tac >> rpt (CASE_TAC >> gvs[bound_labels_emit_void]) >>
+  bound_slot_steps [bound_labels_expr_mutual, bound_labels_recheck_target,
+    bound_labels_extend_array]
 QED
 
 Theorem bound_labels_stmt_tuple_assign[local]:
@@ -2503,7 +2610,8 @@ Proof
     bound_labels_stmt_augassign, bound_labels_stmt_assert,
     bound_labels_stmt_log, bound_labels_stmt_raise,
     bound_labels_stmt_return_none, bound_labels_stmt_return_some,
-    bound_labels_stmt_append, bound_labels_stmt_tuple_assign] >>
+    bound_labels_stmt_append, bound_labels_stmt_extend,
+    bound_labels_stmt_tuple_assign] >>
   rpt gen_tac
   >~ [`compile_stmt ce lc ty (If cond tb eb)`] >- suspend "if"
   >~ [`compile_stmt ce lc ty (For id fty (Range start_e end_e) bound stmts)`] >- suspend "range"

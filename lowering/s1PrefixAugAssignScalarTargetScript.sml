@@ -22,7 +22,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   irule gas_prefix_full_no_outcome >> simp[evaluate_storage_trace_frame] >>
   Cases_on `nsid` >> rpt gen_tac >>
-  simp[Once evaluate_def,bind_def] >> simp[Once evaluate_def] >>
+  simp[Once eval_target_place_eq, Once evaluate_def,bind_def] >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
   qmatch_goalsub_abbrev_tac `lookup_global cx src id st` >>
   Cases_on `lookup_global cx src id st` >>
   rename1 `lookup_global cx src id st = (found,st')` >>

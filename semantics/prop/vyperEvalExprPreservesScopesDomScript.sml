@@ -371,7 +371,7 @@ QED
 Theorem eval_name_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx (NameTarget id))
 Proof
-  rewrite_tac[Once evaluate_def] >>
+  rewrite_tac[eval_base_place_eqs] >>
   ho_match_mp_tac scope_pop_effect_bind >> simp[] >>
   gen_tac >> rewrite_tac[ignore_bind_def] >>
   ho_match_mp_tac scope_pop_effect_bind >> simp[]
@@ -380,14 +380,14 @@ QED
 Theorem eval_toplevel_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx (TopLevelNameTarget (src,id)))
 Proof
-  simp[Once evaluate_def]
+  simp[eval_base_place_eqs]
 QED
 
 Theorem eval_attribute_base_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx bt) ==>
   scope_pop_effect (eval_base_place cx (AttributeTarget bt id))
 Proof
-  strip_tac >> rewrite_tac[Once evaluate_def] >>
+  strip_tac >> rewrite_tac[eval_base_place_eqs] >>
   ho_match_mp_tac scope_pop_effect_bind >> simp[]
 QED
 
@@ -395,7 +395,7 @@ Theorem eval_target_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx bt) ==>
   scope_pop_effect (eval_target_place cx bt)
 Proof
-  strip_tac >> rewrite_tac[Once evaluate_def] >>
+  strip_tac >> rewrite_tac[eval_target_place_eq] >>
   ho_match_mp_tac scope_pop_effect_bind >> simp[]
 QED
 
@@ -405,7 +405,7 @@ Theorem eval_subscript_base_place_scope_effect[local]:
   scope_pop_effect (eval_base_place cx bt) ==>
   scope_pop_effect (eval_base_place cx (SubscriptTarget bt e))
 Proof
-  strip_tac >> rewrite_tac[Once evaluate_def] >>
+  strip_tac >> rewrite_tac[eval_base_place_eqs] >>
   ho_match_mp_tac scope_pop_effect_bind_guarded >> conj_tac >- simp[] >>
   rpt gen_tac >> strip_tac >>
   ho_match_mp_tac scope_pop_effect_bind >> conj_tac
@@ -743,7 +743,10 @@ Proof
   [`scope_pop_effect (eval_expr _ (Call _ (IntCall _) _ _))`] >-
     suspend "IntCall" >~
   [`scope_pop_effect (eval_expr _ (Builtin _ _ _))`] >-
-    suspend "Builtin" >>
+    suspend "Builtin"
+  >~ [`scope_pop_effect (eval_base_place _ (SubscriptTarget _ _))`] >-
+    (irule eval_subscript_base_place_scope_effect >>
+     metis_tac[eval_base_place_success_ref]) >>
   FIRST ((simp[] >> NO_TAC) :: map (fn th => FIRST
     [MATCH_ACCEPT_TAC (GEN_ALL th),
      match_mp_tac (GEN_ALL th) >> rpt conj_tac >> first_assum ACCEPT_TAC] >> NO_TAC)
@@ -753,7 +756,7 @@ Proof
      eval_exprs_empty_scope_effect, eval_exprs_cons_scope_effect,
      eval_name_place_scope_effect, eval_toplevel_place_scope_effect,
      eval_attribute_base_place_scope_effect, eval_target_place_scope_effect,
-     eval_subscript_base_place_scope_effect, eval_subscript_scope_effect,
+     eval_subscript_scope_effect,
      eval_typebuiltin_scope_effect,
      eval_raw_call_scope_effect, eval_raw_calldata_scope_effect,
       eval_raw_revert_scope_effect,

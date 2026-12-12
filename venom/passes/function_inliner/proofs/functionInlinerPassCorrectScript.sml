@@ -12,6 +12,8 @@ Theorem function_inliner_loop_shape:
     function_inliner_loop n C walk threshold ist = C' /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
     inliner_shape_ok C /\ inliner_site_fresh C ist /\
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+      (reachable_ctx C).ctx_functions /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C).ctx_functions /\
     (!nm. W nm SUBSET P nm) /\

@@ -9,9 +9,9 @@
   },
   "fixtures": {
     "assign_delayed_popped_read": {
-      "deploy_sha256": "2f160bc5fc333308b4961df3a2eeabc294eebc90e8fb160c2b768d6c966e0bf4",
+      "deploy_sha256": "2cdb0f97091aa6c9a6c40eeed106b80068e37bd3bae4b4e2b4cca5691f950910",
       "frontend_sha256": "b8a4516227e2283cb2f8e8a9f5716f9c40ca248679d80d9a099b11774f95a3e2",
-      "runtime_sha256": "6a853c779cda7bb5c395034d3a13175a9c5df514ed00159d3b6be42e9253d6c4",
+      "runtime_sha256": "d92fee11c383243d20b8f743b23ed9a60bac2a120ab9e93fd93b880360efe0e9",
       "source": "sources/assign_delayed_popped_read.vy",
       "source_sha256": "4e6d700a985b762bc24593666864bc7723b2ca71bf311dd57a910e75349e2d36"
     },
@@ -23,23 +23,23 @@
       "source_sha256": "764a5546f63460716d163d08caa9966c6a20208e522cef09709ae3b57f4eddbf"
     },
     "assign_nested_popped_read": {
-      "deploy_sha256": "7b7db8062b1ed0b0ae6f40c029c045a5f11eacb49a2c2c42ba2582d58ae44330",
+      "deploy_sha256": "6d528a2bad88c099e33b4e5285d2b85bf5d12de7c4e5a9f60cb89e262eac4c67",
       "frontend_sha256": "5cd87a944a0f988538e70ff38dfeb88b1d8d36d469a3cffce18991a4a58333e1",
-      "runtime_sha256": "8e61a8e6bcea71a065f4445a73f601e48454c044f44000f48caf800acbeaeca6",
+      "runtime_sha256": "220a356ff30efdb5de1ffa1fc082984bb65c236f8a360180721daac5872a0296",
       "source": "sources/assign_nested_popped_read.vy",
       "source_sha256": "4717674c0c5295120a231faebc45ba3183a0a8ce4ff0c180b9a0e51d306935ae"
     },
     "c08_storage_arr_assign_computed_rhs": {
-      "deploy_sha256": "0a8c191636ac1b709c5943dfe672217465df617389023195d61c570d663040f6",
+      "deploy_sha256": "8be775c2d3620101bd9a036f12507f0d3a02d7e55616d9e73fa8189743fa7fdb",
       "frontend_sha256": "33f125a5a5ef8519768df0b833307480e1a07f1691bb636909062d9ba3a827c9",
-      "runtime_sha256": "50d5784e65ceb644d601ecf0661ce496a4d6c2f0cfc0d6f83987d3551969ae0a",
+      "runtime_sha256": "c80ae40f40594ab0120355d38dbb598add3d6615305b38c4e9f61f5576af51f1",
       "source": "sources/c08_storage_arr_assign_computed_rhs.vy",
       "source_sha256": "580b1367f11831a3c1c8daadf158e504e4af9e916e78de7b4923d67a77554730"
     },
     "c09_storage_map_assign_computed_rhs": {
-      "deploy_sha256": "6fb844e078f4c1a74367ab37bb7cc507cffa55b4f33f1ddd68f401ef8f8322aa",
+      "deploy_sha256": "8faacbfa089d2aa2ba08d22fe54542a5083243c873b2fd24012f08b6df0e2bb6",
       "frontend_sha256": "0ffa7e12ce632354641177bbca60816c24162c3e4c9a794528a25b40f401f2b0",
-      "runtime_sha256": "0125bf999c1dba853a46276f735cd630e116131265630afb79a0949dd015209c",
+      "runtime_sha256": "adfe6c369797185eaa2684c70a1a95b2cd33f78a900e376617e95c3096e43a8c",
       "source": "sources/c09_storage_map_assign_computed_rhs.vy",
       "source_sha256": "bc1558a1eeba9256865104c16c9598b4c5e46611e1700e57d82565525aafa333"
     },
@@ -58,16 +58,16 @@
       "source_sha256": "517a39ff3402a0975b414d42246014d5e85c93994d06602f2fa5fe4e6faf9877"
     },
     "s11_storage_map_assign_extcall_rhs": {
-      "deploy_sha256": "920c13488d3c8307366670bea15e7c60f88fb5078e64224547bd2dbc79f303ac",
+      "deploy_sha256": "8fceb151a9c405e9fd03cdba134eb501ae6fd5c7ab09a401d2a18002ddc83f73",
       "frontend_sha256": "17a62fcbd7b2cfe6dfce17dad894f22416e3f0ade1c8d0094e88700e3795e30c",
-      "runtime_sha256": "f7ae5b947ee0df976aebb629bfae27d344789d1144c77a5a8d17b55e01d40054",
+      "runtime_sha256": "e53db5e0fef9472fb5d2ac1c31a497be05baf0f4e8896c79d8fc5fbe6058ad4f",
       "source": "sources/s11_storage_map_assign_extcall_rhs.vy",
       "source_sha256": "769688a25a335a48832ea29400c930a89abf99f8a5e6f084847958445994f49b"
     },
     "x03_assign_elem_from_pop": {
-      "deploy_sha256": "31e25e0159de456862ca3fa4a066e08711a0d9fbbcdf3431c51024d883b2472f",
+      "deploy_sha256": "a2068c4c7ae922161c87dbc72a9ec16682fa9d9d7532ce6f00a59de6d9d32cca",
       "frontend_sha256": "95cb4ba2913fa25dc9e88dd625b8a7266eae5a181bb6616d7e7be3c3e418b30d",
-      "runtime_sha256": "fd339e226c97ac70e83abc8f446eca4aa7e9479648adb9225db63494a643105d",
+      "runtime_sha256": "e8a1c332a565554328ea7bcc00c186f479ee2ef46231cf56524b41e4c55567ac",
       "source": "sources/x03_assign_elem_from_pop.vy",
       "source_sha256": "6387e28110db501eb1791ce6af0e9f85622435e1cfec25c11ffe966a7c0f381d"
     },
@@ -97,6 +97,6 @@
     "venom_ir_pipeline": "O1"
   },
   "uv_version": "0.10.11",
-  "vyper_commit": "577d2534356903076bb79b5b15ebd4d772994693",
-  "vyper_version": "0.5.0b1"
+  "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "vyper_version": "0.5.0b3"
 }
