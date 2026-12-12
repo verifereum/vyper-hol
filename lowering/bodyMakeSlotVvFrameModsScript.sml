@@ -6,7 +6,14 @@ Ancestors
   context venomState compileEnv finite_map
   bodyPtrSignedConvertSourceFrame loweringPosts exprSimProps
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem make_slot_vv_readonly_post_mods:
+  vv_post_mods H ctx func ce cx e es sa sm s0 ee raw vv s /\
+  local_ptrs_reserved ce sa /\ sm.cs_next_id <= sn.cs_next_id /\
+  t = s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|> /\
+  (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
+  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) ==>
+  vv_post_mods H ctx func ce cx e es sa sn s0 ee raw vv t
 Proof
   strip_tac >>
   qpat_x_assum `vv_post_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -56,16 +63,4 @@ Proof
     (irule pure_frame_state_cong >> simp[]) >>
   simp[vv_post_mods_def] >> rpt strip_tac >> first_x_assum irule >> simp[] >>
   conj_tac >- first_assum ACCEPT_TAC >> qexists `aid` >> simp[]
-QED
-*)
-Theorem make_slot_vv_readonly_post_mods:
-  vv_post_mods H ctx func ce cx e es sa sm s0 ee raw vv s /\
-  local_ptrs_reserved ce sa /\ sm.cs_next_id <= sn.cs_next_id /\
-  t = s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|> /\
-  (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
-  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) ==>
-  vv_post_mods H ctx func ce cx e es sa sn s0 ee raw vv t
-Proof
-  cheat
 QED

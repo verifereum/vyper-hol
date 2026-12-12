@@ -17,39 +17,6 @@ Proof
   rpt strip_tac >> res_tac >> gvs[] >> simp[local_place_at_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `sc = sb /\ op = vv_operand vv` by
-    (qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
-     gvs[unwrap_value_def, comp_return_def, vv_operand_def]) >>
-  `?v. read_result cx tv ee = (INL v, ee) /\
-       ptr_val_ok cx (post_value_type cenv e) v op G tn s` by
-    (qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
-     gvs[vv_operand_def, ptr_vv_ok_def, ptr_val_ok_def] >> metis_tac[]) >>
-  `vv_at cenv cx (post_value_type cenv e) sa sm ee tv vv s` by
-    (`valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
-       fs[storage_trace_domain_def] >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
-     fs[vv_post_def]) >>
-  drule_all ctor_identity_vv_at >> strip_tac >>
-  rpt BasicProvers.VAR_EQ_TAC >> rpt (conj_tac >- simp[]) >> qexists_tac `v` >>
-  simp[wb_frame_refl, ghost_kept_at_def, cj 1 gas_origin_ptr_path_rules] >>
-  rpt conj_tac
-  >- (rpt strip_tac >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
-      `vv_post H ctx func cenv cx e es sa sb s0 ee (Value v) vv s` by
-        (irule vv_post_vars_frame >> simp[] >> conj_tac
-         >- fs[vv_post_def] >>
-         qexistsl_tac [`s`, `sm`] >> simp[] >> metis_tac[vv_post_read_result]) >>
-      qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
-      gvs[vv_operand_def] >>
-      metis_tac[expr_post_of_vv_post_stack, expr_post_of_vv_post_memory])
-  >- (irule vv_at_vars_frame >> simp[] >> metis_tac[])
-  >> qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
-  gvs[vv_operand_def, vv_store_bound_def, expr_store_bound_def] >> metis_tac[]
-QED
-*)
 Theorem ctor_unwrap_identity_arrival:
   ~is_word_type (post_value_type cenv e) /\
   ((?ann op0. vv = StackValue ann op0) \/
@@ -97,5 +64,34 @@ Theorem ctor_unwrap_identity_arrival:
     wb_frame cenv ee ee sb s s /\
     ghost_kept_at lo cenv ee sb G tn s G tn
 Proof
-  cheat
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `sc = sb /\ op = vv_operand vv` by
+    (qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
+     gvs[unwrap_value_def, comp_return_def, vv_operand_def]) >>
+  `?v. read_result cx tv ee = (INL v, ee) /\
+       ptr_val_ok cx (post_value_type cenv e) v op G tn s` by
+    (qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
+     gvs[vv_operand_def, ptr_vv_ok_def, ptr_val_ok_def] >> metis_tac[]) >>
+  `vv_at cenv cx (post_value_type cenv e) sa sm ee tv vv s` by
+    (`valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
+       fs[storage_trace_domain_def] >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
+     fs[vv_post_def]) >>
+  drule_all ctor_identity_vv_at >> strip_tac >>
+  rpt BasicProvers.VAR_EQ_TAC >> rpt (conj_tac >- simp[]) >> qexists_tac `v` >>
+  simp[wb_frame_refl, ghost_kept_at_def, cj 1 gas_origin_ptr_path_rules] >>
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
+      `vv_post H ctx func cenv cx e es sa sb s0 ee (Value v) vv s` by
+        (irule vv_post_vars_frame >> simp[] >> conj_tac
+         >- fs[vv_post_def] >>
+         qexistsl_tac [`s`, `sm`] >> simp[] >> metis_tac[vv_post_read_result]) >>
+      qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
+      gvs[vv_operand_def] >>
+      metis_tac[expr_post_of_vv_post_stack, expr_post_of_vv_post_memory])
+  >- (irule vv_at_vars_frame >> qexistsl [`s`, `sm`] >>
+      simp[listTheory.EVERY_MEM])
+  >> qpat_assum `(?ann op0. _) \/ (?ann p. _)` strip_assume_tac >>
+  gvs[vv_operand_def, vv_store_bound_def, expr_store_bound_def] >> metis_tac[]
 QED

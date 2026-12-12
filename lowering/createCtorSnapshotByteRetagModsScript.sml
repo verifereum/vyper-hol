@@ -51,34 +51,6 @@ Proof
   simp[expr_val_at_def] >> rpt strip_tac >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  strip_tac >>
-  `~is_word_type src /\ ~is_word_type dst` by metis_tac[is_bytestring_word_type] >>
-  `expr_val_at ce cx src sa sb ee v (vv_operand vv) t` by
-    (Cases_on `vv` >> gvs[vv_operand_def] >> metis_tac[vv_at_def, vv_at_memory_val_at]) >>
-  `expr_val_rel cx src v (vv_operand vv) t` by
-    (Cases_on `vv` >> gvs[vv_operand_def, vv_holds_mods_def, vv_holds_def,
-       expr_val_rel_def] >> metis_tac[]) >>
-  `expr_val_at ce cx dst sa sb ee v (vv_operand vv) t` by
-    (irule snapshot_bytes_val_at_retag >> metis_tac[]) >>
-  `expr_val_rel cx dst v (vv_operand vv) t` by
-    (qpat_x_assum `expr_val_rel cx src _ _ _` mp_tac >>
-     simp[expr_val_rel_def] >> metis_tac[bytestring_val_in_memory_transfer]) >>
-  `val_store_size a v = val_store_size b v` by metis_tac[bytestring_val_store_size_eq] >>
-  `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
-  gvs[ext_call_arg_value_def, vv_operand_def] >>
-  (conj_tac >-
-     (simp[vv_holds_mods_def, vv_holds_def] >> fs[expr_val_rel_def] >> metis_tac[])) >>
-  (conj_tac >-
-     (simp[vv_at_def] >>
-      qpat_assum `expr_val_at ce cx dst _ _ _ _ _ _`
-        (mp_tac o REWRITE_RULE [expr_val_at_def]) >> simp[local_place_at_def])) >>
-  (conj_tac >-
-     (gvs[ptr_vv_ok_def, ptr_val_ok_def] >> metis_tac[snapshot_bytes_ptr_retag])) >>
-  gvs[vv_store_bound_def]
-QED
-*)
 Theorem ctor_snapshot_bytes_retag_mods:
   is_bytestring_type src /\ is_bytestring_type dst /\
   evaluate_type (get_tenv cx) src = SOME a /\
@@ -96,5 +68,31 @@ Theorem ctor_snapshot_bytes_retag_mods:
   ptr_vv_ok cx dst (Value v) (ext_call_arg_value dst vv) ee G tn t /\
   vv_store_bound cx dst dst ee (Value v) (ext_call_arg_value dst vv) t
 Proof
-  cheat
+  strip_tac >>
+  `~is_word_type src /\ ~is_word_type dst` by metis_tac[is_bytestring_word_type] >>
+  `expr_val_at ce cx src sa sb ee v (vv_operand vv) t` by
+    (Cases_on `vv` >> gvs[vv_operand_def] >> metis_tac[vv_at_def, vv_at_memory_val_at]) >>
+  `expr_val_rel cx src v (vv_operand vv) t` by
+    (Cases_on `vv` >> gvs[vv_operand_def, vv_holds_mods_def, vv_holds_def,
+       expr_val_rel_def] >> metis_tac[]) >>
+  `expr_val_at ce cx dst sa sb ee v (vv_operand vv) t` by
+    (irule snapshot_bytes_val_at_retag >> metis_tac[]) >>
+  `expr_val_rel cx dst v (vv_operand vv) t` by
+    (qpat_x_assum `expr_val_rel cx src _ _ _` mp_tac >>
+     simp[expr_val_rel_def] >> metis_tac[bytestring_val_in_memory_transfer]) >>
+  `val_store_size a v = val_store_size b v` by metis_tac[bytestring_val_store_size_eq] >>
+  `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
+  `!tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
+     EVERY (\op. IS_SOME (eval_operand op t)) p.ptr_refs` by
+    (rpt strip_tac >> gvs[vv_at_def]) >>
+  gvs[ext_call_arg_value_def, vv_operand_def] >>
+  (conj_tac >-
+     (simp[vv_holds_mods_def, vv_holds_def] >> fs[expr_val_rel_def] >> metis_tac[])) >>
+  (conj_tac >-
+     (simp[vv_at_def] >>
+      qpat_assum `expr_val_at ce cx dst _ _ _ _ _ _`
+        (mp_tac o REWRITE_RULE [expr_val_at_def]) >> simp[local_place_at_def])) >>
+  (conj_tac >-
+     (gvs[ptr_vv_ok_def, ptr_val_ok_def] >> metis_tac[snapshot_bytes_ptr_retag])) >>
+  gvs[vv_store_bound_def]
 QED
