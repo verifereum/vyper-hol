@@ -12,6 +12,7 @@ Theorem inl_reach_aligned_allocation_guard:
   inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\
   inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\ inl_reach_guarded vs C' t /\
+  inliner_headroom_at C s.rc_state /\
   MEM t.rc_inst.inst_opcode [ALLOCA; DALLOCA] /\
   inliner_allocation_fits vs C' t.rc_inst t.rc_state ==>
   MEM s.rc_inst.inst_opcode [ALLOCA; DALLOCA] /\
