@@ -5,6 +5,7 @@ py-evm and the emitted native runner, not subprocess or compiler stand-ins.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 import hashlib
 import os
@@ -65,6 +66,26 @@ def put(number: uint256):
     self.stored = number
 """
 
+LIVE_STORAGE_SOURCE = """struct Label:
+    text: String[64]
+
+struct Entry:
+    labels: Label[1]
+    number: uint256
+
+blob: Bytes[64]
+entries: HashMap[uint256, DynArray[Entry, 2]]
+
+@external
+def put():
+    self.blob = b"x"
+    self.entries[7].append(Entry(labels=[Label(text="y")], number=5))
+
+@external
+def after_put():
+    pass
+"""
+
 
 @unittest.skipUnless(os.environ.get("VYPER_STATE_VYPER"),
                      "set VYPER_STATE_VYPER to a clean VYPER_PIN checkout for real integration")
@@ -121,6 +142,57 @@ class StateReplayIntegrationTests(unittest.TestCase):
         plan = directory / "plan.json"
         plan.write_text(json.dumps({"calls": calls, **deployment}))
         return path, plan
+
+    def test_only_whole_dead_storage_words_are_ignored(self) -> None:
+        from eth_utils import keccak
+
+        calls = [{"function": "put"}, {"function": "after_put"}]
+        source, plan = self.scenario("live-storage", LIVE_STORAGE_SOURCE, calls)
+        case = self.cli("live-storage-run", "--source", str(source), "--calls", str(plan),
+                        "--codegen", "legacy", "--optimize", "gas")
+        traces = self.load(case, "traces.json")
+        deployment = next(row for row in traces if row["trace_type"] == "deployment")
+        address = deployment["deployed_address"].lower()
+        layout = deployment["storage_layout"]["storage_layout"]
+        blob = layout["blob"]["slot"]
+        array = int.from_bytes(keccak(layout["entries"]["slot"].to_bytes(32, "big")
+                                      + (7).to_bytes(32, "big")), "big")
+        scenarios = (
+            ("bytes tail", (blob + 2,), True),
+            ("nested string tail", (array + 3,), True),
+            ("inactive array element", (array + 5,), True),
+            ("partly live bytes word", (blob + 1,), False),
+            ("bytes length", (blob,), False),
+            ("array length", (array,), False),
+            ("nested string length", (array + 1,), False),
+            ("nested live word", (array + 2,), False),
+            ("unrelated slot", (100,), False),
+            ("bytes tail before differing length", (blob + 2, blob), False),
+        )
+        for label, slots, dead in scenarios:
+            with self.subTest(word=label):
+                mutated = deepcopy(traces)
+                state = mutated[-1]
+                self.assertEqual((state["boundary"], state["call_index"]), ("call", 1))
+                account = next(a for a in state["accounts"] if a["address"] == address)
+                words = {word["slot"]: word["value"] for word in account["storage"]}
+                account["storage"] = [
+                    dict(slot=slot, value=words.get(slot, 0) ^ 1) for slot in slots
+                ] + [word for word in account["storage"] if word["slot"] not in slots]
+                raw, live = [
+                    subprocess.run([self.binary, *options], input=json.dumps(mutated),
+                                   capture_output=True, text=True, timeout=30, check=False)
+                    for options in ([], ["--live-storage"])
+                ]
+                self.assertEqual(raw.stderr, "")
+                self.assertEqual(live.stderr, "")
+                self.assertEqual(raw.returncode, 1)
+                self.assertIn(f"index=1 address={int(address, 16)} field=storage slot={slots[0]} ",
+                              json.loads(raw.stdout)["error"])
+                if dead:
+                    self.assertEqual(live.returncode, 0, live.stdout)
+                else:
+                    self.assertEqual((live.returncode, live.stdout), (1, raw.stdout))
 
     def test_failed_constructors_with_nonempty_plans_reach_native_comparison(self):
         requested = [{"function": "put", "args": [123]}]
