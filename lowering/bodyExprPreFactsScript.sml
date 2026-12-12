@@ -39,7 +39,10 @@ Theorem no_internal_call_int_calls:
   (!kes. ~supported_fields_exists expr_internal_call_root kes ==>
          int_calls_named_exprs kes = [])
 Proof
-  ho_match_mp_tac int_calls_expr_ind >>
+  ho_match_mp_tac
+    (int_calls_expr_when_ind |>
+     Q.SPECL [`\_ x. P x`, `\_ x. Q x`, `\_ x. R x`, `\_ x. S x`, `\_ x. U x`] |>
+     SIMP_RULE bool_ss [] |> GEN_ALL) >>
   rw[int_calls_expr_def, supported_expr_exists_def,
      expr_internal_call_root_def]
 QED

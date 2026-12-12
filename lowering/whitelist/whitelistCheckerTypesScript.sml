@@ -575,7 +575,7 @@ Theorem type_stmt_for_array_supported_iterator:
    ~supported_expr_exists (\x. ?t c l r. x = IfExp t c l r) e /\
    (!tgt nid. loop_iterator_place e = SOME tgt ==>
               FST (place_access tgt []) <> TopLevelNameTarget nid) /\
-   (!t fid args drv. e = Call t (IntCall fid) args drv ==>
+   (!t fid args drv abstract. e = Call t (IntCall abstract fid) args drv ==>
       ?m nr rr ps ds b.
         supported_function_decl tops fid Internal = SOME (m,nr,rr,ps,ds,t,b))) ==>
   supported_iterator tops typ (Array e) n

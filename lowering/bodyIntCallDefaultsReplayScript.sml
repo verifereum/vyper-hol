@@ -9,7 +9,7 @@ Ancestors bodyFullPreds linkedExprListReplay constSubstCorrect constSubstStmts
 Triviality checked_selected_function_body:
   check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
   frame_maps env art /\
-  well_typed_expr env (Call ty (IntCall (src,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (src,fn)) es drv) /\
   ALOOKUP mods src = SOME tops /\
   lookup_callable_function cx.in_deploy fn tops = SOME (mut,nr,args,dflts,ret,ss) ==>
   ?vis. check_function_body cx.layouts cx.txn.target mods art src vis mut nr args dflts ret ss
