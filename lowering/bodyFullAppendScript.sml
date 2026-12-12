@@ -7290,7 +7290,8 @@ QED
 Theorem append_reference_subscript_type[local]:
   type_place_target env (SubscriptTarget bt e) = SOME vt ==>
   (?et bd. type_place_target env bt = SOME (Type (ArrayT et bd))) \/
-  (?kt mt. type_place_target env bt = SOME (HashMapT kt mt))
+  (?kt mt. type_place_target env bt = SOME (HashMapT kt mt)) \/
+  (?tys. type_place_target env bt = SOME (Type (TupleT tys)))
 Proof
   simp[vyperTypeEnvTheory.type_place_target_SubscriptTarget] >> strip_tac >>
   Cases_on `vt'` >> simp[] >> Cases_on `t` >> gvs[subscript_vtype_def]
@@ -7432,7 +7433,12 @@ Theorem append_reference_capture_model[local]:
               ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
                 lookup_scopes id before.scopes = SOME entry /\
                 subscripts_type entry.type path = SOME (ArrayTV etv (Fixed cap))) \/
-               (?tr slot. pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Fixed cap))))))
+               (?tr slot. pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Fixed cap)))))) \/
+            (?i tvs. v = IntV i /\ 0 <= i /\ Num i < LENGTH tvs /\
+              ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
+                lookup_scopes id before.scopes = SOME entry /\
+                subscripts_type entry.type path = SOME (TupleTV tvs)) \/
+               (?tr slot. pv = PlaceR (StoragePlace tr slot (TupleTV tvs)))))
         | SOME (bop,iop,loc) =>
           ?et cap i b. v = IntV i /\ 0 <= i /\ Num i < cap /\
             eval_operand bop t = SOME b /\ eval_operand iop t = SOME (n2w (Num i)) /\
@@ -7493,7 +7499,15 @@ Theorem append_reference_capture_model[local]:
               eval_base_place cx bt init = (INL pv,seen) /\
               ee.storage_trace = seen.storage_trace ++ extra /\
               Num i < w2n (lookup_storage slot (get_storage cx ee tr))))) ==>
-      C sb ee G tn t (pv,ValueSubscript v) tag)
+      C sb ee G tn t (pv,ValueSubscript v) tag) /\
+    (!sb ee G tn t pv i child tvs.
+      extend_place cx pv (ValueSubscript (IntV i)) ee = (INL child,ee) /\
+      0 <= i /\ Num i < LENGTH tvs /\
+      ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
+        lookup_scopes id ee.scopes = SOME entry /\
+        subscripts_type entry.type path = SOME (TupleTV tvs)) \/
+       (?tr slot. pv = PlaceR (StoragePlace tr slot (TupleTV tvs)))) ==>
+      C sb ee G tn t (pv,ValueSubscript (IntV i)) NONE)
 Proof
   simp[] >> rpt gen_tac >> conj_tac >- suspend "frame" >>
   conj_tac >- suspend "mapping" >> suspend "array"
@@ -7990,7 +8004,19 @@ Theorem append_nested_target_reference_core[local]:
            evaluate_type (get_tenv cx) ty = SOME root_ty /\
            subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
            v = IntV i /\ 0 <= i /\ Num i < cap) ==>
-      C sb ee G tn t (pv,ValueSubscript v) tag) ==>
+      C sb ee G tn t (pv,ValueSubscript v) tag) /\
+    (!sb ee G tn t pv i child tvs.
+      extend_place cx pv (ValueSubscript (IntV i)) ee = (INL child,ee) /\
+      0 <= i /\ Num i < LENGTH tvs /\
+      ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
+        lookup_scopes id ee.scopes = SOME entry /\
+        subscripts_type entry.type path = SOME (TupleTV tvs)) \/
+       (?tr slot. pv = PlaceR (StoragePlace tr slot (TupleTV tvs)))) /\
+      (!id path. pv = PlaceR (MemoryPlace id path) ==>
+         ?ty root_ty. cenv.ce_var_type id = SOME ty /\
+           evaluate_type (get_tenv cx) ty = SOME root_ty /\
+           subscripts_type root_ty path = SOME (TupleTV tvs)) ==>
+      C sb ee G tn t (pv,ValueSubscript (IntV i)) NONE) ==>
     (!bt DF lo d PG tops ctx shadow_ctx func shadow_func env es st0 vt
         sa sb shadow_sa shadow_sb r ir s0 G0 tn0.
       contract_inv cenv.ce_modules exps ctx cenv cx /\
@@ -8301,7 +8327,12 @@ Theorem append_nested_target_reference_declared_full:
               ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
                 lookup_scopes id before.scopes = SOME entry /\
                 subscripts_type entry.type path = SOME (ArrayTV etv (Fixed cap))) \/
-               (?tr slot. pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Fixed cap))))))
+               (?tr slot. pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Fixed cap)))))) \/
+            (?i tvs. v = IntV i /\ 0 <= i /\ Num i < LENGTH tvs /\
+              ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
+                lookup_scopes id before.scopes = SOME entry /\
+                subscripts_type entry.type path = SOME (TupleTV tvs)) \/
+               (?tr slot. pv = PlaceR (StoragePlace tr slot (TupleTV tvs)))))
         | SOME (bop,iop,loc) =>
           ?et cap i b. v = IntV i /\ 0 <= i /\ Num i < cap /\
             eval_operand bop t = SOME b /\ eval_operand iop t = SOME (n2w (Num i)) /\
@@ -8370,10 +8401,13 @@ Theorem append_nested_target_reference_declared_full:
         (\H res ee G tn t. ?pv src. res = INL (pv,src) /\
           (?tags. LIST_REL (\site tag. C sb ee G tn t site tag /\
             (!id path sel. site = (PlaceR (MemoryPlace id path),sel) /\ tag = NONE ==>
-              ?ty root_ty etv cap i. cenv.ce_var_type id = SOME ty /\
+              ?ty root_ty i. cenv.ce_var_type id = SOME ty /\
                 evaluate_type (get_tenv cx) ty = SOME root_ty /\
-                subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
-                sel = ValueSubscript (IntV i) /\ 0 <= i /\ Num i < cap)) src tags /\
+                sel = ValueSubscript (IntV i) /\ 0 <= i /\
+                ((?etv cap. subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
+                             Num i < cap) \/
+                 (?tvs. subscripts_type root_ty path = SOME (TupleTV tvs) /\
+                        Num i < LENGTH tvs)))) src tags /\
             ir = MAP THE (FILTER IS_SOME tags)) /\
           target_post H ctx func cenv cx es sa sb s0 ee pv vt r t /\
           t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -8390,10 +8424,13 @@ Proof
   match_mp_tac (BETA_RULE (Q.INST
     [`C` |-> `\sb ee G tn t site tag. C sb ee G tn t site tag /\
       (!id path sel. site = (PlaceR (MemoryPlace id path),sel) /\ tag = NONE ==>
-        ?ty root_ty etv cap i. cenv.ce_var_type id = SOME ty /\
+        ?ty root_ty i. cenv.ce_var_type id = SOME ty /\
           evaluate_type (get_tenv cx) ty = SOME root_ty /\
-          subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
-          sel = ValueSubscript (IntV i) /\ 0 <= i /\ Num i < cap)`]
+          sel = ValueSubscript (IntV i) /\ 0 <= i /\
+          ((?etv cap. subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
+                       Num i < cap) \/
+           (?tvs. subscripts_type root_ty path = SOME (TupleTV tvs) /\
+                  Num i < LENGTH tvs)))`]
     append_nested_target_reference_core)) >>
   conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -9784,10 +9821,13 @@ Resume body_append_nested_frag_full[linked_rhs_captures]:
       (target_state,Gm,tm) marks (OK u,Gr,trhs)` by simp[] >>
   qabbrev_tac `site_decl = \site (tag:(operand # operand # data_location) option). !id path sel.
     site = (PlaceR (MemoryPlace id path),sel) /\ tag = NONE ==>
-    ?ty root_ty etv cap i. cenv.ce_var_type id = SOME ty /\
+    ?ty root_ty i. cenv.ce_var_type id = SOME ty /\
       evaluate_type (get_tenv cx) ty = SOME root_ty /\
-      subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
-      sel = ValueSubscript (IntV i) /\ 0 <= i /\ Num i < cap` >>
+      sel = ValueSubscript (IntV i) /\ 0 <= i /\
+      ((?etv cap. subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
+                   Num i < cap) \/
+       (?tvs. subscripts_type root_ty path = SOME (TupleTV tvs) /\
+              Num i < LENGTH tvs))` >>
   `LIST_REL (\site tag. C sp mid Gm tm target_state site tag /\ site_decl site tag) src tags` by
     simp[Abbr `site_decl`] >>
   `LIST_REL (\site tag. C sm rhs_state Gr trhs u site tag /\ site_decl site tag) src tags` by
@@ -9883,7 +9923,12 @@ Theorem append_reference_recheck_head:
             ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
               lookup_scopes id before.scopes = SOME entry /\
               subscripts_type entry.type path = SOME (ArrayTV etv (Fixed cap))) \/
-             (?tr slot. pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Fixed cap))))))
+             (?tr slot. pv = PlaceR (StoragePlace tr slot (ArrayTV etv (Fixed cap)))))) \/
+          (?i tvs. v = IntV i /\ 0 <= i /\ Num i < LENGTH tvs /\
+            ((?id path entry. pv = PlaceR (MemoryPlace id path) /\
+              lookup_scopes id before.scopes = SOME entry /\
+              subscripts_type entry.type path = SOME (TupleTV tvs)) \/
+             (?tr slot. pv = PlaceR (StoragePlace tr slot (TupleTV tvs)))))
       | SOME (bop,iop,loc) =>
         ?et cap i b. v = IntV i /\ 0 <= i /\ Num i < cap /\
           eval_operand bop t = SOME b /\ eval_operand iop t = SOME (n2w (Num i)) /\
@@ -9907,10 +9952,13 @@ Theorem append_reference_recheck_head:
              Num i < w2n (lookup_storage slot (get_storage cx before tr))))) = C /\
   site_decl = (\site (tag:(operand # operand # data_location) option). !id path sel.
     site = (PlaceR (MemoryPlace id path),sel) /\ tag = NONE ==>
-    ?ty root_ty etv cap i. cenv.ce_var_type id = SOME ty /\
+    ?ty root_ty i. cenv.ce_var_type id = SOME ty /\
       evaluate_type (get_tenv cx) ty = SOME root_ty /\
-      subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
-      sel = ValueSubscript (IntV i) /\ 0 <= i /\ Num i < cap) /\
+      sel = ValueSubscript (IntV i) /\ 0 <= i /\
+      ((?etv cap. subscripts_type root_ty path = SOME (ArrayTV etv (Fixed cap)) /\
+                   Num i < cap) \/
+       (?tvs. subscripts_type root_ty path = SOME (TupleTV tvs) /\
+              Num i < LENGTH tvs))) /\
   eval_target_reference cx bt st = (INL (target_place,src),mid) /\
   place_readable cx mid target_place /\ MAP FDOM mid.scopes = MAP FDOM rhs_state.scopes /\
   expr_sim_inv_mods mods cenv cx env rhs_state /\

@@ -522,6 +522,14 @@ Triviality immutable_reference_subscript_step:
           op_taint tn bop = {} /\ op_taint tn iop = {} /\
           op_prov G bop = NONE /\ op_prov G iop = NONE) ==>
      C b G tn t (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV i)) tag) /\
+  (!b G tn t path root_ty itv tvs i pre_capture post_capture child.
+     cenv.ce_module_var_type (src,id) = SOME root_ty /\
+     evaluate_type (get_tenv cx) root_ty = SOME itv /\
+     subscripts_type itv path = SOME (TupleTV tvs) /\
+     extend_place cx (PlaceR (ImmutablePlace src id path))
+       (ValueSubscript (IntV i)) pre_capture = (INL child,post_capture) /\
+     0 <= i /\ Num i < LENGTH tvs ==>
+     C b G tn t (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV i)) NONE) /\
   (contract_inv mods exps ctx cenv cx /\ module_body_inv mods cenv.ce_module tops cenv cx) /\
   shadow_body_inv_mods mods exps ctx shadow_ctx /\
   body_base_target_full_ok_mods mods exps cx (SubscriptTarget bt e) /\
@@ -1181,7 +1189,7 @@ Finalise immutable_reference_subscript_step
 Theorem body_imm_target_reference_sim_full:
   !cenv cx. ?C.
     C = (\sb G tn t site tag.
-      ?src id path root_ty itv etv bd i pre_capture post_capture child.
+      (?src id path root_ty itv etv bd i pre_capture post_capture child.
         site = (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV i)) /\
         cenv.ce_module_var_type (src,id) = SOME root_ty /\
         evaluate_type (get_tenv cx) root_ty = SOME itv /\
@@ -1200,7 +1208,15 @@ Theorem body_imm_target_reference_sim_full:
               copy_old_operand sb bop /\ copy_old_operand sb iop /\
               (!l. bop <> Label l /\ iop <> Label l) /\
               op_taint tn bop = {} /\ op_taint tn iop = {} /\
-              op_prov G bop = NONE /\ op_prov G iop = NONE) /\
+              op_prov G bop = NONE /\ op_prov G iop = NONE) \/
+      (?src id path root_ty itv tvs i pre_capture post_capture child.
+        site = (PlaceR (ImmutablePlace src id path),ValueSubscript (IntV i)) /\
+        cenv.ce_module_var_type (src,id) = SOME root_ty /\
+        evaluate_type (get_tenv cx) root_ty = SOME itv /\
+        subscripts_type itv path = SOME (TupleTV tvs) /\
+        extend_place cx (PlaceR (ImmutablePlace src id path))
+          (ValueSubscript (IntV i)) pre_capture = (INL child,post_capture) /\
+        0 <= i /\ Num i < LENGTH tvs /\ tag = NONE)) /\
     (!sa sb G tn t J tj u site tag.
        ci_mono sa sb /\ C sa G tn t site tag /\
        (!x w. not_fresh_at sa x /\ lookup_var x t = SOME w ==>
