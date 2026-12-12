@@ -9601,9 +9601,13 @@ val linked_focus_headroom_tac =
      `imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
        32 * ctx_dload_count deploy_unit.cu_context <= w2n fmp`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
-  match_mp_tac (Q.SPECL [`imm_len_mods mods`, `deploy_unit.cu_context`,
-    `"__deploy"`, `fn`, `v`] ctorDeployMemoryFrontierTheory.lowered_unit_dload_headroom_ok_from) >>
-  simp[] >> decide_tac;
+  `imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
+    32 * ctx_dload_count deploy_unit.cu_context < 2 ** 254` by
+    metis_tac[arithmeticTheory.LESS_EQ_LESS_TRANS] >>
+  qspecl_then [`imm_len_mods mods`, `deploy_unit.cu_context`,
+    `"__deploy"`, `fn`, `v`] mp_tac
+    ctorDeployMemoryFrontierTheory.lowered_unit_dload_headroom_ok_from >>
+  simp[];
 
 fun linked_focus_check_rule_tac th =
   drule_at (Pat `gas_origin_ptr_focus _ _ _ _`)
