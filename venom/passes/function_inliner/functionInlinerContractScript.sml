@@ -82,19 +82,27 @@ Definition inliner_input_guard_def:
       (reachable_ctx C).ctx_functions
 End
 
-Definition rw_cut_safe_at_def:
-  rw_cut_safe_at fn s <=>
-    !bb c m.
+Definition cut_safe_decode_read_at_def:
+  cut_safe_decode_read_at fn inst s <=>
+    decode_read_at fn inst s /\
+    !bb c.
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      c < s.vs_inst_idx /\ (EL c bb.bb_instructions).inst_opcode = INVOKE /\
-      read_window_anchored bb.bb_instructions s.vs_inst_idx m ==>
-      read_window_anchored (DROP (c + 1) bb.bb_instructions)
-        (s.vs_inst_idx - (c + 1)) (m - (c + 1))
+      c < s.vs_inst_idx /\ (EL c bb.bb_instructions).inst_opcode = INVOKE ==>
+      decode_abort_prefix_at
+        (bb with bb_instructions := DROP (c + 1) bb.bb_instructions)
+        (s with vs_inst_idx := s.vs_inst_idx - (c + 1))
 End
 
 Definition cut_safe_decode_stop_def:
   cut_safe_decode_stop G tn fn s <=>
-    decode_stop G tn fn s /\ rw_cut_safe_at fn s
+    decode_stop G tn fn s /\
+    !bb c.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      c < s.vs_inst_idx /\ (EL c bb.bb_instructions).inst_opcode = INVOKE ==>
+      let cut_bb = bb with bb_instructions := DROP (c + 1) bb.bb_instructions in
+      let cut_s = s with vs_inst_idx := s.vs_inst_idx - (c + 1) in
+        decode_abort_prefix_at cut_bb cut_s /\
+        decode_prefix_reloc_ok G tn (fn with fn_blocks := cut_bb :: fn.fn_blocks) cut_s
 End
 
 Definition inliner_input_memory_ok_def:
@@ -106,7 +114,8 @@ Definition inliner_input_memory_ok_def:
         (ptr_state_ok lo G tn fn inst s \/ cut_safe_decode_stop G tn fn s) /\
         allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) /\
     mem_inv (\ctx fn inst s.
-      ~rw_cut_safe_at fn s ==> inst_mem_below_frontiers inst s) C vs
+      inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+      cut_safe_decode_read_at fn inst s) C vs
 End
 
 (* The map P is used by the syntactic conjunct of ptr_discipline. Its
