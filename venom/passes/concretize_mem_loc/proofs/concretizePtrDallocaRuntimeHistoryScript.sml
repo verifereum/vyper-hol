@@ -263,6 +263,8 @@ Theorem ptr_dalloca_historical_runtime_next_static:
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ n0 = EL q done /\ a = EL n0 h /\ t = EL q ht /\
   EL n0 H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
   ptr_tagged_chrono_step C token a (EL (SUC n0) h)
@@ -344,6 +346,20 @@ Proof
   map_every (fn pat => qpat_x_assum pat SUBST_ALL_TAC)
     [`tsEvent = tsj`, `rEvent = rj`, `bEvent = bj`, `ptEvent = PTj`,
      `tgEvent = TGj`, `sEvent = sj`, `eEvent = ej`] >>
+  `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+    (qpat_assum `EVERY _ done` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+     disch_then (qspec_then `q` mp_tac) >> gvs[]) >>
+  `frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+     vs C a.po_stack a.po_params a.po_prov a.po_taint
+     a.po_fn a.po_inst a.po_state` by
+    (drule ptr_paired_prefix_transcript >> strip_tac >>
+     drule ptr_structural_transcript_erasure >> strip_tac >>
+     drule ptr_structural_trace_embedding >> strip_tac >>
+     `EL q done < LENGTH h` by fs[concretizePtrEventEmbeddingTheory.ptr_event_embedding_def, EVERY_EL, EL_APPEND_EQN] >>
+     drule_all ptr_structural_trace_source_while >> gvs[]) >>
+  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (qpat_assum `(_ /\ ~decode_stop _ _ _ _) ==> _` (drule_all_then strip_assume_tac) >>
+     first_assum ACCEPT_TAC) >>
   `?P0. EVERY (fn_ptr_ok P0) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
@@ -461,6 +477,8 @@ Theorem ptr_dalloca_historical_runtime_next:
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ n0 = EL q done /\ a = EL n0 h /\ t = EL q ht /\
   EL n0 H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
   ptr_tagged_chrono_step C token a (EL (SUC n0) h)

@@ -26,7 +26,9 @@ Theorem ptr_dalloca_ghost_history_static:
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done ==>
+  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done ==>
   !n q.
     n < LENGTH h /\ q <= LENGTH done /\
     (q = 0 \/ EL (q-1) done < n) /\
@@ -828,7 +830,9 @@ Theorem ptr_dalloca_ghost_history:
   EVERY fn_defs_reach_uses C.ctx_functions /\
   max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done ==>
+  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done ==>
   !n q.
     n < LENGTH h /\ q <= LENGTH done /\
     (q = 0 \/ EL (q-1) done < n) /\
