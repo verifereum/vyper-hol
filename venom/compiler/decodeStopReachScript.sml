@@ -274,7 +274,8 @@ Triviality decode_window_step_fields:
    pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
   step_inst fuel C inst s = OK t ==>
   t.vs_allocas = s.vs_allocas /\ t.vs_initial_fmp = s.vs_initial_fmp /\
-  t.vs_fmp = s.vs_fmp /\ t.vs_gas_readings = s.vs_gas_readings
+  t.vs_fmp = s.vs_fmp /\ t.vs_gas_readings = s.vs_gas_readings /\
+  t.vs_alloca_next = s.vs_alloca_next
 Proof
   strip_tac >>
   gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -293,6 +294,7 @@ Theorem frame_reachable_decode_stop_fields:
         vs C stk PG G0 tn0 fn i0 s0 /\ decode_stop G0 tn0 fn s0 /\
       s.vs_allocas = s0.vs_allocas /\ s.vs_initial_fmp = s0.vs_initial_fmp /\
       s.vs_fmp = s0.vs_fmp /\ s.vs_gas_readings = s0.vs_gas_readings /\
+      s.vs_alloca_next = s0.vs_alloca_next /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
            lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
@@ -311,14 +313,16 @@ Proof
          frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
            vs C stk PG G0 tn0 fn i0 s0 /\ decode_stop G0 tn0 fn s0 /\
          s.vs_allocas = s0.vs_allocas /\ s.vs_initial_fmp = s0.vs_initial_fmp /\
-         s.vs_fmp = s0.vs_fmp /\ s.vs_gas_readings = s0.vs_gas_readings` by
+         s.vs_fmp = s0.vs_fmp /\ s.vs_gas_readings = s0.vs_gas_readings /\
+         s.vs_alloca_next = s0.vs_alloca_next` by
         metis_tac[] >>
       mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
         `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
       (impl_tac >- metis_tac[]) >>
       disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
       `post.vs_allocas = s.vs_allocas /\ post.vs_initial_fmp = s.vs_initial_fmp /\
-       post.vs_fmp = s.vs_fmp /\ post.vs_gas_readings = s.vs_gas_readings` by
+       post.vs_fmp = s.vs_fmp /\ post.vs_gas_readings = s.vs_gas_readings /\
+       post.vs_alloca_next = s.vs_alloca_next` by
         metis_tac[decode_window_step_fields] >>
       qpat_x_assum `!C fuel t. step_inst fuel C inst s = OK t ==> _`
         (qspecl_then [`C`, `fuel`, `post`] mp_tac) >> simp[] >> strip_tac >>
