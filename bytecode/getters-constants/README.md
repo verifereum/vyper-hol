@@ -69,10 +69,11 @@ expected bytes to encode the current discrepancy.
 
 The four `folding/` fixtures use stock Vyper at `VYPER_PIN` (v0.5.0b3) with
 experimental codegen, Prague, O1, assembly optimization enabled, and bytecode
-metadata disabled. `evalCompilerConstantFoldingTheory` checks frontend
-acceptance on all four and exact deploy and runtime parity for
-`nested_tuple_list`, `mixed_tuple` and `regular_tuple_return`. For `nested_empty`
-it checks successful compilation and the declared `uint256` return. For that
+metadata disabled. The four `evalCompilerConstantFolding*` theories each check
+frontend acceptance for one fixture. They check exact deploy and runtime parity
+for `nested_tuple_list`, `mixed_tuple` and `regular_tuple_return`. For
+`nested_empty` the check covers successful compilation and the declared
+`uint256` return. For that
 case the tag keeps `Never` as the zero-capacity array's element type and
 emits a different instruction sequence after the inner bounds check.
 
