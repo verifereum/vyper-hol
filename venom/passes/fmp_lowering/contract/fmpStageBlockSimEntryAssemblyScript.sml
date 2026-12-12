@@ -409,10 +409,7 @@ Proof
     metis_tac[cfgAnalysisPropsTheory.cfg_analyze_semantic_reachability] >>
   `cfg_path (cfg_analyze efn) eb.bb_label lbl` suffices_by
     metis_tac[cfgAnalysisPropsTheory.cfg_analyze_semantic_reachability] >>
-  simp[cfg_path_def] >>
-  irule RTC_MONOTONE >>
-  qexists `\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)` >>
-  simp[GSYM cfg_path_def, Abbr `efn`, fmp_strip_cfg_edge]
+  gvs[Abbr `efn`, cfg_path_def] >> irule fmp_strip_cfg_path >> first_assum ACCEPT_TAC
 QED
 
 Theorem fmp_entry_erased_jump_points[local]:
