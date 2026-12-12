@@ -6,11 +6,11 @@ Ancestors
 
 Theorem intcall_vv_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv ty ann name
-   es dflt es0 mut nr args ret ss rr dflts.
+   es dflt es0 mut nr args ret ss rr dflts abstract.
   body_inv tops ctx cenv cx /\
   shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx tenv es0 /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops =
       SOME (mut,nr,args,dflts,ret,ss) /\
   MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
@@ -53,7 +53,7 @@ Theorem intcall_vv_prefix:
        body_stmts_prefix_ok (cx with stk updated_by CONS (NONE,name))
          (subst_consts_stmts (module_consts_env tops []) ss)) ==>
   expr_vv_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Call ann (IntCall (NONE,name)) es dflt) es0
+      cenv cx ty (Call ann (IntCall abstract (NONE,name)) es dflt) es0
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   irule intcall_args_vv_prefix >>
@@ -79,11 +79,11 @@ QED
 
 Theorem intcall_sim_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv ty ann name
-   es dflt es0 mut nr args ret ss rr dflts.
+   es dflt es0 mut nr args ret ss rr dflts abstract.
   body_inv tops ctx cenv cx /\
   shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx tenv es0 /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops =
       SOME (mut,nr,args,dflts,ret,ss) /\
   MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
@@ -126,7 +126,7 @@ Theorem intcall_sim_prefix:
        body_stmts_prefix_ok (cx with stk updated_by CONS (NONE,name))
          (subst_consts_stmts (module_consts_env tops []) ss)) ==>
   expr_sim_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Call ann (IntCall (NONE,name)) es dflt) es0
+      cenv cx ty (Call ann (IntCall abstract (NONE,name)) es dflt) es0
 Proof
   rpt gen_tac >> disch_tac >>
   irule expr_sim_prefix_of_vv >>
