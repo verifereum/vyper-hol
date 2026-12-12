@@ -148,7 +148,16 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem layout_ordinary_source_facts:
+  o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C qend /\
+  ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs qend g s t /\
+  g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
+  decoration_at fn inst s g.lop_config ==>
+  frame_reachable vs0 C stk PG G tn fn inst s /\
+  MEM fn C.ctx_functions /\ o1_fn_shape C fn /\ MEM inst (fn_insts fn) /\
+  (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s)
 Proof
   strip_tac >>
   `joint_config_reachable vs0 C g.lop_config` by
@@ -166,19 +175,7 @@ Proof
      metis_tac[MEM_EL]) >>
   `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
-  drule_all ptr_discipline_upto_at >> simp[]
-QED
-*)
-Theorem layout_ordinary_source_facts:
-  o1_ctx_shape C /\ layout_cut_safe D lo ncut vs0 C qend /\
-  ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs qend g s t /\
-  g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  decoration_at fn inst s g.lop_config ==>
-  frame_reachable vs0 C stk PG G tn fn inst s /\
-  MEM fn C.ctx_functions /\ o1_fn_shape C fn /\ MEM inst (fn_insts fn) /\
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s
-Proof
-  cheat
+  simp[] >> strip_tac >> drule_all ptr_discipline_upto_at >> simp[]
 QED
 
 Theorem layout_canonical_ordinary_environment:
@@ -198,7 +195,9 @@ Theorem layout_canonical_ordinary_environment:
     q = JointConfig stk PG G tn fn i s oms om hs h /\
     g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
     frame_reachable vs0 C stk PG G tn fn i s /\
-    access_ok lo G fn i s /\ taint_ok fn tn i s /\
+    (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s ==>
+    access_ok lo G fn i s /\ taint_ok fn tn i s) /\
     decoration_entry f s q /\ layout_driver_row C' f f' positions /\
     layout_block_pair positions g.lop_origin.lbo_source g.lop_origin.lbo_target
       s.vs_inst_idx t.vs_inst_idx /\
