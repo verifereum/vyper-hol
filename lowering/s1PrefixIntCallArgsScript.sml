@@ -11,11 +11,11 @@ Ancestors
 
 Theorem intcall_args_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv ty ann name
- es dflt es0 mut nr args ret ss rr dflts.
+ es dflt es0 mut nr args ret ss rr dflts abstract.
   body_inv tops ctx cenv cx /\
   shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx tenv es0 /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops =
     SOME (mut,nr,args,dflts,ret,ss) /\
   MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
@@ -38,11 +38,11 @@ Theorem intcall_args_prefix:
   !st0 sa sb shadow_sa shadow_sb s0 G0 tn0 kc out f P Q R.
     (!v. storage_trace_frame (f v)) /\
     (!v. cs_appends (kc v)) /\
-    comp_bind (compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt))
+    comp_bind (compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt))
       kc sa = (out, sb) /\
     comp_bind
       (compile_expr (gas_shadow_env T cenv) ty
-         (gas_shadow_expr (Call ann (IntCall (NONE,name)) es dflt)))
+         (gas_shadow_expr (Call ann (IntCall abstract (NONE,name)) es dflt)))
       kc shadow_sa = (out, shadow_sb) /\
     gas_shadow_state sa shadow_sa /\
     gas_shadow_state sb shadow_sb /\
@@ -63,7 +63,7 @@ Theorem intcall_args_prefix:
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
             not_fresh_at sa x) /\
     gas_admissible
-      (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f)
+      (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f)
       P es0 /\
     (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
     return_buf_frame d cenv sa s0 /\
@@ -80,7 +80,7 @@ Theorem intcall_args_prefix:
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s) ==>
        R H res ee gt r) /\
     (!vv sm prev penv rtv es1 t G tn.
-       compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa =
+       compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa =
          (vv, sm) /\
        kc vv sm = (out, sb) /\
        (!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -98,7 +98,7 @@ Theorem intcall_args_prefix:
          (bind (intcall_rest cx name mut nr ss prev rtv) f) (es1, t, G, tn)
          Q R) /\
     (!vv sm prev penv rtv es1 t G tn.
-       compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa =
+       compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa =
          (vv, sm) /\
        kc vv sm = (out, sb) /\
        (!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -114,12 +114,12 @@ Theorem intcall_args_prefix:
     cx st0 (bind (intcall_rest cx name mut nr ss prev rtv) f)
     (es1, t, G, tn)) ==>
   gas_prefix_full (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
-    cx st0 (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f)
+    cx st0 (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f)
     (es0, s0, G0, tn0)
 Proof
   rpt strip_tac >>
   `storage_trace_frame
-     (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f)` by
+     (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f)` by
     (irule storage_trace_frame_bind_all >> simp[evaluate_storage_trace_frame]) >>
   reverse (Cases_on `storage_trace_domain cx st0 es0.storage_trace`)
   >- (irule gas_prefix_full_invalid_trace_domain >> simp[]) >>
@@ -430,7 +430,7 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
      simp[NoAsms, Abbr `length_skip`] >>
      qpat_assum `LENGTH args - LENGTH es <= LENGTH dflts` mp_tac >>
      qpat_assum `LENGTH compiled_dflts = LENGTH dflts` mp_tac >> decide_tac) >>
-  `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` by
+  `well_typed_expr tenv (Call ann (IntCall abstract (NONE,name)) es dflt)` by
     (drule expr_body_pre_static_facts >> strip_tac >> first_assum ACCEPT_TAC) >>
   `IS_SOME (FLOOKUP tenv.fn_sigs (NONE,name))` by
     (qpat_assum `well_typed_expr tenv (Call _ _ _ _)` mp_tac >>

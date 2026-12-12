@@ -8,7 +8,7 @@ Ancestors
 Theorem intcall_entry_rest_outcome:
   body_inv tops ctx cenv cx /\
   shadow_body_inv tops ctx shadow_ctx /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops =
     SOME (mut,nr,args,dflts,ret,ss) /\
   MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
@@ -27,7 +27,7 @@ Theorem intcall_entry_rest_outcome:
      body_stmts_full_ok (cx with stk updated_by CONS (NONE,name))
        (subst_consts_stmts (module_consts_env tops []) ss)) /\
   expr_vv_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx ty (Call ann (IntCall (NONE,name)) es dflt) es0
+    cenv cx ty (Call ann (IntCall abstract (NONE,name)) es dflt) es0
     (st0,sa,sb,shadow_sa,shadow_sb,vv,s0,G0,tn0) /\
   (!H. valid_horizon cx st0 H es1.storage_trace ==>
      intcall_entry_full (DF,lo,d) H tops ctx func cenv cx tenv name es
