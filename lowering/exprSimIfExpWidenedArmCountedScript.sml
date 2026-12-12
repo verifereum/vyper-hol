@@ -10,7 +10,7 @@ Ancestors
   exprSimHypsDefs exprSimProps exprOperandVar exprLowering context
   compileEnv loweringStateRelDefs loweringPosts vyperState vyperAST vyperTypeSystem exprLoweringProps fragGasPath fragGasMode
 
-Theorem compile_nocopy_ifexp_post_path_fields:
+Theorem compile_nocopy_ifexp_post_refs:
   (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
   expr_body_pre ce cx env e es /\
   eval_expr cx e es = (INL tvv,ee) /\
@@ -39,7 +39,9 @@ Theorem compile_nocopy_ifexp_post_path_fields:
     q.vs_accounts = s.vs_accounts /\
     q.vs_transient = s.vs_transient /\
     q.vs_requests = s.vs_requests /\
-    q.vs_call_ctx = s.vs_call_ctx
+    q.vs_call_ctx = s.vs_call_ctx /\
+    EVERY (\r. IS_SOME (eval_operand r q))
+      (ifexp_arm_refs ce (expr_type e) (lowered_value_type ce e) vv)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `unwrap_value ce vv sa = (op,sb)` by
@@ -81,12 +83,19 @@ Proof
      qpat_assum `vv_post H _ _ _ _ _ _ _ _ _ _ tvv _ _` mp_tac >>
      Cases_on `vv` >> gvs[vv_post_def, vv_at_def, vv_holds_def] >>
      metis_tac[valueCopyBytesTheory.is_bytestring_word_type]) >>
+  `ifexp_arm_refs ce (expr_type e) (lowered_value_type ce e) vv = []` by
+    (simp[ifexp_arm_refs_def] >> IF_CASES_TAC >> fs[] >>
+     `~is_word_type (post_value_type ce e)` by metis_tac[post_value_type_nonword] >>
+     Cases_on `vv` >> fs[memory_refs_def, vv_location_def, vv_refs_def] >>
+     qpat_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (assume_tac o REWRITE_RULE[vv_post_def, vv_holds_def]) >>
+     gvs[] >> metis_tac[valueCopyBytesTheory.is_bytestring_word_type]) >>
   qexists_tac `u` >> simp[] >> conj_tac
   >- suspend "provenance" >>
   fs[gas_marked_path_def] >> metis_tac[cj 1 gas_path_normal]
 QED
 
-Resume compile_nocopy_ifexp_post_path_fields[memory]:
+Resume compile_nocopy_ifexp_post_refs[memory]:
   markerLib.RESUME_TAC >> gvs[] >>
   gvs[unwrap_value_def, comp_return_def] >>
   `expr_post H ctx func ce cx e es origin sa s0 ee v p.ptr_operand s` by
@@ -99,6 +108,10 @@ Resume compile_nocopy_ifexp_post_path_fields[memory]:
      (LocatedValue (expr_type e) (mk_ptr p.ptr_operand LocMemory))` by
     (irule exprSimIfExpTheory.ifexp_place_ptr_mem_ptr >>
      simp[] >> qexists_tac `t` >> fs[vv_post_def]) >>
+  `EVERY (\r. IS_SOME (eval_operand r s))
+     (ifexp_arm_refs ce (expr_type e) (lowered_value_type ce e) (LocatedValue t p))` by
+    fs[ifexp_arm_refs_def, memory_refs_def, vv_location_def, vv_refs_def,
+       vv_post_def, vv_at_def] >>
   qexists_tac `s` >>
   simp[gas_marked_path_def, cj 1 gas_path_rules] >>
   Cases_on `post_value_type ce e = expr_type e`
@@ -106,7 +119,7 @@ Resume compile_nocopy_ifexp_post_path_fields[memory]:
   suspend "layout"
 QED
 
-Resume compile_nocopy_ifexp_post_path_fields[provenance]:
+Resume compile_nocopy_ifexp_post_refs[provenance]:
   markerLib.RESUME_TAC >> strip_tac >>
   `~is_word_type (post_value_type ce e)` by
     (irule post_value_type_nonword >> metis_tac[]) >>
@@ -121,7 +134,7 @@ Resume compile_nocopy_ifexp_post_path_fields[provenance]:
   gvs[expr_type_def]
 QED
 
-Resume compile_nocopy_ifexp_post_path_fields[layout]:
+Resume compile_nocopy_ifexp_post_refs[layout]:
   markerLib.RESUME_TAC >>
   qpat_x_assum `_ ==> ~expr_has_effect e` kall_tac >>
   `~is_bytestring_type (expr_type e)` by metis_tac[post_value_type_bytestring] >>
@@ -155,7 +168,42 @@ Resume compile_nocopy_ifexp_post_path_fields[layout]:
   metis_tac[expr_type_def, value_has_type_val_wf]
 QED
 
-Finalise compile_nocopy_ifexp_post_path_fields
+Finalise compile_nocopy_ifexp_post_refs
+
+Theorem compile_nocopy_ifexp_post_path_fields:
+  (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
+  expr_body_pre ce cx env e es /\
+  eval_expr cx e es = (INL tvv,ee) /\
+  read_result cx tvv ee = (INL v,ee) /\
+  (is_word_type (expr_type e) \/ same_memory_layout ce (lowered_value_type ce e) (expr_type e)) /\
+  compile_expr ce ty e sc = (vv,sa) /\
+  compile_ifexp_arm ce (expr_type e) (lowered_value_type ce e) vv sa = (op,sb) /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved ce sc /\ local_ptrs_reserved ce origin /\
+  origin.cs_next_var <= sa.cs_next_var /\ origin.cs_next_id <= sa.cs_next_id /\
+  MAP FDOM es.scopes = MAP FDOM ee.scopes /\
+  vv_post H ctx func ce cx e es origin sa s0 ee tvv vv s /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  ?q. gas_marked_path F ctx func s 0 (OK q) /\
+    expr_post H ctx func ce cx (IfExp (expr_type e) c a b)
+      es origin sb s0 ee v op q /\
+    (~is_word_type (expr_type e) ==> vv_at ce cx (expr_type e) origin sb ee tvv
+      (LocatedValue (expr_type e) (mk_ptr op LocMemory)) q) /\
+    (~is_word_type (expr_type e) ==>
+     !id path. tvv = PlaceR (MemoryPlace id path) ==>
+       vv_place_ptr ce cx ee q tvv
+         (LocatedValue (expr_type e) (mk_ptr op LocMemory))) /\
+    ~q.vs_halted /\ q.vs_current_bb = sb.cs_current_bb /\
+    q.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    q.vs_accounts = s.vs_accounts /\
+    q.vs_transient = s.vs_transient /\
+    q.vs_requests = s.vs_requests /\
+    q.vs_call_ctx = s.vs_call_ctx
+Proof
+  disch_then (mp_tac o MATCH_MP compile_nocopy_ifexp_post_refs) >>
+  strip_tac >> qexists_tac `q` >> simp[]
+QED
 
 Theorem compile_nocopy_ifexp_post_path:
   (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
@@ -390,26 +438,6 @@ Proof
   strip_tac >> qexists_tac `q` >> simp[]
 QED
 
-(* The copy consumes only the source operand. Forget the reference list
-   in the simulation witness, but retain the pointer's buffer provenance. *)
-Theorem bytes_ifexp_ref_free_witness[local]:
-  vv_post H ctx func ce cx e es origin sa s0 ee tvv vv s ==>
-  ?clean. vv_refs clean = [] /\ vv_operand clean = vv_operand vv /\
-    (!sm. unwrap_value ce clean sm = unwrap_value ce vv sm) /\
-    vv_post H ctx func ce cx e es origin sa s0 ee tvv clean s
-Proof
-  Cases_on `vv`
-  >- (strip_tac >> goal_assum (drule_at (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-      simp[vv_refs_def]) >>
-  strip_tac >> rename1 `LocatedValue t p` >>
-  qexists_tac `LocatedValue t (p with ptr_refs := [])` >>
-  simp[vv_refs_def, vv_operand_def, unwrap_value_def] >>
-  pop_assum mp_tac >>
-  simp[vv_post_def, vv_at_def, vv_holds_def, vv_own_def, vv_place_ptr_def,
-       vv_storage_live_def] >>
-  rpt strip_tac >> first_assum irule >> simp[]
-QED
-
 Theorem compile_bytes_ifexp_post_path_fields:
   local_ptrs_rel func ce es.scopes s0 /\
   (~expr_has_effect (IfExp (expr_type e) c a b) ==> ~expr_has_effect e) /\
@@ -469,7 +497,10 @@ Proof
   drule_all literal_alloc_buffer_counted >> strip_tac >>
   `!x. vv_operand vv = Var x ==> not_fresh_at sa x` by
     metis_tac[cj 1 compiler_compile_var] >>
-  drule bytes_ifexp_ref_free_witness >> strip_tac >>
+  qspec_then `vv` (qx_choose_then `clean` strip_assume_tac)
+    vv_post_unwrap_ref_free >>
+  `vv_post H ctx func ce cx e es origin sa s0 ee tvv clean s` by
+    (first_assum irule >> simp[]) >>
   `unwrap_value ce clean sm = (src,sn)` by simp[] >>
   `!x. vv_operand clean = Var x ==> not_fresh_at sm x` by
     metis_tac[not_fresh_at_mono] >>
@@ -623,7 +654,10 @@ Resume compile_bytes_ifexp_post_path_fields[post]:
       simp[arithmeticTheory.ADD_COMM]) >>
   conj_tac
   >- (rpt strip_tac >>
-      `FLOOKUP s.vs_allocas old = SOME (off,len)` by fs[vv_post_def] >>
+      `FLOOKUP s.vs_allocas old = SOME (off,len)` by
+        (qpat_assum `vv_post H ctx func ce cx e es origin sa s0 ee tvv vv s`
+           (strip_assume_tac o PURE_REWRITE_RULE[vv_post_def]) >>
+         first_assum irule >> first_assum ACCEPT_TAC) >>
       `old < sa.cs_next_id` by decide_tac >>
       qpat_x_assum `!aid b len. _ ==> regions_disjoint _ _ _ _` drule_all >>
       simp[regions_disjoint_def, arithmeticTheory.ADD_COMM]) >>

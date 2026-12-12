@@ -1989,7 +1989,7 @@ Proof
   qexists_tac `q` >> asm_rewrite_tac[]
 QED
 
-Theorem ifexp_pad_refs_lengths[local]:
+Theorem ifexp_pad_refs_lengths:
   LENGTH (pad_refs z (MAX (LENGTH rs) (LENGTH ts)) rs) =
   LENGTH (pad_refs z (MAX (LENGTH rs) (LENGTH ts)) ts)
 Proof
@@ -3528,7 +3528,7 @@ Proof
   qexistsl_tac [`p`,`sb`] >> simp[eval_operand_def]
 QED
 
-Theorem ifexp_root_arm_finish_with_refs[local]:
+Theorem ifexp_root_arm_finish_with_refs:
   post_value_type cenv e = expr_type e /\
   (!H. valid_horizon cx st0 H es1.storage_trace ==>
      expr_post H ctx func cenv cx c es sa s1 s0 es1 v1 cop tt /\
@@ -3610,7 +3610,7 @@ Proof
   Cases_on `sel` >> fs[Abbr `z`, ifexp_jump_operand, EVERY_MEM]
 QED
 
-Theorem ifexp_selected_pad_refs_defined[local]:
+Theorem ifexp_selected_pad_refs_defined:
   EVERY (\r. IS_SOME (eval_operand r u))
     (if sel then pad_refs (Lit 0w) n rs else pad_refs (Lit 0w) n ts) <=>
   EVERY (\r. IS_SOME (eval_operand r u)) (if sel then rs else ts)
