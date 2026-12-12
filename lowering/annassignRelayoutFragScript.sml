@@ -198,7 +198,7 @@ Proof
   `!x. op = Var x ==> not_fresh_at sB x` by metis_tac[compile_lower_value_var] >>
   `post_value_type c e = lowered_value_type cenv e` by
     (qpat_x_assum `post_value_type cenv e = _` mp_tac >>
-     Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
+     Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
      >- gvs[post_value_type_def] >>
      Cases_on `e` >> simp[post_value_type_def] >>
      rename1 `Call ty tgt args drv` >> Cases_on `tgt` >>
