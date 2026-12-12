@@ -33,7 +33,7 @@
 
 Theory basePtrDefs
 Ancestors
-  memLocDefs cfgDefs dfIterateDefs venomEffects venomState callLayoutDefs
+  memLocDefs cfgDefs dfIterateDefs venomEffects venomState callLayoutDefs dfgDefs
 
 (* ===== Pointer Type ===== *)
 
@@ -290,12 +290,52 @@ Definition bp_ptr_from_op_def:
     | _ => NONE
 End
 
+(* A repeated variable on this producer path is a cycle. *)
+Definition bp_may_include_untracked_root_def:
+  bp_may_include_untracked_root (dfg : dfg_analysis) bp
+                                (visited : string list) v =
+    if MEM v visited ∨ bp_get_ptrs bp v = [] then T
+    else
+      case dfg_get_def dfg v of
+        NONE => T
+      | SOME inst =>
+          let visited' = v :: visited in
+          case inst.inst_opcode of
+            PHI =>
+              let pairs = phi_pairs inst.inst_operands in
+              2 * LENGTH pairs ≠ LENGTH inst.inst_operands ∨
+              EXISTS (bp_may_include_untracked_root dfg bp visited')
+                     (MAP SND pairs)
+          | ASSIGN =>
+              (case inst.inst_operands of
+                 [Var src] => bp_may_include_untracked_root dfg bp visited' src
+               | _ => T)
+          | ALLOCA => F
+          | DALLOCA => F
+          | BUMP => F
+          | _ =>
+              if inst.inst_opcode = ADD ∨ inst.inst_opcode = SUB then
+                EXISTS (λsrc. bp_get_ptrs bp src ≠ [] ∧
+                              bp_may_include_untracked_root dfg bp visited' src)
+                       (inst_uses inst)
+              else T
+Termination
+  WF_REL_TAC `measure (λ(dfg,bp,visited,v).
+    CARD (FDOM dfg.dfg_defs DIFF set visited))` >>
+  rw[dfg_get_def_def, Excl "CARD_DIFF"] >>
+  irule pred_setTheory.CARD_PSUBSET >> conj_tac
+  >- simp[pred_setTheory.FINITE_DIFF, finite_mapTheory.FDOM_FINITE] >>
+  simp[pred_setTheory.PSUBSET_DEF, pred_setTheory.SUBSET_DEF,
+       pred_setTheory.EXTENSION] >>
+  qexists_tac `v` >> fs[finite_mapTheory.FLOOKUP_DEF]
+End
+
 (* Build a mem_loc from InstAccessOps using pointer info.
  * Matches Python segment_from_ops: the size is the exact access size
  * (iao_size), not the upper bound (iao_max_size).  CALL-family writes
  * have no exact size, so their location is not fixed. *)
 Definition bp_segment_from_ops_def:
-  bp_segment_from_ops result (ops : inst_access_ops) =
+  bp_segment_from_ops dfg result (ops : inst_access_ops) =
     let size = case ops.iao_size of
                  SOME (Lit n) => SOME (w2n n)
                | _ => NONE
@@ -304,8 +344,10 @@ Definition bp_segment_from_ops_def:
     case offset_op of
       Lit n => <| ml_offset := SOME (w2n n); ml_size := size;
                   ml_alloca := NONE; ml_volatile := F |>
-    | Var _ =>
-        (case bp_ptr_from_op result offset_op of
+    | Var v =>
+        (case OPTION_BIND (bp_ptr_from_op result offset_op)
+                (λptr. if bp_may_include_untracked_root dfg result [] v
+                      then NONE else SOME ptr) of
            NONE => <| ml_offset := NONE; ml_size := size;
                       ml_alloca := NONE; ml_volatile := F |>
          | SOME (Ptr alloc off) =>
@@ -370,10 +412,11 @@ End
  * memory access semantics preserve this automatically. *)
 Definition bp_ptrs_bounded_def:
   bp_ptrs_bounded (bp : bp_result) (fn : ir_function) (s : venom_state) ⇔
+    let dfg = dfg_build_function fn in
     ∀bb inst ops ml.
       MEM bb fn.fn_blocks ∧ MEM inst bb.bb_instructions ∧
       (mem_write_ops inst = SOME ops ∨ mem_read_ops inst = SOME ops) ∧
-      bp_segment_from_ops bp ops = ml ∧
+      bp_segment_from_ops dfg bp ops = ml ∧
       IS_SOME ml.ml_alloca ⇒
       memloc_within_alloca ml s
 End
@@ -383,7 +426,7 @@ End
 (* Get the memory location written by an instruction in a given address space.
  * Matches Python get_write_location. *)
 Definition bp_get_write_location_def:
-  bp_get_write_location result inst addr_sp =
+  bp_get_write_location dfg result inst addr_sp =
     case addr_sp of
       AddrSp_Memory =>
         (* Raw frame operations have no representable frame-relative segment.
@@ -400,14 +443,14 @@ Definition bp_get_write_location_def:
         else
           (case mem_write_ops inst of
              NONE => ml_undefined
-           | SOME ops => bp_segment_from_ops result ops)
+           | SOME ops => bp_segment_from_ops dfg result ops)
     | AddrSp_Storage =>
         (* EVM: SSTORE key val — key is 1st operand *)
         if inst.inst_opcode = SSTORE then
           let ws = Lit (n2w (addr_space_word_scale AddrSp_Storage)) in
           (case inst.inst_operands of
              [dst; _] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := dst; iao_size := SOME ws;
                     iao_max_size := SOME ws |>
            | _ => ml_undefined)
@@ -420,7 +463,7 @@ Definition bp_get_write_location_def:
           let ws = Lit (n2w (addr_space_word_scale AddrSp_Transient)) in
           (case inst.inst_operands of
              [dst; _] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := dst; iao_size := SOME ws;
                     iao_max_size := SOME ws |>
            | _ => ml_undefined)
@@ -439,7 +482,7 @@ End
 (* Get the memory location read by an instruction in a given address space.
  * Matches Python get_read_location. *)
 Definition bp_get_read_location_def:
-  bp_get_read_location result inst addr_sp =
+  bp_get_read_location dfg result inst addr_sp =
     case addr_sp of
       AddrSp_Memory =>
         (* Returns to the caller (RET, DRET, RETFMP) read an unknown segment:
@@ -458,13 +501,13 @@ Definition bp_get_read_location_def:
         else
           (case mem_read_ops inst of
              NONE => ml_undefined
-           | SOME ops => bp_segment_from_ops result ops)
+           | SOME ops => bp_segment_from_ops dfg result ops)
     | AddrSp_Storage =>
         (* Storage is word-addressed: word_scale = 1 *)
         if inst.inst_opcode = SLOAD then
           (case inst.inst_operands of
              [ofst] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := ofst; iao_size := SOME (Lit 1w);
                     iao_max_size := SOME (Lit 1w) |>
            | _ => ml_undefined)
@@ -480,7 +523,7 @@ Definition bp_get_read_location_def:
         if inst.inst_opcode = TLOAD then
           (case inst.inst_operands of
              [ofst] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := ofst; iao_size := SOME (Lit 1w);
                     iao_max_size := SOME (Lit 1w) |>
            | _ => ml_undefined)
@@ -500,14 +543,14 @@ Definition bp_get_read_location_def:
           (* EVM: CALLDATACOPY dst src sz — reads from src in calldata *)
           (case inst.inst_operands of
              [_; src_ofst; sz] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := src_ofst; iao_size := SOME sz;
                     iao_max_size := SOME sz |>
            | _ => ml_empty)
         else if inst.inst_opcode = CALLDATALOAD then
           (case inst.inst_operands of
              [ofst] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := ofst; iao_size := SOME (Lit 32w);
                     iao_max_size := SOME (Lit 32w) |>
            | _ => ml_empty)
@@ -517,14 +560,14 @@ Definition bp_get_read_location_def:
           (* EVM: DLOADBYTES dst src sz — reads from src in data *)
           (case inst.inst_operands of
              [_; src_ofst; sz] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := src_ofst; iao_size := SOME sz;
                     iao_max_size := SOME sz |>
            | _ => ml_empty)
         else if inst.inst_opcode = DLOAD then
           (case inst.inst_operands of
              [ofst] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := ofst; iao_size := SOME (Lit 32w);
                     iao_max_size := SOME (Lit 32w) |>
            | _ => ml_empty)
@@ -534,7 +577,7 @@ Definition bp_get_read_location_def:
           (* EVM: CODECOPY dst src sz — reads from src in code *)
           (case inst.inst_operands of
              [_; src_ofst; sz] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := src_ofst; iao_size := SOME sz;
                     iao_max_size := SOME sz |>
            | _ => ml_empty)
@@ -544,7 +587,7 @@ Definition bp_get_read_location_def:
           (* EVM: RETURNDATACOPY dst src sz — reads from src in returndata *)
           (case inst.inst_operands of
              [_; src_ofst; sz] =>
-               bp_segment_from_ops result
+               bp_segment_from_ops dfg result
                  <| iao_ofst := src_ofst; iao_size := SOME sz;
                     iao_max_size := SOME sz |>
            | _ => ml_empty)

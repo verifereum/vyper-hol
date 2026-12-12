@@ -7,12 +7,12 @@ Definition le_transfer_generates_def:
   le_transfer_generates ctx inst k v <=>
     (inst.inst_opcode = ctx.lctx_config.lc_load /\
      ?addr out. inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
-       k = load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+       k = load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
          (normalize_operand ctx.lctx_dfg []) inst /\ v = Var out) \/
     (inst.inst_opcode <> ctx.lctx_config.lc_load /\
      ?st addr. ctx.lctx_config.lc_store = SOME st /\ inst.inst_opcode = st /\
        inst.inst_operands = [addr;v] /\
-       k = load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+       k = load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
          (normalize_operand ctx.lctx_dfg []) inst)
 End
 
