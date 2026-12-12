@@ -262,12 +262,12 @@ fun apply_linked_return return_rule sm shadow_sm =
 Theorem intcall_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
    src callee_tops vis cenv cx tenv ty ann name
-   es dflt es0 mut nr args ret ss rr dflts.
+   es dflt es0 mut nr args ret ss rr dflts abstract.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx tenv es0 /\
-    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
     ALOOKUP mods src = SOME callee_tops /\
     (src = NONE \/ context_function_live cx (src,name)) /\
     ((src = NONE /\ mods = [(NONE,callee_tops)]) \/
@@ -297,7 +297,7 @@ Theorem intcall_sim_full:
        body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src,name))
          (subst_consts_stmts_mods (consts_env_mods mods) ss)) ==>
     expr_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Call ann (IntCall (src,name)) es dflt) es0
+      cenv cx ty (Call ann (IntCall abstract (src,name)) es dflt) es0
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rewrite_tac[expr_sim_full_mods_def, ghost_inv_at_mods_eq, dead_lo_ok_mods_eq] >>
@@ -313,13 +313,13 @@ Proof
       (assume_tac o REWRITE_RULE [eq])) >>
   `?vv2 shadow_sm.
      compile_expr (gas_shadow_env T cenv) ty
-       (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa =
+       (gas_shadow_expr (Call ann (IntCall abstract (src,name)) es dflt)) shadow_sa =
        (vv2, shadow_sm) /\
      unwrap_value cenv vv2 shadow_sm = (op, shadow_sb)` by
     (qpat_assum `comp_bind (compile_expr _ _ (gas_shadow_expr _)) _ _ = _` mp_tac >>
      pure_rewrite_tac[comp_bind_def, LET_THM, pairTheory.ELIM_UNCURRY] >>
      Cases_on `compile_expr (gas_shadow_env T cenv) ty
-       (gas_shadow_expr (Call ann (IntCall (src,name)) es dflt)) shadow_sa` >>
+       (gas_shadow_expr (Call ann (IntCall abstract (src,name)) es dflt)) shadow_sa` >>
      simp[]) >>
   `!v. storage_trace_frame (read_result cx v)` by
     simp[storage_trace_frame_read_result] >>
@@ -350,12 +350,12 @@ QED
 Theorem intcall_vv_full:
   !DF lo d ctx shadow_ctx PG func shadow_func mods exps caller_src caller_tops
    src callee_tops vis cenv cx tenv ty ann name
-   es dflt es0 mut nr args ret ss rr dflts.
+   es dflt es0 mut nr args ret ss rr dflts abstract.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods caller_src caller_tops cenv cx) /\
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     body_const_cells_agree mods cx tenv es0 /\
-    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall (src,name)) es dflt) es0 /\
+    expr_body_pre_mods mods cenv cx tenv (Call ann (IntCall abstract (src,name)) es dflt) es0 /\
     ALOOKUP mods src = SOME callee_tops /\
     (src = NONE \/ context_function_live cx (src,name)) /\
     ((src = NONE /\ mods = [(NONE,callee_tops)]) \/
@@ -385,7 +385,7 @@ Theorem intcall_vv_full:
        body_stmts_full_ok_mods mods exps (cx with stk updated_by CONS (src,name))
          (subst_consts_stmts_mods (consts_env_mods mods) ss)) ==>
     expr_vv_sim_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-      cenv cx ty (Call ann (IntCall (src,name)) es dflt) es0
+      cenv cx ty (Call ann (IntCall abstract (src,name)) es dflt) es0
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rewrite_tac[expr_vv_sim_full_mods_def, ghost_inv_at_mods_eq, dead_lo_ok_mods_eq] >>
