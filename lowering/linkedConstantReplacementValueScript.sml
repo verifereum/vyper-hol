@@ -369,7 +369,7 @@ Theorem checked_linked_constant_replacement_value:
     ?cells. constants_fold_module mods imms s ts FEMPTY = SOME cells /\
       cells SUBMAP get_source_immutables s imms) /\
   ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
-  ?ts vis init ty slot tv v.
+  ?ts vis init gb ty slot tv v.
     ALOOKUP mods src = SOME ts /\
     MEM (VariableDecl vis (Constant init gb) id ty slot) ts /\
     expr_type r = ty /\ constant_expr mods r /\
