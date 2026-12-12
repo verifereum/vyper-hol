@@ -18,9 +18,153 @@ Ancestors option[qualified,ignore_grammar] vyperTypeValues[qualified,ignore_gram
   bodyFullSubscriptBindSource bodyFullSubscriptSlotSource exprBodyPreProps
   bodyFullExprModsProjection exprVvLinkedProjection bodyFullPostsMods[qualified]
   bodyCreateOperandReplay exprSimAbiDecodeCompose[qualified]
-  bodyFullBopRestWordSource[qualified]
+  bodyFullBopRestWordSource[qualified] gasOutcomeFullPostPathMods
+  exprSimCapturedIndexRefs exprOperandRefs gasOriginPtrLabels exprSimMemDefs venomState
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem subscript_base_live_refs[local]:
+  vv_post H ctx func cenv cx e es sa sm s0 mid raw bvv s /\
+  (case vv_location bvv of SOME l => l | NONE => LocMemory) = LocMemory ==>
+  EVERY (\op. IS_SOME (eval_operand op s)) (vv_refs bvv)
+Proof
+  Cases_on `bvv` >>
+  simp[contextTheory.vv_location_def, contextTheory.vv_refs_def] >>
+  metis_tac[vv_post_erase_refs]
+QED
+
+Theorem subscript_base_operand_defined[local]:
+  vv_post H ctx func cenv cx e es sa sm s0 mid raw bvv s ==>
+  IS_SOME (eval_operand (vv_operand bvv) s)
+Proof
+  Cases_on `bvv` >>
+  rw[vv_post_def, vv_holds_def, expr_val_rel_def, contextTheory.vv_operand_def] >>
+  simp[]
+QED
+
+Theorem subscript_index_operand_defined[local]:
+  expr_post H ctx func cenv cx e mid sm st2 s fin v iop it ==>
+  IS_SOME (eval_operand iop it)
+Proof
+  rw[expr_post_def, expr_val_rel_def] >> simp[]
+QED
+
+(* Only vv_post needs a new proof when the pointer references change. *)
+Theorem nocopy_select_ptr_refs[local]:
+  (vv_store_bound cx ty lt ee raw
+     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
+   vv_store_bound cx ty lt ee raw (LocatedValue ann (mk_ptr dst loc)) s) /\
+  (ptr_vv_ok cx ty raw (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) ee G tn s <=>
+   ptr_vv_ok cx ty raw (LocatedValue ann (mk_ptr dst loc)) ee G tn s) /\
+  (vv_own ce cx ty sa sb ee raw
+     (LocatedValue ann ((mk_ptr dst loc) with ptr_refs := refs)) s <=>
+   vv_own ce cx ty sa sb ee raw (LocatedValue ann (mk_ptr dst loc)) s)
+Proof
+  simp[vv_store_bound_def, ptr_vv_ok_def, vv_own_def, contextTheory.mk_ptr_def]
+QED
+
+Theorem subscript_nocopy_bind_full:
+  !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es et bd.
+    (!s raw t. eval_expr cx e1 s = (INL raw,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
+    body_expr_full_ok_mods mods exps cx e1 /\ (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+    ~subscript_reads_base cx e1 e2 /\ ~copies_subscript_base cenv e1 e2 /\
+    body_const_cells_agree mods cx env es /\
+    expr_body_pre_mods mods cenv cx env (Subscript ann e1 e2) es /\
+    expr_type e1 = ArrayT et bd /\ place_type cenv e1 = ValPT (ArrayT et bd) /\
+    post_value_type cenv e1 = expr_type e1 /\
+    (!st0 sa sm st2 sb bvv iop dst loc s0 G0 tn0
+       mid raw s G1 tn1 gs1 fin key it Gi tni gs2.
+      ~(?n id path. bd = Fixed n /\ raw = PlaceR (MemoryPlace id path) /\ base_from_pop e1) /\
+      compile_expr cenv ty e1 sa = (bvv,sm) /\
+      lower_value compile_expr cenv ty e2 sm = (iop,st2) /\
+      loc = (case vv_location bvv of SOME l => l | NONE => LocMemory) /\
+      compile_array_subscript (vv_operand bvv) iop
+        (case bd of Fixed _ => F | Dynamic _ => T)
+        (case bd of Fixed n => n | Dynamic _ => 0)
+        (word_scale loc) (elem_size_in_location cenv loc et)
+        (is_signed_type (expr_type e2))
+        (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) st2 = (dst,sb) /\
+      fn_has_code sa sb func /\ fn_has_code st2 sb func /\
+      fn_inst_ids_distinct func /\
+      local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
+      local_ptrs_reserved cenv st2 /\
+      sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
+      sm.cs_next_var <= st2.cs_next_var /\ sm.cs_next_id <= st2.cs_next_id /\
+      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+      eval_expr cx e1 (es with gas_obs := gs1) = (INL raw,mid) /\
+      bind (eval_expr cx e2) (read_result cx) (mid with gas_obs := gs2) = (INL key,fin) /\
+      storage_trace_domain cx st0 fin.storage_trace /\ mid.gas_obs = [] /\ fin.gas_obs = [] /\
+      ~s.vs_halted /\ ~it.vs_halted /\
+      s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
+      it.vs_current_bb = st2.cs_current_bb /\ it.vs_inst_idx = LENGTH st2.cs_current_insts /\
+      alloca_history func s /\ alloca_history func it /\
+      s0.vs_alloca_next <= s.vs_alloca_next /\ s.vs_alloca_next <= it.vs_alloca_next /\
+      vv_store_bound cx (post_value_type cenv e1) (lowered_value_type cenv e1) mid raw bvv s /\
+      ptr_vv_ok cx (post_value_type cenv e1) raw bvv mid G1 tn1 s /\
+      (!v. raw = Value v /\ ~is_word_type (post_value_type cenv e1) /\
+           ~is_bytestring_type (post_value_type cenv e1) ==>
+           vv_own cenv cx (post_value_type cenv e1) sa sm mid raw bvv s /\
+           (!t p. bvv = LocatedValue t p ==> p.ptr_location = LocMemory)) /\
+      (cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==>
+       ?v. read_result cx raw mid = (INL v,mid) /\
+           !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e1) = SOME rt /\
+                  eval_operand (vv_operand bvv) s = SOME w ==>
+                  w2n w + type_memory_size rt <= lo /\
+                  (!mem. mem_agree_outside tn1.t_mem s.vs_memory mem ==>
+                         val_in_memory rt v (w2n w) mem)) /\
+      (!t op. bvv = StackValue t op /\ ~is_word_type (post_value_type cenv e1) ==>
+              ptr_buf_ok cenv e1 op G1 s) /\
+      (!t p. bvv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
+             ptr_buf_ok cenv e1 p.ptr_operand G1 s) /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+      expr_store_bound cx (post_value_type cenv e2) key iop it /\
+      ptr_val_ok cx (post_value_type cenv e2) key iop Gi tni it /\
+      (~is_word_type (post_value_type cenv e2) ==> ptr_buf_ok cenv e2 iop Gi it) /\
+      ghost_kept_at lo cenv mid sm G1 tn1 s Gi tni /\
+      (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+      (!H. valid_horizon cx st0 H fin.storage_trace ==>
+        stmt_state_rel H ctx func cenv cx es s0 /\
+        storage_well_formed_on cx es (FST H) /\
+        ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0 /\
+        vv_post H ctx func cenv cx e1 es sa sm s0 mid raw bvv s /\
+        ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 s /\
+        expr_post H ctx func cenv cx e2 mid sm st2 s fin key iop it /\
+        ghost_inv_at (DF H) lo d cenv cx fin Gi tni it) ==>
+      gas_outcome_full_mods
+        (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
+        (select_result cx (ArrayT et bd) raw (ValueSubscript key)) (fin,it,Gi,tni)
+        (\H res ee G tn t. ?tv. res = INL tv /\
+          vv_post H ctx func cenv cx (Subscript ann e1 e2) es sa sb s0 ee tv (LocatedValue ann (mk_ptr dst loc)) t /\
+          vv_store_bound cx (post_value_type cenv (Subscript ann e1 e2))
+            (lowered_value_type cenv (Subscript ann e1 e2)) ee tv (LocatedValue ann (mk_ptr dst loc)) t /\
+          t.vs_current_bb = sb.cs_current_bb /\
+          t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          alloca_history func t /\
+          (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          s0.vs_alloca_next <= t.vs_alloca_next /\
+          ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+          ptr_vv_ok cx (post_value_type cenv (Subscript ann e1 e2)) tv (LocatedValue ann (mk_ptr dst loc)) ee G tn t /\
+          (!v. tv = Value v /\ ~is_word_type (post_value_type cenv (Subscript ann e1 e2)) /\
+               ~is_bytestring_type (post_value_type cenv (Subscript ann e1 e2)) ==>
+               vv_own cenv cx (post_value_type cenv (Subscript ann e1 e2)) sa sb ee tv (LocatedValue ann (mk_ptr dst loc)) t /\
+               (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p ==> p.ptr_location = LocMemory)) /\
+          (cenv.ce_is_ctor /\ vv_location (LocatedValue ann (mk_ptr dst loc)) = SOME LocCode ==>
+           ?val. read_result cx tv ee = (INL val,ee) /\
+                 !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (Subscript ann e1 e2)) =
+                        SOME rt /\ eval_operand (vv_operand (LocatedValue ann (mk_ptr dst loc))) t = SOME w ==>
+                        w2n w + type_memory_size rt <= lo /\
+                        (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
+                               val_in_memory rt val (w2n w) mem)) /\
+          (!t' op. (LocatedValue ann (mk_ptr dst loc)) = StackValue t' op /\
+                   ~is_word_type (post_value_type cenv (Subscript ann e1 e2)) ==>
+                   ptr_buf_ok cenv (Subscript ann e1 e2) op G t) /\
+          (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
+                  ptr_buf_ok cenv (Subscript ann e1 e2) p.ptr_operand G t) /\
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+           (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))) ==>
+    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+      cenv cx ty (Subscript ann e1 e2) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
@@ -206,7 +350,7 @@ Resume subscript_nocopy_bind_full[after_base]:
        (drule_then strip_assume_tac) >> fs[vv_post_def])) >>
   strip_tac >>
   qmatch_assum_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ indexQ indexR` >>
-  irule gas_outcome_full_mods_bind_all >> simp[] >> rpt conj_tac
+  irule gas_outcome_full_mods_bind_all_path >> simp[] >> rpt conj_tac
   >~ [`storage_trace_frame (bind _ _)`]
   >- simp[storage_trace_frame_bind_all, (cj 5 evaluate_storage_trace_frame), storage_trace_frame_read_result]
   >~ [`storage_trace_frame (select_result _ _ _ _)`]
@@ -259,6 +403,10 @@ Resume subscript_nocopy_bind_full[selection]:
        expr_post H ctx func cenv cx e2 mid sm st2 s fin v iop it /\
        ghost_inv_at (DF H) lo d cenv cx fin Gi tni it` by
     suspend "horizon" >>
+  qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then strip_assume_tac)) >>
+  qpat_x_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ _ _`
+    (qspec_then `storage_trace_horizon fin.storage_trace` (drule_then assume_tac)) >>
   Cases_on `?n id path. bd = Fixed n /\ tv = PlaceR (MemoryPlace id path) /\ base_from_pop e1`
   >- suspend "fixed_pop" >>
   suspend "other_selection"
@@ -285,11 +433,45 @@ Resume subscript_nocopy_bind_full[other_selection]:
   `local_ptrs_reserved cenv sm /\ local_ptrs_reserved cenv st2` by
     metis_tac[local_ptrs_reserved_next_var] >>
   `fn_has_code st2 sb func` by metis_tac[fn_has_code_split] >>
-  first_x_assum irule >> simp[] >>
-  conj_tac >- metis_tac[] >>
-  qexistsl_tac [`G1`, `gas_explicit marks s0.vs_gas_readings`,
-    `gas_explicit imarks s.vs_gas_readings`, `mid`, `s`, `tn1`] >>
-  simp[] >> rpt strip_tac >> metis_tac[]
+  (* Instantiate the frozen continuation at its plain pointer post, then
+     refine that post along the same selector run. *)
+  irule gas_outcome_full_mods_post_path >>
+  qpat_assum `!st0' sa' sm' st2' sb' bvv' iop' dst' s0' G0' tn0' mid' raw s' G1' tn1' gs1 fin' key it' Gi' tni' gs2.
+      _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qexistsl_tac [`tn1`, `tn0`, `st2`, `sm`, `sb`, `sa`, `s0`, `s`, `mid`, `iop`,
+    `gas_explicit imarks s.vs_gas_readings`, `gas_explicit marks s0.vs_gas_readings`,
+    `dst`, `bvv`, `G1`, `G0`] >>
+  simp[] >> conj_tac >- metis_tac[] >>
+  qx_genl_tac [`smarks`, `H`, `res`, `ee`, `Gout`, `tnout`, `out`] >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `mk_ptr dst loc with ptr_refs := refs` >>
+  `loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op it)) refs` by
+    (strip_tac >>
+     `EVERY (\op. IS_SOME (eval_operand op s)) (vv_refs bvv)` by
+       (qpat_assum `vv_post _ _ _ _ _ e1 _ _ _ _ _ _ _ s`
+          (mp_then Any mp_tac subscript_base_live_refs) >>
+        qpat_assum `loc = LocMemory` mp_tac >> simp[Abbr `loc`]) >>
+     `EVERY (\op. IS_SOME (eval_operand op it)) (vv_refs bvv)` by
+       (irule gas_origin_ptr_path_defined_operands >>
+        qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
+        simp[]) >>
+     Cases_on `bd` >> simp[Abbr `refs`, listTheory.EVERY_APPEND, eval_operand_def] >>
+     conj_tac
+     >- (`EVERY (\op. IS_SOME (eval_operand op it)) [vv_operand bvv]` suffices_by simp[] >>
+         irule gas_origin_ptr_path_defined_operands >>
+         qpat_assum `gas_origin_ptr_path _ (s,G1,tn1) _ (OK it,Gi,tni)` (irule_at Any) >>
+         simp[] >>
+         qpat_assum `vv_post _ _ _ _ _ e1 _ _ _ _ _ _ _ s`
+           (mp_then Any ACCEPT_TAC subscript_base_operand_defined)) >>
+     qpat_assum `expr_post (storage_trace_horizon fin.storage_trace) _ _ _ _ e2 _ _ _ _ _ _ iop it`
+       (mp_then Any ACCEPT_TAC subscript_index_operand_defined)) >>
+  `loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op out)) refs` by
+    (strip_tac >> irule gas_origin_ptr_path_defined_operands >>
+     qpat_assum `gas_origin_ptr_path _ (it,Gi,tni) smarks _` (irule_at Any) >> simp[]) >>
+  rename1 `res = INL selected` >> qexists_tac `selected` >>
+  simp[nocopy_select_ptr_refs, contextTheory.vv_location_def, contextTheory.vv_operand_def] >>
+  conj_tac >- (irule vv_post_mk_ptr_refs >> simp[]) >>
+  qpat_assum `cenv.ce_is_ctor /\ vv_location (LocatedValue ann (mk_ptr dst loc)) = SOME LocCode ==> _`
+    (ACCEPT_TAC o SRULE [contextTheory.vv_location_def, contextTheory.vv_operand_def])
 QED
 
 Resume subscript_nocopy_bind_full[fixed_pop]:
@@ -308,7 +490,10 @@ Resume subscript_nocopy_bind_full[fixed_pop]:
      Cases_on `bvv`
      >- gvs[vv_at_def, is_word_type_def] >>
      gvs[vv_place_ptr_def]) >>
-  gvs[contextTheory.vv_location_def, contextTheory.vv_operand_def] >>
+  gvs[contextTheory.vv_location_def, contextTheory.vv_operand_def, contextTheory.vv_refs_def] >>
+  `EVERY (\op. eval_operand op it = eval_operand op s /\
+      (!x. op = Var x ==> not_fresh_at st2 x)) p.ptr_refs` by
+    suspend "fixed_pop_refs" >>
   `!x. p.ptr_operand = Var x ==> not_fresh_at sm x` by
     (qpat_assum `compile_expr cenv ty e1 sa = _`
        (mp_then Any mp_tac (cj 1 exprOperandVarTheory.compiler_compile_var)) >>
@@ -354,112 +539,22 @@ Resume subscript_nocopy_bind_full[fixed_pop]:
   qexists_tac `r` >> simp[]
 QED
 
-Finalise subscript_nocopy_bind_full
-*)
-Theorem subscript_nocopy_bind_full:
-  !cx ann e1 e2 DF lo d PG tops ctx shadow_ctx func shadow_func cenv env ty es et bd.
-    (!s raw t. eval_expr cx e1 s = (INL raw,t) ==> body_expr_full_ok_mods mods exps cx e2) /\
-    body_expr_full_ok_mods mods exps cx e1 /\ (contract_inv mods exps ctx cenv cx /\
-     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
-    ~subscript_reads_base cx e1 e2 /\ ~copies_subscript_base cenv e1 e2 /\
-    body_const_cells_agree mods cx env es /\
-    expr_body_pre_mods mods cenv cx env (Subscript ann e1 e2) es /\
-    expr_type e1 = ArrayT et bd /\ place_type cenv e1 = ValPT (ArrayT et bd) /\
-    post_value_type cenv e1 = expr_type e1 /\
-    (!st0 sa sm st2 sb bvv iop dst loc s0 G0 tn0
-       mid raw s G1 tn1 gs1 fin key it Gi tni gs2.
-      ~(?n id path. bd = Fixed n /\ raw = PlaceR (MemoryPlace id path) /\ base_from_pop e1) /\
-      compile_expr cenv ty e1 sa = (bvv,sm) /\
-      lower_value compile_expr cenv ty e2 sm = (iop,st2) /\
-      loc = (case vv_location bvv of SOME l => l | NONE => LocMemory) /\
-      compile_array_subscript (vv_operand bvv) iop
-        (case bd of Fixed _ => F | Dynamic _ => T)
-        (case bd of Fixed n => n | Dynamic _ => 0)
-        (word_scale loc) (elem_size_in_location cenv loc et)
-        (is_signed_type (expr_type e2))
-        (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca loc) st2 = (dst,sb) /\
-      fn_has_code sa sb func /\ fn_has_code st2 sb func /\
-      fn_inst_ids_distinct func /\
-      local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
-      local_ptrs_reserved cenv st2 /\
-      sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-      sm.cs_next_var <= st2.cs_next_var /\ sm.cs_next_id <= st2.cs_next_id /\
-      (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-      (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-      eval_expr cx e1 (es with gas_obs := gs1) = (INL raw,mid) /\
-      bind (eval_expr cx e2) (read_result cx) (mid with gas_obs := gs2) = (INL key,fin) /\
-      storage_trace_domain cx st0 fin.storage_trace /\ mid.gas_obs = [] /\ fin.gas_obs = [] /\
-      ~s.vs_halted /\ ~it.vs_halted /\
-      s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
-      it.vs_current_bb = st2.cs_current_bb /\ it.vs_inst_idx = LENGTH st2.cs_current_insts /\
-      alloca_history func s /\ alloca_history func it /\
-      s0.vs_alloca_next <= s.vs_alloca_next /\ s.vs_alloca_next <= it.vs_alloca_next /\
-      vv_store_bound cx (post_value_type cenv e1) (lowered_value_type cenv e1) mid raw bvv s /\
-      ptr_vv_ok cx (post_value_type cenv e1) raw bvv mid G1 tn1 s /\
-      (!v. raw = Value v /\ ~is_word_type (post_value_type cenv e1) /\
-           ~is_bytestring_type (post_value_type cenv e1) ==>
-           vv_own cenv cx (post_value_type cenv e1) sa sm mid raw bvv s /\
-           (!t p. bvv = LocatedValue t p ==> p.ptr_location = LocMemory)) /\
-      (cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==>
-       ?v. read_result cx raw mid = (INL v,mid) /\
-           !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e1) = SOME rt /\
-                  eval_operand (vv_operand bvv) s = SOME w ==>
-                  w2n w + type_memory_size rt <= lo /\
-                  (!mem. mem_agree_outside tn1.t_mem s.vs_memory mem ==>
-                         val_in_memory rt v (w2n w) mem)) /\
-      (!t op. bvv = StackValue t op /\ ~is_word_type (post_value_type cenv e1) ==>
-              ptr_buf_ok cenv e1 op G1 s) /\
-      (!t p. bvv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
-             ptr_buf_ok cenv e1 p.ptr_operand G1 s) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
-      expr_store_bound cx (post_value_type cenv e2) key iop it /\
-      ptr_val_ok cx (post_value_type cenv e2) key iop Gi tni it /\
-      (~is_word_type (post_value_type cenv e2) ==> ptr_buf_ok cenv e2 iop Gi it) /\
-      ghost_kept_at lo cenv mid sm G1 tn1 s Gi tni /\
-      (!H. dead_lo_ok H (DF H) lo cenv cx) /\
-      (!H. valid_horizon cx st0 H fin.storage_trace ==>
-        stmt_state_rel H ctx func cenv cx es s0 /\
-        storage_well_formed_on cx es (FST H) /\
-        ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0 /\
-        vv_post H ctx func cenv cx e1 es sa sm s0 mid raw bvv s /\
-        ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 s /\
-        expr_post H ctx func cenv cx e2 mid sm st2 s fin key iop it /\
-        ghost_inv_at (DF H) lo d cenv cx fin Gi tni it) ==>
-      gas_outcome_full_mods
-        (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cenv.ce_modules cx st0
-        (select_result cx (ArrayT et bd) raw (ValueSubscript key)) (fin,it,Gi,tni)
-        (\H res ee G tn t. ?tv. res = INL tv /\
-          vv_post H ctx func cenv cx (Subscript ann e1 e2) es sa sb s0 ee tv (LocatedValue ann (mk_ptr dst loc)) t /\
-          vv_store_bound cx (post_value_type cenv (Subscript ann e1 e2))
-            (lowered_value_type cenv (Subscript ann e1 e2)) ee tv (LocatedValue ann (mk_ptr dst loc)) t /\
-          t.vs_current_bb = sb.cs_current_bb /\
-          t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-          alloca_history func t /\
-          (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-          s0.vs_alloca_next <= t.vs_alloca_next /\
-          ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
-          ptr_vv_ok cx (post_value_type cenv (Subscript ann e1 e2)) tv (LocatedValue ann (mk_ptr dst loc)) ee G tn t /\
-          (!v. tv = Value v /\ ~is_word_type (post_value_type cenv (Subscript ann e1 e2)) /\
-               ~is_bytestring_type (post_value_type cenv (Subscript ann e1 e2)) ==>
-               vv_own cenv cx (post_value_type cenv (Subscript ann e1 e2)) sa sb ee tv (LocatedValue ann (mk_ptr dst loc)) t /\
-               (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p ==> p.ptr_location = LocMemory)) /\
-          (cenv.ce_is_ctor /\ vv_location (LocatedValue ann (mk_ptr dst loc)) = SOME LocCode ==>
-           ?val. read_result cx tv ee = (INL val,ee) /\
-                 !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (Subscript ann e1 e2)) =
-                        SOME rt /\ eval_operand (vv_operand (LocatedValue ann (mk_ptr dst loc))) t = SOME w ==>
-                        w2n w + type_memory_size rt <= lo /\
-                        (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
-                               val_in_memory rt val (w2n w) mem)) /\
-          (!t' op. (LocatedValue ann (mk_ptr dst loc)) = StackValue t' op /\
-                   ~is_word_type (post_value_type cenv (Subscript ann e1 e2)) ==>
-                   ptr_buf_ok cenv (Subscript ann e1 e2) op G t) /\
-          (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
-                  ptr_buf_ok cenv (Subscript ann e1 e2) p.ptr_operand G t) /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
-        (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-           (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))) ==>
-    expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-      cenv cx ty (Subscript ann e1 e2) es
-Proof
-  cheat
+Resume subscript_nocopy_bind_full[fixed_pop_refs]:
+  (* Fixed-pop selection needs reference values, not just definedness.
+     The trace has been normalized to the concatenated prefix traces. *)
+  qpat_assum `!H. valid_horizon _ _ H (es.storage_trace ++ X ++ Y) ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    (qspec_then `storage_trace_horizon (es.storage_trace ++ X ++ Y)` (drule_then strip_assume_tac)) >>
+  `EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs` by
+    (qpat_assum `vv_post (storage_trace_horizon (es.storage_trace ++ X ++ Y)) _ _ _ _ e1 _ _ _ _ _ _ _ s`
+       (mp_tac o PURE_ONCE_REWRITE_RULE [vv_post_erase_refs]) >> simp[]) >>
+  `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) p.ptr_refs` by
+    (drule_all compiler_compile_refs_not_fresh >> simp[contextTheory.vv_refs_def]) >>
+  simp[listTheory.EVERY_CONJ] >> conj_tac
+  >- drule_all_then ACCEPT_TAC captured_index_live_refs_frame >>
+  qpat_assum `EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) p.ptr_refs` mp_tac >>
+  qpat_assum `sm.cs_next_var <= st2.cs_next_var` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  simp[listTheory.EVERY_MEM] >> metis_tac[freshWritesTheory.not_fresh_at_mono]
 QED
+
+Finalise subscript_nocopy_bind_full
