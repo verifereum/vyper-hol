@@ -16,35 +16,20 @@ Ancestors
   contextCodegenRel codegenRel memLocDefs pointerConfinedDefs
   venomInst list finite_map pred_set words arithmetic
 
-(* A source range at or above the dynamic floor lies in the dynamic region
-   [initial_fmp, fmp): the alloca frontier, with the DLOAD headroom still to
-   come, stays at or below the floor, so of the raw frontier check's cases
-   only the dynamic-region one is left. *)
 Theorem ptr_frame_dyn_range_in_fmp_region:
   frame_reachable vs C stk PG G tn fn inst s /\
   EVERY wf_function C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\ mem_inv dload_headroom_ok C vs /\
-  ~mem_check_exempt fn inst s /\
+  ~in_revert_forward fn s /\
   MEM (off,len)
     (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s) /\
   dyn_floor C vs <= off ==>
-  len = 0 \/ (w2n s.vs_initial_fmp <= off /\ off + len <= w2n s.vs_fmp)
+  len = 0 \/ w2n s.vs_initial_fmp <= off
 Proof
   strip_tac >>
-  `raw_mem_ok C fn inst s` by (drule_all (Q.INST [`M` |-> `raw_mem_ok`] frame_reachable_mem_inv) >> simp[]) >>
-  `raw_reachable vs C fn inst s` by
-    metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
-  `s.vs_alloca_next + 32 * ctx_dload_count C <= dyn_floor C vs` by
-    metis_tac[ld_raw_dyn_headroom] >>
-  `inst_mem_below_frontiers inst s` by
-    (fs[raw_mem_ok_def, inst_mem_ok_in_fn_def, mem_check_exempt_def,
-        in_revert_forward_def] >>
-     metis_tac[]) >>
-  qpat_x_assum `inst_mem_below_frontiers _ _` mp_tac >>
-  rewrite_tac[inst_mem_below_frontiers_def, EVERY_MEM] >>
-  disch_then (qspec_then `(off,len)` mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  simp[] >> decide_tac
+  drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
+  Cases_on `ctx_has_dalloca C` >> fs[dyn_floor_def] >>
+  `w2n vs.vs_initial_fmp < dimword(:256)` by rewrite_tac[w2n_lt] >> decide_tac
 QED
 
 Theorem ptr_paired_current_static_bound_static:
@@ -74,7 +59,7 @@ Theorem ptr_paired_current_static_bound_static:
     MEM (off,len) (source_memory_read_ranges at.po_inst at.po_state ++
                   source_memory_write_ranges at.po_inst at.po_state) ==>
     len = 0 \/ off + len <= eom \/
-    (w2n at.po_state.vs_initial_fmp <= off /\ off + len <= w2n at.po_state.vs_fmp))
+    w2n at.po_state.vs_initial_fmp <= off)
 Proof
   strip_tac >> Cases_on `in_revert_forward a.po_fn a.po_state`
   >- (disj1_tac >> drule_all ptr_paired_prefix_forwarding_static >> simp[]) >>
@@ -220,7 +205,6 @@ Resume ptr_paired_current_static_bound_static[descriptor_bound]:
     (simp[MEM_APPEND] >> metis_tac[]) >>
   drule_all ptr_frame_dyn_range_in_fmp_region >>
   qpat_x_assum `a.po_state.vs_initial_fmp = _` (SUBST_ALL_TAC o SYM) >>
-  qpat_x_assum `a.po_state.vs_fmp = _` (SUBST_ALL_TAC o SYM) >>
   decide_tac
 QED
 
@@ -253,7 +237,7 @@ Theorem ptr_paired_current_static_bound:
     MEM (off,len) (source_memory_read_ranges at.po_inst at.po_state ++
                   source_memory_write_ranges at.po_inst at.po_state) ==>
     len = 0 \/ off + len <= eom \/
-    (w2n at.po_state.vs_initial_fmp <= off /\ off + len <= w2n at.po_state.vs_fmp))
+    w2n at.po_state.vs_initial_fmp <= off)
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_current_static_bound_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>

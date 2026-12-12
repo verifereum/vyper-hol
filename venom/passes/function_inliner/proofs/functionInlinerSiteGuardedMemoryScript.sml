@@ -53,8 +53,8 @@ Proof
     (rpt strip_tac >> gs[guarded_memory_site_def] >>
      first_x_assum drule >> simp[guarded_memory_site_def] >> decide_tac) >>
   simp[inst_mem_below_frontiers_def, EVERY_MEM, pairTheory.FORALL_PROD,
-       GSYM guarded_memory_site_def] >>
-  fs[access_ok_def] >> conj_tac >>
+       guarded_memory_site_def] >>
+  fs[access_ok_def, guarded_memory_site_def] >> conj_tac >>
   (rpt gen_tac >> strip_tac >> rename1 `MEM (off,len) _` >>
    Cases_on `len = 0` >> simp[] >>
    Cases_on `off + len <= lo`

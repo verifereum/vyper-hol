@@ -51,7 +51,7 @@ dependency versions recorded in `compiler-provenance.json`. Settings are
 experimental codegen, optimization NONE with the O1 Venom pipeline, final assembly
 optimization disabled, Prague, and no bytecode metadata.
 
-The corpus was re-run at `VYPER_PIN` (`0.5.0b1`, commit
+The corpus was re-run with Vyper `0.5.0b1` (commit
 `577d2534356903076bb79b5b15ebd4d772994693`) with the same Python, dependencies and
 settings. Every sanitized input, the rejection and eight hex pairs are unchanged.
 `eq_string_lit_same`, `in_mem_dynarray` and `ne_bytes_var` take dynamic calldata

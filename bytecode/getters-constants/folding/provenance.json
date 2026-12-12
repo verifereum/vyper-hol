@@ -1,0 +1,60 @@
+{
+  "dependencies": {
+    "cbor2": "5.9.0",
+    "immutables": "0.21",
+    "lark": "1.1.9",
+    "packaging": "26.3",
+    "pycryptodome": "3.23.0",
+    "wheel": "0.48.0"
+  },
+  "fixtures": {
+    "mixed_tuple": {
+      "deploy_sha256": "a16c8c8da3e345cb347d979066146d44f659ca95bc57e6648034258857457242",
+      "frontend_sha256": "777d8fe4be3a5054caa813d154a0fdf6fe9bfef5c4a7de76da7ce045af86f2de",
+      "runtime_sha256": "a5c2d2d613b7f6919d590dcf1cffab3791e1cc799ec218f3799fa4eeed354a45",
+      "source": "folding/mixed_tuple.vy",
+      "source_sha256": "3ecb831864d664d47931a2e265f651a78f5b47ed998d8dd972be97c97883ebac"
+    },
+    "nested_empty": {
+      "deploy_sha256": "5c499e5fbd0684277a6c0ae41018cb41f9f47fe0f21aa1b993fd1aa8e558915e",
+      "frontend_sha256": "20830fb6ae5fcb3da681f28f841ae2aaf11924df96a187f06215ca9552cfa300",
+      "runtime_sha256": "71df41416bc07ac65f28f9a926cdfa88b385dbf68c2336708f0c14ab82fda485",
+      "source": "folding/nested_empty.vy",
+      "source_sha256": "3dc72253cd69dd238afce4854cfd739c1c4ee15b86974d53b1cd04ea072d91fd"
+    },
+    "nested_tuple_list": {
+      "deploy_sha256": "6a223c767921881ee9179498a65da8878ae994fe2c8cdc0183d91c8d93cda5a4",
+      "frontend_sha256": "28440d312c3e53137684db17a2a96a2ee38297523131fc1edd7de677cd60eb79",
+      "runtime_sha256": "fe8fd70b98ec768d98adff081464aecb391cf029f757a5addf0ef15f0a59216c",
+      "source": "folding/nested_tuple_list.vy",
+      "source_sha256": "c800074730d7b74e95aa4d70968f2444db3465e2989de17b5450784ae18d6c7d"
+    },
+    "regular_tuple_return": {
+      "deploy_sha256": "a61862f06b69dc6b25b880c0f17e58fde570de6701428c5290e3140a9b6c34fd",
+      "frontend_sha256": "ece9f931a14d2dcdf82f6b8b687d0c04f082fb9786d59e6349156008c35871a9",
+      "runtime_sha256": "ef20ac9986bc2d189803253eb4940aa09d048ec3094b38aee20b96af65a5183b",
+      "source": "folding/regular_tuple_return.vy",
+      "source_sha256": "4ec6343a86ebd833fe734b9f30e00c4dc461f70c17560b50ea7f046c2ef18f6c"
+    }
+  },
+  "producer": "stock Python Vyper",
+  "python_version": "3.11.11",
+  "schema_version": 2,
+  "settings": {
+    "bytecode_metadata": false,
+    "evm_version": "prague",
+    "experimental_codegen": true,
+    "final_assembly_optimization": true,
+    "optimization_level": "O1",
+    "outputs": [
+      "bytecode",
+      "bytecode_runtime",
+      "annotated_ast_dict"
+    ],
+    "python_hash_seed": 0,
+    "venom_ir_pipeline": "O1"
+  },
+  "uv_version": "0.10.11",
+  "vyper_commit": "a620900cf87844f8b8169cad635c121d6843c751",
+  "vyper_version": "0.5.0b3"
+}

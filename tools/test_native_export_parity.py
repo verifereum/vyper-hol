@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 import importlib.util
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,6 +83,40 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(nep.gate("PASS a 0.1s sp=F"), "F")
         self.assertEqual(nep.gate("FAIL a 0.1s sp=F modules=2: deploy differs"), "unit")
         self.assertEqual(nep.gate("REJECT a 0.1s: frontend"), "-")
+
+
+@unittest.skipUnless(nep.RUNNER.is_file(), "needs the native JSON runner")
+class NativeFrontendTests(unittest.TestCase):
+    def test_rejects_runtime_shift_before_lowering(self) -> None:
+        name = "builtin_shadow_shift"
+        fixture = nep.ROOT / "tests/fixtures/check_contract" / (name + ".json")
+        for stale_annotation in (False, True):
+            with self.subTest(stale_annotation=stale_annotation), tempfile.TemporaryDirectory() as d:
+                frontend = json.loads(fixture.read_text())
+                if stale_annotation:
+                    call = frontend["ast"]["body"][-1]["body"][0]["value"]
+                    call["folded_value"] = json.loads('{"ast_type":"Int","value":8}')
+                (Path(d) / fixture.name).write_text(json.dumps(frontend))
+                result = subprocess.run([nep.RUNNER, d, name], capture_output=True,
+                                        text=True, check=False)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertRegex(result.stdout, rf"^REJECT {name} .*runtime shift\(\)")
+
+    @unittest.skipUnless(importlib.util.find_spec("vyper"), "needs the pinned Vyper")
+    def test_compiles_folded_shift_without_annotation(self) -> None:
+        source = "@external\ndef f() -> uint256:\n    return shift(1, 3)\n"
+        contract = nep.Contract("folded_shift", "t::folded_shift", source)
+        with tempfile.TemporaryDirectory() as d:
+            fixture_dir = Path(d)
+            self.assertIsNone(nep.write_fixture(contract, fixture_dir))
+            fixture = fixture_dir / (contract.id + ".json")
+            frontend = json.loads(fixture.read_text())
+            call = frontend["ast"]["body"][0]["body"][0]["value"]
+            del call["folded_value"]
+            fixture.write_text(json.dumps(frontend))
+            result = subprocess.run([nep.RUNNER, fixture_dir, contract.id],
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class CheckerTests(unittest.TestCase):
