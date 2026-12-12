@@ -4,6 +4,176 @@ Ancestors
   lowerDloadSafetyRelation lowerDloadConfiguredOrigins lowerDloadDefs
   venomExecSemantics venomExecProofs venomWf venomInst contextCodegenRel o1ContractLowerDload list rich_list arithmetic
 
+Triviality ld_pure_decode_run_supply:
+  !ins u xs v s.
+    lower_dload_insts_supply u ins = (xs,v) /\ pure_decode_run ins s ==>
+    pure_decode_run xs s
+Proof
+  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac >>
+  `h.inst_opcode <> DLOAD /\ h.inst_opcode <> DLOADBYTES` by
+    (fs[decodeAbortDefsTheory.decode_fault_at_def,
+        decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  fs[Once lower_dload_insts_supply_def, lower_dload_inst_supply_def,
+     AllCaseEqs()] >>
+  gvs[decodeAbortDefsTheory.pure_decode_run_def] >> metis_tac[]
+QED
+
+Theorem ld_pure_decode_suffix_supply:
+  lower_dload_insts_supply u ins = (xs,v) /\
+  lower_dload_insts_supply u (TAKE k ins) = (pre,w) /\
+  pure_decode_run (DROP k ins) s ==>
+  pure_decode_run (DROP (LENGTH pre) xs) s
+Proof
+  strip_tac >>
+  Cases_on `lower_dload_insts_supply w (DROP k ins)` >>
+  rename1 `lower_dload_insts_supply w (DROP k ins) = (post,w')` >>
+  `lower_dload_insts_supply u (TAKE k ins ++ DROP k ins) =
+    (pre ++ post,w')` by
+    (irule lower_dload_insts_supply_append_eq >> metis_tac[]) >>
+  gvs[TAKE_DROP, DROP_APPEND2] >>
+  irule ld_pure_decode_run_supply >> goal_assum (drule_at Any) >> simp[]
+QED
+
+Triviality ld_expanded_pos_mono:
+  j <= k /\ k <= LENGTH ins ==>
+  LENGTH (FST (lower_dload_insts_supply u (TAKE j ins))) <=
+  LENGTH (FST (lower_dload_insts_supply u (TAKE k ins)))
+Proof
+  strip_tac >>
+  Cases_on `lower_dload_insts_supply u (TAKE j ins)` >>
+  Cases_on `lower_dload_insts_supply u (TAKE k ins)` >>
+  drule_all lower_dload_insts_supply_prefix_mono >> simp[]
+QED
+
+Triviality ld_expand_no_write_between:
+  lower_dload_insts_supply u ins = (xs,w) /\
+  lo <= hi /\ hi < LENGTH ins /\ MEM v u.irs_used_vars /\
+  ~writes_between ins v lo hi ==>
+  ~writes_between xs v
+    (LENGTH (FST (lower_dload_insts_supply u (TAKE lo ins))))
+    (LENGTH (FST (lower_dload_insts_supply u (TAKE hi ins))))
+Proof
+  simp[decodeAbortDefsTheory.writes_between_def] >> strip_tac >>
+  CCONTR_TAC >> fs[] >>
+  rename1 `MEM v (EL i xs).inst_outputs` >>
+  drule_all lower_dload_insts_supply_envelope >> strip_tac >>
+  `LENGTH pre <= i /\ i < LENGTH pre + LENGTH X` by decide_tac >>
+  drule_all lower_dload_insts_supply_next >> strip_tac >>
+  `lo <= j` by
+    (CCONTR_TAC >> fs[NOT_LESS_EQUAL] >>
+     `SUC j <= lo /\ lo <= LENGTH ins` by decide_tac >>
+     mp_tac (Q.INST [`j` |-> `SUC j`, `k` |-> `lo`] ld_expanded_pos_mono) >>
+     asm_rewrite_tac[] >> simp[] >> decide_tac) >>
+  `j < hi` by
+    (CCONTR_TAC >> fs[NOT_LESS] >>
+     mp_tac (Q.INST [`j` |-> `hi`, `k` |-> `j`] ld_expanded_pos_mono) >>
+     asm_rewrite_tac[] >> simp[] >> decide_tac) >>
+  `EL i xs = EL k X` by
+    (asm_rewrite_tac[] >> simp[EL_APPEND2, EL_APPEND1]) >>
+  `MEM v u0.irs_used_vars` by
+    metis_tac[lower_dload_insts_supply_used_vars_mono] >>
+  `MEM v (EL j ins).inst_outputs` by
+    (irule (cj 1 lower_dload_inst_supply_reserved_output) >>
+     qexistsl_tac [`EL k X`,`u0`,`u1`,`X`] >>
+     asm_rewrite_tac[] >> conj_tac >- metis_tac[MEM_EL] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Triviality ld_decode_kept_index:
+  lower_dload_insts_supply u ins = (xs,w) /\ i < LENGTH ins /\
+  (pure_decode_opcode (EL i ins).inst_opcode \/
+   MEM (EL i ins).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  LENGTH (FST (lower_dload_insts_supply u (TAKE i ins))) < LENGTH xs /\
+  EL (LENGTH (FST (lower_dload_insts_supply u (TAKE i ins)))) xs = EL i ins /\
+  LENGTH (FST (lower_dload_insts_supply u (TAKE (SUC i) ins))) =
+    SUC (LENGTH (FST (lower_dload_insts_supply u (TAKE i ins))))
+Proof
+  strip_tac >>
+  `(EL i ins).inst_opcode <> DLOAD /\ (EL i ins).inst_opcode <> DLOADBYTES` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all lower_dload_insts_supply_at >> strip_tac >>
+  `lower_dload_inst_supply u0 (EL i ins) = ([EL i ins],u0)` by
+    (irule lower_dload_inst_supply_special >> simp[]) >>
+  `X = [EL i ins] /\ u1 = u0` by metis_tac[pairTheory.PAIR_EQ] >>
+  drule_all lower_dload_insts_supply_next >> strip_tac >>
+  gvs[EL_APPEND]
+QED
+
+Theorem ld_read_window_anchored_supply:
+  lower_dload_insts_supply u ins = (xs,w) /\
+  (!i v. i < LENGTH ins /\ MEM (Var v) (EL i ins).inst_operands ==>
+         MEM v u.irs_used_vars) /\
+  read_window_anchored ins k m ==>
+  !pos. pos = (\i. LENGTH (FST (lower_dload_insts_supply u (TAKE i ins)))) ==>
+    read_window_anchored xs (pos k) (pos m) /\
+    pos m = pos k + (m - k) /\ EL (pos k) xs = EL k ins /\
+    TAKE (m - k) (DROP (SUC (pos k)) xs) =
+      TAKE (m - k) (DROP (SUC k) ins)
+Proof
+  strip_tac >> rpt gen_tac >> disch_tac >>
+  `read_window_anchored xs
+     (LENGTH (FST (lower_dload_insts_supply u (TAKE k ins))))
+     (LENGTH (FST (lower_dload_insts_supply u (TAKE m ins))))` by (
+  mp_tac (BETA_RULE (Q.INST [
+    `xs` |-> `ins`, `ys` |-> `xs`, `protected` |-> `u.irs_used_vars`,
+    `pos` |-> `\i. LENGTH (FST (lower_dload_insts_supply u (TAKE i ins)))`,
+    `ready` |-> `\i. i < LENGTH ins /\
+      (pure_decode_opcode (EL i ins).inst_opcode \/
+        MEM (EL i ins).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`]
+    readWindowTransportTheory.read_window_kept_positions)) >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> rpt conj_tac
+      >- (rpt strip_tac >>
+          Cases_on `lower_dload_insts_supply u (TAKE i ins)` >>
+          Cases_on `lower_dload_insts_supply u (TAKE j ins)` >>
+          simp[] >>
+          `j <= LENGTH ins` by decide_tac >>
+          drule_all lower_dload_insts_supply_prefix_strict >> simp[])
+      >- (gen_tac >> strip_tac >> irule ld_decode_kept_index >> metis_tac[])
+      >- metis_tac[]
+      >> metis_tac[ld_expand_no_write_between]) >>
+  simp[]) >>
+
+  qpat_assum `read_window_anchored ins k m`
+    (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.read_window_anchored_def]) >>
+  `!i. k <= i /\ i <= m ==>
+    pos i < LENGTH xs /\ EL (pos i) xs = EL i ins /\ pos (SUC i) = SUC (pos i)` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `pos = _` (fn th => pure_once_rewrite_tac [th]) >>
+     BETA_TAC >> irule ld_decode_kept_index >>
+     `i < LENGTH ins` by decide_tac >>
+     Cases_on `i = k`
+     >- metis_tac[MEM] >>
+     `k < i` by decide_tac >> metis_tac[MEM]) >>
+  `!h. k + h <= m ==> pos (k + h) = pos k + h` by
+    (Induct >- simp[] >> rpt strip_tac >>
+     `k <= k + h /\ k + h <= m` by decide_tac >>
+     `pos (SUC (k + h)) = SUC (pos (k + h))` by metis_tac[] >>
+     `pos (k + h) = pos k + h` by metis_tac[] >>
+     `k + SUC h = SUC (k + h) /\ pos k + SUC h = SUC (pos k + h)` by
+       decide_tac >>
+     metis_tac[]) >>
+  `k + (m-k) = m` by decide_tac >>
+  `pos m = pos k + (m-k)` by metis_tac[LESS_EQ_REFL] >>
+  `pos m < LENGTH xs /\ EL (pos k) xs = EL k ins` by
+    metis_tac[LESS_EQ_REFL, LESS_IMP_LESS_OR_EQ] >>
+  conj_tac >- (qpat_assum `pos = _` (fn th => pure_once_rewrite_tac [th]) >> simp[]) >>
+  qpat_x_assum `pos = _` (K all_tac) >> asm_rewrite_tac[] >>
+  `m - k <= LENGTH xs - SUC (pos k) /\ m - k <= LENGTH ins - SUC k` by
+    decide_tac >>
+  irule LIST_EQ >> asm_simp_tac bool_ss [LENGTH_TAKE, LENGTH_DROP] >>
+  rpt strip_tac >> rename1 `j < m - k` >>
+  `k <= k + SUC j /\ k + SUC j <= m` by decide_tac >>
+  `pos (k + SUC j) = pos k + SUC j` by metis_tac[] >>
+  `EL (pos k + SUC j) xs = EL (k + SUC j) ins` by metis_tac[] >>
+  `j + SUC (pos k) < LENGTH xs /\ j + SUC k < LENGTH ins` by decide_tac >>
+  `j + SUC (pos k) = pos k + SUC j /\ j + SUC k = k + SUC j` by decide_tac >>
+  asm_simp_tac bool_ss [EL_TAKE, EL_DROP] >> metis_tac[]
+QED
+
 Theorem ld_block_label_unique:
   ALL_DISTINCT (MAP (\b. b.bb_label) bs) /\
   MEM x bs /\ MEM y bs /\ x.bb_label = y.bb_label ==> x = y
