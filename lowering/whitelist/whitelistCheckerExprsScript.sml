@@ -374,7 +374,7 @@ Proof
     (drule_then strip_assume_tac checker_env_place_info >>
      irule place_type_well_typed_on_defined >> simp[] >> metis_tac[]) >>
   simp[supported_subscript_place_def, supported_place_info_def] >>
-  Cases_on `expr_type be` >> gvs[subscript_type_ok_def, checker_agg_ok_def]
+  Cases_on `expr_type be` >> gvs[subscript_type_ok_def, subscript_vtype_def, checker_agg_ok_def]
   >~ [`ArrayT`] >- metis_tac[supported_place_array_element]
   >> Cases_on `key` >> gvs[] >> BasicProvers.EVERY_CASE_TAC >> gvs[] >>
   metis_tac[supported_place_type_tuple_el]
