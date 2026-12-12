@@ -90,7 +90,8 @@ Definition for_array_expr_endpoint_def:
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
       vv_own c cx (post_value_type c e) sa se em rv vv u /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+      (!ty p. vv = LocatedValue ty p ==>
+        p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       ?v. read_result cx rv em = (INL v,em) /\
         !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -102,7 +103,8 @@ Definition for_array_expr_endpoint_def:
       ptr_buf_ok c e op G u) /\
     (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
       ptr_buf_ok c e p.ptr_operand G u) /\
-    ghost_kept_at lo c es sa G0 tn0 s0 G tn
+    ghost_kept_at lo c es sa G0 tn0 s0 G tn /\
+    ctor_immutable_kept lo (expr_accesses c.ce_modules e) c cx s0 tn0 u tn
 End
 
 Theorem for_array_replay_empty:
