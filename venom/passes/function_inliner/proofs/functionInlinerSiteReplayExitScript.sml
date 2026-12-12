@@ -6,10 +6,364 @@ Ancestors
   frameRawProjection contextRawReachable contextCodegenRel o1LowerDloadOccurrence
   opcodeClass decodeStopReach decodeAbortBlock decodeAbortDefs frameJointTransition
   venomInstructionLookup venomInstProps venomExecSemantics venomExecProofs venomInst venomWf
-  o1PassContract ptrDiscipline unitShapeDefs unitTransformDefs list arithmetic
+  o1PassContract ptrDiscipline unitShapeDefs unitTransformDefs list
   lowerDloadPtrRawReachable o1LowerDloadJointScalar dftGasInvOracleFrame
   functionInlinerSiteRel frameRelocationCleanOperands frameRelocationGuardedValues o1LowerDloadShared
   memLocDefs pointerConfinedDefs venomState words pred_set
+  readWindowTransport finite_map relation arithmetic
+Libs stepInstBaseLib
+
+Triviality inl_decode_map_eval:
+  s.vs_labels = t.vs_labels /\
+  (!v. lookup_var v s = lookup_var (ren v) t) ==>
+  !op. eval_operand op s = eval_operand (inl_map_operand ren op) t
+Proof
+  strip_tac >> Cases >> simp[eval_operand_def, inl_map_operand_def]
+QED
+
+Triviality inl_decode_renamed_step:
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+  j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped ren i j /\ j.inst_outputs = MAP ren i.inst_outputs /\
+  INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
+  (!v. lookup_var v s = lookup_var (ren v) t) /\
+  step_inst_base i s = OK s' ==>
+  ?t'. step_inst_base j t = OK t' /\ s'.vs_labels = t'.vs_labels /\
+       !v. lookup_var v s' = lookup_var (ren v) t'
+Proof
+  strip_tac >>
+  drule_all inl_decode_map_eval >> strip_tac >>
+  Cases_on `i.inst_opcode` >>
+  gvs[pure_decode_opcode_def, operand_only_opcode_def, inl_operands_mapped_def] >>
+  with_opcode_clause fs >>
+  gvs[exec_pure2_def, AllCaseEqs(), LET_THM] >>
+  gvs[exec_pure1_def, exec_pure3_def, AllCaseEqs(), LET_THM] >>
+  fs[update_var_def, lookup_var_def, FLOOKUP_UPDATE, INJ_DEF] >>
+  metis_tac[]
+QED
+
+Triviality inl_decode_renamed_run:
+  !xs ys s t.
+    pure_decode_run xs s /\
+    LIST_REL (\i j. j.inst_opcode = i.inst_opcode /\ inl_operands_mapped ren i j /\
+                     j.inst_outputs = MAP ren i.inst_outputs) xs ys /\
+    INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
+    (!v. lookup_var v s = lookup_var (ren v) t) ==>
+    pure_decode_run ys t
+Proof
+  Induct >- simp[pure_decode_run_def] >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  fs[LIST_REL_CONS1] >>
+  rename1 `pure_decode_run (i::xs) s` >>
+  rename1 `inl_operands_mapped ren i j` >>
+  qpat_x_assum `pure_decode_run (_::_) _`
+    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
+  >- (once_rewrite_tac[pure_decode_run_def] >> disj1_tac >>
+      irule read_window_paired_fault >>
+      qexistsl_tac [`i`, `s`] >> simp[inl_operands_mapped_def] >>
+      gvs[inl_operands_mapped_def, LIST_REL_EL_EQN, EL_MAP] >>
+      metis_tac[inl_decode_map_eval]) >>
+  pop_assum (fn th =>
+    assume_tac (CONJUNCT1 th) >>
+    strip_assume_tac (CONJUNCT2 th)) >>
+  drule_all inl_decode_renamed_step >>
+  disch_then (qx_choose_then `next` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  once_rewrite_tac[pure_decode_run_def] >> disj2_tac >>
+  simp[] >>
+  first_x_assum irule >> simp[] >> qexists_tac `s' with vs_inst_idx := SUC s.vs_inst_idx` >>
+  fs[lookup_var_def]
+QED
+
+Triviality inl_decode_operand_member:
+  MEM (Var w) (MAP (inl_map_operand ren) ops) <=>
+    ?v. MEM (Var v) ops /\ w = ren v
+Proof
+  simp[MEM_MAP] >> eq_tac >> strip_tac
+  >- (Cases_on `y` >> fs[inl_map_operand_def] >> metis_tac[]) >>
+  qexists_tac `Var v` >> simp[inl_map_operand_def]
+QED
+
+Triviality inl_decode_writes_between:
+  INJ ren UNIV UNIV /\ lo <= hi /\
+  (!i. lo <= i /\ i < hi ==>
+       i < LENGTH xs /\ off + i < LENGTH ys /\
+       (EL (off + i) ys).inst_outputs = MAP ren (EL i xs).inst_outputs) ==>
+  (writes_between ys (ren v) (off + lo) (off + hi) <=>
+   writes_between xs v lo hi)
+Proof
+  strip_tac >> simp[writes_between_def] >> eq_tac
+  >- (strip_tac >>
+      qabbrev_tac `q = i - off` >>
+      `i = off + q /\ lo <= q /\ q < hi` by (fs[Abbr `q`] >> decide_tac) >>
+      qpat_x_assum `i = off + q` SUBST_ALL_TAC >>
+      qpat_x_assum `!i. lo <= i /\ i < hi ==> _`
+        (drule_all_then strip_assume_tac) >>
+      qexists_tac `q` >> simp[] >>
+      fs[MEM_MAP, INJ_DEF] >> metis_tac[]) >>
+  strip_tac >> qexists_tac `off + i` >>
+  qpat_x_assum `!i. lo <= i /\ i < hi ==> _` (drule_all_then strip_assume_tac) >>
+  simp[MEM_MAP] >> qexists_tac `v` >> simp[]
+QED
+
+Triviality inl_decode_mapped_dda_path:
+  (!i j. pure_dda_step xs i j /\ i <= m /\
+         (pure_decode_opcode (EL i xs).inst_opcode \/
+          MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+         pure_dda_step ys (off + i) (off + j)) ==>
+  !i j. RTC (pure_dda_step xs) i j ==> i <= m /\
+        (pure_decode_opcode (EL i xs).inst_opcode \/
+         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    j <= m /\
+    (pure_decode_opcode (EL j xs).inst_opcode \/
+     MEM (EL j xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+    RTC (pure_dda_step ys) (off + i) (off + j)
+Proof
+  strip_tac >> ho_match_mp_tac RTC_INDUCT >> simp_tac bool_ss [RTC_REFL] >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rename1 `pure_dda_step xs i h` >>
+  `h <= m /\ pure_decode_opcode (EL h xs).inst_opcode` by fs[pure_dda_step_def] >>
+  qpat_x_assum `_ /\ _ ==> _ /\ _ /\ RTC _ _ _`
+    (fn th => mp_tac th >> impl_tac >- simp[] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `!i j. pure_dda_step xs i j /\ _ ==> _`
+    (qspecl_then [`i`, `h`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  rpt conj_tac >- first_assum ACCEPT_TAC >- first_assum ACCEPT_TAC >>
+  irule (CONJUNCT2 (SPEC_ALL RTC_RULES)) >> qexists_tac `off + h` >> simp[]
+QED
+
+Triviality inl_decode_mapped_anchors:
+  INJ ren UNIV UNIV /\ m < LENGTH xs /\ off + m < LENGTH ys /\
+  (!i. i <= m ==>
+    (EL (off + i) ys).inst_outputs = MAP ren (EL i xs).inst_outputs /\
+    ((pure_decode_opcode (EL i xs).inst_opcode \/
+      MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+     (EL (off + i) ys).inst_opcode = (EL i xs).inst_opcode /\
+     inl_operands_mapped ren (EL i xs) (EL (off + i) ys))) ==>
+  !k p v. anchored_before xs k p v ==> k <= m /\ p <= m /\
+          MEM (EL k xs).inst_opcode [MLOAD; ILOAD; SHA3] ==>
+          anchored_before ys (off + k) (off + p) (ren v)
+Proof
+  strip_tac >>
+  `!l h v. l <= h /\ h <= m ==>
+     (writes_between ys (ren v) (off + l) (off + h) <=>
+      writes_between xs v l h)` by
+    (rpt strip_tac >> irule inl_decode_writes_between >> simp[] >>
+     rpt strip_tac >>
+     `i <= m /\ i < LENGTH xs /\ off + i < LENGTH ys` by decide_tac >>
+     simp[]) >>
+  `!i j. pure_dda_step xs i j /\ i <= m /\
+    (pure_decode_opcode (EL i xs).inst_opcode \/
+     MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+    pure_dda_step ys (off + i) (off + j)` by
+    (simp[pure_dda_step_def] >> rpt gen_tac >>
+     disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
+     `j <= m /\ SUC j <= i /\ off + i < LENGTH ys` by decide_tac >>
+     `(EL (off + j) ys).inst_opcode = (EL j xs).inst_opcode /\
+       (EL (off + j) ys).inst_outputs = MAP ren (EL j xs).inst_outputs` by metis_tac[] >>
+     `!v. ~writes_between xs v (SUC j) i ==>
+       ~writes_between ys (ren v) (SUC (off + j)) (off + i)` by
+       (`SUC (off + j) = off + SUC j` by decide_tac >> metis_tac[]) >>
+     `inl_operands_mapped ren (EL i xs) (EL (off + i) ys)` by
+       (qpat_x_assum `!i. i <= m ==> _` (qspec_then `i` mp_tac) >>
+        fs[MEM] >> metis_tac[]) >>
+     simp[] >> qexists_tac `ren v` >>
+     fs[inl_operands_mapped_def, MEM_MAP, inl_decode_operand_member] >>
+     metis_tac[]) >>
+  qsuff_tac `!src k p v. anchored_before src k p v ==>
+    src = xs /\ k <= m /\ p <= m /\ MEM (EL k src).inst_opcode [MLOAD; ILOAD; SHA3] ==>
+    anchored_before ys (off + k) (off + p) (ren v)`
+  >- metis_tac[] >>
+  ho_match_mp_tac anchored_before_ind >>
+  rpt conj_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `src = xs` SUBST_ALL_TAC
+  >- (rename1 `u <= j` >>
+      `j <= m` by decide_tac >>
+      `pure_decode_opcode (EL j xs).inst_opcode \/
+       MEM (EL j xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` by
+         (fs[MEM] >> metis_tac[]) >>
+      drule inl_decode_mapped_dda_path >>
+      disch_then (qspecl_then [`j`, `u`] mp_tac) >>
+      asm_rewrite_tac[] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      `(EL (off + j) ys).inst_opcode = (EL j xs).inst_opcode` by metis_tac[] >>
+      `MEM (Var (ren v)) (EL (off + u) ys).inst_operands` by
+        (`inl_operands_mapped ren (EL u xs) (EL (off + u) ys)` by metis_tac[] >>
+         fs[inl_operands_mapped_def, inl_decode_operand_member] >>
+         qexists_tac `v` >> simp[]) >>
+      `MIN (off + u) (off + p) = off + MIN u p /\
+       MAX (off + u) (off + p) = off + MAX u p` by simp[MIN_DEF, MAX_DEF] >>
+      `MIN u p <= MAX u p /\ MAX u p <= m` by fs[MIN_DEF, MAX_DEF] >>
+      `~writes_between ys (ren v) (off + MIN u p) (off + MAX u p)` by metis_tac[] >>
+      irule (CONJUNCT1 anchored_before_rules) >>
+      qexistsl_tac [`off + j`, `off + u`] >>
+      asm_rewrite_tac[] >> simp[]) >>
+  irule (CONJUNCT2 anchored_before_rules) >>
+  rename1 `d < MIN k p` >>
+  qexists_tac `off + d` >>
+  `d < k /\ d < p /\ d <= m /\ SUC d <= p` by (fs[MIN_DEF] >> decide_tac) >>
+  `(EL (off + d) ys).inst_opcode = (EL d xs).inst_opcode /\
+    inl_operands_mapped ren (EL d xs) (EL (off + d) ys) /\
+    (EL (off + d) ys).inst_outputs = MAP ren (EL d xs).inst_outputs` by metis_tac[] >>
+  `MEM (ren v) (EL (off + d) ys).inst_outputs` by (simp[MEM_MAP] >> metis_tac[]) >>
+  `~writes_between ys (ren v) (SUC (off + d)) (off + p)` by
+    (`SUC (off + d) = off + SUC d` by decide_tac >> metis_tac[]) >>
+  simp[MIN_DEF] >>
+  rpt strip_tac >>
+  `(EL (d + off) ys).inst_operands = MAP (inl_map_operand ren) (EL d xs).inst_operands` by
+    fs[inl_operands_mapped_def] >>
+  qpat_x_assum `MEM (Var w) (EL (d + off) ys).inst_operands` mp_tac >>
+  asm_simp_tac (srw_ss()) [inl_decode_operand_member] >>
+  disch_then (qx_choose_then `u` strip_assume_tac) >>
+  qpat_assum `!v. MEM (Var v) (EL d xs).inst_operands ==> _`
+    (qspec_then `u` mp_tac) >> asm_rewrite_tac[] >>
+  metis_tac[ADD_COMM]
+QED
+
+Triviality inl_decode_renamed_window:
+  read_window_anchored xs k m /\ INJ ren UNIV UNIV /\ off + m < LENGTH ys /\
+  (!i. i <= m ==>
+    (EL (off + i) ys).inst_outputs = MAP ren (EL i xs).inst_outputs /\
+    ((pure_decode_opcode (EL i xs).inst_opcode \/
+      MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+     (EL (off + i) ys).inst_opcode = (EL i xs).inst_opcode /\
+     inl_operands_mapped ren (EL i xs) (EL (off + i) ys))) ==>
+  read_window_anchored ys (off + k) (off + m)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `read_window_anchored _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [read_window_anchored_def]) >>
+  `k <= m` by decide_tac >>
+  `(EL (off + k) ys).inst_opcode = (EL k xs).inst_opcode /\
+    (EL (off + m) ys).inst_opcode = ASSERT` by
+    (qpat_assum `!i. i <= m ==> _` (fn th =>
+       mp_tac (Q.SPEC `k` th) >> mp_tac (Q.SPEC `m` th)) >> fs[MEM] >> metis_tac[]) >>
+  simp[read_window_anchored_def] >> conj_tac >- fs[MEM] >>
+  gen_tac >> strip_tac >>
+  qabbrev_tac `q = p - off` >>
+  `p = off + q /\ k < q /\ q <= m` by (fs[Abbr `q`] >> decide_tac) >>
+  qpat_x_assum `p = off + q` SUBST_ALL_TAC >>
+  qpat_assum `!p. k < p /\ p <= m ==> _` (drule_all_then (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `(EL (off + q) ys).inst_opcode = (EL q xs).inst_opcode /\
+    (EL (off + q) ys).inst_operands = MAP (inl_map_operand ren) (EL q xs).inst_operands` by
+    (qpat_assum `!i. i <= m ==> _` (qspec_then `q` mp_tac) >>
+     simp[inl_operands_mapped_def, MEM] >> metis_tac[]) >>
+  asm_rewrite_tac[] >> simp[inl_decode_operand_member, PULL_EXISTS] >>
+  rpt strip_tac >>
+  rename1 `MEM (Var v) (EL q xs).inst_operands` >>
+  qpat_assum `!v. MEM (Var v) (EL q xs).inst_operands ==> _`
+    (drule_then (DISJ_CASES_THEN strip_assume_tac))
+  >- (disj1_tac >> qexists_tac `off + i` >>
+      `i <= m` by decide_tac >>
+      `(EL (off + i) ys).inst_outputs = MAP ren (EL i xs).inst_outputs` by
+        (qpat_assum `!i. i <= m ==> _` (qspec_then `i` mp_tac) >> simp[]) >>
+      simp[MEM_MAP] >> metis_tac[]) >>
+  disj2_tac >>
+  `anchored_before ys (off + k) (off + q) (ren v)` by
+    (mp_tac (Q.INST [`xs` |-> `xs`, `ys` |-> `ys`, `m` |-> `m`,
+       `off` |-> `off`, `ren` |-> `ren`] inl_decode_mapped_anchors) >>
+     impl_tac >- asm_rewrite_tac[] >>
+     disch_then (qspecl_then [`k`, `q`, `v`] mp_tac) >> fs[MEM]) >>
+  fs[]
+QED
+
+Triviality inl_decode_renamed_slice:
+  k + n <= LENGTH xs /\ off + k + n <= LENGTH ys /\
+  (!i. k <= i /\ i < k + n ==>
+    (EL (off + i) ys).inst_opcode = (EL i xs).inst_opcode /\
+    inl_operands_mapped ren (EL i xs) (EL (off + i) ys) /\
+    (EL (off + i) ys).inst_outputs = MAP ren (EL i xs).inst_outputs) /\
+  INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
+  (!v. lookup_var v s = lookup_var (ren v) t) /\
+  pure_decode_run (TAKE n (DROP k xs)) s ==>
+  pure_decode_run (TAKE n (DROP (off + k) ys)) t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  irule inl_decode_renamed_run >> simp[] >>
+  qexistsl_tac [`ren`, `s`, `TAKE n (DROP k xs)`] >>
+  simp[LIST_REL_EL_EQN, LENGTH_TAKE_EQ, MIN_DEF] >>
+  qx_gen_tac `x` >> strip_tac >>
+  `k <= k + x /\ k + x < k + n` by decide_tac >>
+  qpat_assum `!i. k <= i /\ i < k + n ==> _` (drule_all_then strip_assume_tac) >>
+  `x + (k + off) < LENGTH ys /\ x + k < LENGTH xs /\
+    x + (k + off) = off + (k + x) /\ x + k = k + x` by decide_tac >>
+  asm_simp_tac bool_ss [EL_TAKE, EL_DROP]
+QED
+
+Theorem inl_decode_renamed_read:
+  read_window_anchored bb.bb_instructions k m /\
+  t.vs_inst_idx = off + k /\ off + m < LENGTH tb.bb_instructions /\
+  (!i. i <= m ==>
+    (EL (off + i) tb.bb_instructions).inst_outputs =
+      MAP ren (EL i bb.bb_instructions).inst_outputs /\
+    ((pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
+      MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+     (EL (off + i) tb.bb_instructions).inst_opcode = (EL i bb.bb_instructions).inst_opcode /\
+     inl_operands_mapped ren (EL i bb.bb_instructions) (EL (off + i) tb.bb_instructions))) /\
+  INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
+  (!v. lookup_var v s = lookup_var (ren v) t) /\
+  step_inst_base (EL k bb.bb_instructions) s = OK s' /\
+  (EL k bb.bb_instructions).inst_outputs = [out] /\
+  (!v. pure_decode_run (TAKE (m - k) (DROP (SUC k) bb.bb_instructions))
+          (update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx)) ==>
+  decode_abort_prefix_at tb t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_decode_renamed_window >> strip_tac >>
+  qpat_assum `read_window_anchored bb.bb_instructions k m`
+    (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [read_window_anchored_def]) >>
+  qpat_assum `read_window_anchored tb.bb_instructions (off + k) (off + m)`
+    (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [read_window_anchored_def]) >>
+  `off + k < LENGTH tb.bb_instructions /\ k <= m` by
+    metis_tac[LESS_TRANS, LESS_IMP_LESS_OR_EQ] >>
+  qabbrev_tac `i = EL k bb.bb_instructions` >>
+  qabbrev_tac `j = EL (off + k) tb.bb_instructions` >>
+  `j.inst_opcode = i.inst_opcode /\ inl_operands_mapped ren i j /\
+    j.inst_outputs = [ren out]` by
+    (qpat_assum `!i. i <= m ==> _` (qspec_then `k` mp_tac) >>
+     fs[Abbr `i`, Abbr `j`, MEM] >> metis_tac[]) >>
+  `LIST_REL (\op op'. eval_operand op s = eval_operand op' t)
+    i.inst_operands j.inst_operands` by
+    (drule_all inl_decode_map_eval >> strip_tac >>
+     fs[inl_operands_mapped_def, LIST_REL_EL_EQN, EL_MAP]) >>
+  `?t'. step_inst_base j t = OK t'` by
+    (irule read_window_paired_step_ok >> simp[] >>
+     qexistsl_tac [`i`, `s`, `s'`] >> fs[MEM, Abbr `i`, Abbr `j`]) >>
+  `?x. s' = update_var out x s` by
+    (irule decode_read_step_result >> qexists_tac `i` >> fs[Abbr `i`]) >>
+  `?y. t' = update_var (ren out) y t` by
+    (irule decode_read_step_result >> qexists_tac `j` >> fs[Abbr `j`]) >>
+  qpat_x_assum `s' = _` SUBST_ALL_TAC >>
+  qpat_x_assum `t' = _` SUBST_ALL_TAC >>
+  `MEM (EL (off + k) tb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
+    metis_tac[markerTheory.Abbrev_def] >>
+  asm_rewrite_tac[decode_abort_prefix_at_def] >>
+  qexistsl_tac [`off + m`, `update_var (ren out) y t`, `ren out`] >>
+  qpat_x_assum `Abbrev (j = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  asm_rewrite_tac[] >>
+  gen_tac >>
+  `SUC (off + k) = off + SUC k /\ off + m - (off + k) = m - k` by (pure_rewrite_tac[SUB_PLUS, ADD_SUB2, ADD_CLAUSES] >> simp[]) >>
+  asm_rewrite_tac[] >>
+  `(m - k) + k = m` by metis_tac[SUB_ADD] >>
+  `k + (m - k) = m` by metis_tac[ADD_COMM] >>
+  `SUC k + (m - k) = SUC m /\ off + SUC k + (m - k) = SUC (off + m)` by
+    (pure_rewrite_tac[GSYM ADD_ASSOC, ADD_CLAUSES] >> asm_rewrite_tac[]) >>
+  irule inl_decode_renamed_slice >>
+  conj_tac >- (asm_rewrite_tac[] >> simp[LESS_EQ]) >>
+  qexistsl_tac [`ren`, `update_var out v (update_var out x s) with vs_inst_idx := SUC s.vs_inst_idx`,
+               `bb.bb_instructions`] >>
+  asm_rewrite_tac[] >>
+  simp[update_var_def, lookup_var_def, FLOOKUP_UPDATE, INJ_DEF, LESS_EQ] >>
+  conj_tac
+  >- (fs[lookup_var_def, INJ_DEF] >> metis_tac[]) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rename1 `SUC k <= q` >>
+  `k < q /\ q <= m` by simp[LESS_EQ] >>
+  qpat_assum `!i. k < i /\ i <= m ==> _` (qspec_then `q` mp_tac) >>
+  qpat_assum `!i. i <= m ==> _` (qspec_then `q` mp_tac) >>
+  simp[inl_operands_mapped_def] >> metis_tac[]
+QED
 
 (* An INVOKE endpoint is represented at the instruction that actually halts
    or aborts, since finite_step_invoke_exit propagates the result unchanged. *)
