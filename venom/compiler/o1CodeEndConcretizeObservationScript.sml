@@ -14,7 +14,7 @@ Ancestors
   ptrDiscipline unitShapeDefs passSharedDefs unitLabelMapIdentity
   concretizePtrParamSupport finite_map pred_set
   concretizePtrPairedFields lowerDloadReachability
-  concretizePtrStagePairedBridge concretizePtrHistoryCoverage
+  concretizePtrStagePairedBridge concretizePtrHistoryCoverage concretizeDecodeCutStop
   concretizePtrCoverageStaticMemReachability concretizePtrChronologicalHistory
   concretizePtrPrefixLedger
 
@@ -115,7 +115,7 @@ Theorem concretize_codecopy_reflect_static:
     (o1_walk_view rpolicy 2) C Ct /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\ o1_inv D 2 C vs /\
-  max_live_eom Ct = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  max_live_eom Ct = SOME eom /\ eom < 2 ** 254 /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   raw_reachable vs Ct ft j t /\
   j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
   code_end_var ft x /\ eval_operand (Var x) t = SOME w ==>
@@ -145,21 +145,33 @@ Proof
   `!ht at. ptr_chrono_history vs Ct ht at ==>
      (?h a done tokens registry births PT TG saved entries H calls ws.
        ptr_paired_prefix R lp positions lo vs C Ct h a ht at done tokens registry births PT TG saved entries H calls ws /\
+       EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                              (EL n h).po_fn (EL n h).po_state) done /\
+       frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
        a.po_inst.inst_opcode <> NOP /\
        at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
      (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
        revert_forward_pair bb i j /\
-       i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j)` by
+       i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+     (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+       pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+       EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))` by
     (match_mp_tac ptr_paired_history_coverage >> rpt conj_tac
      >~ [`ptr_chrono_step`]
      >- (rpt strip_tac >> drule_all ptr_paired_universal_extension_static >>
-         disch_then ACCEPT_TAC) >>
+         disch_then ACCEPT_TAC)
+     >~ [`decode_stop _ _ _ _`]
+     >- (rpt strip_tac >>
+         `!n. max_live_eom Ct = SOME n ==> n < 2 ** 254` by fs[] >>
+         drule_all ptr_paired_prefix_decode_stop_relocated >> simp[]) >>
      fs[EVERY_MEM] >> metis_tac[]) >>
   drule ptr_raw_reachable_frame >> strip_tac >>
   drule ptr_reachable_has_chrono_history >> strip_tac >>
   qpat_x_assum `!ht at. _` drule >> strip_tac
-  >- suspend "paired" >>
-  suspend "corridor"
+  >- suspend "paired"
+  >- suspend "corridor" >>
+  suspend "decode_tail"
 QED
 
 Resume concretize_codecopy_reflect_static[paired]:
@@ -214,6 +226,18 @@ Resume concretize_codecopy_reflect_static[corridor]:
   drule_all ld_revert_pair_suffix_opcode >> simp[]
 QED
 
+Resume concretize_codecopy_reflect_static[decode_tail]:
+  markerLib.RESUME_TAC >> rpt disch_tac >>
+  gvs[ptr_observe_def] >>
+  `active_inst ft j t` by metis_tac[contextRawReachableTheory.raw_reachable_active] >>
+  `MEM ft Ct.ctx_functions` by metis_tac[ptr_frame_context_membership] >>
+  `ALL_DISTINCT (fn_labels ft)` by fs[EVERY_MEM] >>
+  drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
+  drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
+QED
+
 Finalise concretize_codecopy_reflect_static
 
 Theorem concretize_codecopy_reflect:
@@ -221,7 +245,7 @@ Theorem concretize_codecopy_reflect:
     (o1_walk_view rpolicy 2) C Ct /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\ o1_inv D 2 C vs /\
   ~ctx_has_dalloca C /\
-  max_live_eom Ct = SOME eom /\ raw_reachable vs Ct ft j t /\
+  max_live_eom Ct = SOME eom /\ eom < 2 ** 254 /\ raw_reachable vs Ct ft j t /\
   j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
   code_end_var ft x /\ eval_operand (Var x) t = SOME w ==>
   ?f i s. raw_reachable vs C f i s /\ i.inst_opcode = CODECOPY /\

@@ -1,5 +1,6 @@
 Theory concretizePtrCurrentObservation
 Ancestors
+  concretizePtrDecodeCut
   concretizePtrCurrentRangeTransport concretizePtrObservationInterface concretizePtrStageBounds
   concretizePtrForwardingTransport concretizePtrPairedPrefix
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
@@ -58,13 +59,17 @@ Theorem ptr_paired_current_static_bound_static:
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom Ct = SOME eom /\
+  eom < 2 ** 254 /\
   LIST_REL (ptr_paired_code R lp positions) C.ctx_functions Ct.ctx_functions /\
   ptr_stage_placements Ct positions /\
   ptr_paired_prefix R lp positions lo vs C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   in_revert_forward at.po_fn at.po_state \/
+  decode_read_at at.po_fn at.po_inst at.po_state \/
   (!off len.
     MEM (off,len) (source_memory_read_ranges at.po_inst at.po_state ++
                   source_memory_write_ranges at.po_inst at.po_state) ==>
@@ -93,6 +98,22 @@ Proof
   `active_inst a.po_fn a.po_inst a.po_state` by
     (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
+  >- (Cases_on `MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+      >- (disj1_tac >>
+          `!n. max_live_eom Ct = SOME n ==> n < 2 ** 254` by fs[] >>
+          drule ptr_paired_prefix_memory >> strip_tac >>
+          drule_all ptr_paired_decode_cursor_read >> simp[]) >>
+      disj2_tac >>
+      mp_tac (Q.INST [`G` |-> `a.po_prov`, `tn` |-> `a.po_taint`,
+        `fn` |-> `a.po_fn`, `inst` |-> `a.po_inst`, `s` |-> `a.po_state`]
+        decodeStopReachTheory.decode_frame_window) >>
+      impl_tac >- simp[] >>
+      strip_tac >>
+      gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def,
+          source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
+  disj2_tac >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[lookup_block_MEM, MEM_EL]) >>
   `inst_wf a.po_inst /\ fn_shape_ok a.po_fn` by
@@ -222,13 +243,17 @@ Theorem ptr_paired_current_static_bound:
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom Ct = SOME eom /\
+  eom < 2 ** 254 /\
   LIST_REL (ptr_paired_code R lp positions) C.ctx_functions Ct.ctx_functions /\
   ptr_stage_placements Ct positions /\
   ptr_paired_prefix R lp positions lo vs C Ct
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   in_revert_forward at.po_fn at.po_state \/
+  decode_read_at at.po_fn at.po_inst at.po_state \/
   (!off len.
     MEM (off,len) (source_memory_read_ranges at.po_inst at.po_state ++
                   source_memory_write_ranges at.po_inst at.po_state) ==>
