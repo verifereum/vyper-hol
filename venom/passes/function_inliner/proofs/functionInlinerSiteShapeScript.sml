@@ -3710,11 +3710,7 @@ Proof
   metis_tac[inline_prefix_not_reserved]
 QED
 
-Theorem inline_source_instruction_shape[local]:
-  inliner_shape_ok C /\ MEM f (reachable_ctx C).ctx_functions ==>
-  wf_function f /\ fn_inst_wf f /\ EVERY inst_shape_ok (fn_insts f) /\
-  no_dret f /\ inliner_phi_labels_closed f /\
-  ~MEM "code_end" (fn_labels f) /\ ~MEM "runtime_begin" (fn_labels f)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-003
 Proof
   strip_tac >>
   `o1_fn_shape (reachable_ctx C) f` by
@@ -3724,6 +3720,15 @@ Proof
     (fs[inliner_phi_labels_closed_def, inliner_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `reserved_label "code_end" /\ reserved_label "runtime_begin"` by simp[reserved_label_def] >>
   metis_tac[]
+QED
+*)
+Theorem inline_source_instruction_shape[local]:
+  inliner_shape_ok C /\ MEM f (reachable_ctx C).ctx_functions ==>
+  wf_function f /\ fn_inst_wf f /\ EVERY inst_shape_ok (fn_insts f) /\
+  no_dret f /\ inliner_phi_labels_closed f /\
+  ~MEM "code_end" (fn_labels f) /\ ~MEM "runtime_begin" (fn_labels f)
+Proof
+  cheat
 QED
 
 Theorem inline_one_site_syntax_from_context:

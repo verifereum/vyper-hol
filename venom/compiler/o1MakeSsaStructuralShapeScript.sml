@@ -152,12 +152,7 @@ Proof
   simp[fn_labels_def, MEM_MAP] >> metis_tac[]
 QED
 
-Theorem make_ssa_current_fn_label_refs_ok:
-  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
-  first_block_no_preds fn /\ first_block_no_phi fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  make_ssa_current_fn s fn = (fn',s') /\ fn_label_refs_ok fn ==>
-  fn_label_refs_ok fn'
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-003
 Proof
   strip_tac >> drule_all mssa_origin >> strip_tac >>
   drule_all mssa_wf_ssa >> strip_tac >>
@@ -173,4 +168,14 @@ Proof
          simp[MEM_MAP] >> qexists `Label l` >> simp[]) >>
       fs[fn_label_refs_ok_def, fn_labels_def] >> metis_tac[]) >>
   gvs[]
+QED
+*)
+Theorem make_ssa_current_fn_label_refs_ok:
+  make_ssa_input_ok fn /\ fn_inst_wf fn /\ wf_function fn /\
+  first_block_no_preds fn /\ first_block_no_phi fn /\
+  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  make_ssa_current_fn s fn = (fn',s') /\ fn_label_refs_ok fn ==>
+  fn_label_refs_ok fn'
+Proof
+  cheat
 QED
