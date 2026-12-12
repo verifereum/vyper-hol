@@ -279,12 +279,59 @@ Proof
   simp[set_var_taint_def, Excl "consume_create_outcome_eq"]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem concretize_create_local_complete_headroom_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY wf_function C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
+  joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
+  EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
+  EL c es = SOME (OriginOrdinary fuel post) /\
+  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
+    (birth::ids) ((rp,rv)::anns) /\
+  (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
+  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  ~joint_read_exempt (EL c (q0::qs)) /\
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  relocation_env s t /\ relocation_reader_context s t /\
+  local_rel (\u. F)
+    (guarded_ptr (retpc_var fn)
+      (activation_lookup (0:num) (concretize_positions C')
+        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
+    (guarded_bytes (retpc_var fn) rv tn)
+    (joint_relocation_demand lo (concretize_positions C') q0 es qs c)
+    concretize_local_obs s t /\
+  concretize_supplement D tn s t /\
+  relocation_taint_le (joint_relocation_demand lo (concretize_positions C') q0 es qs c) tn un /\
+  MEM inst.inst_opcode [CREATE; CREATE2] ==>
+  ?tpost. step_inst_base inst t = OK tpost /\
+    local_rel (\u. F)
+      (guarded_ptr (retpc_var fn)
+        (activation_lookup (0:num) (concretize_positions C')
+          (birth::ids) (fn::MAP (\f. f.cf_fn) stk))
+        (origin_set rv inst.inst_outputs NONE))
+      (guarded_bytes (retpc_var fn) (origin_set rv inst.inst_outputs NONE)
+        (step_taint inst s post tn))
+      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
+      concretize_local_obs post tpost /\
+    concretize_supplement D (step_taint inst s post tn) post tpost /\
+    relocation_taint_le (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
+      (step_taint inst s post tn) (step_taint inst t tpost un) /\
+    relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
   strip_tac >> drule_all joint_trace_edge_at >> strip_tac >> gnvs[] >>
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
   `step_inst_base inst s = OK post` by
     (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
@@ -340,54 +387,6 @@ Proof
   (conj_tac >- suspend "taint") >>
   suspend "environment")
 QED
-*)
-Theorem concretize_create_local_complete_headroom_static:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
-  EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
-  EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
-  EL c es = SOME (OriginOrdinary fuel post) /\
-  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
-    (birth::ids) ((rp,rv)::anns) /\
-  (~ctx_has_dalloca C ==> resolved_complete (EL c (q0::qs)) ((rp,rv)::anns)) /\
-  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  ~joint_read_exempt (EL c (q0::qs)) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  relocation_env s t /\ relocation_reader_context s t /\
-  local_rel (\u. F)
-    (guarded_ptr (retpc_var fn)
-      (activation_lookup (0:num) (concretize_positions C')
-        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
-    (guarded_bytes (retpc_var fn) rv tn)
-    (joint_relocation_demand lo (concretize_positions C') q0 es qs c)
-    concretize_local_obs s t /\
-  concretize_supplement D tn s t /\
-  relocation_taint_le (joint_relocation_demand lo (concretize_positions C') q0 es qs c) tn un /\
-  MEM inst.inst_opcode [CREATE; CREATE2] ==>
-  ?tpost. step_inst_base inst t = OK tpost /\
-    local_rel (\u. F)
-      (guarded_ptr (retpc_var fn)
-        (activation_lookup (0:num) (concretize_positions C')
-          (birth::ids) (fn::MAP (\f. f.cf_fn) stk))
-        (origin_set rv inst.inst_outputs NONE))
-      (guarded_bytes (retpc_var fn) (origin_set rv inst.inst_outputs NONE)
-        (step_taint inst s post tn))
-      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      concretize_local_obs post tpost /\
-    concretize_supplement D (step_taint inst s post tn) post tpost /\
-    relocation_taint_le (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      (step_taint inst s post tn) (step_taint inst t tpost un) /\
-    relocation_env post tpost /\ relocation_reader_context post tpost
-Proof
-  cheat
-QED
-(* Parent proof temporarily admitted for W1 repin break count
 Resume concretize_create_local_complete_headroom_static[read]:
   markerLib.RESUME_TAC >> (simp[read_memory_def] >> irule listTheory.LIST_EQ >>
   simp[LENGTH_TAKE_EQ, LENGTH_APPEND, LENGTH_DROP] >>
@@ -403,22 +402,16 @@ Resume concretize_create_local_complete_headroom_static[read]:
   gvs[rich_listTheory.EL_APPEND1, rich_listTheory.EL_APPEND2,
       LENGTH_DROP, rich_listTheory.EL_DROP, rich_listTheory.EL_REPLICATE])
 QED
-*)
-(* Parent proof temporarily admitted for W1 repin break count
 Resume concretize_create_local_complete_headroom_static[target]:
   markerLib.RESUME_TAC >> (pure_once_rewrite_tac[step_inst_base_def] >>
   `~t.vs_call_ctx.cc_static` by (fs[relocation_env_def] >> metis_tac[]) >>
   gvs[MEM] >> simp[] >> metis_tac[listTheory.MEM])
 QED
-*)
-(* Parent proof temporarily admitted for W1 repin break count
 Resume concretize_create_local_complete_headroom_static[environment]:
   markerLib.RESUME_TAC >> (drule create_execution_fields >> strip_tac >>
   rev_drule create_execution_fields >> strip_tac >>
   fs[relocation_env_def, relocation_reader_context_def])
 QED
-*)
-(* Parent proof temporarily admitted for W1 repin break count
 Resume concretize_create_local_complete_headroom_static[taint]:
   markerLib.RESUME_TAC >> (
   drule create_execution_fields >> strip_tac >>
@@ -439,10 +432,7 @@ Resume concretize_create_local_complete_headroom_static[taint]:
       simp[demand_taint_def] >> metis_tac[]) >>
   gen_tac >> IF_CASES_TAC >> fs[])
 QED
-*)
-(* Parent proof temporarily admitted for W1 repin break count
 Finalise concretize_create_local_complete_headroom_static
-*)
 
 Theorem concretize_create_local_complete:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

@@ -142,7 +142,16 @@ Definition layout_ret_endpoint_def:
     ret.iret_adopt_fmp = NONE /\ ret'.iret_adopt_fmp = NONE
 End
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem layout_ret_endpoint_produce:
+  layout_cut_safe D lo ncut vs0 C q /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
+  ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
+  g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret send ==>
+  ?ret'. step_inst fuel' C' inst t = IntRet ret' t /\ send = s /\
+    layout_ret_endpoint D lo vs0 C C' q0 es qs q g s t ret ret'
 Proof
   strip_tac >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
@@ -159,6 +168,11 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
   `s.vs_labels = t.vs_labels` by fs[relocation_env_def] >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
@@ -167,20 +181,6 @@ Proof
   drule_all layout_ret_execution >>
   disch_then (qspecl_then [`fuel'`, `C'`] strip_assume_tac) >>
   qexists `ret'` >> simp[layout_ret_endpoint_def] >> metis_tac[]
-QED
-*)
-Theorem layout_ret_endpoint_produce:
-  layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
-  g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = RET /\ step_inst fuel C inst s = IntRet ret send ==>
-  ?ret'. step_inst fuel' C' inst t = IntRet ret' t /\ send = s /\
-    layout_ret_endpoint D lo vs0 C C' q0 es qs q g s t ret ret'
-Proof
-  cheat
 QED
 
 (* Binding the same clean return vector restores the saved caller variables.

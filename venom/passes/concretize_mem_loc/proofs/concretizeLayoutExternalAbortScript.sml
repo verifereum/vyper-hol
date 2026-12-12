@@ -67,7 +67,20 @@ Proof
    metis_tac[optionTheory.option_nchotomy, optionTheory.NOT_NONE_SOME])]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem layout_external_abort_step:
+  layout_cut_safe D lo ncut vs0 C q /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
+  ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
+  g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
+  g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  step_inst_base inst s = Abort a post ==>
+  ?tpost. step_inst_base inst t = Abort a tpost /\
+    dead_result_rel D (Abort a post) (Abort a tpost) /\
+    layout_scoped_outcome D Ret Entry (INL g) (INL g)
+      (Abort a post) (Abort a tpost)
 Proof
   strip_tac >>
   `layout_ordinary_trace vs0 C q0 es qs q g s /\
@@ -84,6 +97,11 @@ Proof
     fs[layout_ordinary_trace_def] >>
   `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (qpat_x_assum `resolved_config_ok _ _ _` mp_tac >>
@@ -102,22 +120,4 @@ Proof
   disch_then (drule_at (Pat `step_inst_base _ _ = _`)) >>
   simp[] >> strip_tac >>
   metis_tac[layout_scoped_abort_embedding]
-QED
-*)
-Theorem layout_external_abort_step:
-  layout_cut_safe D lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
-  g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
-  g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
-  step_inst_base inst s = Abort a post ==>
-  ?tpost. step_inst_base inst t = Abort a tpost /\
-    dead_result_rel D (Abort a post) (Abort a tpost) /\
-    layout_scoped_outcome D Ret Entry (INL g) (INL g)
-      (Abort a post) (Abort a tpost)
-Proof
-  cheat
 QED
