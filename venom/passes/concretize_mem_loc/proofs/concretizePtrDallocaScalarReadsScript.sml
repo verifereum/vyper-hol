@@ -44,6 +44,9 @@ Theorem ptr_dalloca_scalar_read_context[local]:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H ws /\
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   MEM a.po_inst.inst_opcode [ILOAD;SLOAD;TLOAD] ==>
   ?op out. at.po_inst = a.po_inst /\
     a.po_inst.inst_operands = [op] /\ a.po_inst.inst_outputs = [out] /\
@@ -62,8 +65,7 @@ Proof
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
   `MEM a.po_fn C.ctx_functions` by (drule concretizePtrOperationalOpcodesTheory.ptr_frame_context_membership >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+    (drule concretizePtrOwnerPathTheory.ptr_owner_frame_active >> simp[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
     (fs[active_inst_def, fn_insts_MEM] >> metis_tac[MEM_EL]) >>
   `inst_wf a.po_inst` by
@@ -74,7 +76,6 @@ Proof
   suspend "discipline"
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume ptr_dalloca_scalar_read_context[discipline]:
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
@@ -86,7 +87,7 @@ Resume ptr_dalloca_scalar_read_context[discipline]:
      rpt (goal_assum (drule_at Any))) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
    access_ok lo a.po_prov a.po_fn a.po_inst a.po_state` by
-    (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `EVERY (\op. ptr_nonopaque_operand a.po_fn op /\ op_prov TG op = NONE /\
@@ -107,10 +108,6 @@ Resume ptr_dalloca_scalar_read_context[discipline]:
     (drule frame_reachable_prov_supported >>
      disch_then (qspec_then `P` mp_tac) >> fs[EVERY_MEM] >> metis_tac[]) >>
   suspend "provenance"
-QED
-*)
-Resume ptr_dalloca_scalar_read_context[discipline]:
-  cheat
 QED
 
 Resume ptr_dalloca_scalar_read_context[provenance]:
@@ -162,6 +159,9 @@ Theorem ptr_dalloca_scalar_read_masks_memory:
   ptr_paired_memory_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H ws /\
   o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ~in_revert_forward a.po_fn a.po_state /\
   (!i. i < lo ==> i IN at.po_taint.t_mem ==> i IN a.po_taint.t_mem) /\
   at.po_taint.t_stor SUBSET a.po_taint.t_stor /\

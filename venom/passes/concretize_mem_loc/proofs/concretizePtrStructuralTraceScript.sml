@@ -385,6 +385,25 @@ Proof
        decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
+Theorem ptr_structural_trace_done_while:
+  ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  q < LENGTH done ==>
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
+    (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
+    (EL (EL q done) h).po_fn (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+  ~decode_stop (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
+    (EL (EL q done) h).po_fn (EL (EL q done) h).po_state
+Proof
+  strip_tac >> conj_tac
+  >- (drule ptr_structural_trace_embedding >> strip_tac >>
+      `EL q done < LENGTH h` by fs[ptr_event_embedding_def, EVERY_EL, EL_APPEND_EQN] >>
+      drule_all ptr_structural_trace_source_while >> simp[]) >>
+  fs[EVERY_EL]
+QED
+
 Theorem ptr_chrono_nop_memory_fields[local]:
   !C a b. ptr_chrono_step C a b ==> a.po_inst.inst_opcode = NOP ==>
     a.po_state.vs_memory = b.po_state.vs_memory /\
