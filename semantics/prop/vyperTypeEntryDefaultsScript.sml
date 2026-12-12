@@ -39,7 +39,13 @@ Proof
   first_x_assum irule >> gvs[check_value_type_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the old proof cannot project argument types and defaults from variable_getter
+Theorem checked_public_getter_args_well_formed:
+  check_contract F layouts addr mods = SOME art /\
+  ALOOKUP mods src = SOME ts /\
+  MEM decl ts /\
+  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
+  dflts = [] /\
+  !arg. MEM arg args ==> well_formed_type (type_env_all_modules mods) (SND arg)
 Proof
   strip_tac >>
   `check_toplevel_decl mods art src decl` by
@@ -47,13 +53,14 @@ Proof
   Cases_on `decl` >> gvs[external_getter_tuple_def]
   >~ [`VariableDecl vis vmut id typ init`]
   >- (Cases_on `vis` >> gvs[external_getter_tuple_def] >>
-      Cases_on `is_ArrayT typ` >> gvs[getter_def] >>
-      pairarg_tac >> gvs[] >>
-      rpt strip_tac >>
+      Cases_on `is_ArrayT typ` >> gvs[variable_getter_def, getter_def] >>
+      pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
+      `assignable_type (type_env_all_modules mods) typ` by
+        (Cases_on `vmut` >> gvs[check_toplevel_decl_def, AllCaseEqs()]) >>
+      Cases_on `vmut` >> gvs[AllCaseEqs()] >>
+      rpt strip_tac >> gvs[] >>
       drule_then irule build_getter_args_well_formed >>
       simp[well_formed_type_def, evaluate_type_def] >>
-      `assignable_type (type_env_all_modules mods) typ` by
-        (Cases_on `vmut` >> gvs[check_toplevel_decl_def]) >>
       Cases_on `typ` >>
       gvs[is_ArrayT_def, ArrayT_type_def, check_value_type_def,
           assignable_type_def, well_formed_type_def]) >>
@@ -63,17 +70,6 @@ Proof
   rpt strip_tac >>
   drule_then irule build_getter_args_well_formed >>
   gvs[check_toplevel_decl_def]
-QED
-*)
-Theorem checked_public_getter_args_well_formed:
-  check_contract F layouts addr mods = SOME art /\
-  ALOOKUP mods src = SOME ts /\
-  MEM decl ts /\
-  external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,body) ==>
-  dflts = [] /\
-  !arg. MEM arg args ==> well_formed_type (type_env_all_modules mods) (SND arg)
-Proof
-  cheat
 QED
 
 
