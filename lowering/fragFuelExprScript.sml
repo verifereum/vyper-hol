@@ -17,6 +17,7 @@ Theory fragFuelExpr
 Ancestors
   fragFuel fragFuelStmtGlue fragFuelContextBase fragFuelContext
   fragFuelExprHelpers fragFuelBuiltins fragFuelAbi fragFuelExprCfn fragFuelBoolChain
+  fragFuelIfExpMerge
   exprLowering exprCallBounds
   compileEnv emitHelper context venomInst pair
 Libs
@@ -233,20 +234,35 @@ val expr_lemmas =
                  "fragFuelBuiltins", "fragFuelLoopUint2str", "fragFuelAbi",
                  "fragFuelExprCfn"];
 
-(* An IfExp is a diamond: JNZ to the two arms, each assigning the fresh
-   result variable and jumping to the exit block. *)
-fun bq lm lf tac =
+(* Sequence one IfExp action, accounting for the blocks in its suffix. *)
+fun bq_bind lm lf tac =
   match_mp_tac (Q.SPECL [lm, lf, `\st:compile_state. T`] fuel_okS_bindQ) >>
   rpt conj_tac
   >- simp[next_stable_def]
   >- simp[]
   >- simp[pred_setTheory.SUBSET_DEF]
   >- tac
-  >> gen_tac >> BETA_TAC
+
+fun bq lm lf tac = bq_bind lm lf tac >> gen_tac >> BETA_TAC
 
 val okS_tac = match_mp_tac fuel_okS_of_ok
+val jmp_okS = okS_tac >> match_mp_tac fuel_ok_emit_inst_jmp >> simp[]
+val block_okS = okS_tac >> MATCH_ACCEPT_TAC fuel_ok_new_block
+val arm_okS = okS_tac >> MATCH_ACCEPT_TAC fuel_ok_compile_ifexp_arm
+val assign_okS = okS_tac >> match_mp_tac fuel_ok_emit_inst >> simp[is_terminator_def]
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem emit_void_jmp[local]:
+  emit_void JMP [Label l] = emit_inst JMP [Label l] []
+Proof
+  simp[emit_void_def, emit_inst_def]
+QED
+
+(* A word result uses a diamond. Reference results route the then arm
+   through a separate block which writes the names allocated on the else edge. *)
+Theorem fuel_ok_compile_expr_body_ifexp[local]:
+  !f g h cenv ty t c a b Wv E.
+    (!c t e Wv E. fuel_ok Wv {} E (f c t e)) ==>
+    fuel_ok Wv {} E (compile_expr_body f g h cenv ty (IfExp t c a b))
 Proof
   rpt strip_tac >>
   PURE_REWRITE_TAC [eta_def compile_expr_body_def, LET_THM] >> BETA_TAC >>
@@ -257,37 +273,49 @@ Proof
   bq `{}` `{}` (okS_tac >> irule fuel_ok_lower_value >>
                 first_assum ACCEPT_TAC) >>
   match_mp_tac fuel_okS_fresh_var >> gen_tac >> BETA_TAC >>
-  bq `{}` `{}` (okS_tac >> simp[fuel_ok_prims]) >>
-  bq `{}` `{}` (okS_tac >> simp[fuel_ok_prims]) >>
-  bq `{}` `{}` (okS_tac >> simp[fuel_ok_prims]) >>
-  rename1 `emit_inst JNZ [_; Label l_then; Label l_else] _` >>
-  rename1 `emit_inst JMP [Label l_exit] []` >>
+  bq_bind `{}` `{}` (okS_tac >> simp[fuel_ok_prims]) >>
+  qx_gen_tac `l_then` >> BETA_TAC >>
+  bq_bind `{}` `{}` (okS_tac >> simp[fuel_ok_prims]) >>
+  qx_gen_tac `l_else` >> BETA_TAC >>
+  bq_bind `{}` `{}` (okS_tac >> simp[fuel_ok_prims]) >>
+  qx_gen_tac `l_exit` >> BETA_TAC >>
   bq `{}` `{l_then; l_else}`
     (okS_tac >> match_mp_tac fuel_ok_emit_inst_jnz >> simp[]) >>
-  bq `{l_then}` `{l_else}` (okS_tac >> MATCH_ACCEPT_TAC fuel_ok_new_block) >>
+  bq `{l_then}` `{l_else}` block_okS >>
   bq `{}` `{l_else}` (okS_tac >> first_assum MATCH_ACCEPT_TAC) >>
-  bq `{}` `{l_else}` (okS_tac >> MATCH_ACCEPT_TAC fuel_ok_compile_ifexp_arm) >>
-  bq `{}` `{l_else}`
-    (okS_tac >> match_mp_tac fuel_ok_emit_inst_any >> simp[is_terminator_def]) >>
-  bq `{}` `{l_else; l_exit}`
-    (okS_tac >> match_mp_tac fuel_ok_emit_inst_jmp >> simp[]) >>
-  bq `{l_else}` `{l_exit}` (okS_tac >> MATCH_ACCEPT_TAC fuel_ok_new_block) >>
-  bq `{}` `{l_exit}` (okS_tac >> first_assum MATCH_ACCEPT_TAC) >>
-  bq `{}` `{l_exit}` (okS_tac >> MATCH_ACCEPT_TAC fuel_ok_compile_ifexp_arm) >>
+  bq `{}` `{l_else}` arm_okS >>
+  bq `{}` `{l_else}` assign_okS >>
+  PURE_REWRITE_TAC [vyperASTTheory.expr_type_def] >>
+  Cases_on `is_word_type t`
+  >- (simp[ifexp_arm_refs_def, pad_refs_def, arithmeticTheory.MAX_DEF,
+           merge_else_edge_def, comp_bind_return] >>
+      bq `{}` `{l_else; l_exit}` jmp_okS >>
+      bq `{l_else}` `{l_exit}` block_okS >>
+      bq `{}` `{l_exit}` (okS_tac >> first_assum MATCH_ACCEPT_TAC) >>
+      bq `{}` `{l_exit}` arm_okS >>
+      bq `{}` `{l_exit}` assign_okS >>
+      bq `{}` `{l_exit}` jmp_okS >>
+      bq `{l_exit}` `{}` block_okS >>
+      okS_tac >> MATCH_ACCEPT_TAC fuel_ok_return) >>
+  simp[] >>
+  bq_bind `{}` `{l_else}` (okS_tac >> simp[fuel_ok_prims]) >>
+  qx_gen_tac `l_merge` >> BETA_TAC >>
+  bq `{}` `{l_else; l_merge; l_exit}` jmp_okS >>
+  bq `{l_else}` `{l_merge; l_exit}` block_okS >>
+  bq `{}` `{l_merge; l_exit}` (okS_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  bq `{}` `{l_merge; l_exit}` arm_okS >>
+  bq `{}` `{l_merge; l_exit}` assign_okS >>
+  okS_tac >> match_mp_tac fuel_ok_merge_else_edge_bind >> gen_tac >> BETA_TAC >>
+  match_mp_tac fuel_ok_of_okS >> qexists_tac `\st. T` >>
+  conj_tac >- simp[] >>
+  simp_tac std_ss [comp_ignore_bind_def, comp_bind_assoc, emit_void_jmp] >>
+  bq `{}` `{l_merge; l_exit}` jmp_okS >>
+  bq `{l_merge}` `{l_exit}` block_okS >>
   bq `{}` `{l_exit}`
-    (okS_tac >> match_mp_tac fuel_ok_emit_inst_any >> simp[is_terminator_def]) >>
-  bq `{}` `{l_exit}`
-    (okS_tac >> match_mp_tac fuel_ok_emit_inst_jmp >> simp[]) >>
-  bq `{l_exit}` `{}` (okS_tac >> MATCH_ACCEPT_TAC fuel_ok_new_block) >>
-  okS_tac >> IF_CASES_TAC >> MATCH_ACCEPT_TAC fuel_ok_return
-QED
-*)
-Theorem fuel_ok_compile_expr_body_ifexp[local]:
-  !f g h cenv ty t c a b Wv E.
-    (!c t e Wv E. fuel_ok Wv {} E (f c t e)) ==>
-    fuel_ok Wv {} E (compile_expr_body f g h cenv ty (IfExp t c a b))
-Proof
-  cheat
+    (okS_tac >> match_mp_tac fuel_ok_merge_then_edge >> simp[]) >>
+  bq `{}` `{l_exit}` jmp_okS >>
+  bq `{l_exit}` `{}` block_okS >>
+  okS_tac >> MATCH_ACCEPT_TAC fuel_ok_return
 QED
 
 val ea = fuel_auto2 expr_lemmas >> simp[is_terminator_def];
