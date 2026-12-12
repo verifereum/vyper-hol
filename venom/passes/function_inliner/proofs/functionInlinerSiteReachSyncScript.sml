@@ -614,7 +614,10 @@ End
 
 Definition inl_reach_aligned_def:
   inl_reach_aligned vs C C' lo D site s t w <=>
-    inl_reach_guarded vs C s /\ inl_reach_active s /\ inl_reach_active t /\
+    inl_reach_guarded vs C s /\
+    inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov
+      s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+    inl_reach_active s /\ inl_reach_active t /\
     inl_site_boundary vs C C' lo D site
       (JointConfig s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn
         s.rc_inst s.rc_state [] FEMPTY [] [])
@@ -647,6 +650,28 @@ Definition inl_reach_aligned_def:
           inl_reach_saved w.rw_sites w.rw_dyn stk U w.rw_suspended t.rc_stack
     | _ => F
 End
+
+Theorem inl_reach_aligned_headroom:
+  inl_reach_aligned vs C C' lo D site s t w /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  inliner_headroom_at C' t.rc_state ==>
+  inliner_headroom_at C s.rc_state
+Proof
+  strip_tac >>
+  qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def]) >>
+  fs[inl_site_boundary_def, inl_R_def, LET_THM, inl_frontier_def,
+     functionInlinerSiteInvTheory.inliner_headroom_at_def] >>
+  qpat_assum `w.rw_frame.if_state = s.rc_state` (fn th =>
+    qpat_x_assum `w.rw_frame.if_state.vs_alloca_next + _ <= _`
+      (assume_tac o REWRITE_RULE [th]) >>
+    qpat_x_assum `w2n w.rw_frame.if_state.vs_fmp <= _`
+      (assume_tac o REWRITE_RULE [th])) >>
+  conj_tac >- decide_tac >>
+  strip_tac >>
+  `ctx_has_dalloca C'` by metis_tac[] >>
+  res_tac >> decide_tac
+QED
 
 Triviality inl_reach_decode_retpc_map:
   inl_site_layout C C' id ist ist' site /\ inl_site_frame_position site f fs a /\
@@ -1037,6 +1062,9 @@ Proof
        inl_reach_zero_param_offsets_def, Abbr`at`] >>
   conj_tac
   >- (simp[] >> metis_tac[guarded_frame_reachable_entry]) >>
+  conj_tac
+  >- (simp[inliner_checked_reachable_def] >>
+      irule frame_reachable_while_entry >> metis_tac[]) >>
   gvs[inl_site_boundary_def] >>
   simp[occurrence_annotation_ok_def, occurrence_allocas_ok_def,
        occurrence_env_ok_def, occurrence_saved_ok_def, entry_taint_def,
