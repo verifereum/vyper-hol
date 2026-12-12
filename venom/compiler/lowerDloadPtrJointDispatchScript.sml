@@ -368,8 +368,11 @@ Proof
   `v IN (set (fn_ir_vars f) DIFF {v | retpc_var f v})` by
     (irule dload_original_nonopaque_operands >> simp[] >> qexists_tac `i` >> simp[]) >>
   `taint_ok f tn i s` by
-    (qpat_assum `ptr_discipline lo C vs` (mp_tac o REWRITE_RULE [ptr_discipline_def]) >>
-     strip_tac >> first_x_assum drule >> simp[]) >>
+    (`~(pure_decode_opcode i.inst_opcode \/
+          MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       simp[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `op_taint tn (Var v) = {}` by
     (drule taint_ok_operand_exclusion >> simp[]) >>
   fs[dyn_floor_def] >>

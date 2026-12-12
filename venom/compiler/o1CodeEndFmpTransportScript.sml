@@ -81,6 +81,12 @@ Proof
   `?w. eval_operand (Var x) s = SOME w` by
     (drule_all fmp_stage_src_defined >>
      Cases_on `lookup_var x s` >> gvs[eval_operand_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   drule_all fmp_codecopy_source_equal_at >> simp[]
 QED
 
