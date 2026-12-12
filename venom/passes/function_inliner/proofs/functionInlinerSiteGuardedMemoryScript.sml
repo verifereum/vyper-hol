@@ -8,7 +8,7 @@ Ancestors
   taintAgree venomRetProps o1FrameLockstep
   o1PassContract contextCodegenRel venomExecProofs venomExecSemantics
   venomState venomInst unitTransformDefs ptrDiscipline words arithmetic list
-  finite_map pred_set
+  functionInlinerContract decodeStopReach decodeAbortDefs finite_map pred_set
 
 (* Bounds of an entire provenance site, not just of the word held by a
    variable. Parameters may name sites allocated in a suspended caller. *)
@@ -229,6 +229,28 @@ Proof
     metis_tac[guarded_frame_reachable_plain, ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
   `guarded_memory_site s (b,z)` by (fs[guarded_memory_frame_def] >> metis_tac[]) >>
   gs[guarded_memory_frame_def, guarded_memory_site_def, inl_guarded_cache_def] >> decide_tac
+QED
+
+Theorem guarded_decode_stop_memory:
+  active_inst fn inst s /\ cut_safe_decode_stop G tn fn s ==>
+  inst_mem_below_frontiers inst s \/ cut_safe_decode_read_at fn inst s
+Proof
+  strip_tac >>
+  `decode_stop G tn fn s` by fs[cut_safe_decode_stop_def] >>
+  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (disj2_tac >> rewrite_tac[cut_safe_decode_read_at_def] >> conj_tac
+      >- (fs[decode_stop_def, in_decode_abort_prefix_def, decode_read_at_def,
+             active_inst_def, get_instruction_def] >>
+          metis_tac[optionTheory.SOME_11]) >>
+      rpt strip_tac >> fs[cut_safe_decode_stop_def] >>
+      first_x_assum (drule_all_then strip_assume_tac) >> fs[LET_THM]) >>
+  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
+    (mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+                     `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
+     simp[]) >>
+  fs[pure_decode_opcode_def, operand_only_opcode_def,
+     inst_mem_below_frontiers_def, source_memory_read_ranges_def,
+     codegenRelTheory.source_memory_write_ranges_def]
 QED
 
 Theorem guarded_site_frame_memory_ok:
