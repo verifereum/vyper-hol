@@ -1901,6 +1901,94 @@ Proof
   qexists_tac `q` >> asm_rewrite_tac[]
 QED
 
+(* The then edge reuses the destinations allocated on the else edge. The
+   protection bound therefore comes from the caller, not from sa. *)
+Theorem ifexp_then_merge_raw[local]:
+  !vs rs sa sb protect u.
+    LENGTH vs = LENGTH rs /\ merge_then_edge vs rs sa = ((),sb) /\
+    (!x. MEM (SOME x) vs ==> ~not_fresh_at protect x) /\
+    EVERY (\op. IS_SOME (eval_operand op u)) rs ==>
+    ?q. sb.cs_current_bb = sa.cs_current_bb /\
+        sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
+        EVERY (\i. i.inst_opcode = ASSIGN) (emitted_insts sa sb) /\
+        run_inst_seq (emitted_insts sa sb) u = OK q /\
+        (q with vs_vars := u.vs_vars) = u /\
+        (!x. not_fresh_at protect x ==> lookup_var x q = lookup_var x u) /\
+        (!op. IS_SOME (eval_operand op u) ==> IS_SOME (eval_operand op q)) /\
+        EVERY (\op. IS_SOME (eval_operand op q)) (merged_refs rs vs)
+Proof
+  Induct
+  >- (Cases >> simp[merge_then_edge_def, comp_return_def, emitted_insts_refl,
+                    merged_refs_def, run_inst_seq_def] >> metis_tac[]) >>
+  gen_tac >> Cases >- simp[] >>
+  rpt gen_tac >> rename1 `merge_then_edge (v::vs) (a::rs) sa = _` >>
+  Cases_on `v`
+  >- (simp[Once merge_then_edge_def] >> strip_tac >>
+      first_x_assum (qspecl_then [`rs`,`sa`,`sb`,`protect`,`u`] mp_tac) >>
+      simp[] >> strip_tac >>
+      `merged_refs (a::rs) (NONE::vs) = a :: merged_refs rs vs` by simp[merged_refs_def] >>
+      qexists_tac `q` >> simp[]) >>
+  rename1 `merge_then_edge (SOME x::vs) (a::rs) sa = _` >>
+  Cases_on `emit_inst ASSIGN [a] [x] sa` >> gvs[] >>
+  rename1 `emit_inst ASSIGN [a] [x] sa = ((),sm)` >>
+  simp[Once merge_then_edge_def, comp_ignore_bind_def, comp_bind_def] >> strip_tac >>
+  Cases_on `eval_operand a u` >> gvs[] >> rename1 `eval_operand a u = SOME w` >>
+  qabbrev_tac `um = update_var x w u` >>
+  `EVERY (\op. IS_SOME (eval_operand op um)) rs` by
+    (simp[Abbr `um`, EVERY_MEM] >> fs[EVERY_MEM] >>
+     metis_tac[ifexp_merge_update_defined]) >>
+  first_x_assum (qspecl_then [`rs`,`sm`,`sb`,`protect`,`um`] mp_tac) >>
+  simp[] >> strip_tac >>
+  drule emit_inst_extends >> strip_tac >>
+  `emitted_insts sa sm = [mk_inst sa.cs_next_id ASSIGN [a] [x]]` by
+    simp[emitted_insts_def, DROP_LENGTH_APPEND] >>
+  `emitted_insts sa sb = mk_inst sa.cs_next_id ASSIGN [a] [x] :: emitted_insts sm sb` by
+    (qspecl_then [`sa`,`sm`,`sb`] mp_tac emitted_insts_append >> simp[]) >>
+  `step_inst_base (mk_inst sa.cs_next_id ASSIGN [a] [x]) u = OK um` by
+    simp[Abbr `um`, step_inst_base_opcode_eqs, exec_pure1_def, mk_inst_def] >>
+  qexists_tac `q` >>
+  conj_tac >- metis_tac[] >>
+  conj_tac >- asm_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+  conj_tac >- simp[mk_inst_def] >>
+  conj_tac >- simp[Once run_inst_seq_def] >>
+  conj_tac
+  >- (qpat_x_assum `q with vs_vars := _ = um`
+        (mp_tac o AP_TERM ``\r:venom_state. r with vs_vars := u.vs_vars``) >>
+      simp[Abbr `um`, update_var_def]) >>
+  conj_tac
+  >- (rpt strip_tac >> rename1 `not_fresh_at protect y` >>
+      `y <> x` by metis_tac[] >>
+      simp[Abbr `um`, lookup_var_update_var]) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!p. IS_SOME (eval_operand p um) ==> _` irule >>
+      simp[Abbr `um`, ifexp_merge_update_defined]) >>
+  `merged_refs (a::rs) (SOME x::vs) = Var x :: merged_refs rs vs` by simp[merged_refs_def] >>
+  simp[] >>
+  qpat_assum `!p. IS_SOME (eval_operand p um) ==> _` irule >>
+  simp[Abbr `um`, eval_operand_update_var]
+QED
+
+Theorem ifexp_then_merge_run:
+  LENGTH vs = LENGTH rs /\ merge_then_edge vs rs sa = ((),sb) /\
+  (!x. MEM (SOME x) vs ==> ~not_fresh_at protect x) /\
+  fn_has_code sa sb func /\ ~u.vs_halted /\ u.vs_current_bb = sa.cs_current_bb /\
+  u.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  EVERY (\op. IS_SOME (eval_operand op u)) rs ==>
+  ?q. sb.cs_current_bb = sa.cs_current_bb /\
+      run_inst_seq (emitted_insts sa sb) u = OK q /\
+      (q with vs_vars := u.vs_vars) = u /\
+      (!x. not_fresh_at protect x ==> lookup_var x q = lookup_var x u) /\
+      EVERY (\op. IS_SOME (eval_operand op q)) (merged_refs rs vs) /\
+      gas_path ctx func u 0 (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts))
+Proof
+  strip_tac >> drule_all ifexp_then_merge_raw >> strip_tac >>
+  `gas_path ctx func u 0 (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts))` by
+    (irule ifexp_arm_seq_path >> simp[] >> qexists_tac `sa` >> simp[IS_PREFIX_APPEND] >>
+     fs[EVERY_MEM, is_terminator_def]) >>
+  qexists_tac `q` >> asm_rewrite_tac[]
+QED
+
 Theorem ifexp_pad_refs_lengths[local]:
   LENGTH (pad_refs z (MAX (LENGTH rs) (LENGTH ts)) rs) =
   LENGTH (pad_refs z (MAX (LENGTH rs) (LENGTH ts)) ts)
