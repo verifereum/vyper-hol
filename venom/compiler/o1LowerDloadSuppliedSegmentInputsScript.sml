@@ -40,9 +40,11 @@ Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by (drule_all ptr_discipline_upto_nonwindow >>
-     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `taint_ok fn tn inst s` by (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[ptr_discipline_upto_nonwindow]) >>
   qpat_x_assum `ptr_discipline_upto _ _ _ _`
     (strip_assume_tac o MATCH_MP ptr_discipline_upto_fn_ptr_ok) >>
   drule frame_reachable_prov_support >>

@@ -116,7 +116,7 @@ Proof
      >- metis_tac[ptr_discipline_def] >>
      rename1 `s.vs_allocas = z.vs_allocas` >>
      `allocas_below_fmp z` by metis_tac[ptr_discipline_def] >>
-     fs[allocas_below_fmp_def]) >>
+     fs[allocas_below_fmp_def] >> metis_tac[]) >>
   qpat_x_assum `dload_headroom_ok _ _ _ _` mp_tac >>
   qpat_x_assum `allocas_below_fmp _` mp_tac >>
   pure_rewrite_tac[dload_headroom_ok_def, allocas_below_fmp_def,

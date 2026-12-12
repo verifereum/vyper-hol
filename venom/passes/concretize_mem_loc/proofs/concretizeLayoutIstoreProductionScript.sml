@@ -222,8 +222,13 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+    (drule_all layout_cut_safe_ptr_edge >> simp[]) >>
   `!v e. FLOOKUP rv v = SOME e ==> FLOOKUP G v = SOME (SND e)` by
     (drule resolved_config_current >> simp[] >> strip_tac >>
      drule resolved_frame_erasure >> simp[]) >>

@@ -35,6 +35,7 @@ Proof
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      metis_tac[]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   drule_all fmp_stage_prov_support >> strip_tac >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by

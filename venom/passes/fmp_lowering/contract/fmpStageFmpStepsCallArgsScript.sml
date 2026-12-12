@@ -46,6 +46,7 @@ Proof
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      metis_tac[]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   `opaque_use_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
   `inst.inst_operands = Label nm :: ops` by
     gvs[decode_invoke_def, AllCaseEqs()] >>
