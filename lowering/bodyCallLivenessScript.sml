@@ -59,6 +59,7 @@ Proof
 QED
 *)
 Theorem singleton_external_body_calls_live:
+  check_contract mode layouts addr [(NONE,tops)] = SOME art /\
   lookup_function NONE name External tops = SOME (mut,nr,args,ds,ret,ss) ==>
   EVERY (\k. MEM k (linked_live_functions [(NONE,tops)] []))
     (int_calls_stmts ss)
