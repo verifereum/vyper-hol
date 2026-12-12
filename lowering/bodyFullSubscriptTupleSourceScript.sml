@@ -6,7 +6,7 @@ Ancestors
   exprSimSubscriptArraySource bodySimStmtFacts exprBodyPreProps
   exprBodyPreCallSafetyProps vyperTypeExprSoundness vyperTypeInvariants
   vyperPlaceTyping vyperTypeABI rich_list exprSimAbiDecodeCompose
-  vyperTypeEvalCaseProofs vyperContext list
+  vyperTypeEvalCaseProofs vyperContext list bodySubscriptValueBaseMods[qualified]
 
 (* Select the source child at the marked base endpoint, before the ADD. *)
 Theorem tuple_selected_marked_source:
@@ -24,20 +24,8 @@ Theorem tuple_selected_marked_source:
     read_result cx tv' ee = (INL (EL k vs),ee)
 Proof
   strip_tac >>
-  drule_all_then assume_tac tuple_subscript_base_pre_mods >>
-  `subscript_type_ok (TupleT tys) idx ann` by
-    (qpat_assum `expr_body_pre_mods _ _ _ _ (Subscript _ _ _) _`
-       (mp_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
-     simp[Once well_typed_expr_def] >> strip_tac >> gvs[] >>
-     drule type_place_expr_vtype_annotation >>
-     Cases_on `vt` >> gvs[subscript_vtype_def, vtype_annotation_ok_def] >>
-     disch_then (SUBST_ALL_TAC o SYM) >>
-     qpat_x_assum `subscript_vtype _ _ = _` mp_tac >>
-     simp[subscript_vtype_def]) >>
-  `?ity k. idx = Literal ity (IntL (&k)) /\ k < LENGTH tys /\ EL k tys = ann` by
-    (gvs[subscript_type_ok_def] >>
-     Cases_on `idx` >> gvs[] >> rename1 `Literal _ l` >> Cases_on `l` >> gvs[] >>
-     rename1 `IntL n` >> qexists_tac `Num n` >> simp[integerTheory.INT_OF_NUM]) >>
+  drule_all_then strip_assume_tac bodySubscriptValueBaseModsTheory.subscript_tuple_pre_mods >>
+  rename1 `idx = Literal ity (IntL (&k))` >>
   `?rty. evaluate_type (get_tenv cx) (TupleT tys) = SOME rty /\
          eval_result_typed (env,cx,ee) btv (Type (TupleT tys)) /\
          (!v. read_result cx btv ee = (INL v,ee) ==> value_has_type rty v)` by
