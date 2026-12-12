@@ -27,7 +27,8 @@ Theorem inl_reach_retained_return_select:
     (inl_reach_return_cursor s cf stk i sp).rc_stack = stk /\ (inl_reach_return_cursor s cf stk i sp).rc_params = cf.cf_params /\
     (inl_reach_return_cursor s cf stk i sp).rc_state.vs_params = cf.cf_state.vs_params /\
     (inl_reach_return_cursor t tf tstk ti tp).rc_stack = tstk /\ (inl_reach_return_cursor t tf tstk ti tp).rc_params = tf.cf_params /\
-    (inl_reach_return_cursor t tf tstk ti tp).rc_state.vs_params = tf.cf_state.vs_params
+    (inl_reach_return_cursor t tf tstk ti tp).rc_state.vs_params = tf.cf_state.vs_params /\
+    (inl_reach_return_cursor t tf tstk ti tp).rc_state.vs_fmp = tf.cf_state.vs_fmp
 Proof
   simp[LET_THM] >>
   disch_then (strip_assume_tac o MATCH_MP inl_reach_retained_return_exact) >>
