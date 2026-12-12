@@ -1,5 +1,6 @@
 Theory requestCutConcretizeVisit
 Ancestors
+  o1ContractSimplifyCfgSrcFrame[qualified]
   decodeStopReach[qualified] decodeAbortDefs[qualified]
   lowerDloadDefs unitTransformDefs
   requestCutConcretizeOperands requestCutReplayProofs requestCutOracleReplay
@@ -89,8 +90,8 @@ Proof
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
     (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_assum `frame_reachable clip0 C _ _ _ _ _ _ _` mp_tac >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+    (qpat_assum `frame_reachable clip0 C _ _ _ _ _ _ _`
+       (MATCH_ACCEPT_TAC o MATCH_MP o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active)) >>
   `~(pure_decode_opcode a.po_inst.inst_opcode \/
      MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
     (qpat_assum `MEM a.po_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`
