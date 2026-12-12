@@ -76,6 +76,17 @@ Definition inlined_frames_fit_def:
      (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp))
 End
 
+Definition inliner_headroom_at_def:
+  inliner_headroom_at C s <=>
+    s.vs_alloca_next < 2 ** 254 /\
+    (ctx_has_dalloca C ==> w2n s.vs_fmp < 2 ** 254)
+End
+
+Definition inliner_headroom_ok_def:
+  inliner_headroom_ok vs C <=>
+    mem_inv (\ctx fn inst s. inliner_headroom_at ctx s) C vs
+End
+
 Theorem raw_reachable_call_path[local]:
   !vs C fn inst s. raw_reachable vs C fn inst s ==>
     ?entry. C.ctx_entry = SOME entry /\ fcg_path C entry fn.fn_name
