@@ -233,6 +233,10 @@ Theorem dload_singleton_reachable_next_fields:
   ?i' emitted'.
     frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+    (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\ ~decode_stop G tn f s ==>
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)) /\
     dload_control_match q f g
       (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) i' emitted' 0 /\
@@ -241,13 +245,12 @@ Proof
   strip_tac >>
   drule_all dload_control_singleton_next_fields >> strip_tac >>
   qexistsl [`i'`,`emitted'`] >> simp[] >>
-  irule frame_reachable_next >> simp[] >>
   `active_inst f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
-  simp[] >> conj_tac >- metis_tac[] >>
-  qpat_x_assum `dload_control_match _ _ _ s t _ _ _` mp_tac >>
-  simp[dload_control_match_def] >> metis_tac[]
+  `active_inst f i s` by fs[dload_control_match_def] >>
+  conj_tac >- (irule frame_reachable_next >> metis_tac[]) >>
+  strip_tac >> irule frame_reachable_while_next >> metis_tac[]
 QED
 
 Theorem dload_singleton_reachable_next:
@@ -262,6 +265,10 @@ Theorem dload_singleton_reachable_next:
   ?i' emitted'.
     frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+    (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\ ~decode_stop G tn f s ==>
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)) /\
     dload_control_match q f g
       (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) i' emitted' 0 /\
