@@ -10,6 +10,7 @@ Ancestors
   ptrDiscipline ptrDisciplineControl reachableFnSim o1PassContract unitShapeDefs
   contextCodegenRel allocaFrontierBound
   venomExecSemantics venomExecProofs venomWf venomInst venomState
+  readonlyInvokeCopyFwdZeroSite unitMemInv
   finite_map list
 
 Theorem ricf_execution_invoke_next:
@@ -18,6 +19,8 @@ Theorem ricf_execution_invoke_next:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
+  ricf_zero_site_frame_ok PG G s t /\
   (!f. MEM f C.ctx_functions ==>
     ricf_logged_function_trace
       (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f)
@@ -26,8 +29,9 @@ Theorem ricf_execution_invoke_next:
       fn_entry_label f' = fn_entry_label f) /\
   (!a1 U1 B1 E1 history1 certificates1 sites1 maps1 targets1.
     fn_sim_below D vs C Ct
-      (ricf_execution_boundary vs C mid_of log_of D a1 U1 B1 E1 history1 certificates1
-        sites1 maps1 targets1)
+      (\stk PG G tn fn s t. ricf_execution_boundary vs C mid_of log_of D a1 U1 B1 E1 history1 certificates1
+        sites1 maps1 targets1 stk PG G tn fn s t /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s t)
       (ricf_execution_return vs C Ct mid_of log_of D a1 U1 B1 E1 history1 certificates1
         sites1 maps1 targets1) (SUC k)) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -39,6 +43,9 @@ Theorem ricf_execution_invoke_next:
   ?m v G1 tn1. step_inst m Ct j t = OK v /\
     ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
       stk PG G1 tn1 fn next
+      (u with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC s.vs_inst_idx) /\
+    ricf_zero_site_frame_ok PG G1
       (u with vs_inst_idx := SUC s.vs_inst_idx)
       (v with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
@@ -92,6 +99,8 @@ Theorem ricf_execution_invoke_terminal_result:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   EVERY ricf_full_alloca_copies C.ctx_functions /\ EVERY ricf_src_alloca C.ctx_functions /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
+  ricf_zero_site_frame_ok PG G s t /\
   (!f. MEM f C.ctx_functions ==>
     ricf_logged_function_trace
       (icf_build_ctx (icf_fn_meta_of C) C.ctx_functions (readonly_mem_analyze C) f)
@@ -100,8 +109,9 @@ Theorem ricf_execution_invoke_terminal_result:
       fn_entry_label f' = fn_entry_label f) /\
   (!a1 U1 B1 E1 history1 certificates1 sites1 maps1 targets1.
     fn_sim_below D vs C Ct
-      (ricf_execution_boundary vs C mid_of log_of D a1 U1 B1 E1 history1 certificates1
-        sites1 maps1 targets1)
+      (\stk PG G tn fn s t. ricf_execution_boundary vs C mid_of log_of D a1 U1 B1 E1 history1 certificates1
+        sites1 maps1 targets1 stk PG G tn fn s t /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s t)
       (ricf_execution_return vs C Ct mid_of log_of D a1 U1 B1 E1 history1 certificates1
         sites1 maps1 targets1) (SUC k)) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -111,7 +121,8 @@ Theorem ricf_execution_invoke_terminal_result:
   inst.inst_opcode = INVOKE /\ terminates (step_inst k C inst s) /\
   (!u. step_inst k C inst s = OK u ==> is_terminator inst.inst_opcode) ==>
   ?m. block_step_rel D vs C
-    (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+    (\stk PG G tn fn s t. ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s t)
     (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
     stk PG fn (step_inst k C inst s) (step_inst m Ct j t)
 Proof

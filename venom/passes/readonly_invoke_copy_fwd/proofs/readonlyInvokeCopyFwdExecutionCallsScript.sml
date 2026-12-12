@@ -15,6 +15,7 @@ Ancestors
   o1PassContract ptrDiscipline ptrDisciplineControl contextCodegenRel reachableFnSim
   stateFrame passSharedProps ctxLookupAgreeHelpers allocaFrontierBound
   venomExecSemantics venomExecProofs venomInstProofs1 venomFnInstsProofs venomWf venomState venomInst
+  readonlyInvokeCopyFwdZeroSite readonlyInvokeCopyFwdExecutionCallAggregate unitMemInv frameRawProjection
   finite_map list pred_set
 
 Theorem ricf_execution_actual_call_entry:
@@ -33,6 +34,8 @@ Theorem ricf_execution_actual_call_entry:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
+  ricf_zero_site_frame_ok PG G s t /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   cb < LENGTH fn.fn_blocks /\
   s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
@@ -58,7 +61,8 @@ Theorem ricf_execution_actual_call_entry:
       callsites (sites::maps) (t::targets)
       (<|cf_fn := fn; cf_inst := inst; cf_state := s;
          cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
-      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee cs ct
+      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee cs ct /\
+    ricf_zero_site_boundary_ok mid_of (MAP (op_prov G) ops) FEMPTY callee cs ct
 Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
@@ -100,6 +104,18 @@ Proof
         `args` |-> `ops`]))) >> (impl_tac >- simp[]) >> strip_tac >> fs[]) >>
   `?ct. setup_callee callee args' t = SOME ct` by
     (Cases_on `callee.fn_blocks` >> gvs[setup_callee_def]) >>
+  `decode_invoke j = SOME (nm,ops')` by fs[] >>
+  `s.vs_alloca_next < 2 ** 254` by
+    (drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+     qpat_x_assum `mem_inv _ C vs`
+       (strip_assume_tac o REWRITE_RULE [mem_inv_raw_reachable]) >>
+     qpat_x_assum `!fn inst s. raw_reachable vs C fn inst s ==> _`
+       (qspecl_then [`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
+  `ricf_zero_site_boundary_ok mid_of (MAP (op_prov G) ops) FEMPTY callee cs ct` by
+    (irule ricf_zero_site_call_boundary >> qexistsl_tac [`args`,`args'`,`s`,`t`] >> simp[] >>
+     mp_tac (Q.INST [`ctx0` |-> `icf_build_ctx (icf_fn_meta_of C) C.ctx_functions
+       (readonly_mem_analyze C) fn`, `log` |-> `log_of (fn:ir_function)`,
+       `mid` |-> `mid_of fn`] ricf_call_zero_arguments) >> simp[]) >>
   qexistsl_tac [`callsites`,`ops'`,`args'`,`ct`] >> simp[] >>
   mp_tac (SPEC_ALL ricf_execution_call_entry |>
     Q.INST [`caller` |-> `fn`, `callinst` |-> `inst`,
@@ -118,6 +134,8 @@ Theorem ricf_execution_point_invoke_return:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
+  ricf_zero_site_frame_ok PG G s t /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   cb < LENGTH fn.fn_blocks /\
   s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
@@ -132,8 +150,9 @@ Theorem ricf_execution_point_invoke_return:
   o1_fn_shape C callee /\ ricf_function_edit callee (mid_of callee) /\
   (!a1 U1 B1 E1 history1 certificates1 sites1 maps1 targets1.
     fn_sim_below D vs C Ct
-      (ricf_execution_boundary vs C mid_of log_of D a1 U1 B1 E1 history1 certificates1
-        sites1 maps1 targets1)
+      (\stk PG G tn fn s t. ricf_execution_boundary vs C mid_of log_of D a1 U1 B1 E1 history1 certificates1
+        sites1 maps1 targets1 stk PG G tn fn s t /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s t)
       (ricf_execution_return vs C Ct mid_of log_of D a1 U1 B1 E1 history1 certificates1
         sites1 maps1 targets1) (SUC k)) /\
   run_blocks k C callee cs = IntRet ret se /\
@@ -143,6 +162,9 @@ Theorem ricf_execution_point_invoke_return:
   ?m v G1 tn1. step_inst m Ct j t = OK v /\
     ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
       stk PG G1 tn1 fn next
+      (u with vs_inst_idx := SUC s.vs_inst_idx)
+      (v with vs_inst_idx := SUC s.vs_inst_idx) /\
+    ricf_zero_site_frame_ok PG G1
       (u with vs_inst_idx := SUC s.vs_inst_idx)
       (v with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
@@ -194,13 +216,20 @@ Proof
     (fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      metis_tac[lookup_function_MEM, lookup_function_selected_name]) >>
   `fn_sim_below D vs C Ct
-    (ricf_execution_boundary vs C mid_of log_of D n (owner::U) B E
+    (\stk PG G tn fn s ft. ricf_execution_boundary vs C mid_of log_of D n (owner::U) B E
       (ricf_phase_push saved history) (ricf_phase_push saved certificates)
-      callsites (sites::maps) (t::targets))
+      callsites (sites::maps) (t::targets) stk PG G tn fn s ft /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s ft)
     (ricf_execution_return vs C Ct mid_of log_of D n (owner::U) B E
       (ricf_phase_push saved history) (ricf_phase_push saved certificates)
       callsites (sites::maps) (t::targets)) (SUC k)` by metis_tac[] >>
-  mp_tac (Q.INST [`a` |-> `n`, `B0` |-> `B`, `E0` |-> `E`,
+  mp_tac (Q.INST [
+    `R` |-> `\stk PG G tn fn s ft.
+      ricf_execution_boundary vs C mid_of log_of D n (owner::U) B E
+        (ricf_phase_push saved history) (ricf_phase_push saved certificates)
+        callsites (sites::maps) (t::targets) stk PG G tn fn s ft /\
+      ricf_zero_site_boundary_ok mid_of PG G fn s ft`,
+    `a` |-> `n`, `B0` |-> `B`, `E0` |-> `E`,
     `outer_history` |-> `ricf_phase_push saved history`,
     `outer_certificates` |-> `ricf_phase_push saved certificates`,
     `current` |-> `callsites`, `caller` |-> `t`, `fn` |-> `callee`,
@@ -219,6 +248,11 @@ Proof
     (gvs[Abbr `saved`, Abbr `owner`] >> simp[Once step_inst_def]) >>
   `ricf_mapped_support a B E PG (DRESTRICT G (COMPL (set inst.inst_outputs))) sites` by
     metis_tac[ricf_mapped_support_provenance_restrict] >>
+  `ricf_zero_site_frame_ok PG (DRESTRICT G (COMPL (set inst.inst_outputs)))
+       (u with vs_inst_idx := SUC s.vs_inst_idx)
+       (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (mp_tac (Q.INST [`outs` |-> `inst.inst_outputs`, `i` |-> `SUC s.vs_inst_idx`]
+        ricf_zero_site_resume) >> fs[Abbr `saved`]) >>
   qexistsl_tac [`m`,`v`,`DRESTRICT G (COMPL (set inst.inst_outputs))`,
     `ret_tn with t_var := DRESTRICT tn.t_var (COMPL (set inst.inst_outputs))`] >>
   simp[] >> rewrite_tac[ricf_execution_point_def] >>
@@ -236,6 +270,8 @@ Theorem ricf_execution_point_invoke_terminal:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ptr_discipline lo C vs /\
+  mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
+  ricf_zero_site_frame_ok PG G s t /\
   active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
   cb < LENGTH fn.fn_blocks /\
   s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
@@ -250,14 +286,16 @@ Theorem ricf_execution_point_invoke_terminal:
   o1_fn_shape C callee /\ ricf_function_edit callee (mid_of callee) /\
   (!a1 U1 B1 E1 history1 certificates1 sites1 maps1 targets1.
     fn_sim_below D vs C Ct
-      (ricf_execution_boundary vs C mid_of log_of D a1 U1 B1 E1 history1 certificates1
-        sites1 maps1 targets1)
+      (\stk PG G tn fn s t. ricf_execution_boundary vs C mid_of log_of D a1 U1 B1 E1 history1 certificates1
+        sites1 maps1 targets1 stk PG G tn fn s t /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s t)
       (ricf_execution_return vs C Ct mid_of log_of D a1 U1 B1 E1 history1 certificates1
         sites1 maps1 targets1) (SUC k)) /\
   ((?se. run_blocks k C callee cs = Halt se) \/
    (?reason se. run_blocks k C callee cs = Abort reason se)) ==>
   ?m. block_step_rel D vs C
-    (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+    (\stk PG G tn fn s t. ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s t)
     (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
     stk PG fn (step_inst k C inst s) (step_inst m Ct j t)
 Proof
@@ -282,14 +320,18 @@ Proof
     metis_tac[lookup_function_MEM, lookup_function_selected_name] >>
   mp_tac (SPEC_ALL ricf_execution_invoke_terminal |>
     Q.INST [
-      `R` |-> `ricf_execution_boundary vs C mid_of log_of D n (owner::U) B E
-        (ricf_phase_push saved history) (ricf_phase_push saved certificates)
-        callsites (sites::maps) (t::targets)`,
+      `R` |-> `\stk PG G tn fn s ft.
+        ricf_execution_boundary vs C mid_of log_of D n (owner::U) B E
+          (ricf_phase_push saved history) (ricf_phase_push saved certificates)
+          callsites (sites::maps) (t::targets) stk PG G tn fn s ft /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s ft`,
       `Rret` |-> `ricf_execution_return vs C Ct mid_of log_of D n (owner::U) B E
         (ricf_phase_push saved history) (ricf_phase_push saved certificates)
         callsites (sites::maps) (t::targets)`,
-      `P` |-> `ricf_execution_boundary vs C mid_of log_of D a U B0 E0
-        outer_history outer_certificates sites maps targets`,
+      `P` |-> `\stk PG G tn fn s t.
+        ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+          outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+        ricf_zero_site_boundary_ok mid_of PG G fn s t`,
       `Pret` |-> `ricf_execution_return vs C Ct mid_of log_of D a U B0 E0
         outer_history outer_certificates sites maps targets`,
       `cstk` |-> `saved::stk`, `cPG` |-> `MAP (op_prov G) ops`,
