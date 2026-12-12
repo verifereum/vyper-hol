@@ -4003,7 +4003,10 @@ Proof
                   vv_storage_live_def, vv_place_ptr_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compile_method_id_runtime_typed_vv_sim:
+  expr_body_pre cenv cx env (Builtin ann MethodId [e]) es /\
+  expr_sim ctx func cenv cx (expr_type e) e es /\ method_id_literal e = NONE ==>
+  expr_vv_sim ctx func cenv cx ty (Builtin ann MethodId [e]) es
 Proof
   strip_tac >>
   `is_bytes_or_string_type (expr_type e) /\
@@ -4079,14 +4082,6 @@ Resume compile_method_id_runtime_typed_vv_sim[continuation]:
 QED
 
 Finalise compile_method_id_runtime_typed_vv_sim
-*)
-Theorem compile_method_id_runtime_typed_vv_sim:
-  expr_body_pre cenv cx env (Builtin ann MethodId [e]) es /\
-  expr_sim ctx func cenv cx (expr_type e) e es /\ method_id_literal e = NONE ==>
-  expr_vv_sim ctx func cenv cx ty (Builtin ann MethodId [e]) es
-Proof
-  cheat
-QED
 
 Theorem compile_method_id_other_typed_vv_sim:
   expr_body_pre cenv cx env (Builtin ann MethodId [e]) es /\
