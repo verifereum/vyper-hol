@@ -11,7 +11,26 @@ Ancestors
 
 (* A protected actual write identifies its owner at the writer snapshot,
    even if the writing instruction executes in a descendant frame. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ptr_cut_actual_writer_seed:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  ptr_discipline_upto lo n C vs /\ gas_cut n vs a.po_state /\
+  ptr_stage_placements C' positions /\
+  ptr_structural_transcript R vs C Ct h a ht at done tokens registry births PT TG saved entries H /\
+  w < LENGTH h /\ EL w H = (tsw,rw,bw,PTw,TGw,sw,ew) /\
+  ~in_revert_forward (EL w h).po_fn (EL w h).po_state /\
+  d <= LENGTH (EL w h).po_stack /\
+  FLOOKUP (ptr_owner_view d (EL w h)).cf_state.vs_allocas aid = SOME (b,sz) /\
+  b <= x /\ x < b+sz /\ lo <= x /\ x < dyn_floor C vs /\
+  x IN range_bytes (step_writes (EL w h).po_inst (EL w h).po_state post) ==>
+  ml_used_gen (Allocation aid)
+    (bp_analyze_fuel (concretize_memloc_fuel (ptr_owner_view d (EL w h)).cf_fn)
+      (cfg_analyze (ptr_owner_view d (EL w h)).cf_fn) (ptr_owner_view d (EL w h)).cf_fn)
+    mems (ptr_owner_view d (EL w h)).cf_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
@@ -21,7 +40,6 @@ Proof
   `ptr_observation_reachable vs C (EL w h)` by
     (drule ptr_chrono_history_reachable >> simp[EVERY_EL]) >>
   fs[ptr_observation_reachable_def] >>
-  drule_all ptr_discipline_upto_at >> strip_tac >>
   drule ptr_frame_context_membership >> strip_tac >>
   drule ptr_frame_operand_instructions >> strip_tac >>
   `(EL w h).po_inst.inst_opcode <> DRET /\ label_positions_ok (EL w h).po_inst` by
@@ -36,6 +54,12 @@ Proof
     (drule_all ptr_step_write_max_containment >> simp[]) >>
   `w2n len <> 0` by decide_tac >>
   unabbrev_all_tac >>
+  `source_memory_write_ranges (EL w h).po_inst (EL w h).po_state <> []` by
+    (strip_tac >> gvs[]) >>
+  drule_all concretizeLayoutCutSafeTheory.frame_reachable_write_while >> strip_tac >>
+  drule_all ptr_discipline_upto_at >>
+  qpat_assum `~decode_stop _ _ _ _`
+    (fn guard => disch_then (strip_assume_tac o REWRITE_RULE [guard])) >>
   drule_all ptr_historical_write_classification_upto >>
   disch_then (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS) strip_assume_tac)
   >- (`F` by decide_tac) >>
@@ -61,28 +85,4 @@ Proof
      simp[NoAsms, EVERY_MEM, ptr_fn_inst_wf_flat]) >>
   irule ptr_source_owned_use_seed >>
   rpt (goal_assum (drule_at Any)) >> simp[]
-QED
-*)
-Theorem ptr_cut_actual_writer_seed:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
-  EVERY all_reachable C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
-  ptr_discipline_upto lo n C vs /\ gas_cut n vs a.po_state /\
-  ptr_stage_placements C' positions /\
-  ptr_structural_transcript R vs C Ct h a ht at done tokens registry births PT TG saved entries H /\
-  w < LENGTH h /\ EL w H = (tsw,rw,bw,PTw,TGw,sw,ew) /\
-  ~in_revert_forward (EL w h).po_fn (EL w h).po_state /\
-  d <= LENGTH (EL w h).po_stack /\
-  FLOOKUP (ptr_owner_view d (EL w h)).cf_state.vs_allocas aid = SOME (b,sz) /\
-  b <= x /\ x < b+sz /\ lo <= x /\ x < dyn_floor C vs /\
-  x IN range_bytes (step_writes (EL w h).po_inst (EL w h).po_state post) ==>
-  ml_used_gen (Allocation aid)
-    (bp_analyze_fuel (concretize_memloc_fuel (ptr_owner_view d (EL w h)).cf_fn)
-      (cfg_analyze (ptr_owner_view d (EL w h)).cf_fn) (ptr_owner_view d (EL w h)).cf_fn)
-    mems (ptr_owner_view d (EL w h)).cf_inst
-Proof
-  cheat
 QED
