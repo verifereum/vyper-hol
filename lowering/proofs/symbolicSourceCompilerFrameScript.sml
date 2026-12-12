@@ -40,6 +40,56 @@ Proof
   Cases_on `b` >> simp[]
 QED
 
+Theorem symbolic_frame_merge_else_edge[local]:
+  symbolic_frame R fresh_var /\
+  (!ops outs. symbolic_frame R (emit_inst ASSIGN ops outs)) ==>
+  !xs ys. symbolic_frame R (merge_else_edge xs ys)
+Proof
+  strip_tac >> Induct >> Cases_on `ys` >> simp[merge_else_edge_def] >>
+  rpt gen_tac >> match_mp_tac symbolic_frame_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[comp_ignore_bind_def, symbolic_frame_bind]) >>
+  simp[symbolic_frame_bind]
+QED
+
+Theorem symbolic_frame_merge_then_edge[local]:
+  (!ops outs. symbolic_frame R (emit_inst ASSIGN ops outs)) ==>
+  !vs xs. symbolic_frame R (merge_then_edge vs xs)
+Proof
+  strip_tac >> Induct >> Cases_on `xs` >> simp[merge_then_edge_def] >>
+  rpt gen_tac >> rename1 `merge_then_edge (v::vs) _` >> Cases_on `v` >>
+  simp[merge_then_edge_def, symbolic_frame_ignore_bind]
+QED
+
+Theorem symbolic_frame_compile_ifexp_body:
+  symbolic_frame R (lower_value cfn cenv (BaseT BoolT) c) /\
+  symbolic_frame R (cfn cenv ty a) /\
+  symbolic_frame R (cfn cenv ty b) /\
+  (!at v. symbolic_frame R (compile_ifexp_arm cenv t at v)) /\
+  symbolic_frame R fresh_var /\
+  (!name. symbolic_frame R (fresh_label name)) /\
+  (!label. symbolic_frame R (new_block label)) /\
+  (!opc ops outs. symbolic_frame R (emit_inst opc ops outs)) /\
+  (!opc ops. symbolic_frame R (emit_void opc ops)) ==>
+  symbolic_frame R (compile_expr_body cfn bfn tfn cenv ty (IfExp t c a b))
+Proof
+  strip_tac >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
+  simp[compile_expr_body_def, vyperASTTheory.expr_type_def, LET_THM] >>
+  Cases_on `is_word_type t` >> simp[] >>
+  let
+    val frame_let = SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
+      (CONV_RULE (RAND_CONV (RAND_CONV
+        (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV comp_bind_def))))
+        symbolic_frame_bind)
+  in
+    rpt (ho_match_mp_tac frame_let >> BETA_TAC >> conj_tac
+         >- (simp[SF ETA_ss, symbolic_frame_merge_else_edge,
+                   symbolic_frame_merge_then_edge, symbolic_frame_ignore_bind]) >>
+         gen_tac)
+  end >>
+  simp[symbolic_frame_def]
+QED
+
 (* Decompose the compiler monad until a primitive or induction
    hypothesis applies. Normalize the branch facts before using the IH. *)
 fun abi_frame_tac goal =

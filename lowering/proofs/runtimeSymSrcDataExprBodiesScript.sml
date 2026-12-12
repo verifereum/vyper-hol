@@ -71,34 +71,6 @@ Proof
     runtime_data_frame_invalid_expr_call]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  simp[runtime_data_frame_def] >> strip_tac >>
-  Cases_on `e`
-  >~ [`Builtin t bi args`]
-  >- (Cases_on `?a b c d f g. bi = AddMod /\ args = [Name a b; Name c d; Name f g]`
-      >- gvs[compile_expr_body_def] >>
-      Cases_on `?a b c d f g. bi = MulMod /\ args = [Name a b; Name c d; Name f g]`
-      >- gvs[compile_expr_body_def] >>
-      Cases_on `?a b c d. bi = PowMod256 /\ args = [Name a b; Name c d]`
-      >- gvs[compile_expr_body_def] >>
-      drule_all compile_expr_body_builtin_default >>
-      disch_then (fn th => rewrite_tac[th]) >> fs[vyperASTTheory.expr_type_def]) >>
-  pure_rewrite_tac[compile_expr_body_def] >>
-  simp[pairTheory.pair_CASE_def, pairTheory.ELIM_UNCURRY]
-  >~ [`FLOOKUP cenv.ce_module_vars p`]
-  >- (Cases_on `FLOOKUP cenv.ce_module_vars p`
-      >- simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def] >>
-      rename1 `SOME loc` >> Cases_on `loc` >>
-      simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def])
-  >~ [`is_word_type (expr_type (IfExp _ _ _ _))`]
-  >- (gen_tac >> IF_CASES_TAC >>
-      simp[REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_new_block,
-           REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_emit_inst,
-           REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_fresh_var,
-           REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_fresh_label])
-QED
-*)
 Theorem runtime_data_frame_expr_body:
   (!t l. runtime_data_frame (compile_literal_vv t l)) /\
   (!t id. runtime_data_frame (compile_name_vv cenv t id)) /\
@@ -119,7 +91,29 @@ Theorem runtime_data_frame_expr_body:
   (!a b c d f g. runtime_data_frame (compile_dynarray_pop a b c d f g)) ==>
   runtime_data_frame (compile_expr_body cfn bfn tfn cenv ty e)
 Proof
-  cheat
+  strip_tac >> Cases_on `e`
+  >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`]
+  >- (match_mp_tac (REWRITE_RULE [symbolic_frame_runtime]
+        (Q.ISPEC `\data (s:compile_state) t. s = t /\ s.cs_data_sections = data`
+          (Q.GEN `R` symbolicSourceCompilerFrameTheory.symbolic_frame_compile_ifexp_body))) >>
+      simp[]) >>
+  fs[runtime_data_frame_def]
+  >~ [`Builtin t bi args`]
+  >- (Cases_on `?a b c d f g. bi = AddMod /\ args = [Name a b; Name c d; Name f g]`
+      >- gvs[compile_expr_body_def] >>
+      Cases_on `?a b c d f g. bi = MulMod /\ args = [Name a b; Name c d; Name f g]`
+      >- gvs[compile_expr_body_def] >>
+      Cases_on `?a b c d. bi = PowMod256 /\ args = [Name a b; Name c d]`
+      >- gvs[compile_expr_body_def] >>
+      drule_all compile_expr_body_builtin_default >>
+      disch_then (fn th => rewrite_tac[th]) >> fs[vyperASTTheory.expr_type_def]) >>
+  pure_rewrite_tac[compile_expr_body_def] >>
+  simp[pairTheory.pair_CASE_def, pairTheory.ELIM_UNCURRY]
+  >~ [`FLOOKUP cenv.ce_module_vars p`]
+  >- (Cases_on `FLOOKUP cenv.ce_module_vars p`
+      >- simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def] >>
+      rename1 `SOME loc` >> Cases_on `loc` >>
+      simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def])
 QED
 
 Theorem runtime_data_frame_builtin_dispatch_body:
