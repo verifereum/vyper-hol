@@ -398,6 +398,24 @@ Definition fn_label_refs_ok_def:
       MEM l (fn_labels fn) \/ reserved_label l
 End
 
+(* Section ownership, namespace disjointness and the resolved OFFSET sum
+   are unit-level obligations. This only recognizes their operand sites. *)
+Definition fn_data_label_operand_def:
+  fn_data_label_operand inst l <=>
+    ~reserved_label l /\
+    ((inst.inst_opcode = OFFSET /\ ?delta. inst.inst_operands = [Lit delta; Label l]) \/
+     (inst.inst_opcode = CODECOPY /\
+      ?dst sz. inst.inst_operands = [dst; Label l; sz]))
+End
+
+Definition fn_label_refs_ok_at_def:
+  fn_label_refs_ok_at shape fn <=>
+    !inst l. MEM inst (fn_insts fn) /\ MEM (Label l) inst.inst_operands /\
+             inst.inst_opcode <> INVOKE ==>
+      MEM l (fn_labels fn) \/ reserved_label l \/
+      (shape = ShapeO2 /\ fn_data_label_operand inst l)
+End
+
 Definition unit_label_refs_ok_def:
   unit_label_refs_ok unit <=>
     EVERY fn_label_refs_ok unit.cu_context.ctx_functions
@@ -462,6 +480,31 @@ Definition o1_fn_shape_def:
        EVERY (\inst. ~MEM inst.inst_opcode [STOP; RETURN]) (fn_insts fn))
 End
 
+Definition o1_fn_shape_at_def:
+  o1_fn_shape_at shape ctx fn <=>
+    wf_function fn /\ fn_inst_wf fn /\
+    fn_shape_ok_at shape fn /\ first_block_no_preds fn /\ first_block_no_phi fn /\
+    fn_invoke_ok (ctx_fn_names ctx) fn /\ fn_label_refs_ok_at shape fn /\
+    no_dret fn /\
+    (!inst x. MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
+              MEM x inst.inst_outputs ==> ~gas_var fn x /\ ~retpc_var fn x) /\
+    (ctx.ctx_entry = SOME fn.fn_name ==>
+       entry_fn_no_return fn /\ entry_fn_no_params fn) /\
+    (ctx.ctx_entry <> SOME fn.fn_name ==>
+       EVERY (\inst. ~MEM inst.inst_opcode [STOP; RETURN]) (fn_insts fn))
+End
+
+(* At each DJMP that SimplifyCFG merges away, its selector must name the
+   successor in the source state. The DFT schedule has its own relation. *)
+Definition simplify_cfg_djmp_selects_def:
+  simplify_cfg_djmp_selects inst vs lbl <=>
+    ?sel targets addr.
+      inst.inst_opcode = DJMP /\ inst.inst_operands = sel :: targets /\
+      targets <> [] /\ EVERY ($= (Label lbl)) targets /\
+      eval_operand sel vs = SOME addr /\
+      resolve_label_addr vs.vs_labels addr = SOME lbl
+End
+
 (* Passes that keep the entry block's opcodes keep the user PARAM count. *)
 Theorem fn_user_param_count_entry_ops:
   fn.fn_blocks <> [] /\ fn'.fn_blocks <> [] /\
@@ -488,6 +531,15 @@ Definition walk_view_def:
           fn_steps_from (\m h. o1_fn_shape C' h /\ R m h) rpolicy k later g' g
 End
 
+Definition walk_view_at_def:
+  walk_view_at shape R rpolicy k later C' fn observed <=>
+    !name g'.
+      MEM name (fn_invoke_targets fn) /\
+      lookup_function name C'.ctx_functions = SOME g' ==>
+      ?g. lookup_function name observed.cu_context.ctx_functions = SOME g /\
+          fn_steps_from (\m h. o1_fn_shape_at shape C' h /\ R m h) rpolicy k later g' g
+End
+
 Theorem walk_view_fn_steps:
   walk_view R rpolicy k later C' fn observed /\
   MEM name (fn_invoke_targets fn) /\
@@ -507,6 +559,12 @@ Definition o1_ctx_shape_def:
   o1_ctx_shape ctx <=>
     ctx_wf ctx /\ ctx_inst_ids_distinct ctx /\
     EVERY (o1_fn_shape ctx) ctx.ctx_functions
+End
+
+Definition o1_ctx_shape_at_def:
+  o1_ctx_shape_at shape ctx <=>
+    ctx_wf ctx /\ ctx_inst_ids_distinct ctx /\
+    EVERY (o1_fn_shape_at shape ctx) ctx.ctx_functions
 End
 
 (* ===== Step contract: structural, per run ===== *)
@@ -538,6 +596,17 @@ Definition o1_step_contract_def:
       fn_pass_step rpolicy pass observed s fn out /\
       o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s ==>
       o1_fn_shape observed.cu_context out.fpo_function /\
+      fresh_names_ok s fn out.fpo_function /\
+      label_map_sources_ok fn out.fpo_function out.fpo_label_map /\
+      ir_supply_inst_ok out.fpo_supply
+End
+
+Definition o1_step_contract_with_shape_def:
+  o1_step_contract_with_shape shape rpolicy pass <=>
+    !observed s fn out.
+      fn_pass_step rpolicy pass observed s fn out /\
+      o1_ctx_shape_at shape observed.cu_context /\ ir_supply_inst_ok s ==>
+      o1_fn_shape_at shape observed.cu_context out.fpo_function /\
       fresh_names_ok s fn out.fpo_function /\
       label_map_sources_ok fn out.fpo_function out.fpo_label_map /\
       ir_supply_inst_ok out.fpo_supply
@@ -646,12 +715,32 @@ Definition o1_step_contract_at_def:
       o1_fn_row (SUC k) out.fpo_function
 End
 
+Definition o1_step_contract_at_with_shape_def:
+  o1_step_contract_at_with_shape shape k rpolicy pass <=>
+    !observed s fn out.
+      fn_pass_step rpolicy pass observed s fn out /\
+      o1_ctx_shape_at shape observed.cu_context /\ ir_supply_inst_ok s /\
+      o1_fn_row k fn ==>
+      o1_fn_shape_at shape observed.cu_context out.fpo_function /\
+      fresh_names_ok s fn out.fpo_function /\
+      label_map_sources_ok fn out.fpo_function out.fpo_label_map /\
+      ir_supply_inst_ok out.fpo_supply /\
+      o1_fn_row (SUC k) out.fpo_function
+End
+
 (* The step contracts of a pass list whose first pass is the k-th run. *)
 Definition o1_step_contracts_from_def:
   (o1_step_contracts_from rpolicy k [] <=> T) /\
   (o1_step_contracts_from rpolicy k (pass::passes) <=>
      o1_step_contract_at k rpolicy pass /\
      o1_step_contracts_from rpolicy (SUC k) passes)
+End
+
+Definition o1_step_contracts_from_with_shape_def:
+  (o1_step_contracts_from_with_shape shape rpolicy k [] <=> T) /\
+  (o1_step_contracts_from_with_shape shape rpolicy k (pass::passes) <=>
+     o1_step_contract_at_with_shape shape k rpolicy pass /\
+     o1_step_contracts_from_with_shape shape rpolicy (SUC k) passes)
 End
 
 (* A pass with the plain step contract that takes row k to row k+1 has
@@ -704,6 +793,14 @@ Definition o1_stage_contract_def:
     !C C' vs.
       ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\ dead_wf D /\
       o1_ctx_shape C /\ o1_run_state_ok vs /\ I C vs ==>
+      ctx_sim_fuel (pass_fuel pass C') D C C' vs vs /\ I' C' vs
+End
+
+Definition o1_stage_contract_at_shape_def:
+  o1_stage_contract_at_shape shape rpolicy D pass view pre I I' <=>
+    !C C' vs.
+      ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\ dead_wf D /\
+      o1_ctx_shape_at shape C /\ o1_run_state_ok vs /\ I C vs ==>
       ctx_sim_fuel (pass_fuel pass C') D C C' vs vs /\ I' C' vs
 End
 
@@ -762,6 +859,16 @@ Definition o1_stage_contract_gas_def:
     !C C' vs'.
       ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\ dead_wf D /\
       o1_ctx_shape C /\ o1_run_state_ok vs' ==>
+      ?vs. fmp_variant fo vs vs' /\
+           (I C vs /\ fmp_variant_room fo C' vs' ==>
+            ctx_sim_fuel (pass_fuel pass C') D C C' vs vs' /\ I' C' vs')
+End
+
+Definition o1_stage_contract_gas_at_shape_def:
+  o1_stage_contract_gas_at_shape shape rpolicy D fo pass view pre I I' <=>
+    !C C' vs'.
+      ctx_pass_stage rpolicy pass view C C' /\ pre C C' /\ dead_wf D /\
+      o1_ctx_shape_at shape C /\ o1_run_state_ok vs' ==>
       ?vs. fmp_variant fo vs vs' /\
            (I C vs /\ fmp_variant_room fo C' vs' ==>
             ctx_sim_fuel (pass_fuel pass C') D C C' vs vs' /\ I' C' vs')
@@ -938,10 +1045,21 @@ Definition o1_walk_view_def:
     walk_view o1_fn_row rpolicy (SUC k) (DROP (SUC k) o1_fn_passes)
 End
 
+Definition o1_walk_view_at_def:
+  o1_walk_view_at shape rpolicy k =
+    walk_view_at shape o1_fn_row rpolicy (SUC k) (DROP (SUC k) o1_fn_passes)
+End
+
 (* The stage contract of the k-th run of the walk. *)
 Definition o1_run_contract_def:
   o1_run_contract rpolicy D k <=>
     o1_stage_contract rpolicy D (EL k o1_fn_passes) (o1_walk_view rpolicy k)
+      (o1_pre k) (o1_inv D k) (o1_inv D (SUC k))
+End
+
+Definition o1_run_contract_at_shape_def:
+  o1_run_contract_at_shape shape rpolicy D k <=>
+    o1_stage_contract_at_shape shape rpolicy D (EL k o1_fn_passes) (o1_walk_view_at shape rpolicy k)
       (o1_pre k) (o1_inv D k) (o1_inv D (SUC k))
 End
 
@@ -953,3 +1071,82 @@ Definition o1_run_contract_gas_def:
       (EL k o1_fn_passes)
       (o1_walk_view rpolicy k) (o1_pre k) (o1_inv D k) (o1_inv D (SUC k))
 End
+
+Definition o1_run_contract_gas_at_shape_def:
+  o1_run_contract_gas_at_shape shape rpolicy D fmp k <=>
+    o1_stage_contract_gas_at_shape shape rpolicy D (if k = 3 then SOME fmp else NONE)
+      (EL k o1_fn_passes)
+      (o1_walk_view_at shape rpolicy k) (o1_pre k) (o1_inv D k) (o1_inv D (SUC k))
+End
+
+Theorem o1_fn_shape_at_o1[simp]:
+  o1_fn_shape_at ShapeO1 ctx fn <=> o1_fn_shape ctx fn
+Proof
+  simp[o1_fn_shape_at_def, o1_fn_shape_def, fn_label_refs_ok_at_def, fn_label_refs_ok_def]
+QED
+
+Theorem o1_ctx_shape_at_o1[simp]:
+  o1_ctx_shape_at ShapeO1 ctx <=> o1_ctx_shape ctx
+Proof
+  simp[o1_ctx_shape_at_def, o1_ctx_shape_def, EVERY_MEM]
+QED
+
+Theorem walk_view_at_o1[simp]:
+  walk_view_at ShapeO1 R rpolicy k later C' fn observed <=>
+  walk_view R rpolicy k later C' fn observed
+Proof
+  simp[walk_view_at_def, walk_view_def]
+QED
+
+Theorem o1_stage_contract_at_shape_o1[simp]:
+  o1_stage_contract_at_shape ShapeO1 rpolicy D pass view pre stage_inv stage_inv' <=>
+  o1_stage_contract rpolicy D pass view pre stage_inv stage_inv'
+Proof
+  simp[o1_stage_contract_at_shape_def, o1_stage_contract_def]
+QED
+
+Theorem o1_stage_contract_gas_at_shape_o1[simp]:
+  o1_stage_contract_gas_at_shape ShapeO1 rpolicy D fo pass view pre stage_inv stage_inv' <=>
+  o1_stage_contract_gas rpolicy D fo pass view pre stage_inv stage_inv'
+Proof
+  simp[o1_stage_contract_gas_at_shape_def, o1_stage_contract_gas_def]
+QED
+
+Theorem o1_step_contract_with_shape_o1[simp]:
+  o1_step_contract_with_shape ShapeO1 rpolicy pass <=> o1_step_contract rpolicy pass
+Proof
+  simp[o1_step_contract_with_shape_def, o1_step_contract_def]
+QED
+
+Theorem o1_step_contract_at_with_shape_o1[simp]:
+  o1_step_contract_at_with_shape ShapeO1 k rpolicy pass <=>
+  o1_step_contract_at k rpolicy pass
+Proof
+  simp[o1_step_contract_at_with_shape_def, o1_step_contract_at_def]
+QED
+
+Theorem o1_step_contracts_from_with_shape_o1[simp]:
+  !passes k. o1_step_contracts_from_with_shape ShapeO1 rpolicy k passes <=>
+             o1_step_contracts_from rpolicy k passes
+Proof
+  Induct >> simp[o1_step_contracts_from_with_shape_def, o1_step_contracts_from_def]
+QED
+
+Theorem o1_walk_view_at_o1[simp]:
+  o1_walk_view_at ShapeO1 rpolicy k = o1_walk_view rpolicy k
+Proof
+  simp[FUN_EQ_THM, o1_walk_view_at_def, o1_walk_view_def]
+QED
+
+Theorem o1_run_contract_at_shape_o1:
+  o1_run_contract_at_shape ShapeO1 rpolicy D k <=> o1_run_contract rpolicy D k
+Proof
+  simp[o1_run_contract_at_shape_def, o1_run_contract_def]
+QED
+
+Theorem o1_run_contract_gas_at_shape_o1:
+  o1_run_contract_gas_at_shape ShapeO1 rpolicy D fmp k <=>
+  o1_run_contract_gas rpolicy D fmp k
+Proof
+  simp[o1_run_contract_gas_at_shape_def, o1_run_contract_gas_def]
+QED

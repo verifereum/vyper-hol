@@ -14,7 +14,7 @@ Theory unitShapeDefs
 Ancestors
   venomCompilerTypes venomInst venomWf venomEffects stackPlanTypes
   stackPlanGen contextCodegenRel simplifyCfgDefs
-  fmpRestoreCheck list
+  fmpRestoreCheck list symbolResolve
 
 (* ===== Least copy/PHI closure ===== *)
 
@@ -320,6 +320,43 @@ Definition inst_shape_ok_def:
     label_positions_ok inst
 End
 
+Datatype:
+  shape_level = ShapeO1 | ShapeO2
+End
+
+(* What O2 adds to label_positions_ok: a DJMP's listed targets, the
+   sparse selector's OFFSET of a data section, and the literal pool's
+   CODECOPY from a data section label. *)
+Definition o2_label_positions_ok_def:
+  o2_label_positions_ok inst <=>
+    case (inst.inst_opcode, inst.inst_operands) of
+      (DJMP, sel :: ls) =>
+        ~is_label_operand sel /\ ls <> [] /\ EVERY is_label_operand ls
+    | (DJMP, _) => F
+    | (OFFSET, [Lit delta; Label l]) =>
+        ~reserved_label l /\ w2n delta < 256 ** symbol_size
+    | (OFFSET, _) => F
+    | (CODECOPY, [dst; Label l; sz]) =>
+        (l = "runtime_begin" \/ ~reserved_label l) /\
+        ~is_label_operand dst /\ ~is_label_operand sz
+    | _ => label_positions_ok inst
+End
+
+Definition inst_shape_o2_def:
+  inst_shape_o2 inst <=>
+    (is_read0_opcode inst.inst_opcode ==> inst.inst_operands = []) /\
+    (inst.inst_opcode = PHI ==>
+       2 <= LENGTH (phi_pairs inst.inst_operands) /\
+       ALL_DISTINCT (MAP FST (phi_pairs inst.inst_operands))) /\
+    o2_label_positions_ok inst
+End
+
+(* The O1 instance is inst_shape_ok by its defining equation. *)
+Definition inst_shape_ok_at_def:
+  inst_shape_ok_at ShapeO1 inst = inst_shape_ok inst /\
+  inst_shape_ok_at ShapeO2 inst = inst_shape_o2 inst
+End
+
 (* ===== Call success checks ===== *)
 
 (* Label l names a block of bbs from which every path ends in REVERT
@@ -400,6 +437,19 @@ Definition fn_shape_ok_def:
     retpc_shape_ok fn /\ EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks /\
     EVERY inst_shape_ok (fn_insts fn)
 End
+
+Definition fn_shape_ok_at_def:
+  fn_shape_ok_at shape fn <=>
+    fn_entry_label fn = SOME fn.fn_name /\ opaque_use_ok fn /\
+    retpc_shape_ok fn /\ EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks /\
+    EVERY (inst_shape_ok_at shape) (fn_insts fn)
+End
+
+Theorem fn_shape_ok_at_o1[simp]:
+  fn_shape_ok_at ShapeO1 fn <=> fn_shape_ok fn
+Proof
+  simp[fn_shape_ok_at_def, fn_shape_ok_def, inst_shape_ok_at_def, EVERY_MEM]
+QED
 
 Definition unit_shape_ok_def:
   unit_shape_ok unit <=>
