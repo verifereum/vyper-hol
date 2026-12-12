@@ -9,7 +9,27 @@ Ancestors exprSimHypsDefs[qualified,ignore_grammar]
   exprLowering venomState loweringStateRelDefs context bodyFullExtCallSavedOperand
   ptrDiscipline exprSimUnwrap
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem ctor_saved_rows_cons:
+  body_inv tops ctx cenv cx /\ expr_body_pre cenv cx env e es /\
+  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv cut /\
+  ci_mono sa cut /\ ci_mono cut sb /\ u.vs_labels = t.vs_labels /\
+  (!K. dead_lo_ok K (DF K) lo cenv cx) /\
+  EVERY (\c. FST c = NONE /\ IS_SOME (supported_function_decl tops c Internal))
+    (int_calls_exprs xs) /\
+  eval_exprs cx xs (mid with gas_obs := obs) = (INL vs,ee with gas_obs := out) /\
+  (!K. valid_horizon cx st0 K es.storage_trace ==>
+       stmt_state_rel K ctx func cenv cx es s0) /\
+  (!K. valid_horizon cx st0 K mid.storage_trace ==>
+       valid_horizon cx st0 K es.storage_trace) /\
+  (!K. valid_horizon cx st0 K mid.storage_trace ==>
+       extcall_positional_post T DF lo d ctx func cenv cx env
+         xs [e] [sv] sa cut es s0 G0 tn0 K (INL [v]) mid G1 tn1 t) /\
+  (!K. valid_horizon cx st0 K ee.storage_trace ==>
+       extcall_positional_post T DF lo d ctx func cenv cx env
+         [] xs svs cut sb mid t G1 tn1 K (INL vs) ee G2 tn2 u) /\
+  valid_horizon cx st0 H ee.storage_trace ==>
+  extcall_positional_post T DF lo d ctx func cenv cx env
+    [] (e::xs) (sv::svs) sa sb es s0 G0 tn0 H (INL (v::vs)) ee G2 tn2 u
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 H mid.storage_trace` by
@@ -201,6 +221,18 @@ Resume ctor_saved_rows_cons[copy]:
 QED
 Resume ctor_saved_rows_cons[retain_memory]:
   qpat_x_assum `tag = lowered_value_type cenv e` SUBST_ALL_TAC >>
+  `!x. MEM (Var x) p.ptr_refs ==> not_fresh_at ss x` by
+    (rpt strip_tac >> irule extcall_saved_refs_not_fresh >>
+     qpat_assum `compile_expr _ _ _ si = _` (irule_at Any) >>
+     qpat_assum `compile_snapshot_vv _ _ _ sm = _` (irule_at Any) >>
+     simp[vv_refs_def]) >>
+  `EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs` by
+    (`EVERY (\op. IS_SOME (eval_operand op t)) p.ptr_refs` by fs[vv_at_def] >>
+     fs[EVERY_MEM] >> Cases >> simp[eval_operand_def] >>
+     rpt strip_tac >> res_tac >> fs[optionTheory.IS_SOME_EXISTS, eval_operand_def] >>
+     rename1 `lookup_var rx u = _` >> rename1 `lookup_var rx t = SOME rw` >>
+     qpat_assum `!x w. not_fresh_at ss x /\ lookup_var x t = SOME w ==> _`
+       (qspecl_then [`rx`,`rw`] mp_tac) >> simp[]) >>
   simp[vv_location_def, vv_storage_live_def] >>
   irule (Q.INST [`mods` |-> `cenv.ce_modules`] extcall_request_saved_memory_endpoint) >>
   simp[] >> qexistsl_tac [`G1`,`func`,`lo`,`mid`,`ss`,`t`,`tn1`] >>
@@ -301,28 +333,3 @@ Resume ctor_saved_rows_cons[vars]:
   `lookup_var x t = SOME w` by simp[] >> simp[]
 QED
 Finalise ctor_saved_rows_cons
-*)
-Theorem ctor_saved_rows_cons:
-  body_inv tops ctx cenv cx /\ expr_body_pre cenv cx env e es /\
-  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv cut /\
-  ci_mono sa cut /\ ci_mono cut sb /\ u.vs_labels = t.vs_labels /\
-  (!K. dead_lo_ok K (DF K) lo cenv cx) /\
-  EVERY (\c. FST c = NONE /\ IS_SOME (supported_function_decl tops c Internal))
-    (int_calls_exprs xs) /\
-  eval_exprs cx xs (mid with gas_obs := obs) = (INL vs,ee with gas_obs := out) /\
-  (!K. valid_horizon cx st0 K es.storage_trace ==>
-       stmt_state_rel K ctx func cenv cx es s0) /\
-  (!K. valid_horizon cx st0 K mid.storage_trace ==>
-       valid_horizon cx st0 K es.storage_trace) /\
-  (!K. valid_horizon cx st0 K mid.storage_trace ==>
-       extcall_positional_post T DF lo d ctx func cenv cx env
-         xs [e] [sv] sa cut es s0 G0 tn0 K (INL [v]) mid G1 tn1 t) /\
-  (!K. valid_horizon cx st0 K ee.storage_trace ==>
-       extcall_positional_post T DF lo d ctx func cenv cx env
-         [] xs svs cut sb mid t G1 tn1 K (INL vs) ee G2 tn2 u) /\
-  valid_horizon cx st0 H ee.storage_trace ==>
-  extcall_positional_post T DF lo d ctx func cenv cx env
-    [] (e::xs) (sv::svs) sa sb es s0 G0 tn0 H (INL (v::vs)) ee G2 tn2 u
-Proof
-  cheat
-QED

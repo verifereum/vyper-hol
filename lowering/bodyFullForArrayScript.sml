@@ -4,6 +4,7 @@ Ancestors
   bodyFullShadowBodyInv bodyInvCodeProps exprBodyPreProps
   whitelistForIterImmCopy whitelistForIterImmLoop stmtSimForArrayLoop
   bodyFullUnwrapCodeCtorRun bodyFullUnwrapCodeRuntimeRun fragGasOriginPtr
+  exprOperandRefs[qualified]
   ptrDiscipline allocationPtr context arithmetic pred_set
   assignTuplePtrCopyLen bodyPtrDefs stmtSimDeclCompose exprSimCopy exprLoweringProps
   stmtLowering loweringPosts loweringStateRelDefs venomMemDefs venomState
@@ -1000,7 +1001,79 @@ QED
 
 (* The length slice can advance the cursor but introduces no allocation.
    Keep the expression witnesses and original frame anchor unchanged. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem for_nonslot_array_length_frame_transport:
+  !H DF lo d ctx func c cx e es0 sa0 s0 G0 tn0 ee saL s G tn t G' tn'
+   tv vv sb code.
+    array_length_frame saL s G tn t G' tn' /\
+    fn_has_code saL sb func /\ sb.cs_current_bb = saL.cs_current_bb /\
+    sb.cs_current_insts = saL.cs_current_insts ++ code /\
+    EVERY (\i. i.inst_opcode <> ALLOCA) code /\
+    s.vs_current_bb = saL.cs_current_bb /\
+    s.vs_inst_idx = LENGTH saL.cs_current_insts /\
+    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    stmt_state_rel H ctx func c cx es0 s0 /\
+    vv_post H ctx func c cx e es0 sa0 saL s0 ee tv vv s /\
+    vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv s /\
+    alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
+    ghost_inv_at (DF H) lo d c cx ee G tn s /\
+    ghost_kept_at lo c es0 sa0 G0 tn0 s0 G tn /\
+    ptr_vv_ok cx (post_value_type c e) tv vv ee G tn s /\
+    (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
+      ~is_bytestring_type (post_value_type c e) ==>
+      vv_own c cx (post_value_type c e) sa0 saL ee tv vv s /\
+      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+    (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+      ?v. read_result cx tv ee = (INL v,ee) /\
+        !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
+          eval_operand (vv_operand vv) s = SOME w ==>
+          w2n w + type_memory_size rt <= lo /\
+          (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+            val_in_memory rt v (w2n w) mem)) /\
+    (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
+      ptr_buf_ok c e op G s) /\
+    (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
+      ptr_buf_ok c e p.ptr_operand G s) /\
+    ci_mono sa0 saL /\ local_ptrs_reserved c sa0 /\ local_ptrs_reserved c saL /\
+    (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x) /\
+    (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x) /\
+    (!x. vv_operand vv = Var x ==> not_fresh_at saL x) /\
+    (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at saL x) ==>
+    stmt_state_rel H ctx func c cx ee t /\ storage_well_formed_on cx ee (FST H) /\
+    ghost_inv_at (DF H) lo d c cx ee G' tn' t /\
+    alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    allocas_from lo t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+    alloca_frame c es0 sa0 s0 c ee t /\
+    (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
+    (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
+    (!aid off sz. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\
+      aid < sa0.cs_next_id /\
+      (!n b len. local_region c es0.scopes s0 n b len ==> off+sz <= b \/ b+len <= off) ==>
+      mem_bytes_at off sz t.vs_memory = mem_bytes_at off sz s0.vs_memory) /\
+    ghost_kept_at lo c es0 sa0 G0 tn0 s0 G' tn' /\
+    vv_post H ctx func c cx e es0 sa0 saL s0 ee tv vv t /\
+    vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv t /\
+    ptr_vv_ok cx (post_value_type c e) tv vv ee G' tn' t /\
+    (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
+      ~is_bytestring_type (post_value_type c e) ==>
+      vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
+      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+    (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+      ?v. read_result cx tv ee = (INL v,ee) /\
+        !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
+          eval_operand (vv_operand vv) t = SOME w ==>
+          w2n w + type_memory_size rt <= lo /\
+          (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
+            val_in_memory rt v (w2n w) mem)) /\
+    (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
+      ptr_buf_ok c e op G' t) /\
+    (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
+      ptr_buf_ok c e p.ptr_operand G' t) /\
+    eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+    op_prov G' (vv_operand vv) = op_prov G (vv_operand vv) /\
+    op_taint tn' (vv_operand vv) = op_taint tn (vv_operand vv) /\
+    t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas /\
+    t.vs_alloca_next = s.vs_alloca_next /\ t.vs_data_section = s.vs_data_section /\
+    tn'.t_mem = tn.t_mem
 Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `array_length_frame _ _ _ _ _ _ _`
@@ -1027,6 +1100,9 @@ Proof
    op_prov G' (vv_operand vv) = op_prov G (vv_operand vv) /\
    op_taint tn' (vv_operand vv) = op_taint tn (vv_operand vv)` by
     (Cases_on `vv_operand vv` >> gvs[eval_operand_def, op_prov_def, op_taint_def]) >>
+  `EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv)` by
+    (simp[EVERY_MEM] >> Cases >> simp[eval_operand_def] >>
+     rpt strip_tac >> res_tac >> simp[]) >>
   `stmt_state_rel H ctx func c cx ee t` by
     (irule stmt_state_rel_readonly_vars_pc >> qexistsl_tac [`s`,`saL`] >>
      fs[vv_post_def]) >>
@@ -1105,83 +1181,6 @@ Resume for_nonslot_array_length_frame_transport[post]:
 QED
 
 Finalise for_nonslot_array_length_frame_transport
-*)
-Theorem for_nonslot_array_length_frame_transport:
-  !H DF lo d ctx func c cx e es0 sa0 s0 G0 tn0 ee saL s G tn t G' tn'
-   tv vv sb code.
-    array_length_frame saL s G tn t G' tn' /\
-    fn_has_code saL sb func /\ sb.cs_current_bb = saL.cs_current_bb /\
-    sb.cs_current_insts = saL.cs_current_insts ++ code /\
-    EVERY (\i. i.inst_opcode <> ALLOCA) code /\
-    s.vs_current_bb = saL.cs_current_bb /\
-    s.vs_inst_idx = LENGTH saL.cs_current_insts /\
-    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    stmt_state_rel H ctx func c cx es0 s0 /\
-    vv_post H ctx func c cx e es0 sa0 saL s0 ee tv vv s /\
-    vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv s /\
-    alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
-    ghost_inv_at (DF H) lo d c cx ee G tn s /\
-    ghost_kept_at lo c es0 sa0 G0 tn0 s0 G tn /\
-    ptr_vv_ok cx (post_value_type c e) tv vv ee G tn s /\
-    (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
-      ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 saL ee tv vv s /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
-    (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-      ?v. read_result cx tv ee = (INL v,ee) /\
-        !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
-          eval_operand (vv_operand vv) s = SOME w ==>
-          w2n w + type_memory_size rt <= lo /\
-          (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-            val_in_memory rt v (w2n w) mem)) /\
-    (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
-      ptr_buf_ok c e op G s) /\
-    (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
-      ptr_buf_ok c e p.ptr_operand G s) /\
-    ci_mono sa0 saL /\ local_ptrs_reserved c sa0 /\ local_ptrs_reserved c saL /\
-    (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x) /\
-    (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at saL x) /\
-    (!x. vv_operand vv = Var x ==> not_fresh_at saL x) /\
-    (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at saL x) ==>
-    stmt_state_rel H ctx func c cx ee t /\ storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d c cx ee G' tn' t /\
-    alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-    allocas_from lo t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
-    alloca_frame c es0 sa0 s0 c ee t /\
-    (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
-    (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
-    (!aid off sz. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\
-      aid < sa0.cs_next_id /\
-      (!n b len. local_region c es0.scopes s0 n b len ==> off+sz <= b \/ b+len <= off) ==>
-      mem_bytes_at off sz t.vs_memory = mem_bytes_at off sz s0.vs_memory) /\
-    ghost_kept_at lo c es0 sa0 G0 tn0 s0 G' tn' /\
-    vv_post H ctx func c cx e es0 sa0 saL s0 ee tv vv t /\
-    vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee tv vv t /\
-    ptr_vv_ok cx (post_value_type c e) tv vv ee G' tn' t /\
-    (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
-      ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
-      (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
-    (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-      ?v. read_result cx tv ee = (INL v,ee) /\
-        !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
-          eval_operand (vv_operand vv) t = SOME w ==>
-          w2n w + type_memory_size rt <= lo /\
-          (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
-            val_in_memory rt v (w2n w) mem)) /\
-    (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
-      ptr_buf_ok c e op G' t) /\
-    (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
-      ptr_buf_ok c e p.ptr_operand G' t) /\
-    eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-    op_prov G' (vv_operand vv) = op_prov G (vv_operand vv) /\
-    op_taint tn' (vv_operand vv) = op_taint tn (vv_operand vv) /\
-    t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas /\
-    t.vs_alloca_next = s.vs_alloca_next /\ t.vs_data_section = s.vs_data_section /\
-    tn'.t_mem = tn.t_mem
-Proof
-  cheat
-QED
 
 (* Relayout writes only the typed destination window. The saved item still
    covers its entire allocation, including any bytes beyond that window. *)
@@ -2016,7 +2015,94 @@ Proof
   rename1 `StoragePlace _ _ tyv` >> Cases_on `tyv` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem for_nonslot_array_prefix_full:
+  body_iterator_full_ok_mods mods exps cx (Array e) /\
+  body_const_cells_agree mods cx env es /\
+  (contract_inv mods exps ctx c cx /\
+     module_body_inv mods c.ce_module tops c cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_body_pre_mods mods c cx env e es /\
+  well_typed_iterator env elem (Array e) /\ supported_iterator tops elem (Array e) n /\
+  (!src name. e = TopLevelName (expr_type e) (src,name) ==>
+     ?ts. ALOOKUP mods src = SOME ts /\
+       IS_SOME (supported_immutable_type ts (NONE,name))) /\
+  (~(?ty nid. e = TopLevelName ty nid) ==>
+   !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid) /\
+  expr_type e = ArrayT elem bd /\
+  compile_expr c (expr_type e) e sa = (vv,sb) /\
+  compile_expr (gas_shadow_env T c) (expr_type e) (gas_shadow_expr e) shadow_sa = (vv,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
+  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
+  gas_shadow_function func shadow_func /\
+  MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved c sa /\
+  (!H. dead_lo_ok H (DF H) lo c cx) /\
+  (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
+  return_buf_frame d c sa s /\ alloca_history func s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func c cx es s /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d c cx es G tn s) /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  loc = (case vv_location vv of NONE => LocMemory | SOME l => l) /\
+  (case bd of
+     vyperAST$Fixed cnt => comp_return (Lit (n2w cnt))
+   | Dynamic _ => compile_ptr_load c.ce_is_ctor c.ce_imm_alloca loc (vv_operand vv)) sb =
+    (len_op,sc) /\ fn_has_code sb sc func ==>
+  gas_outcome_full_mods
+    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    c.ce_modules cx st0 (eval_iterator cx (Array e)) (es,s,G,tn)
+    (\H res ee G' tn' t. ?vs rv av xs et.
+      res = INL (NONE,vs) /\ vs = MAP Value xs /\
+      (?obs. !tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
+        (INL rv,ee with gas_obs := tail)) /\
+      evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV et bd) /\
+      value_has_type (ArrayTV et bd) (ArrayV av) /\
+      (!name path. rv = PlaceR (MemoryPlace name path) ==>
+        runtime_place_typed cx ee (MemoryPlace name path) (ArrayTV et bd)) /\
+      (!name path. rv = PlaceR (MemoryPlace name path) ==>
+        ?entry. lookup_scopes name ee.scopes = SOME entry /\
+          evaluate_subscripts entry.type entry.value path = INL (ArrayV av)) /\
+      read_result cx rv ee = (INL (ArrayV av),ee) /\
+      extract_elements (ArrayTV et bd) (ArrayV av) = SOME xs /\
+      (loc = LocMemory \/ loc = LocCode) /\
+      (loc = LocMemory ==> rv = Value (ArrayV av) \/
+        ?id path. rv = PlaceR (MemoryPlace id path)) /\
+      eval_operand len_op t = SOME (n2w (LENGTH vs)) /\
+      op_taint tn' len_op = {} /\ op_prov G' len_op = NONE /\
+      ~t.vs_halted /\ t.vs_current_bb = sc.cs_current_bb /\
+      t.vs_inst_idx = LENGTH sc.cs_current_insts /\
+      stmt_state_rel H ctx func c cx ee t /\ storage_well_formed_on cx ee (FST H) /\
+      ghost_inv_at (DF H) lo d c cx ee G' tn' t /\
+      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      allocas_from lo t /\ return_buf_frame d c sc t /\
+      s.vs_alloca_next <= t.vs_alloca_next /\ alloca_frame c es sa s c ee t /\
+      (!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
+      (!x w. not_fresh_at sa x /\ lookup_var x s = SOME w ==> lookup_var x t = SOME w) /\
+      ghost_kept_at lo c es sa G tn s G' tn' /\
+      vv_post H ctx func c cx e es sa sb s ee rv vv t /\
+      vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee rv vv t /\
+      ptr_vv_ok cx (post_value_type c e) rv vv ee G' tn' t /\
+      (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
+        ~is_bytestring_type (post_value_type c e) ==>
+        vv_own c cx (post_value_type c e) sa sb ee rv vv t /\
+        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
+      (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
+        !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
+          eval_operand (vv_operand vv) t = SOME w ==>
+          w2n w + type_memory_size rt <= lo /\
+          (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
+            val_in_memory rt (ArrayV av) (w2n w) mem)) /\
+      (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
+        ptr_buf_ok c e op G' t) /\
+      (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
+        ptr_buf_ok c e p.ptr_operand G' t))
+    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+      (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))
 Proof
   strip_tac >> rewrite_tac[Once evaluate_def] >>
   qpat_assum `expr_type e = _` (ONCE_REWRITE_TAC o single o SYM) >>
@@ -2434,6 +2520,8 @@ Resume for_nonslot_array_prefix_full[anchor]:
         (fn th =>
           map_every assume_tac (CONJUNCTS (CONJUNCT2 th)) >>
           SUBST_ALL_TAC (SYM (REWRITE_RULE [sumTheory.INL_11] (CONJUNCT1 th))))))))) >>
+  `!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sb x` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >> simp[EVERY_MEM]) >>
   drule_then (drule_at_then (Pat `stmt_state_rel _ _ _ _ _ _ _`)
     (drule_at_then (Pat `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
       (drule_at_then (Pat `ghost_inv_at _ _ _ _ _ _ _ _ _`)
@@ -2491,95 +2579,3 @@ Resume for_nonslot_array_prefix_full[anchor]:
 QED
 
 Finalise for_nonslot_array_prefix_full
-*)
-Theorem for_nonslot_array_prefix_full:
-  body_iterator_full_ok_mods mods exps cx (Array e) /\
-  body_const_cells_agree mods cx env es /\
-  (contract_inv mods exps ctx c cx /\
-     module_body_inv mods c.ce_module tops c cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_body_pre_mods mods c cx env e es /\
-  well_typed_iterator env elem (Array e) /\ supported_iterator tops elem (Array e) n /\
-  (!src name. e = TopLevelName (expr_type e) (src,name) ==>
-     ?ts. ALOOKUP mods src = SOME ts /\
-       IS_SOME (supported_immutable_type ts (NONE,name))) /\
-  (~(?ty nid. e = TopLevelName ty nid) ==>
-   !tgt nid. loop_iterator_place e = SOME tgt ==> target_root tgt <> TopLevelNameTarget nid) /\
-  expr_type e = ArrayT elem bd /\
-  compile_expr c (expr_type e) e sa = (vv,sb) /\
-  compile_expr (gas_shadow_env T c) (expr_type e) (gas_shadow_expr e) shadow_sa = (vv,shadow_sb) /\
-  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
-  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
-  gas_shadow_function func shadow_func /\
-  MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
-  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
-  fn_inst_ids_distinct func /\ local_ptrs_reserved c sa /\
-  (!H. dead_lo_ok H (DF H) lo c cx) /\
-  (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  gas_admissible (eval_expr cx e) expr_vv_res_ok es /\
-  return_buf_frame d c sa s /\ alloca_history func s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  (!fn inst t. frag_reachable ctx func s fn inst t ==> dalloca_fmp_headroom inst t) /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==>
-    stmt_state_rel H ctx func c cx es s /\
-    storage_well_formed_on cx es (FST H) /\
-    ghost_inv_at (DF H) lo d c cx es G tn s) /\
-  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  loc = (case vv_location vv of NONE => LocMemory | SOME l => l) /\
-  (case bd of
-     vyperAST$Fixed cnt => comp_return (Lit (n2w cnt))
-   | Dynamic _ => compile_ptr_load c.ce_is_ctor c.ce_imm_alloca loc (vv_operand vv)) sb =
-    (len_op,sc) /\ fn_has_code sb sc func ==>
-  gas_outcome_full_mods
-    (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    c.ce_modules cx st0 (eval_iterator cx (Array e)) (es,s,G,tn)
-    (\H res ee G' tn' t. ?vs rv av xs et.
-      res = INL (NONE,vs) /\ vs = MAP Value xs /\
-      (?obs. !tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-        (INL rv,ee with gas_obs := tail)) /\
-      evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV et bd) /\
-      value_has_type (ArrayTV et bd) (ArrayV av) /\
-      (!name path. rv = PlaceR (MemoryPlace name path) ==>
-        runtime_place_typed cx ee (MemoryPlace name path) (ArrayTV et bd)) /\
-      (!name path. rv = PlaceR (MemoryPlace name path) ==>
-        ?entry. lookup_scopes name ee.scopes = SOME entry /\
-          evaluate_subscripts entry.type entry.value path = INL (ArrayV av)) /\
-      read_result cx rv ee = (INL (ArrayV av),ee) /\
-      extract_elements (ArrayTV et bd) (ArrayV av) = SOME xs /\
-      (loc = LocMemory \/ loc = LocCode) /\
-      (loc = LocMemory ==> rv = Value (ArrayV av) \/
-        ?id path. rv = PlaceR (MemoryPlace id path)) /\
-      eval_operand len_op t = SOME (n2w (LENGTH vs)) /\
-      op_taint tn' len_op = {} /\ op_prov G' len_op = NONE /\
-      ~t.vs_halted /\ t.vs_current_bb = sc.cs_current_bb /\
-      t.vs_inst_idx = LENGTH sc.cs_current_insts /\
-      stmt_state_rel H ctx func c cx ee t /\ storage_well_formed_on cx ee (FST H) /\
-      ghost_inv_at (DF H) lo d c cx ee G' tn' t /\
-      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-      allocas_from lo t /\ return_buf_frame d c sc t /\
-      s.vs_alloca_next <= t.vs_alloca_next /\ alloca_frame c es sa s c ee t /\
-      (!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
-      (!x w. not_fresh_at sa x /\ lookup_var x s = SOME w ==> lookup_var x t = SOME w) /\
-      ghost_kept_at lo c es sa G tn s G' tn' /\
-      vv_post H ctx func c cx e es sa sb s ee rv vv t /\
-      vv_store_bound cx (post_value_type c e) (lowered_value_type c e) ee rv vv t /\
-      ptr_vv_ok cx (post_value_type c e) rv vv ee G' tn' t /\
-      (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
-        ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee rv vv t /\
-        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
-      (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
-        !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
-          eval_operand (vv_operand vv) t = SOME w ==>
-          w2n w + type_memory_size rt <= lo /\
-          (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
-            val_in_memory rt (ArrayV av) (w2n w) mem)) /\
-      (!ty op. vv = StackValue ty op /\ ~is_word_type (post_value_type c e) ==>
-        ptr_buf_ok c e op G' t) /\
-      (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
-        ptr_buf_ok c e p.ptr_operand G' t))
-    (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
-      (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))
-Proof
-  cheat
-QED
