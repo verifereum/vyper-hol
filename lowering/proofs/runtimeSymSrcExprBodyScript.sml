@@ -2,7 +2,7 @@ Theory runtimeSymSrcExprBody
 Ancestors
   runtimeSymSrcGeneratorContracts runtimeSymSrcEmission runtimeSymSrcInterfaces
   runtimeSymSrcBlockEmission runtimeSymSrcLiteralEnv exprLowering compileEnv context emitHelper
-  runtimeSymSrcTargetDomains
+  runtimeSymSrcTargetDomains ctorCallFreeRules
   supportedExprs supportedExprTraverse exprCallBounds exprCallbackContracts exprSimHypsDefs vyperAST list venomInst stackPlanTypes finite_map
 
 Theorem runtime_sym_occurrence_size[local]:
@@ -25,6 +25,65 @@ Proof
   qpat_assum `!e'. (\x. x = e) = (\x. x = e') ==> _`
     (mp_tac o Q.SPEC `e`) >>
   simp[NoAsms] >> strip_tac >> decide_tac
+QED
+
+Theorem runtime_sym_merge_else[local]:
+  !xs ys s. EVERY (\op. ~is_label_operand op) ys /\
+    EVERY runtime_sym_inst (state_insts s) ==>
+    EVERY runtime_sym_inst (state_insts (SND (merge_else_edge xs ys s)))
+Proof
+  Induct >> Cases_on `ys` >> simp[merge_else_edge_def, every_state_insts_return] >>
+  rpt gen_tac >> strip_tac >> irule every_state_insts_bind >> simp[] >> reverse conj_tac
+  >- (IF_CASES_TAC >> simp[every_state_insts_return] >>
+      ho_match_mp_tac every_state_insts_bind >>
+      simp[every_state_insts_fresh_var, every_state_insts_ignore_bind,
+           every_state_insts_emit_inst, every_state_insts_return, runtime_sym_labeled_inst]) >>
+  simp[every_state_insts_bind, every_state_insts_return]
+QED
+
+Theorem runtime_sym_merge_then[local]:
+  !vs xs s. EVERY (\op. ~is_label_operand op) xs /\
+    EVERY runtime_sym_inst (state_insts s) ==>
+    EVERY runtime_sym_inst (state_insts (SND (merge_then_edge vs xs s)))
+Proof
+  Induct >> Cases_on `xs` >> simp[merge_then_edge_def, every_state_insts_return] >>
+  rpt strip_tac >> rename1 `merge_then_edge (slot::vs) (op::xs) s` >>
+  Cases_on `slot` >> simp[merge_then_edge_def] >>
+  irule every_state_insts_ignore_bind >>
+  simp[every_state_insts_emit_inst, runtime_sym_labeled_inst]
+QED
+
+Theorem runtime_sym_ifexp_refs[local]:
+  runtime_sym_value vv ==>
+  EVERY (\op. ~is_label_operand op) (pad_refs (Lit 0w) n (ifexp_arm_refs ce rt aty vv))
+Proof
+  Cases_on `is_word_type rt \/ ~same_memory_layout ce aty rt` >>
+  Cases_on `vv` >>
+  simp[pad_refs_def, ifexp_arm_refs_def, runtime_sym_value_def, memory_refs_def,
+       vv_refs_def, vv_location_def, is_label_operand_def] >>
+  IF_CASES_TAC >> simp[EVERY_APPEND, rich_listTheory.EVERY_REPLICATE, is_label_operand_def]
+QED
+
+Theorem runtime_sym_result_refs[local]:
+  !xs vs. EVERY (\op. ~is_label_operand op) xs ==>
+    EVERY (\op. ~is_label_operand op) (merged_refs xs vs)
+Proof
+  Induct >> namedCases_on `vs` ["", "slot rest"] >> simp[merged_refs_def] >>
+  Cases_on `slot` >> gvs[merged_refs_def, is_label_operand_def]
+QED
+
+Theorem runtime_sym_then_merge_end[local]:
+  runtime_sym_label exit_lbl /\ EVERY runtime_sym_inst (state_insts s) /\
+  EVERY (\op. ~is_label_operand op) refs ==>
+  EVERY runtime_sym_inst (state_insts (SND
+    ((if is_word_type rt then comp_return ()
+      else do new_block then_exit; merge_then_edge merge_vars refs;
+              emit_void JMP [Label exit_lbl] od) s)))
+Proof
+  Cases_on `is_word_type rt` >> simp[every_state_insts_return] >> strip_tac >>
+  irule every_state_insts_ignore_bind >> simp[every_state_insts_new_block] >>
+  ho_match_mp_tac every_state_insts_ignore_bind >>
+  simp[runtime_sym_merge_then, every_state_insts_emit_void, runtime_sym_labeled_inst]
 QED
 
 Theorem runtime_sym_expr_body_call:
@@ -67,7 +126,17 @@ Proof
   asm_rewrite_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem runtime_sym_expr_body:
+  runtime_sym_generator_contracts tops /\
+  (!child_env t child.
+     expr_size child + cenv_defaults_size child_env <
+     expr_size e + cenv_defaults_size ce ==>
+     runtime_sym_expr_contract tops cfn child_env t child) /\
+  (!rt t bi es. list_size expr_size es < expr_size e ==>
+     runtime_sym_builtin_contract tops bfn ce rt t bi es) /\
+  (!vt t tb rt es. list_size expr_size es < expr_size e ==>
+     runtime_sym_type_builtin_contract tops tfn ce vt t tb rt es) ==>
+  runtime_sym_expr_contract tops (compile_expr_body cfn bfn tfn) ce ty e
 Proof
   strip_tac >> Cases_on `e`
   >~ [`Literal rt lit`] >- suspend "literal"
@@ -257,6 +326,12 @@ Resume runtime_sym_expr_body[ifexp_arms]:
   drule_at (Pat `emit_inst _ _ _ _ = _`) runtime_sym_emit_inst >>
   simp[runtime_sym_labeled_inst] >> strip_tac >>
   pairarg_tac >> gvs[] >>
+  `runtime_sym_label then_exit /\ EVERY runtime_sym_inst (state_insts st9a)` by
+    (qpat_x_assum `(if is_word_type rt then _ else _) st9 = _` mp_tac >>
+     Cases_on `is_word_type rt` >> simp[comp_return_def] >> strip_tac >> gvs[] >>
+     qpat_assum `fresh_label "then_merge" st9 = _`
+       (strip_assume_tac o MATCH_MP runtime_sym_fresh_label) >> simp[]) >>
+  pairarg_tac >> gvs[] >>
   drule_at (Pat `emit_inst _ _ _ _ = _`) runtime_sym_jump >> simp[] >> strip_tac >>
   pairarg_tac >> gvs[] >>
   `EVERY runtime_sym_inst (state_insts st11)` by
@@ -276,26 +351,22 @@ Resume runtime_sym_expr_body[ifexp_else]:
   drule_at (Pat `emit_inst _ _ _ _ = _`) runtime_sym_emit_inst >>
   simp[runtime_sym_labeled_inst] >> strip_tac >>
   pairarg_tac >> gvs[] >>
+  `EVERY runtime_sym_inst (state_insts st13a)` by
+    (qpat_assum `merge_else_edge _ _ st13 = _`
+       (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o Q.AP_TERM `SND`) >>
+     irule runtime_sym_merge_else >> simp[runtime_sym_ifexp_refs]) >>
+  pairarg_tac >> gvs[] >>
   drule_at (Pat `emit_inst _ _ _ _ = _`) runtime_sym_jump >> simp[] >> strip_tac >>
+  pairarg_tac >> gvs[] >>
+  `EVERY runtime_sym_inst (state_insts st14a)` by
+    (qpat_assum `(if is_word_type rt then _ else _) st14 = _`
+       (SUBST1_TAC o SYM o REWRITE_RULE [pairTheory.SND] o Q.AP_TERM `SND`) >>
+     irule runtime_sym_then_merge_end >> simp[runtime_sym_ifexp_refs]) >>
   pairarg_tac >> gvs[] >>
   `EVERY runtime_sym_inst (state_insts st15)` by
     metis_tac[runtime_sym_new_block, pairTheory.SND] >>
   Cases_on `is_word_type rt` >>
-  gvs[runtime_sym_value_def, mk_ptr_def, is_label_operand_def]
+  gvs[runtime_sym_value_def, mk_ptr_def, is_label_operand_def,
+      runtime_sym_result_refs, runtime_sym_ifexp_refs]
 QED
 Finalise runtime_sym_expr_body
-*)
-Theorem runtime_sym_expr_body:
-  runtime_sym_generator_contracts tops /\
-  (!child_env t child.
-     expr_size child + cenv_defaults_size child_env <
-     expr_size e + cenv_defaults_size ce ==>
-     runtime_sym_expr_contract tops cfn child_env t child) /\
-  (!rt t bi es. list_size expr_size es < expr_size e ==>
-     runtime_sym_builtin_contract tops bfn ce rt t bi es) /\
-  (!vt t tb rt es. list_size expr_size es < expr_size e ==>
-     runtime_sym_type_builtin_contract tops tfn ce vt t tb rt es) ==>
-  runtime_sym_expr_contract tops (compile_expr_body cfn bfn tfn) ce ty e
-Proof
-  cheat
-QED
