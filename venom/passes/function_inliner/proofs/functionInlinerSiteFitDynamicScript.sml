@@ -111,7 +111,7 @@ Proof
   `taint_ok fn tn i s` by
     (`frame_reachable vs C stk PG G tn fn i s` by
        metis_tac[guarded_frame_reachable_plain] >>
-     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     drule inliner_nonwindow_checked_reach >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      strip_tac >> metis_tac[inliner_guarded_frame_access]) >>

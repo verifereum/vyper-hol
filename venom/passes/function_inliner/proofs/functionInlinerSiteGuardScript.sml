@@ -419,6 +419,20 @@ Proof
   >> irule frame_reachable_while_ret >> simp[] >> metis_tac[]
 QED
 
+Theorem inliner_nonwindow_checked_reach:
+  frame_reachable vs C stk PG G tn fn inst s /\
+  ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s
+Proof
+  strip_tac >> drule_all frame_reachable_while_not_decode_stop >> strip_tac >>
+  conj_tac
+  >- (drule inl_reach_to_cut_safe_stop >> disch_then irule >>
+      simp[cut_safe_decode_stop_def]) >>
+  simp[cut_safe_decode_stop_def]
+QED
+
 Theorem inliner_guarded_site_inv_full:
   !D C vs ist.
     inliner_guarded_site_inv D C vs ist /\

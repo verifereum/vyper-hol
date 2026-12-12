@@ -71,7 +71,7 @@ Proof
   `taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state` by
     (`frame_reachable vs C stk cf.cf_params cf.cf_prov ta
         cf.cf_fn cf.cf_inst cf.cf_state` by metis_tac[guarded_frame_reachable_plain] >>
-     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     drule inliner_nonwindow_checked_reach >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      strip_tac >> metis_tac[inliner_guarded_frame_access]) >>

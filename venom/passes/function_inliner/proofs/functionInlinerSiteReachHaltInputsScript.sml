@@ -58,7 +58,7 @@ Proof
     (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
          s.rc_fn s.rc_inst s.rc_state` by
        metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
-     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     drule inliner_nonwindow_checked_reach >>
      fs[decodeAbortDefsTheory.pure_decode_opcode_def,
         decodeAbortDefsTheory.operand_only_opcode_def] >>
      strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
