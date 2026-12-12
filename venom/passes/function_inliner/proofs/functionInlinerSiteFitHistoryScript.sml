@@ -2,7 +2,8 @@ Theory functionInlinerSiteFitHistory
 Ancestors
   functionInlinerSiteFitBoundary functionInlinerSiteRun functionInlinerSiteGuard
   frameJointTransition o1LowerDloadOccurrence o1LowerDloadJointRelation
-  ptrDiscipline finite_map pred_set list
+  ptrDiscipline functionInlinerSiteInv functionInlinerSiteRel unitMemInv
+  arithmetic finite_map pred_set list
 
 (* One exact packet: the guarded execution, boundary and annotation all use
    the same source configuration and the same simulation witnesses. *)
@@ -55,6 +56,26 @@ Theorem inl_fit_live_history_weak:
 Proof
   Cases_on `q` >> simp[inl_fit_live_history_def, inl_fit_at_def, inl_fit_live_def] >>
   metis_tac[]
+QED
+
+Theorem inl_fit_live_headroom:
+  inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
+  inliner_headroom_ok vs C' /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') ==>
+  inliner_headroom_at C s
+Proof
+  strip_tac >> drule inl_fit_live_history_weak >>
+  simp[inl_fit_live_def, inl_site_boundary_def] >> strip_tac >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def] >>
+     drule inl_pending_context_reachable >> metis_tac[]) >>
+  `inliner_headroom_at C' a.ia_state` by
+    (fs[inliner_headroom_ok_def, mem_inv_raw_reachable] >> metis_tac[]) >>
+  `s.vs_alloca_next <= a.ia_state.vs_alloca_next /\
+   w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by
+    (qpat_x_assum `f.if_state = s` (SUBST1_TAC o SYM) >>
+     fs[inl_R_def, LET_THM, inl_frontier_def] >>
+     irule LESS_EQ_TRANS >> goal_assum (drule_at Any) >> simp[]) >>
+  fs[inliner_headroom_at_def] >> metis_tac[LESS_EQ_LESS_TRANS]
 QED
 
 Theorem inl_fit_history_empty:

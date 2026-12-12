@@ -87,6 +87,18 @@ Definition inliner_headroom_ok_def:
     mem_inv (\ctx fn inst s. inliner_headroom_at ctx s) C vs
 End
 
+Theorem inliner_headroom_ok_from_mem_inv:
+  mem_inv (\ctx fn inst s.
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C vs ==>
+  inliner_headroom_ok vs C
+Proof
+  simp[inliner_headroom_ok_def, mem_inv_raw_reachable, inliner_headroom_at_def] >>
+  rpt strip_tac >>
+  first_x_assum (drule_then strip_assume_tac) >>
+  metis_tac[LESS_EQ_ADD, LESS_EQ_LESS_TRANS, ADD_COMM]
+QED
+
 Theorem raw_reachable_call_path[local]:
   !vs C fn inst s. raw_reachable vs C fn inst s ==>
     ?entry. C.ctx_entry = SOME entry /\ fcg_path C entry fn.fn_name
