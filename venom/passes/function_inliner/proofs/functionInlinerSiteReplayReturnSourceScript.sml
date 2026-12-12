@@ -131,12 +131,18 @@ QED
 Theorem inl_reach_clone_ret_resume_source:
   inl_site_layout C C' id ist ist' site /\
   inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [g] /\
+  inliner_headroom_at C s.rc_state /\
   s.rc_stack = cf::stk /\ s.rc_inst.inst_opcode = RET /\
   step_inst 0 C s.rc_inst s.rc_state = IntRet ret s.rc_state /\ ret.iret_adopt_fmp = NONE /\
   bind_outputs cf.cf_inst.inst_outputs ret.iret_values (merge_callee_state cf.cf_state s.rc_state) = SOME sp ==>
   ?next. get_instruction site.site_block (SUC site.site_index) = SOME next /\
     inl_reach_active (inl_reach_return_cursor s cf stk next sp) /\
-    inl_reach_guarded vs C (inl_reach_return_cursor s cf stk next sp)
+    inl_reach_guarded vs C (inl_reach_return_cursor s cf stk next sp) /\
+    inliner_checked_reachable vs C stk (inl_reach_return_cursor s cf stk next sp).rc_params
+      (inl_reach_return_cursor s cf stk next sp).rc_prov
+      (inl_reach_return_cursor s cf stk next sp).rc_taint
+      (inl_reach_return_cursor s cf stk next sp).rc_fn next
+      (inl_reach_return_cursor s cf stk next sp).rc_state
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   drule_all inl_reach_saved_caller_position >> strip_tac >>
@@ -151,7 +157,10 @@ Proof
   `active_inst cf.cf_fn next (sp with vs_inst_idx := SUC cf.cf_state.vs_inst_idx)` by
     (simp[contextCodegenRelTheory.active_inst_def] >> qexists_tac `site.site_block` >>
      fs[get_instruction_def, AllCaseEqs()] >> metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
-  `inl_reach_guarded vs C s /\ inl_reach_active s` by fs[inl_reach_aligned_def] >>
+  `inl_reach_guarded vs C s /\ inl_reach_active s /\
+    inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+      s.rc_fn s.rc_inst s.rc_state` by fs[inl_reach_aligned_def] >>
   conj_tac >- (simp[inl_reach_active_def, inl_reach_return_cursor_def, LET_THM] >> metis_tac[]) >>
-  metis_tac[inl_reach_return_guarded]
+  drule_all inl_reach_return_guarded >>
+  simp[inl_reach_return_cursor_def, LET_THM]
 QED
