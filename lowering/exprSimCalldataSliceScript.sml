@@ -997,7 +997,7 @@ QED
 Theorem slice_calldata_vv_post:
   !func cenv cx e es sa sb s t p a n m w ctx alloc_id.
   n <= m /\ expr_type e = BaseT (BytesT (Dynamic m)) /\ p.ptr_location = LocMemory /\
-  eval_operand p.ptr_operand t = SOME w /\ a+n <= LENGTH cx.txn.calldata /\
+  p.ptr_refs = [] /\ eval_operand p.ptr_operand t = SOME w /\ a+n <= LENGTH cx.txn.calldata /\
   stmt_state_rel H ctx func cenv cx es t /\ storage_well_formed_on cx es (FST H) /\
   FLOOKUP t.vs_allocas alloc_id = SOME (w2n w,32 + 32 * word_size m) /\
   pure_frame cenv func es sa s t /\
@@ -1022,7 +1022,7 @@ QED
 Theorem slice_calldata_path[local]:
   !ctx func cenv cx e es sa sb op p n m a s0 bres st0 tr.
   compile_slice_calldata op (Lit (n2w n)) (32 + 32 * word_size m) sa =
-    (p.ptr_operand,sb) /\ p.ptr_location = LocMemory /\
+    (p.ptr_operand,sb) /\ p.ptr_location = LocMemory /\ p.ptr_refs = [] /\
   expr_type e = BaseT (BytesT (Dynamic m)) /\
   fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
   local_ptrs_reserved cenv sa /\ context_well_typed cx /\
