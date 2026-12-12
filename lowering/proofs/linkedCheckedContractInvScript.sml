@@ -5,7 +5,7 @@ Ancestors
   entryModuleLocations e2eModsDefs bodyInvSplit bodyCallSupport supportedProgram
   supportedDecls vyperReadOnlySyntax vyperTypeCallGraphSoundness
   vyperTypeContractContext vyperTypeContract vyperContext vyperInterpreter
-  compileUnit compileEnv alist list pair option
+  compileUnit compileEnv e2eDefs whitelistCheckerGate alist list pair option
 
 Theorem linked_checked_contract_inv:
   check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
@@ -71,6 +71,14 @@ Proof
         (qspecl_then [`owner`,`tops`] mp_tac) >>
       simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
       simp[] >> strip_tac >> gvs[] >>
+      `layouts_agree tops am tx` by
+        (qpat_assum `layouts_agree_mods mods exps am tx`
+           (mp_tac o List.last o CONJUNCTS o REWRITE_RULE [layouts_agree_mods_def]) >>
+         simp_tac bool_ss [LET_THM, ELIM_UNCURRY] >>
+         disch_then (qspecl_then [`NONE:num option`, `tops`] mp_tac) >>
+         asm_simp_tac bool_ss [layouts_agree_def, LET_THM, ELIM_UNCURRY]) >>
+      `EVERY (supported_pure_expr tops) (public_constant_getter_bases tops)` by
+        drule_all_then ACCEPT_TAC check_contract_linked_supported_getter_bases >>
       irule linked_main_program_from_body_support >> simp[] >>
       qexists_tac `mods` >> simp[] >>
       qpat_assum `!s ts v m nr rr nm formals defaults rt code.
