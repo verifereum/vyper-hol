@@ -21,7 +21,7 @@ Theorem concretize_code_end_offset_ok:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\
   vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\ o1_inv D 2 C vs /\
-  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   code_end_offset_ok (raw_reachable vs) C ==>
   code_end_offset_ok (raw_reachable vs) C'
 Proof
