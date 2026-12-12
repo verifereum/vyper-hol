@@ -45,12 +45,24 @@ QED
 Theorem ptr_step_static_items[local]:
   fn.fn_eom = NONE /\
   fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out ==>
-  ?items layout. static_alloca_items fn = SOME items /\
-    out.fpo_function = apply_context_concretize_layout observed.cu_context layout fn
+  ?items layout.
+    static_alloca_items fn = SOME items /\
+    out.fpo_function =
+      (if observed.cu_context.ctx_entry = SOME fn.fn_name then
+         (apply_context_concretize_layout observed.cu_context layout fn)
+         with fn_bb_eom :=
+           concretize_entry_block_ends (concretize_memloc_fuel fn)
+             observed.cu_context observed.cu_context.ctx_global_reserved layout fn
+       else apply_context_concretize_layout observed.cu_context layout fn)
 Proof
-  simp[o1PassContractTheory.fn_pass_step_def,
-       venomPassDispatcherTheory.execute_configured_fn_pass_concretize,
-       AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  strip_tac >>
+  `concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+     observed.cu_context observed.cu_context.ctx_global_reserved fn =
+     SOME out.fpo_function` by
+    (qpat_x_assum `fn_pass_step _ _ _ _ _ _` mp_tac >>
+     simp[o1PassContractTheory.fn_pass_step_def,
+          venomPassDispatcherTheory.execute_configured_fn_pass_concretize,
+          AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
   drule_all ptr_concretize_static_items >> simp[]
 QED
 
@@ -72,19 +84,23 @@ Proof
     (fs[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
   drule_all ptr_step_static_items >> strip_tac >>
   `~MEM a (MAP FST items)` by
-    (strip_tac >> fs[MEM_MAP, pairTheory.EXISTS_PROD] >>
+    (simp[MEM_MAP, pairTheory.EXISTS_PROD] >>
+     qx_gen_tac `n` >> strip_tac >>
      `?i. MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA /\
-          exact_static_alloca i = SOME (a,p_2)` by
+          exact_static_alloca i = SOME (a,n)` by
        metis_tac[staticLayoutAllocatorProofsTheory.static_alloca_items_MEM] >>
      `a = Allocation i.inst_id` by
        fs[concretizeMemLocDefsTheory.exact_static_alloca_def, AllCaseEqs()] >>
      `~MEM (Allocation i.inst_id)
-       (MAP FST (imported_mems_used observed.cu_context fn))` by
+         (MAP FST (imported_mems_used observed.cu_context fn))` by
        (irule ptr_stage_local_not_imported >>
         rpt (goal_assum (drule_at Any)) >> simp[]) >>
-     fs[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
-  gvs[] >> irule ptr_layout_import_mems >>
-  simp[] >> qexists `items` >> simp[]
+     `MEM a (MAP FST (imported_mems_used observed.cu_context fn))` by
+       (simp[MEM_MAP] >> qexists `(a,p,sz)` >> simp[]) >>
+     metis_tac[]) >>
+  `MEM (a,p,sz) (apply_context_concretize_layout observed.cu_context layout fn).fn_mems_used` by
+    (irule ptr_layout_import_mems >> simp[] >> qexists `items` >> simp[]) >>
+  Cases_on `observed.cu_context.ctx_entry = SOME fn.fn_name` >> fs[]
 QED
 
 Theorem ptr_stage_call_mems:

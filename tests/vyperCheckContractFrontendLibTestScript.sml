@@ -519,6 +519,12 @@ fun repeated_interface_ast first_body second_body =
 val interface_event =
   ``[JTL_EventDef "Ping"
       [(JArg "x" (JT_Integer 256 F) (JTA_Integer 256 F), F)]]``;
+val _ = List.app (fn typ =>
+  assert_translation "unbounded event declaration" false
+    ``JAnnotatedAST (JModule 0 F [])
+      [JImportedModule 1 "IEvent.vyi" "IEvent.vyi" F
+        [JTL_EventDef "Event" [(JArg "data" ^typ JTA_None, F)]]]``)
+  [``JT_StringUnbounded``, ``JT_BytesUnbounded``];
 val interface_stub =
   ``JTL_FunctionDef "ping" ["external"] [] [] []
       (JFuncType [] JT_None) JTA_None [JS_Expr JE_Ellipsis]``;

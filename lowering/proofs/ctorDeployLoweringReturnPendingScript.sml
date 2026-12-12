@@ -3,6 +3,7 @@ Ancestors
   vyperState vyperStatePreservation vyperInterpreter vyperCallOutcomeFrame
   vyperPlaceFrames vyperStorageBackend option pair vyperMisc vyperMachineFrame
   supportedStmtTraverse supportedExprTraverse e2eDeployDefs vyperAST
+  vyperEvalFrame[qualified]
 
 Theorem pending_frame_bind:
   state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions) f /\
@@ -376,7 +377,8 @@ Proof
   qpat_x_assum `_ = (res,st')` mp_tac >>
   map_every qid_spec_tac [`st'`,`res`,`st`] >>
   CONV_TAC (HO_REWR_CONV (GSYM state_rel_frame_result)) >>
-  simp_tac bool_ss [Once evaluate_def, ignore_bind_def] >>
+  once_rewrite_tac[eval_base_place_eqs, eval_target_place_eq, evaluate_def] >>
+  simp_tac bool_ss [ignore_bind_def] >>
   CONV_TAC (DEPTH_CONV ETA_CONV) >>
   simp_tac bool_ss [pending_frame_primitives, pending_frame_control,
     pending_frame_reads, pending_frame_expression_reads, pending_frame_flag_member]
@@ -469,7 +471,7 @@ Proof
   >~ [`extend_place _ _ (ValueSubscript _)`]
   >- (match_mp_tac pending_frame_bind_guarded >> conj_tac
       >- (rewrite_tac[state_rel_frame_result] >> metis_tac[]) >>
-      rpt strip_tac >> BETA_TAC >>
+      rpt strip_tac >> drule eval_base_place_success_ref >> strip_tac >> BETA_TAC >>
       match_mp_tac pending_frame_bind >> conj_tac
       >- (rewrite_tac[state_rel_frame_result] >> metis_tac[]) >>
       simp[pending_frame_bind, pending_frame_reads])
@@ -582,6 +584,56 @@ Proof
        pending_frame_statement_primitives, pending_frame_primitives]
 QED
 
+Theorem pending_frame_target_reference[local]:
+  ~supported_target_exists constructor_call_root target ==>
+  state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
+    (eval_target_reference cx target)
+Proof
+  strip_tac >>
+  `state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
+    (eval_base_place cx target)` by
+    (rewrite_tac[state_rel_frame_result] >> metis_tac[pending_call_free_expressions]) >>
+  fs[state_rel_frame_def, eval_base_place_reference_bridge]
+QED
+
+Theorem pending_frame_recheck[local]:
+  state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
+    (recheck_target_indices cx ancestors)
+Proof
+  simp[state_rel_frame_def, vyperEvalFrameTheory.recheck_target_indices_state]
+QED
+
+Theorem pending_frame_extend_storage_array[local]:
+  !vs slot. state_rel_frame
+    (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
+    (extend_storage_array cx tr slot tv vs)
+Proof
+  Induct >> simp[state_rel_frame_result, extend_storage_array_def, return_def] >>
+  rpt gen_tac >> strip_tac >>
+  qmatch_asmsub_rename_tac `write_storage_slot cx tr slot tv h st` >>
+  Cases_on `write_storage_slot cx tr slot tv h st` >>
+  qmatch_asmsub_rename_tac `write_storage_slot cx tr slot tv h st = (write_result,st_after)` >>
+  `st_after.pending_deletions = st.pending_deletions` by
+    (drule (SIMP_RULE bool_ss [state_rel_frame_result] (cj 7 pending_frame_primitives)) >>
+     simp[]) >>
+  Cases_on `write_result` >> gvs[state_rel_frame_result] >> metis_tac[]
+QED
+
+Theorem pending_frame_extend_array_place[local]:
+  state_rel_frame (\(s:evaluation_state) t. t.pending_deletions = s.pending_deletions)
+    (extend_array_place cx p v)
+Proof
+  map_every qid_spec_tac [`v`, `p`, `cx`] >>
+  ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM, ignore_bind_def,
+    pairTheory.ELIM_UNCURRY, pending_frame_primitives] >>
+  rpt (FIRST [irule pending_frame_bind >> conj_tac, gen_tac,
+       BasicProvers.TOP_CASE_TAC] >> BETA_TAC >>
+       simp_tac (srw_ss()) [pending_frame_storage_read, pending_frame_reads,
+         pending_frame_control, pending_frame_primitives, pending_frame_write_place,
+         pending_frame_extend_storage_array])
+QED
+
 Theorem pending_call_free_statements:
   (!cx s st res st'. ~supported_stmt_expr_exists constructor_call_root s /\
     eval_stmt cx s st = (res,st') ==> st'.pending_deletions = st.pending_deletions) /\
@@ -611,6 +663,15 @@ Proof
   simp[pending_frame_primitives, pending_frame_control,
     pending_frame_reads, pending_frame_expression_reads,
     pending_frame_custom_error_dispatch]
+  >>~- ([`state_rel_frame _ (bind (eval_target_reference _ _) _)`],
+    match_mp_tac pending_frame_bind >> conj_tac
+    >- simp[pending_frame_target_reference] >>
+    qmatch_goalsub_rename_tac `target_argument_rechecks cx target rhs` >>
+    Cases_on `target_argument_rechecks cx target rhs` >>
+    simp[pairTheory.FORALL_PROD, pairTheory.UNCURRY, pending_frame_bind,
+      pending_frame_reads, pending_call_free_expression_frames,
+      pending_frame_primitives, pending_frame_recheck, pending_frame_append_place,
+      pending_frame_extend_array_place])
   >~ [`finally`]
   >- (match_mp_tac pending_frame_bind_guarded >> conj_tac
       >- simp[pending_call_free_expression_frames] >>

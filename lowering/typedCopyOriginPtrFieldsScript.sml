@@ -27,8 +27,7 @@ Theorem typed_copy_origin_ptr_fields_path_from_offset:
     w2n dw + doff + type_memory_size dtv < dimword (:256) /\
     (type_memory_size stv = 0 \/
      w2n sw + soff + type_memory_size stv <= s.vs_alloca_next) /\
-    (type_memory_size dtv = 0 \/
-     w2n dw + doff + type_memory_size dtv <= s.vs_alloca_next) /\
+    copy_range_below_frontiers ctx s (w2n dw + doff) (type_memory_size dtv) /\
     (w2n sw + soff + type_memory_size stv <= w2n dw + doff \/
      w2n dw + doff + type_memory_size dtv <= w2n sw + soff) /\
     ptr_covers G tn xs s stotal /\ ptr_covers G tn xd s dtotal /\
@@ -77,8 +76,7 @@ Theorem typed_copy_origin_ptr_fields_path_from_offset:
     w2n dw + doff + type_memory_size_list dtvs < dimword (:256) /\
     (type_memory_size_list stvs = 0 \/
      w2n sw + soff + type_memory_size_list stvs <= s.vs_alloca_next) /\
-    (type_memory_size_list dtvs = 0 \/
-     w2n dw + doff + type_memory_size_list dtvs <= s.vs_alloca_next) /\
+    copy_range_below_frontiers ctx s (w2n dw + doff) (type_memory_size_list dtvs) /\
     (w2n sw + soff + type_memory_size_list stvs <= w2n dw + doff \/
      w2n dw + doff + type_memory_size_list dtvs <= w2n sw + soff) /\
     ptr_covers G tn xs s stotal /\ ptr_covers G tn xd s dtotal /\
@@ -153,6 +151,10 @@ Proof
   `fn_has_code sa sc func /\ fn_has_code sc sb func` by
     (asm_x "offset" kall_tac >> asm_x "ih" kall_tac >>
      metis_tac[fragExecTheory.fn_has_code_split]) >>
+  `copy_range_below_frontiers ctx s (w2n dw + doff) (type_memory_size dtv)` by
+    (qpat_assum `copy_range_below_frontiers ctx s (doff + w2n dw) _`
+       (mp_then Any match_mp_tac copy_range_below_frontiers_subinterval) >>
+     simp[arithmeticTheory.ADD_COMM] >> decide_tac) >>
   asm "offset" (drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`)) >>
   disch_then (drule_at (Pat `compile_with_byte_offset (Var xd) _ _ = _`)) >>
   disch_then (drule_at (Pat `compile_with_byte_offset (Var xs) _ _ = _`)) >>
@@ -200,6 +202,16 @@ Proof
   qpat_x_assum `ptr_covers G tn xd s dtotal` kall_tac >>
   qpat_x_assum `lookup_var xs s = SOME sw` kall_tac >>
   qpat_x_assum `lookup_var xd s = SOME dw` kall_tac >>
+  `copy_range_below_frontiers ctx t (w2n dw + doff)
+     (type_memory_size dtv + type_memory_size_list dtvs')` by
+    (qpat_assum `typed_copy_state_frame sa _ _ s t`
+       (mp_then Any (fn th => rewrite_tac[th]) copy_range_below_frontiers_frame) >>
+     simp[arithmeticTheory.ADD_COMM]) >>
+  `copy_range_below_frontiers ctx t (w2n dw + (doff + type_memory_size dtv))
+     (type_memory_size_list dtvs')` by
+    (qpat_assum `copy_range_below_frontiers ctx t (w2n dw + doff) _`
+       (mp_then Any match_mp_tac copy_range_below_frontiers_subinterval) >>
+     simp[] >> decide_tac) >>
   asm "ih" (drule_at (Pat `compile_typed_copy_fields _ _ _ _ _ _ _ _ = _`)) >>
   disch_then (drule_at (Pat `ptr_covers _ _ xs _ _`)) >>
   disch_then (drule_at (Pat `ptr_covers _ _ xd _ _`)) >>
@@ -467,8 +479,7 @@ Theorem typed_copy_origin_ptr_offset_path:
   w2n dw + doff + type_memory_size dtv < dimword (:256) /\
   (type_memory_size stv = 0 \/
    w2n sw + soff + type_memory_size stv <= s.vs_alloca_next) /\
-  (type_memory_size dtv = 0 \/
-   w2n dw + doff + type_memory_size dtv <= s.vs_alloca_next) /\
+  copy_range_below_frontiers ctx s (w2n dw + doff) (type_memory_size dtv) /\
   (w2n sw + soff + type_memory_size stv <= w2n dw + doff \/
    w2n dw + doff + type_memory_size dtv <= w2n sw + soff) /\
   ptr_covers G tn xs s stotal /\ ptr_covers G tn xd s dtotal /\
@@ -536,6 +547,8 @@ Proof
     (qpat_assum `typed_copy_state_frame _ _ _ t t'`
        (mp_then Any (fn th => rewrite_tac[th])
          typed_copy_state_frame_allocas_below_fmp) >> simp[]) >>
+  `copy_range_below_frontiers ctx t' (w2n dw + doff) (type_memory_size dtv)` by
+    metis_tac[copy_range_below_frontiers_frame] >>
   drule typed_copy_origin_ptr_entry_run >>
   disch_then drule >>
   disch_then (qspecl_then [`tnf'`, `n2w (w2n sw + soff)`, `t'`,
@@ -587,8 +600,7 @@ Theorem typed_copy_origin_ptr_fields_path:
     w2n dw + doff + type_memory_size_list dtvs < dimword (:256) /\
     (type_memory_size_list stvs = 0 \/
      w2n sw + soff + type_memory_size_list stvs <= s.vs_alloca_next) /\
-    (type_memory_size_list dtvs = 0 \/
-     w2n dw + doff + type_memory_size_list dtvs <= s.vs_alloca_next) /\
+    copy_range_below_frontiers ctx s (w2n dw + doff) (type_memory_size_list dtvs) /\
     (w2n sw + soff + type_memory_size_list stvs <= w2n dw + doff \/
      w2n dw + doff + type_memory_size_list dtvs <= w2n sw + soff) /\
     ptr_covers G tn xs s stotal /\ ptr_covers G tn xd s dtotal /\
@@ -651,8 +663,7 @@ Theorem typed_copy_origin_ptr_tuple_entry_from_fields:
     w2n dw + doff + type_memory_size_list dtvs < dimword (:256) /\
     (type_memory_size_list stvs = 0 \/
      w2n sw + soff + type_memory_size_list stvs <= s.vs_alloca_next) /\
-    (type_memory_size_list dtvs = 0 \/
-     w2n dw + doff + type_memory_size_list dtvs <= s.vs_alloca_next) /\
+    copy_range_below_frontiers ctx s (w2n dw + doff) (type_memory_size_list dtvs) /\
     (w2n sw + soff + type_memory_size_list stvs <= w2n dw + doff \/
      w2n dw + doff + type_memory_size_list dtvs <= w2n sw + soff) /\
     ptr_covers G tn xs s stotal /\ ptr_covers G tn xd s dtotal /\
@@ -790,8 +801,7 @@ Theorem typed_copy_origin_ptr_struct_entry_from_fields:
     w2n dw + doff + type_memory_size_list dtvs < dimword (:256) /\
     (type_memory_size_list stvs = 0 \/
      w2n sw + soff + type_memory_size_list stvs <= s.vs_alloca_next) /\
-    (type_memory_size_list dtvs = 0 \/
-     w2n dw + doff + type_memory_size_list dtvs <= s.vs_alloca_next) /\
+    copy_range_below_frontiers ctx s (w2n dw + doff) (type_memory_size_list dtvs) /\
     (w2n sw + soff + type_memory_size_list stvs <= w2n dw + doff \/
      w2n dw + doff + type_memory_size_list dtvs <= w2n sw + soff) /\
     ptr_covers G tn xs s stotal /\ ptr_covers G tn xd s dtotal /\

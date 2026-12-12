@@ -1,5 +1,6 @@
 Theory runtimePeakMemoryBound
 Ancestors
+  loweringShapeSource
   runtimePeakMemoryPackage runtimePeakMemoryProof runtimePeakMemoryCode
   runtimePeakMemorySourceGate loweringBudgetAccountCodes
   vyperLoweringCorrect vyperCompiler e2eDefs
@@ -12,6 +13,7 @@ Theorem lower_vyper_runtime_unit_dynamic_peak_memory_bound:
   !tops rpolicy (unit:compilation_unit) (cp_fmp:num) am tx
    (fmp:bytes32) vs vs0.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+    runtime_extend_free tops /\
     source_typing_ok tops am tx /\
     source_deployment_rel tops am tx /\
     (!vis mut nr rr name args dflts ret body.
@@ -70,6 +72,14 @@ Proof
   `account_code_lengths_ok vs.vs_accounts /\ ~vs.vs_halted` by
     (fs[source_typing_ok_def, initial_venom_state_rel_def] >>
      metis_tac[initial_account_codes_after_transfer]) >>
+  `!fn. MEM fn unit.cu_context.ctx_functions ==>
+    function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+      create_copy_dalloca_chunk chunk k) fn` by
+    (mp_tac (Q.INST [`source_tops` |-> `tops`, `policy` |-> `rpolicy`,
+       `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k`]
+       lower_vyper_runtime_unit_dalloca_windows_for) >> simp[]) >>
+  `!fn i. MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) ==>
+       i.inst_opcode <> SETFMP` by metis_tac[strict_chunks_exclude_restores] >>
   mp_tac (Q.INST [`ctx` |-> `unit.cu_context`] raw_dynamic_peak_memory_from_windows) >>
   impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows]) >>
   simp[]
@@ -99,6 +109,5 @@ Proof
   `!fn. MEM fn unit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by
     fs[lowering_context_ok_def, EVERY_MEM] >>
   mp_tac (Q.INST [`ctx` |-> `unit.cu_context`] raw_headroom_from_dalloca_windows) >>
-  impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows_with_blueprint]) >>
   simp[]
 QED

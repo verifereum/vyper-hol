@@ -31,7 +31,7 @@ Theorem eval_base_place_local:
 Proof
   completeInduct_on `base_assignment_target_size bt` >>
   Cases_on `bt` >> rpt strip_tac >>
-  gvs[toplevel_target_def, Once evaluate_def, bind_def, get_scopes_def,
+  gvs[toplevel_target_def, Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def,
       type_check_def, assert_def, ignore_bind_def, return_def, raise_def,
       AllCaseEqs()] >>
   rename1 `eval_base_place cx inner _ = (INL pv,_)` >>
@@ -47,7 +47,7 @@ Theorem eval_target_place_local:
   ?id path. p = MemoryPlace id path
 Proof
   strip_tac >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs()] >>
+  gvs[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >>
   drule_all eval_base_place_local >> strip_tac >>
   gvs[get_place_def, return_def]
 QED

@@ -112,11 +112,8 @@ Proof
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[o1LowerDloadGhostTheory.frame_reachable_prov_support] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >>
-     `MEM inst (fn_insts fn)` by
-       (fs[active_inst_def, fn_insts_def,
-           o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-     metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     fs[EVERY_MEM] >> metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G vv` >>
      Cases_on `FLOOKUP G vv` >> simp[] >>

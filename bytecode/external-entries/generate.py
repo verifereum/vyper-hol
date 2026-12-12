@@ -53,7 +53,7 @@ def check_rejected_defaults(here: Path, settings: Settings) -> dict[str, dict[st
             output_formats=("annotated_ast_dict", "bytecode"),
             settings=settings, no_bytecode_metadata=True)
     except VyperException as error:
-        if "Value must be literal or environment variable" not in str(error):
+        if "Value must be immutable or constant" not in str(error):
             raise RuntimeError(f"unexpected default rejection: {error}") from error
     else:
         raise RuntimeError("effectful constant index default unexpectedly accepted")

@@ -271,9 +271,9 @@ Resume m2v_reachable_suffix_sim[ordinary]:
      `MEM fn ctx.ctx_functions` by
        (fs[lookup_function_def] >> metis_tac[FIND_MEM]) >>
      fs[EVERY_MEM] >>
-     qpat_x_assum `!f. MEM f ctx.ctx_functions ==> _`
-       (qspec_then `fn` mp_tac) >>
-     simp[fn_ptr_ok_def] >> metis_tac[]) >>
+     `fn_ptr_ok P fn` by metis_tac[] >>
+     rpt strip_tac >> `x.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `ssa_form fn` by fs[wf_ssa_def] >>
   `s1.vs_alloca_next = s2.vs_alloca_next` by fs[m2v_inv_noix_def] >>
   `EL s1.vs_inst_idx bb.bb_instructions = inst` by

@@ -96,7 +96,7 @@ Proof
     metis_tac[frame_reachable_prov_support] >>
   `fn_ptr_ok P fn /\ taint_ok fn tn inst s /\ MEM inst (fn_insts fn)` by
     metis_tac[EVERY_MEM, ptr_discipline_def, active_inst_mem_fn_insts] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >>
      rename1 `FLOOKUP G vv` >> Cases_on `FLOOKUP G vv` >> simp[] >>

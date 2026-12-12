@@ -5,7 +5,7 @@ Ancestors
   venomExecSemantics venomExecProofs venomInstProofs callLayoutDefs
   venomWf unitShapeDefs list rich_list words finite_map
   passSimulationDefs stackPlanTypes fmpAnalysisProps simplifyCfgMergeRuns
-  fnFrameBoundaryInvoke
+  fnFrameBoundaryInvoke fmpRestoreEraseShape fmpRestoreEraseProps
 
 Theorem frame_param_bounds[local]:
   !vs C stk PG G tn fn inst s.
@@ -65,7 +65,7 @@ Proof
 QED
 
 Theorem stage_source_canonical[local]:
-  fmp_stage_lowered infos ctx runner fn fn' ==> canonical_param_prefix fn
+  fmp_stage_lowered infos ctx runner fn fn' ==> canonical_param_prefix (strip_dalloca_restores fn)
 Proof
   rw[fmp_stage_lowered_def] >>
   Cases_on `fn.fn_fmp_signature` >>
@@ -115,7 +115,10 @@ Proof
   `LENGTH (fn_user_param_insts fn) <= LENGTH s.vs_params` by
     metis_tac[frame_param_bounds] >>
   drule_then assume_tac stage_source_canonical >>
-  drule_all canonical_user_param_index >> strip_tac >>
+  `MEM inst (fn_insts (strip_dalloca_restores fn))` by
+    simp[strip_dalloca_restores_insts, MEM_FILTER] >>
+  drule_all canonical_user_param_index >>
+  simp[fmp_strip_user_params] >> strip_tac >>
   `w2n (n2w j : bytes32) < LENGTH s.vs_params` by
     (mp_tac (Q.SPEC `j` (INST_TYPE [alpha |-> ``:256``] word_n2w_le2)) >> decide_tac) >>
   `fnFrameBoundaryEntryParams$entry_param_shape s inst` by

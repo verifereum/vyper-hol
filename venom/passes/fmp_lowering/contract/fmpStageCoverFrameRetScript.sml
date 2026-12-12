@@ -55,12 +55,13 @@ Proof
       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
     (irule frame_reachable_ret >> metis_tac[]) >>
-  drule_all fmp_cov_target_labels >> strip_tac >>
+  `ALL_DISTINCT (fn_labels g.cf_fn)` by
+    (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
+       (assume_tac) >>
+     qpat_x_assum `fmp_stage_rel _ _ _ _ _ _ T _ _ _ _ _ _ _ _ _` kall_tac >>
+     drule_all fmp_cov_target_labels >> simp[]) >>
   `ivk' = g.cf_inst` by
-    (drule_all active_inst_block_lookup >> strip_tac >>
-     `?bb. lookup_block g.cf_state.vs_current_bb g.cf_fn.fn_blocks = SOME bb /\
-           get_instruction bb g.cf_state.vs_inst_idx = SOME g.cf_inst` by
-       metis_tac[active_inst_block_lookup] >> gvs[]) >>
+    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
   gvs[] >>
   `vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
    !nm h. lookup_function nm C.ctx_functions = SOME h ==> wf_function h` by

@@ -252,6 +252,7 @@ Definition no_neg_exp_stmt_def:
   no_neg_exp_stmt (AugAssign ty t bi e) =
     (no_neg_exp_btarget t /\ no_neg_exp_expr e) /\
   no_neg_exp_stmt (Append t e) = (no_neg_exp_btarget t /\ no_neg_exp_expr e) /\
+  no_neg_exp_stmt (Extend t e) = (no_neg_exp_btarget t /\ no_neg_exp_expr e) /\
   no_neg_exp_stmt (AnnAssign id ty e) = no_neg_exp_expr e /\
   no_neg_exp_stmts [] = T /\
   no_neg_exp_stmts (s::ss) = (no_neg_exp_stmt s /\ no_neg_exp_stmts ss)
@@ -379,6 +380,8 @@ Definition subst_consts_stmt_def:
     AugAssign ty (subst_consts_btarget env t) bi (subst_consts_expr env e) /\
   subst_consts_stmt env (Append t e) =
     Append (subst_consts_btarget env t) (subst_consts_expr env e) /\
+  subst_consts_stmt env (Extend t e) =
+    Extend (subst_consts_btarget env t) (subst_consts_expr env e) /\
   subst_consts_stmt env (AnnAssign id ty e) = AnnAssign id ty (subst_consts_expr env e) /\
   subst_consts_stmts env [] = [] /\
   subst_consts_stmts env (s::ss) =

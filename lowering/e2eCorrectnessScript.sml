@@ -917,7 +917,8 @@ Proof
      `MEM inst (fn_insts fn)` by
        (irule lookup_block_fn_insts >> qexists_tac `h` >>
         qexists_tac `"__entry"` >> simp[venomInstTheory.lookup_block_def, listTheory.FIND_thm]) >>
-     metis_tac[raw_opcode_ok_def, listTheory.MEM]) >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
   conj_tac
   >- (qexists_tac `SUC fuel` >>
       simp[run_context_def, run_function_def] >>
@@ -1057,7 +1058,7 @@ Theorem vyper_call_correct_at_marks_own:
     fin rpolicy prog = SOME prog' /\
     vs0 = opt_entry_state_own prog prog' cp es /\
     txp = tx with code := vs0.vs_code /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
     w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
@@ -1559,7 +1560,7 @@ Theorem call_pipeline_gas_link:
     fin rpolicy prog = SOME prog' /\
     vs0 = opt_entry_state_own prog prog' cp es /\
     txp = tx with code := vs0.vs_code /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
     w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
@@ -1747,7 +1748,7 @@ Theorem vyper_call_correct_from_gas_link:
     fin rpolicy prog = SOME prog' /\
     vs0 = opt_entry_state_own prog prog' cp es /\
     txp = tx with code := vs0.vs_code /\
-    w2n vs0.vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs0 /\
     w2n fmp < 2 ** 254 /\
     unit_alloca_budget unit.cu_context +
       32 * ctx_dload_count unit.cu_context <= w2n fmp /\
@@ -1850,12 +1851,11 @@ Proof
   `opt_entry_state_own prog prog cplan es = entry_venom_state prog cplan es /\
    tx with code := (opt_entry_state_own prog prog cplan es).vs_code = tx` by
     metis_tac[opt_entry_state_own_identity, opt_entry_own_txp_identity] >>
-  qabbrev_tac `fmp = (n2w (MAX cplan.cp_initial_fmp
-    (unit_alloca_budget unit.cu_context +
-     32 * ctx_dload_count unit.cu_context)) : bytes32)` >>
-  qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `cplan`, `prog`, `prog`, `es`,
-               `fmp`] mp_tac raw_fmp_choice_own >>
-  impl_tac >- simp[Abbr `fmp`] >> strip_tac >>
+  mp_tac (Q.INST [`tops` |-> `tops`, `rpolicy` |-> `rpolicy`,
+    `unit` |-> `unit`, `out` |-> `out`, `cplan` |-> `cplan`, `prog` |-> `prog`,
+    `prog'` |-> `prog`, `es` |-> `es`] raw_fmp_choice_own_room) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (qx_choose_then `fmp` strip_assume_tac) >>
   drule_all lower_vyper_runtime_unit_correct_dispatched_with >> strip_tac >>
   `?shadow_ctx. !vs. raw_variant fmp vs (opt_entry_state_own prog prog cplan es) ==>
      ?marks. source_unit_execution_correct_with shadow_ctx marks
@@ -1937,14 +1937,13 @@ Proof
     metis_tac[Abbr `vs0`, opt_entry_own_txp_identity] >>
   `initial_venom_state_rel tops am tx vs0` by
     metis_tac[Abbr `vs0`, opt_entry_initial_venom_state_rel_own] >>
-  qabbrev_tac `fmp = (n2w (MAX cplan.cp_initial_fmp
-    (unit_alloca_budget unit.cu_context +
-     32 * ctx_dload_count unit.cu_context)) : bytes32)` >>
-  qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `cplan`, `prog`, `prog'`, `es`,
-               `fmp`] mp_tac raw_fmp_choice_own >>
-  impl_tac >- simp[Abbr `fmp`] >>
-  strip_tac >>
-  `w2n vs0.vs_initial_fmp <= w2n fmp` by fs[Abbr `vs0`] >>
+  mp_tac (Q.INST [`tops` |-> `tops`, `rpolicy` |-> `rpolicy`,
+    `unit` |-> `unit`, `out` |-> `out`, `cplan` |-> `cplan`, `prog` |-> `prog`,
+    `prog'` |-> `prog'`, `es` |-> `es`] raw_fmp_choice_own_room) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  qpat_assum `Abbrev (vs0 = _)` (fn abbr =>
+    disch_then (qx_choose_then `fmp` (strip_assume_tac o
+      REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] abbr)]))) >>
   drule_all lower_vyper_runtime_unit_correct_dispatched_with >> strip_tac >>
   `?shadow_ctx. !vs. raw_variant fmp vs vs0 ==>
      ?marks. source_unit_execution_correct_with shadow_ctx marks
@@ -2125,9 +2124,7 @@ Theorem o1_pipeline_reverts_empty_from_raw:
     reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
     EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
     fixed_region_reserved 0 unit.cu_context /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs.vs_initial_fmp) /\
-    w2n vs.vs_initial_fmp <= w2n fmp /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
     (!vi. raw_variant fmp vi vs ==>
       raw_unit_memory_ok unit.cu_context vi /\
       ptr_discipline 0 unit.cu_context vi /\
@@ -2161,7 +2158,7 @@ Proof
   `o1_pre_walk_inv D unit.cu_context vi` by
     (irule o1_source_pre_walk_inv >> asm_rewrite_tac[]) >>
   qpat_x_assum `_ ==> ctx_sim_fuel _ D _ _ vi vs /\ _` mp_tac >>
-  impl_tac >- asm_rewrite_tac[fmp_variant_room_def] >> strip_tac >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   qpat_x_assum `!raw_fuel raw_post. _ ==> ?tpost. _`
     (qspecl_then [`raw_fuel`, `raw_post`] mp_tac) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
@@ -2171,16 +2168,18 @@ QED
 (* Keep the source unit's empty revert through the pipeline, with enough
    room for the generated frame's static layout. *)
 Theorem o1_pipeline_reverts_empty:
-  !tops rpolicy unit out am tx vs fuel s.
+  !tops rpolicy unit out am tx vs fmp fuel s.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
     supported_program tops /\
     source_typing_ok tops am tx /\
     source_deployment_rel tops am tx /\
     o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
     o1_run_state_ok vs /\
-    w2n vs.vs_initial_fmp < 2 ** 254 /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs.vs_initial_fmp) /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
+    (ctx_has_dalloca unit.cu_context ==>
+      w2n fmp < 2 ** 254 /\
+      unit_alloca_budget unit.cu_context +
+        32 * ctx_dload_count unit.cu_context <= w2n fmp) /\
     calldata_dispatch tops vs.vs_call_ctx.cc_calldata = NONE /\
     initial_venom_state_rel tops am tx vs /\
     run_context fuel out.po_unit.cu_context vs = Abort Revert_abort s
@@ -2199,12 +2198,10 @@ Proof
    fixed_region_reserved 0 unit.cu_context` by
     (drule lower_vyper_runtime_unit_raw_defaults >>
      simp[fixed_region_reserved_def]) >>
-  drule callDynamicMemoryTheory.call_source_raw_fmp >>
-  disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
   qspecl_then [`rpolicy`, `unit`, `out`, `vs`, `fmp`, `fuel`, `s`]
     mp_tac o1_pipeline_reverts_empty_from_raw >>
   impl_tac
-  >- (ntac 11 (conj_tac >- first_assum ACCEPT_TAC) >>
+  >- (ntac 10 (conj_tac >- first_assum ACCEPT_TAC) >>
       conj_tac
       >- (gen_tac >> strip_tac >>
           qspecl_then [`tops`, `rpolicy`, `unit`, `am`, `tx`, `vs`, `vi`, `fmp`]
@@ -2259,7 +2256,7 @@ Proof
 QED
 
 Theorem o1_pipeline_reverts_empty_any_static:
-  !tops rpolicy unit out am tx vs fuel s.
+  !tops rpolicy unit out am tx vs fmp fuel s.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
     supported_program tops /\
     source_typing_ok tops am tx /\
@@ -2267,9 +2264,11 @@ Theorem o1_pipeline_reverts_empty_any_static:
     o1PipelineCorrect$o1_pipeline rpolicy unit = SOME out /\
     o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
     code_layout_valid vs /\
-    w2n vs.vs_initial_fmp < 2 ** 254 /\
-    (!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-           eom <= w2n vs.vs_initial_fmp) /\
+    fmp_variant_room (SOME fmp) out.po_unit.cu_context vs /\
+    (ctx_has_dalloca unit.cu_context ==>
+      w2n fmp < 2 ** 254 /\
+      unit_alloca_budget unit.cu_context +
+        32 * ctx_dload_count unit.cu_context <= w2n fmp) /\
     calldata_dispatch tops vs.vs_call_ctx.cc_calldata = NONE /\
     initial_venom_state_rel tops am tx vs /\
     run_context fuel out.po_unit.cu_context vs = Abort Revert_abort s
@@ -2285,7 +2284,7 @@ Proof
       disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_x_assum `start = vs \/ start = static_shadow vs`
         (DISJ_CASES_THEN SUBST_ALL_TAC)
-      >- (qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx`, `vs`, `fuel`, `post`]
+      >- (qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx`, `vs`, `fmp`, `fuel`, `post`]
             mp_tac o1_pipeline_reverts_empty >> asm_rewrite_tac[]) >>
       `source_typing_ok tops am (tx with is_static := F)` by
         (qpat_assum `source_typing_ok tops am tx`
@@ -2296,8 +2295,8 @@ Proof
         fs[source_deployment_rel_def, layouts_agree_def] >>
       drule_then assume_tac static_shadow_initial_venom_state_rel >>
       qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx with is_static := F`,
-                   `static_shadow vs`, `fuel`, `post`] mp_tac o1_pipeline_reverts_empty >>
-      fs[static_shadow_def]) >>
+                   `static_shadow vs`, `fmp`, `fuel`, `post`] mp_tac o1_pipeline_reverts_empty >>
+      fs[static_shadow_def, fmp_variant_room_def]) >>
   disch_then ACCEPT_TAC
 QED
 
@@ -2379,12 +2378,14 @@ Proof
   `w2n vs.vs_initial_fmp < 2 ** 254` by
     (fs[wordsTheory.w2n_n2w, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
      decide_tac) >>
-  drule callDynamicMemoryTheory.call_source_raw_fmp >>
-  disch_then (qspec_then `vs.vs_initial_fmp` strip_assume_tac) >>
-  `!eom. max_live_eom out.po_unit.cu_context = SOME eom ==>
-          eom <= w2n vs.vs_initial_fmp` by
-    (qspecl_then [`out.po_unit.cu_context`, `cplan`, `vs`]
-       mp_tac generate_context_plan_eom_room >> simp[]) >>
+  mp_tac (Q.INST [`tops` |-> `tops`, `rpolicy` |-> `rpolicy`,
+    `unit` |-> `unit`, `out` |-> `out`, `cplan` |-> `cplan`, `prog` |-> `prog`,
+    `prog'` |-> `prog'`, `es` |-> `es`] raw_fmp_choice_own_room) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  qpat_assum `Abbrev (vs = opt_entry_state_own _ _ _ _)`
+    (fn eq => disch_then (qx_choose_then `fmp`
+      (strip_assume_tac o REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)]))) >>
+  `w2n vs.vs_initial_fmp <= w2n fmp` by fs[fmp_variant_room_def] >>
   drule_all lower_vyper_runtime_unit_sym_src_ok_own >> strip_tac >>
   `!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
      ~MEM (Label "runtime_begin") inst.inst_operands` by
@@ -2445,8 +2446,8 @@ Proof
      simp[dead_result_rel_def]) >>
   `s'.vs_returndata = []` by
     (qspecl_then [`tops`, `rpolicy`, `unit`, `out`, `am`, `tx`, `vs`,
-                  `fuel'`, `s'`] mp_tac o1_pipeline_reverts_empty_any_static >>
-     impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >> simp[]) >>
+                  `fmp`, `fuel'`, `s'`] mp_tac o1_pipeline_reverts_empty_any_static >>
+     impl_tac >- simp[] >> simp[]) >>
   drule_all o1_pipeline_memory_obligations_raw >> strip_tac >>
   drule_all o1_pipeline_codegen_obligations >> strip_tac >>
   drule_all gasFocusOptLabelFlowTheory.focus_opt_label_flow_own >> strip_tac >>

@@ -3,7 +3,7 @@ Theory fmpStageCoverBackKeptOps
 Ancestors
   fmpStageOpBase fmpStageRel o1PassContract ptrDiscipline contextCodegenRel
   passSimulationDefs venomExecSemantics venomState venomInst venomWf
-  unitShapeDefs stackPlanTypes finite_map words list
+  unitShapeDefs stackPlanTypes finite_map words list fmpRestoreEraseProps
 
 Theorem kept_operand_defined[local]:
   (!v. MEM (Var v) ops ==> IS_SOME (lookup_var v s)) /\
@@ -228,13 +228,13 @@ Proof
   >~ [`inst.inst_opcode = RETPC_PARAM`] >- gvs[]
   >~ [`inst.inst_opcode = PHI`] >- gvs[]
   >~ [`inst.inst_opcode = PARAM`] >- gvs[]
-  >~ [`inst.inst_opcode = DRET`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = GETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = SETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = RETFMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = INITIAL_FMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = BUMP`] >- gvs[pre_fmp_opcode_def]
-  >~ [`inst.inst_opcode = FMP_PARAM`] >- gvs[pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = DRET`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = GETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = SETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = RETFMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = INITIAL_FMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = BUMP`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
+  >~ [`inst.inst_opcode = FMP_PARAM`] >- gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def]
   >~ [`inst.inst_opcode = DELEGATECALL`] >-
     (fs[step_inst_non_invoke] >> Cases_on `step_inst_base inst t` >>
      gvs[terminates_def, step_inst_base_opcode_eqs, exec_delegatecall_def,
@@ -569,9 +569,16 @@ Theorem fmp_stage_back_kept_nonparam:
   terminates (step_inst k C inst s)
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+      `?value. lookup_var v s = SOME value` by
+        (fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+      simp[venomExecSemanticsTheory.step_inst_non_invoke,
+           venomExecSemanticsTheory.step_inst_base_def,
+           venomStateTheory.eval_operand_def, passSimulationDefsTheory.terminates_def]) >>
+  `pre_fmp_opcode inst.inst_opcode` by metis_tac[pre_fmp_syntax_ok_opcode] >>
   `inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode` by
-    (fs[o1_fn_shape_def, fn_inst_wf_def, fn_shape_ok_def,
-        pre_fmp_ops_def, EVERY_MEM] >> metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]) >>
+    (fs[o1_fn_shape_def, fn_inst_wf_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]) >>
   `s.vs_labels = t.vs_labels` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   irule fmp_stage_back_kept_nonparam_point >> gvs[] >>
   qexistsl_tac [`C'`, `k'`, `t`] >> simp[]

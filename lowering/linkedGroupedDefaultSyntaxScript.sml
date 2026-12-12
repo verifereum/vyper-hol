@@ -26,6 +26,8 @@ Proof
      metis_tac[constant_expr_runtime_constant]) >>
   `!exp. bool_literal_expr exp ==> bool_literal_expr (subst_consts_expr_mods E exp)` by
     (Cases >> simp[bool_literal_expr_def, subst_consts_expr_mods_def]) >>
+  `!e. constant_expr mods e ==> constant_expr mods (subst_consts_expr_mods E e)` by
+    (rpt strip_tac >> irule (cj 1 subst_const_mods_constant) >> asm_rewrite_tac[]) >>
   `!es. EVERY (constant_expr mods) es ==>
         EVERY (constant_expr mods) (subst_consts_exprs_mods E es)` by
     (rpt strip_tac >> irule (cj 2 subst_const_mods_constant) >> asm_rewrite_tac[]) >>

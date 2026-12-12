@@ -130,7 +130,9 @@ Theorem dload_copied_pair_read_size[local]:
   op_prov G sz = NONE
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     qpat_assum `i.inst_opcode = RETURN \/ _` strip_assume_tac >> simp[]) >>
   `!u. sz = Var u ==> u NOTIN fn_pv P f` by
     (qpat_x_assum `_ \/ _` strip_assume_tac >>
      gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
@@ -366,7 +368,9 @@ Theorem dload_copied_call_read_range[local]:
        FLOOKUP H v = SOME (b,n) /\ b<=z /\ z+len<=b+n)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` strip_assume_tac >> simp[]) >>
   `MEM off i.inst_operands /\ MEM sz i.inst_operands` by
     (qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` mp_tac >>
      strip_tac >> simp[]) >>
@@ -470,7 +474,9 @@ Theorem dload_copied_create_read_range[local]:
        FLOOKUP H v = SOME (b,n) /\ b<=z /\ z+len<=b+n)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >> simp[]) >>
   Q.SUBGOAL_THEN
     `((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz] /\
        MEM sz [value;sz]) \/
@@ -851,7 +857,9 @@ Theorem dload_copied_call_write_range[local]:
        FLOOKUP H v = SOME (b,n) /\ b<=z /\ z+len<=b+n)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` strip_assume_tac >> simp[]) >>
   `MEM r i.inst_operands /\ MEM rs i.inst_operands` by
     (qpat_assum `(i.inst_opcode = CALL /\ _) \/ _` strip_assume_tac >> simp[]) >>
   `op_prov G rs = NONE /\ op_taint tn rs = {}` by

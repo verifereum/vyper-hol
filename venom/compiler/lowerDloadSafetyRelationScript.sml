@@ -72,7 +72,7 @@ Definition ld_maps_def:
     FINITE f.lf_E /\
     (!d. d IN f.lf_E ==> ?ai. ld_private f d ai) /\
     (!aid b n. FLOOKUP f.lf_src.vs_allocas aid = SOME (b,n) ==>
-      ?c. FLOOKUP A (f.lf_serial,aid) = SOME (b,c,n) /\
+      ?c. b <= c /\ FLOOKUP A (f.lf_serial,aid) = SOME (b,c,n) /\
           FLOOKUP f.lf_tgt.vs_allocas aid = SOME (c,n)) /\
     (!ai c n. FLOOKUP f.lf_tgt.vs_allocas ai = SOME (c,n) ==>
       (?b. FLOOKUP f.lf_src.vs_allocas ai = SOME (b,n) /\
@@ -407,7 +407,7 @@ Theorem ld_maps_original:
   ?c. FLOOKUP A (f.lf_serial,aid) = SOME (b,c,n) /\
       FLOOKUP f.lf_tgt.vs_allocas aid = SOME (c,n)
 Proof
-  simp[ld_maps_def]
+  simp[ld_maps_def] >> metis_tac[]
 QED
 
 Theorem ld_maps_private:
@@ -448,7 +448,8 @@ Proof
 QED
 
 Theorem ld_maps_fresh_original:
-  ld_maps A f /\ inst.inst_outputs = [out] /\
+  ld_maps A f /\ f.lf_src.vs_alloca_next <= f.lf_tgt.vs_alloca_next /\
+  inst.inst_outputs = [out] /\
   FLOOKUP f.lf_src.vs_allocas inst.inst_id = NONE /\
   FLOOKUP f.lf_tgt.vs_allocas inst.inst_id = NONE /\
   (f.lf_serial,inst.inst_id) NOTIN FDOM A /\

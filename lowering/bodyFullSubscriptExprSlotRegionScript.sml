@@ -95,7 +95,7 @@ Proof
       simp[Once evaluate_def] >> rpt strip_tac >>
       irule eval_base_place_observed_region >>
       qexistsl [`TopLevelNameTarget (nsid0,nsid1)`, `cx`, `st`] >>
-      simp[Once evaluate_def])
+      simp[eval_base_place_eqs])
   >- (rename1 `FlagMember ann nsid mid` >> PairCases_on `nsid` >>
       simp[Once evaluate_def, lookup_flag_mem_def, bind_def,
            vyperMiscTheory.option_CASE_rator, lift_option_type_def,

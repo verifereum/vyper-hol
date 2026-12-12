@@ -5,7 +5,8 @@ Ancestors
   fmpStepContract o1DftStepAt o1ContractSimplifyCfg o1ContractSue
   o1ContractCfgNorm venomPassSchedule
   o1FnScheduleDecompHelpers venomPassDispatcherProps concretizeStageShape
-  fmpStepBridge venomPassDispatcher venomInst lowerDloadDefs list
+  fmpStepBridge fmpRestoreEraseProps fmpRestoreErase
+  venomPassDispatcher venomInst lowerDloadDefs list
   lowerDloadMakeSsaInput
 
 Theorem label_flow_lower_dload_static[local]:
@@ -79,7 +80,13 @@ Proof
       drule fn_pass_step_fmp_sig_no_param >>
       simp[fn_pass_tag_def] >> metis_tac[])
   >- (rpt strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
-      drule_all fmp_lower_function_no_param >> simp[]) >>
+      `strip_dalloca_restores f = f` by simp[strip_dalloca_restores_no_raw] >>
+      `EVERY fmp_sig_no_param
+         (strip_ctx_dalloca_restores observed.cu_context).ctx_functions` by
+        (fs[strip_ctx_dalloca_restores_def, EVERY_MEM, MEM_MAP] >>
+         rpt strip_tac >> gvs[strip_dalloca_restores_def, fmp_sig_no_param_def] >>
+         metis_tac[]) >>
+      fs[] >> drule_all fmp_lower_function_no_param >> simp[]) >>
   rpt strip_tac >> drule fn_pass_step_fmp_sig_no_param >>
   simp[fn_pass_tag_def] >> metis_tac[]
 QED

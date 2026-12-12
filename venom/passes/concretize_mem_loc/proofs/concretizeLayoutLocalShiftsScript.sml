@@ -27,7 +27,7 @@ Proof
   >- (spose_not_then assume_tac >>
       `w IN fn_pv P fn` by metis_tac[] >>
       `ptr_use_ok P (fn_pv P fn) inst` by
-        (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+        (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
       fs[ptr_use_ok_def] >>
       qpat_x_assum `!v. MEM (Var v) _ /\ _ ==> _`
         (qspec_then `w` mp_tac) >>

@@ -4,6 +4,7 @@ Ancestors
   fmpStageFmpStepsRetInvokeObserved fmpStageFmpStepsRetInvokeOrigin
   fmpStageFmpStepsCallAbi concretizeStageLookup fmpStepBridge
   concretizeAnalysisMetadataOwnership o1PassContract venomInst venomInstIdsProps
+  fmpRestoreErase fmpRestoreEraseProps list
 
 Theorem observed_callee_nonpublishing[local]:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C C' /\
@@ -34,14 +35,24 @@ Proof
   strip_tac >> drule_all ctx_pass_stage_lookup >> strip_tac >> gvs[] >>
   drule fmp_fn_pass_step_result >> strip_tac >>
   `!i name args callee sig.
-     MEM i (fn_insts fn) /\ i.inst_opcode = INVOKE /\
+     MEM i (fn_insts (strip_dalloca_restores fn)) /\ i.inst_opcode = INVOKE /\
      i.inst_operands = Label name::args /\
-     lookup_function name observed.cu_context.ctx_functions = SOME callee /\
+     lookup_function name (strip_ctx_dalloca_restores observed.cu_context).ctx_functions =
+       SOME callee /\
      callee.fn_fmp_signature = SOME sig ==> ~sig.fms_publishes` by
     (rpt strip_tac >>
+     fs[strip_dalloca_restores_insts, MEM_FILTER] >>
      `MEM name (fn_invoke_targets fn)` by
        (simp[invoke_target_instruction] >> metis_tac[]) >>
+     `!g. (strip_dalloca_restores g).fn_name = g.fn_name` by
+       simp[strip_dalloca_restores_def] >>
+     `?raw_callee. lookup_function name observed.cu_context.ctx_functions = SOME raw_callee /\
+        callee = strip_dalloca_restores raw_callee` by
+       gvs[strip_ctx_dalloca_restores_def, lookup_function_map] >>
+     gvs[strip_dalloca_restores_def] >>
      drule_all observed_callee_nonpublishing >> simp[]) >>
-  drule fmp_return_function_origin >> disch_then (qspec_then `j` mp_tac) >>
-  simp[] >> strip_tac >> metis_tac[fn_inst_ids_distinct_inj]
+  drule_all fmp_return_function_origin >>
+  simp[strip_dalloca_restores_insts, MEM_FILTER] >> strip_tac >>
+  `i = inst` by (mp_tac (Q.SPECL [`fn`, `i`, `inst`] fn_inst_ids_distinct_inj) >> simp[]) >>
+  gvs[]
 QED

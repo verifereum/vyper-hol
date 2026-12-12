@@ -41,13 +41,17 @@ Proof
          lookup_function_member_iff]) >>
   drule_all concretize_stage_lookup >> strip_tac >>
   `owner.fn_eom = NONE` by gvs[EVERY_MEM] >>
-  drule_all concretize_context_rebuilds_metadata >> strip_tac >> gvs[] >>
+  drule_all concretize_context_rebuilds_metadata >> strip_tac >>
+  `out.fn_mems_used =
+    (apply_context_concretize_layout observed.cu_context layout owner).fn_mems_used` by
+    (Cases_on `observed.cu_context.ctx_entry = SOME owner.fn_name` >> gvs[]) >>
   `ALL_DISTINCT (MAP FST items)` by metis_tac[static_alloca_items_ALL_DISTINCT] >>
-  drule_all context_layout_own_find >> strip_tac >>
+  drule_all (Q.INST [`ctx` |-> `observed.cu_context`, `layout` |-> `layout`]
+    context_layout_own_find) >> strip_tac >>
   `concretize_positions C' owner aid = THE (FLOOKUP layout.cl_positions (Allocation aid))` by
     metis_tac[concretize_positions_lookup] >>
   simp[canonical_metadata_def] >>
-  qexistsl_tac [`owner`, `items`, `apply_context_concretize_layout observed.cu_context layout owner`] >>
+  qexistsl_tac [`owner`, `items`, `out`] >>
   simp[]
 QED
 

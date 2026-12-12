@@ -204,6 +204,7 @@ Proof
   drule deploy_imm_budget_ok >> strip_tac >>
   `~deploy_dalloca_form_occurs expr_raw_shape_root tops` by
     simp[deploy_dalloca_form_occurs_def] >>
+  `~deploy_has_extend tops` by simp[deploy_has_extend_def] >>
   drule_all deploy_unit_no_dalloca_static >> strip_tac >>
   irule simple_deploy_entry_ptr_safe >>
   simp[]

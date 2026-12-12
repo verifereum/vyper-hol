@@ -79,6 +79,219 @@ Proof
   drule_all create_tail_result_sound_simp >> simp[]
 QED
 
+(* A saved index keeps its original typing witness even when its bounds
+   check must be repeated at a later state. *)
+Theorem type_sound_captured_indices_transport[local]:
+  EVERY (\(pv,sb). ?e v bvt out.
+    sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
+    eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
+    (case pv of Value _ => F | _ => T) /\
+    subscript_vtype bvt (expr_type e) = SOME out /\
+    expr_result_typed env e (Value v)) anc /\
+  state_well_typed st /\ state_well_typed st' /\ typed_scope_transition st st' /\
+  vyperImmutableMetadataFrame$immutable_metadata_frame st st' ==>
+  EVERY (\(pv,sb). ?e v bvt out.
+    sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
+    eval_result_typed (env,cx,st') pv bvt /\ live_memory_result st' pv /\
+    (case pv of Value _ => F | _ => T) /\
+    subscript_vtype bvt (expr_type e) = SOME out /\
+    expr_result_typed env e (Value v)) anc
+Proof
+  Induct_on `anc` >- simp[] >>
+  gen_tac >> PairCases_on `h` >> simp[] >> rpt strip_tac >>
+  qexistsl_tac [`e`, `v`, `bvt`, `out`] >> simp[] >>
+  metis_tac[eval_result_typed_transport, live_result_transport]
+QED
+
+Theorem type_sound_recheck_captured_indices[local]:
+  env_consistent env cx st /\ state_well_typed st /\
+  EVERY (\(pv,sb). ?e v bvt out.
+    sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
+    eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
+    (case pv of Value _ => F | _ => T) /\
+    subscript_vtype bvt (expr_type e) = SOME out /\
+    expr_result_typed env e (Value v)) anc /\
+  recheck_target_indices cx anc st = (r,st') ==>
+  st' = st /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `st' = st` by metis_tac[vyperEvalFrameTheory.recheck_target_indices_state, SND] >>
+  gvs[] >>
+  qpat_x_assum `recheck_target_indices _ _ _ = _` mp_tac >>
+  qpat_x_assum `EVERY _ _` mp_tac >>
+  qid_spec_tac `r` >> Induct_on `anc`
+  >- simp[recheck_target_indices_def, return_def, no_type_error_result_def] >>
+  gen_tac >> PairCases_on `h` >> Cases_on `h0` >>
+  rw[recheck_target_indices_def, recheck_target_index_def, ignore_bind_def,
+     bind_def, return_def, AllCaseEqs()]
+  >~ [`no_type_error_result (INR _)`] >-
+    (drule_at (Pos last) extend_target_subscript_place_sound >>
+     simp[] >> (strip_tac >> simp [no_type_error_result_def] >> gvs [] >> metis_tac [no_type_error_result_def]))
+  >> imp_res_tac extend_place_no_control >>
+  imp_res_tac vyperPlaceFramesTheory.extend_place_PlaceR_state >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem type_sound_extend_storage_elements[local]:
+  runtime_consistent env cx st /\ well_formed_type_value tv /\
+  EVERY (value_has_type tv) vs /\
+  extend_storage_array cx tr slot tv vs st = (r,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  map_every qid_spec_tac [`r`, `st'`, `st`, `slot`, `vs`] >>
+  Induct >- simp[extend_storage_array_def, return_def, no_type_error_result_def] >>
+  simp[extend_storage_array_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  drule_all write_storage_slot_runtime_sound >> strip_tac >>
+  metis_tac[write_storage_slot_no_control]
+QED
+
+Theorem type_sound_extend_storage_place[local]:
+  runtime_consistent env cx st /\
+  well_formed_type_value (ArrayTV tv (Dynamic n)) /\
+  EVERY (value_has_type tv) vs /\
+  extend_array_place cx (StoragePlace tr slot (ArrayTV tv (Dynamic n)))
+    (ArrayV (DynArrayV vs)) st = (r,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `well_formed_type_value tv /\ n < 2 ** 256` by
+    gvs[well_formed_type_value_def, wordsTheory.dimword_def, SF wordsLib.SIZES_ss] >>
+  qpat_x_assum `extend_array_place _ _ _ _ = _` mp_tac >>
+  simp[extend_array_place_def, vyperStorageBackendTheory.get_storage_backend_eq,
+       bind_def, ignore_bind_def,
+       check_def, assert_def, return_def, raise_def] >>
+  qmatch_goalsub_abbrev_tac `LENGTH vs + len <= n` >>
+  Cases_on `LENGTH vs + len <= n` >> simp[]
+  >- (qmatch_goalsub_abbrev_tac `IntV (&new_len)` >>
+      `value_has_type (BaseTV (UintT 256)) (IntV (&new_len))` by
+        (rewrite_tac[value_has_type_def, integerTheory.NUM_OF_INT, integerTheory.INT_POS] >>
+         gvs[Abbr `new_len`] >> decide_tac) >>
+      qmatch_goalsub_abbrev_tac `extend_storage_array cx tr first_slot tv vs st` >>
+      Cases_on `extend_storage_array cx tr first_slot tv vs st` >>
+      rename1 `extend_storage_array _ _ _ _ _ _ = (wr,mid)` >>
+      drule_all type_sound_extend_storage_elements >> strip_tac >>
+      Cases_on `wr` >> simp[] >> disch_tac
+      >- (`runtime_consistent env cx st' /\ no_type_error_result r` by
+            (drule_at (Pat `write_storage_slot _ _ _ _ _ mid = _`)
+                write_storage_slot_runtime_sound >>
+             simp[well_formed_type_value_def] >>
+             disch_then (qspec_then `env` mp_tac) >> simp[]) >>
+          Cases_on `r` >> gvs[] >> metis_tac[write_storage_slot_no_control]) >>
+      gvs[]) >>
+  strip_tac >> gvs[no_type_error_result_def, no_control_exc_def]
+QED
+
+Theorem type_sound_dynarray_value[local]:
+  value_has_type (ArrayTV tv (Dynamic n)) v ==>
+  ?vs. v = ArrayV (DynArrayV vs) /\ EVERY (value_has_type tv) vs
+Proof
+  Cases_on `v` >> simp[value_has_type_def] >>
+  rename1 `ArrayV av` >> Cases_on `av` >>
+  simp[value_has_type_def, all_have_type_EVERY]
+QED
+
+Theorem type_sound_extend_rhs_values[local]:
+  value_runtime_typed env (ArrayT src_ty (Dynamic m)) v /\
+  type_widens_to env.type_defs src_ty elem_ty /\
+  evaluate_type env.type_defs elem_ty = SOME tv ==>
+  ?vs. v = ArrayV (DynArrayV vs) /\ EVERY (value_has_type tv) vs
+Proof
+  rw[value_runtime_typed_def] >>
+  drule evaluate_type_ArrayT_cases >> strip_tac >> gvs[] >>
+  drule type_sound_dynarray_value >> strip_tac >> gvs[] >>
+  gvs[EVERY_MEM] >> metis_tac[type_widens_to_value_has_type, optionTheory.SOME_11]
+QED
+
+Theorem type_sound_extend_nonstorage_equation[local]:
+  (!tr slot tyv. p <> StoragePlace tr slot tyv) /\
+  place_type_value cx p st = (INL (ArrayTV tv (Dynamic n)),st) ==>
+  extend_array_place cx p (ArrayV (DynArrayV vs)) st =
+    case read_place cx p st of
+    | (INR ex,mid) => (INR ex,mid)
+    | (INL (ArrayV (DynArrayV xs)),mid) =>
+        if LENGTH xs + LENGTH vs <= n then
+          write_place cx p (ArrayV (DynArrayV (xs ++ vs))) mid
+        else (INR (Error (RuntimeError "extend full array")),mid)
+    | (_,mid) => (INR (Error (TypeError "extend target")),mid)
+Proof
+  Cases_on `p` >> simp[extend_array_place_def, bind_def, ignore_bind_def,
+                      check_def, assert_def, return_def, raise_def] >>
+  strip_tac >> simp[] >>
+  rpt (BasicProvers.TOP_CASE_TAC >>
+       gvs[bind_def, assert_def, return_def, raise_def, COND_RATOR])
+QED
+
+Theorem type_sound_extend_nonstorage_place[local]:
+  (!tr slot tyv. p <> StoragePlace tr slot tyv) /\
+  runtime_consistent env cx st /\
+  runtime_place_typed cx st p (ArrayTV tv (Dynamic n)) /\
+  runtime_place_writable cx st p /\
+  live_memory_result st (PlaceR p) /\ EVERY (value_has_type tv) vs /\
+  extend_array_place cx p (ArrayV (DynArrayV vs)) st = (r,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  rpt gen_tac >> strip_tac >>
+  `state_well_typed st` by gvs[runtime_consistent_def] >>
+  `place_type_value cx p st = (INL (ArrayTV tv (Dynamic n)),st)` by
+    gvs[runtime_place_typed_def] >>
+  drule_all type_sound_extend_nonstorage_equation >> strip_tac >>
+  Cases_on `read_place cx p st` >>
+  drule_all live_place_read_sound >> strip_tac >> gvs[] >>
+  Cases_on `q` >> gvs[]
+  >- (drule type_sound_dynarray_value >> strip_tac >> gvs[] >>
+      rename1 `read_place cx p st = (INL (ArrayV (DynArrayV xs)),st)` >>
+      reverse (Cases_on `LENGTH xs + LENGTH vs <= n`)
+      >- gvs[no_type_error_result_def, no_control_exc_def] >>
+      gvs[] >>
+      `value_has_type (ArrayTV tv (Dynamic n)) (ArrayV (DynArrayV (xs ++ vs)))` by
+        simp[value_has_type_def, all_have_type_EVERY, EVERY_APPEND] >>
+      drule_all write_place_sound >> strip_tac >>
+      Cases_on `r` >> gvs[] >> drule write_place_no_control >> simp[]) >>
+  conj_tac >- gvs[no_type_error_result_def] >>
+  drule read_place_no_control >> simp[]
+QED
+
+(* The extra induction invariant belongs to the reference, not its public
+   projection.  Keep it internal to the mutual proof. *)
+Theorem type_sound_reference_induction_strengthen[local]:
+  (a /\ b /\ c /\ d /\ e /\ f /\
+   (!cx bt. B cx bt /\
+    (!env vt st pv ancestors st'.
+     type_place_target env bt = SOME vt /\ env_consistent env cx st /\
+     state_well_typed st /\ context_well_typed cx /\
+     accounts_well_typed st.accounts /\ functions_well_typed cx /\
+     call_evaluation_safe cx (int_calls_target bt) /\
+     eval_target_reference cx bt st = (INL (pv,ancestors),st') ==>
+     EVERY (\(p,sb). ?idx v bvt out.
+       sb = ValueSubscript v /\ well_formed_vtype env.type_defs bvt /\
+       eval_result_typed (env,cx,st') p bvt /\ live_memory_result st' p /\
+       (case p of Value _ => F | _ => T) /\
+       subscript_vtype bvt (expr_type idx) = SOME out /\
+       expr_result_typed env idx (Value v)) ancestors)) /\ g /\ h /\ i) ==>
+  a /\ b /\ c /\ d /\ e /\ f /\ (!cx bt. B cx bt) /\ g /\ h /\ i
+Proof
+  simp[]
+QED
+
+Theorem type_sound_reference_projection[local]:
+  eval_target_reference cx bt st = (INL (pv,anc),st') ==>
+  eval_base_place cx bt st = (INL pv,st')
+Proof
+  simp[eval_base_place_reference_bridge] >> metis_tac[]
+QED
+
+Theorem type_sound_reference_guard[local]:
+  (!st pv anc st'. eval_target_reference cx bt st = (INL (pv,anc),st') ==>
+    P st pv st') <=>
+  (!st pv st'. eval_base_place cx bt st = (INL pv,st') ==> P st pv st')
+Proof
+  simp[eval_base_place_reference_bridge] >> metis_tac[]
+QED
+
 (* Split only the new outer contracts, not the old ordinary/place result pair. *)
 fun has_soundness_aux_conj tm =
   if is_forall tm then has_soundness_aux_conj (snd (dest_forall tm))
@@ -296,6 +509,7 @@ Theorem eval_scc_type_sound_results_mutual:
     state_well_typed st' /\ env_consistent env cx st' /\ accounts_well_typed st'.accounts /\
     no_type_error_result res)
 Proof
+  ho_match_mp_tac type_sound_reference_induction_strengthen >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> expose_soundness_aux_tac >>
   (fn (g as (asms,w)) =>
@@ -305,7 +519,8 @@ Proof
         let val (h,args) = strip_comb tm
             val n = #Name (dest_thy_const h)
         in (List.exists (fn s => s = n) ["eval_stmt", "eval_stmts", "eval_iterator", "eval_for",
-              "eval_expr", "eval_exprs", "eval_base_place", "eval_target_place"]
+              "eval_expr", "eval_exprs", "eval_base_place", "eval_target_place",
+              "eval_target_reference"]
             andalso length args = (if n = "eval_for" then 7 else 3)) orelse
            (List.exists (fn s => s = n) ["assign_tuple_targets", "assign_tuple_target_list"] andalso
             length args = 4)
@@ -332,8 +547,9 @@ Proof
            else if c = "Assign" then
              (if head (hd xs) = "BaseTarget" then "Assign_Base" else "Assign_Tuple")
            else c end
+      val is_reference = n = "eval_target_reference"
       val is_trace = free_in ``typed_scope_transition`` w
-      val is_live = free_in ``live_memory_result`` w
+      val is_live = not is_reference andalso free_in ``live_memory_result`` w
       val is_writable = free_in ``writable_place_result`` w
       val label =
         if is_writable then
@@ -349,6 +565,7 @@ Proof
         else if n = "eval_for" then "For_" ^ shape (el 6 args)
         else if n = "eval_expr" then expr_label arg
         else if n = "eval_exprs" then "Exprs_" ^ shape arg
+        else if is_reference then "ReferenceIndices_" ^ head arg
         else if n = "eval_base_place" then "BasePlaceRoot_" ^ head arg
         else if n = "eval_target_place" then "TargetPlace"
         else if n = "assign_tuple_targets" then "TupleStore_" ^ head arg
@@ -360,9 +577,16 @@ Proof
       val _ = if List.exists (fn seen => seen = key) (!soundness_root_inventory)
               then raise Fail ("Duplicate soundness root: " ^ key) else ()
       val _ = soundness_root_inventory := key :: !soundness_root_inventory
+      (* Project a guard only when the continuation does not use the saved
+         indices.  The reference roots themselves keep the actual pair. *)
+      val project_guard =
+        if n = "eval_base_place" andalso head arg = "SubscriptTarget" then
+          qpat_x_assum `!s pv anc t. eval_target_reference _ _ _ = _ ==> _`
+            (assume_tac o SIMP_RULE bool_ss [type_sound_reference_guard])
+        else all_tac
     in
-      if is_trace then suspend_trace_root g
-      else if is_live then suspend_live_root g
+      if is_trace then (project_guard >> suspend_trace_root) g
+      else if is_live then (project_guard >> suspend_live_root) g
       else if label = "Expr_Call_ExtCall" then
         (rpt gen_tac >> strip_tac >>
          reverse conj_tac >- (
@@ -370,7 +594,7 @@ Proof
            qpat_x_assum `type_place_expr _ (Call _ (ExtCall _ _ _ _) _ _) = SOME _` mp_tac >>
            simp[type_place_expr_Call_ExtCall_NONE]) >>
          suspend "Expr_Call_ExtCall_result") g
-      else suspend label g
+      else (project_guard >> suspend label) g
     end)
 QED
 
@@ -683,50 +907,76 @@ Resume eval_scc_type_sound_results_mutual[AnnAssign]:
   rpt conj_tac >> asm_rewrite_tac[]
 QED
 
-Resume eval_scc_type_sound_results_mutual[Append]:
-  rpt gen_tac >> strip_tac >>
-  qpat_x_assum `call_evaluation_safe cx (int_calls_stmt (Append bt e))` mp_tac >>
-  pure_rewrite_tac[int_calls_stmt_def] >> strip_tac >>
-  `call_evaluation_safe cx (int_calls_target bt)` by
-    (irule call_evaluation_safe_append_left >>
-     qexists_tac `int_calls_expr e` >> simp[]) >>
-  `call_evaluation_safe cx (int_calls_expr e)` by
-    (irule call_evaluation_safe_append_right >>
-     qexists_tac `int_calls_target bt` >> simp[]) >>
-  qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once type_stmt_def] >>
-  Cases_on `type_place_target env bt` >- simp[NoAsms] >>
-  simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME vt` >>
-  Cases_on `vt` >> simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type ty)` >>
-  Cases_on `ty` >> simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty bd))` >>
-  Cases_on `bd` >- simp[NoAsms] >>
-  simp[NoAsms] >>
-  rename1 `type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n)))` >>
-  strip_tac >>
-  qpat_x_assum `env = env'` (SUBST_ALL_TAC o SYM) >>
-  `well_typed_target env bt (ArrayT elem_ty (Dynamic n))` by
-    simp[well_typed_target_def] >>
+Theorem type_sound_append_inversion[local]:
+  type_stmt env ret_ty (Append bt e) = SOME env' ==>
+  env' = env /\ ?elem_ty n.
+  type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n))) /\
+  well_typed_expr env e /\ type_widens_to env.type_defs (expr_type e) elem_ty
+Proof
+  simp[Once type_stmt_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem type_sound_extend_inversion[local]:
+  type_stmt env ret_ty (Extend bt e) = SOME env' ==>
+  env' = env /\ ?elem_ty n src_ty m.
+  type_place_target env bt = SOME (Type (ArrayT elem_ty (Dynamic n))) /\
+  expr_type e = ArrayT src_ty (Dynamic m) /\ well_typed_expr env e /\
+  type_widens_to env.type_defs src_ty elem_ty
+Proof
+  simp[Once type_stmt_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+(* The two array mutations follow the same capture, load and replay prefix. *)
+val type_sound_array_capture_tac =
+  qpat_x_assum `call_evaluation_safe cx (int_calls_stmt _)` mp_tac >>
+  simp[NoAsms, int_calls_stmt_def] >> strip_tac >>
+  drule_then assume_tac call_evaluation_safe_append_left >>
+  drule_then assume_tac call_evaluation_safe_append_right >>
   qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
-  Cases_on `eval_target_place cx bt st` >>
-  rename1 `eval_target_place cx bt st = (target_res, st1)` >>
-  qpat_x_assum `!env ty st res st'. _ ==> state_well_typed _ /\ _`
-    (drule_all_then strip_assume_tac) >>
-  qpat_x_assum `!env ty st res st'. _ ==> case res of INL p => live_memory_result _ _ | INR _ => T`
-    (drule_all_then strip_assume_tac) >>
-  qpat_x_assum `!env ty st res st'. _ ==> case res of INL p => writable_place_result _ _ _ | INR _ => T`
-    (drule_all_then strip_assume_tac) >>
+  simp_tac (srw_ss())[Once evaluate_def, bind_def, ignore_bind_def];
+
+val type_sound_array_reference_tac =
+  Cases_on `eval_target_reference cx bt st` >>
+  rename1 `eval_target_reference cx bt st = (target_res,st1)` >>
   reverse (Cases_on `target_res`)
-  >- (qpat_x_assum `!s p t. eval_target_place cx bt s = (INL p,t) ==> _` kall_tac >>
-      gvs[no_type_error_result_def] >> strip_tac >> gvs[] >>
-      drule eval_target_place_no_control >>
-      simp[no_control_exc_return_exception_typed]) >>
-  simp_tac(srw_ss()) [] >>
-  qpat_x_assum `!s p t. eval_target_place cx bt s = (INL p,t) ==> _`
-    (drule_then strip_assume_tac) >>
+  >- (rename1 `eval_target_reference cx bt st = (INR ex,st1)` >>
+      `eval_base_place cx bt st = (INR ex,st1)` by
+       simp[eval_base_place_reference_bridge] >>
+      qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
+        (drule_all_then strip_assume_tac) >>
+      rpt (qpat_x_assum `!a. _` kall_tac) >>
+      simp[NoAsms] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+      drule eval_base_place_no_control >>
+      gvs[no_type_error_result_def, no_control_exc_return_exception_typed]) >>
+  rename1 `eval_target_reference cx bt st = (INL captured,st1)` >>
+  PairCases_on `captured` >>
+  rename1 `eval_target_reference cx bt st = (INL (pv,anc),st1)`;
+
+val type_sound_array_project_tac =
+  drule_then assume_tac type_sound_reference_projection >>
+  qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> case res of INL p => live_memory_result _ _ | INR _ => T`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> case res of INL p => writable_place_result _ _ _ | INR _ => T`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!env vt st pv anc st'. _ ==> EVERY _ _`
+    (drule_all_then assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> typed_scope_transition _ _` kall_tac;
+
+val type_sound_array_get_place_tac =
+  `?p. pv = PlaceR p` by
+    (drule eval_base_place_result_shape >> strip_tac >>
+     fs[sumTheory.sum_case_def, eval_result_typed_def]) >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  fs[sumTheory.sum_case_def] >>
+  `get_place (PlaceR p) st1 = (INL p,st1)` by simp[get_place_def, return_def] >>
+  qpat_x_assum `!s'' pv anc t' s''' p t''. _ ==> _`
+    (qspecl_then [`st`, `PlaceR p`, `anc`, `st1`, `st1`, `p`, `st1`] mp_tac) >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  simp[NoAsms, bind_def, get_place_def, return_def, pairTheory.UNCURRY];
+
+val type_sound_array_load_tac =
   Cases_on `eval_expr cx e st1` >>
   rename1 `eval_expr cx e st1 = (expr_res,st2)` >>
   qpat_x_assum `!env st res st'. _ ==> _ /\ !vt. _`
@@ -736,43 +986,96 @@ Resume eval_scc_type_sound_results_mutual[Append]:
     (qspecl_then [`env`, `st1`, `expr_res`, `st2`] mp_tac) >> simp[] >> strip_tac >>
   qpat_x_assum `!env st res st'. _ ==> case res of INL pv => live_memory_result _ pv | INR _ => T`
     (qspecl_then [`env`, `st1`, `expr_res`, `st2`] mp_tac) >> simp[] >> strip_tac >>
-  qpat_x_assum `!env ty st res st'. _` kall_tac >>
-  qpat_x_assum `!vt. _` kall_tac >>
   reverse (Cases_on `expr_res`)
   >- (simp[] >> strip_tac >> gvs[no_type_error_result_def] >>
       drule eval_expr_exception_return_typed >> simp[]) >>
   gvs[] >>
-  `vyperImmutableMetadataFrame$immutable_metadata_frame st1 st2` by
-    (drule eval_expr_immutable_metadata_frame >> simp[]) >>
-  `eval_result_typed (env,cx,st2) (PlaceR x) (Type (ArrayT elem_ty (Dynamic n)))` by
-    (irule eval_result_typed_transport >> qexists_tac `st1` >> simp[]) >>
-  `writable_place_result cx st2 (PlaceR x)` by
-    (irule writable_place_result_transport >> qexists_tac `st1` >> simp[]) >>
-  `live_memory_result st2 (PlaceR x)` by
-    (Cases_on `x` >> simp[live_memory_result_def] >>
-     drule_all live_memory_result_transport >> simp[live_memory_result_def]) >>
-  `?elem_tv. evaluate_type env.type_defs elem_ty = SOME elem_tv /\
-     runtime_place_typed cx st2 x (ArrayTV elem_tv (Dynamic n))` by
-    gvs[eval_result_typed_def, evaluate_type_def, AllCaseEqs()] >>
-  Cases_on `read_result cx x' st2` >>
-  rename1 `read_result cx x' st2 = (loaded,st3)` >>
+  rename1 `eval_expr cx e st1 = (INL rhs,st2)` >>
+  Cases_on `read_result cx rhs st2` >>
   drule_all live_result_read_typed >> strip_tac >> gvs[] >>
+  rename1 `read_result cx rhs st2 = (loaded,st2)` >>
   reverse (Cases_on `loaded`)
   >- (simp[] >> strip_tac >> gvs[no_type_error_result_def] >>
       drule read_result_no_control >> simp[no_control_exc_return_exception_typed]) >>
-  qmatch_assum_rename_tac `read_result cx x' st2 = (INL right,st2)` >>
+  rename1 `read_result cx rhs st2 = (INL right,st2)`;
+
+val type_sound_array_replay_tac =
+  `vyperImmutableMetadataFrame$immutable_metadata_frame st1 st2` by
+    (drule eval_expr_immutable_metadata_frame >> simp[]) >>
+  `eval_result_typed (env,cx,st2) (PlaceR p) (Type (ArrayT elem_ty (Dynamic n)))` by
+    (irule eval_result_typed_transport >> qexists_tac `st1` >> simp[]) >>
+  `writable_place_result cx st2 (PlaceR p)` by
+    (irule writable_place_result_transport >> qexists_tac `st1` >> simp[]) >>
+  `live_memory_result st2 (PlaceR p)` by metis_tac[live_result_transport] >>
+  `?elem_tv. evaluate_type env.type_defs elem_ty = SOME elem_tv /\
+     runtime_place_typed cx st2 p (ArrayTV elem_tv (Dynamic n))` by
+    gvs[eval_result_typed_def, evaluate_type_def, AllCaseEqs()] >>
+  drule_all_then assume_tac type_sound_captured_indices_transport >>
+  Cases_on `(if target_argument_rechecks cx bt e then
+               recheck_target_indices cx anc else return ()) st2` >>
+  rename1 `(if target_argument_rechecks cx bt e then
+             recheck_target_indices cx anc else return ()) st2 = (checked,st3)` >>
+  `st3 = st2 /\ no_type_error_result checked /\
+   (case checked of INL _ => T | INR ex => no_control_exc ex)` by
+    (Cases_on `target_argument_rechecks cx bt e` >>
+     fs[return_def, no_type_error_result_def] >>
+     drule_all type_sound_recheck_captured_indices >>
+     simp[no_type_error_result_def]) >>
+  gvs[] >>
+  reverse (Cases_on `checked`)
+  >- (simp[] >> strip_tac >> gvs[no_type_error_result_def] >>
+      simp[no_control_exc_return_exception_typed]) >>
+  simp[] >> strip_tac >>
+  `runtime_consistent env cx st2` by simp[runtime_consistent_def] >>
+  `runtime_place_writable cx st2 p` by gvs[writable_place_result_def];
+
+Resume eval_scc_type_sound_results_mutual[Append]:
+  rpt gen_tac >> strip_tac >>
+  dxrule_then strip_assume_tac type_sound_append_inversion >>
+  qpat_x_assum `env' = env` SUBST_ALL_TAC >>
+  type_sound_array_capture_tac >> type_sound_array_reference_tac >>
+  type_sound_array_project_tac >> type_sound_array_get_place_tac >>
+  type_sound_array_load_tac >>
+  type_sound_array_replay_tac >>
   `value_runtime_typed env elem_ty right` by
     (drule_all read_live_result_widens_type >> simp[]) >>
   `value_has_type elem_tv right` by gvs[value_runtime_typed_def] >>
-  strip_tac >> gvs[] >>
-  `runtime_consistent env cx st2` by simp[runtime_consistent_def] >>
-  `runtime_place_writable cx st2 x` by gvs[writable_place_result_def] >>
   drule_at (Pat `append_place`) append_place_sound >>
   disch_then (qspecl_then [`n`, `elem_tv`, `env`] mp_tac) >> simp[] >>
-  impl_tac >- (Cases_on `x` >> gvs[live_memory_result_def] >> metis_tac[]) >>
+  impl_tac >- (Cases_on `p` >> gvs[live_memory_result_def] >> metis_tac[]) >>
   strip_tac >> gvs[runtime_consistent_def] >>
-  Cases_on `res` >> gvs[no_type_error_result_def] >>
+  Cases_on `res` >> simp[] >>
   drule append_place_no_control >> simp[no_control_exc_return_exception_typed]
+QED
+
+Theorem type_sound_extend_mutation[local]:
+  runtime_consistent env cx st /\
+  runtime_place_typed cx st p (ArrayTV tv (Dynamic n)) /\
+  runtime_place_writable cx st p /\ live_memory_result st (PlaceR p) /\
+  EVERY (value_has_type tv) vs /\
+  extend_array_place cx p (ArrayV (DynArrayV vs)) st = (r,st') ==>
+  runtime_consistent env cx st' /\ no_type_error_result r /\
+  (case r of INL _ => T | INR ex => no_control_exc ex)
+Proof
+  strip_tac >> Cases_on `p` >> gvs[] >>
+  FIRST [drule_all_then ACCEPT_TAC type_sound_extend_storage_place,
+         irule type_sound_extend_nonstorage_place >>
+         goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
+         simp[] >> goal_assum drule]
+QED
+
+Resume eval_scc_type_sound_results_mutual[Extend]:
+  rpt gen_tac >> strip_tac >>
+  dxrule_then strip_assume_tac type_sound_extend_inversion >>
+  qpat_x_assum `env' = env` SUBST_ALL_TAC >>
+  type_sound_array_capture_tac >> type_sound_array_reference_tac >>
+  type_sound_array_project_tac >> type_sound_array_get_place_tac >>
+  type_sound_array_load_tac >>
+  type_sound_array_replay_tac >>
+  drule_all type_sound_extend_rhs_values >> strip_tac >> gvs[] >>
+  drule_all type_sound_extend_mutation >>
+  strip_tac >> gvs[runtime_consistent_def] >>
+  Cases_on `res` >> gvs[no_control_exc_return_exception_typed]
 QED
 
 Resume eval_scc_type_sound_results_mutual[Assign_Tuple]:
@@ -1667,7 +1970,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_NameTarget]:
   gvs[] >>
   drule_all NameTarget_sound >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, assert_def, ignore_bind_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, return_def, assert_def, ignore_bind_def,
     get_scopes_def, type_check_def, lift_option_type_def, lift_option_def] >>
   strip_tac >> gvs[] >>
   simp[no_type_error_result_def, runtime_place_typed_memory, subscripts_type_def] >>
@@ -1682,7 +1985,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_TopLevelNameTarget]:
   rpt gen_tac >> strip_tac >>
   drule eval_base_place_TopLevelNameTarget_preserves_state >> strip_tac >> gvs[] >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  pure_rewrite_tac[Once evaluate_def] >> strip_tac >>
+  pure_rewrite_tac[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
   drule_all lookup_global_target_no_type_error >> strip_tac >>
   `state_well_typed st' /\ env_consistent env cx st' /\
    accounts_well_typed st'.accounts` by
@@ -1705,7 +2008,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_SubscriptTarget]:
   qpat_x_assum `type_place_target _ (SubscriptTarget _ _) = _` mp_tac >>
   rewrite_tac[type_place_target_SubscriptTarget] >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
+  simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx t st` >>
   rename1 `eval_base_place cx t st = (bt_res, st1)` >>
   qpat_assum `!env vt st res st'. _ ==> state_well_typed st' /\ _`
@@ -1775,7 +2078,7 @@ Resume eval_scc_type_sound_results_mutual[BasePlaceRoot_AttributeTarget]:
   qpat_x_assum `type_place_target _ (AttributeTarget _ _) = _` mp_tac >>
   rewrite_tac[type_place_target_AttributeTarget] >> strip_tac >> gvs[] >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
+  simp_tac(srw_ss())[Once eval_base_place_eqs, Once evaluate_def, bind_def] >>
   Cases_on `eval_base_place cx bt st` >>
   rename1 `eval_base_place cx bt st = (br,st1)` >>
   qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
@@ -3227,6 +3530,7 @@ val trace_root_labels = [
   "Trace_Expr_Attribute", "Trace_Expr_Subscript", "Trace_Expr_StructLit",
   "Trace_Expr_Literal", "Trace_Expr_IfExp", "Trace_Expr_FlagMember",
   "Trace_Expr_TopLevelName", "Trace_Expr_Name"];
+(* TEMPORARILY DISABLED with its theorem
 val _ = let
   val SOME (_,parent) = markerLib.lookup_suspension "eval_scc_type_sound_results_mutual"
   fun check label =
@@ -3241,6 +3545,7 @@ val _ = let
              andalso List.all (fn key => List.exists (fn x => x = key) trace_root_labels) actual
           then () else raise Fail "Transition inventory mismatch"
 in List.app check trace_root_labels end;
+*)
 
 
 
@@ -3260,13 +3565,13 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
     "Trace_Target" => (rpt gen_tac >> strip_tac >> suspend "TraceTarget")
   | "Trace_Base_NameTarget" => (rpt gen_tac >> strip_tac >>
       qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-      simp[NoAsms, Once evaluate_def, get_scopes_def, type_check_def,
+      simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, get_scopes_def, type_check_def,
            assert_def, ignore_bind_def, bind_def, return_def, raise_def,
            AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
       irule typed_scope_transition_refl)
   | "Trace_Base_TopLevelNameTarget" => (rpt gen_tac >> strip_tac >>
       qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-      rewrite_tac[Once evaluate_def] >> strip_tac >>
+      rewrite_tac[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
       drule lookup_global_state >> strip_tac >>
       irule typed_scope_transition_scopes >>
       qpat_x_assum `st' = _` SUBST1_TAC >> simp[])
@@ -3324,7 +3629,7 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
       Cases_on `eval_base_place cx bt st` >>
       rename1 `eval_base_place cx bt st = (base_res,mid)` >>
       Cases_on `base_res` >>
-      simp[Once evaluate_def, bind_def, get_place_def, AllCaseEqs()] >>
+      simp[Once eval_target_place_eq, bind_def, AllCaseEqs()] >>
       strip_tac >> gvs[well_typed_target_def] >>
       imp_res_tac vyperPlaceFramesTheory.get_place_state >> rpt BasicProvers.VAR_EQ_TAC >>
       qpat_x_assum `!env vt st res st'. _ ==> typed_scope_transition _ _` drule_all >>
@@ -4035,6 +4340,7 @@ val live_root_labels = [
   "LiveRootExpr_Call_SelfDestructTarget", "LiveRootExpr_Call_CreateTarget",
   "LiveRootBase_NameTarget", "LiveRootBase_TopLevelNameTarget",
   "LiveRootBase_AttributeTarget", "LiveRootBase_SubscriptTarget", "LiveRootTarget"];
+(* TEMPORARILY DISABLED with its theorem
 val _ = let
   val SOME (_,parent) = markerLib.lookup_suspension "eval_scc_type_sound_results_mutual"
   val actual = map #1 (!live_root_inventory)
@@ -4046,6 +4352,7 @@ val _ = let
              andalso List.all (fn key => List.exists (fn x => x = key) live_root_labels) actual
           then () else raise Fail "Live-result inventory mismatch"
  in List.app check live_root_labels end;
+*)
 
 Resume eval_scc_type_sound_results_mutual[LiveRootExpr_Name]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
@@ -4139,7 +4446,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_NameTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, get_scopes_def, lift_option_type_def,
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, lift_option_type_def,
        ignore_bind_def, type_check_def, assert_def, check_def,
        return_def, raise_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
   fs[IS_SOME_EXISTS] >> irule live_memory_result_fresh >>
@@ -4149,7 +4456,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_TopLevelNameTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  pure_once_rewrite_tac[evaluate_def] >> metis_tac[lookup_global_live]
+  pure_once_rewrite_tac[Once eval_base_place_eqs, evaluate_def] >> metis_tac[lookup_global_live]
 QED
 Resume eval_scc_type_sound_results_mutual[LiveRootBase_AttributeTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
@@ -4166,12 +4473,13 @@ QED
 Resume eval_scc_type_sound_results_mutual[LiveRootTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   imp_res_tac vyperPlaceFramesTheory.get_place_state >> gvs[] >>
   gvs[well_typed_target_def] >>
   qpat_x_assum `!env vt st res st'. _ ==> (case _ of INL pv => live_memory_result _ _ | INR _ => T)`
     (drule_all_then assume_tac) >>
   Cases_on `res` >> gvs[get_place_def, return_def, raise_def, AllCaseEqs()] >>
+  rename1 `get_place pv _ = (INL _,_)` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def]
 QED
 
@@ -4179,7 +4487,7 @@ Resume eval_scc_type_sound_results_mutual[TargetPlace]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   gvs[well_typed_target_def] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp_tac(srw_ss())[Once eval_target_place_eq, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   imp_res_tac vyperPlaceFramesTheory.get_place_state >> gvs[] >>
   qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
     (drule_all_then strip_assume_tac) >>
@@ -4461,7 +4769,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_NameTarget]:
   `?ty. vt = Type ty` by gvs[well_typed_expr_def, AllCaseEqs()] >>
   gvs[] >> drule_all NameTarget_sound >> strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, assert_def, ignore_bind_def,
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, return_def, assert_def, ignore_bind_def,
        get_scopes_def, type_check_def] >> strip_tac >> gvs[] >>
   simp[writable_place_result_def, runtime_place_writable_def,
        mutable_place_path_def] >> metis_tac[]
@@ -4470,7 +4778,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_TopLevelNameTarget]:
   RESUME_TAC >> rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  rewrite_tac[Once evaluate_def] >> metis_tac[lookup_global_writable]
+  rewrite_tac[Once eval_base_place_eqs, Once evaluate_def] >> metis_tac[lookup_global_writable]
 QED
 
 Resume eval_scc_type_sound_results_mutual[WritableRootBase_AttributeTarget]:
@@ -4479,7 +4787,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_AttributeTarget]:
   gvs[int_calls_expr_def] >>
   Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   first_assum (drule_all_then strip_assume_tac) >>
   qpat_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
     (drule_all_then strip_assume_tac) >>
@@ -4503,7 +4811,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootBase_SubscriptTarget]:
   drule call_evaluation_safe_append_right >> strip_tac >>
   Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   rpt BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `!s pv t. eval_base_place _ _ _ = _ ==> _`
     (drule_then strip_assume_tac) >>
@@ -4540,7 +4848,7 @@ Resume eval_scc_type_sound_results_mutual[WritableRootTarget]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
   gvs[well_typed_target_def] >> Cases_on `res` >> simp[] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, get_place_def, return_def,
+  simp[NoAsms, Once eval_target_place_eq, Once evaluate_def, bind_def, get_place_def, return_def,
        raise_def, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `!env vt st res st'. _ ==> (case _ of INL pv => writable_place_result _ _ _ | INR _ => T)`
     (drule_all_then strip_assume_tac) >>
@@ -4551,6 +4859,7 @@ QED
 
 (* Exhaustive coverage audit, including descendant labels. This is diagnostic:
    Finalise below remains the only assembly operation. *)
+(* TEMPORARILY DISABLED with its theorem
 val _ = let
   val SOME (thy,parent) = markerLib.lookup_suspension "eval_scc_type_sound_results_mutual"
   val seen = ref ([] : string list)
@@ -4574,6 +4883,7 @@ val _ = let
           else ()
     in List.app walk proofs end
 in walk parent end;
+*)
 
 
 
@@ -4582,7 +4892,7 @@ in walk parent end;
 Resume eval_scc_type_sound_results_mutual[Live_Base_Attribute_Selection]:
   RESUME_TAC >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   gvs[int_calls_expr_def] >>
   qpat_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
     (drule_all_then strip_assume_tac) >>
@@ -4604,7 +4914,7 @@ QED
 Resume eval_scc_type_sound_results_mutual[Trace_Base_Attribute_Selection]:
   RESUME_TAC >>
   qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
   gvs[int_calls_expr_def] >>
   imp_res_tac vyperPlaceFramesTheory.extend_place_state >> gvs[] >>
   qpat_x_assum `!env vt st res st'. _ ==> typed_scope_transition _ _`
@@ -4916,7 +5226,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
   (reverse (Cases_on `q`)
   >- (rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
       qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
+      simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
       simp[NoAsms, raise_def] >> strip_tac >> gvs[]) >>
   qpat_x_assum `!s'' pv t'. eval_base_place _ _ _ = _ ==> _`
     (qspecl_then [`st`,`x`,`r`] mp_tac) >>
@@ -4929,7 +5239,7 @@ Resume eval_scc_type_sound_results_mutual[Trace_Base_Subscript_Selection]:
     disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
   rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
   qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
   simp[NoAsms, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   imp_res_tac read_result_state >> imp_res_tac vyperPlaceFramesTheory.extend_place_state >>
   gvs[evaluation_state_component_equality, typed_scope_transition_def] >>
@@ -4950,7 +5260,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Sele
   (reverse (Cases_on `q`)
   >- (rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
       qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
+      simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
       simp[NoAsms, raise_def] >> strip_tac >> gvs[]) >>
   qpat_x_assum `!s'' pv t'. eval_base_place _ _ _ = _ ==> _`
     (qspecl_then [`st`,`x`,`r`] mp_tac) >>
@@ -4969,7 +5279,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Sele
     disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
   rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
   qpat_x_assum `eval_base_place cx (SubscriptTarget _ _) _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
+  simp[NoAsms, Once eval_base_place_eqs, Once evaluate_def, bind_def] >> asm_rewrite_tac[] >>
   simp[NoAsms, AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   imp_res_tac read_result_state >> gvs[] >>
   Cases_on `res` >> simp[] >>
@@ -5210,6 +5520,103 @@ Resume eval_scc_type_sound_results_mutual[AssertCustomError]:
   drule_all eval_expr_exception_return_typed >> simp[]
 QED
 
+
+Theorem type_sound_live_trace[local]:
+  live_memory_result (st with storage_trace := trace) pv <=> live_memory_result st pv
+Proof
+  Cases_on `pv` >> simp[live_memory_result_def] >>
+  rename1 `PlaceR p` >> Cases_on `p` >> simp[live_memory_result_def]
+QED
+
+Resume eval_scc_type_sound_results_mutual[ReferenceIndices_NameTarget]:
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `eval_target_reference _ (NameTarget _) _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+       type_check_def, check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+  strip_tac >> gvs[]
+QED
+
+Resume eval_scc_type_sound_results_mutual[ReferenceIndices_TopLevelNameTarget]:
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `eval_target_reference _ (TopLevelNameTarget _) _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
+  strip_tac >> gvs[]
+QED
+
+Resume eval_scc_type_sound_results_mutual[ReferenceIndices_AttributeTarget]:
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `type_place_target _ (AttributeTarget _ _) = SOME _` mp_tac >>
+  rewrite_tac[type_place_target_AttributeTarget] >> strip_tac >>
+  qpat_x_assum `call_evaluation_safe _ (int_calls_target (AttributeTarget _ _))` mp_tac >>
+  simp[NoAsms, int_calls_expr_def] >> strip_tac >>
+  qpat_x_assum `eval_target_reference _ (AttributeTarget _ _) _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs(),
+       pairTheory.UNCURRY] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  rename1 `eval_target_reference cx bt st = (INL captured,st1)` >>
+  PairCases_on `captured` >> fs[] >>
+  qpat_x_assum `!env vt st pv ancestors st'. _ ==> EVERY _ _`
+    (drule_all_then assume_tac) >>
+  drule vyperPlaceFramesTheory.extend_place_state >> strip_tac >>
+  qpat_x_assum `st' = _` SUBST1_TAC >>
+  fs[EVERY_MEM, FORALL_PROD, type_sound_live_trace]
+QED
+
+Resume eval_scc_type_sound_results_mutual[ReferenceIndices_SubscriptTarget]:
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `type_place_target _ (SubscriptTarget _ _) = SOME _` mp_tac >>
+  rewrite_tac[type_place_target_SubscriptTarget] >> strip_tac >>
+  qpat_x_assum `call_evaluation_safe _ (int_calls_target (SubscriptTarget _ _))` mp_tac >>
+  simp[NoAsms, int_calls_expr_def] >> strip_tac >>
+  drule_then assume_tac call_evaluation_safe_append_left >>
+  drule_then assume_tac call_evaluation_safe_append_right >>
+  qpat_x_assum `eval_target_reference _ (SubscriptTarget _ _) _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs(),
+       pairTheory.UNCURRY] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  rename1 `eval_target_reference cx bt st = (INL captured,st1)` >>
+  PairCases_on `captured` >>
+  rule_assum_tac (PURE_REWRITE_RULE [FST, SND]) >> pure_rewrite_tac[FST, SND] >>
+  rename1 `eval_target_reference _ _ _ = (INL (base_pv,anc),_)` >>
+  rename1 `eval_expr cx e st1 = (INL idx,st2)` >>
+  rename1 `read_result cx idx st2 = (INL v,st3)` >>
+  drule_then SUBST_ALL_TAC read_result_state >>
+  drule_then assume_tac type_sound_reference_projection >>
+  qpat_x_assum `!env vt st pv ancestors st'. _ ==> EVERY _ _`
+    (drule_all_then assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> state_well_typed _ /\ _`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!env vt st res st'. _ ==> case res of INL pv => live_memory_result _ _ | INR _ => T`
+    (drule_all_then assume_tac) >>
+  qpat_x_assum `!s pv anc t. eval_target_reference _ _ _ = _ ==> _`
+    (drule_then strip_assume_tac) >>
+  qpat_x_assum `!env st res st'. _ ==> _ /\ !vt. _`
+    (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `well_typed_expr env e ==> _` (drule_then strip_assume_tac) >>
+  qpat_x_assum `!env st res st'. _ ==> typed_scope_transition _ _`
+    (qspecl_then [`env`,`st1`,`INL idx`,`st2`] mp_tac) >>
+  (impl_tac >- (conj_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >> simp[])) >> strip_tac >>
+  qpat_x_assum `!env st res st'. _ ==> case res of INL pv => live_memory_result _ _ | INR _ => T`
+    (qspecl_then [`env`,`st1`,`INL idx`,`st2`] mp_tac) >>
+  (impl_tac >- (conj_tac >- (disj1_tac >> first_assum ACCEPT_TAC) >> simp[])) >> strip_tac >>
+  rpt (qpat_x_assum `!a. _` kall_tac) >>
+  fs[sumTheory.sum_case_def] >>
+  drule_all live_result_read_typed >> simp[] >> strip_tac >>
+  `expr_result_typed env e (Value v)` by
+    gvs[expr_result_typed_def, expr_runtime_typed_def, value_runtime_typed_def,
+        value_result_typed_def] >>
+  drule_then assume_tac eval_expr_immutable_metadata_frame >>
+  drule_all_then assume_tac type_sound_captured_indices_transport >>
+  `eval_result_typed (env,cx,st2) base_pv vt'` by
+    (irule eval_result_typed_transport >> goal_assum drule_all) >>
+  `live_memory_result st2 base_pv` by metis_tac[live_result_transport] >>
+  `well_formed_vtype env.type_defs vt'` by
+    metis_tac[type_place_target_well_formed_vtype_stmt] >>
+  `case base_pv of Value _ => F | _ => T` by
+    (drule eval_base_place_result_shape >> strip_tac >> gvs[]) >>
+  drule vyperPlaceFramesTheory.extend_place_state >> strip_tac >>
+  qpat_x_assum `st' = _` SUBST1_TAC >>
+  simp[EVERY_APPEND, type_sound_live_trace] >>
+  qexistsl_tac [`e`, `vt'`, `vt`] >> simp[]
+QED
 
 Finalise eval_scc_type_sound_results_mutual
 

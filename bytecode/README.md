@@ -37,108 +37,16 @@ removed when a new pin includes them. The pin already contains
 vyperlang/vyper#5127 (external calls send `4 + encoded length` bytes). The
 current series contains:
 
-- `5236-ternary-arm-widening.patch`, vyperlang/vyper#5236: a ternary arm
-  whose type is narrower than the result's (a nested `DynArray` with a
-  smaller inner bound, say) is copied into the result type's layout, in both
-  codegens.
-- `5239-declared-variable-type.patch`, vyperlang/vyper#5239: a storage,
-  transient or immutable variable is read at its own declared type, not at a
-  wider expected type (such as an external call's parameter type), whose
-  layout differs for nested bounded types.
-- `5248-memory-allocation-order.patch`, vyperlang/vyper#5248: Venom uses
-  insertion-ordered pointer and allocation sets, so layouts with tied live
-  ranges are deterministic across compiler processes.
-- `5254-inliner-retpc.patch`, vyperlang/vyper#5254: the inliner binds the
-  unused return-PC parameter to zero instead of the removed callee's label.
-- `5256-tuple-widening-layout.patch`, vyperlang/vyper#5256: assigning a tuple
-  to a tuple of wider member types copies it member by member into the
-  target's layout.
-- `5274-base-ptr-all-uses.patch`, vyperlang/vyper#5274: the base pointer
-  analysis sweeps every block until nothing changes, so a pointer that reaches
-  a join through a later-visited predecessor is seen at all its uses. Before
-  it, memory allocation could give a ternary arm's buffer the slot of a
-  temporary still live, e.g. an aggregate ternary iterated by a `for` loop.
-- `5280-target-subscript-overlap.patch`, vyperlang/vyper#5280: the array of an
-  `append` or `pop` is lowered as a target, so it is rejected
-  (`CompilerPanic("risky overlap")`) when one of its subscripts has a base that
-  passes through a dynamic-array element and an index that can write a
-  variable that base reads, or makes a risky call. The pin already rejects
-  such assignment and augmented-assignment targets.
-- `5282-assign-rhs-snapshot.patch`, vyperlang/vyper#5282 (its `lower_Assign`
-  hunk only): an assignment whose target indices can modify memory or storage
-  (`self.m[self.f()] = self.x`) freezes the right-hand side before lowering the
-  target, so the store sees the value from before those effects.
-- `5295-concat-buffer-bound.patch`, vyperlang/vyper#5295: `concat` sizes its
-  buffer for the furthest byte its full-word `bytesM` stores reach, which can
-  be up to 31 bytes past the result type's size.
-- `5297-base-ptr-ret-reads.patch`, vyperlang/vyper#5297: the base pointer
-  analysis models `retfmp` and `dret`, like `ret`, as reads of an unknown
-  location, since they hand control back to the caller.
-- `5298-int-decimal-clamp.patch`, vyperlang/vyper#5298: `convert` of an
-  integer to `decimal` clamps against the lower bound rounded toward zero.
-- `5322-signed-empty-bytestring.patch`, vyperlang/vyper#5322: converting an
-  empty bytestring to a signed type gives 0 for every bytestring, not only
-  unbounded ones, in both codegens.
-- `5331-ternary-arm-buffer.patch`, vyperlang/vyper#5331: a ternary arm that
-  is a narrower bytestring is copied into a buffer of the result's size.
-- `5332-immutable-runtime-length.patch`, vyperlang/vyper#5332: constructor
-  immutable bytestring stores copy the length word and live data words, rather
-  than the declared capacity.
-- `5333-memory-bytestring-payload.patch`, vyperlang/vyper#5333: the ABI
-  decoder copies only the present payload of a bytestring decoded from a
-  memory buffer, rather than the destination's maximum bound.
-- `5336-dft-abort-order.patch`, vyperlang/vyper#5336: DFT keeps aborting
-  instructions (an `assert`, an internal call) in their order, scheduling each
-  after the previous run of aborting instructions.
-- `5337-spill-successor-state.patch`, vyperlang/vyper#5337: each DFS successor
-  restores its parent's spill allocator. The function's peak spill end sets
-  the next function's spill base.
-- `5338-widen-bytestring-convert.patch`, vyperlang/vyper#5338: widening
-  bytestring conversions copy the value into a buffer of the result type.
-- `5339-raw-create-immutable-bytecode.patch`, vyperlang/vyper#5339:
-  `raw_create` snapshots immutable initcode into memory before creation.
-- `5344-uint2str-buffer.patch`, vyperlang/vyper#5344: `uint2str` allocates
-  `n_digits` bytes beyond its result type's size, since its result starts up
-  to `n_digits` bytes into the buffer and consumers copy the full type size.
 - `5345-create-memory-effects.patch`, vyperlang/vyper#5345 (closed): temporary
   CREATE/CREATE2 memory-write effects matching the HOL effects table, retained
   until the compiler proof admits reads scheduled above a faulting creation.
-- `5346-storage-loop-current-length.patch`, vyperlang/vyper#5346: loops over
-  storage and transient DynArrays re-read their length when the body can
-  reach a writeable call, and still stop at the entry length.
-- `5347-sparse-storage-copy.patch`, vyperlang/vyper#5347 (with the storage
-  part of #5332): a value stored to storage or transient storage writes only
-  the words that hold it. A bytestring writes its length word and the words
-  holding its bytes; a DynArray, its length and its first `length` elements; a
-  struct, tuple or static array containing either, each member by these rules.
-  The slots past them keep their contents, as in legacy codegen.
-- `5349-dft-effectless-roots.patch`, vyperlang/vyper#5349: an instruction with
-  no outputs and no effects (an `assert`) stays a scheduling root even when a
-  later abort depends on it, so nothing is hoisted above it.
 - `5350-pop-subscript-overlap.patch`, vyperlang/vyper#5350 (open): an array
   subscript whose base is a `pop()` result is rejected
   (`CompilerPanic("risky overlap")`) when the index can write a variable the
   base reads, or makes a risky call.
-- `5375-annotation-size-typecheck.patch`, vyperlang/vyper#5375: annotation sizes
-  receive type metadata before AST export, including references to constants
-  declared later. The compiler tries candidate integer types in order, so a
-  negative intermediate can be accepted at a signed type. The backport keeps
-  the pin's positive-size rule and omits the upstream ternary test update.
-- `5386-complex-compare-reject.patch`, vyperlang/vyper#5386: `==` and `!=` on
-  structs, arrays and tuples are rejected with `TypeMismatch`, as in legacy
-  codegen, instead of comparing the operands' memory pointers.
-- `5389-abi-encode-standalone-value.patch`, vyperlang/vyper#5389:
-  `abi_encode(t, ensure_tuple=False)` encodes a tuple as one value.
-- `5397-bytestring-copy-size.patch`, vyperlang/vyper#5397: a bytestring
-  copied into memory for hashing uses the value's own type for its size.
-  Map keys and comparison operands can have wider expression annotations.
-- `5420-phi-origins.patch`, vyperlang/vyper#5420: PHI origins are computed
-  in reverse dominator post order so dominating blocks provide origins first.
-  PHIs in unreachable blocks are left alone. The O1 fixture schedule does
-  not run this pass.
-- `5448-cfg-normalization-jump-tables.patch`, vyperlang/vyper#5448:
-  CFG normalization updates jump tables when splitting a DJMP edge and
-  rejects an ambiguous split when multiple DJMPs target the block.
+- `5493-allocation-ties.patch`, vyperlang/vyper#5493 (open): Venom
+  breaks memory allocation ties by liveness discovery order at every
+  optimization level.
 
 The pin's overlap helpers (`_subscript_read_write_overlap` and the risky-call
 walk in `codegen_venom/expr.py`) serve both rejections. The same check also
@@ -304,21 +212,21 @@ They cover indexed bytes20 (argument and storage), the four recursive
 argument-widening cases in issue 570, and a nested struct declared before its
 member type.
 
-With an isolated installation of VYPER_PIN using Python 3.11.11 and the exact
-dependencies from `python-o1-oracle-constraints.txt`, reproduce these artifacts:
+With an isolated stock installation of VYPER_PIN using Python 3.11.11, the exact
+dependencies from `python-o1-oracle-constraints.txt`, and uv 0.10.11 on PATH,
+reproduce these artifacts:
 
 ```sh
 python3 bytecode/event_bytecode_oracle.py \
   --python /path/to/isolated/venv/bin/python --vyper-repo /path/to/clean/vyper
 ```
 
-Add `--update` to regenerate them. The generator verifies the clean checkout,
-installed compiler commit, Python version, dependency versions and import root.
-It records source, bytecode, sanitized JSON and generator hashes. It does not
-install packages or invoke uv. It uses the same Prague/NONE/experimental/no
-metadata settings as the frozen oracle, and invokes the existing sanitizer.
-Installed compiler Python sources and builtin interfaces are compared with the
-clean checkout; provenance records the verified source count and tree hash.
+Add `--update` to regenerate them. For the annotated ASTs, the generator
+verifies the stock compiler's commit, installed sources, builtin interfaces
+and dependency versions against the pinned checkout and constraints. For
+bytecode, it uses the shared oracle installer and the same settings as the
+frozen oracle. Provenance records the stock compiler source tree hash, the
+patch paths and hashes, and the fixture and generator hashes.
 
 `vyperEventRegressionTheory` covers checker mutations, source-topic
 semantics, and the accepted event corpus.

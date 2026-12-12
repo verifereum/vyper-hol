@@ -1146,35 +1146,38 @@ Theorem entry_inst_structural_step:
       residual_budget_wf spillbase [] (qs with ps_stack := rest)
 Proof
   rpt gen_tac >> strip_tac >>
+  `codegen_ready_inst (EL i bb.bb_instructions)` by
+    (gvs[codegen_ready_fn_def, EVERY_MEM] >> metis_tac[EL_MEM]) >>
+  `!v. MEM v (live_vars_at (liveness_analyze fn) bb.bb_label i) ==>
+    MEM (Var v) ps.ps_stack \/ Var v IN FDOM ps.ps_spilled` by
+    fs[entry_boundary_resources_def] >>
   `!v. MEM (Var v) ps.ps_stack \/ Var v IN FDOM ps.ps_spilled ==>
     fnPlanLineageDemandSupport$demand_available fn bb i v` by
     metis_tac[entry_boundary_resources_def, prefix_inventory_demand_available] >>
   `ps.ps_stack = REPLICATE m dead_stack_marker ++ core` by
-    gvs[fnPlanLineageInventoryTheory.lineage_core_def] >>
+    fs[fnPlanLineageInventoryTheory.lineage_core_def] >>
+  `~is_pre_codegen_opcode (EL i bb.bb_instructions).inst_opcode /\
+    ((EL i bb.bb_instructions).inst_opcode = INVOKE ==>
+     invoke_operands_wf (EL i bb.bb_instructions))` by
+    fs[codegen_ready_inst_def] >>
   qpat_x_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp[generate_inst_plan_def, AllCaseEqs()] >> strip_tac >>
-  gvs[]
-  >- (drule_at (Pat `generate_offset_plan _ _ = _`) offset_position_invariant >>
-      disch_then (qspecl_then [`fn`, `m`, `core`, `spillbase`] mp_tac) >>
-      simp[] >> (impl_tac >- (gvs[entry_boundary_resources_def] >> metis_tac[])) >> simp[])
-  >- (qexists_tac `core` >> simp[]) >>
+  simp[generate_inst_plan_def] >>
+  Cases_on `(EL i bb.bb_instructions).inst_opcode = OFFSET` >> simp[]
+  >- (strip_tac >>
+      drule_all offset_position_invariant >> simp[]) >>
+  Cases_on `(EL i bb.bb_instructions).inst_opcode = NOP` >> simp[]
+  >- (strip_tac >> qexists_tac `core` >> gvs[]) >>
+  strip_tac >>
+  `~MEM dead_stack_marker (EL i bb.bb_instructions).inst_operands` by
+    fs[codegen_ready_inst_def] >>
   `EVERY (\x. x <> dead_stack_marker)
-      (compute_operands (EL i bb.bb_instructions))` by
-    (`codegen_ready_inst (EL i bb.bb_instructions)` by
-       (gvs[codegen_ready_fn_def, EVERY_MEM] >> metis_tac[EL_MEM]) >>
-     gvs[codegen_ready_inst_def, EVERY_MEM, compute_operands_def,
-       asmIRTheory.get_non_label_operands_def] >>
-     rpt strip_tac >>
-     Cases_on `(EL i bb.bb_instructions).inst_opcode = DJMP \/
-       (EL i bb.bb_instructions).inst_opcode = JNZ \/
-       (EL i bb.bb_instructions).inst_opcode = INVOKE`
-     >- gvs[MEM_FILTER] >>
-     Cases_on `(EL i bb.bb_instructions).inst_opcode = LOG` >>
-     gvs[] >> metis_tac[MEM_TL]) >>
-  drule_at (Pat `generate_regular_inst_plan _ _ _ _ _ _ _ _ _ _ = _`)
-    ordinary_position_invariant >>
-  disch_then (qspecl_then [`m`, `core`, `spillbase`] mp_tac) >>
-  simp[] >> (impl_tac >- (gvs[entry_boundary_resources_def] >> metis_tac[])) >> simp[]
+    (compute_operands (EL i bb.bb_instructions))` by
+    (simp[EVERY_MEM, compute_operands_def] >>
+     IF_CASES_TAC
+     >- simp[asmIRTheory.get_non_label_operands_def, MEM_FILTER] >>
+     IF_CASES_TAC >- metis_tac[MEM_TL] >>
+     IF_CASES_TAC >> simp[MEM_python_stack_operands]) >>
+  drule_all ordinary_position_invariant >> simp[]
 QED
 
 Theorem native_inst_prefix_structural:
@@ -1464,6 +1467,8 @@ Theorem analyzed_single_pred_excluded_prefix_cleanup:
     cfg_preds_of (cfg_analyze fn) lbl = [pred] /\
     ps.ps_stack = prefixD ++ core /\ qs.ps_stack = prefixL ++ core /\
     ps.ps_alloc = qs.ps_alloc /\ ps.ps_spilled = qs.ps_spilled /\
+    (1 < LENGTH (cfg_succs_of (cfg_analyze fn) pred) ==>
+      !v. ~MEM (Var v) (prefixD ++ prefixL)) /\
     (!v. MEM v (live_vars_at (liveness_analyze fn) pred
                     (LENGTH pred_bb.bb_instructions)) ==>
       ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL) ==>
@@ -1483,29 +1488,37 @@ Theorem analyzed_single_pred_excluded_prefix_cleanup:
         ~MEM (Var v) prefixD' /\ ~MEM (Var v) prefixL')
 Proof
   rpt gen_tac >> strip_tac >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ pred_bb.bb_label = pred` by
-    metis_tac[venomExecPropsTheory.lookup_block_MEM, venomExecPropsTheory.lookup_block_label] >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM,
+              venomExecPropsTheory.lookup_block_label] >>
   `NULL (collect_phis bb.bb_instructions)` by
     (gvs[codegen_ready_fn_def, phis_at_joins_def, EVERY_MEM] >>
      first_x_assum (qspec_then `bb` mp_tac) >> simp[]) >>
   `wf_function fn` by gvs[codegen_ready_fn_def] >>
-  drule_all fnPlanLineageLivenessTheory.analyzed_live_out_edge_subset >>
-  simp[livenessDefsTheory.input_vars_from_def, pred_setTheory.SUBSET_DEF] >> disch_tac >>
   `!v. MEM v (live_vars_at (liveness_analyze fn) lbl 0) ==>
-    ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL` by metis_tac[] >>
+       MEM v (live_vars_at (liveness_analyze fn) pred
+                (LENGTH pred_bb.bb_instructions))` by
+    (drule_all fnPlanLineageLivenessTheory.analyzed_live_out_edge_subset >>
+     simp[livenessDefsTheory.input_vars_from_def, pred_setTheory.SUBSET_DEF]) >>
+  `!v. MEM v (live_vars_at (liveness_analyze fn) lbl 0) ==>
+       ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL` by metis_tac[] >>
+  `cfg_preds_of (cfg_analyze fn) bb.bb_label = [pred]` by simp[] >>
   Cases_on `1 < LENGTH (cfg_succs_of (cfg_analyze fn) pred)`
-  >- (`cfg_preds_of (cfg_analyze fn) bb.bb_label = [pred]` by simp[] >>
+  >- (`EVERY (\op. ~is_var_operand op) prefixD /\
+       EVERY (\op. ~is_var_operand op) prefixL` by
+        (fs[EVERY_MEM, MEM_APPEND] >> conj_tac >> Cases >>
+         simp[stackPlanTypesTheory.is_var_operand_def]) >>
       `!v. MEM v (live_vars_at (liveness_analyze fn) pred
-                       (LENGTH pred_bb.bb_instructions)) \/
+                    (LENGTH pred_bb.bb_instructions)) \/
            MEM v (input_vars_from pred bb.bb_instructions
-             (live_vars_at (liveness_analyze fn) bb.bb_label 0)) ==>
-         ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL` by
+                    (live_vars_at (liveness_analyze fn) bb.bb_label 0)) ==>
+           ~MEM (Var v) prefixD /\ ~MEM (Var v) prefixL` by
         (simp[livenessDefsTheory.input_vars_from_def] >> metis_tac[]) >>
       drule_all fnPlanLineageInventoryTheory.clean_stack_plan_active_excluded_prefix_replay >>
       strip_tac >> rpt (goal_assum (drule_at Any)) >> metis_tac[]) >>
-  `!st. clean_stack_plan (liveness_analyze fn) (cfg_analyze fn) fn bb st = ([], st)` by
+  `!st. clean_stack_plan (liveness_analyze fn) (cfg_analyze fn) fn bb st = ([],st)` by
     (gen_tac >> irule fnPlanLineageInventoryTheory.clean_stack_plan_noop >> simp[] >>
-     metis_tac[listTheory.CONS_11]) >>
+     metis_tac[]) >>
   qexistsl_tac [`F`, `[]`, `core`, `prefixD`, `prefixL`, `ps.ps_alloc`,
                 `ps.ps_cleanup_promised`, `F`] >>
   simp[stackPlanTypesTheory.plan_state_component_equality]
@@ -3008,23 +3021,36 @@ Theorem clean_stack_plan_override_normalization:
                        ps_cleanup_promised := choice|>))).ps_cleanup_promised|>)
 Proof
   rpt gen_tac >>
-  `!h b. ps with <|ps_cleanup_height := h; ps_cleanup_growth := ps.ps_cleanup_growth;
-       ps_cleanup_promised := b|> =
-     ps with <|ps_cleanup_height := h; ps_cleanup_promised := b|>` by
-    simp[stackPlanTypesTheory.plan_state_component_equality] >>
   Cases_on `cfg_preds_of cfg bb.bb_label` >- simp[clean_stack_plan_def] >>
   reverse (Cases_on `t`) >- simp[clean_stack_plan_def] >>
-  Cases_on `LENGTH (cfg_succs_of cfg h') <= 1` >>
+  Cases_on `LENGTH (cfg_succs_of cfg h') <= 1` >- simp[clean_stack_plan_def] >>
+  Cases_on `lookup_block h' fn.fn_blocks` >- simp[clean_stack_plan_def] >>
   simp[clean_stack_plan_def] >>
-  Cases_on `lookup_block h' fn.fn_blocks` >> simp[] >>
-  qmatch_goalsub_abbrev_tac `b \/ cleanup_elision_safe h ps.ps_cleanup_growth cfg fn bb depth` >>
-  qabbrev_tac `ok = (b \/ cleanup_elision_safe h ps.ps_cleanup_growth cfg fn bb depth)` >>
+  qmatch_goalsub_abbrev_tac `NULL physical` >>
+  Cases_on `NULL physical` >- simp[] >>
+  rename1 `cfg_preds_of cfg bb.bb_label = [pred]` >>
+  qabbrev_tac `inputs = input_vars_from pred bb.bb_instructions
+    (live_vars_at lv bb.bb_label 0)` >>
+  qabbrev_tac `retained = FILTER (\op. below_all_live op inputs ps.ps_stack) physical` >>
+  qabbrev_tac `removed = FILTER (\op:operand. ~MEM op retained) physical` >>
+  qabbrev_tac `ok = (b \/ cleanup_elision_safe h ps.ps_cleanup_growth cfg fn bb
+    (LENGTH ps.ps_stack - LENGTH (removed:operand list)))` >>
   qexists_tac `ok` >>
-  Cases_on `ok` >> gvs[markerTheory.Abbrev_def] >>
-  Cases_on `NULL (input_vars_from h' bb.bb_instructions (live_vars_at lv bb.bb_label 0))` >>
-  qpat_assum `!h b. _ = _` (fn th =>
-    simp[SRULE [th] (Q.SPECL [`xs`,`ps`,`h`,`ps.ps_cleanup_growth`,`b`]
-      fnPlanLineageReplayTheory.popmany_plan_cleanup_update)])
+  `!height promise. ps with <|ps_cleanup_height := height;
+       ps_cleanup_growth := ps.ps_cleanup_growth; ps_cleanup_promised := promise|> =
+     ps with <|ps_cleanup_height := height; ps_cleanup_promised := promise|>` by
+    simp[stackPlanTypesTheory.plan_state_component_equality] >>
+  `!xs height promise.
+     popmany_plan xs (ps with <|ps_cleanup_height := height; ps_cleanup_promised := promise|>) =
+       (FST (popmany_plan xs ps), SND (popmany_plan xs ps) with
+         <|ps_cleanup_height := height; ps_cleanup_growth := ps.ps_cleanup_growth;
+           ps_cleanup_promised := promise|>)` by
+    (rpt gen_tac >>
+     qpat_assum `!height promise. _ = _` (fn th =>
+       simp[SRULE [th] (Q.SPECL [`xs`,`ps`,`height`,`ps.ps_cleanup_growth`,`promise`]
+         fnPlanLineageReplayTheory.popmany_plan_cleanup_update)])) >>
+  Cases_on `ok /\ ~NULL retained` >>
+  simp[stackPlanTypesTheory.plan_state_component_equality]
 QED
 
 Theorem worker_cleanup_growth_preserved[local]:

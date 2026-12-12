@@ -5,4 +5,4 @@ error Bad:
 
 @external
 def fail(c: uint256, t: bytes32):
-    raise Bad(c, msg.sender, t)
+    raise Bad(code=c, who=msg.sender, tag=t)

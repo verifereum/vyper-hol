@@ -19,7 +19,7 @@ Theory fmpStageRunnerFacts
 Ancestors
   fmpStageRel fmpStepLayout fmpStepStructural ptrDiscipline o1PassContract
   lowerDloadPtrLiveFrames o1LowerDloadStackFunctions o1LowerDloadSourceEntry
-  ctxLookupAgreeHelpers fmpLowerDefs venomExecProps
+  ctxLookupAgreeHelpers fmpLowerDefs fmpRestoreEraseShape venomExecProps
   analysisSimDefs venomInstProofs venomInstProofs1 venomExecProofs
   venomExecSemantics
   contextCodegenRel venomWf venomState venomInst list
@@ -86,11 +86,15 @@ Theorem fmp_stage_lowered_shape:
    EVERY bb_well_formed fn'.fn_blocks /\ first_block_no_phi fn')
 Proof
   simp[fmp_stage_lowered_def] >> strip_tac >>
-  `fmp_lower_function ctx sp fn = SOME (fn',sp')` by
+  `fmp_lower_function (strip_ctx_dalloca_restores ctx) sp
+      (strip_dalloca_restores fn) = SOME (fn',sp')` by
     simp[fmp_lower_function_def] >>
   imp_res_tac fmp_lower_function_preserves_labels >>
   imp_res_tac fmp_lower_function_preserves_entry_label >> simp[] >>
-  strip_tac >> drule_all fmp_lower_function_structure >> simp[]
+  strip_tac >>
+  `wf_function (strip_dalloca_restores fn)` by metis_tac[fmp_strip_wf_function] >>
+  drule fmp_strip_first_block_no_phi >> strip_tac >>
+  drule_all fmp_lower_function_structure >> simp[]
 QED
 
 Theorem run_insts_prev_bb_some[local]:

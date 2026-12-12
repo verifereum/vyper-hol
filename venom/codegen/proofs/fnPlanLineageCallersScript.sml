@@ -13,8 +13,8 @@ Proof
   IF_CASES_TAC
   >- simp[asmIRTheory.get_non_label_operands_def, MEM_FILTER] >>
   IF_CASES_TAC
-  >- (Cases_on `inst.inst_operands` >> simp[] >> metis_tac[]) >>
-  simp[]
+  >- (Cases_on `inst.inst_operands` >> simp[]) >>
+  IF_CASES_TAC >> simp[MEM_python_stack_operands]
 QED
 
 Theorem analyzed_computed_operand_demand:

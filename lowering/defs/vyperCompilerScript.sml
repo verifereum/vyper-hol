@@ -27,6 +27,7 @@ Ancestors
   fcgDefs
   pointerConfinedDefs
   defsReachCheck
+  fmpRestoreCheck
 
 (* ===== Compile State Initialization ===== *)
 
@@ -436,11 +437,13 @@ Definition fn_ptr_ok_check_def:
   fn_ptr_ok_check PL fn <=>
     let ar = opcode_root_list ALLOCA fn in
     let pr = opcode_root_list DALLOCA fn ++ param_root_list (PL fn.fn_name) fn in
+    let restore_ok = pre_fmp_syntax_ok fn in
     case (pv_closure fn (ar ++ pr), pv_closure fn ar,
           pv_closure fn (FILTER (\v. ~MEM v ar) pr)) of
       (SOME pv, SOME pva, SOME pvo) =>
         fn.fn_forced_alloc_positions = FEMPTY /\
-        EVERY (\inst. inst_ptr_ok_check PL pv inst /\ affine_check pv inst /\
+        EVERY (\inst. ((inst.inst_opcode = SETFMP /\ restore_ok) \/
+                       inst_ptr_ok_check PL pv inst) /\ affine_check pv inst /\
                       phi_check pv inst /\ write_excl_check pva pvo inst /\
                       pv_def_check (PL fn.fn_name) ar pv inst)
           (fn_insts fn)

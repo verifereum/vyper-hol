@@ -2,12 +2,14 @@
    the runtime unit. The deployment prefix and epilogue emit no DALLOCA. *)
 Theory deployPeakMemoryBound
 Ancestors
+  loweringShapeProps loweringShapeDefs loweringStateRelDefs pred_set
   runtimePeakMemoryPackage runtimePeakMemoryRuntime runtimePeakMemoryModule
   runtimePeakMemoryProof runtimePeakMemoryCode runtimePeakMemorySourceGate
   runtimePeakMemoryArity runtimePeakMemoryStmt runtimePeakMemoryControl
   runtimePeakMemoryStmtOps stmtLowering immSectionDead lowerDloadDefs
   loweringBudgetAccountCodes loweringFunctionOpcodes deployUnitProducers
   ctorDeployDefs e2eDeployDefs compileVyper moduleLowering compileEnv
+  ctorDeployEntryLabels[qualified] bodyFullShadowInternalCode[qualified]
   supportedExprTraverse supportedStmtTraverse constSubst context emitHelper
   vyperCompiler vyperTypeContract vyperAST contextCodegenRel contextRawReachable
   venomInst venomState venomLayout list words arithmetic finite_map
@@ -88,6 +90,33 @@ Proof
             dalloca_windows_initial]
 QED
 
+Theorem run_deploy_lowering_without_constructor_windows:
+  run_deploy_lowering F rpolicy bc ilen args data_size ints ce ss pay nr key tr lbl =
+    SOME dunit /\ MEM fn dunit.cu_context.ctx_functions ==>
+  function_dalloca_windows window fn
+Proof
+  simp[run_deploy_lowering_def, compile_generate_deploy_def,
+       comp_ignore_bind_def, comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY] >>
+  qabbrev_tac `st' = SND (compile_simple_deploy (LENGTH (bc:byte list)) ilen
+                              (initial_compile_state lbl))` >>
+  gvs[AllCaseEqs()] >>
+  rpt strip_tac >> gvs[install_immutable_reservation_def] >>
+  `compile_simple_deploy (LENGTH bc) ilen =
+   compile_constructor_epilogue (LENGTH bc + ilen) 0 (Lit 0w)` by
+    simp[compile_simple_deploy_def, compile_constructor_epilogue_def] >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA /\ i.inst_opcode <> SETFMP)
+    (state_insts st')` by
+    (mp_tac (Q.INST [`P` |-> `\opc. opc <> DALLOCA /\ opc <> SETFMP`,
+        `sz` |-> `LENGTH (bc:byte list) + ilen`, `cap` |-> `0`, `imm` |-> `Lit 0w`]
+      outcomes_free_constructor_epilogue) >> simp[] >>
+     disch_then (qspec_then `initial_compile_state lbl` mp_tac) >>
+     fs[Abbr `st'`, loweringPackageInstsTheory.initial_compile_state_insts]) >>
+  drule_all loweringPackageInstsTheory.extract_context_with_internals_every >>
+  simp[fn_insts_def, EVERY_MEM, function_dalloca_windows_def] >>
+  strip_tac >> conj_tac >> rpt strip_tac >>
+  metis_tac[EL_MEM, unitShapeDefsTheory.MEM_fn_insts_blocks]
+QED
+
 Theorem dalloca_windows_packaged_constructor[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -104,6 +133,7 @@ Theorem dalloca_windows_packaged_constructor[local]:
   set_constructor_package_target target
     (package_constructor source_tops tr keys (mut,nr,rr,name,args,dflts,ret,ss)) =
     (ce,params,pay,nonreentrant,nkey,use_trans,fbody,ret_ty) /\
+  ~EXISTS stmt_has_extend ss /\
   env.ce_func_defaults = ce.ce_func_defaults ==>
   preserves_dalloca_windows
     window
@@ -122,7 +152,7 @@ Proof
   gvs[package_constructor_def, set_constructor_package_target_def,
       update_cenv_nonreentrant_def, subst_consts_fn_def] >>
   irule dalloca_windows_packaged_stmts >>
-  simp[GSYM LEFT_EXISTS_AND_THM] >>
+  fs[GSYM LEFT_EXISTS_AND_THM, combinTheory.o_DEF] >>
   qexists_tac `build_compile_env source_tops Deploy mut name args ret
     (subst_consts_stmts (module_consts_env source_tops []) raw_body) tr` >>
   simp[] >>
@@ -140,6 +170,357 @@ Proof
     subst_consts_fn_blueprint_free) >> simp[]
 QED
 
+Theorem deploy_packaged_constructor_body_region[local]:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  check_contract T layouts (addr:160 word) [(NONE, source_tops)] = SOME deploy_art /\
+  check_contract F layouts addr [(NONE, source_tops)] = SOME art /\
+  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+    !vis mut nr rr name args ds ret ss.
+    MEM (FunctionDecl vis mut nr rr name args ds ret ss) source_tops /\
+    (vis = Deploy \/ vis = Internal) ==>
+    ~supported_stmts_expr_exists blueprint_create_root ss /\
+    EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds) /\
+  SND (SND (SND (classify_functions source_tops))) =
+    SOME (mut,nr,rr,name,args,dflts,ret,ss) /\
+  set_constructor_package_target target
+    (package_constructor source_tops tr keys (mut,nr,rr,name,args,dflts,ret,ss)) =
+    (ce,params,pay,nonreentrant,nkey,use_trans,fbody,ret_ty) ==>
+  !env s. env.ce_func_defaults = ce.ce_func_defaults /\ compile_state_ok s ==>
+    peak_target_region_step window (peak_stmt_targets env NoLoop) {} s
+      (SND (compile_stmts env NoLoop NoneT fbody s))
+Proof
+  strip_tac >> drule_then strip_assume_tac classify_functions_ctor_mem >>
+  `~supported_stmts_expr_exists short_builtin_args raw_body /\
+   EVERY (\e. ~supported_expr_exists short_builtin_args e) raw_defaults` by
+    metis_tac[checked_source_builtin_arity] >>
+  drule_all_then strip_assume_tac
+    (Q.INST [`stmts` |-> `raw_body`, `dflts` |-> `raw_defaults`]
+      subst_checked_fn_builtin_arity) >>
+  `~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+    ~supported_stmts_expr_exists blueprint_create_root
+       (subst_consts_stmts (module_consts_env source_tops []) raw_body)` by
+    (strip_tac >>
+     `~supported_stmts_expr_exists blueprint_create_root raw_body /\
+      EVERY (\e. ~supported_expr_exists blueprint_create_root e) raw_defaults` by
+       metis_tac[] >>
+     drule_all (Q.INST [`stmts` |-> `raw_body`, `dflts` |-> `raw_defaults`]
+       subst_consts_fn_blueprint_free) >> simp[]) >>
+  `compile_env_builtin_arity
+    (build_compile_env source_tops Deploy mut (name:string) args ret ss tr)` by
+    metis_tac[build_compile_env_builtin_arity] >>
+  `~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+   compile_env_blueprint_free
+    (build_compile_env source_tops Deploy mut (name:string) args ret ss tr)` by
+    (disch_tac >>
+     `!m n r f a ds ty body.
+       MEM (FunctionDecl Internal m n r f a ds ty body) source_tops ==>
+       ~supported_stmts_expr_exists blueprint_create_root body /\
+       EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds` by
+       (rpt strip_tac >> metis_tac[]) >>
+     irule (INST_TYPE [alpha |-> ``:160 word``] build_compile_env_blueprint_free) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     map_every qexists_tac [`addr`, `art`, `layouts`] >> simp[]) >>
+  rpt strip_tac >> irule runtime_packaged_stmt_target_step >>
+  gvs[package_constructor_def, set_constructor_package_target_def,
+      update_cenv_nonreentrant_def, subst_consts_fn_def,
+      compile_env_builtin_arity_def, compile_env_blueprint_free_def]
+QED
+
+val [_, deploy_region_bind, deploy_region_ignore,
+     _, _, deploy_region_return, deploy_region_get, deploy_region_var,
+     deploy_region_id, _, _, deploy_region_emit, deploy_region_emit_helpers] =
+  CONJUNCTS peak_target_region_step_rules;
+
+Theorem deploy_region_register_constructor_args[local]:
+  !args ce off sz s. compile_state_ok s ==>
+    peak_target_region_step window {} {} s
+      (SND (compile_register_constructor_args ce args off sz s))
+Proof
+  Induct >- simp[compile_register_constructor_args_def, deploy_region_return] >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >> strip_tac >>
+  Cases_on `FLOOKUP ce.ce_vars arg0` >>
+  simp[Once compile_register_constructor_args_def] >>
+  rename1 `var_location_memory_size loc` >>
+  Cases_on `var_location_memory_size loc` >>
+  simp[fragFuelTheory.comp_bind_return] >>
+  irule deploy_region_bind >>
+  simp[runtime_region_alloc_buffer] >> rpt strip_tac >>
+  irule deploy_region_ignore >>
+  simp[packaged_region_decode_args_load]
+QED
+
+Theorem deploy_region_payable[local]:
+  compile_state_ok s ==>
+  peak_target_region_step window a {} s
+    (SND ((if ~pay then
+             do cv <- emit_op CALLVALUE [];
+                no_val <- emit_op ISZERO [cv];
+                emit_void ASSERT [no_val]
+             od
+           else comp_return ()) s))
+Proof
+  Cases_on `pay` >> simp[deploy_region_return] >> strip_tac >>
+  irule deploy_region_bind >>
+  simp[deploy_region_emit_helpers, peak_extend_window_targets_mk_inst] >>
+  rpt strip_tac >> irule deploy_region_bind >>
+  simp[deploy_region_emit_helpers, peak_extend_window_targets_mk_inst]
+QED
+
+Theorem deploy_region_immutable_base[local]:
+  compile_state_ok s ==>
+  peak_target_region_step window a {} s
+    (SND ((if cap > 0 then
+             do alloc_result <- compile_fixed_region_with_id cap;
+                comp_return (SND alloc_result).buf_operand
+             od
+           else comp_return (Lit 0w)) s))
+Proof
+  strip_tac >> IF_CASES_TAC >> simp[deploy_region_return, compile_fixed_region_with_id_def] >>
+  irule deploy_region_bind >> simp[deploy_region_id, deploy_region_return] >>
+  rpt strip_tac >> irule deploy_region_bind >> simp[deploy_region_id] >>
+  rpt strip_tac >> irule deploy_region_bind >> simp[deploy_region_var] >>
+  rpt strip_tac >> irule deploy_region_ignore >>
+  simp[deploy_region_emit, deploy_region_return, emitHelperPropsTheory.mk_inst_opcode,
+       peak_extend_window_targets_mk_inst]
+QED
+
+Theorem deploy_region_epilogue[local]:
+  compile_state_ok s ==>
+  peak_target_region_step window a {} s
+    (SND (compile_constructor_epilogue runtime_size cap imm s))
+Proof
+  strip_tac >> simp[compile_constructor_epilogue_def, fragFuelTheory.comp_bind_return] >>
+  IF_CASES_TAC >> simp[] >>
+  irule deploy_region_bind >>
+  simp[runtime_region_alloc_buffer, deploy_region_emit_helpers,
+       peak_extend_window_targets_mk_inst] >>
+  rpt strip_tac
+  >- (irule deploy_region_bind >>
+      simp[deploy_region_emit_helpers, peak_extend_window_targets_mk_inst] >>
+      rpt strip_tac >> irule deploy_region_ignore >>
+      simp[deploy_region_emit_helpers, peak_extend_window_targets_mk_inst] >>
+      rpt strip_tac >> irule deploy_region_ignore >>
+      simp[deploy_region_emit_helpers, peak_extend_window_targets_mk_inst]) >>
+  irule deploy_region_ignore >>
+  simp[deploy_region_emit_helpers, peak_extend_window_targets_mk_inst]
+QED
+
+(* The fallthrough jump uses the reserved exit label; only opening the
+   exit block discharges the obligation to keep that label external. *)
+Theorem deploy_region_constructor_exit[local]:
+  compile_state_ok s /\ label_external s exit /\
+  (!t. compile_state_ok t ==>
+    peak_target_region_step window {exit} {} t (SND (n t))) ==>
+  peak_target_region_step window {exit} {exit} s
+    (SND ((do cs <- comp_get;
+              (if block_is_terminated cs then comp_return ()
+               else emit_inst JMP [Label exit] []);
+              new_block exit;
+              n
+           od) s))
+Proof
+  strip_tac >> irule runtime_step_bind_result >>
+  simp[deploy_region_get] >> strip_tac >>
+  once_rewrite_tac[comp_ignore_bind_def] >> irule runtime_step_bind_result >>
+  simp[] >> reverse conj_tac
+  >- (IF_CASES_TAC >> simp[deploy_region_return, deploy_region_emit_helpers,
+                           peak_extend_window_targets_mk_inst]) >>
+  strip_tac >> irule runtime_step_open_block >> simp[]
+QED
+
+Theorem deploy_region_constructor_scope[local]:
+  (!env' st. env'.ce_func_defaults = env.ce_func_defaults /\ compile_state_ok st ==>
+    peak_target_region_step window (peak_stmt_targets env' NoLoop) {} st
+      (SND (compile_stmts env' NoLoop NoneT body st))) /\
+  (!exit t. compile_state_ok t ==>
+    peak_target_region_step window {exit} {} t (SND (n t))) /\
+  compile_state_ok s ==>
+  peak_target_region_step window {} {} s
+    (SND ((do exit <- fresh_label "ctor_exit";
+              compile_stmts (env with ce_ctor_exit_label := SOME exit) NoLoop NoneT body;
+              cs <- comp_get;
+              (if block_is_terminated cs then comp_return ()
+               else emit_inst JMP [Label exit] []);
+              new_block exit;
+              n
+           od) s))
+Proof
+  strip_tac >> irule runtime_step_fresh_bind >> simp[] >>
+  rpt strip_tac >> once_rewrite_tac[comp_ignore_bind_def] >>
+  irule runtime_step_bind_result >> simp[] >> reverse conj_tac
+  >- (`peak_stmt_targets (env with ce_ctor_exit_label := SOME k) NoLoop = {k}` by
+        simp[peak_stmt_targets_def, pred_setTheory.EXTENSION] >>
+      pop_assum (SUBST1_TAC o SYM) >>
+      first_assum match_mp_tac >> simp[]) >>
+  strip_tac >> irule deploy_region_constructor_exit >> simp[]
+QED
+
+Theorem deploy_constructor_entry_region:
+  (!env st. env.ce_func_defaults = ce.ce_func_defaults /\ compile_state_ok st ==>
+    peak_target_region_step window (peak_stmt_targets env NoLoop) {} st
+      (SND (compile_stmts env NoLoop NoneT body st))) /\ compile_state_ok s ==>
+  peak_target_region_step window {} {} s
+    (SND (compile_generate_deploy T runtime_size cap args data_size [] ce body pay nr key tr s))
+Proof
+  strip_tac >>
+  `?x y z view. ce.ce_nonreentrant = (x,y,z,view)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
+  simp[compile_generate_deploy_def, compile_internal_fn_bodies_def] >>
+  irule deploy_region_ignore >> simp[deploy_region_payable] >>
+  rpt strip_tac >> irule deploy_region_bind >> simp[deploy_region_immutable_base] >>
+  rpt strip_tac >> irule runtime_step_bind_result >>
+  simp[deploy_region_register_constructor_args] >> strip_tac >>
+  Cases_on `nr` >> simp[] >>
+  irule deploy_region_ignore >> simp[deploy_region_return, runtime_region_locking] >>
+  rpt strip_tac >> irule deploy_region_constructor_scope >>
+  simp[register_constructor_args_defaults] >>
+  rpt strip_tac >> irule deploy_region_ignore >>
+  simp[deploy_region_return, runtime_region_locking] >>
+  rpt strip_tac >> irule deploy_region_ignore >>
+  simp[deploy_region_epilogue, deploy_region_return]
+QED
+
+Theorem deploy_internal_body_regions[local]:
+  (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
+  (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
+  check_contract F layouts (addr:160 word) [(NONE,source_tops)] = SOME art /\
+  (~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+    !mut nr rr name args ds ret ss.
+    MEM (FunctionDecl Internal mut nr rr name args ds ret ss) source_tops ==>
+    ~supported_stmts_expr_exists blueprint_create_root ss /\
+    EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds) ==>
+  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+    !s. compile_state_ok s ==> peak_target_region_step window {} {} s
+      (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s)))
+    (MAP (set_internal_package_target target o package_internal_fn source_tops tr keys T ilen)
+      (order_internals order (FST (SND (classify_functions source_tops)))))
+Proof
+  strip_tac >> simp[EVERY_MAP, EVERY_MEM, combinTheory.o_DEF, MEM_order_internals] >>
+  qx_gen_tac `e` >> PairCases_on `e` >> strip_tac >>
+  drule_all_then strip_assume_tac classify_internal_builtin_arity >>
+  `~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+     ~supported_stmts_expr_exists blueprint_create_root e7` by
+    metis_tac[classify_internal_blueprint_free] >>
+  simp[package_internal_fn_def, set_internal_package_target_def] >>
+  rpt strip_tac >> irule packaged_region_internal_body >>
+  simp[update_cenv_nonreentrant_def] >>
+  rpt strip_tac >> irule runtime_packaged_body_target_step >> simp[] >>
+  qexists_tac `build_compile_env source_tops Internal e0 e3 e4 e6 e7 tr` >> simp[] >>
+  metis_tac[build_compile_env_builtin_arity, build_compile_env_blueprint_free]
+QED
+
+Theorem deploy_packaged_context_descriptors_distinct[local]:
+  extract_context_with_internals lbl ints fin = SOME (ctx,data) /\
+  lowering_context_ok (install_immutable_reservation ilen ctx) ==>
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors ints))
+Proof
+  strip_tac >>
+  drule bodyFullShadowInternalCodeTheory.extract_context_internal_names >> strip_tac >>
+  drule lowering_context_ok_integrity >>
+  simp[venomWfTheory.ctx_distinct_fn_names_def, ctx_fn_names_def,
+       install_immutable_reservation_def]
+QED
+
+Theorem deploy_entry_region_targets[local]:
+  peak_target_region_step window {} {} (initial_compile_state "__deploy") mid ==>
+  compile_state_ok mid /\
+  EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future mid.cs_next_label)
+      (extend_window_targets i)) (state_insts mid)
+Proof
+  simp[peak_target_region_step_def, peak_target_emit_step_def] >> strip_tac >>
+  drule state_insts_cs_extends >> disch_then SUBST1_TAC >>
+  simp[loweringPackageInstsTheory.initial_compile_state_insts] >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem deploy_entry_region_descriptor[local]:
+  peak_target_region_step window {} {} (initial_compile_state "__deploy") mid /\
+  isPREFIX "internal " k ==>
+  label_external mid k /\ ~isPREFIX "@" k /\
+  ~MEM k (MAP (\bb. bb.bb_label) (all_blocks mid))
+Proof
+  strip_tac >>
+  `k <> "__deploy" /\ ~isPREFIX "@" k` by (Cases_on `k` >> gvs[]) >>
+  `!n. k NOTIN compiler_labels_future n` by metis_tac[runtime_future_label_prefix] >>
+  fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  `~MEM k (added_labels (initial_compile_state "__deploy") mid)` by
+    (strip_tac >> fs[EVERY_MEM] >> metis_tac[]) >>
+  drule block_labels_cs_extends >>
+  disch_then (mp_tac o AP_TERM ``MEM (k:string)``) >>
+  simp[initial_compile_state_def, all_blocks_def, MAP_APPEND] >>
+  simp[label_external_def, bound_labels_def, MAP_REVERSE, DISJ_COMM]
+QED
+
+Theorem deploy_entry_region_windows[local]:
+  peak_target_region_step window {} {} (initial_compile_state "__deploy") mid /\
+  fn.fn_blocks = all_blocks mid ==>
+  function_dalloca_windows window fn
+Proof
+  strip_tac >> irule runtime_region_step_slice_windows >>
+  qexistsl_tac [`initial_compile_state "__deploy"`, `{}`, `mid`, `{}`] >>
+  `cs_extends (initial_compile_state "__deploy") mid` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  drule cs_extends_block_stream >>
+  `"__deploy" NOTIN compiler_labels_future 0` by
+    (strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+  simp[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
+       DISJOINT_ALT, state_insts_def, all_blocks_def] >>
+  strip_tac >> simp[]
+QED
+
+Theorem deploy_extract_region_windows[local]:
+  peak_target_region_step window {} {} (initial_compile_state "__deploy") mid /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\
+  extract_context_with_internals "__deploy" ints fin = SOME (ctx,data) /\
+  lowering_context_ok (install_immutable_reservation ilen ctx) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+    !s. compile_state_ok s ==> peak_target_region_step window {} {} s
+      (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows window fn
+Proof
+  strip_tac >>
+  drule_all_then assume_tac deploy_packaged_context_descriptors_distinct >>
+  drule_then strip_assume_tac deploy_entry_region_targets >>
+  `EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints) /\
+   EVERY (\d. ~isPREFIX "@" (FST d) /\
+            ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks mid)))
+     (internal_fn_descriptors ints)` by
+    (qpat_assum `EVERY (\d. isPREFIX "internal " (FST d)) _` mp_tac >>
+     pure_rewrite_tac[EVERY_MEM] >> metis_tac[deploy_entry_region_descriptor]) >>
+  drule_all_then strip_assume_tac runtime_internal_region_segments >>
+  `!fn. MEM fn ctx.ctx_functions ==> fn.fn_blocks = all_blocks mid \/ MEM fn.fn_blocks segs` by
+    (drule_at (Pat `extract_context_with_internals _ _ _ = SOME _`)
+       (Q.INST [`tail_label_ok` |-> `isPREFIX "@"`] runtime_extract_region_segments) >>
+     rpt gen_tac >> disch_then (qspecl_then [`segs`,`all_blocks mid`] mp_tac) >> simp[]) >>
+  rpt strip_tac >>
+  qpat_assum `!fn. MEM fn ctx.ctx_functions ==> _` drule >> strip_tac
+  >- metis_tac[deploy_entry_region_windows] >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem run_deploy_lowering_region_windows:
+  run_deploy_lowering T rpolicy bc ilen args data_size ints ce body pay nr key tr "__deploy" = SOME dunit /\
+  peak_target_region_step window {} {} (initial_compile_state "__deploy")
+    (SND (compile_generate_deploy T (LENGTH bc) ilen args data_size [] ce body pay nr key tr
+      (initial_compile_state "__deploy"))) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+    !s. compile_state_ok s ==> peak_target_region_step window {} {} s
+      (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints ==>
+  !fn. MEM fn dunit.cu_context.ctx_functions ==> function_dalloca_windows window fn
+Proof
+  strip_tac >>
+  qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_deploy_lowering_def] >> pairarg_tac >> gvs[AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `compile_generate_deploy _ _ _ _ _ _ _ _ _ _ _ _ _ = _`
+    (assume_tac o ONCE_REWRITE_RULE [ctorDeployEntryLabelsTheory.compile_deploy_internal_suffix]) >>
+  simp[install_immutable_reservation_def] >>
+  rpt strip_tac >> irule deploy_extract_region_windows >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
+QED
+
 Theorem lower_vyper_deploy_unit_dalloca_windows_for:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
   (!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5) /\
@@ -151,10 +532,76 @@ Theorem lower_vyper_deploy_unit_dalloca_windows_for:
     (vis = Deploy \/ vis = Internal) ==>
     ~supported_stmts_expr_exists blueprint_create_root ss /\
     EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds) ==>
-  !fn bb. MEM fn dunit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
-    dalloca_windows window bb.bb_instructions
+  !fn. MEM fn dunit.cu_context.ctx_functions ==>
+    function_dalloca_windows window fn
 Proof
   strip_tac >>
+  qpat_x_assum `lower_vyper_deploy_unit _ _ _ = _` mp_tac >>
+  simp[lower_vyper_deploy_unit_def] >> pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[AllCaseEqs()] >>
+  rpt strip_tac >> gvs[] >>
+  Cases_on `ctor_fn` >> fs[]
+  >- metis_tac[run_deploy_lowering_without_constructor_windows] >>
+  PairCases_on `x` >>
+  qpat_x_assum `deploy_typing_ok _ _ _` (strip_assume_tac o REWRITE_RULE [deploy_typing_ok_def]) >>
+  drule_then strip_assume_tac vyperTypeContractModesTheory.check_contract_deploy_implies_runtime >>
+  `~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
+    !mut nr rr name args ds ret ss.
+      MEM (FunctionDecl Internal mut nr rr name args ds ret ss) source_tops ==>
+      ~supported_stmts_expr_exists blueprint_create_root ss /\
+      EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds` by metis_tac[] >>
+  drule (REWRITE_RULE [GSYM AND_IMP_INTRO] run_deploy_lowering_region_windows) >>
+  disch_then (qspecl_then [`window`, `fn`] mp_tac) >>
+  simp[runtime_internal_descriptor_labels] >> (impl_tac >- (
+    conj_tac
+    >- (`compile_state_ok (initial_compile_state "__deploy")` by
+          (simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def,
+                DISJOINT_ALT] >> strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+        irule deploy_constructor_entry_region >> simp[] >> rpt strip_tac >>
+        drule_at (Pat `set_constructor_package_target _ _ = _`)
+          deploy_packaged_constructor_body_region >>
+        disch_then irule >>
+        simp[] >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+        qexistsl_tac [`tx.target`, `runtime_art`, `deploy_art`, `am.layouts`] >> simp[]) >>
+    qmatch_goalsub_abbrev_tac `order_internals order _` >>
+    qpat_assum `classify_functions source_tops = _` (fn th =>
+      irule (SIMP_RULE bool_ss [th, pairTheory.FST, pairTheory.SND]
+        (Q.INST [`order` |-> `order`] deploy_internal_body_regions))) >>
+    simp[] >> reverse conj_tac >- gvs[] >>
+    qexistsl_tac [`tx.target`, `runtime_art`, `am.layouts`] >> simp[])) >> simp[]
+QED
+
+Theorem lower_vyper_deploy_unit_dalloca_windows[local]:
+  lower_vyper_deploy_unit source_tops rpolicy runtime_bc = SOME dunit /\
+  (!vis mut nr rr name args dflts ret body.
+     MEM (FunctionDecl vis mut nr rr name args dflts ret body) source_tops /\
+     (vis = Deploy \/ vis = Internal) ==> ~EXISTS stmt_has_extend body) /\
+  deploy_typing_ok source_tops am tx /\
+  (!vis mut nr rr name args ds ret ss.
+    MEM (FunctionDecl vis mut nr rr name args ds ret ss) source_tops /\
+    (vis = Deploy \/ vis = Internal) ==>
+    ~supported_stmts_expr_exists blueprint_create_root ss /\
+    EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds) ==>
+  !fn bb. MEM fn dunit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
+    dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+                               create_copy_dalloca_chunk chunk k) bb.bb_instructions
+Proof
+  strip_tac >>
+  qmatch_goalsub_abbrev_tac `dalloca_windows window _` >>
+  `!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1` by
+    simp[Abbr `window`] >>
+  `!chunk. create_copy_dalloca_chunk chunk 5 ==> window chunk 5` by
+    simp[Abbr `window`] >>
+  `!mut nr rr name args ds ret ss.
+     MEM (FunctionDecl Internal mut nr rr name args ds ret ss) source_tops ==>
+     ~EXISTS stmt_has_extend ss` by metis_tac[] >>
+  `!mut nr rr name args ds ret ss.
+     SND (SND (SND (classify_functions source_tops))) =
+       SOME (mut,nr,rr,name,args,ds,ret,ss) ==>
+     ~EXISTS stmt_has_extend ss` by
+    (rpt strip_tac >> drule classify_functions_ctor_mem >> strip_tac >>
+     gvs[subst_consts_fn_def, subst_consts_stmt_has_extend] >>
+     fs[EVERY_MEM, EXISTS_MEM, combinTheory.o_DEF] >> metis_tac[]) >>
   fs[deploy_typing_ok_constants_ready] >>
   `~(!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) ==>
     !mut nr rr name args ds ret ss.
@@ -187,27 +634,8 @@ Proof
          (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
            dalloca_windows_packaged_internals) checked))) >>
      simp[] >> impl_tac >- (simp[] >> gvs[]) >>
-     simp[]) >>
+     simp[] >> metis_tac[]) >>
   simp[]
-QED
-
-Theorem lower_vyper_deploy_unit_dalloca_windows[local]:
-  lower_vyper_deploy_unit source_tops rpolicy runtime_bc = SOME dunit /\
-  deploy_typing_ok source_tops am tx /\
-  (!vis mut nr rr name args ds ret ss.
-    MEM (FunctionDecl vis mut nr rr name args ds ret ss) source_tops /\
-    (vis = Deploy \/ vis = Internal) ==>
-    ~supported_stmts_expr_exists blueprint_create_root ss /\
-    EVERY (\d. ~supported_expr_exists blueprint_create_root d) ds) ==>
-  !fn bb. MEM fn dunit.cu_context.ctx_functions /\ MEM bb fn.fn_blocks ==>
-    dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
-                               create_copy_dalloca_chunk chunk k) bb.bb_instructions
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/
-                                  create_copy_dalloca_chunk chunk k`]
-    lower_vyper_deploy_unit_dalloca_windows_for) >>
-  simp[] >> metis_tac[]
 QED
 
 Theorem lower_vyper_deploy_unit_dynamic_peak_memory_from_unit:
@@ -228,6 +656,9 @@ Theorem lower_vyper_deploy_unit_dynamic_peak_memory_from_unit:
          (\e. ?ty raw salted rof order es d.
             e = Call ty (CreateTarget (CreateFromBlueprint raw) salted rof order) es d)
          d0) dflts) /\
+    (!vis mut nr rr name args dflts ret body.
+       MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
+       (vis = Deploy \/ vis = Internal) ==> ~EXISTS stmt_has_extend body) /\
     vs.vs_initial_fmp = n2w cp_fmp /\
     vs.vs_fmp = n2w cp_fmp /\
     cp_fmp <= w2n fmp /\
@@ -265,6 +696,14 @@ Proof
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `!fn. MEM fn dunit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by
     fs[lowering_context_ok_def, EVERY_MEM] >>
+  `!fn. MEM fn dunit.cu_context.ctx_functions ==>
+    function_dalloca_windows (\chunk k. raw_call_dalloca_chunk chunk k \/
+      create_copy_dalloca_chunk chunk k) fn` by
+    (mp_tac (Q.INST [`source_tops` |-> `tops`, `runtime_bc` |-> `runtime_bc`,
+       `window` |-> `\chunk k. raw_call_dalloca_chunk chunk k \/ create_copy_dalloca_chunk chunk k`]
+       lower_vyper_deploy_unit_dalloca_windows_for) >> simp[] >> metis_tac[]) >>
+  `!fn i. MEM fn dunit.cu_context.ctx_functions /\ MEM i (fn_insts fn) ==>
+       i.inst_opcode <> SETFMP` by metis_tac[strict_chunks_exclude_restores] >>
   mp_tac (Q.INST [`ctx` |-> `dunit.cu_context`] raw_dynamic_peak_memory_from_windows) >>
   impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows]) >>
   simp[]
@@ -295,6 +734,5 @@ Proof
   `!fn. MEM fn dunit.cu_context.ctx_functions ==> ALL_DISTINCT (fn_labels fn)` by
     fs[lowering_context_ok_def, EVERY_MEM] >>
   mp_tac (Q.INST [`ctx` |-> `dunit.cu_context`] raw_headroom_from_dalloca_windows) >>
-  impl_tac >- (asm_rewrite_tac[] >> metis_tac[active_inst_dalloca_windows_with_blueprint]) >>
   simp[]
 QED

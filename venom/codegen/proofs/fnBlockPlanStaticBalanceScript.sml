@@ -13,7 +13,7 @@ Definition stack_op_weight_def:
   (stack_op_weight (SOSpill n) = -1) /\
   (stack_op_weight (SORestore n) = 1) /\
   (stack_op_weight (SOEmit name) = 0) /\
-  (stack_op_weight SOInitialFmp = 1) /\
+  (stack_op_weight (SOInitialFmp _) = 1) /\
   (stack_op_weight (SOLabel name) = 0) /\
   (stack_op_weight (SOPushLabel name) = 1) /\
   (stack_op_weight (SOPushOfst name n) = 1)
@@ -40,18 +40,16 @@ Theorem generate_emit_ops_stack:
   (SND (generate_emit_ops inst topics ps)).ps_stack = ps.ps_stack
 Proof
   Cases_on `inst.inst_opcode = INITIAL_FMP`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  >- (gvs[] >> simp[generate_emit_ops_def] >> rpt (CASE_TAC >> gvs[])) >>
   Cases_on `inst.inst_opcode = BUMP`
   >- (gvs[] >> simp[generate_emit_ops_def]) >>
   Cases_on `venom_to_evm_name inst.inst_opcode`
   >~ [`venom_to_evm_name _ = SOME _`]
   >- (gvs[] >> simp[generate_emit_ops_def]) >>
   Cases_on `inst.inst_opcode = JNZ`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      rpt (CASE_TAC >> gvs[])) >>
+  >- (gvs[] >> simp[generate_emit_ops_def] >> rpt (CASE_TAC >> gvs[])) >>
   Cases_on `inst.inst_opcode = JMP`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      rpt (CASE_TAC >> gvs[])) >>
+  >- (gvs[] >> simp[generate_emit_ops_def] >> rpt (CASE_TAC >> gvs[])) >>
   Cases_on `inst.inst_opcode = DJMP`
   >- (gvs[] >> simp[generate_emit_ops_def]) >>
   Cases_on `inst.inst_opcode = INVOKE`
@@ -73,28 +71,31 @@ Theorem generate_emit_ops_weight:
   trace_weight (FST (generate_emit_ops inst topics qs))
 Proof
   Cases_on `inst.inst_opcode = INITIAL_FMP`
-  >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  >- (gvs[] >> simp[generate_emit_ops_def] >> rpt (CASE_TAC >> gvs[])) >>
   Cases_on `inst.inst_opcode = BUMP`
   >- (gvs[] >> simp[generate_emit_ops_def]) >>
   Cases_on `venom_to_evm_name inst.inst_opcode`
-  >~ [`venom_to_evm_name _ = SOME _`] >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  >~ [`venom_to_evm_name _ = SOME _`]
+  >- (gvs[] >> simp[generate_emit_ops_def]) >>
   Cases_on `inst.inst_opcode = JNZ`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      rpt (CASE_TAC >> gvs[trace_weight_def, stack_op_weight_def])) >>
+  >- (gvs[] >> simp[generate_emit_ops_def] >> rpt (CASE_TAC >> gvs[])) >>
   Cases_on `inst.inst_opcode = JMP`
-  >- (gvs[] >> simp[generate_emit_ops_def] >>
-      rpt (CASE_TAC >> gvs[trace_weight_def, stack_op_weight_def])) >>
-  Cases_on `inst.inst_opcode = DJMP` >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  >- (gvs[] >> simp[generate_emit_ops_def] >> rpt (CASE_TAC >> gvs[])) >>
+  Cases_on `inst.inst_opcode = DJMP`
+  >- (gvs[] >> simp[generate_emit_ops_def]) >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (gvs[] >> simp[generate_emit_ops_def] >>
       Cases_on `HD inst.inst_operands` >>
       simp[fresh_label_def, trace_weight_def, stack_op_weight_def]) >>
-  Cases_on `inst.inst_opcode = RET` >- (gvs[] >> simp[generate_emit_ops_def]) >>
-  Cases_on `inst.inst_opcode = ASSERT` >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  Cases_on `inst.inst_opcode = RET`
+  >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  Cases_on `inst.inst_opcode = ASSERT`
+  >- (gvs[] >> simp[generate_emit_ops_def]) >>
   Cases_on `inst.inst_opcode = ASSERT_UNREACHABLE`
-  >- (gvs[] >> simp[generate_emit_ops_def, fresh_label_def, trace_weight_def,
-          stack_op_weight_def]) >>
-  Cases_on `inst.inst_opcode = LOG` >- (gvs[] >> simp[generate_emit_ops_def]) >>
+  >- (gvs[] >> simp[generate_emit_ops_def, fresh_label_def,
+                    trace_weight_def, stack_op_weight_def]) >>
+  Cases_on `inst.inst_opcode = LOG`
+  >- (gvs[] >> simp[generate_emit_ops_def]) >>
   Cases_on `inst.inst_opcode = ISTORE` >> gvs[] >> simp[generate_emit_ops_def]
 QED
 

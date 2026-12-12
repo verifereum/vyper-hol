@@ -14,14 +14,6 @@ Proof
   Cases_on `ty` >> simp[compile_invert_def]
 QED
 
-Theorem compile_acc_selector_pin[local]:
-  lower_value f (ce with ce_module := src) (BaseT AddressT) e =
-    lower_value f ce (BaseT AddressT) e ==>
-  compile_acc f (ce with ce_module := src) e item = compile_acc f ce e item
-Proof
-  Cases_on `item` >> simp[compile_acc_def, FUN_EQ_THM, LET_THM]
-QED
-
 Theorem runtime_default_selector_body_module_pin:
   (runtime_constant_builtin bi \/ constant_builtin bi) /\
   builtin_args_length_ok bi (LENGTH args) /\
@@ -49,10 +41,9 @@ Proof
   gvs[builtin_args_length_ok_def, LENGTH_EQ_NUM_compute]
   >~ [`compile_builtin_dispatch_body _ _ _ _ NamedConst _ _`] >-
     simp[compile_builtin_dispatch_body_def, LET_THM]
-  >~ [`compile_builtin_dispatch_body _ _ _ _ (Acc _) _ _`] >-
-    simp[compile_builtin_dispatch_body_def, LET_THM, compile_acc_selector_pin]
   >~ [`compile_builtin_dispatch_body _ _ _ _ Len _ _`] >-
     simp[compile_builtin_dispatch_body_def, LET_THM] >>
   simp[compile_builtin_dispatch_body_def, LET_THM, compile_invert_module_pin,
-       type_memory_bytes_module_pin]
+       type_memory_bytes_module_pin] >>
+  Cases_on `a` >> simp[compile_acc_def, LET_THM]
 QED

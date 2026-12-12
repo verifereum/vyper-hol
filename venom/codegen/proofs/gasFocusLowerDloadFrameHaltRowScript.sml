@@ -78,7 +78,9 @@ Proof
     (qpat_x_assum `dload_equal_environment s t`
        (mp_tac o AP_TERM ``\u:venom_state. (u.vs_call_ctx,u.vs_labels,u.vs_returndata)`` o
         REWRITE_RULE [dload_equal_environment_def]) >> simp[]) >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+     qpat_assum `inst.inst_opcode = STOP \/ _` strip_assume_tac >> simp[]) >>
   `!op. MEM op inst.inst_operands ==>
         (eval_operand op s = NONE <=> eval_operand op t = NONE)` by
     (rpt strip_tac >> irule dload_matched_operand_defined >>

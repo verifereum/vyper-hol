@@ -1,6 +1,6 @@
 Theory o1CodeEndWalkCompose
 Ancestors
-  o1StaticPipelineCompose o1CodeEndConcretizeTransport fmpStageRel
+  o1StaticPipelineCompose o1CodeEndConcretizeTransport fmpStageRel fmpStageRootRoom
   o1CodeEndSimplifyCfgTransport o1CodeEndSueTransport unitTransformDefs
   o1PipelineCompose o1CodeEndLowerStage o1CodeEndLowerLifetime
   o1CodeEndMiddleTransport o1CodeEndSsaProtectedUses
@@ -98,6 +98,12 @@ Resume o1_code_end_walk_stages_sim[forward]:
   drule_all fmp_stage_protected_lifetime >> strip_tac >>
   `fmp_variant_room (SOME fmp) (stage 4) vo` by
     (fs[fmp_variant_room_def] >> metis_tac[gas_variant_initial_fmp]) >>
+  `o1_static_inv D (stage 3) vi` by fs[o1_inv_def] >>
+  mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
+    `vs` |-> `vi`, `vs'` |-> `vo`, `D` |-> `D`, `fmp` |-> `fmp`,
+    `rpolicy` |-> `rpolicy`] fmp_stage_installed_root_room) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
   `ctx_sim_fuel I D (stage 3) (stage 4) vi vo /\
    o1_inv D 4 (stage 4) vo` by
     (mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
@@ -211,15 +217,25 @@ Proof
      simp[] >> metis_tac[]) >>
   `?eom. max_live_eom (stage 3) = SOME eom` by
     fs[o1_inv_def, o1_static_inv_def] >>
-  `eom <= w2n vi.vs_initial_fmp /\ fmp_variant_room (SOME fmp) (stage 4) v7` by
-    (fs[fmp_variant_room_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  `fmp_variant_room (SOME fmp) (stage 4) v7` by fs[fmp_variant_room_def] >>
+  `eom <= w2n vi.vs_initial_fmp` by
+    (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
   `code_end_offset_ok (raw_reachable vi) (stage 3)` by
     (irule concretize_code_end_offset_ok >> metis_tac[]) >>
+  `o1_static_inv D (stage 3) vi` by fs[o1_inv_def] >>
+  mp_tac (Q.INST [`C` |-> `stage 3`, `C'` |-> `stage 4`,
+    `vs` |-> `vi`, `vs'` |-> `v7`, `D` |-> `D`, `fmp` |-> `fmp`,
+    `rpolicy` |-> `rpolicy`] fmp_stage_installed_root_room) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
   `code_end_offset_ok (raw_reachable v7) (stage 4)` by
     (mp_tac (Q.INST [`D` |-> `D`, `C` |-> `stage 3`, `C'` |-> `stage 4`,
        `vs'` |-> `v7`, `fmp` |-> `fmp`, `rpolicy` |-> `rpolicy`]
        fmp_lowering_code_end_relocate_static) >>
-     qpat_assum `vi = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >> simp[]) >>
+     qpat_assum `vi = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     simp[] >> disch_then irule >>
+     qpat_assum `!g i bound. _ ==> initial_fmp_value _ _ <= _` mp_tac >>
+     simp[]) >>
   drule_all lower_dload_stage_protected_lifetime >> strip_tac >>
   drule_all concretize_stage_protected_lifetime >> strip_tac >>
   `fmp_stage_ctx rpolicy D (stage 3) (stage 4) vi v7 fmp eom` by

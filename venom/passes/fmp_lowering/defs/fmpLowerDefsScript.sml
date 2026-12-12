@@ -4,7 +4,7 @@
 
 Theory fmpLowerDefs
 Ancestors
-  dretDesugarDefs fmpReclaimDefs irSupply
+  dretDesugarDefs fmpReclaimDefs irSupply venomExecSemantics
 
 (* A checked decomposition of the physical entry prefix before FMP lowering.
    User PARAM instructions are retained in source order; an existing hidden FMP
@@ -280,9 +280,7 @@ Definition fmp_make_root_layout_def:
         if ~info.fi_needs_fmp then
           SOME (FmpRootLayout (LENGTH users) NONE retpc s)
         else if fn_is_context_entry ctx fn then
-          (case fresh_inst_id s of (id,s1) =>
-             SOME (FmpRootLayout (LENGTH users)
-               (SOME (mk_inst id INITIAL_FMP [] [runner])) retpc s1))
+          SOME (FmpRootLayout (LENGTH users) NONE retpc s)
         else
           case retpc of
             NONE => NONE
@@ -312,6 +310,62 @@ Definition fmp_install_root_def:
             users ++ retpcs ++ hidden ++ body
           else users ++ hidden ++ retpcs ++ body
         in SOME ((entry with bb_instructions := insts)::rest,s)
+End
+
+Definition fmp_entry_root_blocks_def:
+  fmp_entry_root_blocks infos fn =
+    case fn.fn_blocks of
+      [] => NONE
+    | entry::_ =>
+      let cfg = cfg_analyze fn in
+      let touch = FILTER (\bb.
+        MEM bb.bb_label cfg.cfg_dfs_pre /\
+        EXISTS (\inst.
+          fmp_opcode_needs_fmp inst.inst_opcode \/
+          case fmp_callee_info infos inst of
+            SOME callee => callee.fi_needs_fmp
+          | NONE => F) bb.bb_instructions) fn.fn_blocks in
+      let exits = FLAT (MAP (\bb. cfg_succs_of cfg bb.bb_label) touch) in
+      let after_use =
+        FLAT (MAP (\lbl. SND (dfs_pre_walk cfg.cfg_succs [] lbl)) exits) in
+      let roots = FILTER (\lbl.
+        ~MEM lbl after_use /\
+        (EXISTS (\bb. bb.bb_label = lbl) touch \/
+         EXISTS (\succ. MEM succ after_use) (cfg_succs_of cfg lbl)))
+        cfg.cfg_dfs_pre in
+      if MEM entry.bb_label after_use then NONE
+      else SOME (if roots = [] then [entry.bb_label] else roots)
+End
+
+Definition fmp_make_entry_roots_def:
+  fmp_make_entry_roots cfg ends runner s [] = SOME (FEMPTY,s) /\
+  fmp_make_entry_roots cfg ends runner s (lbl::labels) =
+    let reachable_labels = SND (dfs_pre_walk cfg.cfg_succs [] lbl) in
+    if ~EVERY (\l. IS_SOME (FLOOKUP ends l)) reachable_labels then NONE
+    else
+      let bound = FOLDL (\e l. MAX e (THE (FLOOKUP ends l))) 0
+                        reachable_labels in
+      case fresh_inst_id s of (id,s1) =>
+        case fmp_make_entry_roots cfg ends runner s1 labels of
+          NONE => NONE
+        | SOME (roots,s2) =>
+            SOME (roots |+ (lbl,mk_inst id INITIAL_FMP [Lit (n2w bound)] [runner]),s2)
+End
+
+Definition fmp_install_entry_roots_def:
+  fmp_install_entry_roots entry_label roots blocks =
+    MAP (\bb.
+      case FLOOKUP roots bb.bb_label of
+        NONE => bb
+      | SOME root =>
+        let n =
+          if bb.bb_label = entry_label then
+            LENGTH (FILTER (\inst. is_param_opcode inst.inst_opcode)
+                           bb.bb_instructions)
+          else phi_prefix_length bb.bb_instructions in
+        bb with bb_instructions :=
+          TAKE n bb.bb_instructions ++ [root] ++ DROP n bb.bb_instructions)
+      blocks
 End
 
 Definition fmp_seal_def:
@@ -381,24 +435,32 @@ Definition fmp_lower_function_with_info_def:
                     (case fresh_ir_var s of (runner,s1) =>
                      case fmp_make_root_layout ctx fn info runner s1 of
                        NONE => NONE
-                     | SOME root_layout =>
-                         case fmp_lower_blocks infos ctx runner
-                           (case root_layout of FmpRootLayout n r pc s2 => s2)
-                           (fmp_plan_to_alist fn plan) fn.fn_blocks of
-                           NONE => NONE
-                         | SOME (FmpBlocksResult blocks leftover s3) =>
-                             if leftover <> [] then NONE
-                             else
-                               case fmp_install_root ctx fn
-                                      (case root_layout of
-                                         FmpRootLayout n r pc s2 =>
-                                           FmpRootLayout n r pc s3)
-                                      blocks of
+                     | SOME (FmpRootLayout n root retpc s2) =>
+                       case (if fn_is_context_entry ctx fn /\ info.fi_needs_fmp
+                             then
+                               case fmp_entry_root_blocks infos fn of
                                  NONE => NONE
-                               | SOME (blocks',s4) =>
-                                   (case fmp_checked_seal ctx fn info blocks' of
+                               | SOME labels =>
+                                 fmp_make_entry_roots (cfg_analyze fn) fn.fn_bb_eom
+                                   runner s2 labels
+                             else SOME (FEMPTY,s2)) of
+                         NONE => NONE
+                       | SOME (roots,s3) =>
+                         case fmp_lower_blocks infos ctx runner s3
+                                (fmp_plan_to_alist fn plan) fn.fn_blocks of
+                             NONE => NONE
+                           | SOME (FmpBlocksResult blocks leftover s4) =>
+                               if leftover <> [] then NONE
+                               else
+                                 case fmp_install_root ctx fn
+                                        (FmpRootLayout n root retpc s4) blocks of
+                                   NONE => NONE
+                                 | SOME (blocks',s5) =>
+                                   let installed = fmp_install_entry_roots
+                                     (THE (fn_entry_label fn)) roots blocks' in
+                                   (case fmp_checked_seal ctx fn info installed of
                                       NONE => NONE
-                                    | SOME sealed => SOME (sealed,s4)))
+                                    | SOME sealed => SOME (sealed,s5)))
 End
 
 Definition fmp_lower_function_def:

@@ -37,6 +37,31 @@ Proof
   simp[mcopy_mem_bytes_at_same]
 QED
 
+Theorem mcopy_dynarray_live_robust_ptr:
+  eval_operand dst s = SOME b /\ eval_operand src s = SOME a /\
+  eval_operand count_op s = SOME n /\
+  val_wf (ArrayTV tv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
+  32 + LENGTH vs * type_memory_size tv <= w2n n /\
+  (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
+       val_in_memory (ArrayTV tv (Dynamic cap))
+         (ArrayV (DynArrayV vs)) (w2n a) m) ==>
+  !m. mem_agree_outside
+    (step_taint (mk_inst id MCOPY [dst;src;count_op] []) s
+      (mcopy (w2n b) (w2n a) (w2n n) s) tn).t_mem
+    (mcopy (w2n b) (w2n a) (w2n n) s).vs_memory m ==>
+    val_in_memory (ArrayTV tv (Dynamic dst_cap))
+      (ArrayV (DynArrayV vs)) (w2n b) m
+Proof
+  rpt strip_tac >>
+  `val_in_memory (ArrayTV tv (Dynamic (LENGTH vs)))
+     (ArrayV (DynArrayV vs)) (w2n b) m` suffices_by simp[val_in_memory_dynarray] >>
+  mp_tac (Q.INST [`tv` |-> `ArrayTV tv (Dynamic (LENGTH (vs:value list)))`,
+    `v` |-> `ArrayV (DynArrayV vs)`] mcopy_staged_robust_ptr) >>
+  simp[loweringPostsTheory.val_footprint_def, valueEncodingTheory.type_memory_size_def,
+       valueEncodingDefsTheory.val_wf_def, val_in_memory_dynarray] >>
+  fs[valueEncodingDefsTheory.val_wf_def, val_in_memory_dynarray]
+QED
+
 Theorem ghost_inv_inst_idx:
   ghost_inv H d cenv cx es G tn (s with vs_inst_idx := k) <=>
   ghost_inv H d cenv cx es G tn s

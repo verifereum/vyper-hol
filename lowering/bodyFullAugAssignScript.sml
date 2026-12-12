@@ -1631,10 +1631,12 @@ Resume augassign_frag_full_pre[bare_immutable]:
   disch_then (CONJUNCTS_THEN2 SUBST_ALL_TAC
     (qx_choosel_then [`r`,`ca`,`shadow_ca`] (map_every assume_tac o CONJUNCTS))) >>
   qpat_x_assum `compile_get_target_ptr _ _ (TopLevelNameTarget _) sa = _` mp_tac >>
-  simp[Once compile_get_target_ptr_def, comp_return_def] >> strip_tac >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def] >> strip_tac >>
   qpat_x_assum `compile_get_target_ptr _ _ (gas_shadow_target _) shadow_sa = _` mp_tac >>
   once_rewrite_tac [cj 14 gasShadowTheory.gas_shadow_expr_def] >>
-  simp[Once compile_get_target_ptr_def, comp_return_def] >> strip_tac >>
+  simp[compile_get_target_ptr_def, compile_target_reference_def,
+       comp_bind_def, comp_return_def] >> strip_tac >>
   qpat_x_assum `(Lit _, SOME LocCode, SOME (ValPT _)) = r` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `sa = ca` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `shadow_sa = shadow_ca` (SUBST_ALL_TAC o SYM) >>

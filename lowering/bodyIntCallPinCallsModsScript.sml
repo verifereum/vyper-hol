@@ -46,7 +46,8 @@ Theorem compile_subscript_module_pin_cong:
   compile_subscript g ce rt ty base_e idx
 Proof
   strip_tac >>
-  simp[compile_subscript_def, copies_subscript_base_def, pin_call_elem_size]
+  simp[compile_subscript_def, lower_mapping_key_def,
+       copies_subscript_base_def, pin_call_elem_size]
 QED
 
 Theorem compile_attribute_module_pin_cong:
@@ -62,9 +63,13 @@ Theorem compile_get_target_ptr_module_pin_cong:
   !t. compile_get_target_ptr f (ce with ce_module := src) t =
       compile_get_target_ptr g ce t
 Proof
-  strip_tac >> gen_tac >> measureInduct_on `base_assignment_target_size t` >>
+  strip_tac >>
+  `!t. compile_target_reference f (ce with ce_module := src) t =
+       compile_target_reference g ce t`
+    suffices_by simp[compile_get_target_ptr_def] >>
+  gen_tac >> measureInduct_on `base_assignment_target_size t` >>
   Cases_on `t` >> gs[vyperASTTheory.expr_size_def] >>
-  simp[compile_get_target_ptr_def, pin_call_elem_size]
+  simp[compile_target_reference_def, lower_mapping_key_def, pin_call_elem_size]
 QED
 
 Theorem pin_call_keyword[local]:

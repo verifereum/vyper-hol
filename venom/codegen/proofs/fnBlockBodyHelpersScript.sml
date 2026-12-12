@@ -112,8 +112,9 @@ Proof
   strip_tac >>
   drule generate_context_plan_spill_gap >> strip_tac >>
   `region_spill_access r off` by simp[region_spill_access_def] >>
-  `off + 32 <= r.sr_spill_end /\ r.sr_spill_end <= cpl.cp_initial_fmp` by
-    metis_tac[] >>
+  `r.sr_spill_base <= off /\ off + 32 <= r.sr_spill_end` by metis_tac[] >>
+  `r.sr_spill_base < r.sr_spill_end` by decide_tac >>
+  `r.sr_spill_end <= cpl.cp_initial_fmp` by metis_tac[] >>
   decide_tac
 QED
 
@@ -520,8 +521,10 @@ Proof
   rpt gen_tac >> simp[compute_operands_def, LET_THM] >>
   Cases_on `MEM inst.inst_opcode [JMP; DJMP; JNZ; INVOKE]`
   >- fs[get_non_label_operands_def, MEM_FILTER] >>
-  fs[] >> IF_CASES_TAC >> simp[] >>
-  Cases_on `inst.inst_operands` >> simp[]
+  fs[] >> Cases_on `inst.inst_opcode = LOG`
+  >- simp[MEM_TL] >>
+  Cases_on `inst.inst_opcode = INITIAL_FMP` >>
+  simp[MEM_python_stack_operands]
 QED
 
 Theorem label_positions_ok_other:

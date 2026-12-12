@@ -34,7 +34,7 @@ Proof
     (Cases_on `inst.inst_operands = []` >> gvs[] >>
      metis_tac[APPEND_FRONT_LAST, MEM_APPEND]) >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `v NOTIN fn_pv P fn` by metis_tac[layout_ret_pointer_absent] >>
   `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]`
     by simp[] >>

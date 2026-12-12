@@ -138,6 +138,7 @@ Datatype:
   | JS_AnnAssign string json_type json_type_annotation json_expr
       (* var name, inferred type, syntactic annotation, value *)
   | JS_AugAssign json_base_target json_binop json_expr (* target, op, value *)
+  | JS_Extend json_base_target json_expr
   | JS_Append json_base_target json_expr               (* target, value *)
 ;
   (* Iterator - need type info for computing bounds *)

@@ -990,16 +990,19 @@ fun check_custom_errors decls body =
            ^(listSyntax.mk_list (decls, ``:toplevel``)))]``
 
 val () = assert_some (check_custom_errors [custom_error_decl]
+  ``[Raise (RaiseCustomError ^custom_error_keywords)]``)
+val () = assert_none (check_custom_errors [custom_error_decl]
   ``[Raise (RaiseCustomError ^custom_error_positional)]``)
 val () = assert_some (check_custom_errors [custom_error_decl]
   ``[Assert ^custom_error_flag (AssertCustomError ^custom_error_keywords)]``)
 val () = assert_none (check_custom_errors []
-  ``[Raise (RaiseCustomError ^custom_error_positional)]``)
+  ``[Raise (RaiseCustomError ^custom_error_keywords)]``)
 val () = assert_none (check_custom_errors [custom_error_decl, custom_error_decl]
-  ``[Raise (RaiseCustomError ^custom_error_positional)]``)
+  ``[Raise (RaiseCustomError ^custom_error_keywords)]``)
 val () = assert_none (check_custom_errors [custom_error_decl]
   ``[Raise (RaiseCustomError
-      (CustomError (NONE, "Problem") [^custom_error_flag; ^(const_lit 1)] []))]``)
+      (CustomError (NONE, "Problem") []
+        [("a", ^custom_error_flag); ("b", ^(const_lit 1))]))]``)
 val () = assert_none (check_custom_errors [custom_error_decl]
   ``[Assert ^custom_error_flag (AssertCustomError
       (CustomError (NONE, "Problem") []
@@ -1023,7 +1026,7 @@ fun check_imported_error decl_src =
         [(NONE, [FunctionDecl External Pure F F "f" [] [] NoneT
                    [Raise (RaiseCustomError
                      (CustomError (SOME 1, "Problem")
-                       [^(const_lit 1); ^custom_error_flag] []))]]);
+                       [] [("a", ^(const_lit 1)); ("b", ^custom_error_flag)]))]]);
          (^decl_src, [^custom_error_decl])]``
 val () = assert_some (check_imported_error ``SOME 1 : num option``)
 val () = assert_none (check_imported_error ``SOME 2 : num option``)
@@ -1138,11 +1141,12 @@ val () = check_rejects empty_layouts
          [Return (SOME (Call ^s10 (IntCall (NONE,"_g")) [] NONE))]])]
     : (num option # toplevel list) list``
 
-(* Like Vyper (_SequenceT.__init__), an array of bound 0 is not a type. *)
+(* Vyper accepts bound 0 for dynamic arrays. *)
 fun array_param ty = one_fn ``[("xs", ^ty)]`` ``NoneT`` ``[Pass]``
-val () = app (check_rejects empty_layouts o array_param)
-  [``ArrayT (BaseT (UintT 256)) (Fixed 0)``,
-   ``ArrayT (BaseT (UintT 256)) (Dynamic 0)``]
+val () = check_rejects empty_layouts
+  (array_param ``ArrayT (BaseT (UintT 256)) (Fixed 0)``)
+val () = check_accepts "dynamic array of bound 0" false empty_layouts
+  (array_param ``ArrayT (BaseT (UintT 256)) (Dynamic 0)``)
 val () = check_accepts "array of bound 1" false empty_layouts
   (array_param ``ArrayT (BaseT (UintT 256)) (Fixed 1)``)
 

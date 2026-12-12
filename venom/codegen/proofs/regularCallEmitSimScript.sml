@@ -33,7 +33,8 @@ QED
 Theorem related_call_input_bytes:
   venom_asm_rel lo ps vs st /\
   (len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= off) ==>
+   ps.ps_alloc.sa_next_offset <= off \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) ==>
   read_memory off len vs =
   TAKE len (DROP off (asm_expand_memory (off + len) st.as_memory))
 Proof
@@ -46,7 +47,8 @@ QED
 Theorem related_call_request:
   venom_asm_rel lo ps vs st /\
   (w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n off) ==>
+   ps.ps_alloc.sa_next_offset <= w2n off \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) ==>
   asm_call_request st addr value (w2n off) (w2n sz) static =
   venom_call_request vs addr value off sz static
 Proof
@@ -58,7 +60,8 @@ QED
 Theorem related_create_request[local]:
   venom_asm_rel lo ps vs st /\
   (w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n off) ==>
+   ps.ps_alloc.sa_next_offset <= w2n off \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) ==>
   asm_create_request st value (w2n off) (w2n sz) salt_opt =
   venom_create_request vs value off sz salt_opt
 Proof
@@ -146,7 +149,8 @@ Theorem plan_spill_rel_call_return_write:
   plan_spill_rel lo vs ps.ps_spilled mem /\
   plan_slots_bounded base ps /\
   (rs = 0 \/ ro + rs <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= ro) ==>
+   ps.ps_alloc.sa_next_offset <= ro \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) ==>
   plan_spill_rel lo vs ps.ps_spilled
     (TAKE ro (asm_call_memory ao az ro rs mem) ++ TAKE rs data ++
      DROP (ro + LENGTH (TAKE rs data)) (asm_call_memory ao az ro rs mem))
@@ -163,7 +167,8 @@ Theorem consume_call_outcome_venom_asm_rel:
   vs.vs_outcomes <> [] /\
   plan_slots_bounded base ps /\
   (rs = 0 \/ ro + rs <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= ro) /\
+   ps.ps_alloc.sa_next_offset <= ro \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   consume_call_outcome rq ro rs vs = (result, vb) ==>
   ?ab.
     asm_consume_call_outcome rq ro rs stk
@@ -254,7 +259,8 @@ Theorem plan_spill_rel_expanded_return_write[local]:
   plan_spill_rel lo vs ps.ps_spilled mem /\
   plan_slots_bounded sb ps /\
   (rs = 0 \/ ro + rs <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= ro) ==>
+   ps.ps_alloc.sa_next_offset <= ro \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) ==>
   plan_spill_rel lo vs ps.ps_spilled
     (TAKE ro (asm_expand_memory (ro + rs) mem) ++ TAKE rs data ++
      DROP (ro + LENGTH (TAKE rs data)) (asm_expand_memory (ro + rs) mem))
@@ -272,7 +278,8 @@ Theorem extract_result_venom_asm_rel:
   !lo ps vs st sb rs ro output rr result vb.
   venom_asm_rel lo ps vs st /\ plan_slots_bounded sb ps /\
   (rs = 0 \/ ro + rs <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= ro) /\
+   ps.ps_alloc.sa_next_offset <= ro \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   extract_venom_result vs output ro rs rr = SOME (result, vb) ==>
   ?ab. extract_asm_result st output ro rs rr = SOME (result, ab) /\
        venom_asm_rel lo ps vb ab /\
@@ -317,9 +324,11 @@ Theorem ext_call_emit_venom_asm_rel:
     else gas :: addr :: ao :: az :: ro :: rs :: stk) /\
   (~with_value ==> value = 0w /\ static) /\
   (w2n az = 0 \/ w2n ao + w2n az <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n ao) /\
+   ps.ps_alloc.sa_next_offset <= w2n ao \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   (w2n rs = 0 \/ w2n ro + w2n rs <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n ro) /\
+   ps.ps_alloc.sa_next_offset <= w2n ro \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   inst.inst_outputs = [out] /\
   EVERY (\op. case op of Var x => x <> out | _ => T) ps.ps_stack /\
   (!op. op IN FDOM ps.ps_spilled ==>
@@ -364,9 +373,11 @@ Theorem delegatecall_emit_venom_asm_rel:
   venom_asm_rel lo ps vs st /\ plan_slots_bounded sb ps /\
   st.as_stack = gas :: addr :: ao :: az :: ro :: rs :: stk /\
   (w2n az = 0 \/ w2n ao + w2n az <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n ao) /\
+   ps.ps_alloc.sa_next_offset <= w2n ao \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   (w2n rs = 0 \/ w2n ro + w2n rs <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n ro) /\
+   ps.ps_alloc.sa_next_offset <= w2n ro \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   inst.inst_outputs = [out] /\
   EVERY (\op. case op of Var x => x <> out | _ => T) ps.ps_stack /\
   (!op. op IN FDOM ps.ps_spilled ==>
@@ -405,7 +416,8 @@ Theorem create_emit_venom_asm_rel:
     NONE => value :: off :: sz :: stk
     | SOME salt => value :: off :: sz :: salt :: stk) /\
   (w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-   ps.ps_alloc.sa_next_offset <= w2n off) /\
+   ps.ps_alloc.sa_next_offset <= w2n off \/
+   ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) /\
   inst.inst_outputs = [out] /\
   EVERY (\op. case op of Var x => x <> out | _ => T) ps.ps_stack /\
   (!op. op IN FDOM ps.ps_spilled ==>
@@ -460,7 +472,8 @@ Theorem call_arranged_emit_sim:
   (!op. op IN FDOM ps.ps_spilled ==>
     case op of Var x => x <> out | _ => T) /\
   EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    ps.ps_alloc.sa_next_offset <= off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   inst_memory_safe ps.ps_alloc inst vs vs' /\
   step_inst fuel ctx inst vs = OK vs' ==>
   ?ab. asm_exec_call st.as_call_ctx.cc_static st = AsmOK ab /\
@@ -491,11 +504,13 @@ Proof
   simp[] >> strip_tac >>
   `st.as_call_ctx = vs.vs_call_ctx` by fs[venom_asm_rel_def] >>
   `w2n az = 0 \/ w2n ao + w2n az <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n ao` by
+    ps.ps_alloc.sa_next_offset <= w2n ao \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `EVERY _ (source_memory_read_ranges _ _)` mp_tac >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, ADD_COMM]) >>
   `w2n rs = 0 \/ w2n ro + w2n rs <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n ro` by
+    ps.ps_alloc.sa_next_offset <= w2n ro \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `inst_memory_safe _ _ _ _` mp_tac >>
      simp[inst_memory_safe_def, source_memory_writes_disjoint_def,
           source_memory_write_ranges_def, ADD_COMM]) >>
@@ -521,7 +536,8 @@ Theorem external_arranged_emit_sim:
   (!op. op IN FDOM ps.ps_spilled ==>
     case op of Var x => x <> out | _ => T) /\
   EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    ps.ps_alloc.sa_next_offset <= off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   inst_memory_safe ps.ps_alloc inst vs vs' /\
   step_inst fuel ctx inst vs = OK vs' ==>
   ?ab. asm_step_op o2pc name st = AsmOK ab /\
@@ -568,11 +584,13 @@ Resume external_arranged_emit_sim[staticcall]:
   (impl_tac >- (simp[] >> metis_tac[])) >>
   simp[] >> strip_tac >>
   `w2n az = 0 \/ w2n ao + w2n az <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n ao` by
+    ps.ps_alloc.sa_next_offset <= w2n ao \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `EVERY _ (source_memory_read_ranges _ _)` mp_tac >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, ADD_COMM]) >>
   `w2n rs = 0 \/ w2n ro + w2n rs <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n ro` by
+    ps.ps_alloc.sa_next_offset <= w2n ro \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `inst_memory_safe _ _ _ _` mp_tac >>
      simp[inst_memory_safe_def, source_memory_writes_disjoint_def,
           source_memory_write_ranges_def, ADD_COMM]) >>
@@ -603,11 +621,13 @@ Resume external_arranged_emit_sim[delegatecall]:
   (impl_tac >- (simp[] >> metis_tac[])) >>
   simp[] >> strip_tac >>
   `w2n az = 0 \/ w2n ao + w2n az <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n ao` by
+    ps.ps_alloc.sa_next_offset <= w2n ao \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `EVERY _ (source_memory_read_ranges _ _)` mp_tac >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, ADD_COMM]) >>
   `w2n rs = 0 \/ w2n ro + w2n rs <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n ro` by
+    ps.ps_alloc.sa_next_offset <= w2n ro \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `inst_memory_safe _ _ _ _` mp_tac >>
      simp[inst_memory_safe_def, source_memory_writes_disjoint_def,
           source_memory_write_ranges_def, ADD_COMM]) >>
@@ -645,7 +665,8 @@ Resume external_arranged_emit_sim[create]:
   (impl_tac >- (simp[] >> metis_tac[])) >>
   simp[] >> strip_tac >>
   `w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n off` by
+    ps.ps_alloc.sa_next_offset <= w2n off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `EVERY _ (source_memory_read_ranges _ _)` mp_tac >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, ADD_COMM]) >>
   simp[asm_step_op_def, asm_step_arith_def, asm_step_compare_def,
@@ -682,7 +703,8 @@ Resume external_arranged_emit_sim[create2]:
   (impl_tac >- (simp[] >> metis_tac[])) >>
   simp[] >> strip_tac >>
   `w2n sz = 0 \/ w2n off + w2n sz <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= w2n off` by
+    ps.ps_alloc.sa_next_offset <= w2n off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base` by
     (qpat_x_assum `EVERY _ (source_memory_read_ranges _ _)` mp_tac >>
      simp[source_memory_read_ranges_def, memory_range_of_operands_def, ADD_COMM]) >>
   simp[asm_step_op_def, asm_step_arith_def, asm_step_compare_def,

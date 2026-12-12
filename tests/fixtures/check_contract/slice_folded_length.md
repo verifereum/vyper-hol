@@ -3,7 +3,7 @@ a `Bytes[64]` with the constant length `32 - 4`, and a `Bytes[64]` with a
 runtime length. The frontend folds each constant length to a literal, so the
 checker bounds the result by it; the runtime length is checked against the
 source's bound instead. `slice_folded_length.json` was generated with Vyper
-at `VYPER_PIN` (`577d2534356903076bb79b5b15ebd4d772994693`):
+at `577d2534356903076bb79b5b15ebd4d772994693`:
 
 ```sh
 vyper -f annotated_ast,layout tests/fixtures/check_contract/slice_folded_length.vy > compiler-output.jsonl

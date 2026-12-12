@@ -34,7 +34,7 @@ Proof
       Cases_on `ctx_has_dalloca ctx`
       >- (first_x_assum (qspec_then `0` mp_tac) >>
           simp[ptr_inst_ok_def, allocas_below_fmp_def]) >>
-      `EVERY pre_fmp_ops ctx.ctx_functions` by fs[fmp_free_ctx_def, EVERY_MEM] >>
+      `EVERY pre_fmp_syntax_ok ctx.ctx_functions` by fs[fmp_free_ctx_def, EVERY_MEM] >>
       drule raw_reachable_fmp_fixed >> simp[] >> strip_tac >>
       drule raw_reachable_initial_fmp >> simp[]) >>
   drule raw_reachable_code_data >> strip_tac >>

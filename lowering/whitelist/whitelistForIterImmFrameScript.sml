@@ -1,7 +1,7 @@
 (* Frame one immutable binding, rather than the whole immutable store. *)
 Theory whitelistForIterImmFrame
 Ancestors
-  vyperStoragePlaceProvenance
+  vyperStoragePlaceProvenance vyperImmutableAccessFrame vyperEvalFrame
   vyperBareGlobalName vyperPlaceFrames vyperState vyperTypeSystem
   stmtSimForArrayFrame vyperStatePreservation supportedExprs supportedExprForms supportedExprTraverse
   vyperTypeInvariants vyperInterpreter vyperCallOutcomeFrame vyperAST list rich_list finite_map alist
@@ -25,14 +25,14 @@ Proof
   measureInduct_on `base_assignment_target_size target` >>
   Cases_on `target` >> rpt strip_tac
   >~ [`eval_base_place _ (NameTarget _) _ = _`]
-  >- gvs[Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+  >- gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
          type_check_def, assert_def, return_def, raise_def, AllCaseEqs(),
          place_access_def]
   >~ [`eval_base_place _ (TopLevelNameTarget _) _ = _`]
   >- (rename1 `eval_base_place cx (TopLevelNameTarget nsid) es = _` >>
-      PairCases_on `nsid` >> gvs[Once evaluate_def] >>
+      PairCases_on `nsid` >> gvs[Once eval_base_place_eqs, Once evaluate_def] >>
       drule vyperBareGlobalNameTheory.lookup_global_immutable_root >> simp[place_access_def]) >>
-  gvs[Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
+  gvs[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), raise_def] >>
   drule vyperStoragePlaceProvenanceTheory.extend_place_immutable_root >> strip_tac >> gvs[] >>
   rename1 `eval_base_place cx inner _ = _` >>
   first_x_assum (qspec_then `inner` mp_tac) >> simp[] >>
@@ -43,10 +43,9 @@ Theorem eval_target_place_immutable_root:
   eval_target_place cx target es = (INL (ImmutablePlace src id path),es') ==>
   FST (place_access target []) = TopLevelNameTarget (src,id)
 Proof
-  rpt strip_tac >>
-  gvs[Once evaluate_def, bind_def, get_place_def, return_def,
-      raise_def, AllCaseEqs()] >>
-  Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
+  simp[eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `get_place pv mid = _` >> Cases_on `pv` >>
+  gvs[get_place_def, return_def, raise_def] >>
   metis_tac[eval_base_place_immutable_root]
 QED
 
@@ -584,6 +583,47 @@ val imm_disj_tac : tactic =
        SOME (Type (ArrayT elem bound))` assume_tac
   >- simp[];
 
+fun TYPED_IMMUTABLE_ARRAY_TAC finish =
+  gvs[type_stmt_def, stmt_writes_ok_def, supported_stmt_expr_exists_def,
+      AllCaseEqs()] >>
+  imm_disj_tac >>
+  `FST (place_access bt []) <> TopLevelNameTarget (src,name)` by
+    (irule typed_guarded_array_root >> simp[] >> metis_tac[]) >>
+  `!s r t. eval_expr cx rhs s = (r,t) ==>
+     lookup_immutable cx t src name = lookup_immutable cx s src name` by
+    (rpt strip_tac >> drule_all typed_expr_immutable >> simp[]) >>
+  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
+  Cases_on `eval_target_reference cx bt es` >>
+  rename1 `eval_target_reference cx bt es = (capture,mid)` >>
+  (Cases_on `capture`
+  >- (rename1 `eval_target_reference cx bt es = (INL captured,mid)` >>
+      PairCases_on `captured` >>
+      rename1 `eval_target_reference cx bt es = (INL (pv,ancestors),mid)` >>
+      Cases_on `get_place pv mid` >>
+      rename1 `get_place pv mid = (place_result,place_state)` >>
+      `place_state = mid` by metis_tac[get_place_state] >>
+      `eval_target_place cx bt es = (place_result,place_state)` by
+        simp[eval_target_place_eq, eval_base_place_def, bind_def, return_def] >>
+      drule_all typed_target_immutable >> strip_tac >>
+      Cases_on `place_result` >>
+      Cases_on `target_argument_rechecks cx bt rhs` >>
+      simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, AllCaseEqs(),
+           pairTheory.FORALL_PROD, pairTheory.UNCURRY] >> strip_tac >>
+      imp_res_tac read_result_state >>
+      TRY (qpat_assum `recheck_target_indices _ _ _ = _`
+        (assume_tac o AP_TERM
+           ``SND : (unit + exception) # evaluation_state -> evaluation_state``)) >>
+      fs[recheck_target_indices_state] >>
+      TRY (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _`
+             (fn th => imp_res_tac th)) >>
+      gvs[] >>
+      finish)
+   >- (rename1 `eval_target_reference cx bt es = (INR err,mid)` >>
+       `eval_target_place cx bt es = (INR err,mid)` by
+         simp[eval_target_place_eq, eval_base_place_def, bind_def] >>
+       drule_all typed_target_immutable >> strip_tac >>
+       simp[Once evaluate_def, bind_def] >> strip_tac >> gvs[]));
+
 Theorem typed_immutable_frames_mutual:
   (!env ret_ty stmt env' src name elem bound cx es res es'.
     (type_place_target env (TopLevelNameTarget (src,name)) = NONE \/
@@ -640,6 +680,7 @@ Proof
   >~ [`eval_stmt _ (Log _ _) _ = _`] >- suspend "log"
   >~ [`eval_stmt _ (AnnAssign _ _ _) _ = _`] >- suspend "annassign"
   >~ [`eval_stmt _ (Append _ _) _ = _`] >- suspend "append"
+  >~ [`eval_stmt _ (Extend _ _) _ = _`] >- suspend "extend"
   >~ [`eval_stmt _ (Assign _ _) _ = _`] >- suspend "assign"
   >~ [`eval_stmt _ (AugAssign _ _ _ _) _ = _`] >- suspend "augassign"
   >~ [`eval_stmt _ (If _ _ _) _ = _`] >- suspend "if"
@@ -780,28 +821,27 @@ QED
 
 Resume typed_immutable_frames_mutual[append]:
   rename1 `eval_stmt cx (Append bt rhs) es = (res,es')` >>
-  gvs[type_stmt_def, stmt_writes_ok_def, supported_stmt_expr_exists_def,
-      AllCaseEqs()] >>
-  imm_disj_tac >>
-  `FST (place_access bt []) <> TopLevelNameTarget (src,name)` by
-    (irule typed_guarded_array_root >> simp[] >> metis_tac[]) >>
-  `!s r t. eval_expr cx rhs s = (r,t) ==>
-     lookup_immutable cx t src name = lookup_immutable cx s src name` by
-    (rpt strip_tac >> drule_all typed_expr_immutable >> simp[]) >>
-  qpat_x_assum `eval_stmt _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac read_result_state >> imp_res_tac typed_target_immutable >>
-  gvs[IgnAsm `!s r t. _`] >> res_tac
-  >>~- ([`append_place _ _ _ _ = _`],
-      rename1 `append_place cx dest value mid = (res,es')` >>
-      `!other_src other_name path. dest = ImmutablePlace other_src other_name path ==>
-         (other_src,other_name) <> (src,name)` by
-        (rpt strip_tac >> gvs[] >> drule eval_target_place_immutable_root >>
-         simp[]) >>
-      drule_all append_guarded_immutable_frame >> strip_tac >> metis_tac[]) >>
-  TRY (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _`
-         (fn th => imp_res_tac th)) >>
-  gvs[]
+  TYPED_IMMUTABLE_ARRAY_TAC
+    (rename1 `append_place cx dest value st = (res,es')` >>
+     `!other_src other_name path. dest = ImmutablePlace other_src other_name path ==>
+        (other_src,other_name) <> (src,name)` by
+       (rpt strip_tac >> gvs[] >> drule eval_target_place_immutable_root >>
+        simp[]) >>
+     drule_all append_guarded_immutable_frame >> strip_tac >> metis_tac[])
+QED
+
+Resume typed_immutable_frames_mutual[extend]:
+  rename1 `eval_stmt cx (Extend bt rhs) es = (res,es')` >>
+  TYPED_IMMUTABLE_ARRAY_TAC
+    (rename1 `extend_array_place cx dest value st = (res,es')` >>
+     `!path. dest <> ImmutablePlace src name path` by
+       (rpt strip_tac >> gvs[] >> drule eval_target_place_immutable_root >>
+        simp[]) >>
+     drule_all extend_array_place_key_frame >>
+     simp[lookup_immutable_def, FLOOKUP_EMPTY] >>
+     Cases_on `ALOOKUP es'.immutables cx.txn.target` >>
+     Cases_on `ALOOKUP st.immutables cx.txn.target` >>
+     gvs[lookup_immutable_def, FLOOKUP_EMPTY])
 QED
 
 Resume typed_immutable_frames_mutual[assign]:

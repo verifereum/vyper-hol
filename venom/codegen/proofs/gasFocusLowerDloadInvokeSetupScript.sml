@@ -86,5 +86,6 @@ Proof
       metis_tac[ld_global_selected, MEM, finite_mapTheory.FRANGE_FLOOKUP]) >>
   rpt strip_tac >> irule ld_arguments_permission >>
   qexistsl_tac [`A`,`a`,`ops`,`f`,`inst`] >> simp[] >>
-  drule ld_sync_ptr_ok >> simp[] >> strip_tac >> gvs[fn_ptr_ok_def]
+  drule ld_sync_ptr_ok >> simp[] >> strip_tac >>
+  irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]
 QED

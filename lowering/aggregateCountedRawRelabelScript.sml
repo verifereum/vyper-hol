@@ -397,7 +397,12 @@ Proof
     >~ [`inst.inst_opcode = RETPC_PARAM`] >- literal_tac
     >~ [`inst.inst_opcode = GAS`] >- gas_tac
     >~ [`inst.inst_opcode = GETFMP`] >- emptyops_tac
-    >~ [`inst.inst_opcode = INITIAL_FMP`] >- emptyops_tac >>
+    >~ [`inst.inst_opcode = INITIAL_FMP`]
+    >- (namedCases_on `inst.inst_operands` ["", "operand operands"] >>
+        gvs[exit_result_def] >>
+        Cases_on `operand` >> Cases_on `operands` >> gvs[exit_result_def] >>
+        namedCases_on `inst.inst_outputs` ["", "out outs"] >> gvs[exit_result_def] >>
+        Cases_on `outs` >> gvs[exit_result_def]) >>
     rpt strip_tac >> gvs[exit_result_def]
     >~ [`inst.inst_opcode = ALLOCA`]
     >- (namedCases_on `inst.inst_operands` ["", "a ops"] >> gvs[exit_result_def] >>

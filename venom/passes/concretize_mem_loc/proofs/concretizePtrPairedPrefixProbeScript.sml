@@ -278,20 +278,25 @@ QED
 Theorem ptr_paired_production_coverage:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>
-  ?layout. fn' = apply_context_concretize_layout ctx layout fn /\
+  ?layout.
+    fn' = (if ctx.ctx_entry = SOME fn.fn_name then
+             (apply_context_concretize_layout ctx layout fn) with
+               fn_bb_eom := concretize_entry_block_ends fuel ctx reserved layout fn
+           else apply_context_concretize_layout ctx layout fn) /\
     !inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
       IS_SOME (FLOOKUP layout.cl_positions (Allocation inst.inst_id))
 Proof
-  strip_tac >> drule_all ptr_fresh_layout_representation >> strip_tac >>
-  qexists_tac `layout` >> simp[] >> rpt strip_tac >>
-  drule_all static_alloca_items_ALLOCA_exact >> strip_tac >>
+  strip_tac >> drule_all ptr_fresh_layout_representation >>
+  disch_then (qx_choose_then `items` (qx_choose_then `layout` strip_assume_tac)) >>
+  qexists_tac `layout` >> conj_tac >- (first_assum ACCEPT_TAC) >>
+  rpt strip_tac >> drule_all static_alloca_items_ALLOCA_exact >> strip_tac >>
   Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []`
-  >- (gvs[] >> drule_all complete_alloc_positions_with_imports_success >>
+  >- (gvs[] >> drule_all (cj 2 complete_alloc_positions_with_imports_success) >>
       strip_tac >> drule ptr_mk_layout_positions >> strip_tac >>
-      gvs[] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
-  gvs[] >> drule complete_alloc_positions_success >> strip_tac >>
+      simp[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  gvs[] >> drule (cj 2 complete_alloc_positions_success) >> strip_tac >>
   drule ptr_mk_layout_positions >> strip_tac >>
-  gvs[] >> metis_tac[optionTheory.IS_SOME_EXISTS]
+  simp[optionTheory.IS_SOME_EXISTS] >> metis_tac[]
 QED
 
 Theorem ptr_paired_covered_gap:

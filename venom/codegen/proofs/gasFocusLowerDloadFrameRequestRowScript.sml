@@ -107,7 +107,10 @@ Resume ld_focus_frame_request_row[calls]:
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[ld_sync_def] >>
   drule frame_reachable_prov_support >> disch_then drule >> strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (drule_then mp_tac ld_sync_ptr_ok >> simp[fn_ptr_ok_def]) >>
+    (drule_then assume_tac ld_sync_ptr_ok >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >>
+     qpat_assum `MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]` mp_tac >>
+     simp_tac bool_ss [MEM] >> strip_tac >> simp[]) >>
   `~in_revert_forward fn s` by
     (irule active_inst_not_revert_forward >> simp[fn_labels_def] >>
      qexists `inst` >> simp[]) >>

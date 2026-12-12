@@ -97,6 +97,8 @@ Definition gas_shadow_stmt_def:
     AugAssign ty (gas_shadow_target target) op (gas_shadow_expr rhs) /\
   gas_shadow_stmt (Append target rhs) =
     Append (gas_shadow_target target) (gas_shadow_expr rhs) /\
+  gas_shadow_stmt (Extend target rhs) =
+    Extend (gas_shadow_target target) (gas_shadow_expr rhs) /\
   gas_shadow_stmt (AnnAssign name ty rhs) = AnnAssign name ty (gas_shadow_expr rhs)
 End
 

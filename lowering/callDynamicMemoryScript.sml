@@ -55,46 +55,13 @@ Proof
   rpt gen_tac >> strip_tac >>
   `initial_venom_state_rel tops am tx vi` by
     metis_tac[raw_variant_initial_venom_state_rel] >>
-  `~vi.vs_halted` by fs[initial_venom_state_rel_def] >>
   `vi.vs_initial_fmp = fmp /\ vi.vs_fmp = fmp` by
     (qpat_assum `raw_variant fmp vi vs0`
        (mp_tac o AP_TERM ``\st:venom_state. (st.vs_initial_fmp, st.vs_fmp)``
                o REWRITE_RULE [raw_variant_def, gas_variant_def]) >>
      simp[] >> metis_tac[]) >>
-  `blueprint_create_root =
-     (\e. ?ty b s r ks es d.
-       e = Call ty (CreateTarget (CreateFromBlueprint b) s r ks) es d)` by
-    simp[FUN_EQ_THM, blueprint_create_root_def] >>
-  Cases_on `runtime_blueprint_free tops`
-  >- (qspecl_then [`tops`, `rp`, `unit`, `w2n vs0.vs_initial_fmp`,
-                   `am`, `tx`, `fmp`, `vs0`, `vi`]
-        mp_tac lower_vyper_runtime_unit_dynamic_peak_memory_bound >>
-      impl_tac
-      >- (qpat_assum `blueprint_create_root = _`
-            (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-          asm_rewrite_tac[wordsTheory.n2w_w2n] >>
-          qpat_assum `runtime_blueprint_free _`
-            (mp_tac o REWRITE_RULE [runtime_blueprint_free_def]) >> simp[]) >>
-      strip_tac >> metis_tac[raw_reachable_dalloca_headroom_from_peak]) >>
-  `?art. check_contract F am.layouts tx.target [(NONE,tops)] = SOME art` by
-    metis_tac[source_typing_ok_def] >>
-  `?vis mut nr rr name args dflts ret body.
-     MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
-     vis <> Deploy /\
-     (supported_stmts_expr_exists
-        (\e. ?ty b s r ks es d.
-               e = Call ty (CreateTarget (CreateFromBlueprint b) s r ks) es d) body \/
-      EXISTS (supported_expr_exists
-        (\e. ?ty b s r ks es d.
-               e = Call ty (CreateTarget (CreateFromBlueprint b) s r ks) es d)) dflts)` by
-    (qpat_x_assum `~runtime_blueprint_free _` mp_tac >>
-     simp_tac bool_ss [runtime_blueprint_free_def, EVERY_MEM, EXISTS_MEM] >>
-     asm_rewrite_tac[] >> metis_tac[]) >>
-  qspecl_then [`tops`, `rp`, `unit`, `am.layouts`, `tx.target`, `art`]
-    mp_tac lower_vyper_runtime_unit_blueprint_raw_fmp >>
-  (impl_tac >- (asm_rewrite_tac[] >> metis_tac[])) >>
-  disch_then (qspecl_then [`am`, `tx`, `vi`] mp_tac) >>
-  (impl_tac >- asm_rewrite_tac[]) >> simp[]
+  match_mp_tac (Q.INST [`rpolicy` |-> `rp`] lower_vyper_runtime_unit_raw_headroom) >>
+  fs[]
 QED
 
 Theorem call_state_rel_calldata_bound:

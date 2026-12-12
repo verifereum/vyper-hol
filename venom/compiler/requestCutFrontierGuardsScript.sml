@@ -20,7 +20,7 @@ Theorem request_cut_frontier_guards_reloc:
   EVERY wf_function C8.ctx_functions /\ raw_reachable initial C8 fn8 inst8 s8 /\
   inst_shape_ok inst8 /\ inst8.inst_opcode <> DRET /\ ~in_revert_forward fn9 s9 /\
   LENGTH s9.vs_requests <= k /\
-  (!r. MEM r cpl.cp_regions ==> eom <= r.sr_spill_base /\
+  (!r. MEM r cpl.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==> eom <= r.sr_spill_base /\
     r.sr_spill_end <= w2n s9.vs_initial_fmp) /\
   mem_inv (\ctx fn i s. LENGTH s.vs_requests <= k ==> lowered_mem_fact eom ctx fn i s) C7 v7 /\
   (guarded ==> code_end_offset_ok

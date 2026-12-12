@@ -192,7 +192,7 @@ QED
 (* First stop the real supplied path at the cut or its endpoint. If the
    endpoint is reached before the cut, retain only its stopped reachability;
    continue with the original supplied path and its original ghosts. *)
-Theorem row22_replay_initializer:
+Theorem row22_replay_initializer_stopped:
   ^row22_cut_facts ctx fn cut a entry /\
   (!D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[]) (a,Ga,ta) [] (OK u,G,tn)) /\
   (?D explicit marks r H tz.
@@ -200,7 +200,8 @@ Theorem row22_replay_initializer:
     (!t. r = OK t ==> at_point cut t)) ==>
   (?z J tj tags. z.vs_returndata = [] /\
     !D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[]) (a,Ga,ta) tags (Abort Revert_abort z,J,tj)) \/
-  (?w J tj tags. at_point cut w /\ fresh_vars_wrt entry w /\ w.vs_call_ctx = a.vs_call_ctx /\
+  (?w J tj tags. ^row22_stopped ctx fn cut a w /\ at_point cut w /\
+    fresh_vars_wrt entry w /\ w.vs_call_ctx = a.vs_call_ctx /\
     (!id e. FLOOKUP w.vs_allocas id = SOME e ==> id < entry.cs_next_id) /\
     !D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[]) (a,Ga,ta) tags (OK w,J,tj))
 Proof
@@ -228,7 +229,7 @@ Proof
   Cases_on `at_point cut w`
   >- (qpat_assum `!w. _ ==> fresh_vars_wrt entry w /\ _` (qspec_then `w` mp_tac) >>
       impl_tac >- fs[Abbr `P`] >> strip_tac >>
-      disj2_tac >> qexistsl_tac [`w`,`J`,`tj`,`tags`] >> asm_rewrite_tac[]) >>
+      disj2_tac >> qexistsl_tac [`w`,`J`,`tj`,`tags`] >> fs[Abbr `P`]) >>
   `P u` by metis_tac[] >>
   Q.SUBGOAL_THEN `(?z J tj tags. z.vs_returndata = [] /\
      !D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[]) (u,G,tn) tags (Abort Revert_abort z,J,tj)) \/
@@ -244,4 +245,21 @@ Proof
   impl_tac >- fs[Abbr `P`] >> strip_tac >>
   disj2_tac >> qexistsl_tac [`v`,`Kv`,`tk`,`ms`] >> asm_rewrite_tac[] >>
   metis_tac[gas_origin_ptr_path_append, APPEND]
+QED
+
+Theorem row22_replay_initializer:
+  ^row22_cut_facts ctx fn cut a entry /\
+  (!D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[]) (a,Ga,ta) [] (OK u,G,tn)) /\
+  (?D explicit marks r H tz.
+    gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (u with vs_outcomes := [],G,tn) marks (r,H,tz) /\
+    (!t. r = OK t ==> at_point cut t)) ==>
+  (?z J tj tags. z.vs_returndata = [] /\
+    !D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[]) (a,Ga,ta) tags (Abort Revert_abort z,J,tj)) \/
+  (?w J tj tags. at_point cut w /\ fresh_vars_wrt entry w /\ w.vs_call_ctx = a.vs_call_ctx /\
+    (!id e. FLOOKUP w.vs_allocas id = SOME e ==> id < entry.cs_next_id) /\
+    !D. gas_origin_ptr_path (D,0,EMPTY,ctx,fn,[]) (a,Ga,ta) tags (OK w,J,tj))
+Proof
+  BETA_TAC >>
+  disch_then (mp_tac o MATCH_MP (BETA_RULE row22_replay_initializer_stopped)) >>
+  metis_tac[]
 QED

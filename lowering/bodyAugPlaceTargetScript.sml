@@ -467,14 +467,14 @@ Proof
     immutable_root cx t)` suffices_by simp[] >>
   ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
   simp[] >> rpt conj_tac >> rpt gen_tac
-  >- simp[Once evaluate_def, bind_def, get_scopes_def, ignore_bind_def,
+  >- simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, ignore_bind_def,
           type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
-  >- (PairCases_on `p` >> simp[Once evaluate_def] >> strip_tac >>
+  >- (PairCases_on `p` >> simp[Once eval_base_place_eqs, Once evaluate_def] >> strip_tac >>
       drule aug_place_global_immutable_origin >>
       simp[immutable_root_def, target_root_def])
   >> rpt strip_tac >>
   qpat_x_assum `eval_base_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
+  simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, return_def, raise_def, AllCaseEqs()] >>
   strip_tac >> gvs[] >>
   drule aug_place_extend_immutable_origin >> strip_tac >> gvs[] >>
   simp[immutable_root_def, target_root_def] >>
@@ -488,7 +488,8 @@ Theorem aug_place_supported_success_kind:
 Proof
   rpt strip_tac >> Cases_on `p` >> simp[] >>
   qpat_x_assum `eval_target_place _ _ _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  simp[Once eval_target_place_eq, bind_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  rename1 `eval_base_place _ _ _ = (INL pv,_)` >>
   Cases_on `pv` >> gvs[get_place_def, return_def, raise_def] >>
   metis_tac[aug_place_base_immutable_origin]
 QED

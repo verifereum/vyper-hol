@@ -567,15 +567,36 @@ Proof
             alloca_suffix_emit_void])
 QED
 
+Theorem alloca_suffix_mapping_key[local]:
+  (!ce ty e a. k <= a.cs_next_var ==>
+    alloca_suffix k a (SND (cfn ce ty e a))) /\
+  k <= a.cs_next_var ==>
+  alloca_suffix k a (SND (lower_mapping_key cfn cenv kt e a))
+Proof
+  strip_tac >> simp[lower_mapping_key_def] >> IF_CASES_TAC
+  >- (Cases_on `bytestring_literal_hash e` >> simp[] >>
+      irule alloca_suffix_bind_floor >> simp[alloca_suffix_lower_value] >>
+      `!op. compile_bytestring_hash op = compile_keccak256_key op F` by
+        simp[compile_bytestring_hash_def, compile_keccak256_key_def] >>
+      simp[alloca_suffix_keccak_key]) >>
+  simp[alloca_suffix_lower_value]
+QED
+
 Theorem alloca_suffix_get_target_ptr_all[local]:
   (!ce ty e a. k <= a.cs_next_var ==>
     alloca_suffix k a (SND (cfn ce ty e a))) ==>
   !bt a. k <= a.cs_next_var ==>
     alloca_suffix k a (SND (compile_get_target_ptr cfn cenv bt a))
 Proof
-  strip_tac >> measureInduct_on `base_assignment_target_size bt` >>
+  strip_tac >>
+  `!bt a. k <= a.cs_next_var ==>
+     alloca_suffix k a (SND (compile_target_reference cfn cenv bt a))`
+    suffices_by
+      (strip_tac >> rpt strip_tac >> simp[compile_get_target_ptr_def] >>
+       irule alloca_suffix_bind_floor >> simp[]) >>
+  measureInduct_on `base_assignment_target_size bt` >>
   Cases_on `bt` >> rpt strip_tac >>
-  simp[Once compile_get_target_ptr_def]
+  simp[Once compile_target_reference_def]
   >- (rename1 `FLOOKUP cenv.ce_vars id` >>
       Cases_on `FLOOKUP cenv.ce_vars id` >> simp[alloca_suffix_return] >>
       rename1 `FLOOKUP cenv.ce_vars id = SOME vl` >>
@@ -584,27 +605,25 @@ Proof
       Cases_on `FLOOKUP cenv.ce_module_vars nsid` >> simp[alloca_suffix_return] >>
       rename1 `FLOOKUP cenv.ce_module_vars nsid = SOME vl` >>
       Cases_on `vl` >> simp[alloca_suffix_return]) >>
-  irule alloca_suffix_bind_floor >> reverse conj_tac
-  >- (rpt strip_tac >> first_x_assum irule >> simp[]) >>
-  simp[pairTheory.FORALL_PROD] >>
-  map_every qx_gen_tac [`bop`, `locopt`, `ptopt`, `a'`] >> strip_tac
+  (irule alloca_suffix_bind_floor >> reverse conj_tac
+   >- (rpt strip_tac >> first_x_assum irule >> simp[])) >>
+  simp_tac bool_ss [pairTheory.FORALL_PROD, pairTheory.UNCURRY,
+                    pairTheory.FST, pairTheory.SND, LET_THM] >>
+  map_every qx_gen_tac [`bop`, `locopt`, `ptopt`, `ancestors`, `a'`] >> strip_tac
   >~ [`emit_op ADD _`]
-  >- (rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
-           simp[alloca_suffix_emit_op, alloca_suffix_return])) >>
+  >- (irule alloca_suffix_bind_floor >> simp[alloca_suffix_emit_op]) >>
   namedCases_on `ptopt` ["", "pt"] >> simp[]
   >- (rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
            simp[alloca_suffix_lower_value, alloca_suffix_array_subscript,
                 alloca_suffix_ptr_load, alloca_suffix_return])) >>
   Cases_on `pt` >> simp[]
   >- (rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
-           simp[alloca_suffix_lower_value, alloca_suffix_mapping_subscript,
-                alloca_suffix_return]) >>
-      IF_CASES_TAC >> simp[alloca_suffix_keccak_key, alloca_suffix_return] >>
-      rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
-           simp[alloca_suffix_mapping_subscript, alloca_suffix_return])) >>
+           simp[alloca_suffix_mapping_key, alloca_suffix_mapping_subscript])) >>
+  rename1 `type_CASE ty _ _ _ _ _ _` >> Cases_on `ty` >>
+  simp[compile_tuple_subscript_def] >>
   rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
-       simp[alloca_suffix_lower_value, alloca_suffix_array_subscript,
-            alloca_suffix_ptr_load, alloca_suffix_return])
+       simp[alloca_suffix_emit_op, alloca_suffix_lower_value,
+            alloca_suffix_array_subscript, alloca_suffix_ptr_load])
 QED
 
 Theorem alloca_suffix_dynarray_pop[local]:
@@ -805,16 +824,8 @@ Proof
   simp[alloca_suffix_snapshot_vv, alloca_suffix_return, COND_RATOR,
        COND_RAND] >>
   rpt strip_tac >> Cases_on `place_type cenv be`
-  >- (simp[] >>
-      rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
-           simp[alloca_suffix_lower_value, alloca_suffix_mapping_subscript,
-                alloca_suffix_snapshot_vv, alloca_suffix_keccak_key,
-                alloca_suffix_return]) >>
-      rpt strip_tac >> IF_CASES_TAC >>
-      simp[alloca_suffix_keccak_key, alloca_suffix_return] >>
-      rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>
-           simp[alloca_suffix_mapping_subscript,
-                alloca_suffix_keccak_key, alloca_suffix_return])) >>
+  >- (simp[] >> rpt (rpt strip_tac >> irule alloca_suffix_bind_floor >>
+                    simp[alloca_suffix_mapping_key, alloca_suffix_mapping_subscript])) >>
   rename1 `ValPT bt` >> Cases_on `bt` >>
   simp[compile_tuple_subscript_def] >>
   rpt (rpt strip_tac >> simp[] >> irule alloca_suffix_bind_floor >>

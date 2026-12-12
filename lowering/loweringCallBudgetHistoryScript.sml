@@ -63,6 +63,83 @@ Definition lower_event_allocates_def:
   (lower_event_allocates (BudgetReturn n p i f ret se sb q) <=> F)
 End
 
+Definition extend_window_targets_def:
+  extend_window_targets i =
+    case i.inst_opcode of
+      JMP => get_successors i
+    | JNZ => get_successors (i with inst_operands := DROP 1 i.inst_operands)
+    | DJMP => get_successors (i with inst_operands := DROP 1 i.inst_operands)
+    | _ => []
+End
+
+Definition extend_restore_ok_def:
+  extend_restore_ok bbs b0 a mids bk r <=>
+    MEM b0 bbs /\ MEM bk bbs /\ EVERY (\bb. MEM bb bbs) mids /\
+    a < LENGTH b0.bb_instructions /\ r < LENGTH bk.bb_instructions /\
+    let alloc = EL a b0.bb_instructions in
+    let restore = EL r bk.bb_instructions in
+    let targets = bk.bb_label INSERT set (MAP (\bb. bb.bb_label) mids) in
+    let tail = DROP (SUC a) b0.bb_instructions in
+    let prefix = TAKE r bk.bb_instructions in
+    let between =
+      if b0 = bk then TAKE (r - SUC a) tail
+      else tail ++ FLAT (MAP (\bb. bb.bb_instructions) mids) ++ prefix
+    in
+      (?v. alloc.inst_opcode = DALLOCA /\ alloc.inst_outputs = [v] /\
+        restore.inst_opcode = SETFMP /\ restore.inst_operands = [Var v] /\
+        EVERY (\i. ~MEM v i.inst_outputs /\
+          ~MEM i.inst_opcode
+            [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+             INVOKE; RET; DRET; RETFMP; SETFMP; GETFMP; MEMTOP; PHI]) between) /\
+      EVERY (\i. ~MEM i.inst_opcode [JMP; JNZ; DJMP])
+        (if b0 = bk then between else prefix) /\
+      (if b0 = bk then mids = [] /\ a < r
+       else
+         b0.bb_label NOTIN targets /\ ~MEM (HD bbs) (bk::mids) /\
+         EVERY (\i. EVERY (\lbl. lbl IN targets) (extend_window_targets i)) tail /\
+         EVERY (\bb. EVERY (\i. EVERY (\lbl. lbl IN targets)
+           (extend_window_targets i)) bb.bb_instructions) mids /\
+         EVERY (\i. EVERY (\lbl. lbl NOTIN targets) (extend_window_targets i))
+           (TAKE a b0.bb_instructions) /\
+         (!bb. MEM bb bbs /\ ~MEM bb (b0::mids) ==>
+           EVERY (\i. EVERY (\lbl. lbl NOTIN targets) (extend_window_targets i))
+             bb.bb_instructions))
+End
+
+Definition extend_dalloca_window_def:
+  extend_dalloca_window fn i s <=>
+    ?b0 mids bk r.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME b0 /\
+      get_instruction b0 s.vs_inst_idx = SOME i /\
+      extend_restore_ok fn.fn_blocks b0 s.vs_inst_idx mids bk r
+End
+
+Definition lower_event_sets_fmp_def:
+  (lower_event_sets_fmp (BudgetStep n p i f r q) <=>
+    i.inst_opcode = SETFMP) /\
+  (lower_event_sets_fmp (BudgetCall n p i fn cs q) <=> F) /\
+  (lower_event_sets_fmp (BudgetReturn n p i f ret se sb q) <=> F)
+End
+
+Definition lower_history_restored_def:
+  lower_history_restored h a r <=>
+    a < r /\ r < LENGTH h /\
+    ?ap ai af at aq rp ri rf rt rq.
+      EL a h = BudgetStep a ap ai af (OK at) aq /\
+      ai.inst_opcode = DALLOCA /\
+      EL r h = BudgetStep r rp ri rf (OK rt) rq /\
+      ri.inst_opcode = SETFMP /\
+      rp.bp_fn = ap.bp_fn /\ rp.bp_stack = ap.bp_stack /\
+      eval_operands ri.inst_operands rp.bp_state = SOME [ap.bp_state.vs_fmp] /\
+      rt.vs_fmp = ap.bp_state.vs_fmp /\ rq.bp_state.vs_fmp = ap.bp_state.vs_fmp /\
+      !j. a < j /\ j < r ==>
+        ?jp ji jf jt jq.
+          EL j h = BudgetStep j jp ji jf (OK jt) jq /\
+          ~lower_event_allocates (EL j h) /\
+          ~lower_event_consumes (EL j h) /\
+          ~lower_event_sets_fmp (EL j h)
+End
+
 Definition lower_history_count_def:
   lower_history_count h = LENGTH (FILTER lower_event_consumes h)
 End
@@ -78,24 +155,20 @@ Definition lower_alloc_record_def:
       w2n sz <= 2 ** 255 + 2 ** 64
 End
 
-(* Pairing is injective on completed allocations, chronological, and has
- * at most one trailing pending allocation. The current unexecuted
- * DALLOCA is handled separately by lower_history_current below.
- * Completed pairs additionally expose actual same-site operand geometry
- * and an interval with no nested call/effect/allocation. The CopyOf
- * allocation is CREATE extent+21w; blueprint uses that extent unchanged.
- * Pending-site source argument bounds remain local supplier obligations.
- * No SETFMP condition: this works before/after the P7 removal.
- *)
+(* Completed allocations either charge a consuming instruction or restore
+ * the pointer that preceded the allocation. At most one allocation is
+ * pending, and every recorded SETFMP has a matching allocation. *)
 Definition lower_history_pairs_def:
   lower_history_pairs h pair <=>
     (!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
       ((a < pair a /\ pair a < LENGTH h /\
         lower_event_consumes (EL (pair a) h)) \/
+       lower_history_restored h a (pair a) \/
        (pair a = LENGTH h /\
         !j. a < j /\ j < LENGTH h ==>
           ~lower_event_allocates (EL j h) /\
-          ~lower_event_consumes (EL j h)))) /\
+          ~lower_event_consumes (EL j h) /\
+          ~lower_event_sets_fmp (EL j h)))) /\
     (!a b. a < LENGTH h /\ b < LENGTH h /\
       lower_event_allocates (EL a h) /\
       lower_event_allocates (EL b h) /\
@@ -106,7 +179,7 @@ Definition lower_history_pairs_def:
       lower_event_allocates (EL b h) /\
       pair a = LENGTH h /\ pair b = LENGTH h ==> a = b) /\
     (!a. a < LENGTH h /\ lower_event_allocates (EL a h) /\
-      pair a < LENGTH h ==>
+      pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h) ==>
       ?fn ai pre op sz post ap af aq ep ei ef et eq ws.
         lower_alloc_record h a fn ai pre op sz post /\
         EL a h = BudgetStep a ap ai af (OK post) aq /\
@@ -117,7 +190,8 @@ Definition lower_history_pairs_def:
           ?jp ji jf jt jq.
             EL j h = BudgetStep j jp ji jf (OK jt) jq /\
             ~lower_event_consumes (EL j h) /\
-            ~lower_event_allocates (EL j h)) /\
+            ~lower_event_allocates (EL j h) /\
+            ~lower_event_sets_fmp (EL j h)) /\
         ((sz = n2w (LENGTH pre.vs_call_ctx.cc_calldata) /\
           ?g addr v ro rz.
             (ei.inst_opcode = CALL /\
@@ -128,17 +202,23 @@ Definition lower_history_pairs_def:
            ((ei.inst_opcode = CREATE /\ ws = [v; offset; len]) \/
             (ei.inst_opcode = CREATE2 /\ ws = [v; offset; len; salt])) /\
            ((offset = pre.vs_fmp /\ sz = len) \/
-            (offset = pre.vs_fmp + 21w /\ sz = len + 21w)))))
+            (offset = pre.vs_fmp + 21w /\ sz = len + 21w))))) /\
+    (!r. r < LENGTH h /\ lower_event_sets_fmp (EL r h) ==>
+      ?a. pair a = r /\ lower_history_restored h a r)
 End
 
 Definition lower_history_current_def:
   lower_history_current h pair q <=>
-    (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
-      (!op sz. i.inst_operands = [op] /\
-        eval_operand op q.bp_state = SOME sz ==>
-        w2n sz <= 2 ** 255 + 2 ** 64) /\
+    !i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
       !a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
-        pair a < LENGTH h)
+        pair a < LENGTH h
+End
+
+Definition lower_history_current_size_ok_def:
+  lower_history_current_size_ok q <=>
+    !i op sz. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA /\
+      i.inst_operands = [op] /\ eval_operand op q.bp_state = SOME sz ==>
+      w2n sz <= 2 ** 255 + 2 ** 64
 End
 
 (* checked=F gives the actual frame traversal, with no memory/pointer
@@ -359,11 +439,11 @@ val call_budget_headers = [
       (if lower_event_consumes e then SUC remaining else remaining) = k``),
   ("lower_budget_pairs_count",
    ``!h pair.
-    lower_history_pairs h pair ==>
+    EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair ==>
     LENGTH (FILTER lower_event_allocates h) <= SUC (lower_history_count h)``),
   ("lower_budget_completed_pairs_count",
    ``!h pair q.
-    lower_history_pairs h pair /\ lower_history_current h pair q ==>
+    EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q ==>
     LENGTH (FILTER (\a. lower_event_allocates (EL a h) /\
       pair a < LENGTH h) (GENLIST I (LENGTH h))) <= lower_history_count h /\
     (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
@@ -845,26 +925,50 @@ Proof
   metis_tac[CARD_LIST_TO_SET, LESS_EQ_TRANS]
 QED
 
+Theorem lower_history_pair_consumes:
+  EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\
+  a < LENGTH h /\ lower_event_allocates (EL a h) /\ pair a < LENGTH h ==>
+  lower_event_consumes (EL (pair a) h)
+Proof
+  strip_tac >>
+  qpat_x_assum `lower_history_pairs h pair`
+    (qspec_then `a` mp_tac o CONJUNCT1 o
+     REWRITE_RULE [lower_history_pairs_def]) >>
+  simp[] >> strip_tac >>
+  gs[lower_history_restored_def] >>
+  qpat_x_assum `EVERY _ h` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  disch_then (qspec_then `pair a` mp_tac) >>
+  simp[lower_event_sets_fmp_def]
+QED
+
 Theorem lower_budget_pairs_count:
   !h pair.
-    lower_history_pairs h pair ==>
+    EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair ==>
     LENGTH (FILTER lower_event_allocates h) <= SUC (lower_history_count h)
 Proof
-  rpt gen_tac >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac kall_tac)) o
-    REWRITE_RULE [lower_history_pairs_def]) >>
+  rpt gen_tac >> strip_tac >>
   qabbrev_tac `allocs = FILTER (\a. lower_event_allocates (EL a h))
     (GENLIST I (LENGTH h))` >>
   qabbrev_tac `effects = FILTER (\a. lower_event_consumes (EL a h))
     (GENLIST I (LENGTH h)) ++ [LENGTH h]` >>
   `ALL_DISTINCT allocs` by
     simp[Abbr`allocs`, FILTER_ALL_DISTINCT, ALL_DISTINCT_GENLIST] >>
+  `!a. a < LENGTH h /\ lower_event_allocates (EL a h) ==>
+       pair a = LENGTH h \/ pair a < LENGTH h` by
+    (qpat_assum `lower_history_pairs h pair`
+       (mp_tac o CONJUNCT1 o REWRITE_RULE [lower_history_pairs_def]) >>
+     simp[lower_history_restored_def] >> metis_tac[]) >>
   `INJ pair (set allocs) (set effects)` by
     (simp_tac (srw_ss())
        [INJ_DEF, Abbr`allocs`, Abbr`effects`, MEM_FILTER, MEM_GENLIST] >>
+     conj_tac
+     >- (qx_gen_tac `a` >> strip_tac >>
+         metis_tac[lower_history_pair_consumes]) >>
      rpt strip_tac >>
-     metis_tac[prim_recTheory.LESS_REFL]) >>
+     qpat_x_assum `lower_history_pairs h pair`
+       (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac kall_tac) o
+        CONJUNCT2 o REWRITE_RULE [lower_history_pairs_def]) >>
+     metis_tac[]) >>
   qspecl_then [`pair`, `allocs`, `effects`] mp_tac lower_budget_inj_list_length >>
   simp[Abbr`allocs`, Abbr`effects`, lower_budget_filter_indices_length,
        lower_history_count_def]
@@ -873,15 +977,15 @@ QED
 Theorem lower_budget_paired_alloc_count:
   lower_history_pairs h pair ==>
   LENGTH (FILTER (\a. lower_event_allocates (EL a h) /\
-    pair a < LENGTH h) (GENLIST I (LENGTH h))) <= lower_history_count h
+    pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h)) (GENLIST I (LENGTH h))) <= lower_history_count h
 Proof
   strip_tac >>
   qpat_x_assum `lower_history_pairs h pair`
-    (CONJUNCTS_THEN2 assume_tac
-      (CONJUNCTS_THEN2 assume_tac kall_tac) o
-      REWRITE_RULE [lower_history_pairs_def]) >>
+    (assume_tac o CONJUNCT1 o CONJUNCT2 o
+     REWRITE_RULE [lower_history_pairs_def]) >>
   qabbrev_tac `allocs = FILTER (\a. lower_event_allocates (EL a h) /\
-    pair a < LENGTH h) (GENLIST I (LENGTH h))` >>
+    pair a < LENGTH h /\ lower_event_consumes (EL (pair a) h))
+    (GENLIST I (LENGTH h))` >>
   qabbrev_tac `effects = FILTER (\a. lower_event_consumes (EL a h))
     (GENLIST I (LENGTH h))` >>
   `ALL_DISTINCT allocs` by
@@ -889,8 +993,7 @@ Proof
   `INJ pair (set allocs) (set effects)` by
     (simp_tac (srw_ss())
        [INJ_DEF, Abbr`allocs`, Abbr`effects`, MEM_FILTER, MEM_GENLIST] >>
-     rpt strip_tac >>
-     metis_tac[prim_recTheory.LESS_REFL]) >>
+     metis_tac[]) >>
   qspecl_then [`pair`, `allocs`, `effects`] mp_tac lower_budget_inj_list_length >>
   simp[Abbr`allocs`, Abbr`effects`, lower_budget_filter_indices_length,
        lower_history_count_def]
@@ -898,15 +1001,20 @@ QED
 
 Theorem lower_budget_completed_pairs_count:
   !h pair q.
-    lower_history_pairs h pair /\ lower_history_current h pair q ==>
+    EVERY (\e. ~lower_event_sets_fmp e) h /\ lower_history_pairs h pair /\ lower_history_current h pair q ==>
     LENGTH (FILTER (\a. lower_event_allocates (EL a h) /\
       pair a < LENGTH h) (GENLIST I (LENGTH h))) <= lower_history_count h /\
     (!i. active_inst q.bp_fn i q.bp_state /\ i.inst_opcode = DALLOCA ==>
       LENGTH (FILTER lower_event_allocates h) <= lower_history_count h)
 Proof
   rpt gen_tac >> strip_tac >>
-  drule lower_budget_paired_alloc_count >> strip_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
+  drule lower_budget_paired_alloc_count >>
+  `FILTER (\a. lower_event_allocates (EL a h) /\ pair a < LENGTH h /\
+                 lower_event_consumes (EL (pair a) h)) (GENLIST I (LENGTH h)) =
+   FILTER (\a. lower_event_allocates (EL a h) /\ pair a < LENGTH h)
+     (GENLIST I (LENGTH h))` by
+    (rw[FILTER_EQ, MEM_GENLIST] >> metis_tac[lower_history_pair_consumes]) >>
+  simp[] >> strip_tac >> rpt strip_tac >>
   `FILTER (\a. lower_event_allocates (EL a h) /\ pair a < LENGTH h)
      (GENLIST I (LENGTH h)) =
    FILTER (\a. lower_event_allocates (EL a h)) (GENLIST I (LENGTH h))` by

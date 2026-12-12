@@ -3850,11 +3850,11 @@ Proof
 QED
 
 Theorem prefix_spill_wf_front_after_initial_prefix[local]:
-  !xs ys source initial_fmp lo.
+  !xs ys source initial_fmp lo bound.
     ys <> [] /\
-    prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp::(xs ++ ys))) source ==>
+    prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp bound::(xs ++ ys))) source ==>
     prefix_spill_wf initial_fmp lo xs
-      (apply_prefix_op initial_fmp lo SOInitialFmp source)
+      (apply_prefix_op initial_fmp lo (SOInitialFmp bound) source)
 Proof
   rpt strip_tac >>
   `FRONT (xs ++ ys) = xs ++ FRONT ys` by
@@ -3863,18 +3863,18 @@ Proof
   qpat_x_assum `prefix_spill_wf _ _ (FRONT _) _` mp_tac >>
   rewrite_tac[FRONT_DEF] >> ASM_REWRITE_TAC[] >>
   strip_tac >>
-  qpat_x_assum `prefix_spill_wf _ _ (SOInitialFmp::_) _` mp_tac >>
+  qpat_x_assum `prefix_spill_wf _ _ (SOInitialFmp bound::_) _` mp_tac >>
   simp[Once prefix_spill_wf_def, prefix_spill_wf_append]
 QED
 
 Theorem do_swap_initial_fmp_front_transport:
-  !dist source target ops target' initial_fmp lo.
+  !dist source target ops target' initial_fmp lo bound.
     do_swap dist target = (ops,target') /\
     dist < LENGTH target.ps_stack /\
     spill_alloc_layout_wf target.ps_alloc target.ps_spilled /\
     ALL_DISTINCT target.ps_stack /\
     DISJOINT (set target.ps_stack) (FDOM target.ps_spilled) /\
-    prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp::ops)) source ==>
+    prefix_spill_wf initial_fmp lo (FRONT (SOInitialFmp bound::ops)) source ==>
     prefix_spill_wf initial_fmp lo ops target
 Proof
   rpt gen_tac >> strip_tac >>
@@ -3888,7 +3888,7 @@ Proof
   `prefix_spill_wf initial_fmp lo
      (MAP SOSpill (FST (spill_alloc_n [] target.ps_alloc
        (top_n (dist + 1) target.ps_stack))))
-     (apply_prefix_op initial_fmp lo SOInitialFmp source)` by
+     (apply_prefix_op initial_fmp lo (SOInitialFmp bound) source)` by
     (irule prefix_spill_wf_front_after_initial_prefix >>
      qexists `
        [SORestore (HD (FST (spill_alloc_n [] target.ps_alloc
@@ -3903,7 +3903,7 @@ Proof
   qabbrev_tac `items = top_n (dist + 1) target.ps_stack` >>
   qabbrev_tac `offsets = FST (spill_alloc_n [] target.ps_alloc items)` >>
   `prefix_spill_wf initial_fmp lo (MAP SOSpill offsets)
-     (apply_prefix_op initial_fmp lo SOInitialFmp source)` by
+     (apply_prefix_op initial_fmp lo (SOInitialFmp bound) source)` by
     metis_tac[] >>
   `EVERY (\off. off < dimword(:256)) offsets` by
     metis_tac[prefix_spill_wf_map_spill_bounds] >>

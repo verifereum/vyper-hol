@@ -204,12 +204,12 @@ Proof
       Cases_on `supported_target_info tops bindings target` >- gvs[] >>
       irule (cj 2 supported_target_info_no_name_root) >>
       qexistsl [`bindings`, `tops`] >> simp[])
-  >~ [`supported_append_target tops target`]
-  >- (Cases_on `target` >> gvs[supported_append_target_def,
-                                supported_expr_exists_def] >>
-      gvs[supported_target_exists_indices, target_indices_def,
-          EVERY_MEM, EXISTS_MEM] >>
-      metis_tac[supported_pure_no_name_root])
+  >>~- ([`supported_append_target tops target`],
+        Cases_on `target` >> gvs[supported_append_target_def,
+                                 supported_expr_exists_def] >>
+        gvs[supported_target_exists_indices, target_indices_def,
+            EVERY_MEM, EXISTS_MEM] >>
+        metis_tac[supported_pure_no_name_root])
   >~ [`supported_assert_exists p reason`]
   >- (Cases_on `reason` >>
       gvs[supported_assert_reason_def, supported_assert_exists_def,

@@ -10,6 +10,8 @@ Ancestors
   lowerDloadLifetime lowerDloadRelocation lowerDloadOwnership
   lowerDloadObservationBounds lowerDloadTargetGeometry lowerDloadPtrDalloca
   lowerDloadProvenanceSupport lowerDloadOpaqueExecution lowerDloadFrameCertificate
+  lowerDloadReachableDiscipline lowerDloadSourceInterface fmpRestoreEraseProps
+  fmpRestoreRuntime contextActiveInstProps
   lowerDloadAllocation lowerDloadDefs ptrDiscipline o1PassContract codegenRel
   venomExecSemantics venomState venomInst list finite_map pred_set arithmetic words
 
@@ -84,11 +86,10 @@ Proof
   rpt strip_tac >> eq_tac >> rpt strip_tac >> fs[]
 QED
 
-(* The target frontier sits at or below the free memory pointer at a
-   DALLOCA: the source's headroom covers every scratch site the target
+(* When the source allocates dynamically, its headroom covers every scratch site the target
    charged, and the source's ALLOCA sites lie below its initial free
    memory pointer. *)
-Theorem ld_normal_dalloca_frontier[local]:
+Theorem ld_normal_dynamic_frontier[local]:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
@@ -97,7 +98,7 @@ Theorem ld_normal_dalloca_frontier[local]:
     CARD A <= LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g)))
     (A::suspended) (fn::MAP (\f. f.cf_fn) stk) /\
   (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\
-  i.inst_opcode = DALLOCA /\
+  ctx_has_dalloca CS /\
   ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
     astk live keys d A suspended gstk f ==>
   t.vs_alloca_next <= w2n s.vs_fmp
@@ -108,13 +109,6 @@ Proof
     (drule ld_normal_data_geometry >> simp[]) >>
   `t.vs_alloca_next <= s.vs_alloca_next + 32 * ctx_dload_count CS` by
     (drule_all ld_charged_frontier_budget >> simp[]) >>
-  `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
-  `MEM i (fn_insts fn)` by
-    (drule ld_annotated_active_inst >>
-     simp[contextCodegenRelTheory.active_inst_def, fn_insts_def,
-          o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `ctx_has_dalloca CS` by
-    (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
   `allocas_below_fmp s` by
     (drule ld_annotated_erasure >> strip_tac >>
      qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
@@ -149,8 +143,12 @@ Theorem ld_normal_dalloca_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
+  `ctx_has_dalloca CS` by
+    (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
+     metis_tac[ld_annotated_fn_member, ld_annotated_active_inst,
+               active_inst_mem_fn_insts]) >>
   `t.vs_alloca_next <= w2n s.vs_fmp` by
-    (irule ld_normal_dalloca_frontier >> metis_tac[]) >>
+    (drule_all ld_normal_dynamic_frontier >> simp[]) >>
   `!op. MEM op i.inst_operands ==>
     (!v. op = Var v ==> v IN U) /\
     ld_op_prov AG op = NONE /\ op_taint tn op = {}` by
@@ -253,3 +251,66 @@ Resume ld_normal_dalloca_backward[fields]:
 QED
 
 Finalise ld_normal_dalloca_backward
+
+Theorem ld_normal_restore_backward:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
+  mem_inv dload_headroom_ok CS vs0 /\
+  callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
+  LIST_REL (\A g. FINITE A /\
+    CARD A <= LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g)))
+    (A::suspended) (fn::MAP (\f. f.cf_fn) stk) /\
+  (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\ opaque_use_ok fn /\
+  U = {v | v IN V /\ ~retpc_var fn v} /\
+  (!v. MEM (Var v) i.inst_operands ==> v IN V) /\
+  i.inst_opcode = SETFMP /\
+  ld_normal_data CS fn V U lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  step_inst fuel CT i t = OK t' ==>
+  ?s'. step_inst fuel CS i s = OK s' /\
+    ld_normal_data CS fn V U lo E L H AP BP
+      (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+      (step_taint i s s' tn) (step_taint i t t' un) s' t'
+      astk live keys d A suspended gstk f
+Proof
+  strip_tac >>
+  `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
+  `MEM i (fn_insts fn)` by metis_tac[ld_annotated_active_inst, active_inst_mem_fn_insts] >>
+  `pre_fmp_syntax_ok fn` by metis_tac[ld_fn_ptr_excluded_opcodes] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `MEM alloc (fn_insts fn)` by
+    (qpat_assum `FILTER _ _ = [alloc]` (mp_tac o AP_TERM ``MEM (alloc:instruction)``) >>
+     simp[MEM_FILTER]) >>
+  `ctx_has_dalloca CS` by (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
+  `t.vs_alloca_next <= w2n s.vs_fmp` by
+    (drule_all ld_normal_dynamic_frontier >> simp[]) >>
+  `ld_op_prov AG (Var v) = NONE` by
+    (simp[ld_op_prov_def] >>
+     drule ld_annotated_dalloca_unselected >>
+     disch_then (qspec_then `v` (irule o CONJUNCT1)) >> rpt strip_tac >>
+     rename1 `MEM a (fn_insts fn)` >>
+     `MEM a (FILTER (\a. MEM v a.inst_outputs) (fn_insts fn))` by simp[MEM_FILTER] >>
+     pop_assum mp_tac >> asm_rewrite_tac[] >> simp[] >> metis_tac[]) >>
+  `op_taint tn (Var v) = {}` by
+    (drule_all ld_annotated_taint_ok >> simp[taint_ok_def]) >>
+  `~retpc_var fn v` by
+    (irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >> simp[]) >>
+  `ld_owned_vars U E AG BH tn un s t /\ ld_shared_state tn un s t` by
+    (drule ld_normal_data_frame >> simp[ld_frame_data_def]) >>
+  `lookup_var v s = lookup_var v t` by
+    (mp_tac (Q.INST [`op` |-> `Var v`, `V` |-> `U`, `AH` |-> `BH`]
+       ld_owned_operand_clean) >> simp[eval_operand_def]) >>
+  `s.vs_fmp = t.vs_fmp` by fs[ld_shared_state_def] >>
+  `i.inst_opcode <> INVOKE` by simp[] >>
+  `!base post. step_inst_base i base = OK post <=>
+    ?w. lookup_var v base = SOME w /\ post = base with vs_fmp := w` by
+    metis_tac[setfmp_var_execution] >>
+  `?w. lookup_var v t = SOME w /\ t' = t with vs_fmp := w` by
+    fs[step_inst_non_invoke] >>
+  qpat_x_assum `t' = _` SUBST_ALL_TAC >>
+  qexists_tac `s with vs_fmp := w` >>
+  conj_tac >- (simp[step_inst_non_invoke, setfmp_var_execution]) >>
+  qpat_x_assum `U = _` SUBST_ALL_TAC >>
+  simp[setfmp_var_taint, ld_step_prov_def, ld_set_prov_def, DRESTRICT_UNIV] >>
+  irule ld_normal_data_fmp_region >> fs[] >> rpt strip_tac >> decide_tac
+QED

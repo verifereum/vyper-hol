@@ -766,8 +766,10 @@ Definition step_inst_base_def:
 
     | INITIAL_FMP =>
         (case (inst.inst_operands, inst.inst_outputs) of
-          ([], [out]) => OK (update_var out s.vs_initial_fmp s)
-        | _ => Error "initial_fmp requires no operands and one output")
+          ([Lit bound], [out]) =>
+            OK (update_var out
+              (n2w (initial_fmp_value (w2n s.vs_initial_fmp) (w2n bound))) s)
+        | _ => Error "initial_fmp requires one literal operand and one output")
 
     (* Lowered explicit-base bump arithmetic; deliberately FMP-independent. *)
     | BUMP =>

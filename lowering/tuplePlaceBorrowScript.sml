@@ -17,15 +17,15 @@ Theorem tuple_place_supported_target_scopes:
     eval_base_place cx bt es = (res,ee) ==> ee.scopes = es.scopes
 Proof
   measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt` >> rpt gen_tac
-  >- (simp[Once evaluate_def, get_scopes_def, bind_def, ignore_bind_def,
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, get_scopes_def, bind_def, ignore_bind_def,
            type_check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[])
-  >- (PairCases_on `p` >> simp[Once evaluate_def] >>
+  >- (PairCases_on `p` >> simp[Once eval_base_place_eqs, Once evaluate_def] >>
       metis_tac[lookup_global_scopes])
   >- (qpat_x_assum `!y. _` (qspec_then `b` mp_tac) >>
       simp[vyperASTTheory.expr_size_def] >> strip_tac >> rpt strip_tac >>
       qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
       strip_tac >> gvs[supportedExprsTheory.target_indices_def] >>
       imp_res_tac read_result_state >> imp_res_tac extend_place_state >>
       imp_res_tac (REWRITE_RULE [expr_has_effect_def]
@@ -36,7 +36,7 @@ Proof
   >> (qpat_x_assum `!y. _` (qspec_then `b` mp_tac) >>
       simp[vyperASTTheory.expr_size_def] >> strip_tac >> rpt strip_tac >>
       qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
       strip_tac >> gvs[supportedExprsTheory.target_indices_def] >>
       imp_res_tac extend_place_state >>
       rpt (qpat_x_assum `_ = _ with storage_trace := _` (fn th => ONCE_REWRITE_TAC [th])) >>
@@ -176,14 +176,14 @@ Theorem typed_tuple_local_target_entry:
     lookup_scopes id ee.scopes = lookup_scopes id es.scopes
 Proof
   measureInduct_on `base_assignment_target_size t` >> Cases_on `t` >> rpt gen_tac
-  >- (simp[Once evaluate_def, bind_def, get_scopes_def, type_check_def,
+  >- (simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, get_scopes_def, type_check_def,
            assert_def, ignore_bind_def, return_def, raise_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[])
-  >- (PairCases_on `p` >> simp[Once evaluate_def] >> metis_tac[lookup_global_scopes])
+  >- (PairCases_on `p` >> simp[Once eval_base_place_eqs, Once evaluate_def] >> metis_tac[lookup_global_scopes])
   >- (qpat_x_assum `!y. _` (qspec_then `b` mp_tac) >> simp[expr_size_def] >>
       strip_tac >> rpt strip_tac >> fs[type_place_target_SubscriptTarget] >>
       qpat_x_assum `eval_base_place _ (SubscriptTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
       strip_tac >> gvs[] >> imp_res_tac read_result_state >> imp_res_tac extend_place_state >>
       imp_res_tac (cj 1 typed_expr_tuple_local_no_write) >>
       imp_res_tac eval_expr_unwritten_local >>
@@ -192,7 +192,7 @@ Proof
   >- (qpat_x_assum `!y. _` (qspec_then `b` mp_tac) >> simp[expr_size_def] >>
       strip_tac >> rpt strip_tac >> fs[type_place_target_AttributeTarget] >>
       qpat_x_assum `eval_base_place _ (AttributeTarget _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
+      simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, AllCaseEqs(), return_def, raise_def] >>
       strip_tac >> gvs[] >> imp_res_tac extend_place_state >>
       qpat_x_assum `ee = _` SUBST1_TAC >> simp[] >>
       first_x_assum drule_all >> simp[])

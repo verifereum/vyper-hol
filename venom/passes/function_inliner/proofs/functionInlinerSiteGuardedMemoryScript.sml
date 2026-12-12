@@ -1,10 +1,11 @@
 Theory functionInlinerSiteGuardedMemory
 Ancestors
-  functionInlinerSiteGuard functionInlinerSiteGuardedOffsets
+  functionInlinerSiteGuard functionInlinerSiteGuardedOffsets functionInlinerSiteShape
+  functionInlinerContract
   frameActivationSeparation ctxLookupAgreeHelpers
   frameAllocationOwnership fmpStageReclaimSound
   allocaBudgetProps allocaFrontierBound venomMemProps venomMemDefs
-  fmpStageFmpStepsDallocaExec lowerDloadLifetime rawReachableFmp
+  fmpStageDallocaInput lowerDloadLifetime rawReachableFmp
   taintAgree venomRetProps o1FrameLockstep
   o1PassContract contextCodegenRel venomExecProofs venomExecSemantics
   venomState venomInst unitTransformDefs ptrDiscipline words arithmetic list
@@ -137,11 +138,26 @@ Theorem guarded_memory_return_fields[local]:
 Proof
   strip_tac >>
   `ret.iret_adopt_fmp = NONE` by
-    (drule (CONJUNCT1 run_defs_adopt_fmp_none) >> fs[pre_fmp_opcode_def]) >>
+    (drule (CONJUNCT1 run_defs_adopt_fmp_none) >> fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   drule return_bind_allocation_frame >> strip_tac >> simp[] >>
   drule bind_outputs_initial_fmp >>
   drule ptrDisciplineEmptyTaintTheory.bind_outputs_allocation_frame >>
   simp[adopt_return_fmp_def]
+QED
+
+Theorem guarded_memory_active_pre_fmp[local]:
+  guarded_frame_reachable vs C stk PG G tn fn inst s /\
+  inliner_shape_ok C /\ fmp_free_ctx C /\
+  EVERY (\fn. EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions ==> pre_fmp_opcode inst.inst_opcode
+Proof
+  strip_tac >>
+  `ctx_wf C /\ EVERY wf_function C.ctx_functions` by
+    metis_tac[inliner_shape_ctx_wf, inliner_shape_context_functions] >>
+  drule guarded_frame_reachable_plain >> strip_tac >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+  `inst.inst_opcode <> SETFMP` by metis_tac[raw_prefix_no_setfmp] >>
+  metis_tac[inl_guarded_active_pre_fmp]
 QED
 
 (* Save each caller's bounds at call time. On return the allocator fields
@@ -149,6 +165,9 @@ QED
 Theorem guarded_frame_reachable_memory_bounds[local]:
   !vs C stk PG G tn fn inst s.
     guarded_frame_reachable vs C stk PG G tn fn inst s ==>
+    inliner_shape_ok C /\
+    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+      (reachable_ctx C).ctx_functions /\
     fmp_free_ctx C /\ vs.vs_allocas = FEMPTY /\ vs.vs_fmp = vs.vs_initial_fmp ==>
     guarded_memory_frame vs.vs_alloca_next PG G s /\
     EVERY (\f. guarded_memory_frame vs.vs_alloca_next
@@ -167,7 +186,7 @@ QED
 
 Resume guarded_frame_reachable_memory_bounds[next]:
   rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
-  `pre_fmp_opcode inst.inst_opcode` by metis_tac[inl_guarded_active_pre_fmp] >>
+  `pre_fmp_opcode inst.inst_opcode` by metis_tac[guarded_memory_active_pre_fmp] >>
   drule_all guarded_memory_advance >> strip_tac >>
   fs[guarded_memory_frame_def] >> simp[GSYM prov_sites_def] >>
   Cases_on `inst.inst_opcode = ALLOCA`
@@ -179,7 +198,7 @@ QED
 
 Resume guarded_frame_reachable_memory_bounds[block]:
   rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
-  `pre_fmp_opcode inst.inst_opcode` by metis_tac[inl_guarded_active_pre_fmp] >>
+  `pre_fmp_opcode inst.inst_opcode` by metis_tac[guarded_memory_active_pre_fmp] >>
   `inst.inst_opcode <> INVOKE` by metis_tac[venomExecProofsTheory.is_terminator_not_invoke] >>
   drule_all guarded_memory_advance >> strip_tac >>
   drule enters_block_allocation_frame >> drule enters_block_initial_fmp >>
@@ -204,7 +223,7 @@ QED
 
 Resume guarded_frame_reachable_memory_bounds[ret]:
   rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
-  `pre_fmp_opcode inst.inst_opcode` by metis_tac[inl_guarded_active_pre_fmp] >>
+  `pre_fmp_opcode inst.inst_opcode` by metis_tac[guarded_memory_active_pre_fmp] >>
   drule_all guarded_memory_return_fields >> strip_tac >> simp[] >>
   `guarded_memory_frame vs.vs_alloca_next f.cf_params f.cf_prov s'` by
     metis_tac[guarded_memory_same_fields] >>
@@ -216,6 +235,8 @@ Finalise guarded_frame_reachable_memory_bounds[local]
 
 Theorem guarded_site_frame_memory_ok:
   o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\ inliner_guarded_access lo C vs /\
   guarded_frame_reachable vs C stk PG G tn fn inst s ==>
   s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\

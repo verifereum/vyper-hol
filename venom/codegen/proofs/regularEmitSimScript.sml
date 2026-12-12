@@ -52,7 +52,8 @@ Theorem regular_emit_ok_sim:
   (!op. op IN FDOM ps.ps_spilled ==>
     EVERY (\out. case op of Var x => x <> out | _ => T) inst.inst_outputs) /\
   EVERY (\(off,len). len = 0 \/ off + len <= ps.ps_alloc.sa_spill_base \/
-    ps.ps_alloc.sa_next_offset <= off) (source_memory_read_ranges inst vs) /\
+    ps.ps_alloc.sa_next_offset <= off \/
+    ps.ps_alloc.sa_next_offset <= ps.ps_alloc.sa_spill_base) (source_memory_read_ranges inst vs) /\
   inst_memory_safe ps.ps_alloc inst vs vs' ==>
   ?st'. asm_step_op o2pc name st = AsmOK st' /\
     venom_asm_rel lo

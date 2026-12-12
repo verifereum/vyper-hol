@@ -255,7 +255,9 @@ Theorem outcomes_free_store_slots_mutual:
 Proof
   strip_tac >> fs[DISJ_IMP_THM, FORALL_AND_THM] >>
   ho_match_mp_tac compile_store_slots_ind >> rpt strip_tac >>
-  simp[Once compile_store_slots_def] >>
+  simp[Once compile_store_slots_def, begin_slot_loop_def,
+      end_slot_loop_def, LET_THM, comp_ignore_bind_def, comp_bind_assoc,
+      fragFuelTheory.comp_bind_return, pairTheory.UNCURRY] >>
   rpt (FIRST [CHANGED_TAC (simp[every_state_insts_return, opcode_every_emit_op,
       opcode_every_emit_void, opcode_every_emit_inst,
     every_state_insts_fresh_id, every_state_insts_fresh_var, every_state_insts_fresh_label,
