@@ -373,7 +373,7 @@ Theorem m2v_witness_function_contract:
     lift_result
       (m2v_public_rel m2v_witness_access)
       (m2v_public_rel m2v_witness_access)
-      (m2v_public_rel m2v_witness_access)
+      revert_equiv
       (run_function fuel
         (mk_venom_context [m2v_witness_access] (SOME "main"))
         m2v_witness_access (init_venom_state "entry"))

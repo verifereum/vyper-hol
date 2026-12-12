@@ -756,7 +756,7 @@ Theorem m2v_run_blocks_correct[local]:
     (!u inst. enters_block fn s u /\ active_inst fn inst u ==>
       ?G tn. frame_reachable vs ctx [] [] G tn fn inst u) ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
-    lift_result (m2v_public_rel fn) (m2v_public_rel fn) (m2v_public_rel fn)
+    lift_result (m2v_public_rel fn) (m2v_public_rel fn) revert_equiv
       (run_blocks fuel ctx fn s) (run_blocks fuel ctx fn' t)
 Proof
   Induct_on `fuel` >> rpt gen_tac >> strip_tac
@@ -807,7 +807,7 @@ Resume m2v_run_blocks_correct[block]:
    lift_result
      (\u v. m2v_inv_noix fn u v /\ m2v_non32_ok fn u v /\
              m2v_ao_undef_sync fn u v)
-     (m2v_public_rel fn) (m2v_public_rel fn)
+     (m2v_public_rel fn) revert_equiv
      (exec_block fuel ctx bb a) (exec_block fuel ctx (m2v_bt fn bb) b)` by
     (irule m2v_per_block_sim >> simp[Abbr `a`, Abbr `b`] >> metis_tac[]) >>
   gvs[] >>
@@ -864,7 +864,7 @@ Theorem m2v_transform_function_correct:
     EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
     m2v_transform_function_checked fn = SOME fn' ==>
     (?e. run_function fuel ctx fn (vs with vs_prev_bb := NONE) = Error e) \/
-    lift_result (m2v_public_rel fn) (m2v_public_rel fn) (m2v_public_rel fn)
+    lift_result (m2v_public_rel fn) (m2v_public_rel fn) revert_equiv
       (run_function fuel ctx fn (vs with vs_prev_bb := NONE))
       (run_function fuel ctx fn' (vs with vs_prev_bb := NONE))
 Proof
