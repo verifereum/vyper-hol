@@ -7,7 +7,21 @@ Ancestors
   vyperSubscriptOverlap vyperInterpreter vyperTypeSystem vyperContext vyperAST
   list alist finite_map pair option
 
-(* TEMPORARILY CHEATED - scratch break count, the restored checked_ordered_fold Resume quotes unary Constant in a proof-local membership invariant. The new field does not affect the initializer fold.
+Theorem checked_linked_constant_replacement_value:
+  check_contract mode layouts addr mods = SOME art /\
+  (!s ts. MEM (s,ts) mods ==>
+    ?cells. constants_fold_module mods imms s ts FEMPTY = SOME cells /\
+      cells SUBMAP get_source_immutables s imms) /\
+  ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
+  ?ts vis init gb ty slot tv v.
+    ALOOKUP mods src = SOME ts /\
+    MEM (VariableDecl vis (Constant init gb) id ty slot) ts /\
+    expr_type r = ty /\ constant_expr mods r /\
+    (!a. MEM a (vyperSubscriptOverlap$accesses_expr r) ==>
+      a = vyperSubscriptOverlap$RiskyAcc) /\
+    evaluate_type (type_env_all_modules mods) ty = SOME tv /\
+    FLOOKUP (get_source_immutables src imms) id = SOME (tv,v) /\
+    constant_value mods imms r = SOME v
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `!env E ref dst.
@@ -112,9 +126,9 @@ Resume checked_linked_constant_replacement_value[replacement_structure]:
 QED
 
 Resume checked_linked_constant_replacement_value[checked_ordered_fold]:
-  qabbrev_tac `good = \s n e. ?ts vis init ty slot tv v.
+  qabbrev_tac `good = \s n e. ?ts vis init gb ty slot tv v.
     ALOOKUP mods s = SOME ts /\
-    MEM (VariableDecl vis (Constant init) n ty slot) ts /\
+    MEM (VariableDecl vis (Constant init gb) n ty slot) ts /\
     expr_type e = ty /\ constant_expr mods e /\
     (!a. MEM a (accesses_expr e) ==> a = RiskyAcc) /\
     evaluate_type (type_env_all_modules mods) ty = SOME tv /\
@@ -129,8 +143,8 @@ Resume checked_linked_constant_replacement_value[checked_ordered_fold]:
   `contract_namespaces_ok F mods` by (drule check_contract_runtime_namespaces >> simp[]) >>
   `!s ts. MEM (s,ts) mods ==> ALOOKUP mods s = SOME ts` by
     (rpt strip_tac >> irule ALOOKUP_ALL_DISTINCT_MEM >> fs[contract_namespaces_ok_def]) >>
-  `!s ts vis init n ty slot.
-     ALOOKUP mods s = SOME ts /\ MEM (VariableDecl vis (Constant init) n ty slot) ts ==>
+  `!s ts vis init gb n ty slot.
+     ALOOKUP mods s = SOME ts /\ MEM (VariableDecl vis (Constant init gb) n ty slot) ts ==>
      FLOOKUP art.cta_bare_globals (s,n) = SOME ty /\
      FLOOKUP art.cta_toplevel_vtypes (s,n) = SOME (Type ty)` by
     (rpt gen_tac >> strip_tac >> conj_tac
@@ -224,17 +238,17 @@ Resume checked_linked_constant_replacement_value[checked_ordered_fold]:
      rename1 `ALOOKUP E (u,n) = SOME replacement` >>
      `good u n replacement` by (first_x_assum irule >> simp[]) >>
      fs[Abbr `good`] >>
-     qpat_assum `!s ts vis init n ty slot. _ ==> FLOOKUP art.cta_bare_globals _ = _ /\ _`
+     qpat_assum `!s ts vis init gb n ty slot. _ ==> FLOOKUP art.cta_bare_globals _ = _ /\ _`
        (fn th => drule_all th) >>
      strip_tac >> simp[artifact_env_def] >>
      qpat_x_assum `FLOOKUP (get_source_immutables u imms) n = SOME (_,v)` mp_tac >> simp[]) >>
-  `!s ts vis init n ty slot tv w ref E.
-      ALOOKUP mods s = SOME ts /\ MEM (VariableDecl vis (Constant init) n ty slot) ts /\
+  `!s ts vis init gb n ty slot tv w ref E.
+      ALOOKUP mods s = SOME ts /\ MEM (VariableDecl vis (Constant init gb) n ty slot) ts /\
       evaluate_type (type_env_all_modules mods) ty = SOME tv /\
       FLOOKUP (get_source_immutables s imms) n = SOME (tv,w) /\
       constant_value mods ref init = SOME w /\ prefix_ok ref E ==>
       good s n (fold_const_expr (subst_consts_expr_mods E init))` by
-    (map_every qx_gen_tac [`s`,`ts`,`vis`,`init`,`n`,`ty`,`tvslot`,`tv`,`w`,`ref`,`E`] >>
+    (map_every qx_gen_tac [`s`,`ts`,`vis`,`init`,`gb`,`n`,`ty`,`tvslot`,`tv`,`w`,`ref`,`E`] >>
      strip_tac >> drule_all checked_const_decl_typed >> strip_tac >>
      qabbrev_tac `u = subst_consts_expr_mods E init` >>
      `!dst. expr_type u = ty /\ constant_expr mods u /\
@@ -263,7 +277,7 @@ Resume checked_linked_constant_replacement_value[checked_ordered_fold]:
      `!dst. constant_value mods dst (fold_const_expr u) = SOME w` by
        (gen_tac >> dep_rewrite.DEP_REWRITE_TAC[fold_const_expr_value] >> simp[]) >>
      markerLib.UNABBREV_TAC "good" >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
-     qexistsl [`ts`,`vis`,`init`,`ty`,`tvslot`,`tv`,`w`] >>
+     qexistsl [`ts`,`vis`,`init`,`gb`,`ty`,`tvslot`,`tv`,`w`] >>
      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
                        (pure_asm_rewrite_tac[fold_const_expr_type] >> REFL_TAC))) >>
   (* Synchronize the folds within a module. Distinct declaration names mean
@@ -358,26 +372,7 @@ Resume checked_linked_constant_replacement_value[checked_ordered_fold]:
   `good src id r` by fs[Abbr `prefix_ok`, Abbr `closed`] >>
   qpat_x_assum `good src id r` mp_tac >> markerLib.UNABBREV_TAC "good" >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >> strip_tac >>
-  qexistsl [`ts`,`vis`,`init`,`ty`,`slot`,`tv`,`v`] >>
+  qexistsl [`ts`,`vis`,`init`,`gb`,`ty`,`slot`,`tv`,`v`] >>
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE first_assum (qspec_then `imms` ACCEPT_TAC))
 QED
 Finalise checked_linked_constant_replacement_value
-*)
-Theorem checked_linked_constant_replacement_value:
-  check_contract mode layouts addr mods = SOME art /\
-  (!s ts. MEM (s,ts) mods ==>
-    ?cells. constants_fold_module mods imms s ts FEMPTY = SOME cells /\
-      cells SUBMAP get_source_immutables s imms) /\
-  ALOOKUP (consts_env_mods mods) (src,id) = SOME r ==>
-  ?ts vis init gb ty slot tv v.
-    ALOOKUP mods src = SOME ts /\
-    MEM (VariableDecl vis (Constant init gb) id ty slot) ts /\
-    expr_type r = ty /\ constant_expr mods r /\
-    (!a. MEM a (vyperSubscriptOverlap$accesses_expr r) ==>
-      a = vyperSubscriptOverlap$RiskyAcc) /\
-    evaluate_type (type_env_all_modules mods) ty = SOME tv /\
-    FLOOKUP (get_source_immutables src imms) id = SOME (tv,v) /\
-    constant_value mods imms r = SOME v
-Proof
-  cheat
-QED
