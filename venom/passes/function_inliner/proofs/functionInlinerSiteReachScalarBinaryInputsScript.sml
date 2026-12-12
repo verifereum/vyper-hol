@@ -16,8 +16,9 @@ Theorem inl_reach_aligned_scalar_binary_inputs:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state /\
+  inliner_headroom_at C s.rc_state /\
   ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   t.rc_inst.inst_opcode = s.rc_inst.inst_opcode ==>
   (inl_scalar_affine s.rc_inst.inst_opcode \/
@@ -29,7 +30,7 @@ Theorem inl_reach_aligned_scalar_binary_inputs:
     eval_operand b w.rw_frame.if_state = SOME z /\
     eval_operand (inl_map_operand w.rw_frame.if_var a) t.rc_state = SOME y /\
     eval_operand (inl_map_operand w.rw_frame.if_var b) t.rc_state = SOME q ==>
-    inl_scalar_binary_inputs w.rw_sites w.rw_dyn w.rw_frame s.rc_taint
+    inl_scalar_binary_inputs w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp) w.rw_frame s.rc_taint
       s.rc_inst.inst_opcode a b x z y q
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -62,16 +63,16 @@ Proof
      strip_tac >> simp[]) >>
   `!op x y. MEM op s.rc_inst.inst_operands /\ eval_operand op w.rw_frame.if_state = SOME x /\
              eval_operand (inl_map_operand w.rw_frame.if_var op) t.rc_state = SOME y ==>
-     inl_value_agree w.rw_sites w.rw_dyn
+     inl_value_agree_bounded w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp)
        (op_prov w.rw_frame.if_occ op) (op_prov w.rw_frame.if_prov op)
        (op_taint s.rc_taint op) x y` by
     (rpt strip_tac >>
      `!v. op = Var v ==> ~retpc_var w.rw_frame.if_fn v` by metis_tac[] >>
-     drule_all inl_eval_mapped_operand >> metis_tac[optionTheory.SOME_11]) >>
-  `inl_value_agree w.rw_sites w.rw_dyn
+     drule_all inl_eval_mapped_operand_bounded >> metis_tac[optionTheory.SOME_11]) >>
+  `inl_value_agree_bounded w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp)
        (op_prov w.rw_frame.if_occ a) (op_prov w.rw_frame.if_prov a)
        (op_taint s.rc_taint a) x y /\
-   inl_value_agree w.rw_sites w.rw_dyn
+   inl_value_agree_bounded w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp)
        (op_prov w.rw_frame.if_occ b) (op_prov w.rw_frame.if_prov b)
        (op_taint s.rc_taint b) z q` by simp[] >>
   `MEM a s.rc_inst.inst_operands /\ MEM b s.rc_inst.inst_operands` by simp[] >>
@@ -108,6 +109,7 @@ Resume inl_reach_aligned_scalar_binary_inputs[compare]:
   >- (`MEM s.rc_inst.inst_opcode [EQ;LT;GT]` by fs[inl_scalar_compare_def, MEM] >>
      drule_all inl_fit_comparison_provenance >> strip_tac >>
      metis_tac[optionTheory.SOME_11]) >>
+  fs[inl_value_agree_bounded_def] >>
   pop_assum strip_assume_tac
   >- (gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]) >>
   qpat_assum `!op. occurrence_param_ok _ _ _ _ _` (fn th =>
@@ -141,7 +143,7 @@ Resume inl_reach_aligned_scalar_binary_inputs[masked]:
   `MEM s.rc_inst.inst_opcode [SHL;SHR;SAR;MUL]` by
     (qpat_assum `inl_scalar_masked _` (ACCEPT_TAC o REWRITE_RULE[inl_scalar_masked_def])) >>
   drule_all inl_fit_masked_binary_side >>
-  gvs[inl_value_agree_def] >> metis_tac[word_agree_except_empty]
+  gvs[inl_value_agree_bounded_def, inl_value_agree_def] >> metis_tac[word_agree_except_empty]
 QED
 
 Finalise inl_reach_aligned_scalar_binary_inputs

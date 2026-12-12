@@ -120,10 +120,10 @@ Definition inl_scalar_ident_def:
 End
 
 Definition inl_scalar_binary_inputs_def:
-  inl_scalar_binary_inputs sites dyn f tn op a b x z y w <=>
+  inl_scalar_binary_inputs sites dyn bound f tn op a b x z y w <=>
     (inl_scalar_affine op ==>
-      inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
-      inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w /\
+      inl_value_agree_bounded sites dyn bound (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y /\
+      inl_value_agree_bounded sites dyn bound (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w /\
       (op_prov f.if_occ b = NONE /\ op_prov f.if_prov b = NONE \/
        op = ADD /\ op_prov f.if_occ a = NONE /\ op_prov f.if_prov a = NONE)) /\
     (inl_scalar_compare op ==>
@@ -161,13 +161,13 @@ Definition inl_scalar_decoded_def:
         ?x z y w. eval_operand a f.if_state = SOME x /\
           eval_operand b f.if_state = SOME z /\ eval_operand a' t = SOME y /\
           eval_operand b' t = SOME w /\
-          inl_scalar_binary_inputs sites dyn f tn i.inst_opcode a b x z y w) /\
+          inl_scalar_binary_inputs sites dyn (w2n t.vs_fmp) f tn i.inst_opcode a b x z y w) /\
     (i.inst_opcode = ASSIGN ==>
       MEM i (fn_insts f.if_fn) /\
       !u w. lookup_var u f.if_state = SOME w /\ retpc_var f.if_fn u ==>
            ?y. lookup_var (f.if_var u) t = SOME y) /\
     (i.inst_opcode = PARAM ==>
-      inl_param_values sites dyn HP PG f.if_state.vs_params t.vs_params) /\
+      inl_param_values sites dyn (w2n t.vs_fmp) HP PG f.if_state.vs_params t.vs_params) /\
     (i.inst_opcode = RETPC_PARAM ==> EVERY (retpc_var f.if_fn) i.inst_outputs)
 End
 
@@ -288,7 +288,7 @@ Theorem scalar_binary_result[local]:
   eval_operand a' t = SOME y /\ eval_operand b' t = SOME w /\
   (inl_scalar_affine i.inst_opcode \/ inl_scalar_compare i.inst_opcode \/
    inl_scalar_masked i.inst_opcode) /\
-  inl_scalar_binary_inputs sites dyn f tn i.inst_opcode a b x z y w /\
+  inl_scalar_binary_inputs sites dyn (w2n t.vs_fmp) f tn i.inst_opcode a b x z y w /\
   step_inst_base i f.if_state = OK sp /\ step_inst_base j t = OK tp ==>
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK sp) (OK tp)
 Proof
@@ -374,7 +374,7 @@ Proof
       rename1 `i.inst_operands = [Lit idx]` >> rename1 `i.inst_outputs = [v]` >>
       `j.inst_operands = [Lit idx]` by simp[inl_map_operand_def] >>
       `(i.inst_opcode = PARAM /\
-        inl_param_values sites dyn HP PG f.if_state.vs_params t.vs_params) \/
+        inl_param_values sites dyn (w2n t.vs_fmp) HP PG f.if_state.vs_params t.vs_params) \/
        (i.inst_opcode = RETPC_PARAM /\ retpc_var f.if_fn v)` by fs[MEM] >>
       qpat_assum `step_inst_base j t = OK tp` (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
       irule inl_retained_param_step >> fs[] >> metis_tac[]) >>
@@ -501,7 +501,7 @@ Theorem scalar_masked_taint[local]:
   i.inst_operands = [a;b] /\ j.inst_operands = [a';b'] /\
   eval_operand a s = SOME x /\ eval_operand b s = SOME z /\
   eval_operand a' t = SOME y /\ eval_operand b' t = SOME w /\
-  inl_scalar_binary_inputs sites dyn f tn i.inst_opcode a b x z y w /\
+  inl_scalar_binary_inputs sites dyn (w2n t.vs_fmp) f tn i.inst_opcode a b x z y w /\
   op_taint tt a' SUBSET op_taint tn a /\ op_taint tt b' SUBSET op_taint tn b ==>
   out_taint tt j t SUBSET out_taint tn i s
 Proof
@@ -510,7 +510,7 @@ Proof
   >- (`word_agree_except (op_taint tn a) x y /\ word_agree_except (op_taint tn b) z w /\
        (op_taint tn a <> {} ==> op_taint tn b = {}) /\
        (op_taint tn b <> {} ==> op_taint tn a = {})` by
-        (qpat_x_assum `inl_scalar_binary_inputs _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+        (qpat_x_assum `inl_scalar_binary_inputs _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
          simp[inl_scalar_binary_inputs_def, inl_scalar_masked_def] >> metis_tac[]) >>
       simp[out_taint_def, Excl "UNION_SUBSET"] >>
       `!mt nt ms ns:num set. mt SUBSET ms /\ nt SUBSET ns ==>
