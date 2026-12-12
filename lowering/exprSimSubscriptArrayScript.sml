@@ -19,9 +19,69 @@ Ancestors words[qualified,ignore_grammar]
   exprLowering placeTypingProps vyperAST vyperTypeSystem vyperTypeCallGraph
   exprSimSubscriptArrayLiveMemory exprSimSubscriptArrayLiveMemoryValue
   exprSimSubscriptArrayLiveImmutable exprSimSubscriptArrayLiveStorageSuffix exprReasonOperand
+  gasOriginPtrLabels[qualified] fragGasOrigin[qualified]
   evalNoHalt
   popTargetPre[qualified] exprSimPopNestedLocalPost[qualified] exprSimPopNestedLocalRun[qualified]
   exprSimPopNestedLocalSuffix[qualified] finite_map[qualified]
+
+Theorem gas_path_edge_origin[local]:
+  gas_path_edge ctx func s n r ==>
+  ?marks. gas_origin_edge F {} ctx func s marks r
+Proof
+  rewrite_tac[fragGasPathTheory.gas_path_edge_def] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac mp_tac) >>
+  disch_then (qx_choose_then `fuel` (qx_choose_then `bb`
+    (qx_choose_then `inst` (qx_choose_then `middle` mp_tac)))) >>
+  ntac 4 (disch_then (CONJUNCTS_THEN2 assume_tac mp_tac)) >>
+  disch_tac >> qexists_tac `MAP (\key. F) (gas_events_step fuel ctx func.fn_name inst s)` >>
+  simp[fragGasOriginTheory.gas_origin_edge_def] >>
+  qexists_tac `fuel` >> simp[]
+QED
+
+Theorem gas_path_origin[local]:
+  !ctx func s n r. gas_path ctx func s n r ==>
+    ?marks. gas_origin_path F {} ctx func s marks r
+Proof
+  ho_match_mp_tac fragGasPathTheory.gas_path_ind >> rpt conj_tac
+  >- metis_tac[cj 1 fragGasOriginTheory.gas_origin_path_rules]
+  >- (rpt strip_tac >> drule_then strip_assume_tac gas_path_edge_origin >>
+      metis_tac[cj 2 fragGasOriginTheory.gas_origin_path_rules])
+  >> rpt strip_tac >> drule_then strip_assume_tac gas_path_edge_origin >>
+  metis_tac[cj 3 fragGasOriginTheory.gas_origin_path_rules]
+QED
+
+Theorem gas_marked_path_defined_operands[local]:
+  gas_marked_path memory ctx func s n (OK t) /\
+  EVERY (\op. IS_SOME (eval_operand op s)) refs ==>
+  EVERY (\op. IS_SOME (eval_operand op t)) refs
+Proof
+  strip_tac >> drule fragGasModeTheory.gas_marked_path_exec >>
+  disch_then (strip_assume_tac o MATCH_MP gas_path_origin) >>
+  irule gasOriginPtrLabelsTheory.gas_origin_path_defined_operands >>
+  goal_assum (drule_at Any) >> simp[]
+QED
+
+Theorem gas_outcome_path_post[local]:
+  gas_outcome memory tops (ctx,func) cx st0 source (es,s) P R /\
+  (!n t H res ee. gas_marked_path memory ctx func s n (OK t) /\
+                   valid_horizon cx st0 H ee.storage_trace /\ P H res ee t ==>
+                   Q H res ee t) ==>
+  gas_outcome memory tops (ctx,func) cx st0 source (es,s) Q R
+Proof
+  rewrite_tac[gasOutcomeTheory.gas_outcome_def] >> strip_tac >>
+  qexists_tac `marks`
+  >- (disj1_tac >> first_assum ACCEPT_TAC)
+  >- (disj2_tac >> disj1_tac >>
+      qpat_x_assum `gas_summary_at _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [gasSummaryTheory.gas_summary_at_def]) >>
+      rewrite_tac[gasSummaryTheory.gas_summary_at_def] >>
+      goal_assum (drule_at Any) >> simp[] >>
+      qpat_x_assum `gas_marked_exec _ _ _ _ _ _ _ _`
+        (strip_assume_tac o REWRITE_RULE [gasSummaryTheory.gas_marked_exec_def]) >>
+      gvs[fragExecTheory.exit_result_def] >> rpt strip_tac >>
+      first_x_assum irule >> simp[] >> qexists_tac `LENGTH marks` >> simp[]) >>
+  disj2_tac >> disj2_tac >> goal_assum (drule_at Any)
+QED
 
 (* An element of an array whose index leaves the locals and the immutables
    as they were, and whose base the index's fragment keeps as it is: an
@@ -41,7 +101,23 @@ Ancestors words[qualified,ignore_grammar]
    end what it read before.  The bounds check itself, a source RuntimeError
    for an index out of range against compile_array_subscript's ASSERT,
    which aborts, is in expr_exit's allowance (exprSimArrayIndex). *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compile_subscript_array_framed_base_case:
+  !nocalls ctx func cenv cx ann obj idx et bd.
+    expr_vv_case nocalls ctx func cenv cx obj /\
+    (!s tv t. eval_expr cx obj s = (INL tv, t) ==>
+              expr_sim_case nocalls ctx func cenv cx idx) /\
+    expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
+    (~nocalls ==> post_value_type cenv obj = expr_type obj) /\
+    ~subscript_reads_base cx obj idx /\ ~copies_subscript_base cenv obj idx /\
+    (!t r t'. eval_expr cx idx t = (INL r, t') ==>
+              t'.scopes = t.scopes /\ t'.immutables = t.immutables) /\
+    (!s tr slot vt t. eval_expr cx obj s <> (INL (PlaceR (StoragePlace tr slot vt)), t)) /\
+    ((~cenv.ce_is_ctor /\
+      !ty st. vv_location (FST (compile_expr cenv ty obj st)) = SOME LocCode) \/
+     ((?n. bd = Fixed n) /\
+      (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
+      !ty st. vv_location (FST (compile_expr cenv ty obj st)) = SOME LocMemory)) ==>
+    expr_vv_case nocalls ctx func cenv cx (Subscript ann obj idx)
 Proof
   rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -175,7 +251,9 @@ Resume compile_subscript_array_framed_base_case[base_normal]:
   `gas_outcome F (cx_tops cx) (ctx,func) cx st0 (eval_expr cx (Subscript ann obj idx)) (es,s0)
      (\H res ee t'. ?tv. res = INL tv /\
         vv_post H ctx func cenv cx (Subscript ann obj idx) es sa sb s0 ee tv
-          (LocatedValue ann (mk_ptr dst loc)) t' /\
+          (LocatedValue ann ((mk_ptr dst loc) with ptr_refs :=
+            vv_refs bvv ++ (if (case bd of Fixed _ => F | Dynamic _ => T)
+                            then [vv_operand bvv; iop; Lit 1w] else []))) t' /\
         t'.vs_current_bb = sb.cs_current_bb /\
         t'.vs_inst_idx = LENGTH sb.cs_current_insts)
      (\H res ee out. expr_exit res out /\ halt_exit H cx ee res out)` suffices_by
@@ -270,7 +348,6 @@ Resume compile_subscript_array_framed_base_case[base_suffix]:
     metis_tac[gasSummaryTheory.gas_marked_exec_def,
               fragGasModeTheory.gas_marked_path_exec, fragGasPathTheory.gas_path_normal] >>
   qpat_x_assum `gas_marked_exec _ _ _ _ marks _ _ _` kall_tac >>
-  qpat_x_assum `gas_marked_exec _ _ _ _ imarks _ _ _` kall_tac >>
   qpat_x_assum `vyperState$bind _ _ _ = _` kall_tac >>
   `?p. bvv = LocatedValue (ArrayT et bd) p /\ loc = p.ptr_location` by
     ( `vv_location bvv = SOME LocCode \/ vv_location bvv = SOME LocMemory` by
@@ -359,43 +436,60 @@ Resume compile_subscript_array_framed_base_case[base_suffix]:
      disj1_tac >> qexists_tac `ty` >>
      simp[contextTheory.vv_location_def]) >>
   `expr_sim_inv cenv cx env es_end` by fs[] >>
-  qpat_assum `eval_expr cx obj _ = _`
-    (mp_then (Pat `eval_expr _ _ _ = _`) mp_tac
-      exprSimSubscriptArraySuffixTheory.framed_array_suffix_outcome) >>
-  simp[NoAsms, exprSimPropsTheory.vv_post_initial_gas,
-       vv_post_final_gas, expr_post_initial_gas,
-       contextTheory.vv_operand_def] >>
-  disch_then irule >>
-  simp[SF SFY_ss, vv_post_final_gas, expr_post_initial_gas,
-       contextTheory.vv_operand_def] >>
-  qexistsl_tac [`iop`,`sm`,`st2`,`t`] >>
-  fs[contextTheory.vv_operand_def, vv_post_final_gas,
-     expr_post_initial_gas] >>
-  qspecl_then [`sm`,`st2`,`sb`,`func`] mp_tac fragExecTheory.fn_has_code_split >>
-  gvs[]
+  `p.ptr_location = LocMemory ==>
+    EVERY (\op. IS_SOME (eval_operand op u)) p.ptr_refs` by
+    (simp[] >> rpt strip_tac >> irule gas_marked_path_defined_operands >>
+     qpat_assum `gas_marked_exec _ _ _ _ imarks _ _ (OK u)`
+       (strip_assume_tac o REWRITE_RULE [gasSummaryTheory.gas_marked_exec_def]) >>
+     goal_assum (drule_at Any) >>
+     `valid_horizon cx st0 Hw es_end.storage_trace` by metis_tac[] >>
+     qpat_assum `valid_horizon cx st0 Hw es_end.storage_trace` (fn valid =>
+       qpat_assum `!H. valid_horizon _ _ H es_end.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+         (mp_tac o PURE_ONCE_REWRITE_RULE [exprSimVVFrameTheory.vv_post_erase_refs] o
+          C MATCH_MP valid)) >>
+     simp[]) >>
+  `!H. valid_horizon cx st0 H es_end.storage_trace ==>
+    vv_post H ctx func cenv cx obj es sa sm s0 (es_end with gas_obs := []) tv
+      (LocatedValue (ArrayT et bd) (p with ptr_refs := [])) t` by
+    (rpt strip_tac >>
+     qpat_x_assum `!H. valid_horizon _ _ H es_end.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (drule_then (mp_tac o PURE_ONCE_REWRITE_RULE [exprSimVVFrameTheory.vv_post_erase_refs])) >>
+     simp[]) >>
+  qabbrev_tac `extra = if (case bd of Fixed _ => F | Dynamic _ => T)
+                     then [p.ptr_operand; iop; Lit 1w] else []` >>
+  `gas_outcome F (cx_tops cx) (ctx,func) cx st0
+    (select_result cx (ArrayT et bd) tv (ValueSubscript v)) (raw with gas_obs := [],u)
+    (\H res ee q. ?child. res = INL child /\
+      vv_post H ctx func cenv cx (Subscript ann obj idx) es sa sb s0 ee child
+        (LocatedValue ann ((mk_ptr dst p.ptr_location) with ptr_refs := extra)) q /\
+      q.vs_current_bb = sb.cs_current_bb /\ q.vs_inst_idx = LENGTH sb.cs_current_insts)
+    (\H res ee outcome. expr_exit res outcome /\ halt_exit H cx ee res outcome)` by
+    (simp[NoAsms, Abbr `extra`] >>
+     qpat_assum `eval_expr cx obj _ = _`
+       (mp_then (Pat `eval_expr _ _ _ = _`) mp_tac
+         (Q.INST [`p` |-> `p with ptr_refs := []`]
+           exprSimSubscriptArraySuffixTheory.framed_array_suffix_outcome)) >>
+     simp[NoAsms, exprSimPropsTheory.vv_post_initial_gas,
+          vv_post_final_gas, expr_post_initial_gas, contextTheory.vv_operand_def] >>
+     disch_then irule >>
+     simp[SF SFY_ss, vv_post_final_gas, expr_post_initial_gas, contextTheory.vv_operand_def] >>
+     qexistsl_tac [`sm`,`st2`,`t`] >>
+     fs[contextTheory.vv_operand_def, vv_post_final_gas, expr_post_initial_gas] >>
+     qspecl_then [`sm`,`st2`,`sb`,`func`] mp_tac fragExecTheory.fn_has_code_split >>
+     gvs[]) >>
+  qpat_assum `gas_outcome _ _ _ _ _ _ _ _ _`
+    (irule o BETA_RULE o MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO] gas_outcome_path_post)) >>
+  simp[contextTheory.vv_refs_def, contextTheory.vv_operand_def, Abbr `extra`] >>
+  rpt strip_tac >>
+  goal_assum (drule_at Any) >> simp[] >>
+  qpat_x_assum `vv_post _ _ _ _ _ (Subscript _ _ _) _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_ONCE_REWRITE_RULE [exprSimVVFrameTheory.vv_post_erase_refs]) >>
+  PURE_ONCE_REWRITE_TAC [exprSimVVFrameTheory.vv_post_erase_refs] >>
+  gvs[contextTheory.mk_ptr_def] >>
+  irule gas_marked_path_defined_operands >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 Finalise compile_subscript_array_framed_base_case
-*)
-Theorem compile_subscript_array_framed_base_case:
-  !nocalls ctx func cenv cx ann obj idx et bd.
-    expr_vv_case nocalls ctx func cenv cx obj /\
-    (!s tv t. eval_expr cx obj s = (INL tv, t) ==>
-              expr_sim_case nocalls ctx func cenv cx idx) /\
-    expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
-    (~nocalls ==> post_value_type cenv obj = expr_type obj) /\
-    ~subscript_reads_base cx obj idx /\ ~copies_subscript_base cenv obj idx /\
-    (!t r t'. eval_expr cx idx t = (INL r, t') ==>
-              t'.scopes = t.scopes /\ t'.immutables = t.immutables) /\
-    (!s tr slot vt t. eval_expr cx obj s <> (INL (PlaceR (StoragePlace tr slot vt)), t)) /\
-    ((~cenv.ce_is_ctor /\
-      !ty st. vv_location (FST (compile_expr cenv ty obj st)) = SOME LocCode) \/
-     ((?n. bd = Fixed n) /\
-      (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
-      !ty st. vv_location (FST (compile_expr cenv ty obj st)) = SOME LocMemory)) ==>
-    expr_vv_case nocalls ctx func cenv cx (Subscript ann obj idx)
-Proof
-  cheat
-QED
 
 (* A live captured base has a current source value after the index.
    Storage liveness is required only at horizons valid for that execution's
@@ -902,7 +996,16 @@ Resume copied_array_memory_suffix_family[dynamic_path]:
 QED
 Finalise copied_array_memory_suffix_family[local]
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem compile_subscript_array_copied_base_case:
+  !nocalls ctx func cenv cx ann obj idx et bd.
+    expr_vv_case nocalls ctx func cenv cx obj /\
+    (!s tv t s' v t'. eval_expr cx obj s = (INL tv, t) /\
+       read_result cx tv s' = (INL v, t') ==>
+       expr_sim_case nocalls ctx func cenv cx idx) /\
+    expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
+    (~nocalls ==> post_value_type cenv obj = expr_type obj) /\
+    subscript_reads_base cx obj idx /\ copies_subscript_base cenv obj idx ==>
+    expr_vv_case nocalls ctx func cenv cx (Subscript ann obj idx)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   simp[expr_vv_case_def] >> rpt gen_tac >> strip_tac >>
@@ -1123,6 +1226,10 @@ Resume compile_subscript_array_copied_base_case[base_normal]:
      metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var]) >>
   `!x. vv_operand bvv = Var x ==> not_fresh_at sm x` by
     metis_tac[exprOperandVarTheory.compiler_compile_var] >>
+  `!x. MEM (Var x) (vv_refs bvv) ==> not_fresh_at sm x` by
+    (qpat_assum `compile_expr cenv ty obj sa = (bvv,sm)`
+       (mp_then Any mp_tac exprOperandRefsTheory.compiler_compile_refs_not_fresh) >>
+     simp[listTheory.EVERY_MEM]) >>
   `~t.vs_halted` by
     metis_tac[gasSummaryTheory.gas_marked_exec_def,
       fragGasModeTheory.gas_marked_path_exec, fragGasPathTheory.gas_path_normal] >>
@@ -1232,9 +1339,12 @@ Resume compile_subscript_array_copied_base_case[base_normal]:
            expr_exit res out /\ halt_exit H cx ee res out`))) >>
   disch_then (fn th => qpat_assum `gas_outcome _ _ _ _ _ _ _ _ _`
     (mp_then (Pos hd) mp_tac th)) >>
+  simp[contextTheory.vv_refs_def, contextTheory.vv_operand_def,
+       contextTheory.vv_location_def, contextTheory.mk_ptr_def] >>
   qmatch_goalsub_rename_tac `vv_post _ _ _ _ _ _ _ _ sf _ _ _ _` >>
   qmatch_goalsub_abbrev_tac `LocatedValue ann resultptr` >>
-  disch_then (qspec_then `obj` mp_tac) >>
+  disch_then (qspec_then `obj` (fn th =>
+    qpat_assum `expr_type obj = _` (fn eq => mp_tac (REWRITE_RULE [eq] th)))) >>
   disch_then (qspec_then `\H res ee u. ?tv. res = INL tv /\
     vv_post H ctx func cenv cx (Subscript ann obj idx) es sa sf s0 ee tv
       (LocatedValue ann resultptr) u /\
@@ -1400,7 +1510,19 @@ Resume compile_subscript_array_copied_base_case[copied_index_suffix]:
                        loweringStateRelDefsTheory.state_rel_def]) >>
            qexistsl_tac [`si`,`raw.scopes`,`q`] >> simp[] >> metis_tac[]) >>
         metis_tac[]) >>
-     irule copied_array_owned_child_endpoint >>
+     irule (SIMP_RULE (srw_ss()) [contextTheory.mk_ptr_def]
+       exprSimVVFrameTheory.vv_post_mk_ptr_refs) >>
+     conj_tac
+     >- (Cases_on `bd` >> simp[] >>
+         conj_tac
+         >- (`eval_operand dst q = SOME w` by
+               (irule exprBopSimPropsTheory.eval_operand_frame >> simp[] >>
+                qexistsl_tac [`si`,`u`] >> simp[]) >> simp[]) >>
+         `eval_operand iop q = SOME iw` by
+           (irule exprBopSimPropsTheory.eval_operand_frame >> simp[] >>
+            qexistsl_tac [`si`,`u`] >> simp[]) >>
+         simp[venomStateTheory.eval_operand_def]) >>
+     irule (REWRITE_RULE [contextTheory.mk_ptr_def] copied_array_owned_child_endpoint) >>
      simp[exprLoweringPropsTheory.stmt_state_rel_start_gas_obs] >>
      goal_assum (drule_at (Pat `materialize_owned_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
      goal_assum (drule_at (Pat `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
@@ -1465,17 +1587,3 @@ Resume compile_subscript_array_copied_base_case[copied_index_suffix]:
   metis_tac[]
 QED
 Finalise compile_subscript_array_copied_base_case
-*)
-Theorem compile_subscript_array_copied_base_case:
-  !nocalls ctx func cenv cx ann obj idx et bd.
-    expr_vv_case nocalls ctx func cenv cx obj /\
-    (!s tv t s' v t'. eval_expr cx obj s = (INL tv, t) /\
-       read_result cx tv s' = (INL v, t') ==>
-       expr_sim_case nocalls ctx func cenv cx idx) /\
-    expr_type obj = ArrayT et bd /\ place_type cenv obj = ValPT (ArrayT et bd) /\
-    (~nocalls ==> post_value_type cenv obj = expr_type obj) /\
-    subscript_reads_base cx obj idx /\ copies_subscript_base cenv obj idx ==>
-    expr_vv_case nocalls ctx func cenv cx (Subscript ann obj idx)
-Proof
-  cheat
-QED
