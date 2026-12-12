@@ -131,9 +131,10 @@ Proof
     (Induct >> simp[eval_operands_def]) >>
   strip_tac >>
   gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
-  gvs[venomExecSemanticsTheory.step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def,
-      exec_pure3_def, exec_read1_def, AllCaseEqs(), LET_THM,
-      mload_def, read_memory_def, update_var_def, venom_state_fupdcanon]
+  gvs[venomExecSemanticsTheory.step_inst_base_opcode_eqs] >>
+  gvs[exec_pure1_def, exec_pure2_def, exec_pure3_def, exec_read1_def,
+      LET_THM, mload_def, read_memory_def] >>
+  gvs[AllCaseEqs(), update_var_def, venom_state_fupdcanon]
 QED
 
 Triviality pure_decode_run_fmp_update:
