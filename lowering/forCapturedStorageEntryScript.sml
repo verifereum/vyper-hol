@@ -8,6 +8,8 @@ Ancestors
   exprSimHypsDefs compileEnv context venomState venomInst allocaHistory
   vyperAST vyperInterpreter vyperStorageFootprint vyperStoragePlaceRegion vyperTypeValues
   stateFrame freshWrites words finite_map pred_set list
+Libs
+  legacyInduction
 
 (* Both array bounds reach the same cursor interface; only the dynamic
    case emits a load. All pre-length variables survive the slice. *)
@@ -127,6 +129,36 @@ Proof
     Cases_on `bd` >> gvs[Abbr `dyn`]) >> simp[]
 QED
 
+Theorem eval_type_punnable[local]:
+  (!ty tv. evaluate_type tenv ty = SOME tv ==>
+          type_memory_bytes c ty = type_memory_size tv) ==>
+  (!src dst tv. evaluate_type tenv src = SOME tv /\
+                evaluate_type tenv dst = SOME tv ==> punnable c src dst) /\
+  (!ss ds tvs.
+    LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ss tvs /\
+    LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ds tvs ==>
+    punnable_list c ss ds)
+Proof
+  strip_tac >>
+  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops vyperASTTheory.type_induction) >>
+  simp[] >> rpt conj_tac >> rpt strip_tac
+  >>~ [`punnable c (ArrayT _ _) _`] >-
+    (drule vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> strip_tac >> gvs[] >>
+     qpat_assum `evaluate_type tenv dst = SOME (ArrayTV _ _)`
+       (strip_assume_tac o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_ArrayTV_result) >>
+     gvs[punnable_def] >> metis_tac[])
+  >>~ [`punnable c (TupleT _) _`] >-
+    (drule vyperTypeValuesTheory.evaluate_type_TupleT_cases >> strip_tac >> gvs[] >>
+     qpat_assum `evaluate_type tenv dst = SOME (TupleTV _)`
+       (strip_assume_tac o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_TupleTV_result) >>
+     gvs[punnable_def] >> metis_tac[vyperTypeABITheory.evaluate_types_LIST_REL])
+  >>~ [`punnable_list c [] []`] >- simp[punnable_def]
+  >>~ [`punnable_list c (_ :: _) _`]
+  >- (Cases_on `ds` >> Cases_on `tvs` >> gvs[punnable_def] >> metis_tac[])
+  >> Cases_on `dst` >> simp[punnable_def] >>
+  gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()]
+QED
+
 (* Start after the actual expression evaluation. The saved source list is
    read here, and the code runs from this endpoint rather than from sa0. *)
 Theorem for_captured_storage_initial_full:
@@ -185,6 +217,26 @@ Proof
   drule_all for_storage_iterator_capture >> strip_tac >>
   drule_all for_storage_iterator_operand >>
   disch_then strip_assume_tac >>
+  `evaluate_type (get_tenv cx) sty = SOME tyv` by
+    (qpat_assum `expr_type e = ArrayT sty bd` (fn th =>
+       qpat_assum `evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd)`
+         (mp_tac o REWRITE_RULE [th])) >>
+     simp[NoAsms,vyperValueTheory.evaluate_type_def,AllCaseEqs()]) >>
+  `punnable c sty typ` by
+    (irule (DISCH_ALL (cj 1 (UNDISCH eval_type_punnable))) >>
+     qexistsl [`get_tenv cx`,`tyv`] >>
+     simp[] >> rpt strip_tac >>
+     irule typedMemoryCopyTheory.typed_copy_memory_size >>
+     goal_assum (drule_at Any) >>
+     qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     simp[] >> rpt strip_tac >>
+     qpat_assum `!name fields. FLOOKUP c.ce_struct_fields name = SOME fields ==> _`
+       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  `nonslot_iter_stage c loc sty typ sc = (NONE,sc)` by
+    simp[nonslot_iter_stage_def,comp_return_def] >>
+  pop_assum (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE
+    [th,pairTheory.FST,pairTheory.SND,optionTheory.option_case_def])) >>
   rename1 `vv = LocatedValue _ arrptr` >>
   qabbrev_tac `vs = GENLIST (\j. PlaceR (StoragePlace tr
     ((case bd of Fixed _ => slot | Dynamic _ => slot + 1w) +
