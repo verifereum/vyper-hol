@@ -157,6 +157,9 @@ Triviality check_module_deploy_implies_runtime:
   art' = (art with <|
     cta_fn_sigs := DRESTRICT art.cta_fn_sigs (\key. SND key <> "__init__");
     cta_bare_global_assignable := FEMPTY |>) /\
+  (!src' tops vis e gb id ty slot. MEM (src',tops) mods /\
+     MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
+     constant_expr mods e) /\
   check_module T layouts addr mods live art unit ==>
   check_module F layouts addr mods live art' unit
 Proof
