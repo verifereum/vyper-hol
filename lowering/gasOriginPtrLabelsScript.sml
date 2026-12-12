@@ -56,13 +56,12 @@ Proof
   gvs[exit_result_def]
 QED
 
-Theorem gas_origin_ptr_path_defined_operands:
-  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-    (s,G,tn) marks (OK t,G',tn') /\
+Theorem gas_origin_path_defined_operands:
+  gas_origin_path memory explicit ctx func s marks (OK t) /\
   EVERY (\op. IS_SOME (eval_operand op s)) refs ==>
   EVERY (\op. IS_SOME (eval_operand op t)) refs
 Proof
-  strip_tac >> drule gas_origin_ptr_path_projections >> strip_tac >>
+  strip_tac >>
   drule gas_origin_path_preserves_labels >> simp[] >> strip_tac >>
   drule gas_origin_path_vars_grow >> simp[] >> strip_tac >>
   gvs[listTheory.EVERY_MEM] >> gen_tac >> strip_tac >>
@@ -71,6 +70,16 @@ Proof
   fs[eval_operand_def, lookup_var_def, finite_mapTheory.FLOOKUP_DEF,
      pred_setTheory.SUBSET_DEF] >>
   first_x_assum irule >> first_assum ACCEPT_TAC
+QED
+
+Theorem gas_origin_ptr_path_defined_operands:
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (s,G,tn) marks (OK t,G',tn') /\
+  EVERY (\op. IS_SOME (eval_operand op s)) refs ==>
+  EVERY (\op. IS_SOME (eval_operand op t)) refs
+Proof
+  strip_tac >> drule gas_origin_ptr_path_projections >> strip_tac >>
+  drule_all gas_origin_path_defined_operands >> simp[]
 QED
 
 Theorem member_origin_allocas_from:

@@ -29,7 +29,33 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
+Theorem framed_array_base_endpoint:
+  vv_post H ctx func cenv cx obj es sa sb s0 t r (LocatedValue (ArrayT et bd) p) u /\
+  expr_post H ctx func cenv cx idx t sb sc u t' iv iop v /\
+  expr_type obj = ArrayT et bd /\ post_value_type cenv obj = expr_type obj /\
+  is_word_type (expr_type idx) /\
+  ((~cenv.ce_is_ctor /\ p.ptr_location = LocCode) \/
+   ((?n. bd = Fixed n) /\
+    (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
+    p.ptr_location = LocMemory)) /\
+  (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
+  (!l. p.ptr_operand <> Label l) /\
+  (!x. MEM (Var x) p.ptr_refs ==> not_fresh_at sb x) /\
+  (!l. ~MEM (Label l) p.ptr_refs) /\
+  (!x. iop = Var x ==> not_fresh_at sc x) /\ (!l. iop <> Label l) /\
+  (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
+  t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
+  expr_sim_inv cenv cx env t /\
+  stmt_state_rel H ctx func cenv cx es s0 /\
+  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sb /\
+  MAP FDOM es.scopes = MAP FDOM t.scopes /\
+  sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id /\
+  sb.cs_next_var <= sc.cs_next_var /\ sb.cs_next_id <= sd.cs_next_id /\
+  (!x w. not_fresh_at sc x /\ lookup_var x v = SOME w ==> lookup_var x q = SOME w) /\
+  (!aid a. FLOOKUP v.vs_allocas aid = SOME a ==> FLOOKUP q.vs_allocas aid = SOME a) /\
+  q.vs_memory = v.vs_memory /\ stmt_state_rel H ctx func cenv cx t' q ==>
+  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sd s0 t' r
+    (LocatedValue (ArrayT et bd) p) q
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `expr_post H ctx func cenv cx idx t sb sd u t' iv iop q` by
@@ -78,36 +104,5 @@ Proof
      fs[loweringStateRelDefsTheory.local_ptrs_reserved_def] >> metis_tac[]) >>
   irule vv_post_frame_intro >> simp[vyperASTTheory.expr_type_def, expr_has_effect_thm] >>
   qpat_x_assum `_ \/ _` strip_assume_tac >> simp[]
-QED
-*)
-Theorem framed_array_base_endpoint:
-  vv_post H ctx func cenv cx obj es sa sb s0 t r (LocatedValue (ArrayT et bd) p) u /\
-  expr_post H ctx func cenv cx idx t sb sc u t' iv iop v /\
-  expr_type obj = ArrayT et bd /\ post_value_type cenv obj = expr_type obj /\
-  is_word_type (expr_type idx) /\
-  ((~cenv.ce_is_ctor /\ p.ptr_location = LocCode) \/
-   ((?n. bd = Fixed n) /\
-    (!tv. evaluate_type (get_tenv cx) et = SOME tv ==> dynarray_free tv) /\
-    p.ptr_location = LocMemory)) /\
-  (!x. p.ptr_operand = Var x ==> not_fresh_at sb x) /\
-  (!l. p.ptr_operand <> Label l) /\
-  (!x. MEM (Var x) p.ptr_refs ==> not_fresh_at sb x) /\
-  (!l. ~MEM (Label l) p.ptr_refs) /\
-  (!x. iop = Var x ==> not_fresh_at sc x) /\ (!l. iop <> Label l) /\
-  (!tr slot vt. r <> PlaceR (StoragePlace tr slot vt)) /\
-  t'.scopes = t.scopes /\ t'.immutables = t.immutables /\
-  expr_sim_inv cenv cx env t /\
-  stmt_state_rel H ctx func cenv cx es s0 /\
-  local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sb /\
-  MAP FDOM es.scopes = MAP FDOM t.scopes /\
-  sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id /\
-  sb.cs_next_var <= sc.cs_next_var /\ sb.cs_next_id <= sd.cs_next_id /\
-  (!x w. not_fresh_at sc x /\ lookup_var x v = SOME w ==> lookup_var x q = SOME w) /\
-  (!aid a. FLOOKUP v.vs_allocas aid = SOME a ==> FLOOKUP q.vs_allocas aid = SOME a) /\
-  q.vs_memory = v.vs_memory /\ stmt_state_rel H ctx func cenv cx t' q ==>
-  vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx) es sa sd s0 t' r
-    (LocatedValue (ArrayT et bd) p) q
-Proof
-  cheat
 QED
 

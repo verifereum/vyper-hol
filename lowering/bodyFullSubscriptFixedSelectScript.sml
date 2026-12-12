@@ -247,27 +247,6 @@ Proof
 QED
 
 (* Project the same child from the parent region at the index endpoint. *)
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt gen_tac >> strip_tac >>
-  `vv_at ce cx (ArrayT et (Fixed n)) sa sb fin r (LocatedValue t (mk_ptr bop LocMemory)) q` by
-    (irule vv_at_vars_frame >> qexistsl [`u`,`sn`] >> simp[vv_operand_def,mk_ptr_def]) >>
-  conj_tac
-  >- (irule vv_at_fixed_array_element >>
-      qexistsl [`t`,`av`,`dw`,`etv`,`i`,`j`,`n`,`mk_ptr bop LocMemory`,`r`,`v`,`w`] >>
-      simp[mk_ptr_def]) >>
-  rpt strip_tac >>
-  `?a. r = Value a` by metis_tac[] >>
-  `vv_own ce cx (ArrayT et (Fixed n)) sa sb fin r (LocatedValue t (mk_ptr bop LocMemory)) q` by
-    (irule vv_own_vars_frame >> qexistsl [`u`,`sn`] >> simp[vv_operand_def,mk_ptr_def]) >>
-  `val_footprint etv v <= type_memory_size etv` by simp[val_footprint_le] >>
-  `j + val_footprint etv v <= val_footprint (ArrayTV etv (Fixed n)) (ArrayV av)` by
-    (`val_footprint (ArrayTV etv (Fixed n)) (ArrayV av) = n * type_memory_size etv` by
-       simp[val_footprint_def,type_memory_size_def] >> decide_tac) >>
-  irule vv_own_memory_slice >>
-  goal_assum (drule_at (Pat `vv_own _ _ _ _ _ _ _ _ _`)) >> simp[]
-QED
-*)
 Theorem fixed_select_child_region[local]:
   !av v dw.
   vv_at ce cx (ArrayT et (Fixed n)) sa sn fin r (LocatedValue t (mk_ptr bop LocMemory)) u /\
@@ -289,7 +268,23 @@ Theorem fixed_select_child_region[local]:
   vv_at ce cx et sa sb fin child (LocatedValue et (mk_ptr dst LocMemory)) q /\
   (!v. child = Value v ==> vv_own ce cx et sa sb fin child (LocatedValue et (mk_ptr dst LocMemory)) q)
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  `vv_at ce cx (ArrayT et (Fixed n)) sa sb fin r (LocatedValue t (mk_ptr bop LocMemory)) q` by
+    (irule vv_at_vars_frame >> qexistsl [`u`,`sn`] >> simp[vv_refs_def,vv_operand_def,mk_ptr_def]) >>
+  conj_tac
+  >- (irule vv_at_fixed_array_element >>
+      qexistsl [`t`,`av`,`dw`,`etv`,`i`,`j`,`n`,`mk_ptr bop LocMemory`,`r`,`v`,`w`] >>
+      simp[mk_ptr_def]) >>
+  rpt strip_tac >>
+  `?a. r = Value a` by metis_tac[] >>
+  `vv_own ce cx (ArrayT et (Fixed n)) sa sb fin r (LocatedValue t (mk_ptr bop LocMemory)) q` by
+    (irule vv_own_vars_frame >> qexistsl [`u`,`sn`] >> simp[vv_operand_def,mk_ptr_def]) >>
+  `val_footprint etv v <= type_memory_size etv` by simp[val_footprint_le] >>
+  `j + val_footprint etv v <= val_footprint (ArrayTV etv (Fixed n)) (ArrayV av)` by
+    (`val_footprint (ArrayTV etv (Fixed n)) (ArrayV av) = n * type_memory_size etv` by
+       simp[val_footprint_def,type_memory_size_def] >> decide_tac) >>
+  irule vv_own_memory_slice >>
+  goal_assum (drule_at (Pat `vv_own _ _ _ _ _ _ _ _ _`)) >> simp[]
 QED
 
 (* Robust contents and byte capacity at the projected address. *)
