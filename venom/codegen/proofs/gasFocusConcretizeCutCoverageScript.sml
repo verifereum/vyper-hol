@@ -1442,7 +1442,10 @@ Resume focus_concretize_cut_fields_cut_headroom[historical]:
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!ht at. ptr_chrono_history _ _ ht at ==> _`
        (drule_then (drule_then strip_assume_tac))
-     >- (disj1_tac >> drule_all ptr_cut_paired_static_mem_cut_headroom >> simp[]) >>
+     >- (disj1_tac >>
+         Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
+         >- suspend "decode_mem" >>
+         drule_all ptr_cut_paired_static_mem_cut_headroom >> simp[]) >>
      disj2_tac >> metis_tac[]) >>
   `!ht at. ptr_chrono_history vs C' ht at /\ gas_cut n vs at.po_state ==>
      w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp` by
@@ -1475,6 +1478,40 @@ Resume focus_concretize_cut_fields_cut_headroom[historical]:
           source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
   conj_tac >- suspend "mem_inv" >>
   suspend "point"
+QED
+
+Resume focus_concretize_cut_fields_cut_headroom[decode_mem]:
+  drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
+  `raw_reachable vs C a.po_fn a.po_inst a.po_state` by
+    (drule_all lowerDloadPtrRawReachableTheory.frame_reachable_raw >> simp[]) >>
+  `raw_mem_ok C a.po_fn a.po_inst a.po_state` by metis_tac[] >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (drule ptr_owner_frame_active >> simp[]) >>
+  mp_tac (Q.INST [`G` |-> `a.po_prov`, `tn` |-> `a.po_taint`,
+                 `fn` |-> `a.po_fn`, `inst` |-> `a.po_inst`,
+                 `s` |-> `a.po_state`] decodeStopReachTheory.decode_frame_window) >>
+  impl_tac >- simp[] >>
+  disch_then (assume_tac o CONJUNCT1) >>
+  `a.po_inst.inst_opcode <> ALLOCA /\ a.po_inst.inst_opcode <> DALLOCA` by
+    fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  `at.po_inst = a.po_inst` by metis_tac[concretize_positions_unchanged] >>
+  Q.SUBGOAL_THEN `?Q. EVERY (fn_ptr_ok Q) C.ctx_functions` assume_tac
+  >- (qexists_tac `P` >> simp[]) >>
+  `a.po_inst.inst_opcode = DALLOCA ==> taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by simp[] >>
+  drule_all ptr_focus_paired_static_fields >> strip_tac >>
+  simp[static_mem_ok_def] >>
+  Cases_on `MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (`EVERY (\f. f.fn_eom = NONE) C.ctx_functions` by fs[o1_ptr_safe_upto_def] >>
+      `!m. max_live_eom C' = SOME m ==> m < 2 ** 254` by
+        asm_simp_tac bool_ss [optionTheory.SOME_11] >>
+      drule ptr_paired_prefix_memory >> strip_tac >>
+      drule_all ptr_paired_decode_cursor_read_upto >> simp[]) >>
+  `pure_decode_opcode a.po_inst.inst_opcode \/ a.po_inst.inst_opcode = ASSERT` by fs[] >>
+  pop_assum mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  Cases_on `a.po_inst.inst_opcode` >>
+  simp[pure_decode_opcode_def, operand_only_opcode_def, inst_mem_ranges_def,
+       source_memory_read_ranges_def, source_memory_write_ranges_def]
 QED
 
 Resume focus_concretize_cut_fields_cut_headroom[mem_inv]:
