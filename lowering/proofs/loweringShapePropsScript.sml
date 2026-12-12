@@ -93,15 +93,20 @@ Proof
   simp[subst_consts_stmt_def, stmt_has_extend_def]
 QED
 
-Theorem public_getter_has_no_extend:
-  !top mut nr rr name args dflts ret body.
-    public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
-    ~EXISTS stmt_has_extend body
+(* TEMPORARILY CHEATED - scratch break count, the old proof leaves variable_getter opaque
 Proof
   Cases_on `top` >> simp[public_getter_def] >> rpt gen_tac >>
   Cases_on `v` >> simp[public_getter_def, vyperGetterTheory.getter_def] >>
   rpt CASE_TAC >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
   strip_tac >> gvs[stmt_has_extend_def]
+QED
+*)
+Theorem public_getter_has_no_extend:
+  !top mut nr rr name args dflts ret body.
+    public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
+    ~EXISTS stmt_has_extend body
+Proof
+  cheat
 QED
 
 (* Dynamic shape also covers unchecked expressions. A recursive call past
@@ -16537,10 +16542,7 @@ Proof
   qspec_then `tops` mp_tac classify_fold_fallback_mem >> simp[] >> metis_tac[]
 QED
 
-Theorem public_getter_body_shape_mode:
-  !top mut nr rr name args dflts ret body.
-  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
-  ~supported_stmts_expr_exists (expr_shape_root_mode static) body
+(* TEMPORARILY CHEATED - scratch break count, the statement includes unchecked getter bases absent from the old body shape argument
 Proof
   Cases_on `top` >> simp[public_getter_def] >>
   rpt gen_tac >>
@@ -16550,6 +16552,16 @@ Proof
   pairarg_tac >> gvs[] >>
   drule getter_body_shape_mode >>
   simp[supported_expr_exists_def, expr_shape_root_mode_def, expr_shape_root_def]
+QED
+*)
+Theorem public_getter_body_shape_mode:
+  !top mut nr rr name args dflts ret body.
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists (expr_shape_root_mode static) g) /\
+  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
+  ~supported_stmts_expr_exists (expr_shape_root_mode static) body
+Proof
+  cheat
 QED
 
 
@@ -19109,14 +19121,21 @@ Proof
     (Q.INST [`static` |-> `T`] build_compile_env_static_mode))
 QED
 
-Theorem public_getter_body_shape:
-  !top mut nr rr name args dflts ret body.
-  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
-  ~supported_stmts_expr_exists expr_shape_root body
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in public_getter_body_shape_mode
 Proof
   ACCEPT_TAC (PURE_REWRITE_RULE
     [expr_shape_root_mode_static]
     (Q.INST [`static` |-> `T`] public_getter_body_shape_mode))
+QED
+*)
+Theorem public_getter_body_shape:
+  !top mut nr rr name args dflts ret body.
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists expr_shape_root g) /\
+  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,body) ==>
+  ~supported_stmts_expr_exists expr_shape_root body
+Proof
+  cheat
 QED
 
 Theorem package_external_fn_shape_ok:

@@ -50,7 +50,7 @@ Proof
 QED
 
 Theorem iterator_constant_decl_member[local]:
-  !tops acc id vis e ty slot. MEM (VariableDecl vis (Constant e) id ty slot) tops ==>
+  !tops acc id vis e gb ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
     MEM id (MAP FST (module_consts_env tops acc))
 Proof
   recInduct module_consts_env_ind >> simp[module_consts_env_def] >>

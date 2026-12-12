@@ -29,7 +29,7 @@ QED
 Theorem module_constant_name[local]:
   !tops acc id.
     MEM id (MAP FST acc) \/
-      (?v e ty slot. MEM (VariableDecl v (Constant e) id ty slot) tops) ==>
+      (?v e gb ty slot. MEM (VariableDecl v (Constant e gb) id ty slot) tops) ==>
     MEM id (MAP FST (module_consts_env tops acc))
 Proof
   recInduct module_consts_env_ind >> rw[module_consts_env_def, MAP_APPEND] >>

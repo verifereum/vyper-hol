@@ -278,7 +278,7 @@ fun constant_default alias =
       "VALUE" NONE NONE NONE JMissingSource (JT_Integer 256 F)``;
 val default_constants =
   ``[JTL_VariableDecl "VALUE" (JT_Integer 256 F) (JTA_Integer 256 F)
-      F F F F (SOME (JE_Int 7 (JT_Integer 256 F)))]``;
+      F F F F (SOME (JE_Int 7 (JT_Integer 256 F))) NONE]``;
 val alias_abstract = default_u256_fn ``["abstract"]`` ``[] : string list``
   (constant_default ``"c1"``);
 val alias_override = default_u256_fn ``["override"]`` ``["base"]``
@@ -369,7 +369,7 @@ val _ = assert_translation "same-named flags from different modules" false
 
 val default_immutable =
   ``JTL_VariableDecl "VALUE" (JT_Integer 256 F) (JTA_Integer 256 F)
-      F T F F NONE``;
+      F T F F NONE NONE``;
 val _ = List.app (fn (label, alias, expected) =>
   assert_translation label expected (abstract_link_ast
     ``[^import_base; ^initialize_base; ^default_immutable;
@@ -959,7 +959,7 @@ val () = if aconv (rhs (concl (bossLib.EVAL
    reentrant, constant and immutable declarations (g37/g38/g39 controls). *)
 Theorem translated_public_variable_getter_flag:
   (case translate_toplevel ni im ec tc nr_default
-     (JTL_VariableDecl name ty ann T imm trans reentrant const_val) of
+     (JTL_VariableDecl name ty ann T imm trans reentrant const_val getter_base) of
      SOME (VariableDecl vis _ _ _ _) => vis
    | _ => Private) =
   Public (nr_default /\ ~reentrant /\ ~imm /\ const_val = NONE)

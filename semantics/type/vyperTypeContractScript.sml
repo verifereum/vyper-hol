@@ -15,7 +15,7 @@ Ancestors
   list rich_list arithmetic finite_map option pair pred_set
   vyperAST vyperValue vyperMisc vyperContext vyperState vyperInterpreter
   vyperEvent vyperTypeSystem vyperTypeCallGraph vyperABIEntries constSubstMods
-  vyperSubscriptOverlap vyperImportRefs
+  vyperSubscriptOverlap vyperImportRefs vyperGetter
 Libs
   wordsLib
 
@@ -96,7 +96,7 @@ Definition add_toplevel_static_maps_def:
                     (if in_deploy then flip FUPDATE ((src,id), typ) else I);
                     cta_toplevel_vtypes updated_by
                     (flip FUPDATE ((src,id), Type typ)) |>
-    | VariableDecl _ (Constant e) id typ _ =>
+    | VariableDecl _ (Constant e _) id typ _ =>
         art with <| cta_bare_globals updated_by
                     (flip FUPDATE ((src,id), typ));
                     cta_toplevel_vtypes updated_by
@@ -339,9 +339,9 @@ End
 
 Definition declared_constant_def:
   declared_constant mods src id <=>
-    ?tls vis e ty init.
+    ?tls vis e gb ty init.
       MEM (src,tls) mods /\
-      MEM (VariableDecl vis (Constant e) id ty init) tls
+      MEM (VariableDecl vis (Constant e gb) id ty init) tls
 End
 
 Definition constant_expr_def:
@@ -484,7 +484,7 @@ End
 Definition constants_fold_module_def:
   constants_fold_module mods imms src [] acc = SOME acc /\
   constants_fold_module mods imms src
-      (VariableDecl _ (Constant e) id typ _ :: ts) acc =
+      (VariableDecl _ (Constant e _) id typ _ :: ts) acc =
     (case evaluate_type (type_env_all_modules mods) typ of
      | NONE => NONE
      | SOME tv =>
@@ -1173,9 +1173,19 @@ Definition check_toplevel_decl_def:
         assignable_type tenv typ
     | VariableDecl vis Immutable id typ _ =>
         vis <> Public T /\ assignable_type tenv typ
-    | VariableDecl vis (Constant e) id typ _ =>
+    | VariableDecl vis (Constant e gb) id typ _ =>
         vis <> Public T /\ assignable_type tenv typ /\
-        well_typed_expr env e /\ expr_type e = typ /\ constant_expr mods e
+        well_typed_expr env e /\ expr_type e = typ /\ constant_expr mods e /\
+        (case gb of
+         | NONE => T
+         | SOME g =>
+             vis = Public F /\ is_ArrayT typ /\ constant_expr mods g /\
+             let (_, _, args, _, ret, body) =
+               variable_getter F src id typ (Constant e gb) in
+             let getter_env = function_entry_env art mods src External args in
+             IS_SOME (type_stmts getter_env ret body) /\
+             IS_SOME (type_stmts getter_env ret
+               (subst_consts_stmts_mods (consts_env_mods mods) body)))
     | HashMapDecl _ is_transient id kt vt _ =>
         well_formed_type tenv kt /\ hashmap_key_type kt /\ check_value_type tenv vt
     | StructDecl id fields =>

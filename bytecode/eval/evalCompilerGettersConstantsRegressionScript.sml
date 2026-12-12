@@ -11,7 +11,7 @@ Definition regression_ref_def:
 End
 
 Definition regression_constant_def:
-  regression_constant n e = VariableDecl Private (Constant e) n regression_uint NONE
+  regression_constant n e = VariableDecl Private (Constant e NONE) n regression_uint NONE
 End
 
 Definition regression_function_def:
@@ -64,7 +64,7 @@ QED
 
 Theorem public_constant_getter_is_substituted:
   FST (classify_functions
-    [VariableDecl (Public F) (Constant (Name regression_uint "literal"))
+    [VariableDecl (Public F) (Constant (Name regression_uint "literal") NONE)
        "A" regression_uint NONE]) =
   [(View,F,F,"A",[],[],regression_uint,
        [Return (SOME (Name regression_uint "literal"))])]
@@ -74,7 +74,7 @@ QED
 
 Theorem supported_public_literal_constant_getter:
   ?decl.
-    decl = VariableDecl (Public F) (Constant (Literal regression_uint (IntL 7)))
+    decl = VariableDecl (Public F) (Constant (Literal regression_uint (IntL 7)) NONE)
       "A" regression_uint NONE /\
     supported_program [decl] /\
     public_getter decl =
@@ -83,7 +83,7 @@ Theorem supported_public_literal_constant_getter:
       [(View,F,F,"A",[],[],regression_uint,
          [Return (SOME (Literal regression_uint (IntL 7)))])]
 Proof
-  qexists_tac `VariableDecl (Public F) (Constant (Literal regression_uint (IntL 7)))
+  qexists_tac `VariableDecl (Public F) (Constant (Literal regression_uint (IntL 7)) NONE)
     "A" regression_uint NONE` >>
   EVAL_TAC
 QED

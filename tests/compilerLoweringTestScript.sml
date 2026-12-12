@@ -868,7 +868,7 @@ QED
 Theorem internal_default_constant_substitution:
   build_func_defaults
     [VariableDecl Private
-       (Constant (Literal (BaseT (UintT 256)) (IntL 7)))
+       (Constant (Literal (BaseT (UintT 256)) (IntL 7)) NONE)
        "C" (BaseT (UintT 256)) NONE;
      FunctionDecl Internal Pure F F "f" [("x", BaseT (UintT 256))]
        [TopLevelName (BaseT (UintT 256)) (NONE, "C")]
@@ -878,7 +878,7 @@ Theorem internal_default_constant_substitution:
   omitted_defaults
     (build_compile_env
       [VariableDecl Private
-         (Constant (Literal (BaseT (UintT 256)) (IntL 7)))
+         (Constant (Literal (BaseT (UintT 256)) (IntL 7)) NONE)
          "C" (BaseT (UintT 256)) NONE;
        FunctionDecl Internal Pure F F "f" [("x", BaseT (UintT 256))]
          [TopLevelName (BaseT (UintT 256)) (NONE, "C")]

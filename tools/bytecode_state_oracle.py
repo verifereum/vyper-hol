@@ -289,6 +289,10 @@ class ReferenceProgram:
         from vyper.compiler.settings import OptimizationLevel, Settings
         from vyper.exceptions import ParserException, VyperException
 
+        from vyper_annotated_ast import install_annotated_ast_export
+
+        install_annotated_ast_export()
+
         settings = Settings(
             optimize=OptimizationLevel.from_string(self._optimize),
             experimental_codegen=self._experimental_codegen,

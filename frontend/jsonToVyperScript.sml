@@ -143,8 +143,8 @@ Definition collect_consts_and_immutables_def:
   collect_consts_and_immutables [] = [] ∧
   collect_consts_and_immutables (t :: rest) =
     (case t of
-       JTL_VariableDecl name _ _ _ T _ _ _ => name :: collect_consts_and_immutables rest
-     | JTL_VariableDecl name _ _ _ _ _ _ (SOME _) => name :: collect_consts_and_immutables rest
+       JTL_VariableDecl name _ _ _ T _ _ _ _ => name :: collect_consts_and_immutables rest
+     | JTL_VariableDecl name _ _ _ _ _ _ (SOME _) _ => name :: collect_consts_and_immutables rest
      | _ => collect_consts_and_immutables rest)
 End
 
@@ -228,7 +228,7 @@ End
 
 (* Get name of a public variable or hashmap (generates an external getter) *)
 Definition get_public_var_name_def:
-  get_public_var_name (JTL_VariableDecl name _ _ T _ _ _ _) = SOME name ∧
+  get_public_var_name (JTL_VariableDecl name _ _ T _ _ _ _ _) = SOME name ∧
   get_public_var_name (JTL_HashMapDecl name _ _ T _ _) = SOME name ∧
   get_public_var_name _ = NONE
 End
@@ -605,7 +605,7 @@ End
    This older API records only Literals; other initializers stay names. *)
 Definition module_constants_def:
   module_constants ctx [] = expr_constants ctx ∧
-  module_constants ctx (JTL_VariableDecl name _ _ _ _ _ _ (SOME init) :: rest) =
+  module_constants ctx (JTL_VariableDecl name _ _ _ _ _ _ (SOME init) _ :: rest) =
     (if IS_SOME (ALOOKUP (expr_constants ctx) (expr_current_nsid ctx, name))
      then module_constants ctx rest else
      let e = translate_expr ctx init in
@@ -684,7 +684,7 @@ End
 Definition module_origin_constants_def:
   module_origin_constants ctx [] = expr_origins ctx /\
   module_origin_constants ctx
-      (JTL_VariableDecl name jt ann pub imm trans flag (SOME init)::rest) =
+      (JTL_VariableDecl name jt ann pub imm trans flag (SOME init) _::rest) =
     (let ctx = expr_with_constants ctx
        (scalar_origin_constants (expr_origins ctx)) in
      if IS_SOME (ALOOKUP (expr_origins ctx) (expr_current_nsid ctx,name)) then
@@ -793,7 +793,7 @@ Definition toplevel_decl_types_valid_def:
        ret_ty) ∧
      stmt_decl_types_valid nominal_index all_import_maps ctx body)) ∧
   (toplevel_decl_types_valid nominal_index all_import_maps ctx
-      (JTL_VariableDecl _ inferred ann _ _ _ _ _) =
+      (JTL_VariableDecl _ inferred ann _ _ _ _ _ _) =
     declaration_type_valid nominal_index all_import_maps ctx inferred ann) ∧
   (toplevel_decl_types_valid nominal_index all_import_maps ctx
       (JTL_EventDef _ fields) =
@@ -841,7 +841,7 @@ End
 Definition collect_toplevel_types_def:
   collect_toplevel_types nominal_index all_import_maps ctx [] = [] ∧
   collect_toplevel_types nominal_index all_import_maps ctx
-      (JTL_VariableDecl name inferred ann _ _ _ _ _ :: rest) =
+      (JTL_VariableDecl name inferred ann _ _ _ _ _ _ :: rest) =
     (((expr_current_nsid ctx, name),
        canonical_decl_type nominal_index all_import_maps ctx inferred ann) ::
      collect_toplevel_types nominal_index all_import_maps ctx rest) ∧
@@ -1224,7 +1224,7 @@ Definition json_expr_names_def:
 End
 
 Definition is_constant_decl_def:
-  is_constant_decl (JTL_VariableDecl _ _ _ _ _ _ _ (SOME _)) = T ∧
+  is_constant_decl (JTL_VariableDecl _ _ _ _ _ _ _ (SOME _) _) = T ∧
   is_constant_decl _ = F
 End
 
@@ -1235,7 +1235,7 @@ Definition constant_decls_def:
 End
 
 Definition constant_decl_name_def:
-  constant_decl_name (JTL_VariableDecl name _ _ _ _ _ _ _) = name ∧
+  constant_decl_name (JTL_VariableDecl name _ _ _ _ _ _ _ _) = name ∧
   constant_decl_name _ = ""
 End
 
@@ -1245,7 +1245,7 @@ Definition constant_decl_names_def:
 End
 
 Definition constant_decl_deps_def:
-  constant_decl_deps (JTL_VariableDecl _ _ _ _ _ _ _ (SOME init)) =
+  constant_decl_deps (JTL_VariableDecl _ _ _ _ _ _ _ (SOME init) _) =
     json_expr_names init ∧
   constant_decl_deps _ = []
 End
@@ -1489,7 +1489,7 @@ End
      key transformation)
    Returns NONE on invalid imports, exports, declarations, or overrides. *)
 Definition initializable_decl_def:
-  initializable_decl nr_default (JTL_VariableDecl _ _ _ _ _ _ _ value) =
+  initializable_decl nr_default (JTL_VariableDecl _ _ _ _ _ _ _ value _) =
     IS_NONE value ∧
   initializable_decl nr_default (JTL_HashMapDecl _ _ _ _ _ _) = T ∧
   initializable_decl nr_default (JTL_FunctionDef name decs _ _ _ _ _ _) =

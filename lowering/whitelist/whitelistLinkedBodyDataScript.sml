@@ -74,7 +74,7 @@ Triviality checked_main_variable:
   supported_place_root tops (NONE,id) /\ build_hashmap_info tops (NONE,id) = NONE /\
   ((mut = Storage \/ mut = Transient) ==> supported_storage_value tops (NONE,id) ty) /\
   (mut = Immutable ==> supported_immutable_type tops (NONE,id) = SOME ty) /\
-  (!e. mut = Constant e ==> supported_constant_type tops (NONE,id) = SOME ty)
+  (!e gb. mut = Constant e gb ==> supported_constant_type tops (NONE,id) = SOME ty)
 Proof
   strip_tac >> drule_all main_vtype_keys >> strip_tac >>
   drule_all supported_variable_decl_distinct_mem >> strip_tac >>

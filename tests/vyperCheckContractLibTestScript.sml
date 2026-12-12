@@ -776,7 +776,7 @@ fun const_bop bop a b = ``Builtin ^u256 (Bop ^bop) [^a; ^b]``
 fun const_name id =
   ``TopLevelName ^u256 (NONE, ^(stringSyntax.fromMLstring id))``
 fun const_decl id e =
-  ``VariableDecl Private (Constant ^e) ^(stringSyntax.fromMLstring id) ^u256 NONE``
+  ``VariableDecl Private (Constant ^e NONE) ^(stringSyntax.fromMLstring id) ^u256 NONE``
 fun check_constants decls =
   vyperCheckContractLib.check_contract_conv
     ``check_contract F ^empty_layouts ^zero_address
@@ -798,7 +798,7 @@ val () = List.app (assert_none o check_constants)
 (* Every operation a constant initializer can use evaluates, rather than
    leaving check_contract stuck. *)
 fun tdecl ty id e =
-  ``VariableDecl Private (Constant ^e) ^(stringSyntax.fromMLstring id) ^ty NONE``
+  ``VariableDecl Private (Constant ^e NONE) ^(stringSyntax.fromMLstring id) ^ty NONE``
 fun tbop ty bop a b = ``Builtin ^ty (Bop ^bop) [^a; ^b]``
 fun tname ty id = ``TopLevelName ^ty (NONE, ^(stringSyntax.fromMLstring id))``
 val dec = ``BaseT DecimalT``
@@ -1170,10 +1170,10 @@ val () = check_accepts "widen HashMap leaf" false widen_map_layouts
 val () = check_accepts "widen tuple return" false empty_layouts
   ``[(NONE,
       [VariableDecl Private
-         (Constant (Literal (BaseT (StringT 15)) (StringL "Caravan"))) "NAME"
+         (Constant (Literal (BaseT (StringT 15)) (StringL "Caravan")) NONE) "NAME"
          (BaseT (StringT 15)) NONE;
        VariableDecl Private
-         (Constant (Literal (BaseT (StringT 12)) (StringL "1"))) "VERSION"
+         (Constant (Literal (BaseT (StringT 12)) (StringL "1")) NONE) "VERSION"
          (BaseT (StringT 12)) NONE;
        FunctionDecl External View F F "domain" [] []
          (TupleT
@@ -1331,12 +1331,12 @@ val () = List.app (check_rejects empty_layouts)
 val import_constant_modules =
   ``[(NONE,
       [VariableDecl Private
-         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 3,"N"))) "N"
+         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 3,"N")) NONE) "N"
          (BaseT (UintT 256)) NONE;
        FunctionDecl External Pure F F "f" [] [] (BaseT (UintT 256))
          [Return (SOME (TopLevelName (BaseT (UintT 256)) (NONE,"N")))]]);
      (SOME 3,
-      [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 2)))
+      [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 2)) NONE)
          "N" (BaseT (UintT 256)) NONE])]
     : (num option # toplevel list) list``
 
@@ -1351,14 +1351,14 @@ val () = check_accepts "constant chain through two imports" false
   empty_layouts
   ``[(NONE,
       [VariableDecl Private
-         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 2,"N"))) "K"
+         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 2,"N")) NONE) "K"
          (BaseT (UintT 256)) NONE]);
      (SOME 1,
-      [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 2)))
+      [VariableDecl Private (Constant (Literal (BaseT (UintT 256)) (IntL 2)) NONE)
          "M" (BaseT (UintT 256)) NONE]);
      (SOME 2,
       [VariableDecl Private
-         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 1,"M"))) "N"
+         (Constant (TopLevelName (BaseT (UintT 256)) (SOME 1,"M")) NONE) "N"
          (BaseT (UintT 256)) NONE])]
     : (num option # toplevel list) list``
 
@@ -1400,7 +1400,7 @@ fun mutability_modules vis mut nr dflts ret body =
        VariableDecl Private Storage "arr"
          (ArrayT (BaseT (UintT 256)) (Dynamic 4)) NONE;
        VariableDecl Private Immutable "imm" (BaseT (UintT 256)) NONE;
-       VariableDecl Private (Constant ^(uint 3)) "C" (BaseT (UintT 256)) NONE;
+       VariableDecl Private (Constant ^(uint 3) NONE) "C" (BaseT (UintT 256)) NONE;
        EventDecl "E" [];
        ^(helper ``Pure`` "pure_h"); ^(helper ``View`` "view_h");
        ^(helper ``Nonpayable`` "np_h"); ^(helper ``Payable`` "pay_h");
@@ -1838,7 +1838,7 @@ Theorem exports_ok_main_member_clash:
     ^selector_exports /\
   ~exports_ok ^empty_layouts ^zero_address
     [(NONE, [VariableDecl Private
-      (Constant (Literal (BaseT (UintT 256)) (IntL 42)))
+      (Constant (Literal (BaseT (UintT 256)) (IntL 42)) NONE)
       "collate_propagate_storage" (BaseT (UintT 256)) NONE]);
      (SOME 1, [^selector_collate])]
     ^selector_exports
@@ -2018,7 +2018,7 @@ val () = List.app (fn deploy => getter_lock_case
 
 (* A malformed constant/immutable flag is rejected independently of layout. *)
 val () = List.app (fn decl => getter_lock_case decl (SOME 0) false false)
-  [``VariableDecl (Public T) (Constant (Literal (BaseT (UintT 256)) (IntL 7)))
+  [``VariableDecl (Public T) (Constant (Literal (BaseT (UintT 256)) (IntL 7)) NONE)
       "g" (BaseT (UintT 256)) NONE``,
    ``VariableDecl (Public T) Immutable "g" (BaseT (UintT 256)) NONE``]
 

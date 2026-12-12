@@ -125,9 +125,9 @@ End
  * immutable entries needed for bare globals. *)
 Definition constants_do_not_clobber_bare_globals_def:
   constants_do_not_clobber_bare_globals mods bare_globals <=>
-    !src ts vis e id typ slot.
+    !src ts vis e gb id typ slot.
       MEM (src,ts) mods /\
-      MEM (VariableDecl vis (Constant e) id typ slot) ts ==>
+      MEM (VariableDecl vis (Constant e gb) id typ slot) ts ==>
       FLOOKUP bare_globals (src,id) = NONE
 End
 
@@ -475,8 +475,8 @@ Theorem constants_env_lookup_origin:
   constants_env cx am addr src ts acc = SOME cenv /\
   FLOOKUP cenv id = SOME x ==>
   FLOOKUP acc id = SOME x \/
-  ?vis e id_str typ slot.
-    MEM (VariableDecl vis (Constant e) id_str typ slot) ts /\
+  ?vis e gb id_str typ slot.
+    MEM (VariableDecl vis (Constant e gb) id_str typ slot) ts /\
     id_str = id
 Proof
   qid_spec_tac `x` >>
@@ -532,8 +532,8 @@ QED
 Theorem is_bare_global_decl_cases:
   is_bare_global_decl id ts ==>
   is_immutable_decl id ts \/
-  ?vis e vid typ slot.
-    MEM (VariableDecl vis (Constant e) vid typ slot) ts /\
+  ?vis e gb vid typ slot.
+    MEM (VariableDecl vis (Constant e gb) vid typ slot) ts /\
     vid = id
 Proof
   qid_spec_tac `id` >>

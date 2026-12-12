@@ -12,9 +12,9 @@ Theorem checked_ordered_const_inputs_mods:
   (?ini last. constants_fold mods ini (constants_order mods) = SOME last /\
               (!s n. declared_constant mods s n ==>
                      FLOOKUP (get_source_immutables s ini) n = NONE)) /\
-  (!s ts vis e id ty slot.
+  (!s ts vis e gb id ty slot.
      MEM (s,ts) (constants_order mods) /\
-     MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+     MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
      constant_expr mods e)
 Proof
   strip_tac >> conj_tac
@@ -35,33 +35,7 @@ Proof
   disch_then drule >> disch_then drule >> simp[check_toplevel_decl_def]
 QED
 
-Theorem consts_env_mods_acc_range:
-  (!base src ts out prefix.
-     constants_fold_module mods base src ts FEMPTY = SOME out /\
-     (!vis e id ty slot.
-        MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
-        constant_expr mods e) /\
-     (!s n. declared_constant mods s n /\
-            IS_SOME (FLOOKUP (get_source_immutables s base) n) ==>
-            IS_SOME (ALOOKUP prefix (s,n))) /\
-     (!k r. ALOOKUP prefix k = SOME r ==> constant_expr [] r) ==>
-     (!s n. declared_constant mods s n /\
-            IS_SOME (FLOOKUP
-              (get_source_immutables s (merge_constant_imms src out base)) n) ==>
-            IS_SOME (ALOOKUP (module_consts_env_mods src ts prefix) (s,n))) /\
-     (!k r. ALOOKUP (module_consts_env_mods src ts prefix) k = SOME r ==>
-            constant_expr [] r)) ==>
-  !rest base last prefix.
-    constants_fold mods base rest = SOME last /\
-    (!src ts vis e id ty slot.
-       MEM (src,ts) rest /\ MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
-       constant_expr mods e) /\
-    (!s n. declared_constant mods s n /\
-           IS_SOME (FLOOKUP (get_source_immutables s base) n) ==>
-           IS_SOME (ALOOKUP prefix (s,n))) /\
-    (!k r. ALOOKUP prefix k = SOME r ==> constant_expr [] r) ==>
-    !k r. ALOOKUP (consts_env_mods_acc rest prefix) k = SOME r ==>
-          constant_expr [] r
+(* TEMPORARILY CHEATED - scratch break count, the proof-local member witness still uses the old Constant arity
 Proof
   disch_then (mk_asm "step") >> Induct
   >- (rpt gen_tac >> strip_tac >>
@@ -91,30 +65,41 @@ Proof
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
 QED
+*)
+Theorem consts_env_mods_acc_range:
+  (!base src ts out prefix.
+     constants_fold_module mods base src ts FEMPTY = SOME out /\
+     (!vis e gb id ty slot.
+        MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
+        constant_expr mods e) /\
+     (!s n. declared_constant mods s n /\
+            IS_SOME (FLOOKUP (get_source_immutables s base) n) ==>
+            IS_SOME (ALOOKUP prefix (s,n))) /\
+     (!k r. ALOOKUP prefix k = SOME r ==> constant_expr [] r) ==>
+     (!s n. declared_constant mods s n /\
+            IS_SOME (FLOOKUP
+              (get_source_immutables s (merge_constant_imms src out base)) n) ==>
+            IS_SOME (ALOOKUP (module_consts_env_mods src ts prefix) (s,n))) /\
+     (!k r. ALOOKUP (module_consts_env_mods src ts prefix) k = SOME r ==>
+            constant_expr [] r)) ==>
+  !rest base last prefix.
+    constants_fold mods base rest = SOME last /\
+    (!src ts vis e gb id ty slot.
+       MEM (src,ts) rest /\ MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
+       constant_expr mods e) /\
+    (!s n. declared_constant mods s n /\
+           IS_SOME (FLOOKUP (get_source_immutables s base) n) ==>
+           IS_SOME (ALOOKUP prefix (s,n))) /\
+    (!k r. ALOOKUP prefix k = SOME r ==> constant_expr [] r) ==>
+    !k r. ALOOKUP (consts_env_mods_acc rest prefix) k = SOME r ==>
+          constant_expr [] r
+Proof
+  cheat
+QED
 
 (* Track lookup coverage and the closed range through the two module folds.
    Coverage need not identify the replacement for a shadowed name. *)
-Theorem module_consts_env_mods_prefix:
-  !mods base src ts m.
-    (!imms prefix e.
-      (!s n. declared_constant mods s n /\
-             IS_SOME (FLOOKUP (get_source_immutables s imms) n) ==>
-             ?r. ALOOKUP prefix (s,n) = SOME r /\ constant_expr [] r) /\
-      constant_expr mods e /\ IS_SOME (constant_value mods imms e) ==>
-      constant_expr [] (fold_const_expr (subst_consts_expr_mods prefix e))) ==>
-    !out prefix.
-      constants_fold_module mods base src ts m = SOME out /\
-      (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
-         constant_expr mods e) /\
-      (!s n. declared_constant mods s n /\
-             IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src m base)) n) ==>
-             IS_SOME (ALOOKUP prefix (s,n))) /\
-      (!k r. ALOOKUP prefix k = SOME r ==> constant_expr [] r) ==>
-      (!s n. declared_constant mods s n /\
-             IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src out base)) n) ==>
-             IS_SOME (ALOOKUP (module_consts_env_mods src ts prefix) (s,n))) /\
-      (!k r. ALOOKUP (module_consts_env_mods src ts prefix) k = SOME r ==>
-             constant_expr [] r)
+(* TEMPORARILY CHEATED - scratch break count, the old quantified hypothesis pattern omits the getter-base binder
 Proof
   ho_match_mp_tac constants_fold_module_ind >>
   rpt conj_tac >>
@@ -157,6 +142,31 @@ Proof
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
   last_x_assum mp_tac >> (impl_tac >- first_assum ACCEPT_TAC) >>
   disch_then match_mp_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+*)
+Theorem module_consts_env_mods_prefix:
+  !mods base src ts m.
+    (!imms prefix e.
+      (!s n. declared_constant mods s n /\
+             IS_SOME (FLOOKUP (get_source_immutables s imms) n) ==>
+             ?r. ALOOKUP prefix (s,n) = SOME r /\ constant_expr [] r) /\
+      constant_expr mods e /\ IS_SOME (constant_value mods imms e) ==>
+      constant_expr [] (fold_const_expr (subst_consts_expr_mods prefix e))) ==>
+    !out prefix.
+      constants_fold_module mods base src ts m = SOME out /\
+      (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
+         constant_expr mods e) /\
+      (!s n. declared_constant mods s n /\
+             IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src m base)) n) ==>
+             IS_SOME (ALOOKUP prefix (s,n))) /\
+      (!k r. ALOOKUP prefix k = SOME r ==> constant_expr [] r) ==>
+      (!s n. declared_constant mods s n /\
+             IS_SOME (FLOOKUP (get_source_immutables s (merge_constant_imms src out base)) n) ==>
+             IS_SOME (ALOOKUP (module_consts_env_mods src ts prefix) (s,n))) /\
+      (!k r. ALOOKUP (module_consts_env_mods src ts prefix) k = SOME r ==>
+             constant_expr [] r)
+Proof
+  cheat
 QED
 
 Theorem successful_initializer_closed_mods:

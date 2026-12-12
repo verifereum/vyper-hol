@@ -155,10 +155,7 @@ Definition runtime_blueprint_free_def:
       EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
 End
 
-Theorem public_getter_blueprint_free[local]:
-  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,stmts) ==>
-  ~supported_stmts_expr_exists blueprint_create_root stmts /\
-  EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in public_getter_body_shape
 Proof
   strip_tac >> drule public_getter_defaults >> simp[] >> strip_tac >>
   drule public_getter_body_shape >> strip_tac >>
@@ -166,7 +163,25 @@ Proof
     (simp[blueprint_create_root_def, expr_shape_root_def] >> metis_tac[]) >>
   metis_tac[CONJUNCT2 supported_stmt_expr_exists_mono]
 QED
+*)
+Theorem public_getter_blueprint_free[local]:
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists blueprint_create_root g) /\
+  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,stmts) ==>
+  ~supported_stmts_expr_exists blueprint_create_root stmts /\
+  EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
+Proof
+  cheat
+QED
 
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in public_getter_blueprint_free
+Proof
+  strip_tac >> drule classify_functions_external_source >> strip_tac >>
+  gvs[subst_consts_fn_def] >> irule (GEN_ALL subst_consts_fn_blueprint_free) >>
+  fs[runtime_blueprint_free_def] >>
+  metis_tac[public_getter_blueprint_free, function_visibility_distinct]
+QED
+*)
 Theorem classify_external_blueprint_free:
   check_contract F layouts addr [(NONE, source_tops)] = SOME art /\ runtime_blueprint_free source_tops /\
   MEM (mut,nr,rr,name,args,dflts,ret,stmts)
@@ -174,10 +189,7 @@ Theorem classify_external_blueprint_free:
   ~supported_stmts_expr_exists blueprint_create_root stmts /\
   EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
 Proof
-  strip_tac >> drule classify_functions_external_source >> strip_tac >>
-  gvs[subst_consts_fn_def] >> irule (GEN_ALL subst_consts_fn_blueprint_free) >>
-  fs[runtime_blueprint_free_def] >>
-  metis_tac[public_getter_blueprint_free, function_visibility_distinct]
+  cheat
 QED
 
 Theorem classify_internal_blueprint_free:

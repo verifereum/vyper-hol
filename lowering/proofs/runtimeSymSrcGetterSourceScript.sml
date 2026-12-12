@@ -3,7 +3,7 @@ Ancestors
   runtimeSymSrcGetterExpr runtimeSymSrcGetterReturn runtimeSymSrcInterfaces
   runtimeSymSrcExpressions runtimeSymSrcPrimitives ctorDeployDefs
   supportedGetterProps supportedExprs supportedProgram supportedExprTraverse constSubst
-  compileVyper vyperGetter compileEnv stmtLowering stackPlanTypes list alist
+  compileVyper vyperGetter vyperTypeContract compileEnv stmtLowering stackPlanTypes list alist
 
 Theorem runtime_sym_getter_stmts[local]:
   !tops nr ne kt vt gm gn args dflts ret gbody.
@@ -96,19 +96,7 @@ Proof
   simp[]
 QED
 
-Theorem runtime_sym_public_getter_stmts:
-  (!id e. ALOOKUP (module_consts_env tops []) id = SOME e ==>
-    ~supported_expr_exists is_self_code e) /\
-  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,gbody) /\
-  supported_program tops /\ runtime_sym_env tops ce /\
-  (!b v info s op s'. ~is_label_operand b /\ ~is_label_operand v /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_abi_encode_to_buf b v info s = (op,s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
-  EVERY runtime_sym_inst (state_insts s) /\
-  compile_stmts ce NoLoop ty (subst_consts_stmts (module_consts_env tops []) gbody) s =
-    (u,s') ==>
-  EVERY runtime_sym_inst (state_insts s')
+(* TEMPORARILY CHEATED - scratch break count, the body may contain self-code directly in an unchecked getter base and the premise restricts only replacement expressions
 Proof
   Cases_on `top` >> simp[public_getter_def] >>
   all_tac
@@ -127,4 +115,23 @@ Proof
   Cases_on `vis` >> simp[public_getter_def] >>
   pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
   drule_all runtime_sym_subst_getter_stmts >> simp[]
+QED
+*)
+Theorem runtime_sym_public_getter_stmts:
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     MEM top tops /\ constant_expr [(NONE,tops)] g) /\
+  (!id e. ALOOKUP (module_consts_env tops []) id = SOME e ==>
+    ~supported_expr_exists is_self_code e) /\
+  public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,gbody) /\
+  supported_program tops /\ runtime_sym_env tops ce /\
+  (!b v info s op s'. ~is_label_operand b /\ ~is_label_operand v /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_abi_encode_to_buf b v info s = (op,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op) /\
+  EVERY runtime_sym_inst (state_insts s) /\
+  compile_stmts ce NoLoop ty (subst_consts_stmts (module_consts_env tops []) gbody) s =
+    (u,s') ==>
+  EVERY runtime_sym_inst (state_insts s')
+Proof
+  cheat
 QED

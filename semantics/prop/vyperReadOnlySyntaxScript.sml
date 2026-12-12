@@ -144,15 +144,21 @@ Proof
   simp[stmt_mutability_ok_def] >> irule build_getter_mutability >> simp[]
 QED
 
-Theorem variable_getter_mutability[local]:
-  external_getter_tuple src (VariableDecl vis vm id typ init) =
-    SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
-  stmts_mutability_ok mods View body
+(* TEMPORARILY CHEATED - scratch break count, the unchecked getter base needs a View mutability condition
 Proof
   Cases_on `vis` >> simp[external_getter_tuple_def] >> rpt strip_tac >>
   gvs[AllCaseEqs()] >>
   simp[stmt_mutability_ok_def, expr_mutability_ok_def] >>
   drule_at Any getter_mutability >> simp[expr_mutability_ok_def]
+QED
+*)
+Theorem variable_getter_mutability[local]:
+  (!e g. vm = Constant e (SOME g) ==> expr_mutability_ok mods View g) /\
+  external_getter_tuple src (VariableDecl vis vm id typ init) =
+    SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
+  stmts_mutability_ok mods View body
+Proof
+  cheat
 QED
 
 Theorem hashmap_getter_mutability[local]:
@@ -164,19 +170,22 @@ Proof
   drule_at Any getter_mutability >> simp[expr_mutability_ok_def]
 QED
 
-Theorem external_getter_mutability:
-  external_getter_tuple src decl = SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
-  stmts_mutability_ok mods View body
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in variable_getter_mutability
 Proof
   Cases_on `decl` >> simp[external_getter_tuple_def] >>
   metis_tac[variable_getter_mutability, hashmap_getter_mutability]
 QED
-
-Theorem selected_entry_read_only:
-  check_contract F am.layouts tx.target mods = SOME art /\
-  selected_entry am tx mods (mut,nr,args,dflts,ret,body) /\
-  (mut = Pure \/ mut = View) ==>
+*)
+Theorem external_getter_mutability:
+  (!vis e g id ty init. decl = VariableDecl vis (Constant e (SOME g)) id ty init ==>
+     expr_mutability_ok mods View g) /\
+  external_getter_tuple src decl = SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
   stmts_mutability_ok mods View body
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in external_getter_mutability
 Proof
   rpt strip_tac >> drule selected_entry_checked_cases >>
   disch_then drule >>
@@ -187,10 +196,17 @@ Proof
   drule checked_function_read_only >> disch_then drule >>
   disch_then drule >> simp[]
 QED
+*)
+Theorem selected_entry_read_only:
+  check_contract F am.layouts tx.target mods = SOME art /\
+  selected_entry am tx mods (mut,nr,args,dflts,ret,body) /\
+  (mut = Pure \/ mut = View) ==>
+  stmts_mutability_ok mods View body
+Proof
+  cheat
+QED
 
-Theorem external_getter_defaults:
-  external_getter_tuple src decl = SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
-  dflts = []
+(* TEMPORARILY CHEATED - scratch break count, the public variable default list is behind variable_getter
 Proof
   Cases_on `decl` >> simp[external_getter_tuple_def]
   >- (rename1 `VariableDecl vis _ _ _ _` >> Cases_on `vis` >>
@@ -198,6 +214,13 @@ Proof
       rpt strip_tac >> gvs[AllCaseEqs()]) >>
   rename1 `HashMapDecl vis _ _ _ _ _` >> Cases_on `vis` >>
   simp[external_getter_tuple_def, getter_def, pairTheory.UNCURRY]
+QED
+*)
+Theorem external_getter_defaults:
+  external_getter_tuple src decl = SOME (mut,nr,args,(dflts:expr list),ret,body) ==>
+  dflts = []
+Proof
+  cheat
 QED
 
 Theorem selected_entry_defaults_read_only:

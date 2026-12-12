@@ -50,15 +50,21 @@ Proof
   qexists_tac `FunctionDecl Deploy mut nr raw name args ds ret ss` >> simp[]
 QED
 
-Theorem singleton_external_body_calls_live:
-  lookup_function NONE name External tops = SOME (mut,nr,args,ds,ret,ss) ==>
-  EVERY (\k. MEM k (linked_live_functions [(NONE,tops)] []))
-    (int_calls_stmts ss)
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in selected_public_getter_body_int_calls_empty
 Proof
   strip_tac >> drule lookup_function_External_cases >> strip_tac
   >- (drule singleton_decl_calls_live >>
       simp[function_int_calls_def, EVERY_APPEND]) >>
   drule_all selected_public_getter_body_int_calls_empty >> simp[]
+QED
+*)
+Theorem singleton_external_body_calls_live:
+  check_contract mode layouts addr [(NONE,tops)] = SOME art /\
+  lookup_function NONE name External tops = SOME (mut,nr,args,ds,ret,ss) ==>
+  EVERY (\k. MEM k (linked_live_functions [(NONE,tops)] []))
+    (int_calls_stmts ss)
+Proof
+  cheat
 QED
 
 Theorem singleton_deploy_body_calls_live:

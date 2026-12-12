@@ -57,3 +57,27 @@ Definition getter_def:
 End
 
 val () = cv_auto_trans getter_def;
+
+Definition apply_getter_subscripts_def:
+  apply_getter_subscripts e [] = e /\
+  apply_getter_subscripts e ((id,ty)::args) =
+    apply_getter_subscripts
+      (Subscript (ArrayT_type (expr_type e)) e (Name ty id)) args
+End
+
+val () = cv_auto_trans apply_getter_subscripts_def;
+
+Definition variable_getter_def:
+  variable_getter nr src id typ mut =
+    let ne = TopLevelName typ (src,id) in
+    if ~is_ArrayT typ then (View,nr,[],([] : expr list),typ,[Return (SOME ne)])
+    else
+      let (gm,gn,args,dflts,ret,body) =
+        getter nr ne (BaseT (UintT 256)) (Type (ArrayT_type typ)) in
+      case mut of
+      | Constant _ (SOME g) =>
+          (gm,gn,args,dflts,ret,[Return (SOME (apply_getter_subscripts g args))])
+      | _ => (gm,gn,args,dflts,ret,body)
+End
+
+val () = cv_auto_trans variable_getter_def;

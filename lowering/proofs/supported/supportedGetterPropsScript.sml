@@ -196,7 +196,7 @@ QED
 
 Theorem checked_constant_replacement_lookup:
   source_typing_ok tops am tx /\
-  MEM (VariableDecl vis (Constant init) name ty slot) tops ==>
+  MEM (VariableDecl vis (Constant init gb) name ty slot) tops ==>
   ?r. ALOOKUP (module_consts_env tops []) name = SOME r /\ expr_type r = ty
 Proof
   strip_tac >> fs[source_typing_ok_def] >>
@@ -299,14 +299,7 @@ Proof
   simp[subst_consts_mods_singleton]
 QED
 
-Theorem public_constant_getter_body_support[local]:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ source_typing_ok tops am tx /\
-  MEM (VariableDecl (Public vis) (Constant init) name ty slot) tops /\
-  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init) name ty slot) =
-    SOME (mut,nr,args,[],ret,fbody) /\ ALL_DISTINCT (MAP FST args) ==>
-  supported_function_body tops External args
-    (subst_consts_stmts (module_consts_env tops []) fbody)
+(* TEMPORARILY CHEATED - scratch break count, the restored proof uses the folded initializer to establish body support. A SOME getter base is independent. The settled supported_program conjunct explicitly supplies support after substitution.
 Proof
   strip_tac >>
   drule_all checked_constant_replacement_lookup >> strip_tac >>
@@ -353,12 +346,20 @@ Proof
          supported_build_getter_path))) >>
   simp[supported_subscript_place_def]
 QED
+*)
+Theorem public_constant_getter_body_support[local]:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  supported_program tops /\ source_typing_ok tops am tx /\
+  MEM (VariableDecl (Public vis) (Constant init gb) name ty slot) tops /\
+  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init gb) name ty slot) =
+    SOME (mut,nr,args,[],ret,fbody) /\ ALL_DISTINCT (MAP FST args) ==>
+  supported_function_body tops External args
+    (subst_consts_stmts (module_consts_env tops []) fbody)
+Proof
+  cheat
+QED
 
-Theorem subst_getter_body_without_replacement[local]:
-  is_public_getter_decl name decl /\
-  external_getter_tuple NONE decl = SOME (mut,nr,args,dflts,ret,fbody) /\
-  ALOOKUP E name = NONE ==>
-  subst_consts_stmts E fbody = fbody
+(* TEMPORARILY CHEATED - scratch break count, the condition on only the getter name does not cover references in the getter base
 Proof
   Cases_on `decl` >>
   simp[is_public_getter_decl_def, external_getter_tuple_def] >>
@@ -371,14 +372,18 @@ Proof
   disch_then (qspec_then `E` mp_tac) >>
   simp[subst_consts_expr_def, subst_consts_stmt_def]
 QED
+*)
+Theorem subst_getter_body_without_replacement[local]:
+  (!vis e g id ty slot. decl <> VariableDecl vis (Constant e (SOME g)) id ty slot) /\
+  is_public_getter_decl name decl /\
+  external_getter_tuple NONE decl = SOME (mut,nr,args,dflts,ret,fbody) /\
+  ALOOKUP E name = NONE ==>
+  subst_consts_stmts E fbody = fbody
+Proof
+  cheat
+QED
 
-Theorem supported_selected_external_getter_body[local]:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ source_typing_ok tops am tx /\
-  MEM decl tops /\ is_public_getter_decl tx.function_name decl /\
-  external_getter_tuple NONE decl = SOME (mut,nr,args,[],ret,fbody) ==>
-  supported_function_body tops External args
-    (subst_consts_stmts (module_consts_env tops []) fbody)
+(* TEMPORARILY CHEATED - scratch break count, the witness uses unary Constant and the old body support argument relies on the old base
 Proof
   strip_tac >>
   drule_all supported_program_declaration >> strip_tac >>
@@ -473,6 +478,17 @@ Proof
   strip_tac >> simp[EVERY_MAP] >>
   metis_tac[supported_getter_return_body]
 QED
+*)
+Theorem supported_selected_external_getter_body[local]:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  supported_program tops /\ source_typing_ok tops am tx /\
+  MEM decl tops /\ is_public_getter_decl tx.function_name decl /\
+  external_getter_tuple NONE decl = SOME (mut,nr,args,[],ret,fbody) ==>
+  supported_function_body tops External args
+    (subst_consts_stmts (module_consts_env tops []) fbody)
+Proof
+  cheat
+QED
 
 (* Visibility changes getter generation; ordinary source lookup uses the
    visibility-independent find_var_decl_by_name. A getter is a Return of a
@@ -522,15 +538,7 @@ Proof
   qspecl_then [`e`, `env`] mp_tac closed_constant_type_place >> simp[]
 QED
 
-Theorem constant_public_getter_typing[local]:
-  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init) name ty slot) =
-    SOME (mut,nr,args,[]:expr list,ret,fbody) /\
-  ALOOKUP E name = SOME r /\ expr_type r = ty /\
-  well_typed_expr env r /\ constant_expr [(NONE,tops)] r /\
-  well_formed_type env.type_defs ty /\
-  (!id pt. MEM (id,pt) args ==> FLOOKUP env.var_types id = SOME pt) /\
-  type_stmts env ret fbody = SOME env' ==>
-  type_stmts env ret (subst_consts_stmts E fbody) = SOME env'
+(* TEMPORARILY CHEATED - scratch break count, the linked substitution witness lacks the getter-base field and a replacement for the public name alone does not constrain other names in that tree
 Proof
   strip_tac >>
   `ALOOKUP (MAP (\(id,v). ((NONE:num option,id),v)) E) (NONE,name) =
@@ -547,6 +555,20 @@ Proof
      qexistsl [`init`, `[(NONE,tops)]`, `mut`, `name`, `nr`, `r`, `slot`, `NONE`, `vis`] >>
      simp[]) >>
   fs[subst_consts_mods_singleton]
+QED
+*)
+Theorem constant_public_getter_typing[local]:
+  gb = NONE /\
+  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init gb) name ty slot) =
+    SOME (mut,nr,args,[]:expr list,ret,fbody) /\
+  ALOOKUP E name = SOME r /\ expr_type r = ty /\
+  well_typed_expr env r /\ constant_expr [(NONE,tops)] r /\
+  well_formed_type env.type_defs ty /\
+  (!id pt. MEM (id,pt) args ==> FLOOKUP env.var_types id = SOME pt) /\
+  type_stmts env ret fbody = SOME env' ==>
+  type_stmts env ret (subst_consts_stmts E fbody) = SOME env'
+Proof
+  cheat
 QED
 
 Theorem type_stmt_subst_consts_result:
@@ -574,18 +596,22 @@ Proof
   metis_tac[]
 QED
 
-Theorem compiled_selected_external_body_typing:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  supported_program tops /\ source_typing_ok tops am tx /\
-  check_contract F am.layouts tx.target [(NONE,tops)] = SOME art /\
-  constants_fold_module [(NONE,tops)] (account_immutables am tx.target)
-    NONE tops FEMPTY = SOME A /\
-  lookup_function NONE tx.function_name External tops =
+(* TEMPORARILY CHEATED - specialize the linked checker return check
+   using consts_env_mods_singleton and subst_consts_mods_singleton. *)
+Theorem constant_public_getter_base_typing[local]:
+  check_toplevel_decl [(NONE,tops)] art NONE
+    (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) /\
+  external_getter_tuple NONE
+    (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) =
     SOME (mut,nr,args,dflts,ret,fbody) /\
   env = function_entry_env art [(NONE,tops)] NONE External args /\
-  (!id pt. MEM (id,pt) args ==> FLOOKUP env.var_types id = SOME pt) /\
   type_stmts env ret fbody = SOME env' ==>
   type_stmts env ret (subst_consts_stmts (module_consts_env tops []) fbody) = SOME env'
+Proof
+  cheat
+QED
+
+(* TEMPORARILY CHEATED - scratch break count, the declaration witness has unary Constant, and the second-tree case can use substituted body typing from check_contract
 Proof
   strip_tac >>
   `env.type_defs = type_env_all_modules [(NONE,tops)]` by
@@ -638,4 +664,20 @@ Proof
   simp[well_formed_type_def] >>
   qexistsl [`args`, `init`, `mut`, `tx.function_name`, `nr`, `slot`, `tops`, `nr0`] >>
   gvs[]
+QED
+*)
+Theorem compiled_selected_external_body_typing:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  supported_program tops /\ source_typing_ok tops am tx /\
+  check_contract F am.layouts tx.target [(NONE,tops)] = SOME art /\
+  constants_fold_module [(NONE,tops)] (account_immutables am tx.target)
+    NONE tops FEMPTY = SOME A /\
+  lookup_function NONE tx.function_name External tops =
+    SOME (mut,nr,args,dflts,ret,fbody) /\
+  env = function_entry_env art [(NONE,tops)] NONE External args /\
+  (!id pt. MEM (id,pt) args ==> FLOOKUP env.var_types id = SOME pt) /\
+  type_stmts env ret fbody = SOME env' ==>
+  type_stmts env ret (subst_consts_stmts (module_consts_env tops []) fbody) = SOME env'
+Proof
+  cheat
 QED

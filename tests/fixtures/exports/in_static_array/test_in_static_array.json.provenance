@@ -1,5 +1,5 @@
 {
-  "export_sha256": "552720640120f620a897366c1a9f6b7f1e777ee56d440cc945a7da9e2c6d0108",
+  "export_sha256": "19fc10b17d739949b83b9ddc17dc3666372b09e74b2b448231e1ce8bff4a0824",
   "fixture_sources": {
     "tests/fixtures/exports/in_static_array/test_in_static_array.py": "9c45365455d50dc2f7ac21e4d3981b82127ad9ca7ebfc5323a6ca423cbf22cee"
   },
@@ -21,8 +21,9 @@
     "tests/vyper-regression/hand/test_calldata_bounds.py": "bfcce358e1a5659442075854c38ff33ff4b591b0015c1655f4a413016c06c45a",
     "tests/vyper-regression/hand/test_hand_default_function.py": "34ee923aa8fe83730d859d167cd6a4d5f5ee028915374c6330e2f5de61dd68ac",
     "tests/vyper-regression/modules/test_nested_module_call.py": "9743fc32ad7f0b44832795f0abdb1e35013380d5d37c0ccf4a81a827b9890a7e",
-    "tools/vyper_test_export_plugin.py": "5ccf4e510be76fc09d3329642abb181b0726d215aa782b863b43a1b213d9e2d9",
-    "tools/vyper_test_exports.py": "cd813a0403d65166156643ec54c31b6cfc91790778442cd66e9bdac95cf36e6d"
+    "tools/vyper_annotated_ast.py": "1a15cea14881ee149b2f828cc547d8b67c58567bbb20c174459f32d9a243924f",
+    "tools/vyper_test_export_plugin.py": "a1d8e381f6c5c7be80f27a1802a9a8019c1f073a49fd82ac2b3f8bcadf80f95c",
+    "tools/vyper_test_exports.py": "cd7de483d18dea110c8a903bc047106f8c569d989be361d08c2bb4b12bd57cad"
   },
   "profile": {
     "harness_defaults": {

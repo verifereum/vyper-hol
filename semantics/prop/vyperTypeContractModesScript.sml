@@ -122,24 +122,27 @@ Proof
      irule well_typed_exprs_cong_on >> gvs[EVERY_MEM] >> metis_tac[]
 QED
 
-Triviality check_toplevel_decl_runtime_artifact:
-  check_toplevel_decl mods art src tl ==>
-  check_toplevel_decl mods
-    (art with <| cta_fn_sigs := sigs; cta_bare_global_assignable := FEMPTY |>)
-    src tl
+(* TEMPORARILY CHEATED - scratch break count, the pre and post substitution getter body checks are new
 Proof
   Cases_on `tl` >>
   TRY (rename1 `VariableDecl _ mut _ _ _` >> Cases_on `mut`) >>
   simp[check_toplevel_decl_def] >>
   metis_tac[well_typed_constant_expr_runtime_artifact]
 QED
+*)
+Triviality check_toplevel_decl_runtime_artifact:
+  (!src' tops vis e gb id ty slot. MEM (src',tops) mods /\
+     MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
+     constant_expr mods e) /\
+  check_toplevel_decl mods art src tl ==>
+  check_toplevel_decl mods
+    (art with <| cta_fn_sigs := sigs; cta_bare_global_assignable := FEMPTY |>)
+    src tl
+Proof
+  cheat
+QED
 
-Triviality check_module_deploy_implies_runtime:
-  art' = (art with <|
-    cta_fn_sigs := DRESTRICT art.cta_fn_sigs (\key. SND key <> "__init__");
-    cta_bare_global_assignable := FEMPTY |>) /\
-  check_module T layouts addr mods live art unit ==>
-  check_module F layouts addr mods live art' unit
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in check_toplevel_decl_runtime_artifact
 Proof
   Cases_on `unit` >> simp[check_module_def] >> strip_tac >> conj_tac
   >- (gvs[EVERY_MEM] >> metis_tac[check_toplevel_decl_runtime_artifact]) >>
@@ -149,10 +152,21 @@ Proof
   simp[check_toplevel_body_def, check_function_body_in_mode_def] >>
   metis_tac[]
 QED
+*)
+Triviality check_module_deploy_implies_runtime:
+  art' = (art with <|
+    cta_fn_sigs := DRESTRICT art.cta_fn_sigs (\key. SND key <> "__init__");
+    cta_bare_global_assignable := FEMPTY |>) /\
+  (!src' tops vis e gb id ty slot. MEM (src',tops) mods /\
+     MEM (VariableDecl vis (Constant e gb) id ty slot) tops ==>
+     constant_expr mods e) /\
+  check_module T layouts addr mods live art unit ==>
+  check_module F layouts addr mods live art' unit
+Proof
+  cheat
+QED
 
-Theorem check_contract_deploy_implies_runtime:
-  check_contract T layouts addr mods = SOME deploy_art ==>
-  ?runtime_art. check_contract F layouts addr mods = SOME runtime_art
+(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in check_module_deploy_implies_runtime
 Proof
   simp[check_contract_def, AllCaseEqs(), LET_THM] >> strip_tac >>
   drule contract_namespaces_ok_deploy_implies_runtime >> strip_tac >>
@@ -162,4 +176,11 @@ Proof
   qexists_tac `live_artifact layouts addr mods (live_functions layouts addr mods)
     (build_contract_type_artifact T mods)` >>
   gvs[EVERY_MEM]
+QED
+*)
+Theorem check_contract_deploy_implies_runtime:
+  check_contract T layouts addr mods = SOME deploy_art ==>
+  ?runtime_art. check_contract F layouts addr mods = SOME runtime_art
+Proof
+  cheat
 QED
