@@ -166,7 +166,52 @@ Proof
   qexists_tac `fcg_is_reachable (fcg_analyze unit.cu_context)` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality scfg_optional_restrict_decode_read:
+  scfg_optional_restrict_pos f i s g j t /\ wf_function f /\
+  active_inst g j t /\ decode_read_at f i s ==>
+  decode_read_at g j t
+Proof
+  simp[scfg_optional_restrict_pos_def, scfg_optional_restrict_pair_def] >>
+  rpt strip_tac >> gvs[] >>
+  `ALL_DISTINCT (fn_labels f)` by fs[venomWfTheory.wf_function_def] >>
+  `ALL_DISTINCT (fn_labels (remove_unreachable_blocks f))` by
+    metis_tac[simplifyCfgLabelPropsTheory.fn_labels_remove_unreachable_all_distinct] >>
+  drule_all_then strip_assume_tac
+    lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  drule_all_then assume_tac simplifyCfgRestrictionTheory.scfg_restriction_lookup_back >>
+  gvs[decodeAbortDefsTheory.decode_read_at_def]
+QED
+
+Triviality scfg_live_edge_decode_read:
+  scfg_live_position_edge (f,i,s) (g,j,t) /\ decode_read_at f i s ==>
+  decode_read_at g j t
+Proof
+  simp[scfg_live_position_edge_def, scfg_position_edge_def] >> strip_tac
+  >- (fs[scfg_merge_pos_def] >>
+      metis_tac[simplifyCfgReadWindowTheory.scfg_chain_segment_decode_read])
+  >- (fs[scfg_bypass_pos_def] >>
+      metis_tac[simplifyCfgReadWindowTheory.scfg_bypass_aligned_decode_read]) >>
+  metis_tac[scfg_optional_restrict_decode_read]
+QED
+
+Triviality scfg_live_position_decode_read:
+  scfg_live_position_trace f i s g j t /\ decode_read_at f i s ==>
+  decode_read_at g j t
+Proof
+  simp[scfg_live_position_trace_def] >>
+  qsuff_tac `!p q. RTC scfg_live_position_edge p q ==>
+    decode_read_at (FST p) (FST (SND p)) (SND (SND p)) ==>
+    decode_read_at (FST q) (FST (SND q)) (SND (SND q))`
+  >- (disch_then (qspecl_then [`(f,i,s)`, `(g,j,t)`] mp_tac) >> simp[]) >>
+  ho_match_mp_tac relationTheory.RTC_INDUCT >> rpt strip_tac >>
+  PairCases_on `p` >> PairCases_on `p'` >> fs[] >>
+  metis_tac[scfg_live_edge_decode_read]
+QED
+
+Theorem scfg_request_cut_raw_memory[local]:
+  scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
+  raw_mem_ok C f i s /\ dload_offset_ok C f i s /\ inst_dload_in_section i s ==>
+  raw_mem_ok C' g j t /\ dload_offset_ok C' g j t /\ inst_dload_in_section j t
 Proof
   strip_tac >>
   `s.vs_alloca_next = t.vs_alloca_next /\ s.vs_fmp = t.vs_fmp /\
@@ -184,20 +229,14 @@ Proof
      metis_tac[scfg_data_agree_read_ranges, scfg_data_agree_write_ranges]) >>
   `in_revert_forward f s ==> in_revert_forward g t` by
     metis_tac[scfg_live_position_trace_revert] >>
+  `decode_read_at f j s ==> decode_read_at g j t` by
+    metis_tac[scfg_live_position_decode_read] >>
   `scfg_payload s t` by metis_tac[scfg_data_agree_payload] >>
   `dload_offset_ok C' g j t` by
     metis_tac[scfg_payload_dload_offset_ok] >>
   fs[raw_mem_ok_def, inst_mem_ok_in_fn_def, GSYM in_revert_forward_def,
      dalloca_no_wrap_def, inst_dload_in_section_def] >>
   metis_tac[]
-QED
-*)
-Theorem scfg_request_cut_raw_memory[local]:
-  scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
-  raw_mem_ok C f i s /\ dload_offset_ok C f i s /\ inst_dload_in_section i s ==>
-  raw_mem_ok C' g j t /\ dload_offset_ok C' g j t /\ inst_dload_in_section j t
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count
