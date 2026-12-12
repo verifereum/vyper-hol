@@ -14,6 +14,7 @@ Theorem layout_request_simulation_contract_fuel_headroom_static:
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==> ?eom.
     max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ taint_within D C vs0 /\
@@ -53,6 +54,7 @@ Theorem layout_request_simulation_contract_fuel:
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==> ?eom.
     max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ taint_within D C vs0 /\
@@ -87,6 +89,7 @@ Theorem layout_stage_request_selected_run_headroom_static:
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==> ?eom.
     max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ taint_within D C vs0 /\
@@ -132,6 +135,7 @@ Theorem layout_stage_request_selected_run:
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==> ?eom.
     max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ taint_within D C vs0 /\
