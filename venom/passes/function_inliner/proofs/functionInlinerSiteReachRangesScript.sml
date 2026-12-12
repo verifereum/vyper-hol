@@ -269,8 +269,9 @@ QED
    at the join; this proof does not depend on either endpoint theory. *)
 Theorem inl_reach_aligned_ranges:
   inl_reach_aligned vs C C' lo D site s t w /\
-  frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
-    vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state /\
+  inliner_headroom_at C s.rc_state /\
   ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
