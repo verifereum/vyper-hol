@@ -281,7 +281,9 @@ Proof
   fs[inliner_site_inv_def] >>
   `mem_inv dload_headroom_ok C vs` by
     (fs[mem_inv_raw_reachable] >>
-     rw[dload_headroom_ok_def] >>
+     rpt gen_tac >> strip_tac >> simp[dload_headroom_ok_def] >>
+     conj_tac >- metis_tac[] >>
+     strip_tac >>
      drule_all inlined_alloca_budget_at_state >> strip_tac >>
      drule raw_reachable_initial_fmp >> strip_tac >>
      fs[ctx_has_dalloca_def] >> res_tac >> decide_tac) >>

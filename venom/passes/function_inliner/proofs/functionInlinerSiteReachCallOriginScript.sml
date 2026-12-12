@@ -69,8 +69,12 @@ Proof
     (drule inl_reach_guarded_saved_calls >>
      disch_then (qspecl_then [`[]`,`cf`,`stk`] mp_tac) >> simp[]) >>
   `taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state` by
-    (qpat_x_assum `inliner_guarded_access _ _ _` (strip_assume_tac o REWRITE_RULE[inliner_guarded_access_def]) >>
-     qpat_x_assum `!stk PG G tn fn inst s. _` (drule_at (Pat `guarded_frame_reachable _ _ stk _ _ ta _ _ _`)) >> simp[]) >>
+    (`frame_reachable vs C stk cf.cf_params cf.cf_prov ta
+        cf.cf_fn cf.cf_inst cf.cf_state` by metis_tac[guarded_frame_reachable_plain] >>
+     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inliner_guarded_frame_access]) >>
   `MEM cf.cf_inst (fn_insts cf.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `label_positions_ok cf.cf_inst /\ opaque_use_ok cf.cf_fn` by
     metis_tac[inliner_reachable_inst_labels] >>
