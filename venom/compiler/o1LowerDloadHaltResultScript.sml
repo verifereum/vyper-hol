@@ -74,12 +74,15 @@ Theorem ld_joint_selfdestruct_operand[local]:
   inst.inst_opcode = SELFDESTRUCT ==>
   !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
-  rpt strip_tac >> drule (cj 3 ld_joint_scalar_operands_clean) >>
-  disch_then (qspecl_then [`ncut`, `op`] mp_tac) >> simp[] >>
-  simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def,
-       retpc_use_ok_def] >>
-  (impl_tac >- (rpt strip_tac >> gvs[taint_ok_def] >> metis_tac[])) >>
-  simp[]
+  rpt strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule ld_joint_nonwindow_before_decode >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  drule ld_joint_scalar_operands_clean >>
+  gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def,
+       retpc_use_ok_def, taint_ok_def] >> metis_tac[]
 QED
 
 (* RETURN and REVERT read the same clean scalar length and memory slice. *)

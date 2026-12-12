@@ -102,6 +102,11 @@ Proof
      disch_then (qspecl_then [`s1`, `inst`, `SUC s.vs_inst_idx`, `fuel`, `C`] mp_tac) >>
      simp[occurrence_sites_step_def, dyn_floor_def] >>
      gvs[allocas_below_fmp_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule ld_joint_nonwindow_before_decode >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `!op. MEM op inst.inst_operands ==>
      op_prov H op = NONE /\ op_taint tn op = {} /\
      eval_operand op s = eval_operand op t` by
