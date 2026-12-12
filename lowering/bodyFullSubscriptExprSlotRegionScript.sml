@@ -138,8 +138,9 @@ Resume subscript_expr_result_slot_region_from_pop[call]:
   rpt (pop_assum kall_tac) >> Cases_on `dest` >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, raise_def,
        AllCaseEqs()] >> rpt strip_tac
-  >~ [`IntCall nsid`] >-
-    (PairCases_on `nsid` >>
+  >~ [`IntCall _ _`] >-
+    (rename1 `eval_expr _ (Call _ (IntCall _ nsid) _ _) _ = _` >>
+     PairCases_on `nsid` >>
      gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
          raise_def, UNCURRY, AllCaseEqs()])
   >~ [`eval_send`] >- (drule eval_send_success_value >> simp[])
