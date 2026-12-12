@@ -268,9 +268,17 @@ Proof
   metis_tac[MEM]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_mem_create_static_abort[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  MEM inst.inst_opcode [CREATE;CREATE2] /\ s.vs_call_ctx.cc_static /\
+  step_inst k C inst s = r /\ terminates r ==>
+  step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
+  r = Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `IS_SOME (eval_operands inst.inst_operands s) /\
    r = Abort ExHalt_abort (halt_state (set_returndata [] s))` by
     (qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> fs[MEM] >>
@@ -285,18 +293,6 @@ Proof
      drule_all fmp_stage_operand >> strip_tac >> simp[]) >>
   `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   fs[] >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
-QED
-*)
-Theorem fmp_mem_create_static_abort[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [CREATE;CREATE2] /\ s.vs_call_ctx.cc_static /\
-  step_inst k C inst s = r /\ terminates r ==>
-  step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
-  r = Abort ExHalt_abort (halt_state (set_returndata [] s))
-Proof
-  cheat
 QED
 
 (* Creation part of the frozen call simulation. *)

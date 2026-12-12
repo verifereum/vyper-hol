@@ -21,21 +21,6 @@ Ancestors
   concretizePtrReturnTransport concretizePtrValueTransport finite_map pred_set
   concretizePtrPrefixWriteAttach
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
-Proof
-  strip_tac >> strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
-  qpat_x_assum `fn_ptr_ok _ _` kall_tac >>
-  fs[ptr_use_ok_def] >>
-  qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
-  simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def,
-       Excl "FILTER"] >> strip_tac >>
-  gvs[AllCaseEqs()] >>
-  fs[MEM] >> gvs[] >>
-  rpt strip_tac >> gvs[]
-QED
-*)
 Theorem ptr_call_scalar_not_pointer[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   ((inst.inst_opcode = CALL /\ pre = [gas; addr; value]) \/
@@ -44,7 +29,17 @@ Theorem ptr_call_scalar_not_pointer[local]:
   MEM (Var v) (pre ++ [azop; rzop]) ==>
   v NOTIN fn_pv P fn
 Proof
-  cheat
+  strip_tac >> strip_tac >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
+  qpat_x_assum `fn_ptr_ok _ _` kall_tac >>
+  fs[ptr_use_ok_def] >>
+  qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
+  simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def,
+       Excl "FILTER"] >> strip_tac >>
+  gvs[AllCaseEqs()] >>
+  fs[MEM] >> gvs[] >>
+  rpt strip_tac >> gvs[]
 QED
 
 Theorem ptr_call_operand_transport:

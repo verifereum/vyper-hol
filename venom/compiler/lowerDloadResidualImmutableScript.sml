@@ -15,7 +15,11 @@ Ancestors
 (* Immutable accesses cannot use a relocated pointer: source pointer discipline
    makes every variable operand scalar, and access discipline then forces the
    fixed positive-size range into the identity low-address region. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+Theorem ld_annotated_immutable_scalar:
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  MEM i.inst_opcode [ILOAD;ISTORE] /\ MEM op i.inst_operands ==>
+  ld_op_prov AG op = NONE
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
@@ -24,21 +28,9 @@ Proof
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `fn_ptr_ok P fn` by metis_tac[] >>
   `!v. op = Var v ==> v NOTIN fn_pv P fn` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >>
-     pure_rewrite_tac[fn_ptr_ok_def] >> strip_tac >>
-     first_x_assum (qspec_then `i` mp_tac) >>
-     simp[] >> qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
-     simp[MEM] >> metis_tac[]) >>
+    (`i.inst_opcode <> SETFMP` by fs[MEM] >>
+     drule_all fn_ptr_ok_non_setfmp >> fs[MEM] >> metis_tac[]) >>
   drule_all ld_annotated_scalar_prov >> simp[]
-QED
-*)
-Theorem ld_annotated_immutable_scalar:
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  MEM i.inst_opcode [ILOAD;ISTORE] /\ MEM op i.inst_operands ==>
-  ld_op_prov AG op = NONE
-Proof
-  cheat
 QED
 
 Theorem ld_immutable_scalar_access_low[local]:

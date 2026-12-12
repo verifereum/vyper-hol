@@ -52,21 +52,6 @@ Proof
   simp[is_pointer_preserving_op_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2003519 repeated tactic-timeout in fn_ptr_ok_def
-Proof
-  strip_tac >>
-  `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
-  `MEM i (fn_insts fn)` by
-    (drule ld_annotated_active_inst >>
-     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
-  `!v. op = Var v ==> v NOTIN fn_pv P fn` by
-    (rpt strip_tac >> drule_all ld_external_scalars_not_pointer >> simp[]) >>
-  `ld_op_prov AG op = NONE` by metis_tac[ld_annotated_scalar_prov] >>
-  drule_all ld_annotated_external_clean >> strip_tac >>
-  irule ld_owned_operand_clean >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
-QED
-*)
 Theorem ld_annotated_external_scalar:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
   ptr_discipline lo CS vs0 /\
@@ -80,7 +65,18 @@ Theorem ld_annotated_external_scalar:
       ops.iao_ofst <> op) ==>
   eval_operand op s = eval_operand op t
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn CS.ctx_functions` by metis_tac[ld_annotated_fn_member] >>
+  `MEM i (fn_insts fn)` by
+    (drule ld_annotated_active_inst >>
+     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM] >> metis_tac[]) >>
+  `!v. op = Var v ==> v NOTIN fn_pv P fn` by
+    (rpt strip_tac >> drule_all ld_external_scalars_not_pointer >> simp[]) >>
+  `ld_op_prov AG op = NONE` by metis_tac[ld_annotated_scalar_prov] >>
+  drule_all ld_annotated_external_clean >> strip_tac >>
+  irule ld_owned_operand_clean >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
 Theorem ld_normal_external_read:

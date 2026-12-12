@@ -29,23 +29,6 @@ Proof
   simp[AllCaseEqs()] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997779 and 1997889
-Proof
-  strip_tac >>
-  `!v. opn = Var v ==> FLOOKUP rv v = NONE` by
-    (rpt strip_tac >> spose_not_then assume_tac >>
-     `v IN fn_pv P fn` by metis_tac[] >>
-     `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
-     gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-         mem_write_ops_def, mem_read_ops_def] >>
-     first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
-     Cases_on `opd = Var v` >> gvs[]) >>
-  drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
-  disch_then irule >> simp[] >>
-  conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
-  qexists_tac `inst` >> simp[]
-QED
-*)
 Theorem sha3_size_agreement[local]:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\ inst.inst_opcode = SHA3 /\
@@ -56,7 +39,20 @@ Theorem sha3_size_agreement[local]:
     (guarded_bytes (retpc_var fn) rv tn) R Obs s t ==>
   eval_operand opn s = eval_operand opn t
 Proof
-  cheat
+  strip_tac >>
+  `!v. opn = Var v ==> FLOOKUP rv v = NONE` by
+    (rpt strip_tac >> spose_not_then assume_tac >>
+     `v IN fn_pv P fn` by metis_tac[] >>
+     `ptr_use_ok P (fn_pv P fn) inst` by
+       (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
+     gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+         mem_write_ops_def, mem_read_ops_def] >>
+     first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
+     Cases_on `opd = Var v` >> gvs[]) >>
+  drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
+  disch_then irule >> simp[] >>
+  conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+  qexists_tac `inst` >> simp[]
 QED
 
 Theorem sha3_read_clean[local]:

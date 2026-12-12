@@ -8,15 +8,20 @@ Ancestors
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst memLocDefs pointerConfinedDefs words byte finite_map pred_set list
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+Theorem fmp_mem_store_value_prov[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  MEM inst.inst_opcode [MSTORE;MSTORE8] /\ inst.inst_operands = [p;vop] ==>
+  op_prov G vop = NONE
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
    ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
     metis_tac[fmp_stage_frame_facts] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    fs[EVERY_MEM, fn_static_ptr_ok_def] >>
+    metis_tac[fmp_static_use_retained, EVERY_MEM] >>
   Cases_on `vop` >> simp[op_prov_def] >>
   rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
   `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
@@ -24,19 +29,25 @@ Proof
       mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `p = Var v` >> gvs[]
 QED
-*)
-Theorem fmp_mem_store_value_prov[local]:
+
+Theorem fmp_mem_store_operands:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  MEM inst.inst_opcode [MSTORE;MSTORE8] /\ inst.inst_operands = [p;vop] ==>
-  op_prov G vop = NONE
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
+  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MSTORE;MSTORE8] /\
+  inst.inst_operands = [p;vop] /\
+  eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
+  ?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
+    word_agree_except (op_taint tn vop) v w /\
+    (inst.inst_opcode = MSTORE8 ==> v = w) /\
+    ((w2n x=w2n y /\ w2n x+(if inst.inst_opcode=MSTORE then 32 else 1)<=fmp_memory_ceiling eom floor) \/
+     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
+       j+(if inst.inst_opcode=MSTORE then 32 else 1)<=z /\
+       w2n x=b+j /\ w2n y=c+j))
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn p = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
   `!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
@@ -71,25 +82,6 @@ Proof
   drule_all fmpStagePointRangesTheory.fmp_mem_write_operand_range_point >>
   Cases_on `inst.inst_opcode = MSTORE` >> simp[]
 QED
-*)
-Theorem fmp_mem_store_operands:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  access_ok (fmp_memory_ceiling eom floor) G fn inst s /\
-  ~in_revert_forward fn s /\ MEM inst.inst_opcode [MSTORE;MSTORE8] /\
-  inst.inst_operands = [p;vop] /\
-  eval_operand p s = SOME x /\ eval_operand vop s = SOME v ==>
-  ?y w. eval_operand p t = SOME y /\ eval_operand vop t = SOME w /\
-    word_agree_except (op_taint tn vop) v w /\
-    (inst.inst_opcode = MSTORE8 ==> v = w) /\
-    ((w2n x=w2n y /\ w2n x+(if inst.inst_opcode=MSTORE then 32 else 1)<=fmp_memory_ceiling eom floor) \/
-     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
-       j+(if inst.inst_opcode=MSTORE then 32 else 1)<=z /\
-       w2n x=b+j /\ w2n y=c+j))
-Proof
-  cheat
-QED
 
 Theorem fmp_mem_mstore_agree:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -110,7 +102,7 @@ Proof
   strip_tac >> qpat_x_assum `mask = _` SUBST_ALL_TAC >>
   `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
-    (drule fmpStagePointRangesTheory.fmp_mem_frontier_bound >> strip_tac >>
+    (drule fmp_mem_frontier_bound >> strip_tac >>
      metis_tac[fmpStagePointRangesTheory.fmp_mem_geometry_locked]) >>
   `ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
     ((tn.t_mem DIFF {i | a<=i /\ i<a+32}) UNION {a+k | k<32 /\ k IN m})
@@ -144,7 +136,7 @@ Proof
   strip_tac >> qpat_x_assum `mask = _` SUBST_ALL_TAC >>
   `ld_joint_geometry (fmp_ld_sites sm) FEMPTY (fmp_memory_ceiling eom floor)
     (MAP FST (SET_TO_LIST (FDOM (fmp_ld_sites sm))))` by
-    (drule fmpStagePointRangesTheory.fmp_mem_frontier_bound >> strip_tac >>
+    (drule fmp_mem_frontier_bound >> strip_tac >>
      metis_tac[fmpStagePointRangesTheory.fmp_mem_geometry_locked]) >>
   `ld_memory_agree (fmp_ld_sites sm) (fmp_memory_ceiling eom floor)
     (tn.t_mem DIFF {i | a<=i /\ i<a+LENGTH [(w2w v : word8)]})

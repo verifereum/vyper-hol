@@ -2,7 +2,7 @@
 Theory o1LowerDloadClosure
 Ancestors
   pointerConfinedDefs pointerConfinedProps ptrDiscipline o1PassContract dftCommutation mem2varBlockSimHelpers
-  venomInst pred_set list rich_list While
+  venomInst pred_set list rich_list While lowerDloadPtrClosure
 
 Theorem pointer_use_step_mem:
   MEM v (pointer_use_step fn vars) <=>
@@ -106,6 +106,19 @@ Proof
        PULL_EXISTS] >> rpt strip_tac >>
   qexists_tac `inst` >> simp[] >>
   gvs[inst_output_def, AllCaseEqs()]
+QED
+
+Theorem affine_pointer_ops_empty_roots:
+  affine_pointer_ops fn (ptr_roots P fn) ==>
+  affine_pointer_ops fn (ptr_roots (K {}) fn)
+Proof
+  strip_tac >>
+  `ptr_roots (K {}) fn SUBSET ptr_roots P fn` by
+    simp[ptr_roots_def, SUBSET_DEF] >>
+  `pointer_derived_vars fn (ptr_roots (K {}) fn) SUBSET
+    pointer_derived_vars fn (ptr_roots P fn)` by
+    (irule pointer_derived_vars_mono >> simp[FINITE_ptr_roots]) >>
+  fs[affine_pointer_ops_def, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem fn_pv_forward:

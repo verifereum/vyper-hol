@@ -3,7 +3,7 @@ Ancestors
   fmpStageFmpStepsRetpcLayout fmpStageFmpStepsRetpcPrefix
   fmpStageOpBase fmpStageControl fmpStageRel fmpLowerDefs fmpWfDefs
   o1PassContract unitShapeDefs callLayoutDefs contextCodegenRel venomExecProofs
-  fmpLowerProps fmpStepLayout
+  fmpLowerProps fmpStepLayout fmpRestoreEraseShape
   venomInst venomState list rich_list finite_map words
 
 Theorem fmp_retpc_source_facts:
@@ -19,18 +19,41 @@ Proof
   metis_tac[is_param_opcode_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Triviality canonical_split_prefix:
+  !xs n acc layout.
+    split_fmp_entry_from n acc xs = SOME layout ==>
+    canonical_entry_params_from n xs
 Proof
-  simp[fmp_stage_lowered_def] >> strip_tac >>
-  gvs[fmp_lower_function_with_info_def, fmp_lower_input_def, AllCaseEqs()] >> metis_tac[]
+  Induct >> simp[split_fmp_entry_from_def, canonical_entry_params_from_def] >>
+  rpt gen_tac >> Cases_on `h.inst_opcode` >>
+  simp[split_fmp_entry_from_def, canonical_entry_params_from_def, AllCaseEqs()] >>
+  metis_tac[]
 QED
-*)
-Theorem fmp_retpc_lowered_info[local]:
+
+Theorem fmp_retpc_lowered_info:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE ==>
   canonical_param_prefix fn /\ ?info. FLOOKUP infos fn.fn_name = SOME info
 Proof
-  cheat
+  strip_tac >>
+  drule_all fmp_retpc_user_arity >> strip_tac >>
+  `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+    simp[fmpRestoreEraseTheory.strip_dalloca_restores_def] >>
+  `fmp_lower_input infos (strip_ctx_dalloca_restores ctx) (strip_dalloca_restores fn)` by
+    gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  fs[fmp_lower_input_def] >>
+  Cases_on `FLOOKUP infos fn.fn_name` >> fs[] >>
+  Cases_on `fn.fn_blocks` >> gvs[split_fmp_entry_def, canonical_param_prefix_def] >>
+  conj_tac >- metis_tac[canonical_split_prefix] >>
+  gvs[fmpRestoreEraseTheory.strip_dalloca_restores_def, canonical_param_prefix_def,
+      EVERY_MAP, no_param_insts_def, EVERY_MEM, MEM_FILTER, is_param_opcode_def] >>
+  rpt strip_tac >>
+  `inst.inst_opcode <> SETFMP` by (CCONTR_TAC >> fs[is_param_opcode_def]) >>
+  qpat_assum `!b. MEM b (MAP _ _) ==> _`
+    (qspec_then `bb with bb_instructions := FILTER (\i. i.inst_opcode <> SETFMP) bb.bb_instructions` mp_tac) >>
+  simp[MEM_FILTER, MEM_MAP] >>
+  conj_tac >- (qexists_tac `bb` >> simp[]) >>
+  qexists_tac `inst` >> simp[]
 QED
 
 Theorem fmp_retpc_layout:
@@ -65,13 +88,20 @@ Proof
   drule_all fmp_retpc_root_location >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_retpc_prefix_tidx:
+  split_fmp_entry fn = SOME (FmpEntryLayout users (SOME inst) suffix) /\
+  fn.fn_blocks = entry::rest /\ n <= LENGTH users ==>
+  fmp_stage_tidx (fmp_stage_plan infos ctx fn) root entry.bb_label
+    entry.bb_instructions n = n +
+    (case root of NONE => 0 | SOME (rl,rp) =>
+      if entry.bb_label = rl /\ rp <= n then 1 else 0)
 Proof
   strip_tac >> pure_rewrite_tac[fmp_stage_tidx_def] >>
   `EVERY (\i. i.inst_opcode = PARAM) users` by
     metis_tac[split_fmp_entry_users] >>
   drule split_fmp_entry_reconstruct >> simp[] >> strip_tac >>
-  `GENLIST (\j. (if (entry.bb_label,j) IN FDOM (fmp_stage_plan infos ctx fn)
+  `GENLIST (\j. if (EL j entry.bb_instructions).inst_opcode = SETFMP then 0
+                else (if (entry.bb_label,j) IN FDOM (fmp_stage_plan infos ctx fn)
                   then 1 else 0) +
                 (if (EL j entry.bb_instructions).inst_opcode = DALLOCA
                  then 4 else 1)) n = GENLIST (K (1:num)) n` by
@@ -84,17 +114,6 @@ Proof
   pop_assum mp_tac >> simp[GSYM REPLICATE_GENLIST, SUM_REPLICATE] >>
   disch_then (mp_tac o AP_TERM ``SUM : num list -> num``) >>
   simp[GSYM REPLICATE_GENLIST, SUM_REPLICATE]
-QED
-*)
-Theorem fmp_retpc_prefix_tidx:
-  split_fmp_entry fn = SOME (FmpEntryLayout users (SOME inst) suffix) /\
-  fn.fn_blocks = entry::rest /\ n <= LENGTH users ==>
-  fmp_stage_tidx (fmp_stage_plan infos ctx fn) root entry.bb_label
-    entry.bb_instructions n = n +
-    (case root of NONE => 0 | SOME (rl,rp) =>
-      if entry.bb_label = rl /\ rp <= n then 1 else 0)
-Proof
-  cheat
 QED
 
 Theorem fmp_retpc_target_prefix:

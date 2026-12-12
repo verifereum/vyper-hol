@@ -39,21 +39,17 @@ Proof
   Cases_on `k = k'` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
-Proof
-  strip_tac >>
-  `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
-  Cases_on `op` >> gvs[op_prov_def] >> metis_tac[flookup_thm]
-QED
-*)
 Theorem ptr_byte_store_istore_operands_no_provenance:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = ISTORE /\
   (!x. x IN FDOM TG ==> x IN fn_pv P fn) /\
   MEM op inst.inst_operands ==> op_prov TG op = NONE
 Proof
-  cheat
+  strip_tac >>
+  `!v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn` by
+    (`inst.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
+  Cases_on `op` >> gvs[op_prov_def] >> metis_tac[flookup_thm]
 QED
 
 Theorem ptr_byte_store_mstore8_history:
@@ -83,11 +79,15 @@ Proof
   irule ptr_mstore_written_bytes >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+Theorem ptr_byte_store_mstore8_value_no_provenance:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [a;v] /\
+  (!x. x IN FDOM TG ==> x IN fn_pv P fn) ==>
+  op_prov TG v = NONE
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!x. v = Var x ==> x NOTIN fn_pv P fn` by
     (rpt strip_tac >>
      gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
@@ -95,15 +95,6 @@ Proof
      first_x_assum (qspec_then `x` mp_tac) >> simp[] >>
      strip_tac >> gvs[] >> strip_tac >> gvs[]) >>
   Cases_on `v` >> gvs[op_prov_def] >> metis_tac[flookup_thm]
-QED
-*)
-Theorem ptr_byte_store_mstore8_value_no_provenance:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [a;v] /\
-  (!x. x IN FDOM TG ==> x IN fn_pv P fn) ==>
-  op_prov TG v = NONE
-Proof
-  cheat
 QED
 
 Theorem ptr_byte_store_istore_step_content:

@@ -82,24 +82,20 @@ Proof
       step_prov_def, ld_erase_set_prov, out_prov_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - held for Extend restore-ID proof repair
+Theorem ld_sha3_length_nonpointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = SHA3 /\ inst.inst_operands = [off;len] /\
+  len = Var v ==> v NOTIN fn_pv P fn
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `fn_ptr_ok _ _` kall_tac >> disch_tac >>
   qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
   pure_rewrite_tac[ptr_use_ok_def] >>
   disch_then (CONJUNCTS_THEN2 kall_tac (qspec_then `v` mp_tac)) >>
   gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `off = Var v` >> gvs[AllCaseEqs()]
-QED
-*)
-Theorem ld_sha3_length_nonpointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = SHA3 /\ inst.inst_operands = [off;len] /\
-  len = Var v ==> v NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ld_sha3_length_equal:

@@ -5,15 +5,6 @@ Ancestors
   ptrDiscipline unitShapeDefs codegenRel memLocDefs pointerConfinedDefs
   finite_map list pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1998931 and 1999038
-Proof
-  strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
-  gvs[MEM, ptr_use_ok_def, is_pointer_preserving_op_def,
-    mem_read_ops_def, mem_write_ops_def] >>
-  Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
-QED
-*)
 Theorem scalar_operand_no_prov:
   MEM i.inst_opcode [MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD;
     SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
@@ -21,7 +12,12 @@ Theorem scalar_operand_no_prov:
   MEM op i.inst_operands ==>
   op_prov G op = NONE
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
+  gvs[MEM, ptr_use_ok_def, is_pointer_preserving_op_def,
+    mem_read_ops_def, mem_write_ops_def] >>
+  Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem scalar_operand_clean[local]:

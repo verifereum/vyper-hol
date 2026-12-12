@@ -38,7 +38,9 @@ Ancestors lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAl
   irSupply venomWf unitShapeDefs unitTransformDefs fmpStepStructural[qualified]
   gasFocusLowerDloadCutGuards lowerDloadPtrControlInversion lowerDloadPtrBlockEntry
   lowerDloadSafetyKernel lowerDloadPtrRawReachable lowerDloadReturnOrdinary
-  lowerDloadSafetyAdvance lowerDloadSafetyLocations
+  lowerDloadSafetyAdvance lowerDloadSafetyLocations lowerDloadSafetyRestore[qualified]
+  lowerDloadPtrRestore[qualified] lowerDloadSourceInterface[qualified]
+  fmpRestoreRuntime[qualified] fmpRestoreEraseProps[qualified]
   lowerDloadSafetyBoundary lowerDloadPtrStatic lowerDloadPtrSupport
   lowerDloadPtrReachableStatic lowerDloadOracleCallAssembly lowerDloadPtrNormalReturn
   lowerDloadPtrRel lowerDloadPtrPhase lowerDloadSafetyRelation
@@ -390,7 +392,14 @@ Proof
 QED
 
 (* An actual return cannot be in the interior of a generated DLOAD. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_intret_boundary[local]:
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
+  ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
+  ld_prefix Ct gn X p h t0 t /\ h < LENGTH X /\ ti = EL h X /\
+  step_inst fuel Ct ti t = IntRet rt te ==>
+  X = [inst] /\ h = 0 /\ ti = inst /\ t = t0 /\
+  inst.inst_opcode = RET /\ te = t
 Proof
   strip_tac >>
   drule ld_sync_source >> strip_tac >>
@@ -415,25 +424,14 @@ Proof
   `MEM fn C.ctx_functions` by
     (drule lowerDloadSafetyAmbientTheory.ld_frame_reachable_certificate >> simp[]) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `pre_fmp_opcode inst.inst_opcode` by
-    (fs[o1_safe_upto_def,o1_ptr_safe_upto_def,fmp_free_ctx_def,
-        fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,EVERY_MEM] >> metis_tac[]) >>
+  `pre_fmp_syntax_ok fn` by
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >>
+     metis_tac[]) >>
   `inst.inst_opcode = RET` by
-    (drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >>
-     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+    (drule_all fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode >>
+     drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >>
+     simp[] >> strip_tac >> fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
   simp[] >> metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_ret_endpoint]
-QED
-*)
-Theorem ld_frame_intret_boundary[local]:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
-  ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
-  ld_prefix Ct gn X p h t0 t /\ h < LENGTH X /\ ti = EL h X /\
-  step_inst fuel Ct ti t = IntRet rt te ==>
-  X = [inst] /\ h = 0 /\ ti = inst /\ t = t0 /\
-  inst.inst_opcode = RET /\ te = t
-Proof
-  cheat
 QED
 
 Theorem ld_frame_return_bind_readings[local]:
@@ -448,7 +446,18 @@ Proof
        venomExecSemanticsTheory.merge_callee_state_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_normal_return[local]:
+  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
+  ^frame_normal lo P C C' vs Sigma names (d::ds) PH H un gn ri t /\
+  step_inst fuel C' ri t = IntRet rt te /\
+  bind_outputs d.cf_inst.inst_outputs rt.iret_values
+    (adopt_return_fmp rt (merge_callee_state d.cf_state te)) = SOME u /\
+  active_inst d.cf_fn j (u with vs_inst_idx := SUC d.cf_state.vs_inst_idx) /\
+  gas_cut n vs (u with vs_inst_idx := SUC d.cf_state.vs_inst_idx) ==>
+  ^frame_normal lo P C C' vs Sigma names ds d.cf_params
+    (DRESTRICT d.cf_prov (COMPL (set d.cf_inst.inst_outputs)))
+    (un with t_var := DRESTRICT d.cf_tvar (COMPL (set d.cf_inst.inst_outputs)))
+    d.cf_fn j (u with vs_inst_idx := SUC d.cf_state.vs_inst_idx)
 Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> strip_tac >>
   drule_all_then strip_assume_tac ld_frame_intret_boundary >>
@@ -480,7 +489,7 @@ Proof
   simp[] >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (`fn_ptr_ok P fn` by simp[] >> fs[fn_ptr_ok_def]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `opaque_use_ok fn` by
     (drule_all lowerDloadSafetyAmbientTheory.ld_sync_fn_shape >>
      simp[o1_fn_shape_def,unitShapeDefsTheory.fn_shape_ok_def]) >>
@@ -714,22 +723,6 @@ Proof
     (qspec_then `idx` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   metis_tac[]
-QED
-*)
-Theorem ld_frame_normal_return[local]:
-  o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
-  ^frame_normal lo P C C' vs Sigma names (d::ds) PH H un gn ri t /\
-  step_inst fuel C' ri t = IntRet rt te /\
-  bind_outputs d.cf_inst.inst_outputs rt.iret_values
-    (adopt_return_fmp rt (merge_callee_state d.cf_state te)) = SOME u /\
-  active_inst d.cf_fn j (u with vs_inst_idx := SUC d.cf_state.vs_inst_idx) /\
-  gas_cut n vs (u with vs_inst_idx := SUC d.cf_state.vs_inst_idx) ==>
-  ^frame_normal lo P C C' vs Sigma names ds d.cf_params
-    (DRESTRICT d.cf_prov (COMPL (set d.cf_inst.inst_outputs)))
-    (un with t_var := DRESTRICT d.cf_tvar (COMPL (set d.cf_inst.inst_outputs)))
-    d.cf_fn j (u with vs_inst_idx := SUC d.cf_state.vs_inst_idx)
-Proof
-  cheat
 QED
 
 val frame_taint_rows = ``\D C ti t un.
@@ -1213,14 +1206,37 @@ QED
 Finalise ld_frame_external_effect[local]
 *)
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem ld_frame_external_boundary[local]:
+  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
+  fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
+  s.vs_labels = t.vs_labels /\
+  (!v. MEM v (fn_ir_vars fn) ==> (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
+  dload_boundary_core floor lo rs (set (fn_ir_vars fn) DIFF {v | retpc_var fn v})
+    Ws PG PH G H tn un s t stk ds /\ step_inst fuel C' inst t = OK u ==>
+  ?ss. step_inst fuel C inst s = OK ss /\
+    (!v. MEM v (fn_ir_vars fn) ==>
+      (lookup_var v (ss with vs_inst_idx := SUC s.vs_inst_idx) = NONE <=>
+       lookup_var v (u with vs_inst_idx := SUC t.vs_inst_idx) = NONE)) /\
+    dload_boundary_core floor lo rs (set (fn_ir_vars fn) DIFF {v | retpc_var fn v})
+      Ws PG PH (step_prov PG G inst ss) (step_prov PH H inst u)
+      (step_taint inst s ss tn) (step_taint inst t u un)
+      (ss with vs_inst_idx := SUC s.vs_inst_idx)
+      (u with vs_inst_idx := SUC t.vs_inst_idx) stk ds /\
+    ss.vs_current_bb = s.vs_current_bb /\ ss.vs_prev_bb = s.vs_prev_bb /\
+    ss.vs_inst_idx = s.vs_inst_idx /\ ss.vs_call_ctx = s.vs_call_ctx /\
+    u.vs_current_bb = t.vs_current_bb /\ u.vs_prev_bb = t.vs_prev_bb /\
+    u.vs_inst_idx = t.vs_inst_idx /\ u.vs_allocas = t.vs_allocas
 Proof
   strip_tac >>
   `inst.inst_opcode <> RETURNDATACOPY /\ inst.inst_opcode <> REVERT /\
+   inst.inst_opcode <> SETFMP /\
    ~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by
     (qpat_assum `MEM inst.inst_opcode _` mp_tac >>
      pure_rewrite_tac[listTheory.MEM] >> strip_tac >> simp[]) >>
-  `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!v. MEM (Var v) inst.inst_operands ==>
        v IN (set (fn_ir_vars fn) DIFF {v | retpc_var fn v}) /\ MEM v (fn_ir_vars fn)` by
     metis_tac[dload_original_nonopaque_operands,fn_ir_vars_operand] >>
@@ -1255,32 +1271,6 @@ Proof
   qexists_tac `ss` >> simp[] >>
   conj_tac >- fs[lookup_var_def] >>
   drule dload_boundary_core_index_update >> simp[]
-QED
-*)
-Theorem ld_frame_external_boundary[local]:
-  MEM inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
-  MEM inst (fn_insts fn) /\ opaque_use_ok fn /\
-  fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ ~in_revert_forward fn s /\
-  s.vs_labels = t.vs_labels /\
-  (!v. MEM v (fn_ir_vars fn) ==> (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
-  dload_boundary_core floor lo rs (set (fn_ir_vars fn) DIFF {v | retpc_var fn v})
-    Ws PG PH G H tn un s t stk ds /\ step_inst fuel C' inst t = OK u ==>
-  ?ss. step_inst fuel C inst s = OK ss /\
-    (!v. MEM v (fn_ir_vars fn) ==>
-      (lookup_var v (ss with vs_inst_idx := SUC s.vs_inst_idx) = NONE <=>
-       lookup_var v (u with vs_inst_idx := SUC t.vs_inst_idx) = NONE)) /\
-    dload_boundary_core floor lo rs (set (fn_ir_vars fn) DIFF {v | retpc_var fn v})
-      Ws PG PH (step_prov PG G inst ss) (step_prov PH H inst u)
-      (step_taint inst s ss tn) (step_taint inst t u un)
-      (ss with vs_inst_idx := SUC s.vs_inst_idx)
-      (u with vs_inst_idx := SUC t.vs_inst_idx) stk ds /\
-    ss.vs_current_bb = s.vs_current_bb /\ ss.vs_prev_bb = s.vs_prev_bb /\
-    ss.vs_inst_idx = s.vs_inst_idx /\ ss.vs_call_ctx = s.vs_call_ctx /\
-    u.vs_current_bb = t.vs_current_bb /\ u.vs_prev_bb = t.vs_prev_bb /\
-    u.vs_inst_idx = t.vs_inst_idx /\ u.vs_allocas = t.vs_allocas
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count
@@ -4777,7 +4767,78 @@ QED
 Resume ld_frame_actual_occurrence[singleton_after_residual_data]:
   Cases_on `inst.inst_opcode = ALLOCA`
   >- suspend "singleton_alloca" >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- suspend "singleton_restore" >>
   suspend "singleton_exhaustive"
+QED
+
+Resume ld_frame_actual_occurrence[singleton_restore]:
+  `pre_fmp_syntax_ok f.lf_fn` by
+    (drule_all lowerDloadSourceInterfaceTheory.ld_fn_ptr_excluded_opcodes >> simp[]) >>
+  drule_all_then strip_assume_tac fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_restore >>
+  rename1 `inst.inst_operands = [Var mark]` >>
+  `ctx_has_dalloca C` by
+    (simp[ctx_has_dalloca_def,EXISTS_MEM] >> metis_tac[MEM_FILTER,MEM]) >>
+  `dyn_floor C vs <= w2n f.lf_src.vs_fmp` by
+    (drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >>
+     simp[dyn_floor_def,allocas_below_fmp_def] >> metis_tac[allocas_below_fmp_def]) >>
+  drule_all_then (qx_choose_then `ss` (qx_choose_then `Hr` strip_assume_tac))
+    lowerDloadSafetyRestoreTheory.ld_sync_restore_effect_at >>
+  `!base post. step_inst_base inst base = OK post ==>
+       post = base with vs_fmp := post.vs_fmp` by
+    (drule_all fmpRestoreRuntimeTheory.setfmp_var_execution >>
+     simp[PULL_EXISTS]) >>
+  `ss = f.lf_src with vs_fmp := s'.vs_fmp /\
+   s' = f.lf_tgt with vs_fmp := s'.vs_fmp` by
+    (`ss.vs_fmp = s'.vs_fmp` by fs[ld_nonghost_def] >>
+     qpat_assum `!base post. step_inst_base inst base = OK post ==> _`
+       (fn fields =>
+         qpat_assum `inst.inst_opcode <> INVOKE` (fn noninvoke =>
+           let
+             val restore_fields = assume_tac o MATCH_MP (SPEC_ALL fields) o
+               SIMP_RULE (srw_ss()) [step_inst_non_invoke,noninvoke]
+           in
+             qpat_assum `step_inst fuel C inst f.lf_src = OK ss` restore_fields >>
+             qpat_assum `step_inst fuel C' inst f.lf_tgt = OK s'` restore_fields
+           end)) >>
+     conj_tac
+     >- (qpat_assum `ss.vs_fmp = s'.vs_fmp` (SUBST1_TAC o SYM) >>
+         first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  `(!v. MEM v (fn_ir_vars f.lf_fn) ==>
+       (lookup_var v ss = NONE <=> lookup_var v s' = NONE)) /\
+   ss.vs_inst_idx = f.lf_src.vs_inst_idx /\ s'.vs_inst_idx = f.lf_tgt.vs_inst_idx /\
+   ss.vs_call_ctx = f.lf_src.vs_call_ctx` by
+    (qpat_assum `ss = f.lf_src with vs_fmp := _` SUBST1_TAC >>
+     qpat_assum `s' = f.lf_tgt with vs_fmp := _` SUBST1_TAC >>
+     qpat_assum `!v. MEM v (fn_ir_vars f.lf_fn) ==>
+         (lookup_var v f.lf_src = NONE <=> lookup_var v f.lf_tgt = NONE)` mp_tac >>
+     simp[NoAsms,lookup_var_def]) >>
+  `dload_boundary_core (dyn_floor C vs) lo (r::rs)
+    (set (fn_ir_vars f.lf_fn) DIFF {v | retpc_var f.lf_fn v})
+    (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) stk)
+    PG PH (step_prov PG G inst ss) (step_prov PH H0 inst s')
+    (step_taint inst f.lf_src ss tn) (step_taint inst f.lf_tgt s' un0)
+    ss s' stk ds` by
+    (qpat_assum `ss = f.lf_src with vs_fmp := _` SUBST1_TAC >>
+     qpat_assum `s' = f.lf_tgt with vs_fmp := _` SUBST1_TAC >>
+     drule_all_then (rewrite_tac o single) fmpRestoreRuntimeTheory.setfmp_var_taint >>
+     simp[step_prov_def,set_prov_def,DRESTRICT_UNIV] >>
+     irule lowerDloadPtrRestoreTheory.dload_boundary_core_restore >> simp[]) >>
+  ld_frame_singleton_index_boundary_tac >>
+  ld_frame_singleton_external_sync_tac >>
+  ld_frame_singleton_next_tac >>
+  ld_frame_singleton_control_tac >>
+  ld_frame_singleton_head_tac >>
+  ld_frame_singleton_slots_tac >>
+  ld_frame_singleton_history_tac >>
+  ld_frame_singleton_gas_count_tac >>
+  ld_frame_singleton_gas_tail_tac >>
+  ld_frame_singleton_witness_tac >>
+  ld_frame_singleton_rows_tac >>
+  ld_frame_singleton_saved_tac >>
+  ld_frame_singleton_saved_control_tac >>
+  ld_frame_singleton_finish_tac
 QED
 
 Resume ld_frame_actual_occurrence[singleton_alloca]:
@@ -5016,19 +5077,11 @@ Resume ld_frame_actual_occurrence[singleton_alloca_fresh_pack]:
 QED
 Resume ld_frame_actual_occurrence[singleton_exhaustive]:
   `pre_fmp_opcode inst.inst_opcode` by
-    (qpat_assum `fmp_free_ctx C`
-       (qspec_then `f.lf_fn` (mp_tac o BETA_RULE) o
-        REWRITE_RULE[fmp_free_ctx_def,EVERY_MEM]) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-     qpat_assum `pre_fmp_syntax_ok f.lf_fn`
-       (qspec_then `inst` (mp_tac o BETA_RULE) o
-        REWRITE_RULE[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,EVERY_MEM]) >>
-     disch_then irule >> first_assum ACCEPT_TAC) >>
+    (`pre_fmp_syntax_ok f.lf_fn` by fs[fmp_free_ctx_def,EVERY_MEM] >>
+     drule_all fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_opcode >> simp[]) >>
   `inst.inst_opcode <> MEMTOP` by
     (qpat_assum `fn_ptr_ok P f.lf_fn`
-       (mp_tac o cj 2 o REWRITE_RULE[fn_ptr_ok_def]) >>
-     disch_then (qspec_then `inst` mp_tac) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> first_assum ACCEPT_TAC) >>
+       (mp_then (Pat `fn_ptr_ok`) mp_tac (cj 1 fn_ptr_ok_non_setfmp)) >> simp[]) >>
   `step_inst_base inst f.lf_tgt = OK s'` by metis_tac[step_inst_non_invoke] >>
   `inst.inst_opcode <> PHI` by
     (strip_tac >> qpat_assum `step_inst_base inst f.lf_tgt = OK s'` mp_tac >>

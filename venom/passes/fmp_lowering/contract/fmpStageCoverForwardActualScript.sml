@@ -1,7 +1,7 @@
 (* Actual covered pass witness for backwards prefix transport. *)
 Theory fmpStageCoverForwardActual
 Ancestors
-  fmpStageRel fmpStepBridge fmpStepLayout concretizeStageLookup
+  fmpStageRel fmpStepBridge fmpStepLayout fmpRestoreEraseShape concretizeStageLookup
   venomPassDispatcher
   fmpLowerProps fmpLowerDefs venomFnScheduleRunner
   venomFnScheduleRunnerProps irSupply o1PassContract venomWf venomInst venomFnInstsProofs list
@@ -35,23 +35,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all fmp_stage_covered_lowering >> strip_tac >>
-  `ALL_DISTINCT (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions)
-     fn'.fn_blocks))` by
-    (irule fmp_lower_function_ids_distinct >>
-     goal_assum (drule_at Any) >>
-     gvs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def,
-         ir_supply_covers_fn_def, fn_ir_inst_ids_def, block_ir_inst_ids_def,
-         EVERY_FLAT, EVERY_MAP]) >>
-  irule all_distinct_flat_map_member >>
-  qexists `MAP (\bb. bb.bb_instructions) fn'.fn_blocks` >>
-  simp[MAP_MAP_o, combinTheory.o_DEF] >>
-  gvs[lookup_block_def] >> drule FIND_MEM >> strip_tac >>
-  simp[MEM_MAP] >> metis_tac[]
-QED
-*)
 Theorem fmp_stage_target_block_ids_distinct:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   MEM fn C.ctx_functions /\
@@ -59,5 +42,20 @@ Theorem fmp_stage_target_block_ids_distinct:
   lookup_block lbl fn'.fn_blocks = SOME bb' ==>
   ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_covered_lowering >> strip_tac >>
+  drule fmp_strip_supply_covers >> strip_tac >>
+  `fn_inst_ids_distinct (strip_dalloca_restores fn)` by
+    metis_tac[o1_fn_shape_def, wf_function_def, fmp_strip_fn_ids_distinct] >>
+  `ALL_DISTINCT (FLAT (MAP (\bb. MAP (\i. i.inst_id) bb.bb_instructions)
+     fn'.fn_blocks))` by
+    (irule fmp_lower_function_ids_distinct >>
+     goal_assum (drule_at Any) >>
+     gvs[fn_inst_ids_distinct_def,
+         ir_supply_covers_fn_def, fn_ir_inst_ids_def, block_ir_inst_ids_def,
+         EVERY_FLAT, EVERY_MAP]) >>
+  irule all_distinct_flat_map_member >>
+  qexists `MAP (\bb. bb.bb_instructions) fn'.fn_blocks` >>
+  simp[MAP_MAP_o, combinTheory.o_DEF] >>
+  gvs[lookup_block_def] >> drule FIND_MEM >> strip_tac >>
+  simp[MEM_MAP] >> metis_tac[]
 QED

@@ -21,25 +21,21 @@ Proof
   eq_tac >> strip_tac >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999793 tactic-timeout
-Proof
-  strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
-  conj_tac
-  >- (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-         mem_read_ops_def, mem_write_ops_def] >>
-      Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >>
-      metis_tac[]) >>
-  gvs[taint_ok_def] >> metis_tac[]
-QED
-*)
 Theorem dalloca_operand_clean:
   i.inst_opcode = DALLOCA /\
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
   taint_ok f tn i s /\ MEM op i.inst_operands ==>
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
+  conj_tac
+  >- (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+         mem_read_ops_def, mem_write_ops_def] >>
+      Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >>
+      metis_tac[]) >>
+  gvs[taint_ok_def] >> metis_tac[]
 QED
 
 Theorem dalloca_ghost_updates[local]:

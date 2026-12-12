@@ -199,25 +199,6 @@ Resume concretize_create_local_execution[values]:
 QED
 Finalise concretize_create_local_execution
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999867 tactic-timeout
-Proof
-  strip_tac >> Cases_on `salts` >> gvs[] >> rpt strip_tac >>
-  `!v. op = Var v ==> FLOOKUP rv v = NONE` by
-    (rpt strip_tac >> spose_not_then assume_tac >>
-     `v IN fn_pv P fn` by metis_tac[] >>
-     `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
-     gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-         mem_write_ops_def, mem_read_ops_def] >>
-     qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
-     simp[] >> Cases_on `opd = Var v` >> gvs[] >>
-     Cases_on `opv = Var v` >> gvs[] >>
-     Cases_on `opn = Var v` >> gvs[]) >>
-  drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
-  disch_then irule >> simp[] >>
-  (conj_tac >- metis_tac[]) >> (conj_tac >- metis_tac[]) >>
-  qexists_tac `inst` >> simp[] >> fs[] >> metis_tac[]
-QED
-*)
 Theorem create_scalar_agreement:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
@@ -230,7 +211,22 @@ Theorem create_scalar_agreement:
     (guarded_bytes (retpc_var fn) rv tn) R Obs s t ==>
   !op. MEM op (opv::opn::salts) ==> eval_operand op s = eval_operand op t
 Proof
-  cheat
+  strip_tac >> Cases_on `salts` >> gvs[] >> rpt strip_tac >>
+  `!v. op = Var v ==> FLOOKUP rv v = NONE` by
+    (rpt strip_tac >> spose_not_then assume_tac >>
+     `v IN fn_pv P fn` by metis_tac[] >>
+     `ptr_use_ok P (fn_pv P fn) inst` by
+       (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
+     gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+         mem_write_ops_def, mem_read_ops_def] >>
+     qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
+     simp[] >> Cases_on `opd = Var v` >> gvs[] >>
+     Cases_on `opv = Var v` >> gvs[] >>
+     Cases_on `opn = Var v` >> gvs[]) >>
+  drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
+  disch_then irule >> simp[] >>
+  (conj_tac >- metis_tac[]) >> (conj_tac >- metis_tac[]) >>
+  qexists_tac `inst` >> simp[] >> fs[] >> metis_tac[]
 QED
 
 Theorem create_base_envelope[local]:

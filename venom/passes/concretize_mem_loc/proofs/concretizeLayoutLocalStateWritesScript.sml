@@ -175,56 +175,6 @@ Proof
   fs[relocation_env_def, relocation_reader_context_def, sstore_def, tstore_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1998931 and 1999038
-Proof
-  strip_tac >>
-  `inst_wf inst` by
-    (fs[o1PassContractTheory.o1_fn_shape_def, fn_inst_wf_def,
-        venomInstTheory.fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
-  `?arg value. inst.inst_operands = [arg; value] /\ inst.inst_outputs = []` by
-    (gvs[MEM, inst_wf_def] >>
-     Cases_on `inst.inst_operands` >> gvs[] >>
-     rename1 `a::rest` >> Cases_on `rest` >> gvs[] >>
-     rename1 `b::tail` >> Cases_on `tail` >> gvs[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
-     fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `taint_ok fn tn inst s` by
-    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
-    (drule resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> irule reachable_resolved_support >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  `!w. MEM (Var w) inst.inst_operands ==> ~retpc_var fn w` by
-    (rpt strip_tac >> drule_all disciplined_retpc_operand_use >>
-     gvs[MEM]) >>
-  `!w. MEM (Var w) inst.inst_operands ==> FLOOKUP rv w = NONE` by
-    (rpt strip_tac >> spose_not_then assume_tac >>
-     `w IN fn_pv P fn` by metis_tac[] >>
-     `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
-     gvs[MEM, ptr_use_ok_def, is_pointer_preserving_op_def,
-         mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
-  `!w. arg = Var w ==> clean_scalar (retpc_var fn) rv tn w` by
-    (rpt strip_tac >> simp[clean_scalar_def] >>
-     `MEM (Var w) inst.inst_operands` by simp[] >>
-     `~retpc_var fn w /\ FLOOKUP rv w = NONE` by metis_tac[] >>
-     simp[] >> fs[taint_ok_def] >>
-     spose_not_then assume_tac >>
-     first_x_assum (qspec_then `Var w` mp_tac) >> gvs[MEM]) >>
-  `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
-         joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
-    (rpt strip_tac >> irule joint_relocation_demand_retained >>
-     goal_assum (drule_at Any) >>
-     simp[joint_writes_def, step_writes_def, source_memory_write_ranges_def,
-          range_bytes_def] >> gvs[MEM] >>
-     simp[source_memory_write_ranges_def] >> metis_tac[]) >>
-  irule guarded_state_write_step >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-  qexists_tac `joint_relocation_demand lo (concretize_positions C') q0 es qs c` >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem concretize_state_write_local_complete:
   vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -262,5 +212,51 @@ Theorem concretize_state_write_local_complete:
     concretize_supplement D (step_taint inst s post tn) post tpost /\
     relocation_env post tpost /\ relocation_reader_context post tpost
 Proof
-  cheat
+  strip_tac >>
+  `inst_wf inst` by
+    (fs[o1PassContractTheory.o1_fn_shape_def, fn_inst_wf_def,
+        venomInstTheory.fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `?arg value. inst.inst_operands = [arg; value] /\ inst.inst_outputs = []` by
+    (gvs[MEM, inst_wf_def] >>
+     Cases_on `inst.inst_operands` >> gvs[] >>
+     rename1 `a::rest` >> Cases_on `rest` >> gvs[] >>
+     rename1 `b::tail` >> Cases_on `tail` >> gvs[]) >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    (drule_all joint_trace_edge_at >> strip_tac >> gvs[] >>
+     fs[joint_config_reachable_def] >>
+     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `taint_ok fn tn inst s` by
+    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
+    (drule resolved_config_current >> simp[] >> strip_tac >>
+     rpt strip_tac >> irule reachable_resolved_support >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `!w. MEM (Var w) inst.inst_operands ==> ~retpc_var fn w` by
+    (rpt strip_tac >> drule_all disciplined_retpc_operand_use >>
+     gvs[MEM]) >>
+  `!w. MEM (Var w) inst.inst_operands ==> FLOOKUP rv w = NONE` by
+    (rpt strip_tac >> spose_not_then assume_tac >>
+     `w IN fn_pv P fn` by metis_tac[] >>
+     `ptr_use_ok P (fn_pv P fn) inst` by
+       (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
+     gvs[MEM, ptr_use_ok_def, is_pointer_preserving_op_def,
+         mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
+  `!w. arg = Var w ==> clean_scalar (retpc_var fn) rv tn w` by
+    (rpt strip_tac >> simp[clean_scalar_def] >>
+     `MEM (Var w) inst.inst_operands` by simp[] >>
+     `~retpc_var fn w /\ FLOOKUP rv w = NONE` by metis_tac[] >>
+     simp[] >> fs[taint_ok_def] >>
+     spose_not_then assume_tac >>
+     first_x_assum (qspec_then `Var w` mp_tac) >> gvs[MEM]) >>
+  `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>
+         joint_relocation_demand lo (concretize_positions C') q0 es qs c a b` by
+    (rpt strip_tac >> irule joint_relocation_demand_retained >>
+     goal_assum (drule_at Any) >>
+     simp[joint_writes_def, step_writes_def, source_memory_write_ranges_def,
+          range_bytes_def] >> gvs[MEM] >>
+     simp[source_memory_write_ranges_def] >> metis_tac[]) >>
+  irule guarded_state_write_step >>
+  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
+  qexists_tac `joint_relocation_demand lo (concretize_positions C') q0 es qs c` >>
+  simp[] >> metis_tac[]
 QED

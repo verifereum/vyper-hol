@@ -19,6 +19,35 @@ Proof
        venom_state_accfupds]
 QED
 
+Theorem ld_normal_nonalloca_next:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE /\
+  ~is_terminator i.inst_opcode /\
+  step_inst fuel CS i s = OK s' /\
+  active_inst fn j (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+  ld_normal_data CS fn V U lo E L H AP BP
+    (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+    (step_taint i s s' tn) (step_taint i t t' un) s' t'
+    astk live keys d A suspended gstk f ==>
+  ld_annotated_reachable vs0 CS astk k L AP (ld_step_prov AP AG L i)
+    (step_taint i s s' tn) fn j (s' with vs_inst_idx := SUC s.vs_inst_idx) /\
+  ld_normal_data CS fn V U lo E L H AP BP
+    (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
+    (step_taint i s s' tn) (step_taint i t t' un)
+    (s' with vs_inst_idx := SUC s.vs_inst_idx) (t' with vs_inst_idx := target_index)
+    astk live keys d A suspended gstk f
+Proof
+  strip_tac >>
+  `ld_erase L = s'.vs_allocas` by
+    (drule ld_normal_data_frame >> disch_then (mp_tac o MATCH_MP ld_frame_data_embedding) >>
+     simp[ld_frame_embedding_def]) >>
+  conj_tac
+  >- (irule ld_annotated_reachable_next >>
+      goal_assum (drule_at Any) >> simp[ld_select_alloca_def] >>
+      metis_tac[ld_annotated_active_inst]) >>
+  irule ld_normal_data_index_update >> goal_assum (drule_at Any)
+QED
+
 (* Successor activity remains a configured-control obligation. *)
 Theorem ld_normal_ordinary_next_backward:
   !nt.
@@ -64,13 +93,6 @@ Proof
   `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
      strip_tac >> simp[]) >>
-  `ld_erase L = s'.vs_allocas` by
-    (drule ld_normal_data_frame >> disch_then (mp_tac o MATCH_MP ld_frame_data_embedding) >>
-     simp[ld_frame_embedding_def]) >>
   qexists_tac `s'` >> (conj_tac >- simp[]) >>
-  conj_tac
-  >- (irule ld_annotated_reachable_next >>
-      goal_assum (drule_at Any) >> simp[ld_select_alloca_def] >>
-      metis_tac[ld_annotated_active_inst]) >>
-  irule ld_normal_data_index_update >> goal_assum (drule_at Any)
+  irule ld_normal_nonalloca_next >> simp[] >> metis_tac[]
 QED

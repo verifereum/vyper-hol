@@ -57,7 +57,7 @@ Proof
    simp[update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE])
 QED
 
-Theorem store_scaled_address_uniform[local]:
+Theorem store_scaled_address_uniform:
   emit_op MUL [Var counter; Lit (n2w stride)] a = (off,b) /\
   emit_op ADD [bop;off] b = (addr,c) /\ fn_has_code a c func /\
   not_fresh_at a counter /\ (!x. bop = Var x ==> not_fresh_at a x) /\

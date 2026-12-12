@@ -335,26 +335,6 @@ Proof
   rpt strip_tac >> drule raw_reachable_code_data >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all raw_reachable_recorded_oracle_drop >> strip_tac >>
-  `EVERY wf_function unit.cu_context.ctx_functions` by
-    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `EVERY (\fn. fn_defs_reach_uses fn /\
-    EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)) unit.cu_context.ctx_functions` by
-    (fs[o1_source_unit_ok_def, unit_defs_reach_uses_def, raw_opcode_ok_def, EVERY_MEM] >>
-     metis_tac[]) >>
-  mp_tac (Q.INST [`C` |-> `unit.cu_context`, `lo` |-> `0`,
-    `short` |-> `TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`,
-    `tail` |-> `DROP (k - LENGTH vs.vs_requests) vs.vs_outcomes`]
-    request_cut_clipped_pre_walk) >>
-  simp[TAKE_DROP, fixed_region_reserved_def] >>
-  `LENGTH (TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes) +
-     LENGTH vs.vs_requests <= k` by
-    (simp[LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF] >> decide_tac) >>
-  metis_tac[]
-QED
-*)
 Theorem request_cut_source_pre_walk:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   o1_source_unit_ok unit /\ unit_defs_reach_uses unit /\
@@ -371,5 +351,22 @@ Theorem request_cut_source_pre_walk:
       s.vs_code = vs.vs_code /\ s.vs_data_section = vs.vs_data_section)
     unit.cu_context clipped
 Proof
-  cheat
+  strip_tac >> drule_all raw_reachable_recorded_oracle_drop >> strip_tac >>
+  `EVERY wf_function unit.cu_context.ctx_functions` by
+    fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+  `EVERY (\fn. fn_defs_reach_uses fn /\
+    EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)) unit.cu_context.ctx_functions` by
+    (fs[o1_source_unit_ok_def, unit_defs_reach_uses_def, EVERY_MEM] >>
+     rpt strip_tac >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
+  mp_tac (Q.INST [`C` |-> `unit.cu_context`, `lo` |-> `0`,
+    `short` |-> `TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes`,
+    `tail` |-> `DROP (k - LENGTH vs.vs_requests) vs.vs_outcomes`]
+    request_cut_clipped_pre_walk) >>
+  simp[TAKE_DROP, fixed_region_reserved_def] >>
+  `LENGTH (TAKE (k - LENGTH vs.vs_requests) vs.vs_outcomes) +
+     LENGTH vs.vs_requests <= k` by
+    (simp[LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF] >> decide_tac) >>
+  metis_tac[]
 QED

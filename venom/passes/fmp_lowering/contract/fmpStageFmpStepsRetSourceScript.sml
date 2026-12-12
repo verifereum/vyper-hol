@@ -1,6 +1,7 @@
 Theory fmpStageFmpStepsRetSource
 Ancestors
   fmpStageReclaimSound fmpStageOpBase ptrDiscipline list
+  fmpRestoreErase livenessDefs venomInst
 
 Theorem fmp_stage_saved_source:
   !vs C stk PG G tn fn inst s.
@@ -23,16 +24,6 @@ Proof
      qexists_tac `f::pre` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule fmp_stage_saved_source >>
-  disch_then (qspecl_then [`pre`, `f`, `rest`] mp_tac) >> simp[] >>
-  disch_then (qx_choose_then `tn0` strip_assume_tac) >>
-  drule_all fmp_stage_frame_sites >> strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  qexists_tac `tn0` >> simp[] >> metis_tac[]
-QED
-*)
 Theorem fmp_stage_saved_facts:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C (pre ++ f::rest) PG G tn fn inst s ==>
@@ -54,11 +45,19 @@ Theorem fmp_stage_saved_facts:
     fmp_frame_base (w2n fmp) rest <= w2n f.cf_state.vs_fmp /\
     EVERY (\g. w2n g.cf_state.vs_fmp <= w2n f.cf_state.vs_fmp) rest /\
     (!v b z. FLOOKUP f.cf_prov v = SOME (b,z) /\ 0 < z /\
-       MEM v (live_vars_at (liveness_analyze f.cf_fn)
-         f.cf_state.vs_current_bb f.cf_state.vs_inst_idx) ==>
+       MEM v (live_vars_at (liveness_analyze (strip_dalloca_restores f.cf_fn))
+         f.cf_state.vs_current_bb
+         (fmp_erased_index
+           (case lookup_block f.cf_state.vs_current_bb f.cf_fn.fn_blocks of
+              SOME bb => bb.bb_instructions | NONE => []) f.cf_state.vs_inst_idx)) ==>
        w2n fmp <= b /\ b + z <= w2n f.cf_state.vs_fmp) /\
     EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
       b + z <= fmp_frame_base (w2n fmp) rest) f.cf_params
 Proof
-  cheat
+  strip_tac >> drule fmp_stage_saved_source >>
+  disch_then (qspecl_then [`pre`, `f`, `rest`] mp_tac) >> simp[] >>
+  disch_then (qx_choose_then `tn0` strip_assume_tac) >>
+  drule_all fmp_stage_frame_sites >> strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  qexists_tac `tn0` >> simp[] >> metis_tac[]
 QED

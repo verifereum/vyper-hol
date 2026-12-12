@@ -13,17 +13,25 @@
  *)
 Theory fmpStageCoverStep
 Ancestors
-  fmpStageBlockSimCode
-  fmpStageCoverRun fmpStageCoverPoint fmpStageCoverFramePoint
+  fmpStageFmpSteps fmpRestoreEraseShape
+  fmpStageBlockSimCode fmpStageCoverRun fmpStageCoverPoint fmpStageCoverFramePoint
   o1LowerDloadSourceEntry
-  fmpStageCoverInv fmpStageCoverCall fmpStageCoverBack fmpStageCoverMem
-  fmpStageBlockSim fmpStageFmpSteps fmpStageOpSteps fmpStageOpBase
-  fmpStageControl fmpStageRel ptrDiscipline contextCodegenRel o1PassContract
+  fmpStageCoverInv fmpStageCoverCall
+  fmpStageRel ptrDiscipline contextCodegenRel o1PassContract
   passSimulationDefs venomExecSemantics venomState venomInst finite_map
   words list unitMemInv concretizeStageLookup fmpStageOpBaseActual
   fmpStepLayout fmpStepStructural fmpAnalysisProps fmpLowerDefs unitTransformDefs lowerDloadPtrRawReachable venomWf
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_cov_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  C'.ctx_entry = SOME name /\
+  lookup_function name C'.ctx_functions = SOME fn' /\
+  fn_entry_label fn' = SOME lbl /\
+  enters_block fn'
+    (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                 vs_inst_idx := 0 |>) t /\
+  active_inst fn' ti t ==>
+  fmp_cov D C C' vs vs' fmp eom [] fn' t
 Proof
   rpt strip_tac >>
   `?fn sl. C.ctx_entry = SOME name /\
@@ -44,10 +52,13 @@ Proof
   `first_block_no_phi fn /\ wf_function fn` by fs[o1_fn_shape_def] >>
   `first_block_no_phi fn' /\ fn_entry_label fn' = fn_entry_label fn` by
     (fs[fmp_stage_lowered_def] >>
-     `fmp_lower_function ctx0 sp fn = SOME (fn',sp')` by
+     `fmp_lower_function (strip_ctx_dalloca_restores ctx0) sp
+         (strip_dalloca_restores fn) = SOME (fn',sp')` by
        simp[fmp_lower_function_def] >>
-     drule fmp_lower_function_preserves_entry_label >> strip_tac >>
-     drule_all fmp_lower_function_first_block_no_phi >> gvs[]) >>
+     drule fmp_lower_function_preserves_entry_label >> simp[] >> strip_tac >>
+     irule fmp_lower_function_first_block_no_phi >>
+     goal_assum (drule_at Any) >>
+     simp[fmp_strip_wf_function, fmp_strip_first_block_no_phi]) >>
   gvs[] >>
   drule_all fmp_stage_back_entry >> strip_tac >>
   drule_all fmp_stage_entry >>
@@ -67,20 +78,6 @@ Proof
   qpat_x_assum `n = 0 /\ _ \/ _` strip_assume_tac >>
   gvs[fmp_cov_stack_def, get_instruction_def] >> metis_tac[]
 QED
-*)
-Theorem fmp_cov_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  C'.ctx_entry = SOME name /\
-  lookup_function name C'.ctx_functions = SOME fn' /\
-  fn_entry_label fn' = SOME lbl /\
-  enters_block fn'
-    (vs' with <| vs_prev_bb := NONE; vs_current_bb := lbl;
-                 vs_inst_idx := 0 |>) t /\
-  active_inst fn' ti t ==>
-  fmp_cov D C C' vs vs' fmp eom [] fn' t
-Proof
-  cheat
-QED
 
 Theorem fmp_cov_next:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -99,12 +96,16 @@ Proof
       >- (`t1 = t` by
             (qpat_x_assum `!k. fmp_target_run _ _ _ _ _ _`
                (qspec_then `0` mp_tac) >>
-             simp[] >> metis_tac[fmp_target_run_zero]) >>
+             simp[] >> MATCH_ACCEPT_TAC fmp_target_run_zero) >>
           qpat_x_assum `t1 = t` SUBST_ALL_TAC >>
           irule fmp_cov_point_next >>
-          conj_tac >- metis_tac[fmp_cov_run_step] >>
-          rpt conj_tac >> metis_tac[]) >>
-      irule fmp_cov_prefix_next >>
-      rpt conj_tac >> metis_tac[arithmeticTheory.LESS_OR_EQ]) >>
-  irule fmp_cov_tail_next >> metis_tac[]
+          conj_tac >-
+            (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+             drule_all_then ACCEPT_TAC fmp_cov_run_step) >>
+          rpt conj_tac >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
+      `t.vs_inst_idx < t1.vs_inst_idx` by decide_tac >>
+      drule_all_then ACCEPT_TAC fmp_cov_prefix_next) >>
+  irule fmp_cov_tail_next >> simp[] >>
+  conj_tac >- (qexistsl_tac [`fuel`, `ti`] >> simp[]) >>
+  qexistsl_tac [`j`, `p`] >> simp[]
 QED

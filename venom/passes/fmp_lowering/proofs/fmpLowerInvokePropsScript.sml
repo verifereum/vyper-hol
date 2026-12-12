@@ -125,23 +125,6 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def,
-       AllCaseEqs()]
-  >> rpt strip_tac
-  >> gvs[fmp_checked_seal_def, fmp_seal_def,
-         venomInstTheory.fn_insts_def]
-  >> TRY (qexists `out_inst` >> simp[] >> NO_TAC)
-  >> Cases_on `root_layout` >> gvs[]
-  >> drule mem_fn_insts_blocks_rev >> strip_tac
-  >> drule fmp_make_root_layout_not_invokes >> strip_tac
-  >> drule_all fmp_install_root_invokes >> strip_tac
-  >> drule_all fmp_lower_blocks_invokes >> strip_tac
-  >> qexists `inst'` >> simp[]
-  >> irule mem_fn_insts_blocks >> metis_tac[]
-QED
-*)
 Theorem fmp_lower_function_invokes:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   MEM out_inst (fn_insts fn') /\

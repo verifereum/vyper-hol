@@ -2,39 +2,26 @@
 Theory gasFocusFmpCutForwardLayout
 Ancestors
   gasFocusFmpStagePin fmpStageCoverForwardInterval fmpStageCoverForwardPrefix
+  fmpStageCoverForwardBoundary fmpRestoreErase fmpRestoreEraseShape
   fmpStageRel fmpStepBridge fmpStepSupply concretizeStageLookup lowerDloadPtrForward
   contextCodegenRel ctxLookupAgreeHelpers venomFnScheduleRunner
   venomFnScheduleRunnerProps irSupply o1PassContract venomWf venomWfProps
   venomInst venomExecSemantics venomExecProofs rich_list list finite_map
   fmpStageCoverForwardAssemble[qualified,ignore_grammar]
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  CONV_TAC (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV)) >>
-  strip_tac >> simp[] >>
-  `!h. h <= j-p ==>
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-       lbl bb.bb_instructions (p+h) =
-    fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-       lbl bb.bb_instructions p+h` by metis_tac[fmp_cover_interval_tidx] >>
-  `p <= j` by metis_tac[revert_forward_pair_def, arithmeticTheory.LESS_IMP_LESS_OR_EQ] >>
-  `p <= p` by simp[] >> drule_all fmp_cover_interval_fetch >> strip_tac >>
-  qexists_tac `bb'` >> simp[Once arithmeticTheory.ADD_COMM] >>
-  gen_tac >> disch_tac >>
-  `p <= p+h /\ p+h <= j` by decide_tac >> conj_tac
-  >- (irule fmp_cover_interval_point >> metis_tac[arithmeticTheory.ADD_COMM]) >>
-  conj_tac >- metis_tac[arithmeticTheory.ADD_COMM] >>
-  `?b. lookup_block lbl fn'.fn_blocks = SOME b /\
-    get_instruction b
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
-        lbl bb.bb_instructions (p+h)) = SOME (EL (p+h) bb.bb_instructions)` by
-    (irule fmp_cover_interval_fetch >> metis_tac[]) >>
-  `b = bb'` by metis_tac[optionTheory.SOME_11] >>
-  `p+h < LENGTH bb.bb_instructions` by metis_tac[fmp_cover_interval_opcode] >>
-  gvs[get_instruction_def]
-QED
-*)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem cut_forward_fetches[local]:
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  !plan. plan = fmp_stage_plan infos ctx fn ==>
+  !root. root = fmp_stage_root_at infos ctx fn lbl ==>
+  !q. q = fmp_stage_tidx plan root lbl bb.bb_instructions p ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    !h. h <= j-p ==>
+      (lbl,p+h) NOTIN FDOM plan /\
+      fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
+      get_instruction bb' (q+h) = get_instruction bb (p+h)
 Proof
   CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
   `p <= j` by metis_tac[revert_forward_pair_def,
@@ -48,7 +35,7 @@ Proof
                               NONE lbl bb.bb_instructions k` >>
   qabbrev_tac `pos = \k.
     if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn) then
-      width k + (case fmp_entry_root_blocks infos fn of
+      width k + (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                    SOME labels => if MEM lbl labels then 1 else 0 | NONE => 0)
     else fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root infos ctx fn)
            lbl bb.bb_instructions k` >>
@@ -68,10 +55,10 @@ Proof
        (simp[Abbr `pos`, fmp_stage_root_at_def, fmp_stage_roots_def,
              alistTheory.ALOOKUP_def, fmp_stage_tidx_def] >>
         Cases_on `rl = lbl` >> simp[]) >>
-     Cases_on `fmp_entry_root_blocks infos fn` >-
+     Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >-
        simp[Abbr `pos`, Abbr `width`, fmp_stage_root_at_def, fmp_stage_roots_def,
             alistTheory.ALOOKUP_def] >>
-     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+     rename1 `fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels` >>
      `!ls (f:string -> num). ALOOKUP (MAP (\l. (l,f l)) ls) lbl =
         if MEM lbl ls then SOME (f lbl) else NONE` by
        (Induct >> simp[alistTheory.ALOOKUP_def] >> rpt gen_tac >> IF_CASES_TAC >> simp[]) >>
@@ -131,23 +118,6 @@ Proof
   qpat_x_assum `!k. p <= k /\ k <= j ==> ?b. _` (qspec_then `p+h` mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >> metis_tac[optionTheory.SOME_11]
 QED
-*)
-Theorem cut_forward_fetches[local]:
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  (!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  !plan. plan = fmp_stage_plan infos ctx fn ==>
-  !root. root = fmp_stage_root_at infos ctx fn lbl ==>
-  !q. q = fmp_stage_tidx plan root lbl bb.bb_instructions p ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    !h. h <= j-p ==>
-      (lbl,p+h) NOTIN FDOM plan /\
-      fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
-      get_instruction bb' (q+h) = get_instruction bb (p+h)
-Proof
-  cheat
-QED
 
 Theorem cut_forward_middle_slice[local]:
   p < j /\ get_instruction bb j = SOME last /\
@@ -189,7 +159,7 @@ QED
 (* The unchanged middle slice resolves to source operands; the actual pass
    equation and its covered supply transport the three pre-copy comparisons. *)
 Theorem cut_forward_pair[local]:
-  fmp_lower_function actual sp fn = SOME (fn',sp') /\
+  fmp_lower_function (strip_ctx_dalloca_restores actual) sp (strip_dalloca_restores fn) = SOME (fn',sp') /\
   ir_supply_covers_fn sp fn /\ pre_fmp_syntax_ok fn /\ fn.fn_fmp_signature = NONE /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
   lookup_block lbl fn'.fn_blocks = SOME bb' /\
@@ -225,7 +195,17 @@ Proof
          (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
          same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
          same_after_assigns (REVERSE (TAKE q bb'.bb_instructions)) a b` by
-    (rpt strip_tac >> drule_all fmp_prefix_function_same_after >> simp[]) >>
+    (rpt strip_tac >>
+     drule_all fmp_copy_prefix_erased >> strip_tac >>
+     rename1 `get_instruction ebb erased_p = SOME icopy` >>
+     `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+       simp[strip_dalloca_restores_def] >>
+     irule fmp_prefix_function_same_after >>
+     conj_tac >- simp[] >>
+     qexistsl_tac [`ebb`, `strip_ctx_dalloca_restores actual`, `strip_dalloca_restores fn`,
+       `fn'`, `icopy`, `lbl`, `erased_p`, `sp`, `sp'`] >>
+     simp[fmp_strip_pre_fmp_syntax, fmp_strip_supply_covers] >>
+     rpt strip_tac >> irule fmp_strip_has_source_var >> simp[] >> res_tac) >>
   rewrite_tac[revert_forward_pair_def] >>
   `q < q+(j-p)` by decide_tac >> simp[] >> conj_tac
   >- (rpt strip_tac >>
@@ -236,109 +216,6 @@ Proof
   simp[] >> metis_tac[cut_forward_resolved_var, MEM]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  CONV_TAC (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV)) >>
-  strip_tac >> simp[] >>
-  `pre_fmp_syntax_ok fn` by fs[o1_fn_row_def] >>
-  `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
-    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
-  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
-    (rpt gen_tac >> disch_tac >> drule_all focus_fmp_selected_root_pin >> strip_tac >>
-     `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
-     `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >>
-     fs[o1_fn_shape_def] >> metis_tac[]) >>
-  drule_all (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
-    cut_forward_fetches) >> simp[] >> strip_tac >>
-  qexists_tac `bb'` >> simp[] >>
-  drule_all ctx_pass_stage_lookup >> strip_tac >>
-  drule fmp_fn_pass_step_result >> strip_tac >>
-  `ir_supply_covers_fn s fn` by
-    (irule ir_supply_covers_unit_member >> qexists `observed` >>
-     gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)` by
-    (irule all_distinct_flat_map_member >>
-     qexists `MAP (\b. b.bb_instructions) fn'.fn_blocks` >>
-     simp[MAP_MAP_o, combinTheory.o_DEF] >>
-     fs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def, MEM_MAP] >>
-     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
-  `fmp_lower_function observed.cu_context s fn = SOME (fn',out.fpo_supply)` by
-    metis_tac[optionTheory.SOME_11] >>
-  irule cut_forward_pair >> simp[] >>
-  goal_assum (drule_at Any) >>
-  goal_assum (drule_at Any) >>
-  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
-(* Proof before the SETFMP redraft - scratch break count, job 1999243 proof
-Proof
-  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
-  `pre_fmp_ops fn` by fs[o1_fn_row_def] >>
-  `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
-    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
-  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
-    (rpt gen_tac >> disch_tac >> drule_all focus_fmp_selected_root_pin >> strip_tac >>
-     `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
-     `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >>
-     fs[o1_fn_shape_def] >> metis_tac[]) >>
-  drule_all (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
-    cut_forward_fetches) >> strip_tac >>
-  qexists `bb'` >> simp[] >>
-  drule_all ctx_pass_stage_lookup >> strip_tac >>
-  drule fmp_fn_pass_step_result >> strip_tac >>
-  `ir_supply_covers_fn s fn` by
-    (irule ir_supply_covers_unit_member >> qexists `observed` >>
-     gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)` by
-    (irule all_distinct_flat_map_member >>
-     qexists `MAP (\b. b.bb_instructions) fn'.fn_blocks` >>
-     simp[MAP_MAP_o, combinTheory.o_DEF] >>
-     fs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def, MEM_MAP] >>
-     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
-  `fmp_lower_function observed.cu_context s fn = SOME (fn',out.fpo_supply)` by
-    metis_tac[optionTheory.SOME_11] >>
-  irule cut_forward_pair >> simp[] >>
-  goal_assum (drule_at Any) >>
-  goal_assum (drule_at Any) >>
-  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
-  `pre_fmp_syntax_ok fn` by fs[o1_fn_row_def] >>
-  `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
-    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
-  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
-    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
-    (rpt gen_tac >> disch_tac >> drule_all focus_fmp_selected_root_pin >> strip_tac >>
-     `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
-     `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >>
-     fs[o1_fn_shape_def] >> metis_tac[]) >>
-  drule_all (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
-    cut_forward_fetches) >> strip_tac >>
-  qexists `bb'` >> simp[] >>
-  drule_all ctx_pass_stage_lookup >> strip_tac >>
-  drule fmp_fn_pass_step_result >> strip_tac >>
-  `ir_supply_covers_fn s fn` by
-    (irule ir_supply_covers_unit_member >> qexists `observed` >>
-     gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)` by
-    (irule all_distinct_flat_map_member >>
-     qexists `MAP (\b. b.bb_instructions) fn'.fn_blocks` >>
-     simp[MAP_MAP_o, combinTheory.o_DEF] >>
-     fs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def, MEM_MAP] >>
-     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
-  `fmp_lower_function observed.cu_context s fn = SOME (fn',out.fpo_supply)` by
-    metis_tac[optionTheory.SOME_11] >>
-  irule cut_forward_pair >> simp[] >>
-  goal_assum (drule_at Any) >>
-  goal_assum (drule_at Any) >>
-  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem focus_fmp_cut_forward_layout:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C C' /\
@@ -357,5 +234,35 @@ Theorem focus_fmp_cut_forward_layout:
       fmp_stage_tidx plan root lbl bb.bb_instructions (p+h) = q+h /\
       get_instruction bb' (q+h) = get_instruction bb (p+h)
 Proof
-  cheat
+  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >> strip_tac >>
+  `pre_fmp_syntax_ok fn` by fs[o1_fn_row_def] >>
+  `o1_fn_shape C fn /\ o1_fn_shape C' fn'` by
+    (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[venomInstTheory.lookup_function_MEM]) >>
+  `!rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp) ==>
+    fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
+    (rpt gen_tac >> disch_tac >> drule_all focus_fmp_selected_root_pin >> strip_tac >>
+     `fn.fn_name = name` by metis_tac[lookup_function_selected_name] >>
+     `fn'' = fn'` by metis_tac[optionTheory.SOME_11] >>
+     fs[o1_fn_shape_def] >> metis_tac[]) >>
+  drule_all (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV)
+    cut_forward_fetches) >> strip_tac >>
+  qexists `bb'` >> simp[] >>
+  drule_all ctx_pass_stage_lookup >> strip_tac >>
+  drule fmp_fn_pass_step_result >> strip_tac >>
+  `ir_supply_covers_fn s fn` by
+    (irule ir_supply_covers_unit_member >> qexists `observed` >>
+     gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions)` by
+    (irule all_distinct_flat_map_member >>
+     qexists `MAP (\b. b.bb_instructions) fn'.fn_blocks` >>
+     simp[MAP_MAP_o, combinTheory.o_DEF] >>
+     fs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def, MEM_MAP] >>
+     metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
+  `fmp_lower_function (strip_ctx_dalloca_restores observed.cu_context) s
+      (strip_dalloca_restores fn) = SOME (fn',out.fpo_supply)` by
+    metis_tac[optionTheory.SOME_11] >>
+  irule cut_forward_pair >> simp[] >>
+  goal_assum (drule_at Any) >>
+  goal_assum (drule_at Any) >>
+  simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED

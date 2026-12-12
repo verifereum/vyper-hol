@@ -4,28 +4,6 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeLayoutCanonicalCallEn
 
 
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> rewrite_tac[selected_call_exit_certificate_fuel_def] >>
-  rpt gen_tac >> strip_tac >>
-  `joint_segment C qc wc qe` by metis_tac[cj 3 decorated_execution_segment] >>
-  drule_all layout_canonical_call_entry >> strip_tac >> gvs[] >>
-  (qexistsl [`out`, `ct`] >> conj_tac >- simp[] >>
-  rpt strip_tac >>
-  qpat_x_assum `events_OutR _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [events_OutR_def]) >>
-  Cases_on `run_blocks k C' out ct` >>
-  gvs[layout_canonical_OutR_def, layout_canonical_result_def] >>
-  rewrite_tac[selected_step_match_fuel_def] >>
-  (qexists `run_blocks k C' out ct` >>
-   conj_tac >- simp[Once venomExecSemanticsTheory.step_inst_def] >>
-   conj_tac
-   >- (irule finite_step_invoke_exit >> simp[] >> metis_tac[]) >>
-   simp[events_OS_def, layout_canonical_OS_def, layout_canonical_result_def] >>
-   irule step_events_agree_invoke >> simp[] >>
-   metis_tac[cj 3 decorated_execution_erases]))
-QED
-*)
 (* Freeze 1 statement
 Theorem layout_canonical_call_exit_certificate_fuel:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

@@ -4,7 +4,12 @@ Ancestors venomWfProps concretizeAnalysisOriginCoverage concretizeAnalysisOrigin
   concretizePtrClosure concretizePtrBPOrigins pointerClosure pointerConfinedDefs
   ptrDiscipline venomWf venomInst basePtrDefs list pred_set removeUnusedSsaProofs
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+Theorem ptr_flow_step_descriptor[local]:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
+  is_pointer_preserving_op inst.inst_opcode /\
+  MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn /\
+  MEM out inst.inst_outputs ==>
+  ?seed sources. bp_descriptor inst = SOME (out,seed,sources) /\ u IN sources
 Proof
   strip_tac >>
   `inst.inst_opcode = ADD \/ inst.inst_opcode = SUB \/
@@ -35,16 +40,6 @@ Proof
      MEM u (MAP SND (phi_pairs ops))` suffices_by metis_tac[] >>
   ho_match_mp_tac phi_pairs_ind >>
   simp[phi_well_formed_def, phi_pairs_def] >> rpt strip_tac >> gvs[]
-QED
-*)
-Theorem ptr_flow_step_descriptor[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ inst_wf inst /\
-  is_pointer_preserving_op inst.inst_opcode /\
-  MEM (Var u) inst.inst_operands /\ u IN fn_pv P fn /\
-  MEM out inst.inst_outputs ==>
-  ?seed sources. bp_descriptor inst = SOME (out,seed,sources) /\ u IN sources
-Proof
-  cheat
 QED
 
 Theorem ptr_bp_derived_flow:

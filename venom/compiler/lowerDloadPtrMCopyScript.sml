@@ -70,10 +70,16 @@ Proof
   eq_tac >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999867 tactic-timeout
+Theorem dload_mcopy_size_clean:
+  i.inst_opcode = MCOPY /\ i.inst_operands = [dst;src;sz] /\
+  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
+  taint_ok f tn i s ==>
+  op_prov G sz = NONE /\
+  op_taint tn dst = {} /\ op_taint tn src = {} /\ op_taint tn sz = {}
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >> metis_tac[]) >>
   `!u. sz = Var u ==> u NOTIN fn_pv P f` by
     (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
          mem_write_ops_def, mem_read_ops_def] >> rpt strip_tac >>
@@ -83,16 +89,6 @@ Proof
   conj_tac
   >- (Cases_on `sz` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]) >>
   gvs[taint_ok_def] >> metis_tac[]
-QED
-*)
-Theorem dload_mcopy_size_clean:
-  i.inst_opcode = MCOPY /\ i.inst_operands = [dst;src;sz] /\
-  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
-  taint_ok f tn i s ==>
-  op_prov G sz = NONE /\
-  op_taint tn dst = {} /\ op_taint tn src = {} /\ op_taint tn sz = {}
-Proof
-  cheat
 QED
 
 Theorem dload_mcopy_contained:

@@ -4,6 +4,7 @@ Ancestors
   fmpStepRewriteOrigin fmpStepRetpcShape fmpLowerDefs
   fmpAnalysisProps venomInst unitLabelMapIdentity list rich_list
   fmpStepPredicateTransport fmpStepRestrictionClosure venomPassDispatcher
+  fmpRestoreEraseProps
 
 Theorem fmp_inst_all_label_origin[local]:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\
@@ -20,19 +21,6 @@ Proof
   IF_CASES_TAC >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule fmp_lower_function_every >>
-  disch_then (qspec_then `\j. ~MEM (Label l) j.inst_operands` mp_tac) >>
-  simp[EVERY_MEM] >>
-  (impl_tac >- (rpt conj_tac
-    >- (rpt strip_tac >> metis_tac[fmp_inst_all_label_origin])
-    >- (rpt strip_tac >> drule fmp_emit_restores_restrictions >>
-        rewrite_tac[EVERY_MEM] >> strip_tac >> metis_tac[]) >>
-    rpt strip_tac >> drule fmp_make_root_layout_restrictions >>
-    rewrite_tac[EVERY_MEM, MEM_APPEND] >> strip_tac >> metis_tac[])) >> simp[]
-QED
-*)
 Theorem fmp_function_no_label[local]:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   (!i. MEM i (fn_insts fn) ==> ~MEM (Label l) i.inst_operands) ==>
@@ -65,13 +53,6 @@ Proof
       metis_tac[]) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1995101 and 1996366
-Proof
-  rpt gen_tac >> strip_tac >>
-  gvs[fn_pass_step_def, execute_configured_fn_pass_def, AllCaseEqs()] >>
-  metis_tac[fmp_function_no_label]
-QED
-*)
 Theorem fmp_pass_no_runtime_begin:
  !rpolicy observed s fn out.
  fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed s fn out /\
@@ -79,5 +60,11 @@ Theorem fmp_pass_no_runtime_begin:
  (!i. MEM i (fn_insts fn) ==> ~MEM (Label "runtime_begin") i.inst_operands) ==>
  !i. MEM i (fn_insts out.fpo_function) ==> ~MEM (Label "runtime_begin") i.inst_operands
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  gvs[fn_pass_step_def, execute_configured_fn_pass_def, AllCaseEqs()] >>
+  drule fmp_lower_function_with_restores_strip >> strip_tac >>
+  `!i. MEM i (fn_insts (strip_dalloca_restores fn)) ==>
+       ~MEM (Label "runtime_begin") i.inst_operands` by
+    (simp[strip_dalloca_restores_insts, MEM_FILTER] >> metis_tac[]) >>
+  drule (Q.INST [`l` |-> `"runtime_begin"`] fmp_function_no_label) >> simp[]
 QED

@@ -24,8 +24,7 @@ Proof
   strip_tac >> fs[MEM] >>
   qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
   simp[step_inst_non_invoke] >>
-  pure_rewrite_tac[step_inst_base_def] >> asm_rewrite_tac[] >>
-  simp[Once opcode_case_def] >>
+  simp[step_inst_base_opcode_eqs] >>
   simp[exec_pure1_def, exec_pure2_def, exec_pure3_def, AllCaseEqs()] >>
   strip_tac >> gvs[eval_operands_def, AllCaseEqs()] >> metis_tac[]
 QED

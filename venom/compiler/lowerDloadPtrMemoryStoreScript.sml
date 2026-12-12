@@ -25,21 +25,16 @@ Proof
   gvs[FLOOKUP_UPDATE] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
-Proof
-  strip_tac >>
-  `!u. MEM (Var u) i.inst_operands ==> u NOTIN fn_pv P f` by
-    (gvs[fn_ptr_ok_def] >>
-     qpat_x_assum `!inst. MEM inst (fn_insts f) ==> _` drule >> simp[] >> metis_tac[]) >>
-  Cases_on `a` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
-QED
-*)
 Theorem dload_istore_address[local]:
   i.inst_opcode = ISTORE /\ i.inst_operands = [a;v] /\
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f ==>
   op_prov G a = NONE
 Proof
-  cheat
+  strip_tac >>
+  `!u. MEM (Var u) i.inst_operands ==> u NOTIN fn_pv P f` by
+    (`i.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[] >> strip_tac >> first_assum ACCEPT_TAC) >>
+  Cases_on `a` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem dload_istore_ghosts[local]:

@@ -27,7 +27,14 @@ Proof
   metis_tac[ld_data_load_inputs_untainted, MEM]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+Theorem ld_joint_dloadbytes_inputs_clean:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;src;sz] ==>
+  !op. MEM op [src;sz] ==>
+    op_prov H op = NONE /\ op_taint tn op = {} /\
+    eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
@@ -41,7 +48,7 @@ Proof
     (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
      metis_tac[MEM_EL]) >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM]) >>
   `occurrence_env_ok (dyn_floor C vs) B (a::MAP (\u. u.of_owner) U) H G` by
     fs[ld_joint_boundary_def, occurrence_annotation_ok_def] >>
   `!op. MEM op [src;sz] ==> op_prov G op = NONE` by
@@ -69,16 +76,4 @@ Proof
   gvs[] >>
   drule ld_joint_operand_clean >>
   disch_then irule >> simp[]
-QED
-*)
-Theorem ld_joint_dloadbytes_inputs_clean:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;src;sz] ==>
-  !op. MEM op [src;sz] ==>
-    op_prov H op = NONE /\ op_taint tn op = {} /\
-    eval_operand op s = eval_operand op t
-Proof
-  cheat
 QED

@@ -37,25 +37,21 @@ Proof
   gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997779 and 1997889
-Proof
-  rpt strip_tac >> spose_not_then assume_tac >>
-  `v IN fn_pv P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
-  gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-      mem_write_ops_def, mem_read_ops_def] >>
-  first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
-  Cases_on `opd = Var v` >> Cases_on `ops = Var v` >> gvs[] >>
-  rpt strip_tac >> gvs[]
-QED
-*)
 Theorem mcopy_size_origin_free[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   inst.inst_opcode = MCOPY /\ inst.inst_operands = [opd;ops;opn] /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) ==>
   !v. opn = Var v ==> FLOOKUP rv v = NONE
 Proof
-  cheat
+  rpt strip_tac >> spose_not_then assume_tac >>
+  `v IN fn_pv P fn` by metis_tac[] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
+  gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+      mem_write_ops_def, mem_read_ops_def] >>
+  first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
+  Cases_on `opd = Var v` >> Cases_on `ops = Var v` >> gvs[] >>
+  rpt strip_tac >> gvs[]
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count

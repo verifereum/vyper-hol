@@ -4,17 +4,6 @@ Ancestors
   concretizeAnalysisMetadataSchedule concretizeAnalysisOwnership o1ScheduleDecompHelpers
   o1PassContract venomWf venomInst concretizeMemLocDefs list relation pair
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all concretize_stage_lookup >> strip_tac >> gvs[] >>
-  `fn.fn_eom = NONE` by
-    (qpat_x_assum `lookup_function name C.ctx_functions = SOME fn`
-       (mp_tac o MATCH_MP venomInstTheory.lookup_function_MEM) >>
-     gvs[EVERY_MEM]) >>
-  drule_all concretize_context_rebuilds_metadata >> strip_tac >> gvs[] >>
-  metis_tac[context_layout_own_key_coverage]
-QED
-*)
 Theorem concretize_stage_own_key_coverage:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -50,27 +39,6 @@ Proof
   drule_all concretize_walk_view_mems_used >> strip_tac >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  `lookup_function caller.fn_name C.ctx_functions = SOME caller` by
-    (irule (iffRL lookup_function_member_iff) >>
-     gvs[source_call_def, o1_ctx_shape_def, ctx_wf_def,
-         ctx_distinct_fn_names_def, ctx_fn_names_def]) >>
-  drule_all concretize_stage_lookup >> strip_tac >> gvs[] >>
-  `caller.fn_eom = NONE` by gvs[source_call_def, EVERY_MEM] >>
-  drule_all concretize_context_rebuilds_metadata >> strip_tac >> gvs[] >>
-  `MEM callee.fn_name (fn_invoke_targets caller)` by gvs[source_call_def] >>
-  drule_all concretize_walk_view_mems_used >> strip_tac >>
-  `?inst args. MEM inst (fn_insts caller) /\ inst.inst_opcode = INVOKE /\
-    inst.inst_operands = Label callee.fn_name :: args` by
-      metis_tac[invoke_target_instruction] >>
-  `MEM (a,p,sz) (callee_mems_used observed.cu_context callee.fn_name)` by
-    simp[callee_mems_used_def] >>
-  drule_all invoke_import_key_coverage >> strip_tac >>
-  metis_tac[context_layout_import_key_coverage]
-QED
-*)
 Theorem concretize_stage_call_key_coverage:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\

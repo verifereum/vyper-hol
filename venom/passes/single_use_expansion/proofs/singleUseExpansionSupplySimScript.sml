@@ -1133,13 +1133,6 @@ Proof
   pure_rewrite_tac[sue_step_inst_idx_norm] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all step_inst_operands_equiv >>
-  disch_then (qspecl_then [`fuel`, `ctx`] assume_tac) >>
-  simp[] >> irule sue_step_inst_preserves >> simp[]
-QED
-*)
 Theorem sue_step_inst_rewritten:
   sue_state_rel P s t /\
   (!x. MEM (Var x) inst.inst_operands ==> x IN P) /\

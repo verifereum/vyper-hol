@@ -13,7 +13,15 @@ Ancestors
 
 (* Only the current source observation supplies memory safety. Tagged support
    identifies scalar operands without erasing any historical provenance. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+Theorem ptr_focus_paired_static_fields:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  o1_ctx_shape C /\ raw_mem_ok C a.po_fn a.po_inst a.po_state /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
+  w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp /\
+  dalloca_no_wrap at.po_inst at.po_state
 Proof
   strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -53,7 +61,9 @@ Resume ptr_focus_paired_static_fields[dalloca]:
   drule ptr_structural_trace_ownership >> strip_tac >>
   drule_all ptr_focus_source_tagged_support >> strip_tac >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`a.po_inst.inst_opcode <> SETFMP` by (CCONTR_TAC >> fs[MEM]) >>
+     irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >>
      metis_tac[]) >>
@@ -82,16 +92,3 @@ Resume ptr_focus_paired_static_fields[dalloca]:
 QED
 
 Finalise ptr_focus_paired_static_fields
-*)
-Theorem ptr_focus_paired_static_fields:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ raw_mem_ok C a.po_fn a.po_inst a.po_state /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
-  w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp /\
-  dalloca_no_wrap at.po_inst at.po_state
-Proof
-  cheat
-QED

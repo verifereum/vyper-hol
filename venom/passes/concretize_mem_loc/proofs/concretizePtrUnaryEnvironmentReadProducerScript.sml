@@ -15,7 +15,13 @@ Ancestors concretizePtrRequestHistory concretizePtrReturnTransport concretizePtr
   ptrDiscipline pointerConfinedDefs unitShapeDefs venomExecSemantics
   memLocDefs venomState venomInst finite_map list pred_set
 
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+Theorem ptr_unary_environment_operand_discipline[local]:
+  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\
+  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
+  MEM inst.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD; DLOAD] ==>
+  EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE /\
+              op_taint tn op = {}) inst.inst_operands
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
@@ -33,17 +39,6 @@ Proof
       Cases_on `FLOOKUP TG s'` >> simp[] >> metis_tac[]) >>
   qpat_x_assum `taint_ok _ _ _ _` mp_tac >> fs[MEM] >>
   simp[taint_ok_def] >> metis_tac[]
-QED
-*)
-Theorem ptr_unary_environment_operand_discipline[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\
-  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P fn) /\
-  MEM inst.inst_opcode [BLOCKHASH; BLOBHASH; BALANCE; EXTCODESIZE; EXTCODEHASH; CALLDATALOAD; DLOAD] ==>
-  EVERY (\op. ptr_nonopaque_operand fn op /\ op_prov TG op = NONE /\
-              op_taint tn op = {}) inst.inst_operands
-Proof
-  cheat
 QED
 
 Theorem ptr_unary_environment_execution:

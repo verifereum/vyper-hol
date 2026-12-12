@@ -5,6 +5,7 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeMemLocDefs passShared
   concretizeLayoutCanonicalBase concretizeLayoutCanonicalDeferred
   concretizeLayoutCanonicalDriver concretizeLayoutSelectedBaseInterface
   concretizeLayoutPhaseCorridor concretizeLayoutPhaseOrigin concretizeLayoutReaderContext
+  concretizeLayoutPhaseRestore concretizePtrRestoreOwnership
   concretizeStepStructure frameSelectedSimulation frameFiniteExecution
   frameRankedTerminalCorridor frameRelocationCleanValueSteps
   frameRelocationScalarSteps ptrDiscipline venomWf venomExecSemantics venomInst list
@@ -77,32 +78,53 @@ Proof
   simp[clean_value_shape_def, scalar_binary_opcode_def, inst_wf_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2004798 proof
+Theorem layout_canonical_restore[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ ctx_inst_ids_distinct C /\
+  (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY wf_function C.ctx_functions /\ callee_first names C.ctx_functions /\
+  fixed_region_reserved lo C /\
+  (ctx_has_dalloca C ==>
+     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  layout_cut_safe D lo ncut vs0 C qend /\
+  vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  es = MAP FST path /\ qs = MAP SND path /\
+  (!k. k < LENGTH path ==>
+    resolved_annotation_edge C k (EL k (q0::MAP SND path)) (FST (EL k path))
+      (EL (SUC k) (q0::MAP SND path))
+      (EL k (lifetime_annotations 0 [0] es)) (EL k ass)
+      (EL (SUC k) (lifetime_annotations 0 [0] es)) (EL (SUC k) ass)) /\
+  layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
+    q n i s j t (INL g) /\
+  layout_base_lookahead C q0 path q n i s /\ decoration_at fn i s q /\
+  i.inst_opcode = SETFMP /\ step_inst_base i s = OK post ==>
+  ?k tpost. step_inst_base j t = OK tpost /\ k.lop_pending /\
+    k.lop_cursor = SUC g.lop_cursor /\ k.lop_ids = g.lop_ids /\
+    resolved_annotation_update g.lop_config (EL g.lop_cursor es)
+      g.lop_ids g.lop_anns k.lop_anns /\
+    layout_phase_ok_abort D lo vs0 C C' q0 es qs qend
+      (INL g) (INL k) (OK post) (OK tpost) /\
+    layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F (INL g) post tpost
 Proof
-  strip_tac >>
-  `layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend` by
-    (irule layout_cut_safe_whole_run >> simp[]) >>
-  `MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\ fn_ptr_ok P fn` by
-    (drule_all layout_canonical_ordinary_environment >> strip_tac >> simp[]) >>
-  `inst_wf i` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  `i.inst_opcode <> MEMTOP /\ i.inst_opcode <> GETFMP /\
-   i.inst_opcode <> SETFMP /\ i.inst_opcode <> FMP_PARAM` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >> simp[fn_ptr_ok_def] >>
-     strip_tac >> first_x_assum drule >> simp[]) >>
-  `i.inst_opcode <> PHI` by
-    (strip_tac >> qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
-     simp[step_inst_base_def]) >>
-  Cases_on `MEM i.inst_opcode [MLOAD; MCOPY; ILOAD; ISTORE; CALLDATALOAD; CALLDATASIZE;
-      CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY; DLOADBYTES; SHA3; LOG]`
-  >- (`i.inst_opcode = RETURNDATACOPY ==> ~in_revert_forward fn s` by metis_tac[] >>
-      drule_all layout_canonical_ordinary_memory_pending >> simp[]) >>
-  Cases_on `MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
-  >- (drule_all layout_canonical_external_pending >> simp[]) >>
-  drule_all layout_base_opcode_cases >> disch_tac >>
-  irule layout_canonical_ordinary_nonterm_pending >>
-  pure_asm_rewrite_tac[] >> metis_tac[]
+  strip_tac >> drule_all layout_canonical_ordinary_environment >> strip_tac >>
+  `j = i` by gvs[concretize_positions_unchanged] >> gnvs[] >>
+  `i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode` by
+    simp[is_terminator_def] >>
+  drule layout_canonical_ordinary_edge >>
+  disch_then (drule_at (Pat `layout_ordinary_trace _ _ _ _ _ _ _ _`)) >>
+  disch_then (qspecl_then [`post`, `i`] mp_tac) >> simp[] >> strip_tac >>
+  `pre_fmp_syntax_ok fn` by (drule_all concretize_restore_syntax >> simp[]) >>
+  `g.lop_cursor < LENGTH (MAP FST path)` by simp[] >>
+  drule_all layout_restore_trace_step >> strip_tac >>
+  qexistsl_tac [`k`, `tpost`] >> simp[] >>
+  drule layout_canonical_ordinary_success >>
+  disch_then (drule_at (Pat `layout_phase_ok_abort _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `step_inst_base _ _ = OK _`)) >>
+  disch_then (drule_at (Pat `step_inst _ _ _ _ = OK _`)) >>
+  simp[] >> metis_tac[]
 QED
-*)
+
 Theorem layout_canonical_base_nonterm_pending:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -138,33 +160,30 @@ Theorem layout_canonical_base_nonterm_pending:
     layout_phase_ok_abort D lo vs0 C C' q0 es qs qend
       (INL g) (INL k) (OK post) (OK tpost)
 Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - scratch break count, job 2005677 proof
-Proof
-  strip_tac >> Cases_on `a`
-  >~ [`INR g`] >- (drule_all layout_canonical_corridor_success_headroom_static >> simp[]) >>
-  rename1 `INL g` >>
+  strip_tac >>
+  `layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend` by
+    (irule layout_cut_safe_whole_run >> simp[]) >>
   `MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\ fn_ptr_ok P fn` by
     (drule_all layout_canonical_ordinary_environment >> strip_tac >> simp[]) >>
   `inst_wf i` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  `i.inst_opcode <> MEMTOP /\ i.inst_opcode <> GETFMP /\
-   i.inst_opcode <> SETFMP /\ i.inst_opcode <> FMP_PARAM` by
-    (qpat_x_assum `fn_ptr_ok P fn` mp_tac >> simp[fn_ptr_ok_def] >>
-     strip_tac >> first_x_assum drule >> simp[]) >>
+  Cases_on `i.inst_opcode = SETFMP`
+  >- (drule_all layout_canonical_restore >> metis_tac[]) >>
+  `i.inst_opcode <> MEMTOP /\ i.inst_opcode <> GETFMP /\ i.inst_opcode <> FMP_PARAM` by
+    (drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `i.inst_opcode <> PHI` by
     (strip_tac >> qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
      simp[step_inst_base_def]) >>
   Cases_on `MEM i.inst_opcode [MLOAD; MCOPY; ILOAD; ISTORE; CALLDATALOAD; CALLDATASIZE;
       CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY; DLOADBYTES; SHA3; LOG]`
-  >- (drule_all layout_canonical_memory_success_headroom_static >> simp[]) >>
+  >- (`i.inst_opcode = RETURNDATACOPY ==> ~in_revert_forward fn s` by metis_tac[] >>
+      drule_all layout_canonical_ordinary_memory_pending >> simp[]) >>
   Cases_on `MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
-  >- (drule_all layout_canonical_external_success_requests_headroom_static >> metis_tac[]) >>
+  >- (drule_all layout_canonical_external_pending >> simp[]) >>
   drule_all layout_base_opcode_cases >> disch_tac >>
-  drule_all layout_canonical_ordinary_nonterm_success_headroom_static >> simp[]
+  irule layout_canonical_ordinary_nonterm_pending >>
+  pure_asm_rewrite_tac[] >> metis_tac[]
 QED
-*)
+
 Theorem layout_canonical_base_nonterm_success_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -193,7 +212,26 @@ Theorem layout_canonical_base_nonterm_success_headroom_static:
   ?tpost. step_inst_base j t = OK tpost /\
     layout_canonical_success D lo vs0 C C' q0 es qs ass qend n F a post tpost
 Proof
-  cheat
+  strip_tac >> Cases_on `a`
+  >~ [`INR g`] >- (drule_all layout_canonical_corridor_success_headroom_static >> simp[]) >>
+  rename1 `INL g` >>
+  `MEM fn C.ctx_functions /\ MEM i (fn_insts fn) /\ fn_ptr_ok P fn` by
+    (drule_all layout_canonical_ordinary_environment >> strip_tac >> simp[]) >>
+  `inst_wf i` by (fs[EVERY_MEM] >> metis_tac[]) >>
+  Cases_on `i.inst_opcode = SETFMP`
+  >- (drule_all layout_canonical_restore >> metis_tac[]) >>
+  `i.inst_opcode <> MEMTOP /\ i.inst_opcode <> GETFMP /\ i.inst_opcode <> FMP_PARAM` by
+    (drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
+  `i.inst_opcode <> PHI` by
+    (strip_tac >> qpat_x_assum `step_inst_base i s = OK post` mp_tac >>
+     simp[step_inst_base_def]) >>
+  Cases_on `MEM i.inst_opcode [MLOAD; MCOPY; ILOAD; ISTORE; CALLDATALOAD; CALLDATASIZE;
+      CALLDATACOPY; CODECOPY; EXTCODECOPY; RETURNDATACOPY; DLOADBYTES; SHA3; LOG]`
+  >- (drule_all layout_canonical_memory_success_headroom_static >> simp[]) >>
+  Cases_on `MEM i.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]`
+  >- (drule_all layout_canonical_external_success_requests_headroom_static >> metis_tac[]) >>
+  drule_all layout_base_opcode_cases >> disch_tac >>
+  drule_all layout_canonical_ordinary_nonterm_success_headroom_static >> simp[]
 QED
 
 Theorem layout_canonical_base_nonterm_success:

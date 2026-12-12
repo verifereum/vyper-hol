@@ -53,7 +53,14 @@ Proof
   drule_all fmp_stage_operand >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_stage_clean_operand_equal[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\ MEM op inst.inst_operands /\
+  (!v. op = Var v ==> ~retpc_var fn v) /\
+  op_prov G op = NONE /\ op_taint tn op = {} ==>
+  eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
   Cases_on `eval_operand op s` >> Cases_on `eval_operand op t` >> simp[]
@@ -63,26 +70,22 @@ Proof
   simp[fmp_value_rel_def] >> strip_tac >>
   metis_tac[o1LowerDloadRelocationKernelTheory.ld_value_agree_clean]
 QED
-*)
-Theorem fmp_stage_clean_operand_equal[local]:
+
+Theorem fmp_stage_size_equal:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
-  (!v. op = Var v ==> ~retpc_var fn v) /\
-  op_prov G op = NONE /\ op_taint tn op = {} ==>
-  eval_operand op s = eval_operand op t
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
+  ops.iao_max_size = SOME szop ==>
+  eval_operand szop s = eval_operand szop t
 Proof
   strip_tac >> (
+  `inst.inst_opcode <> SETFMP` by
+    (spose_not_then assume_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    (gvs[EVERY_MEM, fn_static_ptr_ok_def] >> metis_tac[]) >>
+    metis_tac[fmp_static_use_retained, EVERY_MEM] >>
   `!v. szop = Var v ==> MEM (Var v) inst.inst_operands` by
     (rpt strip_tac >> Cases_on `inst.inst_opcode` >>
      FIRST [gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()]] >>
@@ -106,21 +109,19 @@ Proof
   drule_all fmp_stage_clean_operand_equal >> simp[]) >>
   gvs[fmp_stage_rel_def, fmp_frame_rel_def, eval_operand_def])
 QED
-*)
-Theorem fmp_stage_size_equal:
+
+Theorem fmp_stage_offset_observation:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  ops.iao_max_size = SOME szop ==>
-  eval_operand szop s = eval_operand szop t
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
+  eval_operand ops.iao_ofst t = SOME y ==>
+  ?x. eval_operand ops.iao_ofst s = SOME x /\
+      fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y
 Proof
   strip_tac >> (
+  `inst.inst_opcode <> SETFMP` by
+    (spose_not_then assume_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by
     (Cases_on `inst.inst_opcode` >>
@@ -138,23 +139,11 @@ Proof
      fs[taint_ok_def] >> metis_tac[MEM, MEM_REVERSE, CONS_11]) >>
   fs[] >> drule_all fmp_stage_operand_back >> simp[])
 QED
-*)
-Theorem fmp_stage_offset_observation:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  eval_operand ops.iao_ofst t = SOME y ==>
-  ?x. eval_operand ops.iao_ofst s = SOME x /\
-      fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y
-Proof
-  cheat
-QED
 
 (* Safety consequence of relocating a range; unlike slice transport this
    needs no memory agreement and returns only the target coverage bound. *)
-Theorem fmp_value_range_covered:
-  fmp_sites_ok sm fmp0 raw0 lo raw /\ lo <= w2n raw /\
+Theorem fmp_value_range_covered_bounded:
+  fmp_sites_ok sm fmp0 raw0 lo raw /\ lo < dimword (:256) /\
   fmp_value_rel sm h {} x y /\
   (len <> 0 /\ (eom < w2n x + len \/ h <> NONE) ==>
     ?b z. h = SOME (b,z) /\ b <= w2n x /\ w2n x + len <= b+z) ==>
@@ -176,4 +165,17 @@ Proof
     (irule lower_dload_translate_endpoint >> simp[] >>
      qexists_tac `z` >> simp[]) >>
   simp[]
+QED
+
+Theorem fmp_value_range_covered:
+  fmp_sites_ok sm fmp0 raw0 lo raw /\ lo <= w2n raw /\
+  fmp_value_rel sm h {} x y /\
+  (len <> 0 /\ (eom < w2n x + len \/ h <> NONE) ==>
+    ?b z. h = SOME (b,z) /\ b <= w2n x /\ w2n x + len <= b+z) ==>
+  len = 0 \/ w2n y + len <= eom \/ fmp0 <= w2n y
+Proof
+  strip_tac >> irule fmp_value_range_covered_bounded >> simp[] >>
+  `lo < dimword (:256)` by metis_tac[w2n_lt, LESS_EQ_LESS_TRANS] >>
+  qexistsl_tac [`h`, `lo`, `raw`, `raw0`, `sm`, `x`] >>
+  metis_tac[ADD_COMM]
 QED

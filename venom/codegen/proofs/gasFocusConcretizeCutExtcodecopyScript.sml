@@ -58,7 +58,12 @@ Proof
   irule ptr_payload_write_content >> simp[LENGTH_TAKE]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+Theorem ptr_focus_extcodecopy_operands[local]:
+  fn_ptr_ok P f /\ ptr_static_support P f TG /\ opaque_use_ok f /\
+  MEM inst (fn_insts f) /\ taint_ok f tn inst s /\
+  inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [a;d;r;n] ==>
+  EVERY (ptr_nonopaque_operand f) [a;d;r;n] /\
+  EVERY (\op. op_prov TG op = NONE /\ op_taint tn op = {}) [a;r;n]
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand f) inst.inst_operands` by
@@ -66,7 +71,8 @@ Proof
   `EVERY (\op. op_taint tn op = {}) inst.inst_operands` by
     (fs[taint_ok_def, EVERY_MEM] >> metis_tac[]) >>
   `!v. MEM (Var v) [a;r;n] ==> v NOTIN fn_pv P f` by
-    (`ptr_use_ok P (fn_pv P f) inst` by (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (`ptr_use_ok P (fn_pv P f) inst` by
+      (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
      qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
      simp[ptr_use_ok_def, is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def] >>
      strip_tac >> gen_tac >> disch_tac >> disch_tac >>
@@ -79,16 +85,6 @@ Proof
      Cases_on `FLOOKUP TG s'` >> simp[] >>
      metis_tac[ptr_static_support_def]) >>
   gvs[]
-QED
-*)
-Theorem ptr_focus_extcodecopy_operands[local]:
-  fn_ptr_ok P f /\ ptr_static_support P f TG /\ opaque_use_ok f /\
-  MEM inst (fn_insts f) /\ taint_ok f tn inst s /\
-  inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [a;d;r;n] ==>
-  EVERY (ptr_nonopaque_operand f) [a;d;r;n] /\
-  EVERY (\op. op_prov TG op = NONE /\ op_taint tn op = {}) [a;r;n]
-Proof
-  cheat
 QED
 
 Theorem ptr_focus_extcodecopy_post[local]:

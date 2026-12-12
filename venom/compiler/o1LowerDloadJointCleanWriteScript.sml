@@ -10,7 +10,17 @@ Ancestors
   unitShapeDefs o1PassContract contextCodegenRel codegenRel venomInst venomWf
   venomState venomExecSemantics words finite_map pred_set list
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem ld_joint_clean_write_scalar:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  opaque_use_ok fn /\ active_inst fn inst s /\
+  (((inst.inst_opcode = CALLDATACOPY \/ inst.inst_opcode = CODECOPY \/
+     inst.inst_opcode = RETURNDATACOPY) /\
+     inst.inst_operands = [dst;src;sz] /\ MEM op [src;sz]) \/
+   (inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [dst;op]) \/
+   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
+     MEM op [addr;src;sz])) ==>
+  eval_operand op s = eval_operand op t
 Proof
   rpt gen_tac >> disch_tac >> gns[] >>
   Cases_on `(inst.inst_opcode = CALLDATACOPY \/ inst.inst_opcode = CODECOPY \/
@@ -25,11 +35,8 @@ Proof
       `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
         metis_tac[o1LowerDloadGhostTheory.frame_reachable_prov_support] >>
       `ptr_use_ok P (fn_pv P fn) inst` by
-        (fs[EVERY_MEM, fn_ptr_ok_def] >>
-         `MEM inst (fn_insts fn)` by
-           (fs[active_inst_def, fn_insts_def,
-               o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-         metis_tac[]) >>
+        (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM] >>
+         metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts]) >>
       `op_prov G op = NONE` by
         (Cases_on `op` >> simp[op_prov_def] >> rename1 `FLOOKUP G vv` >>
          Cases_on `FLOOKUP G vv` >> simp[] >>
@@ -52,21 +59,6 @@ Proof
       `MEM op inst.inst_operands /\ (!v. ~retpc_use_ok inst v)` by
         gvs[retpc_use_ok_def] >>
       metis_tac[ld_active_operand_ir_var, ld_active_operand_non_retpc])
-QED
-*)
-Theorem ld_joint_clean_write_scalar:
-  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
-    n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
-  opaque_use_ok fn /\ active_inst fn inst s /\
-  (((inst.inst_opcode = CALLDATACOPY \/ inst.inst_opcode = CODECOPY \/
-     inst.inst_opcode = RETURNDATACOPY) /\
-     inst.inst_operands = [dst;src;sz] /\ MEM op [src;sz]) \/
-   (inst.inst_opcode = MSTORE8 /\ inst.inst_operands = [dst;op]) \/
-   (inst.inst_opcode = EXTCODECOPY /\ inst.inst_operands = [addr;dst;src;sz] /\
-     MEM op [addr;src;sz])) ==>
-  eval_operand op s = eval_operand op t
-Proof
-  cheat
 QED
 
 Theorem ld_joint_clean_write_payload_fields:

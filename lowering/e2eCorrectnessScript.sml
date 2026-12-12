@@ -883,7 +883,18 @@ Proof
   metis_tac[lower_vyper_runtime_unit_dload_in_section]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem selected_run:
+  o1_source_unit_ok unit /\
+  unit.cu_context.ctx_entry = SOME "__entry" /\
+  lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME "__entry" /\
+  MEM fn unit.cu_context.ctx_functions /\
+  gas_origin_path T explicit unit.cu_context fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>) marks rv /\
+  exit_result rv ==>
+  (?fuel. run_context fuel unit.cu_context vs = rv) /\
+  (!fuel. mem_safe_blocks fuel unit.cu_context fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>))
 Proof
   strip_tac >>
   drule gas_origin_path_erase >> simp[gas_marked_path_def] >>
@@ -906,7 +917,8 @@ Proof
      `MEM inst (fn_insts fn)` by
        (irule lookup_block_fn_insts >> qexists_tac `h` >>
         qexists_tac `"__entry"` >> simp[venomInstTheory.lookup_block_def, listTheory.FIND_thm]) >>
-     metis_tac[raw_opcode_ok_def, listTheory.MEM]) >>
+     qpat_x_assum `!f. _ ==> !i. MEM i (fn_insts f) ==> _` drule >>
+     disch_then drule >> simp[raw_opcode_ok_def]) >>
   conj_tac
   >- (qexists_tac `SUC fuel` >>
       simp[run_context_def, run_function_def] >>
@@ -921,22 +933,6 @@ Proof
     (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>).vs_current_bb
     fn.fn_blocks = SOME bb` by simp[] >>
   drule_all mem_safe_blocks_run >> simp[]
-QED
-*)
-Theorem selected_run:
-  o1_source_unit_ok unit /\
-  unit.cu_context.ctx_entry = SOME "__entry" /\
-  lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME "__entry" /\
-  MEM fn unit.cu_context.ctx_functions /\
-  gas_origin_path T explicit unit.cu_context fn
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>) marks rv /\
-  exit_result rv ==>
-  (?fuel. run_context fuel unit.cu_context vs = rv) /\
-  (!fuel. mem_safe_blocks fuel unit.cu_context fn
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>))
-Proof
-  cheat
 QED
 
 (* The call theorem at one fixed gas marking (argon, 2026-11-12): the raw-unit

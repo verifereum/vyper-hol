@@ -24,6 +24,35 @@ QED
 
 (* One straight-line non-GAS instruction, with its pointer check and ghost
    step as the backward towers state them. *)
+Theorem step_origin_ptr_path_mem_safe:
+  ~s.vs_halted /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+  i.inst_opcode <> GAS /\
+  mem_safe_step 0 ctx i s /\
+  ptr_safe_step D lo 0 ctx func PG G tn i s /\
+  step_inst 0 ctx i s = OK u /\
+  ghost_step 0 ctx PG G tn i s = (G', tn') ==>
+  gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s, G, tn) []
+    (OK (u with vs_inst_idx := SUC s.vs_inst_idx), G', tn')
+Proof
+  strip_tac >>
+  `step_inst_base i s = OK u` by gvs[step_inst_non_invoke] >>
+  `~u.vs_halted` by metis_tac[step_preserves_halted] >>
+  `G' = step_prov PG G i u /\ tn' = step_taint i s u tn` by
+    (qspecl_then [`0`, `ctx`, `PG`, `G`, `tn`, `i`, `s`, `u`] mp_tac
+       ghost_step_non_invoke >> simp[]) >>
+  `ptr_inst_ok D lo 0 ctx func G tn i s` by metis_tac[ptr_safe_step_inst_ok] >>
+  mp_tac straight_line_origin_ptr_edge_mem_safe >> simp[] >> strip_tac >>
+  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
+     (u with vs_inst_idx := SUC s.vs_inst_idx, step_prov PG G i u,
+      step_taint i s u tn) []
+     (OK (u with vs_inst_idx := SUC s.vs_inst_idx), step_prov PG G i u,
+      step_taint i s u tn)` by simp[gas_origin_ptr_path_rules] >>
+  drule_all (cj 2 gas_origin_ptr_path_rules) >> simp[]
+QED
+
 Theorem step_origin_ptr_path:
   ~s.vs_halted /\
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
@@ -39,19 +68,9 @@ Theorem step_origin_ptr_path:
     (OK (u with vs_inst_idx := SUC s.vs_inst_idx), G', tn')
 Proof
   strip_tac >>
-  `step_inst_base i s = OK u` by gvs[step_inst_non_invoke] >>
-  `~u.vs_halted` by metis_tac[step_preserves_halted] >>
-  `G' = step_prov PG G i u /\ tn' = step_taint i s u tn` by
-    (qspecl_then [`0`, `ctx`, `PG`, `G`, `tn`, `i`, `s`, `u`] mp_tac
-       ghost_step_non_invoke >> simp[]) >>
-  `ptr_inst_ok D lo 0 ctx func G tn i s` by metis_tac[ptr_safe_step_inst_ok] >>
-  mp_tac straight_line_origin_ptr_edge >> simp[] >> strip_tac >>
-  `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
-     (u with vs_inst_idx := SUC s.vs_inst_idx, step_prov PG G i u,
-      step_taint i s u tn) []
-     (OK (u with vs_inst_idx := SUC s.vs_inst_idx), step_prov PG G i u,
-      step_taint i s u tn)` by simp[gas_origin_ptr_path_rules] >>
-  drule_all (cj 2 gas_origin_ptr_path_rules) >> simp[]
+  `mem_safe_step 0 ctx i s` by simp[mem_safe_step_non_invoke] >>
+  irule step_origin_ptr_path_mem_safe >> simp[] >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem prefix_trace_origin_ptr_indexed[local]:

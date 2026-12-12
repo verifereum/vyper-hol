@@ -79,6 +79,51 @@ Proof
        WORD_ADD_SUB2]
 QED
 
+Theorem fmp_dalloca_env_updates_at:
+  inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
+  fmp_env_rel sm fn live G tn.t_var s t /\
+  (!v. MEM v live' /\ v <> out ==> MEM v live) /\
+  (!v. MEM v live' ==> MEM v (fn_ir_vars fn)) /\
+  EVERY (\v. ~MEM v (fn_ir_vars fn)) [plus31;mask;aligned] /\
+  ~MEM runner (fn_ir_vars fn) /\
+  ALL_DISTINCT [plus31;mask;aligned;runner;out] /\
+  w2n s.vs_fmp + z < dimword (:256) /\
+  s1 = update_var out s.vs_fmp
+    (s with vs_fmp := n2w (w2n s.vs_fmp+z)) /\
+  t1 = (update_var runner (n2w (lo+z))
+    (update_var out (n2w lo) (update_var aligned a
+      (update_var mask m (update_var plus31 p t))))) with vs_inst_idx := idx /\
+  sm1 = (if z=0 then sm else sm |+ ((w2n s.vs_fmp,z),(lo,inst.inst_id))) /\
+  (!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm1 k = SOME v) ==>
+  fmp_env_rel sm1 fn live' (step_prov PG G inst s1)
+    (step_taint inst s s1 tn).t_var
+    (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1
+Proof
+  strip_tac >>
+  irule fmp_dalloca_env_transition >>
+  qexists_tac `G` >>
+  goal_assum (drule_at Any) >>
+  qexistsl_tac [`live`, `out`, `s`] >>
+  qexists_tac `t` >>
+  qexistsl_tac [`tn.t_var`, `s.vs_fmp`, `n2w lo`] >>
+  `fmp_value_rel sm1 (FLOOKUP (step_prov PG G inst s1) out)
+    (op_taint (step_taint inst s s1 tn) (Var out)) s.vs_fmp (n2w lo)` by
+    (irule fmp_dalloca_output_value >> metis_tac[]) >>
+  simp[] >>
+  reverse conj_tac >-
+    (gvs[op_taint_def] >>
+     simp[step_prov_def, out_prov_def, set_prov_def, lookup_var_def,
+       step_taint_def, set_var_taint_def, update_var_def, FLOOKUP_UPDATE] >>
+     rpt strip_tac >>
+     `MEM v (fn_ir_vars fn)` by metis_tac[] >>
+     gvs[EVERY_MEM] >> metis_tac[]) >>
+  rpt strip_tac >>
+  qpat_x_assum `fmp_env_rel _ _ _ _ _ _ _` mp_tac >>
+  simp[fmp_env_rel_def] >> disch_then drule >> strip_tac >>
+  simp[update_var_def, FLOOKUP_UPDATE] >>
+  rpt IF_CASES_TAC >> simp[]
+QED
+
 Theorem fmp_dalloca_env_updates:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -103,29 +148,13 @@ Theorem fmp_dalloca_env_updates:
 Proof
   strip_tac >>
   drule_all fmp_dalloca_live_transport >> strip_tac >>
-  irule fmp_dalloca_env_transition >>
-  qexists_tac `G` >>
-  goal_assum (drule_at Any) >>
-  qexists_tac `s` >>
-  qexists_tac `sm` >>
-  qexists_tac `t` >>
-  qexistsl_tac [`tn.t_var`, `s.vs_fmp`, `n2w lo`] >>
-  `fmp_value_rel sm1 (FLOOKUP (step_prov PG G inst s1) out)
-    (op_taint (step_taint inst s s1 tn) (Var out)) s.vs_fmp (n2w lo)` by
-    (irule fmp_dalloca_output_value >> metis_tac[]) >>
+  irule (Q.INST [`inst` |-> `inst`,
+      `live` |-> `live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx`]
+    fmp_dalloca_env_updates_at) >>
   simp[] >>
-  reverse conj_tac >-
-    (gvs[op_taint_def] >>
-     simp[step_prov_def, out_prov_def, set_prov_def, lookup_var_def,
-       step_taint_def, set_var_taint_def, update_var_def, FLOOKUP_UPDATE] >>
-     rpt strip_tac >>
-     `MEM v (fn_ir_vars fn)` by metis_tac[fmp_live_ir_vars] >>
-     gvs[EVERY_MEM] >> metis_tac[]) >>
-  rpt strip_tac >>
-  qpat_x_assum `fmp_env_rel _ _ _ _ _ _ _` mp_tac >>
-  simp[fmp_env_rel_def] >> disch_then drule >> strip_tac >>
-  simp[update_var_def, FLOOKUP_UPDATE] >>
-  rpt IF_CASES_TAC >> simp[]
+  conj_tac >- (rpt strip_tac >> drule fmp_live_ir_vars >> simp[]) >>
+  qexistsl_tac [`a`, `aligned`, `idx`, `lo`, `m`, `mask`, `p`, `plus31`,
+    `runner`, `sm`, `t`, `z`] >> gvs[]
 QED
 
 Theorem fmp_dalloca_params_updates:

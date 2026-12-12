@@ -7,6 +7,7 @@ Ancestors
   memLocDefs codegenRel contextCodegenRel words list arithmetic finite_map pred_set
   stateRelProj[qualified] exprSimCopy[qualified] exprSimProps[qualified]
   bodyFullUnwrapSlotPost[qualified] bodyPtrBytestringBuiltinsWindowGhost[qualified]
+  fmpRestoreRuntime[qualified]
 
 (* DALLOCA reserves a region but does not write any of its bytes.  The
    memory-length part of fmp_room is recovered only once enough of the
@@ -102,6 +103,40 @@ Proof
   simp[ptr_covers_def, lookup_var_def, op_taint_def, finite_mapTheory.FLOOKUP_UPDATE,
        fmp_room_def, pending_alloca_size_def, SF CONJ_ss] >>
   first_assum ACCEPT_TAC
+QED
+
+Theorem restore_fmp_origin_path:
+  ~s.vs_halted /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  inst.inst_opcode = SETFMP /\ inst.inst_operands = [Var v] /\
+  inst.inst_outputs = [] /\ lookup_var v s = SOME old /\
+  op_taint tn (Var v) = {} /\ allocas_from lo s /\ allocas_below_fmp s /\
+  w2n s.vs_initial_fmp <= w2n old /\ w2n old <= w2n s.vs_fmp ==>
+  allocas_below_fmp (s with vs_fmp := old) /\
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (OK (s with <|vs_fmp := old; vs_inst_idx := SUC s.vs_inst_idx|>),G,tn)
+Proof
+  strip_tac >>
+  conj_tac >- (fs[allocas_below_fmp_def] >> first_assum ACCEPT_TAC) >>
+  `step_inst_base inst s = OK (s with vs_fmp := old)` by
+    (drule_all fmpRestoreRuntimeTheory.setfmp_var_execution >> simp[]) >>
+  `ptr_inst_ok D lo 0 ctx func G tn inst s` by
+    simp[ptr_inst_ok_def, access_ok_def, taint_ok_def, step_inst_non_invoke,
+         source_memory_read_ranges_def, source_memory_write_ranges_def] >>
+  `{b | w2n s.vs_fmp <= b /\ b < w2n old} = {}` by
+    (simp[EXTENSION] >> decide_tac) >>
+  drule_all_then assume_tac fmpRestoreRuntimeTheory.setfmp_var_taint >>
+  `gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+     (OK (s with <|vs_fmp := old; vs_inst_idx := SUC s.vs_inst_idx|>),G,tn)` by
+    (drule_at (Pat `step_inst_base _ _ = _`) straight_line_origin_ptr_edge >>
+     simp[is_terminator_def, inst_mem_below_frontier_def, inst_dload_in_section_def,
+          dalloca_no_wrap_def, source_memory_read_ranges_def,
+          source_memory_write_ranges_def, step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
+     disch_then irule >> simp[]) >>
+  drule (cj 2 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >>
+  disch_then (qspec_then `[]` mp_tac) >> simp[] >> disch_then irule >>
+  irule (cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules) >> simp[]
 QED
 
 Theorem dynamic_buffer_materialized_frame:

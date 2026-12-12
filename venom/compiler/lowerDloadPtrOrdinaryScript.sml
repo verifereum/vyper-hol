@@ -186,16 +186,6 @@ Proof
   irule dload_boundary_core_index_update >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997960 and 1998829
-Proof
-  strip_tac >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
-  gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-      mem_read_ops_def, mem_write_ops_def] >>
-  Cases_on `a` >> Cases_on `b` >>
-  gvs[op_prov_def, SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
-QED
-*)
 Theorem compare_pointer_operands[local]:
   (i.inst_opcode = LT \/ i.inst_opcode = GT \/ i.inst_opcode = EQ) /\
   MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
@@ -203,7 +193,13 @@ Theorem compare_pointer_operands[local]:
   i.inst_operands = [a;b] ==>
   ?u w. a = Var u /\ b = Var w
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
+  gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+      mem_read_ops_def, mem_write_ops_def] >>
+  Cases_on `a` >> Cases_on `b` >>
+  gvs[op_prov_def, SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]
 QED
 
 Theorem compare_operand_results[local]:

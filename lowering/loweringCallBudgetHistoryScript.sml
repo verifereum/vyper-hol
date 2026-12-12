@@ -63,6 +63,15 @@ Definition lower_event_allocates_def:
   (lower_event_allocates (BudgetReturn n p i f ret se sb q) <=> F)
 End
 
+Definition extend_window_targets_def:
+  extend_window_targets i =
+    case i.inst_opcode of
+      JMP => get_successors i
+    | JNZ => get_successors (i with inst_operands := DROP 1 i.inst_operands)
+    | DJMP => get_successors (i with inst_operands := DROP 1 i.inst_operands)
+    | _ => []
+End
+
 Definition extend_restore_ok_def:
   extend_restore_ok bbs b0 a mids bk r <=>
     MEM b0 bbs /\ MEM bk bbs /\ EVERY (\bb. MEM bb bbs) mids /\
@@ -87,13 +96,13 @@ Definition extend_restore_ok_def:
       (if b0 = bk then mids = [] /\ a < r
        else
          b0.bb_label NOTIN targets /\ ~MEM (HD bbs) (bk::mids) /\
-         EVERY (\i. EVERY (\lbl. lbl IN targets) (get_successors i)) tail /\
+         EVERY (\i. EVERY (\lbl. lbl IN targets) (extend_window_targets i)) tail /\
          EVERY (\bb. EVERY (\i. EVERY (\lbl. lbl IN targets)
-           (get_successors i)) bb.bb_instructions) mids /\
-         EVERY (\i. EVERY (\lbl. lbl NOTIN targets) (get_successors i))
+           (extend_window_targets i)) bb.bb_instructions) mids /\
+         EVERY (\i. EVERY (\lbl. lbl NOTIN targets) (extend_window_targets i))
            (TAKE a b0.bb_instructions) /\
          (!bb. MEM bb bbs /\ ~MEM bb (b0::mids) ==>
-           EVERY (\i. EVERY (\lbl. lbl NOTIN targets) (get_successors i))
+           EVERY (\i. EVERY (\lbl. lbl NOTIN targets) (extend_window_targets i))
              bb.bb_instructions))
 End
 

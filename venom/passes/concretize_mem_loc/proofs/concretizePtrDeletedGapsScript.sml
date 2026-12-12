@@ -18,23 +18,6 @@ Proof
   simp[concretize_inst_with_positions_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all ptr_fresh_layout_representation >> strip_tac >>
-  qexists_tac `layout` >> simp[] >>
-  `!i. MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA ==>
-    ?p. FLOOKUP layout.cl_positions (Allocation i.inst_id) = SOME p` by
-    (rpt strip_tac >>
-     drule_all static_alloca_items_ALLOCA_exact >> strip_tac >>
-     Cases_on `fn_needs_liveness_allocation fn \/ imported_mems_used ctx fn <> []` >>
-     gvs[] >>
-     `layout.cl_positions = completed` by metis_tac[ptr_mk_layout_positions] >>
-     gvs[]
-     >- (drule_all (cj 2 complete_alloc_positions_with_imports_success) >> metis_tac[]) >>
-     drule (cj 2 complete_alloc_positions_success) >> metis_tac[]) >>
-  metis_tac[ptr_positioned_nop_iff]
-QED
-*)
 Theorem ptr_fresh_layout_total:
   fn.fn_eom = NONE /\
   concretize_function_fuel_in_context fuel ctx reserved fn = SOME fn' ==>

@@ -36,7 +36,11 @@ Proof
 QED
 
 (* Without DALLOCA, the pointer check excludes all raw FMP operations. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem checked_static_raw_fmp[local]:
+  lowering_context_ok ctx /\ ~ctx_has_dalloca ctx /\
+  w2n vs.vs_initial_fmp <= w2n vs.vs_fmp /\
+  raw_reachable vs ctx func inst s ==>
+  dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp
 Proof
   strip_tac >>
   `ptr_ok_check ctx` by fs[lowering_context_ok_def] >>
@@ -48,24 +52,20 @@ Proof
      `fn_ptr_ok (\nm. set (ctx_ptr_param_list ctx nm)) f` by fs[EVERY_MEM] >>
      `i.inst_opcode <> DALLOCA` by
        (fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-     `i.inst_opcode <> DRET /\ i.inst_opcode <> GETFMP /\
-      i.inst_opcode <> SETFMP /\ i.inst_opcode <> RETFMP` by
-       (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+     qpat_x_assum `fn_ptr_ok _ f`
+       (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
+     qpat_x_assum `!j. MEM j (fn_insts f) ==> _` (drule_then strip_assume_tac)
+     >- (drule_all fmpRestoreErasePropsTheory.pre_fmp_syntax_ok_restore >> strip_tac >>
+         `MEM alloc (fn_insts f)` by
+           (qpat_x_assum `FILTER _ (fn_insts f) = [alloc]`
+             (mp_tac o Q.AP_TERM `MEM alloc`) >> simp[MEM_FILTER]) >>
+         fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
      Cases_on `i.inst_opcode` >> gvs[is_raw_fmp_opcode_def]) >>
   drule raw_reachable_initial_fmp >> strip_tac >>
   drule_all raw_reachable_no_raw_fmp_fixed >> strip_tac >> simp[] >>
   drule active_inst_mem_fn_insts >> strip_tac >>
   fs[ctx_has_dalloca_def, EXISTS_MEM, dalloca_no_wrap_def] >>
   metis_tac[]
-QED
-*)
-Theorem checked_static_raw_fmp[local]:
-  lowering_context_ok ctx /\ ~ctx_has_dalloca ctx /\
-  w2n vs.vs_initial_fmp <= w2n vs.vs_fmp /\
-  raw_reachable vs ctx func inst s ==>
-  dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp
-Proof
-  cheat
 QED
 
 Theorem lower_vyper_runtime_unit_ptr_taint_mods:

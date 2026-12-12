@@ -104,52 +104,6 @@ Proof
   Cases_on `step_inst m Ct ti t` >> gvs[block_step_rel_def]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `active_inst fn inst s` by
-    (simp[active_inst_def] >> qexists_tac `bb` >>
-     fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_point_def, ricf_execution_invariant_def,
-       ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
-    metis_tac[ptr_discipline_fn_ptr_ok] >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
-  `o1_fn_shape C fn /\ wf_ssa fn /\
-   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
-   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
-   ricf_full_alloca_copies fn /\ ricf_src_alloca fn` by
-    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
-       o1_fn_shape_def, fn_shape_ok_def, wf_ssa_def, EVERY_MEM] >>
-     metis_tac[]) >>
-  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `~MEM inst.inst_opcode [MEMTOP;GETFMP;SETFMP;FMP_PARAM;DJMP;OFFSET]` by
-    (fs[MEM, EVERY_MEM, fn_ptr_ok_def, o1_fn_shape_def, fn_shape_ok_def,
-       inst_shape_ok_def] >> metis_tac[]) >>
-  `inst.inst_opcode <> DALLOCA` by
-    (fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-  `inst.inst_opcode <> PHI` by
-    (strip_tac >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
-  `MEM inst.inst_opcode [ISZERO;NOT;MUL;Div;Mod;SDIV;SMOD;Exp;
-    SLT;SGT;AND;OR;XOR;ADDMOD;MULMOD;ADD;SUB;LT;GT;EQ;SHL;SHR;SAR;SIGNEXTEND;BYTE;GAS;
-    CALLER;ADDRESS;CALLVALUE;ORIGIN;GASPRICE;CHAINID;COINBASE;TIMESTAMP;NUMBER;
-    PREVRANDAO;GASLIMIT;BASEFEE;BLOBBASEFEE;CALLDATASIZE;RETURNDATASIZE;CODESIZE;
-    SELFBALANCE;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD;DLOAD;
-    SLOAD;TLOAD;MLOAD;ILOAD;MSTORE;ISTORE;MSTORE8;SSTORE;TSTORE;ASSERT;ASSERT_UNREACHABLE;
-    CALLDATACOPY;DLOADBYTES;CODECOPY;RETURNDATACOPY;EXTCODECOPY;SHA3;LOG;BUMP;
-    ALLOCA;PARAM;RETPC_PARAM;ASSIGN;NOP;INITIAL_FMP]` by
-    (Cases_on `inst.inst_opcode` >> gvs[MEM, is_terminator_def]) >>
-  `s.vs_inst_idx = t.vs_inst_idx` by
-    metis_tac[ricf_execution_point_control] >>
-  `ricf_inst_edit inst ti` by
-    (drule_all ricf_block_edit_fetch >> strip_tac >> gvs[]) >>
-  `ti = inst` by (fs[ricf_inst_edit_def] >> gvs[]) >> gvs[] >>
-  mp_tac (Q.INST [`fuel` |-> `k`] (SPEC_ALL ricf_execution_point_builtin)) >>
-  (impl_tac >- simp[]) >> simp[]
-QED
-*)
 Theorem ricf_execution_builtin_next[local]:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
@@ -172,7 +126,50 @@ Theorem ricf_execution_builtin_next[local]:
       (u with vs_inst_idx := SUC s.vs_inst_idx)
       (v with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
-  cheat
+  strip_tac >>
+  `active_inst fn inst s` by
+    (simp[active_inst_def] >> qexists_tac `bb` >>
+     fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    (fs[ricf_execution_point_def, ricf_execution_invariant_def,
+       ricf_heterogeneous_source_ledger_def] >>
+     metis_tac[occ_frame_reachable_projection]) >>
+  `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
+    metis_tac[ptr_discipline_fn_ptr_ok] >>
+  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_prov_support] >>
+  `o1_fn_shape C fn /\ wf_ssa fn /\
+   ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions) /\
+   EVERY wf_function C.ctx_functions /\ EVERY fn_inst_wf C.ctx_functions /\
+   ricf_full_alloca_copies fn /\ ricf_src_alloca fn` by
+    (fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def,
+       o1_fn_shape_def, fn_shape_ok_def, wf_ssa_def, EVERY_MEM] >>
+     metis_tac[]) >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `~MEM inst.inst_opcode [MEMTOP;GETFMP;SETFMP;FMP_PARAM;DJMP;OFFSET]` by
+    (`inst_shape_ok inst` by
+       (fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
+     drule_all ptr_discipline_inst_opcode_exclusions >>
+     fs[MEM, inst_shape_ok_def]) >>
+  `inst.inst_opcode <> DALLOCA` by
+    (fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
+  `inst.inst_opcode <> PHI` by
+    (strip_tac >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
+  `MEM inst.inst_opcode [ISZERO;NOT;MUL;Div;Mod;SDIV;SMOD;Exp;
+    SLT;SGT;AND;OR;XOR;ADDMOD;MULMOD;ADD;SUB;LT;GT;EQ;SHL;SHR;SAR;SIGNEXTEND;BYTE;GAS;
+    CALLER;ADDRESS;CALLVALUE;ORIGIN;GASPRICE;CHAINID;COINBASE;TIMESTAMP;NUMBER;
+    PREVRANDAO;GASLIMIT;BASEFEE;BLOBBASEFEE;CALLDATASIZE;RETURNDATASIZE;CODESIZE;
+    SELFBALANCE;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD;DLOAD;
+    SLOAD;TLOAD;MLOAD;ILOAD;MSTORE;ISTORE;MSTORE8;SSTORE;TSTORE;ASSERT;ASSERT_UNREACHABLE;
+    CALLDATACOPY;DLOADBYTES;CODECOPY;RETURNDATACOPY;EXTCODECOPY;SHA3;LOG;BUMP;
+    ALLOCA;PARAM;RETPC_PARAM;ASSIGN;NOP;INITIAL_FMP]` by
+    (Cases_on `inst.inst_opcode` >> gvs[MEM, is_terminator_def]) >>
+  `s.vs_inst_idx = t.vs_inst_idx` by
+    metis_tac[ricf_execution_point_control] >>
+  `ricf_inst_edit inst ti` by
+    (drule_all ricf_block_edit_fetch >> strip_tac >> gvs[]) >>
+  `ti = inst` by (fs[ricf_inst_edit_def] >> gvs[]) >> gvs[] >>
+  mp_tac (Q.INST [`fuel` |-> `k`] (SPEC_ALL ricf_execution_point_builtin)) >>
+  (impl_tac >- simp[]) >> simp[]
 QED
 
 Theorem ricf_execution_point_next:

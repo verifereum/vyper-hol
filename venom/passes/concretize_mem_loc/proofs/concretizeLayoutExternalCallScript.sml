@@ -452,26 +452,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1998931 and 1999038
-Proof
-  strip_tac >> Cases_on `vals` >> gvs[] >> rpt strip_tac >>
-  `!v. op = Var v ==> FLOOKUP rv v = NONE` by
-    (rpt strip_tac >> spose_not_then assume_tac >>
-     `v IN fn_pv P fn` by metis_tac[] >>
-     `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
-     gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-         mem_write_ops_def, mem_read_ops_def] >>
-     qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
-     Cases_on `opd = Var v` >> Cases_on `opr = Var v` >>
-     Cases_on `opg = Var v` >> Cases_on `opa = Var v` >>
-     Cases_on `opn = Var v` >> Cases_on `opm = Var v` >>
-     gvs[] >> Cases_on `h = Var v` >> gvs[] >> rpt strip_tac >> gvs[]) >>
-  drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
-  disch_then irule >> simp[] >>
-  (conj_tac >- metis_tac[]) >> (conj_tac >- metis_tac[]) >>
-  qexists_tac `inst` >> simp[] >> fs[] >> metis_tac[]
-QED
-*)
 Theorem ext_call_scalar_agreement:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   taint_ok fn tn inst s /\
@@ -485,7 +465,23 @@ Theorem ext_call_scalar_agreement:
   !op. MEM op ([opg;opa;opn;opm] ++ vals) ==>
     eval_operand op s = eval_operand op t
 Proof
-  cheat
+  strip_tac >> Cases_on `vals` >> gvs[] >> rpt strip_tac >>
+  `!v. op = Var v ==> FLOOKUP rv v = NONE` by
+    (rpt strip_tac >> spose_not_then assume_tac >>
+     `v IN fn_pv P fn` by metis_tac[] >>
+     `ptr_use_ok P (fn_pv P fn) inst` by
+       (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
+     gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+         mem_write_ops_def, mem_read_ops_def] >>
+     qpat_x_assum `!v. _ ==> _` (qspec_then `v` mp_tac) >>
+     Cases_on `opd = Var v` >> Cases_on `opr = Var v` >>
+     Cases_on `opg = Var v` >> Cases_on `opa = Var v` >>
+     Cases_on `opn = Var v` >> Cases_on `opm = Var v` >>
+     gvs[] >> Cases_on `h = Var v` >> gvs[] >> rpt strip_tac >> gvs[]) >>
+  drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
+  disch_then irule >> simp[] >>
+  (conj_tac >- metis_tac[]) >> (conj_tac >- metis_tac[]) >>
+  qexists_tac `inst` >> simp[] >> fs[] >> metis_tac[]
 QED
 
 Theorem ext_call_taint[local]:

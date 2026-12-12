@@ -13,11 +13,14 @@ Proof
   simp[op_taint_def] >> metis_tac[op_taint_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem ptr_write_max_size_not_pointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  mem_write_ops inst = SOME ops /\ ops.iao_max_size = SOME sizeop ==>
+  !v. sizeop = Var v ==> v NOTIN fn_pv P fn
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[mem_write_ops_def]) >>
   qpat_x_assum `fn_ptr_ok P fn` kall_tac >>
   Cases_on `inst.inst_opcode` >>
   gvs[mem_write_ops_def, AllCaseEqs()] >>
@@ -26,14 +29,6 @@ Proof
       mem_write_ops_def, mem_read_ops_def] >>
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
   strip_tac >> gvs[AllCaseEqs()] >> rpt strip_tac >> gvs[]
-QED
-*)
-Theorem ptr_write_max_size_not_pointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  mem_write_ops inst = SOME ops /\ ops.iao_max_size = SOME sizeop ==>
-  !v. sizeop = Var v ==> v NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ptr_write_max_size_no_provenance:
@@ -50,25 +45,20 @@ Proof
   metis_tac[flookup_thm]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1996411 proof
+Theorem ptr_mstore_value_not_pointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = MSTORE /\ inst.inst_operands = [a;v] ==>
+  !x. v = Var x ==> x NOTIN fn_pv P fn
 Proof
   strip_tac >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `fn_ptr_ok P fn` kall_tac >>
   rpt strip_tac >>
   gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
       mem_write_ops_def, mem_read_ops_def] >>
   first_x_assum (qspec_then `x` mp_tac) >> simp[] >>
   strip_tac >> gvs[] >> strip_tac >> gvs[]
-QED
-*)
-Theorem ptr_mstore_value_not_pointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = MSTORE /\ inst.inst_operands = [a;v] ==>
-  !x. v = Var x ==> x NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ptr_mstore_value_no_provenance:

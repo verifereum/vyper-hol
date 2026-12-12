@@ -184,8 +184,10 @@ Proof
   drule_all (Q.INST [`n` |-> `n + 6`, `i` |-> `effect`, `p` |-> `q`]
     lower_budget_window_index_next) >> strip_tac >>
   `?ws. eval_operands effect.inst_operands q.bp_state = SOME ws` by
-    (qpat_x_assum `step_inst_base effect q.bp_state = _` mp_tac >>
-     fs[MEM, step_inst_base_opcode_eqs, AllCaseEqs()] >>
+    (qpat_assum `MEM effect.inst_opcode [CREATE; CREATE2]`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
+     qpat_x_assum `step_inst_base effect q.bp_state = _` mp_tac >>
+     simp[step_inst_base_opcode_eqs, AllCaseEqs()] >>
      rpt strip_tac >> fs[eval_operands_def]) >>
   `p.bp_state.vs_inst_idx = SUC (LENGTH prefix + 4) /\
     LENGTH prefix + 4 < LENGTH bb.bb_instructions` by fs[] >>
@@ -402,27 +404,6 @@ Proof
   metis_tac[lower_event_allocates_def, lower_event_consumes_def, MEM]
 QED
 
-(* TEMPORARILY CHEATED - draft extend allocation-window text
-Proof
-  strip_tac >>
-  `!n. n < LENGTH h /\ lower_event_allocates (EL n h) ==>
-       lower_history_window h q n` by
-    (rpt strip_tac >> drule_all lower_budget_alloc_event >> strip_tac >>
-     drule_all lower_budget_path_at_base_step >> strip_tac >>
-     `MEM p.bp_fn ctx.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
-     `ALL_DISTINCT (fn_labels p.bp_fn)` by metis_tac[] >>
-     `raw_call_dalloca_window p.bp_fn i p.bp_state \/
-       create_copy_dalloca_window p.bp_fn i p.bp_state \/
-       create_blueprint_dalloca_window p.bp_fn i p.bp_state` by metis_tac[]
-     >- metis_tac[lower_budget_raw_call_recorded_window]
-     >- metis_tac[lower_budget_create_copy_recorded_window] >>
-     metis_tac[lower_budget_blueprint_recorded_window]) >>
-  qpat_x_assum `!n. _ ==> lower_history_window h q n`
-    (assume_tac o BETA_RULE o PURE_REWRITE_RULE [lower_history_window_def]) >>
-  drule (BETA_RULE lower_history_pairs_before_allocation) >>
-  metis_tac[]
-QED
-*)
 Theorem lower_budget_headroom_history_certificate:
   root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions /\
   fn_entry_label root.bp_fn = SOME start.vs_current_bb /\

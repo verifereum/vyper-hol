@@ -10,20 +10,6 @@ Ancestors
   finite_map pred_set list words arithmetic
 
 (* Non-address operands of a public write cannot carry selected pointers. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
-Proof
-  strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
-  qpat_x_assum `fn_ptr_ok _ _` kall_tac >> disch_tac >>
-  qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
-  pure_rewrite_tac[ptr_use_ok_def] >>
-  disch_then (CONJUNCTS_THEN2 kall_tac (qspec_then `v` mp_tac)) >>
-  fs[MEM] >>
-  gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
-  rpt strip_tac >> gvs[] >>
-  Cases_on `dst = Var v` >> gvs[AllCaseEqs()]
-QED
-*)
 Theorem ld_public_copy_scalar_nonpointer:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   ((MEM inst.inst_opcode [CODECOPY;CALLDATACOPY;RETURNDATACOPY] /\
@@ -32,7 +18,17 @@ Theorem ld_public_copy_scalar_nonpointer:
     inst.inst_operands = [addr;dst;src;len] /\ MEM op [addr;src;len])) /\
   op = Var v ==> v NOTIN fn_pv P fn
 Proof
-  cheat
+  strip_tac >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
+  qpat_x_assum `fn_ptr_ok _ _` kall_tac >> disch_tac >>
+  qpat_x_assum `ptr_use_ok _ _ _` mp_tac >>
+  pure_rewrite_tac[ptr_use_ok_def] >>
+  disch_then (CONJUNCTS_THEN2 kall_tac (qspec_then `v` mp_tac)) >>
+  fs[MEM] >>
+  gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
+  rpt strip_tac >> gvs[] >>
+  Cases_on `dst = Var v` >> gvs[AllCaseEqs()]
 QED
 
 Theorem ld_public_copy_scalar_equal:

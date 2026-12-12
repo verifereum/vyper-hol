@@ -4,7 +4,7 @@ Theory o1LowerDloadOccurrence
 Ancestors
   ptrDisciplineEmptyTaint
   o1LowerDloadGhost ptrDiscipline ctxLookupAgreeHelpers
-  finite_map
+  runtimeProvenanceSources contextActiveInstProps finite_map
   venomExecSemantics venomMemProps venomExecProofs pred_set list
 
 Datatype:
@@ -104,6 +104,57 @@ Inductive occ_frame_reachable:
        n u.of_owner U (DRESTRICT B {id | FST id <> a}) u.of_params
        (DRESTRICT u.of_prov (COMPL (set f.cf_inst.inst_outputs))))
 End
+
+Theorem occ_frame_unique_dalloca_unselected:
+  !vs C stk PG G tn fn inst s n a U B HP H.
+    occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H ==>
+    (!v d. FILTER (\i. MEM v i.inst_outputs) (fn_insts fn) = [d] /\
+           d.inst_opcode = DALLOCA ==> FLOOKUP H v = NONE) /\
+    LIST_REL (\c u. !v d.
+      FILTER (\i. MEM v i.inst_outputs) (fn_insts c.cf_fn) = [d] /\
+      d.inst_opcode = DALLOCA ==> FLOOKUP u.of_prov v = NONE) stk U
+Proof
+  ho_match_mp_tac occ_frame_reachable_strongind >> rpt conj_tac
+  >- simp[]
+  >- suspend "next"
+  >- suspend "block"
+  >- suspend "call"
+  >> suspend "ret"
+QED
+
+Resume occ_frame_unique_dalloca_unselected[next]:
+  rpt gen_tac >> strip_tac >> simp[] >> rpt strip_tac >>
+  Cases_on `FLOOKUP (occurrence_step a HP H inst s') v` >> simp[] >>
+  fs[occurrence_step_def] >> drule set_prov_source >> strip_tac
+  >- metis_tac[optionTheory.NOT_SOME_NONE] >>
+  `MEM inst (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn))` by
+    (simp[MEM_FILTER] >> metis_tac[active_inst_mem_fn_insts]) >>
+  gvs[occurrence_out_def]
+QED
+
+Resume occ_frame_unique_dalloca_unselected[block]:
+  rpt gen_tac >> strip_tac >> simp[] >> rpt strip_tac >>
+  Cases_on `lookup_block s'.vs_current_bb fn.fn_blocks` >> gvs[entry_prov_def] >>
+  rename1 `lookup_block s'.vs_current_bb fn.fn_blocks = SOME bb` >>
+  Cases_on `FLOOKUP (phis_prov s'.vs_prev_bb H bb.bb_instructions) v` >> simp[] >>
+  drule phis_prov_source >> strip_tac
+  >- metis_tac[optionTheory.NOT_SOME_NONE] >>
+  rename1 `phi.inst_opcode = PHI` >>
+  `MEM phi (fn_insts fn)` by
+    metis_tac[venomExecPropsTheory.lookup_block_MEM, unitLabelMapIdentityTheory.fn_insts_MEM] >>
+  `MEM phi (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn))` by simp[MEM_FILTER] >>
+  gvs[]
+QED
+
+Resume occ_frame_unique_dalloca_unselected[call]:
+  simp[]
+QED
+
+Resume occ_frame_unique_dalloca_unselected[ret]:
+  rpt strip_tac >> gvs[FLOOKUP_DRESTRICT] >> metis_tac[]
+QED
+
+Finalise occ_frame_unique_dalloca_unselected
 
 Theorem occ_frame_reachable_projection:
   !vs C stk PG G tn fn inst s n a U B HP H.

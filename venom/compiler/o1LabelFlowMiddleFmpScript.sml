@@ -1,25 +1,26 @@
 Theory o1LabelFlowMiddleFmp
 Ancestors
-  o1ContractFmpLowering fmpStepBridge o1LabelFlowRetention
+  o1ContractFmpLowering fmpStepBridge o1LabelFlowRetention fmpRestoreEraseProps
   codegenSymRel unitShapeDefs fmpStepContract o1PassContract venomInst
 
 (* The input is FMP-free; callees may already be sealed.  The
    no-parameter boundary handles both sealed and unsealed functions. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
-  drule fmp_lower_function_no_param >>
-  impl_tac >- fs[o1_fn_row_def] >>
-  strip_tac >> gvs[]
-QED
-*)
 Theorem fmp_row_blocks_unchanged:
   fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed s f out /\
   o1_fn_row 3 f /\ no_raw_fmp_ops f /\
   EVERY fmp_sig_no_param observed.cu_context.ctx_functions ==>
   out.fpo_function.fn_blocks = f.fn_blocks
 Proof
-  cheat
+  strip_tac >> drule fmp_fn_pass_step_result >> strip_tac >>
+  gvs[strip_dalloca_restores_no_raw] >>
+  `!g. fmp_sig_no_param (strip_dalloca_restores g) = fmp_sig_no_param g` by
+    simp[fmp_sig_no_param_def, fmpRestoreEraseTheory.strip_dalloca_restores_def] >>
+  drule fmp_lower_function_no_param >>
+  impl_tac
+  >- (asm_simp_tac (srw_ss()) [fmpRestoreEraseTheory.strip_ctx_dalloca_restores_def,
+        listTheory.EVERY_MAP, combinTheory.o_DEF] >>
+      fs[listTheory.EVERY_MEM]) >>
+  strip_tac >> gvs[]
 QED
 
 Theorem code_end_var_same_blocks:

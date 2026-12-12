@@ -48,10 +48,16 @@ Proof
   fs[taint_ok_def] >> metis_tac[MEM, MEM_REVERSE]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999793 tactic-timeout
+Theorem ld_descriptor_size_nonpointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
+  ops.iao_max_size = SOME (Var v) ==> v NOTIN fn_pv P fn
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+  `inst.inst_opcode <> SETFMP` by
+    (strip_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `fn_ptr_ok _ _` kall_tac >> disch_tac >>
   Cases_on `inst.inst_opcode` >>
   FIRST [gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()]] >>
@@ -67,14 +73,6 @@ Proof
     (mp_tac o AP_TERM ``REVERSE : operand list -> operand list``) >>
   pure_rewrite_tac[GSYM FILTER_REVERSE] >>
   asm_rewrite_tac[FILTER, REVERSE_DEF, CONS_11] >> simp[]
-QED
-*)
-Theorem ld_descriptor_size_nonpointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
-  ops.iao_max_size = SOME (Var v) ==> v NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ld_descriptor_size_equal:

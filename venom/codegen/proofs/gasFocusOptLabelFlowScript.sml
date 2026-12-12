@@ -487,34 +487,6 @@ Proof
   strip_tac >> drule fmp_checked_seal_some >> simp[fmp_seal_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> gvs[fmp_lower_function_def, AllCaseEqs()] >>
-  qpat_x_assum `fmp_lower_function_with_info _ _ _ _ = _`
-    (strip_assume_tac o SRULE [fmp_lower_function_with_info_def, AllCaseEqs()]) >>
-  gvs[]
-  >- (drule fmp_label_flow_seal >> strip_tac >>
-      `!x. code_end_var g x <=> code_end_var f x` by
-        metis_tac[code_end_var_same_blocks] >>
-      conj_tac >- fs[middle_code_end_lifetime_def, fn_insts_def] >>
-      strip_tac >> metis_tac[label_flow_ok_same_blocks]) >>
-  Cases_on `root_layout` >> gvs[] >>
-  drule fmp_label_flow_seal >> strip_tac >>
-  drule fmp_make_root_layout_used_vars >> strip_tac >>
-  `?users oldpc suffix. split_fmp_entry f = SOME (FmpEntryLayout users oldpc suffix)` by
-    gvs[Once fmp_make_root_layout_def, AllCaseEqs()] >>
-  `ir_supply_inst_ok s1` by metis_tac[fresh_ir_var_inst_ok] >>
-  drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
-  `!x. code_end_var f x ==> MEM x s1.irs_used_vars /\ x <> runner` by
-    (drule fresh_ir_var_contract >>
-     fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >>
-     metis_tac[code_end_var_ir_var, MEM]) >>
-  drule fmp_label_flow_rewrite_track_strict >> disch_then irule >>
-  fs[] >> goal_assum $ drule_at (Pat `fmp_make_root_layout _ _ _ _ _ = _`) >>
-  goal_assum $ drule_at (Pat `fmp_lower_blocks _ _ _ _ _ _ = _`) >>
-  goal_assum $ drule_at (Pat `fmp_install_root _ _ _ _ = _`) >> simp[]
-QED
-*)
 Theorem fmp_label_flow_function_track_strict[local]:
   fmp_lower_function ctx s f = SOME (g,t) /\
   wf_function f /\ ir_supply_covers_fn s f /\ ir_supply_inst_ok s /\
@@ -814,14 +786,38 @@ Proof
   irule ir_supply_covers_unit_member >> fs[fn_pass_step_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_label_flow_strip_code_end[local]:
+  code_end_var (strip_dalloca_restores f) x <=> code_end_var f x
 Proof
-  strip_tac >> drule_all focus_label_flow_step_shape >> strip_tac >>
-  drule fmp_fn_pass_step_result >> strip_tac >>
-  `wf_function f` by fs[o1_fn_shape_def] >>
-  drule_all fmp_label_flow_function >> simp[]
+  `!f x. code_end_var f x ==> code_end_var (strip_dalloca_restores f) x`
+    suffices_by
+    (strip_tac >> eq_tac
+     >- (strip_tac >> irule o1LabelFlowRetentionTheory.code_end_var_instruction_subset >>
+         qexists_tac `strip_dalloca_restores f` >>
+         simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER]) >>
+     simp[]) >>
+  ho_match_mp_tac code_end_var_ind >> rpt strip_tac >>
+  rename1 `MEM inst (fn_insts f)` >>
+  `MEM inst (fn_insts (strip_dalloca_restores f))` by
+    simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+  metis_tac[code_end_var_rules]
 QED
-*)
+
+Theorem fmp_label_flow_strip_lifetime[local]:
+  middle_code_end_lifetime f ==> middle_code_end_lifetime (strip_dalloca_restores f)
+Proof
+  simp[middle_code_end_lifetime_def, fmp_label_flow_strip_code_end] >>
+  strip_tac >> qx_gen_tac `x` >> strip_tac >> first_x_assum drule >> strip_tac >>
+  qexistsl [`d`, `op`] >>
+  simp[fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+  simp[fmpRestoreEraseTheory.strip_dalloca_restores_def, MEM_MAP, PULL_EXISTS,
+       MEM_FILTER] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!bb j. _ ==> _` drule_all >> strip_tac >>
+  simp[FILTER_APPEND_DISTRIB] >>
+  qexistsl [`FILTER (\i. i.inst_opcode <> SETFMP) pre`,
+            `FILTER (\i. i.inst_opcode <> SETFMP) post`] >> simp[]
+QED
+
 Theorem focus_label_flow_fmp_step[local]:
   fn_pass_step rp (CFP_Simple VP_FmpLowering) observed s f out /\
   o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
@@ -829,7 +825,17 @@ Theorem focus_label_flow_fmp_step[local]:
   label_flow_ok (C with ctx_functions := [out.fpo_function]) /\
   middle_code_end_lifetime out.fpo_function
 Proof
-  cheat
+  strip_tac >> drule_all focus_label_flow_step_shape >> strip_tac >>
+  drule fmp_fn_pass_step_result >> strip_tac >>
+  `wf_function (strip_dalloca_restores f)` by
+    metis_tac[o1_fn_shape_def, fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
+  drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
+  drule fmp_label_flow_strip_lifetime >> strip_tac >>
+  `label_flow_ok (C with ctx_functions := [strip_dalloca_restores f])` by
+    (fs[label_flow_ok_def, fmp_label_flow_strip_code_end,
+        fmpRestoreErasePropsTheory.strip_dalloca_restores_insts, MEM_FILTER] >>
+     metis_tac[]) >>
+  drule_all fmp_label_flow_function >> simp[]
 QED
 
 Theorem focus_label_flow_second_ssa[local]:
@@ -964,12 +970,21 @@ Proof
 QED
 
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem focus_label_flow_fmp_step_own[local]:
+  !rp observed s f out ctx.
+    fn_pass_step rp (CFP_Simple VP_FmpLowering) observed s f out /\
+    o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
+    o1_fn_row 3 f /\ middle_code_end_lifetime f ==>
+    label_flow_own_ok (ctx with ctx_functions := [out.fpo_function]) /\
+    middle_code_end_lifetime out.fpo_function
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all focus_label_flow_step_shape >> strip_tac >>
   drule fmp_fn_pass_step_result >> strip_tac >>
-  `wf_function f` by fs[o1_fn_shape_def] >>
+  `wf_function (strip_dalloca_restores f)` by
+    metis_tac[o1_fn_shape_def, fmpRestoreEraseShapeTheory.fmp_strip_wf_function] >>
+  drule fmpRestoreEraseShapeTheory.fmp_strip_supply_covers >> strip_tac >>
+  drule fmp_label_flow_strip_lifetime >> strip_tac >>
   drule_all (SIMP_RULE bool_ss []
     (Q.INST [`check_plain_flow` |-> `F`] fmp_label_flow_function_track_strict)) >>
   strip_tac >> simp[] >>
@@ -982,17 +997,6 @@ Proof
   simp[] >> rpt strip_tac >> disj2_tac >>
   fs[middle_code_end_lifetime_def, fn_insts_def,
      MEM_fn_insts_blocks_iff] >> metis_tac[]
-QED
-*)
-Theorem focus_label_flow_fmp_step_own[local]:
-  !rp observed s f out ctx.
-    fn_pass_step rp (CFP_Simple VP_FmpLowering) observed s f out /\
-    o1_ctx_shape observed.cu_context /\ ir_supply_inst_ok s /\
-    o1_fn_row 3 f /\ middle_code_end_lifetime f ==>
-    label_flow_own_ok (ctx with ctx_functions := [out.fpo_function]) /\
-    middle_code_end_lifetime out.fpo_function
-Proof
-  cheat
 QED
 
 Theorem focus_opt_label_flow_own:

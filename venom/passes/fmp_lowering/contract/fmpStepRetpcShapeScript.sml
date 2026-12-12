@@ -228,22 +228,6 @@ Proof
   simp[callLayoutDefsTheory.OPTION_TO_LIST_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmpLowerDefsTheory.fmp_lower_function_def,
-       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
-  gvs[fmpLowerDefsTheory.fmp_seal_def] >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix.
-     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  `~MEM inst.inst_opcode [PARAM; RETPC_PARAM; INITIAL_FMP; FMP_PARAM]` by simp[] >>
-  drule_all fmp_install_checked_root_ordinary_location >> strip_tac >>
-  drule fmp_lower_blocks_retained_location >> simp[]
-QED
-*)
 Theorem fmp_lower_function_phi_location:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ inst.inst_opcode = PHI ==>
   ((?bb. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM inst bb.bb_instructions) <=>
@@ -300,25 +284,6 @@ Proof
   simp[Excl "MEM_APPEND"]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmpLowerDefsTheory.fmp_lower_function_def,
-       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[]
-  >~ [`fn.fn_fmp_signature = SOME sig`]
-  >- (qexists `bb` >> simp[]) >>
-  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
-  gvs[fmpLowerDefsTheory.fmp_seal_def]
-  >- (qexists `bb` >> simp[]) >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix.
-     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  `~MEM inst.inst_opcode [PARAM; RETPC_PARAM; INITIAL_FMP; FMP_PARAM]` by simp[] >>
-  drule_all fmp_install_checked_root_ordinary_location >> strip_tac >>
-  drule_all fmp_lower_blocks_assign_preserved >> metis_tac[]
-QED
-*)
 Theorem fmp_lower_function_assign_location:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ inst.inst_opcode = ASSIGN /\
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
@@ -373,30 +338,6 @@ Proof
   gvs[mk_inst_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmpLowerDefsTheory.fmp_lower_function_def,
-       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[]
-  >>~- ([`fn.fn_fmp_signature = SOME sig`],
-         qexistsl [`bb`, `j`] >> simp[]) >>
-  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
-  gvs[fmpLowerDefsTheory.fmp_seal_def]
-  >>~- ([`~info.fi_needs_fmp`, `~info.fi_publishes_fmp`],
-         qexistsl [`bb`, `j`] >> simp[]) >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix.
-     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  `~MEM j.inst_opcode [PARAM; RETPC_PARAM; INITIAL_FMP; FMP_PARAM]` by simp[] >>
-  drule_all fmp_install_checked_root_ordinary_location >> strip_tac >>
-  `?b. MEM b blocks /\ b.bb_label = bb.bb_label /\ MEM j b.bb_instructions` by
-    (first_x_assum (qspec_then `bb.bb_label` (mp_tac o iffLR)) >>
-     (impl_tac >- (qexists `bb` >> simp[])) >> simp[]) >>
-  `MEM j.inst_opcode [RET; RETFMP; DRET]` by simp[] >>
-  drule_all fmp_lower_blocks_return_origin >> simp[]
-QED
-*)
 Theorem fmp_lower_function_return_origin:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   MEM bb fn'.fn_blocks /\ MEM j bb.bb_instructions /\
@@ -509,25 +450,6 @@ Proof
   simp[callLayoutDefsTheory.OPTION_TO_LIST_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmpLowerDefsTheory.fmp_lower_function_def,
-       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
-  gvs[fmpLowerDefsTheory.fmp_seal_def] >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix.
-     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all fmp_install_checked_root_seed_location >> strip_tac >>
-  `!i. i.inst_opcode = RETPC_PARAM ==>
-    ((?bb. MEM bb blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions) <=>
-     (?bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions))` by
-    (rpt strip_tac >> drule fmp_lower_blocks_retained_location >> simp[]) >>
-  metis_tac[]
-QED
-*)
 Theorem fmp_lower_function_seed_location:
   fmp_lower_function ctx s fn = SOME (fn',s') ==>
   ((?bb i. MEM bb fn'.fn_blocks /\ bb.bb_label = lbl /\ MEM i bb.bb_instructions /\
@@ -788,36 +710,6 @@ Proof
   simp[callLayoutDefsTheory.OPTION_TO_LIST_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmpLowerDefsTheory.fmp_lower_function_def,
-       fmpLowerDefsTheory.fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt gen_tac >> strip_tac >> gvs[]
-  >~ [`fn.fn_fmp_signature = SOME sig`]
-  >- (first_x_assum drule >> simp[] >> metis_tac[]) >>
-  drule fmpLowerDefsTheory.fmp_checked_seal_some >> strip_tac >>
-  gvs[fmpLowerDefsTheory.fmp_seal_def]
-  >- (first_x_assum drule >> simp[] >> metis_tac[]) >>
-  Cases_on `root_layout` >> gvs[] >>
-  drule_all irSupplyTheory.fresh_ir_var_inst_ok >> strip_tac >>
-  drule (cj 1 fresh_ir_var_contract) >> strip_tac >>
-  drule (cj 2 fresh_ir_var_contract) >> strip_tac >>
-  drule_all fmp_make_root_layout_inst_ok >> strip_tac >>
-  drule fmp_make_root_layout_used_vars >> strip_tac >>
-  `x <> runner` by metis_tac[] >>
-  `?users oldpc suffix.
-     split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (qpat_x_assum `fmp_make_root_layout _ _ _ _ _ = _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp[fmpLowerDefsTheory.fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all fmp_install_checked_root_retpc_writer_origin >> strip_tac >- simp[] >>
-  rename1 `fmp_lower_blocks infos ctx runner seedSupply _ _ = _` >>
-  `MEM x seedSupply.irs_used_vars` by gvs[] >>
-  drule fmp_lower_blocks_retpc_writer >>
-  disch_then (qspecl_then [`x`, `j`, `bb`] mp_tac) >> simp[] >>
-  strip_tac >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem fmp_lower_function_retpc_writer_location:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ ir_supply_inst_ok s /\
   MEM x s.irs_used_vars /\

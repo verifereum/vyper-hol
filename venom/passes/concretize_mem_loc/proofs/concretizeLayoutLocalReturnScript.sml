@@ -108,57 +108,6 @@ Proof
   strip_tac >> drule_all revert_forward_at_opcode >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997960 and 1998829
-Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `~joint_read_exempt (EL c (q0::qs))` by
-    (simp[joint_read_exempt_def] >>
-     Cases_on `inst.inst_opcode = RETURN` >> fs[] >>
-     irule active_inst_not_revert_forward >>
-     conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
-     qexists_tac `inst` >> simp[]) >>
-  `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
-  `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` by
-    (drule joint_trace_prefix_reachable >> rewrite_tac[EVERY_EL] >>
-     disch_then (qspec_then `c` mp_tac) >> simp[]) >>
-  `frame_reachable vs0 C stk PG G tn fn inst s` by
-    (fs[joint_config_reachable_def] >>
-     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
-  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
-    (drule resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> irule reachable_resolved_support >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
-  `eval_operand opn s = eval_operand opn t` by
-    (drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
-     disch_then irule >> simp[] >>
-     conj_tac >- (rpt strip_tac >> spose_not_then assume_tac >>
-       `v IN fn_pv P fn` by metis_tac[] >>
-       `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
-       Cases_on `inst.inst_opcode = RETURN` >>
-       gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-           mem_write_ops_def, mem_read_ops_def] >>
-       first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
-       Cases_on `opd = Var v` >> gvs[]) >>
-     conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
-     qexists_tac `inst` >> Cases_on `inst.inst_opcode = RETURN` >> fs[]) >>
-  `eval_operand opn t = SOME sz` by metis_tac[] >>
-  `?offT. eval_operand opd t = SOME offT /\
-    (!i. i < w2n sz /\ w2n off+i NOTIN tn.t_mem ==>
-      joint_relocation_demand lo (concretize_positions C') q0 es qs c
-        (w2n off+i) (w2n offT+i))` by
-    (irule concretize_read_demand_geometry_headroom_static >> simp[] >>
-     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
-     Cases_on `inst.inst_opcode = RETURN` >>
-     fs[mem_read_ops_def, source_memory_read_ranges_def,
-          memory_range_of_operands_def] >> metis_tac[]) >>
-  qexists_tac `offT` >> simp[] >> rpt strip_tac >>
-  drule local_rel_demand >> simp[demand_agree_def] >>
-  metis_tac[arithmeticTheory.ADD_COMM]
-QED
-*)
 Theorem concretize_return_read_agreement_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -192,7 +141,54 @@ Theorem concretize_return_read_agreement_headroom_static:
       codegenRel$read_byte (w2n off+i) s.vs_memory =
       codegenRel$read_byte (w2n offT+i) t.vs_memory)
 Proof
-  cheat
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `~joint_read_exempt (EL c (q0::qs))` by
+    (simp[joint_read_exempt_def] >>
+     Cases_on `inst.inst_opcode = RETURN` >> fs[] >>
+     irule active_inst_not_revert_forward >>
+     conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
+     qexists_tac `inst` >> simp[]) >>
+  `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
+  `joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h)` by
+    (drule joint_trace_prefix_reachable >> rewrite_tac[EVERY_EL] >>
+     disch_then (qspec_then `c` mp_tac) >> simp[]) >>
+  `frame_reachable vs0 C stk PG G tn fn inst s` by
+    (fs[joint_config_reachable_def] >>
+     metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
+  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
+    (drule resolved_config_current >> simp[] >> strip_tac >>
+     rpt strip_tac >> irule reachable_resolved_support >>
+     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `eval_operand opn s = eval_operand opn t` by
+    (drule_at (Pat `local_rel _ _ _ _ _ _ _`) disciplined_scalar_operand >>
+     disch_then irule >> simp[] >>
+     conj_tac >- (rpt strip_tac >> spose_not_then assume_tac >>
+       `v IN fn_pv P fn` by metis_tac[] >>
+       `ptr_use_ok P (fn_pv P fn) inst` by
+         (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
+       Cases_on `inst.inst_opcode = RETURN` >>
+       gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+           mem_write_ops_def, mem_read_ops_def] >>
+       first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
+       Cases_on `opd = Var v` >> gvs[]) >>
+     conj_tac >- metis_tac[] >> conj_tac >- metis_tac[] >>
+     qexists_tac `inst` >> Cases_on `inst.inst_opcode = RETURN` >> fs[]) >>
+  `eval_operand opn t = SOME sz` by metis_tac[] >>
+  `?offT. eval_operand opd t = SOME offT /\
+    (!i. i < w2n sz /\ w2n off+i NOTIN tn.t_mem ==>
+      joint_relocation_demand lo (concretize_positions C') q0 es qs c
+        (w2n off+i) (w2n offT+i))` by
+    (irule concretize_read_demand_geometry_headroom_static >> simp[] >>
+     goal_assum (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `local_rel _ _ _ _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
+     Cases_on `inst.inst_opcode = RETURN` >>
+     fs[mem_read_ops_def, source_memory_read_ranges_def,
+          memory_range_of_operands_def] >> metis_tac[]) >>
+  qexists_tac `offT` >> simp[] >> rpt strip_tac >>
+  drule local_rel_demand >> simp[demand_agree_def] >>
+  metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem concretize_return_read_agreement:

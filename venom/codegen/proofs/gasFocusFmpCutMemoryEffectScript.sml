@@ -367,24 +367,19 @@ Proof
   drule_all fmp_mem_read_operand_range_point >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `(!v. op = Var v ==> ~retpc_var fn v)` by metis_tac[] >>
-  drule_all fmpStageOpBaseTheory.fmp_stage_operand_point >>
-  simp[fmp_value_rel_def, ld_value_agree_scalar] >> metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
-QED
-*)
 Theorem focus_fmp_cut_scalar_value[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ MEM op inst.inst_operands /\
+  inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\ MEM op inst.inst_operands /\
   (!v. MEM (Var v) inst.inst_operands ==> ~retpc_var fn v) /\
   op_prov G op = NONE /\ eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\ word_agree_except (op_taint tn op) x y /\
     (op_taint tn op = {} ==> x = y)
 Proof
-  cheat
+  strip_tac >>
+  `(!v. op = Var v ==> ~retpc_var fn v)` by metis_tac[] >>
+  drule_all fmpStageOpBaseTheory.fmp_stage_operand_point >>
+  simp[fmp_value_rel_def, ld_value_agree_scalar] >> metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
 QED
 
 Theorem focus_fmp_cut_read_result[local]:
@@ -415,7 +410,7 @@ Proof
          Cases_on `outs` >> simp[terminates_def]) >>
       `op_prov G sz = NONE` by
         (irule focus_fmp_cut_scalar_positions >> goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-      `MEM sz inst.inst_operands /\ inst.inst_opcode <> PHI /\
+      `MEM sz inst.inst_operands /\ inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
         MEM inst.inst_opcode [SHA3;LOG;CREATE;CREATE2]` by simp[] >>
       `op_taint tn sz = {}` by (drule_all taint_ok_observation_operand >> simp[]) >>
       `eval_operand sz t = SOME l` by (drule_all focus_fmp_cut_scalar_value >> simp[]) >>
@@ -581,7 +576,7 @@ Proof
     (irule focus_fmp_cut_scalar_positions >>
      goal_assum (drule_at (Pat `ptr_use_static_ok _ _ _`)) >>
      gvs[SF SFY_ss]) >>
-  `MEM src inst.inst_operands /\ inst.inst_opcode <> PHI` by fs[] >>
+  `MEM src inst.inst_operands /\ inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP` by fs[] >>
   drule_all focus_fmp_cut_scalar_value >> strip_tac >>
   `(if inst.inst_opcode = MSTORE then word_agree_except (op_taint tn src) v y
     else v = y)` by
@@ -623,7 +618,7 @@ Proof
     (irule focus_fmp_cut_scalar_positions >>
      goal_assum (drule_at (Pat `ptr_use_static_ok _ _ _`)) >>
      fs[] >> metis_tac[]) >>
-  `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\
+  `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
    ~MEM inst.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by fs[] >>
   `op_taint tn op = {}` by (drule_all taint_ok_operand_exclusion >> simp[]) >>
   drule_all focus_fmp_cut_scalar_value >> simp[]

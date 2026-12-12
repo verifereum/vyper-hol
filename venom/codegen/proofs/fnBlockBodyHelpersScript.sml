@@ -511,15 +511,6 @@ Proof
   rpt strip_tac >> gvs[operand_equiv_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> simp[compute_operands_def, LET_THM] >>
-  Cases_on `MEM inst.inst_opcode [JMP; DJMP; JNZ; INVOKE]`
-  >- fs[get_non_label_operands_def, MEM_FILTER] >>
-  fs[] >> IF_CASES_TAC >> simp[] >>
-  Cases_on `inst.inst_operands` >> simp[]
-QED
-*)
 Theorem compute_operands_labels:
   !inst l.
     MEM (Label l) (compute_operands inst) ==>

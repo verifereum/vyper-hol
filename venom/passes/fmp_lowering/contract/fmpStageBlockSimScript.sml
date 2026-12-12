@@ -17,7 +17,10 @@ Ancestors
   fmpStageOpCode
   fmpStageBlockSimEntryShape fmpStageBlockSimEntryAssembly cfgHelpers fnFrameStepsPhi
   fmpStageOpSteps fmpStageFmpSteps fmpStageRetStep fmpStageBlockSimCode fmpStageControl
-  fmpStageOpBase fmpStageRel ptrStaticDiscipline o1PassContract ptrDiscipline
+  fmpStageOpBase fmpStageRel
+  fmpStageSourceRestore
+  fmpStageRetpcMarks fmpStageDallocaMarks
+  ptrStaticDiscipline o1PassContract ptrDiscipline
   contextCodegenRel fmpReclaimDefs fmpAnalysisDefs passSimulationDefs
   venomExecProofs venomInstProofs venomStepProps venomWf venomExecSemantics
   venomState venomInst finite_map words list
@@ -97,13 +100,23 @@ Proof
   drule fmp_target_run_exec_block >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2003625 proof
+Theorem fmp_ordinary_revert_read[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
+  inst.inst_operands = [off; sz] /\
+  eval_operand off s = SOME x /\ eval_operand sz s = SOME l ==>
+  ?y. eval_operand off t = SOME y /\ eval_operand sz t = SOME l /\
+      read_memory (w2n y) (w2n l) t = read_memory (w2n x) (w2n l) s
 Proof
-  strip_tac >> drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all fmpStageOpBaseTheory.fmp_stage_frame_facts >> strip_tac >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmpStageOpBaseTheory.fmp_stage_prov_support] >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, ptrStaticDisciplineTheory.fn_static_ptr_ok_def] >>
-     `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[] >>
+    (`ptr_use_static_ok P (fn_pv P fn) inst` by
+       metis_tac[fmpStageOpBaseTheory.fmp_static_use_retained, EVERY_MEM] >>
      fs[ptr_use_ok_def, ptrStaticDisciplineTheory.ptr_use_static_ok_def]) >>
   `op_prov G sz = NONE` by
     metis_tac[concretizePtrObservationInterfaceTheory.ptr_terminal_length_prov] >>
@@ -128,19 +141,6 @@ Proof
   `~MEM inst.inst_opcode [MLOAD; ILOAD; MCOPY; RETURN]` by simp[] >>
   drule_all fmpStageOpSimMemSupportTheory.fmp_mem_clean_read >>
   strip_tac >> qexists_tac `y` >> simp[]
-QED
-*)
-Theorem fmp_ordinary_revert_read[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = REVERT /\ ~in_revert_forward fn s /\
-  inst.inst_operands = [off; sz] /\
-  eval_operand off s = SOME x /\ eval_operand sz s = SOME l ==>
-  ?y. eval_operand off t = SOME y /\ eval_operand sz t = SOME l /\
-      read_memory (w2n y) (w2n l) t = read_memory (w2n x) (w2n l) s
-Proof
-  cheat
 QED
 
 Theorem fmp_payload_forward_slice[local]:
@@ -473,6 +473,21 @@ Proof
   BasicProvers.EVERY_CASE_TAC >> gvs[terminates_def]
 QED
 
+Theorem setfmp_step_ok[local]:
+  inst.inst_opcode = SETFMP /\ step_inst k C inst s = q /\ terminates q ==>
+  ?s1. q = OK s1
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> INVOKE` by simp[] >>
+  qpat_x_assum `terminates q` mp_tac >>
+  qpat_x_assum `step_inst k C inst s = q` (fn th => PURE_REWRITE_TAC [SYM th]) >>
+  qpat_assum `inst.inst_opcode <> INVOKE`
+    (fn th => PURE_REWRITE_TAC
+      [MATCH_MP (Q.SPECL [`k`, `C`, `inst`, `s`] step_inst_non_invoke) th]) >>
+  simp[step_inst_base_opcode_eqs, terminates_def] >>
+  BasicProvers.EVERY_CASE_TAC >> fs[]
+QED
+
 Theorem jump_stage_result[local]:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\ active_inst fn inst s /\
   frame_reachable vs C stk PG G tn fn inst s /\
@@ -486,7 +501,7 @@ Theorem jump_stage_result[local]:
 Proof
   strip_tac >> simp[fmp_stage_result_def] >>
   `t.vs_halted = s.vs_halted /\ t.vs_current_bb = s.vs_current_bb` by
-    (drule fmp_stage_rel_cur >> gvs[fmp_stage_rel_def]) >>
+    metis_tac[fmp_stage_rel_cur] >>
   qexistsl_tac [`inst`, `s`, `G`, `tn`, `sm`, `lo`, `t`, `inst`, `k`] >>
   gvs[jump_to_def]
 QED
@@ -777,7 +792,34 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_stage_block_sim_ind[local]:
+  !m s t sm lo G tn inst r.
+    m = LENGTH bb.bb_instructions - s.vs_inst_idx /\
+    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+    fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
+    (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
+      frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
+      ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
+      fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
+      step_inst k C inv s = Abort Revert_abort se /\
+      step_inst k C' inv' t = Abort Revert_abort te ==>
+      te.vs_returndata = se.vs_returndata) /\
+    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    ~s.vs_halted /\
+    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    (!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
+       eval_operand p t = eval_operand q t) /\
+    (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) /\
+    exec_block k C bb s = r /\ terminates r ==>
+    ?r'. exec_block k C' bb' t = r' /\
+      fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r r' /\
+      (!se te. r = Abort Revert_abort se /\ r' = Abort Revert_abort te ==>
+         te.vs_returndata = se.vs_returndata)
 Proof
   completeInduct_on `m` >> rpt strip_tac >>
   qpat_x_assum `m = _` SUBST_ALL_TAC >>
@@ -892,7 +934,18 @@ Proof
           conj_tac >- metis_tac[] >>
           rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[]) >>
       disch_then ACCEPT_TAC) >>
-  (`~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI]` by simp[] >>
+  Cases_on `inst.inst_opcode = SETFMP`
+  >- (drule_all setfmp_step_ok >>
+      disch_then (qx_choose_then `s1` SUBST_ALL_TAC) >>
+      drule_all fmp_stage_source_restore_stutter >> strip_tac >>
+      drule_all source_next_active >> strip_tac >>
+      qspecl_then [`s1`, `t`] mp_tac fmp_stage_block_succ >>
+      impl_tac
+      >- (conj_tac >- simp[] >>
+          conj_tac >- (rpt (goal_assum (drule_at Any)) >> simp[]) >>
+          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[]) >>
+      disch_then ACCEPT_TAC) >>
+  (`~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP]` by simp[] >>
       drule_all fmp_stage_op_step >> strip_tac >>
       `active_inst fn' inst t` by
         (irule fmp_stage_target_inst >> simp[] >> metis_tac[]) >>
@@ -938,38 +991,6 @@ Proof
           rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> gvs[]) >>
       disch_then (qx_choose_then `qz` strip_assume_tac) >>
       gvs[])
-QED
-*)
-Theorem fmp_stage_block_sim_ind[local]:
-  !m s t sm lo G tn inst r.
-    m = LENGTH bb.bb_instructions - s.vs_inst_idx /\
-    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-    fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
-    (!ivk s2. fmp_invoke_sim rpolicy D C C' vs vs' fmp eom k ivk s2) /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    (!stk PG G tn fn inv s sm lo t ts fn' inv' se te.
-      frame_reachable vs C stk PG G tn fn inv s /\ active_inst fn inv s /\
-      ~s.vs_halted /\ inv.inst_opcode = INVOKE /\
-      fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-      lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\ active_inst fn' inv' t /\
-      step_inst k C inv s = Abort Revert_abort se /\
-      step_inst k C' inv' t = Abort Revert_abort te ==>
-      te.vs_returndata = se.vs_returndata) /\
-    frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-    ~s.vs_halted /\
-    fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
-    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-    (!p q. same_after_assigns (REVERSE (TAKE t.vs_inst_idx bb'.bb_instructions)) p q ==>
-       eval_operand p t = eval_operand q t) /\
-    (!p j. revert_forward_pair bb p j ==> ~(p < s.vs_inst_idx /\ s.vs_inst_idx <= j)) /\
-    exec_block k C bb s = r /\ terminates r ==>
-    ?r'. exec_block k C' bb' t = r' /\
-      fmp_stage_result D C C' vs fmp0 raw0 eom stk PG fn ts r r' /\
-      (!se te. r = Abort Revert_abort se /\ r' = Abort Revert_abort te ==>
-         te.vs_returndata = se.vs_returndata)
-Proof
-  cheat
 QED
 
 Theorem fmp_stage_block_sim:

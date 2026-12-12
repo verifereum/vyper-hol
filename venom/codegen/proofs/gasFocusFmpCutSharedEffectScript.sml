@@ -253,9 +253,13 @@ QED
 val related_operands = ``!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y /\ fmp_value_rel sm (op_prov G op) (op_taint tn op) x y``;
 
-(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (cut_storage_prov)
+Theorem cut_storage_prov[local]:
+  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ FDOM G SUBSET fn_pv P fn /\
+  MEM inst.inst_opcode ^storage_ops /\ MEM op inst.inst_operands ==>
+  op_prov G op = NONE
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `ptr_use_static_ok P (fn_pv P fn) inst /\
    (inst.inst_opcode = ISTORE ==>
      !v. MEM (Var v) inst.inst_operands ==> v NOTIN fn_pv P fn)` by
@@ -265,14 +269,6 @@ Proof
   `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
   gvs[MEM, ptr_use_static_ok_def, is_pointer_preserving_op_def,
       mem_read_ops_def, mem_write_ops_def] >> metis_tac[]
-QED
-*)
-Theorem cut_storage_prov[local]:
-  fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\ FDOM G SUBSET fn_pv P fn /\
-  MEM inst.inst_opcode ^storage_ops /\ MEM op inst.inst_operands ==>
-  op_prov G op = NONE
-Proof
-  cheat
 QED
 
 Theorem cut_log_operands[local]:
@@ -498,12 +494,26 @@ QED
 
 (* The retained opcode runs on the actual related target state; this result
    feeds the separate reconstruction of the successor frame. *)
-(* TEMPORARILY CHEATED - scratch break count, job 2003625 proof
+Theorem focus_fmp_cut_shared_effect_at[local]:
+  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst_wf inst /\ opaque_use_ok fn /\ access_ok ceiling G fn inst s /\
+  taint_ok fn tn inst s /\ ~in_revert_forward fn s /\ ^cut_geometry /\
+  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
+  MEM inst.inst_opcode ^shared_ops /\
+  step_inst_base inst s = r /\ passSimulationDefs$terminates r ==>
+  ?r'. step_inst_base inst t = r' /\
+    case r of
+      OK s1 => ?t1. r' = OK t1 /\ ^cut_data
+    | Abort ab s1 => dead_result_rel D r r'
+    | _ => F
 Proof
   strip_tac >>
   `t.vs_call_ctx = s.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
   `inst.inst_opcode <> ASSIGN /\ inst.inst_opcode <> PHI /\ inst.inst_opcode <> RET /\
-   inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by gvs[MEM] >>
+   inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET /\
+   inst.inst_opcode <> SETFMP` by gvs[MEM] >>
   `^point_nonretpc` by metis_tac[ordinary_operand_not_retpc] >>
   `^related_operands` by
     (rpt gen_tac >> strip_tac >>
@@ -528,24 +538,6 @@ Proof
   drule_all_then assume_tac cut_shared_abort >>
   qexists `Abort ExHalt_abort (halt_state (set_returndata [] t))` >>
   gvs[dead_result_rel_def]
-QED
-*)
-Theorem focus_fmp_cut_shared_effect_at[local]:
-  wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  FDOM G SUBSET fn_pv P fn /\ fn_static_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst_wf inst /\ opaque_use_ok fn /\ access_ok ceiling G fn inst s /\
-  taint_ok fn tn inst s /\ ~in_revert_forward fn s /\ ^cut_geometry /\
-  ld_memory_agree (fmp_ld_sites sm) ceiling tn.t_mem s.vs_memory t.vs_memory /\
-  MEM inst.inst_opcode ^shared_ops /\
-  step_inst_base inst s = r /\ passSimulationDefs$terminates r ==>
-  ?r'. step_inst_base inst t = r' /\
-    case r of
-      OK s1 => ?t1. r' = OK t1 /\ ^cut_data
-    | Abort ab s1 => dead_result_rel D r r'
-    | _ => F
-Proof
-  cheat
 QED
 
 Theorem focus_fmp_cut_shared_effect:

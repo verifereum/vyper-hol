@@ -76,10 +76,16 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997960 and 1998829
+Theorem dloadbytes_scalar_clean:
+  i.inst_opcode = DLOADBYTES /\ i.inst_operands = [dst;off;sz] /\
+  MEM i (fn_insts fn) /\ fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
+  taint_ok fn tn i s ==>
+  op_prov G off = NONE /\ op_prov G sz = NONE /\
+  op_taint tn off = {} /\ op_taint tn sz = {}
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!v. MEM (Var v) [off;sz] ==> v NOTIN fn_pv P fn` by
     (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
          mem_write_ops_def, mem_read_ops_def] >>
@@ -93,16 +99,6 @@ Proof
   conj_tac
   >- (Cases_on `sz` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]) >>
   gvs[taint_ok_def] >> metis_tac[]
-QED
-*)
-Theorem dloadbytes_scalar_clean:
-  i.inst_opcode = DLOADBYTES /\ i.inst_operands = [dst;off;sz] /\
-  MEM i (fn_insts fn) /\ fn_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
-  taint_ok fn tn i s ==>
-  op_prov G off = NONE /\ op_prov G sz = NONE /\
-  op_taint tn off = {} /\ op_taint tn sz = {}
-Proof
-  cheat
 QED
 
 Theorem dloadbytes_scalar_equal:

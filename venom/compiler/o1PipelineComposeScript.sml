@@ -18,12 +18,13 @@
  *)
 Theory o1PipelineCompose
 Ancestors
-  o1LabelFlowStaticContracts fmpStageRootRoom
+  o1LabelFlowStaticContracts fmpStageRootRoom fmpRestoreEraseProps
   o1ContractMakeSsa o1ContractLowerDloadSim concretizeStageSim
   o1ContractFmpLowering o1ContractSue o1ContractCfgNorm
   o1DftStageSsa dftContractGas
   o1ComposeSupport o1PassContract o1ContractTheorems o1ScheduleDecomp
   o1FnScheduleDecompHelpers o1DretDesugarContract o1ContractSimplifyCfg
+  o1ContractSimplifyCfgSrcStatic
   ctxLookupAgree ptrDiscipline ptrDisciplineAgree unitMemInv
   unitTransformDefs unitShapeDefs venomPipelineDriver venomPipelineRunner
   venomPipelineRunnerProps venomPassDispatcherProps venomFnScheduleRunner venomPassSchedule
@@ -166,7 +167,16 @@ Proof
   rpt strip_tac >> res_tac >> decide_tac
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem o1_deterministic_row_revert_payload:
+  k < LENGTH o1_fn_passes /\ k <> 3 /\ k <> 7 /\
+  ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
+  o1_ctx_shape C /\ EVERY (o1_fn_row k) C.ctx_functions /\
+  dead_wf D /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  code_layout_valid vs /\ o1_inv D k C vs /\
+  (k = 2 ==> fmp_variant_room NONE C' vs) /\
+  run_context fuel C vs = Abort Revert_abort s ==>
+  ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vs =
+        Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
 Proof
   strip_tac >>
   `k = 0 \/ k = 1 \/ k = 2 \/ k = 4 \/ k = 5 \/ k = 6 \/ k = 8` by
@@ -181,7 +191,8 @@ Proof
       `EVERY all_reachable C.ctx_functions /\
        EVERY fn_defs_reach_uses C.ctx_functions` by
         fs[EVERY_MEM, make_ssa_input_ok_def] >>
-      drule_all concretizeStageShapeTheory.concretize_stage_shape >> strip_tac >>
+      drule_all concretizeStageShapeTheory.concretize_stage_max_live_eom >>
+      strip_tac >>
       fs[fmp_variant_room_def] >>
       metis_tac[concretize_stage_revert_payload])
   >- (irule make_ssa_stage_revert_payload >>
@@ -196,20 +207,6 @@ Proof
   >> irule cfg_norm_stage_revert_payload >>
      gvs[o1_inv_def, o1_ssa_inv_def,
          o1_initial_state_ok_def] >> metis_tac[]
-QED
-*)
-Theorem o1_deterministic_row_revert_payload:
-  k < LENGTH o1_fn_passes /\ k <> 3 /\ k <> 7 /\
-  ctx_pass_stage rp (EL k o1_fn_passes) (o1_walk_view rp k) C C' /\
-  o1_ctx_shape C /\ EVERY (o1_fn_row k) C.ctx_functions /\
-  dead_wf D /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
-  code_layout_valid vs /\ o1_inv D k C vs /\
-  (k = 2 ==> fmp_variant_room NONE C' vs) /\
-  run_context fuel C vs = Abort Revert_abort s ==>
-  ?t. run_context (pass_fuel (EL k o1_fn_passes) C' fuel) C' vs =
-        Abort Revert_abort t /\ t.vs_returndata = s.vs_returndata
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count
@@ -299,33 +296,38 @@ Proof
 QED
 
 (* The source's only FMP operations are its DALLOCAs. *)
-(* TEMPORARILY CHEATED - scratch break count, job 2007175 proof
-Proof
-  rw[o1_source_unit_ok_def, ctx_has_dalloca_def, no_raw_fmp_ops_def,
-     EVERY_MEM, EXISTS_MEM] >>
-  metis_tac[raw_opcode_ok_not_raw_fmp]
-QED
-*)
 Theorem source_no_raw_fmp_ops:
   o1_source_unit_ok u /\ ~ctx_has_dalloca u.cu_context /\
   MEM fn u.cu_context.ctx_functions ==>
   no_raw_fmp_ops fn
 Proof
-  cheat
+  rw[no_raw_fmp_ops_def, EVERY_MEM] >>
+  fs[o1_source_unit_ok_def, ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >>
+  `inst.inst_opcode <> DALLOCA` by metis_tac[] >>
+  qpat_x_assum `!f. _ ==> !i. _ ==> raw_opcode_ok i.inst_opcode \/ _`
+    (qspec_then `fn` mp_tac) >> simp[] >>
+  disch_then (qspec_then `inst` mp_tac) >> simp[] >> strip_tac
+  >- metis_tac[raw_opcode_ok_not_raw_fmp] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `MEM alloc (fn_insts fn)` by
+    (qpat_x_assum `FILTER _ (fn_insts fn) = [alloc]`
+      (mp_tac o Q.AP_TERM `MEM alloc`) >> simp[MEM_FILTER]) >>
+  metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  rw[o1_source_unit_ok_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
-  `raw_opcode_ok inst.inst_opcode` by metis_tac[] >>
-  Cases_on `inst.inst_opcode` >> fs[raw_opcode_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
-QED
-*)
 Theorem source_pre_fmp_syntax_ok:
   o1_source_unit_ok u /\ MEM fn u.cu_context.ctx_functions ==>
   pre_fmp_syntax_ok fn
 Proof
-  cheat
+  strip_tac >> CCONTR_TAC >>
+  `!i. MEM i (fn_insts fn) ==> raw_opcode_ok i.inst_opcode` by
+    (fs[o1_source_unit_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `~pre_fmp_syntax_ok fn` mp_tac >>
+  simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+  rpt strip_tac >>
+  `raw_opcode_ok inst.inst_opcode` by metis_tac[] >>
+  Cases_on `inst.inst_opcode` >>
+  fs[raw_opcode_ok_def, fmpRestoreCheckTheory.pre_fmp_opcode_def]
 QED
 
 Theorem source_fmp_free:
@@ -365,19 +367,19 @@ Proof
 QED
 
 (* The pre-walk's input invariant: the source has no PHI. *)
-(* TEMPORARILY CHEATED - scratch break count, window r5 2007452, source guard proof fails in metis_tac
-Proof
-  rw[o1_pre_walk_inv_def, o1_source_unit_ok_def, unit_defs_reach_uses_def,
-     raw_opcode_ok_def] >>
-  gvs[EVERY_MEM] >> metis_tac[]
-QED
-*)
 Theorem o1_source_pre_walk_inv:
   o1_source_unit_ok unit /\ unit_defs_reach_uses unit /\
   o1_src_inv D unit.cu_context vs ==>
   o1_pre_walk_inv D unit.cu_context vs
 Proof
-  cheat
+  simp[o1_pre_walk_inv_def, o1_source_unit_ok_def, unit_defs_reach_uses_def,
+       EVERY_MEM] >>
+  rpt strip_tac >>
+  rename1 `MEM fn unit.cu_context.ctx_functions` >>
+  rename1 `MEM inst (fn_insts fn)` >>
+  qpat_x_assum `!f. _ ==> !i. _ ==> raw_opcode_ok i.inst_opcode \/ _`
+    (mp_tac o Q.SPEC `inst` o UNDISCH o Q.SPEC `fn`) >>
+  simp[raw_opcode_ok_def]
 QED
 
 (* ===== One pre-walk schedule ===== *)
@@ -506,61 +508,17 @@ QED
    assignment), both pre-walk runs keep the source's unset FMP conventions
    and, when it has no DALLOCA, its freedom from raw FMP operations, and
    DretDesugar is the identity. *)
-(* Proof before the SETFMP redraft - scratch break count, window r6 2007515, source guard branch leaves PHI and raw-opcode goals
-Proof
-  strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
-  `EVERY make_ssa_input_ok unit'.cu_context.ctx_functions` by
-    (`unit'.cu_context.ctx_functions =
-        MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
-       metis_tac[simplify_cfg_stage_functions] >>
-     asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
-     irule simplify_cfg_pre_walk_make_ssa_input_ok >>
-     rpt conj_tac
-     >- fs[unit_defs_reach_uses_def, EVERY_MEM]
-     >- (fs[o1_source_unit_ok_def, EVERY_MEM] >> rpt strip_tac >>
-         res_tac >> gvs[raw_opcode_ok_def]) >>
-     qexists_tac `unit.cu_context` >> fs[o1_ctx_shape_def, EVERY_MEM]) >>
-  `~ctx_has_dalloca unit.cu_context ==>
-   EVERY no_raw_fmp_ops unit'.cu_context.ctx_functions` by
-    (strip_tac >> mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
-                     `pass` |-> `CFP_Simple VP_SimplifyCFG`,
-                     `view` |-> `any_view`, `P` |-> `no_raw_fmp_ops`]
-               ctx_pass_stage_every) >>
-     impl_tac >- (
-     rpt conj_tac
-     >- first_assum ACCEPT_TAC
-     >- (rpt strip_tac >>
-         qpat_x_assum `fn_pass_step _ _ _ _ _ _`
-           (strip_assume_tac o REWRITE_RULE [fn_pass_step_def]) >>
-         drule_at (Pos last) execute_configured_fn_pass_o1_suffix_no_raw_fmp_ops >>
-         simp[] >> metis_tac[]) >>
-     simp[EVERY_MEM] >> metis_tac[source_no_raw_fmp_ops]) >>
-     simp[]) >>
-  `EVERY pre_fmp_ops unit'.cu_context.ctx_functions` by
-    (`unit'.cu_context.ctx_functions =
-        MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
-       metis_tac[simplify_cfg_stage_functions] >>
-     asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
-     drule_all source_pre_fmp_ops >>
-     simp[pre_fmp_ops_def, simplifyCfgDefsTheory.simplify_cfg_fn_def] >> strip_tac >>
-     irule simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_opcodes >>
-     fs[pre_fmp_opcode_def]) >>
-  `EVERY fmp_sig_no_param unit'.cu_context.ctx_functions` by
-    (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
-                     `pass` |-> `CFP_Simple VP_SimplifyCFG`,
-                     `view` |-> `any_view`, `P` |-> `fmp_sig_no_param`]
-               ctx_pass_stage_every) >>
-     impl_tac >- (
-     rpt conj_tac
-     >- first_assum ACCEPT_TAC
-     >- (rpt strip_tac >> drule fn_pass_step_fmp_sig_no_param >>
-         simp[fn_pass_tag_def] >> metis_tac[]) >>
-     fs[unit_fmp_unsealed_def, EVERY_MEM, fmp_sig_no_param_def]) >>
-     simp[]) >>
-  fs[EVERY_MEM, o1_fn_row_def]
-QED
-*)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem o1_pre_walk_rows:
+  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
+    SOME (unit', s') /\
+  o1_ctx_shape unit.cu_context /\
+  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s /\
+  o1_source_unit_ok unit /\ unit_defs_reach_uses unit /\
+  unit_fmp_unsealed unit ==>
+  EVERY (o1_fn_row 0) unit'.cu_context.ctx_functions /\
+  (~ctx_has_dalloca unit.cu_context ==>
+   EVERY no_raw_fmp_ops unit'.cu_context.ctx_functions) /\
+  EVERY fmp_sig_no_param unit'.cu_context.ctx_functions
 Proof
   strip_tac >> drule_all o1_pre_walk_stage >> strip_tac >>
   `EVERY make_ssa_input_ok unit'.cu_context.ctx_functions` by
@@ -595,10 +553,16 @@ Proof
         MAP simplify_cfg_fn unit.cu_context.ctx_functions` by
        metis_tac[simplify_cfg_stage_functions] >>
      asm_rewrite_tac[EVERY_MAP] >> simp[EVERY_MEM] >> rpt strip_tac >>
-     drule_all source_pre_fmp_syntax_ok >>
-     simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, simplifyCfgDefsTheory.simplify_cfg_fn_def] >> strip_tac >>
-     irule simplifyCfgInvariantTheory.simplify_cfg_fn_with_labels_opcodes >>
-     fs[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+     `pre_fmp_syntax_ok x` by metis_tac[source_pre_fmp_syntax_ok] >>
+     `EVERY (\i. i.inst_opcode <> PHI) (fn_insts x)` by
+       (fs[o1_source_unit_ok_def, EVERY_MEM] >> rpt strip_tac >>
+        res_tac >> gvs[raw_opcode_ok_def]) >>
+     `simplify_cfg_fn_ok x` by
+       (irule simplify_cfg_fn_ok_no_phi >>
+        fs[o1_ctx_shape_def, o1_fn_shape_def, unit_defs_reach_uses_def, EVERY_MEM] >>
+        metis_tac[]) >>
+     irule simplify_cfg_pre_walk_pre_fmp_syntax_ok >> simp[] >>
+     qexists_tac `unit.cu_context` >> fs[o1_ctx_shape_def, EVERY_MEM]) >>
   `EVERY fmp_sig_no_param unit'.cu_context.ctx_functions` by
     (mp_tac (Q.INST [`C` |-> `unit.cu_context`, `C'` |-> `unit'.cu_context`,
                      `pass` |-> `CFP_Simple VP_SimplifyCFG`,
@@ -612,21 +576,6 @@ Proof
      fs[unit_fmp_unsealed_def, EVERY_MEM, fmp_sig_no_param_def]) >>
      simp[]) >>
   fs[EVERY_MEM, o1_fn_row_def]
-QED
-*)
-Theorem o1_pre_walk_rows:
-  run_pipeline_stages rpolicy o1_pipeline_spec.ps_pre_walk_stages unit s =
-    SOME (unit', s') /\
-  o1_ctx_shape unit.cu_context /\
-  ALL_DISTINCT (unit_label_namespace unit) /\ ir_supply_inst_ok s /\
-  o1_source_unit_ok unit /\ unit_defs_reach_uses unit /\
-  unit_fmp_unsealed unit ==>
-  EVERY (o1_fn_row 0) unit'.cu_context.ctx_functions /\
-  (~ctx_has_dalloca unit.cu_context ==>
-   EVERY no_raw_fmp_ops unit'.cu_context.ctx_functions) /\
-  EVERY fmp_sig_no_param unit'.cu_context.ctx_functions
-Proof
-  cheat
 QED
 
 (* ===== Pruning ===== *)

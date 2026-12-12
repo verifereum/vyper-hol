@@ -2,7 +2,7 @@
 Theory s1PrefixBodyMutualInduction
 Ancestors
   s1PrefixCases s1PrefixAtomicExprIntro[qualified] s1PrefixIntCallRank s1PrefixAttribute s1PrefixStructLit
-  s1PrefixBoolChainSelectedStmtCasePorts
+  s1PrefixBoolChainSelectedStmtCasePorts s1PrefixAppendSourceChildren s1PrefixExtend
   s1PrefixTypeBuiltinGuarded[qualified]
   s1PrefixSubscriptCase[qualified] s1PrefixPop[qualified,ignore_grammar]
   s1PrefixSend s1PrefixCreateHeld s1PrefixPreds bodySimFullMain bodyFullPreds
@@ -285,6 +285,9 @@ val full_child = FIRST (map irule full_children) >> from_source;
 
 val prefix_child =
   TRY (qpat_x_assum `err = CustomError _ _ _` SUBST_ALL_TAC) >>
+  FIRST [qpat_assum `eval_target_place _ _ _ = (INL _,_)`
+           (strip_assume_tac o MATCH_MP eval_target_place_success_reference),
+         ALL_TAC] >>
   first_assum (fn ih =>
     irule ih >> asm_rewrite_tac[] >> rpt conj_tac >>
     TRY (from_source >> NO_TAC) >>
@@ -317,7 +320,6 @@ Theorem body_sim_prefix_mutual_ranked[local]:
     ^(rhs (concl (SIMP_CONV bool_ss [forall_initial_guard]
          (snd (dest_imp (concl prefix_ind))))))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (mk_asm "case_rules") >> completeInduct_on `rank` >>
   mp_tac prefix_ind >> impl_tac
   >- (rpt conj_tac
@@ -337,6 +339,7 @@ Proof
       >- direct body_log_case_prefix
       >- direct body_annassign_case_prefix
       >- direct body_append_case_prefix
+      >- direct body_extend_case_prefix
       >- conditional 1
       >- conditional 2
       >- direct body_augassign_case_prefix
@@ -376,7 +379,8 @@ Proof
       >- structural (simp[body_base_target_prefix_ok_def])
       >- structural (simp[body_base_target_prefix_ok_def])
       >- structural (simp[body_base_target_prefix_ok_def, int_calls_expr_def] >> metis_tac[])
-      >- structural (simp[body_base_target_prefix_ok_def, int_calls_expr_def, EVERY_APPEND] >>
+      >- structural (simp[body_base_target_prefix_ok_def, int_calls_expr_def, EVERY_APPEND,
+                           CONJUNCT1 eval_base_place_reference_bridge] >>
                      rpt strip_tac >> first_x_assum irule >> simp[] >> metis_tac[])
       >- structural (simp[body_tuple_target_prefix_ok_def, int_calls_atarget_def] >> metis_tac[])
       >- structural (simp[body_tuple_target_prefix_ok_def, int_calls_atarget_def] >> metis_tac[])
@@ -388,11 +392,8 @@ Proof
       >> structural (simp[body_tuple_target_prefix_ok_def])) >>
   disch_then (strip_assume_tac o SIMP_RULE bool_ss [forall_initial_guard]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
-*)
-  cheat
 QED
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_sim_prefix_mutual_ranked[for_round]:
   rpt strip_tac >> fs[] >> rw[body_for_prefix_ok_def] >>
   `?mid. for_index_in_bounds cx cur (LENGTH rs) st = (INL T,mid)` by
@@ -400,9 +401,7 @@ Resume body_sim_prefix_mutual_ranked[for_round]:
   first_x_assum irule >> simp[push_scope_with_var_def,return_def] >>
   metis_tac[]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_sim_prefix_mutual_ranked[builtin]:
   without_smaller_rank (asm_x "case_rules"
     (apply_prefix_rule o el 4 o CONJUNCTS)) >>
@@ -418,9 +417,7 @@ Resume body_sim_prefix_mutual_ranked[builtin]:
   FIRST [full_child >> NO_TAC, prefix_child,
          from_source]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_sim_prefix_mutual_ranked[extcall]:
   without_smaller_rank (asm_x "case_rules" kall_tac) >>
   apply_prefix_rule body_extcall_case_prefix >>
@@ -428,9 +425,7 @@ Resume body_sim_prefix_mutual_ranked[extcall]:
   rpt conj_tac >> rpt strip_tac >>
   FIRST [full_child >> NO_TAC, prefix_child]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_sim_prefix_mutual_ranked[create]:
   without_smaller_rank (asm_x "case_rules" kall_tac) >>
   rpt gen_tac >> Cases_on `kind` >>
@@ -441,9 +436,7 @@ Resume body_sim_prefix_mutual_ranked[create]:
   rpt conj_tac >> rpt strip_tac >>
   FIRST [full_child >> NO_TAC, prefix_child]
 QED
-*)
 
-(* TEMPORARILY CHEATED with its theorem
 Resume body_sim_prefix_mutual_ranked[intcall]:
   rpt strip_tac >> full_simp_tac bool_ss case_simps >>
   asm_x "case_rules" (match_mp_tac o SIMP_RULE bool_ss case_simps o el 5 o CONJUNCTS) >>
@@ -494,9 +487,8 @@ Resume body_sim_prefix_mutual_ranked[intcall]:
   qpat_assum `type_check _ "IntCall args length" _ = _`
     (part_match_exists_tac I o concl) >> simp[]
 QED
-*)
 
-(* Finalise body_sim_prefix_mutual_ranked[local] *)
+Finalise body_sim_prefix_mutual_ranked[local]
 
 Theorem body_sim_prefix_mutual_from_cases:
   ^outstanding_cases ==>
@@ -594,12 +586,9 @@ Theorem body_sim_prefix_mutual_from_cases:
                       (subst_consts_stmts (module_consts_env tops []) ss))) ==>
     body_tuple_targets_prefix_ok cx gs vs))
 Proof
-(* TEMPORARILY CHEATED - open after the source move, restored by its lane
   disch_then (mp_tac o MATCH_MP body_sim_prefix_mutual_ranked) >>
   disch_then (mk_asm "ranked") >> rpt conj_tac >> rpt gen_tac >> strip_tac >>
   asm_x "ranked" (qspec_then `LENGTH (remcode cx)` strip_assume_tac) >>
   first_x_assum irule >> asm_rewrite_tac[arithmeticTheory.LESS_EQ_REFL] >>
   rpt strip_tac >> res_tac >> asm_rewrite_tac[]
-*)
-  cheat
 QED

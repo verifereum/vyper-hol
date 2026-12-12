@@ -197,7 +197,14 @@ Proof
   simp[ptr_paired_write_def, EL_APPEND_EQN] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
+Theorem focus_buffer_copy_operand_discipline[local]:
+  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\ ptr_static_support P fn TG /\
+  MEM inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY] /\
+  inst.inst_operands = [dop;sop;nop] ==>
+  EVERY (ptr_nonopaque_operand fn) [dop;sop;nop] /\
+  op_prov TG sop = NONE /\ op_prov TG nop = NONE /\
+  op_taint tn dop = {} /\ op_taint tn sop = {} /\ op_taint tn nop = {}
 Proof
   strip_tac >>
   `EVERY (ptr_nonopaque_operand fn) inst.inst_operands` by
@@ -218,18 +225,6 @@ Proof
   simp[] >> Cases_on `sop` >> Cases_on `nop` >>
   gvs[op_prov_def, ptr_static_support_def] >> rpt conj_tac >>
   qmatch_goalsub_rename_tac `FLOOKUP TG v` >> Cases_on `FLOOKUP TG v` >> gvs[] >> metis_tac[]
-QED
-*)
-Theorem focus_buffer_copy_operand_discipline[local]:
-  fn_ptr_ok P fn /\ opaque_use_ok fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\ ptr_static_support P fn TG /\
-  MEM inst.inst_opcode [CALLDATACOPY; CODECOPY; DLOADBYTES; RETURNDATACOPY] /\
-  inst.inst_operands = [dop;sop;nop] ==>
-  EVERY (ptr_nonopaque_operand fn) [dop;sop;nop] /\
-  op_prov TG sop = NONE /\ op_prov TG nop = NONE /\
-  op_taint tn dop = {} /\ op_taint tn sop = {} /\ op_taint tn nop = {}
-Proof
-  cheat
 QED
 
 Theorem ptr_focus_buffer_copy_step:

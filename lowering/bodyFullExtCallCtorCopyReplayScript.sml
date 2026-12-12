@@ -14,7 +14,7 @@ Ancestors
 
 Libs horizonTypeLib pureFrameLib
 
-Theorem saved_ctor_immutable_operand[local]:
+Theorem saved_ctor_immutable_operand:
   lo <> 0 /\ local_ptrs_reserved ce su /\ immutable_base_zero ce t /\
   ghost_inv_at D lo d ce cx ee G tn t /\ ce.ce_imm_alloca = SOME region ==>
   eval_operand region t = SOME 0w /\ copy_old_operand su region /\

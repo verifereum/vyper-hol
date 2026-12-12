@@ -539,6 +539,8 @@ Proof
   strip_tac >>
   `f.lf_src = s /\ f.lf_tgt = t /\ f.lf_fn = fn` by
     (drule ld_sync_active >> simp[]) >>
+  `s.vs_alloca_next <= t.vs_alloca_next` by
+    (drule ld_sync_frontier >> simp[]) >>
   `ld_maps A' (f with <|lf_src := ss; lf_tgt := ts|>)` by
     (gvs[] >> irule ld_maps_fresh_original >> simp[] >>
      drule ld_sync_active >> simp[]) >>

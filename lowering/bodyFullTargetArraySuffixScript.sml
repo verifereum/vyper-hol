@@ -1212,7 +1212,7 @@ Proof
   IF_CASES_TAC >> gvs[]
 QED
 
-Theorem array_tail_packet_endpoint_frame[local]:
+Theorem array_tail_packet_endpoint_frame:
   array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
@@ -1290,7 +1290,7 @@ Proof
   metis_tac[place_ptr_rel_memory_step]
 QED
 
-Theorem array_tail_packet_child_post[local]:
+Theorem array_tail_packet_child_post:
   array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\
@@ -1373,7 +1373,7 @@ Proof
   gvs[place_ptr_rel_def]
 QED
 
-Theorem array_tail_packet_child_ptr_ok[local]:
+Theorem array_tail_packet_child_ptr_ok:
   array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
     st0 vt sa sm sn sb rb iop r s0 G0 tn0 pv v base_gas index_gas
     mid1 t1 G1 tn1 mid2 t2 G2 tn2 /\

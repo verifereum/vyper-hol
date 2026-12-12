@@ -23,26 +23,6 @@ Proof
   simp[compute_operands_def, python_stack_operands_def, ir_specific_operand_order_def]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> gen_tac >> strip_tac >>
-  drule_all sym_shaped_prepared_emission_families >>
-  simp[optionTheory.IS_SOME_EXISTS, listTheory.MEM] >> strip_tac
-  >- metis_tac[venom_to_evm_name_def, optionTheory.NOT_SOME_NONE]
-  >- metis_tac[]
-  >- metis_tac[]
-  >- metis_tac[]
-  >- (qpat_x_assum `inst_wf inst` mp_tac >>
-      simp[inst_wf_def, listTheory.LENGTH_EQ_1] >> metis_tac[])
-  >- metis_tac[istore_operand_shape]
-  >- metis_tac[assertion_operand_shape]
-  >- metis_tac[assertion_operand_shape]
-  >> (`?tc selected. inst.inst_operands = Lit tc :: selected /\ w2n tc <= 4 /\
-         compute_operands inst = selected` by
-        (qpat_x_assum `inst.inst_opcode = LOG ==> _` mp_tac >> simp[] >>
-         strip_tac >> simp[compute_operands_def]) >> metis_tac[])
-QED
-*)
 Theorem sym_non_bump_dispatch_cases[local]:
   ~is_pre_codegen_opcode inst.inst_opcode /\
   ~is_terminator inst.inst_opcode /\ ~is_param_opcode inst.inst_opcode /\
@@ -86,30 +66,6 @@ Proof
          strip_tac >> simp[compute_operands_def]) >> metis_tac[])
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  `!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
-    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled` by
-    (rpt strip_tac >>
-     qpat_x_assum `!op. _ ==> IS_SOME (stack_get_depth _ _) \/ _` mp_tac >>
-     simp[stack_get_depth_is_some, finite_mapTheory.FLOOKUP_DEF, COND_RAND]) >>
-  `~is_pre_codegen_opcode inst.inst_opcode` by
-    metis_tac[generate_inst_plan_pre_codegen_none, optionTheory.NOT_SOME_NONE] >>
-  drule_at (Pat `step_inst _ _ _ _ = _`) sym_non_bump_dispatch_cases >>
-  disch_then irule >> rpt conj_tac
-  >~ [`!name. venom_to_evm_name _ = SOME name /\ _ ==> _`] >- suspend "named"
-  >~ [`inst.inst_opcode = ASSIGN ==> _`] >- suspend "assign"
-  >~ [`inst.inst_opcode = PHI ==> _`] >- suspend "phi"
-  >~ [`inst.inst_opcode = NOP ==> _`] >- suspend "nop"
-  >~ [`!x. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\ inst.inst_outputs = [x] ==> _`] >- suspend "initial"
-  >~ [`!dst value. inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst;value] /\ compute_operands inst = [dst;value] ==> _`] >- suspend "istore"
-  >~ [`!cond. inst.inst_opcode = ASSERT /\ inst.inst_operands = [cond] /\ compute_operands inst = [cond] ==> _`] >- suspend "assert"
-  >~ [`!cond. inst.inst_opcode = ASSERT_UNREACHABLE /\ inst.inst_operands = [cond] /\ compute_operands inst = [cond] ==> _`] >- suspend "unreachable"
-  >~ [`!tc selected. inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\ w2n tc <= 4 /\ compute_operands inst = selected ==> _`] >- suspend "log"
-  >> metis_tac[]
-QED
-*)
 Theorem sym_non_bump_inst_symbolic_run:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0
@@ -401,30 +357,6 @@ QED
 *)
 (* Finalise sym_non_bump_inst_symbolic_run *)
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  `!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
-    MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled` by
-    (rpt strip_tac >>
-     qpat_x_assum `!op. _ ==> IS_SOME (stack_get_depth _ _) \/ _` mp_tac >>
-     simp[stack_get_depth_is_some, finite_mapTheory.FLOOKUP_DEF, COND_RAND]) >>
-  `~is_pre_codegen_opcode inst.inst_opcode` by
-    metis_tac[generate_inst_plan_pre_codegen_none, optionTheory.NOT_SOME_NONE] >>
-  drule_at (Pat `step_inst _ _ _ _ = _`) sym_non_bump_dispatch_cases >>
-  disch_then irule >> rpt conj_tac
-  >~ [`!name. venom_to_evm_name _ = SOME name /\ _ ==> _`] >- suspend "named"
-  >~ [`inst.inst_opcode = ASSIGN ==> _`] >- suspend "assign"
-  >~ [`inst.inst_opcode = PHI ==> _`] >- suspend "phi"
-  >~ [`inst.inst_opcode = NOP ==> _`] >- suspend "nop"
-  >~ [`!x. inst.inst_opcode = INITIAL_FMP /\ inst.inst_operands = [] /\ inst.inst_outputs = [x] ==> _`] >- suspend "initial"
-  >~ [`!dst value. inst.inst_opcode = ISTORE /\ inst.inst_operands = [dst;value] /\ compute_operands inst = [dst;value] ==> _`] >- suspend "istore"
-  >~ [`!cond. inst.inst_opcode = ASSERT /\ inst.inst_operands = [cond] /\ compute_operands inst = [cond] ==> _`] >- suspend "assert"
-  >~ [`!cond. inst.inst_opcode = ASSERT_UNREACHABLE /\ inst.inst_operands = [cond] /\ compute_operands inst = [cond] ==> _`] >- suspend "unreachable"
-  >~ [`!tc selected. inst.inst_opcode = LOG /\ inst.inst_operands = Lit tc :: selected /\ w2n tc <= 4 /\ compute_operands inst = selected ==> _`] >- suspend "log"
-  >> metis_tac[]
-QED
-*)
 Theorem sym_non_bump_inst_symbolic_run_own:
   !allow_own own fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0

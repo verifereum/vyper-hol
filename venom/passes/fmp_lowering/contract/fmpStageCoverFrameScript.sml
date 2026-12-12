@@ -16,9 +16,8 @@ Ancestors
   fmpStageCoverFramePoint fmpStageCoverFrameBlock
   fmpStageCoverFrameCall fmpStageCoverFrameRet
   o1ContractSimplifyCfgSrcFrame venomStepProps fnBlockBodyHelpers
-  fmpStageCoverInv fmpStageCoverCall fmpStageCoverBack fmpStageCoverMem
-  fmpStageBlockSim fmpStageFmpSteps fmpStageOpSteps fmpStageOpBase
-  fmpStageControl fmpStageRel ptrDiscipline contextCodegenRel o1PassContract
+  fmpStageCoverInv fmpRestoreCheck
+  fmpStageRel ptrDiscipline contextCodegenRel o1PassContract
   passSimulationDefs venomExecSemantics venomState venomInst finite_map
   words list
 

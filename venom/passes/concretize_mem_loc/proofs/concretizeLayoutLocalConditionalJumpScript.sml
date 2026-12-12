@@ -9,26 +9,6 @@ Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutLocalOffset
   pointerConfinedDefs memLocDefs frameOriginReachable frameOriginHistory
   ptrDiscipline venomExecSemantics venomState venomWf codegenRel finite_map pred_set list
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `taint_ok fn tn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
-  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
-    (drule resolved_config_current >> simp[] >> strip_tac >>
-     rpt strip_tac >> drule_all reachable_resolved_support >> simp[]) >>
-  `!w. MEM (Var w) inst.inst_operands ==> clean_scalar (retpc_var fn) rv tn w` by
-    (rpt strip_tac >>
-     `~is_pointer_preserving_op inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-      ~MEM inst.inst_opcode [EQ; LT; GT; ASSIGN; PHI; RET; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
-      mem_write_ops inst = NONE /\ mem_read_ops inst = NONE` by
-       (gvs[MEM] >> simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def]) >>
-     drule_all nonpointer_operand_clean >> simp[]) >>
-  rpt strip_tac >>
-  drule_at (Pat `local_rel _ _ _ _ _ _ _`) guarded_scalar_operand >>
-  disch_then (qspec_then `op` mp_tac) >>
-  gvs[relocation_env_def] >> metis_tac[]
-QED
-*)
 Theorem conditional_jump_operands:
   vs0.vs_allocas = FEMPTY /\ ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -46,7 +26,22 @@ Theorem conditional_jump_operands:
     (guarded_bytes (retpc_var fn) rv tn) R Obs s t ==>
   !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
-  cheat
+  strip_tac >>
+  `taint_ok fn tn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
+  `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
+    (drule resolved_config_current >> simp[] >> strip_tac >>
+     rpt strip_tac >> drule_all reachable_resolved_support >> simp[]) >>
+  `!w. MEM (Var w) inst.inst_operands ==> clean_scalar (retpc_var fn) rv tn w` by
+    (rpt strip_tac >>
+     `~is_pointer_preserving_op inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+      ~MEM inst.inst_opcode [EQ; LT; GT; ASSIGN; PHI; RET; SETFMP; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE] /\
+      mem_write_ops inst = NONE /\ mem_read_ops inst = NONE` by
+       (gvs[MEM] >> simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def]) >>
+     drule_all nonpointer_operand_clean >> simp[]) >>
+  rpt strip_tac >>
+  drule_at (Pat `local_rel _ _ _ _ _ _ _`) guarded_scalar_operand >>
+  disch_then (qspec_then `op` mp_tac) >>
+  gvs[relocation_env_def] >> metis_tac[]
 QED
 
 val _ = export_theory();

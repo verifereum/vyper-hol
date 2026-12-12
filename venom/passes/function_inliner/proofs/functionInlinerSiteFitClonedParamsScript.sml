@@ -83,7 +83,16 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2006363 proof
+Theorem inl_fit_cloned_param_effect:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\ fs <> [] /\
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
+  guarded_frame_reachable vs C stk PG G tn fn i s /\
+  is_param_opcode i.inst_opcode /\ step_inst_base i s = OK post ==>
+  a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i
+    (OK post) (step_inst_base a.ia_inst a.ia_state)
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   `?g. fs = [g]` by
@@ -103,9 +112,9 @@ Proof
   `MEM i (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `i.inst_opcode <> FMP_PARAM` by
-    (qpat_assum `EVERY (fn_ptr_ok _) _`
-       (qspec_then `fn` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
-     simp[fn_ptr_ok_def] >> disch_then (drule_at (Pat `MEM i _`) o CONJUNCT1 o CONJUNCT2) >> simp[]) >>
+    (strip_tac >> `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
+     `i.inst_opcode <> SETFMP` by simp[] >>
+     drule_all fn_ptr_ok_non_setfmp >> simp[]) >>
   `MEM i.inst_opcode [PARAM;RETPC_PARAM]` by fs[is_param_opcode_iff] >>
   `active_inst site.site_caller cf.cf_inst cf.cf_state /\
    cf.cf_state.vs_current_bb = site.site_block.bb_label /\
@@ -164,17 +173,3 @@ Resume inl_fit_cloned_param_effect[return_pc]:
 QED
 
 Finalise inl_fit_cloned_param_effect
-*)
-Theorem inl_fit_cloned_param_effect:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\ fs <> [] /\
-  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
-  inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
-  guarded_frame_reachable vs C stk PG G tn fn i s /\
-  is_param_opcode i.inst_opcode /\ step_inst_base i s = OK post ==>
-  a.ia_inst.inst_opcode = ASSIGN /\ a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
-  inl_effect_result lo D tn sites dyn (inl_site_clone_ids site) f fs HP PG i
-    (OK post) (step_inst_base a.ia_inst a.ia_state)
-Proof
-  cheat
-QED

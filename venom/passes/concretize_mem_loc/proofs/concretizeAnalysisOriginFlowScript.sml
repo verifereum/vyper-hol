@@ -149,7 +149,12 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
+Theorem origin_flow_inherited_descriptor[local]:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB \/ inst.inst_opcode = ASSIGN) /\
+  inst_output inst = SOME v /\ MEM (Var u) inst.inst_operands /\
+  u IN fn_pv P fn /\ step_inst fuel ctx inst s = OK s' ==>
+  ?seed sources. bp_descriptor inst = SOME (v,seed,sources) /\ u IN sources
 Proof
   rpt strip_tac
   >- (drule_at (Pos last) origin_flow_arithmetic_shape >> simp[] >> strip_tac >>
@@ -172,16 +177,6 @@ Proof
       gvs[bp_descriptor_def] >> metis_tac[]) >>
   drule_all origin_flow_assign_shape >> strip_tac >>
   gvs[bp_descriptor_def]
-QED
-*)
-Theorem origin_flow_inherited_descriptor[local]:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB \/ inst.inst_opcode = ASSIGN) /\
-  inst_output inst = SOME v /\ MEM (Var u) inst.inst_operands /\
-  u IN fn_pv P fn /\ step_inst fuel ctx inst s = OK s' ==>
-  ?seed sources. bp_descriptor inst = SOME (v,seed,sources) /\ u IN sources
-Proof
-  cheat
 QED
 
 Theorem origin_local_flow_step:

@@ -42,7 +42,7 @@ Theorem scalar_clean_conditions[local]:
   ~(inl_scalar_affine i.inst_opcode \/ inl_scalar_compare i.inst_opcode \/
     inl_scalar_masked i.inst_opcode) ==>
   ~is_pointer_preserving_op i.inst_opcode /\
-  ~MEM i.inst_opcode [INVOKE; LT; GT; EQ] /\
+  ~MEM i.inst_opcode [INVOKE; LT; GT; EQ; SETFMP] /\
   ~MEM i.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP] /\
   mem_read_ops i = NONE /\ mem_write_ops i = NONE /\
   (!v. ~retpc_use_ok i v) /\

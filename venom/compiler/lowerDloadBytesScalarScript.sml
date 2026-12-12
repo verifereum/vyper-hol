@@ -18,7 +18,16 @@ Proof
   Cases_on `sz = Var v` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1996411 and 1997768
+Theorem ld_reachable_bytes_scalars:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ptr_discipline lo CS vs0 /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  i.inst_opcode = DLOADBYTES /\ i.inst_operands = [dst;off;sz] /\
+  ~in_revert_forward fn s /\
+  ld_owned_vars V E AG BH tn un s t /\
+  (!v. MEM (Var v) [dst;off;sz] ==> v IN V) ==>
+  eval_operand off s = eval_operand off t /\
+  eval_operand sz s = eval_operand sz t
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by
@@ -28,7 +37,8 @@ Proof
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[EL_MEM]) >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   drule_all ld_bytes_scalars_not_pointer >> strip_tac >>
   `ld_op_prov AG off = NONE` by
     metis_tac[ld_annotated_scalar_prov] >>
@@ -44,18 +54,4 @@ Proof
       disch_then (qspec_then `off` mp_tac) >> simp[] >> metis_tac[]) >>
   drule ld_owned_operand_clean >>
   disch_then (qspec_then `sz` mp_tac) >> simp[] >> metis_tac[]
-QED
-*)
-Theorem ld_reachable_bytes_scalars:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ptr_discipline lo CS vs0 /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  i.inst_opcode = DLOADBYTES /\ i.inst_operands = [dst;off;sz] /\
-  ~in_revert_forward fn s /\
-  ld_owned_vars V E AG BH tn un s t /\
-  (!v. MEM (Var v) [dst;off;sz] ==> v IN V) ==>
-  eval_operand off s = eval_operand off t /\
-  eval_operand sz s = eval_operand sz t
-Proof
-  cheat
 QED

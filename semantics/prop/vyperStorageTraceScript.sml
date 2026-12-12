@@ -658,7 +658,7 @@ Proof
        storage_trace_frame_extend_place, storage_trace_frame_return]
 QED
 
-Theorem storage_trace_frame_recheck_target_indices[local]:
+Theorem storage_trace_frame_recheck_target_indices:
   !cx ancestors. storage_trace_frame (recheck_target_indices cx ancestors)
 Proof
   gen_tac >> Induct_on `ancestors`
@@ -693,7 +693,7 @@ Proof
   simp[storage_trace_frame_ignore_bind, storage_trace_frame_write_storage_slot]
 QED
 
-Theorem storage_trace_frame_extend_array_place[local]:
+Theorem storage_trace_frame_extend_array_place:
   !cx p v. storage_trace_frame (extend_array_place cx p v)
 Proof
   recInduct extend_array_place_ind >> rpt strip_tac >>

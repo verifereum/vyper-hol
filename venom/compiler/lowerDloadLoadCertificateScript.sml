@@ -130,7 +130,12 @@ Proof
   simp[EXTENSION] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997960 and 1998829
+Theorem ld_load_reachable_target_scalar:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn inst s /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  inst.inst_opcode = DLOAD /\ inst.inst_operands = [off] /\
+  (!v. ld_owned_selection E (FLOOKUP AG v) (FLOOKUP BH v)) ==>
+  ld_op_prov BH off = NONE
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by
@@ -140,7 +145,8 @@ Proof
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[EL_MEM]) >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `!v. off = Var v ==> v NOTIN fn_pv P fn` by
     (gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
          mem_write_ops_def, mem_read_ops_def] >> metis_tac[]) >>
@@ -148,16 +154,6 @@ Proof
   Cases_on `off` >> gvs[ld_op_prov_def] >>
   qpat_x_assum `!v. ld_owned_selection _ _ _` (qspec_then `s'` mp_tac) >>
   simp[ld_owned_selection_def]
-QED
-*)
-Theorem ld_load_reachable_target_scalar:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn inst s /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  inst.inst_opcode = DLOAD /\ inst.inst_operands = [off] /\
-  (!v. ld_owned_selection E (FLOOKUP AG v) (FLOOKUP BH v)) ==>
-  ld_op_prov BH off = NONE
-Proof
-  cheat
 QED
 
 (* A prefix cannot change a variable that is not an output of its code. *)

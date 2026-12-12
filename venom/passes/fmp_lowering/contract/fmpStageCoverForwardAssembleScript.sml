@@ -40,30 +40,30 @@ Proof
   simp[inst_uses_def, MEM_operand_vars_eq_Var]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> pop_assum (mk_asm "prefix") >> rpt gen_tac >> strip_tac >>
-  drule_all fmp_stage_forward_interval >> strip_tac >>
-  qmatch_goalsub_abbrev_tac `revert_forward_pair bb' tp tj` >>
-  `tp < tp+(j-p)` by gvs[revert_forward_pair_def] >>
-  qpat_x_assum `revert_forward_pair bb p j` mp_tac >>
-  rewrite_tac[revert_forward_pair_def] >> strip_tac >>
-  rename [`inst1.inst_operands = [pr; src; rds]`,
-          `inst2.inst_operands = [pv; rdv]`] >>
-  `get_instruction bb' tp = SOME inst1 /\
-   get_instruction bb' (tp+(j-p)) = SOME inst2` by
-    (conj_tac >- (qpat_x_assum `!h. h <= j-p ==> _`
-       (qspec_then `0` mp_tac) >> simp[]) >>
-     qpat_x_assum `!h. h <= j-p ==> _` (qspec_then `j-p` mp_tac) >> simp[]) >>
-  `TAKE (tp+(j-p)-SUC tp) (DROP (SUC tp) bb'.bb_instructions) =
-   TAKE (j-SUC p) (DROP (SUC p) bb.bb_instructions)` by
-    (irule fmp_cover_interval_slice >> metis_tac[]) >>
-  qexists_tac `bb'` >> simp[revert_forward_pair_def] >>
-  conj_tac >- suspend "middle" >>
-  suspend "operands"
-QED
-*)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_cover_forward_from_prefix:
+  (!rpolicy D C C' vs vs' fmp eom fn fn' lbl bb bb' p tp inst a b.
+    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+    MEM fn C.ctx_functions /\
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block lbl fn.fn_blocks = SOME bb /\
+    lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    get_instruction bb p = SOME inst /\ inst.inst_opcode = RETURNDATACOPY /\
+    get_instruction bb' tp = SOME inst /\
+    (!v. a = Var v ==> MEM v (fn_ir_vars fn)) /\
+    (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
+    same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
+    same_after_assigns (REVERSE (TAKE tp bb'.bb_instructions)) a b) ==>
+  !rpolicy D C C' vs vs' fmp eom fn fn' infos ctx runner lbl bb p j.
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+  fmp_stage_lowered infos ctx runner fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
+  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    revert_forward_pair bb'
+      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+         (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions p)
+      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
+         (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions j)
 Proof
   strip_tac >> pop_assum (mk_asm "transport") >> rpt gen_tac >> strip_tac >>
   `p < j` by metis_tac[revert_forward_pair_def] >>
@@ -73,7 +73,7 @@ Proof
   `!k. p <= k /\ k <= j ==>
     pos k = (if fn_is_context_entry ctx fn /\ IS_SOME (fmp_stage_root infos ctx fn)
              then fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions k +
-                    (case fmp_entry_root_blocks infos fn of
+                    (case fmp_entry_root_blocks infos (strip_dalloca_restores fn) of
                        SOME labels => if MEM lbl labels then 1 else 0 | NONE => 0)
              else fmp_stage_tidx (fmp_stage_plan infos ctx fn)
                     (fmp_stage_root infos ctx fn) lbl bb.bb_instructions k)` by
@@ -98,9 +98,9 @@ Proof
      simp[Abbr `pos`] >>
      drule_all fmpStageControlTheory.fmp_control_source_root >>
      disch_then (fn th => pure_once_rewrite_tac[th]) >>
-     Cases_on `fmp_entry_root_blocks infos fn` >>
+     Cases_on `fmp_entry_root_blocks infos (strip_dalloca_restores fn)` >>
      simp[fmp_stage_tidx_def] >>
-     rename1 `fmp_entry_root_blocks infos fn = SOME labels` >>
+     rename1 `fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels` >>
      Cases_on `MEM lbl labels` >> simp[] >>
      drule_all fmp_cover_interval_opcode >> strip_tac >>
      `~is_param_opcode (EL k bb.bb_instructions).inst_opcode /\
@@ -133,7 +133,8 @@ Proof
        (Induct >> simp[] >> strip_tac >>
         `p <= h+p /\ h+p <= j /\ h <= j-p` by decide_tac >>
         `~((lbl,h+p) IN FDOM (fmp_stage_plan infos ctx fn)) /\
-           (EL (h+p) bb.bb_instructions).inst_opcode <> DALLOCA` by
+           (EL (h+p) bb.bb_instructions).inst_opcode <> DALLOCA /\
+           (EL (h+p) bb.bb_instructions).inst_opcode <> SETFMP` by
           (conj_tac >- metis_tac[fmp_cover_interval_point] >>
            drule_all fmp_cover_interval_opcode >> strip_tac >> gvs[]) >>
         `fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions (SUC (h+p)) =
@@ -225,34 +226,6 @@ Proof
   qpat_assum `get_instruction bb p = SOME inst1` (irule_at Any) >>
   qpat_assum `lookup_function fn.fn_name C'.ctx_functions = SOME fn'` (irule_at Any) >>
   simp[] >> metis_tac[MEM]
-QED
-*)
-Theorem fmp_cover_forward_from_prefix:
-  (!rpolicy D C C' vs vs' fmp eom fn fn' lbl bb bb' p tp inst a b.
-    fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-    MEM fn C.ctx_functions /\
-    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-    lookup_block lbl fn.fn_blocks = SOME bb /\
-    lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    get_instruction bb p = SOME inst /\ inst.inst_opcode = RETURNDATACOPY /\
-    get_instruction bb' tp = SOME inst /\
-    (!v. a = Var v ==> MEM v (fn_ir_vars fn)) /\
-    (!v. b = Var v ==> MEM v (fn_ir_vars fn)) /\
-    same_after_assigns (REVERSE (TAKE p bb.bb_instructions)) a b ==>
-    same_after_assigns (REVERSE (TAKE tp bb'.bb_instructions)) a b) ==>
-  !rpolicy D C C' vs vs' fmp eom fn fn' infos ctx runner lbl bb p j.
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\ MEM fn C.ctx_functions /\
-  lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
-  fmp_stage_lowered infos ctx runner fn fn' /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb p j ==>
-  ?bb'. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    revert_forward_pair bb'
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions p)
-      (fmp_stage_tidx (fmp_stage_plan infos ctx fn)
-         (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions j)
-Proof
-  cheat
 QED
 
 (*

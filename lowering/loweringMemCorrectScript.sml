@@ -21,6 +21,7 @@ Ancestors
   runtimePeakMemoryBound[ignore_grammar]
   allocaFrontierBound ptrDiscipline lowerDloadDefs contextCodegenRel venomWf
   venomInst unitMemInv unitTransformDefs rawReachableFmp ctxLookupAgree
+  o1LowerDloadPtrDiscipline
   loweringShapeSource loweringShapeProps loweringUnitEntryShape moduleLowering
   supportedStmtTraverse supportedExprTraverse vyperTypeContract
   vyperAST vyperCalldata unitShapeDefs o1PassContract e2eDefs exprSimHypsDefs list
@@ -90,38 +91,6 @@ Proof
   simp[fixed_region_reserved_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (lower_vyper_runtime_unit_memory_ok)
-Proof
-  rpt strip_tac >>
-  `EVERY no_raw_fmp_ops unit.cu_context.ctx_functions` by
-    (drule_all lower_vyper_runtime_unit_fn_ptr_ok >> strip_tac >>
-     simp[listTheory.EVERY_MEM, no_raw_fmp_ops_def] >> rpt strip_tac >>
-     rename1 `MEM i (fn_insts f)` >>
-     `fn_ptr_ok P f` by fs[listTheory.EVERY_MEM] >>
-     `i.inst_opcode <> DRET /\ i.inst_opcode <> GETFMP /\
-      i.inst_opcode <> SETFMP /\ i.inst_opcode <> RETFMP` by
-       (fs[fn_ptr_ok_def] >> metis_tac[]) >>
-     `i.inst_opcode <> DALLOCA` by
-       (fs[ctx_has_dalloca_def, listTheory.EVERY_MEM,
-           listTheory.EXISTS_MEM] >> metis_tac[]) >>
-     qpat_x_assum `is_raw_fmp_opcode _` mp_tac >>
-     rpt (qpat_x_assum `i.inst_opcode <> _` mp_tac) >>
-     POP_ASSUM_LIST (K all_tac) >>
-     Cases_on `i.inst_opcode` >> simp[is_raw_fmp_opcode_def]) >>
-  `!f inst s. raw_reachable vs unit.cu_context f inst s ==>
-     dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
-    (rpt strip_tac >> drule raw_reachable_no_raw_fmp_fixed >>
-     simp[] >> strip_tac >>
-     drule raw_reachable_initial_fmp >> strip_tac >> simp[] >>
-     `~is_raw_fmp_opcode inst.inst_opcode` by
-       (fs[listTheory.EVERY_MEM, no_raw_fmp_ops_def] >>
-        imp_res_tac active_inst_mem_fn_insts >> metis_tac[]) >>
-     `inst.inst_opcode <> DALLOCA` by
-       (strip_tac >> gvs[is_raw_fmp_opcode_def]) >>
-     simp[dalloca_no_wrap_def]) >>
-  metis_tac[lower_vyper_runtime_unit_memory_ok_from_no_wrap]
-QED
-*)
 Theorem lower_vyper_runtime_unit_memory_ok:
   !tops rpolicy unit am tx vs fn lbl D.
     lower_vyper_runtime_unit tops rpolicy = SOME unit /\
@@ -142,7 +111,27 @@ Theorem lower_vyper_runtime_unit_memory_ok:
         ptr_discipline 0 unit.cu_context vs /\
         taint_within D unit.cu_context vs
 Proof
-  cheat
+  rpt strip_tac >>
+  drule_all loweringPtrCorrectTheory.lower_vyper_runtime_unit_ptr_taint >>
+  strip_tac >>
+  `EVERY no_raw_fmp_ops unit.cu_context.ctx_functions` by
+    (simp[listTheory.EVERY_MEM, no_raw_fmp_ops_def] >>
+     gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+     rename1 `MEM i (fn_insts f)` >>
+     drule_all ptr_discipline_inst_opcode_exclusions >>
+     Cases_on `i.inst_opcode` >> simp[is_raw_fmp_opcode_def]) >>
+  `!f inst s. raw_reachable vs unit.cu_context f inst s ==>
+     dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
+    (rpt strip_tac >> drule raw_reachable_no_raw_fmp_fixed >>
+     simp[] >> strip_tac >>
+     drule raw_reachable_initial_fmp >> strip_tac >> simp[] >>
+     `~is_raw_fmp_opcode inst.inst_opcode` by
+       (fs[listTheory.EVERY_MEM, no_raw_fmp_ops_def] >>
+        imp_res_tac active_inst_mem_fn_insts >> metis_tac[]) >>
+     `inst.inst_opcode <> DALLOCA` by
+       (strip_tac >> gvs[is_raw_fmp_opcode_def]) >>
+     simp[dalloca_no_wrap_def]) >>
+  metis_tac[lower_vyper_runtime_unit_memory_ok_from_no_wrap]
 QED
 
 Theorem lower_vyper_runtime_unit_dynamic_source_unit_shape[local]:

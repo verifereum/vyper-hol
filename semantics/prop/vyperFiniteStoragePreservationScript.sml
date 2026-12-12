@@ -675,7 +675,7 @@ Proof
   metis_tac[write_memory_place_storage, write_immutable_place_storage]
 QED
 
-Theorem extend_subregion_preserves_on[local]:
+Theorem extend_subregion_preserves_on:
   regions_consistent regions /\ storage_well_formed_on cx st regions /\
   MEM (b,root,tv) regions /\
   storage_subregion tv path delta (ArrayTV etv (Dynamic n)) /\

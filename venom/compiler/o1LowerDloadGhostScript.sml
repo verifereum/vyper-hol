@@ -130,7 +130,16 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round2 proof
+Theorem frame_reachable_prov_support:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  !P. EVERY (fn_ptr_ok P) C.ctx_functions ==>
+  MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn /\
+  (!k site. k < LENGTH PG /\ EL k PG = SOME site ==> k IN P fn.fn_name) /\
+  EVERY (\f. MEM f.cf_fn C.ctx_functions /\
+    FDOM f.cf_prov SUBSET fn_pv P f.cf_fn /\
+    (!k site. k < LENGTH f.cf_params /\ EL k f.cf_params = SOME site ==>
+      k IN P f.cf_fn.fn_name)) stk
 Proof
   ho_match_mp_tac frame_reachable_ind >> rpt conj_tac
   >- (rpt strip_tac >> gvs[] >> metis_tac[venomInstTheory.lookup_function_MEM])
@@ -144,7 +153,8 @@ Proof
       first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >> gvs[] >>
       imp_res_tac venomInstTheory.lookup_function_MEM >> gvs[] >>
       `ptr_use_ok P (fn_pv P fn) inst` by
-        (gvs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[active_inst_mem_fn_insts]) >>
+        (irule (cj 8 fn_ptr_ok_non_setfmp) >>
+         fs[EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
       `fn'.fn_name = nm` by
         (fs[lookup_function_def] >> drule venomExecProofsTheory.FIND_P >> simp[]) >>
       drule invoke_prov_positions >> simp[] >>
@@ -153,20 +163,6 @@ Proof
   first_x_assum (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   gvs[FDOM_DRESTRICT, SUBSET_DEF]
 QED
-*)
-Theorem frame_reachable_prov_support:
-  !vs C stk PG G tn fn inst s.
-  frame_reachable vs C stk PG G tn fn inst s ==>
-  !P. EVERY (fn_ptr_ok P) C.ctx_functions ==>
-  MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn /\
-  (!k site. k < LENGTH PG /\ EL k PG = SOME site ==> k IN P fn.fn_name) /\
-  EVERY (\f. MEM f.cf_fn C.ctx_functions /\
-    FDOM f.cf_prov SUBSET fn_pv P f.cf_fn /\
-    (!k site. k < LENGTH f.cf_params /\ EL k f.cf_params = SOME site ==>
-      k IN P f.cf_fn.fn_name)) stk
-Proof
-  cheat
-QED
 
 Theorem frame_reachable_active_inst[local]:
   frame_reachable vs C stk PG G tn fn inst s ==> active_inst fn inst s
@@ -174,23 +170,19 @@ Proof
   simp[Once frame_reachable_cases] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, round4 proof
-Proof
-  rpt strip_tac >>
-  drule frame_reachable_prov_support >>
-  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
-  irule ret_operand_no_provenance >> simp[] >>
-  gvs[EVERY_MEM, fn_ptr_ok_def] >>
-  metis_tac[frame_reachable_active_inst, active_inst_mem_fn_insts]
-QED
-*)
 Theorem frame_reachable_ret_no_provenance:
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   frame_reachable vs C stk PG G tn fn inst s /\
   inst.inst_opcode = RET /\ MEM op inst.inst_operands ==>
   op_prov G op = NONE
 Proof
-  cheat
+  rpt strip_tac >>
+  drule frame_reachable_prov_support >>
+  disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
+  irule ret_operand_no_provenance >>
+  qexistsl_tac [`P`, `fn`, `inst`] >> simp[] >>
+  irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM] >>
+  metis_tac[frame_reachable_active_inst, active_inst_mem_fn_insts]
 QED
 
 (* ===== Dynamic ghosts =====

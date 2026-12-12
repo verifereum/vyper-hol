@@ -15,6 +15,13 @@ Ancestors
   emitHelperProps fragExec venomExecSemantics venomInst venomState fragGasEmitCtrl
   finite_map list words contextCodegenRel codegenRel unitTransformDefs instMemFrontier
 
+Definition copy_range_below_frontiers_def:
+  copy_range_below_frontiers ctx s off len <=>
+    len = 0 \/ off + len <= s.vs_alloca_next \/
+    (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= off /\
+     off + len <= w2n s.vs_fmp)
+End
+
 (* Every joint copy of type sty into type dty of the value v (evaluated at
    stv and dtv) through compile_store_memory_typed, between two pointer
    variables, reaches its end along a zero-mark joint path with no dead
@@ -33,8 +40,7 @@ Definition typed_copy_origin_ptr_entry_def:
       w2n dw + type_memory_size dtv < dimword (:256) /\
       (type_memory_size stv = 0 \/
        w2n sw + type_memory_size stv <= s.vs_alloca_next) /\
-      (type_memory_size dtv = 0 \/
-       w2n dw + type_memory_size dtv <= s.vs_alloca_next) /\
+      copy_range_below_frontiers ctx s (w2n dw) (type_memory_size dtv) /\
       (w2n sw + type_memory_size stv <= w2n dw \/
        w2n dw + type_memory_size dtv <= w2n sw) /\
       ptr_covers G tn xs s (type_memory_size stv) /\
@@ -69,6 +75,60 @@ Proof
     allocas_below_fmp_def] >> metis_tac[]
 QED
 
+Theorem copy_range_below_frontiers_subinterval:
+  copy_range_below_frontiers ctx s off len /\
+  off <= child /\ child + child_length <= off + len ==>
+  copy_range_below_frontiers ctx s child child_length
+Proof
+  rw[copy_range_below_frontiers_def]
+  >- (disj1_tac >> decide_tac)
+  >- (disj2_tac >> disj1_tac >> decide_tac) >>
+  disj2_tac >> disj2_tac >> simp[] >> decide_tac
+QED
+
+Theorem copy_range_below_frontiers_frame:
+  typed_copy_state_frame sa frame_off frame_len s t ==>
+  (copy_range_below_frontiers ctx t off len <=>
+   copy_range_below_frontiers ctx s off len)
+Proof
+  simp[copy_range_below_frontiers_def, typed_copy_state_frame_def,
+       venom_state_component_equality] >> metis_tac[]
+QED
+
+Theorem copy_range_below_frontiers_mcopy:
+  eval_operand dst s = SOME dw /\ eval_operand src s = SOME sw /\
+  eval_operand len_op s = SOME nw /\
+  copy_range_below_frontiers ctx s (w2n sw) (w2n nw) /\
+  copy_range_below_frontiers ctx s (w2n dw) (w2n nw) ==>
+  mem_safe_step fuel ctx (mk_inst id MCOPY [dst;src;len_op] []) s
+Proof
+  simp[copy_range_below_frontiers_def,
+       memSafeRunTheory.mem_safe_step_non_invoke,
+       unitTransformDefsTheory.inst_mem_below_frontier_def,
+       unitTransformDefsTheory.inst_mem_below_frontiers_def,
+       memSafeRunTheory.inst_dload_in_section_def, mk_inst_def,
+       contextCodegenRelTheory.source_memory_read_ranges_def,
+       codegenRelTheory.source_memory_write_ranges_def,
+       codegenRelTheory.sized_source_write_range_def] >> metis_tac[]
+QED
+
+Theorem copy_range_below_frontiers_mstore:
+  eval_operand dst s = SOME dw /\
+  copy_range_below_frontiers ctx s (w2n dw) 32 ==>
+  mem_safe_step fuel ctx (mk_inst id MSTORE [dst;value_op] []) s
+Proof
+  Cases_on `eval_operand value_op s` >>
+  simp[copy_range_below_frontiers_def,
+       memSafeRunTheory.mem_safe_step_non_invoke,
+       unitTransformDefsTheory.inst_mem_below_frontier_def,
+       unitTransformDefsTheory.inst_mem_below_frontiers_def,
+       memSafeRunTheory.inst_dload_in_section_def, mk_inst_def,
+       contextCodegenRelTheory.source_memory_read_ranges_def,
+       codegenRelTheory.source_memory_write_ranges_def,
+       codegenRelTheory.fixed_source_write_range_def, arithmeticTheory.ADD_COMM] >>
+  metis_tac[]
+QED
+
 Theorem typed_copy_origin_ptr_entry_run:
   typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv v /\
   compile_store_memory_typed cenv (Var xd) dty (Var xs) sty sa = ((),sb) /\
@@ -80,8 +140,7 @@ Theorem typed_copy_origin_ptr_entry_run:
   w2n dw + type_memory_size dtv < dimword (:256) /\
   (type_memory_size stv = 0 \/
    w2n sw + type_memory_size stv <= s.vs_alloca_next) /\
-  (type_memory_size dtv = 0 \/
-   w2n dw + type_memory_size dtv <= s.vs_alloca_next) /\
+  copy_range_below_frontiers ctx s (w2n dw) (type_memory_size dtv) /\
   (w2n sw + type_memory_size stv <= w2n dw \/
    w2n dw + type_memory_size dtv <= w2n sw) /\
   ptr_covers G tn xs s (type_memory_size stv) /\
@@ -1207,8 +1266,7 @@ Theorem typed_copy_origin_ptr_index_loop:
   w2n dw + N * type_memory_size dtv < dimword (:256) /\
   (N * type_memory_size stv = 0 \/
    w2n sw + N * type_memory_size stv <= s.vs_alloca_next) /\
-  (N * type_memory_size dtv = 0 \/
-   w2n dw + N * type_memory_size dtv <= s.vs_alloca_next) /\
+  copy_range_below_frontiers ctx s (w2n dw) (N * type_memory_size dtv) /\
   (w2n sw + N * type_memory_size stv <= w2n dw \/
    w2n dw + N * type_memory_size dtv <= w2n sw) /\
   ptr_covers G tn xs s (N * type_memory_size stv) /\
@@ -1539,13 +1597,26 @@ Resume typed_copy_origin_ptr_index_loop[child]:
    w2n dw + j * type_memory_size dtv + type_memory_size dtv < dimword(:256) /\
    (type_memory_size stv = 0 \/
     w2n sw + j * type_memory_size stv + type_memory_size stv <= t'.vs_alloca_next) /\
-   (type_memory_size dtv = 0 \/
-    w2n dw + j * type_memory_size dtv + type_memory_size dtv <= t'.vs_alloca_next) /\
    (w2n sw + j * type_memory_size stv + type_memory_size stv <=
        w2n dw + j * type_memory_size dtv \/
     w2n dw + j * type_memory_size dtv + type_memory_size dtv <=
        w2n sw + j * type_memory_size stv)` assume_tac
     >- (rpt conj_tac >> decide_tac) >>
+  `copy_range_below_frontiers ctx q (w2n dw) (N * type_memory_size dtv)` by
+    (qpat_assum `typed_copy_state_frame sa _ _ s q`
+       (mp_then Any (fn th => rewrite_tac[th]) copy_range_below_frontiers_frame) >>
+     first_assum ACCEPT_TAC) >>
+  `copy_range_below_frontiers ctx t' (w2n dw) (N * type_memory_size dtv)` by
+    (qpat_assum `typed_copy_state_frame stb 0 0 t t'`
+       (mp_then Any (fn th => rewrite_tac[th]) copy_range_below_frontiers_frame) >>
+     qpat_assum `t = _` (fn th => rewrite_tac[th]) >>
+     qpat_x_assum `copy_range_below_frontiers ctx q _ _` mp_tac >>
+     simp[copy_range_below_frontiers_def, jump_to_def, update_var_def]) >>
+  `copy_range_below_frontiers ctx t'
+     (w2n dw + j * type_memory_size dtv) (type_memory_size dtv)` by
+    (qpat_assum `copy_range_below_frontiers ctx t' (w2n dw) _`
+       (mp_then Any match_mp_tac copy_range_below_frontiers_subinterval) >>
+     simp[] >> decide_tac) >>
   `typed_copy_origin_ptr_entry cenv ctx dty sty dtv stv (f j)` by simp[] >>
   `compile_store_memory_typed cenv (Var vdp) dty (Var vsp) sty b4 = ((),b5)` by
     gvs[] >>

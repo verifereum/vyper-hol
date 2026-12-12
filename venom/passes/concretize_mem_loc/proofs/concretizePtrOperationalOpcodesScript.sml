@@ -5,21 +5,23 @@ Ancestors
   concretizeMemLocTransitionProofs concretizeMemLocDefs passSharedDefs stepWriteFootprintBase opcodeClass calleeTransport
   passSharedProps passSimulationDefs o1PassContract ptrDiscipline venomInst venomExecSemantics list
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
-Proof
-  simp[ptr_discipline_def, EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]
-QED
-*)
 Theorem ptr_discipline_no_dret:
   ptr_discipline lo ctx vs /\ MEM fn ctx.ctx_functions /\
   MEM inst (fn_insts fn) ==> inst.inst_opcode <> DRET
 Proof
-  cheat
+  simp[ptr_discipline_def, EVERY_MEM] >> rpt strip_tac >>
+  `fn_ptr_ok P fn` by metis_tac[] >>
+  `inst.inst_opcode <> SETFMP` by simp[] >>
+  drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997960 and 1998829
+Theorem ptr_stage_no_dret:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
+  ptr_discipline lo C vs ==>
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DRET) (fn_insts fn))
+    C'.ctx_functions
 Proof
-  simp[ctx_pass_stage_def, ptr_discipline_def] >> rpt strip_tac >>
+  simp[ctx_pass_stage_def] >> rpt strip_tac >>
   fs[LIST_REL_EL_EQN, EVERY_EL] >>
   qx_gen_tac `n` >> strip_tac >>
   `n < LENGTH C.ctx_functions` by simp[] >>
@@ -30,17 +32,8 @@ Proof
     (irule (BETA_RULE (Q.INST [`P` |-> `\op. op <> DRET`]
        (SPEC_ALL concretize_fn_pass_opcode_property))) >> simp[] >>
      qexistsl_tac [`EL n C.ctx_functions`, `observed`, `rpolicy`, `s`] >>
-     simp[] >> fs[fn_ptr_ok_def, EVERY_EL] >> metis_tac[MEM_EL]) >>
+     simp[] >> metis_tac[ptr_discipline_no_dret, MEM_EL]) >>
   gvs[EVERY_MEM] >> metis_tac[MEM_EL]
-QED
-*)
-Theorem ptr_stage_no_dret:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  ptr_discipline lo C vs ==>
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> DRET) (fn_insts fn))
-    C'.ctx_functions
-Proof
-  cheat
 QED
 
 Theorem ptr_frame_context_membership:

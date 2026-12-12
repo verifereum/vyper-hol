@@ -4,21 +4,6 @@ Ancestors concretizeLayoutCanonicalDriver concretizeLayoutStagePairing
 
 (* Initialize the canonical relation with the actual scheduled output,
    retaining the successful layout instead of replacing the function record. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> drule_all layout_stage_row_produce >> strip_tac >>
-  `fn.fn_name = name` by metis_tac[fmpAnalysisPropsTheory.lookup_function_name] >>
-  `MEM fn C.ctx_functions` by metis_tac[venomInstTheory.lookup_function_MEM] >>
-  `p.vs_allocas = FEMPTY` by metis_tac[enters_block_allocation_frame] >>
-  qexistsl [`out`, `layout.cl_positions`] >> simp[] >>
-  `layout_driver_row C' fn out layout.cl_positions` by
-    (simp[layout_driver_row_def] >> metis_tac[]) >>
-  simp[] >> irule layout_canonical_run_initial >>
-  goal_assum (drule_at Any) >> simp[] >>
-  gvs[layout_stage_row_def, apply_context_concretize_layout_def,
-    apply_concretize_layout_def] >> metis_tac[]
-QED
-*)
 Theorem layout_stage_entry_initial:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\

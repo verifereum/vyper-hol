@@ -8,10 +8,14 @@ Ancestors
   codegenRel contextCodegenRel venomWf ptrDiscipline pointerConfinedDefs
   memLocDefs venomInst venomExecSemantics venomState finite_map list pred_set words
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997779 proof
+Theorem ld_write_value_nonpointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  MEM inst.inst_opcode [MSTORE;MSTORE8;ISTORE] /\
+  inst.inst_operands = [a;Var v] ==> v NOTIN fn_pv P fn
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   qpat_x_assum `fn_ptr_ok _ _` kall_tac >>
   rpt strip_tac >>
   gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
@@ -19,19 +23,15 @@ Proof
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
   Cases_on `a = Var v` >> simp[]
 QED
-*)
-Theorem ld_write_value_nonpointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  MEM inst.inst_opcode [MSTORE;MSTORE8;ISTORE] /\
-  inst.inst_operands = [a;Var v] ==> v NOTIN fn_pv P fn
-Proof
-  cheat
-QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
+Theorem ld_copy_length_nonpointer:
+  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  inst.inst_opcode = MCOPY /\ inst.inst_operands = [a;b;Var v] ==>
+  v NOTIN fn_pv P fn
 Proof
   strip_tac >>
-  `ptr_use_ok P (fn_pv P fn) inst` by fs[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   qpat_x_assum `fn_ptr_ok _ _` kall_tac >>
   rpt strip_tac >>
   gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
@@ -39,14 +39,6 @@ Proof
   first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
   Cases_on `a = Var v` >> Cases_on `b = Var v` >> simp[] >>
   rpt strip_tac >> gvs[]
-QED
-*)
-Theorem ld_copy_length_nonpointer:
-  fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  inst.inst_opcode = MCOPY /\ inst.inst_operands = [a;b;Var v] ==>
-  v NOTIN fn_pv P fn
-Proof
-  cheat
 QED
 
 Theorem ld_write_operand_observation:

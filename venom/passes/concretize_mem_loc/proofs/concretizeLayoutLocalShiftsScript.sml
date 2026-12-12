@@ -16,21 +16,6 @@ Proof
   simp[SUBSET_DEF] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1997960 proof
-Proof
-  strip_tac >> conj_tac
-  >- (spose_not_then assume_tac >>
-      `w IN fn_pv P fn` by metis_tac[] >>
-      `ptr_use_ok P (fn_pv P fn) inst` by
-        (fs[fn_ptr_ok_def] >> metis_tac[]) >>
-      fs[ptr_use_ok_def] >>
-      qpat_x_assum `!v. MEM (Var v) _ /\ _ ==> _`
-        (qspec_then `w` mp_tac) >>
-      gvs[MEM] >>
-      simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def]) >>
-  strip_tac >> drule_all disciplined_retpc_operand_use >> gvs[MEM]
-QED
-*)
 Theorem shift_operand_nonpointer:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
@@ -38,7 +23,17 @@ Theorem shift_operand_nonpointer:
   MEM (Var w) inst.inst_operands ==>
   FLOOKUP rv w = NONE /\ ~retpc_var fn w
 Proof
-  cheat
+  strip_tac >> conj_tac
+  >- (spose_not_then assume_tac >>
+      `w IN fn_pv P fn` by metis_tac[] >>
+      `ptr_use_ok P (fn_pv P fn) inst` by
+        (irule (cj 8 ptrDisciplineTheory.fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
+      fs[ptr_use_ok_def] >>
+      qpat_x_assum `!v. MEM (Var v) _ /\ _ ==> _`
+        (qspec_then `w` mp_tac) >>
+      gvs[MEM] >>
+      simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def]) >>
+  strip_tac >> drule_all disciplined_retpc_operand_use >> gvs[MEM]
 QED
 
 Theorem shift_count_clean:

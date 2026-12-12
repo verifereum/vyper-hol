@@ -2,23 +2,29 @@ Theory fmpStageFmpStepsRetpcLayout
 Ancestors
   fmpStageRel fmpStageControl fmpStageOpBase fmpStepLayout
   fmpLowerProps fmpLowerSequenceExec venomExecProofs
-  fmpLowerDefs callLayoutDefs contextCodegenRel venomExecSemantics analysisSimDefs
+  fmpLowerDefs fmpRestoreEraseEntry fmpRestoreEraseShape callLayoutDefs contextCodegenRel venomExecSemantics analysisSimDefs
   venomState venomInst words list rich_list finite_map
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[fmp_stage_lowered_def] >> strip_tac >>
-  gvs[fmp_lower_function_with_info_def, AllCaseEqs(), fmp_lower_input_def] >>
-  Cases_on `split_fmp_entry fn` >> gvs[] >> Cases_on `x` >> metis_tac[]
-QED
-*)
 Theorem fmp_retpc_user_arity:
   fmp_stage_lowered infos ctx runner fn fn' /\
   fn.fn_fmp_signature = NONE ==>
   LENGTH (fn_user_param_insts fn) < dimword (:256) /\
   ?users pc tail. split_fmp_entry fn = SOME (FmpEntryLayout users pc tail)
 Proof
-  cheat
+  strip_tac >>
+  `(strip_dalloca_restores fn).fn_fmp_signature = NONE` by
+    simp[fmpRestoreEraseTheory.strip_dalloca_restores_def] >>
+  `?plan. analyze_fmp_reclaims infos (strip_ctx_dalloca_restores ctx)
+                 (strip_dalloca_restores fn) = SOME plan /\
+          fmp_lower_input infos (strip_ctx_dalloca_restores ctx) (strip_dalloca_restores fn)` by
+    gvs[fmp_stage_lowered_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  `wf_function (strip_dalloca_restores fn)` by
+    gvs[fmpReclaimDefsTheory.analyze_fmp_reclaims_def, AllCaseEqs()] >>
+  `erase_dalloca_restores infos fn = strip_dalloca_restores fn` by
+    fs[fmp_stage_lowered_def] >>
+  fs[fmp_lower_input_def] >>
+  Cases_on `split_fmp_entry (strip_dalloca_restores fn)` >> gvs[] >>
+  Cases_on `x` >> drule_all fmp_checked_split_raw_entry >> metis_tac[]
 QED
 
 Theorem fmp_retpc_single_run:

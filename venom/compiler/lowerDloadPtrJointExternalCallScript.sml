@@ -60,7 +60,13 @@ val dload_joint_tracked_external_call_next_header = ``
   (^normal) (\i. T) ds PH (step_prov PH H j t1) (step_taint j t t1 un) g next
     (t1 with vs_inst_idx := SUC t.vs_inst_idx)``;
 
-(* TEMPORARILY CHEATED - scratch break count, job 2001736 proof (dload_joint_tracked_external_call_next_static)
+Theorem dload_joint_tracked_external_call_next_static:
+  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
+    (rhs (concl (DEPTH_CONV BETA_CONV
+    (subst [``o1_run_state_ok`` |->
+      ``\s:venom_state. o1_initial_state_ok s /\
+        s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s``]
+      dload_joint_tracked_external_call_next_header)))))))
 Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >>
   pure_rewrite_tac[AND_CLAUSES] >> strip_tac >>
@@ -99,15 +105,8 @@ Proof
     by (
       `fn_ptr_ok P f` by metis_tac[EVERY_MEM] >>
       `access_ok lo G f i s /\ taint_ok f tn i s` by
-        (qpat_assum `frame_reachable vs C cs PG G tn f i s`
-           (mp_then Any mp_tac lowerDloadReturnBranchTheory.frame_reachable_while_not_decode_stop) >>
-         impl_tac
-         >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-                  decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
-         strip_tac >>
-         qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-         simp[ptr_discipline_def] >> strip_tac >>
-         first_x_assum drule >> simp[ptr_state_ok_def]) >>
+        (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+         simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
       `s.vs_labels = t0.vs_labels` by
         (drule dload_boundary_environment >> metis_tac[dload_equal_environment_code]) >>
       `opaque_use_ok f` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
@@ -135,7 +134,7 @@ Proof
            simp[get_instruction_def] >>
          drule_all revert_forward_at_opcode >> simp[]) >>
       `ptr_use_ok P (fn_pv P f) i` by
-        (gvs[fn_ptr_ok_def] >> metis_tac[]) >>
+        (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >> metis_tac[]) >>
       irule dload_boundary_core_external_call >> simp[] >>
       metis_tac[]) >>
   `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by simp[] >>
@@ -156,17 +155,6 @@ Proof
   disch_then (qspecl_then [`t0`,`s`,`next`,`P`,`C'`] mp_tac) >>
   simp[EVERY_MEM, EL] >>
   (impl_tac >- (conj_tac >- fs[EVERY_MEM] >> fs[lookup_var_def])) >> simp[]
-QED
-*)
-Theorem dload_joint_tracked_external_call_next_static:
-  ^(rhs (concl (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)
-    (rhs (concl (DEPTH_CONV BETA_CONV
-    (subst [``o1_run_state_ok`` |->
-      ``\s:venom_state. o1_initial_state_ok s /\
-        s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s``]
-      dload_joint_tracked_external_call_next_header)))))))
-Proof
-  cheat
 QED
 
 

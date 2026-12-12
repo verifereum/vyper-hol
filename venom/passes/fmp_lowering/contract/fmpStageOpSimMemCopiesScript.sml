@@ -7,25 +7,6 @@ Ancestors
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst vfmState memLocDefs pointerConfinedDefs words byte finite_map pred_set list
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
-Proof
-  strip_tac >>
-  `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
-   ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
-    metis_tac[fmp_stage_frame_facts] >>
-  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    fs[EVERY_MEM, fn_static_ptr_ok_def] >>
-  Cases_on `op` >> simp[op_prov_def] >>
-  rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
-  `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
-      mem_read_ops_def, mem_write_ops_def] >>
-  qpat_x_assum `!v'. _` (qspec_then `v` mp_tac) >>
-  Cases_on `dst = Var v` >> Cases_on `src = Var v` >>
-  gvs[boolTheory.bool_case_eq] >> simp[FORALL_inst_access_ops]
-QED
-*)
 Theorem fmp_mem_copy_scalar_prov[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -36,22 +17,24 @@ Theorem fmp_mem_copy_scalar_prov[local]:
     MEM op [addr;src;sz])) ==>
   op_prov G op = NONE
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
+   ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
+    metis_tac[fmp_stage_frame_facts] >>
+  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    metis_tac[fmp_static_use_retained, EVERY_MEM] >>
+  Cases_on `op` >> simp[op_prov_def] >>
+  rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
+  `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+  gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def,
+      mem_read_ops_def, mem_write_ops_def] >>
+  qpat_x_assum `!v'. _` (qspec_then `v` mp_tac) >>
+  Cases_on `dst = Var v` >> Cases_on `src = Var v` >>
+  gvs[boolTheory.bool_case_eq] >> simp[FORALL_inst_access_ops]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `op_prov G op = NONE` by metis_tac[fmp_mem_copy_scalar_prov] >>
-  `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
-  `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
-  `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\
-   (!v. ~retpc_use_ok inst v)` by gvs[retpc_use_ok_def] >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    metis_tac[fmp_mem_operand_non_retpc] >>
-  metis_tac[fmp_mem_operand_clean]
-QED
-*)
 Theorem fmp_mem_copy_scalar[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -63,30 +46,18 @@ Theorem fmp_mem_copy_scalar[local]:
     MEM op [addr;src;sz])) /\ eval_operand op s = SOME x ==>
   eval_operand op t = SOME x
 Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
   strip_tac >>
-  `taint_ok fn tn inst s /\ wf_function fn /\ make_ssa_input_ok fn` by
-    metis_tac[fmp_stage_frame_facts, o1_fn_shape_def] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `op_prov G op = NONE` by metis_tac[fmp_mem_copy_scalar_prov] >>
+  `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
   `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\
    (!v. ~retpc_use_ok inst v)` by gvs[retpc_use_ok_def] >>
   `!v. op = Var v ==> ~retpc_var fn v` by
     metis_tac[fmp_mem_operand_non_retpc] >>
-  `w2n l <> 0 /\ (fmp_memory_ceiling eom floor < w2n x+w2n l \/ op_prov G op <> NONE) ==>
-   ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
-     b <= w2n x /\ w2n x+w2n l <= b+z` by
-    (fs[access_ok_def, mem_write_ops_def, mem_read_ops_def,
-        source_memory_write_ranges_def, source_memory_read_ranges_def,
-        sized_source_write_range_def, memory_range_of_operands_def] >>
-     Cases_on `eval_operand dst s` >> gvs[] >>
-     Cases_on `eval_operand addr s` >> gvs[] >> metis_tac[]) >>
-  drule_all fmp_mem_operand_range_point >> simp[]
+  metis_tac[fmp_mem_operand_clean]
 QED
-*)
+
 Theorem fmp_mem_copy_range[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -106,7 +77,24 @@ Theorem fmp_mem_copy_range[local]:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+w2n l<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  cheat
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `taint_ok fn tn inst s /\ wf_function fn /\ make_ssa_input_ok fn` by
+    metis_tac[fmp_stage_frame_facts, o1_fn_shape_def] >>
+  `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
+  `MEM op inst.inst_operands /\ inst.inst_opcode <> PHI /\
+   (!v. ~retpc_use_ok inst v)` by gvs[retpc_use_ok_def] >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    metis_tac[fmp_mem_operand_non_retpc] >>
+  `w2n l <> 0 /\ (fmp_memory_ceiling eom floor < w2n x+w2n l \/ op_prov G op <> NONE) ==>
+   ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
+     b <= w2n x /\ w2n x+w2n l <= b+z` by
+    (fs[access_ok_def, mem_write_ops_def, mem_read_ops_def,
+        source_memory_write_ranges_def, source_memory_read_ranges_def,
+        sized_source_write_range_def, memory_range_of_operands_def] >>
+     Cases_on `eval_operand dst s` >> gvs[] >>
+     Cases_on `eval_operand addr s` >> gvs[] >> metis_tac[]) >>
+  drule_all fmp_mem_operand_range_point >> simp[]
 QED
 
 Theorem fmp_mem_copy_destination[local]:

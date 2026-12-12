@@ -4373,19 +4373,19 @@ Resume compile_stmt_labels[array]:
   stmt_labels_chain stmt_labels_rws
 QED
 
+val return_stmt_labels_rws =
+  [stmt_return_helpers_labels, compile_nonreentrant_unlock_def,
+   compile_alloc_buffer_labels, typed_memory_family_labels,
+   emit_op_labels, emit_void_labels];
+
 Resume compile_stmt_labels[return]:
   once_rewrite_tac[compile_stmt_def] >>
   irule comp_bind_labels >> conj_tac
   >- (rpt gen_tac >> BETA_TAC >>
-      Cases_on `cenv.ce_return_pc` >> simp_tac bool_ss [optionTheory.option_case_def]
-      >- stmt_labels_chain [compile_alloc_buffer_labels, typed_memory_family_labels,
-          cj 3 stmt_return_helpers_labels, cj 6 stmt_context_helpers_labels] >>
-      rename1 `cenv.ce_return_pc = SOME loc` >>
-      Cases_on `loc` >>
-      simp_tac bool_ss [compileEnvTheory.var_location_case_def] >>
-      stmt_labels_chain [compile_alloc_buffer_labels, typed_memory_family_labels,
-        cj 2 stmt_return_helpers_labels, cj 3 stmt_return_helpers_labels,
-        cj 6 stmt_context_helpers_labels, emit_op_labels]) >>
+      Cases_on `cenv.ce_return_pc`
+      >- stmt_labels_chain return_stmt_labels_rws >>
+      rename1 `cenv.ce_return_pc = SOME pc` >> Cases_on `pc` >>
+      stmt_labels_chain return_stmt_labels_rws) >>
   simp[lower_value_labels, compile_expr_labels]
 QED
 

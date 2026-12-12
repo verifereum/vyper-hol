@@ -121,18 +121,6 @@ Proof
   gvs[EVERY_APPEND, EVERY_MEM] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fmp_lower_function_def, fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  imp_res_tac fmp_checked_seal_some >> gvs[fmp_seal_def] >>
-  TRY (gvs[wf_function_def, first_block_no_phi_def, EVERY_MEM] >> NO_TAC) >>
-  Cases_on `root_layout` >> gvs[] >>
-  `?users oldpc suffix. split_fmp_entry fn = SOME (FmpEntryLayout users oldpc suffix)` by
-    (gvs[fmp_make_root_layout_def, AllCaseEqs()] >> metis_tac[]) >>
-  drule_all fmp_install_checked_root_structure >> simp[first_block_no_phi_def]
-QED
-*)
 Theorem fmp_lower_function_structure:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   wf_function fn /\ first_block_no_phi fn ==>
@@ -291,18 +279,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  simp[fn_inst_wf_fn_insts] >>
-  strip_tac >> irule fmp_lower_function_every >>
-  conj_tac >- metis_tac[fmp_emit_restores_wf] >>
-  qexistsl [`ctx`, `fn`, `s`, `s'`] >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> irule fmp_lower_inst_wf >>
-      gvs[EVERY_MEM] >> metis_tac[]) >>
-  metis_tac[fmp_make_root_layout_wf]
-QED
-*)
 Theorem fmp_lower_function_inst_wf:
   fmp_lower_function ctx s fn = SOME (fn',s') /\ fn_inst_wf fn ==> fn_inst_wf fn'
 Proof
@@ -327,17 +303,6 @@ Proof
     rpt strip_tac >> first_x_assum irule >> metis_tac[])) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >> irule fmp_lower_function_every >>
-  conj_tac >- metis_tac[fmp_emit_restores_shape_ok] >>
-  qexistsl [`ctx`, `fn`, `s`, `s'`] >> simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> irule fmp_lower_inst_shape_ok >>
-      gvs[EVERY_MEM] >> metis_tac[]) >>
-  metis_tac[fmp_make_root_layout_shape_ok]
-QED
-*)
 Theorem fmp_lower_function_inst_shape_ok:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
   EVERY inst_shape_ok (fn_insts fn) ==> EVERY inst_shape_ok (fn_insts fn')

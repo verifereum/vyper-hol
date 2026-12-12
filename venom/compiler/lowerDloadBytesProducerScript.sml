@@ -105,7 +105,12 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997779 and 1997889
+Theorem ld_bytes_reachable_target_scalar:
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn inst s /\
+  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
+  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;off;sz] /\
+  (!v. ld_owned_selection E (FLOOKUP AG v) (FLOOKUP BH v)) ==>
+  ld_op_prov BH off = NONE
 Proof
   strip_tac >>
   `MEM fn CS.ctx_functions` by
@@ -115,22 +120,13 @@ Proof
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[EL_MEM]) >>
   `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   drule_all ld_bytes_scalars_not_pointer >> strip_tac >>
   `ld_op_prov AG off = NONE` by metis_tac[ld_annotated_scalar_prov] >>
   Cases_on `off` >> gvs[ld_op_prov_def] >>
   qpat_x_assum `!v. ld_owned_selection _ _ _` (qspec_then `s'` mp_tac) >>
   simp[ld_owned_selection_def]
-QED
-*)
-Theorem ld_bytes_reachable_target_scalar:
-  ld_annotated_reachable vs0 CS astk k L AP AG tn fn inst s /\
-  (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\
-  inst.inst_opcode = DLOADBYTES /\ inst.inst_operands = [dst;off;sz] /\
-  (!v. ld_owned_selection E (FLOOKUP AG v) (FLOOKUP BH v)) ==>
-  ld_op_prov BH off = NONE
-Proof
-  cheat
 QED
 
 (* Local backward production: source success is produced by the memory lemma,

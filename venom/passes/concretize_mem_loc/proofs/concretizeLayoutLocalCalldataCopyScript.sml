@@ -45,18 +45,6 @@ Proof
   fs[relocation_env_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997960 and 1998829
-Proof
-  rpt strip_tac >> spose_not_then assume_tac >>
-  `v IN fn_pv P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
-  gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
-      mem_write_ops_def, mem_read_ops_def] >>
-  first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
-  Cases_on `opd = Var v` >> Cases_on `ops = Var v` >>
-  Cases_on `opn = Var v` >> gvs[]
-QED
-*)
 Theorem calldatacopy_scalar_origin_free[local]:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [CALLDATACOPY;CODECOPY;DLOADBYTES;RETURNDATACOPY] /\ inst.inst_operands = [opd;ops;opn] /\
@@ -64,7 +52,15 @@ Theorem calldatacopy_scalar_origin_free[local]:
   MEM op [ops;opn] ==>
   !v. op = Var v ==> FLOOKUP rv v = NONE
 Proof
-  cheat
+  rpt strip_tac >> spose_not_then assume_tac >>
+  `v IN fn_pv P fn` by metis_tac[] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >> CCONTR_TAC >> fs[MEM]) >>
+  gvs[ptr_use_ok_def, is_pointer_preserving_op_def,
+      mem_write_ops_def, mem_read_ops_def] >>
+  first_x_assum (qspec_then `v` mp_tac) >> simp[] >>
+  Cases_on `opd = Var v` >> Cases_on `ops = Var v` >>
+  Cases_on `opn = Var v` >> gvs[]
 QED
 
 Theorem calldatacopy_scalar_agreement:

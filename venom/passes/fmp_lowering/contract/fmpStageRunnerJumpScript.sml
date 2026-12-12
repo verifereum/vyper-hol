@@ -43,7 +43,7 @@ Proof
   drule_all ld_terminating_run_entry >> strip_tac >>
   drule_all_then
     (qx_choosel_then [`u`,`n`,`t1`,`next_lo`,`bt`] (MAP_EVERY assume_tac o CONJUNCTS))
-    (unw fmp_stage_block_entry) >>
+    (unw fmp_stage_block_entry_prefix) >>
   `frame_reachable vs C stk PG (entry_prov fn (jump_to lbl sb) G)
      (entry_taint_vars fn (jump_to lbl sb) tn) fn i s1` by
     (irule frame_reachable_block >> simp[] >>
@@ -57,7 +57,7 @@ Proof
   qexistsl_tac [`s1`,`i`,`entry_prov fn (jump_to lbl sb) G`,
     `entry_taint_vars fn (jump_to lbl sb) tn`,`sm`,`next_lo`,`u`,`n`,`t1`,`bt`] >>
   simp[jump_to_def] >> gen_tac >>
-  (qpat_x_assum `n = 0 \/ _` strip_assume_tac
+  (qpat_x_assum `n = 0 \/ u.vs_inst_idx + n < LENGTH bt.bb_instructions` strip_assume_tac
    >- (qpat_x_assum `n = 0` SUBST_ALL_TAC >>
        qpat_assum `!kf. fmp_target_run kf _ _ _ 0 _`
          (qspec_then `m` (SUBST1_TAC o MATCH_MP fmp_target_run_zero)) >>

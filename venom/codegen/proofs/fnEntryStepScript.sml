@@ -28,19 +28,6 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt strip_tac >>
-  drule generate_context_plan_access_bounded >>
-  simp[listTheory.EVERY_MEM] >> strip_tac >>
-  drule generate_context_plan_spill_gap >> strip_tac >>
-  `region_spill_access r off` by
-    simp[region_spill_access_def] >>
-  `off + 32 <= r.sr_spill_end` by metis_tac[] >>
-  qpat_x_assum `!r. MEM r _ ==> _ /\ _` (drule_then strip_assume_tac) >>
-  decide_tac
-QED
-*)
 Theorem entry_step_spill_bound:
   !ctx cp r lbl param_ops body_ops tail.
   generate_context_plan ctx = SOME cp /\ MEM r cp.cp_regions /\

@@ -10,12 +10,6 @@ Proof
   metis_tac[o1_fn_shape_def, fn_shape_ok_def, opaque_use_ok_retpc_use]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1995101 proof
-Proof
-  strip_tac >> drule_all o1_retpc_operand_use >>
-  gvs[retpc_use_ok_def, fn_ptr_ok_def] >> metis_tac[]
-QED
-*)
 Theorem disciplined_retpc_operand_use:
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   retpc_var fn v /\ MEM (Var v) inst.inst_operands ==>
@@ -23,7 +17,10 @@ Theorem disciplined_retpc_operand_use:
   (inst.inst_opcode = RET /\
    ?front. inst.inst_operands = front ++ [Var v] /\ ~MEM (Var v) front)
 Proof
-  cheat
+  strip_tac >> drule_all o1_retpc_operand_use >>
+  simp[retpc_use_ok_def] >> strip_tac >> gvs[] >>
+  `inst.inst_opcode <> SETFMP` by fs[] >>
+  drule_all fn_ptr_ok_non_setfmp >> simp[]
 QED
 
 Theorem retpc_excluded_from_return_front:

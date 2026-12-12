@@ -158,7 +158,13 @@ QED
 
 (* The paired source state gives the target's free-memory-pointer fields
    and DALLOCA's no-wrap bound. *)
-(* TEMPORARILY CHEATED - scratch break count, job 1999895 proof
+Theorem ptr_paired_target_static_fields[local]:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  o1_ctx_shape C /\ mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
+  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
+  w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp /\
+  dalloca_no_wrap at.po_inst at.po_state
 Proof
   strip_tac >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
@@ -206,7 +212,8 @@ Resume ptr_paired_target_static_fields[dalloca]:
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (fs[EVERY_MEM, fn_ptr_ok_def] >> metis_tac[]) >>
+    (`fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+     irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >>
      metis_tac[]) >>
@@ -238,17 +245,6 @@ Resume ptr_paired_target_static_fields[dalloca]:
 QED
 
 Finalise ptr_paired_target_static_fields[local]
-*)
-Theorem ptr_paired_target_static_fields[local]:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
-  w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp /\
-  dalloca_no_wrap at.po_inst at.po_state
-Proof
-  cheat
-QED
 
 Theorem ptr_paired_coverage_static_mem_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

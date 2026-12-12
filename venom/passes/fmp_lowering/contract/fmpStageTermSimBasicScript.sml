@@ -41,17 +41,6 @@ Proof
    qexists_tac `tn` >> simp[])
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    (rpt strip_tac >>
-     `opaque_use_ok fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
-     gvs[] >> drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  `inst.inst_opcode <> PHI` by simp[] >>
-  metis_tac[fmp_stage_operand]
-QED
-*)
 Theorem basic_revert_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -60,7 +49,13 @@ Theorem basic_revert_operand[local]:
   eval_operand op s = SOME x ==>
   ?y. eval_operand op t = SOME y
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    (rpt strip_tac >>
+     `opaque_use_ok fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+     gvs[] >> drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by simp[] >>
+  metis_tac[fmp_stage_operand]
 QED
 
 Theorem fmp_stage_basic_result:

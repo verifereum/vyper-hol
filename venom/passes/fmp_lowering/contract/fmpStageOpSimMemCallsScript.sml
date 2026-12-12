@@ -8,23 +8,6 @@ Ancestors
   venomExecSemantics venomCallOracleDefs extCallOracle venomState venomInst
   memLocDefs pointerConfinedDefs words finite_map pred_set list
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999798 proof
-Proof
-  strip_tac >>
-  `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
-   (?P. EVERY (fn_static_ptr_ok P) C.ctx_functions) /\ taint_ok fn tn inst s` by
-    metis_tac[fmp_stage_frame_facts] >>
-  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    fs[EVERY_MEM, fn_static_ptr_ok_def] >>
-  `op_prov G op = NONE` by
-    (Cases_on `op` >> simp[op_prov_def] >>
-     rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
-     `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-     gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def] >> metis_tac[]) >>
-  simp[] >> fs[taint_ok_def] >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem fmp_mem_external_scalar_clean:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -35,7 +18,20 @@ Theorem fmp_mem_external_scalar_clean:
       ops.iao_ofst <> op) ==>
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
+   (?P. EVERY (fn_static_ptr_ok P) C.ctx_functions) /\ taint_ok fn tn inst s` by
+    metis_tac[fmp_stage_frame_facts] >>
+  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    metis_tac[fmp_static_use_retained, EVERY_MEM] >>
+  `op_prov G op = NONE` by
+    (Cases_on `op` >> simp[op_prov_def] >>
+     rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
+     `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
+     gvs[ptr_use_static_ok_def, is_pointer_preserving_op_def] >> metis_tac[]) >>
+  simp[] >> fs[taint_ok_def] >> gvs[] >> metis_tac[]
 QED
 
 Theorem fmp_mem_external_scalar:
@@ -50,6 +46,7 @@ Theorem fmp_mem_external_scalar:
   eval_operand op t = SOME x
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by
     metis_tac[fmp_mem_external_scalar_clean] >>
   `inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by

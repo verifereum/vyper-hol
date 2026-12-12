@@ -14,39 +14,6 @@ Proof
   simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, repeated tactic timeout in jobs 1997779 and 1997889
-Proof
-  strip_tac >>
-  `MEM fn CS.ctx_functions` by
-    (drule_all ld_annotated_fn_member >> simp[]) >>
-  `MEM inst (fn_insts fn)` by
-    (drule ld_annotated_active_inst >>
-     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-     metis_tac[EL_MEM]) >>
-  `fn_ptr_ok P fn` by metis_tac[] >>
-  `ptr_use_ok P (fn_pv P fn) inst` by metis_tac[fn_ptr_ok_def] >>
-  `!v. off = Var v ==> v NOTIN fn_pv P fn` by
-    metis_tac[ld_load_offset_not_pointer] >>
-  `ld_op_prov AG off = NONE` by metis_tac[ld_annotated_scalar_prov] >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
-  `op_taint tn off = {}` by
-    (drule ld_taint_operand_clean >> simp[]) >>
-  `!v. off = Var v ==> v <> av` by metis_tac[] >>
-  `?x y. eval_operand off t0 = SOME x /\
-         eval_operand (Label "code_end") t0 = SOME y` by
-    (drule_all ld_load_prefix_exists >>
-     disch_then (qspecl_then [`un`,`t0`,`CT`]
-       (fn th => rewrite_tac[GSYM th])) >>
-     goal_assum (drule_at Any)) >>
-  `eval_operand off s = SOME x` by
-    (drule_all ld_owned_operand_clean >> simp[]) >>
-  `w2n x + (LENGTH s.vs_code - LENGTH s.vs_data_section) < dimword(:256)` by
-    (qpat_assum `dload_offset_ok CS fn inst s`
-       (qspecl_then [`off`,`x`] mp_tac o REWRITE_RULE [dload_offset_ok_def]) >>
-     simp[]) >>
-  drule_all ld_load_completed_owned >> simp[]
-QED
-*)
 Theorem ld_reachable_load_owned:
   inst.inst_opcode = DLOAD /\ inst.inst_operands = [off] /\
   inst.inst_outputs = [out] /\
@@ -71,5 +38,34 @@ Theorem ld_reachable_load_owned:
       (ld_set_prov (ld_set_prov AH [bv] NONE) [out] NONE)
       (step_taint inst s z tn) u z t
 Proof
-  cheat
+  strip_tac >>
+  `MEM fn CS.ctx_functions` by
+    (drule_all ld_annotated_fn_member >> simp[]) >>
+  `MEM inst (fn_insts fn)` by
+    (drule ld_annotated_active_inst >>
+     simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
+     metis_tac[EL_MEM]) >>
+  `fn_ptr_ok P fn` by metis_tac[] >>
+  `ptr_use_ok P (fn_pv P fn) inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
+  `!v. off = Var v ==> v NOTIN fn_pv P fn` by
+    metis_tac[ld_load_offset_not_pointer] >>
+  `ld_op_prov AG off = NONE` by metis_tac[ld_annotated_scalar_prov] >>
+  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `op_taint tn off = {}` by
+    (drule ld_taint_operand_clean >> simp[]) >>
+  `!v. off = Var v ==> v <> av` by metis_tac[] >>
+  `?x y. eval_operand off t0 = SOME x /\
+         eval_operand (Label "code_end") t0 = SOME y` by
+    (drule_all ld_load_prefix_exists >>
+     disch_then (qspecl_then [`un`,`t0`,`CT`]
+       (fn th => rewrite_tac[GSYM th])) >>
+     goal_assum (drule_at Any)) >>
+  `eval_operand off s = SOME x` by
+    (drule_all ld_owned_operand_clean >> simp[]) >>
+  `w2n x + (LENGTH s.vs_code - LENGTH s.vs_data_section) < dimword(:256)` by
+    (qpat_assum `dload_offset_ok CS fn inst s`
+       (qspecl_then [`off`,`x`] mp_tac o REWRITE_RULE [dload_offset_ok_def]) >>
+     simp[]) >>
+  drule_all ld_load_completed_owned >> simp[]
 QED

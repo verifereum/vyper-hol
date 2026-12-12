@@ -1,61 +1,49 @@
 (* Static ABI and actual callee entry at a restored bounded INVOKE. *)
 Theory gasFocusFmpCutInvokePush
 Ancestors fmpStageCallArity[qualified] contextActiveInstProps
-  gasFocusFmpCutInvokeSite fmpStageFmpStepsInvokePosition
+  gasFocusFmpCutInvokeSite gasFocusFmpStagePin fmpStageFmpStepsInvokePosition
   fmpStageFmpStepsCallAbi fmpStageRel fmpLowerDefs fmpAnalysisDefs
   fmpAnalysisProps fcgBridge fcgDefs concretizeStageLookup fmpStepBridge
   venomPassSchedule venomFnScheduleRunner venomFnScheduleRunnerProps
   dftGasToListReachBoundary venomInstIdsProps venomExecProofs
   venomInst venomExecSemantics venomWf o1PassContract unitShapeDefs
   fmpStageOpBase fmpStageFmpStepsCallArgs fmpStageFmpStepsCallEntry
+  fmpStageFmpStepsCallAnalysis
   fmpStageFmpStepsCallPush ptrDiscipline o1LowerDloadJointInternalEffects
   tupleLoadProps venomState fmpStepLayout makeSsaCurrentLiveTransport
   fmpEntryRootPhase fmpReclaimDefs
+  fmpRestoreErase fmpRestoreEraseShape fmpRestoreEraseProps
   o1MakeSsaRows o1ContractMakeSsaReplay o1ContractSimplifyCfg
   o1ContractSimplifyCfgParams o1ContractSue o1ContractSueStep o1DftStep
   o1ContractCfgNorm o1ContractCfgNormStep
   finite_map list words arithmetic
   fmpStageFmpStepsCallMatch[qualified,ignore_grammar]
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  simp[fmp_stage_lowered_def] >> rpt strip_tac >>
-  `fmp_lower_input infos ctx fn` by
-    gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
-  `fmp_lower_inst_shape infos ctx ivk` by
-    (fs[fmp_lower_input_def, fmp_lower_blocks_shape_def,
-        fmp_lower_insts_shape_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
-     metis_tac[]) >>
-  `IS_SOME (fmp_resolve_invoke infos ctx ivk)` by
-    gvs[fmp_lower_inst_shape_def] >>
-  Cases_on `fmp_resolve_invoke infos ctx ivk` >> gvs[] >>
-  PairCases_on `x` >> simp[] >>
-  metis_tac[fmp_lower_input_def, lookup_function_MEM]
-QED
-*)
 Theorem selected_invoke_resolves[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE /\
   MEM ivk (fn_insts fn) /\ ivk.inst_opcode = INVOKE ==>
-  ?callee info args. fmp_resolve_invoke infos ctx ivk = SOME (callee,info,args) /\
+  ?callee info args. fmp_resolve_invoke infos (strip_ctx_dalloca_restores ctx) ivk = SOME (callee,info,args) /\
     MEM fn ctx.ctx_functions
 Proof
-  cheat
+  strip_tac >>
+  qabbrev_tac `efn = strip_dalloca_restores fn` >>
+  qabbrev_tac `ectx = strip_ctx_dalloca_restores ctx` >>
+  `efn.fn_fmp_signature = NONE` by simp[Abbr `efn`, strip_dalloca_restores_def] >>
+  `MEM ivk (fn_insts efn)` by
+    simp[Abbr `efn`, strip_dalloca_restores_insts, MEM_FILTER] >>
+  fs[fmp_stage_lowered_def] >>
+  `fmp_lower_input infos ectx efn` by
+    gvs[fmp_lower_function_with_info_def, AllCaseEqs()] >>
+  `fmp_lower_inst_shape infos ectx ivk` by
+    (fs[fmp_lower_input_def, fmp_lower_blocks_shape_def,
+        fmp_lower_insts_shape_def, fn_insts_def, fn_insts_blocks_MEM, EVERY_MEM] >>
+     metis_tac[]) >>
+  `IS_SOME (fmp_resolve_invoke infos ectx ivk)` by gvs[fmp_lower_inst_shape_def] >>
+  Cases_on `fmp_resolve_invoke infos ectx ivk` >> gvs[] >>
+  PairCases_on `x` >> simp[] >>
+  metis_tac[lookup_function_MEM]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `analyze_fmp_context ctx = SOME infos` by fs[fmp_stage_lowered_def] >>
-  drule analyze_fmp_context_valid >> simp[fmp_info_valid_def] >> strip_tac >>
-  first_x_assum drule_all >> strip_tac >>
-  `MEM nm targets` by
-    (gvs[fmp_function_targets_def, AllCaseEqs()] >>
-     metis_tac[fmpStageFmpStepsCallMatchTheory.call_collect_member]) >>
-  drule fmp_join_target_info_needs_iff >> strip_tac >>
-  `info.fi_needs_fmp` by metis_tac[] >>
-  drule_all fmp_stage_root_exists >> strip_tac >> simp[]
-QED
-*)
 Theorem selected_invoke_needs_root[local]:
   fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE /\
   MEM fn ctx.ctx_functions /\ MEM ivk (fn_insts fn) /\
@@ -63,7 +51,28 @@ Theorem selected_invoke_needs_root[local]:
   FLOOKUP infos nm = SOME ci /\ ci.fi_needs_fmp ==>
   IS_SOME (fmp_stage_root infos ctx fn)
 Proof
-  cheat
+  strip_tac >>
+  `analyze_fmp_context (strip_ctx_dalloca_restores ctx) = SOME infos` by
+    fs[fmp_stage_lowered_def] >>
+  `MEM (strip_dalloca_restores fn) (strip_ctx_dalloca_restores ctx).ctx_functions` by
+    (simp[strip_ctx_dalloca_restores_def, MEM_MAP] >> metis_tac[]) >>
+  `(strip_dalloca_restores fn).fn_fmp_signature = NONE /\
+    MEM ivk (fn_insts (strip_dalloca_restores fn))` by
+    simp[strip_dalloca_restores_def, strip_dalloca_restores_insts, MEM_FILTER] >>
+  drule analyze_fmp_context_valid >> simp[fmp_info_valid_def] >> strip_tac >>
+  `?targets info.
+    fmp_function_targets (strip_ctx_dalloca_restores ctx) (strip_dalloca_restores fn) = SOME targets /\
+    FLOOKUP infos (strip_dalloca_restores fn).fn_name = SOME info /\
+    fmp_join_target_info infos targets (fmp_direct_info (strip_dalloca_restores fn)) = SOME info` by
+    metis_tac[] >>
+  `MEM nm targets` by
+    (gvs[fmp_function_targets_def, AllCaseEqs()] >>
+     metis_tac[fmpStageFmpStepsCallMatchTheory.call_collect_member]) >>
+  drule fmp_join_target_info_needs_iff >> strip_tac >>
+  `fn.fn_name = (strip_dalloca_restores fn).fn_name` by simp[strip_dalloca_restores_def] >>
+  `info.fi_needs_fmp` by metis_tac[] >>
+  `FLOOKUP infos fn.fn_name = SOME info` by metis_tac[] >>
+  drule_all fmp_stage_root_exists >> strip_tac >> simp[]
 QED
 
 (* Compare lowering witnesses by their selected instruction, not their
@@ -73,7 +82,7 @@ Theorem selected_invoke_lowering[local]:
   fn_inst_ids_distinct fn' /\ active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
   MEM j (fn_insts fn') /\ j.inst_id = ivk.inst_id ==>
   (fmp_stage_root infos ctx fn = NONE /\ j = ivk) \/
-  ?sp sp'. fmp_lower_inst infos ctx runner sp ivk = SOME ([j],sp')
+  ?sp sp'. fmp_lower_inst infos (strip_ctx_dalloca_restores ctx) runner sp ivk = SOME ([j],sp')
 Proof
   strip_tac >> drule_all active_inst_lookup_distinct >>
   simp[get_instruction_def, AllCaseEqs()] >> strip_tac >>
@@ -103,7 +112,7 @@ Theorem selected_invoke_decode[local]:
   MEM ivk (fn_insts fn) /\ ivk.inst_opcode = INVOKE /\
   decode_invoke ivk = SOME (nm,ops) /\
   ((fmp_stage_root infos ctx fn = NONE /\ j = ivk) \/
-   (?sp sp'. fmp_lower_inst infos ctx runner sp ivk = SOME ([j],sp'))) ==>
+   (?sp sp'. fmp_lower_inst infos (strip_ctx_dalloca_restores ctx) runner sp ivk = SOME ([j],sp'))) ==>
   ?callee sig.
     lookup_function nm ctx.ctx_functions = SOME callee /\
     callee.fn_fmp_signature = SOME sig /\
@@ -121,7 +130,18 @@ Proof
      >- (qexistsl [`fmp_info_of_signature sig`,`ivk`,`name`,`args`] >>
          simp[fmp_info_of_signature_def, decode_invoke_def]) >>
      metis_tac[]) >>
-  qexistsl [`callee`,`sig`] >> gvs[] >>
+  `lookup_function name (strip_ctx_dalloca_restores ctx).ctx_functions =
+    OPTION_MAP strip_dalloca_restores (lookup_function name ctx.ctx_functions)` by
+    simp[NoAsms, strip_ctx_dalloca_restores_def, lookup_function_map, strip_dalloca_restores_def] >>
+  `?raw. lookup_function name ctx.ctx_functions = SOME raw /\
+     callee = strip_dalloca_restores raw` by
+    (Cases_on `lookup_function name ctx.ctx_functions` >> gvs[]) >>
+  `raw.fn_fmp_signature = SOME sig` by
+    gvs[strip_dalloca_restores_def] >>
+  `fn_user_param_insts callee = fn_user_param_insts raw` by
+    simp[fmp_strip_user_params] >>
+  qexistsl_tac [`raw`,`sig`] >> gvs[decode_invoke_def] >>
+  (Cases_on `sig.fms_has_fmp_param` >> gvs[]) >>
   drule_all fmp_lower_invoke_inst >> strip_tac >>
   gvs[decode_invoke_def, fmp_info_of_signature_def] >>
   metis_tac[lookup_function_name]
@@ -188,7 +208,20 @@ QED
 
 (* The sealed-callee signature in the scheduled caller's view determines
    the ABI of the actual C4 callee, even if the frame used another view. *)
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem selected_invoke_scheduled_abi[local]:
+  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
+    (o1_walk_view rpolicy 3) C3 C4 /\
+  lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
+  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
+  lookup_function nm C4.ctx_functions = SOME callee' /\
+  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn' /\
+  fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\ active_inst fn ivk s /\
+  MEM ivk (fn_insts fn) /\ ivk.inst_opcode = INVOKE /\
+  decode_invoke ivk = SOME (nm,ops) /\
+  MEM j (fn_insts fn') /\ j.inst_id = ivk.inst_id ==>
+  ?sig runner. callee'.fn_fmp_signature = SOME sig /\
+    decode_invoke j = SOME (nm,ops ++ if sig.fms_has_fmp_param then [Var runner] else []) /\
+    LENGTH ops = LENGTH (fn_user_param_insts callee')
 Proof
   strip_tac >>
   `?observed sp out. fn_pass_step rpolicy (CFP_Simple VP_FmpLowering) observed sp fn out /\
@@ -198,6 +231,7 @@ Proof
     (`ir_supply_covers_fn sp fn` by
        (irule ir_supply_covers_unit_member >> qexists `observed` >>
         gvs[fn_pass_step_def] >> metis_tac[lookup_unique_function_member]) >>
+     drule fmp_fn_pass_step_lookup >> strip_tac >>
      drule fmp_fn_pass_step_result >> strip_tac >>
      gvs[fmp_lower_function_def, AllCaseEqs(), fmp_stage_lowered_def] >>
      metis_tac[]) >>
@@ -216,45 +250,8 @@ Proof
   drule fmpStageCallArityTheory.o1_walk_suffix_user_param_count >> strip_tac >>
   qexistsl [`sig`,`runner`] >> gvs[]
 QED
-*)
-Theorem selected_invoke_scheduled_abi[local]:
-  ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
-    (o1_walk_view rpolicy 3) C3 C4 /\
-  lookup_function fn.fn_name C3.ctx_functions = SOME fn /\
-  lookup_function fn.fn_name C4.ctx_functions = SOME fn' /\
-  lookup_function nm C4.ctx_functions = SOME callee' /\
-  ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn' /\
-  fn.fn_fmp_signature = NONE /\ active_inst fn ivk s /\
-  MEM ivk (fn_insts fn) /\ ivk.inst_opcode = INVOKE /\
-  decode_invoke ivk = SOME (nm,ops) /\
-  MEM j (fn_insts fn') /\ j.inst_id = ivk.inst_id ==>
-  ?sig runner. callee'.fn_fmp_signature = SOME sig /\
-    decode_invoke j = SOME (nm,ops ++ if sig.fms_has_fmp_param then [Var runner] else []) /\
-    LENGTH ops = LENGTH (fn_user_param_insts callee')
-Proof
-  cheat
-QED
 
 (* Compare the two decoded suffix lengths to recover the actual ABI bit. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
-  `LENGTH (fn_user_param_insts callee') = LENGTH (fn_user_param_insts callee)` by
-    (qpat_assum `lookup_function nm C3.ctx_functions = SOME callee`
-       (mp_then (Pos (el 2)) mp_tac ctx_pass_stage_lookup) >>
-     disch_then drule >> simp[] >> strip_tac >>
-     drule fmp_fn_pass_step_result >> strip_tac >>
-     drule fmp_lower_function_user_param_count >> gvs[]) >>
-  drule_all selected_invoke_frame_decode >>
-  disch_then (qx_choose_then `r` (qx_choose_then `has` strip_assume_tac)) >>
-  drule_all selected_invoke_scheduled_abi >> strip_tac >>
-  drule_all fmp_call_lowered_signature_root >> strip_tac >> gvs[] >>
-  `has <=> IS_SOME (fmp_stage_root ci cc callee)` by
-    (Cases_on `has` >> Cases_on `IS_SOME (fmp_stage_root ci cc callee)` >> gvs[]) >>
-  qexists `r` >> gvs[]
-QED
-*)
 Theorem selected_invoke_abi[local]:
   fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tv s t /\
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
@@ -275,10 +272,39 @@ Theorem selected_invoke_abi[local]:
     (IS_SOME (fmp_stage_root ci cc callee) ==> lookup_var r t = SOME (n2w lo)) /\
     LENGTH ops = LENGTH (fn_user_param_insts callee)
 Proof
-  cheat
+  strip_tac >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `LENGTH (fn_user_param_insts callee') = LENGTH (fn_user_param_insts callee)` by
+    (qpat_assum `lookup_function nm C3.ctx_functions = SOME callee`
+       (mp_then (Pos (el 2)) mp_tac ctx_pass_stage_lookup) >>
+     disch_then drule >> simp[] >> strip_tac >>
+     drule fmp_fn_pass_step_result >> strip_tac >>
+     drule fmp_lower_function_user_param_count >> gvs[]) >>
+  drule_all selected_invoke_frame_decode >>
+  disch_then (qx_choose_then `r` (qx_choose_then `has` strip_assume_tac)) >>
+  `pre_fmp_syntax_ok fn` by
+    (qpat_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE bool_ss [fmp_frame_rel_def, LET_THM]) >>
+     qpat_assum `fmp_stage_lowered _ _ _ fn fn'`
+       (strip_assume_tac o SIMP_RULE bool_ss [fmp_stage_lowered_def, LET_THM]) >>
+     first_assum ACCEPT_TAC) >>
+  drule_all selected_invoke_scheduled_abi >> strip_tac >>
+  drule_all fmp_call_lowered_signature_root >> strip_tac >> gvs[] >>
+  `has <=> IS_SOME (fmp_stage_root ci cc callee)` by
+    (Cases_on `has` >> Cases_on `IS_SOME (fmp_stage_root ci cc callee)` >> gvs[]) >>
+  qexists `r` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem selected_invoke_arguments[local]:
+  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
+  active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
+  ivk.inst_operands = Label nm :: ops /\ taint_ok fn tn ivk s /\
+  eval_operands ops s = SOME args /\
+  fmp_stage_rel D C4 sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>
+  ?ys. eval_operands ops t = SOME ys /\ LENGTH ys = LENGTH args /\
+    LENGTH args = LENGTH ops /\
+    (!k. k < LENGTH args ==>
+       fmp_value_rel sm (EL k (MAP (op_prov G) ops)) {} (EL k args) (EL k ys))
 Proof
   strip_tac >>
   `!op x. MEM op ops /\ eval_operand op s = SOME x ==>
@@ -291,6 +317,7 @@ Proof
           metis_tac[opaque_use_ok_retpc_use, active_inst_mem_fn_insts] >>
         gvs[retpc_use_ok_def]) >>
      drule_all taint_ok_invoke_operand >> strip_tac >>
+     `ivk.inst_opcode <> SETFMP` by simp[] >>
      drule_all fmp_stage_operand_point >> simp[]) >>
   `EVERY (\op. IS_SOME (eval_operand op s)) ops` by
     metis_tac[ld_eval_operands_defined, optionTheory.IS_SOME_DEF] >>
@@ -308,20 +335,6 @@ Proof
     metis_tac[eval_operands_index] >>
   metis_tac[EL_MEM, optionTheory.SOME_11]
 QED
-*)
-Theorem selected_invoke_arguments[local]:
-  wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
-  active_inst fn ivk s /\ ivk.inst_opcode = INVOKE /\
-  ivk.inst_operands = Label nm :: ops /\ taint_ok fn tn ivk s /\
-  eval_operands ops s = SOME args /\
-  fmp_stage_rel D C4 sm fmp0 raw0 eom T stk PG G tn fn s lo t ts ==>
-  ?ys. eval_operands ops t = SOME ys /\ LENGTH ys = LENGTH args /\
-    LENGTH args = LENGTH ops /\
-    (!k. k < LENGTH args ==>
-       fmp_value_rel sm (EL k (MAP (op_prov G) ops)) {} (EL k args) (EL k ys))
-Proof
-  cheat
-QED
 
 (* Enter with independently evaluated argument lists. Only the appended
    runner word, if present, is fixed by the target ABI. *)
@@ -329,6 +342,8 @@ Theorem selected_invoke_entry[local]:
   fmp_stage_rel D C4 sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
   lookup_function callee.fn_name C4.ctx_functions = SOME callee' /\
   fmp_stage_lowered ci cc cr callee callee' /\ ~fn_is_context_entry cc callee /\
+  (!ii cc rr rl rp. fmp_stage_lowered ii cc rr callee callee' /\
+     fmp_stage_root ii cc callee = SOME (rl,rp) ==> ~fn_is_context_entry cc callee) /\
   wf_function callee /\ first_block_no_phi callee /\ ~s.vs_halted /\
   setup_callee callee args s = SOME cs /\ enters_block callee cs s1 /\
   LENGTH args = LENGTH (fn_user_param_insts callee) /\
@@ -374,46 +389,18 @@ Proof
      goal_assum $ drule_at Any >> simp[] >>
      qhdtm_assum `fmp_stage_lowered` (irule_at Any) >>
      goal_assum $ drule_at Any >> simp[]) >>
-  qexistsl [`ys ++ zs`,`ct`] >> simp[] >> irule fmp_stage_call_push >>
-  `s1 = cs` by metis_tac[fmp_call_setup_entry] >>
-  `~t.vs_halted` by fs[fmp_stage_rel_def] >>
-  gvs[setup_callee_def]
+  `s1 = cs /\ fn_entry_label callee = SOME s1.vs_current_bb /\ s1.vs_inst_idx = 0` by
+    metis_tac[fmp_call_setup_entry] >>
+  `fmp_stage_rel D C4 sm fmp0 raw0 eom F
+      (<|cf_fn := fn; cf_inst := ivk; cf_state := s;
+         cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+      (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY)
+      callee s1 lo ct ((t,lo)::ts)` by
+    (irule fmp_stage_call_push >>
+     `~t.vs_halted` by fs[fmp_stage_rel_def] >> gvs[setup_callee_def]) >>
+  qexistsl [`ys ++ zs`,`ct`] >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all focus_fmp_cut_invoke_saved_site >> strip_tac >>
-  rename1 `active_inst fn' ivk' t` >>
-  rename1 `lookup_function nm C4.ctx_functions = SOME callee'` >>
-  rename1 `fmp_stage_lowered ci cc cr callee callee'` >>
-  `MEM fn C3.ctx_functions /\ MEM callee C3.ctx_functions /\
-   MEM fn' C4.ctx_functions /\ callee.fn_name = nm` by
-    metis_tac[lookup_function_MEM, lookup_function_name] >>
-  `wf_function fn /\ wf_function fn' /\ wf_function callee /\
-   first_block_no_phi callee /\ opaque_use_ok fn` by
-    (fs[o1_ctx_shape_def,EVERY_MEM] >> metis_tac[o1_fn_shape_def,fn_shape_ok_def]) >>
-  `make_ssa_input_ok fn` by
-    (fs[o1_pre_def, EVERY_MEM] >> metis_tac[o1_fn_row_def, DECIDE ``3 <= 4``]) >>
-  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
-  `ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn'` by
-    (fs[wf_function_def, o1_ctx_shape_def, fn_inst_ids_distinct_def] >>
-     metis_tac[allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn]) >>
-  `MEM ivk (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
-     (fmp_frame_lo fmp0 ts) lo T fn fn' PG G tn.t_var s t` by
-    (fs[fmp_stage_rel_def] >> metis_tac[optionTheory.SOME_11]) >>
-  `~fn_is_context_entry cc callee` by simp[] >>
-  drule_all selected_invoke_abi >> strip_tac >>
-  `ivk.inst_operands = Label nm :: ops` by gvs[decode_invoke_def,AllCaseEqs()] >>
-  drule_all selected_invoke_arguments >> strip_tac >>
-  `LENGTH args = LENGTH (fn_user_param_insts callee)` by simp[] >>
-  `lookup_function callee.fn_name C4.ctx_functions = SOME callee'` by simp[] >>
-  drule_all selected_invoke_entry >> disch_then (qspec_then `ivk` strip_assume_tac) >>
-  conj_tac >- simp[] >>
-  qexistsl [`fn'`,`bb`,`bb'`,`ivk'`,`infos`,`ctx`,`runner`,`callee'`,`ci`,`cc`,`cr`,
-            `extra`,`r`,`args'`,`cs'`,`cs'`] >> simp[]
-QED
-*)
 Theorem focus_fmp_cut_invoke_push:
   ctx_pass_stage rpolicy (CFP_Simple VP_FmpLowering)
     (o1_walk_view rpolicy 3) C3 C4 /\
@@ -457,5 +444,47 @@ Theorem focus_fmp_cut_invoke_push:
       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY)
       callee s1 lo t1 ((t,lo)::ts)
 Proof
-  cheat
+  strip_tac >> drule_all focus_fmp_cut_invoke_saved_site >> strip_tac >>
+  rename1 `active_inst fn' ivk' t` >>
+  rename1 `lookup_function nm C4.ctx_functions = SOME callee'` >>
+  rename1 `fmp_stage_lowered ci cc cr callee callee'` >>
+  `MEM fn C3.ctx_functions /\ MEM callee C3.ctx_functions /\
+   MEM fn' C4.ctx_functions /\ callee.fn_name = nm` by
+    metis_tac[lookup_function_MEM, lookup_function_name] >>
+  `wf_function fn /\ wf_function fn' /\ wf_function callee /\
+   first_block_no_phi callee /\ opaque_use_ok fn` by
+    (fs[o1_ctx_shape_def,EVERY_MEM] >> metis_tac[o1_fn_shape_def,fn_shape_ok_def]) >>
+  `make_ssa_input_ok fn` by
+    (fs[o1_pre_def, EVERY_MEM] >> metis_tac[o1_fn_row_def, DECIDE ``3 <= 4``]) >>
+  `all_reachable fn` by fs[make_ssa_input_ok_def] >>
+  `ALL_DISTINCT (fn_labels fn) /\ fn_inst_ids_distinct fn'` by
+    (fs[wf_function_def, o1_ctx_shape_def, fn_inst_ids_distinct_def] >>
+     metis_tac[allocaFrontierBoundTheory.ctx_inst_ids_distinct_fn]) >>
+  `MEM ivk (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `fmp_frame_rel sm fmp0 raw0 (fmp_frame_base raw0 stk)
+     (fmp_frame_lo fmp0 ts) lo T fn fn' PG G tn.t_var s t` by
+    (fs[fmp_stage_rel_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `~fn_is_context_entry cc callee` by simp[] >>
+  drule_all selected_invoke_abi >> strip_tac >>
+  `ivk.inst_operands = Label nm :: ops` by gvs[decode_invoke_def,AllCaseEqs()] >>
+  drule_all selected_invoke_arguments >> strip_tac >>
+  `LENGTH args = LENGTH (fn_user_param_insts callee)` by simp[] >>
+  `lookup_function callee.fn_name C4.ctx_functions = SOME callee'` by simp[] >>
+  `IS_SOME (fmp_stage_root ci cc callee) ==> lo <= w2n s.vs_fmp` by
+    (strip_tac >>
+     `fn_inst_wf fn` by fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
+     `extra <> []` by fs[] >>
+     irule fmpStageFmpStepsCallMatchTheory.fmp_invoke_frontier_le >>
+     simp[] >> metis_tac[]) >>
+  `IS_SOME (fmp_stage_root ci cc callee) ==>
+     lookup_var r t = SOME (n2w lo) /\ lo <= w2n s.vs_fmp` by simp[] >>
+  `!ii cc rr rl rp. fmp_stage_lowered ii cc rr callee callee' /\
+     fmp_stage_root ii cc callee = SOME (rl,rp) ==> ~fn_is_context_entry cc callee` by
+    (drule_all (Q.INST [`fn` |-> `callee`, `name` |-> `nm`]
+       focus_fmp_selected_root_pin) >>
+     strip_tac >> gvs[] >> metis_tac[]) >>
+  drule_all selected_invoke_entry >> disch_then (qspec_then `ivk` strip_assume_tac) >>
+  conj_tac >- simp[] >>
+  qexistsl [`fn'`,`bb`,`bb'`,`ivk'`,`infos`,`ctx`,`runner`,`callee'`,`ci`,`cc`,`cr`,
+            `extra`,`r`,`args'`,`cs'`,`cs'`] >> simp[]
 QED

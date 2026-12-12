@@ -559,7 +559,7 @@ Proof
      strip_tac >>
      drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   conj_tac
-  >- (`~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ] /\
+  >- (`~MEM s.rc_inst.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
        ~is_pointer_preserving_op s.rc_inst.inst_opcode /\
        (FILTER ($= op) s.rc_inst.inst_operands = [op] ==>
          !mo. mem_read_ops s.rc_inst = SOME mo \/ mem_write_ops s.rc_inst = SOME mo ==>

@@ -146,29 +146,6 @@ Proof
   Induct >> simp[] >> PairCases_on `h` >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  strip_tac >>
-  qmatch_goalsub_abbrev_tac `FLOOKUP ls` >>
-  qabbrev_tac `raw = ml_ordered_keys fuel (bp_analyze_fuel fuel (cfg_analyze fn) fn)
-    (\name. MAP FST (callee_mems_used ctx name))
-    (\a. if context_alloca_size fn (imported_mems_used ctx fn) a = 0 then NONE
-         else SOME (context_alloca_size fn (imported_mems_used ctx fn) a))
-    [] (cfg_analyze fn) fn` >>
-  `!a l. MEM (a,l) (alloc_liveset_items_ordered raw fn ls) ==>
-    !p s. ~MEM (a,p,s) (imported_mems_used ctx fn)` by
-    (simp[alloc_liveset_items_ordered_def, MEM_MAP, ml_complete_order_mem,
-       MEM_FILTER] >> metis_tac[]) >>
-  qpat_assum `!a l. MEM (a,l) _ ==> _`
-    (strip_assume_tac o MATCH_MP (Q.INST [`esc:allocation list` |->
-       `ml_escaped_allocas (bp_analyze_fuel fuel (cfg_analyze fn) fn) fn`]
-       context_candidate_extension)) >>
-  qexists_tac `E` >>
-  conj_tac >- suspend "coverage" >>
-  conj_tac >- suspend "positions" >>
-  metis_tac[]
-QED
-*)
 Theorem context_layout_interference_extension:
   static_alloca_items fn = SOME items /\ fn_inst_ids_distinct fn /\
   fn.fn_forced_alloc_positions = FEMPTY /\

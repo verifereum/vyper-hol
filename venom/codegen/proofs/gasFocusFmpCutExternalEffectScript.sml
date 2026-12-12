@@ -322,18 +322,6 @@ Proof
 QED
 
 (* The exceptional dispatch inspects only definedness and scalar operands. *)
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >>
-  `MEM inst (fn_insts fn) /\ inst.inst_opcode <> PHI` by
-    (conj_tac >- metis_tac[active_inst_mem_fn_insts] >>
-     gvs[MEM_APPEND, MEM]) >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    (gen_tac >> disch_tac >> irule frameViewFactsTheory.ordinary_operand_not_retpc >>
-     simp[] >> qexists_tac `inst` >> gvs[MEM_APPEND, MEM]) >>
-  drule_all fmpStageOpBaseTheory.fmp_stage_operand_point >> simp[]
-QED
-*)
 Theorem cut_external_operands[local]:
   wf_function fn /\ make_ssa_input_ok fn /\ opaque_use_ok fn /\
   active_inst fn inst s /\ MEM inst.inst_opcode ^external_ops /\
@@ -342,7 +330,15 @@ Theorem cut_external_operands[local]:
   ?y. eval_operand op t = SOME y /\
       fmp_value_rel sm (op_prov G op) (op_taint tn op) x y
 Proof
-  cheat
+  strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM_APPEND, MEM] >>
+  `MEM inst (fn_insts fn) /\ inst.inst_opcode <> PHI` by
+    (conj_tac >- metis_tac[active_inst_mem_fn_insts] >>
+     gvs[MEM_APPEND, MEM]) >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    (gen_tac >> disch_tac >> irule frameViewFactsTheory.ordinary_operand_not_retpc >>
+     simp[] >> qexists_tac `inst` >> gvs[MEM_APPEND, MEM]) >>
+  drule_all fmpStageOpBaseTheory.fmp_stage_operand_point >> simp[]
 QED
 
 Theorem cut_external_scalar_clean[local]:

@@ -123,29 +123,6 @@ QED
 
 (* gen_inst_frame_sim with any-depth ownership, generated_plan_state_wf_marked and an
    address bound on spill and restore offsets. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
-  gen_tac >> strip_tac >>
-  drule_all frame_inst_local_setup >> strip_tac >>
-  `n2w cplan.cp_initial_fmp = vs.vs_initial_fmp` by
-    fs[fn_frame_inv_def] >>
-  `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` by
-    (simp[] >> rpt conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
-  fs[] >>
-  drule_all
-    (SRULE [venomMemPropsTheory.eval_operand_with_memory, operand_val_memory_update,
-      frame_view_control_fields, arithmeticTheory.ADD_COMM]
-    (Q.INST [`initial_fmp` |-> `cplan.cp_initial_fmp`,
-       `vs` |-> `frame_view fn ra vs with vs_memory := as.as_memory`,
-       `as` |-> `as with as_stack := top`] (SPEC_ALL gen_inst_ok_sim_marked_reloc))) >>
-  strip_tac >> rename1 `venom_asm_rel _ ps' _ out` >>
-  qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
-  drule_all frame_inst_local_lift >> strip_tac >>
-  qexistsl_tac [`n`, `out with as_stack := out.as_stack ++ rest`] >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem gen_inst_frame_sim_deep_reloc:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
@@ -288,29 +265,6 @@ Proof
 QED
 
 (* Count-aligned companion; the shape premise restricts only the local dispatcher. *)
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> rename1 `MEM r cplan.cp_regions` >>
-  gen_tac >> strip_tac >>
-  drule_all frame_inst_local_setup >> strip_tac >>
-  `n2w cplan.cp_initial_fmp = vs.vs_initial_fmp` by
-    fs[fn_frame_inv_def] >>
-  `~MEM inst.inst_opcode [JMP; JNZ; DJMP]` by
-    (simp[] >> rpt conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
-  fs[] >>
-  drule_all
-    (SRULE [venomMemPropsTheory.eval_operand_with_memory, operand_val_memory_update,
-      frame_view_control_fields, arithmeticTheory.ADD_COMM]
-    (Q.INST [`initial_fmp` |-> `cplan.cp_initial_fmp`,
-       `vs` |-> `frame_view fn ra vs with vs_memory := as.as_memory`,
-       `as` |-> `as with as_stack := top`] (SPEC_ALL gen_inst_ok_sim_marked_count_reloc))) >>
-  strip_tac >> rename1 `venom_asm_rel _ ps' _ out` >>
-  qpat_x_assum `o2pc = _` SUBST_ALL_TAC >>
-  drule_all frame_inst_local_lift >> strip_tac >>
-  qexists_tac `out with as_stack := out.as_stack ++ rest` >>
-  simp[] >> metis_tac[]
-QED
-*)
 Theorem gen_inst_frame_sim_deep_count_reloc:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
@@ -411,12 +365,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  irule gen_inst_frame_sim_deep_reloc >> rpt conj_tac >> goal_assum (drule_at Any) >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem gen_inst_frame_sim_deep:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.
@@ -537,12 +485,6 @@ Proof
   drule_all gen_inst_frame_sim_deep_reloc >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - v0.5.0b3 repin break count
-Proof
-  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  irule gen_inst_frame_sim_deep_count_reloc >> rpt conj_tac >> goal_assum (drule_at Any) >> gvs[] >> metis_tac[]
-QED
-*)
 Theorem gen_inst_frame_sim_deep_count:
   !fuel ctx cp lo o2pc prog liveness dfg cfg fn inst next_liveness
    is_halting next_is_term bb_label base ps vs as ops ps' r ra rest mem0.

@@ -21,19 +21,6 @@ Proof
   Cases_on `addr = Var v` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `op_taint tn op = {}` by
-    (gvs[taint_ok_def] >> metis_tac[]) >>
-  `!v. op = Var v ==> ~retpc_var fn v` by
-    (rpt strip_tac >>
-     `opaque_use_ok fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
-     gvs[] >> drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  `inst.inst_opcode <> PHI` by simp[] >>
-  metis_tac[fmp_stage_operand]
-QED
-*)
 Theorem fmp_return_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -43,21 +30,17 @@ Theorem fmp_return_operand[local]:
   ?y. eval_operand op t = SOME y /\
       fmp_value_rel sm (op_prov G op) {} x y
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `op_taint tn op = {}` by
+    (gvs[taint_ok_def] >> metis_tac[]) >>
+  `!v. op = Var v ==> ~retpc_var fn v` by
+    (rpt strip_tac >>
+     `opaque_use_ok fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+     gvs[] >> drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
+  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by simp[] >>
+  metis_tac[fmp_stage_operand]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
-Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
-  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    (fs[EVERY_MEM, fn_static_ptr_ok_def] >> metis_tac[]) >>
-  `op_prov G sz = NONE` by metis_tac[fmp_return_size_prov] >>
-  `MEM sz inst.inst_operands` by simp[] >>
-  drule_all fmp_return_operand >> strip_tac >>
-  gvs[fmp_value_rel_def] >> metis_tac[ld_value_agree_clean]
-QED
-*)
 Theorem fmp_return_length[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
@@ -66,11 +49,18 @@ Theorem fmp_return_length[local]:
   eval_operand sz s = SOME len ==>
   eval_operand sz t = SOME len
 Proof
-  cheat
+  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by
+    (irule fmp_static_use_retained >> fs[EVERY_MEM, MEM]) >>
+  `op_prov G sz = NONE` by metis_tac[fmp_return_size_prov] >>
+  `MEM sz inst.inst_operands` by simp[] >>
+  drule_all fmp_return_operand >> strip_tac >>
+  gvs[fmp_value_rel_def] >> metis_tac[ld_value_agree_clean]
 QED
 
 Theorem fmp_return_value_range[local]:
-  fmp_sites_ok sm fmp0 raw0 lo raw_fmp /\ lo <= w2n raw_fmp /\
+  fmp_sites_ok sm fmp0 raw0 lo raw_fmp /\ lo < dimword (:256) /\
   fmp_value_rel sm (op_prov G op) {} x y /\
   (len <> 0 /\ (eom < w2n x+len \/ op_prov G op <> NONE) ==>
    ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
@@ -99,7 +89,17 @@ Proof
   simp[FLOOKUP_fmp_ld_sites]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem fmp_return_slice[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
+  ~in_revert_forward fn s /\ inst.inst_opcode = RETURN /\
+  inst.inst_operands = [addr;sz] /\
+  eval_operand addr s = SOME p /\ eval_operand sz s = SOME len ==>
+  ?q. eval_operand addr t = SOME q /\ eval_operand sz t = SOME len /\
+    (!k. k < w2n len /\ k NOTIN ret_taint tn inst s ==>
+      EL k (read_memory (w2n p) (w2n len) s) =
+      EL k (read_memory (w2n q) (w2n len) t))
 Proof
   strip_tac >>
   `eval_operand sz t = SOME len` by metis_tac[fmp_return_length] >>
@@ -114,28 +114,13 @@ Proof
      b <= w2n p /\ w2n p+w2n len <= b+z` by
     (gvs[access_ok_def, mem_read_ops_def, source_memory_read_ranges_def,
          memory_range_of_operands_def] >> metis_tac[]) >>
-  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo <= w2n s.vs_fmp` by
-    (fs[fmp_stage_rel_def] >> metis_tac[fmp_frame_frontier_le]) >>
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp` by fs[fmp_stage_rel_def] >>
+  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
   drule_all (Q.INST [`eom` |-> `ceiling`] fmp_return_value_range) >>
   disch_then assume_tac >> rpt strip_tac >>
   irule ld_memory_agree_slice_element >> simp[] >>
   qexistsl_tac [`ceiling`,`tn.t_mem`,`fmp_ld_sites sm`] >>
   gvs[ret_taint_def] >> fs[fmp_stage_rel_def] >> metis_tac[]
-QED
-*)
-Theorem fmp_return_slice[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom T stk PG G tn fn s lo t ts /\
-  ~in_revert_forward fn s /\ inst.inst_opcode = RETURN /\
-  inst.inst_operands = [addr;sz] /\
-  eval_operand addr s = SOME p /\ eval_operand sz s = SOME len ==>
-  ?q. eval_operand addr t = SOME q /\ eval_operand sz t = SOME len /\
-    (!k. k < w2n len /\ k NOTIN ret_taint tn inst s ==>
-      EL k (read_memory (w2n p) (w2n len) s) =
-      EL k (read_memory (w2n q) (w2n len) t))
-Proof
-  cheat
 QED
 
 Theorem fmp_return_halt[local]:

@@ -22,14 +22,19 @@ Proof
        mem_read_ops_def, mem_write_ops_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1998931 proof
+Theorem layout_ret_front_clean:
+  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
+  taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
+  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
+  MEM (Var v) (FRONT inst.inst_operands) ==>
+  clean_scalar (retpc_var fn) rv tn v
 Proof
   strip_tac >>
   `MEM (Var v) inst.inst_operands` by
     (Cases_on `inst.inst_operands = []` >> gvs[] >>
      metis_tac[APPEND_FRONT_LAST, MEM_APPEND]) >>
   `ptr_use_ok P (fn_pv P fn) inst` by
-    (fs[fn_ptr_ok_def] >> metis_tac[]) >>
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `v NOTIN fn_pv P fn` by metis_tac[layout_ret_pointer_absent] >>
   `~MEM inst.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]`
     by simp[] >>
@@ -39,16 +44,6 @@ Proof
   >- (strip_tac >> drule_all disciplined_retpc_operand_use >>
       strip_tac >> gvs[FRONT_APPEND]) >>
   metis_tac[]
-QED
-*)
-Theorem layout_ret_front_clean:
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  taint_ok fn tn inst s /\ inst.inst_opcode = RET /\
-  (!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn) /\
-  MEM (Var v) (FRONT inst.inst_operands) ==>
-  clean_scalar (retpc_var fn) rv tn v
-Proof
-  cheat
 QED
 
 Theorem layout_ret_front_operand_agreement:

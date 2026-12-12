@@ -72,11 +72,17 @@ Proof
   strip_tac >> Cases_on `ops` >> simp[mem_read_ops_def, mem_write_ops_def, REVERSE_APPEND]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999867 tactic-timeout
+Theorem dload_log_scalar_clean:
+  i.inst_opcode = LOG /\ i.inst_operands = Lit tc::REVERSE (a::sz::ops) /\
+  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
+  taint_ok f tn i s ==>
+  (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
+  (!op. MEM op (sz::ops) ==> op_prov G op = NONE)
 Proof
   strip_tac >> conj_tac
   >- (gvs[taint_ok_def] >> metis_tac[]) >>
-  `ptr_use_ok P (fn_pv P f) i` by metis_tac[fn_ptr_ok_def] >>
+  `ptr_use_ok P (fn_pv P f) i` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[] >> metis_tac[]) >>
   drule_all log_read_ops >> strip_tac >>
   `!v. MEM (Var v) (sz::ops) ==> v NOTIN fn_pv P f` by
     (rpt strip_tac >>
@@ -90,16 +96,6 @@ Proof
      Cases_on `sz = Var v` >> simp[] >>
      Cases_on `FILTER ($= (Var v)) ops` >> gvs[]) >>
   rpt strip_tac >> Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
-QED
-*)
-Theorem dload_log_scalar_clean:
-  i.inst_opcode = LOG /\ i.inst_operands = Lit tc::REVERSE (a::sz::ops) /\
-  MEM i (fn_insts f) /\ fn_ptr_ok P f /\ FDOM G SUBSET fn_pv P f /\
-  taint_ok f tn i s ==>
-  (!op. MEM op i.inst_operands ==> op_taint tn op = {}) /\
-  (!op. MEM op (sz::ops) ==> op_prov G op = NONE)
-Proof
-  cheat
 QED
 
 Theorem dload_log_slice[local]:

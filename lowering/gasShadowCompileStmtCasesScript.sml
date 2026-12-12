@@ -258,7 +258,7 @@ QED
 
 Finalise gas_shadow_stmt_return_some
 
-Theorem gas_shadow_target_argument_overlap[local]:
+Theorem gas_shadow_target_argument_overlap:
   target_argument_overlap mods (gas_shadow_target target) (gas_shadow_expr e) =
     target_argument_overlap mods target e
 Proof

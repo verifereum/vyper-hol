@@ -68,15 +68,20 @@ Proof
   cheat
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, job 1999243 proof
+Theorem fmp_mem_sha3_size_prov[local]:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] ==>
+  op_prov G sz = NONE
 Proof
   strip_tac >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
    ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions` by
     metis_tac[fmp_stage_frame_facts] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
-    fs[EVERY_MEM, fn_static_ptr_ok_def] >>
+    metis_tac[fmp_static_use_retained, EVERY_MEM] >>
   Cases_on `sz` >> simp[op_prov_def] >>
   rename1 `FLOOKUP G v` >> Cases_on `FLOOKUP G v` >> simp[] >>
   `v IN fn_pv P fn` by (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
@@ -84,19 +89,16 @@ Proof
       mem_read_ops_def, mem_write_ops_def] >>
   Cases_on `p = Var v` >> gvs[]
 QED
-*)
-Theorem fmp_mem_sha3_size_prov[local]:
+
+Theorem fmp_mem_sha3_size[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] ==>
-  op_prov G sz = NONE
-Proof
-  cheat
-QED
-
-(* TEMPORARILY CHEATED - W1 repin break count
+  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
+  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] /\
+  eval_operand sz s = SOME l ==> eval_operand sz t = SOME l
 Proof
   strip_tac >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `op_prov G sz = NONE` by metis_tac[fmp_mem_sha3_size_prov] >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn sz = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
@@ -105,16 +107,6 @@ Proof
   `!v. sz = Var v ==> ~retpc_var fn v` by
     metis_tac[fmp_mem_operand_non_retpc] >>
   drule_all fmp_mem_operand_clean >> simp[]
-QED
-*)
-Theorem fmp_mem_sha3_size[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] /\
-  eval_operand sz s = SOME l ==> eval_operand sz t = SOME l
-Proof
-  cheat
 QED
 
 (* TEMPORARILY CHEATED - W1 repin break count

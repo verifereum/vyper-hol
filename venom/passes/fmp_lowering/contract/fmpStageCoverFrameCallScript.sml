@@ -1,7 +1,8 @@
 (* Coverage at a call boundary, given a restored related source point. *)
 Theory fmpStageCoverFrameCall
 Ancestors
-  fmpStageCoverInv fmpStageCoverCall fmpStageFmpSteps fmpStageRel
+  fmpStageFmpSteps
+  fmpStageCoverInv fmpStageCoverCall fmpStageRel
   ptrDiscipline contextCodegenRel ctxLookupAgreeHelpers
   o1ContractSimplifyCfgSrcFrame o1PassLift o1PassContract
   passSimulationDefs venomExecSemantics venomState venomInst
