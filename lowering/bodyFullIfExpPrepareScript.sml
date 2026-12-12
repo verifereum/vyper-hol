@@ -807,20 +807,13 @@ QED
 Theorem ifexp_vv_own_assigned_root_frame[local]:
   vv_own ce cx ty sc sd es tv (LocatedValue ty (mk_ptr op LocMemory)) u /\
   eval_operand op u = SOME w /\ local_ptrs_reserved ce sa /\
-  (!x. not_fresh_at sa x ==> x <> rv) /\
+  ss.vs_allocas = u.vs_allocas /\ lookup_var rv ss = SOME w /\
+  (!x. not_fresh_at sa x ==> lookup_var x ss = lookup_var x u) /\
   sa.cs_next_id <= sc.cs_next_id /\ sd.cs_next_id <= sb.cs_next_id ==>
-  vv_own ce cx ty sa sb es tv (LocatedValue ty (mk_ptr (Var rv) LocMemory))
-    (jump_to xl (update_var rv w u with vs_inst_idx := k))
+  vv_own ce cx ty sa sb es tv
+    (LocatedValue ty (mk_ptr (Var rv) LocMemory with ptr_refs := refs)) ss
 Proof
   strip_tac >>
-  qabbrev_tac `ss = jump_to xl (update_var rv w u with vs_inst_idx := k)` >>
-  `ss.vs_allocas = u.vs_allocas /\ lookup_var rv ss = SOME w` by
-    simp[Abbr `ss`, jump_to_def, update_var_def, lookup_var_def,
-         finite_mapTheory.FLOOKUP_UPDATE] >>
-  `!x. not_fresh_at sa x ==> lookup_var x ss = lookup_var x u` by
-    (rpt strip_tac >> `x <> rv` by metis_tac[] >>
-     simp[Abbr `ss`, jump_to_def, update_var_def, lookup_var_def,
-          finite_mapTheory.FLOOKUP_UPDATE]) >>
   `!n b sz. local_region ce es.scopes ss n b sz <=>
             local_region ce es.scopes u n b sz` by
     (rpt gen_tac >> irule exprSimCopyTheory.copy_buffer_local_region_frame >>
@@ -879,18 +872,30 @@ Theorem ifexp_arm_finish_vv_family[local]:
   sd.cs_next_id <= sb.cs_next_id /\
   sb.cs_current_bb = xl /\ sb.cs_current_insts = [] /\
   emit_inst ASSIGN [op] [rv] sd = ((),sy) /\
-  emit_inst JMP [Label xl] [] sy = ((),sz) /\
-  fn_has_code sd sy func /\ fn_has_code sy sz func ==>
+  fn_has_code sd sy func /\ fn_has_code sy sjmp func /\ fn_has_code sjmp sz func /\
+  sa.cs_next_var <= sy.cs_next_var /\ not_fresh_at sy rv /\
+  (if sel then
+     if is_word_type t then sjmp = sy else fresh_label "then_merge" sy = (tx,sjmp)
+   else sy = s13 /\ sjmp = s13a) /\
+  sy.cs_next_var <= s13.cs_next_var /\
+  LENGTH rs = LENGTH ts /\ merge_else_edge rs ts s13 = (vs,s13a) /\
+  emit_inst JMP [Label (if sel then tx else xl)] [] sjmp = ((),sz) /\
+  (if is_word_type t then tx = xl
+   else ?sm sm' sm''. sm.cs_current_bb = tx /\ sm.cs_current_insts = [] /\
+     merge_then_edge vs rs sm = ((),sm') /\
+     emit_inst JMP [Label xl] [] sm' = ((),sm'') /\
+     fn_has_code sm sm' func /\ fn_has_code sm' sm'' func) /\
+  EVERY (\r. IS_SOME (eval_operand r u)) (if sel then rs else ts) ==>
   ?z Gz tf. !H. valid_horizon cx st0 H tr ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (u,G,tn) [] (OK z,Gz,tf) /\
     (?tv'. INL tv = INL tv' /\
       vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv'
         (if is_word_type t then StackValue t (Var rv)
-         else LocatedValue t (mk_ptr (Var rv) LocMemory)) z /\
+         else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) z /\
       vv_store_bound cx (expr_type (IfExp t c a b))
         (lowered_value_type cenv (IfExp t c a b)) ee tv'
         (if is_word_type t then StackValue t (Var rv)
-         else LocatedValue t (mk_ptr (Var rv) LocMemory)) z /\
+         else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) z /\
       z.vs_current_bb = sb.cs_current_bb /\
       z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func z /\
@@ -899,67 +904,155 @@ Theorem ifexp_arm_finish_vv_family[local]:
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
       ptr_vv_ok cx (post_value_type cenv (IfExp t c a b)) tv'
         (if is_word_type t then StackValue t (Var rv)
-         else LocatedValue t (mk_ptr (Var rv) LocMemory)) ee Gz tf z /\
+         else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) ee Gz tf z /\
       (!v. tv' = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
         vv_own cenv cx t sa sb ee tv'
-          (LocatedValue t (mk_ptr (Var rv) LocMemory)) z /\
-        (!t' p. LocatedValue t (mk_ptr (Var rv) LocMemory) = LocatedValue t' p ==>
+          (LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) z /\
+        (!t' p. LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) = LocatedValue t' p ==>
           p.ptr_location = LocMemory)) /\
       (cenv.ce_is_ctor /\
        vv_location (if is_word_type t then StackValue t (Var rv)
-         else LocatedValue t (mk_ptr (Var rv) LocMemory)) = SOME LocCode ==>
+         else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) = SOME LocCode ==>
        ?val. read_result cx tv' ee = (INL val,ee) /\
          !rt w. evaluate_type (get_tenv cx) (post_value_type cenv (IfExp t c a b)) = SOME rt /\
           eval_operand (vv_operand (if is_word_type t then StackValue t (Var rv)
-           else LocatedValue t (mk_ptr (Var rv) LocMemory))) z = SOME w ==>
+           else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)))) z = SOME w ==>
           w2n w + type_memory_size rt <= lo /\
           !mem. mem_agree_outside tf.t_mem z.vs_memory mem ==> val_in_memory rt val (w2n w) mem) /\
       (!t' op'. (if is_word_type t then StackValue t (Var rv)
-         else LocatedValue t (mk_ptr (Var rv) LocMemory)) = StackValue t' op' /\
+         else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) = StackValue t' op' /\
          ~is_word_type (post_value_type cenv (IfExp t c a b)) ==>
          ptr_buf_ok cenv (IfExp t c a b) op' Gz z) /\
       (!t' p. (if is_word_type t then StackValue t (Var rv)
-         else LocatedValue t (mk_ptr (Var rv) LocMemory)) = LocatedValue t' p /\
+         else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) = LocatedValue t' p /\
          p.ptr_location = LocMemory ==> ptr_buf_ok cenv (IfExp t c a b) p.ptr_operand Gz z) /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tf)
 Proof
   strip_tac >>
   reverse (Cases_on `?H0. valid_horizon cx st0 H0 tr`)
-  >- (fs[] >> qexistsl [`ARB`,`ARB`,`ARB`] >> simp[]) >>
+  >- (qexistsl_tac [`ARB`,`ARB`,`ARB`] >> fs[]) >>
   pop_assum (qx_choose_then `H0` assume_tac) >>
-  `?w. eval_operand op u = SOME w` by
-    (qpat_assum `!H. valid_horizon _ _ H tr ==> _`
-       (qspec_then `H0` mp_tac) >>
-     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-     qpat_x_assum `expr_post _ _ _ _ _ e _ _ _ _ _ _ _ _` mp_tac >>
-     rpt (pop_assum kall_tac) >> simp[expr_post_def, expr_val_rel_def] >> metis_tac[]) >>
-  qexistsl
-    [`jump_to xl (update_var rv w u with vs_inst_idx := LENGTH sy.cs_current_insts)`,
-     `step_prov PG G (mk_inst sd.cs_next_id ASSIGN [op] [rv]) (update_var rv w u)`,
-     `step_taint (mk_inst sd.cs_next_id ASSIGN [op] [rv]) u (update_var rv w u) tn`] >>
-  gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H tr ==> _`
-    (qspec_then `H` mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-  `dead_lo_ok H (DF H) lo cenv cx` by first_assum (qspec_then `H` ACCEPT_TAC) >>
-  drule_all (Q.INST [`D` |-> `DF H`] bodyFullIfExpFinishTheory.ifexp_arm_finish_full) >>
-  disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
-  qpat_x_assum `expr_type e = t` kall_tac >>
-  qpat_x_assum `post_value_type cenv e = t` kall_tac >>
-  qpat_x_assum `sb.cs_current_bb = xl` kall_tac >> gvs[] >>
-  `(ctx_has_dalloca ctx ==>
-    allocas_below_fmp (jump_to xl
-      (update_var rv w u with vs_inst_idx := LENGTH sy.cs_current_insts)))` by
-    (qpat_assum `vv_post H _ _ _ _ (IfExp _ _ _ _) _ _ _ _ _ _ _ _`
+    (qspec_then `H0` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `?w. eval_operand op u = SOME w` by
+    (qpat_assum `expr_post H0 _ _ _ _ e _ _ _ _ _ _ _ u` mp_tac >>
+     simp[NoAsms, expr_post_def, expr_val_rel_def] >> metis_tac[]) >>
+  `sa.cs_next_var <= sc.cs_next_var /\ sa.cs_next_id <= sc.cs_next_id` by decide_tac >>
+  `ghost_kept_at lo cenv es sa G0 tn0 s0 G tn` by
+    (drule_all bodyFullIfExpFinishTheory.ifexp_arm_kept >> simp[]) >>
+  `!H. valid_horizon cx st0 H tr ==> ghost_inv_at (DF H) lo d cenv cx ee G tn u` by
+    (gen_tac >> strip_tac >> qpat_assum `!H. valid_horizon _ _ H tr ==> _` drule >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (BETA_RULE (Q.ISPEC `\H. valid_horizon cx st0 H tr`
+    (Q.GEN `ok` bodyFullIfExpFinishTheory.ifexp_result_merge_origin_ptr))) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >>
+  disch_then (qx_choose_then `q` (qx_choose_then `Gz` (qx_choose_then `tf` strip_assume_tac))) >>
+  qabbrev_tac `p = update_var rv w u with vs_inst_idx := LENGTH sy.cs_current_insts` >>
+  `(q with vs_vars := p.vs_vars) = p` by
+    (qpat_assum `(q with vs_vars := _) = p` mp_tac >>
+     simp[NoAsms, Abbr `p`, update_var_def]) >>
+  qabbrev_tac `z = jump_to xl (if sel /\ ~is_word_type t then jump_to tx q else q)` >>
+  qexistsl_tac [`z`,`Gz`,`tf`] >>
+  gen_tac >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H tr ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    drule >> strip_tac >>
+  qpat_assum `!H. valid_horizon _ _ H tr ==> gas_origin_ptr_path _ _ _ _ /\ _`
+    drule >> strip_tac >>
+  `z.vs_current_bb = xl /\ z.vs_inst_idx = 0` by simp[Abbr `z`, jump_to_def] >>
+  `z.vs_allocas = u.vs_allocas /\ z.vs_alloca_next = u.vs_alloca_next /\
+   z.vs_memory = u.vs_memory` by
+    (qpat_assum `(q with vs_vars := p.vs_vars) = p` (fn th =>
+       mp_tac (AP_TERM ``\s:venom_state. (s.vs_allocas,s.vs_alloca_next,s.vs_memory)`` th)) >>
+     simp[Abbr `z`, Abbr `p`, jump_to_def, update_var_def, COND_RAND, COND_RATOR]) >>
+  `!x. not_fresh_at sy x ==> lookup_var x z = lookup_var x (update_var rv w u)` by
+    (simp[Abbr `z`, jump_to_def, lookup_var_def, COND_RAND, COND_RATOR] >>
+     qpat_assum `!x. not_fresh_at sy x ==> lookup_var x q = _` mp_tac >>
+     simp[NoAsms, lookup_var_def]) >>
+  `lookup_var rv z = SOME w` by
+    (qpat_assum `!x. not_fresh_at sy x ==> lookup_var x z = _` drule >>
+     simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  `!x. not_fresh_at sa x ==> lookup_var x z = lookup_var x u` by
+    (rpt strip_tac >>
+     `not_fresh_at sy x /\ x <> rv` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
+     qpat_assum `!x. not_fresh_at sy x ==> lookup_var x z = _` drule >>
+     simp[lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  `alloca_history func z` by
+    (irule allocaHistoryTheory.alloca_history_jump >> simp[] >>
+     qexists_tac `u` >> simp[]) >>
+  qabbrev_tac `bare = if is_word_type t then StackValue t (Var rv)
+                        else LocatedValue t (mk_ptr (Var rv) LocMemory)` >>
+  `vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv bare p` by
+    (simp[Abbr `p`, Abbr `bare`] >>
+     irule (SRULE [exprSimIfExpTheory.ifexp_vv_post_jump]
+       exprSimIfExpTheory.ifexp_root_finish_post) >>
+     simp[] >> conj_tac >- metis_tac[] >>
+     qexistsl_tac [`cop`,`e`,`es1`,`lbl`,`op`,`s1`,`sc`,`sd`,`tt`,`v1`] >>
+     simp[]) >>
+  `vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv bare q` by
+    (irule exprSimIfExpTheory.ifexp_root_merge_post >>
+     conj_tac >- (Cases_on `is_word_type t` >> simp[Abbr `bare`, vv_refs_def, mk_ptr_def]) >>
+     simp[] >> qexistsl_tac [`p`,`rv`,`sy`] >>
+     Cases_on `is_word_type t` >>
+     fs[Abbr `bare`, Abbr `p`, vv_operand_def, lookup_var_def, mk_ptr_def]) >>
+  `vv_post H ctx func cenv cx (IfExp t c a b) es sa sb s0 ee tv
+     (if is_word_type t then StackValue t (Var rv)
+      else LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) z` by
+    (simp[Abbr `z`, exprSimIfExpTheory.ifexp_vv_post_jump] >>
+     Cases_on `is_word_type t` >> Cases_on `sel` >>
+     fs[Abbr `bare`, exprSimIfExpTheory.ifexp_vv_post_jump] >>
+     irule exprSimVVFrameTheory.vv_post_mk_ptr_refs >> simp[]) >>
+  `(ctx_has_dalloca ctx ==> allocas_below_fmp z)` by
+    (qpat_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ z`
        (assume_tac o CONJUNCT1 o REWRITE_RULE [vv_post_def]) >>
      drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
-  Cases_on `is_word_type t` >>
-  gvs[contextTheory.vv_location_def, post_value_type_def, expr_type_def, mk_ptr_def] >>
-  rpt strip_tac >>
-  irule (REWRITE_RULE [mk_ptr_def]
-    (Q.INST [`sc` |-> `sc`,`sd` |-> `sd`,`op` |-> `op`,`u` |-> `u`]
-      ifexp_vv_own_assigned_root_frame)) >>
-  simp[] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+  `eval_operand (Var rv) z = SOME w` by simp[eval_operand_def] >>
+  `op_prov Gz (Var rv) = op_prov G op /\ op_taint tf (Var rv) = op_taint tn op` by
+    (qpat_assum `!x. not_fresh_at sy x ==> FLOOKUP Gz x = _ /\ _`
+       (qspec_then `rv` mp_tac) >>
+     (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+     simp[bodyPtrIfExpAssignFrameTheory.assign_result_taint] >>
+     mp_tac (Q.INST [`src` |-> `op`, `out` |-> `rv`, `id` |-> `sd.cs_next_id`,
+       `u` |-> `update_var rv w u`] bodyPtrIfExpAssignFrameTheory.assign_result_prov) >>
+     simp[ptrDisciplineTheory.op_prov_def]) >>
+  `FLOOKUP Gz rv = op_prov G op` by
+    fs[ptrDisciplineTheory.op_prov_def] >>
+  `ptr_val_ok cx t v (Var rv) Gz tf z` by
+    (drule_all bodyPtrIfExpAssignFrameTheory.assign_ptr_val_ok >>
+     disch_then (qspecl_then [`rv`,`sd.cs_next_id`,`PG`] mp_tac) >>
+     simp[ptr_val_ok_def, ptr_mem_ok_def,
+          bodyPtrIfExpAssignFrameTheory.assign_result_prov,
+          SRULE [ptrDisciplineTheory.op_prov_def] bodyPtrIfExpAssignFrameTheory.assign_result_prov,
+          bodyPtrIfExpAssignFrameTheory.assign_result_taint,
+          bodyPtrIfExpAssignFrameTheory.assign_result_value, update_var_def,
+          bodyPtrIfExpAssignFrameTheory.assign_taint] >>
+     simp[ptrDisciplineTheory.op_prov_def]) >>
+  `(~is_word_type t ==> ptr_buf_ok cenv (IfExp t c a b) (Var rv) Gz z)` by
+    (strip_tac >>
+     `ptr_buf_ok cenv (IfExp t c a b) op G u` by
+       (first_x_assum irule >> simp[lowered_value_type_def, expr_type_def]) >>
+     drule_all (Q.INST [`e` |-> `IfExp t c a b`]
+       bodyPtrIfExpAssignFrameTheory.ifexp_assign_ptr_buf_ok) >>
+     disch_then (qspecl_then [`rv`,`sd.cs_next_id`,`PG`] mp_tac) >>
+     simp[ptr_buf_ok_def, bodyPtrIfExpAssignFrameTheory.assign_result_value,
+          SRULE [ptrDisciplineTheory.op_prov_def] bodyPtrIfExpAssignFrameTheory.assign_result_prov] >>
+     simp[ptrDisciplineTheory.op_prov_def]) >>
+  `!v. tv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
+       vv_own cenv cx t sa sb ee tv
+         (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z` by
+    (qx_gen_tac `val0` >> strip_tac >> irule ifexp_vv_own_assigned_root_frame >>
+     simp[] >> qexistsl_tac [`op`,`sc`,`sd`,`u`] >> simp[] >>
+     qpat_assum `!v. _ ==> vv_own _ _ _ sc sd _ _ _ u`
+       (qspec_then `val0` mp_tac) >> gvs[]) >>
+  qunabbrev_tac `bare` >> Cases_on `is_word_type t` >>
+  fs[contextTheory.vv_location_def, post_value_type_def, expr_type_def,
+     lowered_value_type_def, mk_ptr_def, ptr_vv_ok_def, ptr_val_ok_def,
+     vv_store_bound_def, vv_store_bound_stack_word] >>
+  rpt conj_tac
+  >~ [`val_store_size _ _ = 0 \/ _`]
+  >- (qpat_assum `expr_store_bound cx t v op u`
+        (mp_tac o REWRITE_RULE [expr_store_bound_def]) >> simp[]) >>
+  rpt strip_tac >> first_assum ACCEPT_TAC
 QED
 
 (* Bind the condition's linked outcome, run only the selected arm, then
@@ -1244,7 +1337,7 @@ Resume ifexp_vv_full_root_uniform[selected_arm]:
   simp[Abbr `finalR`] >>
   irule ifexp_outcome_zero_suffix_framed_mods >>
   irule_at Any (Q.INST [`t` |-> `t`, `c` |-> `c`, `a` |-> `a`, `b` |-> `b`]
-    ifexp_arm_conditional_from_step) >>
+    ifexp_arm_conditional_from_step_refs) >>
   qpat_assum `compile_expr cenv ty (if sel then a else b) se = (av,sea)` (irule_at Any) >>
   qpat_assum `compile_expr _ _ (gas_shadow_expr _) shadow_se = _`
     (irule_at Any) >>
@@ -1301,20 +1394,51 @@ Resume ifexp_vv_full_root_uniform[finish]:
   qpat_assum `res = INL tv` (fn th => rewrite_tac[th]) >>
   qpat_assum `vv = _` (fn th => rewrite_tac[th]) >>
   simp[NoAsms, expr_type_def] >>
+  `sea.cs_next_var <= sx.cs_next_var` by
+    (qspecl_then [`cenv`,`t`,`lowered_value_type cenv (if sel then a else b)`,`av`,`sea`]
+       mp_tac exprLoweringPropsTheory.ci_mono_compile_ifexp_arm >>
+     simp[exprLoweringPropsTheory.ci_mono_def]) >>
+  `sx.cs_next_var <= sy.cs_next_var /\ sx.cs_next_id <= sy.cs_next_id` by
+    (qpat_assum `emit_inst ASSIGN [aop] [rv] sx = ((),sy)`
+       (mp_tac o MATCH_MP emitHelperPropsTheory.emit_inst_extends) >> simp[]) >>
+  `sa.cs_next_var <= sy.cs_next_var /\ not_fresh_at sy rv` by
+    (`sa.cs_next_var <= sy.cs_next_var` by decide_tac >>
+     simp[] >> irule freshWritesTheory.not_fresh_at_mono >>
+     qexists_tac `sx` >> simp[]) >>
+  `EVERY (\r. IS_SOME (eval_operand r u))
+    (if sel then pad_refs (Lit 0w) n trefs else pad_refs (Lit 0w) n erefs)` by
+    (simp[pad_refs_def, rich_listTheory.EVERY_REPLICATE, eval_operand_def] >>
+     Cases_on `sel` >> gvs[eval_operand_def]) >>
+  qpat_x_assum `n = MAX _ _` SUBST_ALL_TAC >>
+  qpat_x_assum `sb.cs_current_bb = xl` (SUBST_ALL_TAC o SYM) >>
+  `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
+    (qpat_x_assum `expr_post _ _ _ _ _ c _ _ _ _ _ _ _ z` mp_tac >>
+     simp[expr_post_def, locals_kept_def]) >>
+  `(if sel then
+       if is_word_type t then sjmp = sy else fresh_label "then_merge" sy = (tx,sjmp)
+     else sy = s13 /\ sjmp = s13a)` by
+    (Cases_on `sel` >> fs[]) >>
+  `(if is_word_type t then tx = sb.cs_current_bb
+     else ?sm sm' sm''. sm.cs_current_bb = tx /\ sm.cs_current_insts = [] /\
+       merge_then_edge vs (pad_refs (Lit 0w) (MAX (LENGTH trefs) (LENGTH erefs)) trefs) sm =
+         ((),sm') /\ emit_inst JMP [Label sb.cs_current_bb] [] sm' = ((),sm'') /\
+       fn_has_code sm sm' func /\ fn_has_code sm' sm'' func)` by
+    (Cases_on `is_word_type t` >> fs[] >>
+     qexistsl_tac [`sm`,`sm'`,`sm''`] >> simp[]) >>
+  `MAP FDOM es.scopes = MAP FDOM ee.scopes` by
+    (qpat_assum `MAP FDOM mid.scopes = MAP FDOM es.scopes` (fn same =>
+       qpat_assum `MAP FDOM mid.scopes = MAP FDOM ee.scopes`
+         (ACCEPT_TAC o TRANS (SYM same)))) >>
   irule (CONV_RULE (RAND_CONV
     (SIMP_CONV (srw_ss() ++ numSimps.ARITH_ss) [post_value_type_def, expr_type_def]))
     ifexp_arm_finish_vv_family) >>
   simp[] >>
   conj_tac >- metis_tac[] >>
   qexistsl [`G1`,`cop`,`IfExp t c a b`,`mid`,`if sel then tl else el`,
-    `aop`,`sc`,`se`,`sx`,`sy`,`sz`,`tn1`,`z`,`BoolV sel`] >>
-  simp[jump_to_def] >>
-  reverse conj_tac
-  >- (simp[expr_type_def] >>
-      `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
-        (qpat_x_assum `expr_post _ _ _ _ _ c _ _ _ _ _ _ _ z` mp_tac >>
-         simp[expr_post_def, locals_kept_def]) >>
-      metis_tac[]) >>
+    `aop`,`sc`,`s13`,`s13a`,`se`,`sx`,`sel`,`sjmp`,`sy`,`sz`,`tn1`,
+    `pad_refs (Lit 0w) (MAX (LENGTH trefs) (LENGTH erefs)) erefs`,
+    `z`,`tx`,`BoolV sel`] >>
+  simp[jump_to_def, expr_type_def, exprSimIfExpTheory.ifexp_pad_refs_lengths] >>
   qx_gen_tac `H` >> strip_tac >>
   `valid_horizon cx st0 H mid.storage_trace` by metis_tac[] >>
   `storage_trace_frame (bind (eval_expr cx c) (read_result cx))` by

@@ -1814,13 +1814,14 @@ QED
 
 (* In addition to defining the merged outputs, this run cannot undefine an
    operand the selected arm already defined, even if an ASSIGN overwrites it. *)
-Theorem ifexp_else_merge_raw[local]:
+Theorem ifexp_else_merge_raw:
   !rs ts sa vs sb u.
     LENGTH rs = LENGTH ts /\ merge_else_edge rs ts sa = (vs,sb) /\
     EVERY (\op. IS_SOME (eval_operand op u)) ts ==>
     ?q. sb.cs_current_bb = sa.cs_current_bb /\
         sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
-        EVERY (\i. i.inst_opcode = ASSIGN) (emitted_insts sa sb) /\
+        EVERY (\i. ?id src out. i = mk_inst id ASSIGN [src] [out] /\
+          ~not_fresh_at sa out) (emitted_insts sa sb) /\
         run_inst_seq (emitted_insts sa sb) u = OK q /\
         (q with vs_vars := u.vs_vars) = u /\
         (!x. not_fresh_at sa x ==> lookup_var x q = lookup_var x u) /\
@@ -1860,7 +1861,16 @@ Proof
   qexists_tac `q` >>
   conj_tac >- metis_tac[] >>
   conj_tac >- asm_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
-  conj_tac >- simp[mk_inst_def] >>
+  conj_tac
+  >- (simp[] >> conj_tac
+      >- (qexistsl_tac [`sa.cs_next_id`,`b`,`x`] >> simp[Abbr `x`] >>
+          simp[not_fresh_at_def] >> qexists_tac `sa.cs_next_var` >> simp[]) >>
+      simp[EVERY_MEM] >> rpt strip_tac >>
+      qpat_x_assum `EVERY _ (emitted_insts sm sb)` mp_tac >>
+      simp[EVERY_MEM] >> disch_then drule >> strip_tac >>
+      qexistsl_tac [`id`,`src`,`out`] >> simp[] >>
+      `sa.cs_next_var <= sm.cs_next_var` by simp[] >>
+      metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
   conj_tac >- simp[Once run_inst_seq_def] >>
   conj_tac
   >- (qpat_x_assum `q with vs_vars := _ = um`
@@ -1897,20 +1907,21 @@ Proof
   strip_tac >> drule_all ifexp_else_merge_raw >> strip_tac >>
   `gas_path ctx func u 0 (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts))` by
     (irule ifexp_arm_seq_path >> simp[] >> qexists_tac `sa` >> simp[IS_PREFIX_APPEND] >>
-     fs[EVERY_MEM, is_terminator_def]) >>
+     fs[EVERY_MEM] >> rpt strip_tac >> res_tac >> gvs[mk_inst_def, is_terminator_def]) >>
   qexists_tac `q` >> asm_rewrite_tac[]
 QED
 
 (* The then edge reuses the destinations allocated on the else edge. The
    protection bound therefore comes from the caller, not from sa. *)
-Theorem ifexp_then_merge_raw[local]:
+Theorem ifexp_then_merge_raw:
   !vs rs sa sb protect u.
     LENGTH vs = LENGTH rs /\ merge_then_edge vs rs sa = ((),sb) /\
     (!x. MEM (SOME x) vs ==> ~not_fresh_at protect x) /\
     EVERY (\op. IS_SOME (eval_operand op u)) rs ==>
     ?q. sb.cs_current_bb = sa.cs_current_bb /\
         sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
-        EVERY (\i. i.inst_opcode = ASSIGN) (emitted_insts sa sb) /\
+        EVERY (\i. ?id src out. i = mk_inst id ASSIGN [src] [out] /\
+          ~not_fresh_at protect out) (emitted_insts sa sb) /\
         run_inst_seq (emitted_insts sa sb) u = OK q /\
         (q with vs_vars := u.vs_vars) = u /\
         (!x. not_fresh_at protect x ==> lookup_var x q = lookup_var x u) /\
@@ -1949,7 +1960,7 @@ Proof
   qexists_tac `q` >>
   conj_tac >- metis_tac[] >>
   conj_tac >- asm_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
-  conj_tac >- simp[mk_inst_def] >>
+  conj_tac >- (simp[] >> qexistsl_tac [`sa.cs_next_id`,`a`,`x`] >> simp[]) >>
   conj_tac >- simp[Once run_inst_seq_def] >>
   conj_tac
   >- (qpat_x_assum `q with vs_vars := _ = um`
@@ -1985,7 +1996,7 @@ Proof
   strip_tac >> drule_all ifexp_then_merge_raw >> strip_tac >>
   `gas_path ctx func u 0 (OK (q with vs_inst_idx := LENGTH sb.cs_current_insts))` by
     (irule ifexp_arm_seq_path >> simp[] >> qexists_tac `sa` >> simp[IS_PREFIX_APPEND] >>
-     fs[EVERY_MEM, is_terminator_def]) >>
+     fs[EVERY_MEM] >> rpt strip_tac >> res_tac >> gvs[mk_inst_def, is_terminator_def]) >>
   qexists_tac `q` >> asm_rewrite_tac[]
 QED
 
@@ -3491,7 +3502,7 @@ Proof
   irule ifexp_zero_paths_then >> goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem ifexp_vv_post_jump[local]:
+Theorem ifexp_vv_post_jump:
   vv_post H ctx func cenv cx e es sa sb s0 ee tv vv (jump_to lbl s) <=>
   vv_post H ctx func cenv cx e es sa sb s0 ee tv vv s
 Proof
@@ -3505,7 +3516,7 @@ Proof
   BasicProvers.every_case_tac >> simp[lookup_var_def, ifexp_jump_operand, GSYM jump_to_def]
 QED
 
-Theorem ifexp_root_merge_post[local]:
+Theorem ifexp_root_merge_post:
   vv_post H ctx func cenv cx e es sa sb s0 ee tv vv p /\
   (q with vs_vars := p.vs_vars) = p /\
   (!x. not_fresh_at sy x ==> lookup_var x q = lookup_var x p) /\
