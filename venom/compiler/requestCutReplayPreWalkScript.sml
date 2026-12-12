@@ -11,27 +11,24 @@ Ancestors
   venomMemDefs codegenRel
   contextCodegenRel venomExecSemantics venomState venomInst finite_map list
 
-(* TEMPORARILY CHEATED - W1 repin break count
-Proof
-  strip_tac >> drule_all scfg_context_trace_live_frame_back >> strip_tac >>
-  `request_cut k s` by
-    fs[request_cut_def, scfg_data_agree_def, execution_frame_def,
-       venom_state_component_equality] >>
-  `access_ok lo G f i s /\ taint_ok f tn i s /\ allocas_from lo s /\
-   (ctx_has_dalloca C ==> allocas_below_fmp s)` by
-    metis_tac[ptr_discipline_rq_upto_def] >>
-  metis_tac[scfg_live_position_access_ok, scfg_live_position_trace_taint,
-            scfg_data_agree_allocas]
-QED
-*)
 Theorem scfg_request_cut_frame_rows:
   scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   ptr_discipline_rq_upto lo k C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  frame_reachable vs C' stk PG G tn g j t /\ request_cut k t ==>
-  access_ok lo G g j t /\ taint_ok g tn j t /\ allocas_from lo t /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C' stk PG G tn g j t /\ request_cut k t ==>
+  (access_ok lo G g j t /\ taint_ok g tn j t \/ decode_stop G tn g t) /\
+  allocas_from lo t /\
   (ctx_has_dalloca C' ==> allocas_below_fmp t)
 Proof
-  cheat
+  strip_tac >> drule_all scfg_context_trace_live_frame_back_stopped >> strip_tac >>
+  `request_cut k s` by
+    fs[request_cut_def, scfg_data_agree_def, execution_frame_def,
+       venom_state_component_equality] >>
+  `(ptr_state_ok lo G tn f i s \/ decode_stop G tn f s) /\ allocas_from lo s /\
+   (ctx_has_dalloca C ==> allocas_below_fmp s)` by
+    metis_tac[ptr_discipline_rq_upto_def] >>
+  metis_tac[ptr_state_ok_def, scfg_live_position_access_ok, scfg_live_position_trace_taint,
+            scfg_data_agree_allocas]
 QED
 
 Theorem scfg_request_cut_taint:
@@ -239,7 +236,12 @@ Proof
   metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
+Theorem simplify_cfg_stage_raw_safe_rq_upto:
+  ctx_pass_stage rp (CFP_Simple VP_SimplifyCFG) view C C' /\
+  o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\
+  EVERY (\f. EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) C.ctx_functions /\
+  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ raw_safe_rq_upto D lo k C vs ==>
+  raw_safe_rq_upto D lo k C' vs /\ ctx_rq_upto D k C C' vs vs
 Proof
   strip_tac >>
   `C' = C with ctx_functions := MAP simplify_cfg_fn C.ctx_functions` by
@@ -260,7 +262,7 @@ Proof
         >- (qexists_tac `P` >> simp[EVERY_MAP, EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
             gen_tac >> strip_tac >> irule simplify_cfg_fn_shape_ptr_ok >>
             fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-        metis_tac[scfg_request_cut_frame_rows])
+        metis_tac[scfg_request_cut_frame_rows, ptr_state_ok_def])
     >- metis_tac[scfg_request_cut_taint] >>
     rpt strip_tac >> gvs[] >> drule_all scfg_request_cut_replay >> strip_tac >>
     rename1 `raw_reachable vs C _ _ source` >>
@@ -268,16 +270,6 @@ Proof
       (fs[request_cut_def] >> metis_tac[]) >>
     metis_tac[scfg_request_cut_raw_memory],
     metis_tac[scfg_ctx_rq_upto]]
-QED
-*)
-Theorem simplify_cfg_stage_raw_safe_rq_upto:
-  ctx_pass_stage rp (CFP_Simple VP_SimplifyCFG) view C C' /\
-  o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\
-  EVERY (\f. EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ raw_safe_rq_upto D lo k C vs ==>
-  raw_safe_rq_upto D lo k C' vs /\ ctx_rq_upto D k C C' vs vs
-Proof
-  cheat
 QED
 
 Theorem request_cut_pre_walk:
