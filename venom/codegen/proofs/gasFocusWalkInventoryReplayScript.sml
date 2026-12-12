@@ -6499,7 +6499,61 @@ Proof
   simp[]
 QED
 
-Theorem focus_forwarding_recordings[local]:
+Triviality focus_pure_decode_trace:
+  !xs s. DROP s.vs_inst_idx bb.bb_instructions = xs /\
+         pure_decode_run xs s ==>
+         trace_gas (trace_block p d fuel C fn bb s) = []
+Proof
+  Induct >- simp[pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac >>
+  drule_then strip_assume_tac venomInstructionLookupTheory.get_instruction_drop >>
+  qpat_x_assum `pure_decode_run (h::xs) s`
+    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
+  >- (fs[decode_fault_at_def] >>
+      `?post. step_inst fuel C h s = Abort Revert_abort post` by
+        simp[step_inst_non_invoke, Once step_inst_base_def] >>
+      once_rewrite_tac[cj 2 trace_defs] >>
+      gvs[visit_gas_def, trace_step_noninvoke]) >>
+  pop_assum (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  `h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS /\
+    ~is_terminator h.inst_opcode` by
+    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
+  once_rewrite_tac[cj 2 trace_defs] >>
+  simp[visit_gas_def, trace_step_noninvoke, step_inst_non_invoke] >>
+  first_x_assum irule >> simp[]
+QED
+
+Triviality focus_decode_read_trace:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_read_at fn inst s ==>
+  (?v. exec_block fuel C bb s = Halt v) \/
+  (?a v. exec_block fuel C bb s = Abort a v) \/
+  (?e. exec_block fuel C bb s = Error e)
+Proof
+  strip_tac >>
+  drule_all decodeAbortBlockTheory.decode_read_exec_block >>
+  disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+  simp[]
+QED
+
+Triviality focus_decode_read_trace_gas:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_read_at fn inst s ==>
+  trace_gas (trace_block p d fuel C fn bb s) = []
+Proof
+  strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME inst /\
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by gvs[decode_read_at_def] >>
+  `inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE /\
+    ~is_terminator inst.inst_opcode` by fs[is_terminator_def] >>
+  drule_all decodeAbortBlockTheory.decode_read_suffix >>
+  disch_then (qspecl_then [`fuel`, `C`] strip_assume_tac) >>
+  once_rewrite_tac[cj 2 trace_defs] >>
+  simp[visit_gas_def, trace_step_noninvoke] >>
+  irule focus_pure_decode_trace >> simp[]
+QED
+
+Theorem focus_no_more_recordings[local]:
   C.ctx_entry = SOME nm /\ lookup_function nm C.ctx_functions = SOME root_fn /\
   fn_entry_label root_fn = SOME lbl /\
   root_entry = vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl;
@@ -6509,8 +6563,11 @@ Theorem focus_forwarding_recordings[local]:
     ((p,d,inst.inst_id),fn,inst,s) /\
   obs = trace_gas (TAKE j (trace_blocks [] 0 N C root_fn root_entry)) /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  (!k i. s.vs_inst_idx <= k /\ get_instruction bb k = SOME i ==>
-    MEM i.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]) ==>
+  (!fuel.
+    ((?v. exec_block fuel C bb s = Halt v) \/
+     (?a v. exec_block fuel C bb s = Abort a v) \/
+     (?e. exec_block fuel C bb s = Error e)) /\
+    trace_gas (trace_block p d fuel C fn bb s) = []) ==>
   !k w. dftGasFromListUnion$recorded C vs0 k w <=> MEM (k,w) obs
 Proof
   disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
@@ -6538,9 +6595,8 @@ Proof
        (qpat_assum `tr m = _`
           (fn th => simp[th, LENGTH_APPEND, EL_APPEND1, TAKE_APPEND1, LESS_OR_EQ]) >>
         decide_tac) >>
-     mp_tac (Q.INST [`fuel` |-> `m-d`] focus_trace_block_without_gas) >>
-     impl_tac >- first_assum ACCEPT_TAC >>
-     disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+     qpat_assum `!fuel. _ /\ trace_gas _ = []`
+       (qspec_then `m-d` (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
      mp_tac (SIMP_RULE bool_ss [ADD_CLAUSES]
        (Q.SPECL [`[]`,`0`,`m`,`C`,`root_fn`,`root_entry`,`j`,`p`,`d`,`fn`,
          `inst`,`s`,`bb`,`exec_block (m-d) C bb s`] (cj 3 focus_nonreturning_block_trace))) >>
@@ -6584,6 +6640,53 @@ Proof
   first_assum ACCEPT_TAC
 QED
 
+Theorem focus_forwarding_recordings[local]:
+  C.ctx_entry = SOME nm /\ lookup_function nm C.ctx_functions = SOME root_fn /\
+  fn_entry_label root_fn = SOME lbl /\
+  root_entry = vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl;
+                          vs_inst_idx := 0|> /\
+  j < LENGTH (trace_blocks [] 0 N C root_fn root_entry) /\
+  EL j (trace_blocks [] 0 N C root_fn root_entry) =
+    ((p,d,inst.inst_id),fn,inst,s) /\
+  obs = trace_gas (TAKE j (trace_blocks [] 0 N C root_fn root_entry)) /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (!k i. s.vs_inst_idx <= k /\ get_instruction bb k = SOME i ==>
+    MEM i.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]) ==>
+  !k w. dftGasFromListUnion$recorded C vs0 k w <=> MEM (k,w) obs
+Proof
+  strip_tac >>
+  mp_tac focus_no_more_recordings >>
+  impl_tac >-
+    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     gen_tac >> drule focus_trace_block_without_gas >>
+     disch_then (qspecl_then [`p`,`fuel`,`fn`,`d`,`C`] ACCEPT_TAC)) >>
+  DISCH_THEN ACCEPT_TAC
+QED
+
+
+Theorem focus_decode_read_recordings[local]:
+  C.ctx_entry = SOME nm /\ lookup_function nm C.ctx_functions = SOME root_fn /\
+  fn_entry_label root_fn = SOME lbl /\
+  root_entry = vs0 with <|vs_prev_bb := NONE; vs_current_bb := lbl;
+                          vs_inst_idx := 0|> /\
+  j < LENGTH (trace_blocks [] 0 N C root_fn root_entry) /\
+  EL j (trace_blocks [] 0 N C root_fn root_entry) =
+    ((p,d,inst.inst_id),fn,inst,s) /\
+  obs = trace_gas (TAKE j (trace_blocks [] 0 N C root_fn root_entry)) /\
+  decode_read_at fn inst s ==>
+  !k w. dftGasFromListUnion$recorded C vs0 k w <=> MEM (k,w) obs
+Proof
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    fs[decode_read_at_def] >>
+  mp_tac focus_no_more_recordings >>
+  impl_tac >-
+    (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     gen_tac >> conj_tac
+     >- (irule focus_decode_read_trace >> metis_tac[])
+     >> irule focus_decode_read_trace_gas >> metis_tac[]) >>
+  DISCH_THEN ACCEPT_TAC
+QED
 
 Theorem focus_filtered_zip_keys[local]:
   ALL_DISTINCT keys /\ LENGTH keys = LENGTH slots /\
@@ -9038,8 +9141,32 @@ Resume focus_stopped_filling_replay_for[static_failed_cut_events]:
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[NoAsms,Abbr `Kroot`,Abbr `orc`])
 QED
 
-(* TEMPORARILY CHEATED - W1 repin break count
 Resume focus_stopped_filling_replay_for[memory_before_visit]:
+  Cases_on `decode_read_at fn8 inst8 s8`
+  >- (mp_tac (Q.INST [`C` |-> `stage 8`, `fn` |-> `fn8`, `s` |-> `s8`,
+        `inst` |-> `inst8`, `root_fn` |-> `root_tf`, `lbl` |-> `lbl7`]
+        focus_decode_read_recordings) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_tac >>
+      disj1_tac >>
+      irule focus_stopped_shared_recording_replay >>
+      (reverse conj_tac
+       >- (asm_rewrite_tac[] >> qexistsl [`root_sf`, `lbl7`, `nm`] >>
+           asm_rewrite_tac[])) >>
+      rpt gen_tac >> strip_tac >>
+      mp_tac (Q.INST [`C7` |-> `stage 7`, `C8` |-> `stage 8`,
+        `fuel` |-> `MAX N fr`, `lbl` |-> `lbl7`, `t` |-> `key_tail`,
+        `q8` |-> `JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 hist8`]
+        (BETA_RULE (PURE_REWRITE_RULE [LET_THM] focus_failed_prefix_observed_agreement))) >>
+      impl_tac
+      >- (rpt (conj_tac >- (first_assum ACCEPT_TAC ORELSE simp[NoAsms, Abbr `Kroot`])) >>
+          first_assum ACCEPT_TAC) >>
+      disch_then drule >> disch_then (irule o List.last o CONJUNCTS) >>
+      conj_tac >-
+        (qpat_assum `!k w. dftGasFromListUnion$recorded (stage 8) vs0 k w <=> _`
+           (qspecl_then [`k`,`w8`] (drule o iffLR)) >>
+         simp[MEM_MAP] >> strip_tac >> qexists_tac `(k,w8)` >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
   `generate_context_plan (stage 9) = SOME cpl` by
     (qpat_assum `stage 9 = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   `raw_reachable vs0 (stage 9) fn9 inst9 s9` by
@@ -9057,6 +9184,7 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
          gasFocusCfgNormSpillRangesTheory.focus_cfg_norm_pre_edge_ranges (concl cursor))) >>
      (impl_tac
       >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+          conj_tac >- (disj2_tac >> first_assum ACCEPT_TAC) >>
           disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
           conj_tac >- (qpat_assum `~(inst_mem_ranges inst9 s9 <> [] /\ _)` mp_tac >>
                        qpat_assum `inst_mem_ranges inst9 s9 <> []` (fn th => simp[NoAsms, th])) >>
@@ -9137,10 +9265,6 @@ Resume focus_stopped_filling_replay_for[memory_before_visit]:
     (qspecl_then [`key_tail`,`u`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[in_static_abort_prefix_def]))) >>
   DISCH_THEN ACCEPT_TAC
-QED
-*)
-Resume focus_stopped_filling_replay_for[memory_before_visit]:
-  cheat
 QED
 
 Resume focus_stopped_filling_replay_for[offset_before_visit]:
