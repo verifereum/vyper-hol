@@ -377,6 +377,194 @@ Proof
   metis_tac[step_inst_base_OK_preserves_halted]
 QED
 
+Overload decode_window_opcode[local] =
+  ``\op. pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT]``
+
+Triviality inl_decode_pure_prefix:
+  !xs s. pure_decode_run xs s ==>
+  ?m. m < LENGTH xs /\
+      (!i. i <= m ==> pure_decode_opcode (EL i xs).inst_opcode \/
+                      (EL i xs).inst_opcode = ASSERT) /\
+      pure_decode_run (TAKE (SUC m) xs) s
+Proof
+  Induct >> simp[Once pure_decode_run_def] >>
+  rpt gen_tac >> disch_then (DISJ_CASES_THEN assume_tac)
+  >- (qexists_tac `0` >> fs[decode_fault_at_def, pure_decode_run_def]) >>
+  pop_assum (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?s'. _` (qx_choose_then `next` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  first_x_assum (drule_then strip_assume_tac) >>
+  qexists_tac `SUC m` >> simp[pure_decode_run_def]
+  >- (Cases >> simp[]) >>
+  metis_tac[]
+QED
+
+Triviality inl_decode_pure_append:
+  !xs s. pure_decode_run xs s ==> !ys. pure_decode_run (xs ++ ys) s
+Proof
+  Induct >> simp[pure_decode_run_def] >> metis_tac[]
+QED
+
+Triviality inl_decode_prefix_witness:
+  decode_abort_prefix_at bb s ==>
+  ?m. s.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
+      (!i. s.vs_inst_idx <= i /\ i <= m ==>
+           decode_window_opcode (EL i bb.bb_instructions).inst_opcode) /\
+      (if MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+       then
+         ?s' out. read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+           step_inst_base (EL s.vs_inst_idx bb.bb_instructions) s = OK s' /\
+           (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+           !v. pure_decode_run
+                 (TAKE (m - s.vs_inst_idx)
+                    (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+                 (update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx)
+       else
+         pure_decode_run (TAKE (SUC m - s.vs_inst_idx)
+                            (DROP s.vs_inst_idx bb.bb_instructions)) s)
+Proof
+  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+            MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` >>
+  asm_rewrite_tac[decode_abort_prefix_at_def] >> disch_then strip_assume_tac
+  >- (qexists_tac `m` >>
+      qpat_assum `read_window_anchored _ _ _`
+        (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [read_window_anchored_def]) >>
+      `s.vs_inst_idx <= m` by decide_tac >> asm_rewrite_tac[] >>
+      conj_tac
+      >- (rpt strip_tac >> Cases_on `i = s.vs_inst_idx` >> gvs[MEM] >>
+          `s.vs_inst_idx < i` by decide_tac >> metis_tac[]) >>
+      metis_tac[]) >>
+  drule inl_decode_pure_prefix >> strip_tac >>
+  qabbrev_tac `m' = s.vs_inst_idx + m` >>
+  `s.vs_inst_idx <= m' /\ m' < LENGTH bb.bb_instructions /\
+    SUC m' - s.vs_inst_idx = SUC m` by
+    (fs[Abbr `m'`] >> decide_tac) >>
+  `~MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
+    metis_tac[LESS_EQ_LESS_TRANS] >>
+  qexists_tac `m'` >> asm_rewrite_tac[] >>
+  rpt strip_tac >>
+  qabbrev_tac `j = i - s.vs_inst_idx` >>
+  `j <= m /\ i = j + s.vs_inst_idx` by (fs[Abbr `j`, Abbr `m'`] >> decide_tac) >>
+  `EL j (DROP s.vs_inst_idx bb.bb_instructions) = EL i bb.bb_instructions` by
+    (pure_asm_rewrite_tac[] >> irule EL_DROP >> decide_tac) >>
+  qpat_assum `!i. i <= m ==> _` (drule_then assume_tac) >>
+  qpat_x_assum `EL j (DROP _ _) = _` (fn th => RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th])) >>
+  simp[MEM] >> metis_tac[]
+QED
+
+Triviality inl_decode_renamed_prefix:
+  s.vs_inst_idx = t.vs_inst_idx /\ s.vs_inst_idx <= m /\
+  m < LENGTH bb.bb_instructions /\ m < LENGTH tb.bb_instructions /\
+  (!i. i <= m ==>
+    (EL i tb.bb_instructions).inst_outputs = MAP ren (EL i bb.bb_instructions).inst_outputs /\
+    (decode_window_opcode (EL i bb.bb_instructions).inst_opcode ==>
+     (EL i tb.bb_instructions).inst_opcode = (EL i bb.bb_instructions).inst_opcode /\
+     inl_operands_mapped ren (EL i bb.bb_instructions) (EL i tb.bb_instructions))) /\
+  (!i. s.vs_inst_idx <= i /\ i <= m ==>
+       decode_window_opcode (EL i bb.bb_instructions).inst_opcode) /\
+  INJ ren UNIV UNIV /\ s.vs_labels = t.vs_labels /\
+  (!v. lookup_var v s = lookup_var (ren v) t) /\
+  (if MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+   then
+      ?s' out. read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+        step_inst_base (EL s.vs_inst_idx bb.bb_instructions) s = OK s' /\
+        (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+        !v. pure_decode_run (TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+                (update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx)
+   else pure_decode_run (TAKE (SUC m - s.vs_inst_idx)
+                           (DROP s.vs_inst_idx bb.bb_instructions)) s) ==>
+  decode_abort_prefix_at tb t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (qpat_x_assum `if _ then _ else _` mp_tac >> asm_rewrite_tac[] >> strip_tac >>
+      irule inl_decode_renamed_read >>
+      qexistsl_tac [`bb`, `s.vs_inst_idx`, `m`, `0`, `out`, `ren`, `s`, `s'`] >>
+      asm_simp_tac bool_ss [ADD_CLAUSES] >> rpt strip_tac >> metis_tac[]) >>
+  qpat_x_assum `if _ then _ else _` mp_tac >> asm_rewrite_tac[] >> strip_tac >>
+  `(EL t.vs_inst_idx tb.bb_instructions).inst_opcode =
+    (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by metis_tac[LESS_EQ_REFL] >>
+  `~MEM (EL t.vs_inst_idx tb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by
+    metis_tac[] >>
+  asm_rewrite_tac[decode_abort_prefix_at_def] >>
+  qabbrev_tac `n = SUC m - s.vs_inst_idx` >>
+  `s.vs_inst_idx + n = SUC m /\ t.vs_inst_idx + n <= LENGTH tb.bb_instructions` by
+    (fs[Abbr `n`] >> decide_tac) >>
+  `pure_decode_run (TAKE n (DROP t.vs_inst_idx tb.bb_instructions)) t` by
+    (mp_tac (Q.INST [`off` |-> `0`, `k` |-> `s.vs_inst_idx`, `n` |-> `n`,
+       `xs` |-> `bb.bb_instructions`, `ys` |-> `tb.bb_instructions`,
+       `s` |-> `s`, `t` |-> `t`, `ren` |-> `ren`] inl_decode_renamed_slice) >>
+     simp_tac bool_ss [ADD_CLAUSES] >>
+     impl_tac >- (rpt conj_tac
+       >- decide_tac
+       >- decide_tac
+       >- (rpt strip_tac >> `i <= m` by decide_tac >> metis_tac[])
+       >- first_assum ACCEPT_TAC
+       >- first_assum ACCEPT_TAC
+       >- first_assum ACCEPT_TAC >>
+       fs[Abbr `n`]) >>
+     asm_rewrite_tac[]) >>
+  mp_tac (Q.SPECL [`TAKE n (DROP t.vs_inst_idx tb.bb_instructions)`, `t`]
+    inl_decode_pure_append) >> asm_rewrite_tac[] >>
+  disch_then (qspec_then `DROP n (DROP t.vs_inst_idx tb.bb_instructions)` mp_tac) >>
+  simp[TAKE_DROP]
+QED
+
+Theorem inl_site_decode_renamed_cut:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  b <= f.if_state.vs_inst_idx /\ d <= a.ia_state.vs_inst_idx /\
+  u.vs_inst_idx = f.if_state.vs_inst_idx - b /\
+  t.vs_inst_idx = a.ia_state.vs_inst_idx - d /\ u.vs_inst_idx = t.vs_inst_idx /\
+  u.vs_labels = t.vs_labels /\
+  (!v. lookup_var v u = lookup_var (f.if_var v) t) /\
+  decode_abort_prefix_at (bb with bb_instructions := DROP b bb.bb_instructions) u ==>
+  ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+       decode_abort_prefix_at (tb with bb_instructions := DROP d tb.bb_instructions) t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `sb = bb with bb_instructions := DROP b bb.bb_instructions` >>
+  drule inl_decode_prefix_witness >>
+  disch_then (qx_choose_then `m` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `f.if_state.vs_inst_idx <= b + m /\ b + m < LENGTH bb.bb_instructions` by
+    (fs[Abbr `sb`] >> decide_tac) >>
+  `!k. f.if_state.vs_inst_idx <= k /\ k <= b + m ==>
+      decode_window_opcode (EL k bb.bb_instructions).inst_opcode` by
+    (rpt strip_tac >>
+     qabbrev_tac `i = k - b` >>
+     `i + b = k /\ u.vs_inst_idx <= i /\ i <= m` by (fs[Abbr `i`] >> decide_tac) >>
+     `EL i sb.bb_instructions = EL k bb.bb_instructions` by
+       (fs[Abbr `sb`, EL_DROP]) >>
+     metis_tac[]) >>
+  mp_tac (Q.INST [`m` |-> `b + m`] (SPEC_ALL inl_site_decode_window_layout)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`tb`, `cut`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `d + cut = b` by decide_tac >>
+  qexists_tac `tb` >> asm_rewrite_tac[] >>
+  qabbrev_tac `tt = tb with bb_instructions := DROP d tb.bb_instructions` >>
+  `!i. i <= m ==> i < LENGTH tt.bb_instructions /\
+     EL i sb.bb_instructions = EL (i + b) bb.bb_instructions /\
+     EL i tt.bb_instructions = EL ((i + b) - cut) tb.bb_instructions` by
+    (gen_tac >> disch_tac >>
+     `cut <= i + b /\ i + b <= b + m` by decide_tac >>
+     qpat_assum `!k. cut <= k /\ k <= b + m ==> _`
+       (qspec_then `i + b` mp_tac) >>
+     impl_tac >- decide_tac >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     `i + d = i + b - cut /\ i + b < LENGTH bb.bb_instructions` by decide_tac >>
+     simp[Abbr `sb`, Abbr `tt`, EL_DROP] >> decide_tac) >>
+  `m < LENGTH tt.bb_instructions` by metis_tac[LESS_EQ_REFL] >>
+  irule inl_decode_renamed_prefix >> asm_rewrite_tac[] >>
+  qexistsl_tac [`sb`, `m`, `f.if_var`, `u`] >> asm_rewrite_tac[] >>
+  rpt strip_tac >>
+  qpat_assum `!i. i <= m ==> i < LENGTH tt.bb_instructions /\ _`
+    (drule_then (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `cut <= i + b /\ i + b <= b + m` by decide_tac >>
+  qpat_assum `!k. cut <= k /\ k <= b + m ==> _`
+    (qspec_then `i + b` mp_tac) >>
+  asm_rewrite_tac[] >> metis_tac[]
+QED
+
 Triviality inl_decode_segment_result:
   !w q. joint_segment C q w qe /\ decoration_finish C r qe /\
     ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
