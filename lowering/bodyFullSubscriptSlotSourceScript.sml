@@ -36,7 +36,7 @@ Theorem typed_array_subscript_index:
   expr_type obj = ArrayT et bd ==> is_int_type (expr_type idx)
 Proof
   simp[Once (cj 7 well_typed_expr_def)] >> strip_tac >>
-  gvs[subscript_type_ok_def] >>
+  gvs[subscript_type_ok_def, subscript_vtype_def, AllCaseEqs()] >>
   drule type_place_expr_vtype_annotation >>
   rename1 `type_place_expr env obj = SOME pty` >>
   strip_tac >> Cases_on `pty` >>
