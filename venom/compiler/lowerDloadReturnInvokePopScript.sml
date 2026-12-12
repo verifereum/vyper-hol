@@ -875,7 +875,7 @@ Theorem ld_invoke_active_pop_static:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   active_inst fn' nexti (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   strip_tac >> qmatch_goalsub_abbrev_tac `Goal` >>
@@ -902,13 +902,13 @@ Theorem ld_invoke_guarded_pop_static:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   ^ld_probe_guard C' j bb (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
   qabbrev_tac `Stable = ^ld_probe_stable` >>
   qabbrev_tac `Terminal = ^ld_probe_terminal` >>
-  qabbrev_tac `Point = ^ld_probe_point` >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >>
   qabbrev_tac `Guard = ^ld_probe_guard` >> strip_tac >>
   `q.vs_current_bb = t.vs_current_bb` by
     metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_invoke_bind_control] >>
@@ -975,7 +975,7 @@ Theorem ld_invoke_active_pop:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   active_inst fn' nexti (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
@@ -1003,7 +1003,7 @@ Theorem ld_invoke_guarded_pop:
   bind_outputs inst.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q /\
   ^ld_probe_guard C' j bb (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' caller_cs fs0 f0 A0 Sigma names bb
     (q with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>

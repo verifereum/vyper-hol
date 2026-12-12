@@ -506,14 +506,14 @@ Theorem ld_invoke_guarded_push_static:
       lf_src := cs; lf_tgt := ct; lf_H := FEMPTY;
       lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
     ^ld_probe_entry C' calleeT
-      (^ld_probe_point lo P C C' vs0
+      (^ld_stopped_probe_point lo P C C' vs0
         (<|cf_fn := fn; cf_inst := inst; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
         callee calleeT cs (f::fs) fc A Sigma names) ct
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
   qabbrev_tac `Stable = ^ld_probe_stable` >>
-  qabbrev_tac `Point = ^ld_probe_point` >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >>
   qabbrev_tac `Guard = ^ld_probe_guard` >>
   qabbrev_tac `Entry = ^ld_probe_entry` >> strip_tac >>
   `ld_global lo A (f::fs)` by fs[Abbr `Stable`] >>
@@ -545,8 +545,8 @@ Proof
   qunabbrev_tac `Stable` >>
   drule_all ld_invoke_active_push_static >> strip_tac >>
   gvs[Abbr `Point`] >>
-  goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]
+  qexistsl_tac [`PG'`,`G'`,`tn'`,`inst'`,`s''`,`t0`,`A'`,`frames`,`N'`,`X`,`p`,`h`] >>
+  asm_rewrite_tac[]
 QED
 
 Theorem ld_invoke_callee_ambient:
@@ -644,7 +644,7 @@ Theorem ld_invoke_guarded_push:
       lf_src := cs; lf_tgt := ct; lf_H := FEMPTY;
       lf_Q := MAP (op_prov f.lf_H) ops; lf_E := {}; lf_tv := FEMPTY|> /\
     ^ld_probe_entry C' calleeT
-      (^ld_probe_point lo P C C' vs0
+      (^ld_stopped_probe_point lo P C C' vs0
         (<|cf_fn := fn; cf_inst := inst; cf_state := s;
            cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
         callee calleeT cs (f::fs) fc A Sigma names) ct
