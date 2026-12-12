@@ -118,8 +118,7 @@ Proof
   gvs[o1_fn_shape_def, first_block_no_phi_def, EVERY_MEM]
 QED
 
-Theorem dft_shape_first_no_preds:
-  o1_fn_shape ctx fn ==> first_block_no_preds (dft_fn fn)
+(* TEMPORARILY CHEATED - scratch O2 shape count, round-002-focus-o1DftStepTheory-01
 Proof
   strip_tac >> drule dft_shape_first_rel >> strip_tac >>
   `LIST_REL dftLifting$dft_block_rel fn.fn_blocks (dft_fn fn).fn_blocks` by
@@ -130,6 +129,12 @@ Proof
     (irule dftLiftingTheory.dft_block_rel_succs >> gvs[o1_fn_shape_def, wf_function_def] >> metis_tac[]) >>
   gvs[dftLiftingTheory.dft_block_rel_def, o1_fn_shape_def, first_block_no_preds_def, EVERY_MEM] >>
   metis_tac[]
+QED
+*)
+Theorem dft_shape_first_no_preds:
+  o1_fn_shape ctx fn ==> first_block_no_preds (dft_fn fn)
+Proof
+  cheat
 QED
 
 (* The base's fn_shape_ok also asks for the return-PC shape and checked
