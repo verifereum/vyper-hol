@@ -292,7 +292,6 @@ c7e7e80538bfe985 bytes vyper-5327  # functional/builtins/codegen/test_empty::tes
 b80faa595bb9f7b9 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append_complex
 ba8711660c718a96 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_append_one_word_element
 ccdc9fbbbd81708f none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append
-2f008b900f3b2617 bytes vyper-5346  # functional/codegen/features/iteration/test_for_in_list::test_iterator_modified_by_abstract_override
 03fda926011e4fb8 bytes vyper-5397  # functional/codegen/features/test_bytes_map_keys::test_narrow_key_into_wide_map[map_value-String-hello]
 91340d41241ce73d bytes vyper-5397  # functional/codegen/features/test_bytes_map_keys::test_narrow_key_into_wide_map[map_value-Bytes-hello]
 cf568df54cd57490 bytes vyper-5397  # functional/codegen/types/test_bytes::test_narrow_map_value_compared_to_wide_bytes
