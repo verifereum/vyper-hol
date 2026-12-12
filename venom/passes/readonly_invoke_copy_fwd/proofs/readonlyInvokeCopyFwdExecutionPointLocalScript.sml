@@ -190,25 +190,40 @@ Proof
     (INST_TYPE [alpha |-> ``:call_frame``] ricf_copy_coverage_ordinary)) >> simp[]
 QED
 
-Theorem ricf_execution_point_jmp:
+Theorem ricf_execution_point_jump_boundary:
   ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
     stk PG G tn fn inst s t /\
   o1_fn_shape C fn /\ ricf_function_edit fn (mid_of fn) /\
-  inst.inst_opcode = JMP /\ inst.inst_operands = [Label lbl] /\
+  (inst.inst_opcode = JMP \/ inst.inst_opcode = JNZ) /\
+  (inst.inst_opcode = JNZ ==> ptr_discipline lo C vs) /\
   active_inst fn inst s /\ step_inst fuel C inst s = OK u /\ ~u.vs_halted ==>
-  ?v. step_inst fuel Ct inst t = OK v /\
-    block_step_rel D vs C
-      (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
-      (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
-      stk PG fn (step_inst fuel C inst s) (step_inst fuel Ct inst t)
+  ?v. step_inst fuel Ct inst t = OK v /\ ~v.vs_halted /\
+    v.vs_current_bb = u.vs_current_bb /\ v.vs_prev_bb = u.vs_prev_bb /\
+    v.vs_vars = t.vs_vars /\ v.vs_params = t.vs_params /\
+    u.vs_vars = s.vs_vars /\ u.vs_params = s.vs_params /\
+    block_reach vs C stk PG (entry_prov fn u G) (entry_taint_vars fn u tn) fn u /\
+    ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates
+      sites maps targets stk PG (entry_prov fn u G) (entry_taint_vars fn u tn) fn u v
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `ricf_execution_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [ricf_execution_point_def]) >>
-  `retpc_shape_ok fn /\ fn_inst_wf fn` by
+  `retpc_shape_ok fn /\ fn_inst_wf fn /\ opaque_use_ok fn` by
     fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
-  `u = jump_to lbl s /\ step_inst fuel Ct inst t = OK (jump_to lbl t)` by
-    gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+  `inst_wf inst` by
+    (fs[fn_inst_wf_def, active_inst_def] >> metis_tac[EL_MEM]) >>
+  `?lbl. u = jump_to lbl s /\ step_inst fuel Ct inst t = OK (jump_to lbl t)` by
+    (Cases_on `inst.inst_opcode = JMP`
+     >- (`?lbl. inst.inst_operands = [Label lbl]` by gvs[inst_wf_def] >>
+         qexists_tac `lbl` >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
+     `inst.inst_opcode = JNZ` by fs[] >>
+     `?cond l1 l2. inst.inst_operands = [cond;Label l1;Label l2]` by gvs[inst_wf_def] >>
+     Cases_on `eval_operand cond s` >- gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
+     rename1 `eval_operand cond s = SOME value` >>
+     `eval_operand cond t = SOME value` by
+       (irule ricf_execution_jnz_condition >> metis_tac[MEM]) >>
+     qexists_tac `if value = 0w then l2 else l1` >>
+     Cases_on `value = 0w` >> gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
   `s.vs_halted = t.vs_halted` by
     (fs[ricf_execution_invariant_def, ricf_opaque_frame_agree_def,
         ricf_frame_agree_def] >> drule taint_agree_frame >>
@@ -218,7 +233,7 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `is_terminator inst.inst_opcode` by simp[is_terminator_def] >>
+  `is_terminator inst.inst_opcode` by fs[is_terminator_def] >>
   `block_reach vs C stk PG (entry_prov fn u G) (entry_taint_vars fn u tn) fn u` by
     metis_tac[frame_reachable_block_reach] >>
   `ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates
@@ -245,16 +260,49 @@ Proof
         fs[ricf_analyzed_origins_def] >> metis_tac[]) >>
      `ricf_mapped_support a B E PG (entry_prov fn u G) sites` by
        metis_tac[ricf_execution_mapped_support_entry] >>
-     drule_all ricf_execution_jump_block >>
-     disch_then (qspec_then `Ct` strip_assume_tac) >>
+     `?v t1. step_inst fuel Ct inst t = OK v /\ enters_block fn v t1 /\
+       ricf_execution_invariant vs C D stk PG (entry_prov fn u G)
+         (entry_taint_vars fn u tn) fn next s1 t1
+         n a U B HP (entry_prov fn u H)
+         (FILTER (\entry. SND entry <> []) certificates) E sites maps targets
+         (entry_taint_vars fn u tn)` by
+       (Cases_on `inst.inst_opcode = JMP`
+        >- (`?l. inst.inst_operands = [Label l]` by gvs[inst_wf_def] >>
+            drule_all ricf_execution_jump_block >> disch_then (qspec_then `Ct` mp_tac) >> simp[]) >>
+        `inst.inst_opcode = JNZ` by fs[] >>
+        `ptr_discipline lo C vs` by fs[] >>
+        `?cond l1 l2. inst.inst_operands = [cond;Label l1;Label l2]` by gvs[inst_wf_def] >>
+        drule_all ricf_execution_jnz_block >> disch_then (qspec_then `Ct` mp_tac) >> simp[]) >>
      qexistsl_tac [`t1`,`n`,`B`,`HP`,`entry_prov fn u H`,
        `FILTER (\entry. SND entry <> []) history`,
        `FILTER (\entry. SND entry <> []) certificates`,`E`] >>
      simp[rich_listTheory.FILTER_FILTER] >> gvs[] >>
      irule ricf_function_edit_enters_block >> qexists_tac `fn` >> simp[]) >>
-  `~s.vs_halted /\ ~t.vs_halted` by fs[jump_to_def] >>
-  qexists_tac `jump_to lbl t` >> simp[block_step_rel_def] >>
-  qexistsl_tac [`entry_prov fn u G`,`entry_taint_vars fn u tn`] >> gvs[]
+  `s.vs_current_bb = t.vs_current_bb` by
+    (fs[ricf_execution_invariant_def, ricf_opaque_frame_agree_def,
+        ricf_frame_agree_def] >> drule taint_agree_frame >>
+     disch_then (mp_tac o Q.AP_TERM `\st. st.vs_current_bb`) >>
+     simp[ricf_opaque_view_def]) >>
+  qexists_tac `jump_to lbl t` >> gvs[jump_to_def]
+QED
+
+Theorem ricf_execution_point_jmp:
+  ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
+    stk PG G tn fn inst s t /\
+  o1_fn_shape C fn /\ ricf_function_edit fn (mid_of fn) /\
+  inst.inst_opcode = JMP /\ inst.inst_operands = [Label lbl] /\
+  active_inst fn inst s /\ step_inst fuel C inst s = OK u /\ ~u.vs_halted ==>
+  ?v. step_inst fuel Ct inst t = OK v /\
+    block_step_rel D vs C
+      (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+      (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+      stk PG fn (step_inst fuel C inst s) (step_inst fuel Ct inst t)
+Proof
+  strip_tac >>
+  mp_tac (SPEC_ALL ricf_execution_point_jump_boundary) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  qexists_tac `v` >> simp[block_step_rel_def] >>
+  qexistsl_tac [`entry_prov fn u G`,`entry_taint_vars fn u tn`] >> simp[]
 QED
 
 Theorem ricf_execution_point_jnz:
@@ -272,64 +320,10 @@ Theorem ricf_execution_point_jnz:
       stk PG fn (step_inst fuel C inst s) (step_inst fuel Ct inst t)
 Proof
   strip_tac >>
-  qpat_x_assum `ricf_execution_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [ricf_execution_point_def]) >>
-  `opaque_use_ok fn` by fs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
-  Cases_on `eval_operand cond s`
-  >- gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
-  rename1 `eval_operand cond s = SOME value` >>
-  `eval_operand cond t = SOME value` by
-    (irule ricf_execution_jnz_condition >> metis_tac[MEM]) >>
-  qabbrev_tac `lbl = if value <> 0w then if_nonzero else if_zero` >>
-  `u = jump_to lbl s /\ step_inst fuel Ct inst t = OK (jump_to lbl t)` by
-    (Cases_on `value = 0w` >>
-     gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, Abbr `lbl`]) >>
-  `s.vs_halted = t.vs_halted` by
-    (fs[ricf_execution_invariant_def, ricf_opaque_frame_agree_def,
-        ricf_frame_agree_def] >> drule taint_agree_frame >>
-     disch_then (mp_tac o Q.AP_TERM `\st. st.vs_halted`) >>
-     simp[ricf_opaque_view_def]) >>
-  `~(jump_to lbl t).vs_halted` by fs[jump_to_def] >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `is_terminator inst.inst_opcode` by simp[is_terminator_def] >>
-  `block_reach vs C stk PG (entry_prov fn u G) (entry_taint_vars fn u tn) fn u` by
-    metis_tac[frame_reachable_block_reach] >>
-  `ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates
-    sites maps targets stk PG (entry_prov fn u G) (entry_taint_vars fn u tn)
-    fn u (jump_to lbl t)` by
-    (rewrite_tac[ricf_execution_boundary_def] >>
-     qx_gen_tac `s1` >> qx_gen_tac `next` >> strip_tac >>
-     `ricf_history_certificates vs C log_of stk PG (entry_prov fn u G)
-       (entry_taint_vars fn u tn) fn next s1 a U B
-       (FILTER (\entry. SND entry <> []) history)
-       (FILTER (\entry. SND entry <> []) certificates)` by
-       (drule_all ricf_history_certificates_block >> simp[]) >>
-     `ricf_analyzed_origins vs C stk PG (entry_prov fn u G)
-       (entry_taint_vars fn u tn) fn next s1 a U B
-       (FILTER (\entry. SND entry <> []) history) sites maps` by
-       (simp[ricf_analyzed_origins_def] >> rpt conj_tac
-        >- (mp_tac (Q.INST [`ledger` |-> `history`, `u` |-> `u`,
-              `s1` |-> `s1`, `inst` |-> `inst`, `fuel` |-> `fuel`]
-              ricf_analyzed_ledger_block) >>
-            impl_tac >- (fs[ricf_analyzed_origins_def] >> metis_tac[]) >> simp[])
-        >- (irule ricf_analyzed_map_origins_block >>
-            fs[ricf_analyzed_origins_def] >> metis_tac[]) >>
-        irule ricf_analyzed_saved_map_origins_block >>
-        fs[ricf_analyzed_origins_def] >> metis_tac[]) >>
-     `ricf_mapped_support a B E PG (entry_prov fn u G) sites` by
-       metis_tac[ricf_execution_mapped_support_entry] >>
-     drule_all ricf_execution_jnz_block >>
-     disch_then (qspec_then `Ct` strip_assume_tac) >>
-     qexistsl_tac [`t1`,`n`,`B`,`HP`,`entry_prov fn u H`,
-       `FILTER (\entry. SND entry <> []) history`,
-       `FILTER (\entry. SND entry <> []) certificates`,`E`] >>
-     simp[rich_listTheory.FILTER_FILTER] >> gvs[] >>
-     irule ricf_function_edit_enters_block >> qexists_tac `fn` >> simp[]) >>
-  `~s.vs_halted /\ ~t.vs_halted` by fs[jump_to_def] >>
-  qexists_tac `jump_to lbl t` >> simp[block_step_rel_def] >>
-  qexistsl_tac [`entry_prov fn u G`,`entry_taint_vars fn u tn`] >> gvs[]
+  mp_tac (SPEC_ALL ricf_execution_point_jump_boundary) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  qexists_tac `v` >> simp[block_step_rel_def] >>
+  qexistsl_tac [`entry_prov fn u G`,`entry_taint_vars fn u tn`] >> simp[]
 QED
 
 Theorem ricf_execution_point_ret_step:

@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionReturnBridge
 Ancestors
+  readonlyInvokeCopyFwdZeroSite
   readonlyInvokeCopyFwdExecutionBoundary readonlyInvokeCopyFwdExecutionReturn contextActiveInstProps
   readonlyInvokeCopyFwdHeterogeneousLifecycle
   readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdHeterogeneousLedger
@@ -44,11 +45,17 @@ QED
 Theorem ricf_execution_block_clear_nops:
   bb_well_formed tb /\
   block_step_rel D vs C
-    (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+    (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
     (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
     stk PG fn r (run_block m Ct tb t) ==>
   block_step_rel D vs C
-    (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+    (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
     (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
     stk PG fn r (run_block m Ct (clear_nops_block tb) t)
 Proof

@@ -1,6 +1,7 @@
 (* Actual selected source calls choose their callee translations and values. *)
 Theory readonlyInvokeCopyFwdExecutionCallAggregate
 Ancestors
+  readonlyInvokeCopyFwdZeroSite
   readonlyInvokeCopyFwdExecutionCallArgs readonlyInvokeCopyFwdExecutionCallSites
   readonlyInvokeCopyFwdExecutionCallMap readonlyInvokeCopyFwdExecutionCallValues
   readonlyInvokeCopyFwdExecutionCallIndex readonlyInvokeCopyFwdExecutionShape
@@ -17,7 +18,7 @@ Ancestors
   invokeCopyFwdCommonDefs readonlyMemoryArgsDefs occurrenceGeometry occurrenceOrigin
   o1LowerDloadOccurrence ptrDiscipline contextCodegenRel venomWf venomWfProps
   venomExecSemantics venomExecProofs venomState venomInst
-  list rich_list finite_map pred_set words arithmetic
+  tupleLoadProps list rich_list finite_map pred_set words arithmetic
 
 Theorem ricf_call_selected_filter_member[local]:
   MEM p (MAP FST (FILTER (\entry.
@@ -253,6 +254,55 @@ Proof
   drule_all ricf_call_selected_argument_changed >> metis_tac[]
 QED
 
+Theorem ricf_call_selected_zero_argument[local]:
+  occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
+  ricf_zero_site_frame_ok PG G s t /\ s.vs_alloca_next < 2 ** 254 /\
+  EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+  ~ctx_has_dalloca C /\ ssa_form fn /\ wf_function fn /\ fn_inst_wf fn /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  occurrence_natural_geometry lo a U B stk s /\
+  ricf_located_event ctx0 fn log round cb es prefix e current /\
+  cb < LENGTH fn.fn_blocks /\
+  s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
+  inst = EL s.vs_inst_idx (EL cb fn.fn_blocks).bb_instructions /\
+  inst.inst_opcode = INVOKE /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME (EL cb fn.fn_blocks) /\
+  j < LENGTH inst.inst_operands /\
+  MEM (inst.inst_id,j) (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites) /\
+  eval_operand (EL j inst.inst_operands) s = SOME x /\
+  eval_operand (ricf_event_source e current) t = SOME y ==>
+  ricf_zero_site_val_ok (op_prov G (EL j inst.inst_operands)) x y
+Proof
+  strip_tac >> drule_all ricf_call_selected_event_allocas >> strip_tac >>
+  `MEM ((EL s.vs_inst_idx (EL cb fn.fn_blocks).bb_instructions).inst_id,j)
+    (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites)` by metis_tac[] >>
+  `?dv. EL j inst.inst_operands = Var dv /\
+    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv` by
+    (drule_all ricf_call_selected_operand_origin >> metis_tac[]) >>
+  `?ri. MEM (ri,j) e.rfe_sites /\ ri.inst_id = inst.inst_id` by
+    (fs[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
+  `e.rfe_index < s.vs_inst_idx` by
+    (mp_tac (SPEC_ALL ricf_call_located_same_block_selected |>
+       Q.INST [`original` |-> `fn`,`b` |-> `cb`,
+         `i` |-> `s.vs_inst_idx`,`p` |-> `j`]) >>
+     (impl_tac >- metis_tac[]) >> simp[]) >>
+  `e.rfe_index <= s.vs_inst_idx` by decide_tac >>
+  `MEM (Var dv) inst.inst_operands` by metis_tac[EL_MEM] >>
+  drule_all ricf_call_earlier_copy_values >> strip_tac >> gvs[op_prov_def] >>
+  Cases_on `w2n sz = 0`
+  >- (`sb < 2 ** 254` by
+        (drule_all occurrence_geometry_site_bounds >> simp[] >> decide_tac) >>
+      `ricf_zero_site_val_ok (SOME (sb,0)) (n2w sb) y` by
+        (drule_all ricf_zero_site_operand >> simp[op_prov_def]) >>
+      qpat_x_assum `ricf_zero_site_val_ok _ _ _` mp_tac >>
+      PURE_REWRITE_TAC[ricf_zero_site_val_ok_def, WORD_ADD_SUB2] >>
+      disch_then (qspec_then `sb` mp_tac) >> simp[] >>
+      metis_tac[WORD_ADD_SUB2]) >>
+  simp[ricf_zero_site_val_ok_def]
+QED
+
 Theorem ricf_call_selected_operand_values[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
@@ -471,4 +521,49 @@ Proof
           Q.INST [`j` |-> `SUC j`]) >>
         (impl_tac >- (simp[] >> metis_tac[])) >> simp[])) >> simp[]) >>
   qexistsl_tac [`ops'`,`args'`] >> simp[]
+QED
+
+Theorem ricf_call_zero_arguments:
+  occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
+  ricf_zero_site_frame_ok PG G s t /\ s.vs_alloca_next < 2 ** 254 /\
+  EVERY wf_ssa C.ctx_functions /\ EVERY wf_function C.ctx_functions /\
+  EVERY fn_inst_wf C.ctx_functions /\ vs.vs_allocas = FEMPTY /\
+  ~ctx_has_dalloca C /\ ssa_form fn /\ wf_function fn /\ fn_inst_wf fn /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  occurrence_natural_geometry lo a U B stk s /\
+  ricf_logged_function_trace ctx0 fn log mid /\
+  cb < LENGTH fn.fn_blocks /\
+  s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
+  inst = EL s.vs_inst_idx (EL cb fn.fn_blocks).bb_instructions /\
+  j = EL s.vs_inst_idx (EL cb mid.fn_blocks).bb_instructions /\
+  inst.inst_opcode = INVOKE /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME (EL cb fn.fn_blocks) /\
+  decode_invoke inst = SOME (nm,ops) /\ decode_invoke j = SOME (nm,ops') /\
+  eval_operands ops s = SOME args /\ eval_operands ops' t = SOME args' ==>
+  !p. p < LENGTH args /\ p < LENGTH args' /\ p < LENGTH (MAP (op_prov G) ops) ==>
+    ricf_zero_site_val_ok (EL p (MAP (op_prov G) ops)) (EL p args) (EL p args')
+Proof
+  strip_tac >>
+  `LENGTH ops' = LENGTH ops` by
+    (mp_tac (SPEC_ALL ricf_execution_logged_invoke_shape |>
+       Q.INST [`b` |-> `cb`,`i` |-> `s.vs_inst_idx`,`args` |-> `ops`]) >>
+     (impl_tac >- metis_tac[]) >> strip_tac >> gvs[]) >>
+  `inst.inst_operands = Label nm::ops /\ j.inst_operands = Label nm::ops'` by
+    fs[decode_invoke_def, AllCaseEqs()] >>
+  simp[EL_MAP] >> rpt strip_tac >>
+  `eval_operand (EL p ops) s = SOME (EL p args) /\
+   eval_operand (EL p ops') t = SOME (EL p args')` by
+    metis_tac[eval_operands_index] >>
+  qpat_assum `ricf_logged_function_trace ctx0 fn log mid`
+    (mp_tac o MATCH_MP ricf_logged_function_operand_origin) >>
+  disch_then (qspecl_then [`cb`,`s.vs_inst_idx`,`SUC p`] mp_tac) >>
+  (impl_tac >- metis_tac[LENGTH, arithmeticTheory.LESS_MONO_EQ]) >>
+  asm_rewrite_tac[EL] >> strip_tac
+  >- (`EL p ops' = EL p ops` by gvs[] >>
+      `eval_operand (EL p ops) t = SOME (EL p args')` by metis_tac[] >>
+      drule_all ricf_zero_site_operand >> simp[]) >>
+  mp_tac (Q.INST [`j` |-> `SUC p`, `x` |-> `EL p args`,
+    `y` |-> `EL p args'`] ricf_call_selected_zero_argument) >>
+  simp[] >> gvs[]
 QED

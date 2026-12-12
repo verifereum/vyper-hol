@@ -1,6 +1,7 @@
 (* Raw positional execution, NOP removal, and the indexed recursive family. *)
 Theory readonlyInvokeCopyFwdExecutionAssembly
 Ancestors
+  readonlyInvokeCopyFwdZeroSite
   readonlyInvokeCopyFwdExecutionForward
   readonlyInvokeCopyFwdExecutionSteps readonlyInvokeCopyFwdExecutionReturnBridge
   readonlyInvokeCopyFwdExecutionBoundary readonlyInvokeCopyFwdExecutionCoverage
@@ -222,6 +223,7 @@ Theorem ricf_execution_run_block_actual:
       ricf_block_edit bb tb /\
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
         stk PG G tn fn inst s t /\
+      ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb (mid_of fn).fn_blocks = SOME tb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -235,6 +237,7 @@ Theorem ricf_execution_run_block_actual:
       ricf_block_edit bb tb /\
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
         stk PG G tn fn inst s t /\
+      ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb (mid_of fn).fn_blocks = SOME tb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -245,13 +248,17 @@ Theorem ricf_execution_run_block_actual:
       terminates (step_inst k C inst s) /\
       (!u. step_inst k C inst s = OK u ==> is_terminator inst.inst_opcode) ==>
       ?m. block_step_rel D vs C
-        (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+        (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
         (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
         stk PG fn (step_inst k C inst s) (step_inst m Ct ti t)) /\
    (!bb tb G tn inst ti s t u next.
       ricf_block_edit bb tb /\
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
         stk PG G tn fn inst s t /\
+      ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       lookup_block t.vs_current_bb (mid_of fn).fn_blocks = SOME tb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
@@ -268,17 +275,24 @@ Theorem ricf_execution_run_block_actual:
           stk PG G1 tn1 fn next
           (u with vs_inst_idx := SUC s.vs_inst_idx)
           (v with vs_inst_idx := SUC s.vs_inst_idx) /\
+        ricf_zero_site_frame_ok PG G1
+          (u with vs_inst_idx := SUC s.vs_inst_idx)
+          (v with vs_inst_idx := SUC s.vs_inst_idx) /\
         frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G1 tn1 fn next (u with vs_inst_idx := SUC s.vs_inst_idx))) ==>
   !G tn s t bb.
     ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets
       stk PG G tn fn s t /\
+    ricf_zero_site_boundary_ok mid_of PG G fn s t /\
     ricf_function_edit fn (mid_of fn) /\ wf_function fn /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     terminates (run_block k C bb s) ==>
     ?m tb. lookup_block t.vs_current_bb (mid_of fn).fn_blocks = SOME tb /\
       bb_well_formed tb /\ block_step_rel D vs C
-        (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+        (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
         (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
         stk PG fn (run_block k C bb s) (run_block m Ct tb t)
 Proof
@@ -291,6 +305,11 @@ Proof
     (fs[ricf_block_edit_def] >> metis_tac[lookup_block_label]) >>
   `lookup_block s1.vs_current_bb fn.fn_blocks = SOME bb` by
     metis_tac[enters_block_current_bb] >>
+  `active_inst fn inst s1` by
+    (simp[active_inst_def] >> qexists_tac `bb` >>
+     fs[get_instruction_def] >> metis_tac[lookup_block_MEM, lookup_block_label]) >>
+  `ricf_zero_site_frame_ok PG G s1 t1` by
+    metis_tac[ricf_zero_site_boundary_ok_def] >>
   `frame_reachable vs C stk PG G tn fn inst s1` by
     (fs[ricf_execution_point_def, ricf_execution_invariant_def,
        ricf_heterogeneous_source_ledger_def] >>
@@ -306,7 +325,10 @@ Proof
        (irule phi_prefix_length_el_phi >> decide_tac) >>
      simp[pure_decode_opcode_def, operand_only_opcode_def, MEM]) >>
   `?m. block_step_rel D vs C
-    (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+    (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
     (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
     stk PG fn (exec_block k C bb s1) (exec_block m Ct tb t1)` by
     (mp_tac ricf_execution_exec_block_forward >>
@@ -333,12 +355,18 @@ Theorem ricf_execution_block_target_transport:
   lookup_block t.vs_current_bb (mid_of fn).fn_blocks = SOME tb /\
   bb_well_formed tb /\
   block_step_rel D vs C
-    (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+    (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
     (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
     stk PG fn r (run_block m Ct tb t) ==>
   ?bb'. lookup_block t.vs_current_bb target.fn_blocks = SOME bb' /\
     block_step_rel D vs C
-      (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+      (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
       (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
       stk PG fn r (run_block m Ct bb' t)
 Proof
@@ -354,7 +382,10 @@ QED
    installs a different current map and suspends the caller's map. *)
 Theorem ricf_execution_family_from_raw_blocks:
   R = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
-    ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets) /\
+    \stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t) /\
   Rret = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
     ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets) /\
   (!fn fn'. MEM fn C.ctx_functions /\
@@ -390,7 +421,10 @@ QED
 Theorem ricf_execution_context_from_family:
   o1_ctx_shape C /\ Ct.ctx_entry = C.ctx_entry /\
   R = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
-    ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets) /\
+    \stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t) /\
   Rret = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
     ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets) /\
   (!fn. MEM fn C.ctx_functions ==> ricf_function_edit fn (mid_of fn) /\
@@ -433,7 +467,7 @@ Proof
       (mp_tac o SIMP_RULE std_ss [fn_sim_below_def])) >>
   disch_then (qspecl_then [`fuel`,`[]`,`[]`,`FEMPTY`,`entry_taint`,
     `fn`,`fn'`,`s0`,`s0`] mp_tac) >>
-  impl_tac >- (gvs[] >> metis_tac[]) >> strip_tac >>
+  impl_tac >- (gvs[ricf_zero_site_initial] >> metis_tac[]) >> strip_tac >>
   qexists_tac `m` >> gvs[] >>
   Cases_on `run_blocks fuel C fn s0` >> gvs[fn_run_rel_def] >>
   Cases_on `run_blocks m Ct fn' s0` >> gvs[]

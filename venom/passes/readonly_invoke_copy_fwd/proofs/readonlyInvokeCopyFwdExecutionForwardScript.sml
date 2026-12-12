@@ -1,5 +1,6 @@
 Theory readonlyInvokeCopyFwdExecutionForward
 Ancestors
+  readonlyInvokeCopyFwdZeroSite
   readonlyInvokeCopyFwdExecution readonlyInvokeCopyFwdOpaqueReturn contextActiveInstProps
   readonlyInvokeCopyFwdOpaque readonlyInvokeCopyFwdHeterogeneousLedger
   readonlyInvokeCopyFwdPlan
@@ -181,6 +182,7 @@ Theorem ricf_execution_exec_block_forward:
    (!G tn inst s t.
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
         stk PG G tn fn inst s t /\
+      ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -192,6 +194,7 @@ Theorem ricf_execution_exec_block_forward:
    (!G tn inst ti s t.
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
         stk PG G tn fn inst s t /\
+      ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -201,12 +204,16 @@ Theorem ricf_execution_exec_block_forward:
       terminates (step_inst k C inst s) /\
       (!u. step_inst k C inst s = OK u ==> is_terminator inst.inst_opcode) ==>
       ?m. block_step_rel D vs C
-        (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+        (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
         (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
         stk PG fn (step_inst k C inst s) (step_inst m Ct ti t)) /\
    (!G tn inst ti s t u next.
       ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
         stk PG G tn fn inst s t /\
+      ricf_zero_site_frame_ok PG G s t /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst /\
       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
@@ -222,19 +229,26 @@ Theorem ricf_execution_exec_block_forward:
           stk PG G1 tn1 fn next
           (u with vs_inst_idx := SUC s.vs_inst_idx)
           (v with vs_inst_idx := SUC s.vs_inst_idx) /\
+        ricf_zero_site_frame_ok PG G1
+          (u with vs_inst_idx := SUC s.vs_inst_idx)
+          (v with vs_inst_idx := SUC s.vs_inst_idx) /\
         frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
           vs C stk PG G1 tn1 fn next (u with vs_inst_idx := SUC s.vs_inst_idx))) ==>
   !G tn inst s t.
     ricf_block_edit bb tb /\
     ricf_execution_point vs C log_of D a U B0 E0 outer_history outer_certificates sites maps targets
       stk PG G tn fn inst s t /\
+    ricf_zero_site_frame_ok PG G s t /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
       vs C stk PG G tn fn inst s /\
     terminates (exec_block k C bb s) ==>
     ?m. block_step_rel D vs C
-      (ricf_execution_boundary vs C mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
+      (\stk PG G tn fn s t.
+          ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+            outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+          ricf_zero_site_boundary_ok mid_of PG G fn s t)
       (ricf_execution_return vs C Ct mid_of log_of D a U B0 E0 outer_history outer_certificates sites maps targets)
       stk PG fn (exec_block k C bb s) (exec_block m Ct tb t)
 Proof
