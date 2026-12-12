@@ -59,7 +59,12 @@ Proof
       `!i. MEM i (fn_insts source) ==>
           ~MEM (Label "code_end") i.inst_operands` by metis_tac[] >>
       metis_tac[lower_dload_code_end_var_fresh]) >>
-  drule (BETA_RULE ld_forward_opcode) >> simp[]
+  qpat_x_assum `_ \/ _` (DISJ_CASES_THEN assume_tac)
+  >- (drule (BETA_RULE ld_forward_opcode) >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  drule_all ld_pure_decode_head >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
 Theorem lower_dload_code_end_stage_contract:

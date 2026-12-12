@@ -19,4 +19,12 @@ val ld_owned = ``\lo P C C' vs0 Sigma names fn' ti t.
     (!g. MEM g (TL frames) ==>
       FRANGE g.lf_H SUBSET ld_slots A (TL frames) /\
       (!a. MEM (SOME a) g.lf_Q ==> a IN ld_slots A (TL frames)))``;
+
+val ld_decode_tail = ``\(ctx:venom_context) fn ti t.
+  ?bb. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+       get_instruction bb t.vs_inst_idx = SOME ti /\
+       pure_decode_run (DROP t.vs_inst_idx bb.bb_instructions) t /\
+       t.vs_alloca_next < 2 ** 254 /\
+       w2n t.vs_initial_fmp <= w2n t.vs_fmp /\
+       (ctx_has_dalloca ctx ==> t.vs_alloca_next <= w2n t.vs_initial_fmp)``;
 end
