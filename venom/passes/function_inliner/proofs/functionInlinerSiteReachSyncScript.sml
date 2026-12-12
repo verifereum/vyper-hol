@@ -5,6 +5,7 @@ Ancestors
   frameRelocationCopyTaint frameRelocationGuardedValues functionInlinerSiteStep
   frameRawProjection o1ContractSimplifyCfgSrcFrame simplifyCfgAvailability contextRawReachable allocaFrontierBound unitShapeDefs
   functionInlinerSiteGuard functionInlinerSiteRun functionInlinerSiteShape functionInlinerSiteRel
+  functionInlinerSiteAccessAllocation functionInlinerSiteInv
   functionInlinerContract o1LowerDloadOccurrence o1LowerDloadSourceEntry
   o1LowerDloadEntryFetch o1LowerDloadJointRelation o1LowerDloadJointCompare
   o1LowerDloadRelocationKernel o1PassContract frameJointTransition frameExecutionPrefix
@@ -661,7 +662,7 @@ Proof
   qpat_x_assum `inl_reach_aligned _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def]) >>
   fs[inl_site_boundary_def, inl_R_def, LET_THM, inl_frontier_def,
-     functionInlinerSiteInvTheory.inliner_headroom_at_def] >>
+     inliner_headroom_at_def] >>
   qpat_assum `w.rw_frame.if_state = s.rc_state` (fn th =>
     qpat_x_assum `w.rw_frame.if_state.vs_alloca_next + _ <= _`
       (assume_tac o REWRITE_RULE [th]) >>
@@ -876,6 +877,30 @@ Resume inl_reach_aligned_decode_cut[cut]:
   disch_then strip_assume_tac >> gvs[Abbr `tf`, Abbr `cb`]
 QED
 Finalise inl_reach_aligned_decode_cut
+
+Theorem inl_reach_aligned_source_checked:
+  inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
+  o1_run_state_ok vs /\ inl_reach_aligned vs C C' lo D site s t w /\
+  inl_reach_guarded vs C' t /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
+  inliner_headroom_at C' t.rc_state ==>
+  inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov
+    s.rc_taint s.rc_fn s.rc_inst s.rc_state /\
+  inliner_headroom_at C s.rc_state /\
+  (~cut_safe_decode_stop t.rc_prov t.rc_taint t.rc_fn t.rc_state ==>
+   ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac >- fs[inl_reach_aligned_def] >>
+  conj_tac >- (drule_all inl_reach_aligned_headroom >> simp[]) >>
+  rpt strip_tac >>
+  `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `!v b. FLOOKUP t.rc_prov v = SOME (b,0) ==> b < dimword (:256)` by
+    (rpt strip_tac >>
+     `op_prov t.rc_prov (Var v) = SOME (b,0)` by simp[op_prov_def] >>
+     fs[inl_reach_guarded_def] >> drule_all inl_guarded_prov_endpoint >> simp[]) >>
+  fs[inliner_guarded_site_inv_def, inliner_headroom_at_def] >>
+  drule_all (SIMP_RULE (srw_ss()) [] inl_reach_aligned_decode_cut) >> simp[]
+QED
 
 Theorem inl_reach_saved_caller_position:
   inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [g] /\
