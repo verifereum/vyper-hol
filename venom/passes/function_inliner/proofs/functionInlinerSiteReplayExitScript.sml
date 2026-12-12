@@ -4,7 +4,8 @@ Ancestors
   functionInlinerContract reachableNonhalted lowerDloadConfiguredOrigins
   frameDecoratedEndpoints frameFiniteJointDecoration frameFiniteExecution
   frameRawProjection contextRawReachable contextCodegenRel o1LowerDloadOccurrence
-  opcodeClass venomExecSemantics venomExecProofs venomInst venomWf
+  opcodeClass decodeStopReach decodeAbortBlock decodeAbortDefs frameJointTransition
+  venomInstructionLookup venomInstProps venomExecSemantics venomExecProofs venomInst venomWf
   o1PassContract ptrDiscipline unitShapeDefs unitTransformDefs list arithmetic
   lowerDloadPtrRawReachable o1LowerDloadJointScalar dftGasInvOracleFrame
   functionInlinerSiteRel frameRelocationCleanOperands frameRelocationGuardedValues o1LowerDloadShared
@@ -20,6 +21,105 @@ Proof
   simp[decoration_finish_def, local_pending_def, finite_step_iff] >>
   rpt strip_tac >> gvs[step_inst_non_invoke] >>
   metis_tac[step_inst_base_OK_preserves_halted]
+QED
+
+Triviality inl_decode_segment_result:
+  !w q. joint_segment C q w qe /\ decoration_finish C r qe /\
+    ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+       active_inst fn i s /\ ALL_DISTINCT (fn_labels fn) /\
+       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+       decode_abort_prefix_at bb s /\ ~s.vs_halted) ==>
+    case q of JointConfig stk PG G tn fn i s oms om hs h => exec_block 0 C bb s = r
+Proof
+  Induct
+  >- (qx_gen_tac `q` >> Cases_on `q` >> simp[joint_segment_def] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      qpat_x_assum `qe = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
+      drule_all inl_decoration_base_exit >> strip_tac >>
+      `get_instruction bb v.vs_inst_idx = SOME i0` by
+        metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+      simp[Once exec_block_def, step_inst_non_invoke] >>
+      qpat_assum `(?post. r = Halt post) \/ _` strip_assume_tac >> gvs[]) >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  qx_gen_tac `q` >> namedCases_on `q` ["stk PG G tn fn i s oms om hs hist"] >>
+  simp[joint_segment_def] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by
+    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  drule_all decode_abort_prefix_step >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!fuel ret post. step_inst fuel C i s <> IntRet ret post` by
+    (simp[step_inst_non_invoke] >> metis_tac[step_inst_base_no_intret]) >>
+  qhdtm_x_assum `joint_transition`
+    (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >> gvs[] >>
+  rename1 `step_inst fuel C i s = OK post_step` >>
+  `step_inst_base i s = OK post_step` by metis_tac[step_inst_non_invoke] >>
+  `~post_step.vs_halted` by metis_tac[step_inst_base_OK_preserves_halted] >>
+  qpat_x_assum `!fuel ctx t. step_inst fuel ctx i s = OK t ==> _`
+    (qspecl_then [`fuel`, `C`, `post_step`] strip_assume_tac) >> fs[] >>
+  first_x_assum (drule_at (Pat `joint_segment _ _ _ _`)) >>
+  simp[] >> strip_tac >>
+  simp[Once exec_block_def, step_inst_non_invoke]
+QED
+
+Triviality inl_decode_revert_data:
+  post = revert_state (set_returndata []
+    (s with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>)) ==>
+  post.vs_returndata = []
+Proof
+  disch_then (mp_tac o AP_TERM ``venom_state_vs_returndata``) >>
+  simp[revert_state_def, set_returndata_def]
+QED
+
+Triviality inl_decode_exec_empty:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_abort_prefix_at bb s ==>
+  ?post. exec_block 0 C bb s = Abort Revert_abort post /\ post.vs_returndata = []
+Proof
+  strip_tac >>
+  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (`decode_read_at fn (EL s.vs_inst_idx bb.bb_instructions) s` by
+        (fs[decode_read_at_def, get_instruction_def] >> metis_tac[]) >>
+      drule_all decode_read_exec_block >>
+      disch_then (qspecl_then [`0`, `C`] strip_assume_tac) >>
+      qexists_tac `post` >> simp[] >> irule inl_decode_revert_data >> metis_tac[]) >>
+  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
+    (qpat_assum `decode_abort_prefix_at bb s` mp_tac >>
+     PURE_REWRITE_TAC [decode_abort_prefix_at_def] >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`bb` |-> `bb`, `fuel` |-> `0`, `ctx` |-> `C`]
+    (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`, `s`] decode_abort_suffix_exec_block)) >>
+  simp[] >> strip_tac >>
+  qexists_tac `post` >> simp[] >> irule inl_decode_revert_data >> metis_tac[]
+QED
+
+Theorem inl_site_replay_decode_exit:
+  joint_segment C (JointConfig stk PG G tn fn i s oms om hs h) w qe /\
+  decoration_finish C r qe /\
+  ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+  active_inst fn i s /\ ALL_DISTINCT (fn_labels fn) /\ ~s.vs_halted /\
+  cut_safe_decode_stop G tn fn s /\
+  inl_at_activation vs C' a /\ ALL_DISTINCT (fn_labels a.ia_fn) /\
+  in_decode_abort_prefix a.ia_fn a.ia_state ==>
+  inl_target_result D C' vs r
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  fs[cut_safe_decode_stop_def, decode_stop_def, in_decode_abort_prefix_def] >>
+  `exec_block 0 C bb s = r` by
+    (mp_tac (Q.SPECL [`w`, `JointConfig stk PG G tn fn i s oms om hs h`]
+       inl_decode_segment_result) >> simp[]) >>
+  `?sp. exec_block 0 C bb s = Abort Revert_abort sp /\ sp.vs_returndata = []` by
+    metis_tac[inl_decode_exec_empty] >>
+  `?tp. exec_block 0 C' bb' a.ia_state = Abort Revert_abort tp /\
+         tp.vs_returndata = []` by metis_tac[inl_decode_exec_empty] >>
+  `inl_active_result C' a.ia_fn a.ia_state (Abort Revert_abort tp)` by
+    (irule inl_active_result_exit >> simp[finite_block_iff] >> metis_tac[]) >>
+  `?fuel. run_context fuel C' vs = Abort Revert_abort tp` by
+    (irule inl_pending_context_finish >> simp[] >>
+     qexistsl_tac [`a.ia_entry`, `a.ia_fn`, `a.ia_inst`, `a.ia_state`] >>
+     fs[inl_at_activation_def]) >>
+  gvs[inl_target_result_def] >> qexists_tac `fuel` >>
+  simp[dead_result_rel_def] >> metis_tac[]
 QED
 
 Triviality inl_replay_base_finish:
