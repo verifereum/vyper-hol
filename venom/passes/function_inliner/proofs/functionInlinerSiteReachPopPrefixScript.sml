@@ -12,6 +12,7 @@ Theorem inl_reach_prefix_ret_aligned:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   wf_function t.rc_fn /\ inl_reach_prefix_aligned vs C C' lo D site t /\
+  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\ inliner_headroom_at C' t.rc_state /\
   t.rc_stack = tf::tstk /\ step_inst fuel C' t.rc_inst t.rc_state = IntRet ret te /\
   bind_outputs tf.cf_inst.inst_outputs ret.iret_values
     (adopt_return_fmp ret (merge_callee_state tf.cf_state te)) = SOME tp /\
@@ -19,6 +20,7 @@ Theorem inl_reach_prefix_ret_aligned:
   inl_reach_prefix vs C C' lo D site (inl_reach_return_cursor t tf tstk ti tp)
 Proof
   simp[inl_reach_prefix_aligned_def] >> strip_tac >>
+  drule_all_then assume_tac inl_reach_aligned_headroom >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     metis_tac[inliner_guarded_shape_ptr] >>
   drule_all inl_reach_prefix_source >> strip_tac >>
@@ -42,7 +44,9 @@ Proof
   Q.SUBGOAL_THEN `?P. EVERY (fn_ptr_ok P) C.ctx_functions` assume_tac >- metis_tac[] >>
   drule_all inl_reach_retained_return_select >> simp[LET_THM] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `inl_reach_aligned _ _ _ _ _ _ a b w'` >>
-  `w'.rw_owner = v.rw_owner /\ b.rc_params = q.rc_params /\ b.rc_state.vs_params = q.rc_state.vs_params` by
+  `w'.rw_owner = v.rw_owner /\ b.rc_params = q.rc_params /\
+   b.rc_state.vs_params = q.rc_state.vs_params /\
+   w2n q.rc_state.vs_fmp <= w2n b.rc_state.vs_fmp` by
     fs[inl_reach_call_occ_def, inl_reach_call_frame_def] >>
   `?snap0. inl_reach_live_clone_ledger vs C C' lo D site a b w' L0 (TL A) snap0` by
     (`inl_reach_live_clone_ledger vs C C' lo D site s t w ((p,q,v)::L0) A snap /\

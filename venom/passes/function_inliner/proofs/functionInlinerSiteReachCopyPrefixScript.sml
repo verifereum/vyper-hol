@@ -24,6 +24,8 @@ Proof
    inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site) [w.rw_frame;g] t.rc_state /\
    inl_reach_frame_ghost w.rw_sites w.rw_dyn w.rw_frame t.rc_prov t.rc_taint.t_var /\
    inl_reach_frame_ghost w.rw_sites w.rw_dyn g t.rc_prov t.rc_taint.t_var /\
+   inl_reach_zero_offsets w.rw_frame t.rc_prov t.rc_state /\
+   inl_reach_zero_offsets g t.rc_prov t.rc_state /\
    inl_reach_shared_taint s.rc_taint t.rc_taint /\
    inl_reach_mem_taint lo w.rw_sites w.rw_dyn s.rc_taint t.rc_taint /\ inl_reach_active t` by
     gvs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def] >>
@@ -45,6 +47,7 @@ Theorem inl_reach_prefix_copy_jump:
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_prefix_copies vs C C' lo D site s first w t k g cf stk /\
   inl_reach_live_clone_ledger vs C C' lo D site s first w L A snap /\
+  inliner_headroom_at C s.rc_state /\
   t.rc_inst.inst_opcode = JMP /\ step_inst fuel C' t.rc_inst t.rc_state = OK raw /\
   enters_block t.rc_fn raw post /\ active_inst t.rc_fn ti post ==>
   inl_reach_prefix vs C C' lo D site
@@ -72,6 +75,7 @@ Theorem inl_reach_prefix_copy_next:
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_prefix_copies vs C C' lo D site s first w t k g cf stk /\
   inl_reach_live_clone_ledger vs C C' lo D site s first w L A snap /\
+  inliner_headroom_at C s.rc_state /\
   ~is_terminator t.rc_inst.inst_opcode /\ step_inst fuel C' t.rc_inst t.rc_state = OK raw /\
   active_inst t.rc_fn ti (raw with vs_inst_idx := SUC t.rc_state.vs_inst_idx) ==>
   inl_reach_prefix vs C C' lo D site (inl_reach_scalar_advance t ti raw)
