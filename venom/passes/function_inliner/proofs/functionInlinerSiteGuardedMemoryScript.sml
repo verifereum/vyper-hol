@@ -233,7 +233,10 @@ Finalise guarded_frame_reachable_memory_bounds[local]
 
 Theorem guarded_memory_dynamic_prov:
   guarded_frame_reachable vs C stk PG G tn fn inst s /\
-  o1_run_state_ok vs /\ fmp_free_ctx C /\ ctx_has_dalloca C /\
+  o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions /\
+  ctx_has_dalloca C /\
   FLOOKUP G v = SOME (b,z) ==> b + z <= w2n s.vs_fmp
 Proof
   strip_tac >>
@@ -273,6 +276,8 @@ QED
 
 Theorem guarded_site_frame_memory_ok:
   o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\ inliner_guarded_access lo C vs /\
   guarded_frame_reachable vs C stk PG G tn fn inst s ==>
   s.vs_alloca_next < dimword (:256) /\
@@ -285,7 +290,7 @@ Proof
   `guarded_memory_frame vs.vs_alloca_next PG G s` by
     (drule guarded_frame_reachable_memory_bounds >>
      fs[o1_run_state_ok_def, o1_initial_state_ok_def]) >>
-  fs[guarded_memory_frame_def] >> strip_tac >>
+  fs[guarded_memory_frame_def] >> rpt strip_tac >>
   `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s` by
     (drule_all_then strip_assume_tac inliner_guarded_frame_access >>
      fs[inliner_guarded_access_def]) >>
