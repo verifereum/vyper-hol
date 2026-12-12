@@ -7,6 +7,7 @@ Ancestors
   vyperTypeExprSoundness vyperTypeEvalStoragePreservation vyperGetter
   vyperFiniteStoragePreservation vyperTypeExternalDefaults
   vyperInterpreter vyperState vyperContext vyperStorageFootprint vyperStorageTrace
+  vyperTypeContract vyperTypeContractStaticMaps constSubstStmts
 
 val _ = Parse.hide "body";
 
@@ -33,9 +34,17 @@ val selected_conditions = ``
     storage_well_formed_on cx
       (empty_state with <|accounts := co.co_accounts; tStorage := co.co_tStorage|>) (FST H))``;
 
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in selected_public_getter_body_int_calls_empty
+Theorem getter_call_evaluation_safe[local]:
+  ^getter_setup ==> call_evaluation_safe (^getter_context) (int_calls_stmts body)
 Proof
   strip_tac >>
+  drule_all check_contract_toplevel_decl_MEM_checked >> strip_tac >>
+  `!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     int_calls_expr g = []` by
+    (rpt gen_tac >> disch_then SUBST_ALL_TAC >>
+     qpat_x_assum `check_toplevel_decl _ _ _ _` mp_tac >>
+     simp[check_toplevel_decl_def] >> strip_tac >>
+     metis_tac[cj 1 constant_expr_no_internal_calls]) >>
   `int_calls_stmts body = []` by
     metis_tac[selected_public_getter_body_int_calls_empty] >>
   `ALOOKUP am.sources tx.target = SOME mods` by
@@ -45,12 +54,6 @@ Proof
     Q.INST [`cx` |-> `^getter_context`, `owner` |-> `(src,"")`,
       `layouts` |-> `am.layouts`, `mods` |-> `mods`, `art` |-> `art`, `calls` |-> `[]`]) >>
   simp[initial_evaluation_context_def, empty_call_txn_def, calls_follow_call_graph_def]
-QED
-*)
-Theorem getter_call_evaluation_safe[local]:
-  ^getter_setup ==> call_evaluation_safe (^getter_context) (int_calls_stmts body)
-Proof
-  cheat
 QED
 
 Theorem getter_current_body_finite_prefix[local]:
@@ -156,15 +159,33 @@ Proof
     else first_assum ACCEPT_TAC g))) >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the old getter expansion no longer exposes View and empty defaults
+Theorem getter_entry_finite_prefix[local]:
+  ^(inst [alpha |-> ``:expr``] getter_setup) /\
+  state_well_typed st /\ accounts_well_typed st.accounts /\
+  st.immutables = am.immutables /\
+  regions_consistent (FST H) /\ storage_locks_separated (FST H) (SND H) /\
+  storage_well_formed_on cx st (FST H) /\ ^selected_conditions /\
+  (do send_call_value mut cx;
+      dvs <- eval_external_defaults cx (DROP k dflts);
+      case bind_arguments (type_env_all_modules mods) args (vals ++ dvs) of
+        NONE => raise (Error (RuntimeError "call bind_arguments"))
+      | SOME scope => do set_scopes [scope]; lock_if_nr cx nr (is_view_mut mut);
+                         eval_stmts cx body od
+   od) st = (res,out) ==>
+  storage_well_formed_on cx out (FST H) /\ storage_observations_ok cx H out.storage_trace
 Proof
   strip_tac >>
   `mut = View /\ dflts = []` by
-    (Cases_on `decl` >> gvs[external_getter_tuple_def]
-     >- (rename1 `VariableDecl vis _ _ _ _` >> Cases_on `vis` >>
-         gvs[external_getter_tuple_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()]) >>
+    (qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
+     Cases_on `decl` >> simp[external_getter_tuple_def]
+     >- (rename1 `VariableDecl vis vmut id typ slot` >> Cases_on `vis` >>
+         simp[external_getter_tuple_def, variable_getter_def] >>
+         Cases_on `is_ArrayT typ` >> simp[] >>
+         Cases_on `build_getter (TopLevelName typ (src,id)) (BaseT (UintT 256))
+                     (Type (ArrayT_type typ)) 0` >> Cases_on `r` >>
+         Cases_on `vmut` >> simp[getter_def, AllCaseEqs()] >> metis_tac[]) >>
      rename1 `HashMapDecl vis _ _ _ _ _` >> Cases_on `vis` >>
-     gvs[external_getter_tuple_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()]) >>
+     simp[external_getter_tuple_def, getter_def, pairTheory.UNCURRY]) >>
   qpat_x_assum `ignore_bind _ _ st = _` mp_tac >>
   Cases_on `cx.txn.value = 0` >>
   simp[send_call_value_def, eval_external_defaults_nil, bind_def, ignore_bind_def,
@@ -197,24 +218,6 @@ Proof
       conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >> gvs[bind_def, ignore_bind_def, assert_def, raise_def, return_def] >>
   fs[valid_horizon_def]
-QED
-*)
-Theorem getter_entry_finite_prefix[local]:
-  ^(inst [alpha |-> ``:expr``] getter_setup) /\
-  state_well_typed st /\ accounts_well_typed st.accounts /\
-  st.immutables = am.immutables /\
-  regions_consistent (FST H) /\ storage_locks_separated (FST H) (SND H) /\
-  storage_well_formed_on cx st (FST H) /\ ^selected_conditions /\
-  (do send_call_value mut cx;
-      dvs <- eval_external_defaults cx (DROP k dflts);
-      case bind_arguments (type_env_all_modules mods) args (vals ++ dvs) of
-        NONE => raise (Error (RuntimeError "call bind_arguments"))
-      | SOME scope => do set_scopes [scope]; lock_if_nr cx nr (is_view_mut mut);
-                         eval_stmts cx body od
-   od) st = (res,out) ==>
-  storage_well_formed_on cx out (FST H) /\ storage_observations_ok cx H out.storage_trace
-Proof
-  cheat
 QED
 
 Theorem selected_getter_finite_prefix:
