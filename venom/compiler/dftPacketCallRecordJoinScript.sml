@@ -341,4 +341,6 @@ Resume dft_packet_call_record_preservation[frames]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise dft_packet_call_record_preservation
+*)

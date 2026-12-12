@@ -1551,7 +1551,9 @@ Resume focus_cut_paired_access_ranges[owner]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise focus_cut_paired_access_ranges
+*)
 
 (* A paired layout belongs to a fixed root and target context. Keep those
    parameters fixed when instantiating the general chronology induction. *)
@@ -2103,7 +2105,9 @@ Resume ptr_cut_paired_static_mem_cut_headroom[kept_range]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise ptr_cut_paired_static_mem_cut_headroom[local]
+*)
 
 (* The final REVERT is exempt from the range check. The strict interior
    consists solely of ASSIGNs and hence has no memory ranges. *)

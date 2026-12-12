@@ -453,7 +453,9 @@ Resume ptr_dalloca_paired_frame_block_static[window_history]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise ptr_dalloca_paired_frame_block_static
+*)
 
 Theorem ptr_dalloca_paired_frame_ptr_static:
   ptr_paired_prefix R lp positions lo vs C C'

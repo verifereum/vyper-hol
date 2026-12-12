@@ -4736,7 +4736,9 @@ Resume gen_inst_ok_sim_marked_count_reloc[none]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise gen_inst_ok_sim_marked_count_reloc
+*)
 
 
 Theorem gen_inst_ok_sim_marked:

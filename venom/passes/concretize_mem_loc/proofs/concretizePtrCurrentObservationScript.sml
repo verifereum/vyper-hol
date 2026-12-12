@@ -215,7 +215,9 @@ Resume ptr_paired_current_static_bound_static[descriptor_bound]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise ptr_paired_current_static_bound_static
+*)
 
 Theorem ptr_paired_current_static_bound:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)

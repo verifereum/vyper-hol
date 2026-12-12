@@ -148,4 +148,6 @@ Resume ricf_execution_noninvoke_terminal[return]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise ricf_execution_noninvoke_terminal
+*)

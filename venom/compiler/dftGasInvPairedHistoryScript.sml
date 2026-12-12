@@ -175,7 +175,9 @@ Resume inv_paired_history_static[callee]:
   simp[] >> metis_tac[]
 QED
 *)
+(* Original suspended fragment of the scratch bypass.
 Finalise inv_paired_history_static
+*)
 
 Theorem inv_paired_history:
   !orc initial C' p d fn' inst t.

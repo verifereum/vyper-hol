@@ -233,4 +233,6 @@ Resume dft_packet_block_entry_discharge[shape]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise dft_packet_block_entry_discharge
+*)

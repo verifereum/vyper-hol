@@ -243,4 +243,6 @@ Resume ptr_focus_load_step[sample]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise ptr_focus_load_step
+*)

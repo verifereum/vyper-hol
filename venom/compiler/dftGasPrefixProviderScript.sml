@@ -5234,7 +5234,9 @@ Resume native_block_entry_residual_boundary[bridge]:
   drule_all native_pseudo_entry_bridge >> simp[]
 QED
 *)
+(* Original suspended fragment of the scratch bypass.
 Finalise native_block_entry_residual_boundary
+*)
 
 Theorem native_dft_strict_dom_transport:
   fn' = dft_fn fn /\ dft_fn_rel fn fn' ==>

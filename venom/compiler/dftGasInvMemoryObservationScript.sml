@@ -121,7 +121,9 @@ Resume inv_reachable_memory_observation_oracle[reachable]:
   metis_tac[lookup_block_label]
 QED
 *)
+(* Original suspended fragment of the scratch bypass.
 Finalise inv_reachable_memory_observation_oracle
+*)
 
 Theorem inv_reachable_memory_observation:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\

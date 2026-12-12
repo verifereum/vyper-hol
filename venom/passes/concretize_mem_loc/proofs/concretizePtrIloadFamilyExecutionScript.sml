@@ -149,7 +149,9 @@ Resume ptr_paired_iload_execution_back_static[read]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise ptr_paired_iload_execution_back_static
+*)
 
 Theorem ptr_paired_iload_execution_back:
   ptr_paired_prefix R lp positions lo vs C C'

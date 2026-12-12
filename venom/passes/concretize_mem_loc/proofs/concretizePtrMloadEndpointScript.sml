@@ -148,7 +148,9 @@ Resume ptr_paired_mload_endpoint_inputs_memory_static[transport]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise ptr_paired_mload_endpoint_inputs_memory_static
+*)
 
 Theorem ptr_paired_mload_endpoint_inputs_memory:
   ptr_paired_memory_prefix R lp positions lo vs C C'

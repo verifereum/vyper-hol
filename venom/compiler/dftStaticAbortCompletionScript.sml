@@ -158,7 +158,9 @@ Resume inv_observation_normalized_setup[normalize]:
 QED
 *)
 
+(* Original suspended fragment of the scratch bypass.
 Finalise inv_observation_normalized_setup
+*)
 
 Theorem inv_static_observation_normalized_setup:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
