@@ -174,6 +174,80 @@ Proof
   asm_simp_tac bool_ss [EL_TAKE, EL_DROP] >> metis_tac[]
 QED
 
+Triviality ld_decode_relocated_tail:
+  execution_equiv (COMPL (set (fn_ir_vars fn))) s t /\
+  (!i x. i < LENGTH ins /\ MEM (Var x) (EL i ins).inst_operands ==>
+         MEM x (fn_ir_vars fn)) /\
+  pure_decode_run (TAKE n (DROP k ins)) s ==>
+  pure_decode_run (TAKE n (DROP k ins)) t
+Proof
+  strip_tac >> irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
+  qexistsl_tac [`COMPL (set (fn_ir_vars fn))`, `s`] >>
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  `MEM inst ins` by metis_tac[rich_listTheory.MEM_TAKE, rich_listTheory.MEM_DROP_IMP] >>
+  metis_tac[MEM_EL]
+QED
+
+Theorem ld_decode_abort_prefix_supply:
+  lower_dload_insts_supply u bb.bb_instructions = (bb'.bb_instructions,v) /\
+  lower_dload_insts_supply u (TAKE s.vs_inst_idx bb.bb_instructions) = (pre,w) /\
+  t.vs_inst_idx = LENGTH pre /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\
+  (!i x. i < LENGTH bb.bb_instructions /\
+    MEM (Var x) (EL i bb.bb_instructions).inst_operands ==>
+    MEM x (fn_ir_vars fn) /\ MEM x u.irs_used_vars) /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  get_instruction bb' t.vs_inst_idx = SOME inst /\
+  decode_abort_prefix_at bb (probe with vs_inst_idx := s.vs_inst_idx) /\
+  execution_equiv (COMPL (set (fn_ir_vars fn))) (probe with vs_inst_idx := s.vs_inst_idx) t ==>
+  decode_abort_prefix_at bb' t
+Proof
+  strip_tac >>
+  qpat_x_assum `decode_abort_prefix_at bb (probe with vs_inst_idx := _)` mp_tac >>
+  simp_tac bool_ss [decodeAbortDefsTheory.decode_abort_prefix_at_def,
+                    venomStateTheory.venom_state_accfupds, combinTheory.K_THM] >>
+  `t.vs_inst_idx < LENGTH bb'.bb_instructions /\
+   EL s.vs_inst_idx bb.bb_instructions = inst /\
+   EL t.vs_inst_idx bb'.bb_instructions = inst` by fs[get_instruction_def] >>
+  asm_rewrite_tac[] >>
+  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` >> asm_rewrite_tac[] >> strip_tac
+  >- (qabbrev_tac `pos = \i. LENGTH (FST (lower_dload_insts_supply u (TAKE i bb.bb_instructions)))` >>
+      `pos s.vs_inst_idx = t.vs_inst_idx` by simp[Abbr `pos`] >>
+      mp_tac (Q.INST [`ins` |-> `bb.bb_instructions`, `xs` |-> `bb'.bb_instructions`,
+            `w` |-> `v`, `k` |-> `s.vs_inst_idx`, `m` |-> `m`]
+            ld_read_window_anchored_supply) >>
+      impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >>
+      disch_then (qspec_then `pos` mp_tac) >>
+      impl_tac >- simp[Abbr `pos`] >>
+      asm_rewrite_tac[] >> strip_tac >>
+      `?post. step_inst_base inst t = OK post /\
+        execution_equiv (COMPL (set (fn_ir_vars fn))) s' post` by
+        (mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `probe with vs_inst_idx := s.vs_inst_idx`,
+            `t` |-> `t`, `s'` |-> `s'`, `mask` |-> `COMPL (set (fn_ir_vars fn))`]
+            readWindowTransportTheory.read_window_step_execution_equiv) >>
+         impl_tac >- (simp[] >> fs[] >> metis_tac[]) >> simp[]) >>
+      qexistsl_tac [`pos m`, `post`, `out`] >>
+      `pos m - t.vs_inst_idx = m - s.vs_inst_idx` by decide_tac >>
+      simp[] >>
+      qpat_assum `TAKE _ (DROP _ bb'.bb_instructions) = _` (fn th => once_rewrite_tac [th]) >>
+      gen_tac >> irule ld_decode_relocated_tail >>
+      qexistsl_tac [`fn`, `update_var out v' s' with vs_inst_idx := SUC s.vs_inst_idx`] >>
+      simp[] >>
+      `execution_equiv (COMPL (set (fn_ir_vars fn))) (update_var out v' s') (update_var out v' post)` by
+        metis_tac[stateEquivProofsTheory.update_var_execution_preserves] >>
+      fs[stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def] >>
+      rpt strip_tac >>
+      qpat_assum `!i x. i < LENGTH bb.bb_instructions /\ _ ==> _`
+        (qspecl_then [`i`,`x`] mp_tac) >> simp[]) >>
+  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t` by
+    (irule readWindowTransportTheory.pure_decode_run_execution_equiv >>
+     qexistsl_tac [`COMPL (set (fn_ir_vars fn))`, `probe with vs_inst_idx := s.vs_inst_idx`] >>
+     simp[EVERY_MEM] >> rpt strip_tac >>
+     `MEM inst' bb.bb_instructions` by metis_tac[rich_listTheory.MEM_DROP_IMP] >>
+     metis_tac[MEM_EL]) >>
+  irule ld_pure_decode_suffix_supply >>
+  goal_assum (drule_at Any) >> metis_tac[]
+QED
+
 Theorem ld_block_label_unique:
   ALL_DISTINCT (MAP (\b. b.bb_label) bs) /\
   MEM x bs /\ MEM y bs /\ x.bb_label = y.bb_label ==> x = y
