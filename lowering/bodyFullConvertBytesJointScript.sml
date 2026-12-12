@@ -271,35 +271,6 @@ Proof
   qexistsl_tac [`b`,`sz`] >> simp[] >> decide_tac
 QED
 
-Theorem compile_convert_bytestring_retained_shape[local]:
-  !cenv ty ann t e1 sa.
-    is_bytestring_type t ==>
-    compile_expr cenv ty (TypeBuiltin ann Convert t [e1]) sa =
-      case compile_expr cenv (expr_type e1) e1 sa of (src_vv,s0) =>
-      case unwrap_value cenv src_vv s0 of (x,s1) =>
-        if is_bytestring_type (expr_type e1) /\
-           type_memory_bytes cenv (lowered_value_type cenv e1) <
-           type_memory_bytes cenv t
-        then as_ptr_val ann LocMemory (compile_bytestring_widen_copy
-               (type_memory_bytes cenv t) x
-               (type_memory_bytes cenv (lowered_value_type cenv e1)) s1)
-        else if is_bytestring_type (expr_type e1)
-        then (case compile_type_convert x (mk_convert_op (expr_type e1) t) s1 of
-                (p,s2) => (LocatedValue ann
-                   ((mk_ptr p LocMemory) with ptr_refs := memory_refs src_vv),s2))
-        else as_stack_val ann
-               (compile_type_convert x (mk_convert_op (expr_type e1) t) s1)
-Proof
-  rpt strip_tac >> drule valueCopyBytesTheory.is_bytestring_word_type >> strip_tac >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def] >>
-  simp[vyperASTTheory.expr_size_def,
-       listTheory.list_size_def, vyperASTTheory.expr_type_def] >>
-  Cases_on `t` >> gvs[is_bytestring_type_def] >>
-  rpt (pairarg_tac >> gvs[])
-QED
-
 (* The cast extends the unwrap's state only with fresh variables. *)
 Theorem cast_preserves_memory_refs[local]:
   compile_expr cenv ty e sa = (vv,raw_sm) /\ local_ptrs_reserved cenv sa /\
@@ -353,7 +324,7 @@ Proof
   Cases_on `compile_expr cenv (expr_type e) e sa` >> rename1 `_ = (src_vv,raw_sm)` >>
   Cases_on `unwrap_value cenv src_vv raw_sm` >> rename1 `_ = (x,sm)` >>
   qpat_x_assum `compile_expr cenv ty (TypeBuiltin _ _ _ _) sa = _` mp_tac >>
-  simp[Once compile_convert_bytestring_retained_shape] >> strip_tac >>
+  simp[Once compile_convert_bytestring_shape] >> strip_tac >>
   `?out. vv = LocatedValue ann
       (if type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv ann
        then mk_ptr out LocMemory else (mk_ptr out LocMemory) with ptr_refs := memory_refs src_vv) /\
@@ -391,7 +362,7 @@ Proof
     metis_tac[compile_expr_grows] >>
   qpat_x_assum `compile_expr _ _ (gas_shadow_expr (TypeBuiltin _ Convert _ [_])) _ = _`
     mp_tac >>
-  simp[gasShadowTheory.gas_shadow_expr_def, Once compile_convert_bytestring_retained_shape] >>
+  simp[gasShadowTheory.gas_shadow_expr_def, Once compile_convert_bytestring_shape] >>
   strip_tac >>
   `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
     (Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv ann`

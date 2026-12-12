@@ -11,18 +11,10 @@ Ancestors
   gasShadowCompile exprSimMemorySource exprSimDefs exprLowering
   exprLoweringProps loweringPosts compileEnv context vyperTypeSystem
   vyperAST vyperInterpreter vyperState venomState
+  exprSimVVFrame[qualified]
   gasOutcomeFullBindMods gasExemptCertMods[qualified] gasOriginPtrLabels[qualified]
 
 val _ = Parse.hide "body";
-
-Theorem vv_post_memory_refs_defined[local]:
-  vv_post H ctx func cenv cx e es sa sb s0 ee tv vv s ==>
-  EVERY (\r. IS_SOME (eval_operand r s)) (memory_refs vv)
-Proof
-  Cases_on `vv` >> simp[vv_post_def, vv_at_def, memory_refs_def,
-                        vv_location_def, vv_refs_def] >>
-  rw[]
-QED
 
 (* Keep the buffer bound and the dynamic allocation frame from the same read. *)
 Theorem expr_sim_full_of_vv_with_buffer_refs:
@@ -166,7 +158,7 @@ Resume expr_sim_full_of_vv_with_buffer_refs[read]:
   `EVERY (\r. IS_SOME (eval_operand r s)) (memory_refs vv)` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon ee.storage_trace` drule) >>
-     strip_tac >> drule vv_post_memory_refs_defined >> simp[]) >>
+     strip_tac >> drule exprSimVVFrameTheory.vv_post_memory_refs_defined >> simp[]) >>
   qpat_assum `compile_expr cenv ty e sa = (vv,sm)`
     (mp_then Any mp_tac unwrap_value_origin_ptr) >>
   disch_then (fn th => qpat_assum `unwrap_value cenv vv sm = (op,sb)`

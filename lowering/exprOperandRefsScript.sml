@@ -310,7 +310,7 @@ Proof
   Cases_on `method_id_literal (HD args)` >> simp[compiler_literal_refs]
 QED
 
-Theorem compiler_call_empty_refs[local]:
+Theorem compiler_call_empty_refs:
   vv_refs (FST (compile_call f ce rt ty target args default_ret sa)) = []
 Proof
   Cases_on `target`

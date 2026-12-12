@@ -2,7 +2,9 @@
 Theory exprSimConvertBytes
 Ancestors
   exprSimHypsDefs exprSimSource
-  exprBopSimProps
+  exprBopSimProps exprSimSend[qualified]
+  exprSimUnwrap[qualified] exprSimMemDefs[qualified] exprSimVVFrame[qualified]
+  fragGasOrigin[qualified] gasOriginPtrLabels[qualified] exprOperandRefs[qualified]
   exprSimDefs exprSimProps exprSimStack loweringPosts
   exprSimConvert exprSimHyps  exprLowering exprLoweringProps compileEnv loweringStateRelDefs
   exprSimAlloc exprSimBuffer exprSimBufferStore exprSimLiteralBuffer exprSimHash
@@ -107,23 +109,12 @@ Proof
   rw[convert_result_def, evaluate_convert_from_def, evaluate_convert_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof pending for ptr_refs
-Proof
-  rpt strip_tac >> drule is_bytestring_word_type >> strip_tac >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def] >>
-  CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  simp[exprBopLoweringTheory.lower_value_child_call, vyperASTTheory.expr_size_def,
-       listTheory.list_size_def, vyperASTTheory.expr_type_def] >>
-  Cases_on `t` >> gvs[is_bytestring_type_def]
-QED
-*)
 Theorem compile_convert_bytestring_shape:
   !cenv ty ann t e1 sa.
     is_bytestring_type t ==>
     compile_expr cenv ty (TypeBuiltin ann Convert t [e1]) sa =
-      let (x, s1) = lower_value compile_expr cenv (expr_type e1) e1 sa in
+      let (src_vv, s0) = compile_expr cenv (expr_type e1) e1 sa in
+      let (x, s1) = unwrap_value cenv src_vv s0 in
       if is_bytestring_type (expr_type e1) /\
          type_memory_bytes cenv (lowered_value_type cenv e1) <
          type_memory_bytes cenv t
@@ -131,12 +122,18 @@ Theorem compile_convert_bytestring_shape:
              (type_memory_bytes cenv t) x
              (type_memory_bytes cenv (lowered_value_type cenv e1)) s1)
       else if is_bytestring_type (expr_type e1)
-      then as_ptr_val ann LocMemory
-             (compile_type_convert x (mk_convert_op (expr_type e1) t) s1)
+      then (let (p, s2) = compile_type_convert x (mk_convert_op (expr_type e1) t) s1 in
+            (LocatedValue ann ((mk_ptr p LocMemory) with ptr_refs := memory_refs src_vv), s2))
       else as_stack_val ann
              (compile_type_convert x (mk_convert_op (expr_type e1) t) s1)
 Proof
-  cheat
+  rpt strip_tac >> drule is_bytestring_word_type >> strip_tac >>
+  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
+  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
+       compile_type_builtin_dispatch_body_def] >>
+  simp[vyperASTTheory.expr_size_def,
+       listTheory.list_size_def, vyperASTTheory.expr_type_def] >>
+  Cases_on `t` >> gvs[is_bytestring_type_def]
 QED
 
 Theorem lower_value_convert_bytestring:
@@ -156,7 +153,7 @@ Proof
   rpt strip_tac >> drule is_bytestring_word_type >> strip_tac >>
   qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
   simp[Once lower_value_def, comp_bind_def] >>
-  simp[compile_convert_bytestring_shape] >>
+  simp[compile_convert_bytestring_shape, lower_value_def, comp_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >>
   Cases_on `is_bytestring_type (expr_type e1) /\
     type_memory_bytes cenv (lowered_value_type cenv e1) < type_memory_bytes cenv t` >>
@@ -1923,18 +1920,41 @@ Proof
   simp[gas_marked_exec_def, exit_result_def]
 QED
 
-Theorem compile_convert_bytestring_frag_sim:
-  !ctx func cenv cx env ty t e1 es.
+Theorem compile_convert_bytestring_outcome[local]:
+  !ctx func cenv cx env ty t e1 es retain_refs.
     expr_body_pre cenv cx env (TypeBuiltin t Convert t [e1]) es /\
     is_bytestring_type t /\
     (!a f args d. e1 = Call a (IntCall f) args d ==>
        lowered_value_type cenv e1 = expr_type e1) /\
-    expr_sim ctx func cenv cx (expr_type e1) e1 es ==>
-    expr_sim ctx func cenv cx ty (TypeBuiltin t Convert t [e1]) es
+    expr_sim ctx func cenv cx (expr_type e1) e1 es /\
+    (retain_refs ==> expr_vv_sim ctx func cenv cx (expr_type e1) e1 es) ==>
+    !st0 sa sb op s0.
+      lower_value compile_expr cenv ty (TypeBuiltin t Convert t [e1]) sa = (op,sb) /\
+      fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+      local_ptrs_reserved cenv sa /\
+      gas_admissible (bind (eval_expr cx (TypeBuiltin t Convert t [e1])) (read_result cx))
+        expr_res_ok es /\
+      (!H. valid_horizon cx st0 H es.storage_trace ==>
+        stmt_state_rel H ctx func cenv cx es s0 /\
+        storage_well_formed_on cx es (FST H)) /\ ~s0.vs_halted /\
+      s0.vs_current_bb = sa.cs_current_bb /\
+      s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+      gas_outcome F (cx_tops cx) (ctx,func) cx st0
+        (bind (eval_expr cx (TypeBuiltin t Convert t [e1])) (read_result cx)) (es,s0)
+        (\H res ee u. ?v. res = INL v /\
+          expr_post H ctx func cenv cx (TypeBuiltin t Convert t [e1])
+            es sa sb s0 ee v op u /\
+          u.vs_current_bb = sb.cs_current_bb /\
+          u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          (retain_refs /\ ~(type_memory_bytes cenv (lowered_value_type cenv e1) <
+            type_memory_bytes cenv t) ==>
+           EVERY (\r. IS_SOME (eval_operand r u))
+             (memory_refs (FST (compile_expr cenv (expr_type e1) e1 sa)))))
+        (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   rpt gen_tac >> strip_tac >>
   drule expr_body_pre_convert >> strip_tac >> gvs[] >>
-  simp[expr_sim_def] >> rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
   `!n. t <> FlagT n` by (Cases_on `t` >> gvs[is_bytestring_type_def]) >>
   `~is_word_type t` by metis_tac[is_bytestring_word_type] >>
   drule_all lower_value_convert_bytestring >> strip_tac >>
@@ -1964,10 +1984,29 @@ Proof
     (metis_tac[exprOperandVarTheory.compile_lower_value_var]) >>
   `gas_admissible (bind (eval_expr cx e1) (read_result cx)) expr_res_ok es` by
     (irule convert_operand_admissible >> metis_tac[]) >>
-  qpat_x_assum `expr_sim _ _ _ _ _ e1 _`
-    (mp_tac o REWRITE_RULE [expr_sim_def]) >>
-  disch_then (qspecl_then [`st0`, `sa`, `s1`, `x`, `s0`] mp_tac) >>
-  (impl_tac >- simp[]) >>
+  Cases_on `compile_expr cenv (expr_type e1) e1 sa` >> rename1 `_ = (vv,sm)` >>
+  qabbrev_tac `keep = (retain_refs /\
+    ~(type_memory_bytes cenv (lowered_value_type cenv e1) < type_memory_bytes cenv t))` >>
+  `gas_outcome F (cx_tops cx) (ctx,func) cx st0
+      (bind (eval_expr cx e1) (read_result cx)) (es,s0)
+      (\H res ee u. ?v. res = INL v /\
+        expr_post H ctx func cenv cx e1 es sa s1 s0 ee v x u /\
+        u.vs_current_bb = s1.cs_current_bb /\ u.vs_inst_idx = LENGTH s1.cs_current_insts /\
+        (keep ==> EVERY (\r. IS_SOME (eval_operand r u)) (memory_refs vv)))
+      (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)` by
+    (`keep ==> expr_vv_sim ctx func cenv cx (expr_type e1) e1 es` by fs[Abbr `keep`] >>
+     Cases_on `keep`
+     >- (gvs[] >>
+         `post_value_type cenv e1 = expr_type e1` by metis_tac[post_value_type_bytestring] >>
+         `!tvt. evaluate_type (get_tenv cx) (expr_type e1) = SOME tvt /\
+                 ~is_word_type (expr_type e1) ==>
+                type_memory_bytes cenv (expr_type e1) = type_memory_size tvt /\
+                type_memory_size tvt < 2 ** 64` by metis_tac[expr_body_pre_copy_ok] >>
+         drule_all exprSimUnwrapTheory.expr_sim_of_vv_sim_with_refs >> simp[]) >>
+     simp[] >> qpat_assum `expr_sim _ _ _ _ _ e1 _` (mp_tac o REWRITE_RULE [expr_sim_def]) >>
+     disch_then irule >> simp[]) >>
+  simp[markerTheory.Abbrev_def] >>
+  qpat_x_assum `gas_outcome _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[gas_outcome_def] >> strip_tac
   >- (qexists_tac `marks` >> disj1_tac >>
       rewrite_tac[eval_expr_convert_action] >>
@@ -1979,7 +2018,7 @@ Proof
   irule convert_exempt_cert >> simp[]
 QED
 
-Resume compile_convert_bytestring_frag_sim[counted]:
+Resume compile_convert_bytestring_outcome[counted]:
   qpat_x_assum `gas_summary_at _ _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [gas_summary_at_def]) >>
   disch_then (qx_choosel_then [`res`, `es_end`, `rr`]
@@ -2007,7 +2046,7 @@ Resume compile_convert_bytestring_frag_sim[counted]:
   simp[] >> irule gas_marked_exec_bind_exception >> simp[]
 QED
 
-Resume compile_convert_bytestring_frag_sim[normal]:
+Resume compile_convert_bytestring_outcome[normal]:
   qpat_x_assum `rr = OK _` SUBST_ALL_TAC >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> ?v. _`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
@@ -2080,30 +2119,121 @@ Resume compile_convert_bytestring_frag_sim[normal]:
        (mp_tac o CONJUNCT1 o REWRITE_RULE [gas_marked_exec_def]) >>
      disch_then (qspec_then `[]` mp_tac) >>
      simp[convert_result_def, AllCaseEqs()] >> rpt strip_tac >> gvs[]) >>
+  `!u. r = OK u /\ keep ==>
+        EVERY (\ref. IS_SOME (eval_operand ref u)) (memory_refs vv)` by
+    (rpt strip_tac >>
+     `gas_marked_path F ctx func t' 0 (OK u)` by fs[gas_marked_exec_def] >>
+     drule fragGasOriginTheory.gas_marked_path_zero_origin >>
+     metis_tac[gasOriginPtrLabelsTheory.gas_origin_path_defined_operands]) >>
   qexistsl_tac [`res`, `es_end'`, `r`] >>
   (conj_tac
    >- (irule (Q.INST [`right` |-> `[]`] gas_marked_exec_bind_normal
               |> REWRITE_RULE [APPEND_NIL]) >>
        qexistsl_tac [`es_end`, `t'`, `v`] >> gvs[]) >>
-   gvs[] >> disj2_tac >> rpt strip_tac >>
+   gvs[Abbr `keep`] >> disj2_tac >> rpt strip_tac >>
    simp[halt_exit_def] >> metis_tac[])
 QED
 
-Finalise compile_convert_bytestring_frag_sim
+Finalise compile_convert_bytestring_outcome
+
+Theorem compile_convert_bytestring_frag_sim:
+  !ctx func cenv cx env ty t e1 es.
+    expr_body_pre cenv cx env (TypeBuiltin t Convert t [e1]) es /\
+    is_bytestring_type t /\
+    (!a f args d. e1 = Call a (IntCall f) args d ==>
+       lowered_value_type cenv e1 = expr_type e1) /\
+    expr_sim ctx func cenv cx (expr_type e1) e1 es ==>
+    expr_sim ctx func cenv cx ty (TypeBuiltin t Convert t [e1]) es
+Proof
+  rpt gen_tac >> strip_tac >>
+  simp[expr_sim_def] >> rpt gen_tac >> strip_tac >>
+  qspecl_then [`ctx`,`func`,`cenv`,`cx`,`env`,`ty`,`t`,`e1`,`es`,`F`] mp_tac
+    compile_convert_bytestring_outcome >>
+  simp[]
+QED
 
 Theorem expr_vv_sim_convert_bytestring:
-  is_bytestring_type (expr_type e) /\ is_bytestring_type t /\
+  expr_body_pre cenv cx env (TypeBuiltin t Convert t [e]) es /\
+  is_bytestring_type t /\
+  expr_vv_sim ctx func cenv cx (expr_type e) e es /\
   expr_sim ctx func cenv cx ty (TypeBuiltin t Convert t [e]) es ==>
   expr_vv_sim ctx func cenv cx ty (TypeBuiltin t Convert t [e]) es
 Proof
-  strip_tac >> `~is_word_type t` by metis_tac[is_bytestring_word_type] >>
-  irule expr_vv_sim_memory_value >>
-  simp[post_value_type_def, vyperASTTheory.expr_type_def] >>
-  conj_tac
-  >- (gen_tac >> simp[compile_convert_bytestring_shape] >>
-      pairarg_tac >> gvs[] >>
-      IF_CASES_TAC >> simp[exprBopLoweringTheory.as_ptr_val_pair, contextTheory.mk_ptr_def]) >>
-  metis_tac[eval_expr_type_builtin_value]
+  strip_tac >> drule expr_body_pre_convert >> simp[] >> strip_tac >>
+  `is_bytestring_type (expr_type e)` by metis_tac[valid_conversion_to_bytestring] >>
+  `~is_word_type t` by metis_tac[is_bytestring_word_type] >>
+  `!s tv st. eval_expr cx (TypeBuiltin t Convert t [e]) s = (INL tv,st) ==>
+             ?v. tv = Value v` by metis_tac[eval_expr_type_builtin_value] >>
+  Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
+  >- (gvs[vyperASTTheory.expr_type_def] >> rename1 `Call ann (IntCall fid) args drv` >>
+      `!s. memory_refs (FST (compile_expr cenv ann (Call ann (IntCall fid) args drv) s)) = []` by
+        simp[contextTheory.memory_refs_def, exprSimSendTheory.compile_expr_call,
+             exprOperandRefsTheory.compiler_call_empty_refs] >>
+      irule expr_vv_sim_memory_value >>
+      simp[post_value_type_def, vyperASTTheory.expr_type_def] >>
+      conj_tac >- (gen_tac >>
+        qpat_x_assum `!s. memory_refs _ = []` (qspec_then `sa` assume_tac) >>
+        simp[compile_convert_bytestring_shape, vyperASTTheory.expr_type_def] >>
+        Cases_on `compile_expr cenv ann (Call ann (IntCall fid) args drv) sa` >>
+        gvs[] >> rpt (pairarg_tac >> gvs[]) >> IF_CASES_TAC >>
+        simp[exprBopLoweringTheory.as_ptr_val_pair, contextTheory.mk_ptr_def]) >>
+      first_assum ACCEPT_TAC) >>
+  `expr_sim ctx func cenv cx (expr_type e) e es` by
+    (irule exprSimUnwrapTheory.expr_sim_of_vv_sim >>
+     simp[post_value_type_bytestring] >> rpt strip_tac >>
+     drule_all expr_body_pre_copy_ok >> simp[]) >>
+  simp[expr_vv_sim_def] >> rpt gen_tac >> strip_tac >>
+  `gas_admissible (bind (eval_expr cx (TypeBuiltin t Convert t [e]))
+      (read_result cx)) expr_res_ok es` by metis_tac[eval_expr_force_admissible] >>
+  Cases_on `compile_expr cenv (expr_type e) e sa` >> rename1 `_ = (src_vv,sm)` >>
+  Cases_on `unwrap_value cenv src_vv sm` >> rename1 `_ = (x,sc)` >>
+  qabbrev_tac `refs = if type_memory_bytes cenv (lowered_value_type cenv e) <
+                       type_memory_bytes cenv t then [] else memory_refs src_vv` >>
+  `?op. vv = LocatedValue t ((mk_ptr op LocMemory) with ptr_refs := refs) /\
+        lower_value compile_expr cenv ty (TypeBuiltin t Convert t [e]) sa = (op,sb)` by
+    (qpat_x_assum `compile_expr _ _ (TypeBuiltin _ _ _ _) _ = _`
+       (fn th => mk_asm "outer" th >> mp_tac th) >>
+     simp[Once compile_convert_bytestring_shape, Abbr `refs`] >>
+     Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv t`
+     >- (Cases_on `compile_bytestring_widen_copy (type_memory_bytes cenv t) x
+                    (type_memory_bytes cenv (lowered_value_type cenv e)) sc` >>
+         simp[exprBopLoweringTheory.as_ptr_val_pair] >> strip_tac >> gvs[] >>
+         asm "outer" (fn th => simp[lower_value_def, comp_bind_def, th,
+           unwrap_value_def, comp_return_def, contextTheory.mk_ptr_def])) >>
+     Cases_on `compile_type_convert x (mk_convert_op (expr_type e) t) sc` >>
+     simp[] >> strip_tac >> gvs[] >>
+     asm "outer" (fn th => simp[lower_value_def, comp_bind_def, th,
+       unwrap_value_def, comp_return_def, contextTheory.mk_ptr_def])) >>
+  qpat_x_assum `vv = _` SUBST_ALL_TAC >>
+  `gas_outcome F (cx_tops cx) (ctx,func) cx st0
+      (bind (eval_expr cx (TypeBuiltin t Convert t [e])) (read_result cx)) (es,s0)
+      (\H res ee u. ?v. res = INL v /\
+        expr_post H ctx func cenv cx (TypeBuiltin t Convert t [e]) es sa sb s0 ee v op u /\
+        u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+        EVERY (\r. IS_SOME (eval_operand r u)) refs)
+      (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)` by
+    (qspecl_then [`ctx`,`func`,`cenv`,`cx`,`env`,`ty`,`t`,`e`,`es`,`T`] mp_tac
+       compile_convert_bytestring_outcome >>
+     simp[Abbr `refs`] >> (impl_tac >- metis_tac[]) >>
+     disch_then (qspecl_then [`st0`,`sa`,`sb`,`op`,`s0`] mp_tac) >>
+     simp[] >>
+     Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv t` >>
+     simp[]) >>
+  mp_tac (Q.INST [`Q` |-> `\H v ee u.
+    expr_post H ctx func cenv cx (TypeBuiltin t Convert t [e]) es sa sb s0 ee v op u /\
+    u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    EVERY (\r. IS_SOME (eval_operand r u)) refs`] (Q.INST
+      [`e` |-> `TypeBuiltin t Convert t [e]`] expr_value_outcome)) >>
+  simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  irule exprSimMemDefsTheory.gas_outcome_post_mono >>
+  goal_assum (drule_at Any) >> simp[] >> rpt strip_tac >>
+  qexists_tac `Value v` >> simp[] >>
+  irule exprSimVVFrameTheory.vv_post_mk_ptr_refs >> simp[] >>
+  irule (SIMP_RULE (srw_ss()) [post_value_type_def, vyperASTTheory.expr_type_def]
+    (Q.INST [`e` |-> `TypeBuiltin t Convert t [e]`] vv_post_stack_as_memory)) >>
+  qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[expr_post_def, vv_post_def, vv_holds_def, vv_at_def, vv_own_def,
+       read_result_def, return_def, vyperASTTheory.expr_type_def] >> metis_tac[]
 QED
 
 Theorem compile_convert_to_bytestring_case:
@@ -2121,7 +2251,10 @@ Proof
      qexists_tac `nocalls` >> simp[] >>
      metis_tac[int_calls_type_builtin_arg, listTheory.MEM]) >>
   `is_bytestring_type (expr_type e1)` by metis_tac[valid_conversion_to_bytestring] >>
-  irule expr_vv_sim_convert_bytestring >> simp[] >>
+  `expr_vv_sim ctx func cenv cx (expr_type e1) e1 es` by
+    (gvs[expr_vv_case_def] >> metis_tac[int_calls_type_builtin_arg, listTheory.MEM]) >>
+  irule expr_vv_sim_convert_bytestring >> simp[] >> conj_tac
+  >- (qexists_tac `env` >> simp[]) >>
   irule compile_convert_bytestring_frag_sim >> simp[] >>
-  qexists_tac `env` >> simp[]
+  metis_tac[]
 QED

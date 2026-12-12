@@ -61,6 +61,8 @@ Ancestors
   gasSummaryCompose gasExemptCert fragGasMode fragGasPath emitHelperProps
   exprLoweringProps emitHelper exprSimAlloc fragGasSeq exprSimStorageCopy
   storageCopyGasPath
+  exprSimVVFrame[qualified] exprSimMemDefs[qualified]
+  gasOriginPtrLabels[qualified] fragGasOrigin[qualified]
 Libs
   pairLib
 
@@ -2480,7 +2482,7 @@ QED
 (* unwrap_value's step: expr_vv_sim gives expr_sim.  compile_expr's
    fragment ends in vv_post, and unwrap_value's code takes that to
    expr_post. *)
-Theorem expr_sim_of_vv_sim:
+Theorem expr_sim_of_vv_sim_with_refs:
   !ctx func cenv cx ty e es.
     post_value_type cenv e = expr_type e /\
     expr_vv_sim ctx func cenv cx ty e es /\
@@ -2488,12 +2490,29 @@ Theorem expr_sim_of_vv_sim:
            ~is_word_type (expr_type e) ==>
            type_memory_bytes cenv (expr_type e) = type_memory_size tvt /\
            type_memory_size tvt < 2 ** 64) ==>
-    expr_sim ctx func cenv cx ty e es
+    !st0 sa sb op s0 vv sm.
+      compile_expr cenv ty e sa = (vv,sm) /\
+      lower_value compile_expr cenv ty e sa = (op,sb) /\
+      fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+      local_ptrs_reserved cenv sa /\
+      gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
+      (!H. valid_horizon cx st0 H es.storage_trace ==>
+        stmt_state_rel H ctx func cenv cx es s0 /\
+        storage_well_formed_on cx es (FST H)) /\ ~s0.vs_halted /\
+      s0.vs_current_bb = sa.cs_current_bb /\
+      s0.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+      gas_outcome F (cx_tops cx) (ctx,func) cx st0
+        (bind (eval_expr cx e) (read_result cx)) (es,s0)
+        (\H res ee t. ?v. res = INL v /\
+          expr_post H ctx func cenv cx e es sa sb s0 ee v op t /\
+          t.vs_current_bb = sb.cs_current_bb /\
+          t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          EVERY (\r. IS_SOME (eval_operand r t)) (memory_refs vv))
+        (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
-  rw[expr_sim_def] >>
+  rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
   simp[lower_value_def, comp_bind_def] >>
-  Cases_on `compile_expr cenv ty e sa` >> rename1 `_ = (vv, sm)` >>
   simp[] >> strip_tac >>
   drule compile_expr_extends >> strip_tac >>
   drule unwrap_value_extends >> strip_tac >>
@@ -2554,6 +2573,14 @@ Proof
             unwrap_value_marked_read_horizons >>
           impl_tac >- (asm_rewrite_tac[] >> simp[]) >> strip_tac >>
           rename1 `gas_marked_exec F _ (read_result _ _) _ [] _ _ (OK u2)` >>
+          `EVERY (\r. IS_SOME (eval_operand r t1)) (memory_refs vv)` by
+            (qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ vv t1`
+               (ACCEPT_TAC o MATCH_MP exprSimVVFrameTheory.vv_post_memory_refs_defined)) >>
+          `EVERY (\r. IS_SOME (eval_operand r u2)) (memory_refs vv)` by
+            (`gas_marked_path F ctx func t1 0 (OK u2)` by
+               fs[gas_marked_exec_def] >>
+             drule fragGasOriginTheory.gas_marked_path_zero_origin >>
+             metis_tac[gasOriginPtrLabelsTheory.gas_origin_path_defined_operands]) >>
           qexistsl_tac [`INL v`, `es_end with gas_obs := []`, `OK u2`] >>
           simp[] >>
           `marks = marks ++ []` by simp[] >>
@@ -2578,4 +2605,22 @@ Proof
         drule >> simp[halt_exit_def]) >>
   strip_tac >> qexists_tac `marks` >> disj2_tac >> disj2_tac >>
   metis_tac[force_exempt_cert]
+QED
+
+Theorem expr_sim_of_vv_sim:
+  !ctx func cenv cx ty e es.
+    post_value_type cenv e = expr_type e /\
+    expr_vv_sim ctx func cenv cx ty e es /\
+    (!tvt. evaluate_type (get_tenv cx) (expr_type e) = SOME tvt /\
+           ~is_word_type (expr_type e) ==>
+           type_memory_bytes cenv (expr_type e) = type_memory_size tvt /\
+           type_memory_size tvt < 2 ** 64) ==>
+    expr_sim ctx func cenv cx ty e es
+Proof
+  rpt gen_tac >> strip_tac >>
+  simp[expr_sim_def] >> rpt gen_tac >> strip_tac >>
+  Cases_on `compile_expr cenv ty e sa` >> rename1 `_ = (vv,sm)` >>
+  drule_all expr_sim_of_vv_sim_with_refs >> strip_tac >>
+  irule exprSimMemDefsTheory.gas_outcome_post_mono >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED

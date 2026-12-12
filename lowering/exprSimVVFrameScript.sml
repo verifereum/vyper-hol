@@ -38,6 +38,15 @@ Proof
        AC CONJ_ASSOC CONJ_COMM]
 QED
 
+Theorem vv_post_memory_refs_defined:
+  vv_post H ctx func cenv cx e es sa sb s0 ee tv vv s ==>
+  EVERY (\r. IS_SOME (eval_operand r s)) (memory_refs vv)
+Proof
+  Cases_on `vv` >> simp[vv_post_def, vv_at_def, memory_refs_def,
+                        vv_location_def, vv_refs_def] >>
+  rw[]
+QED
+
 Theorem vv_post_mk_ptr_refs:
   (loc = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op s)) refs) /\
   vv_post H ctx func cenv cx e es sa sb s0 es' tv
