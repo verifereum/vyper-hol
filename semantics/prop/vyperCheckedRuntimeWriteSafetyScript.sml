@@ -215,38 +215,33 @@ Proof
   simp[stmt_writes_ok_def] >> metis_tac[build_getter_writes_ok]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, the unchecked getter base needs a write-safety condition
-Proof
-  Cases_on `decl` >> simp[external_getter_tuple_def]
-  >- (rename1 `external_getter_tuple src (VariableDecl vis _ _ _ _)` >>
-      Cases_on `vis` >> simp[external_getter_tuple_def] >>
-      IF_CASES_TAC >> simp[] >> strip_tac >> gvs[stmt_writes_ok_def, expr_writes_ok_def] >>
-      metis_tac[getter_writes_ok, expr_writes_ok_def]) >>
-  rename1 `external_getter_tuple src (HashMapDecl vis _ _ _ _ _)` >>
-  Cases_on `vis` >> simp[external_getter_tuple_def] >>
-  metis_tac[getter_writes_ok, expr_writes_ok_def]
-QED
-*)
 Theorem external_getter_writes_ok[local]:
   (!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
      expr_writes_ok P g) /\
   external_getter_tuple src decl = SOME (mut,nr,args,dflts,ret,bod) ==>
   EVERY (expr_writes_ok P) dflts /\ stmts_writes_ok P bod
 Proof
-  cheat
+  `!xs exp. expr_writes_ok P exp ==>
+            expr_writes_ok P (apply_getter_subscripts exp xs)` by
+    (Induct >> simp[apply_getter_subscripts_def] >>
+     gen_tac >> PairCases_on `h` >>
+     simp[apply_getter_subscripts_def, expr_writes_ok_def]) >>
+  Cases_on `decl` >> simp[external_getter_tuple_def]
+  >- (rename1 `external_getter_tuple src (VariableDecl vis vm id ty slot)` >>
+      Cases_on `vis` >> simp[external_getter_tuple_def, variable_getter_def] >>
+      Cases_on `is_ArrayT ty` >> simp[]
+      >- (pairarg_tac >> gvs[] >>
+          Cases_on `vm` >> simp[AllCaseEqs()] >>
+          rpt strip_tac >> gvs[stmt_writes_ok_def] >>
+          `expr_writes_ok P (TopLevelName ty (src,id))` by
+            simp[expr_writes_ok_def] >>
+          drule_all getter_writes_ok >> simp[]) >>
+      rpt strip_tac >> gvs[stmt_writes_ok_def, expr_writes_ok_def]) >>
+  rename1 `external_getter_tuple src (HashMapDecl vis _ _ _ _ _)` >>
+  Cases_on `vis` >> simp[external_getter_tuple_def] >>
+  strip_tac >> dxrule getter_writes_ok >> simp[expr_writes_ok_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, caller affected by the new premise in external_getter_writes_ok
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all lookup_exported_function_checked_cases_selected >> strip_tac
-  >- (drule checked_runtime_function_writes >>
-      disch_then irule >> goal_assum (drule_at Any) >> simp[] >>
-      goal_assum (drule_at Any) >> simp[] >>
-      goal_assum (drule_at Any) >> simp[]) >>
-  metis_tac[external_getter_writes_ok]
-QED
-*)
 Theorem checked_external_selected_writes:
   !am tx mods art cx src ts mut nr args dflts ret bod R.
   check_contract F am.layouts tx.target mods = SOME art /\
@@ -261,7 +256,20 @@ Theorem checked_external_selected_writes:
   EVERY (expr_writes_ok (runtime_write_root R)) dflts /\
   stmts_writes_ok (runtime_write_root R) bod
 Proof
-  cheat
+  rpt gen_tac >> strip_tac >>
+  drule_all lookup_exported_function_checked_cases_selected >> strip_tac
+  >- (drule checked_runtime_function_writes >>
+      disch_then irule >> goal_assum (drule_at Any) >> simp[] >>
+      goal_assum (drule_at Any) >> simp[] >>
+      goal_assum (drule_at Any) >> simp[]) >>
+  irule external_getter_writes_ok >> goal_assum (drule_at Any) >>
+  rpt gen_tac >> strip_tac >>
+  drule_all check_contract_toplevel_decl_MEM >>
+  simp[check_toplevel_decl_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  `!mods exp. constant_expr mods exp ==> expr_writes_ok (runtime_write_root R) exp` by
+    (recInduct constant_expr_ind >>
+     rw[constant_expr_def, expr_writes_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  pop_assum (drule_then ACCEPT_TAC)
 QED
 
 (* A single source-level relation serves callable closure, selected entry safety,
